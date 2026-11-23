@@ -156,3 +156,41 @@ Order `manager_ORDER_A2.md`; outputs `out/A2_*.txt` and `.csv`; existing traces 
 10. Simulator, the two reference runs with the key on: no release; products and every trace other than the monitor's own identical to the key off; truth audit 0 wrong.
 11. Observed days 129, 130 and 132: the six contradicted holds the trigger reaches are released (bar: all six); no new decision that the S15 arm's integers and the sign contradict; the built-in user within +5 mm of the key off in hours 3 to 6; held share within 2 points per hour and constellation in hours 3 to 6.
 12. Not covered: the decision side (report 0's first line). A stated sigma that carries the time correlation of the rows is a change of the stochastic model (card STT), not of this key.
+
+## Addendum, 2026-11-23: the managing session's four points (the frame tool's second form, behaviour in time, first holds, the release path)
+
+Outputs `out/A2_addendum.txt` and `A2_addendum_holds.csv`; script `a2_addendum.py`.
+
+- **Evidence (i) from the frame tool's second form.** `manager_integer_frames2.py` (the managing session's; frames
+  solved per epoch over the whole network; DIFFERENT or NOT ATTRIBUTABLE; its outputs
+  `manager_check/manager_frames2_s15_<day>_vs_adopted.txt`), each link it names read by the sign in both runs over its
+  span, and for a station of two links also the station's other link held in both runs. A reference hold counts when
+  it carries the sign (|z| above 5) while the arm, holding the link on the other integer, is flat (|z| below 3). Six
+  holds, superseding item 1's seven for evidence (i): day 129 GCGO00USA G32; day 130 SGOC00LKA G13, PARK00AUS G26
+  (named for 9 epochs and the station-of-two partner of G16), and the station of two links KOKV00USA G21/G32 (both
+  holds carry the sign in the reference, the arm is flat on both: one of the two, counted once); day 132 SOLO00SLB E19
+  (the partner E31 carries the sign in both runs) and SOLO00SLB G27 (the partner G16's arm is not flat, z 3.3).
+- **Not counted, and why.** GUAM00GUM G08: the frame tool's majority puts the satellite's difference on SOLO00SLB,
+  GAMB00PYF, MAC100AUS and PARK00AUS, and the sign splits the two orientations (the reference carries it on GUAM, the
+  arm on GAMB00PYF G08, z 6.0, and PARK00AUS G08, z 6.9); its sign grows in both runs. GUAM00GUM G04: not named by
+  the frame tool. SOLO00SLB G08: the sign in both runs (z 15.8 and 7.5). SOLO00SLB G14/G17: the sign splits the pair
+  (the reference on G14, z 14.6; the arm on G17, z 6.1). MAJU00MHL G14 (day 132): the arm not flat (z 4.2).
+- **Behaviour in time** (the median z of the 30-minute mean in 15-minute blocks from the decision). Steady from the
+  decision: GCGO00USA G32 (past 5 from minute 45), SGOC00LKA G13 (from minute 15), SOLO00SLB G27 (from minute 30; the
+  arm's own hold carries a late sign, z 6.9, as the reference's turns in its last 20 minutes), KOKV00USA G21 (from
+  minute 30, fading after 165 minutes). Emerging later: PARK00AUS G26 (from minute 75), SOLO00SLB E19 (from minute 90),
+  KOKV00USA G32 (from minute 120, after crossing zero). Present in both runs (not counted): SOLO00SLB G08, GUAM00GUM G08.
+- **First hold of its satellite** (no other link of the satellite held at the epoch before the decision): KOKV00USA G32
+  only, its satellite held by no other station; the other five are not; 315 of the 4,727 other decisions of the three
+  reference runs (6.7 %) are first holds. Two of the three emerging holds (PARK00AUS G26, SOLO00SLB E19) are not first
+  holds.
+- **Item 3, recounted on these six.** Form (c) (an opening on a hold decided at a fraction of 0.10 or more) releases
+  all six (the station of two links through G32), 33 to 132 minutes after their decisions (SGOC00LKA G13 33,
+  SOLO00SLB G27 42, GCGO00USA G32 57, PARK00AUS G26 88, SOLO00SLB E19 102, KOKV00USA G32 132), with 77 other releases
+  on the three days; form (a) releases all six with 123 others.
+- **Item 4, the release path.** The ring fix already releases on a residual: the residual monitor
+  (`RingFixRelease::Monitor` in `ringFixReleaseStep`; the post-fit ionosphere-free residual above 30 mm at 4
+  consecutive epochs), which released SGOC00LKA G13 after 148 minutes on day 130. The sign release is that release
+  with a second trigger: the windowed sign sets the link's monitor trip, its events carry form=sign, and the run end
+  splits the monitor's releases by trigger; no new release cause and no sibling path. This reading replaces the words
+  "the new cause `sign`" in items 4 and 7 of the registered specification; the rest of it stands.
