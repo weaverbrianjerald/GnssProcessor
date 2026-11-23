@@ -11,7 +11,7 @@
 - **run dirs (read only):** `runs_bds/_rap_gcb6_f130_{gc3,gc}_6`, `runs_nom/_rap_sen_s3_a`, `runs_nom/_rap_brp_f129_a3_2`, `runs_varrate/_rap_vre1b_s_base_6`, `runs_irm/_rap_{a22h,nbf_h}_s_6`, `runs_irm/_rap_a22h_f{129,130,132}_6`, the five 24 h networks of 2026. Tools and outputs: `D:/GnssProcessorSupport/gates/tree_edge_test/` (`tools/`, `out/`, `REPORT_0.md`).
 - **source:** the managing session's order of 2026-11-23 (13:43) on the author's words of that morning ("Continue working, prioritize the most meaningful improvements first"); card GCB part 3 (`docs/cards/network-vehicle/GCB-GPS-BEIDOU-REFERENCE-part3.md` on branch `net/gps-beidou-2026-11-22`, `bd08ea8`).
 
-**Outcome.** Pre-registered; the statistic, its null, the flag rule and the questions are fixed below before any is computed. Results follow under dated headings.
+**Outcome.** Open; measured from existing traces. The crossing-chord score flags the day-130 edge (DARW00AUS G03, from 92 min, 135 chords, one wide-lane cycle) and its region. It flags nothing on the clean G+C run, the two valid simulator runs, the three reference days, card SEN's run, the day-146 free frame choice, or four of the five 2026 networks (day 144: three short episodes). It cannot see the truth run's wrong groups, which are integer shifts that move no remainder. Stepping the flagged edge would lift day 130's GPS held share in hour 3 from 49 to at most 80 %. A design note proposes a cut with its own cause; nothing is built.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -84,3 +84,93 @@ constellation's pair family and per chain component:
   - on the simulator with truth, the wrong held link-epochs ended;
   - the cost on the sound runs.
 - **Q6, a design note** of at most 15 lines, no build.
+
+## 2026-11-23: results from existing traces (the statistic and flag as registered)
+
+Tools `gates/tree_edge_test/tools/tet_score.py` (scores), `tet_flags.py` (null and flag) and `tet_emulate.py` (item
+5). Outputs in `gates/tree_edge_test/out/` (`score_*.csv`, `flags_known_truth.txt`, `flags_audit.txt`,
+`emulate_*.txt`).
+
+**The null.** Valid simulator runs, every edge-epoch:
+- GPS: s median 0.50 to 0.37 with n; 99.9 % quantile 1.000 (n 5 to 11), 0.933 (12 to 19), 0.850 (20 to 39), 0.729 (40
+  and more).
+- Galileo (wide lane): 1.000, 1.000, 0.889, 0.897, 0.700.
+- At fewer than 12 crossing chords the registered flag cannot fire; that is a property of the rule as registered.
+
+**Q2, the known cases.**
+- **Day 130, BDS-3 only (`_rap_gcb6_f130_gc3_6`).**
+  - DARW00AUS G03 is flagged from 92 to 162 min: median 135 crossing chords, common remainder -0.376 cycle, reconciling
+    step one wide-lane cycle (k = -1).
+  - Its score stands from about 64 min (m near -0.42 with 10 to 12 chords, then near -0.38 with 120 to 147 chords at a
+    share up to 0.80). The flag needs 88 to 92 min, about 35 min after the edge was made (55.5 min).
+  - The flag names 43 episodes in all, on the edges along the same tree path (SOLO00SLB G02/G03, CAS100ATA G04,
+    DARW00AUS G04, MBAR00UGA G05/G06/G13, KRGG00ATF G06/G09, CUSV00THA G17/G02, and others), all at |m| 0.32 to 0.40
+    with k = +-1. Their crossing sets overlap the edge's, so the flag marks the region and the strongest edge within it.
+- **Card SEN's runs.** `runs_nom/_rap_sen_s3_a`: 0 flagged edges. `_rap_brp_f129_a3_2`: two Galileo episodes (DJIG00DJI
+  E19 and E09, 74 to 84 min, |m_w| 0.34). The nine-station group is not behind a flagged edge by this statistic. Its
+  fraction of 0.3 to 0.4 was read from the absolute column and is not a tree-edge split here.
+- **The clean G+C run of day 130.** 0 flagged edges, so its 11 stations beyond 0.2 are not behind edges of this kind.
+- **The free frame choice of 2026 day 146** (HOLB00CAN G06, `runs_nom/evseed_wrc1_n4` and `evleg_wrc1_Lr_n`): 0
+  flagged edges in both runs. A pin rounded from a float moves the component by whole cycles, so no chord's remainder
+  moves. DARW00AUS G03 moved them by a fraction.
+
+**Q3, with truth.** The wrongly started simulator run (`runs_varrate/_rap_vre1b_s_base_6`; 191,172 wrong and 80,619
+right held link-epochs):
+- **0 flagged edges.** No edge-epoch with 12 or more chords has a GPS share above the null at |m| of 0.2 or more. The
+  Galileo edges sit at m_w near 0 with s_w 1.0.
+- Its wrong holds, whole groups one cycle off together, are integer shifts common to a group. Such a shift moves no
+  chord's remainder, so a test of remainders cannot see them; the run therefore gives no flag, no crossing share and no
+  time to flag. The limit is a property of every remainder test, not of the threshold.
+- False flags on the two valid simulator runs: 0 and 0.
+
+**Q4, the audit.**
+- **Days 129, 130 and 132 (`runs_irm/_rap_a22h_f*_6`):** 0 flagged edges.
+- **The five 2026 networks (`runs_nom/_rap_ad_n143` to `_n147`, 24 h):** 0, 3, 0, 0, 0. Day 144: KIT300UZB G17 at 1308
+  to 1320 and 1342 to 1356 min, and BOR100POL G17 from 1372 to 1438 min (median 27 chords, m +0.36, k +1, one station
+  behind).
+- **Card HLA's six contradicted holds.** All are chords (held links, never tree edges), except SOLO00SLB G27, a tree
+  edge for 27 epochs on day 132. None lies behind a flagged edge.
+
+**Q5, a response emulated.** The strongest flagged edge (largest n x s) is stepped by k at every sampled epoch where a
+flag stands. A crossing chord passes when its oriented narrow-lane remainder becomes 0.20 cycle or less. This is an
+upper bound: odds, persistence and window still apply.
+- **Day 130, BDS-3 only, GPS held by hour 2 to 6:** 40.8, 48.8, 50.5, 53.0, 57.6 % become at most 57.7, 79.5, 71.0,
+  65.7, 59.2 %. The G+C run holds 80 to 82 %. The later hours gain less because the flags fade (n and s fall) while the
+  edge still stands to 273.5 min.
+- **On the simulator with truth:** nothing (no flag), so no wrong held link-epoch is ended.
+- **On the sound runs:** no cost (no flag on the valid simulator runs or the three reference days). On 2026 day 144
+  the step would add up to 758 link-epochs in hour 24 (78.7 to 85.2 %), unverified without truth.
+
+## 2026-11-23: design note, a tree-edge test in the chain (no build)
+
+1. **Where.** In the chain's own graph (`ar/ArcGraph`), which holds each family's tree and chords. A crossing chord is
+   one whose tree path contains the edge (the walk to the common ancestor), so no new component search or tree walk
+   is needed elsewhere.
+2. **The statistic.** For each tree edge, the oriented signed remainders of the float chords that cross it: the
+   narrow lane (ionosphere-free N1 with the wide lane rounded) for GPS and BeiDou, the wide lane for Galileo E1/E5a
+   (where a wide-lane cycle moves the narrow lane by only 0.05 cycle). Read are n, the common remainder m and the
+   share s within 0.1 cycle.
+3. **The limit, in the statistic's own scale.** s above the null's 99.9 % quantile for its n (from the valid simulator
+   runs), |m| of 0.2 cycle or more, standing 8 min. The bars come with the tests.
+4. **What tells a hold kept as a pin from a pin rounded from a float.**
+   - At the moment the edge is made: a held link entering the tree (`to_tree`, `known` = 1, carry kept at a step of
+     0) against an uncertified re-host rounded from a float (`RehostUncertified`, `known` = 0).
+   - Afterwards the score separates them: a rounded pin moves the component by whole cycles and no chord's remainder
+     (0 flags on the day-146 pair). A wrong hold kept as a pin leaves a fraction across the edge.
+   - The test acts only on the second kind, and among flagged edges on the one with the largest n x s.
+5. **The response.** An existing chain event with a cause of its own (`tree_edge_split`): the edge is cut on both
+   bands with an unknown step. The chain re-hosts the moved side, its carried entries and phase biases are re-opened
+   (the cut path), and the link returns as a chord, refused for a window as card HLA's re-decided links are. A known
+   step of k wide-lane cycles is faster but asserts a new integer, so the cut is the first form.
+6. **Events and counters.** A `TREE_EDGE` event at the flag and at its clearing (edge, n, m, s, k, stations behind);
+   run-end counters of edges flagged, cut and chords recovered.
+7. **The key and the ledger.** `network.ring_fix.tree_edge_test` (off, flag or cut), default off and identical when
+   off, with its ledger row (UNVALIDATED).
+8. **Tests.**
+   - Simulator: a wrong wide-lane integer planted on a held link at the moment it enters the tree (the `ring_fix_plant`
+     kind at `to_tree`), with the flag, the cut and 0 wrong after.
+   - The wrongly started run as a second bed, expected silent: it documents the limit.
+   - Observed: day 130 BDS-3 only, the GPS held share within 2 points of the G+C run; days 129, 130 and 132 identical
+     where nothing is flagged.
+9. **The limit.** An integer shift common to a group (81 % of the truth run's wrong link-epochs) moves no remainder.
+   It needs a frame-free comparison (card HLA's sign, or a second run), not this test.
