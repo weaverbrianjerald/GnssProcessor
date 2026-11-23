@@ -222,3 +222,11 @@ below. No build before the author's word; the simulator plant is part of that wo
   SOLO00SLB G27 182 to 42) and four hardly move (KOKV00USA G32 184 to 132, GUAM00GUM G08 216 to 208, GUAM00GUM G04 170
   not released, SOLO00SLB E19 166 to 102). The decision side stays the stochastic model's (card STT); the managing
   session puts it to the author as a later step, not with this build.
+
+**Correction, 2026-11-23 (the managing session, before any code).** The bar on the minutes for which holds stand
+contradicted (addendum 2, reading 1) is a ratio on the list in force, not 800 minutes: at most 0.6 times the
+reference's minutes by the same rule, both numbers stated. On the six holds of the first addendum: the reference 1,065
+minutes, the bar 639, the emulation of form (c) 454 (0.43 of the reference). The managing session re-read the two new
+entries of that list: KOKV00USA G21 carries +2.3 to +2.7 mm on L1C from 01:30 to 03:30 while G32 runs from +1.3 to
+-5.8 mm (one of the pair is off, counted once); PARK00AUS G26 grows to -3.2 mm by 02:00 where the arm stays within
+0.8 mm (emerging).
