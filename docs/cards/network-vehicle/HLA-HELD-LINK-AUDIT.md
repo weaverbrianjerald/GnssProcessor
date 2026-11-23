@@ -6,13 +6,13 @@
 - **topic:** network-vehicle
 - **status:** open
 - **summary:** Pre-registered 2026-11-23 on the managing session's order A1, after report 0 of the held-link audit (accepted in full the same day). The audit found that a float's stated sigma is not its uncertainty where the post-fit rows are correlated in time and the station or the satellite is weakly tied, and that a steady post-fit phase mean on a held link separates a wrong run from the right one but cannot release a hold alone. Two existing keys are tried, nothing built: `network.ring_fix.sigma_scale` 1.5 (the decision side) and `network.ring_fix.window_monitor` true (measure only). Readings S15-a to S15-e, WM-a and WM-b fixed before the first run.
-- **dates in the text:** 2026-11-23
+- **dates in the text:** 2026-11-23 (pre-registration; results of stage A1; order A2's measurement; the release's specification registered before any code)
 - **knobs / posture:** existing keys only. `network.ring_fix.sigma_scale` (ledger RECOMMEND_SCOPED, default 1, reference value 1.0) at 1.5; `network.ring_fix.window_monitor` (ledger UNVALIDATED, default false) true. Base: the reference files without the CODE bias file of `int/2026-11-23` (`f71bba2`), as in the adoption's control arms `runs_irm/_rap_nbf_h_{f129,f130,f132,s}_6`.
 - **code:** none. Engine `gnss_processor_nbf1123.exe` (sha256[:16] 4799852583448865, `D:/GnssProcessorSupport/gates/exe/x64-Release`). This card on branch `qc/held-link-audit-2026-11-23` from `int/2026-11-23` (`e4b051d`), worktree `D:/GnssProcessorSupport/worktrees/held_link`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_hl/_rap_hl_*`; report 0, the order and the tools in `D:/GnssProcessorSupport/gates/held_link_audit/` (`REPORT_0.md`, `scripts/`, `out/`).
 - **source:** the managing session's orders `manager_ORDER.md` (report 0) and `manager_ORDER_A1.md` (these arms) of 2026-11-23, on the author's words of that morning ("Continue working, prioritize the most meaningful improvements first").
 
-**Outcome.** Pre-registered. Report 0 (existing traces only) showed that the two wrong network holds of 2024 day 130 without the bias file (KOKV00USA G31, GAMB00PYF G08) were decided on stable floats at a fraction of 0.193 and 0.199 whose stated sigma ignored the time correlation of the rows (2.6 to 3.4 times too small over 30 minutes), and that a steady post-fit mean flags them in 33 and 56 minutes but also flags 40 to 53 physical holds per 6 h run. The arms try the gate's sigma factor 1.5 and the existing window monitor. No result yet.
+**Outcome.** Pre-registered. Report 0 (existing traces only) showed that the two wrong network holds of 2024 day 130 without the bias file (KOKV00USA G31, GAMB00PYF G08) were decided on stable floats at a fraction of 0.193 and 0.199 whose stated sigma ignored the time correlation of the rows (2.6 to 3.4 times too small over 30 minutes), and that a steady post-fit mean flags them in 33 and 56 minutes but also flags 40 to 53 physical holds per 6 h run. Results of 2026-11-23: the gate's sigma factor 1.5 is not proposed (it misses S15-a, S15-b on days 129 and 132, and S15-d, at a large cost in held share); the window monitor is identical in output and opens on both known wrong holds. Order A2: the phase contradicts 7 holds of the adopted reference on the three days (0.14 to 0.49 % of held link-epochs), all decided at a fraction of 0.10 or more; a release on report 0's sign for holds decided at that fraction catches 6 of them, with about 26 other releases per 6 h run and none on the simulator. Its specification is registered for the author's decision.
 
 ## 1. The words and the decision
 
@@ -83,3 +83,76 @@ with only the key under test and the run paths changed, run on `gnss_processor_n
 Nothing is armed by this card. If S15-a and S15-b are met, the factor and its cost go to the author; if they are not,
 the results say what the factor did not reach. The window monitor stays measure only; its comparison with report 0's
 statistic informs the second line of the design note in report 0.
+
+## Results, 2026-11-23: stage A1
+
+Report `D:/GnssProcessorSupport/gates/held_link_audit/REPORT_1.md`; outputs `out/A1_*.txt` there. All seven runs exit
+0 (the smoke and the six 6 h arms); the engine's build time equals the controls' ("Nov 23 2026 07:45:05").
+
+- **S15-a, not met.** KOKV00USA G31 and GAMB00PYF G08 are decided 24 and 23 minutes later than in the control (04:26
+  and 03:26), not at 04:02 and 03:03. Against the adopted reference in the cycle form: 1,538 different link-epochs
+  (the control: 1,025); positive controls pass.
+- **S15-b, not met on days 129 and 132.** 98 and 1,389 different link-epochs (the controls: 0); the simulator 0, its
+  truth audit 0 wrong.
+- **S15-c.** Decisions 1,132, 1,376, 1,545 and 1,462 against 1,424, 1,536, 1,770 and 1,624 (days 130, 129, 132, the
+  simulator); held share 4 to 36 points lower in hours 3 to 6; the median time from an arc's start to its decision
+  10 to 18 minutes later.
+- **S15-d, not met.** The built-in user in hours 3 to 6 against the control: day 130 +82.0, +31.0, +21.9, +13.5 mm;
+  day 132 +23.6 mm at hour 3; the simulator +21.5 mm at hour 3; day 129 -3.4 to -5.2 mm.
+- **S15-e.** Day 130: 22 candidates of report 0's rule (the control 53); the control's two wrong candidates are gone in
+  their old form.
+- **WM-a, met** on day 130 and on the simulator: products and every trace identical apart from the monitor's own trace
+  and its 208 and 6 event rows; the manifest equal but for the run paths.
+- **WM-b.** Day 130: KOKV00USA G31 opens at 38 minutes after its decision and GAMB00PYF G08 at 51 (report 0's rule:
+  33 and 56); 129 openings on 40 links in 6 h, 35 of them on links the rule flags. The simulator: 3 openings on 2
+  links (o1 at 96 and 224 minutes, scaled_station at 222); the rule none.
+- **Outcome by the rule.** The factor delays the decisions but does not stop wrong ones at weak links, at a large
+  cost; it is not proposed and the key stays at 1 (the managing session, order A2). What it did not reach: a float
+  that is sound rather than a stated sigma that has shrunk; 1.5 times a sigma that carries no time correlation is
+  still not the float's uncertainty at a weakly tied link.
+- **The yardstick.** Where the arm holds other integers than the adopted reference on a hold with a steady mean, the
+  reference carries the mean in 7 of 9 decisive cases: the comparison against the adopted reference charges the arm
+  for holds of the reference that the phase contradicts (order A2, item 1).
+
+## Results, 2026-11-23: order A2, items 1 to 3
+
+Order `manager_ORDER_A2.md`; outputs `out/A2_*.txt` and `.csv`; existing traces only.
+
+- **Item 1: 7 holds of the adopted reference contradicted by the phase.** A hold with report 0's sign that the S15
+  arm holds on another integer free of frames while flat there (|z| below 3; by the managing session's
+  `manager_integer_frames.py` or by the double-difference pins), or that the run itself gives up and decides again in
+  the same arc on integers changed free of frames with the sign gone after. Day 129: GCGO00USA G32 (decided 01:47,
+  fraction 0.175, sigma 0.135, held 228 minutes, +4.37 mm, z 27.5). Day 130: SGOC00LKA G13 (01:52, 0.135, 0.109, 148
+  minutes, +4.36 mm, z 12.2; also given up by the existing 30 mm monitor at 04:20 and decided again at 04:49 on n1 one
+  cycle away, the sign gone), KOKV00USA G32 (01:02, 0.119, 0.113, 184 minutes, -4.01 mm, z 12.3; the satellite held by
+  one station), GUAM00GUM G08 (held on from 01:13 after the chain re-expressed its integers, 216 minutes, +4.02 mm, z
+  11.9), GUAM00GUM G04 (03:10, 0.115, 0.128, 170 minutes, -2.35 mm, z 5.2). Day 132: SOLO00SLB G27 (01:22, 0.101,
+  0.134, 182 minutes, -3.33 mm, z 10.5), SOLO00SLB E19 (03:13, 0.192, 0.067, 166 minutes, +2.39 mm, z 16.2). Held
+  link-epochs: 455, 1,438 and 696 (0.14, 0.49 and 0.22 % of the days'). Contradicted by the phase, not proven wrong.
+- **Item 2: no tie strength separates them.** All seven were decided at a fraction of 0.10 or more (36.7 % of the
+  4,730 other decisions also were); five at a weak tie (the satellite held by at most 7 stations and at most 5 links
+  at the station: 15.6 % of the other decisions); the fraction and a weak tie together catch six (19.8 % of the
+  others). Arc ages 15 to 59 minutes (one 190), elevations 17 to 49 degrees. The traces give no share of a float's
+  information from code rows. MAC100AUS is not among the seven.
+- **Item 3: two releases emulated (and a third).** (a) At every opening of report 0's rule: 40, 50 and 40 releases on
+  days 129, 130 and 132, six of the seven contradicted holds among them (33 to 208 minutes after their decisions), 124
+  releases of holds nothing contradicts; held link-epochs lost 6,961 to 21,087 of 931,992. (b) The restricted release
+  of report 0's note: 26 releases, two of the seven, 24 others. (c) At an opening on a hold decided at a fraction of
+  0.10 or more: 83 releases (25 to 30 per 6 h), six of the seven, 77 others; held link-epochs lost 4,316 to 11,825
+  (0.5 to 1.3 %). The simulator: no release in any form (every one would be false); the window monitor's own openings
+  there: 3 on 2 links.
+
+## The sign release: specification registered 2026-11-23 before any code (order A2, item 4; for the author's decision)
+
+1. Key `network.ring_fix.sign_release` (default false, byte-identical when off), with its ledger row (UNVALIDATED) in the same commit; constants frozen in `RingFix.hpp` beside the ring fix's others.
+2. Owner: the existing window monitor (`RingFixWindow`), which the key arms. Per held link the narrow-lane projection b = (r1 - gamma r2)/(1 + gamma^2) of its post-fit phase rows, its trailing 30-minute mean (48 of 60 epochs present), the null scale 1.4826 x median |mean| of the other held links of its elevation band (0-20, 20-35, 35-50, 50-90 degrees) over the trailing hour, z = mean / scale.
+3. Trigger: |z| above 5 for 20 consecutive epochs on a hold whose decision was taken at a fraction of 0.10 or more (a hold the chain re-expressed keeps its decision's record).
+4. Release: through the ring fix's release step with the new cause `sign`; the hold row dropped and the carried entries re-opened by the vehicle's drop, as at every release.
+5. Bar: the released integers of the link, followed through the chain's re-expressions as a hold is, are refused for 60 minutes (the contradicted decisions came 15 to 59 minutes into their arcs; a float's correlated error needs that long to move).
+6. Decided again: after the bar, only through the gate as it stands. A new decision on the same integers marks the link physical for the rest of its arc, and the trigger no longer acts on it (a physical misfit's mean returns with its integer).
+7. Events at both edges, with identities (standing invariant 7): `RINGFIX sign_open` (link, integers, z, mean, the decision's fraction and sigma), `RINGFIX release` cause `sign`, `RINGFIX bar_end`, `RINGFIX hold` with cause `after_sign` and `same` or `other`; run-end counters for each, links marked physical, held link-epochs inside bars.
+8. Expected from the emulation: 25 to 30 releases per 6 h run on the observed days, six of the seven contradicted holds of item 1 released 33 to 208 minutes after their decisions, 0.5 to 1.3 % of held link-epochs lost; none on the simulator.
+9. Simulator plant (part of what the author is asked: it moves a carried ambiguity): one hold planted one narrow-lane cycle off together with its carried ambiguity, once on a well-observed link and once on an edge link. Bar: released within 75 minutes of the plant and decided again on the true integer within 120 minutes of the release; the truth audit counts it wrong only until the release.
+10. Simulator, the two reference runs with the key on: no release; products and every trace other than the monitor's own identical to the key off; truth audit 0 wrong.
+11. Observed days 129, 130 and 132: the six contradicted holds the trigger reaches are released (bar: all six); no new decision that the S15 arm's integers and the sign contradict; the built-in user within +5 mm of the key off in hours 3 to 6; held share within 2 points per hour and constellation in hours 3 to 6.
+12. Not covered: the decision side (report 0's first line). A stated sigma that carries the time correlation of the rows is a change of the stochastic model (card STT), not of this key.
