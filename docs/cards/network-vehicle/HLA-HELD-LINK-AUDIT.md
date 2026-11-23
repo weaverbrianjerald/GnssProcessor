@@ -194,3 +194,31 @@ Outputs `out/A2_addendum.txt` and `A2_addendum_holds.csv`; script `a2_addendum.p
   with a second trigger: the windowed sign sets the link's monitor trip, its events carry form=sign, and the run end
   splits the monitor's releases by trigger; no new release cause and no sibling path. This reading replaces the words
   "the new cause `sign`" in items 4 and 7 of the registered specification; the rest of it stands.
+
+## Addendum 2, 2026-11-23: two changes to the specification, one emulation more and a record (registered before any code)
+
+The managing session accepted REPORT_1 and the specification as the design it puts to the author, with the changes
+below. No build before the author's word; the simulator plant is part of that word.
+
+- **The trigger's fraction limit is a key value, not a frozen constant.** `network.ring_fix.sign_release_min_frac`
+  (read only when `network.ring_fix.sign_release` is true; 0.10 where the release is armed), with its ledger row
+  (UNVALIDATED) in the same commit as the code. 0.10 was read off the contradicted holds themselves (the lowest sits
+  at 0.101): an in-sample value. The observed-day test of item 11 runs both values, 0 (form a) and 0.10 (form c), and
+  the choice between them rests on the runs: the built-in user, the held share, and the releases that come back on
+  the same and on other integers.
+- **Two readings added to the observed-day test (item 11).** (1) The minutes for which holds stand contradicted, by
+  item 1's rule with the day's S15 arm as the third run, against the reference's. Bar: at most 800 minutes (the
+  managing session's, set on the seven holds of the first count, where the reference stands 1,294 minutes and the
+  emulation of form c 744: the three steady holds 558 to 132, the four others 736 to 612). On the six holds of the
+  first addendum's count the reference stands 1,065 minutes (GCGO00USA G32 228, SGOC00LKA G13 148, PARK00AUS G26 157,
+  KOKV00USA G32 184, SOLO00SLB E19 166, SOLO00SLB G27 182) and the emulation 454 (57, 33, 88, 132, 102, 42).
+  (2) The count of links marked physical, with the sign of each after its second decision.
+- **The emulation on the poster's five 24 h networks of 2026** (days 143 to 147, from which no limit was read;
+  `out/A2_2026.txt`): 629 openings of report 0's rule (31.8 per 6 h); 312 of them (50 %, 40 to 55 % per day) on holds
+  decided at a fraction of 0.10 or more (15.8 per 6 h); held link-epochs lost between the two bounds 0.39 to 1.84 % for
+  form (a) and 0.20 to 0.94 % for form (c) of 8,596,729 (the 2024 days: 0.5 to 1.3 % for form c).
+- **For the record.** The release shortens a contradicted hold; it does not prevent the decision. On the seven holds
+  of the first count, three are cut to under an hour (GCGO00USA G32 228 to 57 minutes, SGOC00LKA G13 148 to 33,
+  SOLO00SLB G27 182 to 42) and four hardly move (KOKV00USA G32 184 to 132, GUAM00GUM G08 216 to 208, GUAM00GUM G04 170
+  not released, SOLO00SLB E19 166 to 102). The decision side stays the stochastic model's (card STT); the managing
+  session puts it to the author as a later step, not with this build.
