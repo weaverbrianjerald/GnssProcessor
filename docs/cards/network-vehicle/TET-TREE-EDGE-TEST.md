@@ -174,3 +174,19 @@ upper bound: odds, persistence and window still apply.
      where nothing is flagged.
 9. **The limit.** An integer shift common to a group (81 % of the truth run's wrong link-epochs) moves no remainder.
    It needs a frame-free comparison (card HLA's sign, or a second run), not this test.
+
+## 2026-11-23: why the emulated gain on day 130 fades by hour (from the files)
+
+Tool `gates/tree_edge_test/tools/tet_emulate2.py`, output `out/emulate2_f130_gc3.txt`. GPS links beyond the 0.20
+fraction limit, in excess of the clean G+C run: 33.3, 31.8, 30.1 and 19.4 points of all links in hours 3 to 6 (44.3,
+43.3, 39.5 and 31.0 % against 11.0, 11.5, 9.4 and 11.6 %).
+1. **The fade is not a missing flag in hours 3 to 5 or a count taken only at the flag.** Flags stand at 30, 30 and 29
+   of 30 sampled epochs, and each flagged epoch counts its own chords. The excess moves from the strongest edge onto
+   several smaller edges of the 43 episodes (CUSV00THA, PARK00AUS, COCO00AUS, LCK400IND, with 20 to 66 chords), so one
+   step covers 92, 64, 42 and 8 % of it.
+2. **A second step at the same flag** (the next strongest edge whose chords are not the first's) adds 5.0, 5.6, 0.2 and
+   0 points: 84.5, 76.6, 65.9 and 59.2 % against the single step's 79.5, 71.0, 65.7 and 59.2 %. DARW00AUS G03 alone,
+   stepped at its flag and kept, gives 71.1, 57.9, 58.1 and 57.6 %; it leaves the tree at 273.5 min.
+3. **In hour 6 the flags stand at 9 of 30 epochs while 19 points of excess remain.** The edges that carry it have too
+   few chords, or too low a share, to clear the null. A cut would have to be repeated as the error moves along the tree
+   with each re-host. The traces cannot say whether one cut at 92 min would have stopped that spread.
