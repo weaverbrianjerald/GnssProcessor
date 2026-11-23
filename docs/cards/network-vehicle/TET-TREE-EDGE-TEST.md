@@ -190,3 +190,51 @@ fraction limit, in excess of the clean G+C run: 33.3, 31.8, 30.1 and 19.4 points
 3. **In hour 6 the flags stand at 9 of 30 epochs while 19 points of excess remain.** The edges that carry it have too
    few chords, or too low a share, to clear the null. A cut would have to be repeated as the error moves along the tree
    with each re-host. The traces cannot say whether one cut at 92 min would have stopped that spread.
+
+## 2026-11-23: the build ordered, and readings T1 to T5 registered before any run (the builder, chain line A)
+
+The author answered "Yes, build it" (2026-11-23, shortly before 15:48) to "Build the backbone-link test for the network's
+integers (default off)?"; the order is `gates/tree_edge_test/manager_ORDER_BUILD.md`. Builder: the chain session, branch
+`chain/tree-edge-test-2026-11-23` from `int/2026-11-23` at fe17c22 with this card's branch merged first (119e5f6),
+worktree `D:/GnssProcessorSupport/worktrees/chain_tet`. Reader of the day-130 case (T6): the GPS+BeiDou session.
+
+**What is built.** Key `network.ring_fix.tree_edge_test`: `off` (default, identical), `flag` (measure only), `cut`.
+- The score, in `ar/ArcGraph`, from the chain record of the epoch: for each pair family, the tree edges of its first band;
+  a chord crosses an edge when the edge is a term of the chord's fundamental cycle in the record; the crossing chords are
+  the family's links with a float that are neither held nor tree edges. Signed remainders as in section 2 (narrow lane
+  for GPS and BeiDou, wide lane for Galileo), each oriented +1 when the chord's station is in the edge's child side (from
+  the edge's sign in the cycle and which end is the child), n, m, s, the reconciling step k. Sampled at every fourth epoch
+  from the first epoch the ring fix decides, as the emulation.
+- The flag as registered in section 2 item 7, with the null's 99.9 % quantiles of section "results" frozen as constants
+  (GPS and BeiDou narrow lane: 1.000, 1.000, 0.933, 0.850, 0.729 for n 5 to 7, 8 to 11, 12 to 19, 20 to 39, 40 and more;
+  Galileo wide lane: 1.000, 1.000, 0.889, 0.897, 0.700; BeiDou takes the GPS column, the null having no BeiDou run):
+  n 5 or more, s above the quantile, |m| (|m_w| on Galileo) 0.2 or more, at 5 consecutive sampled epochs.
+- `flag`: a `TREE_EDGE` event at the flag and at its clearing (edge, n, m, s, k, stations behind), run-end counters;
+  nothing else changes. `cut`: per family, at the flag, the flagged edge with the largest n x s is cut at the next
+  election with cause `tree_edge_split` (the chain's deseat path: the edge loses its seat, the moved side is re-hosted
+  with an unknown step and the cut path re-opens its carried entries and phase biases); the link returns as a chord,
+  refused for the window; events at the cut and at the link's next decision; counters.
+- Test tooling: `network.inject` kind `ring_fix_plant` with trigger `to_tree`, simulator only (it refuses to run without
+  `network.ring_fix.truth_root`): at the epoch a held link enters the tree with its carry kept, its band-1 integer and
+  band-1 carried entry move by the planted cycles (a wrong wide-lane integer that the carry does not contradict).
+
+**Readings (bars fixed here, before the first run).**
+- **T1.** With the key absent, the two reference files at 2 h (observed day 129 and the simulator with the start offset)
+  identical in full to the same build's runs before the key, under `nom_td_gate.py --whole --mask-time`, after each stage.
+  With the key at `flag`: products and every trace identical to off apart from the test's own events and log lines.
+- **T2.** Simulator (m1, from 00:30:15, guard: first network epoch at second of week 261060 and 0 wrong held in the
+  control), the plant at `to_tree` on a link with 12 or more crossing chords at its entry: the flag within 45 min of the
+  edge being made; under `cut`, the cut at the flag; from 60 min after the cut the truth audit counts no wrong held
+  link-epoch behind that edge (on the links whose fundamental cycles cross it), integers compared free of frames
+  (`manager_integer_frames2.py`). A null leg (the same arm without the plant) has no flag and is identical to off. Held,
+  right and wrong counts reported for the plant, cut and null legs.
+- **T3.** The two reference files with the key at `cut`, 6 h: observed days 129, 130 and 132 and the simulator: no flag
+  (the emulation's count: 0), so products and traces identical to off. A flag that appears is named and explained.
+- **T4.** The broadcast arm `runs_nom/_rap_brp_f129_a3_2` (2 h, G+E): `flag` gives the emulation's two Galileo episodes
+  (DJIG00DJI E19 and E09, 74 to 84 min); `cut`: the held share by family and hour and the built-in user against the key
+  off, reported without a bar.
+- **T5.** The wrongly started simulator setup (no start offset; existing run `runs_varrate/_rap_vre1b_s_base_6`), one 2 h
+  run in `flag`, named as the wrong start: expected silent (whole-cycle shifts common to a group move no remainder); it
+  documents the limit.
+- **Stop rule.** If T1 fails, or T2 or T3 shows a wrong held integer that the key causes, the build stops and reports
+  before anything else.
