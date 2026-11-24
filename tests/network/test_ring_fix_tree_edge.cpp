@@ -5,7 +5,9 @@
  * RingFixTreeEdge: the crossing score's orientation and statistics on a hand-built tree (each chord's cycle written
  * out, each orientation checked against the child side); the child side of an edge; the null's quantiles; the
  * reconciling step on the day-130 case; the flag step (raised after the standing count, cleared by the score, cleared
- * when the edge leaves the tree, never raised under 12 chords or below the mean bound) with its counters' closure.
+ * when the edge leaves the tree, never raised under 12 chords or below the mean bound) with its counters' closure;
+ * under "cut", the choice of one edge per family (the largest n x s, none while the family has a request pending)
+ * and the bar a cut puts on the link's integers in the decision step.
  */
 #include "network/ar/ArcGraph.hpp"
 #include "network/ar/RingFix.hpp"
@@ -186,4 +188,117 @@ TEST(RingFixTreeEdge, ModeNames) {
     EXPECT_STREQ(ringFixTreeEdgeModeName(RingFixTreeEdgeMode::Off), "off");
     EXPECT_STREQ(ringFixTreeEdgeModeName(RingFixTreeEdgeMode::Flag), "flag");
     EXPECT_STREQ(ringFixTreeEdgeModeName(RingFixTreeEdgeMode::Cut), "cut");
+}
+
+namespace {
+
+RingFixTreeEdgeObs familyObs(int station, const char* sat, const char* sig, int n, double s) {
+    RingFixTreeEdgeObs o;
+    o.edge = {station, sat, sig};
+    o.group = std::string(sat).substr(0, 1) + "|" + sig;
+    o.score.n = n;
+    o.score.m = 0.4;
+    o.score.s = s;
+    return o;
+}
+
+}  // namespace
+
+// One cut per family: the flagged edge with the largest n x s; an unflagged edge is never cut.
+TEST(RingFixTreeEdge, ChooseCutsTakesTheLargestScorePerFamily) {
+    RingFixTreeEdgeTest T;
+    const std::vector<RingFixTreeEdgeObs> scored = {
+        familyObs(0, "G05", "L1C", 20, 0.90),   // 18.0
+        familyObs(1, "G07", "L1C", 30, 0.80),   // 24.0: the GPS cut
+        familyObs(2, "G09", "L1C", 60, 0.95),   // not flagged
+        familyObs(3, "E11", "L1C", 15, 0.95),   // the Galileo cut
+    };
+    for (const RingFixTreeEdgeObs& o : scored) T.edges[o.edge].flagged = true;
+    T.edges[scored[2].edge].flagged = false;
+    const std::vector<std::size_t> cuts = ringFixTreeEdgeChooseCuts(T, scored);
+    ASSERT_EQ(cuts.size(), 2u);
+    EXPECT_EQ(cuts[0], 1u);
+    EXPECT_EQ(cuts[1], 3u);
+}
+
+// A family whose request no election has read yet takes no second cut; the other family still does.
+TEST(RingFixTreeEdge, ChooseCutsSkipsAFamilyWithAPendingRequest) {
+    RingFixTreeEdgeTest T;
+    const std::vector<RingFixTreeEdgeObs> scored = {familyObs(0, "G05", "L1C", 20, 0.90),
+                                                    familyObs(3, "E11", "L1C", 15, 0.95)};
+    for (const RingFixTreeEdgeObs& o : scored) T.edges[o.edge].flagged = true;
+    RingFixTreeEdgeCut pending;
+    pending.group = "G|L1C";
+    T.requests[{4, "G12", "L1C"}] = pending;
+    const std::vector<std::size_t> cuts = ringFixTreeEdgeChooseCuts(T, scored);
+    ASSERT_EQ(cuts.size(), 1u);
+    EXPECT_EQ(cuts[0], 1u);
+    EXPECT_TRUE(ringFixTreeEdgeChooseCuts(RingFixTreeEdgeTest{}, scored).empty());   // nothing flagged
+}
+
+namespace {
+
+constexpr double kGpsL1 = 0.19029367279836487;
+constexpr double kGpsL2 = 0.24421021342456825;
+
+RingFixDecideObs gpsFloat(const RingFixLinkId& id, long long n1, long long n2) {
+    RingFixDecideObs o;
+    o.id = id;
+    o.lambda1 = kGpsL1;
+    o.lambda2 = kGpsL2;
+    o.have_float = true;
+    o.f1 = static_cast<double>(n1) + 0.02;
+    o.f2 = static_cast<double>(n2) + 0.02 * (kGpsL2 / kGpsL1);
+    o.q11 = 1e-5;
+    o.q12 = 0.9e-5;
+    o.q22 = 1e-5;
+    o.ring = 2;
+    o.candidate = true;
+    o.root = "S30000SIM";
+    o.carry_ok = true;
+    o.relevel1_s = 1000.0;
+    o.relevel2_s = 1000.0;
+    return o;
+}
+
+}  // namespace
+
+// A cut's bar refuses the barred pair in the decision until it ends, and only that pair.
+TEST(RingFixTreeEdge, ABarRefusesTheBarredIntegersUntilItEnds) {
+    const RingFixLinkId id{3, "G05", "L1C", "L2W"};
+    double now = 100000.0;
+    NetworkRingFix rf;
+    RingFixLink& L = rf.links[id];
+    L.chord_since_s = now - 2.0 * kRingFixWindowS;
+    L.last_chord_s = now - 30.0;
+    L.barred_until_s = now + 120.0;   // four epochs at 30 s
+    L.barred_n1 = 11;
+    L.barred_n2 = 7;
+    for (int k = 0; k < 3; ++k, now += 30.0) {
+        const auto ev = ringFixDecideStep(rf, {gpsFloat(id, 11, 7)}, now);
+        ASSERT_EQ(ev.size(), 1u);
+        EXPECT_EQ(ev[0].kind, RingFixEvent::Kind::Refuse);
+        EXPECT_EQ(ev[0].refuse, RingFixRefuse::Barred);
+    }
+    EXPECT_EQ(rf.counters.refused[static_cast<std::size_t>(RingFixRefuse::Barred)], 3);
+    EXPECT_STREQ(ringFixRefuseName(RingFixRefuse::Barred), "barred");
+    // Another pair is not barred: it counts toward its persistence.
+    const auto other = ringFixDecideStep(rf, {gpsFloat(id, 10, 7)}, now);
+    ASSERT_EQ(other.size(), 1u);
+    EXPECT_EQ(other[0].refuse, RingFixRefuse::Persist);
+    now += 30.0;
+    ASSERT_EQ(now, L.barred_until_s);
+    // From the bar's end the barred pair is decided like any other, at the end of its persistence.
+    std::vector<RingFixEvent> ev;
+    for (int k = 0; k < kRingFixPersistEpochs; ++k, now += 30.0) ev = ringFixDecideStep(rf, {gpsFloat(id, 11, 7)}, now);
+    ASSERT_EQ(ev.size(), 1u);
+    EXPECT_EQ(ev[0].kind, RingFixEvent::Kind::Hold);
+    EXPECT_EQ(rf.links.at(id).n1, 11);
+}
+
+TEST(RingFixTreeEdge, CutOutcomeNames) {
+    EXPECT_STREQ(ringFixTreeEdgeCutOutcomeName(RingFixTreeEdgeCutOutcome::Pending), "pending");
+    EXPECT_STREQ(ringFixTreeEdgeCutOutcomeName(RingFixTreeEdgeCutOutcome::Deseated), "deseated");
+    EXPECT_STREQ(ringFixTreeEdgeCutOutcomeName(RingFixTreeEdgeCutOutcome::InPlace), "in_place");
+    EXPECT_STREQ(ringFixTreeEdgeCutOutcomeName(RingFixTreeEdgeCutOutcome::Gone), "gone");
 }

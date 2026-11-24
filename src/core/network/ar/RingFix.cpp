@@ -214,6 +214,7 @@ const char* ringFixRefuseName(RingFixRefuse c) {
         case RingFixRefuse::Cap:          return "cap";
         case RingFixRefuse::WlFraction:   return "wl_fraction";
         case RingFixRefuse::CodeEvent:    return "code_event";
+        case RingFixRefuse::Barred:       return "barred";
     }
     return "?";
 }
@@ -657,6 +658,11 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
             }
             if ((o.have_lat1 && o.lat1 != ev.gate.n1) || (o.have_lat2 && o.lat2 != ev.gate.n2)) {
                 refuse(RingFixRefuse::Lattice);
+                continue;
+            }
+            // A bar on the integers (a cut of the tree-edge test): the pair stays refused until the bar ends.
+            if (now_s < L.barred_until_s && ev.gate.n1 == L.barred_n1 && ev.gate.n2 == L.barred_n2) {
+                refuse(RingFixRefuse::Barred);
                 continue;
             }
             if (L.streak > 0 && L.streak_n1 == ev.gate.n1 && L.streak_n2 == ev.gate.n2) {

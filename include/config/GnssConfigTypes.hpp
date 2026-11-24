@@ -1894,7 +1894,11 @@ namespace GnssProcessor {
         /// | @c ring_fix_plant (simulation only, needs @c network.ring_fix.enable and
         /// @c network.ring_fix.truth_root: at the first epoch from @ref tow at which the ring fix
         /// holds a link of (@ref station, @ref sat), both bands' held integers are shifted by
-        /// @ref delta_cycles, a planted wrong hold for the residual monitors to find)
+        /// @ref delta_cycles, a planted wrong hold for the residual monitors to find; with @ref mode
+        /// "to_tree", at the first epoch at which such a held link enters the chain's tree, its band-1
+        /// held integer, carried entry and pin move by @ref delta_cycles, a wrong wide-lane integer kept
+        /// as a tree edge, and @ref station may be "any" with @ref sat "any" or a system letter ("G"):
+        /// the first held link (of that system) whose band-1 edge 12 or more chords cross)
         /// | @c code_step (@ref step_m metres added to every code observable of @ref sat at
         /// @ref station from @ref tow for @ref duration_s, phase untouched: a gross code error on
         /// one line of sight, the gross line-of-sight screen's input; card GLM).
@@ -1934,6 +1938,9 @@ namespace GnssProcessor {
         /// belonged to retired mechanisms; see network/carry/Inject.hpp).
         /// Harness only: it changes what the injected event does, never what a real
         /// attribution does.
+        ///
+        /// @c ring_fix_plant: "" (default, at a held link) | "to_tree" (at the moment a held link
+        /// enters the chain's tree, band 1 only; see @ref kind).
         std::string mode;
         /// Metres of non-dispersive range step.  @c sat_clock_step adds it to the
         /// a-priori satellite clock of @ref sat (at every station); @c rx_clock_step

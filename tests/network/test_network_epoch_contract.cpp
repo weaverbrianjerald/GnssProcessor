@@ -393,6 +393,8 @@ static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldCuts>(&networkRi
 using SigRingFixHoldThroughCuts = void (*)(NetworkRun&, const NetworkEpoch&, const std::set<net::ArcTuple>&,
                                            const std::vector<RingFixCut>&);
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldThroughCuts>(&networkRingFixHoldThroughCuts)), SigRingFixHoldThroughCuts>);
+using SigRingFixHoldPlantToTree = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixChainFacts&);   // simulation only
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldPlantToTree>(&networkRingFixHoldPlantToTree)), SigRingFixHoldPlantToTree>);
 using SigRingFixHoldToTree = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixChainFacts&);
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldToTree>(&networkRingFixHoldToTree)), SigRingFixHoldToTree>);
 using SigRingFixHoldRoots = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixChainFacts&);
@@ -400,6 +402,8 @@ static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldRoots>(&networkR
 using SigRingFixHoldReleases = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixChainFacts&,
                                         const std::set<net::ArcTuple>&);
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldReleases>(&networkRingFixHoldReleases)), SigRingFixHoldReleases>);
+using SigRingFixHoldTreeEdgeCuts = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixChainFacts&);   // the tree-edge test's cuts
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldTreeEdgeCuts>(&networkRingFixHoldTreeEdgeCuts)), SigRingFixHoldTreeEdgeCuts>);
 using SigRingFixHoldCascadeReleases = void (*)(NetworkRun&, const NetworkEpoch&, const std::set<net::ArcTuple>&,
                                                const std::vector<RingFixCut>&);
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldCascadeReleases>(&networkRingFixHoldCascadeReleases)), SigRingFixHoldCascadeReleases>);

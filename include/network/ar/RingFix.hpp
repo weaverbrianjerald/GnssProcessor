@@ -174,9 +174,10 @@ enum class RingFixRefuse : std::uint8_t {
     Cap,           ///< Change O: passed every test, passed over by the per-epoch cap (the count is kept).
     WlFraction,    ///< Passed every other test (persistence included); the wide lane's fraction above network.ring_fix.wl_frac_max.
     CodeEvent,     ///< Its satellite's code reference moved or its code datum re-seeded within network.ring_fix.code_event_window_s.
+    Barred,        ///< Passed the gate at the integers barred on the link until RingFixLink::barred_until_s (a cut of the tree-edge test).
 };
 /// Number of refusal causes.
-inline constexpr std::size_t kRingFixRefuseCount = 11;
+inline constexpr std::size_t kRingFixRefuseCount = 12;
 
 /**
  * @brief The name of a decision rule ("gated", "plain", "log").
@@ -194,7 +195,7 @@ const char* ringFixReleaseName(RingFixRelease c);
 
 /**
  * @brief The name of a refusal cause ("not_candidate", "no_float", "window", "sigma",
- *        "fraction", "lattice", "persist", "odds", "cap", "wl_fraction").
+ *        "fraction", "lattice", "persist", "odds", "cap", "wl_fraction", "code_event", "barred").
  * @param c The cause.
  * @return Its name as a static string; "?" for a value outside the enum.
  */
@@ -653,6 +654,10 @@ struct RingFixLink {
     double    nn_if_m{0.0};          ///< Moving average of their ionosphere-free combination (m).
     bool      nn_moved{false};       ///< The guard moved its pair during this hold.
     RingFixCrossing crossing;        ///< network.ring_fix.resume_response "revalidate": the open suspension, if any.
+    // A bar on the integers (network.ring_fix.tree_edge_test "cut"): the decision refuses this pair until then.
+    double    barred_until_s{-1.0};  ///< The bar's end (continuous GPS seconds; -1: no bar).
+    long long barred_n1{0};          ///< The barred band-1 integer.
+    long long barred_n2{0};          ///< The barred band-2 integer.
 };
 
 /// One link as the decision reads it after the solve.
@@ -883,6 +888,7 @@ inline constexpr double kRingFixTreeEdgeMinAbsMean = 0.2; ///< |m| at or above t
 inline constexpr int    kRingFixTreeEdgeMinChords = 5;    ///< n at or above this.
 inline constexpr int    kRingFixTreeEdgeStanding = 5;     ///< Consecutive sampled epochs before the flag.
 inline constexpr int    kRingFixTreeEdgeStride = 4;       ///< Sampled at every fourth epoch the ring fix decides.
+inline constexpr double kRingFixTreeEdgeBarS = 3600.0;    ///< "cut": the cut link's integers are refused this long (s).
 
 /**
  * @brief The null's 99.9 % quantile of the share s for n crossing chords (card TET, results: the scores of every
@@ -905,6 +911,38 @@ struct RingFixTreeEdgeLink {
     double flag_s{-1.0};     ///< When the flag rose (continuous GPS seconds; -1: not flagged).
 };
 
+/// What a requested cut became at the election that read it.
+enum class RingFixTreeEdgeCutOutcome : std::uint8_t {
+    Pending,    ///< Requested; no election has read it yet.
+    Deseated,   ///< The edge lost its seat and its child re-attached through another edge (the chain's de-seat).
+    InPlace,    ///< No other route reached the child: the edge stayed, released with an unknown step (the slip row's release).
+    Gone,       ///< The edge was no tree edge at that election (it had left the tree by itself).
+};
+
+/// @brief The outcome's name ("pending", "deseated", "in_place", "gone").
+/// @param o The outcome.
+/// @return Its name.
+const char* ringFixTreeEdgeCutOutcomeName(RingFixTreeEdgeCutOutcome o);
+
+/// One cut of the tree-edge test, from its request (at a sampled decision) to the link's next decision.
+struct RingFixTreeEdgeCut {
+    std::string group;            ///< The band-1 group of the edge's pair family ("G|L1C"), as the chain names its bands.
+    std::string sig2;             ///< The family's band-2 signal.
+    bool        wide_lane{false}; ///< The family is read in the wide lane.
+    int         n{0};             ///< The score at the request: crossing chords,
+    double      m{0.0};           ///< ...their circular mean (cycles),
+    double      s{0.0};           ///< ...and the share near it.
+    int         k{0};             ///< The step the mean implies (narrow-lane families; 0 on the wide lane).
+    double      flag_s{-1.0};     ///< When the edge's flag rose (continuous GPS seconds).
+    double      request_s{-1.0};  ///< When the cut was requested.
+    bool        have_bar{false};  ///< The edge's pins on both bands were read at the request.
+    long long   bar_n1{0};        ///< The band-1 pin's integer at the request (the integer the cut bars).
+    long long   bar_n2{0};        ///< The band-2 pin's integer at the request.
+    RingFixTreeEdgeCutOutcome outcome{RingFixTreeEdgeCutOutcome::Pending};   ///< What the election did.
+    double      cut_s{-1.0};      ///< The election's epoch.
+    bool        returned{false};  ///< The link was seen as a chord with a float after the cut.
+};
+
 /// The test's run state and counters.
 struct RingFixTreeEdgeTest {
     long long epochs{0};    ///< Epochs the ring fix decided (the sampling counter).
@@ -915,6 +953,20 @@ struct RingFixTreeEdgeTest {
     double    score_ms{0.0};  ///< Wall time of the test's sampled epochs (ms): its cost against the epoch wall.
     std::map<net::ArcTuple, RingFixTreeEdgeLink> edges;   ///< (station, satellite, band-1 signal) -> its state.
     BoundedTally<RingFixNamedLink> flagged_links;          ///< The first ten edges flagged.
+    // "cut" only (empty otherwise).
+    std::map<net::ArcTuple, RingFixTreeEdgeCut> requests; ///< Cuts requested, read by the next election (chainArcCut).
+    std::map<net::ArcTuple, RingFixTreeEdgeCut> cut;      ///< Cuts made, until the link's next decision.
+    long long requested{0};   ///< Cuts requested.
+    long long deseated{0};    ///< ...that de-seated the edge,
+    long long in_place{0};    ///< ...released it in place,
+    long long gone{0};        ///< ...found it gone.
+    long long returned{0};    ///< Cut links seen again as a chord with a float.
+    long long decided_same{0};   ///< Cut links decided again at the barred integers (after the bar).
+    long long decided_new{0};    ///< Cut links decided again at other integers.
+    long long decided_right{0};  ///< Simulation only: of the decisions after a cut, at the true integers.
+    long long decided_wrong{0};  ///< Simulation only: ...at other integers.
+    std::map<std::string, std::map<int, long long>> cuts_by_hour;   ///< Band-1 group -> hour from the first decision -> cuts made.
+    BoundedTally<RingFixNamedLink> cut_links;   ///< The first ten edges cut.
 };
 
 // ---- The windowed residual monitor (network.ring_fix.window_monitor; measure only) ----------------

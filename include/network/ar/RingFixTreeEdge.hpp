@@ -19,6 +19,14 @@
  * card's emulation.  Events TREE_EDGE flag and clear (edge, n, m, s, the reconciling step k, the stations on the
  * child's side); counters in the ring fix's run-end report.
  *
+ * Under "cut", at each sampled epoch and per family, the flagged edge with the largest n x s is cut at the next
+ * election (ringFixTreeEdgeChooseCuts; the request is read by the chain's election through chainArcCut, and its
+ * outcome by the hold epoch's stage networkRingFixHoldTreeEdgeCuts, which re-opens the link's carried entries and
+ * bars its integers for kRingFixTreeEdgeBarS); every edge of that family restarts its standing count (a standing
+ * flag clears with cause "cut"), so the next cut in the family needs a flag that stands its five sampled epochs
+ * again.  The seam then follows each cut link to its return as a chord and its next decision (TREE_EDGE events
+ * chord and decide).
+ *
  * The limit: an integer shift common to a whole group moves no chord's remainder and is not seen.
  */
 
@@ -40,6 +48,7 @@ struct RingFixTreeEdgeObs {
     net::ArcTuple edge;             ///< (station, satellite, band-1 signal).
     bool          wide_lane{false}; ///< Its family is read in the wide lane (Galileo).
     arcgraph::CrossingScore score;  ///< Its crossing score.
+    std::string   group;            ///< Its family's band-1 group ("G|L1C").
 };
 
 /// A flag's edge.
@@ -47,7 +56,7 @@ struct RingFixTreeEdgeEvent {
     bool          raised{true};     ///< True when the flag rises, false when it clears.
     net::ArcTuple edge;             ///< The edge.
     arcgraph::CrossingScore score;  ///< The score at the edge (zeros when the edge left the tree).
-    const char*   cause{""};        ///< At a clearing: "score" or "gone".
+    const char*   cause{""};        ///< At a clearing: "score", "gone" or "cut" (its family's cut restarted the count).
     double        flagged_s{0.0};   ///< At a clearing: how long the flag stood (s).
 };
 
@@ -73,9 +82,21 @@ std::vector<RingFixTreeEdgeEvent> ringFixTreeEdgeFlagStep(RingFixTreeEdgeTest& T
                                                           double now_s);
 
 /**
+ * @brief The cuts of one sampled epoch under "cut": per family, among this epoch's scored edges that stand flagged
+ *        after the flag step, the one with the largest n x s (the first in @p scored on a tie); none in a family
+ *        that already has a request pending.
+ * @param T      The test's state after this epoch's flag step (read: the edges' flags, the pending requests).
+ * @param scored This sampled epoch's scored edges.
+ * @return Indices into @p scored, one per family that takes a cut, in the order of @p scored.
+ */
+std::vector<std::size_t> ringFixTreeEdgeChooseCuts(const RingFixTreeEdgeTest& T,
+                                                   const std::vector<RingFixTreeEdgeObs>& scored);
+
+/**
  * @brief The test's seam in the decide epoch (after the audit, before the decisions): at every sampled epoch,
  *        the score of every tree edge of the pair families from the epoch's chain record and chord readings,
- *        the flag step, and the TREE_EDGE events.  Returns at once with the test off.
+ *        the flag step, the TREE_EDGE events and, under "cut", the cut requests; at every epoch, under "cut", each
+ *        cut link's return as a chord and its next decision.  Returns at once with the test off.
  * @param run      The run. Written: run.ctx.carry.ring_fix->tree_edge, run.traces (TREE_EDGE events).
  *                 Read: the ring fix's links, run.setup.stations.
  * @param ep       The epoch: ep.se.time, ep.clock.pl_now_s, ep.events.phase_datum.chain (the chain record).

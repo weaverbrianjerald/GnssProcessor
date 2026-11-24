@@ -778,17 +778,19 @@ void chainFrameDeseatEvents(const ChainEventSink& event, const ChainEpochObs& ob
             d.signal, d.comp, static_cast<int>(d.cause), d.band_latched ? 1 : 0, vertexName(d.child, stations),
             vertexName(d.parent, stations), d.lambda_m > 0.0 ? cell(d.prev_target_m / d.lambda_m, 6) : "",
             new_parent, d.released ? chainReleaseRowName(d.release_row) : "none");
+        // A cut of the tree-edge test names its cause (a token appended only then: off, the rows are unchanged).
+        const std::string deseat_detail_cause = d.tree_edge_split ? deseat_detail + " cause=tree_edge_split" : deseat_detail;
         const char* name = chainEventSpec(ChainEventRow::TreeEdgeSlip).event;
-        event(name, d.sat, d.station_name, std::nullopt, "leave", deseat_detail);
+        event(name, d.sat, d.station_name, std::nullopt, "leave", deseat_detail_cause);
         if (d.released)
             event(name, d.release_sat, vertexName(chainVertexKey(d.release_station), stations),
-                  std::nullopt, "join", deseat_detail + " rejoin=" + vertexName(d.release_vertex, stations));
+                  std::nullopt, "join", deseat_detail_cause + " rejoin=" + vertexName(d.release_vertex, stations));
         else if (d.new_parent.empty())
-            event(name, d.sat, d.station_name, std::nullopt, "join", deseat_detail + " rejoin=none");
+            event(name, d.sat, d.station_name, std::nullopt, "join", deseat_detail_cause + " rejoin=none");
         else if (d.sat_is_child)
-            event(name, d.sat, new_parent, std::nullopt, "join", deseat_detail);
+            event(name, d.sat, new_parent, std::nullopt, "join", deseat_detail_cause);
         else
-            event(name, new_parent, d.station_name, std::nullopt, "join", deseat_detail);
+            event(name, new_parent, d.station_name, std::nullopt, "join", deseat_detail_cause);
     }
 }
 
@@ -800,8 +802,9 @@ void chainFrameReleaseEvents(const ChainEventSink& event, const ChainEpochObs& o
         const std::string root = vertexName(r.vertex, stations);
         event(kChainCutReleaseEvent, r.sat, vertexName(chainVertexKey(r.station), stations),
               std::nullopt, "release",
-              fmt::format("sig={} comp={} root={} arcs={} rpb={} pb={} n_rx={} n_sat={}", r.signal, r.comp,
-                          root, r.arcs, r.rpb, r.pb, r.stations.size(), r.sats.size()));
+              fmt::format("sig={} comp={} root={} arcs={} rpb={} pb={} n_rx={} n_sat={}{}", r.signal, r.comp,
+                          root, r.arcs, r.rpb, r.pb, r.stations.size(), r.sats.size(),
+                          r.tree_edge_split ? " cause=tree_edge_split" : ""));
         for (const std::string& sat : r.sats)
             event(kChainDeclaredKeysEvent, sat, "", std::nullopt, "declare",
                   fmt::format("sig={} cause={} root={}", r.signal, chainReleaseRowName(r.row), root));

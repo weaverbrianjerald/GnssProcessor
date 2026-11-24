@@ -16,9 +16,13 @@
  *   networkRingFixHoldThroughCuts       2. the near-null guard's moved chords re-opened, then the held links
  *                                          through the cuts: re-expressed by a known step, released across an
  *                                          unknown one; the held-first re-attachment rows
+ *   networkRingFixHoldPlantToTree       3a. a planted wrong hold at the moment a held link enters the tree
+ *                                          (network.inject ring_fix_plant mode to_tree, simulation only)
  *   networkRingFixHoldToTree            3. a held link that became a tree edge leaves the held set
  *   networkRingFixHoldRoots             4. a held link kept through a root handover the root row pinned
  *   networkRingFixHoldReleases          5. the release step
+ *   networkRingFixHoldTreeEdgeCuts      5b. the cuts of the tree-edge test this election read: their outcome, the
+ *                                          link's carried entries re-opened, its integers barred
  *   networkRingFixHoldCascadeReleases   6. the cascades' releases
  *   networkRingFixHoldPlant             6b. a planted wrong hold (network.inject kind ring_fix_plant,
  *                                          simulation only; no-op without one)
@@ -33,7 +37,10 @@
  *   - The cuts apply (2) before the tree edges leave the held set (3), and both before the release
  *     step (5): the release step's two chain inputs (a tree edge now, a vertex on a cut's moved
  *     side) are then false, and its chain cause is a root change alone.
+ *   - A plant at the tree entry (3a) reads the link while it is still held, before it leaves the held set (3).
  *   - A pinned root handover (4) moves the link's root before the release step (5) compares it.
+ *   - The tree-edge test's cuts (5b) re-open the cut link's carried entries as the release step's
+ *     releases do, and come before the old hosts (7), which leave a link cut in this epoch unheld.
  *   - The release step (5) comes before the cascades' releases (6): a cascade link is released with
  *     its pair.
  *   - A planted wrong hold (6b) lands after every release (5, 6) and before the hold table (9), so it
@@ -159,6 +166,32 @@ void networkRingFixHoldThroughCuts(NetworkRun& run, const NetworkEpoch& ep, cons
  */
 void networkRingFixHoldToTree(NetworkRun& run, const NetworkEpoch& ep, const RingFixChainFacts& facts);
 
+/// The fewest crossing chords at the tree entry for a plant at "any" station (mode to_tree): the fewest at which the
+/// tree-edge test's flag can fire (its null's quantile is 1 below 12).
+inline constexpr int kRingFixPlantMinCrossing = 12;
+
+/**
+ * @brief Stage 3a: a wrong hold planted at the moment a held link enters the chain's tree (network.inject kind
+ *        ring_fix_plant with mode to_tree; simulation only, the loader requires network.ring_fix.truth_root).
+ *
+ * Each staged plant of this mode fires at the first epoch at which a held link of its station and satellite (or,
+ * with station "any", the first held link, of the system a one-letter satellite names or of any with "any", whose
+ * band-1 edge is crossed by at least @ref kRingFixPlantMinCrossing chords of the record) is a band-1 tree edge of
+ * this election: its band-1 held integer, its band-1 carried entry, the
+ * band-1 pin target of this epoch and that pin's remembered target move by the plant's delta (cycles, times the
+ * band-1 wavelength).  The wide lane then carries the wrong integer, the carry agrees with it, and the next
+ * election's kept row keeps the moved target: a wrong hold that survives as a tree edge.  The chain record of this
+ * epoch still shows the target the election wrote.  A plant whose link does not enter the tree stays staged; one
+ * that never fires fails the run at its end.  With no such plant staged nothing is read or written.
+ *
+ * @param run   The run. Written: the planted link's held band-1 integer, the band-1 carried entry and remembered
+ *              target (run.ctx.entities.arcs), the band-1 pin target (run.setup.stations), run.ctx.inject (the
+ *              event's ledger), run.traces (an INJECT ring_fix_plant event).
+ * @param ep    The epoch: ep.se.time, ep.events.phase_datum.chain (the chords that cross the entering edge).
+ * @param facts The chain record's facts (its tree arcs).
+ */
+void networkRingFixHoldPlantToTree(NetworkRun& run, const NetworkEpoch& ep, const RingFixChainFacts& facts);
+
 /**
  * @brief Stage 4: a held link whose component's root changed in a handover the root row pinned at
  *        the carried receiver phase bias keeps the frame: its remembered root becomes the new one.
@@ -187,6 +220,24 @@ void networkRingFixHoldRoots(NetworkRun& run, const NetworkEpoch& ep, const Ring
  */
 void networkRingFixHoldReleases(NetworkRun& run, const NetworkEpoch& ep, const RingFixChainFacts& facts,
                                 const std::set<net::ArcTuple>& latched);
+
+/**
+ * @brief Stage 5b: the cuts of the tree-edge test (network.ring_fix.tree_edge_test "cut") that this election read.
+ *
+ * Each pending request (made at the last sampled decision, read by the election through chainArcCut) takes its
+ * outcome from the chain record: released in place when the slip row released the edge for the cut, de-seated when
+ * the edge lost its seat, gone when neither (the edge had left the tree by itself).  In every outcome the link's two
+ * carried entries re-open (as a release's do) and, when the request read both pins, their integers are barred on the
+ * link for @ref kRingFixTreeEdgeBarS; a TREE_EDGE cut event names the edge, the score at the request, the outcome
+ * and the bar.  The request moves to the cut records, which the decision seam follows to the link's return as a
+ * chord and its next decision.  No-op without a pending request.
+ *
+ * @param run   The run. Written: the ring fix's tree-edge state and counters, the links' bars, the carried entries
+ *              (networkRingFixReopenCarry), run.traces (TREE_EDGE cut events). Read: run.setup.stations.
+ * @param ep    The epoch: ep.se.time, ep.clock.pl_now_s, ep.events.phase_datum.chain (de-seats and releases).
+ * @param facts The chain record's facts (its tree arcs).
+ */
+void networkRingFixHoldTreeEdgeCuts(NetworkRun& run, const NetworkEpoch& ep, const RingFixChainFacts& facts);
 
 /**
  * @brief Stage 6b: a wrong hold planted by the event injector (network.inject kind ring_fix_plant;

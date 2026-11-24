@@ -14495,6 +14495,14 @@ namespace GnssProcessor {
                                   && !network_config_.ring_fix.truth_root.empty(),
                               "network.ring_fix.enable and network.ring_fix.truth_root "
                               "(simulation only)")) return false;
+                    if (!need(ev.mode.empty() || ev.mode == "to_tree",
+                              "mode '' (at a held link) or 'to_tree' (at a held link's tree entry, band 1)"))
+                        return false;
+                    const bool any_sat = ev.sat == "any" || ev.sat.size() == 1;   // any, or any of one system
+                    if (!need(ev.mode == "to_tree" || (ev.station != "any" && !any_sat),
+                              "a named station and sat ('any' only with mode 'to_tree')")) return false;
+                    if (!need((ev.station == "any") == any_sat,
+                              "station 'any' with sat 'any' or a system letter, or both named")) return false;
                 } else if (ev.kind == "oracle_pin") {
                     // Sim-only diagnostic (include/network/slip/OraclePin.hpp).  Both
                     // fields are validated, and a failure names the field: a scope

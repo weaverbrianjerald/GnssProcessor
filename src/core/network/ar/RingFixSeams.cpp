@@ -38,6 +38,7 @@
 #include <filesystem>
 #include <limits>
 #include <optional>
+#include <stdexcept>
 
 namespace GnssProcessor {
 
@@ -367,13 +368,19 @@ void ringFixArmResume(NetworkRingFix& rf, const NetworkConfig& nc, const std::sh
                   kRingFixResumeLevel, kRingFixPersistEpochs, kRingFixWindowS);
 }
 
-/// The tree-edge test (network.ring_fix.tree_edge_test), named at run start when on.
-void ringFixArmTreeEdge(NetworkRingFix& rf, const NetworkConfig& nc, const std::shared_ptr<spdlog::logger>& log) {
+/// The tree-edge test (network.ring_fix.tree_edge_test), named at run start when on.  "cut" acts through the chain's
+/// slip row (the de-seat path and its release), so it refuses to run without it.
+void ringFixArmTreeEdge(NetworkRingFix& rf, const NetworkConfig& nc, bool slip_row,
+                        const std::shared_ptr<spdlog::logger>& log) {
     const std::string& v = nc.ring_fix.tree_edge_test;
     rf.tree_edge_mode = v == "flag" ? RingFixTreeEdgeMode::Flag
                       : v == "cut"  ? RingFixTreeEdgeMode::Cut
                                     : RingFixTreeEdgeMode::Off;
     if (rf.tree_edge_mode == RingFixTreeEdgeMode::Off) return;
+    if (rf.tree_edge_mode == RingFixTreeEdgeMode::Cut && !slip_row)
+        throw std::runtime_error("network.ring_fix.tree_edge_test \"cut\" needs the chain's slip row "
+                                 "(network.phase_datum_eq34 with \"slip\" in network.phase_datum_eq34_event_rows): "
+                                 "the cut is that row's de-seat and release.");
     log->warn("Network (ring fix): TREE-EDGE TEST {}: every tree edge of a pair family's first band scored against the "
               "float chords that cross it (narrow lane for GPS and BeiDou, wide lane for Galileo), at every {}th epoch; "
               "flag at n >= {}, s above the null's 99.9 % quantile for n, |m| >= {:g} cycle, standing {} sampled epochs; "
@@ -381,6 +388,14 @@ void ringFixArmTreeEdge(NetworkRingFix& rf, const NetworkConfig& nc, const std::
               ringFixTreeEdgeModeName(rf.tree_edge_mode), kRingFixTreeEdgeStride, kRingFixTreeEdgeMinChords,
               kRingFixTreeEdgeMinAbsMean, kRingFixTreeEdgeStanding,
               rf.tree_edge_mode == RingFixTreeEdgeMode::Flag ? "  Measure only." : "");
+    if (rf.tree_edge_mode == RingFixTreeEdgeMode::Cut)
+        log->warn("Network (ring fix): TREE-EDGE TEST cut: per family and sampled epoch, the flagged edge with the "
+                  "largest n x s is cut at the next election (cause tree_edge_split, the chain's de-seat path: both "
+                  "bands of the edge lose their seat; with no other route the edge stays, released with an unknown "
+                  "step); the family's edges restart their standing count; the link's carried entries re-open and its "
+                  "integers are barred for {:.0f} s.  TREE_EDGE events at the cut, at the link's return as a chord and "
+                  "at its next decision.",
+                  kRingFixTreeEdgeBarS);
 }
 
 /// The windowed residual monitor (network.ring_fix.window_monitor), measure only: the receiver class of each roster
@@ -448,7 +463,7 @@ void networkRingFixArm(NetworkRun& run) {
     ringFixArmSlipMask(*rf, nc, stations, log);
     ringFixArmResume(*rf, nc, log);
     ringFixArmWindow(*rf, nc, run.setup, log);
-    ringFixArmTreeEdge(*rf, nc, log);
+    ringFixArmTreeEdge(*rf, nc, ctx.knobs.eq34_row_slip, log);
     ctx.carry.ring_fix = std::move(rf);
 }
 
@@ -466,9 +481,11 @@ void networkRingFixHoldEpoch(NetworkRun& run, const NetworkEpoch& ep) {
     const std::set<net::ArcTuple> latched = ringFixLatchedArcs(relevel);
     const std::vector<RingFixCut> cuts = networkRingFixHoldCuts(run, ep, latched);
     networkRingFixHoldThroughCuts(run, ep, latched, cuts);
+    networkRingFixHoldPlantToTree(run, ep, facts);
     networkRingFixHoldToTree(run, ep, facts);
     networkRingFixHoldRoots(run, ep, facts);
     networkRingFixHoldReleases(run, ep, facts, latched);
+    networkRingFixHoldTreeEdgeCuts(run, ep, facts);
     networkRingFixHoldCascadeReleases(run, ep, latched, cuts);
     networkRingFixHoldPlant(run, ep);
     networkRingFixHoldInherit(run, ep, facts, latched, cuts);
@@ -654,6 +671,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
         if (c == RingFixRefuse::Cap && rf.order != RingFixOrder::Certain) continue;
         if (c == RingFixRefuse::WlFraction && !(rf.wl_frac_max > 0.0)) continue;
         if (c == RingFixRefuse::CodeEvent && !(rf.code_event_window_s > 0.0)) continue;
+        if (c == RingFixRefuse::Barred && rf.tree_edge_mode != RingFixTreeEdgeMode::Cut) continue;
         refused += fmt::format("{}{} {}", k ? ", " : "", ringFixRefuseName(c), C.refused[k]);
     }
     long long rel_total = 0;
@@ -729,6 +747,24 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   ringFixTreeEdgeModeName(rf.tree_edge_mode), T.sampled, T.scored, kRingFixTreeEdgeMinChords, T.flags,
                   T.clears, standing, T.flags == T.clears + standing ? "closed" : "NOT CLOSED",
                   T.flagged_links.text(linkText), T.score_ms, T.sampled > 0 ? T.score_ms / T.sampled : 0.0);
+        if (rf.tree_edge_mode == RingFixTreeEdgeMode::Cut) {
+            const long long pending = static_cast<long long>(T.requests.size());
+            std::string by_hour;
+            for (const auto& [group, hours] : T.cuts_by_hour) {
+                std::string h;
+                for (const auto& [hour, n] : hours) h += fmt::format("{}h{} {}", h.empty() ? "" : ", ", hour + 1, n);
+                by_hour += fmt::format("{}{} ({})", by_hour.empty() ? "" : "; ", group, h);
+            }
+            log->warn("Network (ring fix, tree-edge test cut): cuts requested {} = de-seated {} + released in place {} "
+                      "+ gone before the election {} + pending at the end {}: {}; by family and hour: {}; the cut links "
+                      "seen again as a chord {}, decided again {} (at the barred integers {}, at others {}; "
+                      "simulation: right {}, wrong {}); barred refusals {}; the first edges cut: {}.",
+                      T.requested, T.deseated, T.in_place, T.gone, pending,
+                      T.requested == T.deseated + T.in_place + T.gone + pending ? "closed" : "NOT CLOSED",
+                      by_hour.empty() ? "none" : by_hour, T.returned, T.decided_same + T.decided_new, T.decided_same,
+                      T.decided_new, T.decided_right, T.decided_wrong,
+                      C.refused[static_cast<std::size_t>(RingFixRefuse::Barred)], T.cut_links.text(linkText));
+        }
     }
     if (rf.window_monitor) {
         const RingFixWindowMonitor& Wm = rf.window;

@@ -16,6 +16,7 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <map>
@@ -29,6 +30,16 @@ const char* ringFixTreeEdgeModeName(RingFixTreeEdgeMode m) {
         case RingFixTreeEdgeMode::Off:  return "off";
         case RingFixTreeEdgeMode::Flag: return "flag";
         case RingFixTreeEdgeMode::Cut:  return "cut";
+    }
+    return "?";
+}
+
+const char* ringFixTreeEdgeCutOutcomeName(RingFixTreeEdgeCutOutcome o) {
+    switch (o) {
+        case RingFixTreeEdgeCutOutcome::Pending:  return "pending";
+        case RingFixTreeEdgeCutOutcome::Deseated: return "deseated";
+        case RingFixTreeEdgeCutOutcome::InPlace:  return "in_place";
+        case RingFixTreeEdgeCutOutcome::Gone:     return "gone";
     }
     return "?";
 }
@@ -114,6 +125,26 @@ std::vector<RingFixTreeEdgeEvent> ringFixTreeEdgeFlagStep(RingFixTreeEdgeTest& T
     return events;
 }
 
+std::vector<std::size_t> ringFixTreeEdgeChooseCuts(const RingFixTreeEdgeTest& T,
+                                                   const std::vector<RingFixTreeEdgeObs>& scored) {
+    std::set<std::string> pending;
+    for (const auto& [edge, req] : T.requests) pending.insert(req.group);
+    std::map<std::string, std::size_t> best;
+    const auto weight = [&](std::size_t i) { return static_cast<double>(scored[i].score.n) * scored[i].score.s; };
+    for (std::size_t i = 0; i < scored.size(); ++i) {
+        const RingFixTreeEdgeObs& o = scored[i];
+        if (pending.count(o.group) != 0) continue;
+        const auto it = T.edges.find(o.edge);
+        if (it == T.edges.end() || !it->second.flagged) continue;
+        const auto b = best.find(o.group);
+        if (b == best.end() || weight(i) > weight(b->second)) best[o.group] = i;
+    }
+    std::vector<std::size_t> out;
+    for (const auto& [group, i] : best) out.push_back(i);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
 namespace {
 
 /// The family of a pair: its first band's group key, its second band, its wavelengths and its reading.
@@ -177,6 +208,52 @@ void networkRingFixTreeEdgeTest(NetworkRun& run, const NetworkEpoch& ep, const R
     // ---- End of the bindings ----
     RingFixTreeEdgeTest& T = rf.tree_edge;
     if (obs == nullptr || !obs->armed) return;
+    const auto name = [&](int i) {
+        return (i >= 0 && static_cast<std::size_t>(i) < stations.size()) ? stations[static_cast<std::size_t>(i)].name
+                                                                           : std::string("#") + std::to_string(i);
+    };
+    // Under "cut", every epoch: each cut link's return as a chord and its next decision.
+    if (rf.tree_edge_mode == RingFixTreeEdgeMode::Cut && !T.cut.empty()) {
+        std::set<net::ArcTuple> tree_now;
+        for (const ChainEdgeObs& e : obs->edges) tree_now.insert({e.station, e.sat, e.signal});
+        std::map<net::ArcTuple, const RingFixDecideObs*> read_of;
+        for (const RingFixDecideObs& o : links) read_of[{o.id.station, o.id.sat, o.id.sig1}] = &o;
+        for (auto it = T.cut.begin(); it != T.cut.end();) {
+            const net::ArcTuple& edge = it->first;
+            RingFixTreeEdgeCut& c = it->second;
+            const int station = std::get<0>(edge);
+            const std::string& sat = std::get<1>(edge);
+            const std::string& sig1 = std::get<2>(edge);
+            const auto r = read_of.find(edge);
+            const RingFixDecideObs* reading = r == read_of.end() ? nullptr : r->second;
+            if (!c.returned && reading != nullptr && reading->have_float && tree_now.count(edge) == 0) {
+                c.returned = true;
+                ++T.returned;
+                traces.emitEvent(t, "TREE_EDGE", "chord", sat, name(station), std::nullopt, std::nullopt,
+                                 ringFixTreeEdgeCutOutcomeName(c.outcome),
+                                 fmt::format("sig1={} sig2={} after_cut_s={:.0f}", sig1, c.sig2, now_s - c.cut_s));
+            }
+            const RingFixLink* L = nullptr;
+            for (const auto& [id, link] : rf.links)
+                if (id.station == station && id.sat == sat && id.sig1 == sig1) { L = &link; break; }
+            if (L == nullptr || !L->held || !(L->decided_s > c.cut_s)) { ++it; continue; }
+            const bool same = c.have_bar && L->n1 == c.bar_n1 && L->n2 == c.bar_n2;
+            ++(same ? T.decided_same : T.decided_new);
+            std::string truth = "unknown";
+            if (reading != nullptr && reading->have_truth) {
+                const bool right = L->n1 == reading->truth1 && L->n2 == reading->truth2;
+                ++(right ? T.decided_right : T.decided_wrong);
+                truth = right ? std::string("right") : fmt::format("wrong ({}/{})", reading->truth1, reading->truth2);
+            }
+            traces.emitEvent(t, "TREE_EDGE", "decide", sat, name(station), std::nullopt, std::nullopt,
+                             same ? "barred_integers" : "new_integers",
+                             fmt::format("sig1={} sig2={} n1={} n2={} bar={} after_cut_s={:.0f} inherited={} truth={}",
+                                         sig1, c.sig2, L->n1, L->n2,
+                                         c.have_bar ? fmt::format("{}/{}", c.bar_n1, c.bar_n2) : std::string("none"),
+                                         L->decided_s - c.cut_s, L->inherited ? 1 : 0, truth));
+            it = T.cut.erase(it);
+        }
+    }
     const bool sample = (T.epochs % kRingFixTreeEdgeStride) == 0;
     ++T.epochs;
     if (!sample) return;
@@ -234,14 +311,61 @@ void networkRingFixTreeEdgeTest(NetworkRun& run, const NetworkEpoch& ep, const R
             chords.push_back({*a, &cit->second->cycle, rho});
         }
         const std::vector<arcgraph::CrossingScore> sc = arcgraph::crossingScores(edges, chords, kRingFixTreeEdgeNear);
-        for (std::size_t i = 0; i < sc.size(); ++i) scored.push_back({keys[i], fam.wide_lane, sc[i]});
+        for (std::size_t i = 0; i < sc.size(); ++i) scored.push_back({keys[i], fam.wide_lane, sc[i], group});
     }
 
-    const std::vector<RingFixTreeEdgeEvent> events = ringFixTreeEdgeFlagStep(T, scored, now_s);
-    const auto name = [&](int i) {
-        return (i >= 0 && static_cast<std::size_t>(i) < stations.size()) ? stations[static_cast<std::size_t>(i)].name
-                                                                           : std::string("#") + std::to_string(i);
-    };
+    std::vector<RingFixTreeEdgeEvent> events = ringFixTreeEdgeFlagStep(T, scored, now_s);
+    // Under "cut": per family, the flagged edge with the largest n x s, cut at the next election; every edge of the
+    // family restarts its standing count, and a standing flag clears with cause "cut".
+    if (rf.tree_edge_mode == RingFixTreeEdgeMode::Cut) {
+        std::map<net::ArcTuple, arcgraph::CrossingScore> score_of;
+        for (const RingFixTreeEdgeObs& x : scored) score_of[x.edge] = x.score;
+        for (const std::size_t i : ringFixTreeEdgeChooseCuts(T, scored)) {
+            const RingFixTreeEdgeObs& o = scored[i];
+            const TreeEdgeFamily& fam = families[o.group];
+            const int station = std::get<0>(o.edge);
+            const std::string& sat = std::get<1>(o.edge);
+            RingFixTreeEdgeCut c;
+            c.group = o.group;
+            c.sig2 = fam.sig2;
+            c.wide_lane = fam.wide_lane;
+            c.n = o.score.n;
+            c.m = o.score.m;
+            c.s = o.score.s;
+            c.k = fam.wide_lane ? 0 : ringFixTreeEdgeStep(o.score.m, fam.lambda1, fam.lambda2);
+            c.flag_s = T.edges[o.edge].flag_s;
+            c.request_s = now_s;
+            // The integers the cut bars: the edge's pins on both bands, from this election's record.
+            std::optional<double> k1, k2;
+            for (const ChainEdgeObs& e : obs->edges) {
+                if (e.station != station || e.sat != sat || !(e.lambda_m > 0.0)) continue;
+                if (e.signal == std::get<2>(o.edge)) k1 = e.target_m / e.lambda_m;
+                if (e.signal == fam.sig2) k2 = e.target_m / e.lambda_m;
+            }
+            if (k1 && k2) {
+                c.have_bar = true;
+                c.bar_n1 = std::llround(*k1);
+                c.bar_n2 = std::llround(*k2);
+            }
+            T.requests[o.edge] = c;
+            ++T.requested;
+            for (auto& [edge, L] : T.edges) {
+                if (std::get<1>(edge).substr(0, 1) + "|" + std::get<2>(edge) != o.group) continue;
+                L.standing = 0;
+                if (!L.flagged) continue;
+                RingFixTreeEdgeEvent e;
+                e.raised = false;
+                e.edge = edge;
+                e.score = score_of[edge];
+                e.cause = "cut";
+                e.flagged_s = now_s - L.flag_s;
+                events.push_back(e);
+                ++T.clears;
+                L.flagged = false;
+                L.flag_s = -1.0;
+            }
+        }
+    }
     for (const RingFixTreeEdgeEvent& e : events) {
         const int station = std::get<0>(e.edge);
         const std::string& sat = std::get<1>(e.edge);

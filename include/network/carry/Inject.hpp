@@ -245,13 +245,18 @@ namespace GnssProcessor {
      * the ring fix holds a link of (@c station, @c sat), whose held integers are then shifted by
      * @c delta cycles on both bands (a wrong hold planted for the residual monitors to find).  The
      * hold stays wrong until a release.  A link never held leaves the event unfired, which the
-     * run end reports as a hard error.
+     * run end reports as a hard error.  With @c to_tree it fires instead when such a held link
+     * enters the chain's tree, on band 1 with its carried entry and pin (a wrong wide-lane integer
+     * kept as a tree edge, for the tree-edge test).
      */
     struct InjectRingFixPlant {
         std::string station;          ///< Station name (roster-matched by the stage).
         std::string sat;              ///< Satellite id.
         long long   delta{ 0 };       ///< The integer shift of both bands' held integers (cycles).
         std::size_t ev_index{ 0 };    ///< Index into @c NetworkInjectState::events (ledger updates).
+        /// Mode "to_tree": fired at the tree entry of a held link, band 1 only (stage networkRingFixHoldPlantToTree);
+        /// @c station may be "any", with @c sat "any" or a system letter ("G").
+        bool        to_tree{ false };
     };
 
     /**
