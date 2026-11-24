@@ -10,6 +10,7 @@
 #include "network/ar/RingFixDecide.hpp"         // the decision's stages
 #include "network/ar/RingFixHold.hpp"           // the hold epoch's stages
 #include "network/ar/RingFixWindow.hpp"         // the windowed residual monitor (measure only)
+#include "network/ar/RingFixTreeEdge.hpp"       // the tree-edge test (card TET)
 
 #include "config/GnssConfig.hpp"
 #include "common/GnssIdentity.hpp"            // ArcId (the latch's arcs)
@@ -366,6 +367,22 @@ void ringFixArmResume(NetworkRingFix& rf, const NetworkConfig& nc, const std::sh
                   kRingFixResumeLevel, kRingFixPersistEpochs, kRingFixWindowS);
 }
 
+/// The tree-edge test (network.ring_fix.tree_edge_test), named at run start when on.
+void ringFixArmTreeEdge(NetworkRingFix& rf, const NetworkConfig& nc, const std::shared_ptr<spdlog::logger>& log) {
+    const std::string& v = nc.ring_fix.tree_edge_test;
+    rf.tree_edge_mode = v == "flag" ? RingFixTreeEdgeMode::Flag
+                      : v == "cut"  ? RingFixTreeEdgeMode::Cut
+                                    : RingFixTreeEdgeMode::Off;
+    if (rf.tree_edge_mode == RingFixTreeEdgeMode::Off) return;
+    log->warn("Network (ring fix): TREE-EDGE TEST {}: every tree edge of a pair family's first band scored against the "
+              "float chords that cross it (narrow lane for GPS and BeiDou, wide lane for Galileo), at every {}th epoch; "
+              "flag at n >= {}, s above the null's 99.9 % quantile for n, |m| >= {:g} cycle, standing {} sampled epochs; "
+              "TREE_EDGE events at the flag and its clearing.{}",
+              ringFixTreeEdgeModeName(rf.tree_edge_mode), kRingFixTreeEdgeStride, kRingFixTreeEdgeMinChords,
+              kRingFixTreeEdgeMinAbsMean, kRingFixTreeEdgeStanding,
+              rf.tree_edge_mode == RingFixTreeEdgeMode::Flag ? "  Measure only." : "");
+}
+
 /// The windowed residual monitor (network.ring_fix.window_monitor), measure only: the receiver class of each roster
 /// station from its file header, named at run start when on.
 void ringFixArmWindow(NetworkRingFix& rf, const NetworkConfig& nc, const NetworkSetupResult& setup,
@@ -431,6 +448,7 @@ void networkRingFixArm(NetworkRun& run) {
     ringFixArmSlipMask(*rf, nc, stations, log);
     ringFixArmResume(*rf, nc, log);
     ringFixArmWindow(*rf, nc, run.setup, log);
+    ringFixArmTreeEdge(*rf, nc, log);
     ctx.carry.ring_fix = std::move(rf);
 }
 
@@ -568,6 +586,7 @@ void networkRingFixDecide(NetworkRun& run, const NetworkEpoch& ep) {
     const RingFixDecideAudit audit = networkRingFixDecideAudit(run, readings);
     networkRingFixDecideLiveHolds(run, ep, readings, audit);
     networkRingFixWindowMonitor(run, ep, readings, audit);   // measure only; no-op without the key
+    networkRingFixTreeEdgeTest(run, ep, readings, audit);    // card TET; no-op with the test off
     const std::vector<RingFixEvent> decisions = networkRingFixDecideLinks(run, ep, readings);
     const RingFixDecideCascades cascades = networkRingFixDecideCascades(run, ep, chain, audit);
     networkRingFixDecideTrace(run, ep, readings, audit, decisions, cascades);
@@ -699,6 +718,17 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   "carry; the first links: {}.",
                   ringFixResumeResponseName(rf.resume_response), C.resume_kept_clean, tail, C.resume_fresh,
                   C.resume_links.text(linkText));
+    }
+    if (rf.tree_edge_mode != RingFixTreeEdgeMode::Off) {
+        const RingFixTreeEdgeTest& T = rf.tree_edge;
+        long long standing = 0;
+        for (const auto& [edge, L] : T.edges) standing += L.flagged ? 1 : 0;
+        log->warn("Network (ring fix, tree-edge test {}): {} sampled epoch(s), {} edge-epoch(s) scored with {} or more "
+                  "crossing chords; flags raised {} = cleared {} + standing at the end {}: {}; the first edges flagged: {}; "
+                  "the test's own time {:.0f} ms ({:.2f} ms per sampled epoch).",
+                  ringFixTreeEdgeModeName(rf.tree_edge_mode), T.sampled, T.scored, kRingFixTreeEdgeMinChords, T.flags,
+                  T.clears, standing, T.flags == T.clears + standing ? "closed" : "NOT CLOSED",
+                  T.flagged_links.text(linkText), T.score_ms, T.sampled > 0 ? T.score_ms / T.sampled : 0.0);
     }
     if (rf.window_monitor) {
         const RingFixWindowMonitor& Wm = rf.window;

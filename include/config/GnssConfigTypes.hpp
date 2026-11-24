@@ -2144,6 +2144,11 @@ namespace GnssProcessor {
         /// window_close events, counters at both edges.  Nothing is released and no product changes.  False
         /// (default): off, byte-identical.
         bool window_monitor{ false };
+        /// @c network.ring_fix.tree_edge_test: a tree edge of the chain scored against the float chords that
+        /// cross it (card TET).  "off" (default): not run, byte-identical.  "flag": the score, the flag and its
+        /// events, measure only.  "cut": the flagged edge with the largest n x s of its family is cut at the next
+        /// election (cause tree_edge_split) and the link returns as a chord.
+        std::string tree_edge_test{ "off" };
         /// @c network.ring_fix.nn_monitor: the near-null signature as a measure-only monitor (the queue's item N3 after
         /// card NRF section 108.2): every held Galileo E1/E5a chord's centred code signature (the guard's moving averages
         /// over nn_guard_min_epochs and its verdicts) is tallied where it sits at a whole near-null step with the

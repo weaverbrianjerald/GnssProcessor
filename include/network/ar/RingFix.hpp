@@ -860,6 +860,63 @@ struct RingFixUntiedOutcome {
 
 struct RingFixTruth;   // below: the fixture's truth (simulation only)
 
+// ---- The tree-edge test (network.ring_fix.tree_edge_test; card TET) --------------------------------
+// A tree edge of the chain scored against the float chords that cross it (arcgraph::crossingScores): an edge
+// whose crossing chords agree on one non-zero remainder is flagged; under "cut" it is cut at the next election
+// (cause tree_edge_split).  Functions: network/ar/RingFixTreeEdge.hpp.
+
+/// The test's mode.
+enum class RingFixTreeEdgeMode : std::uint8_t {
+    Off,    ///< Not run (default; the build is identical).
+    Flag,   ///< The score and the flag, measure only.
+    Cut,    ///< The flag, and the flagged edge cut at the next election.
+};
+
+/// @brief The mode's name ("off", "flag", "cut").
+/// @param m The mode.
+/// @return Its name.
+const char* ringFixTreeEdgeModeName(RingFixTreeEdgeMode m);
+
+// The flag as registered in card TET, section 2 item 7.
+inline constexpr double kRingFixTreeEdgeNear = 0.1;       ///< The share's bound: within this of the mean (cycles).
+inline constexpr double kRingFixTreeEdgeMinAbsMean = 0.2; ///< |m| at or above this (cycles).
+inline constexpr int    kRingFixTreeEdgeMinChords = 5;    ///< n at or above this.
+inline constexpr int    kRingFixTreeEdgeStanding = 5;     ///< Consecutive sampled epochs before the flag.
+inline constexpr int    kRingFixTreeEdgeStride = 4;       ///< Sampled at every fourth epoch the ring fix decides.
+
+/**
+ * @brief The null's 99.9 % quantile of the share s for n crossing chords (card TET, results: the scores of every
+ *        edge-epoch of the two valid simulator runs, 0 wrong held).
+ *
+ * Narrow lane (GPS; BeiDou takes the same column, the null having no BeiDou run): 1.000 (n 5 to 7), 1.000 (8 to
+ * 11), 0.933 (12 to 19), 0.850 (20 to 39), 0.729 (40 and more).  Wide lane (Galileo E1/E5a): 1.000, 1.000, 0.889,
+ * 0.897, 0.700.  Below 12 chords the flag cannot fire (s cannot exceed 1).
+ *
+ * @param wide_lane True for a family read in the wide lane.
+ * @param n         Crossing chords (at least kRingFixTreeEdgeMinChords).
+ * @return The quantile; the flag needs s above it.
+ */
+double ringFixTreeEdgeQuantile(bool wide_lane, int n);
+
+/// One tree edge's state in the test.
+struct RingFixTreeEdgeLink {
+    int    standing{0};      ///< Consecutive sampled epochs meeting the flag's condition.
+    bool   flagged{false};   ///< Flagged now.
+    double flag_s{-1.0};     ///< When the flag rose (continuous GPS seconds; -1: not flagged).
+};
+
+/// The test's run state and counters.
+struct RingFixTreeEdgeTest {
+    long long epochs{0};    ///< Epochs the ring fix decided (the sampling counter).
+    long long sampled{0};   ///< Sampled epochs.
+    long long scored{0};    ///< Edge-epochs scored with at least kRingFixTreeEdgeMinChords crossing chords.
+    long long flags{0};     ///< Flags raised.
+    long long clears{0};    ///< Flags cleared (by the score or by the edge leaving the tree).
+    double    score_ms{0.0};  ///< Wall time of the test's sampled epochs (ms): its cost against the epoch wall.
+    std::map<net::ArcTuple, RingFixTreeEdgeLink> edges;   ///< (station, satellite, band-1 signal) -> its state.
+    BoundedTally<RingFixNamedLink> flagged_links;          ///< The first ten edges flagged.
+};
+
 // ---- The windowed residual monitor (network.ring_fix.window_monitor; measure only) ----------------
 // Card NRF section 132.  Nothing is released and no product changes: the monitor forms its statistics on every held
 // link, writes them to network_ring_fix_window.csv, and raises a RINGFIX event at the open and at the close of each
@@ -1133,6 +1190,8 @@ struct NetworkRingFix {
     RingFixNnMonitor nn_mon;                ///< Its state (measure-only).
     bool window_monitor{false};             ///< network.ring_fix.window_monitor: the windowed residual monitor (measure only).
     RingFixWindowMonitor window;            ///< Its state (empty with it off).
+    RingFixTreeEdgeMode tree_edge_mode{RingFixTreeEdgeMode::Off};   ///< network.ring_fix.tree_edge_test.
+    RingFixTreeEdgeTest tree_edge;          ///< Its state (empty with it off).
 };
 
 // ---- The near-null guard (network.ring_fix.nn_guard) -------------------------------------------

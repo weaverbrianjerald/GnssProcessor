@@ -238,3 +238,19 @@ worktree `D:/GnssProcessorSupport/worktrees/chain_tet`. Reader of the day-130 ca
   documents the limit.
 - **Stop rule.** If T1 fails, or T2 or T3 shows a wrong held integer that the key causes, the build stops and reports
   before anything else.
+
+## 2026-11-23: three points added to the registration before the first run (the managing session's acceptance)
+
+1. **The plant's step.** The plant moves band 1 (with its carried entry) by k cycles at `to_tree`: a wide-lane step of
+   k, which moves the ionosphere-free N1 by k (1 + 3.529) = 4.529 k cycles on GPS L1/L2, so every crossing chord reads
+   a common remainder of wrap(4.529 k) in magnitude: 0.47 for k = +1 or -1 (the day-130 class; T2 uses k = +1 or -1 and
+   expects |m| near 0.47), but 0.06 for k = 2, nearly a whole-cycle frame. **The test is blind to k = 2** (and to any
+   step whose remainder falls under the 0.2 bound); no run is made for it.
+2. **The spacing of cuts.** Under `cut`, one cut per family at a sampled epoch (the flagged edge with the largest n x s),
+   and every edge of that family restarts its standing count at the cut, so the next cut in the family needs a flag
+   that stands its five sampled epochs again: the least time between two cuts in one family is four sampling intervals
+   after the first sample that follows the cut, 8 to 10 minutes at a 30 s rate. The run-end report counts cuts per
+   family and hour; every cut is an event with its time, edge, n, m and s. T6 is read on how many cuts it takes and
+   whether they stop.
+3. **The cost.** With the key at `flag` the run-end report gives the score's own time (it runs at every fourth epoch),
+   read against the run's epoch wall in T1, so the two-rate work knows what it adds.
