@@ -291,9 +291,12 @@ int crossingChordsAt(const ChainEpochObs& obs, const NetworkRingFix& rf, int sta
     for (const auto& [id, L] : rf.links)
         if (L.held && id.sig1 == signal) held.insert({id.station, id.sat});
     std::vector<arcgraph::CrossingChord> chords;
-    for (const ChainChordCycle& c : obs.chords)
-        if (c.signal == signal && c.sat.substr(0, 1) == sat.substr(0, 1) && held.count({c.station, c.sat}) == 0)
-            chords.push_back({ArcId{StationId{c.station}, *s, *g}, &c.cycle, 0.0});
+    for (const ChainChordCycle& c : obs.chords) {
+        if (c.signal != signal || c.sat.substr(0, 1) != sat.substr(0, 1) || held.count({c.station, c.sat}) != 0) continue;
+        const std::optional<SatId> cs = SatId::parse(c.sat);   // the chord's own satellite: its term in its cycle
+        if (!cs) continue;
+        chords.push_back({ArcId{StationId{c.station}, *cs, *g}, &c.cycle, 0.0});
+    }
     const std::vector<arcgraph::CrossingScore> sc = arcgraph::crossingScores(
         {arcgraph::CrossingEdge{ArcId{StationId{station}, *s, *g}, edge->sat_is_child}}, chords, kRingFixTreeEdgeNear);
     return sc.empty() ? 0 : sc.front().n;

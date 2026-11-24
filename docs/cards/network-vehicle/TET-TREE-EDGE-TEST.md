@@ -254,3 +254,26 @@ worktree `D:/GnssProcessorSupport/worktrees/chain_tet`. Reader of the day-130 ca
    whether they stop.
 3. **The cost.** With the key at `flag` the run-end report gives the score's own time (it runs at every fourth epoch),
    read against the run's epoch wall in T1, so the two-rate work knows what it adds.
+
+## 2026-11-23: T2's arms corrected before the first valid run, and a second plant (the builder, chain line A)
+
+**A void first plant run.** The first two T2 runs (`runs_tet/_rap_tet2_plant_{flag,cut}_s`, engine `tet2`) never fired
+their plant and ended with exit 1 (the injector's unfired event). Two faults of the test's tooling, none of the test:
+the arms lacked `network.inject.enable` (the injector stays unarmed without it), and the plant's count of crossing
+chords at the tree entry (`crossingChordsAt` in `RingFixHold.cpp`) built each chord's arc with the planted link's
+satellite instead of the chord's own, so only chords of the edge's own satellite counted and 12 was never reached.
+The count is corrected, with a unit test (`RingFixPlant.TreeEntryPlantCountsTheCrossingChordsOfEverySatellite`: 11
+crossing chords of other satellites, no plant; 12, the plant), in engine `tet2b`. The tool is inert without the plant
+event, so T3 to T5 stay on `tet2`; the T2 runs use `tet2b`.
+
+**When a held GPS link enters the tree with 12 or more unheld crossing chords** (the clean simulator run
+`_rap_tet3_off_s`, counted offline from its traces by `gates/tree_edge_test/build/entry_crossing.py`, which reads the
+chords of the epoch before the entry): at 01:05, 01:09, 01:15:30 (two), 01:23, 03:45:30, 03:53, 05:51, 05:52:30, 06:19:30
+and 06:27; 152 of the 185 entries have fewer than 5. In a network that holds most of its links, few float chords cross
+a tree edge, and an edge under 12 cannot be flagged at all (the null's quantile is 1 below 12).
+
+**The T2 arms as run** (the managing session accepted the changes, and added the second pair, before any valid run):
+the plant from 263700 (01:15, 44 minutes after the first epoch, in the settling network), 6 h runs:
+`_rap_tet2b_plant_{flag,cut}_s`; the same form from 272700 (03:45, the settled network):
+`_rap_tet2b_plant2_{flag,cut}_s`. Each reads the epochs from the plant to the flag and to the cut, the score at the flag
+and the truth count from 60 minutes after the cut; if the two pairs differ, by how much.
