@@ -6,7 +6,7 @@
 - **topic:** network-vehicle
 - **status:** open
 - **summary:** Pre-registered 2026-11-23 on the managing session's order A1, after report 0 of the held-link audit (accepted in full the same day). The audit found that a float's stated sigma is not its uncertainty where the post-fit rows are correlated in time and the station or the satellite is weakly tied, and that a steady post-fit phase mean on a held link separates a wrong run from the right one but cannot release a hold alone. Two existing keys are tried, nothing built: `network.ring_fix.sigma_scale` 1.5 (the decision side) and `network.ring_fix.window_monitor` true (measure only). Readings S15-a to S15-e, WM-a and WM-b fixed before the first run.
-- **dates in the text:** 2026-11-23 (pre-registration; results of stage A1; order A2's measurement; the release's specification registered before any code)
+- **dates in the text:** 2026-11-23 (pre-registration; results of stage A1; order A2's measurement; the release's specification registered before any code; addendum 3, the managing session's decision on R4 before any run of the build order)
 - **knobs / posture:** existing keys only. `network.ring_fix.sigma_scale` (ledger RECOMMEND_SCOPED, default 1, reference value 1.0) at 1.5; `network.ring_fix.window_monitor` (ledger UNVALIDATED, default false) true. Base: the reference files without the CODE bias file of `int/2026-11-23` (`f71bba2`), as in the adoption's control arms `runs_irm/_rap_nbf_h_{f129,f130,f132,s}_6`.
 - **code:** none. Engine `gnss_processor_nbf1123.exe` (sha256[:16] 4799852583448865, `D:/GnssProcessorSupport/gates/exe/x64-Release`). This card on branch `qc/held-link-audit-2026-11-23` from `int/2026-11-23` (`e4b051d`), worktree `D:/GnssProcessorSupport/worktrees/held_link`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_hl/_rap_hl_*`; report 0, the order and the tools in `D:/GnssProcessorSupport/gates/held_link_audit/` (`REPORT_0.md`, `scripts/`, `out/`).
@@ -230,3 +230,28 @@ minutes, the bar 639, the emulation of form (c) 454 (0.43 of the reference). The
 entries of that list: KOKV00USA G21 carries +2.3 to +2.7 mm on L1C from 01:30 to 03:30 while G32 runs from +1.3 to
 -5.8 mm (one of the pair is off, counted once); PARK00AUS G26 grows to -3.2 mm by 02:00 where the arm stays within
 0.8 mm (emerging).
+
+## Addendum 3, 2026-11-23: the managing session's decision on R4, before any run (the limit's reach on the test base)
+
+The build order (`gates/held_link_audit/manager_ORDER_BUILD.md`, readings R1 to R8; the author's "Yes, build it")
+runs the observed-day tests on the arms of `runs_irm/_rap_nbf_h_*_6` (the reference files without the bias file, as
+they were before the day's arming of four keys). The contradicted holds were counted in the adopted reference with
+the bias file (`runs_irm/_rap_a22h_*_6`, item 1 and the first addendum). Before any run of the order, the six holds of
+the first addendum's count were looked up in `_rap_nbf_h_*_6` (`out/build_six_in_nbf.txt`): all six stand there with
+the same spans and signs and report 0's rule opens on each; five are decided within 0.005 of their fraction in the
+adopted reference (GCGO00USA G32 0.174, SGOC00LKA G13 0.140, PARK00AUS G26 0.106, KOKV00USA G32 0.119, SOLO00SLB E19
+0.192; KOKV00USA G21 0.024, the pair counted once through G32), and SOLO00SLB G27 of day 132 is decided at 0.098
+against 0.101. The six spans equal those of the 1,065 minutes; the controls' own count by item 1's rule is stated
+with the results.
+
+The managing session's decision on R4, registered here before any run exists:
+- at a limit of 0 (`network.ring_fix.sign_release_min_frac` 0) the bar is all six;
+- at a limit of 0.10 the bar is the five holds the trigger can reach on this base; SOLO00SLB G27 of day 132 is out of
+  reach by 0.002 (decided at 0.098 here, 0.101 where the six were counted) and is expected to stand;
+- R5 does not change with the limit: the stand time at most 0.6 times the control's (639 of 1,065 minutes) at both
+  limits, so at 0.10 the minutes of the unreleased SOLO00SLB G27 count against it.
+
+What it shows: a limit read from the seven holds does not carry even to a run that differs from theirs only by the
+bias file. That bears on the choice between the two limits, which rests on R4 to R7 as ordered; no third limit and
+no extra arm. R8 (integers free of frames against the control) is the order's addition; the rest of the order
+follows this card. The builder's plants for R2 are not affected: the fraction at a planted decision is its own.
