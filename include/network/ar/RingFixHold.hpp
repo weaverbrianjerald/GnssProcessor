@@ -245,13 +245,15 @@ void networkRingFixHoldTreeEdgeCuts(NetworkRun& run, const NetworkEpoch& ep, con
  *
  * Each staged plant fires at the first epoch at which the ring fix holds a link of its station and
  * satellite (the first such link in the links' order): both bands' held integers are shifted by
- * the plant's delta, and the hold stays at the shifted integers until a release.  A plant whose
- * link is not held stays staged for the next epoch; one that never fires fails the run at its end
- * (the injector's rule).  With no plant staged (every run without the event) nothing is read or
- * written.
+ * the plant's delta, and the hold stays at the shifted integers until a release.  With mode "chord"
+ * both bands' carried entries move with them (delta times each band's wavelength), so the carry
+ * does not contradict the wrong hold.  A plant whose link is not held stays staged for the next
+ * epoch; one that never fires fails the run at its end (the injector's rule).  With no plant
+ * staged (every run without the event) nothing is read or written.
  *
- * @param run The run. Written: the planted link's held integers, run.ctx.inject (the event's
- *            ledger), run.traces (an INJECT ring_fix_plant event). Read: run.setup.stations.
+ * @param run The run. Written: the planted link's held integers, mode chord its carried entries
+ *            (run.ctx.entities.arcs), run.ctx.inject (the event's ledger), run.traces (an INJECT
+ *            ring_fix_plant event). Read: run.setup.stations.
  * @param ep  The epoch: ep.se.time.
  */
 void networkRingFixHoldPlant(NetworkRun& run, const NetworkEpoch& ep);

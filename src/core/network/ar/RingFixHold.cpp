@@ -461,10 +461,18 @@ void networkRingFixHoldReleases(NetworkRun& run, const NetworkEpoch& ep, const R
         const RingFixLink& L = rf.links.at(ev.id);
         networkRingFixReopenCarry(run, ep, ev.id, ev.id.sig1, L.stamp1);
         networkRingFixReopenCarry(run, ep, ev.id, ev.id.sig2, L.stamp2);
+        // Under network.ring_fix.sign_release a monitor release names its trigger, and the sign's its bar.
+        std::string form;
+        if (rf.sign_release && ev.release == RingFixRelease::Monitor) {
+            form = fmt::format(" form={}", ringFixMonitorTriggerName(ev.trigger));
+            if (ev.trigger == RingFixMonitorTrigger::Sign)
+                form += fmt::format(" bar={}/{} for {:.0f} s frac={:.3f} sigma={:.3f}", L.barred_n1, L.barred_n2,
+                                    kRingFixSignBarS, L.decided_frac, L.decided_sigma);
+        }
         traces.emitEvent(t, "RINGFIX", "release", ev.id.sat, ringFixStationName(stations, ev.id.station), std::nullopt,
                          std::nullopt, ringFixReleaseName(ev.release),
                          fmt::format("sig1={} sig2={} n1={} n2={} ring={} held_s={:.0f}", ev.id.sig1,
-                                     ev.id.sig2, L.n1, L.n2, L.ring, now_s - L.decided_s));
+                                     ev.id.sig2, L.n1, L.n2, L.ring, now_s - L.decided_s) + form);
     }
 }
 
@@ -537,6 +545,7 @@ void networkRingFixHoldPlant(NetworkRun& run, const NetworkEpoch& ep) {
     // ---- From the run and the epoch ----
     NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the planted link's held integers
     NetworkInjectState& inj = run.ctx.inject;       // written: the event's ledger
+    net::ArcTable& arc_rows = run.ctx.entities.arcs;   // written: mode chord, both bands' carried entries
     NetworkRunTraces& traces = run.traces;          // written: the INJECT ring_fix_plant event
     const std::vector<NetStation>& stations = run.setup.stations;
     const std::shared_ptr<spdlog::logger>& log = run.log;
@@ -555,16 +564,29 @@ void networkRingFixHoldPlant(NetworkRun& run, const NetworkEpoch& ep) {
             const long long n2_was = L.n2;
             L.n1 += p.delta;
             L.n2 += p.delta;
+            // Mode chord: both bands' carried entries move with the integers, so the carry does not contradict them.
+            std::string carried;
+            if (p.chord) {
+                for (int band = 1; band <= 2; ++band) {
+                    const std::string& sig = band == 1 ? id.sig1 : id.sig2;
+                    const double lambda = band == 1 ? L.lambda1 : L.lambda2;
+                    LocalCarry* lc = net::getArc(arc_rows, net::ArcTuple{id.station, id.sat, sig}, &net::ArcState::amb);
+                    if (lc != nullptr) lc->value_abs += static_cast<double>(p.delta) * lambda;
+                    carried += fmt::format(";carry{}={}", band, lc != nullptr ? "moved" : "absent");
+                }
+            }
             ++inj.n_applied[k];
             inj.onset_logged[k] = true;
             ++inj.fired_by_kind["ring_fix_plant"];
             traces.emitEvent(t, "INJECT", "ring_fix_plant", p.sat, p.station, static_cast<double>(p.delta),
                              std::nullopt, "injected",
                              fmt::format("sig1={};sig2={};n1_was={};n2_was={};n1={};n2={};ring={}", id.sig1, id.sig2,
-                                         n1_was, n2_was, L.n1, L.n2, L.ring));
+                                         n1_was, n2_was, L.n1, L.n2, L.ring)
+                                 + (p.chord ? std::string(";mode=chord") + carried : std::string()));
             log->warn("Network (fault inject): TOW {:.1f} ring_fix_plant FIRED: the held link {} {} {}/{} moved "
-                      "from ({}, {}) to ({}, {}) cycles; it stays held there until a release.",
-                      t.tow, p.station, p.sat, id.sig1, id.sig2, n1_was, n2_was, L.n1, L.n2);
+                      "from ({}, {}) to ({}, {}) cycles{}; it stays held there until a release.",
+                      t.tow, p.station, p.sat, id.sig1, id.sig2, n1_was, n2_was, L.n1, L.n2,
+                      p.chord ? " with both carried entries" : "");
             break;
         }
     }

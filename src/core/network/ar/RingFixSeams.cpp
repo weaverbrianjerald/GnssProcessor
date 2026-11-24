@@ -423,6 +423,22 @@ void ringFixArmWindow(NetworkRingFix& rf, const NetworkConfig& nc, const Network
               kRingFixWindowO2aEpochs, kRingFixWindowO2aM, list);
 }
 
+/// The sign release (network.ring_fix.sign_release): the window monitor's sign part, named at run start when on.
+void ringFixArmSign(NetworkRingFix& rf, const NetworkConfig& nc, const std::shared_ptr<spdlog::logger>& log) {
+    rf.sign_release = nc.ring_fix.sign_release;
+    rf.sign_min_frac = nc.ring_fix.sign_release_min_frac;
+    if (!rf.sign_release) return;
+    log->warn("Network (ring fix): SIGN RELEASE: on every held link the narrow-lane projection of its two post-fit "
+              "phase residuals, its trailing {:.0f}-minute mean within the hold ({} rows), z against {:g} times the "
+              "median |mean| of the other held links of its elevation band over the trailing {:.0f} min (no scale "
+              "with fewer than {} other links); |z| above {:g} at {} consecutive held epochs on a hold decided at a "
+              "fraction of {:.2f} or more sets the residual monitor's trip (release cause monitor, form sign).  The "
+              "released integers are barred for {:.0f} s; a new decision on them marks the link physical for its "
+              "arc.  RINGFIX sign_open, release, bar_end, hold (after_sign) and sign_physical events.",
+              kRingFixSignWindowS / 60.0, kRingFixSignMinRows, kRingFixWindowMadToSigma, kRingFixSignScaleS / 60.0,
+              kRingFixWindowMinOthers, kRingFixSignZ, kRingFixSignEpochs, rf.sign_min_frac, kRingFixSignBarS);
+}
+
 void ringFixArmSlipMask(NetworkRingFix& rf, const NetworkConfig& nc, const std::vector<NetStation>& stations,
                         const std::shared_ptr<spdlog::logger>& log) {
     if (nc.ring_fix.mask_slip_arc.empty()) return;
@@ -464,6 +480,7 @@ void networkRingFixArm(NetworkRun& run) {
     ringFixArmResume(*rf, nc, log);
     ringFixArmWindow(*rf, nc, run.setup, log);
     ringFixArmTreeEdge(*rf, nc, ctx.knobs.eq34_row_slip, log);
+    ringFixArmSign(*rf, nc, log);
     ctx.carry.ring_fix = std::move(rf);
 }
 
@@ -671,7 +688,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
         if (c == RingFixRefuse::Cap && rf.order != RingFixOrder::Certain) continue;
         if (c == RingFixRefuse::WlFraction && !(rf.wl_frac_max > 0.0)) continue;
         if (c == RingFixRefuse::CodeEvent && !(rf.code_event_window_s > 0.0)) continue;
-        if (c == RingFixRefuse::Barred && rf.tree_edge_mode != RingFixTreeEdgeMode::Cut) continue;
+        if (c == RingFixRefuse::Barred && rf.tree_edge_mode != RingFixTreeEdgeMode::Cut && !rf.sign_release) continue;
         refused += fmt::format("{}{} {}", k ? ", " : "", ringFixRefuseName(c), C.refused[k]);
     }
     long long rel_total = 0;
@@ -784,6 +801,28 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   "closed by form: {}; opened {} = closed {} + open at the end {}: {}.",
                   Wm.link_epochs, Wm.with_residual, Wm.formed[0], Wm.formed[1], Wm.unscaled[0], Wm.unscaled[1], forms,
                   opened, closed, open_end, opened == closed + open_end ? "closed" : "NOT CLOSED");
+    }
+    if (rf.sign_release) {
+        const RingFixSignMonitor& S = rf.window.sign;
+        long long in_bar = 0, pending = 0, physical_now = 0;
+        for (const auto& [id, L] : rf.links) {
+            in_bar += L.sign_bar ? 1 : 0;
+            pending += L.sign_pending ? 1 : 0;
+            physical_now += L.sign_physical ? 1 : 0;
+        }
+        log->warn("Network (ring fix, sign release, limit {:.2f}): {} held link-epoch(s) watched, b formed on {}, the "
+                  "mean on {}, z on {}; episodes {} = released {} + below the limit {} + physical {}: {}; monitor "
+                  "releases by trigger: sign {}, residual {}; bars ended {} (in force at the end {}), held "
+                  "link-epochs on other integers inside a bar {}, barred refusals {}; decided again {} (on the "
+                  "released integers {}, marked physical; on others {}; still to come {}); physical marks ended with "
+                  "the arc {} (in force at the end {}); bars followed through a cut {}, dropped at an unknown step {}; "
+                  "the first links released: {}; the first marked physical: {}; the statistic's own time {:.0f} ms.",
+                  rf.sign_min_frac, S.link_epochs, S.with_b, S.formed, S.with_z, S.opened, S.tripped, S.below_limit,
+                  S.physical, S.opened == S.tripped + S.below_limit + S.physical ? "closed" : "NOT CLOSED", S.released,
+                  S.released_residual, S.bars_ended, in_bar, S.held_in_bar,
+                  C.refused[static_cast<std::size_t>(RingFixRefuse::Barred)], S.after_same + S.after_other,
+                  S.after_same, S.after_other, pending, S.physical_ended, physical_now, C.bars_followed,
+                  C.bars_dropped, S.released_links.text(linkText), S.physical_links.text(linkText), S.time_ms);
     }
     // The first links refused by each cause (card CNN corrections item 7); one line per cause that refused any.
     for (std::size_t k = 0; k < kRingFixRefuseCount; ++k) {

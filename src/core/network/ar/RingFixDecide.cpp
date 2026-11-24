@@ -9,6 +9,7 @@
 #include "common/GnssIdentity.hpp"            // constellationKey, systemOfSat
 #include "network/ar/ArcGraph.hpp"            // arcgraph::Dsu, CycleTerm, CycleLattice
 #include "network/ar/RingFixHold.hpp"           // networkRingFixTraceResumeEdges (the suspensions' second edges)
+#include "network/ar/RingFixWindow.hpp"         // ringFixSignNarrowLane, ringFixWindowResolution (the sign release)
 #include "network/assembly/Contributions.hpp" // ContributionKind (the phase rows of a residual)
 #include "network/assembly/RowClassify.hpp"   // rowTagAt, rowClassOfKind, rowObservationCode (the guard's code rows)
 #include "network/diag/LiveRecord.hpp"        // LiveHolds (the live record's held links)
@@ -383,6 +384,7 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
     const std::map<net::ArcTuple, const ChainChordCycle*>& cyc_of = chain.cyc_of;
     const auto& rings = chain.rings;
     const std::set<net::ArcTuple>& latched = chain.latched;
+    const std::vector<std::vector<PppObservation>>& modeled = ep.pass_a.modeled;   // the elevations (sign release)
     // ---- End of the bindings ----
     RingFixDecideReadings out;
     std::vector<RingFixDecideObs>& links = out.links;
@@ -487,6 +489,18 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
                     const double l1s = o.lambda1 * o.lambda1, l2s = o.lambda2 * o.lambda2;
                     o.have_resid = true;
                     o.resid_if_m = (l2s * *r1 - l1s * *r2) / (l2s - l1s);
+                    // The sign release's narrow-lane projection, from the residuals at the resolution of
+                    // network_pf_rows.csv, with the line of sight's elevation.
+                    if (rf.sign_release && i < modeled.size()) {
+                        for (const PppObservation& m : modeled[i]) {
+                            if (m.satellite != r.sat) continue;
+                            o.have_b = true;
+                            o.b_m = ringFixSignNarrowLane(ringFixWindowResolution(*r1), ringFixWindowResolution(*r2),
+                                                          o.lambda1, o.lambda2);
+                            o.elev_deg = m.elevation;
+                            break;
+                        }
+                    }
                 }
                 if (rf.nn_guard || rf.entry_revalidate || rf.nn_monitor) {
                     if (!code_formed) {
@@ -581,7 +595,7 @@ std::vector<RingFixEvent> networkRingFixDecideLinks(NetworkRun& run, const Netwo
     if (!run.ctx.carry.ring_fix) return {};   // the gate, before the bindings read the ring fix's state
     // ---- From the run and the epoch ----
     NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the links, the decision counters
-    NetworkRunTraces& traces = run.traces;          // written: the RINGFIX hold and would_hold events
+    NetworkRunTraces& traces = run.traces;          // written: the RINGFIX hold, would_hold, sign_physical, bar_end events
     const std::vector<NetStation>& stations = run.setup.stations;
     const GnssTime& t = ep.se.time;
     const double now_s = ep.clock.pl_now_s;
@@ -628,7 +642,28 @@ std::vector<RingFixEvent> networkRingFixDecideLinks(NetworkRun& run, const Netwo
                                     ? fmt::format(" gate=odds log_odds_if={:.2f} log_odds_wl={:.2f}",
                                                   ev.gate.log_odds_if, ev.gate.log_odds_wl)
                                     : std::string())
-                             + truth_tok);
+                             + truth_tok
+                             + (ev.after_sign == RingFixAfterSign::None ? std::string()
+                                : ev.after_sign == RingFixAfterSign::Same ? std::string(" after_sign=same")
+                                                                         : std::string(" after_sign=other")));
+        if (ev.after_sign == RingFixAfterSign::Same)
+            traces.emitEvent(t, "RINGFIX", "sign_physical", ev.id.sat, name, std::nullopt, std::nullopt, "physical",
+                             fmt::format("sig1={} sig2={} n1={} n2={} frac_if={:.3f} sigma_if={:.3f}{}", ev.id.sig1,
+                                         ev.id.sig2, ev.gate.n1, ev.gate.n2, ev.gate.frac_if, ev.gate.sigma_if,
+                                         truth_tok));
+    }
+    // The sign release's bars that ran out this epoch (network.ring_fix.sign_release): each once, with whether the
+    // link is held on other integers and whether its next decision is still to come.
+    if (rf.sign_release) {
+        for (auto& [id, L] : rf.links) {
+            if (!L.sign_bar || now_s < L.barred_until_s) continue;
+            L.sign_bar = false;
+            ++rf.window.sign.bars_ended;
+            traces.emitEvent(t, "RINGFIX", "bar_end", id.sat, ringFixStationName(stations, id.station), std::nullopt,
+                             std::nullopt, L.held ? "held_other" : (L.sign_pending ? "pending" : "decided"),
+                             fmt::format("sig1={} sig2={} bar={}/{}{}", id.sig1, id.sig2, L.barred_n1, L.barred_n2,
+                                         L.held ? fmt::format(" held={}/{}", L.n1, L.n2) : std::string()));
+        }
     }
     return events;
 }

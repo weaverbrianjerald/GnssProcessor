@@ -15,6 +15,7 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <limits>
@@ -389,11 +390,242 @@ std::vector<RingFixWindowEdge> ringFixWindowStep(RingFixWindowMonitor& W, const 
     return edges;
 }
 
+const char* ringFixSignActionName(RingFixSignAction a) {
+    switch (a) {
+        case RingFixSignAction::Trip:       return "release";
+        case RingFixSignAction::BelowLimit: return "below_limit";
+        case RingFixSignAction::Physical:   return "physical";
+    }
+    return "?";
+}
+
+double ringFixSignNarrowLane(double r1, double r2, double lambda1, double lambda2) {
+    const double g = (lambda1 / lambda2) * (lambda1 / lambda2);
+    return (r1 - g * r2) / (1.0 + g * g);
+}
+
+int ringFixSignBand(double elev_deg) {
+    if (!(elev_deg >= 0.0)) return -1;
+    if (elev_deg < 20.0) return 0;
+    if (elev_deg < 35.0) return 1;
+    if (elev_deg < 50.0) return 2;
+    if (elev_deg < 90.1) return 3;
+    return -1;
+}
+
+double ringFixSignMedianExcluding(const std::vector<double>& all, const std::vector<double>& own) {
+    const std::size_t n = all.size() - std::min(all.size(), own.size());
+    if (n == 0) return std::numeric_limits<double>::quiet_NaN();
+    // The k-th smallest of the rest (0-based): the first entry v of `all` at which the rest holds k + 1 entries at
+    // or below v.  That count, entries of `all` at or below v less those of `own`, does not fall as v rises.
+    const auto kth = [&](std::size_t k) {
+        std::size_t lo = 0, hi = all.size() - 1;
+        while (lo < hi) {
+            const std::size_t mid = lo + (hi - lo) / 2;
+            const double v = all[mid];
+            const auto at_or_below_all = static_cast<std::size_t>(std::upper_bound(all.begin(), all.end(), v) - all.begin());
+            const auto at_or_below_own = static_cast<std::size_t>(std::upper_bound(own.begin(), own.end(), v) - own.begin());
+            if (at_or_below_all - std::min(at_or_below_all, at_or_below_own) >= k + 1) hi = mid;
+            else lo = mid + 1;
+        }
+        return all[lo];
+    };
+    return n % 2 == 1 ? kth(n / 2) : 0.5 * (kth(n / 2 - 1) + kth(n / 2));
+}
+
+std::vector<RingFixSignEpisode> ringFixSignStep(RingFixSignMonitor& S, const std::vector<RingFixSignObs>& held,
+                                                double now_s, double min_frac,
+                                                std::vector<RingFixSignReading>* readings) {
+    // ---- The windows: one per held link, within its hold ----
+    struct Current {
+        RingFixSignLink*      link{nullptr};
+        const RingFixSignObs* obs{nullptr};
+        RingFixSignReading    reading;
+        int                   band{-1};
+    };
+    std::vector<Current> cur;
+    cur.reserve(held.size());
+    for (const RingFixSignObs& o : held) {
+        ++S.link_epochs;
+        RingFixSignLink& L = S.links[o.id];
+        if (L.index < 0) L.index = S.next_index++;
+        if (L.hold_s != o.hold_s) {   // a new hold: its window, run and episode start afresh
+            L.hold_s = o.hold_s;
+            L.frac = o.frac;
+            L.sigma = o.sigma;
+            L.rows.clear();
+            L.run = 0;
+            L.opened = false;
+        }
+        if (o.have_b && std::isfinite(o.b_m) && std::isfinite(o.elev_deg)) {
+            L.rows.emplace_back(now_s, o.b_m, o.elev_deg);
+            ++S.with_b;
+        }
+        while (!L.rows.empty() && std::get<0>(L.rows.front()) <= now_s - kRingFixSignWindowS) L.rows.pop_front();
+        Current c;
+        c.link = &L;
+        c.obs = &o;
+        c.reading.id = o.id;
+        if (static_cast<int>(L.rows.size()) >= kRingFixSignMinRows) {
+            double sum_b = 0.0, sum_e = 0.0;
+            for (const auto& row : L.rows) {
+                sum_b += std::get<1>(row);
+                sum_e += std::get<2>(row);
+            }
+            const double n = static_cast<double>(L.rows.size());
+            c.reading.formed = true;
+            c.reading.mean_m = sum_b / n;
+            c.reading.elev_deg = sum_e / n;
+            c.band = ringFixSignBand(c.reading.elev_deg);
+            ++S.formed;
+        }
+        cur.push_back(c);
+    }
+    // ---- The band buffers: the trailing hour, then this epoch's means ----
+    const double t_old = now_s - kRingFixSignScaleS;
+    for (int b = 0; b < kRingFixSignBands; ++b) {
+        auto& buf = S.buf[b];
+        while (!buf.empty() && std::get<0>(buf.front()) <= t_old) {
+            const auto m = S.members[b].find(std::get<1>(buf.front()));
+            if (m != S.members[b].end() && --m->second == 0) S.members[b].erase(m);
+            buf.pop_front();
+        }
+    }
+    for (Current& c : cur) {
+        if (!c.reading.formed || c.band < 0) continue;
+        const double a = std::abs(c.reading.mean_m);
+        S.buf[c.band].emplace_back(now_s, c.link->index, a);
+        ++S.members[c.band][c.link->index];
+        c.link->own.emplace_back(now_s, c.band, a);
+    }
+    // ---- z, the run and the episode ----
+    std::vector<double> sorted[kRingFixSignBands];
+    bool sorted_made[kRingFixSignBands] = {};
+    std::vector<RingFixSignEpisode> episodes;
+    for (Current& c : cur) {
+        RingFixSignLink& L = *c.link;
+        while (!L.own.empty() && std::get<0>(L.own.front()) <= t_old) L.own.pop_front();
+        RingFixSignReading& r = c.reading;
+        if (r.formed && c.band >= 0) {
+            const std::map<int, int>& mem = S.members[c.band];
+            const int others = static_cast<int>(mem.size()) - (mem.count(L.index) != 0 ? 1 : 0);
+            if (others >= kRingFixWindowMinOthers) {
+                if (!sorted_made[c.band]) {
+                    sorted[c.band].reserve(S.buf[c.band].size());
+                    for (const auto& e : S.buf[c.band]) sorted[c.band].push_back(std::get<2>(e));
+                    std::sort(sorted[c.band].begin(), sorted[c.band].end());
+                    sorted_made[c.band] = true;
+                }
+                std::vector<double> own;
+                for (const auto& e : L.own)
+                    if (std::get<1>(e) == c.band) own.push_back(std::get<2>(e));
+                std::sort(own.begin(), own.end());
+                const double scale = kRingFixWindowMadToSigma * ringFixSignMedianExcluding(sorted[c.band], own);
+                if (std::isfinite(scale) && scale > 0.0) {
+                    r.have_z = true;
+                    r.z = r.mean_m / scale;
+                    r.scale_m = scale;
+                    r.scale_n = others;
+                    ++S.with_z;
+                }
+            }
+        }
+        L.run = (r.have_z && std::abs(r.z) > kRingFixSignZ) ? L.run + 1 : 0;
+        r.run = L.run;
+        if (L.run >= kRingFixSignEpochs && !L.opened) {
+            L.opened = true;
+            RingFixSignEpisode e;
+            e.id = c.obs->id;
+            e.n1 = c.obs->n1;
+            e.n2 = c.obs->n2;
+            // An unknown decision fraction passes only a limit of 0.
+            const bool below = L.frac >= 0.0 ? L.frac < min_frac : min_frac > 0.0;
+            e.action = c.obs->physical ? RingFixSignAction::Physical
+                     : below           ? RingFixSignAction::BelowLimit
+                                       : RingFixSignAction::Trip;
+            e.z = r.z;
+            e.mean_m = r.mean_m;
+            e.scale_m = r.scale_m;
+            e.scale_n = r.scale_n;
+            e.elev_deg = r.elev_deg;
+            e.frac = L.frac;
+            e.sigma = L.sigma;
+            e.age_s = now_s - c.obs->hold_s;
+            ++S.opened;
+            ++(e.action == RingFixSignAction::Trip      ? S.tripped
+               : e.action == RingFixSignAction::Physical ? S.physical
+                                                         : S.below_limit);
+            episodes.push_back(e);
+        }
+        if (readings != nullptr) readings->push_back(r);
+    }
+    return episodes;
+}
+
+namespace {
+
+/// The sign statistic's part of the monitor's seam (network.ring_fix.sign_release): the held links' readings, the
+/// step, the trips and the RINGFIX sign_open events.
+void ringFixSignPart(NetworkRingFix& rf, NetworkRunTraces& traces, const std::vector<NetStation>& stations,
+                     const GnssTime& t, double now_s, const std::vector<RingFixDecideObs>& links,
+                     const std::map<RingFixLinkId, bool>& held_before,
+                     const std::map<RingFixLinkId, RingFixGate>& gate_of) {
+    const auto t_start = std::chrono::steady_clock::now();
+    std::vector<RingFixSignObs> held;
+    for (const RingFixDecideObs& o : links) {
+        const auto hb = held_before.find(o.id);
+        if (hb == held_before.end() || !hb->second) continue;
+        const RingFixLink& L = rf.links.at(o.id);
+        RingFixSignObs w;
+        w.id = o.id;
+        w.n1 = L.n1;
+        w.n2 = L.n2;
+        w.hold_s = L.decided_s;
+        if (L.decided_frac >= 0.0) {   // a gate decision's record (kept through the chain's re-expressions)
+            w.frac = L.decided_frac;
+            w.sigma = L.decided_sigma;
+        } else {                       // held without one (an old host of a cut, the oracle): this epoch's gate
+            const auto g = gate_of.find(o.id);
+            if (g != gate_of.end() && g->second.valid) {
+                w.frac = g->second.frac_if;
+                w.sigma = g->second.sigma_if;
+            }
+        }
+        w.physical = L.sign_physical;
+        w.have_b = o.have_b;
+        w.b_m = o.b_m;
+        w.elev_deg = o.elev_deg;
+        held.push_back(w);
+    }
+    const std::vector<RingFixSignEpisode> episodes =
+        ringFixSignStep(rf.window.sign, held, now_s, rf.sign_min_frac, nullptr);
+    for (const RingFixSignEpisode& e : episodes) {
+        if (e.action == RingFixSignAction::Trip) {
+            RingFixLink& L = rf.links.at(e.id);
+            if (!L.monitor_trip) L.monitor_trigger = RingFixMonitorTrigger::Sign;
+            L.monitor_trip = true;
+        }
+        const std::string sta = (e.id.station >= 0 && static_cast<std::size_t>(e.id.station) < stations.size())
+                                    ? stations[static_cast<std::size_t>(e.id.station)].name
+                                    : std::string("#") + std::to_string(e.id.station);
+        traces.emitEvent(t, "RINGFIX", "sign_open", e.id.sat, sta, e.z, kRingFixSignZ, ringFixSignActionName(e.action),
+                         fmt::format("sig1={} sig2={} n1={} n2={} mean_mm={:.3f} scale_mm={:.3f} n_scale={} "
+                                     "elev={:.1f} frac={:.3f} sigma={:.3f} limit={:.2f} age_s={:.0f}",
+                                     e.id.sig1, e.id.sig2, e.n1, e.n2, e.mean_m * 1000.0, e.scale_m * 1000.0,
+                                     e.scale_n, e.elev_deg, e.frac, e.sigma, rf.sign_min_frac, e.age_s));
+    }
+    rf.window.sign.time_ms +=
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_start).count();
+}
+
+}  // namespace
+
 void networkRingFixWindowMonitor(NetworkRun& run, const NetworkEpoch& ep, const RingFixDecideReadings& readings,
                                  const RingFixDecideAudit& audit) {
-    if (!run.ctx.carry.ring_fix || !run.ctx.carry.ring_fix->window_monitor) return;   // the gate
+    if (!run.ctx.carry.ring_fix
+        || (!run.ctx.carry.ring_fix->window_monitor && !run.ctx.carry.ring_fix->sign_release)) return;   // the gate
     // ---- From the run and the epoch ----
-    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the monitor's state (rf.window)
+    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the monitor's state (rf.window), the sign's trips
     NetworkRunTraces& traces = run.traces;          // written: network_ring_fix_window.csv, RINGFIX window events
     const std::vector<NetStation>& stations = run.setup.stations;
     const GnssTime& t = ep.se.time;
@@ -401,7 +633,10 @@ void networkRingFixWindowMonitor(NetworkRun& run, const NetworkEpoch& ep, const 
     const double step_s = ep.clock.dt;
     const std::vector<RingFixDecideObs>& links = readings.links;
     const std::map<RingFixLinkId, bool>& held_before = audit.held_before;
+    const std::map<RingFixLinkId, RingFixGate>& gate_of = readings.gate_of;
     // ---- End of the bindings ----
+    if (rf.sign_release) ringFixSignPart(rf, traces, stations, t, now_s, links, held_before, gate_of);
+    if (!rf.window_monitor) return;
     if (step_s > 0.0 && (rf.window.dt_s <= 0.0 || step_s < rf.window.dt_s)) rf.window.dt_s = step_s;
     const double dt_s = rf.window.dt_s;   // 0 before the second epoch: O1 is not valid and no share is formed
     std::vector<RingFixWindowObs> held;

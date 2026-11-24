@@ -247,7 +247,8 @@ namespace GnssProcessor {
      * hold stays wrong until a release.  A link never held leaves the event unfired, which the
      * run end reports as a hard error.  With @c to_tree it fires instead when such a held link
      * enters the chain's tree, on band 1 with its carried entry and pin (a wrong wide-lane integer
-     * kept as a tree edge, for the tree-edge test).
+     * kept as a tree edge, for the tree-edge test).  With @c chord both bands' carried entries move
+     * with their held integers (a wrong hold the carry does not contradict, for the sign release).
      */
     struct InjectRingFixPlant {
         std::string station;          ///< Station name (roster-matched by the stage).
@@ -257,6 +258,8 @@ namespace GnssProcessor {
         /// Mode "to_tree": fired at the tree entry of a held link, band 1 only (stage networkRingFixHoldPlantToTree);
         /// @c station may be "any", with @c sat "any" or a system letter ("G").
         bool        to_tree{ false };
+        /// Mode "chord": at a held link, both bands' held integers and carried entries (stage networkRingFixHoldPlant).
+        bool        chord{ false };
     };
 
     /**

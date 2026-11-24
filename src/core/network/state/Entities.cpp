@@ -1498,6 +1498,7 @@ const std::vector<EntityWriterRow> kEntityWriters = {
     {"networkHarvestAmbiguityStation", "network/carry/LevelingCarry.cpp", "arcs"},
     {"networkRingFixReopenCarry", "network/ar/RingFixHold.cpp", "arcs"},
     {"networkRingFixHoldPlantToTree", "network/ar/RingFixHold.cpp", "arcs"},
+    {"networkRingFixHoldPlant", "network/ar/RingFixHold.cpp", "arcs"},
     {"networkPruneAmbiguities", "network/carry/LevelingCarry.cpp", "arcs"},
     {"networkHarvestPhaseColourStation", "network/carry/PhaseColourCarry.cpp", "los"},
     {"networkPrunePhaseColour", "network/carry/PhaseColourCarry.cpp", "los"},

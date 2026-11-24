@@ -177,10 +177,13 @@ void networkRingFixDecideLiveHolds(NetworkRun& run, const NetworkEpoch& ep, cons
 
 /**
  * @brief The decisions of this epoch (@ref ringFixDecideStep) and a RINGFIX hold (or would_hold)
- *        event per decision, with its audit and, simulation only, its truth.
+ *        event per decision, with its audit and, simulation only, its truth.  Under
+ *        network.ring_fix.sign_release a hold event names its relation to the link's last sign release
+ *        (after_sign), a decision on the released integers adds a RINGFIX sign_physical event, and
+ *        each sign bar that ran out this epoch a RINGFIX bar_end event.
  *
- * @param run      The run. Written: the ring fix's links and counters, run.traces (RINGFIX hold and
- *                 would_hold events). Read: run.setup.stations.
+ * @param run      The run. Written: the ring fix's links and counters, run.traces (RINGFIX hold,
+ *                 would_hold, sign_physical and bar_end events). Read: run.setup.stations.
  * @param ep       The epoch: ep.se.time, ep.clock.pl_now_s.
  * @param readings This epoch's chord readings.
  * @return One event per decision and per refusal, in the order of the readings.

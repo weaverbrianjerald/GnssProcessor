@@ -46,6 +46,14 @@ const char* ringFixReleaseName(RingFixRelease c) {
     return "?";
 }
 
+const char* ringFixMonitorTriggerName(RingFixMonitorTrigger t) {
+    switch (t) {
+        case RingFixMonitorTrigger::Residual: return "residual";
+        case RingFixMonitorTrigger::Sign:     return "sign";
+    }
+    return "?";
+}
+
 const char* ringFixResumeResponseName(RingFixResumeResponse r) {
     switch (r) {
         case RingFixResumeResponse::Off:        return "off";
@@ -407,6 +415,9 @@ void ringFixHoldLink(NetworkRingFix& rf, RingFixLink& L, long long n1, long long
     L.absent_since_s = -1.0;
     L.monitor_bad = 0;
     L.monitor_trip = false;
+    L.monitor_trigger = RingFixMonitorTrigger::Residual;
+    L.decided_frac = -1.0;    // a gate decision sets them after the hold (ringFixDecideStep)
+    L.decided_sigma = -1.0;
     L.streak = 0;
     L.wrong_now = false;
     L.rebase_stamps = rebase_stamps;
@@ -588,26 +599,55 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
     }
     // Change O: the links that passed every test this epoch, decided after the loop.
     std::vector<std::pair<const RingFixDecideObs*, RingFixEvent>> eligible;
+    RingFixSignMonitor& S = rf.window.sign;
     const auto hold = [&](RingFixLink& L, const RingFixDecideObs& o, RingFixEvent& ev) {
         ringFixHoldLink(rf, L, ev.gate.n1, ev.gate.n2, o.ring, o.root, now_s, RingFixHoldKind::Decided, false,
                         o.relevel1_s, o.relevel2_s);
+        L.decided_frac = ev.gate.frac_if;
+        L.decided_sigma = ev.gate.sigma_if;
+        if (L.sign_pending) {   // the next decision after a sign release: on the released integers or on others
+            const bool same = ev.gate.n1 == L.barred_n1 && ev.gate.n2 == L.barred_n2;
+            ev.after_sign = same ? RingFixAfterSign::Same : RingFixAfterSign::Other;
+            ++(same ? S.after_same : S.after_other);
+            if (same) {
+                L.sign_physical = true;
+                L.physical_stamp1 = o.relevel1_s;
+                L.physical_stamp2 = o.relevel2_s;
+                S.physical_links.add({o.id.station, o.id.sat, o.id.sig1 + "/" + o.id.sig2, o.ring});
+            }
+            L.sign_pending = false;
+        }
         ev.kind = RingFixEvent::Kind::Hold;
         events.push_back(ev);
+    };
+    // A physical mark lasts for the arc: a chord gap or a later re-level of either band ends it.
+    const auto endPhysical = [&](RingFixLink& L) {
+        if (!L.sign_physical) return;
+        L.sign_physical = false;
+        ++S.physical_ended;
     };
     for (const RingFixDecideObs& o : links) {
         RingFixLink& L = rf.links[o.id];
         L.lambda1 = o.lambda1;
         L.lambda2 = o.lambda2;
         if (o.have_float) {
-            if (L.last_chord_s < 0.0 || now_s - L.last_chord_s > kRingFixGapS) L.chord_since_s = now_s;
+            if (L.last_chord_s < 0.0 || now_s - L.last_chord_s > kRingFixGapS) {
+                L.chord_since_s = now_s;
+                endPhysical(L);
+            }
             L.last_chord_s = now_s;
         }
+        if (L.sign_physical && (o.relevel1_s > L.physical_stamp1 || o.relevel2_s > L.physical_stamp2)) endPhysical(L);
         if (!reheld.empty() && reheld.count(o.id) != 0) continue;   // held again this epoch: held from the next
         if (L.held) {
             ++C.held_link_epochs;
+            if (L.sign_bar && now_s < L.barred_until_s) ++S.held_in_bar;
             if (o.have_resid && std::isfinite(o.resid_if_m)
                 && std::abs(o.resid_if_m) > kRingFixMonitorBoundM) {
-                if (++L.monitor_bad >= kRingFixMonitorEpochs) L.monitor_trip = true;
+                if (++L.monitor_bad >= kRingFixMonitorEpochs) {
+                    if (!L.monitor_trip) L.monitor_trigger = RingFixMonitorTrigger::Residual;   // the sign may have set it
+                    L.monitor_trip = true;
+                }
             } else {
                 L.monitor_bad = 0;
             }
@@ -757,12 +797,32 @@ std::vector<RingFixEvent> ringFixReleaseStep(NetworkRingFix& rf,
             if (now_s - L.absent_since_s > rf.max_gap_s) { release = true; cause = RingFixRelease::Gap; }
         }
         if (!release) continue;
+        const RingFixMonitorTrigger trigger =
+            cause == RingFixRelease::Monitor ? L.monitor_trigger : RingFixMonitorTrigger::Residual;
+        if (rf.sign_release) {
+            RingFixSignMonitor& S = rf.window.sign;
+            if (cause == RingFixRelease::Monitor) ++(trigger == RingFixMonitorTrigger::Sign ? S.released : S.released_residual);
+            if (trigger == RingFixMonitorTrigger::Sign) {   // the released integers are barred; the next decision is read
+                L.barred_until_s = now_s + kRingFixSignBarS;
+                L.barred_n1 = L.n1;
+                L.barred_n2 = L.n2;
+                L.sign_bar = true;
+                L.sign_pending = true;
+                S.released_links.add({id.station, id.sat, id.sig1 + "/" + id.sig2, L.ring});
+            }
+            if (L.sign_physical
+                && (cause == RingFixRelease::Slip || cause == RingFixRelease::Refloat || cause == RingFixRelease::Gap)) {
+                L.sign_physical = false;   // the arc ended
+                ++S.physical_ended;
+            }
+        }
         ringFixUnholdLink(L, now_s, RingFixUnholdKind::Release);
         ++rf.counters.released[static_cast<std::size_t>(cause)];
         RingFixEvent ev;
         ev.kind = RingFixEvent::Kind::Release;
         ev.id = id;
         ev.release = cause;
+        ev.trigger = trigger;
         events.push_back(ev);
     }
     return events;
@@ -1205,7 +1265,9 @@ RingFixCutOutcome ringFixApplyCuts(NetworkRingFix& rf, const std::vector<RingFix
         }
     }
     for (auto& [id, L] : rf.links) {
-        if (!L.held) continue;
+        // A bar on the integers (or a sign release's pending comparison) is re-expressed as a hold is.
+        const bool follow = L.barred_until_s > now_s || L.sign_pending;
+        if (!L.held && !follow) continue;
         long long d1 = 0, d2 = 0;
         bool unknown = false, touched = false;
         std::string rows, unknown_row;
@@ -1221,6 +1283,19 @@ RingFixCutOutcome ringFixApplyCuts(NetworkRingFix& rf, const std::vector<RingFix
             (band == 1 ? d1 : d2) += step;
             if (rows.find(c.row) == std::string::npos) rows += (rows.empty() ? "" : "+") + c.row;
         }
+        if (follow) {
+            if (unknown) {   // the barred integers are no longer comparable: the bar and the comparison end
+                L.barred_until_s = -1.0;
+                L.sign_bar = false;
+                L.sign_pending = false;
+                ++rf.counters.bars_dropped;
+            } else if (d1 != 0 || d2 != 0) {
+                L.barred_n1 += d1;
+                L.barred_n2 += d2;
+                ++rf.counters.bars_followed;
+            }
+        }
+        if (!L.held) continue;
         if (unknown) {
             ringFixUnholdLink(L, now_s, RingFixUnholdKind::CutRelease);
             ++rf.counters.released[static_cast<std::size_t>(RingFixRelease::Chain)];

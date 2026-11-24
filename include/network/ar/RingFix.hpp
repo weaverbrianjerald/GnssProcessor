@@ -161,6 +161,25 @@ enum class RingFixRelease : std::uint8_t {
 /// Number of release causes.
 inline constexpr std::size_t kRingFixReleaseCount = 6;
 
+/// Which trigger set a held link's monitor trip.  Both release through cause Monitor; network.ring_fix.sign_release
+/// adds the second and splits the monitor's releases by it.
+enum class RingFixMonitorTrigger : std::uint8_t {
+    Residual,  ///< The post-fit ionosphere-free residual above its bound at consecutive epochs (the residual monitor).
+    Sign,      ///< The windowed narrow-lane sign past its limit at consecutive epochs (network.ring_fix.sign_release).
+};
+
+/// @brief The trigger's name in events and run-end lines ("residual", "sign").
+/// @param t The trigger.
+/// @return Its name.
+const char* ringFixMonitorTriggerName(RingFixMonitorTrigger t);
+
+/// A decision's relation to the link's last sign release (network.ring_fix.sign_release).
+enum class RingFixAfterSign : std::uint8_t {
+    None,   ///< No sign release pending on the link.
+    Same,   ///< Decided again on the released integers (followed through the chain's re-expressions): marked physical.
+    Other,  ///< Decided on other integers.
+};
+
 /// Why a link that is not held was not decided at an epoch (the first test it failed).
 enum class RingFixRefuse : std::uint8_t {
     NotCandidate,  ///< Its ring's turn has not come: a link of its inner vertex towards the root is not held.
@@ -654,10 +673,20 @@ struct RingFixLink {
     double    nn_if_m{0.0};          ///< Moving average of their ionosphere-free combination (m).
     bool      nn_moved{false};       ///< The guard moved its pair during this hold.
     RingFixCrossing crossing;        ///< network.ring_fix.resume_response "revalidate": the open suspension, if any.
-    // A bar on the integers (network.ring_fix.tree_edge_test "cut"): the decision refuses this pair until then.
+    // A bar on the integers (network.ring_fix.tree_edge_test "cut", network.ring_fix.sign_release): the decision
+    // refuses this pair until then.  The cuts re-express it as they re-express a held link (ringFixApplyCuts).
     double    barred_until_s{-1.0};  ///< The bar's end (continuous GPS seconds; -1: no bar).
     long long barred_n1{0};          ///< The barred band-1 integer.
     long long barred_n2{0};          ///< The barred band-2 integer.
+    // The sign release (network.ring_fix.sign_release); the bar above holds the released integers.
+    RingFixMonitorTrigger monitor_trigger{RingFixMonitorTrigger::Residual};   ///< Which trigger set monitor_trip.
+    double    decided_frac{-1.0};    ///< The gate's frac_if at the decision (-1: held without a gate decision).
+    double    decided_sigma{-1.0};   ///< The gate's sigma_if at the decision (-1: held without a gate decision).
+    bool      sign_bar{false};       ///< The bar comes from a sign release: its end is reported once.
+    bool      sign_pending{false};   ///< Released by the sign: its next decision is reported as same or other.
+    bool      sign_physical{false};  ///< Decided again on the released integers: the sign no longer acts in this arc.
+    double    physical_stamp1{0.0};  ///< Band 1's carried re-level stamp when marked physical (a later one ends the arc).
+    double    physical_stamp2{0.0};  ///< Band 2's carried re-level stamp when marked physical.
 };
 
 /// One link as the decision reads it after the solve.
@@ -685,6 +714,9 @@ struct RingFixDecideObs {
     double    code_event_s{-1.0};      ///< Its satellite's last code-reference move or code-datum re-seed (s; negative: none).
     bool      have_resid{false};       ///< Held links: the post-fit ionosphere-free phase residual was formed.
     double    resid_if_m{0.0};         ///< That residual (m).
+    bool      have_b{false};           ///< Held links under network.ring_fix.sign_release: b and the elevation were formed.
+    double    b_m{0.0};                ///< The narrow-lane projection of the two post-fit phase residuals (m; ringFixSignNarrowLane).
+    double    elev_deg{0.0};           ///< The line of sight's elevation (degrees).
     bool      have_code{false};        ///< Held links under network.ring_fix.nn_guard: both bands' post-fit code residuals were formed.
     double    code_gf_m{0.0};          ///< Their geometry-free combination, band 1 minus band 2 (m).
     double    code_if_m{0.0};          ///< Their ionosphere-free combination (m).
@@ -729,6 +761,8 @@ struct RingFixEvent {
     bool           inherited{false};                ///< Hold: an old host of a cut, held at its moved target.
     bool           oracle{false};                   ///< Hold: decided by the oracle phase.
     bool           log_only{false};                 ///< Hold under the log rule: a would-be decision, nothing held.
+    RingFixMonitorTrigger trigger{RingFixMonitorTrigger::Residual};   ///< Release of cause Monitor: the trigger.
+    RingFixAfterSign after_sign{RingFixAfterSign::None};             ///< Hold: its relation to the last sign release.
 };
 
 /// The run counters (the run-end line).
@@ -757,6 +791,8 @@ struct RingFixCounters {
     long long cuts_known{0};              ///< Of them, with a known step.
     long long cuts_known_zero{0};         ///< Of them, with a step of 0 (the frame kept).
     long long reexpressed{0};             ///< Held links re-expressed by a known step.
+    long long bars_followed{0};           ///< Bars on integers (or a sign release's pending comparison) re-expressed by a known step.
+    long long bars_dropped{0};            ///< Bars (and pending comparisons) ended at a cut with an unknown step.
     long long cut_released{0};            ///< Held links released for crossing a cut with an unknown step (in released[Chain] too).
     long long to_tree{0};                 ///< Held links that became tree edges (left the held set, the chain pins them).
     long long inherited{0};               ///< Old hosts held at their moved target.
@@ -1022,6 +1058,71 @@ inline constexpr double kRingFixWindowFootprintShare = 0.0135 / 0.10894;
 inline constexpr double kRingFixWindowShareM = 0.004;
 inline constexpr double kRingFixWindowShareOverlapS = 1800.0;   ///< See kRingFixWindowShareM (s).
 
+// ---- The sign release (network.ring_fix.sign_release; card HLA) ----
+// The statistic lives in the window monitor (network/ar/RingFixWindow.hpp, ringFixSignStep); its trip is the residual
+// monitor's (release cause Monitor, trigger Sign).  The forms are report 0's of card HLA: the narrow-lane projection
+// b = (r1 - gamma r2) / (1 + gamma^2), gamma = (lambda1 / lambda2)^2, of the held link's two post-fit phase residuals;
+// its trailing 30-minute mean within the hold; z = mean / (1.4826 median |mean|) over the other held links of the
+// mean's elevation band in the trailing hour.
+inline constexpr double kRingFixSignWindowS = 1800.0;   ///< The trailing mean's span (s): (t - 30 min, t].
+inline constexpr int    kRingFixSignMinRows = 48;       ///< Rows the trailing mean needs (80 % of 60 at 30 s).
+inline constexpr double kRingFixSignScaleS = 3600.0;    ///< The null scale's trailing span (s): (t - 1 h, t].
+inline constexpr double kRingFixSignZ = 5.0;            ///< The limit on |z| (past it: above).
+inline constexpr int    kRingFixSignEpochs = 20;        ///< Consecutive held epochs past the limit that trip it.
+inline constexpr double kRingFixSignBarS = 3600.0;      ///< The released integers' bar (s).
+inline constexpr int    kRingFixSignBands = 4;          ///< Elevation bands: [0, 20), [20, 35), [35, 50), [50, 90] degrees.
+
+/// The sign statistic's episode: what the run of one hold did when it reached kRingFixSignEpochs.
+enum class RingFixSignAction : std::uint8_t {
+    Trip,        ///< The monitor's trip set: released at the next epoch.
+    BelowLimit,  ///< The hold was decided at a fraction under network.ring_fix.sign_release_min_frac: no trip.
+    Physical,    ///< The link is marked physical in this arc: no trip.
+};
+
+/// @brief The action's name in events ("release", "below_limit", "physical").
+/// @param a The action.
+/// @return Its name.
+const char* ringFixSignActionName(RingFixSignAction a);
+
+/// One held link's state in the sign statistic (the window restarts at a new hold; the null entries do not).
+struct RingFixSignLink {
+    int       index{-1};             ///< The link's index in the band buffers (stable for the run).
+    double    hold_s{-1.0};          ///< decided_s of the watched hold; another value is a new hold.
+    double    frac{-1.0};            ///< The hold's decision fraction (the gate's at the decision, else at first sight).
+    double    sigma{-1.0};           ///< Its sigma_if (-1: none).
+    std::deque<std::tuple<double, double, double>> rows;   ///< (time, b, elevation) of the hold's rows in the window.
+    int       run{0};                ///< Consecutive held epochs with |z| past the limit.
+    bool      opened{false};         ///< This hold's run reached kRingFixSignEpochs (one episode per hold).
+    std::deque<std::tuple<double, int, double>> own;   ///< Its own null entries: (time, band, |mean|), trailing hour.
+};
+
+/// The sign statistic's run state and counters (network.ring_fix.sign_release).
+struct RingFixSignMonitor {
+    std::map<RingFixLinkId, RingFixSignLink> links;   ///< Every link watched.
+    int       next_index{0};                          ///< The next link index.
+    /// Per elevation band: the trailing hour's (time, link index, |trailing mean|) of every held link with a mean.
+    std::deque<std::tuple<double, int, double>> buf[kRingFixSignBands];
+    std::map<int, int> members[kRingFixSignBands];    ///< Per band: link index -> its entries in buf.
+    long long link_epochs{0};        ///< Held link-epochs watched.
+    long long with_b{0};             ///< Of them, with both bands' residuals (b formed).
+    long long formed{0};             ///< Of them, with the trailing mean formed.
+    long long with_z{0};             ///< Of them, with z formed (a band scale behind the mean).
+    long long opened{0};             ///< Episodes: tripped + below_limit + physical.
+    long long tripped{0};            ///< Of them, monitor trips set.
+    long long below_limit{0};        ///< Of them, on holds decided at a fraction under the limit.
+    long long physical{0};           ///< Of them, on links marked physical.
+    long long released{0};           ///< Monitor releases with the sign as trigger (each sets the bar).
+    long long released_residual{0};  ///< Monitor releases with the residual as trigger.
+    long long bars_ended{0};         ///< Sign bars that ran out.
+    long long held_in_bar{0};        ///< Held link-epochs (on other integers) inside a sign bar.
+    long long after_same{0};         ///< Next decisions on the released integers (each marks the link physical).
+    long long after_other{0};        ///< Next decisions on other integers.
+    long long physical_ended{0};     ///< Physical marks ended with the arc (a re-level, a chord gap, a slip, refloat or gap release).
+    double    time_ms{0.0};          ///< The statistic's own time (ms).
+    BoundedTally<RingFixNamedLink> released_links;   ///< The first ten links the sign released.
+    BoundedTally<RingFixNamedLink> physical_links;   ///< The first ten links marked physical.
+};
+
 /// One held link's state in the windowed monitor (reset at a new hold).
 struct RingFixWindowLink {
     int       index{-1};             ///< The link's index in the class buffers (stable for the run).
@@ -1059,6 +1160,7 @@ struct RingFixWindowMonitor {
     long long unscaled[2]{0, 0};       ///< Per class choice: link-epochs with a residual and no class scale.
     long long opened[kRingFixWindowFormCount]{};   ///< Episodes opened, per form.
     long long closed[kRingFixWindowFormCount]{};   ///< Episodes closed, per form.
+    RingFixSignMonitor sign;           ///< The sign statistic (network.ring_fix.sign_release; empty with it off).
 };
 
 /// One held chord's tally of the near-null monitor: the epochs and episodes its signature sat at a whole step.
@@ -1241,6 +1343,9 @@ struct NetworkRingFix {
     bool        nn_guard_release{false};    ///< The guard releases a flagged chord at its first flag, never moves it (network.ring_fix.nn_guard_release).
     RingFixNnMonitor nn_mon;                ///< Its state (measure-only).
     bool window_monitor{false};             ///< network.ring_fix.window_monitor: the windowed residual monitor (measure only).
+    /// network.ring_fix.sign_release: the window monitor's windowed sign trips the residual monitor's release.
+    bool   sign_release{false};
+    double sign_min_frac{0.10};             ///< network.ring_fix.sign_release_min_frac: the least decision fraction it acts on.
     RingFixWindowMonitor window;            ///< Its state (empty with it off).
     RingFixTreeEdgeMode tree_edge_mode{RingFixTreeEdgeMode::Off};   ///< network.ring_fix.tree_edge_test.
     RingFixTreeEdgeTest tree_edge;          ///< Its state (empty with it off).
@@ -1386,6 +1491,12 @@ void ringFixUnholdLink(RingFixLink& L, double now_s, RingFixUnholdKind kind);
  * decision window (@ref kRingFixWindowS) expires, since from then on the rule may decide the link anyway.  A
  * contradicted or expired record counts a release with cause resume, and the link goes on under the rule.
  *
+ * A link with a bar on its integers (network.ring_fix.tree_edge_test "cut", network.ring_fix.sign_release) is refused
+ * the barred pair until the bar's end (refusal barred, after the lattice test).  Under network.ring_fix.sign_release a
+ * decision records the gate's fraction and sigma on the link; the first decision after a sign release is Same (on the
+ * released integers: the link is marked physical for its arc) or Other; a chord gap or a later re-level of either
+ * band ends a physical mark; a held link's epochs inside a sign bar are counted.
+ *
  * @param rf     The run state (links and counters written).
  * @param links  This epoch's chords of pair families with their readings.
  * @param now_s  The epoch (continuous GPS seconds).
@@ -1406,7 +1517,10 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
  * entry missing or re-levelled since the decision), monitor (tripped), gap (absent for longer than
  * @c rf.max_gap_s).  A held link absent within the horizon keeps its hold and takes no row.  A
  * released link is no longer held, its streak and monitor restart and its release time is
- * recorded; the caller re-opens its carried entries.
+ * recorded; the caller re-opens its carried entries.  A monitor release carries the trigger that set
+ * the trip (residual or sign).  Under network.ring_fix.sign_release a release by the sign bars the
+ * released integers for @ref kRingFixSignBarS and marks the next decision for reading (same or
+ * other); a slip, refloat or gap release ends a physical mark (the arc ended).
  *
  * @param rf    The run state (links and counters written).
  * @param obs   The held links' readings this epoch; a held link missing from the map is absent.
@@ -1727,6 +1841,8 @@ struct RingFixCutOutcome {
  * cut's step (minus when its satellite is in M, plus when its receiver is) when the step is known,
  * and released (cause chain) when it is not; one with both ends in M, or none, keeps its integer.
  * Every held link with an end in a moved side has its carried stamps rebased at the next release step.
+ * A bar on a link's integers in force (or a sign release's pending comparison) is re-expressed by the
+ * same rule, held or not; at an unknown step the bar and the comparison end (counted).
  * A cut's moved side is the released vertex's whole subtree, so a link that leaves a nested cut and its
  * outer one crosses both and takes both steps.
  *

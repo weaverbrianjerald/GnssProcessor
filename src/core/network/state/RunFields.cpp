@@ -84,6 +84,8 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.ring_fix.resume_response", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.nn_monitor", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.window_monitor", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.sign_release", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.sign_min_frac", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.tree_edge_mode", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.nn_guard_release", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     // Its memory, carried from epoch to epoch; not in the snapshot, so a resumed leg starts it empty (the run
