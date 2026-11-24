@@ -1,0 +1,257 @@
+# HLA: do the network's held integers fit the phase? The held-link audit and its two lines of defence
+
+**STATUS**
+
+- **id:** HLA
+- **topic:** network-vehicle
+- **status:** open
+- **summary:** Pre-registered 2026-11-23 on the managing session's order A1, after report 0 of the held-link audit (accepted in full the same day). The audit found that a float's stated sigma is not its uncertainty where the post-fit rows are correlated in time and the station or the satellite is weakly tied, and that a steady post-fit phase mean on a held link separates a wrong run from the right one but cannot release a hold alone. Two existing keys are tried, nothing built: `network.ring_fix.sigma_scale` 1.5 (the decision side) and `network.ring_fix.window_monitor` true (measure only). Readings S15-a to S15-e, WM-a and WM-b fixed before the first run.
+- **dates in the text:** 2026-11-23 (pre-registration; results of stage A1; order A2's measurement; the release's specification registered before any code; addendum 3, the managing session's decision on R4 before any run of the build order)
+- **knobs / posture:** existing keys only. `network.ring_fix.sigma_scale` (ledger RECOMMEND_SCOPED, default 1, reference value 1.0) at 1.5; `network.ring_fix.window_monitor` (ledger UNVALIDATED, default false) true. Base: the reference files without the CODE bias file of `int/2026-11-23` (`f71bba2`), as in the adoption's control arms `runs_irm/_rap_nbf_h_{f129,f130,f132,s}_6`.
+- **code:** none. Engine `gnss_processor_nbf1123.exe` (sha256[:16] 4799852583448865, `D:/GnssProcessorSupport/gates/exe/x64-Release`). This card on branch `qc/held-link-audit-2026-11-23` from `int/2026-11-23` (`e4b051d`), worktree `D:/GnssProcessorSupport/worktrees/held_link`.
+- **run dirs:** `D:/GnssProcessorSupport/runs_hl/_rap_hl_*`; report 0, the order and the tools in `D:/GnssProcessorSupport/gates/held_link_audit/` (`REPORT_0.md`, `scripts/`, `out/`).
+- **source:** the managing session's orders `manager_ORDER.md` (report 0) and `manager_ORDER_A1.md` (these arms) of 2026-11-23, on the author's words of that morning ("Continue working, prioritize the most meaningful improvements first").
+
+**Outcome.** Pre-registered. Report 0 (existing traces only) showed that the two wrong network holds of 2024 day 130 without the bias file (KOKV00USA G31, GAMB00PYF G08) were decided on stable floats at a fraction of 0.193 and 0.199 whose stated sigma ignored the time correlation of the rows (2.6 to 3.4 times too small over 30 minutes), and that a steady post-fit mean flags them in 33 and 56 minutes but also flags 40 to 53 physical holds per 6 h run. Results of 2026-11-23: the gate's sigma factor 1.5 is not proposed (it misses S15-a, S15-b on days 129 and 132, and S15-d, at a large cost in held share); the window monitor is identical in output and opens on both known wrong holds. Order A2: the phase contradicts 7 holds of the adopted reference on the three days (0.14 to 0.49 % of held link-epochs), all decided at a fraction of 0.10 or more; a release on report 0's sign for holds decided at that fraction catches 6 of them, with about 26 other releases per 6 h run and none on the simulator. Its specification is registered for the author's decision.
+
+## 1. The words and the decision
+
+The author, 2026-11-23 morning: "Continue working, prioritize the most meaningful improvements first." The managing
+session ordered the audit (report 0) and, after accepting it in full, these arms (order A1): measurement with keys that
+exist on the integration branch's engine; nothing built, merged, pushed or armed. Arming either key is the author's
+decision; the ledger records that `network.ring_fix.sigma_scale` was set to the formal sigma (1) on the author's
+instruction of 2026-11-15.
+
+## 2. What report 0 found
+
+Report 0 (`D:/GnssProcessorSupport/gates/held_link_audit/REPORT_0.md`) read every hold of the adopted reference and of
+the reference without the bias file on 2024 days 129, 130 and 132, of the poster's five 24 h networks of 2026 and of
+the simulator's reference runs:
+
+- **The statistic.** A held link's post-fit phase pair projected on the narrow-lane signature (1, -gamma),
+  b = (r1 - gamma r2)/(1 + gamma^2); its trailing 30-minute mean against the window-mean scatter of all held links of
+  the elevation band. The ratio of about -0.6 between the two signals is in every post-fit residual (the free slant
+  ionosphere takes the other direction); a wrong hold is marked by a steady mean.
+- **The known cases.** The rule "30-minute mean past 5 null scales for 10 minutes" catches four of five known wrong
+  holds 33 to 75 minutes after their decisions and flags no hold on the simulator.
+- **The observed days.** The same rule flags 40 to 53 holds per 6 h run; read in the other network of the day, 257 of
+  the 267 flags of 2024 hold the same integers with the same mean (physical); the two contradicted holds are the known
+  ones of day 130 without the bias file. The sign alone cannot release.
+- **The decision side.** No single property of a decision separates the unsound ones at a useful cost. The fraction
+  catches the two confirmed wrong decisions. Both cases (day 130; MAC100AUS on 2026 day 145) show the same defect: the
+  stated sigma is not the float's uncertainty where the rows are correlated in time and the tie is weak. The odds gate
+  with the stated sigma taken 1.5 times refuses both wrong decisions at their epoch.
+
+## 3. The arms
+
+Each arm is a copy of the adoption's control arm of its bed (`runs_irm/_rap_nbf_h_<bed>_6/arm.json`, 6 h, 4 threads)
+with only the key under test and the run paths changed, run on `gnss_processor_nbf1123.exe`:
+
+- **S15:** `network.ring_fix.sigma_scale` 1.5. Day 130 first (`hl_s15_f130_6`), then days 129 and 132 and the
+  simulator (`hl_s15_f129_6`, `hl_s15_f132_6`, `hl_s15_s_6`).
+- **WM:** `network.ring_fix.window_monitor` true, day 130 and the simulator (`hl_wm_f130_6`, `hl_wm_s_6`).
+- A 300 s smoke of S15 on day 130 first (`hl_s15_f130_smk`). Queue: label `stt-hl-...`, priority 3,
+  `--wait-min 1440`, one slot per ticket, two engines at most.
+- The controls are compared as same-engine runs only if their manifest's build time equals the smoke's; otherwise a
+  same-engine control is run before any grade.
+
+## 4. Readings, fixed before the first run
+
+- **S15-a, day 130.** KOKV00USA G31 and GAMB00PYF G08 have no decision at 04:02 and 03:03 (`network_ring_fix.csv`);
+  the held integers of the arm against the adopted reference `runs_irm/_rap_a22h_f130_6` in the cycle form of the run
+  session's `brp_n5b.py` (read-only, called through a wrapper that points each tag at its run folder), its positive
+  control passing: 0 different. Bar: 0.
+- **S15-b, the other beds.** The same check against `_rap_a22h_f129_6`, `_rap_a22h_f132_6` and `_rap_a22h_s_6`:
+  0 different (0 today without the factor); the simulator's truth audit (held, right, wrong): 0 wrong.
+- **S15-c, the cost (reported, no bar).** Decisions made and refusals by cause (`network_ring_fix.csv` and the run-end
+  line); held share by hour and family against the control (held rows over all rows, hours from 00:00 of the day);
+  the time from an arc's start (the link's first ring-fix row after a gap of more than 90 s) to its decision, median and
+  90th percentile, against the control.
+- **S15-d, users.** The built-in user's 3D median by hour (`closed_loop_trace.csv`, hours from the user's first epoch)
+  against the control: hours 3 to 6 at most +5 mm on every bed.
+- **S15-e, the sign afterwards.** Report 0's rule on the S15 runs: on day 130 the two candidates the second witness
+  called wrong are gone; the candidates and their outcomes against the adopted reference of the day are counted.
+- **WM-a.** Products and every trace other than the monitor's own (`network_ring_fix_window.csv`, its event rows and
+  log lines) identical to the control (`nom_td_gate.py --whole --mask-time --no-arm-check`, the monitor's lines
+  dropped).
+- **WM-b.** The monitor's episodes on day 130: whether KOKV00USA G31 and GAMB00PYF G08 open one, of which form and
+  how many minutes after the decision; the other links that open one in 6 h; the episodes on the simulator; beside
+  them report 0's statistic on the same run, link by link.
+
+## 5. The outcome rule
+
+Nothing is armed by this card. If S15-a and S15-b are met, the factor and its cost go to the author; if they are not,
+the results say what the factor did not reach. The window monitor stays measure only; its comparison with report 0's
+statistic informs the second line of the design note in report 0.
+
+## Results, 2026-11-23: stage A1
+
+Report `D:/GnssProcessorSupport/gates/held_link_audit/REPORT_1.md`; outputs `out/A1_*.txt` there. All seven runs exit
+0 (the smoke and the six 6 h arms); the engine's build time equals the controls' ("Nov 23 2026 07:45:05").
+
+- **S15-a, not met.** KOKV00USA G31 and GAMB00PYF G08 are decided 24 and 23 minutes later than in the control (04:26
+  and 03:26), not at 04:02 and 03:03. Against the adopted reference in the cycle form: 1,538 different link-epochs
+  (the control: 1,025); positive controls pass.
+- **S15-b, not met on days 129 and 132.** 98 and 1,389 different link-epochs (the controls: 0); the simulator 0, its
+  truth audit 0 wrong.
+- **S15-c.** Decisions 1,132, 1,376, 1,545 and 1,462 against 1,424, 1,536, 1,770 and 1,624 (days 130, 129, 132, the
+  simulator); held share 4 to 36 points lower in hours 3 to 6; the median time from an arc's start to its decision
+  10 to 18 minutes later.
+- **S15-d, not met.** The built-in user in hours 3 to 6 against the control: day 130 +82.0, +31.0, +21.9, +13.5 mm;
+  day 132 +23.6 mm at hour 3; the simulator +21.5 mm at hour 3; day 129 -3.4 to -5.2 mm.
+- **S15-e.** Day 130: 22 candidates of report 0's rule (the control 53); the control's two wrong candidates are gone in
+  their old form.
+- **WM-a, met** on day 130 and on the simulator: products and every trace identical apart from the monitor's own trace
+  and its 208 and 6 event rows; the manifest equal but for the run paths.
+- **WM-b.** Day 130: KOKV00USA G31 opens at 38 minutes after its decision and GAMB00PYF G08 at 51 (report 0's rule:
+  33 and 56); 129 openings on 40 links in 6 h, 35 of them on links the rule flags. The simulator: 3 openings on 2
+  links (o1 at 96 and 224 minutes, scaled_station at 222); the rule none.
+- **Outcome by the rule.** The factor delays the decisions but does not stop wrong ones at weak links, at a large
+  cost; it is not proposed and the key stays at 1 (the managing session, order A2). What it did not reach: a float
+  that is sound rather than a stated sigma that has shrunk; 1.5 times a sigma that carries no time correlation is
+  still not the float's uncertainty at a weakly tied link.
+- **The yardstick.** Where the arm holds other integers than the adopted reference on a hold with a steady mean, the
+  reference carries the mean in 7 of 9 decisive cases: the comparison against the adopted reference charges the arm
+  for holds of the reference that the phase contradicts (order A2, item 1).
+
+## Results, 2026-11-23: order A2, items 1 to 3
+
+Order `manager_ORDER_A2.md`; outputs `out/A2_*.txt` and `.csv`; existing traces only.
+
+- **Item 1: 7 holds of the adopted reference contradicted by the phase.** A hold with report 0's sign that the S15
+  arm holds on another integer free of frames while flat there (|z| below 3; by the managing session's
+  `manager_integer_frames.py` or by the double-difference pins), or that the run itself gives up and decides again in
+  the same arc on integers changed free of frames with the sign gone after. Day 129: GCGO00USA G32 (decided 01:47,
+  fraction 0.175, sigma 0.135, held 228 minutes, +4.37 mm, z 27.5). Day 130: SGOC00LKA G13 (01:52, 0.135, 0.109, 148
+  minutes, +4.36 mm, z 12.2; also given up by the existing 30 mm monitor at 04:20 and decided again at 04:49 on n1 one
+  cycle away, the sign gone), KOKV00USA G32 (01:02, 0.119, 0.113, 184 minutes, -4.01 mm, z 12.3; the satellite held by
+  one station), GUAM00GUM G08 (held on from 01:13 after the chain re-expressed its integers, 216 minutes, +4.02 mm, z
+  11.9), GUAM00GUM G04 (03:10, 0.115, 0.128, 170 minutes, -2.35 mm, z 5.2). Day 132: SOLO00SLB G27 (01:22, 0.101,
+  0.134, 182 minutes, -3.33 mm, z 10.5), SOLO00SLB E19 (03:13, 0.192, 0.067, 166 minutes, +2.39 mm, z 16.2). Held
+  link-epochs: 455, 1,438 and 696 (0.14, 0.49 and 0.22 % of the days'). Contradicted by the phase, not proven wrong.
+- **Item 2: no tie strength separates them.** All seven were decided at a fraction of 0.10 or more (36.7 % of the
+  4,730 other decisions also were); five at a weak tie (the satellite held by at most 7 stations and at most 5 links
+  at the station: 15.6 % of the other decisions); the fraction and a weak tie together catch six (19.8 % of the
+  others). Arc ages 15 to 59 minutes (one 190), elevations 17 to 49 degrees. The traces give no share of a float's
+  information from code rows. MAC100AUS is not among the seven.
+- **Item 3: two releases emulated (and a third).** (a) At every opening of report 0's rule: 40, 50 and 40 releases on
+  days 129, 130 and 132, six of the seven contradicted holds among them (33 to 208 minutes after their decisions), 124
+  releases of holds nothing contradicts; held link-epochs lost 6,961 to 21,087 of 931,992. (b) The restricted release
+  of report 0's note: 26 releases, two of the seven, 24 others. (c) At an opening on a hold decided at a fraction of
+  0.10 or more: 83 releases (25 to 30 per 6 h), six of the seven, 77 others; held link-epochs lost 4,316 to 11,825
+  (0.5 to 1.3 %). The simulator: no release in any form (every one would be false); the window monitor's own openings
+  there: 3 on 2 links.
+
+## The sign release: specification registered 2026-11-23 before any code (order A2, item 4; for the author's decision)
+
+1. Key `network.ring_fix.sign_release` (default false, byte-identical when off), with its ledger row (UNVALIDATED) in the same commit; constants frozen in `RingFix.hpp` beside the ring fix's others.
+2. Owner: the existing window monitor (`RingFixWindow`), which the key arms. Per held link the narrow-lane projection b = (r1 - gamma r2)/(1 + gamma^2) of its post-fit phase rows, its trailing 30-minute mean (48 of 60 epochs present), the null scale 1.4826 x median |mean| of the other held links of its elevation band (0-20, 20-35, 35-50, 50-90 degrees) over the trailing hour, z = mean / scale.
+3. Trigger: |z| above 5 for 20 consecutive epochs on a hold whose decision was taken at a fraction of 0.10 or more (a hold the chain re-expressed keeps its decision's record).
+4. Release: through the ring fix's release step with the new cause `sign`; the hold row dropped and the carried entries re-opened by the vehicle's drop, as at every release.
+5. Bar: the released integers of the link, followed through the chain's re-expressions as a hold is, are refused for 60 minutes (the contradicted decisions came 15 to 59 minutes into their arcs; a float's correlated error needs that long to move).
+6. Decided again: after the bar, only through the gate as it stands. A new decision on the same integers marks the link physical for the rest of its arc, and the trigger no longer acts on it (a physical misfit's mean returns with its integer).
+7. Events at both edges, with identities (standing invariant 7): `RINGFIX sign_open` (link, integers, z, mean, the decision's fraction and sigma), `RINGFIX release` cause `sign`, `RINGFIX bar_end`, `RINGFIX hold` with cause `after_sign` and `same` or `other`; run-end counters for each, links marked physical, held link-epochs inside bars.
+8. Expected from the emulation: 25 to 30 releases per 6 h run on the observed days, six of the seven contradicted holds of item 1 released 33 to 208 minutes after their decisions, 0.5 to 1.3 % of held link-epochs lost; none on the simulator.
+9. Simulator plant (part of what the author is asked: it moves a carried ambiguity): one hold planted one narrow-lane cycle off together with its carried ambiguity, once on a well-observed link and once on an edge link. Bar: released within 75 minutes of the plant and decided again on the true integer within 120 minutes of the release; the truth audit counts it wrong only until the release.
+10. Simulator, the two reference runs with the key on: no release; products and every trace other than the monitor's own identical to the key off; truth audit 0 wrong.
+11. Observed days 129, 130 and 132: the six contradicted holds the trigger reaches are released (bar: all six); no new decision that the S15 arm's integers and the sign contradict; the built-in user within +5 mm of the key off in hours 3 to 6; held share within 2 points per hour and constellation in hours 3 to 6.
+12. Not covered: the decision side (report 0's first line). A stated sigma that carries the time correlation of the rows is a change of the stochastic model (card STT), not of this key.
+
+## Addendum, 2026-11-23: the managing session's four points (the frame tool's second form, behaviour in time, first holds, the release path)
+
+Outputs `out/A2_addendum.txt` and `A2_addendum_holds.csv`; script `a2_addendum.py`.
+
+- **Evidence (i) from the frame tool's second form.** `manager_integer_frames2.py` (the managing session's; frames
+  solved per epoch over the whole network; DIFFERENT or NOT ATTRIBUTABLE; its outputs
+  `manager_check/manager_frames2_s15_<day>_vs_adopted.txt`), each link it names read by the sign in both runs over its
+  span, and for a station of two links also the station's other link held in both runs. A reference hold counts when
+  it carries the sign (|z| above 5) while the arm, holding the link on the other integer, is flat (|z| below 3). Six
+  holds, superseding item 1's seven for evidence (i): day 129 GCGO00USA G32; day 130 SGOC00LKA G13, PARK00AUS G26
+  (named for 9 epochs and the station-of-two partner of G16), and the station of two links KOKV00USA G21/G32 (both
+  holds carry the sign in the reference, the arm is flat on both: one of the two, counted once); day 132 SOLO00SLB E19
+  (the partner E31 carries the sign in both runs) and SOLO00SLB G27 (the partner G16's arm is not flat, z 3.3).
+- **Not counted, and why.** GUAM00GUM G08: the frame tool's majority puts the satellite's difference on SOLO00SLB,
+  GAMB00PYF, MAC100AUS and PARK00AUS, and the sign splits the two orientations (the reference carries it on GUAM, the
+  arm on GAMB00PYF G08, z 6.0, and PARK00AUS G08, z 6.9); its sign grows in both runs. GUAM00GUM G04: not named by
+  the frame tool. SOLO00SLB G08: the sign in both runs (z 15.8 and 7.5). SOLO00SLB G14/G17: the sign splits the pair
+  (the reference on G14, z 14.6; the arm on G17, z 6.1). MAJU00MHL G14 (day 132): the arm not flat (z 4.2).
+- **Behaviour in time** (the median z of the 30-minute mean in 15-minute blocks from the decision). Steady from the
+  decision: GCGO00USA G32 (past 5 from minute 45), SGOC00LKA G13 (from minute 15), SOLO00SLB G27 (from minute 30; the
+  arm's own hold carries a late sign, z 6.9, as the reference's turns in its last 20 minutes), KOKV00USA G21 (from
+  minute 30, fading after 165 minutes). Emerging later: PARK00AUS G26 (from minute 75), SOLO00SLB E19 (from minute 90),
+  KOKV00USA G32 (from minute 120, after crossing zero). Present in both runs (not counted): SOLO00SLB G08, GUAM00GUM G08.
+- **First hold of its satellite** (no other link of the satellite held at the epoch before the decision): KOKV00USA G32
+  only, its satellite held by no other station; the other five are not; 315 of the 4,727 other decisions of the three
+  reference runs (6.7 %) are first holds. Two of the three emerging holds (PARK00AUS G26, SOLO00SLB E19) are not first
+  holds.
+- **Item 3, recounted on these six.** Form (c) (an opening on a hold decided at a fraction of 0.10 or more) releases
+  all six (the station of two links through G32), 33 to 132 minutes after their decisions (SGOC00LKA G13 33,
+  SOLO00SLB G27 42, GCGO00USA G32 57, PARK00AUS G26 88, SOLO00SLB E19 102, KOKV00USA G32 132), with 77 other releases
+  on the three days; form (a) releases all six with 123 others.
+- **Item 4, the release path.** The ring fix already releases on a residual: the residual monitor
+  (`RingFixRelease::Monitor` in `ringFixReleaseStep`; the post-fit ionosphere-free residual above 30 mm at 4
+  consecutive epochs), which released SGOC00LKA G13 after 148 minutes on day 130. The sign release is that release
+  with a second trigger: the windowed sign sets the link's monitor trip, its events carry form=sign, and the run end
+  splits the monitor's releases by trigger; no new release cause and no sibling path. This reading replaces the words
+  "the new cause `sign`" in items 4 and 7 of the registered specification; the rest of it stands.
+
+## Addendum 2, 2026-11-23: two changes to the specification, one emulation more and a record (registered before any code)
+
+The managing session accepted REPORT_1 and the specification as the design it puts to the author, with the changes
+below. No build before the author's word; the simulator plant is part of that word.
+
+- **The trigger's fraction limit is a key value, not a frozen constant.** `network.ring_fix.sign_release_min_frac`
+  (read only when `network.ring_fix.sign_release` is true; 0.10 where the release is armed), with its ledger row
+  (UNVALIDATED) in the same commit as the code. 0.10 was read off the contradicted holds themselves (the lowest sits
+  at 0.101): an in-sample value. The observed-day test of item 11 runs both values, 0 (form a) and 0.10 (form c), and
+  the choice between them rests on the runs: the built-in user, the held share, and the releases that come back on
+  the same and on other integers.
+- **Two readings added to the observed-day test (item 11).** (1) The minutes for which holds stand contradicted, by
+  item 1's rule with the day's S15 arm as the third run, against the reference's. Bar: at most 800 minutes (the
+  managing session's, set on the seven holds of the first count, where the reference stands 1,294 minutes and the
+  emulation of form c 744: the three steady holds 558 to 132, the four others 736 to 612). On the six holds of the
+  first addendum's count the reference stands 1,065 minutes (GCGO00USA G32 228, SGOC00LKA G13 148, PARK00AUS G26 157,
+  KOKV00USA G32 184, SOLO00SLB E19 166, SOLO00SLB G27 182) and the emulation 454 (57, 33, 88, 132, 102, 42).
+  (2) The count of links marked physical, with the sign of each after its second decision.
+- **The emulation on the poster's five 24 h networks of 2026** (days 143 to 147, from which no limit was read;
+  `out/A2_2026.txt`): 629 openings of report 0's rule (31.8 per 6 h); 312 of them (50 %, 40 to 55 % per day) on holds
+  decided at a fraction of 0.10 or more (15.8 per 6 h); held link-epochs lost between the two bounds 0.39 to 1.84 % for
+  form (a) and 0.20 to 0.94 % for form (c) of 8,596,729 (the 2024 days: 0.5 to 1.3 % for form c).
+- **For the record.** The release shortens a contradicted hold; it does not prevent the decision. On the seven holds
+  of the first count, three are cut to under an hour (GCGO00USA G32 228 to 57 minutes, SGOC00LKA G13 148 to 33,
+  SOLO00SLB G27 182 to 42) and four hardly move (KOKV00USA G32 184 to 132, GUAM00GUM G08 216 to 208, GUAM00GUM G04 170
+  not released, SOLO00SLB E19 166 to 102). The decision side stays the stochastic model's (card STT); the managing
+  session puts it to the author as a later step, not with this build.
+
+**Correction, 2026-11-23 (the managing session, before any code).** The bar on the minutes for which holds stand
+contradicted (addendum 2, reading 1) is a ratio on the list in force, not 800 minutes: at most 0.6 times the
+reference's minutes by the same rule, both numbers stated. On the six holds of the first addendum: the reference 1,065
+minutes, the bar 639, the emulation of form (c) 454 (0.43 of the reference). The managing session re-read the two new
+entries of that list: KOKV00USA G21 carries +2.3 to +2.7 mm on L1C from 01:30 to 03:30 while G32 runs from +1.3 to
+-5.8 mm (one of the pair is off, counted once); PARK00AUS G26 grows to -3.2 mm by 02:00 where the arm stays within
+0.8 mm (emerging).
+
+## Addendum 3, 2026-11-23: the managing session's decision on R4, before any run (the limit's reach on the test base)
+
+The build order (`gates/held_link_audit/manager_ORDER_BUILD.md`, readings R1 to R8; the author's "Yes, build it")
+runs the observed-day tests on the arms of `runs_irm/_rap_nbf_h_*_6` (the reference files without the bias file, as
+they were before the day's arming of four keys). The contradicted holds were counted in the adopted reference with
+the bias file (`runs_irm/_rap_a22h_*_6`, item 1 and the first addendum). Before any run of the order, the six holds of
+the first addendum's count were looked up in `_rap_nbf_h_*_6` (`out/build_six_in_nbf.txt`): all six stand there with
+the same spans and signs and report 0's rule opens on each; five are decided within 0.005 of their fraction in the
+adopted reference (GCGO00USA G32 0.174, SGOC00LKA G13 0.140, PARK00AUS G26 0.106, KOKV00USA G32 0.119, SOLO00SLB E19
+0.192; KOKV00USA G21 0.024, the pair counted once through G32), and SOLO00SLB G27 of day 132 is decided at 0.098
+against 0.101. The six spans equal those of the 1,065 minutes; the controls' own count by item 1's rule is stated
+with the results.
+
+The managing session's decision on R4, registered here before any run exists:
+- at a limit of 0 (`network.ring_fix.sign_release_min_frac` 0) the bar is all six;
+- at a limit of 0.10 the bar is the five holds the trigger can reach on this base; SOLO00SLB G27 of day 132 is out of
+  reach by 0.002 (decided at 0.098 here, 0.101 where the six were counted) and is expected to stand;
+- R5 does not change with the limit: the stand time at most 0.6 times the control's (639 of 1,065 minutes) at both
+  limits, so at 0.10 the minutes of the unreleased SOLO00SLB G27 count against it.
+
+What it shows: a limit read from the seven holds does not carry even to a run that differs from theirs only by the
+bias file. That bears on the choice between the two limits, which rests on R4 to R7 as ordered; no third limit and
+no extra arm. R8 (integers free of frames against the control) is the order's addition; the rest of the order
+follows this card. The builder's plants for R2 are not affected: the fraction at a planted decision is its own.
