@@ -10,6 +10,7 @@
 #include "network/ar/RingFixDecide.hpp"         // the decision's stages
 #include "network/ar/RingFixHold.hpp"           // the hold epoch's stages
 #include "network/ar/RingFixWindow.hpp"         // the windowed residual monitor (measure only)
+#include "network/qc/PostFitSlip.hpp"            // kPostFitSlipAlpha, kPostFitSlipNormalZ (the post-fit monitor's bar)
 #include "network/ar/RingFixTreeEdge.hpp"       // the tree-edge test (card TET)
 
 #include "config/GnssConfig.hpp"
@@ -426,6 +427,13 @@ void ringFixArmWindow(NetworkRingFix& rf, const NetworkConfig& nc, const Network
 /// The sign release (network.ring_fix.sign_release): the window monitor's sign part, named at run start when on.
 void ringFixArmSign(NetworkRingFix& rf, const NetworkConfig& nc, const std::shared_ptr<spdlog::logger>& log) {
     rf.sign_release = nc.ring_fix.sign_release;
+    rf.postfit_monitor = nc.ring_fix.postfit_monitor;
+    if (rf.postfit_monitor)
+        log->warn("Network (ring fix): POST-FIT MONITOR: in place of the fixed {:.3f} m for {} epochs, a held link is "
+                  "released when its {}-epoch level of the ionosphere-free post-fit residual, over the other held links' "
+                  "scale in its elevation band, lies beyond the empirical (1 - {:g}) quantile of the held links' levels "
+                  "(normal-theory {:.3f} until the pool is full).", kRingFixMonitorBoundM, kRingFixMonitorEpochs,
+                  kRingFixPostfitLevelEpochs, kPostFitSlipAlpha, kPostFitSlipNormalZ);
     rf.sign_min_frac = nc.ring_fix.sign_release_min_frac;
     if (!rf.sign_release) return;
     log->warn("Network (ring fix): SIGN RELEASE: on every held link the narrow-lane projection of its two post-fit "
@@ -801,6 +809,16 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   "closed by form: {}; opened {} = closed {} + open at the end {}: {}.",
                   Wm.link_epochs, Wm.with_residual, Wm.formed[0], Wm.formed[1], Wm.unscaled[0], Wm.unscaled[1], forms,
                   opened, closed, open_end, opened == closed + open_end ? "closed" : "NOT CLOSED");
+    }
+    if (rf.postfit_monitor) {
+        const RingFixPostfitMonitor& M = rf.postfit;
+        log->info("Network (ring fix, post-fit monitor): {} held link-epoch(s) with a residual, {} tested ({} without a "
+                  "band scale); {} trip(s) (largest level {:.1f} scales); {} epoch(s) on the normal-theory bar, {} "
+                  "switch(es) to the empirical bar.",
+                  M.link_epochs, M.tested, M.no_scale, M.tripped, M.max_z, M.normal_epochs, M.bar_switches);
+        if (M.tested == 0)
+            log->warn("Network (ring fix, post-fit monitor): armed and tested NOTHING: no held link had a full level "
+                      "and a band scale (standing invariant 4).");
     }
     if (rf.sign_release) {
         const RingFixSignMonitor& S = rf.window.sign;

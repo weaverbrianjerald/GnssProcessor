@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 580 public const getters without arguments; 1406 dump statements.
+// 580 public const getters without arguments; 1407 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1046,6 +1046,7 @@ add("getNetworkConfig.ring_fix.entry_revalidate", cfg.getNetworkConfig().ring_fi
 add("getNetworkConfig.ring_fix.resume_response", cfg.getNetworkConfig().ring_fix.resume_response);
 add("getNetworkConfig.ring_fix.window_monitor", cfg.getNetworkConfig().ring_fix.window_monitor);
 add("getNetworkConfig.ring_fix.sign_release", cfg.getNetworkConfig().ring_fix.sign_release);
+add("getNetworkConfig.ring_fix.postfit_monitor", cfg.getNetworkConfig().ring_fix.postfit_monitor);
 add("getNetworkConfig.ring_fix.sign_release_min_frac", cfg.getNetworkConfig().ring_fix.sign_release_min_frac);
 add("getNetworkConfig.ring_fix.tree_edge_test", cfg.getNetworkConfig().ring_fix.tree_edge_test);
 add("getNetworkConfig.ring_fix.nn_monitor", cfg.getNetworkConfig().ring_fix.nn_monitor);

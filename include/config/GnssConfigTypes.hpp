@@ -2176,6 +2176,11 @@ namespace GnssProcessor {
         /// sign_physical events; run-end counters.  Runs without network.ring_fix.window_monitor (whose forms stay
         /// off).  False (default): off, byte-identical.
         bool sign_release{ false };
+        /// @c network.ring_fix.postfit_monitor (card PSF): the held-link post-fit monitor in place of the fixed 30 mm
+        /// for 4 epochs: the 5-minute level of the held link's ionosphere-free post-fit residual over the other held
+        /// links' scale in its elevation band, against the empirical (1 - 1e-4) quantile of the held links (the
+        /// normal-theory quantile until that pool is full).  Default false (the fixed monitor, byte-identical).
+        bool postfit_monitor{ false };
         /// @c network.ring_fix.sign_release_min_frac: the least decision fraction (|n_if - n1| of the gate at the
         /// decision) on which the sign release acts (default 0.10; 0 acts on every hold); in [0, 0.5].  Read only with
         /// sign_release.

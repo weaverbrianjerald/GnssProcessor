@@ -1096,6 +1096,32 @@ struct RingFixSignLink {
     std::deque<std::tuple<double, int, double>> own;   ///< Its own null entries: (time, band, |mean|), trailing hour.
 };
 
+/// The held-link post-fit monitor (network.ring_fix.postfit_monitor; card PSF): in place of the fixed 30 mm for 4
+/// epochs, the 5-minute level of a held link's ionosphere-free post-fit residual over the other held links' robust
+/// scale in its elevation band (trailing hour), against the empirical (1 - kPostFitSlipAlpha) quantile of the held
+/// links' levels (network/qc/PostFitSlip.hpp's bar: normal-theory until its pool is full).
+struct RingFixPostfitMonitor {
+    /// Link -> (last held epoch, its last kRingFixPostfitLevelEpochs residuals, oldest first).
+    std::map<RingFixLinkId, std::pair<double, std::deque<double>>> level;
+    /// Per elevation band (the sign test's): the trailing hour's (time, link, residual) of every held link.
+    std::deque<std::tuple<double, RingFixLinkId, double>> buf[kRingFixSignBands];
+    std::deque<double> pool_z;       ///< The held links' trailing levels in scales (the bar's pool).
+    bool      empirical_live{false}; ///< The bar has switched to the empirical quantile.
+    long long link_epochs{0};        ///< Held link-epochs with a residual and an elevation.
+    long long tested{0};             ///< ...with a full level and a band scale.
+    long long no_scale{0};           ///< ...without a band scale.
+    long long tripped{0};            ///< Monitor trips set.
+    long long normal_epochs{0};      ///< Epochs on the normal-theory bar.
+    long long bar_switches{0};       ///< Switches to the empirical bar.
+    double    max_z{0.0};            ///< The largest level tripped (scales).
+};
+/// The held-link level's span (epochs): 5 minutes at 30 s (card PSF, the held-link reading).
+inline constexpr std::size_t kRingFixPostfitLevelEpochs = 10;
+/// The band scale's trailing span (s).
+inline constexpr double kRingFixPostfitScaleS = 3600.0;
+/// Values the band scale needs.
+inline constexpr std::size_t kRingFixPostfitScaleMin = 50;
+
 /// The sign statistic's run state and counters (network.ring_fix.sign_release).
 struct RingFixSignMonitor {
     std::map<RingFixLinkId, RingFixSignLink> links;   ///< Every link watched.
@@ -1343,6 +1369,8 @@ struct NetworkRingFix {
     bool        nn_guard_release{false};    ///< The guard releases a flagged chord at its first flag, never moves it (network.ring_fix.nn_guard_release).
     RingFixNnMonitor nn_mon;                ///< Its state (measure-only).
     bool window_monitor{false};             ///< network.ring_fix.window_monitor: the windowed residual monitor (measure only).
+    bool postfit_monitor{false};            ///< network.ring_fix.postfit_monitor: the held-link post-fit monitor (card PSF).
+    RingFixPostfitMonitor postfit;          ///< Its state and counters (empty with it off).
     /// network.ring_fix.sign_release: the window monitor's windowed sign trips the residual monitor's release.
     bool   sign_release{false};
     double sign_min_frac{0.10};             ///< network.ring_fix.sign_release_min_frac: the least decision fraction it acts on.
