@@ -1034,7 +1034,8 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                            const CommonBandEpoch* common_band,
                            IfTdPairTallies* pair_tally,
                            IfTdSatClockSink* sat_clock,
-                           IfTdSatCentreSink* sat_centre) {
+                           IfTdSatCentreSink* sat_centre,
+                           std::map<std::pair<int, std::string>, double>* if_td_ratio) {
     // Alias block (INC-6 migration mechanic).
     const auto& sta_if_resets   = pa.sta_if_resets;
     auto&       if_slip_trace   = traces.if_slip_trace;
@@ -1466,6 +1467,10 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                     const double thr     = std::max(k_mad * s_eff * emap, floor_m);
                     const double abs_dev = std::abs(sp->dd - med);
                     const bool   flagged = (abs_dev > thr);
+                    if (if_td_ratio && thr > 0.0) {
+                        double& ratio = (*if_td_ratio)[{sp->sta, sp->sat}];
+                        ratio = std::max(ratio, abs_dev / thr);
+                    }
                     if (sat_centre && !sp->is_ref) {
                         // The same threshold against the one-way centre of the raw values.
                         const bool raw_flag =
@@ -3296,6 +3301,7 @@ void networkSlipQcConfigure(NetworkRun& run) {
     sp.gf_jump.k           = sq.gf_arc_jump_k;
     sp.gf_jump.window      = sq.gf_arc_jump_window;
     sp.gf_jump.min_count   = sq.gf_arc_jump_min_count;
+    sp.gf_jump.witness_k   = sq.gf_arc_jump_witness_k;
     slip_qc.hist.resize(stations.size());
 }
 

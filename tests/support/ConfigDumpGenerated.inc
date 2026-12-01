@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 581 public const getters without arguments; 1412 dump statements.
+// 583 public const getters without arguments; 1415 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -369,6 +369,7 @@ add("networkCycleSlipTurboEditFracMax", cfg.networkCycleSlipTurboEditFracMax());
 add("networkCycleSlipTurboEditDnMax", cfg.networkCycleSlipTurboEditDnMax());
 add("networkCycleSlipMwDetect", cfg.networkCycleSlipMwDetect());
 add("networkCycleSlipDatumStationDetect", cfg.networkCycleSlipDatumStationDetect());
+add("networkCycleSlipUnpinnedStationDetectors", cfg.networkCycleSlipUnpinnedStationDetectors());
 add("networkCycleSlipIfPhaseTd", cfg.networkCycleSlipIfPhaseTd());
 add("networkCycleSlipIfPhaseTdKMad", cfg.networkCycleSlipIfPhaseTdKMad());
 add("networkCycleSlipIfPhaseTdFloorFrac", cfg.networkCycleSlipIfPhaseTdFloorFrac());
@@ -557,6 +558,7 @@ add("networkRaimCarryInvariant", cfg.networkRaimCarryInvariant());
 add("networkRaimPoolDataRowsOnly", cfg.networkRaimPoolDataRowsOnly());
 add("networkRaimPriorChannel", cfg.networkRaimPriorChannel());
 add("networkRaimWithinEpoch", cfg.networkRaimWithinEpoch());
+add("networkRaimPostfitSlip", cfg.networkRaimPostfitSlip());
 add("networkRaimSigma0Trigger", cfg.networkRaimSigma0Trigger());
 add("networkRaimWithholdSigma0", cfg.networkRaimWithholdSigma0());
 add("networkRaimWithholdAdaptEscalate", cfg.networkRaimWithholdAdaptEscalate());
@@ -1113,6 +1115,7 @@ add("getNetworkConfig.slip_qc.gf_arc_jump_m", cfg.getNetworkConfig().slip_qc.gf_
 add("getNetworkConfig.slip_qc.gf_arc_jump_k", cfg.getNetworkConfig().slip_qc.gf_arc_jump_k);
 add("getNetworkConfig.slip_qc.gf_arc_jump_window", cfg.getNetworkConfig().slip_qc.gf_arc_jump_window);
 add("getNetworkConfig.slip_qc.gf_arc_jump_min_count", cfg.getNetworkConfig().slip_qc.gf_arc_jump_min_count);
+add("getNetworkConfig.slip_qc.gf_arc_jump_witness_k", cfg.getNetworkConfig().slip_qc.gf_arc_jump_witness_k);
 add("getNetworkConfig.slip_qc.if_phase_td_reseed_on_flag", cfg.getNetworkConfig().slip_qc.if_phase_td_reseed_on_flag);
 add("getNetworkConfig.slip_qc.if_phase_td_sat_clock_event", cfg.getNetworkConfig().slip_qc.if_phase_td_sat_clock_event);
 add("getNetworkConfig.slip_qc.if_phase_td_sat_clock_min_stations", cfg.getNetworkConfig().slip_qc.if_phase_td_sat_clock_min_stations);

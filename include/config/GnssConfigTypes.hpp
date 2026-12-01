@@ -862,6 +862,16 @@ namespace GnssProcessor {
         /// Clean values an arc must hold before the scale term applies
         /// (@c network.cycle_slip.gf_arc_jump_min_count); clamped to the window.
         int    gf_arc_jump_min_count{ 10 };
+        /// The witness rule of the GF jump trigger (@c network.cycle_slip.gf_arc_jump_witness_k;
+        /// card GFB).  0 (the default): off, byte-identical.  k > 0: a flag whose |r| is at
+        /// most k times the station's ionospheric scale at that epoch (the median over the
+        /// station's tested arcs of 1.4826 times the MAD of each arc's last 20 GF steps) is
+        /// kept only with a second witness on that line of sight at that epoch: an IF-TD
+        /// deviation above half its threshold, a loss-of-lock flag on either band, or the
+        /// Melbourne-Wubbena combination more than half a wide-lane cycle from the median of
+        /// its last 10 epochs.  An unwitnessed flag frees nothing and is written as its own
+        /// event (@c gf_jump_unwitnessed).  In [0, 100]; read only with @ref gf_arc_jump.
+        double gf_arc_jump_witness_k{ 0.0 };
 
         // --- IF-TD post-flag re-seed ------------------------------
         /**

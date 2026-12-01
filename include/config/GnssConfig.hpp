@@ -4467,6 +4467,31 @@ namespace GnssProcessor {
         }
 
         /**
+         * @brief Whether the clock-datum station of the eq34 chain gets the slip detectors
+         *        (@c network.cycle_slip.unpinned_station_detectors; card PSF).
+         * @return True when, under @c network.phase_datum_eq34, the legacy pivot (station 0) is treated as what it is
+         *         there: a station whose arcs are not gauge-pinned, so it gets the MW and IF-TD detectors and the slip
+         *         loops' ordinary refloat (not the legacy pivot's re-reference of @c datum_station_detect).  Default
+         *         false (byte-identical).  See @ref networkStationNeedsSlipDetectors.
+         */
+        bool networkCycleSlipUnpinnedStationDetectors() const {
+            return network_cycle_slip_unpinned_station_detectors_;
+        }
+
+        /**
+         * @brief Whether a station carries arcs that are not gauge-pinned, and so needs the slip detectors (MW and
+         *        IF-TD): the one rule both detector construction sites read.
+         * @param is_pivot The station is the legacy pivot (station 0, the clock-datum station).
+         * @return True for every station that is not the pivot; for the pivot, under the prioritized datum, or under
+         *         the eq34 chain with @c network.cycle_slip.unpinned_station_detectors (both leave the pivot with
+         *         arcs it does not anchor).
+         */
+        bool networkStationNeedsSlipDetectors(bool is_pivot) const {
+            return network_phase_datum_prioritized_ || !is_pivot
+                || (network_cycle_slip_unpinned_station_detectors_ && network_phase_datum_eq34_);
+        }
+
+        /**
          * @brief Whether the network IF-phase triple-difference cycle-slip detector is on
          *        (@c network.cycle_slip.if_phase_td).
          *
@@ -8173,6 +8198,14 @@ namespace GnssProcessor {
         bool networkRaimWithinEpoch() const { return network_raim_within_epoch_; }
 
         /**
+         * @brief Post-fit slip flag of the within-epoch tier (@c network.raim_postfit_slip; card PSF).
+         * @return True when a warm link whose projected post-fit phase steps beyond the empirical bar of the other
+         *         links is re-floated at its station and the epoch re-solved (worst first, one per pass, within the
+         *         tier's re-solve budget).  Needs network.raim_within_epoch.  Default false (byte-identical).
+         */
+        bool networkRaimPostfitSlip() const { return network_raim_postfit_slip_; }
+
+        /**
          * @brief σ̂0 above which an epoch is "so bad" that within-epoch adaptation fires
          *        (@c network.raim_sigma0_trigger; used only when @ref networkRaimWithinEpoch).
          *
@@ -10674,6 +10707,7 @@ namespace GnssProcessor {
         double network_cycle_slip_turbo_edit_frac_max_{0.15}; ///< Max rounding residual for a network T0 repair to be trusted (float-MW gate; default 0.15).
         int    network_cycle_slip_turbo_edit_dn_max_{50};      ///< Max |dN| (cycles) for a trusted network T0 repair; a larger repair is left untouched and the carry kept (float-MW magnitude guard).
         bool   network_cycle_slip_mw_detect_{false};           ///< Use the MW detector as a pure detector (not the TurboEdit repair): a confident wide-lane integer jump or a receiver LLI loss-of-lock refloats the carried ambiguity (marks pending-reseed), never applying an integer.  Iono-safe at the 30 s product rate, where MW+GF integer repair is not.  Complements the IF-phase TD detector; off = byte-identical.
+        bool   network_cycle_slip_unpinned_station_detectors_{false};///< network.cycle_slip.unpinned_station_detectors (card PSF).
         bool   network_cycle_slip_datum_station_detect_{false};///< Extend MW/LLI slip detection to the gauge-pinned datum station (legacy pivot datum), responding with a network re-reference (hard PB carry skip-stash + all-station ambiguity reseed + disc mark) instead of a local refloat.  Requires mw_detect; inert under phase_datum_prioritized; off = byte-identical.
         bool   network_cycle_slip_if_phase_td_{false};         ///< IF-phase between-sat/between-epoch triple-difference slip detection (refloats both bands of a flagged IF pair via pending-reseed when the carry is active); off = byte-identical.
         double network_cycle_slip_if_phase_td_k_mad_{8.0};      ///< k for the network IF-phase MAD gate: flag if |ΔΔφ_IF−med| > max(k·1.4826·MAD, floor). Loose (8–12); post-estimation phase validation is the sharp second pass.
@@ -10722,6 +10756,7 @@ namespace GnssProcessor {
         bool   network_raim_carry_invariant_{false};         ///< Run the post-fit RAIM screen on the invariant-carry lineage (pool re-host, measure-only) by building the carry-neutral `qc_amb` census and widening the seam's call-site gate. Otherwise post-fit RAIM is structurally inert under carry_invariant: the seam is not called (carry_warm needs phase_leveling) and its pool `pl_amb` is never filled (its fill site is under `!carry_invariant`). Not emission-neutral: filling the pool makes σ̂0 real, which feeds the A4 withhold and the URA EWMA. Requires network_carry_invariant_ + network_raim_. Off = byte-identical.
         bool   network_raim_pool_data_rows_only_{false};     ///< The carried-phase RAIM pools (post-fit and within-epoch) admit the observation phase rows only, each to the pool of the ambiguity column its tag names; the carried-prior and SD-EWL rows are refused. Requires network_raim_ (loader disables it otherwise). Off = today's declared rule (byte-identical). QC knob: fingerprint-safe.
         bool   network_raim_prior_channel_{false};           ///< The carried-prior rows leave the RAIM pools (observation rows only, as network_raim_pool_data_rows_only_) and the post-fit pass tests each once, in the cell of its own column, with the T4 isolated-arc test; a flag answers its carry (the arc refloat, or the receiver code-bias reset). Requires network_raim_ and network_raim_attribution_ (loader disables it otherwise). Off = byte-identical. QC knob: fingerprint-safe.
+        bool   network_raim_postfit_slip_{false}; ///< network.raim_postfit_slip (card PSF).
         bool   network_raim_within_epoch_{false}; ///< Arm within-epoch adaptation (detect→drop-culprit→re-solve) when σ̂0 exceeds the trigger; off = emit the first solve (byte-identical).
         double network_raim_sigma0_trigger_{3.0}; ///< σ̂0 above which an epoch is "so bad" that within-epoch adaptation fires.
         double network_raim_withhold_sigma0_{0.0}; ///< Within-epoch escape-hatch ceiling (A4): if σ̂0 still exceeds this after the 5-pass adaptation, the epoch is withheld (reusing the observability-gate disposition) instead of emitted with a warning; 0 = off (emit anyway). Used only when @ref networkRaimWithinEpoch. Typically ~2× @ref networkRaimSigma0Trigger.

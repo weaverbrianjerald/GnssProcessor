@@ -378,6 +378,7 @@ add_library(gnss_core STATIC
     src/core/network/solve/RankGate.cpp
     src/core/network/solve/SbasisCompletion.cpp
     src/core/network/qc/RaimWithinEpoch.cpp
+    src/core/network/qc/PostFitSlip.cpp
     src/core/network/qc/WithinEpochCulprits.cpp
     src/core/network/carry/LevelAuthority.cpp
     src/core/network/qc/Relevel.cpp
@@ -979,6 +980,8 @@ add_executable(gnss_tests
     tests/test_mw_evidence_refloat.cpp
     tests/test_mw_pivot_reset.cpp
     tests/network/test_network_gf_arc_jump.cpp
+    tests/network/test_network_gf_arc_jump_witness.cpp
+    tests/network/test_network_postfit_slip.cpp
     tests/network/test_network_ar_suspect.cpp
     tests/network/test_common_band_scope.cpp
     tests/network/test_network_mw_reflag.cpp

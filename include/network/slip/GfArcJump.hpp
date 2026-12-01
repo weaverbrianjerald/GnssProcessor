@@ -68,6 +68,7 @@
  */
 
 #include <deque>
+#include <limits>
 #include <map>
 #include <memory>
 #include <set>
@@ -99,6 +100,20 @@ inline constexpr int kGfArcJumpMaxFlagRun = 2;
 /// comparable, and the arc restarts.
 inline constexpr double kGfArcJumpSpanTolS = 1.0e-3;
 
+/// The witness rule (network.cycle_slip.gf_arc_jump_witness_k): one-epoch GF steps kept per
+/// arc for its own ionospheric scale (every step, flagged or not; 20 epochs = 10 min at 30 s).
+inline constexpr std::size_t kGfArcJumpScaleSteps = 20;
+/// Steps an arc needs before its scale enters the station's median.
+inline constexpr std::size_t kGfArcJumpScaleMinSteps = 10;
+/// Melbourne-Wubbena values kept per arc for the MW witness.
+inline constexpr std::size_t kGfArcJumpMwWindow = 10;
+/// MW values an arc needs before its MW witness is formed.
+inline constexpr std::size_t kGfArcJumpMwMin = 5;
+/// The MW witness: the MW more than this many wide-lane cycles from its recent median.
+inline constexpr double kGfArcJumpMwWitnessCyc = 0.5;
+/// The IF-TD witness: the IF-TD deviation above this fraction of its own threshold.
+inline constexpr double kGfArcJumpIfTdWitnessFrac = 0.5;
+
 /// Knob snapshot of the trigger (network.cycle_slip.gf_arc_jump*), taken once per run.
 struct GfArcJumpParams {
     bool   armed{false};    ///< Master arm (network.cycle_slip.gf_arc_jump); default off, byte-identical.
@@ -106,6 +121,9 @@ struct GfArcJumpParams {
     double k{0.0};          ///< Multiplier on the arc's robust scale (gf_arc_jump_k); 0 turns the scale term off.
     int    window{20};      ///< Clean r values kept per arc for the scale (gf_arc_jump_window).
     int    min_count{10};   ///< Clean values an arc must hold before the scale term applies (gf_arc_jump_min_count).
+    /// The witness rule (gf_arc_jump_witness_k): 0 off; k > 0 keeps a flag with |r| at most k times the
+    /// station's ionospheric scale only with a second witness (IF-TD, loss of lock, MW).
+    double witness_k{0.0};
 };
 
 /// Cross-epoch state of one (station, satellite) arc.
@@ -120,6 +138,11 @@ struct GfArcJumpArc {
     double      ref_span_s{0.0}; ///< The reference step's span (s).
     int         flag_run{0};     ///< Consecutive flagged steps.
     std::deque<double> clean_r;  ///< The last @ref GfArcJumpParams::window clean r values (m), oldest first.
+    /// The last @ref kGfArcJumpScaleSteps one-epoch GF steps (m), flagged or not, oldest first (the arc's
+    /// own ionospheric scale for the witness rule; kept whatever the rule's arming, read only when armed).
+    std::deque<double> steps;
+    /// The last @ref kGfArcJumpMwWindow Melbourne-Wubbena values (m), oldest first (the MW witness).
+    std::deque<double> mw;
 };
 
 /// What one call of @ref gfArcJumpStep decided.
@@ -134,7 +157,37 @@ struct GfArcJumpVerdict {
     double thr_m{0.0};        ///< The threshold applied (m); valid when @ref tested.
     double scale_m{0.0};      ///< The robust scale used (m); 0 when the scale term was off.
     int    n_clean{0};        ///< Clean values the scale was formed from; 0 when the scale term was off.
+    /// The arc's own ionospheric scale before this step: 1.4826 times the MAD of its last
+    /// @ref kGfArcJumpScaleSteps steps (m); NaN with fewer than @ref kGfArcJumpScaleMinSteps.
+    double s_link_m{std::numeric_limits<double>::quiet_NaN()};
+    /// |MW - median of the arc's last MW values| (m); 0 with fewer than @ref kGfArcJumpMwMin, or no MW given.
+    double mw_dev_m{0.0};
 };
+
+/**
+ * @brief The median of @p v, the mean of the two middle values for an even count.
+ * @param v The values (taken by value: sorted in place).
+ * @return The median; NaN for an empty sample.
+ */
+double gfArcJumpMedian(std::vector<double> v);
+
+/**
+ * @brief An arc's own ionospheric scale: 1.4826 times the median absolute deviation of its
+ *        recent GF steps about their median (@ref gfArcJumpMedian for both medians).
+ * @param steps The arc's recent one-epoch GF steps (m).
+ * @return The scale (m); NaN with fewer than @ref kGfArcJumpScaleMinSteps steps.
+ */
+double gfArcJumpStepScale(const std::deque<double>& steps);
+
+/**
+ * @brief The witness rule on one flag: whether a flag of the present test stands.
+ * @param abs_r     |r| of the flag (m).
+ * @param s_sta_m   The station's ionospheric scale at this epoch (m); NaN when no tested arc had one.
+ * @param witness_k The rule's multiplier (0: the rule off, every flag stands).
+ * @param witness   A second witness on the line of sight at this epoch (IF-TD, loss of lock, MW).
+ * @return true when the flag stands.
+ */
+bool gfArcJumpWitnessKeeps(double abs_r, double s_sta_m, double witness_k, bool witness);
 
 /**
  * @brief Robust scale of an arc's clean r values: 1.4826 times the median absolute
@@ -155,11 +208,13 @@ double gfArcJumpRobustScale(const std::deque<double>& r);
  * @param sig2       Primary-pair signal 2.
  * @param gf_m       GF = lambda1 L1 - lambda2 L2 (m).
  * @param p          Knob snapshot.
+ * @param mw_m       Melbourne-Wubbena combination (m) of this sample, for the MW witness; NaN: none.
  * @return The verdict for this sample.
  */
 GfArcJumpVerdict gfArcJumpStep(GfArcJumpArc& arc, long long epoch_idx, double t_s,
                                const std::string& sig1, const std::string& sig2,
-                               double gf_m, const GfArcJumpParams& p);
+                               double gf_m, const GfArcJumpParams& p,
+                               double mw_m = std::numeric_limits<double>::quiet_NaN());
 
 /// Run-end counters of the trigger (standing invariant 4: armed with @ref tests at 0
 /// is dead wiring, not a quiet run).  The flag closure:
@@ -175,6 +230,8 @@ struct GfArcJumpCounters {
     long long flags_no_arc{0};     ///< Warm flags that matched no live ambiguity of the pair.
     long long flags_cold{0};       ///< Flags with the carry cold: diagnostic only.
     long long flags_pivot{0};      ///< Flags at a gauge-pinned station index below i_lo: never refloated locally.
+    long long flags_unwitnessed{0};///< Flags of the present test the witness rule kept out (no response); not in @ref flags.
+    long long flags_witnessed{0};  ///< Flags within the station's ionospheric scale that a second witness kept (in @ref flags).
     long long bands_freed{0};      ///< Ambiguities freed.
     long long bands_coincident{0}; ///< Ambiguities already freed this epoch that took the cause bit.
     long long bands_cb_kept{0};    ///< Ambiguities the common-band verdict kept pinned.

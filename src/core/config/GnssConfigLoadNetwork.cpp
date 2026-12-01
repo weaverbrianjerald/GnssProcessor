@@ -808,6 +808,13 @@ namespace GnssProcessor {
                       "forward-only slip response).",
                       sq.gf_arc_jump_m, sq.gf_arc_jump_k, sq.gf_arc_jump_window,
                       sq.gf_arc_jump_min_count);
+            if (sq.gf_arc_jump_witness_k > 0.0)
+                log->warn("Network (GF arc jump): WITNESS RULE k {}: a flag whose |r| is at most {} times the "
+                          "station's ionospheric scale (the median over its tested arcs of 1.4826 MAD of each "
+                          "arc's last 20 GF steps) frees nothing unless a second witness stands at that epoch "
+                          "(IF-TD above half its bar, loss of lock, or MW half a wide-lane cycle off its median); "
+                          "such a flag is written as gf_jump_unwitnessed.",
+                          sq.gf_arc_jump_witness_k, sq.gf_arc_jump_witness_k);
         }
         // Interlocks for the sim-only oracle slip response
         // (include/network/slip/SlipOracle.hpp), placed here for the same load-order
@@ -6684,6 +6691,17 @@ namespace GnssProcessor {
                           sq.gf_arc_jump_min_count, sq.gf_arc_jump_window, clamped);
                 sq.gf_arc_jump_min_count = clamped;
             }
+            sq.gf_arc_jump_witness_k =
+                jval<double>(json, "network.cycle_slip.gf_arc_jump_witness_k",
+                             "network_cycle_slip_gf_arc_jump_witness_k", 0.0);
+            if (!(sq.gf_arc_jump_witness_k >= 0.0 && sq.gf_arc_jump_witness_k <= 100.0))
+                throw std::runtime_error("network.cycle_slip.gf_arc_jump_witness_k must be in [0, 100] "
+                                         "(0: the witness rule off).");
+            if (sq.gf_arc_jump_witness_k > 0.0 && !sq.gf_arc_jump) {
+                log->warn("Network (GF arc jump): network.cycle_slip.gf_arc_jump_witness_k = {} is INERT "
+                          "without network.cycle_slip.gf_arc_jump; set to 0.", sq.gf_arc_jump_witness_k);
+                sq.gf_arc_jump_witness_k = 0.0;
+            }
             // IF-TD post-flag re-seed: keep a flagged satellite's gradient so
             // the epoch after the flag has a double difference.  Changes the solve only
             // through what that evaluation flags; default off.  network_cycle_slip_if_phase_td_
@@ -7063,6 +7081,9 @@ namespace GnssProcessor {
                       "network.phase_leveling, which auto-arms it) first.");
             network_cycle_slip_datum_station_detect_ = false;
         }
+        network_cycle_slip_unpinned_station_detectors_ =
+            jval<bool>(json, "network.cycle_slip.unpinned_station_detectors",
+                       "network_cycle_slip_unpinned_station_detectors", false);
 
         // The extra-band pair scope is a scope on the MW drain, so without that drain
         // it is inert.  It warns rather than refuses (the B5D interlock precedent): the
@@ -7267,6 +7288,18 @@ namespace GnssProcessor {
             jval<bool>(json, "network.raim_prior_channel", "network_raim_prior_channel", false);
         network_raim_within_epoch_ =
             jval<bool>(json, "network.raim_within_epoch", "network_raim_within_epoch", false);
+        network_raim_postfit_slip_ =
+            jval<bool>(json, "network.raim_postfit_slip", "network_raim_postfit_slip", false);
+        if (network_raim_postfit_slip_ && !network_raim_within_epoch_) {
+            log->warn("Network (post-fit slip flag): network.raim_postfit_slip is INERT without "
+                      "network.raim_within_epoch (its re-solve is the tier's); set to false.");
+            network_raim_postfit_slip_ = false;
+        }
+        if (network_raim_postfit_slip_)
+            log->warn("Network (post-fit slip flag): ARMED: after the within-epoch tier's sigma0 classes, a warm link "
+                      "whose projected post-fit phase steps beyond the empirical (1 - {:g}) quantile of the other "
+                      "links (each over its station's own scale) has its ambiguities re-floated at its station and the "
+                      "epoch re-solved, worst first, one per pass, within the tier's re-solve budget.", 1.0e-4);
         network_raim_sigma0_trigger_ =
             jval<double>(json, "network.raim_sigma0_trigger", "network_raim_sigma0_trigger", 3.0);
         network_raim_withhold_sigma0_ =

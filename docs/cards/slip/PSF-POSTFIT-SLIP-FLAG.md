@@ -1,0 +1,354 @@
+# PSF: a post-fit slip flag with a repeated update
+
+**STATUS**
+
+- **id:** PSF
+- **topic:** slip
+- **status:** open
+- **summary:** Pre-registered 2026-12-01. The author's design for the slips the 30 s pre-solve detectors miss: "the post-fit residuals should flag it. We just need a new Kalman update afterward." Reading p0 (no build) shows the signature: the simulator's (+4, +5) slip leaves +10.9 mm on the link's post-fit phase along the direction the slant ionosphere cannot absorb at the slip epoch (64 % of the 16.9 mm estimate), decaying to 3 to 4 mm over ten epochs. Design: a new response class of the within-epoch RAIM tier on the one-epoch change of that projection, scaled by the station's own trailing scale and tested at a stated false-trip rate against the empirical quantile of the other warm links; the link re-floated and the epoch's update repeated. Bars p1 to p6 registered before the build. Built (float links, `9f8b523`, `171299e`): p1 met; with the trigger off the flag catches the (+4, +5) slip at its epoch and removes day 147's MBAR00UGA damage (208 contradicted minutes against 248 and 751), keeping most of the trigger-off held-share gain; p2, p3 and p4 missed by the letter (the slip epoch's own held row, a false rate 1.5 times alpha on the clean simulator, no bar in a cold start's first 2 h). The held-link use is read (GUAM00GUM G09 above the bar from 02:17), not built.
+- **dates in the text:** 2026-12-01
+- **knobs / posture:** new key to be built (`network.raim_postfit_slip`, default off); nothing armed.
+- **code:** to be built on branch `qc/gf-burst-2026-12-01` (card GFB's branch).
+- **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_gfb_*` (p0's runs) and `_rap_psf_*`; scripts and outputs `D:/GnssProcessorSupport/gates/gf_burst/` (`p0.py`, `detprob.py`, `detprob2.py`, `tails.py`, `tails2.py`).
+- **source:** the managing session's order of 2026-12-01 (`local_b007c645`), after card GFB; the author's words of 2026-12-01 (in the managing chat).
+
+**Outcome.** The float-link post-fit flag is built, default off. With the geometry-free trigger off it catches the (+4, +5) slip at its epoch and removes the measured field harm of switching the trigger off (day 147: 208 contradicted minutes against the control's 248), at a false rate of 1.5e-4 on the clean simulator. Its open points by the letter are the slip epoch's own held row, the bar's two blind hours at a cold start and that false rate. With the trigger on as well, the ladder is clean at a held-share cost of 0.3 to 0.6 point. The held-link use is read on the five days and not yet built.
+
+> Results are appended TO THIS FILE, below the text, under dated headings.
+
+---
+
+## 1. Question
+
+With the geometry-free trigger off at 30 s (the author's rule, card GFB), the (+4, +5) slip of the simulator's ladder
+(S8) is flagged by no pre-solve detector: MW moves one wide-lane cycle but its detector does not flag within ten epochs,
+and the ionosphere-free time difference sees 0.050 m against its 0.107 m floor. The author: "Although the (+4,+5) slip
+is invisible to the MWWL and iono-free detectors, the post-fit residuals should flag it. We just need a new Kalman
+update afterward." Can a post-fit flag, in the data's own scale and with no fixed floor, catch it at its epoch, re-float
+the link and repeat the epoch's update, without the ionosphere driving false flags?
+
+## 2. Reading p0: the signature in the engine
+
+With a free slant ionosphere, a slip (n1, n2) leaves on the link's two phases only the part the ionosphere cannot
+absorb, along u = (mu2, -1) / sqrt(1 + mu2^2), mu2 = (f1/f2)^2 = (77/60)^2: size (mu2 n1 lambda1 - n2 lambda2) /
+sqrt(1 + mu2^2). Estimate for (+4, +5): 16.9 mm (+14.4 mm on L1, -8.8 mm on L2); (1, 1) 35.9 mm, (3, 4) 19.0 mm,
+(5, 6) 52.8 mm, (7, 9) 2.1 mm (two wide-lane cycles, MW's to see).
+
+The engine (`gates/gf_burst/p0.py`, output `p0.txt`; post-fit rows `network_pf_rows.csv`): the S8 link, S01000SIM G05
+at 46 degrees, slip at 270000, in `_rap_gfb_s6_inj_gfoff` (the ladder, trigger off):
+
+| epoch from the slip | -2 | -1 | 0 | +1 | +2 | +3 | +4 | +5 | +6 | +7 | +8 | +9 | +10 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| L1C (mm) | -0.6 | -1.4 | +9.4 | +6.5 | +6.2 | +5.4 | +3.8 | +3.5 | +3.5 | +3.5 | +3.0 | +2.6 | +3.4 |
+| L2W (mm) | +0.4 | +0.8 | -5.6 | -3.8 | -3.6 | -3.2 | -2.2 | -2.1 | -2.0 | -2.0 | -1.6 | -1.5 | -2.0 |
+| projection on u (mm) | -0.7 | -1.6 | +10.9 | +7.5 | +7.2 | +6.3 | +4.4 | +4.0 | +4.0 | +4.0 | +3.4 | +3.0 | +4.0 |
+
+The direction agrees with the estimate (L1 over L2 -1.68 against -1.64). The size does not stand: 10.9 mm at the slip
+epoch (64 % of the estimate), halving over about four epochs and settling near 3 to 4 mm. Where the engine departs from
+the estimate: the link's own float ambiguities carry a variance, so the slip epoch's update already moves them toward
+the slipped phase, and each later update moves them further (the carry's variance; the estimate assumed ambiguities
+that stand until reset). The same link with the trigger on (`_rap_gfb_s6_inj_off`, re-floated at the epoch) reads
+0.0 mm at the slip epoch and under 1 mm after; on the clean simulator (`_rap_gfb_s6_gfoff`) -0.4 to -2.2 mm.
+
+Ordinary warm links (hours 2 to 6, every link but the injected ones): the projection's robust scale (1.4826 MAD) by
+elevation band, simulator / field day 144: 15 to 20 degrees 3.2 / 1.9 mm, 20 to 30 2.6 / 1.3, 30 to 45 1.8 / 0.9,
+45 to 60 1.3 / 0.6, 60 to 90 1.0 / 0.5 mm.
+
+## 3. What exists, and why it did not catch S8 (read from the code)
+
+- **Within-epoch RAIM, tier T2** (`src/core/network/qc/RaimWithinEpoch.cpp`; keys `network.raim_within_epoch`,
+  `raim_sigma0_trigger` 3.0, `raim_k_sigma` 6.0, `raim_withhold_sigma0` 6.0): a whitened per-row residual on every warm
+  carried link, a network sigma0 = max(1, 1.4826 x median of the pool); the adaptation loop runs only while sigma0
+  exceeds 3.0, then chooses culprits by a median polish at 6 sigma0, re-floats an arc, a satellite or excludes a
+  station, and re-solves the epoch (`weReplay`, up to `kMaxAdapt` = 5 re-solves). One link at 17 mm cannot move a
+  network median, so sigma0 never exceeds 3 and the loop never starts.
+- **Block-Baarda census** (`network/qc/BlockBaarda`, `block_baarda_estimable`, report bound 4.0): a block test per line
+  of sight on the estimable directions (the slant-ionosphere direction dropped), every tenth epoch, measure only. It
+  saw S8: `BLOCKBAARDA block_outlier` at 270060 (13.3 against 4.0), 270660 and 271260, and acted on nothing.
+- **The ring fix's held-link monitor** (`kRingFixMonitorBoundM` 0.03 m on `kRingFixMonitorEpochs` 4): the held link's
+  ionosphere-free post-fit residual (about 50 mm for (+4, +5) at the estimate, less after absorption), held links only,
+  release at the next epoch, no repeated update. In `_rap_gfb_s6_inj_gfoff` the S8 link was held: it stood 6 epochs on
+  the pre-slip integer and then entered the tree as the satellite's edge (RINGFIX to_tree, CHAIN rehost, 270180), kept
+  on that integer, so it left the audited held links while staying in the satellite's frame.
+- **The hold check of card HLA**: offline; its engine form `network.ring_fix.sign_release` (the 30-minute narrow-lane
+  mean against other held links, |z| above 5 for 20 epochs) is off in the reference, held links only, and needs about
+  24 minutes.
+- **The bad-epoch response (card BER)**: a response, not a detector (the drop variance of an arc a detector latched);
+  nothing latched S8.
+- **RAIM T4** (post-solve isolated-arc refloat, `network/qc/Raim.cpp`): the same pool and network sigma0 as T2, the
+  refloat for the next epoch, no repeated update.
+
+So the post-fit evidence exists (the block-Baarda census sees it at +2 epochs), but no mechanism that acts reads it at
+the slip epoch, and the one that repeats the update (T2) is gated on a network sigma0 that one slip cannot raise.
+
+## 4. The statistic
+
+For each warm carried link with both bands, after the epoch's solve:
+
+- the projection of its post-fit phase on u: p = u . (r1, r2), the residuals T2's assessment already forms;
+- the statistic is its one-epoch change, dp = p(t) - p(t-1), on a link observed at both epochs. The change, not the
+  level: a standing per-link offset (multipath, a station's own bias) cancels, a slip is a step. In p0 the S8 step is
+  12.5 mm (-1.6 to +10.9);
+- scaled by s, the station's own robust scale: 1.4826 x MAD of the dp of the station's other warm links in the same
+  elevation band over the previous 60 epochs (30 minutes), at least 50 values (else no statistic, counted). The
+  elevation bands are those of the ring fix's sign test (`kRingFixSignBands`: 0 to 20, 20 to 35, 35 to 50, 50 to 90
+  degrees). The scale is frozen during an episode: a link that flagged leaves the station's pool until it is warm
+  again;
+- tested against a threshold that holds a stated false-trip rate alpha per warm link-epoch: the empirical (1 - alpha)
+  quantile of z = |dp| / s over the network's other warm links of the trailing window (links with a re-level, release,
+  hold change or slip flag at that epoch or the one before left out of the pool), at least 10 / alpha values, else no
+  statistic and a counter. No fixed floor and no normal assumption: the reading below shows why.
+
+**Why an empirical quantile.** On recorded control noise (`detprob.py`, `detprob2.py`, `tails.py`, `tails2.py`) the
+statistic's tail is far from normal. At the normal quantile for alpha 1e-5 (4.42) the clean-row rate is 1.7e-4 to 2.6e-4
+on the simulator and 2e-3 to 9e-3 on field days 144 and 146, even with the station's own scale. The empirical
+quantiles of z: simulator 3.7 / 4.6 / 5.9 at 1e-3 / 1e-4 / 1e-5; field day 144 5.0 / 9.0 / 20.3; day 146 5.1 / 7.8 /
+51.9 (the station-scale form). About 20 % of the field's tail rows sit at an event of the link within an epoch; the rest
+spread over stations (CAS100ATA, DARW00AUS, LCK400IND, GUAM00GUM, CPVG00CPV, CHUR00CAN lead), mostly on held links;
+whether part of it is real small slips the field has no truth to tell.
+
+**alpha = 1e-4 per warm link-epoch.** About 0.05 re-floats per epoch on a 55-station GPS network (about 500 warm links),
+36 per 6 h: a tenth of what the geometry-free trigger re-floats on the 2026 days (304 to 870 warm re-floats per 6 h,
+card GFB f4). The window then needs 10^5 values, about 100 minutes of the network. Named: alpha (this rationale), the 60
+epochs and 50 values of the station scale, the 10 / alpha values of the quantile, the elevation bands (the sign test's).
+
+**Detection at its epoch**, on recorded noise with the slip-epoch signature (the estimate times p0's 0.645), band scale,
+normal threshold (an upper bound on what the empirical threshold detects on the field): simulator (4, 5) 32 % below 20
+degrees, 72 % at 20 to 30, 100 % above 30; (3, 4) 48 / 87 / 100 %; (1, 1) and (5, 6) 100 %; (7, 9) 0 to 1 % (MW's). Day
+144 (4, 5) 79 % below 20, 98 % at 20 to 30, 100 % above. With the field's empirical threshold (about 9 against 4.4), the
+field detection of the (4, 5) and (3, 4) signatures falls below about 35 degrees; a slip missed at its epoch leaves a
+3 to 4 mm standing level that a one-epoch change does not see again, and the held-link monitor (above) is then the
+next line.
+
+## 5. The response
+
+A new response class of T2 in `network/qc/RaimWithinEpoch` (the solve banner names it as the home of a new T2 response,
+one owner for the re-solve): after the solve, the links whose z exceeds the threshold, largest first, one link per pass:
+the link's carried ambiguities on both bands are re-floated at that station (T2's per-station arc culprit), and the
+epoch is re-solved (`weReplay`); the statistic is re-formed from the new residuals with the scale and threshold frozen
+for the epoch, and the next link taken, until no link flags. Bound: T2's own `kMaxAdapt` (5 re-solves per epoch), shared
+with T2's other classes; links still flagging at the bound are counted and tested again at the next epoch. Reset, not
+repair: no integer is applied. Every epoch is emitted (T2's withhold stays its own, on sigma0 above 6). Both edges are
+events with identities and counters: the flag (station, satellite, band, z, threshold, scale) and the re-coupling
+(the link warm again, and its next ring-fix decision). The re-float acts through T2's re-solve, the only same-epoch
+path; the next epoch's slip funnel receives the re-floated arcs as a deferred producer of its own (as the innovation
+gate's deferred flags do), so the funnel names the slip. Run-end counters in T2's own report.
+
+## 6. Bars (the order's, registered before the build's runs)
+
+All with the geometry-free trigger off, the new key on, against the same-build control with the trigger on:
+
+- p1. Key off: products and traces identical to the control with the same trigger setting.
+- p2. Slip ladder: every slip is flagged at its epoch by some detector, the new one included; 0 wrong held link-epochs
+  on the ladder; per slip the detector and the delay in epochs.
+- p3. Clean simulator 6 h: 0 wrong held; the new flag's rate on truth-clean links inside the binomial 95 % interval of
+  the stated false-trip rate; held share within 0.5 point of the control.
+- p4. Field, five days: the new flag's rate per 1,000 warm link-epochs at the five high-latitude stations in day 146's
+  hours 1 to 2 inside the interval of the same stations' rate in hours 3 to 6 (the test that the statistic is free of
+  the ionosphere); the 6 real clusters flagged at the first epoch by some detector or the integers afterwards equal the
+  control's; contradicted held minutes per 1,000 held link-epochs not above the control; frame-free integers outside
+  flagged links 0 different.
+- p5. The 85 fixing starts against `agu3_re26c0lx`: settled not above 3.32 cm, to 10 cm not above 41.5 min, share of
+  epochs with a hold not below 39.2 %; each start worse by more than 0.3 cm listed.
+- p6. Reported, no bar: repeated updates per run and wall time per epoch against the control.
+
+One table for the owner at the end: control (trigger on), trigger off, trigger off with the post-fit flag.
+
+---
+
+## 2026-12-01 (later): design addendum before the build: the user's screen as the model, one post-fit link test for float and held links, no floor, the held case GUAM00GUM G09, bars h1 to h4
+
+The managing session's addition, after the author's words of 2026-12-01: "I thought we already had a post-fit phase
+residual evaluation for the user. Also, is the 30 mm phase a fixed threshold? I prefer if we can move away from the
+fixed threshold approach where reasonable."
+
+**1. The user's screen is the model.** `KalmanFilter::validatePostFitResiduals` (`src/core/filter/KalmanPostFitQc.cpp`,
+stages listed in `include/filter/KalmanPostFitQc.hpp`) runs per rebuild pass: S5 `selectGateRow_` (the worst
+standardized post-fit row against the sigma gate, or the Baarda w-test when armed), S6 `dispatchWorstRow_` with
+`respondToPhaseOutlier_` (a phase row above it has its ambiguity reset on every frequency of the satellite; responses in
+`KalmanOutlierResponse.cpp`), a rebuild of the measurement update, repeated until a pass is clean, with S7
+`completeResetBackstop_` behind it. The network test takes the same order and the same words: select the gate link
+(the worst statistic), dispatch it (reset every band of the link: its carried ambiguities re-floated), rebuild (the
+epoch re-solved), repeat until clean; counters named as the user's (outlier found, phase reset, rebuild pass). Where
+the two differ, and why:
+
+- the residual: the user tests each band's row; the network tests the projection on u, since the free slant ionosphere
+  absorbs the rest of a slip (section 2) and a per-band row would read the absorbed part as noise;
+- the scale: the user standardizes by the row's formal sigma; the network divides by a robust scale from other links,
+  because the field's post-fit tail is far from normal (section 4) and card HLA found the stated sigma of a float is
+  not its uncertainty where post-fit rows are correlated in time;
+- the bar: the user's sigma gate is a fixed multiple; the network's is the empirical (1 - alpha) quantile of the other
+  links' statistic at a stated false-trip rate;
+- the bound: the user rebuilds until clean (with the complete-reset backstop); the network shares T2's `kMaxAdapt`
+  re-solves.
+
+**2. One owner: the network's post-fit link test, for float and held links.** PSF's statistic is the network's single
+post-fit test of a link, in two uses behind two keys, both off by default and measured apart:
+
+- float links (the slip flag, `network.raim_postfit_slip`): the one-epoch change dp (a slip is a step);
+- held links (`network.ring_fix.postfit_monitor`, the replacement of the fixed 30 mm for 4 epochs,
+  `kRingFixMonitorBoundM` and `kRingFixMonitorEpochs`): the level p, since a wrong hold is a standing level, not a step
+  (case below), divided by the class scale of `RingFixWindow` (`include/network/ar/RingFixWindow.hpp`: 1.4826 x MAD of
+  the other links of the receiver class, system and pair over the trailing hour, the link's own residuals never in it,
+  frozen while a link of the class is in an episode, no statistic with fewer than `kRingFixWindowMinOthers` others).
+  That monitor's residual is the ionosphere-free post-fit residual, which on two bands is the same direction as p
+  scaled by sqrt(1 + mu2^2) / (mu2 - 1) = 3.22, so its class scale serves unchanged; no second scale is built. The bar is
+  the empirical (1 - alpha) quantile of the other held links' |p| / s; its value on the field, and the time form (one
+  epoch, or the trailing mean the sign test uses), are read on recorded held links before the held-link build, as the
+  float use's were (section 4).
+
+**3. No wavelength-fraction floor.** The user's phase reset sits behind a quarter-cycle floor
+(`estimation.pivot_slip_min_cycles` 0.25, with `enable_subcycle_slip_suppression`): about 48 mm on L1. The (+4, +5)
+signature is +9.4 mm on L1 and -5.6 mm on L2 at its epoch (p0), far under it; such a floor would defeat this card, so the
+network test has none.
+
+**4. The held case GUAM00GUM G09** (day 146, held 01:06 to 05:37, a hold the phase contradicts, card HLA2;
+`gates/gf_burst/guam.py`, control `_rap_gfb_ctl_n146_6`). On two bands the held link's ionosphere-free residual, the
+sign test's narrow-lane quantity b and PSF's projection p lie along the same direction (mu2, -1) and differ only in
+scale (IF = 3.22 p; b = mu2 (mu2 r1 - r2) / (1 + mu2^2), proportional too); what separates them is the time form:
+
+| epoch | elevation | p (mm) | p over the other held links' level scale | dp (mm), its scale | IF residual (mm) |
+|---|---|---|---|---|---|
+| 01:30 | 32 | -2.6 | -2.6 | +1.0, 1.2 | -7.7 |
+| 02:00 | 43 | -5.1 | -6.9 | +0.6, 0.8 | -15.1 |
+| 03:00 | 63 | -4.1 | -7.7 | +0.1, 0.6 | -12.1 |
+| 04:00 | 55 | -5.6 | -9.4 | -0.3, 0.6 | -16.5 |
+| 05:00 | 30 | -3.9 | -3.5 | +2.1, 1.2 | -11.5 |
+| 05:30 | 18 | -7.7 | -4.7 | -4.2, 1.7 | -22.9 |
+
+Over the hold, p averages -4.5 mm and the IF residual peaks at 33 mm once, never 4 epochs past the fixed 30 mm. The
+hold makes no step at its decision (the float sat near the wrong integer), so the step statistic dp does not see this
+hold, and the level p does, at 7 to 9 times the other held links' scale from 02:00 at 40 to 60 degrees. That is why the
+held use takes the level and the float use the step. The class CUSUM of `RingFixWindow` on the IF residual misses it
+(card HLA3); the sign test's 30-minute mean of b, the same direction averaged, separates it (card HLA3).
+
+**5. Bars for the held-link use** (the order's, registered before its runs; p1 to p6 stand for the float use):
+
+- h1. Key off: identical.
+- h2. Simulator with the planted errors of card HLA2: every plant released no later than under the fixed monitor;
+  plant D (33.5 min under the release with no limit, never under 0.10) released; 0 wrong held on the clean simulator and
+  no release of a right hold there.
+- h3. Field, five days, against the fixed monitor: contradicted held minutes per 1,000 held link-epochs not above; the
+  false-trip rate on held links that come back on the same integers stated against the rate the level was set for;
+  held share hours 3 to 6 reported per day.
+- h4. The 85 fixing starts: settled not above 3.32 cm, to 10 cm not above 41.5 min, hold share not below 39.2 %.
+
+---
+
+## 2026-12-01 (later): four points on method, before the runs (the managing session's go for the build)
+
+Computed on the five days' controls (`_rap_gfb_ctl_n<doy>_6`, trigger on) and the clean simulator (`_rap_gfb_s6_gfoff`)
+with the statistic as built (`gates/gf_burst/psf_method.py`, output `psf_method.txt`, table `psf_minstep.csv`). The pool
+here is every warm link-epoch with a step and a station scale and no event of the link at that epoch or the one before;
+the engine pools the same minus links freed by a detector this epoch (it cannot see a ring-fix state change inside the
+solve).
+
+**1. The false-trip rate.** About 405 warm link-epochs per epoch enter the pool on the field (445 on the simulator), so
+the false flags per day are:
+
+| alpha | field (per day, 55 stations) | simulator (60 stations) | the empirical bar on the field (z) |
+|---|---|---|---|
+| 1e-3 | 1,160 to 1,173 | 1,280 | 5.1 to 5.3 |
+| **1e-4** | **116 to 117** | **128** | **7.6 to 8.8** |
+| 1e-5 | 12 | 13 | 11.1 to 17.6 |
+
+Against the trigger's warm re-floats on the 2026 days (304 to 870 per 6 h, about 1,200 to 3,500 per day, card GFB f4), 1e-4
+costs a tenth or less; 1e-3 costs about as much as the trigger. What it must see: the (+4, +5) slip's 10.9 mm at its
+epoch, which at 1e-4 is above the bar's step everywhere at 35 degrees and up (point 3); at 1e-5 the bar rises by half
+again and the 20 to 50 degree bands lose most of it. The choice is the middle of the three, not fitted to a result.
+
+**2. The empirical quantile.** Estimated from the pool of the network's other warm links over the trailing values (the
+engine's pool holds the last 10 / alpha = 100,000 values, about 2 h of the network at 30 s); the bar is the
+(1 - alpha) order statistic of that pool, ten values beyond it. Its spread, read over successive half-overlapping
+windows of 100,000 values: field 7.1 to 10.6 (medians 7.6 to 9.4 by day), simulator 4.5 to 5.5 (median 4.6). Before the
+pool holds 100,000 values (the run's first 2 h, and after a resume) there is no test; each such epoch is counted
+(`no_bar`). The bar and the station scales are frozen for the epoch's passes; a flagged link's steps stay out of every
+pool for its episode (600 s), so a slip cannot raise the bar that judges it.
+
+**3. What the test can see on the field.** The smallest projected step above the bar (the day's quantile times the
+station-band scale, median over the five days; full table in `psf_minstep.csv`): median over the 55 stations 17.2 mm
+below 20 degrees, 11.0 mm at 20 to 35, 7.1 mm at 35 to 50, 4.7 mm at 50 to 90; the (+4, +5) slip's 10.9 mm is above the
+bar on 5 of 55 stations below 20 degrees, 26 of 55 at 20 to 35, 53 of 55 at 35 to 50 and 55 of 55 at 50 and up (the
+simulator: 13.5, 9.5, 6.2 and 4.3 mm). Stated plainly: below 20 degrees on 50 of 55 stations, and at 20 to 35 degrees
+on about half, the (+4, +5) slip is not detectable at its epoch at 30 s by this test (the worst: DARW00AUS, SYOG00ATA,
+BOGT00COL, CPVG00CPV, VOIM00MDG above 23 mm below 20 degrees). This is input to the 1 s detection note of card GFB.
+
+**4. A one-epoch change across a data gap.** The step needs the link at the previous processed epoch (30 s plus 1 s
+tolerance); across a gap there is no statistic (counted `no_step`), and the link re-enters the pools one epoch after it
+returns. A slip across a gap is the carry's gap rule's: the gap re-entry response (`network.cycle_slip.gap_reentry_relevel`,
+per signal) re-levels a returning arc that the raw level or the loss-of-lock flag says did not survive the break, and
+the phase-leveling carry gives up a carry beyond `network.phase_leveling_max_gap_s` (900 s in the reference). The
+case MBAR00UGA G13 at 02:21 on day 147 is not a gap: the link is present at 267630, 267660 and 267690 (raw GF -6.736,
++9.610, +9.123 m; no loss-of-lock flag), so the one-epoch change applies there (a step of metres). That slip went
+unflagged by MW and IF-TD because the clock-datum station has neither detector under the eq34 chain (the diagnosis,
+card GFB's hand-over note and below).
+
+**The lineage's user baseline.** The user bars stay against `agu3_re26c0lx` as registered; the lineage has since armed
+the release with no limit (starts `agu3_rgsrl00x`: 3.14 cm, 40.5 min, 42.8 %), so the integration session will measure
+the sum.
+
+**Diagnosis, alongside (reading and replay; not built).** The (2, 2) and repeated (2, 0) slips at S30000SIM and the
+16.35 m step at MBAR00UGA share one cause, a code defect: under the eq34 chain the clock-datum station (station 0:
+S30000SIM on the simulator, MBAR00UGA on the field) has no MW and no IF-TD detector. `ApplicationNetworkSetup.cpp:1180`
+and `:1213` build them only on the raw `network.phase_datum_prioritized` key, which the eq34 chain leaves false, while
+the slip loops visit station 0 (`Knobs.cpp:407`: prioritized = raw or eq34, `i_lo` = 0); `network_if_slip.csv` holds no
+row of S30000SIM or MBAR00UGA (about 5,000 for every other station). Proposed repair, awaiting the managing session's
+word: build both detectors for station 0 when the datum is eq34. Its bar: the ladder replay flags the three slips at
+S30000SIM by IF-TD (and MW for the (2, 0)); day 147 flags MBAR00UGA G13 at 267660; legacy-pivot and
+prioritized-without-eq34 arms identical; every eq34 arm changes output and needs a same-build golden comparison.
+
+---
+
+## 2026-12-01 (later): the float-link use built and measured; the held-link use read, not built
+
+**Build.** `9f8b523` (`network.raim_postfit_slip`, default off; `network/qc/PostFitSlip.{hpp,cpp}`, the response class
+in `RaimWithinEpoch.cpp`, run state `NetworkCarryState::postfit_slip`), then `171299e` (a link in its episode is still
+tested, only kept out of the pools). Debug build and the full unit suite on `9f8b523`: 5,241 cases in 719 suites, 5,147
+passed, 94 skipped, 0 failed; after `171299e` the PostFitSlip cases (5) pass. `nom_n4_verify.py --whole` and
+`nom_epoch_lint.py` PASS. Engines `gnss_processor_psf1201.exe` (sha256 b7430164bff9f36e2826202e9171698fc4d9b2dea8954e5ffbb40165cc740609)
+and `gnss_processor_psf1201b.exe` (e2afc7cd4cdbf71415d382a68900cac707a74c8a58bf7c094e0ed86ee4b9ab83, the episode fix,
+used for the second ladder run only). Every run exit 0 with every epoch emitted; run queue at priority 3, 4 threads.
+Grader `gates/gf_burst/grade_psf.py` (output `grade_psf.log`, `psf_days.csv`); the ladder grader's accumulation of a
+repeated slip includes the slip epoch's own held row (corrected before this reading; it had graded the repeated slip's
+right re-decision as wrong).
+
+**The rule of evidence of 2026-12-01** (development on short runs, one full row per card) arrived when 12 of the 16
+runs of the ticket had run; the last four finished. No full row and no user start was queued after it. The five-day rows
+below were run before the rule and are read as development readings, not as the card's adoption row.
+
+| bar | result (trigger off, flag on) |
+|---|---|
+| p1, key off identical | met: `nom_td_gate.py --whole` RESULT IDENTICAL on the 2 h simulator and day-145 pairs against `gfb1201` (`p1.txt`) |
+| p2, the slip ladder | NOT MET by the letter: every slip flagged at its epoch except the repeated (2, 0) at S30000SIM 280830 (no detector; the link was re-floated 30 s earlier and its free float absorbs the step, so no wrong hold follows); 3 wrong held link-epochs, each the slip epoch's own held row of S8, the (2, 2) and the first (2, 0) (the ring fix holds through the epoch and releases at the next; the re-solved epoch emits the link re-floated) |
+| p3, the clean simulator | 0 wrong held (215,207 right); held share hours 2 to 6 88.32 against 88.65 (-0.33: met); the flag's rate 47 over 318,609 tested link-epochs, 1.48e-4, against the binomial 95 % interval of 1e-4, 6.5e-5 to 1.4e-4: NOT MET by a hair |
+| p4, five days | the 6 real clusters: integers after equal the control's (met); frame-free integers outside flagged links 0 different (met); contradicted minutes per 1,000 held link-epochs above the control on day 144 by 0.001 (140 minutes against 140, fewer held link-epochs): NOT MET by the letter; the ionosphere test (the five stations' rate in day 146's hours 1 and 2 against hours 3 to 6): not answerable on these runs, since the bar forms only once the pool holds 100,000 values (about 2 h): 0 link-epochs tested in hours 1 and 2: NOT MET by the letter |
+| p5, the 85 starts | not run (the rule of evidence: one adoption row with both keys as intended) |
+| p6, reported | phase resets (one re-solve each): clean simulator 47, ladder 50 per 6 h; the five days 60, 25, 37, 37, 42 per 6 h; wall times under queue load (243 to 1,220 s for a 6 h network) are not comparable to the control's |
+
+**The owner's table** (same build; contradicted minutes, days 143 to 147; held share hours 3 to 6, %):
+
+| reading | control (trigger on) | trigger off | trigger off + post-fit flag | trigger on + post-fit flag |
+|---|---|---|---|---|
+| slip ladder: wrong held link-epochs / slips flagged at their epoch | 0 / 9 of 9 | 8 / 5 of 9 | 3 / 8 of 9 | 0 / 9 of 9 |
+| clean simulator: wrong held / held share h2-6 | 0 / 88.65 | 0 / 88.71 | 0 / 88.32 | 0 / 88.24 |
+| contradicted minutes | 0, 140, 0, 272, 248 | 0, 140, 0, 298, 751 | 0, 140, 0, 272, 208 | 0, 140, 0, 272, 248 |
+| held share h3-6 | 87.15, 87.56, 86.53, 86.13, 86.94 | 88.08, 88.36, 87.50, 86.83, 88.67 | 87.28, 88.11, 87.17, 86.49, 88.73 | 86.57, 87.13, 86.20, 85.86, 86.60 |
+| post-fit flags per 6 h, days | - | - | 60, 25, 37, 37, 42 | 61, 42, 35, 34, 50 |
+| the 85 starts | 3.32 cm / 41.5 min / 39.2 % (baseline) | 3.325 / 41.75 / 41.9 | not run | not run |
+
+Reading: with the trigger off, the post-fit flag closes the measured harm of card GFB's f2 and f4 almost entirely: the
+(+4, +5) slip is caught at its epoch (z 106 at the first (2, 0), the S8 step well above the bar), day 147's MBAR00UGA
+damage disappears (208 contradicted minutes against the control's 248 and the trigger-off arm's 751), and the held
+share keeps most of the trigger-off gain (+0.13 to +1.79 points over the control). With the trigger on as well, the
+ladder is clean and the contradicted minutes equal the control's, at a held-share cost of 0.3 to 0.6 point (the two
+responses re-float more links). Open by the letter: the slip epoch's own held row (a post-solve flag cannot release a
+hold the ring fix applied before the solve), the bar's two blind hours at a cold start, and a false rate on the clean
+simulator 1.5 times the stated one.
+
+**The held-link use: read, not built.** On the five days' held links (`held_reading.py`, output `held_reading.txt`), the
+level of the projection over the other held links' scale (same elevation band, trailing hour): one-epoch form, the
+(1 - 1e-4) quantile 9.5 to 12.7; five-minute trailing mean, 5.4 to 11.8. GUAM00GUM G09 (day 146): the five-minute level's
+median z 7.5, largest 10.5, above the day's 1e-4 bar (10.0) on 18 epochs from 02:17 (decided 01:05); the fixed 30 mm
+for 4 epochs never trips on it. The held-link build (`network.ring_fix.postfit_monitor`: the five-minute level against
+the empirical quantile of the other held links, the class scale of `RingFixWindow`) and its bars h1 to h4 are the next
+step; not done in this stage.

@@ -144,7 +144,10 @@ void passAIfTdStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                           sat_clock_ptr,
                           // Two-way centring sink: null unless
                           // network.cycle_slip.if_phase_td_sat_centre armed the run.
-                          sat_centre_ptr);
+                          sat_centre_ptr,
+                          // The GF trigger's IF-TD witness: null unless
+                          // network.cycle_slip.gf_arc_jump_witness_k armed the run.
+                          qc.params.gf_jump.witness_k > 0.0 ? &qc.epoch.if_td_ratio : nullptr);
 }
 
 void passAGfArcJumpStage(const PassAView& v, RelevelEpochState* relevel_ptr,
