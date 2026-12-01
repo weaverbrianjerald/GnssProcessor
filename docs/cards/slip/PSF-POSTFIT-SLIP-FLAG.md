@@ -153,3 +153,82 @@ All with the geometry-free trigger off, the new key on, against the same-build c
 - p6. Reported, no bar: repeated updates per run and wall time per epoch against the control.
 
 One table for the owner at the end: control (trigger on), trigger off, trigger off with the post-fit flag.
+
+---
+
+## 2026-12-01 (later): design addendum before the build: the user's screen as the model, one post-fit link test for float and held links, no floor, the held case GUAM00GUM G09, bars h1 to h4
+
+The managing session's addition, after the author's words of 2026-12-01: "I thought we already had a post-fit phase
+residual evaluation for the user. Also, is the 30 mm phase a fixed threshold? I prefer if we can move away from the
+fixed threshold approach where reasonable."
+
+**1. The user's screen is the model.** `KalmanFilter::validatePostFitResiduals` (`src/core/filter/KalmanPostFitQc.cpp`,
+stages listed in `include/filter/KalmanPostFitQc.hpp`) runs per rebuild pass: S5 `selectGateRow_` (the worst
+standardized post-fit row against the sigma gate, or the Baarda w-test when armed), S6 `dispatchWorstRow_` with
+`respondToPhaseOutlier_` (a phase row above it has its ambiguity reset on every frequency of the satellite; responses in
+`KalmanOutlierResponse.cpp`), a rebuild of the measurement update, repeated until a pass is clean, with S7
+`completeResetBackstop_` behind it. The network test takes the same order and the same words: select the gate link
+(the worst statistic), dispatch it (reset every band of the link: its carried ambiguities re-floated), rebuild (the
+epoch re-solved), repeat until clean; counters named as the user's (outlier found, phase reset, rebuild pass). Where
+the two differ, and why:
+
+- the residual: the user tests each band's row; the network tests the projection on u, since the free slant ionosphere
+  absorbs the rest of a slip (section 2) and a per-band row would read the absorbed part as noise;
+- the scale: the user standardizes by the row's formal sigma; the network divides by a robust scale from other links,
+  because the field's post-fit tail is far from normal (section 4) and card HLA found the stated sigma of a float is
+  not its uncertainty where post-fit rows are correlated in time;
+- the bar: the user's sigma gate is a fixed multiple; the network's is the empirical (1 - alpha) quantile of the other
+  links' statistic at a stated false-trip rate;
+- the bound: the user rebuilds until clean (with the complete-reset backstop); the network shares T2's `kMaxAdapt`
+  re-solves.
+
+**2. One owner: the network's post-fit link test, for float and held links.** PSF's statistic is the network's single
+post-fit test of a link, in two uses behind two keys, both off by default and measured apart:
+
+- float links (the slip flag, `network.raim_postfit_slip`): the one-epoch change dp (a slip is a step);
+- held links (`network.ring_fix.postfit_monitor`, the replacement of the fixed 30 mm for 4 epochs,
+  `kRingFixMonitorBoundM` and `kRingFixMonitorEpochs`): the level p, since a wrong hold is a standing level, not a step
+  (case below), divided by the class scale of `RingFixWindow` (`include/network/ar/RingFixWindow.hpp`: 1.4826 x MAD of
+  the other links of the receiver class, system and pair over the trailing hour, the link's own residuals never in it,
+  frozen while a link of the class is in an episode, no statistic with fewer than `kRingFixWindowMinOthers` others).
+  That monitor's residual is the ionosphere-free post-fit residual, which on two bands is the same direction as p
+  scaled by sqrt(1 + mu2^2) / (mu2 - 1) = 3.22, so its class scale serves unchanged; no second scale is built. The bar is
+  the empirical (1 - alpha) quantile of the other held links' |p| / s; its value on the field, and the time form (one
+  epoch, or the trailing mean the sign test uses), are read on recorded held links before the held-link build, as the
+  float use's were (section 4).
+
+**3. No wavelength-fraction floor.** The user's phase reset sits behind a quarter-cycle floor
+(`estimation.pivot_slip_min_cycles` 0.25, with `enable_subcycle_slip_suppression`): about 48 mm on L1. The (+4, +5)
+signature is +9.4 mm on L1 and -5.6 mm on L2 at its epoch (p0), far under it; such a floor would defeat this card, so the
+network test has none.
+
+**4. The held case GUAM00GUM G09** (day 146, held 01:06 to 05:37, a hold the phase contradicts, card HLA2;
+`gates/gf_burst/guam.py`, control `_rap_gfb_ctl_n146_6`). On two bands the held link's ionosphere-free residual, the
+sign test's narrow-lane quantity b and PSF's projection p lie along the same direction (mu2, -1) and differ only in
+scale (IF = 3.22 p; b = mu2 (mu2 r1 - r2) / (1 + mu2^2), proportional too); what separates them is the time form:
+
+| epoch | elevation | p (mm) | p over the other held links' level scale | dp (mm), its scale | IF residual (mm) |
+|---|---|---|---|---|---|
+| 01:30 | 32 | -2.6 | -2.6 | +1.0, 1.2 | -7.7 |
+| 02:00 | 43 | -5.1 | -6.9 | +0.6, 0.8 | -15.1 |
+| 03:00 | 63 | -4.1 | -7.7 | +0.1, 0.6 | -12.1 |
+| 04:00 | 55 | -5.6 | -9.4 | -0.3, 0.6 | -16.5 |
+| 05:00 | 30 | -3.9 | -3.5 | +2.1, 1.2 | -11.5 |
+| 05:30 | 18 | -7.7 | -4.7 | -4.2, 1.7 | -22.9 |
+
+Over the hold, p averages -4.5 mm and the IF residual peaks at 33 mm once, never 4 epochs past the fixed 30 mm. The
+hold makes no step at its decision (the float sat near the wrong integer), so the step statistic dp does not see this
+hold, and the level p does, at 7 to 9 times the other held links' scale from 02:00 at 40 to 60 degrees. That is why the
+held use takes the level and the float use the step. The class CUSUM of `RingFixWindow` on the IF residual misses it
+(card HLA3); the sign test's 30-minute mean of b, the same direction averaged, separates it (card HLA3).
+
+**5. Bars for the held-link use** (the order's, registered before its runs; p1 to p6 stand for the float use):
+
+- h1. Key off: identical.
+- h2. Simulator with the planted errors of card HLA2: every plant released no later than under the fixed monitor;
+  plant D (33.5 min under the release with no limit, never under 0.10) released; 0 wrong held on the clean simulator and
+  no release of a right hold there.
+- h3. Field, five days, against the fixed monitor: contradicted held minutes per 1,000 held link-epochs not above; the
+  false-trip rate on held links that come back on the same integers stated against the rate the level was set for;
+  held share hours 3 to 6 reported per day.
+- h4. The 85 fixing starts: settled not above 3.32 cm, to 10 cm not above 41.5 min, hold share not below 39.2 %.
