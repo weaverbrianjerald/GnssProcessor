@@ -5,14 +5,14 @@
 - **id:** PSF
 - **topic:** slip
 - **status:** open
-- **summary:** Pre-registered 2026-12-01. The author's design for the slips the 30 s pre-solve detectors miss: "the post-fit residuals should flag it. We just need a new Kalman update afterward." Reading p0 (no build) shows the signature: the simulator's (+4, +5) slip leaves +10.9 mm on the link's post-fit phase along the direction the slant ionosphere cannot absorb at the slip epoch (64 % of the 16.9 mm estimate), decaying to 3 to 4 mm over ten epochs. Design: a new response class of the within-epoch RAIM tier on the one-epoch change of that projection, scaled by the station's own trailing scale and tested at a stated false-trip rate against the empirical quantile of the other warm links; the link re-floated and the epoch's update repeated. Bars p1 to p6 registered before the build.
+- **summary:** Pre-registered 2026-12-01. The author's design for the slips the 30 s pre-solve detectors miss: "the post-fit residuals should flag it. We just need a new Kalman update afterward." Reading p0 (no build) shows the signature: the simulator's (+4, +5) slip leaves +10.9 mm on the link's post-fit phase along the direction the slant ionosphere cannot absorb at the slip epoch (64 % of the 16.9 mm estimate), decaying to 3 to 4 mm over ten epochs. Design: a new response class of the within-epoch RAIM tier on the one-epoch change of that projection, scaled by the station's own trailing scale and tested at a stated false-trip rate against the empirical quantile of the other warm links; the link re-floated and the epoch's update repeated. Bars p1 to p6 registered before the build. Built (float links, `9f8b523`, `171299e`): p1 met; with the trigger off the flag catches the (+4, +5) slip at its epoch and removes day 147's MBAR00UGA damage (208 contradicted minutes against 248 and 751), keeping most of the trigger-off held-share gain; p2, p3 and p4 missed by the letter (the slip epoch's own held row, a false rate 1.5 times alpha on the clean simulator, no bar in a cold start's first 2 h). The held-link use is read (GUAM00GUM G09 above the bar from 02:17), not built.
 - **dates in the text:** 2026-12-01
 - **knobs / posture:** new key to be built (`network.raim_postfit_slip`, default off); nothing armed.
 - **code:** to be built on branch `qc/gf-burst-2026-12-01` (card GFB's branch).
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_gfb_*` (p0's runs) and `_rap_psf_*`; scripts and outputs `D:/GnssProcessorSupport/gates/gf_burst/` (`p0.py`, `detprob.py`, `detprob2.py`, `tails.py`, `tails2.py`).
 - **source:** the managing session's order of 2026-12-01 (`local_b007c645`), after card GFB; the author's words of 2026-12-01 (in the managing chat).
 
-**Outcome.** Pre-registered; reading p0 and the design only, no build yet.
+**Outcome.** The float-link post-fit flag is built, default off. With the geometry-free trigger off it catches the (+4, +5) slip at its epoch and removes the measured field harm of switching the trigger off (day 147: 208 contradicted minutes against the control's 248), at a false rate of 1.5e-4 on the clean simulator. Its open points by the letter are the slip epoch's own held row, the bar's two blind hours at a cold start and that false rate. With the trigger on as well, the ladder is clean at a held-share cost of 0.3 to 0.6 point. The held-link use is read on the five days and not yet built.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -296,3 +296,59 @@ row of S30000SIM or MBAR00UGA (about 5,000 for every other station). Proposed re
 word: build both detectors for station 0 when the datum is eq34. Its bar: the ladder replay flags the three slips at
 S30000SIM by IF-TD (and MW for the (2, 0)); day 147 flags MBAR00UGA G13 at 267660; legacy-pivot and
 prioritized-without-eq34 arms identical; every eq34 arm changes output and needs a same-build golden comparison.
+
+---
+
+## 2026-12-01 (later): the float-link use built and measured; the held-link use read, not built
+
+**Build.** `9f8b523` (`network.raim_postfit_slip`, default off; `network/qc/PostFitSlip.{hpp,cpp}`, the response class
+in `RaimWithinEpoch.cpp`, run state `NetworkCarryState::postfit_slip`), then `171299e` (a link in its episode is still
+tested, only kept out of the pools). Debug build and the full unit suite on `9f8b523`: 5,241 cases in 719 suites, 5,147
+passed, 94 skipped, 0 failed; after `171299e` the PostFitSlip cases (5) pass. `nom_n4_verify.py --whole` and
+`nom_epoch_lint.py` PASS. Engines `gnss_processor_psf1201.exe` (sha256 b7430164bff9f36e2826202e9171698fc4d9b2dea8954e5ffbb40165cc740609)
+and `gnss_processor_psf1201b.exe` (e2afc7cd4cdbf71415d382a68900cac707a74c8a58bf7c094e0ed86ee4b9ab83, the episode fix,
+used for the second ladder run only). Every run exit 0 with every epoch emitted; run queue at priority 3, 4 threads.
+Grader `gates/gf_burst/grade_psf.py` (output `grade_psf.log`, `psf_days.csv`); the ladder grader's accumulation of a
+repeated slip includes the slip epoch's own held row (corrected before this reading; it had graded the repeated slip's
+right re-decision as wrong).
+
+**The rule of evidence of 2026-12-01** (development on short runs, one full row per card) arrived when 12 of the 16
+runs of the ticket had run; the last four finished. No full row and no user start was queued after it. The five-day rows
+below were run before the rule and are read as development readings, not as the card's adoption row.
+
+| bar | result (trigger off, flag on) |
+|---|---|
+| p1, key off identical | met: `nom_td_gate.py --whole` RESULT IDENTICAL on the 2 h simulator and day-145 pairs against `gfb1201` (`p1.txt`) |
+| p2, the slip ladder | NOT MET by the letter: every slip flagged at its epoch except the repeated (2, 0) at S30000SIM 280830 (no detector; the link was re-floated 30 s earlier and its free float absorbs the step, so no wrong hold follows); 3 wrong held link-epochs, each the slip epoch's own held row of S8, the (2, 2) and the first (2, 0) (the ring fix holds through the epoch and releases at the next; the re-solved epoch emits the link re-floated) |
+| p3, the clean simulator | 0 wrong held (215,207 right); held share hours 2 to 6 88.32 against 88.65 (-0.33: met); the flag's rate 47 over 318,609 tested link-epochs, 1.48e-4, against the binomial 95 % interval of 1e-4, 6.5e-5 to 1.4e-4: NOT MET by a hair |
+| p4, five days | the 6 real clusters: integers after equal the control's (met); frame-free integers outside flagged links 0 different (met); contradicted minutes per 1,000 held link-epochs above the control on day 144 by 0.001 (140 minutes against 140, fewer held link-epochs): NOT MET by the letter; the ionosphere test (the five stations' rate in day 146's hours 1 and 2 against hours 3 to 6): not answerable on these runs, since the bar forms only once the pool holds 100,000 values (about 2 h): 0 link-epochs tested in hours 1 and 2: NOT MET by the letter |
+| p5, the 85 starts | not run (the rule of evidence: one adoption row with both keys as intended) |
+| p6, reported | phase resets (one re-solve each): clean simulator 47, ladder 50 per 6 h; the five days 60, 25, 37, 37, 42 per 6 h; wall times under queue load (243 to 1,220 s for a 6 h network) are not comparable to the control's |
+
+**The owner's table** (same build; contradicted minutes, days 143 to 147; held share hours 3 to 6, %):
+
+| reading | control (trigger on) | trigger off | trigger off + post-fit flag | trigger on + post-fit flag |
+|---|---|---|---|---|
+| slip ladder: wrong held link-epochs / slips flagged at their epoch | 0 / 9 of 9 | 8 / 5 of 9 | 3 / 8 of 9 | 0 / 9 of 9 |
+| clean simulator: wrong held / held share h2-6 | 0 / 88.65 | 0 / 88.71 | 0 / 88.32 | 0 / 88.24 |
+| contradicted minutes | 0, 140, 0, 272, 248 | 0, 140, 0, 298, 751 | 0, 140, 0, 272, 208 | 0, 140, 0, 272, 248 |
+| held share h3-6 | 87.15, 87.56, 86.53, 86.13, 86.94 | 88.08, 88.36, 87.50, 86.83, 88.67 | 87.28, 88.11, 87.17, 86.49, 88.73 | 86.57, 87.13, 86.20, 85.86, 86.60 |
+| post-fit flags per 6 h, days | - | - | 60, 25, 37, 37, 42 | 61, 42, 35, 34, 50 |
+| the 85 starts | 3.32 cm / 41.5 min / 39.2 % (baseline) | 3.325 / 41.75 / 41.9 | not run | not run |
+
+Reading: with the trigger off, the post-fit flag closes the measured harm of card GFB's f2 and f4 almost entirely: the
+(+4, +5) slip is caught at its epoch (z 106 at the first (2, 0), the S8 step well above the bar), day 147's MBAR00UGA
+damage disappears (208 contradicted minutes against the control's 248 and the trigger-off arm's 751), and the held
+share keeps most of the trigger-off gain (+0.13 to +1.79 points over the control). With the trigger on as well, the
+ladder is clean and the contradicted minutes equal the control's, at a held-share cost of 0.3 to 0.6 point (the two
+responses re-float more links). Open by the letter: the slip epoch's own held row (a post-solve flag cannot release a
+hold the ring fix applied before the solve), the bar's two blind hours at a cold start, and a false rate on the clean
+simulator 1.5 times the stated one.
+
+**The held-link use: read, not built.** On the five days' held links (`held_reading.py`, output `held_reading.txt`), the
+level of the projection over the other held links' scale (same elevation band, trailing hour): one-epoch form, the
+(1 - 1e-4) quantile 9.5 to 12.7; five-minute trailing mean, 5.4 to 11.8. GUAM00GUM G09 (day 146): the five-minute level's
+median z 7.5, largest 10.5, above the day's 1e-4 bar (10.0) on 18 epochs from 02:17 (decided 01:05); the fixed 30 mm
+for 4 epochs never trips on it. The held-link build (`network.ring_fix.postfit_monitor`: the five-minute level against
+the empirical quantile of the other held links, the class scale of `RingFixWindow`) and its bars h1 to h4 are the next
+step; not done in this stage.
