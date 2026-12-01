@@ -624,3 +624,9 @@ GUAM00GUM G09 from 0.102 to 0.098, below the 0.10 limit, so the hold the release
 day's users lose the release's gain (settled median 4.50 against 4.17 cm, up to +5.07 cm at a receiver); on the other
 four days the sum equals the release arm within the neutral spread, and on the simulator it adds the DHH gain (built-in
 user hours 5 and 6 at 3.0 and 2.5 against 14.2 and 4.1 cm; the E26 start 2.07 against 6.38 cm, truth 0 wrong).
+
+## 2026-12-01: continued in card HLA3
+
+The round-6 order's part B (the release's limit on the no-cap lineage: why 0.10, limits 0.05 and 0.00, bars b1 to b6
+and the reading by decision fraction) is registered and recorded in card
+[HLA3](HLA3-SIGN-RELEASE-LIMIT.md), opened at this card's 60 KB bar.
