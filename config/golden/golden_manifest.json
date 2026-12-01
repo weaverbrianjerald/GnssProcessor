@@ -768,7 +768,9 @@
     "processing.active_systems": [
      "GPS"
     ],
-    "network.ring_fix.max_decisions_per_epoch": 0
+    "network.ring_fix.max_decisions_per_epoch": 0,
+    "network.datum_change_mark_scope": "clock",
+    "network.closed_loop.datum_change_keep_holds": true
    },
    "unset": [],
    "exceptions": {
@@ -785,7 +787,9 @@
     "processing.active_systems": [
      "GPS"
     ],
-    "network.ring_fix.max_decisions_per_epoch": 0
+    "network.ring_fix.max_decisions_per_epoch": 0,
+    "network.datum_change_mark_scope": "clock",
+    "network.closed_loop.datum_change_keep_holds": true
    },
    "unset": [],
    "exceptions": {
