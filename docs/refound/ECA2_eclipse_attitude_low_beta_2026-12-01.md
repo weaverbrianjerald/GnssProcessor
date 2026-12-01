@@ -275,3 +275,38 @@ The published behaviour predicts both the band and the sign:
 ### 5.4 The orbit and clock files of days 152 and 156
 
 The network window of step 22 runs 00:00 to 06:00. Without day 152's orbit and clock files, only its first epochs interpolate the orbit off-centre (the network's ignition hour). Day 156 is never reached. The users' hours (03:00 to 06:00) and every IIF crossing (03:54 to 05:51) lie hours from a day edge, so no graded reading of step 22 would change, except through network state carried from its first half hour. A rerun with the two files would show that in one network run per day.
+
+## 6. The IIF turn direction from beta + 0.7 deg: build and test (registered 2026-12-01, before the build and the runs)
+
+**Order.** The managing session's go for the correction of section 5.3, at low priority in the run queue. It replaces a cut taken from three days by a published rule.
+
+**Build.**
+- **Key:** `processing.eclipse_iif_beta_bias_deg` (degrees, default 0), a parameter of `processing.enable_eclipse_attitude`, read for Block IIF only.
+- **Effect:** in the IIF shadow crossing and in the IIF noon turn, the turn direction is taken from sign(beta + bias) in place of sign(beta).
+- **Identity:** at 0 the law is bit-identical to today's. For any value it is bit-identical outside the band (-bias, 0).
+- **Source, stated in the card and in the code's comment:** the published JPL correction. The +0.7 deg beta bias in the noon-turn direction decision, and the observation that IIF noon turns reverse for beta in (-0.7, 0), rest on the IGS Workshop 2016 poster by Kuang, Desai and Sibois. The localized midnight wrong turns at beta 0 rest on the IGS Workshop 2018 poster by Sibois and Sibthorpe. Their GPS Solutions 21(2) paper of 2017 was not read.
+- **Noon turn in the band:** the ramp starts on the true nominal yaw and runs at the IIF maximum rate in the biased direction until it meets the true nominal yaw again (modulo 360 deg), as the JPL model's formula with the biased sign does.
+- **Shadow crossing in the band:** the end values are those of the biased sign (section 5.3).
+- **Unit cases:** the five of section 5.3. **Full Debug suite.** Same worktree and build tree.
+
+**Runs** (Release, `gnss_processor_eca1201f.exe`, the run gate at priority 9):
+- `_rap_ecb_n153`, `_rap_ecb_n155`: the model arms `_rap_ecm_n15{3,5}` (exclusion off, key on, so the cut is off) with the bias at 0.7 deg; network 6 h in the step-22 windows.
+- The 17 fixing starts each, `_rap_agu3_recblx_15{3,5}_<site>`, made as those of the model arm.
+- **Identity, bias at 0.7 deg:**
+  - day 154 (`_rap_ecb_n154` against `_rap_ecm_n154`, no IIF crossing in the band);
+  - one E26 day (`_rap_ecb_n145` against `_rap_eca2_n145`);
+  - the model-truth simulator fixture (`_rap_eca_t_modb` against `_rap_eca_t_mod`; G25 at -0.97 and G26 at +2.21 deg, outside the band).
+
+**Bars, by the letter, with the cut off.** k2 and k3 against the control:
+- **k2:** the IIF turn's per-epoch post-fit RMS over its held links never above the hour's 95th percentile of the other satellites, for G08 (day 153, beta -0.19 deg) and G27 (day 155, -0.13 deg). The turn's median is reported beside it.
+- **k3:** contradicted held minutes per 1,000 held link-epochs on non-shadow links within 5 % of the control on days 153 and 155.
+- **The 34 fixing starts against the armed posture** (the model with the cut at 0.65 deg, `_rap_agu3_recxlx_15{3,5}_<site>`), by the measures of k5:
+  - pooled settled not worse by more than 0.2 cm;
+  - time to 10 cm not later by more than 2 min;
+  - epochs with a hold not lower by more than 2 points;
+  - each start worse by more than 0.3 cm listed.
+- **Beside the bars:** the share of turn epochs above the percentile at -0.97 and -1.81 deg (G27, days 154 and 153), open.
+
+**What follows:**
+- If k2 and k3 pass: "ready to arm: the bias at 0.7, the cut off", with the ledger text.
+- If k2 misses inside the band: the one-sided cut over (-0.7, 0) is proposed with its measurement, and nothing more is built.
