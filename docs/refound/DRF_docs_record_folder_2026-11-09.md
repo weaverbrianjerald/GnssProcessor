@@ -5,13 +5,13 @@
 - **id:** DRF
 - **topic:** build-infra
 - **status:** open
-- **summary:** LANDED on main 2026-11-10 (b6bbea7; `scripts/docs_record.py` in use since). Built and rehearsed on branch `docs/record-folder` (merged): `scripts/docs_record.py` moves every closed or superseded card, the frozen monoliths, the attic, the decisions, the topic pages and every uncited document into `docs/record/` (old layout mirrored, links re-pointed, nothing rewritten), and leaves 145 of 602 docs files in the working set (this card included). Every docs check passes on the rehearsal. Landing waits for the in-flight branches and the author's decisions (section 7).
+- **summary:** LANDED on main 2026-11-10 (b6bbea7; `scripts/docs_record.py` in use since). Built and rehearsed on branch `docs/record-folder` (merged): `scripts/docs_record.py` moves every closed or superseded card, the frozen monoliths, the attic, the decisions, the topic pages and every uncited document into `docs/record/` (old layout mirrored, links re-pointed, nothing rewritten), and leaves 145 of 602 docs files in the working set (this card included). Every docs check passes on the rehearsal. The rule text is in `CLAUDE.md` and `docs/INDEX.md` and the tool is in use (status check of 2026-11-20); decisions 2 to 6 of section 7 wait for the author.
 - **source:** the author, 2026-11-09: "I also want to completely clean up our 'docs', 'cards', etc. I mean, we should eliminate clutter in this project and only keep the active or known-issue parts."; answers that day: closed material goes to "One record folder", the reach is "Docs plus branches"
 - **knobs / posture:** none; no code path, key or golden changes (C++ edits are path strings in comments and log text)
 - **dates in the text:** 2026-11-09
 - **hashes / run dirs:** base main `27d6ece`; no runs
 
-**Outcome.** Question: can `docs/` hold only the active and known-issue parts, with nothing lost? Result: one rule (closed or superseded cards move; open and parked cards stay; a reference card or an uncited document stays only while an active file cites it by path) leaves 145 files in the working set (this card included) and moves 457 by `git mv` into `docs/record/`, which mirrors the old layout. 912 links and 1,322 path strings are re-pointed; no record prose and no verbatim text changes. Verdict: rehearsal PASS on all four docs checks. Standing: open until the author decides the rule text and lands it.
+**Outcome.** Question: can `docs/` hold only the active and known-issue parts, with nothing lost? Result: one rule (closed or superseded cards move; open and parked cards stay; a reference card or an uncited document stays only while an active file cites it by path) leaves 145 files in the working set (this card included) and moves 457 by `git mv` into `docs/record/`, which mirrors the old layout. 912 links and 1,322 path strings are re-pointed; no record prose and no verbatim text changes. Verdict: rehearsal PASS on all four docs checks. Standing: the rule and the tool are in force since 2026-11-10; open for decisions 2 to 6 of section 7 (status check of 2026-11-20).
 
 ## 1. Question
 
@@ -94,3 +94,13 @@ are in main since 2026-11-10 (b6bbea7), the rule text is in `CLAUDE.md` and `doc
 and `verify` are in use. Decision 1 of section 7 (the rule text) is therefore taken. No record found of the author's
 decisions on items 2 to 6 (generated card lists, register pruning, the size of `OPEN_ITEMS_CODE_DEFECTS.md`, the
 topic and report pages, the configurations that name `docs/` paths): the card stays open for them.
+
+## 2026-12-01: the tool in the card consolidation
+
+The card consolidation of 2026-12-01 (branch `docs/cards-consolidate-2026-12-01`) closed and superseded cards with `close` and `apply` and found three behaviours of the tool, none of which blocked the work:
+
+1. `close <ID>` matches a card by a file name that starts with the id followed by `_` (the `docs/refound/` form); a card of `docs/cards/` named with `-` (for example `BNH-BROADCAST-CLOCK-NO-HOLD.md`) is closed by its full path.
+2. The tool reads file contents and the list of files from the git index. A new card that is not yet staged is not seen: its links to a moved card are not re-pointed, and links of moved cards to it are left in their old form. A new card is staged before the close that should re-point it.
+3. A file's STATUS is the first `- **status:**` line anywhere in it. A part file whose only STATUS block is an embedded draft below a section heading (SRP part 2 held the draft card CSD) is classified by that block, and stays behind when its parent moves unless a STATUS block is added at its top.
+
+`apply` on a tree already split moves every card set to `closed` or `superseded` in one run with one verify, which the consolidation used for each group of superseded cards.

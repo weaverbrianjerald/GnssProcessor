@@ -12,7 +12,7 @@
 - **run dirs:** `D:\GnssProcessorSupport\runs_nom\_rap_nrf*` (the builder's network runs) and `_rap_irdu_u_*` (its simulated users); tools and grade outputs under `D:\GnssProcessorSupport\presentation\agu26\fixing_control\`.
 - **source:** card [ARND](ARND-NETWORK-INTEGER-FIXING-ON-OBSERVED-DATA.md), in particular its sections 9 to 11; card NRF on the builder's branch `irdu/user-integers`
 
-**Outcome.** Closed 2026-11-20; continued in card [ARNF](../../../cards/user-ar/ARNF-USERS-ON-THE-HELD-STREAM.md). On observed data (DOY 144)
+**Outcome.** Closed 2026-11-20; continued in card [ARNF](ARNF-USERS-ON-THE-HELD-STREAM.md). On observed data (DOY 144)
 Galileo L1X/L5X links are held with no disagreement between two reference receivers and two starts, at twice
 the formal sigma and, once the bad-epoch response is on, at the formal sigma (78 to 88 % of the links held from
 the first hour). The response (the builder's stage E1) is vetted here: a reset that keeps the pre-slip value

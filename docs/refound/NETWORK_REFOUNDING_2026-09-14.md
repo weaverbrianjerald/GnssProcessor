@@ -5,14 +5,14 @@
 - **id:** NETWORK_REFOUNDING
 - **topic:** network-vehicle
 - **status:** reference
-- **summary:** The program decision: one posture on two beds (RF-0), RF-1 to RF-3 in order, add-backs singly, graded on the cold 6 h consumer and wire census. Reference; the goldens are the posture, baseline `_rf0hv15`.
+- **summary:** The program decision: one posture on two beds (RF-0), RF-1 to RF-3 in order, add-backs singly, graded on the cold 6 h consumer and wire census. Reference; the goldens are the posture; the current posture and baseline are in `CLAUDE.md` (section "Network runs: start from a golden").
 - **dates in the text:** 2026-09-14 to 2026-09-20 (the status table)
 - **knobs / posture:** the frozen posture of 2026-09-14: the leveling vehicle (`carry_invariant` off, `cycle_slip.relevel_free_epoch`, `carry_coupling_gauge_project`, `phase_datum_prioritized`), the Q3 clock time-link (`clock_anchor_q: 2.9e-8`), `network.clock_disc_jump_test: true`, `network.estimate_iono_sh: false`; GPS-only L1/L2, no lanes, no F3, no seams; bases `config/golden/golden_field_gps_dual.json` and `golden_sim_tri_w6.json` (both since retired)
 - **hashes named in the text:** per card, in the status table (for example the OFF smoke `9add1d3a…`); each card file carries its own
 - **run dirs named in the text:** per card, in the status table; the last baseline pair named there is `runs/_rf0hv3_{field,sim}6` (2026-09-20)
 - **source:** the author's decision of 2026-09-14 (quoted in the body); the evidence of [SPEC_event_harness](../record/SPEC_event_harness.md) sections 24.9 to 24.20
 
-**Outcome.** The author's decision of 2026-09-14: one posture on two beds, the broken mechanisms replaced in order (RF-1 float ambiguities, RF-2 a held S-basis, RF-3 code-row QC), add-backs one at a time, graded only on the cold 6 h consumer and the wire census. The status table stops at 2026-09-20; later cards are in [CARDS.md](CARDS.md). The goldens are the posture; baseline `runs/_rf0hv15_{field,sim}6` ([GAD](../record/refound/GAD_galileo_adoption_2026-10-13.md): Galileo added back, field WTZZ00DEU 0.058 m in hour 1). L5 is SEQUENCED, not closed; lanes, seams and the SH consumer product wait. Owed: [OPEN_ITEMS](../status/OPEN_ITEMS.md). Status reviewed 2026-10-13.
+**Outcome.** The author's decision of 2026-09-14: one posture on two beds, the broken mechanisms replaced in order (RF-1 float ambiguities, RF-2 a held S-basis, RF-3 code-row QC), add-backs one at a time, graded only on the cold 6 h consumer and the wire census. The status table stops at 2026-09-20; later cards are in [CARDS.md](CARDS.md). The goldens are the posture (today's posture and baseline: `CLAUDE.md`, section "Network runs: start from a golden"); the baseline of 2026-10-13 was `runs/_rf0hv15_{field,sim}6` ([GAD](../record/refound/GAD_galileo_adoption_2026-10-13.md): Galileo added back, field WTZZ00DEU 0.058 m in hour 1). L5 is SEQUENCED, not closed; lanes, seams and the SH consumer product wait. Owed: [OPEN_ITEMS](../status/OPEN_ITEMS.md). Status reviewed 2026-10-13.
 
 **Status as recorded (2026-09-14):** OPEN — the program that replaces the card-by-card patching of the network producer.  Everything under `docs/refound/` is
 graded on the two instruments named below and nothing else.  Entry point for the network from this date on.
