@@ -5,8 +5,8 @@
 - **id:** HLA2
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Continuation of card [HLA](HLA-HELD-LINK-AUDIT.md) at the 60 KB bar. The sign release of card HLA's specification (build `3159283`, keys `network.ring_fix.sign_release` and `network.ring_fix.sign_release_min_frac`, off by default) measured on the GPS-only reference lineage of card GOR, on the integration engine `gnss_processor_int1130.exe`. Bar I identical; the simulator plants met (released by the existing residual monitor, not the sign); the clean simulator identical apart from the monitor's own lines. First order (2024 days 129, 130, 132): neither limit meets every bar. Second order, the author's ruling (2026 data only, E26): on days 143 to 147 the list holds 5 holds (660 minutes); both limits meet R5 (0.40, 0.45) and R6 and miss the built-in user on day 146; limit 0.10 releases every reachable list hold the run holds and misses the held share on day 146 by a gain; the 85 starts unchanged in the median; the hold check flags POHN00FSM day 146 on both sides.
-- **dates in the text:** 2026-11-30 (engine, adaptations, list in force, results on 2024 days; the order changed to 2026 days, bar I and list); 2026-12-01 (results on 2026 days 143 to 147; moved here from card HLA)
+- **summary:** Continuation of card [HLA](HLA-HELD-LINK-AUDIT.md) at the 60 KB bar. The sign release of card HLA's specification (build `3159283`, keys `network.ring_fix.sign_release` and `network.ring_fix.sign_release_min_frac`, off by default) measured on the GPS-only reference lineage of card GOR, on the integration engine `gnss_processor_int1130.exe`. Bar I identical; the simulator plants met (released by the existing residual monitor, not the sign); the clean simulator identical apart from the monitor's own lines. First order (2024 days 129, 130, 132): neither limit meets every bar. Second order, the author's ruling (2026 data only, E26): on days 143 to 147 the list holds 5 holds (660 minutes); both limits meet R5 (0.40, 0.45) and R6 and miss the built-in user on day 146; limit 0.10 releases every reachable list hold the run holds and misses the held share on day 146 by a gain; the 85 starts unchanged in the median; the hold check flags POHN00FSM day 146 on both sides. 2026-12-01: the day-146 user miss is a one-time decision flip of the built-in user (G24, 03:09 to 04:15); the users' gain is GUAM00GUM G09, whose wrong hold shifts the G09 phase bias by 0.1 cycle in the control; the POHN flags are the never-fixing start's offset (0 wrong by the truth position); the frame tool's self-test failure is its plant choice; the one simulator plant the 30 mm monitor misses (first holds of a satellite) is released by the sign at 33 minutes but has already spread to 14 other satellites.
+- **dates in the text:** 2026-11-30 (engine, adaptations, list in force, results on 2024 days; the order changed to 2026 days, bar I and list); 2026-12-01 (results on 2026 days 143 to 147; moved here from card HLA); 2026-12-01 (the managing session's five questions: the day-146 user, the users' gain, the hold-check flags, the frame tool, a sign-path plant)
 - **knobs / posture:** `network.ring_fix.sign_release` true with `network.ring_fix.sign_release_min_frac` 0 and 0.10 (ledger UNVALIDATED, default off), on `golden_field_gps_refound` (E26 bases `runs_gps/_tools/e26/`) and `golden_sim_gps_refound`; nothing armed.
 - **code:** branch `int/2026-11-30` (worktree `D:/GnssProcessorSupport/worktrees/int1130`), engine `gnss_processor_int1130.exe` (sha256[:16] 75974136344ed64e).
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_gsr_*` and `_rap_agu3_rgsre*`; tools and outputs in `runs_gps/_tools_gsr/`.
@@ -416,3 +416,100 @@ flags, `feedback_analysis_and_tooling_traps`), so they are neither confirmed nor
    of the 85, up to 5 cm at KOKB00USA).
 3. Limit 0 on day 144 never decides the contradicted integer of KRGG00ATF G23 at all: an earlier release elsewhere
    changes the order of decisions.
+
+## 2026-12-01: the managing session's five questions on the E26 measurement (from runs on disk, and simulator plants)
+
+The managing session accepted the E26 measurement as measured (it re-computed held share, the built-in user and the
+85 paired starts) and did not arm the key: two bars are missed by the letter on day 146, hour 4. It asked five
+questions for the author. Tools and outputs in `runs_gps/_tools_gsr/` (`frames_selftest.py`, `pick_weak.py`,
+`make_weak_plants.py`, `out/frames_selftest_e146.txt`, `out/plants_weak*.txt`).
+
+**1. Day 146, the built-in user in hour 4 (WTZZ00DEU; +5.9 mm at 0.10, +7.0 at 0).** A one-time decision flip, not a
+standing loss. The two runs' products first differ at 01:09, the first sign release of the day (URUM00CHN G19, decided
+again on the same integers at 02:14), and again from 01:39 (GUAM00GUM G09, decided again one cycle down at 02:08); the
+built-in user is 1.5 to 3 mm better in the key-on run until 03:00. At 03:09:30 the control's user fixes 4 ambiguities
+at ratio 10.05 with G24 (elevation 18 degrees) in its set; at the same epoch the key-on user's pair-fraction gate
+refuses, and it fixes 3 at 03:12:00 (ratio 15.61) on a set without G24, which stays float (`closed_loop_trace.csv`
+columns `ar_gate`, `ratio`, `n_held`; `closed_loop_sat_trace.csv` shared variance 2.1e-4 m2 with G24 in the control,
+2.9e-4 m2 without it at 0.10). The network holds G24 identically in both runs (25 to 8 links over 02:00 to 04:00). The
+key-on user is then 6 to 10 mm worse until both users drop every hold at 03:52:30 (the same epoch in both), and the
+two converge again by 04:15; from 04:30 the key-on user is 1.8 to 2.3 mm better. Limit 0 shows the same flip (+7.8
+to +10.0 mm in 03:15 to 04:00).
+
+**2. Day 146, the users' gain.** In the control, KOKB00USA and BAKE00CAN never fix in 3 h and POHN00FSM fixes only
+from 04:45; on the key-on products KOKB fixes from 04:30 and BAKE from 03:45, and their 3D medians over minutes 60 to
+180 fall by 5.0 and 3.9 cm (POHN fixes from 04:45 in both and falls by 2.7 cm). The applied phase bias of G09 differs between the two product sets by +0.09 to +0.10 cycle on both
+signals (17 to 19 mm on L1C, 23 to 25 mm on L2W) at every one of these receivers, against under 8 mm for every other
+satellite but G04 at POHN (`closed_loop_sat_trace.csv` pb_m, per epoch, the common value removed). In the control, the
+network holds GUAM00GUM G09 from 01:05 to 05:37 one cycle on both bands from the integers that the third run and the
+key-on runs hold flat (the list hold, largest abs z 30), and
+the satellite phase bias of G09 that every user applies absorbs about a tenth of that cycle; a receiver with G09 in
+view carries a 0.1-cycle error on every pair with G09, which the users' pair-fraction gate refuses (KOKB: pair G04-G09
+at 0.24 cycle against the gate's 0.15, `ambiguity_resolver.log`) or the ratio test never passes (BAKE). The sign
+releases GUAM00GUM G09 at 01:39, the run decides it one cycle down at 02:08, the G09 bias moves back, and the Pacific
+receivers fix.
+
+**3. The hold check's flags at POHN00FSM, day 146.** Spans from the hold check itself (`users_agu3.py both --runs`):
+control G07-G19 at 05:10:00 (1 epoch) and G20-G06 05:33:30 to 05:47:00 (28); key-on G07-G19 05:09:30 to 05:10:00 (2)
+and G07-G06 05:20:30 to 05:21:30 (3). In three of the four spans the fixing start is closer to the truth position than
+the never-fixing start (control G20-G06 5.4 against 9.6 cm; key-on 6.9 against 8.1 cm and 6.0 against 9.4 cm); in the
+fourth, one epoch, they are equal within 0.4 cm (9.8 against 9.4 cm). The never-fixing start sits 5 to 9 cm East of the truth over all four spans
+and the ten minutes around them (+5.4 to +8.9 cm), the fixing start 0.4 to 2.5 cm. A narrow-lane cycle on one pair
+(10.7 cm in range) is of that size in position, and it sits on the never-fixing start, not on the fixing one. Judged
+by the truth position all four runs of flags are not wrong: 0 wrong in both product sets. They trace to no product
+element: both starts of a run apply the same products, and the same 29 epochs appear in card GOR's own E26 set on
+`int1123k`. The flags are the never-fixing start's own East offset at POHN00FSM, which the hold check reads as the
+fixing start's error; what is left at 0.10 (5 epochs) is of the same kind.
+
+**4. The frame tool's self-test on the day-146 pair (control against third run).** The cause is the tool's choice of
+planted link, not the runs. The self-test plants the longest clean common link, ULAB00MNG G06; from 03:07:30 to
+03:12:00 the plain comparison already finds ULAB00MNG G11 and G19 not attributable (the third run holds two other
+ULAB links differently, the station has 4 to 6 links compared there), so the planted third difference takes the
+station's majority for 10 of the 190 plant epochs and changes the label of G11 and G19. The same procedure with the
+plant at clean stations (`frames_selftest.py`, the tool's own load and compare): LCK400IND G11, MRO100AUS G14 and
+KIT300UZB G11 each reported DIFFERENT (-1, -1) at every plant epoch (180, 179, 179) with no other link changed. A valid
+comparison at the list hold GUAM00GUM G09 is not the frame tool: GUAM has 3 links held in both runs, and a plant on
+GUAM00GUM G19 is reported at only 58 of 145 epochs. The hold rests on the post-fit sign (27.8 against 1.7 in the third
+run, independent of frames) and on the key-on run's own comparison with its control (GUAM00GUM G09 DIFFERENT (-1, -1)
+at 398 epochs, self-test PASS on that pair).
+
+**5. A simulator plant that exercises the sign path.** The GPS-only simulator network is uniform: after 01:30 no
+satellite is held by fewer than 7 stations over a 20-minute window, and no station holds fewer than 2 links
+(`pick_weak.py`). Plants of one narrow-lane cycle with the carried entries (mode chord, as in item 9), at limit 0
+(`_rap_gsr_pw<code>_on0_s_6`):
+
+| Plant | Where | Released | Truth audit |
+|---|---|---|---|
+| A, S12000SIM G11 at 01:32 | station of 2 links | residual monitor, 2 minutes | WRONG 4 (the planted link), decided again right after 18 minutes |
+| B, S07000SIM G09 at 01:30 | station of 3 links, satellite of 8 stations | residual monitor, 2 minutes | WRONG 4, right after 16.5 minutes |
+| C, S43000SIM G24 at 03:14:30 | satellite of 7 stations | residual monitor, 2 minutes | WRONG 4, right after 14.5 minutes |
+| E, S33000SIM G17 at 01:37 | first holds of G17, 2 stations | residual monitor, 2 minutes | WRONG 4, right after 24.5 minutes |
+| F, S20000SIM G07 at 01:30 | first holds of G07, 3 stations | residual monitor, 2 minutes | WRONG 4, right after 14.5 minutes |
+| **D, S48000SIM G15 at 01:36** | first holds of G15, 2 stations; station of 2 links; decided at 0.029 | **not by the residual monitor** | see below |
+
+Plant D is the one the monitor does not release, and it was run with the keys off and at both limits
+(`_rap_gsr_pwD_{off,on0,on10}_s_6`):
+- Keys off: never released (the planted link holds the wrong integers for 128 epochs, to the end of its hold). The
+  error spreads before any other decision can contradict it: the stations that decide G15 next, and then links of 14
+  other satellites (G13 on 14 links, G24 on 12, G23 on 6, G12 on 6, and nine more), hold wrong integers from 01:52;
+  truth audit 7,712 WRONG held link-epochs, 61 wrong decisions. Every wrong hold ends at 03:44 except a few to 05:00,
+  in all three runs, with no release or cut at that epoch (not examined).
+- Limit 0: the sign releases the planted link at 02:09:30, 33.5 minutes after the plant (z -8.0, mean -2.2 mm), within
+  the 75 minutes; the run decides it again 48 minutes later, on integers the audit calls wrong; six more sign releases
+  follow (S53000SIM G15 and five links of S45000SIM). Truth audit 8,229 WRONG, 71 wrong decisions: the spread is not
+  undone and the re-decisions add 517 wrong link-epochs to the keys-off run. Bar (released within 75 minutes, decided
+  again right within 120, the audit wrong only until the release): NOT MET on the second and third parts.
+- Limit 0.10: the planted decision (fraction 0.029) is out of reach and stands; four other sign releases; truth audit
+  7,634 WRONG, 64 wrong decisions. NOT MET.
+- The clean simulator has no release at either limit (item 10).
+
+So the sign path works mechanically on the simulator (an episode opens 33 minutes after a planted cycle the 30 mm
+monitor cannot see, and the release follows), but the only such plant the uniform fixture offers sits on a satellite's
+first holds, where the wrong integer becomes the reference for the next decisions within 16 minutes; a release after
+33 minutes is too late to keep the network right, and at the armed limit 0.10 the plant's low fraction puts it out of
+reach. No plant was found that is both unseen by the monitor and isolated from other decisions.
+
+The plant grader's check of WRONG rows on other links compared the audit column with "WRONG" where the trace writes
+"wrong", so its "on other links 0" was vacuous in the item-9 grades; re-graded with the case fixed
+(`out/plants_regrade.txt`), every item-9 plant and plants A, B, C, E, F keep 0 wrong rows outside the planted link, as
+their audit totals (WRONG 4) already showed.
