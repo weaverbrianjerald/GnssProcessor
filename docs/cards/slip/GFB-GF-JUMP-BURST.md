@@ -362,3 +362,41 @@ Deliverables beside the bars: one table for the owner (control, witness k 6, off
 wrong holds, contradicted minutes, held share, the users) and a half-page design note (the rate gate inside the
 detector and its unit cases; the detectors left at 30 s and the smallest slip each sees, by slip pair; what detection
 at 1 s on stations that publish 1 s files would need). No build for the rule form.
+
+---
+
+## 2026-12-01 (later): the witness form's results; the managing session's ruling: not a candidate
+
+Build `30a6ce5` (key `network.cycle_slip.gf_arc_jump_witness_k`, default 0), engine
+`D:\GnssProcessorSupport\gates\exe\x64-Release\gnss_processor_gfb1201.exe`, sha256
+e7f8540ea97280da1f1d46ffb553aa7419c8e624d9fa9936ac058ae41339f75b. Debug build and the full unit suite: 5,236 cases in
+718 suites, 5,142 passed, 94 skipped, 0 failed (`gates/gf_burst/build/suite/summary.txt`); the 31 cases of the
+trigger's three suites pass; `nom_n4_verify.py --whole` and `nom_epoch_lint.py` PASS. Runs through the run queue at
+priority 3, 4 threads, every run exit 0 with every epoch emitted. Grader `gates/gf_burst/grade_gfb.py`, output
+`grade_gfb.txt`; the removed flags of each day `removed_<doy>.csv`.
+
+| bar | result |
+|---|---|
+| g1, identical when off | met: `nom_td_gate.py --whole` RESULT IDENTICAL on the 2 h simulator and day-145 pairs against `int1130` (`g1.txt`) |
+| g2, simulator | met: key on 215,987 right, 0 wrong, decisions 0 wrong (control the same); the 13 injected slip events flagged at the same epoch with the key on as off |
+| g3, the burst | met: the unchanged class's flags 218 to 98 (cut 55 %); the 6 real clusters flagged at their first epoch |
+| g4, as written | NOT MET at the five high-latitude stations on day 144 (214 to 110, -104), as the replay predicted; mid latitude within 2 on both days (2 and 2) |
+| g4b | first clause NOT MET by the letter: day 144 none, but on day 146 after hour 2 three removed flags (02:51 to 02:54) lie on SCTB00ATA G14, whose cluster the wide-lane rule classes real (median MW step -1.05 to -1.07 cycles); the MW of that link scatters by about 1.5 m from epoch to epoch at 15 to 18 degrees, the run with the rule re-floated the link anyway on flags above the witness bar at 02:49:30, 02:54 and 02:56, and the frame tool finds no difference on it. Second clause met: 0 DIFFERENT link-epochs on either day |
+| g5 | met: frame-free integers against the control 0 DIFFERENT and 0 not attributable on days 144 and 146, every link |
+| g6 | met: contradicted minutes 140 against 140 (day 144), 270 against 272 (day 146); held share of the five stations in hours 1 to 3: day 144 28.1 90.2 86.9 against 28.0 88.6 85.0 %, day 146 9.8 81.8 86.5 against 8.5 77.1 84.2 % |
+
+Removed (unwitnessed) flags: day 144 131 (104 at the five stations): 115 unchanged, 16 undecided; day 146 323 (322 at the
+five stations): 227 unchanged, 73 undecided, 23 at an epoch whose 10-minute wide-lane step is half a cycle or more (20
+in hours 1 and 2 inside the REYK00ISL and CHUR00CAN real clusters, whose slips the loss-of-lock flag, MW and IF-TD flag
+at their own epochs; 3 on SCTB00ATA G14 above). Undecided removed flags by station and satellite: day 144 CAS100ATA G14
+2, G26 1, SCTB00ATA G10 3, G27 4, YKRO00CIV G15 6; day 146 CAS100ATA G01 10, G04 1, G06 1, G12 1, G14 1, G16 1, G26 5,
+CHUR00CAN G10 11, G16 4, G23 4, G24 2, REYK00ISL G22 11, SCTB00ATA G04 1, G11 2, G19 1, G21 6, G22 1, SYOG00ATA G09 5,
+G11 3, G26 2. What an undecided removed flag could hide is an equal-count slip, which only IF-TD (at its floor for
+(1, 1)) and the residual monitor of a held link would then see.
+
+**Ruling (the managing session, 2026-12-01).** The witness form at k 6 is not a candidate: g4 and the first clause of
+g4b are missed by the letter, and it is a geometry-free check at 30 s with a chosen constant. It stays built and off;
+no witness users are run. The work continues with the author's rule form (the trigger off at 30 s, bars f1 to f5) and
+a new card for the slips the 30 s detectors miss: a post-fit residual flag with a repeated update, after the author's
+words of 2026-12-01: "Although the (+4,+5) slip is invisible to the MWWL and iono-free detectors, the post-fit
+residuals should flag it. We just need a new Kalman update afterward."
