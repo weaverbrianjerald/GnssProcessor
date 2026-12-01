@@ -8112,6 +8112,14 @@ namespace GnssProcessor {
         bool networkRaimWithinEpoch() const { return network_raim_within_epoch_; }
 
         /**
+         * @brief Post-fit slip flag of the within-epoch tier (@c network.raim_postfit_slip; card PSF).
+         * @return True when a warm link whose projected post-fit phase steps beyond the empirical bar of the other
+         *         links is re-floated at its station and the epoch re-solved (worst first, one per pass, within the
+         *         tier's re-solve budget).  Needs network.raim_within_epoch.  Default false (byte-identical).
+         */
+        bool networkRaimPostfitSlip() const { return network_raim_postfit_slip_; }
+
+        /**
          * @brief σ̂0 above which an epoch is "so bad" that within-epoch adaptation fires
          *        (@c network.raim_sigma0_trigger; used only when @ref networkRaimWithinEpoch).
          *
@@ -10658,6 +10666,7 @@ namespace GnssProcessor {
         bool   network_raim_carry_invariant_{false};         ///< Run the post-fit RAIM screen on the invariant-carry lineage (pool re-host, measure-only) by building the carry-neutral `qc_amb` census and widening the seam's call-site gate. Otherwise post-fit RAIM is structurally inert under carry_invariant: the seam is not called (carry_warm needs phase_leveling) and its pool `pl_amb` is never filled (its fill site is under `!carry_invariant`). Not emission-neutral: filling the pool makes σ̂0 real, which feeds the A4 withhold and the URA EWMA. Requires network_carry_invariant_ + network_raim_. Off = byte-identical.
         bool   network_raim_pool_data_rows_only_{false};     ///< The carried-phase RAIM pools (post-fit and within-epoch) admit the observation phase rows only, each to the pool of the ambiguity column its tag names; the carried-prior and SD-EWL rows are refused. Requires network_raim_ (loader disables it otherwise). Off = today's declared rule (byte-identical). QC knob: fingerprint-safe.
         bool   network_raim_prior_channel_{false};           ///< The carried-prior rows leave the RAIM pools (observation rows only, as network_raim_pool_data_rows_only_) and the post-fit pass tests each once, in the cell of its own column, with the T4 isolated-arc test; a flag answers its carry (the arc refloat, or the receiver code-bias reset). Requires network_raim_ and network_raim_attribution_ (loader disables it otherwise). Off = byte-identical. QC knob: fingerprint-safe.
+        bool   network_raim_postfit_slip_{false}; ///< network.raim_postfit_slip (card PSF).
         bool   network_raim_within_epoch_{false}; ///< Arm within-epoch adaptation (detect→drop-culprit→re-solve) when σ̂0 exceeds the trigger; off = emit the first solve (byte-identical).
         double network_raim_sigma0_trigger_{3.0}; ///< σ̂0 above which an epoch is "so bad" that within-epoch adaptation fires.
         double network_raim_withhold_sigma0_{0.0}; ///< Within-epoch escape-hatch ceiling (A4): if σ̂0 still exceeds this after the 5-pass adaptation, the epoch is withheld (reusing the observability-gate disposition) instead of emitted with a warning; 0 = off (emit anyway). Used only when @ref networkRaimWithinEpoch. Typically ~2× @ref networkRaimSigma0Trigger.

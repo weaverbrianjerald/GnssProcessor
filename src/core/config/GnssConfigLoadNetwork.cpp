@@ -7253,6 +7253,18 @@ namespace GnssProcessor {
             jval<bool>(json, "network.raim_prior_channel", "network_raim_prior_channel", false);
         network_raim_within_epoch_ =
             jval<bool>(json, "network.raim_within_epoch", "network_raim_within_epoch", false);
+        network_raim_postfit_slip_ =
+            jval<bool>(json, "network.raim_postfit_slip", "network_raim_postfit_slip", false);
+        if (network_raim_postfit_slip_ && !network_raim_within_epoch_) {
+            log->warn("Network (post-fit slip flag): network.raim_postfit_slip is INERT without "
+                      "network.raim_within_epoch (its re-solve is the tier's); set to false.");
+            network_raim_postfit_slip_ = false;
+        }
+        if (network_raim_postfit_slip_)
+            log->warn("Network (post-fit slip flag): ARMED: after the within-epoch tier's sigma0 classes, a warm link "
+                      "whose projected post-fit phase steps beyond the empirical (1 - {:g}) quantile of the other "
+                      "links (each over its station's own scale) has its ambiguities re-floated at its station and the "
+                      "epoch re-solved, worst first, one per pass, within the tier's re-solve budget.", 1.0e-4);
         network_raim_sigma0_trigger_ =
             jval<double>(json, "network.raim_sigma0_trigger", "network_raim_sigma0_trigger", 3.0);
         network_raim_withhold_sigma0_ =

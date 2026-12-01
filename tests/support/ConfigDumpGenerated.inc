@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 578 public const getters without arguments; 1404 dump statements.
+// 579 public const getters without arguments; 1405 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -554,6 +554,7 @@ add("networkRaimCarryInvariant", cfg.networkRaimCarryInvariant());
 add("networkRaimPoolDataRowsOnly", cfg.networkRaimPoolDataRowsOnly());
 add("networkRaimPriorChannel", cfg.networkRaimPriorChannel());
 add("networkRaimWithinEpoch", cfg.networkRaimWithinEpoch());
+add("networkRaimPostfitSlip", cfg.networkRaimPostfitSlip());
 add("networkRaimSigma0Trigger", cfg.networkRaimSigma0Trigger());
 add("networkRaimWithholdSigma0", cfg.networkRaimWithholdSigma0());
 add("networkRaimWithholdAdaptEscalate", cfg.networkRaimWithholdAdaptEscalate());
