@@ -337,3 +337,56 @@ taken over as registered; only the runs it is read on change.
    products, made as card GOR made them.
 
 A miss of bar I or of a simulator bar (items 6, 7) stops that step; a miss stays a miss.
+
+## 2026-11-30: the list in force on the GPS-only base, registered before any key-on run
+
+Read from the baseline `runs_gps/_rap_gps0_<day>_6` (each control `_rap_gsr_ctl_<day>_6` reproduces it: products and
+`network_ring_fix.csv` byte-identical on all five beds) against the GPS-only third run `_rap_gsr_s15_<day>_6` (all
+four exit 0), by rule 5 of the adaptations (`runs_gps/_tools_gsr/contra.py`, outputs `_tools_gsr/out/list_<day>.txt`
+and `.csv`). Fractions are those of each link's decision on this base; minutes are hold minutes.
+
+| Day | Link | Held | Decided at fraction | Minutes | Evidence |
+|---|---|---|---|---|---|
+| 129 | GCGO00USA G08 | 01:26 to 03:44 | 0.039 | 138 | (i) DIFFERENT 02:43 to 03:44; baseline max abs z 9.3, third run 1.2 |
+| 129 | GCGO00USA G02 | 01:51 to 05:59 | 0.097 | 248 | (i) DIFFERENT 04:42 to 05:59 (10.3 against 0.6) and NOT ATTRIBUTABLE 04:10 to 04:41 |
+| 129 | MAJU00MHL G17 | 04:55 to 05:26 | 0.148 | 31 | (i) DIFFERENT 05:20 to 05:26, third run without a 30-minute mean; (ii) given up and decided again at 05:41 on (1, 1) |
+| 129 | MAJU00MHL G22 | 05:12 to 05:57 | 0.138 | 46 | (i) DIFFERENT 05:42 to 05:57, third run without a 30-minute mean |
+| 130 | NIUM00NIU G04 | 01:42 to 05:29 | 0.072 | 228 | (i) NOT ATTRIBUTABLE 03:30 to 03:54 (5.1 against 0.7) |
+| 130 | SGOC00LKA G13 | 01:52 to 04:24 | 0.107 | 153 | (i) DIFFERENT 02:56 to 04:24 (5.2 against 1.6) |
+| 130 | COCO00AUS G14 | 02:57 to 05:59 | 0.061 | 182 | (i) DIFFERENT 05:49 to 05:59 (9.3 against 1.2) |
+| 130 | COCO00AUS G20 | 03:40 to 05:59 | 0.053 | 140 | (i) DIFFERENT 05:13 to 05:33 (6.1 against 2.5) |
+| 130 | PARK00AUS G14 | 04:28 to 05:59 | 0.011 | 92 | (i) NOT ATTRIBUTABLE 05:26 to 05:29, third run without a mean |
+| 130 | KOKV00USA G09 | 05:09 to 05:59 | 0.044 | 51 | (i) NOT ATTRIBUTABLE 05:41 to 05:43, third run without a mean |
+| 132 | SOLO00SLB G08 | 01:31 to 05:59 | 0.061 | 269 | (i) NOT ATTRIBUTABLE 04:19 to 04:38 (14.2), third run without a mean |
+| 2026 145 | none | | | 0 | |
+
+By the rule: 11 holds, 1,579 minutes (day 129 464, day 130 846, day 132 269, day 145 0). This is the control's
+number for R5 (bar: the key-on runs at most 947 minutes over the four days at each limit).
+
+**The holds the order names (card GOR R5) and the rule on this base.** Report 0's sign stands on each in the
+baseline (largest abs z, its trigger form past 5 for 20 epochs), but the GPS-only third run gives the rule no
+evidence on three of them (`_tools_gsr/named.py`):
+
+| Day | Link | Held | Decided at fraction | Minutes | Baseline z | Third run |
+|---|---|---|---|---|---|---|
+| 129 | GCGO00USA G32 | 01:47 to 05:42 | 0.153 | 236 | 23.6 | holds the same integers free of frames from 02:43, with the sign (9.3): a shared integer, judged by its own phase |
+| 130 | SGOC00LKA G13 | 01:52 to 04:24 | 0.107 | 153 | 6.0 | on another integer, flat: on the rule's list above |
+| 130 | KOKV00USA G21 | 02:07 to 05:59 | 0.162 | 233 | 9.4 | the same integers free of frames, not flat (3.8) |
+| 132 | SOLO00SLB G27 | 01:25 to 04:36 | 0.046 | 192 | 9.8 | never held |
+
+**The list in force** is the union: the rule's 11 holds and the three named holds outside it, 14 holds. R4 is read
+on all 14. R5 stays as registered (rule 5, the third run): the three named holds outside the rule enter neither side
+of it; their own minutes in the control and in each arm are a reading beside R5.
+
+**Reach** (fixed here, before any key-on run): the trigger can reach a hold decided at a fraction at or above the
+limit and held at least 34 minutes (the 30-minute mean needs 48 rows, 24 minutes, then 20 consecutive epochs past the
+limit, 10 minutes). At limit 0: 13 of the 14 (MAJU00MHL G17, 31 minutes, is out of reach). At limit 0.10: 4 of the 14
+(MAJU00MHL G22, SGOC00LKA G13, GCGO00USA G32, KOKV00USA G21). The others are expected to stand at 0.10 and count
+against R5 there.
+
+**Notes on the instrument.** (1) The frame tool's self-test fails on the day-130 pair (baseline against third run):
+the planted link ULAB00MNG G17 is reported DIFFERENT at 150 of its 162 plant epochs and NOT ATTRIBUTABLE at 12, and
+the plant moves the result of ULAB00MNG G24, another link of a station with few compared links. Its results at
+stations with few links on day 130 carry that limit; the list keeps them as the rule finds them. (2) Five entries of
+the rule's list rest on a third run that holds the link on the other integer too briefly for a 30-minute mean (no z);
+the rule, as written in `a2_item1.py` and `a2_addendum.py`, counts that as flat.
