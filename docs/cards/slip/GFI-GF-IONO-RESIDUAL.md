@@ -324,3 +324,100 @@ In one sentence: the joint test removes about 80 % of the present trigger's fals
 ionosphere and detects every slip pair better, except (1,1) on the one link per station that has no ionosphere-free
 witness. There the geometry-free check at 30 s cannot tell a (k, k) slip from the ionosphere, and only 1 s data or a
 witness on that link would.
+
+---
+
+## 2026-12-01 (later): stage 2 ordered; bar b3c and the false-trip level registered before any stage 2 run
+
+**The managing session's rulings** (`local_b007c645`, after reading stage 1):
+
+1. Build the joint test D behind one key, off by default. Bar b3 stays as written and is reported missed by the
+   letter: the managing session set it in a shape the data cannot meet, because one day's binomial interval is
+   tighter than the day-to-day spread of the quiet hours. Bar b3c is registered beside it (below).
+2. The false-trip level is one parameter with its source stated: 1 per 1,000 link-epochs, measured on day 144's clean
+   data. The E26 row runs at that level. The stage 1 operating curve at 0.3 and 3 per 1,000 stands beside it in the
+   owner's table. No other number is chosen by hand.
+3. No second threshold for the reference satellite. Its residual's failure is explained first (below). A sample that
+   leans on no single satellite is proposed with its bar and built only on the managing session's word.
+
+**The key.** `network.cycle_slip.gf_arc_jump_joint_bar`, default 0 (off: the present trigger, byte-identical); ledger
+UNVALIDATED. A value above 0 is the bar on the joint statistic D and decides every flag in place of the 0.04 m floor
+and the multiplier 6. The E26 row runs at 34.8: the 0.999 quantile of D over day 144's clean background
+(55,545 link-epochs at the ten stations; `gates/gf_iono/s1_calib.csv`), that is 1 false trip per 1,000 link-epochs on
+that day. The bars at the other two levels, from the same calibration, are 0.3 per 1,000 and 3 per 1,000; their
+stage 1 operating points are quoted in the owner's table.
+
+**Bar b3c** (registered now, before any stage 2 run). The built test's false-trip rate in the burst hours, on links with
+an ionosphere-free sample, lies inside the spread of the quiet-hours rates of the same stations over the five E26
+days. At the bar 34.8, the detection of every planted pair on those links is not below the present trigger's. The
+reference satellite's links are reported apart, with no bar.
+
+- **Population.** GPS link-epochs of the five high-latitude stations with an IF-TD sample, leaving out:
+  - loss-of-lock epochs, and epochs at which MW or IF-TD flagged the link, each with 10 minutes a side;
+  - the first 20 epochs of an arc;
+  - card GFB's real clusters of day 146, with 10 minutes a side.
+- **Hours.** Quiet: days 143, 144, 145 and 147 hours 1 to 6, and day 146 hours 3 to 6. Burst: day 146 hours 1 and 2.
+- **The five quiet-hours values, by replay** of the E26 bases `_rap_rft_ctl_n14x_6`
+  (`gates/gf_iono/s9_b3c_ds.py`, `s9_b3c.csv`), false trips per 1,000:
+
+  | day | link-epochs | flags | per 1,000 (95 % interval) |
+  |---|---|---|---|
+  | 143 | 25,528 | 29 | 1.14 [0.79, 1.63] |
+  | 144 | 25,717 | 19 | 0.74 [0.47, 1.15] |
+  | 145 | 25,335 | 39 | 1.54 [1.13, 2.10] |
+  | 146, hours 3 to 6 | 17,954 | 8 | 0.45 [0.23, 0.88] |
+  | 147 | 25,625 | 57 | 2.22 [1.72, 2.88] |
+
+  Spread: 0.45 to 2.22 per 1,000. The replay predicts the burst at 0.79 [0.36, 1.73] (6 of 7,557), inside.
+- **Grading after the build.**
+  - The burst rate is read from the built network run of day 146: the joint form's flags (`network_events.csv`,
+    `T1_gf_jump` with the joint detail) on the population above.
+  - The five quiet values stay as registered here. The built run's own quiet rates are reported beside them.
+  - Detection is read by replaying the engine's statistic on the semi-synthetic set. The replay is the engine's test:
+    the runs check it flag by flag (match counted).
+
+**Why the reference residual of stage 1 (Dr) gave 2,393 false trips on the clean simulator.** The term it adds is
+empty, not wrong:
+- In the IF-TD driver (`src/core/network/slip/SlipQc.cpp`, the pooled loop), `dd` is the double difference of a
+  satellite against the station's chain reference, and `med` is the median of the pair's samples pooled across ALL
+  stations, not the station's.
+- On the reference satellite `dd` is 0, so `dd - med = -med`: a network-wide centre that carries nothing of that link.
+  Its standardized size has a median of 0.00 and a 99th percentile of 0.17, on the clean simulator and on day 146
+  alike (`if_slip.csv`, 42,421 and 38,824 reference rows), against 0.6 and 2.5 to 2.7 on the other links.
+- It is neither the receiver clock step (the between-satellite difference already cancels it) nor the reference's own
+  geometry or clock: those enter every other link of the station as `-x_ref` and are not in the network median.
+- What changed was the bar. Adding a zero-valued term on the reference links removed the population that set D's
+  upper tail on day 144 (in 67 to 82 % of D's flags the link had no IF sample). The 0.999 quantile then fell from 34.8
+  to -7.1: a bar below zero flags a line of sight even where "no slip" fits better than every slip. That calibration
+  does not carry over to the simulator, where it gave 2,393 flags.
+
+**A sample that leans on no single satellite (proposal, not built).**
+- Ds: `y_IF = dd - m_s`, with `m_s` the median over the station's own non-reference samples of the pair at the epoch
+  (at least 4). That is `x_i - median_j(x_j)` for every link, and `-m_s = x_ref - median_j(x_j)` on the reference.
+  Every link of the station gets a sample; a reference slip shows on the reference link itself, not spread over the
+  others.
+- Measured by replay (`s9_b3c_ds.py`, `s9_out.txt`):
+  - the reference links' false trips fall: burst 0.00 per 1,000 against D's 10.73; day 144 high latitude 3.50
+    against 13.40;
+  - the same bar collapse follows: the 0.999 quantile is -7.93 on day 144, and the other links' false trips rise
+    (day 146 quiet hours 2.86 against D's 0.42; burst 3.30 against 1.90).
+- With a witness on every link, D's tail above zero on clean data is thinner than 1 per 1,000, so a stated rate of
+  1e-3 forces a bar below the likelihood ratio's own decision point. The proposal and its bar are completed in the
+  stage 2 results (the quantile at a lower stated rate, or the decision point 0 where the quantile falls below it).
+  Not built without the managing session's word.
+
+**Why IF-TD has no sample at S30000SIM (simulator) and MBAR00UGA (field)** (told to card GFB's session in the shared
+notes).
+- Each is its run's clock-datum station: S30000SIM is the simulator's `clock_datum_station`, and MBAR00UGA the field
+  network's.
+- `ApplicationNetworkSetup.cpp:1214` builds the station's IF-TD detector only when
+  `config_.networkPhaseDatumPrioritized()` is set, or when the station is not the pivot.
+- `Knobs.cpp:407` treats the eq34 chain as a prioritized datum (`i_lo = 0`). Under eq34, with the prioritized flag
+  itself false (the GPS-only lineage), the datum station therefore runs with no IF-TD detector.
+- This is why IF-TD is silent on the S30000SIM ladder slips (card GFB) and on MBAR00UGA G13's step of day 147. On
+  those stations the joint test runs on the geometry-free and wide-lane terms alone.
+- Not changed by this card (outside its scope; a fix would move the reference lineage's output).
+
+**Baseline note for b5.** Since `agu3_re26c0lx` was run, the lineage has armed the sign release with no limit (card
+HLA3) and the eclipse model. Bar b5 is graded against `agu3_re26c0lx` as registered; the integration session measures
+the sum.
