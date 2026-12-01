@@ -5,7 +5,7 @@
 - **id:** GOR2
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Continuation of card GOR ([GOR_gps_only_reference_2026-11-30.md](GOR_gps_only_reference_2026-11-30.md), near the 60 KB bar), from its step 14 (2026-12-01). The managing session's decision in the author's absence: `network.ring_fix.max_decisions_per_epoch` 0 (no cap) in the GPS-only lineage only, through the manifest and the ledger. The 2026 days 143 to 147 become generated files `golden_field_gps_n<doy>_refound`, each equal to its E26 no-cap arm apart from run paths and threads, so the no-cap E26 runs are the armed lineage's baseline and nothing was rerun. Day 146's slow first two hours are a burst of geometry-free jumps at five high-latitude stations in its first 30 minutes. The unheld share of hours 3 to 6 (13 %) is mostly the window and persistence after new arcs and slip re-levels.
+- **summary:** Continuation of card GOR ([GOR_gps_only_reference_2026-11-30.md](GOR_gps_only_reference_2026-11-30.md), near the 60 KB bar), from its step 14 (2026-12-01). The managing session's decision in the author's absence: `network.ring_fix.max_decisions_per_epoch` 0 (no cap) in the GPS-only lineage only, through the manifest and the ledger. The 2026 days 143 to 147 become generated files `golden_field_gps_n<doy>_refound`, each equal to its E26 no-cap arm apart from run paths and threads, so the no-cap E26 runs are the armed lineage's baseline and nothing was rerun. Day 146's slow first two hours are a burst of geometry-free jumps at five high-latitude stations in its first 30 minutes. The unheld share of hours 3 to 6 (13 %) is mostly the window and persistence after new arcs and slip re-levels. Step 17 (2026-12-01): the run-start posture table reads no cap as armed in the GPS-only lineage (one loader line; products unchanged). Step 18: the only satellites the five networks leave out while stations track them are Earth-shadow passages (the deliberate eclipse exclusion, card OWD), about 150 satellite-minutes a day; nothing is withheld after admission.
 - **dates in the text:** 2026-12-01
 - **knobs / posture:** `network.ring_fix.max_decisions_per_epoch` 0 pinned in `golden_field_gps_refound` and `golden_sim_gps_refound`; ledger row amended (armed when 12, or 0 with GPS alone); five new manifest entries `golden_field_gps_n143_refound` to `golden_field_gps_n147_refound`. The GPS + Galileo reference files and every other lineage unchanged (cap 12).
 - **code:** branch `ref/gps-only-lineage-2026-11-30`, worktree `D:/GnssProcessorSupport/worktrees/gps_ref`; no source change.
@@ -111,3 +111,63 @@ The wide lane and the cap count for nothing measurable. The window and persisten
 ## 4. Proposed paragraph for `CLAUDE.md` (not applied; replaces the one proposed in card GOR)
 
 > **GPS-only lineage (cards GOR, GOR2; the author's depth-first roadmap, step 1).** `config/golden/golden_{field,sim}_gps_refound.json` are the reference files' generated output with `processing.active_systems` = [GPS] for the network and the built-in user and, since 2026-12-01, `network.ring_fix.max_decisions_per_epoch` 0 (no cap; the GPS + Galileo files keep 12). Every other key is unchanged (signals L1C/L2W, ring-fix pair G:L1C/L2W, 30 s); the Galileo entries left in the files are inert. The 2026 field days are generated files `golden_field_gps_n<doy>_refound.json` (days 143 to 147: the poster's 55 stations, the 17 test receivers held out, built-in user WTZZ00DEU). A field arm of this line is a copy of its day's file; a simulator arm, of the simulator file. **Evaluation standard E26** (the owner's ruling of 2026-11-30: 2026 data only, the network converged before the user is validated; `D:/GnssProcessorSupport/runs_gps/_tools/e26/README.md` and addendum 1): networks 6 h on the simulator and days 143 to 147, 4 threads, figures from hours 3 to 6, simulator truth over the whole run; the 17 receivers start cold at 03:00:00 for 3 h on the same run's products, 10 degree mask, fixing and never fixing, with GPS-only standard PPP as the outside reference. Baseline (exe `gnss_processor_int1123k.exe`; the branch tip `gnss_processor_gps1130.exe`, sha256[:16] 13b84b18074a10ef, reproduces it on the 2 h simulator arm): networks `runs_gps/_rap_e26c0_n<doy>` and `_rap_gps0cap0_s_6`, every epoch emitted, simulator 216,000 held link-epochs right and 0 wrong; GPS held share in hours 3 to 6 86.1 to 87.6 %. The 85 starts `_rap_agu3_re26c0l{x,f}_<doy>_<site>`: fixing 3.32 cm over minutes 60 to 180, 41.5 min to 10 cm, 61.0 min to 5 cm (64 of 85), 39 % of epochs fixed; never fixing 3.44 cm; GPS-only PPP 3.82 cm (the poster's GPS + Galileo set: 1.86 cm, 17.5 min, 36.5 min, 64 %). Hold check: 53,023 held, 29 epochs flagged at POHN00FSM on day 146 (not judged). About 0.4 s per epoch. The 2024 days are not used on this line (geomagnetic storm).
+
+## 5. Step 17: the run-start posture table reads the cap as the ledger does (2026-12-01)
+
+**The change** (one line, `src/core/config/GnssConfigNetworkPosture.cpp`, the row `network.ring_fix.max_decisions_per_epoch`): the armed test becomes `max_decisions_per_epoch == 12 || (gps_only && max_decisions_per_epoch == 0)`, the ledger's armed condition. `gps_only` is the regime flag the table already computes (one active system, GPS). The row is a log row of the run-start "Network POSTURE" block and enters no estimation.
+
+**Builds** (worktree, `scripts\wt_build.ps1`, under the queue):
+- Debug `gnss_tests` (with `gnss_core`): exit 0, 778 s from a clean tree.
+- Release `gnss_processor`: exit 0. Copy `gates\exe\x64-Release\gnss_processor_gps1201.exe`, sha256[:16] ecb9be576656119b.
+
+**Unit cases** (`gnss_tests --gtest_filter=*Config*:*RingFix*:*Posture*`): 541 cases in 158 suites; 515 passed, 26 skipped (the worktree has no fixture data, as recorded for worktrees), 0 failed. No unit case reads the private posture table.
+
+**Smoke, 10 epochs** on a copy of `golden_field_gps_n145_refound.json` (`runs_gps/_rap_smk1201_new` on gps1201 against `_rap_smk1201_old` on gps1130, the branch engine before the change): both exit 0 with 10 of 10 epochs. `scripts/nom_td_gate.py --whole --mask-time` (`_tools/out/gate_smk1201.txt`) finds:
+- products.txt identical (2,266 lines);
+- every trace CSV, the run manifest and the main_log set identical;
+- stdout one line shorter: the line "POSTURE OFF [SCOPED] network.ring_fix.max_decisions_per_epoch" is gone and the count line reads "SCOPED tier 68/70 armed" in place of 67/70. A sorted comparison shows every other stdout difference is a wall-clock timing.
+
+So the change is a log line only. Later GPS-only arms that want the cap to read armed run on gps1201. Their products equal those of gps1130 and `int1123k`, which the identity of card GOR R2 tied together.
+
+## 6. Step 18: the satellites the network leaves out of its products (2026-12-01, from the runs on disk)
+
+Reading: `runs_gps/_tools/absent_census.py`, `out/absent_census.txt`; the armed baseline networks `_rap_e26c0_n143` to `n147`. A span counts when a GPS satellite has no clock record (C) in the products at consecutive epochs while stations track it:
+- **withheld:** at least 3 stations have admitted rows for it in `network_slip_raw.csv` during the span, so the producer leaves it out after admission;
+- **eclipse:** no station has a row in the span while at least 3 do within 5 minutes on either side, and the satellite is inside Earth's cylindrical shadow at mid-span. The shadow test uses the day's CODE SP3 orbit and a low-precision Sun, so its edges are good to about a minute.
+
+Marks (the R line) are counted separately.
+
+**(a) G10 and G27, the user session's finding.** Both are dropped at the geometry stage by the eclipse rule. `src/core/model/ModelGeometry.cpp` drops a satellite in Earth's umbral shadow when `processing.exclude_eclipsing_satellites` is on, logging only at debug level. With no row from any station, no clock, code bias or phase bias is published, and the heartbeat reads "ok" with nothing withheld.
+
+| Day | G10 absent (UT, min) | G27 absent (UT, min) |
+|---|---|---|
+| 143 | 03:14:00 to 03:50:00, 36.5 | 04:39:30 to 05:18:00, 39.0 |
+| 144 | 03:13:00 to 03:46:00, 33.5 | 04:35:00 to 05:16:30, 42.0 |
+| 145 | 03:12:00 to 03:42:00, 30.5 | 04:30:30 to 05:15:00, 45.0 |
+| 146 | 03:11:30 to 03:37:30, 26.5 | 04:26:30 to 05:13:00, 47.0 |
+| 147 | 03:11:30 to 03:32:30, 21.5 | 04:22:30 to 05:11:00, 49.0 |
+
+Each span sits inside Earth's shadow at mid-span: G10 at 03:27 UT on day 145 is 5,248 km from the Earth–Sun axis on the night side, and outside the shadow at 03:00 and 04:00. G10's spans shorten and G27's lengthen day by day, as an eclipse season's shadow passages do. The receivers track through every span. The RINEX files of the three network stations that track the satellite before the span (PALM00ATA, LMMF00MTQ, POVE00BRA for G10; GAMB00PYF, PALM00ATA, LMMF00MTQ for G27) and SCRZ00BOL's own file hold L1C and L2W at every epoch of every span (for example 61 of 61 and 90 of 90 epochs on day 145).
+
+**(b) The census, every span in the 6 h.**
+
+| Day | eclipse spans (satellite: minutes) | satellite-minutes eclipse | withheld | marked (tracked by ≥ 3) |
+|---|---|---|---|---|
+| 143 | G05 1.0 (the first epoch), G08 27.0, G10 36.5, G23 30.5, G27 39.0 | 134.0 | 0 | 2.0 |
+| 144 | G08 31.5, G10 33.5, G23 27.0, G27 42.0, G29 20.5 | 154.5 | 0 | 2.0 |
+| 145 | G08 35.5, G10 30.5, G23 22.0, G27 45.0, G29 27.0 | 160.0 | 0 | 2.5 |
+| 146 | G08 39.0, G10 26.5, G23 16.0, G27 47.0, G29 32.5 | 161.0 | 0 | 2.5 |
+| 147 | G08 43.0, G10 21.5, G27 49.0, G29 36.5 | 150.0 | 0 | 2.0 |
+| pooled | | **759.5** | **0** | 11.0 |
+
+On these five days no GPS satellite tracked by at least 3 network stations is ever left out after admission: no coverage gap, withhold or QC exclusion removes a satellite from the products. Interrupted-satellite marks total 11 satellite-minutes. The only absences are Earth-shadow passages, about 150 satellite-minutes a day in the 6 h window: five satellites for 20 to 49 minutes each. G08's span runs to the end of the window.
+
+**(c) Deliberate or a gap.** The eclipse exclusion is **deliberate**: ledger row `processing.exclude_eclipsing_satellites`, verdict ARMED, card OWD (`docs/record/refound/OWD_owed_defects_2026-09-22.md`). The row says "Drops satellites in Earth's umbra at the geometry (nominal yaw only)", and the code comment gives the reason: "Yaw attitude during eclipse and post-shadow recovery is block-specific and not modelled here; without yaw input the antenna PCO/PCV and phase wind-up are unreliable". The noon turn is modelled for GPS IIF and IIR (card NTA, armed in the field files); the shadow crossing and the midnight turn are not. The **gap** is that missing model: an eclipse yaw law per GPS block (shadow crossing, post-shadow recovery) for the PCO and the wind-up. With it, about 150 satellite-minutes a day of tracked observations would return to the products and to every user, including near-zenith satellites such as G10 and G27 over SCRZ.
+
+**Ranking for a next network layer** (from this census and step 16):
+1. The arc wait (window and persistence after births, about 8 points of held share).
+2. Slip re-levels (about 2 points).
+3. The fraction bound (about 2 points).
+4. The eclipse yaw model (about 150 satellite-minutes a day absent from the products, about 1.3 % of the GPS satellite-minutes of the 6 h window at 31 satellites, but always at full tracking and including near-zenith satellites).
+
+Coverage, withholds and marks offer nothing measurable on these days.
