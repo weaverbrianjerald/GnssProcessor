@@ -9,7 +9,7 @@
 - **source:** package `user-resolver-split` of the day program of 2026-11-19 (`D:/GnssProcessorSupport/gates/day_program_2026-11-19/packages/user-resolver-split/`: `CHECKPOINT_1.md`, `CHECKPOINT_2.md`; tools and night-run notes in `D:/GnssProcessorSupport/gates/day_program_2026-11-19/results/user_resolver_split/`); the managing session's checks of 2026-11-19.
 - **filed:** 2026-11-21, after the fact, from the package named under source.
 
-**Outcome.** The first two steps of the split are in main and move no output: stages S1 and S9 of the user resolver are named functions, the unit suite of the resolver passes 325 of 325, and a fixing user replay equals its control in every file except paths, wall time and backlog lines. The remaining four steps and the reference-switching build are drafted and independently reviewed but not built; they wait for the user-side work of card UFQ, which owns `AmbiguityResolver.*` now, and resume on top of it.
+**Outcome.** The first two steps of the split are in main and move no output: stages S1 and S9 of the user resolver are named functions, the unit suite of the resolver passes 325 of 325, and a fixing user replay equals its control in every file except paths, wall time and backlog lines. The remaining four steps and the reference-switching build are drafted and independently reviewed but not built; they waited for the user-side work of card UFQ, which closed on 2026-11-21 ([UFQ](../../record/cards/user-ar/UFQ-USER-FIX-QUALITY.md)); they have not been restarted.
 
 ## Filing note (2026-11-21)
 
