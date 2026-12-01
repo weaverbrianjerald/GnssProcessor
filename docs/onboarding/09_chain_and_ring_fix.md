@@ -253,9 +253,9 @@ frozen numbers are constants of `include/network/ar/RingFix.hpp` (`kRingFixWindo
 
 ## Where to look next
 
-- Card CHA: [part 1](../refound/CHA_chain_audit_2026-11-18.md) (the map and the identities, at
-  `72b7b3b`), [part 2](../refound/CHA_chain_audit_2026-11-18_part2.md) (the rules, the defects P1
-  to P18, the plan), [part 3](../refound/CHA_chain_audit_2026-11-18_part3.md) (steps S8 to S10,
+- Card CHA: [part 1](../record/refound/CHA_chain_audit_2026-11-18.md) (the map and the identities, at
+  `72b7b3b`), [part 2](../record/refound/CHA_chain_audit_2026-11-18_part2.md) (the rules, the defects P1
+  to P18, the plan), [part 3](../record/refound/CHA_chain_audit_2026-11-18_part3.md) (steps S8 to S10,
   what survives an epoch).
 - Card NRF, the ring fix: [the first file](../refound/NRF_network_ring_fixing_2026-11-14.md) (the
   frozen rule), [part 4](../refound/NRF_network_ring_fixing_2026-11-14_part4.md) section 24.3

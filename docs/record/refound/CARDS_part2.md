@@ -234,3 +234,25 @@ verbatim on 2026-11-07 under the 60 KB bar. Entries are in pre-registration orde
 - [SCR](SCR_sat_clock_step_response_2026-10-26.md): superseded, 2026-10-26: builds card SCK decisions 1 and 3, default off; producer bars met, consumer bars missed. Superseded 2026-11-20 by SCW (the satellite clock step trip generation, armed) (the managing session's choice under the author's deferral, 2026-11-20).
 - [GRA](../cards/tooling/GRA_grader_audit_2026-11-18.md): closed, 2026-11-18: audit of the grading scripts behind card NRF; no verdict moved; plan steps G6 to G10 built and gated (part 3, 6393b45, in main), clean-checkout re-check passed. Closed 2026-11-20 (the managing session's choice under the author's deferral, 2026-11-20).
 - [UFQ](../cards/user-ar/UFQ-USER-FIX-QUALITY.md): closed, 2026-11-21: three changes to the user's integer fixing. Item 3 (a declared trace change) reports each search's ending, its ratio and the held census: integers held on 82 to 96 % of epochs. Item 2, the search over the not-yet-held ambiguities, KEEP_OFF: errors unchanged on four 24 h users, error after the first hour worse in 22 of the poster's 85 starts and better in 12. Item 1, the receiver's own phase factor on float satellites' rows, KEEP_OFF: the simulator's first fix 139 to 71 min, but wrong holds and an overconfident covariance on observed data.
+- [BNH](../cards/network-vehicle/BNH-BROADCAST-CLOCK-NO-HOLD.md): closed, 2026-12-01: under the chain posture the loader accepts the broadcast clock without the phase-bias hold (9141923, in main); readings I1 to I5 met.
+- [RSG](../cards/harness/RSG-RESUME-HOLD-GUARD.md): closed, 2026-12-01: a warm resume without its station memory under accumulated wind-up is refused whole (loader refusal, cold start or stop under require; 74777cb, in main); readings met.
+- [CHA](CHA_chain_audit_2026-11-18.md): superseded, 2026-12-01: replaced by card CAS (the audit of the chain and ring fix; refactor S1 to S12 in main).
+- [BRV](BRV_branch_since_main_review_2026-11-18.md): superseded, 2026-12-01: replaced by card CAS (the review of e5a7e44 to 7fb0737; repairs R1, R4, R9 in main).
+- [NSF](NSF_native_signal_family_2026-11-18.md): superseded, 2026-12-01: replaced by card CAS (design of the native Galileo phase family and the member code term; not built).
+- [P3L](P3L_level_at_link_end_2026-11-18.md): superseded, 2026-12-01: replaced by card CAS (the host at a released re-host; no build now).
+- [CGL](CGL_causal_group_delay_latch_2026-11-18.md): superseded, 2026-12-01: replaced by card CAS (the causal group-delay latch; not built).
+- [XRS](XRS_exact_resume_2026-11-19.md): superseded, 2026-12-01: replaced by card CAS (the exact resume; option A partly built under card WRS).
+- [CFG](CFG_asked_vs_in_effect_2026-11-18.md): superseded, 2026-12-01: replaced by card CFA (every configuration key, asked against in effect).
+- [CRT](CRT_run_start_table_2026-11-18.md): superseded, 2026-12-01: replaced by card CFA (run-start table and network loader split; design only).
+- [NSM](NSM_network_setup_phase_map_2026-11-18.md): superseded, 2026-12-01: replaced by card CFA (phase map of the network setup function; nothing built).
+- [HDR](HDR_header_fanout_2026-11-18.md): superseded, 2026-12-01: replaced by card CFA (include fan-out and split design; nothing built).
+- [CNN](CNN_counted_not_named_2026-11-18.md): superseded, 2026-12-01: replaced by card CFA (report lines that count without naming; rows 1, 2 and 4 built, 067027b).
+- [CRP](CRP_config_rulings_paper_2026-11-19.md): superseded, 2026-12-01: replaced by card CFA (decision paper for eleven configuration rulings).
+- [NCQ](NCQ_near_constant_quantities_2026-11-18.md): superseded, 2026-12-01: replaced by card NQA.
+- [CSC](CSC_correction_stream_contract_2026-11-18.md): superseded, 2026-12-01: replaced by card SCA.
+- [SDM](SDM_slip_detector_map_2026-11-18.md): superseded, 2026-12-01: replaced by card NQA.
+- [URE](URE_user_reaction_edges_2026-11-18.md): superseded, 2026-12-01: replaced by card SCA.
+- [UHT](UHT_user_hold_trace_2026-11-18.md): superseded, 2026-12-01: replaced by card SCA.
+- [SCW2](SCW2_satellite_code_level_watch_2026-11-18.md): superseded, 2026-12-01: replaced by card NQA.
+- [EVL](EVL_event_library_2026-11-18.md): superseded, 2026-12-01: replaced by card NQA.
+- [SRP](SRP_stream_rulings_paper_2026-11-19.md): superseded, 2026-12-01: replaced by card SCA.
