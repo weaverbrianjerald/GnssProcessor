@@ -4,7 +4,7 @@
 
 - **id:** ARNG
 - **topic:** user-ar
-- **status:** open
+- **status:** superseded
 - **summary:** Continuation of card ARNF (that file neared the 60 KB bar). Card ARNF holds the stream read without a user, the user bench against the network's whole numbers, the sweep of the user's fixing settings, the users started after the stream has settled, and the re-grades of the builder's remedy at re-hosts. This card takes the user replays on the builder's stream that declares its steps and flags settled signals: a user that starts with the network and waits for the flag, against the user started late.
 - **dates:** 2026-11-15 (opened as the continuation, with the pre-registration of section 2); 2026-11-16 (sections 3 to 8: the results, the stream read, the settled-part test and its results); 2026-11-16 (sections 9 to 12: the replays on the builder's own stream on two days, the flag rules at the user, the untied GPS signal and its two remedies)
 - **knobs / posture:** none new here. The builder's keys `network.disc_step_class_pairs` and `network.ring_fix.settled_flags` (both UNVALIDATED on its branch); the user's `network.require_signal_integer_for_ar` (default off) and `estimation.ambiguity_resolution.enable_partial_ar` false.
@@ -12,7 +12,7 @@
 - **run dirs:** `D:\GnssProcessorSupport\runs_nom\_rap_f11_n144`, `_rap_o10_n144` (the builder's streams) and `_rap_nw_obs{nA11,nB11,nC10,nD11,nE11}_144_*`, `_rap_nw_{obs,fxb}f11_144_*` (the user replays); outputs under `D:\GnssProcessorSupport\presentation\agu26\fixing_control\grades_arnd\f11\`. Section 8: the streams `_rap_f12_n144`, `_rap_f12c_n144` (the builder) and their settled-part copies `_rap_f12s_n144`, `_rap_f12cs_n144`; user replays `_rap_nw_obs{nA12,nD12,nSDf,nSDx,nSBf,nSBx,nG1f,nG1x,nG2f,nG2x,nB2f,nB2x,nCDf,nCDx,nCBf,nCBx}_144_*`, `_rap_nw_{obs,fxb}f12s_144_*`; outputs under `grades_arnd\f12\`. Sections 9 to 12: the builder's streams `_rap_u12_n144`, `_rap_u12_n145`; copies `_rap_f12{cs,Ls,LCs}_n14x`, `_rap_u12x_n14x`, `_rap_f12Lx_n14x`; user replays `_rap_nw_obs{nU,nC,nL,nM}{Df,Dx,Bf,Bx}_{144,145}_*`, `_rap_nw_obs{nV,nW,nP}{Bf,Bx}_{144,145}_*`, `_rap_nw_{obs,fxb}{u12,u12x,u12p}_{144,145}_*`; outputs under `grades_arnd\{u12,rules,ext,prio}\`.
 - **source:** card [ARNF](ARNF-USERS-ON-THE-HELD-STREAM.md), sections 17 and 20; card NRF part 6 sections 47 and 49 on the builder's branch `irdu/user-integers`
 
-**Outcome.** Open; the results of sections 10 and 12 are in card [ARNH](ARNH-USERS-UNDER-THE-FLAG-RULES.md). On the builder's own stream the users equal the emulation on DOY 144 (0.0 mm): fixing on both
+**Outcome.** Superseded 2026-12-01 by card [ARNS](../../../cards/user-ar/ARNS-USERS-ON-THE-NETWORK-INTEGER-STREAM.md) (the series ARNF to ARNJ, consolidated). Open; the results of sections 10 and 12 are in card [ARNH](ARNH-USERS-UNDER-THE-FLAG-RULES.md). On the builder's own stream the users equal the emulation on DOY 144 (0.0 mm): fixing on both
 systems gives 23, 15, 11 and 10 mm in hours 3 to 6. DOY 145 fails the adoption bars for two traced reasons. A GPS
 signal of no held family (L1W, 11 of the 28 receivers, all of which also track L1C) is carried on a level that
 drifts; and under rule B every Galileo ambiguity restarts at hour 2.5, after which one receiver holds wrongly.
@@ -718,3 +718,7 @@ the same receivers and day).
 no held family. If P passes, the settings of the fixing users include the tied pair first, and the builder is ordered
 to run the network itself with L1C before L1W (all 28 receivers in the GPS family: one knob on the chain posture,
 both days). The first hold on an unconverged solution (11.6) is read again on the results of section 10.
+
+## 2026-12-01: superseded
+
+Superseded by card [ARNS](../../../cards/user-ar/ARNS-USERS-ON-THE-NETWORK-INTEGER-STREAM.md), the consolidated card of the series ARNF to ARNJ (users on the network's integer stream) (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card ARNS carries this card's findings, what was built from it and its open items; the text above stays as written.

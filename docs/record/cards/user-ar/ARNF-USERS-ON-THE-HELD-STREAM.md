@@ -4,15 +4,15 @@
 
 - **id:** ARNF
 - **topic:** user-ar
-- **status:** open
+- **status:** superseded
 - **summary:** Continuation of card ARNE (that file neared the 60 KB bar). Card ARNE holds the holding runs on observed data (stage O2), the vetting of the bad-epoch response (stage E1) and the re-grade of the formal-sigma pairs. This card takes the results from the afternoon of 2026-11-15 on: the user replays on the streams made with the response, a read of the stream itself that needs no user, the replays of users restricted to the held family, the re-grade of the second day (DOY 145) and the vetting of the builder's orders 1 and 2.
 - **dates:** 2026-11-15 (opened as the continuation)
 - **knobs / posture:** none new here. The builder's keys `network.ring_fix.*`, `network.amb_float_drop_jump_k`, `network.amb_float_drop_gap_cover` and `network.zwd_event_inflate_m` live on its branch (the last two RECOMMEND_SCOPED there since commit fb4139c).
 - **code:** none. New analysis tools: `stream_stab.py`, `stream_jumps.py`, `o2_audit_mode.py`, `nw_offsets_time.py`, `users_hourly.py`, `users_gal_only.py`.
 - **run dirs:** `D:\GnssProcessorSupport\runs_nom\_rap_o2*_n144*`, `_rap_o5*_n145*` (the builder's network runs) and `_rap_nw_{obs,fxb}*_144_*` (the user replays of this session); tools and grade outputs under `D:\GnssProcessorSupport\presentation\agu26\fixing_control\` (`tools\`, `grades_arnd\o2\`, `grades_arnd\o5\`).
-- **source:** card [ARNE](../../record/cards/user-ar/ARNE-NETWORK-INTEGER-FIXING-CONTINUED.md), in particular its sections 4.1 and 6; cards NRF (part 5) and BER on the builder's branch `irdu/user-integers`
+- **source:** card [ARNE](ARNE-NETWORK-INTEGER-FIXING-CONTINUED.md), in particular its sections 4.1 and 6; cards NRF (part 5) and BER on the builder's branch `irdu/user-integers`
 
-**Outcome.** Open; continued in card [ARNG](ARNG-USERS-ON-THE-DECLARED-STREAM.md) (the user replays on the stream that declares its steps and flags settled signals). With network integer fixing at the formal sigma and the bad-epoch response, the stream of the
+**Outcome.** Superseded 2026-12-01 by card [ARNS](../../../cards/user-ar/ARNS-USERS-ON-THE-NETWORK-INTEGER-STREAM.md) (the series ARNF to ARNJ, consolidated). Open; continued in card [ARNG](ARNG-USERS-ON-THE-DECLARED-STREAM.md) (the user replays on the stream that declares its steps and flags settled signals). With network integer fixing at the formal sigma and the bad-epoch response, the stream of the
 held family (Galileo L1X/L5X) takes no fractional and no whole-cycle step from hour 1 on, at any depth, and users
 restricted to that family read the between-satellite N_1 flat with depth (0.11) and stand at 3 to 4 cm. The families
 not held step by about one narrow-lane cycle up to 18 times per satellite-hour with no discontinuity signal: that,
@@ -772,3 +772,7 @@ chain.
 
 The user replays on `_rap_f11_n144` (users started with the network, waiting for the settled flag) are recorded in
 the continuation of this note, card ARNG.
+
+## 2026-12-01: superseded
+
+Superseded by card [ARNS](../../../cards/user-ar/ARNS-USERS-ON-THE-NETWORK-INTEGER-STREAM.md), the consolidated card of the series ARNF to ARNJ (users on the network's integer stream) (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card ARNS carries this card's findings, what was built from it and its open items; the text above stays as written.

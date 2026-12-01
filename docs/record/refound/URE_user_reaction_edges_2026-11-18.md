@@ -4,11 +4,11 @@
 
 - **id:** URE
 - **topic:** consumer
-- **status:** open
+- **status:** superseded
 - **summary:** A table of the 28 user-engine reactions to correction-stream events, each with its trigger, key, state touched, both edges, bound and test; the S-record tokens traced from writer to parser to reader; gaps ranked by user harm; nineteen default-off fix steps and a test list for plan package 16. The generation change is the least instrumented event (a warn line, no counter, no engine test, partial scope), and under defaults AR eligibility follows the BIA file, not the stream. Integers enter the user filter at every ar_mode other than 0, and the users of the 2026-11-18 runs resolve and hold integers (ar_mode 1), so the integer gaps concern users in use, not only a future configuration (corrections, item 2).
 - **source:** plan package 8 of the post-reset program 2026-11-18, "User-side reactions as events at both edges"; commits read: `7fb0737` (branch chain/audit) for network code and the S-record writer, main `5ddc422` for user-engine code. Written by an agent team in the night of 2026-11-18 and checked against the code by an independent agent; the corrections are the last section.
 
-**Outcome.** The tables list 28 user-engine reactions to correction-stream events. The phase-bias hold refloat, the freshness flip and the ephemeris jump carry counters, identities and engine tests at both edges; the generation change has a warn line, no counter, no engine test and partial scope. Under defaults, AR eligibility follows the BIA file, not the stream; code-bias discontinuities, flips and declared level steps leave held integers in place; an undecided ephemeris change is unanswered; a standalone user applies biases of any age. The reference configuration (ar_mode 0) leaves the integer gaps latent, but the users of the 2026-11-18 runs resolve integers (ar_mode 1) and are exposed to G2, G3, G7 and part of G13. Nineteen fix steps are proposed.
+**Outcome.** Superseded 2026-12-01 by card [SCA](../../refound/SCA_stream_audit_set_2026-12-01.md) (the correction-stream and user-reaction audit set, consolidated). The tables list 28 user-engine reactions to correction-stream events. The phase-bias hold refloat, the freshness flip and the ephemeris jump carry counters, identities and engine tests at both edges; the generation change has a warn line, no counter, no engine test and partial scope. Under defaults, AR eligibility follows the BIA file, not the stream; code-bias discontinuities, flips and declared level steps leave held integers in place; an undecided ephemeris change is unanswered; a standalone user applies biases of any age. The reference configuration (ar_mode 0) leaves the integer gaps latent, but the users of the 2026-11-18 runs resolve integers (ar_mode 1) and are exposed to G2, G3, G7 and part of G13. Nineteen fix steps are proposed.
 
 **Read at.** User-engine code on main `5ddc422` (C:/GnssProcessor). Network code and the
 S-record writer on `7fb0737` (D:/GnssProcessorSupport/worktrees/read_7fb0737). Unmarked paths are
@@ -436,3 +436,7 @@ The keyed behaviour of F12 (a 1->0 integer-flag edge resets the ambiguity) also 
 - Whether `network.estimate_sat_code_bias` maps to the member tested at `GnssConfigLoadNetwork.cpp:3866`.
 - Line numbers of rows A1 to A7, B1, B3, B4, C1, C3 to C8, and the test list of section 5.
 - Release behaviour of held pairs at `hold_release_cyc 0.25` after a code step: "held until the arc ends" in G3 may be too strong for these users.
+
+## 2026-12-01: superseded
+
+Superseded by card [SCA](../../refound/SCA_stream_audit_set_2026-12-01.md), the consolidated card of the correction-stream and user-reaction audit set of 2026-11-18 (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card SCA carries this card's findings, what was built from it and its open items; the text above stays as written.

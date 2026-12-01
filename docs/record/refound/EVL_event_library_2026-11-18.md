@@ -4,11 +4,11 @@
 
 - **id:** EVL
 - **topic:** sim-bed
-- **status:** open
+- **status:** superseded
 - **summary:** Eight injected events are pre-registered as configuration files against one simulator control and one ring-fixing control: a satellite clock step, a non-dispersive satellite code step, a broadcast group-delay change (a check of the run-start latch only), two station outages, one satellite losing band 2 at the network, a 1 ms receiver clock jump and a one-cycle slip on a held link; no run made, ten 2 h runs listed. Several expected responses (events 2 to 5), the prior of event 1 and the smoke rule are corrected in the last section, and no event may run before those corrections are worked into the pre-registrations. The configuration files stay outside git, in `D:/GnssProcessorSupport/gates/post_reset_program_2026-11-18/results/EVL_event_library_2026-11-18_parts/_scratch/`, until the author approves the event list and the expected responses are corrected.
 - **source:** plan package 23 of the post-reset program 2026-11-18, "A library of injected events" (pre-registrations; no run made); commits read: `7fb0737` (branch chain/audit) for network code, configurations and the record, main `5ddc422` for user-engine code (not traced). Written by an agent team in the night of 2026-11-18 and checked against the code by an independent agent; the corrections are the last section.
 
-**Outcome.** The in-engine injector (`network.inject`) can inject seven of the eight events on the simulator bed, each as one change against a 2 h control from 00:30:15; the broadcast group-delay change acts through a modified navigation file and checks only the run-start latch, which holds one value per satellite per run. The satellite clock step has a full chain of detector, response site, counters and trace rows and passes on record. The station outages and the receiver clock jump fail on record in resumed runs; fresh runs separate the resume seam. The satellite code step meets no detector and no mark (inferred): the time-linked ionosphere-free pin opposes it with no release. A mid-run group-delay step, a dispersive code step, a pin-pair re-election and a receiver time-tag jump cannot be injected.
+**Outcome.** Superseded 2026-12-01 by card [NQA](../../refound/NQA_near_constant_detector_set_2026-12-01.md) (the near-constant quantities, detectors and events audit set, consolidated). The in-engine injector (`network.inject`) can inject seven of the eight events on the simulator bed, each as one change against a 2 h control from 00:30:15; the broadcast group-delay change acts through a modified navigation file and checks only the run-start latch, which holds one value per satellite per run. The satellite clock step has a full chain of detector, response site, counters and trace rows and passes on record. The station outages and the receiver clock jump fail on record in resumed runs; fresh runs separate the resume seam. The satellite code step meets no detector and no mark (inferred): the time-linked ionosphere-free pin opposes it with no release. A mid-run group-delay step, a dispersive code step, a pin-pair re-election and a receiver time-tag jump cannot be injected.
 
 Read at: network code, configurations and the record on tree 7fb0737 (D:/GnssProcessorSupport/worktrees/read_7fb0737); user-engine code on main 5ddc422 (C:/GnssProcessor), not traced for this package. Fixture: C:/GnssProcessor/runs/simnet60_quiet_col_24h. Line numbers below are tree 7fb0737 unless stated.
 
@@ -373,3 +373,7 @@ Decisions put to the author, after correction:
 - Whether the L5Q slips fire (item 11).
 
 The full errata is at `D:/GnssProcessorSupport/gates/post_reset_program_2026-11-18/results/_critical_read/EVL_errata.md`.
+
+## 2026-12-01: superseded
+
+Superseded by card [NQA](../../refound/NQA_near_constant_detector_set_2026-12-01.md), the consolidated card of the near-constant quantities, detectors and events audit set of 2026-11-18 (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card NQA carries this card's findings, what was built from it and its open items; the text above stays as written.

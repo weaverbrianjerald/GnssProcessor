@@ -4,7 +4,7 @@
 
 - **id:** ARNJ
 - **topic:** user-ar
-- **status:** open
+- **status:** superseded
 - **summary:** The adopted chain configuration (card ARNH section 11) was graded at the user on the first six hours of two days. This card holds the users of one full day, DOY 146 of 2026, on the builder's 24-hour network run: users that start with the network and run 24 hours, and users that join the running network every two hours. Pre-registered runs and bars; results appended below.
 - **dates:** 2026-11-16 (opened; sections 1 to 3); 2026-11-17 (sections 6 and 7)
 - **knobs / posture:** the fixing and float users of card ARNH section 9 (GPS band 1 on L1C, partial fixing off, the wide-lane branch check, ratio 5); `estimation.cycle_slip.lli_slip_mask` as decided by card ARNI section 5; `processing.exact_epoch_time` absent (the stream carries the rounded epoch times).
@@ -12,7 +12,7 @@
 - **run dirs:** `D:\GnssProcessorSupport\runs_nom\_rap_nw_obsa24{f,x}_146_*`, `_rap_nw_obsj{02..20}{f,x}_146_*`; the builder's streams `_rap_d24_n146` and `_rap_d24r_n146`; outputs under `D:\GnssProcessorSupport\presentation\agu26\fixing_control\grades_arnd\d146\`.
 - **source:** card [ARNH](ARNH-USERS-UNDER-THE-FLAG-RULES.md) sections 11 and 16; card [ARNI](ARNI-EXACT-EPOCH-TIME-AT-THE-USER.md); card NRF on the builder's branch `irdu/user-integers`
 
-**Outcome.** Open. On two whole days (DOY 146 and 147) the users of the chain stream keep their accuracy for 24
+**Outcome.** Superseded 2026-12-01 by card [ARNS](../../../cards/user-ar/ARNS-USERS-ON-THE-NETWORK-INTEGER-STREAM.md) (the series ARNF to ARNJ, consolidated). Open. On two whole days (DOY 146 and 147) the users of the chain stream keep their accuracy for 24
 hours (section 6): the 28 network receivers at 15 and 10 mm in hour 3 and at 4 to 9 mm from hour 6, fixing ahead
 of float in every hour, the 11 receivers outside under 16 mm from hour 3, and no hold wrong by the float check
 in 1.24 million held pair-epochs. Two bars fail: the Galileo reference satellite changes too often at the
@@ -240,3 +240,7 @@ family's network of 27 receivers, not the satellite. The offset series is also a
 against a disjoint set of receivers (E30). Handed to the builder: a rerun of this read, the pieces of the L1C/L5Q
 family's held network by hour, and the design of one Galileo network per band, in which the wide-lane offsets
 (code level, up to 0.2 cycle per satellite) need a term of their own. Not built; the author decides.
+
+## 2026-12-01: superseded
+
+Superseded by card [ARNS](../../../cards/user-ar/ARNS-USERS-ON-THE-NETWORK-INTEGER-STREAM.md), the consolidated card of the series ARNF to ARNJ (users on the network's integer stream) (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card ARNS carries this card's findings, what was built from it and its open items; the text above stays as written.

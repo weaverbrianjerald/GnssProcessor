@@ -248,3 +248,11 @@ verbatim on 2026-11-07 under the 60 KB bar. Entries are in pre-registration orde
 - [HDR](HDR_header_fanout_2026-11-18.md): superseded, 2026-12-01: replaced by card CFA (include fan-out and split design; nothing built).
 - [CNN](CNN_counted_not_named_2026-11-18.md): superseded, 2026-12-01: replaced by card CFA (report lines that count without naming; rows 1, 2 and 4 built, 067027b).
 - [CRP](CRP_config_rulings_paper_2026-11-19.md): superseded, 2026-12-01: replaced by card CFA (decision paper for eleven configuration rulings).
+- [NCQ](NCQ_near_constant_quantities_2026-11-18.md): superseded, 2026-12-01: replaced by card NQA.
+- [CSC](CSC_correction_stream_contract_2026-11-18.md): superseded, 2026-12-01: replaced by card SCA.
+- [SDM](SDM_slip_detector_map_2026-11-18.md): superseded, 2026-12-01: replaced by card NQA.
+- [URE](URE_user_reaction_edges_2026-11-18.md): superseded, 2026-12-01: replaced by card SCA.
+- [UHT](UHT_user_hold_trace_2026-11-18.md): superseded, 2026-12-01: replaced by card SCA.
+- [SCW2](SCW2_satellite_code_level_watch_2026-11-18.md): superseded, 2026-12-01: replaced by card NQA.
+- [EVL](EVL_event_library_2026-11-18.md): superseded, 2026-12-01: replaced by card NQA.
+- [SRP](SRP_stream_rulings_paper_2026-11-19.md): superseded, 2026-12-01: replaced by card SCA.

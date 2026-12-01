@@ -4,11 +4,11 @@
 
 - **id:** NCQ
 - **topic:** network-vehicle
-- **status:** open
+- **status:** superseded
 - **summary:** One table of every near-constant quantity of the network engine (satellite clock, code and phase biases, pins, latches, receiver biases, wet delay, ambiguities) with its stiffness, what moves its truth, the wired response, its unit test and whether the adopted integer-fixing configuration arms it, followed by the empty and untested cells ranked by risk, the valve table of `docs/SPEC_prefit_census_observability.md` section 13 re-dated to 2026-11-18, the kinds of truth movement no detector acts on, fourteen response tests that need no engine run, a plan in eight steps and seven decisions. The check against the code confirmed the table and the ranking; it found an overstated Outcome and seven wrong cells (one test file, two counts, one arithmetic, one conditional statement given as general, two test-coverage cells), corrected in the last section. Nothing in the code was changed.
 - **source:** plan package 2 of the post-reset program (2026-11-18), "Near-constant quantities: stiffness, what moves the truth, response, test"; network code read at 7fb0737 (branch `chain/audit`, frozen checkout `D:/GnssProcessorSupport/worktrees/read_7fb0737`), user-engine code at main 5ddc422. Written by an agent team in the night of 2026-11-18 and checked against the code by an independent agent; the corrections are the last section.
 
-**Outcome.** Of the satellite-side near-constant quantities, only the satellite clock has a test of its carried value against the data with a loosening response and a recouple; on the receiver side, the armed RAIM prior channel resets a flagged receiver code-bias carry and the ring-fix monitor releases a held integer. The satellite code and phase biases, the receiver phase bias of the integer-fixing configuration and the receiver code-bias companions hold stiff priors whose responses are unarmed or trip only above 0.5 m to 5 m. No detector acts on a slow ramp or a constant per-link code offset. The plan leads with a per-satellite carry-consistency test.
+**Outcome.** Superseded 2026-12-01 by card [NQA](../../refound/NQA_near_constant_detector_set_2026-12-01.md) (the near-constant quantities, detectors and events audit set, consolidated). Of the satellite-side near-constant quantities, only the satellite clock has a test of its carried value against the data with a loosening response and a recouple; on the receiver side, the armed RAIM prior channel resets a flagged receiver code-bias carry and the ring-fix monitor releases a held integer. The satellite code and phase biases, the receiver phase bias of the integer-fixing configuration and the receiver code-bias companions hold stiff priors whose responses are unarmed or trip only above 0.5 m to 5 m. No detector acts on a slow ramp or a constant per-link code offset. The plan leads with a per-satellite carry-consistency test.
 
 Read at commit **7fb0737** (worktree, network code, cited "wt:"). One user-engine finding is cited from the main checkout at 5ddc422 ("main:"). Nothing was built, run or edited.
 
@@ -256,3 +256,7 @@ The check cited slightly different ranges for some confirmed claims (for example
 - The remaining section 4 additions (anchor level hold, second-band admission, near-null guard).
 - The section 5 thresholds other than the clock and gross line-of-sight bars.
 - The first-stage parts beyond the R6 and eclipse cells.
+
+## 2026-12-01: superseded
+
+Superseded by card [NQA](../../refound/NQA_near_constant_detector_set_2026-12-01.md), the consolidated card of the near-constant quantities, detectors and events audit set of 2026-11-18 (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card NQA carries this card's findings, what was built from it and its open items; the text above stays as written.

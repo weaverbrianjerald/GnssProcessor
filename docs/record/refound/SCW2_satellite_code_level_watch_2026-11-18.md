@@ -4,11 +4,11 @@
 
 - **id:** SCW2
 - **topic:** code-bias
-- **status:** open
+- **status:** superseded
 - **summary:** Design of a default-off watch on the level of one satellite's code column: a signed 2 h mean of pooled code residuals per (satellite, signal), normalised by the spread measured across columns, a pooled raw Melbourne-Wubbena step as confirmation, and a bounded, declared response split by column type. At the adopted threshold of 4.5 and under correlated code multipath, the 2 h detectable step is at least about 23 cm at 10 stations and 13 cm at 30 (lower bounds), and the confirmation step rarely reaches its bar, so a true step would seldom be classified as one (corrections, items 1 and 6). The monitor comes first; the response is built only if an inventory of free columns, the reference configuration included, shows a wandering column.
 - **source:** plan package 20 of the post-reset program 2026-11-18, "Watch on a satellite code column's level"; commits read: `7fb0737` (branch chain/audit) for network code, configurations and the record, main `5ddc422` for user-engine code. Written by an agent team in the night of 2026-11-18 and checked against the code by an independent agent; the corrections are the last section.
 
-**Outcome.** No armed statistic sees a 15 cm step of one satellite's code column, and none acts on it. The usable statistic is new: a signed 2 h mean of the satellite's pooled code residuals, normalised by the spread measured across satellites. At the 4.5 threshold under 5 min code multipath, the 2 h detectable step is at least 23 cm at 10 stations and 13 cm at 30 (7 and 4 cm white), lower bounds. The pooled Melbourne-Wubbena confirmation rarely reaches its bar under the same multipath. The response is bounded, never touches integers, and waits on an inventory of free columns.
+**Outcome.** Superseded 2026-12-01 by card [NQA](../../refound/NQA_near_constant_detector_set_2026-12-01.md) (the near-constant quantities, detectors and events audit set, consolidated). No armed statistic sees a 15 cm step of one satellite's code column, and none acts on it. The usable statistic is new: a signed 2 h mean of the satellite's pooled code residuals, normalised by the spread measured across satellites. At the 4.5 threshold under 5 min code multipath, the 2 h detectable step is at least 23 cm at 10 stations and 13 cm at 30 (7 and 4 cm white), lower bounds. The pooled Melbourne-Wubbena confirmation rarely reaches its bar under the same multipath. The response is bounded, never touches integers, and waits on an inventory of free columns.
 
 Read at: network code, configurations and the record at commit 7fb0737 (D:/GnssProcessorSupport/worktrees/read_7fb0737); user-engine slip code at main 5ddc422 (C:/GnssProcessor). Abbreviations: RC = config/golden/golden_field_refound.json, RS = config/golden/golden_sim_refound.json (both 7fb0737). Line citations are to 7fb0737 unless "main" is named. No build, run or test was made for this document.
 
@@ -359,3 +359,7 @@ The decisions put to the author, after correction:
 - The signal-integrity count, the redundancy and congruence screens and the MDB report as possible witnesses (their banners read measure-only).
 - Whether the simulator fixture carries C1W at 10 or more stations; the free columns of the integer-fixing configuration.
 - The Monte Carlo time-to-detect values were compared with `out.txt`, not rerun.
+
+## 2026-12-01: superseded
+
+Superseded by card [NQA](../../refound/NQA_near_constant_detector_set_2026-12-01.md), the consolidated card of the near-constant quantities, detectors and events audit set of 2026-11-18 (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card NQA carries this card's findings, what was built from it and its open items; the text above stays as written.

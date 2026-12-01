@@ -4,11 +4,11 @@
 
 - **id:** SDM
 - **topic:** slip
-- **status:** open
+- **status:** superseded
 - **summary:** A map of the slip detectors by receiver tracking type and signal pair, at the network and at the real-time user: how each pair is chosen, what each flag frees, the blind spots with the record's cases, and every way a held integer pair can go unwatched or unacted (E1 to E7 at the network, U1 to U5 at the user). At the network no gap, MW or IF-TD verdict on the held pair is an input of the ring fix's release, and LLI bits other than bit 0 blind the network MW. A held-pair row read directly by the release, behind one default-off key, is proposed; the check against the code found five statements wrong and three unconfirmed (last section), none of which overturns the central finding.
 - **source:** plan package 7 (which slip detector watches which signal pair, network and user); read only, nothing changed; network code and record read at 7fb0737 (frozen checkout D:/GnssProcessorSupport/worktrees/read_7fb0737, branch chain/audit), user-engine code at main 5ddc422 (C:/GnssProcessor). Written by an agent team in the night of 2026-11-18 and checked against the code by an independent agent; the corrections are the last section.
 
-**Outcome.** At the network, "a held pair is always watched" is false, and a watched pair can be judged and still kept. The only slip input of the ring fix's release is the free-epoch latch, written when the slip layer finds a carry to protect and matched on exact signal strings; the release also fires on a missing, created or freed carry, the monitor, a root change and an absence beyond 900 s, but never reads a gap, MW or IF-TD verdict on the held pair. At the user the statement nearly holds; the blind case is a slip equal on both bands. Proposed: one held-pair row read directly by the release, behind one default-off key.
+**Outcome.** Superseded 2026-12-01 by card [NQA](../../refound/NQA_near_constant_detector_set_2026-12-01.md) (the near-constant quantities, detectors and events audit set, consolidated). At the network, "a held pair is always watched" is false, and a watched pair can be judged and still kept. The only slip input of the ring fix's release is the free-epoch latch, written when the slip layer finds a carry to protect and matched on exact signal strings; the release also fires on a missing, created or freed carry, the monitor, a root change and an absence beyond 900 s, but never reads a gap, MW or IF-TD verdict on the held pair. At the user the statement nearly holds; the blind case is a slip equal on both bands. Proposed: one held-pair row read directly by the release, behind one default-off key.
 
 Read at worktree commit 7fb0737 (network) and main commit 5ddc422 (user engine). Tree tags in citations:
 **W** = the worktree, **M** = the main checkout. The files `src/core/slip/MwSlipDetector*.cpp` and
@@ -328,3 +328,7 @@ The substance holds at each:
 - Decision 4: the need for a new network-only key (see What stands).
 - U1: "the sub-cycle floor keeping residuals below 0.25 lambda" is overstated: a whole-cycle slip on an uncombined row is 1 lambda, above the floor (M GnssConfigLoad.cpp:1625-1626); how much the ionosphere and clock states absorb was not settled.
 - Not read by the check: the record cases' counts (302 MW flags, 159 to 259 dropped events) and the ULAB00MNG E14 details; the CommonBandScope.cpp citations; the GapResumeCensus header; the RinexParser renaming of LLI keys; the GRAPHIC and EWL pair rules; the AR mode 1 against mode 3 lines; the SSR bias path to `GnssCorrections` (U4); the RealTimeEngineSsrBreaks.cpp lines; the BeiDou rows; the gap tiers' qualify gates.
+
+## 2026-12-01: superseded
+
+Superseded by card [NQA](../../refound/NQA_near_constant_detector_set_2026-12-01.md), the consolidated card of the near-constant quantities, detectors and events audit set of 2026-11-18 (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card NQA carries this card's findings, what was built from it and its open items; the text above stays as written.

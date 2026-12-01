@@ -4,11 +4,11 @@
 
 - **id:** UHT
 - **topic:** consumer
-- **status:** open
+- **status:** superseded
 - **summary:** Design of a default-off, per-decision trace of the user engine's integer fixing (reference election, wide-lane decision, narrow-lane search, hold memory, release, correction state), meant to explain the three short wrong holds of NRF section 118.1 (UTQI E18-E06 DOY 146, QUIN G10-G02 DOY 146, ASCG G20-G23 DOY 147). After the check against the code, the three leads stand (the hold under mode 1 is the `hold_variance` write-back, the hold check is skipped silently in at least five cases, the runner-up of the integer search is computed and discarded), while the key-off identity, the column count and the reuse of the observe trace's column names need revision before a build. Nothing is built; the runs it needs later are listed.
 - **source:** plan package 9 of the post-reset program (a design: a per-decision trace for user holds), from NRF section 118.1 (`NRF_network_ring_fixing_2026-11-14_part16.md`:124-142) and item (c) of section 123 (`NRF_network_ring_fixing_2026-11-14_part18.md`:34); commits read: 7fb0737 for network code and main 5ddc422 for user-engine code (the draft itself was read at 03dfcbc and cites 8ca1a20, whose AmbiguityResolver.cpp is byte-identical to main). Written by an agent team in the night of 2026-11-18 and checked against the code by an independent agent; the corrections are the last section.
 
-**Outcome.** The user fixing behind the three wrong holds is the code of 8ca1a20 (on main as 54e4f12), absent from the chain/audit branch, which has no held-pair memory, no float wide lane and no release; a build of that branch would not even run the wide-lane-constrained search. For these users the hold is a Joseph write-back inside `resolve` at `hold_variance`; `holdAmbiguities` does nothing under mode 1. Today's records leave five groups of decision inputs unrecorded, and the hold check is skipped silently in at least five cases. The proposed trace adds one CSV, keyed `estimation.ambiguity_resolution.trace_decisions`. It can name a reference change, a declared correction step and an early float; a missed slip and a wrong network integer are reachable only by joins.
+**Outcome.** Superseded 2026-12-01 by card [SCA](../../refound/SCA_stream_audit_set_2026-12-01.md) (the correction-stream and user-reaction audit set, consolidated). The user fixing behind the three wrong holds is the code of 8ca1a20 (on main as 54e4f12), absent from the chain/audit branch, which has no held-pair memory, no float wide lane and no release; a build of that branch would not even run the wide-lane-constrained search. For these users the hold is a Joseph write-back inside `resolve` at `hold_variance`; `holdAmbiguities` does nothing under mode 1. Today's records leave five groups of decision inputs unrecorded, and the hold check is skipped silently in at least five cases. The proposed trace adds one CSV, keyed `estimation.ambiguity_resolution.trace_decisions`. It can name a reference change, a declared correction step and an early float; a missed slip and a wrong network integer are reachable only by joins.
 
 Read at commit 03dfcbc of branch chain/audit (worktree D:/GnssProcessorSupport/worktrees/chain). User-fixing code that 03dfcbc does not contain is cited at 8ca1a20 and marked "@8ca". No file was built or run, and no run folder was opened.
 
@@ -226,3 +226,7 @@ An independent agent checked 44 claims against the code: 35 confirmed (2 with mo
 - ConsumerSatTrace column positions beyond the header comment.
 - Whether the ambiguity level refloat (RealTimeEngineEstimate.cpp:578-584) is another end of a hold for these users.
 - The exact source commit of rscb6 (inferred from main's reproduction).
+
+## 2026-12-01: superseded
+
+Superseded by card [SCA](../../refound/SCA_stream_audit_set_2026-12-01.md), the consolidated card of the correction-stream and user-reaction audit set of 2026-11-18 (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card SCA carries this card's findings, what was built from it and its open items; the text above stays as written.

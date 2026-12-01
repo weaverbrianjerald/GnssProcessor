@@ -4,7 +4,7 @@
 
 - **id:** ARNH
 - **topic:** user-ar
-- **status:** open
+- **status:** superseded
 - **summary:** Continuation of card ARNG (that file neared the 60 KB bar). Card ARNG holds the user replays on the builder's stream that declares its steps and flags settled signals, the pre-registration of the flag rules at the user (its section 10) and of two remedies for a GPS signal of no held family (its section 12). This card takes their results, a wait on the flag's raise, and the replays on the builder's streams with GPS processed on L1C.
 - **dates:** 2026-11-16 (opened as the continuation; sections 2 to 11: the flag rules, the wait, the two remedies, the replays on `p12` and the adoption test on `f13`)
 - **knobs / posture:** none new here. The builder's keys `network.ring_fix.settled_rule` (rule L) and `network.ring_fix.unsettled_steps_unheld` (both UNVALIDATED on its branch); `processing.signal_priorities` with GPS L1C before L1W (at the user in section 12 of card ARNG, in the network in the builder's arms `p12`).
@@ -12,7 +12,7 @@
 - **run dirs:** `D:\GnssProcessorSupport\runs_nom\_rap_nw_obs{nL,nM}{Df,Dx}_{144,145}_*`, `_rap_nw_obsnC{Df,Dx}_145_*`, `_rap_nw_obsnK{Df,Dx}_{144,145}_*`; streams `_rap_f12{Ls,LCs,cs}_n14x`, `_rap_f12Ld20_n14x`, `_rap_f12Ld20s_n14x`, the builder's `_rap_l12_n144`, `_rap_l12_n145`; `_rap_nw_obsnJ{Df,Dx}_{144,145}_*`, `_rap_nw_obsnQ{Df,Dx,Bf,Bx}_145_*`, `_rap_nw_{obs,fxb}u12q_145_*`, `_rap_nw_obsnF{Df,Dx,Bf,Bx}_{144,145}_*`, `_rap_nw_{obs,fxb}u12f_{144,145}_*`; the builder's `_rap_p12_n145`, `_rap_f13_n144`, `_rap_f13_n145`; outputs under `D:\GnssProcessorSupport\presentation\agu26\fixing_control\grades_arnd\{rules,wait,prio,ext,p12,f13}\`.
 - **source:** card [ARNG](ARNG-USERS-ON-THE-DECLARED-STREAM.md), sections 10 to 12; card NRF part 8 sections 61 to 66 on the builder's branch `irdu/user-integers`
 
-**Outcome.** Open; continued in card [ARNI](ARNI-EXACT-EPOCH-TIME-AT-THE-USER.md) (the exact epoch time). On the builder's final candidate arm (the flags by the largest tied set with a wait of 10
+**Outcome.** Superseded 2026-12-01 by card [ARNS](../../../cards/user-ar/ARNS-USERS-ON-THE-NETWORK-INTEGER-STREAM.md) (the series ARNF to ARNJ, consolidated). Open; continued in card [ARNI](ARNI-EXACT-EPOCH-TIME-AT-THE-USER.md) (the exact epoch time). On the builder's final candidate arm (the flags by the largest tied set with a wait of 10
 emissions, the unsettled steps, GPS band 1 on L1C, the decision cap of 12, three held families) a fixing user of
 both systems reaches 15, 11, 8 and 7 mm (DOY 144) and 13, 10, 9 and 8 mm (DOY 145) in hours 3 to 6 at 28 network
 receivers, 16, 10, 11 and 9 mm and 13, 12, 9 and 8 mm at 11 independent ones, with no wrong hold in 255 781 held
@@ -656,3 +656,7 @@ the same eccentricity (0.1230 m up) as the observation file, and `igs20.atx` hol
 network's own station congruence puts the receiver within 3 mm of its coordinate on both days, as it does every
 receiver: with the coordinate held, a height error goes into the wet delay and the clock. The user's solution there
 is 35 mm low against the IGS coordinate on both days; not traced.
+
+## 2026-12-01: superseded
+
+Superseded by card [ARNS](../../../cards/user-ar/ARNS-USERS-ON-THE-NETWORK-INTEGER-STREAM.md), the consolidated card of the series ARNF to ARNJ (users on the network's integer stream) (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card ARNS carries this card's findings, what was built from it and its open items; the text above stays as written.

@@ -2,6 +2,15 @@
 
 Continuation of [card SRP](SRP_stream_rulings_paper_2026-11-19.md). Filed on 2026-11-21, after the fact, from the package `stream-rulings-paper` of the day program of 2026-11-19 (`D:/GnssProcessorSupport/gates/day_program_2026-11-19/packages/stream-rulings-paper/`: `STREAM_CONTRACT_BODY_2026-11-19.md`, `SKEPTIC_CHECK_2026-11-19.md`); two relative links re-pointed to their place in `docs/refound/`. The text below is the package text, unchanged apart from heading levels.
 
+
+**STATUS**
+
+- **id:** SRP-part2
+- **topic:** stream
+- **status:** superseded
+- **summary:** Part 2 of card SRP: the stream contract body as built (the draft card CSD below, never filed on its own) and its independent check. Superseded 2026-12-01, with card SRP, by card [SCA](../../refound/SCA_stream_audit_set_2026-12-01.md). This STATUS block was added at the top on 2026-12-01; the text below it is unchanged, including the draft card's own STATUS block.
+- **source:** card [SRP](SRP_stream_rulings_paper_2026-11-19.md); the card consolidation of 2026-12-01.
+
 ## STREAM_CONTRACT_BODY_2026-11-19.md
 
 ### CSD: the correction stream contract as built (draft, 2026-11-19)
@@ -16,7 +25,7 @@ Continuation of [card SRP](SRP_stream_rulings_paper_2026-11-19.md). Filed on 202
 
 **Outcome.** The adopted correction stream carries eight record kinds (S, H, E, C, B, P, U, R) and no token on its clock, code or phase records. Its two integer flags have eight writers; on the adopted files a flag never falls without a phase counter step in the same emission, a flagged key can vanish and falls only at its return, `wide_lane_integer` is always 1 and every member record repeats its identity. A held user integer is released by a counter step, a hold-generation change or a generation-id change, never by a flag. A file user follows these counters only when they are serialized; the replay's own recompute misses the setter-armed rules.
 
-Conventions. Entries are numbered 1-based, the record letter included. "(inferred)" marks what no single line or number shows. Code claims carry path:line and tree; the ids in brackets are rows of the package table `tables/code_citations.csv` (P rows checked at their tree by `scripts/make_code_citations.py`; W and U rows carried from the package parts with their verdicts). The increment of [IRD](IRD_integer_recovering_datum_2026-10-13.md) section 11 this page serves is IRD-7 (emission and declarations).
+Conventions. Entries are numbered 1-based, the record letter included. "(inferred)" marks what no single line or number shows. Code claims carry path:line and tree; the ids in brackets are rows of the package table `tables/code_citations.csv` (P rows checked at their tree by `scripts/make_code_citations.py`; W and U rows carried from the package parts with their verdicts). The increment of [IRD](../../refound/IRD_integer_recovering_datum_2026-10-13.md) section 11 this page serves is IRD-7 (emission and declarations).
 
 #### 1. The record grammar as built
 

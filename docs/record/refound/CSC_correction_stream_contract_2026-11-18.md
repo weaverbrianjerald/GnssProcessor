@@ -4,11 +4,11 @@
 
 - **id:** CSC
 - **topic:** wire-contract
-- **status:** open
+- **status:** superseded
 - **summary:** A read of the network's correction stream as a contract: every record kind with each entry's promised meaning, the code that writes it, the user code that reads it and the tests that touch it; the rules of the two integer flags on a phase-bias record (`signal_integer`, `wide_lane_integer`) and of the three discontinuity counters (phase, code, clock), with every mismatch between writer and reader ranked by its cost to a user. The network releases a held user integer only through a counter step, a hold-generation change or a generation-id change, never through a flag falling, and the observe search reads the flag only with `network.require_signal_integer_for_ar` on. Network code read at commit `7fb0737` (frozen checkout `D:/GnssProcessorSupport/worktrees/read_7fb0737`), user-engine code at main `5ddc422`; nothing was changed, built or run.
 - **source:** plan package 3 of the post-reset program, "Correction stream: what each record and flag promises, writer against reader" (2026-11-18); commits read: `7fb0737` (branch `chain/audit`) for network code and main `5ddc422` for user-engine code; four read-only first-stage reads and one skeptical re-check; the chain audit `CHA_chain_audit_2026-11-18.md` with parts 2 and 3; `docs/CONFIG_promotion_ledger.json`. The id SCC is already taken by `docs/record/refound/SCC_second_code_channel_2026-09-21.md`, so this document carries the id CSC. Written by an agent team in the night of 2026-11-18 and checked against the code by an independent agent; the corrections are the last section.
 
-**Outcome.** The stream's two integer flags and three counters have many writers and few readers. The network releases a held user integer only by a counter step, a hold-generation change or a generation-id change, never by a flag falling, yet the settled flags can be armed without the unsettled steps (a departure from the adopted package). Under the phase-bias hold the user ignores every phase counter step, and the posture check recommends that hold for the ring-fix configuration. The only resolver gate on `signal_integer` is off by default and the ledger describes it two ways. `wide_lane_integer` has no reader in the engine code. A file reader outside service mode misses the setter-armed counter rules.
+**Outcome.** Superseded 2026-12-01 by card [SCA](../../refound/SCA_stream_audit_set_2026-12-01.md) (the correction-stream and user-reaction audit set, consolidated). The stream's two integer flags and three counters have many writers and few readers. The network releases a held user integer only by a counter step, a hold-generation change or a generation-id change, never by a flag falling, yet the settled flags can be armed without the unsettled steps (a departure from the adopted package). Under the phase-bias hold the user ignores every phase counter step, and the posture check recommends that hold for the ring-fix configuration. The only resolver gate on `signal_integer` is off by default and the ledger describes it two ways. `wide_lane_integer` has no reader in the engine code. A file reader outside service mode misses the setter-armed counter rules.
 
 ## Scope and method
 
@@ -347,3 +347,7 @@ An independent check opened every cited line: 40 claims checked, 37 confirmed, 2
 ## 2026-11-21: the real-file replay tests and the stream fixes
 
 Filed on 2026-11-21 from the package `stream-real-file-replay-fixes` of 2026-11-19 in [part 2](CSC_correction_stream_contract_2026-11-18_part2.md).
+
+## 2026-12-01: superseded
+
+Superseded by card [SCA](../../refound/SCA_stream_audit_set_2026-12-01.md), the consolidated card of the correction-stream and user-reaction audit set of 2026-11-18 (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card SCA carries this card's findings, what was built from it and its open items; the text above stays as written.

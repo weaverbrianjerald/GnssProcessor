@@ -4,7 +4,7 @@
 
 - **id:** ARNI
 - **topic:** user-ar
-- **status:** open
+- **status:** superseded
 - **summary:** Continuation of card ARNH (that file neared the 60 KB bar). The builder found that every RINEX epoch time is rounded through a double-precision Julian date, by up to 19.7 microseconds in a sawtooth of period 675 s (card NRF part 9 section 80), and built the exact conversion behind `processing.exact_epoch_time` (default off). This card holds the users' side of the before-and-after test: the user engine rebuilt with the same change, the replays on the builder's repaired streams, and the verdict on adoption.
 - **dates:** 2026-11-16 (opened; sections 2 to 8)
 - **knobs / posture:** `processing.exact_epoch_time` (the builder's key, commit 72f594a on its branch; UNVALIDATED), at the network (the builder's arms `x14`) and at the user (the engine of this card).
@@ -12,7 +12,7 @@
 - **run dirs:** `D:\GnssProcessorSupport\runs_nom\_rap_nw_obsnY{Df,Dx,Bf,Bx}_{144,145}_*`, `_rap_nw_{obs,fxb}u12y_{144,145}_*`, `_rap_nw_obsnZBx_145_*`; the builder's streams `_rap_x14_n144`, `_rap_x14_n145`; outputs under `D:\GnssProcessorSupport\presentation\agu26\fixing_control\grades_arnd\exact\`.
 - **source:** card [ARNH](ARNH-USERS-UNDER-THE-FLAG-RULES.md), section 11 (the users on the adopted package); card NRF part 9 section 80 on the builder's branch `irdu/user-integers`
 
-**Outcome.** Open. The exact epoch time is adopted in the chain posture (section 8): on the repaired streams the
+**Outcome.** Superseded 2026-12-01 by card [ARNS](../../../cards/user-ar/ARNS-USERS-ON-THE-NETWORK-INTEGER-STREAM.md) (the series ARNF to ARNJ, consolidated). Open. The exact epoch time is adopted in the chain posture (section 8): on the repaired streams the
 users stay within 1 mm of the present ones from hour 3 in 47 of 48 hourly cells, hold 285 731 pair-epochs with
 none wrong, move 20 to 30 % less from epoch to epoch and fix about 10 minutes earlier. The card also holds two
 user-side findings of the same night: a third-frequency run that carries a wrong cycle at the user (section 6),
@@ -307,3 +307,7 @@ six hours, 28 + 11 receivers, 324 user replays, the builder's network reads and 
 days and receivers, a 24 h run with the key, the main posture's goldens and baselines (they move with it and are
 left to the author). The 24 h runs of DOY 146 and 147 (card ARNJ) were started before this verdict and run without
 the key.
+
+## 2026-12-01: superseded
+
+Superseded by card [ARNS](../../../cards/user-ar/ARNS-USERS-ON-THE-NETWORK-INTEGER-STREAM.md), the consolidated card of the series ARNF to ARNJ (users on the network's integer stream) (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card ARNS carries this card's findings, what was built from it and its open items; the text above stays as written.
