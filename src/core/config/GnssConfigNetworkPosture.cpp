@@ -832,6 +832,15 @@ namespace GnssProcessor {
               "the differenced user keeps its holds through a pure datum change of the "
               "network, satellite by satellite, and counts the releases that follow "
               "(simulator: 8 satellites kept, 0 refused, 5 holds kept, truth 0 wrong)" },
+            // (armed 2026-12-01 in the GPS-only lineage by the author's word "Yes, arm it"; the GPS + Galileo
+            // reference files at their resumption) The sign release of held ring-fix links, on every hold (no
+            // fraction limit).  Regime: the ring fix.
+            { nc.ring_fix.enable,
+              nc.ring_fix.sign_release && nc.ring_fix.sign_release_min_frac == 0.0,
+              Tier::ON, false, "network.ring_fix.sign_release",
+              "a held link whose narrow-lane post-fit sign departs from its band's other links is released, on "
+              "every hold (2026 days 143 to 147: contradicted minutes 266 against 661, the 85 starts 3.14 against "
+              "3.32 cm; simulator 0 wrong)" },
             { nc.closed_loop.enable && nc.closed_loop.consume_network_products &&
                   !nc.closed_loop.consume_network_clock && n_sta <= 100,
               network_emit_combined_sigma_ && nc.closed_loop.consume_combined_sigma,

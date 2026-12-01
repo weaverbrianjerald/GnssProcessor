@@ -541,6 +541,7 @@
    },
    "unset": [],
    "exceptions": {
+    "network.ring_fix.sign_release": "THE AUTHOR'S WORD (2026-12-01): 'Yes, arm it' (the sign release with no limit, card HLA3). Armed in the GPS-only lineage on that day; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with their own E26 measurement (their present baseline rests on 2024 days, which the author has ruled out).",
     "network.datum_change_mark_scope": "THE AUTHOR'S WORD (2026-12-01): 'Nice catch on the handover bug. We should enable the fix as default on.' Armed in the GPS-only lineage (the base of all current work) on that day; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, in one step with their new E26 baseline (their present baseline rests on 2024 days, which the author has ruled out). Card DHH.",
     "network.closed_loop.datum_change_keep_holds": "THE AUTHOR'S WORD (2026-12-01): 'Nice catch on the handover bug. We should enable the fix as default on.' Armed in the GPS-only lineage (the base of all current work) on that day; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, in one step with their new E26 baseline (their present baseline rests on 2024 days, which the author has ruled out). Card DHH.",
     "receiver.troposphere_apriori_source": "FIXTURE CONVENTION (card TRP, 2026-11-07): the simulator synthesizes and removes the hydrostatic delay with the standard atmosphere, so a GPT3 a priori on this bed would describe a pressure field the data do not hold. The field golden arms gpt3.",
@@ -732,6 +733,7 @@
    },
    "unset": [],
    "exceptions": {
+    "network.ring_fix.sign_release": "THE AUTHOR'S WORD (2026-12-01): 'Yes, arm it' (the sign release with no limit, card HLA3). Armed in the GPS-only lineage on that day; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with their own E26 measurement (their present baseline rests on 2024 days, which the author has ruled out).",
     "network.datum_change_mark_scope": "THE AUTHOR'S WORD (2026-12-01): 'Nice catch on the handover bug. We should enable the fix as default on.' Armed in the GPS-only lineage (the base of all current work) on that day; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, in one step with their new E26 baseline (their present baseline rests on 2024 days, which the author has ruled out). Card DHH.",
     "network.closed_loop.datum_change_keep_holds": "THE AUTHOR'S WORD (2026-12-01): 'Nice catch on the handover bug. We should enable the fix as default on.' Armed in the GPS-only lineage (the base of all current work) on that day; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, in one step with their new E26 baseline (their present baseline rests on 2024 days, which the author has ruled out). Card DHH.",
     "network.trace_dd_fractional_ref": "CONTINUITY, not doubt: the A/B PASSES the structural half and 'oldest' measurably improves the as-traced grade at a returned-reference hour (SPEC_amb_iono §6.13.3, E h5 0.334 -> 0.195 cyc), but the goldens ARE the comparison baseline and changing which satellite their dd-frac trace references would break continuity with the entire existing record of dd-frac grades.  The golden lineages are graded ref-free (simnet_dd_reref.py / --ref-free), which is strictly better than any reference policy, so they gain nothing and lose comparability.  Arm 'oldest' on a standalone/archival trace, not here."
@@ -774,7 +776,9 @@
     ],
     "network.ring_fix.max_decisions_per_epoch": 0,
     "network.datum_change_mark_scope": "clock",
-    "network.closed_loop.datum_change_keep_holds": true
+    "network.closed_loop.datum_change_keep_holds": true,
+    "network.ring_fix.sign_release": true,
+    "network.ring_fix.sign_release_min_frac": 0
    },
    "unset": [],
    "exceptions": {
@@ -793,7 +797,9 @@
     ],
     "network.ring_fix.max_decisions_per_epoch": 0,
     "network.datum_change_mark_scope": "clock",
-    "network.closed_loop.datum_change_keep_holds": true
+    "network.closed_loop.datum_change_keep_holds": true,
+    "network.ring_fix.sign_release": true,
+    "network.ring_fix.sign_release_min_frac": 0
    },
    "unset": [],
    "exceptions": {
