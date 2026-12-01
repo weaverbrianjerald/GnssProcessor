@@ -7,7 +7,7 @@
 - **status:** open
 - **summary:** Pre-registered and read 2026-12-01. A shadow-crossing and midnight-turn yaw model for GPS Block IIR and IIF beside the noon-turn model of card NTA, behind one key `processing.enable_eclipse_attitude` (default off, identical when off). With the key on, the eclipse exclusion (`processing.exclude_eclipsing_satellites`) drops only the satellites of a block with no shadow model, read from one table printed at run start. Read on the GPS-only E26 days 143 to 147 against card GOR2 step 19's runs. Built default off and identical off (2 h simulator and day 145; full Debug suite 5,113 passed, 0 failed). On these days (|beta| 5 to 14 deg) the model departs from the nominal yaw for Block IIF only (up to 17.6 deg, 52 mm station-dependent range); with it on, integers equal the nominal-yaw run's, the IIF post-fit rise in the shadow falls by a quarter to two fifths, G27's clock drift across the shadow is unchanged (the clock itself), pooled user settled 3.51 cm (bar met), SCRZ 4 to 9 cm. Per block: IIR-M and IIF not needed on these days, IIIA excluded (no law). The bars that fail by the letter fail as with nominal yaw. Step 21: sources recorded (Kouba 2009; Montenbruck et al. 2026 for GPS III and the IIF profile); a GPS III smooth-turn law added (inert on the field days, |beta| above 9 deg); a bound per block (IIR kept with any law, IIF needs its law, GPS III within 43 mm even on nominal yaw); on a model-truth simulator fixture nominal yaw holds 436 wrong link-epochs at IIF beta -1 deg and the model 0; the E26 row with every block on its law: pooled settled 3.31 cm and epochs with a hold 39.7 % meet their bars, minutes to 10 cm 41.8 (bar 41.5) and the hold check (33 flags) and day 143's contradicted rate fail by the letter, each also failing with nominal yaw.
 - **dates in the text:** 2026-12-01
-- **knobs / posture:** new `processing.enable_eclipse_attitude` (ledger UNVALIDATED); no lineage change, nothing armed.
+- **knobs / posture:** new `processing.enable_eclipse_attitude` (ledger RECOMMEND_SCOPED); armed 2026-12-01 in the GPS-only field files, card ECA2.
 - **code:** branch `ref/eclipse-attitude-2026-12-01` (from `ref/gps-only-lineage-2026-11-30` at df00ef1), worktree `D:/GnssProcessorSupport/worktrees/gps_yaw`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/` (`_rap_eca1_n<doy>`, `_rap_agu3_reca1l{x,f}_<doy>_<site>`, `_rap_eca_id_*`, `_rap_eca_on_n145_2`; step 21: `_rap_eca2_n<doy>`, `_rap_agu3_reca2l{x,f}_<doy>_<site>`, `_rap_eca_t_{exc,nom,mod}`, `_rap_eca_tu_*`; fixture `D:/GnssProcessorSupport/fixtures/simnet60_eca_6h40`); tools and readings in `runs_gps/_tools/yaw/`.
 - **source:** the managing session's order of 2026-12-01 04:55 (step 20), after card GOR2 step 19 left the IIF verdict undecided.
@@ -627,3 +627,7 @@ Users in the E26 form: 17 receivers, cold from hour 3 for 3 h, 10 degree mask, f
 - one table for the owner: the three arms, median and mean, per day and pooled.
 
 **Continued in card [ECA2](ECA2_eclipse_attitude_low_beta_2026-12-01.md)** (2026-12-01): this file reached the 60 KB bar; step 22's download record, its pre-run geometry and its results are there.
+
+## 2026-12-01: armed (task A3)
+
+The author: "Default on!". Armed in the GPS-only field files with the IIF cut at 0.65 deg; the record and the sum row are in card ECA2 (this file is at the 60 KB bar).
