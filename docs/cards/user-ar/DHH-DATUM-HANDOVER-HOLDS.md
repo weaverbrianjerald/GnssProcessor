@@ -238,3 +238,57 @@ holds, truth 0 wrong.
   `_rap_agu3_re26c0x_145_*` (34 of 34 trace files).
 
 Every registered bar is met. Nothing is armed in a generated file; the arming of either key is the author's decision.
+
+
+---
+
+## 2026-12-01: steps A and B before arming (order of the managing session, 03:35; step B registered before its runs)
+
+The managing session accepted the build and decided, as the manager's decision, to arm both keys in the GPS-only
+lineage only after two steps pass; the arming itself is done on the integration branch by the integration session.
+
+### Step A, the real-time seam gate (keys off): PASS
+
+`scripts/rt_seam_gate.ps1` in a scratch root (`D:/GnssProcessorSupport/worktrees/dhh_rtseam`: a copy of `config/`
+with `files.internal_data_root` set to `C:/GnssProcessor/data` in `sbf_replay.json`, because the worktree build bakes
+the worktree as its project root; a git repository that excludes everything), label `pre` on
+`gnss_processor_int1130.exe` and `post` on `gnss_processor_dhh1201.exe`, then `scripts/rt_seam_compare.py pre post`:
+`cl`, `sbf`, `sbf_bssd`, `sbf_te` PASS, OVERALL PASS (every arm exit 0; sbf arms 76 real-time epochs, cl 116
+closed-loop epochs; `runs_gps/_user/dhh_logs/rtseam_compare.txt`). The four arms do not drive the new reaction (keys
+off; the sbf arms carry no correction stream and the cl arm no datum change): the unit cases stand for it.
+
+### Step B, the field check: registration
+
+**Finding the day.** No E26 window (03:00 to 06:00) holds a GPS pivot change, and none of the five 6 h networks
+(`_rap_e26c0_n143` to `_n147`) has a `PIVOT handover` row; the pivot is G01 on every day (S line). On the simulator G01
+left the network solution at 04:42:30 when its tracking fell below 4 stations; on the 2026 network G01 stays above 15
+degrees at 5 or more of the 55 stations all day (`dhh_tools/pivot_departure.py`, SP3 orbits), so the change, if any,
+comes from tracking and cannot be predicted from geometry. Procedure, fixed now: the control network of each day 143
+to 147 is run for 12 h from 00:00 (`_rap_dhh_fc_n<doy>`: the E26 baseline arm `_rap_e26c0_n<doy>/arm.json`, which is
+the GPS-only lineage file with the day keys and `network.ring_fix.max_decisions_per_epoch` 0, "no cap", with
+`--hours 12`, 4 threads, key off). Its `network_events.csv` gives the GPS `PIVOT handover` rows; the day whose first
+GPS change after 04:30 comes soonest is chosen, and its clock-scoped twin (`_rap_dhh_fk_n<doy>`: the same arm plus
+`network.datum_change_mark_scope` "clock", same length) is run. If no day has a GPS change between 04:30 and 12:00,
+the step stops there and is reported (no 24 h run without a further order).
+
+**Users.** The 17 E26 receivers, cold 150 minutes before the change to 60 minutes after it (`network.start_offset_hours`
+= (change - 9,015 s) / 3,600, the half-epoch back-off kept; `processing.max_duration_s` and `network.max_duration_s`
+12,600), the E26 user template otherwise (10 degrees, the station keys of `_rap_agu3_re26c0x_<doy>_<site>`), with the
+logging switches of E26 addendum 1 (the hold check reads them). Four sets: on the control stream, fixing with the user
+key off (`_rap_dhh_cx_<doy>_<site>`) and never fixing (`_rap_dhh_cf_...`); on the clock-scoped stream, fixing with the
+user key on (`_rap_dhh_kx_...`) and never fixing with the user key on (`_rap_dhh_kf_...`).
+
+**Bars, fixed by the order** (time 0 = the change epoch):
+- **f1:** the two network runs equal in every trace and in the products apart from the marks (P, B, C discontinuity
+  counters and R lines) and the S-line token.
+- **f2:** run-end counters of the keys-on fixing users: changes met 1 or more in every start; satellites kept above 0
+  in every start that holds a pair at the change; the largest residual about the median reported against 0.03 m.
+- **f3:** every pair kept through the change equals, free of a common shift, the integer the control user holds once
+  it has fixed that pair again (no pair a whole cycle apart); pairs the control never fixes again are counted, not
+  failed. Read from `closed_loop_sat_trace.csv` (`amb_m` / wavelength, pair differences, held rule of `q6_handover.py`).
+- **f4:** per start holding a pair at the change: 3D median of minutes 0 to 30 after the change not above the median of
+  the 15 minutes before by more than 1 cm, and not above the control's median of minutes 0 to 30.
+- **f5:** holds released in the 20-epoch re-validation window: count and cases listed (read, not failed).
+- **f6:** starts with no hold at the change: minutes 0 to 30 median not worse than the control's by more than 0.5 cm.
+- **f7:** hold-check flags (the poster's float checker, `worktrees/graders/scripts/grading/users.py`, fixing against
+  the same stream's never-fixing user, pair G L1C/L2W) of the keys-on starts not above the control's.
