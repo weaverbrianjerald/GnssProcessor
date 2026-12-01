@@ -424,11 +424,17 @@ namespace GnssProcessor {
          * law in SatAttitude::blockAttitudeLaw() (card ECA), the block read from the
          * ATX entry valid at the epoch; no antenna model or no entry keeps the drop.
          *
+         * With @c processing.eclipse_iif_exclude_below_deg positive, a Block IIF satellite whose
+         * sun angle is below it is dropped as well (SatAttitude::excludedInShadowAt()).
+         *
          * @param satellite Satellite identifier ("G27").
          * @param time      Epoch.
+         * @param sat_pos   Satellite ECEF position at emission (meters).
+         * @param sat_vel   Satellite ECEF velocity at emission (m/s), for the sun angle.
          * @return True when the satellite is dropped.
          */
-        bool eclipseExclusionApplies(const std::string& satellite, const GnssTime& time) const;
+        bool eclipseExclusionApplies(const std::string& satellite, const GnssTime& time,
+                                     const Eigen::Vector3d& sat_pos, const Eigen::Vector3d& sat_vel) const;
 
         /// Non-owning SSR store override; nullptr -> process-wide singleton.
         /// Set via setSsrOrbitStore() (or setSsrStore()) for the closed-loop consumer.

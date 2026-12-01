@@ -398,7 +398,25 @@ public:
      * @param[in] exclusion_on  @c processing.exclude_eclipsing_satellites.
      * @return The header line followed by one line per row.
      */
-    static std::vector<std::string> blockAttitudeTable(bool noon_turn_on, bool exclusion_on);
+    static std::vector<std::string> blockAttitudeTable(bool noon_turn_on, bool exclusion_on,
+                                                       double iif_exclude_below_deg = 0.0);
+
+    /**
+     * @brief The exclusion decision for a satellite found in the shadow cylinder, from its block's row.
+     *
+     * A block without a shadow law is excluded.  A Block IIF satellite is also excluded when
+     * @p iif_exclude_below_deg is positive and |beta| is below it: card ECA2 found the IIF
+     * crossing's post-fit residual leaving the 95th percentile of the other satellites at
+     * |beta| 0.13 and 0.19 deg and staying inside from 0.65 deg (2026 days 153 to 155), where
+     * the turn direction of the law is not checked against observed manoeuvres.  0 keeps
+     * every IIF satellite (the law alone).
+     *
+     * @param row                   The satellite's block row (blockAttitudeLaw()).
+     * @param beta_rad              Sun elevation above the orbit plane (rad).
+     * @param iif_exclude_below_deg @c processing.eclipse_iif_exclude_below_deg.
+     * @return True when the satellite is dropped in the shadow.
+     */
+    static bool excludedInShadowAt(const BlockAttitudeLaw& row, double beta_rad, double iif_exclude_below_deg);
 
     /**
      * @brief Half-width of the orbit arc inside the shadow cylinder.

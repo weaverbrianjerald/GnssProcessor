@@ -390,3 +390,29 @@ TEST(EclipseAttitude, Gps3SymmetricAboutMidnightAndNoonWithPeakRateInRange)
         EXPECT_NEAR(peak_noon, peak_mid, 1e-6) << beta_deg;     // the same at noon and midnight
     }
 }
+
+TEST(EclipseAttitude, IifLowSunAngleExclusionBehindTheTable)
+{
+    const auto iif = SatAttitude::blockAttitudeLaw(System::GPS, "G27_BLOCKIIF_G066");
+    const auto iir = SatAttitude::blockAttitudeLaw(System::GPS, "G05_BLOCKIIR-M_G050");
+    const auto g3 = SatAttitude::blockAttitudeLaw(System::GPS, "G23_BLOCKIIIA_G076");
+    const auto none = SatAttitude::blockAttitudeLaw(System::GPS, "G28_BLOCKIIIF_G090");
+    // Off (0): only a block without a shadow law is excluded, at any beta.
+    for (double b : { -0.1, 0.0, 0.3, 5.0 }) {
+        EXPECT_FALSE(SatAttitude::excludedInShadowAt(iif, b * kDeg, 0.0));
+        EXPECT_FALSE(SatAttitude::excludedInShadowAt(iir, b * kDeg, 0.0));
+        EXPECT_FALSE(SatAttitude::excludedInShadowAt(g3, b * kDeg, 0.0));
+        EXPECT_TRUE(SatAttitude::excludedInShadowAt(none, b * kDeg, 0.0));
+    }
+    // On (0.65 deg): IIF below it excluded, at or above kept; other blocks unchanged.
+    EXPECT_TRUE(SatAttitude::excludedInShadowAt(iif, -0.13 * kDeg, 0.65));
+    EXPECT_TRUE(SatAttitude::excludedInShadowAt(iif, 0.64 * kDeg, 0.65));
+    EXPECT_FALSE(SatAttitude::excludedInShadowAt(iif, 0.65 * kDeg, 0.65));
+    EXPECT_FALSE(SatAttitude::excludedInShadowAt(iif, -0.97 * kDeg, 0.65));
+    EXPECT_FALSE(SatAttitude::excludedInShadowAt(iir, 0.1 * kDeg, 0.65));
+    EXPECT_FALSE(SatAttitude::excludedInShadowAt(g3, 0.1 * kDeg, 0.65));
+    // The table names it on the IIF row.
+    const auto table = SatAttitude::blockAttitudeTable(true, true, 0.65);
+    EXPECT_NE(table[4].find("below |beta| 0.65 deg"), std::string::npos);
+    EXPECT_EQ(SatAttitude::blockAttitudeTable(true, true, 0.0)[4].find("below"), std::string::npos);
+}

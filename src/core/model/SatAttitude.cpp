@@ -412,7 +412,18 @@ SatAttitude::BlockAttitudeLaw SatAttitude::blockAttitudeLaw(System system,
     return row;
 }
 
-std::vector<std::string> SatAttitude::blockAttitudeTable(bool noon_turn_on, bool exclusion_on)
+bool SatAttitude::excludedInShadowAt(const BlockAttitudeLaw& row, double beta_rad, double iif_exclude_below_deg)
+{
+    if (row.excludedInShadow()) return true;
+    if (row.shadow == ShadowYaw::ConstantRateCrossing && iif_exclude_below_deg > 0.0
+        && std::abs(beta_rad) < iif_exclude_below_deg * kDegToRad) {
+        return true;
+    }
+    return false;
+}
+
+std::vector<std::string> SatAttitude::blockAttitudeTable(bool noon_turn_on, bool exclusion_on,
+                                                         double iif_exclude_below_deg)
 {
     // One declared row per GPS block (card ECA section 7): the law, its source, and whether the
     // eclipse exclusion keeps applying to the block (only a block without a shadow law).
@@ -433,7 +444,10 @@ std::vector<std::string> SatAttitude::blockAttitudeTable(bool noon_turn_on, bool
     row("GPS IIR-B", noon(kBlockIirYawRateDegS), iir_mid, iir_src, excl_no);
     row("GPS IIR-M", noon(kBlockIirYawRateDegS), iir_mid, iir_src, excl_no);
     row("GPS IIF", noon(kBlockIifYawRateDegS), "constant rate, nominal at entry to nominal at exit",
-        "Dilssner (2010); Montenbruck et al. (2026)", excl_no);
+        "Dilssner (2010); Montenbruck et al. (2026)",
+        (exclusion_on && iif_exclude_below_deg > 0.0)
+            ? fmt::format("no, but yes below |beta| {:.2f} deg (card ECA2 data)", iif_exclude_below_deg)
+            : excl_no);
     row("GPS IIIA (GPS III)", "smooth turn (eclipse key)", "the same smooth turn, peak 0.08-0.09 deg/s",
         "Montenbruck et al. (2026)", excl_no);
     row("GPS III-F", "nominal", "none", "no published law", excl_yes);

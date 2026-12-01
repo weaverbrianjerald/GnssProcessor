@@ -789,7 +789,7 @@ namespace GnssProcessor {
                 ensureSunMoonCached(obs.time);
                 if (Planetary::isSatelliteEclipsing(sat_pos, cached_sun_pos_,
                                                     config_.getEclipseShadowScale())
-                    && eclipseExclusionApplies(obs.satellite, obs.time)) {
+                    && eclipseExclusionApplies(obs.satellite, obs.time, sat_pos_em, sat_vel_em)) {
                     log_manager_.getLogger("geometry")->debug(
                         "Satellite {} excluded: in Earth's umbral shadow (shadow_scale={:.3f})",
                         obs.satellite, config_.getEclipseShadowScale());
@@ -1447,7 +1447,8 @@ namespace GnssProcessor {
             return out;
         }
 
-    bool Geometry::eclipseExclusionApplies(const std::string& satellite, const GnssTime& time) const
+    bool Geometry::eclipseExclusionApplies(const std::string& satellite, const GnssTime& time,
+                                           const Eigen::Vector3d& sat_pos, const Eigen::Vector3d& sat_vel) const
     {
         // Key off: every satellite in the shadow cylinder is excluded, as before.
         if (!config_.enableEclipseAttitude()) return true;
@@ -1458,7 +1459,13 @@ namespace GnssProcessor {
         if (type.empty()) return true;
         const std::optional<SatId> id = SatId::parse(satellite);
         if (!id) return true;
-        return SatAttitude::blockAttitudeLaw(id->sys, type).excludedInShadow();
+        const SatAttitude::BlockAttitudeLaw row = SatAttitude::blockAttitudeLaw(id->sys, type);
+        double beta_rad = 0.0;
+        if (config_.eclipseIifExcludeBelowDeg() > 0.0) {
+            const SatAttitude::OrbitGeometry g = SatAttitude::orbitGeometry(sat_pos, sat_vel, cached_sun_pos_);
+            if (g.valid) beta_rad = g.beta_rad;
+        }
+        return SatAttitude::excludedInShadowAt(row, beta_rad, config_.eclipseIifExcludeBelowDeg());
     }
 
     } // namespace Model

@@ -1690,6 +1690,20 @@ namespace GnssProcessor {
          * @param noon_turn Value of @c processing.enable_noon_turn_attitude.
          * @param eclipse   Value of @c processing.enable_eclipse_attitude.
          */
+        /**
+         * @brief Sun angle (deg) below which the eclipse exclusion also drops a Block IIF satellite.
+         *
+         * Read only with @c processing.enable_eclipse_attitude and
+         * @c processing.exclude_eclipsing_satellites on.  0 (default) keeps every IIF satellite in
+         * the shadow on its law.  A positive value drops an IIF satellite in the shadow whose
+         * |beta| is below it (card ECA2: the IIF crossing's residual leaves the 95th percentile at
+         * |beta| 0.13 and 0.19 deg and stays inside from 0.65 deg on 2026 days 153 to 155).
+         *
+         * Configured via @c processing.eclipse_iif_exclude_below_deg.  Default 0.
+         * @return The sun angle in degrees; 0 when off.
+         */
+        double eclipseIifExcludeBelowDeg() const { return eclipse_iif_exclude_below_deg_; }
+
         void setAttitudeLaws(bool noon_turn, bool eclipse)
         {
             enable_noon_turn_attitude_ = noon_turn;
@@ -10529,6 +10543,7 @@ namespace GnssProcessor {
         bool enable_neq_export_{ false };      ///< Accumulate & export cross-session normal equations (.neq/.asc); post-processing only.
         bool enable_trig_sp3_interp_{ false }; ///< Use sidereal-trig (sin/cos) SP3 position interpolation instead of the default polynomial (Neville) path. Default off (byte-identical legacy).
         bool enable_noon_turn_attitude_{ false }; ///< GPS Block IIF/IIR yaw-rate-limited noon turn for the satellite PCO and the phase wind-up (Kouba 2009); else nominal yaw everywhere. Default off.
+        double eclipse_iif_exclude_below_deg_{ 0.0 };  ///< |beta| (deg) below which an IIF satellite in the shadow is excluded (card ECA2); 0 = off.
         bool enable_eclipse_attitude_{ false };   ///< GPS Block IIR midnight turn and Block IIF shadow crossing for the PCO and the wind-up, and the eclipse exclusion limited to blocks without a shadow law (card ECA). Default off.
         bool enable_orbit_normal_attitude_{ false }; ///< Use beta-driven orbit-normal yaw attitude for satellite PCO/PCV; else nominal yaw-steering + legacy BeiDou-2 GEO orbit-normal. Default off.
         bool enable_noncausal_slip_bridge_;    ///< Non-causal cycle-slip bridge before the smoother (post-processing only).
