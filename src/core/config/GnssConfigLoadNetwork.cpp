@@ -815,6 +815,12 @@ namespace GnssProcessor {
                           "(IF-TD above half its bar, loss of lock, or MW half a wide-lane cycle off its median); "
                           "such a flag is written as gf_jump_unwitnessed.",
                           sq.gf_arc_jump_witness_k, sq.gf_arc_jump_witness_k);
+            if (sq.gf_arc_jump_joint_bar > 0.0)
+                log->warn("Network (GF arc jump): JOINT FORM, bar {}: a step flags when the log-likelihood ratio of "
+                          "'a slip (n1, n2)' against 'no slip' over the geometry-free step (in the station's "
+                          "disturbance scale), the wide-lane step (in the arc's scale) and the IF-TD centred sample "
+                          "(in its own scale) exceeds the bar; the floor and the multiplier above are not read "
+                          "(card GFI).  SOLVE-AFFECTING.", sq.gf_arc_jump_joint_bar);
         }
         // Interlocks for the sim-only oracle slip response
         // (include/network/slip/SlipOracle.hpp), placed here for the same load-order
@@ -6669,6 +6675,17 @@ namespace GnssProcessor {
                 log->warn("Network (GF arc jump): network.cycle_slip.gf_arc_jump_witness_k = {} is INERT "
                           "without network.cycle_slip.gf_arc_jump; set to 0.", sq.gf_arc_jump_witness_k);
                 sq.gf_arc_jump_witness_k = 0.0;
+            }
+            sq.gf_arc_jump_joint_bar =
+                jval<double>(json, "network.cycle_slip.gf_arc_jump_joint_bar",
+                             "network_cycle_slip_gf_arc_jump_joint_bar", 0.0);
+            if (!(sq.gf_arc_jump_joint_bar >= 0.0) || !std::isfinite(sq.gf_arc_jump_joint_bar))
+                throw std::runtime_error("network.cycle_slip.gf_arc_jump_joint_bar must be finite and >= 0 "
+                                         "(0: the joint form off).");
+            if (sq.gf_arc_jump_joint_bar > 0.0 && !sq.gf_arc_jump) {
+                log->warn("Network (GF arc jump): network.cycle_slip.gf_arc_jump_joint_bar = {} is INERT "
+                          "without network.cycle_slip.gf_arc_jump; set to 0.", sq.gf_arc_jump_joint_bar);
+                sq.gf_arc_jump_joint_bar = 0.0;
             }
             // IF-TD post-flag re-seed: keep a flagged satellite's gradient so
             // the epoch after the flag has a double difference.  Changes the solve only

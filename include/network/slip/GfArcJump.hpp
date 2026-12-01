@@ -59,6 +59,36 @@
  * record names every tier that saw the slip while the response, and any pend that
  * drain created, is left as it was.  A cold carry makes the flag diagnostic.
  *
+ * ## The joint form (network.cycle_slip.gf_arc_jump_joint_bar, card GFI)
+ *
+ * At 30 s a disturbed ionosphere moves the geometry-free phase by up to tens of
+ * centimetres per epoch, so a bar on |r| alone either fires on the ionosphere or misses
+ * small slips.  The joint form keeps the arc's reference, its re-seed and its response,
+ * and replaces the decision.  For each tested line of sight it forms three residuals of
+ * this epoch's step, each in a scale measured from the data:
+ *   - geometry-free: r (above), in the station's disturbance scale
+ *     s_GF = M(el) x max(s_epoch, s_trail): s_epoch is 1.4826 x MAD over the station's
+ *     OTHER arcs at this epoch of their one-epoch second difference over M, s_trail the
+ *     median of the station's all-arc scale over its previous
+ *     @ref GnssProcessor::kGfArcJumpJointTrailEpochs "kGfArcJumpJointTrailEpochs" epochs, and M the
+ *     ionospheric slant factor of a thin shell at
+ *     @ref GnssProcessor::kGfArcJumpJointShellHeightM "kGfArcJumpJointShellHeightM";
+ *   - wide lane: MW minus the median of the arc's previous
+ *     @ref GnssProcessor::kGfArcJumpJointMwWindow "kGfArcJumpJointMwWindow" MW values, in their
+ *     interquartile range over 1.349;
+ *   - ionosphere-free: the IF-TD detector's own centred sample (dd - med) in its own
+ *     scale (s_eff times the elevation map), absent on the IF-TD reference satellite.
+ * A slip (n1, n2) moves them by n1 lambda1 - n2 lambda2, lambda_WL (n1 - n2) and its
+ * ionosphere-free step; the ionosphere moves the geometry-free phase alone.  The
+ * statistic is the log-likelihood ratio
+ *   T = sum_k y_k^2 / s_k^2 - min over (n1, n2) != (0, 0) of sum_k (y_k - Delta_k)^2 / s_k^2
+ * over |n1|, |n2| <= @ref GnssProcessor::kGfArcJumpJointMaxCycles "kGfArcJumpJointMaxCycles"; a term
+ * with no scale is left out, and with no term left the line of sight is not tested
+ * (counted).  A flag is T above the bar, the one parameter: the (1 - alpha) quantile of
+ * T on clean data at a stated false-trip rate alpha (card GFI: 34.8 is alpha = 1e-3 on
+ * day 144 of 2026).  The present trigger's floor and multiplier are not read.  Off (0,
+ * the default) the trigger is the present one, byte-identical.
+ *
  * ## State and threading
  *
  * The knob snapshot is @c SlipQcParams::gf_jump, the per-arc state
@@ -114,6 +144,26 @@ inline constexpr double kGfArcJumpMwWitnessCyc = 0.5;
 /// The IF-TD witness: the IF-TD deviation above this fraction of its own threshold.
 inline constexpr double kGfArcJumpIfTdWitnessFrac = 0.5;
 
+/// The joint form (network.cycle_slip.gf_arc_jump_joint_bar): height of the ionosphere's thin shell (m)
+/// in the slant factor of the station scale.  The standard single-layer value; not fitted.
+inline constexpr double kGfArcJumpJointShellHeightM = 350.0e3;
+/// Mean Earth radius (m) of the slant factor.
+inline constexpr double kGfArcJumpJointEarthRadiusM = 6371.0e3;
+/// The joint form's integer set: |n1|, |n2| up to this many cycles (every wide-lane step up to 30
+/// cycles; a larger slip still fits some pair better than no slip).
+inline constexpr int kGfArcJumpJointMaxCycles = 30;
+/// MW values kept per arc for the joint form's wide-lane residual and scale (20 epochs = 10 min at
+/// 30 s, the present trigger's window).
+inline constexpr std::size_t kGfArcJumpJointMwWindow = 20;
+/// MW values an arc needs before the wide-lane term enters (the present trigger's minimum count).
+inline constexpr std::size_t kGfArcJumpJointMwMin = 10;
+/// Other arcs of the station a leave-one-out station scale needs (a structural minimum).
+inline constexpr std::size_t kGfArcJumpJointStaMinOthers = 4;
+/// Station-epochs the trailing station scale spans (10 epochs = 5 min at 30 s).
+inline constexpr std::size_t kGfArcJumpJointTrailEpochs = 10;
+/// Finite station scales the trailing median needs.
+inline constexpr std::size_t kGfArcJumpJointTrailMin = 3;
+
 /// Knob snapshot of the trigger (network.cycle_slip.gf_arc_jump*), taken once per run.
 struct GfArcJumpParams {
     bool   armed{false};    ///< Master arm (network.cycle_slip.gf_arc_jump); default off, byte-identical.
@@ -124,6 +174,10 @@ struct GfArcJumpParams {
     /// The witness rule (gf_arc_jump_witness_k): 0 off; k > 0 keeps a flag with |r| at most k times the
     /// station's ionospheric scale only with a second witness (IF-TD, loss of lock, MW).
     double witness_k{0.0};
+    /// The joint form (gf_arc_jump_joint_bar; file banner, "The joint form"): 0 off (the present
+    /// test); > 0 the bar on the log-likelihood ratio T, which then decides every flag in place of
+    /// floor_m and k.
+    double joint_bar{0.0};
 };
 
 /// Cross-epoch state of one (station, satellite) arc.
@@ -143,6 +197,13 @@ struct GfArcJumpArc {
     std::deque<double> steps;
     /// The last @ref kGfArcJumpMwWindow Melbourne-Wubbena values (m), oldest first (the MW witness).
     std::deque<double> mw;
+    /// The joint form: the previous one-epoch GF step (m), for the second difference the station
+    /// scale reads; valid when @ref has_prev_step.  Kept only while the joint form is armed.
+    double prev_step_m{0.0};
+    bool   has_prev_step{false};  ///< @ref prev_step_m holds a step of this arc.
+    /// The joint form: the last @ref kGfArcJumpJointMwWindow MW values (m), oldest first.  Kept only
+    /// while the joint form is armed; not in the station memory (a resumed arc starts it empty).
+    std::deque<double> mw_joint;
 };
 
 /// What one call of @ref gfArcJumpStep decided.
@@ -162,6 +223,14 @@ struct GfArcJumpVerdict {
     double s_link_m{std::numeric_limits<double>::quiet_NaN()};
     /// |MW - median of the arc's last MW values| (m); 0 with fewer than @ref kGfArcJumpMwMin, or no MW given.
     double mw_dev_m{0.0};
+    /// The joint form: the second difference d(t) - d(t-1) (m), the station scale's input; NaN
+    /// without a previous step or with the joint form off.
+    double y2_m{std::numeric_limits<double>::quiet_NaN()};
+    /// The joint form: MW minus the median of the arc's previous MW values (m); NaN with fewer than
+    /// @ref kGfArcJumpJointMwMin or the joint form off.
+    double mw_y_m{std::numeric_limits<double>::quiet_NaN()};
+    /// The joint form: the interquartile range over 1.349 of those MW values (m); NaN as @ref mw_y_m.
+    double mw_s_m{std::numeric_limits<double>::quiet_NaN()};
 };
 
 /**
@@ -198,6 +267,73 @@ bool gfArcJumpWitnessKeeps(double abs_r, double s_sta_m, double witness_k, bool 
 double gfArcJumpRobustScale(const std::deque<double>& r);
 
 /**
+ * @brief The ionospheric slant factor of a thin shell at @ref kGfArcJumpJointShellHeightM.
+ * @param el_deg Elevation (deg).
+ * @return 1 / sqrt(1 - (R cos(el) / (R + H))^2); 1 at the zenith.
+ */
+double gfArcJumpSlantFactor(double el_deg);
+
+/**
+ * @brief The @p q quantile of @p v with linear interpolation between order statistics (position
+ *        q (n - 1)), the rule of the card's replay.
+ * @param v The values (taken by value: sorted in place).
+ * @param q The probability, in [0, 1].
+ * @return The quantile; NaN for an empty sample.
+ */
+double gfArcJumpQuantile(std::vector<double> v, double q);
+
+/**
+ * @brief 1.4826 times the median absolute deviation of @p v about its median (@ref gfArcJumpMedian
+ *        for both medians).
+ * @param v The values.
+ * @return The scale; NaN for an empty sample.
+ */
+double gfArcJumpMadScale(const std::vector<double>& v);
+
+/**
+ * @brief The joint form's statistic (file banner, "The joint form").
+ * @param y       The residuals (m): geometry-free, wide lane, ionosphere-free.
+ * @param s       Their scales (m); a non-finite or non-positive scale, or a non-finite residual,
+ *                leaves the term out.
+ * @param best_n1 If not null, receives n1 of the best-fitting pair.
+ * @param best_n2 If not null, receives n2 of the best-fitting pair.
+ * @return T = sum y^2/s^2 - min over the integer set (n1, n2) != (0, 0) of sum (y - Delta)^2/s^2;
+ *         NaN when no term enters.
+ */
+double gfArcJumpJointStat(const double y[3], const double s[3], int* best_n1 = nullptr,
+                          int* best_n2 = nullptr);
+
+/**
+ * @brief The first half of @ref gfArcJumpStep: continuity, the step, the per-arc evidence and the
+ *        present test's verdict, without moving the reference.  @ref gfArcJumpSettle completes it.
+ * @param arc        The arc's state; updated in place (levels and evidence, not the reference).
+ * @param epoch_idx  Monotonic processed-epoch index of this sample.
+ * @param t_s        Time of this sample (continuous GPS seconds).
+ * @param sig1       Primary-pair signal 1 the GF was formed on.
+ * @param sig2       Primary-pair signal 2.
+ * @param gf_m       GF = lambda1 L1 - lambda2 L2 (m).
+ * @param p          Knob snapshot.
+ * @param mw_m       Melbourne-Wubbena combination (m) of this sample; NaN: none.
+ * @return The verdict; @c flagged is the present test's decision.
+ */
+GfArcJumpVerdict gfArcJumpAdvance(GfArcJumpArc& arc, long long epoch_idx, double t_s,
+                                  const std::string& sig1, const std::string& sig2,
+                                  double gf_m, const GfArcJumpParams& p,
+                                  double mw_m = std::numeric_limits<double>::quiet_NaN());
+
+/**
+ * @brief The second half of @ref gfArcJumpStep: a flagged step never becomes the reference or
+ *        enters the scale, and a full flag run re-seeds the reference; a clean step does both.
+ *        A no-op on a verdict that was not tested.
+ * @param arc     The arc's state.
+ * @param v       The verdict of @ref gfArcJumpAdvance for this sample; @c flagged and
+ *                @c reseeded are set here.
+ * @param flagged The decision that stands (the present test's or the joint form's).
+ * @param p       Knob snapshot.
+ */
+void gfArcJumpSettle(GfArcJumpArc& arc, GfArcJumpVerdict& v, bool flagged, const GfArcJumpParams& p);
+
+/**
  * @brief Advance one arc by one GF sample and test the step.  Pure: the arc state is
  *        the only thing it changes.
  *
@@ -232,6 +368,16 @@ struct GfArcJumpCounters {
     long long flags_pivot{0};      ///< Flags at a gauge-pinned station index below i_lo: never refloated locally.
     long long flags_unwitnessed{0};///< Flags of the present test the witness rule kept out (no response); not in @ref flags.
     long long flags_witnessed{0};  ///< Flags within the station's ionospheric scale that a second witness kept (in @ref flags).
+    long long joint_tests{0};        ///< The joint form: tests with at least one term (its opportunities).
+    long long joint_no_term{0};      ///< The joint form: tested lines of sight with no scale for any term (no test, no flag).
+    long long joint_tests_if{0};     ///< ...of @ref joint_tests, with the ionosphere-free term.
+    long long joint_flags_if{0};     ///< Joint flags with the ionosphere-free term (in @ref flags).
+    long long joint_flags_no_if{0};  ///< Joint flags without it (the IF-TD reference satellite or no sample; in @ref flags).
+    long long joint_present_flag{0}; ///< Joint tests the present bar would have flagged.
+    long long joint_both{0};         ///< ...of those, flagged by the joint form too.
+    long long joint_only{0};         ///< Joint flags the present bar would not have raised.
+    double    joint_max_t{0.0};      ///< Largest T over the joint tests (0 before any).
+    std::string joint_max_t_id;      ///< "<station>|<satellite>@<tow>|el=<deg>" of it.
     long long bands_freed{0};      ///< Ambiguities freed.
     long long bands_coincident{0}; ///< Ambiguities already freed this epoch that took the cause bit.
     long long bands_cb_kept{0};    ///< Ambiguities the common-band verdict kept pinned.

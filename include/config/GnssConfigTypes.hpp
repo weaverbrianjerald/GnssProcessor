@@ -856,6 +856,14 @@ namespace GnssProcessor {
         /// its last 10 epochs.  An unwitnessed flag frees nothing and is written as its own
         /// event (@c gf_jump_unwitnessed).  In [0, 100]; read only with @ref gf_arc_jump.
         double gf_arc_jump_witness_k{ 0.0 };
+        /// The joint form of the GF jump trigger (@c network.cycle_slip.gf_arc_jump_joint_bar; card GFI).
+        /// 0 (the default): off, byte-identical.  A bar > 0 on the log-likelihood ratio between "a slip
+        /// (n1, n2)" and "no slip" over the geometry-free step in the station's disturbance scale, the
+        /// wide-lane step in the arc's scale and the IF-TD centred sample in its own scale decides every
+        /// flag in place of the floor and the multiplier.  The bar is the (1 - alpha) quantile of the
+        /// statistic on clean data at a stated false-trip rate alpha (34.8: alpha = 1e-3 on day 144 of
+        /// 2026, card GFI).  Read only with @ref gf_arc_jump.
+        double gf_arc_jump_joint_bar{ 0.0 };
 
         // --- IF-TD post-flag re-seed ------------------------------
         /**
