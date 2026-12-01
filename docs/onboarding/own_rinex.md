@@ -138,12 +138,26 @@ Two routes exist in the code:
   Select-String -Path data\2024-129\obs\nya200nor\*.rnx -Pattern "ANT # / TYPE"
   Select-String -Path data\static\atx\igs20.atx -Pattern "JAVRINGANT_G5T  NONE.*TYPE / SERIAL NO"
   ```
-- **No match is silent.** When the type is absent from `igs20.atx` (ADEL's header reads
-  `Unknown`), the run applies no receiver phase-centre offset or variation and writes no
-  warning; the only record is a trace-level line of the `antenna` logger. In the trial,
-  writing a type into ADEL's header moved the final position 3.8 cm in height and under
-  0.2 cm horizontally. The correct type comes from the station's site log; the header line is
-  edited in a copy of the file, keeping the column layout.
+- **No match: a warning at run start.** When the type is absent from `igs20.atx`, also
+  after the radome fallback (ADEL's header reads `Unknown`), the run applies no receiver
+  phase-centre offset or variation on any signal and says so once, before the first epoch,
+  in `logs\main_log.log`:
+  ```text
+  [warning] Receiver antenna 'Unknown' (RINEX header ANT # / TYPE) has no entry in the antenna
+  file ...\data\static\atx\igs20.atx, also after the radome NONE fallback: no receiver
+  phase-centre offset or variation is applied on any signal (the height can be off by centimetres).
+  ```
+  In the trial, writing a type into ADEL's header moved the final position 3.8 cm in height
+  and under 0.2 cm horizontally. The correct type comes from the station's site log; the
+  header line is edited in a copy of the file, keeping the column layout.
+- **A band without its own calibration.** When the type is found but has no entry for one of
+  the header's phase bands, that band takes the calibration of the nearest frequency of the
+  same system (`model_corrections.enable_atx_frequency_fallback`, on by default), and an info
+  line in `main_log.log` lists the bands; NYA2's antenna, for example, has no Galileo E6, E5b
+  or E5 entry and uses E5a for them. With no same-system frequency available, and the GPS
+  stand-in `model_corrections.enable_receiver_cross_system_atx_fallback` off (the default),
+  the band's receiver correction is zero and a warning names the bands (a case the trial did
+  not meet).
   `model_corrections.receiver_antenna_type_override` applies to the real-time path only: a
   RINEX header always wins.
 - **Height.** The position the filter estimates is the antenna reference point (ARP). The
@@ -173,5 +187,5 @@ hydrostatic part is modelled, not estimated.
 | `Internal data root does not exist` | The data root is relative and the exe was built elsewhere (binaries), or `data\` is empty | An absolute `files.internal_data_root` ([binaries](binaries_handoff.md#two-properties-of-the-exe-that-shape-the-folder)) |
 | `Resolved` count below 10 | A product or a neighbour day is missing | Step 2 |
 | `Internal mode: no observation RINEX under ...` | `observation_path` empty and the automatic search of `obs\<station>\` found no file | `observation_path` set to the file (step 5) |
-| Height off by centimetres, horizontal fine | Receiver antenna type not in `igs20.atx` | [The antenna](#the-antenna) |
+| Height off by centimetres, horizontal fine; `main_log.log` warns about the receiver antenna | Receiver antenna type not in `igs20.atx` | [The antenna](#the-antenna) |
 | Position wanders by centimetres every epoch on a fixed station | `position_q` left at `1e2` (kinematic) | Step 6 |

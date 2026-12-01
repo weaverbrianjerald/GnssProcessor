@@ -81,3 +81,16 @@ Studio installed (only `PATH` was stripped), the Python `pip install`, any downl
   command. A run-start warning in the code is left to a follow-up.
 - `redundancy`, `w_test` and `mdb_m` of `measurement_residuals.csv` are empty with the shipped
   settings.
+
+## Addendum, 2026-11-30: the antenna warning
+
+Branch `user/antenna-missing-warning-2026-11-30` (from `c5024ca`) adds the run-start record of
+the receiver antenna's calibration to the post-processing PPP path
+(`Application::logReceiverAntennaCoverage_`, `src/core/app/PppSetup.cpp`): a warning when the
+header type has no entry in the antenna file, a warning per system for phase bands left at
+zero, an info line per system for bands that take a neighbouring frequency's calibration. With
+an exe of that branch (same compiler, Release), the NYA2 static and ADEL static runs above
+gave `state_trace.csv` byte-identical to the runs recorded here (NYA2's
+`measurement_residuals.csv` too); ADEL's `main_log.log` carries the warning, NYA2's three info
+lines (Galileo L6C, L7Q, L8Q from E05; BeiDou L2I from C01, L6I and L7I from C05; GLONASS L3Q
+from R02). own_rinex.md describes the warning.

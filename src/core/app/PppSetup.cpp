@@ -18,8 +18,12 @@
 #include "math/TimeUtils.hpp"
 #include "products/StationInfoFile.hpp"
 #include "slip/MwSlipDetector.hpp"
+#include "common/GnssIdentity.hpp"   // systemFromName
+#include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
+#include <set>
 #include <string>
 
 namespace GnssProcessor {
@@ -214,6 +218,58 @@ void Application::buildPppComponents_() {
     kalman_filter_   = std::make_unique<KalmanFilter>(*state_manager_, config_, log_manager_, *ppp_model_);
     wls_estimator_   = std::make_unique<WlsEstimator>(config_, *state_manager_, log_manager_);
     cycle_slip_manager_  = std::make_unique<CycleSlipManager>(config_, log_manager_);
+}
+
+// ---------------------------------------------------------------------------
+// The receiver antenna's calibration coverage (run start, measure-only)
+// ---------------------------------------------------------------------------
+
+void Application::logReceiverAntennaCoverage_() {
+    const auto& mc = config_.getModelCorrections();
+    if (!mc.enable_receiver_pco && !mc.enable_receiver_pcv) return;
+    auto log = log_manager_.getLogger("main_log");
+
+    // The antenna file named in the lines: the .atx among the resolved products.
+    std::string atx_file;
+    for (const auto& p : config_.getProductPaths()) {
+        std::string e = p.extension().string();
+        std::transform(e.begin(), e.end(), e.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (e == ".atx") { atx_file = p.string(); break; }
+    }
+
+    // No entry for the type at all: one warning, and nothing per band to add.
+    if (const std::string miss = ppp_model_->receiverAntennaMissWarning(atx_file); !miss.empty()) {
+        log->warn("{}", miss);
+        return;
+    }
+
+    // Per active system, each phase band the header declares (the first phase code
+    // of the band stands for it; the ATX keys are per band).
+    const auto& obs_types = rinex_parser_->getHeader().obs_types;
+    for (const std::string& sys_name : config_.getActiveSystems()) {
+        const System sys = systemFromName(sys_name);
+        const auto it = obs_types.find(sys);
+        if (sys == System::Unknown || it == obs_types.end()) continue;
+        std::set<char> seen;
+        std::string zero, borrowed;
+        for (const std::string& code : it->second) {
+            if (code.size() < 3 || code[0] != 'L' || !seen.insert(code[1]).second) continue;
+            std::string key;
+            const std::string route = ppp_model_->receiverAtxFrequencySource(code, sys, &key);
+            if (route == "none")
+                zero += fmt::format("{}{}", zero.empty() ? "" : ", ", code);
+            else if (route != "exact")
+                borrowed += fmt::format("{}{} from {}", borrowed.empty() ? "" : ", ", code, key);
+        }
+        if (!zero.empty())
+            log->warn("Receiver antenna: {} band(s) {} have no frequency entry in {} for this "
+                      "antenna type and no fallback: the receiver phase-centre offset and "
+                      "variation of these bands are zero.", sys_name, zero, atx_file);
+        if (!borrowed.empty())
+            log->info("Receiver antenna: {} band(s) without their own frequency entry take a "
+                      "neighbouring frequency's calibration: {}.", sys_name, borrowed);
+    }
 }
 
 // ---------------------------------------------------------------------------

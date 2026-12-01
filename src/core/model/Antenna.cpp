@@ -422,6 +422,28 @@ namespace GnssProcessor {
         return m;  // no match (entry == nullptr)
     }
 
+    std::string Antenna::receiverAntennaMissText(const std::vector<AntennaData>& antennas,
+                                                 const std::string& rx_antenna_type,
+                                                 bool enable_type_substitution,
+                                                 const std::string& atx_file) {
+        if (matchReceiverAntenna(antennas, rx_antenna_type, enable_type_substitution).entry)
+            return {};
+        // The header field as written, trailing blanks dropped.
+        std::string shown = rx_antenna_type;
+        const auto last = shown.find_last_not_of(" \t\r\n");
+        shown = (last == std::string::npos) ? std::string{} : shown.substr(0, last + 1);
+        return fmt::format(
+            "Receiver antenna '{}' (RINEX header ANT # / TYPE) has no entry in the antenna "
+            "file {}, also after the radome NONE fallback: no receiver phase-centre offset "
+            "or variation is applied on any signal (the height can be off by centimetres).",
+            shown.empty() ? "<blank>" : shown, atx_file.empty() ? "<none loaded>" : atx_file);
+    }
+
+    std::string Antenna::receiverAntennaMissWarning(const std::string& atx_file) const {
+        return receiverAntennaMissText(antennas_, rinex_parser_.getReceiverAntennaType(),
+                                       config_.enableRxAntennaSubstitution(), atx_file);
+    }
+
     const AntennaData* Antenna::findReceiverAntennaEntry(const std::string& rx_antenna_type,
                                                          bool warn_on_ambiguity,
                                                          std::string* out_sanitized,
