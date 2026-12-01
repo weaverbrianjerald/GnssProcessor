@@ -625,3 +625,5 @@ Users in the E26 form: 17 receivers, cold from hour 3 for 3 h, 10 degree mask, f
 - slip flags per 1,000 link-epochs per day (these are new days);
 - G23's sun angle on these days;
 - one table for the owner: the three arms, median and mean, per day and pooled.
+
+**Continued in card [ECA2](ECA2_eclipse_attitude_low_beta_2026-12-01.md)** (2026-12-01): this file reached the 60 KB bar; step 22's download record, its pre-run geometry and its results are there.
