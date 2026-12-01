@@ -313,3 +313,52 @@ and after the solve the ring fix's residual monitor on a held link.
 
 The choice is flat: each step of k moves the cut by 7 to 13 points and the other days' removals by 20 to 60 flags, with
 every real cluster kept at all three values. k 6 is the smallest of these that meets g3's half.
+
+---
+
+## 2026-12-01 (later): a third form, the author's rule (the trigger off at 30 s), bars f1 to f5 registered before its runs
+
+The managing session's order, from the author's words of 2026-12-01 on the jump trigger at high latitude: "Of course,
+we follow the geometry-free slip check for 1s or faster sampling. We never found a better phase-only combination as
+replacement. The main problem is ionospheric contamination." His earlier rule (2026-07-12): "I never intended to use
+the GF, or MW+GF turboedit for the low-rate data (30s ... 60s)"; the pre-detection checks are "meant to be somewhat
+relaxed, only seeing big slips. Then the estimation side (RAIM) needs to reset finer-scale slips."
+
+**The rule form.** The trigger acts only at an epoch interval of 1 s or less; at 30 s it is off. At 30 s that is the
+existing key `network.cycle_slip.gf_arc_jump` false, so the runs need no build. It is measured beside the control (the
+trigger on, as the reference has it) and the witness form at k 6, on the same engine (`gnss_processor_gfb1201.exe`).
+
+**Arms** (`runs_gps`, E26 bases, 6 h, 4 threads, run queue at priority 3): simulator `_rap_gfb_s6_gfoff`; the
+simulator's slip ladder (the injected events of `gates/gf_burst/inject_events.json`, the same thirteen events as the
+witness arms: (1,1) at 56 and 19 degrees, (4,5), L1 +25, L1 +1, L2 +1 with a loss-of-lock flag, (2,2), L1 +2 twice in
+consecutive epochs) `_rap_gfb_s6_inj_gfoff` against `_rap_gfb_s6_inj_off`; the five days `_rap_gfb_gfoff_n<doy>_6`
+against `_rap_gfb_ctl_n<doy>_6`; the 85 fixing starts (and their never-fixing twins, which the grader's hold check
+reads) on the off networks, `agu3_rgfboff{x,f}_<doy>_<site>`, against `agu3_re26c0lx`.
+
+**Grading the ladder.** The ring fix's truth audit does not know an injected slip, so on an injected link after its
+slip a hold the audit calls right carries the pre-slip integer and is wrong, and a hold it calls wrong is right only if
+it equals the pre-slip integer plus the slip. Those links are graded that way; every other link by the audit as it
+stands.
+
+**Bars** (the order's, as written):
+
+- f1. Simulator 6 h: 0 wrong held link-epochs; held share not lower than the control by more than 0.5 point.
+- f2. Slip ladder: per slip, which detector flags it and at which epoch; for a slip no detector flags (S8 is the
+  expected one), the wrong held link-epochs it causes and the time until the estimation side (held-link monitor,
+  bad-epoch response, RAIM) releases or resets the link. Bar: wrong held link-epochs on the ladder not above the
+  control's. A miss is the author's rule against a measured harm: reported plainly to the author with the figures,
+  not tuned.
+- f3. Field, the 6 real clusters of the burst: flagged at the first epoch by another detector, or the integers
+  afterwards equal the control's from the first epoch both runs hold the link. Every real cluster that ends in a hold
+  different from the control's is listed.
+- f4. Field, five days: contradicted held minutes per 1,000 held link-epochs not above the control; frame-free
+  integers outside the links of the trigger's clusters 0 different; held share hours 3 to 6 not below the control on
+  any day (stated also for the five high-latitude stations alone, with the count of warm carries no longer
+  re-floated).
+- f5. The 85 fixing starts against `agu3_re26c0lx`: settled not above 3.32 cm, to 10 cm not above 41.5 min, share of
+  epochs with a hold not below 39.2 %; each start worse by more than 0.3 cm listed with its cause.
+
+Deliverables beside the bars: one table for the owner (control, witness k 6, off at 30 s: flags, real clusters kept,
+wrong holds, contradicted minutes, held share, the users) and a half-page design note (the rate gate inside the
+detector and its unit cases; the detectors left at 30 s and the smallest slip each sees, by slip pair; what detection
+at 1 s on stations that publish 1 s files would need). No build for the rule form.
