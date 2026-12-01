@@ -2046,6 +2046,16 @@ namespace GnssProcessor {
         /// while its float looks clean.  Links already held are kept: they were decided on the level before the move.
         /// 0 (default): no such window.
         double code_event_window_s{ 0.0 };
+        /// @c network.ring_fix.event_window_s: the damage gate's event window (s, in [0, 86400]): no decision on a link
+        /// whose carry was re-levelled, latched, released or a tree link within it, or that has not been a chord with a
+        /// float for all of it; also the time a crossing record waits for re-validation.  600 (default): the value the
+        /// rule was frozen with (the time-window row "ring fix event window").
+        double event_window_s{ 600.0 };
+        /// @c network.ring_fix.persist_epochs: consecutive candidate epochs at which a link must pass the gate with the
+        /// same integers before it is decided (in [1, 1000]); also the agreements that re-validate a crossing record and
+        /// the epochs a cascade's third integer must stand.  10 (default): the frozen value (the time-window row "ring
+        /// fix persistence").
+        int persist_epochs{ 10 };
         /// @c network.ring_fix.rehost_keep_carry: a chain re-host onto a link the ring fix holds, whose carry sits on
         /// the held integer (within 1e-4 cycle), keeps the moved side's carries: the new tree edge takes the held
         /// integer at a step of 0, and the moved side's carried arc entries, receiver phase biases and satellite phase

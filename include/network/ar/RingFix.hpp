@@ -41,7 +41,7 @@
  * The rule's numbers are constants of this file, frozen by the card that pre-registered the
  * mechanism before any graded run; they are not keys.
  *
- * The rule's four time windows (@ref kRingFixWindowS, @ref kRingFixGapS, @ref kRingFixPersistEpochs,
+ * The rule's four time windows (@ref kRingFixWindowDefaultS, @ref kRingFixGapS, @ref kRingFixPersistDefaultEpochs,
  * @ref kRingFixMonitorEpochs) take their values from their rows in the table of time windows
  * (network/driver/TimeWindows.hpp), which states each in seconds with its counting clock; the
  * constants keep their names and values.
@@ -77,13 +77,15 @@ struct SigResumption;   // network/slip/RawObservables.hpp (ringFixResumeClassOf
 inline constexpr double kRingFixMaxSigmaCyc = 0.10;
 /// The gate's bound on the fraction of the ionosphere-free N1 (cycles).
 inline constexpr double kRingFixMaxFracCyc = 0.20;
-/// The damage gate's event window (s): no decision on a link with an event inside it.
-inline constexpr double kRingFixWindowS = networkTimeWindowSeconds(NetworkTimeWindow::RingFixWindow);
+/// The damage gate's event window (s): no decision on a link with an event inside it.  The loader default of
+/// network.ring_fix.event_window_s; the run reads NetworkRingFix::window_s.
+inline constexpr double kRingFixWindowDefaultS = networkTimeWindowSeconds(NetworkTimeWindow::RingFixWindow);
 /// A pause longer than this between two epochs at which a link is a chord with a float restarts
 /// its continuity count (s).
 inline constexpr double kRingFixGapS = networkTimeWindowSeconds(NetworkTimeWindow::RingFixGap);
-/// Epochs at which a candidate must pass the gate with the same integers before it is decided.
-inline constexpr int kRingFixPersistEpochs =
+/// Epochs at which a candidate must pass the gate with the same integers before it is decided.  The loader default of
+/// network.ring_fix.persist_epochs; the run reads NetworkRingFix::persist_epochs.
+inline constexpr int kRingFixPersistDefaultEpochs =
     static_cast<int>(networkTimeWindowEpochs(NetworkTimeWindow::RingFixPersist));
 /// The hold row's sigma on each band's ambiguity column (m): the oracle pin's row.
 inline constexpr double kRingFixHoldSigmaM = 1.0e-4;
@@ -877,7 +879,7 @@ struct RingFixCounters {
     long long resume_suspended[kRingFixResumeClassCount]{};      ///< "revalidate": holds suspended at the resumption.
     long long resume_revalidated[kRingFixResumeClassCount]{};    ///< ...held again at their integers (the float confirmed them).
     long long resume_contradicted[kRingFixResumeClassCount]{};   ///< ...given up: the float's gate passed at other integers.
-    long long resume_expired[kRingFixResumeClassCount]{};        ///< ...given up: not confirmed within the decision window (kRingFixWindowS).
+    long long resume_expired[kRingFixResumeClassCount]{};        ///< ...given up: not confirmed within the decision window (kRingFixWindowDefaultS).
     long long resume_ended[kRingFixResumeClassCount]{};          ///< ...given up: a slip, a chain event or a new resumption.
     long long resume_fresh{0};                                   ///< Responses (release or suspension) at which the link's carry was missing.
     BoundedTally<RingFixNamedLink> resume_links;                 ///< The first ten links that responded.
@@ -1253,6 +1255,12 @@ struct NetworkRingFix {
     double      wl_frac_max{0.0};           ///< The decision's bound on the wide lane's fraction (cycles; 0: none).
     double      sigma_scale{1.0};           ///< The odds gate's factor on the formal sigmas (network.ring_fix.sigma_scale).
     double      code_event_window_s{0.0};   ///< No decision on a satellite's links this long after its code event (s; 0: none).
+    /// The damage gate's event window (s; network.ring_fix.event_window_s): no decision on a link re-levelled, released,
+    /// a tree link or not yet a chord with a float within it; also the time a crossing record waits for re-validation.
+    double      window_s{kRingFixWindowDefaultS};
+    /// Consecutive candidate epochs with the same integers before a decision (network.ring_fix.persist_epochs); also
+    /// the agreements that re-validate a crossing record and the epochs a cascade's third integer must stand.
+    int         persist_epochs{kRingFixPersistDefaultEpochs};
     bool        rehost_keep_carry{false};   ///< A chain re-host onto a held link keeps the moved side's carries (network.ring_fix.rehost_keep_carry).
     int         max_decisions_per_epoch{kRingFixMaxDecisionsPerEpoch};   ///< Decisions per epoch under the order certain (network.ring_fix.max_decisions_per_epoch; 0: no cap).
     bool        settled_flags_on{false};    ///< The stream carries the settled flags (network.ring_fix.settled_flags).
@@ -1422,16 +1430,18 @@ std::vector<RingFixNnMonitorEdge> ringFixNnMonitorStep(RingFixNnMonitor& m, cons
  * @brief The window test of the decision (@ref ringFixDecideStep), shared with the re-attachment's candidates.
  *
  * Holds when both carried entries exist, neither band is latched, their re-level stamps (when stamped) are at least
- * @ref kRingFixWindowS old, the link has been a chord with a float for at least the window, was no tree link within
- * it and was not released within it.
+ * @p window_s old, the link has been a chord with a float for at least the window, was no tree link within it and was
+ * not released within it.
  *
  * @param L           The link's state.
  * @param o           The link's reading this epoch.
  * @param last_tree_s The last epoch it was a tree link in either band (continuous GPS seconds).
  * @param now_s       This epoch (continuous GPS seconds).
+ * @param window_s    The event window (s): the run's NetworkRingFix::window_s (network.ring_fix.event_window_s).
  * @return true when the window holds.
  */
-bool ringFixWindowOk(const RingFixLink& L, const RingFixDecideObs& o, double last_tree_s, double now_s);
+bool ringFixWindowOk(const RingFixLink& L, const RingFixDecideObs& o, double last_tree_s, double now_s,
+                     double window_s);
 
 /**
  * @brief Hold a link at integers (n1, n2): the fields every hold resets, and the decision counters.
@@ -1467,9 +1477,9 @@ void ringFixUnholdLink(RingFixLink& L, double now_s, RingFixUnholdKind kind);
  * test it fails, in the order not candidate, no float, window, sigma, fraction, lattice, persist)
  * or decided.  Under @ref RingFixRule::Plain a candidate with a float is decided at once.  The
  * window holds when both carried entries exist, their re-level stamps (when stamped) are at least
- * @ref kRingFixWindowS old, neither band is latched, the link has been a chord with a float for
+ * @ref kRingFixWindowDefaultS old, neither band is latched, the link has been a chord with a float for
  * at least the window, was no tree link within it and was not released within it.  A link
- * passes the persistence test at the @ref kRingFixPersistEpochs th consecutive epoch that passed
+ * passes the persistence test at the @ref kRingFixPersistDefaultEpochs th consecutive epoch that passed
  * with the same integers; any refusal restarts the count.
  *
  * Under @ref RingFixGateRule::Odds the sigma test is replaced by the odds test (after the fraction
@@ -1485,10 +1495,10 @@ void ringFixUnholdLink(RingFixLink& L, double now_s, RingFixUnholdKind kind);
  *
  * Under network.ring_fix.resume_response "revalidate" a suspended link (@ref RingFixCrossing) is tested first, before
  * the rule, in its float's own scale (@ref ringFixResumeTest): the record's integers accepted at
- * @ref kRingFixResumeLevel and decided by the odds rule count an agreement, and at @ref kRingFixPersistEpochs
+ * @ref kRingFixResumeLevel and decided by the odds rule count an agreement, and at @ref kRingFixPersistDefaultEpochs
  * consecutive agreements the link is held again at them (not counted as a decision; no window); the record's
  * integers rejected at that level while the odds rule decides others contradicts the record; a record older than the
- * decision window (@ref kRingFixWindowS) expires, since from then on the rule may decide the link anyway.  A
+ * decision window (@ref kRingFixWindowDefaultS) expires, since from then on the rule may decide the link anyway.  A
  * contradicted or expired record counts a release with cause resume, and the link goes on under the rule.
  *
  * A link with a bar on its integers (network.ring_fix.tree_edge_test "cut", network.ring_fix.sign_release) is refused

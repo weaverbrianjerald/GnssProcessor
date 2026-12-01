@@ -121,6 +121,12 @@ void ringFixArmRule(NetworkRingFix& rf, const NetworkConfig& nc, double pl_max_g
                   "degrees while rising; a slipped arc last), so a setting satellite is re-hosted onto the held link it "
                   "keeps longest.");
     rf.max_decisions_per_epoch = nc.ring_fix.max_decisions_per_epoch;
+    rf.window_s = nc.ring_fix.event_window_s;
+    rf.persist_epochs = nc.ring_fix.persist_epochs;
+    if (rf.window_s != kRingFixWindowDefaultS || rf.persist_epochs != kRingFixPersistDefaultEpochs)
+        log->warn("Network (ring fix): TIME KEYS: event window {:.0f} s (default {:.0f}), persistence {} epochs (default "
+                  "{}): the damage gate, the persistence count, the crossing re-validation and the cascade read them.",
+                  rf.window_s, kRingFixWindowDefaultS, rf.persist_epochs, kRingFixPersistDefaultEpochs);
     rf.settled_flags_on = nc.ring_fix.settled_flags;
     if (rf.settled_flags_on)
         log->warn("Network (ring fix): SETTLED FLAGS: on every phase-bias record of a held family, signal_integer 1 "
@@ -141,7 +147,7 @@ void ringFixArmRule(NetworkRingFix& rf, const NetworkConfig& nc, double pl_max_g
               rf.rule == RingFixRule::Plain ? "NEGATIVE CONTROL: every candidate rounded"
               : rf.rule == RingFixRule::Log ? "LOG ONLY: the frozen rule is traced, nothing is held"
                                             : "the frozen rule",
-              kRingFixMaxSigmaCyc, kRingFixMaxFracCyc, kRingFixWindowS, kRingFixPersistEpochs,
+              kRingFixMaxSigmaCyc, kRingFixMaxFracCyc, rf.window_s, rf.persist_epochs,
               kRingFixHoldSigmaM, rf.max_gap_s, kRingFixMonitorBoundM, kRingFixMonitorEpochs,
               rf.audit_file.empty() ? std::string("none")
                                     : fmt::format("'{}' ({} arcs)", rf.audit_file, rf.audit.size()));
@@ -297,7 +303,7 @@ void ringFixArmCascades(NetworkRingFix& rf, const NetworkConfig& nc, const std::
         log->warn("Network (ring fix): CASCADE {}: on every link the pair holds, {}'s integer is decided against "
                   "{}'s held integer from their float difference (fraction within {:.2f} cycle, the odds gate, {} "
                   "epochs), then held; released with the pair, at a slip of {}, across a cut of its band, by the "
-                  "monitor or after a gap.", e, c.s3, c.ref, kRingFixCascadeMaxFracCyc, kRingFixPersistEpochs, c.s3);
+                  "monitor or after a gap.", e, c.s3, c.ref, kRingFixCascadeMaxFracCyc, rf.persist_epochs, c.s3);
         rf.cascades.push_back(c);
     }
     rf.cascade_tree = nc.ring_fix.cascade_tree && !rf.cascades.empty();
@@ -365,7 +371,7 @@ void ringFixArmResume(NetworkRingFix& rf, const NetworkConfig& nc, const std::sh
                   "odds rule decides them, at {} consecutive decision epochs; a rejection while the odds rule decides "
                   "other integers, the decision window of {:.0f} s without re-validation, a slip, a chain event or a new "
                   "break give the integers up (cause resume); a clean measured resumption keeps the hold.",
-                  kRingFixResumeLevel, kRingFixPersistEpochs, kRingFixWindowS);
+                  kRingFixResumeLevel, rf.persist_epochs, rf.window_s);
 }
 
 /// The tree-edge test (network.ring_fix.tree_edge_test), named at run start when on.  "cut" acts through the chain's

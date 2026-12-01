@@ -1660,6 +1660,13 @@ namespace GnssProcessor {
                                                   "network_ring_fix_code_event_window_s", 0.0);
             if (!(rf.code_event_window_s >= 0.0 && rf.code_event_window_s <= 86400.0))
                 throw std::runtime_error("network.ring_fix.code_event_window_s must be in [0, 86400] s.");
+            rf.event_window_s = jval<double>(json, "network.ring_fix.event_window_s", "network_ring_fix_event_window_s",
+                                             600.0);
+            if (!(rf.event_window_s >= 0.0 && rf.event_window_s <= 86400.0))
+                throw std::runtime_error("network.ring_fix.event_window_s must be in [0, 86400] s.");
+            rf.persist_epochs = jval<int>(json, "network.ring_fix.persist_epochs", "network_ring_fix_persist_epochs", 10);
+            if (!(rf.persist_epochs >= 1 && rf.persist_epochs <= 1000))
+                throw std::runtime_error("network.ring_fix.persist_epochs must be in [1, 1000] epochs.");
             rf.settled_flags = jval<bool>(json, "network.ring_fix.settled_flags", "network_ring_fix_settled_flags",
                                           false);
             if (rf.settled_flags && rf.pairs.empty())
@@ -11522,6 +11529,8 @@ namespace GnssProcessor {
             note(rx.wl_frac_max > 0.0, "wl_frac_max");
             note(rx.sigma_scale != 1.0, "sigma_scale");
             note(rx.code_event_window_s > 0.0, "code_event_window_s");
+            note(rx.event_window_s != 600.0, "event_window_s");
+            note(rx.persist_epochs != 10, "persist_epochs");
             note(rx.rehost_keep_carry, "rehost_keep_carry");
             note(rx.max_decisions_per_epoch != 3, "max_decisions_per_epoch");
             note(rx.settled_flags, "settled_flags");
