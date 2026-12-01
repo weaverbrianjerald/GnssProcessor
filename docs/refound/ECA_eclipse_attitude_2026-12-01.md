@@ -131,7 +131,7 @@ Tools and readings: `D:/GnssProcessorSupport/runs_gps/_tools/yaw/` (`yaw_geom.py
 
 ### 5.1 Build and checks (section 3)
 
-- **Engine.** `gnss_processor_eca1201b.exe` (sha256[:16] 24915b4e5f06cc1c), from commit c99a55d plus a column width in the run-start table. The first build `eca1201` (7a976a35cf72f159) differs from it only in that format string.
+- **Engine.** `gnss_processor_eca1201b.exe` (sha256[:16] 24915b4e5f06cc1c), built from commit c99a55d, which carries the run-start table's column width. The first build `eca1201` (7a976a35cf72f159) was made before that width and differs from it only in that format string; commit 8ae8347's note on the width refers to this.
 - **Identity off.** Key absent, against `gnss_processor_gps1201.exe` (the engine before the change), `scripts/nom_td_gate.py --whole --mask-time`:
   - 2 h simulator arm (`_rap_eca_id_s2_old` / `_new`) and 2 h day-145 arm (`_rap_eca_id_n145_2_old` / `_new`, and `_newb` on the final engine): products (53,639 lines on day 145), every trace CSV, the run manifest and the main log identical.
   - stdout differs in one line, the toggle line's new field `eclipse_att=off`, as section 3 predicted.
