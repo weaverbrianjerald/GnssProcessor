@@ -279,3 +279,37 @@ as configured; its slips are seen by MW (blind to (k, k)) and the loss-of-lock f
 at their first and slip epochs) and fails g4 at the five high-latitude stations on day 144 (104 of 210 flags removed);
 the mid-latitude group stays within 2 (0 removed). Since the replay is exact to 0.4 %, a build would reproduce that
 failure. The build and the runs wait on the managing session's ruling on g4.
+
+---
+
+## 2026-12-01 (later): the managing session's ruling on g4, bar g4b registered before the build's runs
+
+The managing session's ruling: build the witness form at k 6; bar g4 stays as written and is reported by the letter;
+a new bar g4b is registered now. Its words on g4: it "rested on a wrong assumption (that day 144's flags at the five
+high-latitude stations were sound)"; the replay shows they are the burst's population at a lower rate.
+
+**g4, as written, reported by the letter.** Expected from the replay: a miss at the five high-latitude stations on
+day 144 (witness k 6 removes 104 of 210 flags), for the reason the section above gives (the same population as the
+burst's); its mid-latitude half (2 flags on each of days 144 and 146 in 6 h) expected within 2 of the control.
+
+**g4b** (registered before any run of the build): at the five high-latitude stations on day 144, and on day 146
+outside hours 1 and 2, no removed flag lies in a cluster classed real, and on every link with a removed flag the
+integers free of frames afterwards equal the control's. Any that differ is a missed slip, listed, bar none.
+
+**Addition to g5 and g4b.** The removed flags that stay undecided at 6 h (neither run holds the link for 10 epochs
+after the removed flag, or its arc ends) are counted and listed by station and satellite. What an undecided removed
+flag could hide: an equal-count slip, (k, k) on both bands, since a wide-lane slip shows in the MW witness and would
+have kept the flag. With the GF flag removed, the only pre-solve detector left for an equal-count slip is IF-TD (a
+(1, 1) step is 0.107 m in the ionosphere-free phase, at IF-TD's floor: card ARL's S4b, detected 41 to 47 % of the time),
+and after the solve the ring fix's residual monitor on a held link.
+
+**k is a constant the data do not fix.** The replay's neighbours of the witness form:
+
+| witness k | the burst's unchanged flags kept (of 218), cut | 6 real clusters at first / slip epoch | lost, day 144, five high-latitude stations (of 210) | lost, days 143 / 145 / 147 (of 396 / 629 / 923) |
+|---|---|---|---|---|
+| 4 | 127, 42 % | 6/6, 6/6 | 81 | 80 / 202 / 343 |
+| **6** | **98, 55 %** | **6/6, 6/6** | **104** | **113 / 295 / 465** |
+| 8 | 83, 62 % | 6/6, 6/6 | 124 | 140 / 338 / 528 |
+
+The choice is flat: each step of k moves the cut by 7 to 13 points and the other days' removals by 20 to 60 flags, with
+every real cluster kept at all three values. k 6 is the smallest of these that meets g3's half.
