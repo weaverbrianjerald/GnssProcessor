@@ -7,7 +7,10 @@
 #include "network/ar/RingFixHold.hpp"
 
 #include "config/GnssConfig.hpp"                // getCodeElevationPower (the release floor's mapping)
+#include "common/GnssIdentity.hpp"              // SatId, SignalId, ArcId (the plant's crossing count)
+#include "filter/StateKeySchema.hpp"            // StateKeys::makeAmbiguityKey
 #include "network/ar/AmbFloat.hpp"              // ambFloatDropFloored, ambFloatBirthFloor, ambFloatDropFloorNow
+#include "network/ar/ArcGraph.hpp"              // arcgraph::crossingScores (the chords that cross an entering edge)
 #include "network/carry/Inject.hpp"             // NetworkInjectState, InjectRingFixPlant (the planted wrong hold)
 #include "network/diag/AmbStateTrace.hpp"       // ambStateNoteDrop
 #include "network/diag/RunTraces.hpp"
@@ -270,6 +273,100 @@ void networkRingFixHoldThroughCuts(NetworkRun& run, const NetworkEpoch& ep, cons
     traceHeldFirstReattachments(rf, traces, stations, t, cuts, cut_out);
 }
 
+namespace {
+
+/// The chords of the record whose fundamental cycle crosses the band-1 edge (station, satellite, signal), not counting
+/// the held links (arcgraph::crossingScores' n, with no remainder read).
+int crossingChordsAt(const ChainEpochObs& obs, const NetworkRingFix& rf, int station, const std::string& sat,
+                     const std::string& signal) {
+    const std::optional<SatId> s = SatId::parse(sat);
+    if (!s) return 0;
+    const std::optional<SignalId> g = SignalId::fromObsCode(s->sys, signal);
+    if (!g) return 0;
+    const ChainEdgeObs* edge = nullptr;
+    for (const ChainEdgeObs& e : obs.edges)
+        if (e.station == station && e.sat == sat && e.signal == signal) edge = &e;
+    if (edge == nullptr) return 0;
+    std::set<std::pair<int, std::string>> held;
+    for (const auto& [id, L] : rf.links)
+        if (L.held && id.sig1 == signal) held.insert({id.station, id.sat});
+    std::vector<arcgraph::CrossingChord> chords;
+    for (const ChainChordCycle& c : obs.chords) {
+        if (c.signal != signal || c.sat.substr(0, 1) != sat.substr(0, 1) || held.count({c.station, c.sat}) != 0) continue;
+        const std::optional<SatId> cs = SatId::parse(c.sat);   // the chord's own satellite: its term in its cycle
+        if (!cs) continue;
+        chords.push_back({ArcId{StationId{c.station}, *cs, *g}, &c.cycle, 0.0});
+    }
+    const std::vector<arcgraph::CrossingScore> sc = arcgraph::crossingScores(
+        {arcgraph::CrossingEdge{ArcId{StationId{station}, *s, *g}, edge->sat_is_child}}, chords, kRingFixTreeEdgeNear);
+    return sc.empty() ? 0 : sc.front().n;
+}
+
+}  // namespace
+
+void networkRingFixHoldPlantToTree(NetworkRun& run, const NetworkEpoch& ep, const RingFixChainFacts& facts) {
+    // ---- From the run and the epoch ----
+    NetworkInjectState& inj = run.ctx.inject;       // written: the event's ledger
+    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the planted link's held band-1 integer
+    net::ArcTable& arc_rows = run.ctx.entities.arcs;   // written: the band-1 carried entry and remembered target
+    std::vector<NetStation>& stations = run.setup.stations;   // written: the band-1 pin target of this epoch
+    NetworkRunTraces& traces = run.traces;          // written: the INJECT ring_fix_plant event
+    const std::shared_ptr<spdlog::logger>& log = run.log;
+    const GnssTime& t = ep.se.time;
+    const ChainEpochObs* obs_rec = ep.events.phase_datum.chain.get();
+    // ---- End of the bindings ----
+    const bool staged = std::any_of(inj.ring_fix_plant_now.begin(), inj.ring_fix_plant_now.end(),
+                                    [](const InjectRingFixPlant& p) { return p.to_tree; });
+    if (!staged || obs_rec == nullptr || !obs_rec->armed) return;
+    for (const InjectRingFixPlant& p : inj.ring_fix_plant_now) {
+        const std::size_t k = p.ev_index;
+        if (!p.to_tree || k >= inj.events.size() || inj.onset_logged[k]) continue;
+        // "any" station: the first held link (of the system the one-letter sat names, or of any with "any") whose
+        // band-1 edge enough chords cross.
+        const bool any = p.station == "any";
+        int station = -1;
+        for (std::size_t i = 0; i < stations.size(); ++i)
+            if (stations[i].name == p.station) station = static_cast<int>(i);
+        if (!any && station < 0) continue;   // never fires: the run end fails it by name
+        for (auto& [id, L] : rf.links) {
+            if (!L.held) continue;
+            if (any ? (p.sat != "any" && id.sat.compare(0, 1, p.sat) != 0) : (id.station != station || id.sat != p.sat))
+                continue;
+            if (facts.tree.count({id.station, id.sat, id.sig1}) == 0) continue;   // band 1 enters the tree now
+            const int crossing = crossingChordsAt(*obs_rec, rf, id.station, id.sat, id.sig1);
+            if (any && crossing < kRingFixPlantMinCrossing) continue;
+            const double step_m = static_cast<double>(p.delta) * L.lambda1;
+            const long long n1_was = L.n1;
+            L.n1 += p.delta;
+            const std::string amb1 = StateKeys::makeAmbiguityKey(id.sat, id.sig1);
+            const net::ArcTuple arc1{id.station, id.sat, id.sig1};
+            LocalCarry* lc = net::getArc(arc_rows, arc1, &net::ArcState::amb);
+            if (lc != nullptr) lc->value_abs += step_m;
+            double* prev = net::getArc(arc_rows, arc1, &net::ArcState::eq34_prev_target);
+            if (prev != nullptr) *prev += step_m;
+            NetStation& st = stations[static_cast<std::size_t>(id.station)];
+            const auto pin = st.pinned_amb_targets.find(amb1);
+            if (pin != st.pinned_amb_targets.end()) pin->second += step_m;
+            ++inj.n_applied[k];
+            inj.onset_logged[k] = true;
+            ++inj.fired_by_kind["ring_fix_plant"];
+            const std::string& name = st.name;
+            const std::string moved = fmt::format("carry:{} prev_target:{} pin:{}", lc != nullptr ? "moved" : "absent",
+                                                  prev != nullptr ? "moved" : "absent",
+                                                  pin != st.pinned_amb_targets.end() ? "moved" : "absent");
+            traces.emitEvent(t, "INJECT", "ring_fix_plant", id.sat, name, static_cast<double>(p.delta), std::nullopt,
+                             "injected",
+                             fmt::format("mode=to_tree;sig1={};sig2={};n1_was={};n1={};n2={};crossing={};{}", id.sig1,
+                                         id.sig2, n1_was, L.n1, L.n2, crossing, moved));
+            log->warn("Network (fault inject): TOW {:.1f} ring_fix_plant FIRED at the tree entry: the held link {} {} "
+                      "{}/{} enters the tree with band 1 moved from {} to {} cycles ({:.4f} m on the carried entry, the "
+                      "pin and its remembered target: {}), {} crossing chord(s).",
+                      t.tow, name, id.sat, id.sig1, id.sig2, n1_was, L.n1, step_m, moved, crossing);
+            break;
+        }
+    }
+}
+
 void networkRingFixHoldToTree(NetworkRun& run, const NetworkEpoch& ep, const RingFixChainFacts& facts) {
     // ---- From the run and the epoch ----
     NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the links, the certified edges, the counters
@@ -367,11 +464,83 @@ void networkRingFixHoldReleases(NetworkRun& run, const NetworkEpoch& ep, const R
         const RingFixLink& L = rf.links.at(ev.id);
         networkRingFixReopenCarry(run, ep, ev.id, ev.id.sig1, L.stamp1);
         networkRingFixReopenCarry(run, ep, ev.id, ev.id.sig2, L.stamp2);
+        // Under network.ring_fix.sign_release a monitor release names its trigger, and the sign's its bar.
+        std::string form;
+        if (rf.sign_release && ev.release == RingFixRelease::Monitor) {
+            form = fmt::format(" form={}", ringFixMonitorTriggerName(ev.trigger));
+            if (ev.trigger == RingFixMonitorTrigger::Sign)
+                form += fmt::format(" bar={}/{} for {:.0f} s frac={:.3f} sigma={:.3f}", L.barred_n1, L.barred_n2,
+                                    kRingFixSignBarS, L.decided_frac, L.decided_sigma);
+        }
         traces.emitEvent(t, "RINGFIX", "release", ev.id.sat, ringFixStationName(stations, ev.id.station), std::nullopt,
                          std::nullopt, ringFixReleaseName(ev.release),
                          fmt::format("sig1={} sig2={} n1={} n2={} ring={} held_s={:.0f}", ev.id.sig1,
-                                     ev.id.sig2, L.n1, L.n2, L.ring, now_s - L.decided_s));
+                                     ev.id.sig2, L.n1, L.n2, L.ring, now_s - L.decided_s) + form);
     }
+}
+
+void networkRingFixHoldTreeEdgeCuts(NetworkRun& run, const NetworkEpoch& ep, const RingFixChainFacts& facts) {
+    // ---- From the run and the epoch ----
+    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the tree-edge state and counters, the links' bars
+    NetworkRunTraces& traces = run.traces;          // written: the TREE_EDGE cut events
+    const std::vector<NetStation>& stations = run.setup.stations;
+    const GnssTime& t = ep.se.time;
+    const double now_s = ep.clock.pl_now_s;
+    const ChainEpochObs* obs_rec = ep.events.phase_datum.chain.get();
+    // ---- End of the bindings ----
+    RingFixTreeEdgeTest& T = rf.tree_edge;
+    if (T.requests.empty() || obs_rec == nullptr || !obs_rec->armed) return;
+    for (auto& entry : T.requests) {
+        const net::ArcTuple& edge = entry.first;
+        RingFixTreeEdgeCut& req = entry.second;
+        const int station = std::get<0>(edge);
+        const std::string& sat = std::get<1>(edge);
+        const std::string& sig1 = std::get<2>(edge);
+        const std::string g1 = req.group;
+        const std::string g2 = ringFixGroupOf(sat, req.sig2);
+        const auto onEdge = [station, &sat, &g1, &g2](int st, const std::string& sv, const std::string& group) {
+            return st == station && sv == sat && (group == g1 || group == g2);
+        };
+        bool in_place = false, deseated = false;
+        for (const ChainReleaseObs& r : obs_rec->releases)
+            in_place = in_place || (r.tree_edge_split && onEdge(r.station, r.sat, r.group));
+        for (const ChainDeseatObs& d : obs_rec->deseats)
+            deseated = deseated || (d.tree_edge_split && onEdge(d.station, d.sat, d.group));
+        req.outcome = in_place   ? RingFixTreeEdgeCutOutcome::InPlace
+                    : deseated   ? RingFixTreeEdgeCutOutcome::Deseated
+                                 : RingFixTreeEdgeCutOutcome::Gone;
+        req.cut_s = now_s;
+        ++(in_place ? T.in_place : deseated ? T.deseated : T.gone);
+        const int hour = rf.t0_s >= 0.0 ? static_cast<int>(std::floor((now_s - rf.t0_s) / 3600.0)) : 0;
+        ++T.cuts_by_hour[req.group][hour];
+        T.cut_links.add({station, sat, sig1 + "/" + req.sig2, -1});
+        // The link: the ring fix's own, when it has one; its carried entries re-open whatever the outcome (the cut
+        // path erases them on its moved side; a child kept on a held integer elsewhere leaves them), and its
+        // integers are barred.
+        RingFixLinkId id{station, sat, sig1, req.sig2};
+        for (const auto& [lid, L] : rf.links)
+            if (lid.station == station && lid.sat == sat && lid.sig1 == sig1) { id = lid; break; }
+        networkRingFixReopenCarry(run, ep, id, id.sig1, std::numeric_limits<double>::infinity());
+        networkRingFixReopenCarry(run, ep, id, id.sig2, std::numeric_limits<double>::infinity());
+        if (req.have_bar) {
+            RingFixLink& L = rf.links[id];
+            L.barred_until_s = now_s + kRingFixTreeEdgeBarS;
+            L.barred_n1 = req.bar_n1;
+            L.barred_n2 = req.bar_n2;
+        }
+        const bool still_tree = facts.tree.count(edge) != 0;
+        traces.emitEvent(t, "TREE_EDGE", "cut", sat, ringFixStationName(stations, station), req.s, std::nullopt,
+                         ringFixTreeEdgeCutOutcomeName(req.outcome),
+                         fmt::format("sig1={} sig2={} lane={} n={} m={:.3f} s={:.3f} k={} flagged_s={:.0f} "
+                                     "requested_s={:.0f} tree_now={} bar={}",
+                                     sig1, req.sig2, req.wide_lane ? "wide" : "narrow", req.n, req.m, req.s, req.k,
+                                     now_s - req.flag_s, now_s - req.request_s, still_tree ? 1 : 0,
+                                     req.have_bar ? fmt::format("{}/{} for {:.0f} s", req.bar_n1, req.bar_n2,
+                                                                kRingFixTreeEdgeBarS)
+                                                  : std::string("none")));
+        T.cut[edge] = req;
+    }
+    T.requests.clear();
 }
 
 void networkRingFixHoldPlant(NetworkRun& run, const NetworkEpoch& ep) {
@@ -379,6 +548,7 @@ void networkRingFixHoldPlant(NetworkRun& run, const NetworkEpoch& ep) {
     // ---- From the run and the epoch ----
     NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the planted link's held integers
     NetworkInjectState& inj = run.ctx.inject;       // written: the event's ledger
+    net::ArcTable& arc_rows = run.ctx.entities.arcs;   // written: mode chord, both bands' carried entries
     NetworkRunTraces& traces = run.traces;          // written: the INJECT ring_fix_plant event
     const std::vector<NetStation>& stations = run.setup.stations;
     const std::shared_ptr<spdlog::logger>& log = run.log;
@@ -386,7 +556,7 @@ void networkRingFixHoldPlant(NetworkRun& run, const NetworkEpoch& ep) {
     // ---- End of the bindings ----
     for (const InjectRingFixPlant& p : inj.ring_fix_plant_now) {
         const std::size_t k = p.ev_index;
-        if (k >= inj.events.size() || inj.onset_logged[k]) continue;
+        if (p.to_tree || k >= inj.events.size() || inj.onset_logged[k]) continue;   // to_tree: stage 3a
         int station = -1;
         for (std::size_t i = 0; i < stations.size(); ++i)
             if (stations[i].name == p.station) station = static_cast<int>(i);
@@ -397,16 +567,29 @@ void networkRingFixHoldPlant(NetworkRun& run, const NetworkEpoch& ep) {
             const long long n2_was = L.n2;
             L.n1 += p.delta;
             L.n2 += p.delta;
+            // Mode chord: both bands' carried entries move with the integers, so the carry does not contradict them.
+            std::string carried;
+            if (p.chord) {
+                for (int band = 1; band <= 2; ++band) {
+                    const std::string& sig = band == 1 ? id.sig1 : id.sig2;
+                    const double lambda = band == 1 ? L.lambda1 : L.lambda2;
+                    LocalCarry* lc = net::getArc(arc_rows, net::ArcTuple{id.station, id.sat, sig}, &net::ArcState::amb);
+                    if (lc != nullptr) lc->value_abs += static_cast<double>(p.delta) * lambda;
+                    carried += fmt::format(";carry{}={}", band, lc != nullptr ? "moved" : "absent");
+                }
+            }
             ++inj.n_applied[k];
             inj.onset_logged[k] = true;
             ++inj.fired_by_kind["ring_fix_plant"];
             traces.emitEvent(t, "INJECT", "ring_fix_plant", p.sat, p.station, static_cast<double>(p.delta),
                              std::nullopt, "injected",
                              fmt::format("sig1={};sig2={};n1_was={};n2_was={};n1={};n2={};ring={}", id.sig1, id.sig2,
-                                         n1_was, n2_was, L.n1, L.n2, L.ring));
+                                         n1_was, n2_was, L.n1, L.n2, L.ring)
+                                 + (p.chord ? std::string(";mode=chord") + carried : std::string()));
             log->warn("Network (fault inject): TOW {:.1f} ring_fix_plant FIRED: the held link {} {} {}/{} moved "
-                      "from ({}, {}) to ({}, {}) cycles; it stays held there until a release.",
-                      t.tow, p.station, p.sat, id.sig1, id.sig2, n1_was, n2_was, L.n1, L.n2);
+                      "from ({}, {}) to ({}, {}) cycles{}; it stays held there until a release.",
+                      t.tow, p.station, p.sat, id.sig1, id.sig2, n1_was, n2_was, L.n1, L.n2,
+                      p.chord ? " with both carried entries" : "");
             break;
         }
     }
@@ -476,6 +659,9 @@ void networkRingFixHoldInherit(NetworkRun& run, const NetworkEpoch& ep, const Ri
             const std::string& sat = ss.second;
             if (facts.tree.count({sta, sat, s1}) || facts.tree.count({sta, sat, s2})) continue;
             if (!facts.chords.count({sta, sat, s1}) || !facts.chords.count({sta, sat, s2})) continue;
+            // A link the tree-edge test cut in this epoch: its old targets are the integers the cut refuses.
+            const auto cut = rf.tree_edge.cut.find({sta, sat, s1});
+            if (cut != rf.tree_edge.cut.end() && cut->second.cut_s == now_s) continue;
             const double k1 = sigs.at(s1), k2 = sigs.at(s2);
             if (std::abs(k1 - std::round(k1)) > 1e-6 || std::abs(k2 - std::round(k2)) > 1e-6) continue;
             RingFixInheritCand c;

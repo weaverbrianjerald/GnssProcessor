@@ -185,7 +185,7 @@ The fields the chain keeps across epochs (`include/network/state/Entities.hpp`, 
 `advanceChainBaselines` replaces the tree memories at the end of each election. After a warm resume
 the ColdStart tree memories start empty unless the snapshot's chain memory section restores them
 (`network.state_snapshot_chain_capture`, `network.resume_chain_restore`;
-`include/network/state/ChainMemory.hpp`). `NetworkRingFix` declares its 62 members in
+`include/network/state/ChainMemory.hpp`). `NetworkRingFix` declares its 64 members in
 `net::kRunFields` as `carry.ring_fix.<member>`.
 
 ## 3. The rules
@@ -230,6 +230,8 @@ frozen numbers are constants of `include/network/ar/RingFix.hpp` (`kRingFixWindo
 | entry check | a held entry is known only after a clean gap check and, on Galileo E1/E5a, a near-null signature off a step | `entry_revalidate` | RECOMMEND_SCOPED | `chainEntryStep` (`RingFix.cpp`), `networkRingFixHoldCuts` |
 | resume response | a held link whose own station and satellite resume after a break with a shifted or unmeasured level is released (`release`) or suspended until its own float confirms its integers (`revalidate`); a clean measured resumption keeps the hold | `resume_response` | UNVALIDATED | `ringFixResumeStep`, `ringFixResumeClassOf` (`RingFix.cpp`), `networkRingFixHoldReleases` |
 | window monitor | measure only: on every held link the residual's CUSUM in the robust scale of the other links of its class (station, network receiver class), with the fixed forms O2b, O1 and O2a beside it; episodes as events, nothing released | `window_monitor` | UNVALIDATED | `ringFixWindowStep`, `networkRingFixWindowMonitor` (`RingFixWindow.cpp`) |
+| sign release | on every held link the trailing 30-minute mean of the narrow-lane projection of its two post-fit phase residuals, against the other held links of its elevation band; past 5 scales for 20 epochs on a hold decided at the fraction limit or more, the residual monitor's release (trigger sign); the released integers barred for 60 min, a decision on them again marks the link physical for its arc | `sign_release`, `sign_release_min_frac` | UNVALIDATED | `ringFixSignStep`, `networkRingFixWindowMonitor` (`RingFixWindow.cpp`), `ringFixReleaseStep`, `ringFixDecideStep`, `ringFixApplyCuts` (`RingFix.cpp`) |
+| tree-edge test | a tree edge scored against the float chords that cross it (oriented remainders, n, m, s); flagged when they agree on one non-zero remainder (`flag`), and the flagged edge cut at the next election (`cut`, cause `tree_edge_split`: the slip row's de-seat, or its release when no other route exists; the link's carried entries re-open and its integers are barred for 60 min) | `tree_edge_test` | UNVALIDATED | `arcgraph::crossingScores` (`ArcGraph.cpp`), `ringFixTreeEdgeFlagStep`, `ringFixTreeEdgeChooseCuts`, `networkRingFixTreeEdgeTest` (`RingFixTreeEdge.cpp`), `chainArcCut` (`ChainDatum.cpp`), `networkRingFixHoldTreeEdgeCuts` (`RingFixHold.cpp`) |
 | settled flags | `signal_integer` 1 while a satellite is tied to its root through held links | `settled_flags` | RECOMMEND_SCOPED | `networkRingFixDecideSettled`, `ringFixStampSettledFlags` |
 | settled rule | `root` or `largest` (the largest tied set) | `settled_rule` | RECOMMEND_SCOPED | `ringFixSettledSats`, `ringFixLargestSettledSet` |
 | settled wait | a flag rises after N emissions in the set | `settled_wait_emissions` | RECOMMEND_SCOPED | `ringFixSettledWait` (`RingFix.cpp`) |

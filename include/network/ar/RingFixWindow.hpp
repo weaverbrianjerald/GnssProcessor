@@ -21,6 +21,15 @@
  * The residual enters at the resolution of network_ring_fix.csv (five decimals of a metre), so an offline replay of
  * that trace reproduces every episode (the stage's bar 4).  Sums start from zero before the hold's first row with a
  * residual; a held row without a residual leaves every statistic unchanged.
+ *
+ * The sign statistic (network.ring_fix.sign_release; card HLA, the forms of its report 0) is the monitor's second
+ * part, run with that key alone: per held link the narrow-lane projection b of its two post-fit phase residuals (each
+ * at five decimals of a metre, the resolution of network_pf_rows.csv), its trailing 30-minute mean within the hold
+ * (kRingFixSignMinRows rows), the mean's elevation band (from the window's mean elevation), and z = mean / scale with
+ * scale 1.4826 times the median |mean| of the other held links of the band over the trailing hour.  A hold whose run
+ * of |z| past kRingFixSignZ reaches kRingFixSignEpochs consecutive held epochs opens one episode: on a hold decided at
+ * network.ring_fix.sign_release_min_frac or more, on a link not marked physical, it sets the residual monitor's trip
+ * with the sign as trigger, so the release step releases it at the next epoch (cause Monitor).
  */
 
 #include "network/ar/RingFix.hpp"   // RingFixWindowMonitor, RingFixWindowForm, RingFixLinkId
@@ -37,7 +46,7 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
 struct RingFixDecideReadings;   // network/ar/RingFixDecide.hpp
 struct RingFixDecideAudit;      // network/ar/RingFixDecide.hpp
 
-/// One held link as the monitor reads it in an epoch.
+/// One held link as the monitor reads it in an epoch (the residual forms).
 struct RingFixWindowObs {
     RingFixLinkId id;           ///< The link.
     long long n1{0};            ///< Its held band-1 integer.
@@ -136,12 +145,105 @@ bool ringFixWindowScale(const std::deque<std::tuple<double, int, double>>& buf, 
 std::vector<RingFixWindowEdge> ringFixWindowStep(RingFixWindowMonitor& W, const std::vector<RingFixWindowObs>& held,
                                                  double now_s, double dt_s, std::vector<RingFixWindowRow>* rows);
 
+/// One held link as the sign statistic reads it in an epoch.
+struct RingFixSignObs {
+    RingFixLinkId id;           ///< The link.
+    long long n1{0};            ///< Its held band-1 integer.
+    long long n2{0};            ///< Its held band-2 integer.
+    double hold_s{-1.0};        ///< Its decision time (decided_s): another value than the watched one is a new hold.
+    double frac{-1.0};          ///< Its decision fraction (read at a new hold only; -1: none).
+    double sigma{-1.0};         ///< Its decision sigma_if (read at a new hold only; -1: none).
+    bool   physical{false};     ///< Marked physical in this arc: an episode trips nothing.
+    bool   have_b{false};       ///< Both bands' post-fit phase residuals were formed this epoch.
+    double b_m{0.0};            ///< The narrow-lane projection b (m).
+    double elev_deg{0.0};       ///< The line of sight's elevation (degrees), with b.
+};
+
+/// The sign statistic's reading of one held link in an epoch.
+struct RingFixSignReading {
+    RingFixLinkId id;           ///< The link.
+    bool   formed{false};       ///< The trailing mean was formed.
+    double mean_m{0.0};         ///< The trailing mean of b (m).
+    double elev_deg{0.0};       ///< The window's mean elevation (degrees).
+    bool   have_z{false};       ///< A band scale was behind the mean.
+    double z{0.0};              ///< mean / scale.
+    double scale_m{0.0};        ///< The scale (m).
+    int    scale_n{0};          ///< The other links behind it.
+    int    run{0};              ///< The run of |z| past the limit after this epoch.
+};
+
+/// An episode of the sign statistic (one per hold): the epoch its run reached kRingFixSignEpochs.
+struct RingFixSignEpisode {
+    RingFixLinkId id;           ///< The link.
+    long long n1{0};            ///< Its held band-1 integer.
+    long long n2{0};            ///< Its held band-2 integer.
+    RingFixSignAction action{RingFixSignAction::Trip};   ///< What it did.
+    double z{0.0};              ///< z at the episode.
+    double mean_m{0.0};         ///< The trailing mean (m).
+    double scale_m{0.0};        ///< The scale (m).
+    int    scale_n{0};          ///< The other links behind it.
+    double elev_deg{0.0};       ///< The window's mean elevation (degrees).
+    double frac{-1.0};          ///< The hold's decision fraction.
+    double sigma{-1.0};         ///< The hold's decision sigma_if.
+    double age_s{0.0};          ///< Since the decision (s).
+};
+
+/**
+ * @brief The narrow-lane projection of a held link's two post-fit phase residuals, b = (r1 - gamma r2) /
+ *        (1 + gamma^2) with gamma = (lambda1 / lambda2)^2 (report 0 of card HLA; GPS L1/L2 0.6071, Galileo E1/E5a
+ *        0.5576).
+ * @param r1      Band-1 post-fit phase residual (m).
+ * @param r2      Band-2 post-fit phase residual (m).
+ * @param lambda1 Band-1 wavelength (m).
+ * @param lambda2 Band-2 wavelength (m).
+ * @return b (m, on band 1).
+ */
+double ringFixSignNarrowLane(double r1, double r2, double lambda1, double lambda2);
+
+/**
+ * @brief The elevation band of the sign statistic's null scale.
+ * @param elev_deg The elevation (degrees).
+ * @return 0 for [0, 20), 1 for [20, 35), 2 for [35, 50), 3 for [50, 90.1); -1 outside.
+ */
+int ringFixSignBand(double elev_deg);
+
+/**
+ * @brief The median of a multiset less a sub-multiset, both sorted (the null scale without the link's own entries).
+ * @param all  Every entry, sorted ascending.
+ * @param own  The entries to leave out, sorted ascending; each must be an entry of @p all.
+ * @return The median of the rest (the mean of the two middle values for an even count); NaN when nothing is left.
+ */
+double ringFixSignMedianExcluding(const std::vector<double>& all, const std::vector<double>& own);
+
+/**
+ * @brief One epoch of the sign statistic over this epoch's held links.
+ *
+ * Per link: a new hold restarts its window and run; b (with its elevation) enters the window; rows at or before
+ * now - kRingFixSignWindowS leave it; with kRingFixSignMinRows rows the mean of b and of the elevation are formed.
+ * Then every formed mean enters its band's buffer as |mean| (entries at or before now - kRingFixSignScaleS leave), and
+ * each formed link's scale is 1.4826 times the median of its band's entries less its own, when at least
+ * kRingFixWindowMinOthers other links are behind them.  The run counts consecutive held epochs with |z| past
+ * kRingFixSignZ (an epoch without z restarts it); its kRingFixSignEpochs-th epoch opens the hold's one episode.
+ *
+ * @param S         The statistic's state. Written: the links' windows and runs, the band buffers, the counters.
+ * @param held      This epoch's held links, in the links' order.
+ * @param now_s     The epoch (continuous GPS seconds).
+ * @param min_frac  network.ring_fix.sign_release_min_frac: an episode of a hold decided under it trips nothing.
+ * @param readings  Written when not null: one reading per held link.
+ * @return The episodes of this epoch, in the links' order.
+ */
+std::vector<RingFixSignEpisode> ringFixSignStep(RingFixSignMonitor& S, const std::vector<RingFixSignObs>& held,
+                                                double now_s, double min_frac,
+                                                std::vector<RingFixSignReading>* readings);
+
 /**
  * @brief The monitor's seam in the decide epoch (after the audit, before the decisions): reads the held links and
  *        their residuals, runs ringFixWindowStep, writes network_ring_fix_window.csv and the RINGFIX window_open /
- *        window_close events.  Returns at once without network.ring_fix.window_monitor.
- * @param run      The run. Written: run.ctx.carry.ring_fix->window, run.traces. Read: the ring fix's links,
- *                 run.setup.stations.
+ *        window_close events (network.ring_fix.window_monitor); runs ringFixSignStep, sets the residual monitor's trip
+ *        of each episode that trips and writes the RINGFIX sign_open events (network.ring_fix.sign_release).  Returns
+ *        at once with both keys off.
+ * @param run      The run. Written: run.ctx.carry.ring_fix->window, the links' monitor trips (the sign), run.traces.
+ *                 Read: the ring fix's links, run.setup.stations.
  * @param ep       The epoch: ep.se.time, ep.clock.
  * @param readings This epoch's chord readings (the residuals).
  * @param audit    This epoch's audit (held_before: the links held before this epoch's decisions).

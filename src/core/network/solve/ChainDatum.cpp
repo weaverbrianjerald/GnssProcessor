@@ -445,6 +445,21 @@ bool chainArcSlipped(const ChainElection& el, std::size_t ri, const std::string&
     return (el.slip_aware && el.carry_slipped_ambs.count(key) != 0) || (el.slip_row && chainArcLatched(el, ri, key.second));
 }
 
+/// True when a cut of the tree-edge test (network.ring_fix.tree_edge_test "cut") names the arc (station @p ri,
+/// @p sat) of a pair family: the edge loses its seat on both bands at this election (the slip row's de-seat path,
+/// cause tree_edge_split), and with no other route to its child the slip row releases it.  False without a request,
+/// so with the test off no branch below changes.
+bool chainArcCut(const ChainElection& el, const ChainFamily& fam, std::size_t ri, const std::string& sat) {
+    const NetworkRingFix* rf = el.ctx.carry.ring_fix.get();
+    if (rf == nullptr || rf->tree_edge.requests.empty() || !fam.pair()) return false;
+    for (const auto& [edge, req] : rf->tree_edge.requests) {
+        if (std::get<0>(edge) != static_cast<int>(ri) || std::get<1>(edge) != sat) continue;
+        for (const ChainBand& band : fam.bands)
+            if (band.text == req.group) return true;
+    }
+    return false;
+}
+
 /// Longevity score of arc (station ri, sat) (I4): higher means a longer expected life and so a
 /// better new tree edge (fewer future deaths, fewer b_s re-references).  A rising arc (elevation
 /// grew since last epoch, tracked in eq34_prev_el) will not set soon, so it is lifted above every
@@ -706,7 +721,8 @@ ChainGraph buildChainGraph(ChainElection& el, const ChainGroups& groups, const C
                 row.sat           = id->second;
                 row.present       = bit;
                 const ChainEdgeKeys k = chainEdgeKeys(el, band, i, s);   // the arc's slip, life and age are its own
-                row.slipped       = chainArcSlipped(el, i, s, k.arc_signal) ? bit : 0;
+                // A cut of the tree-edge test marks the arc on every band of the family, as a slip would.
+                row.slipped       = (chainArcSlipped(el, i, s, k.arc_signal) || chainArcCut(el, fam, i, s)) ? bit : 0;
                 row.durability    = (el.longevity || el.held_by_life) ? chainArcLife(el, i, s, k.arc_signal) : 0.0;
                 row.eligible_host = el.hyg.eligibleHost(i, k.arc);
                 rows.push_back(row);
@@ -1154,6 +1170,7 @@ struct TreeStep {
     bool   release{false};
     ChainReleaseRow release_row{ChainReleaseRow::Returning};   ///< The row that released the edge (meaningful when @ref release).
     bool   root_kept{false};   ///< The root row left the edge known through a pinned handover (@ref PinDraft::root_kept).
+    bool   tree_edge_split{false};   ///< The slip row released the edge for a cut of the tree-edge test (@ref PinDraft::tree_edge_split).
 };
 
 /// One band's walk over a family: the frame step of every vertex across the band's components
@@ -1228,6 +1245,7 @@ struct PinDraft {
     std::string merge_from;   ///< The merge and split row released the edge: the root of the old tree of its child.
     std::string merge_into;   ///< ...and the root of the old tree its parent's side continues.
     PinAsBuilt as_built;   ///< Meaningful only when @ref held.
+    bool       tree_edge_split{false};   ///< The slip row released the edge for a cut of the tree-edge test, not a slip.
 };
 
 /// What the as-built rule drafted for a pin: the draft itself unless an event row replaced it.
@@ -1499,7 +1517,8 @@ void applyMergeRow(ChainElection& el, const ChainBand& band, const ChainComponen
 ///  - its arc was a tree edge at the last election, in either direction: the (satellite, signal)'s
 ///    incumbent anchor names this station, or this station's incumbent receiver-side parent for the
 ///    band names this satellite;
-///  - the arc is not in this epoch's free-epoch latch (a freed arc is the slip row's case);
+///  - the arc is not in this epoch's free-epoch latch (a freed arc is the slip row's case), nor named by a cut of the
+///    tree-edge test (also the slip row's case: @p cut);
 ///  - no earlier row released it (the merge and split row);
 ///  - for a satellite child, the (satellite, signal)'s remembered root is absent, or this component's
 ///    datum receiver, or the old root of a handover the root row pinned (@ref PinDraft::root_kept), or
@@ -1518,9 +1537,10 @@ void applyMergeRow(ChainElection& el, const ChainBand& band, const ChainComponen
 /// incumbent arc is counted once, as held or under the first cause that applies.
 ///
 /// @param plan The tree the edge hangs in (its datum receiver is the satellite's root).
+/// @param cut  A cut of the tree-edge test names the arc (chainArcCut).
 /// @param d    The as-built draft; replaced in place when the edge is held.
 void applyKeptRow(ChainElection& el, const ChainBand& band, const ChainComponentPlan& plan,
-                  std::size_t ri, const std::string& sat, const ChainEdgeKeys& k, bool sat_is_child,
+                  std::size_t ri, const std::string& sat, const ChainEdgeKeys& k, bool sat_is_child, bool cut,
                   PinDraft& d) {
     auto& cnt = el.ctx.counters;
     const std::pair<int, std::string> key{static_cast<int>(ri), k.arc};
@@ -1535,6 +1555,7 @@ void applyKeptRow(ChainElection& el, const ChainBand& band, const ChainComponent
     const bool was_rx_edge  = inc.was_rx_edge;
     if (!was_sat_edge && !was_rx_edge) return;
     if (chainArcLatched(el, ri, k.arc)) { ++cnt.eq34_kept_not_freed; return; }
+    if (cut) return;   // a cut of the tree-edge test: the slip row releases the edge it could not de-seat
     if (sat_is_child) {
         const std::string* root = net::getSig(el.sig_rows, k.band, &net::SatSignalState::eq34_sat_root);
         if (root != nullptr && *root != el.stations[plan.r1].name && !d.root_kept && !d.absorbed) {
@@ -1846,12 +1867,17 @@ std::uint8_t tallySlipCause(ChainElection& el, const std::pair<int, std::string>
 /// carries of its receivers, and releaseCutCarries erases the leveling carries that touch it.  The draft's
 /// facts are kept in @c d.as_built for the observatory.
 ///
+/// A cut of the tree-edge test (@p cut, cause tree_edge_split) takes the same release: the election refused the arc
+/// as a slip would, so an edge still on it is one no other route could replace.
+///
 /// @param sys The constellation of the family.
+/// @param cut A cut of the tree-edge test names the arc (chainArcCut).
 /// @param d   The draft; replaced in place when the edge is released.
 void applySlipRow(ChainElection& el, System sys, const ChainBand& band, std::size_t ri, const std::string& sat,
-                  const ChainEdgeKeys& k, bool sat_is_child, PinDraft& d) {
+                  const ChainEdgeKeys& k, bool sat_is_child, bool cut, PinDraft& d) {
     if (d.held) return;
-    if (!chainArcLatched(el, ri, k.arc)) return;
+    const bool latched = chainArcLatched(el, ri, k.arc);
+    if (!latched && !cut) return;
     auto& cnt = el.ctx.counters;
     const bool absent = childAbsentFromLastTree(el, sys, band, ri, k.band, sat_is_child);
     if (absent && !childSeenInEarlierTree(el, band, ri, k.band, sat_is_child)) {
@@ -1871,6 +1897,7 @@ void applySlipRow(ChainElection& el, System sys, const ChainBand& band, std::siz
     d.held = true;
     d.released = true;
     d.release_row = ChainReleaseRow::Slip;
+    d.tree_edge_split = cut && !latched;
     if (absent) {
         retakeFirstSightingTarget(el, band, ri, k.arc, d);
     } else if ((inc.was_sat_edge || inc.was_rx_edge) && prev != nullptr) {
@@ -2178,15 +2205,16 @@ TreeStep recordTreeEdge(ChainElection& el, const ChainFamily& fam, const ChainGr
         if (sat_is_child) el.new_tree_root_sats[k.band] = root_name;
         else              el.new_tree_root_rx[ChainStationBand{static_cast<int>(ri), band.key}] = root_name;
     }
-    if (el.kept_row) applyKeptRow(el, band, plan, ri, sat, k, sat_is_child, d);
+    const bool cut = chainArcCut(el, fam, ri, sat);   // a cut of the tree-edge test (false with it off)
+    if (el.kept_row) applyKeptRow(el, band, plan, ri, sat, k, sat_is_child, cut, d);
     if (el.returning_row) applyReturningRow(el, fam.sys, band, ri, k, sat_is_child, d);
     if (el.remembersTrees()) noteTreeVertices(el, band, ri, k.band);
     if (el.rehost_row) applyRehostRow(el, band, ri, sat, k, sat_is_child, d);
-    if (el.slip_row) applySlipRow(el, fam.sys, band, ri, sat, k, sat_is_child, d);
+    if (el.slip_row) applySlipRow(el, fam.sys, band, ri, sat, k, sat_is_child, cut, d);
     notePin(el, ri, k.arc, sat_is_child, d);
     traceTreeEdge(el, fam, band, plan, comp_index, ri, sat, k, sat_is_child, edge, d);
     return TreeStep{sat_is_child ? sv : rv, sat_is_child ? rv : sv, d.pinmove, d.known, d.frame_shiftable,
-                    d.released, d.release_row, d.root_kept};
+                    d.released, d.release_row, d.root_kept, d.tree_edge_split};
 }
 
 /// "No release".
@@ -2219,6 +2247,7 @@ std::size_t walkRelease(ChainElection& el, const ChainGraph& cg, const ChainBand
         r.station      = static_cast<int>(cg.staIdx(sat_vertex ? st.parent : st.child));
         r.sat          = cg.satName((sat_vertex ? st.child : st.parent) - n_sta);
         r.vertex       = sat_vertex ? chainVertexKey(r.sat) : chainVertexKey(r.station);
+        r.tree_edge_split = st.tree_edge_split;
         walk.release_of[st.child] = el.releases.size();
         el.releases.push_back(std::move(r));
     }
@@ -2543,8 +2572,9 @@ void noteDeseats(ChainElection& el, const ChainFamily& fam, const ChainGraph& cg
         const std::pair<int, std::string> key{static_cast<int>(ri), chainEdgeKeys(el, band, ri, sat).arc};
         const std::uint8_t cause = tallySlipCause(el, key);
         const bool latched = chainArcLatched(el, ri, key.second);
+        const bool cut = !latched && chainArcCut(el, fam, ri, sat);   // a cut of the tree-edge test, not a slip
         ++cnt.eq34_sl_deseated;
-        if (!latched) ++cnt.eq34_sl_deseated_family;
+        if (!latched && !cut) ++cnt.eq34_sl_deseated_family;
         const int rv = arcgraph::stationVertex(cg.graph, sta_slot);
         const int sv = arcgraph::satVertex(cg.graph, sat_slot);
         const auto vertexKey = [&](int v) {
@@ -2567,6 +2597,7 @@ void noteDeseats(ChainElection& el, const ChainFamily& fam, const ChainGraph& cg
             o.prev_target_m = *prev;
         o.cause = cause;
         o.band_latched = latched;
+        o.tree_edge_split = cut;
         if (walk.owner[child] >= 0) o.comp = walk.trees[static_cast<std::size_t>(walk.owner[child])].comp;
         if (walk.vparent[child] >= 0) o.new_parent = vertexKey(walk.vparent[child]);
         if (walk.vrelease[child]) {

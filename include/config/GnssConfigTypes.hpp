@@ -1894,7 +1894,14 @@ namespace GnssProcessor {
         /// | @c ring_fix_plant (simulation only, needs @c network.ring_fix.enable and
         /// @c network.ring_fix.truth_root: at the first epoch from @ref tow at which the ring fix
         /// holds a link of (@ref station, @ref sat), both bands' held integers are shifted by
-        /// @ref delta_cycles, a planted wrong hold for the residual monitors to find)
+        /// @ref delta_cycles, a planted wrong hold for the residual monitors to find; with @ref mode
+        /// "to_tree", at the first epoch at which such a held link enters the chain's tree, its band-1
+        /// held integer, carried entry and pin move by @ref delta_cycles, a wrong wide-lane integer kept
+        /// as a tree edge, and @ref station may be "any" with @ref sat "any" or a system letter ("G"):
+        /// the first held link (of that system) whose band-1 edge 12 or more chords cross; with @ref mode
+        /// "chord", at the first epoch from @ref tow at which the link is held, both bands' held integers and
+        /// carried entries move by @ref delta_cycles, a wrong hold the carry does not contradict, for the sign
+        /// release)
         /// | @c code_step (@ref step_m metres added to every code observable of @ref sat at
         /// @ref station from @ref tow for @ref duration_s, phase untouched: a gross code error on
         /// one line of sight, the gross line-of-sight screen's input; card GLM).
@@ -1934,6 +1941,10 @@ namespace GnssProcessor {
         /// belonged to retired mechanisms; see network/carry/Inject.hpp).
         /// Harness only: it changes what the injected event does, never what a real
         /// attribution does.
+        ///
+        /// @c ring_fix_plant: "" (default, at a held link) | "to_tree" (at the moment a held link
+        /// enters the chain's tree, band 1 only; see @ref kind) | "chord" (at a held link, both bands
+        /// with their carried entries).
         std::string mode;
         /// Metres of non-dispersive range step.  @c sat_clock_step adds it to the
         /// a-priori satellite clock of @ref sat (at every station); @c rx_clock_step
@@ -2144,6 +2155,26 @@ namespace GnssProcessor {
         /// window_close events, counters at both edges.  Nothing is released and no product changes.  False
         /// (default): off, byte-identical.
         bool window_monitor{ false };
+        /// @c network.ring_fix.sign_release: the sign release of held links (card HLA).  The window monitor forms, on
+        /// every held link, the narrow-lane projection of its two post-fit phase residuals, its trailing 30-minute
+        /// mean within the hold and z against the robust scale of the other held links' means of its elevation band
+        /// over the trailing hour; |z| above 5 at 20 consecutive held epochs, on a hold decided at
+        /// sign_release_min_frac or more, sets the residual monitor's trip with the sign as trigger (release cause
+        /// monitor, no new cause).  The released integers are refused for 60 minutes (refusal "barred"), followed
+        /// through the chain's re-expressions; a new decision on them marks the link physical for the rest of its
+        /// arc, where the sign no longer acts.  RINGFIX sign_open, release (form=sign), bar_end, hold (after_sign) and
+        /// sign_physical events; run-end counters.  Runs without network.ring_fix.window_monitor (whose forms stay
+        /// off).  False (default): off, byte-identical.
+        bool sign_release{ false };
+        /// @c network.ring_fix.sign_release_min_frac: the least decision fraction (|n_if - n1| of the gate at the
+        /// decision) on which the sign release acts (default 0.10; 0 acts on every hold); in [0, 0.5].  Read only with
+        /// sign_release.
+        double sign_release_min_frac{ 0.10 };
+        /// @c network.ring_fix.tree_edge_test: a tree edge of the chain scored against the float chords that
+        /// cross it (card TET).  "off" (default): not run, byte-identical.  "flag": the score, the flag and its
+        /// events, measure only.  "cut": the flagged edge with the largest n x s of its family is cut at the next
+        /// election (cause tree_edge_split) and the link returns as a chord.
+        std::string tree_edge_test{ "off" };
         /// @c network.ring_fix.nn_monitor: the near-null signature as a measure-only monitor (the queue's item N3 after
         /// card NRF section 108.2): every held Galileo E1/E5a chord's centred code signature (the guard's moving averages
         /// over nn_guard_min_epochs and its verdicts) is tallied where it sits at a whole near-null step with the

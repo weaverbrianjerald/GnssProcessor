@@ -673,6 +673,57 @@ CycleBasis fundamentalBasis(const ArcGraph& g, const SpanningForest& f, int band
 CycleBasis shortCycleBasis(const ArcGraph& g, const SpanningForest& f, BasisCoverage coverage,
                            const CycleBasis* sticky = nullptr);
 
+// ---- 4b. A tree edge against the chords that cross it (card TET) -----------------------------------
+
+/// One tree edge of a family's band, as the crossing score reads it.
+struct CrossingEdge {
+    ArcId edge{};               ///< The tree edge (its band's arc).
+    bool  sat_is_child{true};   ///< The edge attaches the satellite below the station (else the station below the satellite).
+};
+
+/// One chord with a float, as the crossing score reads it.
+struct CrossingChord {
+    ArcId        chord{};          ///< The chord (its band's arc).
+    const Cycle* cycle{nullptr};   ///< Its fundamental cycle in the tree: the chord and its tree path.
+    double       rho{0.0};         ///< Its signed remainder in [-0.5, 0.5] (cycles), not yet oriented.
+};
+
+/// The crossing score of one tree edge.
+struct CrossingScore {
+    int    n{0};       ///< Crossing chords.
+    double m{0.0};     ///< Circular mean of their oriented remainders (cycles, in [-0.5, 0.5)).
+    double s{0.0};     ///< Share of them within the near bound of m.
+};
+
+/**
+ * @brief Score each tree edge against the chords that cross it (card TET, section 2).
+ *
+ * A chord crosses an edge when the edge is a term of the chord's fundamental cycle, so no tree walk is
+ * made here.  A chord's remainder is oriented +1 when the chord's station lies on the edge's child side:
+ * in a cycle with the chord at coefficient c0 (+1 = station to satellite), the path from the satellite
+ * back to the station crosses the edge from the parent side to the child side exactly when the edge's
+ * coefficient times c0 is +1 for a satellite child and -1 for a station child.  An integer error on the
+ * edge then moves every crossing chord's oriented remainder the same way.
+ *
+ * @param edges  The tree edges.
+ * @param chords The chords with a float; one without a cycle, or whose cycle does not hold the chord, is
+ *               skipped.
+ * @param near   The bound of the share s (cycles; card TET: 0.1).
+ * @return One score per edge, in the order of @p edges.
+ */
+std::vector<CrossingScore> crossingScores(const std::vector<CrossingEdge>& edges,
+                                          const std::vector<CrossingChord>& chords, double near);
+
+/**
+ * @brief The vertices on the child's side of a tree edge (the child's subtree when the tree is cut there).
+ * @param tree   The tree.
+ * @param child  The edge's child vertex.
+ * @param parent The edge's parent vertex.
+ * @return The vertices reached from @p child without crossing the edge (the child included); empty when
+ *         the child is not a vertex of the tree.
+ */
+std::set<int> childSide(const IntTree& tree, int child, int parent);
+
 // ---- 5. Integer maps --------------------------------------------------------------------------------
 
 /// Sparse integer coordinates: (basis index, coefficient).

@@ -412,11 +412,13 @@ struct ChainReleaseObs {
     long long   arcs{0};        ///< Leveling carries erased: every carry of a satellite of M at any station, and every carry of a receiver of M on the band.
     long long   rpb{0};         ///< Receiver phase-bias carries dropped (the receivers of M).
     long long   pb{0};          ///< Satellite phase-bias priors of M in the border stash (measure-only: the re-reference marginalizes them).
+    bool        tree_edge_split{false};   ///< The slip row released the edge for a cut of the tree-edge test (cause tree_edge_split), not a slip.
 };
 
 /**
  * @brief One tree edge the slip row de-seated: an incumbent edge of the band whose arc is in the
- *        epoch's free-epoch latch and is no tree edge of the band at this election.
+ *        epoch's free-epoch latch, or that a cut of the tree-edge test names (network.ring_fix.tree_edge_test
+ *        "cut", cause tree_edge_split), and is no tree edge of the band at this election.
  *
  * The decoupling edge of the event is the arc itself.  The re-coupling edge is where the old child
  * hangs now: its new parent and, when an event row released the moved side it lies in, that
@@ -443,6 +445,7 @@ struct ChainDeseatObs {
     int          release_station{-1};  ///< That released edge's station (roster index).
     std::string  release_sat;   ///< That released edge's satellite.
     std::string  release_vertex;   ///< Vertex key of the released vertex.
+    bool         tree_edge_split{false};   ///< The edge lost its seat for a cut of the tree-edge test (cause tree_edge_split).
 };
 
 /// The record of one epoch's chain (EpochEvents::PhaseDatum::chain), written by every election; null on an epoch

@@ -26,6 +26,7 @@
 #include "network/ar/RingFixDecide.hpp"   // the decision's stages
 #include "network/ar/RingFixHold.hpp"     // the hold epoch's stages
 #include "network/ar/RingFixWindow.hpp"   // the windowed residual monitor
+#include "network/ar/RingFixTreeEdge.hpp" // the tree-edge test (card TET)
 #include "app/Application.hpp"
 #include "network/driver/Epoch.hpp"
 #include "network/state/Entities.hpp"
@@ -394,6 +395,8 @@ static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldCuts>(&networkRi
 using SigRingFixHoldThroughCuts = void (*)(NetworkRun&, const NetworkEpoch&, const std::set<net::ArcTuple>&,
                                            const std::vector<RingFixCut>&);
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldThroughCuts>(&networkRingFixHoldThroughCuts)), SigRingFixHoldThroughCuts>);
+using SigRingFixHoldPlantToTree = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixChainFacts&);   // simulation only
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldPlantToTree>(&networkRingFixHoldPlantToTree)), SigRingFixHoldPlantToTree>);
 using SigRingFixHoldToTree = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixChainFacts&);
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldToTree>(&networkRingFixHoldToTree)), SigRingFixHoldToTree>);
 using SigRingFixHoldRoots = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixChainFacts&);
@@ -401,6 +404,8 @@ static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldRoots>(&networkR
 using SigRingFixHoldReleases = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixChainFacts&,
                                         const std::set<net::ArcTuple>&);
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldReleases>(&networkRingFixHoldReleases)), SigRingFixHoldReleases>);
+using SigRingFixHoldTreeEdgeCuts = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixChainFacts&);   // the tree-edge test's cuts
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldTreeEdgeCuts>(&networkRingFixHoldTreeEdgeCuts)), SigRingFixHoldTreeEdgeCuts>);
 using SigRingFixHoldCascadeReleases = void (*)(NetworkRun&, const NetworkEpoch&, const std::set<net::ArcTuple>&,
                                                const std::vector<RingFixCut>&);
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldCascadeReleases>(&networkRingFixHoldCascadeReleases)), SigRingFixHoldCascadeReleases>);
@@ -432,6 +437,9 @@ static_assert(std::is_same_v<decltype(static_cast<SigRingFixDecideLiveHolds>(&ne
 using SigRingFixWindowMonitor = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixDecideReadings&,
                                          const RingFixDecideAudit&);   // measure only: network.ring_fix.window_monitor
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixWindowMonitor>(&networkRingFixWindowMonitor)), SigRingFixWindowMonitor>);
+using SigRingFixTreeEdgeTest = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixDecideReadings&,
+                                        const RingFixDecideAudit&);   // card TET: network.ring_fix.tree_edge_test
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixTreeEdgeTest>(&networkRingFixTreeEdgeTest)), SigRingFixTreeEdgeTest>);
 using SigRingFixDecideLinks = std::vector<RingFixEvent> (*)(NetworkRun&, const NetworkEpoch&, const RingFixDecideReadings&);
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixDecideLinks>(&networkRingFixDecideLinks)), SigRingFixDecideLinks>);
 using SigRingFixDecideCascades = RingFixDecideCascades (*)(NetworkRun&, const NetworkEpoch&, const RingFixDecideChain&,

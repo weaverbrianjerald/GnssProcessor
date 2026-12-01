@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <bitset>
+#include <cmath>
 #include <deque>
 #include <limits>
 #include <numeric>
@@ -1669,6 +1670,75 @@ int latticeShiftArc(CycleLattice& L, const ArcId& arc, long long delta) {
         ++touched;
     }
     return touched;
+}
+
+// ---- 4b. A tree edge against the chords that cross it ----------------------------------------------
+
+namespace {
+
+/// x wrapped into [-0.5, 0.5).
+double wrapHalf(double x) { return x - std::floor(x + 0.5); }
+
+}  // namespace
+
+std::vector<CrossingScore> crossingScores(const std::vector<CrossingEdge>& edges,
+                                          const std::vector<CrossingChord>& chords, double near) {
+    std::map<ArcId, std::size_t> index;
+    for (std::size_t i = 0; i < edges.size(); ++i) index.emplace(edges[i].edge, i);
+    std::vector<std::vector<double>> oriented(edges.size());
+    for (const CrossingChord& c : chords) {
+        if (c.cycle == nullptr) continue;
+        int c0 = 0;
+        for (const CycleTerm& t : c.cycle->terms)
+            if (t.arc == c.chord) c0 = t.coeff;
+        if (c0 == 0) continue;
+        for (const CycleTerm& t : c.cycle->terms) {
+            if (t.arc == c.chord) continue;
+            const auto it = index.find(t.arc);
+            if (it == index.end()) continue;
+            const int side = edges[it->second].sat_is_child ? 1 : -1;
+            const int o = (t.coeff * c0 * side) > 0 ? 1 : -1;
+            oriented[it->second].push_back(static_cast<double>(o) * c.rho);
+        }
+    }
+    std::vector<CrossingScore> out(edges.size());
+    const double two_pi = 2.0 * std::acos(-1.0);
+    for (std::size_t i = 0; i < edges.size(); ++i) {
+        const std::vector<double>& v = oriented[i];
+        CrossingScore& sc = out[i];
+        sc.n = static_cast<int>(v.size());
+        if (v.empty()) continue;
+        double sn = 0.0, cs = 0.0;
+        for (double x : v) {
+            sn += std::sin(two_pi * x);
+            cs += std::cos(two_pi * x);
+        }
+        sc.m = wrapHalf(std::atan2(sn, cs) / two_pi);
+        int k = 0;
+        for (double x : v)
+            if (std::abs(wrapHalf(x - sc.m)) <= near) ++k;
+        sc.s = static_cast<double>(k) / static_cast<double>(v.size());
+    }
+    return out;
+}
+
+std::set<int> childSide(const IntTree& tree, int child, int parent) {
+    std::set<int> side;
+    if (tree.vertices.count(child) == 0) return side;
+    std::deque<int> todo{child};
+    side.insert(child);
+    while (!todo.empty()) {
+        const int v = todo.front();
+        todo.pop_front();
+        const auto it = tree.adj.find(v);
+        if (it == tree.adj.end()) continue;
+        for (int w : it->second) {
+            if ((v == child && w == parent) || side.count(w) != 0) continue;
+            side.insert(w);
+            todo.push_back(w);
+        }
+    }
+    return side;
 }
 
 }  // namespace arcgraph

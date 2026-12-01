@@ -1733,6 +1733,16 @@ namespace GnssProcessor {
                                          "\"revalidate\" (got \"" + rf.resume_response + "\").");
             rf.window_monitor = jval<bool>(json, "network.ring_fix.window_monitor", "network_ring_fix_window_monitor",
                                            false);
+            rf.sign_release = jval<bool>(json, "network.ring_fix.sign_release", "network_ring_fix_sign_release", false);
+            rf.sign_release_min_frac = jval<double>(json, "network.ring_fix.sign_release_min_frac",
+                                                    "network_ring_fix_sign_release_min_frac", 0.10);
+            if (!(rf.sign_release_min_frac >= 0.0 && rf.sign_release_min_frac <= 0.5))
+                throw std::runtime_error("network.ring_fix.sign_release_min_frac must be in [0, 0.5] cycle.");
+            rf.tree_edge_test = jval<std::string>(json, "network.ring_fix.tree_edge_test",
+                                                  "network_ring_fix_tree_edge_test", "off");
+            if (rf.tree_edge_test != "off" && rf.tree_edge_test != "flag" && rf.tree_edge_test != "cut")
+                throw std::runtime_error("network.ring_fix.tree_edge_test must be \"off\", \"flag\" or \"cut\" "
+                                         "(got \"" + rf.tree_edge_test + "\").");
             rf.nn_monitor = jval<bool>(json, "network.ring_fix.nn_monitor", "network_ring_fix_nn_monitor", false);
             rf.nn_guard_release = jval<bool>(json, "network.ring_fix.nn_guard_release",
                                              "network_ring_fix_nn_guard_release", false);
@@ -11527,6 +11537,8 @@ namespace GnssProcessor {
             note(rx.entry_revalidate, "entry_revalidate");
             note(rx.resume_response != "off", "resume_response");
             note(rx.window_monitor, "window_monitor");
+            note(rx.sign_release, "sign_release");
+            note(rx.tree_edge_test != "off", "tree_edge_test");
             note(rx.form_configured_pairs, "form_configured_pairs");
             note(!rx.cascade.empty(), "cascade");
             note(rx.cascade_tree, "cascade_tree");
@@ -14496,6 +14508,15 @@ namespace GnssProcessor {
                                   && !network_config_.ring_fix.truth_root.empty(),
                               "network.ring_fix.enable and network.ring_fix.truth_root "
                               "(simulation only)")) return false;
+                    if (!need(ev.mode.empty() || ev.mode == "to_tree" || ev.mode == "chord",
+                              "mode '' (at a held link), 'to_tree' (at a held link's tree entry, band 1) or 'chord' "
+                              "(at a held link, both bands with their carried entries)"))
+                        return false;
+                    const bool any_sat = ev.sat == "any" || ev.sat.size() == 1;   // any, or any of one system
+                    if (!need(ev.mode == "to_tree" || (ev.station != "any" && !any_sat),
+                              "a named station and sat ('any' only with mode 'to_tree')")) return false;
+                    if (!need((ev.station == "any") == any_sat,
+                              "station 'any' with sat 'any' or a system letter, or both named")) return false;
                 } else if (ev.kind == "oracle_pin") {
                     // Sim-only diagnostic (include/network/slip/OraclePin.hpp).  Both
                     // fields are validated, and a failure names the field: a scope

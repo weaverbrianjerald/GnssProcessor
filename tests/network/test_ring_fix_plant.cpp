@@ -5,15 +5,20 @@
  *
  * RingFixPlant: a staged plant shifts both bands' held integers of the first held link of its station and satellite
  * once, writes one INJECT row and closes its ledger entry; a link not held leaves it staged until it is held; a plant
- * of an unknown station never fires; no staged plant and no ring fix leave everything as it was.  The loader refuses
- * the kind without the ring fix's truth (simulation only) and without a non-zero integer delta.
+ * of an unknown station never fires; no staged plant and no ring fix leave everything as it was; mode "chord" moves
+ * both bands' carried entries with the held integers, the default mode leaves them; at the tree entry (mode to_tree,
+ * station "any") the plant counts the unheld chords of every satellite that cross the edge and fires at 12, not at 11.
+ * The loader refuses the kind without the ring fix's truth (simulation only) and without a non-zero integer delta.
  */
+#include "common/GnssIdentity.hpp"
 #include "network/ar/RingFix.hpp"
 #include "network/ar/RingFixHold.hpp"
 #include "network/carry/Inject.hpp"
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"
 #include "network/driver/Run.hpp"
+#include "network/state/Entities.hpp"
+#include "network/solve/ChainFrame.hpp"
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
 #include "math/TimeUtils.hpp"
@@ -175,6 +180,88 @@ TEST(RingFixPlant, NoPlantOrNoRingFixIsANoOp) {
     networkRingFixHoldPlant(r.fx->run(), r.fx->ep());
     EXPECT_EQ(r.inj().n_applied[0], 0);
     EXPECT_FALSE(r.inj().onset_logged[0]);
+}
+
+// Mode chord: both bands' carried entries move with the held integers by delta times each band's wavelength; the
+// default mode leaves them where they are.
+TEST(RingFixPlant, ChordModeMovesBothCarriedEntries) {
+    for (const bool chord : {true, false}) {
+        PlantRun r(chord ? "chord" : "nochord", "AAAA00SIM", -1);
+        RingFixLink& L = r.rf().links.at(kLink);
+        L.lambda1 = 0.19029367279836487;
+        L.lambda2 = 0.24421021342456825;
+        const auto arcOf = [](const char* sig) {
+            return ArcId{StationId{0}, *SatId::parse("G05"), *SignalId::fromObsCode(System::GPS, sig)};
+        };
+        LocalCarry lc;
+        lc.value_abs = 1.0;
+        net::put(r.fx->ctx().entities.arcs, arcOf("L1C"), &net::ArcState::amb) = lc;
+        lc.value_abs = 2.0;
+        net::put(r.fx->ctx().entities.arcs, arcOf("L2W"), &net::ArcState::amb) = lc;
+        ASSERT_EQ(r.inj().ring_fix_plant_now.size(), 1u);
+        r.inj().ring_fix_plant_now[0].chord = chord;
+        networkRingFixHoldPlant(r.fx->run(), r.fx->ep());
+        EXPECT_EQ(L.n1, 9);
+        EXPECT_EQ(L.n2, 6);
+        const LocalCarry* c1 = net::get(r.fx->ctx().entities.arcs, arcOf("L1C"), &net::ArcState::amb);
+        const LocalCarry* c2 = net::get(r.fx->ctx().entities.arcs, arcOf("L2W"), &net::ArcState::amb);
+        ASSERT_NE(c1, nullptr);
+        ASSERT_NE(c2, nullptr);
+        EXPECT_NEAR(c1->value_abs, chord ? 1.0 - L.lambda1 : 1.0, 1e-12);
+        EXPECT_NEAR(c2->value_abs, chord ? 2.0 - L.lambda2 : 2.0, 1e-12);
+
+namespace {
+
+ArcId gpsL1(int station, const std::string& sat) {
+    return ArcId{StationId{station}, *SatId::parse(sat), *SignalId::fromObsCode(System::GPS, "L1C")};
+}
+
+/// A chain record whose band-1 tree holds the edge (station 0, G05) and @p n unheld chords of other satellites at
+/// other stations whose fundamental cycles cross it.
+std::shared_ptr<ChainEpochObs> treeEntryRecord(int n) {
+    auto rec = std::make_shared<ChainEpochObs>();
+    rec->armed = true;
+    ChainEdgeObs e;
+    e.group = "G|L1C";
+    e.sys = "G";
+    e.signal = "L1C";
+    e.family = "pair";
+    e.station = 0;
+    e.station_name = "AAAA00SIM";
+    e.sat = "G05";
+    e.sat_is_child = true;
+    e.child = "G05";
+    e.parent = "AAAA00SIM";
+    e.lambda_m = 0.19029367279836487;
+    rec->edges.push_back(e);
+    for (int k = 0; k < n; ++k) {
+        ChainChordCycle c;
+        c.station = 2 + k;
+        c.sat = "G" + std::to_string(10 + k);
+        c.signal = "L1C";
+        c.cycle.terms = {{gpsL1(c.station, c.sat), 1}, {gpsL1(0, "G05"), -1}};
+        rec->chords.push_back(c);
+    }
+    return rec;
+}
+
+}  // namespace
+
+// At the tree entry (mode to_tree, station "any", GPS): the plant counts the crossing chords of every satellite, and
+// fires on the held link entering the tree with 12 of them, not with 11.
+TEST(RingFixPlant, TreeEntryPlantCountsTheCrossingChordsOfEverySatellite) {
+    for (const int n : {11, 12}) {
+        PlantRun r(n == 12 ? "tree12" : "tree11", "AAAA00SIM", 1);
+        r.rf().links.at(kLink).lambda1 = 0.19029367279836487;
+        r.inj().ring_fix_plant_now = {InjectRingFixPlant{"any", "G", 1, 0, true}};
+        r.fx->ep().events.phase_datum.chain = treeEntryRecord(n);
+        RingFixChainFacts facts;
+        facts.tree.insert({0, "G05", "L1C"});
+        networkRingFixHoldPlantToTree(r.fx->run(), r.fx->ep(), facts);
+        EXPECT_EQ(r.rf().links.at(kLink).n1, n == 12 ? 11 : 10) << n;
+        EXPECT_EQ(r.rf().links.at(kLink).n2, 7) << n;
+        EXPECT_EQ(r.inj().n_applied[0], n == 12 ? 1 : 0) << n;
+    }
 }
 
 // The loader: the kind needs the ring fix's truth (simulation only) and a non-zero integer delta.  The accepting path
