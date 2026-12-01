@@ -5,14 +5,14 @@
 - **id:** GFI
 - **topic:** slip
 - **status:** open
-- **summary:** Pre-registered 2026-12-01. The arc-scoped geometry-free jump trigger (`network.cycle_slip.gf_arc_jump`) stays at 30 s: with it off, the simulator's (+4, +5) slip is caught by nothing and MBAR00UGA's 16.35 m step of day 147 is missed (card GFB, bars f2 and f4). Under a disturbed ionosphere it fires on the ionosphere: 43 flags per 1,000 link-epochs at five high-latitude stations on day 146, hours 1 and 2, most of them false (card GFB). Stage 1, an offline design by replay with no engine build and no engine run: candidates that account for the ionospheric residual from the data (the link's own prediction, the station's disturbance level at the epoch, the shape of a step, the agreement of the geometry-free, wide-lane and ionosphere-free combinations), each with no fixed floor and no chosen multiplier, graded against the simulator's slip ladder, a semi-synthetic set of slips planted in recorded phases and the real cases. Stage 2 (the build behind one key, off by default) waits for the managing session's word.
+- **summary:** Pre-registered 2026-12-01. The arc-scoped geometry-free jump trigger (`network.cycle_slip.gf_arc_jump`) stays at 30 s: with it off, the simulator's (+4, +5) slip is caught by nothing and MBAR00UGA's 16.35 m step of day 147 is missed (card GFB, bars f2 and f4). Under a disturbed ionosphere it fires on the ionosphere: 43 flags per 1,000 link-epochs at five high-latitude stations on day 146, hours 1 and 2, most of them false (card GFB). Stage 1, an offline design by replay with no engine build and no engine run: candidates that account for the ionospheric residual from the data (the link's own prediction, the station's disturbance level at the epoch, the shape of a step, the agreement of the geometry-free, wide-lane and ionosphere-free combinations), each with no fixed floor and no chosen multiplier, graded against the simulator's slip ladder, a semi-synthetic set of slips planted in recorded phases and the real cases. Stage 2 (the build behind one key, off by default) waits for the managing session's word. Stage 1 read 2026-12-01: the joint test D (geometry-free step in the station's disturbance scale, wide lane and IF-TD in their own scales, one bar from alpha 1e-3) cuts the burst's false trips from 10.5 to 1.9 per 1,000 and detects every planted pair at 0.97 or more where the link has an ionosphere-free sample; on the IF-TD reference satellite (12 % of links) a (1,1) slip is not separable from the ionosphere at 30 s (0.16 against the present trigger's 0.23); bar b3 not met by the letter.
 - **dates in the text:** 2026-12-01
 - **knobs / posture:** none changed. A key for the build is named only in stage 2.
 - **code:** none in stage 1. Card on branch `qc/gf-iono-2026-12-01` from the tip of `qc/gf-burst-2026-12-01` (`b2bf658`), worktree `D:/GnssProcessorSupport/worktrees/gf_iono`.
 - **run dirs:** no new run. Read: `D:/GnssProcessorSupport/runs_gps/_rap_rft_ctl_n{144,146,147}_6` (the E26 bases of card GFB), `_rap_gfb_s6_on` and `_rap_gfb_s6_inj_on` (simulator, clean and with the slip ladder). Scripts and outputs: `D:/GnssProcessorSupport/gates/gf_iono/`.
 - **source:** the managing session's order of 2026-12-01 (`local_b007c645`), from the author's words of 2026-12-01 on the jump trigger: "The jump trigger probably needs some enhancement for the >1s sampling case. Even with a disturbed ionosphere, we can still use the phase gf combination, but need to be extra careful for the ionospheric residual (contamination). Some data-driven method seems suitable there."
 
-**Outcome.** Pre-registered; the design by replay follows below the method.
+**Outcome.** Stage 1 (2026-12-01, replay only). The joint test D weighs the geometry-free step by the station's current disturbance scale and asks the wide-lane and ionosphere-free steps to agree with an integer pair, at a bar set by a stated false-trip rate (1e-3). In day 146's burst it cuts false trips from 10.5 to 1.9 per 1,000 and detects every planted pair at 0.97 or more (present trigger: (1,1) 0.11). It flags the whole ladder and the same 5 of 7 real cases, MBAR00UGA included. Its limit is the reference satellite with no ionosphere-free sample, where (1,1) stays at 0.16. Bar b3 is not met by the letter; stage 2 waits.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -139,3 +139,188 @@ With `alpha` as stated in the stage 1 result:
   hold 39.2 %).
 
 If no candidate meets b3 in the replay, stage 1 says so with the curve.
+
+---
+
+## 2026-12-01: stage 1, the design by replay
+
+Scripts and outputs in `D:/GnssProcessorSupport/gates/gf_iono/`: `gfi_lib.py` (observables, candidates, the present
+trigger's replay, the sequential pass), `s1_semisynth.py` (background, calibration, false trips, plants; `s1_out.txt`,
+`s1_calib.csv`, `s1_false.csv`, `s1_detect.csv`), `s2_ladder_real.py` (`s2_out.txt`), `s3_readings.py` (operating curves,
+bar b3's shape at every alpha, elevation bands, the left-out epochs; `s3_out.txt`, `s3_b3.csv`, `s3_curve.csv`),
+`s4_diag.py`, `s5_noif.py`, `s6_split.py`, `s7_d2.py`, `s8_d2_cases.py` (their `*_out.txt`). No engine build, no engine
+run. False trips and the plants use the vectorized observables (the reference of `y_GF` is the previous step); the
+ladder and the real cases use each candidate's sequential pass (the last unflagged step, re-seed after two flags).
+
+**Three changes against section 3, stated before the readings they touch.**
+- Two candidates were added after the first pass, as section 3.4 allows: Dr (D with the reference satellite's own
+  centred IF residual, `-med_m`) and D2 (D with one bar per observable set: links with an IF sample and links without).
+- The background removes, besides the classes of section 3.2(b), every trigger flag that card GFB never classed
+  ("unclassified": flags outside hours 1 and 2 that are not in the witness reading's unchanged list). The removed
+  epochs are graded apart as "left out".
+- The arc scales use the interquartile range over 1.349, not 1.4826 x MAD. Both estimate the same quantity under a
+  normal law; the change keeps the rolling computation exact. The station scale keeps 1.4826 x MAD.
+
+### 1. The truth sets
+
+- **Background** (`s1_out.txt`). The ten stations give 61,519 GPS link-epochs on day 144 and 61,358 on day 146.
+  - Removed on day 144: 9.7 % (the first 20 epochs of an arc 4,107; unclassified trigger flags with 10 minutes a side
+    1,349; undecided clusters 324; undecided removed flags 120; MW flags 44; loss of lock 30).
+  - Removed on day 146: 11.0 % (first 20 epochs 3,778; unclassified flags 1,176; undecided clusters 1,140; real
+    clusters 348; undecided removed flags 231; loss of lock 55; real removed flags 36).
+  - Clean: 55,545 link-epochs on day 144 (the calibration) and 54,594 on day 146. The burst level (high latitude,
+    day 146, hours 1 and 2) keeps 7,885 link-epochs.
+  - Undecided share: 808 testable burst link-epochs outside the real clusters, with no loss of lock, were left out as
+    undecided or unclassified, 9.3 % of the burst's testable link-epochs. Their flag rates are given apart as an upper
+    bound for the hardest ionosphere.
+  - The IF-TD detector logged no flag at these ten stations on these two days.
+- **Plants:** 3,000 link-epochs per level and pair (non-reference links), plus 928 to 2,000 per level on
+  reference-satellite links (`s5_noif.py`, `s7_d2.py`).
+- **Calibration (day 144), the bars at alpha 1e-3** (`s1_calib.csv`): A2 6.08, A3 6.72, Aq 6.02, B 10.7, C 5.19,
+  D 34.8 (a log-likelihood ratio), DC 6.81.
+
+### 2. False trips (day 146, per 1,000 clean link-epochs, 95 % binomial interval; `s1_out.txt`)
+
+| candidate | mid latitude | high latitude, quiet hours | high latitude, burst | left-out burst epochs | clean simulator (of 327,778) |
+|---|---|---|---|---|---|
+| P, present trigger (its own bar) | 0.00 | 0.62 | 10.53 | 61.9 | 10 |
+| A2, own second difference | 0.77 | 1.66 | 4.44 [3.19, 6.17] | 33.4 | 215 |
+| B, station level | 0.04 | 0.78 | 1.40 [0.78, 2.50] | 5.0 | 2 |
+| C, shape (two-sided) | 0.15 | 1.04 | 1.27 [0.69, 2.33] | 2.5 | 4 |
+| D, joint test | 0.00 | 0.42 [0.21, 0.82] | 1.90 [1.15, 3.14] | 9.9 | 8 |
+| DC, joint with the shape | 0.04 | 0.78 | 2.92 [1.94, 4.37] | 9.9 | 147 |
+| Dr, joint with the reference's IF | 0.07 | 2.75 | 3.55 | | 2,393 |
+
+A3 and Aq behave like A2. Dr is rejected: it is worse than D at every level, and on the clean simulator it gives
+2,393 false trips against D's 8.
+
+**Where D's false trips sit** (`s4_out.txt`, `s6_out.txt`). In 67 to 82 % of them the link has no ionosphere-free
+sample: the IF-TD reference satellite, 12.3 % of link-epochs. There the test rests on GF and MW alone, and the best
+fit is a (k, k) pair.
+
+| D, alpha 1e-3 | with an IF sample | without one |
+|---|---|---|
+| day 146 burst | 0.72 [0.31, 1.68] (P 10.07) | 10.73 [5.84, 19.64] (P 13.95) |
+| day 146 quiet hours | 0.12 [0.03, 0.43] (P 0.71) | 2.61 [1.20, 5.69] (P 0.00) |
+| day 144 high latitude | 0.41 [0.22, 0.75] (P 0.57) | 13.40 [10.06, 17.83] (P 0.29) |
+| mid latitude, both days | 0.00 | 0.00 |
+
+### 3. Detection of planted slips (day 146, alpha 1e-3; `s1_out.txt`, `s3_out.txt`, `s5_out.txt`)
+
+Burst, all elevations, non-reference links (P at its own bar):
+
+| pair | (1,0) | (0,1) | (1,1) | (2,0) | (2,2) | (3,4) | (4,5) | (5,6) | (7,9) | (25,0) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| P | 0.71 | 0.82 | 0.11 | 0.94 | 0.39 | 0.95 | 0.96 | 0.98 | 1.00 | 1.00 |
+| A2 | 0.72 | 0.83 | 0.13 | 0.94 | 0.41 | 0.95 | 0.97 | 0.98 | 1.00 | 1.00 |
+| B | 0.30 | 0.48 | 0.00 | 0.75 | 0.04 | 0.78 | 0.82 | 0.86 | 0.97 | 1.00 |
+| C | 0.57 | 0.70 | 0.02 | 0.88 | 0.22 | 0.89 | 0.92 | 0.93 | 0.98 | 1.00 |
+| D | 1.00 | 1.00 | 0.97 | 1.00 | 1.00 | 0.99 | 0.99 | 1.00 | 1.00 | 1.00 |
+
+- **Quiet hours at high latitude:** P detects (1,1) 0.32 and (2,2) 0.62; D detects 0.99 or more on every pair.
+- **Mid latitude:** every candidate is at 0.97 or more on every pair, except A3 (0.84 on (1,1)).
+- **Burst, under 20 degrees:** D detects (1,1) 0.85, (3,4) 0.96 and (4,5) 0.98, against P's 0.12, 0.97 and 0.98.
+- **Reference-satellite links in the burst** (no IF sample): D detects (1,1) 0.16 against P's 0.23, and (2,2) 0.60
+  against 0.41; every other pair 1.00. In the quiet hours: (1,1) 0.49 against 0.48.
+- **Operating curve of D at the burst** (`s3_curve.csv`), false trips per 1,000 against detection:
+  - alpha 1e-4: 0.13 false; (1,1) 0.38, (3,4) 0.67, (4,5) 0.71;
+  - alpha 3e-4: 0.51; (1,1) 0.79, (3,4) 0.93, (4,5) 0.94;
+  - alpha 1e-3: 1.90; (1,1) 0.97, (3,4) 0.99;
+  - alpha 3e-3: 6.98; every pair 0.998 or more.
+
+  P sits at 10.53 false with (1,1) 0.11.
+
+### 4. The ladder and the real cases (`s2_out.txt`, `s8_out.txt`)
+
+- **Ladder** (the 9 slip epochs of the 13 injected events). P flags 9 of 9 at the epoch, and so do D and A2. B flags 8
+  (it misses (1,1) at 19 degrees). C flags 6 and DC 8: the two-sided test misses the first of the two consecutive
+  (2,0) slips, whose return `b` contains the second slip. The S30000SIM links and S01000SIM G11 have no IF sample (no
+  IF-TD row at S30000SIM in the recorded trace; why is not read here); D flags them on GF and MW at the simulator's
+  quiet ionosphere (`s_GF` 2 to 5 mm).
+- **Real cases at the slip epoch.** P flags 5 of 7 and D the same 5: CHUR00CAN G24, REYK00ISL G17, G22 and G32, and
+  MBAR00UGA G13 (day 147, `y_GF` 16.35 m). Neither flags SCTB00ATA G07 (whose loss-of-lock flag sees it) or SYOG00ATA
+  G26 (a -1.2 wide-lane cycle step that returns within its cluster). B and C flag 3; DC flags 4 (it misses
+  REYK00ISL G17 at its epoch).
+- **D2** flags the same ladder and real cases as D (its bars at alpha 1e-3: 165.5 without IF, -7.3 with IF).
+
+### 5. D2, one bar per observable set (`s7_out.txt`)
+
+Calibrating the links with and without an IF sample apart does not remove the limit. It moves the false trips onto the
+links with IF, and it removes the reference links' (k, k) detection:
+- alpha 1e-3: burst 3.68 [2.56, 5.28] per 1,000, quiet hours 2.80 [2.15, 3.66]; on reference links in the burst,
+  (1,1) 0.00 and (2,2) 0.09 against P's 0.23 and 0.41.
+- alpha 1e-4: burst 0.38 [0.13, 1.12], quiet hours 0.05 [0.01, 0.29], pooled with day 144 0.15 [0.07, 0.31]; reference
+  links lose more.
+
+D2 is not preferred over D.
+
+### 6. The two-sided shape and its delay
+
+C and DC cost one epoch: the slip epoch's data enter the solve on the old ambiguity, and the release comes one epoch
+later. Card GFB measured that cost as 1 wrong held link-epoch for the (2,2) slip released one epoch late. C also
+detects less than P and than D, misses consecutive slips and one real case, and lowers no false-trip rate that D does
+not lower without the delay. Not a candidate.
+
+### 7. Bar b3's shape by the letter (`s3_b3.csv`)
+
+No candidate meets it at one stated alpha.
+- **D at alpha 1e-3:** detection is not below P's on every pair at every level on links with an IF sample (smallest
+  margin 0.000), and below it on reference-satellite links in the burst for (1,1) (0.16 against 0.23). The burst rate
+  of 1.90 per 1,000 lies above the quiet hours' interval: day 146 hours 3 to 6 [0.21, 0.82], pooled with day 144
+  [1.06, 1.73]. On links with an IF sample the burst rate is 0.72 [0.31, 1.68] against 0.29 in the pooled quiet hours:
+  the point estimate is outside, the intervals overlap.
+- **D at alpha 3e-4:** inside the pooled interval (0.51 against [0.24, 0.60]), and (4,5) and (3,4) at 0.94 and 0.93
+  against P's 0.96 and 0.95.
+- **B at alpha 3e-2** meets the letter on day 146 (34 per 1,000 against [31.0, 36.1]), but at 12 per 1,000 at mid
+  latitude, where P has 0.
+- The quiet hours of the two days are not one population for D (high latitude, without IF: 13.4 on day 144 against
+  2.6 on day 146), so the binomial interval of one set of quiet hours is narrower than the day-to-day spread.
+
+### 8. The measured limit, and the design for stage 2
+
+- **The limit of the geometry-free check at 30 s.** On a link without an ionosphere-free witness, under a disturbed
+  ionosphere, a (k, k) slip is not separable from the ionosphere by the geometry-free phase. Every GF-only form reaches
+  the quiet false-trip rate only by losing (1,1) and (2,2):
+  - B detects (1,1) 0.00 and (2,2) 0.04 in the burst;
+  - D2 on reference links detects 0.00 and 0.09;
+  - P keeps 0.11 to 0.23 only at 10.5 false trips per 1,000.
+
+  That is the case for detection at 1 s on those links.
+- **With the witness, the limit goes away.** On the 88 % of links that have an IF-TD sample, the joint test D detects
+  every planted pair at 0.97 or more in the burst. Its false-trip rate is 0.72 per 1,000 there, against P's 10.07,
+  and 0.12 to 0.41 in quiet hours.
+- **The design for stage 2 (if ordered): D, one-sided.**
+  - The statistic: the log-likelihood ratio between "a slip (n1, n2)" and "no slip" over the geometry-free residual in
+    the station's current disturbance scale `s_GF` (the other links at the epoch, a trailing span, mapped by the
+    350 km slant factor), the wide-lane residual in its arc scale, and the IF-TD residual in IF-TD's own scale.
+  - The bar: the quantile of the stated false-trip rate alpha = 1e-3, measured on clean data.
+  - It replaces the 0.04 m floor and the multiplier 6.
+- **Constants that stay, and where they come from:**
+  - the scale windows (20 values, at least 10, the present trigger's), the station minimum (4 other links) and the
+    trailing span (10 epochs): structural counts, written in seconds for the variable-rate step;
+  - the shell height 350 km (the standard single-layer value);
+  - the integer set |n1|, |n2| <= 30, which covers every wide-lane step up to 30 cycles; a larger slip still fits a
+    pair better than no slip;
+  - the bar's value: a measured quantile, re-measured if the receiver class changes.
+- **Open for stage 2:** the reference-satellite links (no IF witness). The reference residual tried here (Dr) fails.
+  An IF observable on the reference that does not ride on another satellite would be needed (the IF-TD two-way
+  centring, `network.cycle_slip.if_phase_td_sat_centre`, is off and unmeasured here). Without one, those links keep a
+  GF-plus-MW test with the limit above.
+
+### 9. For the owner (plain words)
+
+| reading (day 146 unless stated) | present trigger | station level, GF only (B) | joint test, GF + MW + IF (D) |
+|---|---|---|---|
+| false trips per 1,000, mid latitude / high latitude quiet / burst | 0 / 0.6 / 10.5 | 0.04 / 0.8 / 1.4 | 0 / 0.4 / 1.9 |
+| burst detection of (1,1) / (2,2) / (4,5) | 11 / 39 / 96 % | 0 / 4 / 82 % | 97 / 100 / 99 % |
+| reference-satellite links, burst (1,1) / (2,2) | 23 / 41 % | not read | 16 / 60 % |
+| ladder slips flagged at their epoch | 9 of 9 | 8 of 9 | 9 of 9 |
+| real cases flagged at their epoch (with MBAR00UGA) | 5 of 7 | 3 of 7 | 5 of 7 |
+| clean simulator false trips (of 327,778) | 10 | 2 | 8 |
+| delay | none | none | none |
+| fixed numbers in the test | 0.04 m floor, multiplier 6 | none but alpha | none but alpha |
+
+In one sentence: the joint test removes about 80 % of the present trigger's false trips under the disturbed
+ionosphere and detects every slip pair better, except (1,1) on the one link per station that has no ionosphere-free
+witness. There the geometry-free check at 30 s cannot tell a (k, k) slip from the ionosphere, and only 1 s data or a
+witness on that link would.
