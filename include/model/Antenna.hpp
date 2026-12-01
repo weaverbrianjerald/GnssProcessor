@@ -412,6 +412,35 @@ namespace GnssProcessor {
 		 * @return Const reference to the antenna data vector.
 		 */
 		const std::vector<AntennaData>& getAntennas() const { return antennas_; }
+
+		/**
+		 * @brief ATX satellite antenna type valid for a satellite at an epoch.
+		 *
+		 * The same selection as the satellite PCO (selectSatelliteEntry()), so the
+		 * eclipse exclusion and the attitude read one block per satellite.
+		 *
+		 * @param satellite Satellite identifier ("G27").
+		 * @param time      Epoch.
+		 * @return The ATX type ("G27_BLOCKIIF_G066"), or empty when no entry matches.
+		 */
+		std::string satelliteAntennaType(const std::string& satellite, const GnssTime& time) const;
+
+		/**
+		 * @brief The satellite ATX entry valid at an epoch.
+		 *
+		 * The first PRN-matched entry whose validity window covers the epoch; an
+		 * entry without a validity start only when no covering entry is found.
+		 *
+		 * @param antennas          ATX entries.
+		 * @param satellite         Satellite identifier ("G27").
+		 * @param time              Epoch.
+		 * @param id_matches        [out, optional] Number of PRN-matched entries.
+		 * @param id_match_summary  [out, optional] The first three candidates' types and windows.
+		 * @return The entry (owned by @p antennas), or nullptr.
+		 */
+		static const AntennaData* selectSatelliteEntry(const std::vector<AntennaData>& antennas,
+			const std::string& satellite, const GnssTime& time,
+			int* id_matches, std::string* id_match_summary);
 	private:
 		/** @brief Logger for informational and diagnostic messages. */
 		LogManager& log_manager_;
@@ -475,6 +504,18 @@ namespace GnssProcessor {
 			std::string* out_sanitized = nullptr,
 			std::string* out_underscore = nullptr,
 			bool* out_via_radome_none = nullptr) const;
+
+		/**
+		 * @brief The satellite's turn law from its block and the two attitude keys.
+		 *
+		 * Noon part from @c processing.enable_noon_turn_attitude, shadow part from
+		 * @c processing.enable_eclipse_attitude (SatAttitude::blockAttitudeLaw()).
+		 *
+		 * @param system    GNSS constellation.
+		 * @param sat_entry The satellite's ATX entry, or nullptr.
+		 * @return The law, or no value when neither part applies (the nominal frame stands).
+		 */
+		std::optional<SatAttitude::NoonTurnLaw> turnLaw(System system, const AntennaData* sat_entry) const;
 
 	};
 

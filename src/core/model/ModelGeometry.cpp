@@ -13,6 +13,7 @@
 
 #include "model/ModelGeometry.hpp"
 #include "model/Antenna.hpp"
+#include "model/SatAttitude.hpp"
 #include "products/ProductParser.hpp"
 #include "products/StationInfoFile.hpp"
 #include "corrections/OceanTideModel.hpp"
@@ -787,7 +788,8 @@ namespace GnssProcessor {
             if (config_.excludeEclipsingSatellites()) {
                 ensureSunMoonCached(obs.time);
                 if (Planetary::isSatelliteEclipsing(sat_pos, cached_sun_pos_,
-                                                    config_.getEclipseShadowScale())) {
+                                                    config_.getEclipseShadowScale())
+                    && eclipseExclusionApplies(obs.satellite, obs.time)) {
                     log_manager_.getLogger("geometry")->debug(
                         "Satellite {} excluded: in Earth's umbral shadow (shadow_scale={:.3f})",
                         obs.satellite, config_.getEclipseShadowScale());
@@ -1444,6 +1446,20 @@ namespace GnssProcessor {
             out.azimuth_deg = az_deg;
             return out;
         }
+
+    bool Geometry::eclipseExclusionApplies(const std::string& satellite, const GnssTime& time) const
+    {
+        // Key off: every satellite in the shadow cylinder is excluded, as before.
+        if (!config_.enableEclipseAttitude()) return true;
+        // Key on: the block table decides (card ECA); no ATX entry, or no antenna
+        // model to read it from, keeps the exclusion.
+        if (antenna_ == nullptr) return true;
+        const std::string type = antenna_->satelliteAntennaType(satellite, time);
+        if (type.empty()) return true;
+        const std::optional<SatId> id = SatId::parse(satellite);
+        if (!id) return true;
+        return SatAttitude::blockAttitudeLaw(id->sys, type).excludedInShadow();
+    }
 
     } // namespace Model
 

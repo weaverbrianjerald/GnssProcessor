@@ -4,6 +4,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "common/GnssTypes.hpp"   // GnssProcessor::System
 
@@ -48,9 +49,14 @@ namespace GnssProcessor {
  * decides whether the model applies (@c processing.enable_noon_turn_attitude)
  * and which law (noonTurnLaw(), from the antenna type string).
  *
- * @note Not modelled: eclipse and midnight turns (satellites in the Earth's
- *       umbra are excluded upstream by default), yaw biases, and the Block IIA,
- *       III, GLONASS and Galileo manoeuvre laws.  When the Sun is collinear with
+ * @par Shadow crossing and midnight turn (opt-in).
+ * applyEclipseTurn() gives a Block IIR satellite its rate-limited midnight turn
+ * (the mirror of the noon turn) and a Block IIF satellite its constant-rate yaw
+ * across the Earth shadow (card ECA).  applyTurns() composes the two parts for the
+ * PCO and the wind-up.  The caller decides with @c processing.enable_eclipse_attitude.
+ *
+ * @note Not modelled: yaw biases, the Block IIA, III, GLONASS and Galileo
+ *       manoeuvre laws, and the IIF turn direction at |beta| below about 0.5 deg.  When the Sun is collinear with
  *       nadir, compute() falls back to a velocity-based Y axis.
  */
 class SatAttitude {
@@ -72,7 +78,21 @@ public:
         OrbitNormalPositive,  ///< Orbit-normal hold (BeiDou GEO convention).
         OrbitNormalNegative,  ///< Orbit-normal label (QZSS); axes are still ON+.
         VelocityFallback,     ///< No Sun direction: frame built from the velocity (velocityFrame()).
-        NoonTurn              ///< Yaw-rate-limited noon turn (applyNoonTurn()); X/Y are rotated off the nominal yaw.
+        NoonTurn,             ///< Yaw-rate-limited noon turn (applyNoonTurn()); X/Y are rotated off the nominal yaw.
+        MidnightTurn,         ///< Yaw-rate-limited midnight turn of a Block IIR satellite (applyEclipseTurn()).
+        ShadowCrossing        ///< Constant-rate yaw of a Block IIF satellite across the Earth shadow (applyEclipseTurn()).
+    };
+
+    /**
+     * @brief Yaw law of a block through the Earth shadow and the orbit midnight.
+     *
+     * Sources (card ECA section 2.1): Kouba (2009) for Block IIR, Dilssner (2010)
+     * for Block IIF.  Every other block has no shadow law here.
+     */
+    enum class ShadowYaw {
+        None,                 ///< No shadow law: the eclipse exclusion keeps applying to the block.
+        MirroredMidnightTurn, ///< Block IIR: nominal yaw in the shadow, rate-limited midnight turn mirroring the noon turn.
+        ConstantRateCrossing  ///< Block IIF: constant yaw rate from the nominal yaw at shadow entry to the nominal yaw at exit.
     };
 
     /// Body-frame result: i_s/j_s/k_s are the X/Y/Z axes expressed in ECEF.
@@ -97,6 +117,14 @@ public:
     struct NoonTurnLaw {
         double max_yaw_rate_deg_s{ 0.0 };  ///< Maximum controller yaw rate (deg/s).
         double orbit_rate_deg_s{ 0.0 };    ///< Mean orbit angular rate (deg/s).
+        /// The noon-turn part applies (applyNoonTurn()).  True for every law built
+        /// before the eclipse model; false when only the shadow part is enabled.
+        bool noon{ true };
+        /// The shadow-crossing and midnight-turn part (applyEclipseTurn()); None keeps the nominal yaw there.
+        ShadowYaw shadow{ ShadowYaw::None };
+        /// Radius of the shadow cylinder (m): Earth radius times @c processing.eclipse_shadow_scale.
+        /// Used only when @c shadow is not None.
+        double shadow_radius_m{ 0.0 };
 
         /// @brief Largest |beta| (deg) at which the satellite cannot follow the nominal yaw.
         /// @return atan(orbit_rate_deg_s / max_yaw_rate_deg_s) in degrees (4.35 for Block IIF,
@@ -329,6 +357,125 @@ public:
      * @return Frame with mode NoonTurn and @c yaw_offset_deg set inside a turn.
      */
     static Frame applyNoonTurn(const Frame& nominal, const NoonTurnLaw& law,
+        const Eigen::Vector3d& sat_pos,
+        const Eigen::Vector3d& sat_vel,
+        const Eigen::Vector3d& sun_pos);
+
+    /// One row of the block attitude table (card ECA section 2.4), printed at run start.
+    struct BlockAttitudeLaw {
+        std::string block;                 ///< Block label as in the ATX type ("BLOCKIIF"); empty when none was read.
+        std::optional<NoonTurnLaw> noon;   ///< Noon-turn law of the block (noonTurnLaw()), or none.
+        ShadowYaw shadow{ ShadowYaw::None };  ///< Shadow-crossing and midnight-turn law.
+
+        /// @brief Whether the eclipse exclusion keeps applying to the block when the eclipse attitude is on.
+        /// @return True when the block has no shadow law.
+        bool excludedInShadow() const { return shadow == ShadowYaw::None; }
+    };
+
+    /**
+     * @brief The block's attitude laws, from its ATX satellite antenna type.
+     *
+     * The single place where a block is mapped to its noon-turn and shadow laws:
+     * Block IIR, IIR-A, IIR-B and IIR-M take the mirrored midnight turn, Block IIF the
+     * constant-rate shadow crossing, every other block and system none.
+     *
+     * @param[in] system       GNSS constellation.
+     * @param[in] antenna_type ATX satellite antenna type of the epoch ("G27_BLOCKIIF_G066").
+     * @return The row; @c shadow is None and @c noon empty for a block without laws.
+     */
+    static BlockAttitudeLaw blockAttitudeLaw(System system, const std::string& antenna_type);
+
+    /**
+     * @brief The run-start table of card ECA section 2.4, one line per block group.
+     *
+     * Columns: block, noon turn, midnight turn, shadow, excluded in shadow.  The
+     * noon-turn column reads the noon key, the last column the exclusion key.
+     *
+     * @param[in] noon_turn_on  @c processing.enable_noon_turn_attitude.
+     * @param[in] exclusion_on  @c processing.exclude_eclipsing_satellites.
+     * @return The header line followed by one line per row.
+     */
+    static std::vector<std::string> blockAttitudeTable(bool noon_turn_on, bool exclusion_on);
+
+    /**
+     * @brief Half-width of the orbit arc inside the shadow cylinder.
+     *
+     * The cylinder of Planetary::isSatelliteEclipsing (radius @p radius_m along the
+     * Earth-Sun axis) holds the arc |mu| < mu_e about the orbit midnight, with
+     * cos(mu_e) = sqrt(1 - (radius/r)^2) / cos(beta).
+     *
+     * @param[in] beta_rad  Sun elevation above the orbit plane (rad).
+     * @param[in] r_m       Satellite geocentric distance (m).
+     * @param[in] radius_m  Shadow cylinder radius (m).
+     * @return mu_e (rad), or a negative value when the orbit does not cross the shadow.
+     */
+    static double shadowHalfAngle(double beta_rad, double r_m, double radius_m);
+
+    /// Yaw at one orbit position under a block's shadow law (eclipseTurnYaw()).
+    struct EclipseTurnYaw {
+        bool   active{ false };            ///< True inside a shadow crossing (IIF) or a midnight turn (IIR).
+        bool   in_shadow{ false };         ///< True inside the shadow arc |mu| < mu_e.
+        double beta_deg{ 0.0 };            ///< Sun elevation above the orbit plane (deg).
+        double nominal_yaw_deg{ 0.0 };     ///< Sun-tracking yaw (deg).
+        double actual_yaw_deg{ 0.0 };      ///< Yaw under the law (deg); equals the nominal when not active.
+        double shadow_half_angle_deg{ -1.0 }; ///< mu_e (deg); negative when the orbit does not cross the shadow.
+    };
+
+    /**
+     * @brief Yaw through the shadow or the midnight turn at one orbit position.
+     *
+     * Stateless, as noonTurnYaw().  MirroredMidnightTurn (Block IIR): the midnight
+     * nominal is the noon nominal reflected, psi_n(mu) = -sgn(beta) pi - psi_noon(u = mu),
+     * and the rate limit is symmetric under that reflection, so the yaw is
+     * -sgn(beta) pi minus the noon-turn yaw (noonTurnYaw()) at u = mu.
+     * ConstantRateCrossing (Block IIF): inside |mu| < mu_e the yaw runs linearly in
+     * mu (constant rate at the constant mean orbit rate) from psi_n(-mu_e) to psi_n(mu_e).
+     *
+     * @param[in] beta_rad        Sun elevation above the orbit plane (rad).
+     * @param[in] orbit_angle_rad Orbit angle from midnight (rad).
+     * @param[in] r_m             Satellite geocentric distance (m).
+     * @param[in] law             The satellite's law (@c shadow, @c shadow_radius_m, rates).
+     * @return Nominal and actual yaw, the shadow state and whether the law is active.
+     */
+    static EclipseTurnYaw eclipseTurnYaw(double beta_rad, double orbit_angle_rad, double r_m,
+        const NoonTurnLaw& law);
+
+    /**
+     * @brief Apply the shadow-crossing or midnight-turn yaw to a nominal body frame.
+     *
+     * Rotates X and Y about the nadir axis by the actual minus the nominal yaw, with
+     * the rotation of applyNoonTurn().  A frame that is not yaw-steered, a law with
+     * @c shadow None, and a position where the law is not active come back unchanged
+     * (bit-identical axes).
+     *
+     * @param[in] nominal  Frame (mode YawSteering).
+     * @param[in] law      The satellite's law.
+     * @param[in] sat_pos  Satellite ECEF position (meters).
+     * @param[in] sat_vel  Satellite ECEF velocity (m/s).
+     * @param[in] sun_pos  Sun ECEF position (meters).
+     * @return Frame with mode MidnightTurn or ShadowCrossing and @c yaw_offset_deg set when active.
+     */
+    static Frame applyEclipseTurn(const Frame& nominal, const NoonTurnLaw& law,
+        const Eigen::Vector3d& sat_pos,
+        const Eigen::Vector3d& sat_vel,
+        const Eigen::Vector3d& sun_pos);
+
+    /**
+     * @brief The satellite's attitude laws applied in turn: the noon part, then the shadow part.
+     *
+     * The one entry point of the satellite PCO and the phase wind-up.  At most one part
+     * is active at a time (the noon turn near mu = pi, the shadow part near mu = 0).  A
+     * law with @c noon false skips the noon part; a law with @c shadow None skips the
+     * shadow part, which leaves the result bit-identical to applyNoonTurn().
+     *
+     * @param[in] nominal  Frame from compute().
+     * @param[in] law      The satellite's law.
+     * @param[in] sat_pos  Satellite ECEF position (meters).
+     * @param[in] sat_vel  Satellite ECEF velocity (m/s).
+     * @param[in] sun_pos  Sun ECEF position (meters).
+     * @return The frame under the law.
+     */
+    static Frame applyTurns(const Frame& nominal, const NoonTurnLaw& law,
         const Eigen::Vector3d& sat_pos,
         const Eigen::Vector3d& sat_vel,
         const Eigen::Vector3d& sun_pos);
