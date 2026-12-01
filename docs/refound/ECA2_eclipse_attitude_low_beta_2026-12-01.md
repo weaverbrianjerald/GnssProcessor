@@ -310,3 +310,32 @@ The network window of step 22 runs 00:00 to 06:00. Without day 152's orbit and c
 **What follows:**
 - If k2 and k3 pass: "ready to arm: the bias at 0.7, the cut off", with the ledger text.
 - If k2 misses inside the band: the one-sided cut over (-0.7, 0) is proposed with its measurement, and nothing more is built.
+
+### 6.1 Result (2026-12-01): the bias does not act, because the engine's sun angle is not the true one
+
+**Runs:**
+- `_rap_ecb_n153` and `_rap_ecb_n155` (engine `gnss_processor_eca1201f.exe`, sha256[:16] f830e426b7c3bc30; priority 3, the managing session's turn 2): exit 0, 720 of 720 epochs. The log confirms "Block IIF turn direction from sign(beta + 0.70 deg)".
+- Under the author's rule of 2026-12-01 14:25, the starts and the identity runs were not run, and the full Debug suite is left to the integration session.
+
+**k2 and k3, by the letter, cut off: FAIL**, with every figure equal to the model arm without the bias:
+- **k2:** G08 on day 153 has 66.4 % of its turn epochs above the percentile (median 2.22 mm); G27 on day 155 has 77.5 % (median 2.83 mm).
+- **k3:** ratios 1.222 and 1.290.
+- **Why equal:** the products of both days are byte-identical to `_rap_ecm_n15{3,5}`. G08's code residuals in its shadow differ by 0.0 mm between the two runs, against up to 261 mm between the model and nominal yaw.
+
+**The cause, measured.** A 6 h single-station PPP run (SCRZ00BOL, day 153, `_rap_ecb_ppp_scrz153`, the same `Antenna` path, the antenna logger at trace) records the engine's own sun angle in G08's crossing: **beta = +0.13 to +0.14 deg** at 05:40 to 05:52.
+- The checker that card NTA validated against the engine's beta function (`scripts/attitude_beta_check.py`, SP3 in the true-of-date inertial frame, the Astronomical Almanac Sun, and a velocity-free check from the broadcast elements) gives **-0.19 to -0.20 deg** at the same time, as does this card's own copy (`yaw_geom.py`).
+- The engine's value lies outside (-0.7, 0), so the bias never changes a turn.
+- The 0.32 deg offset is the documented double precession of the Sun: with `processing.enable_sun_frame_correction` off, as in every lineage, the engine's Sun direction is rotated about the ecliptic pole by 50.3 arcsec per year since J2000 (0.34 deg at 2024-05-08, about 0.37 deg in 2026; `GnssConfig::enableSunFrameCorrection`). It is inherited from RTKLIB and kept off because switching it is a migration.
+- Card NTA validated the beta function on given inputs; the run-time Sun it is given carries this rotation.
+
+**What it changes in the reading of sections 3 and 5:**
+- The two failing crossings (true beta -0.19 and -0.13 deg) are the two where the engine's sign is wrong: +0.13 deg for G08, and by the same offset about +0.2 deg for G27. There the model takes the positive-beta side of the yaw circle against the true negative sign.
+- Every other crossing keeps its sign under the offset (true +0.65, +1.49, -0.97, -1.81 deg) and stays inside the percentile by the median.
+- The asymmetry read in section 5.2 as Kuang et al.'s noon-turn bias is explained as well, or better, by the engine's sign error. These three days do not show the IIF satellites following beta + 0.7 at midnight: the model already turned on the positive side at G08 and G27 and failed.
+- The cut at 0.65 deg covers the band of wrong engine signs (true |beta| below about 0.3 to 0.4 deg) with a margin, which is why it restored k3. It is applied to the engine's beta.
+
+**Verdict:** not ready to arm. The bias stays at 0 (the code is inert at 0 and changes nothing in this engine even at 0.7).
+
+**Proposed next check (not run, for the managing session's turn):** days 153 and 155, the model arm with the cut off and `processing.enable_sun_frame_correction` true; bars k2 and k3 as registered.
+- This key enters the snapshot and station-memory fingerprints (wind-up frame) and moves every satellite's yaw frame by up to 0.37 deg. It is a lineage migration: an adoption would re-run the baseline once, together with other baseline-moving changes.
+- If k2 and k3 pass with the true sun angle, the IIF law needs neither the bias nor the cut at these angles.
