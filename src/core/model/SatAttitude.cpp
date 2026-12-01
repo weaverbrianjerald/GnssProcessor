@@ -414,28 +414,31 @@ SatAttitude::BlockAttitudeLaw SatAttitude::blockAttitudeLaw(System system,
 
 std::vector<std::string> SatAttitude::blockAttitudeTable(bool noon_turn_on, bool exclusion_on)
 {
-    const char* excl_yes = exclusion_on ? "yes" : "no (exclusion off)";
-    const char* excl_no = "no";
+    // One declared row per GPS block (card ECA section 7): the law, its source, and whether the
+    // eclipse exclusion keeps applying to the block (only a block without a shadow law).
+    const std::string excl_yes = exclusion_on ? "yes: no shadow law" : "no (exclusion off)";
+    const std::string excl_no = "no: kept, the law models the shadow";
     auto noon = [&](double rate) {
         return noon_turn_on ? fmt::format("rate-limited {:.2f} deg/s", rate) : std::string("nominal (noon key off)");
     };
+    const std::string iir_mid = "mirror of the noon turn, 0.20 deg/s";
+    const std::string iir_src = "Kouba (2009)";
     std::vector<std::string> out;
-    out.push_back(fmt::format("{:<28} | {:<26} | {:<34} | {:<44} | {}", "block (ATX type)", "noon turn",
-                              "midnight turn", "shadow", "excluded in shadow"));
-    out.push_back(fmt::format("{:<28} | {:<26} | {:<34} | {:<44} | {}", "GPS IIR, IIR-A, IIR-B, IIR-M",
-                              noon(kBlockIirYawRateDegS), "mirror of the noon turn, 0.20 deg/s",
-                              "nominal, rate-limited", excl_no));
-    out.push_back(fmt::format("{:<28} | {:<26} | {:<34} | {:<44} | {}", "GPS IIF", noon(kBlockIifYawRateDegS),
-                              "the shadow crossing", "constant rate, nominal at entry to exit", excl_no));
-    out.push_back(fmt::format("{:<28} | {:<26} | {:<34} | {:<44} | {}", "GPS IIIA (GPS III)",
-                              "smooth turn (eclipse key)", "smooth turn, peak 0.08-0.09 deg/s",
-                              "the same smooth turn near midnight", excl_no));
-    out.push_back(fmt::format("{:<28} | {:<26} | {:<34} | {:<44} | {}", "GPS III-F", "nominal", "none",
-                              "none", excl_yes));
-    out.push_back(fmt::format("{:<28} | {:<26} | {:<34} | {:<44} | {}", "GPS IIA and other blocks", "nominal",
-                              "none", "none", excl_yes));
-    out.push_back(fmt::format("{:<28} | {:<26} | {:<34} | {:<44} | {}", "other systems", "nominal", "none",
-                              "none", excl_yes));
+    auto row = [&](const std::string& b, const std::string& n, const std::string& m, const std::string& src,
+                   const std::string& e) {
+        out.push_back(fmt::format("{:<30} | {:<26} | {:<50} | {:<42} | {}", b, n, m, src, e));
+    };
+    row("block (ATX type)", "noon turn", "midnight turn and shadow", "source", "excluded in shadow");
+    row("GPS IIR-A", noon(kBlockIirYawRateDegS), iir_mid, iir_src, excl_no);
+    row("GPS IIR-B", noon(kBlockIirYawRateDegS), iir_mid, iir_src, excl_no);
+    row("GPS IIR-M", noon(kBlockIirYawRateDegS), iir_mid, iir_src, excl_no);
+    row("GPS IIF", noon(kBlockIifYawRateDegS), "constant rate, nominal at entry to nominal at exit",
+        "Dilssner (2010); Montenbruck et al. (2026)", excl_no);
+    row("GPS IIIA (GPS III)", "smooth turn (eclipse key)", "the same smooth turn, peak 0.08-0.09 deg/s",
+        "Montenbruck et al. (2026)", excl_no);
+    row("GPS III-F", "nominal", "none", "no published law", excl_yes);
+    row("GPS IIA", "nominal", "none", "none here", excl_yes);
+    row("Galileo, GLONASS, BeiDou, QZSS", "nominal", "none", "none built", excl_yes);
     return out;
 }
 

@@ -496,3 +496,132 @@ Held shares are the mean of the four hourly shares. The nominal-yaw column is th
 - **IIR-M:** field 10.75 deg (G29), where the law equals the nominal; simulator 2.44 deg (G01, no turn) and 4.99 deg (G12). No IIR midnight turn has been flown on data.
 - **IIR-A:** simulator 5.57 deg (G16).
 - **GPS III:** field none active (G23 at 11.4 deg, where the law equals the nominal); simulator 2.64 deg (G14's noon turn, consistency only).
+
+---
+
+## 7. The author's ruling and what it asks of this card (2026-12-01)
+
+**The ruling.** In the managing chat, 2026-12-01: "Very good decision on the satellite yaw/eclipse model. Default on!"
+
+The managing session's reading: the model is armed in the GPS-only lineage through ledger rows and the generator, by the integration session on `int/2026-12-01`, on the managing session's word after step 21's row is read. The loader default stays off. The GPS + Galileo files receive the model at the GPS + Galileo resumption (a documented exception until then). This card arms nothing and edits no ledger row for the arming. Step 21's bars stay as written, now as the checks of the complete model before arming.
+
+### 7.1 A declared row for every GPS block (the run-start table, `SatAttitude::blockAttitudeTable`, engine `gnss_processor_eca1201d.exe`, sha256[:16] 964ae821e855a466)
+
+| Block (ATX type) | Satellites on the E26 days (igs20.atx, 2026-05-25) | Noon turn | Midnight turn and shadow | Source | Excluded in shadow |
+|---|---|---|---|---|---|
+| GPS IIR-A | 2 (G16, G22) | 0.20 deg/s with the noon key | mirror of the noon turn, 0.20 deg/s | Kouba (2009) | no: kept, the law models the shadow |
+| GPS IIR-B | 2 (G02, G19) | 0.20 deg/s with the noon key | as IIR-A | Kouba (2009) | no: kept |
+| GPS IIR-M | 7 (G05, G07, G12, G15, G17, G29, G31) | 0.20 deg/s with the noon key | as IIR-A | Kouba (2009) | no: kept |
+| GPS IIF | 11 (G03, G06, G08, G09, G10, G24, G25, G26, G27, G30, G32) | 0.11 deg/s with the noon key | constant rate, nominal at shadow entry to nominal at exit | Dilssner (2010); Montenbruck et al. (2026) | no: kept |
+| GPS IIIA (GPS III) | 10 (G01, G04, G11, G13, G14, G18, G20, G21, G23, G28) | smooth turn (eclipse key) | the same smooth turn, peak 0.08 to 0.09 deg/s | Montenbruck et al. (2026) | no: kept |
+| GPS III-F | none in the constellation | nominal | none | no published law | yes: no shadow law |
+| GPS IIA | none in the constellation | nominal | none | none here | yes: no shadow law |
+| Galileo, GLONASS, BeiDou, QZSS | | nominal | none | none built | yes: no shadow law |
+
+Every GPS satellite flying on the E26 days has a law, so with the key on the exclusion removes no GPS satellite. Day 145 with the exclusion on as armed and the key on (`_rap_ecaA_n145`) gives products byte-identical to `_rap_eca2_n145` (exclusion off, key on).
+
+### 7.2 Galileo, today and what each block would need (no build)
+
+**Today.** Every Galileo satellite flies the nominal yaw everywhere, for the PCO and the wind-up alike. With the key on and the exclusion on, a Galileo satellite in the Earth's shadow is still excluded (the "other systems" row). With the exclusion off, it flies the nominal yaw through the shadow.
+
+**What is needed.** The Galileo IOV (GALILEO-1, 4 satellites, horizontal E1 offset 172 to 175 mm) and FOC (GALILEO-2, 29 satellites, 111 to 177 mm) satellites fly published modified yaw-steering laws, given in the European GNSS Service Centre's satellite metadata. Each smooths the Sun direction near the noon and the midnight at small beta, in or out of the shadow. Each would be one row of the same kind as the GPS III row (a `ShadowYaw` law with its source), checked against the metadata. With offsets of 11 to 18 cm, both blocks lie between GPS III and IIF in the bound of section 6.6: a 30 deg yaw error makes up to 43 mm between stations, so they need their laws.
+
+### 7.3 What arming changes, and the simulator lineage
+
+- **GPS-only field files** (`golden_field_gps_refound`, `golden_field_gps_n143..147_refound`; the noon turn is already armed there). With the key on and the exclusion on, the products become those of the eca2 row of section 6.6: no GPS satellite is dropped in the shadow (about 150 satellite-minutes a day return on days 143 to 147, card GOR2 step 18), and IIF, IIR and GPS III satellites fly their laws there.
+- **GPS-only simulator file** (`golden_sim_gps_refound`, reference fixture `simnet60_quiet_col_24h`, whose truth flies the nominal yaw). The key on, exclusion on as armed (`_rap_eca_simlin_on`, 6 h): exit 0, 720 epochs, truth audit **224,000 right, 389 wrong**, 1 wrong decision. The wrong link is S48000SIM G25 (IIF, beta -0.97 deg), from 03:16 to the end. It is the mirror image of the nominal-yaw run on the model-truth fixture, which held 436 wrong on that link: at that sun angle a disagreement between the network's yaw and the truth's costs an integer either way.
+
+  The simulator file therefore cannot take the key on the reference fixture. It needs one of two things:
+  - a documented exception, as for the noon turn: "the reference fixture's truth flies the nominal yaw";
+  - a fixture generated with `corrections.eclipse_attitude`, which the arms of section 6.6 show at 0 wrong.
+
+### 7.4 Ledger text, ready to copy (for the integration session)
+
+**`processing.enable_eclipse_attitude`.** Verdict RECOMMEND_SCOPED, golden true in the GPS-only field files. The note in three parts:
+- **Date and words:** armed 2026-12-01 in the GPS-only field lineage at the author's decision: "Very good decision on the satellite yaw/eclipse model. Default on!".
+- **What it does:** GPS Block IIR (Kouba 2009), IIF (Dilssner 2010; Montenbruck et al. 2026) and GPS III (Montenbruck et al. 2026) yaw through the noon, the midnight and the Earth shadow for the satellite PCO and the wind-up. With processing.exclude_eclipsing_satellites, the run-start table excludes only the blocks without a shadow law (III-F, IIA, other systems).
+- **Verified by:**
+  - card ECA sections 5 and 6.6: identity off; 12 unit cases; the full Debug suite;
+  - the model-truth simulator: 0 wrong where nominal yaw holds 436 wrong;
+  - the E26 row: pooled settled 3.31 cm, held share above the control on every day; m4 on day 143, minutes to 10 cm and the hold check missed by the letter, each also missed with nominal yaw;
+  - the managing session's re-computation (basic).
+- **To do:**
+  - the IIF law near beta 0 against Dilssner (2010) and Kuang et al. (2017);
+  - card ECA step 22 (2026 days 153 to 155, IIF near beta 0);
+  - the simulator lineage: a documented exception until a model-truth fixture replaces the reference one (card ECA section 7.3: 389 wrong at G25, beta -0.97 deg);
+  - the GPS + Galileo files at the resumption, with Galileo laws (section 7.2).
+
+**Simulator file exception text:** "SIMULATOR TRUTH (card ECA section 7.3, 2026-12-01): the reference fixture's truth flies the nominal yaw; with the key on, the model and the truth disagree at IIF G25 (beta -0.97 deg) and the run holds 389 wrong link-epochs. Arm it with a fixture generated with corrections.eclipse_attitude."
+
+**`processing.exclude_eclipsing_satellites`.** Verdict ARMED, value true. The note in three parts:
+- **Date:** since 2026-12-01 (card ECA, the author's "Default on!" for the eclipse model).
+- **What changes:** with processing.enable_eclipse_attitude on, the exclusion applies only to the blocks the run-start table marks "excluded in shadow" (no shadow law: GPS III-F, IIA, Galileo, GLONASS, BeiDou, QZSS). On the GPS-only lineage of 2026 every GPS block flying has a law, so no GPS satellite is excluded; with the eclipse key off it drops every eclipsing satellite as before.
+- **Verified by:** card ECA section 5.1 (G29 kept through its shadow with the exclusion on) and section 7.1 (day 145 with the exclusion on and the key on, identical to the exclusion off).
+- **To do:** the Galileo laws before the GPS + Galileo resumption.
+
+### 7.5 Ready to arm
+
+- **GPS-only field files: yes.** Their output becomes the eca2 row's, graded in section 6.6. Bars missed by the letter: m4 on day 143, minutes to 10 cm (41.8 against 41.5) and the hold check (33 flags against 29), with their causes there.
+- **GPS-only simulator file: no** on the reference fixture (section 7.3). It needs the exception or a model-truth fixture.
+- **Branch tip to merge:** the tip of `ref/eclipse-attitude-2026-12-01` at the commit that adds this section.
+
+---
+
+## 8. Step 22: the model at a low sun angle, 2026 days 153 to 155 (registered 2026-12-01, before any download or run)
+
+**Order.** The managing session, round 6, with the author's word relayed for the download of these three days ("Yes, download", covering days 153 to 155 and nothing else). Since the ruling of section 7, step 22 checks the model after the decision.
+
+### 8.1 Data (pending)
+
+- **Scope:** days 153, 154, 155 only. The 55 network stations and 17 held-out receivers of the E26 days, and the products the GPS-only lineage reads (CODE MGX final SP3, CLK, BIA, ERP; the broadcast file).
+- **Tool and placement:** `scripts/bootstrap_internal_data.py`, CDDIS, the date-first layout under `C:/GnssProcessor/data/` as for days 143 to 147.
+- **Size:** a day of these 72 stations and the products is estimated at about 2 GB from day 145 (8.5 GB for 306 stations, 48 MB of products), so about 6 GB for the three days. C: holds 313 GB free.
+- **Approval:** this session asks the owner directly in its own chat before fetching, since a download needs his approval in this chat.
+- **To record:** file count, size, source, and every station of the 72 the archive lacks for a day (listed, never replaced silently). Downloaded files are data; nothing fetched is executed.
+
+### 8.2 Expected geometry (from day 145's orbit planes, J2 node rate and a low-precision Sun; to be confirmed with the fetched orbits)
+
+| Satellite | Block | beta, days 153 / 154 / 155 (deg) |
+|---|---|---|
+| G08 | IIF | -0.3 / +0.6 / +1.4 |
+| G27 | IIF | -1.9 / -1.0 / -0.2 |
+| G29 | IIR-M | -5.8 / -4.9 / -4.1 (above the IIR turn limit of 2.39 deg: no midnight turn) |
+| G05 | IIR-M | about -18 (no shadow) |
+| G10, G03 | IIF | about -16 to -17 (no shadow) |
+| G23, G21 | GPS III | about -15 to -18 (no shadow, no turn) |
+
+With the fetched orbits, per day and per satellite in the shadow, before the runs:
+- block and sun angle;
+- the times of the turns;
+- the largest difference of the model's yaw from the nominal, in degrees and in mm of the station-dependent part (as section 5.3).
+
+**Window.** On days 143 to 147, G08's shadow fell at 05:17 to 06:00 and G27's at 04:22 to 05:18, about 4 minutes earlier each day. On days 153 to 155 both are expected inside the users' 03:00 to 06:00. The standard window (network 00:00 to 06:00, users from 03:00) is kept unless the fetched orbits put the lowest-beta IIF turn outside it; any moved start will be stated, with its reason, before the runs.
+
+### 8.3 Arms (engine `gnss_processor_eca1201d.exe`; copies of the GPS-only lineage with only the day, the window and the key under test changed)
+
+- **(c) control:** the exclusion on as armed, key off.
+- **(m) model:** key on, exclusion off.
+- **(n) nominal:** key off, exclusion off.
+
+Users in the E26 form: 17 receivers, cold from hour 3 for 3 h, 10 degree mask, fixing and never fixing, on each arm's products, with the arm's keys.
+
+### 8.4 Bars (fixed now)
+
+- **k1:** (m) against (c), frame-free integers (`gates/adopt_2026-11-23/manager_check/manager_integer_frames2.py`) on the links of satellites outside the shadow: 0 DIFFERENT; a frame artifact of the kind of card GOR2 step 19 is listed with its raw-integer check.
+- **k2:** in (m), the post-fit phase of the IIF satellite's held links during its turn (RMS over stations, per epoch) stays inside the 95th percentile of the same statistic over the satellites outside the shadow in the same hour. The same reading in (n) is reported beside it, with no bar.
+- **k3:** contradicted held minutes per 1,000 held link-epochs in (m) within 5 % of (c); hold-check flags reported.
+- **k4:** held share of hours 3 to 6 in (m) not below (c) on any day.
+- **k5:** the 51 fixing starts, (m) against (c):
+  - pooled settled not worse by more than 0.2 cm;
+  - time to 10 cm not later by more than 2 min;
+  - share of epochs with a hold not lower by more than 2 points;
+  - every start worse by more than 0.3 cm listed with its cause (shadow satellite in view or not).
+
+  (n) against (m) reported, with no bar.
+
+**If k2 fails** for an IIF satellite at a low sun angle, the IIF row of the table excludes the block below a sun angle taken from the data: the angle at which the turn's residual leaves the percentile, stated with the days it rests on. It is built behind the table, off unless the managing session confirms.
+
+**Also reported, no bar:**
+- slip flags per 1,000 link-epochs per day (these are new days);
+- G23's sun angle on these days;
+- one table for the owner: the three arms, median and mean, per day and pooled.

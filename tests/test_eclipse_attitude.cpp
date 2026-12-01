@@ -232,13 +232,17 @@ TEST(EclipseAttitude, BlockTableAndExclusionDecision)
     EXPECT_TRUE(SatAttitude::blockAttitudeLaw(System::GPS, "").excludedInShadow());
 
     const auto table = SatAttitude::blockAttitudeTable(true, true);
-    ASSERT_EQ(table.size(), 7u);
+    ASSERT_EQ(table.size(), 9u);
     EXPECT_NE(table[0].find("excluded in shadow"), std::string::npos);
-    EXPECT_NE(table[2].find("GPS IIF"), std::string::npos);
-    EXPECT_EQ(table[2].substr(table[2].rfind('|') + 2), "no");
-    EXPECT_NE(table[3].find("GPS IIIA"), std::string::npos);
-    EXPECT_EQ(table[3].substr(table[3].rfind('|') + 2), "no");
-    EXPECT_EQ(table[4].substr(table[4].rfind('|') + 2), "yes");
+    auto last = [&](size_t i) { return table[i].substr(table[i].rfind('|') + 2); };
+    for (size_t i = 1; i <= 5; ++i) {           // IIR-A, IIR-B, IIR-M, IIF, IIIA: kept
+        EXPECT_EQ(last(i).rfind("no", 0), 0u) << table[i];
+    }
+    for (size_t i = 6; i <= 8; ++i) {           // III-F, IIA, other systems: excluded
+        EXPECT_EQ(last(i).rfind("yes", 0), 0u) << table[i];
+    }
+    EXPECT_NE(table[4].find("GPS IIF"), std::string::npos);
+    EXPECT_NE(table[5].find("Montenbruck"), std::string::npos);
 }
 
 TEST(EclipseAttitude, FrameRotationSharedWithTheNoonTurn)
