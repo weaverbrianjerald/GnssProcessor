@@ -352,3 +352,37 @@ median z 7.5, largest 10.5, above the day's 1e-4 bar (10.0) on 18 epochs from 02
 for 4 epochs never trips on it. The held-link build (`network.ring_fix.postfit_monitor`: the five-minute level against
 the empirical quantile of the other held links, the class scale of `RingFixWindow`) and its bars h1 to h4 are the next
 step; not done in this stage.
+
+---
+
+## 2026-12-01 (later): the clock-datum station's slip detectors under eq34: built, bars d0 to d4
+
+**The repair** (`75d571f`, key `network.cycle_slip.unpinned_station_detectors`, default off). One predicate with one
+owner, `GnssConfig::networkStationNeedsSlipDetectors(is_pivot)` ("this station carries arcs that are not gauge-pinned,
+so it needs the detectors"), read by both construction sites in `ApplicationNetworkSetup.cpp` (MW, with
+`datum_station_detect` still OR-ed in; IF-TD). Its relation to `network.cycle_slip.datum_station_detect`:
+
+- `datum_station_detect` builds the MW detector at the legacy pivot of the pivot datum, where every arc is
+  gauge-pinned, and answers a slip there with a network re-reference; it is forced off under a prioritized or eq34
+  datum (`Knobs.cpp:411`).
+- Under the eq34 chain the pivot (station 0, the clock-datum station) carries arcs that are not gauge-pinned and the
+  slip loops visit it from `i_lo` = 0, but its detectors were built only on the raw `phase_datum_prioritized` key.
+- The new key builds both detectors there under eq34; their flags take the slip loops' ordinary refloat, the response
+  of every other station. The legacy re-reference is untouched.
+
+Engine `gnss_processor_psf1201c.exe` (sha256 e6c422e4a44142085d972215e1277c0e08f227dc857f17ed155a0985fbfe807e); runs
+through the run queue at priority 2 (the managing session's turn), 3 at a time, every run exit 0 with every epoch
+emitted. Grader `gates/gf_burst/grade_d.py` (output `grade_d.txt`), `d0.txt`, ladder by `ladder3.py`.
+
+| bar | result |
+|---|---|
+| d0, key off identical (2 h simulator, 2 h day 145) | met: RESULT IDENTICAL on both against `gfb1201` |
+| d1, ladder, trigger off, key on | met: IF-TD flags the (2, 2) at S30000SIM G29 (279000) and the (2, 0) at G12 (280800 and again 280830) at their epochs; S30000SIM now has 6,894 IF-TD trace rows (0 before). With the trigger on and the key on: 0 wrong held link-epochs, 9 of 9 slips flagged at their epoch. (Trigger off with the key: 6 wrong, all from the (+4, +5) slip, which MW and IF-TD cannot see by construction.) |
+| d2, day 147 01:30 to 03:30, trigger off | met: with the key, MBAR00UGA G13's 16.35 m step at 267660 is flagged at its epoch by MW (wide-lane slip) and IF-TD, and the ring fix releases the link at that epoch (cause slip); without the key, only the gross-LOS cold declaration and RAIM's refloats react |
+| d3, clean simulator 2 h, key on | met: 43,257 right, 0 WRONG held link-epochs; the datum station S30000SIM 1 flag, 0.395 per 1,000 link-epochs, inside the other stations' range (0 to 1.429; median 0) |
+| d4, the datum station of each day | MBAR00UGA on all five days; its MW and IF-TD flags in the first 2 h (key on, trigger on): 63, 36, 29, 19, 1 (days 143 to 147), of which loss-of-lock flags 38, 21, 20, 14, 1; the top of the network on days 143 to 145 (other stations' median 3 to 4.5, largest 8 to 20) |
+
+**For the integration session.** The key changes every eq34 run's output. On the field days its largest effect is
+MBAR00UGA's own loss-of-lock flags, which had no detector to act through at the clock-datum station before: 14 to 38 per
+2 h on days 143 to 146. Whether they are true slips was not read here; the station-credibility rule of the loss-of-lock
+drain applies to them as to any station.
