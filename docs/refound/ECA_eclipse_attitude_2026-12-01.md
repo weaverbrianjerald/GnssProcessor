@@ -285,3 +285,77 @@ Users read `processing.enable_eclipse_attitude` true and `processing.exclude_ecl
 
   By the letter, e1 (day 143), e2 (days 143 and 145) and the hold check (day 144, ASCG) fail, each also failing with nominal yaw and each on unchanged integers. Untested below |beta| 5 deg, where step 4's departure grows (G08 and G27 reach beta = 0 on days 153 and 155).
 - **IIIA (G23):** needed by the rule, since there is no published law on disk. The table excludes it. On these days (|beta| 11.4 to 13.8 deg) its readings with nominal yaw are clean, and no E26 start sees it in the shadow.
+
+---
+
+## 6. Step 21: the laws against published sources, a GPS III law, a bound per block, the model-truth simulator and one E26 row (registered 2026-12-01, before the runs)
+
+**Order.** The managing session, 2026-12-01 (round 6). Nothing is armed, merged or pushed; no download.
+
+### 6.1 Sources, as checked by the managing session on 2026-12-01 (a web read; nothing was put on D: or in the repository)
+
+- **Kouba (2009)**, GPS Solutions 13, 1 to 12, abstract: Block IIR keeps the nominal yaw through shadow crossings; the hardware rate is 0.20 deg/s. This agrees with the IIR law of section 2.2.
+- **Montenbruck, Duan, Steigenberger, Hugentobler (2026)**, "Improved attitude modeling for GPS III satellites in the eclipse season", Advances in Space Research 77(4), 4901 to 4908, doi 10.1016/j.asr.2025.12.111 (open access). It states:
+  - **Nominal yaw:** psi = atan2(-tan beta, sin mu) with mu from midnight; the largest nominal rate is mu_dot / |tan beta| with mu_dot = 0.1458 mrad/s, so 0.20 deg/s is reached at beta 2.39 deg (the IIR threshold of section 2.2).
+  - **GPS IIF:** the symmetric constant-rate profile is the IIF midnight turn, "the applied slew rate is adjusted to the duration of the Earth shadow transit" (the IIF law of section 2.2).
+  - **GPS III:** no manufacturer model is published; analysis centres use the nominal yaw, the IIR law or the IIF law. JPL's attitude shows the nominal yaw outside |beta| of about 5.8 deg and outside about 15 deg of orbit angle from noon or midnight; inside, a smooth turn with peak rates of 0.08 to 0.09 deg/s, symmetric, the same at noon and midnight.
+  - **The suggested law** (its equations 11 to 13, 17, 18). With the Sun unit vector s = (s_x, s_y, s_z) = (cos beta sin mu, -sin beta, cos beta cos mu) in the frame (along-track, orbit normal, Earth direction), psi_nom = atan2(s_y, s_x). With gamma_x = sin 15 deg and gamma_y = sin 5.8 deg, inside |s_x| < gamma_x and |s_y| < gamma_y:
+    - g = cos(pi |s_x| / gamma_x);
+    - s_y* = 0.5 (1 + g) sign(s_y0) gamma_y + 0.5 (1 - g) s_y;
+    - psi* = atan2(s_y*, s_x);
+    - s_y0 is s_y on entry into the region.
+
+    The law reproduces JPL's attitude to 2 to 3.5 deg RMS. Horizontal antenna offsets of GPS III: about 7 cm.
+- **Not checked:** Dilssner (2010) itself, and Kuang, Desai, Sibois (2017), GPS Solutions 21(2), 739 to 745 (the observed IIF manoeuvres: noon-turn rate, the turn direction near beta 0). The IIF law near beta 0 stays "to check before arming".
+
+### 6.2 What is built (under the same key, `processing.enable_eclipse_attitude`)
+
+- **GPS III row** (`BLOCKIIIA`): the law of section 6.1 as a new shadow law `SmoothTurn`, applied at noon and at midnight alike. With the key on, the block is no longer excluded in the shadow.
+  - **Stateless:** sign(s_y0) is taken as the sign of s_y at the epoch. s_y = -sin beta changes by less than 0.01 deg in a turn, so the two differ only for a turn in which beta changes sign; with beta = 0 the sign follows the code's convention (the + side of beta, s_y negative).
+  - **Conventions checked numerically** (unit cases, not by reading):
+    - the law equals the nominal yaw on the region's edges;
+    - it is symmetric about midnight and noon;
+    - its peak rate lies between 0.08 and 0.095 deg/s at beta 0.4, 3.3 and 5.7 deg.
+  - III-F has no source and stays excluded.
+- **The simulator's truth follows the laws.** A recipe key `corrections.eclipse_attitude` (bool, default false) sets the provider's own noon-turn and eclipse keys, so the truth's satellite antenna offset follows the laws through `Antenna`. The truth wind-up is passed the same turn law (`Antenna::satelliteTurnLaw`). Off, the simulator is unchanged.
+
+### 6.3 Readings
+
+- **Bound per block that needs no yaw law** (from `data/static/atx/igs20.atx`). The largest range error that differs between stations, for a yaw error of 180, 30 and 10 deg, against half a narrow-lane cycle (53 mm) and the held-link monitor's 30 mm:
+  - horizontal offset h, PCO displacement 2 h sin(delta / 2);
+  - per station at most that times sin(eta_max), eta_max the largest nadir angle for a station above the 15 deg mask;
+  - between two stations twice that.
+- **The common part, measured.** G08 on day 147, model on against nominal yaw: the change in its clock, phase biases and slant ionosphere through the shadow against the predicted wind-up change.
+- **Closing line per block:** kept with any law, or the law must be right.
+- **Model-truth simulator fixture.** 6 h 40 min, the 60 stations and SZZ000SIM of `simnet60_quiet_col_24h`, on D:, truth following the laws.
+  - Readings: the model on, nominal yaw without exclusion, the exclusion on. For each: the truth audit, the integers of each shadow satellite's links through its shadow, and the E26 simulator starts.
+  - The fixture's sun angle per shadow satellite.
+  - Whether a fixture for a low sun-angle date can be made from what is on disk.
+- **The E26 row `_rap_eca2_*`:** every block on its law, no exclusion.
+  - The five day networks: `_rap_e26c0_n<doy>`'s file with the exclusion off and the key on.
+  - The 85 fixing and 85 never-fixing starts, made from the E26 starts with the replay path on `eca2`, the key on and the exclusion off.
+  - For the owner's table, the nominal-yaw starts of card GOR2 step 19 are completed on days 143 and 145.
+
+### 6.4 Bars for that row against the control (exclusion on), fixed now
+
+- **m1:** identical when the key is off (same build, the engine before the change, the 2 h simulator and day-145 arms; the toggle line excepted).
+- **m2** (simulator, model-truth fixture, model on): 0 wrong held link-epochs, and every shadow satellite's links keep their integers through the shadow.
+- **m3** (field): integers free of the frames on non-shadow links, 0 DIFFERENT beyond the frame artifact already described (each listed).
+- **m4:** contradicted minutes per 1,000 held link-epochs on non-shadow links, not above the control's by more than 5 % on any day; the old count e2 still reported by the letter.
+- **m5:** held share of hours 3 to 6, not below the control's on any day.
+- **m6:** the 85 fixing starts against `agu3_re26c0lx`:
+  - pooled settled not above 3.32 cm;
+  - to 10 cm not above 41.5 min;
+  - epochs with a hold not below 39.2 %;
+  - every start worse by more than 0.3 cm listed with its cause;
+  - hold-check flags not above 29 by the letter, each new flag with its position evidence.
+
+### 6.5 The owner's table
+
+Three columns: exclusion on, nominal yaw without exclusion, model without exclusion. Rows:
+- simulator truth;
+- held share;
+- contradicted rate;
+- the 85 starts pooled (median and mean), and per day;
+- the SCRZ rows;
+- per block, the lowest sun angle at which the model has been read on data.
