@@ -5,14 +5,14 @@
 - **id:** HLA2
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Continuation of card [HLA](HLA-HELD-LINK-AUDIT.md) at the 60 KB bar. The sign release of card HLA's specification (build `3159283`, keys `network.ring_fix.sign_release` and `network.ring_fix.sign_release_min_frac`, off by default) measured on the GPS-only reference lineage of card GOR, on the integration engine `gnss_processor_int1130.exe`. Bar I identical; the simulator plants met (released by the existing residual monitor, not the sign); the clean simulator identical apart from the monitor's own lines. First order (2024 days 129, 130, 132): neither limit meets every bar. Second order, the author's ruling (2026 data only, E26): on days 143 to 147 the list holds 5 holds (660 minutes); both limits meet R5 (0.40, 0.45) and R6 and miss the built-in user on day 146; limit 0.10 releases every reachable list hold the run holds and misses the held share on day 146 by a gain; the 85 starts unchanged in the median; the hold check flags POHN00FSM day 146 on both sides. 2026-12-01: the day-146 user miss is a one-time decision flip of the built-in user (G24, 03:09 to 04:15); the users' gain is GUAM00GUM G09, whose wrong hold shifts the G09 phase bias by 0.1 cycle in the control; the POHN flags are the never-fixing start's offset (0 wrong by the truth position); the frame tool's self-test failure is its plant choice; the one simulator plant the 30 mm monitor misses (first holds of a satellite) is released by the sign at 33 minutes but has already spread to 14 other satellites.
-- **dates in the text:** 2026-11-30 (engine, adaptations, list in force, results on 2024 days; the order changed to 2026 days, bar I and list); 2026-12-01 (results on 2026 days 143 to 147; moved here from card HLA); 2026-12-01 (the managing session's five questions: the day-146 user, the users' gain, the hold-check flags, the frame tool, a sign-path plant)
+- **summary:** Continuation of card [HLA](HLA-HELD-LINK-AUDIT.md) at the 60 KB bar. The sign release of card HLA's specification (build `3159283`, keys `network.ring_fix.sign_release` and `network.ring_fix.sign_release_min_frac`, off by default) measured on the GPS-only reference lineage of card GOR, on the integration engine `gnss_processor_int1130.exe`. Bar I identical; the simulator plants met (released by the existing residual monitor, not the sign); the clean simulator identical apart from the monitor's own lines. First order (2024 days 129, 130, 132): neither limit meets every bar. Second order, the author's ruling (2026 data only, E26): on days 143 to 147 the list holds 5 holds (660 minutes); both limits meet R5 (0.40, 0.45) and R6 and miss the built-in user on day 146; limit 0.10 releases every reachable list hold the run holds and misses the held share on day 146 by a gain; the 85 starts unchanged in the median; the hold check flags POHN00FSM day 146 on both sides. 2026-12-01: the day-146 user miss is a one-time decision flip of the built-in user (G24, 03:09 to 04:15); the users' gain is GUAM00GUM G09, whose wrong hold shifts the G09 phase bias by 0.1 cycle in the control; the POHN flags are the never-fixing start's offset (0 wrong by the truth position); the frame tool's self-test failure is its plant choice; the one simulator plant the 30 mm monitor misses (first holds of a satellite) is released by the sign at 33 minutes but has already spread to 14 other satellites. 2026-12-01, on the integration branch `int/2026-12-01` (three merges, identity met): the sum (release at 0.10 on the no-cap lineage with the datum-change scope and the user's keep-holds) equals the release arm on four days, keeps the simulator user's holds through the 04:42:30 handover (start 2.07 against 6.38 cm, truth 0 wrong), and on day 146 loses the release's catch of GUAM00GUM G09: without the cap its decision fraction is 0.098, below the limit.
+- **dates in the text:** 2026-11-30 (engine, adaptations, list in force, results on 2024 days; the order changed to 2026 days, bar I and list); 2026-12-01 (results on 2026 days 143 to 147; moved here from card HLA); 2026-12-01 (the managing session's five questions: the day-146 user, the users' gain, the hold-check flags, the frame tool, a sign-path plant); 2026-12-01 (the integration branch int/2026-12-01 and the sum run on E26)
 - **knobs / posture:** `network.ring_fix.sign_release` true with `network.ring_fix.sign_release_min_frac` 0 and 0.10 (ledger UNVALIDATED, default off), on `golden_field_gps_refound` (E26 bases `runs_gps/_tools/e26/`) and `golden_sim_gps_refound`; nothing armed.
-- **code:** branch `int/2026-11-30` (worktree `D:/GnssProcessorSupport/worktrees/int1130`), engine `gnss_processor_int1130.exe` (sha256[:16] 75974136344ed64e).
-- **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_gsr_*` and `_rap_agu3_rgsre*`; tools and outputs in `runs_gps/_tools_gsr/`.
+- **code:** branch `int/2026-11-30` (worktree `D:/GnssProcessorSupport/worktrees/int1130`), engine `gnss_processor_int1130.exe` (sha256[:16] 75974136344ed64e). 2026-12-01: branch `int/2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/int1201`), engine `gnss_processor_int1201.exe` (sha256[:16] f653e65de35a6873).
+- **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_gsr_*` and `_rap_agu3_rgsre*`; tools and outputs in `runs_gps/_tools_gsr/`. 2026-12-01: `_rap_gsr_id1201_*`, `_rap_gsr_sum_*`, `_rap_gsr_nc10_*`, `_rap_gsr_sumul_s_*`, `_rap_agu3_rgsrsum*`.
 - **source:** the managing session (`local_b007c645`) on the author's depth-first roadmap of 2026-11-30 and his ruling of that evening on the 2026 data.
 
-**Outcome.** On the GPS-only base, 2026 days 143 to 147 (E26): identity and the simulator bars met, though the plants test the residual monitor, not the sign. Limit 0.10 releases three of the four reachable contradicted holds by the sign 34 minutes after their decisions and cuts the contradicted minutes to 0.45 of the control; it misses the built-in user (+5.9 mm) and the held share (+2.4 points) on day 146. The 85 user starts are unchanged in the median; the hold check flags one receiver on both sides. Nothing armed.
+**Outcome.** On the GPS-only base, 2026 days 143 to 147 (E26): identity and the simulator bars met, though the plants test the residual monitor, not the sign. Limit 0.10 releases three of the four reachable contradicted holds by the sign 34 minutes after their decisions and cuts the contradicted minutes to 0.45 of the control; it misses the built-in user (+5.9 mm) and the held share (+2.4 points) on day 146. The 85 user starts are unchanged in the median; the hold check flags one receiver on both sides. Nothing armed. The sum run of 2026-12-01 shows the release's reach hangs on the limit: without the decision cap the contradicted GUAM00GUM G09 is decided at 0.098 and stands.
 
 > The sections below were written in card HLA from 2026-11-30 and moved here byte for byte on 2026-12-01. Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -513,3 +513,114 @@ The plant grader's check of WRONG rows on other links compared the audit column 
 "wrong", so its "on other links 0" was vacuous in the item-9 grades; re-graded with the case fixed
 (`out/plants_regrade.txt`), every item-9 plant and plants A, B, C, E, F keep 0 wrong rows outside the planted link, as
 their audit totals (WRONG 4) already showed.
+
+## 2026-12-01: the integration branch int/2026-12-01 and the sum run on E26
+
+Order of the managing session (`local_b007c645`) of 2026-12-01 03:35: a new integration branch with three merges,
+its checks and identity, then one run of the sum of three candidates on E26 against the baseline and the release arms.
+Nothing armed; the arm is a copy, the lineage is not changed.
+
+### The branch
+
+`int/2026-12-01` from `int/2026-11-30` (8a645bb), worktree `D:/GnssProcessorSupport/worktrees/int1201`, three merge
+commits in the order given, each diff read before it was merged:
+1. `ref/gps-only-lineage-2026-11-30` at fdc9a3a (no decision cap in the GPS-only lineage, the five 2026 day files,
+   the posture line; card GOR2): merge `8ca5cf4`.
+2. `chain/ringfix-time-keys-2026-12-01` at 56d3738 (`network.ring_fix.event_window_s` 600 and
+   `network.ring_fix.persist_epochs` 10, card RFT): merge `308bf76`.
+3. `user/datum-handover-holds-2026-12-01` at 2f2c862 (`network.datum_change_mark_scope`,
+   `network.closed_loop.datum_change_keep_holds`, default off, card DHH): merge `11d9b39`.
+
+`docs/refound/CARDS.md` conflicted in each merge (entries added at the same place) and was resolved as the union. The
+generated files were re-generated, not merged by hand: `tests/support/ConfigDumpGenerated.inc` (both later sides add
+getters; `tests/support/gen_config_dump.py`, 579 getters, 1,408 dump statements) and
+`docs/CONFIG_promotion_ledger.md` (`scripts/ledger_render.py`; the JSON merged without conflict). The golden files came
+from one side only and `make_golden_config.py --verify` passes; `docs_record.py verify` passes.
+
+Checks on the merged tree: Debug suite in six shards (`unit_shards.py run`), 5,246 cases in 720 suites, 5,152 passed,
+94 skipped, 0 failed (`_tools_gsr/out/suite_int1201/summary.txt`); `nom_epoch_lint.py` PASS; `nom_n4_verify.py
+--whole` PASS. Release engine `gnss_processor_int1201.exe` (AVX2), sha256
+f653e65de35a687306daa67c6b679540f496f6996834553f6920b3af664e6c2c.
+
+**Identity, same build rule** (`nom_td_gate.py --whole`, `_tools_gsr/out/id1201_{n145,sim}.txt`):
+- (i) `golden_field_gps_n145_refound.json`, 2 h, int1201 against `gnss_processor_gps1201.exe`
+  (`_rap_gsr_id1201_n145_2h_{a,b}`): products, every trace and the run manifest identical; stdout and the main log
+  differ in 2 lines, the time-window table's rows "ring fix persistence" and "ring fix event window", whose source
+  column names the new keys instead of "constant".
+- (ii) `golden_sim_refound.json` (the simulator reference file, GPS + Galileo), 2 h, int1201 against
+  `gnss_processor_int1130.exe` (`_rap_gsr_id1201_sim_2h_{a,b}`): the same two lines and nothing else. The two DHH
+  keys print no line when off.
+
+No other difference.
+
+### The sum run
+
+Arm = the GPS-only lineage file of the branch (no cap; `golden_field_gps_n<doy>_refound.json`,
+`golden_sim_gps_refound.json`) plus only `network.ring_fix.sign_release` true, `sign_release_min_frac` 0.10,
+`network.datum_change_mark_scope` "clock" and `network.closed_loop.datum_change_keep_holds` true; 6 h, 4 threads,
+through the run gate, engine int1201 (`_rap_gsr_sum_{s,n143..n147}_6`; arms checked key by key,
+`_tools_gsr/make_sum_arms.py`). Users by E26's README with addendum 1: the simulator start `_rap_gsr_sumul_s_{x,f}`
+and the 85 field starts with their never-fixing twins `_rap_agu3_rgsrsum{x,f}_<doy>_<site>` (172 runs, every exit 0;
+each differs from its network arm in the user keys only). Columns:
+- **baseline** = card GOR2's no-cap arms `_rap_e26c0_n<doy>`, `_rap_gps0cap0_s_6`, users `_rap_agu3_re26c0l*`,
+  `_rap_e26c0ul_s_*`;
+- **release** = this card's arms at 0.10 on int1130, `_rap_gsr_e_on10_n<doy>_6`, `_rap_gsr_on10_s_6`, users
+  `_rap_agu3_rgsre10*`; these carry the cap 12 of E26's base files;
+- **sum** = the arm above.
+
+Readers: `_tools_gsr/sum_grade.py` (`out/sum_grade.txt`), `sum_users.py` (`out/sum_users.txt`, from the E26 grader's
+outputs `out/e26u_sum/`), card DHH's `grade_dhh.py` (`out/sum_simuser.txt`), grade_warm's rules for the simulator start
+(`out/sum_simuser_warm.txt`). Contradicted minutes by this card's rule (`contra.py`) against the day's third run
+`_rap_gsr_e_s15_n<doy>_6` for all three columns; integers free of the frame with `manager_integer_frames2.py`, every
+self-test PASS.
+
+| | baseline (no cap) | release 0.10 (cap 12) | sum |
+|---|---|---|---|
+| **Simulator network** truth audit, held link-epochs right / WRONG; decisions WRONG | 216,000 / 0; 0 | 215,987 / 0; 0 | 216,000 / 0; 0 |
+| built-in user SZZ000SIM 3D median by hour 1 to 6 (cm) | 88.2 14.5 12.7 4.2 14.2 4.1 | the same | 88.2 14.5 12.7 4.2 **3.0 2.5** |
+| held share hours 3 to 6 (%) | 90.6 91.5 90.6 89.8 | the same | the same |
+| sign release: episodes, releases | (off) | 0, 0 | 0, 0 |
+| datum-change scope: events, clock only, max residual, kept on every channel | (off) | (off) | 1, 31, 0.0084 m, 0 |
+| built-in user held pairs 04:42:00 / 04:42:30 / 04:43:00; 3D error at 04:42:30 | 5 / 0 / 0; 0.989 m | (as baseline) | 5 / 5 / 5; 0.039 m |
+| built-in user keep-holds run end | (off) | (off) | changes met 1; satellites kept 8 / refused 0; holds at change 5; released in the window 1; held at window end 5 |
+| **E26 simulator start** (03:00:00), fixing: settled, to 10 cm, to 5 cm | 6.38 cm, 70.0, 78.5 min | (no start) | **2.07 cm**, 70.0, 78.5 min |
+| its held pairs 04:42:00 / 04:42:30 / 04:43:00; truth held samples right / WRONG | 5 / 0 / 0; 546 / 0 | | 5 / 5 / 5; 1,862 / 0 |
+| never-fixing start: settled, to 5 cm | 6.57 cm, 164.0 min | | 3.48 cm, 111.5 min |
+| **Field days**, contradicted minutes 143 / 144 / 145 / 146 / 147 (sum) | 0 / 140 / 0 / 272 / 248 (660) | 0 / 34 / 0 / 0 / 266 (300) | 0 / 34 / 0 / **272** / 266 (572) |
+| held share hours 3 to 6 (%), day 146 | 85.7 86.6 86.5 85.7 | 86.0 89.0 88.0 86.2 | 85.7 86.4 86.2 85.2 |
+| built-in user hours 3 to 6 (cm), day 146 | 3.7 2.4 1.8 1.1 | 3.5 3.0 1.8 1.1 | 3.5 3.0 1.9 1.1 |
+| integers free of the frame, sum against the column (link-epochs DIFFERENT) | day 144 KRGG00ATF G23 160 (-1, -1); others 0 | day 146 GUAM00GUM G09 290 (+1, +1), 107 not attributable; others 0 | |
+| **85 fixing starts** settled 3D median (min 60 to 180) | 3.32 cm | 3.27 cm | 3.33 cm |
+| per day 143 / 144 / 145 / 146 / 147 (cm) | 2.59 2.40 2.94 4.17 3.35 | 2.60 2.43 2.94 4.17 3.31 | 2.60 2.43 2.94 4.50 3.31 |
+| minutes to 10 cm (reached); to 5 cm (reached) | 41.5 (82); 61.0 (64) | 40.75 (82); 60.5 (64) | 41.5 (81); 62.0 (61) |
+| share of epochs with a hold, median (after the first hour) | 39.2 % (58.8 %) | 42.8 % (64.2 %) | 39.2 % (58.8 %) |
+| hold check: held, WRONG flags | 53,023, 29 | 55,789, 5 | 52,131, 16 |
+
+On days 143, 144, 145 and 147 the sum's held share (hours 3 to 6) and built-in user (hours 1 to 6) equal the release
+arm's within 0.01 point and 0.1 mm, its integers equal the release arm's free of the frame (0 different link-epochs) and
+its held GPS link-epochs differ by 3 to 13; the per-day rows not shown are in `out/sum_grade.txt`. Every flag of the
+hold check is at POHN00FSM on day 146 (sum: G20-G06 15 epochs, G07-G19 1), the kind item 3 of the previous section
+judged not wrong by the truth position. Paired by start, the sum against the release arm: settled equal in 68, smaller
+in 6, larger in 11 (median 0.000 cm), the four largest changes all on day 146 and all increases (KOKB00USA +5.07,
+BAKE00CAN +4.23, BADG00RUS +2.99, POHN00FSM +2.36 cm); against the baseline: smaller in 42, larger in 34, equal in 9
+(median 0.000 cm, range -2.66 to +1.88 cm).
+
+**Which key does what (attribution arms, the release alone on the no-cap lineage file, `_rap_gsr_nc10_*_6`, the same
+engine).** On the five field days the two DHH keys are inert: the datum-change scope meets no pivot change (events
+0), and the sum's `network_ring_fix.csv`, `network_events.csv` and `closed_loop_trace.csv` are byte-identical to the
+release-alone arm's; its products differ in one line, the S contract's `dmscope=clock` token. On the simulator the
+release is inert (no episode) and the DHH keys act at the 04:42:30 handover: ring fix identical to the release-alone
+arm, products and user traces different after the handover. So on the field days the sum is the release on the
+no-cap lineage, and its difference from the release arms is the cap: on day 146 the no-cap run decides GUAM00GUM G09
+at 01:05:30 on the same integers as every other run (-9, -15) at a fraction of 0.098 where the cap-12 run decided it at
+0.102 (the order of the epoch's decisions differs: G01 of the same station at 01:01:30 against 01:02:00); the hold is
+below the limit, the sign opens at 01:39:00 "below_limit" and the hold stands to 05:37 as in the baseline. The sign
+instead releases GUAM00GUM G19 at 03:09 (decided again on the same integers at 05:09, marked physical) and G21 at
+04:29.
+
+**The one line asked for.** The sum differs from the release arms beyond the neutral spread on day 146 only, through
+the cap and the limit, not the two DHH keys: removing the cap moves the decision fraction of the contradicted
+GUAM00GUM G09 from 0.102 to 0.098, below the 0.10 limit, so the hold the release caught stands 272 minutes, and the
+day's users lose the release's gain (settled median 4.50 against 4.17 cm, up to +5.07 cm at a receiver); on the other
+four days the sum equals the release arm within the neutral spread, and on the simulator it adds the DHH gain (built-in
+user hours 5 and 6 at 3.0 and 2.5 against 14.2 and 4.1 cm; the E26 start 2.07 against 6.38 cm, truth 0 wrong).
