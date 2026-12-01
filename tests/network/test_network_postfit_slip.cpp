@@ -87,13 +87,19 @@ TEST(PostFitSlip, TheGateTakesTheWorstStepAboveTheBarAndSkipsTheOthers) {
                                         sample(0, "G03", 40, 0.030), sample(0, "G04", 40, 0.050),
                                         sample(0, "G05", 40, 0.040), sample(0, "G06", 40, 0.090)};
     v[3].freed = true;                                   // G04: freed by a detector
-    st.episode_until[{0, "G05"}] = t + 100.0;            // G05: in an episode
+    st.episode_until[{0, "G05"}] = t + 100.0;            // G05: in an episode, still tested
     std::map<std::pair<int, int>, double> scales;
     std::set<std::pair<int, std::string>> dispatched{{0, "G03"}};   // G03: already dispatched
     const auto pick = postFitSlipSelectGateLink(st, v, bar, scales, dispatched, t);   // G06: no step
     ASSERT_TRUE(pick.has_value());
-    EXPECT_EQ(pick->sat, "G02");
+    EXPECT_EQ(pick->sat, "G05");                         // the worst tested step: the link in its episode
     EXPECT_GT(pick->z, 5.0);
+    // Without G05, the next worst: G02 (G01 is under the bar).
+    st.episode_until.clear();
+    std::vector<PostFitSlipSample> w = {v[0], v[1], v[2], v[3], v[5]};
+    const auto pick2 = postFitSlipSelectGateLink(st, w, bar, scales, dispatched, t);
+    ASSERT_TRUE(pick2.has_value());
+    EXPECT_EQ(pick2->sat, "G02");
     // No bar: no test.
     PostFitSlipBar none;
     EXPECT_FALSE(postFitSlipSelectGateLink(st, v, none, scales, {}, t).has_value());

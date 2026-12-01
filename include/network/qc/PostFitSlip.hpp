@@ -26,7 +26,7 @@
  * post-fit tail is far from normal (card PSF section 4).  Without a scale or a bar there is no test, and a counter.
  * The scale and the bar are frozen for the epoch's passes.  A link whose ambiguity a detector freed this epoch is
  * neither tested nor pooled; a flagged link stays out of every pool for @ref GnssProcessor::kPostFitSlipEpisodeS
- * "kPostFitSlipEpisodeS" (its episode).
+ * "kPostFitSlipEpisodeS" (its episode) and is still tested in it (a slip repeated after the reset is seen).
  *
  * ## State
  *
@@ -144,7 +144,8 @@ PostFitSlipBar postFitSlipBar(const std::deque<double>& pool, double alpha);
 double postFitSlipScale(const PostFitSlipState& st, int sta, int band, double t_s);
 
 /**
- * @brief Select the gate link: the worst z above the bar among the tested links not yet dispatched this epoch.
+ * @brief Select the gate link: the worst z above the bar among the tested links not yet dispatched this epoch (a link
+ *        in its episode is tested too).
  * @param st         The state (read).
  * @param samples    This pass's projections.
  * @param bar        The epoch's frozen bar.

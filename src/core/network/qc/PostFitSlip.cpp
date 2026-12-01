@@ -77,7 +77,9 @@ std::optional<PostFitSlipPick> postFitSlipSelectGateLink(const PostFitSlipState&
     if (!bar.formed) return std::nullopt;
     std::optional<PostFitSlipPick> best;
     for (const PostFitSlipSample& s : samples) {
-        if (s.freed || dispatched.count({s.sta, s.sat}) || inEpisode(st, s.sta, s.sat, t_s)) continue;
+        // A link in its episode is still tested (a slip repeated after a reset must be seen); it only stays out of
+        // the pools that form the scale and the bar.
+        if (s.freed || dispatched.count({s.sta, s.sat})) continue;
         const auto dp = stepOf(st, s, t_s);
         if (!dp) continue;
         const int band = ringFixSignBand(s.elev_deg);
