@@ -5,14 +5,14 @@
 - **id:** GOR
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-11-30 as step 1 of the author's depth-first roadmap of that day. A new generated lineage beside the GPS + Galileo reference files: `config/golden/golden_field_gps_refound.json` and `golden_sim_gps_refound.json`, each the reference file's generated output with `processing.active_systems` = [GPS] for the network and the built-in user, every other key unchanged (signals L1C and L2W, the ring-fix pair G:L1C/L2W, the station lists, 30 s). Its baseline: 6 h networks on the simulator, 2024 days 129, 130, 132 and 2026 day 145 on the GPS + Galileo baseline's engine, the 16-site census, the day-145 starts and GPS-only standard PPP, each read beside the GPS + Galileo baseline. Bars A, B, C and the readings are fixed in section 4 before any run. No result yet.
+- **summary:** Pre-registered 2026-11-30 as step 1 of the author's depth-first roadmap of that day. A new generated lineage beside the GPS + Galileo reference files: `config/golden/golden_field_gps_refound.json` and `golden_sim_gps_refound.json`, each the reference file's generated output with `processing.active_systems` = [GPS] for the network and the built-in user, every other key unchanged (signals L1C and L2W, the ring-fix pair G:L1C/L2W, the station lists, 30 s). Baseline read 2026-11-30 on the GPS + Galileo baseline's engine: bars A, B, C pass (simulator 215,987 held link-epochs right, 0 wrong); held share within 2.2 points of the GPS + Galileo run except day 130 (47 % against 77 %); GPS integers free of the frame identical on the simulator and 2026 day 145, 3 links different on days 129 and 132, 31 on day 130; census +6.2 to +6.7 cm over hours 2 to 6; day-145 starts 47.5 min to 10 cm against 18.5; about 2.2 times faster per epoch. The branch-tip engine reproduces the GPS-only simulator run byte for byte.
 - **dates in the text:** 2026-11-30
 - **knobs / posture:** no new key. Manifest entries `golden_field_gps_refound` and `golden_sim_gps_refound` (pin `processing.active_systems` = [GPS]; exceptions those of the base plus `processing.active_systems`, the author's ruling). The GPS + Galileo reference files, the frozen lineages and the BeiDou lineage unchanged.
 - **code:** branch `ref/gps-only-lineage-2026-11-30` from `main` `98a05f7`, worktree `D:/GnssProcessorSupport/worktrees/gps_ref`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_gps0_*` (networks), `_rap_gps0_<doy>_<site>` (census), `_rap_agu3_rgps0{x,f}_145_<site>` and `_rap_agu3_pppGps0_145_<site>` (day-145 starts).
 - **source:** the author's roadmap of 2026-11-30 and his "Yes, start step 1", relayed by the managing session (`local_b007c645`).
 
-**Outcome.** Pre-registered. The lineage is generated and verified (bar A, section 3); runs and readings follow under dated headings.
+**Outcome.** The GPS-only lineage is generated and verified (bar A) and its baseline measured on one engine beside the GPS + Galileo reference (bars B and C pass on five beds, 99 users exit 0). The network keeps its GPS integers: identical free of the frame on the simulator (0 wrong held) and 2026 day 145, three links different on days 129 and 132 (one of them a GPS + Galileo hold its own phase contradicts), while day 130 loses a third of its GPS holds. The user pays more: census +6 cm over hours 2 to 6 and the poster's starts 2.5 times slower to 10 cm, still ahead of GPS-only PPP. About 2.2 times faster per epoch. Identity of the branch-tip engine proven.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -73,3 +73,101 @@ Keys considered and left unchanged, with the reason:
 Grading rules: hour 1 is ignition (settled figures from hours 2 to 6); graders that pool systems or assume 2024 for the hour clock are checked before use (day 145 is 2026); numbers from different engines or simulator fixtures are not compared.
 
 **Identity for later arms.** A Release engine built from the branch tip (`scripts\wt_build.ps1 -Config x64-Release`, renamed copy `gnss_processor_gps1130.exe` in the exe folder, sha256 recorded) reproduces a 2 h GPS-only simulator run of `int1123k` byte for byte in products and traces (`scripts/nom_td_gate.py`). A difference is reported with its first differing file.
+
+---
+
+## 2026-11-30: results
+
+Everything below was read by script from the run folders (tools and outputs in `D:/GnssProcessorSupport/runs_gps/_tools/`, readings in `_tools/out/`). Engine `gnss_processor_int1123k.exe` (sha256[:16] a638ca112925ed1e) for every run of both sides. Every GPS-only arm differs from its GPS + Galileo counterpart in `processing.active_systems` and its own output paths only (checked key by key for the 5 networks and the 99 users; the day bases equal `_rap_arm_h_<day>_6/arm.json` with GPS only, `_tools/make_bases.py`).
+
+### R1. Bars
+
+- **A: PASS** (section 3).
+- **B: PASS.** `_rap_gps0_s_6`: exit 0, 720 of 720 epochs emitted, first epoch second of week 261060; truth audit: held link-epochs right 215,987, WRONG 0, without a true integer 11,455; decisions WRONG 0 (GPS + Galileo `_rap_arm_h_s_6`: 406,385 right, 0 wrong, 0 wrong decisions).
+- **C: PASS.** Days 129, 130, 132 and 2026 day 145: exit 0, 720 of 720 epochs emitted each. The 10-epoch smokes (simulator, day 129): exit 0, 10 of 10. All 99 users (48 census, 34 starts, 17 PPP) exit 0.
+
+### R2. Identity for later arms
+
+`gnss_processor_gps1130.exe` (branch tip `66aba2f`, `wt_build.ps1 -Config x64-Release -Target gnss_processor`, AVX2; sha256[:16] 13b84b18074a10ef; copy in `gates\exe\x64-Release\`) against `int1123k` on the 2 h GPS-only simulator arm (`_rap_gps0_s_2h_k`, `_rap_gps0_s_2h_b`): `nom_td_gate.py --whole` RESULT IDENTICAL (products.txt 45,438 lines, every logs CSV, the manifest, stdout, main_log, rt_engine.log, exit code). The branch tip carries card RSG's warm-resume guard, which `int1123k` lacks; a fresh run does not reach it.
+
+### R3. Networks, GPS-only beside GPS + Galileo (same engine)
+
+| Bed | held share G:L1C/L2W, hours 2 to 6 mean (%) | built-in user 3D median, hours 1 to 6 (m) | marks (GPS) | s per epoch |
+|---|---|---|---|---|
+| simulator | 88.2 / 90.3 | 0.882 0.145 0.127 0.042 0.142 0.041 / 0.685 0.098 0.033 0.027 0.022 0.016 | 36 / 63 (36) | 0.83 / 1.80 |
+| day 129 | 78.5 / 80.7 | 1.135 0.343 0.016 0.011 0.024 0.049 / 2.280 0.092 0.026 0.012 0.008 0.007 | 52 / 88 (54) | 0.87 / 1.95 |
+| day 130 | **46.9 / 76.6** | 1.588 0.484 0.037 0.047 0.073 0.103 / 2.036 0.110 0.020 0.036 0.043 0.038 | 40 / 42 (40) | 0.84 / 1.85 |
+| day 132 | 75.3 / 76.5 | 0.963 0.198 0.010 0.083 0.041 0.011 / 0.602 0.049 0.032 0.026 0.015 0.007 | 40 / 67 (40) | 0.82 / 1.85 |
+| 2026 day 145 | 86.2 / 86.8 | 1.100 0.191 0.032 0.035 0.036 0.015 / 1.026 0.167 0.196 0.272 0.185 0.106 (float, undifferenced user of that arm) | 5 / 11 (5) | 0.34 / 2.39 |
+
+Held share by hour (GPS-only / GPS + Galileo): simulator 13.6 78.5 90.6 91.5 90.6 89.8 / 21.7 87.8 90.9 91.7 91.2 89.9; day 129 2.1 58.0 82.4 84.6 84.4 83.1 / 4.8 70.0 80.9 84.2 84.5 83.7; day 130 3.0 32.5 45.2 47.7 52.2 56.7 / 5.2 61.8 80.4 80.0 80.9 80.1; day 132 7.6 64.8 75.2 78.9 78.5 78.9 / 12.8 67.3 76.4 79.2 79.6 79.8; day 145 21.0 85.0 86.8 85.9 87.1 86.4 / 27.4 87.0 87.1 86.0 87.4 86.7.
+
+Cost. Wall time over the 720 epochs, both sides through the queue at 4 threads in the same ticket grouping (simulator with day 129, day 130 with day 132, day 145 alone), but under different machine load on different days: GPS-only 591 to 626 s for four runs (five engines and a build on the machine) and 247 s for day 145 (two 2 h identity runs beside it); GPS + Galileo 1,294 to 1,722 s. The ratio is about 2.2 at comparable load; the day-145 figure reflects a quieter machine, not a different cost. Peak working set (GPS-only, sampled every 5 s): simulator 2.54 GiB, field 4.17 to 4.49 GiB; the GPS + Galileo runs recorded none.
+
+Day 130 is the one bed where GPS alone fixes far less: 632 GPS links decided against the GPS + Galileo run's 1,424 (both systems), 250 held at the end, and 98,108 GPS link-epochs refused at the fraction test (the GPS + Galileo run's total over both systems: 67,172), led by stations of the South Atlantic and South America (SAVO00BRA, POVE00BRA, BOGT00COL, WIND00NAM, STHL00GBR). Read as the GPS float solution being weaker without Galileo on that day; not diagnosed further.
+
+### R4. GPS integers free of the frame (G:L1C/L2W, GPS-only A against GPS + Galileo B; `manager_integer_frames2.py`, planted-link self-test PASS on every day)
+
+| Bed | link-epochs compared | DIFFERENT | NOT ATTRIBUTABLE |
+|---|---|---|---|
+| simulator | 207,097 | 0 | 0 |
+| day 129 | 160,066 | 69 on 2 links | 0 |
+| day 130 | 61,543 | 763 on 31 links | 614 on 36 links |
+| day 132 | 150,743 | 163 on 1 link | 0 |
+| 2026 day 145 | 190,205 | 0 | 0 |
+
+Each difference with its span (A minus B beyond the frames, cycles on both bands), and which side card HLA's statistic contradicts (largest |z| of the 30-minute post-fit narrow-lane mean of each run's overlapping hold; RULE = past 5 for 20 epochs; null over each run's GPS held link-epochs; `_tools/out/contradicted.txt`):
+
+- Day 129: MAJU00MHL G22, 05:28:30 to 05:57:00, (-1, -1) x58: GPS-only contradicted (13.7, RULE), GPS + Galileo not (5.7). MAJU00MHL G17, 05:21:00 to 05:26:00, (-1, -1) x11: GPS + Galileo contradicted (8.8, RULE), GPS-only 11.4 without the rule.
+- Day 132: SOLO00SLB G14, 04:38:30 to 05:59:30, (-1, -1) x163: **the GPS + Galileo hold is contradicted (24.5, RULE), the GPS-only one is not (4.3)**. This hold is not among the baseline's listed weaknesses.
+- Day 130 (31 links; the full list with spans in `_tools/out/frames_f130.txt`): the largest are SGOC00LKA G13 03:07:30 to 04:20:00 (+1, +1) x117 and (+2, +2) x11 (both contradicted: GPS-only 6.0, GPS + Galileo 11.3); ULAB00MNG G24 03:50 to 05:00 (-1, -1) x59, (+1, +1) x44 (neither); KOKV00USA G21 04:40:30 to 05:48:30 (-1, -1) x38, (+1, +1) x34 (both); SOLO00SLB G27 04:02:30 to 04:31:00 (-1, -1) x58 (GPS + Galileo only); GCGO00USA G28 05:13 to 05:59:30 (-1, -1) x47 (neither by the rule; GPS-only 5.4); COCO00AUS G20 05:10 to 05:35:30 (+1, +1) x42, (+2, +2) x2 (GPS-only); SOLO00SLB G14 (+2, +2) x38 (both); COCO00AUS G07 (-2, -2) x35 (GPS-only). Of the 31, the rule fires on the GPS-only hold alone at 5 links, on the GPS + Galileo hold alone at 5, on both at 5, on neither at 16. Every day-130 difference lies after 03:00 and at a station with few compared links (the 36 not-attributable links are of the same stations: MAJU00MHL, WARK00NZL, KOKV00USA, REYK00ISL, NIUM00NIU, COCO00AUS).
+
+Holds the rule contradicts, GPS links, GPS-only / GPS + Galileo (one instrument on both runs, a wider net than the six holds of `CLAUDE.md`, which card HLA confirmed with a witness): simulator 0 / 0; day 129 25 / 24; day 130 22 / 36; day 132 22 / 26; day 145 7 / 6. Mostly the same edge stations on both sides (MAJU00MHL, NIUM00NIU, PARK00AUS, GCGO00USA, KOKV00USA).
+
+### R5. The baseline's known GPS weaknesses
+
+| Day, link | GPS + Galileo (this read) | GPS-only | Verdict |
+|---|---|---|---|
+| 130 KOKV00USA G31 (wrong integer) | held 04:02 to 05:59, max abs z 8.2, RULE | held 04:18 to 05:59, max abs z 3.0; frame-free (-1, -1) against the baseline in the 3 epochs where compared (04:31 to 04:32) | changed: a different integer, one the phase does not contradict |
+| 130 GAMB00PYF G08 (wrong integer) | held 03:03 to 05:59, 12.5, RULE | never held | absent |
+| 129 GCGO00USA G32 | 01:47 to 05:34, 23.4, RULE | 01:47 to 05:42, 23.6, RULE; same integer (no frame-free difference) | present |
+| 130 SGOC00LKA G13 | 01:52 to 04:20, 11.3, RULE | 01:52 to 04:24, 6.0, RULE; frame-free (+1, +1) from 03:07 | changed: another integer, still contradicted |
+| 130 PARK00AUS G26 | 00:26 to 03:02, 7.7, RULE | 00:46 to 02:30, 2.9; no frame-free difference | changed: shorter, not contradicted |
+| 130 KOKV00USA G32 | 01:02 to 04:06, 11.2, RULE | 01:14 to 01:30 only (too short for the 30-minute mean) | absent in effect |
+| 130 KOKV00USA G21 | 01:11 to 05:59, 11.5, RULE | 02:07 to 05:59, 9.4, RULE; frame-free one cycle either way in 04:40 to 05:48 | present, changed in part |
+| 132 SOLO00SLB G27 | 01:22 to 04:23, 10.3, RULE | 01:25 to 04:36, 9.8, RULE; same integer | present |
+
+### R6. Users
+
+Census, 16 sites, median over sites of the per-site change of the mean hourly p50 over hours 2 to 6, GPS-only minus GPS + Galileo (`_tools/out/census.txt`; the GPS + Galileo row reproduces `gates\adopt_2026-11-23\arm_users_grade_129.txt` exactly):
+
+| Day | median site p50 by hour, GPS-only (m) | GPS + Galileo (m) | change hours 2 to 6 | better / worse by 1 cm |
+|---|---|---|---|---|
+| 129 | 1.100 0.295 0.092 0.055 0.046 0.075 | 0.818 0.094 0.046 0.021 0.026 0.028 | +6.3 cm | 0 / 15 |
+| 130 | 1.045 0.327 0.083 0.067 0.047 0.084 | 0.695 0.104 0.041 0.030 0.036 0.038 | +6.7 cm | 0 / 14 |
+| 132 | 1.067 0.240 0.099 0.115 0.050 0.025 | 0.684 0.105 0.049 0.030 0.027 0.023 | +6.2 cm | 1 / 15 |
+
+Worst sites over hours 2 to 6: SCRZ00CHL +27 to +68 cm, STPM00SPM +16 to +59 cm, ASCG00SHN +19 to +31 cm, UTQI00USA +3 to +24 cm.
+
+2026 day 145, the poster's 17 starts (03:00, 3 h, 10 degree mask; `grade145.py`, the poster's `pf_grade.py` with the day and root patched, which reproduces `gates\net305\f1123_d145\summary.json` exactly on the GPS + Galileo runs):
+
+| Set | minutes to 10 cm, median | minutes to 5 cm, median (reached) | 3D median, minutes 60 to 180 |
+|---|---|---|---|
+| fixing, GPS-only | 47.5 | 62.0 (11 of 17) | 2.94 cm |
+| never fixing, GPS-only | 47.5 | 62.0 (11 of 17) | 3.10 cm |
+| standard PPP, GPS-only | 45.5 | 96.5 (13 of 17) | 4.14 cm |
+| fixing, GPS + Galileo | 18.5 | 42.0 (17 of 17) | 1.92 cm |
+| never fixing, GPS + Galileo | 18.5 | 42.0 (17 of 17) | 2.39 cm |
+| standard PPP, GPS + Galileo | 18.5 | 35.25 (16 of 17) | 2.93 cm |
+
+Fixed share of epochs (median over starts): GPS-only 34.7 %, 50.8 % after the first hour (GPS + Galileo 67.5 %, 100.0 %); four starts fix almost never (BAKE 0.8 %, POHN 2.2 %, SCRZ 0.0 %, UTQI 0.0 %). Hold check (G L1C/L2W against the never-fixing user): 11,364 held, 10,498 right, 0 wrong, 866 unverified (GPS + Galileo, same pair: 14,077 held, 0 wrong). Paired by start after the first hour: fixing smaller than PPP in 14 of 17 (median 0.89 cm), fixing smaller than never fixing in 11 of 17 (0.19 cm), never fixing smaller than PPP in 13 of 17. GPS-only against GPS + Galileo after the first hour: fixing +1.04 cm (worse in 14 of 17), never fixing +0.99 cm, PPP +1.54 cm.
+
+### R7. What surprised
+
+1. Day 130 alone loses a third of the GPS holds without Galileo (held share 47 % against 77 %); the other observed days and the simulator lose 1 to 2 points.
+2. Without Galileo the GPS integers are identical free of the frame on the simulator and on 2026 day 145, and differ at three links on days 129 and 132; on day 132 the GPS-only network avoids a GPS + Galileo hold that the latter's own post-fit phase contradicts (SOLO00SLB G14, z 24.5), and on day 130 it does not hold GAMB00PYF G08 and holds KOKV00USA G31 on an integer the phase accepts.
+3. The GPS-only user costs more than the network: census +6 cm over hours 2 to 6 on every day, the poster's starts 2.5 times slower to 10 cm and fixed in half the epochs. The fixing user still leads GPS-only PPP after the first hour (14 of 17 starts).
+
+### Proposed paragraph for `CLAUDE.md` (not applied)
+
+> **GPS-only lineage `golden_{field,sim}_gps_refound` (card GOR, 2026-11-30; the author's depth-first roadmap, step 1).** The reference files' generated output with `processing.active_systems` = [GPS] for the network and the built-in user, every other key unchanged (signals L1C/L2W, ring-fix pair G:L1C/L2W, the station lists, 30 s); the Galileo entries left in the file are inert. Baseline `_rap_gps0_{s,f129,f130,f132,n145}_6` under `D:/GnssProcessorSupport/runs_gps` (6 h, 4 threads, exe `gnss_processor_int1123k.exe`; the branch-tip exe `gnss_processor_gps1130.exe`, sha256[:16] 13b84b18074a10ef, reproduces it byte for byte on the 2 h simulator arm); census `_rap_gps0_<doy>_<site>`, day-145 starts `_rap_agu3_rgps0{x,f}_145_<site>`, PPP `_rap_agu3_pppGps0_145_<site>`. Every run exit 0, every epoch emitted. Sim truth audit: 215,987 held link-epochs right, 0 wrong. Built-in user 3D median by hour 1 to 6: simulator 0.88 0.15 0.13 0.04 0.14 0.04 m, DOY 129 1.14 0.34 0.02 0.01 0.02 0.05 m, DOY 130 1.59 0.48 0.04 0.05 0.07 0.10 m, DOY 132 0.96 0.20 0.01 0.08 0.04 0.01 m. Census against the GPS + Galileo reference: +6.2 to +6.7 cm over hours 2 to 6. Held share of G:L1C/L2W within 2.2 points of the GPS + Galileo run except DOY 130 (47 % against 77 %). GPS integers free of the frame against the GPS + Galileo run: 0 different on the simulator and 2026 day 145, 2 links on DOY 129, 1 on DOY 132 (SOLO00SLB G14, where the GPS + Galileo hold is the contradicted one), 31 on DOY 130. About 0.85 s per epoch at the queue's load (2.2 times faster than GPS + Galileo), 4.2 to 4.5 GiB peak on the field. New GPS-only arms are copies of these two files.
