@@ -5,14 +5,14 @@
 - **id:** HLA
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-11-23 on the managing session's order A1, after report 0 of the held-link audit (accepted in full the same day). The audit found that a float's stated sigma is not its uncertainty where the post-fit rows are correlated in time and the station or the satellite is weakly tied, and that a steady post-fit phase mean on a held link separates a wrong run from the right one but cannot release a hold alone. Two existing keys are tried, nothing built: `network.ring_fix.sigma_scale` 1.5 (the decision side) and `network.ring_fix.window_monitor` true (measure only). Readings S15-a to S15-e, WM-a and WM-b fixed before the first run.
-- **dates in the text:** 2026-11-23 (pre-registration; results of stage A1; order A2's measurement; the release's specification registered before any code; addendum 3, the managing session's decision on R4 before any run of the build order); 2026-11-24 (paused on the author's word)
-- **knobs / posture:** existing keys only. `network.ring_fix.sigma_scale` (ledger RECOMMEND_SCOPED, default 1, reference value 1.0) at 1.5; `network.ring_fix.window_monitor` (ledger UNVALIDATED, default false) true. Base: the reference files without the CODE bias file of `int/2026-11-23` (`f71bba2`), as in the adoption's control arms `runs_irm/_rap_nbf_h_{f129,f130,f132,s}_6`.
-- **code:** none. Engine `gnss_processor_nbf1123.exe` (sha256[:16] 4799852583448865, `D:/GnssProcessorSupport/gates/exe/x64-Release`). This card on branch `qc/held-link-audit-2026-11-23` from `int/2026-11-23` (`e4b051d`), worktree `D:/GnssProcessorSupport/worktrees/held_link`.
-- **run dirs:** `D:/GnssProcessorSupport/runs_hl/_rap_hl_*`; report 0, the order and the tools in `D:/GnssProcessorSupport/gates/held_link_audit/` (`REPORT_0.md`, `scripts/`, `out/`).
-- **source:** the managing session's orders `manager_ORDER.md` (report 0) and `manager_ORDER_A1.md` (these arms) of 2026-11-23, on the author's words of that morning ("Continue working, prioritize the most meaningful improvements first").
+- **summary:** Pre-registered 2026-11-23 on the managing session's order A1, after report 0 of the held-link audit (accepted in full the same day). The audit found that a float's stated sigma is not its uncertainty where the post-fit rows are correlated in time and the station or the satellite is weakly tied, and that a steady post-fit phase mean on a held link separates a wrong run from the right one but cannot release a hold alone. Two existing keys are tried, nothing built: `network.ring_fix.sigma_scale` 1.5 (the decision side) and `network.ring_fix.window_monitor` true (measure only). Readings S15-a to S15-e, WM-a and WM-b fixed before the first run. 2026-11-30, on the GPS-only base (card GOR) with the build of the sign release (`3159283`) on the integration engine `gnss_processor_int1130.exe`: bar I identical, the simulator bars met (the plants are released by the existing residual monitor, not the sign), and on four observed days neither limit meets every bar: limit 0 cuts the minutes standing contradicted to 0.28 of the control but misses R4 and R7; limit 0.10 misses R4 by one hold, R5 (0.64) and the user by 0.5 mm in one hour. Users unchanged by 1 cm.
+- **dates in the text:** 2026-11-23 (pre-registration; results of stage A1; order A2's measurement; the release's specification registered before any code; addendum 3, the managing session's decision on R4 before any run of the build order); 2026-11-24 (paused on the author's word); 2026-11-30 (the GPS-only base: engine, adaptations, list in force, results)
+- **knobs / posture:** existing keys only. `network.ring_fix.sigma_scale` (ledger RECOMMEND_SCOPED, default 1, reference value 1.0) at 1.5; `network.ring_fix.window_monitor` (ledger UNVALIDATED, default false) true. Base: the reference files without the CODE bias file of `int/2026-11-23` (`f71bba2`), as in the adoption's control arms `runs_irm/_rap_nbf_h_{f129,f130,f132,s}_6`. 2026-11-30: `network.ring_fix.sign_release` true with `network.ring_fix.sign_release_min_frac` 0 and 0.10 (ledger UNVALIDATED, default off), on the GPS-only reference lineage; nothing armed.
+- **code:** none. Engine `gnss_processor_nbf1123.exe` (sha256[:16] 4799852583448865, `D:/GnssProcessorSupport/gates/exe/x64-Release`). This card on branch `qc/held-link-audit-2026-11-23` from `int/2026-11-23` (`e4b051d`), worktree `D:/GnssProcessorSupport/worktrees/held_link`. 2026-11-30: branch `int/2026-11-30` (worktree `D:/GnssProcessorSupport/worktrees/int1130`), engine `gnss_processor_int1130.exe` (sha256[:16] 75974136344ed64e).
+- **run dirs:** `D:/GnssProcessorSupport/runs_hl/_rap_hl_*`; report 0, the order and the tools in `D:/GnssProcessorSupport/gates/held_link_audit/` (`REPORT_0.md`, `scripts/`, `out/`). 2026-11-30: `D:/GnssProcessorSupport/runs_gps/_rap_gsr_*` (controls, third runs, plants, key-on runs, users), tools and outputs in `runs_gps/_tools_gsr/`.
+- **source:** the managing session's orders `manager_ORDER.md` (report 0) and `manager_ORDER_A1.md` (these arms) of 2026-11-23, on the author's words of that morning ("Continue working, prioritize the most meaningful improvements first"). 2026-11-30: the managing session (`local_b007c645`) on the author's depth-first roadmap of that day.
 
-**Outcome.** Pre-registered. Report 0 (existing traces only) showed that the two wrong network holds of 2024 day 130 without the bias file (KOKV00USA G31, GAMB00PYF G08) were decided on stable floats at a fraction of 0.193 and 0.199 whose stated sigma ignored the time correlation of the rows (2.6 to 3.4 times too small over 30 minutes), and that a steady post-fit mean flags them in 33 and 56 minutes but also flags 40 to 53 physical holds per 6 h run. Results of 2026-11-23: the gate's sigma factor 1.5 is not proposed (it misses S15-a, S15-b on days 129 and 132, and S15-d, at a large cost in held share); the window monitor is identical in output and opens on both known wrong holds. Order A2: the phase contradicts 7 holds of the adopted reference on the three days (0.14 to 0.49 % of held link-epochs), all decided at a fraction of 0.10 or more; a release on report 0's sign for holds decided at that fraction catches 6 of them, with about 26 other releases per 6 h run and none on the simulator. Its specification is registered for the author's decision.
+**Outcome.** Report 0 found that the stated sigma of a float is not its uncertainty at weakly tied links and that a steady post-fit phase mean marks a contradicted hold; the gate's sigma factor was not proposed and a sign release was specified and built (keys off). Measured 2026-11-30 on the GPS-only base: identity and the simulator bars met, but no limit meets every observed-day bar. Limit 0 releases 23 to 28 holds per 6 h and cuts the contradicted minutes to 0.28 of the control at a cost in held share and user error; limit 0.10 halves the cost but leaves 0.64. Users unchanged.
 
 ## 1. The words and the decision
 
@@ -390,3 +390,139 @@ the plant moves the result of ULAB00MNG G24, another link of a station with few 
 stations with few links on day 130 carry that limit; the list keeps them as the rule finds them. (2) Five entries of
 the rule's list rest on a third run that holds the link on the other integer too briefly for a 30-minute mean (no z);
 the rule, as written in `a2_item1.py` and `a2_addendum.py`, counts that as flat.
+
+## 2026-11-30: results on the GPS-only base
+
+Every run below exit 0 with 720 of 720 epochs emitted, on `gnss_processor_int1130.exe` (sha256[:16]
+75974136344ed64e) through the run gate at priority 3 (ticket log `runs_gps/_tools_gsr/ticket_log.txt`). Readings by
+script from the run folders; tools and outputs in `runs_gps/_tools_gsr/` (`out/`). The simulator's key-on and plant
+runs were queued after the adaptations were committed (`8d16240`) and before the list in force (`be3a97a`), which
+concerns the observed days only; the observed-day key-on runs were queued after `be3a97a`.
+
+**Branch and suite.** `int/2026-11-30`: three merge commits (`06b41d8`, `f5d30bf`, `e9f3c43`; one union conflict in
+`docs/refound/CARDS.md`), the test repair `fd8043b`, `make_golden_config.py --verify` and `docs_record.py verify`
+PASS. Debug `gnss_tests.exe` in six shards (`unit_shards.py run`): 5,227 cases in 717 suites, 5,133 passed, 94
+skipped, 0 failed (661 s; `_tools_gsr/suite/`). Without `fd8043b` the Debug build fails at
+`tests/network/test_ring_fix_plant.cpp`.
+
+### Item 9: simulator plants (bar met on all four; the sign plays no part)
+
+| Run | Plant | Released | Minutes to release | Decided again | Minutes to it | Truth audit |
+|---|---|---|---|---|---|---|
+| `_rap_gsr_plw_on0_s_6`, `plw_on10` | S34000SIM G31, (-55, 40) to (-54, 41) at 02:30:00 | 02:32:00, cause monitor, form residual | 2.0 | 02:46:30 on (-55, 40), right | 14.5 | WRONG 4 (the planted link, plant to release), right 215,951 |
+| `_rap_gsr_ple_on0_s_6`, `ple_on10` | S19000SIM G29, (22, 19) to (23, 20) | 02:32:00, monitor, residual | 2.0 | 02:46:30 on (22, 19), right | 14.5 | WRONG 4 (the same), right 215,952 |
+
+No WRONG held row on any other link or after the release; decisions WRONG 0. The same plants with the keys off
+(`_rap_gsr_{plw,ple}_off_s_6`) give the same release at the same epoch (the existing residual monitor, 30 mm at 4
+epochs) and the same truth counts. The sign statistic opens no episode in any plant run (run-end line: episodes 0,
+releases by trigger sign 0, residual 1). A planted narrow-lane cycle with its carried entries moves the post-fit
+ionosphere-free residual far past 30 mm at both a well-observed and an edge link, so this plant tests the residual
+monitor, not the sign; the sign release's own path stays untested on the simulator.
+
+### Item 10: clean simulator (bar met at both limits)
+
+`_rap_gsr_on0_s_6` and `_rap_gsr_on10_s_6` against `_rap_gsr_ctl_s_6`: no release with the sign as trigger (episodes
+0, releases sign 0, residual 0); `nom_td_gate.py --whole --no-arm-check` on copies with the monitor's own lines removed
+(`_tools_gsr/clean_sim.py`): RESULT IDENTICAL at both limits. Removed: the four log lines naming the sign release
+(run start and run end, in `stdout.txt` and `main_log`) and the count ", barred 0" that the key adds to the run-end
+line of refusals (the bar's own counter); no event row. Truth audit 215,987 right, 0 wrong, decisions WRONG 0, as in
+the control.
+
+### Item 11 and R4 to R8: observed days (outputs `out/obs_<limit>_<day>.txt`)
+
+| Reading | Limit 0 | Limit 0.10 |
+|---|---|---|
+| R4: holds of the list in reach released (bar: all) | 7 of 13: NOT MET | 3 of 4: NOT MET |
+| R5: minutes standing contradicted, key on against control, sum of the four days (bar 0.6) | 440 against 1,579 = 0.28: met | 1,018 against 1,579 = 0.64: NOT MET |
+| R5 by day (129, 130, 132; day 145 0 against 0) | 90/464 = 0.20, 282/846 = 0.33, 68/269 = 0.25 | 138/464 = 0.30, 672/846 = 0.79, 208/269 = 0.77 |
+| R6: after-sign decisions on the arm's list (bar 0) | 0 on every day: met | 0: met |
+| R7: built-in user, hours 3 to 6, worst hour (bar +5 mm) | 129 +6.9 (hour 6), 130 +6.0 (hour 5): NOT MET; 132 +1.9, 145 +2.3 | 129 +5.5 (hour 6): NOT MET; 130 +0.2, 132 +3.1, 145 +0.7 |
+| R7: held share, hours 3 to 6, largest change (bar 2 points) | 129 -2.52, 130 -2.42 and +3.03, 132 -2.10: NOT MET; 145 -0.69 | within 1.91 on every day: met |
+
+R4, link by link (minutes from the decision to the release; "arm" = the key-on run's own hold of the link):
+- Limit 0. Day 129: GCGO00USA G08 released 02:57 (90), GCGO00USA G32 02:33 (46); GCGO00USA G02 not released (the
+  arm holds it unchanged 01:51 to 05:59, largest abs z by the rule's null 5.1), MAJU00MHL G22 not released (the arm
+  decides it only at 05:38, held 21 minutes: under the trigger's 34). Day 130: SGOC00LKA G13 02:26 (34), COCO00AUS G20
+  05:44 (124), PARK00AUS G14 04:59 (32); not released: NIUM00NIU G04, COCO00AUS G14, KOKV00USA G21 (the arm holds
+  each unchanged; largest abs z 5.0, 4.6, 4.0 by the rule's null: the engine's trigger, against the trailing hour of
+  the other links of the band, does not hold past 5 for 20 epochs) and KOKV00USA G09 (the arm holds it 05:07 to 05:36,
+  29 minutes). Day 132: SOLO00SLB G08 02:30 (60), SOLO00SLB G27 02:04 (39). MAJU00MHL G17 out of reach (31 minutes).
+- Limit 0.10. GCGO00USA G32 02:34 (48), SGOC00LKA G13 02:26 (34), KOKV00USA G21 05:27 (200); MAJU00MHL G22 not
+  released (decided at 05:40 in the arm, held 19 minutes). Out of reach and standing: the other 10.
+
+The three named holds outside the rule (reading beside R5; minutes held on the contradicted integer, control against
+limit 0 and 0.10): GCGO00USA G32 236 against 46 and 48, each arm deciding the link again at 03:53 to 03:54 on
+integers one cycle up on both bands (free of frames against the control), which again carry the sign (largest abs z
+6.3 with the trigger form at limit 0, 6.0 without it at 0.10); KOKV00USA G21 233 against 233 and 200 (at 0.10 decided again at 05:43 on other
+integers); SOLO00SLB G27 192 against 39 and 178 (out of reach at 0.10).
+
+Readings without a bar:
+
+| Day | Releases, sign / residual (control: monitor) | Episodes below the limit | Decided again on the released / on other integers (= marked physical / not) | Held link-epochs lost |
+|---|---|---|---|---|
+| 129, limit 0 | 28 / 3 (5) | 0 | 9 / 1 | 3,484 (1.93 %) |
+| 130, limit 0 | 24 / 1 (2) | 0 | 4 / 3 | 968 (0.89 %) |
+| 132, limit 0 | 23 / 3 (3) | 0 | 8 / 3 | 2,752 (1.63 %) |
+| 2026 145, limit 0 | 8 / 4 (4) | 0 | 5 / 0 | 477 (0.24 %) |
+| 129, limit 0.10 | 13 / 3 (5) | 16 | 2 / 1 | 1,647 (0.91 %) |
+| 130, limit 0.10 | 8 / 2 (2) | 15 | 1 / 3 | 1,047 (0.97 %) |
+| 132, limit 0.10 | 17 / 2 (3) | 11 | 7 / 2 | 1,667 (0.99 %) |
+| 2026 145, limit 0.10 | 3 / 4 (4) | 5 | 2 / 0 | 310 (0.16 %) |
+
+The sign after each second decision (`out/phys.txt`; largest abs z of the new hold, the rule's null; holds under
+about 34 minutes have none). Limit 0: of the 26 decisions on the released integers, 12 are flat (below 3), 5 lie
+between 3 and 5, 3 above 5 (the trigger form fires on MAJU00MHL G03, 12.3, and SOLO00SLB G08, 5.7, both day 129;
+LMMF00MTQ G26 of day 145 reaches 5.7 without it) and 6 are too short; of the 7 on other integers the trigger form
+fires on 2 (GCGO00USA G32 day 129, 6.3; PARK00AUS G04 day 130, 7.3). Limit 0.10: of 12 on the released integers it
+fires on 2 (SOLO00SLB G08 day 129, 6.6; MAJU00MHL G08 day 132, 11.3); of 6 on others on none (GCGO00USA G32 reaches
+6.0).
+
+R8, GPS integers free of the frame against the control (self-test PASS on all eight pairs), links DIFFERENT (link-epochs):
+- Limit 0: day 129 GCGO00USA G32 (141), GCGO00USA G02 (14), not attributable 3 links; day 130 PARK00AUS G14 (56),
+  SOLO00SLB G14 (54), WARK00NZL G30 (39), KOKV00USA G04 (30), MAJU00MHL G08 (19), DARW00AUS G14 (6), GUAM00GUM G04 (4),
+  not attributable 14 links; day 132 MAJU00MHL G22 (37), MAJU00MHL G14 (33), not attributable 2; day 145 none.
+- Limit 0.10: day 129 GCGO00USA G32 (166), MAJU00MHL G22 (14), GCGO00USA G02 (6), not attributable 4; day 130
+  SOLO00SLB G14 (119), KOKV00USA G31 (31), not attributable 3; day 132 SOLO00SLB G14 (163, (+1, +1) from 04:38:30 to
+  05:59:30); day 145 none.
+
+**A release that moves a neighbour onto a contradicted integer (day 132, limit 0.10).** SOLO00SLB, a station of few
+links: G16 is released by the sign at 03:28 (decided at 0.170), decided again at 03:47 on other integers and released
+by a slip 30 s later; at 03:54:30 the run decides SOLO00SLB G14 at a fraction of 0.089 on integers one cycle above the
+control's, the integer that card GOR R4 found contradicted in the GPS + Galileo run (z 24.5). The new hold carries the
+sign at once (largest abs z 20.9, the trigger form fires; its episode opens below the limit) and stands to the end of
+the run, 125 minutes. It is not an after-sign decision of its own link, so R6 as registered does not count it, and
+the rule's third run (which holds the control's integer with a sign of 8.3) does not put it on the list.
+
+**Which limit reads better.** Limit 0.10: it misses three bars (R4 by one hold the arm held only 19 minutes, R5 at
+0.64 against 0.6, the user at +5.5 mm in hour 6 of day 129) and meets R7's held share on every day at half the cost in
+held link-epochs; limit 0 meets R5 (0.28) but misses R4 on two days and R7 on three (user up to +6.9 mm, held share
+down to -2.52 points). Neither limit meets every bar; the users of step 8 were read on limit 0.10.
+
+### Step 8: users on the products of limit 0.10 against the control's products (readings without a bar)
+
+User arms made as card GOR made them, each pair differing in the products path only (`_tools_gsr/make_users.py`),
+all 100 exit 0. The control's users reproduce card GOR's GPS-only figures on the new engine (day 145 fixing: 47.5
+minutes to 10 cm, 62.0 to 5 cm in 11 of 17, 2.945 cm over minutes 60 to 180).
+
+- Census, day 129, 16 sites (`_rap_gsr_u{10,ctl}_129_<site>`, `out/ucensus.txt` by `ucensus.py`): median site p50 by hour
+  1.100 0.295 0.091 0.058 0.044 0.073 m against 1.100 0.295 0.092 0.055 0.046 0.075 m; change over hours 2 to 6,
+  median over sites 0.0 mm, per site -7.6 (QUIN00USA) to +3.3 mm (KOKB00USA); no site better or worse by 1 cm.
+- 2026 day 145, the 17 fixing starts (`_rap_agu3_rgsr{10,ctl}{x,f}_145_<site>`, the poster's grader through
+  `runs_gps/_tools/grade145.py`, outputs `out/u145_{10,ctl}/`): minutes to 10 cm 47.5 against 47.5 (ASCG00SHN 76.5
+  against 71.5, every other start equal), to 5 cm 62.0 against 62.0 (11 of 17 both), 3D median over minutes 60 to
+  180 2.945 against 2.945 cm (per start -0.03 to +0.06 cm), fixed share 33.9 against 34.7 % (50.8 % after the first
+  hour both); hold check 11,339 held, 0 wrong (control 11,364, 0 wrong).
+
+### What surprised
+
+1. The simulator plant, as specified, never reaches the sign: the existing residual monitor releases the planted
+   cycle after 2 minutes with or without the key, at both links. The sign path is tested on observed days only.
+2. On the GPS-only base the third run gives the contradiction rule a different list: it shares GCGO00USA G32 and
+   KOKV00USA G21 with the baseline (same integers free of frames, the sign on both) and never holds SOLO00SLB G27, so
+   three of the four holds the order names are not on the rule's list; the rule's list is mostly holds decided below
+   0.10 (8 of 11), out of the trigger's reach at that limit.
+3. The engine's trigger does not reproduce the rule's z at four links of the list (largest abs z 4.0 to 5.1 by the
+   rule's whole-run null where the engine's trailing-hour null does not stay past 5 for 20 epochs).
+4. A release can move a neighbour onto a contradicted integer below the limit (SOLO00SLB G14, day 132, limit 0.10).
+5. GCGO00USA G32, released at both limits after 46 to 48 minutes, is decided again an hour later on integers one
+   cycle up that carry the sign too.
