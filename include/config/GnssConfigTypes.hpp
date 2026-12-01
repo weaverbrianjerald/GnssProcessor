@@ -2056,6 +2056,10 @@ namespace GnssProcessor {
         /// @c network.ring_fix.sigma_scale: the odds gate computes the log-odds of N1 and of the wide lane with this
         /// factor times their formal sigmas (in [1, 100]; needs gate "odds").  1 (default): the formal sigmas.
         double sigma_scale{ 1.0 };
+        /// @c network.ring_fix.max_frac_cyc: the gate's bound on the fraction of the ionosphere-free N1 (cycles,
+        /// default 0.20, the frozen value); in (0, 0.5].  0.5 is no bound: the odds (or the sigma bound) decide
+        /// alone.  The default reproduces the frozen rule exactly (card RFB).
+        double max_frac_cyc{ 0.20 };
         /// @c network.ring_fix.code_event_window_s: no decision on any link of a satellite within this many seconds
         /// after its code reference moves (the ionosphere-free pin pair is re-selected) or its code datum re-seeds.  The
         /// level that only code holds then re-converges, and a wide-lane decision taken on it can land one lane off

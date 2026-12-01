@@ -310,11 +310,14 @@ struct RingFixGate {
  * @param sigma_scale A factor on both formal sigmas in the two log-odds (network.ring_fix.sigma_scale;
  *        1, the default, uses the formal sigmas).  @c sigma_if, @c sigma_wl and @c pass keep the
  *        formal sigmas.
+ * @param max_frac The bound on the fraction of N1 in @c pass and @c pass_odds (network.ring_fix.max_frac_cyc;
+ *        the default, @ref kRingFixMaxFracCyc, is the frozen value; 0.5 is no bound).
  * @return The reading; @c valid false for non-finite inputs, a negative variance of the row or
  *         wavelengths that do not order.
  */
 RingFixGate ringFixGate(double f1, double f2, double q11, double q12, double q22,
-                        double lambda1, double lambda2, double sigma_scale = 1.0);
+                        double lambda1, double lambda2, double sigma_scale = 1.0,
+                        double max_frac = kRingFixMaxFracCyc);
 
 /**
  * @brief Whether a satellite's code event still closes its links to decisions
@@ -1259,6 +1262,7 @@ struct NetworkRingFix {
     std::set<std::tuple<std::string, std::string, std::string>> pairs;
     double      wl_frac_max{0.0};           ///< The decision's bound on the wide lane's fraction (cycles; 0: none).
     double      sigma_scale{1.0};           ///< The odds gate's factor on the formal sigmas (network.ring_fix.sigma_scale).
+    double      max_frac_cyc{kRingFixMaxFracCyc};   ///< The gate's bound on the fraction of N1 (network.ring_fix.max_frac_cyc).
     double      code_event_window_s{0.0};   ///< No decision on a satellite's links this long after its code event (s; 0: none).
     /// The damage gate's event window (s; network.ring_fix.event_window_s): no decision on a link re-levelled, released,
     /// a tree link or not yet a chord with a float within it; also the time a crossing record waits for re-validation.

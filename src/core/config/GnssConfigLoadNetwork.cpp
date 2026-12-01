@@ -1656,6 +1656,10 @@ namespace GnssProcessor {
             if (rf.sigma_scale != 1.0 && rf.gate != "odds")
                 throw std::runtime_error("network.ring_fix.sigma_scale scales the odds gate's sigmas: it needs "
                                          "network.ring_fix.gate \"odds\".");
+            rf.max_frac_cyc = jval<double>(json, "network.ring_fix.max_frac_cyc", "network_ring_fix_max_frac_cyc",
+                                           0.20);
+            if (!(rf.max_frac_cyc > 0.0 && rf.max_frac_cyc <= 0.5))
+                throw std::runtime_error("network.ring_fix.max_frac_cyc must be in (0, 0.5] cycle (0.5: no bound).");
             rf.code_event_window_s = jval<double>(json, "network.ring_fix.code_event_window_s",
                                                   "network_ring_fix_code_event_window_s", 0.0);
             if (!(rf.code_event_window_s >= 0.0 && rf.code_event_window_s <= 86400.0))
@@ -11552,6 +11556,7 @@ namespace GnssProcessor {
             note(!rx.pairs.empty(), "pairs");
             note(rx.wl_frac_max > 0.0, "wl_frac_max");
             note(rx.sigma_scale != 1.0, "sigma_scale");
+            note(rx.max_frac_cyc != 0.20, "max_frac_cyc");
             note(rx.code_event_window_s > 0.0, "code_event_window_s");
             note(rx.event_window_s != 600.0, "event_window_s");
             note(rx.persist_epochs != 10, "persist_epochs");

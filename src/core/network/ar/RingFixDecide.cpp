@@ -424,7 +424,7 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
                 o.f1 = r.float_cyc_1; o.f2 = r.float_cyc_2;
                 o.q11 = r.q11; o.q12 = r.q12; o.q22 = r.q22;
                 gate_of[o.id] = ringFixGate(o.f1, o.f2, o.q11, o.q12, o.q22, o.lambda1, o.lambda2,
-                                            rf.sigma_scale);
+                                            rf.sigma_scale, rf.max_frac_cyc);
             }
             const std::string g = ringFixGroupOf(r.sat, r.sig1);
             const auto rg = rings.find(g);

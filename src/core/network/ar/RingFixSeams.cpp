@@ -121,6 +121,12 @@ void ringFixArmRule(NetworkRingFix& rf, const NetworkConfig& nc, double pl_max_g
                   "degrees while rising; a slipped arc last), so a setting satellite is re-hosted onto the held link it "
                   "keeps longest.");
     rf.max_decisions_per_epoch = nc.ring_fix.max_decisions_per_epoch;
+    rf.max_frac_cyc = nc.ring_fix.max_frac_cyc;
+    if (rf.max_frac_cyc != kRingFixMaxFracCyc)
+        log->warn("Network (ring fix): FRACTION BOUND {:.2f} cycle in place of the frozen {:.2f}{} "
+                  "(network.ring_fix.max_frac_cyc).",
+                  rf.max_frac_cyc, kRingFixMaxFracCyc,
+                  rf.max_frac_cyc >= 0.5 ? ": no bound, the gate's other tests decide alone" : "");
     rf.window_s = nc.ring_fix.event_window_s;
     rf.persist_epochs = nc.ring_fix.persist_epochs;
     if (rf.window_s != kRingFixWindowDefaultS || rf.persist_epochs != kRingFixPersistDefaultEpochs)
@@ -147,7 +153,7 @@ void ringFixArmRule(NetworkRingFix& rf, const NetworkConfig& nc, double pl_max_g
               rf.rule == RingFixRule::Plain ? "NEGATIVE CONTROL: every candidate rounded"
               : rf.rule == RingFixRule::Log ? "LOG ONLY: the frozen rule is traced, nothing is held"
                                             : "the frozen rule",
-              kRingFixMaxSigmaCyc, kRingFixMaxFracCyc, rf.window_s, rf.persist_epochs,
+              kRingFixMaxSigmaCyc, rf.max_frac_cyc, rf.window_s, rf.persist_epochs,
               kRingFixHoldSigmaM, rf.max_gap_s, kRingFixMonitorBoundM, kRingFixMonitorEpochs,
               rf.audit_file.empty() ? std::string("none")
                                     : fmt::format("'{}' ({} arcs)", rf.audit_file, rf.audit.size()));
@@ -209,7 +215,7 @@ void ringFixArmDecisionOptions(NetworkRingFix& rf, const NetworkConfig& nc,
     if (rf.gate_rule == RingFixGateRule::Odds)
         log->warn("Network (ring fix): gate ODDS: in place of the sigma bound, the log-odds of N1 and of the wide "
                   "lane's own float at least {:.4f} (ln 1e6), the fraction of N1 at most {:.2f}.",
-                  kRingFixMinLogOdds, kRingFixMaxFracCyc);
+                  kRingFixMinLogOdds, rf.max_frac_cyc);
     for (const std::string& e : nc.ring_fix.pairs)
         rf.pairs.insert({e.substr(0, 1), e.substr(2, 3), e.substr(6, 3)});
     rf.wl_frac_max = nc.ring_fix.wl_frac_max;

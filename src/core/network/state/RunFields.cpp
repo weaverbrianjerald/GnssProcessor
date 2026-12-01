@@ -58,6 +58,7 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.ring_fix.pairs", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.wl_frac_max", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.sigma_scale", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.max_frac_cyc", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.code_event_window_s", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.window_s", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.persist_epochs", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
