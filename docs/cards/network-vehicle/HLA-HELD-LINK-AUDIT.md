@@ -259,3 +259,81 @@ follows this card. The builder's plants for R2 are not affected: the fraction at
 ## 2026-11-24: paused on the author's word
 
 Paused on the author's word, 2026-11-24 (relayed by the managing session at about 07:40: the week's usage is near its limit). Read: stage A1, order A2's items 1 to 3, the release's specification with its two addenda and the correction, and addendum 3's look-up of the six holds in `runs_irm/_rap_nbf_h_*_6` (`out/build_six_in_nbf.txt`). Withdrawn: nothing; no reader's run of the build order was ever queued (the chain session has not handed over its engine), and the stochastic table's lanes of the same session had all run (their results are in cards STT1 and STT3). Next step: the held-link readings R4 to R8, on arms of `runs_irm/_rap_nbf_h_*_6` with only `network.ring_fix.sign_release` true and `network.ring_fix.sign_release_min_frac` at 0.10 and at 0, tickets `stt-hl-...` at priority 5, once the chain session hands over its engine.
+
+## 2026-11-30: the sign release on the GPS-only base, its adaptations registered before any run
+
+Order of the managing session (`local_b007c645`) of 2026-11-30, after the author's depth-first roadmap of that day
+(card GOR): the build of the build order (commit `3159283`, keys `network.ring_fix.sign_release` and
+`network.ring_fix.sign_release_min_frac`, off by default) is measured anew on the GPS-only base, its earlier run roots
+having been deleted. Nothing is armed or adopted here; arming is the author's decision.
+
+**Engine and branch.** Integration branch `int/2026-11-30` from `ref/gps-only-lineage-2026-11-30` (`e82a0b8`), with
+`user/antenna-missing-warning-2026-11-30`, `chain/sign-release-2026-11-23` (which carries the tree-edge test, keys off)
+and `qc/held-link-audit-2026-11-23` merged, and one test-only repair (`fd8043b`: two closing lines of
+`RingFixPlant.ChordModeMovesBothCarriedEntries` lost in `392797c`). Release engine
+`gates/exe/x64-Release/gnss_processor_int1130.exe`, sha256[:16] 75974136344ed64e. Bar I (identity, keys off): against
+`gnss_processor_int1123k.exe` on the 2 h GPS-only simulator arm (`runs_gps/_rap_gps0_s_2h_k` against
+`_rap_gsr_id_s_2h_n`) and a 2 h GPS-only day-129 arm (`_rap_gsr_id_f129_2h_{k,n}`), `nom_td_gate.py --whole`:
+RESULT IDENTICAL on both (outputs `runs_gps/_tools_gsr/barI_{s,f129}.txt`).
+
+**Adaptations to GPS-only (items 9 to 11 of the specification, readings R1 to R8 of the build order).** Every bar is
+taken over as registered; only the runs it is read on change.
+
+1. Base. Every GPS + Galileo run named by the specification, the build order and addendum 3 (`runs_irm/_rap_a22h_*_6`,
+   `_rap_nbf_h_*_6`) is replaced by its GPS-only counterpart of card GOR: `runs_gps/_rap_gps0_{s,f129,f130,f132,n145}_6`.
+   Every arm of this section is a copy of one of these arm files (`rapid_arm.py make --base <its arm.json>`) with only
+   the keys named below changed (checked key by key, `runs_gps/_tools_gsr/make_arms.py`). Runs under
+   `D:/GnssProcessorSupport/runs_gps`, prefix `_rap_gsr_`, 6 h, 4 threads, through the run gate at priority 3.
+2. Engine on both sides. The control of each bed is the baseline arm unchanged, run on `gnss_processor_int1130.exe`
+   (keys off): `_rap_gsr_ctl_{s,f129,f130,f132,n145}_6`. Every key-on run is read against it.
+3. Days. 2024 days 129, 130, 132 as registered, and 2026 day 145 (the GPS-only day of card GOR, from which no limit was
+   read) with the same bars.
+4. The third run of the contradiction rule, re-made GPS-only: the S15 arm of stage A1 on the GPS-only base,
+   `network.ring_fix.sigma_scale` 1.5 on each field arm, `_rap_gsr_s15_{f129,f130,f132,n145}_6`, on the same engine.
+5. The contradiction rule (item 1, with the first addendum's evidence (i) by the second frame tool, and item 1's
+   evidence (ii)), applied to GPS links: a hold of run R that carries report 0's sign (largest |z| of the 30-minute
+   narrow-lane mean above 5) where `manager_integer_frames2.py` (R against the day's third run) names the link
+   DIFFERENT or NOT ATTRIBUTABLE and the third run, on the other integer, is flat (largest |z| below 3), both holding
+   it over half the named span or more (a station of two links: its other link read too, the pair counted once); or
+   a hold R gives up and decides again in the same arc on integers changed free of frames, the sign gone. z against
+   each run's own null (`hl_core.candidates`). The minutes of a hold are (last - first epoch) / 60 + 0.5. Tool
+   `runs_gps/_tools_gsr/contra.py`; the frame tool's self-test must pass on each pair it reads.
+6. Item 9 (simulator plants). GPS-only simulator (first epoch 00:31:00), `network.inject` kind `ring_fix_plant`, mode
+   `chord`, `delta_cycles` 1 (both bands' held integers and carried entries one cycle up: one narrow-lane cycle, the
+   wide lane unchanged), at 02:30:00 (second of week 268200, the settled network). Links chosen from the baseline's
+   holds standing from before the plant to the run's end (`_tools_gsr/pick_plants.py`): well observed
+   S34000SIM G31 (15 stations hold G31 and 8 links are held at the station at the plant epoch; decided at 01:57 at a
+   fraction of 0.152); edge S19000SIM G29 (4 links held at the station, the fewest among such holds decided at 0.10 or
+   more; decided 01:35 at 0.130). Both decisions sit above 0.10, so each plant runs at both limits, 0 and 0.10
+   (`_rap_gsr_{plw,ple}_{on0,on10}_s_6`); the same plant with the keys off (`_rap_gsr_{plw,ple}_off_s_6`) is a reading
+   without a bar (what the existing residual monitor does alone). Bar as registered: released within 75 minutes of the
+   plant, decided again on the true integer within 120 minutes of the release, the truth audit (`audit` column of
+   `network_ring_fix.csv`) WRONG only on the planted link and only from the plant to the release.
+7. Item 10 (clean simulator). The GPS + Galileo base had two reference simulator runs; the GPS-only base has one, run
+   at both limits instead (`_rap_gsr_{on0,on10}_s_6`). Bar as registered: no release with the sign as trigger;
+   products and every trace other than the monitor's own identical to the control (`nom_td_gate.py --whole
+   --no-arm-check` on copies of both runs with the monitor's own lines removed: `RINGFIX sign_open` rows of
+   `network_events.csv` and the sign's log lines); truth audit 0 wrong.
+8. Item 11 and R4 to R8 (observed days 129, 130, 132, 2026 day 145; limits 0 and 0.10:
+   `_rap_gsr_{on0,on10}_{f129,f130,f132,n145}_6`).
+   - R4: every hold of the list in force (below) that the trigger can reach is released (a monitor release of the
+     link inside the hold's span; the trigger form stated). At limit 0 all of them; at 0.10 those decided at a
+     fraction of 0.10 or more. Bar: all of them.
+   - R5: the minutes for which holds stand contradicted (rule 5, the day's third run) at most 0.6 times the control's
+     by the same rule, on the sum over the four days at each limit as registered (639 of 1,065 was a sum over days);
+     both numbers stated, and each day's ratio.
+   - R6: no new decision that the third run's integers and the sign contradict: no hold decided after a sign release
+     (event `hold` with `after_sign`) is on the arm's list by rule 5. Readings without a bar: releases per run,
+     releases that come back on the same and on other integers, links marked physical with the sign after the second
+     decision, held link-epochs lost against the control.
+   - R7: the built-in user's 3D median by hour (`closed_loop_trace.csv`, hours from the user's first epoch) within
+     +5 mm of the control in hours 3 to 6 on each day; held share of G:L1C/L2W (held rows over all rows of the family,
+     hours from the first emitted epoch) within 2 points of the control per hour in hours 3 to 6 (one constellation).
+     The built-in user of day 145 is float and undifferenced (card GOR); the bar applies unchanged.
+   - R8 (reading): GPS integers free of the frame against the control (`manager_integer_frames2.py`, self-test), each
+     difference listed.
+9. Users (readings without a bar, on the limit that reads better by R4 to R7): the 17 fixing starts of 2026 day 145
+   (03:00, 3 h) and the 16-site census of day 129, each replayed on the key-on products and on the control's
+   products, made as card GOR made them.
+
+A miss of bar I or of a simulator bar (items 6, 7) stops that step; a miss stays a miss.
