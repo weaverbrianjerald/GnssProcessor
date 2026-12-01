@@ -23,7 +23,11 @@
  * signal: (clock c0 plus phase bias) at this epoch less the previous one, less the same step
  * one epoch earlier.  The datum is removed with the median of that step over the unmarked
  * satellites of the same (constellation, signal).  A satellite is kept when each of its
- * signals lies within @ref kMarkKeepBoundCycles of its wavelength of that median.
+ * signals lies within the group's own scatter of that median: @ref kMarkKeepSigmaFactor times
+ * the robust sigma of the unmarked steps (1.4826 times their median absolute deviation).  The
+ * bound has no fixed floor or cap; a group without a scale (fewer than @ref kMarkKeepMinSats
+ * reference steps, or a zero spread) tests nothing, and its marked satellites are refused and
+ * counted.
  */
 
 #include <string>
@@ -31,11 +35,13 @@
 
 namespace GnssProcessor {
 
-/// Residual bound, in cycles of the signal's wavelength: 0.05 cycle (9.5 mm on GPS L1,
-/// 12.2 mm on L2).  Three times the 99th percentile of the drift-corrected clock step of
-/// unmarked satellites on the 2026 GPS networks (1.2 to 3.1 mm), and a fifth of the network's
-/// own value-jump threshold for a phase bias (0.25 cycle, @c disc_threshold_frac_cycles).
-inline constexpr double kMarkKeepBoundCycles = 0.05;
+/// The bound in robust sigmas of the unmarked satellites' steps of the same (constellation,
+/// signal) at the epoch.  Six is the smallest whole number whose false-trip rate on unmarked,
+/// settled satellites (each tested against the others, as a marked one is) stays at or under
+/// 0.5 % on every 2026 bed of card SMK: 0.15 to 0.48 % on the GPS field networks of days 143 to
+/// 147 and 0.10 % on the E26 simulator network, 03:00 to 06:00 (five sigmas: up to 0.74 %).
+/// The step statistic has heavy tails, so the rate is measured, not read from a normal law.
+inline constexpr double kMarkKeepSigmaFactor = 6.0;
 /// Minimum number of unmarked satellites with a drift-corrected step in a (constellation,
 /// signal) group for its median; fewer refuses the marked satellites of that group.
 inline constexpr int kMarkKeepMinSats = 4;
@@ -61,7 +67,7 @@ enum class MarkKeepRefusal {
     DatumWide,      ///< At least half of the epoch's satellites (and at least 2) are marked: a datum change.
     Unsettled,      ///< A marked signal whose integer flag is not set at both epochs: the mark is about the level.
     NoHistory,      ///< No two consecutive earlier corrections for one of its signals.
-    FewSatellites,  ///< Fewer than the minimum unmarked steps in one of its groups.
+    NoScale,        ///< One of its groups has no scale: fewer than the minimum unmarked steps, or zero spread.
     OverBound       ///< One of its signals departs from its group's median by more than the bound.
 };
 
@@ -70,6 +76,7 @@ struct MarkKeepVerdict {
     std::string     sat;                        ///< RINEX satellite id.
     bool            keep{false};                ///< True: its ambiguities and holds are kept.
     double          residual_cyc{0.0};          ///< Largest |step - group median| / wavelength over its signals (cycles).
+    double          bound_cyc{0.0};             ///< The bound met by that largest residual (cycles), 0 when none was formed.
     MarkKeepRefusal why{MarkKeepRefusal::None}; ///< The refusal when @c keep is false.
 };
 
@@ -81,21 +88,23 @@ struct MarkKeepVerdict {
  * Otherwise, per (constellation, signal), the median of the steps of the unmarked samples that
  * have one is the reference.  A marked satellite is kept when every marked signal of it is
  * settled and every signal of it has a step, belongs to a group with at least @p min_sats
- * reference steps and lies within @p bound_cyc wavelengths of that group's median.  A refused
+ * reference steps and lies within the group's bound of that group's median (in wavelengths:
+ * @p sigma_factor robust sigmas of the reference steps; a group with fewer than @p min_sats
+ * reference steps or a zero spread has no scale and refuses its marked satellites).  A refused
  * satellite names the first refusal met, in the order of @ref MarkKeepRefusal.
  *
  * @param samples   One row per (satellite, phase signal) of the epoch, any order.
- * @param bound_cyc Residual bound in cycles, @ref kMarkKeepBoundCycles in the engine.
- * @param min_sats  Minimum reference steps per group, @ref kMarkKeepMinSats in the engine.
+ * @param sigma_factor Robust sigmas of the reference steps in the bound, @ref kMarkKeepSigmaFactor.
+ * @param min_sats     Minimum reference steps per group, @ref kMarkKeepMinSats in the engine.
  * @return One verdict per marked satellite, sorted by satellite id; empty without a mark.
  */
 std::vector<MarkKeepVerdict> decideMarkKeep(const std::vector<MarkKeepSample>& samples,
-                                            double bound_cyc = kMarkKeepBoundCycles,
+                                            double sigma_factor = kMarkKeepSigmaFactor,
                                             int min_sats = kMarkKeepMinSats);
 
 /// @brief Name of a refusal for log lines.
 /// @param r The refusal.
-/// @return "none", "datum_wide", "unsettled", "no_history", "few_satellites" or "over_bound".
+/// @return "none", "datum_wide", "unsettled", "no_history", "no_scale" or "over_bound".
 const char* markKeepRefusalName(MarkKeepRefusal r);
 
 /// Run-end counters of the keep reaction (both edges of invariant #7).
@@ -106,7 +115,7 @@ struct MarkKeepCounters {
     long long refused_datum_wide{0};   ///< ...of which: a datum change.
     long long refused_unsettled{0};    ///< ...of which: an unsettled or settling signal.
     long long refused_no_history{0};   ///< ...of which: no two earlier corrections.
-    long long refused_few{0};          ///< ...of which: too few reference satellites.
+    long long refused_no_scale{0};     ///< ...of which: no scale in a group (no test).
     long long refused_over_bound{0};   ///< ...of which: a product step over the bound.
     double    max_residual_cyc{0.0};   ///< Largest residual of a kept satellite (cycles).
     long long holds_at_keep{0};        ///< Held pairs of the integer search just before each keep, summed.
