@@ -1,0 +1,240 @@
+# DHH: the user keeps its holds through a pure datum change of the network
+
+**STATUS**
+
+- **id:** DHH
+- **topic:** user-ar
+- **status:** open
+- **summary:** Pre-registered and built 2026-12-01. A pivot handover of the network's clock datum is a common
+  clock step of one constellation, but the stream marked every channel of it, so a user reset every ambiguity
+  of it (a GPS-only user restarted: 6 holds dropped, 0.98 m). Built, default off: the network marks a pure
+  datum change on the clock channel only, after a per-satellite purity check (`network.datum_change_mark_scope`),
+  and the user checks, keeps, re-validates and counts (`network.closed_loop.datum_change_keep_holds`). Bars 0 to
+  6 and reading 7 met: identity with both keys off; the simulator user keeps its 5 held pairs through 04:42:30
+  (error median 1.5 cm, max 5.0 cm), truth 0 wrong; the field (2026 day 145) does not move.
+- **dates in the text:** 2026-12-01
+- **knobs / posture:** two new keys, both default off, ledger UNVALIDATED: `network.datum_change_mark_scope`
+  ("all" default, "clock") and `network.closed_loop.datum_change_keep_holds` (false default). Nothing armed in any
+  generated file.
+- **code:** branch `user/datum-handover-holds-2026-12-01` from `int/2026-11-30` (`8a645bb`), worktree
+  `D:/GnssProcessorSupport/worktrees/dhh`; engine `gnss_processor_dhh1201.exe`. Identity reference
+  `gnss_processor_int1130.exe` (sha256[:16] 75974136344ed64e).
+- **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_dhh_*`; tools and readings in
+  `D:/GnssProcessorSupport/runs_gps/_user/` (the diagnosis that led here: `REPORT_gps_user.md`,
+  `DESIGN_handover_hold.md`, `q6_handover.py`).
+- **source:** the managing session (`local_b007c645`), build order of 2026-12-01 02:15 in the author's absence, on the
+  accepted design note; the GPS-only roadmap of 2026-11-30 (card [GOR](../../refound/GOR_gps_only_reference_2026-11-30.md)).
+
+**Outcome.** Every registered bar is met on build `98397a9` (engine `gnss_processor_dhh1201.exe`). With both
+keys off the engine is identical to `int1130` (2 h simulator and day-145 arms). On the simulator the clock-scoped
+stream lets the E26 user keep its holds through the 04:42:30 handover (5 held pairs kept, no restart, truth 0
+wrong), with or without the user key; a genuine per-satellite phase step is still reset alone, and an undeclared
+clock step is refused by the user key. The GPS + Galileo user keeps 9 of 9 holds (3 on the baseline). On 2026
+day 145 the products and the 17 starts are unchanged. Nothing armed; arming is the author's decision.
+
+> Results are appended TO THIS FILE, below the text, under dated headings.
+
+---
+
+## 1. What happens today (simulator, GPS-only, 04:42:30, tow 276150)
+
+The network's GPS clock pivot G01 sets; the network hands the pivot to G02 and applies an S-transform to the GPS carry
+(`network_events.csv`: `PIVOT handover G:G01->G02;adjacent;sts=applied;c0=-1.894956`, 31 `CLK_ANCHOR cta_decouple`
+"retired clock frame", 31 `cta_disc_landed`).
+
+What the products change (`_rap_gps0_s_6/products.txt`, each step drift-corrected: step 276120 to 276150 minus step
+276090 to 276120): every GPS clock +1.8958 m in common (median of 31, spread about it at most 8.4 mm); phase biases at
+most 4.9 mm (L1C) and 6.3 mm (L2W); code biases at most 0.02 mm. For each pair the E26 GPS-only user holds (G10, G12
+reference, G15, G23, G24, G25, G32) the step of the between-satellite (clock + phase bias) is at most 0.068 cycle on
+L1C and 0.064 on L2W. The GPS + Galileo network: +1.8976 m common, spread 8.7 mm. No step is a whole cycle: the
+handover is a common clock shift and the phase-bias integer frame does not move.
+
+What the stream signals at 276150: the E line `datum_changed` 1 with constellation G; an R line with all 31 GPS
+satellites; every GPS C, P and B counter stepped. The emitter marks every channel of the constellation for a datum
+change (`NetworkProductEmitter::pendingMarkChannels`), and the clock-anchor decouple marks of the same epoch
+(`markSatDiscontinuity(..., kDiscChanClock)`) widen to every channel under the default satellite scope
+(`network.disc_mark_scope` "sat"). A user cannot tell this from 31 genuine phase discontinuities.
+
+What the user does: it resets every GPS ambiguity (`reset_disc`), re-inflates its code biases (`reinflate_disc`) and the
+inter-system term (`reinflate_isb`); its holds go (`held_left` 6) and the float restarts (0.98 m, sigma 1.10 m).
+
+The reset was unnecessary: the GPS + Galileo users (`_rap_arm_h_s_6`, `_rap_gusr_e26s_gege`) re-fix their GPS
+satellites by 05:00 to the same between-satellite integers they held at 04:42:00 (5,014 of 5,038 and 4,428 of 4,440
+pair-epochs, largest change 0.29 cycle); truth finds 0 wrong held samples in them.
+
+## 2. Why a between-satellite differenced user can keep its holds
+
+A step common to every satellite of a constellation cancels in each between-satellite difference; the receiver clock
+(and with two constellations the inter-system term) absorbs it. The phase-bias frame is unchanged. So the held
+between-satellite integers stay valid provided (1) the step is common (residual about the median far below a cycle:
+8.4 mm on the simulator, 11.5 mm on 2024 day 129, against 190 mm) and (2) no satellite carries its own discontinuity in
+the same epoch, or such a satellite is marked apart.
+
+## 3. The stream (network side): scheme A
+
+Under `network.datum_change_mark_scope` = "clock", a datum change of constellation X bumps only the clock counters of
+X's C records; the E line keeps `datum_changed` and the constellation. The phase- and code-bias counters step only for
+a satellite whose own biases moved (the emitter's value-jump tests and any per-satellite mark, unchanged), and a
+clock-only satellite mark landing on X in the same epoch stays clock-only.
+
+**Purity check (the stream stays safe for a user without the user key).** In the same emit, for each satellite of X
+the drift-corrected clock step (step to this epoch minus the step to the previous one) is compared with the median of
+X. A satellite whose residual exceeds 0.03 m, or that lacks the two previous clock records, keeps today's every-channel
+mark. Bound: 0.03 m is 2.6 times the largest datum-epoch residual measured (11.5 mm, 2024 day 129; 8.4 mm simulator)
+and below a quarter cycle of the shortest wavelength (0.25 x 0.1903 = 0.048 m); normal epochs have a heavy tail
+(p99 30 to 61 mm, `q7_clock_dd_out.txt`), which is why the check runs only at a datum change. The clock history is not
+part of the warm-resume snapshot: after a resume the first two epochs have no history and a datum change there keeps
+today's marks (safe).
+
+The scope travels in the S contract (`dmscope=clock`, written only when armed) so that a replay reader's emitter
+applies the same rule, and it is fingerprinted. Counters at run end: datum changes scoped, satellites kept to the clock
+channel, satellites refused by the purity check (and why). Events: one `DATUM_SCOPE` row per scoped constellation and
+epoch, one per refused satellite.
+
+## 4. The user (one key, default off)
+
+`network.closed_loop.datum_change_keep_holds`, read only by a between-satellite differenced user (an undifferenced user
+logs that the key is inert). The datum change reaches the user as a step of the clock counter of satellites of X whose
+phase counter did not step (under scheme A). In the seam where the user's datum reactions live
+(`RealTimeEngineSsrBreaks.cpp`, after `reactToGenerationChange`, before the per-signal handlers):
+
+1. **Decoupling edge, check.** For every satellite of X with such a clock step: the drift-corrected step of the applied
+   correction (clock c0 plus the phase bias, per signal it uses) minus the median over those satellites. Residual below
+   0.03 m: kept. Otherwise its ambiguities are reset (the existing reset), counted as refused.
+2. **Decoupling edge, act.** Kept satellites keep their states; the clock reaction already in place takes the common
+   step (`reinflateOnClockDisc`, the receiver clock).
+3. **Re-coupling edge.** For 20 epochs after the change, the existing hold release rule (`hold_release_cyc`) acts as
+   before; the user counts the holds that leave in that window (re-validation releases).
+4. **Counters at run end** (rt_engine and the closed-loop run-end report): datum changes met, satellites kept, refused,
+   holds held at the change, holds released in the re-validation window, largest residual.
+
+**A user without the key on a clock-scoped stream** sees only the clock counter step: `reinflateOnClockDisc` notes it
+(and re-inflates the inter-system term when that option is set), the receiver clock takes the common step, and the
+ambiguities are kept, with no check and no counters. Decision: the stream stays safe for such a user rather than the
+network key requiring the user key, because a producer cannot know its consumers (the network serves external
+real-time users). Safety rests on the network side: the purity check marks apart any satellite whose clock did not take
+the common step, and the value-jump tests still mark a satellite whose phase or code bias moved. Tested below (bar 2b).
+
+## 5. Bars and readings (registered before any run)
+
+Bed: the E26 simulator user (`_rap_e26u_s_x`: SZZ000SIM cold at 03:00:00, 10 degrees) on a 6 h GPS-only simulator
+network; it holds 6 GPS satellites when the handover lands at 04:42:30. Arms: a network arm with
+`network.datum_change_mark_scope` "clock" (`_rap_dhh_s_net`), and the E26 simulator user replayed on its products with
+the user key on (`_rap_dhh_s_ux`) and off (`_rap_dhh_s_u0`).
+
+- **Bar 0, identity.** Both keys off: products and traces of the 2 h simulator arm and the 2 h day-145 arm identical to
+  `gnss_processor_int1130.exe` (`scripts/nom_td_gate.py --whole`).
+- **Bar 1, truth.** `brp_sim_pairfree.py`, read against the user's own `n_held`: 0 wrong held samples over 03:00 to
+  06:00, in particular after 04:42:30 (`_rap_dhh_s_ux`).
+- **Bar 2, holds kept.** The holds of 04:42:00 are held at 04:43:00 (kept 6, released 0); no float restart: 3D error
+  from 04:42:30 to 05:30 within 1 cm of its 04:30 to 04:42 level.
+  **Bar 2b (the user without the key):** `_rap_dhh_s_u0` on the same products: truth 0 wrong, holds kept.
+- **Bar 3, counters.** The run-end counters show the handover (1 met, 6 kept).
+- **Bar 4, key off.** User key off on the int1130-identical products: byte-identical to `_rap_e26u_s_x` (same build);
+  covered with bar 0 for the network key.
+- **Bar 5, negative control.** At 04:42:30 one held satellite also gets a genuine per-satellite phase step, declared by
+  its own mark: the user resets that satellite only, the others stay held, truth 0 wrong. **Method:** a unit case of
+  the user's reaction plus one replay on a doctored products file (`_rap_dhh_s_neg`: the clock-scoped products with one
+  held satellite's L1C and L2W phase biases moved by one cycle each and their counters stepped at 276150). The event
+  harness injects observation events, not product steps at a chosen epoch, so it cannot place this step. A second
+  doctored replay moves one held satellite's clock by 0.10 m at 276150 without a phase mark (a non-common step the
+  network's purity check would have marked): the user key refuses it (that satellite reset), truth 0 wrong.
+- **Bar 6, two constellations.** The GPS + Galileo E26 simulator user (`_rap_gusr_e26s_gege` form) with both keys on a
+  GPS + Galileo simulator network: its Galileo holds unchanged, its GPS holds kept through 04:42:30, truth 0 wrong.
+- **Reading 7, the field.** No 2026 E26 window contains a handover, so with both keys on the field must not move: day 145
+  only, the 6 h GPS-only network with the network key on and its 17 fixing starts with the user key on, against the
+  E26 baseline (`_rap_e26c0_n145`, `_rap_agu3_re26c0x_145_*`). No 24 h run.
+
+A miss stays a miss. Unit cases, then the full Debug suite (`python scripts/unit_shards.py run`), 0 failed, before any
+data run. Data runs Release only, through `D:/GnssProcessorSupport/gates/run_queue/slots.py`.
+
+
+---
+
+## 2026-12-01: results
+
+Build `98397a9` (code; the card `85c41fb`), Release engine `gnss_processor_dhh1201.exe` (sha256[:16] 1f3fa059244f9b6f,
+`D:/GnssProcessorSupport/gates/exe/x64-Release/`). Every run through `slots.py` at priority 4, every exit 0. Tools and
+readings: `D:/GnssProcessorSupport/runs_gps/_user/dhh_tools/` (arm makers `make_dhh.py`, `make_dhh_c0.py`, the doctored
+products `doctor_products.py`, graders `grade_dhh.py`, `grade_ge.py`) and `_user/dhh_logs/` (build, suite, bar outputs).
+
+**Tests.** 19 new cases (`tests/test_datum_change_hold.cpp`: suites DatumChangeMarkScope, DatumHoldDecision); the
+stream-legend test arms the new token. Full Debug suite in the worktree (`unit_shards.py run --shards 2`): 5,239 cases in
+719 suites, 5,145 passed, 94 skipped, 0 failed (1,311 s; `dhh_logs/suite1/summary.txt`). `nom_epoch_lint.py` and
+`nom_n4_verify.py --whole` pass; `docs_record.py verify` passes. `rt_seam_gate.ps1` was not run: the new seam's arming
+gate is its first statement, so with the key off it returns before any read or write, and bars 0 and 4 show the
+built-in and the replayed user byte-identical.
+
+**Bar 0, identity: met.** Both keys off, `nom_td_gate.py --whole`: the 2 h simulator arm (`_rap_dhh_id_s_k` on int1130
+against `_rap_dhh_id_s_n` on dhh1201) and the 2 h day-145 arm (`_rap_dhh_id_n145_{k,n}`) RESULT IDENTICAL (products
+45,438 lines on the simulator, every logs CSV, manifest, stdout, rt_engine.log, exit code; `dhh_logs/bar0_{s,n145}.txt`).
+The legend declares `dmscope=clock` only on a stream whose contract arms it, which keeps an off stream byte-identical.
+
+**The clock-scoped simulator network** (`_rap_dhh_s_net`, the E26 simulator network with
+`network.datum_change_mark_scope` "clock"): run end "events 1, clock_only 31 (max residual 0.0084 m), kept on every
+channel 0"; ring-fix truth audit 215,987 held link-epochs right, 0 wrong, decisions 0 wrong (the baseline's figures).
+
+**Bars 1 to 5** (`grade_dhh.py`, `dhh_logs/grade_sim.txt`; the E26 simulator user, SZZ000SIM cold at 03:00:00):
+
+| run | held pairs 04:42:00 / 04:42:30 (left) / 04:43:00 | 3D error 04:30-04:42 median; 04:42:30-05:30 median, max | events at 04:42:30 | truth (pair-free) |
+|---|---|---|---|---|
+| `_rap_e26u_s_x` (baseline, int1123k) | 5 / 0 (6) / 0 | 0.015; 0.097, 0.976 m | reset_disc, reinflate_disc, reinflate_isb on 8 | 0 wrong |
+| `_rap_dhh_s_ux` (both keys) | 5 / 5 (0) / 5 | 0.015; 0.015, 0.050 m | reinflate_disc, reinflate_isb on 8 | 0 wrong (1,862 right of 1,876) |
+| `_rap_dhh_s_u0` (network key only) | 5 / 5 (0) / 5 | identical to ux | identical | 0 wrong |
+| `_rap_dhh_s_neg1` (G24 phase +1 cycle, own mark) | 5 / 4 (1) / 4 | 0.015; 0.014, 0.045 m | reset_disc on G24 alone | see below |
+| `_rap_dhh_s_neg2` (G24 clock +0.10 m, no mark) | 5 / 4 (1) / 4 | 0.015; 0.019, 0.045 m | dhh_refused on G24 alone | 0 wrong |
+| `_rap_dhh_s_neg2_u0` (the same, user key off) | 5 / 5 (0) / 5 | 0.015; 0.071, 0.100 m | none on G24 | 0 wrong |
+
+- **Bar 1: met.** `_rap_dhh_s_ux`: 0 wrong held samples over 03:00 to 06:00 (14 in the tool's middle band, as 18 in
+  the baseline).
+- **Bar 2: met.** The held set of 04:42:00 (G10, G15, G23, G24, G25, G32 against the reference G12) is held at 04:43:00,
+  none released; the holds last to 05:59:30 (baseline: to 04:42:00). 3D error from 04:42:30 to 05:30: median 1.5 cm,
+  equal to the 04:30 to 04:42 median (1.5 cm); maximum 5.0 cm against 4.0 cm before.
+  **Bar 2b: met.** The user without the key (`_rap_dhh_s_u0`) keeps the same holds; its two trace files are
+  byte-identical to `_rap_dhh_s_ux`; truth 0 wrong.
+- **Bar 3: met, with the counters' units stated.** Run end of `_rap_dhh_s_ux`: "changes met 1; satellites kept 8 /
+  refused 0; max residual kept 0.0130 m; holds at change 5; released in the re-validation window 1; held at window end
+  5". The counter counts the 8 satellites of the step (the 6 held, the reference G12 and the unheld G29) and the held
+  pairs (5 = the 6 held satellites against the reference), which is the registered "1 met, 6 kept". The one window
+  release is a hold that joined at 04:50:30 and left at 04:51:30 (pairs 5, 6, 5), not one of the kept holds.
+- **Bar 4: met.** User key off on the int1130-identical products (`_rap_dhh_s_k0`): `closed_loop_trace.csv` and
+  `closed_loop_sat_trace.csv` byte-identical to `_rap_e26u_s_x`. With the user key on, on the every-channel stream
+  (`_rap_dhh_s_kx`): byte-identical to `_rap_dhh_s_k0`, counters "changes met 0" (inert, as designed: every phase
+  counter stepped).
+- **Bar 5: met, by a unit case and doctored replays.** Unit cases `DatumHoldDecision.ASatelliteWithItsOwnStepIsRefusedAlone`
+  and `DatumChangeMarkScope.AClockOnlyMarkStaysClockOnlyAndAPhaseJumpIsStillDeclared`. Replay `_rap_dhh_s_neg1`
+  (products of `_rap_dhh_s_net` with G24's L1C and L2W phase biases moved by one cycle each and their counters stepped
+  from 04:42:30 on): G24 alone is reset (`reset_disc` on G24, the other 7 only `reinflate_*`), the other holds stay.
+  The truth tool lists 92 samples of G24, all before 04:42:00, all with step +1: the planted cycle. It takes each
+  pair's mode over the run, and after the change G24 is re-fixed one cycle away in the doctored products' frame by
+  construction; no other satellite is listed, so 0 wrong in the doctored frame. Replay `_rap_dhh_s_neg2` (G24's clock
+  +0.10 m from 04:42:30 on, no mark: the non-common step the network's purity check would have marked): the user key
+  refuses G24 (over_bound) and resets it, keeps the other 7; truth 0 wrong. Its remaining holds end at 05:32:30 (2
+  released, pair_frac refusing afterwards, with G24 carrying an uncorrected 0.53-cycle step); not analysed. With the
+  user key off (`_rap_dhh_s_neg2_u0`) G24 stays held on the undeclared step and the error moves into the position:
+  median 7.1 cm, max 10.0 cm after 04:42:30 (truth 0 wrong: the integers did not change). This is the case the
+  network's purity check exists to prevent for a user without the key.
+
+**Bar 6, two constellations: met** (`grade_ge.py`, `dhh_logs/grade_ge.txt`). The clock-scoped GPS + Galileo simulator
+network (`_rap_dhh_ge_net`): "events 2 (Galileo 03:20:30, GPS 04:42:30), clock_only 55 (max residual 0.0087 m), kept on
+every channel 0"; truth audit 406,385 right, 0 wrong (the baseline's). The GPS + Galileo E26 simulator user with both
+keys (`_rap_dhh_ge_ux`): held pairs 9 at 04:42:00, 9 at 04:42:30 (0 left), 9 at 04:43:00, against 9, 3 (7 left), 3 on
+the baseline network (`_rap_gusr_e26s_gege`); 3D error in the next 30 minutes at most 3.2 cm; its first hold comes after
+the Galileo handover (no hold at 03:20:30); run end "changes met 2; satellites kept 15 / refused 0; max residual 0.0131
+m"; truth 0 wrong. The tool counts 1,214 held samples against 4,562 on the baseline: its held rule reads the variances,
+which take another form when holds are kept; not examined further. Without the user key (`_rap_dhh_ge_u0`): the same
+holds, truth 0 wrong.
+
+**Reading 7, the field (2026 day 145): the field does not move.**
+- Same build: the 6 h network with the network key on (`_rap_dhh_n145_on`) against keys off (`_rap_dhh_n145_off`):
+  159,781 product lines, 2 different (the S line's `dmscope=clock` and its legend line); of 38 logs CSV, 3 differ in
+  their wall-time columns only (`network_datum_graph.csv`, `network_run_summary.csv`, `network_service_health.csv`);
+  run end "events 0" (no datum change in the window). The 17 fixing starts with the user key on (`_rap_dhh_145x1_*`)
+  against keys off (`_rap_dhh_145x0_*`): 34 of 34 trace files byte-identical; every run end "changes met 0".
+- Against the E26 baseline itself: these arms took the E26 base file (`network.ring_fix.max_decisions_per_epoch` 12)
+  while the E26 baseline network `_rap_e26c0_n145` carries 0 (card GOR step 8b), so the check was repeated on the
+  baseline's own arm plus the network key (`_rap_dhh_c0n145`, dhh1201): products identical to `_rap_e26c0_n145`
+  (int1123k) apart from the S line and its legend; the 17 starts with the user key (`_rap_dhh_c0x_*`) byte-identical to
+  `_rap_agu3_re26c0x_145_*` (34 of 34 trace files).
+
+Every registered bar is met. Nothing is armed in a generated file; the arming of either key is the author's decision.

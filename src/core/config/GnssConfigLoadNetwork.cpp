@@ -3009,6 +3009,26 @@ namespace GnssProcessor {
                       network_config_.disc_mark_scope);
             network_config_.disc_mark_scope = "sat";
         }
+        // Scope of a datum change on the wire (card DHH): "clock" steps only the clock
+        // counters of a constellation whose datum changed, after a per-satellite purity
+        // check.  Emit-side only; fingerprinted; travels in the S contract as dmscope=.
+        network_config_.datum_change_mark_scope =
+            jval<std::string>(json, "network.datum_change_mark_scope", "datum_change_mark_scope",
+                              std::string("all"));
+        if (network_config_.datum_change_mark_scope != "all"
+            && network_config_.datum_change_mark_scope != "clock") {
+            log->warn("Network: unknown datum_change_mark_scope '{}' (expected 'all' or 'clock'); "
+                      "falling back to 'all' (every channel of the constellation).",
+                      network_config_.datum_change_mark_scope);
+            network_config_.datum_change_mark_scope = "all";
+        }
+        if (network_config_.datum_change_mark_scope == "clock")
+            log->info("Network: network.datum_change_mark_scope = 'clock': a scoped datum change "
+                      "(a clock-pivot handover) steps only the clock counters of its constellation; "
+                      "a satellite whose drift-corrected clock step departs from the constellation "
+                      "median by more than 0.03 m, or that has no two earlier clock records, keeps "
+                      "every channel.  Needs network.emit_clock_disc.  DATUM_SCOPE events and "
+                      "run-end counters (card DHH).");
         // The step-class declaration: families "<constellation>:<signal>/<signal>" and a tolerance.
         network_config_.disc_step_class_pairs.clear();
         if (jhas(json, "network.disc_step_class_pairs", "network_disc_step_class_pairs")) {
@@ -13719,6 +13739,9 @@ namespace GnssProcessor {
             // reaches the producer's solve or its resume fingerprint.
             clc.pb_step_translate        = cl.value("pb_step_translate", false);
             clc.pb_step_translate_eps_m  = cl.value("pb_step_translate_eps_m", 0.005);
+            // The user keeps its holds through a datum change (card DHH), derived into the
+            // consumer engine; default false, never read by the producer.
+            clc.datum_change_keep_holds  = cl.value("datum_change_keep_holds", false);
             // The consumer's response to a declared code-level step (derived
             // into the consumer engine as processing.ssr_level_step_inflate).  Default
             // false ⇒ byte-identical, and it never reaches the producer's solve.
@@ -14133,6 +14156,9 @@ namespace GnssProcessor {
             c.ssr_phase_bias_step_translate_     = true;
             c.ssr_phase_bias_step_translate_eps_m_ = cl.pb_step_translate_eps_m;
         }
+        // The keep-holds reaction to a datum change (card DHH).  Never cleared here.
+        if (cl.datum_change_keep_holds)
+            c.ssr_datum_change_keep_holds_ = true;
         // Same derivation for the declared level-step response.  Never cleared
         // here; a non-positive scale falls back to 1.
         if (cl.level_step_inflate) {

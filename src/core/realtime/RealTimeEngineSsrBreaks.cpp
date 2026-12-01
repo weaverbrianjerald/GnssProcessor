@@ -221,6 +221,149 @@ void RealTimeEngine::reactToGenerationChange(RtEpochContext& ctx) {
 }
 
 /**
+ * @brief A datum change of the network -> keep or reset each satellite, re-validate, count
+ *        (card DHH, @c network.closed_loop.datum_change_keep_holds).
+ *
+ * Under @c network.datum_change_mark_scope "clock" a datum change steps only the clock
+ * counters of its constellation; a satellite whose phase counter stepped too is handled by
+ * the phase reactions below as before.  For the others the drift-corrected step of the
+ * applied correction (clock c0 plus phase bias, per phase signal) is compared with the
+ * median of the stepped satellites (@ref decideDatumHold); a kept satellite keeps its
+ * states, the receiver clock takes the common step (reinflateOnClockDisc), a refused one has
+ * its ambiguities reset as on a phase discontinuity.  The re-coupling edge is the hold
+ * release rule, whose releases are counted for kDatumHoldWindowEpochs epochs.
+ */
+void RealTimeEngine::reactToDatumChange_(RtEpochContext& ctx) {
+    if (!config_.ssrDatumChangeKeepHolds()) return;   // arming gate
+    auto log = log_manager_.getLogger("rt_engine");
+    const std::string& epoch_prefix = ctx.epoch_prefix;
+    const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
+    const auto& ssr = ssrStore();
+
+    // Re-coupling edge: the integer search of the previous epoch, inside the window.
+    if (dhh_window_left_ > 0) {
+        if (last_ar_ran_) dhh_counters_.released_in_window += last_ar_result_.held_left;
+        if (--dhh_window_left_ == 0 && last_ar_ran_)
+            dhh_counters_.held_at_window_end += last_ar_result_.n_held_pairs;
+    }
+    if (!config_.enableBetweenSatelliteSd()) {
+        if (!dhh_inert_logged_)
+            log->warn("{}network.closed_loop.datum_change_keep_holds is armed on an undifferenced "
+                      "user: inert (the check rests on between-satellite differences).", epoch_prefix);
+        dhh_inert_logged_ = true;
+        return;
+    }
+
+    // Gather: for every observed satellite with a clock, its counters and the applied
+    // correction of each raw phase signal; a satellite of a datum change is one whose clock
+    // counter stepped (after a first sighting) while none of its phase counters did.
+    std::vector<DatumHoldSample> samples;
+    std::map<std::string, std::vector<std::string>> codes_of;   // stepped sat -> its phase signals
+    struct Update { std::string key; double t_s; double value_m; };
+    std::vector<Update> updates;
+    for (const auto& obs : modeled_obs) {
+        const auto oc = ssr.getOrbitClock(obs.satellite, obs.time);
+        const auto clk_ctr = ssr.getClockDiscontinuity(obs.satellite);
+        if (!oc || !clk_ctr) continue;
+        const double t_s = oc->epoch_time.week * 604800.0 + oc->epoch_time.tow;
+        const auto last_clk = dhh_last_clk_ctr_.find(obs.satellite);
+        const bool clk_stepped = last_clk != dhh_last_clk_ctr_.end() && last_clk->second != *clk_ctr;
+        dhh_last_clk_ctr_[obs.satellite] = *clk_ctr;
+        bool pb_stepped = false;
+        std::vector<std::pair<std::string, double>> corr;   // signal -> c0 + phase bias
+        for (const auto& kv : obs.modeled) {
+            const std::string& code = kv.first;
+            if (obsTypeOf(code) != ObsType::Phase || isIonoFreePairLabel(code)) continue;
+            const auto pb = ssr.getPhaseBias(obs.satellite, code);
+            if (!pb) continue;
+            const std::string key = obs.satellite + "|" + code;
+            const auto last_pb = dhh_last_pb_ctr_.find(key);
+            if (last_pb != dhh_last_pb_ctr_.end() && last_pb->second != pb->discontinuity_counter)
+                pb_stepped = true;
+            dhh_last_pb_ctr_[key] = pb->discontinuity_counter;
+            corr.emplace_back(code, oc->c0 + pb->bias_m);
+        }
+        for (const auto& [code, value] : corr) {
+            const std::string key = obs.satellite + "|" + code;
+            if (clk_stepped && !pb_stepped) {
+                DatumHoldSample s;
+                s.sat           = obs.satellite;
+                s.constellation = obs.satellite.empty() ? 'G' : obs.satellite[0];
+                s.signal        = code;
+                const auto h = dhh_hist_.find(key);
+                const auto n = dhh_hist_n_.find(key);
+                if (h != dhh_hist_.end() && n != dhh_hist_n_.end() && n->second >= 2) {
+                    const double dt1 = t_s - h->second[0].first;
+                    const double dt2 = h->second[0].first - h->second[1].first;
+                    if (dt1 > 0.0 && std::abs(dt1 - dt2) < 1e-3) {
+                        s.has_step = true;
+                        s.step_m = (value - h->second[0].second) - (h->second[0].second - h->second[1].second);
+                    }
+                }
+                samples.push_back(s);
+                codes_of[obs.satellite].push_back(code);
+            }
+            updates.push_back({key, t_s, value});
+        }
+    }
+    // The histories advance once per product epoch (a repeated product epoch is not a step).
+    for (const auto& u : updates) {
+        auto& h = dhh_hist_[u.key];
+        int& n = dhh_hist_n_[u.key];
+        if (n > 0 && h[0].first == u.t_s) continue;
+        h[1] = h[0];
+        h[0] = { u.t_s, u.value_m };
+        n = std::min(n + 1, 2);
+    }
+    if (samples.empty()) return;
+
+    // Decoupling edge: keep or refuse each satellite.
+    const auto verdicts = decideDatumHold(samples);
+    ++dhh_counters_.changes_met;
+    if (last_ar_ran_) dhh_counters_.holds_at_change += last_ar_result_.n_held_pairs;
+    dhh_window_left_ = kDatumHoldWindowEpochs;
+    const double reset_std = config_.getAmbiguityStd();
+    std::size_t kept = 0;
+    for (const auto& v : verdicts) {
+        if (v.keep) {
+            ++kept;
+            ++dhh_counters_.sats_kept;
+            dhh_counters_.max_residual_m = std::max(dhh_counters_.max_residual_m, v.residual_m);
+            continue;
+        }
+        ++dhh_counters_.sats_refused;
+        switch (v.why) {
+            case DatumHoldRefusal::NoHistory:     ++dhh_counters_.refused_no_history; break;
+            case DatumHoldRefusal::OverBound:     ++dhh_counters_.refused_over_bound; break;
+            case DatumHoldRefusal::FewSatellites: ++dhh_counters_.refused_few;        break;
+            case DatumHoldRefusal::None:          break;
+        }
+        for (const auto& code : codes_of[v.sat]) {
+            state_manager_->resetAmbiguity(StateKeys::makeAmbiguityKey(v.sat, code), reset_std);
+            noteConsumerSatEvent_(v.sat + "|" + code, "dhh_refused");   // consumer satellite trace (no-op unarmed)
+            noteAmbLevelDisturbed_(v.sat);                               // ambiguity level check (no-op unarmed)
+        }
+        log->info("{}Datum change: {} refused ({}, residual {:.4f} m): ambiguities reset",
+                  epoch_prefix, v.sat, datumHoldRefusalName(v.why), v.residual_m);
+    }
+    log->info("{}Datum change: {} satellite(s) of a clock-only step, {} kept, {} refused; holds "
+              "re-validated over the next {} epochs.", epoch_prefix, verdicts.size(), kept,
+              verdicts.size() - kept, kDatumHoldWindowEpochs);
+}
+
+void RealTimeEngine::logDatumHoldSummary(const char* tag) const {
+    if (!config_.ssrDatumChangeKeepHolds()) return;   // key off: never printed (byte-identical)
+    const auto& c = dhh_counters_;
+    log_manager_.getLogger("rt_engine")->info(
+        "Datum-change keep-holds ({}): changes met {}; satellites kept {} / refused {} "
+        "(no_history {} / over_bound {} / few_satellites {}); max residual kept {:.4f} m; "
+        "holds at change {}; released in the re-validation window {}; held at window end {}",
+        tag, c.changes_met, c.sats_kept, c.sats_refused, c.refused_no_history,
+        c.refused_over_bound, c.refused_few, c.max_residual_m, c.holds_at_change,
+        c.released_in_window, c.held_at_window_end);
+}
+
+/**
  * @brief Producer epoch-status heartbeat -> one log line per transition (RTA-10).
  *
  * Relocated verbatim from the pre-cut RealTimeEngine::processEpoch
