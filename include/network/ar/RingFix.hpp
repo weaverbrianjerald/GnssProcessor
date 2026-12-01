@@ -1105,6 +1105,11 @@ struct RingFixSignMonitor {
     /// Per elevation band: the trailing hour's (time, link index, |trailing mean|) of every held link with a mean.
     std::deque<std::tuple<double, int, double>> buf[kRingFixSignBands];
     std::map<int, int> members[kRingFixSignBands];    ///< Per band: link index -> its entries in buf.
+    bool      trace{false};          ///< network.ring_fix.trace_sign: network_ring_fix_sign.csv (measure only).
+    /// Per class choice (0 the station class, 1 the network receiver class) and class key: the trailing hour's (time,
+    /// link index, |trailing mean|) of every held link with a mean; filled only with the trace.
+    std::map<std::string, std::deque<std::tuple<double, int, double>>> cls_buf[2];
+    std::map<std::string, std::map<int, int>> cls_members[2];   ///< Per choice and key: link index -> its entries.
     long long link_epochs{0};        ///< Held link-epochs watched.
     long long with_b{0};             ///< Of them, with both bands' residuals (b formed).
     long long formed{0};             ///< Of them, with the trailing mean formed.

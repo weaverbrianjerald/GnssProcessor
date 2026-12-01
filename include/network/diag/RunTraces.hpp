@@ -716,6 +716,10 @@ namespace GnssProcessor {
         /// (network.ring_fix.window_monitor; measure only).
         std::ofstream ring_fix_window_trace;
         const std::filesystem::path ring_fix_window_trace_path;   ///< path of network_ring_fix_window.csv
+        /// The sign statistic of the sign release, one row per held link-epoch, with its class scales
+        /// (network.ring_fix.trace_sign; measure only).
+        std::ofstream ring_fix_sign_trace;
+        const std::filesystem::path ring_fix_sign_trace_path;     ///< path of network_ring_fix_sign.csv
         /// Every emitted satellite phase bias immediately before the phase-bias hold
         /// (network.trace_pb_prehold).
         std::ofstream pb_prehold_trace;

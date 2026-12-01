@@ -960,6 +960,7 @@ add_executable(gnss_tests
     tests/network/test_ring_fix_hold_stages.cpp
     tests/network/test_ring_fix_plant.cpp
     tests/network/test_ring_fix_sign_release.cpp
+    tests/network/test_ring_fix_sign_class.cpp
     tests/network/test_ring_fix_window.cpp
     tests/network/test_ring_fix_tree_edge.cpp
     tests/network/test_ring_fix_time_keys.cpp

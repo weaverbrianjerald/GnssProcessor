@@ -1745,6 +1745,7 @@ namespace GnssProcessor {
                                                     "network_ring_fix_sign_release_min_frac", 0.10);
             if (!(rf.sign_release_min_frac >= 0.0 && rf.sign_release_min_frac <= 0.5))
                 throw std::runtime_error("network.ring_fix.sign_release_min_frac must be in [0, 0.5] cycle.");
+            rf.trace_sign = jval<bool>(json, "network.ring_fix.trace_sign", "network_ring_fix_trace_sign", false);
             rf.tree_edge_test = jval<std::string>(json, "network.ring_fix.tree_edge_test",
                                                   "network_ring_fix_tree_edge_test", "off");
             if (rf.tree_edge_test != "off" && rf.tree_edge_test != "flag" && rf.tree_edge_test != "cut")
@@ -11532,6 +11533,9 @@ namespace GnssProcessor {
             if (network_config_.ring_fix.max_decisions_per_epoch != 3 && network_config_.ring_fix.order != "certain")
                 log->warn("Network: network.ring_fix.max_decisions_per_epoch is INERT under network.ring_fix.order "
                           "\"{}\" (the cap applies under the order \"certain\" only).", network_config_.ring_fix.order);
+            if (network_config_.ring_fix.trace_sign && !network_config_.ring_fix.sign_release)
+                log->warn("Network: network.ring_fix.trace_sign is INERT without network.ring_fix.sign_release (the "
+                          "trace is the sign statistic's own).");
         } else {
             // Every ring-fix key set while the ring fix is off is named.
             const auto& rx = network_config_.ring_fix;
@@ -11567,6 +11571,7 @@ namespace GnssProcessor {
             note(rx.resume_response != "off", "resume_response");
             note(rx.window_monitor, "window_monitor");
             note(rx.sign_release, "sign_release");
+            note(rx.trace_sign, "trace_sign");
             note(rx.tree_edge_test != "off", "tree_edge_test");
             note(rx.form_configured_pairs, "form_configured_pairs");
             note(!rx.cascade.empty(), "cascade");

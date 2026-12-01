@@ -2196,6 +2196,14 @@ namespace GnssProcessor {
         /// decision) on which the sign release acts (default 0.10; 0 acts on every hold); in [0, 0.5].  Read only with
         /// sign_release.
         double sign_release_min_frac{ 0.10 };
+        /// @c network.ring_fix.trace_sign: the sign statistic's per-epoch trace, measure only
+        /// (network_ring_fix_sign.csv).  Per held link and epoch: the narrow-lane projection b of its two post-fit
+        /// phase residuals, its trailing 30-minute mean, the elevation-band scale and z that the sign release reads,
+        /// and beside them the robust scales of the same means over the other held links of the station class and of
+        /// the network receiver class (1.4826 times the median |mean| over the trailing hour, at least 3 other links,
+        /// no floor).  Nothing is released by it and no product changes.  Read only with sign_release.  False
+        /// (default): no file, byte-identical.
+        bool trace_sign{ false };
         /// @c network.ring_fix.tree_edge_test: a tree edge of the chain scored against the float chords that
         /// cross it (card TET).  "off" (default): not run, byte-identical.  "flag": the score, the flag and its
         /// events, measure only.  "cut": the flagged edge with the largest n x s of its family is cut at the next

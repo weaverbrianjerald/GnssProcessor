@@ -34,6 +34,7 @@
 
 #include "network/ar/RingFix.hpp"   // RingFixWindowMonitor, RingFixWindowForm, RingFixLinkId
 
+#include <array>
 #include <deque>
 #include <string>
 #include <tuple>
@@ -235,6 +236,34 @@ double ringFixSignMedianExcluding(const std::vector<double>& all, const std::vec
 std::vector<RingFixSignEpisode> ringFixSignStep(RingFixSignMonitor& S, const std::vector<RingFixSignObs>& held,
                                                 double now_s, double min_frac,
                                                 std::vector<RingFixSignReading>* readings);
+
+/// The class scales of one held link's trailing mean of b (network.ring_fix.trace_sign; measure only).
+struct RingFixSignClassScale {
+    bool   formed[2]{false, false};   ///< Per choice (0 station class, 1 network receiver class): a scale was formed.
+    double scale_m[2]{0.0, 0.0};      ///< Per choice: 1.4826 times the median |mean| of the other links (m).
+    int    n[2]{0, 0};                ///< Per choice: the other links behind it.
+};
+
+/**
+ * @brief One epoch of the sign statistic's class scales, for its trace: the robust scale of each formed trailing mean
+ *        of b over the other held links of its station class and of its network receiver class.
+ *
+ * Run after ringFixSignStep in the same epoch with its readings.  Each class buffer drops entries at or before
+ * now - kRingFixSignScaleS; every formed reading with a valid elevation band (the entries the band buffers take)
+ * enters its two classes as |mean|; a link's scale per choice is kRingFixWindowMadToSigma times the median of its
+ * class's entries less its own trailing-hour entries (RingFixSignLink::own), when at least kRingFixWindowMinOthers
+ * other links are behind them.  No floor.  Reads and writes only the class buffers: the release is unchanged.
+ *
+ * @param S         The statistic's state (after ringFixSignStep of this epoch). Written: cls_buf, cls_members.
+ * @param readings  This epoch's readings from ringFixSignStep, in its order.
+ * @param keys      Per reading: its station-class key and its network-receiver-class key.
+ * @param now_s     The epoch (continuous GPS seconds).
+ * @return One entry per reading, in its order (nothing formed for a reading without a mean).
+ */
+std::vector<RingFixSignClassScale> ringFixSignClassStep(RingFixSignMonitor& S,
+                                                        const std::vector<RingFixSignReading>& readings,
+                                                        const std::vector<std::array<std::string, 2>>& keys,
+                                                        double now_s);
 
 /**
  * @brief The monitor's seam in the decide epoch (after the audit, before the decisions): reads the held links and

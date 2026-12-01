@@ -430,10 +430,26 @@ void ringFixArmWindow(NetworkRingFix& rf, const NetworkConfig& nc, const Network
 }
 
 /// The sign release (network.ring_fix.sign_release): the window monitor's sign part, named at run start when on.
-void ringFixArmSign(NetworkRingFix& rf, const NetworkConfig& nc, const std::shared_ptr<spdlog::logger>& log) {
+void ringFixArmSign(NetworkRingFix& rf, const NetworkConfig& nc, const NetworkSetupResult& setup,
+                    const std::shared_ptr<spdlog::logger>& log) {
     rf.sign_release = nc.ring_fix.sign_release;
     rf.sign_min_frac = nc.ring_fix.sign_release_min_frac;
     if (!rf.sign_release) return;
+    rf.window.sign.trace = nc.ring_fix.trace_sign;
+    if (rf.window.sign.trace) {
+        if (rf.window.rx_class.empty()) {   // the window monitor's classes, when it is off
+            std::vector<std::string> types;
+            for (const NetStation& st : setup.stations)
+                types.push_back(setup.sync ? setup.sync->headerOf(st.name).receiver_type : std::string());
+            rf.window.rx_class = ringFixWindowRxClasses(types);
+        }
+        log->warn("Network (ring fix): SIGN TRACE (measure only, nothing released by it, no product changed): "
+                  "network_ring_fix_sign.csv, per held link and epoch b, its trailing mean, the band scale and z the "
+                  "release reads, and the scales of the same means over the other held links of the station class "
+                  "and of the network receiver class ({:g} times the median |mean| over the trailing {:.0f} min, at "
+                  "least {} other links, no floor).",
+                  kRingFixWindowMadToSigma, kRingFixSignScaleS / 60.0, kRingFixWindowMinOthers);
+    }
     log->warn("Network (ring fix): SIGN RELEASE: on every held link the narrow-lane projection of its two post-fit "
               "phase residuals, its trailing {:.0f}-minute mean within the hold ({} rows), z against {:g} times the "
               "median |mean| of the other held links of its elevation band over the trailing {:.0f} min (no scale "
@@ -486,7 +502,7 @@ void networkRingFixArm(NetworkRun& run) {
     ringFixArmResume(*rf, nc, log);
     ringFixArmWindow(*rf, nc, run.setup, log);
     ringFixArmTreeEdge(*rf, nc, ctx.knobs.eq34_row_slip, log);
-    ringFixArmSign(*rf, nc, log);
+    ringFixArmSign(*rf, nc, run.setup, log);
     ctx.carry.ring_fix = std::move(rf);
 }
 
