@@ -340,6 +340,16 @@ namespace GnssProcessor {
         }
 
         /**
+         * @brief The run-start warning for a receiver antenna with no ATX entry
+         *        (forwards to Antenna::receiverAntennaMissWarning).
+         * @param atx_file The antenna file named in the sentence.
+         * @return The warning sentence, or an empty string when the type matches an entry.
+         */
+        std::string receiverAntennaMissWarning(const std::string& atx_file) const {
+            return antenna_.receiverAntennaMissWarning(atx_file);
+        }
+
+        /**
          * @brief The route the receiver antenna correction of a signal takes to an
          *        ATX frequency (forwards to Antenna).
          * @param signal  RINEX observation code.

@@ -223,6 +223,21 @@ private:
     void buildPppComponents_();
 
     /**
+     * @brief Run-start record of the receiver antenna's calibration coverage
+     *        (post-processing PPP / PPP-RTK).
+     *
+     * With a receiver PCO or PCV correction switched on: one warning when the RINEX
+     * header's antenna type has no entry in the antenna file (every receiver
+     * correction is then zero), else one line per active system whose header phase
+     * bands do not resolve to their own ATX frequency: a warning for a band left at
+     * zero ("none"), an info line for a band borrowed from a neighbouring frequency
+     * ("same_system", or "cross_system" under
+     * model_corrections.enable_receiver_cross_system_atx_fallback).  Measure-only:
+     * it writes log lines and changes no state.  Requires @c ppp_model_.
+     */
+    void logReceiverAntennaCoverage_();
+
+    /**
      * @brief Build the global ionosphere map (GIM) when ionosphere weighting
      *        (estimation.ionosphere_weighting) or the higher-order ionosphere
      *        correction (model_corrections.enable_higher_order_ionosphere) asks for it,

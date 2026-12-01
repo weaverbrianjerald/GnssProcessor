@@ -832,6 +832,7 @@ add_executable(gnss_tests
     tests/test_eot20_phase_convention.cpp
     tests/test_corrections_pole_tide.cpp
     tests/test_antenna_radome_fallback.cpp
+    tests/test_antenna_miss_warning.cpp
     tests/test_antenna_eccentricity.cpp
     tests/test_station_marker_to_arp.cpp
     tests/test_sif_apriori_arp.cpp

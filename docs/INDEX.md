@@ -35,6 +35,12 @@ references an active file cites. Closed material is in [the record](record/INDEX
 
 - [onboarding/README.md](onboarding/README.md): the path from an empty machine to a merged
   change, then `CONTRIBUTING.md` (repository root).
+- [onboarding/own_rinex.md](onboarding/own_rinex.md): PPP on a contributor's own RINEX files (placing
+  files and products, the config, static or kinematic, the antenna, the outputs), with
+  [onboarding/high_latitude_multipath.md](onboarding/high_latitude_multipath.md) (settings and
+  instruments for low-elevation and multipath data), [onboarding/binaries_handoff.md](onboarding/binaries_handoff.md)
+  (a hand-over of compiled programs, `scripts/make_handoff_bundle.ps1`) and their trial
+  [onboarding/handoff_trial_2026-11-30.md](onboarding/handoff_trial_2026-11-30.md).
 - [onboarding/event_legs.md](onboarding/event_legs.md): resumed runs from one seed (the event-leg
   tool, the matched null, what a leg can be compared with).
 - [onboarding/warm_start.md](onboarding/warm_start.md): a network run resumed at a chosen time from a

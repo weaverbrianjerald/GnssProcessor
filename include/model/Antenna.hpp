@@ -135,6 +135,38 @@ namespace GnssProcessor {
 			bool enable_type_substitution);
 
 		/**
+		 * @brief Pure text of the run-start warning for a receiver antenna with no
+		 *        ATX entry (exposed for unit testing).
+		 *
+		 * Runs @ref matchReceiverAntenna (exact, radome→NONE, then the opt-in
+		 * TYPE-remap table) and, when nothing matches, returns one sentence naming
+		 * the header type, the antenna file and the consequence: the receiver
+		 * phase-centre offset and variation are zero on every signal.  The
+		 * per-observation correction path records a miss at trace level only, so
+		 * this sentence is the visible record of it.
+		 *
+		 * @param antennas Loaded ATX antenna models to match against.
+		 * @param rx_antenna_type Raw receiver antenna type (RINEX header field, "<16 model><4 radome>").
+		 * @param enable_type_substitution Whether the opt-in deprecated-code TYPE-remap table is consulted.
+		 * @param atx_file The antenna file named in the sentence.
+		 * @return The warning sentence, or an empty string when the type matches an entry.
+		 */
+		static std::string receiverAntennaMissText(const std::vector<AntennaData>& antennas,
+			const std::string& rx_antenna_type,
+			bool enable_type_substitution,
+			const std::string& atx_file);
+
+		/**
+		 * @brief The run-start warning for this receiver's antenna (forwards to
+		 *        @ref receiverAntennaMissText with the loaded ATX list, the RINEX
+		 *        header type and the configured substitution switch).
+		 *
+		 * @param atx_file The antenna file named in the sentence.
+		 * @return The warning sentence, or an empty string when the type matches an entry.
+		 */
+		std::string receiverAntennaMissWarning(const std::string& atx_file) const;
+
+		/**
 		 * @brief Compute antenna correction for a satellite/receiver observation.
 		 *
 		 * Computes the combined antenna correction (satellite and receiver

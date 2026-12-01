@@ -403,7 +403,8 @@ int Application::runPpp() {
 
     // The components and their wiring, in this order (PppSetup.cpp).
     buildPppComponents_();          // PppModel, MeasurementModel, KalmanFilter, WLS, CycleSlipManager
-    buildGlobalIonosphereMap_();    // the GIM, for ionosphere weighting or the higher-order term
+    logReceiverAntennaCoverage_();  // run-start lines: a receiver antenna or band without an ATX entry
+    buildGlobalIonosphereMap_();   // the GIM, for ionosphere weighting or the higher-order term
     buildIonoVariabilityMonitor_(); // estimation.adaptive_iono_process_noise
     buildNeqAccumulator_();         // processing.enable_neq_export
     wireCycleSlipManager_();        // biases, MW gap tolerance, sample interval, KF tiebreak
