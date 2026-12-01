@@ -4,11 +4,11 @@
 
 - **id:** NSM
 - **topic:** network-vehicle
-- **status:** open
+- **status:** superseded
 - **summary:** A phase table of `Application::networkSetup_` (`src/core/network/driver/ApplicationNetworkSetup.cpp:182-1924`), the locals that cross phases and the cut order they fix, the fallbacks and silent changes, the reads that depend on the processing window or the whole file, and a nine-step plan for a later identical-output split, none of it carried out. The coverage gates are tallied over the parse span, not over the processing window, and count the held-out station and the stations the tier-2 rule drops later; the effect on admitted channels is read from the code, not run. Seven decisions are put to the author; the corrections of 2026-11-19 narrow decision 6 and correct the phase order of section 3.3.
 - **source:** plan package 12 of post_reset_program_2026-11-18, "Phase map of the 1600-line network setup function"; network code read at 03dfcbc of branch chain/audit and checked at 7fb0737 (`ApplicationNetworkSetup.cpp` is byte-identical between the two); main 5ddc422 for user-engine code (not needed by the check). Written by an agent team in the night of 2026-11-18 and checked against the code by an independent agent; the corrections are the last section.
 
-**Outcome.** `Application::networkSetup_` runs from line 182 to 1924 (03dfcbc; the file is byte-identical at 7fb0737) and falls into 18 phases before the station-building lambda, an 8-part lambda (963-1259) and 10 phases after it. Two kinds of locals block a clean split: the two coverage allow-lists (835-836) and the lambda's collectors and counters (926-959). The coverage gates are tallied over the parse span, not over the processing window [t0, t1), and count the held-out station and stations the tier-2 rule drops later. The group-delay latch and the S contract names read [t0, t1). A nine-step identical-output split is planned; none is carried out.
+**Outcome.** Superseded 2026-12-01 by card [CFA](../../refound/CFA_configuration_audit_set_2026-12-01.md) (the configuration and code-organisation audit set, consolidated). `Application::networkSetup_` runs from line 182 to 1924 (03dfcbc; the file is byte-identical at 7fb0737) and falls into 18 phases before the station-building lambda, an 8-part lambda (963-1259) and 10 phases after it. Two kinds of locals block a clean split: the two coverage allow-lists (835-836) and the lambda's collectors and counters (926-959). The coverage gates are tallied over the parse span, not over the processing window [t0, t1), and count the held-out station and stations the tier-2 rule drops later. The group-delay latch and the S contract names read [t0, t1). A nine-step identical-output split is planned; none is carried out.
 
 Read at commit 03dfcbc of branch chain/audit (worktree D:/GnssProcessorSupport/worktrees/chain). `src/core/network/driver/ApplicationNetworkSetup.cpp` has no uncommitted edits; every line number below is at 03dfcbc. External line numbers marked "(stage 1)" come from the first mapping pass and were only partly re-read (see "Not checked").
 
@@ -306,3 +306,7 @@ The main finding stands on the code: the coverage tally (ANS:845-869) runs over 
 - The SolveGlue copy of the ambiguity-datum rule; the loader handling of `sat_gf_datum` broadcast_tgd outside the no-constraint posture; the sum-to-zero pin warning.
 - External "(stage 1)" lines of section 3.2 and section 5 other than those re-read for items 7 and 12 and the `setup.closed_loop_on`, `brdc_rts`, `setup.sync`, window and `sat_gf_target_m` rows; `aprioriIdentityForWindow`.
 - No run supports the run-length and held-out station effects.
+
+## 2026-12-01: superseded
+
+Superseded by card [CFA](../../refound/CFA_configuration_audit_set_2026-12-01.md), the consolidated card of the configuration and code-organisation audit set of 2026-11-18 (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card CFA carries this card's findings, what was built from it and its open decisions; the text above stays as written.

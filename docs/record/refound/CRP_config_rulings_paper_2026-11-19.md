@@ -4,11 +4,11 @@
 
 - **id:** CRP
 - **topic:** config-ledger
-- **status:** open
+- **status:** superseded
 - **summary:** Decision paper for eleven configuration and user-posture rulings (unread keys, the ionosphere request with no supply, the derived user pins, the signal rule, the float reference user, the .BIA coverage flag, a strict level, no-reader keys, dependents without their master, ledger rows, log order), each option with its evidence and cost. No engine was run; no run behaviour is claimed.
 - **source:** day program 2026-11-19, package config-rulings-paper (four parts and the independent check, `parts/` beside this file); code at CHAIN e7bc098 (branch `chain/audit`), MAIN 5ddc422 (branch `main`) and the users' build 8ca1a20 (worktree `rx_sat_bias`); run folders `_rap_ad_n143` to `_rap_ad_n147`, `_rap_adr_n146`, `_rap_nw_obsad{x,f}_<doy>_<site>` (210), `_rap_nw_obsn46{x,f}_{146,147}_*` (84), `_rap_nw_fxbgwl_14{6,7}_wtzz`; records CFG, CRT, URE, UFA (CHAIN `docs/refound/`), the T17 note, the night report of 2026-11-19 (items 7, 13, 16).
 
-**Outcome.** Ten of the eleven rulings can be settled with no engine run. The three unread keys and the ionosphere request leave the reference configurations through the manifest, in the same regeneration as the adopted posture, and no output moves. The values the derived user configuration replaces are what every graded user ran (300 of 300 graded runs ask at least four replaced values); they should be declared and printed, not changed. The eleventh, the .BIA coverage flag, changes values and needs night replays, as would any change to a pin. One count of the parts was wrong and is corrected (section 11).
+**Outcome.** Superseded 2026-12-01 by card [CFA](../../refound/CFA_configuration_audit_set_2026-12-01.md) (the configuration and code-organisation audit set, consolidated). Ten of the eleven rulings can be settled with no engine run. The three unread keys and the ionosphere request leave the reference configurations through the manifest, in the same regeneration as the adopted posture, and no output moves. The values the derived user configuration replaces are what every graded user ran (300 of 300 graded runs ask at least four replaced values); they should be declared and printed, not changed. The eleventh, the .BIA coverage flag, changes values and needs night replays, as would any change to a pin. One count of the parts was wrong and is corrected (section 11).
 
 ## Header
 
@@ -351,3 +351,7 @@ The independent check (`parts/skeptic.md`) ran on the four parts before this pap
 ## Filing note (2026-11-21)
 
 Filed on 2026-11-21, after the fact, from the package `config-rulings-paper` of the day program of 2026-11-19 (`D:/GnssProcessorSupport/gates/day_program_2026-11-19/packages/config-rulings-paper/`: `CONFIG_RULINGS_PAPER_2026-11-19.md`); its parts, tables and scripts stay there. The text below is the package text, unchanged apart from heading levels. The rulings are still the author's.
+
+## 2026-12-01: superseded
+
+Superseded by card [CFA](../../refound/CFA_configuration_audit_set_2026-12-01.md), the consolidated card of the configuration and code-organisation audit set of 2026-11-18 (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card CFA carries this card's findings, what was built from it and its open decisions; the text above stays as written.

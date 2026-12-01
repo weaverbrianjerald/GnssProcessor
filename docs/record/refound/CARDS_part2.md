@@ -242,3 +242,9 @@ verbatim on 2026-11-07 under the 60 KB bar. Entries are in pre-registration orde
 - [P3L](P3L_level_at_link_end_2026-11-18.md): superseded, 2026-12-01: replaced by card CAS (the host at a released re-host; no build now).
 - [CGL](CGL_causal_group_delay_latch_2026-11-18.md): superseded, 2026-12-01: replaced by card CAS (the causal group-delay latch; not built).
 - [XRS](XRS_exact_resume_2026-11-19.md): superseded, 2026-12-01: replaced by card CAS (the exact resume; option A partly built under card WRS).
+- [CFG](CFG_asked_vs_in_effect_2026-11-18.md): superseded, 2026-12-01: replaced by card CFA (every configuration key, asked against in effect).
+- [CRT](CRT_run_start_table_2026-11-18.md): superseded, 2026-12-01: replaced by card CFA (run-start table and network loader split; design only).
+- [NSM](NSM_network_setup_phase_map_2026-11-18.md): superseded, 2026-12-01: replaced by card CFA (phase map of the network setup function; nothing built).
+- [HDR](HDR_header_fanout_2026-11-18.md): superseded, 2026-12-01: replaced by card CFA (include fan-out and split design; nothing built).
+- [CNN](CNN_counted_not_named_2026-11-18.md): superseded, 2026-12-01: replaced by card CFA (report lines that count without naming; rows 1, 2 and 4 built, 067027b).
+- [CRP](CRP_config_rulings_paper_2026-11-19.md): superseded, 2026-12-01: replaced by card CFA (decision paper for eleven configuration rulings).

@@ -4,11 +4,11 @@
 
 - **id:** CNN
 - **topic:** harness
-- **status:** open
+- **status:** superseded
 - **summary:** A ranked list of 30 run-start and run-end report lines of the network and user engines that count fallbacks, drops or skips without naming the station, satellite, signal, constellation or cause, each with the smallest log-only change, and a plan of eight log-only steps. A check against the code confirms the inventory, with two wrong details (rows 28 and 29), the priority of row 9 lowered (a zero SSR code-bias lookup is gated to an estimated bias state) and the per-signal Galileo election of the headline not shown on the adopted configuration. Rows in `ChainDatum.cpp`, `RingFix.cpp` and `RingFixSeams.cpp` are handed to the chain cleanup; nothing is changed and no run is requested.
 - **source:** an extra package of the plan of 2026-11-18, "report lines that count without naming"; drafted at `03dfcbc` (branch `chain/audit`); commits read for the check: `7fb0737` for network code and main `5ddc422` for user-engine code. Written by an agent team in the night of 2026-11-18 and checked against the code by an independent agent; the corrections are the last section.
 
-**Outcome.** The per-signal election of a constellation under the pair family is reported only as a pooled count (`ChainDatum.cpp:3107-3122`); constellation and signal names are written only when `network.phase_datum_eq34_family_pairs` is set, which the adopted configuration does not do. With the single Galileo network, Galileo shows two signals of different bands and forms a pair, so a per-signal election on the adopted configuration is not shown to occur. Ten lines rank first: three in files the chain cleanup owns, then switches as asked against in effect, group-delay datum fallbacks, skip causes, the clock-pivot health fallback, zero SSR code-bias lookups (gated, lower priority) and the coverage window. Every fix is log-only.
+**Outcome.** Superseded 2026-12-01 by card [CFA](../../refound/CFA_configuration_audit_set_2026-12-01.md) (the configuration and code-organisation audit set, consolidated). The per-signal election of a constellation under the pair family is reported only as a pooled count (`ChainDatum.cpp:3107-3122`); constellation and signal names are written only when `network.phase_datum_eq34_family_pairs` is set, which the adopted configuration does not do. With the single Galileo network, Galileo shows two signals of different bands and forms a pair, so a per-signal election on the adopted configuration is not shown to occur. Ten lines rank first: three in files the chain cleanup owns, then switches as asked against in effect, group-delay datum fallbacks, skip causes, the clock-pivot health fallback, zero SSR code-bias lookups (gated, lower priority) and the coverage window. Every fix is log-only.
 
 Read at commit `03dfcbc`. Every `path:line` below is at that commit. Files with uncommitted edits in the worktree were read with `git show 03dfcbc:<path>`.
 
@@ -229,3 +229,7 @@ G:L1C/L2W 83688).
   requested; read from the next whole-day run of this branch).
 - One reviewer outside the session to grep that no new member is read by any seam and that the closure holds
   (the record's independent check; not requested under the budget notice of 13:15).
+
+## 2026-12-01: superseded
+
+Superseded by card [CFA](../../refound/CFA_configuration_audit_set_2026-12-01.md), the consolidated card of the configuration and code-organisation audit set of 2026-11-18 (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card CFA carries this card's findings, what was built from it and its open decisions; the text above stays as written.

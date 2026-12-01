@@ -4,11 +4,11 @@
 
 - **id:** CFG
 - **topic:** config-ledger
-- **status:** open
+- **status:** superseded
 - **summary:** An audit, with no build and no engine run, of every configuration key: what the file asks and what the run holds after the loader, its validations, the service profile, the derived user-engine configuration of the held-out station and the knob snapshot. Four items differ from the file today at the held-out station (two requests replaced, one unset key armed, one request kept with no supply), in process and, through the same derivation, in replay; three keys set in every reference configuration were never read, and neither loader checks unknown keys. Section 6 plans message-first steps; the corrections narrow their coverage.
-- **source:** the post-reset program of 2026-11-18, plan package 1 ("Configuration keys: asked versus in effect, full map"); commits read: 7fb0737 (branch `chain/audit`) for network code and main 5ddc422 for user-engine code; the chain audit [CHA](../record/refound/CHA_chain_audit_2026-11-18.md) for the form and the known Galileo pair-tree case; the key map `D:/GnssProcessorSupport/gates/post_reset_program_2026-11-18/results/CFG_key_map.json` and the proposed change set `D:/GnssProcessorSupport/gates/post_reset_program_2026-11-18/results/CFG_proposed_change_set.diff` (both outside the repository). Written by an agent team in the night of 2026-11-18 and checked against the code by an independent agent; the corrections are the last section.
+- **source:** the post-reset program of 2026-11-18, plan package 1 ("Configuration keys: asked versus in effect, full map"); commits read: 7fb0737 (branch `chain/audit`) for network code and main 5ddc422 for user-engine code; the chain audit [CHA](CHA_chain_audit_2026-11-18.md) for the form and the known Galileo pair-tree case; the key map `D:/GnssProcessorSupport/gates/post_reset_program_2026-11-18/results/CFG_key_map.json` and the proposed change set `D:/GnssProcessorSupport/gates/post_reset_program_2026-11-18/results/CFG_proposed_change_set.diff` (both outside the repository). Written by an agent team in the night of 2026-11-18 and checked against the code by an independent agent; the corrections are the last section.
 
-**Outcome.** Of the 25 silent items the verifier re-read, 23 hold and 2 are reported by an existing line. Four differ from the file today at the held-out station: the signal rule and the no-bias code weight are replaced, the bias age gate is armed when unset, and the network ionosphere request is kept with no supply. The same derivation runs in replay, so every graded user run carries them. Two knob resolutions (V17, V19) also differ on the adopted configuration. Three keys set in every reference configuration were never read. Neither loader checks unknown keys, and no run-start line prints a resolved knob.
+**Outcome.** Superseded 2026-12-01 by card [CFA](../../refound/CFA_configuration_audit_set_2026-12-01.md) (the configuration and code-organisation audit set, consolidated). Of the 25 silent items the verifier re-read, 23 hold and 2 are reported by an existing line. Four differ from the file today at the held-out station: the signal rule and the no-bias code weight are replaced, the bias age gate is armed when unset, and the network ionosphere request is kept with no supply. The same derivation runs in replay, so every graded user run carries them. Two knob resolutions (V17, V19) also differ on the adopted configuration. Three keys set in every reference configuration were never read. Neither loader checks unknown keys, and no run-start line prints a resolved knob.
 
 ## Commits read and method
 
@@ -366,3 +366,7 @@ V1 to V7, V9, V10, V21 and V22 hold at the lines (V21, V22 latent: on the adopte
 ### Left unconfirmed
 
 V8, V12 to V20 and V23 to V25 beyond the verifier; whether C2 covers V18 and V20; the section 6 proofs and hunk compilation; configurations reached only through `extends`; any run log (the adopted run's Galileo and GPS family counts); the network half of V7.
+
+## 2026-12-01: superseded
+
+Superseded by card [CFA](../../refound/CFA_configuration_audit_set_2026-12-01.md), the consolidated card of the configuration and code-organisation audit set of 2026-11-18 (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card CFA carries this card's findings, what was built from it and its open decisions; the text above stays as written.

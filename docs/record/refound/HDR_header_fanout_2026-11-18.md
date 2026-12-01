@@ -4,11 +4,11 @@
 
 - **id:** HDR
 - **topic:** build-infra
-- **status:** open
+- **status:** superseded
 - **summary:** A measurement of the include fan-out of `config/GnssConfig.hpp`, `config/GnssConfigTypes.hpp`, `network/state/RunContext.hpp`, `network/state/Entities.hpp` and `network/driver/RunTypes.hpp`, with a split design and an include-only step list; no build, engine run or test run was made. The rebuild counts of today's tree are include-graph counts that the check reproduced within one unit; every count after a proposed change is a simulation on the include graph, not a build, and every compile-second figure is unconfirmed. The check corrected where three config structs live (the ring-fix, closed-loop and slip-QC structs are members of `NetworkConfig`), one table row and one decision that rested on it, and the cost of the counter-leaf step.
 - **source:** plan package 13 (measurement and design), the rebuild cost of the widely included headers; the draft read commit `03dfcbc` of branch `chain/audit` (committed files only); the check read `7fb0737` for network code and main `5ddc422` for user-engine code, with `03dfcbc` through `git show`. Written by an agent team in the night of 2026-11-18 and checked against the code by an independent agent; the corrections are the last section.
 
-**Outcome.** Two separate costs exist. Config headers: an edit rebuilds about 557 to 567 of about 721 translation units (264 to 266 of about 334 in `gnss_core`), because `GnssConfig` holds every concern struct by value with inline getters; Run-state headers: `RunContext.hpp` pulls in 216 headers, so an edit to almost any network header rebuilds about 217 units. The order stands: counter leaves first (a simulated gain; tally types move with their counters, and nested `NetworkSbasis` types block a verbatim move), then the network configuration behind an indirection after an author decision.
+**Outcome.** Superseded 2026-12-01 by card [CFA](../../refound/CFA_configuration_audit_set_2026-12-01.md) (the configuration and code-organisation audit set, consolidated). Two separate costs exist. Config headers: an edit rebuilds about 557 to 567 of about 721 translation units (264 to 266 of about 334 in `gnss_core`), because `GnssConfig` holds every concern struct by value with inline getters; Run-state headers: `RunContext.hpp` pulls in 216 headers, so an edit to almost any network header rebuilds about 217 units. The order stands: counter leaves first (a simulated gain; tally types move with their counters, and nested `NetworkSbasis` types block a verbatim move), then the network configuration behind an indirection after an author decision.
 
 Read at commit `03dfcbc`. Every `path:line` below is at that commit. Files with uncommitted edits in the worktree (among them both config headers, `RunContext.hpp`, `Entities.hpp`, `network/ar/RingFix.hpp` and `CMakeLists.txt`) were read with `git show 03dfcbc:<path>`. No build, engine run or test run was made; compile seconds come from an existing log, and every saving after a change is a simulation on the include graph.
 
@@ -237,3 +237,7 @@ Decisions put to the author after correction:
 - The "74 %" network share; the per-TU median of 3 knobs and 4 counters; the 12 headers that use no `RunTypes.hpp` type; the 9 umbrella includers.
 - The hunk classification behind the edit-kind commit counts of section 3 rows 1 to 10 (the totals 35, 71, 29 of 35, 14 and 17 are confirmed).
 - The carriers of section 2.1 other than `RinexParser.hpp` (422), `ProductParser.hpp` (401) and `PppModel.hpp` (375), which are confirmed.
+
+## 2026-12-01: superseded
+
+Superseded by card [CFA](../../refound/CFA_configuration_audit_set_2026-12-01.md), the consolidated card of the configuration and code-organisation audit set of 2026-11-18 (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card CFA carries this card's findings, what was built from it and its open decisions; the text above stays as written.
