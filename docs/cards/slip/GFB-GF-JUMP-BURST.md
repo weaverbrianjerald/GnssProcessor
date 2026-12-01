@@ -400,3 +400,98 @@ no witness users are run. The work continues with the author's rule form (the tr
 a new card for the slips the 30 s detectors miss: a post-fit residual flag with a repeated update, after the author's
 words of 2026-12-01: "Although the (+4,+5) slip is invisible to the MWWL and iono-free detectors, the post-fit
 residuals should flag it. We just need a new Kalman update afterward."
+
+---
+
+## 2026-12-01 (later): the author's rule form (the trigger off at 30 s): bars f1 to f5, the owner's table, the design note
+
+Arms on `gnss_processor_gfb1201.exe` (sha256[:16] e7f8540ea97280da), run queue at priority 3, 4 threads; every network
+run exit 0 with 720 epochs, every user start exit 0. Graders `gates/gf_burst/grade_off.py` (output `grade_off.txt`,
+`f4.csv`), the poster's `pf_grade.py` through `runs_gps/_tools/grade_e26.py` for the users (output
+`gates/gf_burst/users_gfoff/`). The ladder is graded as section "a third form" states (an injected link's holds after
+its slip checked against the pre-slip hold plus every injected slip on the link since; the grader's first form added
+only the last slip, which misgraded the repeated slip, and was corrected before this reading).
+
+| bar | result |
+|---|---|
+| f1, simulator 6 h | met: off 216,132 right, 0 WRONG, decisions 0 wrong; held share hours 2 to 6 88.71 against 88.65 % (+0.06) |
+| f2, the slip ladder | NOT MET: wrong held link-epochs 8 with the trigger off against 0 with it on (the witness form 0) |
+| f3, the 6 real clusters | met: on all six links the integers after equal the control's (frame tool, self-test PASS); SCTB00ATA G07 flagged at its first epoch by the loss-of-lock flag, the other five by no other detector at their first epoch |
+| f4, five days | NOT MET: contradicted minutes per 1,000 held link-epochs above the control on day 146 (1.558 against 1.439; 298 against 272 minutes) and day 147 (3.745 against 1.258; 751 against 248); frame-free integers outside the trigger's links 165 DIFFERENT link-epochs on day 147 (0 on the other days). Held share hours 3 to 6 above the control on every day |
+| f5, the 85 fixing starts | NOT MET by the letter: settled 3.325 cm (bar 3.32), to 10 cm 41.75 min (bar 41.5); share of epochs with a hold 41.9 % (bar 39.2: met); the hold check 29 wrong pair-epochs, the same two lines as the baseline (POHN00FSM, day 146) |
+
+**f2, slip by slip** (first flag at or within 10 epochs after the slip; trigger on / off):
+
+| slip | link, elevation | trigger on | trigger off | wrong held after, off |
+|---|---|---|---|---|
+| (+1, +1) | S01000SIM G11, 57 | GF, IF-TD reference reset, epoch 0 | IF-TD reference reset, epoch 0 | 0 |
+| (+4, +5) | S01000SIM G05, 46 | GF, epoch 0 | none | 6 (held 6 epochs on the pre-slip integer, then the satellite's tree edge, kept on it, at 270180) |
+| (+25, 0) | S01000SIM G01, 32 | MW, GF, IF-TD, epoch 0 | MW, IF-TD, epoch 0 | 0 |
+| (+1, +1) | S15000SIM G11, 19 | GF, IF-TD, epoch 0 | IF-TD, epoch 0 | 0 |
+| (+1, 0) | S01000SIM G18, 48 | GF, IF-TD, epoch 0 | IF-TD, epoch 0 | 0 |
+| (0, +1) with loss of lock | S30000SIM G24, 52 | loss of lock, GF, epoch 0 | loss of lock, epoch 0 | 0 |
+| (+2, +2) | S30000SIM G29, 43 | GF, epoch 0 | none (released as a re-float one epoch later) | 1 |
+| (+2, 0) then (+2, 0) again | S30000SIM G12, 22 | GF, epochs 0 and 0 | none (released as a re-float at the second) | 1 |
+
+On the (+2, +2) and the repeated (+2, 0) at S30000SIM, IF-TD does not flag a step at 2 to 9 times its floor; why IF-TD
+is silent on that station's links is not read here (it is the expected detector for both).
+
+**f4, the field's misses.** Day 147: at 02:21 the control's trigger flagged a 16.35 m geometry-free step on MBAR00UGA G13
+(and a 0.48 m return the next epoch); no other pre-solve detector flagged it in either run. With the trigger off, the
+within-epoch RAIM tier re-floated four of the station's links one epoch later (G13, G15, G20, G24); the station's later
+decisions (04:02 to 04:05) landed one cycle off on both bands on G15, G24, G25 and G13 (frame tool), holds the phase
+contradicts (MBAR00UGA 543 of the 751 minutes). Day 146: 298 against 272 minutes. Held share hours 3 to 6, all stations
+/ the five high-latitude stations, off against control: day 143 88.08 / 89.24 against 87.15 / 82.67; 144 88.36 / 90.79
+against 87.56 / 84.21; 145 87.50 / 87.31 against 86.53 / 79.42; 146 86.83 / 89.98 against 86.13 / 84.04; 147 88.67 /
+89.70 against 86.94 / 73.05. Warm re-floats no longer made: 333, 304, 562, 693, 870 (at the five stations 223, 205,
+472, 585, 647).
+
+**f5, the starts worse by more than 0.3 cm** (settled over minutes 60 to 180, baseline then off; paired median change
++0.005 cm; 9 worse, 7 better): day 143 CHTI00NZL 2.59 to 3.90 (fixed share 39 to 15 %), STPM 1.95 to 2.48, UTQI 4.36 to
+4.98; day 146 BADG 3.98 to 4.76 (fixed share 33 to 5 %), BAKE 5.69 to 6.02, QUIN 3.32 to 3.84, WUH2 11.28 to 14.90; day
+147 BADG 3.86 to 4.28, WUH2 8.12 to 8.92. Two of the nine fix far fewer epochs; the other seven keep their fixed share
+and move with the float level of the products.
+
+**The owner's table** (same engine; the control is the trigger on as the reference has it):
+
+| reading | control (trigger on) | witness form, k 6 | trigger off at 30 s |
+|---|---|---|---|
+| trigger flags, day 146 hours 1 and 2, five high-latitude stations | 444 (218 of the unchanged class) | 224 (98) | 0 |
+| real clusters of the burst kept | 6 of 6 | 6 of 6 at their first epoch | 6 of 6 by the integers after (1 flagged at the first epoch) |
+| wrong held link-epochs: clean simulator / slip ladder | 0 / 0 | 0 / 0 | 0 / 8 |
+| contradicted minutes, days 143 to 147 | 0, 140, 0, 272, 248 | -, 140, -, 270, - | 0, 140, 0, 298, 751 |
+| held share hours 3 to 6 (%), days 143 to 147 | 87.15, 87.56, 86.53, 86.13, 86.94 | -, 87.76, -, 86.36, - | 88.08, 88.36, 87.50, 86.83, 88.67 |
+| the 85 starts: settled / to 10 cm / hold share | 3.32 cm / 41.5 min / 39.2 % (baseline) | not run (g4 missed) | 3.325 cm / 41.75 min / 41.9 % |
+
+**Design note (no build).**
+
+(a) The rate gate. The trigger acts only where the arc's step span is 1 s or less: `GfArcJumpParams` gains the bound,
+`gfArcJumpStep` tests a step only when its span is within it (the arc still advances, so a decimation change restarts
+it as today), and the run-end report says "inactive at this rate" with the count of arcs seen above the span rather
+than the "tested NOTHING" warning. One lineage then serves 30 s and 1 s data. Unit cases: at 30 s a (4, 5) step is not
+tested and nothing is freed; at 1 s the same step flags at its epoch; a 1 s arc decimated to 30 s mid-run restarts and
+goes quiet; two stations at 1 s and 30 s in one epoch, each tested at its own rate; the run-end line in both cases.
+
+(b) What remains at 30 s, by slip pair (step sizes in each combination; IF-TD floor 0.107 m; MW in wide-lane cycles):
+
+| slip | GF (m) | MW (wide-lane cycles) | IF (m), against the IF-TD floor | seen at 30 s by |
+|---|---|---|---|---|
+| (1, 0) | +0.190 | +1 | +0.484, 4.5 times | IF-TD, MW (late) |
+| (0, 1) | -0.244 | -1 | -0.378, 3.5 times | IF-TD, MW (late) |
+| (1, 1) | -0.054 | 0 | +0.107, 1.0 times | IF-TD about half the time (card ARL S4b), loss of lock if set |
+| (2, 2) | -0.108 | 0 | +0.214, 2.0 times | IF-TD (silent at S30000SIM, above) |
+| (4, 5) | -0.460 | -1 | +0.050, 0.47 times | MW only, late; nothing at its epoch (card PSF) |
+| (3, 4) | -0.406 | -1 | -0.057, 0.53 times | MW only, late |
+| (7, 9) | -0.866 | -2 | -0.006, 0.06 times | MW (two cycles) |
+| (5, 4) | -0.025 | +1 | +0.912, 8.5 times | IF-TD, MW |
+| (25, 0) | +4.757 | +25 | +12.11 | IF-TD, MW at the epoch |
+
+The receiver's loss-of-lock flag sees any slip the receiver marks. After the solve: the held-link monitor (held links
+only) and, with card PSF, a post-fit test of every warm link.
+
+(c) Detection at 1 s on stations that publish 1 s files, as input to the roadmap's variable-rate step: the 1 s RINEX of
+those stations (IGS high-rate files, 15-minute blocks); a slip pass that reads them at 1 s between the 30 s estimation
+epochs and hands its verdicts (link, bands, epoch) to the next estimation epoch's slip funnel; the arc's GF reference
+and scale kept at 1 s; the trigger's floor re-read at 1 s, where the ionosphere moves the GF by millimetres per step;
+memory and time for 30 times the raw rows on those stations only. The real-time engine already receives 1 Hz streams
+(RTCM). No download was made.
