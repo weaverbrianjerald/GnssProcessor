@@ -87,9 +87,9 @@ and classes), `rates.py`, `raw10.py`; outputs `flags146_hl.csv` (the 474 flags w
 `c146_hl.{csv,txt}`, `c144_hl.{csv,txt}`, `rates.txt`, `raw10.md`, the frame-tool outputs `frames2_*.txt` (self-test
 PASS on both pairs).
 
-**One change to section 3 before the counts were read, stated here.** The wide-lane test of a cluster first took the
+**Two changes to section 3, made after a first pass of the counts and stated here.** The wide-lane test of a cluster first took the
 10 minutes before the cluster's first flag. Most burst clusters begin at the run's first epoch, so that window was
-empty and three REYK00ISL clusters with receiver-flagged losses of lock came out undecided. The test now takes the
+empty and in the first pass three REYK00ISL clusters with receiver-flagged losses of lock came out undecided (first pass: 1 real, 35 unchanged, 37 undecided). The test now takes the
 largest wide-lane step over the cluster's flag epochs (10 minutes a side, at least 5 epochs each). The counterfactual
 test also reads every epoch after the cluster at which both runs hold the link (at least 10), not only the end of
 hour 2, and a cluster at which the arm's other detectors (MW, LLI, IF-TD) fired on the link is undecided rather than
