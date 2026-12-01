@@ -526,3 +526,40 @@ minutes to 10 cm, 62.0 to 5 cm in 11 of 17, 2.945 cm over minutes 60 to 180).
 4. A release can move a neighbour onto a contradicted integer below the limit (SOLO00SLB G14, day 132, limit 0.10).
 5. GCGO00USA G32, released at both limits after 46 to 48 minutes, is decided again an hour later on integers one
    cycle up that carry the sign too.
+
+## 2026-11-30 (late): the order changed to 2026 days 143 to 147 under E26; bar I and the list in force, before any key-on run
+
+The managing session changed the order on the author's ruling of about 22:00: "Let's only focus on the 2026 data
+because the 2024 data were during a geomagnetic storm. We also need to use consistent configurations and evaluations,
+like allowing the network to converge for an hour or two before the user validation begins." The observed days are
+2026 days 143 to 147 only, graded by card GOR's standard E26 (`runs_gps/_tools/e26/`, its README and addendum 1,
+used unchanged). The sections above on 2024 days 129, 130 and 132 stay as the record of the first order; they are not
+part of this measurement. The simulator steps (items 9 and 10) stand as read above.
+
+**Bar I on day 145.** A 2 h arm of `e26/base_gps_n145.json` on `gnss_processor_int1123k.exe` and on
+`gnss_processor_int1130.exe` (`runs_gps/_rap_gsr_id_n145_2h_{k,n}`), `nom_td_gate.py --whole`: RESULT IDENTICAL
+(`_tools_gsr/barI_n145.txt`).
+
+**Arms.** Each network arm is `rapid_arm.py make --base e26/base_gps_n<doy>.json --hours 6` with only the keys under
+test (checked key by key, `_tools_gsr/make_e26_arms.py`): controls `_rap_gsr_e_ctl_n<doy>_6` (keys off), third runs
+`_rap_gsr_e_s15_n<doy>_6` (`network.ring_fix.sigma_scale` 1.5), key-on runs `_rap_gsr_e_{on0,on10}_n<doy>_6`. Every
+other item of the adaptations above applies unchanged (rule 5, reach, R4 to R8 with the sum over the five days for
+R5). Step 8 is the 85 E26 starts (below), not the 2024 census.
+
+**The list in force** (rule 5 on each control against its third run; `out/list_e<doy>.txt`; all ten runs exit 0, 720
+epochs):
+
+| Day | Link | Held | Decided at fraction | Minutes | Evidence | Reach at 0 / 0.10 |
+|---|---|---|---|---|---|---|
+| 143 | none | | | 0 | | |
+| 144 | KRGG00ATF G23 | 03:40 to 05:59 | 0.144 | 140 | (i) DIFFERENT 04:12 to 05:59; control max abs z 30.3, third run 2.0 | yes / yes |
+| 145 | none | | | 0 | | |
+| 146 | GUAM00GUM G09 | 01:05 to 05:37 | 0.102 | 272 | (i) DIFFERENT 02:54 to 04:16 and NOT ATTRIBUTABLE 03:22 to 04:18 (27.8 against 1.7) | yes / yes |
+| 147 | MAJU00MHL G01 | 00:26 to 03:23 | 0.108 | 178 | (ii) given up, decided again at 03:38 on (1, 1) free of frames, the sign gone | yes / yes |
+| 147 | BOGT00COL G03 | 03:56 to 04:25 | 0.070 | 30 | (ii) given up, decided again at 04:41 on (1, 1), the sign gone | no (30 minutes) / no |
+| 147 | MAJU00MHL G06 | 03:56 to 04:37 | 0.180 | 41 | (i) DIFFERENT 04:26 to 04:37, third run without a 30-minute mean | yes / yes |
+
+Five holds, 660 minutes (the control's number for R5; bar: at most 396 minutes over the five days at each limit). In
+reach: 4 of 5 at both limits. The frame tool's self-test fails on the day-146 pair: the planted link ULAB00MNG G06 is
+reported at 180 of its 190 plant epochs and the not-attributable result of the station's two other links changes (a
+station with few links, as on 2024 day 130).
