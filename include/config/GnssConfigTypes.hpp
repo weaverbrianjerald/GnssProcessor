@@ -295,6 +295,24 @@ namespace GnssProcessor {
          */
         bool          datum_change_keep_holds{ false };
         /**
+         * @brief The between-satellite differenced user keeps a satellite's ambiguities at a
+         *        single-satellite mark whose products did not step
+         *        (@c network.closed_loop.mark_keep_unstepped, default false, byte-identical;
+         *        card SMK).
+         *
+         * @c deriveClosedLoopConsumerConfig copies it into the consumer engine
+         * (@c GnssConfig::ssrMarkKeepUnstepped).  The reaction is
+         * @c RealTimeEngine::keepUnsteppedMarks_ (RealTimeEngineSsrBreaks.cpp), ahead of the
+         * phase-bias reset: a satellite whose phase counter stepped, when fewer than half of
+         * the epoch's satellites did, is kept when its integer flags were set at both epochs and
+         * the drift-corrected step of its applied clock plus phase bias lies within 0.05 cycle
+         * of the median of the unmarked satellites (at least 4 per constellation and signal);
+         * a kept satellite's counter steps are consumed, a refused one is reset as before.  The
+         * hold release rule's releases in the next 20 epochs are counted.  An undifferenced user,
+         * or one with the phase-bias carry or step translation armed, logs that it is inert.
+         */
+        bool          mark_keep_unstepped{ false };
+        /**
          * @brief The consumer answers a declared code-level step by raising its
          *        variance along the stepped satellite's phase-blind ionosphere-ambiguity
          *        direction (@c network.closed_loop.level_step_inflate, default false ⇒

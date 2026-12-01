@@ -13733,6 +13733,10 @@ namespace GnssProcessor {
             // The user keeps its holds through a datum change (card DHH), derived into the
             // consumer engine; default false, never read by the producer.
             clc.datum_change_keep_holds  = cl.value("datum_change_keep_holds", false);
+            // The user keeps a satellite at a single-satellite mark whose products did not
+            // step (card SMK), derived into the consumer engine; default false, never read by
+            // the producer.
+            clc.mark_keep_unstepped      = cl.value("mark_keep_unstepped", false);
             // The consumer's response to a declared code-level step (derived
             // into the consumer engine as processing.ssr_level_step_inflate).  Default
             // false ⇒ byte-identical, and it never reaches the producer's solve.
@@ -14150,6 +14154,10 @@ namespace GnssProcessor {
         // The keep-holds reaction to a datum change (card DHH).  Never cleared here.
         if (cl.datum_change_keep_holds)
             c.ssr_datum_change_keep_holds_ = true;
+        // The keep reaction to a single-satellite mark without a product step (card SMK).
+        // Never cleared here.
+        if (cl.mark_keep_unstepped)
+            c.ssr_mark_keep_unstepped_ = true;
         // Same derivation for the declared level-step response.  Never cleared
         // here; a non-positive scale falls back to 1.
         if (cl.level_step_inflate) {

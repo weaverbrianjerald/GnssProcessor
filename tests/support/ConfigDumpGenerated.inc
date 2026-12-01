@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 579 public const getters without arguments; 1406 dump statements.
+// 580 public const getters without arguments; 1408 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -87,6 +87,7 @@ add("ssrDropUnrecorded", cfg.ssrDropUnrecorded());
 add("ssrDropUnrecordedPhaseBias", cfg.ssrDropUnrecordedPhaseBias());
 add("ssrPhaseBiasStepTranslate", cfg.ssrPhaseBiasStepTranslate());
 add("ssrDatumChangeKeepHolds", cfg.ssrDatumChangeKeepHolds());
+add("ssrMarkKeepUnstepped", cfg.ssrMarkKeepUnstepped());
 add("ssrPbHoldPresenceFlip", cfg.ssrPbHoldPresenceFlip());
 add("arObserve", cfg.arObserve());
 add("arObserveSearch", cfg.arObserveSearch());
@@ -953,6 +954,7 @@ add("getNetworkConfig.closed_loop.roster_latch", cfg.getNetworkConfig().closed_l
 add("getNetworkConfig.closed_loop.pb_step_translate", cfg.getNetworkConfig().closed_loop.pb_step_translate);
 add("getNetworkConfig.closed_loop.pb_step_translate_eps_m", cfg.getNetworkConfig().closed_loop.pb_step_translate_eps_m);
 add("getNetworkConfig.closed_loop.datum_change_keep_holds", cfg.getNetworkConfig().closed_loop.datum_change_keep_holds);
+add("getNetworkConfig.closed_loop.mark_keep_unstepped", cfg.getNetworkConfig().closed_loop.mark_keep_unstepped);
 add("getNetworkConfig.closed_loop.level_step_inflate", cfg.getNetworkConfig().closed_loop.level_step_inflate);
 add("getNetworkConfig.closed_loop.level_step_inflate_k", cfg.getNetworkConfig().closed_loop.level_step_inflate_k);
 add("getNetworkConfig.closed_loop.amb_level_check", cfg.getNetworkConfig().closed_loop.amb_level_check);
