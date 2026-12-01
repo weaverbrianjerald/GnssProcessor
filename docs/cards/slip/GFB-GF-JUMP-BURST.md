@@ -176,3 +176,106 @@ So at least 35 of 41 decided burst clusters (85 %), and 218 of the 474 flags, ar
 undecided, with no wide-lane step, because neither run held their link long enough within 2 h. Every real slip with a
 step above two wide-lane cycles was also seen by a detector other than the trigger. On the quiet day the same
 stations give 9 unchanged and 10 undecided clusters, and no real one.
+
+---
+
+## 2026-12-01 (later): step 2, a bound that follows the ionosphere: the trigger's reason, the design on recorded data, the bars
+
+The managing session's order of round 6: a bound for the geometry-free jump trigger that follows the ionosphere's own
+variability, designed on recorded data, then built off by default. This section holds the design reading and the bars
+as registered; the build waits on the question at its end.
+
+**The trigger's reason.** Card ARL armed it (`docs/record/refound/ARL_integer_ambiguity_ladder_2026-10-09.md`,
+sections 12 and 13; armed in the reference files on 2026-11-19 by card IRM, ledger row
+`network.cycle_slip.gf_arc_jump`). On the simulator's slip ladder, ten of eleven slips were flagged at their epoch by
+the receiver's loss-of-lock flag, MW or IF-TD; the eleventh, S8, a (+4, +5) slip, was blind to all of them (IF-TD at
+0.51 times its floor, MW only 3 epochs late and dropped as an unknown integer): the free slant ionosphere absorbed
+0.709 of its 0.711 m dispersive step, and the search made 6 wrong single-signal fixes and 16 wrong wide-lane
+determinations. The trigger also catches S4b, a (+1, +1) slip whose ionosphere-free step equals the IF-TD floor (IF-TD
+alone detects it 41 to 47 % of the time on control noise, 18 % at 15 to 20 degrees), and S7's second repetition, the
+epoch after an IF-TD flag that has no IF-TD sample. With the trigger at k 6 and the 0.04 m floor, S8 was flagged at its
+epoch (r = -0.465 m) and its wrong fixes were gone (36,096 of 36,096 correct), with 0 flags in 115,901 clean simulator
+samples. Card ARL already noted the field cost: the fixed 0.04 m test flagged 1.2 % of field samples, 72 % of them at
+SCTB00ATA and CAS100ATA, "so the field needs a per-arc noise scale", which is the k term the reference arms.
+
+**The replay.** The trigger is a pure function of the recorded geometry-free phase, so it was replayed offline from
+`network_slip_raw.csv` (`gates/gf_burst/emu.py`, a mirror of `gfArcJumpStep`): day 146 794 of the engine's 797 flags
+reproduced with 5 extra (the trace's 0.1 mm rounding at the bound), day 144 363 of 363. Each form below is an extra
+condition on a present flag (it can only remove flags):
+
+- (i) link: bound = max(present bound, k x s_link), s_link = 1.4826 x MAD of the arc's last 20 one-epoch GF steps
+  (every step, flagged or not, before this one; at least 10);
+- (ii) station: the same with s_sta = the median over the station's arcs at that epoch of their s_link;
+- (iii) witness: when |r| is at most k x s_sta, the flag is kept only with a second witness at that epoch: IF-TD's
+  abs_dev above half its threshold (`network_if_slip.csv`), a loss-of-lock flag, or an MW proxy (the arc's MW more than
+  half a wide-lane cycle, 0.431 m, from the median of its last 10 epochs; the MW detector's own per-epoch statistic is
+  not traced, so the proxy stands in for it).
+
+**The table** (GPS flags of the trigger, `forms.py`, `forms_table.csv`; days 143 to 147 are the E26 baselines
+`_rap_rft_ctl_n<doy>_6`, 6 h, every station; "real, slip epoch": a kept flag of any detector within one epoch of the
+slip itself, the loss-of-lock epoch or the epoch of the largest wide-lane step):
+
+| form | day 146 burst flags kept (of 444) | of the unchanged class (of 218) | of the undecided (of 126) | in real clusters (of 100) | 6 real clusters, first epoch | 6 real clusters, slip epoch | lost, day 144, five high-latitude stations (of 210) | lost, mid latitude, days 144 / 146 (of 2 / 2) | lost, days 143 / 145 / 147 (of 396 / 629 / 923) |
+|---|---|---|---|---|---|---|---|---|---|
+| present | 444 | 218 | 126 | 100 | 6/6 | 6/6 | 0 | 0 / 0 | 0 / 0 / 0 |
+| link, k 3 | 243 | 119 | 74 | 50 | 6/6 | 6/6 | 68 | 1 / 0 | 73 / 185 / 314 |
+| link, k 4 | 220 | 111 | 69 | 40 | 6/6 | 5/6 | 75 | 1 / 0 | 90 / 213 / 374 |
+| link, k 6 | 195 | 101 | 59 | 35 | 6/6 | 5/6 | 100 | 1 / 0 | 128 / 263 / 443 |
+| station, k 3 | 314 | 146 | 99 | 69 | 6/6 | 5/6 | 72 | 0 / 0 | 66 / 152 / 276 |
+| station, k 4 | 269 | 123 | 89 | 57 | 6/6 | 5/6 | 94 | 0 / 0 | 84 / 228 / 396 |
+| station, k 6 | 194 | 89 | 65 | 40 | 6/6 | 5/6 | 118 | 0 / 0 | 122 / 329 / 532 |
+| witness, k 3 | 328 | 149 | 99 | 80 | 6/6 | 6/6 | 65 | 0 / 0 | 62 / 138 / 235 |
+| witness, k 4 | 288 | 127 | 89 | 72 | 6/6 | 6/6 | 81 | 0 / 0 | 80 / 202 / 343 |
+| witness, k 6 | 224 | 98 | 67 | 59 | 6/6 | 6/6 | 104 | 0 / 0 | 113 / 295 / 465 |
+
+**What the table says.** The burst's unchanged flags and day 144's high-latitude flags are one population. Their
+station scale has a median of 0.026 against 0.023 m (10 to 90 %: 0.015 to 0.047 against 0.004 to 0.051), and |r| over
+the station scale has a median of 3.8 against 4.3 (1.6 to 10.2 against 1.4 to 18.5). A bound on the ionosphere's own
+variability therefore removes day 144's high-latitude flags in the same proportion as the burst's: every form that
+cuts the unchanged class by half (k 6) also removes 100 to 118 of day 144's 210, and on days 143, 145 and 147 it
+removes 29 to 58 % of all flags. An activity gate does not change that (only where the station scale exceeds 0.01 to
+0.03 m: day 144 still loses 53 to 104 while the burst's unchanged class keeps 98 to 180 of 218). The mid-latitude group
+has 2 flags on each of days 144 and 146 in 6 h, and no form but the link scale touches them. Card GFB's own count found
+no real slip among day 144's decided clusters, so what the forms remove there is the same kind of flag as the burst's;
+"quiet" day 144 is quiet at mid latitude, not at the five high-latitude stations (3.6 and 8.1 flags per 1,000
+link-epochs in hours 1 and 2 and 3 to 6, against 9.0 on day 146 after the burst).
+
+**The choice, if built: (iii) witness, k 6.** It is the only form that keeps every real cluster at its slip epoch at
+every k (the link and station forms lose SYOG00ATA G26's or CHUR00CAN G24's slip epoch from k 4), it leaves the
+mid-latitude group untouched, and it acts only when a flag is within what the station's own ionosphere makes, and
+even then a second witness keeps it. k 6 is not fixed by the data: it is the smallest of the three values at which the
+unchanged class is cut by half, the number bar g3 sets. The MW proxy's half cycle and IF-TD's half threshold are the
+order's numbers, not fitted.
+
+**Step 5, the user engine (from the code, no build).** The user engine has no geometry-free trigger at 30 s. Its
+detector set (`include/config/GnssConfigTypes.hpp`, `CycleSlipConfig`; `src/core/slip/SlipDetectorRegistry.cpp`) is the
+MW detector on by default plus the receiver's loss-of-lock mask (`estimation.cycle_slip.lli_slip_mask`, the only user
+slip key the E26 bases set); the GRAPHIC detector (code plus phase, ionosphere-free to first order) is off by default;
+the geometry-free detector `GfSlipDetector` is staged, not compiled, and the registry skips it with a warning (its banner:
+at low rates the ionosphere contaminates the geometry-free combination). TurboEdit (`estimation.cycle_slip.turbo_edit`,
+MW plus GF repair, post-processing and real time) is off by default; when on, the GF jump only splits a slip MW already
+flagged, gated on the arc's measured GF noise (`turbo_edit_split_max_sigma`) and a cross-satellite ionosphere gate, and
+falls back to a reset under a disturbed ionosphere. The geometry-free second difference is used by
+`IonoVariabilityMonitor` only to scale the ionosphere's process noise (`estimation.adaptive_iono_process_noise`, off in
+the E26 runs). A high-latitude receiver's 30 s data would therefore not fire a geometry-free trigger in the user engine
+as configured; its slips are seen by MW (blind to (k, k)) and the loss-of-lock flag.
+
+**Bars, registered before any run** (the managing session's order of round 6, verbatim in substance):
+
+- g1: identical when off (2 h simulator and day-145 pair, products and traces).
+- g2: simulator, E26, 6 h, key on: 0 wrong held link-epochs; every slip of the simulator's event legs flagged at the
+  same epoch as with the key off.
+- g3: day 146, hours 1 and 2, the five stations: flags of the unchanged class cut by at least half; each of the 6 real
+  clusters flagged at its first epoch.
+- g4: day 144 and the mid-latitude group on both days: flag counts within 2 of the control.
+- g5: integers free of frames against the control on days 144 and 146: 0 different on links with no removed flag; on
+  links with a removed flag, the integers afterwards equal the control's (any that differ is a missed slip: bar none,
+  each listed).
+- g6: contradicted minutes not above the control on either day; held share of the five stations in hours 1 to 3
+  reported.
+- Users only if g1 to g6 pass: the 34 fixing starts of days 144 and 146, reported against `agu3_re26c0lx` (no bar).
+
+**Prediction from the replay.** Witness, k 6 meets g3 (98 of 218 unchanged flags kept: cut 55 %; 6 of 6 real clusters
+at their first and slip epochs) and fails g4 at the five high-latitude stations on day 144 (104 of 210 flags removed);
+the mid-latitude group stays within 2 (0 removed). Since the replay is exact to 0.4 %, a build would reproduce that
+failure. The build and the runs wait on the managing session's ruling on g4.
