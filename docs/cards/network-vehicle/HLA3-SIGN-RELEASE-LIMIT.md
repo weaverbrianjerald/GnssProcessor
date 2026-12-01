@@ -11,13 +11,15 @@
   at 0.10 no longer reaches it. By the author's word of 2026-12-01 a fraction constant is no candidate: limit 0.00
   alone was graded. It meets b1, b2, b3 and b6 (the 85 starts 3.135 cm against 3.32) and misses b4 (KRGG00ATF G23,
   toward the supported integer) and b5 (-0.56 and -0.53 point on two days). No fraction limit separates needed from
-  unneeded releases; a design in the approved receiver-class form is written, nothing built.
-- **dates in the text:** 2026-12-01 (registration; the order changed by the author's word; results; design)
+  unneeded releases; a design in the approved receiver-class form is written. Armed with no limit in the GPS-only
+  lineage by the author's "Yes, arm it" (`7b65268`); the armed lineage reproduces the limit-0.00 row identically.
+- **dates in the text:** 2026-12-01 (registration; the order changed by the author's word; results; design; armed)
 - **knobs / posture:** `network.ring_fix.sign_release` true with `network.ring_fix.sign_release_min_frac` 0.00 (0.05
   run before the author's word, not a candidate; 0.08 withdrawn unrun), on the GPS-only lineage files of
   `int/2026-12-01` at `cb83433` (`golden_sim_gps_refound`, `golden_field_gps_n143..n147_refound`: no cap,
-  `network.datum_change_mark_scope` clock, `network.closed_loop.datum_change_keep_holds` true); the release is a
-  candidate, not armed.
+  `network.datum_change_mark_scope` clock, `network.closed_loop.datum_change_keep_holds` true). Since `7b65268` the
+  release with limit 0 is armed in the GPS-only lineage (ledger RECOMMEND_ON; documented exception in the GPS +
+  Galileo reference files).
 - **code:** branch `int/2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/int1201`), engine
   `gnss_processor_int1201b.exe` (sha256[:16] e92e4c17e43de89b).
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_gsr_l{05,00}_*`, plants `_rap_gsr_lp<code>_l{10,05,00}_s_6`,
@@ -29,8 +31,9 @@ to 147 only with the decision cap. By the author's word of 2026-12-01 no fractio
 0.00 alone was graded on the no-cap lineage: 0 wrong on the simulator, every plant released no later than at 0.10, 266
 contradicted minutes against 572 with GUAM00GUM G09 released, and the 85 user starts better than the baseline (3.135
 against 3.32 cm); it misses the frame bar on one link and the held-share bar by 0.06 point. Reading 4: no decision
-fraction separates needed from unneeded releases; the sign's own size does. Design for a receiver-class scale written;
-nothing built.
+fraction separates needed from unneeded releases; the sign's own size does. Design for a receiver-class scale written.
+The author armed the release with no limit in the GPS-only lineage ("Yes, arm it"); the armed lineage reproduces the
+limit-0.00 row identically, which is its baseline.
 
 ---
 
@@ -221,3 +224,35 @@ The design (for the managing session's word; nothing built):
   the clean simulator and the five days, and the 50 releases of reading 4 re-read under it (bar: both releases on
   other integers caught, and fewer same-integer releases than the present 29). A build of any of this waits for the
   managing session's word.
+
+## 2026-12-01: armed with no limit in the GPS-only lineage (task A4, the author's word)
+
+The managing session put the question to the author with both missed bars (b4, b5), the 29 of 50 releases that came
+back on the same integers and the two starts that are worse; his answer (2026-12-01): "Yes, arm it". Earlier that
+day, on the fraction limit: "The 0.10 cycle limit is exactly the non-data-driven ad-hoc type of fix I don't like, so
+good choice to leave it off!"
+
+On `int/2026-12-01`, commit `7b65268`. No merge was needed: the release's sources are on the branch (`3159283`, the
+sign release, keys off by default). Ledger: `network.ring_fix.sign_release` RECOMMEND_ON, regime the ring fix, armed
+when on with `network.ring_fix.sign_release_min_frac` 0 (no limit), with the author's words, verified by (this card's
+row `_rap_gsr_l00_*`, the starts `agu3_rgsrl00{x,f}` and the managing session's re-computation: simulator 216,000
+right and 0 wrong; the 85 fixing starts 3.14 cm, 40.5 min, hold share 42.8 % against 3.32 cm, 41.5 min, 39.2 %;
+held share of hours 3 to 6 lower by 0.56 and 0.52 point on days 143 and 147; bars b4 and b5 missed by the letter and
+accepted by him) and to do (card PSF's scaled test replaces the release's opening rule and the fraction parameter is
+removed with it; the GPS + Galileo reference files at their resumption with their own E26 measurement). One ON row
+in the posture table. Manifest: both keys pinned in the two GPS-only entries (the five day files follow); the
+documented exception in `golden_field_refound` and `golden_sim_refound`; the frozen and BeiDou lineages run the ring
+fix off and are outside the regime. Regenerated: the seven GPS-only files change in exactly the two keys, every other
+generated file in its header only (`runs_gps/_tools_gsr/out/a4_lineage_check.txt`). Loader defaults unchanged.
+
+Checks on the resulting tree (it carries the posture rows of the earlier arming and the measure-only trace of
+`56fff3b`): `make_golden_config.py --verify` and `docs_record.py verify` PASS; the FULL Debug suite in six shards,
+5,251 cases in 721 suites, 5,157 passed, 94 skipped, 0 failed (`out/suite_a4/summary.txt`). Release engine
+`gnss_processor_int1201d.exe`, sha256 38fd02c6f8e0e0d4cc6c6396e21e8c7fbcfec34674f99db5f6122e87ed3b583a.
+
+**Identity of the armed lineage** (the regenerated files with nothing set, engine `int1201d`, 6 h, 4 threads, through
+the run gate; `out/a4id_gps2_s_6.txt`, `out/a4id_gps2_n146.txt`): `_rap_gps2_s_6` against `_rap_gsr_l00_s_6` and
+`_rap_gps2_n146` against `_rap_gsr_l00_n146_6` (engine `int1201b`): products, every trace, the run manifest and the
+main log identical; stdout differs in one line, the posture tally (ON tier 26/26 against 23/23: the three rows of the
+pivot-change keys and the release, now ON). **The lineage's baseline from 2026-12-01:** the networks
+`_rap_gsr_l00_{s,n143..n147}_6` and the starts `agu3_rgsrl00{x,f}` (with `_rap_gsr_l00ul_s_{x,f}`).
