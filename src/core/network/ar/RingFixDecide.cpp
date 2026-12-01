@@ -201,7 +201,7 @@ void requestUntiedMoves(NetworkRingFix& rf, const std::string& ck, const std::st
             const auto lt = rf.last_tree_s.find({o.id.station, o.id.sat});
             const double last_tree =
                 lt == rf.last_tree_s.end() ? -std::numeric_limits<double>::infinity() : lt->second;
-            if (!ringFixWindowOk(L->second, o, last_tree, now_s)) continue;
+            if (!ringFixWindowOk(L->second, o, last_tree, now_s, rf.window_s)) continue;
             const RingFixGate g = ringFixGate(o.f1, o.f2, o.q11, o.q12, o.q22, o.lambda1, o.lambda2);
             if (!g.valid || g.sigma_if > kRingFixMaxSigmaCyc) continue;
             cands.push_back({o.id.station, g.n_if - static_cast<double>(g.n1),
@@ -775,13 +775,13 @@ RingFixDecideCascades networkRingFixDecideCascades(NetworkRun& run, const Networ
                 else { CL.streak = 1; CL.streak_n3 = n3; }
                 tr.n3 = n3;
                 tr.have_n3 = true;
-                if (CL.streak >= kRingFixPersistEpochs && rf.cascade_log) {
+                if (CL.streak >= rf.persist_epochs && rf.cascade_log) {
                     // The log mode: the decision is traced at every epoch it stands, never held.
                     ++CC.would_hold;
                     if (have_truth && truth3 != n3) ++CC.would_truth_wrong;
                     tr.state = "would_hold";
                     if (have_truth) tr.audit = truth3 == n3 ? "right" : "WRONG";
-                } else if (CL.streak >= kRingFixPersistEpochs) {
+                } else if (CL.streak >= rf.persist_epochs) {
                     CL.held = true;
                     CL.n3 = n3;
                     CL.n_ref = tr.n_ref;
