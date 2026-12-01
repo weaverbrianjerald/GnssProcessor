@@ -5,14 +5,14 @@
 - **id:** ECA
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered and read 2026-12-01. A shadow-crossing and midnight-turn yaw model for GPS Block IIR and IIF beside the noon-turn model of card NTA, behind one key `processing.enable_eclipse_attitude` (default off, identical when off). With the key on, the eclipse exclusion (`processing.exclude_eclipsing_satellites`) drops only the satellites of a block with no shadow model, read from one table printed at run start. Read on the GPS-only E26 days 143 to 147 against card GOR2 step 19's runs. Built default off and identical off (2 h simulator and day 145; full Debug suite 5,113 passed, 0 failed). On these days (|beta| 5 to 14 deg) the model departs from the nominal yaw for Block IIF only (up to 17.6 deg, 52 mm station-dependent range); with it on, integers equal the nominal-yaw run's, the IIF post-fit rise in the shadow falls by a quarter to two fifths, G27's clock drift across the shadow is unchanged (the clock itself), pooled user settled 3.51 cm (bar met), SCRZ 4 to 9 cm. Per block: IIR-M and IIF not needed on these days, IIIA excluded (no law). The bars that fail by the letter fail as with nominal yaw.
+- **summary:** Pre-registered and read 2026-12-01. A shadow-crossing and midnight-turn yaw model for GPS Block IIR and IIF beside the noon-turn model of card NTA, behind one key `processing.enable_eclipse_attitude` (default off, identical when off). With the key on, the eclipse exclusion (`processing.exclude_eclipsing_satellites`) drops only the satellites of a block with no shadow model, read from one table printed at run start. Read on the GPS-only E26 days 143 to 147 against card GOR2 step 19's runs. Built default off and identical off (2 h simulator and day 145; full Debug suite 5,113 passed, 0 failed). On these days (|beta| 5 to 14 deg) the model departs from the nominal yaw for Block IIF only (up to 17.6 deg, 52 mm station-dependent range); with it on, integers equal the nominal-yaw run's, the IIF post-fit rise in the shadow falls by a quarter to two fifths, G27's clock drift across the shadow is unchanged (the clock itself), pooled user settled 3.51 cm (bar met), SCRZ 4 to 9 cm. Per block: IIR-M and IIF not needed on these days, IIIA excluded (no law). The bars that fail by the letter fail as with nominal yaw. Step 21: sources recorded (Kouba 2009; Montenbruck et al. 2026 for GPS III and the IIF profile); a GPS III smooth-turn law added (inert on the field days, |beta| above 9 deg); a bound per block (IIR kept with any law, IIF needs its law, GPS III within 43 mm even on nominal yaw); on a model-truth simulator fixture nominal yaw holds 436 wrong link-epochs at IIF beta -1 deg and the model 0; the E26 row with every block on its law: pooled settled 3.31 cm and epochs with a hold 39.7 % meet their bars, minutes to 10 cm 41.8 (bar 41.5) and the hold check (33 flags) and day 143's contradicted rate fail by the letter, each also failing with nominal yaw.
 - **dates in the text:** 2026-12-01
 - **knobs / posture:** new `processing.enable_eclipse_attitude` (ledger UNVALIDATED); no lineage change, nothing armed.
 - **code:** branch `ref/eclipse-attitude-2026-12-01` (from `ref/gps-only-lineage-2026-11-30` at df00ef1), worktree `D:/GnssProcessorSupport/worktrees/gps_yaw`.
-- **run dirs:** `D:/GnssProcessorSupport/runs_gps/` (`_rap_eca1_n<doy>`, `_rap_agu3_reca1l{x,f}_<doy>_<site>`, `_rap_eca_id_*`, `_rap_eca_on_n145_2`); tools and readings in `runs_gps/_tools/yaw/`.
+- **run dirs:** `D:/GnssProcessorSupport/runs_gps/` (`_rap_eca1_n<doy>`, `_rap_agu3_reca1l{x,f}_<doy>_<site>`, `_rap_eca_id_*`, `_rap_eca_on_n145_2`; step 21: `_rap_eca2_n<doy>`, `_rap_agu3_reca2l{x,f}_<doy>_<site>`, `_rap_eca_t_{exc,nom,mod}`, `_rap_eca_tu_*`; fixture `D:/GnssProcessorSupport/fixtures/simnet60_eca_6h40`); tools and readings in `runs_gps/_tools/yaw/`.
 - **source:** the managing session's order of 2026-12-01 04:55 (step 20), after card GOR2 step 19 left the IIF verdict undecided.
 
-**Outcome.** The shadow-crossing and midnight-turn yaw for GPS Block IIR and IIF is built behind one key, default off and identical off. On 2026 days 143 to 147 the sun angle stays between 5 and 14 degrees, so only the Block IIF satellites depart from the nominal yaw. With the model on, the network holds the same integers as with nominal yaw, the IIF residual rise in the shadow shrinks, and the users that see IIF satellites low or near the zenith match or improve. G27's clock drift through the shadow does not change, which points to the clock itself. The exclusion is not needed for IIR-M or IIF on these days; IIIA keeps it.
+**Outcome.** Yaw laws for GPS Block IIR, IIF and GPS III through the shadow and the noon and midnight turns are built behind one key, default off and identical off. Block IIR needs no law (any yaw error stays below 14 mm between stations); IIF needs its law; GPS III stays below half a narrow-lane cycle even on nominal yaw. On a simulator whose truth flies the laws, nominal yaw holds a wrong IIF integer and the model none. On the 2026 days, where the sun angle stays above 5 degrees, the model matches nominal yaw on integers and users and leaves SCRZ at 4 to 9 cm.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -359,3 +359,140 @@ Three columns: exclusion on, nominal yaw without exclusion, model without exclus
 - the 85 starts pooled (median and mean), and per day;
 - the SCRZ rows;
 - per block, the lowest sun angle at which the model has been read on data.
+
+### 6.6 Results (2026-12-01)
+
+Tools and outputs:
+- `runs_gps/_tools/yaw/`: `s21_make.py`, `driver_s21a.py`, `driver_s21t.py`, `driver_eca2.py`, `bounds.py`, `windup_g08.py`, `owner_table.py`, `beta_days.py`.
+- The step-19 graders run with `S19_OFF` = `eca2` or `eca_t` (and `S19_CTL` for the simulator).
+- Readings in `_tools/out/`: `step19_eca2_n<doy>.txt`, `step19_eca_t_{nom,mod}.txt`, `eca_owner_table.txt`, `eca_windup_g08_147.csv`, `eca2l/`, `ecl0l5/`.
+
+**Build and checks.**
+- **Engines:** `gnss_processor_eca1201c.exe` (sha256[:16] 8b608bba9f361219) and `gnss_simulator_eca1201c.exe`, from the branch with the GPS III law, the `Antenna::satelliteTurnLaw` accessor, `GnssConfig::setAttitudeLaws` and the simulator recipe key.
+- **Unit cases:** 12 of 12 in `tests/test_eclipse_attitude.cpp`, three of them new for GPS III:
+  - hand values from an independent copy of the paper's equations;
+  - nominal on the region's edge and outside it, and at |beta| at or above 5.8 deg;
+  - symmetric about midnight, equal at noon and midnight, with peak rates of 0.082 to 0.083 deg/s at beta 0.4, 3.3 and 5.7 deg.
+
+  The attitude, wind-up and noon-turn suites: 81 of 81 pass.
+- **Simulator self-test:** 99 of 99.
+- **Full Debug suite:** 5,210 cases, 5,116 passed, 94 skipped, 0 failed.
+- **m1 PASS.** Key absent, against gps1201, on the 2 h simulator arm and the 2 h day-145 arm: products (45,438 and 53,639 lines) and every trace identical; stdout differs only in the toggle line.
+- **Data links for the fixture.** The simulator reads its products under its compiled project root, here the worktree. For the generation only, `data/2024-129` and `data/static/atx` of the worktree were junctions to `C:/GnssProcessor/data`. They were removed with `rmdir` afterwards (links only, the targets checked in place).
+
+**GPS III row.** The law equals the nominal yaw on these field days. G23's sun angle at mid-span is -11.41, -12.00, -12.59, -13.18 and -13.76 deg on days 143 to 147, beyond the law's 5.8 deg. No GPS III satellite enters the turn region in hours 0 to 6 of these days: G21 has the smallest |beta|, 9.1 to 11.4 deg. The eca2 networks are byte-identical in products to the eca1 networks of section 5 on all five days.
+
+**Bound per block that needs no yaw law** (`bounds.py`; ATX entries valid on 2026-05-25; eta_max = 13.40 deg for a station above 15 deg). Each cell is per station / between two stations, in mm:
+
+| Block | Satellites | Horizontal offset (mm) | 180 deg | 30 deg | 10 deg | Closing line |
+|---|---|---|---|---|---|---|
+| IIR-M | 7 | 3 to 12 | 5.5 / 10.9 | 1.4 / 2.8 | 0.5 / 1.0 | kept with any law |
+| IIR-B | 2 | 2 to 9 | 4.0 / 8.0 | 1.0 / 2.1 | 0.3 / 0.7 | kept with any law |
+| IIR-A | 2 | 5 to 14 | 6.7 / 13.3 | 1.7 / 3.4 | 0.6 / 1.2 | kept with any law |
+| IIIA | 10 | 61 to 72 | 33.4 / 66.8 | 8.6 / 17.3 | 2.9 / 5.8 | a law within about 50 deg is enough (see below) |
+| IIF | 11 | 394 | 182.6 / 365.2 | 47.3 / 94.5 | 15.9 / 31.8 | needs the law right |
+
+How the closing lines are decided:
+- **IIR (every variant):** stays below 30 mm between stations at any yaw error.
+- **GPS III:** the largest gap between the law and the nominal yaw is 79 deg at beta 0.05, 60 deg at 0.4, 44 deg at 1.0, 27 deg at 2.0, 14 deg at 3.3 and 3 deg at 5.0. That makes 43, 34, 25, 16, 8 and 2 mm between stations. So even the nominal yaw stays below half a narrow-lane cycle at every beta, and below the 30 mm monitor above about |beta| 0.7 deg.
+- **IIF:** a 10 deg error already reaches 32 mm between stations.
+
+**The common part, measured** (G08 on day 147, model against nominal yaw, `windup_g08.py`).
+- **Predicted:** the wind-up change reaches 9.3 mm on L1, 11.9 mm on L2 and 5.2 mm in the ionosphere-free combination, common to the stations.
+- **Measured:**
+  - The mean slant ionosphere of G08 changes by up to 8.2 mm, following the yaw difference (correlation -0.99), and returns to within 0.1 mm outside the shadow.
+  - Its clock moves by at most 1.0 mm (correlation -0.59).
+  - Its phase biases move by at most 0.4 mm (L1C) and 0.5 mm (L2W).
+
+The network carries the common wind-up change mostly in the per-link slant ionosphere, not in the satellite clock. The station-mean antenna-offset change (up to 6.8 mm on this span, step 4) overlaps it and is not separated here.
+
+**Model-truth simulator fixture** (`D:/GnssProcessorSupport/fixtures/simnet60_eca_6h40`, recipe `simnet60_eca_6h40_recipe.json`, generation log beside it).
+- **Recipe:** `config/sim/simnet60_quiet_col_24h.json` with `trajectory.n_epochs` 800 (00:00:30 to 06:40:00 of 2024 day 129) and `corrections.eclipse_attitude` true. 61 stations, exit 0.
+- **Sun angles of its shadow satellites at mid-span:**
+  - G25 (IIF) -0.97 deg and G26 (IIF) +2.21 deg;
+  - G01 (IIR-M) -2.44 deg (above the IIR turn limit of 2.39 deg, so no midnight turn);
+  - G12 (IIR-M) -4.99 deg; G16 (IIR-A) -5.57 deg; G20 (IIR-A) +13.84 deg.
+- **GPS III:** G14 flies the smooth turn at its noon, 03:48 to 04:47 at beta -2.64 deg (not in the shadow).
+- **Arms:** the simulator reference file with the fixture paths replaced (62 paths each, `s21_make.py`):
+
+| Arm | Truth audit (held link-epochs) | Shadow satellites' holds through the shadow | E26 simulator start, fixing / never fixing (cm, min 60 to 180) |
+|---|---|---|---|
+| exclusion on, nominal yaw (`_rap_eca_t_exc`) | 216,001 right, 0 wrong | dropped at entry (the exclusion) | 6.37 / 6.57 |
+| no exclusion, nominal yaw (`_rap_eca_t_nom`) | 223,837 right, **436 wrong**, 1 wrong decision | G25 released inside the shadow at S09000SIM (02:50) and S16000SIM (02:48); the wrong integer is S48000SIM G25, decided in the shadow at 02:53 and held to 06:30 | 2.23 / 3.09 |
+| no exclusion, model on (`_rap_eca_t_mod`) | 224,782 right, 0 wrong, 0 wrong decisions | every hold kept until the satellite leaves the station's view; after exit, integers equal to those before entry (0 off a common shift) | 2.14 / 3.40 |
+
+- **m2 PASS:** 0 wrong held link-epochs with the model, and every shadow satellite's links keep their integers through the shadow.
+- **Integers:** with the model, e1 to e4 against the exclusion-on arm all pass, and G14's smooth noon turn holds with 0 wrong. With nominal yaw, e3 fails (+16.6, +23.0, -121.8, -16.9 mm).
+- **What the fixture shows.** When the truth flies the laws, a nominal-yaw network holds a wrong IIF integer at beta -1 deg, and the model does not. It also shows that the truth path and the model use one law: the model arm on this fixture repeats card GOR2 step 19's exclusion-off arm on the nominal fixture (the same 224,782 held link-epochs and the same e3 and e4 values). That is consistency, not validity: the fixture's truth is the law itself.
+- **A low sun-angle fixture from what is on disk:**
+  - 2024 day 129 already is one for IIF (G25 -0.97, G26 +2.21 deg).
+  - 2026 days 307 to 320 hold CODE rapid SP3, CLK, BIA and ERP and a broadcast file, with G03 and G10 (IIF) at +2.0 and +2.1 deg and G21 and G23 (GPS III) at +1.5 and +3.5 deg crossing the shadow on day 307. Those days have no GIM and no station observations on disk, so a fixture there needs another ionosphere background than the recipe's `gim`, and no field check is possible.
+  - 2023 days 320 to 322 hold SP3 and CLK only (G25 +1.3, G26 -1.6, G14 +3.1 deg).
+
+**The E26 row, every block on its law, no exclusion** (`_rap_eca2_n<doy>`, 85 + 85 starts `_rap_agu3_reca2l{x,f}_<doy>_<site>`; every run exit 0, every network 720 of 720 epochs). Against the control (exclusion on):
+
+| Day | m3 non-shadow frames | m4 contradicted per 1,000 held (model / control, ratio) | e2 by the letter | m5 held share h3 to h6 (model / control) |
+|---|---|---|---|---|
+| 143 | PASS: only STHL00GBR G32 (55 epochs), the frame artifact of card GOR2 step 19 (raw integers equal; 0 DIFFERENT without the shadow satellites) | **FAIL** 3.378 / 3.158, 1.070 | FAIL 594.0 / 551.5 | PASS 87.80 / 87.18 |
+| 144 | PASS | PASS 2.546 / 2.694, 0.945 | PASS | PASS 87.96 / 87.59 |
+| 145 | PASS | PASS 2.369 / 2.362, 1.003 | FAIL 424.0 / 421.0 | PASS 86.96 / 86.55 |
+| 146 | PASS | PASS 7.466 / 7.491, 0.997 | PASS | PASS 86.54 / 86.13 |
+| 147 | PASS | PASS 4.098 / 4.798, 0.854 | PASS | PASS 87.23 / 86.97 |
+
+m4's one failure is day 143: two holds with the same integers in both runs cross card HLA's threshold (LCK400IND G25, largest |z| 5.4 in both runs, fires in this run only; CPVG00CPV G24 fires 14 minutes earlier).
+
+**m6, the 85 fixing starts against `agu3_re26c0lx`:**
+
+| Quantity | Bar | Result |
+|---|---|---|
+| Pooled settled | at most 3.32 cm | 3.31 cm, **PASS** |
+| Minutes to 10 cm | at most 41.5 | 41.8 (84 starts reach it, 82 at baseline), **FAIL** by the letter |
+| Epochs with a hold | at least 39.2 % | 39.7 %, **PASS** |
+| Hold-check flags | at most 29 | 33, **FAIL** by the letter |
+
+- **Minutes to 10 cm, paired on the 82 starts reaching it in both sets:** 41.5 → 41.75 min, 12 sooner, 7 later. The largest delays are QUIN on day 143 (11.0 → 54.5) and ASCG on day 147 (39.5 → 71.5). The two extra starts that reach it are SCRZ on days 146 and 147 (41.5 and 74.5 min).
+- **Starts worse by more than 0.3 cm, with cause:**
+
+  | Start | Settled, baseline → model | Epochs with a hold | Nominal yaw | Cause |
+  |---|---|---|---|---|
+  | ASCG day 145 | 5.05 → 5.43 cm | 19.7 → 6.4 % | 5.16 cm | holds lost |
+  | ASCG day 146 | 3.26 → 3.62 cm | 22.2 → 6.4 % | 3.96 cm | holds lost |
+  | BADG day 146 | 3.98 → 4.79 cm | 33.1 → 5.3 % | 4.78 cm | holds lost; sees no shadow satellite |
+  | WUH2 day 146 | 11.29 → 15.04 cm | 16.7 % unchanged | 15.04 cm | sees no shadow satellite |
+
+  The three losses of holds are equal or close to those of nominal yaw, so they come from turning the exclusion off, not from the law. The user session reads them as decision flips (card ECU, the managing session's note). BADG and WUH2 see no shadow satellite: their change comes from the network's solution moving once the shadow satellites enter it.
+- **The flags:**
+  - Day 146, POHN00FSM: 28 flags against 29, the same pair (G20 - G06).
+  - Day 144, ASCG: 5 new epochs on G24 - G32, narrow lane -1, hour 5. Neither satellite is a shadow satellite.
+  - Position evidence for the 5 new flags: the start's settled error improves from 5.73 to 3.15 cm and its error in the shadow windows from 7.82 to 4.29 cm, so the position gives no sign of a wrong hold. Flagged, not judged.
+
+**The owner's table** (`owner_table.py`, `out/eca_owner_table.txt`):
+
+| Quantity | Exclusion on | Nominal yaw, no exclusion | Model, no exclusion |
+|---|---|---|---|
+| Simulator truth, model-truth fixture | 216,001 right, 0 wrong | 223,837 right, **436 wrong** | 224,782 right, 0 wrong |
+| Held share h3 to h6, days 143 to 147 (%) | 87.18, 87.59, 86.55, 86.13, 86.97 | 87.81, 87.96, 86.93, 86.49, 87.23 | 87.80, 87.96, 86.96, 86.54, 87.23 |
+| Contradicted per 1,000 held, non-shadow, days 143 to 147 | 3.16, 2.69, 2.36, 7.49, 4.80 | 3.38, 2.55, 2.37, 7.47, 4.09 | 3.38, 2.55, 2.37, 7.47, 4.10 |
+| 85 fixing starts, settled median / mean (cm) | 3.32 / 5.45 | 3.17 / 4.35 | 3.31 / 4.39 |
+| 85 never-fixing starts, median / mean (cm) | 3.44 / 5.70 | 3.45 / 4.66 | 3.46 / 4.66 |
+| Minutes to 10 cm (reached) | 41.5 (82) | 41.8 (84) | 41.8 (84) |
+| Epochs with a hold (median %) | 39.2 | 42.8 | 39.7 |
+| Hold check, held / flagged | 53,023 / 29 | 55,381 / 33 | 53,769 / 33 |
+| Day 143, median / mean (cm) | 2.59 / 3.64 | 2.57 / 3.29 | 2.61 / 3.55 |
+| Day 144 | 2.40 / 5.16 | 2.40 / 4.18 | 2.38 / 4.18 |
+| Day 145 | 2.94 / 4.90 | 2.95 / 4.57 | 2.96 / 4.59 |
+| Day 146 | 4.17 / 7.17 | 4.78 / 5.56 | 4.79 / 5.55 |
+| Day 147 | 3.35 / 6.37 | 3.35 / 4.16 | 3.31 / 4.10 |
+| SCRZ day 143: settled (cm), to 10 cm (min) | 5.54, 73.5 | 2.57, 71.0 | 5.08, 71.0 |
+| SCRZ day 144 | 22.63, 162.0 | 8.59, 131.0 | 8.63, 131.0 |
+| SCRZ day 145 | 14.42, 157.5 | 8.88, 127.0 | 8.77, 119.0 |
+| SCRZ day 146 | 37.29, not reached | 5.21, 41.5 | 5.08, 41.5 |
+| SCRZ day 147 | 42.54, not reached | 4.26, 74.5 | 3.76, 74.5 |
+
+Held shares are the mean of the four hourly shares. The nominal-yaw column is the step-19 runs, graded again here for m4 and m5 (`_rap_ecl0_n<doy>`); its starts on days 143 and 145 were completed here (`_rap_agu3_recl0l{x,f}_14{3,5}_<site>`, engine gps1201).
+
+**Lowest sun angle at which the model has been read on data, per block:**
+- **IIF:** field 5.25 deg (G08, day 147); simulator 0.97 deg (G25, model-truth fixture: consistency only).
+- **IIR-M:** field 10.75 deg (G29), where the law equals the nominal; simulator 2.44 deg (G01, no turn) and 4.99 deg (G12). No IIR midnight turn has been flown on data.
+- **IIR-A:** simulator 5.57 deg (G16).
+- **GPS III:** field none active (G23 at 11.4 deg, where the law equals the nominal); simulator 2.64 deg (G14's noon turn, consistency only).
