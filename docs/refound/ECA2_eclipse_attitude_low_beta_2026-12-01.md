@@ -205,3 +205,73 @@ Outside the shadow: 1.1 to 1.4 mm. Holds through the turns:
   ASCG on day 155: 2.00 (c), 7.37 (m), 2.04 cm (cut). SCRZ on day 153: 9.43, 6.08, 4.20 cm. DAV1 and KOKB on day 155 return to the control's values (5.43, 3.70 cm).
 
 With the cut at 0.65 deg, the low-sun-angle failures of k2 and k3 leave the network: the satellite at |beta| below 0.65 deg is not used in its shadow. What the law gains at 0.65 deg and above stays. Arming the cut is the managing session's decision.
+
+## 5. The Block IIF turn at a small sun angle: the published sources and a proposed correction (2026-12-01; reading only, nothing built)
+
+**Order.** The managing session, after deciding the arming (the model in the GPS-only field files with the IIF cut at 0.65 deg; the simulator file unarmed by a documented exception). Public pages only. The fetch tool kept the three PDFs read here in this session's tool-results folder; nothing was placed on D: or in the repository.
+
+### 5.1 What the sources say
+
+- **Kuang, Desai, Sibois, IGS Workshop 2016, poster PS13** ("Observed features of GPS Block IIF satellites yaw attitude and corresponding modeling", `files.igs.org/pub/resource/pubs/workshop/2016/W2016 - PS0204 - Kuang.pdf`; the workshop form of their GPS Solutions 21(2) 739-745 paper):
+  - **The measurement:** JPL's routine reverse precise point positioning monitors the actual yaw. Over one year and 8 IIF satellites, the modelled and the estimated yaw differ in the turn's direction near zero beta.
+  - **Midnight turn model:** the yaw runs linearly in time between its values at shadow entry and exit, spread over the entire crossing (the law of card ECA section 2.2).
+  - **Noon turn model:** the maximum-rate ramp, with the sign taken from beta (Bar-Sever 1996) or from the nominal yaw rate (Kouba 2009).
+  - **Observed feature 1:** the IIF noon turns reverse direction when beta is between -0.7 and 0 deg.
+  - **Observed feature 2:** midnight turns "always take the direction as if completing less than 180 degree" of total yaw.
+  - **Corrections:** a beta bias of 0.7 deg in the noon-turn direction decision, and a short-route constraint (less than 180 deg) in the midnight-turn direction decision. Without a yaw bias, the two noon-turn sign rules are equivalent.
+  - **Yaw bias:** a -0.5 deg yaw bias for Block IIF "only explains 0.5 deg of beta shift" against the 0.7 deg observed.
+  - **Their suggestion:** small errors in the orbit angle or in the shadow boundary can flip the binary direction decision, and post-processed attitude helps.
+- **Sibois and Sibthorpe, IGS Workshop 2018, poster PS03-07** (`files.igs.org/pub/resource/pubs/workshop/2018/IGSWS-2018-PS03-07.pdf`):
+  - **Reanalysis:** 15.5 years of yaw by reverse kinematic positioning, 12 IIF satellites. Block IIR cannot be measured this way: its offset is negligible.
+  - **The IIF manoeuvre:** IIF satellites yaw at a constant rate from shadow entry, fast enough to reach the nominal yaw at shadow exit, not necessarily at the maximum rate.
+  - **Wrong turns of the JPL model** (with Kuang's corrections), out of 4,094 IIF satellite-days: noon 27 (0.7 %), midnight 7 (0.2 %).
+  - **Where they fall:** the midnight wrong turns form "a clear and very localized line at beta = 0" deg.
+  - **Open points named:** an S-shaped pattern around orbit midnight for negative yaw angles, and the matching of the beta measured on board with the beta computed on the ground.
+- **Montenbruck et al. (2026)**, Advances in Space Research 77(4) 4901-4908 (open access, `elib.dlr.de/222110/1/ASR_264901_Montenbruck_GPS3Att.pdf`), sections 1 and 2:
+  - Constant-rate GPS IIF midnight turns use a slew rate adjusted to the shadow transit (citing Kuang et al. 2017).
+  - The wind-up difference of two yaw models enters the estimated satellite clock as lambda_IF Delta psi / (2 pi), lambda_IF about 0.107 m. The mean line-of-sight projection of the horizontal offset vanishes for a homogeneous network (their equations 8 to 10).
+- **Not read:**
+  - Kuang et al. (2017) itself (the Springer page is not open access; the 2016 poster carries its findings);
+  - Dilssner (2010), Inside GNSS (not found as a public page);
+  - Kouba's later eclipse-model notes (the `eclips` routine updates; no public description of an IIF yaw bias found).
+
+  The managing session's "-0.5 deg on-board beta bias" for IIF appears in a citing paper found by search (Reitu et al.), not read.
+
+### 5.2 Against days 153 to 155
+
+Card ECA2 section 3: the model's IIF crossings leave the 95th percentile at beta -0.19 deg (G08, day 153) and -0.13 deg (G27, day 155). They stay inside at +0.65 and +1.49 deg (G08) and, by the median, at -0.97 and -1.81 deg (G27), where about 20 % of the turn's epochs lie above the percentile.
+
+The published behaviour predicts both the band and the sign:
+- **The band.** If the satellite takes its turn direction from beta + 0.7 deg, as Kuang et al. measured at noon, then for beta in (-0.7, 0) it flies the turn of a positive beta. That is the other side of the yaw circle: through -90 deg at midnight instead of +90 deg. Both failing crossings lie in that band; every crossing outside it, on either side, stays inside the percentile by the median.
+- **The asymmetry.** The band is one-sided, which matches "the negative-angle crossings worse than the positive ones". No crossing with beta in (0, 0.65) deg occurred on these days, so the positive side of zero is untested below 0.65 deg.
+- **The midnight short route.** It does not decide inside the band. In the law of card ECA, the entry and exit values at a given beta always span less than 180 deg. With the satellite's entry yaw on the other side of the circle (the biased sign) and its exit on the true side, the two routes are equally long (exactly 180 deg for symmetric entry and exit). So the direction comes from the biased sign of beta, not from the short route.
+- **The 20 % at -0.97 and -1.81 deg.** The bias does not explain these (outside the band). Candidates are the shadow edges (the cylinder against the real umbra and penumbra) and the S-shaped pattern Sibois and Sibthorpe name. Open.
+- **The cut.** The data-taken cut at |beta| < 0.65 deg covers the band on the negative side (where the failures are) and removes good IIF crossings on the positive side (0 to 0.65 deg), where the published behaviour expects none. A corrected law removes the need for the cut inside (-0.7, 0) and keeps the positive side.
+
+### 5.3 The proposed correction (not built; for the managing session's word)
+
+**The IIF shadow crossing with the turn direction from beta + b, b = +0.7 deg** (Kuang et al. 2016/2017).
+- With s = sign(beta + b) and tb = max(|tan beta|, 1e-9), for |mu| < mu_e:
+
+  psi(mu) = psi_s(-mu_e) + [psi_s(mu_e) - psi_s(-mu_e)] (mu + mu_e) / (2 mu_e),  psi_s(m) = atan2(-s tb, sin m).
+- **Where it differs.** For beta outside (-b, 0), s = sign(beta) and the law is the present one, bit for bit. Inside the band, the crossing runs on the positive-beta side.
+- **The edges.** The yaw then steps by at most 2 atan(tb / sin mu_e) at entry and at exit against the true nominal: 1.6 deg at beta -0.19 deg, 5.8 deg at -0.7 deg. A satellite reacquiring the Sun closes that within seconds at 0.11 deg/s, and the accumulated wind-up follows a step of that size within one epoch.
+- **The IIF noon turn, same bias.** The direction of the maximum-rate ramp of `SatAttitude::noonTurnYaw` for a Block IIF law takes s = sign(beta + b) in place of sign(beta) (Kuang et al.'s noon correction). The Block IIR laws are unchanged.
+- **Key.** `processing.eclipse_iif_beta_bias_deg` (default 0 = the present law; 0.7 to arm), a parameter of the eclipse key, so it is identical off. The cut of section 4 stays separate and off for this test.
+
+**Unit cases.**
+1. For beta in (-0.7, 0) deg (-0.13, -0.19, -0.5): the crossing passes -90 deg at midnight, as for beta > 0; its rate equals the present law's at |beta|.
+2. For beta <= -0.7 and beta >= 0 (-0.97, -1.81, 0, +0.65, +1.49): bit-identical to the present law.
+3. The steps at entry and exit against the true nominal are at most 2 atan(tb / sin mu_e).
+4. The IIF noon turn for beta in (-0.7, 0) turns in the direction of beta > 0; outside the band it is unchanged; the IIR noon and midnight turns are unchanged for every beta.
+5. With b = 0 every case equals the present law.
+
+**Test** (the cut off), with the bars of card ECA2 section 8.4 of card ECA:
+- (m') = (m) with the bias at 0.7 deg, on days 153 and 155: k2 for G08 (-0.19 deg) and G27 (-0.13 deg), by the turn's median and read literally; k3 within 5 % of the control on both days; k1, k4, k5 against the control.
+- **Identity:** day 154 (no IIF crossing in the band) byte-identical in products to `_rap_ecm_n154`; one E26 day (no IIF crossing below 5 deg) byte-identical to `_rap_eca2_n<doy>`; the model-truth simulator fixture (G25 at -0.97, G26 at +2.21 deg, outside the band) unchanged.
+- **If k2 passes in the band:** the cut can stay off or narrow to what remains (the 20 % at -0.97 and -1.81 deg is the next question).
+- **If k2 still fails:** the cut stays, made one-sided (-0.7, 0) if the positive side keeps passing.
+
+### 5.4 The orbit and clock files of days 152 and 156
+
+The network window of step 22 runs 00:00 to 06:00. Without day 152's orbit and clock files, only its first epochs interpolate the orbit off-centre (the network's ignition hour). Day 156 is never reached. The users' hours (03:00 to 06:00) and every IIF crossing (03:54 to 05:51) lie hours from a day edge, so no graded reading of step 22 would change, except through network state carried from its first half hour. A rerun with the two files would show that in one network run per day.
