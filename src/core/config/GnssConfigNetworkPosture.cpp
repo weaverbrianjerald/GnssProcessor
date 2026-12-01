@@ -849,6 +849,14 @@ namespace GnssProcessor {
               "a held link whose narrow-lane post-fit sign departs from its band's other links is released, on "
               "every hold (2026 days 143 to 147: contradicted minutes 266 against 661, the 85 starts 3.14 against "
               "3.32 cm; simulator 0 wrong)" },
+            // (armed 2026-12-01 in the GPS-only lineage under the standing arm rule; the GPS + Galileo reference
+            // files at their resumption) The MW and IF-TD slip detectors on every station with arcs that are not
+            // gauge-pinned, the clock-datum station included.  Regime: the eq34 chain.
+            { network_phase_datum_eq34_,
+              network_cycle_slip_unpinned_station_detectors_,
+              Tier::ON, false, "network.cycle_slip.unpinned_station_detectors",
+              "the clock-datum station has the MW and IF-TD slip detectors under the chain (simulator ladder "
+              "slips at S30000SIM and the 16.35 m step at MBAR00UGA on 2026 day 147 flagged)" },
             { nc.closed_loop.enable && nc.closed_loop.consume_network_products &&
                   !nc.closed_loop.consume_network_clock && n_sta <= 100,
               network_emit_combined_sigma_ && nc.closed_loop.consume_combined_sigma,

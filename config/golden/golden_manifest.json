@@ -541,6 +541,7 @@
    },
    "unset": [],
    "exceptions": {
+    "network.cycle_slip.unpinned_station_detectors": "THE GPS-ONLY LINEAGE FIRST (2026-12-01): armed there under the author's standing arm rule with its base row; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with their own E26 measurement.",
     "processing.enable_eclipse_attitude": "THE AUTHOR'S WORD (2026-12-01): 'Very good decision on the satellite yaw/eclipse model. Default on!' Armed in the GPS-only field files on that day; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with the Galileo laws (card ECA section 7.2) and their own E26 measurement.",
     "network.ring_fix.sign_release": "THE AUTHOR'S WORD (2026-12-01): 'Yes, arm it' (the sign release with no limit, card HLA3). Armed in the GPS-only lineage on that day; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with their own E26 measurement (their present baseline rests on 2024 days, which the author has ruled out).",
     "network.datum_change_mark_scope": "THE AUTHOR'S WORD (2026-12-01): 'Nice catch on the handover bug. We should enable the fix as default on.' Armed in the GPS-only lineage (the base of all current work) on that day; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, in one step with their new E26 baseline (their present baseline rests on 2024 days, which the author has ruled out). Card DHH.",
@@ -734,6 +735,7 @@
    },
    "unset": [],
    "exceptions": {
+    "network.cycle_slip.unpinned_station_detectors": "THE GPS-ONLY LINEAGE FIRST (2026-12-01): armed there under the author's standing arm rule with its base row; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with their own E26 measurement.",
     "processing.enable_eclipse_attitude": "THE AUTHOR'S WORD (2026-12-01): 'Very good decision on the satellite yaw/eclipse model. Default on!' Armed in the GPS-only field files on that day; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with the Galileo laws (card ECA section 7.2) and their own E26 measurement.",
     "network.ring_fix.sign_release": "THE AUTHOR'S WORD (2026-12-01): 'Yes, arm it' (the sign release with no limit, card HLA3). Armed in the GPS-only lineage on that day; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with their own E26 measurement (their present baseline rests on 2024 days, which the author has ruled out).",
     "network.datum_change_mark_scope": "THE AUTHOR'S WORD (2026-12-01): 'Nice catch on the handover bug. We should enable the fix as default on.' Armed in the GPS-only lineage (the base of all current work) on that day; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, in one step with their new E26 baseline (their present baseline rests on 2024 days, which the author has ruled out). Card DHH.",
@@ -781,6 +783,7 @@
     "network.closed_loop.datum_change_keep_holds": true,
     "network.ring_fix.sign_release": true,
     "network.ring_fix.sign_release_min_frac": 0,
+    "network.cycle_slip.unpinned_station_detectors": true,
     "processing.enable_eclipse_attitude": true,
     "processing.eclipse_iif_exclude_below_deg": 0.65
    },
@@ -803,7 +806,8 @@
     "network.datum_change_mark_scope": "clock",
     "network.closed_loop.datum_change_keep_holds": true,
     "network.ring_fix.sign_release": true,
-    "network.ring_fix.sign_release_min_frac": 0
+    "network.ring_fix.sign_release_min_frac": 0,
+    "network.cycle_slip.unpinned_station_detectors": true
    },
    "unset": [],
    "exceptions": {
