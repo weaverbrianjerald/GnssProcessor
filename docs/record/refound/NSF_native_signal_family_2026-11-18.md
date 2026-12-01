@@ -4,11 +4,11 @@
 
 - **id:** NSF
 - **topic:** network-vehicle
-- **status:** open
+- **status:** superseded
 - **summary:** A design memo, with nothing built, for the native build of the Galileo phase family (members keep their own signal names, one satellite phase bias and one satellite code bias per band) and, behind its own key, a modelled code term per (satellite, receiver make). The term is proposed as one ionosphere-free code column per (satellite, make), Trimble first, separable through receivers that carry no member column (the reference group); a toy rank computation finds no free direction with one zero-sum per class while a reference receiver sees each satellite, and the rank check on the real datum rows is owed. Order, scope, datum form, noise and the user side are left to the author.
 - **source:** plan package 10 (a design memo: the native signal family and the member code term); network code read at commit 7fb0737 of branch `chain/audit` (the draft read 03dfcbc; the cited files are unchanged at 7fb0737 except RingFix, the emitter and the snapshot fingerprint, whose cited lines still hold), user-engine code and ledger at main 5ddc422; [CHA](CHA_chain_audit_2026-11-18.md) parts 2 and 3; NRF parts 14, 16 and 18 (sections 107.8, 112.5 to 112.7, 123). Written by an agent team in the night of 2026-11-18 and checked against the code by an independent agent; the corrections are the last section.
 
-**Outcome.** The adopted single Galileo network renames combined-mode signals at the intake, so the member arcs never exist. The native build keeps them under their own names in one family per band and repeats the identity's records on the stream; it is graded against the adopted form, not diffed. The member bias is proposed to be carried as one ionosphere-free code column per (satellite, receiver make), Trimble first, separable only through receivers without a member column in view of the same satellite. Its datum and noise must not repeat the stiff, wrong column of NRF 112.6, so a column-motion trace is a bar. Order and scope are the author's decisions.
+**Outcome.** Superseded 2026-12-01 by card [CAS](../../refound/CAS_chain_audit_set_2026-12-01.md) (the chain and ring-fix audit set, consolidated). The adopted single Galileo network renames combined-mode signals at the intake, so the member arcs never exist. The native build keeps them under their own names in one family per band and repeats the identity's records on the stream; it is graded against the adopted form, not diffed. The member bias is proposed to be carried as one ionosphere-free code column per (satellite, receiver make), Trimble first, separable only through receivers without a member column in view of the same satellite. Its datum and noise must not repeat the stiff, wrong column of NRF 112.6, so a column-motion trace is a bar. Order and scope are the author's decisions.
 
 Read at commit 03dfcbc (worktree D:/GnssProcessorSupport/worktrees/chain). Every path:line below is at 03dfcbc unless stated otherwise. This memo merges a first-stage state-of-play, a first-stage design and an independent review of that design; where the review refuted the design, the design is changed here and the disagreement is stated in section 8.
 
@@ -237,3 +237,7 @@ At 7fb0737 against the draft's 03dfcbc (content unchanged):
 ### Left unconfirmed
 
 NRF 112.4 and 112.5 (that a per-mode column spans the rejected codes-apart form); NRF 109.1 point 6 (part15 line 51, the 0.07 cycle user residual); the ledger paragraph of section 123; the real B^s datum rows (ionosphere-free pin election, time-linking) against the new zero-sum; the 0.08 m class-mean innovation estimate; whether the ionosphere-free part is learnable within hours at 13 receivers; the paused working copies; any run output.
+
+## 2026-12-01: superseded
+
+Superseded by card [CAS](../../refound/CAS_chain_audit_set_2026-12-01.md), the consolidated card of the chain and ring-fix audit set of 2026-11-18 (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card CAS carries this card's findings, what was built from it and its open decisions; the text above stays as written.

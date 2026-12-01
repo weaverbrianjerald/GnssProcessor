@@ -4,11 +4,11 @@
 
 - **id:** CGL
 - **topic:** code-bias
-- **status:** open
+- **status:** superseded
 - **summary:** A design for rule change 11 of the chain audit (part 3): a key `network.sat_gf_latch`, default off, under which each satellite's broadcast group delay is taken from the navigation records available by transmission time at its first use and held, so that a short run is the exact beginning of a longer one and a stream has a defined value. It inventories every read past the served epoch in the network engine (four inside the latch, plus the chain restore of step S7 (b), which at `7fb0737` already saves the latch with its window in the chain memory lines); the held value therefore extends that saved line instead of adding a second owner. Nothing was built or run.
-- **source:** plan package 5 of the program of 2026-11-18 (a design), "Causal broadcast group-delay latch, with an inventory of every look-ahead read"; drafted at `03dfcbc` of branch `chain/audit` and re-read at `7fb0737` for network code and docs (step S7 (b) landed there), main `5ddc422` for user-engine code; `docs/refound/CHA_chain_audit_2026-11-18_part3.md` (rule change 11); `docs/refound/NRF_network_ring_fixing_2026-11-14_part18.md` (sections 123 to 125); two navigation files of DOY 146 and 147 read by scratch scripts (file reads, no engine run). Written by an agent team in the night of 2026-11-18 and checked against the code by an independent agent; the corrections are the last section.
+- **source:** plan package 5 of the program of 2026-11-18 (a design), "Causal broadcast group-delay latch, with an inventory of every look-ahead read"; drafted at `03dfcbc` of branch `chain/audit` and re-read at `7fb0737` for network code and docs (step S7 (b) landed there), main `5ddc422` for user-engine code; `docs/record/refound/CHA_chain_audit_2026-11-18_part3.md` (rule change 11); `docs/refound/NRF_network_ring_fixing_2026-11-14_part18.md` (sections 123 to 125); two navigation files of DOY 146 and 147 read by scratch scripts (file reads, no engine run). Written by an agent team in the night of 2026-11-18 and checked against the code by an independent agent; the corrections are the last section.
 
-**Outcome.** The latch reads ahead in four ways: the window median, a whole-file health choice, a whole-file Galileo F/NAV choice and an "earliest after" fallback; a resumed run also inherits the seed's window through the chain restore. The chosen rule holds each satellite's value from the latest healthy record available at its first use, availability being the transmission time. A later broadcast step is reported, never followed. The held value has to extend the `GD` line of the chain memory section, not add a second owner. On DOY 146 the day run would take the short-window Galileo values, which section 124 saw in a GPS failure only with two other conditions absent here; a 5 h check needing no code tests that precaution first.
+**Outcome.** Superseded 2026-12-01 by card [CAS](../../refound/CAS_chain_audit_set_2026-12-01.md) (the chain and ring-fix audit set, consolidated). The latch reads ahead in four ways: the window median, a whole-file health choice, a whole-file Galileo F/NAV choice and an "earliest after" fallback; a resumed run also inherits the seed's window through the chain restore. The chosen rule holds each satellite's value from the latest healthy record available at its first use, availability being the transmission time. A later broadcast step is reported, never followed. The held value has to extend the `GD` line of the chain memory section, not add a second owner. On DOY 146 the day run would take the short-window Galileo values, which section 124 saw in a GPS failure only with two other conditions absent here; a 5 h check needing no code tests that precaution first.
 
 Read at commit `03dfcbc`. Every `path:line` below is at that commit. Files with uncommitted edits in the worktree were read with `git show 03dfcbc:<path>`.
 
@@ -104,7 +104,7 @@ Key: `network.sat_gf_latch`, an enumeration: `window` (default, today's rule) an
 Ledger row text (beside `docs/CONFIG_promotion_ledger.json:222-223`):
 
 ```json
-{"knob": "network.sat_gf_latch", "verdict": "UNVALIDATED", "area": "SharedStateForcings", "default": "window", "why": "Rule of the broadcast group-delay latch (RF-0c). window: the low median of each satellite's healthy records over the processing window, which reads navigation records up to the run's end. first_use: each satellite's value from the latest healthy record available (by transmission time) at its first use, held for the run; no read-ahead except a counted fallback, so a short run is the exact beginning of a longer one and a stream has a defined value. Fingerprinted; the held values are saved in the snapshot.", "card": "docs/refound/CHA_chain_audit_2026-11-18_part3.md"}
+{"knob": "network.sat_gf_latch", "verdict": "UNVALIDATED", "area": "SharedStateForcings", "default": "window", "why": "Rule of the broadcast group-delay latch (RF-0c). window: the low median of each satellite's healthy records over the processing window, which reads navigation records up to the run's end. first_use: each satellite's value from the latest healthy record available (by transmission time) at its first use, held for the run; no read-ahead except a counted fallback, so a short run is the exact beginning of a longer one and a stream has a defined value. Fingerprinted; the held values are saved in the snapshot.", "card": "docs/record/refound/CHA_chain_audit_2026-11-18_part3.md"}
 ```
 
 ## 7. Saved state and fingerprint
@@ -238,3 +238,7 @@ The decisions after correction:
 - `ProductResolver` behaviour at a week boundary.
 - The BeiDou availability shift.
 - The SSR and real-time user path (main) for group delays.
+
+## 2026-12-01: superseded
+
+Superseded by card [CAS](../../refound/CAS_chain_audit_set_2026-12-01.md), the consolidated card of the chain and ring-fix audit set of 2026-11-18 (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card CAS carries this card's findings, what was built from it and its open decisions; the text above stays as written.

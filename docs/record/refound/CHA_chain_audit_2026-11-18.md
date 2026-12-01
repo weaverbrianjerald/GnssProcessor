@@ -4,11 +4,11 @@
 
 - **id:** CHA
 - **topic:** network-vehicle
-- **status:** open
+- **status:** superseded
 - **summary:** An audit of the network's chain (`src/core/network/solve/ChainDatum.cpp` and the forest walk of `src/core/network/ar/ArcGraph.cpp`) and of the ring fix (`src/core/network/ar/RingFix.cpp`, `RingFixSeams.cpp`), with no engine code, at branch `chain/audit` = `irdu/user-integers` `72b7b3b`. Section 1 maps every function of more than about twenty lines in epoch order, with what it reads, writes and owns, and where the per-epoch seam contract is kept. Section 2 classifies every string or pair key as naming a station's arc, a satellite band's state or both, and names the typed identities that should stand there, five of them missing. Part 2 holds the rules as one table, the defects in priority order, a refactor plan of eleven steps, and what the plan enables (members of a signal family keeping their own arc names, further constellations, a per-make code term). The 2 h control of the adopted configuration reproduces byte for byte at `2fdfc29` and at `72b7b3b` (part 2, section 7). The refactor's steps followed on the same branch (part 2, results): S1 to S6 move no product or trace on the controls or over the whole of DOY 147, only announced log text; in the adopted configuration Galileo is elected per signal, not as a pair (part 2, results).
-- **source:** the author's ruling of 2026-11-18 (the audit of the chain that card NRF section 112.3 (d) set aside is needed anyway); the managing session's brief of 2026-11-18; [NRF part 12](NRF_network_ring_fixing_2026-11-14_part12.md) to [part 16](NRF_network_ring_fixing_2026-11-14_part16.md) (sections 96 to 119.1); [IRD](IRD_integer_recovering_datum_2026-10-13.md) section 11; the hand-over note of the builder session (`D:\GnssProcessorSupport\gates\irdu_handover\IRDU_handover_2026-11-18.md`, outside the repository).
+- **source:** the author's ruling of 2026-11-18 (the audit of the chain that card NRF section 112.3 (d) set aside is needed anyway); the managing session's brief of 2026-11-18; [NRF part 12](../../refound/NRF_network_ring_fixing_2026-11-14_part12.md) to [part 16](../../refound/NRF_network_ring_fixing_2026-11-14_part16.md) (sections 96 to 119.1); [IRD](../../refound/IRD_integer_recovering_datum_2026-10-13.md) section 11; the hand-over note of the builder session (`D:\GnssProcessorSupport\gates\irdu_handover\IRDU_handover_2026-11-18.md`, outside the repository).
 
-**Outcome.** The chain and the ring fix are about 12 800 lines in twelve files; the election is cut into short functions, but seven functions run 200 to 640 lines. The ambiguity key "G01_L1C" names a station's arc and a satellite band's state in the same code, which is why a signal family's member cannot keep its own arc name. The three known defects trace to rules with several owners: a held entry's step decided in three places, a re-host's pin set through one link, a kept re-host that skips the entry check. The ring fix's input record sits behind a trace key.
+**Outcome.** Superseded 2026-12-01 by card [CAS](../../refound/CAS_chain_audit_set_2026-12-01.md) (the chain and ring-fix audit set, consolidated). The chain and the ring fix are about 12 800 lines in twelve files; the election is cut into short functions, but seven functions run 200 to 640 lines. The ambiguity key "G01_L1C" names a station's arc and a satellite band's state in the same code, which is why a signal family's member cannot keep its own arc name. The three known defects trace to rules with several owners: a held entry's step decided in three places, a re-host's pin set through one link, a kept re-host that skips the entry check. The ring fix's input record sits behind a trace key.
 
 ## Scope and method
 
@@ -217,3 +217,7 @@ Present in `include/common/GnssIdentity.hpp`: `SatId` (499), `SignalId` (595), `
 Continued in [part 2](CHA_chain_audit_2026-11-18_part2.md): the rules, the defects, the refactor plan and what it enables.
 
 <!-- Results are appended below this line under dated headings. -->
+
+## 2026-12-01: superseded
+
+Superseded by card [CAS](../../refound/CAS_chain_audit_set_2026-12-01.md), the consolidated card of the chain and ring-fix audit set of 2026-11-18 (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card CAS carries this card's findings, what was built from it and its open decisions; the text above stays as written.

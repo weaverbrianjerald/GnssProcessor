@@ -4,11 +4,11 @@
 
 - **id:** BRV
 - **topic:** network-vehicle
-- **status:** open
+- **status:** superseded
 - **summary:** A single-pass review of the 68 code, test and build files changed from the merge base e5a7e44 to 7fb0737 (50 commits, 85 files), in five reviewer groups with one refutation pass: three HIGH findings, thirteen MEDIUM, twenty LOW, one refuted and one partly refuted. The HIGH findings are restored pin lives judged against a cold arc ledger (R1, confirmed), one-epoch gap evidence that lets a held integer cross an unmeasured break through a cut not of the returning row or a kept re-host (R2, confirmed and narrowed), and a held link without a chord record released only by the monitor (R3, code path confirmed, harm not shown, older than the branch). The saved-state findings (R1, R4, R9) need keys that the adopted configuration does not set.
 - **source:** plan package 24 of the post-reset program (2026-11-18), a review of the branch diff from e5a7e44 to 7fb0737; commits read: 7fb0737 (`chain/audit`) for network code, the record and the tests, and main 5ddc422 for user-engine code; the first-stage parts and the refutation pass are under `D:/GnssProcessorSupport/gates/post_reset_program_2026-11-18/results/BRV_branch_since_main_review_2026-11-18_parts/` (outside the repository). Written by an agent team in the night of 2026-11-18 and checked against the code by an independent agent; the corrections are the last section.
 
-**Outcome.** The recorded gate runs of the chain audit's steps S1 to S9 show no number moved on a configuration claimed identical, except S7 (b), which has no recorded gate; its off identity rests on four gates read in the code. Every new key is identical when off, apart from one declared move (R5) that no checked configuration reaches. Three HIGH findings stand: restored pin lives meet a cold arc ledger (R1); one-epoch gap evidence lets a held integer cross an unmeasured break through a non-returning cut or a kept re-host (R2); a held link without a chord record waits for the monitor (R3, harm not shown). The saved-state keys are not ready to grade.
+**Outcome.** Superseded 2026-12-01 by card [CAS](../../refound/CAS_chain_audit_set_2026-12-01.md) (the chain and ring-fix audit set, consolidated). The recorded gate runs of the chain audit's steps S1 to S9 show no number moved on a configuration claimed identical, except S7 (b), which has no recorded gate; its off identity rests on four gates read in the code. Every new key is identical when off, apart from one declared move (R5) that no checked configuration reaches. Three HIGH findings stand: restored pin lives meet a cold arc ledger (R1); one-epoch gap evidence lets a held integer cross an unmeasured break through a non-returning cut or a kept re-host (R2); a held link without a chord record waits for the monitor (R3, harm not shown). The saved-state keys are not ready to grade.
 
 Read at: network code, the record and the tests at 7fb0737 (frozen checkout D:/GnssProcessorSupport/worktrees/read_7fb0737); user-engine code at main 5ddc422 (C:/GnssProcessor). Every path:line below is tree 7fb0737 unless "main" is written. Nothing was built, run or tested; no repository file was edited.
 
@@ -321,3 +321,7 @@ Recorded by the managing session's choice of 2026-11-20, under the author's defe
 (`network.ring_fix.resume_response` = release). Decision 8 is answered by the merges of 2026-11-19 and 2026-11-20
 into `int/2026-11-19` and main, with the saved-state keys off. Decisions 1, 2 and 4 to 7 stay open with the saved-state
 line; the card stays open.
+
+## 2026-12-01: superseded
+
+Superseded by card [CAS](../../refound/CAS_chain_audit_set_2026-12-01.md), the consolidated card of the chain and ring-fix audit set of 2026-11-18 (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card CAS carries this card's findings, what was built from it and its open decisions; the text above stays as written.
