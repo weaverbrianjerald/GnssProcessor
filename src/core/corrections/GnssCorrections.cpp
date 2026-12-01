@@ -1935,7 +1935,7 @@ namespace GnssProcessor {
             att = SatAttitude::velocityFrame(sat_pos, vel);
         }
         if (noon_turn_law != nullptr) {
-            att = SatAttitude::applyNoonTurn(att, *noon_turn_law, sat_pos, sat_vel, sun_pos);
+            att = SatAttitude::applyTurns(att, *noon_turn_law, sat_pos, sat_vel, sun_pos);
         }
         const Eigen::Vector3d& x_s = att.i_s;
         const Eigen::Vector3d& y_s = att.j_s;

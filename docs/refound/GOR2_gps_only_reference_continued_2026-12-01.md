@@ -5,14 +5,14 @@
 - **id:** GOR2
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Continuation of card GOR ([GOR_gps_only_reference_2026-11-30.md](GOR_gps_only_reference_2026-11-30.md), near the 60 KB bar), from its step 14 (2026-12-01). The managing session's decision in the author's absence: `network.ring_fix.max_decisions_per_epoch` 0 (no cap) in the GPS-only lineage only, through the manifest and the ledger. The 2026 days 143 to 147 become generated files `golden_field_gps_n<doy>_refound`, each equal to its E26 no-cap arm apart from run paths and threads, so the no-cap E26 runs are the armed lineage's baseline and nothing was rerun. Day 146's slow first two hours are a burst of geometry-free jumps at five high-latitude stations in its first 30 minutes. The unheld share of hours 3 to 6 (13 %) is mostly the window and persistence after new arcs and slip re-levels. Step 17 (2026-12-01): the run-start posture table reads no cap as armed in the GPS-only lineage (one loader line; products unchanged). Step 18: the only satellites the five networks leave out while stations track them are Earth-shadow passages (the deliberate eclipse exclusion, card OWD), about 150 satellite-minutes a day; nothing is withheld after admission.
+- **summary:** Continuation of card GOR ([GOR_gps_only_reference_2026-11-30.md](GOR_gps_only_reference_2026-11-30.md), near the 60 KB bar), from its step 14 (2026-12-01). The managing session's decision in the author's absence: `network.ring_fix.max_decisions_per_epoch` 0 (no cap) in the GPS-only lineage only, through the manifest and the ledger. The 2026 days 143 to 147 become generated files `golden_field_gps_n<doy>_refound`, each equal to its E26 no-cap arm apart from run paths and threads, so the no-cap E26 runs are the armed lineage's baseline and nothing was rerun. Day 146's slow first two hours are a burst of geometry-free jumps at five high-latitude stations in its first 30 minutes. The unheld share of hours 3 to 6 (13 %) is mostly the window and persistence after new arcs and slip re-levels. Step 17 (2026-12-01): the run-start posture table reads no cap as armed in the GPS-only lineage (one loader line; products unchanged). Step 18: the only satellites the five networks leave out while stations track them are Earth-shadow passages (the deliberate eclipse exclusion, card OWD), about 150 satellite-minutes a day; nothing is withheld after admission. Step 19: the eclipse exclusion off (one knob, not armed): the simulator 0 wrong; integers of non-shadow satellites equal; built-in user and held share within bounds on all days; SCRZ settled 23 to 43 cm to 4 to 9 cm; per block: IIR-M and IIIA not needed on the network (users untested), IIF undecided (a millimetre-level IIF-only signature in the shadow; three network bars and the hold check fail by the letter on unchanged integers).
 - **dates in the text:** 2026-12-01
 - **knobs / posture:** `network.ring_fix.max_decisions_per_epoch` 0 pinned in `golden_field_gps_refound` and `golden_sim_gps_refound`; ledger row amended (armed when 12, or 0 with GPS alone); five new manifest entries `golden_field_gps_n143_refound` to `golden_field_gps_n147_refound`. The GPS + Galileo reference files and every other lineage unchanged (cap 12).
 - **code:** branch `ref/gps-only-lineage-2026-11-30`, worktree `D:/GnssProcessorSupport/worktrees/gps_ref`; no source change.
-- **run dirs:** `D:/GnssProcessorSupport/runs_gps/` (`_rap_e26c0_n<doy>`, `_rap_agu3_re26c0l{x,f}_<doy>_<site>`, `_rap_gps0cap0_s_6`, `_rap_e26c0ul_s_{x,f}`); tools and readings in `_tools/`, `_tools/out/`.
+- **run dirs:** `D:/GnssProcessorSupport/runs_gps/` (`_rap_e26c0_n<doy>`, `_rap_agu3_re26c0l{x,f}_<doy>_<site>`, `_rap_gps0cap0_s_6`, `_rap_e26c0ul_s_{x,f}`; step 19: `_rap_ecl0_{s,n<doy>}`, `_rap_eclc_{s,n<doy>}`, `_rap_ecl0ul_s_{x,f}`, `_rap_eclcul_s_{x,f}`, `_rap_agu3_recl0l{x,f}_<doy>_<site>`); tools and readings in `_tools/`, `_tools/out/`.
 - **source:** the managing session's order of 2026-12-01 01:00 (steps 14 to 16), on the author's words on the cap ("remove any ad-hoc decisions, like the 12 max new integers per epoch") and his ruling of 2026-11-30 (2026 data only, one evaluation standard).
 
-**Outcome.** The GPS-only lineage now runs without the per-epoch decision cap. On every bed tested, removing the cap changed no integer and no user start. Each 2026 day has a generated file equal to its E26 no-cap arm apart from run paths and threads, so the E26 no-cap runs are the armed baseline. Day 146's slow start comes from 390 slip flags in its first 30 minutes, concentrated at five high-latitude stations, which reopen windows and delay holds until hour 2. In hours 3 to 6, 13 % of GPS link-epochs are unheld: 7.1 points in the event window (three quarters after arc births, one quarter after slip re-levels) and 3.2 points in the persistence count.
+**Outcome.** The GPS-only lineage runs without the per-epoch decision cap, which changed no integer and no user start; each 2026 day has a generated file whose E26 no-cap runs are the armed baseline. Day 146's slow start is a burst of slip flags at five high-latitude stations. In hours 3 to 6, 13 % of link-epochs are unheld, mostly in the window and persistence after arc births and re-levels. The only satellites left out are Earth-shadow passages. With that exclusion off, integers stay held through the shadow and SCRZ settles at 4 to 9 cm instead of 23 to 43 cm; only IIF satellites show a millimetre-level signature there.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -171,3 +171,122 @@ On these five days no GPS satellite tracked by at least 3 network stations is ev
 4. The eclipse yaw model (about 150 satellite-minutes a day absent from the products, about 1.3 % of the GPS satellite-minutes of the 6 h window at 31 satellites, but always at full tracking and including near-zenith satellites).
 
 Coverage, withholds and marks offer nothing measurable on these days.
+
+## 7. Step 19: what the eclipse exclusion costs, per satellite block (registered 2026-12-01, before the runs)
+
+**Order.** The managing session, 2026-12-01 03:35. One knob: `processing.exclude_eclipsing_satellites` false. Nothing is built. The lineage is not changed; the managing session decides any arming.
+
+**Hypothesis under test (not assumed).** A yaw error in the shadow is common to all stations in its wind-up part (the satellite clock and phase bias take it, and the user applies the same nominal yaw), so what separates the blocks is the horizontal antenna offset, which projects differently per station. A block with a near-zero horizontal offset may not need the exclusion.
+
+**The six shadow satellites and their antenna offsets** (`data/static/atx/igs20.atx`, the entry valid in 2026; satellite body frame x, y, z in mm; horizontal = the x, y part):
+
+| PRN | SVN | Block | L1 offset x, y, z | L2 offset x, y, z | horizontal |
+|---|---|---|---|---|---|
+| G05 | G050 | IIR-M | -3.3, -0.3, 742.6 | the same | 3 mm |
+| G29 | G057 | IIR-M | 10.9, -4.5, 722.8 | the same | 12 mm |
+| G23 | G076 | IIIA | -66.5, 19.1, 1183.8 | -64.9, 17.1, 707.3 | 69 mm (L1), 67 mm (L2) |
+| G08 | G072 | IIF | 394.0, 0.0, 1427.7 | the same | 394 mm |
+| G10 | G073 | IIF | 394.0, 0.0, 1429.5 | the same | 394 mm |
+| G27 | G066 | IIF | 394.0, 0.0, 1436.3 | the same | 394 mm |
+
+**Arms** (engine `gnss_processor_gps1201.exe`, sha256[:16] ecb9be576656119b; 6 h, 4 threads, the run gate at priority 2; `RAPID_RUNS_ROOT` = `D:/GnssProcessorSupport/runs_gps`):
+- `_rap_ecl0_s`: the simulator, a copy of the no-cap simulator run's file (`_rap_gps0cap0_s_6/arm.json`) with the exclusion off. The fixture's yaw is the model's, so this run bounds the gain from above.
+- `_rap_ecl0_n143` to `_rap_ecl0_n147`: copies of the E26 no-cap networks' files (`_rap_e26c0_n<doy>/arm.json`) with the exclusion off.
+- Same-engine controls `_rap_eclc_s` and `_rap_eclc_n<doy>`: the same files unchanged, run on gps1201. They must equal `_rap_gps0cap0_s_6` and `_rap_e26c0_n<doy>` (run on `int1123k`) in products; the bars are read against them.
+- Simulator users `_rap_ecl0ul_s_{x,f}` (and `_rap_eclcul_s_{x,f}` on the control): the E26 simulator starts on the new products, with the user's own exclusion off (the same key, `processing.exclude_eclipsing_satellites`, read by the user's geometry stage).
+
+**Bars, fixed now** (per day; hours from the run's first epoch):
+- **e1:** integers free of the frames (`gates/adopt_2026-11-23/manager_check/manager_integer_frames2.py`, family G:L1C/L2W) on the links held in both runs: 0 DIFFERENT on the links of satellites that never cross the shadow, and the self-test PASS. The links of the six shadow satellites are listed apart.
+- **e2:** contradicted minutes on the non-shadow satellites not above the control. Contradicted minutes: card HLA's rule (`hl_core.candidates`: |z| of the 30-minute post-fit narrow-lane mean above 5 for 20 consecutive epochs), counted from the epoch the rule fires to the end of the hold, 0.5 minute per epoch. Both runs use the control's null scale, so the shadow satellites' rows of the new run cannot widen the null.
+- **e3:** built-in user 3D median, each of hours 3 to 6, not above the control by more than 5 mm.
+- **e4:** held share of G:L1C/L2W, hours 3 to 6, not lower than the control by more than 0.2 point.
+- **Simulator:** the ring-fix truth audit 0 wrong over the whole run.
+
+**Readings, per shadow satellite**, with its block and horizontal offset:
+- **r1:** post-fit phase residual (L1C and L2W, RMS over the stations' rows) inside the shadow, in the 30 minutes after exit, and outside (the rest of hours 1 to 6). The shadow spans are the control's absent spans (the model's own umbral test).
+- **r2:** the satellite's clock and phase-bias series through the shadow: largest epoch-to-epoch step and drift in cycles, after removing a quadratic fitted outside the shadow and its 30-minute exit window; the same statistic over the satellite's outside epochs as the null.
+- **r3:** holds on that satellite: kept through the shadow, released (count and time), and whether the integer after exit equals the one before entry, free of a common shift of the satellite and of each station's shift on its other links.
+- **r4:** contradicted minutes on that satellite's links.
+
+**Step 3, only on a day where e1 to e4 pass:** the 17 starts of that day on the new products, fixing and never fixing (the hold check needs the twin), tags `_rap_agu3_recl0l{x,f}_<doy>_<site>`: each the E26 start's file (`_rap_agu3_re26c0l{x,f}_<doy>_<site>`) with the replay path set to the new products and the user's exclusion off. Bars: pooled settled error (3D median of minutes 60 to 180) within +0.1 cm of the baseline starts; hold-check flags not above the baseline's. SCRZ and every start with a shadow satellite above 30 degrees are reported apart.
+
+**End table:** per block (IIR-M, IIIA, IIF): exclusion needed, not needed, or undecided, with the reading it rests on.
+
+### 7.1 Results (2026-12-01)
+
+Readings: `runs_gps/_tools/step19.py` (bars and readings per bed, `out/step19_<bed>.txt`), `s19_e1b.py` (beside e1), `s19_links.py`, `s19_summary.py` (`out/step19_summary.txt`), `s19_netband.py` (`out/step19_netband.txt`), `s19_simusers.py`, `grade_ecl.py` (`out/ecl0l/`), `s19_usercmp.py`, `s19_starts.py` (`out/step19_starts.csv`). Arms: `make_ecl_arms.py`, `make_ecl_users.py`; drivers `driver_ecl.py`, `driver_eclu.py`.
+
+**Runs.** All twelve networks exited 0 with 720 of 720 epochs (17 to 21 min each, run three pairs at a time); the 4 simulator starts and the 102 field starts exited 0. Each gps1201 control is byte-identical in `products.txt` to its `int1123k` run (`_rap_gps0cap0_s_6`, `_rap_e26c0_n143` to `n147`), so the E26 baseline holds on this engine. Turning the exclusion off adds no run time. The spans the exclusion removes, read as epochs published by the new run only, match step 18's census on every day. The control publishes no satellite epoch that the new run lacks.
+
+**Simulator** (the 2024 fixture; shadow satellites G01 and G12 IIR-M, G16 and G20 IIR-A, G25 and G26 IIF, the ATX entries valid on 2024-05-08; spans 11.5 to 55 min):
+- Truth audit: 224,782 held link-epochs right, 0 wrong, decisions 0 wrong (control: 216,000 right, 0 wrong).
+- e1 PASS: 0 DIFFERENT on non-shadow satellites (2 not attributable at S48000SIM), self-test PASS.
+- e2 PASS: 0 and 0 contradicted minutes.
+- e3 PASS: the built-in user −41.8, −11.4, −105.6 and −15.6 mm in hours 3 to 6 (control 0.127, 0.042, 0.142, 0.041 m).
+- e4 PASS: +1.46, +0.06, +0.31, +2.31 points.
+- E26 simulator starts at SZZ000SIM, the user's exclusion off (3D median of minutes 60 to 180):
+  - fixing: 6.38 → 2.14 cm; to 10 cm 70.0 → 67.5 min; to 5 cm 78.5 → 75.0 min.
+  - never fixing: 6.57 → 3.40 cm; to 5 cm 164.0 → 111.5 min.
+  - The control starts equal the E26 baseline starts.
+
+**Field bars, days 143 to 147:**
+
+| Day | e1 frames, non-shadow | e2 contradicted min, non-shadow (new / control) | e3 user, h3 to h6 (mm) | e4 held share, h3 to h6 (points) | held link-epochs added |
+|---|---|---|---|---|---|
+| 143 | **FAIL** by the letter: STHL00GBR G32, 55 epochs (see below) | **FAIL** 594.0 / 551.5 | −1.1 +2.2 +3.5 +0.8 | +0.65 +1.25 +0.25 +0.36 | 3,284 |
+| 144 | PASS (0) | PASS 466.0 / 492.5 | −0.2 −0.2 +0.0 +0.2 | +0.75 +0.33 +0.04 +0.34 | 2,402 |
+| 145 | PASS (0; 1 not attributable) | **FAIL** 424.0 / 421.0 | +0.3 +0.6 +0.1 +0.0 | +0.84 +0.40 −0.08 +0.37 | 2,518 |
+| 146 | PASS (0) | PASS 1275.0 / 1275.0 | +0.3 +3.8 +1.8 +0.8 | +0.54 +0.38 +0.03 +0.50 | 2,479 |
+| 147 | PASS (0; 3 not attributable) | PASS 751.0 / 877.5 | +0.3 +0.2 −0.1 −0.1 | +0.07 +0.26 −0.07 +0.82 | 2,196 |
+
+Self-test PASS on every day. The three failures by the letter:
+- **Day 143, e1.** STHL00GBR G32 holds (−85, −209) from 03:28 to 05:59 in both runs, so its raw integers are equal. STHL holds only two to four links. The control restarts every shadow satellite's arcs after the shadow (new integers per link), and the frame solve takes that as a (−1, −1) station shift at STHL, which leaves G32 with a remainder. Beside the bar (`s19_e1b.py`): the comparison run on both runs' rows without the shadow satellites gives 0 DIFFERENT and 0 not attributable, self-test PASS. The raw integers of non-shadow links differ only by station frames at KRGG00ATF and SCTB00ATA, and are equal link by link on days 144 to 147.
+- **Day 143, e2.** +42.5 min, from two holds with the same integers in both runs:
+  - LCK400IND G25 holds (254, 117) from 04:14 in both runs, with largest |z| 5.4 in both; the 20-epoch rule fires in the new run only (28.0 min).
+  - CPVG00CPV G24's rule fires 14 minutes earlier in the new run (+14.5 min).
+- **Day 145, e2.** +3.0 min: SVTL00RUS G25, the same hold, fires at 03:15 instead of 03:18.
+
+No flagged hold of the new run carries an integer the control does not hold. The changes come from the post-fit means moving across the threshold once the shadow satellites enter the solve.
+
+**Readings per shadow satellite** (field, the new run; null = the other GPS satellites over the same window; `out/step19_summary.txt`):
+- **r1, network post-fit L1C phase** (`out/step19_netband.txt`; RMS in shadow / outside by elevation band, five days pooled):
+
+  | Block | 15 to 30° | 30 to 50° | 50 to 90° |
+  |---|---|---|---|
+  | IIF | 1.74 / 1.58 mm | 0.98 / 0.77 mm | 0.57 / 0.46 mm |
+  | IIIA | 1.43 / 1.48 mm | 0.98 / 0.97 mm | 0.57 / 0.76 mm |
+  | IIR-M | 1.41 / 1.53 mm | 0.75 / 0.73 mm | 0.35 / 0.49 mm |
+
+  Only IIF is higher in the shadow, in every band, by 0.1 to 0.2 mm (10 to 27 %). It returns to 1.34, 1.15 and 0.57 mm in the 30 minutes after exit. 6 to 10 stations see a shadow satellite, and the satellite clock takes the common part.
+- **r2, clock and phase bias.** No epoch step beyond the null on any satellite (largest 0.007 to 0.026 L1 cycle) and no whole-cycle step.
+  - G27 (IIF): the clock drifts in the shadow beyond every other satellite on four of five days: +0.083, +0.063, +0.101, +0.099 L1 cycle (16 to 19 mm) against null maxima 0.053 to 0.065; day 143 +0.026.
+  - G08 (IIF): drifts 0.11 to 0.20 cycle, within the null's range.
+  - G10 (IIF), G23 (IIIA), G29 (IIR-M): inside the null. G29's L1C phase bias exceeds the null on day 143 only (0.140 against 0.126).
+  - The simulator's IIF satellites (G25, G26) show no drift (−0.011, −0.006). The field IIF drift is therefore not a property of the filter. It is a yaw error common to the stations, or the IIF clock's own response to the eclipse; the runs cannot tell the two apart.
+- **r3, holds.** In the new run 3 to 7 links hold each shadow satellite at entry. Every one stays held through the shadow except links whose satellite leaves the station's view (the last row of the link, at the station's mask); the monitor releases none. Every link held again after exit carries the integer it held before entry, with 0 off a common shift on all 24 field spans. The control drops every hold at entry and restarts after exit.
+- **r4, contradicted minutes on the shadow satellites' links:** 0 in both runs, except G23 on day 144 (KRGG00ATF, 132.5 min in both runs, a hold begun after the shadow) and G29 on day 147 (0 new, 32.5 control).
+
+**Step 3, days 144, 146, 147 (the days passing e1 to e4)** (51 starts each set, `out/ecl0l/`; the key the user reads: `processing.exclude_eclipsing_satellites`, off in every new start):
+- **Fixing, pooled settled (median of the 51 starts):** 3.52 → 3.45 cm, **PASS** (bar: within +0.1 cm). Mean 6.23 → 4.64 cm; better in 22 starts, worse in 19, equal in 10.
+- **Time to accuracy:** to 10 cm, reached in 48 → 50 starts, median 39.5 → 40.0 min (6 sooner, 1 later); to 5 cm, reached in 38 → 39, median 66.0 → 60.0 min. Fixed share median 39.7 → 42.8 %.
+- **Never fixing:** median 3.52 → 3.67 cm, mean 6.48 → 4.87 cm.
+- **Hold check:** 33 flags against 29, **FAIL** by the letter:
+  - Day 146, POHN00FSM: 28 flags against 29, the same pair.
+  - Day 144, ASCG: 5 new epochs, G24 − G32, narrow lane −1, hour 5. Neither satellite is a shadow satellite; the start's settled error improves by 2.56 cm. Flagged, not judged, as card GOR's POHN flags.
+- **SCRZ** sees the three IIF shadow satellites near the zenith: G08 56 to 69°, G10 67 to 85°, G27 66 to 88°. Settled error 22.64 → 8.59 cm (day 144), 37.28 → 5.21 cm (146), 42.53 → 4.26 cm (147); in the shadow windows 24.1 → 10.9, 36.4 → 5.5 and 40.5 → 4.9 cm. SCRZ is the only start with a shadow satellite above 30°.
+- **The starts that see IIF shadow satellites low** (10 to 29°; settled change, cm):
+  - ARHT: −0.02, 0.00, −0.06.
+  - ASCG: −2.56, +0.70, +0.63.
+  - STPM: 0.00, −0.28, 0.00.
+- **Largest change at a start that sees no shadow satellite:** WUH2 day 146, +3.76 cm.
+- **No E26 start sees an IIIA or IIR-M satellite in the shadow:** G23 and G29 cross the shadow before 03:00.
+
+**Per block** (rests on the readings named; the key is one switch for every block today, so arming per block would need a per-block list in the geometry stage, a code change outside this step):
+
+| Block (horizontal offset) | Exclusion | Reading it rests on |
+|---|---|---|
+| IIR-M (3 to 12 mm) | **not needed** on the network; users untested | r1 not higher in the shadow in any band; r2 within the null (one day on the L1C phase bias); r3 every hold kept and continuous; r4 0. No E26 start sees one in the shadow. |
+| IIIA (67 to 69 mm) | **not needed** on the network; users untested | The same four readings clean on four days; one IIIA satellite (G23). No E26 start sees it in the shadow. |
+| IIF (394 mm) | **undecided**; turning it off helped every graded quantity but two bars fail by the letter | For removing the exclusion: SCRZ 23 to 43 cm → 4 to 9 cm; integers kept and continuous; e3 and e4 within bounds on all days; pooled settled −0.07 cm. Against: an IIF-only signature (post-fit +0.1 to 0.2 mm in the shadow in every band; G27 clock drift of 16 to 19 mm beyond the null on four days) that no user start sees at the low elevations where the horizontal offset projects most (ARHT, ASCG, STPM: within ±0.7 cm except ASCG day 144, −2.6 cm). Failures by the letter: e1 day 143 (a frame artifact), e2 days 143 and 145 (+42.5 and +3.0 min, thresholds crossed on unchanged integers), 5 new hold-check flags at ASCG day 144 on two non-shadow satellites. |
+
+The hypothesis holds in its sign: only the block with a large horizontal offset shows a residual signature in the shadow. At this network's density the signature stays at the millimetre level, and the geometry the satellite brings back counts for more at SCRZ. No arming follows from this step. The lineage is unchanged.

@@ -1,5 +1,6 @@
 ﻿#include "model/Antenna.hpp"
 #include "model/SatAttitude.hpp"
+#include "common/Constants.hpp"
 #include "common/GnssIdentity.hpp"
 #include "math/Coordinates.hpp"
 #include "products/ProductCache.hpp"
@@ -671,69 +672,44 @@ namespace GnssProcessor {
         // entry is found.  PRN-matched candidates are counted separately from the
         // final selection so a no-match warning can name the candidates tried
         // (with their validity windows), not only "no entry found".
-        const AntennaData* sat_entry = nullptr;
         int id_matches = 0;
         std::string id_match_summary;  // first 3 candidates' types + windows
-        for (const auto& a : antennas_) {
-            // Match the satellite PRN at the start of the type string, or
-            // delimited by '_' inside it.
-            // Format: "PRN_BLOCK_SVN" e.g. "G04_BLOCKIIIA_G074"
-            const bool id_match =
-                (a.type.find(satellite + "_") == 0) ||
-                (a.type.find("_" + satellite + "_") != std::string::npos);
-            if (!id_match) continue;
-
-            ++id_matches;
-            if (id_matches <= 3) {
-                if (!id_match_summary.empty()) id_match_summary += "; ";
-                id_match_summary += "'" + a.type + "' valid [" +
-                    std::to_string(a.valid_from.week) + ":" +
-                    std::to_string(static_cast<int64_t>(a.valid_from.tow)) + ", " +
-                    std::to_string(a.valid_until.week) + ":" +
-                    std::to_string(static_cast<int64_t>(a.valid_until.tow)) + ")";
-            }
-
-            const bool has_valid_from = (a.valid_from.week > 0);
-            const bool has_valid_until = (a.valid_until.week > 0);
-
-            if (has_valid_from) {
-                const bool after_start = !(time < a.valid_from);
-                const bool before_end = has_valid_until ? (time < a.valid_until) : true;
-
-                if (after_start && before_end) {
-                    sat_entry = &a;
-                    log_manager_.getLogger("antenna")->debug(
-                        "Matched satellite antenna for {}: type='{}' valid [{:d}:{:.0f}, {:d}:{:.0f})",
-                        satellite, a.type,
-                        a.valid_from.week, a.valid_from.tow,
-                        a.valid_until.week, a.valid_until.tow);
-                    break;
-                }
-            }
-            else if (!sat_entry) {
-                sat_entry = &a; // fallback if no validity info
-                log_manager_.getLogger("antenna")->debug(
-                    "Matched satellite antenna for {} (no validity): type='{}'",
-                    satellite, a.type);
-            }
+        const AntennaData* sat_entry = selectSatelliteEntry(antennas_, satellite, time,
+                                                            &id_matches, &id_match_summary);
+        if (sat_entry && sat_entry->valid_from.week > 0) {
+            log_manager_.getLogger("antenna")->debug(
+                "Matched satellite antenna for {}: type='{}' valid [{:d}:{:.0f}, {:d}:{:.0f})",
+                satellite, sat_entry->type,
+                sat_entry->valid_from.week, sat_entry->valid_from.tow,
+                sat_entry->valid_until.week, sat_entry->valid_until.tow);
+        } else if (sat_entry) {
+            log_manager_.getLogger("antenna")->debug(
+                "Matched satellite antenna for {} (no validity): type='{}'",
+                satellite, sat_entry->type);
         }
 
-        // Noon-turn attitude (default off).  The block, and with it the yaw-rate
-        // limit, comes from the satellite's ATX type, so this follows the selection.
-        // The wind-up below takes the same law, keeping PCO and wind-up on one
-        // attitude.  Off, or a satellite without a law: the nominal frame stands.
-        std::optional<SatAttitude::NoonTurnLaw> noon_law;
-        if (config_.enableNoonTurnAttitude() && sat_entry) {
-            noon_law = SatAttitude::noonTurnLaw(system, sat_entry->type);
-        }
+        // Turn attitude (both parts default off).  The block, and with it the
+        // yaw-rate limit and the shadow law, comes from the satellite's ATX type, so
+        // this follows the selection.  The wind-up below takes the same law, keeping
+        // PCO and wind-up on one attitude.  Both keys off, or a satellite without a
+        // law: the nominal frame stands.
+        std::optional<SatAttitude::NoonTurnLaw> noon_law = turnLaw(system, sat_entry);
         if (noon_law) {
-            att = SatAttitude::applyNoonTurn(att, *noon_law, sat_pos, sat_vel, sun_pos);
+            att = SatAttitude::applyTurns(att, *noon_law, sat_pos, sat_vel, sun_pos);
             sat_frame.row(0) = i_s.transpose();
             sat_frame.row(1) = j_s.transpose();
             if (att.mode == SatAttitude::Mode::NoonTurn) {
                 log_manager_.getLogger("antenna")->trace(
                     "{} noon turn: beta={:.2f} deg, yaw {:+.1f} deg from nominal",
                     satellite, att.beta, att.yaw_offset_deg);
+            } else if (att.mode == SatAttitude::Mode::MidnightTurn
+                       || att.mode == SatAttitude::Mode::ShadowCrossing
+                       || att.mode == SatAttitude::Mode::SmoothTurn) {
+                log_manager_.getLogger("antenna")->trace(
+                    "{} {}: beta={:.2f} deg, yaw {:+.1f} deg from nominal", satellite,
+                    att.mode == SatAttitude::Mode::MidnightTurn ? "midnight turn"
+                    : att.mode == SatAttitude::Mode::ShadowCrossing ? "shadow crossing" : "smooth turn",
+                    att.beta, att.yaw_offset_deg);
             }
         }
 
@@ -1496,6 +1472,82 @@ namespace GnssProcessor {
             pcv01 * (1 - zen_frac) * az_frac +
             pcv11 * zen_frac * az_frac;
         return pcv;
+    }
+
+    const AntennaData* Antenna::selectSatelliteEntry(const std::vector<AntennaData>& antennas,
+        const std::string& satellite, const GnssTime& time,
+        int* id_matches, std::string* id_match_summary)
+    {
+        // The first PRN-matched entry whose validity window covers the epoch; an
+        // entry without a validity start only when no covering entry is found.
+        const AntennaData* sat_entry = nullptr;
+        int matches = 0;
+        for (const auto& a : antennas) {
+            // Match the satellite PRN at the start of the type string, or
+            // delimited by '_' inside it.
+            // Format: "PRN_BLOCK_SVN" e.g. "G04_BLOCKIIIA_G074"
+            const bool id_match =
+                (a.type.find(satellite + "_") == 0) ||
+                (a.type.find("_" + satellite + "_") != std::string::npos);
+            if (!id_match) continue;
+
+            ++matches;
+            if (id_match_summary && matches <= 3) {
+                if (!id_match_summary->empty()) *id_match_summary += "; ";
+                *id_match_summary += "'" + a.type + "' valid [" +
+                    std::to_string(a.valid_from.week) + ":" +
+                    std::to_string(static_cast<int64_t>(a.valid_from.tow)) + ", " +
+                    std::to_string(a.valid_until.week) + ":" +
+                    std::to_string(static_cast<int64_t>(a.valid_until.tow)) + ")";
+            }
+
+            const bool has_valid_from = (a.valid_from.week > 0);
+            const bool has_valid_until = (a.valid_until.week > 0);
+            if (has_valid_from) {
+                const bool after_start = !(time < a.valid_from);
+                const bool before_end = has_valid_until ? (time < a.valid_until) : true;
+                if (after_start && before_end) {
+                    sat_entry = &a;
+                    break;
+                }
+            }
+            else if (!sat_entry) {
+                sat_entry = &a; // fallback if no validity info
+            }
+        }
+        if (id_matches) *id_matches = matches;
+        return sat_entry;
+    }
+
+    std::optional<SatAttitude::NoonTurnLaw> Antenna::satelliteTurnLaw(System system, const std::string& satellite,
+                                                                      const GnssTime& time) const
+    {
+        return turnLaw(system, selectSatelliteEntry(antennas_, satellite, time, nullptr, nullptr));
+    }
+
+    std::string Antenna::satelliteAntennaType(const std::string& satellite, const GnssTime& time) const
+    {
+        const AntennaData* e = selectSatelliteEntry(antennas_, satellite, time, nullptr, nullptr);
+        return e ? e->type : std::string();
+    }
+
+    std::optional<SatAttitude::NoonTurnLaw> Antenna::turnLaw(System system, const AntennaData* sat_entry) const
+    {
+        if (!sat_entry) return std::nullopt;
+        const bool noon_on = config_.enableNoonTurnAttitude();
+        const bool eclipse_on = config_.enableEclipseAttitude();
+        if (!noon_on && !eclipse_on) return std::nullopt;
+        const SatAttitude::BlockAttitudeLaw row = SatAttitude::blockAttitudeLaw(system, sat_entry->type);
+        if (!row.noon && row.shadow == SatAttitude::ShadowYaw::None) return std::nullopt;
+        // A block without a noon-turn law (GPS III) carries only the orbit rate.
+        SatAttitude::NoonTurnLaw law = row.noon.value_or(SatAttitude::NoonTurnLaw{ 0.0, 0.00836 });
+        law.noon = noon_on && row.noon.has_value();
+        if (eclipse_on && row.shadow != SatAttitude::ShadowYaw::None) {
+            law.shadow = row.shadow;
+            law.shadow_radius_m = Constants::EARTH_RADIUS * config_.getEclipseShadowScale();
+        }
+        if (!law.noon && law.shadow == SatAttitude::ShadowYaw::None) return std::nullopt;
+        return law;
     }
 
 }

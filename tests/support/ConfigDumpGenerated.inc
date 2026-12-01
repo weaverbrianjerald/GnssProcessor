@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 579 public const getters without arguments; 1410 dump statements.
+// 581 public const getters without arguments; 1412 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -240,6 +240,8 @@ add("enableNoncausalSlipBridge", cfg.enableNoncausalSlipBridge());
 add("enableTrigSp3Interp", cfg.enableTrigSp3Interp());
 add("enableOrbitNormalAttitude", cfg.enableOrbitNormalAttitude());
 add("enableNoonTurnAttitude", cfg.enableNoonTurnAttitude());
+add("enableEclipseAttitude", cfg.enableEclipseAttitude());
+add("eclipseIifExcludeBelowDeg", cfg.eclipseIifExcludeBelowDeg());
 add("getSlipBridgeHalfWindowEpochs", cfg.getSlipBridgeHalfWindowEpochs());
 add("getPreBridgeFloatTolCycles", cfg.getPreBridgeFloatTolCycles());
 add("getPreBridgeConvVarM2", cfg.getPreBridgeConvVarM2());

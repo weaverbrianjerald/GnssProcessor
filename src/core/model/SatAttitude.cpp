@@ -4,6 +4,7 @@
 
 #include <algorithm>   // std::clamp
 #include <cmath>
+#include <fmt/format.h>
 
 namespace GnssProcessor {
 
@@ -375,6 +376,200 @@ bool SatAttitude::inNoonTurnWindow(System system,
     if (mu_deg < 0.0) mu_deg += 360.0;
     return mu_deg >= yaw.start_angle_deg - margin_deg
         && mu_deg <= yaw.end_angle_deg + margin_deg;
+}
+
+// ---------------------------------------------------------------------------
+// Shadow crossing and midnight turn (card ECA)
+// ---------------------------------------------------------------------------
+
+namespace {
+    /// Block label of an ATX satellite type: the field between the first and the
+    /// second underscore of "G25_BLOCKIIF_G062".
+    std::string blockLabelOf(const std::string& antenna_type)
+    {
+        const auto first = antenna_type.find('_');
+        if (first == std::string::npos) return {};
+        const auto second = antenna_type.find('_', first + 1);
+        return antenna_type.substr(first + 1,
+            second == std::string::npos ? std::string::npos : second - first - 1);
+    }
+}
+
+SatAttitude::BlockAttitudeLaw SatAttitude::blockAttitudeLaw(System system,
+    const std::string& antenna_type)
+{
+    BlockAttitudeLaw row;
+    row.block = blockLabelOf(antenna_type);
+    row.noon = noonTurnLaw(system, antenna_type);
+    if (system != System::GPS) return row;
+    if (row.block == "BLOCKIIF") {
+        row.shadow = ShadowYaw::ConstantRateCrossing;      // Dilssner (2010)
+    } else if (row.block.rfind("BLOCKIIR", 0) == 0) {      // IIR, IIR-A, IIR-B, IIR-M; Kouba (2009)
+        row.shadow = ShadowYaw::MirroredMidnightTurn;
+    } else if (row.block == "BLOCKIIIA") {                 // GPS III; Montenbruck et al. (2026)
+        row.shadow = ShadowYaw::SmoothTurn;
+    }
+    return row;
+}
+
+bool SatAttitude::excludedInShadowAt(const BlockAttitudeLaw& row, double beta_rad, double iif_exclude_below_deg)
+{
+    if (row.excludedInShadow()) return true;
+    if (row.shadow == ShadowYaw::ConstantRateCrossing && iif_exclude_below_deg > 0.0
+        && std::abs(beta_rad) < iif_exclude_below_deg * kDegToRad) {
+        return true;
+    }
+    return false;
+}
+
+std::vector<std::string> SatAttitude::blockAttitudeTable(bool noon_turn_on, bool exclusion_on,
+                                                         double iif_exclude_below_deg)
+{
+    // One declared row per GPS block (card ECA section 7): the law, its source, and whether the
+    // eclipse exclusion keeps applying to the block (only a block without a shadow law).
+    const std::string excl_yes = exclusion_on ? "yes: no shadow law" : "no (exclusion off)";
+    const std::string excl_no = "no: kept, the law models the shadow";
+    auto noon = [&](double rate) {
+        return noon_turn_on ? fmt::format("rate-limited {:.2f} deg/s", rate) : std::string("nominal (noon key off)");
+    };
+    const std::string iir_mid = "mirror of the noon turn, 0.20 deg/s";
+    const std::string iir_src = "Kouba (2009)";
+    std::vector<std::string> out;
+    auto row = [&](const std::string& b, const std::string& n, const std::string& m, const std::string& src,
+                   const std::string& e) {
+        out.push_back(fmt::format("{:<30} | {:<26} | {:<50} | {:<42} | {}", b, n, m, src, e));
+    };
+    row("block (ATX type)", "noon turn", "midnight turn and shadow", "source", "excluded in shadow");
+    row("GPS IIR-A", noon(kBlockIirYawRateDegS), iir_mid, iir_src, excl_no);
+    row("GPS IIR-B", noon(kBlockIirYawRateDegS), iir_mid, iir_src, excl_no);
+    row("GPS IIR-M", noon(kBlockIirYawRateDegS), iir_mid, iir_src, excl_no);
+    row("GPS IIF", noon(kBlockIifYawRateDegS), "constant rate, nominal at entry to nominal at exit",
+        "Dilssner (2010); Montenbruck et al. (2026)",
+        (exclusion_on && iif_exclude_below_deg > 0.0)
+            ? fmt::format("no, but yes below |beta| {:.2f} deg (card ECA2 data)", iif_exclude_below_deg)
+            : excl_no);
+    row("GPS IIIA (GPS III)", "smooth turn (eclipse key)", "the same smooth turn, peak 0.08-0.09 deg/s",
+        "Montenbruck et al. (2026)", excl_no);
+    row("GPS III-F", "nominal", "none", "no published law", excl_yes);
+    row("GPS IIA", "nominal", "none", "none here", excl_yes);
+    row("Galileo, GLONASS, BeiDou, QZSS", "nominal", "none", "none built", excl_yes);
+    return out;
+}
+
+double SatAttitude::shadowHalfAngle(double beta_rad, double r_m, double radius_m)
+{
+    if (!(r_m > radius_m) || !(radius_m > 0.0)) return -1.0;
+    const double cb = std::cos(beta_rad);
+    if (!(cb > 0.0)) return -1.0;
+    const double c = std::sqrt(1.0 - (radius_m / r_m) * (radius_m / r_m)) / cb;
+    if (c >= 1.0) return -1.0;
+    return std::acos(c);
+}
+
+SatAttitude::EclipseTurnYaw SatAttitude::eclipseTurnYaw(double beta_rad, double orbit_angle_rad,
+    double r_m, const NoonTurnLaw& law)
+{
+    EclipseTurnYaw out;
+    out.beta_deg = beta_rad / kDegToRad;
+
+    constexpr double kTwoPi = 2.0 * kPi;
+    // mu in (-pi, pi]: 0 at the orbit midnight.
+    double mu = std::fmod(orbit_angle_rad, kTwoPi);
+    if (mu > kPi) mu -= kTwoPi;
+    if (mu <= -kPi) mu += kTwoPi;
+
+    // The nominal yaw with the conventions of noonTurnYaw(): beta = 0 takes the + side.
+    const double sgn = (beta_rad >= 0.0) ? 1.0 : -1.0;
+    const double tb = std::max(std::abs(std::tan(beta_rad)), kMinAbsTanBeta);
+    auto nominal = [&](double m) { return std::atan2(-sgn * tb, std::sin(m)); };
+    out.nominal_yaw_deg = nominal(mu) / kDegToRad;
+    out.actual_yaw_deg = out.nominal_yaw_deg;
+
+    const double mu_e = shadowHalfAngle(beta_rad, r_m, law.shadow_radius_m);
+    out.shadow_half_angle_deg = mu_e >= 0.0 ? mu_e / kDegToRad : -1.0;
+    out.in_shadow = mu_e >= 0.0 && std::abs(mu) < mu_e;
+
+    switch (law.shadow) {
+    case ShadowYaw::None:
+        break;
+    case ShadowYaw::ConstantRateCrossing:
+        if (out.in_shadow) {
+            // Both end values lie on one side of the yaw circle (sgn fixes it), so
+            // the plain difference is the way the nominal yaw goes through midnight.
+            const double a = nominal(-mu_e);
+            const double b = nominal(mu_e);
+            out.actual_yaw_deg = (a + (b - a) * (mu + mu_e) / (2.0 * mu_e)) / kDegToRad;
+            out.active = true;
+        }
+        break;
+    case ShadowYaw::SmoothTurn: {
+        // Montenbruck et al. (2026): the Sun direction in the (along-track, orbit
+        // normal, Earth direction) frame, s_x = cos(beta) sin(mu), s_y = -sin(beta); the
+        // code's nominal atan2(-sgn tb, sin mu) is atan2(s_y, s_x) up to the positive
+        // factor cos(beta).  Near noon and midnight alike.
+        const double gamma_x = std::sin(15.0 * kDegToRad);
+        const double gamma_y = std::sin(5.8 * kDegToRad);
+        const double s_x = std::cos(beta_rad) * std::sin(mu);
+        const double s_y = -sgn * std::max(std::abs(std::sin(beta_rad)), kMinAbsTanBeta);
+        if (std::abs(s_x) < gamma_x && std::abs(s_y) < gamma_y) {
+            const double g = std::cos(kPi * std::abs(s_x) / gamma_x);
+            const double s_y_star = 0.5 * (1.0 + g) * (s_y < 0.0 ? -1.0 : 1.0) * gamma_y + 0.5 * (1.0 - g) * s_y;
+            out.actual_yaw_deg = std::atan2(s_y_star, s_x) / kDegToRad;
+            out.active = true;
+        }
+        break;
+    }
+    case ShadowYaw::MirroredMidnightTurn: {
+        // The noon turn evaluated at u = mu (orbit angle mu + pi from midnight) and
+        // reflected: psi_mid = -sgn pi - psi_noon.
+        const NoonTurnYaw noon = noonTurnYaw(beta_rad, mu + kPi, law);
+        if (noon.active) {
+            double y = -sgn * kPi - noon.actual_yaw_deg * kDegToRad;
+            y -= kTwoPi * std::round(y / kTwoPi);
+            out.actual_yaw_deg = y / kDegToRad;
+            out.active = true;
+        }
+        break;
+    }
+    }
+    return out;
+}
+
+SatAttitude::Frame SatAttitude::applyEclipseTurn(const Frame& nominal, const NoonTurnLaw& law,
+    const Eigen::Vector3d& sat_pos,
+    const Eigen::Vector3d& sat_vel,
+    const Eigen::Vector3d& sun_pos)
+{
+    if (law.shadow == ShadowYaw::None || nominal.mode != Mode::YawSteering) return nominal;
+    Frame out = nominal;
+    const OrbitGeometry g = orbitGeometry(sat_pos, sat_vel, sun_pos);
+    if (!g.valid) return out;
+
+    const EclipseTurnYaw yaw = eclipseTurnYaw(g.beta_rad, g.orbit_angle_rad, sat_pos.norm(), law);
+    if (!yaw.active) return out;
+
+    // The rotation of applyNoonTurn(): a yaw change of delta rotates X about +Z (nadir).
+    double delta = (yaw.actual_yaw_deg - yaw.nominal_yaw_deg) * kDegToRad;
+    delta -= kPi * 2.0 * std::round(delta / (kPi * 2.0));
+    const Eigen::Vector3d& k = nominal.k_s;
+    out.i_s = (std::cos(delta) * nominal.i_s + std::sin(delta) * k.cross(nominal.i_s)).normalized();
+    out.j_s = k.cross(out.i_s).normalized();
+    out.mode = (law.shadow == ShadowYaw::ConstantRateCrossing) ? Mode::ShadowCrossing
+             : (law.shadow == ShadowYaw::SmoothTurn)               ? Mode::SmoothTurn
+                                                                    : Mode::MidnightTurn;
+    out.beta = yaw.beta_deg;
+    out.yaw_offset_deg = delta / kDegToRad;
+    return out;
+}
+
+SatAttitude::Frame SatAttitude::applyTurns(const Frame& nominal, const NoonTurnLaw& law,
+    const Eigen::Vector3d& sat_pos,
+    const Eigen::Vector3d& sat_vel,
+    const Eigen::Vector3d& sun_pos)
+{
+    Frame f = law.noon ? applyNoonTurn(nominal, law, sat_pos, sat_vel, sun_pos) : nominal;
+    if (law.shadow == ShadowYaw::None) return f;
+    return applyEclipseTurn(f, law, sat_pos, sat_vel, sun_pos);
 }
 
 }  // namespace GnssProcessor
