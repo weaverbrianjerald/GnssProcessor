@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 578 public const getters without arguments; 1403 dump statements.
+// 579 public const getters without arguments; 1406 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -86,6 +86,7 @@ add("ssrPhaseBiasDiscCarry", cfg.ssrPhaseBiasDiscCarry());
 add("ssrDropUnrecorded", cfg.ssrDropUnrecorded());
 add("ssrDropUnrecordedPhaseBias", cfg.ssrDropUnrecordedPhaseBias());
 add("ssrPhaseBiasStepTranslate", cfg.ssrPhaseBiasStepTranslate());
+add("ssrDatumChangeKeepHolds", cfg.ssrDatumChangeKeepHolds());
 add("ssrPbHoldPresenceFlip", cfg.ssrPbHoldPresenceFlip());
 add("arObserve", cfg.arObserve());
 add("arObserveSearch", cfg.arObserveSearch());
@@ -951,6 +952,7 @@ add("getNetworkConfig.closed_loop.channel_mode", cfg.getNetworkConfig().closed_l
 add("getNetworkConfig.closed_loop.roster_latch", cfg.getNetworkConfig().closed_loop.roster_latch);
 add("getNetworkConfig.closed_loop.pb_step_translate", cfg.getNetworkConfig().closed_loop.pb_step_translate);
 add("getNetworkConfig.closed_loop.pb_step_translate_eps_m", cfg.getNetworkConfig().closed_loop.pb_step_translate_eps_m);
+add("getNetworkConfig.closed_loop.datum_change_keep_holds", cfg.getNetworkConfig().closed_loop.datum_change_keep_holds);
 add("getNetworkConfig.closed_loop.level_step_inflate", cfg.getNetworkConfig().closed_loop.level_step_inflate);
 add("getNetworkConfig.closed_loop.level_step_inflate_k", cfg.getNetworkConfig().closed_loop.level_step_inflate_k);
 add("getNetworkConfig.closed_loop.amb_level_check", cfg.getNetworkConfig().closed_loop.amb_level_check);
@@ -1313,6 +1315,7 @@ add("getNetworkConfig.trace_station_block", cfg.getNetworkConfig().trace_station
 add("getNetworkConfig.trace_station_pd_null", cfg.getNetworkConfig().trace_station_pd_null);
 add("getNetworkConfig.trace_consumer_sat", cfg.getNetworkConfig().trace_consumer_sat);
 add("getNetworkConfig.disc_mark_scope", cfg.getNetworkConfig().disc_mark_scope);
+add("getNetworkConfig.datum_change_mark_scope", cfg.getNetworkConfig().datum_change_mark_scope);
 add("getNetworkConfig.disc_step_class_pairs", cfg.getNetworkConfig().disc_step_class_pairs);
 add("getNetworkConfig.disc_step_class_tol_cyc", cfg.getNetworkConfig().disc_step_class_tol_cyc);
 add("getNetworkConfig.emit_pb_hold", cfg.getNetworkConfig().emit_pb_hold);

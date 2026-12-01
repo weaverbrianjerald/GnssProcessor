@@ -361,6 +361,70 @@ public:
     ///         else the minimum number of voting satellites for the median.
     int discPhaseVisibleMinSats() const { return disc_pv_min_sats_; }
 
+    /// @brief Scope a datum change to the clock channel (@c network.datum_change_mark_scope "clock").
+    ///
+    /// A clock-pivot handover re-expresses a constellation's clocks by one common step (the
+    /// S-transform) and leaves its phase and code biases where they were.  With the scope
+    /// armed, a scoped datum change (@ref markDatumChange with a constellation set, which
+    /// needs the clock channel, @c emit_clock_disc) steps only the clock counters of that
+    /// constellation; its code- and phase-bias counters step only through their own tests
+    /// and marks.  A clock-only satellite mark landing on that constellation in the same
+    /// emit (the clock-anchor decouple of the handover) stays clock-only under the default
+    /// satellite scope.
+    ///
+    /// The purity check keeps the stream safe for a user that does not check the step: in
+    /// the same emit each satellite of the constellation is compared with the constellation
+    /// median of the drift-corrected clock step (the step to this emit less the step to
+    /// the previous one).  A satellite whose residual exceeds @ref kDatumScopeCommonBoundM,
+    /// that lacks two consecutive earlier clock records, or whose constellation has fewer
+    /// than @ref kDatumScopeMinSats satellites with a history keeps the every-channel mark.
+    /// The global (empty-set) datum change and an emitter without the clock channel keep
+    /// every-channel marks.  Default off: byte-identical, no extra state.  Travels in the
+    /// S contract (@c dmscope=) for @c makeReplayEmitter.
+    ///
+    /// @param on True arms the scope.
+    void setDatumMarkClockScope(bool on) { datum_mark_clock_scope_ = on; }
+
+    /// @brief Whether the clock scope of a datum change is armed (@ref setDatumMarkClockScope).
+    /// @return True when armed.
+    bool datumMarkClockScope() const { return datum_mark_clock_scope_; }
+
+    /// Residual bound (m) of the purity check: 2.6 times the largest datum-epoch residual
+    /// measured (11.5 mm, 2024 day 129; 8.4 mm on the simulator) and below a quarter cycle of
+    /// the shortest wavelength used (0.25 x 0.1903 m).  Card DHH section 3.
+    static constexpr double kDatumScopeCommonBoundM = 0.03;
+    /// Minimum number of satellites with a clock history for the median of the purity check.
+    static constexpr int kDatumScopeMinSats = 4;
+
+    /// Why the purity check kept a satellite on every channel.
+    enum class DatumScopeRefusal { NoHistory, OverBound, FewSatellites };
+
+    /// One satellite of a clock-scoped datum change, as the purity check decided it.
+    struct DatumScopeEvent {
+        char        constellation{'G'};   ///< The constellation whose datum changed.
+        std::string sat;                  ///< RINEX satellite id.
+        bool        clock_only{false};    ///< True: only its clock counter stepped.
+        DatumScopeRefusal why{DatumScopeRefusal::NoHistory};  ///< Read when @c clock_only is false.
+        double      residual_m{0.0};      ///< |drift-corrected step - median| (m); 0 without history.
+    };
+
+    /// @brief Satellites of the clock-scoped datum changes of the last @ref emitToStore call.
+    /// @return One row per satellite of a scoped constellation; empty when the scope is off or
+    ///         no scoped datum change landed.  A reference into the emitter, valid until the next emit.
+    const std::vector<DatumScopeEvent>& datumScopeEvents() const { return datum_scope_events_; }
+
+    /// @brief Name of a @ref DatumScopeRefusal for event rows and logs.
+    /// @param r The refusal.
+    /// @return "no_history", "over_bound" or "few_satellites".
+    static const char* datumScopeRefusalName(DatumScopeRefusal r) {
+        switch (r) {
+            case DatumScopeRefusal::NoHistory:     return "no_history";
+            case DatumScopeRefusal::OverBound:     return "over_bound";
+            case DatumScopeRefusal::FewSatellites: return "few_satellites";
+        }
+        return "?";
+    }
+
     /**
      * @brief Arm the step-class declaration (@c network.disc_step_class_pairs).
      *
@@ -942,6 +1006,18 @@ private:
     ///.  Populated only under disc_mark_scope_channel_ (@c GnssProcessor::NetworkProductEmitter::disc_mark_scope_channel_), so the legacy
     /// scope allocates nothing and the emit path never reads it.
     std::map<std::string, unsigned> forced_bump_chan_;
+    /// Clock scope of a datum change (@ref setDatumMarkClockScope).  Default false.
+    bool datum_mark_clock_scope_{false};
+    /// Purity check history, kept only while the clock scope is armed: "sat" -> the last two
+    /// emitted (product time s, clock c0 m), newest first.  Not part of the serialized state
+    /// (after a resume the first two emits have no history: every-channel marks, safe).
+    std::map<std::string, std::array<std::pair<double, double>, 2>> dms_clock_hist_;
+    std::map<std::string, int> dms_clock_hist_n_;   ///< "sat" -> records in dms_clock_hist_ (0 to 2).
+    /// Per-emit scratch of the clock scope: constellations scoped this emit, the satellites
+    /// of those constellations the purity check kept on every channel, and the rows.
+    std::set<char>               dms_scoped_consts_;
+    std::set<std::string>        dms_refused_sats_;
+    std::vector<DatumScopeEvent> datum_scope_events_;
     /// Per-emit scratch: the marks this emit withheld from a channel, and the marks
     /// it applied.  Both empty/zero under the legacy scope.
     std::vector<MarkScopeEvent> mark_scope_events_;

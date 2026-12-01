@@ -218,7 +218,9 @@ void NetworkProductEmitter::markSatDiscontinuity(const std::set<std::string>& sa
     // marking the same satellite in one epoch OR their masks; this is how a site
     // that moves two channels (the T3c δtˢ↔dˢ re-split, an ephemeris cutover with
     // an unknown Δ) declares both.
-    if (!disc_mark_scope_channel_) return;
+    // The clock scope of a datum change reads the mask too (a clock-only mark on a
+    // scoped constellation stays clock-only), so the map is built under either scope.
+    if (!disc_mark_scope_channel_ && !datum_mark_clock_scope_) return;
     const unsigned mask = (channels & kDiscChanAll) ? (channels & kDiscChanAll) : kDiscChanAll;
     for (const auto& s : satellites) forced_bump_chan_[s] |= mask;
 }
@@ -463,7 +465,18 @@ void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
     // the plain set lookup.
     auto satForced = [&](const std::string& sat, DiscChannel chan) {
         if (forced_bump_sats_.count(sat) == 0) return false;
-        if (!disc_mark_scope_channel_) return true;
+        if (!disc_mark_scope_channel_) {
+            // Clock scope of a datum change: a mark on a satellite of a scoped
+            // constellation that the purity check kept clock-only bumps the channels
+            // it names (the handover's clock-anchor decouple names the clock alone).
+            if (!sat.empty() && dms_scoped_consts_.count(letterOfSat(sat)) != 0
+                && dms_refused_sats_.count(sat) == 0) {
+                const auto it = forced_bump_chan_.find(sat);
+                const unsigned mask = (it == forced_bump_chan_.end()) ? kDiscChanAll : it->second;
+                return (mask & chan) != 0u;
+            }
+            return true;
+        }
         const auto it = forced_bump_chan_.find(sat);
         const unsigned mask = (it == forced_bump_chan_.end()) ? kDiscChanAll : it->second;
         if (mask & chan) {
@@ -485,6 +498,80 @@ void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
                         });
         if (!already) mark_scope_events_.push_back(MarkScopeEvent{ sat, mask, chan });
         return false;
+    };
+
+    // --- Clock scope of a datum change: the purity check (network.datum_change_mark_scope) ---
+    // Card DHH section 3.  A scoped datum change of a constellation steps only its clock
+    // counters, except for a satellite whose drift-corrected clock step departs from the
+    // constellation median by more than kDatumScopeCommonBoundM, or that has no two
+    // consecutive earlier records, or whose constellation has fewer than
+    // kDatumScopeMinSats satellites with a history: those keep every channel.  Off,
+    // nothing runs.
+    dms_scoped_consts_.clear();
+    dms_refused_sats_.clear();
+    datum_scope_events_.clear();
+    if (datum_mark_clock_scope_ && emit_clock_disc_ && !force_all_bump_) {
+        std::map<char, std::vector<std::pair<std::string, double>>> steps;   // cst -> (sat, d2)
+        std::map<char, std::vector<std::string>>                    nohist;  // cst -> sats
+        for (const auto& s : sol.sats) {
+            if (s.sat.empty() || !s.has_clock) continue;
+            const char cst = letterOfSat(s.sat);
+            if (forced_bump_consts_.count(cst) == 0) continue;
+            const auto h = dms_clock_hist_.find(s.sat);
+            const auto n = dms_clock_hist_n_.find(s.sat);
+            const bool two = h != dms_clock_hist_.end() && n != dms_clock_hist_n_.end() && n->second >= 2;
+            const double dt1 = two ? epoch_s - h->second[0].first : 0.0;
+            const double dt2 = two ? h->second[0].first - h->second[1].first : 0.0;
+            if (two && dt1 > 0.0 && std::abs(dt1 - dt2) < 1e-3) {
+                const double d2 = (s.clock_c0_m - h->second[0].second)
+                                - (h->second[0].second - h->second[1].second);
+                steps[cst].emplace_back(s.sat, d2);
+            } else {
+                nohist[cst].push_back(s.sat);
+            }
+        }
+        std::set<char> csts;
+        for (const auto& kv : steps)  csts.insert(kv.first);
+        for (const auto& kv : nohist) csts.insert(kv.first);
+        for (char cst : csts) {
+            dms_scoped_consts_.insert(cst);
+            const auto& st = steps[cst];
+            const bool few = static_cast<int>(st.size()) < kDatumScopeMinSats;
+            double med = 0.0;
+            if (!st.empty()) {
+                std::vector<double> v;
+                v.reserve(st.size());
+                for (const auto& e : st) v.push_back(e.second);
+                std::sort(v.begin(), v.end());
+                med = (v.size() % 2) ? v[v.size() / 2] : 0.5 * (v[v.size() / 2 - 1] + v[v.size() / 2]);
+            }
+            for (const auto& [sat, d2] : st) {
+                DatumScopeEvent e;
+                e.constellation = cst;
+                e.sat           = sat;
+                e.residual_m    = std::abs(d2 - med);
+                e.clock_only    = !few && e.residual_m <= kDatumScopeCommonBoundM;
+                e.why = few ? DatumScopeRefusal::FewSatellites : DatumScopeRefusal::OverBound;
+                if (!e.clock_only) dms_refused_sats_.insert(sat);
+                datum_scope_events_.push_back(e);
+            }
+            for (const auto& sat : nohist[cst]) {
+                DatumScopeEvent e;
+                e.constellation = cst;
+                e.sat           = sat;
+                e.why           = DatumScopeRefusal::NoHistory;
+                dms_refused_sats_.insert(sat);
+                datum_scope_events_.push_back(e);
+            }
+        }
+    }
+    // Whether a constellation datum change forces a satellite code- or phase-bias
+    // channel: always without the clock scope; under it, only for a satellite the purity
+    // check kept on every channel.  The clock channel keeps constForced.
+    auto datumForcedBias = [&](char cst, const std::string& sat) {
+        if (!constForced(cst)) return false;
+        if (dms_scoped_consts_.count(cst) == 0) return true;
+        return dms_refused_sats_.count(sat) != 0;
     };
 
     // --- Phase-visible step test pre-pass (network.disc_phase_visible) -----------
@@ -794,6 +881,14 @@ void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
             }
 
             store.pushClock(rec, header);
+            // Purity check history (clock scope of a datum change only): newest first.
+            if (datum_mark_clock_scope_ && !s.sat.empty()) {
+                auto& hist = dms_clock_hist_[s.sat];
+                hist[1] = hist[0];
+                hist[0] = { epoch_s, s.clock_c0_m };
+                int& nh = dms_clock_hist_n_[s.sat];
+                nh = std::min(nh + 1, 2);
+            }
 
             // Per-satellite URA quality channel (B1): EWMA(σ̂0) × formal clock σ,
             // computed by the driver.  Pushed only when the producer populated it
@@ -836,7 +931,7 @@ void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
                 const auto cb_last_it    = last_code_bias_.find(key);
                 const bool have_baseline = (cb_last_it != last_code_bias_.end());
                 const bool fresh         = have_baseline && !staleKey(code_last_seen_s_, key);
-                const bool forced        = (!s.sat.empty() && constForced(cst))
+                const bool forced        = (!s.sat.empty() && datumForcedBias(cst, s.sat))
                                            || satForced(s.sat, kDiscChanCodeBias);  // per-sat retro-bump on the code channel (B1)
                 // Opt-in magnitude test (network.code_bias_disc_jump_test): the phase
                 // jump test applied to code.  It catches value wander under weak
@@ -916,7 +1011,7 @@ void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
                 const auto last_it       = last_phase_bias_.find(key);
                 const bool have_baseline = (last_it != last_phase_bias_.end());
                 const bool fresh         = have_baseline && !staleKey(phase_last_seen_s_, key);
-                const bool forced        = (!s.sat.empty() && constForced(cst))
+                const bool forced        = (!s.sat.empty() && datumForcedBias(cst, s.sat))
                                            || satForced(s.sat, kDiscChanPhaseBias); // per-sat retro-bump on the phase channel (B1)
                 // A forced datum change (clock-pivot handover or global
                 // re-declaration) steps the counter even on a beyond-horizon return,

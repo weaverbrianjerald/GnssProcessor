@@ -505,6 +505,11 @@ const FingerprintToken kFingerprintTokens[] = {
     // only when armed, so a snapshot written with it off keeps its fingerprint.
     {"network.disc_mark_scope", [](Scope s) { return s.config.getNetworkConfig().disc_mark_scope == "channel"; },
      [](Scope) { return Tokens{"discscope=channel"}; }},
+    // The clock scope of a datum change decides which counters a datum change steps, and
+    // those counters are snapshotted emitter state (card DHH).  Appended only when armed.
+    {"network.datum_change_mark_scope",
+     [](Scope s) { return s.config.getNetworkConfig().datum_change_mark_scope == "clock"; },
+     [](Scope) { return Tokens{"dmscope=clock"}; }},
     // Epoch decimation changes the carried-state cadence, so a resume has to match it.
     // Appended only when != 1, so a config without decimation keeps its
     // fingerprint.  The DD-trace stride is trace-only and left out on purpose: arming

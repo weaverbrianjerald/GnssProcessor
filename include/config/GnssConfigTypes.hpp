@@ -279,6 +279,22 @@ namespace GnssProcessor {
          */
         double        pb_step_translate_eps_m{ 0.005 };
         /**
+         * @brief The between-satellite differenced user keeps its holds through a datum
+         *        change of the network (@c network.closed_loop.datum_change_keep_holds,
+         *        default false, byte-identical; card DHH).
+         *
+         * @c deriveClosedLoopConsumerConfig copies it into the consumer engine
+         * (@c GnssConfig::ssrDatumChangeKeepHolds).  The reaction is
+         * @c RealTimeEngine::reactToDatumChange_ (RealTimeEngineSsrBreaks.cpp): at a clock
+         * counter step whose phase counter did not step (a datum change under
+         * @c network.datum_change_mark_scope "clock"), each satellite of the step is checked
+         * (drift-corrected step of its applied clock plus phase bias against the median of
+         * the stepped satellites, bound 0.03 m) and kept or reset; the hold release rule then
+         * re-validates the kept holds for 20 epochs, and the run end counts both edges.  An
+         * undifferenced user logs that the key is inert.
+         */
+        bool          datum_change_keep_holds{ false };
+        /**
          * @brief The consumer answers a declared code-level step by raising its
          *        variance along the stepped satellite's phase-blind ionosphere-ambiguity
          *        direction (@c network.closed_loop.level_step_inflate, default false ⇒
@@ -3619,6 +3635,26 @@ namespace GnssProcessor {
          * Default @c "sat" is byte-identical.
          */
         std::string disc_mark_scope{ "sat" };
+        /**
+         * @brief Scope of a datum change on the wire
+         *        (@c network.datum_change_mark_scope, @c "all" (default) | @c "clock")
+         *
+         * A clock-pivot handover re-expresses one constellation's clocks by a common step
+         * and leaves its phase and code biases where they were, yet the emitter marks
+         * every channel of every satellite of it, so a between-satellite differenced user
+         * resets every ambiguity of that constellation (a GPS-only user restarts; card DHH
+         * section 1).  Under @c "clock" a scoped datum change steps only the clock
+         * counters of the constellation; each satellite passes the purity check first
+         * (its drift-corrected clock step within 0.03 m of the constellation median, two
+         * earlier records), else it keeps every channel
+         * (@c NetworkProductEmitter::setDatumMarkClockScope).  Needs the clock channel
+         * (@c network.emit_clock_disc); a global datum change keeps every channel.
+         *
+         * Emit side only: no estimate, no datum.  It changes the declared population on
+         * the wire, so it travels in the S contract (@c dmscope=clock) and is
+         * fingerprinted.  Default @c "all" is byte-identical.
+         */
+        std::string datum_change_mark_scope{ "all" };
         /**
          * @brief Declare each phase step by its class on the families listed
          *        (@c network.disc_step_class_pairs, entries "<constellation>:<signal>/<signal>").

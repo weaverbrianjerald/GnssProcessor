@@ -75,6 +75,7 @@ SbasisContract armedContract(int hold_mode) {
     c.gf_pin_pair["G"]            = "C1C-C2W";
     c.sat_gf_datum                = "broadcast_tgd";
     c.disc_mark_scope_channel     = true;
+    c.datum_mark_clock_scope      = true;
     c.emit_pb_hold                = true;
     c.emit_pb_hold_phase_clock    = (hold_mode == 2);
     c.emit_pb_hold_smoothed       = (hold_mode == 3);
@@ -330,7 +331,8 @@ void putContract(std::ostream& os, const SbasisContract& c) {
        << " anchor=" << c.decl.broadcast_anchor_sigma_m
        << " pdr=" << c.decl.eq34_datum_receiver << " apriori=" << c.apriori_product_id
        << " thr=" << c.disc_threshold_m << " frac=" << c.disc_threshold_frac_cycles
-       << " scope=" << c.disc_mark_scope_channel << " pv=" << c.disc_phase_visible_min_sats
+       << " scope=" << c.disc_mark_scope_channel << " dms=" << c.datum_mark_clock_scope
+       << " pv=" << c.disc_phase_visible_min_sats
        << " hold=" << c.emit_pb_hold << c.emit_pb_hold_phase_clock << c.emit_pb_hold_smoothed
        << " clkdisc=" << c.emit_clock_disc << " stale=" << c.staleness_horizon_s
        << " agek=" << c.age_scale_k << " cbjump=" << c.code_bias_jump_test

@@ -519,6 +519,34 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
                                          (e.marked & NetworkProductEmitter::kDiscChanPhaseBias) ? "pb" : ""));
         }
     }
+    // --- Drain the clock scope of a datum change (card DHH) -----------------------
+    // One DATUM_SCOPE row per satellite of a scoped constellation: "clock_only" with its
+    // residual, or "all_channels" with the reason the purity check kept every channel.
+    // Empty with network.datum_change_mark_scope off, so this block is a no-op there.
+    {
+        std::set<char> scoped;
+        for (const auto& e : emitter.datumScopeEvents()) {
+            scoped.insert(e.constellation);
+            if (e.clock_only) {
+                ++ctx.counters.n_dms_clock_only;
+                ctx.counters.dms_max_residual_m = std::max(ctx.counters.dms_max_residual_m, e.residual_m);
+            } else {
+                switch (e.why) {
+                    case NetworkProductEmitter::DatumScopeRefusal::NoHistory:
+                        ++ctx.counters.n_dms_refused_history; break;
+                    case NetworkProductEmitter::DatumScopeRefusal::OverBound:
+                        ++ctx.counters.n_dms_refused_bound;   break;
+                    case NetworkProductEmitter::DatumScopeRefusal::FewSatellites:
+                        ++ctx.counters.n_dms_refused_few;     break;
+                }
+            }
+            traces.emitEvent(se.time, "DATUM_SCOPE", e.clock_only ? "clock_only" : "all_channels",
+                             e.sat, "", e.residual_m, NetworkProductEmitter::kDatumScopeCommonBoundM,
+                             e.clock_only ? "scope" : NetworkProductEmitter::datumScopeRefusalName(e.why),
+                             fmt::format("const={}", e.constellation));
+        }
+        ctx.counters.n_dms_events += static_cast<long long>(scoped.size());
+    }
     // Periodic S-contract re-broadcast (RTA-5): a current S line (refreshed realized
     // pivots) every contract_rebroadcast_s seconds of product time, and also on any
     // epoch with a datum change, a phase-datum root change or a clock re-anchor, so a

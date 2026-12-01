@@ -50,6 +50,7 @@
 #include "realtime/UnrecordedSatGate.hpp"    // Consumer rule for satellites without a stream record
 #include "realtime/CodeBiasGap.hpp"          // Consumer response to a code signal without its stream code bias
 #include "realtime/PbStepTranslateLedger.hpp"  // Every-step ambiguity translation ledger
+#include "realtime/DatumHold.hpp"              // The keep-holds check of a datum change (card DHH)
 #include "realtime/PbHoldLedger.hpp"         // Held phase-bias generation ledger
 #include "realtime/EphemerisJumpLedger.hpp"  // Last-used broadcast record per satellite, range-jump test
 #include "realtime/ConsumerSatTrace.hpp"     // Per-satellite consumer readout row
@@ -62,6 +63,7 @@
 #include <filesystem>
 #include <fstream>
 #include <cstdint>
+#include <array>
 #include <map>
 #include <set>
 #include <memory>
@@ -631,6 +633,23 @@ public:
     const PbStepTranslateLedger::Counters& pbStepTranslateCounters() const {
         return pb_step_translate_.counters();
     }
+
+    // --- Keep-holds reaction to a datum change (card DHH) ----------
+    /**
+     * @brief True iff the keep-holds reaction to a datum change is armed on this engine's
+     *        config (@c network.closed_loop.datum_change_keep_holds, derived).
+     * @return True when armed; false when off.
+     */
+    bool datumHoldArmed() const { return config_.ssrDatumChangeKeepHolds(); }
+    /**
+     * @brief Run-end counters of the keep-holds reaction.  All zero, and never printed,
+     *        with the key off.
+     * @return Const reference to the live counters.
+     */
+    const DatumHoldCounters& datumHoldCounters() const { return dhh_counters_; }
+    /// One INFO line with the keep-holds counters; silent unless armed.
+    /// @param tag Label of the line ("end of run", "end of replay", "closed loop").
+    void logDatumHoldSummary(const char* tag) const;
 
     // --- Consumer phase-bias hold reaction readout ----------------
     /**
@@ -1212,6 +1231,17 @@ private:
     void translatePhaseBiasStep_(RtEpochContext& ctx);
     /// One INFO line with the translation counters; silent unless armed.
     void logPbStepTranslateSummary_(const char* tag);
+    /// Keep-holds reaction to a datum change of the network (card DHH,
+    /// @c network.closed_loop.datum_change_keep_holds).  Runs after reactToGenerationChange
+    /// and before the per-signal handlers.  A satellite whose clock counter stepped while
+    /// none of its phase counters did is a satellite of a datum change: each is checked by
+    /// @ref decideDatumHold (drift-corrected step of clock plus phase bias against the
+    /// median of the stepped satellites) and kept or reset; the hold release rule's
+    /// releases in the following kDatumHoldWindowEpochs epochs are counted (re-coupling
+    /// edge).  Its arming gate is its first statement: off, it returns at once.  Only a
+    /// between-satellite differenced user acts; an undifferenced one logs once that it is
+    /// inert.
+    void reactToDatumChange_(RtEpochContext& ctx);
     /// Reaction to a held phase bias, which resetOnPhaseBiasDisc runs
     /// ahead of all three reactions above.  It keys on the data, not on a
     /// consumer knob: a consumer cannot know the producer armed
@@ -1529,6 +1559,16 @@ private:
     /// Most recent epoch's AR result + whether AR ran (closed-loop metrics).
     AmbiguityResolution last_ar_result_{};
     bool last_ar_ran_{ false };
+
+    // --- Keep-holds reaction to a datum change (card DHH); touched only when armed ---
+    DatumHoldCounters dhh_counters_{};                ///< Run-end counters.
+    std::map<std::string, int> dhh_last_clk_ctr_;     ///< "sat" -> last clock discontinuity counter seen.
+    std::map<std::string, int> dhh_last_pb_ctr_;      ///< "sat|signal" -> last phase discontinuity counter seen.
+    /// "sat|signal" -> the last two applied corrections (product time s, clock c0 + phase bias m), newest first.
+    std::map<std::string, std::array<std::pair<double, double>, 2>> dhh_hist_;
+    std::map<std::string, int> dhh_hist_n_;           ///< "sat|signal" -> records in dhh_hist_ (0 to 2).
+    int  dhh_window_left_{ 0 };                       ///< Epochs left in the re-validation window.
+    bool dhh_inert_logged_{ false };                  ///< The undifferenced-user notice was logged.
 
     // --- Per-satellite consumer readout (network.trace_consumer_sat) ---
     /// Armed by @ref setConsumerSatTrace.  Gates both the tail harvest and the
