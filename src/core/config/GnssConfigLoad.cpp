@@ -1055,6 +1055,12 @@ namespace GnssProcessor {
         eclipse_iif_exclude_below_deg_ = jval<double>(json, "processing.eclipse_iif_exclude_below_deg",
                                                       "eclipse_iif_exclude_below_deg", 0.0);
         if (eclipse_iif_exclude_below_deg_ < 0.0) eclipse_iif_exclude_below_deg_ = 0.0;
+        eclipse_iif_beta_bias_deg_ = jval<double>(json, "processing.eclipse_iif_beta_bias_deg",
+                                                  "eclipse_iif_beta_bias_deg", 0.0);
+        if (enable_eclipse_attitude_ && eclipse_iif_beta_bias_deg_ != 0.0) {
+            log->info("Eclipse attitude: Block IIF turn direction from sign(beta + {:.2f} deg) (card ECA2)",
+                      eclipse_iif_beta_bias_deg_);
+        }
         if (enable_eclipse_attitude_) {
             log->info("Eclipse attitude (card ECA): the satellite attitude laws by block, read at run start");
             for (const std::string& line : SatAttitude::blockAttitudeTable(enable_noon_turn_attitude_,

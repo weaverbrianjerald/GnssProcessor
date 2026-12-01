@@ -1523,6 +1523,10 @@ namespace GnssProcessor {
         if (eclipse_on && row.shadow != SatAttitude::ShadowYaw::None) {
             law.shadow = row.shadow;
             law.shadow_radius_m = Constants::EARTH_RADIUS * config_.getEclipseShadowScale();
+            // The IIF turn-direction bias (card ECA2 section 6; the published JPL correction).
+            if (row.shadow == SatAttitude::ShadowYaw::ConstantRateCrossing) {
+                law.beta_bias_deg = config_.eclipseIifBetaBiasDeg();
+            }
         }
         if (!law.noon && law.shadow == SatAttitude::ShadowYaw::None) return std::nullopt;
         return law;

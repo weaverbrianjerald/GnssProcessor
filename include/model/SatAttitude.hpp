@@ -128,6 +128,10 @@ public:
         /// Radius of the shadow cylinder (m): Earth radius times @c processing.eclipse_shadow_scale.
         /// Used only when @c shadow is not None.
         double shadow_radius_m{ 0.0 };
+        /// Bias (deg) added to beta for the turn direction of the noon turn and the shadow crossing
+        /// (Block IIF, @c processing.eclipse_iif_beta_bias_deg; card ECA2 section 6).  0 is the law
+        /// without a bias; for any value the result differs only for beta in (-bias, 0).
+        double beta_bias_deg{ 0.0 };
 
         /// @brief Largest |beta| (deg) at which the satellite cannot follow the nominal yaw.
         /// @return atan(orbit_rate_deg_s / max_yaw_rate_deg_s) in degrees (4.35 for Block IIF,

@@ -1704,6 +1704,21 @@ namespace GnssProcessor {
          */
         double eclipseIifExcludeBelowDeg() const { return eclipse_iif_exclude_below_deg_; }
 
+        /**
+         * @brief Bias (deg) added to beta for the turn direction of a Block IIF satellite.
+         *
+         * Read only with @c processing.enable_eclipse_attitude on.  The IIF noon turn and shadow
+         * crossing take their direction from sign(beta + bias) in place of sign(beta); for any
+         * value the attitude differs only for beta in (-bias, 0).  0 (default) is the law
+         * without a bias.  The value 0.7 is the published JPL correction (IGS Workshop 2016
+         * poster by Kuang, Desai and Sibois: IIF noon turns observed to reverse for beta in
+         * (-0.7, 0) deg; their 2017 paper not read); card ECA2 section 6.
+         *
+         * Configured via @c processing.eclipse_iif_beta_bias_deg.  Default 0.
+         * @return The bias in degrees.
+         */
+        double eclipseIifBetaBiasDeg() const { return eclipse_iif_beta_bias_deg_; }
+
         void setAttitudeLaws(bool noon_turn, bool eclipse)
         {
             enable_noon_turn_attitude_ = noon_turn;
@@ -10543,7 +10558,8 @@ namespace GnssProcessor {
         bool enable_neq_export_{ false };      ///< Accumulate & export cross-session normal equations (.neq/.asc); post-processing only.
         bool enable_trig_sp3_interp_{ false }; ///< Use sidereal-trig (sin/cos) SP3 position interpolation instead of the default polynomial (Neville) path. Default off (byte-identical legacy).
         bool enable_noon_turn_attitude_{ false }; ///< GPS Block IIF/IIR yaw-rate-limited noon turn for the satellite PCO and the phase wind-up (Kouba 2009); else nominal yaw everywhere. Default off.
-        double eclipse_iif_exclude_below_deg_{ 0.0 };  ///< |beta| (deg) below which an IIF satellite in the shadow is excluded (card ECA2); 0 = off.
+        double eclipse_iif_exclude_below_deg_{ 0.0 };
+        double eclipse_iif_beta_bias_deg_{ 0.0 };      ///< Beta bias (deg) of the IIF turn direction (card ECA2); 0 = none.  ///< |beta| (deg) below which an IIF satellite in the shadow is excluded (card ECA2); 0 = off.
         bool enable_eclipse_attitude_{ false };   ///< GPS Block IIR midnight turn and Block IIF shadow crossing for the PCO and the wind-up, and the eclipse exclusion limited to blocks without a shadow law (card ECA). Default off.
         bool enable_orbit_normal_attitude_{ false }; ///< Use beta-driven orbit-normal yaw attitude for satellite PCO/PCV; else nominal yaw-steering + legacy BeiDou-2 GEO orbit-normal. Default off.
         bool enable_noncausal_slip_bridge_;    ///< Non-causal cycle-slip bridge before the smoother (post-processing only).

@@ -301,6 +301,38 @@ SatAttitude::NoonTurnYaw SatAttitude::noonTurnYaw(double beta_rad, double orbit_
                                                + 4.0 * rate * rate * (1.0 + tb * tb))) / (2.0 * rate);
     const double x_s = std::acos(std::min(c, 1.0));
     const double psi_s = nominal(-x_s);
+
+    // Turn direction of a Block IIF satellite near beta = 0 (card ECA2 section 6).  The
+    // published JPL correction takes the direction of the IIF noon turn from beta plus a bias
+    // of 0.7 deg, because the satellites were observed to turn the other way when beta lies
+    // between -0.7 and 0 deg; the same direction rule is applied to the IIF shadow crossing.
+    // These statements rest on the IGS Workshop 2016 poster by Kuang, Desai and Sibois and on
+    // the IGS Workshop 2018 poster by Sibois and Sibthorpe (wrong midnight turns concentrated
+    // at beta = 0); their 2017 GPS Solutions paper was not read.  A bias of 0 is today's law.
+    const double dir_sgn = (law.beta_bias_deg != 0.0)
+        ? ((beta_rad + law.beta_bias_deg * kDegToRad >= 0.0) ? 1.0 : -1.0) : sgn;
+    if (dir_sgn != sgn) {
+        // The ramp leaves the true nominal yaw at the turn start in the other direction and
+        // runs at the maximum rate until it meets the true nominal yaw again a full turn
+        // away: the unwrapped difference ramp - nominal grows monotonically to 2 pi.
+        auto ramp_r = [&](double uu) { return psi_s + sgn * rate * (uu + x_s) / mu_dot; };
+        double lo_r = -x_s;
+        double hi_r = -x_s + 2.0 * kPi * mu_dot / rate;   // the ramp alone has turned 2 pi
+        for (int i = 0; i < 80; ++i) {
+            const double mid = 0.5 * (lo_r + hi_r);
+            if (sgn * (ramp_r(mid) - nominal(mid)) < 2.0 * kPi) lo_r = mid; else hi_r = mid;
+        }
+        const double u_end_r = 0.5 * (lo_r + hi_r);
+        out.start_angle_deg = (kPi - x_s) / kDegToRad;
+        out.end_angle_deg = (kPi + u_end_r) / kDegToRad;
+        if (u >= -x_s && u <= u_end_r) {
+            out.active = true;
+            double y = ramp_r(u);
+            y -= 2.0 * kPi * std::round(y / (2.0 * kPi));
+            out.actual_yaw_deg = y / kDegToRad;
+        }
+        return out;
+    }
     // The satellite yaws at the maximum rate against the sign of beta from the start.
     auto ramp = [&](double uu) { return psi_s - sgn * rate * (uu + x_s) / mu_dot; };
 
@@ -494,10 +526,20 @@ SatAttitude::EclipseTurnYaw SatAttitude::eclipseTurnYaw(double beta_rad, double 
         break;
     case ShadowYaw::ConstantRateCrossing:
         if (out.in_shadow) {
-            // Both end values lie on one side of the yaw circle (sgn fixes it), so
-            // the plain difference is the way the nominal yaw goes through midnight.
-            const double a = nominal(-mu_e);
-            const double b = nominal(mu_e);
+            // Both end values lie on one side of the yaw circle (the turn's sign fixes it), so
+            // the plain difference is the way the yaw goes through midnight.
+            // Turn direction of a Block IIF satellite near beta = 0 (card ECA2 section 6).  The
+            // published JPL correction takes the direction of the IIF noon turn from beta plus a bias
+            // of 0.7 deg, because the satellites were observed to turn the other way when beta lies
+            // between -0.7 and 0 deg; the same direction rule is applied to the IIF shadow crossing.
+            // These statements rest on the IGS Workshop 2016 poster by Kuang, Desai and Sibois and on
+            // the IGS Workshop 2018 poster by Sibois and Sibthorpe (wrong midnight turns concentrated
+            // at beta = 0); their 2017 GPS Solutions paper was not read.  A bias of 0 is today's law.
+            const double s = (law.beta_bias_deg != 0.0)
+                ? ((beta_rad + law.beta_bias_deg * kDegToRad >= 0.0) ? 1.0 : -1.0) : sgn;
+            auto end_value = [&](double m) { return s == sgn ? nominal(m) : std::atan2(-s * tb, std::sin(m)); };
+            const double a = end_value(-mu_e);
+            const double b = end_value(mu_e);
             out.actual_yaw_deg = (a + (b - a) * (mu + mu_e) / (2.0 * mu_e)) / kDegToRad;
             out.active = true;
         }

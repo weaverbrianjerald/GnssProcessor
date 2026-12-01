@@ -416,3 +416,95 @@ TEST(EclipseAttitude, IifLowSunAngleExclusionBehindTheTable)
     EXPECT_NE(table[4].find("below |beta| 0.65 deg"), std::string::npos);
     EXPECT_EQ(SatAttitude::blockAttitudeTable(true, true, 0.0)[4].find("below"), std::string::npos);
 }
+
+namespace {
+SatAttitude::NoonTurnLaw iifLawBias(double bias_deg)
+{
+    SatAttitude::NoonTurnLaw law = iifLaw();
+    law.beta_bias_deg = bias_deg;
+    return law;
+}
+}  // namespace
+
+TEST(EclipseAttitude, IifBetaBiasCrossingInTheBand)
+{
+    for (double beta_deg : { -0.13, -0.19, -0.5 }) {
+        const double b = beta_deg * kDeg;
+        const auto biased = iifLawBias(0.7);
+        // At midnight the crossing passes -90 deg, as for a positive beta.
+        EXPECT_NEAR(SatAttitude::eclipseTurnYaw(b, 0.0, kRsat, biased).actual_yaw_deg, -90.0, 1e-9) << beta_deg;
+        // The whole crossing equals the present law at +|beta| (same rate, the positive side).
+        const double me = SatAttitude::shadowHalfAngle(b, kRsat, kR);
+        for (double f = -0.99; f <= 0.99; f += 0.11) {
+            const auto y = SatAttitude::eclipseTurnYaw(b, f * me, kRsat, biased);
+            const auto p = SatAttitude::eclipseTurnYaw(-b, f * me, kRsat, iifLaw());
+            EXPECT_NEAR(y.actual_yaw_deg, p.actual_yaw_deg, 1e-9) << beta_deg << " " << f;
+        }
+        // Steps against the true nominal at entry and exit are at most 2 atan(tb / sin mu_e).
+        const double bound = 2.0 * std::atan(std::abs(std::tan(b)) / std::sin(me)) / kDeg + 1e-6;
+        for (double edge : { -me, me }) {
+            const auto in = SatAttitude::eclipseTurnYaw(b, edge * (1.0 - 1e-9), kRsat, biased);
+            const auto out = SatAttitude::eclipseTurnYaw(b, edge * (1.0 + 1e-9), kRsat, biased);
+            EXPECT_LE(std::abs(std::remainder(in.actual_yaw_deg - out.actual_yaw_deg, 360.0)), bound) << beta_deg;
+        }
+    }
+}
+
+TEST(EclipseAttitude, IifBetaBiasBitIdenticalOutsideTheBandAndAtZero)
+{
+    for (double beta_deg : { -0.97, -1.81, -0.71, 0.0, 0.65, 1.49 }) {
+        const double b = beta_deg * kDeg;
+        const double me = SatAttitude::shadowHalfAngle(b, kRsat, kR);
+        for (double f = -1.2; f <= 1.2; f += 0.07) {
+            const auto y = SatAttitude::eclipseTurnYaw(b, f * me, kRsat, iifLawBias(0.7));
+            const auto p = SatAttitude::eclipseTurnYaw(b, f * me, kRsat, iifLaw());
+            EXPECT_EQ(y.actual_yaw_deg, p.actual_yaw_deg) << beta_deg << " " << f;
+        }
+    }
+    // A bias of 0 is the present law for every beta, in the band too.
+    for (double beta_deg : { -0.5, -0.13 }) {
+        const double b = beta_deg * kDeg;
+        for (double mu_deg = -14.0; mu_deg <= 14.0; mu_deg += 0.5) {
+            EXPECT_EQ(SatAttitude::eclipseTurnYaw(b, mu_deg * kDeg, kRsat, iifLawBias(0.0)).actual_yaw_deg,
+                      SatAttitude::eclipseTurnYaw(b, mu_deg * kDeg, kRsat, iifLaw()).actual_yaw_deg);
+        }
+    }
+}
+
+TEST(EclipseAttitude, IifBetaBiasNoonTurn)
+{
+    SatAttitude::NoonTurnLaw iif{ 0.11, 0.00836 };
+    SatAttitude::NoonTurnLaw iif_b = iif;
+    iif_b.beta_bias_deg = 0.7;
+    for (double beta_deg : { -0.3, -0.13 }) {
+        const double b = beta_deg * kDeg;
+        const auto first = SatAttitude::noonTurnYaw(b, 180.0 * kDeg, iif_b);
+        ASSERT_GT(first.end_angle_deg, first.start_angle_deg);
+        const double start = first.start_angle_deg, end = first.end_angle_deg;
+        // Starts on the true nominal yaw.
+        const auto s0 = SatAttitude::noonTurnYaw(b, (start + 1e-7) * kDeg, iif_b);
+        EXPECT_NEAR(std::remainder(s0.actual_yaw_deg - s0.nominal_yaw_deg, 360.0), 0.0, 1e-3) << beta_deg;
+        // Turns in the direction of a positive beta: the yaw decreases at 0.11 deg/s.
+        const auto a = SatAttitude::noonTurnYaw(b, (start + 0.5) * kDeg, iif_b);
+        const auto c = SatAttitude::noonTurnYaw(b, (start + 0.6) * kDeg, iif_b);
+        ASSERT_TRUE(a.active && c.active);
+        EXPECT_NEAR(std::remainder(c.actual_yaw_deg - a.actual_yaw_deg, 360.0) / (0.1 / 0.00836), -0.11, 1e-9) << beta_deg;
+        // Meets the true nominal yaw again at its end (modulo 360 deg).
+        const auto e1 = SatAttitude::noonTurnYaw(b, (end - 1e-7) * kDeg, iif_b);
+        EXPECT_NEAR(std::remainder(e1.actual_yaw_deg - e1.nominal_yaw_deg, 360.0), 0.0, 1e-3) << beta_deg;
+        // The law without a bias turns the other way (the yaw increases).
+        const auto a0 = SatAttitude::noonTurnYaw(b, (start + 0.5) * kDeg, iif);
+        const auto c0 = SatAttitude::noonTurnYaw(b, (start + 0.6) * kDeg, iif);
+        EXPECT_GT(std::remainder(c0.actual_yaw_deg - a0.actual_yaw_deg, 360.0), 0.0) << beta_deg;
+    }
+    // Outside the band the noon turn is unchanged, and the IIR law (no bias) never changes.
+    SatAttitude::NoonTurnLaw iir{ 0.20, 0.00836 };
+    for (double beta_deg : { -1.5, -0.71, 0.0, 0.4, 2.0 }) {
+        for (double mu_deg = 170.0; mu_deg <= 200.0; mu_deg += 0.25) {
+            EXPECT_EQ(SatAttitude::noonTurnYaw(beta_deg * kDeg, mu_deg * kDeg, iif_b).actual_yaw_deg,
+                      SatAttitude::noonTurnYaw(beta_deg * kDeg, mu_deg * kDeg, iif).actual_yaw_deg);
+            EXPECT_EQ(SatAttitude::noonTurnYaw(beta_deg * kDeg, mu_deg * kDeg, iir).actual_yaw_deg,
+                      SatAttitude::noonTurnYaw(beta_deg * kDeg, mu_deg * kDeg, iir).actual_yaw_deg);
+        }
+    }
+}
