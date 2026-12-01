@@ -5,7 +5,7 @@
 - **id:** GOR
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-11-30 as step 1 of the author's depth-first roadmap of that day. A new generated lineage beside the GPS + Galileo reference files: `config/golden/golden_field_gps_refound.json` and `golden_sim_gps_refound.json`, each the reference file's generated output with `processing.active_systems` = [GPS] for the network and the built-in user, every other key unchanged (signals L1C and L2W, the ring-fix pair G:L1C/L2W, the station lists, 30 s). Baseline read 2026-11-30 on the GPS + Galileo baseline's engine: bars A, B, C pass (simulator 215,987 held link-epochs right, 0 wrong); held share within 2.2 points of the GPS + Galileo run except day 130 (47 % against 77 %); GPS integers free of the frame identical on the simulator and 2026 day 145, 3 links different on days 129 and 132, 31 on day 130; census +6.2 to +6.7 cm over hours 2 to 6; day-145 starts 47.5 min to 10 cm against 18.5; about 2.2 times faster per epoch. The branch-tip engine reproduces the GPS-only simulator run byte for byte. Step 8 (the managing session's addition): the ring fix's fixed constants with their refusals per hour on each bed; decisions of one epoch are not re-conditioned on each other; the decision cap set beyond reach changes no integer on the simulator or day 129 (0 wrong, up to 29 decisions in one epoch). Steps 9 and 10: no cap changes no integer on any of five beds; day 130's loss (stations in Europe, West Africa, the Indian Ocean and Australia, not South America as first written) is a half cycle on both bands of whole stations' chord floats, absent once Galileo's observations are in the solve with its integers unfixed (held share back to 80 %); the term in the GPS-only station block is not determined. The owner's ruling of 2026-11-30 (2026 data only; one evaluation standard) replaces further 2024 work; the standard E26 is registered before its runs.
+- **summary:** Pre-registered 2026-11-30 as step 1 of the author's depth-first roadmap of that day. A new generated lineage beside the GPS + Galileo reference files: `config/golden/golden_field_gps_refound.json` and `golden_sim_gps_refound.json`, each the reference file's generated output with `processing.active_systems` = [GPS] for the network and the built-in user, every other key unchanged (signals L1C and L2W, the ring-fix pair G:L1C/L2W, the station lists, 30 s). Baseline read 2026-11-30 on the GPS + Galileo baseline's engine: bars A, B, C pass (simulator 215,987 held link-epochs right, 0 wrong); held share within 2.2 points of the GPS + Galileo run except day 130 (47 % against 77 %); GPS integers free of the frame identical on the simulator and 2026 day 145, 3 links different on days 129 and 132, 31 on day 130; census +6.2 to +6.7 cm over hours 2 to 6; day-145 starts 47.5 min to 10 cm against 18.5; about 2.2 times faster per epoch. The branch-tip engine reproduces the GPS-only simulator run byte for byte. Step 8 (the managing session's addition): the ring fix's fixed constants with their refusals per hour on each bed; decisions of one epoch are not re-conditioned on each other; the decision cap set beyond reach changes no integer on the simulator or day 129 (0 wrong, up to 29 decisions in one epoch). Steps 9 and 10: no cap changes no integer on any of five beds; day 130's loss (stations in Europe, West Africa, the Indian Ocean and Australia, not South America as first written) is a half cycle on both bands of whole stations' chord floats, absent once Galileo's observations are in the solve with its integers unfixed (held share back to 80 %); the term in the GPS-only station block is not determined. The owner's ruling of 2026-11-30 (2026 data only; one evaluation standard) replaces further 2024 work; the standard E26 is registered before its runs. E26 baseline (2026-12-01): bars pass; the 85 GPS-only fixing starts 3.31 cm after the first hour, 41.5 min to 10 cm, 39 % of epochs fixed (GPS + Galileo 1.86 cm, 17.5 min, 64 %); the cap set beyond reach changes no integer and no start.
 - **dates in the text:** 2026-11-30
 - **knobs / posture:** no new key. Manifest entries `golden_field_gps_refound` and `golden_sim_gps_refound` (pin `processing.active_systems` = [GPS]; exceptions those of the base plus `processing.active_systems`, the author's ruling). The GPS + Galileo reference files, the frozen lineages and the BeiDou lineage unchanged.
 - **code:** branch `ref/gps-only-lineage-2026-11-30` from `main` `98a05f7`, worktree `D:/GnssProcessorSupport/worktrees/gps_ref`.
@@ -299,3 +299,56 @@ The network keys are equal.
 ### Proposed, not applied: a generated 2026 field file
 
 The lineage should carry each 2026 field day as a generated file, so that a new arm is a copy of a generated file as for the 2024 field file. The proposal is a manifest entry per day, `golden_field_gps_n<doy>_refound`, whose base is `config/golden/golden_field_gps_refound.json` and whose pins are the six day keys above with the values of `base_gps_n<doy>.json` (the 55-station list included, so the entry is long). The generator would then produce `config/golden/golden_field_gps_n<doy>_refound.json` and its verify would cover it. A shorter variant: one generic 2026 entry whose station list is the poster's, plus a documented rule that a day's arm changes only the date and the date inside the paths. That rule is what `rapid_arm.py` would need to learn (a `--day` option); the per-day entries need no tool change. The generated files would be byte-identical to the E26 bases apart from the provenance comment.
+
+## 2026-12-01: steps 12 and 13, the E26 baseline and the cap on E26
+
+Engine `int1123k` throughout, through the queue at priority 2, 4 threads. Runs under `D:/GnssProcessorSupport/runs_gps`; arms made by `_tools/make_e26_arms.py` and `make_e26l_arms.py` from the E26 folder; tables by `_tools/e26_tables.py` (output `_tools/out/e26_tables.md`); user grades by `_tools/grade_e26.py`, the poster's `pf_grade.py` with the root and the G L1C/L2W pair set (outputs `_tools/out/e26l/`, `e26c0l/`).
+
+**Addendum 1 to E26 (logging).** The first set of 340 starts was made from the user template alone, which lacks the two switches of the ambiguity-resolver debug log that the poster's starts carry. The grader reads that log for the hold check and the fixed share, so with the template alone both read 0. The E26 files stay unchanged. `e26/ADDENDUM_1_logging.md` adds the two switches to every start, and the starts were made again with them (tags `e26l`, `e26c0l`, simulator `e26ul_s_*`). Every one of the 342 starts writes `closed_loop_trace.csv` and `closed_loop_sat_trace.csv` byte-identical with and without the switches (684 of 684 files, `_tools/out/log_identity.txt`). The never-fixing twin sets `wl_branch_check` false where the poster's twin removes it; the loader's default is false, so the two read alike.
+
+**Reuse.** The simulator network `_rap_gps0_s_6` stands (its arm equals the E26 simulator arm). The day-145 network was rerun as `_rap_e26_n145`. Its products equal those of tonight's `_rap_gps0_n145_6`, since only the built-in user's keys differ, so the day-145 starts reproduce the step-4 figures exactly. The day-145 GPS-only PPP stands.
+
+### Bars: all pass
+
+Every network exits 0 with 720 of 720 epochs: `_rap_e26_n143` to `n147` and `_rap_e26c0_n143` to `n147`. The simulator truth audit reads 215,987 held link-epochs right, 0 wrong, 0 wrong decisions. All 85 PPP runs, the 340 starts and the two simulator starts exit 0.
+
+### Networks (hours 3 to 6; built-in user WTZZ00DEU as a health reading)
+
+| Bed | G:L1C/L2W held share (%) | GPS marks | largest decisions in one epoch, baseline / no cap | s per epoch | built-in user 3D median, hours 1 to 6 (m) |
+|---|---|---|---|---|---|
+| simulator | 90.6 | 34 | 12 / 19 | 0.83 | 0.882 0.145 0.127 0.042 0.142 0.041 |
+| 2026 day 143 | 87.2 | 3 | 12 / 15 | 0.38 | 1.343 0.102 0.032 0.025 0.013 0.015 |
+| 2026 day 144 | 87.6 | 3 | 12 / 14 | 0.37 | 1.103 0.049 0.014 0.012 0.011 0.042 |
+| 2026 day 145 | 86.5 | 4 | 12 / 16 | 0.41 | 1.098 0.193 0.032 0.039 0.047 0.029 |
+| 2026 day 146 | 86.1 | 4 | 12 / 43 | 0.41 | 2.174 0.830 0.037 0.024 0.018 0.011 |
+| 2026 day 147 | 87.0 | 3 | 12 / 16 | 0.46 | 1.237 0.450 0.046 0.042 0.022 0.038 |
+
+The no-cap networks have the same held share and marks to 0.1 point, and the same built-in user to 2 mm.
+
+### Users, the 85 starts (03:00:00 for 3 h, 10 degree mask), GPS-only beside the poster's GPS + Galileo set
+
+| Day | set | 3D median min 60 to 180 (cm), GPS-only / GPS + Galileo | min to 10 cm (reached) | min to 5 cm (reached) | fixed share, after 60 min (%) | holds: held / flagged |
+|---|---|---|---|---|---|---|
+| 143 | fixing | 2.59 / 1.71 | 45.0 (17) / 17.0 (17) | 59.0 (15) / 30.5 (17) | 39.2, 58.8 / 64.4, 96.7 | 10,480 / 0 |
+| 144 | fixing | 2.40 / 1.73 | 33.8 (16) / 15.5 (17) | 52.0 (13) / 24.5 (17) | 44.2, 65.8 / 66.1, 98.3 | 12,544 / 0 (poster: 44) |
+| 145 | fixing | 2.94 / 1.92 | 47.5 (17) / 18.5 (17) | 62.0 (11) / 42.0 (17) | 34.7, 50.8 / 67.5, 100.0 | 11,364 / 0 |
+| 146 | fixing | 4.17 / 2.27 | 46.2 (16) / 18.5 (17) | 83.0 (12) / 46.5 (14) | 22.2, 33.3 / 42.8, 63.8 | 7,058 / 29 |
+| 147 | fixing | 3.35 / 1.82 | 39.5 (16) / 14.0 (17) | 60.0 (13) / 34.2 (16) | 43.1, 64.6 / 64.4, 92.9 | 11,574 / 0 |
+| pooled | fixing | 3.31 / 1.86 | 41.5 (82 of 85) / 17.5 (85) | 61.0 (64 of 85) / 36.5 (81) | 39.2, 58.8 / 64.4, 94.2 | 53,020 / 29 (poster: 72,077 / 44) |
+| pooled | never fixing | 3.44 / 2.22 | 41.5 (82) / 17.5 (85) | 59.5 (64) / 38.2 (80) | | |
+| pooled | standard PPP | 3.82 / 2.15 | 42.5 (83) / 17.0 (85) | 79.2 (66) / 41.5 (77) | | |
+
+The per-day never-fixing and PPP rows are in `_tools/out/e26_tables.md`. Paired by start after the first hour: fixing smaller than PPP in 61 of 85 (median 0.55 cm), fixing smaller than never fixing in 50 of 85 (13 larger, 22 equal; median 0.07 cm), never fixing smaller than PPP in 52 of 85.
+
+**The hold check's 29 flags** are all on day 146 at POHN00FSM: G20 − G06, narrow lane −1, 28 epochs; G07 − G19, +1, 1 epoch. My first reading of the undifferenced states (selected by the hold's variance) found one held satellite per epoch and cannot decide between a wrong hold and the never-fixing user wandering. They are counted as **flagged, not judged**, as the poster's 44 flags of day 144 were until the managing session's ruling on them.
+
+**Simulator starts** at SZZ000SIM, the fixture's only receiver outside the network, from 03:00:00 (tow 270000) for 3 h on `_rap_gps0_s_6`: fixing 6.38 cm (min 60 to 180), 70.0 min to 10 cm, 78.5 min to 5 cm; never fixing 6.57 cm, 70.0 and 164.0 min. No standard PPP on the simulator.
+
+### Step 13, the cap on E26 (`network.ring_fix.max_decisions_per_epoch` 0)
+
+- **GPS integers free of the frame against the baseline:** 0 different on every day (compared link-epochs: 195,641; 198,218; 193,635; 184,760; 193,648; self-test PASS on each, `_tools/out/frames_e26c0_<doy>.txt`). The simulator's no-cap run of step 8b: 0 different, 0 wrong.
+- **Held share, hours 3 to 6:** equal to 0.1 point. Held link-epochs over 6 h: +3, +6, +13, +259 and +12.
+- **Largest count in one epoch:** 15, 14, 16, 43 and 16 (baseline 12).
+- **The 85 fixing starts on the no-cap products against the baseline's, paired:** 3D median of minutes 60 to 180 identical in 81 and within 0.01 cm in all 85; minutes to 10 and 5 cm equal in every start reaching them (82 and 64); fixed share equal in 82, up in 3; hold check 53,023 held, the same 29 flags.
+
+Across the simulator, the three 2024 days of step 9 and the five E26 days, the cap of 12 decides nothing differently. Removing it moves no integer and no user.
