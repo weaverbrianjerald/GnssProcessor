@@ -5,14 +5,14 @@
 - **id:** RFT
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-12-01 on the GPS-only base of card GOR (E26 standard). The ring fix's event window (600 s) and persistence count (10 epochs) were constants; in hours 3 to 6 they refuse about ten times as many link-epochs as the gate's own tests (card GOR section 8a). Two keys, defaults equal to the constants, then a simulator curve against truth (window 450, 300, 150 s; persistence 7, 5, 3 epochs), the candidates on 2026 days 143 to 147 and the 85 user starts. Nothing armed.
+- **summary:** Pre-registered 2026-12-01 on the GPS-only base of card GOR (E26 standard). The ring fix's event window (600 s) and persistence count (10 epochs) were constants; in hours 3 to 6 they refuse about ten times as many link-epochs as the gate's own tests (card GOR section 8a). Built as two keys with today's values as defaults (`ecb2ed2`, engine `gnss_processor_rft1201.exe`); bar (a) met. Read 2026-12-01: on the simulator every value tested is truth-clean (window 450, 300, 150 s; persistence 7, 5, 3: 0 wrong decisions, 0 wrong held link-epochs), so the candidates are window 150 s and persistence 3. On 2026 days 143 to 147 no arm meets every bar (c): window 150 misses (c2) and (c4) on day 146 and (c1) on day 147; persistence 3 and both together miss (c4) on four days and (c1), (c2) on day 147. No user starts. Nothing armed.
 - **dates in the text:** 2026-12-01
 - **knobs / posture:** new keys `network.ring_fix.event_window_s` (default 600) and `network.ring_fix.persist_epochs` (default 10), ledger UNVALIDATED; nothing armed by this card.
 - **code:** branch `chain/ringfix-time-keys-2026-12-01` from `int/2026-11-30` (`ec84d24`), worktree `D:/GnssProcessorSupport/worktrees/rft`; engine `gnss_processor_rft1201.exe`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_rft_*` and `_rap_agu3_rrft*`; tools and outputs `D:/GnssProcessorSupport/gates/rft/`.
 - **source:** the managing session's order of 2026-12-01 (`local_b007c645`), from card GOR section 8a (branch `ref/gps-only-lineage-2026-11-30`) and the owner's request that every fixed constant be justified or removed.
 
-**Outcome.** Pre-registered; no result yet.
+**Outcome.** The simulator's truth does not justify either constant: shortening the event window to 150 s or the persistence count to 3 epochs leaves the truth audit clean and raises the held share over hours 3 to 6 by 0.2 and 2.1 points. The 2026 days do not confirm the candidates: window 150 s gains 0.6 to 1.1 points with every integer of four days unchanged, but on day 147 two MAJU00MHL links take other integers, one after a residual-monitor release. Persistence 3 gains 2.2 to 2.8 points, raises the built-in user's hour 3 by 12 to 21 mm on days 143 to 145, and on day 147 decides KIT300UZB G21 at the fraction bound (0.198) after three epochs, a hold the phase contradicts. Nothing armed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -104,3 +104,63 @@ addendum 1), fixing and never fixing, paired against the baseline's starts `_rap
   above the baseline's.
 
 Nothing is armed by this card; a result is a recommendation to the managing session.
+
+---
+
+## 2026-12-01: build, bar (a), the simulator curve and the days; no arm meets bars (c), no user starts
+
+### Build
+
+Commit `ecb2ed2` on `chain/ringfix-time-keys-2026-12-01`. Debug build exit 0; full unit suite (`scripts/unit_shards.py run --shards 4`): 5,234 cases in 718 suites, 5,140 passed, 94 skipped, 0 failed (`gates/rft/build/suite/summary.txt`); the seven cases of `RingFixTimeKeys` pass. `nom_n4_verify.py --whole` and `nom_epoch_lint.py` PASS. Release engine `D:\GnssProcessorSupport\gates\exe\x64-Release\gnss_processor_rft1201.exe`, sha256 4dde352361e6f14a898b48a7b9f3fea433e230916d41ce53076ae87ccef51ffa (control engine `gnss_processor_int1130.exe`, sha256[:16] 75974136344ed64e). Every run of this section went through the run queue at priority 3, 4 threads; every run exit 0 with 720 of 720 epochs (6 h) or 240 of 240 (2 h).
+
+### Bar (a): identity. MET
+
+Arms `_rap_rft_id_s2_{k,r}` (simulator, 2 h) and `_rap_rft_id_n145_2_{k,r}` (2026 day 145, 2 h) from the E26 bases, on `int1130` (k) and `rft1201` (r). `scripts/nom_td_gate.py --whole` (`gates/rft/bar_a.txt`): `products.txt` and every CSV of `logs/` identical on both beds (88 entries IDENTICAL). The gate reports RESULT DIFFERENT only for two lines of `stdout.txt` and the main log, the run-start table's key column for the two rows this card turned into configuration rows ("constant" became `network.ring_fix.persist_epochs` and `network.ring_fix.event_window_s`), the change section 2 item 3 asked for.
+
+### The simulator curve: bar (b) MET at every value
+
+`e26/base_gps_sim.json`, 6 h from 00:31:00, `rft1201`, one key changed per arm (checked key by key: the key and the product path only). Grader `gates/rft/curve.py`, output `curve_sim.txt`.
+
+| arm | decisions WRONG | held link-epochs WRONG | held share by hour (%) | hours 3 to 6 (%) | first row to hold, median (min) | never held | decisions by hour | releases | built-in user 3D by hour (m) |
+|---|---|---|---|---|---|---|---|---|---|
+| control (600 s, 10) | 0 | 0 | 13.6 78.5 90.6 91.5 90.6 89.8 | 90.64 | 22.0 | 177 | 200 257 115 110 109 125 | gap 364, slip 2 | 0.882 0.145 0.127 0.042 0.142 0.041 |
+| window 450 | 0 | 0 | 14.0 79.0 90.9 91.5 90.6 90.1 | 90.79 | 22.0 | 174 | 201 257 116 109 109 127 | gap 367, slip 2 | 0.881 0.145 0.114 0.029 0.141 0.041 |
+| window 300 | 0 | 0 | 14.0 79.2 91.1 91.5 90.6 90.2 | 90.87 | 22.0 | 174 | 203 255 117 108 109 127 | gap 367, slip 2 | 0.881 0.254 0.113 0.027 0.140 0.040 |
+| window 150 | 0 | 0 | 14.1 79.5 91.1 91.5 90.6 90.2 | 90.88 | 22.0 | 173 | 203 255 117 108 109 127 | gap 364, slip 2 | 0.881 0.253 0.113 0.028 0.140 0.040 |
+| persistence 7 | 0 | 0 | 18.2 83.2 91.4 92.3 91.6 90.7 | 91.53 | 20.0 | 163 | 253 217 116 107 108 128 | gap 364, slip 2 | 0.932 0.209 0.120 0.028 0.141 0.041 |
+| persistence 5 | 0 | 0 | 21.4 85.1 92.0 92.9 92.3 91.3 | 92.14 | 18.0 | 158 | 274 205 117 105 108 128 | gap 375, slip 2 | 0.840 0.193 0.088 0.034 0.142 0.042 |
+| persistence 3 | 0 | 0 | 25.0 87.6 92.6 93.4 92.9 92.0 | 92.73 | 16.5 | 139 | 299 192 120 103 109 129 | gap 390, slip 2 | 0.768 0.174 0.098 0.029 0.138 0.042 |
+
+Every arm is truth-clean, so neither constant is justified by the simulator's truth at the values tested; the candidates are window 150 s and persistence 3 epochs. The window barely binds on this bed (median time to hold unchanged at 22 minutes, +0.24 point over hours 3 to 6); the persistence count binds (16.5 minutes and +2.09 points at 3 epochs). No residual-monitor release occurs in any simulator arm, so the two-rate path (section 1) is not exercised here.
+
+### The days: bars (c1) to (c4) NOT MET by any arm
+
+`e26/base_gps_n<doy>.json`, 6 h, `rft1201`: control `_rap_rft_ctl_n<doy>_6`, window 150 `_rap_rft_w150_n<doy>_6`, persistence 3 `_rap_rft_p3_n<doy>_6`, both `_rap_rft_wp_n<doy>_6` (the key and the product path only). Grader `gates/rft/days.py`, output `days.txt` (frame-tool and contradiction outputs `gates/rft/out/`); readings `curve_days.txt`. The frame tool's self-test passes on all 15 pairs. Changes are arm minus control.
+
+| day | arm | (c1) DIFFERENT link-epochs (links) | (c2) minutes contradicted, arm / control | (c3) held share h3-6 (point) | (c4) built-in user h3 to h6 (mm) | verdict |
+|---|---|---|---|---|---|---|
+| 143 | w150 | 0 | 0 / 0 | +0.78 | +0.2 +0.0 -0.0 +0.2 | met |
+| 143 | p3 | 0 | 0 / 0 | +2.81 | **+20.7** -1.9 -2.0 +0.1 | (c4) |
+| 143 | both | 0 | 0 / 0 | +3.67 | **+13.9** -1.7 -2.3 +0.5 | (c4) |
+| 144 | w150 | 0 | 0 / 140 | +0.76 | +0.1 +0.2 +0.0 -0.7 | met |
+| 144 | p3 | 0 | 0 / 140 | +2.30 | **+11.7** +2.5 +0.2 +0.0 | (c4) |
+| 144 | both | 0 | 0 / 140 | +3.09 | **+14.7** **+6.4** +2.9 -0.2 | (c4) |
+| 145 | w150 | 0 | 0 / 0 | +0.78 | +1.8 -0.1 -0.1 -0.3 | met |
+| 145 | p3 | 0 | 0 / 0 | +2.32 | **+14.1** -0.7 -9.4 -15.6 | (c4) |
+| 145 | both | 0 | 0 / 0 | +3.22 | **+13.3** -0.5 -9.5 -15.3 | (c4) |
+| 146 | w150 | 0 | **278** / 272 | +0.60 | -6.4 **+7.0** +1.7 +0.3 | (c2), (c4) |
+| 146 | p3 | 0 | 175 / 272 | +2.70 | **+5.9** **+5.5** **+5.2** +1.8 | (c4) |
+| 146 | both | 0 | 175 / 272 | +3.36 | +2.7 **+5.8** **+5.2** +2.0 | (c4) |
+| 147 | w150 | **165 (2)** | 232 / 248 | +1.07 | +4.0 +1.3 -6.0 -8.9 | (c1) |
+| 147 | p3 | **327 (5)**, not attributable 195 | **408** / 248 | +2.22 | -2.9 -0.5 +1.1 +0.5 | (c1), (c2) |
+| 147 | both | **549 (6)**, not attributable 195 | **532** / 248 | +3.36 | +2.5 +0.1 +0.3 -1.0 | (c1), (c2) |
+
+Readings over the five days (`curve_days.txt`): median minutes from an arc's first row to its hold 20.2 to 21.5 (control), 19.8 to 21.0 (window 150), 15.0 to 17.5 (persistence 3), 14.8 to 17.0 (both); decisions per run 907 to 991, 926 to 1,008, 995 to 1,041 and 1,020 to 1,067; releases by the residual monitor 0 to 4, 0 to 4, 0 to 5 and 0 to 5 a day; releases at a gap and a slip rise with the decisions (more links held to be released).
+
+**What the day-147 differences are.**
+
+- Window 150, MAJU00MHL G30: both runs decide (-39, -79) at 03:37 and the residual monitor releases it at 03:59. The control, after its 600 s window, decides (-39, -79) again at 04:50. The window-150 run decides (-38, -78) at 04:11, twelve minutes after the release, and holds it to the end (the frame tool: (1, 1) from 04:51). Which integer is true is not known on observed data; neither run's hold is on the contradiction list. This is the first half of the two-rate path (a monitor release, then a new decision a cycle off) without a re-host or a clock-anchor event before it.
+- Window 150, MAJU00MHL G06: the control decides (-142, -190) at 03:56 at a fraction of 0.180, a hold on the control's contradiction list; the window-150 run decides (-141, -189) at 04:23. Here the arm differs from a contradicted hold.
+- Persistence 3 and both together: the same two MAJU00MHL links, and GUAM00GUM G01, G06 and G08 by (1, 1) between 01:01 and 03:16 (GUAM00GUM is a station of two to four links, partly not attributable; the contradiction rule lists the arm's GUAM00GUM G01 and G06 holds), and both together add KIT300UZB G21, decided at 03:57 at a fraction of 0.198 (the bound is 0.20) after three epochs, where the control decides other integers at 04:08 at a fraction of 0.042; the frame tool puts them (3, 4) apart and the contradiction rule lists the arm's hold (122 minutes). No chain re-host, clock-anchor event or release of the satellite precedes it: a short persistence count admits a float at the fraction bound before it settles.
+
+**Decision.** No arm meets every bar (c) on every day, so section 3's user starts (bar (c5)) are not run. The constants stay at today's values by default; the keys stay default and byte-identical. Nothing adopted or armed.
