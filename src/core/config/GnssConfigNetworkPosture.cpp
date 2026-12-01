@@ -832,6 +832,14 @@ namespace GnssProcessor {
               "the differenced user keeps its holds through a pure datum change of the "
               "network, satellite by satellite, and counts the releases that follow "
               "(simulator: 8 satellites kept, 0 refused, 5 holds kept, truth 0 wrong)" },
+            // (armed 2026-12-01 in the GPS-only field files by the author's "Default on!"; the simulator file
+            // keeps it off by a documented exception, its truth flies the nominal yaw) GPS attitude through the
+            // shadow and the midnight turn per block.  Regime: the GPS-only lineage.
+            { gps_only,
+              enable_eclipse_attitude_,
+              Tier::SCOPED, true , "processing.enable_eclipse_attitude",
+              "GPS satellites fly their yaw laws through the shadow and the midnight (PCO and wind-up); E26 "
+              "held share above the control on every day, the 85 starts 3.31 against 3.32 cm" },
             // (armed 2026-12-01 in the GPS-only lineage by the author's word "Yes, arm it"; the GPS + Galileo
             // reference files at their resumption) The sign release of held ring-fix links, on every hold (no
             // fraction limit).  Regime: the ring fix.
