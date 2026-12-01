@@ -335,3 +335,13 @@ step and do nothing; `reactToDatumChange_` with the user key logs once that it i
 ambiguities are kept; the common clock step enters every satellite's corrected phase and code alike and goes into the
 receiver clock, which the code comments describe as estimated afresh each epoch. Whether a configuration with a
 tightly constrained receiver clock would resist the step is not determined (not run).
+
+
+### 2026-12-01: what removed G01 on the simulator (fact from the managing session)
+
+The managing session (04:55) relays a fact from the GPS reference session's runs: with the eclipse exclusion off
+(`_rap_ecl0_s`, `processing.exclude_eclipsing_satellites` false) the simulator network has no `PIVOT` event at all, so
+the change at 04:42:30 is the eclipse rule dropping the pivot satellite G01 as it enters the Earth's shadow; on the
+2026 field days the pivot does not cross the shadow. This answers the open question of step B. The keys are to be armed
+in the GPS-only lineage on the simulator's evidence, by the integration session. **To do:** the field reaction stays
+unexercised until a day on which the GPS pivot crosses the shadow inside a user window.
