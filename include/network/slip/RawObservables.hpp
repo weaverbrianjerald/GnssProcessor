@@ -398,6 +398,10 @@ struct RawSlipEpoch {
     /// @c networkSlipDrainGfArcJump; read by the producer AR search's suspect-corner
     /// stamp (network/ar/ArSuspect.hpp).  Empty while the trigger is off.
     std::set<LosId> gf_jump_flagged;
+    /// (station index, satellite) -> this epoch's IF-TD deviation over its threshold (the largest over
+    /// the satellite's pairs).  Filled by the IF-TD driver only while the GF trigger's witness rule is
+    /// armed (network.cycle_slip.gf_arc_jump_witness_k); read by @c networkSlipDrainGfArcJump.
+    std::map<std::pair<int, std::string>, double> if_td_ratio;
     /// True once @ref networkComputeRawObservables has run this epoch (the
     /// consumers' "is there evidence at all" guard).
     bool computed{false};
@@ -415,6 +419,7 @@ struct RawSlipEpoch {
         sig_resumptions.clear();
         stepped.clear();
         gf_jump_flagged.clear();
+        if_td_ratio.clear();
         computed = false;
     }
 };

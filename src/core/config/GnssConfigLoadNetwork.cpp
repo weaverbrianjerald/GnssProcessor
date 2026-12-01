@@ -808,6 +808,13 @@ namespace GnssProcessor {
                       "forward-only slip response).",
                       sq.gf_arc_jump_m, sq.gf_arc_jump_k, sq.gf_arc_jump_window,
                       sq.gf_arc_jump_min_count);
+            if (sq.gf_arc_jump_witness_k > 0.0)
+                log->warn("Network (GF arc jump): WITNESS RULE k {}: a flag whose |r| is at most {} times the "
+                          "station's ionospheric scale (the median over its tested arcs of 1.4826 MAD of each "
+                          "arc's last 20 GF steps) frees nothing unless a second witness stands at that epoch "
+                          "(IF-TD above half its bar, loss of lock, or MW half a wide-lane cycle off its median); "
+                          "such a flag is written as gf_jump_unwitnessed.",
+                          sq.gf_arc_jump_witness_k, sq.gf_arc_jump_witness_k);
         }
         // Interlocks for the sim-only oracle slip response
         // (include/network/slip/SlipOracle.hpp), placed here for the same load-order
@@ -6651,6 +6658,17 @@ namespace GnssProcessor {
                           "cannot hold would leave the scale term off for the whole run).",
                           sq.gf_arc_jump_min_count, sq.gf_arc_jump_window, clamped);
                 sq.gf_arc_jump_min_count = clamped;
+            }
+            sq.gf_arc_jump_witness_k =
+                jval<double>(json, "network.cycle_slip.gf_arc_jump_witness_k",
+                             "network_cycle_slip_gf_arc_jump_witness_k", 0.0);
+            if (!(sq.gf_arc_jump_witness_k >= 0.0 && sq.gf_arc_jump_witness_k <= 100.0))
+                throw std::runtime_error("network.cycle_slip.gf_arc_jump_witness_k must be in [0, 100] "
+                                         "(0: the witness rule off).");
+            if (sq.gf_arc_jump_witness_k > 0.0 && !sq.gf_arc_jump) {
+                log->warn("Network (GF arc jump): network.cycle_slip.gf_arc_jump_witness_k = {} is INERT "
+                          "without network.cycle_slip.gf_arc_jump; set to 0.", sq.gf_arc_jump_witness_k);
+                sq.gf_arc_jump_witness_k = 0.0;
             }
             // IF-TD post-flag re-seed: keep a flagged satellite's gradient so
             // the epoch after the flag has a double difference.  Changes the solve only

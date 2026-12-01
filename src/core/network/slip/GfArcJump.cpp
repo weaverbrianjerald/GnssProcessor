@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <string>
 #include <utility>
@@ -46,9 +47,29 @@ double gfArcJumpRobustScale(const std::deque<double>& r) {
     return 1.4826 * v[mid];
 }
 
+double gfArcJumpMedian(std::vector<double> v) {
+    if (v.empty()) return std::numeric_limits<double>::quiet_NaN();
+    std::sort(v.begin(), v.end());
+    const std::size_t n = v.size();
+    return n % 2 == 1 ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]);
+}
+
+double gfArcJumpStepScale(const std::deque<double>& steps) {
+    if (steps.size() < kGfArcJumpScaleMinSteps) return std::numeric_limits<double>::quiet_NaN();
+    std::vector<double> v(steps.begin(), steps.end());
+    const double med = gfArcJumpMedian(v);
+    for (double& x : v) x = std::abs(x - med);
+    return 1.4826 * gfArcJumpMedian(std::move(v));
+}
+
+bool gfArcJumpWitnessKeeps(double abs_r, double s_sta_m, double witness_k, bool witness) {
+    if (!(witness_k > 0.0) || !std::isfinite(s_sta_m)) return true;   // the rule off, or no scale
+    return abs_r > witness_k * s_sta_m || witness;
+}
+
 GfArcJumpVerdict gfArcJumpStep(GfArcJumpArc& arc, long long epoch_idx, double t_s,
                                const std::string& sig1, const std::string& sig2,
-                               double gf_m, const GfArcJumpParams& p) {
+                               double gf_m, const GfArcJumpParams& p, double mw_m) {
     GfArcJumpVerdict v;
     const bool   had_sample = arc.last_epoch >= 0;
     const double span_s     = t_s - arc.last_t_s;
@@ -73,6 +94,7 @@ GfArcJumpVerdict gfArcJumpStep(GfArcJumpArc& arc, long long epoch_idx, double t_
         arc.sig1       = sig1;
         arc.sig2       = sig2;
         arc.gf_m       = gf_m;
+        if (std::isfinite(mw_m)) arc.mw.push_back(mw_m);
         return v;
     }
 
@@ -81,6 +103,17 @@ GfArcJumpVerdict gfArcJumpStep(GfArcJumpArc& arc, long long epoch_idx, double t_
     arc.last_t_s   = t_s;
     arc.gf_m       = gf_m;
     v.step_m       = step_m;
+    // The witness rule's per-arc evidence, formed before this sample enters it: the arc's
+    // own ionospheric scale from its recent steps (flagged or not), and the MW deviation.
+    v.s_link_m = gfArcJumpStepScale(arc.steps);
+    arc.steps.push_back(step_m);
+    while (arc.steps.size() > kGfArcJumpScaleSteps) arc.steps.pop_front();
+    if (std::isfinite(mw_m)) {
+        if (arc.mw.size() >= kGfArcJumpMwMin)
+            v.mw_dev_m = std::abs(mw_m - gfArcJumpMedian(std::vector<double>(arc.mw.begin(), arc.mw.end())));
+        arc.mw.push_back(mw_m);
+        while (arc.mw.size() > kGfArcJumpMwWindow) arc.mw.pop_front();
+    }
 
     // (2) The arc's first step (or the first after a re-seed) is the reference: there
     //     is nothing to compare it with.
@@ -231,12 +264,27 @@ void networkSlipDrainGfArcJump(SlipQcChannel& qc,
         if (i < static_cast<int>(present.size()) && !present[i]) continue;
         RawSlipHistory& h = qc.hist[static_cast<std::size_t>(i)];
         const std::string& sta_name = stations[static_cast<std::size_t>(i)].name;
+        // Step every dual-band arc of the station first (the test is pure on the arc),
+        // then form the station's ionospheric scale for the witness rule, then answer.
+        const bool witness_rule = p.witness_k > 0.0;
+        std::vector<std::pair<const RawSlipObs*, GfArcJumpVerdict>> stepped;
         for (const RawSlipObs& row : qc.epoch.rows[static_cast<std::size_t>(i)]) {
             if (!row.dual) continue;
             ++C.samples;
             GfArcJumpArc& arc = h.gf_arcs[row.satellite];
-            const GfArcJumpVerdict v =
-                gfArcJumpStep(arc, qc.epoch_idx, now_s, row.sig1, row.sig2, row.gf_m, p);
+            stepped.emplace_back(&row, gfArcJumpStep(arc, qc.epoch_idx, now_s, row.sig1, row.sig2, row.gf_m, p,
+                                                     witness_rule ? row.mw_m
+                                                                  : std::numeric_limits<double>::quiet_NaN()));
+        }
+        double s_sta_m = std::numeric_limits<double>::quiet_NaN();
+        if (witness_rule) {
+            std::vector<double> scales;
+            for (const auto& [row, v] : stepped)
+                if (v.tested && std::isfinite(v.s_link_m)) scales.push_back(v.s_link_m);
+            s_sta_m = gfArcJumpMedian(std::move(scales));
+        }
+        for (const auto& [row_ptr, v] : stepped) {
+            const RawSlipObs& row = *row_ptr;
             if (v.restarted) ++C.restarts;
             if (v.reseeded)  ++C.reseeds;
             if (!v.tested) continue;
@@ -253,6 +301,27 @@ void networkSlipDrainGfArcJump(SlipQcChannel& qc,
                 gfJumpTrackMax(abs_r, C.max_clean_r_m, C.max_clean_r_id, sta_name,
                                row.satellite, se.time.tow, row.elev_deg);
                 continue;
+            }
+
+            // The witness rule: a flag within what the station's ionosphere makes by itself
+            // stands only with a second witness on this line of sight at this epoch.
+            if (witness_rule) {
+                const auto itd = qc.epoch.if_td_ratio.find({i, row.satellite});
+                const bool witness =
+                    (itd != qc.epoch.if_td_ratio.end() && itd->second > kGfArcJumpIfTdWitnessFrac)
+                    || row.lli1 != 0 || row.lli2 != 0
+                    || v.mw_dev_m > kGfArcJumpMwWitnessCyc * row.lambda_wl_m;
+                if (!gfArcJumpWitnessKeeps(abs_r, s_sta_m, p.witness_k, witness)) {
+                    ++C.flags_unwitnessed;
+                    traces.emitEvent(se.time, "T1_gf_jump", "gf_jump_unwitnessed", row.satellite, sta_name,
+                                     abs_r, p.witness_k * s_sta_m, "kept_out",
+                                     fmt::format("{};{};r={:+.4f};bar={:.4f};s_sta={:.4f};s_link={:.4f};"
+                                                 "mw_dev={:.3f};el={:.1f}",
+                                                 row.sig1, row.sig2, v.r_m, v.thr_m, s_sta_m, v.s_link_m,
+                                                 v.mw_dev_m, row.elev_deg));
+                    continue;
+                }
+                if (std::isfinite(s_sta_m) && abs_r <= p.witness_k * s_sta_m) ++C.flags_witnessed;
             }
 
             // A flag: answer it.
@@ -347,6 +416,13 @@ int networkGfArcJumpRunEnd(const NetworkRunEndView& v) {
     }
     v.log->info("Network (GF arc jump): {} station(s) flagged; top (flags/tests): {}.",
                 by_sta.size(), top.empty() ? std::string("none") : top);
+    if (p.witness_k > 0.0)
+        v.log->info("Network (GF arc jump): witness rule k {}: {} flag(s) within the station's ionospheric scale "
+                    "kept out for want of a second witness (no response; events gf_jump_unwitnessed), {} kept by "
+                    "a witness (IF-TD above {} of its bar, loss of lock, or MW off its median by {} wide-lane "
+                    "cycle).",
+                    p.witness_k, C.flags_unwitnessed, C.flags_witnessed, kGfArcJumpIfTdWitnessFrac,
+                    kGfArcJumpMwWitnessCyc);
 
     if (C.tests == 0)
         v.log->warn("Network (GF arc jump): network.cycle_slip.gf_arc_jump is armed "
