@@ -7049,6 +7049,9 @@ namespace GnssProcessor {
                       "network.phase_leveling, which auto-arms it) first.");
             network_cycle_slip_datum_station_detect_ = false;
         }
+        network_cycle_slip_unpinned_station_detectors_ =
+            jval<bool>(json, "network.cycle_slip.unpinned_station_detectors",
+                       "network_cycle_slip_unpinned_station_detectors", false);
 
         // The extra-band pair scope is a scope on the MW drain, so without that drain
         // it is inert.  It warns rather than refuses (the B5D interlock precedent): the

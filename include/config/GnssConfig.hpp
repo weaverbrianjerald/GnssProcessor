@@ -4406,6 +4406,31 @@ namespace GnssProcessor {
         }
 
         /**
+         * @brief Whether the clock-datum station of the eq34 chain gets the slip detectors
+         *        (@c network.cycle_slip.unpinned_station_detectors; card PSF).
+         * @return True when, under @c network.phase_datum_eq34, the legacy pivot (station 0) is treated as what it is
+         *         there: a station whose arcs are not gauge-pinned, so it gets the MW and IF-TD detectors and the slip
+         *         loops' ordinary refloat (not the legacy pivot's re-reference of @c datum_station_detect).  Default
+         *         false (byte-identical).  See @ref networkStationNeedsSlipDetectors.
+         */
+        bool networkCycleSlipUnpinnedStationDetectors() const {
+            return network_cycle_slip_unpinned_station_detectors_;
+        }
+
+        /**
+         * @brief Whether a station carries arcs that are not gauge-pinned, and so needs the slip detectors (MW and
+         *        IF-TD): the one rule both detector construction sites read.
+         * @param is_pivot The station is the legacy pivot (station 0, the clock-datum station).
+         * @return True for every station that is not the pivot; for the pivot, under the prioritized datum, or under
+         *         the eq34 chain with @c network.cycle_slip.unpinned_station_detectors (both leave the pivot with
+         *         arcs it does not anchor).
+         */
+        bool networkStationNeedsSlipDetectors(bool is_pivot) const {
+            return network_phase_datum_prioritized_ || !is_pivot
+                || (network_cycle_slip_unpinned_station_detectors_ && network_phase_datum_eq34_);
+        }
+
+        /**
          * @brief Whether the network IF-phase triple-difference cycle-slip detector is on
          *        (@c network.cycle_slip.if_phase_td).
          *
@@ -10618,6 +10643,7 @@ namespace GnssProcessor {
         double network_cycle_slip_turbo_edit_frac_max_{0.15}; ///< Max rounding residual for a network T0 repair to be trusted (float-MW gate; default 0.15).
         int    network_cycle_slip_turbo_edit_dn_max_{50};      ///< Max |dN| (cycles) for a trusted network T0 repair; a larger repair is left untouched and the carry kept (float-MW magnitude guard).
         bool   network_cycle_slip_mw_detect_{false};           ///< Use the MW detector as a pure detector (not the TurboEdit repair): a confident wide-lane integer jump or a receiver LLI loss-of-lock refloats the carried ambiguity (marks pending-reseed), never applying an integer.  Iono-safe at the 30 s product rate, where MW+GF integer repair is not.  Complements the IF-phase TD detector; off = byte-identical.
+        bool   network_cycle_slip_unpinned_station_detectors_{false};///< network.cycle_slip.unpinned_station_detectors (card PSF).
         bool   network_cycle_slip_datum_station_detect_{false};///< Extend MW/LLI slip detection to the gauge-pinned datum station (legacy pivot datum), responding with a network re-reference (hard PB carry skip-stash + all-station ambiguity reseed + disc mark) instead of a local refloat.  Requires mw_detect; inert under phase_datum_prioritized; off = byte-identical.
         bool   network_cycle_slip_if_phase_td_{false};         ///< IF-phase between-sat/between-epoch triple-difference slip detection (refloats both bands of a flagged IF pair via pending-reseed when the carry is active); off = byte-identical.
         double network_cycle_slip_if_phase_td_k_mad_{8.0};      ///< k for the network IF-phase MAD gate: flag if |ΔΔφ_IF−med| > max(k·1.4826·MAD, floor). Loose (8–12); post-estimation phase validation is the sharp second pass.

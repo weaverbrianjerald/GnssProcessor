@@ -25,6 +25,7 @@
 #include "network/qc/PrefitCensus.hpp"   // networkPrefitSigma0, the census-fed H σ̂₀ (H-rider)
 #include "network/qc/Raim.hpp"           // RaimPoolAdmissionTally: the within-epoch pool's admission tally
 #include "network/qc/PostFitSlip.hpp"    // the post-fit slip flag (network.raim_postfit_slip)
+#include "network/ar/RingFix.hpp"        // NetworkRingFix, ringFixUnholdLink (the flag's same-epoch hold release)
 #include "network/solve/ChainChordTable.hpp"   // chainWavelengthM (the projection's wavelengths)
 #include "network/qc/Relevel.hpp"
 #include "network/qc/RhsAttrib.hpp"   // flight-recorder trip latch and inline A4 dump (INC-5)
@@ -515,6 +516,17 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
             if (refloat_cols.count(R.cpl_row_local_cols[rr])) {
                 const Eigen::Index row =
                     R.cpl_row_start + static_cast<Eigen::Index>(rr);
+                As.row(row).setZero(); Ar.row(row).setZero();
+                rw(row) = 0.0; ry(row) = 0.0;
+            }
+        // The post-fit slip flag's dispatched links: their ring-fix hold rows are withheld too, so the re-solve floats
+        // the link instead of pinning it at the integer the slip broke (the hold is released in the same epoch).
+        const auto hri = ws.we_culprits.hold_release.find(static_cast<int>(i));
+        if (hri != ws.we_culprits.hold_release.end())
+            for (Eigen::Index row = 0; row < Ar.rows(); ++row) {
+                const RowTag& tg = rowTagAt(R, row);
+                if (tg.kind != ContributionKind::PriorAmbiguityRingHold || !tg.sat.valid()
+                    || !hri->second.count(tg.sat.str())) continue;
                 As.row(row).setZero(); Ar.row(row).setZero();
                 rw(row) = 0.0; ry(row) = 0.0;
             }
@@ -1410,6 +1422,13 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
             const double t_s = static_cast<double>(se.time.week) * 604800.0 + se.time.tow;
             const PostFitSlipBar bar = postFitSlipBar(pfs.pool_z, kPostFitSlipAlpha);
             if (!bar.formed) ++pfs.counters.no_bar;
+            if (bar.formed && !bar.empirical) ++pfs.counters.normal_epochs;
+            if (bar.empirical && !pfs.empirical_live) {   // the cold start's normal bar gives way to the empirical one
+                pfs.empirical_live = true;
+                ++pfs.counters.bar_switches;
+                run.traces.emitEvent(se.time, "T2_postfit_slip", "bar_switch", "", "", bar.z_bar, kPostFitSlipNormalZ,
+                                     "empirical", fmt::format("pool={}", bar.pool_n));
+            }
             std::map<std::pair<int, int>, double> scales;   // frozen for the epoch's passes
             std::set<std::pair<int, std::string>> dispatched;
             std::vector<PostFitSlipSample> samples = psfSamples(run, ep, est_index_of, x_s);
@@ -1425,13 +1444,27 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
                 const std::size_t landed_ci_sta_excl = ctx.counters.we_ci_sta_excl;
                 const std::size_t landed_ci_sat_dw   = ctx.counters.we_ci_sat_dw;
                 drop_arcs[pick->sta].insert(pick->sat);
+                ws.we_culprits.hold_release[pick->sta].insert(pick->sat);
                 dispatched.insert({pick->sta, pick->sat});
+                // Release the link's ring-fix hold in the same epoch, so the hold ledger agrees with the re-solve
+                // (which withholds the hold rows): cause refloat, the carried entry re-floated by another mechanism.
+                int holds_released = 0;
+                if (ctx.carry.ring_fix)
+                    for (auto& [lid, L] : ctx.carry.ring_fix->links)
+                        if (lid.station == pick->sta && lid.sat == pick->sat && L.held) {
+                            ringFixUnholdLink(L, t_s, RingFixUnholdKind::Release);
+                            ++ctx.carry.ring_fix->counters.released[static_cast<std::size_t>(RingFixRelease::Refloat)];
+                            ++holds_released;
+                        }
+                pfs.counters.holds_released += holds_released;
+                if (!bar.empirical) ++pfs.counters.normal_flags;
                 adapt_detail += fmt::format("{}psf:{}/{}", adapt_detail.empty() ? "" : ",",
                                             stations[pick->sta].name, pick->sat);
                 run.traces.emitEvent(se.time, "T2_postfit_slip", "phase_reset", pick->sat, stations[pick->sta].name,
                                      pick->z, bar.z_bar, "refloat",
-                                     fmt::format("dp={:+.4f};scale={:.4f};band={};pool={}", pick->dp_m,
-                                                 pick->scale_m, pick->band, bar.pool_n));
+                                     fmt::format("dp={:+.4f};scale={:.4f};band={};pool={};bar={};holds_released={}",
+                                                 pick->dp_m, pick->scale_m, pick->band, bar.pool_n,
+                                                 bar.empirical ? "empirical" : "normal", holds_released));
                 ++pfs.counters.flagged;
                 pfs.counters.max_z = std::max(pfs.counters.max_z, pick->z);
                 Eigen::VectorXd x_try;
@@ -1720,9 +1753,12 @@ int networkWithinEpochRaimRunEnd(const NetworkRunEndView& v) {
         log->info("Network (post-fit slip flag): {} link-epoch(s) with a projection, {} tested (alpha {:g}); "
                   "{} without a step, {} without a station-band scale, {} freed by a detector, {} epoch(s) without a "
                   "bar; {} phase reset(s) (largest z {:.1f}), {} rebuild(s), {} left above the bar at the re-solve "
-                  "budget; {} link(s) back in the pools after their episode.",
+                  "budget; {} link(s) back in the pools after their episode; {} epoch(s) on the normal-theory bar "
+                  "(z {:.3f}) with {} reset(s), {} switch(es) to the empirical bar; {} hold(s) released in the "
+                  "same epoch.",
                   P.samples, P.tested, kPostFitSlipAlpha, P.no_step, P.no_scale, P.freed_skip, P.no_bar, P.flagged,
-                  P.max_z, P.rebuilds, P.budget_left, P.recoupled);
+                  P.max_z, P.rebuilds, P.budget_left, P.recoupled, P.normal_epochs, kPostFitSlipNormalZ,
+                  P.normal_flags, P.bar_switches, P.holds_released);
         if (P.tested == 0)
             log->warn("Network (post-fit slip flag): network.raim_postfit_slip is armed and tested NOTHING (no warm "
                       "link with two phase bands, or the within-epoch tier never ran): the flag is inert this run "

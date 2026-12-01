@@ -49,7 +49,11 @@ namespace GnssProcessor {
 /// The stated false-trip rate per warm link-epoch: about 0.05 re-floats per epoch on a 55-station GPS network, a tenth
 /// of the geometry-free trigger's warm re-floats on the 2026 days (card PSF, method point 1).
 inline constexpr double kPostFitSlipAlpha = 1.0e-4;
-/// Values the pool must hold before the bar is formed, as a multiple of 1 / alpha (ten values beyond the quantile).
+/// The normal-theory bar at the same level, Phi^-1(1 - alpha / 2) for alpha = 1e-4: the bar of a cold start, until the
+/// pool holds kPostFitSlipPoolFactor / alpha values (the statistic is standardized by the station's robust scale).
+inline constexpr double kPostFitSlipNormalZ = 3.890591886;
+/// Values the pool must hold before the empirical bar replaces the normal one, as a multiple of 1 / alpha (ten values
+/// beyond the quantile).
 inline constexpr double kPostFitSlipPoolFactor = 10.0;
 /// The station-band scale's trailing span (s): 60 epochs at 30 s.
 inline constexpr double kPostFitSlipScaleS = 1800.0;
@@ -82,7 +86,8 @@ struct PostFitSlipPick {
 
 /// The epoch's frozen bar.
 struct PostFitSlipBar {
-    bool   formed{false};        ///< The pool held enough values.
+    bool   formed{false};        ///< A bar exists (always, once alpha is valid: normal before the pool is full).
+    bool   empirical{false};     ///< The empirical quantile of a full pool; false: the normal-theory bar of a cold start.
     double z_bar{std::numeric_limits<double>::quiet_NaN()};   ///< The (1 - alpha) quantile of the pool's z.
     std::size_t pool_n{0};       ///< Values behind it.
 };
@@ -99,6 +104,10 @@ struct PostFitSlipCounters {
     long long rebuilds{0};       ///< Re-solves the flag launched.
     long long budget_left{0};    ///< Links above the bar when the re-solve budget ran out.
     long long recoupled{0};      ///< Flagged links back in the pools after their episode.
+    long long normal_epochs{0};  ///< Epochs tested against the normal-theory bar (the pool not yet full).
+    long long normal_flags{0};   ///< Links dispatched against the normal-theory bar.
+    long long bar_switches{0};   ///< Switches from the normal-theory bar to the empirical one (an event each).
+    long long holds_released{0}; ///< Dispatched links whose ring-fix hold was released in the same epoch.
     double    max_z{0.0};        ///< Largest z dispatched.
 };
 
@@ -112,6 +121,7 @@ struct PostFitSlipState {
     std::deque<double> pool_z;
     /// (station, satellite) -> the end of the link's episode (continuous GPS seconds).
     std::map<std::pair<int, std::string>, double> episode_until;
+    bool empirical_live{false};     ///< The bar has switched to the empirical quantile.
     PostFitSlipCounters counters;   ///< Run counters.
 };
 
@@ -126,10 +136,11 @@ struct PostFitSlipState {
 double postFitSlipProjection(double r1_m, double r2_m, double lam1_m, double lam2_m);
 
 /**
- * @brief The empirical (1 - alpha) quantile of the pool (the bar), frozen for the epoch.
+ * @brief The epoch's bar, frozen for its passes: the empirical (1 - alpha) quantile of a full pool, else the
+ *        normal-theory quantile at the same level (a cold start).
  * @param pool  The pool's z values.
- * @param alpha The false-trip rate.
- * @return The bar; not formed with fewer than kPostFitSlipPoolFactor / alpha values.
+ * @param alpha The false-trip rate (the normal bar is kPostFitSlipNormalZ, written for alpha = 1e-4).
+ * @return The bar; empirical once the pool holds kPostFitSlipPoolFactor / alpha values.
  */
 PostFitSlipBar postFitSlipBar(const std::deque<double>& pool, double alpha);
 

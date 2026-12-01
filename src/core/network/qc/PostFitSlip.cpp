@@ -46,7 +46,13 @@ double postFitSlipProjection(double r1_m, double r2_m, double lam1_m, double lam
 PostFitSlipBar postFitSlipBar(const std::deque<double>& pool, double alpha) {
     PostFitSlipBar b;
     b.pool_n = pool.size();
-    if (!(alpha > 0.0) || static_cast<double>(pool.size()) < kPostFitSlipPoolFactor / alpha) return b;
+    if (!(alpha > 0.0)) return b;
+    if (static_cast<double>(pool.size()) < kPostFitSlipPoolFactor / alpha) {   // a cold start: the normal-theory bar
+        b.z_bar = kPostFitSlipNormalZ;
+        b.formed = true;
+        return b;
+    }
+    b.empirical = true;
     std::vector<double> v(pool.begin(), pool.end());
     const std::size_t k = std::min(v.size() - 1, static_cast<std::size_t>(std::floor((1.0 - alpha) * v.size())));
     std::nth_element(v.begin(), v.begin() + static_cast<long>(k), v.end());

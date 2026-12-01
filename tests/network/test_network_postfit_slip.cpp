@@ -57,11 +57,16 @@ TEST(PostFitSlip, AnIonosphereShapedResidualProjectsToZero) {
 TEST(PostFitSlip, TheBarNeedsTenOverAlphaValuesAndIsTheUpperQuantile) {
     std::deque<double> pool;
     for (int k = 0; k < 99999; ++k) pool.push_back(1.0);
-    EXPECT_FALSE(postFitSlipBar(pool, 1e-4).formed);   // 99,999 < 100,000
+    const PostFitSlipBar cold = postFitSlipBar(pool, 1e-4);   // 99,999 < 100,000: the normal-theory bar
+    EXPECT_TRUE(cold.formed);
+    EXPECT_FALSE(cold.empirical);
+    EXPECT_DOUBLE_EQ(cold.z_bar, kPostFitSlipNormalZ);
+    EXPECT_NEAR(std::erfc(kPostFitSlipNormalZ / std::sqrt(2.0)), kPostFitSlipAlpha, 1e-9);   // two-sided level
     pool.push_back(1.0);
     for (int k = 0; k < 5; ++k) pool[static_cast<std::size_t>(k)] = 50.0 + k;   // five large values in 100,000
     const PostFitSlipBar b = postFitSlipBar(pool, 1e-4);
     ASSERT_TRUE(b.formed);
+    EXPECT_TRUE(b.empirical);
     EXPECT_EQ(b.pool_n, 100000u);
     EXPECT_DOUBLE_EQ(b.z_bar, 1.0);   // ten values beyond the quantile: the five large ones do not move it
 }
