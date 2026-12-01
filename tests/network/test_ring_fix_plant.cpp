@@ -209,6 +209,8 @@ TEST(RingFixPlant, ChordModeMovesBothCarriedEntries) {
         ASSERT_NE(c2, nullptr);
         EXPECT_NEAR(c1->value_abs, chord ? 1.0 - L.lambda1 : 1.0, 1e-12);
         EXPECT_NEAR(c2->value_abs, chord ? 2.0 - L.lambda2 : 2.0, 1e-12);
+    }
+}
 
 namespace {
 
