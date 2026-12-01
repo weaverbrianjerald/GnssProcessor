@@ -352,3 +352,7 @@ The per-day never-fixing and PPP rows are in `_tools/out/e26_tables.md`. Paired 
 - **The 85 fixing starts on the no-cap products against the baseline's, paired:** 3D median of minutes 60 to 180 identical in 81 and within 0.01 cm in all 85; minutes to 10 and 5 cm equal in every start reaching them (82 and 64); fixed share equal in 82, up in 3; hold check 53,023 held, the same 29 flags.
 
 Across the simulator, the three 2024 days of step 9 and the five E26 days, the cap of 12 decides nothing differently. Removing it moves no integer and no user.
+
+## 2026-12-01: continued in card GOR2
+
+This card is near the 60 KB bar. From step 14 on (no cap armed in the GPS-only lineage, the 2026 day files, day 146's first hours, the unheld share) the results are in [GOR2_gps_only_reference_continued_2026-12-01.md](GOR2_gps_only_reference_continued_2026-12-01.md), with the updated proposed `CLAUDE.md` paragraph.
