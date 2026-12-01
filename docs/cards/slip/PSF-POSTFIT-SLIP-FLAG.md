@@ -232,3 +232,67 @@ held use takes the level and the float use the step. The class CUSUM of `RingFix
   false-trip rate on held links that come back on the same integers stated against the rate the level was set for;
   held share hours 3 to 6 reported per day.
 - h4. The 85 fixing starts: settled not above 3.32 cm, to 10 cm not above 41.5 min, hold share not below 39.2 %.
+
+---
+
+## 2026-12-01 (later): four points on method, before the runs (the managing session's go for the build)
+
+Computed on the five days' controls (`_rap_gfb_ctl_n<doy>_6`, trigger on) and the clean simulator (`_rap_gfb_s6_gfoff`)
+with the statistic as built (`gates/gf_burst/psf_method.py`, output `psf_method.txt`, table `psf_minstep.csv`). The pool
+here is every warm link-epoch with a step and a station scale and no event of the link at that epoch or the one before;
+the engine pools the same minus links freed by a detector this epoch (it cannot see a ring-fix state change inside the
+solve).
+
+**1. The false-trip rate.** About 405 warm link-epochs per epoch enter the pool on the field (445 on the simulator), so
+the false flags per day are:
+
+| alpha | field (per day, 55 stations) | simulator (60 stations) | the empirical bar on the field (z) |
+|---|---|---|---|
+| 1e-3 | 1,160 to 1,173 | 1,280 | 5.1 to 5.3 |
+| **1e-4** | **116 to 117** | **128** | **7.6 to 8.8** |
+| 1e-5 | 12 | 13 | 11.1 to 17.6 |
+
+Against the trigger's warm re-floats on the 2026 days (304 to 870 per 6 h, about 1,200 to 3,500 per day, card GFB f4), 1e-4
+costs a tenth or less; 1e-3 costs about as much as the trigger. What it must see: the (+4, +5) slip's 10.9 mm at its
+epoch, which at 1e-4 is above the bar's step everywhere at 35 degrees and up (point 3); at 1e-5 the bar rises by half
+again and the 20 to 50 degree bands lose most of it. The choice is the middle of the three, not fitted to a result.
+
+**2. The empirical quantile.** Estimated from the pool of the network's other warm links over the trailing values (the
+engine's pool holds the last 10 / alpha = 100,000 values, about 2 h of the network at 30 s); the bar is the
+(1 - alpha) order statistic of that pool, ten values beyond it. Its spread, read over successive half-overlapping
+windows of 100,000 values: field 7.1 to 10.6 (medians 7.6 to 9.4 by day), simulator 4.5 to 5.5 (median 4.6). Before the
+pool holds 100,000 values (the run's first 2 h, and after a resume) there is no test; each such epoch is counted
+(`no_bar`). The bar and the station scales are frozen for the epoch's passes; a flagged link's steps stay out of every
+pool for its episode (600 s), so a slip cannot raise the bar that judges it.
+
+**3. What the test can see on the field.** The smallest projected step above the bar (the day's quantile times the
+station-band scale, median over the five days; full table in `psf_minstep.csv`): median over the 55 stations 17.2 mm
+below 20 degrees, 11.0 mm at 20 to 35, 7.1 mm at 35 to 50, 4.7 mm at 50 to 90; the (+4, +5) slip's 10.9 mm is above the
+bar on 5 of 55 stations below 20 degrees, 26 of 55 at 20 to 35, 53 of 55 at 35 to 50 and 55 of 55 at 50 and up (the
+simulator: 13.5, 9.5, 6.2 and 4.3 mm). Stated plainly: below 20 degrees on 50 of 55 stations, and at 20 to 35 degrees
+on about half, the (+4, +5) slip is not detectable at its epoch at 30 s by this test (the worst: DARW00AUS, SYOG00ATA,
+BOGT00COL, CPVG00CPV, VOIM00MDG above 23 mm below 20 degrees). This is input to the 1 s detection note of card GFB.
+
+**4. A one-epoch change across a data gap.** The step needs the link at the previous processed epoch (30 s plus 1 s
+tolerance); across a gap there is no statistic (counted `no_step`), and the link re-enters the pools one epoch after it
+returns. A slip across a gap is the carry's gap rule's: the gap re-entry response (`network.cycle_slip.gap_reentry_relevel`,
+per signal) re-levels a returning arc that the raw level or the loss-of-lock flag says did not survive the break, and
+the phase-leveling carry gives up a carry beyond `network.phase_leveling_max_gap_s` (900 s in the reference). The
+case MBAR00UGA G13 at 02:21 on day 147 is not a gap: the link is present at 267630, 267660 and 267690 (raw GF -6.736,
++9.610, +9.123 m; no loss-of-lock flag), so the one-epoch change applies there (a step of metres). That slip went
+unflagged by MW and IF-TD because the clock-datum station has neither detector under the eq34 chain (the diagnosis,
+card GFB's hand-over note and below).
+
+**The lineage's user baseline.** The user bars stay against `agu3_re26c0lx` as registered; the lineage has since armed
+the release with no limit (starts `agu3_rgsrl00x`: 3.14 cm, 40.5 min, 42.8 %), so the integration session will measure
+the sum.
+
+**Diagnosis, alongside (reading and replay; not built).** The (2, 2) and repeated (2, 0) slips at S30000SIM and the
+16.35 m step at MBAR00UGA share one cause, a code defect: under the eq34 chain the clock-datum station (station 0:
+S30000SIM on the simulator, MBAR00UGA on the field) has no MW and no IF-TD detector. `ApplicationNetworkSetup.cpp:1180`
+and `:1213` build them only on the raw `network.phase_datum_prioritized` key, which the eq34 chain leaves false, while
+the slip loops visit station 0 (`Knobs.cpp:407`: prioritized = raw or eq34, `i_lo` = 0); `network_if_slip.csv` holds no
+row of S30000SIM or MBAR00UGA (about 5,000 for every other station). Proposed repair, awaiting the managing session's
+word: build both detectors for station 0 when the datum is eq34. Its bar: the ladder replay flags the three slips at
+S30000SIM by IF-TD (and MW for the (2, 0)); day 147 flags MBAR00UGA G13 at 267660; legacy-pivot and
+prioritized-without-eq34 arms identical; every eq34 arm changes output and needs a same-build golden comparison.
