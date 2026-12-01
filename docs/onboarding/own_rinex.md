@@ -1,0 +1,177 @@
+# Processing own RINEX files with PPP
+
+**Goal:** a position series and its plots from observation files that are not part of the
+bundled test data: a contributor's own station, own dates, own antenna.
+**Starting point:** either a built checkout ([Setup](01_setup.md), steps 1 to 5) or a
+binaries folder ([Binaries hand-over](binaries_handoff.md)). A clone outside
+`C:\GnssProcessor` is built with `scripts\wt_build.ps1 -Config x64-Release` run from that
+clone (it roots the build tree at its own checkout; `scripts\vs2026_build.ps1` always builds
+`C:\GnssProcessor`): 8 min from an empty build tree in the trial, with vcpkg already installed. In a binaries folder, "the
+repository root" below means the bundle folder and `build\x64-Release\gnss_processor.exe`
+means `bin\gnss_processor.exe`.
+
+Every command and number on this page was checked in the trial of 2026-11-30
+([trial record](handoff_trial_2026-11-30.md)): a fresh clone, a Release build, and 24 h PPP
+runs on NYA200NOR (Ny-Alesund, 78.9° N, 2024 day 129) and on ADEL (an Oregon network station
+whose file has a short RINEX 2 style name, 2026 day 308). Items the trial did not exercise
+are marked as such.
+
+The page covers single-receiver PPP in post-processing. High-latitude and multipath data
+have their own page: [High latitude and multipath](high_latitude_multipath.md).
+
+---
+
+## What a run reads
+
+`PathResolver` (`include/products/PathResolver.hpp`) finds every input from the date of the
+observation file under one data root (`data\` of the repository by default):
+
+| Input | Folder | File in the trial (2024 day 129) | Needed for |
+| --- | --- | --- | --- |
+| Observation RINEX (2 or 3) | `data\<YYYY-DOY>\obs\<station>\` or any path named in the config | `NYA200NOR_R_20241290000_01D_30S_MO.rnx` | everything |
+| Broadcast navigation | `data\<YYYY-DOY>\products\` (a `*_MN.*` file is preferred) | `BRDC00IGS_R_20241290000_01D_MN.rnx` | first position, satellite health |
+| Precise orbits (SP3) | `products\` of the day **and of the day before and after** | `COD0MGXFIN_2024{128,129,130}0000_01D_05M_ORB.SP3` | satellite positions |
+| Precise clocks (CLK) | same three days | `COD0MGXFIN_2024{128,129,130}0000_01D_30S_CLK.CLK` | satellite clocks |
+| Signal biases (OSB, `.BIA`) | `products\` of the day | `COD0MGXFIN_20241290000_01D_01D_OSB.BIA` | code and phase biases |
+| Earth rotation (ERP) | `products\` of the day | `COD0MGXFIN_20241290000_01D_12H_ERP.ERP` | frame rotation |
+| Antenna calibrations | `data\static\atx\` | `igs20.atx` | satellite and receiver antenna offsets and patterns |
+| Ocean tide loading grid | `data\static\nc\` | `EOT20_load.nc` | `model_corrections.enable_ocean_tide_loading` |
+
+The products of a date are named by analysis centre, campaign and type: `COD0MGXFIN` is
+the CODE multi-GNSS final product (2024 day 129 in the trial), `COD0OPSRAP` the CODE rapid
+product (2026 day 308 in the trial). Both worked unchanged with `config\ppp_internal.json`.
+The neighbour days' SP3 and CLK keep the orbit interpolation sound at the day boundaries.
+
+## Getting products for a date
+
+The repository stores no GNSS data. `scripts\bootstrap_internal_data.py` downloads the
+products of a fixed list of dates (`FIXTURE_DATES` near the top of the script: 2024 day 129
+and 2023 day 321) plus `igs20.atx`, `EOT20_load.nc` and `gpt3_5.grd`. Products for other
+dates come from the same archive, NASA CDDIS, which requires a free NASA Earthdata login
+written to `%USERPROFILE%\_netrc` ([Setup, step 6](01_setup.md#step-6-download-the-test-data)).
+Two routes exist in the code:
+
+- a `(year, doy)` entry added to `FIXTURE_DATES`, then the bootstrap re-run (existing files
+  are skipped); `PRODUCT_TYPE` in the same script selects `MGXFIN`, `OPSRAP` or `OPSULT`;
+- `"data_source": "production"` in the config, which downloads missing products at run
+  start into `data_download.data_root` ([data files](data_files.md)).
+
+> Neither route was exercised in the 2026-11-30 trial: it used products already on disk,
+> copied into the same folders the bootstrap writes. Downloads wait for an Earthdata account.
+
+## Procedure
+
+1. **Note the date of the file** as year and day of year (`YYYY-DOY`). The RINEX header
+   line `TIME OF FIRST OBS` gives it.
+2. **Place the products** of that date in `data\<YYYY-DOY>\products\`, and the SP3 and CLK
+   of the day before and the day after in their own `data\<YYYY-DOY>\products\` folders.
+3. **Place the observation file** in `data\<YYYY-DOY>\obs\<station>\` (a lower-case station
+   folder, for example `data\2024-129\obs\nya200nor\`). The file must be plain RINEX:
+   - a `.gz` file is decompressed first (standard-library Python, checked byte for byte in
+     the trial):
+     ```powershell
+     python -c "import gzip,shutil,sys; shutil.copyfileobj(gzip.open(sys.argv[1]), open(sys.argv[1][:-3],'wb'))" adel3080.26o.gz
+     ```
+   - a Hatanaka-compressed file (`.crx`, `.YYd`) is converted with the `hatanaka` package of
+     `requirements.txt` (not exercised in the trial).
+4. **Check the receiver antenna** (see [The antenna](#the-antenna) below): the header line
+   `ANT # / TYPE` must name a type found in `data\static\atx\igs20.atx`.
+5. **Copy the starting config** and name it after the station:
+   ```powershell
+   copy config\ppp_internal.json config\nya2.json
+   ```
+   In the copy, `files.observation_path` is set to the file, relative to the repository root
+   (forward slashes):
+   ```json
+   "observation_path": "data/2024-129/obs/nya200nor/NYA200NOR_R_20241290000_01D_30S_MO.rnx"
+   ```
+   `ppp_internal.json` pins an absolute `C:/GnssProcessor/...` path, which does not exist in
+   a clone elsewhere, so this line is always edited. The date is read from the file name: the
+   long name (`..._R_20241290000_...`) and the short name (`adel3080.26o`: day 308 of 2026)
+   both worked in the trial. For a file whose name carries no date, `data_download.year` and
+   `data_download.doy` give it.
+6. **Choose static or kinematic** in `filter.process_noise.position_q` (m²/s, the random-walk
+   rate of the position):
+
+   | Value | Treatment | Trial, NYA2, hours 2 to 24 |
+   | --- | --- | --- |
+   | `0.0` | **static**: one position for the whole file (the program classifies anything below 1e-6 as static, `Application::classifyDynamicsMode`) | hourly median 3D offset from the ITRF2020 coordinate 0.8 to 1.5 cm |
+   | `1e2` (as shipped in `ppp_internal.json`) | **kinematic**: a new position every epoch | per-epoch scatter (1 σ) E 0.6, N 1.0, U 2.6 cm; 95 % of epochs within E 1.4, N 2.6, U 5.8 cm |
+
+   A monument is processed static; `1e2` is the starting config's setting, so a static
+   station processed without this edit is treated as moving.
+7. **Run** from the repository root (the output folder `logs\` is created in the folder the
+   program starts from, and a relative `observation_path` is read from there too):
+   ```powershell
+   build\x64-Release\gnss_processor.exe config\nya2.json
+   ```
+   A 24 h, 30 s file with GPS, Galileo, BeiDou and GLONASS took 1.5 min on the build machine.
+   Only the Release exe is used for data ([Setup, step 5](01_setup.md#step-5-build)).
+8. **Check the run log** before reading any result:
+
+   | File | Line | Meaning |
+   | --- | --- | --- |
+   | `logs\gnss_config.log` | `Internal data root: ...` | the data root actually searched |
+   | `logs\main_log.log` | `Resolved 10 product files into config` | SP3 and CLK of three days (6), BIA, ERP, ATX, EOT20; fewer means a missing product |
+   | `logs\main_log.log` | `Resolved navigation: ...` | the broadcast navigation file used |
+   | `logs\main_log.log` | `Parsed 142080 observations from RINEX file: ...` | the observation file was read |
+   | `logs\main_log.log` | `Initialized position from RINEX marker (...)` | the header position seeded the filter |
+   | `logs\main_log.log` | `Processing completed in ... ms` | the run reached the last epoch |
+
+9. **Keep the run**: `logs\` is overwritten by the next run, so it is renamed first:
+   `move logs logs_nya2_static`.
+10. **Plot** with the project's Python environment ([Setup, step 4](01_setup.md#step-4-create-the-python-environment)):
+    ```powershell
+    python pyviz\run_report.py logs_nya2_static -o nya2_static.html
+    ```
+    The report (47 s in the trial) opens in a browser. Its "State / position" panel shows
+    east, north and up about the median of the second half of the run, with the clock and
+    the zenith troposphere.
+
+## The antenna
+
+- **Type.** The receiver antenna is read from the header line `ANT # / TYPE` (columns 21 to
+  40: 16 characters of model, 4 of radome) and matched against the `TYPE / SERIAL NO` lines
+  of `igs20.atx`. A radome without its own calibration falls back to the same model with
+  radome `NONE`. A check before the run:
+  ```powershell
+  Select-String -Path data\2024-129\obs\nya200nor\*.rnx -Pattern "ANT # / TYPE"
+  Select-String -Path data\static\atx\igs20.atx -Pattern "JAVRINGANT_G5T  NONE.*TYPE / SERIAL NO"
+  ```
+- **No match is silent.** When the type is absent from `igs20.atx` (ADEL's header reads
+  `Unknown`), the run applies no receiver phase-centre offset or variation and writes no
+  warning; the only record is a trace-level line of the `antenna` logger. In the trial,
+  writing a type into ADEL's header moved the final position 3.8 cm in height and under
+  0.2 cm horizontally. The correct type comes from the station's site log; the header line is
+  edited in a copy of the file, keeping the column layout.
+  `model_corrections.receiver_antenna_type_override` applies to the real-time path only: a
+  RINEX header always wins.
+- **Height.** The position the filter estimates is the antenna reference point (ARP). The
+  header line `ANTENNA: DELTA H/E/N` gives the ARP's offset from the marker, used to relate
+  the two (`src/core/app/PppSetup.cpp`). Both trial files carry zero offsets, so the marker
+  and ARP coincide there; a non-zero offset was not exercised.
+
+## The outputs
+
+| File (in `logs\`) | Content |
+| --- | --- |
+| `state_trace.csv` | **The solution**, one row per epoch: `week`, `tow_s` (GPS week and seconds of week), `x_m`, `y_m`, `z_m` (ECEF of the ARP, in the frame of the orbit products), their sigmas and covariances, `tropo_m` (zenith wet delay), `clock_m`, and the inter-system offsets of Galileo, BeiDou and GLONASS against GPS. |
+| `measurement_residuals.csv` | One row per satellite, signal and epoch: `innovation_m`, `residual_m` (post-fit), `residual_std_m`, `standardized_residual`, `redundancy`, `w_test`, `mdb_m`. The signal names are pairs such as `C1W_C2W` and `L1C_L2W`: the starting config processes ionosphere-free combinations of two signals (`processing.uncombined_enabled` off). |
+| `main_log.log`, `gnss_config.log`, `kalman_filter.log`, `state_manager.log` | The run log, the settings as read, the filter's QC counters, the state families. Other `.log` files stay empty unless their `logging.enable_<name>` is true **and** their level in `logging.levels` is below `warn`. |
+| Optional traces | `logging.enable_sat_status_trace` adds `satellite_status_trace.csv` (elevation, azimuth and status of each satellite every epoch), `logging.enable_dop_trace` adds `dop_trace.csv` (satellites used per system, DOPs). Both were switched on in one trial run; neither changes the solution. |
+
+The ECEF series is turned into east, north and up about a reference coordinate (the report
+uses the run's own median). For a station with a published ITRF2020 coordinate and velocity
+(IGS stations), the coordinate is propagated to the date before the comparison; NYA2's
+comparison in the trial record was made that way. `tropo_m` is the zenith wet delay: the
+hydrostatic part is modelled, not estimated.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `Internal data root does not exist` | The data root is relative and the exe was built elsewhere (binaries), or `data\` is empty | An absolute `files.internal_data_root` ([binaries](binaries_handoff.md#two-properties-of-the-exe-that-shape-the-folder)) |
+| `Resolved` count below 10 | A product or a neighbour day is missing | Step 2 |
+| `Internal mode: no observation RINEX under ...` | `observation_path` empty and the automatic search of `obs\<station>\` found no file | `observation_path` set to the file (step 5) |
+| Height off by centimetres, horizontal fine | Receiver antenna type not in `igs20.atx` | [The antenna](#the-antenna) |
+| Position wanders by centimetres every epoch on a fixed station | `position_q` left at `1e2` (kinematic) | Step 6 |
