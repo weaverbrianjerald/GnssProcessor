@@ -80,19 +80,22 @@ public:
         VelocityFallback,     ///< No Sun direction: frame built from the velocity (velocityFrame()).
         NoonTurn,             ///< Yaw-rate-limited noon turn (applyNoonTurn()); X/Y are rotated off the nominal yaw.
         MidnightTurn,         ///< Yaw-rate-limited midnight turn of a Block IIR satellite (applyEclipseTurn()).
-        ShadowCrossing        ///< Constant-rate yaw of a Block IIF satellite across the Earth shadow (applyEclipseTurn()).
+        ShadowCrossing,       ///< Constant-rate yaw of a Block IIF satellite across the Earth shadow (applyEclipseTurn()).
+        SmoothTurn            ///< Smooth noon or midnight turn of a GPS III satellite (applyEclipseTurn()).
     };
 
     /**
      * @brief Yaw law of a block through the Earth shadow and the orbit midnight.
      *
-     * Sources (card ECA section 2.1): Kouba (2009) for Block IIR, Dilssner (2010)
-     * for Block IIF.  Every other block has no shadow law here.
+     * Sources (card ECA sections 2.1 and 6.1): Kouba (2009) for Block IIR, Dilssner
+     * (2010) for Block IIF, Montenbruck et al. (2026, Advances in Space Research 77(4))
+     * for GPS III.  Every other block has no shadow law here.
      */
     enum class ShadowYaw {
         None,                 ///< No shadow law: the eclipse exclusion keeps applying to the block.
         MirroredMidnightTurn, ///< Block IIR: nominal yaw in the shadow, rate-limited midnight turn mirroring the noon turn.
-        ConstantRateCrossing  ///< Block IIF: constant yaw rate from the nominal yaw at shadow entry to the nominal yaw at exit.
+        ConstantRateCrossing, ///< Block IIF: constant yaw rate from the nominal yaw at shadow entry to the nominal yaw at exit.
+        SmoothTurn            ///< GPS III: the smooth turn of Montenbruck et al. (2026), the same at noon and midnight.
     };
 
     /// Body-frame result: i_s/j_s/k_s are the X/Y/Z axes expressed in ECEF.
@@ -413,7 +416,7 @@ public:
 
     /// Yaw at one orbit position under a block's shadow law (eclipseTurnYaw()).
     struct EclipseTurnYaw {
-        bool   active{ false };            ///< True inside a shadow crossing (IIF) or a midnight turn (IIR).
+        bool   active{ false };            ///< True inside a shadow crossing (IIF), a midnight turn (IIR) or a smooth turn (GPS III).
         bool   in_shadow{ false };         ///< True inside the shadow arc |mu| < mu_e.
         double beta_deg{ 0.0 };            ///< Sun elevation above the orbit plane (deg).
         double nominal_yaw_deg{ 0.0 };     ///< Sun-tracking yaw (deg).
@@ -430,6 +433,15 @@ public:
      * -sgn(beta) pi minus the noon-turn yaw (noonTurnYaw()) at u = mu.
      * ConstantRateCrossing (Block IIF): inside |mu| < mu_e the yaw runs linearly in
      * mu (constant rate at the constant mean orbit rate) from psi_n(-mu_e) to psi_n(mu_e).
+     * SmoothTurn (GPS III, Montenbruck et al. 2026, equations 11 to 13, 17, 18): with
+     * s_x = cos(beta) sin(mu) and s_y = -sin(beta) (the Sun direction in the
+     * along-track, orbit-normal, Earth-direction frame), inside |s_x| < sin 15 deg and
+     * |s_y| < sin 5.8 deg the yaw is atan2(s_y*, s_x) with
+     * s_y* = 0.5 (1 + g) sign(s_y) sin 5.8 deg + 0.5 (1 - g) s_y and
+     * g = cos(pi |s_x| / sin 15 deg); it equals the nominal on the region's edge.  The
+     * paper's s_y0 (s_y on entry) is taken as s_y at the epoch, which differs only for
+     * a turn in which beta changes sign; beta = 0 takes the + side of beta.
+     * Applies near the noon and the midnight alike, in or out of the shadow.
      *
      * @param[in] beta_rad        Sun elevation above the orbit plane (rad).
      * @param[in] orbit_angle_rad Orbit angle from midnight (rad).

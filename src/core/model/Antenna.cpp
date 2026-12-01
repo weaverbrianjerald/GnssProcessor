@@ -681,10 +681,12 @@ namespace GnssProcessor {
                     "{} noon turn: beta={:.2f} deg, yaw {:+.1f} deg from nominal",
                     satellite, att.beta, att.yaw_offset_deg);
             } else if (att.mode == SatAttitude::Mode::MidnightTurn
-                       || att.mode == SatAttitude::Mode::ShadowCrossing) {
+                       || att.mode == SatAttitude::Mode::ShadowCrossing
+                       || att.mode == SatAttitude::Mode::SmoothTurn) {
                 log_manager_.getLogger("antenna")->trace(
                     "{} {}: beta={:.2f} deg, yaw {:+.1f} deg from nominal", satellite,
-                    att.mode == SatAttitude::Mode::MidnightTurn ? "midnight turn" : "shadow crossing",
+                    att.mode == SatAttitude::Mode::MidnightTurn ? "midnight turn"
+                    : att.mode == SatAttitude::Mode::ShadowCrossing ? "shadow crossing" : "smooth turn",
                     att.beta, att.yaw_offset_deg);
             }
         }
@@ -1495,6 +1497,12 @@ namespace GnssProcessor {
         return sat_entry;
     }
 
+    std::optional<SatAttitude::NoonTurnLaw> Antenna::satelliteTurnLaw(System system, const std::string& satellite,
+                                                                      const GnssTime& time) const
+    {
+        return turnLaw(system, selectSatelliteEntry(antennas_, satellite, time, nullptr, nullptr));
+    }
+
     std::string Antenna::satelliteAntennaType(const std::string& satellite, const GnssTime& time) const
     {
         const AntennaData* e = selectSatelliteEntry(antennas_, satellite, time, nullptr, nullptr);
@@ -1508,9 +1516,10 @@ namespace GnssProcessor {
         const bool eclipse_on = config_.enableEclipseAttitude();
         if (!noon_on && !eclipse_on) return std::nullopt;
         const SatAttitude::BlockAttitudeLaw row = SatAttitude::blockAttitudeLaw(system, sat_entry->type);
-        if (!row.noon) return std::nullopt;       // the blocks with a shadow law all carry a rate law
-        SatAttitude::NoonTurnLaw law = *row.noon;
-        law.noon = noon_on;
+        if (!row.noon && row.shadow == SatAttitude::ShadowYaw::None) return std::nullopt;
+        // A block without a noon-turn law (GPS III) carries only the orbit rate.
+        SatAttitude::NoonTurnLaw law = row.noon.value_or(SatAttitude::NoonTurnLaw{ 0.0, 0.00836 });
+        law.noon = noon_on && row.noon.has_value();
         if (eclipse_on && row.shadow != SatAttitude::ShadowYaw::None) {
             law.shadow = row.shadow;
             law.shadow_radius_m = Constants::EARTH_RADIUS * config_.getEclipseShadowScale();

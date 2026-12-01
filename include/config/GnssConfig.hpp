@@ -1681,6 +1681,22 @@ namespace GnssProcessor {
         bool enableEclipseAttitude() const { return enable_eclipse_attitude_; }
 
         /**
+         * @brief Set the noon-turn and the eclipse attitude keys.
+         *
+         * For the simulator's ephemeris provider, whose configuration is built in code
+         * (recipe key @c corrections.eclipse_attitude, card ECA section 6.2); a run
+         * reads both keys from its JSON.
+         *
+         * @param noon_turn Value of @c processing.enable_noon_turn_attitude.
+         * @param eclipse   Value of @c processing.enable_eclipse_attitude.
+         */
+        void setAttitudeLaws(bool noon_turn, bool eclipse)
+        {
+            enable_noon_turn_attitude_ = noon_turn;
+            enable_eclipse_attitude_ = eclipse;
+        }
+
+        /**
          * @brief Half-window size (epochs) used per side by the bridge fit.
          * @return Number of epochs sampled on each side of a reset boundary.
          */

@@ -76,7 +76,8 @@ public:
                       const std::vector<std::filesystem::path>& product_paths,
                       const std::filesystem::path& log_dir,
                       const std::filesystem::path& nav_path = {},
-                      const std::string& rx_antenna_type = {});
+                      const std::string& rx_antenna_type = {},
+                      bool attitude_laws = false);
 
     /// @brief Destroys the provider together with the parser, geometry and models it owns.
     ~EphemerisProvider();
@@ -536,6 +537,7 @@ public:
 
 private:
     GnssConfig config_;
+    bool attitude_laws_{ false };   ///< Truth attitude follows the turn laws (recipe corrections.eclipse_attitude).
     LogManager log_;
     std::unique_ptr<ProductParser> product_parser_;
     std::unique_ptr<RinexParser> rinex_;

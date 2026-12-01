@@ -217,7 +217,11 @@ TEST(EclipseAttitude, BlockTableAndExclusionDecision)
         ASSERT_TRUE(r.noon.has_value()) << t;
         EXPECT_DOUBLE_EQ(r.noon->max_yaw_rate_deg_s, 0.20) << t;
     }
-    for (const char* t : { "G23_BLOCKIIIA_G076", "G28_BLOCKIIIF_G090", "G18_BLOCKIIA_G034" }) {
+    const auto g3 = SatAttitude::blockAttitudeLaw(System::GPS, "G23_BLOCKIIIA_G076");
+    EXPECT_EQ(g3.shadow, SatAttitude::ShadowYaw::SmoothTurn);
+    EXPECT_FALSE(g3.noon.has_value());
+    EXPECT_FALSE(g3.excludedInShadow());
+    for (const char* t : { "G28_BLOCKIIIF_G090", "G18_BLOCKIIA_G034" }) {
         const auto r = SatAttitude::blockAttitudeLaw(System::GPS, t);
         EXPECT_EQ(r.shadow, SatAttitude::ShadowYaw::None) << t;
         EXPECT_TRUE(r.excludedInShadow()) << t;
@@ -228,11 +232,13 @@ TEST(EclipseAttitude, BlockTableAndExclusionDecision)
     EXPECT_TRUE(SatAttitude::blockAttitudeLaw(System::GPS, "").excludedInShadow());
 
     const auto table = SatAttitude::blockAttitudeTable(true, true);
-    ASSERT_EQ(table.size(), 6u);
+    ASSERT_EQ(table.size(), 7u);
     EXPECT_NE(table[0].find("excluded in shadow"), std::string::npos);
     EXPECT_NE(table[2].find("GPS IIF"), std::string::npos);
     EXPECT_EQ(table[2].substr(table[2].rfind('|') + 2), "no");
-    EXPECT_EQ(table[3].substr(table[3].rfind('|') + 2), "yes");
+    EXPECT_NE(table[3].find("GPS IIIA"), std::string::npos);
+    EXPECT_EQ(table[3].substr(table[3].rfind('|') + 2), "no");
+    EXPECT_EQ(table[4].substr(table[4].rfind('|') + 2), "yes");
 }
 
 TEST(EclipseAttitude, FrameRotationSharedWithTheNoonTurn)
@@ -295,4 +301,88 @@ TEST(EclipseAttitude, ApplyTurnsComposesBothParts)
     const Geo gm = orbitAt(-6.0 * kDeg, 3.0 * kDeg);
     const auto nm = SatAttitude::compute(System::GPS, 27, gm.pos, gm.vel, gm.sun, false, true);
     EXPECT_EQ(SatAttitude::applyTurns(nm, both, gm.pos, gm.vel, gm.sun).mode, SatAttitude::Mode::ShadowCrossing);
+}
+
+namespace {
+SatAttitude::NoonTurnLaw gps3Law()
+{
+    SatAttitude::NoonTurnLaw law{ 0.0, 0.00836 };
+    law.noon = false;
+    law.shadow = SatAttitude::ShadowYaw::SmoothTurn;
+    law.shadow_radius_m = kR;
+    return law;
+}
+}  // namespace
+
+TEST(EclipseAttitude, Gps3SmoothTurnAtHandPoints)
+{
+    // Hand values from an independent copy of Montenbruck et al. (2026), equations 11 to 13, 17, 18.
+    const auto law = gps3Law();
+    struct Row { double beta_deg, mu_deg, yaw_deg; };
+    const Row rows[] = {
+        { 3.3,  5.0, -45.971797 }, { 3.3, -5.0, -134.028203 }, { 0.4, 5.0, -41.497704 },
+        { 5.7,  5.0, -49.241254 }, { -3.3, 5.0, 45.971797 },   { 3.3, 0.0, -90.0 },
+    };
+    for (const Row& r : rows) {
+        const auto y = SatAttitude::eclipseTurnYaw(r.beta_deg * kDeg, r.mu_deg * kDeg, kRsat, law);
+        EXPECT_TRUE(y.active) << r.beta_deg << " " << r.mu_deg;
+        EXPECT_NEAR(y.actual_yaw_deg, r.yaw_deg, 1e-5) << r.beta_deg << " " << r.mu_deg;
+    }
+}
+
+TEST(EclipseAttitude, Gps3NominalOnTheRegionEdgeAndOutside)
+{
+    const auto law = gps3Law();
+    for (double beta_deg : { -5.0, -0.4, 0.4, 3.3, 5.7 }) {
+        const double b = beta_deg * kDeg;
+        // |s_x| = cos(beta) |sin(mu)| = sin 15 deg on the edge.
+        const double mu_edge = std::asin(std::sin(15.0 * kDeg) / std::cos(b));
+        for (double centre : { 0.0, 180.0 * kDeg }) {
+            for (double side : { -1.0, 1.0 }) {
+                const double mu_in = centre + side * mu_edge * (1.0 - 1e-6);
+                const double mu_out = centre + side * mu_edge * (1.0 + 1e-6);
+                const auto in = SatAttitude::eclipseTurnYaw(b, mu_in, kRsat, law);
+                const auto out = SatAttitude::eclipseTurnYaw(b, mu_out, kRsat, law);
+                EXPECT_TRUE(in.active);
+                EXPECT_FALSE(out.active);
+                EXPECT_EQ(out.actual_yaw_deg, out.nominal_yaw_deg);
+                EXPECT_NEAR(in.actual_yaw_deg, in.nominal_yaw_deg, 1e-4) << beta_deg << " " << centre << " " << side;
+            }
+        }
+    }
+    // |beta| at or above 5.8 deg: nominal everywhere.
+    for (double mu_deg = -180.0; mu_deg <= 180.0; mu_deg += 0.5) {
+        EXPECT_FALSE(SatAttitude::eclipseTurnYaw(6.0 * kDeg, mu_deg * kDeg, kRsat, law).active);
+    }
+}
+
+TEST(EclipseAttitude, Gps3SymmetricAboutMidnightAndNoonWithPeakRateInRange)
+{
+    const auto law = gps3Law();
+    for (double beta_deg : { 0.4, 3.3, 5.7 }) {
+        const double b = beta_deg * kDeg;
+        double peak_mid = 0.0, peak_noon = 0.0;
+        const double step_deg = 0.001;
+        double prev_mid = 0.0, prev_noon = 0.0;
+        for (int i = -25000; i <= 25000; ++i) {
+            const double x = i * step_deg;
+            const auto mid = SatAttitude::eclipseTurnYaw(b, x * kDeg, kRsat, law);
+            const auto noon = SatAttitude::eclipseTurnYaw(b, (180.0 + x) * kDeg, kRsat, law);
+            // Symmetric: the offsets from the nominal at +x and -x are equal and opposite.
+            const auto mid_m = SatAttitude::eclipseTurnYaw(b, -x * kDeg, kRsat, law);
+            EXPECT_NEAR(mid.actual_yaw_deg - mid.nominal_yaw_deg,
+                        -(mid_m.actual_yaw_deg - mid_m.nominal_yaw_deg), 1e-7);
+            if (i > -25000) {
+                auto wrapd = [](double d) { return std::remainder(d, 360.0); };
+                const double dt = step_deg / 0.00836;
+                peak_mid = std::max(peak_mid, std::abs(wrapd(mid.actual_yaw_deg - prev_mid)) / dt);
+                peak_noon = std::max(peak_noon, std::abs(wrapd(noon.actual_yaw_deg - prev_noon)) / dt);
+            }
+            prev_mid = mid.actual_yaw_deg;
+            prev_noon = noon.actual_yaw_deg;
+        }
+        EXPECT_GE(peak_mid, 0.08) << beta_deg;
+        EXPECT_LE(peak_mid, 0.095) << beta_deg;
+        EXPECT_NEAR(peak_noon, peak_mid, 1e-6) << beta_deg;     // the same at noon and midnight
+    }
 }

@@ -426,6 +426,20 @@ namespace GnssProcessor {
 		std::string satelliteAntennaType(const std::string& satellite, const GnssTime& time) const;
 
 		/**
+		 * @brief The satellite's turn law at an epoch, from its ATX block and the two attitude keys.
+		 *
+		 * The law the satellite PCO and the phase wind-up of getAntennaCorrection() use;
+		 * the simulator's truth wind-up takes it too, so truth and model read one law.
+		 *
+		 * @param system    GNSS constellation.
+		 * @param satellite Satellite identifier ("G27").
+		 * @param time      Epoch.
+		 * @return The law, or no value when neither part applies (nominal yaw).
+		 */
+		std::optional<SatAttitude::NoonTurnLaw> satelliteTurnLaw(System system, const std::string& satellite,
+			const GnssTime& time) const;
+
+		/**
 		 * @brief The satellite ATX entry valid at an epoch.
 		 *
 		 * The first PRN-matched entry whose validity window covers the epoch; an

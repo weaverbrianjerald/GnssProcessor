@@ -1392,7 +1392,8 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
     const bool want_windup = scfg.corrections.phase_windup;
 
     sim::EphemerisProvider eph(setup_obs, products, outdir / "logs", nav,
-                               scfg.corrections.rx_antenna_type);
+                               scfg.corrections.rx_antenna_type,
+                               scfg.corrections.eclipse_attitude);
     if (!eph.ok()) {
         std::cerr << "[" << tag << "] FAIL: EphemerisProvider setup\n";
         return 1;
