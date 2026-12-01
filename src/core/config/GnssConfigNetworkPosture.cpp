@@ -815,21 +815,20 @@ namespace GnssProcessor {
               Tier::SCOPED, true , "network.emit_clock_disc",
               "the ONLY channel carrying the per-sat clock disc counter; without it a "
               "contaminated sat keeps integrating a bad clock" },
-            // (armed 2026-12-01 in the GPS-only lineage only) A pure datum change of the
-            // network (a clock-pivot handover) is marked on the clock channel only, after a
-            // per-satellite purity check, and the between-satellite differenced user keeps
-            // its holds through it.  Regime: the GPS-only lineage with the clock disc
-            // channel; the user key also needs the closed-loop differenced user.
-            { gps_only && (nc.closed_loop.enable || network_service_mode_) && network_emit_clock_disc_,
+            // (default on by the author's word of 2026-12-01; armed in the GPS-only lineage, the GPS +
+            // Galileo reference files at their E26 re-baselining) A pure datum change of the network (a
+            // clock-pivot handover) is marked on the clock channel only, after a per-satellite purity
+            // check, and the between-satellite differenced user keeps its holds through it.  Regime:
+            // a closed-loop differenced user with the clock disc channel.
+            { nc.closed_loop.enable && network_emit_clock_disc_ && !nc.closed_loop.consumer_undifferenced,
               nc.datum_change_mark_scope == "clock",
-              Tier::SCOPED, true , "network.datum_change_mark_scope",
+              Tier::ON, true , "network.datum_change_mark_scope",
               "a pure clock-pivot handover steps only the clock channel of its constellation "
               "(simulator 04:42:30: 31 satellites clock only, 0 wrong, the built-in user keeps "
               "5 held pairs; hours 5 and 6 at 0.030 and 0.025 m against 0.142 and 0.041 m)" },
-            { gps_only && nc.closed_loop.enable && network_emit_clock_disc_
-                  && !nc.closed_loop.consumer_undifferenced,
+            { nc.closed_loop.enable && network_emit_clock_disc_ && !nc.closed_loop.consumer_undifferenced,
               nc.closed_loop.datum_change_keep_holds,
-              Tier::SCOPED, false, "network.closed_loop.datum_change_keep_holds",
+              Tier::ON, false, "network.closed_loop.datum_change_keep_holds",
               "the differenced user keeps its holds through a pure datum change of the "
               "network, satellite by satellite, and counts the releases that follow "
               "(simulator: 8 satellites kept, 0 refused, 5 holds kept, truth 0 wrong)" },
