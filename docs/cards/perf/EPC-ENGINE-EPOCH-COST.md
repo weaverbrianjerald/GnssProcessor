@@ -6,7 +6,7 @@
 - **topic:** perf
 - **status:** open
 - **summary:** Pre-registered 2026-12-01 on the author's words of that day ("Can we target the most time consuming parts to optimize and increase efficiency? We run so many tests that improvements will pay off quite soon."; earlier: "a GPS-only network run in a few seconds"), relayed by the managing session. Stage 1 measures and changes nothing: the GPS-only network run (55 stations, 30 s, 6 h: 272 s wall, 215 s in the epoch loop), the fixing user start (34 s) and the loop around the engine (builds, the unit suite). Stage 2, on the managing session's word after the stage 1 report, cuts the largest parts one change per commit, each proved identical in products and every trace.
-- **dates:** 2026-12-01 (pre-registered; stage 1 results; stage 2 first turn: the wait policy and changes 2, 3 and 4; second turn: engines at once and the parsed-product cache; third turn: the linear SP3 duplicate check, the SP3 and clock readers fixed, the lean-profile ranking)
+- **dates:** 2026-12-01 (pre-registered; stage 1 results; stage 2 first turn: the wait policy and changes 2, 3 and 4; second turn: engines at once and the parsed-product cache; third turn: the linear SP3 duplicate check, the SP3 and clock readers fixed, the lean-profile ranking; overnight: the antenna entries found once, the lean development overlay)
 - **knobs / posture:** none. No key changes meaning, no generated golden file changes what it arms, no diagnostic is removed.
 - **code:** branch `perf/epoch-cost-2026-12-01` from `int/2026-12-01` at `1fd9dd8`, worktree `D:/GnssProcessorSupport/worktrees/perf`, one Release build tree.
 - **run dirs:** scripts, tables and outputs in `D:/GnssProcessorSupport/gates/perf_2026-12-01/`.
@@ -271,3 +271,47 @@ Two traces outside the observer table cost main-thread time too: the ring-fix de
 | `D:\GnssProcessorSupport\gates\perf_2026-12-01\single_sp3\data\cache\2026-145\parsed_products` (this card's one-day tree, no other run reads it) | 3, version 3 | 84.3 MB | 18:53 |
 
 On C: that is 436.1 MB of version-1 files. An engine with the old readers still reads them until the fixes are merged; after that they are never read.
+
+## 2026-12-01 (overnight): change 7, the lean development overlay, and the state of the ranking
+
+The managing session's overnight order: identical-output changes, one per commit, each with one 2 h identity pair (simulator and 2026 day 145, single-slot tickets at priority 5, the parsed-product cache on), most seconds first; a lean run profile for development runs; any defect that moves output fixed at once.
+
+**Change 7, the antenna entries found once (commit `031179d`).** Every antenna correction searched the whole antenna list by name. The satellite search took 21.3 s of CPU and the receiver search 12.2 s on the 6 h network, all threads, the largest identical-output CPU item left.
+- `Antenna::indexSatelliteEntries` lists each satellite id's matching entries in list order, from the same rule. The antenna model builds it at construction and only reads it afterwards.
+- The selection loop is shared by the scan and the indexed path.
+- The no-match summary string is built only for its warning.
+- The station's receiver match is computed at construction.
+- Unit suite `AntennaSatelliteIndex`: the indexed selection equals the scan in entry, count and summary for 15 ids at 7 epochs, edge cases included.
+- Identity pair: identical in products and every trace.
+- CPU on the same ticket, heavily loaded machine: 179.1 to 174.8 s (field) and 155.0 to 148.3 s (simulator).
+
+**The lean development overlay (commit `a1123f2`).** `config/overlays/lean_dev.json` switches off 24 keys: the measure-only observers and traces that no grading tool reads. `rapid_arm.py make --overlay` applies it as `--set` entries before the caller's own. Kept on are every output a row's grading reads and the censuses another part depends on.
+- The prefit and redundancy censuses feed the variance-factor drain that `vcf_apply` uses.
+- The loader requires the prior-residual census for its corroboration and global sigma0.
+- `h_sigma0_prefit_census` writes its sigma0 into the products' `H` lines. The first version switched it off and changed 241 product lines (the `S` line and every `H` line).
+
+With the 24 keys the products are byte-identical on the 2 h field and simulator arms. Same ticket: CPU 175.3 to 161.8 s (field) and 154.6 to 145.3 s (simulator); the run folders 146 to 44 MB and 147 to 46 MB. For short development checks only, never a row. The fast-lane session has a note in the shared folder.
+
+**A ledger finding (not changed).** `network.h_sigma0_prefit_census` carries the verdict TRACE (solve-inert output), but it writes into the products: the sigma0 of every `H` line, and `hsig=pc` in the `S` contract line. It moves nothing in a run that keeps its posture; the verdict is the author's to correct.
+
+**The ranking after tonight (6 h main-thread seconds).**
+- *Chord floats computed twice* (about 7): waits. `network/ar/RingFix*` changed on two branches today (card RFB, the held-link monitor at 19:46).
+- *Chain datum election* (6.6): proposal. Its cost is the chain observatory, whose chord cycles the ring fix reads, so this is the chord-floats item.
+- *Per-epoch frees* (5.4): proposal. Two `std::string` ids in every `CoupledShared`; typed ids reach the carry code and the warm-resume snapshot.
+- *`reconstructStation` repeated by eight consumers* (about 4 of 5.6, all threads): proposal. A memo needs mutable state and thread care in the estimator for about 0.9 s of CPU per 2 h arm.
+- *Dense prior fold* (2.3): proposal. It adds a zero-filled shared-size matrix to the normals. A sparse add would leave a `-0.0` that the dense add turns into `+0.0`, so it may not be byte-identical.
+- *The observation files:* already windowed. `MultiRinexSync` clips each station's parse to the run's span. The user start's parse goes through the real-time seam, which is in flight on cards SMK and DFG.
+
+**Speed commits for the morning batch (CPU seconds saved on the 2 h field arm of 2026 day 145).**
+
+| Commit | Change | CPU s saved | Note |
+| --- | --- | --- | --- |
+| `6f20d8c` | GPT3 grid and clock index shared | 23.2 | set-up 15 s shorter, peak 0.95 GB lower |
+| `901f612` | attribution recorder reserves | 5.4 | |
+| `28dd5ca` | post-fit rows in one buffer | below 0.5 (not resolved) | |
+| `05e6a39` | parsed-product cache (key, default off) | 19.8 with the cache warm | a user start 7.4 s |
+| `6015df3` | linear SP3 duplicate check | a user start 4.8 s | the network arm parses only on a cold cache |
+| `031179d` | antenna entries found once | 4.3 (simulator 6.7) | loaded machine |
+| `a1123f2` | lean development overlay | 13.5 (simulator 9.3) | development runs only |
+
+Correctness commits, ahead of these: `1a00d0b` (the SP3 reader), `7426f68` (the clock reader), `1eadff5` (the cache-version rule).
