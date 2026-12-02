@@ -848,6 +848,7 @@ add_executable(gnss_tests
     tests/test_sp3_duplicate_epochs.cpp
     tests/test_sp3_header_end.cpp
     tests/test_clk_header_end.cpp
+    tests/test_antenna_satellite_index.cpp
     tests/test_path_resolver_bias_file.cpp
     tests/test_windup_census_config.cpp
     tests/test_windup_gap_bridge.cpp
