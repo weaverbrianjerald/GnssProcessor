@@ -83,6 +83,13 @@ namespace GnssProcessor {
         return biaEntryApplies(products.config);
     }
 
+    bool codeBiasPublished(const RowProducts& products, const PppObservation& obs,
+                           const std::string& ref_type) {
+        if (isIonoFreePairLabel(ref_type)) return ifCombHasFullBia(products, obs.satellite, ref_type);
+        return biaCoversSignal(products, obs.satellite, ref_type)
+            || ssrCoversCodeSignal(products, obs.satellite, ref_type, obs.time);
+    }
+
     bool ssrCoversPhaseSignal(const RowProducts& products, const std::string& satellite,
                               const std::string& signal, const GnssTime& obs_time) {
         // Phase-channel counterpart of ssrCoversCodeSignal.  The network producer

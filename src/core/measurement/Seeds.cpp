@@ -271,6 +271,33 @@ ColdClockSeed seedColdClock(const ObsInput& in, const ParamLookup& params,
 }
 
 // ===========================================================================
+// The clock a state born after the first epoch is seeded against
+// ===========================================================================
+
+ClockShiftSeed seedClockShift(const ObsInput& in, const ParamLookup& params,
+                              const std::vector<PppObservation>& observations,
+                              const PublishedCodeBias& published) {
+    const GnssConfig& config = in.products.config;
+    std::vector<double> innovations;
+    for (const auto& obs : observations) {
+        if (obs.elevation < config.getElevationMaskDeg()) continue;
+        for (const auto& [ref_type, observed] : obs.observed) {
+            if (!isCodeRow(config, obs, ref_type) || !published(obs, ref_type)) continue;
+            const ObservationEquation eq = observationEquation(in, obs, ref_type, params);
+            if (!eq.usable) continue;
+            innovations.push_back(observed - evaluate(eq));
+            break;   // one code row per satellite (a robust median over satellites)
+        }
+    }
+    ClockShiftSeed out;
+    if (innovations.empty()) return out;
+    out.found   = true;
+    out.value_m = computeMedian(innovations);
+    out.n_sats  = innovations.size();
+    return out;
+}
+
+// ===========================================================================
 // The phase clock
 // ===========================================================================
 

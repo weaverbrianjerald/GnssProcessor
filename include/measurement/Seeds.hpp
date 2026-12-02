@@ -2,9 +2,9 @@
 /**
  * @file Seeds.hpp
  * @brief The values a state is born at, as pure functions of the observation equation: the
- *        residual a seed is formed from, and the seeds of the inter-system biases, the cold
+ *        residual a seed is formed from, the seeds of the inter-system biases, the cold
  *        receiver clock, the phase clock, the receiver code biases, the slant ionosphere and the
- *        ambiguities.
+ *        ambiguities, and the receiver clock a state born after the first epoch is seeded against.
  *
  * ### One equation, two masks
  *
@@ -338,6 +338,48 @@ struct ColdClockSeed {
  */
 ColdClockSeed seedColdClock(const ObsInput& in, const ParamLookup& params,
                             const std::vector<PppObservation>& observations);
+
+// =======================================================================
+// The clock a state born after the first epoch is seeded against
+// =======================================================================
+
+/// This epoch's receiver clock against the receiver clock of the state vector.
+struct ClockShiftSeed {
+    bool        found{false};   ///< False when no code row with a published bias had an equation.
+    double      value_m{0.0};   ///< The median innovation of those rows, one row per satellite (m).
+    std::size_t n_sats{0};      ///< Satellites in the median.
+};
+
+/**
+ * @brief Whether a code row's bias is published: <tt>(observation, signal)</tt> gives true for a
+ *        row that carries no satellite code-bias state of its own.
+ *
+ * The single-receiver filter answers with @c codeBiasPublished (measurement/RowRules.hpp).
+ */
+using PublishedCodeBias = std::function<bool(const PppObservation& obs, const std::string& ref_type)>;
+
+/**
+ * @brief How far this epoch's receiver clock is from the receiver clock of the state vector a
+ *        seed is formed from.
+ *
+ * A state born during an epoch is seeded against the state vector before that epoch's update,
+ * whose receiver clock is the previous epoch's.  A clock that drifts or steps between the
+ * epochs moves every code row's innovation by the same amount: a free-running oscillator kept
+ * within 1 ms by millisecond steps drifts kilometres in 30 s.  That common move is the median
+ * innovation (the observation less the whole equation) of the code rows whose bias is published,
+ * which carry no state of their own that could hold it, one row per satellite above the
+ * elevation mask.  A seed that subtracts it is taken against this epoch's clock.
+ *
+ * @param in           Equation inputs: the rows' (@c MeasurementModel::obsInput), the same as
+ *                     the innovation a seed is formed from.
+ * @param params       The parameters the innovations are formed against.
+ * @param observations The epoch's modeled observations.
+ * @param published    Whether a code row's bias is published.
+ * @return The median; @c found is false when no such row had an equation.
+ */
+ClockShiftSeed seedClockShift(const ObsInput& in, const ParamLookup& params,
+                              const std::vector<PppObservation>& observations,
+                              const PublishedCodeBias& published);
 
 // =======================================================================
 // The phase clock

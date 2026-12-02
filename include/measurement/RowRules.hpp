@@ -185,6 +185,24 @@ bool biaCoversSignal(const RowProducts& products, const std::string& satellite,
                      const std::string& signal);
 
 /**
+ * @brief Whether a code row's bias is published and applied, so that the row carries no
+ *        satellite code-bias state of its own.
+ *
+ * A raw code: a .BIA entry that applies (@ref GnssProcessor::biaCoversSignal "biaCoversSignal") or an SSR
+ * record (@ref GnssProcessor::ssrCoversCodeSignal "ssrCoversCodeSignal").  An iono-free pair: .BIA entries for both
+ * codes (@ref GnssProcessor::ifCombHasFullBia "ifCombHasFullBia"; SSR code biases are per raw signal).  The single
+ * receiver's satellite code-bias births (@c MeasurementModel::ensureSatCodeBiasStates) and the
+ * clock their seeds are taken against (@c MeasurementModel::epochClockShift) read this one rule.
+ *
+ * @param products The configuration, tables and store.
+ * @param obs      The satellite's observation (its id and epoch).
+ * @param ref_type A raw code, or an iono-free pair of codes.
+ * @return True when the row's bias is published.
+ */
+bool codeBiasPublished(const RowProducts& products, const PppObservation& obs,
+                       const std::string& ref_type);
+
+/**
  * @brief Whether the live SSR stream supplies a phase bias for this exact (satellite, raw
  *        signal), i.e. whether the phase SSR bias term will correct the row.
  *

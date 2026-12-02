@@ -394,6 +394,22 @@ namespace GnssProcessor {
         ObsInput residualSeedInput() const;
 
         /**
+         * @brief How far this epoch's receiver clock is from the receiver clock of the state
+         *        vector as it is now: the clock a satellite code-bias state born after the first
+         *        epoch is seeded against (@ref ensureSatCodeBiasStates, undifferenced).
+         *
+         * measurement/Seeds.hpp's @c seedClockShift over this model's state, with the rows'
+         * equation inputs (@ref obsInput, as the innovation a seed is formed from) and the rule
+         * @c codeBiasPublished of measurement/RowRules.hpp.  Logs the value at debug level.
+         *
+         * @param observations This epoch's modeled observations.
+         * @param epoch_prefix Log prefix.
+         * @return The shift (m); 0 when no code row with a published bias had an equation.
+         */
+        double epochClockShift(const std::vector<PppObservation>& observations,
+                               const std::string& epoch_prefix) const;
+
+        /**
          * @brief Inject a non-owning SSR-correction store override (DI seam for
          *        the PPP-RTK closed-loop harness).
          *
@@ -683,7 +699,8 @@ namespace GnssProcessor {
          * coverage that the BSSD pivot tracks; an uncombined GLONASS signal with a
          * per-slot IFB key is excluded.  The network producer allocates its
          * satellite code biases itself (network/assembly/SharedAdmission.hpp).  (i) From
-         * buildJacobianRow, re-referenced to the pivot's innovation under BSSD.
+         * buildJacobianRow, taken against this epoch's receiver clock (epochClockShift), or
+         * under BSSD re-referenced to the pivot's innovation.
          * (j) A raw code (uncombined) of a satellite of a constellation in
          * estimation.rx_sat_code_bias_systems whose published bias is applied (.BIA or SSR
          * coverage, the test of (h) reversed) and that the BSSD pivot tracks; never pruned.
@@ -850,7 +867,8 @@ namespace GnssProcessor {
          *        network/assembly/SharedAdmission.hpp): born for each code signal (raw,
          *        or iono-free pair) without .BIA or SSR coverage that the BSSD
          *        pivot tracks; restored from the sat-bias cache, else seeded from
-         *        the row's innovation (re-referenced to the pivot under BSSD);
+         *        the row's innovation taken against this epoch's receiver clock
+         *        (@ref epochClockShift; re-referenced to the pivot under BSSD);
          *        pruned to the keep set, into the cache.
          * @param observations This epoch's modeled observations.
          * @param epoch_prefix Log prefix.
