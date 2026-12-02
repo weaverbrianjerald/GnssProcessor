@@ -53,3 +53,19 @@ The defect, the fix and its self-test are recorded in card HLA3 ([HLA3-SIGN-RELE
 - **Starts that move by more than 1 cm:** three, all WUH2 and all better: day 144 -2.68, day 145 -1.47, day 143 -1.02 cm. Next: WUH2 day 146 -0.32, BAKE day 145 +0.23. No start is worse by more than 0.3 cm.
 
 **Verdict by the registered rule:** no wrong hold on the simulator and the starts not worse on any of the three. The key stays armed. The reference starts from here: `agu3_ridx` with `_rap_idul_s_x`.
+
+## 2026-12-02: the satellite code-bias seed fix adopted without a key (card EPC)
+
+**The defect.** Found on the student's Nome runs, fixed by the performance session. A satellite code-bias state born after the first epoch was seeded with the previous epoch's receiver clock. On a receiver whose clock drifts (the Nome PolaRx5S moves about 2.5 km per 30 s), the state started kilometres off; its row was excluded and the state never updated. The fix (556ec4a) seeds it against this epoch's clock, with one owner for that clock (`seedClockShift` in `measurement/Seeds`) and one coverage rule (`codeBiasPublished` in `measurement/RowRules`).
+
+**Who it affects.** A single receiver with `estimate_sat_biases` on, uncovered code signals and a drifting or stepping clock. Every reference golden has `estimate_sat_biases` false, so none runs the corrected path.
+
+**The performance session's quick test.** Two unit cases fail before and pass after (seeded at 2,504 m and at 299,796 m against the true 4 m). The Nome day excludes 0 code rows instead of 71,966 and makes 1.01 filter updates per epoch instead of 26, with positions equal to 0.01 cm and wall time 237 to 87 s. Five 2 h pairs are byte-identical in products and every trace: the GPS-only field and simulator arms, the GPS + Galileo field reference, the frozen field lineage and the BeiDou lineage.
+
+**On this branch.**
+- **Cherry-picks.** 556ec4a (`6d5b323`) and card EPC's section e987107 (`70f7e8d`) only, not the perf branch's other commits. Card EPC's file was taken as it stands on the perf branch at e987107, so that the card's record matches its owner's.
+- **Engine.** `gnss_processor_int1201r.exe`, sha256 d71d68f247b0fd13c85508ac90a96d537d14b188b96754f44983687b1830c3ec, built from `d7e692c` (the fix, the post-fit code test's merge at ac897a8 default off, and the ledger note on `processing.eigen_threads`).
+- **Identity pair.** Engine r against engine q, the GPS-only files as they run, 2 h, the simulator and 2026 day 145 (`runs_gps/_rap_rid_{q,r}_{s,n145}_2h`, `_tools_gsr/out/rid_*.txt`): RESULT IDENTICAL on both.
+- **Adopted as it is, without a key.**
+
+**Engine q against engine p** (the condition the managing session set for using engine q, built from `40510ea` with the post-fit code test merged default off): the 2 h simulator and day 145 pair (`_rap_qid_{p,q}_*_2h`) is RESULT IDENTICAL on both, and `nom_n4_verify --whole` and `nom_epoch_lint` pass on the merged tree. That merge came ahead of the code test's own checks because its four ring-fix field declarations make the structure check pass on the branch (the rehost-frame session's note of 2026-12-02).
