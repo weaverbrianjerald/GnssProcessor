@@ -13,6 +13,9 @@
  *  - a single mark without a product step is kept, with its residual reported in cycles;
  *  - a mark with a real step (one cycle) is refused (over_bound), and so is a step just over
  *    the bound, while one just under it is kept; the bound is read in cycles of each signal;
+ *  - the bound's multiplier is computed from the stated false-refusal probability and the size of
+ *    the reference group (Student's t quantile against its table; the multiplier at the group
+ *    sizes that occur); a bound of half a cycle or more refuses as no power;
  *  - the reference is the median of the unmarked satellites: a large common step of every
  *    satellite does not refuse the marked one, and a second marked satellite with its own
  *    step does not pull the first one's reference;
@@ -115,13 +118,36 @@ TEST(MarkKeepDecision, AMarkWithARealStepIsRefused) {
     EXPECT_NEAR(v[0].residual_cyc, 1.0, 0.02);
 }
 
-TEST(MarkKeepDecision, TheBoundIsSixRobustSigmasOfTheUnmarkedSteps) {
-    // The quiet epoch: unmarked steps -1 to +1 mm, median 0, MAD 0.5 mm, so the bound is
-    // 6 x 1.4826 x 0.5 mm = 4.45 mm on either signal; G06 sits at -0.5 mm plus its own step.
-    const double bound_m = kMarkKeepSigmaFactor * 1.4826 * 0.0005;
+TEST(MarkKeepDecision, StudentsQuantileMatchesItsTable) {
+    EXPECT_NEAR(studentUpperQuantile(0.025, 5.0), 2.5706, 1e-4);
+    EXPECT_NEAR(studentUpperQuantile(0.005, 10.0), 3.1693, 1e-4);
+    EXPECT_NEAR(studentUpperQuantile(0.025, 1.0), 12.7062, 1e-4);
+    EXPECT_NEAR(studentUpperQuantile(0.05, 1e6), 1.6449, 1e-3);   // the normal limit
+    EXPECT_DOUBLE_EQ(studentUpperQuantile(0.5, 3.0), 0.0);
+}
+
+TEST(MarkKeepDecision, TheMultiplierComesFromTheStatedRateAndTheGroupSize) {
+    // alpha 0.005 per satellite over two signals, at the group sizes of the users (6 to 13).
+    EXPECT_NEAR(markKeepMultiplier(6, 2, kMarkKeepFalseRefusal), 18.06, 0.01);
+    EXPECT_NEAR(markKeepMultiplier(9, 2, kMarkKeepFalseRefusal), 9.02, 0.01);
+    EXPECT_NEAR(markKeepMultiplier(13, 2, kMarkKeepFalseRefusal), 6.14, 0.01);
+    // One tested signal takes the whole probability: a smaller multiplier.
+    EXPECT_NEAR(markKeepMultiplier(10, 1, kMarkKeepFalseRefusal), 6.48, 0.01);
+    // A larger group, a smaller multiplier.
+    EXPECT_GT(markKeepMultiplier(7, 2, kMarkKeepFalseRefusal), markKeepMultiplier(8, 2, kMarkKeepFalseRefusal));
+}
+
+TEST(MarkKeepDecision, TheBoundIsTheComputedMultipleOfTheRobustSigma) {
+    // The quiet epoch: 8 unmarked steps -1 to +1 mm, median 0, MAD 0.5 mm; G06 is tested on two
+    // signals, so the bound is k(8, 2) x 1.4826 x 0.5 mm (k = 10.65) on either signal; G06 sits
+    // at -0.5 mm plus its own step.
+    const double k = markKeepMultiplier(8, 2, kMarkKeepFalseRefusal);
+    const double bound_m = k * 1.4826 * 0.0005;
     const auto q = decideMarkKeep(epoch({ "G06" }));
     ASSERT_EQ(q.size(), 1u);
     EXPECT_NEAR(q[0].bound_cyc, bound_m / kL1, 1e-9);   // the largest residual is on L1C
+    EXPECT_NEAR(q[0].multiplier, k, 1e-12);
+    EXPECT_EQ(q[0].n_ref, 8);
     // Just under and just over the bound on L1C.
     EXPECT_TRUE(decideMarkKeep(epoch({ "G06" }, { { "G06", 0.0005 + 0.95 * bound_m } }))[0].keep);
     const auto over = decideMarkKeep(epoch({ "G06" }, { { "G06", 0.0005 + 1.05 * bound_m } }));
@@ -130,13 +156,13 @@ TEST(MarkKeepDecision, TheBoundIsSixRobustSigmasOfTheUnmarkedSteps) {
 }
 
 TEST(MarkKeepDecision, EachSignalGroupHasItsOwnScale) {
-    // L2W four times noisier than L1C: a 6 mm step of G06 on L1C alone is refused (bound 4.45 mm),
-    // on L2W alone kept (bound 17.8 mm).
+    // L2W four times noisier than L1C: a 12 mm step of G06 on L1C alone is refused (bound 7.9 mm),
+    // on L2W alone kept (bound 31.6 mm).
     auto build = [](const char* stepped) {
         auto s = epoch({ "G06" });
         for (auto& d : s) {
             if (d.signal == std::string("L2W")) d.step_m *= 4.0;
-            if (d.sat == "G06" && d.signal == std::string(stepped)) d.step_m += 0.006;
+            if (d.sat == "G06" && d.signal == std::string(stepped)) d.step_m += 0.012;
         }
         return s;
     };
@@ -147,8 +173,8 @@ TEST(MarkKeepDecision, EachSignalGroupHasItsOwnScale) {
 }
 
 TEST(MarkKeepDecision, TheBoundFollowsTheEpochsOwnScatter) {
-    // A noisy epoch: the unmarked steps spread -8 to +8 mm (robust sigma 5.9 mm, so six sigmas
-    // are 0.187 cycle on L1C); G06 sits at -4 mm plus its own step.
+    // A noisy epoch: the unmarked steps spread -8 to +8 mm (robust sigma 5.9 mm, so the bound of
+    // 10.65 sigmas is 0.332 cycle on L1C); G06 sits at -4 mm plus its own step.
     auto noisy = [](double own_m, double scale) {
         auto s = epoch({ "G06" });
         for (auto& d : s) {
@@ -161,10 +187,16 @@ TEST(MarkKeepDecision, TheBoundFollowsTheEpochsOwnScatter) {
     ASSERT_EQ(a.size(), 1u);
     EXPECT_TRUE(a[0].keep);
     EXPECT_NEAR(a[0].residual_cyc, 0.07, 1e-9);
-    EXPECT_NEAR(a[0].bound_cyc, kMarkKeepSigmaFactor * 1.4826 * 0.004 / kL1, 1e-9);
-    const auto b = decideMarkKeep(noisy(0.004 + 0.25 * kL1, 8.0));   // 0.25 cycle: refused
+    EXPECT_NEAR(a[0].bound_cyc, markKeepMultiplier(8, 2, kMarkKeepFalseRefusal) * 1.4826 * 0.004 / kL1, 1e-9);
+    const auto b = decideMarkKeep(noisy(0.004 + 0.45 * kL1, 8.0));   // 0.45 cycle: refused
     EXPECT_FALSE(b[0].keep);
     EXPECT_EQ(b[0].why, MarkKeepRefusal::OverBound);
+    // Five times noisier again (robust sigma 30 mm): the bound would pass 1.6 cycles, so the test
+    // cannot tell a whole-cycle step from none and refuses whatever the step.
+    const auto c = decideMarkKeep(noisy(0.0, 40.0));
+    EXPECT_FALSE(c[0].keep);
+    EXPECT_EQ(c[0].why, MarkKeepRefusal::NoPower);
+    EXPECT_GE(c[0].bound_cyc, kMarkKeepMaxBoundCycles);
 }
 
 TEST(MarkKeepDecision, AGroupWithoutAScaleTestsNothing) {
@@ -220,7 +252,11 @@ TEST(MarkKeepDecision, NoHistoryAndTooFewReferenceSatellitesRefuse) {
     v = decideMarkKeep(t);
     EXPECT_FALSE(v[0].keep);
     EXPECT_EQ(v[0].why, MarkKeepRefusal::NoScale);
-    EXPECT_TRUE(decideMarkKeep(t, kMarkKeepSigmaFactor, 3)[0].keep);
+    // With a minimum of three, three steps form a scale, but their multiplier (nu 1.1) puts the
+    // L1C bound past a cycle: no power.
+    const auto three = decideMarkKeep(t, kMarkKeepFalseRefusal, 3);
+    EXPECT_FALSE(three[0].keep);
+    EXPECT_EQ(three[0].why, MarkKeepRefusal::NoPower);
 }
 
 TEST(MarkKeepDecision, HalfTheSatellitesMarkedIsADatumChange) {
@@ -236,7 +272,7 @@ TEST(MarkKeepDecision, HalfTheSatellitesMarkedIsADatumChange) {
     // its one reference step has no spread, so it is refused for want of a scale.
     std::vector<MarkKeepSample> two;
     for (const auto& d : epoch({ "G06" })) if (d.sat == "G06" || d.sat == "G05") two.push_back(d);
-    const auto w = decideMarkKeep(two, kMarkKeepSigmaFactor, 1);
+    const auto w = decideMarkKeep(two, kMarkKeepFalseRefusal, 1);
     ASSERT_EQ(w.size(), 1u);
     EXPECT_FALSE(w[0].keep);
     EXPECT_EQ(w[0].why, MarkKeepRefusal::NoScale);
@@ -248,6 +284,7 @@ TEST(MarkKeepDecision, NoMarkGivesNoVerdict) {
     EXPECT_STREQ(markKeepRefusalName(MarkKeepRefusal::OverBound), "over_bound");
     EXPECT_STREQ(markKeepRefusalName(MarkKeepRefusal::DatumWide), "datum_wide");
     EXPECT_STREQ(markKeepRefusalName(MarkKeepRefusal::NoScale), "no_scale");
+    EXPECT_STREQ(markKeepRefusalName(MarkKeepRefusal::NoPower), "no_power");
 }
 
 TEST(MarkKeepDecision, TheUserKeyIsDerivedIntoTheConsumer) {

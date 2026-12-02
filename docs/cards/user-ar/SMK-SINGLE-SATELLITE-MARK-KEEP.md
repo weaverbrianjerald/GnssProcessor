@@ -325,3 +325,75 @@ label `smkb` on smk1201b against DHH's capture `post` (dhh1201), `rt_seam_compar
 `sbf_bssd`, `sbf_te` PASS, OVERALL PASS. A first capture (`smk`, engine smk1201) ran under Windows PowerShell 5.1,
 whose `Tee-Object` writes UTF-16: the comparator's masks did not apply and only `console.log` differed (wall-clock
 lines); re-encoded to UTF-8 it passed too (`smk8`). The final capture ran under PowerShell 7.
+
+## 6. Short-check plan on the new base (2026-12-01, evening; written before any run)
+
+Base: branch `int/2026-12-01` at a37480d merged into this branch (e322f42; the station-0 detector repair and the Sun
+frame correction armed in the GPS-only field files). The sources of a37480d equal those of 6297999. The reference
+products are the managing session's choice at the turn: `_rap_usd_*_6` (starts `agu3_rusdx`: 3.27 cm settled, 41.5 min
+to 10 cm (84 starts reach it), 62.0 min to 5 cm (67), hold share 42.8 %) or `_rap_sfc_*_6` (starts `agu3_rsfcx`). On
+both, the day-146 cascade stands: WUH2 reaches 1.08 m at 05:14:30 after the G06 mark of 05:13:30 (1.07 m on the old
+base), and single-satellite phase-bias marks reach 8 of 17 receivers on day 145, 11 on day 146 and 13 on day 147.
+A user-side key does not move the network products, so no network run belongs to this card. Bars u1 to u4 below
+replace section 4's u1 to u4 on this base; u5 (the seam gate) stands as measured in 5.7: the merge changed no file
+under `realtime/` or `filter/` (`git diff c16bb70 e322f42`).
+
+| tier | bar | runs | reads |
+|---|---|---|---|
+| 1 | **u1** identical when off | 3 fixing starts key off: `agu3_rusdx_146_wuh2`, `_146_chti`, `_147_cibg` (each has a mark, so the seam runs its off path) | traces and products byte-identical to the reference starts (`nom_td_gate.py --whole`, arm check off), valid because the reference engine's sources equal a37480d; else a same-build pair |
+| 1 | **u2** simulator, mark on the pivot | 6 user replays: the E26 simulator user on `_rap_usd_s_6`'s products doctored at 04:30:00 (`pm0`, `ps1`, `nm0`), key off and on | `grade_u2.py`: without a product step every other pair kept and 0 held wrong; with the real step on the pivot 0 held wrong afterwards. Precondition read first: G12 the pivot with held pairs at 04:30:00 on the new products; if not, the doctored epoch moves inside the new held span with its pivot, stated before the run |
+| 1 | **u3** WUH2 day 146 | 2 starts key on: fixing (`agu3_rusdx_146_wuh2` + key) and never-fixing (its float twin + key) | the maximum 3D error from 05:13:30 to 06:00, stated; bar: under 20 cm outside the two windows named in 5.5, which belong to card DFG and are reported, not graded: the post-fit reset of the held G12 (05:31:00 to 05:32:00) and the pair-fraction refusals (05:34:30 to 05:41:30) |
+| 2 | **day 146, 17 receivers** | 17 fixing starts key on against `agu3_rusdx_146_*` | per receiver: satellites kept and refused (run-end counters), settled error, minutes to 10 cm, hold share, the largest error after each kept mark; a start with no satellite kept must be byte-identical to its reference start; every receiver worse by more than 0.3 cm listed with its cause |
+| 3 | **u4** adoption row | the 85 fixing starts key on against the reference row (`_tools/grade_e26.py`) | settled not above the reference's (3.27 cm on `rusdx`), minutes to 10 cm and to 5 cm not above it (41.5 and 62.0), counts reaching them not below (84 and 67), hold share not below (42.8 %); starts with no satellite kept byte-identical to their reference starts; every start worse by more than 0.3 cm listed with its cause |
+| 3 | **u4** hold-check | never-fixing key-on runs at the starts where a satellite was kept, only | the hold-check (`users_agu3.py both`) of each such start against its own never-fixing key-on run (no never-fixing set exists on the new products; elsewhere the fixing run is identical to the reference and has no new hold to check) |
+
+Order: tier 1 first (11 short runs, minutes), tier 2 only if tier 1 passes, tier 3 once. The Debug suite: the
+MarkKeepDecision suite and the realtime suites on the merged tree before tier 3 (the full suite passed on this branch
+before the merge, 5,251 cases); the full suite only on the managing session's word. Nothing armed, merged or pushed.
+
+Engine for the plan: `D:/GnssProcessorSupport/gates/exe/x64-Release/gnss_processor_smk1201c.exe` (sha256[:16]
+65ac8782005452af), Release, target gnss_processor, built 2026-12-01 18:08 from e322f42 (one ticket, priority 5).
+
+## 7. The bound from a stated probability (2026-12-01, evening; the managing session's order on the author's ruling)
+
+The author's ruling of the day on the jump trigger applies here: "we don't get to learn from previous historical days".
+Six robust sigmas was the smallest whole number that met 0.5 % on the five days and the simulator, so a number learned
+from those days. It is replaced by a multiplier the code computes at each test from two things only: a stated
+false-refusal probability, alpha = 0.005 per marked satellite whose products did not step (`kMarkKeepFalseRefusal`),
+and the number n of unmarked steps the robust scale is taken from.
+
+**The formula** (`markKeepMultiplier`). Under a normal law for the steps, the statistic (x - median) / s, with the
+median and s = 1.4826 MAD taken from n steps and x one more, is close to Student's t: the robust scale has the
+asymptotic variance 1.3604 sigma^2 / n, the variance of a chi-square scale with nu = n / (2 x 1.3604) = n / 2.72
+degrees of freedom, and the median adds pi / (2 n) to the variance of x's departure from it. The probability is per
+satellite and is split over the signals the satellite is tested on (Bonferroni, valid whatever their correlation):
+
+    k = t_{alpha / (2 m)}(nu) * sqrt(1 + pi / (2 n)),   nu = n / 2.72,   m the satellite's tested signals.
+
+Student's quantile is computed in the code (incomplete beta function, bisection), checked against the table
+(2.5706, 3.1693, 12.7062 for p 0.025 / nu 5, 0.005 / 10, 0.025 / 1). The multiplier at alpha 0.005, two signals:
+
+| n | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| k | 56.8 | 28.2 | 18.1 | 13.3 | 10.7 | 9.0 | 7.9 | 7.2 | 6.6 | 6.1 | 5.8 |
+
+A normal-law simulation (200,000 draws per n, independent signals) gives false refusals of 0.14 to 0.45 % per
+satellite at these k; one signal alone, 0.21 to 0.57 %.
+
+**The sample sizes that occur.** The reference group is the user's own unmarked satellites of the constellation and
+signal at the epoch. On the 85 E26 starts (the reference starts' observed satellites applied to the products of
+`_rap_sfc_n143..n147_6`, each unmarked settled satellite tested against the others, as a marked one is): n from 4 to
+13, 6 to 7 % at 6, 13 to 17 % at 7, 24 to 26 % at 8, 25 to 27 % at 9, 16 to 17 % at 10, median 9, so k is about 9 at
+the median and 6.1 at the largest group. On the simulator user (`_rap_e26u_s_x`'s satellites on `_rap_usd_s_6`): n 6 to
+8, median 7 (k 13.3). So the computed multiplier lies above six on nearly every test; the earlier results with six
+are not a check of it. (The six of section 5.2 was measured with every satellite of the product in the group, n near
+31, where the formula gives about 4.)
+
+**Its false-refusal rate on the data** (a check, not an input): per satellite 0.52, 0.40, 0.35, 0.39 and 0.39 % on days
+143 to 147, and 0.45 % on the simulator user, against the stated 0.5 %.
+
+**No power.** At small n the multiplier is large, and a bound of half a cycle or more cannot tell a whole-cycle step
+from none: such a satellite is refused and counted (`no_power`), as a group without a scale is (`no_scale`). Half a
+cycle is the spacing of the integers, the scale of the quantity tested, not a number taken from the days.
+`kMarkKeepMinSats` (4) stays as the smallest group whose MAD is a scale. The log lines give the multiplier and n of
+each bound.

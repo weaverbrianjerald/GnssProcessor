@@ -467,12 +467,13 @@ void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
                 case MarkKeepRefusal::Unsettled:     ++smk_counters_.refused_unsettled;  break;
                 case MarkKeepRefusal::NoHistory:     ++smk_counters_.refused_no_history; break;
                 case MarkKeepRefusal::NoScale:       ++smk_counters_.refused_no_scale;   break;
+                case MarkKeepRefusal::NoPower:       ++smk_counters_.refused_no_power;   break;
                 case MarkKeepRefusal::OverBound:     ++smk_counters_.refused_over_bound; break;
                 case MarkKeepRefusal::None:          break;
             }
-            log->info("{}Single-satellite mark: {} refused ({}, residual {:.3f} cycle, bound {:.3f}): left "
-                      "to the phase-bias reset", epoch_prefix, v.sat, markKeepRefusalName(v.why),
-                      v.residual_cyc, v.bound_cyc);
+            log->info("{}Single-satellite mark: {} refused ({}, residual {:.3f} cycle, bound {:.3f} = {:.2f} "
+                      "robust sigmas of {} steps): left to the phase-bias reset", epoch_prefix, v.sat,
+                      markKeepRefusalName(v.why), v.residual_cyc, v.bound_cyc, v.multiplier, v.n_ref);
             continue;
         }
         any_kept = true;
@@ -482,8 +483,9 @@ void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
             state_manager_->noteSsrDiscontinuity(v.sat + "|" + code, ctr);   // consumed: no reset
             noteConsumerSatEvent_(v.sat + "|" + code, "mark_kept");          // consumer satellite trace (no-op unarmed)
         }
-        log->info("{}Single-satellite mark: {} kept (residual {:.3f} cycle, bound {:.3f}): its "
-                  "ambiguities and holds are untouched", epoch_prefix, v.sat, v.residual_cyc, v.bound_cyc);
+        log->info("{}Single-satellite mark: {} kept (residual {:.3f} cycle, bound {:.3f} = {:.2f} robust "
+                  "sigmas of {} steps): its ambiguities and holds are untouched", epoch_prefix, v.sat,
+                  v.residual_cyc, v.bound_cyc, v.multiplier, v.n_ref);
     }
     if (any_kept) {
         if (last_ar_ran_) smk_counters_.holds_at_keep += last_ar_result_.n_held_pairs;
@@ -496,10 +498,11 @@ void RealTimeEngine::logMarkKeepSummary(const char* tag) const {
     const auto& c = smk_counters_;
     log_manager_.getLogger("rt_engine")->info(
         "Single-satellite mark keep ({}): epochs with a mark {}; satellites kept {} / refused {} "
-        "(datum_wide {} / unsettled {} / no_history {} / no_scale {} / over_bound {}); "
+        "(datum_wide {} / unsettled {} / no_history {} / no_scale {} / no_power {} / over_bound {}); "
         "max residual kept {:.3f} cycle; holds at keep {}; released in the re-validation window {}",
         tag, c.epochs_marked, c.sats_kept, c.sats_refused, c.refused_datum_wide,
-        c.refused_unsettled, c.refused_no_history, c.refused_no_scale, c.refused_over_bound,
+        c.refused_unsettled, c.refused_no_history, c.refused_no_scale, c.refused_no_power,
+        c.refused_over_bound,
         c.max_residual_cyc, c.holds_at_keep, c.released_in_window);
 }
 

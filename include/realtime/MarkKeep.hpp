@@ -23,11 +23,13 @@
  * signal: (clock c0 plus phase bias) at this epoch less the previous one, less the same step
  * one epoch earlier.  The datum is removed with the median of that step over the unmarked
  * satellites of the same (constellation, signal).  A satellite is kept when each of its
- * signals lies within the group's own scatter of that median: @ref kMarkKeepSigmaFactor times
- * the robust sigma of the unmarked steps (1.4826 times their median absolute deviation).  The
- * bound has no fixed floor or cap; a group without a scale (fewer than @ref kMarkKeepMinSats
- * reference steps, or a zero spread) tests nothing, and its marked satellites are refused and
- * counted.
+ * signals lies within the group's own scatter of that median: k times the robust sigma of the
+ * unmarked steps (1.4826 times their median absolute deviation), with k computed from the stated
+ * false-refusal probability @ref kMarkKeepFalseRefusal and the size of the group
+ * (@ref markKeepMultiplier), so a receiver or a day never seen gets the same test.  The bound has
+ * no fixed floor or cap; a group without a scale (fewer than @ref kMarkKeepMinSats reference
+ * steps, or a zero spread) tests nothing, and its marked satellites are refused and counted; a
+ * bound of half a cycle or more cannot tell a whole-cycle step from none, and refuses too.
  */
 
 #include <string>
@@ -35,13 +37,13 @@
 
 namespace GnssProcessor {
 
-/// The bound in robust sigmas of the unmarked satellites' steps of the same (constellation,
-/// signal) at the epoch.  Six is the smallest whole number whose false-trip rate on unmarked,
-/// settled satellites (each tested against the others, as a marked one is) stays at or under
-/// 0.5 % on every 2026 bed of card SMK: 0.15 to 0.48 % on the GPS field networks of days 143 to
-/// 147 and 0.10 % on the E26 simulator network, 03:00 to 06:00 (five sigmas: up to 0.74 %).
-/// The step statistic has heavy tails, so the rate is measured, not read from a normal law.
-inline constexpr double kMarkKeepSigmaFactor = 6.0;
+/// The stated probability that a marked satellite whose products did not step is refused (and
+/// reset, as without the key).  The bound's multiplier is computed from it and from the size of
+/// the reference group at each test (@ref markKeepMultiplier); nothing in it is fitted to data.
+inline constexpr double kMarkKeepFalseRefusal = 0.005;
+/// The largest bound a test may have, in cycles: at half a cycle the test cannot tell a
+/// whole-cycle step from none, so a satellite whose bound reaches it is refused (no power).
+inline constexpr double kMarkKeepMaxBoundCycles = 0.5;
 /// Minimum number of unmarked satellites with a drift-corrected step in a (constellation,
 /// signal) group for its median; fewer refuses the marked satellites of that group.
 inline constexpr int kMarkKeepMinSats = 4;
@@ -68,6 +70,7 @@ enum class MarkKeepRefusal {
     Unsettled,      ///< A marked signal whose integer flag is not set at both epochs: the mark is about the level.
     NoHistory,      ///< No two consecutive earlier corrections for one of its signals.
     NoScale,        ///< One of its groups has no scale: fewer than the minimum unmarked steps, or zero spread.
+    NoPower,        ///< One of its bounds reaches half a cycle: the test cannot tell a whole-cycle step from none.
     OverBound       ///< One of its signals departs from its group's median by more than the bound.
 };
 
@@ -77,8 +80,46 @@ struct MarkKeepVerdict {
     bool            keep{false};                ///< True: its ambiguities and holds are kept.
     double          residual_cyc{0.0};          ///< Largest |step - group median| / wavelength over its signals (cycles).
     double          bound_cyc{0.0};             ///< The bound met by that largest residual (cycles), 0 when none was formed.
+    double          multiplier{0.0};            ///< The multiplier k of that bound (robust sigmas).
+    int             n_ref{0};                   ///< The reference group size of that bound.
     MarkKeepRefusal why{MarkKeepRefusal::None}; ///< The refusal when @c keep is false.
 };
+
+/**
+ * @brief The upper quantile of Student's t distribution: the t with P(T > t) = @p p for
+ *        @p nu degrees of freedom (any positive real).
+ *
+ * Bisection on the tail 0.5 I_{nu/(nu+t^2)}(nu/2, 1/2), the regularized incomplete beta function
+ * evaluated by its continued fraction.
+ *
+ * @param p  Upper-tail probability, in (0, 0.5].
+ * @param nu Degrees of freedom, > 0.
+ * @return t >= 0; 0 for @p p >= 0.5, +inf for @p p <= 0 or @p nu <= 0.
+ */
+double studentUpperQuantile(double p, double nu);
+
+/**
+ * @brief The multiplier of the mark-keep bound for a reference group of @p n_ref steps and a
+ *        satellite tested on @p n_tested signals.
+ *
+ * Under a normal law for the steps, the statistic (x - median) / s, with median and s (1.4826
+ * times the median absolute deviation) taken from n_ref independent steps and x one more, is
+ * close to Student's t with nu = n_ref / (2 x 1.3604) degrees of freedom (1.3604 / n is the
+ * asymptotic variance of s / sigma, so nu is the chi-square equivalent of the robust scale),
+ * times sqrt(1 + pi / (2 n_ref)) for the median's own variance.  The probability @p alpha is per
+ * satellite and is split over its tested signals (Bonferroni, valid whatever their correlation):
+ *
+ *     k = t_{alpha / (2 n_tested)}(nu) * sqrt(1 + pi / (2 n_ref)).
+ *
+ * At alpha 0.005 and two signals: 18.06 for 6 steps, 9.02 for 9, 6.14 for 13 (card SMK
+ * section 7).
+ *
+ * @param n_ref    Reference steps in the group, >= 2.
+ * @param n_tested Signals the satellite is tested on, >= 1.
+ * @param alpha    False-refusal probability per satellite, in (0, 1).
+ * @return k > 0.
+ */
+double markKeepMultiplier(int n_ref, int n_tested, double alpha);
 
 /**
  * @brief Keep or refuse each marked satellite of an epoch.
@@ -89,22 +130,24 @@ struct MarkKeepVerdict {
  * have one is the reference.  A marked satellite is kept when every marked signal of it is
  * settled and every signal of it has a step, belongs to a group with at least @p min_sats
  * reference steps and lies within the group's bound of that group's median (in wavelengths:
- * @p sigma_factor robust sigmas of the reference steps; a group with fewer than @p min_sats
- * reference steps or a zero spread has no scale and refuses its marked satellites).  A refused
- * satellite names the first refusal met, in the order of @ref MarkKeepRefusal.
+ * @ref markKeepMultiplier (group size, the satellite's tested signals, @p alpha) robust sigmas of
+ * the reference steps; a group with fewer than @p min_sats reference steps or a zero spread has
+ * no scale and refuses its marked satellites; a bound of @ref kMarkKeepMaxBoundCycles or more
+ * refuses as no power).  A refused satellite names the first refusal met, in the order of
+ * @ref MarkKeepRefusal.
  *
  * @param samples   One row per (satellite, phase signal) of the epoch, any order.
- * @param sigma_factor Robust sigmas of the reference steps in the bound, @ref kMarkKeepSigmaFactor.
- * @param min_sats     Minimum reference steps per group, @ref kMarkKeepMinSats in the engine.
+ * @param alpha     False-refusal probability per marked satellite, @ref kMarkKeepFalseRefusal.
+ * @param min_sats  Minimum reference steps per group, @ref kMarkKeepMinSats in the engine.
  * @return One verdict per marked satellite, sorted by satellite id; empty without a mark.
  */
 std::vector<MarkKeepVerdict> decideMarkKeep(const std::vector<MarkKeepSample>& samples,
-                                            double sigma_factor = kMarkKeepSigmaFactor,
+                                            double alpha = kMarkKeepFalseRefusal,
                                             int min_sats = kMarkKeepMinSats);
 
 /// @brief Name of a refusal for log lines.
 /// @param r The refusal.
-/// @return "none", "datum_wide", "unsettled", "no_history", "no_scale" or "over_bound".
+/// @return "none", "datum_wide", "unsettled", "no_history", "no_scale", "no_power" or "over_bound".
 const char* markKeepRefusalName(MarkKeepRefusal r);
 
 /// Run-end counters of the keep reaction (both edges of invariant #7).
@@ -116,6 +159,7 @@ struct MarkKeepCounters {
     long long refused_unsettled{0};    ///< ...of which: an unsettled or settling signal.
     long long refused_no_history{0};   ///< ...of which: no two earlier corrections.
     long long refused_no_scale{0};     ///< ...of which: no scale in a group (no test).
+    long long refused_no_power{0};     ///< ...of which: a bound of half a cycle or more (no test).
     long long refused_over_bound{0};   ///< ...of which: a product step over the bound.
     double    max_residual_cyc{0.0};   ///< Largest residual of a kept satellite (cycles).
     long long holds_at_keep{0};        ///< Held pairs of the integer search just before each keep, summed.
