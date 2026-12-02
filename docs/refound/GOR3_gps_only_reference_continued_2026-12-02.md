@@ -7,7 +7,7 @@
 - **status:** open
 - **summary:** Continuation of card GOR2 ([GOR2_gps_only_reference_continued_2026-12-01.md](GOR2_gps_only_reference_continued_2026-12-01.md), at 57.7 KB near the 60 KB bar), for the records of the GPS-only lineage from the night of 2026-12-01 to 02 on. First record: the contradicted-minutes grader corrected (a missing W statistic is "not judged") and the night's rows re-counted; the reference rows are unchanged and item E1's day 147 becomes 240 contradicted plus 54 not judged minutes. The night's further records: SMK's successors adopted (G3 and the identification step by the overnight rule); the code-bias seed fix adopted without a key; the whole-day check (every epoch emitted, simulator 0 wrong); five unarmed rows read and set side by side for the author.
 - **dates in the text:** 2026-12-02
-- **knobs / posture:** none changed by this card's first record; the lineage's arming record stays in card GOR2 (the detector repair, the Sun frame correction, the product cache, the reader fixes, card SMK's key, card DFG gate 1; item E1 merged and not armed). Since 2026-12-02: `estimation.ambiguity_resolution.success_rate_replaces_sigma_gate` armed (card DFG item G3, ledger ARMED). Since 2026-12-02 also `estimation.innovation_identification` (card DFG's identification step, ledger ARMED).
+- **knobs / posture:** none changed by this card's first record; the lineage's arming record stays in card GOR2 (the detector repair, the Sun frame correction, the product cache, the reader fixes, card SMK's key, card DFG gate 1; item E1 merged and not armed). Since 2026-12-02: `estimation.ambiguity_resolution.success_rate_replaces_sigma_gate` armed (card DFG item G3, ledger ARMED). Since 2026-12-02 also `estimation.innovation_identification` (card DFG's identification step, ledger ARMED). Since 2026-12-02 also the user pair test's final form (card DFG2 arm (b): nl_pair_sigma_test with nl_pair_settle_test, nl_pair_common_test and nl_pair_small_call_odds, ledger ARMED), the author's word.
 - **code:** branch `int/2026-12-01`, worktree `D:/GnssProcessorSupport/worktrees/int1201`; engines in `D:/GnssProcessorSupport/gates/exe/x64-Release/` (`gnss_processor_int1201m.exe` the latest).
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/`; tools and outputs in `runs_gps/_tools_gsr/` and `_tools_gsr/out/`.
 - **source:** the managing session's overnight order of 2026-12-01 (the author's word, "Proceed with fixes and adoption for any bugs found") and its note of 2026-12-02 on the grader's defect.
@@ -340,3 +340,37 @@ The unsettled steps of the 24 h runs equal those of the 6 h reference runs: they
 | Small-call odds | 851 | 7 |
 
 **Against the gps-user session's own run of this form** (`_rap_dfg8b_*`, engine pset1202b): the same pooled values (2.40 cm, 40.75 min with 84, 55.0 min with 71, 65.0 and 95.0 %), the same refusal counts, the same single start worse by more than 0.3 cm and the same 0 differing link-epochs. The result reproduces on this branch's engine. Not armed; the arming needs the author's word and one commit.
+
+## 2026-12-02: the user pair test's final form adopted in the GPS-only lineage (card DFG2, arm (b); the author's word)
+
+**The author's decision** (2026-12-02, relayed by the managing session), to the question "Adopt the user pair-fraction gate's final form in the GPS-only lineage?": "Yes, adopt it".
+
+**What is armed** (`eeacf76`). The pair test with its three conditions, exactly as the unarmed row ran it (`a648262`):
+- `estimation.ambiguity_resolution.nl_pair_sigma_test`;
+- `nl_pair_settle_test`: no decision while a new arc's float still moves, or in the call right after a release;
+- `nl_pair_common_test`: no decision when every pair shares one fraction (the pivot's ambiguity is off);
+- `nl_pair_small_call_odds`: a call of one or two new arcs needs each arc's odds against the next integer at ln 1e6.
+
+All four are ledger ARMED (the built-in user's own keys, pinned with its fixing keys), with the date, the author's words, verified by and to do. The class tables stay unset, so the formal sigma is used, and the wide-lane form stays off. The seven GPS-only files change in the four keys, every other generated file in its header only (`runs_gps/_tools_gsr/out/pair_lineage_check.txt`). The GPS + Galileo reference files and the frozen and BeiDou lineages are unchanged: the keys are pinned in the GPS-only entries only. `make_golden_config.py --verify`, `config_posture_check.py --verify-loader` and `docs_record.py verify` PASS. Loader defaults unchanged.
+
+**The generated files reproduce the row.** Three starts were made from the generated files (WUH2 day 146, WTZZ day 145, SCRZ day 144; engine `gnss_processor_int1201u.exe`, the reference products; runs `_rap_pgen_*`). Their arms differ from the row's only in `files.enable_product_parse_cache` (on in the generated files, identical output by its own pairs). Every trace of the three is identical to the row's starts `agu3_rpbx`. No new run was needed.
+
+**The user reference of the lineage from here:** the 85 fixing starts `agu3_rpbx_<doy>_<site>` and the simulator start `_rap_pbul_s_x`, engine `gnss_processor_int1201u.exe` (sha256 a07c5c4934ea3a51b7985df3ff9367e17b8a88ee32ac7134067d609af07e8bf8), on the reference networks `_rap_sfc_n143..n147_6` and `_rap_usd_s_6`. Later user items are compared with it.
+
+**Card DFG2's five-column table** (85 starts; the control is `agu3_ridx`; the armed form is the last column):
+
+| Quantity | Control | Pair form alone | Pair + settle + common | (a) + small-call, class table on | (b) + small-call, class table off |
+|---|---|---|---|---|---|
+| Settled (cm, median of 85) | 3.29 | 2.34 | 2.41 | 2.41 | 2.40 |
+| Minutes to 10 cm (starts reaching) | 41.5 (84) | 40.75 (84) | 40.75 (84) | 40.75 (84) | 40.75 (84) |
+| Minutes to 5 cm (starts reaching) | 61.5 (68) | 53.0 (70) | 53.75 (70) | 55.0 (71) | 55.0 (71) |
+| Hold share, overall / after the first hour (%) | 43.9 / 65.8 | 66.9 / 97.9 | 65.0 / 95.8 | 65.0 / 95.0 | 65.0 / 95.0 |
+| Link-epochs on integers that differ from the control's | | 146 | 0 | 0 | 0 |
+| Starts worse than the control by more than 1 cm settled | | SCRZ 145 (+2.47) | SCRZ 145 (+2.47) | none | none |
+| Simulator: wrong held samples after the slip, six arms | 4,344 | 4,344 | 4,342 | 4,342 | 4,342 |
+
+**To do** (in the ledger rows):
+- the time to 10 cm does not move;
+- 17 starts hold less after the first hour, the largest CIBG day 144;
+- WUH2 day 143 is worse by 0.62 cm;
+- the user still misses injected slips on the simulator.
