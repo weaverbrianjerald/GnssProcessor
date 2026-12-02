@@ -1527,7 +1527,12 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                            /// its threshold this epoch, the GF trigger's witness
                            /// (network.cycle_slip.gf_arc_jump_witness_k).  Null (the rule
                            /// off): nothing recorded.
-                           std::map<std::pair<int, std::string>, double>* if_td_ratio = nullptr);
+                           std::map<std::pair<int, std::string>, double>* if_td_ratio = nullptr,
+                           /// (station index, satellite, pair) -> the IF-TD centred sample and its scale,
+                           /// the GF trigger's joint form (network.cycle_slip.gf_arc_jump_joint_bar).  Null
+                           /// (the form off): nothing recorded.
+                           std::map<std::tuple<int, std::string, std::string>,
+                                    std::pair<double, double>>* if_td_sample = nullptr);
 
 /**
  * @brief Injected @c free_epoch arc response (event harness, Study 1).

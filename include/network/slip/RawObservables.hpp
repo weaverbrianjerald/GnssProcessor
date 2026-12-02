@@ -365,6 +365,11 @@ struct RawSlipHistory {
     std::map<std::string, GfArcJumpArc> gf_arcs;
     long long gf_jump_tests{0};     ///< Steps this station tested (the run-end per-station rate's denominator).
     long long gf_jump_flags{0};     ///< ...of those, flagged.
+    /// The joint form (network.cycle_slip.gf_arc_jump_joint_bar): this station's all-arc disturbance scale
+    /// of its last @ref kGfArcJumpJointTrailEpochs epochs (m; NaN where fewer than two arcs had one), oldest
+    /// first.  Written only by @c networkSlipDrainGfArcJump while the joint form is armed; not in the
+    /// station memory.
+    std::deque<double> gf_joint_sta_scales;
 };
 
 /**
@@ -402,6 +407,11 @@ struct RawSlipEpoch {
     /// the satellite's pairs).  Filled by the IF-TD driver only while the GF trigger's witness rule is
     /// armed (network.cycle_slip.gf_arc_jump_witness_k); read by @c networkSlipDrainGfArcJump.
     std::map<std::pair<int, std::string>, double> if_td_ratio;
+    /// (station index, satellite, "sig1_sig2") -> this epoch's IF-TD centred sample (dd - med, m) and its
+    /// scale (s_eff times the elevation map, m), non-reference samples only.  Filled by the IF-TD driver
+    /// only while the GF trigger's joint form is armed (network.cycle_slip.gf_arc_jump_joint_bar); read by
+    /// @c networkSlipDrainGfArcJump.
+    std::map<std::tuple<int, std::string, std::string>, std::pair<double, double>> if_td_sample;
     /// True once @ref networkComputeRawObservables has run this epoch (the
     /// consumers' "is there evidence at all" guard).
     bool computed{false};
@@ -420,6 +430,7 @@ struct RawSlipEpoch {
         stepped.clear();
         gf_jump_flagged.clear();
         if_td_ratio.clear();
+        if_td_sample.clear();
         computed = false;
     }
 };

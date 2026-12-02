@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 584 public const getters without arguments; 1416 dump statements.
+// 584 public const getters without arguments; 1417 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1117,6 +1117,7 @@ add("getNetworkConfig.slip_qc.gf_arc_jump_k", cfg.getNetworkConfig().slip_qc.gf_
 add("getNetworkConfig.slip_qc.gf_arc_jump_window", cfg.getNetworkConfig().slip_qc.gf_arc_jump_window);
 add("getNetworkConfig.slip_qc.gf_arc_jump_min_count", cfg.getNetworkConfig().slip_qc.gf_arc_jump_min_count);
 add("getNetworkConfig.slip_qc.gf_arc_jump_witness_k", cfg.getNetworkConfig().slip_qc.gf_arc_jump_witness_k);
+add("getNetworkConfig.slip_qc.gf_arc_jump_joint_bar", cfg.getNetworkConfig().slip_qc.gf_arc_jump_joint_bar);
 add("getNetworkConfig.slip_qc.if_phase_td_reseed_on_flag", cfg.getNetworkConfig().slip_qc.if_phase_td_reseed_on_flag);
 add("getNetworkConfig.slip_qc.if_phase_td_sat_clock_event", cfg.getNetworkConfig().slip_qc.if_phase_td_sat_clock_event);
 add("getNetworkConfig.slip_qc.if_phase_td_sat_clock_min_stations", cfg.getNetworkConfig().slip_qc.if_phase_td_sat_clock_min_stations);

@@ -981,6 +981,7 @@ add_executable(gnss_tests
     tests/test_mw_pivot_reset.cpp
     tests/network/test_network_gf_arc_jump.cpp
     tests/network/test_network_gf_arc_jump_witness.cpp
+    tests/network/test_network_gf_arc_jump_joint.cpp
     tests/network/test_network_postfit_slip.cpp
     tests/network/test_network_ar_suspect.cpp
     tests/network/test_common_band_scope.cpp

@@ -147,7 +147,10 @@ void passAIfTdStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                           sat_centre_ptr,
                           // The GF trigger's IF-TD witness: null unless
                           // network.cycle_slip.gf_arc_jump_witness_k armed the run.
-                          qc.params.gf_jump.witness_k > 0.0 ? &qc.epoch.if_td_ratio : nullptr);
+                          qc.params.gf_jump.witness_k > 0.0 ? &qc.epoch.if_td_ratio : nullptr,
+                          // The GF trigger's joint form: null unless
+                          // network.cycle_slip.gf_arc_jump_joint_bar armed the run.
+                          qc.params.gf_jump.joint_bar > 0.0 ? &qc.epoch.if_td_sample : nullptr);
 }
 
 void passAGfArcJumpStage(const PassAView& v, RelevelEpochState* relevel_ptr,
