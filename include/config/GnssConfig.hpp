@@ -824,6 +824,16 @@ namespace GnssProcessor {
         ///         (default) leaves the reactions unchanged.
         bool ssrDatumChangeKeepHolds() const { return ssr_datum_change_keep_holds_; }
 
+        /// @brief Keep a satellite's ambiguities at a single-satellite mark whose products
+        ///        did not step (card SMK).
+        ///
+        /// Derived from @c network.closed_loop.mark_keep_unstepped by the closed-loop harness.
+        /// See @c RealTimeEngine::keepUnsteppedMarks_.
+        /// @return True when the user checks each single-satellite phase mark and keeps the
+        ///         satellite when its products did not step; false (default) leaves the
+        ///         phase-bias reset unchanged.
+        bool ssrMarkKeepUnstepped() const { return ssr_mark_keep_unstepped_; }
+
         /// @brief Answer a presence edge of a HELD phase bias like any other A5 edge
         ///        (@c processing.ssr_pb_hold_presence_flip, default false = the phase-bias-hold
         ///        dispatch, byte-identical).
@@ -10535,6 +10545,7 @@ namespace GnssProcessor {
         double ssr_level_step_inflate_k_{ 1.0 };      ///< The inflation's standard deviation over the declared code step.
         bool   ephemeris_jump_reseed_{ false };       ///< Re-seed a satellite whose broadcast record change moves its modelled range by more than the threshold (processing.ephemeris_jump_reseed). OFF = byte-identical.
         double ephemeris_jump_threshold_m_{ 10.0 };   ///< That threshold (m, processing.ephemeris_jump_threshold_m).
+        bool   ssr_mark_keep_unstepped_{ false };       ///< Keep a satellite at a single-satellite mark without a product step (card SMK); derived from network.closed_loop.mark_keep_unstepped.  Off = byte-identical.
         bool   ssr_datum_change_keep_holds_{ false };   ///< Keep the holds through a datum change (card DHH); derived from network.closed_loop.datum_change_keep_holds.  Off = byte-identical.
         bool   ssr_phase_bias_step_translate_{ false };   ///< Translate the float ambiguity by −Δ on every change in the applied phase bias, declared or not (covers undeclared steps and empty declarations in one rule, see EV6 and CST §7.1); off = the existing reset / declared-step carry path (byte-identical).  Set directly (processing.ssr_phase_bias_step_translate) or derived from network.closed_loop.pb_step_translate.  When on it replaces both reactions ⇒ a declared step is translated exactly once.
         double ssr_phase_bias_step_translate_eps_m_{ 0.005 }; ///< Dead band of the step translation (m): at or below it nothing is written and the filter absorbs the move as noise.  processing.ssr_phase_bias_step_translate_eps_m / network.closed_loop.pb_step_translate_eps_m.
