@@ -273,3 +273,27 @@ For the managing session and the author. All rows ran on the GPS-only files with
 - **Starts.** All 34 are byte-identical in their traces to `agu3_ridx`. POHN day 146 7.38, CHTI day 146 5.70, BADG day 147 3.60 cm, as in the reference.
 
 **Reading.** The three starts do not move in the control, so the moves of rows D and E belong to their keys, not to what the two engines carry beyond them. Rows D and E stand as read against `agu3_ridx`. The correction to the five-row table's last note is resolved: the shared moves are the keys' own, by two mechanisms that change the products at those starts alike. Why the two keys act alike there is not traced.
+
+## 2026-12-02 (morning, later): the five-row table re-counted with the two grader corrections
+
+**The corrections** (the rehost-frame session's diagnosis; tools only, no run):
+- **Contradiction evidence.** A later decision is evidence against an earlier hold only if it stands itself, 30 minutes as a chord (card HLA3, section of this morning).
+- **Marks.** A phase-counter step at a record whose `signal_integer` is 0 (now or at the previous epoch) is the ring fix's unsettled-steps rule, reported apart, not a mark (`wd_grade.products_scan`).
+- **Checks.** Unit checks on made-up cases (`runs_gps/_tools_gsr/check_graders.py`, PASS). The re-count: `recount_rows.py`, output `out/recount_rows.txt`.
+
+**The rows' earlier columns** (this card's table of the same morning) stand as recorded. The corrected columns, days 143 to 147:
+
+| Row | Contradicted min, earlier | Contradicted min, corrected (not judged) | Marked epochs, earlier | Marked epochs, corrected | Unsettled steps (corrected scan) |
+|---|---|---|---|---|---|
+| Reference | 0 34 0 0 208 | 0 34 0 0 30 (0) | 121 125 121 321 259 | 5 2 4 6 5 | 4,800 4,922 5,100 7,668 5,632 |
+| A settle test | 0 34 0 0 30 (+34 nj) | 0 34 0 0 30 (34 on day 147) | not counted | 5 2 4 6 4 | as the reference |
+| B monitor + settle | 0 34 0 0 30 (+34 nj) | 0 34 0 0 30 (34 on day 147) | not counted | 5 2 4 6 4 | as the reference |
+| C post-fit flag | 0 34 0 0 208 | 0 34 0 0 30 (0) | not counted | 5 2 4 6 4 | as the reference |
+| D code test | 0 34 0 0 208 | 0 34 0 0 30 (0) | 121 125 188 317 258 | 5 2 3 8 4 | 4,800 4,912 5,304 7,594 5,618 |
+| E hybrid | 0 34 0 0 208 | 0 34 0 0 30 (0) | not counted | 6 2 5 5 6 | 4,962 5,294 5,092 7,702 5,672 |
+
+**What changes in the reading.**
+- **Day 147, every set.** The remaining contradicted holds are the same everywhere: KRGG00ATF G23 on day 144 (34 minutes) and BOGT00COL G03 on day 147 (30 minutes). MAJU00MHL G01 no longer counts in any set.
+- **Rows A and B.** They add 34 not-judged minutes on day 147 (MAJU00MHL G06, released by the sign test and decided again one cycle off).
+- **Row D's 67 extra marked epochs on day 145** were unsettled steps of G18, after a first decision one epoch later than in the reference. With them set apart, row D has 3 marked epochs that day against 4, and 8 against 6 on day 146.
+- **The earlier marked-epoch counts of the whole-day check** (130 to 330 a field day) include unsettled steps in the same way; their corrected count is not re-run here.

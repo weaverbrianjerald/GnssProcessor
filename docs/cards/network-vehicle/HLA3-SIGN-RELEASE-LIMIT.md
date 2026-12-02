@@ -5,7 +5,7 @@
 - **id:** HLA3
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Continuation of card [HLA2](HLA2-SIGN-RELEASE-GPS-ONLY.md) at the 60 KB bar. The sign release 2026-12-02: the contradicted-minutes grader corrected (a missing W statistic is "not judged", reported apart); the night's reference rows unchanged, item E1's day 147 240 contradicted plus 54 not judged instead of 293. To do (2026-12-02): a second witness for a hold whose only evidence is the run's later decision (not built).
+- **summary:** Continuation of card [HLA2](HLA2-SIGN-RELEASE-GPS-ONLY.md) at the 60 KB bar. The sign release 2026-12-02: the contradicted-minutes grader corrected (a missing W statistic is "not judged", reported apart); the night's reference rows unchanged, item E1's day 147 240 contradicted plus 54 not judged instead of 293. To do (2026-12-02): a second witness for a hold whose only evidence is the run's later decision (not built). Later the same morning: evidence (ii) needs the later decision to stand itself, 30 minutes as a chord; MAJU00MHL G01 day 147 no longer counts (reference 208 becomes 30).
   reaches only holds decided at a fraction of `network.ring_fix.sign_release_min_frac` or more. On the GPS-only
   lineage without the decision cap the contradicted GUAM00GUM G09 of 2026 day 146 is decided at 0.098 and the release
   at 0.10 no longer reaches it. By the author's word of 2026-12-01 a fraction constant is no candidate: limit 0.00
@@ -291,3 +291,26 @@ Contradicted minutes; "not judged" minutes are 0 everywhere except E1's day 147.
 ## 2026-12-02 (morning): to do, a second witness for a hold whose only evidence is a later decision (not built)
 
 The settle-test rows of card GOR3 (rows A and B, 2026 day 147) show a gap in the rule. MAJU00MHL G01 is held on -48 / -98 from 00:26 to 03:24 in the reference and in both rows. The reference decides the link again at 03:38 on -47 / -97, and that later decision is evidence (ii) of `contra.py`; with it the 176 minutes count as contradicted. The settle test refuses that re-decision, so the run has no later decision, and the same wrong hold is no longer counted (row A: 30 contradicted minutes against 208). A hold whose contradiction rests only on the run's own later decision can therefore leave the count when a change delays or refuses that decision. **To do:** the grader takes a second witness for such a hold that does not depend on the run's later decision. Candidates: the third run's integers over the hold's span, free of frames (evidence (i) without the flat-sign condition), or the hold's own post-fit sign with the release's statistic. Not built; the row tables report the case in words meanwhile.
+
+## 2026-12-02 (morning, later): the contradiction rule corrected, a later decision must stand itself (built in the tool)
+
+**Rule.** Evidence (ii) of `runs_gps/_tools_gsr/contra.py`, the run's own later decision on other integers, counts against an earlier hold only if that later decision stands itself: it is held at least 30 minutes as a chord. Within those 30 minutes it must not end (by a sign or monitor release, or a gap) and must not move into the tree. `contra.stands(t0, t1, tree_tows)` implements it, reading the link's `to_tree` events.
+
+**Reason** (the rehost-frame session's diagnosis of 2026 day 147, `PSF2_rows_diagnosis_day145_marks_day147_maju_2026-12-02.md` in the shared notes). MAJU00MHL G01's 176 contradicted minutes in the reference rested on a re-decision, -47 / -97 at 03:38, that the traces do not support:
+- the float left alone settles at -47.50;
+- the stricter third run decided the same -48 / -98 at a fraction of 0.062;
+- the re-decision is released by the sign test in row B, and in the reference it joins the tree at 03:50:30, out of every post-fit test's reach.
+
+A later decision that does not stand is no witness. With the rule this case counts 0 in the reference and in rows A and B alike. Row A's and B's earlier fall from 208 to 30 was therefore not an artefact: the reference's 208 was itself too high. That revises this card's note of the same morning, whose second-witness to-do stays open for a hold that the post-fit phase cannot see.
+
+**Unit check** (`runs_gps/_tools_gsr/check_graders.py`, PASS):
+
+| Later hold | Result |
+|---|---|
+| Held 60 minutes as a chord | stands |
+| Released after 20 minutes | does not stand |
+| Joins the tree after 10 minutes | does not stand |
+| Joins the tree after 40 minutes | stands |
+| Exactly 30 minutes | stands |
+
+The tool before the change is kept as `out/contra_before_stands.py`.
