@@ -397,3 +397,58 @@ from none: such a satellite is refused and counted (`no_power`), as a group with
 cycle is the spacing of the integers, the scale of the quantity tested, not a number taken from the days.
 `kMarkKeepMinSats` (4) stays as the smallest group whose MAD is a scale. The log lines give the multiplier and n of
 each bound.
+
+## 8. Results on the new base (2026-12-01, night; engine smk1201d)
+
+Engine `gates/exe/x64-Release/gnss_processor_smk1201d.exe` (sha256[:16] 44c9ede87f339e1e), Release, from e72da83
+(section 7's bound). The multiplier k is the upper alpha / (2m) quantile of Student's t distribution with
+nu = n / 2.72 degrees of freedom (the chi-square equivalent of the robust scale of n steps), times
+sqrt(1 + pi / (2n)) for the median's own variance. The SMK and real-time suites (Debug, one filtered run): 277 run,
+256 passed, 21 skipped, 0 failed. Reference starts `agu3_rsfcx_*` (products `_rap_sfc_n143..n147_6`); simulator
+user `_rap_usdul_s_x` (products `_rap_usd_s_6`).
+
+**u1, identical when off: met.** `nom_td_gate.py --whole --no-arm-check`, `smk2_id_<ds>` against `agu3_rsfcx_<ds>`:
+RESULT IDENTICAL on 146 WUH2, 146 CHTI and 147 CIBG (each has a mark).
+
+**u2, the simulator: met.** Pivot check first: G12 the pivot with 5 holds from 04:25 to 04:45 on the new products.
+`smk2_s_<stream>_k<0|1>` graded by `grade_u2.py` (truth absolute per satellite):
+
+| stream | key off | key on |
+|---|---|---|
+| pm0: mark on the pivot G12, no product step | reset, pivot to G25, holds 5 to 0; 2,448 checked, 0 wrong | kept (residual 0.067 cycle, bound 0.234 = 13.29 sigmas of 7 steps), holds 5 to 5; 2,492 checked, 0 wrong |
+| ps1: mark with a one-cycle step on G12 | reset, holds 5 to 0; 0 wrong | refused (over_bound, 1.067 cycle against 0.234) and reset as without the key; 0 wrong |
+| nm0: mark on G24, no product step | reset, holds 5 to 4; 0 wrong | kept (0.013 cycle, bound 0.260), holds 5 to 5; 0 wrong |
+
+Pair-free tool: 0 wrong in all six.
+
+**u3: missed by the letter.** u3 missed by the letter: one epoch, 05:14:30, 0.238 m; cause a code jump of the setting
+G09 at WUH2 (C2W minus C1C moves 1.04 m in 30 s), present in the never-fixing run; not an effect of the key. G06 is
+kept at 05:13:30 (residual 0.004 cycle, bound 0.033 = 10.65 robust sigmas of 8 steps) and the cascade is gone: the
+reference fixing start reaches 1.079 m at 05:14:30; with the key the fixing user reads 0.106, 0.099, 0.238, 0.106 m at
+05:13:30 to 05:15:00 and the never-fixing user 0.114, 0.106, 0.244, 0.113 m. In WUH2's RINEX at 05:14:30 G09
+(elevation 18.5 degrees, lost at 05:15:00) has C1W minus C1C 0.58 m against 0.05 m one epoch earlier; G06's products
+are quiet (second differences under 2 mm), and the other 16 receivers show no change at that epoch (largest 0.017 m).
+The two windows of card DFG: 0.518 m at 05:31:30 and 0.445 m at 05:37:00 (reported, not graded). The bar is not
+re-read and no window is added; the code jump is the first field case of card DFG section 7 (the user's overall test).
+
+**Tier 2, the 17 receivers of day 146 (key on against `agu3_rsfcx_146_*`): met.** `_user/wcm/grade_t12.py t2`
+(settled: median 3D error, minutes 60 to 180; times to 10 and 5 cm by the poster's rule; hold share: epochs with a
+hold):
+
+| receiver | kept / refused | settled cm ref / key | to 10 cm min | hold share % | largest error 10 min after the keep, ref / key (m) |
+|---|---|---|---|---|---|
+| badg | 1 / 0 | 1.50 / 1.40 | 55.0 / 55.0 | 66.7 / 66.7 | 0.034 / 0.021 |
+| bake | 1 / 0 | 1.72 / 1.79 | 40.5 / 40.5 | 69.2 / 69.2 | 0.023 / 0.025 |
+| kokb | 1 / 1 | 4.62 / 4.61 | 40.5 / 40.5 | 43.3 / 43.3 | 0.067 / 0.066 |
+| pohn | 1 / 1 | 7.71 / 7.38 | 49.0 / 49.0 | 34.4 / 38.3 | 0.098 / 0.081 |
+| quin | 1 / 1 | 4.12 / 4.03 | 75.5 / 75.5 | 48.6 / 48.6 | 0.047 / 0.039 |
+| utqi | 1 / 0 | 6.98 / 6.05 | 78.0 / 78.0 | 0.0 / 0.0 | 0.128 / 0.088 |
+| wuh2 | 1 / 0 | 12.21 / 10.78 | 73.5 / 73.5 | 17.8 / 43.1 | 1.079 / 0.238 |
+
+Every keep is G06 at 05:13:30 (the gross line-of-sight emit mark), residual 0.003 to 0.005 cycle against bounds of
+0.033 to 0.065 (9.02 to 13.29 robust sigmas of 8 to 10 steps). No start is worse by more than 0.3 cm (largest change
+BAKE +0.07 cm). The ten starts with no satellite kept (wtzz, arht, ascg, cedu, chti, dav1, harb, scrz, stpm, cibg):
+settled, times and hold share equal, every product and trace byte-identical to the reference start (`nom_td_gate.py
+--whole --no-arm-check`); their logs differ only by the key's own lines, the run-end line and one line per refused
+mark (stdout longer by exactly that count at each start). Starts where a satellite was kept, for the hold check at
+adoption: 146 badg, bake, kokb, pohn, quin, utqi, wuh2.
