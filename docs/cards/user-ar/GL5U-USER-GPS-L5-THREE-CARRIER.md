@@ -10,8 +10,9 @@
   are on; the receiver's band-5 code delay has no state in the reference posture; a missing L5 bias drops the whole
   satellite); a design for fixing with three carriers in the adopted pair form (extra-wide lane L2/L5 first, then the
   wide lane, then the narrow lane, each with the adopted tests); the expected first-hour gain as a derivation; the
-  step's hypothesis at the user. All 17 receivers of the 85 starts record L5. No code, no run.
-- **dates in the text:** 2026-12-02 (order of 07:40; inventory and design)
+  step's hypothesis at the user. All 17 receivers of the 85 starts record L5 on all five days (11 as 5X, 6 as 5Q;
+  card L5T); 21 of 32 GPS satellites carry L5. No code, no run.
+- **dates in the text:** 2026-12-02 (order of 07:40; inventory and design; card L5T's coverage table)
 - **knobs / posture:** none armed; five proposed keys, default off (section 3).
 - **code:** branch `user/gps-l5-2026-12-02` from `9b33eac` (the pair test's final form armed in the GPS-only lineage);
   this card only.
@@ -177,3 +178,44 @@ worker's coverage table supersedes it when it exists):
 | CIBG | L5X | 17 | 11 | 59.6 |
 
 All 17 record L5 on 8 to 13 satellites. Ten record L5X and seven L5Q, so the network must emit phase biases for both.
+
+## 2026-12-02: the coverage table of card L5T; two corrections and what it adds to the design
+
+**Source.** Card L5T (the dense-network worker), tables `D:/GnssProcessorSupport/gates/l5_three/out_a/` (`stations.csv`
+holds the 17 held-out receivers, `satellites.csv`, `days.csv`, `summary.txt`), re-computed by the managing session.
+
+**Corrections to the text above.** (1) Section 2, "12 or 13 of the 31 GPS satellites carry no L5": 21 satellites carry
+L5 (Block IIF: G03 G06 G08 G09 G10 G24 G25 G26 G27 G30 G32; Block IIIA: G01 G04 G11 G13 G14 G18 G20 G21 G23 G28) and 11
+of the 32 have none. (2) Section 4, "Ten record L5X and seven L5Q": the table in section 4 itself gives 11 as L5X (WTZZ,
+ARHT, ASCG, BADG, CEDU, CHTI, QUIN, STPM, UTQI, WUH2, CIBG) and 6 as L5Q (BAKE, DAV1, HARB, KOKB, POHN, SCRZ); the count
+in the sentence was wrong. Card L5T confirms 6 and 11 on all five days.
+
+**What the table confirms.** All 17 held-out receivers record L5 on all five days. On the L5 satellites 95.5 to 100 % of
+their link-epochs are three-band; of all their GPS link-epochs about 62 to 67 %, which brackets the p = 0.636 of the
+gain derivation in section 2.
+
+**JAVAD and G13.** The JAVAD receivers among the 17 (WUH2, WTZZ, QUIN, ARHT, UTQI, BADG) record no L5 on G13. In the
+design G13 is then a two-carrier satellite at those receivers: its pairs carry no extra-wide-lane row, and their wide and
+narrow lanes are decided as today. If G13 is the pivot at such a receiver, no pair of that receiver has an extra-wide-lane
+row; the coverage tier of the pivot choice and the proposed handover (key 5) apply, with "carries L5" read from the
+receiver's own observations, not from the satellite's block.
+
+**A 5X user and a satellite bias formed from both groups.** The network is half 5Q (27 stations) and half 5X (28). The
+user looks up a phase bias by its exact signal and never borrows one across signals (inventory). A satellite's L5 phase
+bias estimated from both groups is valid for a 5X user and a 5Q user alike only if the satellite's 5X and 5Q phases
+differ by a constant that the receivers' own phase biases absorb: the between-satellite difference that the user fixes
+then carries no remainder. If instead the two groups' fractional parts disagree by a fixed fraction of a cycle (the
+quarter-cycle relation of L2C and L2W is the precedent), one bias serves only one group. The design therefore asks of the
+network (card GL5): the fractional parts of the satellite's L5 bias formed from the 5Q stations alone and from the 5X
+stations alone, compared per satellite; equal within their sigma, one value emitted under both names (L5Q and L5X); a
+fixed offset, two biases. The user does nothing different by signal: a 5X user applies the L5X bias, a 5Q user the L5Q
+bias, and a missing name is an absent bias (the out-of-date rule, per signal under key 3). No borrowing key is proposed at
+the user, because the equivalence is a property of the network's estimate, which only the network can test.
+
+**IF(L1,L2) minus IF(L1,L5) under integer errors.** The measurement gives the move of that difference for an error of
+(1,0,0) cycles on (L1, L2, L5) as 54 mm, (0,1,0) 378 mm, (0,0,1) 321 mm, (4,5,0) 1.67 m and (1,1,1) 2 mm. For the user
+design: the held extra-wide lane fixes N2 - N5, and the wide lane fixes N1 - N2, so an error common to all three carriers,
+(1,1,1), is left to the narrow lane, and it is the one error the ionosphere-free difference cannot see (2 mm against the
+carriers' few millimetres of noise). The narrow-lane step keeps the adopted pair form's four tests for exactly that
+direction; no three-carrier combination at the user replaces them. On the network side the same number is why the
+difference IF(L1,L2) - IF(L1,L5) estimates the Block IIF L5 bias without being disturbed by a (1,1,1) slip.
