@@ -5,7 +5,7 @@
 - **id:** RFB
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-12-01. The ring fix refuses a chord whose ionosphere-free N1 lies more than 0.20 Short set on the present base (2026-12-01 night, engine int1201j, 2 h): identity met; with the bound off the simulator stays at 0 wrong, but on day 146 the odds alone decide G04 at nine stations at a fraction of 0.27 to 0.35 cycle (4 to 5 of their stated sigma) and GUAM00GUM G09; proposed for a row: a fit test in the quantity's own scale (|frac| / sigma at a stated rate) in place of the fixed bound, not the bound off alone. Offline table (same night): the field's decided chords have a heavier tail than a normal (0.38 % above 3.29; Student's t df 6, scale 0.70, 1e-3 level 4.17; df 4.5 gives 5.31), so a fit test at an honest level does not stop the G04 event; the satellite-common cross-section check is planned as the guard (not built), the fit test as a second key, the bound kept until both are measured.
+- **summary:** Pre-registered 2026-12-01. The ring fix refuses a chord whose ionosphere-free N1 lies more than 0.20 Short set on the present base (2026-12-01 night, engine int1201j, 2 h): identity met; with the bound off the simulator stays at 0 wrong, but on day 146 the odds alone decide G04 at nine stations at a fraction of 0.27 to 0.35 cycle (4 to 5 of their stated sigma) and GUAM00GUM G09; proposed for a row: a fit test in the quantity's own scale (|frac| / sigma at a stated rate) in place of the fixed bound, not the bound off alone. Offline table (same night): the field's decided chords have a heavier tail than a normal (0.38 % above 3.29; Student's t df 6, scale 0.70, 1e-3 level 4.17; df 4.5 gives 5.31), so a fit test at an honest level does not stop the G04 event; the satellite-common cross-section check is planned as the guard (not built), the fit test as a second key, the bound kept until both are measured. After the rehost-frame session's diagnosis: the G04 case is not an event but a satellite level off by up to half a cycle (00:45 to 03:05, one uncertified anchor edge); the check's response becomes moving the satellite's level to the coherent lattice, one mechanism with detection; nothing built before the scan.
   cycle from its integer, under both gate rules and before the odds test, a frozen constant. A reading of the five E26
   days (`gates/fixed_thresholds_gps_2026-12-01/BINDING.md`, row 7) counts 61,567 chord link-epochs refused by it, of
   which 16,005 pass the odds gate alone. The bound becomes the key `network.ring_fix.max_frac_cyc` (default 0.20,
@@ -152,3 +152,20 @@ A fit test at a level the field's tail actually holds does not stop the G04 even
 - The satellite-common check is the guard for the event; it is built first, behind its own key.
 - The fit test stands beside the odds as a second key, at the Student's t level of the same epoch's held chords (about 4.2 to 5.3 at 1e-3), not at the normal 3.29.
 - The fixed bound of 0.20 stays until both are measured. Only then is the bound taken off.
+
+## 2026-12-01 (night, later): the G04 case read again after the rehost-frame session's diagnosis; the plan's response changes
+
+**What the diagnosis says** (`D:/GnssProcessorSupport/gates/gf_burst/e12/g04_day146_diagnosis.md`, read-only, from the runs on disk):
+- **No event at 01:40.** G04's only phase-datum anchor is the chain edge GUAM00GUM to G04. It was born at 00:00 at 15.5 deg elevation, never certified, and kept until its re-host to NYA200NOR at 04:18:30.
+- **The satellite's level was off.** From about 00:45, G04's float N1 sits 0.45 to 0.5 cycle from an integer at every station, with a coherence of 0.94 to 0.97 across 8 to 11 stations, and drifts through the half cycle near 01:30. The emitted G04 level moves about -0.6 cycle against the other satellites from 01:35 to 03:10. So the product's G04 level was off by up to half a cycle from about 00:45 to 03:05.
+- **The bound-off integers were right, but early.** At KOKV00USA, MAJU00MHL and SOLO00SLB they equal the reference's later holds: the right integers, 70 to 80 minutes early, decided while the satellite's level was still about 0.3 cycle from its frame.
+- **The fit test at 3.29 would refuse the reference's own G04 holds**, which sit at 4.5 to 5.6 of their stated sigma and were never contradicted.
+- **The stated per-link sigma does not contain the variance of the satellite's level**, so a common offset sits at 4 to 6 stated sigma at every station.
+
+**What changes in the plan.**
+- **Detection.** The satellite-common statistic still detects the case, now read as a coherent common fraction over the satellite's float links: circular mean and coherence across stations at the epoch.
+- **Response.** A coherent common fraction says where the satellite's integer lattice is. Refusing, releasing and marking is not the consistent response. The consistent response moves the satellite's level (its anchor edge, with the eq34 re-attach) to that lattice; after that the links decide normally.
+- **One owner.** Detection and response are one mechanism and get one owner.
+- **The fit test.** It keeps its place as a second key only at a level that holds on the field's tail. The level must also allow for the satellite-level variance missing from the stated sigma.
+- **Before any code.** The rehost-frame session is scanning the five days and the simulator for how often a coherent common fraction occurs and for the smallest consistent response with the eq34 re-attach. Its table goes to the managing session, and nothing is built before it.
+- **The bound.** The fixed bound of 0.20 stays in the reference meanwhile; it is what refuses this case today.
