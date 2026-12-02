@@ -8,7 +8,8 @@
  * the station's same-epoch cross-section.  Cases: the p-value of no step, of a (4, 5) slip and with no term; the
  * p-value falling as a step grows; the leave-one-out centre and scale against hand values and below three others;
  * on a station: the cold terms before m values and the own variance after, a (4, 5) slip freed on a quiet
- * ionosphere and under a burst, the burst alone not freed, and the flagged step kept out of the own history.
+ * ionosphere and under a burst, the burst alone not freed, a step no integer pair fits not freed, and the flagged
+ * step kept out of the own history.
  */
 
 #include <gtest/gtest.h>
@@ -207,6 +208,17 @@ TEST(GfArcJumpHybrid, DrainDoesNotFreeABurstAlone) {
         freed += (e >= 2 * kM && st.targetFreed()) ? 1 : 0;
     }
     EXPECT_EQ(freed, 0);
+}
+
+TEST(GfArcJumpHybrid, AStepNoIntegerPairFitsIsNotASlip) {
+    // A step at 0.45 of a (1, 1) slip in the geometry-free and ionosphere-free terms: no slip is rejected (it lies far
+    // along the slip's direction), but the slip explains it no better than no slip (T = -0.1 d^2 <= 0), so nothing is
+    // freed and the reject is counted.
+    HybStation st(kM);
+    for (int e = 0; e < 30; ++e) st.epoch(0.002);
+    st.epoch(0.002, 0.45 * (kLam1 - kLam2), 0.0, 0.45 * ifStep(1, 1));
+    EXPECT_FALSE(st.targetFreed());
+    EXPECT_GT(st.qc.counters.gf_jump.hybrid_rejects_no_pair, 0);
 }
 
 TEST(GfArcJumpHybrid, AFlaggedStepStaysOutOfTheOwnHistory) {

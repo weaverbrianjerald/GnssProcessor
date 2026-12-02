@@ -604,7 +604,11 @@ void networkSlipDrainGfArcJump(SlipQcChannel& qc,
                 joint_p[k]  = gfArcJumpHybridPValue(y, sc, nu, &joint_t[k]);
                 if (std::isfinite(joint_t[k])) gfArcJumpJointStat(y, sc, &joint_pair[k].first, &joint_pair[k].second);
                 joint_present[k] = v.flagged ? 1 : 0;
-                const bool flag = std::isfinite(joint_p[k]) && joint_p[k] < kGfArcJumpHybridAlpha;
+                // A slip is declared only where a slip explains the step better than no slip (T > 0, the likelihood
+                // ratio's decision point) and no slip is rejected at alpha: a step no integer pair fits is not a slip.
+                const bool flag = std::isfinite(joint_p[k]) && joint_p[k] < kGfArcJumpHybridAlpha && joint_t[k] > 0.0;
+                if (std::isfinite(joint_p[k]) && joint_p[k] < kGfArcJumpHybridAlpha && !(joint_t[k] > 0.0))
+                    ++C.hybrid_rejects_no_pair;
                 gfArcJumpSettle(*stepped_arc[k], v, flag, p);
             }
         } else if (joint) {
@@ -848,12 +852,14 @@ int networkGfArcJumpRunEnd(const NetworkRunEndView& v) {
     if (p.hybrid_m > 0)
         v.log->info("Network (GF arc jump): HYBRID FORM, m {}, alpha {} (card GFI2): {} test(s) with a term ({} with "
                     "the ionosphere-free term), {} with no term; {} flag(s): {} with the ionosphere-free term, {} "
-                    "without it.  Terms in the line of sight's own variance {}, in the station's cross-section {}, "
+                    "without it; {} step(s) with p below alpha that no integer pair fits better than no slip (not "
+                    "flagged).  Terms in the line of sight's own variance {}, in the station's cross-section {}, "
                     "absent {}.  Cold fits on the network's pool: {} term-epoch(s), {} with nu fixed (small pool), "
                     "mean nu {:.2f}.  Against the present bar on the same tests: it would have flagged {}, {} of "
                     "them flagged here too; {} flag(s) it would not have raised.  Largest T {:.1f} at {}.",
                     p.hybrid_m, kGfArcJumpHybridAlpha, C.joint_tests, C.joint_tests_if, C.joint_no_term, C.flags,
-                    C.joint_flags_if, C.joint_flags_no_if, C.hybrid_terms_warm, C.hybrid_terms_cold,
+                    C.joint_flags_if, C.joint_flags_no_if, C.hybrid_rejects_no_pair, C.hybrid_terms_warm,
+                    C.hybrid_terms_cold,
                     C.hybrid_terms_none, C.hybrid_fits, C.hybrid_fits_cold_nu,
                     C.hybrid_fits > 0 ? C.hybrid_nu_sum / static_cast<double>(C.hybrid_fits) : 0.0,
                     C.joint_present_flag, C.joint_both, C.joint_only, C.joint_max_t,

@@ -108,7 +108,9 @@
  * integer pairs nearest no slip: for pair n the event is a'u > z, u_i the standardized terms, a_i their
  * weights in the direction of the pair (sum a_i^2 = 1), z = (T + d_n^2) / (2 d_n); its tail is the larger of
  * Student t with Welch-Satterthwaite degrees of freedom and the single-big-jump sum of the terms' tails.
- * A flag is p < alpha.  The cold fit needs every station's values, so the drain steps every station first
+ * A flag is p < alpha with T > 0 (the likelihood ratio's decision point: a slip explains the step better than no
+ * slip); a step that rejects no slip but fits no integer pair better is not a slip (counted, not flagged).  The cold
+ * fit needs every station's values, so the drain steps every station first
  * and decides after.  Off (0, the default) the trigger is unchanged, byte-identical.
  *
  * ## State and threading
@@ -451,6 +453,7 @@ struct GfArcJumpCounters {
     long long hybrid_terms_cold{0};  ///< The hybrid form: terms scaled by the station's same-epoch cross-section.
     long long hybrid_terms_none{0};  ///< The hybrid form: terms absent (no value, or neither scale formed).
     long long hybrid_fits{0};        ///< The hybrid form: cold-term fits on the network's pool (term-epochs).
+    long long hybrid_rejects_no_pair{0}; ///< The hybrid form: steps with p below alpha that no integer pair fits better than no slip (T <= 0): not flagged.
     long long hybrid_fits_cold_nu{0};///< ...of those, with nu fixed (fewer than kCrossSectionNuMin values).
     double    hybrid_nu_sum{0.0};    ///< Sum of the fitted nu over @ref hybrid_fits (their mean at the run end).
     std::string joint_max_t_id;      ///< "<station>|<satellite>@<tow>|el=<deg>" of it.
