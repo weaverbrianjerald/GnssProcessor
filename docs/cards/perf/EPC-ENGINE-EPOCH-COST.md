@@ -191,3 +191,7 @@ A warm user start uses 7.4 s less CPU (44 %); a warm network start 19.8 s less, 
 - The observation files remain the largest uncached set-up item of a network run (`RinexParser::parse`, 25.6 s of CPU on the 6 h network).
 
 Files: `D:/GnssProcessorSupport/gates/perf_2026-12-01/` (`turn4.py`, `turn4_results.jsonl`, `turn5.py`, `turn5_results.jsonl`, `cache_tree.py`, `changes/c5/`, `build/unit_epc5.txt`, the run folders `runs/_rap_epc_cap*`, `runs/_rap_epc_c4_ref_*`, `runs/_rap_epc_c6_*`; the first cache check's runs `runs/_rap_epc_c5_*`, read only for identity).
+
+## 2026-12-01: correction to the SP3 finding of the second turn
+
+The first finding above overstates the effect on a run. Read back from the day-145 orbit cache (the parsed records of the run's three SP3 files, days 144, 145 and 146, each of which runs from 00:00 to 24:00): G01 has 864 nodes, from day 144 00:05 to day 147 00:00, so only the first epoch of the first file (day 144 00:00) is missing. The 00:00 nodes of days 145 and 146 come from the previous file's 24:00 epoch. A run with its neighbouring days' files therefore loses only a node a day before it starts; a run that reads a single SP3 file loses its own day's 00:00 node. The defect in the loop stands as described.
