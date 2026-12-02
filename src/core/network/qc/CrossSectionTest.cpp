@@ -82,4 +82,19 @@ CrossSectionTail crossSectionTail(const std::vector<double>& v, double p2_fit, d
     return t;
 }
 
+CrossSectionTail crossSectionTailPooled(CrossSectionPool& pool, const std::vector<double>& v, double p2_fit,
+                                        double alpha, std::size_t epochs) {
+    std::vector<double> now;
+    now.reserve(v.size());
+    for (double x : v)
+        if (std::isfinite(x)) now.push_back(x);
+    const bool usable = now.size() >= kCrossSectionMin;
+    pool.epochs.push_back(std::move(now));
+    while (pool.epochs.size() > std::max<std::size_t>(1, epochs)) pool.epochs.pop_front();
+    if (!usable) return CrossSectionTail{};
+    std::vector<double> all;
+    for (const auto& e : pool.epochs) all.insert(all.end(), e.begin(), e.end());
+    return crossSectionTail(all, p2_fit, alpha);
+}
+
 }  // namespace GnssProcessor

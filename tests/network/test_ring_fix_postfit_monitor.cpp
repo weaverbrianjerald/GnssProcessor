@@ -101,17 +101,51 @@ TEST(RingFixPostfitMonitor, AStandingSmallLevelUnderNoiseTripsTheLevelTierNotThe
 }
 
 TEST(RingFixPostfitMonitor, AColdCrossSectionTestsAtThreeDegreesOfFreedomWithTheFixedRuleBesideIt) {
-    // 60 held links: t(3), critical 36.6 MAD (about 0.2 m here). 60 mm is under it: the fixed rule trips it.
-    NetworkRingFix rf = heldState(60, true);
-    EXPECT_EQ(firstTrip(rf, 60, [](int) { return 0.060; }, 10), kRingFixMonitorEpochs - 1);
+    // 10 held links: until the pool holds 100 values (the 10th epoch), t(3), critical 36.6 MAD (about 0.2 m here).
+    // 60 mm is under it: the fixed rule trips it.
+    NetworkRingFix rf = heldState(10, true);
+    EXPECT_EQ(firstTrip(rf, 10, [](int) { return 0.060; }, 10), kRingFixMonitorEpochs - 1);
     EXPECT_EQ(rf.links.at(linkOf(0)).monitor_trigger, RingFixMonitorTrigger::Residual);
     EXPECT_GT(rf.postfit.cold_epochs, 0);
     EXPECT_EQ(rf.postfit.trips_fallback, 1);
     // 0.5 m is beyond it: the single-epoch tier trips it first.
-    NetworkRingFix rf2 = heldState(60, true);
-    EXPECT_EQ(firstTrip(rf2, 60, [](int) { return 0.500; }, 10), kRingFixPostfitGrossRun - 1);
+    NetworkRingFix rf2 = heldState(10, true);
+    EXPECT_EQ(firstTrip(rf2, 10, [](int) { return 0.500; }, 10), kRingFixPostfitGrossRun - 1);
     EXPECT_EQ(rf2.links.at(linkOf(0)).monitor_trigger, RingFixMonitorTrigger::PostfitGross);
     EXPECT_EQ(rf2.postfit.trips_fallback, 0);
+}
+
+TEST(RingFixPostfitMonitor, ALevelSharedByAStationsLinksIsNamedAStationEventNotReleased) {
+    // 30 stations x 6 satellites. Station 3's links all carry a common 6 mm level (a fast wet-delay change): without
+    // the station test its six links would stand out of the others' levels; named, they are tested on the level less
+    // the station's median and none is released.
+    NetworkRingFix rf;
+    rf.postfit_monitor = true;
+    auto id = [](int s, int k) { return RingFixLinkId{s, (k < 10 ? "G0" : "G") + std::to_string(k), "L1C", "L2W"}; };
+    for (int s = 0; s < 30; ++s)
+        for (int k = 1; k <= 6; ++k) {
+            RingFixLink& L = rf.links[id(s, k)];
+            L.held = true;
+            L.decided_s = 299970.0;
+        }
+    double t = 300000.0;
+    for (int e = 0; e < 40; ++e, t += 30.0) {
+        std::vector<RingFixDecideObs> v;
+        for (int s = 0; s < 30; ++s)
+            for (int k = 1; k <= 6; ++k) {
+                const int n = s * 6 + k;
+                const double amp = 0.001 * (1.0 + (n * 37 % 10));
+                const double off = 0.0005 * std::sin(1.3 * n) + (s == 3 ? 0.006 : 0.0);
+                RingFixDecideObs o = heldObs(0, off + ((e + n) % 2 == 0 ? amp : -amp));
+                o.id = id(s, k);
+                v.push_back(o);
+            }
+        ringFixDecideStep(rf, v, t);
+    }
+    for (const auto& [lid, L] : rf.links) EXPECT_FALSE(L.monitor_trip) << lid.station << " " << lid.sat;
+    EXPECT_GT(rf.postfit.station_named, 0);
+    EXPECT_GT(rf.postfit.named_by_station.count(3), 0u);
+    EXPECT_GT(rf.postfit.tested_level_c, 0);
 }
 
 TEST(RingFixPostfitMonitor, BelowEightHeldLinksTheFixedRuleStandsAlone) {

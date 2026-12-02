@@ -856,6 +856,21 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   M.link_epochs, M.tested_gross, M.tested_level, M.no_cross, M.fallback_link_epochs, M.cold_epochs,
                   kCrossSectionColdNu, M.trips_gross, M.max_v_gross, M.trips_level, M.max_v_level, M.trips_fallback,
                   course.empty() ? "none" : course);
+        std::vector<std::pair<long long, int>> by_station;
+        for (const auto& [sta, n] : M.named_by_station) by_station.emplace_back(n, sta);
+        std::sort(by_station.rbegin(), by_station.rend());
+        std::string named_text;
+        for (std::size_t k = 0; k < by_station.size() && k < 6; ++k) {
+            const int sta = by_station[k].second;
+            const std::string nm = (sta >= 0 && static_cast<std::size_t>(sta) < v.setup.stations.size())
+                                       ? v.setup.stations[static_cast<std::size_t>(sta)].name : std::to_string(sta);
+            named_text += fmt::format("{}{} {}", named_text.empty() ? "" : ", ", nm, by_station[k].first);
+        }
+        log->info("Network (ring fix, post-fit monitor): station events (a level shared by a station's held links, "
+                  "the station's median against the other stations' under the same test): {} station-epoch(s) named, "
+                  "at {} station(s){}{}; {} level test(s) read the level less the station's common part.",
+                  M.station_named, M.named_by_station.size(), named_text.empty() ? "" : ": ", named_text,
+                  M.tested_level_c);
         if (M.tested_gross == 0)
             log->warn("Network (ring fix, post-fit monitor): armed and tested NOTHING: no epoch had a usable "
                       "cross-section of held links (standing invariant 4).");

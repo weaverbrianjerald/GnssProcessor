@@ -50,6 +50,7 @@
 #include "network/state/Entities.hpp"   // net::ArcTable
 #include "network/diag/BoundedTally.hpp"   // BoundedTally (the names behind the run-end counts)
 #include "network/driver/TimeWindows.hpp"  // the time windows of the rule (kNetworkTimeWindows)
+#include "network/qc/CrossSectionTest.hpp"   // CrossSectionPool (the post-fit monitor's tail estimates)
 
 #include <spdlog/spdlog.h>
 
@@ -1121,6 +1122,11 @@ struct RingFixPostfitLink {
 /// kRingFixPostfitLevelRun epochs running (both runs derived from a per-hold false-release probability). The level needs its
 /// epochs by definition; the single-epoch tier covers a hold's first ones. With fewer than 8 held links in the
 /// cross-section there is no test and the fixed rule stands; from 8 to 99 the fixed rule acts beside the t(3) test.
+/// The degrees of freedom rest on the last kCrossSectionPoolEpochs epochs' values of the same run (one parameter,
+/// steadied). A level shared by a station's held links at the epoch is the station's, not a link's (a fast wet-delay
+/// change, as MAJU00MHL on 2026 day 147): the stations' median levels are tested against each other in the same form,
+/// a station beyond its critical value is named a station event, and its links' level test runs on the level less
+/// the station's median level.
 struct RingFixPostfitMonitor {
     std::map<RingFixLinkId, RingFixPostfitLink> links;   ///< Per held link.
     double    prev_epoch_s{-1.0};    ///< The previous epoch the monitor ran.
@@ -1135,6 +1141,13 @@ struct RingFixPostfitMonitor {
     long long trips_gross{0};        ///< Trips set by the single-epoch tier.
     long long trips_level{0};        ///< Trips set by the level tier.
     long long trips_fallback{0};     ///< Trips set by the fixed rule acting as the named fallback (small cross-sections).
+    long long station_named{0};      ///< Station-epochs named as a station event (a level shared by the station's links).
+    long long tested_level_c{0};     ///< Level tests run on the level less the station's common part (named stations).
+    std::map<int, long long> named_by_station;   ///< Station index -> epochs named as a station event.
+    CrossSectionPool pool_gross;     ///< The single-epoch tier's recent standardized values (its tail estimate).
+    CrossSectionPool pool_level;     ///< The level tier's.
+    CrossSectionPool pool_level_c;   ///< The level less the station's common part.
+    CrossSectionPool pool_station;   ///< The stations' median levels (the station-event test).
     double    max_v_gross{0.0};      ///< The largest single-epoch statistic at a trip (MAD units).
     double    max_v_level{0.0};      ///< The largest level statistic at a trip (MAD units).
     double    next_course_s{-1.0};   ///< The next time a point of the tails' course is kept.
@@ -1158,6 +1171,8 @@ inline constexpr int kRingFixPostfitGrossRun = 4;
 inline constexpr int kRingFixPostfitLevelRun = 7;
 /// Held links an elevation band needs for its own centre and scale (else every band together).
 inline constexpr std::size_t kRingFixPostfitBandMin = 20;
+/// Held links with a full level a station needs for its common level (the station-event test).
+inline constexpr std::size_t kRingFixPostfitStationMin = 4;
 
 /// The sign statistic's run state and counters (network.ring_fix.sign_release).
 struct RingFixSignMonitor {
