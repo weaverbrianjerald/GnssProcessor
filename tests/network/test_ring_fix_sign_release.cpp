@@ -249,7 +249,7 @@ TEST(RingFixSignRelease, DecisionAfterTheReleaseIsSameOrOther) {
         rf.sign_release = true;
         double now = kT0 + 900.0;
         RingFixLink& L = rf.links[id];
-        L.chord_since_s = now - 2.0 * kRingFixWindowS;
+        L.chord_since_s = now - 2.0 * kRingFixWindowDefaultS;
         L.last_chord_s = now - 30.0;
         L.released_s = kT0;
         L.barred_until_s = kT0 + kRingFixSignBarS;
@@ -261,7 +261,7 @@ TEST(RingFixSignRelease, DecisionAfterTheReleaseIsSameOrOther) {
         ASSERT_EQ(ev.size(), 1u);
         EXPECT_EQ(ev[0].refuse, RingFixRefuse::Barred);
         std::vector<RingFixEvent> last;
-        for (int k = 0; k < kRingFixPersistEpochs; ++k) {
+        for (int k = 0; k < kRingFixPersistDefaultEpochs; ++k) {
             now += 30.0;
             last = ringFixDecideStep(rf, {gpsFloat(id, 10, 7)}, now);
         }
@@ -282,7 +282,7 @@ TEST(RingFixSignRelease, DecisionAfterTheReleaseIsSameOrOther) {
         rf.sign_release = true;
         double now = kT0 + kRingFixSignBarS;
         RingFixLink& L = rf.links[id];
-        L.chord_since_s = now - 2.0 * kRingFixWindowS;
+        L.chord_since_s = now - 2.0 * kRingFixWindowDefaultS;
         L.last_chord_s = now - 30.0;
         L.released_s = kT0;
         L.barred_until_s = kT0 + kRingFixSignBarS;
@@ -291,7 +291,7 @@ TEST(RingFixSignRelease, DecisionAfterTheReleaseIsSameOrOther) {
         L.sign_bar = true;
         L.sign_pending = true;
         std::vector<RingFixEvent> last;
-        for (int k = 0; k < kRingFixPersistEpochs; ++k, now += 30.0) last = ringFixDecideStep(rf, {gpsFloat(id, 11, 7)}, now);
+        for (int k = 0; k < kRingFixPersistDefaultEpochs; ++k, now += 30.0) last = ringFixDecideStep(rf, {gpsFloat(id, 11, 7)}, now);
         ASSERT_EQ(last.size(), 1u);
         EXPECT_EQ(last[0].kind, RingFixEvent::Kind::Hold);
         EXPECT_EQ(last[0].after_sign, RingFixAfterSign::Same);

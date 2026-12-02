@@ -149,6 +149,17 @@ void networkAttribCaptureFrame(NetworkAttribFrame& out, const SyncedEpoch& se,
     // asm_own reallocates while the first pass fills it, so the pointers cannot
     // be taken until it is complete.
     std::vector<std::size_t> roster;   // each item's station index, for the local readout below
+    // Each per-item vector takes at most one entry per station.  Reserving them first
+    // means none reallocates while it is filled: a reallocation of asm_own copies every
+    // assembly already held, and the retained frame is captured at every epoch.
+    const std::size_t max_items = std::min(stations.size(), asm_res.size());
+    roster.reserve(max_items);
+    out.sta_name.reserve(max_items);
+    out.slot.reserve(max_items);
+    out.Nsr.reserve(max_items);
+    out.Nrr.reserve(max_items);
+    out.ur.reserve(max_items);
+    if (own_assemblies) out.asm_own.reserve(max_items);
     for (std::size_t i = 0; i < stations.size() && i < asm_res.size(); ++i) {
         if (i >= est_index_of.size() || est_index_of[i] < 0) continue;
         const StationAssembly& R = asm_res[i];

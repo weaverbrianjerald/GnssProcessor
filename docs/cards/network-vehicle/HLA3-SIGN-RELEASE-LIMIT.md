@@ -1,0 +1,258 @@
+# HLA3: the sign release's decision-fraction limit on the no-cap GPS-only lineage (continuation of card HLA2)
+
+**STATUS**
+
+- **id:** HLA3
+- **topic:** network-vehicle
+- **status:** open
+- **summary:** Continuation of card [HLA2](HLA2-SIGN-RELEASE-GPS-ONLY.md) at the 60 KB bar. The sign release
+  reaches only holds decided at a fraction of `network.ring_fix.sign_release_min_frac` or more. On the GPS-only
+  lineage without the decision cap the contradicted GUAM00GUM G09 of 2026 day 146 is decided at 0.098 and the release
+  at 0.10 no longer reaches it. By the author's word of 2026-12-01 a fraction constant is no candidate: limit 0.00
+  alone was graded. It meets b1, b2, b3 and b6 (the 85 starts 3.135 cm against 3.32) and misses b4 (KRGG00ATF G23,
+  toward the supported integer) and b5 (-0.56 and -0.53 point on two days). No fraction limit separates needed from
+  unneeded releases; a design in the approved receiver-class form is written. Armed with no limit in the GPS-only
+  lineage by the author's "Yes, arm it" (`7b65268`); the armed lineage reproduces the limit-0.00 row identically.
+- **dates in the text:** 2026-12-01 (registration; the order changed by the author's word; results; design; armed)
+- **knobs / posture:** `network.ring_fix.sign_release` true with `network.ring_fix.sign_release_min_frac` 0.00 (0.05
+  run before the author's word, not a candidate; 0.08 withdrawn unrun), on the GPS-only lineage files of
+  `int/2026-12-01` at `cb83433` (`golden_sim_gps_refound`, `golden_field_gps_n143..n147_refound`: no cap,
+  `network.datum_change_mark_scope` clock, `network.closed_loop.datum_change_keep_holds` true). Since `7b65268` the
+  release with limit 0 is armed in the GPS-only lineage (ledger RECOMMEND_ON; documented exception in the GPS +
+  Galileo reference files).
+- **code:** branch `int/2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/int1201`), engine
+  `gnss_processor_int1201b.exe` (sha256[:16] e92e4c17e43de89b).
+- **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_gsr_l{05,00}_*`, plants `_rap_gsr_lp<code>_l{10,05,00}_s_6`,
+  users `_rap_gsr_l00ul_s_*`, `_rap_agu3_rgsrl00{x,f}_*`; tools and outputs in `runs_gps/_tools_gsr/`.
+- **source:** the managing session (`local_b007c645`), round-6 order of 2026-12-01, part B.
+
+**Outcome.** The limit 0.10 was set on the contradicted holds of 2024 days 129, 130 and 132 and held on 2026 days 143
+to 147 only with the decision cap. By the author's word of 2026-12-01 no fraction constant is a candidate, and limit
+0.00 alone was graded on the no-cap lineage: 0 wrong on the simulator, every plant released no later than at 0.10, 266
+contradicted minutes against 572 with GUAM00GUM G09 released, and the 85 user starts better than the baseline (3.135
+against 3.32 cm); it misses the frame bar on one link and the held-share bar by 0.06 point. Reading 4: no decision
+fraction separates needed from unneeded releases; the sign's own size does. Design for a receiver-class scale written.
+The author armed the release with no limit in the GPS-only lineage ("Yes, arm it"); the armed lineage reproduces the
+limit-0.00 row identically, which is its baseline.
+
+---
+
+## 2026-12-01: the limit on the no-cap lineage, registered before any run (round-6 order, part B)
+
+### B1. Why the limit is 0.10 and not 0 (from the earlier arms of cards HLA and HLA2)
+
+The limit was read off the contradicted holds themselves: card HLA's order A2 found that all seven holds the phase
+contradicts on 2024 days 129, 130 and 132 were decided at a fraction of 0.10 or more (the lowest at 0.101), against
+36.7 % of the 4,730 other decisions, an in-sample value its specification names as such. Emulated, a release at every
+opening (form a) gave 40 to 50 releases per 6 h and lost 6,961 to 21,087 held link-epochs, against 25 to 30 releases
+and 4,316 to 11,825 at the limit (form c), both reaching six of the seven. Measured on the GPS-only base (card HLA2),
+limit 0 released 28, 24 and 23 holds by the sign on days 129, 130 and 132 against 13, 8 and 17 at 0.10, lost 1.93,
+0.89 and 1.63 % of held link-epochs against 0.91, 0.97 and 0.99 %, moved the built-in user up to +6.9 mm and the held
+share down to -2.52 points; it cut the contradicted minutes further (0.28 of the control against 0.64). On 2026 days
+143 to 147 under E26, limit 0 made 49 sign releases against 21, 29 of them followed by a decision on the same
+integers (11 at 0.10), lost up to 0.57 % of held link-epochs on a day against 0.27 %, and left 266 contradicted minutes
+against 300: the same holds were caught (KRGG00ATF G23 is never held wrong at limit 0), and the built-in user's day-146
+miss was larger (+7.0 against +5.9 mm). The planted simulators did not decide between the two: seven of eight plants are
+released by the 30 mm residual monitor within 2 minutes at any limit, and the eighth (plant D, decided at 0.029, first
+holds of a satellite) is released by the sign at limit 0 after 33.5 minutes, too late to stop its spread to 14 other
+satellites (truth 8,229 wrong link-epochs against 7,712 with the keys off), and is out of reach at 0.10. So 0.10 halved
+the releases that turned out not to be needed and the held link-epochs they cost, at no loss of a contradicted hold the
+runs reached; the cap made it hold, as the sum run of card HLA2 shows (GUAM00GUM G09 at 0.102 with the cap of 12, 0.098
+without it).
+
+### B2. Arms
+
+On the lineage files of `cb83433` (no cap, the two pivot-change keys), engine `int1201b`, 6 h, 4 threads, through the
+run gate (`_tools_gsr/make_lim_arms.py`, each arm checked key by key against its base):
+- networks at limits 0.05 and 0.00: `_rap_gsr_l{05,00}_s_6` and `_rap_gsr_l{05,00}_n{143..147}_6`, the lineage file plus
+  only `network.ring_fix.sign_release` true and `sign_release_min_frac`. Limit 0.08 only if 0.05 fails a network bar;
+- the limit 0.10 on this lineage is the sum run of card HLA2 (`_rap_gsr_sum_*`, the same keys on engine `int1201`, which
+  differs from `int1201b` in the posture table's two rows only; checked by part A's identity runs, card DHH);
+- the eight planted simulators of card HLA2 (item 9's `plw`, `ple`; item 5's plants A to F), each its one plant event
+  copied from the earlier arm, at 0.10, 0.05 and 0.00: `_rap_gsr_lp<code>_l{10,05,00}_s_6`;
+- then, for each limit that passes b1 to b5, the E26 starts: the simulator start (`_rap_gsr_l<lim>ul_s_{x,f}`) and the
+  85 field starts with their never-fixing twins (`_rap_agu3_rgsrl<lim>{x,f}_<doy>_<site>`), as for the sum run.
+
+Baseline: card GOR2's no-cap arms `_rap_e26c0_n<doy>` (whose field traces equal the lineage with the two keys: card
+HLA2's attribution arms), the simulator `_rap_gps1_s_6` (part A), users `_rap_agu3_re26c0l{x,f}_*`.
+
+### B3. Bars (the managing session's, registered as written)
+
+- **b1 simulator:** 0 wrong held link-epochs, 0 wrong decisions, and no release of a hold that the truth says is right
+  (the count of releases reported).
+- **b2 the planted-error simulators:** each planted wrong hold released no later than at 0.10.
+- **b3 field:** contradicted minutes pooled over the five days below 572 (`contra.py` against the day's third run
+  `_rap_gsr_e_s15_n<doy>_6`, as for the sum), and GUAM00GUM G09 of day 146 released.
+- **b4 field:** GPS integers free of frames against the baseline (`manager_integer_frames2.py`, self-test each), 0
+  different outside the links the release touched and the links that follow from them. Both sets are listed: touched =
+  the links released by the sign; following = links of the same station or the same satellite whose first different
+  epoch is at or after a release of a touched link.
+- **b5:** held share of hours 3 to 6, no day lower than the baseline by more than 0.5 point.
+- **b6 the 85 fixing starts** against `agu3_re26c0lx`: pooled settled not above 3.32 cm, to 10 cm not above 41.5 min,
+  epochs with a hold not below 39.2 %; day 146 settled median not above 4.47 cm and its hold share not below 22.2 %;
+  hold-check flags not above 29.
+- No bar on the built-in user (it fixes too rarely to be graded); its hourly medians are reported only.
+
+### B4. Reading for the limit itself (no build)
+
+For every release by the sign in the limit-0.00 arms on the five days: did the link come back on the same integers
+free of frames (the release was not needed; the engine's `sign_physical` event, which follows the released integers
+through the chain's re-expressions, and the frame tool where the link is decided again without it) or on different
+ones (the hold was wrong), or not at all within the run? Table by decision fraction (bins of 0.025) and by the
+fraction over its stated sigma at the decision. One closing line: does any fixed limit separate the two, and would a
+quantity in the decision's own scale do better.
+
+## 2026-12-01: the order changed by the author's word before the limit-0.00 users; arms withdrawn
+
+The managing session relays the author's words of 2026-12-01 on this card: "The 0.10 cycle limit is exactly the
+non-data-driven ad-hoc type of fix I don't like, so good choice to leave it off!" By them no arm with a fraction
+constant is a candidate: the 0.05 and 0.08 arms are dropped, the limit 0.00 arm alone is graded on bars b1 to b6 as
+registered, with reading 4; if it misses a bar no number is tuned, and a design section in the decision's own scale
+follows, with no build. At the change the 0.05 networks and plants had run (they are reported below as run, not as a
+candidate); the eight 0.08 tickets were withdrawn from the run gate before any started (the arm folders
+`_rap_gsr_l08_*` hold an `arm.json` only). The users were run for limit 0.00 only.
+
+## 2026-12-01: results (engine `int1201b`, 6 h, 4 threads; every run exit 0)
+
+Readers: `runs_gps/_tools_gsr/lim_grade.py` (`out/lim_nets.txt`, `out/lim_plants.txt`, `out/lim_reading4.txt`,
+`out/lim_reading4b.txt`), `l00_users.py` on the E26 grader's outputs (`out/l00_users.txt`, `out/e26u_l00/`), the
+offline replay of the window monitor (`gates/day_program_2026-11-19/packages/held-resume-release/plant/window_replay.py`,
+`out/wrep/`).
+
+| Bar | Limit 0.00 | (0.05, run before the change, not a candidate) |
+|---|---|---|
+| b1 simulator: wrong held link-epochs, wrong decisions; releases of holds the truth calls right | 0, 0; 0 releases (216,000 right) | 0, 0; 0 |
+| b2 plants released no later than at 0.10 | met: plw, ple, A, B, C, E, F by the residual monitor at 2.0 min at every limit; D by the sign at 02:09:30 (33.5 min), never at 0.10 (truth 8,232 wrong against 7,635 at 0.10: the spread is not undone, as in card HLA2) | met for seven; D not released, as at 0.10 |
+| b3 contradicted minutes pooled (bar below 572); GUAM00GUM G09 day 146 released | 266, released 01:39: met | 266, released 01:39 |
+| b4 integers free of frames against `_rap_e26c0_n14x`: 0 different outside touched and following | NOT MET: day 144 KRGG00ATF G23, 203 link-epochs from 04:18:30, outside both sets; day 146 GUAM00GUM G09 397 (touched), G19 20 and G06 1 not attributable (following); other days 0 | NOT MET (the same KRGG00ATF G23) |
+| b5 held share hours 3 to 6, mean change per day (bar not below -0.5) | 143 -0.56, 144 -0.33, 145 -0.22, 146 +1.04, 147 -0.53: NOT MET (days 143 and 147) | -0.47, -0.25, -0.07, +1.11, -0.42 |
+| b6 85 fixing starts against `agu3_re26c0lx` | met: settled 3.135 cm (bar 3.32), to 10 cm 40.5 min (41.5), epochs with a hold 42.8 % (39.2), day 146 settled 4.19 cm (4.47) and hold share 45.3 % (22.2), hold-check flags 2 (29) | not run |
+
+The b4 miss: at limit 0.00 (and 0.05) the run never takes the contradicted decision of KRGG00ATF G23 (37, 3) at 03:40
+that the baseline and the 0.10 arm take; it decides the link first at 04:18 on (36, 2), the integers the 0.10 arm
+reaches after its release at 04:14 (`network_events.csv`). The earlier releases of the day (URUM00CHN G19 01:13,
+CPVG00CPV G15 01:46) change the solution before 03:40; neither shares a station or a satellite with the link, so the
+registered sets do not contain it. A difference toward the integer the phase supports, outside the sets as written.
+
+Readings without a bar. The 85 starts per day (cm, 143 to 147): 2.65 2.38 2.94 4.19 3.31 (baseline 2.59 2.40 2.94
+4.17 3.35); to 5 cm 59.0 min (63 reached; baseline 61.0, 64); paired against the baseline settled smaller in 45, larger
+in 36, equal 4 (median -0.005 cm; largest KOKB00USA day 146 -4.86, BAKE00CAN day 146 -3.99, ASCG00SHN day 144 +4.59,
+SCRZ00BOL day 143 +6.39). Hold check: 55,262 held, 2 flags (POHN00FSM day 146, G07-G19, the kind card HLA2 item 3
+judged not wrong by the truth position). Built-in user hours 1 to 6 (cm): 143 134.3 10.2 3.3 3.0 1.6 1.5; 144 110.3
+5.1 1.4 1.3 1.1 4.2; 145 109.8 19.4 3.2 4.2 5.0 3.2; 146 217.4 83.2 3.5 3.1 1.9 1.3; 147 123.7 44.9 4.7 4.1 2.1 3.8;
+simulator 88.2 14.5 12.7 4.2 3.0 2.5. Sign releases per day at 0.00: 13, 7, 8, 10, 12 (at 0.10 on this lineage 4, 3, 3,
+5, 6).
+
+### Reading 4: every sign release of the limit-0.00 arms (`out/lim_reading4b.csv`)
+
+The outcome is read from the engine's own records: the next decision on the link carries `after_sign=same` (the
+released integers, followed through the chain's re-expressions) or `other`; a release whose 60-minute bar plus
+persistence outlasts the run is marked censored.
+
+| Decision fraction (bin start) | same | other | not decided again | of which censored |
+|---|---|---|---|---|
+| 0.000 | 5 | 0 | 1 | 0 |
+| 0.025 | 4 | 0 | 5 | 2 |
+| 0.050 | 9 | 0 | 4 | 2 |
+| 0.075 | 0 | 1 (GUAM00GUM G09, 0.098) | 1 | 0 |
+| 0.100 | 3 | 0 | 1 | 0 |
+| 0.125 | 3 | 0 | 4 | 3 |
+| 0.150 | 2 | 1 (MAJU00MHL G06, 0.163) | 2 | 0 |
+| 0.175 | 3 | 0 | 1 | 1 |
+| all | 29 | 2 | 19 | 8 |
+
+| Fraction over its stated sigma | same | other | not decided again |
+|---|---|---|---|
+| below 0.25 | 4 | 0 | 3 |
+| 0.25 to 0.5 | 7 | 0 | 5 |
+| 0.5 to 0.75 | 2 | 1 (0.71) | 3 |
+| 0.75 to 1.0 | 5 | 0 | 1 |
+| 1.0 to 1.5 | 9 | 0 | 3 |
+| 1.5 to 2.0 | 2 | 1 (1.73) | 1 |
+| 2.0 and above | 0 | 0 | 3 |
+
+A limit at 0.08 keeps both releases on other integers and 11 of the 29 on the same; at 0.10 it loses GUAM00GUM G09
+and keeps the same 11. The sign's own size at the episode's opening sorts better: |z| (elevation-band scale) 8.6 and
+14.1 for the two on other integers against a median of 6.0 for the 29 (4 of 29 at 8 or more); |mean| 2.27 and 4.51 mm
+against a median of 0.76 mm (2 of 29 at 2.2 mm or more: COCO00AUS G17 3.36 and MAJU00MHL G07 3.39 mm, misfits that
+come back on the same integers, the URUM00CHN G19 kind of card HLA2). Also read: KRGG00ATF G23 of day 144, the third
+contradicted hold of the list, is never taken at limit 0.00 (above).
+
+**The closing line asked for.** No fixed limit on the decision fraction separates the releases that were needed from
+those that were not (the two needed sit at 0.098 and 0.163, among same-integer releases from 0.004 to 0.199), and the
+fraction over its stated sigma does no better (0.71 and 1.73 among 0.03 to 1.78); the quantity that separates is the
+sign's own departure in the data's scale, not the decision's tie, which is the design below.
+
+## 2026-12-01: design, no build: the release in the form approved on 2026-11-19
+
+Limit 0.00 misses b4 (one link, toward the supported integer) and b5 (by 0.06 and 0.03 point on two days); by the
+changed order no number is tuned. The question: which recorded quantity separates the releases that were right from
+those that were wrong, in the form the author approved on 2026-11-19 for the held-link test (card THI, the window
+monitor of card NRF section 132): a statistic divided by a robust scale taken from OTHER links of the receiver class,
+a stated false-trip rate, no fixed floor, the scale frozen during an episode.
+
+What the recorded data show.
+1. **The decision's tie does not separate** (reading 4): neither the fraction nor the fraction over its sigma.
+2. **The ionosphere-free residual does not carry the narrow-lane error.** The approved receiver-class CUSUM, replayed
+   offline on the five limit-0.00 arms' own `network_ring_fix.csv` (station class trip 95, network receiver class 105,
+   the 2026-11-19 thresholds), opens its scaled forms on 3 links over days 143 to 146 (COCO00AUS G17, DARW00AUS G07,
+   CEBR00ESP G15), none of them GUAM00GUM G09; on day 147 it opens them on MAJU00MHL G06, G01, G14, G07, G22, G30 and SEYG00SYC G19. It sees a station whose links all misfit
+   (MAJU00MHL) and misses an isolated narrow-lane cycle at a station of few links.
+3. **The narrow-lane projection b of the two post-fit phase rows carries it**, and its size sorts the outcomes better
+   than any tie measure (reading 4: |z| and |mean| above). The present trigger already uses b, but scaled by the other
+   links of the satellite's elevation band, at a fixed |z| above 5 for 20 epochs, with no stated false-trip rate: on
+   these five days it made 48 releases that were not followed by other integers in 8,202 held link-hours (5.9 per
+   1,000; 29 of them came back on the same integers, 3.5 per 1,000).
+4. **The per-epoch b is not in the traces.** `network_ring_fix.csv` records the ionosphere-free residual only; b, its
+   mean and its scale are written once, at an episode's opening (`sign_open`). A scale by receiver class therefore
+   cannot be computed from the recorded data.
+
+The design (for the managing session's word; nothing built):
+- **Statistic:** the trailing 30-minute mean of b on the held link (48 of 60 rows), as now.
+- **Scale:** 1.4826 times the median |mean of b| over the trailing hour of the OTHER held links of the same class, two
+  choices as in the window monitor: the station class (the other links of the receiver) and the network receiver
+  class (the receiver type when 3 or more stations share it); 3 other links at least, no floor; the scale held at its
+  value from the episode's opening until the episode closes.
+- **Threshold:** from a stated false-trip rate, not a fixed |z|: the trip level is the quantile of the statistic, as a
+  CUSUM of the scaled mean in the window monitor's form, that gives the stated rate (for example 1 per 1,000 held
+  link-hours) on holds known right: the simulator's clean holds (the present trigger opens nothing there) and the field
+  holds the frame-free comparison shows unchanged across arms. No decision-fraction limit.
+- **Event at both edges** (standing invariant 7): the opening and the release as events with the statistic, the scale
+  and its class; the 60-minute bar and the physical mark as now.
+- **First step, measure only:** b, its mean and both class scales per held link per epoch in the window monitor's
+  trace (`network_ring_fix_window.csv`), default off and byte-identical when off; then the calibration of the rate on
+  the clean simulator and the five days, and the 50 releases of reading 4 re-read under it (bar: both releases on
+  other integers caught, and fewer same-integer releases than the present 29). A build of any of this waits for the
+  managing session's word.
+
+## 2026-12-01: armed with no limit in the GPS-only lineage (task A4, the author's word)
+
+The managing session put the question to the author with both missed bars (b4, b5), the 29 of 50 releases that came
+back on the same integers and the two starts that are worse; his answer (2026-12-01): "Yes, arm it". Earlier that
+day, on the fraction limit: "The 0.10 cycle limit is exactly the non-data-driven ad-hoc type of fix I don't like, so
+good choice to leave it off!"
+
+On `int/2026-12-01`, commit `7b65268`. No merge was needed: the release's sources are on the branch (`3159283`, the
+sign release, keys off by default). Ledger: `network.ring_fix.sign_release` RECOMMEND_ON, regime the ring fix, armed
+when on with `network.ring_fix.sign_release_min_frac` 0 (no limit), with the author's words, verified by (this card's
+row `_rap_gsr_l00_*`, the starts `agu3_rgsrl00{x,f}` and the managing session's re-computation: simulator 216,000
+right and 0 wrong; the 85 fixing starts 3.14 cm, 40.5 min, hold share 42.8 % against 3.32 cm, 41.5 min, 39.2 %;
+held share of hours 3 to 6 lower by 0.56 and 0.52 point on days 143 and 147; bars b4 and b5 missed by the letter and
+accepted by him) and to do (card PSF's scaled test replaces the release's opening rule and the fraction parameter is
+removed with it; the GPS + Galileo reference files at their resumption with their own E26 measurement). One ON row
+in the posture table. Manifest: both keys pinned in the two GPS-only entries (the five day files follow); the
+documented exception in `golden_field_refound` and `golden_sim_refound`; the frozen and BeiDou lineages run the ring
+fix off and are outside the regime. Regenerated: the seven GPS-only files change in exactly the two keys, every other
+generated file in its header only (`runs_gps/_tools_gsr/out/a4_lineage_check.txt`). Loader defaults unchanged.
+
+Checks on the resulting tree (it carries the posture rows of the earlier arming and the measure-only trace of
+`56fff3b`): `make_golden_config.py --verify` and `docs_record.py verify` PASS; the FULL Debug suite in six shards,
+5,251 cases in 721 suites, 5,157 passed, 94 skipped, 0 failed (`out/suite_a4/summary.txt`). Release engine
+`gnss_processor_int1201d.exe`, sha256 38fd02c6f8e0e0d4cc6c6396e21e8c7fbcfec34674f99db5f6122e87ed3b583a.
+
+**Identity of the armed lineage** (the regenerated files with nothing set, engine `int1201d`, 6 h, 4 threads, through
+the run gate; `out/a4id_gps2_s_6.txt`, `out/a4id_gps2_n146.txt`): `_rap_gps2_s_6` against `_rap_gsr_l00_s_6` and
+`_rap_gps2_n146` against `_rap_gsr_l00_n146_6` (engine `int1201b`): products, every trace, the run manifest and the
+main log identical; stdout differs in one line, the posture tally (ON tier 26/26 against 23/23: the three rows of the
+pivot-change keys and the release, now ON). **The lineage's baseline from 2026-12-01:** the networks
+`_rap_gsr_l00_{s,n143..n147}_6` and the starts `agu3_rgsrl00{x,f}` (with `_rap_gsr_l00ul_s_{x,f}`).

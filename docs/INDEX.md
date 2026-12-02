@@ -10,8 +10,8 @@ references an active file cites. Closed material is in [the record](record/INDEX
   network re-founding (2026-09-14), the program every network card belongs to. The posture,
   the goldens and the baseline pair are in `CLAUDE.md` (section "Network runs: start from a
   golden").
-- [refound/CARDS.md](refound/CARDS.md): the 41 open and parked cards, one entry each, in
-  pre-registration order.
+- [refound/CARDS.md](refound/CARDS.md): every open, parked and reference card of the working
+  set, one line each, in reading order (the network's integer program first).
 - `config/golden/` and `python scripts/make_golden_config.py --verify`: the armed set as
   configurations.
 

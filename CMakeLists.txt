@@ -261,6 +261,7 @@ add_library(gnss_core STATIC
     src/core/realtime/RtStateSnapshot.cpp
     src/core/realtime/PbDiscCarryLedger.cpp
     src/core/realtime/PbStepTranslateLedger.cpp
+    src/core/realtime/DatumHold.cpp
     src/core/realtime/EphemerisJumpLedger.cpp
     src/core/realtime/AmbLevelCheck.cpp
     src/core/realtime/InnovationScreen.cpp
@@ -728,6 +729,7 @@ add_executable(gnss_tests
     tests/test_realtime_seams.cpp
     tests/test_consumer_disc_carry.cpp
     tests/test_pb_step_translate.cpp
+    tests/test_datum_change_hold.cpp
     tests/test_ephemeris_jump.cpp
     tests/test_realtime_reaction_level_ephemeris.cpp
     tests/test_pb_emit_hold.cpp
@@ -824,6 +826,7 @@ add_executable(gnss_tests
     tests/test_planetary_sun_frame.cpp
     tests/test_orbit_enhancements.cpp
     tests/test_noon_turn_attitude.cpp
+    tests/test_eclipse_attitude.cpp
     tests/test_neq_accumulator.cpp
     tests/test_station_info.cpp
     tests/test_station_info_guards.cpp
@@ -959,8 +962,11 @@ add_executable(gnss_tests
     tests/network/test_ring_fix_hold_stages.cpp
     tests/network/test_ring_fix_plant.cpp
     tests/network/test_ring_fix_sign_release.cpp
+    tests/network/test_ring_fix_sign_class.cpp
+    tests/network/test_ring_fix_frac_bound.cpp
     tests/network/test_ring_fix_window.cpp
     tests/network/test_ring_fix_tree_edge.cpp
+    tests/network/test_ring_fix_time_keys.cpp
     tests/network/test_held_first_by_life.cpp
     tests/network/test_phase_family_codes.cpp
     tests/network/test_rx_extra_band_delay_q.cpp

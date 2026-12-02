@@ -344,6 +344,16 @@ int networkClosedLoopRunEnd(const NetworkRunEndView& v) {
                   k.n_mark_suppressed_by_scope, k.n_mark_suppressed_by_scope_clk,
                   k.n_mark_suppressed_by_scope_cb, k.n_mark_suppressed_by_scope_pb);
     }
+    // Clock scope of a datum change (card DHH): the ON-path telemetry, printed only when
+    // armed.  "events 0" on a run with a pivot handover means inert wiring.
+    if (config_.getNetworkConfig().datum_change_mark_scope == "clock") {
+        const auto& k = ctx.counters;
+        log->info("  datum change mark scope   : events {} (constellation-epochs); clock_only {} "
+                  "(max residual {:.4f} m); kept on every channel: no_history {} / over_bound {} / "
+                  "few_satellites {}",
+                  k.n_dms_events, k.n_dms_clock_only, k.dms_max_residual_m, k.n_dms_refused_history,
+                  k.n_dms_refused_bound, k.n_dms_refused_few);
+    }
     // Declared-step carry counters, the consumer's ON-path telemetry.
     // Printed only when the knob is armed, so a run with it off keeps
     // a byte-identical summary.  Closure: carried + resets == events.
@@ -427,6 +437,7 @@ int networkClosedLoopRunEnd(const NetworkRunEndView& v) {
     consumer->logArObserveSummary("closed loop");   // observe-mode integer search totals, silent unless armed
     consumer->logArFixQualitySummary("closed loop");   // resolver endings and held integers, silent without AR
     consumer->logReinflateSummary("closed loop");   // consumer re-inflation summary
+    consumer->logDatumHoldSummary("closed loop");   // keep-holds reaction (card DHH); silent unarmed
     // Consumer snapshots written beside the network history copies;
     // 0 written on an armed seed means no warm start is on offer.
     if (cl.state_snapshot)

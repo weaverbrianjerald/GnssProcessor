@@ -463,6 +463,14 @@ struct SimConfig {
         /// the satellite antenna and OSB terms.  Truth per (epoch, satellite) is written
         /// to @c truth_windup.csv.
         bool phase_windup{ false };
+        /// Truth attitude through the noon, the midnight and the Earth shadow follows the
+        /// processor's turn laws (card ECA: Block IIR and IIF noon turns, the IIR midnight
+        /// turn, the IIF shadow crossing, the GPS III smooth turn) for the satellite antenna
+        /// offset and the wind-up alike, instead of the nominal yaw.  A run graded on such a
+        /// fixture arms @c processing.enable_noon_turn_attitude and
+        /// @c processing.enable_eclipse_attitude to model the same truth.  Needs
+        /// @c sat_antenna (the laws are read per block from the ATX).  Default false.
+        bool eclipse_attitude{ false };
     } corrections;   ///< Switches and parameters of the injected IERS/IGS correction stack.
 
     /// Visibility screen.

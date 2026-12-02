@@ -657,8 +657,23 @@ namespace GnssProcessor {
         /// set, else the singleton.  Defined in the .cpp beside ssrStore().
         const SsrCorrectionStore& orbitEchoStore() const;
 
-        std::unordered_map<std::string, std::vector<const ClockData*>> clock_index_;
+        /// Per-satellite pointers into one clock product, each list sorted by time.  It holds
+        /// its product, so the pointers stay valid for as long as the index is alive.
+        struct ClockIndex {
+            std::shared_ptr<const std::vector<ClockData>> clocks;                    ///< The product indexed.
+            std::unordered_map<std::string, std::vector<const ClockData*>> by_sat;  ///< Satellite -> its samples by time.
+        };
+
+        /// The index of @c clocks_: built once per clock product and shared, read-only, by every
+        /// GnssCorrections that reads the same product (see sharedClockIndex).
+        std::shared_ptr<const ClockIndex> clock_index_;
         void buildClockIndex();
+
+        /// The one owner of the shared clock indexes: the index of @p clocks, built on the first
+        /// request for that product and handed to every later reader of it.  @p built is set to
+        /// true when this call built the index.  Thread-safe.
+        static std::shared_ptr<const ClockIndex> sharedClockIndex(
+            const std::shared_ptr<const std::vector<ClockData>>& clocks, bool& built);
 
         std::set<std::string> bias_signals_;   ///< Fast lookup: "satellite|signal" keys from BIA
         void buildBiasIndex();

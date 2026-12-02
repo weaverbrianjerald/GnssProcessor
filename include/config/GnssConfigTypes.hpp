@@ -279,6 +279,22 @@ namespace GnssProcessor {
          */
         double        pb_step_translate_eps_m{ 0.005 };
         /**
+         * @brief The between-satellite differenced user keeps its holds through a datum
+         *        change of the network (@c network.closed_loop.datum_change_keep_holds,
+         *        default false, byte-identical; card DHH).
+         *
+         * @c deriveClosedLoopConsumerConfig copies it into the consumer engine
+         * (@c GnssConfig::ssrDatumChangeKeepHolds).  The reaction is
+         * @c RealTimeEngine::reactToDatumChange_ (RealTimeEngineSsrBreaks.cpp): at a clock
+         * counter step whose phase counter did not step (a datum change under
+         * @c network.datum_change_mark_scope "clock"), each satellite of the step is checked
+         * (drift-corrected step of its applied clock plus phase bias against the median of
+         * the stepped satellites, bound 0.03 m) and kept or reset; the hold release rule then
+         * re-validates the kept holds for 20 epochs, and the run end counts both edges.  An
+         * undifferenced user logs that the key is inert.
+         */
+        bool          datum_change_keep_holds{ false };
+        /**
          * @brief The consumer answers a declared code-level step by raising its
          *        variance along the stepped satellite's phase-blind ionosphere-ambiguity
          *        direction (@c network.closed_loop.level_step_inflate, default false ⇒
@@ -2050,12 +2066,26 @@ namespace GnssProcessor {
         /// @c network.ring_fix.sigma_scale: the odds gate computes the log-odds of N1 and of the wide lane with this
         /// factor times their formal sigmas (in [1, 100]; needs gate "odds").  1 (default): the formal sigmas.
         double sigma_scale{ 1.0 };
+        /// @c network.ring_fix.max_frac_cyc: the gate's bound on the fraction of the ionosphere-free N1 (cycles,
+        /// default 0.20, the frozen value); in (0, 0.5].  0.5 is no bound: the odds (or the sigma bound) decide
+        /// alone.  The default reproduces the frozen rule exactly (card RFB).
+        double max_frac_cyc{ 0.20 };
         /// @c network.ring_fix.code_event_window_s: no decision on any link of a satellite within this many seconds
         /// after its code reference moves (the ionosphere-free pin pair is re-selected) or its code datum re-seeds.  The
         /// level that only code holds then re-converges, and a wide-lane decision taken on it can land one lane off
         /// while its float looks clean.  Links already held are kept: they were decided on the level before the move.
         /// 0 (default): no such window.
         double code_event_window_s{ 0.0 };
+        /// @c network.ring_fix.event_window_s: the damage gate's event window (s, in [0, 86400]): no decision on a link
+        /// whose carry was re-levelled, latched, released or a tree link within it, or that has not been a chord with a
+        /// float for all of it; also the time a crossing record waits for re-validation.  600 (default): the value the
+        /// rule was frozen with (the time-window row "ring fix event window").
+        double event_window_s{ 600.0 };
+        /// @c network.ring_fix.persist_epochs: consecutive candidate epochs at which a link must pass the gate with the
+        /// same integers before it is decided (in [1, 1000]); also the agreements that re-validate a crossing record and
+        /// the epochs a cascade's third integer must stand.  10 (default): the frozen value (the time-window row "ring
+        /// fix persistence").
+        int persist_epochs{ 10 };
         /// @c network.ring_fix.rehost_keep_carry: a chain re-host onto a link the ring fix holds, whose carry sits on
         /// the held integer (within 1e-4 cycle), keeps the moved side's carries: the new tree edge takes the held
         /// integer at a step of 0, and the moved side's carried arc entries, receiver phase biases and satellite phase
@@ -2185,6 +2215,14 @@ namespace GnssProcessor {
         /// decision) on which the sign release acts (default 0.10; 0 acts on every hold); in [0, 0.5].  Read only with
         /// sign_release.
         double sign_release_min_frac{ 0.10 };
+        /// @c network.ring_fix.trace_sign: the sign statistic's per-epoch trace, measure only
+        /// (network_ring_fix_sign.csv).  Per held link and epoch: the narrow-lane projection b of its two post-fit
+        /// phase residuals, its trailing 30-minute mean, the elevation-band scale and z that the sign release reads,
+        /// and beside them the robust scales of the same means over the other held links of the station class and of
+        /// the network receiver class (1.4826 times the median |mean| over the trailing hour, at least 3 other links,
+        /// no floor).  Nothing is released by it and no product changes.  Read only with sign_release.  False
+        /// (default): no file, byte-identical.
+        bool trace_sign{ false };
         /// @c network.ring_fix.tree_edge_test: a tree edge of the chain scored against the float chords that
         /// cross it (card TET).  "off" (default): not run, byte-identical.  "flag": the score, the flag and its
         /// events, measure only.  "cut": the flagged edge with the largest n x s of its family is cut at the next
@@ -3634,6 +3672,26 @@ namespace GnssProcessor {
          * Default @c "sat" is byte-identical.
          */
         std::string disc_mark_scope{ "sat" };
+        /**
+         * @brief Scope of a datum change on the wire
+         *        (@c network.datum_change_mark_scope, @c "all" (default) | @c "clock")
+         *
+         * A clock-pivot handover re-expresses one constellation's clocks by a common step
+         * and leaves its phase and code biases where they were, yet the emitter marks
+         * every channel of every satellite of it, so a between-satellite differenced user
+         * resets every ambiguity of that constellation (a GPS-only user restarts; card DHH
+         * section 1).  Under @c "clock" a scoped datum change steps only the clock
+         * counters of the constellation; each satellite passes the purity check first
+         * (its drift-corrected clock step within 0.03 m of the constellation median, two
+         * earlier records), else it keeps every channel
+         * (@c NetworkProductEmitter::setDatumMarkClockScope).  Needs the clock channel
+         * (@c network.emit_clock_disc); a global datum change keeps every channel.
+         *
+         * Emit side only: no estimate, no datum.  It changes the declared population on
+         * the wire, so it travels in the S contract (@c dmscope=clock) and is
+         * fingerprinted.  Default @c "all" is byte-identical.
+         */
+        std::string datum_change_mark_scope{ "all" };
         /**
          * @brief Declare each phase step by its class on the families listed
          *        (@c network.disc_step_class_pairs, entries "<constellation>:<signal>/<signal>").

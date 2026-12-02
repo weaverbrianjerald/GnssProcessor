@@ -31,6 +31,7 @@
 #include "products/NetworkProductEmitter.hpp"   // kDefaultDiscThresholdM (R9); unused in this file
 #include "products/PathResolver.hpp"            // PathResolver::isBiasFile (files.use_bias_file check)
 #include "products/StationInfoFile.hpp"
+#include "model/SatAttitude.hpp"               // the eclipse attitude's run-start table (card ECA)
 #include <algorithm>
 #include <atomic>
 #include <cctype>
@@ -1047,6 +1048,27 @@ namespace GnssProcessor {
         // GPS Block IIF/IIR noon-turn attitude for the satellite PCO and the phase
         // wind-up.  Default off: nominal yaw, byte-identical to the legacy path.
         enable_noon_turn_attitude_ = jval<bool>(json, "processing.enable_noon_turn_attitude", "enable_noon_turn_attitude", false);
+        // GPS Block IIR midnight turn and Block IIF shadow crossing (card ECA); with it
+        // on, the eclipse exclusion keeps only the blocks without a shadow law.  Default
+        // off: nominal yaw in the shadow and every eclipsing satellite excluded.
+        enable_eclipse_attitude_ = jval<bool>(json, "processing.enable_eclipse_attitude", "enable_eclipse_attitude", false);
+        eclipse_iif_exclude_below_deg_ = jval<double>(json, "processing.eclipse_iif_exclude_below_deg",
+                                                      "eclipse_iif_exclude_below_deg", 0.0);
+        if (eclipse_iif_exclude_below_deg_ < 0.0) eclipse_iif_exclude_below_deg_ = 0.0;
+        eclipse_iif_beta_bias_deg_ = jval<double>(json, "processing.eclipse_iif_beta_bias_deg",
+                                                  "eclipse_iif_beta_bias_deg", 0.0);
+        if (enable_eclipse_attitude_ && eclipse_iif_beta_bias_deg_ != 0.0) {
+            log->info("Eclipse attitude: Block IIF turn direction from sign(beta + {:.2f} deg) (card ECA2)",
+                      eclipse_iif_beta_bias_deg_);
+        }
+        if (enable_eclipse_attitude_) {
+            log->info("Eclipse attitude (card ECA): the satellite attitude laws by block, read at run start");
+            for (const std::string& line : SatAttitude::blockAttitudeTable(enable_noon_turn_attitude_,
+                                                                           exclude_eclipsing_satellites_,
+                                                                           eclipse_iif_exclude_below_deg_)) {
+                log->info("  {}", line);
+            }
+        }
 
         // Non-causal cycle-slip bridge (runs before the smoother; requires
         // run_smoother_; forced off in real-time mode by
@@ -3862,7 +3884,7 @@ namespace GnssProcessor {
         const char* basis_label =
             state_ambiguity_basis_ == StateAmbiguityBasis::NlWl ? "nl_wl" : "per_band";
 
-        log_manager.getLogger("gnss_config")->info("Toggles: tropo_grad={}, relin_geom={}, smoother={}, phase_clk={}, if_slip={}, accum_windup={}, wu_gap={:.0f}s, wu_census={}, bssd={}, velocity={}, iono_rate={}, ifb={}, glonass_ifb={}, lock_clkref={}, req_bia={}, sat_bias={}, no_bia_dw={:.0f}, imu={}, amb_basis={}, adaptive_iono_q={}, eclipse_excl={}, cio_frame={}, sun_frame_fix={}, auto_report={}, nc_bridge={}, var_factor={}, data_snoop={}, full_r={}, neq_export={}, trig_sp3={}, orbit_normal_att={}, noon_turn_att={}, wu_bridge={}, seed_full={}, rx_sat_cb={}",
+        log_manager.getLogger("gnss_config")->info("Toggles: tropo_grad={}, relin_geom={}, smoother={}, phase_clk={}, if_slip={}, accum_windup={}, wu_gap={:.0f}s, wu_census={}, bssd={}, velocity={}, iono_rate={}, ifb={}, glonass_ifb={}, lock_clkref={}, req_bia={}, sat_bias={}, no_bia_dw={:.0f}, imu={}, amb_basis={}, adaptive_iono_q={}, eclipse_excl={}, cio_frame={}, sun_frame_fix={}, auto_report={}, nc_bridge={}, var_factor={}, data_snoop={}, full_r={}, neq_export={}, trig_sp3={}, orbit_normal_att={}, noon_turn_att={}, eclipse_att={}, wu_bridge={}, seed_full={}, rx_sat_cb={}",
             estimate_tropo_gradients_ ? "on" : "off",
             relinearize_geometry_     ? "on" : "off",
             run_smoother_             ? "on" : "off",
@@ -3896,6 +3918,7 @@ namespace GnssProcessor {
             enable_trig_sp3_interp_ ? "on" : "off",
             enable_orbit_normal_attitude_ ? "on" : "off",
             enable_noon_turn_attitude_ ? "on" : "off",
+            enable_eclipse_attitude_ ? "on" : "off",
             phase_windup_gap_bridge_ ? "on" : "off",
             seed_full_equation_ ? "on" : "off",
             estimate_rx_sat_code_bias_ ? "on" : "off");

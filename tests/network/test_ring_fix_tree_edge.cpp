@@ -269,7 +269,7 @@ TEST(RingFixTreeEdge, ABarRefusesTheBarredIntegersUntilItEnds) {
     double now = 100000.0;
     NetworkRingFix rf;
     RingFixLink& L = rf.links[id];
-    L.chord_since_s = now - 2.0 * kRingFixWindowS;
+    L.chord_since_s = now - 2.0 * kRingFixWindowDefaultS;
     L.last_chord_s = now - 30.0;
     L.barred_until_s = now + 120.0;   // four epochs at 30 s
     L.barred_n1 = 11;
@@ -290,7 +290,7 @@ TEST(RingFixTreeEdge, ABarRefusesTheBarredIntegersUntilItEnds) {
     ASSERT_EQ(now, L.barred_until_s);
     // From the bar's end the barred pair is decided like any other, at the end of its persistence.
     std::vector<RingFixEvent> ev;
-    for (int k = 0; k < kRingFixPersistEpochs; ++k, now += 30.0) ev = ringFixDecideStep(rf, {gpsFloat(id, 11, 7)}, now);
+    for (int k = 0; k < kRingFixPersistDefaultEpochs; ++k, now += 30.0) ev = ringFixDecideStep(rf, {gpsFloat(id, 11, 7)}, now);
     ASSERT_EQ(ev.size(), 1u);
     EXPECT_EQ(ev[0].kind, RingFixEvent::Kind::Hold);
     EXPECT_EQ(rf.links.at(id).n1, 11);

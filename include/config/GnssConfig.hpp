@@ -815,6 +815,15 @@ namespace GnssProcessor {
         ///         declared-step carry paths.
         bool ssrPhaseBiasStepTranslate() const { return ssr_phase_bias_step_translate_; }
 
+        /// @brief Keep the holds through a datum change of the network (card DHH).
+        ///
+        /// Derived from @c network.closed_loop.datum_change_keep_holds by the closed-loop
+        /// harness.  See @c RealTimeEngine::reactToDatumChange_.
+        /// @return True when the user checks a datum change, keeps the holds of the
+        ///         satellites whose step was common, re-validates them and counts; false
+        ///         (default) leaves the reactions unchanged.
+        bool ssrDatumChangeKeepHolds() const { return ssr_datum_change_keep_holds_; }
+
         /// @brief Answer a presence edge of a HELD phase bias like any other A5 edge
         ///        (@c processing.ssr_pb_hold_presence_flip, default false = the phase-bias-hold
         ///        dispatch, byte-identical).
@@ -1657,6 +1666,73 @@ namespace GnssProcessor {
          * @return True if the noon-turn attitude is enabled.
          */
         bool enableNoonTurnAttitude() const { return enable_noon_turn_attitude_; }
+
+        /**
+         * @brief Whether GPS Block IIR and IIF satellites follow the shadow-crossing and midnight-turn attitude.
+         *
+         * When false (default) the yaw through the Earth shadow and the orbit
+         * midnight is nominal and @c processing.exclude_eclipsing_satellites drops
+         * every satellite in the shadow cylinder, byte-identical to the build before
+         * the model.  When true (card ECA): a Block IIR satellite flies a
+         * rate-limited midnight turn mirroring its noon turn (Kouba 2009), a Block
+         * IIF satellite yaws at a constant rate across the shadow from the nominal
+         * yaw at entry to the nominal yaw at exit (Dilssner 2010), for the satellite
+         * PCO and the phase wind-up alike (SatAttitude::applyTurns), and the
+         * eclipse exclusion drops only the satellites of a block without a shadow
+         * law (SatAttitude::blockAttitudeLaw), from the table printed at run start.
+         * The block comes from the ATX satellite type valid at the epoch.
+         *
+         * Part of the station-memory fingerprint when true (the wind-up frame item).
+         *
+         * Configured via @c processing.enable_eclipse_attitude.  Default false.
+         * @return True if the shadow-crossing and midnight-turn attitude is enabled.
+         */
+        bool enableEclipseAttitude() const { return enable_eclipse_attitude_; }
+
+        /**
+         * @brief Set the noon-turn and the eclipse attitude keys.
+         *
+         * For the simulator's ephemeris provider, whose configuration is built in code
+         * (recipe key @c corrections.eclipse_attitude, card ECA section 6.2); a run
+         * reads both keys from its JSON.
+         *
+         * @param noon_turn Value of @c processing.enable_noon_turn_attitude.
+         * @param eclipse   Value of @c processing.enable_eclipse_attitude.
+         */
+        /**
+         * @brief Sun angle (deg) below which the eclipse exclusion also drops a Block IIF satellite.
+         *
+         * Read only with @c processing.enable_eclipse_attitude and
+         * @c processing.exclude_eclipsing_satellites on.  0 (default) keeps every IIF satellite in
+         * the shadow on its law.  A positive value drops an IIF satellite in the shadow whose
+         * |beta| is below it (card ECA2: the IIF crossing's residual leaves the 95th percentile at
+         * |beta| 0.13 and 0.19 deg and stays inside from 0.65 deg on 2026 days 153 to 155).
+         *
+         * Configured via @c processing.eclipse_iif_exclude_below_deg.  Default 0.
+         * @return The sun angle in degrees; 0 when off.
+         */
+        double eclipseIifExcludeBelowDeg() const { return eclipse_iif_exclude_below_deg_; }
+
+        /**
+         * @brief Bias (deg) added to beta for the turn direction of a Block IIF satellite.
+         *
+         * Read only with @c processing.enable_eclipse_attitude on.  The IIF noon turn and shadow
+         * crossing take their direction from sign(beta + bias) in place of sign(beta); for any
+         * value the attitude differs only for beta in (-bias, 0).  0 (default) is the law
+         * without a bias.  The value 0.7 is the published JPL correction (IGS Workshop 2016
+         * poster by Kuang, Desai and Sibois: IIF noon turns observed to reverse for beta in
+         * (-0.7, 0) deg; their 2017 paper not read); card ECA2 section 6.
+         *
+         * Configured via @c processing.eclipse_iif_beta_bias_deg.  Default 0.
+         * @return The bias in degrees.
+         */
+        double eclipseIifBetaBiasDeg() const { return eclipse_iif_beta_bias_deg_; }
+
+        void setAttitudeLaws(bool noon_turn, bool eclipse)
+        {
+            enable_noon_turn_attitude_ = noon_turn;
+            enable_eclipse_attitude_ = eclipse;
+        }
 
         /**
          * @brief Half-window size (epochs) used per side by the bridge fit.
@@ -10442,6 +10518,7 @@ namespace GnssProcessor {
         double ssr_level_step_inflate_k_{ 1.0 };      ///< The inflation's standard deviation over the declared code step.
         bool   ephemeris_jump_reseed_{ false };       ///< Re-seed a satellite whose broadcast record change moves its modelled range by more than the threshold (processing.ephemeris_jump_reseed). OFF = byte-identical.
         double ephemeris_jump_threshold_m_{ 10.0 };   ///< That threshold (m, processing.ephemeris_jump_threshold_m).
+        bool   ssr_datum_change_keep_holds_{ false };   ///< Keep the holds through a datum change (card DHH); derived from network.closed_loop.datum_change_keep_holds.  Off = byte-identical.
         bool   ssr_phase_bias_step_translate_{ false };   ///< Translate the float ambiguity by −Δ on every change in the applied phase bias, declared or not (covers undeclared steps and empty declarations in one rule, see EV6 and CST §7.1); off = the existing reset / declared-step carry path (byte-identical).  Set directly (processing.ssr_phase_bias_step_translate) or derived from network.closed_loop.pb_step_translate.  When on it replaces both reactions ⇒ a declared step is translated exactly once.
         double ssr_phase_bias_step_translate_eps_m_{ 0.005 }; ///< Dead band of the step translation (m): at or below it nothing is written and the filter absorbs the move as noise.  processing.ssr_phase_bias_step_translate_eps_m / network.closed_loop.pb_step_translate_eps_m.
         bool   ssr_pb_hold_presence_flip_{ false };        ///< A held phase bias's presence edge (it appears on, or leaves, a row already in use) takes the A5 reaction of an unheld key instead of none; off = the phase-bias-hold dispatch, byte-identical.  processing.ssr_pb_hold_presence_flip / network.closed_loop.pb_hold_presence_flip.
@@ -10524,6 +10601,9 @@ namespace GnssProcessor {
         bool enable_neq_export_{ false };      ///< Accumulate & export cross-session normal equations (.neq/.asc); post-processing only.
         bool enable_trig_sp3_interp_{ false }; ///< Use sidereal-trig (sin/cos) SP3 position interpolation instead of the default polynomial (Neville) path. Default off (byte-identical legacy).
         bool enable_noon_turn_attitude_{ false }; ///< GPS Block IIF/IIR yaw-rate-limited noon turn for the satellite PCO and the phase wind-up (Kouba 2009); else nominal yaw everywhere. Default off.
+        double eclipse_iif_exclude_below_deg_{ 0.0 };
+        double eclipse_iif_beta_bias_deg_{ 0.0 };      ///< Beta bias (deg) of the IIF turn direction (card ECA2); 0 = none.  ///< |beta| (deg) below which an IIF satellite in the shadow is excluded (card ECA2); 0 = off.
+        bool enable_eclipse_attitude_{ false };   ///< GPS Block IIR midnight turn and Block IIF shadow crossing for the PCO and the wind-up, and the eclipse exclusion limited to blocks without a shadow law (card ECA). Default off.
         bool enable_orbit_normal_attitude_{ false }; ///< Use beta-driven orbit-normal yaw attitude for satellite PCO/PCV; else nominal yaw-steering + legacy BeiDou-2 GEO orbit-normal. Default off.
         bool enable_noncausal_slip_bridge_;    ///< Non-causal cycle-slip bridge before the smoother (post-processing only).
         int  slip_bridge_half_window_epochs_;  ///< Half-window (epochs) per side for the bridge GF/MW fit.
