@@ -2232,6 +2232,12 @@ namespace GnssProcessor {
                                        "ar_extra_signals", false);
         ar_third_signal_float_ = jval<bool>(json, "estimation.ambiguity_resolution.third_signal_float",
                                             "ar_third_signal_float", false);
+        receiver_code_bias_stand_in_ = jval<bool>(json, "estimation.receiver_code_bias_stand_in",
+                                                  "receiver_code_bias_stand_in", false);
+        if (receiver_code_bias_stand_in_)
+            log->info("Receiver code bias: without a product clock-reference pair the constellation's primary bands "
+                      "(estimation.ambiguity_resolution.primary_bands) stand as the reference; only a band outside "
+                      "them gets its IFB column (receiver_code_bias_stand_in; read with estimate_ifb)");
         if (ar_third_signal_float_)
             log->info("AR: a satellite pair with signals beyond its two primary bands is decided on its primary pair, "
                       "the other signals left float (third_signal_float)");

@@ -177,7 +177,21 @@ ReceiverBiasResolver::resolveReceiverBias(const std::string& obs_signal,
     }
 
     auto it = clock_refs.find(sys_char);
-    if (it == clock_refs.end()) return result;
+    if (it == clock_refs.end()) {
+        // No product pair: the stand-in pair, narrow form (a column only for a band outside the pair).
+        const auto pair = referenceBandDigits(system, clock_refs);
+        if (!pair || pair->from_product || system == System::GLONASS) return result;
+        const auto sig = SignalId::fromObsCode(system, obs_signal);
+        if (!sig || sig->digit == pair->first || sig->digit == pair->second) return result;
+        RxCbKey key;
+        key.sys  = system;
+        key.form = ParamForm::Ifb;
+        key.band = bandOfDigit(system, sig->digit);
+        setKey(result, key);
+        if (!result.has_key) return result;   // a band digit the constellation does not use
+        result.coefficient = 1.0;
+        return result;
+    }
 
     const auto& ref = it->second;
 
@@ -227,6 +241,24 @@ ReceiverBiasResolver::resolveReceiverBias(const std::string& obs_signal,
     setKey(result, key);
     result.coefficient = (band_j == band_1) ? (mu1 / dmu) : (mu2 / dmu);
     return result;
+}
+
+std::optional<ReceiverBiasResolver::ReferenceBandDigits>
+ReceiverBiasResolver::referenceBandDigits(System system, const ClockRefMap& clock_refs) const {
+    const char sys_char = systemToClockRefChar(system);
+    if (sys_char == '\0') return std::nullopt;
+    const auto it = clock_refs.find(sys_char);
+    if (it != clock_refs.end()) {
+        const auto s1 = SignalId::fromObsCode(system, it->second.sig1);
+        const auto s2 = SignalId::fromObsCode(system, it->second.sig2);
+        if (!s1 || !s2) return std::nullopt;
+        return ReferenceBandDigits{ s1->digit, s2->digit, true };
+    }
+    if (!config_->getReceiverCodeBiasStandIn()) return std::nullopt;
+    const auto& table = config_->getArPrimaryBands();
+    const auto entry = table.find(systemName(system));
+    if (entry == table.end() || entry->second.size() != 2) return std::nullopt;
+    return ReferenceBandDigits{ entry->second[0], entry->second[1], false };
 }
 
 } // namespace GnssProcessor

@@ -10362,6 +10362,20 @@ namespace GnssProcessor {
         bool getArThirdSignalFloat() const { return ar_third_signal_float_; }
 
         /**
+         * @brief The receiver code-bias reference that stands when the product names no clock-reference pair
+         *        (@c estimation.receiver_code_bias_stand_in).
+         *
+         * Read only with @ref estimateIfb.  Without a bias file the clock-reference map is empty and no receiver
+         * code-bias column exists, so a code row on a third band (GPS C5) carries the receiver's band delay
+         * unmodelled.  With it the constellation's primary bands stand as the reference and only a band outside them
+         * gets its IFB column (ReceiverBiasResolver::referenceBandDigits).  Off (default): byte-identical; on, a
+         * dual-frequency receiver is unchanged.
+         *
+         * @return true when the stand-in reference is in force.
+         */
+        bool getReceiverCodeBiasStandIn() const { return receiver_code_bias_stand_in_; }
+
+        /**
          * @brief The two primary bands per constellation
          *        (@c estimation.ambiguity_resolution.primary_bands).
          *
@@ -11319,6 +11333,7 @@ namespace GnssProcessor {
         bool   ar_log_search_spectrum_{ false };   ///< Log only: the SEARCHSPECTRUM line per narrow-lane search.
         std::map<std::string, double> ar_nl_sigma_scale_by_receiver_class_; ///< Receiver class word to narrow-lane error scale.
         std::map<std::string, double> ar_wl_sigma_scale_by_receiver_class_; ///< Receiver class word to wide-lane error scale.
+        bool   receiver_code_bias_stand_in_{ false };   ///< The primary bands stand as the receiver code-bias reference without a product pair (estimation.receiver_code_bias_stand_in). Default off (byte-identical).
         bool   ar_third_signal_float_{ false };   ///< Decide a pair with a third signal on its primary pair, the third left float. Default off (byte-identical).
         bool   ar_extra_signals_{ false };   ///< Fix the signals of a satellite pair beyond its two primary signals; false unless wl_from_float is on too. Default off (byte-identical).
         std::map<std::string, std::string> ar_primary_bands_{ defaultArPrimaryBands() }; ///< Per constellation, the two RINEX band digits of the primary signals; read only with extra_signals.
