@@ -75,6 +75,7 @@ TEST(AmbiguityResolverSetupTest, CopiesEveryFieldOfTheResolverConfiguration) {
         "third_signal_float": true, "ewl_decided_first": true, "extra_signals": true,
         "nl_pair_settle_test": true, "nl_pair_common_test": true, "nl_pair_small_call_odds": true,
         "gate_alpha": 0.02, "log_search_spectrum": true, "success_rate_replaces_sigma_gate": true,
+        "log_search_candidates": true,
         "active_systems": ["GPS", "Galileo"])", "\"state_ambiguity_basis\": \"nl_wl\", "),
         cfg, log, "all"));
 
@@ -115,6 +116,7 @@ TEST(AmbiguityResolverSetupTest, CopiesEveryFieldOfTheResolverConfiguration) {
     EXPECT_DOUBLE_EQ(c.gate_alpha, 0.02);               EXPECT_NE(c.gate_alpha, def.gate_alpha);
     EXPECT_TRUE(c.log_search_spectrum);                 EXPECT_NE(c.log_search_spectrum, def.log_search_spectrum);
     EXPECT_TRUE(c.success_rate_replaces_sigma_gate);    EXPECT_NE(c.success_rate_replaces_sigma_gate, def.success_rate_replaces_sigma_gate);
+    EXPECT_TRUE(c.log_search_candidates);               EXPECT_NE(c.log_search_candidates, def.log_search_candidates);
     // The class scales are the engine's to set from the receiver type: the builder leaves them at 1.
     EXPECT_DOUBLE_EQ(c.nl_sigma_scale, 1.0);
     EXPECT_DOUBLE_EQ(c.wl_sigma_scale, 1.0);

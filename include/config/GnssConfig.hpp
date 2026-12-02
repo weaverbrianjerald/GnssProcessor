@@ -10313,6 +10313,11 @@ namespace GnssProcessor {
          */
         bool getArLogSearchSpectrum() const { return ar_log_search_spectrum_; }
 
+        /// @brief Log only: one NLCAND line per narrow-lane search, each pair's float and best integer N_1, its wide
+        ///        lane and the two squared norms (@c estimation.ambiguity_resolution.log_search_candidates).
+        /// @return true when the line is written; false (default) writes nothing.
+        bool getArLogSearchCandidates() const { return ar_log_search_candidates_; }
+
         /**
          * @brief The narrow-lane error scale per receiver class
          *        (@c estimation.ambiguity_resolution.nl_sigma_scale_by_receiver_class).
@@ -11372,6 +11377,7 @@ namespace GnssProcessor {
         bool   ar_wl_admit_sigma_test_{ false };   ///< Wide-lane code admission as |d| over its scaled sigma; false = the fixed rule.
         double ar_gate_alpha_{ 0.01 };             ///< False-refusal rate of the sigma forms (per call / per row), in (0, 1).
         bool   ar_log_search_spectrum_{ false };   ///< Log only: the SEARCHSPECTRUM line per narrow-lane search.
+        bool   ar_log_search_candidates_{ false }; ///< Log only: the NLCAND line per narrow-lane search.
         std::map<std::string, double> ar_nl_sigma_scale_by_receiver_class_; ///< Receiver class word to narrow-lane error scale.
         std::map<std::string, double> ar_wl_sigma_scale_by_receiver_class_; ///< Receiver class word to wide-lane error scale.
         bool   receiver_code_bias_stand_in_{ false };   ///< The primary bands stand as the receiver code-bias reference without a product pair (estimation.receiver_code_bias_stand_in). Default off (byte-identical).

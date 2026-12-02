@@ -2826,6 +2826,15 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     result.ratio = s(1) / s(0);
     result.search_ratio = result.ratio;
     if (config_.log_search_spectrum) logSearchSpectrum_(ep.tow, y_for_mlambda, Q_formal, s, d_lambda);
+    if (config_.log_search_candidates) {   // log only: the searched pairs, their floats and the best integers
+        std::string body;
+        for (int k = 0; k < n_nl; ++k) {
+            const auto& nlc = nl_candidates[k];
+            body += fmt::format(" {}-{}:{:.4f}:{}:{}", pairs[nlc.dd_idx_1].sat_i, pairs[nlc.dd_idx_1].sat_ref,
+                                y_for_mlambda(k), static_cast<long>(std::lround(afix_n1(k))), nlc.dd_wl);
+        }
+        log->info("NLCAND tow={:.1f} n={} s1={:.6f} s2={:.6f}{}", ep.tow, n_nl, s(0), s(1), body);
+    }
     log->info("WL-constrained AR: {} NL ambs, ratio={:.2f} (threshold={:.1f})",
               n_nl, result.ratio, config_.ratio_threshold);
 

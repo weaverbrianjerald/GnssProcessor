@@ -1309,6 +1309,8 @@ namespace GnssProcessor {
                                                 "ar_gate_alpha", 0.01);
         ar_log_search_spectrum_  = jval<bool>(json, "estimation.ambiguity_resolution.log_search_spectrum",
                                               "ar_log_search_spectrum", false);
+        ar_log_search_candidates_ = jval<bool>(json, "estimation.ambiguity_resolution.log_search_candidates",
+                                               "ar_log_search_candidates", false);
         if (!(ar_gate_alpha_ > 0.0 && ar_gate_alpha_ < 1.0)) {
             log->warn("AR: gate_alpha = {} is outside (0, 1); the default 0.01 is kept", ar_gate_alpha_);
             ar_gate_alpha_ = 0.01;
