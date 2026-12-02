@@ -8278,6 +8278,15 @@ namespace GnssProcessor {
         bool networkRaimPostfitSlip() const { return network_raim_postfit_slip_; }
 
         /**
+         * @brief Post-fit code test of the within-epoch tier (@c network.raim_postfit_code; card PSF2, the G06 item).
+         * @return True when a line of sight whose code rows stand out of the same epoch's code rows (robust
+         *         standardization, Student's t from the pooled cross-section) has its code rows left out of the
+         *         epoch's re-solve, and the gross line-of-sight screen's emit edge marks the satellite at that epoch.
+         *         Needs network.raim_within_epoch.  Default false (byte-identical).
+         */
+        bool networkRaimPostfitCode() const { return network_raim_postfit_code_; }
+
+        /**
          * @brief σ̂0 above which an epoch is "so bad" that within-epoch adaptation fires
          *        (@c network.raim_sigma0_trigger; used only when @ref networkRaimWithinEpoch).
          *
@@ -10950,6 +10959,7 @@ namespace GnssProcessor {
         bool   network_raim_pool_data_rows_only_{false};     ///< The carried-phase RAIM pools (post-fit and within-epoch) admit the observation phase rows only, each to the pool of the ambiguity column its tag names; the carried-prior and SD-EWL rows are refused. Requires network_raim_ (loader disables it otherwise). Off = today's declared rule (byte-identical). QC knob: fingerprint-safe.
         bool   network_raim_prior_channel_{false};           ///< The carried-prior rows leave the RAIM pools (observation rows only, as network_raim_pool_data_rows_only_) and the post-fit pass tests each once, in the cell of its own column, with the T4 isolated-arc test; a flag answers its carry (the arc refloat, or the receiver code-bias reset). Requires network_raim_ and network_raim_attribution_ (loader disables it otherwise). Off = byte-identical. QC knob: fingerprint-safe.
         bool   network_raim_postfit_slip_{false}; ///< network.raim_postfit_slip (card PSF).
+        bool   network_raim_postfit_code_{false}; ///< network.raim_postfit_code (card PSF2, the G06 item).
         bool   network_raim_within_epoch_{false}; ///< Arm within-epoch adaptation (detect→drop-culprit→re-solve) when σ̂0 exceeds the trigger; off = emit the first solve (byte-identical).
         double network_raim_sigma0_trigger_{3.0}; ///< σ̂0 above which an epoch is "so bad" that within-epoch adaptation fires.
         double network_raim_withhold_sigma0_{0.0}; ///< Within-epoch escape-hatch ceiling (A4): if σ̂0 still exceeds this after the 5-pass adaptation, the epoch is withheld (reusing the observability-gate disposition) instead of emitted with a warning; 0 = off (emit anyway). Used only when @ref networkRaimWithinEpoch. Typically ~2× @ref networkRaimSigma0Trigger.

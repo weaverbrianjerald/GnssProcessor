@@ -70,7 +70,9 @@ CrossSectionTail crossSectionTail(const std::vector<double>& v, double p2_fit, d
         t.cold = true;
         t.nu = kCrossSectionColdNu;
     } else {
-        const double p2 = t.n >= kCrossSectionFitMin ? p2_fit : 0.05;
+        const std::size_t fit_min = std::max(kCrossSectionFitMin,
+                                             static_cast<std::size_t>(std::ceil(2.0 / std::max(p2_fit, 1e-9))));
+        const double p2 = t.n >= fit_min ? p2_fit : 0.05;
         const double med = quantileOf(f, 0.5);
         const double hi = quantileOf(f, 1.0 - p2);
         t.nu = med > 0.0 ? StudentT::nuFromQuantileRatio(hi / med, p2) : kCrossSectionColdNu;

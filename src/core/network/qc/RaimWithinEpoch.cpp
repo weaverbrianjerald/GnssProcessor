@@ -26,6 +26,7 @@
 #include "network/qc/Raim.hpp"           // RaimPoolAdmissionTally: the within-epoch pool's admission tally
 #include "network/qc/PostFitSlip.hpp"    // the post-fit slip flag (network.raim_postfit_slip)
 #include "network/qc/CrossSectionTest.hpp"   // kCrossSectionColdNu (the flag's run-end line)
+#include "network/qc/PostFitCode.hpp"    // the post-fit code test (network.raim_postfit_code)
 #include "network/ar/RingFix.hpp"        // NetworkRingFix (the post-fit flag reads which links are held)
 #include "network/solve/ChainChordTable.hpp"   // chainWavelengthM (the projection's wavelengths)
 #include "network/qc/Relevel.hpp"
@@ -141,6 +142,46 @@ static std::vector<PostFitSlipSample> psfSamples(NetworkRun& run, const NetworkE
             s.freed = relevel.free_ambs.count({static_cast<int>(i), StateKeys::makeAmbiguityKey(sat, c1)}) > 0
                    || relevel.free_ambs.count({static_cast<int>(i), StateKeys::makeAmbiguityKey(sat, c2)}) > 0;
             out.push_back(std::move(s));
+        }
+    }
+    return out;
+}
+
+// ---- The post-fit code test's rows (network.raim_postfit_code; network/qc/PostFitCode.hpp) ----
+/// Every code row's post-fit residual at the solve @p xs, with its signal, elevation and weight.
+static std::vector<PostFitCodeRow> pfcRows(NetworkRun& run, const NetworkEpoch& ep,
+                                           const std::vector<int>& est_index_of, const Eigen::VectorXd& xs) {
+    NetworkEstimator& est = run.engines.est;
+    const std::vector<StationAssembly>& asm_res = ep.assembly.asm_res;
+    const std::vector<std::vector<PppObservation>>& modeled = ep.pass_a.modeled;
+    const std::size_t n_sta = run.setup.stations.size();
+    std::vector<PostFitCodeRow> out;
+    for (std::size_t i = 0; i < n_sta && i < asm_res.size() && i < est_index_of.size(); ++i) {
+        if (est_index_of[i] < 0) continue;
+        const StationAssembly& R = asm_res[i];
+        if (!R.ok || R.A_s.cols() != xs.size() || R.y.size() == 0) continue;
+        Eigen::VectorXd x_r;
+        try { x_r = est.reconstructStation(static_cast<std::size_t>(est_index_of[i]), xs); }
+        catch (...) { continue; }
+        if (x_r.size() != R.A_r.cols()) continue;
+        const Eigen::VectorXd v = R.y - R.A_s * xs - R.A_r * x_r;
+        std::map<std::string, double> elev;
+        if (i < modeled.size())
+            for (const PppObservation& o : modeled[i]) elev[o.satellite] = o.elevation;
+        for (Eigen::Index row = 0; row < v.size(); ++row) {
+            const RowTag& tag = rowTagAt(R, row);
+            if (!isCodeObservationKind(tag.kind) || !tag.sat.valid() || !std::isfinite(v(row))) continue;
+            const std::string code = rowObservationCode(tag);
+            if (code.empty()) continue;
+            const auto el = elev.find(tag.sat.str());
+            PostFitCodeRow r;
+            r.sta = static_cast<int>(i);
+            r.sat = tag.sat.str();
+            r.signal = code;
+            r.elev_deg = el != elev.end() ? el->second : 0.0;
+            r.r_m = v(row);
+            r.w = (row < R.w.size()) ? R.w(row) : 1.0;
+            out.push_back(std::move(r));
         }
     }
     return out;
@@ -420,6 +461,17 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
                 continue;
             if (w_ci.size() == 0) w_ci = R.w;
             w_ci(row) *= kWeCiCodeWeightScale;
+        }
+        if (w_ci.size() > 0) wr = &w_ci;
+    }
+    // The post-fit code test's culprits: their code rows left out of this re-add (sigma x 1000), phase kept.
+    const auto cli = ws.we_culprits.code_los.find(static_cast<int>(i));
+    if (cli != ws.we_culprits.code_los.end() && !cli->second.empty()) {
+        for (Eigen::Index row = 0; row < R.w.size(); ++row) {
+            const RowTag& tag = rowTagAt(R, row);
+            if (!isCodeObservationKind(tag.kind) || !tag.sat.valid() || !cli->second.count(tag.sat.str())) continue;
+            if (w_ci.size() == 0) w_ci = R.w;
+            w_ci(row) *= 1.0e-6;
         }
         if (w_ci.size() > 0) wr = &w_ci;
     }
@@ -1413,6 +1465,66 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
             ++n_adapt;
             assess(x_s, sigma0, sat_eff, sta_eff, arc_eff);
         }
+        // --- The post-fit code test (network.raim_postfit_code; network/qc/PostFitCode.hpp) --------
+        // Detection (each line of sight's code rows against the same epoch's code rows, Student's t from the pooled
+        // cross-section), identification (the worst line of sight beyond the critical value), adaptation (its code
+        // rows left out, its phase kept, the epoch re-solved), repeated within the tier's re-solve budget.  Before the
+        // post-fit slip flag: a gross code row distorts the phase residuals the flag reads.
+        if (ctx.knobs.postfit_code && !we_restore_failed) {
+            PostFitCodeState& pcs = ctx.carry.postfit_code;
+            std::set<std::pair<int, std::string>> left;
+            std::vector<PostFitCodeRow> crows = pfcRows(run, ep, est_index_of, x_s);
+            for (int iter = n_adapt, pass = 0;; ++iter, ++pass) {
+                const PostFitCodeCross cs = postFitCodeCrossSection(pcs, crows, left, pass == 0);
+                if (pass == 0) {
+                    pcs.counters.tested += static_cast<long long>(cs.los.size());
+                    pcs.counters.screened += cs.screened;
+                    if (!cs.formed) ++pcs.counters.no_cross;
+                    if (cs.formed && cs.cold) ++pcs.counters.cold_epochs;
+                }
+                const auto pick = postFitCodeSelect(cs);
+                if (!pick) break;
+                if (iter >= max_adapt_eff) { ++pcs.counters.budget_left; break; }
+                const std::set<std::string>                landed_sats     = drop_sats;
+                const std::set<int>                        landed_stations = drop_stations;
+                const std::map<int, std::set<std::string>> landed_arcs     = drop_arcs;
+                const std::set<std::string>                landed_dw       = dw_code_sats;
+                const std::string                          landed_detail   = adapt_detail;
+                const std::map<int, std::set<std::string>> landed_code     = ws.we_culprits.code_los;
+                const std::size_t landed_ci_sta_excl = ctx.counters.we_ci_sta_excl;
+                const std::size_t landed_ci_sat_dw   = ctx.counters.we_ci_sat_dw;
+                ws.we_culprits.code_los[pick->sta].insert(pick->sat);
+                left.insert({pick->sta, pick->sat});
+                adapt_detail += fmt::format("{}pfc:{}/{}", adapt_detail.empty() ? "" : ",",
+                                            stations[pick->sta].name, pick->sat);
+                run.traces.emitEvent(se.time, "T2_postfit_code", "code_out", pick->sat, stations[pick->sta].name,
+                                     pick->v, cs.crit, "leave_out_code",
+                                     fmt::format("signal={};r={:+.3f};n={};nu={:.2f};cold={}", pick->signal,
+                                                 pick->r_m, cs.los.size(), cs.nu, cs.cold ? 1 : 0));
+                ++pcs.counters.left_out;
+                pcs.counters.max_v = std::max(pcs.counters.max_v, pick->v);
+                Eigen::VectorXd x_try;
+                we_adapt_attempted = true;
+                try { x_try = resolve_dropping(); }
+                catch (const std::exception& ex) {
+                    ws.we_culprits.code_los = landed_code;   // the undo re-solves without this culprit
+                    left.erase({pick->sta, pick->sat});
+                    weUndo(run, ep, datum, ws, est_index_of, dd_build, st, we, x_s, ex, iter,
+                           landed_sats, landed_stations, landed_arcs, landed_dw, landed_detail,
+                           landed_ci_sta_excl, landed_ci_sat_dw, sigma0, trig, adapt_detail,
+                           we_restore_failed, we_restore_what);
+                    break;
+                }
+                x_s = x_try;
+                ++n_adapt;
+                ++pcs.counters.rebuilds;
+                assess(x_s, sigma0, sat_eff, sta_eff, arc_eff);
+                crows = pfcRows(run, ep, est_index_of, x_s);
+            }
+            // The epoch's culprits, for the gross line-of-sight screen's emit edge (it marks their onset here).
+            for (const auto& [sta, sats] : ws.we_culprits.code_los)
+                for (const std::string& sat : sats) solve_ev.we_code_los.emplace_back(sta, sat);
+        }
         // --- The post-fit slip flag (network.raim_postfit_slip; network/qc/PostFitSlip.hpp) -------
         // A response class of its own after the sigma0 classes: detection (each link's post-fit step against the
         // same epoch's other links, Student's t from the cross-section), identification (the worst link beyond the
@@ -1774,6 +1886,19 @@ int networkWithinEpochRaimRunEnd(const NetworkRunEndView& v) {
             log->warn("Network (post-fit slip flag): network.raim_postfit_slip is armed and tested NOTHING (no link "
                       "with two phase bands and a step, or the within-epoch tier never ran): the flag is inert this "
                       "run (standing invariant 4).");
+    }
+
+    if (config_.networkRaimPostfitCode()) {
+        const PostFitCodeCounters& Q = ctx.carry.postfit_code.counters;
+        log->info("Network (post-fit code test): {} line-of-sight epoch(s) tested (Student's t from the epoch's code "
+                  "rows, alpha {:g} per row), {} row(s) already deweighted by the gross line-of-sight screen; {} "
+                  "epoch(s) without a cross-section, {} on the cold tail; {} line(s) of sight left out (largest v "
+                  "{:.1f}), {} rebuild(s), {} left beyond the critical value at the re-solve budget.",
+                  Q.tested, kPostFitCodeAlpha, Q.screened, Q.no_cross, Q.cold_epochs, Q.left_out, Q.max_v, Q.rebuilds,
+                  Q.budget_left);
+        if (Q.tested == 0)
+            log->warn("Network (post-fit code test): network.raim_postfit_code is armed and tested NOTHING "
+                      "(standing invariant 4).");
     }
 
     if (config_.networkRaimWeCodeIono()) {

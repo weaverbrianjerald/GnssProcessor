@@ -43,6 +43,7 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.oracle_pin", "oracle_pin", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix", "ring_fix", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.postfit_slip", "postfit_slip", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
+    {"carry.postfit_code", "postfit_code", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     // The members of the ring fix's state (network/ar/RingFix.hpp, NetworkRingFix), one row each: the pointer above
     // is reset at every run start, and what each member is between epochs is declared here.
     // Its settings, read from the configuration (and the audit and truth files) once at setup.
@@ -90,6 +91,8 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.ring_fix.window_monitor", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.sign_release", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.sign_min_frac", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.postfit_monitor", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.settle_test", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.tree_edge_mode", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.nn_guard_release", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     // Its memory, carried from epoch to epoch; not in the snapshot, so a resumed leg starts it empty (the run
@@ -107,6 +110,8 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.ring_fix.untied_last_move_s", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.nn_mon", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.window", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.postfit", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.settle", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.tree_edge", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.counters", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.cascade_counters", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},

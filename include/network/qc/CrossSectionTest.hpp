@@ -12,7 +12,8 @@
  * matches the cross-section's ratio of the (1 - p_fit) quantile of v to its median, and the critical value is
  * t(nu; 1 - alpha / 2) / t(nu; 0.75). The test exists from the first epoch with kCrossSectionMin values: below
  * kCrossSectionNuMin values nu is fixed at kCrossSectionColdNu (a gross-error test); from kCrossSectionNuMin it is
- * estimated on the 95 % point, and from kCrossSectionFitMin on the caller's fit point, never below
+ * estimated on the 95 % point, and from max(kCrossSectionFitMin, 2 / p_fit) on the caller's fit point (at least
+ * two values beyond it), never below
  * kCrossSectionColdNu: the tail estimate reads the upper tail, which a few bad values occupy (6 bad links in a
  * cross-section of 320 raise an unbounded critical value by half), so the floor caps what they can mask at the gross
  * test's critical value; on the 2026 reference runs it changes no flag on clean data.
