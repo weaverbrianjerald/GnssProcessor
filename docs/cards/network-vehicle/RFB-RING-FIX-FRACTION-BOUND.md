@@ -5,7 +5,7 @@
 - **id:** RFB
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-12-01. The ring fix refuses a chord whose ionosphere-free N1 lies more than 0.20
+- **summary:** Pre-registered 2026-12-01. The ring fix refuses a chord whose ionosphere-free N1 lies more than 0.20 Short set on the present base (2026-12-01 night, engine int1201j, 2 h): identity met; with the bound off the simulator stays at 0 wrong, but on day 146 the odds alone decide G04 at nine stations at a fraction of 0.27 to 0.35 cycle (4 to 5 of their stated sigma) and GUAM00GUM G09; proposed for a row: a fit test in the quantity's own scale (|frac| / sigma at a stated rate) in place of the fixed bound, not the bound off alone.
   cycle from its integer, under both gate rules and before the odds test, a frozen constant. A reading of the five E26
   days (`gates/fixed_thresholds_gps_2026-12-01/BINDING.md`, row 7) counts 61,567 chord link-epochs refused by it, of
   which 16,005 pass the odds gate alone. The bound becomes the key `network.ring_fix.max_frac_cyc` (default 0.20,
@@ -82,3 +82,29 @@ through the run gate:
 - Step 4: what the odds gate rests on once the bound is gone (the stated sigma and its scale 1.0, row 8 of the
   ranking), and whether the decisions it adds sit where the formal sigma is known to be optimistic (card HLA's report 0:
   2.6 to 3.4 times too small over 30 minutes where post-fit rows are time-correlated and the tie is weak).
+
+## 2026-12-01 (night): the short set on the present base (item H), and the form proposed for a row
+
+**Base and engine.** The 6 h runs of 2026-12-01 afternoon (`_rap_rfb_*`, engine `int1201f`) are on the old base and are not read. The short set was re-run on the GPS-only files as they run tonight (the detector repair, the Sun frame correction, the parsed-product cache), engine `gnss_processor_int1201j.exe`, 2 h, through the run gate at priority 2. Arms: `runs_gps/_rap_rfbid_j_{s,n146}_2h` (the bound written as 0.20), `_rap_rfbc_j_n146_2h` (day 146's control), `_rap_rfb2_{s,n146}_2h` (the bound off, 0.5), with `_rap_rdid_j_s_2h` as the simulator's control. Reader `runs_gps/_tools_gsr/rfbj_read.py`, output `out/rfbj_read.txt`.
+
+**Identity.** The bound written as 0.20 equals the files without it on both beds: RESULT IDENTICAL (products, every trace, the manifest and the logs).
+
+**The bound off, simulator (2 h).** 0 wrong held link-epochs and 0 wrong decisions in both runs (44,465 right against 43,270). Decisions 462 against 457, of which 20 at a fraction of 0.20 to 0.30; held share in hour 2 80.4 against 78.5 %. Two decisions exist only with the bound off and lie above 0.20: S56000SIM G13 (fraction 0.211, sigma 0.136) and S22000SIM G15 (0.220, 0.128), at 1.55 and 1.72 of their stated sigma, both right.
+
+**The bound off, day 146 (2 h).**
+- Decisions 437 against 409: 20 at a fraction of 0.20 to 0.30 and 7 above 0.30.
+- Releases by the sign or the monitor: 6 against 4. Held share in hour 2: 80.2 against 77.5 %.
+- Twelve decisions exist only with the bound off and lie above 0.20. Two sit at 1.6 of their stated sigma (HKSL00HKG G01, BOR100POL G06). One sits at 2.3 (SEYG00SYC G22).
+- The other nine form one event. **G04 at nine stations in nine minutes** (01:41 to 01:50: DARW00AUS, KOKV00USA, MAJU00MHL, GAMB00PYF, PARK00AUS, SOLO00SLB, WARK00NZL, MAC100AUS, with GUAM00GUM G09 at 01:49) is decided at a fraction of 0.27 to 0.35 cycle, all of one sign, with a stated sigma of 0.059 to 0.081. That is 4.1 to 4.9 of its own sigma.
+- **Why the odds pass them.** The log odds are 23 to 63, because the odds compare the nearest integer with the next one (0.65 to 0.73 cycle away). They do not test whether the nearest integer fits.
+- **What this event is.** A common fraction of 0.3 cycle on one satellite at every station is a satellite-level offset (a frame or bias step of G04 at that time), not nine independent near-integers.
+- GUAM00GUM G09 is the link that cards HLA2 and HLA3 found contradicted.
+
+**What the odds gate rests on once the bound is gone (step 4).** Only on the stated sigma and its scale 1.0. Where the sigma is large (0.12 to 0.14 cycle, the simulator's and day 146's ordinary decisions) the added decisions sit at 1.5 to 2.3 sigma and look sound. Where the sigma is small (0.06 to 0.08) a decision 4 to 5 sigma from its integer passes the odds. The added day-146 decisions above 0.30 all sit where the formal sigma is small and the fit is poor; card HLA found the formal sigma optimistic in exactly the time-correlated, weakly tied rows.
+
+**The form proposed for a row.**
+- **Proposal.** Replace the fixed bound by a fit test in the quantity's own scale, next to the odds: refuse a chord whose distance to its nearest integer, |frac_if| / (sigma_scale x sigma_if), exceeds the two-sided normal quantile at a stated false-refusal rate. At 1e-3 that is 3.29; it is a stated rate, not a value learned from past days.
+- **What it removes and keeps on these runs.** It removes the G04 event and GUAM00GUM G09 (4.1 to 4.9). It keeps the simulator's two added decisions (1.55, 1.72) and the three ordinary day-146 additions (1.6 to 2.3).
+- **The risk it does not remove.** The optimistic sigma of time-correlated rows makes the test too permissive, not too strict. The same-epoch satellite-common test (one satellite decided at many stations with one common fraction) is the stronger guard for the G04 kind of event. It would be a second key.
+- **Not proposed: the bound off alone.** On day 146 it adds the G04 event.
+- **What the row would need.** It waits for the managing session's word. It would be the five days and the 85 starts on the present reference, with bars B1 to B7 re-based to `_rap_sfc_*` and `agu3_rsfcx`.
