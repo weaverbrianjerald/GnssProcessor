@@ -50,6 +50,38 @@ TEST(ThirdSignal, RemovingBandFiveKeepsThePrimaryPairAndTheRawCarrier) {
     EXPECT_EQ(obs.raw_observed.count("L5Q"), 1u);   // the slip detectors still see the carrier
 }
 
+TEST(ThirdSignal, ErasingOnePhaseKeepsItsCodeAndTheRawCarrier) {
+    PppObservation obs;
+    for (const char* code : { "C5Q", "L5Q" }) {
+        obs.observed[code] = 1.0; obs.modeled[code] = 1.0; obs.variances[code] = 1.0; obs.raw_observed[code] = 1.0;
+    }
+    EXPECT_TRUE(eraseObservable(obs, "L5Q"));
+    EXPECT_EQ(obs.modeled.count("L5Q"), 0u);
+    EXPECT_EQ(obs.modeled.count("C5Q"), 1u);
+    EXPECT_EQ(obs.raw_observed.count("L5Q"), 1u);
+    EXPECT_FALSE(eraseObservable(obs, "L5Q"));
+}
+
+TEST(ThirdSignal, OnlyAThirdCarrierBiasMarkedNotIntegerMakesASatelliteUnsettled) {
+    std::vector<PppObservation> obs(3);
+    const char* sats[3] = { "G08", "G01", "G05" };
+    for (int k = 0; k < 3; ++k) {
+        obs[k].satellite = sats[k];
+        obs[k].system = System::GPS;
+        for (const char* code : { "L1C", "L2W", "L5Q" }) obs[k].modeled[code] = 1.0;
+    }
+    // G08: L5Q not integer (unsettled); G01: L5Q integer; G05: no L5Q record; G01's L2W not integer is not a third signal.
+    const auto flag = [](const std::string& sat, const std::string& code) -> std::optional<bool> {
+        if (code == "L5Q" && sat == "G08") return false;
+        if (code == "L5Q" && sat == "G01") return true;
+        if (code == "L2W" && sat == "G01") return false;
+        if (code == "L5Q") return std::nullopt;
+        return true;
+    };
+    const auto out = unsettledThirdSignalSatellites(obs, kPrimary, flag);
+    EXPECT_EQ(out, (std::set<std::string>{ "G08" }));
+}
+
 TEST(ThirdSignal, AnL1L2L5PairSplitsOnItsPrimaryPairWithTheTable) {
     const std::vector<PairSignal> sig{ { "L1C", 1575.42e6 }, { "L2W", 1227.60e6 }, { "L5Q", 1176.45e6 } };
     const PrimaryExtraSplit with = splitPrimaryAndExtra("GPS", sig, kPrimary);

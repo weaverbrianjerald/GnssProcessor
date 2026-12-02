@@ -40,4 +40,28 @@ int eraseBandObservables(PppObservation& obs, char band) {
     return removed;
 }
 
+bool eraseObservable(PppObservation& obs, const std::string& code) {
+    const bool had = obs.modeled.erase(code) > 0;
+    obs.observed.erase(code);
+    obs.variances.erase(code);
+    obs.zenith_variances.erase(code);
+    obs.lli_flags.erase(code);
+    return had;
+}
+
+std::set<std::string> unsettledThirdSignalSatellites(
+    const std::vector<PppObservation>& observations, const std::map<std::string, std::string>& primary_bands,
+    const std::function<std::optional<bool>(const std::string&, const std::string&)>& integer_flag) {
+    std::set<std::string> out;
+    for (const auto& obs : observations)
+        for (const auto& kv : obs.modeled) {
+            const std::string& code = kv.first;
+            if (code.size() < 2 || code[0] != 'L' || isIonoFreePairLabel(code)) continue;
+            if (!isThirdSignal(code, systemName(obs.system), primary_bands)) continue;
+            const auto flag = integer_flag(obs.satellite, code);
+            if (flag.has_value() && !*flag) out.insert(obs.satellite);
+        }
+    return out;
+}
+
 } // namespace GnssProcessor

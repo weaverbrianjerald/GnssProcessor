@@ -2241,6 +2241,12 @@ namespace GnssProcessor {
         if (ar_ewl_decided_first_)
             log->info("AR: the extra-wide lane is decided before the wide lane (fit, odds ln 1e6, settle, common "
                       "fraction) and held on its own (ewl_decided_first)");
+        ar_band5_unsettled_response_ = jval<bool>(json, "estimation.ambiguity_resolution.band5_unsettled_response",
+                                                  "ar_band5_unsettled_response", false);
+        if (ar_band5_unsettled_response_)
+            log->info("AR: a satellite whose third-signal phase bias is unsettled (signal_integer 0) has its "
+                      "third-signal phase left out of the update (its code kept), no extra-wide-lane decision and "
+                      "its hold released (band5_unsettled_response)");
         receiver_code_bias_stand_in_ = jval<bool>(json, "estimation.receiver_code_bias_stand_in",
                                                   "receiver_code_bias_stand_in", false);
         if (receiver_code_bias_stand_in_)

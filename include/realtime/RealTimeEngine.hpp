@@ -1787,6 +1787,10 @@ private:
     /// Third-carrier observables removed for a missing phase-bias record (processing.ssr_drop_unrecorded_third_signal),
     /// and the satellite-epochs they belonged to; run-end telemetry only.
     long long third_signal_removed_{ 0 };
+    /// Satellites whose third-signal phase is left out for an unsettled bias (band5_unsettled_response): the previous
+    /// epoch's set (run state, for the edges) and the counters of the run-end line.
+    std::set<std::string> band5_unsettled_prev_;
+    long long band5_unsettled_sat_epochs_{ 0 }, band5_unsettled_entered_{ 0 }, band5_unsettled_left_{ 0 };
     long long third_signal_sat_epochs_{ 0 };
     /// The code-bias gap response: open gaps and re-validation windows live across epochs on
     /// purpose; not part of the RT snapshot (a restored consumer starts with none open).

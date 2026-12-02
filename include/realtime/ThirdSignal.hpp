@@ -12,9 +12,12 @@
 
 #include "common/PppObservation.hpp"
 
+#include <functional>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace GnssProcessor {
 
@@ -44,5 +47,30 @@ bool isThirdSignal(const std::string& signal, const std::string& system_name,
  * @return The number of observables removed from @c observed.
  */
 int eraseBandObservables(PppObservation& obs, char band);
+
+/**
+ * @brief Remove one observable from a modelled observation (@c observed, @c modeled, @c variances,
+ *        @c zenith_variances, @c lli_flags); @c raw_observed keeps it for the slip detectors.
+ * @param obs   The modelled observation.
+ * @param code  The observable ("L5Q").
+ * @return True when it was in @c modeled.
+ */
+bool eraseObservable(PppObservation& obs, const std::string& code);
+
+/**
+ * @brief The satellites whose third-carrier phase bias the product marks unsettled.
+ *
+ * A satellite is listed when one of its modelled third-carrier phase signals has a phase-bias record whose integer flag
+ * is false (the network's @c signal_integer = 0).  A signal without a record is not listed here (the out-of-date rule
+ * and @c processing.ssr_drop_unrecorded_third_signal handle it).
+ *
+ * @param observations   The epoch's modelled observations.
+ * @param primary_bands  Constellation name to its two primary band digits.
+ * @param integer_flag   For (satellite, signal): the record's integer flag, or std::nullopt without a record.
+ * @return The satellites.
+ */
+std::set<std::string> unsettledThirdSignalSatellites(
+    const std::vector<PppObservation>& observations, const std::map<std::string, std::string>& primary_bands,
+    const std::function<std::optional<bool>(const std::string&, const std::string&)>& integer_flag);
 
 } // namespace GnssProcessor

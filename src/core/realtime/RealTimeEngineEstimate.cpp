@@ -16,6 +16,7 @@
 #include "app/EpochUpdateSupport.hpp"
 #include "math/TimeUtils.hpp"
 #include "products/SsrCorrectionStore.hpp"
+#include "realtime/ThirdSignal.hpp"           // unsettledThirdSignalSatellites
 #include "common/Constants.hpp"         // SPEED_OF_LIGHT
 #include "common/PppUtils.hpp"          // carrier wavelengths
 #include "filter/StateKeySchema.hpp"    // makeAmbiguityKey
@@ -446,6 +447,17 @@ void RealTimeEngine::resolveAmbiguities(RtEpochContext& ctx) {
             for (const auto& [k, q] : mw_slip_detector_->getResolvedWlQuality())
                 wl_quality[k] = WlArcQuality{ q.sigma_mean_cycles, q.count, q.exact };
         }
+        if (config_.getArBand5UnsettledResponse()) {
+            // The satellites whose third-signal phase bias the product marks unsettled (signal_integer 0).
+            const SsrCorrectionStore& ssr = ssrStore();
+            ambiguity_resolver_->setUnsettledThirdSignal(unsettledThirdSignalSatellites(
+                modeled_obs, config_.getArPrimaryBands(),
+                [&ssr](const std::string& sat, const std::string& code) -> std::optional<bool> {
+                    const auto pb = ssr.getPhaseBias(sat, code);
+                    if (!pb) return std::nullopt;
+                    return pb->signal_integer;
+                }));
+        }
         auto ar_result = ambiguity_resolver_->resolve(*state_manager_, modeled_obs, wl_ambs, wl_fracs, wl_quality);
         last_ar_ran_ = true;
         last_ar_result_ = ar_result;   // recorded even when not accepted (carries num_candidates)
@@ -506,6 +518,11 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, ambiguity_resolver_->ewlFirstRunEndLine());
     if (config_.getArThirdSignalFloat() && !config_.getArExtraSignals())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, ambiguity_resolver_->extraSignalsRunEndLine());
+    if (config_.getArBand5UnsettledResponse())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info(
+            "[{}] Unsettled third-signal phase: left out on {} satellite-epochs; {} entries, {} returns "
+            "(band5_unsettled_response)", tag, band5_unsettled_sat_epochs_, band5_unsettled_entered_,
+            band5_unsettled_left_);
     if (config_.ssrDropUnrecordedThirdSignal())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info(
             "[{}] Third-signal rule: {} observables removed for a missing phase-bias record, on {} satellite-epochs "

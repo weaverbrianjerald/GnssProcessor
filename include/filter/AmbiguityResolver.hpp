@@ -436,6 +436,19 @@ struct AmbiguityResolverConfig {
      */
     bool   ewl_decided_first{ false };
     /**
+     * @brief The response to a third-signal phase bias the product marks unsettled
+     *        (@c estimation.ambiguity_resolution.band5_unsettled_response).
+     *
+     * The mark is the phase-bias record's integer flag (the network's @c signal_integer = 0, the same flag card
+     * SMK reads as settled).  While a satellite's third-signal bias is unsettled: the engine leaves its third-signal
+     * phase out of the update (its code kept; a float bias whose counter steps every epoch would otherwise reset that
+     * ambiguity every epoch), and with @ref ewl_decided_first its extra-wide lanes are not decided and a hold on them
+     * is released (counted "unsettled").  When the flag returns the phase re-enters with a fresh ambiguity and the
+     * lane through the decision with a fresh run (the settle test's one-call wait).  The engine hands the set over
+     * each epoch (@ref setUnsettledThirdSignal).  Off (default): byte-identical.
+     */
+    bool   band5_unsettled_response{ false };
+    /**
      * @brief Per constellation, the two RINEX band digits of the primary signals.
      *
      * Key: constellation name as @c systemName spells it ("GPS", "Galileo", "BeiDou").
@@ -1100,6 +1113,13 @@ public:
     bool ewlFirstActive() const { return extraSignalsActive() && config_.ewl_decided_first; }
 
     /**
+     * @brief The satellites whose third-signal phase bias the product marks unsettled this epoch
+     *        (@ref AmbiguityResolverConfig::band5_unsettled_response); replaced each epoch by the engine.
+     * @param sats Satellite IDs.
+     */
+    void setUnsettledThirdSignal(std::set<std::string> sats) { unsettled_third_ = std::move(sats); }
+
+    /**
      * @brief The run-end line of the extra-wide lane decided first: calls, admissions, held rows, refusals by test
      *        and releases by edge.
      * @return One line; written only when @ref ewlFirstActive.
@@ -1510,6 +1530,8 @@ private:
     };
     /// Held extra-wide lanes by "sat_i|sat_ref|sig_lo|sig_x" (ewl_decided_first only).
     std::map<std::string, EwlHold> ewl_holds_;
+    /// Satellites whose third-signal phase bias is unsettled this epoch (band5_unsettled_response; set by the engine).
+    std::set<std::string> unsettled_third_;
     /// The extra-wide lanes' runs for the settle test, keyed as the holds (ewl_decided_first only).
     std::map<std::string, std::deque<PairRunSample>> ewl_runs_;
     long long ewl_run_call_{ 0 };     ///< Calls of the extra-wide-lane step (ewl_decided_first only).

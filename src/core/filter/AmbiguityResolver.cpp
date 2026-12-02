@@ -2116,13 +2116,18 @@ bool AmbiguityResolver::decideExtraWideLanesFirst_(const std::vector<DdPair>& pa
         }
     }
 
-    // Release edges of the held lanes: absent, lost (re-initialized state), contradicted.
+    // Release edges of the held lanes: unsettled bias, absent, lost (re-initialized state), contradicted.
+    const bool unsettled_rule = config_.band5_unsettled_response;
+    const auto unsettled = [&](const std::string& a, const std::string& b) {
+        return unsettled_rule && (unsettled_third_.count(a) || unsettled_third_.count(b));
+    };
     std::map<std::string, const Row*> by_key;
     for (const Row& r : rows) by_key[r.key] = &r;
     for (auto it = ewl_holds_.begin(); it != ewl_holds_.end();) {
         const auto f = by_key.find(it->first);
         const char* why = nullptr;
-        if (f == by_key.end()) { why = "absent"; ++ewl_counters_.released_absent; }
+        if (unsettled(it->second.sat_i, it->second.sat_ref)) { why = "unsettled"; ++ewl_counters_.released_unsettled; }
+        else if (f == by_key.end()) { why = "absent"; ++ewl_counters_.released_absent; }
         else if (!(f->second->sigma <= 0.25)) { why = "lost"; ++ewl_counters_.released_lost; }
         else if (std::abs(f->second->e - static_cast<double>(it->second.ewl)) > config_.hold_release_cyc) {
             why = "contradicted";
@@ -2140,7 +2145,7 @@ bool AmbiguityResolver::decideExtraWideLanesFirst_(const std::vector<DdPair>& pa
     // One call of the lanes not yet held.
     std::vector<const Row*> call;
     for (const Row& r : rows)
-        if (!ewl_holds_.count(r.key)) call.push_back(&r);
+        if (!ewl_holds_.count(r.key) && !unsettled(r.sat_i, r.sat_ref)) call.push_back(&r);
     const long long call_no = ++ewl_run_call_;
     std::vector<double> e, sigma, e0, q0;
     std::vector<bool> has_run;

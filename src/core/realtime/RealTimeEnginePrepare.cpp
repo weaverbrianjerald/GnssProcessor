@@ -113,6 +113,42 @@ void RealTimeEngine::dropUnrecorded(RtEpochContext& ctx) {
             for (const char band : lacking) third_signal_removed_ += eraseBandObservables(obs, band);
         }
     }
+    // An unsettled third-signal phase bias (signal_integer 0): its phase leaves the update, its code stays; an event at
+    // both edges (the satellite enters the set, and leaves it to re-enter with a fresh ambiguity).
+    if (config_.getArBand5UnsettledResponse()) {
+        const SsrCorrectionStore& ustore = ssrStore();
+        const auto unsettled = unsettledThirdSignalSatellites(
+            ctx.modeled_obs, config_.getArPrimaryBands(),
+            [&ustore](const std::string& sat, const std::string& code) -> std::optional<bool> {
+                const auto pb = ustore.getPhaseBias(sat, code);
+                if (!pb) return std::nullopt;
+                return pb->signal_integer;
+            });
+        auto ulog = log_manager_.getLogger("rt_engine");
+        for (auto& obs : ctx.modeled_obs) {
+            if (!unsettled.count(obs.satellite)) continue;
+            std::vector<std::string> codes;
+            for (const auto& kv : obs.modeled)
+                if (kv.first.size() >= 2 && kv.first[0] == 'L' && !isIonoFreePairLabel(kv.first)
+                    && isThirdSignal(kv.first, systemName(obs.system), config_.getArPrimaryBands()))
+                    codes.push_back(kv.first);
+            for (const auto& c : codes) eraseObservable(obs, c);
+            ++band5_unsettled_sat_epochs_;
+        }
+        for (const auto& s : unsettled)
+            if (!band5_unsettled_prev_.count(s)) {
+                ++band5_unsettled_entered_;
+                ulog->info("{}Third-signal phase of {} left out: its phase bias is unsettled (band5_unsettled_response)",
+                           ctx.epoch_prefix, s);
+            }
+        for (const auto& s : band5_unsettled_prev_)
+            if (!unsettled.count(s)) {
+                ++band5_unsettled_left_;
+                ulog->info("{}Third-signal phase of {} re-enters with a fresh ambiguity: its phase bias is settled",
+                           ctx.epoch_prefix, s);
+            }
+        band5_unsettled_prev_ = unsettled;
+    }
     const bool phase_rule = config_.ssrDropUnrecordedPhaseBias();
     if (!config_.ssrDropUnrecorded() && !phase_rule) return;
     auto log = log_manager_.getLogger("rt_engine");
