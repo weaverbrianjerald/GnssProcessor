@@ -25,6 +25,7 @@
 #include "network/qc/PrefitCensus.hpp"   // networkPrefitSigma0, the census-fed H σ̂₀ (H-rider)
 #include "network/qc/Raim.hpp"           // RaimPoolAdmissionTally: the within-epoch pool's admission tally
 #include "network/qc/PostFitSlip.hpp"    // the post-fit slip flag (network.raim_postfit_slip)
+#include "network/qc/CrossSectionTest.hpp"   // kCrossSectionColdNu (the flag's run-end line)
 #include "network/ar/RingFix.hpp"        // NetworkRingFix, ringFixUnholdLink (the flag's same-epoch hold release)
 #include "network/solve/ChainChordTable.hpp"   // chainWavelengthM (the projection's wavelengths)
 #include "network/qc/Relevel.hpp"
@@ -1413,27 +1414,37 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
             assess(x_s, sigma0, sat_eff, sta_eff, arc_eff);
         }
         // --- The post-fit slip flag (network.raim_postfit_slip; network/qc/PostFitSlip.hpp) -------
-        // A response class of its own after the sigma0 classes, in the order of the user's post-fit
-        // screen: select the gate link (the worst step beyond the epoch's frozen bar), dispatch it (its
-        // ambiguities re-floated at its station, every band), rebuild (re-solve), until no link flags or the
-        // tier's re-solve budget is spent.
+        // A response class of its own after the sigma0 classes: detection (each link's post-fit step against the
+        // same epoch's other links, Student's t from the cross-section), identification (the worst link beyond the
+        // critical value), adaptation (its ambiguities re-floated at its station, its hold released, the epoch
+        // re-solved), repeated until no link flags or the tier's re-solve budget is spent.
         if (ctx.knobs.postfit_slip && !we_restore_failed) {
             PostFitSlipState& pfs = ctx.carry.postfit_slip;
             const double t_s = static_cast<double>(se.time.week) * 604800.0 + se.time.tow;
-            const PostFitSlipBar bar = postFitSlipBar(pfs.pool_z, kPostFitSlipAlpha);
-            if (!bar.formed) ++pfs.counters.no_bar;
-            if (bar.formed && !bar.empirical) ++pfs.counters.normal_epochs;
-            if (bar.empirical && !pfs.empirical_live) {   // the cold start's normal bar gives way to the empirical one
-                pfs.empirical_live = true;
-                ++pfs.counters.bar_switches;
-                run.traces.emitEvent(se.time, "T2_postfit_slip", "bar_switch", "", "", bar.z_bar, kPostFitSlipNormalZ,
-                                     "empirical", fmt::format("pool={}", bar.pool_n));
-            }
-            std::map<std::pair<int, int>, double> scales;   // frozen for the epoch's passes
             std::set<std::pair<int, std::string>> dispatched;
             std::vector<PostFitSlipSample> samples = psfSamples(run, ep, est_index_of, x_s);
-            for (int iter = n_adapt;; ++iter) {
-                const auto pick = postFitSlipSelectGateLink(pfs, samples, bar, scales, dispatched, t_s);
+            for (int iter = n_adapt, pass = 0;; ++iter, ++pass) {
+                const PostFitSlipCross cs = postFitSlipCrossSection(pfs, samples, dispatched, t_s);
+                if (pass == 0) {   // the epoch's census, its tail and its named cases, once
+                    pfs.counters.tested += static_cast<long long>(cs.rows.size());
+                    if (!cs.formed) ++pfs.counters.no_cross;
+                    if (cs.formed && cs.cold) ++pfs.counters.cold_epochs;
+                    if (cs.formed && t_s >= pfs.next_course_s) {
+                        pfs.course.emplace_back(t_s, cs.rows.size(), cs.nu, cs.crit);
+                        pfs.next_course_s = t_s + 3600.0;
+                    }
+                    for (const auto& [sta, v] : cs.station_v) {
+                        ++pfs.counters.station_events;
+                        run.traces.emitEvent(se.time, "T2_postfit_slip", "station_wide", "", stations[sta].name, v,
+                                             0.0, "named", "the station's links not flagged one by one");
+                    }
+                    for (const auto& [sat, v] : cs.sat_v) {
+                        ++pfs.counters.sat_events;
+                        run.traces.emitEvent(se.time, "T2_postfit_slip", "sat_wide", sat, "", v, 0.0, "named",
+                                             "the satellite's links not flagged one by one");
+                    }
+                }
+                const auto pick = postFitSlipSelect(cs);
                 if (!pick) break;
                 if (iter >= max_adapt_eff) { ++pfs.counters.budget_left; break; }
                 const std::set<std::string>                landed_sats     = drop_sats;
@@ -1457,16 +1468,15 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
                             ++holds_released;
                         }
                 pfs.counters.holds_released += holds_released;
-                if (!bar.empirical) ++pfs.counters.normal_flags;
                 adapt_detail += fmt::format("{}psf:{}/{}", adapt_detail.empty() ? "" : ",",
                                             stations[pick->sta].name, pick->sat);
                 run.traces.emitEvent(se.time, "T2_postfit_slip", "phase_reset", pick->sat, stations[pick->sta].name,
-                                     pick->z, bar.z_bar, "refloat",
-                                     fmt::format("dp={:+.4f};scale={:.4f};band={};pool={};bar={};holds_released={}",
-                                                 pick->dp_m, pick->scale_m, pick->band, bar.pool_n,
-                                                 bar.empirical ? "empirical" : "normal", holds_released));
+                                     pick->v, cs.crit, "refloat",
+                                     fmt::format("dp={:+.4f};band={};n={};nu={:.2f};cold={};holds_released={}",
+                                                 pick->dp_m, pick->band, cs.rows.size(), cs.nu, cs.cold ? 1 : 0,
+                                                 holds_released));
                 ++pfs.counters.flagged;
-                pfs.counters.max_z = std::max(pfs.counters.max_z, pick->z);
+                pfs.counters.max_v = std::max(pfs.counters.max_v, pick->v);
                 Eigen::VectorXd x_try;
                 we_adapt_attempted = true;
                 try { x_try = resolve_dropping(); }
@@ -1483,9 +1493,7 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
                 assess(x_s, sigma0, sat_eff, sta_eff, arc_eff);
                 samples = psfSamples(run, ep, est_index_of, x_s);
             }
-            for (const auto& [sta, sat] : postFitSlipCommit(pfs, samples, scales, dispatched, t_s, kPostFitSlipAlpha))
-                run.traces.emitEvent(se.time, "T2_postfit_slip", "recoupled", sat, stations[sta].name, 0.0, 0.0,
-                                     "pooled", "episode ended");
+            postFitSlipCommit(pfs, samples, t_s);
         }
         weSettle(run, ep, ws, st, we, handoff, x_s, we_clk_first, sigma0, sigma0_first, trig, adapt_detail,
                  we_restore_failed, solve_ev);
@@ -1749,20 +1757,23 @@ int networkWithinEpochRaimRunEnd(const NetworkRunEndView& v) {
     const std::shared_ptr<spdlog::logger>& log = v.log;
 
     if (config_.networkRaimPostfitSlip()) {
-        const PostFitSlipCounters& P = ctx.carry.postfit_slip.counters;
-        log->info("Network (post-fit slip flag): {} link-epoch(s) with a projection, {} tested (alpha {:g}); "
-                  "{} without a step, {} without a station-band scale, {} freed by a detector, {} epoch(s) without a "
-                  "bar; {} phase reset(s) (largest z {:.1f}), {} rebuild(s), {} left above the bar at the re-solve "
-                  "budget; {} link(s) back in the pools after their episode; {} epoch(s) on the normal-theory bar "
-                  "(z {:.3f}) with {} reset(s), {} switch(es) to the empirical bar; {} hold(s) released in the "
-                  "same epoch.",
-                  P.samples, P.tested, kPostFitSlipAlpha, P.no_step, P.no_scale, P.freed_skip, P.no_bar, P.flagged,
-                  P.max_z, P.rebuilds, P.budget_left, P.recoupled, P.normal_epochs, kPostFitSlipNormalZ,
-                  P.normal_flags, P.bar_switches, P.holds_released);
+        const PostFitSlipState& PS = ctx.carry.postfit_slip;
+        const PostFitSlipCounters& P = PS.counters;
+        std::string course;
+        for (const auto& [t, n, nu, crit] : PS.course)
+            course += fmt::format("{}{} links nu {:.1f} crit {:.1f}", course.empty() ? "" : ", ", n, nu, crit);
+        log->info("Network (post-fit slip flag): {} link-epoch(s) with a projection, {} tested (Student's t from the "
+                  "epoch's cross-section, alpha {:g}); {} without a step, {} freed by a detector; {} epoch(s) without "
+                  "a cross-section, {} on the cold tail (nu {:g}); {} phase reset(s) (largest v {:.1f} MAD), {} "
+                  "rebuild(s), {} left beyond the critical value at the re-solve budget; {} hold(s) released in the "
+                  "same epoch; named cases: {} station-wide, {} satellite-wide; the tail by hour: {}.",
+                  P.samples, P.tested, kPostFitSlipAlpha, P.no_step, P.freed_skip, P.no_cross, P.cold_epochs,
+                  kCrossSectionColdNu, P.flagged, P.max_v, P.rebuilds, P.budget_left, P.holds_released,
+                  P.station_events, P.sat_events, course.empty() ? "none" : course);
         if (P.tested == 0)
-            log->warn("Network (post-fit slip flag): network.raim_postfit_slip is armed and tested NOTHING (no warm "
-                      "link with two phase bands, or the within-epoch tier never ran): the flag is inert this run "
-                      "(standing invariant 4).");
+            log->warn("Network (post-fit slip flag): network.raim_postfit_slip is armed and tested NOTHING (no link "
+                      "with two phase bands and a step, or the within-epoch tier never ran): the flag is inert this "
+                      "run (standing invariant 4).");
     }
 
     if (config_.networkRaimWeCodeIono()) {

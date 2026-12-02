@@ -12,7 +12,10 @@
  * matches the cross-section's ratio of the (1 - p_fit) quantile of v to its median, and the critical value is
  * t(nu; 1 - alpha / 2) / t(nu; 0.75). The test exists from the first epoch with kCrossSectionMin values: below
  * kCrossSectionNuMin values nu is fixed at kCrossSectionColdNu (a gross-error test); from kCrossSectionNuMin it is
- * estimated on the 95 % point, and from kCrossSectionFitMin on the caller's fit point.
+ * estimated on the 95 % point, and from kCrossSectionFitMin on the caller's fit point, never below
+ * kCrossSectionColdNu: the tail estimate reads the upper tail, which a few bad values occupy (6 bad links in a
+ * cross-section of 320 raise an unbounded critical value by half), so the floor caps what they can mask at the gross
+ * test's critical value; on the 2026 reference runs it changes no flag on clean data.
  */
 
 #include <cstddef>
@@ -26,7 +29,8 @@ inline constexpr std::size_t kCrossSectionMin = 8;
 inline constexpr std::size_t kCrossSectionNuMin = 100;
 /// Values a cross-section needs to estimate its degrees of freedom on the caller's fit point.
 inline constexpr std::size_t kCrossSectionFitMin = 200;
-/// The degrees of freedom of a small cross-section (a gross-error test: critical 36.6 MAD at alpha 1e-4).
+/// The degrees of freedom of a small cross-section (a gross-error test: critical 36.6 MAD at alpha 1e-4), and the
+/// floor of the estimated ones (the heaviest t with a finite variance).
 inline constexpr double kCrossSectionColdNu = 3.0;
 
 /// The tail of one cross-section: its degrees of freedom and the critical value over its MAD.

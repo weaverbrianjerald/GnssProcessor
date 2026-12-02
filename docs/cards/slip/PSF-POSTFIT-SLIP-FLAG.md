@@ -595,3 +595,96 @@ holds on the measured tail; the fixed rule's 30 mm is about 17 MAD whatever the 
 **Run-end telemetry (day 145):** 199,686 held link-epochs; tested 199,679 (single epoch) and 191,173 (level); 1,764
 under the fixed rule before the first usable cross-section and in cold epochs (46 epochs at nu 3); trips by the t test
 0 (single epoch) and 1 (level), by the fallback 0.
+
+
+## 2026-12-01 (night, later): E1, the four links of day 145 and masking (`cs_replay9.py`, `cs_replay10.py`)
+
+**The four links the fixed rule released on day 145 and E1 did not.** All four are on setting satellites in the last
+minutes of their arcs:
+
+| link | the fixed rule's release (control) | its elevation | the arc ends | under E1 |
+|---|---|---|---|---|
+| LMMF00MTQ G13 | 01:43:00 | 21.3 deg, setting | 01:59:30 at 15.2 deg (16.5 min later) | held to the arc's end |
+| KIT300UZB G24 | 03:36:00 | the arc's last epoch, 18.6 deg | 03:35:30 | the same: the arc ends |
+| SGOC00LKA G22 | 04:01:00 | 22.3 deg, setting | 04:20:00 at 15.2 deg (19 min later) | released by the sign at 04:16:30 |
+| GUAM00GUM G09 | 05:11:00 | 27.2 deg, setting | 05:41:30 at 15.0 deg (30.5 min later) | held to the arc's end |
+
+None was decided again in either run. Day 145 has no truth, so whether they were wrong is not known. The fixed rule's
+releases on this day are low-elevation residual growth at the end of setting arcs (30 to 50 mm). The integration
+session's row reads their contradicted minutes under E1.
+
+**Masking.** The degrees of freedom come from the same cross-section, so bad links in it make the tail heavier and
+raise the critical value for every link. Replayed by adding k bad links (12 or 25 MAD) to 120 real held cross-sections
+of day 145 (median size 320 links): with the estimator as built (95 % point over the median, no floor), **6 bad links
+(2 %) raise the critical value by half** (54.7 to 109.6 MAD in the all-band units of this reading), 10 more than
+quadruple it, and from 15 the tail is read as Cauchy-like.
+
+Leaving out the largest values does not help:
+- trimming the top 1 % before the fit: also 6;
+- leaving out values beyond the t(3) gross bound: also 6 (bad links at 12 to 25 MAD sit under it);
+- fitting on the 90 % point: also 6, and it raises the clean rate (3.5e-4 against 2.3e-4 on day 145).
+
+The breakdown of a tail estimate is set by the share of values beyond its fit point (5 % at q95), and the heavy tail's
+quantile ratio is steep there. **The response: a floor nu >= 3 on the estimate** (the cold test's value, the heaviest t
+with a finite variance). It caps what any number of bad links can mask at the gross test's critical value (36.6 MAD;
+about twice the typical field value of 15 to 25 MAD). It changes no flag on clean data: rates identical with and
+without it on the clean simulator and days 145 to 147, for the float flag (q99) and the held single-epoch tier (q95).
+nu falls below 3 in 2.8 to 2.9 % of field epochs for the float cross-section and 11.8 to 14.2 % for the held one, and
+none of those epochs has a clean value between the two critical values. Built in the shared routine
+(`network/qc/CrossSectionTest`) with E2's commit; it applies to E1 and E2 alike.
+
+
+## 2026-12-01 (night, later): E2, the post-fit flag in the t form: built and its four checks read
+
+**Built** (`network.raim_postfit_slip`, default off). `qc/PostFitSlip` is reduced to:
+- the projection;
+- the step dp, the one-epoch change of the projection p;
+- the pass's cross-section through `network/qc/CrossSectionTest`, with Student's t at 1e-4 and nu on the 99 % point,
+  floored at 3;
+- identification, the worst link beyond the critical value;
+- the named station-wide and satellite-wide cases;
+- the commit of the links' last projections.
+
+Removed: the 100,000-value pool, its normal cold bar, the episodes and the station-band scale. Links freed by a
+pre-solve detector, and links already dispatched in the epoch, are neither tested nor referenced. The within-epoch tier
+keeps its order: detection, identification, adaptation (re-float, release the hold in the same epoch, re-solve),
+repeated within `kMaxAdapt`.
+
+The shared routine now floors nu at 3 (the masking reading above); this applies to E1 too and changes no flag on clean
+data. Unit suite PostFitSlip rewritten (5 cases: the projection; the worst step identified; freed, dispatched and
+unstepped links out; a station-wide step named, not flagged; the commit). CrossSectionTail gains the floor's case.
+
+**Checks.** Engine `gnss_processor_psf1201g.exe`, sha256 a889f155dc162f1461600ab89c47f28289b7a4deeb401dc7e1babdcaa3f19aaf.
+Four runs at priority 3, one per ticket, every run exit 0 with every epoch emitted. Grader `gates/gf_burst/e12/grade_e2.py`
+(`grade_e2.txt`); the ladder uses the slip-aware grader.
+
+| check | result |
+|---|---|
+| identity, key off (2 h simulator, `int1201h` against `psf1201g`) | RESULT IDENTICAL |
+| p2, ladder 6 h, trigger off with the key on, against `_rap_usd_lad_s_6` (trigger on) | every slip flagged at its epoch; 0 wrong held link-epochs (control: also 0). The (+4, +5) slip at S01000SIM G05 is flagged by the new flag at its epoch (the control flags it by the geometry-free trigger); the others by IF-TD, MW and loss of lock |
+| p3 short, clean simulator 2 h, trigger off with the key on | 43,073 right, 0 WRONG. Flags 6 and 8 in hours 1 and 2 against an expected 5.9 and 5.8 (95 % intervals 1.1 to 11.6): inside. No station-wide or satellite-wide case |
+| p4 short, day 146 00:00 to 02:00 (the burst), trigger off with the key on | 16 flags. Five high-latitude stations: 6 of about 5,191 tested link-epochs in hour 1 (1.16 per 1,000) and 2 of about 5,081 in hour 2 (0.39); the other stations 0.06 and 0.11 per 1,000. The control's geometry-free trigger flags 444 times at the five stations in the same 2 h. No named case |
+
+**The cost: hold releases.** Each flag on a held link releases the hold in its epoch (change (b) of the first round).
+- Ladder: 40 holds released over 6 h. 32 came back on the same integers (false releases), 1 on other integers (the
+  slip's link, rightly) and 6 were not held again.
+- Clean simulator: 6 of 7 came back on the same integers.
+- Held share: 88.09 against 88.55 on the ladder (hours 2 to 6) and 79.83 against 80.20 on the simulator (hour 2). This
+  is the 0.3 to 0.6 point of the first round, now at the stated rate.
+- The flag rate over the 6 h ladder is 63 per 347,000 tested link-epochs, 1.8e-4. One of the 63 is the slip.
+
+**Readings against the bars as written.**
+- p1: met.
+- p2: met. Every slip is flagged at its epoch and 0 wrong.
+- p3 short: met on 2 h (inside the interval each hour; 0 wrong; held share -0.37 point, inside 0.5).
+- p4's ionosphere clause: predicted to miss, and it misses on hour 1. The five stations flag at 1.2e-3 against the
+  others' 0.06e-3, ten times fewer flags than the trigger. Card GFI's same-epoch ionosphere reference is the input for
+  that.
+- p3, p4 and p5 at full length belong to the integration session's row.
+
+**For the row's reading.** The false releases of right holds (32 of 40 on the ladder) are what the flag costs. Two
+ways to reduce it, not built:
+- (a) restrict the flag to float links, leaving held links to E1's single-epoch tier, which needs 4 epochs running;
+  the (+4, +5) slip on a held link would then be held wrong for 3 epochs;
+- (b) on a held link, release only when the flagged step agrees with an integer change of the pair (the step's size
+  against the pair's (1, 1) and (1, 0) footprints).

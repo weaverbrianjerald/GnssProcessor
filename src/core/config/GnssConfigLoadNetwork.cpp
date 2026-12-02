@@ -7298,10 +7298,12 @@ namespace GnssProcessor {
             network_raim_postfit_slip_ = false;
         }
         if (network_raim_postfit_slip_)
-            log->warn("Network (post-fit slip flag): ARMED: after the within-epoch tier's sigma0 classes, a warm link "
-                      "whose projected post-fit phase steps beyond the empirical (1 - {:g}) quantile of the other "
-                      "links (each over its station's own scale) has its ambiguities re-floated at its station and the "
-                      "epoch re-solved, worst first, one per pass, within the tier's re-solve budget.", 1.0e-4);
+            log->warn("Network (post-fit slip flag): ARMED: after the within-epoch tier's sigma0 classes, a link "
+                      "whose projected post-fit phase step stands out of the same epoch's other links (its distance "
+                      "from the band median over the band MAD, against Student's t at {:g} with the degrees of "
+                      "freedom from the cross-section) has its ambiguities re-floated at its station, its hold "
+                      "released and the epoch re-solved, worst first, one per pass, within the tier's re-solve "
+                      "budget; station-wide and satellite-wide cases are named, not flagged link by link.", 1.0e-4);
         network_raim_sigma0_trigger_ =
             jval<double>(json, "network.raim_sigma0_trigger", "network_raim_sigma0_trigger", 3.0);
         network_raim_withhold_sigma0_ =
