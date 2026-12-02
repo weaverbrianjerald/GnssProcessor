@@ -1758,6 +1758,8 @@ namespace GnssProcessor {
             rf.window_monitor = jval<bool>(json, "network.ring_fix.window_monitor", "network_ring_fix_window_monitor",
                                            false);
             rf.sign_release = jval<bool>(json, "network.ring_fix.sign_release", "network_ring_fix_sign_release", false);
+            rf.postfit_monitor = jval<bool>(json, "network.ring_fix.postfit_monitor", "network_ring_fix_postfit_monitor",
+                                            false);
             rf.sign_release_min_frac = jval<double>(json, "network.ring_fix.sign_release_min_frac",
                                                     "network_ring_fix_sign_release_min_frac", 0.10);
             if (!(rf.sign_release_min_frac >= 0.0 && rf.sign_release_min_frac <= 0.5))
@@ -11626,6 +11628,7 @@ namespace GnssProcessor {
             note(rx.resume_response != "off", "resume_response");
             note(rx.window_monitor, "window_monitor");
             note(rx.sign_release, "sign_release");
+            note(rx.postfit_monitor, "postfit_monitor");
             note(rx.trace_sign, "trace_sign");
             note(rx.tree_edge_test != "off", "tree_edge_test");
             note(rx.form_configured_pairs, "form_configured_pairs");

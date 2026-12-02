@@ -5,6 +5,7 @@
  */
 
 #include "network/ar/RingFix.hpp"
+#include "network/ar/RingFixWindow.hpp"  // ringFixSignBand (the elevation bands)
 #include "network/ar/ArcGraph.hpp"   // arcgraph::Dsu, the components of the settled flags
 #include "common/Constants.hpp"   // Constants::PI, the re-attachment's circular statistics
 #include "common/GnssIdentity.hpp"   // systemOfSat, constellationKey
@@ -50,6 +51,8 @@ const char* ringFixMonitorTriggerName(RingFixMonitorTrigger t) {
     switch (t) {
         case RingFixMonitorTrigger::Residual: return "residual";
         case RingFixMonitorTrigger::Sign:     return "sign";
+        case RingFixMonitorTrigger::PostfitGross: return "postfit_gross";
+        case RingFixMonitorTrigger::PostfitLevel: return "postfit_level";
     }
     return "?";
 }
@@ -629,6 +632,8 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
         L.sign_physical = false;
         ++S.physical_ended;
     };
+    // The held-link post-fit monitor: every held link tested against the other held links before the loop.
+    if (rf.postfit_monitor) ringFixPostfitMonitorStep(rf, links, reheld, now_s);
     for (const RingFixDecideObs& o : links) {
         RingFixLink& L = rf.links[o.id];
         L.lambda1 = o.lambda1;
@@ -645,14 +650,22 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
         if (L.held) {
             ++C.held_link_epochs;
             if (L.sign_bar && now_s < L.barred_until_s) ++S.held_in_bar;
-            if (o.have_resid && std::isfinite(o.resid_if_m)
-                && std::abs(o.resid_if_m) > kRingFixMonitorBoundM) {
-                if (++L.monitor_bad >= kRingFixMonitorEpochs) {
-                    if (!L.monitor_trip) L.monitor_trigger = RingFixMonitorTrigger::Residual;   // the sign may have set it
-                    L.monitor_trip = true;
-                }
+            if (rf.postfit_monitor && rf.postfit.formed && !rf.postfit.cold_now) {
+                L.monitor_bad = 0;   // tested by the post-fit monitor's two tiers (ringFixPostfitMonitorStep)
             } else {
-                L.monitor_bad = 0;
+                // No usable cross-section, or a cold one (t(3)): the fixed rule stands as the gross-error fallback.
+                if (rf.postfit_monitor) ++rf.postfit.fallback_link_epochs;
+                if (o.have_resid && std::isfinite(o.resid_if_m) && std::abs(o.resid_if_m) > kRingFixMonitorBoundM) {
+                    if (++L.monitor_bad >= kRingFixMonitorEpochs) {
+                        if (!L.monitor_trip) {
+                            L.monitor_trigger = RingFixMonitorTrigger::Residual;   // the sign may have set it
+                            if (rf.postfit_monitor) ++rf.postfit.trips_fallback;
+                        }
+                        L.monitor_trip = true;
+                    }
+                } else {
+                    L.monitor_bad = 0;
+                }
             }
             // The moving averages of the chord's code residuals, the near-null signature (network.ring_fix.nn_guard,
             // and network.ring_fix.entry_revalidate, which reads it at a cut).
