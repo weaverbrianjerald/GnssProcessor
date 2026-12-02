@@ -11,9 +11,12 @@
   starts and simulator runs with existing keys: the ratio bound refuses re-confirmations of the held set (97 %), not a
   degenerate covariance; the pair and wide-lane caps in their own class-scaled form admit hundreds of refusals that
   agree with the later integers; the ratio test of 5 guards something real; the quarter-cycle floor changes nothing on
-  injected slips (no row reaches the gate) and costs two starts when off. Stage 2 waits for the managing session's word.
+  injected slips (no row reaches the gate) and costs two starts when off; it stays (the managing session's ruling).
+  Stage 2 code written the same evening (section 6): gate 1 (item G1) and gates 4 and 5 (item G2), each behind its key,
+  default off; no run before the managing session's turn.
 - **dates in the text:** 2026-12-01
-- **knobs / posture:** none in stage 1. Stage 2 adds one key per gate, default off, ledger UNVALIDATED.
+- **knobs / posture:** `estimation.ambiguity_resolution.no_ratio_upper_bound`, `nl_pair_sigma_test`,
+  `wl_admit_sigma_test` (UNVALIDATED, default off), with `gate_alpha` and the two receiver-class scale tables (PARAM).
 - **code:** stage 1 reads `include/filter/AmbiguityResolver.hpp`, `src/core/filter/AmbiguityResolver*.cpp`,
   `src/core/filter/KalmanPostFitQc.cpp`, `src/core/filter/KalmanOutlierResponse.cpp` on branch
   `user/datum-handover-holds-2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/dhh`).
@@ -31,7 +34,9 @@ rate (gates 4 and 5). The class ratio (empirical over formal, per receiver class
 2.1 on the narrow lane and 1.3 to 2.9 on the wide lane, and is used as max(ratio, 1). Gate 3's form needs the resolver's
 decorrelated variances, which the logs do not hold. On the simulator no form and no gate turned off admits a wrong
 integer. The post-fit floor is not the user's slip problem: a (4, 5) slip on a held satellite leaves every row under the
-gate of 6 and the holds wrong; the epoch's residual RMS rises 2 to 3.5 times. Stage 2's code is not written.
+gate of 6 and the holds wrong; the epoch's residual RMS rises 2 to 3.5 times. Stage 2's code (section 6) carries gates 1,
+4 and 5 behind their keys; gate 5 adds the neighbour condition the fixed rule held by construction (replayed: 5,692
+refusals admitted, 0 differing), and no stage 2 bar has been run.
 
 ## 1. Place in the integer chain
 
@@ -316,3 +321,129 @@ the response's three softenings followed by a reset are what turned a 4 cm row i
 - **Not written:** stage 2's code. The managing session allowed it to be written now; it is left for the turn that
   follows the baseline row's re-run on the repaired network, when stage 2's first build adds the measure-only line gate
   3 needs.
+
+## 6. Stage 2 code (2026-12-01, evening; written, compile check queued, no run)
+
+The managing session's rulings on section 5: the quarter-cycle floor of the post-fit test stays (with it off 82 of the
+85 starts are identical and two worse), gate 3 waits for its log line of the decorrelated variances, gate 2 has no form
+of its own. The user items are adopted one at a time after card SMK: gate 1 (item G1), then gates 4 and 5 together
+(item G2). Branch `user/fixing-gates-2026-12-01` (from e322f42, card SMK on the new base), worktree
+`D:/GnssProcessorSupport/worktrees/dfg`.
+
+| item | gate | key (`estimation.ambiguity_resolution.`) | form in the code |
+|---|---|---|---|
+| G1 | 1, ratio upper bound 1e4 | `no_ratio_upper_bound` | a ratio above `ratio_upper_bound` refuses nothing in the full-set battery, in the check after the search and in the partial-subset gates; the call goes on to the success-rate and pair tests and is counted. The unheld search (off in the reference files) keeps its own degeneracy test |
+| G2 | 4, pair fraction 0.15 | `nl_pair_sigma_test` | refuse when max_k \|frac_k\| / (c s_k) > z, z the normal quantile for alpha / (2 n), s_k the formal sigma before the 0.04 floor (the diagonal of the searched matrix is kept before the floor is added), c the class's narrow-lane scale; the partial-subset path keeps the fixed cap (off in the reference files) |
+| G2 | 5, wide-lane admission 0.40 | `wl_admit_sigma_test` | the code admits W0 when \|d\| <= z c_w sigma_w and 1 - \|d\| >= z c_w sigma_w, z the normal quantile for alpha / 2; in the wide-lane decision (`decideWlBranch`, the reference files' path) and in the plain float test |
+| G2 | shared | `gate_alpha` (0.01), `nl_sigma_scale_by_receiver_class`, `wl_sigma_scale_by_receiver_class` (empty) | the class is the first word of the header's receiver type; the engine looks it up at the resolver's construction (`RealTimeEngine::applyReceiverClassScales`) and uses max(value, 1); a receiver without an entry is tested on its formal sigma and the line says so |
+
+**One change from the replayed form of gate 5.** The fixed rule excluded the neighbouring integer by construction
+(\|d\| + 3 sigma_w <= 0.40 puts W1 more than 0.6 + 3 sigma_w away); the replayed form of section 5.5 did not, and it is
+the source of the 5 differing rows there. The code adds the neighbour condition at the same reach. The replay with it
+(`_user/dfg/replay_nb.py`, the same calls): 5,692 of the 8,955 refused rows admitted, 3,093 without a later integer,
+2,599 agreeing with it, 0 differing (without it: 7,824 admitted, 5 differing); the simulator's 22 refused rows are
+admitted with or without it, all agreeing with the truth. The count of admitted rows the form would refuse (981 of
+97,925) was read without the neighbour condition and can only rise with it; it is read again from the run-end counters.
+
+Telemetry (standing invariant 4): one run-end line, `Fixing-gate forms`, written only when a key is armed: searches
+passed on above the old bound; pair-test calls, refusals, refusals the cap would have admitted, admissions the cap
+would have refused and pairs without a scale; wide-lane rows, admissions the fixed rule would have refused and
+refusals it would have admitted; the scales and alpha. A `PAIRSIGMA` debug line per tested call. Unit suite
+`FixingGateForms` (8 cases: the quantile against the table, the pair test in each fraction's own sigma, the threshold's
+growth with n, no scale counted and not tested, the neighbour condition, the class lookup, the wide-lane decision with
+the form off and on); `AmbiguityResolverSetupTest` covers the four copied fields. Six ledger rows (three UNVALIDATED
+keys, three PARAM). Not covered: the post-processing PPP path (`PppSetup`) builds its resolver without the class
+lookup, so an armed form there runs at scale 1.
+
+**Bars on the new base.** Section 4's bars stand, with the baseline of v2 re-pointed at the turn to the reference row
+the managing session names (`agu3_rusdx` or `agu3_rsfcx` on the products `_rap_usd_*_6` or `_rap_sfc_*_6`), its
+settled error, time to 10 cm and hold share taken from that row, and the class scales set in each arm from section
+5.4's values (JAVAD 2.08 / 2.93, SEPT 1.39 / 1.34, TRIMBLE 2.05 / 1.73; LEICA without an entry, formal sigma).
+Order: G1 (v0, v1, v2 with `no_ratio_upper_bound` alone), then G2 (the two G2 keys together). No run before the turn.
+
+## 7. Plan: the user's overall test with a robust variance factor (2026-12-01, night; plan and replay, not built)
+
+**The hole (section 5.7).** An injected slip on a held satellite raises the epoch's residual level 2 to 3.5 times, no
+single row reaches the gate of 6, and the holds keep wrong integers (40 to 275 wrong held samples per run). The
+author's wish of the day: "I prefer a statistical (robust) method".
+
+**Design (DIA, Baarda / Teunissen, on the innovations of the update):**
+1. **Detection.** The local overall model test on the epoch's innovations v = y - H x^- (the predicted residuals, before
+   the update spreads a fault over every state), T = v^T Q_v^-1 v / (m s0^2), Q_v = R + H P^- H^T, m rows. The variance
+   factor s0^2 is robust and the filter's own: the median of T over the previous W epochs (W from the stated
+   level, about 20), so a mis-scaled R does not trip it every epoch and a single fault does not raise it. Under H0,
+   m T ~ chi^2(m); critical value chi^2_{1-alpha}(m) / m at a stated alpha per epoch (0.001), computed in the code.
+2. **Identification.** The w-test of each satellite's slip hypothesis: c_i the unit vector of satellite i's phase rows
+   (a two-signal slip is a two-dimensional hypothesis, tested as chi^2(2) at alpha_0, with alpha_0 tied to alpha by a
+   common power gamma = 0.8, Baarda's B-method). The largest statistic names the satellite.
+3. **Adaptation.** Reset the named satellite's ambiguities (both signals, its holds released) and repeat the update on
+   the same epoch; re-test; at most one pass per satellite, then the epoch's remaining fault is a reset of every
+   flagged row. Counters at both edges (standing invariant 7): epochs tripped, satellites named, repeats, epochs left
+   unresolved.
+4. **Smallest detectable slip.** MDB_i = sqrt(lambda_0) x sigma of satellite i's innovation, lambda_0 = (z_{alpha_0/2} +
+   z_gamma)^2 = 17.07 at alpha_0 0.001, gamma 0.8 (11.68 at 0.01). With the reference files' phase sigma (2 mm at the
+   zenith, the elevation weighting of the filter), a between-satellite row of a held satellite has an innovation sigma
+   of about 4 to 8 mm from 60 to 15 degrees: MDB about 17 to 33 mm, against 190 mm (one cycle of L1C) and 244 mm (one
+   cycle of L2W). Every one-cycle slip is detectable on the innovations, by a factor of 6 or more; the values are
+   computed from each row's own sigma in the code, not taken from this sentence.
+
+**Replay on the stage-1 slip arms** (`_user/dfg/overall_replay.py`). The logs hold only the post-fit form (the
+'Residual summary' line: RMS and max of the standardized post-fit residuals per epoch), so this replay tests the
+weaker form, the overall test on post-fit residuals with the same robust factor (median of the previous 20 epochs):
+
+| arm (slip at 04:30:00) | alpha 0.001: verdict 04:30:00, :30, 04:31:00, :30 | max\|w\| at 04:30:00 (gate 6) |
+|---|---|---|
+| G12 (pivot) (1,1) | detect, detect, detect, detect (T 4.9 to 5.8, crit 2.03) | 4.98 |
+| G12 (3,4) | detect x4 (T 3.2 to 4.3) | 3.54 |
+| G12 (4,5) | pass, detect, detect, detect (T 1.9, 3.9, 3.6, 4.8) | 2.27 |
+| G24 (1,1) | detect, pass, detect, detect (T 3.2, 2.0, 2.6, 2.1) | 3.70 |
+| G24 (3,4) | pass x4 (T 1.4, 0.9, 1.6, 1.5) | 2.10 |
+| G24 (4,5) | pass x4 (T 2.0, 0.9, 1.8, 1.4) | 2.39 |
+
+False alarms from 03:30 to 04:29:30 (the same stream in every arm): 4 of 120 epochs (3.3 %) at alpha 0.001 and 13 of
+120 (10.8 %) at 0.01. The post-fit form is therefore neither calibrated (the rows are correlated and the residuals
+standardized by their diagonal only) nor powerful on a non-pivot satellite (the update has absorbed the slip). Both
+are why the design tests the innovations with their full Q_v. What a build needs first, measure-only and identical
+when off: one line per epoch with m, T, its critical value and the robust factor, and per row the innovation and its
+sigma, so that the innovation form can be replayed on the same arms before the test acts.
+
+## 8. Gates 4 and 5, measure only (2026-12-01, night)
+
+**Where the class scales come from, and what a receiver outside the tables gets.** Each value in
+`nl_sigma_scale_by_receiver_class` and `wl_sigma_scale_by_receiver_class` is the ratio of a receiver class's empirical
+error to the filter's formal sigma, measured on the five 2026 days (143 to 147) from the recorded resolver calls of the
+85 fixing starts (section 5.4): for every new arc that later held an integer, the float's distance from that integer
+divided by its formal sigma, pooled per class (the first word of the RINEX receiver type), scale = median |e| / 0.6745.
+The 17 receivers fall in four classes: JAVAD (6 receivers: 2.08 narrow lane, 2.93 wide lane), SEPT (5: 1.39, 1.34),
+TRIMBLE (5: 2.05, 1.73), LEICA (1, SCRZ: no entry). The values are therefore fitted to past days, and to few
+receivers per class: they are the part of these forms that needs the author's eye, and why gates 4 and 5 are not sent
+for adoption. A receiver type whose first word is not in a table, or a stream that gives no receiver type, is tested
+on its formal sigma (scale 1); the engine writes one line at the start naming the receiver, its class and "no class
+entry: formal sigma". A value under 1 is used as 1, so a table can only widen a test, never narrow it below the
+filter's own model. A form that needs no table would take the scale from the user's own recent arcs instead (the
+running ratio of the residuals of its held arcs to their formal sigma); that is not built.
+
+**First field case for the plan of section 7 (added the same night).** WUH2, 2026 day 146, 05:14:30: the setting G09
+(18.5 degrees, lost at 05:15:00) carries a code jump of about 1 m on one epoch (C2W minus C1C moves 1.04 m in 30 s,
+C1W minus C1C goes from 0.05 to 0.58 m). Both the fixing and the never-fixing user move to 0.24 m for that epoch
+(card SMK section 8, u3). The overall test on the innovations must trip at 05:14:30 and the worst-row identification
+must name G09's code rows (a code-row hypothesis beside the phase-slip hypotheses), with the adaptation a
+down-weighting or exclusion of that row for the epoch, not an ambiguity reset. It stands beside the injected slips as
+a case the replay of the innovation form has to pass.
+
+## 9. G1 (gate 1, no ratio upper bound): short checks (2026-12-01, night)
+
+Engine `gates/exe/x64-Release/gnss_processor_dfg1201.exe` (sha256[:16] 3f1d7cd198633a7d), Release, from c7aa042 (this
+branch with card SMK's bound of e72da83 merged in; every key of both cards off unless named). Arms: the reference
+start's config with only `estimation.ambiguity_resolution.no_ratio_upper_bound` changed.
+
+- **v0, identical with the key off: met.** `dfg1_id_<ds>` against `agu3_rsfcx_<ds>`: RESULT IDENTICAL on 146 WUH2,
+  146 CHTI, 147 CIBG (`nom_td_gate.py --whole --no-arm-check`).
+- **v1, the simulator user, 0 wrong: met.** `_rap_usdul_s_x` with the key on, on the plain products and on card SMK's
+  three doctored streams (pm0, ps1, nm0; the SMK key off): 2,492, 2,448, 2,448 and 2,476 held samples checked against
+  the truth, 0 wrong; pair-free 0 wrong. The gate passed on 174 to 179 searches above the old bound per run.
+- **The 17 receivers of day 146, key on against `agu3_rsfcx_146_*`: met.** The gate acts at 14 (24 to 244 searches
+  above 1e4 passed on); settled changes from -0.04 to +0.01 cm, times to 10 and 5 cm and the hold share unchanged at
+  every receiver (the passed searches re-confirm integers already held, as section 5.2 found). The three starts where
+  it never acted (chti, dav1, utqi): every product and trace identical to the reference start; stdout differs only by
+  the key's two lines (the configuration notice and the run-end line).

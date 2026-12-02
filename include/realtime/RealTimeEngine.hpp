@@ -1510,6 +1510,8 @@ private:
     void initStateManagerAndApriori();  ///< StateManager + the coarse a-priori position seed.
     void initProcessingComponents();    ///< Models, filter, aiding, WLS, slip detectors + the "not wired into RT" warnings.
     void initAmbiguityResolver();       ///< MLAMBDA resolver setup.
+    /// The receiver class's error scales of the fixing-gate forms from the header's receiver type (silent unless a form is armed).
+    void applyReceiverClassScales(AmbiguityResolverConfig& ar_config) const;
     void initNetworkIonoFile_();        ///< Reads the network run's traces when network.closed_loop.iono_file is on (throws on a failed read).
     void seedInitialState();            ///< initializeState + the Earth-centred a-priori fallback.
     void initTraceLoggers();            ///< TraceLogger, the L10 SSR-consumer trace, slip traces.

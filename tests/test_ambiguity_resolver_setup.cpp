@@ -71,6 +71,8 @@ TEST(AmbiguityResolverSetupTest, CopiesEveryFieldOfTheResolverConfiguration) {
         "wl_from_float": true, "wl_branch_check": true, "wl_branch_persist_s": 45.0,
         "nl_sigma_floor_cyc": 0.04,
         "hold_release_cyc": 0.25, "refloat_partner_signal": true,
+        "no_ratio_upper_bound": true, "nl_pair_sigma_test": true, "wl_admit_sigma_test": true,
+        "gate_alpha": 0.02,
         "active_systems": ["GPS", "Galileo"])", "\"state_ambiguity_basis\": \"nl_wl\", "),
         cfg, log, "all"));
 
@@ -100,6 +102,13 @@ TEST(AmbiguityResolverSetupTest, CopiesEveryFieldOfTheResolverConfiguration) {
     EXPECT_DOUBLE_EQ(c.nl_sigma_floor_cyc, 0.04);       EXPECT_NE(c.nl_sigma_floor_cyc, def.nl_sigma_floor_cyc);
     EXPECT_DOUBLE_EQ(c.hold_release_cyc, 0.25);         EXPECT_NE(c.hold_release_cyc, def.hold_release_cyc);
     EXPECT_TRUE(c.refloat_partner_signal);              EXPECT_NE(c.refloat_partner_signal, def.refloat_partner_signal);
+    EXPECT_TRUE(c.no_ratio_upper_bound);                EXPECT_NE(c.no_ratio_upper_bound, def.no_ratio_upper_bound);
+    EXPECT_TRUE(c.nl_pair_sigma_test);                  EXPECT_NE(c.nl_pair_sigma_test, def.nl_pair_sigma_test);
+    EXPECT_TRUE(c.wl_admit_sigma_test);                 EXPECT_NE(c.wl_admit_sigma_test, def.wl_admit_sigma_test);
+    EXPECT_DOUBLE_EQ(c.gate_alpha, 0.02);               EXPECT_NE(c.gate_alpha, def.gate_alpha);
+    // The class scales are the engine's to set from the receiver type: the builder leaves them at 1.
+    EXPECT_DOUBLE_EQ(c.nl_sigma_scale, 1.0);
+    EXPECT_DOUBLE_EQ(c.wl_sigma_scale, 1.0);
     EXPECT_EQ(c.ar_active_systems, (std::vector<std::string>{ "GPS", "Galileo" }));
     EXPECT_EQ(c.state_ambiguity_basis, StateAmbiguityBasis::NlWl);
     EXPECT_NE(c.state_ambiguity_basis, def.state_ambiguity_basis);

@@ -22,6 +22,7 @@
 #include "filter/StateManager.hpp"
 #include "common/PppTypes.hpp"
 #include "filter/AmbiguityResolverStages.hpp"
+#include "filter/FixingGateForms.hpp"
 #include <Eigen/Dense>
 #include <string>
 #include <vector>
@@ -225,6 +226,12 @@ struct AmbiguityResolverConfig {
     double min_arc_info{ 0.0 };
     double max_position_sigma_m{ 0.05 };  ///< Convergence guard: skip AR when 3D position σ exceeds this (m).
     double ratio_upper_bound{ 1e4 };   ///< Reject fixes whose ratio exceeds this (degenerate covariance).
+    bool   no_ratio_upper_bound{ false };  ///< No upper bound on the ratio: a ratio above ratio_upper_bound refuses nothing (counted). The unheld search keeps its own degeneracy test.
+    bool   nl_pair_sigma_test{ false };    ///< The pair test as |frac| over nl_sigma_scale times the unfloored formal sigma (testPairsBySigma) in place of nl_max_per_pair_frac.
+    bool   wl_admit_sigma_test{ false };   ///< The wide-lane code admission as |d| over wl_sigma_scale times sigma_w (wlCodeAdmitsBySigma) in place of |d| + 3 sigma_w <= wl_max_frac.
+    double gate_alpha{ 0.01 };             ///< False-refusal rate of the two sigma forms (per call, per row).
+    double nl_sigma_scale{ 1.0 };          ///< The receiver class's narrow-lane error scale (>= 1), set by the engine from the receiver type.
+    double wl_sigma_scale{ 1.0 };          ///< The receiver class's wide-lane error scale (>= 1), set by the engine from the receiver type.
     bool   wl_only{ false };           ///< If true, AR only applies MW-resolved WL integers as Kalman pseudo-observations; no LAMBDA NL search.
     double wl_only_pseudo_var{ 1e-4 }; ///< Pseudo-observation variance (cycles²) for WL-only constraints.  ~0.01 cycle σ.
     double wl_max_frac{ 0.40 };        ///< Max worst-case fractional residual (|frac|+3σ_mean/λ, cyc) for an MW WL to enter AR.
@@ -554,6 +561,20 @@ struct WlBranchDecision {
     bool           code_admits{ false };              ///< The code's own test (|d| + 3 sigma_w <= wl_max_frac) passed.
     WlBranchChoice phase{ WlBranchChoice::None };     ///< The integer the phase is decisive for, or None.
     bool           w1_candidate{ false };             ///< The code does not admit and cannot exclude W1 (@c 1 - |d| <= 3 sigma_w).
+    bool           cap_admits{ false };               ///< The fixed rule's verdict (|d| + 3 sigma_w <= wl_max_frac), whichever form decided.
+};
+
+/**
+ * @brief Which form the code's admission takes in @ref decideWlBranch
+ *        (@ref AmbiguityResolverConfig::wl_admit_sigma_test).
+ *
+ * Default: the fixed rule |d| + 3 sigma_w <= wl_max_frac.  With @c by_sigma, the code admits
+ * by @ref wlCodeAdmitsBySigma at the receiver class's @c scale and the rate @c alpha.
+ */
+struct WlCodeForm {
+    bool   by_sigma{ false };   ///< The fraction over its scaled sigma in place of the fixed rule.
+    double scale{ 1.0 };        ///< The receiver class's wide-lane error scale, >= 1.
+    double alpha{ 0.01 };       ///< False-refusal rate per row.
 };
 
 /**
@@ -592,10 +613,14 @@ struct WlBranchDecision {
  * @param gap         Branch gap, the distance of the wide-lane shift of the N_1
  *                    float from an integer [cycles].
  * @param wl_max_frac The code's admission limit (@ref AmbiguityResolverConfig::wl_max_frac).
+ * @param form        The form of the code's admission in row 3 (default: the fixed rule with
+ *                    @p wl_max_frac); the fixed rule's verdict is reported in @c cap_admits
+ *                    either way.
  * @return The chosen integer, the reason, the code's own verdict and the phase's integer.
  */
 WlBranchDecision decideWlBranch(double w, double sigma_w, double r0, double r1,
-                                double sigma_n, double gap, double wl_max_frac);
+                                double sigma_n, double gap, double wl_max_frac,
+                                const WlCodeForm& form = {});
 
 /// The reason of a decision as the one short word of the @c WLBRANCH line.
 const char* wlBranchReasonWord(WlBranchReason reason);
@@ -975,6 +1000,23 @@ public:
 
     /// True when the search over the not-yet-held candidates is in force (search_unheld_only).
     bool unheldSearchActive() const { return config_.search_unheld_only; }
+
+    /// True when any fixing-gate form is armed (no_ratio_upper_bound, nl_pair_sigma_test,
+    /// wl_admit_sigma_test).
+    bool fixingGateFormsActive() const {
+        return config_.no_ratio_upper_bound || config_.nl_pair_sigma_test || config_.wl_admit_sigma_test;
+    }
+
+    /// The run counters of the fixing-gate forms.
+    const FixingGateCounters& fixingGateCounters() const { return fixing_gate_counters_; }
+
+    /**
+     * @brief The run-end line of the fixing-gate forms: searches passed on above the old
+     *        ratio bound, pair-test calls and refusals against the fixed cap's verdicts, and
+     *        wide-lane rows admitted or refused against the fixed rule's verdicts.
+     * @return One line; written only when @ref fixingGateFormsActive.
+     */
+    std::string fixingGatesRunEndLine() const;
 
     /**
      * @brief The run-end line of the search over the not-yet-held candidates.
@@ -1385,6 +1427,7 @@ private:
     int n_hold_releases_{ 0 };      ///< Satellites refloated by hold_release_cyc.
     int n_partner_releases_{ 0 };   ///< Satellites refloated by refloat_partner_signal.
     WlBranchCounters wl_branch_counters_;   ///< Run counters of the wide-lane decision.
+    FixingGateCounters fixing_gate_counters_;   ///< Run counters of the fixing-gate forms.
     ExtraSignalCounters extra_counters_;    ///< Run counters of the extra signals.
     /// Per pair "sat_i|sat_ref|sig_hi|sig_lo": the run of the phase's decisive integer (wl_branch_check only).
     std::map<std::string, WlBranchRun> wl_branch_runs_;
@@ -1655,6 +1698,25 @@ private:
      * @return True when the fix is refused.
      */
     bool ratioBoundRejects_(const AmbiguityResolution& accepted) const;
+
+    /**
+     * @brief The narrow-lane pair test in the fraction's own scale on the full set
+     *        (@ref AmbiguityResolverConfig::nl_pair_sigma_test), with its counters.
+     *
+     * @param y             The searched floats (N_1-aligned) [cycles].
+     * @param afix          The best integer candidate [cycles].
+     * @param q_formal_diag The diagonal of the searched covariance before the error floor [cycles^2].
+     * @param n             Number of candidates.
+     * @param max_frac      Written: the refused pair's |frac| when refused, else the largest |frac|.
+     * @param worst         Written: the index of the pair with the largest statistic.
+     * @return True when the call is refused.
+     */
+    bool pairTestBySigmaRefuses_(const Eigen::VectorXd& y, const Eigen::VectorXd& afix,
+                                 const Eigen::VectorXd& q_formal_diag, int n,
+                                 double& max_frac, int& worst);
+
+    /// Count one wide-lane row of the admission form against the fixed rule's verdict.
+    void countWlForm_(bool form_admits, bool cap_admits);
 
     /**
      * @brief Stage S1: gather the epoch's DD pairs by satellite pair (rules W1, W2).
