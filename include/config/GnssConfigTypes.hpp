@@ -2207,10 +2207,15 @@ namespace GnssProcessor {
         /// off).  False (default): off, byte-identical.
         bool sign_release{ false };
         /// @c network.ring_fix.postfit_monitor (card PSF): the held-link post-fit monitor in place of the fixed 30 mm
-        /// for 4 epochs: the 5-minute level of the held link's ionosphere-free post-fit residual over the other held
-        /// links' scale in its elevation band, against the empirical (1 - 1e-4) quantile of the held links (the
-        /// normal-theory quantile until that pool is full).  Default false (the fixed monitor, byte-identical).
+        /// for 4 epochs: two robust tests of a held link against the other held links of the same epoch (its
+        /// ionosphere-free post-fit residual and its 10-epoch level; Student's t from the pooled cross-section), a
+        /// level shared by a station named a station event.  Default false (the fixed monitor, byte-identical).
         bool postfit_monitor{ false };
+        /// @c network.ring_fix.settle_test (card PSF, item a): a decision waits while its float is still moving: the
+        /// float's change over the persistence run against what two nested estimates of a constant allow, tested
+        /// against the same epoch's other candidates (Student's t from the pooled cross-section, alpha 1e-2).
+        /// Default false (no wait, byte-identical).
+        bool settle_test{ false };
         /// @c network.ring_fix.sign_release_min_frac: the least decision fraction (|n_if - n1| of the gate at the
         /// decision) on which the sign release acts (default 0.10; 0 acts on every hold); in [0, 0.5].  Read only with
         /// sign_release.

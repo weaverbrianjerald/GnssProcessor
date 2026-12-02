@@ -441,6 +441,13 @@ void ringFixArmSign(NetworkRingFix& rf, const NetworkConfig& nc, const NetworkSe
                     const std::shared_ptr<spdlog::logger>& log) {
     rf.sign_release = nc.ring_fix.sign_release;
     rf.postfit_monitor = nc.ring_fix.postfit_monitor;
+    rf.settle_test = nc.ring_fix.settle_test;
+    if (rf.settle_test)
+        log->warn("Network (ring fix): SETTLE TEST: a decision that reaches its persistence count waits while its "
+                  "float is still moving: s = (n_if(t) - n_if(t0)) / sqrt(sigma_if(t0)^2 - sigma_if(t)^2) over its run, "
+                  "robustly standardized against the same epoch's other candidates, beyond Student's t at {:g} (degrees "
+                  "of freedom on the last {} epochs); no test below {} candidates.", kRingFixSettleAlpha,
+                  kCrossSectionPoolEpochs, kCrossSectionMin);
     if (rf.postfit_monitor)
         log->warn("Network (ring fix): POST-FIT MONITOR: in place of the fixed {:.3f} m for {} epochs, two robust tests "
                   "of a held link against the other held links of the same epoch: its ionosphere-free post-fit residual, "
@@ -729,6 +736,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
         if (c == RingFixRefuse::WlFraction && !(rf.wl_frac_max > 0.0)) continue;
         if (c == RingFixRefuse::CodeEvent && !(rf.code_event_window_s > 0.0)) continue;
         if (c == RingFixRefuse::Barred && rf.tree_edge_mode != RingFixTreeEdgeMode::Cut && !rf.sign_release) continue;
+        if (c == RingFixRefuse::Settle && !rf.settle_test) continue;
         refused += fmt::format("{}{} {}", k ? ", " : "", ringFixRefuseName(c), C.refused[k]);
     }
     long long rel_total = 0;
@@ -841,6 +849,15 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   "closed by form: {}; opened {} = closed {} + open at the end {}: {}.",
                   Wm.link_epochs, Wm.with_residual, Wm.formed[0], Wm.formed[1], Wm.unscaled[0], Wm.unscaled[1], forms,
                   opened, closed, open_end, opened == closed + open_end ? "closed" : "NOT CLOSED");
+    }
+    if (rf.settle_test) {
+        const RingFixSettle& St = rf.settle;
+        log->info("Network (ring fix, settle test): {} decision(s) tested against the epoch's candidates (alpha {:g}); "
+                  "{} held while the float moved ({} of links released earlier), largest v {:.1f} MAD; {} without a "
+                  "usable cross-section (decided as without the test).", St.tested, kRingFixSettleAlpha, St.held,
+                  St.held_after_release, St.max_v, St.untested);
+        if (St.tested + St.untested == 0)
+            log->warn("Network (ring fix, settle test): armed and tested NOTHING (standing invariant 4).");
     }
     if (rf.postfit_monitor) {
         const RingFixPostfitMonitor& M = rf.postfit;

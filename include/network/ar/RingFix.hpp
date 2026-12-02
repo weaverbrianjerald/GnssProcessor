@@ -199,9 +199,10 @@ enum class RingFixRefuse : std::uint8_t {
     WlFraction,    ///< Passed every other test (persistence included); the wide lane's fraction above network.ring_fix.wl_frac_max.
     CodeEvent,     ///< Its satellite's code reference moved or its code datum re-seeded within network.ring_fix.code_event_window_s.
     Barred,        ///< Passed the gate at the integers barred on the link until RingFixLink::barred_until_s (a cut of the tree-edge test).
+    Settle,        ///< Passed every test (persistence included), the float still moving over its run (network.ring_fix.settle_test).
 };
 /// Number of refusal causes.
-inline constexpr std::size_t kRingFixRefuseCount = 12;
+inline constexpr std::size_t kRingFixRefuseCount = 13;
 
 /**
  * @brief The name of a decision rule ("gated", "plain", "log").
@@ -695,6 +696,9 @@ struct RingFixLink {
     bool      sign_physical{false};  ///< Decided again on the released integers: the sign no longer acts in this arc.
     double    physical_stamp1{0.0};  ///< Band 1's carried re-level stamp when marked physical (a later one ends the arc).
     double    physical_stamp2{0.0};  ///< Band 2's carried re-level stamp when marked physical.
+    // The settle test (network.ring_fix.settle_test): the float and its sigma at the persistence run's first epoch.
+    double    settle_nif0{0.0};      ///< n_if at the run's first epoch (cycles of band 1).
+    double    settle_sig0{0.0};      ///< Its formal sigma then (cycles).
 };
 
 /// One link as the decision reads it after the solve.
@@ -1174,6 +1178,26 @@ inline constexpr std::size_t kRingFixPostfitBandMin = 20;
 /// Held links with a full level a station needs for its common level (the station-event test).
 inline constexpr std::size_t kRingFixPostfitStationMin = 4;
 
+/// The settle test before a decision (network.ring_fix.settle_test; card PSF, item a). A link in its persistence run
+/// carries s = (n_if(t) - n_if(t0)) / sqrt(sigma_if(t0)^2 - sigma_if(t)^2), its float's change over the run against
+/// what two nested estimates of one constant allow (t0 the run's first epoch). A decision that reaches its persistence
+/// count waits (refusal Settle, the count kept) while its s stands out of the same epoch's other candidates: the
+/// robust standardization v = |s - median| / MAD and Student's t at kRingFixSettleAlpha, the degrees of freedom on the
+/// pooled recent epochs (network/qc/CrossSectionTest). With fewer than 8 candidates there is no test.
+struct RingFixSettle {
+    CrossSectionPool pool;           ///< The candidates' recent standardized values (the tail estimate).
+    long long tested{0};             ///< Decisions tested.
+    long long held{0};               ///< Decisions held (refusal Settle).
+    long long held_after_release{0}; ///< ...of links released earlier in the run.
+    long long untested{0};           ///< Decisions without a usable cross-section (decided as without the test).
+    double    max_v{0.0};            ///< The largest v held.
+};
+/// The settle test's level: a wait costs minutes, a wrong hold about half an hour (card PSF, the day-147 diagnosis),
+/// so the test is set to wait one decision in a hundred that would have settled.
+inline constexpr double kRingFixSettleAlpha = 1.0e-2;
+/// The fit point of its degrees of freedom (the 95 % point: the candidates' cross-section is small).
+inline constexpr double kRingFixSettleFitP2 = 0.05;
+
 /// The sign statistic's run state and counters (network.ring_fix.sign_release).
 struct RingFixSignMonitor {
     std::map<RingFixLinkId, RingFixSignLink> links;   ///< Every link watched.
@@ -1435,6 +1459,8 @@ struct NetworkRingFix {
     bool window_monitor{false};             ///< network.ring_fix.window_monitor: the windowed residual monitor (measure only).
     bool postfit_monitor{false};            ///< network.ring_fix.postfit_monitor: the held-link post-fit monitor (card PSF).
     RingFixPostfitMonitor postfit;          ///< Its state and counters (empty with it off).
+    bool settle_test{false};                ///< network.ring_fix.settle_test: a decision waits while its float moves.
+    RingFixSettle settle;                   ///< Its state and counters (empty with it off).
     /// network.ring_fix.sign_release: the window monitor's windowed sign trips the residual monitor's release.
     bool   sign_release{false};
     double sign_min_frac{0.10};             ///< network.ring_fix.sign_release_min_frac: the least decision fraction it acts on.
