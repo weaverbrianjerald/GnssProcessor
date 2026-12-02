@@ -7,7 +7,7 @@
 - **status:** open
 - **summary:** Continuation of card GOR2 ([GOR2_gps_only_reference_continued_2026-12-01.md](GOR2_gps_only_reference_continued_2026-12-01.md), at 57.7 KB near the 60 KB bar), for the records of the GPS-only lineage from the night of 2026-12-01 to 02 on. First record: the contradicted-minutes grader corrected (a missing W statistic is "not judged") and the night's rows re-counted; the reference rows are unchanged and item E1's day 147 becomes 240 contradicted plus 54 not judged minutes.
 - **dates in the text:** 2026-12-02
-- **knobs / posture:** none changed by this card's first record; the lineage's arming record stays in card GOR2 (the detector repair, the Sun frame correction, the product cache, the reader fixes, card SMK's key, card DFG gate 1; item E1 merged and not armed). Since 2026-12-02: `estimation.ambiguity_resolution.success_rate_replaces_sigma_gate` armed (card DFG item G3, ledger ARMED).
+- **knobs / posture:** none changed by this card's first record; the lineage's arming record stays in card GOR2 (the detector repair, the Sun frame correction, the product cache, the reader fixes, card SMK's key, card DFG gate 1; item E1 merged and not armed). Since 2026-12-02: `estimation.ambiguity_resolution.success_rate_replaces_sigma_gate` armed (card DFG item G3, ledger ARMED). Since 2026-12-02 also `estimation.innovation_identification` (card DFG's identification step, ledger ARMED).
 - **code:** branch `int/2026-12-01`, worktree `D:/GnssProcessorSupport/worktrees/int1201`; engines in `D:/GnssProcessorSupport/gates/exe/x64-Release/` (`gnss_processor_int1201m.exe` the latest).
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/`; tools and outputs in `runs_gps/_tools_gsr/` and `_tools_gsr/out/`.
 - **source:** the managing session's overnight order of 2026-12-01 (the author's word, "Proceed with fixes and adoption for any bugs found") and its note of 2026-12-02 on the grader's defect.
@@ -39,3 +39,17 @@ The defect, the fix and its self-test are recorded in card HLA3 ([HLA3-SIGN-RELE
 **Verdict by the registered rule:** no wrong hold on the simulator and the starts not worse on any of the three. The key stays armed. The reference starts from here: `agu3_rg3x` with `_rap_g3ul_s_x`.
 
 **A process note.** The first queueing of these starts ran after the arm maker had stopped at its 900 s time limit, before writing its list. Nine empty tickets were queued and withdrawn (the three that ran had nothing to do). The arms were remade in full, and the 86 starts queued once.
+
+## 2026-12-02: card DFG's identification step adopted in the GPS-only lineage (item 5, the overnight rule)
+
+**Order and rule.** When the user's post-fit test acts on a phase row, it resets the satellite the innovations name, provided that satellite stands clear; otherwise the worst-row rule acts. The rule was registered before the starts: the key stays armed if the simulator start holds no wrong integer and the 85 fixing starts are not worse than card DFG item G3's starts `agu3_rg3x` on all three of settled, minutes to 10 cm and hold share. The starts ran at priority 2.
+
+**Build.** The step (dc4a8ad, default off) came with G3's merge. Merge through 80c12eb (`d00d2e5`): its run-end line in `rt_engine.log` (eebf33d), card DFG section 14 and card DFG2. Arming `3760f38`: `estimation.innovation_identification`, ledger ARMED, pinned with the user's fixing keys; the seven GPS-only files change in the one key (`runs_gps/_tools_gsr/out/id_lineage_check.txt`). Engine `gnss_processor_int1201p.exe`, sha256 c572f6cf0c14ddbed1735511146ff7354b2d562270765aae96b921761ea4a1ef.
+
+**Starts** (the reference products with card SMK's, gate 1's, G3's and this key set; every run exit 0):
+- **Simulator start `_rap_idul_s_x`.** 2,492 held samples checked against truth, 0 wrong; pair-free 0 wrong. Card DFG2 records that the simulator bar of its short checks was mis-set for this form: the step acts only when the post-fit test acts, which it does not in the simulator arms.
+- **The 85 fixing starts `agu3_ridx`.** Settled 3.290 cm, minutes to 10 cm 41.5 (84), minutes to 5 cm 61.5 (68), epochs with a hold 43.9 % (after the first hour 65.8 %), each equal to G3's starts; by day, 144: 57.8 against 55.0 %.
+- **Per start.** Settled smaller at 4, larger at 3, equal at 78; minutes to 10 cm equal at all 84.
+- **Starts that move by more than 1 cm:** three, all WUH2 and all better: day 144 -2.68, day 145 -1.47, day 143 -1.02 cm. Next: WUH2 day 146 -0.32, BAKE day 145 +0.23. No start is worse by more than 0.3 cm.
+
+**Verdict by the registered rule:** no wrong hold on the simulator and the starts not worse on any of the three. The key stays armed. The reference starts from here: `agu3_ridx` with `_rap_idul_s_x`.
