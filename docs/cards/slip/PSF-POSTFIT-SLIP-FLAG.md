@@ -5,7 +5,7 @@
 - **id:** PSF
 - **topic:** slip
 - **status:** open
-- **summary:** Pre-registered 2026-12-01. The author's design for the slips the 30 s pre-solve detectors miss: "the post-fit residuals should flag it. We just need a new Kalman update afterward." Reading p0 (no build) shows the signature: the simulator's (+4, +5) slip leaves +10.9 mm on the link's post-fit phase along the direction the slant ionosphere cannot absorb at the slip epoch (64 % of the 16.9 mm estimate), decaying to 3 to 4 mm over ten epochs. Design: a new response class of the within-epoch RAIM tier on the one-epoch change of that projection, scaled by the station's own trailing scale and tested at a stated false-trip rate against the empirical quantile of the other warm links; the link re-floated and the epoch's update repeated. Bars p1 to p6 registered before the build. Built (float links, `9f8b523`, `171299e`): p1 met; with the trigger off the flag catches the (+4, +5) slip at its epoch and removes day 147's MBAR00UGA damage (208 contradicted minutes against 248 and 751), keeping most of the trigger-off held-share gain; p2, p3 and p4 missed by the letter (the slip epoch's own held row, a false rate 1.5 times alpha on the clean simulator, no bar in a cold start's first 2 h). The held-link use is read (GUAM00GUM G09 above the bar from 02:17), not built.
+- **summary:** Pre-registered 2026-12-01. The author's design for the slips the 30 s pre-solve detectors miss: "the post-fit residuals should flag it. We just need a new Kalman update afterward." Reading p0 (no build) shows the signature: the simulator's (+4, +5) slip leaves +10.9 mm on the link's post-fit phase along the direction the slant ionosphere cannot absorb at the slip epoch (64 % of the 16.9 mm estimate), decaying to 3 to 4 mm over ten epochs. Design: a new response class of the within-epoch RAIM tier on the one-epoch change of that projection, scaled by the station's own trailing scale and tested at a stated false-trip rate against the empirical quantile of the other warm links; the link re-floated and the epoch's update repeated. Bars p1 to p6 registered before the build. Built (float links, `9f8b523`, `171299e`): p1 met; with the trigger off the flag catches the (+4, +5) slip at its epoch and removes day 147's MBAR00UGA damage (208 contradicted minutes against 248 and 751), keeping most of the trigger-off held-share gain; p2, p3 and p4 missed by the letter (the slip epoch's own held row, a false rate 1.5 times alpha on the clean simulator, no bar in a cold start's first 2 h). The held-link use is read (GUAM00GUM G09 above the bar from 02:17), not built. 2026-12-01 night, the author's rulings (a test for new stations and real time; a robust statistical method with a cold-start fallback): the pooled bar and the order-statistic bar are replaced by Student's t on the same epoch's cross-section (network/qc/CrossSectionTest); E1, the held-link monitor, built in that form (a5b7144: single-epoch tier 4 running, level tier 7, both derived; fixed rule as the named fallback below 100 held links); its six checks read: identical when off, ladder and clean simulator clean, GUAM G09 unchanged, day 145 one level-tier trip back on the same integers and the fixed rule's 4 releases (30 to 50 mm, truth unknown) not made. E2 and the G06 item planned in the same form.
 - **dates in the text:** 2026-12-01
 - **knobs / posture:** new key to be built (`network.raim_postfit_slip`, default off); nothing armed.
 - **code:** to be built on branch `qc/gf-burst-2026-12-01` (card GFB's branch).
@@ -566,3 +566,32 @@ Readings:
 - every ladder slip flagged at its epoch, as in the control;
 - the trips by tier and by the fallback, with the fate of each trip's integers, against the replay's counts;
 - GUAM00GUM G09's release time and cause.
+
+## 2026-12-01 (night, later): E1's six checks read (engine `gnss_processor_psf1201f.exe`, `a5b7144`)
+
+Engine sha256 65f0ddfa882563d919fc11085660b05c8ad0163bd117c67604265cf7a7848caf. Six runs through the run queue at
+priority 3, one per ticket, every run exit 0 with every epoch emitted. Grader `gates/gf_burst/e12/grade_e1.py` (output
+`grade_e1.txt`); the ladder is graded with `ladder3.py`'s slip-aware grader, because the engine's own truth audit does
+not carry injected slips (it reports 1,184 "wrong" held link-epochs on both ladders, all on the 8 slip links from about
+15 min after each slip, which the slip-aware grader finds right).
+
+| check | result |
+|---|---|
+| identity, key off (2 h simulator, `int1201h` against `psf1201f`) | RESULT IDENTICAL |
+| ladder 6 h, key on, against `_rap_usd_lad_s_6` | 0 wrong held link-epochs in both; every slip flagged at its epoch in both (the geometry-free jump trigger on every slip, IF-TD on 8 of 9, MW on 2); 0 post-fit trips; the truth audit equal in both |
+| clean simulator 2 h, key on | 43,270 right, 0 WRONG (equal to the key-off run); 0 trips of either tier; 0 fallback trips |
+| day 146 00:00 to 03:30, key on, against `_rap_sfc_n146_6` | GUAM00GUM G09 identical to the control: held 01:05:30, released by the sign at 01:39:30, held again on -10 / -16 from 02:08:30, never tripped by either tier; the window's monitor releases identical (4, all by the sign); 0 post-fit trips |
+| day 145 6 h, key on, against `_rap_sfc_n145_6` | monitor releases: control 9 by the sign and 4 by the fixed rule; key on 9 by the sign, 1 by the level tier and 0 by the fallback. The level-tier trip, GUAM00GUM G06 at 01:51:00 (14.4 MAD), came back on the same integers at 02:06:00 (a false release by the replay's definition, against a predicted 0 to 2 on this day). Held share hours 2 to 6 and 3 to 6 equal to the control to two decimals (86.53, 86.72) |
+
+**What the fixed rule did on day 145 that E1 does not.** The fixed rule released LMMF00MTQ G13 (01:43), KIT300UZB G24
+(03:36), SGOC00LKA G22 (04:01) and GUAM00GUM G09 (05:31) at 4 epochs above 30 mm (peaks 37 to 50 mm). None of the four
+was decided again in either run, and day 145 has no truth, so whether those holds were wrong is not known. Under E1 they
+stay held 10 to 17 min longer (KIT300UZB G24 is released at the same epoch by another cause; SGOC00LKA G22 by the sign
+at 04:16:30). The reason: the held cross-section's MAD on day 145 is 1.72 mm (5 to 95 %, 1.37 to 1.97 mm) and the
+single-epoch critical value runs 10 to 42 MAD with nu between 2.8 and 7.7 by hour (run-end course), about 17 to 73 mm;
+a 37 to 50 mm episode of 4 or 5 epochs stays inside it. The statistical test is set for one false release per 1,000
+holds on the measured tail; the fixed rule's 30 mm is about 17 MAD whatever the tail.
+
+**Run-end telemetry (day 145):** 199,686 held link-epochs; tested 199,679 (single epoch) and 191,173 (level); 1,764
+under the fixed rule before the first usable cross-section and in cold epochs (46 epochs at nu 3); trips by the t test
+0 (single epoch) and 1 (level), by the fallback 0.
