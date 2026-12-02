@@ -31,10 +31,10 @@ namespace {
 
 constexpr double kTcNaN = std::numeric_limits<double>::quiet_NaN();
 
-/// The causes of the earlier drains that name an L1/L2 PHASE detector firing on the arc (file banner, "The
-/// response"): IF-TD, loss of lock and the GF jump trigger.  The MW cause is not one: MW carries code.
-constexpr unsigned kTcL12PhaseCauses = RelevelEpochState::kCauseLli | RelevelEpochState::kCauseIfTd
-                                     | RelevelEpochState::kCauseGfJump;
+/// The causes of the earlier drains that name an L1/L2 detector free of the ionosphere firing on the arc (file
+/// banner, "The response"): IF-TD and loss of lock.  Not MW (it carries code) and not the GF jump trigger (its flag
+/// with D quiet is what an ionospheric change looks like on three carriers).
+constexpr unsigned kTcL12PhaseCauses = RelevelEpochState::kCauseLli | RelevelEpochState::kCauseIfTd;
 
 /// D's coefficient on the band-5 phase for GPS (f5^2 / (f1^2 - f5^2)); the hold sigma is the L5 phase step D implies.
 double tcA5(double f1, double f5) { return f5 * f5 / (f1 * f1 - f5 * f5); }
@@ -118,12 +118,11 @@ TcAction tcFreeSignals(SlipQcChannel& qc, NetStation& st, int i, const std::stri
     return act;
 }
 
-/// An L1/L2 phase detector fired on (@p i, @p sat) this epoch: an earlier drain freed an L1/L2 signal of the arc
-/// with an L1/L2 phase cause, or the GF trigger flagged the line of sight.
+/// An L1/L2 detector free of the ionosphere fired on (@p i, @p sat) this epoch: an earlier drain freed an L1/L2
+/// signal of the arc with the IF-TD or the loss-of-lock cause.
 bool tcL12PhaseFired(const SlipQcChannel& qc, const NetStation& st, int i, const std::string& sat,
                      const std::string& sig1, const std::string& sig2, const RelevelEpochState* relevel) {
-    if (const auto sid = SatId::parse(sat))
-        if (qc.epoch.gf_jump_flagged.count(LosId{StationId{i}, *sid})) return true;
+    (void)qc;
     if (relevel == nullptr) return false;
     for (const auto& [arc, slot] : st.params.amb) {
         (void)slot;

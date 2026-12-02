@@ -88,7 +88,7 @@ struct TriStation {
     /// One epoch: range, clock and ionosphere change freely (D must not see them); about 1 mm of phase noise; the
     /// target's slip (n1, n2, n5) cycles and a drift of @p drift_m in D-free form added to its band-5 phase.
     void epoch(int n1 = 0, int n2 = 0, int n5 = 0, bool gf_flag = false, bool two_band = false, double drift_m = 0.0,
-               bool drop_target = false, bool lli5 = false) {
+               bool drop_target = false, bool lli5 = false, bool iftd_flag = false) {
         se.time.tow += 30.0;
         ++qc.epoch_idx;
         qc.epoch.reset(1);
@@ -127,6 +127,12 @@ struct TriStation {
         if (gf_flag) qc.epoch.gf_jump_flagged.insert(LosId{StationId{0}, *SatId::parse(kTarget)});
         qc.epoch.computed = true;
         networkSlipTestThreeCarrier(qc, stations, present, /*n_sta_total=*/1);
+        if (iftd_flag)   // the IF-TD drain freed the target's L1/L2 pair (an L1/L2 detector free of the ionosphere)
+            for (const char* sg : {"L1C", "L2W"}) {
+                const std::pair<int, std::string> key{0, StateKeys::makeAmbiguityKey(kTarget, sg)};
+                relevel.free_ambs.insert(key);
+                relevel.free_cause[key] |= RelevelEpochState::kCauseIfTd;
+            }
         networkSlipDrainThreeCarrier(qc, stations, present, /*i_lo=*/0, /*n_sta_total=*/1,
                                      /*carry_invariant=*/false, /*carry_warm=*/true, carry_slipped_ambs, se,
                                      traces, log, &relevel, &pends, /*common_band=*/nullptr);
@@ -240,10 +246,10 @@ TEST(ThreeCarrier, LossOfLockOnL5AloneFreesL5Alone) {
     EXPECT_EQ(st.qc.counters.three_carrier.holds, 0);
 }
 
-TEST(ThreeCarrier, AnL1SlipSeenByTheJumpTriggerFreesTheThreeBands) {
+TEST(ThreeCarrier, AnL1SlipSeenByIfTdFreesTheThreeBands) {
     TriStation st(kM);
     for (int e = 0; e < 30; ++e) st.epoch();
-    st.epoch(1, 0, 0, /*gf_flag=*/true);
+    st.epoch(1, 0, 0, false, false, 0.0, false, false, /*iftd_flag=*/true);
     EXPECT_TRUE(st.freed("L1C"));
     EXPECT_TRUE(st.freed("L2W"));
     EXPECT_TRUE(st.freed("L5Q"));
@@ -252,15 +258,33 @@ TEST(ThreeCarrier, AnL1SlipSeenByTheJumpTriggerFreesTheThreeBands) {
     EXPECT_EQ(st.holdSigma(), 0.0);
 }
 
-TEST(ThreeCarrier, AnEqualSlipIsInvisibleToDAndFreesL5AfterTheJumpTrigger) {
+TEST(ThreeCarrier, AnEqualSlipIsInvisibleToDAndFreesL5AfterIfTd) {
     TriStation st(kM);
     for (int e = 0; e < 30; ++e) st.epoch();
     const long long flags_before = st.qc.counters.three_carrier.flags;
-    st.epoch(1, 1, 1, /*gf_flag=*/true);
+    st.epoch(1, 1, 1, false, false, 0.0, false, false, /*iftd_flag=*/true);
     EXPECT_EQ(st.qc.counters.three_carrier.flags, flags_before);
     EXPECT_TRUE(st.freed("L5Q"));
-    EXPECT_FALSE(st.freed("L1C"));   // the GF trigger's own response frees the pair; not run here
     EXPECT_EQ(st.responses(ThreeCarrierPattern::L12Only), 1);
+}
+
+TEST(ThreeCarrier, AGeometryFreeTriggerFlagWithDQuietDoesNotRefloatL5) {
+    // On three carriers a GF flag with D quiet is what an ionospheric change looks like: no L5 follow-up.
+    TriStation st(kM);
+    for (int e = 0; e < 30; ++e) st.epoch();
+    st.epoch(0, 0, 0, /*gf_flag=*/true);
+    EXPECT_FALSE(st.freed("L5Q"));
+    EXPECT_EQ(st.responses(ThreeCarrierPattern::L12Only), 0);
+}
+
+TEST(ThreeCarrier, AGeometryFreeTriggerFlagWithADFlagIsHeldLikeDAlone) {
+    TriStation st(kM);
+    for (int e = 0; e < 30; ++e) st.epoch();
+    st.epoch(0, 0, 1, /*gf_flag=*/true);
+    EXPECT_EQ(st.qc.counters.three_carrier.holds, 1);
+    EXPECT_FALSE(st.freed("L5Q"));
+    st.epoch();
+    EXPECT_TRUE(st.freed("L5Q"));
 }
 
 TEST(ThreeCarrier, ATwoBandArcIsLeftToTodaysDetectors) {

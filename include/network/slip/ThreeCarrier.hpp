@@ -51,8 +51,12 @@
  *     means no phase refloat and nothing else: the code row keeps its weight and the existing code screens deal with
  *     a real outlier (leaving the code rows out failed at ignition, where the ambiguities carry no information yet:
  *     17 station blocks rejected at the second epoch of the simulator run, card L5T).
- *   - **L1/L2 phase detector** (IF-TD on L1/L2, the GF jump trigger, loss of lock: an L1/L2 signal of the arc freed
- *     this epoch with that cause, or the arc in the GF trigger's flagged set):
+ *   - **L1/L2 detector free of the ionosphere** (IF-TD on L1/L2 or loss of lock: an L1/L2 signal of the arc freed
+ *     this epoch with that cause).  The geometry-free trigger is not one: on three carriers its flag with D quiet is
+ *     what an ionospheric change looks like ((1,1,1), the lattice point nearest the ionosphere's direction, is the
+ *     one D cannot see), and after it the L5 follow-up refloated L5 at every one of the armed trigger's flags (440 in
+ *     two field hours on the first run, the held L1/L2 share down 4.4 points).  A GF flag with a D flag is a D flag:
+ *     held and decided like D alone.
  *       with a D flag (or a held step): refloat L1, L2 and L5 now                 pattern "D+L12";
  *       without: refloat L5 now (an equal slip on the three carriers is invisible to D)   pattern "L12".
  *   - **Loss of lock on the band-5 signal** with no L1/L2 phase detector: an L5 detector fired, so L5 alone is
