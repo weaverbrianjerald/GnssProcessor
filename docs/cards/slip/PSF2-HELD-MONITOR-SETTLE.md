@@ -204,3 +204,56 @@ Six runs at priority 3, one per ticket, every run exit 0. Grader `grade_pfc.py`,
   left out at that epoch or the one before marks nothing either (its code had already left without a step), and is
   counted. Then the G06 events have neither a move nor a mark, which is what card SMK's users need.
 - That is the item's second round (code only, then the same checks).
+
+## 2026-12-02: the G06 item, second round: no mark for a code-out; both edges as events; checks read
+
+**Built** (`9fa0f8a`; ruled by the managing session on 2026-12-02):
+- A code-out marks nothing.
+- The gross line-of-sight screen's declaration of a line of sight the code test left out at that epoch or the one
+  before is unmarked and counted (`quiet_onsets`).
+- Both edges are events with identities. `code_out` fires when a line of sight's code rows leave. `code_back` fires
+  when a line of sight left out at the previous epoch is not left out at this one. The return is re-validated by that
+  epoch's test: its value under the critical value at one epoch.
+
+**Checks.** Engine `gnss_processor_psf1201l.exe`, sha256 7c94c750b06319e54fc67d906467d58d883551ff01ff27d1bd0fc6b2890cdc89.
+Six network runs and five user starts at priority 3, one per ticket, every run exit 0. Graders `grade_pfc2.py` and
+`grade_pfc2u.py`.
+
+| check | result |
+|---|---|
+| identity, key off | RESULT IDENTICAL |
+| clean simulator 2 h | 43,271 right, 0 WRONG |
+| day 145 window | G06's move at 05:15:30 gone; no G06 mark (the control: a -5.7 mm move unmarked, then a mark at 05:16:00 on a still epoch) |
+| day 146 window | G06's moves at 05:11:30 and 05:13:00 gone; no G06 mark (the control: -4.8 mm unmarked, mark at 05:13:30) |
+| day 147 window | G06's moves cut from -7.5 / -5.3 to -1.8 / -1.7 mm; no G06 mark (the control: mark at 05:09:30) |
+| day 146 6 h | 135 code-outs in 101 episodes, 101 returns, 3 unmarked screen declarations; **emit marks 2 against the control's 1** (the first round: 100); built-in user 3D median by hour 2.256, 0.825, 0.025, 0.029, 0.020, 0.011 m against 2.174, 0.831, 0.036, 0.027, 0.019, 0.013 |
+
+**Held-out users of day 146** (starts 03:00 to 06:00 on the 6 h products, key off `_rap_agu3_rsfcx_146_<site>` against
+key on `_rap_pfc2_u146_<site>`; 3D median by hour, and the largest error from 05:05 to 06:00):
+
+| user | key off | key on |
+|---|---|---|
+| WUH2 | 0.390, 0.104, 0.151; largest 1.079 m | 0.391, 0.104, 0.114; largest 0.519 m |
+| UTQI | 0.109, 0.054, 0.075; largest 0.131 m | 0.108, 0.054, 0.064; largest 0.100 m |
+| POHN | 0.157, 0.141, 0.072; largest 0.174 m | 0.125, 0.139, 0.090; largest 0.168 m |
+| BADG | 0.163, 0.013, 0.018; largest 0.044 m | 0.161, 0.012, 0.016; largest 0.044 m |
+| KOKB | 0.160, 0.050, 0.043; largest 0.080 m | 0.162, 0.050, 0.042; largest 0.080 m |
+
+The starts write no event file, so whether each user reset G06 at 05:11 is not read here. The products no longer carry
+a G06 mark there.
+
+**The rate** (the first round's 6 h day, where the second round's code-outs are the same, 135).
+- 135 code-outs form 101 episodes: 85 last one epoch, 11 two or three, 5 four or more. ULAB00MNG G13's nine epochs
+  running are one episode, one `code_out` chain with one `code_back`, not nine events.
+- 14 code-outs come at a later pass of an epoch (after a re-solve).
+- Episodes per line-of-sight epoch: 3.1e-4. Code-outs: 4.2e-4. The replay read 2e-4.
+- Where the difference comes from: the engine's critical value sits lower than the replay's (median 7.1 against 8.1 to
+  8.2 MAD). The engine's cross-section is the rows of the solve, not the trace's; its pool carries each epoch's last
+  pass; and a re-solve changes the cross-section. Most code-outs (64 %) are at v under 10, just past the critical
+  value: the field's code tail beyond the 99.9 % point is heavier still.
+- The stated rate is therefore not held by the letter: about 3 times 1e-4 by episode. The cost measured here is
+  neutral to positive (marks back at the reference's count, the built-in user and four of five held-out users equal
+  or better, POHN's hour 3 worse by 1.8 cm).
+
+**Reading.** The second round does what the item was for. On days 145 to 147 the gross code rows of CUSV00THA G06 no
+longer move G06's product, and no mark is emitted for them, which is what card SMK's users needed.
