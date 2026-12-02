@@ -263,3 +263,13 @@ For the managing session and the author. All rows ran on the GPS-only files with
 **Correction to the last note (same morning).** That D and E share their largest start moves is measured; why is not. It may come from the two keys acting alike at those starts. It may also come from what engines s and t share beyond their 2 h identity pairs (the code-bias seed fix and the code test's merge, both identical to the earlier engines over 2 h only). Row C, on engine q, shows no such moves. A 6 h key-off run of day 146 and 147 on engine t against the reference would separate the two; it has not been run.
 
 **To do for the grader (2026-12-02, the managing session's word):** a hold whose only evidence of contradiction is the run's later decision needs a second witness, so that a change which delays or refuses that decision (the settle test on day 147, MAJU00MHL G01) cannot remove a wrong hold from the count; recorded in card HLA3, not built.
+
+## 2026-12-02 (morning): the control for rows D and E, engine t with every new key off
+
+**Order.** The managing session's word: before rows D and E can be read, separate their shared start moves (POHN day 146 worse by about 2.1 cm, CHTI day 146 and BADG day 147 better by about 1.7 cm) between the keys and what engines s and t carry beyond them. Between engine q (row C) and engine t, the code changes are three: the satellite code-bias seed fix (`6d5b323`), the post-fit code test's second round (merge `0f4f5f9`, default off) and card GFI2's merge (`5eb157a`, default off).
+
+**The control.** Engine `gnss_processor_int1201t.exe` with every new key off (the GPS-only files as they stand), 2026 days 146 and 147 for 6 h (`runs_gps/_rap_tc_n{146,147}_6`), and those two days' 34 fixing starts on its products with the adopted user state (`agu3_rtcx`). Priority 3.
+- **Products.** Identical to the night's reference networks on both days (`products.txt`, 162,017 lines each, from the first epoch to the last). The network traces are identical too. Only the built-in user's traces and logs differ, because that user now carries the adopted user keys (`out/tc_n146.txt`, `out/tc_n147.txt`).
+- **Starts.** All 34 are byte-identical in their traces to `agu3_ridx`. POHN day 146 7.38, CHTI day 146 5.70, BADG day 147 3.60 cm, as in the reference.
+
+**Reading.** The three starts do not move in the control, so the moves of rows D and E belong to their keys, not to what the two engines carry beyond them. Rows D and E stand as read against `agu3_ridx`. The correction to the five-row table's last note is resolved: the shared moves are the keys' own, by two mechanisms that change the products at those starts alike. Why the two keys act alike there is not traced.
