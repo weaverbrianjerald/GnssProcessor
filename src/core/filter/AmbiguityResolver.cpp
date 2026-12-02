@@ -674,6 +674,34 @@ AmbiguityResolution AmbiguityResolver::resolveCore_(
     // Try WL-constrained NL resolution first when WL integers are available:
     // from the MW detector, or from the float states themselves (wl_from_float,
     // which needs no MW integer and so also runs on correction streams).
+    // The extra-wide lanes decided first (ewl_decided_first): held on their own before the wide lane, so the wide-lane
+    // and narrow-lane steps below see the held state.
+    Eigen::VectorXd x_ewl;
+    Eigen::MatrixXd P_ewl;
+    std::vector<std::string> ewl_release;
+    const bool ewl_written = ewlFirstActive()
+        && decideExtraWideLanesFirst_(pairs, observations, x, P, x_ewl, P_ewl, ewl_release);
+    if (ewlFirstActive() && (config_.wl_from_float || !wl_ambiguities.empty())) {
+        auto wl_result = resolveWlConstrained(pairs, ewl_written ? x_ewl : x, ewl_written ? P_ewl : P,
+                                              wl_ambiguities, observations);
+        if (wl_result.success && ratioBoundRejects_(wl_result)) {
+            wl_result.success = false;
+            wl_result.ending  = ArEnding::RatioHigh;
+        }
+        wl_result.num_candidates = result.num_candidates;
+        wl_result.n_sat_pairs    = result.n_sat_pairs;
+        wl_result.n_held_pairs   = result.n_held_pairs;
+        wl_result.held_joined    = result.held_joined;
+        wl_result.held_left      = result.held_left;
+        wl_result.release_satellites.insert(wl_result.release_satellites.end(), ewl_release.begin(),
+                                            ewl_release.end());
+        if (!wl_result.success && ewl_written) {   // the held extra-wide lanes alone are installed
+            wl_result.fixed_state      = x_ewl;
+            wl_result.fixed_covariance = P_ewl;
+            wl_result.state_written    = true;
+        }
+        return wl_result;
+    }
     if (config_.wl_from_float || !wl_ambiguities.empty()) {
         auto wl_result = resolveWlConstrained(pairs, x, P, wl_ambiguities, observations);
         if (wl_result.success) {
@@ -1683,6 +1711,9 @@ std::vector<AmbiguityResolver::ExtraCandidate> AmbiguityResolver::evaluateExtraW
 
 std::string AmbiguityResolver::extraSignalsRunEndLine() const {
     const ExtraSignalCounters& c = extra_counters_;
+    if (!extraSignalsActive())
+        return fmt::format("Third signals as float: {} pair-epochs decided on their primary pair, {} extra signals "
+                           "left float (third_signal_float)", c.float_pairs, c.float_signals);
     return fmt::format("Extra signals: {} extra-wide lanes evaluated, {} admitted, {} fixed, "
                        "{} held pairs released by an extra-wide lane",
                        c.evaluated, c.admitted, c.fixed, c.releases_caused);
@@ -2052,6 +2083,136 @@ std::string AmbiguityResolver::pairConditionsRunEndLine() const {
                        c.small_refused_cap_admits);
 }
 
+bool AmbiguityResolver::decideExtraWideLanesFirst_(const std::vector<DdPair>& pairs,
+                                                   const std::vector<PppObservation>& observations,
+                                                   const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
+                                                   Eigen::VectorXd& x_out, Eigen::MatrixXd& P_out,
+                                                   std::vector<std::string>& release) {
+    auto log = log_manager_.getLogger("ambiguity_resolver");
+    const double tow = observations.empty() ? 0.0 : observations.front().time.tow;
+    const int nx = static_cast<int>(x.size());
+    const auto inState = [nx](int k) { return k >= 0 && k < nx; };
+
+    WlcEpoch ep;
+    groupSatellitePairs_(pairs, observations, ep);
+    struct Row {
+        std::string key, sat_i, sat_ref;
+        int lo_idx, x_idx;
+        double lam_lo, lam_x, e, sigma;
+    };
+    std::vector<Row> rows;
+    for (const WlcGroup& g : ep.groups) {
+        if (!g.split.usable || g.split.extras.empty()) continue;
+        const WlcSignal& lo = g.signals[g.split.lo];
+        const DdPair& pl = pairs[lo.pair_idx];
+        if (!inState(pl.state_idx_i) || !inState(pl.state_idx_ref)) continue;
+        for (const int xi : g.split.extras) {
+            const WlcSignal& xs = g.signals[xi];
+            const DdPair& px = pairs[xs.pair_idx];
+            if (!inState(px.state_idx_i) || !inState(px.state_idx_ref)) continue;
+            const FloatWidelane fw = floatWidelane_(pl, px, lo.wavelength, xs.wavelength, x, P);
+            rows.push_back({ pl.sat_i + "|" + pl.sat_ref + "|" + lo.signal + "|" + xs.signal, pl.sat_i, pl.sat_ref,
+                             lo.pair_idx, xs.pair_idx, lo.wavelength, xs.wavelength, fw.w, fw.sigma });
+        }
+    }
+
+    // Release edges of the held lanes: unsettled bias, absent, lost (re-initialized state), contradicted.
+    const bool unsettled_rule = config_.band5_unsettled_response;
+    const auto unsettled = [&](const std::string& a, const std::string& b) {
+        return unsettled_rule && (unsettled_third_.count(a) || unsettled_third_.count(b));
+    };
+    std::map<std::string, const Row*> by_key;
+    for (const Row& r : rows) by_key[r.key] = &r;
+    for (auto it = ewl_holds_.begin(); it != ewl_holds_.end();) {
+        const auto f = by_key.find(it->first);
+        const char* why = nullptr;
+        if (unsettled(it->second.sat_i, it->second.sat_ref)) { why = "unsettled"; ++ewl_counters_.released_unsettled; }
+        else if (f == by_key.end()) { why = "absent"; ++ewl_counters_.released_absent; }
+        else if (!(f->second->sigma <= 0.25)) { why = "lost"; ++ewl_counters_.released_lost; }
+        else if (std::abs(f->second->e - static_cast<double>(it->second.ewl)) > config_.hold_release_cyc) {
+            why = "contradicted";
+            ++ewl_counters_.released_contradicted;
+            release.push_back(it->second.sat_i);
+        }
+        if (why) {
+            log->info("EWLREL tow={:.1f} key={} held={} cause={}", tow, it->first, it->second.ewl, why);
+            it = ewl_holds_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
+    // One call of the lanes not yet held.
+    std::vector<const Row*> call;
+    for (const Row& r : rows)
+        if (!ewl_holds_.count(r.key) && !unsettled(r.sat_i, r.sat_ref)) call.push_back(&r);
+    const long long call_no = ++ewl_run_call_;
+    std::vector<double> e, sigma, e0, q0;
+    std::vector<bool> has_run;
+    for (const Row* r : call) {
+        auto& run = ewl_runs_[r->key];
+        if (!run.empty() && run.back().call != call_no - 1) run.clear();
+        e.push_back(r->e);
+        sigma.push_back(r->sigma);
+        e0.push_back(run.empty() ? 0.0 : run.front().y);
+        q0.push_back(run.empty() ? 0.0 : run.front().q);
+        has_run.push_back(!run.empty());
+        run.push_back({ call_no, 0, r->e, r->sigma * r->sigma });
+        while (static_cast<int>(run.size()) > kPairSettleWindowCalls + 1) run.pop_front();
+    }
+    if (call.empty()) return false;
+    ++ewl_counters_.calls;
+    const ExtraWideLaneCall d = decideExtraWideLaneCall(e, sigma, e0, q0, has_run, config_.gate_alpha);
+    ewl_counters_.refused_fit    += d.fit_refuses;
+    ewl_counters_.refused_odds   += d.odds_refuse;
+    ewl_counters_.refused_settle += d.settle_refuses;
+    ewl_counters_.refused_common += d.common_refuses;
+    log->debug("EWLFIRST tow={:.1f} n={} max_fit={:.3f} min_log_odds={:.2f} refuse fit={} odds={} settle={} common={}",
+               tow, d.n, d.max_fit, d.min_log_odds, d.fit_refuses ? 1 : 0, d.odds_refuse ? 1 : 0,
+               d.settle_refuses ? 1 : 0, d.common_refuses ? 1 : 0);
+    if (!d.admit) return false;
+
+    // Hold: one row per lane in metres of the lower primary signal, lam_lo (n_lo - n_x) = lam_lo E.
+    const int m = static_cast<int>(call.size());
+    Eigen::MatrixXd H = Eigen::MatrixXd::Zero(m, nx);
+    Eigen::VectorXd v(m);
+    for (int k = 0; k < m; ++k) {
+        const Row& r = *call[k];
+        const DdPair& pl = pairs[r.lo_idx];
+        const DdPair& px = pairs[r.x_idx];
+        const double ratio = r.lam_lo / r.lam_x;
+        H(k, pl.state_idx_i)   += 1.0;
+        H(k, pl.state_idx_ref) -= 1.0;
+        H(k, px.state_idx_i)   -= ratio;
+        H(k, px.state_idx_ref) += ratio;
+        const long E = std::lround(r.e);
+        v(k) = r.lam_lo * (static_cast<double>(E) - r.e);
+        ewl_holds_[r.key] = { r.sat_i, r.sat_ref, E };
+        log->info("EWLHOLD tow={:.1f} key={} e={:.4f} sigma={:.4f} held={}", tow, r.key, r.e, r.sigma, E);
+    }
+    const Eigen::MatrixXd R = Eigen::MatrixXd::Identity(m, m) * config_.hold_variance;
+    KalmanFilter::josephPseudoUpdate(x, P, H, v, R, x_out, P_out);
+    ++ewl_counters_.admitted;
+    ewl_counters_.rows_held += m;
+    return true;
+}
+
+std::string AmbiguityResolver::ratioOddsRunEndLine() const {
+    const RatioOddsCounters& c = ratio_odds_counters_;
+    return fmt::format("Ratio test as odds: {} searches tested, {} admitted that the ratio of {:.1f} would have refused, "
+                       "{} refused that it would have admitted; level ln 1e6", c.tested, c.admitted_ratio_refuses,
+                       config_.ratio_threshold, c.refused_ratio_admits);
+}
+
+std::string AmbiguityResolver::ewlFirstRunEndLine() const {
+    const EwlFirstCounters& c = ewl_counters_;
+    return fmt::format("Extra-wide lane decided first: {} calls, {} admitted, {} lanes held; refusals fit {}, odds {}, "
+                       "settle {}, common {}; releases contradicted {}, absent {}, lost {}, unsettled {}",
+                       c.calls, c.admitted, c.rows_held, c.refused_fit, c.refused_odds, c.refused_settle,
+                       c.refused_common, c.released_contradicted, c.released_absent, c.released_lost,
+                       c.released_unsettled);
+}
+
 std::string AmbiguityResolver::unheldSearchRunEndLine() const {
     const UnheldSearchCounters& c = unheld_counters_;
     return fmt::format("Unheld search: {} searches, {} with every candidate held, {} of the free set, "
@@ -2307,7 +2468,11 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         // signal.  They stay out of the N_1 search and ride on whatever fix the primary
         // pair earns.
         std::vector<ExtraCandidate> extras;
-        if (!sp.extras.empty()) {
+        if (!sp.extras.empty() && (!extraSignalsActive() || ewlFirstActive())) {
+            // third_signal_float: the extras stay float; ewl_decided_first: they were decided before this step
+            ++extra_counters_.float_pairs;
+            extra_counters_.float_signals += static_cast<long long>(sp.extras.size());
+        } else if (!sp.extras.empty()) {
             std::vector<ExtraCandidate> to_evaluate;
             for (const int xi : sp.extras)
                 to_evaluate.push_back({ infos[xi].pair_idx, infos[xi].signal, infos[xi].wavelength });
@@ -2668,6 +2833,15 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     result.ratio = s(1) / s(0);
     result.search_ratio = result.ratio;
     if (config_.log_search_spectrum) logSearchSpectrum_(ep.tow, y_for_mlambda, Q_formal, s, d_lambda);
+    if (config_.log_search_candidates) {   // log only: the searched pairs, their floats and the best integers
+        std::string body;
+        for (int k = 0; k < n_nl; ++k) {
+            const auto& nlc = nl_candidates[k];
+            body += fmt::format(" {}-{}:{:.4f}:{}:{}", pairs[nlc.dd_idx_1].sat_i, pairs[nlc.dd_idx_1].sat_ref,
+                                y_for_mlambda(k), static_cast<long>(std::lround(afix_n1(k))), nlc.dd_wl);
+        }
+        log->info("NLCAND tow={:.1f} n={} s1={:.6f} s2={:.6f}{}", ep.tow, n_nl, s(0), s(1), body);
+    }
     log->info("WL-constrained AR: {} NL ambs, ratio={:.2f} (threshold={:.1f})",
               n_nl, result.ratio, config_.ratio_threshold);
 
@@ -2684,9 +2858,22 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     bool   full_ok       = true;
     ArEnding refused_by  = ArEnding::None;   // the battery's first refusal of the full set
 
-    if (result.ratio < config_.ratio_threshold) {
-        log->info("WL-constrained AR ratio test failed: {:.2f} < {:.1f}",
-                  result.ratio, config_.ratio_threshold);
+    const double log_odds = searchLogOdds(s(0), s(1));
+    const bool ratio_refuses = config_.ratio_odds_form ? !(log_odds >= kPairSmallCallMinLogOdds)
+                                                       : result.ratio < config_.ratio_threshold;
+    if (config_.ratio_odds_form) {
+        ++ratio_odds_counters_.tested;
+        const bool old_refuses = result.ratio < config_.ratio_threshold;
+        if (ratio_refuses && !old_refuses) ++ratio_odds_counters_.refused_ratio_admits;
+        if (!ratio_refuses && old_refuses) ++ratio_odds_counters_.admitted_ratio_refuses;
+    }
+    if (ratio_refuses) {
+        if (config_.ratio_odds_form)
+            log->info("WL-constrained AR odds test failed: log-odds {:.2f} < {:.2f} (ratio {:.2f})", log_odds,
+                      kPairSmallCallMinLogOdds, result.ratio);
+        else
+            log->info("WL-constrained AR ratio test failed: {:.2f} < {:.1f}",
+                      result.ratio, config_.ratio_threshold);
         full_ok = false;
         refused_by = ArEnding::RatioLow;
     } else if (!config_.no_ratio_upper_bound && result.ratio > config_.ratio_upper_bound) {
@@ -2918,7 +3105,7 @@ void AmbiguityResolver::groupSatellitePairs_(const std::vector<DdPair>& pairs,
     // signals off the table is empty and the rule is the one from before the key: a
     // pair is processed only when it has exactly two signals.
     const std::map<std::string, std::string> no_primary_bands;
-    const auto& primary_bands = extraSignalsActive() ? config_.primary_bands : no_primary_bands;
+    const auto& primary_bands = primarySplitActive() ? config_.primary_bands : no_primary_bands;
     ep.groups.clear();
     ep.groups.reserve(by_key.size());
     for (auto& [key, signals] : by_key) {

@@ -29,6 +29,8 @@ AmbiguityResolverConfig makeAmbiguityResolverConfig(const GnssConfig& config) {
     ar_config.wl_admit_sigma_test   = config.getArWlAdmitSigmaTest();
     ar_config.gate_alpha            = config.getArGateAlpha();
     ar_config.log_search_spectrum   = config.getArLogSearchSpectrum();
+    ar_config.log_search_candidates = config.getArLogSearchCandidates();
+    ar_config.ratio_odds_form       = config.getArRatioOddsForm();
     // nl_sigma_scale and wl_sigma_scale stay 1 here: the engine that knows the receiver type
     // looks its class up (receiverClassScale) and sets them.
     ar_config.wl_only               = config.getArWlOnly();
@@ -45,6 +47,10 @@ AmbiguityResolverConfig makeAmbiguityResolverConfig(const GnssConfig& config) {
     ar_config.wl_branch_check       = config.getArWlBranchCheck();
     ar_config.wl_branch_persist_s   = config.getArWlBranchPersistS();
     ar_config.extra_signals         = config.getArExtraSignals();
+    ar_config.third_signal_float    = config.getArThirdSignalFloat();
+    ar_config.ewl_decided_first     = config.getArEwlDecidedFirst();
+    ar_config.band5_unsettled_response = config.getArBand5UnsettledResponse();
+    ar_config.ewl_pivot_handover    = config.getArEwlPivotHandover();
     ar_config.primary_bands         = config.getArPrimaryBands();
     ar_config.nl_sigma_floor_cyc    =config.getArNlSigmaFloorCyc();
     ar_config.hold_release_cyc      = config.getArHoldReleaseCyc();

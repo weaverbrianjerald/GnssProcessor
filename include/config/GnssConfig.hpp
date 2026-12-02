@@ -796,6 +796,22 @@ namespace GnssProcessor {
         ///         (default) keeps such satellites (byte-identical).
         bool ssrDropUnrecordedPhaseBias() const { return ssr_drop_unrecorded_phase_bias_; }
 
+        /// @brief A satellite whose third-carrier signal (outside its constellation's primary bands, the resolver's
+        ///        @c primary_bands) has no phase-bias record keeps its primary two bands: the third band's code and
+        ///        phase rows are removed for the epoch instead of the satellite being left out
+        ///        (@c processing.ssr_drop_unrecorded_third_signal).  Runs before the unrecorded-satellite rule, which
+        ///        then sees only the primary bands; the bias test is the apply site's (as that rule's).
+        /// @return True when armed; false (default) keeps such signals (byte-identical).
+        bool ssrDropUnrecordedThirdSignal() const { return ssr_drop_unrecorded_third_signal_; }
+
+        /// @brief The phase of any signal whose bias the product marks unsettled (the record's integer flag 0, the
+        ///        network's @c signal_integer) leaves the update for the epoch, its code kept
+        ///        (@c processing.ssr_unsettled_phase_out).  A float bias whose counter steps at every emission would
+        ///        otherwise reset that ambiguity every epoch, and on the pivot force a handover every epoch.  An event at
+        ///        both edges: the signal leaves, and returns with a fresh ambiguity.
+        /// @return True when armed; false (default) keeps such signals (byte-identical).
+        bool ssrUnsettledPhaseOut() const { return ssr_unsettled_phase_out_; }
+
         /// @brief Translate the float ambiguity by @c −Δ on every change in the
         ///        applied SSR phase bias, declared or not, rather than only on a
         ///        declared one (@c processing.ssr_phase_bias_step_translate,
@@ -10297,6 +10313,20 @@ namespace GnssProcessor {
          */
         bool getArLogSearchSpectrum() const { return ar_log_search_spectrum_; }
 
+        /// @brief Log only: one NLCAND line per narrow-lane search, each pair's float and best integer N_1, its wide
+        ///        lane and the two squared norms (@c estimation.ambiguity_resolution.log_search_candidates).
+        /// @return true when the line is written; false (default) writes nothing.
+        bool getArLogSearchCandidates() const { return ar_log_search_candidates_; }
+
+        /**
+         * @brief The narrow-lane ratio test read as odds (@c estimation.ambiguity_resolution.ratio_odds_form).
+         *
+         * See AmbiguityResolverConfig::ratio_odds_form.  Off (default): byte-identical.
+         *
+         * @return true when the log-odds (s2 - s1) / 2 >= ln 1e6 replaces s2 / s1 >= ratio_threshold.
+         */
+        bool getArRatioOddsForm() const { return ar_ratio_odds_form_; }
+
         /**
          * @brief The narrow-lane error scale per receiver class
          *        (@c estimation.ambiguity_resolution.nl_sigma_scale_by_receiver_class).
@@ -10341,6 +10371,49 @@ namespace GnssProcessor {
          *         for the rule that a pair needs exactly two signals.
          */
         bool getArExtraSignals() const { return ar_extra_signals_; }
+
+        /**
+         * @brief A satellite pair with signals beyond its two primary bands is decided on its primary pair, the other
+         *        signals left float (@c estimation.ambiguity_resolution.third_signal_float).
+         *
+         * Without it, in triple-frequency mode, a GPS pair whose satellites both carry L5 is skipped by the resolver.
+         * Off (default): byte-identical.  See AmbiguityResolverConfig::third_signal_float.
+         *
+         * @return true when such pairs are decided on their primary pair.
+         */
+        bool getArThirdSignalFloat() const { return ar_third_signal_float_; }
+
+        /**
+         * @brief The extra-wide lane decided before the wide lane and held on its own
+         *        (@c estimation.ambiguity_resolution.ewl_decided_first).
+         *
+         * Read only with @ref getArExtraSignals.  See AmbiguityResolverConfig::ewl_decided_first.  Off (default):
+         * byte-identical.
+         *
+         * @return true when the extra-wide lane is decided first.
+         */
+        bool getArEwlDecidedFirst() const { return ar_ewl_decided_first_; }
+
+        /**
+         * @brief The response to a third-signal phase bias the product marks unsettled
+         *        (@c estimation.ambiguity_resolution.band5_unsettled_response).
+         *
+         * See AmbiguityResolverConfig::band5_unsettled_response.  Off (default): byte-identical.
+         *
+         * @return true when the response is in force.
+         */
+        bool getArBand5UnsettledResponse() const { return ar_band5_unsettled_response_; }
+
+        /**
+         * @brief One forced pivot handover to a satellite carrying the third carrier
+         *        (@c estimation.ambiguity_resolution.ewl_pivot_handover).
+         *
+         * Read only with @ref getArEwlDecidedFirst.  See AmbiguityResolverConfig::ewl_pivot_handover.  Off (default):
+         * byte-identical.
+         *
+         * @return true when the handover is requested.
+         */
+        bool getArEwlPivotHandover() const { return ar_ewl_pivot_handover_; }
 
         /**
          * @brief The receiver code-bias reference that stands when the product names no clock-reference pair
@@ -10747,6 +10820,8 @@ namespace GnssProcessor {
         double ssr_bias_stale_hold_factor_{ 2.0 };        ///< Apply-gate drop limit = factor × ssr_bias_max_age_s_ (A5): the last bias is held over sub-limit staleness gaps, so no artificial model step or burst of resets occurs; 1.0 = drop exactly at max age.  Only meaningful when enable_ssr_bias_max_age_.
         bool   ssr_phase_bias_disc_carry_{ false };       ///< Carry the float ambiguity across a declared phase-bias step (amb − Δ, value-only) instead of resetting it; off = the existing reset path (byte-identical).  Set directly (processing.ssr_phase_bias_disc_carry) or derived from network.closed_loop.pb_disc_carry.
         bool   ssr_drop_unrecorded_{ false };             ///< Leave out of the solution every satellite the stream holds no clock record for ; off = such a satellite keeps the a priori clock (byte-identical).  Set directly (processing.ssr_drop_unrecorded) or derived from network.closed_loop.drop_unrecorded.
+        bool   ssr_unsettled_phase_out_{ false };   ///< The phase of a signal whose bias is marked unsettled leaves the update (processing.ssr_unsettled_phase_out); off = byte-identical.
+        bool   ssr_drop_unrecorded_third_signal_{ false };  ///< A third-carrier signal without its phase-bias record is removed for the epoch, not its satellite (processing.ssr_drop_unrecorded_third_signal); off = byte-identical.
         bool   ssr_drop_unrecorded_phase_bias_{ false };  ///< Also leave out every satellite without a phase-bias record for a phase signal the receiver uses (processing.ssr_drop_unrecorded_phase_bias, derived from network.closed_loop.drop_unrecorded_phase_bias); off = byte-identical.
         bool   ssr_level_step_inflate_{ false };      ///< Raise the variance along a stepped satellite's phase-blind ionosphere-ambiguity direction by its declared code-level step (C and B record lvl=). OFF = byte-identical.  Set directly (processing.ssr_level_step_inflate) or derived from network.closed_loop.level_step_inflate.
         double ssr_level_step_inflate_k_{ 1.0 };      ///< The inflation's standard deviation over the declared code step.
@@ -11311,9 +11386,15 @@ namespace GnssProcessor {
         bool   ar_wl_admit_sigma_test_{ false };   ///< Wide-lane code admission as |d| over its scaled sigma; false = the fixed rule.
         double ar_gate_alpha_{ 0.01 };             ///< False-refusal rate of the sigma forms (per call / per row), in (0, 1).
         bool   ar_log_search_spectrum_{ false };   ///< Log only: the SEARCHSPECTRUM line per narrow-lane search.
+        bool   ar_log_search_candidates_{ false }; ///< Log only: the NLCAND line per narrow-lane search.
+        bool   ar_ratio_odds_form_{ false };       ///< The ratio test as log-odds at ln 1e6. Default off (byte-identical).
         std::map<std::string, double> ar_nl_sigma_scale_by_receiver_class_; ///< Receiver class word to narrow-lane error scale.
         std::map<std::string, double> ar_wl_sigma_scale_by_receiver_class_; ///< Receiver class word to wide-lane error scale.
         bool   receiver_code_bias_stand_in_{ false };   ///< The primary bands stand as the receiver code-bias reference without a product pair (estimation.receiver_code_bias_stand_in). Default off (byte-identical).
+        bool   ar_ewl_pivot_handover_{ false };   ///< One forced pivot handover to a satellite with the third carrier. Default off.
+        bool   ar_band5_unsettled_response_{ false };   ///< No extra-wide-lane decision on, and release of a hold on, a satellite whose third-signal bias is unsettled. Default off.
+        bool   ar_ewl_decided_first_{ false };   ///< Decide the extra-wide lane first and hold it on its own (read with extra_signals). Default off (byte-identical).
+        bool   ar_third_signal_float_{ false };   ///< Decide a pair with a third signal on its primary pair, the third left float. Default off (byte-identical).
         bool   ar_extra_signals_{ false };   ///< Fix the signals of a satellite pair beyond its two primary signals; false unless wl_from_float is on too. Default off (byte-identical).
         std::map<std::string, std::string> ar_primary_bands_{ defaultArPrimaryBands() }; ///< Per constellation, the two RINEX band digits of the primary signals; read only with extra_signals.
         bool   ar_wl_branch_check_{ false }; ///< The wide-lane integer is decided by the code and the iono-free phase; false unless wl_from_float and nl_iono_free_row are on too. Default off (byte-identical).
