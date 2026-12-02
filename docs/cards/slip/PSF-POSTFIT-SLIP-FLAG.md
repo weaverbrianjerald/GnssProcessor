@@ -688,3 +688,7 @@ ways to reduce it, not built:
   the (+4, +5) slip on a held link would then be held wrong for 3 epochs;
 - (b) on a held link, release only when the flagged step agrees with an integer change of the pair (the step's size
   against the pair's (1, 1) and (1, 0) footprints).
+
+---
+
+**Continued in card PSF2** ([PSF2-HELD-MONITOR-SETTLE.md](PSF2-HELD-MONITOR-SETTLE.md)): this file reached the 60 KB bar; E1's second round and the settle test are there.
