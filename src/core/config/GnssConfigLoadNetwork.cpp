@@ -1832,6 +1832,17 @@ namespace GnssProcessor {
             if (rf.cascade_rehost_keep && rf.cascade.empty())
                 throw std::runtime_error("network.ring_fix.cascade_rehost_keep keeps a third band's re-hosts onto held "
                                          "cascade links: it needs network.ring_fix.cascade.");
+            // The cascade's own tests (card GL5C): each acts on the cascade's links only, so the pair is untouched.
+            rf.cascade_gate = jval<std::string>(json, "network.ring_fix.cascade_gate", "", std::string{"fraction"});
+            if (rf.cascade_gate != "fraction" && rf.cascade_gate != "odds")
+                throw std::runtime_error("network.ring_fix.cascade_gate must be \"fraction\" (the frozen gate) or "
+                                         "\"odds\" (the log-odds over the formal sigma, no fraction bound).");
+            rf.cascade_settle_test = jval<bool>(json, "network.ring_fix.cascade_settle_test", "", false);
+            rf.cascade_postfit_monitor = jval<bool>(json, "network.ring_fix.cascade_postfit_monitor", "", false);
+            if ((rf.cascade_gate != "fraction" || rf.cascade_settle_test || rf.cascade_postfit_monitor)
+                && rf.cascade.empty())
+                throw std::runtime_error("network.ring_fix.cascade_gate, cascade_settle_test and cascade_postfit_monitor "
+                                         "act on the cascades' links: they need network.ring_fix.cascade.");
             rf.max_decisions_per_epoch = jval<int>(json, "network.ring_fix.max_decisions_per_epoch",
                                                    "network_ring_fix_max_decisions_per_epoch", 3);
             if (rf.max_decisions_per_epoch < 0)

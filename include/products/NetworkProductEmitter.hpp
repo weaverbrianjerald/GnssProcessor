@@ -522,6 +522,21 @@ public:
      */
     void setUnsettledStepsUnheld(bool on) { us_unheld_ = on; }
     /**
+     * @brief Arms the unsettled steps of each deciding cascade's third signal (network.ring_fix.cascade, not in
+     *        the log mode).
+     *
+     * With @ref setUnsettledSteps armed, a cascade's third signal ("G:L1C/L2W>L5Q" gives G L5Q) is a family of one
+     * signal: while its P record is not flagged settled (signal_integer, which the cascade family's settled set
+     * drives), its counter steps at every emission; at the first emission at which it is flagged after one at which
+     * it was not, it steps once more; while it stays flagged only the other rules step it.  It is no signal of
+     * "no held family" (@ref setUnsettledStepsUnheld).  Its steps are counted under "<c>:<signal> (cascade)".
+     * Without @ref setUnsettledSteps nothing happens; with no cascade nothing changes.
+     *
+     * @param cascades The ring fix's cascades, "<c>:<s1>/<s2>><s3>".
+     * @throws std::invalid_argument on a malformed entry.
+     */
+    void setUnsettledThirdSignals(const std::vector<std::string>& cascades);
+    /**
      * @brief The phase-family members (network.phase_families; card NRF section 109.1, amendment 3): a member signal's
      *        phase-bias entry repeats its identity's discontinuity counter and integer flag at every emission.
      *
@@ -1099,6 +1114,13 @@ private:
     std::map<std::string, std::pair<long long, long long>> us_counts_;  ///< Family -> (unsettled steps, settling steps).
     bool us_unheld_{false};                                           ///< The signals of no held family step too.
     std::map<char, std::string> us_unheld_names_;                      ///< Constellation -> "<c>:no held family".
+    /// A deciding cascade's third signal as a family of one (@ref setUnsettledThirdSignals).
+    struct UnsettledThird {
+        char        constellation{0};  ///< RINEX letter.
+        std::string signal;            ///< The third phase signal ("L5Q").
+        std::string name;              ///< "<c>:<signal> (cascade)".
+    };
+    std::vector<UnsettledThird> us_thirds_;                            ///< The third signals; empty = off.
 
     // --- The continuity guard (network.ring_fix.continuity_guard_cyc; threshold 0 = off) ------------------------
     /// One satellite's run under the guard.

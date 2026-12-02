@@ -1607,6 +1607,15 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
         log->warn("Network (ring fix): UNSETTLED STEPS on {}: while a held family's two signals are not both flagged "
                   "settled, both step their phase counters at every emission, and once more when both become "
                   "flagged.", fams);
+        // A deciding cascade's third signal is a held family of one: it steps until settled, then only by the other
+        // rules (in the log mode it is never held, so it stays a signal of no held family).
+        if (!nc.ring_fix.cascade.empty() && !nc.ring_fix.cascade_log) {
+            emitter.setUnsettledThirdSignals(nc.ring_fix.cascade);
+            std::string th;
+            for (const auto& c : nc.ring_fix.cascade) th += (th.empty() ? "" : ", ") + c;
+            log->warn("Network (ring fix): UNSETTLED STEPS OF THE CASCADES' THIRD SIGNALS ({}): each a family of one, "
+                      "stepping while not flagged settled and once more when its flag rises.", th);
+        }
         if (nc.ring_fix.unsettled_steps_unheld) {
             emitter.setUnsettledStepsUnheld(true);
             log->warn("Network (ring fix): UNSETTLED STEPS OF THE SIGNALS OF NO HELD FAMILY: a phase signal that belongs "

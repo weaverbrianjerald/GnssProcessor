@@ -595,7 +595,7 @@ void networkRingFixHoldPlant(NetworkRun& run, const NetworkEpoch& ep) {
     }
 }
 
-void networkRingFixHoldCascadeReleases(NetworkRun& run, const NetworkEpoch& ep,
+void networkRingFixHoldCascadeReleases(NetworkRun& run, const NetworkEpoch& ep, const RingFixChainFacts& facts,
                                        const std::set<net::ArcTuple>& latched, const std::vector<RingFixCut>& cuts) {
     // ---- From the run and the epoch ----
     NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the cascade links, the cascade counters
@@ -608,6 +608,22 @@ void networkRingFixHoldCascadeReleases(NetworkRun& run, const NetworkEpoch& ep,
         if (!CL.held) continue;
         const RingFixCascade* c = rf.cascadeOf(id);
         if (c == nullptr) continue;
+        // The third-signal arc entered its band's tree (with cascade_tree, mostly in the epoch its pair link enters
+        // the pair's): the hold moves to the tree, as a pair link does, and as the decision stage's to-tree path
+        // (cascadeLinksNotRead) moves it; without this test the pair cause below released it first.  The tree
+        // edge pins the carried entry at the held integer, so the entry is not re-opened, and the edge is
+        // certified for the family's settled set.
+        if (facts.tree.count({id.station, id.sat, c->s3}) != 0) {
+            CL.held = false;
+            CL.monitor_bad = 0;
+            CL.monitor_trip = false;
+            CL.absent_since_s = -1.0;
+            if (rf.settled_flags_on) rf.certified_edges.insert({id.station, id.sat, c->s3});
+            ++rf.cascade_counters[c->name].to_tree;   // the counter of the decision stage's to-tree path
+            traces.emitEvent(t, "RINGFIX", "cascade_to_tree", id.sat, ringFixStationName(stations, id.station),
+                             std::nullopt, std::nullopt, "chain", fmt::format("cascade={} n3={}", c->name, CL.n3));
+            continue;
+        }
         std::string cause;
         const auto P = rf.links.find(RingFixLinkId{id.station, id.sat, c->s1, c->s2});
         if (P == rf.links.end() || !P->second.held) cause = "pair";
