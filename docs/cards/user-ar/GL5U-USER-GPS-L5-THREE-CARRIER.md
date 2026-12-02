@@ -13,22 +13,22 @@
   step's hypothesis at the user. All 17 receivers of the 85 starts record L5 on all five days (11 as 5X, 6 as 5Q;
   card L5T); 21 of 32 GPS satellites carry L5. The gain derivation's sign was wrong (corrected below): on BAKE's
   real geometry the formal time to 10 cm is 26.5 min today, 21.5 with L5 float, 14.0 with both wide lanes held.
-- **dates in the text:** 2026-12-02 (order of 07:40; inventory and design; card L5T's coverage table; the sign correction and the formal times; builds U1 and U2)
-- **knobs / posture:** none armed; five proposed keys, default off (section 3).
+  Built (default off): U1, U2, the extra-wide lane decided first, the unsettled third-band response, the pivot
+  handover, candidate (b), the ratio test's log and odds form. On the truth bed every held integer is right; three
+  carriers give no time gain there; the ratio test is the first refusal but not the binding one (sections of
+  2026-12-02 below).
+- **dates in the text:** 2026-12-02 (order of 07:40; inventory and design; card L5T's coverage table; the sign correction and the formal times; builds U1 and U2; the author's ruling on CODE products; the extra-wide-lane keys, the reset path, candidate (b), the truth bed; the ratio test)
+- **knobs / posture:** none armed; every key default off (section 3 and the sections of 2026-12-02).
 - **code:** branch `user/gps-l5-2026-12-02` from `9b33eac`: U1 `ee9cc91`, U2 `0e1b163` (shared branch
-  `user/rx-code-bias-stand-in-2026-12-02`, merged as `f48f1f7`); all keys default off.
-- **run dirs:** none; the L5 presence table from the RINEX files (`runs_gps/_user/dfg/l5_presence.py`).
+  `user/rx-code-bias-stand-in-2026-12-02`, merged as `f48f1f7`); items 1 to 3 `18d856e`, `21bdd42`, `eda5093`;
+  candidate (b) `959cc5e`; the ratio test `4adf478`, `66efd8b`; all keys default off.
+- **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_{u1*,u2*,l5*,tb*,tbl_*,tbo_*,ubr_*,rto_*}`; tools in
+  `runs_gps/_user/dfg/` (`l5_presence.py`, `products_truth.py`, `tb_grade.py`, `tb_gates.py`, `tb_oracle.py`,
+  `reset_census.py`, `first_hold_waits.py`, `gl5u_formal.py`, `grade_pairs.py`).
 - **source:** the managing session (`local_b007c645`), order of 2026-12-02 07:40 on the author's choice of L1/L2/L5
   single channel before all channels on L1/L2, because it aims at the time to 10 cm, which no item of the night moved.
 
-**Outcome.** Today the user cannot use L5 for fixing: in triple-frequency mode a GPS satellite pair with three signals is
-skipped by the resolver unless `extra_signals` and `wl_from_float` are on, and even then the extra-wide lane is rounded
-and held only with the narrow-lane fix. The design decides the L2/L5 extra-wide lane (5.86 m) first, from code in one
-to three epochs, under the same four tests as the adopted pair form. Held, it lets the L1/L2 wide lane meet today's
-rule within minutes; on BAKE's real geometry the float user's formal time to 10 cm falls from 26.5 min (L1/L2) to 21.5
-(L5 float) and 14.0 (both wide lanes held), white noise assumed (the first derivation had the ionosphere's sign wrong
-and is withdrawn, section of the correction). The condition is an L5 phase bias good to a few millimetres: one
-millimetre of L5 bias error is 23 mm on the extra-wide-lane range.
+**Outcome.** The user could not fix with L5 (three-signal pairs skipped; bias-less L5 dropped the satellite). Built, default off: three-signal pairs decided on L1/L2, the L2/L5 extra-wide lane decided first under the pair form's tests, a response to unsettled L5 biases (a float bias stepping every epoch forced a pivot handover every epoch), and an odds form of the ratio test. On the simulator's truth bed every held integer is right with two and three carriers, but three carriers give no time gain: the wide lane is already decided in minutes, and the narrow lane's first fix waits on the float's evidence, not on the test's form.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -319,3 +319,217 @@ the network side reports that this is fine there (the column is linear in the st
 **From the network worker, for this card.** The wire already states the code pin pair to an outside user: the S record of
 `products.txt` carries `cbpin=G:C1C-C2W`. A user could read its reference pair from there instead of from
 `primary_bands`; both name L1/L2 for GPS today.
+
+## 2026-12-02: the author's ruling on CODE products (the stand-in key of U2)
+
+The stand-in key `estimation.receiver_code_bias_stand_in` (U2, above) exists because the network names its own code pin
+pair and reads no CODE bias file. The author's ruling of 2026-12-02, relayed by the managing session at 11:18:
+
+> "Yes, our network should use only its biases. We can compare against CODE biases if needed. The PPP user is safe to
+> use all CODE products, as the independent check against our network when needed."
+
+Consequences recorded for this card: the network and its built-in user use only the network's biases (the stand-in
+reference stays the user's rule when no product names a pair); a standard PPP run on CODE products at the same receiver
+is an approved independent witness, for instance for a hold the control lacks (the position with the new hold against
+the CODE-PPP position over the same minutes); only days with CODE products on disk qualify; CODE's day-146 bias file
+carries no GPS band-5 bias, so that witness is two-carrier only on that day.
+
+## 2026-12-02: the extra-wide-lane keys (items 1 to 3) and candidate (b)
+
+Four keys, each default off, identical when off, one ledger row each (UNVALIDATED), all on `user/gps-l5-2026-12-02`:
+
+| key | commit | what it does | edge in | edge out |
+|---|---|---|---|---|
+| `estimation.ambiguity_resolution.ewl_decided_first` (with `extra_signals`) | `18d856e` | every epoch, before the wide and narrow lanes, the float extra-wide lanes (GPS L2/L5, 5.86 m) of the unheld pairs form one call decided by the pair form's four tests (fit at `gate_alpha`, odds at ln 1e6 per row, settle, common fraction); an admitted call is held as one pseudo-observation per row, and the later steps read the held state | the call admitted (held, counted) | contradicted (\|e − E\| > `hold_release_cyc`, satellite refloated), absent, lost (formal sigma past a quarter cycle) |
+| `estimation.ambiguity_resolution.band5_unsettled_response` | `21bdd42` | while a satellite's third-signal bias is marked unsettled (`signal_integer` 0), its third-signal phase leaves the update, its code kept; with the key above its extra-wide lanes are not decided and a hold on them is released ("unsettled") | entry, logged and counted | return with a fresh ambiguity, logged and counted |
+| `estimation.ambiguity_resolution.ewl_pivot_handover` | `eda5093` | the first epoch at which a constellation has a third-carrier satellite and its single-difference pivot has none, one forced handover excluding the satellites without it (once per constellation per run) | the request, logged | (one event) |
+| `processing.ssr_unsettled_phase_out` (candidate (b)) | `959cc5e` | the phase of any signal on any band whose bias is marked unsettled leaves the update, its code kept; also fixes the band-5 returns counter (a satellite that set is not a return) | entry per signal, counted | return with a fresh ambiguity, counted |
+
+Unit suites `EwlFirst` (6 cases on synthetic three-carrier epochs of known integers) and `ThirdSignal` (7 cases); 76 of
+76 in the touched suites at `959cc5e`. Engines: `gnss_processor_gl5u1202c.exe` (item 1, sha256[:16] 2a77407683eb6734),
+`gl5u1202e` (item 2, b259175070874657), `gl5u1202f` (item 3, 5a3db053c2185939), `gl5u1202g` (candidate (b),
+d208ffc5b4ede24b).
+
+### Replays on float-L5 network products (engine `gl5u1202e`)
+
+The user starts at the products' first epoch, so hour 1 is the network's own ignition. Median 3D by hour; every run exit 0.
+
+| run | arm | simulator SZZ000SIM, products `_rap_gl5r_s_6`, hours 1 to 6 (cm) | hold share |
+|---|---|---|---|
+| `_rap_l5d_s6` | dual | 120.9 16.6 5.5 3.3 2.9 2.1 | 54 % |
+| `_rap_l5t0_s6` | three-band as card GL5 ran it | 103.7 55.7 49.1 38.2 90.2 82.2 | 0 % |
+| `_rap_l5tb_s6` | + `estimate_ifb` | identical to `l5t0` | 0 % |
+| `_rap_l5t_s6` | + U1 + `band5_unsettled_response` | 105.9 13.2 5.4 3.5 3.1 2.0 | 54 % |
+
+At WTZZ (day 146, products `_rap_gl5r_n146_2`, 2 h, no hold in any arm): dual 167.4 42.8 cm, three-band as run by card
+GL5 135.9 76.0, with `estimate_ifb` identical, keyed 152.9 41.5. The hypothesis holds: with the keys the three-band user
+is no worse than dual at any hour. The receiver delay was not missing (the network posture forces `estimate_ifb` into the
+user's copied configuration, hence `l5tb` = `l5t0`), and no satellite was dropped (all L5 biases present). The cause was
+the unsettled L5Q bias: its counter steps at every emission and the user resets the ambiguity at each step (6,021 L5Q
+resets in `l5t0_s6`; 0 with the response, which leaves the phase out on 6,050 satellite-epochs).
+
+### The reset path (code and evidence)
+
+At a counter step `RealTimeEngine::resetOnPhaseBiasDisc` calls `StateManager::resetAmbiguity` (value kept, row and column
+zeroed, variance `initial_std.ambiguity`², re-seed marked); the re-seed takes that epoch's phase with variance 1e6, so no
+stiff seed is created (standing invariant 1 is not the failure). The departure is the pivot: `PivotManager::isPivotDisturbed`
+reads any pivot column variance above 1e-12 as a disturbance, so a reset of the pivot's own ambiguity forces a handover
+and a re-referencing of the frame. In `_rap_l5t0_s6`: 8,357 resets, 817 on the pivot (G15 and G12); in 191 of 720 epochs
+no frozen pivot column on any signal, L1/L2 included (720 of 720 in the dual and keyed users). `_rap_l5tf_s6` (built-in
+plus `third_signal_float` only) is identical to `l5t0` to the last digit, and the key counted 0 pair-epochs: L5 never
+reaches the pairs.
+
+In the reference set `agu3_rpbx` (85 starts, `reset_census.py`, `reset_census_rpbx.txt`): 70 resets in 29 starts, 32 in
+the first hour, 0 on the pivot, in L1/L2 pairs of one satellite at one minute (datum events). The path is nearly idle
+there because those users start after the network has converged. A dual user started at the network's ignition pays it:
+2,336 L1/L2 resets, 1,858 in the first hour, 200 on the pivot.
+
+Two repairs were named: (a) keep the pivot column frozen and refloat that signal's single differences, no handover
+(owed, not built); (b) the unsettled response on every band (built, `959cc5e`).
+
+### Candidate (b), its checks (engine `gl5u1202g`)
+
+| run | against | result |
+|---|---|---|
+| `_rap_ubr_147_bake`, `_rap_ubr_145_wtzz`, `_rap_ubr_146_stpm` | `agu3_rpbx` | both traces identical (the reference products mark no bias unsettled: 0 rows left out) |
+| `_rap_l5db_s6` (dual at ignition, products `_rap_gl5r_s_6`) | `_rap_l5d_s6` | hours 1 to 6: 122.6 33.5 6.4 3.5 2.9 2.1 cm against 120.9 16.6 5.5 3.3 2.9 2.1; first hold 167.5 against 165.5 min; time to 10 cm 145.5 both; hold share 53.5 against 54.0 %; 2,334 phase rows left out, 30 signals left, 26 returned |
+
+The hypothesis (the first hour improves, later unchanged) is falsified: hour 1 is unchanged and hour 2 worse by 17 cm.
+Leaving out the phase of every unsettled L1/L2 bias at ignition removes more information than the resets cost. The key
+stays default off and is not proposed; on the third band, `band5_unsettled_response` remains the response. Candidate (a)
+is owed.
+
+### Truth test bed (items A1 to A3)
+
+The bed: `products_truth.py` writes the simulator's truth in the wire's form (the IGS clock datum the simulator used, C = 0,
+B and P the truth observable-specific biases, every phase bias integer, every satellite every epoch). Grader
+`tb_grade.py`: held ambiguity against truth, with the wind-up re-base (each arc after a gap carries k = round(w_truth) at
+its first epoch: the receiver restarts its wind-up inside (−0.5, 0.5], the truth runs through the gap).
+
+A1. Every held integer is right in every run, two and three carriers, three receivers (held samples: `tb_d_s2` 507,
+`tb_te_s2` 506, `tb6d_szz` 3,367, `tb6e_szz` 3,408, `tb6d_s05` 3,798, `tb6e_s05` 3,855, `tb6d_s10` 3,306, `tb6e_s10`
+1,985; 0 off, median |R| 0.000 cycle). Extra-wide-lane holds: 143 right, 0 wrong. The one "wrong" G12 hold of the first
+grade was the truth wind-up across a 52-minute data gap (01:29:30 to 02:22:00), one cycle on every carrier.
+
+A2. Formal against engine, SZZ, two carriers, from 00:31 (`gl5u_formal.py`: kinematic, free ionosphere, white noise):
+
+| | formal, fixture noise (0.30 m / 0.5 mm) | formal, armed noise (0.30 m / 2 mm) | engine (`_rap_tb_d_s2`) |
+|---|---|---|---|
+| time to 10 cm | 9.5 min | 23.0 min | 61.5 min |
+| first wide lane | 4.0 min (median 5.8) | 4.0 (5.8) | 6.5 min (median about 9.5) |
+| first narrow lane decidable / fixed | 7.0 min (median 19.2) | 15.5 min (median 42.0) | 70 min (first fix 01:41:00) |
+
+Before its first fix the engine ended: ratio_low 99, pair_frac 15, success_rate 13, min_epochs 10, no_nl_candidate 2.
+The float itself is 2.7 times slower than formal at its own noise; part is the simulator's coloured noise (phase colour
+5 mm and code multipath, both with τ 300 s), which the formal model omits.
+
+A3. Three carriers give no time gain on this bed: time to 10 cm dual against three-carrier SZZ 61.5 / 61.5, S05 23.5 /
+23.0, S10 56.5 / 57.0 min. The wide lane is decided at 6 to 10 minutes here (the formal gain on BAKE came from a wide
+lane at 17 minutes) and the narrow lane's ratio test is the bottleneck, which the extra-wide lane does not touch. The
+engine's wide-lane decision reads the held extra-wide lanes (held from 00:37:00). The releases counted "absent" are
+changes of the AR reference satellite (G13 to G15 at 00:59:30), each re-held in the same epoch with the same integers:
+harmless, re-keying by satellite owed. Open: `tb6e_s10` loses every hold from 04:15 to 05:30 (hold share 58.8 % against
+dual's 79.0 %), the pair test refusing fractions of 0.22 to 0.31 against reference G09, while every extra-wide-lane hold
+is right.
+
+## 2026-12-02: the ratio test (what it protects, its replacement, the arms)
+
+Order of the managing session after A1 to A3. Two keys, default off, one commit each: the log-only
+`estimation.ambiguity_resolution.log_search_candidates` (`4adf478`: one NLCAND line per narrow-lane search, each pair's
+float and best integer N_1, its wide lane and the two squared norms) and `estimation.ambiguity_resolution.ratio_odds_form`
+(`66efd8b`: the test s2 / s1 ≥ 5 replaced by searchLogOdds(s1, s2) = (s2 − s1) / 2 ≥ ln 1e6, the ring fix's level, with a
+run-end line). Engine `gnss_processor_gl5u1202h.exe` (sha256[:16] 255ca165b78ecce4). Tools: `tb_gates.py` (each search's
+best set against truth, with the wind-up re-base, by the epoch's ending), `tb_oracle.py`, `grade_pairs.py`.
+
+### 1. What each gate protects on the truth bed (dual, 6 h, from 00:31)
+
+The arms `_rap_tbl_{szz,s05,s10}` (the truth bed with the log key) have both traces identical to `_rap_tb6d_*`. Each epoch's
+ending is the battery's first refusal (ratio, success rate, pair tests) or the fix; "right" means every pair's best N_1
+and wide lane equal the truth.
+
+| ending | SZZ: epochs, best set right / wrong | S05 | S10 |
+|---|---|---|---|
+| fixed | 573: 573 / 0 | 551: 551 / 0 | 439: 439 / 0 |
+| ratio_low | 99: 42 / 57 | 68: 54 / 14 | 143: 100 / 43 |
+| pair_frac | 23: 23 / 0 | 44: 44 / 0 | 101: 101 / 0 |
+| success_rate | 13: 5 / 8 | 43: 42 / 1 | 24: 23 / 1 |
+| min_epochs, no_nl_candidate (before the search) | 10, 2 | 10, 4 | 10, 3 |
+
+No fix of a wrong set in any run (failures 0). The ratio test refused 196 right sets (its cost) and 114 wrong sets (its
+protection), and admitted 10 wrong sets (8, 1, 1) that the success-rate test then refused. The pair tests refused only
+right sets (168, all cost on this bed; before the first fix they are the settle or common-fraction condition, 15, 0 and
+1 epochs). Every best set wrong had a wide lane right and the narrow lane off by one to four cycles, mostly against the
+reference satellite of the time.
+
+### 2. The field (the reference starts, no run)
+
+From the `agu3_rpbx` traces (`first_hold_waits.py`, `first_hold_waits_rpbx.txt`): first hold median 59.5 min (quartiles
+46.5 and 91.0), 79 of 85 starts hold. Before the first hold, median per start: ratio_low 76 epochs (8,078 in all),
+success_rate 29, min_epochs 10, no_nl_candidate 4, pair_frac 0. On the truth bed: ratio_low 99, success_rate 24.
+
+### 3. The replacement: statistic, null, level
+
+Statistic: the log-likelihood ratio of the best integer candidate against the second, (s2 − s1) / 2, s the squared norms
+of the search. Null: a Gaussian float with the searched covariance (the floored formal matrix the ratio already uses);
+under it, with a flat prior over the integers, exp((s2 − s1) / 2) is the posterior odds of the best set against the
+second. Level: ln 1e6, the level of the ring fix and of the pair form's small-call rule (no new constant). The ratio has
+no stated level, and since s1 grows with the number of pairs, a fixed 5 demands more separation the more satellites are
+searched. The fixed failure-rate test was not chosen: it needs simulated tables per dimension and a failure-rate
+constant, and it rests on the same covariance.
+
+What it assumes, measured. The odds are honest only if the covariance is. On the truth bed (2,121 searches of the three
+receivers, best set against truth):
+
+| log-odds | searches | right | fraction right | formal (two candidates) |
+|---|---|---|---|---|
+| 0 to 1 | 76 | 20 | 0.26 | 0.50 |
+| 1 to 2 | 55 | 15 | 0.27 | 0.73 |
+| 2 to 3 | 24 | 12 | 0.50 | 0.88 |
+| 3 to 4 | 21 | 14 | 0.67 | 0.95 |
+| 4 to 5 | 26 | 17 | 0.65 | 0.98 |
+| 5 to 13.8 | 141 | 141 | 1.00 | above 0.99 |
+| 13.8 and above | 1,778 | 1,778 | 1.00 | 1.00 |
+
+Below 5 the formal covariance is over-confident, as the float's 2.7-fold slowness against formal (A2) said: the largest
+log-odds on a wrong set is 4.79, 0.70 and 2.16, a factor 2.9 under the level. The searches are correlated in time (the
+wrong ones come from a few events), so the bins are not independent samples.
+
+What protects the first fix of a start: the success-rate test on the same matrix, the pair sigma test, the settle
+condition (a run of settled epochs per pair) and the common-fraction condition, and min_epochs. Under either form the
+battery fixed no wrong set.
+
+### 4. Arms
+
+Truth bed (`_rap_tbo_{szz,s05,s10}`, the odds form): every held integer right (3,367, 3,798 and 3,306 held samples, 0
+off, median |R| 0.000 cycle); the odds form admits no wrong set. First fix, first hold and time to 10 cm are unchanged:
+
+| receiver | first fix, ratio / odds | time to 10 cm, ratio / odds | best set right, and right for 10 min from |
+|---|---|---|---|
+| SZZ | 69.5 / 69.5 min | 61.5 / 61.5 | 38.5, 38.5 min |
+| S05 | 62.5 / 62.5 | 23.5 / 23.5 | 7.0, 16.0 |
+| S10 | 75.0 / 75.0 | 56.5 / 56.5 | 6.5, 25.5 |
+
+Where the two forms differ, the endings swap and the fix does not move: 68 epochs the ratio admitted and the success-rate
+test refused are refused by the odds form; 35 epochs the ratio refused and the odds form admits are refused by the pair
+test in the same epoch. Before the first fix the right best sets had a median log-odds of 9.7, 6.4 and 6.3: the right set
+is found 30 to 50 minutes before the float is sure of it at 1e6 to 1. The minutes are lost to the evidence, not to the
+form of the test.
+
+E26 starts (`_rap_rto_{147_bake,145_wtzz,146_stpm}` against `agu3_rpbx`, 3 h, exit 0):
+
+| start | first hold min | to 10 cm min | settled cm | hold share after hour 1 % | epochs holding what the control does not, median 3D arm / control cm | searches: ratio only / odds only |
+|---|---|---|---|---|---|---|
+| BAKE 147 | 46.5 / 46.5 | 26.0 / 26.0 | 1.5 / 1.5 | 95.0 / 95.0 | 0 | 43 / 0 |
+| WTZZ 145 | 118.5 / 101.0 | 56.0 / 70.0 | 3.5 / 1.8 | 51.2 / 65.8 | 32: 1.4 / 1.5 | 36 / 13 |
+| STPM 146 | 52.0 / 52.0 | 15.0 / 15.0 | 5.0 / 5.0 | 100.0 / 100.0 | 0 | 43 / 0 |
+
+On the field the odds form is the stricter test: it refuses searches the ratio admits (small s1, large ratio, small
+separation) and admits few that the ratio refuses. At WTZZ that delays the first hold and lowers the hold share; the
+second witness is clean (1.4 against 1.5 cm while holding what the control lacks).
+
+**Verdict.** The ratio test is the first refusal but not the binding constraint: an honest odds test at the inherited
+level fixes at the same epoch on the truth bed and later on the field. The minutes before the first fix are set by the
+float's evidence (its covariance over-confident below log-odds 5), so a gain must come from information that tightens
+the float (the third carrier's code at ignition, the network's ionosphere for the user) or from a covariance calibrated
+in the run, not from a looser gate. `ratio_odds_form` stays default off and is not proposed for arming; the log key stays
+as the instrument.
