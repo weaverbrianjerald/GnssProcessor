@@ -496,3 +496,17 @@ owned there only). The response belongs to the ring fix's decision order in `net
 decided last, after each group has settled its own frame. Before either is designed, the open step above (where the
 half-cycle relative offset is set) is to be found, by the first trace that shows the two groups' relative frame before
 00:55.
+
+## 2026-12-02 (evening, later): the split is normal; the three-band arms lose the bridging at the join
+
+The gps-reference session read the cascade arm (card GL5C; tools in `D:/GnssProcessorSupport/gates/gl5/`): `_rap_gl5kn_n146_2` has one half-cycle episode (minutes 60 to 75, up to 7 stations) and `_rap_gl5wd_n146_2` none; both are two satellite components until the join (minute 45 in the arm, 40 in the control), its group B (G01 G02 G04 G08 G10 G18 G23 G25 G27 G28 G31 G32) the evening entry's group less G26; stations holding links of both groups, arm against control, minutes 45 to 85: 1/2, 1/6, 1/15, 3/25, 6/34, 13/33, 23/32, 30/34, 32/36. The same signature, milder, with recovery by minutes 80 to 85.
+
+The two-band reference reads the same way before the join (`held_bridge.py`, out `held_bridge_d146.txt`; satellite components / held links / stations holding both groups, minutes after 00:00 of day 146):
+
+| Run | 55 | 60 | 65 | 70 | 75 | 85 | 115 |
+|---|---|---|---|---|---|---|---|
+| `_rap_sfc_n146_6` (two bands; `_rap_wd_n146_24` identical) | 2 / 118 / 0 | 2 / 130 / 0 | 1 / 199 / 17 | 1 / 246 / 23 | 1 / 265 / 27 | 1 / 281 / 32 | 1 / 306 / 37 |
+| `_rap_gl5w_n146_2` (three bands, float) | 1 / 136 / 1 | 1 / 155 / 1 | 1 / 192 / 5 | 1 / 221 / 10 | 1 / 239 / 21 | 1 / 289 / 35 | 1 / 312 / 36 |
+| `_rap_tc5B_n146_2` (three bands, slip key) | 2 / 129 / 0 | 2 / 151 / 0 | 1 / 178 / 1 | 1 / 198 / 1 | 1 / 203 / 3 | 1 / 203 / 3 | 1 / 215 / 7 |
+
+So the split into two satellite groups in the first hour is the ordinary growth of the held network (the two-band reference stays split longer, to minute 60). The defect is after the join: on two bands 17 stations hold both groups in the first five minutes, the cross-group floats being near their integers already; on three bands the cross-group links bridge over 15 to 25 minutes (gl5w, gl5kn) or not at all (tc5B). The open step of the evening entry narrows to this: while the groups are apart, the three-band arms let the two groups' relative narrow-lane frame move off an integer, which the two-band reference does not; the slip key and the cascade only change how far it moves. The candidate owners stay as written; the reading that finds the step is the relative frame of the two groups, from the PB records and the cross-group floats, over minutes 30 to 60 on the three runs above.
