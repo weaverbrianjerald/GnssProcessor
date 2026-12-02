@@ -10,9 +10,18 @@
   the satellite the innovations name, if it stands clear by the conditional chi-square step of DIA; otherwise today's
   worst-row rule acts. Short checks 2026-12-02: identity met; WUH2 days 146 and 147 met (day 147: G09 reset at
   05:10:00, not G06, G11 and G25); the 34 receivers met; the simulator bar missed by the letter (it asked for
-  detection). Sent to the integration session.
+  detection). Sent to the integration session. Gates 4 and 5 (item G2), measure only, four follow-ups for the
+  author: the pair form alone carries the gain on the adopted lineage (settled 3.29 to 2.34 cm, hold share 43.9 to
+  66.9 %); both forms together break WUH2 day 146 (52.8 cm, wrong holds from a search at sigmas of a third of a
+  cycle); the in-run scale changes none of the bad decisions. Not sent. The discrimination condition (the ring fix's log-odds
+  beside the fit), replayed: refuses WUH2 146's decision, not SCRZ 145, BAKE 147 or POHN 146; not built. The settle and
+  common-fraction conditions, replayed, built (branch `user/pair-settle-2026-12-02`, default off) and run on the 85
+  starts: hold share 65.0 % against the pair form's 66.9 % and the control's 43.9 %, settled 2.41 cm, no held integer
+  differing from the control's (146 link-epochs with the pair form alone). With the small-call rule and the class
+  table off (arm b): settled 2.40 cm, hold share 65.0 %, no differing integer, no start worse by 1 cm; the table at the
+  top. Measurement only; for the author.
 - **dates in the text:** 2026-12-02 (short checks; moved here from card DFG; the managing session's ruling on the
-  simulator bar)
+  simulator bar; gates 4 and 5, four follow-ups; the discrimination replay; the settle and common-fraction conditions; the small-call rule and the class table off)
 - **knobs / posture:** `estimation.innovation_identification` (ledger UNVALIDATED, default off); measure-only
   `estimation.log_innovation_test`.
 - **code:** branch `user/fixing-gates-2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/dfg`), commits
@@ -29,6 +38,41 @@ reset at 05:10:00 instead of three good satellites, the holds stay on and the la
 there went to a satellite that stood clear. On the simulator the key never acts, because the post-fit test never
 acts on the injected slips: the user misses them entirely (40 to 275 wrong held link-epochs per arm), a detection gap
 that waits for a noise model true on the field.
+
+**Outcome (gates 4 and 5, for the author; 2026-12-02).** The narrow-lane pair test as a fraction over its sigma (item
+G2's pair form) carries a real gain on the adopted lineage, one engine, 85 starts: hold share 43.9 to 66.9 %, settled
+3.29 to 2.34 cm, minutes to 5 cm 61.5 to 53.0. Alone it admits wrong integers where the float sits off its integer at a
+small sigma; three were found: SCRZ day 145 (05:33:30, one cycle on G32, 146 link-epochs), BAKE day 147 (03:58:00, the
+epoch a hold was released, all five fractions equal) and POHN day 146 (05:30:00, on the older lineage). Two conditions
+remove them: a settle test (no decision while a new arc's float still moves, or in the call after a release) and a
+common-fraction test (a fraction shared by every pair is the pivot's). With both, the 85 starts keep most of the gain
+(hold share 65.0 %, settled 2.41 cm) and hold no integer that differs from the control's. One likely wrong hold remains
+that the integrity count cannot see: SCRZ day 145 at 04:44:30, a two-pair call on the receiver without a class table.
+The wide-lane form shows no gain alone and compounds the harm (WUH2 day 146, 52.8 cm); it is left out.
+
+**The table for the author (2026-12-02; 85 starts of 2026 days 143 to 147, six simulator slip arms; the proposal is (b)).**
+
+| quantity | control | pair form alone | pair + settle + common | (a) + small-call, class table on | (b) + small-call, class table off |
+|---|---|---|---|---|---|
+| settled cm, median of 85 | 3.29 | 2.34 | 2.41 | 2.41 | 2.40 |
+| minutes to 10 cm (starts reaching) | 41.5 (84) | 40.75 (84) | 40.75 (84) | 40.75 (84) | 40.75 (84) |
+| minutes to 5 cm (starts reaching) | 61.5 (68) | 53.0 (70) | 53.75 (70) | 55.0 (71) | 55.0 (71) |
+| hold share %, overall / after the first hour | 43.9 / 65.8 | 66.9 / 97.9 | 65.0 / 95.8 | 65.0 / 95.0 | 65.0 / 95.0 |
+| link-epochs on integers that differ from the control's | | 146 | 0 | 0 | 0 |
+| starts worse than the control by more than 1 cm settled | | SCRZ 145 (+2.47) | SCRZ 145 (+2.47) | none | none |
+| simulator: wrong held samples after the slip, six arms | 4,344 | 4,344 | 4,342 | 4,342 | 4,342 |
+
+- **Settle test:** no decision while a new arc's float still moves, or in the call right after a release.
+- **Common-fraction test:** no decision when every pair shares one fraction (the pivot's ambiguity is off).
+- **Small-call rule:** a call of one or two new arcs needs each arc's odds of its integer against the next at ln 1e6.
+- **Second witness for holds the control does not have** (the count above cannot compare them): the position error
+  while (b) holds a satellite the control does not, against the control's at the same epochs, is worse by more than 2 cm
+  at no start (largest WUH2 143 +1.8 cm over 15 epochs); the same reading gives SCRZ 145 +8.2 cm for the pair form alone.
+- **Open.** Time to 10 cm does not move (the first fix is no faster). 17 starts hold less after the first hour, the
+  largest CIBG 144 (0 against 26.7 %), DAV1 143 (87.5 against 97.5 %) and WUH2 143 (32.5 against 42.1 %). WUH2 143 is
+  worse by 0.62 cm settled. The user still misses injected slips on the simulator, unchanged by every column.
+- **The wide-lane form** (left out: no gain alone, and with the pair form it broke WUH2 day 146 at 52.8 cm) would need
+  the same two halves as the pair form: its fit, and the odds of the nearest wide-lane integer against the next one.
 
 > Section 14 below was written in card DFG on 2026-12-02 and moved here byte for byte the same day. Results are
 > appended TO THIS FILE, below the text, under dated headings.
@@ -109,3 +153,292 @@ the stochastic table by identity.
 **Run-end telemetry of tonight's other user keys.** Card SMK's counters (the "satellites kept / refused" line), gate
 1's and G3's (the "Fixing-gate forms" line) are printed by the real-time engine in `rt_engine.log`; only the
 identification's went through the filter's routine, which the real-time engine never calls (fixed in `eebf33d`).
+
+## 2026-12-02: gates 4 and 5 (item G2), four follow-ups for the author (measure only; nothing sent to integration)
+
+**Where the class tables come from.** Both forms divide a fraction by its formal sigma times a scale per receiver
+class, `nl_sigma_scale_by_receiver_class` and `wl_sigma_scale_by_receiver_class`. Each value is the ratio of a
+class's empirical error to the filter's formal sigma (card DFG section 5.4): over the recorded resolver calls of the
+85 fixing starts of 2026 days 143 to 147, every new arc that later held an integer gives its float's distance from
+that integer over its formal sigma, pooled per class (the first word of the RINEX receiver type), scale = median |e| /
+0.6745. The values are JAVAD (6 receivers) 2.08 narrow lane and 2.93 wide lane; SEPT (5) 1.39 and 1.34; TRIMBLE (5)
+2.05 and 1.73. LEICA (SCRZ alone) has no entry and is tested on its formal sigma (scale 1). The tables are therefore
+fitted to past days and to few receivers per class; a receiver outside them gets scale 1. This is the kind of
+historical calibration the author ruled out for the jump test on 2026-12-01 (a new station must work); follow-up 4
+replays the forms with the scale taken from the run itself.
+
+**Follow-up 1. The four starts worse in the G2 table** (runs `_rap_dfg2_x_*` against `_rap_agu3_rsfcx_*`, the
+lineage before G3 and the identification; held integers compared by `_user/dfg/g2_integrity.py`).
+
+| start | wrong hold? | link and integers against the reference | decision and form | fraction, sigma, scale | the fixed rule at that decision |
+|---|---|---|---|---|---|
+| BAKE 147 | yes, narrow lane | G31 against the other five, dN1 = dN2 = -1 (wide lane equal), 03:58:30 to 04:06; then G16 held 194 against the reference's 195 from 04:18 to the end; 1,267 link-epochs | 03:58:00, the epoch a held set (03:51) was released by the post-fit test; both forms admitted the call | wide lane: all five rows \|d\| 0.109, sigma_w 0.198, c_w 1.34, bound z c_w sigma_w 0.684, neighbour 0.891; narrow lane: fractions 0.176 to 0.179 of one sign on all five pairs, s 0.104, c 1.39, stat 1.24 against 3.090; ratio 21.5 | wide lane \|d\| + 3 sigma_w = 0.70 > 0.40: refused; the cap 0.15 < 0.179: refused. The reference fixed at 04:02:30 with N1 -44 |
+| POHN 146 | yes, narrow lane | G11 against the others, dN1 = dN2 = 1 in magnitude, held 22 against the reference's 21, 05:30:30 to the end; 236 link-epochs | 05:30:00, the pair form; before it the pair form refused 05:20:00 to 05:21:30 (stat 4.07 to 3.54) where the reference fixed G11 at 21 (fraction 0.096) | stat 3.087 against 3.090, worst pair G20 fraction 0.339, s 0.079, c 1.39; ratio 5.34 | the cap refused (0.339) |
+| WUH2 146 | no held link differs where both hold; 605 satellite-epochs held only in the keyed run | G05-G11 held 87 from 04:42, re-held 85 at 05:18:00 and 84 at 05:35:00 after releases at 05:14:30 (the G09 code jump of card DFG section 8) and 05:31:00, wide lane 131 throughout: at most one of the three is right unless G05 slipped twice | the pair form, scale 2.08, at 05:20:30, 05:31:30, 05:35:00 | fractions 0.267, 0.219, 0.272; stats 1.94, 1.30, 1.72 | the cap would have refused all three; 05:30 to 06:00 the keyed run holds 100 % at 57 cm, the reference holds nothing at 15 cm |
+| WUH2 143 | no held link differs; 185 satellite-epochs held only in the keyed run | first hold 04:46:30, the same integers the reference reaches later | the pair form, scale 2.08 | fraction 0.251, stat 1.42 | the cap would have refused; settled +0.56 cm |
+
+On the adopted lineage (follow-up 3) the same BAKE call is made at 03:58:00 in the both-forms arm and admitted with the
+same numbers; the post-fit test releases it, the next fix at 03:59:30 takes the reference's -44 and the start is not
+worse. The wide-lane form alone admits the wide lane at 03:58:00 and the cap then refuses the narrow lane; the pair form
+alone never sees the call (the fixed wide-lane rule refuses its rows). BAKE's call needs both forms.
+
+**Follow-up 2. Integrity.** Field, no truth: for every satellite pair held in both runs at an epoch, the
+between-satellite difference of the trace ambiguities of the two runs over the wavelength is an integer; the
+link-epoch differs when it is not zero on L1C or L2W.
+
+| runs (against their control) | link-epochs held in both | differing | starts with a difference | satellite-epochs held only in the arm / only in the control |
+|---|---|---|---|---|
+| `dfg2_x` against `agu3_rsfcx` (the G2 table) | 177,694 | 1,503 | 2 (BAKE 147: 1,267; POHN 146: 236) | 35,536 / 1,754 |
+| `dfg6p` (pair form) against `agu3_ridx` | 195,505 | 146 | 1 (SCRZ 145, from 05:35:30) | 31,548 / not counted |
+| `dfg6w` (wide-lane form) | 188,403 | 50 | 1 (SCRZ 143, from 05:47:30) | 2,753 / not counted |
+| `dfg6b` (both) | 188,663 | 680 | 2 (SCRZ 143: 50; WUH2 146: 630 from 04:42:30) | 36,353 / not counted |
+
+Simulator, truth (engine int1201p; `_rap_idul_s_x` and `_rap_dfg6s_*`; slip injected at 04:30:00). The mode rule of
+`grade_slip.py` counts 40 / 62, 40 / 62, 40 / 62, 126 / 126, 425 / 573 and 551 / 703 wrong samples (off / on); the
+rises are holds BEFORE the slip, which start at 04:14 with the forms on instead of 04:20 and are right: the rule calls
+them wrong because the wrong post-slip holds are the majority. Graded instead against the clean run's value of the same
+link (no slip, 0 wrong):
+
+| arm | held samples off / on | wrong before 04:30 off / on | wrong after 04:30 off / on | settled cm off / on |
+|---|---|---|---|---|
+| clean | 2,524 / 2,728 | 0 / 0 | 0 / 0 | 2.07 / 1.85 |
+| G24 (1,1) | 2,004 / 2,152 | 0 / 0 | 190 / 190 | 8.49 / 8.49 |
+| G24 (3,4) | 2,330 / 2,618 | 0 / 0 | 360 / 360 | 4.44 / 4.23 |
+| G24 (4,5) | 2,004 / 2,152 | 0 / 0 | 360 / 360 | 5.01 / 4.93 |
+| G12 (1,1) | 2,120 / 2,604 | 0 / 0 | 338 / 387 | 24.14 / 23.84 |
+| G12 (3,4) | 2,004 / 2,152 | 0 / 0 | 1,438 / 1,438 | 11.06 / 11.06 |
+| G12 (4,5) | 2,334 / 2,488 | 0 / 0 | 1,658 / 1,664 | 12.40 / 12.41 |
+
+The simulator receiver has no class entry (scale 1). The forms add 49 and 6 wrong post-slip samples on two pivot-slip
+arms and none elsewhere; the post-slip wrong holds themselves are the open detection gap of this card.
+
+**Follow-up 3. One engine, four ways** (engine `gnss_processor_int1201p.exe`, sha256[:16] c572f6cf0c14ddbe, the
+lineage as adopted: card SMK, gate 1, G3 and the identification armed; control the starts `agu3_ridx`, three of them
+re-run on the exe and identical by `nom_td_gate --whole`; arms `dfg6p_*`, `dfg6w_*`, `dfg6b_*` with the tables above;
+every run exit 0; `_user/dfg/grade_g6.py`, `g6_table.txt`).
+
+| quantity | control | pair form | wide-lane form | both |
+|---|---|---|---|---|
+| settled cm, median of 85 | 3.29 | 2.34 | 3.29 | 2.36 |
+| minutes to 10 cm (starts reaching) | 41.5 (84) | 40.75 (84) | 41.5 (84) | 40.5 (83) |
+| minutes to 5 cm (starts reaching) | 61.5 (68) | 53.0 (70) | 61.0 (67) | 53.5 (72) |
+| hold share %, median | 43.9 | 66.9 | 43.3 | 67.8 |
+| starts worse by more than 0.3 cm settled | | 1: SCRZ 145 8.88 to 11.36 | 4: SCRZ 143, 145, 146, 147 (+0.6 to +2.6) | 3: SCRZ 143 +0.70, POHN 146 +1.22, WUH2 146 10.39 to 52.77 |
+| pair test: calls, refused, admitted that the cap refuses | | 18,016, 46, 133 | | 17,974, 39, 156 |
+| wide-lane rows: admitted that the fixed rule refuses / refused that it admits | | | 15,220 / 4,194 | 12,466 / 4,178 |
+
+The pair form carries the whole gain. The wide-lane form alone moves nothing pooled and is worse on all four days of
+SCRZ, the receiver without a table entry. Both together break WUH2 day 146: at 03:49:00 the wide-lane form admits
+five rows (fractions 0.10 to 0.33, sigma_w 0.044 to 0.062, c_w 2.93) that the fixed rule refuses, and the pair form
+admits the narrow-lane search on them with fractions up to 0.745 cycle at formal sigmas of 0.23 to 0.32 cycle (stat
+1.22 at c 2.08, 2.54 at scale 1, against 3.090; ratio 5.20, success rate 0.99964 on the unscaled covariance). The
+held integers then differ from the control's by 1 to 4 narrow-lane cycles (630 link-epochs from 04:42:30) and the
+start settles at 52.8 cm. A test in units of the formal sigma has no power when that sigma is a third of a cycle; the
+cap of 0.15 cycle bounded the fraction absolutely.
+
+**Follow-up 4. The scale from the run itself** (replay, no run; `_user/dfg/g2_inrun_replay.py`, tables
+`g2_inrun_dfg2_x.txt` and `g2_inrun_dfg6b.txt`). Two estimators, each from the start's own earlier epochs only:
+(A) c = max(1, 1.4826 median |frac / s|) over every unheld pair of every earlier search, and the same of |d| / sigma_w
+over every earlier code-decided wide-lane row; (B) the same over the pre-hold fractions of arcs that the run had
+already held (the estimator of section 5.4 made causal). Scale 1 until 20 values exist. The table form reproduces the
+recorded decisions (600 of 600 pair tests and 25,701 of 25,704 rows on `dfg2_x`; 7,690 of 7,690 and 63,538 of
+63,541 on `dfg6b`).
+
+| trajectory | pair tests admitted: table / A / B (only table, only A) | wide-lane rows admitted: table / A (only table, only A) | in-run scales at the end, median by class (NL A, WL A, NL B) |
+|---|---|---|---|
+| `dfg2_x`, 600 tests, 25,704 rows | 458 / 491 / 475 (12, 45) | 19,494 / 21,047 (1,978, 3,531) | JAVAD 1.67, 3.02, 1.30; SEPT 1.00, 1.00, 1.00; TRIMBLE 1.00, 2.40, 1.04; LEICA 2.56, 9.40, 2.59 |
+| `dfg6b`, 7,690 tests, 63,541 rows | 7,651 / 7,638 / 7,654 (28, 15) | 52,451 / 57,459 (1,764, 6,772) | JAVAD 1.00, 2.79, 1.07; SEPT 1.00, 1.00, 1.00; TRIMBLE 1.00, 2.15, 1.00; LEICA 1.00, 6.04, 2.47 |
+
+The decisions named above do not change: BAKE 147 03:58:00 is admitted by A and B (stat 1.73 at scale 1); POHN 146
+05:30:00 by A (c 3.67) and B (c 4.36); WUH2 146 03:49:00 by A and B (stat 2.54 at scale 1), with the in-run wide-lane
+scale there 3.97 against the table's 2.93. On these trajectories the in-run scales admit about as many pair tests as
+the table and more wide-lane rows, so the gain would likely hold without the table; the replay cannot follow a changed
+decision forward, and that is not shown by a run. The table is not what admits the bad decisions; the form is.
+
+## 2026-12-02: the pair form's second condition, discrimination (replay, no run; not built)
+
+**The condition.** The fit test asks whether the nearest integer is consistent with the float; it does not ask
+whether the float can tell the nearest integer from the next one. The second condition is the ring fix's reading
+(`ringFixCascadeGate`, `RingFix.cpp`): the log-odds of the nearest integer against the next one given the pair's
+fraction f and sigma s, (1 - 2 |f|) / (2 s^2), at or above a level L, on every pair of the call. At s = 0.3 cycle and
+f = 0.4 the odds are 3 to 1; at s = 0.13 they are about 370 to 1. The levels replayed: ln 1e6 (the ring fix's
+`kRingFixMinLogOdds`), ln 1e4 and ln(1e3 n) (a call-level failure rate of 1e-3 split over its n pairs), each on the
+formal sigma and on the class-scaled sigma of the fit.
+
+**Reasons for a level.** On these starts a wrong hold cost 10 to 50 cm for an hour or more (BAKE 147 on the old
+lineage, WUH2 146 with both forms: 52.8 cm settled); a missed fix cost a later fix, a few minutes and the 0.95 cm
+median the pair form gains in settled error. The formal narrow-lane sigma is optimistic by 1.4 to 2.1 (card DFG section
+5.4), which divides the log-odds by 2 to 4. The ring fix's level ln 1e6 on the formal sigma therefore still asks for
+odds of about 30 to 1 or more when the sigma is optimistic by a factor 2, and it decides the user side as the network
+side decides. The fit keeps its level, alpha 0.01 split over the call's pairs.
+
+**Replay** (`_user/dfg/g7_disc_replay.py`; every recorded pair test re-decided from its pairs; the fit reproduces the
+recorded decisions at 7,690 of 7,690 tests on `dfg6b`).
+
+| trajectory | level | sigma | calls admitted (fit and odds) of the fit's | the fit's extra admissions (cap refuses) kept | calls the cap admits that the odds refuse | starts with a refused call |
+|---|---|---|---|---|---|---|
+| `dfg6p` (pair form alone, int1201p), 7,482 tests | ln 1e6 | formal | 7,365 of 7,436 | 69 of 133 | 7 of 7,303 | 71 |
+| | ln 1e6 | class | 7,341 of 7,436 | 53 of 133 | 15 of 7,303 | 77 |
+| | ln 1e4 | formal | 7,375 of 7,436 | 77 of 133 | 5 of 7,303 | 61 |
+| | ln(1e3 n) | formal | 7,375 of 7,436 | 77 of 133 | 5 of 7,303 | 61 |
+| `dfg6b` (both forms), 7,690 tests | ln 1e6 | formal | 7,575 of 7,651 | 86 of 156 | 6 of 7,495 | 74 |
+| `dfg2_x` (old lineage), 600 tests | ln 1e6 | formal | 386 of 458 | 91 of 155 | 8 of 385 | 72 |
+
+| named decision | fit | smallest log-odds, formal / class-scaled | ln 1e6 (13.82) refuses? |
+|---|---|---|---|
+| WUH2 146 03:49:00 (`dfg6b`), worst G09-G06, \|f\| 0.477, s 0.266 | 1.22 against 3.090 | 0.33 / 0.08 | yes |
+| BAKE 147 03:58:00 (`dfg6b`; `dfg2_x` alike), worst G04-G31, \|f\| 0.177, s 0.103 | 1.23 against 3.090 | 30.4 / 15.7 | no |
+| POHN 146 05:30:00 (`dfg2_x`), worst G20-G06, \|f\| 0.339, s 0.079 | 3.09 against 3.090 | 25.9 / 13.4 | no on the formal sigma; yes, just, on the class-scaled |
+| SCRZ 145 05:33:30 (`dfg6p`), worst G10-G08, \|f\| 0.200, s 0.069 | 2.91 against 2.935 | 63.9 / 63.9 (no class entry) | no |
+| simulator 04:14:00 (`dfg6s_*_b`, the first hold, right by truth), \|f\| 0.436 | admits | 0.94 | yes |
+| simulator G12 (1,1) 05:31:00 (`dfg6s_g12_11_b`, after the slip), \|f\| 0.228 | admits | 46.7 | no |
+
+**Reading.** The discrimination refuses the decisions made at a large sigma (WUH2 146 at 03:49, and the simulator's
+first hold, which was right) and keeps about half of the fit's extra admissions. It does not refuse three of the four
+named wrong decisions: SCRZ 145, BAKE 147 and POHN 146 are floats displaced from their integer at a small sigma (0.07
+to 0.10 cycle), where the odds are e^15 to e^64. What marks them is outside a single epoch: SCRZ 145's fit refused seven
+epochs in a row while its float moved 0.06 cycle and admitted at the first epoch under the line (2.91 against 2.935); the
+reference fixed the same link one cycle away 90 s later. BAKE 147's call came in the epoch a hold was released, with all
+five fractions equal (0.176 to 0.179, one sign: the reference satellite's signature). POHN 146's fit had refused 05:20
+to 05:21:30 and admitted at 3.087 against 3.090. The simulator's post-slip admission at 05:31:00 (the likely source of
+the +49) is kept. In 71 of the 85 starts at least one recorded call is refused, so the replay cannot follow the
+trajectories far enough to predict the hold share; on the adopted lineage the one start with integers that differ from
+the control under the pair form alone (SCRZ 145, 146 link-epochs) is not changed by the condition.
+
+**Not built.** The rule given for a build (the replay refuses the named wrong decisions and keeps most of the gain) is
+not met: the discrimination refuses one of the four named decisions and keeps 52 % of the extra admissions at the ring
+fix's level. A condition that would see the other three looks at the float across epochs: its movement between
+consecutive calls against its sigma, or a wait after a release; not replayed.
+
+**The wide-lane form.** It showed no gain alone (follow-up 3) and is left out of any proposal. It would need the same
+two conditions as the pair form: the fit it has, and the discrimination of the nearest wide-lane integer against the
+next one; today it admits rows with fractions to 0.33 at a scale of 2.93.
+
+## 2026-12-02: the pair form's settle and common-fraction conditions: replay, build and the 85 starts (measure only)
+
+**The conditions** (both from the evidence of the discrimination replay; each has a counterpart on the network side).
+
+- **Settle.** For each new arc of a call (formal narrow-lane sigma above 0.01 cycle), the float's change over its run of
+  calls against what two nested estimates of one constant allow, s = (y - y0) / sqrt(q0 - q), with (y0, q0) the float
+  and formal variance at the run's first call (a run: consecutive calls as a new arc with one wide-lane integer, at most
+  20 calls back). The call waits when max |s| exceeds the normal quantile for 0.01 / (2 m) over the m measured arcs, or
+  when a new arc has no run yet (its first call, or the call right after a release). It is the ring fix's settle test
+  (`network.ring_fix.settle_test`, card PSF2) without the cross-sectional standardization, which a call of two to six
+  pairs cannot support; the level 0.01 is the ring fix's (a wait costs a fix an epoch or more later; a wrong hold cost
+  10 to 50 cm for an hour on these starts).
+- **Common fraction.** The call's new arcs' signed fractions f_k: t = |mean| / (sd / sqrt(n)) above Student's t(n - 1) at
+  0.01 refuses the call, counted as a pivot event (a part common to every pair is the pivot's own ambiguity off). Three
+  arcs or more.
+
+**Replay** (`_user/dfg/g8_settle_replay.py` on the logs of the pair form alone, `dfg6p`, engine int1201p; the fit
+reproduces the recorded decisions; a call without a new arc decides nothing and is admitted by every variant).
+
+| conditions beside the fit | calls admitted of 7,482 | the fit's 133 extra admissions kept | of 7,303 cap-admitted calls refused |
+|---|---|---|---|
+| none (the pair form as built) | 7,436 | 133 | 0 |
+| odds (ln 1e6, formal) | 7,365 | 69 | 7 |
+| settle | 7,246 | 89 | 146 |
+| common | 7,421 | 132 | 14 |
+| settle and common | 7,238 | 89 | 154 |
+| odds, settle and common | 7,181 | 37 | 159 |
+
+| decision | odds | settle (max \|s\| against its threshold) | common (t against its threshold) | refused by |
+|---|---|---|---|---|
+| SCRZ 145 05:33:30 (`dfg6p`) | 63.9, admits | 9.05 against 2.94 | 1.01 against 9.93 | settle |
+| BAKE 147 03:58:00 (`dfg2_x`, `dfg6b`) | 30.0, admits | no run (the release epoch) | 301 and 7,220 against 4.60 | settle and common, each alone |
+| POHN 146 05:30:00 (`dfg2_x`) | 25.9, admits | 6.39 against 3.09 (all five floats moved together) | 1.63 against 4.60 | settle |
+| WUH2 146 03:49:00 (`dfg6b`, both forms) | 0.33, refuses | 1.87 against 3.09 | 0.43 against 4.60 | odds only |
+| simulator 04:14:00, the first hold (right by truth) | 0.94, refuses | 2.65 against 3.09 | 3.42 against 4.60 | odds only |
+| simulator G12 (1,1) 05:31:00, after the slip | 46.7, admits | 2.23 against 2.58 | (one arc) | none |
+
+The odds condition is not built: its only named catch, WUH2 146, arises with the wide-lane form, which is out of the
+proposal; it would cost half the extra admissions and the simulator's first right hold (04:14, six minutes of holds
+earlier and the clean start's settled 1.85 against 2.07 cm). The settle and common conditions are built.
+
+**Build.** Branch `user/pair-settle-2026-12-02` from `a8f997d` (the sources of engine int1201p), commit `be2ecf3`: keys
+`estimation.ambiguity_resolution.nl_pair_settle_test` and `nl_pair_common_test`, default off, read only with
+`nl_pair_sigma_test`; plain functions `testPairsSettled`, `testPairsCommonFraction`, `studentUpperQuantile`
+(`filter/FixingGateForms`); the resolver keeps each candidate's run; a `PAIRCOND` debug line per tested call and a run-end
+line `Pair-test conditions` in `rt_engine.log`; unit suite `PairConditions` (8 cases) and the setup test's two fields
+pass (100 of 100 in the touched suites); two ledger rows, UNVALIDATED. Engine `gnss_processor_pset1202a.exe`
+(sha256[:16] 56645b53cbd74f10). With the keys off it is identical to int1201p by `nom_td_gate --whole`: the control
+starts BAKE 147, POHN 146 and SCRZ 145 against `agu3_ridx`, and the pair form as it was on the same three against
+`dfg6p`.
+
+**The 85 starts** (`dfg7k_*` = the control start + the pair form with its class table + both conditions; every run exit
+0; `_user/dfg/grade_g7.py`, `g7_table.txt`).
+
+| quantity | control (`agu3_ridx`) | pair form (`dfg6p`) | pair form, settle and common (`dfg7k`) |
+|---|---|---|---|
+| settled cm, median of 85 | 3.29 | 2.34 | 2.41 |
+| minutes to 10 cm (starts reaching) | 41.5 (84) | 40.75 (84) | 40.75 (84) |
+| minutes to 5 cm (starts reaching) | 61.5 (68) | 53.0 (70) | 53.75 (70) |
+| hold share %, median | 43.9 | 66.9 | 65.0 |
+| starts worse than the control by more than 0.3 cm settled | | 1: SCRZ 145 8.88 to 11.36 | 2: SCRZ 145 8.88 to 11.36, WUH2 143 7.79 to 8.37 |
+| link-epochs held in both / on integers that differ from the control's | | 195,505 / 146 | 186,094 / 0 |
+| satellite-epochs held only in the arm | | 31,548 | 27,925 |
+
+Run-end counters over the 85 starts: settle 1,794 calls tested, 1,070 refused (469 with an arc still moving, 601 with
+an arc without a run; 609 of them calls the cap would have admitted); common fraction 919 tested, 370 refused as pivot
+events (161 the cap would have admitted). A refusal is a wait: the hold share falls by 1.9 points.
+
+**What stays open.** SCRZ 145 is worse by the same 2.5 cm in both pair arms. Its first hold, 04:44:30, comes from a
+call of two pairs (G10-G32 fraction 0.302 at formal sigma 0.124, G16-G32 0.259 at 0.152; fit 2.43 against 2.81) that
+neither condition can test (settle 1.53 against 2.81; two arcs are too few for the common part); the control holds
+nothing until 05:30, so the integrity count has nothing to compare, and the error while it holds (15.8 and 14.2 cm by
+half hour, against the control's 11.0 and 6.3 cm unheld) says the hold is likely wrong. The odds condition would refuse
+it (log-odds 12.9 against 13.8). SCRZ is the one receiver without a class entry (scale 1). WUH2 143 holds earlier and
+releases at 05:30 (hold share 27 % against 90 % in the last half hour); no held integer differs.
+
+Simulator (`_user/dfg/g7_sim.py`; graded against the clean run's value of each link): held samples before the slip all
+right in every arm; after it, off / pair form / with the conditions: G24 (1,1) 190 / 190 / 190, (3,4) 360 / 360 / 360,
+(4,5) 360 / 360 / 360, G12 (1,1) 338 / 338 / 338, (3,4) 1,438 / 1,438 / 1,438, (4,5) 1,658 / 1,658 / 1,656; clean 0 /
+0 / 0, settled 2.07 / 1.90 / 1.85 cm. The pair form alone adds no wrong hold after a slip; the +49 and +6 of follow-up
+2 came with the wide-lane form.
+
+## 2026-12-02: the small-call rule and the class table off: arms (a) and (b) (measure only)
+
+**The small-call rule.** A call with one or two new arcs has no cross-section for the common-fraction test (with two
+arcs the spread has one degree of freedom and Student's critical value at 0.01 is 63.7), so a stricter single test
+stands in: each new arc's log-odds of its nearest integer against the next one, (1 - 2|f|) / (2 sigma^2) on the formal
+sigma, at the ring fix's level ln 1e6. Replay (`g8_settle_replay.py`, the logs of the pair form alone): SCRZ 145 at
+04:44:30 (G10-G32 0.302 at 0.124, G16-G32 0.259 at 0.151) has log-odds 10.6 and is refused; the rule costs 2 of the 89
+extra admissions the settle and common tests keep (87 of 133); the simulator's first right hold at 04:14 is a call of
+five new arcs, so the rule does not apply and the hold stays.
+
+**The class table off.** The fit on the formal sigma (scale 1 for every receiver), with settle, common and the small-call
+rule: the replay keeps 76 of the 106 extra admissions the formal-sigma fit makes (against 87 of 133 with the table). The
+formal sigma was run rather than an in-run scale: it needs no estimator, the in-run scales of follow-up 4 ended near 1
+for most classes, and a receiver type never seen gets the same test.
+
+**Build.** Commit `01981d3` on `user/pair-settle-2026-12-02`: key `estimation.ambiguity_resolution.nl_pair_small_call_odds`
+(default off, read only with `nl_pair_sigma_test`), `testPairsSmallCallOdds` with constants `kPairCommonMinArcs` (3) and
+`kPairSmallCallMinLogOdds` (ln 1e6); counters on the `Pair-test conditions` run-end line; two `PairConditions` cases and
+the setup test's field (102 of 102 in the touched suites); one ledger row, UNVALIDATED. Engine
+`gnss_processor_pset1202b.exe` (sha256[:16] ff860bb292610af7): with the keys off identical to int1201p (BAKE 147 and
+SCRZ 145 against `agu3_ridx`), and with settle and common on identical in every trace to pset1202a (`dfg7k`; only the
+debug line gains its new fields).
+
+**Runs.** `dfg8a_*` (the control start + pair form with its class table + settle + common + small-call), `dfg8b_*` (the
+same without the class table), `dfg8s_*_a` and `_b` on the simulator; every run exit 0; `_user/dfg/grade_g8.py`,
+`g8_table.txt`. The five-column table stands at the top of this card. Per start against the control: (a) settled smaller
+at 45, larger at 20, equal at 20; (b) 44, 19, 22; worse by more than 0.3 cm: WUH2 143 only (7.79 to 8.37 in (a), 8.41 in
+(b)). Run-end counters over the 85 starts: (a) settle 1,781 tested, 1,048 refused (445 moving, 603 without a run), common
+912 tested, 370 refused, small-call 869 tested, 7 refused; (b) settle 1,661, 1,018 (438, 580), common 810, 286, small-call
+851, 7. SCRZ 145 is no longer worse in either arm.
+
+## 2026-12-02: the second witness for holds the control does not have; sent to integration as an unarmed row
+
+The integrity count compares integers only where the control also holds. For the rest, `_user/dfg/g8_witness.py`
+takes, per start, the epochs at which the arm holds a satellite the control does not (the resolvers' HELDSET state)
+and compares the arm's median 3D error over those epochs with the control's at the same epochs (`g8_witness_dfg8b.txt`,
+`g8_witness_dfg6p.txt`). Arm (b): no start worse by more than 2 cm; the largest WUH2 143 7.7 against 6.0 cm (15 epochs)
+and CEDU 145 3.7 against 2.4 cm (39 epochs); SCRZ 145 2.3 against 2.8 cm (20 epochs). The pair form alone: SCRZ 145
+16.4 against 8.2 cm over 84 epochs, the one start over the line, so the reading sees the hold the count could not.
+After the first hour 17 starts of (b) hold less than the control: CIBG 144 (0.0 against 26.7 %), DAV1 143 (87.5 against
+97.5), WUH2 143 (32.5 against 42.1), POHN 146 (48.3 against 57.5), SCRZ 143 (18.8 against 25.8), CIBG 143, QUIN 144,
+ARHT 147, WTZZ 144, CEDU 147, BAKE 147, ARHT 143, ARHT 146, POHN 147, WUH2 146, SCRZ 146, ARHT 144 (each under 6.2 points).
+
+Arm (b) sent to the integration session as an unarmed row on the managing session's word: branch
+`user/pair-settle-2026-12-02` at `01981d3`, merge default off, identity pair, then the 85 fixing starts and the simulator
+start with arm (b)'s keys in the arm configs only, against `agu3_ridx`.
