@@ -570,4 +570,4 @@ the one with the largest innovation slip statistic T_s (full S) at that epoch, n
 Huber softening. No new false-alarm rate is introduced, and the WUH2 day-147 case (G06, G11, G25 reset; the slipped G09
 left held) is exactly what it changes. A detection test on the innovations needs first a noise model whose field
 tail is right (the phase and code sigmas of low-elevation rows, where the false alarms concentrate: CEDU, SCRZ, WUH2,
-ASCG carry 60 % of them).
+ASCG carry 52 to 73 % of them, by W).
