@@ -101,3 +101,21 @@ The defect, the fix and its self-test are recorded in card HLA3 ([HLA3-SIGN-RELE
   - Against `agu3_rg3x`: every move over 0.5 cm is on day 147: UTQI +1.80, BADG -0.99, POHN +0.98, KOKB -0.70 cm.
 
 **Not armed.** Both rows wait for the managing session's reading.
+
+## 2026-12-02: the unarmed row of E2's second round, the post-fit slip flag on float links (not armed)
+
+**Build.** Merge of `qc/gf-burst-2026-12-01` through efcab4b (`3c49fc3`; d003103, `network.raim_postfit_slip`, default off). Engine `gnss_processor_int1201q.exe`, sha256 8a2d5045fbb5d1bbe4919a1bb6e7b8c1777ea0eca45af3a10c1bac819099bf6c, built from `40510ea` (the merge at ac897a8 included); identical to engine p with every new key off (section above).
+
+**The row.** `network.raim_postfit_slip` on in the arm configs only; the geometry-free jump trigger stays on. Networks `_rap_e2_{s,lad_s,n143..n147}_6`, starts `agu3_re2x`. The starts carry the four user keys adopted now (card SMK, gate 1, G3, the identification), so their reference is `agu3_ridx`. Networks against the reference of the night. Grader `rows_grade.py`, output `out/rows_grade_e2.txt`.
+- **Simulator.** 215,959 held link-epochs right, 0 wrong. **Ladder:** 0 wrong by the slip-aware rule, 9 of 9 slips flagged at their epoch.
+- **Float flags** (tier T2_postfit_slip, event phase_reset) per day 143 to 147: 8, 4, 13, 8, 13. Of these, 4, 1, 7, 2 and 5 are at the five high-latitude stations (REYK, SYOG, CHUR, CAS1, SCTB). They are spread over the hours, none above 3 at the five stations in any hour (out/rows_grade_e2.txt).
+- **What the flagged float links did next.** No flagged link was later decided on other integers than the reference's, so no flag prevented a wrong decision on these days. Per day:
+  - Decided on the reference's integers (a right decision, delayed or not): 5, 2, 8, 2, 9.
+  - Not decided within 60 minutes in either run: 3, 2, 3, 6, 3.
+  - Decided in the reference but not within 60 minutes in the row: 0, 0, 2, 0, 1.
+- **Decisions delayed against the reference:** 2, 2, 3, 6, 17 (median 0.5 to 8.2 minutes, the longest 16 minutes on day 144).
+- **Held share.** Hours 3 to 6 within 0.02 point of the reference on every day; hours 1 to 3 within 0.01 point.
+- **Contradicted minutes** (corrected grader): 0, 34, 0, 0, 208, as the reference.
+- **Starts.** Pooled settled 3.290 cm, minutes to 10 cm 41.5 (84), to 5 cm 61.5 (68), as `agu3_ridx`; epochs with a hold 44.2 against 43.9 % (after the first hour 66.2 against 65.8 %). Per start: 26 smaller, 28 larger, 31 equal. One move over 0.5 cm: BAKE day 145, -0.52 cm.
+
+**Not armed.** The row waits for the managing session's reading. On these days the flag acts on float links only, about two a day at the high-latitude stations; it changes no integer and moves no grade.
