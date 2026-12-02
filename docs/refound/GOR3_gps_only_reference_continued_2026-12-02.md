@@ -297,3 +297,16 @@ For the managing session and the author. All rows ran on the GPS-only files with
 - **Rows A and B.** They add 34 not-judged minutes on day 147 (MAJU00MHL G06, released by the sign test and decided again one cycle off).
 - **Row D's 67 extra marked epochs on day 145** were unsettled steps of G18, after a first decision one epoch later than in the reference. With them set apart, row D has 3 marked epochs that day against 4, and 8 against 6 on day 146.
 - **The earlier marked-epoch counts of the whole-day check** (130 to 330 a field day) include unsettled steps in the same way; their corrected count is not re-run here.
+
+**The whole-day check's marked epochs with the corrected scan** (the earlier counts, 130 to 330 a field day, stand as recorded; they include the unsettled steps):
+
+| Bed | Marked epochs, corrected | Steps that are marks | Unsettled steps |
+|---|---|---|---|
+| 143 | 14 | phase 20, code 31, clock 5, satellite bump 5 | 4,800 |
+| 144 | 13 | phase 28, code 20, clock 1, bump 1 | 4,922 |
+| 145 | 14 | phase 26, code 30, clock 3, bump 3 | 5,100 |
+| 146 | 15 | phase 34, code 29, clock 4, bump 4 | 7,668 |
+| 147 | 14 | phase 26, code 28, clock 3, bump 3 | 5,632 |
+| simulator | 33 | phase 2, code 1,992, clock 47, bump 17, datum change 1 | 7,624 |
+
+The unsettled steps of the 24 h runs equal those of the 6 h reference runs: they all fall in the first hours.
