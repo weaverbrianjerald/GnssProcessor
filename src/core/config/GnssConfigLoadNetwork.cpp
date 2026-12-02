@@ -1760,6 +1760,7 @@ namespace GnssProcessor {
             rf.sign_release = jval<bool>(json, "network.ring_fix.sign_release", "network_ring_fix_sign_release", false);
             rf.postfit_monitor = jval<bool>(json, "network.ring_fix.postfit_monitor", "network_ring_fix_postfit_monitor",
                                             false);
+            rf.settle_test = jval<bool>(json, "network.ring_fix.settle_test", "network_ring_fix_settle_test", false);
             rf.sign_release_min_frac = jval<double>(json, "network.ring_fix.sign_release_min_frac",
                                                     "network_ring_fix_sign_release_min_frac", 0.10);
             if (!(rf.sign_release_min_frac >= 0.0 && rf.sign_release_min_frac <= 0.5))
@@ -7315,10 +7316,12 @@ namespace GnssProcessor {
             network_raim_postfit_slip_ = false;
         }
         if (network_raim_postfit_slip_)
-            log->warn("Network (post-fit slip flag): ARMED: after the within-epoch tier's sigma0 classes, a warm link "
-                      "whose projected post-fit phase steps beyond the empirical (1 - {:g}) quantile of the other "
-                      "links (each over its station's own scale) has its ambiguities re-floated at its station and the "
-                      "epoch re-solved, worst first, one per pass, within the tier's re-solve budget.", 1.0e-4);
+            log->warn("Network (post-fit slip flag): ARMED: after the within-epoch tier's sigma0 classes, a link "
+                      "whose projected post-fit phase step stands out of the same epoch's other links (its distance "
+                      "from the band median over the band MAD, against Student's t at {:g} with the degrees of "
+                      "freedom from the cross-section) has its ambiguities re-floated at its station, its hold "
+                      "released and the epoch re-solved, worst first, one per pass, within the tier's re-solve "
+                      "budget; station-wide and satellite-wide cases are named, not flagged link by link.", 1.0e-4);
         network_raim_sigma0_trigger_ =
             jval<double>(json, "network.raim_sigma0_trigger", "network_raim_sigma0_trigger", 3.0);
         network_raim_withhold_sigma0_ =
@@ -11629,6 +11632,7 @@ namespace GnssProcessor {
             note(rx.window_monitor, "window_monitor");
             note(rx.sign_release, "sign_release");
             note(rx.postfit_monitor, "postfit_monitor");
+            note(rx.settle_test, "settle_test");
             note(rx.trace_sign, "trace_sign");
             note(rx.tree_edge_test != "off", "tree_edge_test");
             note(rx.form_configured_pairs, "form_configured_pairs");

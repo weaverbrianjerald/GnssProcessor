@@ -6,6 +6,7 @@
 
 #include "network/ar/RingFix.hpp"
 #include "network/ar/RingFixWindow.hpp"  // ringFixSignBand (the elevation bands)
+#include "network/qc/CrossSectionTest.hpp"   // the settle test's robust standardization and tail
 #include "network/ar/ArcGraph.hpp"   // arcgraph::Dsu, the components of the settled flags
 #include "common/Constants.hpp"   // Constants::PI, the re-attachment's circular statistics
 #include "common/GnssIdentity.hpp"   // systemOfSat, constellationKey
@@ -226,6 +227,7 @@ const char* ringFixRefuseName(RingFixRefuse c) {
         case RingFixRefuse::WlFraction:   return "wl_fraction";
         case RingFixRefuse::CodeEvent:    return "code_event";
         case RingFixRefuse::Barred:       return "barred";
+        case RingFixRefuse::Settle:       return "settle";
     }
     return "?";
 }
@@ -634,6 +636,37 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
     };
     // The held-link post-fit monitor: every held link tested against the other held links before the loop.
     if (rf.postfit_monitor) ringFixPostfitMonitorStep(rf, links, reheld, now_s);
+    // The settle test (network.ring_fix.settle_test): the epoch's candidates' s, and the decisions it defers.
+    struct SettlePending {
+        const RingFixDecideObs* o;
+        RingFixEvent ev;
+        long long idx;   ///< Index of its s in settle_now (-1: none).
+    };
+    std::vector<double> settle_now;
+    std::vector<SettlePending> settle_pending;
+    // What a decision does once every test has passed: the log rule's record, the certain order's queue, or the hold.
+    const auto afterDecide = [&](RingFixLink& L, const RingFixDecideObs& o, RingFixEvent ev) {
+        if (rf.rule == RingFixRule::Log) {
+            ev.kind = RingFixEvent::Kind::Hold;
+            ev.log_only = true;
+            ++C.log_link_epochs;
+            if (!L.log_decided) {
+                L.log_decided = true;
+                L.log_n1 = ev.gate.n1;
+                L.log_n2 = ev.gate.n2;
+                ++C.log_links;
+            } else if (L.log_n1 != ev.gate.n1 || L.log_n2 != ev.gate.n2) {
+                ++C.log_changed;
+            }
+            events.push_back(ev);
+            return;
+        }
+        if (rf.order == RingFixOrder::Certain && rf.rule != RingFixRule::Plain) {
+            eligible.emplace_back(&o, ev);
+            return;
+        }
+        hold(L, o, ev);
+    };
     for (const RingFixDecideObs& o : links) {
         RingFixLink& L = rf.links[o.id];
         L.lambda1 = o.lambda1;
@@ -728,33 +761,58 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
                 L.streak = 1;
                 L.streak_n1 = ev.gate.n1;
                 L.streak_n2 = ev.gate.n2;
+                L.settle_nif0 = ev.gate.n_if;
+                L.settle_sig0 = ev.gate.sigma_if;
+            }
+            long long settle_idx = -1;
+            if (rf.settle_test && L.streak >= 2) {
+                // The float's change over the run against what two nested estimates of a constant allow.
+                const double var = L.settle_sig0 * L.settle_sig0 - ev.gate.sigma_if * ev.gate.sigma_if;
+                if (var > 0.0) {
+                    settle_now.push_back((ev.gate.n_if - L.settle_nif0) / std::sqrt(var));
+                    settle_idx = static_cast<long long>(settle_now.size()) - 1;
+                }
             }
             if (L.streak < rf.persist_epochs) { refuse(RingFixRefuse::Persist); continue; }
             // The wide lane's own bound, last: a refusal here names a link every other test would decide.
             if (rf.wl_frac_max > 0.0 && ev.gate.frac_wl > rf.wl_frac_max) { refuse(RingFixRefuse::WlFraction); continue; }
+            if (rf.settle_test) {   // tested after the loop, against the epoch's other candidates
+                settle_pending.push_back({&o, ev, settle_idx});
+                continue;
+            }
             decide = true;
         }
         if (!decide) continue;
-        if (rf.rule == RingFixRule::Log) {
-            ev.kind = RingFixEvent::Kind::Hold;
-            ev.log_only = true;
-            ++C.log_link_epochs;
-            if (!L.log_decided) {
-                L.log_decided = true;
-                L.log_n1 = ev.gate.n1;
-                L.log_n2 = ev.gate.n2;
-                ++C.log_links;
-            } else if (L.log_n1 != ev.gate.n1 || L.log_n2 != ev.gate.n2) {
-                ++C.log_changed;
+        afterDecide(L, o, ev);
+    }
+    if (rf.settle_test) {
+        // The settle test: each deferred decision's s against the same epoch's candidates; beyond the critical value
+        // the decision waits (refusal Settle, the persistence count kept), otherwise it goes on as without the test.
+        const std::vector<double> v = crossSectionStandardize(settle_now, std::vector<int>(settle_now.size(), 0), 1, 0);
+        const CrossSectionTail t = crossSectionTailPooled(rf.settle.pool, v, kRingFixSettleFitP2, kRingFixSettleAlpha);
+        RingFixSettle& S = rf.settle;
+        for (SettlePending& p : settle_pending) {
+            RingFixLink& L = rf.links[p.o->id];
+            const double vv = p.idx >= 0 ? v[static_cast<std::size_t>(p.idx)] : std::numeric_limits<double>::quiet_NaN();
+            if (t.formed && std::isfinite(vv)) {
+                ++S.tested;
+                if (vv > t.crit) {
+                    ++S.held;
+                    if (L.released_s >= 0.0) ++S.held_after_release;
+                    S.max_v = std::max(S.max_v, vv);
+                    p.ev.kind = RingFixEvent::Kind::Refuse;
+                    p.ev.refuse = RingFixRefuse::Settle;
+                    ++C.refused[static_cast<std::size_t>(RingFixRefuse::Settle)];
+                    C.refused_links[static_cast<std::size_t>(RingFixRefuse::Settle)].add(
+                        {p.o->id.station, p.o->id.sat, p.o->id.sig1 + "/" + p.o->id.sig2, p.o->ring});
+                    events.push_back(p.ev);   // the persistence count is kept
+                    continue;
+                }
+            } else {
+                ++S.untested;
             }
-            events.push_back(ev);
-            continue;
+            afterDecide(L, *p.o, p.ev);
         }
-        if (rf.order == RingFixOrder::Certain && rf.rule != RingFixRule::Plain) {
-            eligible.emplace_back(&o, ev);
-            continue;
-        }
-        hold(L, o, ev);
     }
     if (!eligible.empty()) {
         std::stable_sort(eligible.begin(), eligible.end(), [](const auto& a, const auto& b) {

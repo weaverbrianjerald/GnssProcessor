@@ -441,6 +441,13 @@ void ringFixArmSign(NetworkRingFix& rf, const NetworkConfig& nc, const NetworkSe
                     const std::shared_ptr<spdlog::logger>& log) {
     rf.sign_release = nc.ring_fix.sign_release;
     rf.postfit_monitor = nc.ring_fix.postfit_monitor;
+    rf.settle_test = nc.ring_fix.settle_test;
+    if (rf.settle_test)
+        log->warn("Network (ring fix): SETTLE TEST: a decision that reaches its persistence count waits while its "
+                  "float is still moving: s = (n_if(t) - n_if(t0)) / sqrt(sigma_if(t0)^2 - sigma_if(t)^2) over its run, "
+                  "robustly standardized against the same epoch's other candidates, beyond Student's t at {:g} (degrees "
+                  "of freedom on the last {} epochs); no test below {} candidates.", kRingFixSettleAlpha,
+                  kCrossSectionPoolEpochs, kCrossSectionMin);
     if (rf.postfit_monitor)
         log->warn("Network (ring fix): POST-FIT MONITOR: in place of the fixed {:.3f} m for {} epochs, two robust tests "
                   "of a held link against the other held links of the same epoch: its ionosphere-free post-fit residual, "
@@ -729,6 +736,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
         if (c == RingFixRefuse::WlFraction && !(rf.wl_frac_max > 0.0)) continue;
         if (c == RingFixRefuse::CodeEvent && !(rf.code_event_window_s > 0.0)) continue;
         if (c == RingFixRefuse::Barred && rf.tree_edge_mode != RingFixTreeEdgeMode::Cut && !rf.sign_release) continue;
+        if (c == RingFixRefuse::Settle && !rf.settle_test) continue;
         refused += fmt::format("{}{} {}", k ? ", " : "", ringFixRefuseName(c), C.refused[k]);
     }
     long long rel_total = 0;
@@ -842,6 +850,15 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   Wm.link_epochs, Wm.with_residual, Wm.formed[0], Wm.formed[1], Wm.unscaled[0], Wm.unscaled[1], forms,
                   opened, closed, open_end, opened == closed + open_end ? "closed" : "NOT CLOSED");
     }
+    if (rf.settle_test) {
+        const RingFixSettle& St = rf.settle;
+        log->info("Network (ring fix, settle test): {} decision(s) tested against the epoch's candidates (alpha {:g}); "
+                  "{} held while the float moved ({} of links released earlier), largest v {:.1f} MAD; {} without a "
+                  "usable cross-section (decided as without the test).", St.tested, kRingFixSettleAlpha, St.held,
+                  St.held_after_release, St.max_v, St.untested);
+        if (St.tested + St.untested == 0)
+            log->warn("Network (ring fix, settle test): armed and tested NOTHING (standing invariant 4).");
+    }
     if (rf.postfit_monitor) {
         const RingFixPostfitMonitor& M = rf.postfit;
         std::string course;
@@ -856,6 +873,21 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   M.link_epochs, M.tested_gross, M.tested_level, M.no_cross, M.fallback_link_epochs, M.cold_epochs,
                   kCrossSectionColdNu, M.trips_gross, M.max_v_gross, M.trips_level, M.max_v_level, M.trips_fallback,
                   course.empty() ? "none" : course);
+        std::vector<std::pair<long long, int>> by_station;
+        for (const auto& [sta, n] : M.named_by_station) by_station.emplace_back(n, sta);
+        std::sort(by_station.rbegin(), by_station.rend());
+        std::string named_text;
+        for (std::size_t k = 0; k < by_station.size() && k < 6; ++k) {
+            const int sta = by_station[k].second;
+            const std::string nm = (sta >= 0 && static_cast<std::size_t>(sta) < v.setup.stations.size())
+                                       ? v.setup.stations[static_cast<std::size_t>(sta)].name : std::to_string(sta);
+            named_text += fmt::format("{}{} {}", named_text.empty() ? "" : ", ", nm, by_station[k].first);
+        }
+        log->info("Network (ring fix, post-fit monitor): station events (a level shared by a station's held links, "
+                  "the station's median against the other stations' under the same test): {} station-epoch(s) named, "
+                  "at {} station(s){}{}; {} level test(s) read the level less the station's common part.",
+                  M.station_named, M.named_by_station.size(), named_text.empty() ? "" : ": ", named_text,
+                  M.tested_level_c);
         if (M.tested_gross == 0)
             log->warn("Network (ring fix, post-fit monitor): armed and tested NOTHING: no epoch had a usable "
                       "cross-section of held links (standing invariant 4).");

@@ -1,8 +1,8 @@
 /**
  * @file RingFixPostfit.cpp
  * @brief The held-link post-fit monitor (network.ring_fix.postfit_monitor): two robust tests of every held link
- *        against the other held links of the same epoch (see RingFixPostfitMonitor in network/ar/RingFix.hpp and the
- *        test in network/qc/CrossSectionTest.hpp).
+ *        against the other held links of the same epoch, the station's common level named apart (see
+ *        RingFixPostfitMonitor in network/ar/RingFix.hpp and the test in network/qc/CrossSectionTest.hpp).
  */
 
 #include "network/ar/RingFix.hpp"
@@ -12,9 +12,21 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
+#include <set>
 #include <vector>
 
 namespace GnssProcessor {
+
+namespace {
+
+double medianOf(std::vector<double> v) {
+    const std::size_t h = v.size() / 2;
+    std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(h), v.end());
+    return v[h];
+}
+
+}  // namespace
 
 void ringFixPostfitMonitorStep(NetworkRingFix& rf, const std::vector<RingFixDecideObs>& links,
                                const std::set<RingFixLinkId>& reheld, double now_s) {
@@ -23,6 +35,7 @@ void ringFixPostfitMonitorStep(NetworkRingFix& rf, const std::vector<RingFixDeci
     struct Row {
         RingFixLink* L;
         RingFixPostfitLink* P;
+        int sta;
     };
     std::vector<Row> rows;
     std::vector<double> r, lev;
@@ -51,18 +64,51 @@ void ringFixPostfitMonitorStep(NetworkRingFix& rf, const std::vector<RingFixDeci
             for (double x : P.r) mean += x;
             mean /= static_cast<double>(P.r.size());
         }
-        rows.push_back({&L, &P});
+        rows.push_back({&L, &P, o.id.station});
         r.push_back(o.resid_if_m);
         lev.push_back(mean);
         band.push_back(ringFixSignBand(o.elev_deg));
     }
     M.prev_epoch_s = now_s;
 
-    // Detection: each held link against the other held links of this epoch, in its elevation band.
+    // The station's common level: the median level of its held links (at least kRingFixPostfitStationMin), and the
+    // test of the stations' medians against each other.
+    std::map<int, std::vector<double>> by_sta;
+    for (std::size_t i = 0; i < rows.size(); ++i)
+        if (std::isfinite(lev[i])) by_sta[rows[i].sta].push_back(lev[i]);
+    std::map<int, double> common;
+    std::vector<int> st_keys;
+    std::vector<double> st_med;
+    for (const auto& [s, v] : by_sta)
+        if (v.size() >= kRingFixPostfitStationMin) {
+            common[s] = medianOf(v);
+            st_keys.push_back(s);
+            st_med.push_back(common[s]);
+        }
+    const std::vector<double> vs = crossSectionStandardize(st_med, std::vector<int>(st_med.size(), 0), 1, 0);
+    const CrossSectionTail ts = crossSectionTailPooled(M.pool_station, vs, kRingFixPostfitFitP2, kRingFixPostfitAlpha);
+    std::set<int> named;
+    if (ts.formed)
+        for (std::size_t k = 0; k < st_keys.size(); ++k)
+            if (std::isfinite(vs[k]) && vs[k] > ts.crit) {
+                named.insert(st_keys[k]);
+                ++M.station_named;
+                ++M.named_by_station[st_keys[k]];
+            }
+    std::vector<double> lev_c(lev.size(), kNaN);
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const auto c = common.find(rows[i].sta);
+        if (std::isfinite(lev[i])) lev_c[i] = c != common.end() ? lev[i] - c->second : lev[i];
+    }
+
+    // Detection: each held link against the other held links of this epoch, in its elevation band; the degrees of
+    // freedom on the pooled recent epochs.
     const std::vector<double> v1 = crossSectionStandardize(r, band, kRingFixSignBands, kRingFixPostfitBandMin);
     const std::vector<double> vl = crossSectionStandardize(lev, band, kRingFixSignBands, kRingFixPostfitBandMin);
-    const CrossSectionTail t1 = crossSectionTail(v1, kRingFixPostfitFitP2, kRingFixPostfitAlpha);
-    const CrossSectionTail tl = crossSectionTail(vl, kRingFixPostfitFitP2, kRingFixPostfitAlpha);
+    const std::vector<double> vc = crossSectionStandardize(lev_c, band, kRingFixSignBands, kRingFixPostfitBandMin);
+    const CrossSectionTail t1 = crossSectionTailPooled(M.pool_gross, v1, kRingFixPostfitFitP2, kRingFixPostfitAlpha);
+    const CrossSectionTail tl = crossSectionTailPooled(M.pool_level, vl, kRingFixPostfitFitP2, kRingFixPostfitAlpha);
+    const CrossSectionTail tc = crossSectionTailPooled(M.pool_level_c, vc, kRingFixPostfitFitP2, kRingFixPostfitAlpha);
     M.formed = t1.formed;
     M.cold_now = t1.formed && t1.cold;
     if (!M.formed) {
@@ -75,7 +121,8 @@ void ringFixPostfitMonitorStep(NetworkRingFix& rf, const std::vector<RingFixDeci
         M.next_course_s = now_s + 3600.0;
     }
 
-    // Identification and the runs: a link beyond its tier's critical value for the tier's run trips.
+    // Identification and the runs: a link beyond its tier's critical value for the tier's run trips. At a station
+    // named this epoch, the level test reads the level less the station's common part.
     for (std::size_t i = 0; i < rows.size(); ++i) {
         RingFixPostfitLink& P = *rows[i].P;
         RingFixLink& L = *rows[i].L;
@@ -85,9 +132,13 @@ void ringFixPostfitMonitorStep(NetworkRingFix& rf, const std::vector<RingFixDeci
         } else {
             P.gross_run = 0;
         }
-        if (tl.formed && std::isfinite(vl[i])) {
+        const bool at_named = named.count(rows[i].sta) != 0;
+        const double vlev = at_named ? vc[i] : vl[i];
+        const CrossSectionTail& tlev = at_named ? tc : tl;
+        if (tlev.formed && std::isfinite(vlev)) {
             ++M.tested_level;
-            P.level_run = vl[i] > tl.crit ? P.level_run + 1 : 0;
+            if (at_named) ++M.tested_level_c;
+            P.level_run = vlev > tlev.crit ? P.level_run + 1 : 0;
         } else {
             P.level_run = 0;
         }
@@ -101,7 +152,7 @@ void ringFixPostfitMonitorStep(NetworkRingFix& rf, const std::vector<RingFixDeci
                 M.max_v_gross = std::max(M.max_v_gross, v1[i]);
             } else {
                 ++M.trips_level;
-                M.max_v_level = std::max(M.max_v_level, vl[i]);
+                M.max_v_level = std::max(M.max_v_level, vlev);
             }
         }
     }
