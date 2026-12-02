@@ -14,6 +14,40 @@
 
 **Outcome.** The epoch's cross-section alone cannot carry the test. Seven to nine links of one station at one epoch are a mixture of links with different current variances, so the fitted Student t has about 2 degrees of freedom (on the clean simulator too). The test then holds alpha but needs a step of 44 to 62 scales: it flags 7 of the 9 ladder slips and (1,1) at 0.12 in the burst. Scaling each link by its own last ten values gives t(10) tails and restores detection (0.96 to 0.99) and robustness to two slips and station-wide breaks. Built 2026-12-02 with m = 4 derived and a flag only at T > 0; every replayed false-trip rate is then at or below alpha and the short checks are met.
 
+**For the author's reading (2026-12-02).**
+
+1. **The test.** Each 30 s step of a line of sight is tested for a cycle slip by the joint statistic T of its
+   geometry-free, wide-lane and ionosphere-free steps against every integer pair (n1, n2). It flags when p < 1e-3 and
+   T > 0, so a slip must explain the step better than no slip. Each term is scaled by the line of sight's own variance
+   over its last m = 4 unflagged values (Student t, 4 degrees of freedom). Before a line of sight has 4 values, the term
+   is scaled by the station's other lines of sight at that epoch, with Student t fitted on the network's pool. No past
+   day is used; a new station is tested from its second epoch. Key `network.cycle_slip.gf_arc_jump_hybrid_m`, off by
+   default; when set, it replaces the fixed-floor trigger's decision on the same arcs.
+2. **Where the numbers come from.**
+   - Derived: m = 4, the smallest m that flags the nine ladder slips and detects (1,1) at power 0.8. The decision point
+     T > 0 is the likelihood ratio's own.
+   - Fixed by hand: alpha 1e-3 (the stated false-trip level of stage 2). The 24 integer pairs nearest no slip in the
+     p-value (96 pairs change 1 flag in 20,000). At least 3 other lines of sight for the cold scale (the smallest set
+     whose MAD tolerates one other slipped line). The 95 % fit point of the shared routine
+     `network/qc/CrossSectionTest`.
+3. **The three forms** (day-146 burst at the five high-latitude stations; (1,1) planted on links with an
+   ionosphere-free sample):
+
+   | | false trips per 1,000 | flags in the 2 h window | (1,1) detected | ladder | needs |
+   |---|---|---|---|---|---|
+   | armed fixed-floor trigger | about 10 | 444 | 0.11 | 9 of 9 | nothing |
+   | parked past-days bar | 0.785 | 61 | 0.97 | 9 of 9 | the station's own past days |
+   | hybrid, m 4 | 1.44 (engine) | 24 | 0.81 | 9 of 9 | the run itself |
+
+4. **The weak spot.** Lines of sight on the station's IF-TD reference satellite have no ionosphere-free sample.
+   There (1,1) is detected at 0.07 to 0.41, against 0.16 to 0.23 for the other two forms.
+5. **Tried and did not help.**
+   - The epoch's cross-section alone (F2): it holds alpha but flags 7 of 9 ladder slips.
+   - Set B (the same satellite at other stations): nothing on the 55-station network; on 265 stations, the reference
+     links gain at twice the false trips.
+   - The network's slant-ionosphere change as an activity term: it lowers the high-latitude rate by a tenth.
+   - Qn, an elevation term, and station factors (plain or shrunk) do not lift the cross-section's degrees of freedom.
+
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
 ---
