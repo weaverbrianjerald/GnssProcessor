@@ -1470,12 +1470,18 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
         // cross-section), identification (the worst line of sight beyond the critical value), adaptation (its code
         // rows left out, its phase kept, the epoch re-solved), repeated within the tier's re-solve budget.  Before the
         // post-fit slip flag: a gross code row distorts the phase residuals the flag reads.
+        if (ctx.knobs.postfit_code) {   // the previous epoch's code-outs, for the screen's quiet onsets
+            ctx.carry.postfit_code.prev_left = std::move(ctx.carry.postfit_code.cur_left);
+            ctx.carry.postfit_code.cur_left.clear();
+        }
         if (ctx.knobs.postfit_code && !we_restore_failed) {
             PostFitCodeState& pcs = ctx.carry.postfit_code;
             std::set<std::pair<int, std::string>> left;
             std::vector<PostFitCodeRow> crows = pfcRows(run, ep, est_index_of, x_s);
+            PostFitCodeCross last_cs;   // the epoch's last pass (the returns' re-validation reads it)
             for (int iter = n_adapt, pass = 0;; ++iter, ++pass) {
                 const PostFitCodeCross cs = postFitCodeCrossSection(pcs, crows, left, pass == 0);
+                last_cs = cs;
                 if (pass == 0) {
                     pcs.counters.tested += static_cast<long long>(cs.los.size());
                     pcs.counters.screened += cs.screened;
@@ -1521,9 +1527,26 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
                 assess(x_s, sigma0, sat_eff, sta_eff, arc_eff);
                 crows = pfcRows(run, ep, est_index_of, x_s);
             }
-            // The epoch's culprits, for the gross line-of-sight screen's emit edge (it marks their onset here).
+            // The return edge: a line of sight left out at the previous epoch and not at this one is taken back; it
+            // is re-validated by this epoch's test (its value under the critical value at this epoch's last pass).
+            for (const auto& los : pcs.prev_left) {
+                if (ws.we_culprits.code_los.count(los.first) && ws.we_culprits.code_los.at(los.first).count(los.second))
+                    continue;
+                double v = std::numeric_limits<double>::quiet_NaN();
+                for (const PostFitCodePick& p : last_cs.los)
+                    if (p.sta == los.first && p.sat == los.second) { v = p.v; break; }
+                ++pcs.counters.returned;
+                run.traces.emitEvent(se.time, "T2_postfit_code", "code_back", los.second, stations[los.first].name,
+                                     v, last_cs.crit, std::isfinite(v) ? "revalidated" : "absent",
+                                     std::isfinite(v) ? "its value under the critical value at this epoch"
+                                                      : "not in this epoch's cross-section");
+            }
+            // The epoch's culprits, for the gross line-of-sight screen (its declaration of one of them is unmarked).
             for (const auto& [sta, sats] : ws.we_culprits.code_los)
-                for (const std::string& sat : sats) solve_ev.we_code_los.emplace_back(sta, sat);
+                for (const std::string& sat : sats) {
+                    solve_ev.we_code_los.emplace_back(sta, sat);
+                    pcs.cur_left.insert({sta, sat});
+                }
         }
         // --- The post-fit slip flag (network.raim_postfit_slip; network/qc/PostFitSlip.hpp) -------
         // A response class of its own after the sigma0 classes: detection (each link's post-fit step against the
@@ -1893,9 +1916,10 @@ int networkWithinEpochRaimRunEnd(const NetworkRunEndView& v) {
         log->info("Network (post-fit code test): {} line-of-sight epoch(s) tested (Student's t from the epoch's code "
                   "rows, alpha {:g} per row), {} row(s) already deweighted by the gross line-of-sight screen; {} "
                   "epoch(s) without a cross-section, {} on the cold tail; {} line(s) of sight left out (largest v "
-                  "{:.1f}), {} rebuild(s), {} left beyond the critical value at the re-solve budget.",
+                  "{:.1f}), {} rebuild(s), {} left beyond the critical value at the re-solve budget; {} taken back (re-validated "
+                  "by the next epoch's test); {} screen declaration(s) of lines of sight already left out, unmarked.",
                   Q.tested, kPostFitCodeAlpha, Q.screened, Q.no_cross, Q.cold_epochs, Q.left_out, Q.max_v, Q.rebuilds,
-                  Q.budget_left);
+                  Q.budget_left, Q.returned, Q.quiet_onsets);
         if (Q.tested == 0)
             log->warn("Network (post-fit code test): network.raim_postfit_code is armed and tested NOTHING "
                       "(standing invariant 4).");
