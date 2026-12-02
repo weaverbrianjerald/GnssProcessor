@@ -650,13 +650,17 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
         if (L.held) {
             ++C.held_link_epochs;
             if (L.sign_bar && now_s < L.barred_until_s) ++S.held_in_bar;
-            if (rf.postfit_monitor && rf.postfit.formed) {
+            if (rf.postfit_monitor && rf.postfit.formed && !rf.postfit.cold_now) {
                 L.monitor_bad = 0;   // tested by the post-fit monitor's two tiers (ringFixPostfitMonitorStep)
             } else {
-                if (rf.postfit_monitor) ++rf.postfit.fallback_link_epochs;   // its bars not formed yet: the fixed rule
+                // No usable cross-section, or a cold one (t(3)): the fixed rule stands as the gross-error fallback.
+                if (rf.postfit_monitor) ++rf.postfit.fallback_link_epochs;
                 if (o.have_resid && std::isfinite(o.resid_if_m) && std::abs(o.resid_if_m) > kRingFixMonitorBoundM) {
                     if (++L.monitor_bad >= kRingFixMonitorEpochs) {
-                        if (!L.monitor_trip) L.monitor_trigger = RingFixMonitorTrigger::Residual;   // the sign may have set it
+                        if (!L.monitor_trip) {
+                            L.monitor_trigger = RingFixMonitorTrigger::Residual;   // the sign may have set it
+                            if (rf.postfit_monitor) ++rf.postfit.trips_fallback;
+                        }
                         L.monitor_trip = true;
                     }
                 } else {

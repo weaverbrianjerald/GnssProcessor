@@ -11,6 +11,7 @@
 #include "network/ar/RingFixHold.hpp"           // the hold epoch's stages
 #include "network/ar/RingFixWindow.hpp"         // the windowed residual monitor (measure only)
 #include "network/ar/RingFixTreeEdge.hpp"       // the tree-edge test (card TET)
+#include "network/qc/CrossSectionTest.hpp"         // the post-fit monitor's cross-section constants
 
 #include "config/GnssConfig.hpp"
 #include "common/GnssIdentity.hpp"            // ArcId (the latch's arcs)
@@ -441,14 +442,15 @@ void ringFixArmSign(NetworkRingFix& rf, const NetworkConfig& nc, const NetworkSe
     rf.sign_release = nc.ring_fix.sign_release;
     rf.postfit_monitor = nc.ring_fix.postfit_monitor;
     if (rf.postfit_monitor)
-        log->warn("Network (ring fix): POST-FIT MONITOR: in place of the fixed {:.3f} m for {} epochs, two tiers against "
-                  "the other held links of this run: a held link's ionosphere-free post-fit residual, and its {}-epoch "
-                  "mean, each as its distance from the median of the held links of its elevation band at the epoch over "
-                  "their robust scale (at least {} links), against the (m + 1)-th largest of the other held links' values "
-                  "over the previous {} epochs (m = floor({:g} N), the tested link left out); released at {} epochs "
-                  "running (single epoch) or {} (level). Until the bars exist, the fixed rule stands.",
-                  kRingFixMonitorBoundM, kRingFixMonitorEpochs, kRingFixPostfitLevelEpochs, kRingFixPostfitBandMin,
-                  kRingFixPostfitBarEpochs, kRingFixPostfitAlpha, kRingFixPostfitGrossRun, kRingFixPostfitLevelRun);
+        log->warn("Network (ring fix): POST-FIT MONITOR: in place of the fixed {:.3f} m for {} epochs, two robust tests "
+                  "of a held link against the other held links of the same epoch: its ionosphere-free post-fit residual, "
+                  "and its {}-epoch mean, each as its distance from the median of the held links of its elevation band "
+                  "over their median absolute deviation, against Student's t at {:g} with the degrees of freedom "
+                  "estimated from the cross-section (fixed at {:g} below {} links, where the fixed rule acts beside it; below {} "
+                  "links the fixed rule alone); released at {} "
+                  "epochs running (single epoch) or {} (level).", kRingFixMonitorBoundM, kRingFixMonitorEpochs,
+                  kRingFixPostfitLevelEpochs, kRingFixPostfitAlpha, kCrossSectionColdNu, kCrossSectionNuMin,
+                  kCrossSectionMin, kRingFixPostfitGrossRun, kRingFixPostfitLevelRun);
     rf.sign_min_frac = nc.ring_fix.sign_release_min_frac;
     if (!rf.sign_release) return;
     rf.window.sign.trace = nc.ring_fix.trace_sign;
@@ -843,17 +845,20 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
     if (rf.postfit_monitor) {
         const RingFixPostfitMonitor& M = rf.postfit;
         std::string course;
-        for (const auto& [t, b1, b10] : M.course)
-            course += fmt::format("{}{:.0f} s: {:.2f} / {:.2f}", course.empty() ? "" : ", ", t - rf.t0_s, b1, b10);
+        for (const auto& [t, n1, c1, nl, cl] : M.course)
+            course += fmt::format("{}{:.0f} s: nu {:.1f} crit {:.1f} / nu {:.1f} crit {:.1f}", course.empty() ? "" : ", ",
+                                  t - rf.t0_s, n1, c1, nl, cl);
         log->info("Network (ring fix, post-fit monitor): {} held link-epoch(s) with a residual; tested {} (single epoch) "
-                  "and {} (level), {} without a cross-section, {} under the fixed rule before the bars existed; trips {} "
-                  "(single epoch, largest {:.1f}) and {} (level, largest {:.1f}); the bars' course (single epoch / level) "
-                  "from the run's start: {}.",
-                  M.link_epochs, M.tested_gross, M.tested_level, M.no_cross, M.fallback_link_epochs, M.trips_gross,
-                  M.max_z_gross, M.trips_level, M.max_z_level, course.empty() ? "none" : course);
+                  "and {} (level); {} in epochs without a usable cross-section ({} under the fixed rule); {} epoch(s) "
+                  "on the cold tail (nu {:g}); trips by the t test {} (single epoch, largest {:.1f} MAD) and {} (level, "
+                  "largest {:.1f} MAD), by the fixed rule as the small-cross-section fallback {}; the tails' course "
+                  "(single epoch / level) from the run's start: {}.",
+                  M.link_epochs, M.tested_gross, M.tested_level, M.no_cross, M.fallback_link_epochs, M.cold_epochs,
+                  kCrossSectionColdNu, M.trips_gross, M.max_v_gross, M.trips_level, M.max_v_level, M.trips_fallback,
+                  course.empty() ? "none" : course);
         if (M.tested_gross == 0)
-            log->warn("Network (ring fix, post-fit monitor): armed and tested NOTHING: no held link met a formed bar "
-                      "(standing invariant 4).");
+            log->warn("Network (ring fix, post-fit monitor): armed and tested NOTHING: no epoch had a usable "
+                      "cross-section of held links (standing invariant 4).");
     }
     if (rf.sign_release) {
         const RingFixSignMonitor& S = rf.window.sign;

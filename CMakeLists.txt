@@ -86,6 +86,7 @@ add_library(gnss_core STATIC
     src/core/products/RinexNavParser.cpp
     src/core/products/ProductCache.cpp
     src/core/math/TimeUtils.cpp
+    src/core/math/StudentT.cpp
     src/core/logging/KalmanFilterLogger.cpp
     src/core/logging/WlsLogger.cpp
 	src/core/math/WlsEstimator.cpp
@@ -380,6 +381,7 @@ add_library(gnss_core STATIC
     src/core/network/solve/SbasisCompletion.cpp
     src/core/network/qc/RaimWithinEpoch.cpp
     src/core/network/qc/PostFitSlip.cpp
+    src/core/network/qc/CrossSectionTest.cpp
     src/core/network/qc/WithinEpochCulprits.cpp
     src/core/network/carry/LevelAuthority.cpp
     src/core/network/qc/Relevel.cpp
@@ -984,6 +986,7 @@ add_executable(gnss_tests
     tests/network/test_network_gf_arc_jump_witness.cpp
     tests/network/test_network_postfit_slip.cpp
     tests/network/test_ring_fix_postfit_monitor.cpp
+    tests/network/test_cross_section_test.cpp
     tests/network/test_network_ar_suspect.cpp
     tests/network/test_common_band_scope.cpp
     tests/network/test_network_mw_reflag.cpp
