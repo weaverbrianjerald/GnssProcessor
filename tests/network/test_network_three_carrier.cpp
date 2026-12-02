@@ -88,7 +88,7 @@ struct TriStation {
     /// One epoch: range, clock and ionosphere change freely (D must not see them); about 1 mm of phase noise; the
     /// target's slip (n1, n2, n5) cycles and a drift of @p drift_m in D-free form added to its band-5 phase.
     void epoch(int n1 = 0, int n2 = 0, int n5 = 0, bool gf_flag = false, bool two_band = false, double drift_m = 0.0,
-               bool drop_target = false) {
+               bool drop_target = false, bool lli5 = false) {
         se.time.tow += 30.0;
         ++qc.epoch_idx;
         qc.epoch.reset(1);
@@ -118,6 +118,7 @@ struct TriStation {
                 s.phase_m = rng - iono * (kF1 / f[b]) * (kF1 / f[b]) + slip_m[sat][b]
                           + 0.001 * std::sin(1.3 * k + 0.7 * j + 2.1 * b);
                 s.code_m  = rng + iono * (kF1 / f[b]) * (kF1 / f[b]);
+                if (lli5 && b == 2 && sat == kTarget) s.lli = 1;
                 row.sigs.push_back(s);
             }
             qc.epoch.rows[0].push_back(row);
@@ -226,6 +227,17 @@ TEST(ThreeCarrier, AHeldArcWithNoNextEpochIsUnresolvedAndFreesL5) {
     st.epoch(0, 0, 0, false, false, 0.0, /*drop_target=*/true);
     EXPECT_EQ(st.qc.counters.three_carrier.unresolved, 1);
     EXPECT_TRUE(st.freed("L5Q"));
+}
+
+TEST(ThreeCarrier, LossOfLockOnL5AloneFreesL5Alone) {
+    TriStation st(kM);
+    for (int e = 0; e < 30; ++e) st.epoch();
+    st.epoch(0, 0, 3, false, false, 0.0, false, /*lli5=*/true);
+    EXPECT_TRUE(st.freed("L5Q"));
+    EXPECT_FALSE(st.freed("L1C"));
+    EXPECT_FALSE(st.freed("L2W"));
+    EXPECT_EQ(st.qc.counters.three_carrier.lli5_refloats, 1);
+    EXPECT_EQ(st.qc.counters.three_carrier.holds, 0);
 }
 
 TEST(ThreeCarrier, AnL1SlipSeenByTheJumpTriggerFreesTheThreeBands) {

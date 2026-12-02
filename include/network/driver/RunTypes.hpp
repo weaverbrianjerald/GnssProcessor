@@ -259,6 +259,12 @@ struct NetStation {
     /// Phase rows this station folded at a three-carrier hold sigma over the run (accumulated in the parallel
     /// produce, summed at run end like @c si_rows_demoted).
     long long tc_rows_held{ 0 };
+    /// The three-carrier code-outlier verdicts' code rows ("sat_signal", e.g. "G14_C5Q") left out of this epoch's
+    /// update (weight 0 in the split).  Rebuilt serially in PASS A (cleared by the three-carrier test stage, filled
+    /// after the common-band verdict) before the parallel produce reads it; never populated while the test is off.
+    std::set<std::string> tc_code_out;
+    /// Code rows this station left out for a code-outlier verdict over the run (accumulated in the parallel produce).
+    long long tc_code_rows_out{ 0 };
     /// Code rows of an extra-band signal (one whose band is neither band of the
     /// constellation's ionosphere-free pin pair) that this station folded at the scaled
     /// sigma over the run (`network.extra_band_code_sigma_scale`).

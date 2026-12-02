@@ -189,7 +189,10 @@ void networkSlipTestThreeCarrier(SlipQcChannel& qc, std::vector<NetStation>& sta
                                  int n_sta_total) {
     const ThreeCarrierParams& p = qc.params.three_carrier;
     if (!p.armed()) return;
-    for (NetStation& st : stations) st.tc_hold_phase_sigma_m.clear();
+    for (NetStation& st : stations) {
+        st.tc_hold_phase_sigma_m.clear();
+        st.tc_code_out.clear();
+    }
     qc.epoch.three_carrier.clear();
     if (!qc.epoch.computed) return;
     if (qc.hist.size() < qc.epoch.rows.size()) qc.hist.resize(qc.epoch.rows.size());
@@ -227,6 +230,7 @@ void networkSlipTestThreeCarrier(SlipQcChannel& qc, std::vector<NetStation>& sta
             ThreeCarrierArc& arc = h.tc_arcs[row.satellite];
             st.arc = &arc;
             const bool lli = ((o[0]->lli | o[1]->lli | o[2]->lli) & 1) != 0;
+            st.out.lli5 = (o[2]->lli & 1) != 0;
             st.adjacent = arc.last_epoch >= 0 && arc.last_epoch == qc.epoch_idx - 1 && arc.sig1 == st.out.sig[0]
                        && arc.sig2 == st.out.sig[1] && arc.sig5 == st.out.sig[2] && !lli && std::isfinite(st.d_m);
             if (st.adjacent) {
@@ -423,6 +427,16 @@ void networkSlipDrainThreeCarrier(SlipQcChannel& qc,
                 arc.skip_next = false;
                 sta.tc_hold_phase_sigma_m.erase(sat + "_" + out.sig[2]);
                 ++C.holds_overtaken;
+            }
+        } else if (out.lli5) {
+            // Loss of lock on the band-5 signal alone: an L5 detector fired, so L5 alone, now.
+            bands = threeCarrierRefloatBands(false, true, &pat);
+            edge = "lli5";
+            ++C.lli5_refloats;
+            if (arc.held && arc.held_epoch == qc.epoch_idx) {
+                arc.held = false;
+                arc.skip_next = false;
+                sta.tc_hold_phase_sigma_m.erase(sat + "_" + out.sig[2]);
             }
         } else if (out.d_flag) {
             // D alone: the hold opened in the test stage; nothing is freed now.

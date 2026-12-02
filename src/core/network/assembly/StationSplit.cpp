@@ -461,6 +461,24 @@ void networkSplitStation(const GnssConfig& config_, NetStation& st, const Networ
         }
         st.tc_rows_held += n_held;
     }
+    // --- Three-carrier code outlier (network/slip/ThreeCarrier.hpp) ---
+    // The code row a code-outlier verdict named folds at weight 0 this epoch: left out of the update, the way the
+    // excluded extra-band code rows above are; the line of sight's phase rows stay at full weight.  Same
+    // thread-safety and off contract as the hold block.
+    if (!st.tc_code_out.empty()) {
+        const Eigen::Index mr = std::min<Eigen::Index>(
+            m, static_cast<Eigen::Index>(rows.signal_types.size()));
+        long long n_out = 0;
+        for (Eigen::Index r = 0; r < mr; ++r) {
+            const std::string& sig = rows.signal_types[static_cast<std::size_t>(r)];
+            if (sig.empty() || obsTypeOf(sig) == ObsType::Phase) continue;
+            if (r >= static_cast<Eigen::Index>(rows.satellite_ids.size())) break;
+            if (!st.tc_code_out.count(rows.satellite_ids[static_cast<std::size_t>(r)] + "_" + sig)) continue;
+            w(r) = 0.0;
+            ++n_out;
+        }
+        st.tc_code_rows_out += n_out;
+    }
     // --- Gross line-of-sight code deweight ---------------------------
     // The code counterpart of the block
     // above, and the one actuator in this producer that can bound a gross code

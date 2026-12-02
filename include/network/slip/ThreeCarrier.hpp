@@ -47,11 +47,16 @@
  *   - **Code outlier** (common-band scope, network/slip/CommonBandScope.hpp): an MW pair flagged and no phase-only
  *     test confirms (no D flag or resolved step, no IF-TD flag on the arc, no loss of lock).  No phase band is
  *     implicated, so no drain refloats the arc; the code signal common to the flagged pairs is named (MW(1,2) and
- *     MW(1,5): C1; MW(1,2) and MW(2,5): C2; MW(1,5) and MW(2,5): C5; one pair or all three: undecided).
+ *     MW(1,5): C1; MW(1,2) and MW(2,5): C2; MW(1,5) and MW(2,5): C5; one pair or all three: undecided).  The named
+ *     code row (undecided: every code row of the flagged pairs) is left out of that epoch's update
+ *     (@c NetStation::tc_code_out, weight 0 in the split); the phase rows stay at full weight.
  *   - **L1/L2 phase detector** (IF-TD on L1/L2, the GF jump trigger, loss of lock: an L1/L2 signal of the arc freed
  *     this epoch with that cause, or the arc in the GF trigger's flagged set):
  *       with a D flag (or a held step): refloat L1, L2 and L5 now                 pattern "D+L12";
  *       without: refloat L5 now (an equal slip on the three carriers is invisible to D)   pattern "L12".
+ *   - **Loss of lock on the band-5 signal** with no L1/L2 phase detector: an L5 detector fired, so L5 alone is
+ *     refloated now (pattern "D", edge lli5).  With an L1/L2 phase detector the row above applies (L5 is refloated
+ *     with the pair).
  *   - **D alone**: HOLD.  At the flagged epoch t the arc's L5 phase row folds with a sigma of at least the L5 phase
  *     step D implies (|v| / a5), so it is effectively out of the update; the ambiguity is kept.  At t + 1 the
  *     two-epoch change D(t+1) - D(t-1), centred by the station's centres of the two steps and scaled with the law of
@@ -165,6 +170,7 @@ struct ThreeCarrierLinkEpoch {
     bool   step_resolved{false};  ///< A hold from the previous epoch resolved as a step.
     bool   spike_resolved{false}; ///< ...as a spike.
     bool   unresolved{false};     ///< ...without a step to decide on.
+    bool   lli5{false};           ///< The receiver set loss of lock on the band-5 signal this epoch (an L5 detector).
     bool   warm{false};           ///< The test used the arc's own variance.
     double y{std::numeric_limits<double>::quiet_NaN()};      ///< The step (m).
     double v{std::numeric_limits<double>::quiet_NaN()};      ///< The centred step (m).
@@ -230,6 +236,8 @@ struct ThreeCarrierCounters {
     long long steps_held{0};       ///< Holds resolved as steps (L5 refloated one epoch late).
     long long unresolved{0};       ///< Holds without a step to decide on (L5 refloated).
     long long holds_overtaken{0};  ///< Holds closed by an immediate D+L12 response.
+    long long lli5_refloats{0};    ///< L5 refloated for loss of lock on the band-5 signal alone (no L1/L2 phase detector).
+    long long code_rows_left_out{0};  ///< Code rows a code-outlier verdict left out of the update (set in PASS A).
     long long code_outliers{0};    ///< Common-band verdicts that named a code outlier (no phase band refloated).
     std::map<std::string, long long> code_outlier_by_signal;  ///< ...by the named code signal ("C1C", "undecided").
     double      max_abs_z{0.0};    ///< The largest |standardized step| tested.

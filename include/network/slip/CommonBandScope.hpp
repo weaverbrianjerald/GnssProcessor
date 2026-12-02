@@ -292,6 +292,9 @@ struct CommonBandVerdict {
     /// @ref exonerated stays populated: the evidence was sound, and the datum
     /// topology, not the evidence, refuses the narrowing.
     int anchor_colocate{ 0 };
+    /// Code-outlier verdict only: the code signals left out of this epoch's update ("C1C"; undecided: every code
+    /// signal of the flagged pairs).
+    std::vector<std::string> code_out;
 };
 
 /// A silence is "weak" above this threshold, in wide-lane cycles. 6 cycles is
