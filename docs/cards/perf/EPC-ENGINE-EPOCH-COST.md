@@ -252,3 +252,22 @@ The next ones are below 5 s each: the S-basis completion's reduced normals (4.4 
 | the rest (block-Baarda, congruence, MDB and variance-factor drains, near-null monitor, inventory notes and the rows not armed in the GPS-only reference, eighteen rows) | 0.2 together | their traces and counters | no | diagnosis |
 
 Two traces outside the observer table cost main-thread time too: the ring-fix decision trace (`networkRingFixDecideTrace`, 3.4 s, `network_ring_fix.csv`: every integer grader reads it) and the DD fraction trace (`networkDdFrac`, 3.5 s, `network_dd_fractional.csv`: no grader). A lean profile that keeps what a row's grading reads and leaves out the rest would save about 46 s of the 280 s main thread on a 6 h network (the chord table, the flight recorder, the post-fit rows, the censuses, the live record, the carry-state trace, the sampler, the datum graph and the DD fraction trace), about 16 %.
+
+## 2026-12-01: the reader fixes' quick test with the cache off; the cache-version rule
+
+**Why again.** The integration session found that the third turn's runs with the cache on (`_rap_epc_c8_f`, `_rap_epc_single_*`, `_rap_epc_single1_*`, 18:50 to 18:53) shared day 145's cache folder with its own cache runs on an engine with the old readers. A cache file is checked against its source files and format version, not against the reader that parsed it. The reader fixes had raised the version (2, then 3), so a fixed engine and an old one could not read each other's files. Still, the managing session asked for the test again with the key off on both sides, so that no comparison rests on that argument.
+
+**Results (single-slot ticket at priority 3, `turn10.py`).** With the key off, the engine with the three product changes (epc7) gives the 2 h GPS-only field network of 2026 day 145 and the 2 h simulator arm identical in products and every trace to epc4. The single-SP3 PPP start loads 33,408 orbit records with the old SP3 reader and 33,524 with the fixed one. Its positions equal the cache-on reading of Table 8 at all 121 epochs, to 0.0000 mm (20.205 m before and 1.361 m after at 00:00; 7.619 and 1.651 m at 10 min; 0.551 and 0.560 m at 30 min).
+
+**The rule, stated once (commit `1eadff5`).** The records `parseSp3`, `parseClk` and `parseAtx` return are what the cache keeps, and a cache file is not checked against the reader. So any change to what one of these readers returns for the same file raises `ProductDiskCache::kFormatVersion` in the same commit. The rule is written in `ProductParser`'s class comment, where the readers' output is defined. The comment at the version constant refers there and lists the versions: 1 the first layout, 2 the SP3 reader keeps each file's first epoch, 3 the clock reader keeps the first record after the header. Unit case `ProductDiskCache.AFileWrittenByTheReadersBeforeTheirFixesIsNotRead`: the version is at least 3, and files of versions 1 and 2 are misses.
+
+**Cache files written during the mixed period (dead for an engine with the fixed readers; left for the clean-up proposal).** Engines of the old readers (this card's epc5 and epc6, and the integration session's cache runs) wrote version-1 files; the fixed engine (epc7) writes version 3.
+
+| Folder | Files | Size | Written (2026-12-01) |
+| --- | --- | --- | --- |
+| `C:\GnssProcessor\data\cache\2024-128\parsed_products` | 3, version 1 | 146.6 MB | 18:50 |
+| `C:\GnssProcessor\data\cache\2024-129\parsed_products` | 3, version 1 | 146.6 MB | 18:50 |
+| `C:\GnssProcessor\data\cache\2026-145\parsed_products` | 3, version 1 | 142.9 MB | 18:53 (rewritten after the version-3 runs) |
+| `D:\GnssProcessorSupport\gates\perf_2026-12-01\single_sp3\data\cache\2026-145\parsed_products` (this card's one-day tree, no other run reads it) | 3, version 3 | 84.3 MB | 18:53 |
+
+On C: that is 436.1 MB of version-1 files. An engine with the old readers still reads them until the fixes are merged; after that they are never read.
