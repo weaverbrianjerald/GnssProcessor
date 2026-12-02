@@ -40,6 +40,24 @@ void RealTimeEngine::runMeasurementUpdate(RtEpochContext& ctx) {
     EpochMeasurement& meas_update = ctx.meas_update;
     bool& update_applied = ctx.update_applied;
 
+    // One forced handover to a pivot carrying the third carrier (ewl_pivot_handover), once per constellation.
+    if (config_.getArEwlPivotHandover()) {
+        auto& pivots = meas_model_->getPivotManager();
+        for (const auto& [cons, pivot] : pivots.getPivotSatellites()) {
+            if (ewl_pivot_requested_.count(cons)) continue;
+            const auto carriers = thirdSignalCarriers(modeled_obs, cons, config_.getArPrimaryBands());
+            if (carriers.empty() || carriers.count(pivot)) continue;
+            std::set<std::string> exclude;
+            for (const auto& obs : modeled_obs)
+                if (systemName(obs.system) == cons && !carriers.count(obs.satellite)) exclude.insert(obs.satellite);
+            pivots.requestForcedHandover(cons, "pivot without the third carrier (ewl_pivot_handover)", exclude);
+            ewl_pivot_requested_.insert(cons);
+            log_manager_.getLogger("rt_engine")->info(
+                "{}EWL pivot handover: {} pivot {} carries no third carrier; one forced handover requested ({} "
+                "candidates carry it)", epoch_prefix, cons, pivot, carriers.size());
+        }
+    }
+
     // The pass budget and the forced-pivot-handover forwarding are shared with
     // the post-processing driver via EpochUpdateSupport, so the two paths
     // cannot diverge on them (a divergence once left real-time with no

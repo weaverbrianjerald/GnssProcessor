@@ -1787,6 +1787,9 @@ private:
     /// Third-carrier observables removed for a missing phase-bias record (processing.ssr_drop_unrecorded_third_signal),
     /// and the satellite-epochs they belonged to; run-end telemetry only.
     long long third_signal_removed_{ 0 };
+    /// Constellations whose one forced handover to a third-carrier pivot was requested (ewl_pivot_handover);
+    /// run state, so the request is made once per constellation.
+    std::set<std::string> ewl_pivot_requested_;
     /// Satellites whose third-signal phase is left out for an unsettled bias (band5_unsettled_response): the previous
     /// epoch's set (run state, for the edges) and the counters of the run-end line.
     std::set<std::string> band5_unsettled_prev_;

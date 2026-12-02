@@ -69,6 +69,18 @@ bool eraseObservable(PppObservation& obs, const std::string& code);
  * @param integer_flag   For (satellite, signal): the record's integer flag, or std::nullopt without a record.
  * @return The satellites.
  */
+/**
+ * @brief The satellites of one constellation that carry a third-carrier phase signal this epoch.
+ *
+ * @param observations   The epoch's modelled observations.
+ * @param system_name    Constellation name as @c systemName spells it ("GPS").
+ * @param primary_bands  Constellation name to its two primary band digits.
+ * @return The satellites with at least one modelled phase signal outside the primary bands.
+ */
+std::set<std::string> thirdSignalCarriers(const std::vector<PppObservation>& observations,
+                                          const std::string& system_name,
+                                          const std::map<std::string, std::string>& primary_bands);
+
 std::set<std::string> unsettledThirdSignalSatellites(
     const std::vector<PppObservation>& observations, const std::map<std::string, std::string>& primary_bands,
     const std::function<std::optional<bool>(const std::string&, const std::string&)>& integer_flag);

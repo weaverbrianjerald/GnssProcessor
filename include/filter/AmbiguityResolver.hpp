@@ -449,6 +449,17 @@ struct AmbiguityResolverConfig {
      */
     bool   band5_unsettled_response{ false };
     /**
+     * @brief One forced pivot handover to a satellite carrying the third carrier
+     *        (@c estimation.ambiguity_resolution.ewl_pivot_handover).
+     *
+     * Read only with @ref ewl_decided_first.  The extra-wide-lane rows are differenced against the constellation's
+     * single-difference pivot, so a pivot without L5 leaves every pair without such a row until its next handover.
+     * The first epoch at which some satellite of a constellation carries the third carrier and its pivot does not,
+     * the engine asks the pivot manager for one forced handover excluding every satellite without it (the request
+     * the post-fit detector uses); once per constellation per run, counted.  Off (default): byte-identical.
+     */
+    bool   ewl_pivot_handover{ false };
+    /**
      * @brief Per constellation, the two RINEX band digits of the primary signals.
      *
      * Key: constellation name as @c systemName spells it ("GPS", "Galileo", "BeiDou").

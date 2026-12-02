@@ -49,6 +49,24 @@ bool eraseObservable(PppObservation& obs, const std::string& code) {
     return had;
 }
 
+std::set<std::string> thirdSignalCarriers(const std::vector<PppObservation>& observations,
+                                          const std::string& system_name,
+                                          const std::map<std::string, std::string>& primary_bands) {
+    std::set<std::string> out;
+    for (const auto& obs : observations) {
+        if (system_name != systemName(obs.system)) continue;
+        for (const auto& kv : obs.modeled) {
+            const std::string& code = kv.first;
+            if (code.size() >= 2 && code[0] == 'L' && !isIonoFreePairLabel(code)
+                && isThirdSignal(code, system_name, primary_bands)) {
+                out.insert(obs.satellite);
+                break;
+            }
+        }
+    }
+    return out;
+}
+
 std::set<std::string> unsettledThirdSignalSatellites(
     const std::vector<PppObservation>& observations, const std::map<std::string, std::string>& primary_bands,
     const std::function<std::optional<bool>(const std::string&, const std::string&)>& integer_flag) {

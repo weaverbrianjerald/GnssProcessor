@@ -82,6 +82,18 @@ TEST(ThirdSignal, OnlyAThirdCarrierBiasMarkedNotIntegerMakesASatelliteUnsettled)
     EXPECT_EQ(out, (std::set<std::string>{ "G08" }));
 }
 
+TEST(ThirdSignal, TheCarriersOfTheThirdSignalAreListedPerConstellation) {
+    std::vector<PppObservation> obs(3);
+    obs[0].satellite = "G08"; obs[0].system = System::GPS;
+    obs[0].modeled["L1C"] = 1.0; obs[0].modeled["L2W"] = 1.0; obs[0].modeled["L5Q"] = 1.0;
+    obs[1].satellite = "G13"; obs[1].system = System::GPS;   // a JAVAD receiver records no L5 on G13
+    obs[1].modeled["L1C"] = 1.0; obs[1].modeled["L2W"] = 1.0;
+    obs[2].satellite = "E11"; obs[2].system = System::Galileo;   // E5a is primary for Galileo
+    obs[2].modeled["L1C"] = 1.0; obs[2].modeled["L5Q"] = 1.0;
+    EXPECT_EQ(thirdSignalCarriers(obs, "GPS", kPrimary), (std::set<std::string>{ "G08" }));
+    EXPECT_TRUE(thirdSignalCarriers(obs, "Galileo", kPrimary).empty());
+}
+
 TEST(ThirdSignal, AnL1L2L5PairSplitsOnItsPrimaryPairWithTheTable) {
     const std::vector<PairSignal> sig{ { "L1C", 1575.42e6 }, { "L2W", 1227.60e6 }, { "L5Q", 1176.45e6 } };
     const PrimaryExtraSplit with = splitPrimaryAndExtra("GPS", sig, kPrimary);

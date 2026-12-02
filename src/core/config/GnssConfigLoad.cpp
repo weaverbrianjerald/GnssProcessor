@@ -2243,6 +2243,15 @@ namespace GnssProcessor {
                       "fraction) and held on its own (ewl_decided_first)");
         ar_band5_unsettled_response_ = jval<bool>(json, "estimation.ambiguity_resolution.band5_unsettled_response",
                                                   "ar_band5_unsettled_response", false);
+        ar_ewl_pivot_handover_ = jval<bool>(json, "estimation.ambiguity_resolution.ewl_pivot_handover",
+                                            "ar_ewl_pivot_handover", false);
+        if (ar_ewl_pivot_handover_ && !ar_ewl_decided_first_) {
+            log->warn("AR: ewl_pivot_handover is read only with ewl_decided_first (off); the key is inert");
+            ar_ewl_pivot_handover_ = false;
+        }
+        if (ar_ewl_pivot_handover_)
+            log->info("AR: one forced pivot handover to a satellite carrying the third carrier when its rows are first "
+                      "armed and the pivot carries none (ewl_pivot_handover)");
         if (ar_band5_unsettled_response_)
             log->info("AR: a satellite whose third-signal phase bias is unsettled (signal_integer 0) has its "
                       "third-signal phase left out of the update (its code kept), no extra-wide-lane decision and "

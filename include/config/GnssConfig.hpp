@@ -10383,6 +10383,17 @@ namespace GnssProcessor {
         bool getArBand5UnsettledResponse() const { return ar_band5_unsettled_response_; }
 
         /**
+         * @brief One forced pivot handover to a satellite carrying the third carrier
+         *        (@c estimation.ambiguity_resolution.ewl_pivot_handover).
+         *
+         * Read only with @ref getArEwlDecidedFirst.  See AmbiguityResolverConfig::ewl_pivot_handover.  Off (default):
+         * byte-identical.
+         *
+         * @return true when the handover is requested.
+         */
+        bool getArEwlPivotHandover() const { return ar_ewl_pivot_handover_; }
+
+        /**
          * @brief The receiver code-bias reference that stands when the product names no clock-reference pair
          *        (@c estimation.receiver_code_bias_stand_in).
          *
@@ -11355,6 +11366,7 @@ namespace GnssProcessor {
         std::map<std::string, double> ar_nl_sigma_scale_by_receiver_class_; ///< Receiver class word to narrow-lane error scale.
         std::map<std::string, double> ar_wl_sigma_scale_by_receiver_class_; ///< Receiver class word to wide-lane error scale.
         bool   receiver_code_bias_stand_in_{ false };   ///< The primary bands stand as the receiver code-bias reference without a product pair (estimation.receiver_code_bias_stand_in). Default off (byte-identical).
+        bool   ar_ewl_pivot_handover_{ false };   ///< One forced pivot handover to a satellite with the third carrier. Default off.
         bool   ar_band5_unsettled_response_{ false };   ///< No extra-wide-lane decision on, and release of a hold on, a satellite whose third-signal bias is unsettled. Default off.
         bool   ar_ewl_decided_first_{ false };   ///< Decide the extra-wide lane first and hold it on its own (read with extra_signals). Default off (byte-identical).
         bool   ar_third_signal_float_{ false };   ///< Decide a pair with a third signal on its primary pair, the third left float. Default off (byte-identical).
