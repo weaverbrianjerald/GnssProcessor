@@ -212,15 +212,14 @@ namespace GnssProcessor {
                 size_t line_count = 0;
 
                 // --- SP3 header ---
-                while (std::getline(file, line) && in_header) {
+                // The loop stops at the epoch line that ends the header without reading past it
+                // (in_header is tested before the next line is read), so the data loop below
+                // starts with that epoch line and the file's first epoch is kept.
+                while (in_header && std::getline(file, line)) {
                     ++line_count;
                     if (line.empty()) continue;
 
-                    if (line[0] == '#') {
-                        if (line.size() >= 12 && (line[1] == 'c' || line[1] == 'd'))
-                            logger->debug("Parsing SP3 header at line {}: {} in {}", line_count, line, sp3_path.string());
-                    }
-                    else if (line.substr(0, 2) == "##") {
+                    if (line.compare(0, 2, "##") == 0) {
                         std::istringstream iss(line);
                         std::string hash;
                         double week, tow, interval;
@@ -235,6 +234,10 @@ namespace GnssProcessor {
                             epoch_interval = 300;
                             logger->info("Using default SP3 epoch interval: {} seconds for {}", epoch_interval, sp3_path.string());
                         }
+                    }
+                    else if (line[0] == '#') {
+                        if (line.size() >= 12 && (line[1] == 'c' || line[1] == 'd'))
+                            logger->debug("Parsing SP3 header at line {}: {} in {}", line_count, line, sp3_path.string());
                     }
                     else if (line.substr(0, 2) == "+ ") {
                         int num_sats = 0;
