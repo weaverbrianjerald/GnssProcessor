@@ -11,6 +11,7 @@
  */
 
 #include "network/carry/Coupling.hpp"
+#include "network/carry/PhaseBiasQClass.hpp"   // networkPhaseBiasQ
 
 #include "network/solve/Estimator.hpp"   // est.clockColumn / phaseBiasColumn / codeBiasColumn / vtecCoeffColumn
 #include "network/carry/SharedHistory.hpp"   // sharedHistoryRowTerms
@@ -68,7 +69,10 @@ double CouplingRowBuilder::couplingQ(const CoupledShared& cs) const {
     switch (cs.kind) {
         case SharedParamKind::Clock:     return q_clock;
         case SharedParamKind::CodeBias:  return q_cb;
-        case SharedParamKind::PhaseBias: return q_pb;
+        case SharedParamKind::PhaseBias:
+            return (pb_q_classes != nullptr && pb_q_sats != nullptr)
+                       ? networkPhaseBiasQ(*pb_q_classes, *pb_q_sats, cs.sat, cs.signal, q_pb)
+                       : q_pb;
         case SharedParamKind::VtecSh: {
             // Per-layer q ladder.  It must stay consistent with the injector's
             // random-walk-toward-previous q (networkInjectShVtecPrior), which is the

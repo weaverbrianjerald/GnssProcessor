@@ -348,7 +348,11 @@ RingFixDecideChain networkRingFixDecideChain(NetworkRun& run, const NetworkEpoch
         trees[e.group].edges.emplace_back(e.child, e.parent, e.depth);
         root_of[e.group][e.child] = e.r1;
         root_of[e.group][e.parent] = e.r1;
-        rf.last_tree_s[{e.station, e.sat}] = now_s;
+        // Only a tree edge of the link's own bands opens its event window: an arc that is a tree edge of another
+        // family (a third band's one-band tree) is not a tree link of the pair, and stamping it would refuse the
+        // pair link on that arc for as long as the other tree keeps it.  With every chain family a considered
+        // pair (dual frequency), every edge stamps, as before.
+        if (rf.signalOfConsideredPair(e.sys, e.signal)) rf.last_tree_s[{e.station, e.sat}] = now_s;
     }
     for (const ChainChordCycle& c : obs.chords) {
         cyc_of[{c.station, c.sat, c.signal}] = &c;

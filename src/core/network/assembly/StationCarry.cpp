@@ -201,6 +201,12 @@ StationStep networkStationCarriedPriors(StationBuild& build) {
         cb.cxu_cross = ctx.knobs.carry_cpl_exact_cross;
         if (ctx.knobs.carry_cpl_shx) cb.shx = &ctx.carry.shx;
     }
+    // The phase-bias process-noise classes (network.sat_phase_bias_q_classes): the coupling rows read each
+    // phase-bias term's rate by its satellite's block (written at setup, read-only here).  Unarmed: q_pb.
+    if (!ctx.knobs.pb_q_classes.empty()) {
+        cb.pb_q_classes = &ctx.knobs.pb_q_classes;
+        cb.pb_q_sats    = &ctx.entities.sats;
+    }
     // The carry steps, in table order (kStationCarrySteps).
     for (const StationCarryStep& s : kStationCarrySteps) s.build(carry);
     return StationStep::Next;

@@ -413,6 +413,7 @@ add_library(gnss_core STATIC
     src/core/network/slip/OraclePin.cpp
     src/core/network/slip/OraclePinSetup.cpp
     src/core/network/carry/Coupling.cpp
+    src/core/network/carry/PhaseBiasQClass.cpp
     src/core/network/carry/CouplingExact.cpp
     src/core/network/carry/ClockClone.cpp
     src/core/network/carry/SharedHistory.cpp
@@ -805,6 +806,7 @@ add_executable(gnss_tests
     tests/test_ar_float_widelane.cpp
     tests/test_ar_wl_branch.cpp
     tests/test_fixing_gate_forms.cpp
+    tests/test_receiver_bias_stand_in.cpp
     tests/test_pair_conditions.cpp
     tests/test_innovation_identification.cpp
     tests/test_ar_wl_branch_reasons.cpp
@@ -988,6 +990,9 @@ add_executable(gnss_tests
     tests/network/test_phase_family_codes.cpp
     tests/network/test_rx_extra_band_delay_q.cpp
     tests/network/test_rx_gf_datum.cpp
+    tests/network/test_rx_code_bias_stand_in_network.cpp
+    tests/network/test_phase_bias_q_class.cpp
+    tests/network/test_ring_fix_window_family.cpp
     tests/network/test_chain_forest_lead.cpp
     tests/test_warm_resume_require.cpp
     tests/test_anchor_slip_handover.cpp

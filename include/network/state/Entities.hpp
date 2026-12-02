@@ -327,6 +327,11 @@ struct SatelliteState {
     /// satellite -> row of clm_prev_pclk
     /// Was @c NetworkCarryState::clm_prev_pidx.  ColdStart.
     std::optional<int> clm_prev_pidx;
+    /// The satellite's ATX block type at the run's start ("BLOCK IIF"), written once at setup by
+    /// networkPhaseBiasQClassArm (network/carry/PhaseBiasQClass.cpp) and only when
+    /// network.sat_phase_bias_q_classes is non-empty; read by networkPhaseBiasQ.  Absent: no class applies.
+    /// ColdStart: re-derived from the antenna file at every setup, a warm resume included.
+    std::optional<std::string> block;
     /// per-satellite window sums
     /// Was @c NetworkCarryState::clm_win.  ColdStart.
     std::optional<ClockLevelInnovWin> clm_win;
