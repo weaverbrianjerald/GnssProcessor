@@ -86,9 +86,11 @@ CrossSectionTail crossSectionTail(const std::vector<double>& v, double p2_fit, d
  * @param p2_fit The fit point used from kCrossSectionFitMin pooled values.
  * @param alpha  The two-sided level.
  * @param epochs The pooled epochs (kCrossSectionPoolEpochs).
+ * @param replace_last This call is a later pass of the epoch already pooled: its values replace that epoch's.
  * @return The tail; @c n is the pooled count; formed false with fewer than kCrossSectionMin values this epoch.
  */
 CrossSectionTail crossSectionTailPooled(CrossSectionPool& pool, const std::vector<double>& v, double p2_fit,
-                                        double alpha, std::size_t epochs = kCrossSectionPoolEpochs);
+                                        double alpha, std::size_t epochs = kCrossSectionPoolEpochs,
+                                        bool replace_last = false);
 
 }  // namespace GnssProcessor

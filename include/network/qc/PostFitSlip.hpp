@@ -18,8 +18,12 @@
  * the network in the same elevation band at this epoch (every band together below kPostFitSlipBandMin links); the
  * critical value is Student's t at the two-sided kPostFitSlipAlpha with the degrees of freedom estimated from the same
  * cross-section on its 99 % point (fixed at 3 from 8 to 99 links, a gross-error test; no test below 8).
- * Identification: the worst link beyond the critical value.  Adaptation: re-float, release, re-solve; detection and
- * identification repeat on the re-solved epoch.  Links a pre-solve detector freed this epoch, and links already
+ * Identification: the worst float link beyond the critical value.  Adaptation: re-float, re-solve; detection and
+ * identification repeat on the re-solved epoch.  Held links stay in the reference but are never identified: a hold has
+ * its own owner (the held-link monitor), and a single epoch's step cannot tell a slip from noise on it (card PSF2: the
+ * slip's step and the false releases' steps overlap, 12.5 against up to 11.9 mm on the ladder).  The degrees of
+ * freedom are estimated on the last kCrossSectionPoolEpochs epochs' values (a later pass of an epoch replaces its
+ * values).  Links a pre-solve detector freed this epoch, and links already
  * dispatched in this epoch, are neither tested nor in the reference.  Named cases: a station whose links' median v
  * stands out of the other stations' medians (the same t test over the stations), and a satellite whose median v over
  * at least kPostFitSlipSatMin stations stands out of the other satellites', are reported as station-wide and
@@ -30,6 +34,8 @@
  * @ref GnssProcessor::PostFitSlipState "PostFitSlipState" is run state (NetworkCarryState::postfit_slip, a kRunFields
  * row), cold at a resume.  Plain values; the functions below are pure on their arguments.
  */
+
+#include "network/qc/CrossSectionTest.hpp"   // CrossSectionPool
 
 #include <cstddef>
 #include <map>
@@ -64,6 +70,7 @@ struct PostFitSlipSample {
     double      elev_deg{0.0};   ///< Elevation (deg).
     double      p_m{0.0};        ///< The projection u . (r1, r2) (m).
     bool        freed{false};    ///< A detector freed one of its ambiguities this epoch (not tested, not referenced).
+    bool        held{false};     ///< A ring-fix hold of the link is in force: in the reference, not acted on (E1's).
 };
 
 /// The link the test identified.
@@ -73,6 +80,7 @@ struct PostFitSlipPick {
     int         band{0};         ///< Elevation band.
     double      dp_m{0.0};       ///< The step (m).
     double      v{0.0};          ///< |dp - band median| / band MAD.
+    bool        held{false};     ///< The link is held (in the reference, never identified).
 };
 
 /// One pass's cross-section: the tested links, the tail, and the named station-wide and satellite-wide cases.
@@ -99,7 +107,7 @@ struct PostFitSlipCounters {
     long long flagged{0};        ///< Links dispatched (re-floated and re-solved).
     long long rebuilds{0};       ///< Re-solves the flag launched.
     long long budget_left{0};    ///< Links beyond the critical value when the re-solve budget ran out.
-    long long holds_released{0}; ///< Dispatched links whose ring-fix hold was released in the same epoch.
+    long long held_beyond{0};    ///< Held links beyond the critical value, left to the held-link monitor (not acted on).
     long long station_events{0}; ///< Station-wide events named.
     long long sat_events{0};     ///< Satellite-wide events named.
     double    max_v{0.0};        ///< Largest v dispatched.
@@ -112,6 +120,7 @@ struct PostFitSlipState {
     double next_course_s{-1.0};     ///< The next time a point of the tail's course is kept.
     /// The tail's course: (time, links, nu, critical value) at the first epoch of every hour with a cross-section.
     std::vector<std::tuple<double, std::size_t, double, double>> course;
+    CrossSectionPool pool;          ///< The recent epochs' standardized steps (the tail estimate, pooled).
     PostFitSlipCounters counters;   ///< Run counters.
 };
 
@@ -133,10 +142,12 @@ double postFitSlipProjection(double r1_m, double r2_m, double lam1_m, double lam
  * @param samples    This pass's projections.
  * @param dispatched Links already dispatched in this epoch.
  * @param t_s        This epoch (continuous GPS seconds).
+ * @param first_pass The epoch's first pass (its values join the pool); later passes replace them.
  * @return The cross-section.
  */
-PostFitSlipCross postFitSlipCrossSection(const PostFitSlipState& st, const std::vector<PostFitSlipSample>& samples,
-                                         const std::set<std::pair<int, std::string>>& dispatched, double t_s);
+PostFitSlipCross postFitSlipCrossSection(PostFitSlipState& st, const std::vector<PostFitSlipSample>& samples,
+                                         const std::set<std::pair<int, std::string>>& dispatched, double t_s,
+                                         bool first_pass);
 
 /**
  * @brief Identification: the worst link beyond the critical value, outside the named station-wide and satellite-wide

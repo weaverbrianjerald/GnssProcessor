@@ -83,7 +83,8 @@ CrossSectionTail crossSectionTail(const std::vector<double>& v, double p2_fit, d
 }
 
 CrossSectionTail crossSectionTailPooled(CrossSectionPool& pool, const std::vector<double>& v, double p2_fit,
-                                        double alpha, std::size_t epochs) {
+                                        double alpha, std::size_t epochs, bool replace_last) {
+    if (replace_last && !pool.epochs.empty()) pool.epochs.pop_back();
     std::vector<double> now;
     now.reserve(v.size());
     for (double x : v)

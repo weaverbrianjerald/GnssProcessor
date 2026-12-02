@@ -61,8 +61,9 @@ double postFitSlipProjection(double r1_m, double r2_m, double lam1_m, double lam
     return (mu2 * r1_m - r2_m) / std::hypot(mu2, 1.0);
 }
 
-PostFitSlipCross postFitSlipCrossSection(const PostFitSlipState& st, const std::vector<PostFitSlipSample>& samples,
-                                         const std::set<std::pair<int, std::string>>& dispatched, double t_s) {
+PostFitSlipCross postFitSlipCrossSection(PostFitSlipState& st, const std::vector<PostFitSlipSample>& samples,
+                                         const std::set<std::pair<int, std::string>>& dispatched, double t_s,
+                                         bool first_pass) {
     PostFitSlipCross cs;
     std::vector<double> dp;
     std::vector<int> band;
@@ -71,12 +72,13 @@ PostFitSlipCross postFitSlipCrossSection(const PostFitSlipState& st, const std::
         const auto d = stepOf(st, s, t_s);
         if (!d) continue;
         const int b = ringFixSignBand(s.elev_deg);
-        cs.rows.push_back({s.sta, s.sat, b, *d, 0.0});
+        cs.rows.push_back({s.sta, s.sat, b, *d, 0.0, s.held});
         dp.push_back(*d);
         band.push_back(b);
     }
     const std::vector<double> v = crossSectionStandardize(dp, band, kRingFixSignBands, kPostFitSlipBandMin);
-    const CrossSectionTail t = crossSectionTail(v, kPostFitSlipFitP2, kPostFitSlipAlpha);
+    const CrossSectionTail t = crossSectionTailPooled(st.pool, v, kPostFitSlipFitP2, kPostFitSlipAlpha,
+                                                      kCrossSectionPoolEpochs, !first_pass);
     cs.formed = t.formed;
     cs.cold = t.cold;
     cs.nu = t.nu;
@@ -101,7 +103,7 @@ std::optional<PostFitSlipPick> postFitSlipSelect(const PostFitSlipCross& cs) {
     if (!cs.formed) return std::nullopt;
     std::optional<PostFitSlipPick> best;
     for (const PostFitSlipPick& r : cs.rows) {
-        if (!std::isfinite(r.v) || r.v <= cs.crit) continue;
+        if (!std::isfinite(r.v) || r.v <= cs.crit || r.held) continue;
         if (cs.station_wide.count(r.sta) != 0 || cs.sat_wide.count(r.sat) != 0) continue;
         if (!best || r.v > best->v) best = r;
     }
