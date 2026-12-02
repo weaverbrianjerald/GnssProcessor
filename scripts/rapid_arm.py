@@ -11,7 +11,7 @@ in parallel, and prints one scorecard.
   make   --base <arm.json> --tag <name> [--hours H] [--set key.path=value ...]
          [--drop-station NAME ...] [--add-station NAME RINEX X Y Z ...]
          [--rinex "OP;key=val;..." ...] [--allow-unread KEY ...] [--roster <roster.json>]
-         [--threads N] [--allow-early-sim-start]
+         [--threads N] [--allow-early-sim-start] [--overlay <overlay.json> ...]
   run    --tags a b c [--jobs 4] [--exe <gnss_processor exe>]      (Release exe only)
   score  <tag or run_dir> ... [--pf]
   draws  --op "OP;..." [--op ...] --ids G01,G02,...                (the constants a bias op draws)
@@ -43,6 +43,12 @@ entry holds (name, rinex_path, position_ecef: the marker coordinate in metres). 
 station.  The name must not already be a station of the arm (--drop-station it first to replace
 it), the RINEX file must exist and the coordinate must lie near the Earth's surface; rapid.json
 records the stations added.
+
+`make --overlay FILE.json` applies the `keys` map of an overlay file (a dotted key to its value) as
+--set entries placed before the caller's own --set, so a --set naming the same key wins.  The keys go
+through the same loader check.  rapid.json records each overlay file with its sha256.  The one overlay
+so far is config/overlays/lean_dev.json, the lean development profile (diagnosis-only observers and
+traces off, products identical): for short development checks, never for a row.
 
 `make` refuses a --set key that the config loader does not read (scripts/loader_keys.py):
 the loader ignores an unknown key without a word, so such an arm would run as its base and
@@ -749,7 +755,15 @@ def early_start_guard(arm, allowed):
                          f"reference file carries 0.504167) or pass --allow-early-sim-start if the early start is meant")
 
 
+def overlay_sets(path):
+    """The --set entries of an overlay file: its `keys` map, one `key=value` per entry, the value as JSON."""
+    keys = json.load(open(path))["keys"]
+    return [f"{k}={json.dumps(v)}" for k, v in keys.items()]
+
+
 def cmd_make(a):
+    overlays = getattr(a, "overlay", None) or []
+    a.set = [kv for path in overlays for kv in overlay_sets(path)] + (a.set or [])
     allow = getattr(a, "allow_unread", None) or []
     loader_keys.refuse_unread([kv.split("=", 1)[0] for kv in a.set or []], allow=allow)
     base = json.load(open(a.base))
@@ -831,6 +845,8 @@ def cmd_make(a):
         prov["start_offset_cleared_for_replay"] = cleared
     if getattr(a, "allow_early_sim_start", False):
         prov["allow_early_sim_start"] = True
+    if overlays:
+        prov["overlay"] = [{"file": p, "sha256": hashlib.sha256(open(p, "rb").read()).hexdigest()} for p in overlays]
     json.dump(prov, open(rd + "/rapid.json", "w"), indent=2)
     print(f"{a.tag}: {len(net['stations'])} stations, {len(touched)} RINEX file(s) rewritten"
           + (f", {n_holes} record(s) deleted by holes" if n_holes else "")
@@ -1517,6 +1533,13 @@ def cmd_selftest(_):
                 "a coordinate in kilometres")
     finally:
         RUNS = runs0
+    # The lean development overlay: every entry is a key the loader reads, set to false.
+    lean = os.path.join(ROOT, "config", "overlays", "lean_dev.json")
+    if os.path.exists(lean):
+        sets = overlay_sets(lean)
+        chk(sets and all(kv.endswith("=false") for kv in sets), "the lean overlay switches parts off")
+        loader_keys.refuse_unread([kv.split("=", 1)[0] for kv in sets], allow=[])
+        chk(True, "the lean overlay's keys are read by the loader")
     print(f"rapid_arm selftest: {n}/{n} PASS")
 
 
@@ -1540,6 +1563,8 @@ def main():
                         "the key must still be one the loader reads")
     m.add_argument("--threads", type=int, metavar="N",
                    help=f"the count both thread keys take when --set does not name them (default {DEFAULT_THREADS})")
+    m.add_argument("--overlay", action="append", metavar="OVERLAY.json",
+                   help="apply the keys map of an overlay file as --set entries before the caller's own (repeatable)")
     m.add_argument("--allow-early-sim-start", action="store_true",
                    help="make a simulator network arm that starts inside the fixture's first 30 minutes")
     m.set_defaults(fn=cmd_make)
