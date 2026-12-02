@@ -207,6 +207,10 @@ bool loadSimConfig(const std::filesystem::path& path, SimConfig& cfg,
         cfg.corrections.signal_bias_scope != "phase")
         return fail("sim config 'corrections.signal_bias_scope' must be \"both\", \"code\" or \"phase\"");
     cfg.corrections.phase_windup     = jval(s, "corrections.phase_windup",     "", cfg.corrections.phase_windup);
+    cfg.corrections.eclipse_attitude = jval(s, "corrections.eclipse_attitude", "", cfg.corrections.eclipse_attitude);
+    if (cfg.corrections.eclipse_attitude && !cfg.corrections.sat_antenna)
+        return fail("sim config 'corrections.eclipse_attitude' needs 'corrections.sat_antenna' (the turn laws are "
+                    "read per block from the ATX)");
     cfg.corrections.ocean_tide       = jval(s, "corrections.ocean_tide",       "", cfg.corrections.ocean_tide);
     if (const nlohmann::json* nc = resolvePath(s, "corrections.eot20_nc_path")) {
         if (!nc->is_string())

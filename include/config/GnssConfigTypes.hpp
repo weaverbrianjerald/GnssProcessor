@@ -880,6 +880,16 @@ namespace GnssProcessor {
         /// Clean values an arc must hold before the scale term applies
         /// (@c network.cycle_slip.gf_arc_jump_min_count); clamped to the window.
         int    gf_arc_jump_min_count{ 10 };
+        /// The witness rule of the GF jump trigger (@c network.cycle_slip.gf_arc_jump_witness_k;
+        /// card GFB).  0 (the default): off, byte-identical.  k > 0: a flag whose |r| is at
+        /// most k times the station's ionospheric scale at that epoch (the median over the
+        /// station's tested arcs of 1.4826 times the MAD of each arc's last 20 GF steps) is
+        /// kept only with a second witness on that line of sight at that epoch: an IF-TD
+        /// deviation above half its threshold, a loss-of-lock flag on either band, or the
+        /// Melbourne-Wubbena combination more than half a wide-lane cycle from the median of
+        /// its last 10 epochs.  An unwitnessed flag frees nothing and is written as its own
+        /// event (@c gf_jump_unwitnessed).  In [0, 100]; read only with @ref gf_arc_jump.
+        double gf_arc_jump_witness_k{ 0.0 };
 
         // --- IF-TD post-flag re-seed ------------------------------
         /**
@@ -2074,12 +2084,26 @@ namespace GnssProcessor {
         /// @c network.ring_fix.sigma_scale: the odds gate computes the log-odds of N1 and of the wide lane with this
         /// factor times their formal sigmas (in [1, 100]; needs gate "odds").  1 (default): the formal sigmas.
         double sigma_scale{ 1.0 };
+        /// @c network.ring_fix.max_frac_cyc: the gate's bound on the fraction of the ionosphere-free N1 (cycles,
+        /// default 0.20, the frozen value); in (0, 0.5].  0.5 is no bound: the odds (or the sigma bound) decide
+        /// alone.  The default reproduces the frozen rule exactly (card RFB).
+        double max_frac_cyc{ 0.20 };
         /// @c network.ring_fix.code_event_window_s: no decision on any link of a satellite within this many seconds
         /// after its code reference moves (the ionosphere-free pin pair is re-selected) or its code datum re-seeds.  The
         /// level that only code holds then re-converges, and a wide-lane decision taken on it can land one lane off
         /// while its float looks clean.  Links already held are kept: they were decided on the level before the move.
         /// 0 (default): no such window.
         double code_event_window_s{ 0.0 };
+        /// @c network.ring_fix.event_window_s: the damage gate's event window (s, in [0, 86400]): no decision on a link
+        /// whose carry was re-levelled, latched, released or a tree link within it, or that has not been a chord with a
+        /// float for all of it; also the time a crossing record waits for re-validation.  600 (default): the value the
+        /// rule was frozen with (the time-window row "ring fix event window").
+        double event_window_s{ 600.0 };
+        /// @c network.ring_fix.persist_epochs: consecutive candidate epochs at which a link must pass the gate with the
+        /// same integers before it is decided (in [1, 1000]); also the agreements that re-validate a crossing record and
+        /// the epochs a cascade's third integer must stand.  10 (default): the frozen value (the time-window row "ring
+        /// fix persistence").
+        int persist_epochs{ 10 };
         /// @c network.ring_fix.rehost_keep_carry: a chain re-host onto a link the ring fix holds, whose carry sits on
         /// the held integer (within 1e-4 cycle), keeps the moved side's carries: the new tree edge takes the held
         /// integer at a step of 0, and the moved side's carried arc entries, receiver phase biases and satellite phase
@@ -2204,6 +2228,14 @@ namespace GnssProcessor {
         /// decision) on which the sign release acts (default 0.10; 0 acts on every hold); in [0, 0.5].  Read only with
         /// sign_release.
         double sign_release_min_frac{ 0.10 };
+        /// @c network.ring_fix.trace_sign: the sign statistic's per-epoch trace, measure only
+        /// (network_ring_fix_sign.csv).  Per held link and epoch: the narrow-lane projection b of its two post-fit
+        /// phase residuals, its trailing 30-minute mean, the elevation-band scale and z that the sign release reads,
+        /// and beside them the robust scales of the same means over the other held links of the station class and of
+        /// the network receiver class (1.4826 times the median |mean| over the trailing hour, at least 3 other links,
+        /// no floor).  Nothing is released by it and no product changes.  Read only with sign_release.  False
+        /// (default): no file, byte-identical.
+        bool trace_sign{ false };
         /// @c network.ring_fix.tree_edge_test: a tree edge of the chain scored against the float chords that
         /// cross it (card TET).  "off" (default): not run, byte-identical.  "flag": the score, the flag and its
         /// events, measure only.  "cut": the flagged edge with the largest n x s of its family is cut at the next

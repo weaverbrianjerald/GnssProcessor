@@ -29,7 +29,9 @@
 #include <cmath>
 #include <fstream>
 #include <iomanip>
+#include <iterator>
 #include <limits>
+#include <mutex>
 #include <numeric>
 #include <sstream>
 #include <vector>
@@ -102,23 +104,42 @@ namespace GnssProcessor {
         log_manager_.getLogger("corrections")->trace("GnssCorrections updated: {} clocks, {} erps", clocks_->size(), erps_->size());
     }
 
-    void GnssCorrections::buildClockIndex() {
-        clock_index_.clear();
-        clock_index_.reserve(300);
+    // The cache is keyed by the product's address and holds each index weakly.  A live index
+    // holds its product, so a live entry always describes the product now at that address; a
+    // dead entry is rebuilt, and dead entries are dropped as new ones are added.
+    std::shared_ptr<const GnssCorrections::ClockIndex> GnssCorrections::sharedClockIndex(
+            const std::shared_ptr<const std::vector<ClockData>>& clocks, bool& built) {
+        static std::mutex cache_mutex;
+        static std::unordered_map<const std::vector<ClockData>*, std::weak_ptr<const ClockIndex>> cache;
+        const std::lock_guard<std::mutex> lock(cache_mutex);
+        built = false;
+        if (auto live = cache[clocks.get()].lock()) return live;
+        for (auto it = cache.begin(); it != cache.end();)
+            it = (it->second.expired() && it->first != clocks.get()) ? cache.erase(it) : std::next(it);
 
-        for (const auto& c : *clocks_)
-            clock_index_[c.satellite].push_back(&c);
-
-        for (auto& [sat, vec] : clock_index_) {
+        // Each satellite's samples, sorted by time.
+        auto index = std::make_shared<ClockIndex>();
+        index->clocks = clocks;
+        index->by_sat.reserve(300);
+        for (const auto& c : *clocks)
+            index->by_sat[c.satellite].push_back(&c);
+        for (auto& [sat, vec] : index->by_sat) {
             std::sort(vec.begin(), vec.end(),
                 [](const ClockData* a, const ClockData* b) {
                     return (a->time.week * TimeUtils::SECONDS_IN_WEEK + a->time.tow) <
                         (b->time.week * TimeUtils::SECONDS_IN_WEEK + b->time.tow);
                 });
         }
+        cache[clocks.get()] = index;
+        built = true;
+        return index;
+    }
 
+    void GnssCorrections::buildClockIndex() {
+        bool built = false;
+        clock_index_ = sharedClockIndex(clocks_, built);
         log_manager_.getLogger("corrections")->debug(
-            "Built clock index: {} satellites indexed", clock_index_.size());
+            "{} clock index: {} satellites indexed", built ? "Built" : "Shared", clock_index_->by_sat.size());
     }
 
     const SsrCorrectionStore& GnssCorrections::ssrStore() const {
@@ -432,14 +453,15 @@ namespace GnssProcessor {
             return 0.0;
         }
 
-        auto idx_it = clock_index_.find(satellite);
-        if (idx_it == clock_index_.end() || idx_it->second.empty()) {
+        const auto& by_sat = clock_index_->by_sat;
+        auto idx_it = by_sat.find(satellite);
+        if (idx_it == by_sat.end() || idx_it->second.empty()) {
             // Logged only when a precise CLK product is loaded but this satellite
             // is missing from it.  In live broadcast+SSR mode the clock index is
             // empty by design (no SP3/CLK), the message would fire for every
             // satellite at every epoch, and the broadcast+SSR fallback in
             // getSatelliteClockCorrection supplies the clock.
-            if (!clock_index_.empty())
+            if (!by_sat.empty())
                 log_manager_.getLogger("corrections")->debug("Clock interp for {}: no data in index", satellite);
             return 0.0;
         }
@@ -1935,7 +1957,7 @@ namespace GnssProcessor {
             att = SatAttitude::velocityFrame(sat_pos, vel);
         }
         if (noon_turn_law != nullptr) {
-            att = SatAttitude::applyNoonTurn(att, *noon_turn_law, sat_pos, sat_vel, sun_pos);
+            att = SatAttitude::applyTurns(att, *noon_turn_law, sat_pos, sat_vel, sun_pos);
         }
         const Eigen::Vector3d& x_s = att.i_s;
         const Eigen::Vector3d& y_s = att.j_s;

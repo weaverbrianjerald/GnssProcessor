@@ -54,6 +54,8 @@ double networkTimeWindowInForce(NetworkTimeWindow w, const GnssConfig& config) {
     switch (w) {
         case NetworkTimeWindow::ClockAnchorMaxGap:   return config.networkClockAnchorMaxGapS();
         case NetworkTimeWindow::RingFixMaxDecisions: return nc.ring_fix.max_decisions_per_epoch;
+        case NetworkTimeWindow::RingFixPersist:      return nc.ring_fix.persist_epochs;
+        case NetworkTimeWindow::RingFixWindow:       return nc.ring_fix.event_window_s;
         case NetworkTimeWindow::RingFixSettledWait:  return nc.ring_fix.settled_wait_emissions;
         case NetworkTimeWindow::RingFixNnGuardMin:   return nc.ring_fix.nn_guard_min_epochs;
         case NetworkTimeWindow::ArSuspect:           return nc.ambiguity_resolution.suspect_epochs;
@@ -63,12 +65,10 @@ double networkTimeWindowInForce(NetworkTimeWindow w, const GnssConfig& config) {
         case NetworkTimeWindow::PhaseColourMaxGap:   return nc.phase_colour_max_gap_s;
         case NetworkTimeWindow::ReadmitSeedHorizon:  return config.networkReadmitSeedHorizonS();
         case NetworkTimeWindow::RingFixGap:
-        case NetworkTimeWindow::RingFixPersist:
         case NetworkTimeWindow::RingFixMonitor:
         case NetworkTimeWindow::ReadmitMinGap:
         case NetworkTimeWindow::RxCbMaxGap:
         case NetworkTimeWindow::ReadmitVerify:
-        case NetworkTimeWindow::RingFixWindow:
         case NetworkTimeWindow::ClockEmitRebaseGap:
         case NetworkTimeWindow::Count:
             break;

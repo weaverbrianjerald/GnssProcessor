@@ -708,6 +708,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
                                    std::string("cb")) != vce_families.end();
         k.streaming_on = nc.streaming.enable;
         k.within_epoch_armed = config_.networkRaimWithinEpoch();
+        k.postfit_slip       = config_.networkRaimPostfitSlip();
         k.pd_sticky          = config_.networkPhaseDatumSticky();
         k.anc_slip_handover  = config_.networkCycleSlipAnchorSlipHandover();
         k.pd_gate_drop_erase = config_.networkPhaseDatumGateDropErase();

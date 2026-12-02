@@ -562,7 +562,108 @@ std::vector<RingFixSignEpisode> ringFixSignStep(RingFixSignMonitor& S, const std
     return episodes;
 }
 
+std::vector<RingFixSignClassScale> ringFixSignClassStep(RingFixSignMonitor& S,
+                                                        const std::vector<RingFixSignReading>& readings,
+                                                        const std::vector<std::array<std::string, 2>>& keys,
+                                                        double now_s) {
+    // ---- The class buffers: the trailing hour, then this epoch's means ----
+    const double t_old = now_s - kRingFixSignScaleS;
+    for (int c = 0; c < 2; ++c) {
+        for (auto& [key, buf] : S.cls_buf[c]) {
+            std::map<int, int>& mem = S.cls_members[c][key];
+            while (!buf.empty() && std::get<0>(buf.front()) <= t_old) {
+                const auto m = mem.find(std::get<1>(buf.front()));
+                if (m != mem.end() && --m->second == 0) mem.erase(m);
+                buf.pop_front();
+            }
+        }
+    }
+    const auto entersBuffers = [](const RingFixSignReading& r) {
+        return r.formed && ringFixSignBand(r.elev_deg) >= 0;   // the entries the band buffers take
+    };
+    for (std::size_t i = 0; i < readings.size(); ++i) {
+        const RingFixSignReading& r = readings[i];
+        if (!entersBuffers(r)) continue;
+        const int index = S.links.at(r.id).index;
+        for (int c = 0; c < 2; ++c) {
+            S.cls_buf[c][keys[i][c]].emplace_back(now_s, index, std::abs(r.mean_m));
+            ++S.cls_members[c][keys[i][c]][index];
+        }
+    }
+    // ---- Each formed link's scale per choice, without its own entries ----
+    std::map<std::string, std::vector<double>> sorted[2];
+    std::vector<RingFixSignClassScale> out(readings.size());
+    for (std::size_t i = 0; i < readings.size(); ++i) {
+        const RingFixSignReading& r = readings[i];
+        if (!entersBuffers(r)) continue;
+        const RingFixSignLink& L = S.links.at(r.id);
+        std::vector<double> own;
+        for (const auto& e : L.own) own.push_back(std::get<2>(e));
+        std::sort(own.begin(), own.end());
+        for (int c = 0; c < 2; ++c) {
+            const std::string& key = keys[i][c];
+            const std::map<int, int>& mem = S.cls_members[c][key];
+            const int others = static_cast<int>(mem.size()) - (mem.count(L.index) != 0 ? 1 : 0);
+            if (others < kRingFixWindowMinOthers) continue;
+            auto it = sorted[c].find(key);
+            if (it == sorted[c].end()) {
+                std::vector<double> v;
+                v.reserve(S.cls_buf[c][key].size());
+                for (const auto& e : S.cls_buf[c][key]) v.push_back(std::get<2>(e));
+                std::sort(v.begin(), v.end());
+                it = sorted[c].emplace(key, std::move(v)).first;
+            }
+            const double scale = kRingFixWindowMadToSigma * ringFixSignMedianExcluding(it->second, own);
+            if (std::isfinite(scale) && scale > 0.0) {
+                out[i].formed[c] = true;
+                out[i].scale_m[c] = scale;
+                out[i].n[c] = others;
+            }
+        }
+    }
+    return out;
+}
+
 namespace {
+
+/// One row per held link of network_ring_fix_sign.csv (network.ring_fix.trace_sign): b, the trailing mean, the band
+/// scale and z the release reads, the class scales beside them, and the hold's decision record.
+void ringFixSignTraceRows(NetworkRingFix& rf, NetworkRunTraces& traces, const std::vector<NetStation>& stations,
+                          const GnssTime& t, double now_s, const std::vector<RingFixSignObs>& held,
+                          const std::vector<RingFixSignReading>& readings) {
+    const auto name = [&](int i) {
+        return (i >= 0 && static_cast<std::size_t>(i) < stations.size()) ? stations[static_cast<std::size_t>(i)].name
+                                                                           : std::string("#") + std::to_string(i);
+    };
+    const auto rxClass = [&](int i) {
+        return (i >= 0 && static_cast<std::size_t>(i) < rf.window.rx_class.size())
+                   ? rf.window.rx_class[static_cast<std::size_t>(i)]
+                   : std::string("unknown");
+    };
+    std::vector<std::array<std::string, 2>> keys;
+    keys.reserve(readings.size());
+    for (const RingFixSignReading& r : readings)
+        keys.push_back({std::to_string(r.id.station) + "|" + r.id.sat.substr(0, 1) + "|" + r.id.sig1 + "/" + r.id.sig2,
+                        rxClass(r.id.station) + "|" + r.id.sat.substr(0, 1) + "|" + r.id.sig1 + "/" + r.id.sig2});
+    const std::vector<RingFixSignClassScale> cls = ringFixSignClassStep(rf.window.sign, readings, keys, now_s);
+    const auto mm = [](bool ok, double v_m) { return ok ? fmt::format("{:.4f}", v_m * 1000.0) : std::string(); };
+    for (std::size_t i = 0; i < readings.size() && i < held.size(); ++i) {
+        const RingFixSignReading& r = readings[i];
+        const RingFixSignObs& o = held[i];
+        const RingFixSignLink& L = rf.window.sign.links.at(r.id);
+        traces.ring_fix_sign_trace
+            << t.week << ',' << fmt::format("{:.3f}", t.tow) << ',' << name(r.id.station) << ',' << r.id.sat << ','
+            << r.id.sig1 << ',' << r.id.sig2 << ',' << rxClass(r.id.station) << ','
+            << mm(o.have_b && std::isfinite(o.b_m), o.b_m) << ','
+            << (o.have_b ? fmt::format("{:.1f}", o.elev_deg) : std::string()) << ',' << mm(r.formed, r.mean_m) << ','
+            << (r.formed ? fmt::format("{:.1f}", r.elev_deg) : std::string()) << ',' << mm(r.have_z, r.scale_m) << ','
+            << r.scale_n << ',' << (r.have_z ? fmt::format("{:.3f}", r.z) : std::string()) << ',' << r.run << ','
+            << mm(cls[i].formed[0], cls[i].scale_m[0]) << ',' << cls[i].n[0] << ','
+            << mm(cls[i].formed[1], cls[i].scale_m[1]) << ',' << cls[i].n[1] << ',' << o.n1 << ',' << o.n2 << ','
+            << fmt::format("{:.3f}", L.hold_s) << ',' << fmt::format("{:.3f}", L.frac) << ','
+            << fmt::format("{:.3f}", L.sigma) << ',' << (o.physical ? 1 : 0) << '\n';
+    }
+}
 
 /// The sign statistic's part of the monitor's seam (network.ring_fix.sign_release): the held links' readings, the
 /// step, the trips and the RINGFIX sign_open events.
@@ -597,8 +698,11 @@ void ringFixSignPart(NetworkRingFix& rf, NetworkRunTraces& traces, const std::ve
         w.elev_deg = o.elev_deg;
         held.push_back(w);
     }
+    const bool trace = rf.window.sign.trace && traces.ring_fix_sign_trace.is_open();
+    std::vector<RingFixSignReading> readings;
     const std::vector<RingFixSignEpisode> episodes =
-        ringFixSignStep(rf.window.sign, held, now_s, rf.sign_min_frac, nullptr);
+        ringFixSignStep(rf.window.sign, held, now_s, rf.sign_min_frac, trace ? &readings : nullptr);
+    if (trace) ringFixSignTraceRows(rf, traces, stations, t, now_s, held, readings);
     for (const RingFixSignEpisode& e : episodes) {
         if (e.action == RingFixSignAction::Trip) {
             RingFixLink& L = rf.links.at(e.id);

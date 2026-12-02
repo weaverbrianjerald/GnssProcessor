@@ -379,6 +379,7 @@ add_library(gnss_core STATIC
     src/core/network/solve/RankGate.cpp
     src/core/network/solve/SbasisCompletion.cpp
     src/core/network/qc/RaimWithinEpoch.cpp
+    src/core/network/qc/PostFitSlip.cpp
     src/core/network/qc/WithinEpochCulprits.cpp
     src/core/network/carry/LevelAuthority.cpp
     src/core/network/qc/Relevel.cpp
@@ -827,6 +828,7 @@ add_executable(gnss_tests
     tests/test_planetary_sun_frame.cpp
     tests/test_orbit_enhancements.cpp
     tests/test_noon_turn_attitude.cpp
+    tests/test_eclipse_attitude.cpp
     tests/test_neq_accumulator.cpp
     tests/test_station_info.cpp
     tests/test_station_info_guards.cpp
@@ -962,8 +964,11 @@ add_executable(gnss_tests
     tests/network/test_ring_fix_hold_stages.cpp
     tests/network/test_ring_fix_plant.cpp
     tests/network/test_ring_fix_sign_release.cpp
+    tests/network/test_ring_fix_sign_class.cpp
+    tests/network/test_ring_fix_frac_bound.cpp
     tests/network/test_ring_fix_window.cpp
     tests/network/test_ring_fix_tree_edge.cpp
+    tests/network/test_ring_fix_time_keys.cpp
     tests/network/test_held_first_by_life.cpp
     tests/network/test_phase_family_codes.cpp
     tests/network/test_rx_extra_band_delay_q.cpp
@@ -977,6 +982,8 @@ add_executable(gnss_tests
     tests/test_mw_evidence_refloat.cpp
     tests/test_mw_pivot_reset.cpp
     tests/network/test_network_gf_arc_jump.cpp
+    tests/network/test_network_gf_arc_jump_witness.cpp
+    tests/network/test_network_postfit_slip.cpp
     tests/network/test_network_ar_suspect.cpp
     tests/network/test_common_band_scope.cpp
     tests/network/test_network_mw_reflag.cpp

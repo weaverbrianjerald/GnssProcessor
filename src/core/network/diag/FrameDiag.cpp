@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <map>
 #include <numeric>
 #include <string>
@@ -253,6 +254,10 @@ void networkPostfitSigma0(NetworkRun& run, const NetworkEpoch& ep) {
     };
 
     std::vector<double> pool_all, pool_code, pool_phase;
+    // The rows trace's lines of this epoch are formatted into one buffer and written once,
+    // after the station loop: the same bytes, without a temporary string per field.  The
+    // rows trace has no other writer, so its line order is unchanged.
+    fmt::memory_buffer rows_text;
     for (std::size_t i = 0; i < stations_n && i < asm_res.size(); ++i) {
         if (i >= est_index_of.size() || est_index_of[i] < 0) continue;
         const StationAssembly& R = asm_res[i];
@@ -318,18 +323,13 @@ void networkPostfitSigma0(NetworkRun& run, const NetworkEpoch& ep) {
                     // code), so a row whose only shared column is the clock
                     // keeps its signal.
                     if (row_sig.empty()) ++ctx.counters.pf_rows_no_signal;
-                    auto& t = traces.pf_rows_trace;
-                    t << se.time.week << ',' << fmt::format("{:.3f}", se.time.tow) << ','
-                      << stations[i].name << ','
-                      << row_sat << ','
-                      << row_sig << ','
-                      << (phase_row ? "phase" : "code") << ','
-                      << fmt::format("{:.5f}", v(row)) << ','
-                      << fmt::format("{:.6e}", w) << ',';
+                    fmt::format_to(std::back_inserter(rows_text), "{},{:.3f},{},{},{},{},{:.5f},{:.6e},",
+                                   se.time.week, se.time.tow, stations[i].name, row_sat, row_sig,
+                                   phase_row ? "phase" : "code", v(row), w);
                     const auto el = row_sat.empty() ? sta_el.end() : sta_el.find(row_sat);
-                    if (el != sta_el.end()) t << fmt::format("{:.2f}", el->second);
+                    if (el != sta_el.end()) fmt::format_to(std::back_inserter(rows_text), "{:.2f}", el->second);
                     else ++ctx.counters.pf_rows_no_elev;
-                    t << '\n';
+                    rows_text.push_back('\n');
                     ++ctx.counters.pf_rows_written;
                     ++(phase_row ? ctx.counters.pf_rows_phase : ctx.counters.pf_rows_code);
                 } else {
@@ -340,6 +340,8 @@ void networkPostfitSigma0(NetworkRun& run, const NetworkEpoch& ep) {
         if (keyed && (!sta_code.empty() || !sta_phase.empty()))
             writeKeyedRow("STA", stations[i].name, sta_code, sta_phase);
     }
+    if (rows_text.size() > 0)
+        traces.pf_rows_trace.write(rows_text.data(), static_cast<std::streamsize>(rows_text.size()));
     if (keyed) {
         for (auto& [sat, pools] : sat_pool)
             writeKeyedRow("SAT", sat, pools.first, pools.second);

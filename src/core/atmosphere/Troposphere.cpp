@@ -89,11 +89,11 @@ namespace GnssProcessor {
             if (grid_path.empty()) {
                 grid_path = config_.getInternalDataRoot() / "static" / "gpt3" / "gpt3_5.grd";
             }
-            gpt3_ = std::make_unique<Gpt3>();
-            if (!gpt3_->load(grid_path, log_manager_)) {
+            // The grid file is read once per process and shared by every station model.
+            gpt3_ = Gpt3::shared(grid_path, log_manager_);
+            if (!gpt3_) {
                 logger->warn("GPT3 grid load failed ('{}'); falling back to the NMF mapping and the standard-atmosphere pressure",
                              grid_path.string());
-                gpt3_.reset();
             }
         }
     }

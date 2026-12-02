@@ -129,6 +129,7 @@
 #include "network/diag/StationBlock.hpp"                     // StationBlockCounters
 #include "network/qc/ClockQc.hpp"                            // ClockQcCounters
 #include "network/diag/ShDevVtec.hpp"                        // ShDevVtecCounters
+#include "network/qc/PostFitSlip.hpp"         // PostFitSlipState (NetworkCarryState::postfit_slip)
 
 #include <Eigen/Dense>
 
@@ -1209,6 +1210,7 @@ namespace GnssProcessor {
         /// (EpochWorkspace) and may re-solve the epoch without a culprit.  Read by
         /// networkSolveGlue.
         bool   within_epoch_armed{};
+        bool   postfit_slip{};     ///< network.raim_postfit_slip: the post-fit slip flag of the within-epoch tier (card PSF).  Read by networkWithinEpochAdapt.
         bool   pd_sticky{};        ///< network.phase_datum_sticky: the prioritized election keeps a (satellite, signal) anchor while it still tracks the satellite with a usable ambiguity.  Read by the driver (the election's first argument).
         bool   anc_slip_handover{};///< network.cycle_slip.anchor_slip_handover (SPEC_event_harness §12.7): a family whose anchor arc a slip just freed is handed to a successor before the election.  Read by the driver.
         bool   pd_gate_drop_erase{}; ///< network.phase_datum_gate_drop_erase: the coverage gate's drop edge erases the family's carried ambiguities.  Read by the driver (PhaseGateDrop::on).
@@ -1773,6 +1775,10 @@ namespace GnssProcessor {
         /// the off path is structurally byte-identical (standing invariant 6).  Not snapshotted: a
         /// resumed leg starts with nothing held, which is the conservative direction.
         std::unique_ptr<NetworkRingFix> ring_fix;
+        /// The post-fit slip flag (network.raim_postfit_slip, network/qc/PostFitSlip.hpp): each link's last
+        /// projection, the station-band step histories, the network pool of the bar and the episodes.  Empty with the
+        /// key off.  Not snapshotted: a resumed leg starts with no scale and no bar (no test until they are formed).
+        PostFitSlipState postfit_slip;
         // zwd_carry: moved to net::StationState::zwd (network/state/Entities.hpp).
         /// Seam-scoped ZWD re-seed window (network.zwd_seam_reseed): emitted epochs
         /// remaining in the post-resume inject window.  Armed by networkTryWarmResume when

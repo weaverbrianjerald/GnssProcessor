@@ -1522,7 +1522,12 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                            IfTdSatClockSink* sat_clock = nullptr,
                            /// Two-way centring sink (see @p sat_centre).  Null (the knob
                            /// off): the one-way network median, the pre-knob behaviour.
-                           IfTdSatCentreSink* sat_centre = nullptr);
+                           IfTdSatCentreSink* sat_centre = nullptr,
+                           /// (station index, satellite) -> the largest IF-TD deviation over
+                           /// its threshold this epoch, the GF trigger's witness
+                           /// (network.cycle_slip.gf_arc_jump_witness_k).  Null (the rule
+                           /// off): nothing recorded.
+                           std::map<std::pair<int, std::string>, double>* if_td_ratio = nullptr);
 
 /**
  * @brief Injected @c free_epoch arc response (event harness, Study 1).

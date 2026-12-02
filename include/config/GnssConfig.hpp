@@ -1678,6 +1678,73 @@ namespace GnssProcessor {
         bool enableNoonTurnAttitude() const { return enable_noon_turn_attitude_; }
 
         /**
+         * @brief Whether GPS Block IIR and IIF satellites follow the shadow-crossing and midnight-turn attitude.
+         *
+         * When false (default) the yaw through the Earth shadow and the orbit
+         * midnight is nominal and @c processing.exclude_eclipsing_satellites drops
+         * every satellite in the shadow cylinder, byte-identical to the build before
+         * the model.  When true (card ECA): a Block IIR satellite flies a
+         * rate-limited midnight turn mirroring its noon turn (Kouba 2009), a Block
+         * IIF satellite yaws at a constant rate across the shadow from the nominal
+         * yaw at entry to the nominal yaw at exit (Dilssner 2010), for the satellite
+         * PCO and the phase wind-up alike (SatAttitude::applyTurns), and the
+         * eclipse exclusion drops only the satellites of a block without a shadow
+         * law (SatAttitude::blockAttitudeLaw), from the table printed at run start.
+         * The block comes from the ATX satellite type valid at the epoch.
+         *
+         * Part of the station-memory fingerprint when true (the wind-up frame item).
+         *
+         * Configured via @c processing.enable_eclipse_attitude.  Default false.
+         * @return True if the shadow-crossing and midnight-turn attitude is enabled.
+         */
+        bool enableEclipseAttitude() const { return enable_eclipse_attitude_; }
+
+        /**
+         * @brief Set the noon-turn and the eclipse attitude keys.
+         *
+         * For the simulator's ephemeris provider, whose configuration is built in code
+         * (recipe key @c corrections.eclipse_attitude, card ECA section 6.2); a run
+         * reads both keys from its JSON.
+         *
+         * @param noon_turn Value of @c processing.enable_noon_turn_attitude.
+         * @param eclipse   Value of @c processing.enable_eclipse_attitude.
+         */
+        /**
+         * @brief Sun angle (deg) below which the eclipse exclusion also drops a Block IIF satellite.
+         *
+         * Read only with @c processing.enable_eclipse_attitude and
+         * @c processing.exclude_eclipsing_satellites on.  0 (default) keeps every IIF satellite in
+         * the shadow on its law.  A positive value drops an IIF satellite in the shadow whose
+         * |beta| is below it (card ECA2: the IIF crossing's residual leaves the 95th percentile at
+         * |beta| 0.13 and 0.19 deg and stays inside from 0.65 deg on 2026 days 153 to 155).
+         *
+         * Configured via @c processing.eclipse_iif_exclude_below_deg.  Default 0.
+         * @return The sun angle in degrees; 0 when off.
+         */
+        double eclipseIifExcludeBelowDeg() const { return eclipse_iif_exclude_below_deg_; }
+
+        /**
+         * @brief Bias (deg) added to beta for the turn direction of a Block IIF satellite.
+         *
+         * Read only with @c processing.enable_eclipse_attitude on.  The IIF noon turn and shadow
+         * crossing take their direction from sign(beta + bias) in place of sign(beta); for any
+         * value the attitude differs only for beta in (-bias, 0).  0 (default) is the law
+         * without a bias.  The value 0.7 is the published JPL correction (IGS Workshop 2016
+         * poster by Kuang, Desai and Sibois: IIF noon turns observed to reverse for beta in
+         * (-0.7, 0) deg; their 2017 paper not read); card ECA2 section 6.
+         *
+         * Configured via @c processing.eclipse_iif_beta_bias_deg.  Default 0.
+         * @return The bias in degrees.
+         */
+        double eclipseIifBetaBiasDeg() const { return eclipse_iif_beta_bias_deg_; }
+
+        void setAttitudeLaws(bool noon_turn, bool eclipse)
+        {
+            enable_noon_turn_attitude_ = noon_turn;
+            enable_eclipse_attitude_ = eclipse;
+        }
+
+        /**
          * @brief Half-window size (epochs) used per side by the bridge fit.
          * @return Number of epochs sampled on each side of a reset boundary.
          */
@@ -4422,6 +4489,31 @@ namespace GnssProcessor {
          */
         bool networkCycleSlipDatumStationDetect() const {
             return network_cycle_slip_datum_station_detect_;
+        }
+
+        /**
+         * @brief Whether the clock-datum station of the eq34 chain gets the slip detectors
+         *        (@c network.cycle_slip.unpinned_station_detectors; card PSF).
+         * @return True when, under @c network.phase_datum_eq34, the legacy pivot (station 0) is treated as what it is
+         *         there: a station whose arcs are not gauge-pinned, so it gets the MW and IF-TD detectors and the slip
+         *         loops' ordinary refloat (not the legacy pivot's re-reference of @c datum_station_detect).  Default
+         *         false (byte-identical).  See @ref networkStationNeedsSlipDetectors.
+         */
+        bool networkCycleSlipUnpinnedStationDetectors() const {
+            return network_cycle_slip_unpinned_station_detectors_;
+        }
+
+        /**
+         * @brief Whether a station carries arcs that are not gauge-pinned, and so needs the slip detectors (MW and
+         *        IF-TD): the one rule both detector construction sites read.
+         * @param is_pivot The station is the legacy pivot (station 0, the clock-datum station).
+         * @return True for every station that is not the pivot; for the pivot, under the prioritized datum, or under
+         *         the eq34 chain with @c network.cycle_slip.unpinned_station_detectors (both leave the pivot with
+         *         arcs it does not anchor).
+         */
+        bool networkStationNeedsSlipDetectors(bool is_pivot) const {
+            return network_phase_datum_prioritized_ || !is_pivot
+                || (network_cycle_slip_unpinned_station_detectors_ && network_phase_datum_eq34_);
         }
 
         /**
@@ -8131,6 +8223,14 @@ namespace GnssProcessor {
         bool networkRaimWithinEpoch() const { return network_raim_within_epoch_; }
 
         /**
+         * @brief Post-fit slip flag of the within-epoch tier (@c network.raim_postfit_slip; card PSF).
+         * @return True when a warm link whose projected post-fit phase steps beyond the empirical bar of the other
+         *         links is re-floated at its station and the epoch re-solved (worst first, one per pass, within the
+         *         tier's re-solve budget).  Needs network.raim_within_epoch.  Default false (byte-identical).
+         */
+        bool networkRaimPostfitSlip() const { return network_raim_postfit_slip_; }
+
+        /**
          * @brief σ̂0 above which an epoch is "so bad" that within-epoch adaptation fires
          *        (@c network.raim_sigma0_trigger; used only when @ref networkRaimWithinEpoch).
          *
@@ -10512,6 +10612,9 @@ namespace GnssProcessor {
         bool enable_neq_export_{ false };      ///< Accumulate & export cross-session normal equations (.neq/.asc); post-processing only.
         bool enable_trig_sp3_interp_{ false }; ///< Use sidereal-trig (sin/cos) SP3 position interpolation instead of the default polynomial (Neville) path. Default off (byte-identical legacy).
         bool enable_noon_turn_attitude_{ false }; ///< GPS Block IIF/IIR yaw-rate-limited noon turn for the satellite PCO and the phase wind-up (Kouba 2009); else nominal yaw everywhere. Default off.
+        double eclipse_iif_exclude_below_deg_{ 0.0 };
+        double eclipse_iif_beta_bias_deg_{ 0.0 };      ///< Beta bias (deg) of the IIF turn direction (card ECA2); 0 = none.  ///< |beta| (deg) below which an IIF satellite in the shadow is excluded (card ECA2); 0 = off.
+        bool enable_eclipse_attitude_{ false };   ///< GPS Block IIR midnight turn and Block IIF shadow crossing for the PCO and the wind-up, and the eclipse exclusion limited to blocks without a shadow law (card ECA). Default off.
         bool enable_orbit_normal_attitude_{ false }; ///< Use beta-driven orbit-normal yaw attitude for satellite PCO/PCV; else nominal yaw-steering + legacy BeiDou-2 GEO orbit-normal. Default off.
         bool enable_noncausal_slip_bridge_;    ///< Non-causal cycle-slip bridge before the smoother (post-processing only).
         int  slip_bridge_half_window_epochs_;  ///< Half-window (epochs) per side for the bridge GF/MW fit.
@@ -10631,6 +10734,7 @@ namespace GnssProcessor {
         double network_cycle_slip_turbo_edit_frac_max_{0.15}; ///< Max rounding residual for a network T0 repair to be trusted (float-MW gate; default 0.15).
         int    network_cycle_slip_turbo_edit_dn_max_{50};      ///< Max |dN| (cycles) for a trusted network T0 repair; a larger repair is left untouched and the carry kept (float-MW magnitude guard).
         bool   network_cycle_slip_mw_detect_{false};           ///< Use the MW detector as a pure detector (not the TurboEdit repair): a confident wide-lane integer jump or a receiver LLI loss-of-lock refloats the carried ambiguity (marks pending-reseed), never applying an integer.  Iono-safe at the 30 s product rate, where MW+GF integer repair is not.  Complements the IF-phase TD detector; off = byte-identical.
+        bool   network_cycle_slip_unpinned_station_detectors_{false};///< network.cycle_slip.unpinned_station_detectors (card PSF).
         bool   network_cycle_slip_datum_station_detect_{false};///< Extend MW/LLI slip detection to the gauge-pinned datum station (legacy pivot datum), responding with a network re-reference (hard PB carry skip-stash + all-station ambiguity reseed + disc mark) instead of a local refloat.  Requires mw_detect; inert under phase_datum_prioritized; off = byte-identical.
         bool   network_cycle_slip_if_phase_td_{false};         ///< IF-phase between-sat/between-epoch triple-difference slip detection (refloats both bands of a flagged IF pair via pending-reseed when the carry is active); off = byte-identical.
         double network_cycle_slip_if_phase_td_k_mad_{8.0};      ///< k for the network IF-phase MAD gate: flag if |ΔΔφ_IF−med| > max(k·1.4826·MAD, floor). Loose (8–12); post-estimation phase validation is the sharp second pass.
@@ -10679,6 +10783,7 @@ namespace GnssProcessor {
         bool   network_raim_carry_invariant_{false};         ///< Run the post-fit RAIM screen on the invariant-carry lineage (pool re-host, measure-only) by building the carry-neutral `qc_amb` census and widening the seam's call-site gate. Otherwise post-fit RAIM is structurally inert under carry_invariant: the seam is not called (carry_warm needs phase_leveling) and its pool `pl_amb` is never filled (its fill site is under `!carry_invariant`). Not emission-neutral: filling the pool makes σ̂0 real, which feeds the A4 withhold and the URA EWMA. Requires network_carry_invariant_ + network_raim_. Off = byte-identical.
         bool   network_raim_pool_data_rows_only_{false};     ///< The carried-phase RAIM pools (post-fit and within-epoch) admit the observation phase rows only, each to the pool of the ambiguity column its tag names; the carried-prior and SD-EWL rows are refused. Requires network_raim_ (loader disables it otherwise). Off = today's declared rule (byte-identical). QC knob: fingerprint-safe.
         bool   network_raim_prior_channel_{false};           ///< The carried-prior rows leave the RAIM pools (observation rows only, as network_raim_pool_data_rows_only_) and the post-fit pass tests each once, in the cell of its own column, with the T4 isolated-arc test; a flag answers its carry (the arc refloat, or the receiver code-bias reset). Requires network_raim_ and network_raim_attribution_ (loader disables it otherwise). Off = byte-identical. QC knob: fingerprint-safe.
+        bool   network_raim_postfit_slip_{false}; ///< network.raim_postfit_slip (card PSF).
         bool   network_raim_within_epoch_{false}; ///< Arm within-epoch adaptation (detect→drop-culprit→re-solve) when σ̂0 exceeds the trigger; off = emit the first solve (byte-identical).
         double network_raim_sigma0_trigger_{3.0}; ///< σ̂0 above which an epoch is "so bad" that within-epoch adaptation fires.
         double network_raim_withhold_sigma0_{0.0}; ///< Within-epoch escape-hatch ceiling (A4): if σ̂0 still exceeds this after the 5-pass adaptation, the epoch is withheld (reusing the observability-gate disposition) instead of emitted with a warning; 0 = off (emit anyway). Used only when @ref networkRaimWithinEpoch. Typically ~2× @ref networkRaimSigma0Trigger.

@@ -12,11 +12,15 @@
   and the user checks, keeps, re-validates and counts (`network.closed_loop.datum_change_keep_holds`). Bars 0 to
   6 and reading 7 met: identity with both keys off; the simulator user keeps its 5 held pairs through 04:42:30
   (error median 1.5 cm, max 5.0 cm), truth 0 wrong; the field (2026 day 145) does not move. Before arming: step A
-  (rt_seam_gate, keys off) PASS; step B found no GPS pivot change within 12 h on any 2026 day and stopped as registered.
-- **dates in the text:** 2026-12-01
-- **knobs / posture:** two new keys, both default off, ledger UNVALIDATED: `network.datum_change_mark_scope`
-  ("all" default, "clock") and `network.closed_loop.datum_change_keep_holds` (false default). Nothing armed in any
-  generated file.
+  (rt_seam_gate, keys off) PASS; step B found no GPS pivot change within 12 h on any 2026 day and stopped as registered. Armed in the
+  GPS-only lineage and ledger RECOMMEND_ON (the author's word of 2026-12-01); the lineage's new baseline equals the
+  runs it replaces but for the S-line token.
+- **dates in the text:** 2026-12-01 (build, results, steps A and B, the eclipse fact, arming in the GPS-only lineage, default on, the lineage's new baseline)
+- **knobs / posture:** two new keys, loader defaults off: `network.datum_change_mark_scope`
+  ("all" default, "clock") and `network.closed_loop.datum_change_keep_holds` (false default). 2026-12-01: armed in
+  the GPS-only lineage (`cb83433`), then ledger RECOMMEND_ON by the author's word "We should enable the fix as default
+  on" (`bfd3b18`): the GPS + Galileo reference files carry a documented exception until their E26 re-baselining; the
+  frozen and BeiDou lineages (undifferenced user) are outside the regime.
 - **code:** branch `user/datum-handover-holds-2026-12-01` from `int/2026-11-30` (`8a645bb`), worktree
   `D:/GnssProcessorSupport/worktrees/dhh`; engine `gnss_processor_dhh1201.exe`. Identity reference
   `gnss_processor_int1130.exe` (sha256[:16] 75974136344ed64e).
@@ -345,3 +349,54 @@ the change at 04:42:30 is the eclipse rule dropping the pivot satellite G01 as i
 2026 field days the pivot does not cross the shadow. This answers the open question of step B. The keys are to be armed
 in the GPS-only lineage on the simulator's evidence, by the integration session. **To do:** the field reaction stays
 unexercised until a day on which the GPS pivot crosses the shadow inside a user window.
+
+### 2026-12-01: the user side of the shadow (integration session, at the merge into int/2026-12-01)
+
+The eclipse rule that moves the simulator's pivot has its user-side reading in card
+[ECU](ECU-ECLIPSE-USER-READING.md) (GPS-only, E26, 2026 days 144, 146, 147): with the exclusion off the shadow
+satellites' products are smooth and unmarked through the shadow, and the user's losses are its own gate decisions or
+its own use of a satellite inside the shadow. A day on which the GPS pivot crosses the shadow inside a user window is
+the field case this card's to-do names.
+
+## 2026-12-01: armed in the GPS-only lineage, default on by the author's word, and the lineage's new baseline (integration session, round-6 order part A and task A2)
+
+**Arming (part A, the managing session's decision 14 under the owner's absence grant).** On `int/2026-12-01`
+(worktree `D:/GnssProcessorSupport/worktrees/int1201`): the docs-only tip of this card's branch merged (`3257076`; the
+order named a commit 6eef6a3 that is not an object of the repository; the merge adds the paragraph above citing card
+ECU, without which `docs_record.py verify` fails on a reference card no active file cites), then commit `cb83433`:
+both ledger rows RECOMMEND_SCOPED in the GPS-only lineage with the note armed / verified by / to do, one posture-table
+row per key (the loader's tally and `config_posture_check.py --verify-loader` agree), both keys pinned in
+`golden_field_gps_refound` and `golden_sim_gps_refound` (the five 2026 day files follow). Regenerated: the seven
+GPS-only files change in exactly these two keys; every other generated file changes in its header only (date, base
+and ledger checksums), no key (`runs_gps/_tools_gsr/out/arm1201_lineage_check.txt`). Engine `gnss_processor_int1201b.exe`
+(sha256 e92e4c17e43de89b37a190e8a82e64bb2d5043bd4c57d4e7933223ce7bfca791); the Debug tests of the posture, golden,
+ledger, config dump and the two keys' suites 179 passed, 2 skipped.
+
+**Default on (task A2).** The author, 2026-12-01: "Nice catch on the handover bug. We should enable the fix as
+default on." Read by the managing session as armed in the reference lineages through the ledger and the generator,
+loader defaults off. Commit `bfd3b18`: both rows RECOMMEND_ON, regime the closed-loop differenced user with the clock
+disc channel (the frozen lineages `golden_{field,sim}_rf0hv18` and the BeiDou lineage run the undifferenced user and
+are outside it, unchanged); both posture rows on the ON tier; a documented manifest exception in `golden_field_refound`
+and `golden_sim_refound` naming the author's word and their E26 re-baselining. Regenerated: no key of any generated
+file changes; every file differs in its header only. Engine `gnss_processor_int1201c.exe` (sha256
+a9e87a42eb3f210ee25b8fc229e1c18aec6d12662ca31b5240872a2d01883d32), the same tests passing. The sentence for CLAUDE.md's
+posture paragraph is prepared for the managing session (shared notes, `int1201_claude_md_sentence_2026-12-01.md`); it
+reaches main only with a merge on the author's word.
+
+**The lineage's new baseline (part A step 4), engine `int1201b`, 6 h, 4 threads, through the run gate.**
+- Simulator `_rap_gps1_s_6` (the regenerated `golden_sim_gps_refound`, nothing set): products, every trace and the run
+  manifest identical to `_rap_gsr_sum_s_6` (the same keys plus the sign release at 0.10, engine `int1201`, which acts
+  nowhere on this bed); the logs differ in the posture tally (SCOPED 66/69 against 64/67, the two new rows) and the
+  release's own lines (`_tools_gsr/out/gps1_s_vs_sum.txt`). Truth audit 216,000 held link-epochs right, 0 wrong;
+  built-in user hours 1 to 6 88.2 14.5 12.7 4.2 3.0 2.5 cm.
+- Its E26 starts `_rap_gps1ul_s_{x,f}` (03:00:00): every trace identical to `_rap_gsr_sumul_s_{x,f}`; the logs differ
+  in the product path and the posture tally (`out/gps1ul_{x,f}.txt`). Fixing start settled 2.07 cm, to 10 cm 70.0
+  min, to 5 cm 78.5 min, 5 held pairs kept through 04:42:30, truth 1,862 right / 0 wrong; never-fixing start 3.48 cm.
+- Day 145 `_rap_gps1_n145`: every trace identical to `_rap_e26c0_n145`; products differ in two lines, the S line's
+  `dmscope=clock` token and the products file's format comment; the logs add the two keys' lines, their run-end
+  counters (events 0; changes met 0) and the time-window table's two source cells of card RFT
+  (`out/gps1_n145_vs_e26c0.txt`).
+
+Equal as expected on both beds. **Baseline of the GPS-only lineage from 2026-12-01:** `_rap_gps1_s_6` with
+`_rap_gps1ul_s_{x,f}`, and on the field the E26 arms `_rap_e26c0_n143..n147` with their users (equal to the lineage
+but for the S-line token: day 145 here, and the five days of card HLA2's attribution arms).

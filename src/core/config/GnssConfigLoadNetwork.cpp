@@ -808,6 +808,13 @@ namespace GnssProcessor {
                       "forward-only slip response).",
                       sq.gf_arc_jump_m, sq.gf_arc_jump_k, sq.gf_arc_jump_window,
                       sq.gf_arc_jump_min_count);
+            if (sq.gf_arc_jump_witness_k > 0.0)
+                log->warn("Network (GF arc jump): WITNESS RULE k {}: a flag whose |r| is at most {} times the "
+                          "station's ionospheric scale (the median over its tested arcs of 1.4826 MAD of each "
+                          "arc's last 20 GF steps) frees nothing unless a second witness stands at that epoch "
+                          "(IF-TD above half its bar, loss of lock, or MW half a wide-lane cycle off its median); "
+                          "such a flag is written as gf_jump_unwitnessed.",
+                          sq.gf_arc_jump_witness_k, sq.gf_arc_jump_witness_k);
         }
         // Interlocks for the sim-only oracle slip response
         // (include/network/slip/SlipOracle.hpp), placed here for the same load-order
@@ -1656,10 +1663,21 @@ namespace GnssProcessor {
             if (rf.sigma_scale != 1.0 && rf.gate != "odds")
                 throw std::runtime_error("network.ring_fix.sigma_scale scales the odds gate's sigmas: it needs "
                                          "network.ring_fix.gate \"odds\".");
+            rf.max_frac_cyc = jval<double>(json, "network.ring_fix.max_frac_cyc", "network_ring_fix_max_frac_cyc",
+                                           0.20);
+            if (!(rf.max_frac_cyc > 0.0 && rf.max_frac_cyc <= 0.5))
+                throw std::runtime_error("network.ring_fix.max_frac_cyc must be in (0, 0.5] cycle (0.5: no bound).");
             rf.code_event_window_s = jval<double>(json, "network.ring_fix.code_event_window_s",
                                                   "network_ring_fix_code_event_window_s", 0.0);
             if (!(rf.code_event_window_s >= 0.0 && rf.code_event_window_s <= 86400.0))
                 throw std::runtime_error("network.ring_fix.code_event_window_s must be in [0, 86400] s.");
+            rf.event_window_s = jval<double>(json, "network.ring_fix.event_window_s", "network_ring_fix_event_window_s",
+                                             600.0);
+            if (!(rf.event_window_s >= 0.0 && rf.event_window_s <= 86400.0))
+                throw std::runtime_error("network.ring_fix.event_window_s must be in [0, 86400] s.");
+            rf.persist_epochs = jval<int>(json, "network.ring_fix.persist_epochs", "network_ring_fix_persist_epochs", 10);
+            if (!(rf.persist_epochs >= 1 && rf.persist_epochs <= 1000))
+                throw std::runtime_error("network.ring_fix.persist_epochs must be in [1, 1000] epochs.");
             rf.settled_flags = jval<bool>(json, "network.ring_fix.settled_flags", "network_ring_fix_settled_flags",
                                           false);
             if (rf.settled_flags && rf.pairs.empty())
@@ -1738,6 +1756,7 @@ namespace GnssProcessor {
                                                     "network_ring_fix_sign_release_min_frac", 0.10);
             if (!(rf.sign_release_min_frac >= 0.0 && rf.sign_release_min_frac <= 0.5))
                 throw std::runtime_error("network.ring_fix.sign_release_min_frac must be in [0, 0.5] cycle.");
+            rf.trace_sign = jval<bool>(json, "network.ring_fix.trace_sign", "network_ring_fix_trace_sign", false);
             rf.tree_edge_test = jval<std::string>(json, "network.ring_fix.tree_edge_test",
                                                   "network_ring_fix_tree_edge_test", "off");
             if (rf.tree_edge_test != "off" && rf.tree_edge_test != "flag" && rf.tree_edge_test != "cut")
@@ -6672,6 +6691,17 @@ namespace GnssProcessor {
                           sq.gf_arc_jump_min_count, sq.gf_arc_jump_window, clamped);
                 sq.gf_arc_jump_min_count = clamped;
             }
+            sq.gf_arc_jump_witness_k =
+                jval<double>(json, "network.cycle_slip.gf_arc_jump_witness_k",
+                             "network_cycle_slip_gf_arc_jump_witness_k", 0.0);
+            if (!(sq.gf_arc_jump_witness_k >= 0.0 && sq.gf_arc_jump_witness_k <= 100.0))
+                throw std::runtime_error("network.cycle_slip.gf_arc_jump_witness_k must be in [0, 100] "
+                                         "(0: the witness rule off).");
+            if (sq.gf_arc_jump_witness_k > 0.0 && !sq.gf_arc_jump) {
+                log->warn("Network (GF arc jump): network.cycle_slip.gf_arc_jump_witness_k = {} is INERT "
+                          "without network.cycle_slip.gf_arc_jump; set to 0.", sq.gf_arc_jump_witness_k);
+                sq.gf_arc_jump_witness_k = 0.0;
+            }
             // IF-TD post-flag re-seed: keep a flagged satellite's gradient so
             // the epoch after the flag has a double difference.  Changes the solve only
             // through what that evaluation flags; default off.  network_cycle_slip_if_phase_td_
@@ -7051,6 +7081,9 @@ namespace GnssProcessor {
                       "network.phase_leveling, which auto-arms it) first.");
             network_cycle_slip_datum_station_detect_ = false;
         }
+        network_cycle_slip_unpinned_station_detectors_ =
+            jval<bool>(json, "network.cycle_slip.unpinned_station_detectors",
+                       "network_cycle_slip_unpinned_station_detectors", false);
 
         // The extra-band pair scope is a scope on the MW drain, so without that drain
         // it is inert.  It warns rather than refuses (the B5D interlock precedent): the
@@ -7255,6 +7288,18 @@ namespace GnssProcessor {
             jval<bool>(json, "network.raim_prior_channel", "network_raim_prior_channel", false);
         network_raim_within_epoch_ =
             jval<bool>(json, "network.raim_within_epoch", "network_raim_within_epoch", false);
+        network_raim_postfit_slip_ =
+            jval<bool>(json, "network.raim_postfit_slip", "network_raim_postfit_slip", false);
+        if (network_raim_postfit_slip_ && !network_raim_within_epoch_) {
+            log->warn("Network (post-fit slip flag): network.raim_postfit_slip is INERT without "
+                      "network.raim_within_epoch (its re-solve is the tier's); set to false.");
+            network_raim_postfit_slip_ = false;
+        }
+        if (network_raim_postfit_slip_)
+            log->warn("Network (post-fit slip flag): ARMED: after the within-epoch tier's sigma0 classes, a warm link "
+                      "whose projected post-fit phase steps beyond the empirical (1 - {:g}) quantile of the other "
+                      "links (each over its station's own scale) has its ambiguities re-floated at its station and the "
+                      "epoch re-solved, worst first, one per pass, within the tier's re-solve budget.", 1.0e-4);
         network_raim_sigma0_trigger_ =
             jval<double>(json, "network.raim_sigma0_trigger", "network_raim_sigma0_trigger", 3.0);
         network_raim_withhold_sigma0_ =
@@ -11525,6 +11570,9 @@ namespace GnssProcessor {
             if (network_config_.ring_fix.max_decisions_per_epoch != 3 && network_config_.ring_fix.order != "certain")
                 log->warn("Network: network.ring_fix.max_decisions_per_epoch is INERT under network.ring_fix.order "
                           "\"{}\" (the cap applies under the order \"certain\" only).", network_config_.ring_fix.order);
+            if (network_config_.ring_fix.trace_sign && !network_config_.ring_fix.sign_release)
+                log->warn("Network: network.ring_fix.trace_sign is INERT without network.ring_fix.sign_release (the "
+                          "trace is the sign statistic's own).");
         } else {
             // Every ring-fix key set while the ring fix is off is named.
             const auto& rx = network_config_.ring_fix;
@@ -11541,7 +11589,10 @@ namespace GnssProcessor {
             note(!rx.pairs.empty(), "pairs");
             note(rx.wl_frac_max > 0.0, "wl_frac_max");
             note(rx.sigma_scale != 1.0, "sigma_scale");
+            note(rx.max_frac_cyc != 0.20, "max_frac_cyc");
             note(rx.code_event_window_s > 0.0, "code_event_window_s");
+            note(rx.event_window_s != 600.0, "event_window_s");
+            note(rx.persist_epochs != 10, "persist_epochs");
             note(rx.rehost_keep_carry, "rehost_keep_carry");
             note(rx.max_decisions_per_epoch != 3, "max_decisions_per_epoch");
             note(rx.settled_flags, "settled_flags");
@@ -11558,6 +11609,7 @@ namespace GnssProcessor {
             note(rx.resume_response != "off", "resume_response");
             note(rx.window_monitor, "window_monitor");
             note(rx.sign_release, "sign_release");
+            note(rx.trace_sign, "trace_sign");
             note(rx.tree_edge_test != "off", "tree_edge_test");
             note(rx.form_configured_pairs, "form_configured_pairs");
             note(!rx.cascade.empty(), "cascade");
