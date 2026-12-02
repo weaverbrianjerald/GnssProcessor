@@ -5,14 +5,14 @@
 - **id:** GL5
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** GPS L1/L2/L5, one channel per band, in the GPS-only network under the eq34 chain and the ring fix. Part 1 (code reading): the earlier L5 blockers under the chain, the inventory of a third band, the simulator; the receiver band-5 delay was missing without a bias file. Repaired by the shared key `estimation.receiver_code_bias_stand_in` (one rule with the user side, card GL5U): the band-5 delays match the simulator's truth to 7 mm (median, 6 h), identical on dual. The float third band leaves every common held L1/L2 integer equal (exact frame test, both beds) and 0 wrong against truth, but holds fewer links after hour 2 (simulator 2 to 4.5 points, field day 146 11.5 points in hour 2): band-5 wide-lane flags refloat L1/L2 through the common-band scope. The built-in user's loss is the triple user's own (replays). The Block IIF prediction does not show; the 5Q/5X statistic has no power on a float band (null as wide as the field).
+- **summary:** GPS L1/L2/L5, one channel per band, in the GPS-only network under the eq34 chain and the ring fix. The receiver band-5 delay without a bias file repaired by the shared key `estimation.receiver_code_bias_stand_in` (with card GL5U; the author's ruling of 2026-12-02: the network uses only its own biases). The float third band's held-share loss was the ring fix's event-window stamp: an L5 one-band tree edge refused the L1C/L2W link on its arc. Fixed (`9282173`, identical on dual): the float band now holds more than the control on the simulator in every hour (0 wrong) and as much on field day 146. The MW and IF-TD restrictions changed nothing. The IIF L5 process-noise class is built default off (`b5b32a1`). The cascade's plan: three defects first (the wire's counter, the stamp, the release cause), then its tests as statistic, null and level.
 - **dates in the text:** 2026-12-02
 - **knobs / posture:** none armed. The arm's keys, all default off: `processing.frequency_mode` triple, the band-5 types in `processing.signal_priorities.GPS`, `network.estimate_rx_extra_band_code_delay`, `network.sat_gf_extra_band_free`, `network.phase_datum_eq34_family_pairs` ["G:L1C/L2W"], `estimation.receiver_code_bias_stand_in` (new, 0e1b163).
 - **code:** branch `net/gps-l5-2026-12-02` from `int/2026-12-01` at 9b33eac, worktree `D:/GnssProcessorSupport/worktrees/gl5`; engines `gnss_processor_int1201u.exe` (sha256[:16] a07c5c4934ea3a51, the base) and `gnss_processor_gl5a.exe` (358f9688a0cf1243, with the stand-in).
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_gl5*`; tools `D:/GnssProcessorSupport/gates/gl5/`.
 - **source:** the managing session's order of 2026-12-02 07:40 (the author: "Continue managing Opus in our rapid development style. Your choice is next, GPS L1/L2 with all channels, or GPS L1/L2/L5 single-channel"; the managing session chose L5 first). History: [L5P](../record/refound/L5P_l5_phase_posture_2026-09-21.md), [L5B](L5B_band5_receiver_delay_2026-10-10.md), [L5B6](L5B6_l5_six_hour_read_2026-11-10.md), [R1D](../record/refound/R1D_station_level_datum_2026-10-23.md), [ALD](../record/refound/ALD_anchor_level_datum_2026-10-23.md), [XBD](XBD_extra_band_datum_2026-11-19.md); coverage from card L5T (`D:/GnssProcessorSupport/gates/l5_three/out_a/`).
 
-**Outcome.** The float third band is complete in code once the receiver band-5 delay exists without a bias file (the shared stand-in key; delays within 7 mm of truth, identical on dual). It changes no common held L1/L2 integer and causes no wrong one, but band-5 wide-lane flags, all false on the quiet simulator, refloat L1/L2 links through the common-band scope, so fewer links are held after hour 2. That scope is the next network fix before L5 integers. The user's loss is the triple user's own. The IIF prediction does not show at 2 h.
+**Outcome.** The float third band is complete and does no harm to the L1/L2 integers: with the receiver band-5 delay present without a bias file and the event-window stamp limited to the pair's own bands, it holds more L1/L2 links than the control on the simulator, with no wrong integer, and as many on field day 146, where one hold the post-fit phase contradicts (GUAM00GUM G09) is to watch. The user's loss is the triple user's own. The cascade to L5 integers is planned, with the IIF process-noise class built and off.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -385,3 +385,142 @@ null). On a float band each group's L5 bias rides on float ambiguities, so the t
 be read from it. Five field satellites exceed the null's largest offset (G10, G26, G23, G20, G24); that is a hint,
 not a test. The registered test needs integer L5 in each group (the cascade). Until then the wire carries L5Q and
 L5X apart, as the default form does.
+
+## 2026-12-02: the bisection of the held-share loss, and its cause (the event-window stamp)
+
+**Order** (managing session, 09:58): one key at a time from the float arm `gl5r`. First the band-5 wide-lane flags,
+then IF-TD on its first pair only. Simulator 6 h and field day 146 at 2 h. Engine `gl5a`, priority 2.
+`network.cycle_slip.mw_detect_pairs` "primary" is inert without a bias file: `networkMwPairInPrimaryScope` forms
+every pair when no product names the pin pair. The MW arm therefore uses `processing.mw_frequency_mode` "dual", which
+filters the MW detector to the constellation's bands 1 and 2 by `getAllowedBandDigits`.
+
+| Run | Held share by hour (%) | Held link-epochs right / WRONG |
+|---|---|---|
+| Control `_rap_gl5c_s_6` | 15.29, 80.72, 90.61, 91.54, 90.68, 89.66 | 216,000 / 0 |
+| Float `_rap_gl5r_s_6` | 18.30, 83.26, 88.49, 88.91, 87.82, 85.20 | 213,018 / 0 |
+| Float + MW on bands 1 and 2 `_rap_gl5m_s_6` | 18.30, 83.26, 88.49, 88.91, 87.82, 85.20 | 213,018 / 0 |
+| Float + IF-TD first pair `_rap_gl5t_s_6` | 18.30, 83.26, 88.49, 88.91, 87.82, 85.20 | 213,018 / 0 |
+| Float + window fix `_rap_gl5w_s_6` (engine `gl5c`, 4227d0b85988de77) | 18.49, 85.85, 91.56, 92.45, 91.90, 90.42 | 221,778 / 0 |
+
+| Field day 146, 2 h | Held share hour 1 / hour 2 (%) | Common held integers differing (exact frame test) |
+|---|---|---|
+| Control `_rap_gl5c_n146_2` | 12.10 / 79.43 | |
+| Float `_rap_gl5r_n146_2` | 10.92 / 67.97 | 0 of 28,927 |
+| Float + MW on bands 1 and 2 `_rap_gl5m_n146_2` | 11.25 / 68.19 | 0 of 29,048 |
+| Float + IF-TD first pair `_rap_gl5t_n146_2` | 11.24 / 67.27 | 2,021 of 28,641 |
+| Float + window fix `_rap_gl5w_n146_2` | 13.97 / 78.94 | 102 of 33,808 |
+
+**Readings:**
+- **The two slip keys change nothing on the simulator.** The MW arm removes all 90 band-5-only common-band events: 73
+  remain, as in the control. But the held link-epochs and the shares are those of the float arm to the last digit.
+  The band-5 flags fall in the run's first five minutes (`flags5.py`) and cost no hold.
+- **On the field**, the IF-TD arm holds 2,021 link-epochs whose integers do not close under a frame against the
+  control. They are spread over many links, about 45 epochs each, and were not attributed further. That arm recovers
+  nothing and is not a candidate.
+- **The cause: the event-window stamp.** The ring fix's refusals with cause "window" double in hours 4 to 6 (13,084
+  against 6,760), while the other causes stay level or fall. 6,454 of the 13,084 sit on arcs that are a tree edge of
+  the L5Q one-band family at that epoch (`network_chain_edges.csv`): the whole excess.
+  - `networkRingFixDecideChain` stamped `rf.last_tree_s[{station, sat}]` for every tree edge of every family.
+  - `ringFixWindowOk` refuses a pair link whose arc was a tree link within the window.
+  - So the L5 tree refused the L1C/L2W link on every arc it held.
+- **The fix (`9282173`):** only a tree edge of a considered pair's bands stamps (`NetworkRingFix::signalOfConsideredPair`;
+  every signal when the pair list is empty), as the member's comment ("in either band") intended. Suite
+  RingFixWindowFamily; 167 ring-fix cases pass. It has no key: on every posture whose chain families are all pairs (all
+  reference files) it changes nothing.
+  - Identity: products identical on the simulator (`_rap_gl5cw_s_2` against `_rap_gl5c_s_2`, 1,489,463 bytes) and on
+    field day 146 (`_rap_gl5cw_n146_2` against `_rap_gl5c_n146_2`, 1,763,342 bytes).
+  - With it, the float third band holds more than the control in every hour on the simulator (0 wrong) and as much on
+    the field.
+- **One field hold to watch.** In `_rap_gl5w_n146_2`, GUAM00GUM G09 is held with N1 and N2 one cycle each from the
+  control's over 62 link-epochs (TOW 176760 to 178590). Its post-fit ionosphere-free residual is 18.6 mm median, 30.1 mm
+  largest, against the control's 7.0 and 17.7 mm. The phase contradicts the arm's hold. G03 and G22 of that station
+  differ only through the frame test. This is the class of card HLA (holds the post-fit phase contradicts), reached by
+  one more decision.
+- **By block** on day 146 (`block_grade.py`): held share IIF 49.84 / 49.51, IIIA 40.57 / 44.95, without L5
+  39.90 / 38.96 %.
+- **Wall time and peak memory:** simulator 6 h, 606.5 against 304.1 s and 1.637 against 1.542 GB; field, 170.1
+  against 66.5 s and 1.622 against 1.526 GB. On a loaded gate: the like-for-like 2 h pair of the morning read 88.5
+  against 67.3 s.
+
+**The phase-bias process-noise class (`b5b32a1`), as code, no run of its own.**
+- `network.sat_phase_bias_q_classes`, a list of {system, block, band, q}.
+- A phase-bias column of a satellite whose ATX block at the run's start matches, on the class's band, takes the
+  class's rate in the shared carry's time update (`CarryDisposition.cpp`) and in the coupling rows
+  (`CouplingRowBuilder::couplingQ`).
+- The blocks are resolved once at setup (`network/carry/PhaseBiasQClass`) into a satellite entity field (`block`,
+  ColdStart). It is fingerprinted when non-empty, ledger row UNVALIDATED, suite PhaseBiasQClass; `nom_epoch_lint` and
+  `nom_n4_verify --whole` pass.
+- Identical when off: the 2 h simulator float arm on engine `gl5b` (sha256[:16] 518771442616a906) against engine
+  `gl5a`, products identical, 2,013,979 bytes (`_rap_gl5rb_s_2` against `_rap_gl5r_s_2`).
+- First entry, armed with the cascade's first deciding run: {"G", "BLOCK IIF", "5", 6.0e-7}.
+
+**The false flags, for the response rule's owner** (sent to the dense-network worker; rows in
+`D:/GnssProcessorSupport/gates/gl5/flags5_*.csv`, `mwjump5_n146_2.csv`; tools `flags5.py`, `mwjump5.py`):
+- Simulator: 90 band-5-only events (L1/L5 52, L2/L5 27, both 11), all at arc age 1 or 2 in the first five minutes,
+  with L1/L2 immature and IF-TD silent.
+- Field: 65 (L2/L5 44, L1/L5 18, both 3) on mature arcs, median elevation 48 degrees, IF-TD silent in all 65. L2/L5
+  jumps median 0.19 m (0.03 extra-wide-lane cycle, about 2.5 noise units).
+- The worker's three-carrier rule (`2fd855b`, `network.cycle_slip.three_carrier_m`, default off) classes 60 of the 65
+  as code outliers. The window fix's runs `_rap_gl5w_*` are its float controls.
+
+## 2026-12-02: the cascade "G:L1C/L2W>L5Q" and ">L5X" from log-only to deciding: the plan (no run)
+
+**The author's ruling of 2026-12-02 on the bias question** (relayed by the managing session):
+
+> "Yes, our network should use only its biases. We can compare against CODE biases if needed. The PPP user is safe to use all CODE products, as the independent check against our network when needed."
+
+So the stand-in key `estimation.receiver_code_bias_stand_in` (ledger row UNVALIDATED, commit `0e1b163`) is the repair. The bias file does not return to the reference. CODE's bias file of day 146 (`COD0MGXFIN_20261460000_01D_01D_OSB.BIA`) has GPS satellite biases for C1C, C1W, C1L, C1X, C2W, C2L, C2S, C2X and the L1/L2 phases, and nothing on band 5 (checked by the managing session). For L5 the network's own biases are the only ones; the L1/L2 channel biases there serve the all-channels step later as a comparison.
+
+**Read of the record and today's code** (NRF part 8 sections 71 and 71.1, part 9 sections 76 to 79, parts 16 to 18; XBD section 9; `RingFixSeams.cpp` `ringFixArmCascades`, `RingFix.cpp` `ringFixCascadeGate`, `RingFixDecide.cpp` `networkRingFixDecideCascades`, `RingFixHold.cpp` `networkRingFixHoldCascadeReleases`, `ChainDatum.cpp`, `NetworkProductEmitter.cpp`).
+
+| Key | Default | Role |
+|---|---|---|
+| `network.ring_fix.cascade` | empty | entries "G:L1C/L2W>L5Q" and "G:L1C/L2W>L5X"; the pair must be in `pairs`, the third signal in none |
+| `network.ring_fix.cascade_tree` | false | the third band's tree grows on the pair's forest (NRF section 77.1: the simulator's fraction and odds refusals 25,809 to 1) |
+| `network.ring_fix.cascade_log` | false | decide and trace `would_hold`, never hold |
+| `network.ring_fix.cascade_rehost_keep` | false | keep the third-band entry at a rehost (section 82); its keep skips the entry check (part 18 R7, open) |
+| `settled_flags` (armed) | | with a cascade, flags are kept per family; the third signal is its own family |
+
+**How it decides and releases today.**
+- A cascade row exists only on an L1C/L2W link held in this epoch's solve, on an arc that tracks the third signal and is not a tree edge of its band. The reference is L2W (the pair's signal nearest in frequency).
+- The gate rounds the float difference of L2W and the third signal and passes at a fraction of at most 0.10 cycle with log-odds of at least ln 1e6, with no sigma bound. The integer must stand for `persist_epochs` (10).
+- An L5 hold is released when the pair link leaves the hold (same epoch), at an L5 slip latch, by a fixed post-fit monitor (3 cm for 4 epochs), at a gap and at a cut of the L5 band.
+- The pair's own releases (sign release, its monitors, the resume response) reach L5 only through the pair. An L5-only slip releases only L5.
+- Two groups load together: both cascades get their own family, lead ranks, links, counters and certified edges. The only shared key was the event-window stamp (below).
+
+**Three defects, fixed first** (before any deciding run):
+1. **The wire's counter for a held third signal.** The emitter's families are the ring-fix pairs only (`ApplicationNetworkSetup.cpp`). Under `unsettled_steps_unheld` a held, flagged L5Q still steps its counter at every emission as a signal of no held family. A user therefore restarts its L5 ambiguity every epoch, and the integer never reaches it. Fix: each cascade's third signal joins the emitter as a one-signal family, whose settled flag the cascade family's settled set drives.
+2. **The event-window stamp.** `rf.last_tree_s[{station, sat}]` was stamped by every tree edge of every family. An L5 tree edge refused the L1C/L2W link on its arc with cause "window" as long as the L5 tree held the arc. It is the whole held-share loss of the float arm (the section above). Fixed on this branch: only a tree edge of a considered pair's bands stamps (`NetworkRingFix::signalOfConsideredPair`, suite RingFixWindowFamily). With `cascade_tree` on, the L5 tree mostly lies on the pair's forest, but its rank-0 arcs (through the 11 satellites without L5 and stations without the band) would still stamp. The fix is needed either way.
+3. **The release cause when the pair link enters the tree** (`networkRingFixHoldToTree`). The L5 hold is released with cause `pair`, not as a move to the tree, so the L5 tree edge that takes the same arc is not added to `certified_edges`, and the L5 family can lose that tie in its settled set. Fix: the same to-tree path as the pair's (cause `cascade_to_tree`, the edge certified), with its counter.
+
+**The cascade's tests as statistic, null and level** (the author has ruled out fixed limits such as the 0.10 cycle fraction; each test reuses one the pair has):
+- **Decision: the odds over the formal sigma** (the pair's adopted `network.ring_fix.gate` "odds"). Statistic: the log-odds of the rounded third-signal integer against its neighbours, from the float difference and its formal sigma, the variance scaled by the epoch's sigma0 (`sigma_scale`). Null: the Gaussian float of a correctly modelled link. Level: the pair's ln 1e6, so one level serves both. The 0.10 cycle fraction bound goes; a large fraction with a small sigma is what the odds already refuse.
+- **Wait: the settle test** (card PSF2, `network.ring_fix.settle_test`, built default off for the pair). Statistic: the float difference's change over the persistence run against what two nested estimates of a constant allow. Null: the same epoch's other cascade candidates (Student's t from the pooled cross-section). Level: alpha 1e-2, as for the pair. It replaces the bare count of `persist_epochs` as the evidence that the float has stopped moving.
+- **Release: the held-link monitor in its t form** (card PSF/PSF2, `network.ring_fix.postfit_monitor`). Statistic: the held L5 link's post-fit residual and its 10-epoch level. Null: the other held L5 links of the epoch (Student's t from the pooled cross-section, a level shared by a station named a station event). Level: as the pair's. It replaces the fixed 3 cm for 4 epochs.
+- **The Block IIF L5 phase:** `network.sat_phase_bias_q_classes` with its first entry {"G", "BLOCK IIF", "5", 6.0e-7} (commit `b5b32a1`, default off, identical when off on the 2 h simulator arm `_rap_gl5rb_s_2`). A held L5 integer ties the satellite L5 bias to the network, so the IIF drift leaves the float ambiguities' gauge. It then has to be carried by the bias's own process noise, or it lands in the clock and the slant ionosphere. It is armed together with the cascade's first deciding run, not before.
+
+**What makes the 5Q/5X test gain its power.** With both cascades deciding, each group's L5 integers are held from the same L1C/L2W integers through L2W. Each satellite's L5Q and L5X biases are then tied to integers in their own group, and the per-satellite fraction of L5Q minus L5X (`stat5qx.py`) compares two integer-tied values. The relabelled simulator null (`_rap_gl5q_s_2` as a deciding arm) gives the null distribution of the same machinery, and its two-sided 1 % quantile is the level.
+
+**What the simulator can and cannot prove.**
+- It can prove the gate, the wait, the releases, the rehost keep and the L5 integers against truth. Bars as section 71.1:
+  - third-signal held link-epochs right against truth, with no wrong decision;
+  - the pair's held share not lower than the window-fixed float arm's, and its truth audit at zero;
+  - every epoch emitted;
+  - identical output with the keys absent.
+- It cannot prove:
+  - a drifting satellite L5 bias (its bias is a constant per satellite);
+  - arcs and satellites without L5 (all 32 carry L5Q there);
+  - the L5X group (only by relabelling);
+  - wandering receiver band-5 code delays;
+  - the two-datum-receiver disagreement of day 144 (XBD sections 5 and 9).
+
+  Those need field day 146 and a second observed day.
+
+**Order:**
+1. The three fixes, each identical on dual.
+2. The simulator: cascade deciding with `cascade_tree`, the odds gate, the settle test and the t monitor.
+3. The relabelled simulator null.
+4. Field day 146 at 2 h, with the IIF class.
+5. The 5Q/5X statistic.
+
+The first run is on the managing session's word.
