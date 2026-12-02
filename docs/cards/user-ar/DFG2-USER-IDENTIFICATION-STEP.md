@@ -50,32 +50,29 @@ common-fraction test (a fraction shared by every pair is the pivot's). With both
 that the integrity count cannot see: SCRZ day 145 at 04:44:30, a two-pair call on the receiver without a class table.
 The wide-lane form shows no gain alone and compounds the harm (WUH2 day 146, 52.8 cm); it is left out.
 
-**The table for the author (2026-12-02; 85 starts of 2026 days 143 to 147 and six simulator slip arms; one engine
-lineage, every arm identical to its column's engine with its keys off).**
+**The table for the author (2026-12-02; 85 starts of 2026 days 143 to 147, six simulator slip arms; the proposal is (b)).**
 
-| quantity | control | pair form alone | pair + settle + common | (a) + small-call rule, class table on | (b) + small-call rule, class table off |
+| quantity | control | pair form alone | pair + settle + common | (a) + small-call, class table on | (b) + small-call, class table off |
 |---|---|---|---|---|---|
 | settled cm, median of 85 | 3.29 | 2.34 | 2.41 | 2.41 | 2.40 |
 | minutes to 10 cm (starts reaching) | 41.5 (84) | 40.75 (84) | 40.75 (84) | 40.75 (84) | 40.75 (84) |
 | minutes to 5 cm (starts reaching) | 61.5 (68) | 53.0 (70) | 53.75 (70) | 55.0 (71) | 55.0 (71) |
-| hold share %, overall | 43.9 | 66.9 | 65.0 | 65.0 | 65.0 |
-| hold share %, after the first hour | 65.8 | 97.9 | 95.8 | 95.0 | 95.0 |
+| hold share %, overall / after the first hour | 43.9 / 65.8 | 66.9 / 97.9 | 65.0 / 95.8 | 65.0 / 95.0 | 65.0 / 95.0 |
 | link-epochs on integers that differ from the control's | | 146 | 0 | 0 | 0 |
 | starts worse than the control by more than 1 cm settled | | SCRZ 145 (+2.47) | SCRZ 145 (+2.47) | none | none |
 | simulator: wrong held samples after the slip, six arms | 4,344 | 4,344 | 4,342 | 4,342 | 4,342 |
 
-- **What each condition is for.** The pair test (a fraction over its sigma, alpha 0.01) admits the fixes the 0.15 cap
-  refused while the float sat near its integer. The settle test stops a decision on a float that still moves or has just
-  been released (SCRZ 145 at 05:33:30, BAKE 147 at 03:58:00, POHN 146 at 05:30:00); the common-fraction test stops a
-  call whose pairs share one fraction, the pivot's (BAKE 147); the small-call rule asks the ring fix's odds (ln 1e6) of
-  each arc where a call has one or two new arcs, too few for the common test (SCRZ 145 at 04:44:30).
-- **What it costs.** Against the pair form alone, 1.9 points of hold share overall (2.9 after the first hour) and 2 minutes
-  to 5 cm: the refusals are waits (settle 1,018 of 1,661 calls tested in (b), common 286 of 810, small-call 7 of 851).
-  Against the control the proposal (b) still gains 0.89 cm settled, 21 points of hold share (29 after the first hour) and
-  6.5 minutes to 5 cm, with one more start reaching 5 cm. Without the class table nothing is lost (b against a).
-- **What stays open.** WUH2 day 143 is worse by 0.6 cm (holds earlier, releases at 05:30; no held integer differs). The
-  simulator's wrong holds after an injected slip are the user's slip detection gap of this card, unchanged by every
-  column. The wide-lane form is left out (no gain alone; with the pair form it broke WUH2 day 146).
+- **Settle test:** no decision while a new arc's float still moves, or in the call right after a release.
+- **Common-fraction test:** no decision when every pair shares one fraction (the pivot's ambiguity is off).
+- **Small-call rule:** a call of one or two new arcs needs each arc's odds of its integer against the next at ln 1e6.
+- **Second witness for holds the control does not have** (the count above cannot compare them): the position error
+  while (b) holds a satellite the control does not, against the control's at the same epochs, is worse by more than 2 cm
+  at no start (largest WUH2 143 +1.8 cm over 15 epochs); the same reading gives SCRZ 145 +8.2 cm for the pair form alone.
+- **Open.** Time to 10 cm does not move (the first fix is no faster). 17 starts hold less after the first hour, the
+  largest CIBG 144 (0 against 26.7 %), DAV1 143 (87.5 against 97.5 %) and WUH2 143 (32.5 against 42.1 %). WUH2 143 is
+  worse by 0.62 cm settled. The user still misses injected slips on the simulator, unchanged by every column.
+- **The wide-lane form** (left out: no gain alone, and with the pair form it broke WUH2 day 146 at 52.8 cm) would need
+  the same two halves as the pair form: its fit, and the odds of the nearest wide-lane integer against the next one.
 
 > Section 14 below was written in card DFG on 2026-12-02 and moved here byte for byte the same day. Results are
 > appended TO THIS FILE, below the text, under dated headings.
@@ -429,3 +426,19 @@ at 45, larger at 20, equal at 20; (b) 44, 19, 22; worse by more than 0.3 cm: WUH
 (b)). Run-end counters over the 85 starts: (a) settle 1,781 tested, 1,048 refused (445 moving, 603 without a run), common
 912 tested, 370 refused, small-call 869 tested, 7 refused; (b) settle 1,661, 1,018 (438, 580), common 810, 286, small-call
 851, 7. SCRZ 145 is no longer worse in either arm.
+
+## 2026-12-02: the second witness for holds the control does not have; sent to integration as an unarmed row
+
+The integrity count compares integers only where the control also holds. For the rest, `_user/dfg/g8_witness.py`
+takes, per start, the epochs at which the arm holds a satellite the control does not (the resolvers' HELDSET state)
+and compares the arm's median 3D error over those epochs with the control's at the same epochs (`g8_witness_dfg8b.txt`,
+`g8_witness_dfg6p.txt`). Arm (b): no start worse by more than 2 cm; the largest WUH2 143 7.7 against 6.0 cm (15 epochs)
+and CEDU 145 3.7 against 2.4 cm (39 epochs); SCRZ 145 2.3 against 2.8 cm (20 epochs). The pair form alone: SCRZ 145
+16.4 against 8.2 cm over 84 epochs, the one start over the line, so the reading sees the hold the count could not.
+After the first hour 17 starts of (b) hold less than the control: CIBG 144 (0.0 against 26.7 %), DAV1 143 (87.5 against
+97.5), WUH2 143 (32.5 against 42.1), POHN 146 (48.3 against 57.5), SCRZ 143 (18.8 against 25.8), CIBG 143, QUIN 144,
+ARHT 147, WTZZ 144, CEDU 147, BAKE 147, ARHT 143, ARHT 146, POHN 147, WUH2 146, SCRZ 146, ARHT 144 (each under 6.2 points).
+
+Arm (b) sent to the integration session as an unarmed row on the managing session's word: branch
+`user/pair-settle-2026-12-02` at `01981d3`, merge default off, identity pair, then the 85 fixing starts and the simulator
+start with arm (b)'s keys in the arm configs only, against `agu3_ridx`.
