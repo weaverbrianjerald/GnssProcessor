@@ -157,3 +157,48 @@ float). The simulator starts at 00:31:00.
   and the receiver band-5 delay, each with its spread and largest epoch-to-epoch step per satellite or receiver.
 - Cost: run time and peak working set against the control.
 - The float arm does not judge L5's value. The step continues to the second pair whatever the user shows.
+
+## 2026-12-02: part 1 corrected (a missing piece for the float band); the simulator's 2 h arms; part 2 stopped
+
+**The missing piece.** The 2 h float arm's run end reads "network.estimate_rx_extra_band_code_delay is armed and
+effective, but no receiver IFB column was estimated over the whole run". The cause is in code, not in the arm: the
+receiver code-bias column (`ReceiverBiasResolver::resolveReceiverBias`, `src/core/measurement/ReceiverBias.cpp`) is
+keyed on the clock-reference pair of `ProductCache::getClockRefSignals()`, which only the bias file's DESCRIPTION
+block fills (`ProductParser::clock_refs_`). The reference reads no bias file since card NBF (`files.use_bias_file`
+false), so no receiver code-bias column exists on any band: no DCB (on dual this is absorbed by the free per-line
+ionosphere and the float ambiguities) and no band-5 delay, which no other state absorbs (one slant ionosphere per line
+of sight is fixed by the first two bands). The parameter table of the float arm lists satellite code biases C1C, C2W,
+C5Q and receiver phase biases L1C, L2W, L5Q, and no receiver code bias. The simulator gives 58 of its 60 receivers a
+nonzero C5Q delay (`truth_rx_bias.csv`), as the field has. Section 3's row "Receiver band-5 code delay" is therefore
+**missing under the self-contained posture** (it worked in the earlier cards and in XBD's runs, which read the bias
+file). The same map feeds `ExtraBandScope.cpp`, `SignalRosterSites.cpp`, `CodeBiasDatum.cpp`, `ModelGeometry.cpp` and
+the user's `PppModel.cpp`. A repair: when no product names the pair, the network's own code datum pair (the
+ionosphere-free pin's pair, C1C/C2W in these runs) stands as the clock-reference pair, under a default-off key;
+on dual it creates the DCB column, so it is not identical when on.
+
+**The 2 h simulator arms** (engine int1201u, priority 2; `D:/GnssProcessorSupport/gates/gl5/grade_s_2.txt`):
+- Identity `_rap_gl5i_s_2` against `_rap_gl5c_s_2`: `products.txt` identical (1,489,463 bytes); 60 of 68 logs
+  identical, the other 8 differ in timings, the run path and the order of lines written by parallel threads.
+- Float `_rap_gl5f_s_2` against `_rap_gl5c_s_2`:
+
+| | Control | Float third band |
+|---|---|---|
+| Truth audit: held link-epochs right / WRONG; decisions wrong | 43,270 / 0; 0 | 45,967 / 0; 0 |
+| Held share G L1C/L2W, hour 1 / hour 2 | 15.29 / 80.20 % | 18.33 / 82.94 % |
+| Built-in user SZZ000SIM, 3D median hour 1 / hour 2 | 0.882 / 0.145 m | 0.980 / 0.739 m |
+| Wall time / peak working set | 67.3 s / 1.075 GB | 88.5 s / 1.165 GB |
+
+- Held L1C/L2W link-epochs: 41,672 in both, 1,598 in the control only, 4,295 in the float arm only. After removing a
+  satellite and a station shift per epoch, 70 of 41,672 differ; both runs are right against truth in each epoch's
+  frame, so these 70 are left-overs of the median removal on small groups, not integer differences.
+- Band-5 satellite states from hour 2 (between satellites, per-satellite steps with each epoch's median step
+  removed): C5Q code bias step median 3.5 mm, largest 10.3 mm (G12), spread median 39 mm, largest 141 mm (G15); L5Q
+  phase bias step median 19 mm, largest 125 mm (G12), spread median 155 mm, largest 473 mm (G21). The L5Q bias is
+  not datum-invariant while L5 is float (its level is the float ambiguities' gauge), so it is not graded.
+- Reading: the float third band leaves the L1C/L2W integers right on the simulator and raises the held share by 2.7
+  points in hour 2. The user's hour 2 is worse by 0.59 m; the user is triple too, and with no receiver band-5 delay at
+  the network the satellites' C5Q biases also carry the mean receiver delay of the stations that see them. Not
+  attributed further before the repair.
+
+**Part 2 stopped** after the 2 h simulator arms, by the order's rule (stop after part 1 when something is missing for
+the float band): the 6 h simulator runs and field day 146 are not queued.
