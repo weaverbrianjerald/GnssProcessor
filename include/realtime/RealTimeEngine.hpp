@@ -1784,6 +1784,21 @@ private:
     /// The last epoch the rule decided had no corrected solution (below the solvable floor); written
     /// by dropUnrecorded each epoch it runs, read by the closed-loop harnesses after the epoch.
     bool no_corrected_solution_{ false };
+    /// Third-carrier observables removed for a missing phase-bias record (processing.ssr_drop_unrecorded_third_signal),
+    /// and the satellite-epochs they belonged to; run-end telemetry only.
+    long long third_signal_removed_{ 0 };
+    /// Constellations whose one forced handover to a third-carrier pivot was requested (ewl_pivot_handover);
+    /// run state, so the request is made once per constellation.
+    std::set<std::string> ewl_pivot_requested_;
+    /// Satellites whose third-signal phase is left out for an unsettled bias (band5_unsettled_response): the previous
+    /// epoch's set (run state, for the edges) and the counters of the run-end line.
+    std::set<std::string> band5_unsettled_prev_;
+    /// The phase signals left out for an unsettled bias (processing.ssr_unsettled_phase_out): the previous epoch's
+    /// keys "sat|signal" (run state, for the edges) and the counters of the run-end line.
+    std::set<std::string> unsettled_phase_prev_;
+    long long unsettled_phase_rows_{ 0 }, unsettled_phase_entered_{ 0 }, unsettled_phase_left_{ 0 };
+    long long band5_unsettled_sat_epochs_{ 0 }, band5_unsettled_entered_{ 0 }, band5_unsettled_left_{ 0 };
+    long long third_signal_sat_epochs_{ 0 };
     /// The code-bias gap response: open gaps and re-validation windows live across epochs on
     /// purpose; not part of the RT snapshot (a restored consumer starts with none open).
     /// Untouched with processing.ssr_code_bias_gap_response off.

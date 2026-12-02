@@ -53,6 +53,9 @@ struct WlArcQuality {
  */
 struct AmbiguityResolution {
     bool success{ false };             ///< True if ambiguities were successfully fixed.
+    /// True when @ref fixed_state and @ref fixed_covariance hold a state the caller installs although nothing was
+    /// fixed in the narrow lane (the extra-wide lanes held first, ewl_decided_first).
+    bool state_written{ false };
     /// Ratio test value (s2/s1).  Higher = more confident.
     /// @warning `+inf` is a sentinel meaning "no LAMBDA ratio test ran".  The WL-only
     /// and MW-WL-constraint paths set it, because they fix by applying MW integers
@@ -238,6 +241,19 @@ struct AmbiguityResolverConfig {
     double nl_sigma_scale{ 1.0 };          ///< The receiver class's narrow-lane error scale (>= 1), set by the engine from the receiver type.
     double wl_sigma_scale{ 1.0 };          ///< The receiver class's wide-lane error scale (>= 1), set by the engine from the receiver type.
     bool   log_search_spectrum{ false };   ///< Log-only: one SEARCHSPECTRUM line per narrow-lane search (the conditional variances with and without the floor).
+    /**
+     * @brief The ratio test as odds (@c estimation.ambiguity_resolution.ratio_odds_form).
+     *
+     * In the narrow-lane battery of the wide-lane-constrained search, the test s2 / s1 >= @ref ratio_threshold is
+     * replaced by the log-odds of the best integer candidate against the second, (s2 - s1) / 2 >=
+     * kPairSmallCallMinLogOdds (ln 1e6, the ring fix's level): s1 and s2 are the two smallest squared norms of the
+     * search on its covariance, so under the Gaussian model the best candidate's likelihood is e^((s2 - s1) / 2) times
+     * the second's.  It assumes the searched covariance is right; where the noise is coloured it is over-confident,
+     * and the pair form's settle and common-fraction tests and the success-rate test stay in force behind it.  Off
+     * (default): byte-identical.
+     */
+    bool   ratio_odds_form{ false };
+    bool   log_search_candidates{ false }; ///< Log-only: one NLCAND line per narrow-lane search (each pair's float and best integer N_1, the wide lane, the two squared norms), so every refusal can be judged against a truth.
     bool   wl_only{ false };           ///< If true, AR only applies MW-resolved WL integers as Kalman pseudo-observations; no LAMBDA NL search.
     double wl_only_pseudo_var{ 1e-4 }; ///< Pseudo-observation variance (cycles²) for WL-only constraints.  ~0.01 cycle σ.
     double wl_max_frac{ 0.40 };        ///< Max worst-case fractional residual (|frac|+3σ_mean/λ, cyc) for an MW WL to enter AR.
@@ -408,6 +424,54 @@ struct AmbiguityResolverConfig {
      * evaluated extra signal logs an @c EWLFLOAT line.
      */
     bool   extra_signals{ false };
+    /**
+     * @brief A satellite pair with signals beyond its two primary bands is processed on its primary pair, its
+     *        other signals left float (@c estimation.ambiguity_resolution.third_signal_float).
+     *
+     * Without it (and without @ref extra_signals) a pair is processed only when it has exactly two signals, so in
+     * triple-frequency mode every GPS pair whose satellites both carry L5 is skipped.  With it the split of
+     * @ref primary_bands applies, the wide lane and the narrow lane are decided on the primary pair as today, and the
+     * extra signals are neither evaluated nor fixed (they stay float rows).  @ref extra_signals, when on, keeps its
+     * own meaning.  Off (default): byte-identical.
+     */
+    bool   third_signal_float{ false };
+    /**
+     * @brief The extra-wide lane (GPS L2/L5, 5.86 m) decided before the wide lane and held on its own
+     *        (@c estimation.ambiguity_resolution.ewl_decided_first).
+     *
+     * Read only with @ref extra_signals (and so with @c wl_from_float).  Every epoch, before the wide-lane and
+     * narrow-lane steps, the float extra-wide lanes n_lo - n_x of the pairs not yet held form one call decided by
+     * @ref decideExtraWideLaneCall (fit, odds at ln 1e6, settle, common fraction); an admitted call is held as one
+     * pseudo-observation per row at @ref hold_variance, and the later steps see the held state.  The extras are then
+     * no longer fixed with the narrow lane.  Release edges, each counted: the row contradicts its hold
+     * (|e - E| > @ref hold_release_cyc, the satellite is refloated), the row leaves the pairs (absent), or its formal
+     * sigma grows past a quarter cycle (the state was re-initialized).  Off (default): byte-identical.
+     */
+    bool   ewl_decided_first{ false };
+    /**
+     * @brief The response to a third-signal phase bias the product marks unsettled
+     *        (@c estimation.ambiguity_resolution.band5_unsettled_response).
+     *
+     * The mark is the phase-bias record's integer flag (the network's @c signal_integer = 0, the same flag card
+     * SMK reads as settled).  While a satellite's third-signal bias is unsettled: the engine leaves its third-signal
+     * phase out of the update (its code kept; a float bias whose counter steps every epoch would otherwise reset that
+     * ambiguity every epoch), and with @ref ewl_decided_first its extra-wide lanes are not decided and a hold on them
+     * is released (counted "unsettled").  When the flag returns the phase re-enters with a fresh ambiguity and the
+     * lane through the decision with a fresh run (the settle test's one-call wait).  The engine hands the set over
+     * each epoch (@ref setUnsettledThirdSignal).  Off (default): byte-identical.
+     */
+    bool   band5_unsettled_response{ false };
+    /**
+     * @brief One forced pivot handover to a satellite carrying the third carrier
+     *        (@c estimation.ambiguity_resolution.ewl_pivot_handover).
+     *
+     * Read only with @ref ewl_decided_first.  The extra-wide-lane rows are differenced against the constellation's
+     * single-difference pivot, so a pivot without L5 leaves every pair without such a row until its next handover.
+     * The first epoch at which some satellite of a constellation carries the third carrier and its pivot does not,
+     * the engine asks the pivot manager for one forced handover excluding every satellite without it (the request
+     * the post-fit detector uses); once per constellation per run, counted.  Off (default): byte-identical.
+     */
+    bool   ewl_pivot_handover{ false };
     /**
      * @brief Per constellation, the two RINEX band digits of the primary signals.
      *
@@ -739,6 +803,8 @@ struct ExtraSignalCounters {
     long long admitted{ 0 };          ///< Of those, admitted.
     long long fixed{ 0 };             ///< Extra signals given an integer by an accepted fix.
     long long releases_caused{ 0 };   ///< Held pairs contradicted by a held extra-wide lane (counted per pair-epoch).
+    long long float_pairs{ 0 };       ///< Pair-epochs processed on their primary pair with float extra signals (third_signal_float).
+    long long float_signals{ 0 };     ///< Extra signals left float in those pair-epochs.
 };
 
 // ---------------------------------------------------------------------------
@@ -1061,6 +1127,34 @@ public:
      * @return @c extra_signals together with @c wl_from_float, which the extra-wide lanes need.
      */
     bool extraSignalsActive() const { return config_.extra_signals && config_.wl_from_float; }
+
+    /// True when a pair is split on @ref AmbiguityResolverConfig::primary_bands: with the extra signals, or with
+    /// their float form (@ref AmbiguityResolverConfig::third_signal_float).
+    bool primarySplitActive() const { return extraSignalsActive() || config_.third_signal_float; }
+
+    /// True when the extra-wide lane is decided first (@ref AmbiguityResolverConfig::ewl_decided_first with the extra
+    /// signals in force).
+    bool ewlFirstActive() const { return extraSignalsActive() && config_.ewl_decided_first; }
+
+    /**
+     * @brief The satellites whose third-signal phase bias the product marks unsettled this epoch
+     *        (@ref AmbiguityResolverConfig::band5_unsettled_response); replaced each epoch by the engine.
+     * @param sats Satellite IDs.
+     */
+    void setUnsettledThirdSignal(std::set<std::string> sats) { unsettled_third_ = std::move(sats); }
+
+    /**
+     * @brief The run-end line of the extra-wide lane decided first: calls, admissions, held rows, refusals by test
+     *        and releases by edge.
+     * @return One line; written only when @ref ewlFirstActive.
+     */
+    std::string ewlFirstRunEndLine() const;
+
+    /// True when the ratio test is read as odds (@ref AmbiguityResolverConfig::ratio_odds_form).
+    bool ratioOddsActive() const { return config_.ratio_odds_form; }
+
+    /// The run-end line of the ratio test as odds: searches tested, and admissions and refusals against the ratio's.
+    std::string ratioOddsRunEndLine() const;
 
     /**
      * @brief True when the wide-lane decision is in force.
@@ -1459,6 +1553,28 @@ private:
     /// Per candidate "sat_i-sat_ref/sig_hi/sig_lo": its current run of consecutive calls as a new
     /// arc with one wide-lane integer, at most kPairSettleWindowCalls + 1 samples (nl_pair_settle_test only).
     std::map<std::string, std::deque<PairRunSample>> pair_runs_;
+    /// One held extra-wide lane (ewl_decided_first): its integer and the two wavelengths.
+    struct EwlHold {
+        std::string sat_i, sat_ref;   ///< The satellite pair.
+        long        ewl{ 0 };         ///< The held n_lo - n_x [cycles].
+    };
+    /// Held extra-wide lanes by "sat_i|sat_ref|sig_lo|sig_x" (ewl_decided_first only).
+    std::map<std::string, EwlHold> ewl_holds_;
+    /// Satellites whose third-signal phase bias is unsettled this epoch (band5_unsettled_response; set by the engine).
+    std::set<std::string> unsettled_third_;
+    /// The extra-wide lanes' runs for the settle test, keyed as the holds (ewl_decided_first only).
+    std::map<std::string, std::deque<PairRunSample>> ewl_runs_;
+    long long ewl_run_call_{ 0 };     ///< Calls of the extra-wide-lane step (ewl_decided_first only).
+    /// Run counters of the extra-wide lane decided first.
+    struct EwlFirstCounters {
+        long long calls{ 0 }, admitted{ 0 }, rows_held{ 0 };
+        long long refused_fit{ 0 }, refused_odds{ 0 }, refused_settle{ 0 }, refused_common{ 0 };
+        long long released_contradicted{ 0 }, released_absent{ 0 }, released_lost{ 0 }, released_unsettled{ 0 };
+    } ewl_counters_;
+    /// Run counters of the ratio test as odds (ratio_odds_form).
+    struct RatioOddsCounters {
+        long long tested{ 0 }, admitted_ratio_refuses{ 0 }, refused_ratio_admits{ 0 };
+    } ratio_odds_counters_;
     long long pair_run_call_{ 0 };   ///< Resolver calls that built a narrow-lane problem (nl_pair_settle_test only).
     ExtraSignalCounters extra_counters_;    ///< Run counters of the extra signals.
     /// Per pair "sat_i|sat_ref|sig_hi|sig_lo": the run of the phase's decisive integer (wl_branch_check only).
@@ -1766,6 +1882,23 @@ private:
     void pairRuns_(const std::vector<std::string>& keys, const std::vector<int>& dd_wl, const Eigen::VectorXd& y,
                    const Eigen::VectorXd& q, std::vector<double>& y0, std::vector<double>& q0,
                    std::vector<bool>& has_run);
+
+    /**
+     * @brief The extra-wide lanes decided first (@ref AmbiguityResolverConfig::ewl_decided_first): the release edges
+     *        of the held lanes, then one call of the lanes not yet held, held as pseudo-observations when admitted.
+     *
+     * @param pairs        The epoch's DD pairs.
+     * @param observations The epoch's observations (for the pair grouping and the epoch time).
+     * @param x            Filter state.
+     * @param P            Filter covariance.
+     * @param x_out        Written when the call is held: the state after the pseudo-observations.
+     * @param P_out        Written with @p x_out.
+     * @param release      Appended: satellites whose held lane the float contradicts.
+     * @return True when the state was written (@p x_out, @p P_out).
+     */
+    bool decideExtraWideLanesFirst_(const std::vector<DdPair>& pairs, const std::vector<PppObservation>& observations,
+                                    const Eigen::VectorXd& x, const Eigen::MatrixXd& P, Eigen::VectorXd& x_out,
+                                    Eigen::MatrixXd& P_out, std::vector<std::string>& release);
 
     /**
      * @brief The pair form's settle and common-fraction conditions on a call the fit admitted,

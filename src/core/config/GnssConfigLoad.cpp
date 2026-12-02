@@ -681,6 +681,17 @@ namespace GnssProcessor {
         // closed-loop harness, set here by a standalone consumer.
         ssr_drop_unrecorded_phase_bias_ = jval<bool>(json,
             "processing.ssr_drop_unrecorded_phase_bias", "ssr_drop_unrecorded_phase_bias", false);
+        ssr_unsettled_phase_out_ = jval<bool>(json,
+            "processing.ssr_unsettled_phase_out", "ssr_unsettled_phase_out", false);
+        if (ssr_unsettled_phase_out_)
+            log->info("SSR unsettled-phase rule ON: the phase of a signal whose bias is marked unsettled (signal_integer "
+                      "0) leaves the update, its code kept; it returns with a fresh ambiguity once settled");
+        ssr_drop_unrecorded_third_signal_ = jval<bool>(json,
+            "processing.ssr_drop_unrecorded_third_signal", "ssr_drop_unrecorded_third_signal", false);
+        if (ssr_drop_unrecorded_third_signal_)
+            log->info("SSR third-signal rule ON: a satellite's signal outside its constellation's primary bands "
+                      "(estimation.ambiguity_resolution.primary_bands) without a phase-bias record has its band's code "
+                      "and phase rows removed for the epoch; the satellite keeps its primary two bands");
         if (ssr_drop_unrecorded_phase_bias_)
             log->info("SSR unrecorded-satellite rule ON with phase biases: a satellite the stream "
                       "holds no clock record for, or no phase-bias record for one of the phase "
@@ -1298,6 +1309,13 @@ namespace GnssProcessor {
                                                 "ar_gate_alpha", 0.01);
         ar_log_search_spectrum_  = jval<bool>(json, "estimation.ambiguity_resolution.log_search_spectrum",
                                               "ar_log_search_spectrum", false);
+        ar_log_search_candidates_ = jval<bool>(json, "estimation.ambiguity_resolution.log_search_candidates",
+                                               "ar_log_search_candidates", false);
+        ar_ratio_odds_form_ = jval<bool>(json, "estimation.ambiguity_resolution.ratio_odds_form",
+                                         "ar_ratio_odds_form", false);
+        if (ar_ratio_odds_form_)
+            log->info("AR: the narrow-lane ratio test is read as odds: (s2 - s1) / 2 >= ln 1e6 in place of "
+                      "s2 / s1 >= ratio_threshold (ratio_odds_form)");
         if (!(ar_gate_alpha_ > 0.0 && ar_gate_alpha_ < 1.0)) {
             log->warn("AR: gate_alpha = {} is outside (0, 1); the default 0.01 is kept", ar_gate_alpha_);
             ar_gate_alpha_ = 0.01;
@@ -2224,12 +2242,41 @@ namespace GnssProcessor {
         loadArFixingGateForms_(json, log_manager);
         ar_extra_signals_ = jval<bool>(json, "estimation.ambiguity_resolution.extra_signals",
                                        "ar_extra_signals", false);
+        ar_third_signal_float_ = jval<bool>(json, "estimation.ambiguity_resolution.third_signal_float",
+                                            "ar_third_signal_float", false);
+        ar_ewl_decided_first_ = jval<bool>(json, "estimation.ambiguity_resolution.ewl_decided_first",
+                                           "ar_ewl_decided_first", false);
+        if (ar_ewl_decided_first_ && !ar_extra_signals_) {
+            log->warn("AR: ewl_decided_first is read only with extra_signals (off); the key is inert");
+            ar_ewl_decided_first_ = false;
+        }
+        if (ar_ewl_decided_first_)
+            log->info("AR: the extra-wide lane is decided before the wide lane (fit, odds ln 1e6, settle, common "
+                      "fraction) and held on its own (ewl_decided_first)");
+        ar_band5_unsettled_response_ = jval<bool>(json, "estimation.ambiguity_resolution.band5_unsettled_response",
+                                                  "ar_band5_unsettled_response", false);
+        ar_ewl_pivot_handover_ = jval<bool>(json, "estimation.ambiguity_resolution.ewl_pivot_handover",
+                                            "ar_ewl_pivot_handover", false);
+        if (ar_ewl_pivot_handover_ && !ar_ewl_decided_first_) {
+            log->warn("AR: ewl_pivot_handover is read only with ewl_decided_first (off); the key is inert");
+            ar_ewl_pivot_handover_ = false;
+        }
+        if (ar_ewl_pivot_handover_)
+            log->info("AR: one forced pivot handover to a satellite carrying the third carrier when its rows are first "
+                      "armed and the pivot carries none (ewl_pivot_handover)");
+        if (ar_band5_unsettled_response_)
+            log->info("AR: a satellite whose third-signal phase bias is unsettled (signal_integer 0) has its "
+                      "third-signal phase left out of the update (its code kept), no extra-wide-lane decision and "
+                      "its hold released (band5_unsettled_response)");
         receiver_code_bias_stand_in_ = jval<bool>(json, "estimation.receiver_code_bias_stand_in",
                                                   "receiver_code_bias_stand_in", false);
         if (receiver_code_bias_stand_in_)
             log->info("Receiver code bias: without a product clock-reference pair the constellation's primary bands "
                       "(estimation.ambiguity_resolution.primary_bands) stand as the reference; only a band outside "
                       "them gets its IFB column (receiver_code_bias_stand_in; read with estimate_ifb)");
+        if (ar_third_signal_float_)
+            log->info("AR: a satellite pair with signals beyond its two primary bands is decided on its primary pair, "
+                      "the other signals left float (third_signal_float)");
         if (ar_extra_signals_ && !ar_wl_from_float_) {
             log->warn("AR: estimation.ambiguity_resolution.extra_signals needs wl_from_float "
                       "(wl_from_float off); the key is inert and a satellite pair needs "

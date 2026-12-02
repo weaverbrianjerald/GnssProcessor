@@ -747,7 +747,9 @@ void passARawObservables(const PassAView& v) {
                 return l;
             };
         networkComputeRawObservables(modeled, present, n_sta_total, *qc.utils, qc.epoch,
-                                     qc.params.gap_reentry_per_signal,
+                                     // The per-signal list: the gap re-entry's per-signal tier and the
+                                     // three-carrier test read it.
+                                     qc.params.gap_reentry_per_signal || qc.params.three_carrier.armed(),
                                      // The tracker's band signal from the latch,
                                      // with the mismatch cell counted in both
                                      // knob states (which is why the counters sink is
@@ -972,9 +974,15 @@ void passACommonBandVerdict(const PassAView& v, CommonBandEpoch& common_band) {
     // (key order is id order, O1).
     const std::map<std::string, std::string> anchor_view =
         net::sigMap(ctx.entities.sat_signals, &net::SatSignalState::anchor_incumbent, '_');
+    SlipQcChannel& qc = v.qc;
     networkCommonBandVerdictEpoch(pa, config_, stations, present, i_lo,
                                   n_sta_total, se, traces, log,
-                                  &anchor_view, common_band);
+                                  &anchor_view, common_band,
+                                  // The three-carrier test's code-outlier rule: null while the test is off.
+                                  qc.params.three_carrier.armed() ? &qc.epoch.three_carrier : nullptr);
+    qc.counters.three_carrier.code_outliers += common_band.code_outliers;
+    for (const auto& [sig, n] : common_band.code_outlier_by_signal)
+        qc.counters.three_carrier.code_outlier_by_signal[sig] += n;
     {
         auto& C = ctx.counters;
         C.n_cb_verdicts          += common_band.verdicts;

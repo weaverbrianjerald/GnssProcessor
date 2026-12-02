@@ -5,7 +5,7 @@
 - **id:** HLA3
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Continuation of card [HLA2](HLA2-SIGN-RELEASE-GPS-ONLY.md) at the 60 KB bar. The sign release 2026-12-02: the contradicted-minutes grader corrected (a missing W statistic is "not judged", reported apart); the night's reference rows unchanged, item E1's day 147 240 contradicted plus 54 not judged instead of 293. To do (2026-12-02): a second witness for a hold whose only evidence is the run's later decision (not built). Later the same morning: evidence (ii) needs the later decision to stand itself, 30 minutes as a chord; MAJU00MHL G01 day 147 no longer counts (reference 208 becomes 30).
+- **summary:** Continuation of card [HLA2](HLA2-SIGN-RELEASE-GPS-ONLY.md) at the 60 KB bar. The sign release 2026-12-02: the contradicted-minutes grader corrected (a missing W statistic is "not judged", reported apart); the night's reference rows unchanged, item E1's day 147 240 contradicted plus 54 not judged instead of 293. To do (2026-12-02): a second witness for a hold whose only evidence is the run's later decision (not built). Later the same morning: evidence (ii) needs the later decision to stand itself, 30 minutes as a chord; MAJU00MHL G01 day 147 no longer counts (reference 208 becomes 30). Afternoon: the release's scale diagnosed from runs on disk (0 releases on the simulator, 50 on the five field days at 6 h, 289 at 24 h; the scale rests on the number of other links and assumes a normal tail where the cross-section's nu is about 4); tc5B's lost share comes from a re-host at 00:58:30, not from the bars (to do); a same-epoch cross-section test proposed with numbers from the replay, not armed.
   reaches only holds decided at a fraction of `network.ring_fix.sign_release_min_frac` or more. On the GPS-only
   lineage without the decision cap the contradicted GUAM00GUM G09 of 2026 day 146 is decided at 0.098 and the release
   at 0.10 no longer reaches it. By the author's word of 2026-12-01 a fraction constant is no candidate: limit 0.00
@@ -314,3 +314,100 @@ A later decision that does not stand is no witness. With the rule this case coun
 | Exactly 30 minutes | stands |
 
 The tool before the change is kept as `out/contra_before_stands.py`.
+
+## 2026-12-02 (afternoon): diagnosis of the release's scale from runs on disk, and a proposal (no arm)
+
+Order: the managing session's task 2 of 13:40, after card L5T's arm `_rap_tc5B_n146_2` lost 21 points of held share in
+its second hour against `_rap_gl5w_n146_2` with two sign releases on correct holds (HOLB00CAN G32 at 175,860 s, URUM00CHN
+G19 at 176,880 s). No new run. Tools in `D:/GnssProcessorSupport/gates/sign_release/` (`sr_replay.py`, `tdist.py`,
+`bar_cost.py`, `pair_cost.py`); outputs in its `out/`.
+
+**1. The replay.** `sr_replay.py` forms b = (r1 - g r2) / (1 + g^2) per held GPS L1C/L2W link-epoch from
+`network_pf_rows.csv` and the held set of `network_ring_fix.csv`, then the armed statistic as `ringFixSignStep` forms
+it. It reproduces every sign_open event of the eight runs with the key on, at the same epoch and on the same link (12,
+8, 9, 9, 13 on days 143 to 147; 0 on the simulator; 6 and 5 on tc5B and gl5w), so the counts and the proposal below are
+read on the statistic the engine computes.
+
+**2. The count in the lineage's reference networks.**
+
+| Bed | Sign releases | Simulator: released holds right against truth | Decided again on the released integers / on others / not yet | Held link-epochs lost to the release (of all held) | Barred refusals |
+|---|---|---|---|---|---|
+| Simulator 6 h `_rap_usd_s_6` | 0 | none (216,000 held link-epochs right, 0 wrong) | | 0 | 0 |
+| Simulator 24 h `_rap_wd_s_24` | 0 | none (981,862 right, 0 wrong) | | 0 | 0 |
+| Field 6 h `_rap_sfc_n143..n147_6` | 12, 8, 9, 9, 12 (and 1 physical on day 147) | | 28 / 2 / 20 | 4,762 (0.48 % of 997,390) | 2,773 |
+| Field 24 h `_rap_wd_n143..n147_24` | 59, 51, 67, 52, 60 (and 11 physical) | | 147 / 65 / 74 | 33,070 | 15,216 |
+
+The 51 field episodes of 6 h: |mean| 0.61 to 4.19 mm (median 0.94), scale 0.089 to 0.321 mm (median 0.148), |z| 5.06
+to 15.07 (median 6.23), n_scale 16 to 265 (median 143), elevation 20 to 86 degrees. URUM00CHN carries 15 of the 51 and
+MAJU00MHL 9. Seven trip at an age of 2,010 s, the first epoch at which the rule can trip (48 rows, then 20 epochs). A
+released link is held again a median 64 minutes after its release (the 60-minute bar plus 4); 20 of the 50 are not held
+again within the 6 h. The 28 decided again on the same integers are, by the release's own rule, releases of a right
+hold.
+
+**3. What the scale is, and why it is not one.** The armed scale is 1.4826 times the median |30-minute mean| over the
+other held links of the same elevation band in the trailing hour; n_scale counts those links (HOLB00CAN's 5 are five
+other links of the 50 to 90 degree band at that epoch, not five values of HOLB's own link). It is meant to be the
+standard deviation of a right hold's 30-minute mean, so that |z| > 5 has a normal tail of 6e-7. It is not, for three
+measured reasons:
+- The entries are 30-minute means written every epoch: each link puts about 120 overlapping, nearly equal values into
+  the hour, so the median rests on the number of links, not on the number of entries (5 for HOLB). The time
+  correlation of b itself is measured: lag-1 autocorrelation 0.34 (field, day 146) and 0.65 (simulator), and a
+  60-row mean holds about 16 (field) and 15 (simulator) independent values, not 60.
+- The tail is not normal. Standardized against the same epoch's cross-section of held links, the 30-minute means
+  follow Student's t with nu (the 95 % point of |v| over its median, pooled over 10 epochs, floored at 3) of median
+  3.8 to 4.7 on the five field days and 8.9 on the simulator. The two-sided 1e-4 point is then 16.5 to 22.6 MAD on
+  the field and 9.4 MAD on the simulator; |z| = 5 sits at about 7.4 MAD.
+- The level is not centred: |mean| keeps a level shared by a station's links (URUM00CHN's high-elevation links, about
+  +0.7 mm on every day) in both the statistic and its scale.
+
+**4. The tc5B pair: the 21 points do not come from the two bars.** `pair_cost.py`: hour 2 holds 23,180 against 31,631
+link-epochs (57.9 against 78.9 %), spread over 48 of the 55 stations (largest POVE00BRA -598, NYA200NOR -447); HOLB00CAN and
+URUM00CHN are not among the largest. Link by link, the float n_if of the two runs agree to 0.1 cycle on all but 16 to 47
+links until 00:58:00 (second 3480 of the run); at 00:58:30 about 110 links (28 to 30 satellites, every station, by
+station +0.32 to +0.42 or -0.33 to -0.43 cycle) move apart and stay apart to the end, and the gate's "fraction"
+refusals of tc5B stay at about 1,030 per 5 minutes while gl5w's fall to 80. Both runs re-host the root at that epoch
+(RINGFIX to_tree G29 STHL00GBR, POVE00BRA to STHL00GBR, with the L5X family's rehost, cut release and declared keys),
+with identical events, but in trees that differ (the kept edge G01 NYA200NOR at depth 4 in tc5B and 6 in gl5w at
+00:57:30; HOLB00CAN G32 was released at 00:51:30). The share is lost at a re-host that leaves floats a non-integer
+distance from the held frame, in a tree the first release had changed; URUM00CHN's release at 01:08:00 comes after it.
+A re-host must move floats by integers only, so this is a defect of its own in the chain's re-host with the three-band
+families, to be diagnosed apart (to do, below); the bars' own cost in this pair is the two links' epochs.
+
+**5. Proposal (no arm before the managing session reads it).** The test in the author's form, as card PSF's held-link
+monitor builds it (network/qc/CrossSectionTest, unarmed):
+- **Statistic:** the same 30-minute mean of b within the hold (48 rows or more), standardized against the other held
+  links' means at the same epoch: v = (m - median) / MAD over the links of its elevation band, every band together
+  when the band holds fewer than 20.
+- **Null distribution:** Student's t with nu from the same cross-section (the pooled |v| of the last 10 epochs, 95 %
+  point over median), floored at 3.
+- **Level:** two-sided 1e-4 per link-epoch; a trip at k consecutive epochs, k the smallest run with a per-hold false
+  release 1 - exp(-H p (1 - q) q^(k-1)) of at most 1e-3 on the worst bed. Worst bed the simulator (p 4.3e-4, q 0.85,
+  H 237 epochs): k = 20 gives 7.3e-4 (day 143, the worst field day: 7.9e-4).
+- **Scale:** from the same epoch's other held links, by construction; no trailing-hour pool.
+
+Replay (the variant with the station term only for a station named by its own test, card PSF's second round, gives the
+same trips at k = 20 and is not needed; taking every station's median off removes every false trip and also the weak
+plant, so it is not proposed):
+
+| Bed | Armed release | Proposal, k = 20 | Proposal, k = 10 |
+|---|---|---|---|
+| Field 6 h, five days (4,769 holds) | 51 episodes | 1 (COCO00AUS G17 day 143, mean 2.34 mm) | 3 |
+| Simulator 6 h (913 holds, all right) | 0 | 1 (S26000SIM G28, right, mean 2.03 mm) | 2 |
+| tc5B / gl5w day 146, 2 h | 6 / 5 | 0 / 0 | 1 / 0 |
+| Weak plant pwD (S48000SIM G15 one cycle up at 01:36, key off, `_rap_gsr_pwD_off_s_6`) | 02:09 (33 min) | 02:11 (35 min) | 02:06 (30 min) |
+| GUAM00GUM G09 day 146, the control's wrong hold (`_rap_gsr_e_ctl_n146_6`) | 01:39 | 02:42 | 02:03:30 |
+
+**What catches a truly wrong hold then.** Seven of the eight one-cycle plants of the plant series (plw, ple, pwA, pwB,
+pwC, pwE, pwF) are released within 2.0 minutes by the residual monitor (fixed 30 mm for 4 epochs; card PSF's tiers when
+armed), before any 30-minute mean exists. The weak kind, where the network absorbs most of the cycle (pwD; GUAM00GUM
+G09), leaves 1.7 to 4.9 mm on the 30-minute mean; the proposal catches both, GUAM00GUM G09 an hour later than the armed
+release. The simulator's right holds reach the same size (2.0 to 2.7 mm on S26000SIM G28 and S30000SIM G30), so on this
+statistic a per-hold false-release rate under about 1e-3 and a fast catch of the weak kind exclude each other: the size
+does not separate them. What separates them in the two known cases is persistence and spread (pwD's error moves on to
+S45000SIM G18 and G23, both wrong against truth and both tripped by the proposal), and a second witness (the to-do of
+this card's morning entry).
+
+**To do:**
+- the re-host of section 4 (floats moved about 0.35 cycle off the held frame at 00:58:30 in tc5B), its own diagnosis;
+- the proposal, if the managing session takes it: a build in network/qc/CrossSectionTest with k from the replay, its
+  unit cases, and the two-bed reading against the armed release.

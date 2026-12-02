@@ -95,6 +95,16 @@ TEST(PairConditions, TheSmallCallRuleLeavesLargerCallsToTheCommonTest) {
     EXPECT_EQ(t.n, 5);
 }
 
+TEST(PairConditions, TheRatioReadAsOddsHasALevelTheRatioLacks) {
+    // Ratio 15 with small norms: s1 = 1, s2 = 15 gives log-odds 7, under ln 1e6 (13.8): refused as odds.
+    EXPECT_NEAR(searchLogOdds(1.0, 15.0), 7.0, 1e-12);
+    EXPECT_LT(searchLogOdds(1.0, 15.0), kPairSmallCallMinLogOdds);
+    // Ratio 3 with large norms: s1 = 20, s2 = 60 gives log-odds 20: admitted as odds, refused by a ratio of 5.
+    EXPECT_GT(searchLogOdds(20.0, 60.0), kPairSmallCallMinLogOdds);
+    EXPECT_LT(60.0 / 20.0, 5.0);
+    EXPECT_EQ(searchLogOdds(std::numeric_limits<double>::infinity(), 1.0), -std::numeric_limits<double>::infinity());
+}
+
 TEST(PairConditions, FewerThanThreeNewArcsAreNotTestedForACommonPart) {
     // Two new arcs and two held ones: no test.
     const PairCommonTest t = testPairsCommonFraction({ 0.2, 0.2, 0.0, 0.0 }, { 0.07, 0.07, 0.001, 0.001 }, 0.01);

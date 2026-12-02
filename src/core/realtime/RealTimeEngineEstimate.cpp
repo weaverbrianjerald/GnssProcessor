@@ -16,6 +16,7 @@
 #include "app/EpochUpdateSupport.hpp"
 #include "math/TimeUtils.hpp"
 #include "products/SsrCorrectionStore.hpp"
+#include "realtime/ThirdSignal.hpp"           // unsettledThirdSignalSatellites
 #include "common/Constants.hpp"         // SPEED_OF_LIGHT
 #include "common/PppUtils.hpp"          // carrier wavelengths
 #include "filter/StateKeySchema.hpp"    // makeAmbiguityKey
@@ -38,6 +39,24 @@ void RealTimeEngine::runMeasurementUpdate(RtEpochContext& ctx) {
     const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
     EpochMeasurement& meas_update = ctx.meas_update;
     bool& update_applied = ctx.update_applied;
+
+    // One forced handover to a pivot carrying the third carrier (ewl_pivot_handover), once per constellation.
+    if (config_.getArEwlPivotHandover()) {
+        auto& pivots = meas_model_->getPivotManager();
+        for (const auto& [cons, pivot] : pivots.getPivotSatellites()) {
+            if (ewl_pivot_requested_.count(cons)) continue;
+            const auto carriers = thirdSignalCarriers(modeled_obs, cons, config_.getArPrimaryBands());
+            if (carriers.empty() || carriers.count(pivot)) continue;
+            std::set<std::string> exclude;
+            for (const auto& obs : modeled_obs)
+                if (systemName(obs.system) == cons && !carriers.count(obs.satellite)) exclude.insert(obs.satellite);
+            pivots.requestForcedHandover(cons, "pivot without the third carrier (ewl_pivot_handover)", exclude);
+            ewl_pivot_requested_.insert(cons);
+            log_manager_.getLogger("rt_engine")->info(
+                "{}EWL pivot handover: {} pivot {} carries no third carrier; one forced handover requested ({} "
+                "candidates carry it)", epoch_prefix, cons, pivot, carriers.size());
+        }
+    }
 
     // The pass budget and the forced-pivot-handover forwarding are shared with
     // the post-processing driver via EpochUpdateSupport, so the two paths
@@ -446,9 +465,24 @@ void RealTimeEngine::resolveAmbiguities(RtEpochContext& ctx) {
             for (const auto& [k, q] : mw_slip_detector_->getResolvedWlQuality())
                 wl_quality[k] = WlArcQuality{ q.sigma_mean_cycles, q.count, q.exact };
         }
+        if (config_.getArBand5UnsettledResponse()) {
+            // The satellites whose third-signal phase bias the product marks unsettled (signal_integer 0).
+            const SsrCorrectionStore& ssr = ssrStore();
+            ambiguity_resolver_->setUnsettledThirdSignal(unsettledThirdSignalSatellites(
+                modeled_obs, config_.getArPrimaryBands(),
+                [&ssr](const std::string& sat, const std::string& code) -> std::optional<bool> {
+                    const auto pb = ssr.getPhaseBias(sat, code);
+                    if (!pb) return std::nullopt;
+                    return pb->signal_integer;
+                }));
+        }
         auto ar_result = ambiguity_resolver_->resolve(*state_manager_, modeled_obs, wl_ambs, wl_fracs, wl_quality);
         last_ar_ran_ = true;
         last_ar_result_ = ar_result;   // recorded even when not accepted (carries num_candidates)
+        if (ar_result.state_written && !ar_result.success) {   // ewl_decided_first: the held extra-wide lanes alone
+            state_manager_->setStateVector(ar_result.fixed_state);
+            state_manager_->setCovariance(ar_result.fixed_covariance);
+        }
         if (ar_result.success) {
             state_manager_->setStateVector(ar_result.fixed_state);
             state_manager_->setCovariance(ar_result.fixed_covariance);
@@ -498,6 +532,26 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
     if (ambiguity_resolver_->pairConditionsActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   ambiguity_resolver_->pairConditionsRunEndLine());
+    if (ambiguity_resolver_->ratioOddsActive())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, ambiguity_resolver_->ratioOddsRunEndLine());
+    if (ambiguity_resolver_->ewlFirstActive())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, ambiguity_resolver_->ewlFirstRunEndLine());
+    if (config_.getArThirdSignalFloat() && !config_.getArExtraSignals())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, ambiguity_resolver_->extraSignalsRunEndLine());
+    if (config_.getArBand5UnsettledResponse())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info(
+            "[{}] Unsettled third-signal phase: left out on {} satellite-epochs; {} entries, {} returns "
+            "(band5_unsettled_response)", tag, band5_unsettled_sat_epochs_, band5_unsettled_entered_,
+            band5_unsettled_left_);
+    if (config_.ssrUnsettledPhaseOut())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info(
+            "[{}] Unsettled-phase rule: {} phase rows left out; {} signals left, {} returned "
+            "(processing.ssr_unsettled_phase_out)", tag, unsettled_phase_rows_, unsettled_phase_entered_,
+            unsettled_phase_left_);
+    if (config_.ssrDropUnrecordedThirdSignal())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info(
+            "[{}] Third-signal rule: {} observables removed for a missing phase-bias record, on {} satellite-epochs "
+            "(processing.ssr_drop_unrecorded_third_signal)", tag, third_signal_removed_, third_signal_sat_epochs_);
 }
 
 /**

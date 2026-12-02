@@ -440,6 +440,27 @@ void networkSplitStation(const GnssConfig& config_, NetStation& st, const Networ
         }
         st.si_rows_demoted += n_dem;
     }
+    // --- Three-carrier hold (network/slip/ThreeCarrier.hpp) -----------
+    // A phase row the three-carrier test holds folds with a sigma of at least the L5 phase step it flagged: the
+    // weight is the smaller of its own and 1 / sigma_hold^2, so the row is effectively out of this epoch's update
+    // while its column (and the carried ambiguity) stays.  Same thread-safety contract as `phase_sigma_scale`:
+    // rebuilt serially in PASS A, only read (find) here.  Off byte-identity: the map is never populated while the
+    // test is off, so `w` keeps the exact cwiseInverse result.
+    if (!st.tc_hold_phase_sigma_m.empty()) {
+        const Eigen::Index mr = std::min<Eigen::Index>(
+            m, static_cast<Eigen::Index>(rows.signal_types.size()));
+        long long n_held = 0;
+        for (Eigen::Index r = 0; r < mr; ++r) {
+            const std::string& sig = rows.signal_types[static_cast<std::size_t>(r)];
+            if (obsTypeOf(sig) != ObsType::Phase) continue;
+            if (r >= static_cast<Eigen::Index>(rows.satellite_ids.size())) break;
+            const auto hs = st.tc_hold_phase_sigma_m.find(rows.satellite_ids[static_cast<std::size_t>(r)] + "_" + sig);
+            if (hs == st.tc_hold_phase_sigma_m.end() || !(hs->second > 0.0)) continue;
+            w(r) = std::min(w(r), 1.0 / (hs->second * hs->second));
+            ++n_held;
+        }
+        st.tc_rows_held += n_held;
+    }
     // --- Gross line-of-sight code deweight ---------------------------
     // The code counterpart of the block
     // above, and the one actuator in this producer that can bound a gross code

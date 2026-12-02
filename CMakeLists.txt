@@ -224,6 +224,7 @@ add_library(gnss_core STATIC
 	src/core/network/slip/SlipOracle.cpp
 	src/core/network/slip/CommonBandScope.cpp
 	src/core/network/slip/GfArcJump.cpp
+	src/core/network/slip/ThreeCarrier.cpp
 	src/core/network/slip/PassASlipScan.cpp
 	src/core/network/slip/PassASlipDrains.cpp
     src/core/aiding/AidingSourceRegistry.cpp
@@ -272,6 +273,7 @@ add_library(gnss_core STATIC
     src/core/realtime/InnovationScreen.cpp
     src/core/realtime/UnrecordedSatGate.cpp
     src/core/realtime/CodeBiasGap.cpp
+    src/core/realtime/ThirdSignal.cpp
     src/core/realtime/RealTimeEngineCodeBiasGap.cpp
     src/core/realtime/RealTimeEngineScreen.cpp
     src/core/realtime/RealTimeEngineArObserve.cpp
@@ -806,7 +808,9 @@ add_executable(gnss_tests
     tests/test_ar_float_widelane.cpp
     tests/test_ar_wl_branch.cpp
     tests/test_fixing_gate_forms.cpp
+    tests/test_third_signal.cpp
     tests/test_receiver_bias_stand_in.cpp
+    tests/test_ewl_first.cpp
     tests/test_pair_conditions.cpp
     tests/test_innovation_identification.cpp
     tests/test_ar_wl_branch_reasons.cpp
@@ -1006,6 +1010,7 @@ add_executable(gnss_tests
     tests/network/test_network_gf_arc_jump_witness.cpp
     tests/network/test_network_gf_arc_jump_joint.cpp
     tests/network/test_network_gf_arc_jump_hybrid.cpp
+    tests/network/test_network_three_carrier.cpp
     tests/network/test_network_postfit_slip.cpp
     tests/network/test_ring_fix_postfit_monitor.cpp
     tests/network/test_cross_section_test.cpp

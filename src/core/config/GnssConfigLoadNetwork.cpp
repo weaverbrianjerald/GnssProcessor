@@ -830,6 +830,14 @@ namespace GnssProcessor {
                           "floor and the multiplier are not read (card GFI2).  SOLVE-AFFECTING.",
                           sq.gf_arc_jump_hybrid_m, sq.gf_arc_jump_hybrid_m, sq.gf_arc_jump_hybrid_m);
         }
+        // The three-carrier test (include/network/slip/ThreeCarrier.hpp): its armed line.
+        if (network_config_.slip_qc.three_carrier_m > 0)
+            log->warn("Network (three-carrier): ARMED, m {}: on GPS arcs with code and phase on bands 1, 2 and 5, the "
+                      "step of IF(L1,L2) - IF(L1,L5) is tested at alpha 1e-3 in the arc's own variance over its last {} "
+                      "unflagged values and, before it holds them, in the station's same-epoch cross-section; a flag "
+                      "or an L1/L2 detector's flag refloats the bands of the identification table (card L5T).  "
+                      "SOLVE-AFFECTING.", network_config_.slip_qc.three_carrier_m,
+                      network_config_.slip_qc.three_carrier_m);
         // Interlocks for the sim-only oracle slip response
         // (include/network/slip/SlipOracle.hpp), placed here for the same load-order
         // reason as the blocks above: carry_invariant and phase_leveling are both
@@ -6781,6 +6789,12 @@ namespace GnssProcessor {
                           "without network.cycle_slip.gf_arc_jump; set to 0.", sq.gf_arc_jump_hybrid_m);
                 sq.gf_arc_jump_hybrid_m = 0;
             }
+            sq.three_carrier_m =
+                jval<int>(json, "network.cycle_slip.three_carrier_m",
+                          "network_cycle_slip_three_carrier_m", 0);
+            if (sq.three_carrier_m < 0 || sq.three_carrier_m > 1000)
+                throw std::runtime_error("network.cycle_slip.three_carrier_m must be in [0, 1000] "
+                                         "(0: the three-carrier test off).");
             // IF-TD post-flag re-seed: keep a flagged satellite's gradient so
             // the epoch after the flag has a double difference.  Changes the solve only
             // through what that evaluation flags; default off.  network_cycle_slip_if_phase_td_

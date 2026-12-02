@@ -17,6 +17,7 @@
 #include "math/TimeUtils.hpp"
 #include "math/WlsEstimator.hpp"
 #include "products/SsrCorrectionStore.hpp"   // getOrbitClock, getPhaseBias (the unrecorded-satellite rule)
+#include "realtime/ThirdSignal.hpp"
 #include <fmt/format.h>
 #include <algorithm>
 #include <cmath>
@@ -90,6 +91,103 @@ void RealTimeEngine::dropBroadcastGrade(RtEpochContext& ctx) {
  * lastEpochWithoutCorrectedSolution() tells the closed-loop harnesses to mark the epoch.
  */
 void RealTimeEngine::dropUnrecorded(RtEpochContext& ctx) {
+    // The third-signal rule first: a third carrier without its phase-bias record leaves its satellite on the
+    // primary two bands, so the satellite rule below never leaves a satellite out for it.
+    if (config_.ssrDropUnrecordedThirdSignal()) {
+        const SsrCorrectionStore& tstore = ssrStore();
+        const bool   tgate = config_.enableSsrBiasMaxAge();
+        const double tmax  = config_.getSsrBiasMaxAge() * config_.getSsrBiasStaleHoldFactor();
+        const auto&  primary = config_.getArPrimaryBands();
+        for (auto& obs : ctx.modeled_obs) {
+            std::set<char> lacking;
+            for (const auto& kv : obs.modeled) {
+                const std::string& code = kv.first;
+                if (obsTypeOf(code) != ObsType::Phase || isIonoFreePairLabel(code)) continue;
+                if (!isThirdSignal(code, systemName(obs.system), primary)) continue;
+                const bool has = tgate ? tstore.getPhaseBias(obs.satellite, code, obs.time, tmax).has_value()
+                                       : tstore.getPhaseBias(obs.satellite, code).has_value();
+                if (!has) lacking.insert(code[1]);
+            }
+            if (lacking.empty()) continue;
+            ++third_signal_sat_epochs_;
+            for (const char band : lacking) third_signal_removed_ += eraseBandObservables(obs, band);
+        }
+    }
+    // An unsettled third-signal phase bias (signal_integer 0): its phase leaves the update, its code stays; an event at
+    // both edges (the satellite enters the set, and leaves it to re-enter with a fresh ambiguity).
+    if (config_.getArBand5UnsettledResponse()) {
+        const SsrCorrectionStore& ustore = ssrStore();
+        const auto unsettled = unsettledThirdSignalSatellites(
+            ctx.modeled_obs, config_.getArPrimaryBands(),
+            [&ustore](const std::string& sat, const std::string& code) -> std::optional<bool> {
+                const auto pb = ustore.getPhaseBias(sat, code);
+                if (!pb) return std::nullopt;
+                return pb->signal_integer;
+            });
+        auto ulog = log_manager_.getLogger("rt_engine");
+        std::set<std::string> carriers_now;   // satellites with a third-signal phase this epoch (before the removal)
+        for (const auto& obs : ctx.modeled_obs)
+            for (const auto& kv : obs.modeled)
+                if (kv.first.size() >= 2 && kv.first[0] == 'L' && !isIonoFreePairLabel(kv.first)
+                    && isThirdSignal(kv.first, systemName(obs.system), config_.getArPrimaryBands()))
+                    carriers_now.insert(obs.satellite);
+        for (auto& obs : ctx.modeled_obs) {
+            if (!unsettled.count(obs.satellite)) continue;
+            std::vector<std::string> codes;
+            for (const auto& kv : obs.modeled)
+                if (kv.first.size() >= 2 && kv.first[0] == 'L' && !isIonoFreePairLabel(kv.first)
+                    && isThirdSignal(kv.first, systemName(obs.system), config_.getArPrimaryBands()))
+                    codes.push_back(kv.first);
+            for (const auto& c : codes) eraseObservable(obs, c);
+            ++band5_unsettled_sat_epochs_;
+        }
+        for (const auto& s : unsettled)
+            if (!band5_unsettled_prev_.count(s)) {
+                ++band5_unsettled_entered_;
+                ulog->info("{}Third-signal phase of {} left out: its phase bias is unsettled (band5_unsettled_response)",
+                           ctx.epoch_prefix, s);
+            }
+        for (const auto& s : band5_unsettled_prev_)
+            if (!unsettled.count(s) && carriers_now.count(s)) {   // settled, not set or lost
+                ++band5_unsettled_left_;
+                ulog->info("{}Third-signal phase of {} re-enters with a fresh ambiguity: its phase bias is settled",
+                           ctx.epoch_prefix, s);
+            }
+        band5_unsettled_prev_ = unsettled;
+    }
+    // An unsettled phase bias on any band: the phase leaves the update, its code stays (ssr_unsettled_phase_out).
+    if (config_.ssrUnsettledPhaseOut()) {
+        const SsrCorrectionStore& pstore = ssrStore();
+        const auto keys = unsettledPhaseSignals(
+            ctx.modeled_obs, [&pstore](const std::string& sat, const std::string& code) -> std::optional<bool> {
+                const auto pb = pstore.getPhaseBias(sat, code);
+                if (!pb) return std::nullopt;
+                return pb->signal_integer;
+            });
+        std::set<std::string> present;   // every raw phase signal this epoch, before the removal
+        for (const auto& obs : ctx.modeled_obs)
+            for (const auto& kv : obs.modeled)
+                if (kv.first.size() >= 2 && kv.first[0] == 'L' && !isIonoFreePairLabel(kv.first))
+                    present.insert(obs.satellite + "|" + kv.first);
+        for (auto& obs : ctx.modeled_obs) {
+            std::vector<std::string> codes;
+            for (const auto& kv : obs.modeled)
+                if (keys.count(obs.satellite + "|" + kv.first)) codes.push_back(kv.first);
+            for (const auto& c : codes) unsettled_phase_rows_ += eraseObservable(obs, c) ? 1 : 0;
+        }
+        auto plog = log_manager_.getLogger("rt_engine");
+        for (const auto& k : keys)
+            if (!unsettled_phase_prev_.count(k)) {
+                ++unsettled_phase_entered_;
+                plog->debug("{}Phase {} left out: its bias is unsettled (ssr_unsettled_phase_out)", ctx.epoch_prefix, k);
+            }
+        for (const auto& k : unsettled_phase_prev_)
+            if (!keys.count(k) && present.count(k)) {
+                ++unsettled_phase_left_;
+                plog->debug("{}Phase {} returns with a fresh ambiguity: its bias is settled", ctx.epoch_prefix, k);
+            }
+        unsettled_phase_prev_ = keys;
+    }
     const bool phase_rule = config_.ssrDropUnrecordedPhaseBias();
     if (!config_.ssrDropUnrecorded() && !phase_rule) return;
     auto log = log_manager_.getLogger("rt_engine");

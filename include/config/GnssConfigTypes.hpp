@@ -906,6 +906,16 @@ namespace GnssProcessor {
         /// the network's pool); the bar @ref gf_arc_jump_joint_bar, the floor and the multiplier are not
         /// read.  In [0, 1000]; read only with @ref gf_arc_jump.
         int gf_arc_jump_hybrid_m{ 0 };
+        /// The three-carrier slip test (@c network.cycle_slip.three_carrier_m; card L5T,
+        /// network/slip/ThreeCarrier.hpp).  0 (the default): off, byte-identical.  m > 0: on GPS arcs with code and
+        /// phase on bands 1, 2 and 5, the one-epoch step of IF(L1,L2) - IF(L1,L5) (free of geometry and of the
+        /// first-order ionosphere) is tested at alpha 1e-3 against the station's leave-one-out centre, in the arc's
+        /// own variance over its last m unflagged values (Student t, m degrees of freedom) and, before it holds them,
+        /// in the station's same-epoch cross-section (Student t fitted on the network's pool).  Its response refloats
+        /// the bands the identification table names (L5 alone, or L1, L2 and L5).  m = 4 is the value derived on 2026
+        /// day 144 (the smallest m detecting a one-cycle L1 slip at power 0.8 with the spike rate at alpha).
+        /// In [0, 1000].
+        int three_carrier_m{ 0 };
 
         // --- IF-TD post-flag re-seed ------------------------------
         /**
