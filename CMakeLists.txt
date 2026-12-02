@@ -224,6 +224,7 @@ add_library(gnss_core STATIC
 	src/core/network/slip/SlipOracle.cpp
 	src/core/network/slip/CommonBandScope.cpp
 	src/core/network/slip/GfArcJump.cpp
+	src/core/network/slip/ThreeCarrier.cpp
 	src/core/network/slip/PassASlipScan.cpp
 	src/core/network/slip/PassASlipDrains.cpp
     src/core/aiding/AidingSourceRegistry.cpp
@@ -415,6 +416,7 @@ add_library(gnss_core STATIC
     src/core/network/slip/OraclePin.cpp
     src/core/network/slip/OraclePinSetup.cpp
     src/core/network/carry/Coupling.cpp
+    src/core/network/carry/PhaseBiasQClass.cpp
     src/core/network/carry/CouplingExact.cpp
     src/core/network/carry/ClockClone.cpp
     src/core/network/carry/SharedHistory.cpp
@@ -994,6 +996,9 @@ add_executable(gnss_tests
     tests/network/test_phase_family_codes.cpp
     tests/network/test_rx_extra_band_delay_q.cpp
     tests/network/test_rx_gf_datum.cpp
+    tests/network/test_rx_code_bias_stand_in_network.cpp
+    tests/network/test_phase_bias_q_class.cpp
+    tests/network/test_ring_fix_window_family.cpp
     tests/network/test_chain_forest_lead.cpp
     tests/test_warm_resume_require.cpp
     tests/test_anchor_slip_handover.cpp
@@ -1006,6 +1011,7 @@ add_executable(gnss_tests
     tests/network/test_network_gf_arc_jump_witness.cpp
     tests/network/test_network_gf_arc_jump_joint.cpp
     tests/network/test_network_gf_arc_jump_hybrid.cpp
+    tests/network/test_network_three_carrier.cpp
     tests/network/test_network_postfit_slip.cpp
     tests/network/test_ring_fix_postfit_monitor.cpp
     tests/network/test_cross_section_test.cpp

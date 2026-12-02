@@ -10,6 +10,7 @@
 #include "common/GnssIdentity.hpp"   // letterOfSat
 #include "network/solve/ClockAnchor.hpp"
 #include "network/carry/PivotFrameQ.hpp"
+#include "network/carry/PhaseBiasQClass.hpp"   // networkPhaseBiasQ
 #include "math/TimeUtils.hpp"
 
 #include <algorithm>
@@ -64,7 +65,12 @@ CarryFoldDecision carryFoldDecide(const NetworkRunContext& ctx, const NetworkEst
         d.disposition = CarryDisposition::OnOscillator;
         return d;
     }
-    const double q = ctx.params.q(cp.kind);   // the registry
+    // The registry's rate; a phase-bias column of an armed (block, band) class takes the class's
+    // (network/carry/PhaseBiasQClass.hpp; no class: the registry's, byte-identical).
+    const double q = cp.kind == SharedParamKind::PhaseBias
+                         ? networkPhaseBiasQ(k.pb_q_classes, ctx.entities.sats, cp.sat, cp.signal,
+                                             ctx.params.q(cp.kind))
+                         : ctx.params.q(cp.kind);   // the registry
     const double readmit_h = k.readmit_seed_horizon_s;
     double seed_gap = 0.0;
     if (cp.t_park_s > 0.0) {

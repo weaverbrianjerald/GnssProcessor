@@ -370,8 +370,23 @@ const FingerprintToken kFingerprintTokens[] = {
     // fingerprint.
     {"network.estimate_rx_extra_band_code_delay", [](Scope s) { return s.ctx.param_inventory.rx_ifb.estimated_by_knob; },
      [](Scope) { return Tokens{"rxifbest:1"}; }},
+    // The receiver code-bias reference standing without a product pair: without a bias file it is what makes the
+    // receiver extra-band columns exist, so a snapshot written without it carries a different state set.  Appended
+    // only when armed together with the effective extra-band delay (on dual it changes nothing).
+    {"estimation.receiver_code_bias_stand_in",
+     [](Scope s) { return s.config.getReceiverCodeBiasStandIn() && s.ctx.param_inventory.rx_ifb.estimated_by_knob; },
+     [](Scope) { return Tokens{"rxcbsi:1"}; }},
     {"process_noise.sat_clock_q", always, [](Scope s) { return Tokens{val(s.k.q_clock)}; }},
     {"process_noise.sat_phase_bias_q", always, [](Scope s) { return Tokens{val(s.k.q_pb)}; }},
+    // The phase-bias process-noise classes by (block, band): a column of a class carried a different rate, so a
+    // snapshot written without them (or with others) does not resume.  Appended only when non-empty.
+    {"network.sat_phase_bias_q_classes", [](Scope s) { return !s.k.pb_q_classes.empty(); },
+     [](Scope s) {
+         Tokens t;
+         for (const NetworkPbQClass& c : s.k.pb_q_classes)
+             t.push_back(fmt::format("pbq:{}:{}:{}:{}", c.system, c.block, c.band, val(c.q_m2ps)));
+         return t;
+     }},
     {"process_noise.sat_code_bias_q", always, [](Scope s) { return Tokens{val(s.k.q_cb)}; }},
     {"warmup_ura_floor_m", always, [](Scope s) { return Tokens{val(s.nc.warmup_ura_floor_m)}; }},
     {"warmup_epochs", always, [](Scope s) { return Tokens{val(s.nc.warmup_epochs)}; }},

@@ -232,6 +232,11 @@ struct CouplingRowBuilder {
     /// (the time-update route, a stale generation) marginalizes them into its variance.  Null =
     /// off (byte-identical).
     const SharedHistoryState*                shx{nullptr};
+    /// network.sat_phase_bias_q_classes: the armed phase-bias classes and the satellite table their blocks
+    /// are read from (network/carry/PhaseBiasQClass.hpp).  Null = off: every phase-bias term takes @c q_pb
+    /// (byte-identical).
+    const std::vector<NetworkPbQClass>*      pb_q_classes{nullptr};
+    const net::SatTable*                     pb_q_sats{nullptr};   ///< The satellite table of @c pb_q_classes.
 
     /// @brief Whether a coupling term takes the departed route because its satellite was re-admitted recently.
     /// @param cs The carried coupling term (a SH term or one with no satellite is never diverted).

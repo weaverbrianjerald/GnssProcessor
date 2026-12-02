@@ -71,6 +71,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <set>
+#include <tuple>
 #include <spdlog/spdlog.h>
 #include <stdexcept>
 
@@ -837,6 +838,14 @@ namespace GnssProcessor {
                           "floor and the multiplier are not read (card GFI2).  SOLVE-AFFECTING.",
                           sq.gf_arc_jump_hybrid_m, sq.gf_arc_jump_hybrid_m, sq.gf_arc_jump_hybrid_m);
         }
+        // The three-carrier test (include/network/slip/ThreeCarrier.hpp): its armed line.
+        if (network_config_.slip_qc.three_carrier_m > 0)
+            log->warn("Network (three-carrier): ARMED, m {}: on GPS arcs with code and phase on bands 1, 2 and 5, the "
+                      "step of IF(L1,L2) - IF(L1,L5) is tested at alpha 1e-3 in the arc's own variance over its last {} "
+                      "unflagged values and, before it holds them, in the station's same-epoch cross-section; a flag "
+                      "or an L1/L2 detector's flag refloats the bands of the identification table (card L5T).  "
+                      "SOLVE-AFFECTING.", network_config_.slip_qc.three_carrier_m,
+                      network_config_.slip_qc.three_carrier_m);
         // Interlocks for the sim-only oracle slip response
         // (include/network/slip/SlipOracle.hpp), placed here for the same load-order
         // reason as the blocks above: carry_invariant and phase_leveling are both
@@ -3957,6 +3966,35 @@ namespace GnssProcessor {
         network_config_.estimate_rx_extra_band_code_delay =
             jval<bool>(json, "network.estimate_rx_extra_band_code_delay",
                        "estimate_rx_extra_band_code_delay", false);
+        // The satellite phase bias's process-noise classes by (block, band) (network/carry/PhaseBiasQClass): a list
+        // of {"system", "block", "band", "q"}; empty (default) is one rate for every column.  A malformed entry is an
+        // error, never a silent default: a class that does not load would leave a moving bias under the stiff rate.
+        network_config_.sat_phase_bias_q_classes.clear();
+        if (jhas(json, "network.sat_phase_bias_q_classes", "")) {
+            const nlohmann::json& arr = jsection(json, "network.sat_phase_bias_q_classes", "");
+            if (!arr.is_array())
+                throw std::runtime_error("network.sat_phase_bias_q_classes must be an array of objects "
+                                         "{\"system\": \"G\", \"block\": \"BLOCK IIF\", \"band\": \"5\", \"q\": 6.0e-7}.");
+            std::set<std::tuple<char, std::string, char>> seen;
+            for (const auto& v : arr) {
+                const std::string sys   = v.is_object() && v.contains("system") && v["system"].is_string()
+                                              ? v["system"].get<std::string>() : std::string{};
+                const std::string block = v.is_object() && v.contains("block") && v["block"].is_string()
+                                              ? v["block"].get<std::string>() : std::string{};
+                const std::string band  = v.is_object() && v.contains("band") && v["band"].is_string()
+                                              ? v["band"].get<std::string>() : std::string{};
+                const double q = v.is_object() && v.contains("q") && v["q"].is_number() ? v["q"].get<double>() : 0.0;
+                if (sys.size() != 1 || block.empty() || band.size() != 1 || band[0] < '1' || band[0] > '9'
+                    || !(q > 0.0) || !std::isfinite(q))
+                    throw std::runtime_error("network.sat_phase_bias_q_classes: each entry needs \"system\" (one "
+                                             "letter), \"block\" (the ATX block type), \"band\" (one band digit) and "
+                                             "\"q\" (> 0, m^2/s): " + v.dump());
+                if (!seen.insert({sys[0], block, band[0]}).second)
+                    throw std::runtime_error("network.sat_phase_bias_q_classes: the class " + sys + " " + block
+                                             + " band " + band + " is listed twice.");
+                network_config_.sat_phase_bias_q_classes.push_back({sys[0], block, band[0], q});
+            }
+        }
         // The stations' troposphere gradients (a parameter of the station set, uncarried).
         // No top-level legacy spelling: a root "estimate_tropo_gradients" is the single-receiver
         // flag's (estimation.estimate_tropo_gradients), which sets the consumer's layout.
@@ -6748,6 +6786,12 @@ namespace GnssProcessor {
                           "without network.cycle_slip.gf_arc_jump; set to 0.", sq.gf_arc_jump_hybrid_m);
                 sq.gf_arc_jump_hybrid_m = 0;
             }
+            sq.three_carrier_m =
+                jval<int>(json, "network.cycle_slip.three_carrier_m",
+                          "network_cycle_slip_three_carrier_m", 0);
+            if (sq.three_carrier_m < 0 || sq.three_carrier_m > 1000)
+                throw std::runtime_error("network.cycle_slip.three_carrier_m must be in [0, 1000] "
+                                         "(0: the three-carrier test off).");
             // IF-TD post-flag re-seed: keep a flagged satellite's gradient so
             // the epoch after the flag has a double difference.  Changes the solve only
             // through what that evaluation flags; default off.  network_cycle_slip_if_phase_td_
@@ -13662,6 +13706,12 @@ namespace GnssProcessor {
      * @param log The "gnss_config" logger.
      */
     void GnssConfig::logNetworkRxExtraBandDelay_(const std::shared_ptr<spdlog::logger>& log) const {
+        if (receiver_code_bias_stand_in_ && estimate_ifb_)
+            log->info("Network: estimation.receiver_code_bias_stand_in armed: where no bias product names a "
+                      "constellation's clock-reference pair, its primary bands (estimation.ambiguity_resolution."
+                      "primary_bands) decide which bands lie outside the pair; a band outside gets its receiver "
+                      "extra-band delay column, the pair's own DCB stays absent; a product's pair wins.  The built-in "
+                      "consumer inherits the key with the configuration.");
         if (!network_config_.estimate_rx_extra_band_code_delay) return;
 
         // Inert without W6: the station split drops the receiver IFB columns only when the

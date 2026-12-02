@@ -577,6 +577,8 @@ struct PassABuffers {
  *                     are not left realized at different stations.
  * @param[out] out     Cleared and refilled; the drains read it through
  *                     @ref GnssProcessor::commonBandMayFree "commonBandMayFree".
+ * @param three_carrier The three-carrier test's per-link results this epoch (its code-outlier rule), or nullptr
+ *                     while the test is off (the branch is then unreachable: byte-identical).
  */
 void networkCommonBandVerdictEpoch(const PassABuffers& pa,
                                    const GnssConfig& config_,
@@ -587,7 +589,8 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
                                    NetworkRunTraces& traces,
                                    const std::shared_ptr<spdlog::logger>& log,
                                    const std::map<std::string, std::string>* anchor_incumbent,
-                                   CommonBandEpoch& out);
+                                   CommonBandEpoch& out,
+                                   const std::map<std::pair<int, std::string>, ThreeCarrierLinkEpoch>* three_carrier = nullptr);
 
 /**
  * @brief Phase-leveling T0 serial repair drain: apply the PASS-A integer slip

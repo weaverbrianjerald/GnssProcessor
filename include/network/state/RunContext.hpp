@@ -172,6 +172,9 @@ namespace GnssProcessor {
     struct NetworkKnobs {
         double q_clock{};   ///< filter.process_noise.sat_clock_q: satellite clock process noise (m^2/s)
         double q_pb{};      ///< filter.process_noise.sat_phase_bias_q: satellite phase bias process noise (m^2/s)
+        /// network.sat_phase_bias_q_classes: the phase-bias process-noise classes by (block, band); empty when unarmed
+        /// (one rate, @ref q_pb, for every column).  Read through networkPhaseBiasQ (network/carry/PhaseBiasQClass.hpp).
+        std::vector<NetworkPbQClass> pb_q_classes{};
         double q_cb{};      ///< filter.process_noise.sat_code_bias_q: satellite code bias process noise (m^2/s)
         /// network.ledger_reentry: the gap re-entry response takes its population from
         /// the arc ledger's admitted lifecycle.  Read here only by the
