@@ -71,6 +71,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <set>
+#include <tuple>
 #include <spdlog/spdlog.h>
 #include <stdexcept>
 
@@ -3949,6 +3950,35 @@ namespace GnssProcessor {
         network_config_.estimate_rx_extra_band_code_delay =
             jval<bool>(json, "network.estimate_rx_extra_band_code_delay",
                        "estimate_rx_extra_band_code_delay", false);
+        // The satellite phase bias's process-noise classes by (block, band) (network/carry/PhaseBiasQClass): a list
+        // of {"system", "block", "band", "q"}; empty (default) is one rate for every column.  A malformed entry is an
+        // error, never a silent default: a class that does not load would leave a moving bias under the stiff rate.
+        network_config_.sat_phase_bias_q_classes.clear();
+        if (jhas(json, "network.sat_phase_bias_q_classes", "")) {
+            const nlohmann::json& arr = jsection(json, "network.sat_phase_bias_q_classes", "");
+            if (!arr.is_array())
+                throw std::runtime_error("network.sat_phase_bias_q_classes must be an array of objects "
+                                         "{\"system\": \"G\", \"block\": \"BLOCK IIF\", \"band\": \"5\", \"q\": 6.0e-7}.");
+            std::set<std::tuple<char, std::string, char>> seen;
+            for (const auto& v : arr) {
+                const std::string sys   = v.is_object() && v.contains("system") && v["system"].is_string()
+                                              ? v["system"].get<std::string>() : std::string{};
+                const std::string block = v.is_object() && v.contains("block") && v["block"].is_string()
+                                              ? v["block"].get<std::string>() : std::string{};
+                const std::string band  = v.is_object() && v.contains("band") && v["band"].is_string()
+                                              ? v["band"].get<std::string>() : std::string{};
+                const double q = v.is_object() && v.contains("q") && v["q"].is_number() ? v["q"].get<double>() : 0.0;
+                if (sys.size() != 1 || block.empty() || band.size() != 1 || band[0] < '1' || band[0] > '9'
+                    || !(q > 0.0) || !std::isfinite(q))
+                    throw std::runtime_error("network.sat_phase_bias_q_classes: each entry needs \"system\" (one "
+                                             "letter), \"block\" (the ATX block type), \"band\" (one band digit) and "
+                                             "\"q\" (> 0, m^2/s): " + v.dump());
+                if (!seen.insert({sys[0], block, band[0]}).second)
+                    throw std::runtime_error("network.sat_phase_bias_q_classes: the class " + sys + " " + block
+                                             + " band " + band + " is listed twice.");
+                network_config_.sat_phase_bias_q_classes.push_back({sys[0], block, band[0], q});
+            }
+        }
         // The stations' troposphere gradients (a parameter of the station set, uncarried).
         // No top-level legacy spelling: a root "estimate_tropo_gradients" is the single-receiver
         // flag's (estimation.estimate_tropo_gradients), which sets the consumer's layout.

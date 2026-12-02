@@ -25,6 +25,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     NetworkKnobs k;
     k.q_clock = config_.getProcessNoise().sat_clock;
     k.q_pb = config_.getProcessNoise().sat_phase_bias;
+    k.pb_q_classes = nc.sat_phase_bias_q_classes;
     k.q_cb = config_.getProcessNoise().sat_code_bias;
     k.ledger_reentry = config_.networkLedgerReentry();
     k.ledger_screens = config_.networkLedgerScreens();

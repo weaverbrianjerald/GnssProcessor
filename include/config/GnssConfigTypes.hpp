@@ -2326,6 +2326,22 @@ namespace GnssProcessor {
         int mask_slip_epochs{ 1 };
     };
 
+    /**
+     * @brief One process-noise class of the satellite phase bias: the satellites of one block and one band
+     *        take their own random-walk rate (@c network.sat_phase_bias_q_classes).
+     *
+     * A satellite belongs to the class when its constellation letter is @ref system and its antenna file's
+     * block type at the run's start (the ATX entry, e.g. "BLOCK IIF") equals @ref block; a phase-bias column
+     * belongs to it when its signal's band digit is @ref band.  Every other column keeps
+     * @c filter.process_noise.sat_phase_bias_q.
+     */
+    struct NetworkPbQClass {
+        char        system{ 'G' };   ///< Constellation letter ("G").
+        std::string block{};         ///< ATX block type, exactly as the antenna file writes it ("BLOCK IIF").
+        char        band{ '5' };     ///< RINEX band digit of the signal ('5').
+        double      q_m2ps{ 0.0 };   ///< The class's random-walk rate (m^2/s), > 0.
+    };
+
     struct NetworkConfig {
         std::vector<StationConfig> stations;  ///< Peer stations (>=2); each needs a known ECEF (held fixed).
         NetworkInjectConfig inject;           ///< Event-harness fault injector (network.inject.*; absent => off, byte-identical; docs/record/SPEC_event_harness.md).
@@ -2635,6 +2651,15 @@ namespace GnssProcessor {
         /// @c network.rx_code_bias_datum or @c network.station_prior_before_pd is off.
         /// Fingerprinted when effective (the carried receiver code-bias set changes).
         bool estimate_rx_extra_band_code_delay{ false };
+        /// @c network.sat_phase_bias_q_classes: process-noise classes of the satellite phase bias by (block, band),
+        /// a list of objects {"system": "G", "block": "BLOCK IIF", "band": "5", "q": 6.0e-7}.  A phase-bias column of
+        /// a satellite whose ATX block at the run's start matches and whose signal is on the band takes the class's
+        /// random-walk rate in the shared carry's time update and in the coupling rows; every other column keeps
+        /// filter.process_noise.sat_phase_bias_q.  The first entry is a measurement of the block, cited from its card
+        /// (GPS Block IIF L5: card L5T addendum 2, the envelope of the measured variance against lag).  The blocks are
+        /// resolved once at setup (network/carry/PhaseBiasQClass).  Fingerprinted when non-empty.  Empty (default):
+        /// one rate for every column, byte-identical.
+        std::vector<NetworkPbQClass> sat_phase_bias_q_classes{};
         /// A network station contributes, as code-only rows, every allow-listed band-1
         /// code it reports for a satellite besides the code its canonical latch selected
         /// (docs/record/refound/SCC_second_code_channel_2026-09-21.md, R1).
