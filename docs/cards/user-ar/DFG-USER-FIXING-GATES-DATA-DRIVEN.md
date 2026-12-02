@@ -16,9 +16,9 @@
   default off; no run before the managing session's turn.
   G1 adopted at integration (2026-12-02). G3 (the search's success rate in place of the position-sigma gate) met its
   short checks 2026-12-02 (section 13) and went to integration.
-  The identification step (section 14): field checks met (WUH2 day 147: G09 reset at 05:10:00, not G06, G11 and
-  G25), simulator bar not met by construction (the post-fit test never acts on those slips); held for a ruling.
-- **dates in the text:** 2026-12-01
+  The identification step: continued in card [DFG2](DFG2-USER-IDENTIFICATION-STEP.md) at the 60 KB bar
+  (2026-12-02).
+- **dates in the text:** 2026-12-01; 2026-12-02 (G3's short checks; continued in card DFG2)
 - **knobs / posture:** `estimation.ambiguity_resolution.no_ratio_upper_bound`, `nl_pair_sigma_test`,
   `wl_admit_sigma_test` (UNVALIDATED, default off), with `gate_alpha` and the two receiver-class scale tables (PARAM).
 - **code:** stage 1 reads `include/filter/AmbiguityResolver.hpp`, `src/core/filter/AmbiguityResolver*.cpp`,
@@ -599,50 +599,8 @@ with only this key changed; priority 3; tools `_user/dfg/make_g3.py`, `grade_dfg
 
 Every bar of the order met. Sent to the integration session for adoption after gate 1.
 
-## 14. The identification step ahead of the post-fit reset: short checks (2026-12-02)
+## 2026-12-02: continued in card DFG2
 
-Key `estimation.innovation_identification` (commits dc4a8ad, eebf33d; `filter/InnovationIdentification.hpp`). The
-post-fit test keeps deciding when to act. When it acts on a phase row, the reset goes to the satellite with the
-largest innovation slip statistic T_s, provided that satellite stands clear; otherwise today's worst-row rule acts.
-**"Clear" is the conditional step of DIA, with no ratio and no fitted number:** T_A exceeds its chi-square point
-chi2_{1-alpha_0}(q_A), and with A's slip in the model no other satellite's added statistic T_{B|A} = T_{AB} - T_A
-exceeds chi2_{1-alpha_0}(q_B), where alpha_0 = 0.001 / (number of satellites). Today's rule also acts when the named
-satellite is the pivot, when its slip estimate is under the quarter-cycle floor on every signal, or when the epoch's
-identity has already been used once. Both branches are counted on the run-end line (`rt_engine.log`,
-"Innovation identification: ..."; printed by the real-time engine since eebf33d). Engines
-`gnss_processor_dfg1202e.exe` (sha256[:16] 886ac0aae195bcac) for the checks and `gnss_processor_dfg1202f.exe`
-(5c0e644f23916eb9, with the run-end line) for the confirmation starts. Arms: G3's starts (section 13) with only this
-key changed; priority 3; tools `_user/dfg/make_g4.py`, `grade_dfg.py`, `grade_slip.py`.
-
-- **Identity, key off** (`dfg4_id_{147_wuh2,146_chti,147_cibg}` against G3's starts on G3's engine): every file
-  identical, stdout included. With dfg1202f (`dfg4k_*` against `dfg4_*`): every trace identical; the logs add the
-  run-end line only.
-- **The six simulator slip arms** (`dfg4_s_{g24,g12}_{11,34,45}` against `dfg5_s_*`): the identification names the
-  slipped satellite at 04:30:00 in all six and stands clear in five (G24 (3,4): T 12.2 under its point 18.0; runner-up
-  conditionals 1.9 to 2.6 against 18.0). **But the post-fit test never acts in these arms** (no row reaches its gate
-  of 6; section 5.7 (ii)), so the key never acts there either: outputs equal to the base, wrong holds unchanged (40,
-  40, 40 on G24; 224, 224, 275 on the pivot), and no reset at 04:30:00. The order's bar, 0 wrong holds and the slipped
-  satellite reset at its epoch, is **not met, and it cannot be met by an identification-only form**: these slips go
-  undetected rather than misidentified. Meeting it needs a trigger, a detection test (section 12; the finding below).
-- **WUH2 day 147** (`dfg4_x_147_wuh2`; the reruns `dfg4j_*` with the filter log on): at 05:10:00 the key resets G09,
-  the satellite that slipped (T 878.4, point 18.4; runner-up G11 at 1.1), instead of G06, G11 and G25. The holds stay
-  on after 05:10 (100 % of epochs against 87 %; G3's start was unfixed until 05:16:30); the largest 3D error after
-  05:10 is 0.529 m against 1.962 m; settled 7.70 cm against 7.56 cm (+0.14). Run-end line: 360 epochs tested, 19 with a
-  satellite clear; 11 post-fit actions on the named satellite, 0 left to today's rule.
-- **WUH2 day 146** (`dfg4_x_146_wuh2`): G09 reset at 05:13:30 (T 239.4); settled 10.39 cm against 10.71 cm; the
-  largest error after 05:14 is 0.378 m against 0.519 m. Run-end line: 42 epochs clear, 13 actions on the named
-  satellite, 0 to today's rule.
-- **The 34 receivers of days 146 and 147** (`dfg4_x_*` against `dfg3_x_*`): the key changes the output of three
-  (WUH2 on both days, QUIN on day 146: one action, G06 at 03:56:00, settled +0.01 cm); the other 31 are identical.
-  None is worse than 0.3 cm settled. Tables: `_user/dfg/ident_t2_146.txt`, `ident_t2_147.txt`; simulator:
-  `ident_sim.txt`.
-
-On the field the identification behaves as designed (it fixes the day-147 defect of section 11, and every action of
-these starts went to a satellite that stood clear). The simulator bar is the one not met, for the reason above.
-
-**Finding for the author.** A detection test on the innovations waits for a noise model that is true on the field:
-four receivers (CEDU, SCRZ, WUH2, ASCG) carry 52 to 73 % of the alarms of section 12, and the stated S is optimistic
-there. The run-end counts above say the same in other words: on WUH2 day 146, 42 epochs have a satellite clear and
-only 13 of them see a post-fit action. This belongs with the stochastic table by identity (noise by system,
-frequency, channel and generation), not with these fixes; the simulator slips of section 5.7 stay undetected until
-then.
+The short checks of the identification step (written here as section 14 on 2026-12-02, commit `77ef644`) moved,
+byte for byte, to card [DFG2](DFG2-USER-IDENTIFICATION-STEP.md) on 2026-12-02 when this file reached the 60 KB
+bar. Further results of card DFG's items go there.
