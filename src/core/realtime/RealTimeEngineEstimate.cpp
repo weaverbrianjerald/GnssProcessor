@@ -540,6 +540,12 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
     if (ambiguity_resolver_->pairConditionsActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   ambiguity_resolver_->pairConditionsRunEndLine());
+    if (config_.userPhaseColourState())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info(
+            "[{}] User phase-colour state: {} born, {} pruned with their satellite; sigma_zen {:.4f} m, tau {:.0f} s, "
+            "floor {:.0f} deg (estimation.phase_colour_state)", tag, state_manager_->phaseColourBirths(),
+            state_manager_->phaseColourPrunes(), config_.getNetworkConfig().phase_colour_sigma_zen_m,
+            config_.getNetworkConfig().phase_colour_tau_s, config_.getNetworkConfig().phase_colour_elev_floor_deg);
     if (ambiguity_resolver_->thirdSignalRestartScopeActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info(
             "[{}] Third-signal restart scope: {} restarts of the third signal alone refloated it only; pivots kept {} "

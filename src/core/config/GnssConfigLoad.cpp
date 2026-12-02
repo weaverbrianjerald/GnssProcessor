@@ -1434,6 +1434,16 @@ namespace GnssProcessor {
                                                 "enable_iono_rate", false);
         estimate_ifb_             = jval<bool>(json, "estimation.estimate_ifb",
                                                 "estimate_ifb", false);
+        estimation_phase_colour_state_ = jval<bool>(json, "estimation.phase_colour_state",
+                                                    "estimation_phase_colour_state", false);
+        // The producer never carries the user's state; a network run arms it on its derived consumer only.
+        user_phase_colour_armed_ = estimation_phase_colour_state_
+                                && processing_mode_ != ProcessingMode::PPP_RTK_Network;
+        if (estimation_phase_colour_state_)
+            log->info("User phase-colour state ON (estimation.phase_colour_state): one Gauss-Markov phase term per "
+                      "satellite with sigma and tau from network.phase_colour_sigma_zen_m / _tau_s / _elev_floor_deg "
+                      "(configured values: a truth-bed instrument){}",
+                      user_phase_colour_armed_ ? "" : "; armed on the closed-loop consumer only");
         code_bias_reinflate_std_  = jval<double>(json, "estimation.code_bias_reinflate_std",
                                                 "code_bias_reinflate_std", 0.5);
         clock_disc_isb_reinflate_std_ = jval<double>(json,

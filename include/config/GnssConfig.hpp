@@ -9435,6 +9435,27 @@ namespace GnssProcessor {
         bool estimateIfb() const { return estimate_ifb_; }
 
         /**
+         * @brief The user's time-correlated phase state as configured (@c estimation.phase_colour_state).
+         *
+         * One band-common, phase-only Gauss-Markov term per satellite at the user (the network's phase-colour family,
+         * card GL5U2), with sigma(e) = network.phase_colour_sigma_zen_m / sin(max(e, network.phase_colour_elev_floor_deg))
+         * and tau = network.phase_colour_tau_s.  The configured values are an instrument for the simulator's truth bed
+         * only; the field waits for a same-run fit.  Read through @ref userPhaseColourState.  Off (default):
+         * byte-identical.
+         *
+         * @return true when the key is set.
+         */
+        bool getEstimationPhaseColourState() const { return estimation_phase_colour_state_; }
+
+        /**
+         * @brief True when this configuration's filter carries the user's phase-colour state: the single-receiver filter
+         *        with @c estimation.phase_colour_state, or the closed-loop consumer derived from a network configuration
+         *        that sets it (@ref deriveClosedLoopConsumerConfig).  Never true for the network producer.
+         * @return true when the user's state is armed here.
+         */
+        bool userPhaseColourState() const { return user_phase_colour_armed_; }
+
+        /**
          * @brief Std (m) the receiver code-bias state is re-inflated to on a
          *        consumed satellite code-bias datum discontinuity.
          *
@@ -11321,6 +11342,8 @@ namespace GnssProcessor {
         bool enable_huber_r_inflation_;               ///< Master on/off for the in-update Huber R-inflation pass.  When false, the pass is skipped regardless of the threshold value.
         bool enable_subcycle_slip_suppression_;       ///< Master on/off for the per-row λ-fraction floor that suppresses ambiguity resets on sub-cycle phase outliers.
         bool estimate_ifb_;                                    ///< Estimate receiver inter-frequency bias (IFB) for non-reference code bands.
+        bool estimation_phase_colour_state_{ false };          ///< estimation.phase_colour_state as read (the user's Gauss-Markov phase term).
+        bool user_phase_colour_armed_{ false };                ///< The user's phase-colour state armed in this filter (single receiver or derived consumer).
         bool lock_signals_to_clock_ref_;                        ///< Restrict uncombined PPP-RTK to clock-reference frequency bands only.
         bool require_bia_for_signals_;                           ///< Only use signals with BIA product coverage.
         bool estimate_sat_biases_;                               ///< Estimate per-satellite bias for signals without BIA coverage.

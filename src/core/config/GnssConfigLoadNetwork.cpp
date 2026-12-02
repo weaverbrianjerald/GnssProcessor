@@ -14277,6 +14277,8 @@ namespace GnssProcessor {
         // cleared here: an explicit processing.ssr_drop_unrecorded on the base config is kept.
         if (cl.drop_unrecorded)
             c.ssr_drop_unrecorded_ = true;
+        // The user's phase-colour state (estimation.phase_colour_state) lives on the consumer only.
+        c.user_phase_colour_armed_ = estimation_phase_colour_state_;
         if (cl.drop_unrecorded_phase_bias)
             c.ssr_drop_unrecorded_phase_bias_ = true;
         // The same derivation for the presence edges of a held phase bias.
