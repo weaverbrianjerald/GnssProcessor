@@ -50,6 +50,9 @@
  *    correction conflict; on the other releases the state relaxes with its own process noise;
  *  - a satellite never released is used from its first passing epoch; a released one only after return_ep
  *    consecutive passing epochs (the return is validated); a return interrupted by a failing epoch is counted;
+ *  - in the same-epoch form (card IOS) the bound is t(nu; 1 - alpha / 2) sqrt(scale_s^2 + P_ss + V_m), the scale the
+ *    t scale of the correction and V_m formed from scale^2 + P; the user's own variance P in this denominator is
+ *    implemented as the card wrote it and is not measured;
  *  - every applied correction whose innovation exceeds 2 or 3 sigma (sigma = the test's standard deviation) is
  *    counted per constellation and per satellite, so a steady term that stays inside the test is visible.
  * Plain value types and free functions; the real-time engine owns one @c NetworkIonoConstraint across epochs and
@@ -63,11 +66,18 @@
 #include <vector>
 
 #include "realtime/NetworkIonoFile.hpp"
+#include "realtime/NetworkIonoSameEpoch.hpp"
 
 namespace GnssProcessor {
 
 /// How the receivers' values become one correction per satellite.
 enum class IonoFileCombine { Pair, Plane, Single };
+
+/// Where a correction's sigma comes from (@c network.closed_loop.iono_file_sigma_form).
+enum class IonoFileSigmaForm {
+    Table,   ///< Tables by elevation measured on other days (card IOF; the default).
+    Epoch    ///< Formed from the network epoch itself (card IOS, realtime/NetworkIonoSameEpoch.hpp).
+};
 
 /// Why a satellite has no row this epoch (the release causes).
 enum class IonoFileCause : std::size_t {
@@ -78,6 +88,9 @@ enum class IonoFileCause : std::size_t {
     LowElevation,  ///< The needed links are below the elevation cut at the network receivers.
     Innovation,    ///< The row's innovation exceeds test_k sigma (a jump or a conflict).
     Pivot,         ///< The user's between-satellite pivot of its constellation (its slant state is in no row).
+    OutsideHull,   ///< Same-epoch form: the user is outside the hull of the satellite's sites (no extrapolation).
+    FewSites,      ///< Same-epoch form: fewer than kIonoMinSites sites hold the satellite's links.
+    ReferenceNotInteger,   ///< Same-epoch form: the sites suffice for the satellite but not with the reference's integers.
     Count
 };
 
@@ -87,9 +100,13 @@ const char* ionoFileCauseName(IonoFileCause cause);
 /// Parse a combination name ("pair", "plane", "single"); false for anything else.
 bool parseIonoFileCombine(const std::string& name, IonoFileCombine& combine);
 
+/// Parse a sigma form name ("table", "epoch"); false for anything else.
+bool parseIonoFileSigmaForm(const std::string& name, IonoFileSigmaForm& form);
+
 /// Settings of the corrections and the events.
 struct IonoFileSettings {
     IonoFileCombine combine{ IonoFileCombine::Pair };  ///< How the receivers' values combine.
+    IonoFileSigmaForm sigma_form{ IonoFileSigmaForm::Table };   ///< Where the sigma comes from.
     std::vector<std::string> stations;                  ///< Network receivers read (two, one, or four or more).
     double min_elev_deg{ 30.0 };                        ///< Elevation cut at the network receiver, degrees.
     std::vector<double> sigma_elev_deg;                 ///< Lower edges of the elevation bins, degrees, increasing.
@@ -119,8 +136,17 @@ struct IonoFileCorrection {
     bool valid{ false };                            ///< A correction exists and passed the network-side tests.
     IonoFileCause cause{ IonoFileCause::Missing };  ///< Why not, when @c valid is false.
     double value_m{ 0.0 };                          ///< Correction, metres on GPS L1, arbitrary level per constellation.
-    double sigma_m{ 0.0 };                          ///< Its sigma at the user's elevation, metres.
+    double sigma_m{ 0.0 };                          ///< Its sigma at the user's elevation, metres (the row's weight).
     double elevation_net_deg{ 0.0 };                ///< Mean elevation at the network receivers used, degrees.
+    // The same-epoch form only (zero in the table form):
+    double scale_m{ 0.0 };        ///< The test's scale: MAD sqrt(1 + h_u) / t(nu; 0.75) (plane), MAD / t(nu; 0.75) (pair).
+    double t_crit{ 0.0 };         ///< The test's critical value t(nu; 1 - alpha / 2).
+    double nu{ 0.0 };             ///< Degrees of freedom.
+    double mad_m{ 0.0 };          ///< The MAD the scale rests on, metres.
+    double leverage_u{ 0.0 };     ///< The user's leverage h_u in the satellite's plane (zero for the pair).
+    int n_sites{ 0 };             ///< Sites in the satellite's plane (the pair's pool size for the pair).
+    bool inside{ false };         ///< The user is inside the hull of the plane's sites (true for the pair).
+    std::string reference;        ///< The plane reference r (the correction is y_s - y_r; empty for the pair).
 };
 
 /// East and north offsets (km) of each receiver from the user's a priori position.
@@ -191,6 +217,9 @@ struct IonoFileCounters {
     long beyond2{ 0 };             ///< Applied corrections whose innovation exceeds 2 sigma (steady terms show here).
     long beyond3{ 0 };             ///< Applied corrections whose innovation exceeds 3 sigma.
     std::array<long, static_cast<std::size_t>(IonoFileCause::Count)> releases{};   ///< Releases by cause.
+    /// Same-epoch form: offered satellite-epochs without a correction, by cause (the scope of the form).
+    std::array<long, static_cast<std::size_t>(IonoFileCause::Count)> withheld{};
+    long corrections{ 0 };         ///< Same-epoch form: offered satellite-epochs with a correction.
 };
 
 /**
@@ -204,6 +233,21 @@ public:
 
     /// The settings in use.
     const IonoFileSettings& settings() const { return settings_; }
+
+    /**
+     * @brief This epoch's corrections in the configured sigma form.
+     *
+     * The table form is @c ionoFileCorrections (a pure function, unchanged); the same-epoch form adds the epoch's
+     * values to the run state of its pools and counts the satellite-epochs without a correction by cause.
+     *
+     * @param links  The network epoch's links (nullptr when the network run has no epoch here).
+     * @param sats  The satellites the user offers.
+     * @param offsets  Receivers' east and north offsets from the user.
+     * @param gps_seconds  Continuous GPS seconds of the epoch.
+     * @return One correction per offered satellite, in the order of @p sats.
+     */
+    std::vector<IonoFileCorrection> corrections(const NetworkIonoEpoch* links, const std::vector<IonoFileUserSat>& sats,
+                                                const IonoFileOffsets& offsets, double gps_seconds);
 
     /**
      * @brief The events of one epoch and the rows to apply.
@@ -242,6 +286,7 @@ private:
     std::map<char, IonoFileCounters> counters_;///< Constellation -> counters.
     std::map<char, std::string> pivot_;        ///< Constellation -> the user's pivot at the last epoch.
     std::map<std::string, std::array<long, 2>> beyond_by_sat_;   ///< Satellite -> applied corrections beyond 2, 3 sigma.
+    IonoSameEpochPools pools_;                 ///< The same-epoch form's pools (run state).
 };
 
 }  // namespace GnssProcessor

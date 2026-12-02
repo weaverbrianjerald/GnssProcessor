@@ -336,9 +336,10 @@ void RealTimeEngine::applyNetworkIonoFile_(RtEpochContext& ctx) {
         sats.push_back({ obs.satellite, obs.elevation });
     }
 
-    const NetworkIonoEpoch* links = iono_file_->epochAt(TimeUtils::continuousGpsSeconds(current_time));
+    const double gps_seconds = TimeUtils::continuousGpsSeconds(current_time);
+    const NetworkIonoEpoch* links = iono_file_->epochAt(gps_seconds);
     const std::vector<IonoFileCorrection> corr =
-        ionoFileCorrections(iono_file_constraint_.settings(), links, sats, iono_file_offsets_);
+        iono_file_constraint_.corrections(links, sats, iono_file_offsets_, gps_seconds);
     const IonoFileDecision dec = iono_file_constraint_.decide(corr, state, elevation);
     const bool apply = !config_.getNetworkConfig().closed_loop.iono_file_measure_only;
     writeIonoFileTrace_(current_time, corr, state, elevation, dec, apply);
@@ -394,7 +395,10 @@ void RealTimeEngine::applyNetworkIonoFile_(RtEpochContext& ctx) {
  *
  * The epoch's correction (its level is arbitrary per constellation), the user's slant state and
  * variance, the innovation against the constellation's centre and its bound, whether the satellite
- * is active and its row's reference, and whether rows are applied (0 in the measure-only form).
+ * is active and its row's reference, and whether rows are applied (0 in the measure-only form).  The
+ * same-epoch form (network.closed_loop.iono_file_sigma_form "epoch") appends its own columns: the
+ * test's scale, nu, the critical value, the MAD, the user's leverage, the plane's sites (the pair's
+ * pool size), inside the hull, and the plane reference.
  */
 void RealTimeEngine::writeIonoFileTrace_(const GnssTime& t, const std::vector<IonoFileCorrection>& corr,
                                          const std::map<std::string, IonoFileUserState>& state,
@@ -412,7 +416,7 @@ void RealTimeEngine::writeIonoFileTrace_(const GnssTime& t, const std::vector<Io
         const auto rs = result.find(c.sat);
         const IonoFileSatResult* r = rs == result.end() ? nullptr : rs->second;
         const auto ref = reference.find(c.sat[0]);
-        iono_file_trace_ << fmt::format("{},{:.3f},{},{:.2f},{:.2f},{},{},{:.5f},{:.5f},{:.3e},{:.4f},{:.5f},{:.5f},{},{},{},{}\n",
+        iono_file_trace_ << fmt::format("{},{:.3f},{},{:.2f},{:.2f},{},{},{:.5f},{:.5f},{:.3e},{:.4f},{:.5f},{:.5f},{},{},{},{}",
                                         t.week, t.tow, c.sat, el == elevation.end() ? 0.0 : el->second,
                                         c.elevation_net_deg, c.valid ? 1 : 0,
                                         c.valid ? "" : ionoFileCauseName(c.cause), c.value_m,
@@ -421,6 +425,10 @@ void RealTimeEngine::writeIonoFileTrace_(const GnssTime& t, const std::vector<Io
                                         r ? r->innov_m : 0.0, r ? r->bound_m : 0.0, r && r->tested ? 1 : 0,
                                         r && r->active ? 1 : 0, ref == reference.end() ? "" : ref->second,
                                         applied ? 1 : 0);
+        if (iono_file_constraint_.settings().sigma_form == IonoFileSigmaForm::Epoch)
+            iono_file_trace_ << fmt::format(",{:.6f},{:.4f},{:.4f},{:.6f},{:.6f},{},{},{}", c.scale_m, c.nu, c.t_crit,
+                                            c.mad_m, c.leverage_u, c.n_sites, c.inside ? 1 : 0, c.reference);
+        iono_file_trace_ << '\n';
     }
 }
 
