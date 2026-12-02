@@ -1311,6 +1311,11 @@ namespace GnssProcessor {
                                               "ar_log_search_spectrum", false);
         ar_log_search_candidates_ = jval<bool>(json, "estimation.ambiguity_resolution.log_search_candidates",
                                                "ar_log_search_candidates", false);
+        ar_ratio_odds_form_ = jval<bool>(json, "estimation.ambiguity_resolution.ratio_odds_form",
+                                         "ar_ratio_odds_form", false);
+        if (ar_ratio_odds_form_)
+            log->info("AR: the narrow-lane ratio test is read as odds: (s2 - s1) / 2 >= ln 1e6 in place of "
+                      "s2 / s1 >= ratio_threshold (ratio_odds_form)");
         if (!(ar_gate_alpha_ > 0.0 && ar_gate_alpha_ < 1.0)) {
             log->warn("AR: gate_alpha = {} is outside (0, 1); the default 0.01 is kept", ar_gate_alpha_);
             ar_gate_alpha_ = 0.01;

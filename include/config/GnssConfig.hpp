@@ -10319,6 +10319,15 @@ namespace GnssProcessor {
         bool getArLogSearchCandidates() const { return ar_log_search_candidates_; }
 
         /**
+         * @brief The narrow-lane ratio test read as odds (@c estimation.ambiguity_resolution.ratio_odds_form).
+         *
+         * See AmbiguityResolverConfig::ratio_odds_form.  Off (default): byte-identical.
+         *
+         * @return true when the log-odds (s2 - s1) / 2 >= ln 1e6 replaces s2 / s1 >= ratio_threshold.
+         */
+        bool getArRatioOddsForm() const { return ar_ratio_odds_form_; }
+
+        /**
          * @brief The narrow-lane error scale per receiver class
          *        (@c estimation.ambiguity_resolution.nl_sigma_scale_by_receiver_class).
          *
@@ -11378,6 +11387,7 @@ namespace GnssProcessor {
         double ar_gate_alpha_{ 0.01 };             ///< False-refusal rate of the sigma forms (per call / per row), in (0, 1).
         bool   ar_log_search_spectrum_{ false };   ///< Log only: the SEARCHSPECTRUM line per narrow-lane search.
         bool   ar_log_search_candidates_{ false }; ///< Log only: the NLCAND line per narrow-lane search.
+        bool   ar_ratio_odds_form_{ false };       ///< The ratio test as log-odds at ln 1e6. Default off (byte-identical).
         std::map<std::string, double> ar_nl_sigma_scale_by_receiver_class_; ///< Receiver class word to narrow-lane error scale.
         std::map<std::string, double> ar_wl_sigma_scale_by_receiver_class_; ///< Receiver class word to wide-lane error scale.
         bool   receiver_code_bias_stand_in_{ false };   ///< The primary bands stand as the receiver code-bias reference without a product pair (estimation.receiver_code_bias_stand_in). Default off (byte-identical).

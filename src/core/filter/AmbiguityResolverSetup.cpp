@@ -30,6 +30,7 @@ AmbiguityResolverConfig makeAmbiguityResolverConfig(const GnssConfig& config) {
     ar_config.gate_alpha            = config.getArGateAlpha();
     ar_config.log_search_spectrum   = config.getArLogSearchSpectrum();
     ar_config.log_search_candidates = config.getArLogSearchCandidates();
+    ar_config.ratio_odds_form       = config.getArRatioOddsForm();
     // nl_sigma_scale and wl_sigma_scale stay 1 here: the engine that knows the receiver type
     // looks its class up (receiverClassScale) and sets them.
     ar_config.wl_only               = config.getArWlOnly();

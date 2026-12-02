@@ -2197,6 +2197,13 @@ bool AmbiguityResolver::decideExtraWideLanesFirst_(const std::vector<DdPair>& pa
     return true;
 }
 
+std::string AmbiguityResolver::ratioOddsRunEndLine() const {
+    const RatioOddsCounters& c = ratio_odds_counters_;
+    return fmt::format("Ratio test as odds: {} searches tested, {} admitted that the ratio of {:.1f} would have refused, "
+                       "{} refused that it would have admitted; level ln 1e6", c.tested, c.admitted_ratio_refuses,
+                       config_.ratio_threshold, c.refused_ratio_admits);
+}
+
 std::string AmbiguityResolver::ewlFirstRunEndLine() const {
     const EwlFirstCounters& c = ewl_counters_;
     return fmt::format("Extra-wide lane decided first: {} calls, {} admitted, {} lanes held; refusals fit {}, odds {}, "
@@ -2851,9 +2858,22 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     bool   full_ok       = true;
     ArEnding refused_by  = ArEnding::None;   // the battery's first refusal of the full set
 
-    if (result.ratio < config_.ratio_threshold) {
-        log->info("WL-constrained AR ratio test failed: {:.2f} < {:.1f}",
-                  result.ratio, config_.ratio_threshold);
+    const double log_odds = searchLogOdds(s(0), s(1));
+    const bool ratio_refuses = config_.ratio_odds_form ? !(log_odds >= kPairSmallCallMinLogOdds)
+                                                       : result.ratio < config_.ratio_threshold;
+    if (config_.ratio_odds_form) {
+        ++ratio_odds_counters_.tested;
+        const bool old_refuses = result.ratio < config_.ratio_threshold;
+        if (ratio_refuses && !old_refuses) ++ratio_odds_counters_.refused_ratio_admits;
+        if (!ratio_refuses && old_refuses) ++ratio_odds_counters_.admitted_ratio_refuses;
+    }
+    if (ratio_refuses) {
+        if (config_.ratio_odds_form)
+            log->info("WL-constrained AR odds test failed: log-odds {:.2f} < {:.2f} (ratio {:.2f})", log_odds,
+                      kPairSmallCallMinLogOdds, result.ratio);
+        else
+            log->info("WL-constrained AR ratio test failed: {:.2f} < {:.1f}",
+                      result.ratio, config_.ratio_threshold);
         full_ok = false;
         refused_by = ArEnding::RatioLow;
     } else if (!config_.no_ratio_upper_bound && result.ratio > config_.ratio_upper_bound) {

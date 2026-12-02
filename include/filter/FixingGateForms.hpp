@@ -221,6 +221,19 @@ struct PairCommonTest {
 PairCommonTest testPairsCommonFraction(const std::vector<double>& frac, const std::vector<double>& sigma,
                                        double alpha);
 
+/**
+ * @brief The log-odds of a search's best integer candidate against its second, (s2 - s1) / 2.
+ *
+ * s1 and s2 are the two smallest squared norms (y - a)^T Q^-1 (y - a) of the integer search; under the Gaussian model
+ * the best candidate's likelihood is e^((s2 - s1) / 2) times the second's.  The ratio test reads the same two numbers
+ * as s2 / s1, which has no stated level and no scale.
+ *
+ * @param s1 The best candidate's squared norm.
+ * @param s2 The second candidate's squared norm.
+ * @return (s2 - s1) / 2; -inf when either is not finite.
+ */
+double searchLogOdds(double s1, double s2);
+
 /// The outcome of the extra-wide-lane decision of one call (@ref decideExtraWideLaneCall).
 struct ExtraWideLaneCall {
     bool   admit{ false };          ///< Every test passed and the call has a row.

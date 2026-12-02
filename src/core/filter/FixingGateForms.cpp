@@ -141,6 +141,11 @@ PairSmallCallTest testPairsSmallCallOdds(const std::vector<double>& frac, const 
     return out;
 }
 
+double searchLogOdds(double s1, double s2) {
+    if (!std::isfinite(s1) || !std::isfinite(s2)) return -std::numeric_limits<double>::infinity();
+    return 0.5 * (s2 - s1);
+}
+
 ExtraWideLaneCall decideExtraWideLaneCall(const std::vector<double>& e, const std::vector<double>& sigma,
                                           const std::vector<double>& e0, const std::vector<double>& q0,
                                           const std::vector<bool>& has_run, double alpha) {

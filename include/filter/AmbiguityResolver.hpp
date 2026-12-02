@@ -241,6 +241,18 @@ struct AmbiguityResolverConfig {
     double nl_sigma_scale{ 1.0 };          ///< The receiver class's narrow-lane error scale (>= 1), set by the engine from the receiver type.
     double wl_sigma_scale{ 1.0 };          ///< The receiver class's wide-lane error scale (>= 1), set by the engine from the receiver type.
     bool   log_search_spectrum{ false };   ///< Log-only: one SEARCHSPECTRUM line per narrow-lane search (the conditional variances with and without the floor).
+    /**
+     * @brief The ratio test as odds (@c estimation.ambiguity_resolution.ratio_odds_form).
+     *
+     * In the narrow-lane battery of the wide-lane-constrained search, the test s2 / s1 >= @ref ratio_threshold is
+     * replaced by the log-odds of the best integer candidate against the second, (s2 - s1) / 2 >=
+     * kPairSmallCallMinLogOdds (ln 1e6, the ring fix's level): s1 and s2 are the two smallest squared norms of the
+     * search on its covariance, so under the Gaussian model the best candidate's likelihood is e^((s2 - s1) / 2) times
+     * the second's.  It assumes the searched covariance is right; where the noise is coloured it is over-confident,
+     * and the pair form's settle and common-fraction tests and the success-rate test stay in force behind it.  Off
+     * (default): byte-identical.
+     */
+    bool   ratio_odds_form{ false };
     bool   log_search_candidates{ false }; ///< Log-only: one NLCAND line per narrow-lane search (each pair's float and best integer N_1, the wide lane, the two squared norms), so every refusal can be judged against a truth.
     bool   wl_only{ false };           ///< If true, AR only applies MW-resolved WL integers as Kalman pseudo-observations; no LAMBDA NL search.
     double wl_only_pseudo_var{ 1e-4 }; ///< Pseudo-observation variance (cycles²) for WL-only constraints.  ~0.01 cycle σ.
@@ -1138,6 +1150,12 @@ public:
      */
     std::string ewlFirstRunEndLine() const;
 
+    /// True when the ratio test is read as odds (@ref AmbiguityResolverConfig::ratio_odds_form).
+    bool ratioOddsActive() const { return config_.ratio_odds_form; }
+
+    /// The run-end line of the ratio test as odds: searches tested, and admissions and refusals against the ratio's.
+    std::string ratioOddsRunEndLine() const;
+
     /**
      * @brief True when the wide-lane decision is in force.
      * @return @c wl_branch_check together with @c wl_from_float and @c nl_iono_free_row,
@@ -1553,6 +1571,10 @@ private:
         long long refused_fit{ 0 }, refused_odds{ 0 }, refused_settle{ 0 }, refused_common{ 0 };
         long long released_contradicted{ 0 }, released_absent{ 0 }, released_lost{ 0 }, released_unsettled{ 0 };
     } ewl_counters_;
+    /// Run counters of the ratio test as odds (ratio_odds_form).
+    struct RatioOddsCounters {
+        long long tested{ 0 }, admitted_ratio_refuses{ 0 }, refused_ratio_admits{ 0 };
+    } ratio_odds_counters_;
     long long pair_run_call_{ 0 };   ///< Resolver calls that built a narrow-lane problem (nl_pair_settle_test only).
     ExtraSignalCounters extra_counters_;    ///< Run counters of the extra signals.
     /// Per pair "sat_i|sat_ref|sig_hi|sig_lo": the run of the phase's decisive integer (wl_branch_check only).
