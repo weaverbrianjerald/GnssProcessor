@@ -18,6 +18,7 @@
 
 #include "logging/LogManager.hpp"
 #include <filesystem>
+#include <memory>
 #include <vector>
 
 namespace GnssProcessor {
@@ -90,6 +91,23 @@ namespace GnssProcessor {
          *         held a grid before the call.
          */
         bool load(const std::filesystem::path& grid_file, LogManager& log_mgr);
+
+        /**
+         * @brief The grid of one file, read once per process and shared read-only.
+         *
+         * Every station model of a network run reads the same grid file.  The first call
+         * for a file loads it with @c load(); later calls for the same path return the same
+         * grid without reading the file again.  @c query() is const, so the shared grid is
+         * safe to read from any number of models and threads.  The cache is the one owner of
+         * the loaded grids; it is guarded by a mutex and lives until the process ends.
+         *
+         * @param grid_file Filesystem path to @c gpt3_5.grd (the cache key, as given).
+         * @param log_mgr   Logger used by the one @c load() of each file.
+         * @return The loaded grid, or @c nullptr when the file failed to load (a failed
+         *         file is not read again: every later call returns @c nullptr at once).
+         */
+        static std::shared_ptr<const Gpt3> shared(const std::filesystem::path& grid_file,
+                                                  LogManager& log_mgr);
 
         /**
          * @brief @c true once @c load() has populated the grid.
