@@ -350,3 +350,6 @@ under `realtime/` or `filter/` (`git diff c16bb70 e322f42`).
 Order: tier 1 first (11 short runs, minutes), tier 2 only if tier 1 passes, tier 3 once. The Debug suite: the
 MarkKeepDecision suite and the realtime suites on the merged tree before tier 3 (the full suite passed on this branch
 before the merge, 5,251 cases); the full suite only on the managing session's word. Nothing armed, merged or pushed.
+
+Engine for the plan: `D:/GnssProcessorSupport/gates/exe/x64-Release/gnss_processor_smk1201c.exe` (sha256[:16]
+65ac8782005452af), Release, target gnss_processor, built 2026-12-01 18:08 from e322f42 (one ticket, priority 5).
