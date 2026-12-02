@@ -156,3 +156,51 @@ Five runs at priority 3, one per ticket, every run exit 0 with every epoch emitt
 - With the trigger on, the flag adds float-link coverage at no cost on these checks. With the trigger off, the held-link
   case is open: it needs card GFI's joint test or the raw geometry-free jump in cycles. That is input to the owner
   table of card GFB.
+
+## 2026-12-02: the G06 item (option B), the post-fit code test: replayed, built and its checks read
+
+**Replay before the build** (`cs_replay15.py`, `cs_replay16.py`). Per line of sight, the larger of its code rows'
+statistics, each signal standardized in its elevation band at the epoch, rescaled to a median of 1; Student's t at
+0.5e-4 per row, nu on the cross-section pooled over 10 epochs.
+
+| fit point of nu | clean simulator | five days | events flagged at their epochs |
+|---|---|---|---|
+| 95 % / 99 % | 8.5e-6 | 8.5 to 9.9e-4 (about 9 times the stated rate) | all |
+| 99 % with the station's own factor (shrunk) | 8.5e-6 | 5 to 6e-4 | all |
+| **99.9 %** (built) | 8.5e-6 | **1.9 to 2.2e-4, flat by hour (about twice the stated 1e-4)** | all: CUSV00THA G06 days 145 to 147 at the band loss and the re-entry (v 80 to 115), WARK00NZL G02 day 146 (75), VOIM00MDG G13 day 143 (32) |
+
+- The field's code tail is heavier beyond the 99 % point than the 99 % fit reads. With the 99.9 % fit the test still
+  runs at about twice its stated rate on the field; that is written here beside the table.
+- *Cold start.* The 99.9 % fit needs at least 1,000 pooled values (two beyond the point), about 3 epochs of a full
+  network. Before that the 95 % point is used (from 100 values), and before 100 values nu is 3. Behind all three
+  stands the gross line-of-sight screen with its 12 m cold bound, from the first epoch.
+
+**Built** (`ac897a8`, `network.raim_postfit_code`, default off): `network/qc/PostFitCode` on the shared routine; a
+culprit kind `code_los` (the line of sight's code rows left out of the re-solve, its phase kept); the epoch's culprits
+in `EpochEvents::Solve::we_code_los`, read by the gross line-of-sight screen's emit edge as an onset at that epoch.
+`nom_epoch_lint` passes (no seam signature changed: the solve already writes the epoch's events and the screen only
+reads them); `nom_n4_verify --whole` passes after four missing ring-fix declarations were added.
+
+**Checks.** Engine `gnss_processor_psf1201k.exe`, sha256 f56b3a6cb12cb62184c849832943ccec2cf9df2cfbae10ad956c33ac223332f3.
+Six runs at priority 3, one per ticket, every run exit 0. Grader `grade_pfc.py`, output `grade_pfc.txt`.
+
+| check | result |
+|---|---|
+| identity, key off | RESULT IDENTICAL |
+| clean simulator 2 h | 43,271 right, 0 WRONG; 5 lines of sight left out |
+| day 145, 00:00 to 05:40 | G06's move at 05:15:30 (-5.7 mm on L1C against the unmarked satellites in the control) is gone (under 1.5 mm); the mark moves from 05:16:00 to 05:15:30, the event's epoch |
+| day 146, 00:00 to 05:40 | G06's moves at 05:11:30 (-4.8 mm) and 05:13:00 are gone; the mark moves from 05:13:30 to 05:11:00, the event |
+| day 147, 00:00 to 05:40 | G06's moves at 05:07:30 (-7.5 mm) and 05:09:00 (-5.3 mm) are cut to -1.8 and -1.7 mm; the mark moves from 05:09:30 to 05:07:30, the event |
+| day 146, 6 h | 135 lines of sight left out at 22 stations (4.2e-4 per line-of-sight epoch; the replay read 2e-4); **100 emit marks against the control's 1** (99 onsets of code-outs); built-in user 3D median by hour 2.256, 0.819, 0.034, 0.017, 0.019, 0.030 m against 2.174, 0.831, 0.036, 0.027, 0.019, 0.013 |
+
+**Reading.**
+- The test does what it was built for: the gross code row no longer moves G06's product. Most of the 135 code-outs
+  are one-epoch outliers (ULAB00MNG G13 for nine epochs running, POTS00DEU G13, DARW00AUS G05) that the screen never
+  declares.
+- The emit-edge rule built here is wrong: it marks every code-out as an onset. Leaving out a code row prevents a
+  product step; it does not create one, so it owes no mark. The 99 extra marks reach the users, and the built-in
+  user's hour 6 is worse.
+- The consistent rule: a code-out marks nothing; the screen's later declaration of a line of sight that the code test
+  left out at that epoch or the one before marks nothing either (its code had already left without a step), and is
+  counted. Then the G06 events have neither a move nor a mark, which is what card SMK's users need.
+- That is the item's second round (code only, then the same checks).
