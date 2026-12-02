@@ -17,9 +17,11 @@
   beside the fit), replayed: refuses WUH2 146's decision, not SCRZ 145, BAKE 147 or POHN 146; not built. The settle and
   common-fraction conditions, replayed, built (branch `user/pair-settle-2026-12-02`, default off) and run on the 85
   starts: hold share 65.0 % against the pair form's 66.9 % and the control's 43.9 %, settled 2.41 cm, no held integer
-  differing from the control's (146 link-epochs with the pair form alone). Measurement only; for the author.
+  differing from the control's (146 link-epochs with the pair form alone). With the small-call rule and the class
+  table off (arm b): settled 2.40 cm, hold share 65.0 %, no differing integer, no start worse by 1 cm; the table at the
+  top. Measurement only; for the author.
 - **dates in the text:** 2026-12-02 (short checks; moved here from card DFG; the managing session's ruling on the
-  simulator bar; gates 4 and 5, four follow-ups; the discrimination replay; the settle and common-fraction conditions)
+  simulator bar; gates 4 and 5, four follow-ups; the discrimination replay; the settle and common-fraction conditions; the small-call rule and the class table off)
 - **knobs / posture:** `estimation.innovation_identification` (ledger UNVALIDATED, default off); measure-only
   `estimation.log_innovation_test`.
 - **code:** branch `user/fixing-gates-2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/dfg`), commits
@@ -47,6 +49,33 @@ common-fraction test (a fraction shared by every pair is the pivot's). With both
 (hold share 65.0 %, settled 2.41 cm) and hold no integer that differs from the control's. One likely wrong hold remains
 that the integrity count cannot see: SCRZ day 145 at 04:44:30, a two-pair call on the receiver without a class table.
 The wide-lane form shows no gain alone and compounds the harm (WUH2 day 146, 52.8 cm); it is left out.
+
+**The table for the author (2026-12-02; 85 starts of 2026 days 143 to 147 and six simulator slip arms; one engine
+lineage, every arm identical to its column's engine with its keys off).**
+
+| quantity | control | pair form alone | pair + settle + common | (a) + small-call rule, class table on | (b) + small-call rule, class table off |
+|---|---|---|---|---|---|
+| settled cm, median of 85 | 3.29 | 2.34 | 2.41 | 2.41 | 2.40 |
+| minutes to 10 cm (starts reaching) | 41.5 (84) | 40.75 (84) | 40.75 (84) | 40.75 (84) | 40.75 (84) |
+| minutes to 5 cm (starts reaching) | 61.5 (68) | 53.0 (70) | 53.75 (70) | 55.0 (71) | 55.0 (71) |
+| hold share %, overall | 43.9 | 66.9 | 65.0 | 65.0 | 65.0 |
+| hold share %, after the first hour | 65.8 | 97.9 | 95.8 | 95.0 | 95.0 |
+| link-epochs on integers that differ from the control's | | 146 | 0 | 0 | 0 |
+| starts worse than the control by more than 1 cm settled | | SCRZ 145 (+2.47) | SCRZ 145 (+2.47) | none | none |
+| simulator: wrong held samples after the slip, six arms | 4,344 | 4,344 | 4,342 | 4,342 | 4,342 |
+
+- **What each condition is for.** The pair test (a fraction over its sigma, alpha 0.01) admits the fixes the 0.15 cap
+  refused while the float sat near its integer. The settle test stops a decision on a float that still moves or has just
+  been released (SCRZ 145 at 05:33:30, BAKE 147 at 03:58:00, POHN 146 at 05:30:00); the common-fraction test stops a
+  call whose pairs share one fraction, the pivot's (BAKE 147); the small-call rule asks the ring fix's odds (ln 1e6) of
+  each arc where a call has one or two new arcs, too few for the common test (SCRZ 145 at 04:44:30).
+- **What it costs.** Against the pair form alone, 1.9 points of hold share overall (2.9 after the first hour) and 2 minutes
+  to 5 cm: the refusals are waits (settle 1,018 of 1,661 calls tested in (b), common 286 of 810, small-call 7 of 851).
+  Against the control the proposal (b) still gains 0.89 cm settled, 21 points of hold share (29 after the first hour) and
+  6.5 minutes to 5 cm, with one more start reaching 5 cm. Without the class table nothing is lost (b against a).
+- **What stays open.** WUH2 day 143 is worse by 0.6 cm (holds earlier, releases at 05:30; no held integer differs). The
+  simulator's wrong holds after an injected slip are the user's slip detection gap of this card, unchanged by every
+  column. The wide-lane form is left out (no gain alone; with the pair form it broke WUH2 day 146).
 
 > Section 14 below was written in card DFG on 2026-12-02 and moved here byte for byte the same day. Results are
 > appended TO THIS FILE, below the text, under dated headings.
@@ -369,3 +398,34 @@ right in every arm; after it, off / pair form / with the conditions: G24 (1,1) 1
 (4,5) 360 / 360 / 360, G12 (1,1) 338 / 338 / 338, (3,4) 1,438 / 1,438 / 1,438, (4,5) 1,658 / 1,658 / 1,656; clean 0 /
 0 / 0, settled 2.07 / 1.90 / 1.85 cm. The pair form alone adds no wrong hold after a slip; the +49 and +6 of follow-up
 2 came with the wide-lane form.
+
+## 2026-12-02: the small-call rule and the class table off: arms (a) and (b) (measure only)
+
+**The small-call rule.** A call with one or two new arcs has no cross-section for the common-fraction test (with two
+arcs the spread has one degree of freedom and Student's critical value at 0.01 is 63.7), so a stricter single test
+stands in: each new arc's log-odds of its nearest integer against the next one, (1 - 2|f|) / (2 sigma^2) on the formal
+sigma, at the ring fix's level ln 1e6. Replay (`g8_settle_replay.py`, the logs of the pair form alone): SCRZ 145 at
+04:44:30 (G10-G32 0.302 at 0.124, G16-G32 0.259 at 0.151) has log-odds 10.6 and is refused; the rule costs 2 of the 89
+extra admissions the settle and common tests keep (87 of 133); the simulator's first right hold at 04:14 is a call of
+five new arcs, so the rule does not apply and the hold stays.
+
+**The class table off.** The fit on the formal sigma (scale 1 for every receiver), with settle, common and the small-call
+rule: the replay keeps 76 of the 106 extra admissions the formal-sigma fit makes (against 87 of 133 with the table). The
+formal sigma was run rather than an in-run scale: it needs no estimator, the in-run scales of follow-up 4 ended near 1
+for most classes, and a receiver type never seen gets the same test.
+
+**Build.** Commit `01981d3` on `user/pair-settle-2026-12-02`: key `estimation.ambiguity_resolution.nl_pair_small_call_odds`
+(default off, read only with `nl_pair_sigma_test`), `testPairsSmallCallOdds` with constants `kPairCommonMinArcs` (3) and
+`kPairSmallCallMinLogOdds` (ln 1e6); counters on the `Pair-test conditions` run-end line; two `PairConditions` cases and
+the setup test's field (102 of 102 in the touched suites); one ledger row, UNVALIDATED. Engine
+`gnss_processor_pset1202b.exe` (sha256[:16] ff860bb292610af7): with the keys off identical to int1201p (BAKE 147 and
+SCRZ 145 against `agu3_ridx`), and with settle and common on identical in every trace to pset1202a (`dfg7k`; only the
+debug line gains its new fields).
+
+**Runs.** `dfg8a_*` (the control start + pair form with its class table + settle + common + small-call), `dfg8b_*` (the
+same without the class table), `dfg8s_*_a` and `_b` on the simulator; every run exit 0; `_user/dfg/grade_g8.py`,
+`g8_table.txt`. The five-column table stands at the top of this card. Per start against the control: (a) settled smaller
+at 45, larger at 20, equal at 20; (b) 44, 19, 22; worse by more than 0.3 cm: WUH2 143 only (7.79 to 8.37 in (a), 8.41 in
+(b)). Run-end counters over the 85 starts: (a) settle 1,781 tested, 1,048 refused (445 moving, 603 without a run), common
+912 tested, 370 refused, small-call 869 tested, 7 refused; (b) settle 1,661, 1,018 (438, 580), common 810, 286, small-call
+851, 7. SCRZ 145 is no longer worse in either arm.
