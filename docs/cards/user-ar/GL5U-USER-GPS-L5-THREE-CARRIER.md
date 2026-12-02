@@ -13,10 +13,10 @@
   step's hypothesis at the user. All 17 receivers of the 85 starts record L5 on all five days (11 as 5X, 6 as 5Q;
   card L5T); 21 of 32 GPS satellites carry L5. The gain derivation's sign was wrong (corrected below): on BAKE's
   real geometry the formal time to 10 cm is 26.5 min today, 21.5 with L5 float, 14.0 with both wide lanes held.
-- **dates in the text:** 2026-12-02 (order of 07:40; inventory and design; card L5T's coverage table; the sign correction and the formal times)
+- **dates in the text:** 2026-12-02 (order of 07:40; inventory and design; card L5T's coverage table; the sign correction and the formal times; builds U1 and U2)
 - **knobs / posture:** none armed; five proposed keys, default off (section 3).
-- **code:** branch `user/gps-l5-2026-12-02` from `9b33eac` (the pair test's final form armed in the GPS-only lineage);
-  this card only.
+- **code:** branch `user/gps-l5-2026-12-02` from `9b33eac`: U1 `ee9cc91`, U2 `0e1b163` (shared branch
+  `user/rx-code-bias-stand-in-2026-12-02`, merged as `f48f1f7`); all keys default off.
 - **run dirs:** none; the L5 presence table from the RINEX files (`runs_gps/_user/dfg/l5_presence.py`).
 - **source:** the managing session (`local_b007c645`), order of 2026-12-02 07:40 on the author's choice of L1/L2/L5
   single channel before all channels on L1/L2, because it aims at the time to 10 cm, which no item of the night moved.
@@ -274,3 +274,48 @@ on integers that differ from the control's, and no start worse in settled error 
 **The count.** No receiver differs between the two counts: section 4's own table lists 6 receivers with L5Q (BAKE, DAV1,
 HARB, KOKB, POHN, SCRZ) and 11 with L5X, as card L5T does; the sentence under the table ("Ten record L5X and seven L5Q")
 miscounted it, and the correction of the previous section already says so. The table and card L5T are right.
+
+## 2026-12-02: builds U1 and U2 (default off), and their checks on the reference products
+
+**U1, three-signal satellites do no harm** (commit `ee9cc91` on `user/gps-l5-2026-12-02`; engine
+`gnss_processor_gl5u1202a.exe`, sha256[:16] 817536df1961109d). Two keys: `estimation.ambiguity_resolution.third_signal_float`
+(a pair with signals beyond its primary bands is decided on its primary pair, the others left float) and
+`processing.ssr_drop_unrecorded_third_signal` (a third-carrier signal without its phase-bias record has its band's code
+and phase rows removed for the epoch, so the satellite keeps L1/L2 instead of being left out). Plain functions
+`isThirdSignal`, `eraseBandObservables` (`realtime/ThirdSignal`); unit suite `ThirdSignal` (3 cases), the setup test's
+field; 63 of 63 in the touched suites; two ledger rows, UNVALIDATED.
+
+Checks, 3 h starts against `agu3_rpbx` (engine int1201u), the reference products carrying no L5 bias at all:
+
+| run | arm | result |
+|---|---|---|
+| `_rap_u1i_147_bake` | the reference start, keys off | identical (`nom_td_gate --whole`) |
+| `_rap_u1h_147_bake` | triple-frequency mode, band 5 in the GPS priorities, keys off (today) | every satellite with L5 left out by the unrecorded-satellite rule ("no phase-bias record for L5Q"); no corrected solution: 54.6 cm all run, no hold |
+| `_rap_u1x_147_bake`, `_rap_u1x_145_wtzz`, `_rap_u1x_146_stpm` | the same with both U1 keys | L1/L2 held integers identical to the reference (0 differing link-epochs, no hold in one run that the other lacks); both traces identical; the rule removed 5,020 (BAKE) and 3,806 (WTZZ) observables on 2,510 and 1,903 satellite-epochs |
+| `_rap_u1g_147_bake`, `_rap_u1f_147_bake` | triple, the phase-bias rule off so bias-less L5 phase stays as float rows; without and with `third_signal_float` | identical to each other: without an L5 phase bias the L5 signal never enters the resolver's satellite pairs (0 pair-epochs counted), and as float rows it harms the float solution (24 to 35 cm by half hour against 1.4 to 13 cm in `_rap_u1n_147_bake`, the same rule change on dual) |
+
+The hypothesis of U1 is met: on the reference products the L1/L2 integers are those of the reference and the positions
+are identical (no L5 row remains, because no L5 bias exists). The resolver half of U1 (an L1/L2/L5 pair decided on L1/L2
+with L5 float) is reached only when L5 phase biases arrive, so its check waits for the network's L5 products; until
+then the third-signal rule is the guard that matters (bias-less L5 rows cost the float decimetres).
+
+**U2, the receiver code-bias reference that stands when no product names one** (commit `0e1b163` on its own branch
+`user/rx-code-bias-stand-in-2026-12-02`, cut from `9b33eac`; merged into this branch as `f48f1f7` so that integration sees
+one commit; shared with the network, card GL5, which merges the same commit). `ReceiverBiasResolver::referenceBandDigits`
+(the product's pair, else with `estimation.receiver_code_bias_stand_in` the constellation's primary bands) and the narrow
+rule in `resolveReceiverBias`: only a band outside the pair gets its IFB column (`GPS_IFB5`), the pair none; read with
+`estimation.estimate_ifb`; one key arms the network and its built-in user. Unit suite `ReceiverBiasStandIn` (3 cases);
+45 of 45 on the standalone branch, 48 of 48 merged; engine `gnss_processor_gl5u1202b.exe` (sha256[:16]
+17f5c604536b716a). The name and signature were agreed with the network worker.
+
+| run | arm | result |
+|---|---|---|
+| `_rap_u2d_147_bake` | the reference start + `estimate_ifb` + the stand-in key (dual) | both traces identical to `agu3_rpbx` (no band outside the pair, no column) |
+| `_rap_u2t_147_bake` | triple + U1 + U2 | both traces identical to `_rap_u1x_147_bake` and to the reference (no L5 row survives without an L5 bias) |
+
+The stand-in column starts at 0 with `filter.initial_std.code_bias` (the code-bias seed still needs a product pair);
+the network side reports that this is fine there (the column is linear in the station's local block).
+
+**From the network worker, for this card.** The wire already states the code pin pair to an outside user: the S record of
+`products.txt` carries `cbpin=G:C1C-C2W`. A user could read its reference pair from there instead of from
+`primary_bands`; both name L1/L2 for GPS today.
