@@ -14,6 +14,8 @@
   injected slips (no row reaches the gate) and costs two starts when off; it stays (the managing session's ruling).
   Stage 2 code written the same evening (section 6): gate 1 (item G1) and gates 4 and 5 (item G2), each behind its key,
   default off; no run before the managing session's turn.
+  G1 adopted at integration (2026-12-02). G3 (the search's success rate in place of the position-sigma gate) met its
+  short checks 2026-12-02 (section 13) and went to integration.
 - **dates in the text:** 2026-12-01
 - **knobs / posture:** `estimation.ambiguity_resolution.no_ratio_upper_bound`, `nl_pair_sigma_test`,
   `wl_admit_sigma_test` (UNVALIDATED, default off), with `gate_alpha` and the two receiver-class scale tables (PARAM).
@@ -571,3 +573,26 @@ Huber softening. No new false-alarm rate is introduced, and the WUH2 day-147 cas
 left held) is exactly what it changes. A detection test on the innovations needs first a noise model whose field
 tail is right (the phase and code sigmas of low-elevation rows, where the false alarms concentrate: CEDU, SCRZ, WUH2,
 ASCG carry 52 to 73 % of them, by W).
+
+## 13. G3 (gate 2 replaced by the search's success rate): short checks (2026-12-02)
+
+Key `estimation.ambiguity_resolution.success_rate_replaces_sigma_gate` (commit 73202ff): when the float position
+sigma exceeds `max_position_sigma_m`, the search is not skipped but passed on to the success-rate test already in the
+battery (bootstrap success rate on the floored matrix at its stated 0.999). Engine `gnss_processor_dfg1201d.exe`
+(sha256[:16] bc4d60f4d256b275). Arms: the integration session's gate-1 starts `agu3_rdfgx_*` (gate-1 and SMK keys on)
+with only this key changed; priority 3; tools `_user/dfg/make_g3.py`, `grade_dfg.py`, `_user/wcm/grade_u2b.py`.
+
+- **Identity, key off** (`dfg3_id_{147_wuh2,146_chti,147_cibg}` against `agu3_rdfgx_*`, `nom_td_gate.py --whole
+  --no-arm-check`): every CSV trace identical. The logs differ only in wall-clock lines, the new first clause of the
+  run-end "Fixing-gate forms" line, and two lines from the base engine's newer integration tree (one more ledger row,
+  `files.enable_product_parse_cache`, and the product-cache orbit count it prints).
+- **Simulator user** (`dfg3_s_{plain,pm0,ps1,nm0}`, gate-1, SMK and G3 keys): truth audit 0 wrong in every arm
+  (2,492, 2,492, 2,448, 2,492 checked samples); the pair-free tool 0 wrong.
+- **WUH2 day 147** (`dfg3_x_147_wuh2`): first hold after the 05:10:00 slip at 05:16:30 (base: never); hold share after
+  05:10 87.0 % against 0 %; settled 7.56 cm against 8.35 cm; median 3D after 05:10 0.098 m.
+- **The 17 receivers of day 147** (`dfg3_x_147_*` against `agu3_rdfgx_147_*`): the key passes 61 to 174 searches on to
+  the success-rate test in every start; settled worse by more than 0.3 cm: none (largest +0.05 cm, ARHT, whose 5 cm
+  time falls from 58.0 to 52.5 min); 15 of 17 unchanged in settled error, minutes to 10 cm and 5 cm; hold share up at
+  ARHT (+2.2), BAKE (+2.2), DAV1 (+0.3), WUH2 (+24.2). Table: `_user/dfg/g3_t2_147.txt`.
+
+Every bar of the order met. Sent to the integration session for adoption after gate 1.
