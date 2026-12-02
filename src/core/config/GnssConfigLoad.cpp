@@ -2224,6 +2224,12 @@ namespace GnssProcessor {
         loadArFixingGateForms_(json, log_manager);
         ar_extra_signals_ = jval<bool>(json, "estimation.ambiguity_resolution.extra_signals",
                                        "ar_extra_signals", false);
+        receiver_code_bias_stand_in_ = jval<bool>(json, "estimation.receiver_code_bias_stand_in",
+                                                  "receiver_code_bias_stand_in", false);
+        if (receiver_code_bias_stand_in_)
+            log->info("Receiver code bias: without a product clock-reference pair the constellation's primary bands "
+                      "(estimation.ambiguity_resolution.primary_bands) stand as the reference; only a band outside "
+                      "them gets its IFB column (receiver_code_bias_stand_in; read with estimate_ifb)");
         if (ar_extra_signals_ && !ar_wl_from_float_) {
             log->warn("AR: estimation.ambiguity_resolution.extra_signals needs wl_from_float "
                       "(wl_from_float off); the key is inert and a satellite pair needs "
