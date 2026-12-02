@@ -541,6 +541,7 @@
    },
    "unset": [],
    "exceptions": {
+    "network.closed_loop.mark_keep_unstepped": "THE GPS-ONLY LINEAGE FIRST (2026-12-01): armed there under the author's standing arm rule with its own starts; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with their own E26 measurement.",
     "estimation.enable_sun_frame_correction": "THE GPS-ONLY LINEAGE FIRST (2026-12-01): armed in the GPS-only field files under the author's standing arm rule; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with their own E26 measurement.",
     "network.cycle_slip.unpinned_station_detectors": "THE GPS-ONLY LINEAGE FIRST (2026-12-01): armed there under the author's standing arm rule with its base row; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with their own E26 measurement.",
     "processing.enable_eclipse_attitude": "THE AUTHOR'S WORD (2026-12-01): 'Very good decision on the satellite yaw/eclipse model. Default on!' Armed in the GPS-only field files on that day; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with the Galileo laws (card ECA section 7.2) and their own E26 measurement.",
@@ -736,6 +737,7 @@
    },
    "unset": [],
    "exceptions": {
+    "network.closed_loop.mark_keep_unstepped": "THE GPS-ONLY LINEAGE FIRST (2026-12-01): armed there under the author's standing arm rule with its own starts; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with their own E26 measurement.",
     "estimation.enable_sun_frame_correction": "THE GPS-ONLY LINEAGE FIRST (2026-12-01): armed in the GPS-only field files under the author's standing arm rule; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with their own E26 measurement.",
     "network.cycle_slip.unpinned_station_detectors": "THE GPS-ONLY LINEAGE FIRST (2026-12-01): armed there under the author's standing arm rule with its base row; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with their own E26 measurement.",
     "processing.enable_eclipse_attitude": "THE AUTHOR'S WORD (2026-12-01): 'Very good decision on the satellite yaw/eclipse model. Default on!' Armed in the GPS-only field files on that day; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with the Galileo laws (card ECA section 7.2) and their own E26 measurement.",
@@ -787,6 +789,7 @@
     "network.ring_fix.sign_release_min_frac": 0,
     "network.cycle_slip.unpinned_station_detectors": true,
     "files.enable_product_parse_cache": true,
+    "network.closed_loop.mark_keep_unstepped": true,
     "processing.enable_eclipse_attitude": true,
     "estimation.enable_sun_frame_correction": true
    },
@@ -811,7 +814,8 @@
     "network.ring_fix.sign_release": true,
     "network.ring_fix.sign_release_min_frac": 0,
     "network.cycle_slip.unpinned_station_detectors": true,
-    "files.enable_product_parse_cache": true
+    "files.enable_product_parse_cache": true,
+    "network.closed_loop.mark_keep_unstepped": true
    },
    "unset": [],
    "exceptions": {

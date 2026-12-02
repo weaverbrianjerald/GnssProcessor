@@ -826,6 +826,14 @@ namespace GnssProcessor {
               "a pure clock-pivot handover steps only the clock channel of its constellation "
               "(simulator 04:42:30: 31 satellites clock only, 0 wrong, the built-in user keeps "
               "5 held pairs; hours 5 and 6 at 0.030 and 0.025 m against 0.142 and 0.041 m)" },
+            // (armed 2026-12-01 in the GPS-only lineage under the standing arm rule; the GPS + Galileo reference
+            // files at their resumption) The differenced user keeps a satellite at a single-satellite mark whose
+            // products did not step.
+            { nc.closed_loop.enable && network_emit_clock_disc_ && !nc.closed_loop.consumer_undifferenced,
+              nc.closed_loop.mark_keep_unstepped,
+              Tier::ON, false, "network.closed_loop.mark_keep_unstepped",
+              "the differenced user keeps a satellite at a single-satellite mark whose products did not "
+              "step (k from a stated false-refusal probability and the group size)" },
             { nc.closed_loop.enable && network_emit_clock_disc_ && !nc.closed_loop.consumer_undifferenced,
               nc.closed_loop.datum_change_keep_holds,
               Tier::ON, false, "network.closed_loop.datum_change_keep_holds",
