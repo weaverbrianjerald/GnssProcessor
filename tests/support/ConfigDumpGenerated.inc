@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 581 public const getters without arguments; 1412 dump statements.
+// 582 public const getters without arguments; 1413 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -212,6 +212,7 @@ add("getSatBlockNoiseParams.apply_to_phase", cfg.getSatBlockNoiseParams().apply_
 add("getSignalPriorities", cfg.getSignalPriorities());
 add("getProductListPath", cfg.getProductListPath());
 add("useBiasFile", cfg.useBiasFile());
+add("enableProductParseCache", cfg.enableProductParseCache());
 add("getProductPaths", cfg.getProductPaths());
 add("getObservationPath", cfg.getObservationPath());
 add("getNavigationPath", cfg.getNavigationPath());

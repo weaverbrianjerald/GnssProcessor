@@ -48,9 +48,10 @@ namespace GnssProcessor {
                                                           0.0 = not present / unknown; trigSvdInterp treats a
                                                           zero (or all-equal) sigma set as a uniform unit weight,
                                                           so the SP3 interpolation is unweighted in that case.
-                                                          Not binary-serialized (ProductCache serializes only
-                                                          AntennaData); rides in value-semantic OrbitData
-                                                          vectors and is default-initialized in every copy. */
+                                                          Kept with the other fields by the parsed-product disk
+                                                          cache (ProductDiskCache); a field added to this struct
+                                                          is added to that cache's record layout too, with its
+                                                          format version raised. */
     };
 
     /**
