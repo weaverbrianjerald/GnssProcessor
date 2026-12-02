@@ -5,14 +5,14 @@
 - **id:** ECA2
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Continuation of card ECA ([ECA_eclipse_attitude_2026-12-01.md](ECA_eclipse_attitude_2026-12-01.md), at the 60 KB bar), for its step 22. Step 22 was registered there in section 8, with bars k1 to k5, before any download or run. The author approved the download of 2026 days 153 to 155 in this session's chat. On these days the Block IIF satellites G08 and G27 cross the Earth shadow at sun angles from -1.8 to +1.5 deg, where the model's yaw departs from the nominal by up to 76 deg (206 mm station-dependent). Three arms per day: control (exclusion on), model, nominal yaw. Read: k1, k4 and k5 pass; k2 fails for the IIF crossings at |beta| 0.13 and 0.19 deg and k3 on the two days holding them; at 0.65 deg and above the model cuts the turn's residual well below nominal yaw. An IIF exclusion below 0.65 deg (the smallest sun angle observed inside the percentile) is built behind the table, off by default; with it, k3 passes on both days and the starts return to the control or better.
+- **summary:** Continuation of card ECA ([ECA_eclipse_attitude_2026-12-01.md](ECA_eclipse_attitude_2026-12-01.md), at the 60 KB bar), for its step 22. Step 22 was registered there in section 8, with bars k1 to k5, before any download or run. The author approved the download of 2026 days 153 to 155 in this session's chat. On these days the Block IIF satellites G08 and G27 cross the Earth shadow at sun angles from -1.8 to +1.5 deg, where the model's yaw departs from the nominal by up to 76 deg (206 mm station-dependent). Three arms per day: control (exclusion on), model, nominal yaw. Read: k1, k4 and k5 pass; k2 fails for the IIF crossings at |beta| 0.13 and 0.19 deg and k3 on the two days holding them; at 0.65 deg and above the model cuts the turn's residual well below nominal yaw. An IIF exclusion below 0.65 deg (the smallest sun angle observed inside the percentile) is built behind the table, off by default; with it, k3 passes on both days and the starts return to the control or better. Section 6: the published +0.7 deg IIF beta bias did nothing, because the engine's sun angle is 0.32 deg off (the Sun's double precession). Section 7: with `estimation.enable_sun_frame_correction` on, the engine's beta matches the independent one within 0.007 deg; with bias 0 and the cut off, k3 passes on both days and every crossing sits inside the percentile by the median; bias 0.7 fails both. The simulator truth carries the uncorrected Sun.
 - **dates in the text:** 2026-12-01
-- **knobs / posture:** `processing.enable_eclipse_attitude` (card ECA); new `processing.eclipse_iif_exclude_below_deg` (default 0, ledger PARAM); nothing armed here.
+- **knobs / posture:** `processing.enable_eclipse_attitude` (card ECA); new `processing.eclipse_iif_exclude_below_deg` (default 0, ledger PARAM); new `processing.eclipse_iif_beta_bias_deg` (default 0, ledger PARAM); `estimation.enable_sun_frame_correction` (existing, off); nothing armed here.
 - **code:** branch `ref/eclipse-attitude-2026-12-01`, engines `gnss_processor_eca1201d.exe` (sha256[:16] 964ae821e855a466; the three arms) and `gnss_processor_eca1201e.exe` (7db978cf05227c62; the IIF cut).
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/` (`_rap_ec{c,m,n}_n<doy>`, `_rap_agu3_rec{c,m,n}l{x,f}_<doy>_<site>`, the cut `_rap_ecx_n15{3,5}`, `_rap_agu3_recxl{x,f}_15{3,5}_<site>`); tools in `runs_gps/_tools/yaw/` (`dl/`, `s22/`, `s22_make.py`, `s22_geom.py`, `driver_s22.py`).
 - **source:** the managing session's round-6 order (step 22). The author's word relayed there: "Yes, download". His answer in this session's chat to the question naming the files, the source and the size: "Yes, download".
 
-**Outcome.** On three new days where two Block IIF satellites cross the Earth's shadow with the Sun almost in their orbit plane, the eclipse model keeps integers and user accuracy at the control's level and beats nominal yaw down to a sun angle of 0.65 degree. Below 0.2 degree neither the model nor nominal yaw describes the turn: the satellite's residual leaves the normal range and disturbs neighbouring links. Excluding an IIF satellite in shadow below 0.65 degree, a threshold read from these days, removes that and is built behind the table, off by default.
+**Outcome.** On three days where two Block IIF satellites cross the Earth's shadow with the Sun almost in their orbit plane, the eclipse model at first failed below 0.2 degree of sun angle. The cause was the engine's own sun angle, 0.32 degree off from an inherited double precession of the Sun. With the existing Sun frame correction switched on, the published IIF turn law holds at every crossing without the 0.65 degree cut, and the published +0.7 degree turn bias is contradicted. The correction moves every lineage's models slightly and needs the simulator's truth regenerated, so it is a migration, not a switch.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -339,3 +339,139 @@ The network window of step 22 runs 00:00 to 06:00. Without day 152's orbit and c
 **Proposed next check (not run, for the managing session's turn):** days 153 and 155, the model arm with the cut off and `processing.enable_sun_frame_correction` true; bars k2 and k3 as registered.
 - This key enters the snapshot and station-memory fingerprints (wind-up frame) and moves every satellite's yaw frame by up to 0.37 deg. It is a lineage migration: an adoption would re-run the baseline once, together with other baseline-moving changes.
 - If k2 and k3 pass with the true sun angle, the IIF law needs neither the bias nor the cut at these angles.
+
+---
+
+## 7. The Sun frame correction alone (2026-12-01)
+
+**Order.** The managing session, after section 6.1: test the correction alone.
+- Four networks: days 153 and 155; the model on, the cut off, `estimation.enable_sun_frame_correction` true; bias 0 and 0.7. Bars k2 and k3 as registered.
+- The SCRZ day-153 trace repeat; bar: within 0.02 deg of the independent beta.
+- One 2 h day-145 pair: GPS-only field file, the correction off against on.
+- Which Sun the simulator's truth used.
+- Priority 3; no adoption row and no suite.
+
+**Key name.** The key is `estimation.enable_sun_frame_correction` (`GnssConfigLoad.cpp`).
+- Section 6.1 names it under `processing.` in error. The runs use the right section, and the run-start toggle line confirms `sun_frame_fix=on`.
+- The fast-lane refusal list (`_tools/fastlane/fl.py`) had the same error for this key and for two wind-up keys; it was corrected.
+
+**Runs.** Engine `gnss_processor_eca1201f.exe` (sha256[:16] f830e426b7c3bc30), one ticket at priority 3, all exit 0:
+- `_rap_ecs_n15{3,5}` (correction on, bias 0) and `_rap_ecsb_n15{3,5}` (correction on, bias 0.7): copies of `_rap_ecm_n15{3,5}` with only those keys changed; 720 of 720 epochs.
+  - The products of `ecs` and `ecsb` differ, where `ecm` and `ecb` were byte-identical: with the true sun angle, the bias acts.
+- `_rap_ecs_ppp_scrz153`: the section 6.1 trace with the correction on.
+- `_rap_sfc_{off,on}_n145_2`: `config/golden/golden_field_gps_n145_refound.json`, 2 h, the correction off and on, nothing else changed.
+
+**Tools:**
+- `_tools/yaw/s22_k2.py`, with `K2_ARMS=ecs,ecsb,ecm`.
+- `_tools/step19.py`, with `S19_OFF=ecs|ecsb` and `S19_CTL=_rap_ecc_n15x`; k3 is its m4 line.
+- `_tools/yaw/s23_beta.py`, `s23_pair.py`, `s23_pair_detail.py`; output in `s22/s23_pair.txt`.
+
+### 7.1 The trace repeat
+
+G08's crossing on day 153, 110 epochs from 04:57 to 05:51:
+- Engine beta with the correction: -0.21 to -0.17 deg.
+- Independent beta at the same epochs (`yaw_geom.py`: CODE SP3, Astronomical Almanac Sun): -0.207 to -0.176 deg.
+- Engine minus independent: median +0.002 deg, largest 0.007 deg (the log prints two decimals). **PASS** (bar 0.02 deg).
+- The same tool on the section 6.1 trace (correction off) gives +0.316 deg, the offset reported there.
+
+### 7.2 The four networks
+
+Each cell is the turn's median post-fit RMS (mm) / the share of turn epochs above the hour's p95.
+
+| Day | Sat | True beta (deg) | Correction off, bias 0 or 0.7 (`ecm` = `ecb`) | Correction on, bias 0 (`ecs`) | Correction on, bias 0.7 (`ecsb`) |
+|---|---|---|---|---|---|
+| 153 | G08 | -0.19 | 2.22 / 66.4 % | **0.81 / 1.8 %** | 2.27 / 69.1 % |
+| 153 | G27 | -1.81 | 1.09 / 20.9 % | 1.12 / 21.8 % | 1.12 / 21.8 % |
+| 155 | G08 | +1.49 | 1.02 / 0.9 % | 0.76 / 2.7 % | 0.74 / 1.8 % |
+| 155 | G27 | -0.13 | 2.83 / 77.5 % | **1.11 / 7.2 %** | 2.86 / 78.4 % |
+| 153 | k3 ratio | | 1.222 FAIL | **0.996 PASS** | 1.224 FAIL |
+| 155 | k3 ratio | | 1.290 FAIL | **1.000 PASS** | 1.289 FAIL |
+
+The hour's 95th percentile is 1.73 to 2.04 mm in every arm.
+
+**k2:**
+- **By the letter:** FAIL in all four arms. Every crossing has at least one turn epoch above the percentile; a satellite drawn from the population itself would show about 5 % of its epochs there.
+- **By the turn's median, correction on, bias 0:** all four crossings sit inside the percentile. That includes the two low-sun-angle crossings that failed in section 3: 2.22 to 0.81 mm and 2.83 to 1.11 mm.
+- **By the turn's median, bias 0.7:** the two low-sun-angle crossings return to the failure of section 3, to within 0.05 mm.
+
+**k3:**
+- **Correction on, bias 0: PASS**, with the cut off. Within 5 % of the control on both days: contradicted minutes per 1,000 held link-epochs on non-shadow links, 1.227 against 1.232 and 3.413 against 3.412.
+- **Correction on, bias 0.7: FAIL** (1.224, 1.289).
+
+**Reading:**
+- The two failures of section 3 came from the engine's wrong sun angle. With the true angle, the IIF law as published (turn direction from sign(beta)) holds at beta -0.19 and -0.13 deg.
+- The +0.7 deg bias in the turn direction is contradicted at these two midnight crossings: it turns them on the positive side, and the residual returns to its failing level.
+- G27 at -1.81 deg keeps about 21 % of its epochs above the percentile in every arm.
+  - The correction does not change its sign, so that residual is not the Sun's.
+  - It remains the open point of section 3: "the negative crossings keep about 20 %".
+- Untested: a crossing with true beta in (0, 0.65) deg; none occurred on these days.
+
+### 7.3 The day-145 pair (2 h, correction off against on)
+
+| Quantity | On minus off |
+|---|---|
+| Satellite clocks, each epoch's median removed | median 0.17 mm, p95 0.74 mm, largest 18.4 mm (G29, 01:44 to 01:59) |
+| Phase biases L1C / L2W, median removed, whole cycles removed | median 0.40 / 0.53 mm, p95 3.4 / 5.4 mm, largest 73 / 120 mm; the large values at 00:28 to 00:55 on most satellites, and G29 at the end |
+| Held integers, frame-free (change minus the satellite's median change at the epoch) | 0 of 44,520 common held link-epochs differ |
+| Held share G L1C/L2W | 52.18 % against 52.12 %; 166 held link-epochs only with the correction off, 137 only with it on |
+| Wind-up carried (`network_windup_arcs.csv`) | median 0.90 mcyc, largest 4.6 mcyc (0.88 mm on L1; G03, G29, G05); part differing between stations at most 0.001 mcyc |
+| ZWD | median 0.13 mm, p95 0.59 mm, largest 16.4 mm; station medians -0.41 to +0.47 mm |
+| Median-station post-fit phase RMS | 0.697 against 0.701 mm |
+| Built-in user, 3D median by hour | hour 1: 1.098 against 1.098 m (-0.1 mm); hour 2: 0.193 against 0.252 m (+48.9 mm); no fix in either run |
+
+**What moves, by mechanism:**
+- **Solar solid tide.**
+  - Independent estimate at the 56 stations (IERS 2010 step 1, degree 2): a 0.369 deg rotation of the Sun changes the displacement by up to 0.93 mm, nearly all radial.
+  - For scale, the solar displacement itself reaches 95 mm.
+- **Attitude.** The nominal yaw of the GPS satellites changes by a median of 0.32 deg (p95 0.68 deg, largest 1.66 deg). The sun angle changes by up to 0.35 deg.
+- **Wind-up.** The network's carried wind-up moves by the yaw change / 360 cycle, the same at every station. The part differing between stations is 0.001 mcyc, so the change goes entirely into the satellite phase bias.
+- **Satellite antenna offset.**
+  - The Block IIF horizontal offset is 394 mm (igs20). A yaw change rotates it, moving the range along a line of sight by at most 0.394 m × yaw change × sin 13.9 deg.
+  - That is about 0.5 mm at the median change and 2.8 mm at the largest, and it differs between stations.
+  - The Block IIR offsets (about 12 mm) give under 0.1 mm.
+- **Eclipse gate.**
+  - The shadow boundary moves with the Sun by about 40 s.
+  - With the correction, G29 (Block IIR-M) is published at 4 more epochs at its shadow entry.
+  - Its datum-free clock moves by up to 18.4 mm over its last 32 epochs, the largest clock change of the pair.
+
+**The ignition path:**
+- **The first difference** between the two runs is one borderline ring-fix decision. At 00:28, STJO00CAN G24 is decided with the correction off and refused for persistence with it on. SVTL00RUS G15 and WARK00NZL G27 follow at 00:32 to 00:33.
+- **The network.** From there the first-hour holds differ, and so do the products of 00:28 to 00:55 (the phase-bias maxima).
+- **The built-in user** (still converging, unfixed) follows:
+  - equal to within 0.2 mm until 00:35;
+  - then up to 1.1 m apart at 00:40 to 00:45;
+  - then +0.17 m at 01:00, +0.05 m at 01:30 and +7 mm at 01:55.
+- **Reading:**
+  - The hour-2 median (+48.9 mm) is this ignition divergence decaying, not a settled effect of the correction. It is the known pattern of one decision moving a convergence.
+  - A user measure needs hours 2 to 6 of the E26 row (users starting after the network has converged).
+
+### 7.4 The simulator
+
+**The simulator never sets the key:**
+- `EphemerisProvider` owns a default-constructed `GnssConfig` (`enable_sun_frame_correction_{false}`). Its `Planetary`, `Antenna` and wind-up paths take the flag from that config.
+- `GnssConfig` has no setter for the key.
+- `SimConfig` has no key for it; it has only `corrections.eclipse_attitude`, applied through `setAttitudeLaws`.
+- So the truth of the fixture `runs/simnet60_quiet_col_24h`, and of `fixtures/simnet60_eca_6h40`, carries the double-precessed Sun in its solid tide, attitude, antenna offset, wind-up and shadow boundary.
+
+**Consequence:**
+- The simulator reference file keeps the correction off, by exception.
+  - Producer, consumers and simulator truth share one Sun convention, as for the wind-up convention.
+  - A mismatch would be absorbed by the clocks and phase biases, and would be invisible to the residuals.
+- Arming it there needs code (a setter and a `corrections.` key, as for the attitude laws) and a regenerated fixture: a card of its own.
+
+### 7.5 Verdict
+
+- **The bias: 0 goes with the correction.**
+  - At 0.7 it fails k2 by the median at both low-sun-angle crossings, and fails k3 on both days.
+  - It stays at 0, a parameter with no measured use.
+- **The cut at 0.65 deg comes off together with the correction.**
+  - With the correction on and the cut off: k3 passes on both days, and k2 sits inside the percentile by the median at all four crossings.
+  - The cut stays as long as the correction is off: it covers the band where the engine's sign is wrong near zero.
+  - k2 by the letter fails in every arm.
+- **The correction is a lineage migration.**
+  - It enters the snapshot and station-memory fingerprints.
+  - It moves the solid tide (up to 0.9 mm), every satellite's yaw frame (median 0.3 deg), the IIF antenna offset along the line of sight (up to 2.8 mm) and the shadow boundary (about one epoch).
+  - On day 145 it leaves the frame-free integers equal, and the products within 0.7 mm (clocks) and 5.4 mm (L2W phase biases) at p95, apart from one ignition path.
+  - The user's measure and the baseline belong to the E26 row, run once by the integration session together with other baseline-moving changes.
+  - The simulator file keeps it off by exception (section 7.4).
+- Nothing armed.
