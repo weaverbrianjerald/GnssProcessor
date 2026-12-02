@@ -310,3 +310,33 @@ For the managing session and the author. All rows ran on the GPS-only files with
 | simulator | 33 | phase 2, code 1,992, clock 47, bump 17, datum change 1 | 7,624 |
 
 The unsettled steps of the 24 h runs equal those of the 6 h reference runs: they all fall in the first hours.
+
+## 2026-12-02 (morning): the unarmed row of the user's narrow-lane pair test with three conditions (card DFG2, arm (b); not armed)
+
+**Order.** The managing session's word, confirmed to this session directly. Merge of `user/pair-settle-2026-12-02` at 01981d3 (`00a752f`: be2ecf3, the settle and common-fraction conditions; 01981d3, the small-call rule; three keys default off, read only with `nl_pair_sigma_test`), and card DFG2's text through 31de15a (`57b501b`). Engine `gnss_processor_int1201u.exe`, sha256 a07c5c4934ea3a51b7985df3ff9367e17b8a88ee32ac7134067d609af07e8bf8; identical to engine t with the keys off on the 2 h simulator and day 145 (RESULT IDENTICAL).
+
+**The row.** User starts only, on the reference products: the 85 fixing starts and the simulator start, built on `agu3_ridx` and `_rap_idul_s_x` with four keys set in the arm configs only: `estimation.ambiguity_resolution.nl_pair_sigma_test`, `nl_pair_settle_test`, `nl_pair_common_test` and `nl_pair_small_call_odds`. The class tables are unset (every receiver on its formal sigma), `gate_alpha` stays at 0.01 and the wide-lane form stays off. Starts `agu3_rpbx`, `_rap_pbul_s_x`; control `agu3_ridx`. Graders `fix_grade.py` and `held_int_diff.py` (link-epochs held in both runs with the same pivot whose ambiguities differ by half a cycle or more).
+
+| | Arm (b) | Control `agu3_ridx` |
+|---|---|---|
+| Settled (cm) | 2.395 | 3.290 |
+| Minutes to 10 cm (reached) | 40.75 (84) | 41.5 (84) |
+| Minutes to 5 cm (reached) | 55.0 (71) | 61.5 (68) |
+| Epochs with a hold (%) | 65.0 | 43.9 |
+| After the first hour (%) | 95.0 | 65.8 |
+| Settled by day 143 to 147 (cm) | 2.28 2.34 2.12 3.43 2.41 | 2.41 2.36 3.02 4.04 3.43 |
+
+- **Per start.** Settled smaller at 47, larger at 20, equal at 18; minutes to 10 cm earlier at 8, later at none.
+- **Starts worse by more than 0.3 cm:** one, WUH2 day 143, +0.62 cm (7.79 to 8.41).
+- **Moves over 1 cm, all better:** SCRZ day 144 -2.62, WTZZ day 145 -2.32, HARB day 144 -2.27, BADG day 147 -1.78, CHTI day 147 -1.76, POHN day 145 -1.68, CHTI day 146 -1.51, SCRZ day 147 -1.31, ASCG day 146 -1.26 cm.
+- **Integers.** 94,190 link-epochs are held in both runs with the same pivot; 0 are on integers that differ from the control's.
+- **Simulator start.** 2,630 held samples checked against truth, 0 wrong; pair-free 0 wrong.
+- **The conditions' run-end counts** ("Pair-test conditions", summed over the 85 starts):
+
+| Condition | Calls tested | Refused |
+|---|---|---|
+| Settle | 1,661 | 1,018 |
+| Common fraction | 810 | 286 |
+| Small-call odds | 851 | 7 |
+
+**Against the gps-user session's own run of this form** (`_rap_dfg8b_*`, engine pset1202b): the same pooled values (2.40 cm, 40.75 min with 84, 55.0 min with 71, 65.0 and 95.0 %), the same refusal counts, the same single start worse by more than 0.3 cm and the same 0 differing link-epochs. The result reproduces on this branch's engine. Not armed; the arming needs the author's word and one commit.
