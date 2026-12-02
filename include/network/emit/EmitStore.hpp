@@ -201,6 +201,17 @@ struct EmitStoreCounters {
     long long n_mark_suppressed_by_scope_clk = 0;  ///< …of which the clock channel
     long long n_mark_suppressed_by_scope_cb  = 0;  ///< …of which the code-bias channel
     long long n_mark_suppressed_by_scope_pb  = 0;  ///< …of which the phase-bias channel
+    // --- Clock scope of a datum change (network.datum_change_mark_scope, card DHH) ---
+    // Both edges of invariant #7 for a datum change: the satellites whose code and phase
+    // channels the scope left alone, and those the purity check kept on every channel.
+    // All zero with the scope off; a run with a handover that reports 0 scoped events
+    // with the scope armed has inert wiring.
+    long long n_dms_events          = 0;  ///< constellation-epochs of a clock-scoped datum change
+    long long n_dms_clock_only      = 0;  ///< satellites stepped on the clock channel alone
+    long long n_dms_refused_history = 0;  ///< satellites kept on every channel: no two earlier clock records
+    long long n_dms_refused_bound   = 0;  ///< satellites kept on every channel: residual over the bound
+    long long n_dms_refused_few     = 0;  ///< satellites kept on every channel: too few satellites with a history
+    double    dms_max_residual_m    = 0.0;  ///< largest residual of a clock-only satellite (m)
 };
 
 } // namespace GnssProcessor

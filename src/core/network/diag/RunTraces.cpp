@@ -65,6 +65,7 @@ NetworkRunTraces::NetworkRunTraces(std::filesystem::path log_dir)
       chain_frame_trace_path(log_dir_ / "network_chain_frame.csv"),
       ring_fix_trace_path(log_dir_ / "network_ring_fix.csv"),
       ring_fix_window_trace_path(log_dir_ / "network_ring_fix_window.csv"),
+      ring_fix_sign_trace_path(log_dir_ / "network_ring_fix_sign.csv"),
       pb_prehold_trace_path(log_dir_ / "network_pb_prehold.csv"),
       rpb_states_trace_path(log_dir_ / "network_rpb_states.csv"),
       windup_arcs_trace_path(log_dir_ / "network_windup_arcs.csv"),
@@ -1087,6 +1088,15 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
                                      "share_sta,n_sta,share_sat,n_sat\n";
         else
             log->warn("Network: failed to open ring-fix window trace {}", ring_fix_window_trace_path.string());
+    }
+    if (nc.ring_fix.enable && nc.ring_fix.sign_release && nc.ring_fix.trace_sign && chain_run) {
+        ring_fix_sign_trace.open(ring_fix_sign_trace_path);
+        if (ring_fix_sign_trace)
+            ring_fix_sign_trace << "week,tow,station,sat,sig1,sig2,rx_class,b_mm,elev_deg,mean_mm,win_elev_deg,"
+                                   "band_scale_mm,band_n,z,run,sta_scale_mm,sta_n,rxc_scale_mm,rxc_n,n1,n2,hold_s,"
+                                   "frac,sigma,physical\n";
+        else
+            log->warn("Network: failed to open ring-fix sign trace {}", ring_fix_sign_trace_path.string());
     }
     if (nc.trace_pb_prehold) {
         pb_prehold_trace.open(pb_prehold_trace_path);

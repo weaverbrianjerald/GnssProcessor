@@ -26,6 +26,8 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <map>
+#include <mutex>
 #include <sstream>
 #include <string>
 
@@ -152,6 +154,21 @@ namespace GnssProcessor {
         loaded_ = true;
         logger->info("GPT3: loaded {} cells from '{}'", cells_.size(), grid_file.string());
         return true;
+    }
+
+    std::shared_ptr<const Gpt3> Gpt3::shared(const std::filesystem::path& grid_file,
+                                             LogManager& log_mgr) {
+        // One entry per grid file: the loaded grid, or nullptr for a file that failed.
+        static std::mutex cache_mutex;
+        static std::map<std::filesystem::path, std::shared_ptr<const Gpt3>> cache;
+        const std::lock_guard<std::mutex> lock(cache_mutex);
+        const auto found = cache.find(grid_file);
+        if (found != cache.end()) return found->second;
+        auto grid = std::make_shared<Gpt3>();
+        std::shared_ptr<const Gpt3> entry;
+        if (grid->load(grid_file, log_mgr)) entry = std::move(grid);
+        cache.emplace(grid_file, entry);
+        return entry;
     }
 
     bool Gpt3::query(double lat_deg, double lon_deg, double h_ellipsoidal_m, double doy,

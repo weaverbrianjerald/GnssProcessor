@@ -42,6 +42,7 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.slip_oracle", "slip_oracle", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.oracle_pin", "oracle_pin", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix", "ring_fix", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
+    {"carry.postfit_slip", "postfit_slip", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     // The members of the ring fix's state (network/ar/RingFix.hpp, NetworkRingFix), one row each: the pointer above
     // is reset at every run start, and what each member is between epochs is declared here.
     // Its settings, read from the configuration (and the audit and truth files) once at setup.
@@ -58,7 +59,10 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.ring_fix.pairs", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.wl_frac_max", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.sigma_scale", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.max_frac_cyc", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.code_event_window_s", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.window_s", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.persist_epochs", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.rehost_keep_carry", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.max_decisions_per_epoch", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.settled_flags_on", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},

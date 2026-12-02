@@ -1669,10 +1669,21 @@ namespace GnssProcessor {
             if (rf.sigma_scale != 1.0 && rf.gate != "odds")
                 throw std::runtime_error("network.ring_fix.sigma_scale scales the odds gate's sigmas: it needs "
                                          "network.ring_fix.gate \"odds\".");
+            rf.max_frac_cyc = jval<double>(json, "network.ring_fix.max_frac_cyc", "network_ring_fix_max_frac_cyc",
+                                           0.20);
+            if (!(rf.max_frac_cyc > 0.0 && rf.max_frac_cyc <= 0.5))
+                throw std::runtime_error("network.ring_fix.max_frac_cyc must be in (0, 0.5] cycle (0.5: no bound).");
             rf.code_event_window_s = jval<double>(json, "network.ring_fix.code_event_window_s",
                                                   "network_ring_fix_code_event_window_s", 0.0);
             if (!(rf.code_event_window_s >= 0.0 && rf.code_event_window_s <= 86400.0))
                 throw std::runtime_error("network.ring_fix.code_event_window_s must be in [0, 86400] s.");
+            rf.event_window_s = jval<double>(json, "network.ring_fix.event_window_s", "network_ring_fix_event_window_s",
+                                             600.0);
+            if (!(rf.event_window_s >= 0.0 && rf.event_window_s <= 86400.0))
+                throw std::runtime_error("network.ring_fix.event_window_s must be in [0, 86400] s.");
+            rf.persist_epochs = jval<int>(json, "network.ring_fix.persist_epochs", "network_ring_fix_persist_epochs", 10);
+            if (!(rf.persist_epochs >= 1 && rf.persist_epochs <= 1000))
+                throw std::runtime_error("network.ring_fix.persist_epochs must be in [1, 1000] epochs.");
             rf.settled_flags = jval<bool>(json, "network.ring_fix.settled_flags", "network_ring_fix_settled_flags",
                                           false);
             if (rf.settled_flags && rf.pairs.empty())
@@ -1751,6 +1762,7 @@ namespace GnssProcessor {
                                                     "network_ring_fix_sign_release_min_frac", 0.10);
             if (!(rf.sign_release_min_frac >= 0.0 && rf.sign_release_min_frac <= 0.5))
                 throw std::runtime_error("network.ring_fix.sign_release_min_frac must be in [0, 0.5] cycle.");
+            rf.trace_sign = jval<bool>(json, "network.ring_fix.trace_sign", "network_ring_fix_trace_sign", false);
             rf.tree_edge_test = jval<std::string>(json, "network.ring_fix.tree_edge_test",
                                                   "network_ring_fix_tree_edge_test", "off");
             if (rf.tree_edge_test != "off" && rf.tree_edge_test != "flag" && rf.tree_edge_test != "cut")
@@ -3015,6 +3027,26 @@ namespace GnssProcessor {
                       network_config_.disc_mark_scope);
             network_config_.disc_mark_scope = "sat";
         }
+        // Scope of a datum change on the wire (card DHH): "clock" steps only the clock
+        // counters of a constellation whose datum changed, after a per-satellite purity
+        // check.  Emit-side only; fingerprinted; travels in the S contract as dmscope=.
+        network_config_.datum_change_mark_scope =
+            jval<std::string>(json, "network.datum_change_mark_scope", "datum_change_mark_scope",
+                              std::string("all"));
+        if (network_config_.datum_change_mark_scope != "all"
+            && network_config_.datum_change_mark_scope != "clock") {
+            log->warn("Network: unknown datum_change_mark_scope '{}' (expected 'all' or 'clock'); "
+                      "falling back to 'all' (every channel of the constellation).",
+                      network_config_.datum_change_mark_scope);
+            network_config_.datum_change_mark_scope = "all";
+        }
+        if (network_config_.datum_change_mark_scope == "clock")
+            log->info("Network: network.datum_change_mark_scope = 'clock': a scoped datum change "
+                      "(a clock-pivot handover) steps only the clock counters of its constellation; "
+                      "a satellite whose drift-corrected clock step departs from the constellation "
+                      "median by more than 0.03 m, or that has no two earlier clock records, keeps "
+                      "every channel.  Needs network.emit_clock_disc.  DATUM_SCOPE events and "
+                      "run-end counters (card DHH).");
         // The step-class declaration: families "<constellation>:<signal>/<signal>" and a tolerance.
         network_config_.disc_step_class_pairs.clear();
         if (jhas(json, "network.disc_step_class_pairs", "network_disc_step_class_pairs")) {
@@ -7066,6 +7098,9 @@ namespace GnssProcessor {
                       "network.phase_leveling, which auto-arms it) first.");
             network_cycle_slip_datum_station_detect_ = false;
         }
+        network_cycle_slip_unpinned_station_detectors_ =
+            jval<bool>(json, "network.cycle_slip.unpinned_station_detectors",
+                       "network_cycle_slip_unpinned_station_detectors", false);
 
         // The extra-band pair scope is a scope on the MW drain, so without that drain
         // it is inert.  It warns rather than refuses (the B5D interlock precedent): the
@@ -7270,6 +7305,18 @@ namespace GnssProcessor {
             jval<bool>(json, "network.raim_prior_channel", "network_raim_prior_channel", false);
         network_raim_within_epoch_ =
             jval<bool>(json, "network.raim_within_epoch", "network_raim_within_epoch", false);
+        network_raim_postfit_slip_ =
+            jval<bool>(json, "network.raim_postfit_slip", "network_raim_postfit_slip", false);
+        if (network_raim_postfit_slip_ && !network_raim_within_epoch_) {
+            log->warn("Network (post-fit slip flag): network.raim_postfit_slip is INERT without "
+                      "network.raim_within_epoch (its re-solve is the tier's); set to false.");
+            network_raim_postfit_slip_ = false;
+        }
+        if (network_raim_postfit_slip_)
+            log->warn("Network (post-fit slip flag): ARMED: after the within-epoch tier's sigma0 classes, a warm link "
+                      "whose projected post-fit phase steps beyond the empirical (1 - {:g}) quantile of the other "
+                      "links (each over its station's own scale) has its ambiguities re-floated at its station and the "
+                      "epoch re-solved, worst first, one per pass, within the tier's re-solve budget.", 1.0e-4);
         network_raim_sigma0_trigger_ =
             jval<double>(json, "network.raim_sigma0_trigger", "network_raim_sigma0_trigger", 3.0);
         network_raim_withhold_sigma0_ =
@@ -11540,6 +11587,9 @@ namespace GnssProcessor {
             if (network_config_.ring_fix.max_decisions_per_epoch != 3 && network_config_.ring_fix.order != "certain")
                 log->warn("Network: network.ring_fix.max_decisions_per_epoch is INERT under network.ring_fix.order "
                           "\"{}\" (the cap applies under the order \"certain\" only).", network_config_.ring_fix.order);
+            if (network_config_.ring_fix.trace_sign && !network_config_.ring_fix.sign_release)
+                log->warn("Network: network.ring_fix.trace_sign is INERT without network.ring_fix.sign_release (the "
+                          "trace is the sign statistic's own).");
         } else {
             // Every ring-fix key set while the ring fix is off is named.
             const auto& rx = network_config_.ring_fix;
@@ -11556,7 +11606,10 @@ namespace GnssProcessor {
             note(!rx.pairs.empty(), "pairs");
             note(rx.wl_frac_max > 0.0, "wl_frac_max");
             note(rx.sigma_scale != 1.0, "sigma_scale");
+            note(rx.max_frac_cyc != 0.20, "max_frac_cyc");
             note(rx.code_event_window_s > 0.0, "code_event_window_s");
+            note(rx.event_window_s != 600.0, "event_window_s");
+            note(rx.persist_epochs != 10, "persist_epochs");
             note(rx.rehost_keep_carry, "rehost_keep_carry");
             note(rx.max_decisions_per_epoch != 3, "max_decisions_per_epoch");
             note(rx.settled_flags, "settled_flags");
@@ -11573,6 +11626,7 @@ namespace GnssProcessor {
             note(rx.resume_response != "off", "resume_response");
             note(rx.window_monitor, "window_monitor");
             note(rx.sign_release, "sign_release");
+            note(rx.trace_sign, "trace_sign");
             note(rx.tree_edge_test != "off", "tree_edge_test");
             note(rx.form_configured_pairs, "form_configured_pairs");
             note(!rx.cascade.empty(), "cascade");
@@ -13745,6 +13799,9 @@ namespace GnssProcessor {
             // reaches the producer's solve or its resume fingerprint.
             clc.pb_step_translate        = cl.value("pb_step_translate", false);
             clc.pb_step_translate_eps_m  = cl.value("pb_step_translate_eps_m", 0.005);
+            // The user keeps its holds through a datum change (card DHH), derived into the
+            // consumer engine; default false, never read by the producer.
+            clc.datum_change_keep_holds  = cl.value("datum_change_keep_holds", false);
             // The consumer's response to a declared code-level step (derived
             // into the consumer engine as processing.ssr_level_step_inflate).  Default
             // false ⇒ byte-identical, and it never reaches the producer's solve.
@@ -14159,6 +14216,9 @@ namespace GnssProcessor {
             c.ssr_phase_bias_step_translate_     = true;
             c.ssr_phase_bias_step_translate_eps_m_ = cl.pb_step_translate_eps_m;
         }
+        // The keep-holds reaction to a datum change (card DHH).  Never cleared here.
+        if (cl.datum_change_keep_holds)
+            c.ssr_datum_change_keep_holds_ = true;
         // Same derivation for the declared level-step response.  Never cleared
         // here; a non-positive scale falls back to 1.
         if (cl.level_step_inflate) {

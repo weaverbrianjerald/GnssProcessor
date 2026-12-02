@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 578 public const getters without arguments; 1404 dump statements.
+// 584 public const getters without arguments; 1416 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -86,6 +86,7 @@ add("ssrPhaseBiasDiscCarry", cfg.ssrPhaseBiasDiscCarry());
 add("ssrDropUnrecorded", cfg.ssrDropUnrecorded());
 add("ssrDropUnrecordedPhaseBias", cfg.ssrDropUnrecordedPhaseBias());
 add("ssrPhaseBiasStepTranslate", cfg.ssrPhaseBiasStepTranslate());
+add("ssrDatumChangeKeepHolds", cfg.ssrDatumChangeKeepHolds());
 add("ssrPbHoldPresenceFlip", cfg.ssrPbHoldPresenceFlip());
 add("arObserve", cfg.arObserve());
 add("arObserveSearch", cfg.arObserveSearch());
@@ -239,6 +240,9 @@ add("enableNoncausalSlipBridge", cfg.enableNoncausalSlipBridge());
 add("enableTrigSp3Interp", cfg.enableTrigSp3Interp());
 add("enableOrbitNormalAttitude", cfg.enableOrbitNormalAttitude());
 add("enableNoonTurnAttitude", cfg.enableNoonTurnAttitude());
+add("enableEclipseAttitude", cfg.enableEclipseAttitude());
+add("eclipseIifExcludeBelowDeg", cfg.eclipseIifExcludeBelowDeg());
+add("eclipseIifBetaBiasDeg", cfg.eclipseIifBetaBiasDeg());
 add("getSlipBridgeHalfWindowEpochs", cfg.getSlipBridgeHalfWindowEpochs());
 add("getPreBridgeFloatTolCycles", cfg.getPreBridgeFloatTolCycles());
 add("getPreBridgeConvVarM2", cfg.getPreBridgeConvVarM2());
@@ -366,6 +370,7 @@ add("networkCycleSlipTurboEditFracMax", cfg.networkCycleSlipTurboEditFracMax());
 add("networkCycleSlipTurboEditDnMax", cfg.networkCycleSlipTurboEditDnMax());
 add("networkCycleSlipMwDetect", cfg.networkCycleSlipMwDetect());
 add("networkCycleSlipDatumStationDetect", cfg.networkCycleSlipDatumStationDetect());
+add("networkCycleSlipUnpinnedStationDetectors", cfg.networkCycleSlipUnpinnedStationDetectors());
 add("networkCycleSlipIfPhaseTd", cfg.networkCycleSlipIfPhaseTd());
 add("networkCycleSlipIfPhaseTdKMad", cfg.networkCycleSlipIfPhaseTdKMad());
 add("networkCycleSlipIfPhaseTdFloorFrac", cfg.networkCycleSlipIfPhaseTdFloorFrac());
@@ -554,6 +559,7 @@ add("networkRaimCarryInvariant", cfg.networkRaimCarryInvariant());
 add("networkRaimPoolDataRowsOnly", cfg.networkRaimPoolDataRowsOnly());
 add("networkRaimPriorChannel", cfg.networkRaimPriorChannel());
 add("networkRaimWithinEpoch", cfg.networkRaimWithinEpoch());
+add("networkRaimPostfitSlip", cfg.networkRaimPostfitSlip());
 add("networkRaimSigma0Trigger", cfg.networkRaimSigma0Trigger());
 add("networkRaimWithholdSigma0", cfg.networkRaimWithholdSigma0());
 add("networkRaimWithholdAdaptEscalate", cfg.networkRaimWithholdAdaptEscalate());
@@ -951,6 +957,7 @@ add("getNetworkConfig.closed_loop.channel_mode", cfg.getNetworkConfig().closed_l
 add("getNetworkConfig.closed_loop.roster_latch", cfg.getNetworkConfig().closed_loop.roster_latch);
 add("getNetworkConfig.closed_loop.pb_step_translate", cfg.getNetworkConfig().closed_loop.pb_step_translate);
 add("getNetworkConfig.closed_loop.pb_step_translate_eps_m", cfg.getNetworkConfig().closed_loop.pb_step_translate_eps_m);
+add("getNetworkConfig.closed_loop.datum_change_keep_holds", cfg.getNetworkConfig().closed_loop.datum_change_keep_holds);
 add("getNetworkConfig.closed_loop.level_step_inflate", cfg.getNetworkConfig().closed_loop.level_step_inflate);
 add("getNetworkConfig.closed_loop.level_step_inflate_k", cfg.getNetworkConfig().closed_loop.level_step_inflate_k);
 add("getNetworkConfig.closed_loop.amb_level_check", cfg.getNetworkConfig().closed_loop.amb_level_check);
@@ -1024,7 +1031,10 @@ add("getNetworkConfig.ring_fix.audit_frame_file", cfg.getNetworkConfig().ring_fi
 add("getNetworkConfig.ring_fix.pairs", cfg.getNetworkConfig().ring_fix.pairs);
 add("getNetworkConfig.ring_fix.wl_frac_max", cfg.getNetworkConfig().ring_fix.wl_frac_max);
 add("getNetworkConfig.ring_fix.sigma_scale", cfg.getNetworkConfig().ring_fix.sigma_scale);
+add("getNetworkConfig.ring_fix.max_frac_cyc", cfg.getNetworkConfig().ring_fix.max_frac_cyc);
 add("getNetworkConfig.ring_fix.code_event_window_s", cfg.getNetworkConfig().ring_fix.code_event_window_s);
+add("getNetworkConfig.ring_fix.event_window_s", cfg.getNetworkConfig().ring_fix.event_window_s);
+add("getNetworkConfig.ring_fix.persist_epochs", cfg.getNetworkConfig().ring_fix.persist_epochs);
 add("getNetworkConfig.ring_fix.rehost_keep_carry", cfg.getNetworkConfig().ring_fix.rehost_keep_carry);
 add("getNetworkConfig.ring_fix.max_decisions_per_epoch", cfg.getNetworkConfig().ring_fix.max_decisions_per_epoch);
 add("getNetworkConfig.ring_fix.settled_flags", cfg.getNetworkConfig().ring_fix.settled_flags);
@@ -1045,6 +1055,7 @@ add("getNetworkConfig.ring_fix.resume_response", cfg.getNetworkConfig().ring_fix
 add("getNetworkConfig.ring_fix.window_monitor", cfg.getNetworkConfig().ring_fix.window_monitor);
 add("getNetworkConfig.ring_fix.sign_release", cfg.getNetworkConfig().ring_fix.sign_release);
 add("getNetworkConfig.ring_fix.sign_release_min_frac", cfg.getNetworkConfig().ring_fix.sign_release_min_frac);
+add("getNetworkConfig.ring_fix.trace_sign", cfg.getNetworkConfig().ring_fix.trace_sign);
 add("getNetworkConfig.ring_fix.tree_edge_test", cfg.getNetworkConfig().ring_fix.tree_edge_test);
 add("getNetworkConfig.ring_fix.nn_monitor", cfg.getNetworkConfig().ring_fix.nn_monitor);
 add("getNetworkConfig.ring_fix.nn_guard_release", cfg.getNetworkConfig().ring_fix.nn_guard_release);
@@ -1315,6 +1326,7 @@ add("getNetworkConfig.trace_station_block", cfg.getNetworkConfig().trace_station
 add("getNetworkConfig.trace_station_pd_null", cfg.getNetworkConfig().trace_station_pd_null);
 add("getNetworkConfig.trace_consumer_sat", cfg.getNetworkConfig().trace_consumer_sat);
 add("getNetworkConfig.disc_mark_scope", cfg.getNetworkConfig().disc_mark_scope);
+add("getNetworkConfig.datum_change_mark_scope", cfg.getNetworkConfig().datum_change_mark_scope);
 add("getNetworkConfig.disc_step_class_pairs", cfg.getNetworkConfig().disc_step_class_pairs);
 add("getNetworkConfig.disc_step_class_tol_cyc", cfg.getNetworkConfig().disc_step_class_tol_cyc);
 add("getNetworkConfig.emit_pb_hold", cfg.getNetworkConfig().emit_pb_hold);

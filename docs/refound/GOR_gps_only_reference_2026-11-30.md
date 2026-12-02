@@ -5,7 +5,7 @@
 - **id:** GOR
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-11-30 as step 1 of the author's depth-first roadmap of that day. A new generated lineage beside the GPS + Galileo reference files: `config/golden/golden_field_gps_refound.json` and `golden_sim_gps_refound.json`, each the reference file's generated output with `processing.active_systems` = [GPS] for the network and the built-in user, every other key unchanged (signals L1C and L2W, the ring-fix pair G:L1C/L2W, the station lists, 30 s). Baseline read 2026-11-30 on the GPS + Galileo baseline's engine: bars A, B, C pass (simulator 215,987 held link-epochs right, 0 wrong); held share within 2.2 points of the GPS + Galileo run except day 130 (47 % against 77 %); GPS integers free of the frame identical on the simulator and 2026 day 145, 3 links different on days 129 and 132, 31 on day 130; census +6.2 to +6.7 cm over hours 2 to 6; day-145 starts 47.5 min to 10 cm against 18.5; about 2.2 times faster per epoch. The branch-tip engine reproduces the GPS-only simulator run byte for byte. Step 8 (the managing session's addition): the ring fix's fixed constants with their refusals per hour on each bed; decisions of one epoch are not re-conditioned on each other; the decision cap set beyond reach changes no integer on the simulator or day 129 (0 wrong, up to 29 decisions in one epoch).
+- **summary:** Pre-registered 2026-11-30 as step 1 of the author's depth-first roadmap of that day. A new generated lineage beside the GPS + Galileo reference files: `config/golden/golden_field_gps_refound.json` and `golden_sim_gps_refound.json`, each the reference file's generated output with `processing.active_systems` = [GPS] for the network and the built-in user, every other key unchanged (signals L1C and L2W, the ring-fix pair G:L1C/L2W, the station lists, 30 s). Baseline read 2026-11-30 on the GPS + Galileo baseline's engine: bars A, B, C pass (simulator 215,987 held link-epochs right, 0 wrong); held share within 2.2 points of the GPS + Galileo run except day 130 (47 % against 77 %); GPS integers free of the frame identical on the simulator and 2026 day 145, 3 links different on days 129 and 132, 31 on day 130; census +6.2 to +6.7 cm over hours 2 to 6; day-145 starts 47.5 min to 10 cm against 18.5; about 2.2 times faster per epoch. The branch-tip engine reproduces the GPS-only simulator run byte for byte. Step 8 (the managing session's addition): the ring fix's fixed constants with their refusals per hour on each bed; decisions of one epoch are not re-conditioned on each other; the decision cap set beyond reach changes no integer on the simulator or day 129 (0 wrong, up to 29 decisions in one epoch). Steps 9 and 10: no cap changes no integer on any of five beds; day 130's loss (stations in Europe, West Africa, the Indian Ocean and Australia, not South America as first written) is a half cycle on both bands of whole stations' chord floats, absent once Galileo's observations are in the solve with its integers unfixed (held share back to 80 %); the term in the GPS-only station block is not determined. The owner's ruling of 2026-11-30 (2026 data only; one evaluation standard) replaces further 2024 work; the standard E26 is registered before its runs. E26 baseline (2026-12-01): bars pass; the 85 GPS-only fixing starts 3.31 cm after the first hour, 41.5 min to 10 cm, 39 % of epochs fixed (GPS + Galileo 1.86 cm, 17.5 min, 64 %); the cap set beyond reach changes no integer and no start.
 - **dates in the text:** 2026-11-30
 - **knobs / posture:** no new key. Manifest entries `golden_field_gps_refound` and `golden_sim_gps_refound` (pin `processing.active_systems` = [GPS]; exceptions those of the base plus `processing.active_systems`, the author's ruling). The GPS + Galileo reference files, the frozen lineages and the BeiDou lineage unchanged.
 - **code:** branch `ref/gps-only-lineage-2026-11-30` from `main` `98a05f7`, worktree `D:/GnssProcessorSupport/worktrees/gps_ref`.
@@ -215,3 +215,144 @@ Arms `runs_gps/_rap_gps0cap0_{s,f129}_6`: the baseline arm with that one key cha
 | built-in user 3D median, hours 1 to 6 (m) | identical: 0.882 0.145 0.127 0.042 0.142 0.041 | 1.135 0.343 0.016 0.011 0.024 0.049 / 1.135 0.346 0.016 0.011 0.024 0.049 |
 
 On GPS alone the cap of 12 binds only in hour 2 (11 and 51 link-epochs). Removing it takes the same decisions a few epochs sooner (up to 29 in one epoch), adds 13 and 64 held link-epochs, changes no integer, and moves the built-in user by 3 mm in hour 2 of day 129 only. With no re-conditioning between decisions of an epoch, the cap is the only within-epoch limit on joint decisions from one unconditioned solve. On these two beds that limit is not exercised: no decision taken past 12 was wrong (simulator truth), and on day 129 none differs from the baseline.
+
+## 2026-11-30: steps 9 and 10 (added by the managing session)
+
+The managing session ordered both steps the same night, with the owner asleep. Engine `int1123k` throughout, through the queue at priority 2, 4 threads, runs under `runs_gps`. Nothing is adopted.
+
+### Correction to R3 (day 130's losing stations)
+
+R3 named SAVO00BRA, POVE00BRA, BOGT00COL, WIND00NAM and STHL00GBR as leading day 130's fraction refusals. That list came from the run-end line "the first links", which prints in table order, not by count, and it is wrong. The counts from `network_ring_fix.csv` put the most refusals (share of the station's GPS rows) at YKRO00CIV 2,882 (60 %), MRO100AUS 2,758 (61 %), SEYG00SYC 2,522 (44 %), REYK00ISL 2,513 (49 %), DJIG00DJI 2,506 (43 %), MRC100USA 2,443 (59 %), BSHM00ISR 2,364 (60 %), BOR100POL, GOP600CZE and the German stations FFMJ, PTBB, POTS, WTZS, LEIJ (45 to 48 %). The five named stations have a fraction-refusal share of 18.1 %, against 49.4 % at the top 14 and 32.8 % at the other 39 (`_tools/out/d130_frac.txt`, `d130_arcs.txt`). The loss is network-wide, heaviest in Europe, West Africa, the Indian Ocean and Australia.
+
+### Step 9. The no-cap arm on the other beds
+
+`runs_gps/_rap_gps0cap0_{f130,f132,n145}_6`, the baseline arm with `network.ring_fix.max_decisions_per_epoch` 0 (checked key by key). Readings `_tools/out/cap_read_step9.txt`, `frames_cap0_<day>.txt` (planted-link self-test PASS on each).
+
+| Bed | GPS integers free of the frame against the baseline | held share G:L1C/L2W by hour, no cap (baseline) | largest decisions in one epoch, no cap (baseline) | built-in user |
+|---|---|---|---|---|
+| day 130 | 0 different of 86,721 compared; held link-epochs identical (108,344) | 3.0 32.5 45.2 47.7 52.2 56.7 (identical) | 11 (11): the cap never binds | identical |
+| day 132 | 0 different of 162,103 | 7.6 64.8 75.2 78.9 78.5 78.9 (identical to 0.1) | 23 (12), one epoch above 12 | +1 mm in hour 2, otherwise identical |
+| 2026 day 145 | 0 different of 193,635 | 21.0 85.0 86.8 85.9 87.1 86.4 (identical) | 16 (12), two epochs above 12 | identical |
+
+With step 8b (simulator, day 129): on five GPS-only beds, removing the cap takes the same decisions (916, 889, 632, 1,042, 981), changes no integer, and leaves the time to 80 % held unchanged (82.5, 115.0, never, 208.0, 71.0 min). The largest single-epoch count reaches 29.
+
+### Step 10. Day 130's loss at the fraction bound
+
+**(a) Where.** GPS-only: 98,108 GPS link-epochs refused at the fraction bound (35.9 % of the GPS rows), 15,994 to 21,016 per hour in hours 2 to 5. Same links with Galileo: 29,300 (10.7 %), with 2,857 to 6,380 per hour after hour 1. Stations: see the correction above. Satellites: G19 7,942, G17 6,797, G22 6,725, G23 5,713, G30 5,456, G24 5,344 (with Galileo the most refused are G27, G16, G03, at 1,400 to 2,400). Time: every affected station's first fraction refusal falls at 60 to 75 min, the end of the event window's first hour; the offset then persists to the end of the run.
+
+**(b) Shape** (`d130_frac.txt`, `d130_fine.txt`). The refused floats are precise and far from an integer: sigma_if median 0.059 cycle, |s| median 0.425 (s = n_if − round(n_if)), the wide lane near its integer (frac_wl median 0.063). The fine histogram of |s| rises steadily to its mode at 0.49 to 0.50. That is half a cycle, not the 0.471 a wide lane one cycle off would leave. Of the rows with |s| above 0.40, the per-band chord fractions are equal within 0.055 cycle (|p1| median 0.305, |p2| 0.282, p1 − p2 wrapped 0.055): the floats sit off the integers by the same number of cycles on L1 and L2. The offset is shared. Per station and epoch, R > 0.8 in 79.2 % of groups against a shuffled null of 55.9 % (median R 0.929 against 0.823). Per satellite and epoch, it is 68.0 % against 45.4 %. At the most affected stations one value holds for hours with R 0.9 to 1.0: PTBB00DEU +0.42 to +0.50 then −0.49 then +0.33, nearly the same as WTZS00DEU and GOPE00CZE at the same epochs. With Galileo and on GPS-only day 129, the refused fractions spread over 0.2 to 0.5 with no peak at 0.5 (13.6 % and 15.9 % within 0.05 of 0.471, against 51.9 % on GPS-only day 130).
+
+Excluded on the runs on disk:
+- **Not the ionosphere.** Along the geometry-free direction a wide-lane cycle is 0.672 m of L1 slant ionosphere. On the refused links the GPS-only slant ionosphere (`iono_total_m`, double-differenced over stations and satellites to remove level differences) agrees with the GPS + Galileo run's within |dd| median 0.021 m, with none near 0.67 m (`d130_iono.txt`).
+- **Not a whole-cycle frame offset per band**, which leaves n_if integer; and not the tree-edge targets, whose fractions are 0.000 on both bands at every hour for the affected stations and the rest alike (`d130_edges.txt`).
+- **Not one parent satellite.** The European cluster hangs from G05 until about 02:00 and from G24 afterwards, at tree depth 4 to 14. Its shared fraction does not step at the change.
+- **Not the receiver code bias.** `GPS_ISC_C1W` at PTBB00DEU, YKRO00CIV and JPLM00USA is equal in the two runs to the millimetre.
+- **Not the cap**: identical without it (step 9).
+
+**(c) Arcs at the losing stations** (`d130_arcs.txt`). Arc length (median link-epochs per link 257 at the top 14, 239 at the rest) and the wide-lane fraction (median 0.044 against 0.021, p90 0.239 against 0.218) differ little. The top 14 carry more prior-residual census events (280 per station against 198), the carried priors in tension with the data. Slips (gf_jump) are not concentrated there. Since the ionosphere is excluded above, the slant ionosphere's rate does not carry the offset.
+
+**(d) The same links with Galileo.** Of the 89,576 GPS-only fraction refusals in hours 2 to 6, the GPS + Galileo run holds 64,242 at the same link-epoch and refuses 11,727 at the fraction bound; the rest are refused by other tests or absent. Both runs share the GPS observations and every GPS model (wind-up, attitude, tides, ionosphere). A half cycle that came from the GPS observation model would therefore appear in both. The double-differenced per-band carried floats (`network_dd_fractional.csv`, matched rows with the same reference satellite) are too loose to decide, with sigma 0.3 to 0.8 cycle per band (`d130_ddfrac.txt`).
+
+**The discriminating test, one existing key.** The GPS + Galileo baseline arm with `network.ring_fix.pairs` = ["G:L1C/L2W"]: Galileo stays in the solve, but its integers are not decided or held. Runs `runs_gps/_rap_ggGpair_{s,f129,f130}_6`, exit 0 and 720 of 720 epochs each (`ggG_read.txt`, `frames_ggG_<day>.txt`, self-test PASS):
+
+| Bed | G held share by hour: GPS + Galileo / Galileo unfixed / GPS-only | G fraction refusals, hours 3 to 6 per hour | truth audit |
+|---|---|---|---|
+| simulator | 21.7 87.8 90.9 91.7 91.2 89.9 / 18.9 83.3 90.7 91.7 90.6 89.8 / 13.6 78.5 90.6 91.5 90.6 89.8 | 232 to 350 / 296 to 420 / 317 to 475 | Galileo unfixed: 220,840 right, 0 wrong, 0 wrong decisions |
+| day 129 | 4.8 70.0 80.9 84.2 84.5 83.7 / 4.1 67.3 82.6 85.1 84.2 83.5 / 2.1 58.0 82.4 84.6 84.4 83.1 | 1,655 to 3,853 / 1,682 to 2,955 / 2,109 to 3,021 | |
+| day 130 | 5.2 61.8 80.4 80.0 80.9 80.1 / 4.6 57.0 80.2 79.6 81.3 79.3 / 3.0 32.5 45.2 47.7 52.2 56.7 | 2,857 to 4,352 / 3,389 to 4,493 / 13,265 to 21,016 | |
+
+With Galileo in the solve and unfixed, day 130's GPS holds return to the GPS + Galileo level (about 80 % from hour 3), and the fraction refusals return to the GPS + Galileo level. GPS integers of that arm free of the frame against the GPS + Galileo baseline: day 129, 2 links differ (MAJU00MHL G22 and G17, (−1, −1), 05:21 to 05:34, the same two links as in R4); day 130, 2 links differ: SGOC00LKA G13 (+1, +1) from 02:53:30 to 04:20:00, and GAMB00PYF G08 (+1, +1) from 05:01 to 05:59. These are the two holds the baseline's post-fit phase contradicts there (R5): SGOC00LKA G13, and the wrong integer GAMB00PYF G08. Here the arm holds them on another integer.
+
+**Carrier.** Shown: day 130's GPS loss comes from the absence of Galileo's observations in the solve, not from Galileo's integers, the GPS observation model, the ionosphere, the tree's integer targets or the cap. Without Galileo, the chord floats of whole stations sit half a cycle off on both bands, shared station-wide and regionally, from the first hour to the end. With Galileo's observations in the same station blocks they do not. Which term of the GPS-only station block carries the half cycle is **not determined**. It is equal in cycles on L1 and L2, so it projects onto both the non-dispersive and the dispersive directions. It is the same observation as card net305's regional coherent fractions (`gates/net305/diagnosis/REPORT_dense.md` section 1b, "the term that carries it is not determined"), seen there at 305 stations with both systems. The ledger rules out the receiver phase-bias floor as a test (`network.phase_datum_eq34_rpb_prior_sigma_m` at 1.0 moves receivers' wet delay by metres and their code bias one for one; the author's decision D0 keeps it off), so it was not run.
+
+**Cheapest next test** (not run; a trace and no estimation change): on GPS-only day 130 for 2 h, write the station-block states of the affected stations per epoch (receiver clock, receiver phase bias per band, ZWD, receiver code bias) beside the same run with Galileo. The question is which state moves by the equivalent of half a cycle between the two at the onset (60 min).
+
+For the lineage: the GPS-only reference is sound on four of five beds. Day 130 shows that GPS alone, at about 60 stations, cannot always separate the station-block terms that Galileo's observations pin down.
+
+## 2026-11-30: the owner's ruling on the 2024 days, and the evaluation standard E26 (registered before its runs)
+
+**Steps 9 and 10.** The managing session's order replacing them reached this session after both were finished and committed (`b395142`), so nothing was stopped. Following the owner's ruling (below), day 130's loss is not pursued, and no further run or analysis is made on 2024 days 129, 130 and 132.
+
+**The ruling** (the owner, 2026-11-30 about 22:00, relayed by the managing session): "Let's only focus on the 2026 data because the 2024 data were during a geomagnetic storm. We also need to use consistent configurations and evaluations, like allowing the network to converge for an hour or two before the user validation begins."
+
+### E26, the standard every later layer uses
+
+The arm bases and templates are in `D:/GnssProcessorSupport/runs_gps/_tools/e26/` (README.md, `base_gps_n143.json` to `base_gps_n147.json`, `base_gps_sim.json`, `user_template.json`, `ppp_template.json`, `make_e26.py`), written once and not changed afterwards.
+
+- **Beds:** the simulator and 2026 days 143 to 147.
+- **Network:** 6 h from 00:00:00 (simulator from 00:31:00), 4 threads. Each day takes the GPS-only reference file's settings with only the day's keys changed: `data_download.year`, `data_download.doy`, `files.observation_path`, `network.stations` (the poster network's 55 stations, its 17 test receivers held out), `network.closed_loop.station.rinex_path` and `network.closed_loop.station.position_ecef` (WTZZ00DEU), taken from the poster's day networks. The built-in user is as the reference file has it (fixing, differenced) and is a health reading, not a validation.
+- **Network figures:** hours 3 to 6 (held share of G:L1C/L2W, integers free of the frame, marks); the simulator's truth audit over the whole run.
+- **User validation** begins after three hours of network convergence. This is the poster's standard experiment, the managing session's choice within the owner's "an hour or two". The 17 receivers start cold at 03:00:00 for 3 h on the 6 h products of the same run, at a 10 degree mask, fixing and never fixing; GPS-only standard PPP (the poster's set F with GPS only) for the same starts is the outside reference. On the simulator the fixture has one receiver outside the network, SZZ000SIM, so the simulator's user form is one fixing and one never-fixing start there from 03:00:00; there is no standard PPP on the simulator. The user's own keys equal those of the poster's fixing user apart from the systems, day, station, mask, duration and threads (checked key by key).
+- **User metrics,** from the user's own start: 3D median of minutes 60 to 180, minutes to 10 cm and to 5 cm, share of epochs fixed, the hold check against the never-fixing user (wrong = 0), and fixing against never fixing against PPP paired by start. Grader: the poster's `pf_grade.py`, with the run root and the pair list (G L1C/L2W) set.
+- **Bars of a baseline:** exit 0, every epoch emitted, simulator truth 0 wrong. Everything else is a reading.
+
+**What differs from tonight's day-145 arm.** `_rap_gps0_n145_6` descends from card BRP's day arm through `_rap_arm_h_n145_6`. The E26 day-145 base differs from it in 23 keys, all of the built-in user, run length, paths and threads aside:
+- the fourteen `estimation.ambiguity_resolution.*` keys of the fixing user: mode 0 to 1; elevation_mask 20, enable_partial_ar false, hold_release_cyc 0.25, hold_variance 1e-7, max_position_sigma_m 0.05, min_epochs 10, nl_iono_free_row true, nl_sigma_floor_cyc 0.04, ratio_threshold 5, ratio_upper_bound 1e4, refloat_partner_signal true, wl_branch_check true and wl_from_float true, all added;
+- `estimation.cycle_slip.lli_slip_mask` 3 (added);
+- `network.closed_loop.ar_mode` 0 to 1, `consumer_undifferenced` true to false, `pb_hold_presence_flip` false to true, `ar_wl_only` false and `code_bias_gap_response` "full" (both added);
+- `network.require_signal_integer_for_ar` true, `network.ring_fix.nn_monitor` true and `network.trace_live_record` true (added).
+
+The network keys are equal.
+
+**Reuse.** Tonight's simulator network `_rap_gps0_s_6` equals the E26 simulator arm and stands. The day-145 network, its 34 starts and the day-143, 144, 146 and 147 work are new. The day-145 GPS-only PPP (`_rap_agu3_pppGps0_145_<site>`) equals the PPP template and stands.
+
+### Proposed, not applied: a generated 2026 field file
+
+The lineage should carry each 2026 field day as a generated file, so that a new arm is a copy of a generated file as for the 2024 field file. The proposal is a manifest entry per day, `golden_field_gps_n<doy>_refound`, whose base is `config/golden/golden_field_gps_refound.json` and whose pins are the six day keys above with the values of `base_gps_n<doy>.json` (the 55-station list included, so the entry is long). The generator would then produce `config/golden/golden_field_gps_n<doy>_refound.json` and its verify would cover it. A shorter variant: one generic 2026 entry whose station list is the poster's, plus a documented rule that a day's arm changes only the date and the date inside the paths. That rule is what `rapid_arm.py` would need to learn (a `--day` option); the per-day entries need no tool change. The generated files would be byte-identical to the E26 bases apart from the provenance comment.
+
+## 2026-12-01: steps 12 and 13, the E26 baseline and the cap on E26
+
+Engine `int1123k` throughout, through the queue at priority 2, 4 threads. Runs under `D:/GnssProcessorSupport/runs_gps`; arms made by `_tools/make_e26_arms.py` and `make_e26l_arms.py` from the E26 folder; tables by `_tools/e26_tables.py` (output `_tools/out/e26_tables.md`); user grades by `_tools/grade_e26.py`, the poster's `pf_grade.py` with the root and the G L1C/L2W pair set (outputs `_tools/out/e26l/`, `e26c0l/`).
+
+**Addendum 1 to E26 (logging).** The first set of 340 starts was made from the user template alone, which lacks the two switches of the ambiguity-resolver debug log that the poster's starts carry. The grader reads that log for the hold check and the fixed share, so with the template alone both read 0. The E26 files stay unchanged. `e26/ADDENDUM_1_logging.md` adds the two switches to every start, and the starts were made again with them (tags `e26l`, `e26c0l`, simulator `e26ul_s_*`). Every one of the 342 starts writes `closed_loop_trace.csv` and `closed_loop_sat_trace.csv` byte-identical with and without the switches (684 of 684 files, `_tools/out/log_identity.txt`). The never-fixing twin sets `wl_branch_check` false where the poster's twin removes it; the loader's default is false, so the two read alike.
+
+**Reuse.** The simulator network `_rap_gps0_s_6` stands (its arm equals the E26 simulator arm). The day-145 network was rerun as `_rap_e26_n145`. Its products equal those of tonight's `_rap_gps0_n145_6`, since only the built-in user's keys differ, so the day-145 starts reproduce the step-4 figures exactly. The day-145 GPS-only PPP stands.
+
+### Bars: all pass
+
+Every network exits 0 with 720 of 720 epochs: `_rap_e26_n143` to `n147` and `_rap_e26c0_n143` to `n147`. The simulator truth audit reads 215,987 held link-epochs right, 0 wrong, 0 wrong decisions. All 85 PPP runs, the 340 starts and the two simulator starts exit 0.
+
+### Networks (hours 3 to 6; built-in user WTZZ00DEU as a health reading)
+
+| Bed | G:L1C/L2W held share (%) | GPS marks | largest decisions in one epoch, baseline / no cap | s per epoch | built-in user 3D median, hours 1 to 6 (m) |
+|---|---|---|---|---|---|
+| simulator | 90.6 | 34 | 12 / 19 | 0.83 | 0.882 0.145 0.127 0.042 0.142 0.041 |
+| 2026 day 143 | 87.2 | 3 | 12 / 15 | 0.38 | 1.343 0.102 0.032 0.025 0.013 0.015 |
+| 2026 day 144 | 87.6 | 3 | 12 / 14 | 0.37 | 1.103 0.049 0.014 0.012 0.011 0.042 |
+| 2026 day 145 | 86.5 | 4 | 12 / 16 | 0.41 | 1.098 0.193 0.032 0.039 0.047 0.029 |
+| 2026 day 146 | 86.1 | 4 | 12 / 43 | 0.41 | 2.174 0.830 0.037 0.024 0.018 0.011 |
+| 2026 day 147 | 87.0 | 3 | 12 / 16 | 0.46 | 1.237 0.450 0.046 0.042 0.022 0.038 |
+
+The no-cap networks have the same held share and marks to 0.1 point, and the same built-in user to 2 mm.
+
+### Users, the 85 starts (03:00:00 for 3 h, 10 degree mask), GPS-only beside the poster's GPS + Galileo set
+
+| Day | set | 3D median min 60 to 180 (cm), GPS-only / GPS + Galileo | min to 10 cm (reached) | min to 5 cm (reached) | fixed share, after 60 min (%) | holds: held / flagged |
+|---|---|---|---|---|---|---|
+| 143 | fixing | 2.59 / 1.71 | 45.0 (17) / 17.0 (17) | 59.0 (15) / 30.5 (17) | 39.2, 58.8 / 64.4, 96.7 | 10,480 / 0 |
+| 144 | fixing | 2.40 / 1.73 | 33.8 (16) / 15.5 (17) | 52.0 (13) / 24.5 (17) | 44.2, 65.8 / 66.1, 98.3 | 12,544 / 0 (poster: 44) |
+| 145 | fixing | 2.94 / 1.92 | 47.5 (17) / 18.5 (17) | 62.0 (11) / 42.0 (17) | 34.7, 50.8 / 67.5, 100.0 | 11,364 / 0 |
+| 146 | fixing | 4.17 / 2.27 | 46.2 (16) / 18.5 (17) | 83.0 (12) / 46.5 (14) | 22.2, 33.3 / 42.8, 63.8 | 7,058 / 29 |
+| 147 | fixing | 3.35 / 1.82 | 39.5 (16) / 14.0 (17) | 60.0 (13) / 34.2 (16) | 43.1, 64.6 / 64.4, 92.9 | 11,574 / 0 |
+| pooled | fixing | 3.31 / 1.86 | 41.5 (82 of 85) / 17.5 (85) | 61.0 (64 of 85) / 36.5 (81) | 39.2, 58.8 / 64.4, 94.2 | 53,020 / 29 (poster: 72,077 / 44) |
+| pooled | never fixing | 3.44 / 2.22 | 41.5 (82) / 17.5 (85) | 59.5 (64) / 38.2 (80) | | |
+| pooled | standard PPP | 3.82 / 2.15 | 42.5 (83) / 17.0 (85) | 79.2 (66) / 41.5 (77) | | |
+
+The per-day never-fixing and PPP rows are in `_tools/out/e26_tables.md`. Paired by start after the first hour: fixing smaller than PPP in 61 of 85 (median 0.55 cm), fixing smaller than never fixing in 50 of 85 (13 larger, 22 equal; median 0.07 cm), never fixing smaller than PPP in 52 of 85.
+
+**The hold check's 29 flags** are all on day 146 at POHN00FSM: G20 − G06, narrow lane −1, 28 epochs; G07 − G19, +1, 1 epoch. My first reading of the undifferenced states (selected by the hold's variance) found one held satellite per epoch and cannot decide between a wrong hold and the never-fixing user wandering. They are counted as **flagged, not judged**, as the poster's 44 flags of day 144 were until the managing session's ruling on them.
+
+**Simulator starts** at SZZ000SIM, the fixture's only receiver outside the network, from 03:00:00 (tow 270000) for 3 h on `_rap_gps0_s_6`: fixing 6.38 cm (min 60 to 180), 70.0 min to 10 cm, 78.5 min to 5 cm; never fixing 6.57 cm, 70.0 and 164.0 min. No standard PPP on the simulator.
+
+### Step 13, the cap on E26 (`network.ring_fix.max_decisions_per_epoch` 0)
+
+- **GPS integers free of the frame against the baseline:** 0 different on every day (compared link-epochs: 195,641; 198,218; 193,635; 184,760; 193,648; self-test PASS on each, `_tools/out/frames_e26c0_<doy>.txt`). The simulator's no-cap run of step 8b: 0 different, 0 wrong.
+- **Held share, hours 3 to 6:** equal to 0.1 point. Held link-epochs over 6 h: +3, +6, +13, +259 and +12.
+- **Largest count in one epoch:** 15, 14, 16, 43 and 16 (baseline 12).
+- **The 85 fixing starts on the no-cap products against the baseline's, paired:** 3D median of minutes 60 to 180 identical in 81 and within 0.01 cm in all 85; minutes to 10 and 5 cm equal in every start reaching them (82 and 64); fixed share equal in 82, up in 3; hold check 53,023 held, the same 29 flags.
+
+Across the simulator, the three 2024 days of step 9 and the five E26 days, the cap of 12 decides nothing differently. Removing it moves no integer and no user.
+
+## 2026-12-01: continued in card GOR2
+
+This card is near the 60 KB bar. From step 14 on (no cap armed in the GPS-only lineage, the 2026 day files, day 146's first hours, the unheld share) the results are in [GOR2_gps_only_reference_continued_2026-12-01.md](GOR2_gps_only_reference_continued_2026-12-01.md), with the updated proposed `CLAUDE.md` paragraph.

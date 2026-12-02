@@ -67,6 +67,7 @@ std::vector<std::string> networkChainMemoryFingerprintTokens(const GnssConfig& c
     for (const std::string& p : rf.pairs) t.push_back("rf_pair=" + p);
     t.push_back(fmt::format("rf_gate={},{},{},{},{}", rf.wl_frac_max, rf.sigma_scale, rf.code_event_window_s,
                             rf.max_decisions_per_epoch, rf.form_configured_pairs));
+    if (rf.max_frac_cyc != 0.20) t.push_back(fmt::format("rf_frac={}", rf.max_frac_cyc));
     t.push_back(fmt::format("rf_flags={},{},{},{},{},{},{},{}", rf.rehost_keep_carry, rf.settled_flags,
                             rf.settled_rule, rf.settled_wait_emissions, rf.unsettled_steps, rf.unsettled_steps_unheld,
                             rf.reattach, rf.entry_revalidate));

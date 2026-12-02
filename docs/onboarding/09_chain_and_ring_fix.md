@@ -208,8 +208,8 @@ when `network.state_snapshot_path` is set without `network.state_snapshot_chain_
 | `merge_split` | an edge joining two old trees takes the cut release; a split piece's new root takes the root rule | `applyMergeRow`, `applyRootRow` |
 
 **The ring fix's rules.** Keys are under `network.ring_fix.`; each is inert without `enable`. The
-frozen numbers are constants of `include/network/ar/RingFix.hpp` (`kRingFixWindowS` 600 s,
-`kRingFixPersistEpochs` 10, `kRingFixHoldSigmaM` 1e-4 m, `kRingFixMonitorBoundM` 0.03 m at
+frozen numbers are constants of `include/network/ar/RingFix.hpp` (`kRingFixWindowDefaultS` 600 s,
+`kRingFixPersistDefaultEpochs` 10, both loader defaults of keys since card RFT, `kRingFixHoldSigmaM` 1e-4 m, `kRingFixMonitorBoundM` 0.03 m at
 `kRingFixMonitorEpochs` 4).
 
 | rule | what it does | key | verdict | lives in |
@@ -222,6 +222,8 @@ frozen numbers are constants of `include/network/ar/RingFix.hpp` (`kRingFixWindo
 | wide-lane bound | refuses a wide-lane fraction above the bound | `wl_frac_max` | UNVALIDATED | `ringFixDecideStep` |
 | cap | at most N decisions per epoch (order `certain`) | `max_decisions_per_epoch` | RECOMMEND_SCOPED | `ringFixDecideStep` |
 | code-event window | no decision within the window after a satellite's code event | `code_event_window_s` | UNVALIDATED | `ringFixCodeEventOpen` (`RingFix.cpp`), `networkSolPrep` |
+| event window | no decision on a link with an event within the window (default 600 s) | `event_window_s` | UNVALIDATED | `ringFixWindowOk`, `ringFixRevalidateCrossings` (`RingFix.cpp`) |
+| persistence | consecutive candidate epochs with the same integers before a decision (default 10) | `persist_epochs` | UNVALIDATED | `ringFixDecideStep`, `ringFixRevalidateCrossings`, the cascade (`RingFixDecide.cpp`) |
 | pairs | the pair families decided | `pairs` | RECOMMEND_SCOPED | `NetworkRingFix::pairConsidered`, `networkRingFixDecideReadings` |
 | configured families | the chord table forms every listed pair an arc tracks | `form_configured_pairs` | UNVALIDATED | `chainArcFamilies` (`ChainChordTable.cpp`) |
 | held first | a fragment re-attaches through a held link before a new edge | `held_first` | UNVALIDATED | `chainHeldArcs` (`ChainDatum.cpp`), `chainHeldStep` (`ArcGraph.cpp`) |
@@ -255,9 +257,9 @@ frozen numbers are constants of `include/network/ar/RingFix.hpp` (`kRingFixWindo
 
 ## Where to look next
 
-- Card CHA: [part 1](../refound/CHA_chain_audit_2026-11-18.md) (the map and the identities, at
-  `72b7b3b`), [part 2](../refound/CHA_chain_audit_2026-11-18_part2.md) (the rules, the defects P1
-  to P18, the plan), [part 3](../refound/CHA_chain_audit_2026-11-18_part3.md) (steps S8 to S10,
+- Card CHA: [part 1](../record/refound/CHA_chain_audit_2026-11-18.md) (the map and the identities, at
+  `72b7b3b`), [part 2](../record/refound/CHA_chain_audit_2026-11-18_part2.md) (the rules, the defects P1
+  to P18, the plan), [part 3](../record/refound/CHA_chain_audit_2026-11-18_part3.md) (steps S8 to S10,
   what survives an epoch).
 - Card NRF, the ring fix: [the first file](../refound/NRF_network_ring_fixing_2026-11-14.md) (the
   frozen rule), [part 4](../refound/NRF_network_ring_fixing_2026-11-14_part4.md) section 24.3

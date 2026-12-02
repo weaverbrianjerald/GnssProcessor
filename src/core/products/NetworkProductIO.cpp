@@ -358,6 +358,8 @@ struct LineAssembler {
                             c.disc_phase_visible_min_sats = std::stoi(f[k].substr(7));  // phase-visible step test
                         } else if (f[k].rfind("discscope=", 0) == 0) {
                             c.disc_mark_scope_channel = (f[k].substr(10) == "channel");  // disc mark scope
+                        } else if (f[k].rfind("dmscope=", 0) == 0) {
+                            c.datum_mark_clock_scope = (f[k].substr(8) == "clock");  // datum-change mark scope
                         } else if (f[k].rfind("wumode=", 0) == 0) {
                             // Wind-up mode the producer ran, stored verbatim so a mode a
                             // later build adds survives a round trip.  Dispatched here,
@@ -591,6 +593,11 @@ void NetworkProductWriter::writeSLine_(const SbasisContract& contract) {
     // without it writes the S line byte-for-byte.
     if (contract.disc_mark_scope_channel)
         out_ << ",discscope=channel";
+    // A datum change stepped only the clock counters of its constellation
+    // (network.datum_change_mark_scope, card DHH): a replay-emitter rule, written only
+    // when armed, so a producer without it writes the S line byte-for-byte.
+    if (contract.datum_mark_clock_scope)
+        out_ << ",dmscope=clock";
     // The emitted phase bias is held at the first value of its generation
     // (network.emit_pb_hold), so a P record's bias_m is constant over a
     // generation, not a per-epoch estimate.  This governs how the whole phase-bias
@@ -676,7 +683,13 @@ void NetworkProductWriter::writeHeader_(const SbasisContract* contract) {
             "[,clkset=1][,frame=<id>][,cepoch=<e>][,atx=<f>][,oref=<CoM|APC>][,pdr=<rx>][,agek=<k>]"
             "[,discfrac=<c>][,discpv=<n>][,hsig=<src>][,cbpin=<const>:<s1>-<s2>...]"
             "[,gfpin=<const>:<s1>-<s2>...][,sat_gf_datum=<mode>]"
-            "[,discscope=channel][,pbhold=<1|2|3>][,wumode=<off|fractional|accumulated>]"
+            "[,discscope=channel]"
+         // The datum-change mark scope (card DHH) is declared only on a stream whose
+         // contract arms it, so the header of every other stream stays byte-identical
+         // to the build before the token; the declaration still names every token the
+         // stream can carry.
+         << ((contract && contract->datum_mark_clock_scope) ? "[,dmscope=clock]" : "")
+         << "[,pbhold=<1|2|3>][,wumode=<off|fractional|accumulated>]"
             "   (B6 S-basis contract)\n"
             "# N,constellation,band_digit[,ph=<sig>[+<sig>...]][,co=<sig>[+<sig>...]]"
             "[,comp=<sig>[+<sig>...]][,dph=<sig>][,dco=<sig>]"
@@ -1060,6 +1073,11 @@ bool NetworkProductReader::checkContract(const SbasisContract& file,
     if (file.disc_mark_scope_channel != expected.disc_mark_scope_channel)
         note(fmt::format("disc_mark_scope_channel: file {} vs expected {}",
                          file.disc_mark_scope_channel, expected.disc_mark_scope_channel));
+    // The clock scope of a datum change (card DHH): a mismatch means the producer stepped
+    // a different channel population at a datum change than the replay reconstructs.
+    if (file.datum_mark_clock_scope != expected.datum_mark_clock_scope)
+        note(fmt::format("datum_mark_clock_scope: file {} vs expected {}",
+                         file.datum_mark_clock_scope, expected.datum_mark_clock_scope));
     // The emit-side phase-bias hold.  This is not a replay-emitter
     // parameter but a statement about how the P records are read: when held, a
     // bias_m is constant over a generation and a phase_disc bump carries no value
@@ -1120,13 +1138,15 @@ NetworkProductEmitter NetworkProductReader::makeReplayEmitter(const SbasisContra
     // emitter's default threshold, no clock-disc channel, no staleness horizon, and
     // no optional code-jump / clock-set channels, which is the replay behavior of a
     // file without a contract (B6).
-    return NetworkProductEmitter(contract.disc_threshold_m, contract.emit_clock_disc,
-                                 contract.staleness_horizon_s,
-                                 contract.code_bias_jump_test,
-                                 contract.clock_disc_on_set_change,
-                                 contract.disc_threshold_frac_cycles,
-                                 contract.disc_mark_scope_channel,    // disc mark scope
-                                 contract.disc_phase_visible_min_sats);   // phase-visible step test
+    NetworkProductEmitter e(contract.disc_threshold_m, contract.emit_clock_disc,
+                            contract.staleness_horizon_s,
+                            contract.code_bias_jump_test,
+                            contract.clock_disc_on_set_change,
+                            contract.disc_threshold_frac_cycles,
+                            contract.disc_mark_scope_channel,    // disc mark scope
+                            contract.disc_phase_visible_min_sats);   // phase-visible step test
+    e.setDatumMarkClockScope(contract.datum_mark_clock_scope);       // datum-change mark scope, dmscope=
+    return e;
 }
 
 bool NetworkProductReader::admitsWire(const SbasisContract& file, bool allow_undeclared,

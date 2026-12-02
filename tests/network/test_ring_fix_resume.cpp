@@ -335,10 +335,10 @@ TEST(RingFixResume, TenAgreeingEpochsHoldTheLinkAgainAtItsIntegersWithoutTheWind
     const long long decided = rf.counters.decided;
     std::vector<RingFixResumeEdge> edges;
     double now = 572760.0;
-    for (int k = 0; k < kRingFixPersistEpochs; ++k, now += 30.0) {
+    for (int k = 0; k < kRingFixPersistDefaultEpochs; ++k, now += 30.0) {
         edges.clear();
         ringFixDecideStep(rf, {floatNear(kId, -71, -130)}, now, &edges);
-        if (k + 1 < kRingFixPersistEpochs) EXPECT_TRUE(edges.empty()) << k;
+        if (k + 1 < kRingFixPersistDefaultEpochs) EXPECT_TRUE(edges.empty()) << k;
     }
     ASSERT_EQ(edges.size(), 1u);
     EXPECT_EQ(edges[0].verdict, "revalidated");
@@ -370,11 +370,11 @@ TEST(RingFixResume, ARecordNotRevalidatedInTimeExpires) {
     resumeAt(rf, quietObs(), {rowResumption(3, "G09", "L1C", "L2W", false, false, 1, 0.0)}, {});
     std::vector<RingFixResumeEdge> edges;
     RingFixDecideObs noisy = floatNear(kId, -71, -130, 1e-1);   // the odds rule decides nothing yet
-    for (double now = 572760.0; now - 572730.0 < kRingFixWindowS; now += 30.0) {
+    for (double now = 572760.0; now - 572730.0 < kRingFixWindowDefaultS; now += 30.0) {
         ringFixDecideStep(rf, {noisy}, now, &edges);
         EXPECT_TRUE(edges.empty()) << now;   // within the decision window the record stands
     }
-    ringFixDecideStep(rf, {noisy}, 572730.0 + kRingFixWindowS, &edges);
+    ringFixDecideStep(rf, {noisy}, 572730.0 + kRingFixWindowDefaultS, &edges);
     ASSERT_EQ(edges.size(), 1u);
     EXPECT_EQ(edges[0].verdict, "expired");
     EXPECT_FALSE(rf.links.at(kId).crossing.active);

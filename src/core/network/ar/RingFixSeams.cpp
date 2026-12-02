@@ -121,6 +121,18 @@ void ringFixArmRule(NetworkRingFix& rf, const NetworkConfig& nc, double pl_max_g
                   "degrees while rising; a slipped arc last), so a setting satellite is re-hosted onto the held link it "
                   "keeps longest.");
     rf.max_decisions_per_epoch = nc.ring_fix.max_decisions_per_epoch;
+    rf.max_frac_cyc = nc.ring_fix.max_frac_cyc;
+    if (rf.max_frac_cyc != kRingFixMaxFracCyc)
+        log->warn("Network (ring fix): FRACTION BOUND {:.2f} cycle in place of the frozen {:.2f}{} "
+                  "(network.ring_fix.max_frac_cyc).",
+                  rf.max_frac_cyc, kRingFixMaxFracCyc,
+                  rf.max_frac_cyc >= 0.5 ? ": no bound, the gate's other tests decide alone" : "");
+    rf.window_s = nc.ring_fix.event_window_s;
+    rf.persist_epochs = nc.ring_fix.persist_epochs;
+    if (rf.window_s != kRingFixWindowDefaultS || rf.persist_epochs != kRingFixPersistDefaultEpochs)
+        log->warn("Network (ring fix): TIME KEYS: event window {:.0f} s (default {:.0f}), persistence {} epochs (default "
+                  "{}): the damage gate, the persistence count, the crossing re-validation and the cascade read them.",
+                  rf.window_s, kRingFixWindowDefaultS, rf.persist_epochs, kRingFixPersistDefaultEpochs);
     rf.settled_flags_on = nc.ring_fix.settled_flags;
     if (rf.settled_flags_on)
         log->warn("Network (ring fix): SETTLED FLAGS: on every phase-bias record of a held family, signal_integer 1 "
@@ -141,7 +153,7 @@ void ringFixArmRule(NetworkRingFix& rf, const NetworkConfig& nc, double pl_max_g
               rf.rule == RingFixRule::Plain ? "NEGATIVE CONTROL: every candidate rounded"
               : rf.rule == RingFixRule::Log ? "LOG ONLY: the frozen rule is traced, nothing is held"
                                             : "the frozen rule",
-              kRingFixMaxSigmaCyc, kRingFixMaxFracCyc, kRingFixWindowS, kRingFixPersistEpochs,
+              kRingFixMaxSigmaCyc, rf.max_frac_cyc, rf.window_s, rf.persist_epochs,
               kRingFixHoldSigmaM, rf.max_gap_s, kRingFixMonitorBoundM, kRingFixMonitorEpochs,
               rf.audit_file.empty() ? std::string("none")
                                     : fmt::format("'{}' ({} arcs)", rf.audit_file, rf.audit.size()));
@@ -203,7 +215,7 @@ void ringFixArmDecisionOptions(NetworkRingFix& rf, const NetworkConfig& nc,
     if (rf.gate_rule == RingFixGateRule::Odds)
         log->warn("Network (ring fix): gate ODDS: in place of the sigma bound, the log-odds of N1 and of the wide "
                   "lane's own float at least {:.4f} (ln 1e6), the fraction of N1 at most {:.2f}.",
-                  kRingFixMinLogOdds, kRingFixMaxFracCyc);
+                  kRingFixMinLogOdds, rf.max_frac_cyc);
     for (const std::string& e : nc.ring_fix.pairs)
         rf.pairs.insert({e.substr(0, 1), e.substr(2, 3), e.substr(6, 3)});
     rf.wl_frac_max = nc.ring_fix.wl_frac_max;
@@ -297,7 +309,7 @@ void ringFixArmCascades(NetworkRingFix& rf, const NetworkConfig& nc, const std::
         log->warn("Network (ring fix): CASCADE {}: on every link the pair holds, {}'s integer is decided against "
                   "{}'s held integer from their float difference (fraction within {:.2f} cycle, the odds gate, {} "
                   "epochs), then held; released with the pair, at a slip of {}, across a cut of its band, by the "
-                  "monitor or after a gap.", e, c.s3, c.ref, kRingFixCascadeMaxFracCyc, kRingFixPersistEpochs, c.s3);
+                  "monitor or after a gap.", e, c.s3, c.ref, kRingFixCascadeMaxFracCyc, rf.persist_epochs, c.s3);
         rf.cascades.push_back(c);
     }
     rf.cascade_tree = nc.ring_fix.cascade_tree && !rf.cascades.empty();
@@ -365,7 +377,7 @@ void ringFixArmResume(NetworkRingFix& rf, const NetworkConfig& nc, const std::sh
                   "odds rule decides them, at {} consecutive decision epochs; a rejection while the odds rule decides "
                   "other integers, the decision window of {:.0f} s without re-validation, a slip, a chain event or a new "
                   "break give the integers up (cause resume); a clean measured resumption keeps the hold.",
-                  kRingFixResumeLevel, kRingFixPersistEpochs, kRingFixWindowS);
+                  kRingFixResumeLevel, rf.persist_epochs, rf.window_s);
 }
 
 /// The tree-edge test (network.ring_fix.tree_edge_test), named at run start when on.  "cut" acts through the chain's
@@ -424,10 +436,26 @@ void ringFixArmWindow(NetworkRingFix& rf, const NetworkConfig& nc, const Network
 }
 
 /// The sign release (network.ring_fix.sign_release): the window monitor's sign part, named at run start when on.
-void ringFixArmSign(NetworkRingFix& rf, const NetworkConfig& nc, const std::shared_ptr<spdlog::logger>& log) {
+void ringFixArmSign(NetworkRingFix& rf, const NetworkConfig& nc, const NetworkSetupResult& setup,
+                    const std::shared_ptr<spdlog::logger>& log) {
     rf.sign_release = nc.ring_fix.sign_release;
     rf.sign_min_frac = nc.ring_fix.sign_release_min_frac;
     if (!rf.sign_release) return;
+    rf.window.sign.trace = nc.ring_fix.trace_sign;
+    if (rf.window.sign.trace) {
+        if (rf.window.rx_class.empty()) {   // the window monitor's classes, when it is off
+            std::vector<std::string> types;
+            for (const NetStation& st : setup.stations)
+                types.push_back(setup.sync ? setup.sync->headerOf(st.name).receiver_type : std::string());
+            rf.window.rx_class = ringFixWindowRxClasses(types);
+        }
+        log->warn("Network (ring fix): SIGN TRACE (measure only, nothing released by it, no product changed): "
+                  "network_ring_fix_sign.csv, per held link and epoch b, its trailing mean, the band scale and z the "
+                  "release reads, and the scales of the same means over the other held links of the station class "
+                  "and of the network receiver class ({:g} times the median |mean| over the trailing {:.0f} min, at "
+                  "least {} other links, no floor).",
+                  kRingFixWindowMadToSigma, kRingFixSignScaleS / 60.0, kRingFixWindowMinOthers);
+    }
     log->warn("Network (ring fix): SIGN RELEASE: on every held link the narrow-lane projection of its two post-fit "
               "phase residuals, its trailing {:.0f}-minute mean within the hold ({} rows), z against {:g} times the "
               "median |mean| of the other held links of its elevation band over the trailing {:.0f} min (no scale "
@@ -480,7 +508,7 @@ void networkRingFixArm(NetworkRun& run) {
     ringFixArmResume(*rf, nc, log);
     ringFixArmWindow(*rf, nc, run.setup, log);
     ringFixArmTreeEdge(*rf, nc, ctx.knobs.eq34_row_slip, log);
-    ringFixArmSign(*rf, nc, log);
+    ringFixArmSign(*rf, nc, run.setup, log);
     ctx.carry.ring_fix = std::move(rf);
 }
 

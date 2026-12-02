@@ -203,6 +203,13 @@ struct SbasisContract {
     /// re-marks with the full satellite scope whatever this field says;
     /// @c checkContract compares it so the divergence is reported.
     bool              disc_mark_scope_channel{false};
+    /// Whether a datum change stepped only the clock counters of its constellation, after
+    /// the emitter's per-satellite purity check (@c network.datum_change_mark_scope
+    /// "clock", card DHH).  A replay-emitter rule (@c setDatumMarkClockScope), serialized
+    /// as an optional trailing @c dmscope=clock S-line field only when armed, so a producer
+    /// without it writes the S line byte-for-byte.  The @c R record carries no channel set,
+    /// so a replay without serialized counters re-marks an R satellite on every channel.
+    bool              datum_mark_clock_scope{false};
     /// The phase-visible step test (@c network.disc_phase_visible): when > 0, a phase
     /// step is declared on what a user of between-satellite differences sees, the
     /// change of a key's clock less phase bias less the median of that change over the

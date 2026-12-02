@@ -245,7 +245,8 @@ std::string ringFixNamedLinkText(const RingFixNamedLink& l, const std::vector<st
 }
 
 RingFixGate ringFixGate(double f1, double f2, double q11, double q12, double q22,
-                        double lambda1, double lambda2, double sigma_scale) {
+                        double lambda1, double lambda2, double sigma_scale,
+                        double max_frac) {
     RingFixGate g;
     if (!(std::isfinite(f1) && std::isfinite(f2) && std::isfinite(q11) && std::isfinite(q12)
           && std::isfinite(q22) && std::isfinite(lambda1) && std::isfinite(lambda2)))
@@ -267,7 +268,7 @@ RingFixGate ringFixGate(double f1, double f2, double q11, double q12, double q22
     g.frac_if = std::abs(g.n_if - static_cast<double>(g.n1));
     g.sigma_if = std::sqrt(var_if);
     g.valid = true;
-    g.pass = g.sigma_if <= kRingFixMaxSigmaCyc && g.frac_if <= kRingFixMaxFracCyc;
+    g.pass = g.sigma_if <= kRingFixMaxSigmaCyc && g.frac_if <= max_frac;
     // The likelihood ratio of the nearest and the next integer of a Gaussian float at distance d from
     // the nearest: exp(((1 - d)^2 - d^2) / (2 sigma^2)) = exp((1 - 2 d) / (2 sigma^2)).
     const auto logOdds = [](double d, double sigma) {
@@ -277,7 +278,7 @@ RingFixGate ringFixGate(double f1, double f2, double q11, double q12, double q22
     // A scale of 1 multiplies exactly, so the default reproduces the formal-sigma odds bit for bit.
     g.log_odds_if = logOdds(g.frac_if, g.sigma_if * sigma_scale);
     g.log_odds_wl = logOdds(g.frac_wl, g.sigma_wl * sigma_scale);
-    g.pass_odds = g.frac_if <= kRingFixMaxFracCyc && g.log_odds_if >= kRingFixMinLogOdds
+    g.pass_odds = g.frac_if <= max_frac && g.log_odds_if >= kRingFixMinLogOdds
                && g.log_odds_wl >= kRingFixMinLogOdds;
     return g;
 }
@@ -322,13 +323,14 @@ ringFixRings(const RingFixTree& tree, const std::set<std::pair<std::string, std:
     return out;
 }
 
-bool ringFixWindowOk(const RingFixLink& L, const RingFixDecideObs& o, double last_tree_s, double now_s) {
+bool ringFixWindowOk(const RingFixLink& L, const RingFixDecideObs& o, double last_tree_s, double now_s,
+                     double window_s) {
     if (!o.carry_ok || o.latched) return false;
-    if (o.relevel1_s > 0.0 && now_s - o.relevel1_s < kRingFixWindowS) return false;
-    if (o.relevel2_s > 0.0 && now_s - o.relevel2_s < kRingFixWindowS) return false;
-    if (L.chord_since_s < 0.0 || now_s - L.chord_since_s < kRingFixWindowS) return false;
-    if (now_s - last_tree_s < kRingFixWindowS) return false;
-    if (L.released_s >= 0.0 && now_s - L.released_s < kRingFixWindowS) return false;
+    if (o.relevel1_s > 0.0 && now_s - o.relevel1_s < window_s) return false;
+    if (o.relevel2_s > 0.0 && now_s - o.relevel2_s < window_s) return false;
+    if (L.chord_since_s < 0.0 || now_s - L.chord_since_s < window_s) return false;
+    if (now_s - last_tree_s < window_s) return false;
+    if (L.released_s >= 0.0 && now_s - L.released_s < window_s) return false;
     return true;
 }
 
@@ -489,7 +491,8 @@ std::set<RingFixLinkId> ringFixRevalidateCrossings(NetworkRingFix& rf, const std
         if (it == rf.links.end() || !it->second.crossing.active) continue;
         RingFixLink& L = it->second;
         const RingFixGate g = o.have_float
-                                  ? ringFixGate(o.f1, o.f2, o.q11, o.q12, o.q22, o.lambda1, o.lambda2, rf.sigma_scale)
+                                  ? ringFixGate(o.f1, o.f2, o.q11, o.q12, o.q22, o.lambda1, o.lambda2, rf.sigma_scale,
+                                                rf.max_frac_cyc)
                                   : RingFixGate{};
         const RingFixResumeTest verdict = ringFixResumeTest(g, o, L.crossing.n1, L.crossing.n2, rf.sigma_scale);
         if (verdict == RingFixResumeTest::None || verdict == RingFixResumeTest::Undecided) {
@@ -503,7 +506,7 @@ std::set<RingFixLinkId> ringFixRevalidateCrossings(NetworkRingFix& rf, const std
             out(std::move(e));
             continue;
         }
-        if (++L.crossing.agree < kRingFixPersistEpochs) continue;
+        if (++L.crossing.agree < rf.persist_epochs) continue;
         // Re-validated: held again at the record's integers, from this epoch's carry; not a new decision.
         RingFixResumeEdge e;
         e.kind = RingFixResumeEdge::Kind::Clear;
@@ -538,7 +541,7 @@ std::set<RingFixLinkId> ringFixRevalidateCrossings(NetworkRingFix& rf, const std
     }
     // Past the decision window the rule may decide the link anyway, so the record has nothing left to add.
     for (auto& [id, L] : rf.links)
-        if (L.crossing.active && now_s - L.crossing.since_s >= kRingFixWindowS)
+        if (L.crossing.active && now_s - L.crossing.since_s >= rf.window_s)
             out(ringFixGiveUpCrossing(rf, id, L, "expired", C.resume_expired));
     return reheld;
 }
@@ -675,7 +678,8 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
         const bool candidate = rf.order == RingFixOrder::Certain ? o.have_float : o.candidate;
         if (!candidate) { refuse(RingFixRefuse::NotCandidate); continue; }
         if (!o.have_float) { refuse(RingFixRefuse::NoFloat); continue; }
-        ev.gate = ringFixGate(o.f1, o.f2, o.q11, o.q12, o.q22, o.lambda1, o.lambda2, rf.sigma_scale);
+        ev.gate = ringFixGate(o.f1, o.f2, o.q11, o.q12, o.q22, o.lambda1, o.lambda2, rf.sigma_scale,
+                              rf.max_frac_cyc);
         if (!ev.gate.valid) { refuse(RingFixRefuse::NoFloat); continue; }
         bool decide = false;
         if (rf.rule == RingFixRule::Plain) {
@@ -684,17 +688,17 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
             const auto lt = rf.last_tree_s.find({o.id.station, o.id.sat});
             const double last_tree =
                 lt == rf.last_tree_s.end() ? -std::numeric_limits<double>::infinity() : lt->second;
-            if (!ringFixWindowOk(L, o, last_tree, now_s)) { refuse(RingFixRefuse::Window); continue; }
+            if (!ringFixWindowOk(L, o, last_tree, now_s, rf.window_s)) { refuse(RingFixRefuse::Window); continue; }
             if (ringFixCodeEventOpen(o.code_event_s, rf.code_event_window_s, now_s)) {
                 refuse(RingFixRefuse::CodeEvent);
                 continue;
             }
             if (rf.gate_rule == RingFixGateRule::Odds) {
-                if (ev.gate.frac_if > kRingFixMaxFracCyc) { refuse(RingFixRefuse::Fraction); continue; }
+                if (ev.gate.frac_if > rf.max_frac_cyc) { refuse(RingFixRefuse::Fraction); continue; }
                 if (!ev.gate.pass_odds) { refuse(RingFixRefuse::Odds); continue; }
             } else {
                 if (ev.gate.sigma_if > kRingFixMaxSigmaCyc) { refuse(RingFixRefuse::Sigma); continue; }
-                if (ev.gate.frac_if > kRingFixMaxFracCyc) { refuse(RingFixRefuse::Fraction); continue; }
+                if (ev.gate.frac_if > rf.max_frac_cyc) { refuse(RingFixRefuse::Fraction); continue; }
             }
             if ((o.have_lat1 && o.lat1 != ev.gate.n1) || (o.have_lat2 && o.lat2 != ev.gate.n2)) {
                 refuse(RingFixRefuse::Lattice);
@@ -712,7 +716,7 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
                 L.streak_n1 = ev.gate.n1;
                 L.streak_n2 = ev.gate.n2;
             }
-            if (L.streak < kRingFixPersistEpochs) { refuse(RingFixRefuse::Persist); continue; }
+            if (L.streak < rf.persist_epochs) { refuse(RingFixRefuse::Persist); continue; }
             // The wide lane's own bound, last: a refusal here names a link every other test would decide.
             if (rf.wl_frac_max > 0.0 && ev.gate.frac_wl > rf.wl_frac_max) { refuse(RingFixRefuse::WlFraction); continue; }
             decide = true;

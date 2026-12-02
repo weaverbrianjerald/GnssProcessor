@@ -19,7 +19,7 @@
 #include <gtest/gtest.h>
 
 #include "network/driver/TimeWindows.hpp"
-#include "network/ar/RingFix.hpp"              // kRingFixGapS, kRingFixWindowS, kRingFixPersistEpochs, kRingFixMonitorEpochs
+#include "network/ar/RingFix.hpp"              // kRingFixGapS, kRingFixWindowDefaultS, kRingFixPersistDefaultEpochs, kRingFixMonitorEpochs
 #include "network/driver/RunTypes.hpp"         // kReadmitMinGapEp, kReadmitVerifyWindowS, kRxCbMaxGapS
 #include "network/emit/ClockEmitRebase.hpp"    // NetworkClockEmitRebase::Config::max_gap_s
 #include "config/GnssConfig.hpp"
@@ -192,20 +192,20 @@ TEST(NetworkTimeWindows, EachRowResolvesToTodaysValueAtThirtySeconds) {
 // ---- 3. The constants read their rows and keep their values -------------------------------------
 
 TEST(NetworkTimeWindows, ConstantsKeepTheirValuesAndReadTheirRows) {
-    static_assert(std::is_same_v<std::remove_cv_t<decltype(GnssProcessor::kRingFixPersistEpochs)>, int>);
+    static_assert(std::is_same_v<std::remove_cv_t<decltype(GnssProcessor::kRingFixPersistDefaultEpochs)>, int>);
     static_assert(std::is_same_v<std::remove_cv_t<decltype(GnssProcessor::kRingFixMonitorEpochs)>, int>);
     static_assert(std::is_same_v<std::remove_cv_t<decltype(GnssProcessor::kReadmitMinGapEp)>, long long>);
     static_assert(GnssProcessor::kRingFixGapS == 45.0);
-    static_assert(GnssProcessor::kRingFixWindowS == 600.0);
-    static_assert(GnssProcessor::kRingFixPersistEpochs == 10);
+    static_assert(GnssProcessor::kRingFixWindowDefaultS == 600.0);
+    static_assert(GnssProcessor::kRingFixPersistDefaultEpochs == 10);
     static_assert(GnssProcessor::kRingFixMonitorEpochs == 4);
     static_assert(GnssProcessor::kReadmitMinGapEp == 3);
     static_assert(GnssProcessor::kReadmitVerifyWindowS == 300.0);
     static_assert(GnssProcessor::kRxCbMaxGapS == 900.0);
 
     EXPECT_EQ(GnssProcessor::kRingFixGapS, networkTimeWindowSeconds(W::RingFixGap));
-    EXPECT_EQ(GnssProcessor::kRingFixWindowS, networkTimeWindowSeconds(W::RingFixWindow));
-    EXPECT_EQ(GnssProcessor::kRingFixPersistEpochs, networkTimeWindowEpochs(W::RingFixPersist));
+    EXPECT_EQ(GnssProcessor::kRingFixWindowDefaultS, networkTimeWindowSeconds(W::RingFixWindow));
+    EXPECT_EQ(GnssProcessor::kRingFixPersistDefaultEpochs, networkTimeWindowEpochs(W::RingFixPersist));
     EXPECT_EQ(GnssProcessor::kRingFixMonitorEpochs, networkTimeWindowEpochs(W::RingFixMonitor));
     EXPECT_EQ(GnssProcessor::kReadmitMinGapEp, networkTimeWindowEpochs(W::ReadmitMinGap));
     EXPECT_EQ(GnssProcessor::kReadmitVerifyWindowS, networkTimeWindowSeconds(W::ReadmitVerify));
@@ -215,14 +215,15 @@ TEST(NetworkTimeWindows, ConstantsKeepTheirValuesAndReadTheirRows) {
     EXPECT_EQ(rebase.max_gap_s, 600.0);
     EXPECT_EQ(rebase.max_gap_s, networkTimeWindowSeconds(W::ClockEmitRebaseGap));
 
-    // Exactly the eight constant rows carry no key.
+    // Exactly the six constant rows carry no key (the ring fix's event window and persistence are keys since
+    // network.ring_fix.event_window_s and persist_epochs).
     int constants = 0;
     for (const NetworkTimeWindowRow& r : kNetworkTimeWindows) {
         if (isKeyed(r)) continue;
         ++constants;
         EXPECT_EQ(r.default_s, r.reference_s) << r.name;   // a constant has one value
     }
-    EXPECT_EQ(constants, 8);
+    EXPECT_EQ(constants, 6);
 }
 
 // ---- 4. Configuration rows: the recorded default is the loader's --------------------------------

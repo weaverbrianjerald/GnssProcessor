@@ -45,7 +45,7 @@ RingFixDecideObs obsNear(const RingFixLinkId& id, long long n1, long long n2, do
 NetworkRingFix stateWithHistory(const RingFixLinkId& id, double now_s) {
     NetworkRingFix rf;
     RingFixLink& L = rf.links[id];
-    L.chord_since_s = now_s - 2.0 * kRingFixWindowS;
+    L.chord_since_s = now_s - 2.0 * kRingFixWindowDefaultS;
     L.last_chord_s = now_s - 30.0;
     return rf;
 }
@@ -141,7 +141,7 @@ TEST(RingFixRings, AChordWithAVertexOutsideTheTreeHasNoRing) {
 TEST(RingFixDecide, ALinkIsDecidedAtTheTenthConsecutiveEpochWithTheSameIntegers) {
     double now = 100000.0;
     NetworkRingFix rf = stateWithHistory(kId, now);
-    for (int k = 1; k < kRingFixPersistEpochs; ++k, now += 30.0) {
+    for (int k = 1; k < kRingFixPersistDefaultEpochs; ++k, now += 30.0) {
         const auto ev = ringFixDecideStep(rf, {obsNear(kId, 10, 7, 0.02, 1e-5)}, now);
         ASSERT_EQ(ev.size(), 1u);
         EXPECT_EQ(ev[0].kind, RingFixEvent::Kind::Refuse);
@@ -163,9 +163,9 @@ TEST(RingFixDecide, ALinkIsDecidedAtTheTenthConsecutiveEpochWithTheSameIntegers)
 TEST(RingFixDecide, AChangeOfIntegersOrAnyRefusalRestartsThePersistenceCount) {
     double now = 100000.0;
     NetworkRingFix rf = stateWithHistory(kId, now);
-    for (int k = 0; k < kRingFixPersistEpochs - 1; ++k, now += 30.0)
+    for (int k = 0; k < kRingFixPersistDefaultEpochs - 1; ++k, now += 30.0)
         ringFixDecideStep(rf, {obsNear(kId, 10, 7, 0.0, 1e-5)}, now);
-    EXPECT_EQ(rf.links.at(kId).streak, kRingFixPersistEpochs - 1);
+    EXPECT_EQ(rf.links.at(kId).streak, kRingFixPersistDefaultEpochs - 1);
     // A sigma refusal restarts the count.
     ringFixDecideStep(rf, {obsNear(kId, 10, 7, 0.0, 1e-2)}, now);
     EXPECT_EQ(rf.links.at(kId).streak, 0);
@@ -188,7 +188,7 @@ TEST(RingFixDecide, TheDamageWindowRefusesARecentEventOfEveryKind) {
     {   // a recent re-level of band 2 (a slip re-level, a drop, a birth)
         NetworkRingFix rf = stateWithHistory(kId, now);
         RingFixDecideObs o = obsNear(kId, 10, 7, 0.0, 1e-5);
-        o.relevel2_s = now - 0.5 * kRingFixWindowS;
+        o.relevel2_s = now - 0.5 * kRingFixWindowDefaultS;
         EXPECT_EQ(refusedBy(rf, o), RingFixRefuse::Window);
     }
     {   // latched this epoch
@@ -355,7 +355,7 @@ TEST(RingFixMonitor, FourConsecutiveEpochsAboveTheBoundTripTheMonitor) {
 TEST(RingFixHold, DecidedEqualsReleasedPlusHeld) {
     double now = 100000.0;
     NetworkRingFix rf = stateWithHistory(kId, now);
-    for (int k = 0; k < kRingFixPersistEpochs; ++k, now += 30.0)
+    for (int k = 0; k < kRingFixPersistDefaultEpochs; ++k, now += 30.0)
         ringFixDecideStep(rf, {obsNear(kId, 10, 7, 0.0, 1e-5)}, now);
     ASSERT_TRUE(rf.links.at(kId).held);
     RingFixHoldObs o = presentObs();
@@ -468,7 +468,7 @@ TEST(RingFixDecideOrder, UnderTheCertainOrderARingWaitIsNoRefusal) {
     double now = 100000.0;
     NetworkRingFix rf = stateWithHistory(kId, now);
     rf.order = RingFixOrder::Certain;
-    for (int k = 0; k < kRingFixPersistEpochs; ++k, now += 30.0) {
+    for (int k = 0; k < kRingFixPersistDefaultEpochs; ++k, now += 30.0) {
         RingFixDecideObs o = obsNear(kId, 10, 7, 0.0, 1e-5);
         o.candidate = false;   // the ring order would refuse it
         o.ring = 4;
@@ -490,7 +490,7 @@ TEST(RingFixDecideOrder, TheCapIsAKeyAndZeroDecidesEveryLinkThatPasses) {
             RingFixLinkId id{i, "G0" + std::to_string(i + 1), "L1C", "L2W"};
             ids.push_back(id);
             RingFixLink& L = rf.links[id];
-            L.chord_since_s = now - 2.0 * kRingFixWindowS;
+            L.chord_since_s = now - 2.0 * kRingFixWindowDefaultS;
             L.last_chord_s = now - 30.0;
         }
         const auto epochObs = [&]() {
@@ -499,7 +499,7 @@ TEST(RingFixDecideOrder, TheCapIsAKeyAndZeroDecidesEveryLinkThatPasses) {
                 v.push_back(obsNear(ids[static_cast<std::size_t>(i)], 10, 7, 0.0, 1e-5 * (i + 1)));
             return v;
         };
-        for (int k = 1; k < kRingFixPersistEpochs; ++k, now += 30.0) ringFixDecideStep(rf, epochObs(), now);
+        for (int k = 1; k < kRingFixPersistDefaultEpochs; ++k, now += 30.0) ringFixDecideStep(rf, epochObs(), now);
         const auto ev = ringFixDecideStep(rf, epochObs(), now);
         int holds = 0, caps = 0;
         for (const RingFixEvent& e : ev) {
@@ -522,7 +522,7 @@ TEST(RingFixDecideOrder, TheCapDecidesTheMostCertainFirstAndKeepsTheOthersCount)
         RingFixLinkId id{i, "G0" + std::to_string(i + 1), "L1C", "L2W"};
         ids.push_back(id);
         RingFixLink& L = rf.links[id];
-        L.chord_since_s = now - 2.0 * kRingFixWindowS;
+        L.chord_since_s = now - 2.0 * kRingFixWindowDefaultS;
         L.last_chord_s = now - 30.0;
     }
     // Five links passing every test, with variances 1e-5 x (i + 1): the smaller the variance, the higher
@@ -532,7 +532,7 @@ TEST(RingFixDecideOrder, TheCapDecidesTheMostCertainFirstAndKeepsTheOthersCount)
         for (int i = 0; i < 5; ++i) v.push_back(obsNear(ids[static_cast<std::size_t>(i)], 10, 7, 0.0, 1e-5 * (i + 1)));
         return v;
     };
-    for (int k = 1; k < kRingFixPersistEpochs; ++k, now += 30.0) ringFixDecideStep(rf, epochObs(), now);
+    for (int k = 1; k < kRingFixPersistDefaultEpochs; ++k, now += 30.0) ringFixDecideStep(rf, epochObs(), now);
     const auto ev = ringFixDecideStep(rf, epochObs(), now);
     int holds = 0, caps = 0;
     for (const RingFixEvent& e : ev) {
@@ -543,7 +543,7 @@ TEST(RingFixDecideOrder, TheCapDecidesTheMostCertainFirstAndKeepsTheOthersCount)
     EXPECT_EQ(caps, 5 - kRingFixMaxDecisionsPerEpoch);
     for (int i = 0; i < 5; ++i)
         EXPECT_EQ(rf.links.at(ids[static_cast<std::size_t>(i)]).held, i < kRingFixMaxDecisionsPerEpoch) << i;
-    EXPECT_GE(rf.links.at(ids[3]).streak, kRingFixPersistEpochs);   // the count is kept
+    EXPECT_GE(rf.links.at(ids[3]).streak, kRingFixPersistDefaultEpochs);   // the count is kept
     now += 30.0;
     ringFixDecideStep(rf, epochObs(), now);
     EXPECT_TRUE(rf.links.at(ids[3]).held);
@@ -745,7 +745,7 @@ TEST(RingFixLogRule, TheLogRuleTracesWouldBeDecisionsAndHoldsNothing) {
     double now = 100000.0;
     NetworkRingFix rf = stateWithHistory(kId, now);
     rf.rule = RingFixRule::Log;
-    for (int k = 1; k < kRingFixPersistEpochs; ++k, now += 30.0)
+    for (int k = 1; k < kRingFixPersistDefaultEpochs; ++k, now += 30.0)
         ringFixDecideStep(rf, {obsNear(kId, 10, 7, 0.02, 1e-5)}, now);
     auto ev = ringFixDecideStep(rf, {obsNear(kId, 10, 7, 0.02, 1e-5)}, now);
     ASSERT_EQ(ev.size(), 1u);
@@ -761,7 +761,7 @@ TEST(RingFixLogRule, TheLogRuleTracesWouldBeDecisionsAndHoldsNothing) {
     EXPECT_TRUE(ev[0].log_only);
     EXPECT_EQ(rf.counters.log_link_epochs, 2);
     EXPECT_EQ(rf.counters.log_changed, 0);
-    for (int k = 0; k < kRingFixPersistEpochs; ++k) {   // other integers, decided again after the count
+    for (int k = 0; k < kRingFixPersistDefaultEpochs; ++k) {   // other integers, decided again after the count
         now += 30.0;
         ev = ringFixDecideStep(rf, {obsNear(kId, 11, 8, 0.02, 1e-5)}, now);
     }
@@ -846,7 +846,7 @@ TEST(RingFixO1, TheWideLaneBoundRefusesLastAndOnlyWhenSet) {
     bounded.wl_frac_max = 0.25;
     NetworkRingFix free = stateWithHistory(kId, now);
     std::vector<RingFixEvent> eb, ef;
-    for (int k = 0; k < kRingFixPersistEpochs; ++k, now += 30.0) {
+    for (int k = 0; k < kRingFixPersistDefaultEpochs; ++k, now += 30.0) {
         eb = ringFixDecideStep(bounded, {obsNear(kId, 10, 7, -1.0590, 1e-5)}, now);
         ef = ringFixDecideStep(free, {obsNear(kId, 10, 7, -1.0590, 1e-5)}, now);
     }
@@ -930,7 +930,7 @@ TEST(RingFixCodeEvent, ACodeEventClosesTheSatellitesLinksForTheWindowOnly) {
     NetworkRingFix late = stateWithHistory(kId, now);
     late.code_event_window_s = 1800.0;
     std::vector<RingFixEvent> eg, el;
-    for (int k = 0; k < kRingFixPersistEpochs; ++k, now += 30.0) {
+    for (int k = 0; k < kRingFixPersistDefaultEpochs; ++k, now += 30.0) {
         RingFixDecideObs og = obsNear(kId, 10, 7, 0.01, 1e-5);
         og.code_event_s = now - 600.0;
         RingFixDecideObs ol = obsNear(kId, 10, 7, 0.01, 1e-5);
@@ -941,7 +941,7 @@ TEST(RingFixCodeEvent, ACodeEventClosesTheSatellitesLinksForTheWindowOnly) {
     ASSERT_EQ(eg.size(), 1u);
     EXPECT_EQ(eg[0].refuse, RingFixRefuse::CodeEvent);
     EXPECT_FALSE(guarded.links.at(kId).held);
-    EXPECT_EQ(guarded.counters.refused[static_cast<std::size_t>(RingFixRefuse::CodeEvent)], kRingFixPersistEpochs);
+    EXPECT_EQ(guarded.counters.refused[static_cast<std::size_t>(RingFixRefuse::CodeEvent)], kRingFixPersistDefaultEpochs);
     ASSERT_EQ(el.size(), 1u);
     EXPECT_EQ(el[0].kind, RingFixEvent::Kind::Hold);
     EXPECT_TRUE(late.links.at(kId).held);

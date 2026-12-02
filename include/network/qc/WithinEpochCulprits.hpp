@@ -64,6 +64,9 @@ struct WithinEpochCulprits {
     std::set<std::string>                sats;      ///< Satellites refloated at every station.
     std::map<int, std::set<std::string>> arcs;      ///< Station to the satellites refloated at that station only.
     std::set<int>                        stations;  ///< Stations excluded from the re-solve.
+    /// Station to the satellites whose ring-fix hold rows the re-solve withholds too: the post-fit slip flag's
+    /// dispatched links (network.raim_postfit_slip), released from their hold in the same epoch.
+    std::map<int, std::set<std::string>> hold_release;
 
     /**
      * @brief The number of (station, satellite) arcs in @ref arcs.
@@ -107,6 +110,7 @@ struct WithinEpochCulprits {
         sats.clear();
         arcs.clear();
         stations.clear();
+        hold_release.clear();
     }
 };
 

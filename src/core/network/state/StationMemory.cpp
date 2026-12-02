@@ -82,7 +82,8 @@ std::vector<std::string> networkStationMemoryFingerprintTokens(const GnssConfig&
     t.push_back(fmt::format("windup_gap={}", config.phaseWindUpMaxGapS()));
     // The frame the angle is built in: the Sun-referenced frame and the noon-turn attitude.
     t.push_back(fmt::format("windup_frame={},{}", config.enableSunFrameCorrection(),
-                            config.enableNoonTurnAttitude()));
+                            config.enableNoonTurnAttitude())
+                + (config.enableEclipseAttitude() ? ",eclipse" : ""));   // only when on: the item is unchanged off
     // The gap bridge, which may continue an entry across a gap past the horizon.
     t.push_back(fmt::format("windup_bridge={},{},{},{}", config.phaseWindUpGapBridge(),
                             config.phaseWindUpBridgeMaxGapS(), config.phaseWindUpBridgeStepS(),
