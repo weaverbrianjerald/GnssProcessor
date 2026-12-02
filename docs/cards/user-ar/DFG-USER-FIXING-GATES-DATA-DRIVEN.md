@@ -505,3 +505,32 @@ epochs).**
   fault with the position; the numbers above are the kinematic re-seeded user's.
 - First field case: G09 at WUH2 is caught at 05:14:30 for its phase misfit, not for the 1 m code step, which this user
   cannot see. Next, measure only: the per-satellite variance factor above on the same arms, before anything acts.
+
+## 11. Field case: WUH2, 2026 day 147, 05:10:00 (identification and gate 2; measure only)
+
+Card SMK's key kept G06 at the gross line-of-sight mark of 05:09:30 (residual 0.021 cycle, bound 0.036); with the key the
+start loses every hold at 05:10:00 and never fixes again (+0.71 cm settled, -41.7 points of hold share). Diagnostic run
+`dfgd_147_wuh2` (the integration session's key-on start `agu3_rsmkx_147_wuh2` with the filter logger at debug and
+the innovation line; engine dfg1201c; identical errors and holds to that start):
+
+- **The event is a slip of G09 at WUH2**, the setting satellite (L1 lost at 05:10:30): its geometry-free phase jumps
+  0.334 m at 05:10:00 against a trend of 0.015 m per epoch, with the Melbourne-Wubbena combination unchanged (an
+  equal-cycle slip). G06 and the pivot G21 are quiet in the data (geometry-free within 1 cm of trend).
+- **The innovations name G09.** The overall statistic rises from 24 (m 34) at 05:09:30 to 895; the satellite slip
+  statistics are G09 878, G06 524, G25 159, G19 128, G21 126, G11 48.
+- **The post-fit identification names G06.** The post-fit test softens the largest rows first (Huber R-inflation of
+  G09 and G06 rows on two passes), after which the largest standardized residual is G06 L1C (|s| 10.1, -77 mm), held
+  tight by the keep; the response resets G06 L1C, then G11 and G25, and the partner-signal rule refloats their L2W.
+  G09 is not reset: its slipped L2W stays held until it sets. In the reference start G06 was floating (reset at the
+  mark) and the same response reset G09, correctly.
+- **So the keep was right and the identification was wrong**: the post-fit worst-row rule after Huber softening moves
+  a fault to whichever satellite is held tightest. The satellite statistic on the innovations (section 10) names the
+  slipped satellite here as on the simulator. Second field case for section 7.
+- **Gate 2 then keeps the receiver unfixed for 50 minutes.** With every hold gone the float position sigma stays at
+  0.055 to 0.063 m against the fixed 0.05 m, and every search is skipped to the end of the run. Measure-only run
+  `dfgd_147_wuh2_g2` (the same start with gate 2 lifted and the search-spectrum line): searches resume and the first
+  new hold is at 05:16:30; after 05:10 the hold share is 86 % against 0 % (the reference without the key: 100 %), the
+  median 3D error 0.101 m against 0.189 m (reference 0.099 m). The search-spectrum lines show what decided the
+  delay instead: the bootstrap success rate on the floored matrix rises from 0.983 at 05:13:00 to 0.994 at 05:14:00
+  and passes 0.999 by 05:16:30 (ratios 140 to 790); a test in the search's own terms, its success rate at the stated
+  0.999, would have taken the place of gate 2 here and fixed six minutes after the event rather than never.
