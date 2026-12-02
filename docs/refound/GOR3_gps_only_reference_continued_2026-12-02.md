@@ -374,3 +374,7 @@ All four are ledger ARMED (the built-in user's own keys, pinned with its fixing 
 - 17 starts hold less after the first hour, the largest CIBG day 144;
 - WUH2 day 143 is worse by 0.62 cm;
 - the user still misses injected slips on the simulator.
+
+## 2026-12-02 (morning): the full Debug suite on the tip 9b33eac
+
+The day's full Debug suite after the night's merges (eleven since item C's tree: the product cache, the reader fixes, cards SMK, DFG gate 1, G3 and the identification step, E1, E1's second round with the settle test and E2's second round, the code-bias seed fix, the post-fit code test, card GFI and GFI2, and the user pair test's conditions). Six shards, three slots at priority 2: 5,374 cases in 742 suites, 5,280 passed, 94 skipped, 0 failed (`runs_gps/_tools_gsr/out/suite_d/summary.txt`). `gnss_simulator_selftest` 99 of 99.
