@@ -26,7 +26,7 @@
 #include "network/qc/Raim.hpp"           // RaimPoolAdmissionTally: the within-epoch pool's admission tally
 #include "network/qc/PostFitSlip.hpp"    // the post-fit slip flag (network.raim_postfit_slip)
 #include "network/qc/CrossSectionTest.hpp"   // kCrossSectionColdNu (the flag's run-end line)
-#include "network/ar/RingFix.hpp"        // NetworkRingFix, ringFixUnholdLink (the flag's same-epoch hold release)
+#include "network/ar/RingFix.hpp"        // NetworkRingFix (the post-fit flag reads which links are held)
 #include "network/solve/ChainChordTable.hpp"   // chainWavelengthM (the projection's wavelengths)
 #include "network/qc/Relevel.hpp"
 #include "network/qc/RhsAttrib.hpp"   // flight-recorder trip latch and inline A4 dump (INC-5)
@@ -1422,13 +1422,25 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
             PostFitSlipState& pfs = ctx.carry.postfit_slip;
             const double t_s = static_cast<double>(se.time.week) * 604800.0 + se.time.tow;
             std::set<std::pair<int, std::string>> dispatched;
+            // Held links stay in the reference and are left to the held-link monitor.
+            std::set<std::pair<int, std::string>> held_links;
+            if (ctx.carry.ring_fix)
+                for (const auto& [lid, L] : ctx.carry.ring_fix->links)
+                    if (L.held) held_links.insert({lid.station, lid.sat});
+            const auto markHeld = [&](std::vector<PostFitSlipSample>& v) {
+                for (PostFitSlipSample& x : v) x.held = held_links.count({x.sta, x.sat}) != 0;
+            };
             std::vector<PostFitSlipSample> samples = psfSamples(run, ep, est_index_of, x_s);
+            markHeld(samples);
             for (int iter = n_adapt, pass = 0;; ++iter, ++pass) {
-                const PostFitSlipCross cs = postFitSlipCrossSection(pfs, samples, dispatched, t_s);
+                const PostFitSlipCross cs = postFitSlipCrossSection(pfs, samples, dispatched, t_s, pass == 0);
                 if (pass == 0) {   // the epoch's census, its tail and its named cases, once
                     pfs.counters.tested += static_cast<long long>(cs.rows.size());
                     if (!cs.formed) ++pfs.counters.no_cross;
                     if (cs.formed && cs.cold) ++pfs.counters.cold_epochs;
+                    if (cs.formed)
+                        for (const PostFitSlipPick& r : cs.rows)
+                            if (r.held && std::isfinite(r.v) && r.v > cs.crit) ++pfs.counters.held_beyond;
                     if (cs.formed && t_s >= pfs.next_course_s) {
                         pfs.course.emplace_back(t_s, cs.rows.size(), cs.nu, cs.crit);
                         pfs.next_course_s = t_s + 3600.0;
@@ -1455,26 +1467,13 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
                 const std::size_t landed_ci_sta_excl = ctx.counters.we_ci_sta_excl;
                 const std::size_t landed_ci_sat_dw   = ctx.counters.we_ci_sat_dw;
                 drop_arcs[pick->sta].insert(pick->sat);
-                ws.we_culprits.hold_release[pick->sta].insert(pick->sat);
                 dispatched.insert({pick->sta, pick->sat});
-                // Release the link's ring-fix hold in the same epoch, so the hold ledger agrees with the re-solve
-                // (which withholds the hold rows): cause refloat, the carried entry re-floated by another mechanism.
-                int holds_released = 0;
-                if (ctx.carry.ring_fix)
-                    for (auto& [lid, L] : ctx.carry.ring_fix->links)
-                        if (lid.station == pick->sta && lid.sat == pick->sat && L.held) {
-                            ringFixUnholdLink(L, t_s, RingFixUnholdKind::Release);
-                            ++ctx.carry.ring_fix->counters.released[static_cast<std::size_t>(RingFixRelease::Refloat)];
-                            ++holds_released;
-                        }
-                pfs.counters.holds_released += holds_released;
                 adapt_detail += fmt::format("{}psf:{}/{}", adapt_detail.empty() ? "" : ",",
                                             stations[pick->sta].name, pick->sat);
                 run.traces.emitEvent(se.time, "T2_postfit_slip", "phase_reset", pick->sat, stations[pick->sta].name,
                                      pick->v, cs.crit, "refloat",
-                                     fmt::format("dp={:+.4f};band={};n={};nu={:.2f};cold={};holds_released={}",
-                                                 pick->dp_m, pick->band, cs.rows.size(), cs.nu, cs.cold ? 1 : 0,
-                                                 holds_released));
+                                     fmt::format("dp={:+.4f};band={};n={};nu={:.2f};cold={}", pick->dp_m, pick->band,
+                                                 cs.rows.size(), cs.nu, cs.cold ? 1 : 0));
                 ++pfs.counters.flagged;
                 pfs.counters.max_v = std::max(pfs.counters.max_v, pick->v);
                 Eigen::VectorXd x_try;
@@ -1492,6 +1491,7 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
                 ++pfs.counters.rebuilds;
                 assess(x_s, sigma0, sat_eff, sta_eff, arc_eff);
                 samples = psfSamples(run, ep, est_index_of, x_s);
+                markHeld(samples);
             }
             postFitSlipCommit(pfs, samples, t_s);
         }
@@ -1765,10 +1765,10 @@ int networkWithinEpochRaimRunEnd(const NetworkRunEndView& v) {
         log->info("Network (post-fit slip flag): {} link-epoch(s) with a projection, {} tested (Student's t from the "
                   "epoch's cross-section, alpha {:g}); {} without a step, {} freed by a detector; {} epoch(s) without "
                   "a cross-section, {} on the cold tail (nu {:g}); {} phase reset(s) (largest v {:.1f} MAD), {} "
-                  "rebuild(s), {} left beyond the critical value at the re-solve budget; {} hold(s) released in the "
-                  "same epoch; named cases: {} station-wide, {} satellite-wide; the tail by hour: {}.",
+                  "rebuild(s), {} left beyond the critical value at the re-solve budget; {} held link-epoch(s) beyond "
+                  "it left to the held-link monitor; named cases: {} station-wide, {} satellite-wide; the tail by hour: {}.",
                   P.samples, P.tested, kPostFitSlipAlpha, P.no_step, P.freed_skip, P.no_cross, P.cold_epochs,
-                  kCrossSectionColdNu, P.flagged, P.max_v, P.rebuilds, P.budget_left, P.holds_released,
+                  kCrossSectionColdNu, P.flagged, P.max_v, P.rebuilds, P.budget_left, P.held_beyond,
                   P.station_events, P.sat_events, course.empty() ? "none" : course);
         if (P.tested == 0)
             log->warn("Network (post-fit slip flag): network.raim_postfit_slip is armed and tested NOTHING (no link "

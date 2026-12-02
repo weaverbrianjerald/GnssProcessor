@@ -111,3 +111,48 @@ Six runs at priority 3, one per ticket, every run exit 0 with every epoch emitte
   is decided. The wrong 04:10 decision is avoided, but not by a refusal of that decision.
 - Next: two unarmed rows at the integration session, the settle test alone against the reference, and E1's second
   round with the settle test on.
+
+## 2026-12-02: E2's second round: float links only, pooled degrees of freedom: replayed, built and its checks read
+
+**Replay first** (`cs_replay13.py`, `cs_replay14.py`): can the flag act on a held link only when its step matches an
+integer change of the pair?
+- *The step alone, no.* On E2's first-round ladder the slip's link (held) stepped 12.5 mm; the 32 releases that came
+  back on the same integers stepped up to 11.9 mm. The pair footprints on the projection are dense near zero:
+  (7, 9) 2.1 mm, (4, 5) 16.9, (3, 4) 19.0, (1, 1) 35.9. Almost any step lies near some pair.
+- *Step and stay, no.* The change of the held IF residual between the next m and the previous m epochs (m = 2 to 4),
+  tested against the held links' same statistic: that cross-section is heavy-tailed (critical value 30 to 37 MAD), the
+  slip reads v 8 to 12, and the false releases' links show steps of 11 to 33 mm against the slip's 23 to 31 mm.
+- So the flag falls back to float links, as ruled for this case. Held links stay in the reference and are never
+  identified; those beyond the critical value are counted and left to the held-link monitor and the geometry-free jump
+  trigger.
+- *What catches a (+4, +5) slip on a held link.* Its IF residual is 32.5 mm at the slip epoch, then 22, 21, 19, 13 and
+  12 mm as the other states absorb it, against a held cross-section MAD of about 3.3 mm. E1's single-epoch tier sees
+  only the first epoch; its level tier needs about 16 epochs. The geometry-free jump trigger, armed in the reference,
+  flags it at its epoch.
+
+**Built** (`d003103`):
+- float links only, and the same-epoch hold release removed;
+- the degrees of freedom pooled over the last 10 epochs, a later pass of an epoch replacing its values
+  (`crossSectionTailPooled`, `replace_last`);
+- unit suite PostFitSlip 7 cases, 201 cases in all.
+
+**Checks.** Engine `gnss_processor_psf1201j.exe`, sha256 7a9d0bce103522367734d25bf9ff8bc8625fc6a5288a96524c6b7155173bae5d.
+Five runs at priority 3, one per ticket, every run exit 0 with every epoch emitted. Grader `grade_e2b.py`, output
+`grade_e2b.txt`.
+
+| check | result |
+|---|---|
+| identity, key off | RESULT IDENTICAL |
+| ladder 6 h, trigger on with the flag | 0 wrong held link-epochs; every slip flagged at its epoch; 10 float-link flags in 6 h, no hold released; held share hours 2 to 6 88.53 against the control's 88.55 (the first round: 88.09) |
+| ladder 6 h, trigger off with the flag | the (+4, +5) slip at S01000SIM G05 is on a held link: not flagged, 6 wrong held link-epochs, as the replay predicted; every other slip flagged at its epoch by IF-TD, MW or loss of lock; held share 87.90 |
+| clean simulator 2 h, trigger off with the flag | 43,267 right, 0 WRONG; 3 flags in 2 h (1 and 2 by hour against an expected 5.9 and 5.8: under the stated rate); held share 80.19 against 80.20 |
+| day 146 00:00 to 02:00, trigger off with the flag | 4 flags: five high-latitude stations 0.58 and 0.20 per 1,000 in hours 1 and 2, the other stations 0 (the first round: 1.16 and 0.39 against 0.06 and 0.11); the trigger flags 444 times there |
+
+**Reading.**
+- The second round removes the first round's cost: no hold is released and the held share equals the control's.
+- The pooled degrees of freedom lower the rate below the stated 1e-4 on the simulator and halve the high-latitude
+  hours on day 146.
+- The flag now covers float links. A slip on a held link is the trigger's (at its epoch) or E1's (later).
+- With the trigger on, the flag adds float-link coverage at no cost on these checks. With the trigger off, the held-link
+  case is open: it needs card GFI's joint test or the raw geometry-free jump in cycles. That is input to the owner
+  table of card GFB.
