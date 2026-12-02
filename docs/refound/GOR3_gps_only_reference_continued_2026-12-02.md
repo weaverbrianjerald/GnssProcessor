@@ -5,7 +5,7 @@
 - **id:** GOR3
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Continuation of card GOR2 ([GOR2_gps_only_reference_continued_2026-12-01.md](GOR2_gps_only_reference_continued_2026-12-01.md), at 57.7 KB near the 60 KB bar), for the records of the GPS-only lineage from the night of 2026-12-01 to 02 on. First record: the contradicted-minutes grader corrected (a missing W statistic is "not judged") and the night's rows re-counted; the reference rows are unchanged and item E1's day 147 becomes 240 contradicted plus 54 not judged minutes. The night's further records: SMK's successors adopted (G3 and the identification step by the overnight rule); the code-bias seed fix adopted without a key; the whole-day check (every epoch emitted, simulator 0 wrong); five unarmed rows read and set side by side for the author.
+- **summary:** Continuation of card GOR2 ([GOR2_gps_only_reference_continued_2026-12-01.md](GOR2_gps_only_reference_continued_2026-12-01.md), at 57.7 KB near the 60 KB bar), for the records of the GPS-only lineage from the night of 2026-12-01 to 02 on. First record: the contradicted-minutes grader corrected (a missing W statistic is "not judged") and the night's rows re-counted; the reference rows are unchanged and item E1's day 147 becomes 240 contradicted plus 54 not judged minutes. The night's further records: SMK's successors adopted (G3 and the identification step by the overnight rule); the code-bias seed fix adopted without a key; the whole-day check (every epoch emitted, simulator 0 wrong); five unarmed rows read and set side by side for the author. Afternoon of 2026-12-02: the L5 step's judged pieces merged (cards GL5, GL5U, L5T; nothing armed, eleven UNVALIDATED rows), engine int1201v identical to engine u on the GPS-only simulator, field day 145 and the GPS + Galileo simulator, the Debug suite 0 failed; the author's ruling that the network uses only its own biases.
 - **dates in the text:** 2026-12-02
 - **knobs / posture:** none changed by this card's first record; the lineage's arming record stays in card GOR2 (the detector repair, the Sun frame correction, the product cache, the reader fixes, card SMK's key, card DFG gate 1; item E1 merged and not armed). Since 2026-12-02: `estimation.ambiguity_resolution.success_rate_replaces_sigma_gate` armed (card DFG item G3, ledger ARMED). Since 2026-12-02 also `estimation.innovation_identification` (card DFG's identification step, ledger ARMED). Since 2026-12-02 also the user pair test's final form (card DFG2 arm (b): nl_pair_sigma_test with nl_pair_settle_test, nl_pair_common_test and nl_pair_small_call_odds, ledger ARMED), the author's word.
 - **code:** branch `int/2026-12-01`, worktree `D:/GnssProcessorSupport/worktrees/int1201`; engines in `D:/GnssProcessorSupport/gates/exe/x64-Release/` (`gnss_processor_int1201m.exe` the latest).
@@ -378,3 +378,56 @@ All four are ledger ARMED (the built-in user's own keys, pinned with its fixing 
 ## 2026-12-02 (morning): the full Debug suite on the tip 9b33eac
 
 The day's full Debug suite after the night's merges (eleven since item C's tree: the product cache, the reader fixes, cards SMK, DFG gate 1, G3 and the identification step, E1, E1's second round with the settle test and E2's second round, the code-bias seed fix, the post-fit code test, card GFI and GFI2, and the user pair test's conditions). Six shards, three slots at priority 2: 5,374 cases in 742 suites, 5,280 passed, 94 skipped, 0 failed (`runs_gps/_tools_gsr/out/suite_d/summary.txt`). `gnss_simulator_selftest` 99 of 99.
+
+## 2026-12-02 (afternoon): the L5 step's judged pieces merged, nothing armed; the author's ruling on bias sources
+
+Order: the managing session's task 1 of 13:40. The author chose GPS L1/L2/L5 single channel as the next step of the
+roadmap; the pieces judged so far are merged into `int/2026-12-01`, every one default off or identical on two bands.
+
+**The ruling of the day** (the author, 2026-12-02): "Yes, our network should use only its biases. We can compare
+against CODE biases if needed. The PPP user is safe to use all CODE products, as the independent check against our
+network when needed." The network keeps reading no bias file (card NBF, `files.use_bias_file` false in the reference
+files); CODE biases stay a comparison, and the PPP user may read every CODE product as the independent check.
+
+**The merges, in order** (no conflicts in code; the generated ledger view re-rendered from the merged JSON at each):
+1. `net/gps-l5-2026-12-02` at `331b5c9` only, not its later cascade commits (card GL5C, in work), as `eed908f`:
+   the receiver code-bias stand-in (`0e1b163`, key `estimation.receiver_code_bias_stand_in`), its network pieces
+   (`37da0f1`: fingerprint token, log line, network test), the satellite phase-bias process-noise classes by (block,
+   band) (`b5b32a1`, `network.sat_phase_bias_q_classes`, default off) and the ring-fix window fix (`9282173`, keyless: a
+   pair link's event window opens on its own bands' tree edges only; identical where every chain family is a considered
+   pair), card GL5.
+2. `user/gps-l5-2026-12-02` at `8c7c7bf`, as `600d314`: the user's third-signal keys, the unsettled-bias responses, the
+   extra-wide-lane keys, the search log key and the odds form of the ratio test (all default off), card GL5U. It
+   carries the same `0e1b163`.
+3. `qc/l5-three-carrier-2026-12-02` at `0f49238`, as `53010af`: the three-carrier slip test and its response rule
+   (`network.cycle_slip.three_carrier_m`, default off), card L5T.
+
+Then `942a623`: the config dump (`tests/support/ConfigDumpGenerated.inc`) and the goldens regenerated (the goldens change
+in their ledger and base hash comments only), and the ledger rows as the branches carry them: eleven new rows, all
+UNVALIDATED and default off (`network.sat_phase_bias_q_classes`, `network.cycle_slip.three_carrier_m`,
+`estimation.receiver_code_bias_stand_in`, and in `estimation.ambiguity_resolution` `log_search_candidates`,
+`ratio_odds_form`, `third_signal_float`, `ewl_decided_first`, `band5_unsettled_response`, `ewl_pivot_handover`; in
+`processing` `ssr_drop_unrecorded_third_signal`, `ssr_unsettled_phase_out`). `network.carry_rx_code_bias` takes a to-do
+in its row: since the bias file was dropped (card NBF) no receiver code-bias column exists on two bands, so the armed
+key acts on nothing there (card GL5: the control's prior-residual census, family 'rxcb', 240 epochs and zero rows); a
+verdict under the posture without the bias file is owed. `make_golden_config.py --verify`,
+`config_posture_check.py --verify-loader` (0 coverage gaps) and `docs_record.py verify` PASS.
+
+**The engine:** `gnss_processor_int1201v.exe` (sha256[:16] d83b80b594287caa), built from `942a623`.
+
+**Golden identity against engine u** (`gnss_processor_int1201u.exe`, the lineage's engine), 2 h, the same arm for both
+engines (`rapid_arm.py make` on the regenerated files), `nom_td_gate.py --whole --no-arm-check`:
+
+| Pair | products.txt | Traces | stdout |
+|---|---|---|---|
+| GPS-only simulator `_rap_vid_{v,u}_s_2h` | identical | 43 identical | the new entity field, a wall-clock warning |
+| GPS-only field day 145 `_rap_vid_{v,u}_n145_2h` | identical | 43 identical | the new entity field, a wall-clock warning (in engine u's run) |
+| GPS + Galileo simulator `_rap_vge_{v,u}_s_2h` (the window fix acts on the ring fix) | identical | 44 identical | the new entity field |
+
+The stdout lines that differ: "entities as carried" counts 130 declared fields instead of 129, with the new field
+`satellite.block` (the phase-bias process-noise classes, `b5b32a1`); on the simulator also the datum graph's timing
+warning (worst census pass 2.6 ms against the 2.0 ms limit, a wall-clock reading on a shared machine).
+
+**The day's Debug suite on `942a623`:** six shards, three slots at priority 2: 5,417 cases in 750 suites, 5,323 passed, 94 skipped, 0 failed (`runs_gps/_tools_gsr/out/suite_e`). `gnss_simulator_selftest` 99 of 99.
+
+Nothing is armed by this round. The workers merge the tip into their branches.
