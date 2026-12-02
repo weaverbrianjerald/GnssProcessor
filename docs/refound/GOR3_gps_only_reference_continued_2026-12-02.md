@@ -261,3 +261,5 @@ For the managing session and the author. All rows ran on the GPS-only files with
 - **Shared start moves.** D and E share their largest start moves (POHN day 146 worse, CHTI day 146 and BADG day 147 better): their common products differ from the reference in the same way at those starts.
 
 **Correction to the last note (same morning).** That D and E share their largest start moves is measured; why is not. It may come from the two keys acting alike at those starts. It may also come from what engines s and t share beyond their 2 h identity pairs (the code-bias seed fix and the code test's merge, both identical to the earlier engines over 2 h only). Row C, on engine q, shows no such moves. A 6 h key-off run of day 146 and 147 on engine t against the reference would separate the two; it has not been run.
+
+**To do for the grader (2026-12-02, the managing session's word):** a hold whose only evidence of contradiction is the run's later decision needs a second witness, so that a change which delays or refuses that decision (the settle test on day 147, MAJU00MHL G01) cannot remove a wrong hold from the count; recorded in card HLA3, not built.

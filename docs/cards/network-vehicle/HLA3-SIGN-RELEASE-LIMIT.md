@@ -5,7 +5,7 @@
 - **id:** HLA3
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Continuation of card [HLA2](HLA2-SIGN-RELEASE-GPS-ONLY.md) at the 60 KB bar. The sign release 2026-12-02: the contradicted-minutes grader corrected (a missing W statistic is "not judged", reported apart); the night's reference rows unchanged, item E1's day 147 240 contradicted plus 54 not judged instead of 293.
+- **summary:** Continuation of card [HLA2](HLA2-SIGN-RELEASE-GPS-ONLY.md) at the 60 KB bar. The sign release 2026-12-02: the contradicted-minutes grader corrected (a missing W statistic is "not judged", reported apart); the night's reference rows unchanged, item E1's day 147 240 contradicted plus 54 not judged instead of 293. To do (2026-12-02): a second witness for a hold whose only evidence is the run's later decision (not built).
   reaches only holds decided at a fraction of `network.ring_fix.sign_release_min_frac` or more. On the GPS-only
   lineage without the decision cap the contradicted GUAM00GUM G09 of 2026 day 146 is decided at 0.098 and the release
   at 0.10 no longer reaches it. By the author's word of 2026-12-01 a fraction constant is no candidate: limit 0.00
@@ -287,3 +287,7 @@ Contradicted minutes; "not judged" minutes are 0 everywhere except E1's day 147.
 - **The reference rows do not change** (0, 34, 0, 0, 208).
 - **E1's day 147 changes from 293 to 240 contradicted minutes, plus 54 not judged.** The not-judged hold is MAJU00MHL G14, 05:06 to 05:59, on the integers the reference holds without contradiction. E1's real extra minutes against the reference are those of MAJU00MHL G30 (04:10 to 04:43, 34 min; MAJU00MHL G01 counts 176 against 178).
 - **Day 146's frame tool self-test fails in every run, before tonight too** (`_rap_e26c0_n146`, `_rap_gpsall_n146_6`): the planted change is reported at 180 of 190 epochs and not at 10. The day's counts are 0 in all three rows.
+
+## 2026-12-02 (morning): to do, a second witness for a hold whose only evidence is a later decision (not built)
+
+The settle-test rows of card GOR3 (rows A and B, 2026 day 147) show a gap in the rule. MAJU00MHL G01 is held on -48 / -98 from 00:26 to 03:24 in the reference and in both rows. The reference decides the link again at 03:38 on -47 / -97, and that later decision is evidence (ii) of `contra.py`; with it the 176 minutes count as contradicted. The settle test refuses that re-decision, so the run has no later decision, and the same wrong hold is no longer counted (row A: 30 contradicted minutes against 208). A hold whose contradiction rests only on the run's own later decision can therefore leave the count when a change delays or refuses that decision. **To do:** the grader takes a second witness for such a hold that does not depend on the run's later decision. Candidates: the third run's integers over the hold's span, free of frames (evidence (i) without the flat-sign condition), or the hold's own post-fit sign with the release's statistic. Not built; the row tables report the case in words meanwhile.
