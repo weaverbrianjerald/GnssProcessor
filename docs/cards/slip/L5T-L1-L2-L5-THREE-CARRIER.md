@@ -5,7 +5,7 @@
 - **id:** L5T
 - **topic:** slip
 - **status:** open
-- **summary:** A measurement for the next roadmap step, GPS L1/L2/L5 single channel, from the RINEX files only (no engine). A: three-band coverage of the 55 network stations and the 17 held-out receivers on 2026 days 143 to 147. B: the phase combination free of geometry and of first-order ionosphere, IF(L1,L2) minus IF(L1,L5): the L5 satellite phase bias variation by block, and its epoch difference as a slip test in the author's form. 2026-12-02: L5 is in every file (21 satellites, 63.8 % of the network's GPS link-epochs three-band, every receiver; days flat). Block IIF's L5 phase bias varies 30 to 228 mm over a day and up to about 100 mm in an hour, fastest with the shadow; Block IIIA is flat within the estimator's floor. The unstandardized cross-section fits Student t with 1.3 degrees of freedom and catches (1,0,0) at 0.10; standardized by 1/sin(el), by the epoch's own elevation fit or by the thermal noise from the signal strengths it reaches 1.37 to 1.53 and d80 300 to 800 mm, with spikes 2.2 to 2.5 per 1,000 (correction and addendum 1, 2026-12-02 later). The hybrid of card GFI2 with m = 4 (derived) catches (0,1,0), (0,0,1) and (4,5,0) at 0.99 to 1.00 and (1,0,0) at 0.86 to 0.88, holds alpha on spikes, and keeps its rate through the day-146 burst (1.78 against the jump trigger's 43 per 1,000 at the five high-latitude stations); (1,1,1) is invisible to D. 2026-12-02 evening: the identification table with its code side (a code outlier is never read as a phase slip; a slip is read as a code outlier only for (3,4,4), 1.9 to 7.1 %) and the engine code behind `network.cycle_slip.three_carrier_m` (default off; compile checks only): a code-outlier verdict in the common-band scope, a hold then spike-or-step decision for a D flag, the support rule for the rest; on card GL5's 65 field band-5 wide-lane events it clears 61 from refloating L1/L2. 2026-12-02 afternoon, the first run on card GL5's float arm with the window fix: on the simulator every false common-band refloat becomes a code outlier (163 of 163), 0 wrong, held share unchanged; on field day 146 the held share falls 4.4 points in hour 2 with 454 common held link-epochs on other integers, from 255 L5 refloats after the GF trigger and a code-row exclusion that drops 17 station blocks at ignition on the simulator; not adopted, a one-change bisection proposed. Its cold part (1.2 % of steps) keeps a gross-error test: (4,5,0) at 0.99 to 1.00, single L2 or L5 cycles at 0.54 to 0.86, (1,0,0) not. Addendum 2: the IIF bias change grows as a rate (variance slope about 2 to 1 h), bends over by 3 h, and is 2 to 5 times larger in the shadow hour; equivalent random-walk q 1e-8 (5 min) to 6e-7 m^2/s (1 h, shadow) as L5 phase.
+- **summary:** A measurement for the next roadmap step, GPS L1/L2/L5 single channel, from the RINEX files only (no engine). A: three-band coverage of the 55 network stations and the 17 held-out receivers on 2026 days 143 to 147. B: the phase combination free of geometry and of first-order ionosphere, IF(L1,L2) minus IF(L1,L5): the L5 satellite phase bias variation by block, and its epoch difference as a slip test in the author's form. 2026-12-02: L5 is in every file (21 satellites, 63.8 % of the network's GPS link-epochs three-band, every receiver; days flat). Block IIF's L5 phase bias varies 30 to 228 mm over a day and up to about 100 mm in an hour, fastest with the shadow; Block IIIA is flat within the estimator's floor. The unstandardized cross-section fits Student t with 1.3 degrees of freedom and catches (1,0,0) at 0.10; standardized by 1/sin(el), by the epoch's own elevation fit or by the thermal noise from the signal strengths it reaches 1.37 to 1.53 and d80 300 to 800 mm, with spikes 2.2 to 2.5 per 1,000 (correction and addendum 1, 2026-12-02 later). The hybrid of card GFI2 with m = 4 (derived) catches (0,1,0), (0,0,1) and (4,5,0) at 0.99 to 1.00 and (1,0,0) at 0.86 to 0.88, holds alpha on spikes, and keeps its rate through the day-146 burst (1.78 against the jump trigger's 43 per 1,000 at the five high-latitude stations); (1,1,1) is invisible to D. 2026-12-02 evening: the identification table with its code side (a code outlier is never read as a phase slip; a slip is read as a code outlier only for (3,4,4), 1.9 to 7.1 %) and the engine code behind `network.cycle_slip.three_carrier_m` (default off; compile checks only): a code-outlier verdict in the common-band scope, a hold then spike-or-step decision for a D flag, the support rule for the rest; on card GL5's 65 field band-5 wide-lane events it clears 61 from refloating L1/L2. 2026-12-02 afternoon, the first run on card GL5's float arm with the window fix: on the simulator every false common-band refloat becomes a code outlier (163 of 163), 0 wrong, held share unchanged; on field day 146 the held share falls 4.4 points in hour 2 with 454 common held link-epochs on other integers, from 255 L5 refloats after the GF trigger and a code-row exclusion that drops 17 station blocks at ignition on the simulator; not adopted, a one-change bisection proposed. Evening, arms A, B, C: the code row left alone ends the ignition failure (0 PD drops, 0 wrong); the L5 follow-up after IF-TD and loss of lock only takes the field's differing held integers from 454 to 0, but two sign releases of the ring fix on correct holds (scale from 5 values) and their bars take the field's second hour to 57.9 %; clean timing +8.8 %, the test's own share about 5 ms per epoch; a three-carrier veto of the GF trigger would remove 80 to 92 % of its flags on three-band links and let through about a fifth of (1,1,1) slips. Its cold part (1.2 % of steps) keeps a gross-error test: (4,5,0) at 0.99 to 1.00, single L2 or L5 cycles at 0.54 to 0.86, (1,0,0) not. Addendum 2: the IIF bias change grows as a rate (variance slope about 2 to 1 h), bends over by 3 h, and is 2 to 5 times larger in the shadow hour; equivalent random-walk q 1e-8 (5 min) to 6e-7 m^2/s (1 h, shadow) as L5 phase.
 - **dates in the text:** 2026-12-02 (pre-registration, results, correction, addenda 1 and 2, the identification table and the engine code)
 - **knobs / posture:** none armed. New key `network.cycle_slip.three_carrier_m` (default 0, ledger UNVALIDATED); no run of the engine.
 - **code:** 2026-12-02 evening: `include/network/slip/ThreeCarrier.hpp`, `src/core/network/slip/ThreeCarrier.cpp`, the code-outlier outcome in the common-band scope, the hold in the station split; branch `qc/l5-three-carrier-2026-12-02` (from `int/2026-12-01` at `9b33eac`), worktree `D:/GnssProcessorSupport/worktrees/l5_three`. Scripts: `D:/GnssProcessorSupport/gates/l5_three/`.
@@ -535,3 +535,110 @@ carry L5.
     at all;
   - (b) the L5 follow-up after IF-TD and loss of lock only, not after the GF trigger;
   - (c) a timing run of arm and control alone on the machine.
+
+## 2026-12-02 (evening): arms A, B and C, and the question of a three-carrier veto on the geometry-free trigger
+
+The managing session's order after the first run: one change per arm, each a commit on this card's branch, no new
+switch. A (`a92eeba`): a code-outlier verdict means no phase refloat and nothing else; the code row keeps its weight.
+B (`d54f32e`, on top of A): the L5 follow-up only after an L1/L2 detector free of the ionosphere (IF-TD, loss of lock),
+not after the geometry-free trigger; a GF flag with a D flag is held like D alone. Engines `gnss_processor_l5t1202c.exe`
+(A, sha256[:16] a060b5f1fdbb291b) and `gnss_processor_l5t1202d.exe` (B, e02b8c92b9622b2c), run branch merges of each
+commit onto `9282173`. Debug unit check of the B tree: 329 passed, 0 failed. Controls: `_rap_tc5wc_s_2` (the float arm
+with the window fix at 2 h, the controls' engine) and `_rap_gl5w_n146_2`.
+
+### Arm A (simulator 2 h, `_rap_tc5A_s_2`)
+
+| | held share hours 1, 2 (%) | wrong | stations dropped by the PD guard |
+|---|---|---|---|
+| control `_rap_tc5wc_s_2` | 18.49, 85.52 | 0 | 0 |
+| first run's form (code rows left out; `_rap_tc5a_s_6`, first 2 h) | 18.1, 85.7 | 0 | 17 at the second epoch |
+| arm A | 18.40, 85.43 | 0 (47,114 right) | 0 |
+
+The ignition failure is gone. The held share is 0.09 point below the same-length control in both hours (0.4 below the
+6 h control's second hour, 85.85). Common held integers identical (47,020 link-epochs).
+
+### Arm B (simulator 2 h `_rap_tc5B_s_2`, field day 146 at 2 h `_rap_tc5B_n146_2`)
+
+| | simulator hours 1, 2 (%) | field hours 1, 2 (%) | common held integers different |
+|---|---|---|---|
+| control | 18.49, 85.52 | 14.0, 78.9 | |
+| first run | (18.1, 85.7 at 6 h) | 13.3, 74.5 | 454 (field) |
+| arm B | 18.40, 85.43 (equal to arm A: no L5 follow-up fired) | 13.8, 57.9 | 0 (simulator and field) |
+
+Event table, field (`events_B_n146.txt`, against the first run):
+- common-band verdicts all 27, keep 76, code outlier 77 (unchanged);
+- D flags 146; holds 141: 63 spikes, 75 steps, 3 unresolved, 5 overtaken;
+- L5 refloats: after a held step or unresolved 66, after IF-TD or loss of lock (L12) 42, with L1 and L2 (D+L12) 6;
+- bands freed 68 against 326;
+- the other tiers' refloats unchanged.
+
+On the simulator: holds 144 (100 spikes, 43 steps, the 43 false L5 refloats of a slip-free fixture), 163 code
+outliers, no L12 follow-up.
+
+- **The hypothesis is met on the integers and not on the field's held share.** The 454 differing common held
+  link-epochs go to zero. The field's second hour falls to 57.9 %. The 10-minute held share follows the control to
+  minute 60, then stays at 58 to 60 % to the end.
+- **The cause is two sign releases of the ring fix, then their bars.** HOLB00CAN G32 opened at 175,860 s (held mean
+  -0.50 mm against a scale of 0.061 mm from 5 values) and URUM00CHN G19 at 176,880 s (0.83 mm against 0.120 mm).
+  Each was released by the monitor and then barred. Barred link-epochs: 328 against the control's 153, with rings up
+  to 8 against 6. Decisions per 10 minutes from minute 60: 21, 17, 20, 15, 15 against 69, 47, 22, 21, 20.
+- **The post-fit phase does not support those releases.** Both runs hold the same integers on the two links,
+  (-1, -33) and (293, 68), and the IF post-fit residual in the 30 minutes before each release is 2.0 and 3.1 mm in
+  the arm against 1.9 and 3.0 mm in the control.
+- No three-carrier edge touches either link before its release (HOLB00CAN has a code outlier on G32 at 175,380 s, a
+  hold and a spike on G03). The arm moves the floats slightly, and a sign test whose scale rests on 5 values of a few
+  hundredths of a millimetre crosses its bar on a correct hold.
+- On a 2 h field run, one such crossing and its bar move the second hour's held share by about 20 points. The first
+  run (74.5 %) did not cross on these links.
+- The field's held share at 2 h therefore does not grade the slip response. The integers, the false refloats on the
+  simulator and the PD guard do. The sign release's small-scale case is a finding for card HLA3's owner.
+
+### Arm C, clean timing (simulator 2 h, engine B, each run alone on the machine: 6 slots; `trace_section_timers`)
+
+| | ms per epoch | assembly | slip scans (PASS A, the test's stage) | other sections |
+|---|---|---|---|---|
+| control `_rap_tc5Cc_s_2` | 321.1 | 18.7 s | 13.3 s | |
+| arm `_rap_tc5Ca_s_2` | 349.2 (+8.8 %) | 20.1 s (+7 %) | 15.4 s (+16 %) | each +6 to 10 % |
+
+- Every section rose 6 to 10 %, the sections the test does not touch included, so most of the difference is
+  run-to-run variation.
+- The slip scans rose about 1.2 s more than that common rise over 240 epochs: the test's own cost is about 5 ms per
+  epoch, 1.5 %.
+- What it recomputes each epoch:
+  - each station's leave-one-out medians and MADs (one sort per link over 3 to 12 others);
+  - the network pool's tail fit (one sort of about 600 values);
+  - a parse of each signal name;
+  - per response, a scan of the station's ambiguities.
+- None needs carrying at this size; the signal parse could be cached per arc.
+- The first run's 1,410 against 797 ms was machine load (two runs and a Debug build at once).
+
+### The question for the card: a three-carrier veto of the geometry-free trigger (replay, `veto.py`, `out_id/veto.txt`)
+
+Armed fixed-floor trigger on the L1/L2 geometry-free phase of three-band links, D (the m 4 hybrid) and the engine's own
+IF-TD flag (the GPS-only reference runs, 00:00 to 06:00):
+
+| stretch | trigger flags (per 1,000) | with D quiet | with D quiet and IF-TD sampled and quiet | IF-TD flagged | no IF-TD sample |
+|---|---|---|---|---|---|
+| day 144 00:00 to 06:00, all | 199 (0.98) | 177 | 168 (84 %) | 15 | 9 |
+| day 144, five high-latitude stations | 143 (7.0) | 140 | 132 (92 %) | 0 | 8 |
+| day 146 00:00 to 06:00, all | 467 (2.31) | 428 | 374 (80 %) | 32 | 52 |
+| day 146 burst, five high-latitude stations | 266 (43.0) | 255 | 215 (81 %) | 6 | 39 |
+
+Planted slips a veto ("a trigger flag with D and IF-TD quiet is the ionosphere") would let through (share of plants;
+"missed" = no MW pair flags either):
+
+| class | day 144: vetoed / missed | day-146 burst, high latitude: vetoed / missed |
+|---|---|---|
+| (1,1,1) | 0.219 / 0.219 | 0.036 / 0.036 |
+| (3,4,4) | 0.083 / 0.065 | 0.198 / 0.134 |
+| (4,5,5) | 0.001 / 0.001 | 0.003 / 0.002 |
+| every other class, the single-carrier ones included | 0 | 0 |
+
+- 80 to 92 % of the armed trigger's flags on three-band links have D and IF-TD both quiet.
+- A veto would let through about a fifth of (1,1,1) slips on a quiet day (IF-TD sits at its floor for (1,1); its two
+  pairs catch the rest at 0.75). In the burst that share is smaller (0.04), because the trigger itself catches (1,1,1)
+  at only 0.14 there.
+- It would also let through (3,4,4) at 0.07 to 0.13, which D just misses and IF-TD cannot see.
+- That is the measured trade. A veto removes four fifths of the trigger's flags on three-band links, against missing
+  some equal and near-equal slips on the three carriers. It is the author's kind of decision; no engine change is
+  made for it.
