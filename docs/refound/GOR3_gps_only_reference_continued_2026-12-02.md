@@ -69,3 +69,35 @@ The defect, the fix and its self-test are recorded in card HLA3 ([HLA3-SIGN-RELE
 - **Adopted as it is, without a key.**
 
 **Engine q against engine p** (the condition the managing session set for using engine q, built from `40510ea` with the post-fit code test merged default off): the 2 h simulator and day 145 pair (`_rap_qid_{p,q}_*_2h`) is RESULT IDENTICAL on both, and `nom_n4_verify --whole` and `nom_epoch_lint` pass on the merged tree. That merge came ahead of the code test's own checks because its four ring-fix field declarations make the structure check pass on the branch (the rehost-frame session's note of 2026-12-02).
+
+## 2026-12-02: two unarmed rows, the settle test alone and E1's second round with the settle test (not armed)
+
+**Order.** The managing session's word: run as E1's row was, the key on in the arm configs only, no arming commit and no automatic rule; it reads them. Merge of `qc/gf-burst-2026-12-01` at bd91fae (`81c1dd8`; E1's second round 4372e6d, the post-fit slip flag's t form 5e96989, the settle test 9ae1bb7; every key default off). Engine `gnss_processor_int1201o.exe`, sha256 2339119a8f16951e4afc6d139c2e1df8b32957f21cbc61cad7b07ed0c1fbc0b9. Identity with every new key off against engine n (2 h, the simulator and day 145): RESULT IDENTICAL on both.
+
+**What the starts carry.** Both rows' starts were made from the rows' own network files when the lineage's user keys were card SMK's, gate 1's and G3's, without the identification step. Their reference is therefore `agu3_rg3x`, not `agu3_ridx` (the managing session's note). Grader `runs_gps/_tools_gsr/rows_grade.py` (outputs `out/rows_grade_st.txt`, `out/rows_grade_e1b.txt`); contradicted minutes with the corrected grader.
+
+**Row 1, the settle test alone** (`network.ring_fix.settle_test`; networks `_rap_st_{s,lad_s,n143..n147}_6`, starts `agu3_rstx`; against the reference networks and `agu3_rg3x`).
+- **Simulator.** 215,969 held link-epochs right, 0 wrong. **Ladder:** 0 wrong by the slip-aware rule, 9 of 9 slips flagged at their epoch.
+- **Decisions delayed.** Base decisions made later on the same integers, per day 143 to 147: 13, 17, 17, 18, 40. Their median is 0.5 to 1.5 minutes; the longest by day are 2.5, 2.0, 12.5, 8.0 and 18.5 minutes. Candidate rows refused for settle per day: 17, 33, 36, 40, 85. Two of day 147's decisions are not made within 60 minutes.
+- **Held share.** Hours 3 to 6 within 0.03 point of the reference on every day; hours 1 to 3 within 0.07 point.
+- **Contradicted minutes.** 0, 34, 0, 0 on days 143 to 146, as the reference. On day 147, 30 against 208, with 34 minutes not judged.
+- **Day 147 at MAJU00MHL.**
+  - **G01:** held on -48 / -98 from 00:26 in both runs and released at 03:24. The reference decides it again at 03:38 on -47 / -97; that later decision is the grader's evidence that the first hold was contradicted (176 minutes). The settle test refuses that re-decision five times (03:38 to 03:40), and the link is not decided again. The 176 minutes leave the count without the hold having changed; the drop is an artefact of the count, not a repair.
+  - **G30:** decided on the right -39 / -79 at 04:57 (reference 04:48); the reference's later false sign release at 05:22 does not happen.
+  - **G06:** decided -142 / -190 at 03:55 and released by the sign test at 04:29 (the reference keeps it). It is decided again one cycle off, -141 / -189, at 04:51; these are the 34 not-judged minutes.
+- **Starts.** Pooled settled 3.285 against 3.290 cm; minutes to 10 cm 41.5 (84); to 5 cm 62.0 (67) against 61.5 (68); hold share 43.9 %. Per start: 17 smaller, 17 larger, 51 equal. Every move over 0.5 cm is on day 147: UTQI +1.78, POHN +1.12, BADG -1.02, KOKB -0.76 cm.
+
+**Row 2, E1's second round with the settle test** (`network.ring_fix.postfit_monitor` and `settle_test`; networks `_rap_e1b_*_6`, starts `agu3_re1bx`; against row 1's networks and starts, and against `agu3_rg3x`).
+- **Simulator.** 215,960 right, 0 wrong. **Ladder:** 0 wrong, 9 of 9 flagged at their epoch.
+- **Releases.** E1's tiers on day 144: 1 level release; day 147: 1 gross, 1 level. On day 145 the four fixed-rule releases of row 1 are not made.
+- **Decisions and held share.** Equal to row 1 except days 145 (6 later decisions, up to 16 minutes) and 147 (8, up to 1.5 minutes). Held share within 0.04 point of row 1 on every day.
+- **Contradicted minutes.** As row 1: 0, 34, 0, 0, 30, with 34 not judged on day 147.
+- **Day 147 at MAJU00MHL.**
+  - **G01:** released by the gross fallback at 03:22, decided again at 03:50 on -47 / -97, released by the sign test at 04:24.
+  - **G30:** released by the level tier at 04:00 and decided again on the right -39 / -79 at 04:59, held to the end. E1 alone decided the wrong -38 / -78 at 04:10.
+  - **G06:** as in row 1.
+- **Starts.** Pooled settled 3.270 cm; minutes to 10 cm 41.5 (84); to 5 cm 62.0 (67); hold share 44.4 % (after the first hour 66.7 %).
+  - Against row 1: 17 smaller, 22 larger, 46 equal; no start moves by more than 0.5 cm.
+  - Against `agu3_rg3x`: every move over 0.5 cm is on day 147: UTQI +1.80, BADG -0.99, POHN +0.98, KOKB -0.70 cm.
+
+**Not armed.** Both rows wait for the managing session's reading.
