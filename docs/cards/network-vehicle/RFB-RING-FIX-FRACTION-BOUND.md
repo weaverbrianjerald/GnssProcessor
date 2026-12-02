@@ -5,7 +5,7 @@
 - **id:** RFB
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-12-01. The ring fix refuses a chord whose ionosphere-free N1 lies more than 0.20 Short set on the present base (2026-12-01 night, engine int1201j, 2 h): identity met; with the bound off the simulator stays at 0 wrong, but on day 146 the odds alone decide G04 at nine stations at a fraction of 0.27 to 0.35 cycle (4 to 5 of their stated sigma) and GUAM00GUM G09; proposed for a row: a fit test in the quantity's own scale (|frac| / sigma at a stated rate) in place of the fixed bound, not the bound off alone.
+- **summary:** Pre-registered 2026-12-01. The ring fix refuses a chord whose ionosphere-free N1 lies more than 0.20 Short set on the present base (2026-12-01 night, engine int1201j, 2 h): identity met; with the bound off the simulator stays at 0 wrong, but on day 146 the odds alone decide G04 at nine stations at a fraction of 0.27 to 0.35 cycle (4 to 5 of their stated sigma) and GUAM00GUM G09; proposed for a row: a fit test in the quantity's own scale (|frac| / sigma at a stated rate) in place of the fixed bound, not the bound off alone. Offline table (same night): the field's decided chords have a heavier tail than a normal (0.38 % above 3.29; Student's t df 6, scale 0.70, 1e-3 level 4.17; df 4.5 gives 5.31), so a fit test at an honest level does not stop the G04 event; the satellite-common cross-section check is planned as the guard (not built), the fit test as a second key, the bound kept until both are measured.
   cycle from its integer, under both gate rules and before the odds test, a frozen constant. A reading of the five E26
   days (`gates/fixed_thresholds_gps_2026-12-01/BINDING.md`, row 7) counts 61,567 chord link-epochs refused by it, of
   which 16,005 pass the odds gate alone. The bound becomes the key `network.ring_fix.max_frac_cyc` (default 0.20,
@@ -108,3 +108,47 @@ through the run gate:
 - **The risk it does not remove.** The optimistic sigma of time-correlated rows makes the test too permissive, not too strict. The same-epoch satellite-common test (one satellite decided at many stations with one common fraction) is the stronger guard for the G04 kind of event. It would be a second key.
 - **Not proposed: the bound off alone.** On day 146 it adds the G04 event.
 - **What the row would need.** It waits for the managing session's word. It would be the five days and the 85 starts on the present reference, with bars B1 to B7 re-based to `_rap_sfc_*` and `agu3_rsfcx`.
+
+## 2026-12-01 (night, later): the fit test's distribution, from the decision logs on disk (no run)
+
+**Order.** The managing session asked for an offline table before any row: the proposed fit test's critical value rests on a distribution that the night's other replays found not to be normal.
+
+**Method.** Every candidate chord row of the ring fix (`network_ring_fix.csv`, decided or refused, one row per chord per epoch; rows of one link in consecutive epochs are correlated) gives z = |frac_if| / (sigma_scale x sigma_if), with sigma_scale 1.0 in every file read. The sets are the simulator `_rap_usd_s_6` and the five days `_rap_sfc_n143..n147_6`, all with the fixed bound 0.20 in force, so the decided sets are censored at a fraction of 0.20. On the simulator a decided chord is right by the truth audit (0 wrong decisions). A refused row's truth is not in the trace; it is classed by whether its integers equal the link's next decision. For each set: the share above 3.29 (a normal gives 0.1 %), the 50 / 90 / 99 / 99.9 % quantiles against a normal's (0.67 / 1.65 / 2.58 / 3.29), and a Student's t fitted by maximum likelihood (location 0) with its 1e-3 level. Tool `runs_gps/_tools_gsr/rfb_fit_table.py`, output `out/rfb_fit_table.txt` (NumPy only; SciPy is not installed and nothing is downloaded).
+
+| Set | Rows | Above 3.29 | Quantiles 50 / 90 / 99 / 99.9 % | Student's t (df, scale) | Its 1e-3 level |
+|---|---|---|---|---|---|
+| Simulator, decided (all right) | 916 | 0 | 0.52 / 1.16 / 1.75 / 2.25 | 200, 0.70 (normal, narrower) | 2.34 |
+| Simulator, refused as later held | 43,585 | 6 (0.01 %) | 0.57 / 1.46 / 2.32 / 2.89 | 107, 0.87 | 2.95 |
+| Five days, decided | 4,790 | 18 (0.38 %) | 0.51 / 1.32 / 2.56 / 4.76 | 6.0, 0.70 | 4.17 |
+| Five days, decided, by day | 897 to 989 | 0.10 to 0.67 % | 99.9 %: 4.54, 4.20, 2.90, 4.86, 5.20 | 5.0 to 12.4, 0.66 to 0.74 | 3.17 to 4.53 |
+| Five days, refused by the odds | 56,590 | 0 | 0.32 / 0.80 / 1.23 / 1.44 | normal, 0.48 | 1.60 |
+| Five days, refused by the window | 145,392 | 288 (0.20 %) | 0.38 / 1.25 / 2.45 / 3.88 | 3.5, 0.53 | 5.42 |
+
+**Reading.**
+- On the simulator the stated sigma is conservative: right decisions are narrower than a normal (scale 0.70), and none exceeds 3.29.
+- On the field the decided chords have a heavier tail than a normal (df about 5 to 6, scale 0.70). This holds even though the fixed bound censors the set: the tail comes from chords with a small stated sigma. It agrees with the night's post-fit tests, which needed Student's t with about 4.5 degrees of freedom on the field.
+- At the stated rate of 1e-3 the level that holds is therefore about 4.2 (df 6, scale 0.70) to 5.3 (df 4.5, scale 0.70), not 3.29. A normal 3.29 would refuse about 0.4 % of the field's decisions, four times its stated rate.
+
+**What the fit test then does with the cases of the short set:**
+
+| Case | z | Normal 3.29 | t, df 6, scale 0.70 (4.17) | t, df 4.5, scale 0.70 (5.31) |
+|---|---|---|---|---|
+| Simulator S56000SIM G13, S22000SIM G15 | 1.55, 1.72 | pass | pass | pass |
+| Day 146 HKSL00HKG G01, BOR100POL G06, SEYG00SYC G22 | 1.60 to 2.30 | pass | pass | pass |
+| Day 146 G04 event (nine links) | 4.09 to 4.86 | refused | 7 of 8 refused | pass |
+| Day 146 GUAM00GUM G09 | 4.46 | refused | refused | pass |
+
+A fit test at a level the field's tail actually holds does not stop the G04 event: the event sits just at or below that level. The fit test is a sound second guard against a single chord far from its integer. It is not the guard for this event.
+
+**The satellite-common check: a second key's plan (not built).**
+- **Case.** G04 on 2026 day 146, 01:41 to 01:50 (table in the shared notes, `int1201_g04_event_day146_2026-12-01.md`). Eight stations, plus GUAM00GUM G09, are decided at ionosphere-free fractions of one sign, +0.27 to +0.35 cycle, each 4.1 to 4.9 of its stated sigma.
+- **Statistic.** It uses the same epoch's cross-section, as the author asked. For one satellite, take the signed z of its chords that are candidate or decided at the epoch and in a trailing window of the ring fix's own event window. Their mean, times the square root of their number, is the satellite's common-fraction statistic.
+- **Reference.** Independent links have no common sign. The level comes from the same epoch's cross-section of the other satellites' statistics (a robust scale), at a stated false-trip rate with the Student's t of that cross-section. No value is learned from past days.
+- **Size on the case.** Nine links at a z of about 4.5 of one sign give a statistic of about 13, far beyond any level a cross-section of independent satellites gives.
+- **Response.** The satellite's new decisions in the window are refused and its fresh holds released. The event is marked (counters, identities, a run-end line), because a common fraction of a third of a cycle on one satellite points to the product (the rehost-frame session diagnoses it from these runs).
+- **Bars of a later row.** The simulator 0 wrong; the planted errors released no later than now; the five days and the 85 starts against the reference. Day 146's G04 event is caught at its first decisions.
+
+**The form for a row (the managing session's word decides):**
+- The satellite-common check is the guard for the event; it is built first, behind its own key.
+- The fit test stands beside the odds as a second key, at the Student's t level of the same epoch's held chords (about 4.2 to 5.3 at 1e-3), not at the normal 3.29.
+- The fixed bound of 0.20 stays until both are measured. Only then is the bound taken off.
