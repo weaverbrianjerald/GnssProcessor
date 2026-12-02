@@ -8,10 +8,12 @@
 
 #include "common/GnssIdentity.hpp"   // systemFromLetter
 #include "model/Antenna.hpp"         // Antenna::selectSatelliteEntry
+#include "model/SatAttitude.hpp"     // SatAttitude::blockAttitudeLaw (the block label of an antenna entry)
 #include "network/driver/Run.hpp"
 #include "network/state/RunContext.hpp"
 #include "products/ProductCache.hpp"
 
+#include <cctype>
 #include <cmath>
 #include <map>
 #include <utility>
@@ -20,13 +22,25 @@
 
 namespace GnssProcessor {
 
+namespace {
+
+/// A block name as compared: spaces removed, upper case ("BLOCK IIF" and the antenna label "BLOCKIIF" match).
+std::string blockKey(const std::string& b) {
+    std::string out;
+    for (char ch : b)
+        if (ch != ' ') out += static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    return out;
+}
+
+}  // namespace
+
 double networkPhaseBiasQ(const std::vector<NetworkPbQClass>& classes, const net::SatTable& sats,
                          const std::string& sat, const std::string& signal, double q_default) {
     if (classes.empty() || sat.empty() || signal.size() < 2) return q_default;
     const std::string* block = net::getSat(sats, sat, &net::SatelliteState::block);
     if (block == nullptr) return q_default;
     for (const NetworkPbQClass& c : classes)
-        if (c.system == sat[0] && c.band == signal[1] && c.block == *block) return c.q_m2ps;
+        if (c.system == sat[0] && c.band == signal[1] && blockKey(c.block) == blockKey(*block)) return c.q_m2ps;
     return q_default;
 }
 
@@ -48,7 +62,10 @@ void networkPhaseBiasQClassArm(NetworkRun& run) {
         for (int prn = 1; prn <= 63; ++prn) {
             const std::string sat = fmt::format("{}{:02d}", c.system, prn);
             const AntennaData* e = Antenna::selectSatelliteEntry(antennas, sat, t0, nullptr, nullptr);
-            if (e != nullptr && !e->type.empty()) net::putSat(entities, sat, &net::SatelliteState::block) = e->type;
+            // The entry's block label ("BLOCKIIF" from "G08_BLOCKIIF_G048"), as the attitude law reads it.
+            if (e == nullptr || e->type.empty()) continue;
+            const std::string label = SatAttitude::blockAttitudeLaw(systemFromLetter(c.system), e->type).block;
+            if (!label.empty()) net::putSat(entities, sat, &net::SatelliteState::block) = label;
         }
     }
     for (const NetworkPbQClass& c : classes) {
@@ -57,7 +74,7 @@ void networkPhaseBiasQClassArm(NetworkRun& run) {
         for (int prn = 1; prn <= 63; ++prn) {
             const std::string sat = fmt::format("{}{:02d}", c.system, prn);
             const std::string* b = net::getSat(std::as_const(entities.sats), sat, &net::SatelliteState::block);
-            if (b != nullptr && *b == c.block) {
+            if (b != nullptr && blockKey(*b) == blockKey(c.block)) {
                 members += (members.empty() ? "" : " ") + sat;
                 ++n;
             }
