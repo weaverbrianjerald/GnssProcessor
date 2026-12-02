@@ -81,8 +81,9 @@ namespace GnssProcessor {
 
         /// Version of the file layout and of what it holds.  Raised whenever a cached record type,
         /// the layout, or the records a parser returns for the same file change; a file of another
-        /// version is never read.  2: the SP3 reader keeps each file's first epoch.
-        static constexpr std::uint32_t kFormatVersion = 2;
+        /// version is never read.  2: the SP3 reader keeps each file's first epoch.  3: the clock
+        /// reader keeps the first record after the header.
+        static constexpr std::uint32_t kFormatVersion = 3;
 
         /**
          * @brief What a cache file says about itself: the part the validity rule compares.

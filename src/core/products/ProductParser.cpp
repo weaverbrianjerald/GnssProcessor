@@ -495,13 +495,14 @@ namespace GnssProcessor {
 
                 std::string line;
                 size_t line_count = 0;
-                bool in_header = true;
                 double epoch_interval = 0.0;
 
-                while (std::getline(file, line) && in_header) {
+                // Header: every line up to END OF HEADER.  The loop stops on that line, so the
+                // first record after it is read by the data loop below.
+                while (std::getline(file, line)) {
                     ++line_count;
+                    if (line.find("END OF HEADER") != std::string::npos) break;
                     if (line.empty()) continue;
-                    if (line.find("END OF HEADER") != std::string::npos) { in_header = false; continue; }
                     if (line.find("INTERVAL") != std::string::npos) {
                         std::istringstream iss(line);
                         double interval_val;
