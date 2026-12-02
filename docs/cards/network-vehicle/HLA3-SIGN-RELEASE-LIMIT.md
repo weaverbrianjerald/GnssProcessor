@@ -5,7 +5,7 @@
 - **id:** HLA3
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Continuation of card [HLA2](HLA2-SIGN-RELEASE-GPS-ONLY.md) at the 60 KB bar. The sign release
+- **summary:** Continuation of card [HLA2](HLA2-SIGN-RELEASE-GPS-ONLY.md) at the 60 KB bar. The sign release 2026-12-02: the contradicted-minutes grader corrected (a missing W statistic is "not judged", reported apart); the night's reference rows unchanged, item E1's day 147 240 contradicted plus 54 not judged instead of 293.
   reaches only holds decided at a fraction of `network.ring_fix.sign_release_min_frac` or more. On the GPS-only
   lineage without the decision cap the contradicted GUAM00GUM G09 of 2026 day 146 is decided at 0.098 and the release
   at 0.10 no longer reaches it. By the author's word of 2026-12-01 a fraction constant is no candidate: limit 0.00
@@ -256,3 +256,34 @@ the run gate; `out/a4id_gps2_s_6.txt`, `out/a4id_gps2_n146.txt`): `_rap_gps2_s_6
 main log identical; stdout differs in one line, the posture tally (ON tier 26/26 against 23/23: the three rows of the
 pivot-change keys and the release, now ON). **The lineage's baseline from 2026-12-01:** the networks
 `_rap_gsr_l00_{s,n143..n147}_6` and the starts `agu3_rgsrl00{x,f}` (with `_rap_gsr_l00ul_s_{x,f}`).
+
+## 2026-12-02: the contradicted-minutes rule corrected (a missing W statistic is "not judged")
+
+**Defect** (found by the rehost-frame session on item E1's day 147; its note `D:/GnssProcessorSupport/gates/gf_burst/e12/e1_day147_diagnosis.md`). The grader `runs_gps/_tools_gsr/contra.py` (the rule of card HLA2, evidence (i)) counted a hold as contradicted when R carries the sign (largest |z| above 5) and W is flat (largest |z| below 3). It also counted it when W's statistic was missing, because W held the link for under 24 minutes and had no 30-minute mean (`np.isnan(zw) or zw < 3`). A missing statistic judges nothing.
+
+**Fix** (the tool only; no engine change, no run).
+- **Rule.** One function, `contra.judge(zr, zw)`, returns "contradicted", "not judged" (W's statistic missing) or nothing. A hold whose only evidence is "not judged" is reported in a column of its own, neither contradicted nor clean; evidence (ii), the run's own later decision on other integers, is unchanged.
+- **Self-test** (`py -3.14 -B contra.py --selftest`, PASS) on a small made-up case:
+
+  | R's largest \|z\| | W's largest \|z\| | Result |
+  |---|---|---|
+  | 6 | 1 (present and flat) | contradicted |
+  | 6 | 4 (present and strong) | nothing |
+  | 6 | missing | not judged |
+  | 4 | missing, or 1 | nothing |
+
+- **Files.** The tool before the fix is kept as `out/contra_before_notjudged.py`.
+
+**Re-count** (`runs_gps/_tools_gsr/recount_contra.py`, output `out/recount_contra.txt`; each run against the day's third run `_rap_gsr_e_s15_n<doy>_6`):
+
+| Run | Day 143 | Day 144 | Day 145 | Day 146 | Day 147 |
+|---|---|---|---|---|---|
+| `_rap_usd_n<doy>_6` | 0 | 34 | 0 | 0 | 208 |
+| `_rap_sfc_n<doy>_6` (the night's reference) | 0 | 34 | 0 | 0 | 208 |
+| `_rap_e1_n<doy>_6` (item E1) | 0 | 34 | 0 | 0 | 240, plus 54 not judged |
+
+Contradicted minutes; "not judged" minutes are 0 everywhere except E1's day 147.
+
+- **The reference rows do not change** (0, 34, 0, 0, 208).
+- **E1's day 147 changes from 293 to 240 contradicted minutes, plus 54 not judged.** The not-judged hold is MAJU00MHL G14, 05:06 to 05:59, on the integers the reference holds without contradiction. E1's real extra minutes against the reference are those of MAJU00MHL G30 (04:10 to 04:43, 34 min; MAJU00MHL G01 counts 176 against 178).
+- **Day 146's frame tool self-test fails in every run, before tonight too** (`_rap_e26c0_n146`, `_rap_gpsall_n146_6`): the planted change is reported at 180 of 190 epochs and not at 10. The day's counts are 0 in all three rows.

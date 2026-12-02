@@ -433,3 +433,7 @@ Release engine (`-Target gnss_processor`) `gnss_processor_int1201j.exe`, path `D
 - **Starts that move by more than 1 cm, all on day 147:** BADG -2.46, WUH2 -1.39, POHN +1.56 (10.30 to 11.87) and UTQI +1.20 (4.72 to 5.92). CHTI +0.74 is also worse by more than 0.3 cm.
 
 **Not armed.** The arming waits for the managing session's reading. On these numbers, the fixed rule's releases that E1 does not make cost nothing on the five days. E1's own earlier level release of MAJU00MHL G30 on day 147 is followed by a wrong re-decision that the sign test catches in 34 minutes.
+
+## 2026-12-02: continued in card GOR3
+
+This file is near the 60 KB bar; the lineage's records continue in [GOR3_gps_only_reference_continued_2026-12-02.md](GOR3_gps_only_reference_continued_2026-12-02.md) (first: the contradicted-minutes grader corrected; item E1's day 147 is 240 contradicted plus 54 not judged minutes, not 293).
