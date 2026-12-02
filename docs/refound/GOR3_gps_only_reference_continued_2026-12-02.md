@@ -154,3 +154,40 @@ In every day, 0 lines of sight were left beyond the critical value at the re-sol
 - **Moves over 0.5 cm:** POHN day 146 +2.09 (the one start worse by more than 0.3 cm), CHTI day 146 -1.72, BADG day 147 -1.71 cm.
 
 **Not armed.** The row waits for the managing session's reading.
+
+## 2026-12-02: the night's whole-day check (item 5; no bar, for the managing session and the author)
+
+**Networks.** 24 h on 2026 days 143 to 147 and the simulator (from 00:31), engine `gnss_processor_int1201m.exe` (sha256 04889cee07a232880fb803c8d4dc5895f4dd1f8a9ba5f405799b0a5256c427a5) with the GPS-only files as they ran at 22:58 (the held-link monitor off). Runs `runs_gps/_rap_wd_{n143..n147,s}_24`, priority 4, at most three at once: the first measured 16.4 GB peak working set and 31.6 minutes on a machine of 128 GB. Every run exit 0. Grader `runs_gps/_tools_gsr/wd_grade.py` (output `out/wd_grade.txt`; the run-end candidate lines per bed in `out/wd_runend_<bed>.txt`).
+
+| Bed | Epochs emitted | Withheld | Marked epochs (counter steps) | Held share by 3 h block (%) |
+|---|---|---|---|---|
+| 143 | 2,880 of 2,880 | 0 | 130 (phase 4,820, code 31, clock 5, bump 5) | 65.9 87.0 87.8 85.8 85.9 88.5 86.4 86.6 |
+| 144 | 2,880 of 2,880 | 0 | 136 (phase 4,950, code 20, clock 1, bump 1) | 66.6 88.0 87.2 86.0 85.7 87.1 86.3 86.0 |
+| 145 | 2,880 of 2,880 | 0 | 131 (phase 5,126, code 30, clock 3, bump 3) | 64.6 86.5 87.0 84.8 85.4 87.2 85.5 83.2 |
+| 146 | 2,880 of 2,880 | 0 | 330 (phase 7,702, code 29, clock 4, bump 4) | 58.2 88.0 87.3 86.3 86.1 87.7 85.9 85.6 |
+| 147 | 2,880 of 2,880 | 0 | 268 (phase 5,658, code 28, clock 3, bump 3) | 64.5 86.4 85.6 85.5 85.8 87.5 86.4 86.4 |
+| simulator | 2,818 (from 00:31) | 0 | 793 (phase 7,626, code 1,992, clock 47, bump 17, datum change 1) | 60.9 90.6 90.8 90.7 90.8 91.1 91.7 89.4 |
+
+- **Heartbeat.** "ok" at every epoch of every bed.
+- **Simulator truth audit.** 981,862 held link-epochs right, 0 wrong, 0 wrong decisions.
+- **Hourly held share from hour 3** lies between 82.7 and 90.6 % on every field day; its lowest hours are day 145's hour 24 (82.7) and day 147's hour 14 (83.6).
+
+**Run-end counters that are not zero** (lines of the last epoch with a non-zero count set before a word of failure, withholding, refusal, drop or expiry):
+- **The measurement admission's response:** 20, 5, 10, 5 and 15 channel-epochs withheld (days 143 to 147), with the matching pruned states.
+- **One rejection at birth** on days 143 and 146 (of 3,502 screenings).
+- **Gross line-of-sight releases:** 5, 1, 3, 4, 3, against 0 expiries every day.
+- **Signal-band losses** while the line of sight stayed present: 481 to 702 a day, most regained within 5 epochs.
+- **The chain's re-host edge releases:** 46, 44, 56, 116, 68; returning edge releases 4 to 8 a day.
+- **The sign release's episodes:** 53 (51 released) on day 144, 53 (52) on day 146, 64 (60) on day 147.
+- **Stale-gap prior drops:** about 5,000 a day.
+
+**Users.** The 17 held-out receivers started cold at 03:00, 09:00, 15:00 and 21:00 for 3 h on each day's 24 h products. At the managing session's word of 03:30 they were re-made with the user state adopted by then: card SMK's key, gate 1, G3 and the identification step, on engine `gnss_processor_int1201p.exe`. The user-side keys do not change the network products. Runs `_rap_wdv_<doy>_<site>_<hh>`, priority 4; 339 of 340 field starts ran. SCRZ00BOL on day 144 at 21:00 processed 0 epochs: no observation epoch of that file overlaps the product stream then (a gap in the station's data, not an engine failure). The five starts run earlier on engine m with the older user state (`wdu_*`) are kept as a note, not counted.
+
+| Start | Settled (cm) | Minutes to 10 cm (reached) | Minutes to 5 cm (reached) | Hold share (%) | Settled by day 143 to 147 (cm) |
+|---|---|---|---|---|---|
+| 03:00 | 3.29 | 41.5 (84 of 85) | 61.5 (68) | 43.9 | 2.41 2.36 3.02 4.04 3.43 |
+| 09:00 | 3.35 | 52.0 (81 of 85) | 80.0 (68) | 45.0 | 2.99 3.27 3.60 3.90 2.87 |
+| 15:00 | 2.83 | 47.0 (81 of 85) | 76.75 (68) | 44.4 | 3.45 3.48 2.40 2.69 3.02 |
+| 21:00 | 2.72 | 36.5 (80 of 84) | 69.25 (70) | 46.4 | 2.60 2.40 2.73 2.30 3.52 |
+
+The simulator start settles at 2.07, 3.73, 3.11 and 6.57 cm (minutes to 10 cm 70.0, 42.0, 64.0, 63.5) at the four start times. The 03:00 field starts equal the identification's reference starts `agu3_ridx` (the same products' first 6 h and the same keys).
