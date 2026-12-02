@@ -6,7 +6,7 @@
 - **topic:** perf
 - **status:** open
 - **summary:** Pre-registered 2026-12-01 on the author's words of that day ("Can we target the most time consuming parts to optimize and increase efficiency? We run so many tests that improvements will pay off quite soon."; earlier: "a GPS-only network run in a few seconds"), relayed by the managing session. Stage 1 measures and changes nothing: the GPS-only network run (55 stations, 30 s, 6 h: 272 s wall, 215 s in the epoch loop), the fixing user start (34 s) and the loop around the engine (builds, the unit suite). Stage 2, on the managing session's word after the stage 1 report, cuts the largest parts one change per commit, each proved identical in products and every trace.
-- **dates:** 2026-12-01 (pre-registered; stage 1 results; stage 2 first turn: the wait policy and changes 2, 3 and 4; second turn: engines at once and the parsed-product cache; third turn: the linear SP3 duplicate check, the SP3 and clock readers fixed, the lean-profile ranking)
+- **dates:** 2026-12-01 (pre-registered; stage 1 results; stage 2 first turn: the wait policy and changes 2, 3 and 4; second turn: engines at once and the parsed-product cache; third turn: the linear SP3 duplicate check, the SP3 and clock readers fixed, the lean-profile ranking; overnight: the antenna entries found once, the lean development overlay; 2026-12-02: the single-receiver PPP path on the Nome day, the Eigen thread count, the satellite code-bias seed fixed)
 - **knobs / posture:** none. No key changes meaning, no generated golden file changes what it arms, no diagnostic is removed.
 - **code:** branch `perf/epoch-cost-2026-12-01` from `int/2026-12-01` at `1fd9dd8`, worktree `D:/GnssProcessorSupport/worktrees/perf`, one Release build tree.
 - **run dirs:** scripts, tables and outputs in `D:/GnssProcessorSupport/gates/perf_2026-12-01/`.
@@ -271,3 +271,77 @@ Two traces outside the observer table cost main-thread time too: the ring-fix de
 | `D:\GnssProcessorSupport\gates\perf_2026-12-01\single_sp3\data\cache\2026-145\parsed_products` (this card's one-day tree, no other run reads it) | 3, version 3 | 84.3 MB | 18:53 |
 
 On C: that is 436.1 MB of version-1 files. An engine with the old readers still reads them until the fixes are merged; after that they are never read.
+
+## 2026-12-01 (overnight): change 7, the lean development overlay, and the state of the ranking
+
+The managing session's overnight order: identical-output changes, one per commit, each with one 2 h identity pair (simulator and 2026 day 145, single-slot tickets at priority 5, the parsed-product cache on), most seconds first; a lean run profile for development runs; any defect that moves output fixed at once.
+
+**Change 7, the antenna entries found once (commit `031179d`).** Every antenna correction searched the whole antenna list by name. The satellite search took 21.3 s of CPU and the receiver search 12.2 s on the 6 h network, all threads, the largest identical-output CPU item left.
+- `Antenna::indexSatelliteEntries` lists each satellite id's matching entries in list order, from the same rule. The antenna model builds it at construction and only reads it afterwards.
+- The selection loop is shared by the scan and the indexed path.
+- The no-match summary string is built only for its warning.
+- The station's receiver match is computed at construction.
+- Unit suite `AntennaSatelliteIndex`: the indexed selection equals the scan in entry, count and summary for 15 ids at 7 epochs, edge cases included.
+- Identity pair: identical in products and every trace.
+- CPU on the same ticket, heavily loaded machine: 179.1 to 174.8 s (field) and 155.0 to 148.3 s (simulator).
+
+**The lean development overlay (commit `a1123f2`).** `config/overlays/lean_dev.json` switches off 24 keys: the measure-only observers and traces that no grading tool reads. `rapid_arm.py make --overlay` applies it as `--set` entries before the caller's own. Kept on are every output a row's grading reads and the censuses another part depends on.
+- The prefit and redundancy censuses feed the variance-factor drain that `vcf_apply` uses.
+- The loader requires the prior-residual census for its corroboration and global sigma0.
+- `h_sigma0_prefit_census` writes its sigma0 into the products' `H` lines. The first version switched it off and changed 241 product lines (the `S` line and every `H` line).
+
+With the 24 keys the products are byte-identical on the 2 h field and simulator arms. Same ticket: CPU 175.3 to 161.8 s (field) and 154.6 to 145.3 s (simulator); the run folders 146 to 44 MB and 147 to 46 MB. For short development checks only, never a row. The fast-lane session has a note in the shared folder.
+
+**A ledger finding (not changed).** `network.h_sigma0_prefit_census` carries the verdict TRACE (solve-inert output), but it writes into the products: the sigma0 of every `H` line, and `hsig=pc` in the `S` contract line. It moves nothing in a run that keeps its posture; the verdict is the author's to correct.
+
+**The ranking after tonight (6 h main-thread seconds).**
+- *Chord floats computed twice* (about 7): waits. `network/ar/RingFix*` changed on two branches today (card RFB, the held-link monitor at 19:46).
+- *Chain datum election* (6.6): proposal. Its cost is the chain observatory, whose chord cycles the ring fix reads, so this is the chord-floats item.
+- *Per-epoch frees* (5.4): proposal. Two `std::string` ids in every `CoupledShared`; typed ids reach the carry code and the warm-resume snapshot.
+- *`reconstructStation` repeated by eight consumers* (about 4 of 5.6, all threads): proposal. A memo needs mutable state and thread care in the estimator for about 0.9 s of CPU per 2 h arm.
+- *Dense prior fold* (2.3): proposal. It adds a zero-filled shared-size matrix to the normals. A sparse add would leave a `-0.0` that the dense add turns into `+0.0`, so it may not be byte-identical.
+- *The observation files:* already windowed. `MultiRinexSync` clips each station's parse to the run's span. The user start's parse goes through the real-time seam, which is in flight on cards SMK and DFG.
+
+**Speed commits for the morning batch (CPU seconds saved on the 2 h field arm of 2026 day 145).**
+
+| Commit | Change | CPU s saved | Note |
+| --- | --- | --- | --- |
+| `6f20d8c` | GPT3 grid and clock index shared | 23.2 | set-up 15 s shorter, peak 0.95 GB lower |
+| `901f612` | attribution recorder reserves | 5.4 | |
+| `28dd5ca` | post-fit rows in one buffer | below 0.5 (not resolved) | |
+| `05e6a39` | parsed-product cache (key, default off) | 19.8 with the cache warm | a user start 7.4 s |
+| `6015df3` | linear SP3 duplicate check | a user start 4.8 s | the network arm parses only on a cold cache |
+| `031179d` | antenna entries found once | 4.3 (simulator 6.7) | loaded machine |
+| `a1123f2` | lean development overlay | 13.5 (simulator 9.3) | development runs only |
+
+Correctness commits, ahead of these: `1a00d0b` (the SP3 reader), `7426f68` (the clock reader), `1eadff5` (the cache-version rule).
+
+## 2026-12-02: the single-receiver PPP path on the Nome day; the Eigen thread count; the satellite code-bias seed
+
+The managing session's order: the student hand-off session's Nome runs (2024 day 094, receiver NOME, `config/ppp_internal.json` with the Nome paths, four systems, 30 s) took 22 to 74 minutes a day against 31 s for the dual-frequency config, with 26 filter updates per epoch (one per excluded code row). Measure first, then propose; single-slot tickets. Scripts and readings in `gates/perf_2026-12-01/nome*` and `nome_day/`.
+
+**Measurement (one hour, engine `epc9`).** At `processing.eigen_threads` 10 (the starting config's value) one covariance update took 1,832 µs; at 1 thread 331 µs, and the process 21.8 against 10.5 s of CPU. A temporary probe build counted subnormal numbers in every filter matrix: none, and flush-to-zero in the Joseph product changed neither output nor time. The cost is Eigen splitting each 94-state product over 10 OpenMP threads on a shared machine.
+
+**The Eigen thread count.** One thread is byte-identical to ten on the Nome path: one hour of `ppp_internal.json` (27 log files and stdout), one hour of float `ppp_rtk_internal.json` (30 log files and stdout; CPU 58.1 to 31.9 s, wall 42.0 to 34.4 s) and the whole PPP day (update count, exclusions, phase resets and positions by hour equal; wall 1,349 to 239 s, the filter 1,077 to 83 s). In the reference lineage the producer pins Eigen to one thread for the whole epoch loop, built-in user included (`ApplicationNetwork.cpp`, around the epoch source); `processing.eigen_threads` (20 in the goldens, 4 in every arm `rapid_arm.py` makes) acts only in set-up, at the run end and in a user start, whose consumer replay returns before the pin. Four against one thread on epc10, single-slot ticket: the GPS-only 2 h field and simulator arms and three user starts (ARHT, BADG, WTZZ) byte-identical in products and every trace; CPU 156.6 to 155.5 s, 137.5 to 132.7 s and about 0.2 s less a user start; wall not resolved on the loaded machine. Proposals, not applied here: a ledger note on the `processing.eigen_threads` row (the integration session), and one line for the starting configs on the onboarding branch (the student hand-off session).
+
+**The satellite code-bias seed (defect, fixed in commit `556ec4a`).** The 26 updates per epoch were not rows without a bias. With `estimate_sat_biases` on, every code row without a published bias has its own satellite code-bias state, seeded from the row's innovation against the state vector before the epoch's update, whose receiver clock is the previous epoch's. This receiver's clock drifts -2,491 m per 30 s (median of the day) and is stepped back by 0.99 ms 24 times a day, so every state born after the first epoch started about 2.5 km from its value at sigma 10 m (G04 C1W_C5Q at -2,479.5 m, still at its birth sigma at the end of the day). The first update could not absorb it, the post-fit test excluded the row, and an excluded row never updates its state. The stuck code-bias reset could not help: without residual history it never runs, and with it (arm `d_t1_rh`: 14,343 resets) the streak branch re-applies the same value and the same sigma, and the day is unchanged.
+- The fix: `seedClockShift` (measurement/Seeds), the median innovation of the epoch's code rows whose bias is published, one per satellite, is subtracted from an undifferenced seed (`MeasurementModel::epochClockShift`); under BSSD the pivot re-reference stays. One rule says which code rows carry a published bias (`codeBiasPublished`, measurement/RowRules), read by both birth branches and by the median.
+- Not changed: the ambiguity seeds also read the previous clock, but they are born at 1000 m sigma against millimetre phase and take the whole move in their first update; the ionosphere, inter-system bias, cold clock, phase clock and receiver code-bias seeds are clock-free or formed at the first epoch.
+- Unit suite `SatBiasSeedClock`: a 2.5 km clock move, and a 1 ms step with a 50 m error on one covered row; the new state is born at its 4 m bias. Before the fix: 2,504 m and 299,796.458 m. The 13 related suites: 129 of 129 pass.
+- Quick test, the Nome day before (epc10) and after (epc11), one thread, single slot, priority 4:
+
+| Nome, 2024 day 094 | kinematic before | kinematic after | static before | static after |
+| --- | --- | --- | --- | --- |
+| code rows excluded | 71,966 | 0 | 71,966 | 0 |
+| filter updates per epoch | 26.0 | 1.01 | 26.0 | 1.01 |
+| wall (s) | 237.5 | 87.1 | 208.5 | 68.7 |
+| CPU (s) | 170.7 | 48.7 | 170.3 | 48.2 |
+| median 3D, hours 2 to 23 (cm) | 2.09 | 2.09 | 0.36 | 0.36 |
+
+Positions by hour and the last epoch agree to 0.01 cm: a code row with its own free satellite bias carries almost no position information, so the gain is the filter's work, not the solution.
+- Identity, epc10 against epc11, 2 h, single slot, priority 4: the GPS-only field (day 145) and simulator arms, the GPS + Galileo field reference with its fixing built-in user, the frozen field lineage and the BeiDou lineage with their undifferenced built-in users: products and every trace byte-identical in all five. Every reference golden has `estimate_sat_biases` false, so the corrected path is not one the reference runs exercise; the fix carries no key.
+- Who it reaches: a single receiver with `estimate_sat_biases` and code signals the bias product does not cover, whose clock moves more than about 200 m (low-elevation rows) to 1 km (high-elevation rows) between epochs, about 0.03 to 0.1 ppm of drift at 30 s, and any receiver at a 1 ms clock step for a state born at that epoch. This PolaRx5S (no `RCV CLOCK OFFS APPL` line) drifts 0.28 ppm. A steered clock, or one on an external frequency standard as at most IGS stations, moves metres between epochs and never reached the defect; at 1 s data the same Nome clock moves 83 m an epoch. A check: the per-epoch change of `clock_m` in `logs/state_trace.csv`.
+
+| Commit | Change | Effect |
+| --- | --- | --- |
+| `556ec4a` | satellite code-bias seed against this epoch's clock | Nome PPP day CPU 170.7 to 48.7 s; reference arms identical |
