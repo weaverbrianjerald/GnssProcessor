@@ -821,6 +821,13 @@ namespace GnssProcessor {
                           "disturbance scale), the wide-lane step (in the arc's scale) and the IF-TD centred sample "
                           "(in its own scale) exceeds the bar; the floor and the multiplier above are not read "
                           "(card GFI).  SOLVE-AFFECTING.", sq.gf_arc_jump_joint_bar);
+            if (sq.gf_arc_jump_hybrid_m > 0)
+                log->warn("Network (GF arc jump): HYBRID FORM, m {}: a step flags when the joint statistic's p-value "
+                          "is below 1e-3, each term in the line of sight's own variance over its last {} unflagged "
+                          "values (Student t, {} degrees of freedom) and, before it holds them, in the station's "
+                          "same-epoch cross-section (Student t fitted on the network's pool); the joint bar, the "
+                          "floor and the multiplier are not read (card GFI2).  SOLVE-AFFECTING.",
+                          sq.gf_arc_jump_hybrid_m, sq.gf_arc_jump_hybrid_m, sq.gf_arc_jump_hybrid_m);
         }
         // Interlocks for the sim-only oracle slip response
         // (include/network/slip/SlipOracle.hpp), placed here for the same load-order
@@ -6720,6 +6727,17 @@ namespace GnssProcessor {
                 log->warn("Network (GF arc jump): network.cycle_slip.gf_arc_jump_joint_bar = {} is INERT "
                           "without network.cycle_slip.gf_arc_jump; set to 0.", sq.gf_arc_jump_joint_bar);
                 sq.gf_arc_jump_joint_bar = 0.0;
+            }
+            sq.gf_arc_jump_hybrid_m =
+                jval<int>(json, "network.cycle_slip.gf_arc_jump_hybrid_m",
+                          "network_cycle_slip_gf_arc_jump_hybrid_m", 0);
+            if (sq.gf_arc_jump_hybrid_m < 0 || sq.gf_arc_jump_hybrid_m > 1000)
+                throw std::runtime_error("network.cycle_slip.gf_arc_jump_hybrid_m must be in [0, 1000] "
+                                         "(0: the hybrid form off).");
+            if (sq.gf_arc_jump_hybrid_m > 0 && !sq.gf_arc_jump) {
+                log->warn("Network (GF arc jump): network.cycle_slip.gf_arc_jump_hybrid_m = {} is INERT "
+                          "without network.cycle_slip.gf_arc_jump; set to 0.", sq.gf_arc_jump_hybrid_m);
+                sq.gf_arc_jump_hybrid_m = 0;
             }
             // IF-TD post-flag re-seed: keep a flagged satellite's gradient so
             // the epoch after the flag has a double difference.  Changes the solve only
