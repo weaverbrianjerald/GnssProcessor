@@ -6,13 +6,13 @@
 - **topic:** perf
 - **status:** open
 - **summary:** Pre-registered 2026-12-01 on the author's words of that day ("Can we target the most time consuming parts to optimize and increase efficiency? We run so many tests that improvements will pay off quite soon."; earlier: "a GPS-only network run in a few seconds"), relayed by the managing session. Stage 1 measures and changes nothing: the GPS-only network run (55 stations, 30 s, 6 h: 272 s wall, 215 s in the epoch loop), the fixing user start (34 s) and the loop around the engine (builds, the unit suite). Stage 2, on the managing session's word after the stage 1 report, cuts the largest parts one change per commit, each proved identical in products and every trace.
-- **dates:** 2026-12-01 (pre-registered; stage 1 results; stage 2 first turn: the wait policy and changes 2, 3 and 4)
+- **dates:** 2026-12-01 (pre-registered; stage 1 results; stage 2 first turn: the wait policy and changes 2, 3 and 4; second turn: engines at once and the parsed-product cache)
 - **knobs / posture:** none. No key changes meaning, no generated golden file changes what it arms, no diagnostic is removed.
 - **code:** branch `perf/epoch-cost-2026-12-01` from `int/2026-12-01` at `1fd9dd8`, worktree `D:/GnssProcessorSupport/worktrees/perf`, one Release build tree.
 - **run dirs:** scripts, tables and outputs in `D:/GnssProcessorSupport/gates/perf_2026-12-01/`.
 - **source:** the managing session's order of 2026-12-01; its reading of `D:/GnssProcessorSupport/runs_gps/_rap_gsr_l00_n145_6/stdout.txt` (tables "Network (D0)" and "Network (D0b)"); the earlier performance record: card [PES](../../record/refound/PES_parallel_epoch_stages_2026-10-29.md), card [PSM](PSM_perf_scaling_300_2026-11-19.md).
 
-**Outcome.** Stage 1 (measurement only): the GPS-only 6 h network on 2026 day 145 uses 960 s of CPU, 44 % of it idle OpenMP workers waiting; its main thread, busy for 280 of 287 s, bounds the run; set-up takes 51 s; a user start is five sixths start-up. Stage 2, first turn (one repeat per case, products and every trace identical): `OMP_WAIT_POLICY=PASSIVE` halves an engine's CPU and shortens its wall by 13 % with two engines at once; sharing the GPT3 grid and the clock index takes 15 s and 1 GB off each network start; the attribution recorder's reserved storage takes about 1.5 s off a 2 h loop. Committed on the branch, not merged.
+**Outcome.** Stage 1 (measurement): the GPS-only 6 h network on 2026 day 145 uses 960 s of CPU, 44 % of it idle OpenMP workers; its main thread bounds the run; set-up takes 51 s. Stage 2 (products and every trace identical): `OMP_WAIT_POLICY=PASSIVE` halves an engine's CPU (in the run gate since 16:10); sharing the GPT3 grid and the clock index takes 15 s and 1 GB off a network start; six engines at once run 20 % longer each than one alone; the parsed-product cache (`files.enable_product_parse_cache`, default off) takes 7.4 of a user start's 16.6 s of CPU. Committed on the branch, not merged.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -150,3 +150,44 @@ Files: `D:/GnssProcessorSupport/gates/perf_2026-12-01/` (`turn3.py`, `turn3_buil
 ## 2026-12-01: the trace comparison between two run folders (accepted by the managing session)
 
 Two runs of one engine in two run folders differ in two places that are not output, so `scripts/compare_network_run.py compare` is given a mask spec that masks them on top of its frozen wall-clock set: the datum graph's `ms` column (`network_datum_graph.csv`, the census's own wall time, measured with `steady_clock` in `network/solve/DatumGraph.cpp`) and the run manifest's keys that name the run folder or hash the configuration file that names it (`config_path`, `config_hash_fnv1a64`, `network.product_output_path` in `network_run_manifest.json`). Without them the comparison fails on epc0 against epc0. The spec used by this card is `D:/GnssProcessorSupport/gates/perf_2026-12-01/maskspec_epc2.json` (the comparator's default spec plus these masks and the live record's `wall_ms`); the comparator's own default spec is unchanged. The network knobs of the manifest stay compared, so a configuration difference still fails the comparison.
+
+## 2026-12-01: stage 2, second turn (engines at once; the parsed-product cache)
+
+**Engines at once.** One run-gate ticket holding all three slots (`turn4.py` part 1, 16:28 to 16:36, no other ticket of the gate running): the 2 h GPS-only field arm of 2026 day 145 with engine epc4 (changes 2, 3 and 4) and `OMP_WAIT_POLICY=PASSIVE`, at 1, 2, 4 and 6 engines at once, each case once; every run's products and traces identical to epc4's run of the arm (13 of 13).
+
+**Table 6. Engines at once (means over the engines of a case; outside loop = wall minus `loop_ms`).**
+
+| Engines | Wall s | Loop s | Outside loop s | CPU s per engine | Logical processors per engine | All engines | Peak MB per engine |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 82.3 | 58.4 | 23.9 | 145.9 | 1.77 | 1.8 | 1,565 |
+| 2 | 87.0 | 59.2 | 27.8 | 153.5 | 1.76 | 3.5 | 1,563 |
+| 4 | 93.7 | 62.5 | 31.2 | 165.4 | 1.77 | 7.1 | 1,564 |
+| 6 | 98.4 | 64.9 | 33.5 | 171.1 | 1.74 | 10.4 | 1,564 |
+
+Six engines at once each take 20 % longer than one alone (the loop 11 %, the set-up 40 %) and finish six runs in the time one takes plus 16 s, five times the throughput of one engine. The absolute times of this ticket are about 10 s of loop slower than the comparable runs of the first turn, for a cause outside the gate (the run folders are on D:, a USB disk); the scaling inside the ticket is the reading. Peak memory read from the runs on disk (stage 1, engine epc0): the 6 h GPS-only network 4,288 MB (change 2 takes about 1 GB off a network run), a user start 620 MB.
+
+**What the gate could hold (the managing session's question).** For 2 h network arms, six at once (about 10 of the 20 logical processors, 9.4 GB). For 6 h networks, the same six by the same engine and thread count, at about 3.3 to 4.3 GB each; not measured at 6 h. User starts use about one logical processor each and 0.5 to 0.65 GB; the repair row's 85 starts ran fifteen at once (five per ticket, three tickets) in 3.5 minutes, so about ten at once (one per core) keeps each start near its own speed. A count by cores fits both: a network engine as two, a user start as one, about twelve in all. The 24 h runs and the 305-station run (68 GB) still take the machine alone.
+
+**The parsed-product cache (commit `05e6a39`, the managing session's GO).** `ProductDiskCache` (products/) keeps the parsed orbit, clock and antenna records of `ProductParser::loadProducts` in binary files under `<root>/cache/<YYYY-DOY>/parsed_products/` of the run's day; the key `files.enable_product_parse_cache` is default false (ledger row UNVALIDATED). `ProductDiskCache::staleReason` is the one validity rule: this build's format version, the kind, the same source files in the same order, each with the same path, size, last write time and FNV-1a 64 content hash. A corrupt, truncated, foreign, older or stale file is a miss that parses and says why in the `product_cache` log. Numbers are stored with their exact bytes; files are written under a temporary name and renamed. The unused antenna binary helpers of `ProductCache` are removed. Seven unit cases (suites `ProductDiskCache`, `ProductDiskCacheParser`) pass in the Release build.
+
+**Its checks.** The first cache check ran inside the three-slot ticket `perf-turn4b` (16:39 to 17:00). It held the machine while the integration session's priority-2 build waited 866 s, so by the managing session's word the rest ran as single-slot tickets at priority 5 (`turn5.py`: build, network, users). That first check found a defect: the folder was taken from the first product file, and a run's product list starts with the day before, so the day-145 cache was written under day 144 and the user starts meant to be cold read it warm. The folder is now the observation file's day (else the first product file's), with a unit case. The identity checks then ran on the corrected engine.
+
+**Table 7. The cache's checks (engine epc5 = epc4 plus the cache; references epc4; one repeat, process CPU, machine shared with other tickets).**
+
+| Run | Key | CPU s | Wall s | Outside loop s | Peak MB | Against epc4 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 h field network | false | 163.0 | 93.3 | 31.0 | 1,564 | identical |
+| 2 h field network | true, cold (folder emptied) | 153.1 | 89.4 | 28.3 | 1,564 | identical |
+| 2 h field network | true, warm | 143.2 | 73.9 | 13.1 | 1,563 | identical |
+| user starts ARHT, BADG, WTZZ (mean) | false | 16.6 | 17.7 | | 517 to 644 | identical, 3 of 3 |
+| user starts (mean) | true, cold (three writers at once) | 16.6 | 17.7 | | 518 to 644 | identical, 3 of 3 |
+| user starts (mean) | true, warm | 9.3 | 10.7 | | 458 to 581 | identical, 3 of 3 |
+
+A warm user start uses 7.4 s less CPU (44 %); a warm network start 19.8 s less, its set-up 31 to 13 s. A cold network start already saves 10 s, because its built-in user reads what the network part wrote. Per evidence row (six networks and 85 user starts, the cache written by the first run of each day): about 740 s of CPU. The cache of one day holds 143 MB (orbits 7.7, clocks 80, antennas 55); the antenna file is the same on every day and is written once per day folder.
+
+**Found on the way (not changed: each moves output and needs its own card).**
+- `ProductParser::parseSp3` drops the first epoch of every SP3 file: the header loop `while (getline(...) && in_header)` reads one more line after the epoch line that ends the header, so the 00:00 node and its records are skipped (on 2026 day 145, 289 epoch lines in the file; the 00:00 node is never parsed). `parseClk` has the same loop shape and drops the first record after `END OF HEADER` (no effect while that record is a receiver `AR` line).
+- `parseSp3`'s duplicate check walks the satellite's whole arc for every P record (quadratic in the epochs per satellite): the bulk of the 2.9 s a 2 MB SP3 file takes. A search in the time-ordered map gives the same result in linear time, at identical output: the first candidate for change 5 if the profile still shows parsing on top. The `##` interval line is never read (its branch follows the `#` branch, which takes it first); the interval is used only for a warning.
+- The observation files remain the largest uncached set-up item of a network run (`RinexParser::parse`, 25.6 s of CPU on the 6 h network).
+
+Files: `D:/GnssProcessorSupport/gates/perf_2026-12-01/` (`turn4.py`, `turn4_results.jsonl`, `turn5.py`, `turn5_results.jsonl`, `cache_tree.py`, `changes/c5/`, `build/unit_epc5.txt`, the run folders `runs/_rap_epc_cap*`, `runs/_rap_epc_c4_ref_*`, `runs/_rap_epc_c6_*`; the first cache check's runs `runs/_rap_epc_c5_*`, read only for identity).
