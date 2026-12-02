@@ -26,6 +26,7 @@
 #include <netcdf.h>
 #include <algorithm>
 #include <iomanip>
+#include <iterator>
 #include <optional>
 #include <regex>
 #include <set>            // item 0b: per-file receiver-station tally
@@ -393,17 +394,22 @@ namespace GnssProcessor {
                                     data.position = Eigen::Vector3d(x * 1000.0, y * 1000.0, z * 1000.0);
                                 }
 
+                                // A record within 1 s of a node already stored for this satellite is a
+                                // duplicate (the first file read wins).  The nodes are ordered by time,
+                                // so only the two neighbours of this epoch can lie within 1 s: the first
+                                // node not before it and the last node before it.
                                 auto& sat_orbits = orbit_map[data.satellite];
-                                bool insert = true;
-                                for (const auto& [existing_time, existing_data] : sat_orbits) {
-                                    if (std::abs(TimeUtils::continuousGpsSeconds(epoch_time) - TimeUtils::continuousGpsSeconds(existing_time)) < MIN_TIME_DIFF) {
-                                        insert = false;
-                                        logger->warn("Duplicate epoch for {} at week {} TOW {:.3f} in {}, skipping",
-                                            data.satellite, epoch_time.week, epoch_time.tow, sp3_path.string());
-                                        break;
-                                    }
-                                }
-                                if (insert && data.position_valid) {
+                                const double t_cont = TimeUtils::continuousGpsSeconds(epoch_time);
+                                auto withinWindow = [&](std::map<GnssTime, OrbitData>::const_iterator node) {
+                                    return std::abs(t_cont - TimeUtils::continuousGpsSeconds(node->first)) < MIN_TIME_DIFF;
+                                };
+                                const auto next = sat_orbits.lower_bound(epoch_time);
+                                const bool duplicate = (next != sat_orbits.end() && withinWindow(next)) ||
+                                                       (next != sat_orbits.begin() && withinWindow(std::prev(next)));
+                                if (duplicate)
+                                    logger->warn("Duplicate epoch for {} at week {} TOW {:.3f} in {}, skipping",
+                                        data.satellite, epoch_time.week, epoch_time.tow, sp3_path.string());
+                                if (!duplicate && data.position_valid) {
                                     sat_orbits[epoch_time] = data;
                                     ++total_entries;
                                 }
