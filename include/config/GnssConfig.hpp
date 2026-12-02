@@ -10149,6 +10149,20 @@ namespace GnssProcessor {
         bool getArNoRatioUpperBound() const { return ar_no_ratio_upper_bound_; }
 
         /**
+         * @brief The search's success-rate test in place of the position-sigma gate
+         *        (@c estimation.ambiguity_resolution.success_rate_replaces_sigma_gate).
+         *
+         * The fixed gate @ref getArMaxPositionSigma (0.05 m) skips the integer search while the
+         * float 3D position sigma exceeds it.  On, it refuses nothing on the main search path
+         * and the search's own bootstrap success-rate test (@ref getArMinSuccessRate) decides at
+         * its stated level; each call the old gate would have skipped is counted at run end.
+         * No new number.  Off (default): byte-identical.
+         *
+         * @return true when the success-rate test replaces the gate; false (default).
+         */
+        bool getArSuccessRateReplacesSigmaGate() const { return ar_success_rate_replaces_sigma_gate_; }
+
+        /**
          * @brief The narrow-lane pair test as a fraction over its sigma
          *        (@c estimation.ambiguity_resolution.nl_pair_sigma_test).
          *
@@ -11192,6 +11206,7 @@ namespace GnssProcessor {
         bool   ar_wl_from_float_{ false };   ///< WL-constrained search takes its widelane integers from the float states, not the MW detector. Default off (byte-identical).
         double ar_wl_branch_persist_s_{ 120.0 }; ///< Seconds the iono-free phase must stay decisive for one wide-lane integer before wl_branch_check acts on it; 0 acts at once; >= 0.
         bool   ar_no_ratio_upper_bound_{ false };  ///< No upper bound on the search ratio; false = byte-identical.
+        bool   ar_success_rate_replaces_sigma_gate_{ false };  ///< The success-rate test in place of the position-sigma gate; false = byte-identical.
         bool   ar_nl_pair_sigma_test_{ false };    ///< Narrow-lane pair test as |frac| over its scaled sigma; false = the fixed cap.
         bool   ar_wl_admit_sigma_test_{ false };   ///< Wide-lane code admission as |d| over its scaled sigma; false = the fixed rule.
         double ar_gate_alpha_{ 0.01 };             ///< False-refusal rate of the sigma forms (per call / per row), in (0, 1).

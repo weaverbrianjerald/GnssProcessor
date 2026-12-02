@@ -1277,6 +1277,13 @@ namespace GnssProcessor {
         auto log = log_manager.getLogger("gnss_config");
         ar_no_ratio_upper_bound_ = jval<bool>(json, "estimation.ambiguity_resolution.no_ratio_upper_bound",
                                               "ar_no_ratio_upper_bound", false);
+        ar_success_rate_replaces_sigma_gate_ =
+            jval<bool>(json, "estimation.ambiguity_resolution.success_rate_replaces_sigma_gate",
+                       "ar_success_rate_replaces_sigma_gate", false);
+        if (ar_success_rate_replaces_sigma_gate_) {
+            log->info("AR: the position-sigma gate (max_position_sigma_m) refuses nothing; the search's "
+                      "success-rate test decides (success_rate_replaces_sigma_gate)");
+        }
         ar_nl_pair_sigma_test_   = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_sigma_test",
                                               "ar_nl_pair_sigma_test", false);
         ar_wl_admit_sigma_test_  = jval<bool>(json, "estimation.ambiguity_resolution.wl_admit_sigma_test",

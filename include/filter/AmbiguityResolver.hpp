@@ -226,6 +226,7 @@ struct AmbiguityResolverConfig {
     double min_arc_info{ 0.0 };
     double max_position_sigma_m{ 0.05 };  ///< Convergence guard: skip AR when 3D position σ exceeds this (m).
     double ratio_upper_bound{ 1e4 };   ///< Reject fixes whose ratio exceeds this (degenerate covariance).
+    bool   success_rate_replaces_sigma_gate{ false };  ///< The fixed position-sigma gate (max_position_sigma_m) refuses nothing; the search's success-rate test decides (counted). Main search path only.
     bool   no_ratio_upper_bound{ false };  ///< No upper bound on the ratio: a ratio above ratio_upper_bound refuses nothing (counted). The unheld search keeps its own degeneracy test.
     bool   nl_pair_sigma_test{ false };    ///< The pair test as |frac| over nl_sigma_scale times the unfloored formal sigma (testPairsBySigma) in place of nl_max_per_pair_frac.
     bool   wl_admit_sigma_test{ false };   ///< The wide-lane code admission as |d| over wl_sigma_scale times sigma_w (wlCodeAdmitsBySigma) in place of |d| + 3 sigma_w <= wl_max_frac.
@@ -1005,7 +1006,8 @@ public:
     /// True when any fixing-gate form is armed (no_ratio_upper_bound, nl_pair_sigma_test,
     /// wl_admit_sigma_test).
     bool fixingGateFormsActive() const {
-        return config_.no_ratio_upper_bound || config_.nl_pair_sigma_test || config_.wl_admit_sigma_test;
+        return config_.no_ratio_upper_bound || config_.nl_pair_sigma_test || config_.wl_admit_sigma_test
+            || config_.success_rate_replaces_sigma_gate;
     }
 
     /// The run counters of the fixing-gate forms.

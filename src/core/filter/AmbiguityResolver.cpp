@@ -639,7 +639,13 @@ AmbiguityResolution AmbiguityResolver::resolveCore_(
     if (P.rows() >= 3) {
         const double sigma_3d = std::sqrt(
             std::max(P(0, 0), 0.0) + std::max(P(1, 1), 0.0) + std::max(P(2, 2), 0.0));
-        if (sigma_3d > config_.max_position_sigma_m) {
+        if (sigma_3d > config_.max_position_sigma_m && config_.success_rate_replaces_sigma_gate) {
+            // The search's own success-rate test (min_success_rate) decides instead of the
+            // fixed position-sigma bound; the call is counted.
+            ++fixing_gate_counters_.sigma_gate_passed;
+            log->debug("AR: 3D position σ={:.4f} m > {:.4f} m passed on to the success-rate test "
+                       "(success_rate_replaces_sigma_gate)", sigma_3d, config_.max_position_sigma_m);
+        } else if (sigma_3d > config_.max_position_sigma_m) {
             log->debug("AR skipped: 3D position σ={:.4f} m > {:.4f} m (sigma gate)",
                        sigma_3d, config_.max_position_sigma_m);
             result.gate_reason = 3;   // position-σ gate (T2c)
@@ -1930,12 +1936,13 @@ void AmbiguityResolver::countWlForm_(bool form_admits, bool cap_admits) {
 
 std::string AmbiguityResolver::fixingGatesRunEndLine() const {
     const FixingGateCounters& c = fixing_gate_counters_;
-    return fmt::format("Fixing-gate forms: ratio above the old upper bound passed on {}; pair test "
+    return fmt::format("Fixing-gate forms: position-sigma gate passed on to the success-rate test {}; "
+                       "ratio above the old upper bound passed on {}; pair test "
                        "{} calls, {} refused ({} the cap would have admitted), {} admitted the cap "
                        "would have refused, {} pairs without a scale (nl scale {:.2f}); wide-lane "
                        "admission {} rows, {} admitted the fixed rule would have refused, {} refused "
                        "it would have admitted (wl scale {:.2f}); alpha {}",
-                       c.ratio_over_old_bound, c.pair_tests, c.pair_refused, c.pair_refused_cap_admits,
+                       c.sigma_gate_passed, c.ratio_over_old_bound, c.pair_tests, c.pair_refused, c.pair_refused_cap_admits,
                        c.pair_admitted_cap_refuses, c.pair_no_scale, config_.nl_sigma_scale,
                        c.wl_tests, c.wl_admitted_cap_refuses, c.wl_refused_cap_admits,
                        config_.wl_sigma_scale, config_.gate_alpha);
