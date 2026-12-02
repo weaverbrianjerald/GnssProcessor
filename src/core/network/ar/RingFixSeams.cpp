@@ -10,7 +10,6 @@
 #include "network/ar/RingFixDecide.hpp"         // the decision's stages
 #include "network/ar/RingFixHold.hpp"           // the hold epoch's stages
 #include "network/ar/RingFixWindow.hpp"         // the windowed residual monitor (measure only)
-#include "network/qc/PostFitSlip.hpp"            // kPostFitSlipAlpha, kPostFitSlipNormalZ (the post-fit monitor's bar)
 #include "network/ar/RingFixTreeEdge.hpp"       // the tree-edge test (card TET)
 
 #include "config/GnssConfig.hpp"
@@ -442,11 +441,14 @@ void ringFixArmSign(NetworkRingFix& rf, const NetworkConfig& nc, const NetworkSe
     rf.sign_release = nc.ring_fix.sign_release;
     rf.postfit_monitor = nc.ring_fix.postfit_monitor;
     if (rf.postfit_monitor)
-        log->warn("Network (ring fix): POST-FIT MONITOR: in place of the fixed {:.3f} m for {} epochs, a held link is "
-                  "released when its {}-epoch level of the ionosphere-free post-fit residual, over the other held links' "
-                  "scale in its elevation band, lies beyond the empirical (1 - {:g}) quantile of the held links' levels "
-                  "(normal-theory {:.3f} until the pool is full).", kRingFixMonitorBoundM, kRingFixMonitorEpochs,
-                  kRingFixPostfitLevelEpochs, kPostFitSlipAlpha, kPostFitSlipNormalZ);
+        log->warn("Network (ring fix): POST-FIT MONITOR: in place of the fixed {:.3f} m for {} epochs, two tiers against "
+                  "the other held links of this run: a held link's ionosphere-free post-fit residual, and its {}-epoch "
+                  "mean, each as its distance from the median of the held links of its elevation band at the epoch over "
+                  "their robust scale (at least {} links), against the (m + 1)-th largest of the other held links' values "
+                  "over the previous {} epochs (m = floor({:g} N), the tested link left out); released at {} epochs "
+                  "running (single epoch) or {} (level). Until the bars exist, the fixed rule stands.",
+                  kRingFixMonitorBoundM, kRingFixMonitorEpochs, kRingFixPostfitLevelEpochs, kRingFixPostfitBandMin,
+                  kRingFixPostfitBarEpochs, kRingFixPostfitAlpha, kRingFixPostfitGrossRun, kRingFixPostfitLevelRun);
     rf.sign_min_frac = nc.ring_fix.sign_release_min_frac;
     if (!rf.sign_release) return;
     rf.window.sign.trace = nc.ring_fix.trace_sign;
@@ -840,13 +842,18 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
     }
     if (rf.postfit_monitor) {
         const RingFixPostfitMonitor& M = rf.postfit;
-        log->info("Network (ring fix, post-fit monitor): {} held link-epoch(s) with a residual, {} tested ({} without a "
-                  "band scale); {} trip(s) (largest level {:.1f} scales); {} epoch(s) on the normal-theory bar, {} "
-                  "switch(es) to the empirical bar.",
-                  M.link_epochs, M.tested, M.no_scale, M.tripped, M.max_z, M.normal_epochs, M.bar_switches);
-        if (M.tested == 0)
-            log->warn("Network (ring fix, post-fit monitor): armed and tested NOTHING: no held link had a full level "
-                      "and a band scale (standing invariant 4).");
+        std::string course;
+        for (const auto& [t, b1, b10] : M.course)
+            course += fmt::format("{}{:.0f} s: {:.2f} / {:.2f}", course.empty() ? "" : ", ", t - rf.t0_s, b1, b10);
+        log->info("Network (ring fix, post-fit monitor): {} held link-epoch(s) with a residual; tested {} (single epoch) "
+                  "and {} (level), {} without a cross-section, {} under the fixed rule before the bars existed; trips {} "
+                  "(single epoch, largest {:.1f}) and {} (level, largest {:.1f}); the bars' course (single epoch / level) "
+                  "from the run's start: {}.",
+                  M.link_epochs, M.tested_gross, M.tested_level, M.no_cross, M.fallback_link_epochs, M.trips_gross,
+                  M.max_z_gross, M.trips_level, M.max_z_level, course.empty() ? "none" : course);
+        if (M.tested_gross == 0)
+            log->warn("Network (ring fix, post-fit monitor): armed and tested NOTHING: no held link met a formed bar "
+                      "(standing invariant 4).");
     }
     if (rf.sign_release) {
         const RingFixSignMonitor& S = rf.window.sign;

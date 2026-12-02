@@ -5,7 +5,6 @@
  */
 
 #include "network/ar/RingFix.hpp"
-#include "network/qc/PostFitSlip.hpp"   // the shared bar of the post-fit tests (postFitSlipBar)
 #include "network/ar/RingFixWindow.hpp"  // ringFixSignBand (the elevation bands)
 #include "network/ar/ArcGraph.hpp"   // arcgraph::Dsu, the components of the settled flags
 #include "common/Constants.hpp"   // Constants::PI, the re-attachment's circular statistics
@@ -52,6 +51,8 @@ const char* ringFixMonitorTriggerName(RingFixMonitorTrigger t) {
     switch (t) {
         case RingFixMonitorTrigger::Residual: return "residual";
         case RingFixMonitorTrigger::Sign:     return "sign";
+        case RingFixMonitorTrigger::PostfitGross: return "postfit_gross";
+        case RingFixMonitorTrigger::PostfitLevel: return "postfit_level";
     }
     return "?";
 }
@@ -631,11 +632,8 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
         L.sign_physical = false;
         ++S.physical_ended;
     };
-    // The held-link post-fit monitor's bar, frozen for the epoch, and the values it pools after the loop (card PSF).
-    const PostFitSlipBar postfit_bar = rf.postfit_monitor ? postFitSlipBar(rf.postfit.pool_z, kPostFitSlipAlpha)
-                                                         : PostFitSlipBar{};
-    std::vector<double> postfit_pending;
-    std::vector<std::tuple<int, RingFixLinkId, double>> postfit_buf_pending;
+    // The held-link post-fit monitor: every held link tested against the other held links before the loop.
+    if (rf.postfit_monitor) ringFixPostfitMonitorStep(rf, links, reheld, now_s);
     for (const RingFixDecideObs& o : links) {
         RingFixLink& L = rf.links[o.id];
         L.lambda1 = o.lambda1;
@@ -652,55 +650,18 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
         if (L.held) {
             ++C.held_link_epochs;
             if (L.sign_bar && now_s < L.barred_until_s) ++S.held_in_bar;
-            if (rf.postfit_monitor) {
-                // The held-link post-fit monitor in place of the fixed bound (card PSF).
-                if (o.have_resid && o.have_b && std::isfinite(o.resid_if_m)) {
-                    RingFixPostfitMonitor& M = rf.postfit;
-                    ++M.link_epochs;
-                    auto& [last_t, lev] = M.level[o.id];
-                    if (last_t < 0.0 || now_s - last_t > kRingFixGapS) lev.clear();   // a new hold or a break
-                    last_t = now_s;
-                    lev.push_back(o.resid_if_m);
-                    while (lev.size() > kRingFixPostfitLevelEpochs) lev.pop_front();
-                    const int band = ringFixSignBand(o.elev_deg);
-                    std::vector<double> v;
-                    for (const auto& [t, lid, r] : M.buf[band])
-                        if (t < now_s && t >= now_s - kRingFixPostfitScaleS && (lid < o.id || o.id < lid)) v.push_back(r);
-                    double scale = 0.0;
-                    if (v.size() >= kRingFixPostfitScaleMin) {
-                        std::sort(v.begin(), v.end());
-                        const double med = v[v.size() / 2];
-                        for (double& x : v) x = std::abs(x - med);
-                        std::sort(v.begin(), v.end());
-                        scale = 1.4826 * v[v.size() / 2];
-                    }
-                    if (lev.size() >= kRingFixPostfitLevelEpochs && scale > 0.0 && postfit_bar.formed) {
-                        ++M.tested;
-                        double mean = 0.0;
-                        for (double x : lev) mean += x;
-                        mean /= static_cast<double>(lev.size());
-                        const double z = std::abs(mean) / scale;
-                        if (z > postfit_bar.z_bar) {
-                            if (!L.monitor_trip) L.monitor_trigger = RingFixMonitorTrigger::Residual;
-                            L.monitor_trip = true;
-                            ++M.tripped;
-                            M.max_z = std::max(M.max_z, z);
-                        } else {
-                            postfit_pending.push_back(z);
-                        }
-                    } else if (scale <= 0.0) {
-                        ++M.no_scale;
-                    }
-                    postfit_buf_pending.push_back({band, o.id, o.resid_if_m});
-                }
-            } else if (o.have_resid && std::isfinite(o.resid_if_m)
-                && std::abs(o.resid_if_m) > kRingFixMonitorBoundM) {
-                if (++L.monitor_bad >= kRingFixMonitorEpochs) {
-                    if (!L.monitor_trip) L.monitor_trigger = RingFixMonitorTrigger::Residual;   // the sign may have set it
-                    L.monitor_trip = true;
-                }
+            if (rf.postfit_monitor && rf.postfit.formed) {
+                L.monitor_bad = 0;   // tested by the post-fit monitor's two tiers (ringFixPostfitMonitorStep)
             } else {
-                L.monitor_bad = 0;
+                if (rf.postfit_monitor) ++rf.postfit.fallback_link_epochs;   // its bars not formed yet: the fixed rule
+                if (o.have_resid && std::isfinite(o.resid_if_m) && std::abs(o.resid_if_m) > kRingFixMonitorBoundM) {
+                    if (++L.monitor_bad >= kRingFixMonitorEpochs) {
+                        if (!L.monitor_trip) L.monitor_trigger = RingFixMonitorTrigger::Residual;   // the sign may have set it
+                        L.monitor_trip = true;
+                    }
+                } else {
+                    L.monitor_bad = 0;
+                }
             }
             // The moving averages of the chord's code residuals, the near-null signature (network.ring_fix.nn_guard,
             // and network.ring_fix.entry_revalidate, which reads it at a cut).
@@ -790,17 +751,6 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
             continue;
         }
         hold(L, o, ev);
-    }
-    if (rf.postfit_monitor) {
-        RingFixPostfitMonitor& M = rf.postfit;
-        if (postfit_bar.formed && !postfit_bar.empirical) ++M.normal_epochs;
-        if (postfit_bar.empirical && !M.empirical_live) { M.empirical_live = true; ++M.bar_switches; }
-        for (double z : postfit_pending) M.pool_z.push_back(z);
-        const std::size_t cap = static_cast<std::size_t>(std::ceil(kPostFitSlipPoolFactor / kPostFitSlipAlpha));
-        while (M.pool_z.size() > cap) M.pool_z.pop_front();
-        for (const auto& [b, lid, r] : postfit_buf_pending) M.buf[b].push_back({now_s, lid, r});
-        for (auto& q : M.buf)
-            while (!q.empty() && std::get<0>(q.front()) < now_s - kRingFixPostfitScaleS) q.pop_front();
     }
     if (!eligible.empty()) {
         std::stable_sort(eligible.begin(), eligible.end(), [](const auto& a, const auto& b) {

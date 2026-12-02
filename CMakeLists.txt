@@ -364,6 +364,7 @@ add_library(gnss_core STATIC
     src/core/network/ar/RingFixWindow.cpp
     src/core/network/ar/RingFixTreeEdge.cpp
     src/core/network/ar/RingFixDecide.cpp
+    src/core/network/ar/RingFixPostfit.cpp
     src/core/network/ar/ArSuspect.cpp
     src/core/network/ar/ArcGraph.cpp
     src/core/network/ar/ArcLife.cpp
