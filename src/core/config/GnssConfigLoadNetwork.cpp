@@ -1847,6 +1847,12 @@ namespace GnssProcessor {
                                          "\"odds\" (the log-odds over the formal sigma, no fraction bound).");
             rf.cascade_settle_test = jval<bool>(json, "network.ring_fix.cascade_settle_test", "", false);
             rf.cascade_postfit_monitor = jval<bool>(json, "network.ring_fix.cascade_postfit_monitor", "", false);
+            rf.cascade_consistency_alpha = jval<double>(json, "network.ring_fix.cascade_consistency_alpha", "", 0.0);
+            if (!(rf.cascade_consistency_alpha >= 0.0 && rf.cascade_consistency_alpha < 1.0))
+                throw std::runtime_error("network.ring_fix.cascade_consistency_alpha must be 0 (off) or a level in (0, 1).");
+            if (rf.cascade_consistency_alpha > 0.0 && rf.cascade.empty())
+                throw std::runtime_error("network.ring_fix.cascade_consistency_alpha tests the cascades' floats: it needs "
+                                         "network.ring_fix.cascade.");
             if ((rf.cascade_gate != "fraction" || rf.cascade_settle_test || rf.cascade_postfit_monitor)
                 && rf.cascade.empty())
                 throw std::runtime_error("network.ring_fix.cascade_gate, cascade_settle_test and cascade_postfit_monitor "

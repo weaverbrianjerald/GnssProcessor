@@ -129,6 +129,14 @@ TEST(RingFixCascadeTests, TheKeysDefaultOffAndNeedACascade) {
     EXPECT_TRUE(r2.cascade_settle_test);
     EXPECT_TRUE(r2.cascade_postfit_monitor);
     EXPECT_FALSE(Loaded("bad", std::string(kCascade) + "      \"cascade_gate\": \"sigma\",\n").ok);
+    // The integer-consistency test's level: 0 (off) by default, a level in (0, 1), and it needs a cascade.
+    EXPECT_DOUBLE_EQ(rf.cascade_consistency_alpha, 0.0);
+    Loaded lev("alpha", std::string(kCascade) + "      \"cascade_consistency_alpha\": 0.001,\n");
+    ASSERT_TRUE(lev.ok);
+    EXPECT_DOUBLE_EQ(lev.cfg.getNetworkConfig().ring_fix.cascade_consistency_alpha, 0.001);
+    EXPECT_FALSE(Loaded("alpha1", std::string(kCascade) + "      \"cascade_consistency_alpha\": 1.5,\n").ok);
+    EXPECT_FALSE(Loaded("alphanc", "      \"pairs\": [ \"G:L1C/L2W\" ],\n"
+                                   "      \"cascade_consistency_alpha\": 0.001,\n").ok);
     EXPECT_FALSE(Loaded("nocascade", "      \"pairs\": [ \"G:L1C/L2W\" ],\n      \"cascade_settle_test\": true,\n").ok);
 }
 

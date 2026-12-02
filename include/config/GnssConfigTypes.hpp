@@ -2344,6 +2344,13 @@ namespace GnssProcessor {
         /// test), in place of the fixed 30 mm for 4 epochs, which stays the fallback when the cross-section is not
         /// usable.  The pair's links are untouched.  Needs network.ring_fix.cascade.  Default false (byte-identical).
         bool cascade_postfit_monitor{ false };
+        /// @c network.ring_fix.cascade_consistency_alpha: the integer-consistency test on the cascade's links, its
+        /// two-sided level.  A float difference whose fraction over its formal sigma (times sigma_scale) exceeds the
+        /// standard normal's upper alpha/2 quantile is refused (cause consistency): under the gate's own model the
+        /// fraction is N(0, sigma^2) about the true integer, so a larger one says the model does not explain the float.
+        /// The formal sigma is known to be small on this engine, so the test also refuses right decisions; its counts
+        /// say how many.  0 (default): no test (byte-identical).  Needs network.ring_fix.cascade.
+        double cascade_consistency_alpha{ 0.0 };
         /// @c network.ring_fix.mask_slip_arc: simulation only (needs truth_root), "<station>:<satellite>": the
         /// producer's slip flags of that arc are masked at @c mask_slip_tow, so its phase steps under a hold with no
         /// latch (the residual monitor's path).  Empty (default): no mask.

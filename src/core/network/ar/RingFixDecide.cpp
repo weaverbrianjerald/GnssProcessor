@@ -825,6 +825,13 @@ RingFixDecideCascades networkRingFixDecideCascades(NetworkRun& run, const Networ
                 ++(frac_out ? CC.refused_fraction : CC.refused_odds);
                 tr.state = "refused";
                 tr.cause = frac_out ? "fraction" : "odds";
+            } else if (rf.cascade_consistency_crit > 0.0 && tr.gate.sigma * rf.sigma_scale > 0.0
+                       && tr.gate.frac / (tr.gate.sigma * rf.sigma_scale) > rf.cascade_consistency_crit) {
+                // The integer-consistency test: the fraction is too large for the float's own sigma.
+                CL.streak = 0;
+                ++CC.refused_consistency;
+                tr.state = "refused";
+                tr.cause = "consistency";
             } else {
                 const long long n3 = tr.n_ref - tr.gate.d;
                 if (CL.streak > 0 && CL.streak_n3 == n3) {

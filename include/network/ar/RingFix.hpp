@@ -510,6 +510,7 @@ struct RingFixCascadeCounters {
     long long refused_persist{0};      ///< Link-epochs that passed and wait for the persistence.
     long long refused_no_float{0};     ///< Link-epochs without a float.
     long long refused_settle{0};       ///< Decisions that waited for the settle test (network.ring_fix.cascade_settle_test).
+    long long refused_consistency{0};  ///< Link-epochs refused by the integer-consistency test (cascade_consistency_alpha).
     long long monitor_trips_gross{0};  ///< Releases asked by the t monitor's single-epoch tier (cascade_postfit_monitor).
     long long monitor_trips_level{0};  ///< ...by its level tier.
     long long monitor_trips_fixed{0};  ///< ...by the fixed rule (the monitor off, or its cross-section not usable).
@@ -1490,6 +1491,7 @@ struct NetworkRingFix {
     RingFixSettle cascade_settle;           ///< Its state and counters.
     bool cascade_postfit_monitor{false};    ///< The t-form monitor releases the held third signals.
     RingFixPostfitMonitor cascade_postfit;  ///< Its state and counters.
+    double cascade_consistency_crit{0.0};   ///< The integer-consistency test's critical value of |frac| / sigma (0: off).
     /// network.ring_fix.sign_release: the window monitor's windowed sign trips the residual monitor's release.
     bool   sign_release{false};
     double sign_min_frac{0.10};             ///< network.ring_fix.sign_release_min_frac: the least decision fraction it acts on.
