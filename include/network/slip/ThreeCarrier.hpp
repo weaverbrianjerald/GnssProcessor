@@ -47,9 +47,10 @@
  *   - **Code outlier** (common-band scope, network/slip/CommonBandScope.hpp): an MW pair flagged and no phase-only
  *     test confirms (no D flag or resolved step, no IF-TD flag on the arc, no loss of lock).  No phase band is
  *     implicated, so no drain refloats the arc; the code signal common to the flagged pairs is named (MW(1,2) and
- *     MW(1,5): C1; MW(1,2) and MW(2,5): C2; MW(1,5) and MW(2,5): C5; one pair or all three: undecided).  The named
- *     code row (undecided: every code row of the flagged pairs) is left out of that epoch's update
- *     (@c NetStation::tc_code_out, weight 0 in the split); the phase rows stay at full weight.
+ *     MW(1,5): C1; MW(1,2) and MW(2,5): C2; MW(1,5) and MW(2,5): C5; one pair or all three: undecided).  The verdict
+ *     means no phase refloat and nothing else: the code row keeps its weight and the existing code screens deal with
+ *     a real outlier (leaving the code rows out failed at ignition, where the ambiguities carry no information yet:
+ *     17 station blocks rejected at the second epoch of the simulator run, card L5T).
  *   - **L1/L2 phase detector** (IF-TD on L1/L2, the GF jump trigger, loss of lock: an L1/L2 signal of the arc freed
  *     this epoch with that cause, or the arc in the GF trigger's flagged set):
  *       with a D flag (or a held step): refloat L1, L2 and L5 now                 pattern "D+L12";
@@ -237,7 +238,6 @@ struct ThreeCarrierCounters {
     long long unresolved{0};       ///< Holds without a step to decide on (L5 refloated).
     long long holds_overtaken{0};  ///< Holds closed by an immediate D+L12 response.
     long long lli5_refloats{0};    ///< L5 refloated for loss of lock on the band-5 signal alone (no L1/L2 phase detector).
-    long long code_rows_left_out{0};  ///< Code rows a code-outlier verdict left out of the update (set in PASS A).
     long long code_outliers{0};    ///< Common-band verdicts that named a code outlier (no phase band refloated).
     std::map<std::string, long long> code_outlier_by_signal;  ///< ...by the named code signal ("C1C", "undecided").
     double      max_abs_z{0.0};    ///< The largest |standardized step| tested.

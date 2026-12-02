@@ -471,15 +471,6 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
                     v.narrowed   = true;
                     v.exonerated = live;
                     const std::string code = threeCarrierCodeOutlierSignal(ev.flagged_pairs);
-                    if (code != "undecided") {
-                        v.code_out.push_back(code);
-                    } else {
-                        std::set<std::string> cs;
-                        for (const auto& pr : ev.flagged_pairs)
-                            for (const std::string& ph : { pr.first, pr.second })
-                                if (ph.size() >= 2) cs.insert("C" + ph.substr(1));
-                        v.code_out.assign(cs.begin(), cs.end());
-                    }
                     std::string pairs;
                     for (const auto& pr : ev.flagged_pairs)
                         pairs += (pairs.empty() ? "" : "+") + pr.first + "_" + pr.second;
@@ -576,10 +567,7 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
         if (v.outcome == CommonBandOutcome::CodeOutlier) {
             traces.emitEvent(se.time, "T0_band_scope", "common_band", sat, sta,
                              std::nullopt, std::nullopt, "code_outlier",
-                             "implicated=-;exonerated=" + setText(v.exonerated) + ";code_out="
-                                 + [&] { std::string c; for (const auto& x : v.code_out) c += (c.empty() ? "" : "+") + x;
-                                         return c; }()
-                                 + ";basis=" + v.basis);
+                             "implicated=-;exonerated=" + setText(v.exonerated) + ";basis=" + v.basis);
         } else if (v.outcome == CommonBandOutcome::LliOnly) {
             // `keep` whether or not the verdict restricts anything: the
             // row records that this epoch had a verdict.  `exonerated` is omitted

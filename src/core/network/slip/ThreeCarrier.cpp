@@ -189,10 +189,7 @@ void networkSlipTestThreeCarrier(SlipQcChannel& qc, std::vector<NetStation>& sta
                                  int n_sta_total) {
     const ThreeCarrierParams& p = qc.params.three_carrier;
     if (!p.armed()) return;
-    for (NetStation& st : stations) {
-        st.tc_hold_phase_sigma_m.clear();
-        st.tc_code_out.clear();
-    }
+    for (NetStation& st : stations) st.tc_hold_phase_sigma_m.clear();
     qc.epoch.three_carrier.clear();
     if (!qc.epoch.computed) return;
     if (qc.hist.size() < qc.epoch.rows.size()) qc.hist.resize(qc.epoch.rows.size());

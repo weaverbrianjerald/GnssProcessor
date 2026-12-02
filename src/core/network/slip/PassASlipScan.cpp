@@ -981,17 +981,6 @@ void passACommonBandVerdict(const PassAView& v, CommonBandEpoch& common_band) {
                                   // The three-carrier test's code-outlier rule: null while the test is off.
                                   qc.params.three_carrier.armed() ? &qc.epoch.three_carrier : nullptr);
     qc.counters.three_carrier.code_outliers += common_band.code_outliers;
-    // The code outlier's adaptation: its code row (undecided: the flagged pairs' code rows) is left out of this
-    // epoch's update (the split's weight 0); the station maps were cleared by the three-carrier test stage.
-    if (common_band.armed && qc.params.three_carrier.armed())
-        for (const auto& [key, vd] : common_band.all) {
-            if (vd.outcome != CommonBandOutcome::CodeOutlier) continue;
-            if (key.first < 0 || static_cast<std::size_t>(key.first) >= stations.size()) continue;
-            for (const std::string& c : vd.code_out) {
-                stations[static_cast<std::size_t>(key.first)].tc_code_out.insert(key.second + "_" + c);
-                ++qc.counters.three_carrier.code_rows_left_out;
-            }
-        }
     for (const auto& [sig, n] : common_band.code_outlier_by_signal)
         qc.counters.three_carrier.code_outlier_by_signal[sig] += n;
     {
