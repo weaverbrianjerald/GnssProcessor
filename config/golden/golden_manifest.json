@@ -791,6 +791,7 @@
     "files.enable_product_parse_cache": true,
     "network.closed_loop.mark_keep_unstepped": true,
     "estimation.ambiguity_resolution.no_ratio_upper_bound": true,
+    "estimation.ambiguity_resolution.success_rate_replaces_sigma_gate": true,
     "processing.enable_eclipse_attitude": true,
     "estimation.enable_sun_frame_correction": true
    },
@@ -817,7 +818,8 @@
     "network.cycle_slip.unpinned_station_detectors": true,
     "files.enable_product_parse_cache": true,
     "network.closed_loop.mark_keep_unstepped": true,
-    "estimation.ambiguity_resolution.no_ratio_upper_bound": true
+    "estimation.ambiguity_resolution.no_ratio_upper_bound": true,
+    "estimation.ambiguity_resolution.success_rate_replaces_sigma_gate": true
    },
    "unset": [],
    "exceptions": {
