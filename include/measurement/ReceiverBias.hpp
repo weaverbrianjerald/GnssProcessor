@@ -24,6 +24,7 @@
 #include "common/PppUtils.hpp"
 #include "products/ProductTypes.hpp"   // ClockRefMap
 
+#include <optional>
 #include <string>
 
 namespace GnssProcessor {
@@ -93,6 +94,30 @@ public:
      * @return The RINEX letter; the NUL character for an unknown constellation.
      */
     static char systemToClockRefChar(System system);
+
+    /// The two band digits of a constellation's receiver code-bias reference pair (@ref referenceBandDigits).
+    struct ReferenceBandDigits {
+        char first{ 0 };          ///< Band digit of the first signal of the pair (0 when unset).
+        char second{ 0 };         ///< Band digit of the second (0 when unset).
+        bool from_product{ false }; ///< True when the product names the pair; false for the stand-in.
+    };
+
+    /**
+     * @brief The two band digits of a constellation's clock-reference pair: the product's when it names one, else
+     *        the stand-in (@c estimation.receiver_code_bias_stand_in).
+     *
+     * The stand-in is the constellation's entry of @c estimation.ambiguity_resolution.primary_bands (GPS "12",
+     * Galileo "15", BeiDou "26"): the bands the satellite clock and the integer chain are defined on.
+     * @ref resolveReceiverBias uses a stand-in pair in its narrow form: a band outside the pair gets the band's IFB
+     * column, a band of the pair gets none (no DCB), so a dual-frequency receiver is unchanged.  One definition for
+     * the network and the user (the built-in user's configuration is a copy of the producer's, so one key arms both).
+     *
+     * @param system     The constellation.
+     * @param clock_refs The product's clock-reference pairs per constellation letter.
+     * @return The pair; std::nullopt when the product names none and the stand-in is off or the constellation has no
+     *         two-digit entry (and for a product pair whose signals do not parse).
+     */
+    std::optional<ReferenceBandDigits> referenceBandDigits(System system, const ClockRefMap& clock_refs) const;
 
 private:
     const GnssConfig* config_;
