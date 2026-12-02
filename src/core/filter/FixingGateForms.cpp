@@ -9,6 +9,7 @@
 #include <cctype>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 namespace GnssProcessor {
 
@@ -23,6 +24,121 @@ double normalUpperQuantile(double p) {
         else                                          hi = mid;
     }
     return 0.5 * (lo + hi);
+}
+
+namespace {
+
+/// The continued fraction of the incomplete beta function (modified Lentz).
+double betaContinuedFraction(double a, double b, double x) {
+    constexpr double tiny = 1e-300;
+    double c = 1.0, d = 1.0 - (a + b) * x / (a + 1.0);
+    if (std::abs(d) < tiny) d = tiny;
+    d = 1.0 / d;
+    double h = d;
+    for (int m = 1; m <= 500; ++m) {
+        const double m2 = 2.0 * m;
+        double aa = m * (b - m) * x / ((a + m2 - 1.0) * (a + m2));
+        d = 1.0 + aa * d; if (std::abs(d) < tiny) d = tiny;
+        c = 1.0 + aa / c; if (std::abs(c) < tiny) c = tiny;
+        d = 1.0 / d; h *= d * c;
+        aa = -(a + m) * (a + b + m) * x / ((a + m2) * (a + m2 + 1.0));
+        d = 1.0 + aa * d; if (std::abs(d) < tiny) d = tiny;
+        c = 1.0 + aa / c; if (std::abs(c) < tiny) c = tiny;
+        d = 1.0 / d;
+        const double del = d * c;
+        h *= del;
+        if (std::abs(del - 1.0) < 1e-15) break;
+    }
+    return h;
+}
+
+/// The regularized incomplete beta function I_x(a, b).
+double incompleteBeta(double a, double b, double x) {
+    if (x <= 0.0) return 0.0;
+    if (x >= 1.0) return 1.0;
+    const double ln_front = std::lgamma(a + b) - std::lgamma(a) - std::lgamma(b) + a * std::log(x) + b * std::log1p(-x);
+    if (x < (a + 1.0) / (a + b + 2.0)) return std::exp(ln_front) * betaContinuedFraction(a, b, x) / a;
+    return 1.0 - std::exp(ln_front) * betaContinuedFraction(b, a, 1.0 - x) / b;
+}
+
+} // namespace
+
+double studentUpperQuantile(double p, int nu) {
+    if (!(p > 0.0) || nu < 1) return std::numeric_limits<double>::infinity();
+    if (p >= 0.5) return 0.0;
+    const double v = static_cast<double>(nu);
+    const auto tail = [&](double t) { return 0.5 * incompleteBeta(0.5 * v, 0.5, v / (v + t * t)); };
+    double lo = 0.0, hi = 1.0;
+    while (tail(hi) > p && hi < 1e12) hi *= 2.0;
+    while (hi - lo > 1e-10 * std::max(1.0, hi)) {
+        const double mid = 0.5 * (lo + hi);
+        if (tail(mid) > p) lo = mid;
+        else               hi = mid;
+    }
+    return 0.5 * (lo + hi);
+}
+
+PairSettleTest testPairsSettled(const std::vector<double>& y, const std::vector<double>& q,
+                                const std::vector<double>& y0, const std::vector<double>& q0,
+                                const std::vector<bool>& has_run, double alpha) {
+    PairSettleTest out;
+    const std::size_t n = std::min({ y.size(), q.size(), y0.size(), q0.size(), has_run.size() });
+    std::vector<std::pair<int, double>> stats;
+    for (std::size_t k = 0; k < n; ++k) {
+        if (!(q[k] > kPairNewArcSigmaCyc * kPairNewArcSigmaCyc)) continue;   // held already: not a new arc
+        const double dv = has_run[k] ? q0[k] - q[k] : 0.0;
+        if (!has_run[k] || !(dv > 0.0) || !std::isfinite(dv)) {
+            ++out.unmeasured;
+            continue;
+        }
+        stats.emplace_back(static_cast<int>(k), (y[k] - y0[k]) / std::sqrt(dv));
+    }
+    out.measured = static_cast<int>(stats.size());
+    if (out.measured > 0) {
+        out.threshold = normalUpperQuantile(alpha / (2.0 * out.measured));
+        for (const auto& [k, s] : stats)
+            if (std::abs(s) > out.max_stat) { out.max_stat = std::abs(s); out.worst = k; }
+    }
+    out.refuse = out.unmeasured > 0 || (out.measured > 0 && out.max_stat > out.threshold);
+    return out;
+}
+
+PairCommonTest testPairsCommonFraction(const std::vector<double>& frac, const std::vector<double>& sigma,
+                                       double alpha) {
+    PairCommonTest out;
+    std::vector<double> f;
+    const std::size_t n = std::min(frac.size(), sigma.size());
+    for (std::size_t k = 0; k < n; ++k)
+        if (sigma[k] > kPairNewArcSigmaCyc && std::isfinite(frac[k])) f.push_back(frac[k]);
+    out.n = static_cast<int>(f.size());
+    if (out.n < kPairCommonMinArcs) return out;
+    double mean = 0.0;
+    for (double x : f) mean += x;
+    mean /= out.n;
+    double ss = 0.0;
+    for (double x : f) ss += (x - mean) * (x - mean);
+    const double sd = std::sqrt(ss / (out.n - 1));
+    out.threshold = studentUpperQuantile(alpha / 2.0, out.n - 1);
+    out.stat = sd > 0.0 ? std::abs(mean) / (sd / std::sqrt(static_cast<double>(out.n)))
+                        : (mean != 0.0 ? std::numeric_limits<double>::infinity() : 0.0);
+    out.refuse = out.stat > out.threshold;
+    return out;
+}
+
+PairSmallCallTest testPairsSmallCallOdds(const std::vector<double>& frac, const std::vector<double>& sigma) {
+    PairSmallCallTest out;
+    const std::size_t n = std::min(frac.size(), sigma.size());
+    out.min_log_odds = std::numeric_limits<double>::infinity();
+    for (std::size_t k = 0; k < n; ++k) {
+        if (!(sigma[k] > kPairNewArcSigmaCyc) || !std::isfinite(frac[k])) continue;
+        ++out.n;
+        const double lo = (1.0 - 2.0 * std::abs(frac[k])) / (2.0 * sigma[k] * sigma[k]);
+        out.min_log_odds = std::min(out.min_log_odds, lo);
+    }
+    out.applies = out.n > 0 && out.n < kPairCommonMinArcs;
+    out.refuse  = out.applies && out.min_log_odds < kPairSmallCallMinLogOdds;
+    if (out.n == 0) out.min_log_odds = 0.0;
+    return out;
 }
 
 PairSigmaTest testPairsBySigma(const std::vector<double>& frac, const std::vector<double>& sigma,

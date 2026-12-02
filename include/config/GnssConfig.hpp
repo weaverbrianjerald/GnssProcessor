@@ -10219,6 +10219,44 @@ namespace GnssProcessor {
         bool getArNlPairSigmaTest() const { return ar_nl_pair_sigma_test_; }
 
         /**
+         * @brief The pair form's settle condition
+         *        (@c estimation.ambiguity_resolution.nl_pair_settle_test).
+         *
+         * Read only with @ref getArNlPairSigmaTest.  A call the fit admits waits while a new
+         * arc's float has changed over its run of calls by more than two nested estimates of one
+         * constant allow (normal quantile at alpha 0.01 over the measured arcs), or while an arc
+         * has no run yet (a first call, the call after a release).  Off (default): byte-identical.
+         *
+         * @return true when the settle condition is in force.
+         */
+        bool getArNlPairSettleTest() const { return ar_nl_pair_settle_test_; }
+
+        /**
+         * @brief The pair form's common-fraction condition
+         *        (@c estimation.ambiguity_resolution.nl_pair_common_test).
+         *
+         * Read only with @ref getArNlPairSigmaTest.  A call whose new arcs' signed fractions share
+         * a common part, |mean| / (sd / sqrt(n)) above Student's t(n - 1) at alpha 0.01 with 3 arcs
+         * or more, is refused and counted as a pivot event.  Off (default): byte-identical.
+         *
+         * @return true when the common-fraction condition is in force.
+         */
+        bool getArNlPairCommonTest() const { return ar_nl_pair_common_test_; }
+
+        /**
+         * @brief The pair form's small-call rule
+         *        (@c estimation.ambiguity_resolution.nl_pair_small_call_odds).
+         *
+         * Read only with @ref getArNlPairSigmaTest.  A call with fewer new arcs than the
+         * common-fraction test needs (3) is refused when any new arc's log-odds of its nearest
+         * integer against the next one, (1 - 2|f|) / (2 sigma^2), is under ln 1e6 (the ring fix's
+         * level).  Off (default): byte-identical.
+         *
+         * @return true when the small-call rule is in force.
+         */
+        bool getArNlPairSmallCallOdds() const { return ar_nl_pair_small_call_odds_; }
+
+        /**
          * @brief The wide-lane code admission as a fraction over its sigma
          *        (@c estimation.ambiguity_resolution.wl_admit_sigma_test).
          *
@@ -11253,6 +11291,9 @@ namespace GnssProcessor {
         bool   ar_no_ratio_upper_bound_{ false };  ///< No upper bound on the search ratio; false = byte-identical.
         bool   ar_success_rate_replaces_sigma_gate_{ false };  ///< The success-rate test in place of the position-sigma gate; false = byte-identical.
         bool   ar_nl_pair_sigma_test_{ false };    ///< Narrow-lane pair test as |frac| over its scaled sigma; false = the fixed cap.
+        bool   ar_nl_pair_settle_test_{ false };   ///< With the pair test: wait while a new arc's float moves (settle condition).
+        bool   ar_nl_pair_common_test_{ false };   ///< With the pair test: refuse a call whose new arcs share a common fraction.
+        bool   ar_nl_pair_small_call_odds_{ false };  ///< With the pair test: a call of one or two new arcs needs each arc's odds at ln 1e6.
         bool   ar_wl_admit_sigma_test_{ false };   ///< Wide-lane code admission as |d| over its scaled sigma; false = the fixed rule.
         double ar_gate_alpha_{ 0.01 };             ///< False-refusal rate of the sigma forms (per call / per row), in (0, 1).
         bool   ar_log_search_spectrum_{ false };   ///< Log only: the SEARCHSPECTRUM line per narrow-lane search.
