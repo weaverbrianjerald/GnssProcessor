@@ -119,3 +119,38 @@ The defect, the fix and its self-test are recorded in card HLA3 ([HLA3-SIGN-RELE
 - **Starts.** Pooled settled 3.290 cm, minutes to 10 cm 41.5 (84), to 5 cm 61.5 (68), as `agu3_ridx`; epochs with a hold 44.2 against 43.9 % (after the first hour 66.2 against 65.8 %). Per start: 26 smaller, 28 larger, 31 equal. One move over 0.5 cm: BAKE day 145, -0.52 cm.
 
 **Not armed.** The row waits for the managing session's reading. On these days the flag acts on float links only, about two a day at the high-latitude stations; it changes no integer and moves no grade.
+
+## 2026-12-02: the unarmed row of the post-fit code test (the G06 item; not armed)
+
+**Order.** The managing session's word, confirmed to this session directly before the runs. Merge of `qc/gf-burst-2026-12-01` at 8c7ea60 (`0f4f5f9`; 9fa0f8a, `network.raim_postfit_code` default off). Engine `gnss_processor_int1201s.exe`, sha256 c8d6221a9147e7e1028a0edc7fd2f73420374603b8a14f8516206ec0a370fc75 (it also carries the code-bias seed fix); identical to engine r with every new key off on the 2 h simulator and day 145 (RESULT IDENTICAL).
+
+**The row.** The key on in the arm configs only. Networks `_rap_ct_{s,lad_s,n143..n147}_6` against the reference of the night; starts `agu3_rctx` on the row's own products, carrying the four user keys adopted now, against `agu3_ridx`. Graders `rows_grade.py` and `ct_grade.py` (outputs `out/rows_grade_ct.txt`, `out/ct_grade.txt`).
+- **Simulator.** 216,001 held link-epochs right, 0 wrong. **Ladder:** 0 wrong by the slip-aware rule, 9 of 9 flagged at their epoch.
+
+**The code test's own counts per day:**
+
+| Day | Lines of sight left out | Taken back next epoch | Unmarked screen declarations | Most frequent satellite |
+|---|---|---|---|---|
+| 143 | 135 | 91 | 0 | G22 23 |
+| 144 | 150 | 117 | 1 | G20 14 |
+| 145 | 150 | 111 | 3 | G13 32 |
+| 146 | 135 | 101 | 3 | G13 19 |
+| 147 | 195 | 90 | 3 | G13 79 |
+
+In every day, 0 lines of sight were left beyond the critical value at the re-solve budget.
+
+**Emit marks** (marked epochs of the products, row against the reference): 121 / 121, 125 / 125, 188 / 121, 317 / 321, 258 / 259 on days 143 to 147. Day 145 has 67 more marked epochs, all phase-bias counter steps (5,304 against 5,102 steps); it has no clock or satellite discontinuity bump, where the reference has one. Day 146 has 4 such bumps against 1.
+
+**Held share.** Hours 3 to 6 within 0.06 point of the reference. Hours 1 to 3: day 145 -0.20, day 146 -0.57 point.
+
+**Decisions.** More base decisions are made later or not matched on the same integers: on day 146, 111 later (median 2 minutes) and 300 not matched within 60 minutes. The matching is by the integers in each run's frame, so a frame expressed differently in the row also counts as not matched. These counts are an upper bound on refused decisions, not a count of them.
+
+**Contradicted minutes** (corrected grader): 0, 34, 0, 0, 208, as the reference.
+
+**The users and card SMK's G06 cases.**
+- **The reference starts.** They see the single-satellite G06 mark at 8 starts on day 145 (kept 7, refused 1), 8 on day 146 (kept 7, refused 1) and 8 on day 147 (kept 6, refused 2), besides marks of G01, G03, G08, G15, G17 and G21.
+- **With the code test.** The users see no G06 mark on any day. On days 145 and 146 they see no mark at all; on day 147 only G17 at 6 starts, all refused (as in the reference); on day 143 the same 22 marks as the reference. The mark-keep key therefore acts on no G06 case: it keeps 0 satellites on days 145 to 147, against 7, 7 and 6 in the reference.
+- **The 85 starts.** Pooled settled 3.230 against 3.290 cm; minutes to 10 cm 41.5 (84) as the reference; to 5 cm 62.0 (69) against 61.5 (68); epochs with a hold 45.4 against 43.9 % (after the first hour 68.2 against 65.8 %). Per start: 36 smaller, 35 larger, 14 equal.
+- **Moves over 0.5 cm:** POHN day 146 +2.09 (the one start worse by more than 0.3 cm), CHTI day 146 -1.72, BADG day 147 -1.71 cm.
+
+**Not armed.** The row waits for the managing session's reading.
