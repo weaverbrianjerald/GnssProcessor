@@ -1479,6 +1479,22 @@ namespace GnssProcessor {
         bool logInnovationTest() const { return log_innovation_test_; }
 
         /**
+         * @brief The identification step ahead of the post-fit test's ambiguity reset
+         *        (@c estimation.innovation_identification).
+         *
+         * The post-fit test keeps deciding when to act.  When it acts on a phase row, the
+         * satellite reset is the one the epoch's innovations name (the largest per-satellite slip
+         * statistic over its chi-square point, every other satellite's conditional statistic
+         * under its own, at a stated 0.001 per epoch; filter/InnovationIdentification.hpp), not
+         * the worst post-fit row after the softening.  When no satellite stands clear, the named
+         * one is the pivot or its slip estimate is under the sub-cycle floor, today's rule acts.
+         * Both branches are counted at run end.  Off (default): byte-identical.
+         *
+         * @return true when the identification is in force; false (default).
+         */
+        bool innovationIdentification() const { return innovation_identification_; }
+
+        /**
          * @brief Gets the percentage of bad measurements allowed.
          * @return Bad measurement percentage.
          */
@@ -10720,6 +10736,7 @@ namespace GnssProcessor {
         double data_snooping_critical_{ 3.29 };    ///< Baarda w-test critical value (|w| reject bound; α₀=0.001 → 3.29).
         bool   enable_full_r_kernel_{ false };     ///< Honour off-diagonal R in the post-fit residual-covariance kernel (Sr = R − H·P⁺·Hᵀ).
         bool   log_innovation_test_{ false };      ///< Log only: the INNOV line per Kalman update (overall statistic, row w-tests, satellite slip statistics).
+        bool   innovation_identification_{ false }; ///< The post-fit reset goes to the satellite the innovations name; false = byte-identical.
         double bad_meas_percent_;        ///< Percentage of bad measurements allowed.
         double code_noise_amplify_;      ///< Code noise amplification factor.
 

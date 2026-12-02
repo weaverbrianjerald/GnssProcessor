@@ -7,6 +7,7 @@
 #include "measurement/MeasurementModel.hpp"
 #include "filter/ResidualHistoryTracker.hpp"
 #include "filter/KalmanQcCounters.hpp"
+#include "filter/InnovationIdentification.hpp"
 #include "aiding/AidingTypes.hpp"
 #include "common/Constants.hpp"
 #include "common/SignalBand.hpp"     // ObsType
@@ -561,6 +562,13 @@ namespace GnssProcessor {
         /// incremented where its event happens; printed and reset by logQcCounters.
         KalmanQcCounters qc_counters_;
 
+        /// The slipped satellite named from the innovations of the epoch's first update pass
+        /// (estimation.innovation_identification), its epoch, and whether a post-fit action used it.
+        InnovationIdentity innov_ident_;
+        GnssTime innov_ident_time_{ -1, -1.0 };
+        bool innov_ident_used_{ false };
+        InnovationIdentificationCounters innov_ident_counters_;   ///< Printed and reset by logQcCounters.
+
         // --- Construction helpers ---
 
         /**
@@ -912,6 +920,19 @@ namespace GnssProcessor {
          * @return The row to dispatch: gate_idx, or the MW-chosen row.
          */
         size_t chooseOutlierRow_(PostFitQcWork& w);
+        /**
+         * @brief The identification step of the post-fit action (estimation.innovation_identification):
+         *        when the epoch's innovations name a satellite clear of the others, reset its phase
+         *        signals instead of the worst post-fit row.
+         *
+         * Used at most once per epoch.  Left to today's rule (returns false, counted) when no satellite
+         * stands clear, the named one is the pivot, its slip estimate is under the sub-cycle floor on every
+         * signal, the identity was used already, or it has no phase row as primary.
+         *
+         * @param w The pass's working set.
+         * @return true when the named satellite was reset (the dispatch is done).
+         */
+        bool resetInnovationNamedSatellite_(PostFitQcWork& w);
 
         /**
          * @brief S6b: the phase-row response: under the sub-cycle floor the row is only

@@ -1735,6 +1735,8 @@ namespace GnssProcessor {
         }
         log_innovation_test_    = jval<bool>(json, "estimation.log_innovation_test",
                                              "log_innovation_test", false);
+        innovation_identification_ = jval<bool>(json, "estimation.innovation_identification",
+                                                "innovation_identification", false);
         enable_full_r_kernel_   = jval<bool>(json, "estimation.enable_full_r_kernel",
                                              "enable_full_r_kernel", false);
         bssd_pivot_min_elevation_deg_ = jval<double>(json, "estimation.between_satellite_sd.pivot_min_elevation",

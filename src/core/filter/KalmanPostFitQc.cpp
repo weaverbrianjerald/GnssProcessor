@@ -1104,6 +1104,13 @@ namespace GnssProcessor {
             // MW tiebreaker for competing phase outliers (chooseOutlierRow_).
             const size_t chosen_idx = chooseOutlierRow_(w);
 
+            if (config_.innovationIdentification()
+                && obsTypeOf(measurement.signal_types[chosen_idx]) == ObsType::Phase
+                && resetInnovationNamedSatellite_(w)) {
+                is_outlier_found = true;
+                measurement.bad_residual_count++;
+                return;
+            }
 
             const std::string outlier_sat = measurement.satellite_ids[chosen_idx];
             const std::string outlier_sig = measurement.signal_types[chosen_idx];
@@ -1249,6 +1256,58 @@ namespace GnssProcessor {
     // ===================================================================
     // S6b the phase-row response: floor, reset, correlated rows
     // ===================================================================
+
+    bool KalmanFilter::resetInnovationNamedSatellite_(PostFitQcWork& w) {
+        auto& measurement = w.measurement;
+        auto& klogger = w.klogger;
+        const std::string& epoch_prefix = w.epoch_prefix;
+        InnovationIdentificationCounters& c = innov_ident_counters_;
+        if (!innov_ident_.valid || !(innov_ident_time_ == measurement.time)) { ++c.today_unclear; return false; }
+        if (innov_ident_used_) { ++c.today_used; return false; }
+        if (!innov_ident_.clear) { ++c.today_unclear; return false; }
+        const std::string& sat = innov_ident_.sat;
+
+        // The pivot of a between-satellite difference has no ambiguity state of its own to reset.
+        const auto& pivots = measurement_model_.getBssdPivotSatellites();
+        const auto piv = pivots.find(systemName(systemOfSat(sat)));
+        if (piv != pivots.end() && piv->second == sat) { ++c.today_pivot; return false; }
+
+        // The sub-cycle floor, read on the hypothesis's own slip estimate (the post-fit rows of the
+        // named satellite are diluted by the update and the softening).
+        const double floor_frac = config_.getPivotSlipMinCycles();
+        if (config_.enableSubcycleSlipSuppression() && floor_frac > 0.0) {
+            bool over = false;
+            for (const auto& [sig, est] : innov_ident_.slip_m) {
+                const double lambda = sig.size() >= 2 ? bandWavelengthForSat(sat, sig.substr(0, 2)) : 0.0;
+                if (lambda > 0.0 && std::abs(est) >= floor_frac * lambda) over = true;
+            }
+            if (!over) { ++c.today_floor; return false; }
+        }
+
+        std::vector<size_t> rows;
+        for (size_t i = 0; i < measurement.satellite_ids.size(); ++i) {
+            if (obsTypeOf(measurement.signal_types[i]) != ObsType::Phase) continue;
+            if (splitBssdSatId(measurement.satellite_ids[i]).first == sat) rows.push_back(i);
+        }
+        if (rows.empty()) { ++c.today_no_rows; return false; }
+
+        std::string est_text;
+        for (const auto& [sig, est] : innov_ident_.slip_m) est_text += fmt::format(" {} {:+.3f} m", sig, est);
+        klogger->warn("{}Innovation identification: post-fit action resets {} (T={:.1f} > {:.1f}, runner-up {} "
+                      "T_cond={:.1f} <= {:.1f}; slip estimate{}) instead of the worst post-fit row",
+                      epoch_prefix, sat, innov_ident_.stat, innov_ident_.crit,
+                      innov_ident_.runner_up.empty() ? "-" : innov_ident_.runner_up,
+                      innov_ident_.runner_up_conditional, innov_ident_.runner_up_crit, est_text);
+        for (size_t i : rows) {
+            handlePhaseOutlier(measurement, measurement.satellite_ids[i], measurement.signal_types[i], w.x, w.P,
+                               epoch_prefix);
+            ++qc_counters_.phase_rows_reset;
+            measurement.excluded_measurements.insert(sat + "_" + measurement.signal_types[i]);
+        }
+        innov_ident_used_ = true;
+        ++c.acted_named;
+        return true;
+    }
 
     void KalmanFilter::respondToPhaseOutlier_(PostFitQcWork& w, size_t chosen_idx,
         const std::string& outlier_sat, const std::string& outlier_sig, double outlier_res) {

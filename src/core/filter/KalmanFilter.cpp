@@ -516,6 +516,25 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         if (logger_) logger_->logKalmanGain(K, "Kalman Gain Matrix K", epoch_tag);
         if (config_.logInnovationTest() && ldlt.info() == Eigen::Success)
             logInnovationTest(measurement, S, ldlt, epoch_prefix, klogger);
+        if (config_.innovationIdentification() && ldlt.info() == Eigen::Success
+            && !(innov_ident_time_ == measurement.time)) {
+            // The identity of the epoch's first update pass, before the post-fit test softens or
+            // resets anything; the later passes of the epoch use it at most once.
+            const Eigen::Index mi = measurement.innovations.size();
+            innov_ident_ = identifySlippedSatellite(measurement.satellite_ids, measurement.signal_types,
+                                                    measurement.innovations,
+                                                    ldlt.solve(Eigen::MatrixXd::Identity(mi, mi)));
+            innov_ident_time_ = measurement.time;
+            innov_ident_used_ = false;
+            if (innov_ident_.valid) {
+                ++innov_ident_counters_.epochs_tested;
+                if (innov_ident_.clear) ++innov_ident_counters_.epochs_clear;
+                klogger->info("{}IDENT sat={} T={:.2f} crit={:.2f} q={} clear={} runner_up={} T_cond={:.2f} crit={:.2f}",
+                              epoch_prefix, innov_ident_.sat, innov_ident_.stat, innov_ident_.crit, innov_ident_.q,
+                              innov_ident_.clear ? 1 : 0, innov_ident_.runner_up.empty() ? "-" : innov_ident_.runner_up,
+                              innov_ident_.runner_up_conditional, innov_ident_.runner_up_crit);
+            }
+        }
         const auto t_after_K = clk::now();
 
         // --- State correction (into a new vector; the pre-update x stays intact) ---
@@ -949,6 +968,17 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         // with it.
         log_manager_.getLogger("main_log")->info("{}", formatKalmanQcCounters(qc_counters_));
         qc_counters_ = KalmanQcCounters{};
+        if (config_.innovationIdentification()) {   // silent unless armed
+            const InnovationIdentificationCounters& c = innov_ident_counters_;
+            log_manager_.getLogger("main_log")->info(
+                "Innovation identification: {} epochs tested, {} with a satellite clear; post-fit actions on the "
+                "named satellite {}, left to the worst-row rule {} (no satellite clear {}, the pivot named {}, "
+                "slip estimate under the floor {}, identity already used {}, no row {})",
+                c.epochs_tested, c.epochs_clear, c.acted_named,
+                c.today_unclear + c.today_pivot + c.today_floor + c.today_used + c.today_no_rows,
+                c.today_unclear, c.today_pivot, c.today_floor, c.today_used, c.today_no_rows);
+            innov_ident_counters_ = InnovationIdentificationCounters{};
+        }
     }
 
     // ===================================================================
