@@ -202,3 +202,59 @@ on dual it creates the DCB column, so it is not identical when on.
 
 **Part 2 stopped** after the 2 h simulator arms, by the order's rule (stop after part 1 when something is missing for
 the float band): the 6 h simulator runs and field day 146 are not queued.
+
+## 2026-12-02: the user-side requirement on L5Q and L5X (the managing session, from card GL5U)
+
+**The requirement.** The user looks a satellite phase bias up by its exact signal and never borrows across signals. 11
+of the 17 held-out receivers record L5X and 6 record L5Q; the network has 28 and 27 such stations. The network must
+therefore emit an L5 phase bias under both names, and it is the only place that can test whether the two are one
+value. The form accepted by the managing session:
+- per satellite, the fractional part of the L5 phase bias from its 5Q stations alone against its 5X stations alone,
+  as a test (statistic, null, level), on the float arm;
+- equal: one estimate, emitted under L5Q and L5X. A constant offset common to all satellites belongs to the
+  receiver's band-5 phase bias, not to the wire. An offset that differs by satellite or block means two biases.
+
+**Header facts** (day 146, the `SYS / PHASE SHIFT` records for GPS in all 73 files, read by the managing session):
+- JAVAD states L5X +0.25 cycle (21 files), L2X +0.25, and L1W and L1X -0.25.
+- LEICA states L5Q -0.25 (3 files), and L2S or L2X -0.25.
+- SEPT states L5Q 0.00000 (26 files) and L2L 0.00000.
+- TRIMBLE states nothing for L5X (17 files state only L2X -0.25; 5 also state L1X +0.25).
+
+The receiver families state no common L5 alignment, so a quarter cycle between groups is possible.
+
+**What the code does today** (code at 9b33eac):
+- **Both forms exist.** By default C5Q/L5Q and C5X/L5X are two signal identities, each fed by its own group. Each has
+  its own satellite code bias and phase bias column, its own level row and its own wire record. A family
+  `network.phase_families` "G:L5X>L5Q" makes one identity fed by both groups. The intake renames per constellation
+  (`renames[r.member.sys]`, `ApplicationNetworkSetup.cpp`), so the Galileo families of the reference file do not
+  touch GPS. The wire repeats the identity's P record under the member's name ("a member's P record repeats its
+  identity's (value, flags, counter)"), so form 2 also emits both names. Codes merge only with
+  `network.phase_family_codes`, one flag for every family. Form 2 is post-processing only, and a receiver whose file
+  declares both is refused.
+- **The receiver band-5 phase bias is free per station.** The parameter table of `_rap_gl5f_s_2` lists "receiver phase
+  bias, GPS L5Q" estimated locally at all 60 stations; it is one column per (receiver, signal).
+- **What the chain does with it.** With `network.phase_datum_eq34_family_pairs` ["G:L1C/L2W"], `chainConfiguredFamilies`
+  (`ChainDatum.cpp`) forms the pair family and makes every other signal a family of its own. So L5Q and L5X are two
+  one-band families, each with its own tree and root. The root's receiver phase bias is pinned (`PhaseDatum.cpp`, the
+  1e10 root pin); elsewhere it is free.
+  - Within a group, a station's quarter cycle (LEICA -0.25 against SEPT 0.00 on L5Q) is absorbed by that station's
+    receiver bias, except at the family's root. There it goes into all of that family's satellite biases as one
+    constant.
+  - Between the groups, the two roots' alignments differ by whatever the two makes state. This gives an L5Q-to-L5X
+    offset common to all satellites: the second case of the requirement. A user absorbs it in its own receiver L5
+    phase bias.
+- **What the float arm can measure.** Each one-band family's tree pins its edges at rounded integer targets. So each
+  family's satellite L5 bias is the true bias plus a family constant plus whole cycles per satellite. The
+  per-satellite difference L5Q minus L5X, wrapped to a cycle, minus its median over satellites (the constant), is the
+  requirement's statistic, read from `products.txt`.
+  - Its sigma comes from the scatter of 10-minute block means over hours 2 to 6; the 30 s epochs are time-correlated.
+  - Its null: the same statistic on the simulator, whose 60 stations all track 5Q, with the RINEX of half of them
+    relabelled 5X. Both groups then carry one true bias, so the null distribution comes from the same machinery.
+  - Level: the null's two-sided 1 % quantile, per satellite, over the 21 satellites with L5.
+  - Not built yet: the relabelled simulator arm and the grader. They follow the receiver band-5 code column's repair:
+    without that column the 5Q and 5X code biases also carry their group's mean receiver delay.
+- **The band-5 code bias: the choice is per signal.** C5Q and C5X keep their own satellite code bias, today's default,
+  which assumes nothing about published C5Q/C5X differences at the decimetre level. The alternative, one satellite
+  bias with a receiver-group term, would need the receiver band-5 code delay to absorb the group term, and that column
+  does not exist without a bias file (the missing piece above). So per signal is the only form that is sound today.
+  With the receiver column repaired, the one-bias form becomes testable on its own one-key arm (`phase_family_codes`).
