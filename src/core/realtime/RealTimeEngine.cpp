@@ -376,6 +376,7 @@ void RealTimeEngine::flush() {
     // The innovation screen's counters, silent unless armed.
     logInnovationScreenSummary("end of run");
     logCodeBiasGapSummary("end of run");
+    logThreeCarrierSummary("end of run");
     // The resolver's endings and held integers, silent without a resolver.
     logArFixQualitySummary("end of run");
     // The rule for satellites without a stream record, silent unless armed.

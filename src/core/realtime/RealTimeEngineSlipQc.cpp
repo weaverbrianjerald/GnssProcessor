@@ -13,6 +13,13 @@
 #include "filter/StateKeySchema.hpp"
 #include "math/TimeUtils.hpp"
 #include "common/PppUtils.hpp"
+#include "network/slip/ThreeCarrier.hpp"      // the combination, the arc state and the counters (one owner)
+#include "network/slip/GfArcJump.hpp"         // gfArcJumpLooCentreScale, gfArcJumpMedian
+#include "network/qc/CrossSectionTest.hpp"    // the cold fit
+#include "math/StudentT.hpp"
+#include <algorithm>
+#include <cmath>
+#include <limits>
 #include <map>
 #include <set>
 
@@ -34,6 +41,13 @@ void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
     const auto slip_results = mw_slip_detector_->detectLargeMwResets(modeled_obs);
     const double reset_std = config_.getAmbiguityStd();
     const double epoch_now_s = TimeUtils::continuousGpsSeconds(current_time);
+
+    // The three-carrier test (card L5T2): its test stage before any reset, so the default loop below can read a
+    // code outlier; its response after the loop.  Empty and untouched with estimation.cycle_slip.three_carrier_m off.
+    const bool tc_armed = config_.getCycleSlipConfig().three_carrier_m > 0;
+    std::map<std::string, ThreeCarrierLinkEpoch> tc_link;
+    std::set<std::string> tc_mw_sats;
+    if (tc_armed) threeCarrierTest_(ctx, tc_link);
 
     // Whether a satellite is the BSSD pivot for its constellation.  The
     // pivot's SD ambiguity is fixed at 0, so an in-frame integer shift has no
@@ -264,6 +278,21 @@ void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
                     continue;  // mandate's own signal adjudicated clean: keep the phase
             }
         }
+        // Three-carrier code outlier (card L5T2): an MW mandate on a three-band satellite whose phase test ran and
+        // stayed quiet, with no loss of lock: MW carries code, so the phase is kept.
+        if (tc_armed && !is_lli) {
+            const auto tit = tc_link.find(sat);
+            if (tit != tc_link.end() && tit->second.tested && !tit->second.d_flag && !tit->second.step_resolved
+                && !tit->second.lli12 && !tit->second.lli5) {
+                ++tc_counters_.code_outliers;
+                ++tc_counters_.code_outlier_by_signal[sr.sig1 + "_" + sr.sig2];
+                log->info("{}Three-carrier: MW mandate {} ({}/{}) is a code outlier (phase test quiet, p {:.2e}); "
+                          "phase kept", epoch_prefix, sr.amb_key, sr.sig1, sr.sig2, tit->second.p);
+                noteConsumerSatEvent_(sat + "|" + sr.sig1, "tc_code_outlier");
+                continue;
+            }
+            if (tit != tc_link.end()) tc_mw_sats.insert(sat);
+        }
         state_manager_->resetAmbiguity(sr.amb_key, reset_std);
         // A receiver-declared loss of lock also invalidates the TurboEdit
         // GF arc levels for the satellite: a slip contained in prev_gf would
@@ -292,8 +321,311 @@ void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
         }
     }
 
+    // The three-carrier response (card L5T2).
+    if (tc_armed) threeCarrierRespond_(ctx, tc_link, tc_mw_sats);
+
     // Advance the soft-LLI measured-spacing marker for the high-rate gate.
     if (soft_lli_) soft_lli_->advanceEpoch(epoch_now_s);
+}
+
+// =====================================================================
+// The three-carrier slip test at the user (card L5T2; estimation.cycle_slip.three_carrier_m)
+// =====================================================================
+//
+// The network's test (network/slip/ThreeCarrier.hpp) at one receiver: D = IF(L1,L2) - IF(L1,L5) per GPS satellite
+// with phase on bands 1, 2 and 5; the step's centre is the receiver's other three-band satellites' leave-one-out
+// median (it takes out the receiver clock's and L5 bias's common part); the scale is the satellite's own variance
+// over its last m unflagged values (Student t, m degrees of freedom) and before that the receiver's cross-section
+// (Student t fitted on the receiver's own 4 to 9 values, which fixes nu cold).  The user's rule differs from the
+// network's in one place: the user has no ionosphere-free L1/L2 detector (no IF-TD), and its MW is blind to the
+// classes (1,1), (4,5) and (3,4) that D sees on L1/L2 alone, so a held step resets L1, L2 and L5 (reset, not
+// repair), where the network refloats L5 alone.
+
+namespace {
+
+constexpr double kTcUserNaN = std::numeric_limits<double>::quiet_NaN();
+
+char tcUserDigit(const std::string& sig) {
+    const auto s = SignalId::fromObsCode(System::GPS, sig);
+    return s ? s->digit : '\0';
+}
+
+double tcUserFreq(const std::string& sig) {
+    const auto s = SignalId::fromObsCode(System::GPS, sig);
+    return s ? s->frequencyHz(0) : kTcUserNaN;
+}
+
+struct TcUserStep {
+    std::string sat;
+    ThreeCarrierLinkEpoch out;
+    ThreeCarrierArc* arc{nullptr};
+    double d_m{kTcUserNaN};
+    double med{kTcUserNaN};
+    double s_cs{kTcUserNaN};
+    bool   adjacent{false};
+};
+
+}  // namespace
+
+void RealTimeEngine::threeCarrierTest_(RtEpochContext& ctx, std::map<std::string, ThreeCarrierLinkEpoch>& out) {
+    const int m = config_.getCycleSlipConfig().three_carrier_m;
+    const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
+    ThreeCarrierCounters& C = tc_counters_;
+    ++tc_epoch_idx_;
+    if (ctx.gap_detected)
+        for (auto& [sat, arc] : tc_arcs_) { (void)sat; arc.own.clear(); arc.held = false; arc.last_epoch = -1; }
+
+    // (1) D and its step for every three-band GPS satellite (the phases the user models, read raw in cycles).
+    std::vector<TcUserStep> S;
+    for (const PppObservation& obs : modeled_obs) {
+        const auto sid = SatId::parse(obs.satellite);
+        if (!sid || sid->sys != System::GPS) continue;
+        std::string sig[3];
+        for (const auto& [code, val] : obs.observed) {
+            (void)val;
+            if (obsTypeOf(code) != ObsType::Phase || isIonoFreePairLabel(code)) continue;
+            const char dg = tcUserDigit(code);
+            const int b = dg == '1' ? 0 : dg == '2' ? 1 : dg == '5' ? 2 : -1;
+            if (b >= 0 && sig[b].empty()) sig[b] = code;
+        }
+        if (sig[0].empty() || sig[1].empty() || sig[2].empty()) continue;
+        double ph[3];
+        bool ok = true;
+        int lli[3] = {0, 0, 0};
+        for (int b = 0; b < 3; ++b) {
+            const auto it = obs.raw_observed.find(sig[b]);
+            const double lam = 299792458.0 / tcUserFreq(sig[b]);
+            if (it == obs.raw_observed.end() || !std::isfinite(it->second) || !(lam > 0.0)) { ok = false; break; }
+            ph[b] = it->second * lam;
+            const auto li = obs.lli_flags.find(sig[b]);
+            lli[b] = li == obs.lli_flags.end() ? 0 : li->second;
+        }
+        if (!ok) continue;
+        ++C.arcs_seen;
+        TcUserStep st;
+        st.sat = obs.satellite;
+        for (int b = 0; b < 3; ++b) st.out.sig[b] = sig[b];
+        st.out.el = obs.elevation;
+        st.out.lli12 = ((lli[0] | lli[1]) & 1) != 0;
+        st.out.lli5  = (lli[2] & 1) != 0;
+        st.d_m = threeCarrierCombination(ph[0], ph[1], ph[2], tcUserFreq(sig[0]), tcUserFreq(sig[1]), tcUserFreq(sig[2]));
+        ThreeCarrierArc& arc = tc_arcs_[obs.satellite];
+        st.arc = &arc;
+        st.adjacent = arc.last_epoch >= 0 && arc.last_epoch == tc_epoch_idx_ - 1 && arc.sig1 == sig[0]
+                   && arc.sig2 == sig[1] && arc.sig5 == sig[2] && !st.out.lli12 && !st.out.lli5;
+        if (st.adjacent) {
+            st.out.y = st.d_m - arc.d_m;
+            ++C.steps;
+        } else if (arc.last_epoch >= 0) {
+            arc.own.clear();
+            arc.skip_next = false;
+            ++C.restarts;
+        }
+        S.push_back(std::move(st));
+    }
+    std::vector<double> y(S.size(), kTcUserNaN), pool;
+    for (std::size_t k = 0; k < S.size(); ++k) y[k] = S[k].out.y;
+    for (std::size_t k = 0; k < S.size(); ++k) {
+        if (!std::isfinite(y[k])) continue;
+        gfArcJumpLooCentreScale(y, k, S[k].med, S[k].s_cs);
+        if (std::isfinite(S[k].s_cs) && S[k].s_cs > 0.0) pool.push_back(std::abs(y[k] - S[k].med) / S[k].s_cs);
+    }
+    // (2) The cold Student t on the receiver's own pool (a small pool fixes nu cold).
+    double fit_nu = kTcUserNaN, fit_k = kTcUserNaN;
+    {
+        const CrossSectionTail tail = crossSectionTail(pool, kThreeCarrierFitP2, kThreeCarrierAlpha);
+        if (tail.formed) {
+            fit_nu = std::max(tail.nu, StudentT::kStudentTMinNu);
+            fit_k  = gfArcJumpMedian(pool) / StudentT::twoSidedQuantile(0.5, fit_nu);
+            ++C.fits;
+            if (tail.cold) ++C.fits_cold_nu;
+            C.nu_sum += fit_nu;
+        }
+    }
+    // (3) Resolve the previous epoch's holds, test, open holds, settle.
+    std::set<std::string> seen;
+    for (TcUserStep& st : S) {
+        ThreeCarrierArc& arc = *st.arc;
+        ThreeCarrierLinkEpoch& o = st.out;
+        seen.insert(st.sat);
+        const bool spike_return = arc.skip_next;
+        arc.skip_next = false;
+        if (arc.held && arc.held_epoch == tc_epoch_idx_ - 1) {
+            arc.held = false;
+            if (st.adjacent && std::isfinite(st.med) && arc.held_scale > 0.0) {
+                const double v2 = (st.d_m - arc.held_d_before) - (arc.held_centre + st.med);
+                o.p = StudentT::twoSidedTail(std::abs(v2) / arc.held_scale, arc.held_nu);
+                if (o.p < kThreeCarrierAlpha) { o.step_resolved = true; ++C.steps_held; }
+                else                          { o.spike_resolved = true; ++C.spikes; }
+            } else {
+                o.unresolved = true;
+                ++C.unresolved;
+            }
+        } else {
+            arc.held = false;
+            if (std::isfinite(o.y) && !spike_return) {
+                if (!std::isfinite(st.med)) {
+                    ++C.untested;
+                } else {
+                    const double v = o.y - st.med;
+                    double scale = kTcUserNaN, nu = kTcUserNaN;
+                    if (arc.own.size() >= static_cast<std::size_t>(m)) {
+                        double ss = 0.0;
+                        for (double x : arc.own) ss += x;
+                        scale = std::sqrt(ss / static_cast<double>(arc.own.size()));
+                        nu = static_cast<double>(m);
+                        o.warm = scale > 0.0;
+                    }
+                    if (!o.warm && std::isfinite(st.s_cs) && st.s_cs > 0.0 && std::isfinite(fit_nu)) {
+                        scale = st.s_cs * fit_k;
+                        nu = fit_nu;
+                    }
+                    if (std::isfinite(scale) && scale > 0.0) {
+                        o.tested = true;
+                        o.v = v;
+                        o.scale = scale;
+                        o.p = StudentT::twoSidedTail(std::abs(v) / scale, nu);
+                        o.d_flag = o.p < kThreeCarrierAlpha;
+                        ++C.tests;
+                        ++(o.warm ? C.tests_warm : C.tests_cold);
+                        const double z = std::abs(v) / scale;
+                        if (z > C.max_abs_z || C.max_abs_z_id.empty()) {
+                            C.max_abs_z = z;
+                            C.max_abs_z_id = st.sat + "@" + std::to_string(tc_epoch_idx_);
+                        }
+                        if (!o.d_flag) {
+                            arc.own.push_back(v * v);
+                            while (arc.own.size() > static_cast<std::size_t>(m)) arc.own.pop_front();
+                        } else {
+                            ++C.flags;
+                            arc.held          = true;
+                            arc.held_epoch    = tc_epoch_idx_;
+                            arc.held_d_before = arc.d_m;
+                            arc.held_centre   = st.med;
+                            arc.held_scale    = scale;
+                            arc.held_nu       = nu;
+                            arc.skip_next     = true;
+                        }
+                    } else {
+                        ++C.untested;
+                    }
+                }
+            }
+        }
+        arc.last_epoch = tc_epoch_idx_;
+        arc.sig1 = o.sig[0];
+        arc.sig2 = o.sig[1];
+        arc.sig5 = o.sig[2];
+        arc.d_m  = st.d_m;
+        out[st.sat] = o;
+    }
+    // (4) A held satellite with no row this epoch: unresolved.
+    for (auto& [sat, arc] : tc_arcs_)
+        if (arc.held && arc.held_epoch == tc_epoch_idx_ - 1 && !seen.count(sat)) {
+            arc.held = false;
+            arc.skip_next = false;
+            ThreeCarrierLinkEpoch o;
+            o.sig[0] = arc.sig1;
+            o.sig[1] = arc.sig2;
+            o.sig[2] = arc.sig5;
+            o.unresolved = true;
+            ++C.unresolved;
+            out[sat] = o;
+        }
+}
+
+void RealTimeEngine::threeCarrierRespond_(RtEpochContext& ctx, const std::map<std::string, ThreeCarrierLinkEpoch>& tc,
+                                          const std::set<std::string>& mw_sats) {
+    auto log = log_manager_.getLogger("rt_engine");
+    const double reset_std = config_.getAmbiguityStd();
+    ThreeCarrierCounters& C = tc_counters_;
+    auto reset_all = [&](const std::string& sat, const ThreeCarrierLinkEpoch& o, int from) {
+        int n = 0;
+        for (int b = from; b < 3; ++b) {
+            if (o.sig[b].empty()) continue;
+            const std::string key = StateKeys::makeAmbiguityKey(sat, o.sig[b]);
+            if (state_manager_->getAmbiguityIndex(key) < 0) continue;
+            state_manager_->resetAmbiguity(key, reset_std);
+            ++n;
+        }
+        C.bands_freed += n;
+        if (n == 0) ++C.responses_no_arc;
+        return n;
+    };
+    for (const auto& [sat, o] : tc) {
+        const char* edge = nullptr;
+        int from = 0;
+        if (o.lli12) {
+            // Loss of lock on L1 or L2: the LLI mandate resets the pair; L5 goes with it (equal slips are invisible).
+            edge = "tc_lli12";
+            ++C.responses[static_cast<std::size_t>(ThreeCarrierPattern::L12Only)];
+            from = 2;
+        } else if (o.lli5) {
+            edge = "tc_lli5";
+            ++C.lli5_refloats;
+            from = 2;
+        } else if (o.d_flag && mw_sats.count(sat)) {
+            // D and an MW mandate (confirmed by the phase): the three carriers now.
+            edge = "tc_reset";
+            ++C.responses[static_cast<std::size_t>(ThreeCarrierPattern::DAndL12)];
+        } else if (o.d_flag) {
+            edge = "tc_hold";
+            ++C.holds;
+        } else if (o.step_resolved || o.unresolved) {
+            edge = o.step_resolved ? "tc_step" : "tc_unresolved";
+            ++C.responses[static_cast<std::size_t>(ThreeCarrierPattern::DOnly)];
+        } else if (o.spike_resolved) {
+            edge = "tc_spike";
+        }
+        if (edge == nullptr) continue;
+        if (o.d_flag && !o.lli12 && !o.lli5 && !mw_sats.count(sat)) {
+            // The hold: the satellite's three phase rows leave this epoch's update; the ambiguities are kept.
+            for (int b = 0; b < 3; ++b)
+                if (!o.sig[b].empty()) ctx.tc_hold_rows.insert(sat + "_" + o.sig[b]);
+        } else if (std::string(edge) != "tc_spike") {
+            const int n = reset_all(sat, o, from);
+            if (o.d_flag && tc_arcs_.count(sat)) {           // an immediate reset closes a hold opened this epoch
+                ThreeCarrierArc& arc = tc_arcs_[sat];
+                if (arc.held) { arc.held = false; arc.skip_next = false; ++C.holds_overtaken; }
+            }
+            (void)n;
+        }
+        log->info("{}Three-carrier {} {}: {}/{}/{} step {:+.4f} m, centred {:+.4f}, scale {:.4f}, p {:.2e}, {}",
+                  ctx.epoch_prefix, edge, sat, o.sig[0], o.sig[1], o.sig[2], o.y, o.v, o.scale, o.p,
+                  o.warm ? "warm" : "cold");
+        noteConsumerSatEvent_(sat + "|" + o.sig[2], edge);
+    }
+}
+
+void RealTimeEngine::addThreeCarrierHoldExclusions_(const RtEpochContext& ctx, std::set<std::string>& excluded) {
+    if (ctx.tc_hold_rows.empty()) return;
+    const std::set<std::string>& pivots = state_manager_->getFrozenPivotSatellites();
+    for (const std::string& key : ctx.tc_hold_rows) {
+        if (pivots.count(key.substr(0, key.find('_')))) { ++tc_counters_.responses_pivot; continue; }
+        excluded.insert(key);
+    }
+}
+
+void RealTimeEngine::logThreeCarrierSummary(const char* tag) const {
+    if (config_.getCycleSlipConfig().three_carrier_m <= 0) return;   // silent unless armed (byte-identical)
+    const ThreeCarrierCounters& C = tc_counters_;
+    const auto& R = C.responses;
+    std::string by_sig;
+    for (const auto& [sig, n] : C.code_outlier_by_signal)
+        by_sig += (by_sig.empty() ? "" : ", ") + sig + " " + std::to_string(n);
+    log_manager_.getLogger("rt_engine")->info(
+        "[RT] Three-carrier slip test ({}, m {}, card L5T2): {} three-band satellite-epoch(s), {} step(s), {} "
+        "restart(s), {} not tested; {} test(s) ({} own variance, {} cross-section), {} flag(s); holds {}: spikes "
+        "{}, steps {}, unresolved {}, overtaken {}; resets: L1+L2+L5 now (D with MW) {}, after a held step or "
+        "unresolved {}, L5 after loss of lock on L1/L2 {}, L5 for loss of lock on L5 {}; ambiguities reset {}, none "
+        "live {}; held pivot rows kept {}; code outliers (MW mandate, phase kept) {}{}{}; largest |z| {:.1f} at {}",
+        tag, config_.getCycleSlipConfig().three_carrier_m, C.arcs_seen, C.steps, C.restarts, C.untested, C.tests,
+        C.tests_warm, C.tests_cold, C.flags, C.holds, C.spikes, C.steps_held, C.unresolved, C.holds_overtaken,
+        R[static_cast<std::size_t>(ThreeCarrierPattern::DAndL12)],
+        R[static_cast<std::size_t>(ThreeCarrierPattern::DOnly)],
+        R[static_cast<std::size_t>(ThreeCarrierPattern::L12Only)], C.lli5_refloats, C.bands_freed,
+        C.responses_no_arc, C.responses_pivot, C.code_outliers, by_sig.empty() ? "" : ": ", by_sig, C.max_abs_z,
+        C.max_abs_z_id.empty() ? std::string("none") : C.max_abs_z_id);
 }
 
 } // namespace GnssProcessor
