@@ -898,6 +898,14 @@ namespace GnssProcessor {
         /// statistic on clean data at a stated false-trip rate alpha (34.8: alpha = 1e-3 on day 144 of
         /// 2026, card GFI).  Read only with @ref gf_arc_jump.
         double gf_arc_jump_joint_bar{ 0.0 };
+        /// The hybrid form of the GF jump trigger (@c network.cycle_slip.gf_arc_jump_hybrid_m; card GFI2).
+        /// 0 (the default): off, byte-identical.  m > 0: every flag is decided by the joint statistic's
+        /// p-value at alpha 1e-3, each term in the line of sight's own variance (the mean square of its
+        /// last m unflagged values: Student t with m degrees of freedom) once it holds m values, and before
+        /// that in the station's same-epoch cross-section (leave-one-out median and MAD, Student t fitted on
+        /// the network's pool); the bar @ref gf_arc_jump_joint_bar, the floor and the multiplier are not
+        /// read.  In [0, 1000]; read only with @ref gf_arc_jump.
+        int gf_arc_jump_hybrid_m{ 0 };
 
         // --- IF-TD post-flag re-seed ------------------------------
         /**

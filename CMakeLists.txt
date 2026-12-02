@@ -998,6 +998,7 @@ add_executable(gnss_tests
     tests/network/test_network_gf_arc_jump.cpp
     tests/network/test_network_gf_arc_jump_witness.cpp
     tests/network/test_network_gf_arc_jump_joint.cpp
+    tests/network/test_network_gf_arc_jump_hybrid.cpp
     tests/network/test_network_postfit_slip.cpp
     tests/network/test_ring_fix_postfit_monitor.cpp
     tests/network/test_cross_section_test.cpp

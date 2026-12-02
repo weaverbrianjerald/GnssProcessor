@@ -5,7 +5,7 @@
 - **id:** GFI
 - **topic:** slip
 - **status:** open
-- **summary:** Pre-registered 2026-12-01. The arc-scoped geometry-free jump trigger (`network.cycle_slip.gf_arc_jump`) stays at 30 s: with it off, the simulator's (+4, +5) slip is caught by nothing and MBAR00UGA's 16.35 m step of day 147 is missed (card GFB, bars f2 and f4). Under a disturbed ionosphere it fires on the ionosphere: 43 flags per 1,000 link-epochs at five high-latitude stations on day 146, hours 1 and 2, most of them false (card GFB). Stage 1, an offline design by replay with no engine build and no engine run: candidates that account for the ionospheric residual from the data (the link's own prediction, the station's disturbance level at the epoch, the shape of a step, the agreement of the geometry-free, wide-lane and ionosphere-free combinations), each with no fixed floor and no chosen multiplier, graded against the simulator's slip ladder, a semi-synthetic set of slips planted in recorded phases and the real cases. Stage 2 (the build behind one key, off by default) waits for the managing session's word. Stage 1 read 2026-12-01: the joint test D (geometry-free step in the station's disturbance scale, wide lane and IF-TD in their own scales, one bar from alpha 1e-3) cuts the burst's false trips from 10.5 to 1.9 per 1,000 and detects every planted pair at 0.97 or more where the link has an ionosphere-free sample; on the IF-TD reference satellite (12 % of links) a (1,1) slip is not separable from the ionosphere at 30 s (0.16 against the present trigger's 0.23); bar b3 not met by the letter. Stage 2 (2026-12-01): built behind `network.cycle_slip.gf_arc_jump_joint_bar` (off); the old-base row stopped and void, the base moved by the clock-datum station's detector repair; the short checks for the turn on the new base registered (S1 to S5); the reference satellite stays a hole of its own. The turn on the new base (2026-12-01 night): S1 identity, S2 ladder, S3 burst rate (1.178 per 1,000) and S4 MBAR00UGA step all met; a bar learned inside the run in card PSF's form ratchets downward with this statistic (pool rule), and with every value pooled and a floor at 0 it does not equalize the days (factor 2.8 against 5.0).
+- **summary:** Pre-registered 2026-12-01. The arc-scoped geometry-free jump trigger (`network.cycle_slip.gf_arc_jump`) stays at 30 s: with it off, the simulator's (+4, +5) slip is caught by nothing and MBAR00UGA's 16.35 m step of day 147 is missed (card GFB, bars f2 and f4). Under a disturbed ionosphere it fires on the ionosphere: 43 flags per 1,000 link-epochs at five high-latitude stations on day 146, hours 1 and 2, most of them false (card GFB). Stage 1, an offline design by replay with no engine build and no engine run: candidates that account for the ionospheric residual from the data (the link's own prediction, the station's disturbance level at the epoch, the shape of a step, the agreement of the geometry-free, wide-lane and ionosphere-free combinations), each with no fixed floor and no chosen multiplier, graded against the simulator's slip ladder, a semi-synthetic set of slips planted in recorded phases and the real cases. Stage 2 (the build behind one key, off by default) waits for the managing session's word. Stage 1 read 2026-12-01: the joint test D (geometry-free step in the station's disturbance scale, wide lane and IF-TD in their own scales, one bar from alpha 1e-3) cuts the burst's false trips from 10.5 to 1.9 per 1,000 and detects every planted pair at 0.97 or more where the link has an ionosphere-free sample; on the IF-TD reference satellite (12 % of links) a (1,1) slip is not separable from the ionosphere at 30 s (0.16 against the present trigger's 0.23); bar b3 not met by the letter. Stage 2 (2026-12-01): built behind `network.cycle_slip.gf_arc_jump_joint_bar` (off); the old-base row stopped and void, the base moved by the clock-datum station's detector repair; the short checks for the turn on the new base registered (S1 to S5); the reference satellite stays a hole of its own. The turn on the new base (2026-12-01 night): S1 identity, S2 ladder, S3 burst rate (1.178 per 1,000) and S4 MBAR00UGA step all met; a bar learned inside the run in card PSF's form ratchets downward with this statistic (pool rule), and with every value pooled and a floor at 0 it does not equalize the days (factor 2.8 against 5.0). Continued in card [GFI2](GFI2-GF-CROSS-SECTION-TEST.md) (2026-12-01 night): stage 3, the test from the epoch's cross-section.
 - **dates in the text:** 2026-12-01
 - **knobs / posture:** none changed. A key for the build is named only in stage 2.
 - **code:** none in stage 1. Card on branch `qc/gf-iono-2026-12-01` from the tip of `qc/gf-burst-2026-12-01` (`b2bf658`), worktree `D:/GnssProcessorSupport/worktrees/gf_iono`.
@@ -422,6 +422,13 @@ notes).
 HLA3) and the eclipse model. Bar b5 is graded against `agu3_re26c0lx` as registered; the integration session measures
 the sum.
 
+**Added 2026-12-01 (night), the managing session's word on the author's ruling of 18:25.** This stage's form (the
+joint test with a bar taken as a quantile from the station's own past days) is parked for permanent stations with a
+history of their own and is possible paper material; its results at `98a2814` stay as they are. The author: "For the
+jumps, the learned from five past days method might be good to revisit for CORS sites in the future, maybe even part of
+a journal paper. For now, we need to be more flexible, so I approve your decisions." Stage 3 (below) replaces it for
+new stations and real time.
+
 ## 2026-12-01 (evening): the old base set aside; the short-check plan for the turn on the new base, registered before any run
 
 **What happened to stage 2's runs.** By the managing session's order (the author's "one item at a time"), every GFI
@@ -586,3 +593,8 @@ rules:
 The form of the bar is the managing session's decision. On these numbers, a learned bar in card PSF's form does not
 equalize the days, and it needs two changes to be usable: pool every tested value, and floor the bar at the decision
 point 0.
+
+## 2026-12-01 (night, later): continued in card GFI2
+
+Stage 3 (the test from the epoch's cross-section, by replay; not built) is in card
+[GFI2](GFI2-GF-CROSS-SECTION-TEST.md), opened at this card's 60 KB bar.

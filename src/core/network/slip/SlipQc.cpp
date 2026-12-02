@@ -3307,6 +3307,7 @@ void networkSlipQcConfigure(NetworkRun& run) {
     sp.gf_jump.min_count   = sq.gf_arc_jump_min_count;
     sp.gf_jump.witness_k   = sq.gf_arc_jump_witness_k;
     sp.gf_jump.joint_bar   = sq.gf_arc_jump_joint_bar;
+    sp.gf_jump.hybrid_m    = sq.gf_arc_jump_hybrid_m;
     slip_qc.hist.resize(stations.size());
 }
 

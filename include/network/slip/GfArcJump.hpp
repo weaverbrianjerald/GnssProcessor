@@ -89,6 +89,30 @@
  * day 144 of 2026).  The present trigger's floor and multiplier are not read.  Off (0,
  * the default) the trigger is the present one, byte-identical.
  *
+ * ## The hybrid form (network.cycle_slip.gf_arc_jump_hybrid_m, card GFI2)
+ *
+ * The same three residuals and the same statistic T, with every scale and its law stated, so the flag is
+ * a p-value at alpha = @ref GnssProcessor::kGfArcJumpHybridAlpha "kGfArcJumpHybridAlpha" and no bar is fitted
+ * to a day.  The geometry-free term is r, the wide-lane term the one-epoch MW step, the ionosphere-free term
+ * the IF-TD sample (dd - med).  Each term is scaled in one of two ways:
+ *   - warm (the line of sight holds m unflagged values of the term): its own variance, the mean square of
+ *     those m values (r over the slant factor M, the MW step, the IF-TD sample over the elevation map, then
+ *     times today's M or map), so the standardized term is Student t with m degrees of freedom; flagged
+ *     values never enter it;
+ *   - cold (fewer than m values; a new station from its second epoch): the station's other tested lines of
+ *     sight at this epoch, leave-one-out median and 1.4826 MAD times sqrt(1 + pi / (2n)) with at least
+ *     @ref GnssProcessor::kGfArcJumpHybridMinOthers "kGfArcJumpHybridMinOthers" others, and Student t whose
+ *     degrees of freedom and scale factor are fitted to the network's pool of these standardized values at
+ *     the epoch (network/qc/CrossSectionTest: nu from the 95 % point over the median).
+ * The p-value is the union bound over the @ref GnssProcessor::kGfArcJumpHybridNear "kGfArcJumpHybridNear"
+ * integer pairs nearest no slip: for pair n the event is a'u > z, u_i the standardized terms, a_i their
+ * weights in the direction of the pair (sum a_i^2 = 1), z = (T + d_n^2) / (2 d_n); its tail is the larger of
+ * Student t with Welch-Satterthwaite degrees of freedom and the single-big-jump sum of the terms' tails.
+ * A flag is p < alpha with T > 0 (the likelihood ratio's decision point: a slip explains the step better than no
+ * slip); a step that rejects no slip but fits no integer pair better is not a slip (counted, not flagged).  The cold
+ * fit needs every station's values, so the drain steps every station first
+ * and decides after.  Off (0, the default) the trigger is unchanged, byte-identical.
+ *
  * ## State and threading
  *
  * The knob snapshot is @c SlipQcParams::gf_jump, the per-arc state
@@ -163,6 +187,17 @@ inline constexpr std::size_t kGfArcJumpJointStaMinOthers = 4;
 inline constexpr std::size_t kGfArcJumpJointTrailEpochs = 10;
 /// Finite station scales the trailing median needs.
 inline constexpr std::size_t kGfArcJumpJointTrailMin = 3;
+/// The hybrid form's significance level per tested line of sight: the false-trip rate the managing session
+/// set for the GF trigger (card GFI, ruling 2: 1 per 1,000 link-epochs).
+inline constexpr double kGfArcJumpHybridAlpha = 1.0e-3;
+/// Integer pairs of the hybrid form's union bound: the pairs nearest no slip, which carry the bound (farther
+/// pairs add tails orders of magnitude smaller; card GFI2).
+inline constexpr std::size_t kGfArcJumpHybridNear = 24;
+/// Other tested lines of sight of the station a cold term needs: the smallest set whose MAD still tolerates
+/// one other slipped line of sight.
+inline constexpr std::size_t kGfArcJumpHybridMinOthers = 3;
+/// The two-sided tail probability of the cold fit's quantile point (the 95 % point over the median).
+inline constexpr double kGfArcJumpHybridFitP2 = 0.05;
 
 /// Knob snapshot of the trigger (network.cycle_slip.gf_arc_jump*), taken once per run.
 struct GfArcJumpParams {
@@ -178,6 +213,11 @@ struct GfArcJumpParams {
     /// test); > 0 the bar on the log-likelihood ratio T, which then decides every flag in place of
     /// floor_m and k.
     double joint_bar{0.0};
+    /// The hybrid form (gf_arc_jump_hybrid_m; file banner, "The hybrid form"): 0 off; m > 0 the values of a
+    /// line of sight's own variance, and every flag a p-value at kGfArcJumpHybridAlpha.
+    int    hybrid_m{0};
+    /// The joint form or the hybrid form is armed (both form the three residuals).
+    bool jointArmed() const { return joint_bar > 0.0 || hybrid_m > 0; }
 };
 
 /// Cross-epoch state of one (station, satellite) arc.
@@ -204,6 +244,12 @@ struct GfArcJumpArc {
     /// The joint form: the last @ref kGfArcJumpJointMwWindow MW values (m), oldest first.  Kept only
     /// while the joint form is armed; not in the station memory (a resumed arc starts it empty).
     std::deque<double> mw_joint;
+    /// The hybrid form: the last MW value (m) and its processed-epoch index, for the one-epoch MW step.
+    double    hyb_last_mw_m{0.0};
+    long long hyb_last_mw_epoch{-1};
+    /// The hybrid form: the last @ref GfArcJumpParams::hybrid_m unflagged values of each term, oldest first:
+    /// r over the slant factor, the MW step (m), the IF-TD sample over the elevation map.
+    std::deque<double> hyb_gf, hyb_mw, hyb_if;
 };
 
 /// What one call of @ref gfArcJumpStep decided.
@@ -231,6 +277,12 @@ struct GfArcJumpVerdict {
     double mw_y_m{std::numeric_limits<double>::quiet_NaN()};
     /// The joint form: the interquartile range over 1.349 of those MW values (m); NaN as @ref mw_y_m.
     double mw_s_m{std::numeric_limits<double>::quiet_NaN()};
+    /// The hybrid form: the one-epoch MW step (m); NaN without the previous epoch's MW or the form off.
+    double mw_step_m{std::numeric_limits<double>::quiet_NaN()};
+    /// The hybrid form: this epoch's term values for the own histories (r / M, the MW step, the IF-TD sample
+    /// over the elevation map); NaN where absent.  Set by the drain before the arc settles.
+    double hyb_val[3]{std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::quiet_NaN(),
+                      std::numeric_limits<double>::quiet_NaN()};
 };
 
 /**
@@ -302,6 +354,26 @@ double gfArcJumpMadScale(const std::vector<double>& v);
  */
 double gfArcJumpJointStat(const double y[3], const double s[3], int* best_n1 = nullptr,
                           int* best_n2 = nullptr);
+
+/**
+ * @brief The hybrid form's p-value of the joint statistic (file banner, "The hybrid form").
+ * @param y  The three residuals (geometry-free, wide lane, ionosphere-free; m); a non-finite value drops its term.
+ * @param s  Their scales (m); a non-finite or non-positive scale drops the term.
+ * @param nu Their Student-t degrees of freedom (at least 1).
+ * @param t_out If not null, receives T (NaN with no term).
+ * @return The union-bound p-value over the kGfArcJumpHybridNear nearest integer pairs, in [0, 1]; NaN with no term.
+ */
+double gfArcJumpHybridPValue(const double y[3], const double s[3], const double nu[3], double* t_out = nullptr);
+
+/**
+ * @brief Leave-one-out centre and scale of one value against the others of a cross-section.
+ * @param x    The values (non-finite ones skipped).
+ * @param k    The index of the value tested.
+ * @param med  Receives the median of the others.
+ * @param s    Receives 1.4826 times their MAD times sqrt(1 + pi / (2n)), n the others' count.
+ * @return The count of others; @p med and @p s are NaN below kGfArcJumpHybridMinOthers.
+ */
+std::size_t gfArcJumpLooCentreScale(const std::vector<double>& x, std::size_t k, double& med, double& s);
 
 /**
  * @brief The first half of @ref gfArcJumpStep: continuity, the step, the per-arc evidence and the
@@ -377,6 +449,13 @@ struct GfArcJumpCounters {
     long long joint_both{0};         ///< ...of those, flagged by the joint form too.
     long long joint_only{0};         ///< Joint flags the present bar would not have raised.
     double    joint_max_t{0.0};      ///< Largest T over the joint tests (0 before any).
+    long long hybrid_terms_warm{0};  ///< The hybrid form: terms scaled by the line of sight's own variance.
+    long long hybrid_terms_cold{0};  ///< The hybrid form: terms scaled by the station's same-epoch cross-section.
+    long long hybrid_terms_none{0};  ///< The hybrid form: terms absent (no value, or neither scale formed).
+    long long hybrid_fits{0};        ///< The hybrid form: cold-term fits on the network's pool (term-epochs).
+    long long hybrid_rejects_no_pair{0}; ///< The hybrid form: steps with p below alpha that no integer pair fits better than no slip (T <= 0): not flagged.
+    long long hybrid_fits_cold_nu{0};///< ...of those, with nu fixed (fewer than kCrossSectionNuMin values).
+    double    hybrid_nu_sum{0.0};    ///< Sum of the fitted nu over @ref hybrid_fits (their mean at the run end).
     std::string joint_max_t_id;      ///< "<station>|<satellite>@<tow>|el=<deg>" of it.
     long long bands_freed{0};      ///< Ambiguities freed.
     long long bands_coincident{0}; ///< Ambiguities already freed this epoch that took the cause bit.
