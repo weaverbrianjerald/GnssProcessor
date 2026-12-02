@@ -272,6 +272,7 @@ add_library(gnss_core STATIC
     src/core/realtime/InnovationScreen.cpp
     src/core/realtime/UnrecordedSatGate.cpp
     src/core/realtime/CodeBiasGap.cpp
+    src/core/realtime/ThirdSignal.cpp
     src/core/realtime/RealTimeEngineCodeBiasGap.cpp
     src/core/realtime/RealTimeEngineScreen.cpp
     src/core/realtime/RealTimeEngineArObserve.cpp
@@ -805,6 +806,7 @@ add_executable(gnss_tests
     tests/test_ar_float_widelane.cpp
     tests/test_ar_wl_branch.cpp
     tests/test_fixing_gate_forms.cpp
+    tests/test_third_signal.cpp
     tests/test_pair_conditions.cpp
     tests/test_innovation_identification.cpp
     tests/test_ar_wl_branch_reasons.cpp

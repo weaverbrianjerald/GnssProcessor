@@ -1683,6 +1683,9 @@ std::vector<AmbiguityResolver::ExtraCandidate> AmbiguityResolver::evaluateExtraW
 
 std::string AmbiguityResolver::extraSignalsRunEndLine() const {
     const ExtraSignalCounters& c = extra_counters_;
+    if (!extraSignalsActive())
+        return fmt::format("Third signals as float: {} pair-epochs decided on their primary pair, {} extra signals "
+                           "left float (third_signal_float)", c.float_pairs, c.float_signals);
     return fmt::format("Extra signals: {} extra-wide lanes evaluated, {} admitted, {} fixed, "
                        "{} held pairs released by an extra-wide lane",
                        c.evaluated, c.admitted, c.fixed, c.releases_caused);
@@ -2307,7 +2310,10 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         // signal.  They stay out of the N_1 search and ride on whatever fix the primary
         // pair earns.
         std::vector<ExtraCandidate> extras;
-        if (!sp.extras.empty()) {
+        if (!sp.extras.empty() && !extraSignalsActive()) {   // third_signal_float: the extras stay float
+            ++extra_counters_.float_pairs;
+            extra_counters_.float_signals += static_cast<long long>(sp.extras.size());
+        } else if (!sp.extras.empty()) {
             std::vector<ExtraCandidate> to_evaluate;
             for (const int xi : sp.extras)
                 to_evaluate.push_back({ infos[xi].pair_idx, infos[xi].signal, infos[xi].wavelength });
@@ -2918,7 +2924,7 @@ void AmbiguityResolver::groupSatellitePairs_(const std::vector<DdPair>& pairs,
     // signals off the table is empty and the rule is the one from before the key: a
     // pair is processed only when it has exactly two signals.
     const std::map<std::string, std::string> no_primary_bands;
-    const auto& primary_bands = extraSignalsActive() ? config_.primary_bands : no_primary_bands;
+    const auto& primary_bands = primarySplitActive() ? config_.primary_bands : no_primary_bands;
     ep.groups.clear();
     ep.groups.reserve(by_key.size());
     for (auto& [key, signals] : by_key) {

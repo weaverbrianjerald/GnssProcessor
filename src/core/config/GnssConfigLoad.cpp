@@ -681,6 +681,12 @@ namespace GnssProcessor {
         // closed-loop harness, set here by a standalone consumer.
         ssr_drop_unrecorded_phase_bias_ = jval<bool>(json,
             "processing.ssr_drop_unrecorded_phase_bias", "ssr_drop_unrecorded_phase_bias", false);
+        ssr_drop_unrecorded_third_signal_ = jval<bool>(json,
+            "processing.ssr_drop_unrecorded_third_signal", "ssr_drop_unrecorded_third_signal", false);
+        if (ssr_drop_unrecorded_third_signal_)
+            log->info("SSR third-signal rule ON: a satellite's signal outside its constellation's primary bands "
+                      "(estimation.ambiguity_resolution.primary_bands) without a phase-bias record has its band's code "
+                      "and phase rows removed for the epoch; the satellite keeps its primary two bands");
         if (ssr_drop_unrecorded_phase_bias_)
             log->info("SSR unrecorded-satellite rule ON with phase biases: a satellite the stream "
                       "holds no clock record for, or no phase-bias record for one of the phase "
@@ -2224,6 +2230,11 @@ namespace GnssProcessor {
         loadArFixingGateForms_(json, log_manager);
         ar_extra_signals_ = jval<bool>(json, "estimation.ambiguity_resolution.extra_signals",
                                        "ar_extra_signals", false);
+        ar_third_signal_float_ = jval<bool>(json, "estimation.ambiguity_resolution.third_signal_float",
+                                            "ar_third_signal_float", false);
+        if (ar_third_signal_float_)
+            log->info("AR: a satellite pair with signals beyond its two primary bands is decided on its primary pair, "
+                      "the other signals left float (third_signal_float)");
         if (ar_extra_signals_ && !ar_wl_from_float_) {
             log->warn("AR: estimation.ambiguity_resolution.extra_signals needs wl_from_float "
                       "(wl_from_float off); the key is inert and a satellite pair needs "

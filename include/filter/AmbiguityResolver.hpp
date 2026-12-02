@@ -409,6 +409,17 @@ struct AmbiguityResolverConfig {
      */
     bool   extra_signals{ false };
     /**
+     * @brief A satellite pair with signals beyond its two primary bands is processed on its primary pair, its
+     *        other signals left float (@c estimation.ambiguity_resolution.third_signal_float).
+     *
+     * Without it (and without @ref extra_signals) a pair is processed only when it has exactly two signals, so in
+     * triple-frequency mode every GPS pair whose satellites both carry L5 is skipped.  With it the split of
+     * @ref primary_bands applies, the wide lane and the narrow lane are decided on the primary pair as today, and the
+     * extra signals are neither evaluated nor fixed (they stay float rows).  @ref extra_signals, when on, keeps its
+     * own meaning.  Off (default): byte-identical.
+     */
+    bool   third_signal_float{ false };
+    /**
      * @brief Per constellation, the two RINEX band digits of the primary signals.
      *
      * Key: constellation name as @c systemName spells it ("GPS", "Galileo", "BeiDou").
@@ -739,6 +750,8 @@ struct ExtraSignalCounters {
     long long admitted{ 0 };          ///< Of those, admitted.
     long long fixed{ 0 };             ///< Extra signals given an integer by an accepted fix.
     long long releases_caused{ 0 };   ///< Held pairs contradicted by a held extra-wide lane (counted per pair-epoch).
+    long long float_pairs{ 0 };       ///< Pair-epochs processed on their primary pair with float extra signals (third_signal_float).
+    long long float_signals{ 0 };     ///< Extra signals left float in those pair-epochs.
 };
 
 // ---------------------------------------------------------------------------
@@ -1061,6 +1074,10 @@ public:
      * @return @c extra_signals together with @c wl_from_float, which the extra-wide lanes need.
      */
     bool extraSignalsActive() const { return config_.extra_signals && config_.wl_from_float; }
+
+    /// True when a pair is split on @ref AmbiguityResolverConfig::primary_bands: with the extra signals, or with
+    /// their float form (@ref AmbiguityResolverConfig::third_signal_float).
+    bool primarySplitActive() const { return extraSignalsActive() || config_.third_signal_float; }
 
     /**
      * @brief True when the wide-lane decision is in force.

@@ -796,6 +796,14 @@ namespace GnssProcessor {
         ///         (default) keeps such satellites (byte-identical).
         bool ssrDropUnrecordedPhaseBias() const { return ssr_drop_unrecorded_phase_bias_; }
 
+        /// @brief A satellite whose third-carrier signal (outside its constellation's primary bands, the resolver's
+        ///        @c primary_bands) has no phase-bias record keeps its primary two bands: the third band's code and
+        ///        phase rows are removed for the epoch instead of the satellite being left out
+        ///        (@c processing.ssr_drop_unrecorded_third_signal).  Runs before the unrecorded-satellite rule, which
+        ///        then sees only the primary bands; the bias test is the apply site's (as that rule's).
+        /// @return True when armed; false (default) keeps such signals (byte-identical).
+        bool ssrDropUnrecordedThirdSignal() const { return ssr_drop_unrecorded_third_signal_; }
+
         /// @brief Translate the float ambiguity by @c −Δ on every change in the
         ///        applied SSR phase bias, declared or not, rather than only on a
         ///        declared one (@c processing.ssr_phase_bias_step_translate,
@@ -10343,6 +10351,17 @@ namespace GnssProcessor {
         bool getArExtraSignals() const { return ar_extra_signals_; }
 
         /**
+         * @brief A satellite pair with signals beyond its two primary bands is decided on its primary pair, the other
+         *        signals left float (@c estimation.ambiguity_resolution.third_signal_float).
+         *
+         * Without it, in triple-frequency mode, a GPS pair whose satellites both carry L5 is skipped by the resolver.
+         * Off (default): byte-identical.  See AmbiguityResolverConfig::third_signal_float.
+         *
+         * @return true when such pairs are decided on their primary pair.
+         */
+        bool getArThirdSignalFloat() const { return ar_third_signal_float_; }
+
+        /**
          * @brief The two primary bands per constellation
          *        (@c estimation.ambiguity_resolution.primary_bands).
          *
@@ -10733,6 +10752,7 @@ namespace GnssProcessor {
         double ssr_bias_stale_hold_factor_{ 2.0 };        ///< Apply-gate drop limit = factor × ssr_bias_max_age_s_ (A5): the last bias is held over sub-limit staleness gaps, so no artificial model step or burst of resets occurs; 1.0 = drop exactly at max age.  Only meaningful when enable_ssr_bias_max_age_.
         bool   ssr_phase_bias_disc_carry_{ false };       ///< Carry the float ambiguity across a declared phase-bias step (amb − Δ, value-only) instead of resetting it; off = the existing reset path (byte-identical).  Set directly (processing.ssr_phase_bias_disc_carry) or derived from network.closed_loop.pb_disc_carry.
         bool   ssr_drop_unrecorded_{ false };             ///< Leave out of the solution every satellite the stream holds no clock record for ; off = such a satellite keeps the a priori clock (byte-identical).  Set directly (processing.ssr_drop_unrecorded) or derived from network.closed_loop.drop_unrecorded.
+        bool   ssr_drop_unrecorded_third_signal_{ false };  ///< A third-carrier signal without its phase-bias record is removed for the epoch, not its satellite (processing.ssr_drop_unrecorded_third_signal); off = byte-identical.
         bool   ssr_drop_unrecorded_phase_bias_{ false };  ///< Also leave out every satellite without a phase-bias record for a phase signal the receiver uses (processing.ssr_drop_unrecorded_phase_bias, derived from network.closed_loop.drop_unrecorded_phase_bias); off = byte-identical.
         bool   ssr_level_step_inflate_{ false };      ///< Raise the variance along a stepped satellite's phase-blind ionosphere-ambiguity direction by its declared code-level step (C and B record lvl=). OFF = byte-identical.  Set directly (processing.ssr_level_step_inflate) or derived from network.closed_loop.level_step_inflate.
         double ssr_level_step_inflate_k_{ 1.0 };      ///< The inflation's standard deviation over the declared code step.
@@ -11299,6 +11319,7 @@ namespace GnssProcessor {
         bool   ar_log_search_spectrum_{ false };   ///< Log only: the SEARCHSPECTRUM line per narrow-lane search.
         std::map<std::string, double> ar_nl_sigma_scale_by_receiver_class_; ///< Receiver class word to narrow-lane error scale.
         std::map<std::string, double> ar_wl_sigma_scale_by_receiver_class_; ///< Receiver class word to wide-lane error scale.
+        bool   ar_third_signal_float_{ false };   ///< Decide a pair with a third signal on its primary pair, the third left float. Default off (byte-identical).
         bool   ar_extra_signals_{ false };   ///< Fix the signals of a satellite pair beyond its two primary signals; false unless wl_from_float is on too. Default off (byte-identical).
         std::map<std::string, std::string> ar_primary_bands_{ defaultArPrimaryBands() }; ///< Per constellation, the two RINEX band digits of the primary signals; read only with extra_signals.
         bool   ar_wl_branch_check_{ false }; ///< The wide-lane integer is decided by the code and the iono-free phase; false unless wl_from_float and nl_iono_free_row are on too. Default off (byte-identical).

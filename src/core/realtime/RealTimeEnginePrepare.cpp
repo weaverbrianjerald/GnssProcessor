@@ -17,6 +17,7 @@
 #include "math/TimeUtils.hpp"
 #include "math/WlsEstimator.hpp"
 #include "products/SsrCorrectionStore.hpp"   // getOrbitClock, getPhaseBias (the unrecorded-satellite rule)
+#include "realtime/ThirdSignal.hpp"
 #include <fmt/format.h>
 #include <algorithm>
 #include <cmath>
@@ -90,6 +91,28 @@ void RealTimeEngine::dropBroadcastGrade(RtEpochContext& ctx) {
  * lastEpochWithoutCorrectedSolution() tells the closed-loop harnesses to mark the epoch.
  */
 void RealTimeEngine::dropUnrecorded(RtEpochContext& ctx) {
+    // The third-signal rule first: a third carrier without its phase-bias record leaves its satellite on the
+    // primary two bands, so the satellite rule below never leaves a satellite out for it.
+    if (config_.ssrDropUnrecordedThirdSignal()) {
+        const SsrCorrectionStore& tstore = ssrStore();
+        const bool   tgate = config_.enableSsrBiasMaxAge();
+        const double tmax  = config_.getSsrBiasMaxAge() * config_.getSsrBiasStaleHoldFactor();
+        const auto&  primary = config_.getArPrimaryBands();
+        for (auto& obs : ctx.modeled_obs) {
+            std::set<char> lacking;
+            for (const auto& kv : obs.modeled) {
+                const std::string& code = kv.first;
+                if (obsTypeOf(code) != ObsType::Phase || isIonoFreePairLabel(code)) continue;
+                if (!isThirdSignal(code, systemName(obs.system), primary)) continue;
+                const bool has = tgate ? tstore.getPhaseBias(obs.satellite, code, obs.time, tmax).has_value()
+                                       : tstore.getPhaseBias(obs.satellite, code).has_value();
+                if (!has) lacking.insert(code[1]);
+            }
+            if (lacking.empty()) continue;
+            ++third_signal_sat_epochs_;
+            for (const char band : lacking) third_signal_removed_ += eraseBandObservables(obs, band);
+        }
+    }
     const bool phase_rule = config_.ssrDropUnrecordedPhaseBias();
     if (!config_.ssrDropUnrecorded() && !phase_rule) return;
     auto log = log_manager_.getLogger("rt_engine");

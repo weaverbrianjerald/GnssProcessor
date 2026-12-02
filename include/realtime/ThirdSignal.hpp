@@ -1,0 +1,48 @@
+#pragma once
+
+/**
+ * @file ThirdSignal.hpp
+ * @brief A satellite's signals outside its constellation's primary pair of bands (a third carrier such as GPS L5),
+ *        and their removal from a modelled observation when they cannot be corrected.
+ *
+ * Plain functions on a @ref PppObservation, so the rule that a third carrier degrades a satellite to its primary two
+ * bands (instead of dropping the satellite) is testable without an engine.  Used by
+ * @c RealTimeEngine::dropUnrecorded under @c processing.ssr_drop_unrecorded_third_signal (default off).
+ */
+
+#include "common/PppObservation.hpp"
+
+#include <map>
+#include <set>
+#include <string>
+
+namespace GnssProcessor {
+
+/**
+ * @brief Whether a signal lies outside the primary bands of its constellation.
+ *
+ * The band is the signal's second character (the RINEX band digit: "L5Q" is band 5).  A constellation without an
+ * entry, or an entry that is not two digits, has no third signal: every signal counts as primary.
+ *
+ * @param signal         RINEX-3 observable code ("C5Q", "L5X", ...).
+ * @param system_name    Constellation name as @c systemName spells it ("GPS").
+ * @param primary_bands  Constellation name to its two primary band digits (the resolver's @c primary_bands).
+ * @return True when the signal's band digit is neither primary digit of its constellation.
+ */
+bool isThirdSignal(const std::string& signal, const std::string& system_name,
+                   const std::map<std::string, std::string>& primary_bands);
+
+/**
+ * @brief Remove every code and phase observable of one band from a modelled observation.
+ *
+ * Erases the band's entries from @c observed, @c modeled, @c variances, @c zenith_variances and @c lli_flags (the
+ * containers the measurement model reads), and leaves @c raw_observed untouched (the slip detectors keep seeing the
+ * carrier).  Iono-free pair labels are not touched.
+ *
+ * @param obs   The modelled observation.
+ * @param band  The RINEX band digit ('5').
+ * @return The number of observables removed from @c observed.
+ */
+int eraseBandObservables(PppObservation& obs, char band);
+
+} // namespace GnssProcessor

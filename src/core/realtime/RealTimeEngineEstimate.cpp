@@ -498,6 +498,12 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
     if (ambiguity_resolver_->pairConditionsActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   ambiguity_resolver_->pairConditionsRunEndLine());
+    if (config_.getArThirdSignalFloat() && !config_.getArExtraSignals())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, ambiguity_resolver_->extraSignalsRunEndLine());
+    if (config_.ssrDropUnrecordedThirdSignal())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info(
+            "[{}] Third-signal rule: {} observables removed for a missing phase-bias record, on {} satellite-epochs "
+            "(processing.ssr_drop_unrecorded_third_signal)", tag, third_signal_removed_, third_signal_sat_epochs_);
 }
 
 /**
