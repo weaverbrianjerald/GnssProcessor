@@ -5,14 +5,14 @@
 - **id:** L5T
 - **topic:** slip
 - **status:** open
-- **summary:** A measurement for the next roadmap step, GPS L1/L2/L5 single channel, from the RINEX files only (no engine). A: three-band coverage of the 55 network stations and the 17 held-out receivers on 2026 days 143 to 147. B: the phase combination free of geometry and of first-order ionosphere, IF(L1,L2) minus IF(L1,L5): the L5 satellite phase bias variation by block, and its epoch difference as a slip test in the author's form. 2026-12-02: L5 is in every file (21 satellites, 63.8 % of the network's GPS link-epochs three-band, every receiver; days flat). Block IIF's L5 phase bias varies 30 to 228 mm over a day and up to about 100 mm in an hour, fastest with the shadow; Block IIIA is flat within the estimator's floor. The cross-section form fits Student t with 1.3 degrees of freedom and catches (1,0,0) at 0.10: it does not carry the test. The hybrid of card GFI2 with m = 4 (derived) catches (0,1,0), (0,0,1) and (4,5,0) at 0.99 to 1.00 and (1,0,0) at 0.86 to 0.88, holds alpha on spikes, and keeps its rate through the day-146 burst (1.78 against the jump trigger's 43 per 1,000 at the five high-latitude stations); (1,1,1) is invisible to D.
-- **dates in the text:** 2026-12-02 (pre-registration and results)
+- **summary:** A measurement for the next roadmap step, GPS L1/L2/L5 single channel, from the RINEX files only (no engine). A: three-band coverage of the 55 network stations and the 17 held-out receivers on 2026 days 143 to 147. B: the phase combination free of geometry and of first-order ionosphere, IF(L1,L2) minus IF(L1,L5): the L5 satellite phase bias variation by block, and its epoch difference as a slip test in the author's form. 2026-12-02: L5 is in every file (21 satellites, 63.8 % of the network's GPS link-epochs three-band, every receiver; days flat). Block IIF's L5 phase bias varies 30 to 228 mm over a day and up to about 100 mm in an hour, fastest with the shadow; Block IIIA is flat within the estimator's floor. The unstandardized cross-section fits Student t with 1.3 degrees of freedom and catches (1,0,0) at 0.10; standardized by 1/sin(el), by the epoch's own elevation fit or by the thermal noise from the signal strengths it reaches 1.37 to 1.53 and d80 300 to 800 mm, with spikes 2.2 to 2.5 per 1,000 (correction and addendum 1, 2026-12-02 later). The hybrid of card GFI2 with m = 4 (derived) catches (0,1,0), (0,0,1) and (4,5,0) at 0.99 to 1.00 and (1,0,0) at 0.86 to 0.88, holds alpha on spikes, and keeps its rate through the day-146 burst (1.78 against the jump trigger's 43 per 1,000 at the five high-latitude stations); (1,1,1) is invisible to D. Its cold part (1.2 % of steps) keeps a gross-error test: (4,5,0) at 0.99 to 1.00, single L2 or L5 cycles at 0.54 to 0.86, (1,0,0) not. Addendum 2: the IIF bias change grows as a rate (variance slope about 2 to 1 h), bends over by 3 h, and is 2 to 5 times larger in the shadow hour; equivalent random-walk q 1e-8 (5 min) to 6e-7 m^2/s (1 h, shadow) as L5 phase.
+- **dates in the text:** 2026-12-02 (pre-registration, results, correction and addenda 1 and 2)
 - **knobs / posture:** none. No engine code, no run of the engine.
 - **code:** none in the engine. Branch `qc/l5-three-carrier-2026-12-02` (from `int/2026-12-01` at `9b33eac`), worktree `D:/GnssProcessorSupport/worktrees/l5_three`. Scripts: `D:/GnssProcessorSupport/gates/l5_three/`.
 - **run dirs:** none. Read: the RINEX files `C:/GnssProcessor/data/2026-14{3..7}/obs/`, the CODE SP3 of each day, `data/static/atx/igs20.atx`; station lists of `D:/GnssProcessorSupport/runs_gps/_rap_usd_n14{3..7}_6/arm.json` and the held-out receivers of `_rap_agu3_pppGps0_*`.
 - **source:** the managing session's order of 2026-12-02 07:40 (`local_b007c645`): the author chose L1/L2/L5 single channel before all channels on L1/L2. The network side is card GL5. The author's words on the slip test: "We never found a better phase-only combination as replacement. The main problem is ionospheric contamination."
 
-**Outcome.** L5 is recorded by every network and held-out receiver on 21 satellites (63.8 % of GPS link-epochs three-band; the JAVAD receivers lack G13's L5). The combination IF(L1,L2) - IF(L1,L5) shows Block IIF's L5 phase bias moving up to about 100 mm in an hour, fastest with the shadow, and Block IIIA flat. As a slip test its epoch difference is free of the ionosphere: in the author's cross-section form its tails are too heavy to catch small slips; with each link's own variance over 4 values (m derived) it catches every single-carrier slip, holds alpha on spikes and does not react to the day-146 burst. Equal slips on the three carriers stay invisible to it; the L1/L2 jump trigger covers them.
+**Outcome.** L5 is recorded by every network and held-out receiver on 21 satellites (63.8 % of GPS link-epochs three-band; the JAVAD receivers lack G13's L5). The combination IF(L1,L2) - IF(L1,L5) shows Block IIF's L5 phase bias moving up to about 100 mm in an hour, fastest with the shadow, and Block IIIA flat; the IIF change grows as a rate to an hour, not as a random walk. As a slip test its epoch difference is free of the ionosphere: in the author's cross-section form, unstandardized or standardized by elevation or signal strength, its tails stay too heavy to catch small slips; with each link's own variance over 4 values (m derived) it catches every single-carrier slip, holds alpha on spikes and does not react to the day-146 burst. Equal slips on the three carriers stay invisible to it; the L1/L2 jump trigger covers them.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -163,3 +163,113 @@ the geometry-free L1/L2 step carries (1,1,1), which D cannot see, and loses it w
   measurement's resolution, not a decision.
 - m = 4 is derived (above); the spike and step split uses the same test on the two-epoch change, with no threshold of
   its own.
+
+## 2026-12-02 (later): correction, the standardized cross-section, the cold part, and the bias change against lag
+
+### Correction to B2
+
+The text above says the author's form "does not carry the test". That was not shown. The form includes a
+standardization that carries the known variance differences between links; the run above pooled the raw steps of links
+at different elevations, and its 1.33 degrees of freedom are that mixture. What was shown is that the UNSTANDARDIZED
+cross-section does not carry the test (the managing session's objection, 08:30). The standardized forms follow.
+
+### Addendum 1. The standardized cross-section (`a1_std.py`, `out_a1/a1_all.csv`, `a1_<doy>_notes.txt`)
+
+Each link's step y is divided by g before the station's leave-one-out median and MAD; the rest of the test is
+unchanged (Student t fitted on the network's pool at the epoch, alpha 1e-3). Standardizations:
+- `el`: g = 1 / sin(el), the armed phase model (`StochasticModel`: variance proportional to sin(el)^(-2 power),
+  `filter.phase_elevation_power` 1).
+- `elfit`: g = (1 / sin(el))^b, b the epoch's own least-squares slope of log|v| on log(1 / sin el) over the network's
+  pool (v the step minus its station's raw leave-one-out median); no past-day fit. b has a median of 0.92 to 0.94 per
+  day, with 5 to 95 % from 0.64 to 1.25.
+- `snr`: g = sqrt(sigma_D(t)^2 + sigma_D(t-1)^2), with sigma_D^2 = sum of a_k^2 lambda_k^2 / 10^(S_k / 10) over the three
+  carriers' RINEX signal strengths: the thermal carrier noise up to the receiver class's loop constant, which the
+  cross-section's robust scale carries. Every tested step has the three signal strengths.
+
+The same 0.80 million steps per day are tested by every form. Ranges over days 143 to 147:
+
+| form | nu | flags per 1,000 | spikes per 1,000 | d80 | (1,0,0) | (0,1,0) | (0,0,1) | (1,1,1) | (4,5,0) |
+|---|---|---|---|---|---|---|---|---|---|
+| raw, all | 1.33 to 1.35 | 2.46 to 2.62 | 2.31 to 2.43 | 335 to 355 mm | 0.10 to 0.11 | 0.84 to 0.86 | 0.78 to 0.80 | 0.00 | 1.00 |
+| el, all | 1.51 to 1.53 | 2.46 to 2.57 | 2.31 to 2.45 | 316 to 335 mm | 0.16 to 0.17 | 0.85 to 0.87 | 0.80 to 0.82 | 0.00 | 1.00 |
+| elfit, all | 1.51 to 1.53 | 2.46 to 2.55 | 2.32 to 2.43 | 299 to 316 mm | 0.16 to 0.17 | 0.86 to 0.88 | 0.81 to 0.83 | 0.00 | 1.00 |
+| snr, all | 1.35 to 1.37 | 2.32 to 2.48 | 2.22 to 2.37 | 473 to 501 mm | 0.19 | 0.73 to 0.75 | 0.69 to 0.71 | 0.00 | 0.97 |
+| raw, high latitude | 1.33 to 1.35 | 1.78 to 2.19 | 1.72 to 2.16 | 376 to 473 mm | 0.05 to 0.07 | 0.72 to 0.81 | 0.63 to 0.73 | 0.00 | 1.00 |
+| el, high latitude | 1.51 to 1.53 | 1.81 to 2.08 | 1.76 to 1.99 | 376 to 447 mm | 0.09 to 0.12 | 0.74 to 0.81 | 0.67 to 0.75 | 0.00 | 0.99 to 1.00 |
+| elfit, high latitude | 1.51 to 1.53 | 1.65 to 2.11 | 1.59 to 2.08 | 376 to 447 mm | 0.09 to 0.12 | 0.75 to 0.82 | 0.68 to 0.76 | 0.00 | 0.99 to 1.00 |
+| snr, high latitude | 1.35 to 1.37 | 1.77 to 2.39 | 1.74 to 2.32 | 562 to 668 mm | 0.11 to 0.14 | 0.64 to 0.69 | 0.59 to 0.64 | 0.00 | 0.95 to 0.97 |
+
+Day-146 burst, 00:00 to 02:00, all links / five high-latitude stations: raw 3.06 / 2.75 per 1,000 (d80 355 / 531 mm);
+el 2.33 / 2.75 (335 / 501 mm); elfit 2.50 / 1.94 (316 / 501 mm); snr 2.37 / 3.72 (531 / 794 mm).
+
+- Standardizing by elevation lifts the fitted degrees of freedom from 1.33 to 1.52 and shortens d80 by 5 to 11 %;
+  (1,0,0) goes from 0.10 to 0.16. Standardizing by the signal strengths does less (1.37) and lengthens d80, because
+  the signal strength of the semi-codeless L2W enters with D's largest coefficient (-1.55).
+- No standardized form brings the spikes to alpha: 2.2 to 2.5 per 1,000 over the network against 0.95 to 1.02 for the
+  hybrid. The variance a link carries beyond its elevation and its signal strengths (multipath, the link's own
+  tracking) differs between the links of one station at one epoch. A known function of elevation or of signal
+  strength does not carry it; the link's own recent values do (B2, the hybrid).
+
+**The hybrid's cold part** (m = 4). 1.2 % of the tested steps fall before the link holds 4 values (2.9 to 3.0 % in the
+day-146 burst window); they are arcs' first steps, mostly rising satellites at low elevation. Detection on those steps
+by the fallback, days 143 to 147, all links / five high-latitude stations:
+
+| fallback | (1,0,0) | (0,1,0) | (0,0,1) | (4,5,0) |
+|---|---|---|---|---|
+| raw cross-section | 0.10 to 0.11 / 0.05 to 0.07 | 0.85 to 0.86 / 0.73 to 0.83 | 0.79 to 0.80 / 0.66 to 0.76 | 1.00 / 1.00 |
+| el | 0.07 to 0.09 / 0.02 to 0.05 | 0.64 to 0.67 / 0.47 to 0.53 | 0.57 to 0.61 / 0.39 to 0.46 | 0.99 / 0.97 to 0.99 |
+| elfit | 0.07 to 0.09 / 0.02 to 0.04 | 0.66 to 0.69 / 0.48 to 0.55 | 0.58 to 0.62 / 0.40 to 0.45 | 0.99 / 0.97 to 0.99 |
+| snr | 0.06 to 0.08 / 0.02 to 0.03 | 0.41 to 0.45 / 0.33 to 0.41 | 0.37 to 0.40 / 0.27 to 0.34 | 0.83 to 0.86 / 0.84 to 0.86 |
+
+In the day-146 burst: raw 0.09, 0.82, 0.76, 1.00 (all links) and 0.01, 0.61, 0.54, 0.99 (high latitude). A cold start
+keeps a gross-error test for D: a slip of a metre or more ((4,5,0)) is caught at 0.99 to 1.00 by the raw fallback, and a
+single L2 or L5 cycle at 0.54 to 0.86. A single L1 cycle (54 mm) is not caught before the link has 4 values. The
+standardized fallbacks catch less on these steps: they rightly scale down a low-elevation step against higher links,
+and the fixed step then stands out less.
+
+### Addendum 2. The L5 satellite phase bias change against lag (`a2_lag.py`, `out_a2/a2_table.csv`, `a2_summary.txt`)
+
+Series: B1's `cmed` (the network median of the hybrid-unflagged steps, cumulated), days 143 to 147 pooled. Statistic:
+the mean square of b(t + lag) - b(t) (a random walk gives q times lag). Shadow: pairs starting in the Earth's shadow or
+the 30 minutes after its exit; out: neither end in that window. The floor is Block IIIA (all its satellites and epochs,
+flat in B1), subtracted as a variance; it includes G13's thinner network and any real IIIA motion, so the IIF excess
+is a lower bound.
+
+RMS change in D (mm):
+
+| | 30 s | 5 min | 15 min | 30 min | 1 h | 3 h |
+|---|---|---|---|---|---|---|
+| floor, Block IIIA | 1.30 | 2.72 | 4.17 | 5.63 | 7.76 | 13.39 |
+| G08 out / shadow | 1.04 / 1.50 | 3.81 / 7.60 | 10.10 / 20.70 | 19.52 / 38.34 | 37.36 / 58.84 | 92.12 / 75.15 |
+| G03 out / shadow | 1.12 / 1.63 | 3.50 / 6.63 | 8.60 / 17.48 | 16.28 / 31.32 | 30.95 / 43.48 | 74.29 / 58.15 |
+| G27 out / shadow | 1.05 / 1.45 | 3.41 / 6.42 | 8.29 / 17.33 | 15.57 / 32.44 | 29.33 / 50.88 | 77.84 / 51.03 |
+| G10 out / shadow | 0.97 / 1.40 | 3.26 / 6.08 | 8.16 / 16.20 | 15.36 / 29.98 | 29.18 / 43.88 | 66.78 / 55.89 |
+| G06, G09 | 1.04, 1.06 | 3.00, 3.02 | 6.67, 6.93 | 12.07, 12.71 | 22.10, 23.58 | 47.17, 47.85 |
+| G25, G26, G32 | 1.19, 1.08, 1.06 | 3.05, 2.80, 2.80 | 6.35, 6.00, 5.83 | 11.13, 10.71, 10.37 | 20.04, 19.85, 18.96 | 40.21, 45.03, 41.40 |
+| G24, G30 | 1.18, 1.01 | 2.59, 2.22 | 4.20, 3.49 | 6.39, 5.00 | 10.37, 7.63 | 22.83, 14.64 |
+
+Equivalent random-walk q, (IIF - floor) / lag, as L5 phase (m^2/s; in D units multiply by 1.2606^2 = 1.589):
+
+| | 5 min | 15 min | 30 min | 1 h | 3 h |
+|---|---|---|---|---|---|
+| G08 out / shadow | 1.5e-8 / 1.1e-7 | 5.9e-8 / 2.9e-7 | 1.2e-7 / 5.0e-7 | 2.3e-7 / 6.0e-7 | 4.8e-7 / 3.2e-7 |
+| G03 out / shadow | 1.0e-8 / 7.7e-8 | 4.0e-8 / 2.0e-7 | 8.2e-8 / 3.3e-7 | 1.6e-7 / 3.2e-7 | 3.1e-7 / 1.9e-7 |
+| G27 out / shadow | 9.0e-9 / 7.1e-8 | 3.6e-8 / 2.0e-7 | 7.4e-8 / 3.6e-7 | 1.4e-7 / 4.4e-7 | 3.4e-7 / 1.4e-7 |
+| G10 out / shadow | 6.8e-9 / 6.2e-8 | 3.4e-8 / 1.7e-7 | 7.1e-8 / 3.0e-7 | 1.4e-7 / 3.3e-7 | 2.5e-7 / 1.7e-7 |
+| G06, G09 | 3.3e-9, 3.6e-9 | 1.9e-8, 2.1e-8 | 4.0e-8, 4.5e-8 | 7.5e-8, 8.7e-8 | 1.2e-7, 1.2e-7 |
+| G25, G26, G32 | 4.1e-9, 8.9e-10, 9.4e-10 | 1.6e-8, 1.3e-8, 1.2e-8 | 3.2e-8, 2.9e-8, 2.7e-8 | 6.0e-8, 5.8e-8, 5.2e-8 | 8.4e-8, 1.1e-7, 8.9e-8 |
+| G24, G30 | 0, 0 | 1.9e-10, 0 | 3.2e-9, 0 | 8.3e-9, 0 | 2.0e-8, 2.0e-9 |
+
+At 30 s no IIF satellite rises above the floor, except in the shadow (q 6e-9 to 2.1e-8 as L5 phase).
+
+- **Out of the shadow the change grows faster than a random walk.** The local log-log slope of the excess variance is
+  2.1 to 3.4 from 5 to 15 min (the 5 min excess is small), 2.0 to 2.2 to 30 min and 1.9 to 2.0 to 1 h on every IIF
+  satellite: a rate, a smooth variation, so the equivalent q grows with the lag (15 to 65 times from 5 min to 1 h). By
+  3 h the slope falls to 1.3 to 1.8: the variation bends over on the scale of the orbit (periodic).
+- **In the shadow window** the slope is 1.6 to 2.0 to 30 min, then 1.0 to 1.3 to 1 h and 0.5 to -0.04 to 3 h: a
+  bounded excursion over the shadow hour. Its equivalent q peaks at 30 min to 1 h (3.0e-7 to 6.0e-7 as L5 phase), 2 to
+  5 times the same satellite's out-of-shadow value.
+- G24 and G30 (beta 72 to 74 deg) stay near the floor to 30 min.
+- A single random-walk q therefore cannot follow the IIF L5 bias at every lag: a q matched at 1 h is 15 to 65 times the q
+  matched at 5 min, and the shadow hour needs 2 to 5 times more than the same satellite out of it. The choice of process is card
+  GL5's.
