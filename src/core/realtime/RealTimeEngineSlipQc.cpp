@@ -45,6 +45,7 @@ void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
     // The three-carrier test (card L5T2): its test stage before any reset, so the default loop below can read a
     // code outlier; its response after the loop.  Empty and untouched with estimation.cycle_slip.three_carrier_m off.
     const bool tc_armed = config_.getCycleSlipConfig().three_carrier_m > 0;
+    const bool tc_waveoff = tc_armed && config_.getCycleSlipConfig().three_carrier_code_outlier;
     std::map<std::string, ThreeCarrierLinkEpoch> tc_link;
     std::set<std::string> tc_mw_sats;
     if (tc_armed) threeCarrierTest_(ctx, tc_link);
@@ -278,11 +279,11 @@ void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
                     continue;  // mandate's own signal adjudicated clean: keep the phase
             }
         }
-        // Three-carrier code outlier (card L5T2): an MW mandate on a three-band satellite whose phase test ran and
-        // stayed quiet, with no loss of lock: MW carries code, so the phase is kept.
+        // Three-carrier code outlier (card L5T2), under its own switch (default off): an MW mandate on a three-band
+        // satellite whose phase test ran and stayed quiet, with no loss of lock, keeps its phase.
         if (tc_armed && !is_lli) {
             const auto tit = tc_link.find(sat);
-            if (tit != tc_link.end() && tit->second.tested && !tit->second.d_flag && !tit->second.step_resolved
+            if (tc_waveoff && tit != tc_link.end() && tit->second.tested && !tit->second.d_flag && !tit->second.step_resolved
                 && !tit->second.lli12 && !tit->second.lli5) {
                 ++tc_counters_.code_outliers;
                 ++tc_counters_.code_outlier_by_signal[sr.sig1 + "_" + sr.sig2];

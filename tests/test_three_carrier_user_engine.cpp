@@ -46,6 +46,9 @@ struct ThreeCarrierUserTestAccess {
         excluded.clear();
         e.addThreeCarrierHoldExclusions_(ctx, excluded);
     }
+    static void setPivot(RealTimeEngine& e, const std::string& sat) {
+        e.state_manager_->setFrozenPivotSatellites({sat});
+    }
     static const ThreeCarrierCounters& counters(const RealTimeEngine& e) { return e.tc_counters_; }
 };
 
@@ -187,6 +190,19 @@ TEST_F(ThreeCarrierUserEngineTest, AHeldSatelliteWithNoNextEpochIsUnresolvedAndR
     epoch("G14", 0, 0, 1);
     epoch("G14", 0, 0, 0, 0.0, /*drop_target=*/true);
     EXPECT_EQ(counters().unresolved, 1);
+    for (int b = 0; b < 3; ++b) EXPECT_TRUE(wasReset("G14", b)) << b;
+}
+
+TEST_F(ThreeCarrierUserEngineTest, AHeldPivotKeepsItsRowsAndIsCounted) {
+    // A BSSD pivot's rows stand in every single difference, so a held pivot's rows are kept in the update and
+    // counted; the step still resets the three carriers at the next epoch.
+    warm();
+    ThreeCarrierUserTestAccess::setPivot(*engine, "G14");
+    epoch("G14", 0, 0, 1);
+    EXPECT_EQ(counters().holds, 1);
+    EXPECT_TRUE(excluded.empty());
+    EXPECT_EQ(counters().responses_pivot, 3);
+    epoch();
     for (int b = 0; b < 3; ++b) EXPECT_TRUE(wasReset("G14", b)) << b;
 }
 

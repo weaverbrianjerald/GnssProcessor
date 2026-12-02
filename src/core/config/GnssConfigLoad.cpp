@@ -1494,10 +1494,19 @@ namespace GnssProcessor {
         if (cycle_slip_.three_carrier_m < 0 || cycle_slip_.three_carrier_m > 1000)
             throw std::runtime_error("estimation.cycle_slip.three_carrier_m must be in [0, 1000] "
                                      "(0: the user's three-carrier test off).");
+        cycle_slip_.three_carrier_code_outlier =
+            jval<bool>(json, "estimation.cycle_slip.three_carrier_code_outlier",
+                       "cycle_slip_three_carrier_code_outlier", false);
+        if (cycle_slip_.three_carrier_code_outlier && cycle_slip_.three_carrier_m <= 0) {
+            log->warn("estimation.cycle_slip.three_carrier_code_outlier is INERT without "
+                      "estimation.cycle_slip.three_carrier_m; set to false.");
+            cycle_slip_.three_carrier_code_outlier = false;
+        }
         if (cycle_slip_.three_carrier_m > 0)
             log->warn("User three-carrier slip test ARMED, m {} (card L5T2): GPS satellites with phase on bands 1, 2 "
-                      "and 5; code outliers keep their phase, a lone flag is held one epoch, a step resets L1, L2 "
-                      "and L5.  SOLVE-AFFECTING.", cycle_slip_.three_carrier_m);
+                      "and 5; a lone flag is held one epoch, a step resets L1, L2 and L5; code-outlier wave-off {}.  "
+                      "SOLVE-AFFECTING.", cycle_slip_.three_carrier_m,
+                      cycle_slip_.three_carrier_code_outlier ? "ON" : "off");
         // Gap-spanning GF bridge cap (s); 0 disables.  Negative values are
         // clamped to 0 with a warning (a negative coherence bound is
         // meaningless).  See CycleSlipConfig doc.

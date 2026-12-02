@@ -5376,11 +5376,18 @@ namespace GnssProcessor {
         /// src/core/realtime/RealTimeEngineSlipQc.cpp).  0 (the default): off, byte-identical.  m > 0: on GPS
         /// satellites with phase on bands 1, 2 and 5, the epoch step of IF(L1,L2) - IF(L1,L5) is tested at alpha
         /// 1e-3 against the receiver's other three-band satellites, in the satellite's own variance over its last m
-        /// unflagged values and before that in the receiver's cross-section; an MW mandate no phase test confirms
-        /// is a code outlier (no phase reset); a lone D flag holds the satellite's phase rows one epoch and the next
+        /// unflagged values and before that in the receiver's cross-section; a lone D flag holds the satellite's
+        /// phase rows one epoch and the next
         /// epoch decides (a spike resets nothing, a step or no next epoch resets L1, L2 and L5: the user has no
         /// ionosphere-free L1/L2 detector to clear the pair); loss of lock on L1 or L2 resets L5 too.  In [0, 1000].
         int three_carrier_m = 0;
+        /// The user's three-carrier code-outlier wave-off (@c estimation.cycle_slip.three_carrier_code_outlier;
+        /// card L5T2), default off: an MW mandate on a three-band satellite whose phase test ran and stayed quiet
+        /// skips its phase reset.  Off, the part of the test that adds detection (D, the hold, the step) is
+        /// measured alone; the wave-off removes the only user detector of L1/L2 slips with a small D ((1,0,0)
+        /// 54 mm, (7,1,0) 2 mm), which IF-TD covers at the network and nothing covers at the user.  Read only with
+        /// @ref three_carrier_m.
+        bool three_carrier_code_outlier = false;
         /// Gap-spanning GF bridge (effective only with @c turbo_edit): when a GF
         /// arc's chain breaks for at most this many seconds (per-signal dropout or
         /// full receiver gap), the pre-gap GF level is stashed, and the across-gap
