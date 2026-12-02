@@ -272,6 +272,9 @@ struct EpochEvents {
         int         ep_we_refloat_sats = -1;     ///< Whole-satellite refloats settled this epoch; < 0 when not assessed.
         double      ep_we_clk_move_max = -1.0;   ///< Max |final - primary| clock move (m); < 0 when not assessed.
         std::string ep_we_clk_move_sat;          ///< The satellite of that maximum.
+        /// (station, satellite) whose code rows the post-fit code test left out this epoch
+        /// (network.raim_postfit_code); the gross line-of-sight screen's emit edge marks their onset here.
+        std::vector<std::pair<int, std::string>> we_code_los;
     };
     /// The carry install's churn, differenced from the driver's run totals.
     struct Install {

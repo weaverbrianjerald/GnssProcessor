@@ -7293,6 +7293,19 @@ namespace GnssProcessor {
             jval<bool>(json, "network.raim_within_epoch", "network_raim_within_epoch", false);
         network_raim_postfit_slip_ =
             jval<bool>(json, "network.raim_postfit_slip", "network_raim_postfit_slip", false);
+        network_raim_postfit_code_ =
+            jval<bool>(json, "network.raim_postfit_code", "network_raim_postfit_code", false);
+        if (network_raim_postfit_code_ && !network_raim_within_epoch_) {
+            log->warn("Network (post-fit code test): network.raim_postfit_code is INERT without "
+                      "network.raim_within_epoch (its re-solve is the tier's); set to false.");
+            network_raim_postfit_code_ = false;
+        }
+        if (network_raim_postfit_code_)
+            log->warn("Network (post-fit code test): ARMED: in the within-epoch tier, a line of sight whose code rows "
+                      "stand out of the same epoch's code rows (each signal standardized in its elevation band; "
+                      "Student's t at {:g} per row with the degrees of freedom from the pooled cross-section) has its "
+                      "code rows left out and the epoch re-solved, worst first, within the tier's re-solve budget; the "
+                      "gross line-of-sight screen's emit edge marks its satellite at that epoch.", 0.5e-4);
         if (network_raim_postfit_slip_ && !network_raim_within_epoch_) {
             log->warn("Network (post-fit slip flag): network.raim_postfit_slip is INERT without "
                       "network.raim_within_epoch (its re-solve is the tier's); set to false.");

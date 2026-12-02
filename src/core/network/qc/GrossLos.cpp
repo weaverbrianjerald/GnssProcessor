@@ -252,6 +252,7 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
     const std::vector<StationAssembly>& asm_res = ep.assembly.asm_res;
     const std::vector<int>& est_index_of = ep.assembly.est_index_of;
     double now_s = ep.clock.pl_now_s;
+    const std::vector<std::pair<int, std::string>>& we_code_los = ep.events.solve.we_code_los;
     EpochEvents::Gross& gross_ev = events.gross;   // written
     // ---- End of the bindings ----
     if (phase == GrossLosPhase::Decide && !ctx.knobs.gl_emit_exclude) return;   // the driver's gate
@@ -907,7 +908,11 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
                 (void)d;
                 ++contrib[sat];
                 const GrossLosState* sit = net::getLos(los_rows, si, sat, &net::LosState::gross_los);
-                const bool out = sta_down_here || (sit != nullptr && sit->gross);
+                // A line of sight whose code rows the within-epoch code test left out this epoch has left the
+                // contributor set at this epoch (network.raim_postfit_code): its onset is marked here.
+                const bool we_out = std::find(we_code_los.begin(), we_code_los.end(), std::make_pair(si, sat))
+                                    != we_code_los.end();
+                const bool out = sta_down_here || (sit != nullptr && sit->gross) || we_out;
                 if (out)
                     ++excluded[sat];
                 if (edges && networkGrossLosEmitOnset(

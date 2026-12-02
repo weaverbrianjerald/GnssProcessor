@@ -495,3 +495,19 @@ epochs and hands its verdicts (link, bands, epoch) to the next estimation epoch'
 and scale kept at 1 s; the trigger's floor re-read at 1 s, where the ionosphere moves the GF by millimetres per step;
 memory and time for 30 times the raw rows on those stations only. The real-time engine already receives 1 Hz streams
 (RTCM). No download was made.
+
+## 2026-12-02: the owner's table, the open cell (from card PSF2)
+
+Card PSF2's E2 second round confines the post-fit flag to float links: on a held link a single epoch's step cannot
+tell a slip from noise (the ladder's slip 12.5 mm against false releases up to 11.9 mm; the integer-pair footprints
+are dense near zero; a step-and-stay reading separates neither). The consequence for the trigger-off posture of the
+owner's table:
+
+| case | trigger on (reference) | trigger off at 30 s, with the float-only flag |
+|---|---|---|
+| a (+4, +5) slip on a float link | the trigger at its epoch | the post-fit flag at its epoch |
+| a (+4, +5) slip on a held link | the trigger at its epoch (ladder: 0 wrong) | **open: no same-epoch detector.** 6 wrong held link-epochs on the ladder; E1's single-epoch tier sees only the first epoch (the held IF residual 32.5 mm, then decaying under 22 mm against a 3.3 mm MAD), its level tier about 16 epochs later |
+
+The candidate for the open cell is card GFI's hybrid (the joint form of the geometry-free and post-fit evidence with
+the same-epoch ionosphere reference), or the raw geometry-free jump read in cycles of the pair. Until one is built and
+measured, switching the trigger off at 30 s leaves this case uncovered.

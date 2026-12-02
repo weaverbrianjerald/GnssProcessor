@@ -67,6 +67,9 @@ struct WithinEpochCulprits {
     /// Station to the satellites whose ring-fix hold rows the re-solve withholds too: the post-fit slip flag's
     /// dispatched links (network.raim_postfit_slip), released from their hold in the same epoch.
     std::map<int, std::set<std::string>> hold_release;
+    /// Station to the satellites whose code rows the re-solve leaves out (their phase stays): the post-fit code test's
+    /// culprits (network.raim_postfit_code).
+    std::map<int, std::set<std::string>> code_los;
 
     /**
      * @brief The number of (station, satellite) arcs in @ref arcs.
@@ -111,6 +114,7 @@ struct WithinEpochCulprits {
         arcs.clear();
         stations.clear();
         hold_release.clear();
+        code_los.clear();
     }
 };
 
