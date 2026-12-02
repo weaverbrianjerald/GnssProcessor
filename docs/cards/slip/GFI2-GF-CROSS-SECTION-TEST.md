@@ -5,14 +5,14 @@
 - **id:** GFI2
 - **topic:** slip
 - **status:** open
-- **summary:** Continuation of card [GFI](GFI-GF-IONO-RESIDUAL.md) at the 60 KB bar. Stage 3, by replay (no engine code, no ticket, no new run): the joint test of card GFI with every location, scale and tail parameter taken from the epoch's cross-section (the author's ruling of 2026-12-01: new stations and real time, nothing learned from past days; a statistical, robust method). Form F2 (the station's other links, Student t fitted on the network's pool at the epoch) holds alpha 1e-3 on every quiet day and in the day-146 burst but flags 7 of the 9 ladder slips and detects (1,1) at 0.12 in the burst: not built. The variance the cross-section lacks is each link's own current variance; the hybrid H_m (the link's own last m squares, F2 before) restores detection and robustness, with high-latitude false trips 2 to 5 times alpha. Not built; the next form waits for the managing session.
-- **dates in the text:** 2026-12-01 (night)
-- **knobs / posture:** none changed. The existing key `network.cycle_slip.gf_arc_jump_joint_bar` (card GFI) is untouched.
-- **code:** none. Branch `qc/gf-iono-2026-12-01`, worktree `D:/GnssProcessorSupport/worktrees/gf_iono`.
-- **run dirs:** no new run. Read: `D:/GnssProcessorSupport/runs_gps/_rap_usd_n14{3..7}_6`, `_rap_usd_s_6`, `_rap_usd_lad_s_6`; `D:/GnssProcessorSupport/runs_nom/_rap_net305_n145_6`. Scripts and outputs: `D:/GnssProcessorSupport/gates/gf_iono/` (`s16_*`, `s17_*`).
+- **summary:** Continuation of card [GFI](GFI-GF-IONO-RESIDUAL.md) at the 60 KB bar. Stage 3, by replay (no engine code, no ticket, no new run): the joint test of card GFI with every location, scale and tail parameter taken from the epoch's cross-section (the author's ruling of 2026-12-01: new stations and real time, nothing learned from past days; a statistical, robust method). Form F2 (the station's other links, Student t fitted on the network's pool at the epoch) holds alpha 1e-3 on every quiet day and in the day-146 burst but flags 7 of the 9 ladder slips and detects (1,1) at 0.12 in the burst: not built. The variance the cross-section lacks is each link's own current variance; the hybrid H_m (the link's own last m squares, F2 before) restores detection and robustness, with high-latitude false trips 2 to 5 times alpha. 2026-12-02: the hybrid built behind `network.cycle_slip.gf_arc_jump_hybrid_m` (default off), m = 4 derived (the smallest m flagging the nine ladder slips and detecting (1,1) at power 0.8), a flag only where a slip explains the step better than no slip (T > 0); the network's slant-ionosphere change as an activity term does not reach the stated rate. Short checks S1 to S4 met on engine gfi1202j: identity, the ladder 9 of 9 with the audit equal to the control, the day-146 burst 1.44 per 1,000 [0.80, 2.58] against the present trigger's 444 flags at the five stations, MBAR00UGA's step flagged with the ionosphere-free term. The reference satellite without an IF-TD sample stays weak ((1,1) 0.07 to 0.41).
+- **dates in the text:** 2026-12-01 (night); 2026-12-02 (the build, the derivation of m, the short checks)
+- **knobs / posture:** none armed. New key `network.cycle_slip.gf_arc_jump_hybrid_m` (default 0, ledger UNVALIDATED); `network.cycle_slip.gf_arc_jump_joint_bar` (card GFI) untouched.
+- **code:** 2026-12-02: `69c32d5`, `9d25e55`, `ea1cdfb` on branch `qc/gf-iono-2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/gf_iono`), engine `gnss_processor_gfi1202j.exe` (sha256[:16] 22dd0f621ae25fab).
+- **run dirs:** no new run. Read: `D:/GnssProcessorSupport/runs_gps/_rap_usd_n14{3..7}_6`, `_rap_usd_s_6`, `_rap_usd_lad_s_6`; `D:/GnssProcessorSupport/runs_nom/_rap_net305_n145_6`. Scripts and outputs: `D:/GnssProcessorSupport/gates/gf_iono/` (`s16_*`, `s17_*`, `s18_*` to `s21_*`, `grade_hyb.*`). 2026-12-02: `D:/GnssProcessorSupport/runs_gps/_rap_gfi5_*` (short checks; `_rap_gfi3_*` and `_rap_gfi4_*` are the void and superseded engines' runs).
 - **source:** the managing session's order of 2026-12-01 (`local_b007c645`), from the author's words of 18:10: "The jump trigger needs to be suitable for new stations and for real-time, so we don't get to learn from previous historical days, or decades. For the network, why not peek at the other station's ionosphere to decide if the current slant iono link is disturbed? For the user why not look at the behavior of other satellites?"
 
-**Outcome.** The epoch's cross-section alone cannot carry the test. Seven to nine links of one station at one epoch are a mixture of links with different current variances, so the fitted Student t has about 2 degrees of freedom (on the clean simulator too). The test then holds alpha but needs a step of 44 to 62 scales: it flags 7 of the 9 ladder slips and (1,1) at 0.12 in the burst. Scaling each link by its own last ten values gives t(10) tails and restores detection (0.96 to 0.99) and robustness to two slips and station-wide breaks. At the five high-latitude stations it runs 2 to 5 times alpha. Nothing built.
+**Outcome.** The epoch's cross-section alone cannot carry the test. Seven to nine links of one station at one epoch are a mixture of links with different current variances, so the fitted Student t has about 2 degrees of freedom (on the clean simulator too). The test then holds alpha but needs a step of 44 to 62 scales: it flags 7 of the 9 ladder slips and (1,1) at 0.12 in the burst. Scaling each link by its own last ten values gives t(10) tails and restores detection (0.96 to 0.99) and robustness to two slips and station-wide breaks. Built 2026-12-02 with m = 4 derived and a flag only at T > 0; every replayed false-trip rate is then at or below alpha and the short checks are met.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -159,3 +159,114 @@ particular.
 cross-section by a quantile ratio is the rehost-frame session's post-fit link test (`gates/gf_burst/e12/cs_replay7.py`:
 nu from q99 over q50, the critical value `t(nu; 1 - alpha/2) / t(nu; 0.75)`). It holds the stated rate here as well
 (F2). If either card is built, the two share one owner for that routine.
+
+## 2026-12-02: the hybrid form built (default off), m derived, short checks S1 to S4
+
+**The managing session's ruling** (`local_b007c645`, after reading stage 3): the hybrid is accepted. A line of sight's
+own variance over its last m values with a Student t of m degrees of freedom is a statistical estimator, not a window
+standing in for a distribution: the variance is the sample variance of the link's own recent values in the same run,
+the degrees of freedom are the number of values it rests on, no earlier day is needed, and F2 covers the arc's first m
+epochs, so a new station is tested from its second epoch. m is derived, not chosen: the smallest m that flags the nine
+ladder slips and detects the planted (1,1) at the stated power.
+
+**The build.** Key `network.cycle_slip.gf_arc_jump_hybrid_m` (int, default 0: off and identical; ledger UNVALIDATED),
+on `qc/gf-iono-2026-12-01` after the merge of `int/2026-12-01` at `b99541c` (`68bb59d`): commits `69c32d5` (the form),
+`9d25e55` (the IF-TD sample reaches the trigger under the hybrid key alone; engine `gfi1202h` ran without it, its short
+checks void) and `ea1cdfb` (the decision point T > 0, below). Code: `include/network/slip/GfArcJump.hpp` (banner section
+"The hybrid form", constants with their reasons, the arcs' own histories, counters), `src/core/network/slip/GfArcJump.cpp`
+(`gfArcJumpHybridPValue`, `gfArcJumpLooCentreScale`, the drain in three steps: step every station, fit the cold terms on
+the network's pool, decide and answer in station order), the cold fit through `network/qc/CrossSectionTest` and
+`math/StudentT` (one owner with card PSF's post-fit monitor, no second copy). Engine `gnss_processor_gfi1202j.exe`
+(sha256 22dd0f621ae25fab). Unit suites: GfArcJump*, CrossSectionTail, StudentT, RingFix*, PostFitSlip, ConfigMemberDump,
+ConfigAskedVsInEffect* 232 passed, 25 skipped, 0 failed on `9d25e55`; GfArcJump*, CrossSectionTail, StudentT, PostFitSlip
+56 passed on `ea1cdfb`, with the new suite GfArcJumpHybrid (8 cases).
+
+### 1. The decision point T > 0
+
+The first engine with the IF term (`gfi1202i`, m 4) met S1 to S4 by their letter, but 92 % of its flags had T <= 0:
+steps that reject no slip at alpha but that no integer pair explains better (631 of 687 on the 6 h simulator ladder run,
+165 of 207 in the day-146 burst window, 251 of 273 on day 147; at MBAR00UGA G05, 21 refloats in 15 minutes). Each was a
+refloat, and on the simulator they took the wrong decisions from 8 to 33 (run-end truth audit, wrong held link-epochs
+6,774 against the control's 1,184, which are the injected links' audit artifact). A slip is now declared only where the
+likelihood ratio favours a slip (T > 0, its decision point, the same zero floor found for the learned bar in card GFI's
+S5) and no slip is rejected at alpha; a step that fits no integer pair better than no slip is counted
+(`hybrid_rejects_no_pair`), not flagged. The replay of the derivation repeated under this rule (`s21_m.py`) gives the
+table below; the first derivation without it (`s18_m.py`, `s18_table.txt`) is kept as the record that led to it.
+
+### 2. m, derived (`s21_m.py`, `s21_table.txt`)
+
+Replay as the engine decides: flagged values stay out of the own history (two passes), F2 before m values, alpha 1e-3,
+flag at p < alpha with T > 0. Planted pairs on 2,000 high-latitude links with an IF sample (1,000 reference links), day
+144 and the day-146 burst. The analytic column is the critical distance at power 0.8 over the (1,1) pair's distance at
+the burst's median scales (below 1: detected at power 0.8).
+
+| m | ladder | (1,1) IF links, 144 / burst | (1,1) analytic | (2,2) IF, burst | (4,5) IF, burst | (1,1) reference, 144 / burst | HL IF false trips 144 / burst | every station 144 / burst | clean simulator |
+|---|---|---|---|---|---|---|---|---|---|
+| 3 | 8 (S01000SIM G11 missed) | 0.59 / 0.45 | 1.42 | 0.77 | 0.63 | 0.25 / 0.02 | 0.35 / 0.65 | 0.06 / 0.06 | 0.07 |
+| **4** | **9** | **0.88 / 0.81** | **0.86** | 0.96 | 0.92 | 0.41 / 0.07 | 0.27 / 1.05 | 0.06 / 0.15 | 0.10 |
+| 5 | 9 | 0.93 / 0.93 | 0.66 | 0.99 | 0.97 | 0.48 / 0.11 | 0.12 / 0.52 | 0.05 / 0.09 | 0.13 |
+| 6 | 9 | 0.97 / 0.96 | 0.56 | 1.00 | 0.99 | 0.53 / 0.16 | 0.16 / 0.52 | 0.04 / 0.15 | 0.13 |
+| 8 | 9 | 0.99 / 0.98 | 0.46 | 1.00 | 0.99 | 0.57 / 0.23 | 0.00 / 0.92 | 0.03 / 0.24 | 0.13 |
+| 10 | 9 | 0.99 / 0.99 | 0.41 | 1.00 | 0.99 | 0.58 / 0.27 | 0.08 / 0.92 | 0.06 / 0.30 | 0.14 |
+
+False trips per 1,000. Critical distance at power 0.8 for (1,1), in scales: 27.8 (m 3), 16.1 (4), 11.9 (5), 9.9 (6),
+8.0 (8), 7.1 (10), against the pair's 17 to 20 scales (burst median scales GF 19 to 22 mm, MW 138 to 154 mm, IF 5.5 to
+6.3 mm). **m = 4 is the smallest m that meets both conditions**; m 3 misses a ladder slip and detects (1,1) at 0.45 to
+0.59. The margin at m 4 is narrow ((1,1) 0.81 in the burst); m 5 would detect it at 0.93. Under the decision point
+every false-trip rate in the table is at or below alpha, on the quiet day, in the burst and on the clean simulator.
+Without it (`s18_table.txt`) the same m ran 1.7 to 2.1 per 1,000 at the five high-latitude stations and 1.75 on the
+simulator, and the rate at those stations grew with m (4.7 to 8.9 at m 20): the T <= 0 excursions were the excess.
+
+### 3. The three forms side by side
+
+| | armed fixed-floor trigger (0.04 m, multiplier 6) | parked bar from past days (joint test, 34.8) | hybrid, m 4 |
+|---|---|---|---|
+| needs | nothing | the station's own past days | the run itself; F2 from a station's second epoch |
+| false trips, five high-latitude stations, day-146 burst | about 10 per 1,000 (stage 1: 10.5); 444 flags in the window against the parked bar's 61 | 0.785 per 1,000 | 1.05 per 1,000 (replay); engine below |
+| false trips, same stations, quiet days | not measured on this population | 0.445 to 2.216 | 0.27 (day 144, replay) |
+| ladder | 9 of 9 | 9 of 9 | 9 of 9 |
+| planted (1,1), burst, IF links / reference links | 0.11 / 0.23 | 0.97 / 0.16 | 0.81 / 0.07 |
+| planted (4,5), burst, IF links | 0.96 | 0.99 | 0.92 |
+| clean simulator, per 1,000 | | 0.02 (6 flags) | 0.10 |
+
+The reference links without an ionosphere-free sample stay the weak spot of every form: (1,1) at 0.07 to 0.41 under
+the hybrid at m 4 (0.21 to 0.60 at m 10). Whether the remaining high-latitude flags are real small slips or heavier
+tails cannot be told without truth.
+
+### 4. Fixed by hand, each with its reason
+
+- alpha 1e-3: the managing session's ruling 2 of stage 2, the one stated false-trip level (1 per 1,000 link-epochs).
+- the 24 integer pairs nearest no slip in the union bound: 96 pairs flag 45 against 46 of 20,000 background
+  link-epochs and detect (1,1) at 0.933 against 0.939 (day 144, m 4, before the decision point; `s20_knear.py`): the
+  farther pairs do not carry the bound.
+- at least 3 other lines of sight for a cold term: the smallest set whose MAD still tolerates one other slipped line of
+  sight.
+- the tail fit's quantile point, the 95 % point over the median: the shared routine's fit point (CrossSectionTest);
+  the 99 % point gives rates within 0.6 per 1,000 and the same ladder (stage 3).
+- the decision point T > 0 is not a chosen number: it is where the likelihood ratio favours a slip.
+
+### 5. The network's slant-ionosphere change as the activity term (replay, `s19_iono.py`, `s19_out_m10.txt`)
+
+The author's suggestion: the station's other lines of sight's one-epoch change of the network's slant ionosphere
+(`network_ionosphere.csv`, `iono_total_m`, over the slant factor) as the activity at the epoch, against the same
+activity over the link's own history window, scaling the GF term's own variance. At m 10, single pass, before the
+decision point, inflation only: high-latitude IF links 2.83 to 2.52 (day 144), 4.71 to 4.19 (burst), 3.67 to 3.39 (day
+146 quiet) per 1,000, the ladder and the detection unchanged. Scaling both ways deflates the quiet hours (13 to 21 per
+1,000). It does not bring those stations to the stated rate; the decision point does (section 2). Not the next form.
+
+### 6. Short checks on engine gfi1202j, m 4 (one run per ticket, priority 3)
+
+Arms are copies of the control runs' own files (`_rap_usd_*`) with the key and the run paths changed
+(`make_arms_hyb5.py`); grader `grade_hyb.py`, `grade_hyb.txt`, identity `s1h5_*.txt`. Every run exit 0, every epoch
+emitted.
+
+| # | check | result |
+|---|---|---|
+| S1 | identity, key off, against `int1201m` on the same files: 2 h simulator, 2 h day 145 | **met**: RESULT IDENTICAL as a whole on both pairs (40 of 40 products and traces) |
+| S2 | ladder, 6 h simulator, slip-aware grader (`grade_gfi_lib.ladder`, against the injected integers) | **met**: 9 of 9 slips flagged at the present trigger's epoch, 0 wrong held link-epochs after them; the run-end audit equals the control's (wrong decisions 8 against 8; its 1,184 "wrong" are the injected links' artifact). 44 flags in the run against the present trigger's 23; the weakest slip S01000SIM G11 (1,1), no IF sample, p 9.0e-4 |
+| S3 | day-146 burst, hours 1 and 2 | **met**: 11 flags in 7,642 high-latitude link-epochs with an IF sample = 1.44 per 1,000 [0.80, 2.58], its interval reaching the stated 1; 0 of 1,100 on the reference links. At the five stations 24 flags against the present trigger's 444; over the network 42 against 512 |
+| S4 | day 147, MBAR00UGA G13 at 267660, 2.5 h | **met**: flagged with the ionosphere-free term (pair (30,-30), p 5.8e-19), beside MW and IF-TD; MBAR00UGA's only flags are G13 at the step and the next epoch |
+
+Run-end lines (steps with p below alpha that no integer pair fits better than no slip, not flagged): ladder 44 flags
+and 437 such steps; day 146 42 and 115; day 147 21 and 155. Cold terms are 1.4 to 2.8 % of the terms (mean fitted nu
+2.2 to 2.6, never on a small pool). The row at integration waits for the managing session's word.
