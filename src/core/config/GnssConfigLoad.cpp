@@ -681,6 +681,11 @@ namespace GnssProcessor {
         // closed-loop harness, set here by a standalone consumer.
         ssr_drop_unrecorded_phase_bias_ = jval<bool>(json,
             "processing.ssr_drop_unrecorded_phase_bias", "ssr_drop_unrecorded_phase_bias", false);
+        ssr_unsettled_phase_out_ = jval<bool>(json,
+            "processing.ssr_unsettled_phase_out", "ssr_unsettled_phase_out", false);
+        if (ssr_unsettled_phase_out_)
+            log->info("SSR unsettled-phase rule ON: the phase of a signal whose bias is marked unsettled (signal_integer "
+                      "0) leaves the update, its code kept; it returns with a fresh ambiguity once settled");
         ssr_drop_unrecorded_third_signal_ = jval<bool>(json,
             "processing.ssr_drop_unrecorded_third_signal", "ssr_drop_unrecorded_third_signal", false);
         if (ssr_drop_unrecorded_third_signal_)

@@ -1793,6 +1793,10 @@ private:
     /// Satellites whose third-signal phase is left out for an unsettled bias (band5_unsettled_response): the previous
     /// epoch's set (run state, for the edges) and the counters of the run-end line.
     std::set<std::string> band5_unsettled_prev_;
+    /// The phase signals left out for an unsettled bias (processing.ssr_unsettled_phase_out): the previous epoch's
+    /// keys "sat|signal" (run state, for the edges) and the counters of the run-end line.
+    std::set<std::string> unsettled_phase_prev_;
+    long long unsettled_phase_rows_{ 0 }, unsettled_phase_entered_{ 0 }, unsettled_phase_left_{ 0 };
     long long band5_unsettled_sat_epochs_{ 0 }, band5_unsettled_entered_{ 0 }, band5_unsettled_left_{ 0 };
     long long third_signal_sat_epochs_{ 0 };
     /// The code-bias gap response: open gaps and re-validation windows live across epochs on

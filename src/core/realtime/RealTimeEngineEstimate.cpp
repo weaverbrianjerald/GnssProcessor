@@ -541,6 +541,11 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
             "[{}] Unsettled third-signal phase: left out on {} satellite-epochs; {} entries, {} returns "
             "(band5_unsettled_response)", tag, band5_unsettled_sat_epochs_, band5_unsettled_entered_,
             band5_unsettled_left_);
+    if (config_.ssrUnsettledPhaseOut())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info(
+            "[{}] Unsettled-phase rule: {} phase rows left out; {} signals left, {} returned "
+            "(processing.ssr_unsettled_phase_out)", tag, unsettled_phase_rows_, unsettled_phase_entered_,
+            unsettled_phase_left_);
     if (config_.ssrDropUnrecordedThirdSignal())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info(
             "[{}] Third-signal rule: {} observables removed for a missing phase-bias record, on {} satellite-epochs "

@@ -81,6 +81,20 @@ std::set<std::string> thirdSignalCarriers(const std::vector<PppObservation>& obs
                                           const std::string& system_name,
                                           const std::map<std::string, std::string>& primary_bands);
 
+/**
+ * @brief The phase signals, on every band, whose bias the product marks unsettled, as "sat|signal".
+ *
+ * A raw phase signal of a modelled observation is listed when its phase-bias record exists and its integer flag is
+ * false (the network's @c signal_integer = 0).  A signal without a record is not listed.
+ *
+ * @param observations The epoch's modelled observations.
+ * @param integer_flag For (satellite, signal): the record's integer flag, or std::nullopt without a record.
+ * @return The keys "sat|signal".
+ */
+std::set<std::string> unsettledPhaseSignals(
+    const std::vector<PppObservation>& observations,
+    const std::function<std::optional<bool>(const std::string&, const std::string&)>& integer_flag);
+
 std::set<std::string> unsettledThirdSignalSatellites(
     const std::vector<PppObservation>& observations, const std::map<std::string, std::string>& primary_bands,
     const std::function<std::optional<bool>(const std::string&, const std::string&)>& integer_flag);

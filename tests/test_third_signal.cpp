@@ -94,6 +94,21 @@ TEST(ThirdSignal, TheCarriersOfTheThirdSignalAreListedPerConstellation) {
     EXPECT_TRUE(thirdSignalCarriers(obs, "Galileo", kPrimary).empty());
 }
 
+TEST(ThirdSignal, AnUnsettledBiasOnAnyBandListsItsPhaseSignal) {
+    std::vector<PppObservation> obs(2);
+    obs[0].satellite = "G08"; obs[0].system = System::GPS;
+    obs[1].satellite = "G01"; obs[1].system = System::GPS;
+    for (auto& o : obs)
+        for (const char* code : { "C1C", "L1C", "L2W", "L5Q" }) o.modeled[code] = 1.0;
+    const auto flag = [](const std::string& sat, const std::string& code) -> std::optional<bool> {
+        if (sat == "G08" && code == "L1C") return false;   // a primary band unsettled
+        if (sat == "G01" && code == "L5Q") return false;   // the third band unsettled
+        if (code == "C1C") return false;                    // a code signal is never listed
+        return true;
+    };
+    EXPECT_EQ(unsettledPhaseSignals(obs, flag), (std::set<std::string>{ "G08|L1C", "G01|L5Q" }));
+}
+
 TEST(ThirdSignal, AnL1L2L5PairSplitsOnItsPrimaryPairWithTheTable) {
     const std::vector<PairSignal> sig{ { "L1C", 1575.42e6 }, { "L2W", 1227.60e6 }, { "L5Q", 1176.45e6 } };
     const PrimaryExtraSplit with = splitPrimaryAndExtra("GPS", sig, kPrimary);

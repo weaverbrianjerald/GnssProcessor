@@ -67,6 +67,20 @@ std::set<std::string> thirdSignalCarriers(const std::vector<PppObservation>& obs
     return out;
 }
 
+std::set<std::string> unsettledPhaseSignals(
+    const std::vector<PppObservation>& observations,
+    const std::function<std::optional<bool>(const std::string&, const std::string&)>& integer_flag) {
+    std::set<std::string> out;
+    for (const auto& obs : observations)
+        for (const auto& kv : obs.modeled) {
+            const std::string& code = kv.first;
+            if (code.size() < 2 || code[0] != 'L' || isIonoFreePairLabel(code)) continue;
+            const auto flag = integer_flag(obs.satellite, code);
+            if (flag.has_value() && !*flag) out.insert(obs.satellite + "|" + code);
+        }
+    return out;
+}
+
 std::set<std::string> unsettledThirdSignalSatellites(
     const std::vector<PppObservation>& observations, const std::map<std::string, std::string>& primary_bands,
     const std::function<std::optional<bool>(const std::string&, const std::string&)>& integer_flag) {

@@ -804,6 +804,14 @@ namespace GnssProcessor {
         /// @return True when armed; false (default) keeps such signals (byte-identical).
         bool ssrDropUnrecordedThirdSignal() const { return ssr_drop_unrecorded_third_signal_; }
 
+        /// @brief The phase of any signal whose bias the product marks unsettled (the record's integer flag 0, the
+        ///        network's @c signal_integer) leaves the update for the epoch, its code kept
+        ///        (@c processing.ssr_unsettled_phase_out).  A float bias whose counter steps at every emission would
+        ///        otherwise reset that ambiguity every epoch, and on the pivot force a handover every epoch.  An event at
+        ///        both edges: the signal leaves, and returns with a fresh ambiguity.
+        /// @return True when armed; false (default) keeps such signals (byte-identical).
+        bool ssrUnsettledPhaseOut() const { return ssr_unsettled_phase_out_; }
+
         /// @brief Translate the float ambiguity by @c −Δ on every change in the
         ///        applied SSR phase bias, declared or not, rather than only on a
         ///        declared one (@c processing.ssr_phase_bias_step_translate,
@@ -10798,6 +10806,7 @@ namespace GnssProcessor {
         double ssr_bias_stale_hold_factor_{ 2.0 };        ///< Apply-gate drop limit = factor × ssr_bias_max_age_s_ (A5): the last bias is held over sub-limit staleness gaps, so no artificial model step or burst of resets occurs; 1.0 = drop exactly at max age.  Only meaningful when enable_ssr_bias_max_age_.
         bool   ssr_phase_bias_disc_carry_{ false };       ///< Carry the float ambiguity across a declared phase-bias step (amb − Δ, value-only) instead of resetting it; off = the existing reset path (byte-identical).  Set directly (processing.ssr_phase_bias_disc_carry) or derived from network.closed_loop.pb_disc_carry.
         bool   ssr_drop_unrecorded_{ false };             ///< Leave out of the solution every satellite the stream holds no clock record for ; off = such a satellite keeps the a priori clock (byte-identical).  Set directly (processing.ssr_drop_unrecorded) or derived from network.closed_loop.drop_unrecorded.
+        bool   ssr_unsettled_phase_out_{ false };   ///< The phase of a signal whose bias is marked unsettled leaves the update (processing.ssr_unsettled_phase_out); off = byte-identical.
         bool   ssr_drop_unrecorded_third_signal_{ false };  ///< A third-carrier signal without its phase-bias record is removed for the epoch, not its satellite (processing.ssr_drop_unrecorded_third_signal); off = byte-identical.
         bool   ssr_drop_unrecorded_phase_bias_{ false };  ///< Also leave out every satellite without a phase-bias record for a phase signal the receiver uses (processing.ssr_drop_unrecorded_phase_bias, derived from network.closed_loop.drop_unrecorded_phase_bias); off = byte-identical.
         bool   ssr_level_step_inflate_{ false };      ///< Raise the variance along a stepped satellite's phase-blind ionosphere-ambiguity direction by its declared code-level step (C and B record lvl=). OFF = byte-identical.  Set directly (processing.ssr_level_step_inflate) or derived from network.closed_loop.level_step_inflate.
