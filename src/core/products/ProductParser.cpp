@@ -17,6 +17,7 @@
 
 #include "products/ProductParser.hpp"
 #include "common/Constants.hpp"
+#include "products/ProductDiskCache.hpp"
 #include <charconv>
 #include <cmath>
 #include <fstream>
@@ -25,6 +26,7 @@
 #include <netcdf.h>
 #include <algorithm>
 #include <iomanip>
+#include <optional>
 #include <regex>
 #include <set>            // item 0b: per-file receiver-station tally
 #include <string_view>
@@ -1410,20 +1412,53 @@ namespace GnssProcessor {
     // Product loading orchestration
     // =================================================================
 
+    namespace {
+        /**
+         * @brief The parsed-product disk cache of this run, or none.
+         *
+         * None when @c files.enable_product_parse_cache is false, and when neither the observation
+         * file nor a product file sits in the date-first layout that names the cache folder
+         * (logged once).
+         */
+        std::optional<ProductDiskCache> openDiskCache(const GnssConfig& config, LogManager& log_manager) {
+            if (!config.enableProductParseCache()) return std::nullopt;
+            auto log = log_manager.getLogger("product_cache");
+            const auto folder = ProductDiskCache::folderFor(config.getObservationPath(), config.getProductPaths());
+            if (folder.empty()) {
+                log->info("Parsed-product cache armed, but neither the observation file nor a product file sits "
+                          "in <root>/<YYYY-DOY>/: products are parsed and not cached");
+                return std::nullopt;
+            }
+            log->info("Parsed-product cache: {}", folder.string());
+            return ProductDiskCache(folder, log_manager);
+        }
+    } // namespace
+
     void ProductParser::loadProducts(bool load_precise_orbits, bool load_precise_clocks) {
         auto ppp_log = log_manager_.getLogger("ppp_model");
+
+        // The SP3, CLK and ATX records go through the parsed-product disk cache when it is
+        // armed: read from it on a hit, written to it after a parse.  The records read back
+        // are bit for bit the parsed ones, so the result is the same either way.
+        std::optional<ProductDiskCache> disk_cache = openDiskCache(config_, log_manager_);
+        auto parseCached = [&](const std::vector<std::filesystem::path>& sources, auto& dest, auto parse) {
+            if (disk_cache && disk_cache->load(sources, dest)) return true;
+            const bool parsed = parse();
+            if (parsed && disk_cache) disk_cache->store(sources, dest);
+            return parsed;
+        };
 
         // Helper: load a multi-file product (SP3, CLK)
         auto loadMulti = [&](const char* label, auto getPaths, auto parseFn, auto& dest) {
             auto paths = (this->*getPaths)();
             if (paths.empty()) { ppp_log->warn("No {} file paths provided", label); return; }
-            if ((this->*parseFn)(paths, dest))
+            if (parseCached(paths, dest, [&] { return (this->*parseFn)(paths, dest); }))
                 ppp_log->info("Loaded {} files: [{}]", label, joinPaths(paths));
             else
                 ppp_log->error("Failed to load {} files: [{}]", label, joinPaths(paths));
         };
 
-        // Helper: load a single-file product (used for ATX and ERP; BIA and RNX are handled below)
+        // Helper: load a single-file product (used for ERP; ATX, BIA and RNX are handled below)
         auto loadSingle = [&](const char* ext, const char* label, auto parseFn, auto& dest) {
             auto path = getProductPath(ext);
             if (path.empty()) { ppp_log->warn("No {} file path provided", label); return; }
@@ -1446,7 +1481,14 @@ namespace GnssProcessor {
             loadMulti("CLK",  &ProductParser::getClockPaths, &ProductParser::parseClk, clocks_);
         else
             ppp_log->info("Skipping precise CLK load — live/network clock source in use");
-        loadSingle("ATX", "ATX", &ProductParser::parseAtx, antennas_);
+        {
+            auto path = getProductPath("ATX");
+            if (path.empty()) { ppp_log->warn("No ATX file path provided"); }
+            else if (parseCached({ path }, antennas_, [&] { return parseAtx(path, antennas_); }))
+                ppp_log->info("Loaded ATX file: {}", path.string());
+            else
+                ppp_log->error("Failed to load ATX file: {}", path.string());
+        }
 
         // BIA: special case, since parseBia also extracts the clock reference map
         {

@@ -2987,6 +2987,14 @@ namespace GnssProcessor {
         // The summary line (logConfigurationSummary_) reports it as bias_file=.
         use_bias_file_ = jval<bool>(json, "files.use_bias_file", "use_bias_file", true);
 
+        // --- Parsed-product disk cache ----------------------------------
+        // False (the default): every run parses the SP3, CLK and ATX text.  True:
+        // ProductParser::loadProducts reads them from the binary cache of the
+        // products' day when a valid cache file holds them (ProductDiskCache),
+        // and writes the cache after a parse.  The output is identical either way.
+        enable_product_parse_cache_ = jval<bool>(json, "files.enable_product_parse_cache",
+                                                 "enable_product_parse_cache", false);
+
         // Ocean tidal loading BLQ
         {
             std::string otl_path_str = jval<std::string>(json, "files.otl_blq_path", "otl_blq_path", "");

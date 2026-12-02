@@ -1344,6 +1344,23 @@ namespace GnssProcessor {
         bool useBiasFile() const { return use_bias_file_; }
 
         /**
+         * @brief Whether parsed products are kept on disk and read back (`files.enable_product_parse_cache`,
+         *        default false).
+         *
+         * True: @c ProductParser::loadProducts reads the orbit (SP3), clock (CLK) and antenna (ATX)
+         * records from the binary cache of the run's day
+         * (`<root>/cache/<YYYY-DOY>/parsed_products/`, @c ProductDiskCache::folderFor) when a valid
+         * cache file holds them, and otherwise parses the text and writes the cache.  A cache file is valid only
+         * for the same source files with the same size, write time and content (the rule is owned by
+         * @c ProductDiskCache::staleReason).  The records read back are bit for bit the parsed ones,
+         * so the run's output is identical with the key false, or true with the cache cold or warm;
+         * only the start-up time changes.  False: every run parses the text, as before the key.
+         *
+         * @return true when the parsed-product disk cache is used.
+         */
+        bool enableProductParseCache() const { return enable_product_parse_cache_; }
+
+        /**
          * @brief Gets the list of product file paths.
          * @return Vector of product file paths (e.g., SP3, CLK).
          */
@@ -10560,6 +10577,7 @@ namespace GnssProcessor {
         std::vector<std::string> excluded_satellites_;                ///< Satellites excluded from processing (e.g. "E14", "E18").
         std::filesystem::path product_list_path_;            ///< Path to product list file.
         bool use_bias_file_{true};                           ///< files.use_bias_file: read a .bia / .bsx file PathResolver finds.
+        bool enable_product_parse_cache_{false};             ///< files.enable_product_parse_cache: keep parsed SP3/CLK/ATX records on disk.
         std::vector<std::filesystem::path> product_paths_;   ///< Product file paths (SP3, CLK, etc.).
         std::filesystem::path observation_path_;             ///< Path to observation RINEX file.
         std::filesystem::path navigation_path_;              ///< Path to navigation RINEX file.

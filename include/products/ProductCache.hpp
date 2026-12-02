@@ -7,9 +7,8 @@
  * (orbits, clocks, antennas, biases, ERPs, Klobuchar coefficients, clock
  * reference signals) once and shares them across all model components.
  *
- * NOTE: Binary persistence helpers for antenna data (save/load, intended to
- * avoid reparsing ATX on later runs) are declared below as private static
- * methods. loadProducts() does not call them; see the note at their declarations.
+ * This cache lives for one process.  Parsed products kept on disk between runs are
+ * the separate ProductDiskCache (files.enable_product_parse_cache).
  */
 
 #include "common/PppTypes.hpp"
@@ -213,28 +212,6 @@ private:
     std::shared_ptr<const std::vector<ErpData>>     erps_{std::make_shared<const std::vector<ErpData>>()};
     std::vector<double> klobuchar_coeffs_;
     ClockRefMap clock_ref_signals_;
-
-    //
-    // Binary persistence helpers for antenna data
-    //
-    // These helpers load/store `antennas_` to a compact binary file in the process
-    // current working directory (filename "antennas.bin"). They are private and
-    // static so the singleton holds no state beyond the cached vectors.
-    // loadProducts() does not call them, and ProductCache.cpp defines same-named
-    // file-local free functions rather than these members, so these declarations
-    // have no definition.
-    //
-
-    // Return the default antenna binary path (process current working directory).
-    static std::filesystem::path getAntennaBinPath() noexcept;
-
-    // Save the provided antennas to the default path (logs via LogManager).
-    // Returns true on success.
-    static bool saveAntennasToBinary(const std::vector<AntennaData>& antennas, LogManager& log_manager);
-
-    // Load antennas from the default binary cache into the provided vector.
-    // Returns true if the file existed and loaded successfully.
-    static bool loadAntennasFromBinary(std::vector<AntennaData>& antennas, LogManager& log_manager);
 
 };
 

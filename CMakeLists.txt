@@ -85,6 +85,7 @@ add_library(gnss_core STATIC
     src/core/products/ProductParser.cpp
     src/core/products/RinexNavParser.cpp
     src/core/products/ProductCache.cpp
+    src/core/products/ProductDiskCache.cpp
     src/core/math/TimeUtils.cpp
     src/core/logging/KalmanFilterLogger.cpp
     src/core/logging/WlsLogger.cpp
@@ -844,6 +845,7 @@ add_executable(gnss_tests
     tests/test_log_manager_init.cpp
     tests/test_gps_scale_stamp.cpp
     tests/test_product_cache_load_failure.cpp
+    tests/test_product_disk_cache.cpp
     tests/test_path_resolver_bias_file.cpp
     tests/test_windup_census_config.cpp
     tests/test_windup_gap_bridge.cpp
