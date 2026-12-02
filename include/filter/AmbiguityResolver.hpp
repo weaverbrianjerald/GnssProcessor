@@ -24,6 +24,7 @@
 #include "filter/AmbiguityResolverStages.hpp"
 #include "filter/FixingGateForms.hpp"
 #include <Eigen/Dense>
+#include <deque>
 #include <string>
 #include <vector>
 #include <map>
@@ -229,6 +230,8 @@ struct AmbiguityResolverConfig {
     bool   success_rate_replaces_sigma_gate{ false };  ///< The fixed position-sigma gate (max_position_sigma_m) refuses nothing; the search's success-rate test decides (counted). Main search path only.
     bool   no_ratio_upper_bound{ false };  ///< No upper bound on the ratio: a ratio above ratio_upper_bound refuses nothing (counted). The unheld search keeps its own degeneracy test.
     bool   nl_pair_sigma_test{ false };    ///< The pair test as |frac| over nl_sigma_scale times the unfloored formal sigma (testPairsBySigma) in place of nl_max_per_pair_frac.
+    bool   nl_pair_settle_test{ false };   ///< With nl_pair_sigma_test: a call the fit admits waits while a new arc's float moves more than its nested variance allows, or has no run yet (testPairsSettled).
+    bool   nl_pair_common_test{ false };   ///< With nl_pair_sigma_test: a call whose new arcs share a common fraction (the pivot's own ambiguity off) is refused (testPairsCommonFraction).
     bool   wl_admit_sigma_test{ false };   ///< The wide-lane code admission as |d| over wl_sigma_scale times sigma_w (wlCodeAdmitsBySigma) in place of |d| + 3 sigma_w <= wl_max_frac.
     double gate_alpha{ 0.01 };             ///< False-refusal rate of the two sigma forms (per call, per row).
     double nl_sigma_scale{ 1.0 };          ///< The receiver class's narrow-lane error scale (>= 1), set by the engine from the receiver type.
@@ -1010,6 +1013,19 @@ public:
             || config_.success_rate_replaces_sigma_gate;
     }
 
+    /// True when the pair form's settle or common-fraction condition is in force (each needs
+    /// nl_pair_sigma_test).
+    bool pairConditionsActive() const {
+        return config_.nl_pair_sigma_test && (config_.nl_pair_settle_test || config_.nl_pair_common_test);
+    }
+
+    /**
+     * @brief The run-end line of the pair form's settle and common-fraction conditions: calls
+     *        tested and refused by each, and the refusals of calls the fixed cap would have admitted.
+     * @return One line; written only when @ref pairConditionsActive.
+     */
+    std::string pairConditionsRunEndLine() const;
+
     /// The run counters of the fixing-gate forms.
     const FixingGateCounters& fixingGateCounters() const { return fixing_gate_counters_; }
 
@@ -1431,6 +1447,17 @@ private:
     int n_partner_releases_{ 0 };   ///< Satellites refloated by refloat_partner_signal.
     WlBranchCounters wl_branch_counters_;   ///< Run counters of the wide-lane decision.
     FixingGateCounters fixing_gate_counters_;   ///< Run counters of the fixing-gate forms.
+    /// One narrow-lane candidate's float and formal variance at one call (the settle condition).
+    struct PairRunSample {
+        long long call{ 0 };   ///< The resolver call that recorded it.
+        int    dd_wl{ 0 };     ///< The candidate's wide-lane integer then.
+        double y{ 0.0 };       ///< The float N_1 [cycles].
+        double q{ 0.0 };       ///< Its formal variance before the floor [cycles^2].
+    };
+    /// Per candidate "sat_i-sat_ref/sig_hi/sig_lo": its current run of consecutive calls as a new
+    /// arc with one wide-lane integer, at most kPairSettleWindowCalls + 1 samples (nl_pair_settle_test only).
+    std::map<std::string, std::deque<PairRunSample>> pair_runs_;
+    long long pair_run_call_{ 0 };   ///< Resolver calls that built a narrow-lane problem (nl_pair_settle_test only).
     ExtraSignalCounters extra_counters_;    ///< Run counters of the extra signals.
     /// Per pair "sat_i|sat_ref|sig_hi|sig_lo": the run of the phase's decisive integer (wl_branch_check only).
     std::map<std::string, WlBranchRun> wl_branch_runs_;
@@ -1717,6 +1744,43 @@ private:
     bool pairTestBySigmaRefuses_(const Eigen::VectorXd& y, const Eigen::VectorXd& afix,
                                  const Eigen::VectorXd& q_formal_diag, int n,
                                  double& max_frac, int& worst);
+
+    /**
+     * @brief Each candidate's run for the settle condition: its float and formal variance at the
+     *        run's first call, read before this call is appended (nl_pair_settle_test).
+     *
+     * A run is a candidate's consecutive calls as a new arc (formal sigma above
+     * kPairNewArcSigmaCyc) with one wide-lane integer; a missed call, a held call or a new
+     * wide-lane integer starts a new run.  At most kPairSettleWindowCalls calls back.
+     *
+     * @param keys    Per candidate, its key "sat_i-sat_ref/sig_hi/sig_lo".
+     * @param dd_wl   Per candidate, its wide-lane integer.
+     * @param y       The floats N_1 [cycles].
+     * @param q       The formal variances before the floor [cycles^2].
+     * @param y0      Written: per candidate, the float at its run's first call.
+     * @param q0      Written: the formal variance then.
+     * @param has_run Written: whether an earlier call of its run exists.
+     */
+    void pairRuns_(const std::vector<std::string>& keys, const std::vector<int>& dd_wl, const Eigen::VectorXd& y,
+                   const Eigen::VectorXd& q, std::vector<double>& y0, std::vector<double>& q0,
+                   std::vector<bool>& has_run);
+
+    /**
+     * @brief The pair form's settle and common-fraction conditions on a call the fit admitted,
+     *        with their counters and a PAIRCOND debug line.
+     *
+     * @param y        The searched floats (N_1-aligned) [cycles].
+     * @param afix     The best integer candidate [cycles].
+     * @param q        The formal variances before the floor [cycles^2].
+     * @param y0       Per candidate, the float at its run's first call (pairRuns_).
+     * @param q0       The formal variance then.
+     * @param has_run  Whether an earlier call of the run exists.
+     * @param tow      Epoch time of week [s], for the line.
+     * @return True when either armed condition refuses the call.
+     */
+    bool pairConditionsRefuse_(const Eigen::VectorXd& y, const Eigen::VectorXd& afix, const Eigen::VectorXd& q,
+                               const std::vector<double>& y0, const std::vector<double>& q0,
+                               const std::vector<bool>& has_run, double tow);
 
     /// Count one wide-lane row of the admission form against the fixed rule's verdict.
     void countWlForm_(bool form_admits, bool cap_admits);

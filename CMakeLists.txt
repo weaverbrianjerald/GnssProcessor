@@ -803,6 +803,7 @@ add_executable(gnss_tests
     tests/test_ar_float_widelane.cpp
     tests/test_ar_wl_branch.cpp
     tests/test_fixing_gate_forms.cpp
+    tests/test_pair_conditions.cpp
     tests/test_innovation_identification.cpp
     tests/test_ar_wl_branch_reasons.cpp
     tests/test_ar_wl_arc_success_rate.cpp

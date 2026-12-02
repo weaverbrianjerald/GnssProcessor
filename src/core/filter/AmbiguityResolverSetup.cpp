@@ -23,6 +23,8 @@ AmbiguityResolverConfig makeAmbiguityResolverConfig(const GnssConfig& config) {
     ar_config.no_ratio_upper_bound  = config.getArNoRatioUpperBound();
     ar_config.success_rate_replaces_sigma_gate = config.getArSuccessRateReplacesSigmaGate();
     ar_config.nl_pair_sigma_test    = config.getArNlPairSigmaTest();
+    ar_config.nl_pair_settle_test   = config.getArNlPairSettleTest();
+    ar_config.nl_pair_common_test   = config.getArNlPairCommonTest();
     ar_config.wl_admit_sigma_test   = config.getArWlAdmitSigmaTest();
     ar_config.gate_alpha            = config.getArGateAlpha();
     ar_config.log_search_spectrum   = config.getArLogSearchSpectrum();

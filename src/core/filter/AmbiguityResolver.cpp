@@ -1948,6 +1948,94 @@ std::string AmbiguityResolver::fixingGatesRunEndLine() const {
                        config_.wl_sigma_scale, config_.gate_alpha);
 }
 
+void AmbiguityResolver::pairRuns_(const std::vector<std::string>& keys, const std::vector<int>& dd_wl,
+                                  const Eigen::VectorXd& y, const Eigen::VectorXd& q, std::vector<double>& y0,
+                                  std::vector<double>& q0, std::vector<bool>& has_run) {
+    const long long call = ++pair_run_call_;
+    const std::size_t n = keys.size();
+    y0.assign(n, 0.0);
+    q0.assign(n, 0.0);
+    has_run.assign(n, false);
+    for (std::size_t k = 0; k < n; ++k) {
+        const Eigen::Index i = static_cast<Eigen::Index>(k);
+        auto& run = pair_runs_[keys[k]];
+        // The run continues only from the previous call, as a new arc, with the same wide-lane integer.
+        if (!run.empty() && (run.back().call != call - 1 || run.back().dd_wl != dd_wl[k])) run.clear();
+        if (!run.empty()) {
+            y0[k] = run.front().y;
+            q0[k] = run.front().q;
+            has_run[k] = true;
+        }
+        if (q(i) > kPairNewArcSigmaCyc * kPairNewArcSigmaCyc) {
+            run.push_back({ call, dd_wl[k], y(i), q(i) });
+            while (static_cast<int>(run.size()) > kPairSettleWindowCalls + 1) run.pop_front();
+        } else {
+            run.clear();   // held: a later new arc starts its own run
+        }
+    }
+}
+
+bool AmbiguityResolver::pairConditionsRefuse_(const Eigen::VectorXd& y, const Eigen::VectorXd& afix,
+                                              const Eigen::VectorXd& q, const std::vector<double>& y0,
+                                              const std::vector<double>& q0, const std::vector<bool>& has_run,
+                                              double tow) {
+    const int n = static_cast<int>(y.size());
+    std::vector<double> yv(n), qv(n), frac(n), sigma(n);
+    double cap_frac = 0.0;
+    for (int k = 0; k < n; ++k) {
+        yv[k]    = y(k);
+        qv[k]    = q(k);
+        frac[k]  = y(k) - afix(k);
+        sigma[k] = q(k) > 0.0 ? std::sqrt(q(k)) : 0.0;
+        cap_frac = std::max(cap_frac, std::abs(frac[k]));
+    }
+    const bool cap_admits = cap_frac <= config_.nl_max_per_pair_frac;
+    FixingGateCounters& c = fixing_gate_counters_;
+    PairSettleTest st;
+    PairCommonTest ct;
+    bool refuse = false;
+    if (config_.nl_pair_settle_test && y0.size() == static_cast<std::size_t>(n)) {
+        st = testPairsSettled(yv, qv, y0, q0, has_run, kPairConditionAlpha);
+        if (st.measured + st.unmeasured > 0) {
+            ++c.settle_tests;
+            if (st.refuse) {
+                ++c.settle_refused;
+                if (st.unmeasured > 0) ++c.settle_refused_no_run;
+                if (cap_admits) ++c.settle_refused_cap_admits;
+                refuse = true;
+            }
+        }
+    }
+    if (config_.nl_pair_common_test) {
+        ct = testPairsCommonFraction(frac, sigma, kPairConditionAlpha);
+        if (ct.n >= 3) {
+            ++c.common_tests;
+            if (ct.refuse) {
+                ++c.common_refused;
+                if (cap_admits) ++c.common_refused_cap_admits;
+                refuse = true;
+            }
+        }
+    }
+    log_manager_.getLogger("ambiguity_resolver")->debug(
+        "PAIRCOND tow={:.1f} n={} settle_measured={} settle_no_run={} settle_max={:.3f} settle_threshold={:.3f} "
+        "common_n={} common_t={:.3f} common_threshold={:.3f} cap_frac={:.3f} refuse={}",
+        tow, n, st.measured, st.unmeasured, st.max_stat, st.threshold, ct.n, ct.stat, ct.threshold, cap_frac,
+        refuse ? 1 : 0);
+    return refuse;
+}
+
+std::string AmbiguityResolver::pairConditionsRunEndLine() const {
+    const FixingGateCounters& c = fixing_gate_counters_;
+    return fmt::format("Pair-test conditions: settle {} ({} calls tested, {} refused: {} with an arc still moving, "
+                       "{} with an arc without a run; {} the cap would have admitted); common fraction {} ({} calls "
+                       "tested, {} refused as pivot events; {} the cap would have admitted); alpha {}",
+                       config_.nl_pair_settle_test ? "on" : "off", c.settle_tests, c.settle_refused,
+                       c.settle_refused - c.settle_refused_no_run, c.settle_refused_no_run,
+                       c.settle_refused_cap_admits, config_.nl_pair_common_test ? "on" : "off", c.common_tests,
+                       c.common_refused, c.common_refused_cap_admits, kPairConditionAlpha);
+}
+
 std::string AmbiguityResolver::unheldSearchRunEndLine() const {
     const UnheldSearchCounters& c = unheld_counters_;
     return fmt::format("Unheld search: {} searches, {} with every candidate held, {} of the free set, "
@@ -2429,6 +2517,22 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     }
     const Eigen::VectorXd y_for_mlambda = y_reduced + nl_shift;
 
+    // The settle condition's runs (nl_pair_settle_test): each candidate's float and formal variance
+    // at its run's first call, read before this call is appended.
+    std::vector<double> settle_y0, settle_q0;
+    std::vector<bool>   settle_has_run;
+    if (config_.nl_pair_sigma_test && config_.nl_pair_settle_test) {
+        std::vector<std::string> keys(n_nl);
+        std::vector<int>         wl(n_nl);
+        for (int k = 0; k < n_nl; ++k) {
+            const auto& nlc = nl_candidates[k];
+            keys[k] = pairs[nlc.dd_idx_1].sat_i + "-" + pairs[nlc.dd_idx_1].sat_ref + "/"
+                    + pairs[nlc.dd_idx_1].signal + "/" + pairs[nlc.dd_idx_2].signal;
+            wl[k] = nlc.dd_wl;
+        }
+        pairRuns_(keys, wl, y_for_mlambda, q_formal_diag, settle_y0, settle_q0, settle_has_run);
+    }
+
     // Stage S8 for a kept subset of the candidates (partial fixing, or the free
     // candidates of search_unheld_only): two pseudo-observation rows per kept candidate
     // (both primary signals) and one per fixed extra signal, at the hold variance, from
@@ -2598,6 +2702,14 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                           "exceeds the pair test (nl_pair_sigma_test)",
                           result.ratio, p_s, pairs[nlc.dd_idx_1].sat_i, pairs[nlc.dd_idx_1].sat_ref,
                           max_pair_frac);
+                full_ok = false;
+                refused_by = ArEnding::PairFrac;
+            } else if (pairConditionsActive()
+                       && pairConditionsRefuse_(y_for_mlambda, afix_n1, q_formal_diag, settle_y0, settle_q0,
+                                                settle_has_run, ep.tow)) {
+                log->info("WL-constrained AR rejecting fix despite passing ratio ({:.2f}), P_s={:.5f} "
+                          "and the pair test: the settle or common-fraction condition refuses it",
+                          result.ratio, p_s);
                 full_ok = false;
                 refused_by = ArEnding::PairFrac;
             }

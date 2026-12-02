@@ -102,6 +102,93 @@ double receiverClassScale(const std::map<std::string, double>& table, const std:
 /// The class word of a receiver type (first word, upper case; empty for an empty type).
 std::string receiverClassWord(const std::string& receiver_type);
 
+/**
+ * @brief The upper quantile of Student's t distribution: the t with P(T > t) = @p p for
+ *        @p nu degrees of freedom.
+ *
+ * Bisection on the tail 0.5 * I_{nu / (nu + t^2)}(nu / 2, 1 / 2) (the regularized incomplete
+ * beta function, by its continued fraction) to 1e-10 in t.
+ *
+ * @param p  Upper-tail probability, in (0, 0.5].
+ * @param nu Degrees of freedom, >= 1.
+ * @return t >= 0; 0 for @p p >= 0.5; +inf for @p p <= 0 or @p nu < 1.
+ */
+double studentUpperQuantile(double p, int nu);
+
+/// A pair whose formal narrow-lane sigma is at most this is already held under the
+/// pseudo-observation [cycles]: the settle and common-fraction conditions test only the
+/// call's new arcs, above it.
+inline constexpr double kPairNewArcSigmaCyc = 0.01;
+
+/// The settle condition looks back at most this many consecutive calls of a pair's run
+/// (ten minutes at 30 s): long enough to see a float that drifts by a tenth of a cycle over
+/// several minutes, short enough that the nested-estimate variance still falls.
+inline constexpr int kPairSettleWindowCalls = 20;
+
+/// The level of the settle and common-fraction conditions: one call in a hundred that should
+/// have fixed waits.  A wait costs a fix one or more epochs later (the median gain of the pair
+/// form in settled error is about 1 cm); a wrong hold cost 10 to 50 cm for an hour on the 2026
+/// field starts.  The ring fix's settle test uses the same level (kRingFixSettleAlpha).
+inline constexpr double kPairConditionAlpha = 0.01;
+
+/// The outcome of the settle condition on one call (@ref testPairsSettled).
+struct PairSettleTest {
+    bool   refuse{ false };      ///< A new arc moved more than its nested variance allows, or has no run yet.
+    double max_stat{ 0.0 };      ///< max_k |s_k| over the measured new arcs.
+    double threshold{ 0.0 };     ///< z = normalUpperQuantile(alpha / (2 m)) over the m measured arcs.
+    int    worst{ -1 };          ///< Index of the arc with the largest |s|; -1 when none was measured.
+    int    measured{ 0 };        ///< New arcs with a run and a falling variance.
+    int    unmeasured{ 0 };      ///< New arcs without one (a first call, the call after a release).
+};
+
+/**
+ * @brief The settle condition: no decision on a float that has not been seen to stay.
+ *
+ * For each new arc k (formal sigma above kPairNewArcSigmaCyc), the change of its float over its
+ * current run against what two nested estimates of one constant allow,
+ * s_k = (y_k - y0_k) / sqrt(q0_k - q_k), with (y0, q0) the float and formal variance at the run's
+ * first call (at most kPairSettleWindowCalls back) and (y, q) now.  The call is refused when an
+ * arc has no measure (no earlier call in its run, or a variance that did not fall: a new arc or
+ * the call right after a release) or when max_k |s_k| > normalUpperQuantile(alpha / (2 m)) over
+ * the m measured arcs.  The network's ring fix has the same test before its decisions
+ * (network.ring_fix.settle_test).
+ *
+ * @param y       Per pair, the float now [cycles].
+ * @param q       Per pair, the formal variance now, before any floor [cycles^2].
+ * @param y0      Per pair, the float at its run's first call [cycles] (ignored without a run).
+ * @param q0      Per pair, the formal variance then [cycles^2].
+ * @param has_run Per pair, whether an earlier call of its run exists.
+ * @param alpha   False-refusal rate per call, in (0, 1).
+ * @return The verdict and its statistic; a call without a new arc is not refused.
+ */
+PairSettleTest testPairsSettled(const std::vector<double>& y, const std::vector<double>& q,
+                                const std::vector<double>& y0, const std::vector<double>& q0,
+                                const std::vector<bool>& has_run, double alpha);
+
+/// The outcome of the common-fraction condition on one call (@ref testPairsCommonFraction).
+struct PairCommonTest {
+    bool   refuse{ false };      ///< The fractions share a common part: the pivot's own ambiguity is off.
+    double stat{ 0.0 };          ///< |mean| / (sd / sqrt(n)) of the new arcs' signed fractions.
+    double threshold{ 0.0 };     ///< studentUpperQuantile(alpha / 2, n - 1).
+    int    n{ 0 };               ///< New arcs tested (the test needs 3).
+};
+
+/**
+ * @brief The common-fraction condition: a part common to every pair of a call is the pivot's own
+ *        ambiguity off, not the pairs'.
+ *
+ * Over the call's new arcs (formal sigma above kPairNewArcSigmaCyc), the signed fractions f_k
+ * (float minus candidate integer) give t = |mean| / (sd / sqrt(n)); the call is refused when
+ * t > studentUpperQuantile(alpha / 2, n - 1).  Fewer than 3 new arcs: not tested.
+ *
+ * @param frac  Per pair, the signed fraction [cycles].
+ * @param sigma Per pair, the formal sigma before any floor [cycles] (selects the new arcs).
+ * @param alpha False-refusal rate per call, in (0, 1).
+ * @return The verdict and its statistic.
+ */
+PairCommonTest testPairsCommonFraction(const std::vector<double>& frac, const std::vector<double>& sigma,
+                                       double alpha);
+
 /// Run counters of the fixing-gate forms (one line at run end when any form is armed).
 struct FixingGateCounters {
     long long sigma_gate_passed{ 0 };      ///< Calls whose 3D position sigma exceeded max_position_sigma_m and went on to the search (success_rate_replaces_sigma_gate).
@@ -114,6 +201,13 @@ struct FixingGateCounters {
     long long wl_tests{ 0 };               ///< Wide-lane rows tested by the admission form.
     long long wl_admitted_cap_refuses{ 0 };   ///< Rows the form admitted that the fixed rule would have refused.
     long long wl_refused_cap_admits{ 0 };     ///< Rows the form refused that the fixed rule would have admitted.
+    long long settle_tests{ 0 };           ///< Calls the fit admitted that the settle condition tested.
+    long long settle_refused{ 0 };         ///< ... refused: an arc still moving.
+    long long settle_refused_no_run{ 0 };  ///< ... refused: an arc with no run yet (first call, or after a release).
+    long long settle_refused_cap_admits{ 0 }; ///< Settle refusals of calls the fixed cap would have admitted.
+    long long common_tests{ 0 };           ///< Calls the common-fraction condition tested (3 new arcs or more).
+    long long common_refused{ 0 };         ///< ... refused (pivot events).
+    long long common_refused_cap_admits{ 0 }; ///< Common refusals of calls the fixed cap would have admitted.
 };
 
 } // namespace GnssProcessor
