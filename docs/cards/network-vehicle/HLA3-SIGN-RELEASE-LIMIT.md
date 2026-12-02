@@ -521,3 +521,16 @@ Split with the gps-reference session: here `_rap_sfc_n146_6` and `_rap_tc5B_n146
 | tc5B cross / within | 0.37 / 0.25 | 0.38 / 0.22 | 0.41 / 0.16 | 0.42 / 0.20 | 0.43 / 0.20 | 0.43 / 0.17 | 0.42 / 0.13 | 0.44 / 0.13 | 0.43 / 0.10 |
 
 On two bands the floats bring the two groups' relative narrow-lane frame onto an integer while the groups are still apart (cross-group |d| 0.32 at minute 40, 0.07 at minute 50, the join at minute 65 then bridges at once). On tc5B the within-group floats converge as on two bands (0.25 to 0.10) but the cross-group floats never do (0.37 to 0.44 throughout). The step is therefore not at the join: it is the float solution's failure, on three bands, to resolve the narrow-lane offset between two groups of satellites that no held link ties, over minutes 40 to 50. The emitted phase biases, group B minus group A as the change from minute 30, move by a similar 0.17 to 0.25 cycle on two bands and 0.21 to 0.39 on tc5B: on their own they do not separate the runs (the frame moves the absolute value). What in the three-band float model holds the inter-group narrow lane off (the band-5 states tied to both groups, the slip key's code-row exclusions) is the next reading; gl5w's numbers from the other session tell whether the float third band alone does it or the slip key.
+
+## 2026-12-02 (night, later): the third band's float alone holds the inter-group narrow lane off
+
+The gps-reference session's readings with `cross_frame.py` (card GL5C), median |d| of the cross-group links not held, minutes 50 / 55 / 60 / 65 / 70 / 75 / 80 / 85:
+
+| Run | 50 | 55 | 60 | 65 | 70 | 75 | 80 | 85 |
+|---|---|---|---|---|---|---|---|---|
+| `_rap_sfc_n146_6` (two bands) | 0.07 | 0.06 | 0.09 | 0.16 | 0.11 | 0.12 | 0.19 | 0.15 |
+| `_rap_gl5w_n146_2` (float third band, window fix) | 0.40 | 0.38 | 0.34 | 0.30 | 0.23 | 0.19 | 0.16 | 0.13 |
+| `_rap_gl5kn_n146_2` (the cascade) | 0.43 | 0.42 | 0.42 | 0.40 | 0.37 | 0.31 | 0.28 | 0.23 |
+| `_rap_tc5B_n146_2` (the slip key) | 0.43 | 0.43 | 0.42 | | 0.44 | | | 0.43 |
+
+Within-group |d| 0.11 to 0.20 in every run. The float third band alone delays the inter-group narrow-lane resolution by about 25 minutes against two bands; the cascade delays it longer and recovers by minutes 85 to 90; the slip key never recovers it. The root is the third band's float content while two satellite groups are untied; the keys change only how far it reaches. The fix belongs to the three-band float model of card GL5 / GL5C (what the band-5 states contribute to the narrow lane between untied groups), not to the ring fix's sign release; the ring-fix owners of the evening entry (`network/ar/ArcGraph`, `network/ar/RingFixDecide.cpp`) would only treat its consequence. No build here before the managing session reads this.
