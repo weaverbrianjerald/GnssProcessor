@@ -18,7 +18,11 @@
  * its rows' v, rescaled so that the epoch's median is 1.  The critical value is Student's t at kPostFitCodeAlpha with
  * the degrees of freedom on the pooled recent epochs, fitted on the 99.9 % point (code tails are heavy beyond the 99 %
  * point).  Identification: the worst line of sight beyond it.  Adaptation: its code rows left out (its phase stays),
- * the epoch re-solved; detection and identification repeat.
+ * the epoch re-solved; detection and identification repeat.  Leaving out a code row prevents a product step, so it
+ * marks nothing; the screen's later declaration of a line of sight left out at that epoch or the one before marks
+ * nothing either (counted as a quiet onset).  Both edges are events: `code_out` when a line of sight's code rows
+ * leave, `code_back` when a line of sight left out at the previous epoch is not left out at this one; the return is
+ * re-validated by that epoch's test (its value under the critical value, one epoch).
  */
 
 #include "network/qc/CrossSectionTest.hpp"   // CrossSectionPool
@@ -81,11 +85,17 @@ struct PostFitCodeCounters {
     long long rebuilds{0};      ///< Re-solves the test launched.
     long long budget_left{0};   ///< Lines of sight beyond the critical value when the re-solve budget ran out.
     double    max_v{0.0};       ///< Largest statistic left out.
+    long long quiet_onsets{0};  ///< Screen declarations of lines of sight already left out (their onset unmarked).
+    long long returned{0};      ///< Lines of sight taken back after a code-out (the next epoch's test passed).
 };
 
 /// The test's run state.
 struct PostFitCodeState {
     CrossSectionPool pool;          ///< The recent epochs' line-of-sight statistics (the tail estimate).
+    /// (station, satellite) whose code rows were left out at the previous epoch: the gross line-of-sight screen's
+    /// declaration of one of them owes no mark (its code had already left without a product step).
+    std::set<std::pair<int, std::string>> prev_left;
+    std::set<std::pair<int, std::string>> cur_left;   ///< ...at this epoch (prev_left of the next).
     PostFitCodeCounters counters;   ///< Run counters.
 };
 

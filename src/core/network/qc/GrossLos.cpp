@@ -253,6 +253,8 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
     const std::vector<int>& est_index_of = ep.assembly.est_index_of;
     double now_s = ep.clock.pl_now_s;
     const std::vector<std::pair<int, std::string>>& we_code_los = ep.events.solve.we_code_los;
+    const std::set<std::pair<int, std::string>>& pfc_prev_left = ctx.carry.postfit_code.prev_left;
+    long long& pfc_quiet_onsets = ctx.carry.postfit_code.counters.quiet_onsets;   // written
     EpochEvents::Gross& gross_ev = events.gross;   // written
     // ---- End of the bindings ----
     if (phase == GrossLosPhase::Decide && !ctx.knobs.gl_emit_exclude) return;   // the driver's gate
@@ -908,16 +910,20 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
                 (void)d;
                 ++contrib[sat];
                 const GrossLosState* sit = net::getLos(los_rows, si, sat, &net::LosState::gross_los);
-                // A line of sight whose code rows the within-epoch code test left out this epoch has left the
-                // contributor set at this epoch (network.raim_postfit_code): its onset is marked here.
-                const bool we_out = std::find(we_code_los.begin(), we_code_los.end(), std::make_pair(si, sat))
-                                    != we_code_los.end();
-                const bool out = sta_down_here || (sit != nullptr && sit->gross) || we_out;
+                const bool out = sta_down_here || (sit != nullptr && sit->gross);
                 if (out)
                     ++excluded[sat];
                 if (edges && networkGrossLosEmitOnset(
-                                 net::putLos(entities, si, sat, &net::LosState::gross_los), out))
-                    ++onset[sat];
+                                 net::putLos(entities, si, sat, &net::LosState::gross_los), out)) {
+                    // A line of sight whose code rows the within-epoch code test left out at this epoch or the one
+                    // before (network.raim_postfit_code) left the contributor set's code without a product step:
+                    // its declaration owes no mark, and is counted.
+                    const std::pair<int, std::string> los{si, sat};
+                    const bool code_out = std::find(we_code_los.begin(), we_code_los.end(), los) != we_code_los.end()
+                                          || pfc_prev_left.count(los) != 0;
+                    if (code_out) ++pfc_quiet_onsets;
+                    else ++onset[sat];
+                }
             }
         }
         std::set<std::string> marked_now;
