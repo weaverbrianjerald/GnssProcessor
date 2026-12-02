@@ -13,6 +13,7 @@
 #include "filter/KalmanFilter.hpp"
 #include "common/Constants.hpp"
 #include "common/GnssIdentity.hpp"
+#include "realtime/ThirdSignal.hpp"
 #include <cmath>
 #include <algorithm>
 #include <numeric>
@@ -210,6 +211,12 @@ void AmbiguityResolver::refreshArcAges_(const StateManager& state_manager,
     // generation seen last epoch and the epochs since it last changed.
     std::set<std::string> restarted_sats;   // a satellite with a key that ended or began
     std::map<std::string, std::pair<bool, bool>> starts_and_older;   // sat -> (start, older)
+    std::set<std::string> third_only;       // a satellite whose only restart this epoch is a third signal's
+    // third_signal_restart_scope: a third signal's key that begins or ends is a restart of that signal alone.
+    const auto isThird = [this](const StateKeys::AmbiguityKeyParts& p) {
+        return config_.third_signal_restart_scope
+            && isThirdSignal(p.signal, systemName(systemOfSat(p.satellite)), config_.primary_bands);
+    };
     for (const auto& [key, idx] : amb) {
         (void)idx;
         const auto parts = StateKeys::parseAmbiguityKey(key);
@@ -220,14 +227,30 @@ void AmbiguityResolver::refreshArcAges_(const StateManager& state_manager,
         else ++it->second.second;
         const int stable = key_gen_[key].second;
         auto& so = starts_and_older[parts->satellite];
-        if (stable == 1) { so.first = true; restarted_sats.insert(parts->satellite); }
+        if (stable == 1) {
+            if (isThird(*parts)) third_only.insert(parts->satellite);
+            else { so.first = true; restarted_sats.insert(parts->satellite); }
+        }
         if (stable >= 3) so.second = true;
     }
     for (auto it = key_gen_.begin(); it != key_gen_.end();) {
         if (amb.count(it->first)) { ++it; continue; }
         const auto parts = StateKeys::parseAmbiguityKey(it->first);
-        if (parts) restarted_sats.insert(parts->satellite);
+        if (parts) {
+            if (isThird(*parts)) third_only.insert(parts->satellite);
+            else restarted_sats.insert(parts->satellite);
+        }
         it = key_gen_.erase(it);
+    }
+    if (config_.third_signal_restart_scope) {
+        auto tlog = log_manager_.getLogger("ambiguity_resolver");
+        const double ttow = observations.empty() ? 0.0 : observations.front().time.tow;
+        for (const auto& sat : third_only) {
+            if (restarted_sats.count(sat)) continue;   // a primary restart too: the partner rule decides
+            ++n_third_only_restarts_;
+            tlog->info("THIRDRESTART tow={:.1f} sat={}: the third signal restarted alone; only it is refloated, "
+                       "the primary signals and their holds are kept (total {})", ttow, sat, n_third_only_restarts_);
+        }
     }
 
     // Per satellite: does one signal begin this epoch while another has carried on

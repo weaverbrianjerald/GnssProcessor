@@ -10416,6 +10416,21 @@ namespace GnssProcessor {
         bool getArEwlPivotHandover() const { return ar_ewl_pivot_handover_; }
 
         /**
+         * @brief The scope of a third-signal restart
+         *        (@c estimation.ambiguity_resolution.third_signal_restart_scope).
+         *
+         * A restart of the third signal alone (its first entry, a settled flag coming up, a counter step, loss of lock
+         * on it alone) refloats that signal only: no partner refloat of the primary signals and no forgotten holds.
+         * A restart of a primary signal still refloats every signal of the satellite.  On the pivot, a disturbance
+         * confined to third-signal columns keeps the pivot: its third-signal column is re-zeroed in place and that
+         * signal's single differences are refloated, with no handover.  See
+         * AmbiguityResolverConfig::third_signal_restart_scope.  Off (default): byte-identical.
+         *
+         * @return true when the scope is armed.
+         */
+        bool getArThirdSignalRestartScope() const { return ar_third_signal_restart_scope_; }
+
+        /**
          * @brief The receiver code-bias reference that stands when the product names no clock-reference pair
          *        (@c estimation.receiver_code_bias_stand_in).
          *
@@ -11391,6 +11406,7 @@ namespace GnssProcessor {
         std::map<std::string, double> ar_nl_sigma_scale_by_receiver_class_; ///< Receiver class word to narrow-lane error scale.
         std::map<std::string, double> ar_wl_sigma_scale_by_receiver_class_; ///< Receiver class word to wide-lane error scale.
         bool   receiver_code_bias_stand_in_{ false };   ///< The primary bands stand as the receiver code-bias reference without a product pair (estimation.receiver_code_bias_stand_in). Default off (byte-identical).
+        bool   ar_third_signal_restart_scope_{ false };   ///< A third-signal restart refloats that signal only (and keeps the pivot). Default off.
         bool   ar_ewl_pivot_handover_{ false };   ///< One forced pivot handover to a satellite with the third carrier. Default off.
         bool   ar_band5_unsettled_response_{ false };   ///< No extra-wide-lane decision on, and release of a hold on, a satellite whose third-signal bias is unsettled. Default off.
         bool   ar_ewl_decided_first_{ false };   ///< Decide the extra-wide lane first and hold it on its own (read with extra_signals). Default off (byte-identical).

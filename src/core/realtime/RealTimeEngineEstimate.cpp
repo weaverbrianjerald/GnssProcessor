@@ -540,6 +540,12 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
     if (ambiguity_resolver_->pairConditionsActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   ambiguity_resolver_->pairConditionsRunEndLine());
+    if (ambiguity_resolver_->thirdSignalRestartScopeActive())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info(
+            "[{}] Third-signal restart scope: {} restarts of the third signal alone refloated it only; pivots kept {} "
+            "times, {} single differences refloated (third_signal_restart_scope)", tag,
+            ambiguity_resolver_->thirdSignalOnlyRestartCount(), meas_model_->getPivotManager().thirdSignalPivotResponses(),
+            meas_model_->getPivotManager().thirdSignalSdRefloats());
     if (ambiguity_resolver_->ratioOddsActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, ambiguity_resolver_->ratioOddsRunEndLine());
     if (ambiguity_resolver_->ewlFirstActive())   // silent unless armed

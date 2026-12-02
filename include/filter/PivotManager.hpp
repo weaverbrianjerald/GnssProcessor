@@ -165,6 +165,11 @@ public:
      */
     void freezePivotIonoAndBiasCovariance(StateManager& state_manager);
 
+    /// Pivots kept at a third-signal restart, and the single differences refloated by it
+    /// (@c estimation.ambiguity_resolution.third_signal_restart_scope); both zero with the key off.
+    int thirdSignalPivotResponses() const { return n_third_pivot_responses_; }
+    int thirdSignalSdRefloats() const { return n_third_sd_refloats_; }
+
     /// Get the current pivot satellite map (constellation name -> satellite ID).
     const std::map<std::string, std::string>& getPivotSatellites() const {
         return pivot_sat_;
@@ -442,6 +447,24 @@ private:
      * @param epoch_prefix Log prefix.
      * @return true if a replacement was found, false if re-zeroed in place.
      */
+    /**
+     * @brief The pivot's response to a restart of its third signal alone
+     *        (@c estimation.ambiguity_resolution.third_signal_restart_scope).
+     *
+     * When every disturbed carrier-ambiguity column of @p pivot is a third signal of the constellation (the per-band
+     * basis only), the pivot is kept: each such column is re-zeroed in place (value and covariance), and the column of
+     * the same signal of every other satellite of @p cons is refloated (its covariance row and column cleared, its
+     * variance the configured initial ambiguity variance, its value kept, a discontinuity recorded), because its single
+     * difference changed with the pivot's restart.  No handover; the primary columns are untouched.
+     *
+     * @return true when the response applied (the caller skips the handover), false when the disturbance reaches a
+     *         primary column, the key is off or the basis is not per band.
+     */
+    bool thirdSignalRestartOnPivot_(const std::string& cons, const std::string& pivot,
+                                    const std::map<std::string, SatInfo>& sat_info,
+                                    const std::set<std::string>& phase_sigs, StateManager& state_manager,
+                                    Eigen::VectorXd& x, Eigen::MatrixXd& P, const std::string& epoch_prefix);
+
     bool handleDisturbedPivot(
         const std::string& cons,
         std::string& pivot,
@@ -589,6 +612,8 @@ private:
     /// fire, and read by the RTS smoother via @c getCleanHandovers to decide
     /// inverse-reference vs. segmentation across a handover boundary (P2-1).
     std::map<std::string, std::pair<std::string, std::string>> clean_handovers_;
+    int n_third_pivot_responses_{ 0 };   ///< Pivots kept at a third-signal restart (third_signal_restart_scope).
+    int n_third_sd_refloats_{ 0 };       ///< Single differences refloated by those responses.
 };
 
 } // namespace GnssProcessor

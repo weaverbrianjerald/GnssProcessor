@@ -2255,6 +2255,11 @@ namespace GnssProcessor {
                       "fraction) and held on its own (ewl_decided_first)");
         ar_band5_unsettled_response_ = jval<bool>(json, "estimation.ambiguity_resolution.band5_unsettled_response",
                                                   "ar_band5_unsettled_response", false);
+        ar_third_signal_restart_scope_ = jval<bool>(json, "estimation.ambiguity_resolution.third_signal_restart_scope",
+                                                    "ar_third_signal_restart_scope", false);
+        if (ar_third_signal_restart_scope_)
+            log->info("AR third-signal restart scope ON: a restart of the third signal alone refloats that signal only; "
+                      "on the pivot its column is re-zeroed and its single differences refloated, no handover");
         ar_ewl_pivot_handover_ = jval<bool>(json, "estimation.ambiguity_resolution.ewl_pivot_handover",
                                             "ar_ewl_pivot_handover", false);
         if (ar_ewl_pivot_handover_ && !ar_ewl_decided_first_) {

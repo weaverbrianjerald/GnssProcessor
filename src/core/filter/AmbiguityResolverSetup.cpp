@@ -51,6 +51,7 @@ AmbiguityResolverConfig makeAmbiguityResolverConfig(const GnssConfig& config) {
     ar_config.ewl_decided_first     = config.getArEwlDecidedFirst();
     ar_config.band5_unsettled_response = config.getArBand5UnsettledResponse();
     ar_config.ewl_pivot_handover    = config.getArEwlPivotHandover();
+    ar_config.third_signal_restart_scope = config.getArThirdSignalRestartScope();
     ar_config.primary_bands         = config.getArPrimaryBands();
     ar_config.nl_sigma_floor_cyc    =config.getArNlSigmaFloorCyc();
     ar_config.hold_release_cyc      = config.getArHoldReleaseCyc();
