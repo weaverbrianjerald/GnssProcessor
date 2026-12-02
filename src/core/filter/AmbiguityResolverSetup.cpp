@@ -46,6 +46,7 @@ AmbiguityResolverConfig makeAmbiguityResolverConfig(const GnssConfig& config) {
     ar_config.wl_branch_persist_s   = config.getArWlBranchPersistS();
     ar_config.extra_signals         = config.getArExtraSignals();
     ar_config.third_signal_float    = config.getArThirdSignalFloat();
+    ar_config.ewl_decided_first     = config.getArEwlDecidedFirst();
     ar_config.primary_bands         = config.getArPrimaryBands();
     ar_config.nl_sigma_floor_cyc    =config.getArNlSigmaFloorCyc();
     ar_config.hold_release_cyc      = config.getArHoldReleaseCyc();

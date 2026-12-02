@@ -221,6 +221,40 @@ struct PairCommonTest {
 PairCommonTest testPairsCommonFraction(const std::vector<double>& frac, const std::vector<double>& sigma,
                                        double alpha);
 
+/// The outcome of the extra-wide-lane decision of one call (@ref decideExtraWideLaneCall).
+struct ExtraWideLaneCall {
+    bool   admit{ false };          ///< Every test passed and the call has a row.
+    int    n{ 0 };                  ///< Rows of the call (extra-wide lanes not yet held).
+    bool   fit_refuses{ false };    ///< max |f| / sigma above z(alpha / (2 n)).
+    bool   odds_refuse{ false };    ///< A row's log-odds of its nearest integer against the next under ln 1e6.
+    bool   settle_refuses{ false }; ///< A row still moving, or without a run (@ref testPairsSettled).
+    bool   common_refuses{ false }; ///< A part common to every row (@ref testPairsCommonFraction).
+    double max_fit{ 0.0 };          ///< max |f| / sigma.
+    double min_log_odds{ 0.0 };     ///< min (1 - 2|f|) / (2 sigma^2).
+};
+
+/**
+ * @brief The decision of one call of extra-wide lanes (the L2/L5 lane of GPS, 5.86 m) by the pair form's four tests.
+ *
+ * Each row is a float extra-wide lane e_k = n_lo - n_x with formal sigma s_k; f_k = e_k - round(e_k).  The call is
+ * admitted only when (1) the fit max_k |f_k| / s_k <= normalUpperQuantile(alpha / (2 n)), (2) every row's log-odds of its
+ * nearest integer against the next, (1 - 2|f_k|) / (2 s_k^2), reaches kPairSmallCallMinLogOdds (the ring fix's level),
+ * (3) the settle test passes on the rows' runs (@ref testPairsSettled at kPairConditionAlpha: a row without a run waits)
+ * and (4) the common-fraction test passes (@ref testPairsCommonFraction at kPairConditionAlpha, three rows or more).
+ * The whole call is decided, never a subset.
+ *
+ * @param e        Per row, the float extra-wide lane [cycles].
+ * @param sigma    Per row, its formal sigma [cycles].
+ * @param e0       Per row, the float at its run's first call [cycles].
+ * @param q0       Per row, the formal variance then [cycles^2].
+ * @param has_run  Per row, whether an earlier call of its run exists.
+ * @param alpha    The fit's false-refusal rate per call (gate_alpha).
+ * @return The verdict and its statistics; a call without rows is not admitted.
+ */
+ExtraWideLaneCall decideExtraWideLaneCall(const std::vector<double>& e, const std::vector<double>& sigma,
+                                          const std::vector<double>& e0, const std::vector<double>& q0,
+                                          const std::vector<bool>& has_run, double alpha);
+
 /// Run counters of the fixing-gate forms (one line at run end when any form is armed).
 struct FixingGateCounters {
     long long sigma_gate_passed{ 0 };      ///< Calls whose 3D position sigma exceeded max_position_sigma_m and went on to the search (success_rate_replaces_sigma_gate).

@@ -2232,6 +2232,15 @@ namespace GnssProcessor {
                                        "ar_extra_signals", false);
         ar_third_signal_float_ = jval<bool>(json, "estimation.ambiguity_resolution.third_signal_float",
                                             "ar_third_signal_float", false);
+        ar_ewl_decided_first_ = jval<bool>(json, "estimation.ambiguity_resolution.ewl_decided_first",
+                                           "ar_ewl_decided_first", false);
+        if (ar_ewl_decided_first_ && !ar_extra_signals_) {
+            log->warn("AR: ewl_decided_first is read only with extra_signals (off); the key is inert");
+            ar_ewl_decided_first_ = false;
+        }
+        if (ar_ewl_decided_first_)
+            log->info("AR: the extra-wide lane is decided before the wide lane (fit, odds ln 1e6, settle, common "
+                      "fraction) and held on its own (ewl_decided_first)");
         receiver_code_bias_stand_in_ = jval<bool>(json, "estimation.receiver_code_bias_stand_in",
                                                   "receiver_code_bias_stand_in", false);
         if (receiver_code_bias_stand_in_)

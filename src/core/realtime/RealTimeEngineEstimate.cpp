@@ -449,6 +449,10 @@ void RealTimeEngine::resolveAmbiguities(RtEpochContext& ctx) {
         auto ar_result = ambiguity_resolver_->resolve(*state_manager_, modeled_obs, wl_ambs, wl_fracs, wl_quality);
         last_ar_ran_ = true;
         last_ar_result_ = ar_result;   // recorded even when not accepted (carries num_candidates)
+        if (ar_result.state_written && !ar_result.success) {   // ewl_decided_first: the held extra-wide lanes alone
+            state_manager_->setStateVector(ar_result.fixed_state);
+            state_manager_->setCovariance(ar_result.fixed_covariance);
+        }
         if (ar_result.success) {
             state_manager_->setStateVector(ar_result.fixed_state);
             state_manager_->setCovariance(ar_result.fixed_covariance);
@@ -498,6 +502,8 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
     if (ambiguity_resolver_->pairConditionsActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   ambiguity_resolver_->pairConditionsRunEndLine());
+    if (ambiguity_resolver_->ewlFirstActive())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, ambiguity_resolver_->ewlFirstRunEndLine());
     if (config_.getArThirdSignalFloat() && !config_.getArExtraSignals())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, ambiguity_resolver_->extraSignalsRunEndLine());
     if (config_.ssrDropUnrecordedThirdSignal())   // silent unless armed

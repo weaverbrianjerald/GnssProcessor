@@ -141,6 +141,30 @@ PairSmallCallTest testPairsSmallCallOdds(const std::vector<double>& frac, const 
     return out;
 }
 
+ExtraWideLaneCall decideExtraWideLaneCall(const std::vector<double>& e, const std::vector<double>& sigma,
+                                          const std::vector<double>& e0, const std::vector<double>& q0,
+                                          const std::vector<bool>& has_run, double alpha) {
+    ExtraWideLaneCall out;
+    const std::size_t n = std::min({ e.size(), sigma.size(), e0.size(), q0.size(), has_run.size() });
+    out.n = static_cast<int>(n);
+    if (n == 0) return out;
+    std::vector<double> frac(n), q(n);
+    out.min_log_odds = std::numeric_limits<double>::infinity();
+    for (std::size_t k = 0; k < n; ++k) {
+        frac[k] = e[k] - std::round(e[k]);
+        q[k]    = sigma[k] * sigma[k];
+        if (!(sigma[k] > 0.0) || !std::isfinite(e[k])) { out.odds_refuse = true; continue; }
+        out.max_fit = std::max(out.max_fit, std::abs(frac[k]) / sigma[k]);
+        out.min_log_odds = std::min(out.min_log_odds, (1.0 - 2.0 * std::abs(frac[k])) / (2.0 * q[k]));
+    }
+    out.fit_refuses    = out.max_fit > normalUpperQuantile(alpha / (2.0 * static_cast<double>(n)));
+    out.odds_refuse    = out.odds_refuse || out.min_log_odds < kPairSmallCallMinLogOdds;
+    out.settle_refuses = testPairsSettled(e, q, e0, q0, has_run, kPairConditionAlpha).refuse;
+    out.common_refuses = testPairsCommonFraction(frac, sigma, kPairConditionAlpha).refuse;
+    out.admit = !out.fit_refuses && !out.odds_refuse && !out.settle_refuses && !out.common_refuses;
+    return out;
+}
+
 PairSigmaTest testPairsBySigma(const std::vector<double>& frac, const std::vector<double>& sigma,
                                double scale, double alpha_call) {
     PairSigmaTest out;
