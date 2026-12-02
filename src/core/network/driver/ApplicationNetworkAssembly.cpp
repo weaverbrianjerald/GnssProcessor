@@ -314,6 +314,7 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
 
     bool mw_carry_warm = carry_warm;
     passAResumeSlipWarmup(v, mw_carry_warm);
+    passAThreeCarrierTestStage(v);  // the three-carrier test: read by the verdict's code-outlier rule
     CommonBandEpoch common_band;
     passACommonBandVerdict(v, common_band);
     const CommonBandEpoch* common_band_ptr = common_band.armed ? &common_band : nullptr;
@@ -335,6 +336,7 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
         sq_centre.if_phase_td_sat_centre ? &sat_centre_sink : nullptr;
     passAIfTdStage(v, relevel_ptr, relevel_pend, common_band_ptr, sat_clock_ptr, sat_centre_ptr);
     passAGfArcJumpStage(v, relevel_ptr, relevel_pend, common_band_ptr);
+    passAThreeCarrierStage(v, relevel_ptr, relevel_pend, common_band_ptr);
     passAWindupRestartStage(v, relevel_ptr, relevel_pend);
     passAGapReentryStage(v, relevel_ptr, relevel_pend);
     passAInjectedFreeStage(v, relevel_ptr, relevel_pend);

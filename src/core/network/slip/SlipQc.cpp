@@ -3308,6 +3308,8 @@ void networkSlipQcConfigure(NetworkRun& run) {
     sp.gf_jump.witness_k   = sq.gf_arc_jump_witness_k;
     sp.gf_jump.joint_bar   = sq.gf_arc_jump_joint_bar;
     sp.gf_jump.hybrid_m    = sq.gf_arc_jump_hybrid_m;
+    // The three-carrier test reads the raw rows' per-signal list (anyConsumer) and keeps its own per-arc state.
+    sp.three_carrier.m     = sq.three_carrier_m;
     slip_qc.hist.resize(stations.size());
 }
 

@@ -251,6 +251,14 @@ struct NetStation {
     /// phase, so it lives per station; summed into the run-end report at teardown, like
     /// @c sd_ewl_ctr.
     long long si_rows_demoted{ 0 };
+    /// The three-carrier test's holds (network/slip/ThreeCarrier.hpp): "sat_signal" -> the sigma floor (m) of that
+    /// phase row this epoch, the L5 phase step D flagged, so the row is effectively out of the update while the
+    /// ambiguity is kept.  Rebuilt serially by @c networkSlipTestThreeCarrier before the parallel produce reads it
+    /// (station-local, so thread-safe); never populated while the test is off, so the split stays byte-identical.
+    std::map<std::string, double> tc_hold_phase_sigma_m;
+    /// Phase rows this station folded at a three-carrier hold sigma over the run (accumulated in the parallel
+    /// produce, summed at run end like @c si_rows_demoted).
+    long long tc_rows_held{ 0 };
     /// Code rows of an extra-band signal (one whose band is neither band of the
     /// constellation's ionosphere-free pin pair) that this station folded at the scaled
     /// sigma over the run (`network.extra_band_code_sigma_scale`).

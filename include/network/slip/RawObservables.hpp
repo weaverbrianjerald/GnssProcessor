@@ -42,6 +42,7 @@
 #include "common/PppObservation.hpp"
 #include "common/PppUtils.hpp"
 #include "network/slip/GfArcJump.hpp"   // GfArcJumpParams / GfArcJumpArc / GfArcJumpCounters
+#include "network/slip/ThreeCarrier.hpp"   // ThreeCarrierParams / ThreeCarrierArc / ThreeCarrierCounters
 #include "network/slip/BandBreak.hpp"   // BandBreak (the measured break of a band, read by the drop)
 #include "network/assembly/PhaseFamily.hpp"   // PhaseFamilyTable (the receiver's own code of a family phase)
 
@@ -370,6 +371,12 @@ struct RawSlipHistory {
     /// first.  Written only by @c networkSlipDrainGfArcJump while the joint form is armed; not in the
     /// station memory.
     std::deque<double> gf_joint_sta_scales;
+    // --- Three-carrier slip test (network.cycle_slip.three_carrier_m) ---
+    /// satellite -> that arc's state.  Mutated only by @c networkSlipDrainThreeCarrier; empty and untouched while
+    /// the test is off.
+    std::map<std::string, ThreeCarrierArc> tc_arcs;
+    long long tc_tests{0};          ///< Steps this station tested (the run-end per-station rate's denominator).
+    long long tc_flags{0};          ///< ...of those, flagged.
 };
 
 /**
@@ -403,6 +410,10 @@ struct RawSlipEpoch {
     /// @c networkSlipDrainGfArcJump; read by the producer AR search's suspect-corner
     /// stamp (network/ar/ArSuspect.hpp).  Empty while the trigger is off.
     std::set<LosId> gf_jump_flagged;
+    /// The three-carrier test's per-link results this epoch, keyed (station index, satellite): written by
+    /// @c networkSlipTestThreeCarrier before the common-band verdict, read by the verdict's code-outlier rule and by
+    /// the response stage.  Empty while the test is off.
+    std::map<std::pair<int, std::string>, ThreeCarrierLinkEpoch> three_carrier;
     /// (station index, satellite) -> this epoch's IF-TD deviation over its threshold (the largest over
     /// the satellite's pairs).  Filled by the IF-TD driver only while the GF trigger's witness rule is
     /// armed (network.cycle_slip.gf_arc_jump_witness_k); read by @c networkSlipDrainGfArcJump.
@@ -429,6 +440,7 @@ struct RawSlipEpoch {
         sig_resumptions.clear();
         stepped.clear();
         gf_jump_flagged.clear();
+        three_carrier.clear();
         if_td_ratio.clear();
         if_td_sample.clear();
         computed = false;
@@ -580,17 +592,21 @@ struct SlipQcParams {
     /// @ref anyConsumer and not @ref SlipQcChannel::decisionInstrumentArmed.
     GfArcJumpParams gf_jump;
 
+    /// The three-carrier slip test (@c network.cycle_slip.three_carrier_m; network/slip/ThreeCarrier.hpp).  It reads
+    /// the raw rows' per-signal list, so it arms @ref anyConsumer and the list's filling.
+    ThreeCarrierParams three_carrier;
+
     /**
      * @brief True when any consumer needs the raw observables computed this run.
      * @param trace_slip_raw Whether the raw slip trace (@c network.trace_slip_raw) is armed.
      * @return True when the trace or any instrument or response that reads the raw observables
      *         (LLI corroboration, gap instrument, GF-row capture, CS-GF authority, gap re-entry,
-     *         its per-signal rider, the arc GF jump trigger) is armed.
+     *         its per-signal rider, the arc GF jump trigger, the three-carrier test) is armed.
      */
     bool anyConsumer(bool trace_slip_raw) const {
         return trace_slip_raw || lli_corroborate || gap_instrument || bridge_gf
             || iono_cs || gap_reentry
-            || gap_reentry_per_signal || gf_jump.armed;
+            || gap_reentry_per_signal || gf_jump.armed || three_carrier.armed();
     }
 };
 
@@ -1044,6 +1060,8 @@ struct SlipQcCounters {
 
     // --- Arc-scoped GF jump trigger (network.cycle_slip.gf_arc_jump) ---
     GfArcJumpCounters gf_jump;                ///< Tests, flags and the flag closure (networkGfArcJumpRunEnd).
+    // --- Three-carrier slip test (network.cycle_slip.three_carrier_m) ---
+    ThreeCarrierCounters three_carrier;       ///< Tests, flags and responses by pattern (networkThreeCarrierRunEnd).
 
     // --- IF-TD satellite clock event (network.cycle_slip.if_phase_td_sat_clock_event) ---
     // All zero with the knob off.  Armed, a run that reads 0 events had no satellite

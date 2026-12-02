@@ -5,14 +5,14 @@
 - **id:** L5T
 - **topic:** slip
 - **status:** open
-- **summary:** A measurement for the next roadmap step, GPS L1/L2/L5 single channel, from the RINEX files only (no engine). A: three-band coverage of the 55 network stations and the 17 held-out receivers on 2026 days 143 to 147. B: the phase combination free of geometry and of first-order ionosphere, IF(L1,L2) minus IF(L1,L5): the L5 satellite phase bias variation by block, and its epoch difference as a slip test in the author's form. 2026-12-02: L5 is in every file (21 satellites, 63.8 % of the network's GPS link-epochs three-band, every receiver; days flat). Block IIF's L5 phase bias varies 30 to 228 mm over a day and up to about 100 mm in an hour, fastest with the shadow; Block IIIA is flat within the estimator's floor. The unstandardized cross-section fits Student t with 1.3 degrees of freedom and catches (1,0,0) at 0.10; standardized by 1/sin(el), by the epoch's own elevation fit or by the thermal noise from the signal strengths it reaches 1.37 to 1.53 and d80 300 to 800 mm, with spikes 2.2 to 2.5 per 1,000 (correction and addendum 1, 2026-12-02 later). The hybrid of card GFI2 with m = 4 (derived) catches (0,1,0), (0,0,1) and (4,5,0) at 0.99 to 1.00 and (1,0,0) at 0.86 to 0.88, holds alpha on spikes, and keeps its rate through the day-146 burst (1.78 against the jump trigger's 43 per 1,000 at the five high-latitude stations); (1,1,1) is invisible to D. Its cold part (1.2 % of steps) keeps a gross-error test: (4,5,0) at 0.99 to 1.00, single L2 or L5 cycles at 0.54 to 0.86, (1,0,0) not. Addendum 2: the IIF bias change grows as a rate (variance slope about 2 to 1 h), bends over by 3 h, and is 2 to 5 times larger in the shadow hour; equivalent random-walk q 1e-8 (5 min) to 6e-7 m^2/s (1 h, shadow) as L5 phase.
-- **dates in the text:** 2026-12-02 (pre-registration, results, correction and addenda 1 and 2)
-- **knobs / posture:** none. No engine code, no run of the engine.
-- **code:** none in the engine. Branch `qc/l5-three-carrier-2026-12-02` (from `int/2026-12-01` at `9b33eac`), worktree `D:/GnssProcessorSupport/worktrees/l5_three`. Scripts: `D:/GnssProcessorSupport/gates/l5_three/`.
+- **summary:** A measurement for the next roadmap step, GPS L1/L2/L5 single channel, from the RINEX files only (no engine). A: three-band coverage of the 55 network stations and the 17 held-out receivers on 2026 days 143 to 147. B: the phase combination free of geometry and of first-order ionosphere, IF(L1,L2) minus IF(L1,L5): the L5 satellite phase bias variation by block, and its epoch difference as a slip test in the author's form. 2026-12-02: L5 is in every file (21 satellites, 63.8 % of the network's GPS link-epochs three-band, every receiver; days flat). Block IIF's L5 phase bias varies 30 to 228 mm over a day and up to about 100 mm in an hour, fastest with the shadow; Block IIIA is flat within the estimator's floor. The unstandardized cross-section fits Student t with 1.3 degrees of freedom and catches (1,0,0) at 0.10; standardized by 1/sin(el), by the epoch's own elevation fit or by the thermal noise from the signal strengths it reaches 1.37 to 1.53 and d80 300 to 800 mm, with spikes 2.2 to 2.5 per 1,000 (correction and addendum 1, 2026-12-02 later). The hybrid of card GFI2 with m = 4 (derived) catches (0,1,0), (0,0,1) and (4,5,0) at 0.99 to 1.00 and (1,0,0) at 0.86 to 0.88, holds alpha on spikes, and keeps its rate through the day-146 burst (1.78 against the jump trigger's 43 per 1,000 at the five high-latitude stations); (1,1,1) is invisible to D. 2026-12-02 evening: the identification table with its code side (a code outlier is never read as a phase slip; a slip is read as a code outlier only for (3,4,4), 1.9 to 7.1 %) and the engine code behind `network.cycle_slip.three_carrier_m` (default off; compile checks only): a code-outlier verdict in the common-band scope, a hold then spike-or-step decision for a D flag, the support rule for the rest; on card GL5's 65 field band-5 wide-lane events it clears 61 from refloating L1/L2. Its cold part (1.2 % of steps) keeps a gross-error test: (4,5,0) at 0.99 to 1.00, single L2 or L5 cycles at 0.54 to 0.86, (1,0,0) not. Addendum 2: the IIF bias change grows as a rate (variance slope about 2 to 1 h), bends over by 3 h, and is 2 to 5 times larger in the shadow hour; equivalent random-walk q 1e-8 (5 min) to 6e-7 m^2/s (1 h, shadow) as L5 phase.
+- **dates in the text:** 2026-12-02 (pre-registration, results, correction, addenda 1 and 2, the identification table and the engine code)
+- **knobs / posture:** none armed. New key `network.cycle_slip.three_carrier_m` (default 0, ledger UNVALIDATED); no run of the engine.
+- **code:** 2026-12-02 evening: `include/network/slip/ThreeCarrier.hpp`, `src/core/network/slip/ThreeCarrier.cpp`, the code-outlier outcome in the common-band scope, the hold in the station split; branch `qc/l5-three-carrier-2026-12-02` (from `int/2026-12-01` at `9b33eac`), worktree `D:/GnssProcessorSupport/worktrees/l5_three`. Scripts: `D:/GnssProcessorSupport/gates/l5_three/`.
 - **run dirs:** none. Read: the RINEX files `C:/GnssProcessor/data/2026-14{3..7}/obs/`, the CODE SP3 of each day, `data/static/atx/igs20.atx`; station lists of `D:/GnssProcessorSupport/runs_gps/_rap_usd_n14{3..7}_6/arm.json` and the held-out receivers of `_rap_agu3_pppGps0_*`.
 - **source:** the managing session's order of 2026-12-02 07:40 (`local_b007c645`): the author chose L1/L2/L5 single channel before all channels on L1/L2. The network side is card GL5. The author's words on the slip test: "We never found a better phase-only combination as replacement. The main problem is ionospheric contamination."
 
-**Outcome.** L5 is recorded by every network and held-out receiver on 21 satellites (63.8 % of GPS link-epochs three-band; the JAVAD receivers lack G13's L5). The combination IF(L1,L2) - IF(L1,L5) shows Block IIF's L5 phase bias moving up to about 100 mm in an hour, fastest with the shadow, and Block IIIA flat; the IIF change grows as a rate to an hour, not as a random walk. As a slip test its epoch difference is free of the ionosphere: in the author's cross-section form, unstandardized or standardized by elevation or signal strength, its tails stay too heavy to catch small slips; with each link's own variance over 4 values (m derived) it catches every single-carrier slip, holds alpha on spikes and does not react to the day-146 burst. Equal slips on the three carriers stay invisible to it; the L1/L2 jump trigger covers them.
+**Outcome.** L5 is recorded by every network and held-out receiver on 21 satellites (63.8 % of GPS link-epochs three-band; the JAVAD receivers lack G13's L5). The combination IF(L1,L2) - IF(L1,L5) shows Block IIF's L5 phase bias moving up to about 100 mm in an hour, fastest with the shadow, and Block IIIA flat; the IIF change grows as a rate to an hour, not as a random walk. As a slip test its epoch difference is free of the ionosphere: in the author's cross-section form, unstandardized or standardized by elevation or signal strength, its tails stay too heavy to catch small slips; with each link's own variance over 4 values (m derived) it catches every single-carrier slip, holds alpha on spikes and does not react to the day-146 burst. Equal slips on the three carriers stay invisible to it; the L1/L2 jump trigger covers them. The engine form (default off, not yet run) reads an MW flag no phase-only test confirms as a code outlier, holds a lone D flag one epoch and refloats only a step, and refloats L5 alone where no L1/L2 phase detector fired.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -273,3 +273,192 @@ At 30 s no IIF satellite rises above the floor, except in the shadow (q 6e-9 to 
 - A single random-walk q therefore cannot follow the IIF L5 bias at every lag: a q matched at 1 h is 15 to 65 times the q
   matched at 5 min, and the shadow hour needs 2 to 5 times more than the same satellite out of it. The choice of process is card
   GL5's.
+
+## 2026-12-02 (evening): the identification table with its code side, the engine code (hold, then spike or step), the user side
+
+### Item 1. Which detectors fire together, and the refloat rule (`id_table.py`, `jt_probs.py`, `id_rule.py`, `out_id/`)
+
+The three-carrier test says that a link moved, not which carrier. On 20,000 tested link-epochs per sample (day 144
+all links, two independent samples; day 146 00:00 to 02:00 at the five high-latitude stations), each planted class
+was tested by every detector on the same link-epoch:
+- D: card L5T's hybrid, m 4.
+- MW12, MW15, MW25: the wide-lane combinations of each pair from the RINEX phases and codes. Each fires when the
+  deviation from the median of the arc's previous 20 values passes 8 robust sigmas of those values
+  (`estimation.cycle_slip.mw_sigma_multiplier` 8).
+- IF12, IF15: IF-TD on the L1/L2 and L1/L5 pairs, at the pair's floor (the IF step of one (1,1) slip of that pair, the
+  median threshold of the engine's trace), with the trace's noise.
+- JT: the L1/L2 jump trigger in its hybrid form (card GFI2, m 4, T > 0), drawn at its detection of (n1, n2) replayed
+  by card GFI2's own code on the engine's traces (`out_id/jt_probs.csv`; (1,1) 0.96 quiet and 0.73 in the burst;
+  (4,5) 0.99 and 0.91).
+
+The detector patterns per class are in `out_id/patterns.csv`. In short, D fires on every class but the equal slips,
+and the two classes it splits are told apart by the L1/L2 detectors:
+- (0,0,1) gives D+MW25+IF15 (0.65) or D+MW15+MW25+IF15 (0.34), with no L1/L2 detector.
+- (1,0,0) and (0,1,0) always carry IF12 and JT. (1,1,1), (2,2,2) and (3,3,3) never carry D; they carry JT, IF12 or
+  IF15.
+- (1,1,0) and (4,5,0) give the L5-only pattern exactly when JT and IF12 miss: (1,1,0) = (0,0,-1) + (1,1,1), and only
+  the L1/L2 detectors see the (1,1,1).
+
+**The union rule** (each pattern refloats every carrier slipped in any class that produced it on sample A) collapses:
+almost every pattern maps to all three carriers, so it releases the clean L1/L2 pair for most L5-only slips. Detector
+noise makes the patterns overlap.
+
+**The support rule** (from the detectors' carriers and D's blindness to equal slips; no threshold):
+
+| detectors that fired | refloat |
+|---|---|
+| any of MW12, IF12, JT (an L1/L2 detector) | L1, L2 and L5 |
+| else any of D, MW15, MW25, IF15 | L5 only |
+| none | nothing |
+
+Misidentification by class (`out_id/misid_rules.txt`; day 144 sample B / day 146 burst at the high-latitude stations):
+
+| class | slipped carrier left in | clean L1/L2 released for an L5-only slip |
+|---|---|---|
+| (1,0,0), (0,1,0), (1,0,1), (0,1,1), (2,0,0), (2,1,1), (1,2,2), (5,0,-1), (6,0,-1), (7,1,0), (2,2,2), (3,3,3) | 0 / 0 | |
+| (0,0,1), (0,0,2) | 0 / 0 | 0.0006 / 0.0022 |
+| (1,1,0) | 0.022 / 0.130 | |
+| (1,1,1) | 0.020 / 0.143 (of which nothing fired: 0.011 / 0.068) | |
+| (4,5,0), (4,5,5), (3,4,4) | 0.004 to 0.005 / 0.052 to 0.059 | |
+| (7,9,0), (7,9,7), (7,9,9) | 0.0003 to 0.0004 / 0.0045 to 0.0055 | |
+| no slip | any refloat 0.0012 / 0.0041 | |
+
+Every L1/L2 slip also refloats a clean L5 (reset, not repair): the L5 of a link whose L1/L2 moved cannot be cleared,
+because an equal slip is invisible to D. The left-in rate of (1,1,0) and (1,1,1) is the probability that the jump
+trigger and IF-TD on L1/L2 both miss (1,1). It is a limit of the detectors, not of the rule.
+
+### Requirement A. The code side of the identification (`id_code.py`, `out_id/code_table.csv`, `code_summary.txt`)
+
+MW carries code; D and IF-TD are phase only. Each pattern is classified by the engine's rule:
+- **phase slip:** any of D, IF12, IF15 fired. The carriers follow the support rule.
+- **code outlier:** no phase-only test fired and an MW pair did. The code signal is the one common to the two flagged
+  pairs (MW12 and MW15: C1; MW12 and MW25: C2; MW15 and MW25: C5); one pair or all three: undecided.
+- **JT alone:** a phase slip on L1, L2 and L5 (the equal-slip family).
+- **nothing.**
+
+The jump trigger does not confirm a phase slip where MW fired: its statistic carries the MW step, and in the engine
+it decides after the common-band verdict. Planted code outliers of 2, 5 and 10 m on C1, C2 or C5 move the MW pairs
+by -f_a / (f_a + f_b) times the error, and move neither D nor IF-TD.
+
+| plant | read as phase slip | read as code outlier, right signal | code outlier, undecided | nothing |
+|---|---|---|---|---|
+| every slip class except (3,4,4), (1,1,1) | 1.00 (day 144) / 1.00 (burst) | 0 | 0 to 0.0003 | 0 |
+| (3,4,4) | 0.98 / 0.92 | (read as C1) 0.007 / 0.032 | 0.012 / 0.038 | 0.0006 / 0.013 |
+| (1,1,1) | 0.989 / 0.932 | 0.0001 / 0.0005 | 0.0001 / 0.0005 | 0.011 / 0.066 |
+| code +2 m (C1, C2, C5) | 0 | 0.34 to 0.49 | 0.18 to 0.35 | 0.31 to 0.36 |
+| code +5 m | 0 | 0.86 to 0.93 | 0.04 to 0.11 | 0.02 to 0.03 |
+| code +10 m | 0 | 0.97 to 1.00 | 0.004 to 0.027 | 0.001 to 0.009 |
+| unplanted (no slip, D quiet) | 0 / 0 | 0.0001 / 0.0011 | 0.0006 / 0.0019 | 0.9991 / 0.9964 |
+
+- A code outlier is never read as a phase slip.
+- A slip is read as a code outlier only in (3,4,4): D just misses its 62 mm step, IF-TD is blind to it, and only MW
+  shows it. That is 1.9 % on the quiet day and 7.1 % in the burst, a slipped carrier left in.
+- On unplanted data the code-outlier pattern appears on 0.07 % of quiet link-epochs and 0.30 % in the burst,
+  mostly undecided.
+
+### Requirement B and item 2. Engine code (branch `qc/l5-three-carrier-2026-12-02`; compile checks only, no arm, no run)
+
+Compile checks: Debug `gnss_tests` built clean (tickets `l5t-build1` to `-build3` at priority 3, two slots); unit suites ThreeCarrier, GfArcJump*, CrossSectionTail, StudentT, ConfigMemberDump*, ConfigAskedVsInEffect*, CommonBand*: 140 passed, 0 failed. `nom_epoch_lint.py` and `nom_n4_verify.py --whole` PASS. No Release build, no run.
+
+Key `network.cycle_slip.three_carrier_m` (int, default 0: off and identical; ledger UNVALIDATED). m = 4, derived as
+in B2 (the smallest m detecting (1,0,0) at power 0.8 with the spike rate's interval reaching alpha).
+
+**Code.** `include/network/slip/ThreeCarrier.hpp` (banner: the combination, the test, the satellite-wide move, the
+response, scope, state) and `src/core/network/slip/ThreeCarrier.cpp`, in two PASS A stages:
+- **The test** (`passAThreeCarrierTestStage`, before the common-band verdict):
+  - D and its step for every three-band arc, with the station's leave-one-out centre.
+  - The cold Student t fitted on the network's pool (`network/qc/CrossSectionTest`).
+  - The resolution of the previous epoch's holds; the tests; the holds opened.
+  - The per-link results in `RawSlipEpoch::three_carrier` and the hold sigmas in `NetStation::tc_hold_phase_sigma_m`.
+  - It reuses the jump trigger's `gfArcJumpLooCentreScale`, `gfArcJumpMedian` and `math/StudentT`: one owner, no
+    copy.
+- **The code-outlier rule**, in the common-band scope (`CommonBandScope.cpp`, outcome `CodeOutlier`). On a tested
+  three-band arc, an MW flag with no D flag or held step, no IF-TD flag and no loss of lock is narrowed to no phase
+  band, so no drain refloats the arc. It writes a `T0_band_scope` row with action `code_outlier`, the code signal,
+  the MW pairs and D's p, and is counted by signal. It acts with the scope armed (the GPS-only reference files arm
+  it) and is unreachable with the key off.
+- **The response** (`passAThreeCarrierStage`, after the GF jump trigger):
+
+  | detectors this epoch | response |
+  |---|---|
+  | an L1/L2 phase detector (IF-TD on L1/L2, the GF trigger, loss of lock) and D (flag, held step or unresolved) | L1, L2 and L5 now; a hold just opened is closed (`D+L12`) |
+  | an L1/L2 phase detector, no D | L5 now (`L12`) |
+  | D alone | HOLD: nothing freed; the L5 row folds this epoch at a sigma of at least the L5 phase step D implies, \|v\| / 1.2606; the ambiguity is kept |
+  | a hold from the previous epoch | the two-epoch change D(t+1) - D(t-1), centred by the two steps' station centres and scaled with the flagged step's law, at alpha: SPIKE (nothing freed, the hold ends) or STEP (L5 freed, `D`) |
+  | a hold with no step at t+1 (gap, loss of lock, signal change, satellite absent, fewer than 3 others) | UNRESOLVED: L5 freed |
+
+  - The split applies the hold as `w = min(w, 1 / sigma_hold^2)` on that phase row, so the column and the carried
+    ambiguity stay.
+  - A spike's return step is not tested, and neither half of a spike nor a step's level change enters the own
+    history.
+  - Each edge is a `T1_three_carrier` event row (hold, spike, step, unresolved, refloat) with the station,
+    satellite, pattern, signals asked and freed, step, centred step, scale, warm or cold, the L1/L2 flag and the
+    p-value. Counters: holds, spikes, steps, unresolved, holds overtaken, responses by pattern, freed, coincident,
+    common-band-kept, no-arc, cold, pinned; held rows per station.
+- **Latency and the missing next epoch.**
+  - A step is refloated one epoch (30 s) after it happened. In that epoch its L5 row is deweighted to the step's
+    size, so the slipped value cannot pull the held ambiguity.
+  - A spike costs one epoch of one L5 row and refloats nothing. On the replay 0.95 to 1.02 flags per 1,000 are
+    spikes against 1.74 to 1.78 flags in all (about 1,400 flags a day over the 55 stations), so roughly half of the
+    D flags no longer release a link.
+  - A link with no next epoch is refloated on L5 at the epoch the hold expires (unresolved). Its return is then the
+    gap re-entry tier's.
+- **Wiring:**
+  - `SlipQcParams::three_carrier`, `RawSlipHistory::tc_arcs` (the hold state included), `SlipQcCounters::three_carrier`.
+  - The per-signal list is filled under this key too.
+  - The split's hold block (`StationSplit.cpp`).
+  - One run-end row of `kNetworkRunEndReports`: tests, flags, holds by edge, responses by pattern, code outliers by
+    signal, the stations with the most flags.
+- **Satellite-wide move:** as before (`sat_wide.py`): it stays under the test, at 2.06 per 1,000 on the eclipsing IIF
+  links in the shadow window against 1.72 outside.
+- **Unit suite `ThreeCarrier`**, from the planted classes:
+  - the combination's cancellations, the planted steps, the rule table, the code-outlier signal, off a no-op;
+  - an L5 slip held and then freed on L5 alone, with the hold sigma at the implied L5 step;
+  - a spike held and released with nothing freed (and its return not a second flag);
+  - an unresolved hold freeing L5; an L1 slip with the GF trigger freeing three at once (the hold overtaken);
+  - an equal slip invisible to D and freeing L5 after the GF trigger;
+  - a two-band arc left alone; cold before m; the own history unchanged across a hold and its step; a steady
+    5.5 mm per epoch drift not flagged.
+- **Not done:**
+  - LLI on the band-5 signal alone restarts the arc but does not refloat L5. The existing LLI drain counts such an
+    assertion as off-pair.
+  - The band-5 signal is the first of the raw observables' own list, not a roster site.
+  - A satellite-wide step event (a real L5 bias jump at one satellite) would flag every station of it.
+  - A code outlier is not deweighted on its code row; it only keeps the phase from being refloated.
+  - Freed signals carry `kCauseGfJump`, since the cause byte has no free bit.
+
+### Card GL5's band-5 wide-lane events under the rule (`gl5_events.py`, `out_id/gl5_events_band5.txt`)
+
+Card GL5's float third-band arm refloats good L1/L2 links when a band-5 MW pair flags alone: the common-band scope
+then implicates L1C, L2W and L5Q. On field day 146 (2 h, `_rap_gl5r_n146_2`, `gates/gl5/flags5_n146_2.csv`) there are
+65 such events, with IF-TD silent on every one. With the D test replayed from the RINEX files at the same link-epoch:
+- 60 are code outliers (D tested and quiet): no phase band refloated.
+- 1 is D-flagged (KIT300UZB G30, arc age 5): held; its next epoch is quiet, so it resolves as a spike and nothing is
+  refloated.
+- 4 have no D test at that epoch and keep today's response: PALM00ATA G25 at ignition; WROC00POL G24 and FFMJ00DEU
+  G24; BOGT00COL G18, whose 114 m L1/L2 break in the RINEX file restarts the arc.
+
+On the quiet simulator's 90 band-5-only events (all in the first 5 minutes, median arc age 1 epoch, L1/L2 MW
+immature, IF-TD silent) the D test is cold at age 1 (the station's cross-section). The rule reads them as code
+outliers wherever D is tested and quiet; this is not replayed here, because the simulator's RINEX files are not in
+this card's cache. The first run on the float arm is the check.
+
+### Item 3. The user side (no code)
+
+At a single receiver the same test takes its cross-section from the receiver's own three-band satellites at the
+epoch: the centre removes the receiver's clock and L5 phase bias, and each link is scaled by its own last m values.
+What differs from the network:
+- **Satellites:** 4 to 9 satellites with L5 are in view, so the leave-one-out centre and MAD rest on 3 to 8 others and
+  a receiver with fewer than 4 three-band satellites tests nothing.
+- **Cold part:** there is no network pool to fit the cold Student t. A pool of 4 to 9 values fixes nu cold, so a new
+  link relies on the raw cross-section's gross-error reach (addendum 1: (4,5,0) at 0.99 or more, single L2 or L5
+  cycles at 0.54 to 0.86, (1,0,0) not) until it holds m values.
+- **Kinematic receiver:** D is free of geometry, so motion cancels exactly. Multipath decorrelates faster when the
+  antenna moves, which makes the own variance over 4 values closer to white than on a static site.
+- **The satellite's L5 bias:** it reaches the user's D in full unless the network's products carry it. At up to 7 mm
+  per 30 s it stays under a d80 of about 45 mm.
+- **Identification:** the rule takes the user's own L1/L2 detectors in place of MW12, IF12 and JT.
+
+The user missing injected slips on the simulator is an open finding. This test is the candidate for the 21 L5
+satellites; the 11 IIR satellites have no L5 and stay with today's detectors. A simulator check needs the fixture to
+carry L5.

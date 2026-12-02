@@ -89,6 +89,34 @@ void passAGfArcJumpStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                          const CommonBandEpoch* common_band_ptr);
 
 /**
+ * @brief The three-carrier slip test's test stage (network/slip/ThreeCarrier.hpp): D, its step, its test, the
+ *        resolution of the previous epoch's holds and this epoch's hold sigmas.  Sited before the common-band
+ *        verdict, whose code-outlier rule reads its results.  No-op unless network.cycle_slip.three_carrier_m.
+ *
+ * @param v The PASS A view of the epoch (stations and slip-QC channel are written through it).
+ */
+void passAThreeCarrierTestStage(const PassAView& v);
+
+/**
+ * @brief The three-carrier slip test's response stage (network/slip/ThreeCarrier.hpp): the identification response
+ *        of every link the test stage reported.  Sited after the GF jump trigger, whose flags and
+ *        the earlier drains' frees it reads as the L1/L2 detectors' pattern.  No-op unless
+ *        network.cycle_slip.three_carrier_m.
+ *
+ * @param v               The PASS A view of the epoch (stations, presence and slip-QC channel are
+ *                        written through it).
+ * @param relevel_ptr     The epoch's free-epoch latch, or nullptr when
+ *                        @c network.cycle_slip.relevel_free_epoch is off.
+ * @param relevel_pend    The epoch's bridge pends, updated in place (a fresh free voids a stale
+ *                        pend); left untouched when @p relevel_ptr is null.
+ * @param common_band_ptr The epoch's common-band scope verdicts, or nullptr when the scope is not
+ *                        armed.
+ */
+void passAThreeCarrierStage(const PassAView& v, RelevelEpochState* relevel_ptr,
+                            std::map<net::ArcTuple, RelevelPend>& relevel_pend,
+                            const CommonBandEpoch* common_band_ptr);
+
+/**
  * @brief Wind-up accumulator-restart response: refloats the arcs whose accumulator
  *        restarted this epoch.
  *
