@@ -5,7 +5,7 @@
 - **id:** GFI
 - **topic:** slip
 - **status:** open
-- **summary:** Pre-registered 2026-12-01. The arc-scoped geometry-free jump trigger (`network.cycle_slip.gf_arc_jump`) stays at 30 s: with it off, the simulator's (+4, +5) slip is caught by nothing and MBAR00UGA's 16.35 m step of day 147 is missed (card GFB, bars f2 and f4). Under a disturbed ionosphere it fires on the ionosphere: 43 flags per 1,000 link-epochs at five high-latitude stations on day 146, hours 1 and 2, most of them false (card GFB). Stage 1, an offline design by replay with no engine build and no engine run: candidates that account for the ionospheric residual from the data (the link's own prediction, the station's disturbance level at the epoch, the shape of a step, the agreement of the geometry-free, wide-lane and ionosphere-free combinations), each with no fixed floor and no chosen multiplier, graded against the simulator's slip ladder, a semi-synthetic set of slips planted in recorded phases and the real cases. Stage 2 (the build behind one key, off by default) waits for the managing session's word. Stage 1 read 2026-12-01: the joint test D (geometry-free step in the station's disturbance scale, wide lane and IF-TD in their own scales, one bar from alpha 1e-3) cuts the burst's false trips from 10.5 to 1.9 per 1,000 and detects every planted pair at 0.97 or more where the link has an ionosphere-free sample; on the IF-TD reference satellite (12 % of links) a (1,1) slip is not separable from the ionosphere at 30 s (0.16 against the present trigger's 0.23); bar b3 not met by the letter. Stage 2 (2026-12-01): built behind `network.cycle_slip.gf_arc_jump_joint_bar` (off); the old-base row stopped and void, the base moved by the clock-datum station's detector repair; the short checks for the turn on the new base registered (S1 to S5); the reference satellite stays a hole of its own.
+- **summary:** Pre-registered 2026-12-01. The arc-scoped geometry-free jump trigger (`network.cycle_slip.gf_arc_jump`) stays at 30 s: with it off, the simulator's (+4, +5) slip is caught by nothing and MBAR00UGA's 16.35 m step of day 147 is missed (card GFB, bars f2 and f4). Under a disturbed ionosphere it fires on the ionosphere: 43 flags per 1,000 link-epochs at five high-latitude stations on day 146, hours 1 and 2, most of them false (card GFB). Stage 1, an offline design by replay with no engine build and no engine run: candidates that account for the ionospheric residual from the data (the link's own prediction, the station's disturbance level at the epoch, the shape of a step, the agreement of the geometry-free, wide-lane and ionosphere-free combinations), each with no fixed floor and no chosen multiplier, graded against the simulator's slip ladder, a semi-synthetic set of slips planted in recorded phases and the real cases. Stage 2 (the build behind one key, off by default) waits for the managing session's word. Stage 1 read 2026-12-01: the joint test D (geometry-free step in the station's disturbance scale, wide lane and IF-TD in their own scales, one bar from alpha 1e-3) cuts the burst's false trips from 10.5 to 1.9 per 1,000 and detects every planted pair at 0.97 or more where the link has an ionosphere-free sample; on the IF-TD reference satellite (12 % of links) a (1,1) slip is not separable from the ionosphere at 30 s (0.16 against the present trigger's 0.23); bar b3 not met by the letter. Stage 2 (2026-12-01): built behind `network.cycle_slip.gf_arc_jump_joint_bar` (off); the old-base row stopped and void, the base moved by the clock-datum station's detector repair; the short checks for the turn on the new base registered (S1 to S5); the reference satellite stays a hole of its own. The turn on the new base (2026-12-01 night): S1 identity, S2 ladder, S3 burst rate (1.178 per 1,000) and S4 MBAR00UGA step all met; a bar learned inside the run in card PSF's form ratchets downward with this statistic (pool rule), and with every value pooled and a floor at 0 it does not equalize the days (factor 2.8 against 5.0).
 - **dates in the text:** 2026-12-01
 - **knobs / posture:** none changed. A key for the build is named only in stage 2.
 - **code:** none in stage 1. Card on branch `qc/gf-iono-2026-12-01` from the tip of `qc/gf-burst-2026-12-01` (`b2bf658`), worktree `D:/GnssProcessorSupport/worktrees/gf_iono`.
@@ -508,3 +508,81 @@ bar). Every arm is a copy of a base file with only the key and the run paths cha
 
 Cost on the machine: S1 two or four 2 h runs, S2 one 6 h simulator run, S3 one 2 h field run and S4 one 2.5 h field run,
 one slot each. The E26 row (five 6 h networks and 85 user starts) runs only on the managing session's word after S1 to S4.
+
+## 2026-12-01 (night): the turn on the new base, short checks S1 to S5
+
+Engine `gnss_processor_gfi1201b.exe` (sha256 4f068060…, branch at `c18721b` = `int/2026-12-01` `a37480d` plus this card).
+Every arm is a copy of its control's own file (`_rap_usd_*`), with the key and the run paths changed (and the hours for
+S1, S3 and S4). Control engine: `gnss_processor_int1201g.exe`. Grader `gates/gf_iono/grade_nb.py`, `grade_nb.txt`. Every
+run exit 0, every epoch emitted.
+
+| # | check | tier | result |
+|---|---|---|---|
+| S1 | identity, key off: 2 h simulator, 2 h day 145 | gate | **met**: products and all 40 traces identical on both pairs; the manifest, main_log, rt_engine.log and the exit code identical. The whole stdout differs in two explained ways: `int1201g` predates `fd07222`, so it lists one SCOPED posture row fewer (`estimation.enable_sun_frame_correction`); it also predates card EPC, so it prints the GPT3 load line once per station (55 lines on day 145), against once for the run. The rest are wall-clock timing lines. |
+| S2 | ladder, 6 h simulator, key 34.8 | gate | **met**: 9 of 9 slip epochs flagged by the joint form at the present trigger's epoch; 0 wrong held link-epochs after the slips, counted against the injected integers. The four S30000SIM slips now carry the ionosphere-free term (`if=1`; statistics 3,058 to 18,975), as the plan expected. |
+| S3 | day 146 burst, 2 h | bar | **met**: 9 flags in 7,642 link-epochs = 1.178 per 1,000, inside [0.445, 2.216]; the replay finds the same 9. At the five stations: engine 61 flags, replay 59, 59 in common. The present trigger in the control's hours 1 and 2: 444 at the five stations and 512 over the network, against 61 and 117. |
+| S4 | day 147, MBAR00UGA G13 at 267660, 2.5 h | bar | **met**: the joint form flags it with the ionosphere-free term present (`if=1`, pair (30,-30), T 3.76e7), beside MW, IF-TD and the present trigger. Joint flags at MBAR00UGA on links with a sample: 2, both on G13 at the step and the next epoch (267690, `coincident`). The other 2 are on G20 without a sample (259290, 1.5 minutes after the start, `diagnostic`; 259380, `refloat`); G20 is MBAR00UGA's IF-TD reference satellite for most of the window. |
+| S5 | joint form against the fixed-floor trigger | reported | below |
+
+**The truth audit's 1,184 "wrong" on the ladder.** The run-end line of each ladder run reports 1,184 wrong held
+link-epochs on `_rap_gfb_s6_inj_on`, `_rap_gfi_s6_inj`, `_rap_usd_lad_s_6` and `_rap_gfi2_lad_s6` alike. Every one sits on
+an injected link after its slip (8 links), where the audit's truth does not carry the injected cycles. Counted against
+the injected integers, as card GFB grades the ladder, the count is 0 on all four runs. The clean simulator's audit is 0
+wrong.
+
+**S5, the joint form against the fixed-floor trigger (present trigger P, 0.04 m floor and multiplier 6).**
+
+| arm, hours | joint flags | at the datum station: with / without an IF sample | at other stations: with / without | P flags (control, same hours) |
+|---|---|---|---|---|
+| ladder, 6 h | 26 | 4 / 0 | 13 / 9 | 23 (4 at the datum station) |
+| day 146, hours 1 and 2 | 117 | 4 / 3 | 78 / 32 | 512 (6) |
+| day 147, to 02:30 | 105 | 2 / 2 | 37 / 64 | 253 (4) |
+
+- False trips, by replay on the new controls (b3c's population, per 1,000): quiet 0.445 to 2.216 and burst 0.785 for
+  D, against P's 10.53 in the burst (stage 1). D on the reference link (no sample): stage 1's figures stand (burst
+  10.73, quiet 2.61; MBAR00UGA's reference link 10 of 3,375 on the new base).
+- Detection, by replay in the day-146 burst (non-reference links, 2,000 drawn link-epochs, `s13_log.txt`): D at 34.8
+  detects every planted pair at 0.97 or more ((1,1) 0.97, (3,4) 0.99, (4,5) 0.99); stage 1's P figures stand ((1,1)
+  0.11, (3,4) 0.95, (4,5) 0.96).
+- At the datum station, the flags without a witness are 0, 3 and 2 in the three arms, every one on G20, its IF-TD
+  reference satellite for most of the window. On links with a sample, every joint flag there is also a present-trigger
+  flag (G13). The old base had 94 flags at MBAR00UGA over the five 6 h days, all without a witness.
+
+**S5 addition: a bar learned inside the run** (the managing session's order; replay only, `s13_learned_bar.py`,
+`s13b_floor0.py`, outputs `s13_log.txt`, `s13b_log.txt`, `s13_bars.csv`, `s13b_bars.csv`). The form is card PSF's: the
+empirical 0.999 quantile of the network's warm links over a trailing pool capped at 10 / alpha = 10,000 values. The cold
+bar 34.8 holds until the pool is full (20.5 to 21 minutes); a flagged link is out of the pool for 600 s. Three pool
+rules:
+
+| rule | bar on the field days (median over epochs) | b3c quiet rates, per 1,000 (five days) | burst | clean simulator flags (of 327,778) |
+|---|---|---|---|---|
+| fixed 34.8 | 34.8 | 0.445 to 2.216 (factor 5.0) | 0.785 | 6 |
+| learned, flagged values not pooled (card PSF's rule) | -38 to -186 | 253 to 414 | 48 | 43,125 |
+| learned, every tested value pooled | 2.3 to 16.5 | 0.890 to 2.527 (factor 2.8) | 1.047 | 353 (bar -8.8) |
+| learned, every value pooled, bar at least 0 | 2.3 to 16.5 | 0.890 to 2.527 (factor 2.8) | 1.047 | 58 (bar 0) |
+
+- **Card PSF's pool rule ratchets with this statistic.** A value above the bar is flagged and left out, so each epoch
+  trims the pool's upper tail. The next quantile is then the 0.999 quantile of a tail-trimmed sample, which is lower;
+  with a pool that turns over every 20 epochs, the bar falls without limit (D is unbounded below). Not usable here. The
+  same trimming exists in card PSF's own flag (`src/core/network/qc/PostFitSlip.cpp:128`, the dispatched links are not
+  pooled). There the pool holds 100,000 values of a statistic bounded at 0, so the drift is slower; it is not measured
+  here (a note for card PSF).
+- **Pooling every tested value** keeps the bar on the field days near the fixed bar's level, but lower (median 2 to 16
+  against 34.8). It swings within each run (5th to 95th percentile from about -10 to 103), because 10,000 values are about
+  10 minutes of the network. The day-to-day factor of the quiet rate falls from 5.0 to 2.8; every quiet rate and the
+  burst rise. The pool is network-wide, while b3c's population is five high-latitude stations, so the learned bar does
+  not follow their tail.
+- **On the simulator** the clean tail above zero is thinner than 1 per 1,000. The learned quantile falls below the
+  likelihood ratio's decision point (median -8.8; 353 flags against 6). With the decision point as floor it sits at 0:
+  58 flags against 6.
+- **Would S2 to S4 read differently?**
+  - S2: no for the gate. All nine slips have D of 160 or more, against a learned bar of at most 0 on the simulator.
+    The ladder run's flags would rise from 23 to 75 (floored) or 367 (unfloored).
+  - S3: yes in the rate, not in the verdict. The burst rate is 1.047 against 0.785. Against its own five quiet values
+    [0.890, 2.527] it stays inside; against the registered spread [0.445, 2.216] it is also inside. Burst detection:
+    (1,1) 0.99 against 0.97, every other pair 1.00.
+  - S4: no. MBAR00UGA G13's D is 3.4e7 against a learned bar of 4.2.
+
+The form of the bar is the managing session's decision. On these numbers, a learned bar in card PSF's form does not
+equalize the days, and it needs two changes to be usable: pool every tested value, and floor the bar at the decision
+point 0.
