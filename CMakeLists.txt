@@ -992,6 +992,7 @@ add_executable(gnss_tests
     tests/network/test_rx_gf_datum.cpp
     tests/network/test_rx_code_bias_stand_in_network.cpp
     tests/network/test_phase_bias_q_class.cpp
+    tests/network/test_ring_fix_window_family.cpp
     tests/network/test_chain_forest_lead.cpp
     tests/test_warm_resume_require.cpp
     tests/test_anchor_slip_handover.cpp

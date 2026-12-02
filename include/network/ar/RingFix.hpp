@@ -1344,7 +1344,8 @@ struct NetworkRingFix {
     std::map<std::tuple<std::string, std::string, std::string>, long long> audit;
     /// Every link seen as a chord of a pair family, with its state.
     std::map<RingFixLinkId, RingFixLink> links;
-    /// (station index, satellite) -> the last epoch it was a tree link in either band.
+    /// (station index, satellite) -> the last epoch it was a tree link in either band of a considered pair family
+    /// (@ref signalOfConsideredPair: a tree edge of another family, a third band's own tree, does not stamp it).
     std::map<std::pair<int, std::string>, double> last_tree_s;
     /// This epoch's hold rows, built before PASS B: (station index, satellite, signal) -> the held
     /// value lambda times the integer (m).  Read only inside the parallel PASS B produce.
@@ -1415,6 +1416,18 @@ struct NetworkRingFix {
     /// @return True when the family is in the list or the list is empty.
     bool pairConsidered(const std::string& sys, const std::string& sig1, const std::string& sig2) const {
         return pairs.empty() || pairs.count({sys, sig1, sig2}) != 0;
+    }
+    /// @brief Whether a phase signal is a band of a considered pair family (network.ring_fix.pairs; every signal
+    ///        when the list is empty): the bands whose tree edges open a pair link's event window
+    ///        (@ref last_tree_s), so that a tree of another family on the same arc (a third band's own tree)
+    ///        does not hold the pair link back.
+    /// @param sys The constellation key ("G"). @param sig The phase signal ("L2W").
+    /// @return True when @p sig is signal 1 or signal 2 of a considered family of @p sys, or the list is empty.
+    bool signalOfConsideredPair(const std::string& sys, const std::string& sig) const {
+        if (pairs.empty()) return true;
+        for (const auto& [s, a, b] : pairs)
+            if (s == sys && (a == sig || b == sig)) return true;
+        return false;
     }
     /// @brief Whether a held entry's step asks the gap evidence (@ref chainEntryStep with revalidate): under
     ///        network.ring_fix.entry_revalidate, and under network.ring_fix.resume_response so that an entry in the
