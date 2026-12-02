@@ -1482,6 +1482,36 @@ namespace GnssProcessor {
         bool enableFullRKernel() const { return enable_full_r_kernel_; }
 
         /**
+         * @brief One INNOV log line per Kalman update (@c estimation.log_innovation_test).
+         *
+         * Log only: the kalman_filter logger writes the update's overall statistic
+         * T = v^T S^-1 v on the innovations with its row count, each row's innovation,
+         * sigma and w-test, and each satellite's two-signal phase-slip statistic, all from
+         * the update's own S = H P^- H^T + R.  No decision reads it; it exists so that the
+         * user's overall test (card DFG section 7) can be replayed exactly.  Off (default):
+         * nothing is computed or written.
+         *
+         * @return true when the line is written; false (default).
+         */
+        bool logInnovationTest() const { return log_innovation_test_; }
+
+        /**
+         * @brief The identification step ahead of the post-fit test's ambiguity reset
+         *        (@c estimation.innovation_identification).
+         *
+         * The post-fit test keeps deciding when to act.  When it acts on a phase row, the
+         * satellite reset is the one the epoch's innovations name (the largest per-satellite slip
+         * statistic over its chi-square point, every other satellite's conditional statistic
+         * under its own, at a stated 0.001 per epoch; filter/InnovationIdentification.hpp), not
+         * the worst post-fit row after the softening.  When no satellite stands clear, the named
+         * one is the pivot or its slip estimate is under the sub-cycle floor, today's rule acts.
+         * Both branches are counted at run end.  Off (default): byte-identical.
+         *
+         * @return true when the identification is in force; false (default).
+         */
+        bool innovationIdentification() const { return innovation_identification_; }
+
+        /**
          * @brief Gets the percentage of bad measurements allowed.
          * @return Bad measurement percentage.
          */
@@ -10152,6 +10182,20 @@ namespace GnssProcessor {
         bool getArNoRatioUpperBound() const { return ar_no_ratio_upper_bound_; }
 
         /**
+         * @brief The search's success-rate test in place of the position-sigma gate
+         *        (@c estimation.ambiguity_resolution.success_rate_replaces_sigma_gate).
+         *
+         * The fixed gate @ref getArMaxPositionSigma (0.05 m) skips the integer search while the
+         * float 3D position sigma exceeds it.  On, it refuses nothing on the main search path
+         * and the search's own bootstrap success-rate test (@ref getArMinSuccessRate) decides at
+         * its stated level; each call the old gate would have skipped is counted at run end.
+         * No new number.  Off (default): byte-identical.
+         *
+         * @return true when the success-rate test replaces the gate; false (default).
+         */
+        bool getArSuccessRateReplacesSigmaGate() const { return ar_success_rate_replaces_sigma_gate_; }
+
+        /**
          * @brief The narrow-lane pair test as a fraction over its sigma
          *        (@c estimation.ambiguity_resolution.nl_pair_sigma_test).
          *
@@ -10191,6 +10235,20 @@ namespace GnssProcessor {
          * @return The rate, in (0, 1); 0.01 by default.
          */
         double getArGateAlpha() const { return ar_gate_alpha_; }
+
+        /**
+         * @brief One log line per narrow-lane search with its conditional variances
+         *        (@c estimation.ambiguity_resolution.log_search_spectrum).
+         *
+         * Log only: the SEARCHSPECTRUM line of the ambiguity_resolver logger gives the
+         * searched problem's ratio, distances, conditional variances after decorrelation and
+         * bootstrap success rate, and the same for the search repeated on the formal matrix
+         * without the error floor, so that a success-rate form of the ratio gate (card DFG
+         * gate 3) can be replayed.  No decision reads it.  Off (default): nothing is written.
+         *
+         * @return true when the line is written; false (default).
+         */
+        bool getArLogSearchSpectrum() const { return ar_log_search_spectrum_; }
 
         /**
          * @brief The narrow-lane error scale per receiver class
@@ -10695,6 +10753,8 @@ namespace GnssProcessor {
         bool   enable_data_snooping_{ false };     ///< Baarda data-snooping QC (per-row redundancy/w-test/MDB + w-test outlier gate).
         double data_snooping_critical_{ 3.29 };    ///< Baarda w-test critical value (|w| reject bound; α₀=0.001 → 3.29).
         bool   enable_full_r_kernel_{ false };     ///< Honour off-diagonal R in the post-fit residual-covariance kernel (Sr = R − H·P⁺·Hᵀ).
+        bool   log_innovation_test_{ false };      ///< Log only: the INNOV line per Kalman update (overall statistic, row w-tests, satellite slip statistics).
+        bool   innovation_identification_{ false }; ///< The post-fit reset goes to the satellite the innovations name; false = byte-identical.
         double bad_meas_percent_;        ///< Percentage of bad measurements allowed.
         double code_noise_amplify_;      ///< Code noise amplification factor.
 
@@ -11181,9 +11241,11 @@ namespace GnssProcessor {
         bool   ar_wl_from_float_{ false };   ///< WL-constrained search takes its widelane integers from the float states, not the MW detector. Default off (byte-identical).
         double ar_wl_branch_persist_s_{ 120.0 }; ///< Seconds the iono-free phase must stay decisive for one wide-lane integer before wl_branch_check acts on it; 0 acts at once; >= 0.
         bool   ar_no_ratio_upper_bound_{ false };  ///< No upper bound on the search ratio; false = byte-identical.
+        bool   ar_success_rate_replaces_sigma_gate_{ false };  ///< The success-rate test in place of the position-sigma gate; false = byte-identical.
         bool   ar_nl_pair_sigma_test_{ false };    ///< Narrow-lane pair test as |frac| over its scaled sigma; false = the fixed cap.
         bool   ar_wl_admit_sigma_test_{ false };   ///< Wide-lane code admission as |d| over its scaled sigma; false = the fixed rule.
         double ar_gate_alpha_{ 0.01 };             ///< False-refusal rate of the sigma forms (per call / per row), in (0, 1).
+        bool   ar_log_search_spectrum_{ false };   ///< Log only: the SEARCHSPECTRUM line per narrow-lane search.
         std::map<std::string, double> ar_nl_sigma_scale_by_receiver_class_; ///< Receiver class word to narrow-lane error scale.
         std::map<std::string, double> ar_wl_sigma_scale_by_receiver_class_; ///< Receiver class word to wide-lane error scale.
         bool   ar_extra_signals_{ false };   ///< Fix the signals of a satellite pair beyond its two primary signals; false unless wl_from_float is on too. Default off (byte-identical).

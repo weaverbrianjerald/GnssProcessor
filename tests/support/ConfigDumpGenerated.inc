@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 592 public const getters without arguments; 1427 dump statements.
+// 596 public const getters without arguments; 1431 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -224,6 +224,8 @@ add("enableVarianceFactor", cfg.enableVarianceFactor());
 add("enableDataSnooping", cfg.enableDataSnooping());
 add("dataSnoopingCritical", cfg.dataSnoopingCritical());
 add("enableFullRKernel", cfg.enableFullRKernel());
+add("logInnovationTest", cfg.logInnovationTest());
+add("innovationIdentification", cfg.innovationIdentification());
 add("getBadMeasPercent", cfg.getBadMeasPercent());
 add("getAmbiguityStd", cfg.getAmbiguityStd());
 add("getCodeNoiseAmplify", cfg.getCodeNoiseAmplify());
@@ -1408,9 +1410,11 @@ add("getArWlFromFloat", cfg.getArWlFromFloat());
 add("getArWlBranchCheck", cfg.getArWlBranchCheck());
 add("getArWlBranchPersistS", cfg.getArWlBranchPersistS());
 add("getArNoRatioUpperBound", cfg.getArNoRatioUpperBound());
+add("getArSuccessRateReplacesSigmaGate", cfg.getArSuccessRateReplacesSigmaGate());
 add("getArNlPairSigmaTest", cfg.getArNlPairSigmaTest());
 add("getArWlAdmitSigmaTest", cfg.getArWlAdmitSigmaTest());
 add("getArGateAlpha", cfg.getArGateAlpha());
+add("getArLogSearchSpectrum", cfg.getArLogSearchSpectrum());
 add("getArNlSigmaScaleByReceiverClass", cfg.getArNlSigmaScaleByReceiverClass());
 add("getArWlSigmaScaleByReceiverClass", cfg.getArWlSigmaScaleByReceiverClass());
 add("getArExtraSignals", cfg.getArExtraSignals());

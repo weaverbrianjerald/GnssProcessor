@@ -21,9 +21,11 @@ AmbiguityResolverConfig makeAmbiguityResolverConfig(const GnssConfig& config) {
     ar_config.max_position_sigma_m  = config.getArMaxPositionSigma();
     ar_config.ratio_upper_bound     = config.getArRatioUpperBound();
     ar_config.no_ratio_upper_bound  = config.getArNoRatioUpperBound();
+    ar_config.success_rate_replaces_sigma_gate = config.getArSuccessRateReplacesSigmaGate();
     ar_config.nl_pair_sigma_test    = config.getArNlPairSigmaTest();
     ar_config.wl_admit_sigma_test   = config.getArWlAdmitSigmaTest();
     ar_config.gate_alpha            = config.getArGateAlpha();
+    ar_config.log_search_spectrum   = config.getArLogSearchSpectrum();
     // nl_sigma_scale and wl_sigma_scale stay 1 here: the engine that knows the receiver type
     // looks its class up (receiverClassScale) and sets them.
     ar_config.wl_only               = config.getArWlOnly();

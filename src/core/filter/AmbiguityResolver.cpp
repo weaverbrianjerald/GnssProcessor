@@ -639,7 +639,13 @@ AmbiguityResolution AmbiguityResolver::resolveCore_(
     if (P.rows() >= 3) {
         const double sigma_3d = std::sqrt(
             std::max(P(0, 0), 0.0) + std::max(P(1, 1), 0.0) + std::max(P(2, 2), 0.0));
-        if (sigma_3d > config_.max_position_sigma_m) {
+        if (sigma_3d > config_.max_position_sigma_m && config_.success_rate_replaces_sigma_gate) {
+            // The search's own success-rate test (min_success_rate) decides instead of the
+            // fixed position-sigma bound; the call is counted.
+            ++fixing_gate_counters_.sigma_gate_passed;
+            log->debug("AR: 3D position σ={:.4f} m > {:.4f} m passed on to the success-rate test "
+                       "(success_rate_replaces_sigma_gate)", sigma_3d, config_.max_position_sigma_m);
+        } else if (sigma_3d > config_.max_position_sigma_m) {
             log->debug("AR skipped: 3D position σ={:.4f} m > {:.4f} m (sigma gate)",
                        sigma_3d, config_.max_position_sigma_m);
             result.gate_reason = 3;   // position-σ gate (T2c)
@@ -1902,6 +1908,25 @@ bool AmbiguityResolver::pairTestBySigmaRefuses_(const Eigen::VectorXd& y, const 
     return t.refuse;
 }
 
+void AmbiguityResolver::logSearchSpectrum_(double tow, const Eigen::VectorXd& y, const Eigen::MatrixXd& Q_formal,
+                                           const Eigen::VectorXd& s, const Eigen::VectorXd& d) const {
+    // The same search on the formal matrix (no error floor): its ratio, its conditional variances and
+    // their bootstrap success rate, for the replay of a success-rate form of the ratio gate.
+    Eigen::VectorXd afix_f, s_f, d_f;
+    const bool ok_f = Q_formal.rows() == y.size() && mlambda(y, Q_formal, afix_f, s_f, &d_f) && s_f.size() >= 2;
+    auto join = [](const Eigen::VectorXd& v) {
+        std::string out;
+        for (Eigen::Index i = 0; i < v.size(); ++i) out += (i ? " " : "") + fmt::format("{:.4e}", v(i));
+        return out;
+    };
+    log_manager_.getLogger("ambiguity_resolver")->info(
+        "SEARCHSPECTRUM tow={:.1f} n={} ratio={:.4e} s1={:.4e} s2={:.4e} p_s={:.6f} d=[{}] | formal ok={} "
+        "ratio={:.4e} s1={:.4e} s2={:.4e} p_s={:.6f} d=[{}]",
+        tow, y.size(), s(1) / s(0), s(0), s(1), computeBootstrapSuccessRate(d), join(d), ok_f ? 1 : 0,
+        ok_f && s_f(0) > 0.0 ? s_f(1) / s_f(0) : 0.0, ok_f ? s_f(0) : 0.0, ok_f ? s_f(1) : 0.0,
+        ok_f ? computeBootstrapSuccessRate(d_f) : 0.0, ok_f ? join(d_f) : std::string());
+}
+
 void AmbiguityResolver::countWlForm_(bool form_admits, bool cap_admits) {
     FixingGateCounters& c = fixing_gate_counters_;
     ++c.wl_tests;
@@ -1911,12 +1936,13 @@ void AmbiguityResolver::countWlForm_(bool form_admits, bool cap_admits) {
 
 std::string AmbiguityResolver::fixingGatesRunEndLine() const {
     const FixingGateCounters& c = fixing_gate_counters_;
-    return fmt::format("Fixing-gate forms: ratio above the old upper bound passed on {}; pair test "
+    return fmt::format("Fixing-gate forms: position-sigma gate passed on to the success-rate test {}; "
+                       "ratio above the old upper bound passed on {}; pair test "
                        "{} calls, {} refused ({} the cap would have admitted), {} admitted the cap "
                        "would have refused, {} pairs without a scale (nl scale {:.2f}); wide-lane "
                        "admission {} rows, {} admitted the fixed rule would have refused, {} refused "
                        "it would have admitted (wl scale {:.2f}); alpha {}",
-                       c.ratio_over_old_bound, c.pair_tests, c.pair_refused, c.pair_refused_cap_admits,
+                       c.sigma_gate_passed, c.ratio_over_old_bound, c.pair_tests, c.pair_refused, c.pair_refused_cap_admits,
                        c.pair_admitted_cap_refuses, c.pair_no_scale, config_.nl_sigma_scale,
                        c.wl_tests, c.wl_admitted_cap_refuses, c.wl_refused_cap_admits,
                        config_.wl_sigma_scale, config_.gate_alpha);
@@ -2281,6 +2307,8 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     // The pair test in the fraction's own scale (nl_pair_sigma_test) reads the formal
     // sigma before the floor: its receiver-class scale is measured against that sigma.
     const Eigen::VectorXd q_formal_diag = Q_reduced.diagonal();
+    // The whole formal matrix, kept only for the search-spectrum line (log_search_spectrum).
+    const Eigen::MatrixXd Q_formal = config_.log_search_spectrum ? Q_reduced : Eigen::MatrixXd();
 
     // Error floor on the searched covariance (nl_sigma_floor_cyc): the formal
     // sigma omits the time-correlated phase errors, so the search, the ratio,
@@ -2519,6 +2547,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
 
     result.ratio = s(1) / s(0);
     result.search_ratio = result.ratio;
+    if (config_.log_search_spectrum) logSearchSpectrum_(ep.tow, y_for_mlambda, Q_formal, s, d_lambda);
     log->info("WL-constrained AR: {} NL ambs, ratio={:.2f} (threshold={:.1f})",
               n_nl, result.ratio, config_.ratio_threshold);
 

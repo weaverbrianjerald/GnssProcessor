@@ -104,6 +104,7 @@ std::string receiverClassWord(const std::string& receiver_type);
 
 /// Run counters of the fixing-gate forms (one line at run end when any form is armed).
 struct FixingGateCounters {
+    long long sigma_gate_passed{ 0 };      ///< Calls whose 3D position sigma exceeded max_position_sigma_m and went on to the search (success_rate_replaces_sigma_gate).
     long long ratio_over_old_bound{ 0 };   ///< Searches whose ratio exceeded ratio_upper_bound and went on to the next gates (no_ratio_upper_bound).
     long long pair_tests{ 0 };             ///< Calls tested by the pair form.
     long long pair_refused{ 0 };           ///< Calls the pair form refused.

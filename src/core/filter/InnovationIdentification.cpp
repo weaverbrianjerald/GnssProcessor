@@ -1,0 +1,144 @@
+/**
+ * @file InnovationIdentification.cpp
+ * @brief The slipped satellite named from the innovations.  See InnovationIdentification.hpp.
+ */
+
+#include "filter/InnovationIdentification.hpp"
+
+#include "common/GnssIdentity.hpp"   // SatPairId
+
+#include <cmath>
+#include <limits>
+
+namespace GnssProcessor {
+
+namespace {
+
+/// Lower regularized incomplete gamma P(a, x).
+double gammaP(double a, double x) {
+    if (x <= 0.0) return 0.0;
+    const double gln = std::lgamma(a);
+    if (x < a + 1.0) {
+        double ap = a, sum = 1.0 / a, del = sum;
+        for (int n = 0; n < 2000; ++n) {
+            ap += 1.0; del *= x / ap; sum += del;
+            if (std::abs(del) < std::abs(sum) * 1e-15) break;
+        }
+        return sum * std::exp(-x + a * std::log(x) - gln);
+    }
+    constexpr double tiny = 1e-300;
+    double b = x + 1.0 - a, c = 1.0 / tiny, d = 1.0 / b, h = d;
+    for (int i = 1; i < 2000; ++i) {
+        const double an = -i * (i - a);
+        b += 2.0;
+        d = an * d + b; if (std::abs(d) < tiny) d = tiny;
+        c = b + an / c; if (std::abs(c) < tiny) c = tiny;
+        d = 1.0 / d;
+        const double del = d * c;
+        h *= del;
+        if (std::abs(del - 1.0) < 1e-15) break;
+    }
+    return 1.0 - std::exp(-x + a * std::log(x) - gln) * h;
+}
+
+/// T = b^T N^-1 b of the hypothesis with columns C, and its estimate N^-1 b; false when N is singular.
+bool hypothesis(const Eigen::MatrixXd& C, const Eigen::VectorXd& Siv, const Eigen::MatrixXd& S_inv,
+                double& T, Eigen::VectorXd& est) {
+    const Eigen::VectorXd b = C.transpose() * Siv;
+    const Eigen::MatrixXd N = C.transpose() * S_inv * C;
+    Eigen::LDLT<Eigen::MatrixXd> ldlt(N);
+    if (ldlt.info() != Eigen::Success || !(ldlt.vectorD().minCoeff() > 1e-12 * N.diagonal().maxCoeff())) return false;
+    est = ldlt.solve(b);
+    T = b.dot(est);
+    return true;
+}
+
+} // namespace
+
+double chiSquareUpperQuantile(double p, int dof) {
+    if (!(p > 0.0) || dof < 1) return std::numeric_limits<double>::infinity();
+    double lo = 0.0, hi = 20.0 * dof + 200.0;
+    for (int i = 0; i < 200; ++i) {
+        const double mid = 0.5 * (lo + hi);
+        if (1.0 - gammaP(0.5 * dof, 0.5 * mid) > p) lo = mid;
+        else                                      hi = mid;
+    }
+    return 0.5 * (lo + hi);
+}
+
+InnovationIdentity identifySlippedSatellite(const std::vector<std::string>& row_ids,
+                                            const std::vector<std::string>& row_signals,
+                                            const Eigen::VectorXd& v, const Eigen::MatrixXd& S_inv,
+                                            double alpha) {
+    InnovationIdentity out;
+    const Eigen::Index m = v.size();
+    if (m == 0 || S_inv.rows() != m || S_inv.cols() != m) return out;
+
+    // Per satellite and phase signal, the rows of its slip column and their signs.
+    std::map<std::string, std::map<std::string, std::vector<std::pair<Eigen::Index, double>>>> cols;
+    for (Eigen::Index i = 0; i < m; ++i) {
+        const auto ui = static_cast<size_t>(i);
+        if (ui >= row_ids.size() || ui >= row_signals.size()) break;
+        const std::string& sig = row_signals[ui];
+        if (sig.empty() || sig[0] != 'L') continue;
+        const SatPairId pid = SatPairId::parse(row_ids[ui]);
+        cols[pid.primary][sig].emplace_back(i, 1.0);
+        if (!pid.reference.empty()) cols[pid.reference][sig].emplace_back(i, -1.0);
+    }
+    if (cols.empty()) return out;
+
+    struct Hyp { std::string sat; std::vector<std::string> sigs; Eigen::MatrixXd C; double T{ 0.0 }; Eigen::VectorXd est; bool ok{ false }; };
+    std::vector<Hyp> hyps;
+    for (const auto& [sat, by_sig] : cols) {
+        Hyp h;
+        h.sat = sat;
+        h.C = Eigen::MatrixXd::Zero(m, static_cast<Eigen::Index>(by_sig.size()));
+        Eigen::Index j = 0;
+        for (const auto& [sig, entries] : by_sig) {
+            for (const auto& [row, sign] : entries) h.C(row, j) = sign;
+            h.sigs.push_back(sig);
+            ++j;
+        }
+        hyps.push_back(std::move(h));
+    }
+    const Eigen::VectorXd Siv = S_inv * v;
+    for (Hyp& h : hyps) h.ok = hypothesis(h.C, Siv, S_inv, h.T, h.est);
+
+    const Hyp* best = nullptr;
+    for (const Hyp& h : hyps)
+        if (h.ok && (!best || h.T > best->T)) best = &h;
+    if (!best) return out;
+
+    const double alpha0 = alpha / static_cast<double>(hyps.size());
+    out.valid = true;
+    out.sat   = best->sat;
+    out.q     = static_cast<int>(best->C.cols());
+    out.stat  = best->T;
+    out.crit  = chiSquareUpperQuantile(alpha0, out.q);
+    for (size_t k = 0; k < best->sigs.size(); ++k) out.slip_m[best->sigs[k]] = best->est(static_cast<Eigen::Index>(k));
+
+    // The conditional step: every other satellite with the named one's slip in the model.
+    bool all_under = true;
+    double worst_ratio = -1.0;
+    for (const Hyp& h : hyps) {
+        if (&h == best || !h.ok) continue;
+        Eigen::MatrixXd CAB(m, best->C.cols() + h.C.cols());
+        CAB << best->C, h.C;
+        double TAB = 0.0;
+        Eigen::VectorXd est;
+        if (!hypothesis(CAB, Siv, S_inv, TAB, est)) continue;   // not separable from the named one
+        const double cond = std::max(TAB - best->T, 0.0);
+        const double crit = chiSquareUpperQuantile(alpha0, static_cast<int>(h.C.cols()));
+        if (cond > crit) all_under = false;
+        if (cond / crit > worst_ratio) {
+            worst_ratio = cond / crit;
+            out.runner_up = h.sat;
+            out.runner_up_conditional = cond;
+            out.runner_up_crit = crit;
+        }
+    }
+    out.clear = out.stat > out.crit && all_under;
+    return out;
+}
+
+} // namespace GnssProcessor

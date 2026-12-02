@@ -1277,12 +1277,21 @@ namespace GnssProcessor {
         auto log = log_manager.getLogger("gnss_config");
         ar_no_ratio_upper_bound_ = jval<bool>(json, "estimation.ambiguity_resolution.no_ratio_upper_bound",
                                               "ar_no_ratio_upper_bound", false);
+        ar_success_rate_replaces_sigma_gate_ =
+            jval<bool>(json, "estimation.ambiguity_resolution.success_rate_replaces_sigma_gate",
+                       "ar_success_rate_replaces_sigma_gate", false);
+        if (ar_success_rate_replaces_sigma_gate_) {
+            log->info("AR: the position-sigma gate (max_position_sigma_m) refuses nothing; the search's "
+                      "success-rate test decides (success_rate_replaces_sigma_gate)");
+        }
         ar_nl_pair_sigma_test_   = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_sigma_test",
                                               "ar_nl_pair_sigma_test", false);
         ar_wl_admit_sigma_test_  = jval<bool>(json, "estimation.ambiguity_resolution.wl_admit_sigma_test",
                                               "ar_wl_admit_sigma_test", false);
         ar_gate_alpha_           = jval<double>(json, "estimation.ambiguity_resolution.gate_alpha",
                                                 "ar_gate_alpha", 0.01);
+        ar_log_search_spectrum_  = jval<bool>(json, "estimation.ambiguity_resolution.log_search_spectrum",
+                                              "ar_log_search_spectrum", false);
         if (!(ar_gate_alpha_ > 0.0 && ar_gate_alpha_ < 1.0)) {
             log->warn("AR: gate_alpha = {} is outside (0, 1); the default 0.01 is kept", ar_gate_alpha_);
             ar_gate_alpha_ = 0.01;
@@ -1724,6 +1733,10 @@ namespace GnssProcessor {
                       data_snooping_critical_);
             data_snooping_critical_ = 3.29;
         }
+        log_innovation_test_    = jval<bool>(json, "estimation.log_innovation_test",
+                                             "log_innovation_test", false);
+        innovation_identification_ = jval<bool>(json, "estimation.innovation_identification",
+                                                "innovation_identification", false);
         enable_full_r_kernel_   = jval<bool>(json, "estimation.enable_full_r_kernel",
                                              "enable_full_r_kernel", false);
         bssd_pivot_min_elevation_deg_ = jval<double>(json, "estimation.between_satellite_sd.pivot_min_elevation",

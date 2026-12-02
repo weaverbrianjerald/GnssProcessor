@@ -14,6 +14,8 @@
   injected slips (no row reaches the gate) and costs two starts when off; it stays (the managing session's ruling).
   Stage 2 code written the same evening (section 6): gate 1 (item G1) and gates 4 and 5 (item G2), each behind its key,
   default off; no run before the managing session's turn.
+  G1 adopted at integration (2026-12-02). G3 (the search's success rate in place of the position-sigma gate) met its
+  short checks 2026-12-02 (section 13) and went to integration.
 - **dates in the text:** 2026-12-01
 - **knobs / posture:** `estimation.ambiguity_resolution.no_ratio_upper_bound`, `nl_pair_sigma_test`,
   `wl_admit_sigma_test` (UNVALIDATED, default off), with `gate_alpha` and the two receiver-class scale tables (PARAM).
@@ -447,3 +449,150 @@ start's config with only `estimation.ambiguity_resolution.no_ratio_upper_bound` 
   every receiver (the passed searches re-confirm integers already held, as section 5.2 found). The three starts where
   it never acted (chti, dav1, utqi): every product and trace identical to the reference start; stdout differs only by
   the key's two lines (the configuration notice and the run-end line).
+
+## 10. The overall test replayed on the innovations (2026-12-01, night; replay only, not built)
+
+The INNOV line (`estimation.log_innovation_test`, log only; commit 396c749, engine `gnss_processor_dfg1201c.exe`
+sha256[:16] 6d7a785c3c9565a2; identity with both log keys off: RESULT IDENTICAL on 146 WUH2) gives per update the
+overall statistic T = v^T S^-1 v with S = H P^- H^T + R, each row's w-test, and each satellite's two-signal phase-slip
+statistic T_sat (chi-square with 2 degrees of freedom under H0). Arms: the stage-1 slip arms with the key
+(`dfg5_s_<sat>_<n1n2>`), the same simulator user without a slip (`dfg5_s_none2`), WUH2 day 146 (`dfg5_w_146_wuh2b`).
+Replay: `_user/dfg/innov_replay.py`, alpha 0.001 per epoch, alpha_0 = alpha / (number of hypotheses), power 0.8.
+
+**What the innovations show.** Every row's innovation sigma is 30 to 65 m: the user's position is re-seeded each epoch
+(kinematic), so S is dominated by the position and a single satellite's fault is shared with it. The overall
+statistic T / m is therefore weak (1.2 to 2.4 at the slip epochs); the satellite statistic is not:
+
+| arm, slip at 04:30:00 | T_sat of the slipped satellite | its own null, 99.9 % | named at the slip epoch | detectable at |
+|---|---|---|---|---|
+| G24 (1,1) | 31.8 | 3.5 | G24 | 0.95 x the slip |
+| G24 (4,5) | 21.3 | 3.5 | G24 | 1.18 x |
+| G24 (3,4) | 12.2 | 3.5 | G24 | 1.62 x |
+| G12, the pivot (1,1) | 46.4 | 4.6 | G12 | 0.78 x |
+| G12 (4,5) | 54.0 | 4.6 | G12 | 0.72 x |
+| G12 (3,4) | 53.4 | 4.6 | G12 | 0.72 x |
+
+"Detectable at" is sqrt(lambda_0 / (T_sat - 2)), lambda_0 = 26.8 (chi-square 2, alpha_0 5e-5, power 0.8): the slip
+size, as a multiple of the injected one, that the satellite test would catch with probability 0.8. The pairs (4,5)
+and (3,4) are the classic weak ones: their ionosphere-free effect is 5 and 6 cm (4 x 0.190 x 2.546 - 5 x 0.244 x
+1.546 = 0.050 m) and their geometry-free part goes into the free slant ionosphere. The satellite named is right at
+the slip epoch in 6 of 6 arms. Null epochs (03:00 to 04:29:30 and the slip-free run): the formal overall test (A) 0
+false alarms in 179 + 360 epochs; with the robust factor (B) 4 of 360 (1.1 %, above the stated 0.1 %); with the
+rows read against Student's t (C) 0.
+
+**WUH2, 05:14:30 (the G09 field case).** G09's phase rows are inconsistent before the code jump: L1C innovation -0.38 m,
+|w| 19 at 05:14:00, its T_sat null 99.9 % at 142 over the run, and at 05:14:30 T_sat 210 with |w| 14.5: the
+identification names G09 at the event, but for a standing phase misfit. The code jump itself, C2W innovation +1.98 m,
+has |w| 2.3: on this user a code step's detectable size is about sqrt(24.2) / 2.3 x 1.98 m = 4.2 m, so a 1 m code step
+on one satellite is not detectable at its epoch while the position is re-seeded each epoch. The field false-alarm
+rate over the 268 epochs before 05:14:30 is 5.2 % (A), 8.6 % (B), 4.9 % (C), at a stated 0.1 %: the field
+innovations have a heavy tail (and G09's misfit is in them).
+
+**Answers for the plan (the author's standard: statistic, null distribution, level, detectable error, from the first
+epochs).**
+- Statistic: the per-satellite slip statistic T_sat = b^T N^-1 b (b = C^T S^-1 v, N = C^T S^-1 C) over its phase
+  signals, and the per-row w-test for code rows; the overall T only as a gate before them. On a user whose position is
+  re-seeded each epoch the overall test is the weaker of the two by a factor of 5 to 20 in this replay.
+- Null distribution: chi-square(q) for T_sat and N(0,1) for w with S as stated, from the receiver's first epoch (no
+  history needed). The tail is the problem the field shows (5 % false alarms at 0.1 %). Where the scale comes from:
+  each satellite's own recent statistics (the median of its T_sat / q over the previous 20 epochs as its variance
+  factor, falling back to 1, the stated S, until it has 20) rather than the epoch's cross-section of about 9 satellites,
+  which is at the small-sample limit (the network side's Student t fallback with 3 degrees of freedom from 8 links is
+  the alternative, at a loss of power). A satellite with a standing misfit (G09 here) then carries its own scale, and
+  the standing misfit is a separate event to report (its own counter), not silenced.
+- Level: alpha 0.001 per epoch, split over the hypotheses (alpha_0 about 3e-5 for 9 satellites and 30 rows).
+- Detectable error on this user: a non-pivot slip of (1,1) at about its own size, (4,5) at 1.2 times, (3,4) at 1.6
+  times (that is not detectable as a (3,4) with power 0.8); pivot slips at 0.7 to 0.8 times; a code step on one
+  satellite at about 4 m. A user whose position carries a dynamic model (static, or a velocity model) shares less of a
+  fault with the position; the numbers above are the kinematic re-seeded user's.
+- First field case: G09 at WUH2 is caught at 05:14:30 for its phase misfit, not for the 1 m code step, which this user
+  cannot see. Next, measure only: the per-satellite variance factor above on the same arms, before anything acts.
+
+## 11. Field case: WUH2, 2026 day 147, 05:10:00 (identification and gate 2; measure only)
+
+Card SMK's key kept G06 at the gross line-of-sight mark of 05:09:30 (residual 0.021 cycle, bound 0.036); with the key the
+start loses every hold at 05:10:00 and never fixes again (+0.71 cm settled, -41.7 points of hold share). Diagnostic run
+`dfgd_147_wuh2` (the integration session's key-on start `agu3_rsmkx_147_wuh2` with the filter logger at debug and
+the innovation line; engine dfg1201c; identical errors and holds to that start):
+
+- **The event is a slip of G09 at WUH2**, the setting satellite (L1 lost at 05:10:30): its geometry-free phase jumps
+  0.334 m at 05:10:00 against a trend of 0.015 m per epoch, with the Melbourne-Wubbena combination unchanged (an
+  equal-cycle slip). G06 and the pivot G21 are quiet in the data (geometry-free within 1 cm of trend).
+- **The innovations name G09.** The overall statistic rises from 24 (m 34) at 05:09:30 to 895; the satellite slip
+  statistics are G09 878, G06 524, G25 159, G19 128, G21 126, G11 48.
+- **The post-fit identification names G06.** The post-fit test softens the largest rows first (Huber R-inflation of
+  G09 and G06 rows on two passes), after which the largest standardized residual is G06 L1C (|s| 10.1, -77 mm), held
+  tight by the keep; the response resets G06 L1C, then G11 and G25, and the partner-signal rule refloats their L2W.
+  G09 is not reset: its slipped L2W stays held until it sets. In the reference start G06 was floating (reset at the
+  mark) and the same response reset G09, correctly.
+- **So the keep was right and the identification was wrong**: the post-fit worst-row rule after Huber softening moves
+  a fault to whichever satellite is held tightest. The satellite statistic on the innovations (section 10) names the
+  slipped satellite here as on the simulator. Second field case for section 7.
+- **Gate 2 then keeps the receiver unfixed for 50 minutes.** With every hold gone the float position sigma stays at
+  0.055 to 0.063 m against the fixed 0.05 m, and every search is skipped to the end of the run. Measure-only run
+  `dfgd_147_wuh2_g2` (the same start with gate 2 lifted and the search-spectrum line): searches resume and the first
+  new hold is at 05:16:30; after 05:10 the hold share is 86 % against 0 % (the reference without the key: 100 %), the
+  median 3D error 0.101 m against 0.189 m (reference 0.099 m). The search-spectrum lines show what decided the
+  delay instead: the bootstrap success rate on the floored matrix rises from 0.983 at 05:13:00 to 0.994 at 05:14:00
+  and passes 0.999 by 05:16:30 (ratios 140 to 790); a test in the search's own terms, its success rate at the stated
+  0.999, would have taken the place of gate 2 here and fixed six minutes after the event rather than never.
+
+## 12. The per-satellite variance factor as a test: the stated rate is not held (2026-12-02, night; replay only)
+
+`_user/dfg/satfactor_replay.py`, `satfactor_nu.py`, `satfactor_pooled.py`; arms of section 10 plus the 16 other
+receivers of day 146 with the innovation line (`dfg5_w_146_<site>b`, one run per ticket at priority 3), 6,027 field
+epochs. Test: F_s = (T_s / q) / f_s against F(q, nu) at alpha_0 = 0.001 / (satellites at the epoch), f_s the median
+of the satellite's last W values of T_s / q over the median of chi2(q)/q, nu = 0.961 W (the median's efficiency for
+chi2(2)/2), the stated S (chi2(q)/q) until the satellite has W values.
+
+| W | 10 | 14 | 16 | 18 | 20 | 30 | 40 |
+|---|---|---|---|---|---|---|---|
+| lambda_0 (power 0.8) | 76.3 | 53.7 | 48.3 | 44.6 | 41.9 | 34.9 | 32.0 |
+| non-pivot (1,1), detectable at | 1.36x | 1.03x | 0.88x | 0.74x | 0.71x | 0.65x | 0.62x |
+| non-pivot (3,4) | 2.28x | 1.72x | 1.46x | 1.22x | 1.17x | 1.06x | 1.02x |
+| non-pivot (4,5) | 1.68x | 1.27x | 1.08x | 0.91x | 0.87x | 0.79x | 0.76x |
+| pivot (1,1) / (3,4) / (4,5) | 1.32 / 1.23 / 1.22x | 0.95 / 0.89 / 0.88x | 0.80 / 0.75 / 0.74x | 0.74 / 0.69 / 0.69x | 0.67 / 0.62 / 0.62x | 0.56 / 0.52 / 0.52x | 0.49 / 0.46 / 0.46x |
+| field false alarms, stated 0.1 % | 1.29 % (1.02 to 1.61) | 1.43 % | 1.56 % | 1.64 % | 1.81 % (1.49 to 2.18) | 2.06 % | 2.16 % |
+| simulator null (360 epochs) | 13 | 18 | 18 | 20 | 20 | 23 | 29 |
+
+By the power rule (the shortest W at which a non-pivot (1,1) slip is caught at its own size with power 0.8) W would be
+14 to 16. The stated rate is not met at any W: the field rate is 13 to 22 times the stated 0.001, its 95 % interval
+far from it, and it rises with W (the median of a satellite's own recent values runs low, factors of 0.2 to 0.6: the
+statistic is time-correlated and heavy-tailed, not chi-square with a steady scale). Fitting the degrees of freedom to
+the data does not cure it: with nu lowered to 1 the field rate falls only to 0.55 %, a floor set by the satellites
+still on the stated S (their first W epochs and newly risen satellites), where the stated S is itself too optimistic
+on the field. A receiver-wide pooled factor gives 5.5 % (field) and 11 of 360 (simulator), the hybrid (own factor once
+it has W values, pooled before) 2.9 % and 26 of 360. So the test is not built.
+
+**What does hold: the identification.** Every form names the slipped satellite in all six simulator arms. The pooled
+form names G09 at WUH2 day 146 at 05:14:00 and 05:14:30, the hybrid G09 at 05:14:00 and G11 at 05:14:30, and on day 147
+the innovations name G09 first at 05:10:00 (section 11). **Next form, proposed:** identification only. The existing
+post-fit test keeps deciding when to act (its rate is what it is today), and when it acts, the satellite to reset is
+the one with the largest innovation slip statistic T_s (full S) at that epoch, not the largest post-fit row after
+Huber softening. No new false-alarm rate is introduced, and the WUH2 day-147 case (G06, G11, G25 reset; the slipped G09
+left held) is exactly what it changes. A detection test on the innovations needs first a noise model whose field
+tail is right (the phase and code sigmas of low-elevation rows, where the false alarms concentrate: CEDU, SCRZ, WUH2,
+ASCG carry 52 to 73 % of them, by W).
+
+## 13. G3 (gate 2 replaced by the search's success rate): short checks (2026-12-02)
+
+Key `estimation.ambiguity_resolution.success_rate_replaces_sigma_gate` (commit 73202ff): when the float position
+sigma exceeds `max_position_sigma_m`, the search is not skipped but passed on to the success-rate test already in the
+battery (bootstrap success rate on the floored matrix at its stated 0.999). Engine `gnss_processor_dfg1201d.exe`
+(sha256[:16] bc4d60f4d256b275). Arms: the integration session's gate-1 starts `agu3_rdfgx_*` (gate-1 and SMK keys on)
+with only this key changed; priority 3; tools `_user/dfg/make_g3.py`, `grade_dfg.py`, `_user/wcm/grade_u2b.py`.
+
+- **Identity, key off** (`dfg3_id_{147_wuh2,146_chti,147_cibg}` against `agu3_rdfgx_*`, `nom_td_gate.py --whole
+  --no-arm-check`): every CSV trace identical. The logs differ only in wall-clock lines, the new first clause of the
+  run-end "Fixing-gate forms" line, and two lines from the base engine's newer integration tree (one more ledger row,
+  `files.enable_product_parse_cache`, and the product-cache orbit count it prints).
+- **Simulator user** (`dfg3_s_{plain,pm0,ps1,nm0}`, gate-1, SMK and G3 keys): truth audit 0 wrong in every arm
+  (2,492, 2,492, 2,448, 2,492 checked samples); the pair-free tool 0 wrong.
+- **WUH2 day 147** (`dfg3_x_147_wuh2`): first hold after the 05:10:00 slip at 05:16:30 (base: never); hold share after
+  05:10 87.0 % against 0 %; settled 7.56 cm against 8.35 cm; median 3D after 05:10 0.098 m.
+- **The 17 receivers of day 147** (`dfg3_x_147_*` against `agu3_rdfgx_147_*`): the key passes 61 to 174 searches on to
+  the success-rate test in every start; settled worse by more than 0.3 cm: none (largest +0.05 cm, ARHT, whose 5 cm
+  time falls from 58.0 to 52.5 min); 15 of 17 unchanged in settled error, minutes to 10 cm and 5 cm; hold share up at
+  ARHT (+2.2), BAKE (+2.2), DAV1 (+0.3), WUH2 (+24.2). Table: `_user/dfg/g3_t2_147.txt`.
+
+Every bar of the order met. Sent to the integration session for adoption after gate 1.
