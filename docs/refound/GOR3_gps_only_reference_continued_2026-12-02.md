@@ -5,7 +5,7 @@
 - **id:** GOR3
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Continuation of card GOR2 ([GOR2_gps_only_reference_continued_2026-12-01.md](GOR2_gps_only_reference_continued_2026-12-01.md), at 57.7 KB near the 60 KB bar), for the records of the GPS-only lineage from the night of 2026-12-01 to 02 on. First record: the contradicted-minutes grader corrected (a missing W statistic is "not judged") and the night's rows re-counted; the reference rows are unchanged and item E1's day 147 becomes 240 contradicted plus 54 not judged minutes.
+- **summary:** Continuation of card GOR2 ([GOR2_gps_only_reference_continued_2026-12-01.md](GOR2_gps_only_reference_continued_2026-12-01.md), at 57.7 KB near the 60 KB bar), for the records of the GPS-only lineage from the night of 2026-12-01 to 02 on. First record: the contradicted-minutes grader corrected (a missing W statistic is "not judged") and the night's rows re-counted; the reference rows are unchanged and item E1's day 147 becomes 240 contradicted plus 54 not judged minutes. The night's further records: SMK's successors adopted (G3 and the identification step by the overnight rule); the code-bias seed fix adopted without a key; the whole-day check (every epoch emitted, simulator 0 wrong); five unarmed rows read and set side by side for the author.
 - **dates in the text:** 2026-12-02
 - **knobs / posture:** none changed by this card's first record; the lineage's arming record stays in card GOR2 (the detector repair, the Sun frame correction, the product cache, the reader fixes, card SMK's key, card DFG gate 1; item E1 merged and not armed). Since 2026-12-02: `estimation.ambiguity_resolution.success_rate_replaces_sigma_gate` armed (card DFG item G3, ledger ARMED). Since 2026-12-02 also `estimation.innovation_identification` (card DFG's identification step, ledger ARMED).
 - **code:** branch `int/2026-12-01`, worktree `D:/GnssProcessorSupport/worktrees/int1201`; engines in `D:/GnssProcessorSupport/gates/exe/x64-Release/` (`gnss_processor_int1201m.exe` the latest).
@@ -191,3 +191,71 @@ In every day, 0 lines of sight were left beyond the critical value at the re-sol
 | 21:00 | 2.72 | 36.5 (80 of 84) | 69.25 (70) | 46.4 | 2.60 2.40 2.73 2.30 3.52 |
 
 The simulator start settles at 2.07, 3.73, 3.11 and 6.57 cm (minutes to 10 cm 70.0, 42.0, 64.0, 63.5) at the four start times. The 03:00 field starts equal the identification's reference starts `agu3_ridx` (the same products' first 6 h and the same keys).
+
+## 2026-12-02: the unarmed row of card GFI2, the hybrid form of the GF jump trigger at m = 4 (not armed)
+
+**Order.** The managing session's word, confirmed to this session directly. Merge of `qc/gf-iono-2026-12-01` at 05ef715 (`5eb157a`; 69c32d5, 9d25e55, ea1cdfb, `network.cycle_slip.gf_arc_jump_hybrid_m` default off). Engine `gnss_processor_int1201t.exe`, sha256 17445e2fa2b8744bcb5216f8e13bc00425153f49c4e0cc7b7d90c577295b66a7; identical to engine s with every new key off on the 2 h simulator and day 145 (RESULT IDENTICAL; stdout differs in one timing warning).
+
+**The row.** `network.cycle_slip.gf_arc_jump_hybrid_m` = 4 in the arm configs only. The key replaces the fixed-floor trigger's decision on the same arcs; the re-seed and the refloat response are unchanged. Networks `_rap_hy_{s,lad_s,n143..n147}_6` against the reference of the night; starts `agu3_rhyx` with the four user keys adopted now, against `agu3_ridx`. Graders `rows_grade.py`, `hy_grade.py` (outputs `out/rows_grade_hy.txt`, `out/hy_grade.txt`).
+- **Simulator.** 215,511 held link-epochs right, 0 wrong. **Ladder:** 0 wrong by the slip-aware rule, 9 of 9 slips flagged at their epoch.
+
+**Flags by detector and held share** (network / the five high-latitude stations REYK00ISL, SYOG00ATA, CHUR00CAN, CAS100ATA, SCTB00ATA):
+
+| Day | GF jump flags, reference | GF jump flags, row (with the IF term) | MW flags, row = reference | IF-TD flags, row = reference | Held share h3-6, reference / row | At the five stations, reference / row |
+|---|---|---|---|---|---|---|
+| 143 | 397 / 238 | 88 / 24 (78) | 352 / 2 | 68 / 7 | 87.13 / 87.89 | 83.52 / 89.51 |
+| 144 | 363 / 210 | 90 / 11 (78) | 296 / 3 | 76 / 1 | 87.89 / 88.54 | 84.60 / 90.46 |
+| 145 | 621 / 493 | 81 / 22 (75) | 309 / 8 (reference 311 / 10) | 74 / 16 | 86.74 / 87.56 | 79.80 / 86.88 |
+| 146 | 799 / 638 | 110 / 30 (96) | 371 / 19 | 81 / 11 | 87.61 / 88.22 | 84.67 / 90.43 |
+| 147 | 919 / 667 | 78 / 34 (68) | 263 / 16 | 43 / 8 | 86.59 / 88.48 | 73.01 / 87.72 |
+
+The run end also counts 365 to 403 steps a day with p below alpha that no integer pair fits better than no slip; these are not flagged. Held share in hours 1 to 3: +0.18, -0.84, +0.84, +0.01 and +0.93 point.
+
+**Contradicted minutes** (corrected grader): 0, 34, 0, 0, 208, as the reference; no link's minutes rise. The weak spot named by the dense-network session, a slip missed on a link of the IF-TD reference satellite, shows no contradicted minutes on these days.
+
+**Decisions.** Fewer decisions a day (946, 939, 935, 874, 922 against 973, 967, 964, 897, 989), because fewer re-levels follow fewer flags; matched by integers, many base decisions are not met within 60 minutes. The matching is frame-dependent, as noted for the code row.
+
+**The 85 fixing starts.** Pooled settled 3.220 against 3.290 cm; minutes to 10 cm 41.75 against 41.5 (84 in both); to 5 cm 61.0 (69) against 61.5 (68); epochs with a hold 45.8 against 43.9 % (after the first hour 68.8 against 65.8 %). Per start: 47 smaller, 32 larger, 6 equal. Moves over 0.5 cm: POHN day 146 +2.15, CHTI day 146 -1.76, BADG day 147 -1.65, SCRZ day 143 -1.48 cm; UTQI day 145 is also worse by more than 0.3 cm.
+
+**Not armed.** The arming is the author's decision.
+
+## 2026-12-02 (morning): the five unarmed rows side by side
+
+For the managing session and the author. All rows ran on the GPS-only files with one key, or two, on in the arm configs only; each section above holds the details. Networks are read against the night's reference (`_rap_usd_s_6`, `_rap_usd_lad_s_6`, `_rap_sfc_n<doy>_6`). Contradicted minutes use the corrected grader.
+
+**What each row is and what its starts carry:**
+
+| Row | Key(s) on | Engine | User keys of its starts | Start set compared with |
+|---|---|---|---|---|
+| A. settle test | `network.ring_fix.settle_test` | int1201o | SMK, gate 1, G3 | `agu3_rg3x` |
+| B. held-link monitor, second round, with the settle test | `network.ring_fix.postfit_monitor`, `settle_test` | int1201o | SMK, gate 1, G3 | `agu3_rg3x` |
+| C. post-fit slip flag, second round | `network.raim_postfit_slip` | int1201q | SMK, gate 1, G3, identification | `agu3_ridx` |
+| D. post-fit code test | `network.raim_postfit_code` | int1201s | SMK, gate 1, G3, identification | `agu3_ridx` |
+| E. jump-trigger hybrid, m = 4 | `network.cycle_slip.gf_arc_jump_hybrid_m` | int1201t | SMK, gate 1, G3, identification | `agu3_ridx` |
+
+**Networks:**
+
+| | Reference | A | B | C | D | E |
+|---|---|---|---|---|---|---|
+| Simulator wrong held (right) | 0 (216,000) | 0 (215,969) | 0 (215,960) | 0 (215,959) | 0 (216,001) | 0 (215,511) |
+| Ladder wrong held, slips flagged at their epoch | 0, 9 of 9 | 0, 9 of 9 | 0, 9 of 9 | 0, 9 of 9 | 0, 9 of 9 | 0, 9 of 9 |
+| Held share h3-6, days 143 to 147 (%) | 87.13 87.89 86.74 87.61 86.59 | 87.12 87.86 86.72 87.59 86.61 | 87.12 87.86 86.72 87.59 86.65 | 87.12 87.88 86.74 87.60 86.56 | 87.07 87.89 86.68 87.55 86.55 | 87.89 88.54 87.56 88.22 88.48 |
+| Contradicted minutes, days 143 to 147 | 0 34 0 0 208 | 0 34 0 0 30 (+34 not judged) | 0 34 0 0 30 (+34 not judged) | 0 34 0 0 208 | 0 34 0 0 208 | 0 34 0 0 208 |
+| Flags or releases by kind, days 143 to 147 | fixed-rule releases 0 2 4 0 3 | settle refusals (rows) 17 33 36 40 85; decisions delayed 13 17 17 18 40 | E1 releases: day 144 1 level, day 147 1 gross and 1 level; settle refusals as A | float flags 8 4 13 8 13 (at the five stations 4 1 7 2 5) | code-outs 135 150 150 135 195; taken back 91 117 111 101 90; unmarked declarations 0 1 3 3 3 | GF flags 88 90 81 110 78 against 397 363 621 799 919 |
+
+**The 85 fixing starts** (each against its own comparison set; the pair under each row is row / comparison):
+
+| | A | B | C | D | E |
+|---|---|---|---|---|---|
+| Settled (cm) | 3.285 / 3.290 | 3.270 / 3.290 | 3.290 / 3.290 | 3.230 / 3.290 | 3.220 / 3.290 |
+| Minutes to 10 cm (reached) | 41.5 / 41.5 (84) | 41.5 / 41.5 (84) | 41.5 / 41.5 (84) | 41.5 / 41.5 (84) | 41.75 / 41.5 (84) |
+| Minutes to 5 cm (reached) | 62.0 (67) / 61.5 (68) | 62.0 (67) / 61.5 (68) | 61.5 (68) / 61.5 (68) | 62.0 (69) / 61.5 (68) | 61.0 (69) / 61.5 (68) |
+| Epochs with a hold (%) | 43.9 / 43.9 | 44.4 / 43.9 | 44.2 / 43.9 | 45.4 / 43.9 | 45.8 / 43.9 |
+| Starts moving over 0.5 cm | day 147: UTQI +1.78, POHN +1.12, BADG -1.02, KOKB -0.76 | day 147: UTQI +1.80, BADG -0.99, POHN +0.98, KOKB -0.70 | BAKE 145 -0.52 | POHN 146 +2.09, CHTI 146 -1.72, BADG 147 -1.71 | POHN 146 +2.15, CHTI 146 -1.76, BADG 147 -1.65, SCRZ 143 -1.48 |
+
+**Notes for the reading.**
+- **A's and B's contradicted minutes on day 147.** They fall to 30 because MAJU00MHL G01's 176 minutes leave the count. The settle test refuses the re-decision that the grader takes as evidence; the wrong hold from 00:26 to 03:24 is unchanged. That fall is not a gain.
+- **What the settle test changes.** It decides MAJU00MHL G30 on the right integers 9.5 minutes later and avoids the reference's false sign release at 05:22. It releases G06 at 04:29 and decides it again one cycle off (34 minutes not judged).
+- **D.** It takes card SMK's G06 marks out of the users' stream on days 145 to 147: the users see 0 G06 marks against 8 starts a day in the reference, so the mark-keep key keeps no G06 there. It adds 67 marked epochs on day 145.
+- **E.** It raises held share by 0.6 to 1.9 points over the network and by 6 to 15 points at the five high-latitude stations, with no rise in contradicted minutes and the simulator and ladder clean.
+- **Shared start moves.** D and E share their largest start moves (POHN day 146 worse, CHTI day 146 and BADG day 147 better): their common products differ from the reference in the same way at those starts.
