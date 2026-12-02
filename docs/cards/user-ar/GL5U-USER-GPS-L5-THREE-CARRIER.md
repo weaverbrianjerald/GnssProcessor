@@ -11,8 +11,9 @@
   satellite); a design for fixing with three carriers in the adopted pair form (extra-wide lane L2/L5 first, then the
   wide lane, then the narrow lane, each with the adopted tests); the expected first-hour gain as a derivation; the
   step's hypothesis at the user. All 17 receivers of the 85 starts record L5 on all five days (11 as 5X, 6 as 5Q;
-  card L5T); 21 of 32 GPS satellites carry L5. No code, no run.
-- **dates in the text:** 2026-12-02 (order of 07:40; inventory and design; card L5T's coverage table)
+  card L5T); 21 of 32 GPS satellites carry L5. The gain derivation's sign was wrong (corrected below): on BAKE's
+  real geometry the formal time to 10 cm is 26.5 min today, 21.5 with L5 float, 14.0 with both wide lanes held.
+- **dates in the text:** 2026-12-02 (order of 07:40; inventory and design; card L5T's coverage table; the sign correction and the formal times)
 - **knobs / posture:** none armed; five proposed keys, default off (section 3).
 - **code:** branch `user/gps-l5-2026-12-02` from `9b33eac` (the pair test's final form armed in the GPS-only lineage);
   this card only.
@@ -219,3 +220,56 @@ design: the held extra-wide lane fixes N2 - N5, and the wide lane fixes N1 - N2,
 carriers' few millimetres of noise). The narrow-lane step keeps the adopted pair form's four tests for exactly that
 direction; no three-carrier combination at the user replaces them. On the network side the same number is why the
 difference IF(L1,L2) - IF(L1,L5) estimates the Block IIF L5 bias without being disturbed by a (1,1,1) slip.
+
+## 2026-12-02: correction of the gain derivation (the sign), the formal time to 10 cm, the second witness's bar, the count
+
+**The sign (the managing session's reading, checked against the engine).** The engine writes the slant ionosphere with
++alpha on code and -alpha on phase, alpha = (f1 / f)^2 (`measurement/ObservationEquation.cpp` `addIonosphere`). The
+held L2/L5 phase combination (f2 L2 - f5 L5) / (f2 - f5) therefore carries (f2 (-alpha2) - f5 (-alpha5)) / (f2 - f5) =
++f1^2 / (f2 f5) = +1.7186 times the L1 delay: the SAME sign as code, which is why the melbourne-wubbena combination
+cancels the ionosphere between a wide-lane phase and a narrow-lane code. Section 2 above wrote -1.7186, opposite to
+code. The table "information on the range against today" (176, 34, 14), the "14 to 176" of the Outcome and the bound of
+"roughly 30 minutes" in section 2 rest on that sign and are withdrawn; the text above stays as written. With the right
+sign the held extra-wide lane alone adds about half again the information on the range, and the ionosphere-free range
+from phases needs the L1/L2 wide lane held too (two wide-lane phases, about 0.30 m per epoch at 3 mm of carrier noise,
+with the carriers' multipath amplified about a hundred times and time-correlated).
+
+**The formal time to 10 cm on one receiver's real geometry** (`runs_gps/_user/dfg/gl5u_formal.py`, offline, no engine;
+`gl5u_formal_bake147.txt`). BAKE, 2026 day 147, 03:00 to 06:00 at 30 s: satellites from the day's SP3, the signals each
+satellite carries at each epoch from BAKE's RINEX (C1C/L1C, C2W/L2W, C5Q/L5Q), mask 10 deg; 8 to 11 satellites per
+epoch, 4 to 9 with L5; pivot G28. The user's armed stochastic model (arm config of `agu3_rpbx`): code 0.30 m and phase
+0.002 m over sin(el); position a random walk of 100 m^2/s (kinematic); receiver clock white; receiver code biases on
+bands 2 and 5 constant (the single difference removes them in the engine; the same information); zenith wet delay
+q 1e-9 m^2/s from 0.5 m; slant ionosphere per satellite q 1e-3 m^2/s from 5 m; ambiguities constant. ASSUMPTION: code and
+phase noise white in time. The code's multipath is correlated over minutes, so every formal time below is optimistic
+(the float user's measured median time to 10 cm is 40.8 min against the formal 26.5 here); the comparison between
+columns is the expectation. Holds are between-satellite against the pivot: the extra-wide lane from a satellite's second
+call (the settle test's one-call wait), the L1/L2 wide lane from the epoch its formal sigma meets today's rule
+(3 sigma <= 0.40 cycle, the fraction taken as 0).
+
+| column | formal time to 10 cm, min | 3D formal sigma at 15 / 30 / 60 / 120 min, cm |
+|---|---|---|
+| (a) L1/L2 float, as today | 26.5 | 16.4 / 9.1 / 3.8 / 2.2 |
+| (a') L1/L2, wide lane held (12 satellites, median decision at 17.2 min) | 26.0 | 16.2 / 9.0 / 3.8 / 2.2 |
+| (b) + L5 float | 21.5 | 14.4 / 8.0 / 3.4 / 2.0 |
+| (c) + extra-wide lane held | 21.0 | 14.2 / 7.9 / 3.4 / 2.0 |
+| (d) + extra-wide lane and wide lane held (15 satellites, median decision at 3.0 min) | 14.0 | 9.2 / 5.8 / 3.2 / 2.0 |
+
+Reading: L5 as float rows gives 5 minutes (the third code and phase); holding the extra-wide lane alone adds half a
+minute, as the corrected sign says; the large step is (d): with the extra-wide lane held, the L1/L2 wide lane meets
+today's rule at a median of 3.0 min instead of 17.2, and the two held wide lanes take the formal time from 26.5 to
+14.0 min (47 % less). That table is the step's expectation; the 85 starts are the judge, and correlated code multipath
+will lengthen every column, the wide-lane decisions most.
+
+**The second witness's bar, restated.** Section 4 asked "no start worse by more than 2 cm on the second witness"; the 2 cm
+was a chosen length. A same-engine control pair gives no spread here (the re-runs are identical), so the bar is a stated
+test: per start, the epochs at which the arm holds a satellite the control does not; the arm's minus the control's 3D
+error over those epochs, averaged in blocks of 10 minutes (the error's correlation time, so the blocks are about
+independent); the start fails when the mean block difference exceeds t(n_b - 1; 1 - 0.01 / 85) times its standard
+error (one-sided, alpha 0.01 over the 85 starts), n_b the number of blocks, at least 2. The other bars stay: 0 link-epochs
+on integers that differ from the control's, and no start worse in settled error by more than the neutral spread
+(0.19 mm, card NSP).
+
+**The count.** No receiver differs between the two counts: section 4's own table lists 6 receivers with L5Q (BAKE, DAV1,
+HARB, KOKB, POHN, SCRZ) and 11 with L5X, as card L5T does; the sentence under the table ("Ten record L5X and seven L5Q")
+miscounted it, and the correction of the previous section already says so. The table and card L5T are right.
