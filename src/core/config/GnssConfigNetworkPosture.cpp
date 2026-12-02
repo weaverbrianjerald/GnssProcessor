@@ -840,6 +840,14 @@ namespace GnssProcessor {
               Tier::SCOPED, true , "processing.enable_eclipse_attitude",
               "GPS satellites fly their yaw laws through the shadow and the midnight (PCO and wind-up); E26 "
               "held share above the control on every day, the 85 starts 3.31 against 3.32 cm" },
+            // (armed 2026-12-01 in the GPS-only field files under the standing arm rule; the simulator file keeps
+            // it off by a documented exception, its truth carries the uncorrected Sun) The Sun and Moon precessed
+            // once, so the sun angle that steers the yaw laws is right.  Regime: the GPS-only lineage.
+            { gps_only,
+              enable_sun_frame_correction_,
+              Tier::SCOPED, true , "estimation.enable_sun_frame_correction",
+              "the engine's sun angle within 0.007 deg of the independent value (0.32 deg off without it); "
+              "the eclipse model passes k3 on 2026 days 153 and 155 without the Block IIF cut" },
             // (armed 2026-12-01 in the GPS-only lineage by the author's word "Yes, arm it"; the GPS + Galileo
             // reference files at their resumption) The sign release of held ring-fix links, on every hold (no
             // fraction limit).  Regime: the ring fix.

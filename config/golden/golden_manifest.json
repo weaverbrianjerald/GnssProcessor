@@ -541,6 +541,7 @@
    },
    "unset": [],
    "exceptions": {
+    "estimation.enable_sun_frame_correction": "THE GPS-ONLY LINEAGE FIRST (2026-12-01): armed in the GPS-only field files under the author's standing arm rule; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with their own E26 measurement.",
     "network.cycle_slip.unpinned_station_detectors": "THE GPS-ONLY LINEAGE FIRST (2026-12-01): armed there under the author's standing arm rule with its base row; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with their own E26 measurement.",
     "processing.enable_eclipse_attitude": "THE AUTHOR'S WORD (2026-12-01): 'Very good decision on the satellite yaw/eclipse model. Default on!' Armed in the GPS-only field files on that day; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with the Galileo laws (card ECA section 7.2) and their own E26 measurement.",
     "network.ring_fix.sign_release": "THE AUTHOR'S WORD (2026-12-01): 'Yes, arm it' (the sign release with no limit, card HLA3). Armed in the GPS-only lineage on that day; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with their own E26 measurement (their present baseline rests on 2024 days, which the author has ruled out).",
@@ -735,6 +736,7 @@
    },
    "unset": [],
    "exceptions": {
+    "estimation.enable_sun_frame_correction": "THE GPS-ONLY LINEAGE FIRST (2026-12-01): armed in the GPS-only field files under the author's standing arm rule; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with their own E26 measurement.",
     "network.cycle_slip.unpinned_station_detectors": "THE GPS-ONLY LINEAGE FIRST (2026-12-01): armed there under the author's standing arm rule with its base row; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with their own E26 measurement.",
     "processing.enable_eclipse_attitude": "THE AUTHOR'S WORD (2026-12-01): 'Very good decision on the satellite yaw/eclipse model. Default on!' Armed in the GPS-only field files on that day; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with the Galileo laws (card ECA section 7.2) and their own E26 measurement.",
     "network.ring_fix.sign_release": "THE AUTHOR'S WORD (2026-12-01): 'Yes, arm it' (the sign release with no limit, card HLA3). Armed in the GPS-only lineage on that day; the GPS + Galileo reference files receive it at the GPS + Galileo resumption, with their own E26 measurement (their present baseline rests on 2024 days, which the author has ruled out).",
@@ -785,7 +787,7 @@
     "network.ring_fix.sign_release_min_frac": 0,
     "network.cycle_slip.unpinned_station_detectors": true,
     "processing.enable_eclipse_attitude": true,
-    "processing.eclipse_iif_exclude_below_deg": 0.65
+    "estimation.enable_sun_frame_correction": true
    },
    "unset": [],
    "exceptions": {
@@ -811,6 +813,7 @@
    },
    "unset": [],
    "exceptions": {
+    "estimation.enable_sun_frame_correction": "SIMULATOR TRUTH (card ECA2 section 7, 2026-12-01): the reference fixture's truth was generated with the uncorrected Sun; arm it with a fixture generated with the corrected one.",
     "processing.enable_eclipse_attitude": "SIMULATOR TRUTH (card ECA section 7.3, 2026-12-01): the reference fixture's truth flies the nominal yaw; with the key on, the model and the truth disagree at IIF G25 (beta -0.97 deg) and the run holds 389 wrong link-epochs. Arm it with a fixture generated with corrections.eclipse_attitude.",
     "receiver.troposphere_apriori_source": "FIXTURE CONVENTION (card TRP, 2026-11-07): the simulator synthesizes and removes the hydrostatic delay with the standard atmosphere, so a GPT3 a priori on this bed would describe a pressure field the data do not hold. The field golden arms gpt3.",
     "network.trace_dd_fractional_ref": "CONTINUITY, not doubt: the A/B PASSES the structural half and 'oldest' measurably improves the as-traced grade at a returned-reference hour (SPEC_amb_iono §6.13.3, E h5 0.334 -> 0.195 cyc), but the goldens ARE the comparison baseline and changing which satellite their dd-frac trace references would break continuity with the entire existing record of dd-frac grades.  The golden lineages are graded ref-free (simnet_dd_reref.py / --ref-free), which is strictly better than any reference policy, so they gain nothing and lose comparability.  Arm 'oldest' on a standalone/archival trace, not here.",
