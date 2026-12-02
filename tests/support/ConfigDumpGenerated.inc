@@ -4,12 +4,13 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 600 public const getters without arguments; 1438 dump statements.
+// 609 public const getters without arguments; 1452 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
 //   getNetworkConfig.stations (std::vector<StationConfig>: size, then each element)
 //   getNetworkConfig.inject.events (std::vector<NetworkInjectEvent>: size, then each element)
+//   getNetworkConfig.sat_phase_bias_q_classes (std::vector<NetworkPbQClass>: size, then each element)
 //
 // Credentials (printed as <set> or <empty>, never as their text):
 //   getRealTimeConfig.ntrip_password
@@ -85,6 +86,8 @@ add("getSsrBiasStaleHoldFactor", cfg.getSsrBiasStaleHoldFactor());
 add("ssrPhaseBiasDiscCarry", cfg.ssrPhaseBiasDiscCarry());
 add("ssrDropUnrecorded", cfg.ssrDropUnrecorded());
 add("ssrDropUnrecordedPhaseBias", cfg.ssrDropUnrecordedPhaseBias());
+add("ssrDropUnrecordedThirdSignal", cfg.ssrDropUnrecordedThirdSignal());
+add("ssrUnsettledPhaseOut", cfg.ssrUnsettledPhaseOut());
 add("ssrPhaseBiasStepTranslate", cfg.ssrPhaseBiasStepTranslate());
 add("ssrDatumChangeKeepHolds", cfg.ssrDatumChangeKeepHolds());
 add("ssrMarkKeepUnstepped", cfg.ssrMarkKeepUnstepped());
@@ -1200,6 +1203,17 @@ add("getNetworkConfig.sat_gf_datum_time_linked", cfg.getNetworkConfig().sat_gf_d
 add("getNetworkConfig.sat_isc_state", cfg.getNetworkConfig().sat_isc_state);
 add("getNetworkConfig.sat_gf_extra_band_free", cfg.getNetworkConfig().sat_gf_extra_band_free);
 add("getNetworkConfig.estimate_rx_extra_band_code_delay", cfg.getNetworkConfig().estimate_rx_extra_band_code_delay);
+{
+    const auto& v1_ = cfg.getNetworkConfig().sat_phase_bias_q_classes;
+    add("getNetworkConfig.sat_phase_bias_q_classes.size", v1_.size());
+    for (std::size_t i1_ = 0; i1_ < v1_.size(); ++i1_) {
+        const std::string p1_ = std::string("getNetworkConfig.sat_phase_bias_q_classes") + "[" + std::to_string(i1_) + "]";
+        add(p1_ + ".system", v1_[i1_].system);
+        add(p1_ + ".block", v1_[i1_].block);
+        add(p1_ + ".band", v1_[i1_].band);
+        add(p1_ + ".q_m2ps", v1_[i1_].q_m2ps);
+    }
+}
 add("getNetworkConfig.second_code_channel", cfg.getNetworkConfig().second_code_channel);
 add("getNetworkConfig.second_code_signals", cfg.getNetworkConfig().second_code_signals);
 add("getNetworkConfig.second_code_sigma_scale", cfg.getNetworkConfig().second_code_sigma_scale);
@@ -1422,9 +1436,16 @@ add("getArNlPairSmallCallOdds", cfg.getArNlPairSmallCallOdds());
 add("getArWlAdmitSigmaTest", cfg.getArWlAdmitSigmaTest());
 add("getArGateAlpha", cfg.getArGateAlpha());
 add("getArLogSearchSpectrum", cfg.getArLogSearchSpectrum());
+add("getArLogSearchCandidates", cfg.getArLogSearchCandidates());
+add("getArRatioOddsForm", cfg.getArRatioOddsForm());
 add("getArNlSigmaScaleByReceiverClass", cfg.getArNlSigmaScaleByReceiverClass());
 add("getArWlSigmaScaleByReceiverClass", cfg.getArWlSigmaScaleByReceiverClass());
 add("getArExtraSignals", cfg.getArExtraSignals());
+add("getArThirdSignalFloat", cfg.getArThirdSignalFloat());
+add("getArEwlDecidedFirst", cfg.getArEwlDecidedFirst());
+add("getArBand5UnsettledResponse", cfg.getArBand5UnsettledResponse());
+add("getArEwlPivotHandover", cfg.getArEwlPivotHandover());
+add("getReceiverCodeBiasStandIn", cfg.getReceiverCodeBiasStandIn());
 add("getArPrimaryBands", cfg.getArPrimaryBands());
 add("getArNlSigmaFloorCyc", cfg.getArNlSigmaFloorCyc());
 add("getArHoldReleaseCyc", cfg.getArHoldReleaseCyc());
