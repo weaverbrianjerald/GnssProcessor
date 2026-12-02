@@ -1529,7 +1529,7 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                            /// off): nothing recorded.
                            std::map<std::pair<int, std::string>, double>* if_td_ratio = nullptr,
                            /// (station index, satellite, pair) -> the IF-TD centred sample and its scale,
-                           /// the GF trigger's joint form (network.cycle_slip.gf_arc_jump_joint_bar).  Null
+                           /// the GF trigger's joint or hybrid form (gf_arc_jump_joint_bar, gf_arc_jump_hybrid_m).  Null
                            /// (the form off): nothing recorded.
                            std::map<std::tuple<int, std::string, std::string>,
                                     std::pair<double, double>>* if_td_sample = nullptr);

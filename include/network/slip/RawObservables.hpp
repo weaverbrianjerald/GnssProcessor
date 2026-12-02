@@ -409,7 +409,7 @@ struct RawSlipEpoch {
     std::map<std::pair<int, std::string>, double> if_td_ratio;
     /// (station index, satellite, "sig1_sig2") -> this epoch's IF-TD centred sample (dd - med, m) and its
     /// scale (s_eff times the elevation map, m), non-reference samples only.  Filled by the IF-TD driver
-    /// only while the GF trigger's joint form is armed (network.cycle_slip.gf_arc_jump_joint_bar); read by
+    /// only while the GF trigger's joint or hybrid form is armed (gf_arc_jump_joint_bar, gf_arc_jump_hybrid_m); read by
     /// @c networkSlipDrainGfArcJump.
     std::map<std::tuple<int, std::string, std::string>, std::pair<double, double>> if_td_sample;
     /// True once @ref networkComputeRawObservables has run this epoch (the
