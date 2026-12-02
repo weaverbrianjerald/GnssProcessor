@@ -36,6 +36,7 @@
 #include "slip/IfPhaseSlipDetector.hpp"
 #include "network/slip/SlipQc.hpp"
 
+#include <fmt/format.h>
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
@@ -303,7 +304,8 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
                                    NetworkRunTraces& traces,
                                    const std::shared_ptr<spdlog::logger>& log,
                                    const std::map<std::string, std::string>* anchor_incumbent,
-                                   CommonBandEpoch& out) {
+                                   CommonBandEpoch& out,
+                                   const std::map<std::pair<int, std::string>, ThreeCarrierLinkEpoch>* three_carrier) {
     (void)log;
     out.clear();
     out.armed = config_.networkCycleSlipCommonBandScope();
@@ -457,6 +459,31 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
             }
             if (live.size() < 2) continue;  // nothing a band scope can narrow
 
+            // Code-outlier rule (network/slip/ThreeCarrier.hpp, the identification table): on a three-band arc the
+            // three-carrier test tested this epoch, an MW flag that no phase-only test confirms is a code outlier;
+            // no phase band is implicated.  Unreachable while the test is off (null input).
+            if (three_carrier != nullptr && !lli_only) {
+                const auto tit = three_carrier->find({ i, sat });
+                if (tit != three_carrier->end() && tit->second.tested && !tit->second.d_flag
+                    && !tit->second.step_resolved && ev.iftd_flagged.empty() && ev.lli_signals.empty()) {
+                    CommonBandVerdict v;
+                    v.outcome    = CommonBandOutcome::CodeOutlier;
+                    v.narrowed   = true;
+                    v.exonerated = live;
+                    const std::string code = threeCarrierCodeOutlierSignal(ev.flagged_pairs);
+                    std::string pairs;
+                    for (const auto& pr : ev.flagged_pairs)
+                        pairs += (pairs.empty() ? "" : "+") + pr.first + "_" + pr.second;
+                    v.basis = "code_outlier;signal=" + code + ";mw=" + pairs + ";d_p="
+                            + fmt::format("{:.2e}", tit->second.p);
+                    ++out.code_outliers;
+                    ++out.code_outlier_by_signal[code];
+                    out.all.emplace_back(std::make_pair(i, sat), v);
+                    if (out.armed) out.narrowed_at[{ i, sat }] = v;
+                    continue;
+                }
+            }
+
             // Anchor clause input: does this station anchor any family of
             // this satellite?  Same map and same match as the anchor-slip
             // handover staging (anchor_incumbent[<sat>_<signal>] == name),
@@ -518,6 +545,7 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
                 case CommonBandOutcome::AnchorColocate: ++out.anchor_colocate;    break;
                 case CommonBandOutcome::NoFlag:         break;   // unreachable here
                 case CommonBandOutcome::LliOnly:        break;   // handled above
+                case CommonBandOutcome::CodeOutlier:    break;   // handled above
             }
             out.all.emplace_back(std::make_pair(i, sat), v);
             if (out.armed && v.narrowed) out.narrowed_at[{ i, sat }] = v;
@@ -536,7 +564,11 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
         const std::string  sta = (static_cast<std::size_t>(i) < stations.size())
                                      ? stations[static_cast<std::size_t>(i)].name
                                      : std::string{};
-        if (v.outcome == CommonBandOutcome::LliOnly) {
+        if (v.outcome == CommonBandOutcome::CodeOutlier) {
+            traces.emitEvent(se.time, "T0_band_scope", "common_band", sat, sta,
+                             std::nullopt, std::nullopt, "code_outlier",
+                             "implicated=-;exonerated=" + setText(v.exonerated) + ";basis=" + v.basis);
+        } else if (v.outcome == CommonBandOutcome::LliOnly) {
             // `keep` whether or not the verdict restricts anything: the
             // row records that this epoch had a verdict.  `exonerated` is omitted
             // because nothing was tested; the receiver named the scope.

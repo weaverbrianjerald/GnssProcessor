@@ -120,6 +120,7 @@
  */
 
 #include "network/state/Entities.hpp"   // net::satSignalKey, net::satKey
+#include "network/slip/ThreeCarrier.hpp"  // ThreeCarrierLinkEpoch (the code-outlier rule's input)
 
 #include <map>
 #include <set>
@@ -224,7 +225,13 @@ enum class CommonBandOutcome {
     /// 0.335 cycles and the slant ionosphere peak from 0.004 to 0.143 m). Here the receiver's bits are the
     /// scope: implicated = the flagged live bands, with no exoneration step (the
     /// LLI drain already trusts them that far).
-    LliOnly
+    LliOnly,
+    /// Code-outlier verdict (`network.cycle_slip.three_carrier_m`, network/slip/ThreeCarrier.hpp): on a three-band
+    /// arc the three-carrier test tested this epoch, an MW pair flagged and no phase-only test confirmed (no D flag
+    /// or held step, no IF-TD flag on the arc, no loss of lock).  MW carries code, so the flag is a code outlier (or
+    /// a slip class the phase tests are blind to): no phase band is implicated and no drain refloats the arc.  The
+    /// basis names the code signal common to the flagged pairs, or "undecided".
+    CodeOutlier
 };
 
 /// One (station, satellite, epoch) verdict.
@@ -453,6 +460,8 @@ struct CommonBandEpoch {
     long long weak_silence{ 0 };      ///< Exonerating silences whose threshold exceeded 6 WL cycles.
     long long anchor_colocate{ 0 };   ///< Would-be narrowings refused because the station anchors the satellite.
     long long would_narrow{ 0 };      ///< Knob off: verdicts that would have narrowed.
+    long long code_outliers{ 0 };     ///< Code-outlier verdicts (three-carrier test armed).
+    std::map<std::string, long long> code_outlier_by_signal;  ///< ...by the named code signal.
     /// @ref iftd_veto broken down by the IF-TD pair kind that vetoed (key
     /// "L1C_L5Q", value the count). Under `if_phase_td_pairs = first` only the
     /// one watched pair can appear here, which is the measurement the scope's
@@ -473,6 +482,8 @@ struct CommonBandEpoch {
         bands_kept = iftd_veto = immature_pairs = weak_silence = lli_shadow = 0;
         anchor_colocate = would_narrow = iftd_ref_arc = 0;
         lli_verdicts = lli_narrowed = lli_anchor_colocate = 0;
+        code_outliers = 0;
+        code_outlier_by_signal.clear();
         iftd_veto_by_pair.clear();
         iftd_ref_arc_by_pair.clear();
     }

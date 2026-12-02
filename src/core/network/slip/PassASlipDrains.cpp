@@ -6,6 +6,7 @@
 #include "network/slip/PassASlipDrains.hpp"
 
 #include "network/slip/GfArcJump.hpp"          // networkSlipDrainGfArcJump
+#include "network/slip/ThreeCarrier.hpp"       // networkSlipDrainThreeCarrier
 #include "network/slip/SlipQc.hpp"             // the drain seams
 #include "network/assembly/Responses.hpp"     // prmRespond, ResponseSite
 #include "network/assembly/SignalRoster.hpp"  // signalRosterModelledArcs
@@ -193,6 +194,45 @@ void passAGfArcJumpStage(const PassAView& v, RelevelEpochState* relevel_ptr,
             arSuspectNote(ctx.carry.ar_suspect, los,
                           static_cast<long long>(ctx.counters.n_loop_epochs),
                           kArSuspectGfJump, &ctx.counters.netar_suspect);
+}
+
+void passAThreeCarrierTestStage(const PassAView& v) {
+    auto& stations = v.stations;
+    std::vector<bool>& present = v.present;
+    SlipQcChannel& qc = v.qc;
+    const int n_sta_total = v.n_sta_total;
+
+    // ---- Three-carrier test (include/network/slip/ThreeCarrier.hpp) ------
+    // Before the common-band verdict, so its code-outlier rule reads this epoch's tests; after the raw
+    // observables, which it reads.  No-op unless network.cycle_slip.three_carrier_m.
+    networkSlipTestThreeCarrier(qc, stations, present, n_sta_total);
+}
+
+void passAThreeCarrierStage(const PassAView& v, RelevelEpochState* relevel_ptr,
+                            std::map<net::ArcTuple, RelevelPend>& relevel_pend,
+                            const CommonBandEpoch* common_band_ptr) {
+    const SyncedEpoch& se = v.se;
+    NetworkRunTraces& traces = v.traces;
+    auto log = v.log;
+    bool carry_warm = v.carry_warm;
+    auto& stations = v.stations;
+    std::vector<bool>& present = v.present;
+    std::set<std::pair<int, std::string>>& carry_slipped_ambs = v.carry_slipped_ambs;
+    SlipQcChannel& qc = v.qc;
+    const int n_sta_total = v.n_sta_total;
+    const bool carry_invariant = v.carry_invariant;
+    const int i_lo = v.i_lo;
+
+    // ---- Three-carrier slip test ------------------------------------
+    // (include/network/slip/ThreeCarrier.hpp.)  After the GF jump trigger: its flagged set and
+    // the MW, LLI and IF-TD frees above are the L1/L2 detectors of the identification rule, and a
+    // band they already freed takes only the cause bit.  Before the wind-up, gap re-entry and
+    // injected-free drains, like every freeing site.  No-op unless network.cycle_slip.three_carrier_m.
+    networkSlipDrainThreeCarrier(qc, stations, present, i_lo, n_sta_total,
+                                 carry_invariant, carry_warm, carry_slipped_ambs,
+                                 se, traces, log, relevel_ptr,
+                                 relevel_ptr ? &relevel_pend : nullptr,
+                                 common_band_ptr);
 }
 
 void passAWindupRestartStage(const PassAView& v, RelevelEpochState* relevel_ptr,

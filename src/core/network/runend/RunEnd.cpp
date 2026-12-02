@@ -106,6 +106,7 @@
 #include "network/slip/CommonBandScope.hpp"
 #include "network/state/Entities.hpp"
 #include "network/slip/GfArcJump.hpp"
+#include "network/slip/ThreeCarrier.hpp"
 #include "network/slip/SlipOracle.hpp"
 #include "network/slip/SlipQcRunEnd.hpp"
 
@@ -197,6 +198,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/slip/CommonBandScope.cpp", networkCommonBandScopeRunEnd},
     {"slip QC: the arc-scoped GF jump trigger",
      "network/slip/GfArcJump.cpp", networkGfArcJumpRunEnd},
+    {"slip QC: the three-carrier test",
+     "network/slip/ThreeCarrier.cpp", networkThreeCarrierRunEnd},
     {"the LV-6 level-authority census",
      "network/carry/LevelAuthority.cpp", networkLevelAuthorityRunEnd},
     {"the sim-only oracle ambiguity pin",
