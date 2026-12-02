@@ -232,6 +232,7 @@ struct AmbiguityResolverConfig {
     double gate_alpha{ 0.01 };             ///< False-refusal rate of the two sigma forms (per call, per row).
     double nl_sigma_scale{ 1.0 };          ///< The receiver class's narrow-lane error scale (>= 1), set by the engine from the receiver type.
     double wl_sigma_scale{ 1.0 };          ///< The receiver class's wide-lane error scale (>= 1), set by the engine from the receiver type.
+    bool   log_search_spectrum{ false };   ///< Log-only: one SEARCHSPECTRUM line per narrow-lane search (the conditional variances with and without the floor).
     bool   wl_only{ false };           ///< If true, AR only applies MW-resolved WL integers as Kalman pseudo-observations; no LAMBDA NL search.
     double wl_only_pseudo_var{ 1e-4 }; ///< Pseudo-observation variance (cycles²) for WL-only constraints.  ~0.01 cycle σ.
     double wl_max_frac{ 0.40 };        ///< Max worst-case fractional residual (|frac|+3σ_mean/λ, cyc) for an MW WL to enter AR.
@@ -1717,6 +1718,21 @@ private:
 
     /// Count one wide-lane row of the admission form against the fixed rule's verdict.
     void countWlForm_(bool form_admits, bool cap_admits);
+
+    /**
+     * @brief The SEARCHSPECTRUM line of one narrow-lane search (@ref AmbiguityResolverConfig::log_search_spectrum):
+     *        the searched (floored) problem's ratio, distances, conditional variances and bootstrap success rate,
+     *        and the same of the search repeated on the formal matrix without the floor.  Log only: the formal
+     *        search's result is used nowhere else.
+     *
+     * @param tow      Epoch time [s].
+     * @param y        The searched floats [cycles].
+     * @param Q_formal The searched covariance before the error floor [cycles^2].
+     * @param s        The searched problem's two best squared distances.
+     * @param d        The searched problem's conditional variances after decorrelation [cycles^2].
+     */
+    void logSearchSpectrum_(double tow, const Eigen::VectorXd& y, const Eigen::MatrixXd& Q_formal,
+                            const Eigen::VectorXd& s, const Eigen::VectorXd& d) const;
 
     /**
      * @brief Stage S1: gather the epoch's DD pairs by satellite pair (rules W1, W2).

@@ -28,8 +28,65 @@
 #include <algorithm>
 #include <chrono>
 #include <stdexcept>
+#include <map>
+#include <string>
+#include <vector>
+#include <fmt/format.h>
 
 namespace GnssProcessor {
+
+/**
+ * @brief The INNOV line of one update (estimation.log_innovation_test): log only, nothing reads it.
+ *
+ * With v the innovations and S = H P^- H^T + R their covariance (the update's own matrix):
+ *  - the overall statistic T = v^T S^-1 v with its m rows (chi-square with m degrees of freedom under H0);
+ *  - per row, the innovation, its sigma sqrt(S_ii) and the w-test (S^-1 v)_i / sqrt((S^-1)_ii);
+ *  - per satellite, the statistic of a phase slip on that satellite, one unknown per phase signal: the columns
+ *    c_f are +1 on the rows "sat-ref" and -1 on the rows "other-sat" of signal f, and
+ *    T_sat = b^T N^-1 b with b = C^T S^-1 v, N = C^T S^-1 C (chi-square with dim(b) degrees of freedom).
+ * Written so that the user's overall test and its identification can be replayed with the full S.
+ */
+static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::MatrixXd& S,
+                       const Eigen::LDLT<Eigen::MatrixXd>& ldlt, const std::string& epoch_prefix,
+                       const std::shared_ptr<spdlog::logger>& klogger) {
+    const Eigen::VectorXd& v = measurement.innovations;
+    const Eigen::Index m = v.size();
+    if (m == 0 || S.rows() != m) return;
+    const Eigen::VectorXd Siv = ldlt.solve(v);
+    const Eigen::MatrixXd Si  = ldlt.solve(Eigen::MatrixXd::Identity(m, m));
+    std::string rows;
+    std::map<std::string, std::map<std::string, std::vector<std::pair<Eigen::Index, double>>>> cols;  // sat -> signal -> (row, sign)
+    for (Eigen::Index i = 0; i < m; ++i) {
+        const auto ui = static_cast<size_t>(i);
+        const std::string& id  = ui < measurement.satellite_ids.size() ? measurement.satellite_ids[ui] : std::string("?");
+        const std::string& sig = ui < measurement.signal_types.size() ? measurement.signal_types[ui] : std::string("?");
+        const double w = Si(i, i) > 0.0 ? Siv(i) / std::sqrt(Si(i, i)) : 0.0;
+        rows += fmt::format("{}{} {} {:+.4f} {:.4f} {:+.2f}", rows.empty() ? "" : "; ", id, sig, v(i),
+                            std::sqrt(std::max(S(i, i), 0.0)), w);
+        if (!sig.empty() && sig[0] == 'L') {
+            const SatPairId pid = SatPairId::parse(id);
+            cols[pid.primary][sig].emplace_back(i, 1.0);
+            if (!pid.reference.empty()) cols[pid.reference][sig].emplace_back(i, -1.0);
+        }
+    }
+    std::string sats;
+    for (const auto& [sat, by_sig] : cols) {
+        const Eigen::Index q = static_cast<Eigen::Index>(by_sig.size());
+        Eigen::MatrixXd C = Eigen::MatrixXd::Zero(m, q);
+        Eigen::Index j = 0;
+        for (const auto& [sig, entries] : by_sig) {
+            for (const auto& [row, sign] : entries) C(row, j) = sign;
+            ++j;
+        }
+        const Eigen::VectorXd b = C.transpose() * Siv;
+        const Eigen::MatrixXd N = C.transpose() * Si * C;
+        Eigen::LDLT<Eigen::MatrixXd> nl(N);
+        const double t = nl.info() == Eigen::Success ? b.dot(nl.solve(b)) : 0.0;
+        sats += fmt::format("{}{} {:.3f} {}", sats.empty() ? "" : "; ", sat, t, q);
+    }
+    klogger->info("{}INNOV m={} T={:.4f} | rows: {} | sats: {}", epoch_prefix, m, v.dot(Siv), rows, sats);
+}
+
 
     using kalman::SparseHRow;
     using kalman::buildSparseH;
@@ -457,6 +514,8 @@ namespace GnssProcessor {
             K = HP.transpose() * S_pinv;
         }
         if (logger_) logger_->logKalmanGain(K, "Kalman Gain Matrix K", epoch_tag);
+        if (config_.logInnovationTest() && ldlt.info() == Eigen::Success)
+            logInnovationTest(measurement, S, ldlt, epoch_prefix, klogger);
         const auto t_after_K = clk::now();
 
         // --- State correction (into a new vector; the pre-update x stays intact) ---

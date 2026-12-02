@@ -1465,6 +1465,20 @@ namespace GnssProcessor {
         bool enableFullRKernel() const { return enable_full_r_kernel_; }
 
         /**
+         * @brief One INNOV log line per Kalman update (@c estimation.log_innovation_test).
+         *
+         * Log only: the kalman_filter logger writes the update's overall statistic
+         * T = v^T S^-1 v on the innovations with its row count, each row's innovation,
+         * sigma and w-test, and each satellite's two-signal phase-slip statistic, all from
+         * the update's own S = H P^- H^T + R.  No decision reads it; it exists so that the
+         * user's overall test (card DFG section 7) can be replayed exactly.  Off (default):
+         * nothing is computed or written.
+         *
+         * @return true when the line is written; false (default).
+         */
+        bool logInnovationTest() const { return log_innovation_test_; }
+
+        /**
          * @brief Gets the percentage of bad measurements allowed.
          * @return Bad measurement percentage.
          */
@@ -10176,6 +10190,20 @@ namespace GnssProcessor {
         double getArGateAlpha() const { return ar_gate_alpha_; }
 
         /**
+         * @brief One log line per narrow-lane search with its conditional variances
+         *        (@c estimation.ambiguity_resolution.log_search_spectrum).
+         *
+         * Log only: the SEARCHSPECTRUM line of the ambiguity_resolver logger gives the
+         * searched problem's ratio, distances, conditional variances after decorrelation and
+         * bootstrap success rate, and the same for the search repeated on the formal matrix
+         * without the error floor, so that a success-rate form of the ratio gate (card DFG
+         * gate 3) can be replayed.  No decision reads it.  Off (default): nothing is written.
+         *
+         * @return true when the line is written; false (default).
+         */
+        bool getArLogSearchSpectrum() const { return ar_log_search_spectrum_; }
+
+        /**
          * @brief The narrow-lane error scale per receiver class
          *        (@c estimation.ambiguity_resolution.nl_sigma_scale_by_receiver_class).
          *
@@ -10677,6 +10705,7 @@ namespace GnssProcessor {
         bool   enable_data_snooping_{ false };     ///< Baarda data-snooping QC (per-row redundancy/w-test/MDB + w-test outlier gate).
         double data_snooping_critical_{ 3.29 };    ///< Baarda w-test critical value (|w| reject bound; α₀=0.001 → 3.29).
         bool   enable_full_r_kernel_{ false };     ///< Honour off-diagonal R in the post-fit residual-covariance kernel (Sr = R − H·P⁺·Hᵀ).
+        bool   log_innovation_test_{ false };      ///< Log only: the INNOV line per Kalman update (overall statistic, row w-tests, satellite slip statistics).
         double bad_meas_percent_;        ///< Percentage of bad measurements allowed.
         double code_noise_amplify_;      ///< Code noise amplification factor.
 
@@ -11166,6 +11195,7 @@ namespace GnssProcessor {
         bool   ar_nl_pair_sigma_test_{ false };    ///< Narrow-lane pair test as |frac| over its scaled sigma; false = the fixed cap.
         bool   ar_wl_admit_sigma_test_{ false };   ///< Wide-lane code admission as |d| over its scaled sigma; false = the fixed rule.
         double ar_gate_alpha_{ 0.01 };             ///< False-refusal rate of the sigma forms (per call / per row), in (0, 1).
+        bool   ar_log_search_spectrum_{ false };   ///< Log only: the SEARCHSPECTRUM line per narrow-lane search.
         std::map<std::string, double> ar_nl_sigma_scale_by_receiver_class_; ///< Receiver class word to narrow-lane error scale.
         std::map<std::string, double> ar_wl_sigma_scale_by_receiver_class_; ///< Receiver class word to wide-lane error scale.
         bool   ar_extra_signals_{ false };   ///< Fix the signals of a satellite pair beyond its two primary signals; false unless wl_from_float is on too. Default off (byte-identical).
