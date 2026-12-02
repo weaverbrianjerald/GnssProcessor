@@ -92,7 +92,7 @@ namespace GnssProcessor {
     private:
         LogManager& log_manager_;                         /**< Logger for debugging and info. */
         const GnssConfig& config_;                        /**< Configuration settings (read-only). */
-        std::unique_ptr<Gpt3> gpt3_;                      /**< GPT3 grid (non-null when the a priori source is Gpt3 or the mapping function is Vmf3, and the load succeeded). */
+        std::shared_ptr<const Gpt3> gpt3_;                /**< GPT3 grid, shared read-only by every model of the process (Gpt3::shared); non-null when the a priori source is Gpt3 or the mapping function is Vmf3, and the load succeeded. */
 
         /**
          * @brief Evaluate the continued-fraction mapping function form.
