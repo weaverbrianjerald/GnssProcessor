@@ -10235,6 +10235,19 @@ namespace GnssProcessor {
         bool getArNlPairCommonTest() const { return ar_nl_pair_common_test_; }
 
         /**
+         * @brief The pair form's small-call rule
+         *        (@c estimation.ambiguity_resolution.nl_pair_small_call_odds).
+         *
+         * Read only with @ref getArNlPairSigmaTest.  A call with fewer new arcs than the
+         * common-fraction test needs (3) is refused when any new arc's log-odds of its nearest
+         * integer against the next one, (1 - 2|f|) / (2 sigma^2), is under ln 1e6 (the ring fix's
+         * level).  Off (default): byte-identical.
+         *
+         * @return true when the small-call rule is in force.
+         */
+        bool getArNlPairSmallCallOdds() const { return ar_nl_pair_small_call_odds_; }
+
+        /**
          * @brief The wide-lane code admission as a fraction over its sigma
          *        (@c estimation.ambiguity_resolution.wl_admit_sigma_test).
          *
@@ -11270,6 +11283,7 @@ namespace GnssProcessor {
         bool   ar_nl_pair_sigma_test_{ false };    ///< Narrow-lane pair test as |frac| over its scaled sigma; false = the fixed cap.
         bool   ar_nl_pair_settle_test_{ false };   ///< With the pair test: wait while a new arc's float moves (settle condition).
         bool   ar_nl_pair_common_test_{ false };   ///< With the pair test: refuse a call whose new arcs share a common fraction.
+        bool   ar_nl_pair_small_call_odds_{ false };  ///< With the pair test: a call of one or two new arcs needs each arc's odds at ln 1e6.
         bool   ar_wl_admit_sigma_test_{ false };   ///< Wide-lane code admission as |d| over its scaled sigma; false = the fixed rule.
         double ar_gate_alpha_{ 0.01 };             ///< False-refusal rate of the sigma forms (per call / per row), in (0, 1).
         bool   ar_log_search_spectrum_{ false };   ///< Log only: the SEARCHSPECTRUM line per narrow-lane search.

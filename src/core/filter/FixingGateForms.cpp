@@ -111,7 +111,7 @@ PairCommonTest testPairsCommonFraction(const std::vector<double>& frac, const st
     for (std::size_t k = 0; k < n; ++k)
         if (sigma[k] > kPairNewArcSigmaCyc && std::isfinite(frac[k])) f.push_back(frac[k]);
     out.n = static_cast<int>(f.size());
-    if (out.n < 3) return out;
+    if (out.n < kPairCommonMinArcs) return out;
     double mean = 0.0;
     for (double x : f) mean += x;
     mean /= out.n;
@@ -122,6 +122,22 @@ PairCommonTest testPairsCommonFraction(const std::vector<double>& frac, const st
     out.stat = sd > 0.0 ? std::abs(mean) / (sd / std::sqrt(static_cast<double>(out.n)))
                         : (mean != 0.0 ? std::numeric_limits<double>::infinity() : 0.0);
     out.refuse = out.stat > out.threshold;
+    return out;
+}
+
+PairSmallCallTest testPairsSmallCallOdds(const std::vector<double>& frac, const std::vector<double>& sigma) {
+    PairSmallCallTest out;
+    const std::size_t n = std::min(frac.size(), sigma.size());
+    out.min_log_odds = std::numeric_limits<double>::infinity();
+    for (std::size_t k = 0; k < n; ++k) {
+        if (!(sigma[k] > kPairNewArcSigmaCyc) || !std::isfinite(frac[k])) continue;
+        ++out.n;
+        const double lo = (1.0 - 2.0 * std::abs(frac[k])) / (2.0 * sigma[k] * sigma[k]);
+        out.min_log_odds = std::min(out.min_log_odds, lo);
+    }
+    out.applies = out.n > 0 && out.n < kPairCommonMinArcs;
+    out.refuse  = out.applies && out.min_log_odds < kPairSmallCallMinLogOdds;
+    if (out.n == 0) out.min_log_odds = 0.0;
     return out;
 }
 

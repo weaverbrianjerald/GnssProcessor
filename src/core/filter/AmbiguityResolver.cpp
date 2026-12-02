@@ -2017,11 +2017,24 @@ bool AmbiguityResolver::pairConditionsRefuse_(const Eigen::VectorXd& y, const Ei
             }
         }
     }
+    PairSmallCallTest sc;
+    if (config_.nl_pair_small_call_odds) {
+        sc = testPairsSmallCallOdds(frac, sigma);
+        if (sc.applies) {
+            ++c.small_tests;
+            if (sc.refuse) {
+                ++c.small_refused;
+                if (cap_admits) ++c.small_refused_cap_admits;
+                refuse = true;
+            }
+        }
+    }
     log_manager_.getLogger("ambiguity_resolver")->debug(
         "PAIRCOND tow={:.1f} n={} settle_measured={} settle_no_run={} settle_max={:.3f} settle_threshold={:.3f} "
-        "common_n={} common_t={:.3f} common_threshold={:.3f} cap_frac={:.3f} refuse={}",
-        tow, n, st.measured, st.unmeasured, st.max_stat, st.threshold, ct.n, ct.stat, ct.threshold, cap_frac,
-        refuse ? 1 : 0);
+        "common_n={} common_t={:.3f} common_threshold={:.3f} small_n={} small_min_log_odds={:.2f} cap_frac={:.3f} "
+        "refuse={}",
+        tow, n, st.measured, st.unmeasured, st.max_stat, st.threshold, ct.n, ct.stat, ct.threshold, sc.n,
+        sc.min_log_odds, cap_frac, refuse ? 1 : 0);
     return refuse;
 }
 
@@ -2029,11 +2042,14 @@ std::string AmbiguityResolver::pairConditionsRunEndLine() const {
     const FixingGateCounters& c = fixing_gate_counters_;
     return fmt::format("Pair-test conditions: settle {} ({} calls tested, {} refused: {} with an arc still moving, "
                        "{} with an arc without a run; {} the cap would have admitted); common fraction {} ({} calls "
-                       "tested, {} refused as pivot events; {} the cap would have admitted); alpha {}",
+                       "tested, {} refused as pivot events; {} the cap would have admitted); alpha {}; small-call "
+                       "odds {} ({} calls tested, {} refused; {} the cap would have admitted; level ln 1e6)",
                        config_.nl_pair_settle_test ? "on" : "off", c.settle_tests, c.settle_refused,
                        c.settle_refused - c.settle_refused_no_run, c.settle_refused_no_run,
                        c.settle_refused_cap_admits, config_.nl_pair_common_test ? "on" : "off", c.common_tests,
-                       c.common_refused, c.common_refused_cap_admits, kPairConditionAlpha);
+                       c.common_refused, c.common_refused_cap_admits, kPairConditionAlpha,
+                       config_.nl_pair_small_call_odds ? "on" : "off", c.small_tests, c.small_refused,
+                       c.small_refused_cap_admits);
 }
 
 std::string AmbiguityResolver::unheldSearchRunEndLine() const {

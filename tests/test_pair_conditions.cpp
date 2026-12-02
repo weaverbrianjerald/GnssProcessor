@@ -74,6 +74,27 @@ TEST(PairConditions, ScatteredFractionsPassTheCommonCondition) {
     EXPECT_LT(t.stat, t.threshold);
 }
 
+TEST(PairConditions, ASmallCallNeedsEachArcsOdds) {
+    // SCRZ day 145, 04:44:30: two new arcs, 0.302 at 0.124 and 0.259 at 0.151 cycle: log-odds 12.9 and 10.6.
+    const PairSmallCallTest t = testPairsSmallCallOdds({ 0.302, 0.259 }, { 0.124, 0.151 });
+    EXPECT_TRUE(t.applies);
+    EXPECT_TRUE(t.refuse);
+    EXPECT_NEAR(t.min_log_odds, 10.57, 0.05);
+    // A well-determined lone arc passes.
+    const PairSmallCallTest u = testPairsSmallCallOdds({ 0.05 }, { 0.06 });
+    EXPECT_TRUE(u.applies);
+    EXPECT_FALSE(u.refuse);
+}
+
+TEST(PairConditions, TheSmallCallRuleLeavesLargerCallsToTheCommonTest) {
+    // Five new arcs at a large sigma (the simulator's first hold at 04:14): not a small call.
+    const PairSmallCallTest t = testPairsSmallCallOdds({ -0.188, -0.263, -0.009, -0.311, -0.436 },
+                                                       { 0.189, 0.159, 0.097, 0.156, 0.262 });
+    EXPECT_FALSE(t.applies);
+    EXPECT_FALSE(t.refuse);
+    EXPECT_EQ(t.n, 5);
+}
+
 TEST(PairConditions, FewerThanThreeNewArcsAreNotTestedForACommonPart) {
     // Two new arcs and two held ones: no test.
     const PairCommonTest t = testPairsCommonFraction({ 0.2, 0.2, 0.0, 0.0 }, { 0.07, 0.07, 0.001, 0.001 }, 0.01);

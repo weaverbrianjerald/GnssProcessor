@@ -1292,6 +1292,8 @@ namespace GnssProcessor {
                                               "ar_nl_pair_settle_test", false);
         ar_nl_pair_common_test_  = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_common_test",
                                               "ar_nl_pair_common_test", false);
+        ar_nl_pair_small_call_odds_ = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_small_call_odds",
+                                                 "ar_nl_pair_small_call_odds", false);
         ar_gate_alpha_           = jval<double>(json, "estimation.ambiguity_resolution.gate_alpha",
                                                 "ar_gate_alpha", 0.01);
         ar_log_search_spectrum_  = jval<bool>(json, "estimation.ambiguity_resolution.log_search_spectrum",
@@ -1332,11 +1334,17 @@ namespace GnssProcessor {
                       "false-refusal rate of {} per call (nl_pair_sigma_test); the cap "
                       "nl_max_per_pair_frac is not applied", ar_gate_alpha_);
         }
-        if ((ar_nl_pair_settle_test_ || ar_nl_pair_common_test_) && !ar_nl_pair_sigma_test_) {
-            log->warn("AR: nl_pair_settle_test / nl_pair_common_test are read only with nl_pair_sigma_test; "
-                      "both are off for this run");
+        if ((ar_nl_pair_settle_test_ || ar_nl_pair_common_test_ || ar_nl_pair_small_call_odds_)
+            && !ar_nl_pair_sigma_test_) {
+            log->warn("AR: nl_pair_settle_test / nl_pair_common_test / nl_pair_small_call_odds are read only with "
+                      "nl_pair_sigma_test; all three are off for this run");
             ar_nl_pair_settle_test_ = false;
             ar_nl_pair_common_test_ = false;
+            ar_nl_pair_small_call_odds_ = false;
+        }
+        if (ar_nl_pair_small_call_odds_) {
+            log->info("AR: the pair test's small-call rule: a call of one or two new arcs needs each arc's log-odds "
+                      "of its integer against the next at ln 1e6 (nl_pair_small_call_odds)");
         }
         if (ar_nl_pair_settle_test_) {
             log->info("AR: the pair test's settle condition: a call waits while a new arc's float moves "

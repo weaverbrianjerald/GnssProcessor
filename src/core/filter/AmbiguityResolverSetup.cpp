@@ -25,6 +25,7 @@ AmbiguityResolverConfig makeAmbiguityResolverConfig(const GnssConfig& config) {
     ar_config.nl_pair_sigma_test    = config.getArNlPairSigmaTest();
     ar_config.nl_pair_settle_test   = config.getArNlPairSettleTest();
     ar_config.nl_pair_common_test   = config.getArNlPairCommonTest();
+    ar_config.nl_pair_small_call_odds = config.getArNlPairSmallCallOdds();
     ar_config.wl_admit_sigma_test   = config.getArWlAdmitSigmaTest();
     ar_config.gate_alpha            = config.getArGateAlpha();
     ar_config.log_search_spectrum   = config.getArLogSearchSpectrum();

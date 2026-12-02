@@ -232,6 +232,7 @@ struct AmbiguityResolverConfig {
     bool   nl_pair_sigma_test{ false };    ///< The pair test as |frac| over nl_sigma_scale times the unfloored formal sigma (testPairsBySigma) in place of nl_max_per_pair_frac.
     bool   nl_pair_settle_test{ false };   ///< With nl_pair_sigma_test: a call the fit admits waits while a new arc's float moves more than its nested variance allows, or has no run yet (testPairsSettled).
     bool   nl_pair_common_test{ false };   ///< With nl_pair_sigma_test: a call whose new arcs share a common fraction (the pivot's own ambiguity off) is refused (testPairsCommonFraction).
+    bool   nl_pair_small_call_odds{ false };  ///< With nl_pair_sigma_test: a call with fewer new arcs than the common test needs requires each arc's odds of its integer against the next (testPairsSmallCallOdds).
     bool   wl_admit_sigma_test{ false };   ///< The wide-lane code admission as |d| over wl_sigma_scale times sigma_w (wlCodeAdmitsBySigma) in place of |d| + 3 sigma_w <= wl_max_frac.
     double gate_alpha{ 0.01 };             ///< False-refusal rate of the two sigma forms (per call, per row).
     double nl_sigma_scale{ 1.0 };          ///< The receiver class's narrow-lane error scale (>= 1), set by the engine from the receiver type.
@@ -1016,7 +1017,8 @@ public:
     /// True when the pair form's settle or common-fraction condition is in force (each needs
     /// nl_pair_sigma_test).
     bool pairConditionsActive() const {
-        return config_.nl_pair_sigma_test && (config_.nl_pair_settle_test || config_.nl_pair_common_test);
+        return config_.nl_pair_sigma_test
+            && (config_.nl_pair_settle_test || config_.nl_pair_common_test || config_.nl_pair_small_call_odds);
     }
 
     /**

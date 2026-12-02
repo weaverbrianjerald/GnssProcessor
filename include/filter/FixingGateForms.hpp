@@ -165,6 +165,38 @@ PairSettleTest testPairsSettled(const std::vector<double>& y, const std::vector<
                                 const std::vector<double>& y0, const std::vector<double>& q0,
                                 const std::vector<bool>& has_run, double alpha);
 
+/// New arcs the common-fraction condition needs: with two, the spread has one degree of freedom and Student's
+/// critical value at 0.01 is 63.7, so the test could refuse nothing a call brings.
+inline constexpr int kPairCommonMinArcs = 3;
+
+/// The small-call rule's level on the log-odds of the nearest integer against the next one: ln 1e6, the ring
+/// fix's level (kRingFixMinLogOdds), so that the user and the network decide a lone link alike.  On a formal sigma
+/// optimistic by a factor 2 it still asks odds of about 30 to 1.
+inline constexpr double kPairSmallCallMinLogOdds = 13.815510557964274;
+
+/// The outcome of the small-call rule on one call (@ref testPairsSmallCallOdds).
+struct PairSmallCallTest {
+    bool   applies{ false };     ///< The call has new arcs, fewer than kPairCommonMinArcs.
+    bool   refuse{ false };      ///< A new arc's log-odds is under kPairSmallCallMinLogOdds.
+    double min_log_odds{ 0.0 };  ///< The smallest (1 - 2|f|) / (2 sigma^2) over the new arcs.
+    int    n{ 0 };               ///< New arcs.
+};
+
+/**
+ * @brief The small-call rule: where a call has too few new arcs for the common-fraction test, each new arc must tell
+ *        its nearest integer from the next one.
+ *
+ * Over the call's new arcs (formal sigma above kPairNewArcSigmaCyc): when there are 1 to kPairCommonMinArcs - 1 of
+ * them, the call is refused if any arc's log-odds of the nearest integer against the next one,
+ * (1 - 2|f|) / (2 sigma^2) (the ring fix's reading, ringFixCascadeGate), is under kPairSmallCallMinLogOdds.
+ * Calls with more new arcs, or none, are not tested.
+ *
+ * @param frac  Per pair, the signed fraction [cycles].
+ * @param sigma Per pair, the formal sigma before any floor [cycles].
+ * @return The verdict and the smallest log-odds.
+ */
+PairSmallCallTest testPairsSmallCallOdds(const std::vector<double>& frac, const std::vector<double>& sigma);
+
 /// The outcome of the common-fraction condition on one call (@ref testPairsCommonFraction).
 struct PairCommonTest {
     bool   refuse{ false };      ///< The fractions share a common part: the pivot's own ambiguity is off.
@@ -208,6 +240,9 @@ struct FixingGateCounters {
     long long common_tests{ 0 };           ///< Calls the common-fraction condition tested (3 new arcs or more).
     long long common_refused{ 0 };         ///< ... refused (pivot events).
     long long common_refused_cap_admits{ 0 }; ///< Common refusals of calls the fixed cap would have admitted.
+    long long small_tests{ 0 };            ///< Calls with fewer new arcs than the common test needs, tested by the small-call rule.
+    long long small_refused{ 0 };          ///< ... refused: a new arc that cannot tell its integer from the next.
+    long long small_refused_cap_admits{ 0 };  ///< Small-call refusals of calls the fixed cap would have admitted.
 };
 
 } // namespace GnssProcessor
