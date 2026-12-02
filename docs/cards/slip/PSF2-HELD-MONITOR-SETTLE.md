@@ -74,3 +74,40 @@ Six runs at priority 3, one per ticket, every run exit 0 with every epoch emitte
 - The replay's prediction of no G30 trip did not hold in the engine. The replay approximates the station's common part
   by a median that includes the link, and reads held links from the trace's states; the engine's level crossed its
   critical value for 7 epochs.
+
+## 2026-12-02: item (a), the settle test before a decision: built and its six checks read
+
+**The form** (`network.ring_fix.settle_test`, default off; built `9ae1bb7`). A link in its persistence run carries
+s = (n_if(t) - n_if(t0)) / sqrt(sigma_if(t0)^2 - sigma_if(t)^2): its float's change over the run, against what two
+nested estimates of one constant allow. A decision that reaches its persistence count is tested against the same
+epoch's candidates (v = |s - median| / MAD, Student's t, nu pooled over 10 epochs and floored at 3). Beyond the critical
+value it waits: refusal `settle`, its count kept. With fewer than 8 candidates there is no test.
+
+**The level, 1e-2, and its reason.** A wait costs minutes; a wrong hold costs about half an hour (card PSF's day-147
+diagnosis: MAJU00MHL G30's wrong hold lasted 34 min under the sign test). The candidates' cross-section is small, so
+the critical value mostly sits at the floor of 3 degrees of freedom, 7.6 MAD. In the replay, the control's right 04:48
+decision of MAJU00MHL G30 lies close under it, at 7.1.
+
+**Checks.** Engine `gnss_processor_psf1201i.exe`, sha256 f3877157acd4cf892394521ea20a1ce0878ed540f50e9e32a71a2f3d5d1a1f82.
+Six runs at priority 3, one per ticket, every run exit 0 with every epoch emitted. Grader `grade_st.py`, output
+`grade_st.txt`.
+
+| check | result |
+|---|---|
+| identity, key off (2 h simulator, `int1201h` against `psf1201i`) | RESULT IDENTICAL |
+| ladder 6 h, key on | 0 wrong held link-epochs; every slip flagged at its epoch; 37 refusals on 21 links (853 decisions tested, 108 without a usable cross-section); delay to the next decision median 0.5 min, at most 3 min |
+| clean simulator 2 h | 43,253 right, 0 WRONG; 16 refusals on 8 links; delay median 0.5 min, 90 % 1.9, at most 3.0; every delayed link decided again, none wrong; held share 80.17 against 80.20 |
+| day 145 6 h | 36 refusals on 13 links (963 decisions tested, 37 without a cross-section); delay median 1.0 min, 90 % 4.8, at most 12.5; every delayed link decided again; held share 86.50 against 86.53 |
+| day 147 with the reference's timing (settle alone) | MAJU00MHL G30: the fixed rule's release at 03:59:30 as in the control, then decided again on the right -39/-79 at 04:57:30, 9.5 min after the control's 04:48. Held to the end: the control's later sign release at 05:22 (a false one, card PSF's diagnosis) does not happen. 85 refusals on 25 links; held share 86.58 as in the control |
+| day 147 with E1 round 2 on | MAJU00MHL G30: released by the level tier at 04:00:30, then decided again on the right -39/-79 at 04:59:00 and held to the end. E1 alone decides it on the wrong -38/-78 at 04:10:30 (34 min contradicted). 104 refusals on 22 links; held share 86.62 against 86.65 (E1 alone) and 86.58 (control) |
+
+**Reading.**
+- The test holds the rate it was set for on the simulator and the ladder, with 0 wrong.
+- It delays about 13 decisions per 6 h on a field day, most by 1 epoch or 2 (median 1 min), the longest by 12.5 min.
+- On day 147 it removes the wrong re-decision of G30 with E1 on, and keeps the right decision with the reference's
+  timing, 9.5 min later.
+- One point stated plainly: in both day-147 runs G30 carries no `settle` refusal of its own. The 85 and 104 refusals
+  elsewhere at MAJU and in the network change the trajectory, so that G30's float has settled on -39 by the time it
+  is decided. The wrong 04:10 decision is avoided, but not by a refusal of that decision.
+- Next: two unarmed rows at the integration session, the settle test alone against the reference, and E1's second
+  round with the settle test on.
