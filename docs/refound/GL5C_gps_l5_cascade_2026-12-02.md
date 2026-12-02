@@ -145,3 +145,116 @@ By block (`block_grade.py`, `block_kn_n146_2.txt`, `block_kf2_n146_2.txt`):
   cascade, so two field groups share one true bias.
 
 **Stop rule:** no wrong L5 decision on the simulator. Steps 1 to 5 ran.
+
+## 2026-12-02 (evening): the L5 wire restarts (the end-to-end blocker), order 1's readings, the consistency test
+
+**The managing session's word of 14:41 and 14:50.** The field cost is a delay of about 20 minutes. Its re-computed
+frame-free count is 79 link-epochs on one cycle around G08 between minutes 80 and 93; my 163 was a spanning-tree
+closure count, another measure. Three orders: name the systematic error; the integer-consistency test; one 6 h field
+pair. And ahead of them the end-to-end blocker: on the simulator cascade products the user restarts L5 on every
+satellite about every half hour (98 restarts of the third signal on 18 satellites in 6 h in gps-user's replay
+`_rap_ck6_t`), and cannot keep an L5 integer.
+
+Branch `net/gps-l5-2026-12-02`:
+- Merged integration's tip `9460044` (`d29a81b`; only the generated ledger view conflicted, regenerated).
+- `f4e8ff9`: the consistency test.
+- Engine `gnss_processor_gl5f.exe` (24b8adee81b05811).
+
+### The wire restarts: cause and remedy
+
+**Cause (question 1)** (`l5_restarts.py`: per epoch, L5 counter steps and settled-flag changes from `products.txt`,
+beside the ring fix's events of that epoch). Each network-wide L5 wave of `_rap_gl5k1_s_6` coincides with:
+- a re-host of the L5Q band's tree with a cut;
+- `declared_keys` on L5Q equal to the counter steps (15 of 15 at minute 320, 14 of 14 at 251.5, 10 of 10 at 356);
+- tens of cascade links released with cause cut (53 at 73.5, 142 at 129, 157 at 195, 195 at 251.5, 148 at 320,
+  171 at 356; 3,275 over 6 h).
+
+The re-hosts are uncertified (`RehostUncertified`, cause `rehost_cold`): the new L5 tree edge is pinned at a rounded
+float, not at a held integer, so the family's level moves and the chain declares it. The user's restart minutes (84,
+204, 226 to 228, 252, 286, 320 to 322, 356) sit on these waves or a few epochs after them, as the released links'
+flags come down and back up.
+
+**Why the third band's re-host did not carry like the pair's (question 2).** The pair re-hosts onto held links with
+`network.ring_fix.rehost_keep_carry` (armed in the reference): the new edge takes the held integer, its carry moves by
+integers, nothing is declared, and the user keeps its holds. The third band's twin, `network.ring_fix.cascade_rehost_keep`
+(built at NRF section 82, off), was absent from the cascade arms. Without it every re-host of the third band is a cut
+release.
+
+**Remedy arm (question 3):** `cascade_rehost_keep` on, the IIF class off. Control: the same without the key, on the
+same engine.
+
+| Run | L5Q held link-epochs right / WRONG | L5Q held share by hour (%) | Cascade releases (cut / pair) | Pair held share by hour (%) | Built-in user 3D median hours 2 to 6 (m) |
+|---|---|---|---|---|---|
+| Control 6 h `_rap_gl5k0_s_6` | 181,779 / 0 | 73, 86, 86, 84, 86, 78 | 3,275 / 203 | 18.52, 85.86, 91.56, 92.54, 91.90, 90.44 | 0.309, 0.146, 0.258, 0.232, 0.209 |
+| Re-host keep 6 h `_rap_gl5kr_s_6` | 210,801 / 0 | 74, 95, 97, 96, 97, 97 | 194 / 357 | 18.58, 85.85, 91.57, 92.58, 91.92, 90.44 | 0.368, 0.129, 0.043, 0.050, 0.034 |
+| Control 2 h `_rap_gl5k0_s_2` | 38,678 / 0 | 73.0, 86.1 | 426 / 30 | 18.52, 85.53 | |
+| Re-host keep 2 h `_rap_gl5kr_s_2` | 42,499 / 0 | 74.3, 94.8 | 9 / 50 | 18.58, 85.53 | |
+
+The common held pair integers are equal (0 of 221,818 differ, exact frame test). Every held L5 integer is right.
+
+**Waves of 5 or more L5 counter steps after the first hour, re-host keep 6 h:**
+- Minutes 60 to 63.5: the last unsettled signals stepping at each emission until settled, by design. No chain event.
+- Minutes 222 to 227.5: one wave of 5 to 6 satellites. G06 re-attached from S12000SIM to S15000SIM on all three bands
+  (cause `rehost_carry`, an integer-known step). The new host's L5Q link was not a held cascade link, so the keep could
+  not apply and 122 links across the cut were released. S12000SIM tracked G06 until minute 251, so this is the
+  chain's election, not a physical event.
+- The control's waves at 73.5, 104, 108.5, 125, 129 to 133.5, 194.5, 222 and later are gone.
+
+So the bar (after the first hour no network-wide L5 restart without a physical event; every held L5 integer right;
+the pair unchanged) holds except for that one wave. The remaining lever: carry held cascade links through a cut whose
+integer step is known, as the pair's holds pass through cuts (`networkRingFixHoldThroughCuts`). Not built. The
+products went to gps-user for its three-carrier rerun, the end-to-end reading.
+
+### Order 1: the systematic error behind the field delay (from runs on disk)
+
+**(a) Band-5 antenna calibrations** (`atx_g05.py`, `atx_g05_n146.csv`; `igs20.atx`):
+- 7 of the 55 network antennas have no G05 receiver entry: JPLM00USA, STJO00CAN, KOKV00USA, CHUR00CAN, SYOG00ATA,
+  PARK00AUS, SVTL00RUS. So do 3 of the 17 held-out receivers: BADG, KOKB, QUIN.
+- The code then substitutes the nearest band (G02) under `model_corrections.enable_atx_frequency_fallback` (loader
+  default true; the field files do not set it). The L5 phase centre is then the L2 one: the error is the antenna's
+  L5-minus-L2 offset, not a missing offset.
+- These stations are not over-represented: 5 of the 38 inconsistent cascade decisions (all decisions on them: 37 of
+  311), and 455 of the pair's 3,446 late link-epochs in minutes 65 to 95 (7 of 55 stations).
+- The inconsistent decisions lean to Block IIF (24 of 38: G06, G25, G24, G09, G32).
+
+**(b) The float control's L5 residual against elevation** (`l5_resid_elev_n146.csv`): median low-minus-high (below
+20 against above 40 degrees) 0.10 mm over stations, the largest VOIM00MDG -2.8 mm; the stations without G05 do not
+differ (0.12 against 0.09 mm). No phase-centre signature.
+
+**(c) The G08 cycle** (minutes 76 to 98, both runs):
+- Every witness link's raw integers are equal in both runs except PARK00AUS G08. The control holds (398, 367) from
+  minute 62. The cascade arm refuses it until minute 89, then decides (397, 366): one narrow-lane cycle on both
+  bands, at fraction 0.106 and sigma 0.069.
+- The other witnesses differ only because their cycles pass through that link.
+- From minute 89.5 the post-fit ionosphere-free residual of that link is 4.8 mm median in the arm against 8.4 mm in
+  the control. The phase favours the arm's integer; the control's hold is the likelier one off.
+
+**(d) The day's delay, read with integration** (card HLA3, entries of the evening): the split held graph.
+- Until minute 40 (control) or 45 (arm) the held L1C/L2W links form two satellite groups: A of 17 (G03 G05 G06 G07
+  G09 G11 G12 G13 G14 G15 G17 G19 G20 G21 G22 G24 G30) and B of 12 (G01 G02 G04 G08 G10 G18 G23 G25 G27 G28 G31 G32),
+  as on two bands (integration: `_rap_sfc_n146_6` is split until minute 60).
+- Stations holding links of both groups after the join, arm / control, minutes 45 to 85: 1/2, 1/6, 1/15, 3/25,
+  6/34, 13/33, 23/32, 30/34, 32/36.
+- The cross-group floats not held (`cross_frame.py`, median |n_if - round|, minutes 50 to 85):
+  - window-fixed float `_rap_gl5w_n146_2`: 0.40, 0.38, 0.34, 0.30, 0.23, 0.19, 0.16, 0.13;
+  - cascade `_rap_gl5kn_n146_2`: 0.43, 0.42, 0.42, 0.40, 0.37, 0.31, 0.28, 0.23;
+  - two-band `_rap_sfc_n146_6` (integration's figures): 0.20 at 45, 0.07 at 50;
+  - integration's slip-rule arm `_rap_tc5B_n146_2`: 0.43 to 0.44 and never recovers.
+- So the two groups' relative narrow-lane frame stays off an integer while they are apart. The float third band
+  alone delays its resolution by about 25 minutes, the cascade delays it further and recovers by 85 to 90, and the
+  slip key never resolves it.
+- The systematic error is therefore in the float L5 content shared between the groups while they are apart. It is
+  not an antenna calibration and not an elevation-dependent phase centre. Which L5 term carries it (the receivers'
+  band-5 phase bias, the 5Q/5X group constant of +0.141 cycle, the IIF L5 drift) is the next reading, now common to
+  both sessions.
+
+### Order 2: the integer-consistency test (built, `f4e8ff9`)
+
+`network.ring_fix.cascade_consistency_alpha`, default 0 (off). A gate-passing cascade float is refused (cause
+`consistency`) when its fraction over its formal sigma exceeds the standard normal's upper alpha/2 quantile. Its arms
+run on engine `gl5f` behind the blocker:
+- simulator 2 h: `_rap_gl5ka_s_2` against `_rap_gl5k0_s_2`;
+- field day 146, 2 h: `_rap_gl5ka_n146_2` against `_rap_gl5k0_n146_2`;
+- order 3, field day 146, 6 h: `_rap_gl5ka_n146_6` against `_rap_gl5wd_n146_6`.
+
+The level of the arms is 1e-3 (critical value 3.29). Their counts follow in the next entry.
