@@ -24,10 +24,11 @@
 **Outcome.** Today the user cannot use L5 for fixing: in triple-frequency mode a GPS satellite pair with three signals is
 skipped by the resolver unless `extra_signals` and `wl_from_float` are on, and even then the extra-wide lane is rounded
 and held only with the narrow-lane fix. The design decides the L2/L5 extra-wide lane (5.86 m) first, from code in one
-to three epochs, under the same four tests as the adopted pair form. Once it is held, the L2/L5 phase is an
-ambiguity-free range whose ionosphere enters with the opposite sign to code, which multiplies the per-epoch information
-on the range by 14 to 175 for the 48 to 83 % of satellite-epochs that carry L5. The condition is an L5 phase bias good to
-a few millimetres: one millimetre of L5 bias error is 23 mm on that range.
+to three epochs, under the same four tests as the adopted pair form. Held, it lets the L1/L2 wide lane meet today's
+rule within minutes; on BAKE's real geometry the float user's formal time to 10 cm falls from 26.5 min (L1/L2) to 21.5
+(L5 float) and 14.0 (both wide lanes held), white noise assumed (the first derivation had the ionosphere's sign wrong
+and is withdrawn, section of the correction). The condition is an L5 phase bias good to a few millimetres: one
+millimetre of L5 bias error is 23 mm on the extra-wide-lane range.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
