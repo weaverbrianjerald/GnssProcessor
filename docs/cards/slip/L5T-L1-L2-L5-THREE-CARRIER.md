@@ -5,7 +5,7 @@
 - **id:** L5T
 - **topic:** slip
 - **status:** open
-- **summary:** A measurement for the next roadmap step, GPS L1/L2/L5 single channel, from the RINEX files only (no engine). A: three-band coverage of the 55 network stations and the 17 held-out receivers on 2026 days 143 to 147. B: the phase combination free of geometry and of first-order ionosphere, IF(L1,L2) minus IF(L1,L5): the L5 satellite phase bias variation by block, and its epoch difference as a slip test in the author's form. 2026-12-02: L5 is in every file (21 satellites, 63.8 % of the network's GPS link-epochs three-band, every receiver; days flat). Block IIF's L5 phase bias varies 30 to 228 mm over a day and up to about 100 mm in an hour, fastest with the shadow; Block IIIA is flat within the estimator's floor. The unstandardized cross-section fits Student t with 1.3 degrees of freedom and catches (1,0,0) at 0.10; standardized by 1/sin(el), by the epoch's own elevation fit or by the thermal noise from the signal strengths it reaches 1.37 to 1.53 and d80 300 to 800 mm, with spikes 2.2 to 2.5 per 1,000 (correction and addendum 1, 2026-12-02 later). The hybrid of card GFI2 with m = 4 (derived) catches (0,1,0), (0,0,1) and (4,5,0) at 0.99 to 1.00 and (1,0,0) at 0.86 to 0.88, holds alpha on spikes, and keeps its rate through the day-146 burst (1.78 against the jump trigger's 43 per 1,000 at the five high-latitude stations); (1,1,1) is invisible to D. 2026-12-02 evening: the identification table with its code side (a code outlier is never read as a phase slip; a slip is read as a code outlier only for (3,4,4), 1.9 to 7.1 %) and the engine code behind `network.cycle_slip.three_carrier_m` (default off; compile checks only): a code-outlier verdict in the common-band scope, a hold then spike-or-step decision for a D flag, the support rule for the rest; on card GL5's 65 field band-5 wide-lane events it clears 61 from refloating L1/L2. Its cold part (1.2 % of steps) keeps a gross-error test: (4,5,0) at 0.99 to 1.00, single L2 or L5 cycles at 0.54 to 0.86, (1,0,0) not. Addendum 2: the IIF bias change grows as a rate (variance slope about 2 to 1 h), bends over by 3 h, and is 2 to 5 times larger in the shadow hour; equivalent random-walk q 1e-8 (5 min) to 6e-7 m^2/s (1 h, shadow) as L5 phase.
+- **summary:** A measurement for the next roadmap step, GPS L1/L2/L5 single channel, from the RINEX files only (no engine). A: three-band coverage of the 55 network stations and the 17 held-out receivers on 2026 days 143 to 147. B: the phase combination free of geometry and of first-order ionosphere, IF(L1,L2) minus IF(L1,L5): the L5 satellite phase bias variation by block, and its epoch difference as a slip test in the author's form. 2026-12-02: L5 is in every file (21 satellites, 63.8 % of the network's GPS link-epochs three-band, every receiver; days flat). Block IIF's L5 phase bias varies 30 to 228 mm over a day and up to about 100 mm in an hour, fastest with the shadow; Block IIIA is flat within the estimator's floor. The unstandardized cross-section fits Student t with 1.3 degrees of freedom and catches (1,0,0) at 0.10; standardized by 1/sin(el), by the epoch's own elevation fit or by the thermal noise from the signal strengths it reaches 1.37 to 1.53 and d80 300 to 800 mm, with spikes 2.2 to 2.5 per 1,000 (correction and addendum 1, 2026-12-02 later). The hybrid of card GFI2 with m = 4 (derived) catches (0,1,0), (0,0,1) and (4,5,0) at 0.99 to 1.00 and (1,0,0) at 0.86 to 0.88, holds alpha on spikes, and keeps its rate through the day-146 burst (1.78 against the jump trigger's 43 per 1,000 at the five high-latitude stations); (1,1,1) is invisible to D. 2026-12-02 evening: the identification table with its code side (a code outlier is never read as a phase slip; a slip is read as a code outlier only for (3,4,4), 1.9 to 7.1 %) and the engine code behind `network.cycle_slip.three_carrier_m` (default off; compile checks only): a code-outlier verdict in the common-band scope, a hold then spike-or-step decision for a D flag, the support rule for the rest; on card GL5's 65 field band-5 wide-lane events it clears 61 from refloating L1/L2. 2026-12-02 afternoon, the first run on card GL5's float arm with the window fix: on the simulator every false common-band refloat becomes a code outlier (163 of 163), 0 wrong, held share unchanged; on field day 146 the held share falls 4.4 points in hour 2 with 454 common held link-epochs on other integers, from 255 L5 refloats after the GF trigger and a code-row exclusion that drops 17 station blocks at ignition on the simulator; not adopted, a one-change bisection proposed. Its cold part (1.2 % of steps) keeps a gross-error test: (4,5,0) at 0.99 to 1.00, single L2 or L5 cycles at 0.54 to 0.86, (1,0,0) not. Addendum 2: the IIF bias change grows as a rate (variance slope about 2 to 1 h), bends over by 3 h, and is 2 to 5 times larger in the shadow hour; equivalent random-walk q 1e-8 (5 min) to 6e-7 m^2/s (1 h, shadow) as L5 phase.
 - **dates in the text:** 2026-12-02 (pre-registration, results, correction, addenda 1 and 2, the identification table and the engine code)
 - **knobs / posture:** none armed. New key `network.cycle_slip.three_carrier_m` (default 0, ledger UNVALIDATED); no run of the engine.
 - **code:** 2026-12-02 evening: `include/network/slip/ThreeCarrier.hpp`, `src/core/network/slip/ThreeCarrier.cpp`, the code-outlier outcome in the common-band scope, the hold in the station split; branch `qc/l5-three-carrier-2026-12-02` (from `int/2026-12-01` at `9b33eac`), worktree `D:/GnssProcessorSupport/worktrees/l5_three`. Scripts: `D:/GnssProcessorSupport/gates/l5_three/`.
@@ -462,3 +462,76 @@ What differs from the network:
 The user missing injected slips on the simulator is an open finding. This test is the candidate for the 21 L5
 satellites; the 11 IIR satellites have no L5 and stay with today's detectors. A simulator check needs the fixture to
 carry L5.
+
+## 2026-12-02 (afternoon): the first run on card GL5's float third-band arm (key `three_carrier_m` 4)
+
+**Tree and identity.**
+- Run branch `run/l5t-gl5-2026-12-02` (worktree `D:/GnssProcessorSupport/worktrees/l5t_run`): this card's branch at
+  `f1fe437` (with the two closures: LLI on L5 alone refloats L5 alone; a code outlier's code row left out) plus
+  `net/gps-l5-2026-12-02` at `9282173` (the receiver band-5 repair, the float arm's keys, the ring fix's event-window
+  fix). Engine `gnss_processor_l5t1202b.exe` (sha256[:16] 04217b0079b06f3c).
+- Identity, key off, on `_rap_gl5w_s_6`'s file at 2 h (`_rap_tc5w0_s_2`) against the controls' engine
+  `gnss_processor_gl5c.exe` (`_rap_tc5wc_s_2`): products identical; 34 of 37 traces identical, the other 3 identical
+  without their wall-time columns. The earlier tree at `ec98d87` was identical in the same way to `_rap_gl5r_s_2`.
+- Controls: `_rap_gl5w_s_6` and `_rap_gl5w_n146_2` (the float arm with the window fix). Arms `_rap_tc5a_s_6` and
+  `_rap_tc5a_n146_2` differ from them by the key alone. Scripts and outputs: `D:/GnssProcessorSupport/gates/l5_three/run/`
+  (`grade_*`, `events_*`, `identity_*`).
+
+**Held L1/L2 share by hour (%), truth and integers.**
+
+| | simulator, hours 1 to 6 | field day 146, hours 1 and 2 |
+|---|---|---|
+| reference `_rap_gl5c_*` | 15.3 80.7 90.6 91.5 90.7 89.7 | 12.1 / 79.4 |
+| float arm with the window fix `_rap_gl5w_*` | 18.5 85.9 91.6 92.5 91.9 90.4 | 14.0 / 78.9 |
+| this arm `_rap_tc5a_*` | 18.1 85.7 91.3 92.2 91.8 90.5 | 13.3 / 74.5 |
+
+- Simulator: 221,314 held link-epochs right, 0 wrong (control 221,778, 0 wrong); common held integers identical
+  (217,980 link-epochs).
+- Field: 454 of 33,381 common held link-epochs differ beyond a frame (GUAM00GUM G08, SGOC00LKA G19, G22, G06, G11,
+  MRO100AUS G21, WIND00NAM G21, MAC100AUS G21 the most). Without truth it is not known which run holds the right
+  integer there.
+- The hypothesis (the held share at the control's or above, 0 wrong, no common integer different) is NOT met on the
+  field; on the simulator the share is unchanged within 0.4 point with 0 wrong.
+
+**Event table** (`events_s6.txt`, `events_n146.txt`).
+
+| | simulator 6 h | field day 146, 2 h |
+|---|---|---|
+| common-band verdicts, control: all / keep | 163 / 0 | 93 / 87 |
+| ... arm: all / keep / code outlier | 0 / 0 / 163 | 27 / 76 / 77 |
+| code outliers by signal | undecided 122, C1C 23, C5Q 11, C2W 7 | undecided 69, C2W 4, C1C 2, C5Q 2 |
+| D flags (per test) | 436 (1.25e-3) | 148 (2.35e-3) |
+| holds: spike / step / unresolved / overtaken | 318 / 115 / 0 / 0 (of 436) | 61 / 72 / 3 / 12 (of 136, plus lli5 8) |
+| L5 refloats: after a held step / unresolved / after an L1/L2 phase detector (L12) | 115 / 0 / 14 | 56 / 2 / 255 |
+| L1, L2 and L5 now (D+L12) | 0 | 13 |
+| refloats by the other tiers (GF jump, MW, IF-TD, LLI, gap) | unchanged | unchanged (GF jump 440 against 439; MW 10 against 17) |
+| stations dropped by the PD guard | 17, all at TOW 261090 (the run's second epoch) | 0 |
+| ms per epoch, arm / control | 1,410 / 797 | 1,939 / 608 |
+
+**Readings.**
+1. On the simulator, which has no slips, every one of the 163 common-band events became a code outlier, so the false
+   all-band refloat of L1/L2 is gone. The held share does not move, because after the window fix those refloats
+   were not what cost it.
+2. The code-row exclusion is harmful at ignition. 155 of the 163 simulator code outliers fall in the first minute,
+   and 122 are undecided, so two or three code rows of the line of sight are left out. At the second epoch the
+   ambiguities carry no information yet, and 17 station blocks were rejected (`TOPOLOGY/sta_pd_dropped`; null
+   eigenvectors 87 % ambiguity columns), re-admitted the next epoch.
+3. On the field, the held share falls 4.4 points in hour 2. The other tiers' refloats are unchanged; what the arm
+   adds is 326 L5 refloats. 255 of them follow an L1/L2 detector, mostly the armed fixed-floor GF trigger (440 flags
+   in 2 h). The arm's between-satellite L5 phase-bias steps rise from a median 42 to 120 mm. The L5 phase rows share
+   the slant ionosphere and the clocks with L1/L2, so refloating L5 at every GF flag moves the L1/L2 floats.
+4. D's flag rate is 1.25e-3 per test on the slip-free simulator (alpha 1e-3); 115 of its 436 flags resolve as steps
+   there, which are false L5 refloats (0.33 per 1,000 tests).
+5. Run time rose 1.8 to 3.2 times. The arms ran beside other tickets, so the ratio is not a clean measure; the PD drop
+   at ignition and the L5 refloats are candidates.
+
+**What this run supports, and the open items it names.**
+- Supported: the code-outlier classification itself (it removes every false refloat on the simulator).
+- Not supported as built:
+  - the code-row exclusion, at least at ignition and in the undecided form;
+  - the L5 follow-up after every L1/L2 detector on the field.
+- Proposed next, each a one-change arm on the field and the simulator at 2 h:
+  - (a) leave a code row out only for a named signal on an arc whose ambiguities already carry information, or not
+    at all;
+  - (b) the L5 follow-up after IF-TD and loss of lock only, not after the GF trigger;
+  - (c) a timing run of arm and control alone on the machine.
