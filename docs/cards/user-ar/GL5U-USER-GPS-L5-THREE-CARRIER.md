@@ -15,14 +15,16 @@
   real geometry the formal time to 10 cm is 26.5 min today, 21.5 with L5 float, 14.0 with both wide lanes held.
   Built (default off): U1, U2, the extra-wide lane decided first, the unsettled third-band response, the pivot
   handover, candidate (b), the ratio test's log and odds form. On the truth bed every held integer is right; three
-  carriers give no time gain there; the ratio test is the first refusal but not the binding one (sections of
-  2026-12-02 below).
-- **dates in the text:** 2026-12-02 (order of 07:40; inventory and design; card L5T's coverage table; the sign correction and the formal times; builds U1 and U2; the author's ruling on CODE products; the extra-wide-lane keys, the reset path, candidate (b), the truth bed; the ratio test)
+  carriers give no time gain there; the ratio test is the first refusal but not the binding one. A known
+  ionosphere finds the right set sooner but fixes only minutes sooner on the truth bed; at WTZZ the network's
+  site-pair ionosphere halves the time to 10 cm on all five days, no integer differing; no white noise level is
+  honest at every horizon (sections of 2026-12-02 below).
+- **dates in the text:** 2026-12-02 (order of 07:40; inventory and design; card L5T's coverage table; the sign correction and the formal times; builds U1 and U2; the author's ruling on CODE products; the extra-wide-lane keys, the reset path, candidate (b), the truth bed; the ratio test; a known ionosphere and an honest covariance)
 - **knobs / posture:** none armed; every key default off (section 3 and the sections of 2026-12-02).
 - **code:** branch `user/gps-l5-2026-12-02` from `9b33eac`: U1 `ee9cc91`, U2 `0e1b163` (shared branch
   `user/rx-code-bias-stand-in-2026-12-02`, merged as `f48f1f7`); items 1 to 3 `18d856e`, `21bdd42`, `eda5093`;
   candidate (b) `959cc5e`; the ratio test `4adf478`, `66efd8b`; all keys default off.
-- **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_{u1*,u2*,l5*,tb*,tbl_*,tbo_*,ubr_*,rto_*}`; tools in
+- **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_{u1*,u2*,l5*,tb*,tbl_*,tbo_*,ubr_*,rto_*,tbi*,tbn*,iop_*,iow_*}`; tools in
   `runs_gps/_user/dfg/` (`l5_presence.py`, `products_truth.py`, `tb_grade.py`, `tb_gates.py`, `tb_oracle.py`,
   `reset_census.py`, `first_hold_waits.py`, `gl5u_formal.py`, `grade_pairs.py`).
 - **source:** the managing session (`local_b007c645`), order of 2026-12-02 07:40 on the author's choice of L1/L2/L5
@@ -533,3 +535,118 @@ float's evidence (its covariance over-confident below log-odds 5), so a gain mus
 the float (the third carrier's code at ignition, the network's ionosphere for the user) or from a covariance calibrated
 in the run, not from a looser gate. `ratio_odds_form` stays default off and is not proposed for arming; the log key stays
 as the instrument.
+
+## 2026-12-02: a known ionosphere and an honest covariance (where the minutes can come from)
+
+Order of the managing session of 12:45, with the field reading added at 12:55 after the author's "Yes, ionosphere
+next" (the network ionosphere for the user comes after L5 integers and before all channels). No key was added; every
+arm uses existing keys. Engine `gnss_processor_gl5u1202h.exe` on the truth bed, the reference engine
+`gnss_processor_int1201u.exe` at WTZZ.
+
+### 1. A known ionosphere
+
+**Formal** (`gl5u_formal.py --iono SIG --iono-mode`, case (a): L1/L2 float, the wide lane not held; the user's armed
+noise 0.30 m / 2 mm; a narrow lane is decidable at the level when its sigma is at most 0.19 cycle, the log-odds
+1 / (2 s²) of ln 1e6). Two forms bracket the network's error: white (the slant delay observed every epoch with an
+independent error, the form of the engine's path) and constant (the known part removed, the error a constant per arc,
+no process noise). First narrow lane decidable (median over the satellites) / time to 10 cm, minutes:
+
+| known to | SZZ, white | SZZ, constant | BAKE 147, white | BAKE 147, constant |
+|---|---|---|---|---|
+| free | 33.5 (52.8) / 23.5 | | 34.0 (78.5) / 26.5 | |
+| 2 cm | 7.5 (20.0) / 14.0 | 5.0 (18.8) / 7.0 | 6.5 (41.2) / 13.0 | 7.0 (26.2) / 6.5 |
+| 5 cm | 9.0 (23.0) / 14.5 | 20.0 (29.0) / 7.5 | 8.0 (43.5) / 14.0 | 19.5 (47.5) / 7.0 |
+| 10 cm | 12.0 (30.0) / 15.5 | 26.5 (33.5) / 8.5 | 12.5 (48.0) / 14.5 | 23.0 (55.0) / 7.5 |
+| 30 cm | 24.0 (43.0) / 18.0 | 27.5 (34.2) / 9.0 | 26.0 (65.0) / 17.0 | 24.0 (57.5) / 8.5 |
+
+The constant form's short time to 10 cm comes mostly from removing the ionosphere's random walk, not from the sigma.
+
+**Engine on the truth bed** (`_rap_tbi{02,05,10,30}_{szz,s05,s10}`, 2 h; the fixture's true slant delay on L1,
+`truth_atmo.csv` `I_L1_m`, plus white noise of the stated sigma, written as a network logs folder by
+`make_iono_truth.py` and applied by card IOF's path with `iono_file_combine` single and the sigma as its table; the free
+column is `_rap_tbl_*` over the same two hours). The path applies the rows (SZZ at 2 cm: 1,578 rows in 240 epochs, 11
+beyond 2 sigma). Every held integer is right in every run.
+
+| receiver, known to | first fix min | best set right for 10 min from | time to 10 cm min | log-odds < 5: right / wrong |
+|---|---|---|---|---|
+| SZZ free | 69.5 | 38.5 | 61.5 | 13 / 65 |
+| SZZ 2 / 5 / 10 / 30 cm | 57.0 / 57.5 / 68.0 / 70.5 | 10.5 / 10.0 / 11.0 / 30.0 | 58.0 / 58.0 / 61.0 / 59.5 | 41/15, 46/10, 41/14, 29/29 |
+| S05 free | 62.5 | 16.0 | 23.5 | 29 / 15 |
+| S05 2 / 5 / 10 / 30 cm | 60.5 / 51.0 / 50.0 / 60.0 | 8.0 / 8.0 / 8.5 / 10.5 | 23.5 / 17.0 / 17.0 / 25.0 | 16/5, 16/4, 16/4, 16/10 |
+| S10 free | 75.0 | 25.5 | 56.5 | 36 / 44 |
+| S10 2 / 5 / 10 / 30 cm | 63.0 / 63.0 / 63.5 / 64.5 | 21.5 / 21.0 / 21.0 / 21.0 | 39.0 / 44.0 / 44.0 / 54.0 | 36/36, 34/33, 36/34, 39/42 |
+
+One search with a wrong best set reached log-odds 5 or more (S10 at 2 cm); it was not fixed. A known ionosphere finds
+the right set much sooner (SZZ 10.5 against 38.5 min), but the first fix moves by 2 to 13 minutes only, and stays near
+an hour: the searched floats still sit up to 0.4 cycle off their integers (s1 of 8 to 17 on five pairs at SZZ 2 cm), so
+the confidence the tests need comes late. The formal model, white in time, expects the first decision at 7.5 to 12 min.
+The upper bound of the network's ionosphere on this bed is therefore set by the covariance as much as by the sigma.
+
+### 2. The field reading, WTZZ on the five E26 days
+
+Arms `_rap_iop_<doy>_wtzz` (ionosphere-fixed: the site pair WTZR00DEU and WTZS00DEU, `combine` pair) and
+`_rap_iow_<doy>_wtzz` (ionosphere-weighted: the plane over GOPE, GOP6, LEIJ, GRAZ, FFMJ, POTS, WROC, PTBB, BOR1),
+each the `agu3_rpbx` start at WTZZ plus card IOF's 30-degree arm settings (`px`, `wx`: cut 30 degrees at the network
+receiver, test_k 4, return after 4 epochs, the GPS sigma table of that day from card IOF), reading the traces of the
+reference networks `_rap_sfc_n<doy>_6`. The adopted gates stand (card IOF's opened search is not used). Arm / control:
+
+| day | arm | first hold min | to 10 cm min | to 5 cm min | settled cm | hold share after hour 1 % | link-epochs on differing integers |
+|---|---|---|---|---|---|---|---|
+| 143 | pair | 65.5 / 133.5 | 21.0 / 46.0 | 49.0 / 122.0 | 1.2 / 4.6 | 94.6 / 38.8 | 0 of 455 |
+| 143 | plane | 76.5 / 133.5 | 40.0 / 46.0 | 70.0 / 122.0 | 1.9 / 4.6 | 86.2 / 38.8 | 0 of 1,026 |
+| 144 | pair | 61.5 / 60.0 | 13.5 / 25.5 | 17.0 / 43.0 | 2.4 / 3.2 | 95.8 / 38.3 | 0 of 507 |
+| 144 | plane | 59.0 / 60.0 | 14.0 / 25.5 | 41.0 / 43.0 | 2.4 / 3.2 | 100.0 / 38.3 | 0 of 817 |
+| 145 | pair | 65.0 / 101.0 | 42.0 / 70.0 | 64.5 / 100.5 | 1.9 / 1.8 | 95.0 / 65.8 | 0 of 874 |
+| 145 | plane | 103.0 / 101.0 | 68.5 / 70.0 | 86.5 / 100.5 | 2.4 / 1.8 | 64.2 / 65.8 | 0 of 1,467 |
+| 146 | pair | 62.5 / 89.0 | 18.5 / 36.5 | 35.0 / 76.5 | 1.3 / 2.0 | 97.1 / 75.8 | 0 of 1,315 |
+| 146 | plane | 71.0 / 89.0 | 17.0 / 36.5 | 34.5 / 76.5 | 1.6 / 2.0 | 90.8 / 75.8 | 0 of 2,067 |
+| 147 | pair | 58.5 / 80.0 | 30.5 / 59.5 | 54.0 / 70.5 | 1.9 / 2.6 | 97.5 / 83.3 | 0 of 1,596 |
+| 147 | plane | 60.0 / 80.0 | 30.5 / 59.5 | 57.0 / 70.5 | 2.8 / 2.6 | 100.0 / 83.3 | 0 of 2,686 |
+
+The site pair halves the time to 10 cm on every day (median 21.0 against 46.0 min) and to 5 cm (49.0 against 76.5),
+holds sooner on four days (day 144 level) and lifts the hold share after the first hour to 95 to 98 %. The plane is
+sooner to 10 cm on four days (day 145 level) and later to its first hold on day 145. No held integer differs from the
+control's (`g2_integrity.py --one`). Over the epochs at which the arm holds a satellite the control does not, the arm's
+median 3D error is 1.1 to 1.9 cm against the control's 2.9 to 6.7 cm (one exception: plane day 145, 2.1 against 1.5).
+
+Independent witness (`code_ppp_witness.py`, the CODE-product standard PPP the author approved, `_rap_agu3_pppGps0_<doy>_wtzz`:
+GPS only, float, CODE final orbit, clock and bias of the day). The PPP's height carries a constant offset of 24 to 30 cm
+against the reference coordinate after its convergence (a vertical convention of that set-up, not examined here), so
+the witness is horizontal: over the pair arm's new-hold epochs from minute 120, the arm and the CODE PPP agree to 1.8 cm
+(day 143, 144 epochs in all from 65.5 min) and 1.2 cm (day 146, 55 epochs from 62.5 min).
+
+Caveat: card IOF's sigmas are tables measured on other days, a form the author has since ruled out. A same-epoch sigma
+for the network's ionosphere is being measured by the rehost-frame worker; this reading shows the size of the gain on
+the GPS-only reference, and the arms are repeated with that sigma when it exists.
+
+### 3. An honest covariance
+
+The fixture's time-correlated terms (`scenario_summary.json`): phase colour 4.9 mm at zenith, Gauss-Markov, tau 300 s,
+common to both bands; code multipath 2 cm (L1) and 3 cm (L2), tau 300 s; white noise 0.30 m and 0.5 mm. The user has
+no time-correlated state (the phase-colour state of `StateManager` is the network's only), so the form the code
+supports is the white-noise inflation: a Gauss-Markov term of sigma s, sampled every dt, has the long-average variance
+of white noise of variance s² (1 + ρ) / (1 − ρ), ρ = exp(−dt / tau) = exp(−0.1), a factor of 20.0. Phase:
+sqrt(0.5² + 20 × 4.9²) = 21.9 mm (the user's 3 mm today); code: sqrt(0.30² + 20 × 0.025²) = 0.32 m. Arms
+`_rap_tbn_*` (the ratio form) and `_rap_tbno_*` (the odds form), 6 h.
+
+Neither fixes in 6 h on any receiver, and the float never reaches 10 cm: its stated 3D sigma stays at 20 to 23 cm while
+its error is 7 to 9 cm (SZZ), and the success-rate test refuses 537 epochs. The inflation is right for averaging a
+constant over many tau, not for a kinematic position re-estimated every epoch, whose per-epoch noise it overstates
+about 4.5-fold. The calibration against truth (2,121 and 2,107 searches of the three receivers):
+
+| log-odds | 3 mm white (today), right / searches | 21.9 mm white (inflated) |
+|---|---|---|
+| 0 to 1 | 20 / 76 (0.26) | 113 / 263 (0.43) |
+| 1 to 2 | 15 / 55 (0.27) | 198 / 198 (1.00) |
+| 2 to 3 | 12 / 24 (0.50) | 309 / 309 (1.00) |
+| 3 to 4 | 14 / 21 (0.67) | 267 / 267 (1.00) |
+| 4 to 5 | 17 / 26 (0.65) | 201 / 201 (1.00) |
+| 5 to 13.8 | 141 / 141 | 860 / 860 |
+| 13.8 and above | 1,778 / 1,778 | 9 / 9 |
+
+Answers. The odds do not become honest: below 5 they swing from over-confident to under-confident (from log-odds 1
+every best set is right where the formal model expects 73 to 98 %), and only 9 searches reach the level. The first fix
+moves later (never in 6 h) at the inherited level. No single white sigma is honest at every horizon on this bed, so a
+noise table by identity of white sigmas is not the lever for the first fix; the measured case is for a time-correlated
+state in the user (a Gauss-Markov phase term per line of sight, as the network carries), which is code work in the
+user's state layout and not built here.
