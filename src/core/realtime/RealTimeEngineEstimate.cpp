@@ -483,6 +483,9 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, float_phase_scale_.runEndLine());
     if (iono_file_)   // silent unless network.closed_loop.iono_file
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, iono_file_constraint_.runEndLine());
+    if (config_.innovationIdentification() && kalman_filter_)   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
+                                                  kalman_filter_->innovationIdentificationRunEndLine());
     if (!ambiguity_resolver_) return;   // ar_mode 0: no resolver, no line
     log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                               ambiguity_resolver_->fixQualityRunEndLine());

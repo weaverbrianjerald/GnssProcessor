@@ -969,16 +969,20 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         log_manager_.getLogger("main_log")->info("{}", formatKalmanQcCounters(qc_counters_));
         qc_counters_ = KalmanQcCounters{};
         if (config_.innovationIdentification()) {   // silent unless armed
-            const InnovationIdentificationCounters& c = innov_ident_counters_;
-            log_manager_.getLogger("main_log")->info(
-                "Innovation identification: {} epochs tested, {} with a satellite clear; post-fit actions on the "
-                "named satellite {}, left to the worst-row rule {} (no satellite clear {}, the pivot named {}, "
-                "slip estimate under the floor {}, identity already used {}, no row {})",
-                c.epochs_tested, c.epochs_clear, c.acted_named,
-                c.today_unclear + c.today_pivot + c.today_floor + c.today_used + c.today_no_rows,
-                c.today_unclear, c.today_pivot, c.today_floor, c.today_used, c.today_no_rows);
+            log_manager_.getLogger("main_log")->info("{}", innovationIdentificationRunEndLine());
             innov_ident_counters_ = InnovationIdentificationCounters{};
         }
+    }
+
+    std::string KalmanFilter::innovationIdentificationRunEndLine() const {
+        const InnovationIdentificationCounters& c = innov_ident_counters_;
+        return fmt::format(
+            "Innovation identification: {} epochs tested, {} with a satellite clear; post-fit actions on the "
+            "named satellite {}, left to the worst-row rule {} (no satellite clear {}, the pivot named {}, "
+            "slip estimate under the floor {}, identity already used {}, no row {})",
+            c.epochs_tested, c.epochs_clear, c.acted_named,
+            c.today_unclear + c.today_pivot + c.today_floor + c.today_used + c.today_no_rows,
+            c.today_unclear, c.today_pivot, c.today_floor, c.today_used, c.today_no_rows);
     }
 
     // ===================================================================

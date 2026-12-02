@@ -390,6 +390,18 @@ namespace GnssProcessor {
         void logQcCounters();
 
         /**
+         * @brief The run-end line of the innovation identification (key
+         *        @c estimation.innovation_identification): epochs tested, epochs with a satellite
+         *        clear, post-fit actions on the named satellite and those left to the worst-row
+         *        rule, by reason.
+         *
+         * RealTimeEngine prints it at the end of the replay (it calls neither
+         * @ref logKalmanFilterTimings nor @ref logQcCounters).
+         * @return The line; the counters are not reset.
+         */
+        std::string innovationIdentificationRunEndLine() const;
+
+        /**
          * @brief The post-fit QC event counters since the last print.
          * @return Reference to the live counters; they are reset by logQcCounters().
          */
