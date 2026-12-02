@@ -13654,6 +13654,12 @@ namespace GnssProcessor {
      * @param log The "gnss_config" logger.
      */
     void GnssConfig::logNetworkRxExtraBandDelay_(const std::shared_ptr<spdlog::logger>& log) const {
+        if (receiver_code_bias_stand_in_ && estimate_ifb_)
+            log->info("Network: estimation.receiver_code_bias_stand_in armed: where no bias product names a "
+                      "constellation's clock-reference pair, its primary bands (estimation.ambiguity_resolution."
+                      "primary_bands) decide which bands lie outside the pair; a band outside gets its receiver "
+                      "extra-band delay column, the pair's own DCB stays absent; a product's pair wins.  The built-in "
+                      "consumer inherits the key with the configuration.");
         if (!network_config_.estimate_rx_extra_band_code_delay) return;
 
         // Inert without W6: the station split drops the receiver IFB columns only when the
