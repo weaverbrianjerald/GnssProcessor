@@ -443,7 +443,7 @@ start's config with only `estimation.ambiguity_resolution.no_ratio_upper_bound` 
   three doctored streams (pm0, ps1, nm0; the SMK key off): 2,492, 2,448, 2,448 and 2,476 held samples checked against
   the truth, 0 wrong; pair-free 0 wrong. The gate passed on 174 to 179 searches above the old bound per run.
 - **The 17 receivers of day 146, key on against `agu3_rsfcx_146_*`: met.** The gate acts at 14 (24 to 244 searches
-  above 1e4 passed on); settled changes from -0.03 to +0.01 cm, times to 10 and 5 cm and the hold share unchanged at
+  above 1e4 passed on); settled changes from -0.04 to +0.01 cm, times to 10 and 5 cm and the hold share unchanged at
   every receiver (the passed searches re-confirm integers already held, as section 5.2 found). The three starts where
   it never acted (chti, dav1, utqi): every product and trace identical to the reference start; stdout differs only by
   the key's two lines (the configuration notice and the run-end line).
