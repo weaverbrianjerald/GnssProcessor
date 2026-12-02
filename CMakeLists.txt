@@ -681,6 +681,7 @@ add_executable(gnss_tests
     tests/test_signal_integrity.cpp
     tests/test_measurement_admission.cpp
     tests/test_measurement_model_prepass.cpp
+    tests/test_sat_bias_seed_clock.cpp
     tests/network/test_redundancy_census.cpp
     tests/network/test_network_mdb.cpp
     tests/network/test_network_vcf.cpp

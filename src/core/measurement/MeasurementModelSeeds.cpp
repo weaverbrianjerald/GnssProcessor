@@ -48,6 +48,32 @@ namespace GnssProcessor {
     }
 
     // ===================================================================
+    // The clock a state born after the first epoch is seeded against
+    // ===================================================================
+
+    double MeasurementModel::epochClockShift(const std::vector<PppObservation>& observations,
+                                             const std::string& epoch_prefix) const {
+        const Eigen::VectorXd x = state_manager_.getStateVector();
+        const UserParamView view(state_manager_, x, static_cast<std::size_t>(x.size()));
+        const RowProducts products = rowProducts();
+        const ClockShiftSeed shift = seedClockShift(
+            obsInput(), ParamLookup(view), observations,
+            [&products](const PppObservation& obs, const std::string& ref_type) {
+                return codeBiasPublished(products, obs, ref_type);
+            });
+        auto log = log_manager_.getLogger("state_initializer");
+        if (!shift.found) {
+            log->debug("{}No code row with a published bias: a satellite code-bias seed keeps the "
+                       "state's receiver clock", epoch_prefix);
+            return 0.0;
+        }
+        log->debug("{}Satellite code-bias seeds taken against this epoch's receiver clock: "
+                   "{:+.3f} m from the state's (median over {} satellites)",
+                   epoch_prefix, shift.value_m, shift.n_sats);
+        return shift.value_m;
+    }
+
+    // ===================================================================
     // Inter-system biases
     // ===================================================================
 

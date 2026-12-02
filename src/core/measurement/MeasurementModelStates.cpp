@@ -852,9 +852,17 @@ namespace GnssProcessor {
         // on its first epoch, and the row is excluded before the state receives any
         // update, so the signal stays an outlier permanently.  The seed brings that
         // first innovation to about 0.  It also absorbs whatever else is unmodeled
-        // this epoch (clock/iono/ISB residuals); BSSD cancels the common-mode part
-        // across SD pairs, and the small initial std lets later epochs refine the
-        // rest.
+        // this epoch (iono and ISB residuals); the receiver clock's move since the
+        // state vector was formed is taken out (below), and the small initial std lets
+        // later epochs refine the rest.
+        //
+        // This epoch's receiver clock against x_now's, formed on the first seed that
+        // needs it (epochClockShift).
+        std::optional<double> clock_shift;
+        auto clockShift = [&]() -> double {
+            if (!clock_shift) clock_shift = epochClockShift(observations, epoch_prefix);
+            return *clock_shift;
+        };
         auto seedSatBias = [&](const PppObservation& obs,
                                const std::string& ref_type,
                                double observed) -> double {
@@ -867,6 +875,16 @@ namespace GnssProcessor {
                                   jac_unused, predicted))
                 return 0.0;
             double seed = observed - predicted;
+
+            // The receiver clock the seed is taken against.  x_now holds the previous
+            // epoch's receiver clock (the state is born before this epoch's update), so the
+            // raw seed carries the clock's move since then: kilometres in 30 s for a
+            // free-running oscillator kept within 1 ms by millisecond steps, far outside
+            // initial_std.sat_bias.  Such a seed puts the row outside the post-fit test from
+            // its first epoch, and an excluded row never updates its state.  Undifferenced,
+            // the seed is taken against this epoch's clock; under BSSD the pivot's
+            // innovation, which carries the same move, is subtracted below.
+            if (!config_.enableBetweenSatelliteSd()) seed -= clockShift();
 
             // BSSD frame consistency.  The raw seed zeroes this satellite's
             // undifferenced innovation, which absorbs the full receiver clock at
@@ -1029,8 +1047,7 @@ namespace GnssProcessor {
                     // correction.  The strict prune below drops the state on the
                     // epoch SSR coverage arrives mid-arc; ensureRequiredStates
                     // re-creates it if coverage disappears.
-                    if (biaCoversSignal(rowProducts(), obs.satellite, ref_type)
-                        || ssrCoversCodeSignal(rowProducts(), obs.satellite, ref_type, obs.time)) continue;
+                    if (codeBiasPublished(rowProducts(), obs, ref_type)) continue;
                     if (!signalCoveredByPivot(obs.satellite, ref_type)) continue;
                     const std::string key = StateKeys::makeSatBiasKey(obs.satellite, ref_type);
                     required_sat_biases.insert(key);
@@ -1045,7 +1062,7 @@ namespace GnssProcessor {
                 for (const auto& [ref_type, observed] : obs.observed) {
                     if (obsTypeOf(ref_type) != ObsType::Code) continue;
                     if (!isIonoFreePairLabel(ref_type)) continue;
-                    if (ifCombHasFullBia(rowProducts(), obs.satellite, ref_type)) continue;
+                    if (codeBiasPublished(rowProducts(), obs, ref_type)) continue;
                     if (!signalCoveredByPivot(obs.satellite, ref_type)) continue;
                     const std::string key = StateKeys::makeSatBiasKey(obs.satellite, ref_type);
                     required_sat_biases.insert(key);
