@@ -447,3 +447,61 @@ start's config with only `estimation.ambiguity_resolution.no_ratio_upper_bound` 
   every receiver (the passed searches re-confirm integers already held, as section 5.2 found). The three starts where
   it never acted (chti, dav1, utqi): every product and trace identical to the reference start; stdout differs only by
   the key's two lines (the configuration notice and the run-end line).
+
+## 10. The overall test replayed on the innovations (2026-12-01, night; replay only, not built)
+
+The INNOV line (`estimation.log_innovation_test`, log only; commit 396c749, engine `gnss_processor_dfg1201c.exe`
+sha256[:16] 6d7a785c3c9565a2; identity with both log keys off: RESULT IDENTICAL on 146 WUH2) gives per update the
+overall statistic T = v^T S^-1 v with S = H P^- H^T + R, each row's w-test, and each satellite's two-signal phase-slip
+statistic T_sat (chi-square with 2 degrees of freedom under H0). Arms: the stage-1 slip arms with the key
+(`dfg5_s_<sat>_<n1n2>`), the same simulator user without a slip (`dfg5_s_none2`), WUH2 day 146 (`dfg5_w_146_wuh2b`).
+Replay: `_user/dfg/innov_replay.py`, alpha 0.001 per epoch, alpha_0 = alpha / (number of hypotheses), power 0.8.
+
+**What the innovations show.** Every row's innovation sigma is 30 to 65 m: the user's position is re-seeded each epoch
+(kinematic), so S is dominated by the position and a single satellite's fault is shared with it. The overall
+statistic T / m is therefore weak (1.2 to 2.4 at the slip epochs); the satellite statistic is not:
+
+| arm, slip at 04:30:00 | T_sat of the slipped satellite | its own null, 99.9 % | named at the slip epoch | detectable at |
+|---|---|---|---|---|
+| G24 (1,1) | 31.8 | 3.5 | G24 | 0.95 x the slip |
+| G24 (4,5) | 21.3 | 3.5 | G24 | 1.18 x |
+| G24 (3,4) | 12.2 | 3.5 | G24 | 1.62 x |
+| G12, the pivot (1,1) | 46.4 | 4.6 | G12 | 0.78 x |
+| G12 (4,5) | 54.0 | 4.6 | G12 | 0.72 x |
+| G12 (3,4) | 53.4 | 4.6 | G12 | 0.72 x |
+
+"Detectable at" is sqrt(lambda_0 / (T_sat - 2)), lambda_0 = 26.8 (chi-square 2, alpha_0 5e-5, power 0.8): the slip
+size, as a multiple of the injected one, that the satellite test would catch with probability 0.8. The pairs (4,5)
+and (3,4) are the classic weak ones: their ionosphere-free effect is 5 and 6 cm (4 x 0.190 x 2.546 - 5 x 0.244 x
+1.546 = 0.050 m) and their geometry-free part goes into the free slant ionosphere. The satellite named is right at
+the slip epoch in 6 of 6 arms. Null epochs (03:00 to 04:29:30 and the slip-free run): the formal overall test (A) 0
+false alarms in 179 + 360 epochs; with the robust factor (B) 4 of 360 (1.1 %, above the stated 0.1 %); with the
+rows read against Student's t (C) 0.
+
+**WUH2, 05:14:30 (the G09 field case).** G09's phase rows are inconsistent before the code jump: L1C innovation -0.38 m,
+|w| 19 at 05:14:00, its T_sat null 99.9 % at 142 over the run, and at 05:14:30 T_sat 210 with |w| 14.5: the
+identification names G09 at the event, but for a standing phase misfit. The code jump itself, C2W innovation +1.98 m,
+has |w| 2.3: on this user a code step's detectable size is about sqrt(24.2) / 2.3 x 1.98 m = 4.2 m, so a 1 m code step
+on one satellite is not detectable at its epoch while the position is re-seeded each epoch. The field false-alarm
+rate over the 268 epochs before 05:14:30 is 5.2 % (A), 8.6 % (B), 4.9 % (C), at a stated 0.1 %: the field
+innovations have a heavy tail (and G09's misfit is in them).
+
+**Answers for the plan (the author's standard: statistic, null distribution, level, detectable error, from the first
+epochs).**
+- Statistic: the per-satellite slip statistic T_sat = b^T N^-1 b (b = C^T S^-1 v, N = C^T S^-1 C) over its phase
+  signals, and the per-row w-test for code rows; the overall T only as a gate before them. On a user whose position is
+  re-seeded each epoch the overall test is the weaker of the two by a factor of 5 to 20 in this replay.
+- Null distribution: chi-square(q) for T_sat and N(0,1) for w with S as stated, from the receiver's first epoch (no
+  history needed). The tail is the problem the field shows (5 % false alarms at 0.1 %). Where the scale comes from:
+  each satellite's own recent statistics (the median of its T_sat / q over the previous 20 epochs as its variance
+  factor, falling back to 1, the stated S, until it has 20) rather than the epoch's cross-section of about 9 satellites,
+  which is at the small-sample limit (the network side's Student t fallback with 3 degrees of freedom from 8 links is
+  the alternative, at a loss of power). A satellite with a standing misfit (G09 here) then carries its own scale, and
+  the standing misfit is a separate event to report (its own counter), not silenced.
+- Level: alpha 0.001 per epoch, split over the hypotheses (alpha_0 about 3e-5 for 9 satellites and 30 rows).
+- Detectable error on this user: a non-pivot slip of (1,1) at about its own size, (4,5) at 1.2 times, (3,4) at 1.6
+  times (that is not detectable as a (3,4) with power 0.8); pivot slips at 0.7 to 0.8 times; a code step on one
+  satellite at about 4 m. A user whose position carries a dynamic model (static, or a velocity model) shares less of a
+  fault with the position; the numbers above are the kinematic re-seeded user's.
+- First field case: G09 at WUH2 is caught at 05:14:30 for its phase misfit, not for the 1 m code step, which this user
+  cannot see. Next, measure only: the per-satellite variance factor above on the same arms, before anything acts.
