@@ -325,3 +325,28 @@ label `smkb` on smk1201b against DHH's capture `post` (dhh1201), `rt_seam_compar
 `sbf_bssd`, `sbf_te` PASS, OVERALL PASS. A first capture (`smk`, engine smk1201) ran under Windows PowerShell 5.1,
 whose `Tee-Object` writes UTF-16: the comparator's masks did not apply and only `console.log` differed (wall-clock
 lines); re-encoded to UTF-8 it passed too (`smk8`). The final capture ran under PowerShell 7.
+
+## 6. Short-check plan on the new base (2026-12-01, evening; written before any run)
+
+Base: branch `int/2026-12-01` at a37480d merged into this branch (e322f42; the station-0 detector repair and the Sun
+frame correction armed in the GPS-only field files). The sources of a37480d equal those of 6297999. The reference
+products are the managing session's choice at the turn: `_rap_usd_*_6` (starts `agu3_rusdx`: 3.27 cm settled, 41.5 min
+to 10 cm (84 starts reach it), 62.0 min to 5 cm (67), hold share 42.8 %) or `_rap_sfc_*_6` (starts `agu3_rsfcx`). On
+both, the day-146 cascade stands: WUH2 reaches 1.08 m at 05:14:30 after the G06 mark of 05:13:30 (1.07 m on the old
+base), and single-satellite phase-bias marks reach 8 of 17 receivers on day 145, 11 on day 146 and 13 on day 147.
+A user-side key does not move the network products, so no network run belongs to this card. Bars u1 to u4 below
+replace section 4's u1 to u4 on this base; u5 (the seam gate) stands as measured in 5.7: the merge changed no file
+under `realtime/` or `filter/` (`git diff c16bb70 e322f42`).
+
+| tier | bar | runs | reads |
+|---|---|---|---|
+| 1 | **u1** identical when off | 3 fixing starts key off: `agu3_rusdx_146_wuh2`, `_146_chti`, `_147_cibg` (each has a mark, so the seam runs its off path) | traces and products byte-identical to the reference starts (`nom_td_gate.py --whole`, arm check off), valid because the reference engine's sources equal a37480d; else a same-build pair |
+| 1 | **u2** simulator, mark on the pivot | 6 user replays: the E26 simulator user on `_rap_usd_s_6`'s products doctored at 04:30:00 (`pm0`, `ps1`, `nm0`), key off and on | `grade_u2.py`: without a product step every other pair kept and 0 held wrong; with the real step on the pivot 0 held wrong afterwards. Precondition read first: G12 the pivot with held pairs at 04:30:00 on the new products; if not, the doctored epoch moves inside the new held span with its pivot, stated before the run |
+| 1 | **u3** WUH2 day 146 | 2 starts key on: fixing (`agu3_rusdx_146_wuh2` + key) and never-fixing (its float twin + key) | the maximum 3D error from 05:13:30 to 06:00, stated; bar: under 20 cm outside the two windows named in 5.5, which belong to card DFG and are reported, not graded: the post-fit reset of the held G12 (05:31:00 to 05:32:00) and the pair-fraction refusals (05:34:30 to 05:41:30) |
+| 2 | **day 146, 17 receivers** | 17 fixing starts key on against `agu3_rusdx_146_*` | per receiver: satellites kept and refused (run-end counters), settled error, minutes to 10 cm, hold share, the largest error after each kept mark; a start with no satellite kept must be byte-identical to its reference start; every receiver worse by more than 0.3 cm listed with its cause |
+| 3 | **u4** adoption row | the 85 fixing starts key on against the reference row (`_tools/grade_e26.py`) | settled not above the reference's (3.27 cm on `rusdx`), minutes to 10 cm and to 5 cm not above it (41.5 and 62.0), counts reaching them not below (84 and 67), hold share not below (42.8 %); starts with no satellite kept byte-identical to their reference starts; every start worse by more than 0.3 cm listed with its cause |
+| 3 | **u4** hold-check | never-fixing key-on runs at the starts where a satellite was kept, only | the hold-check (`users_agu3.py both`) of each such start against its own never-fixing key-on run (no never-fixing set exists on the new products; elsewhere the fixing run is identical to the reference and has no new hold to check) |
+
+Order: tier 1 first (11 short runs, minutes), tier 2 only if tier 1 passes, tier 3 once. The Debug suite: the
+MarkKeepDecision suite and the realtime suites on the merged tree before tier 3 (the full suite passed on this branch
+before the merge, 5,251 cases); the full suite only on the managing session's word. Nothing armed, merged or pushed.
