@@ -7,7 +7,7 @@
 - **status:** open
 - **summary:** Continuation of card GOR ([GOR_gps_only_reference_2026-11-30.md](GOR_gps_only_reference_2026-11-30.md), near the 60 KB bar), from its step 14 (2026-12-01). The managing session's decision in the author's absence: `network.ring_fix.max_decisions_per_epoch` 0 (no cap) in the GPS-only lineage only, through the manifest and the ledger. The 2026 days 143 to 147 become generated files `golden_field_gps_n<doy>_refound`, each equal to its E26 no-cap arm apart from run paths and threads, so the no-cap E26 runs are the armed lineage's baseline and nothing was rerun. Day 146's slow first two hours are a burst of geometry-free jumps at five high-latitude stations in its first 30 minutes. The unheld share of hours 3 to 6 (13 %) is mostly the window and persistence after new arcs and slip re-levels. Step 17 (2026-12-01): the run-start posture table reads no cap as armed in the GPS-only lineage (one loader line; products unchanged). Step 18: the only satellites the five networks leave out while stations track them are Earth-shadow passages (the deliberate eclipse exclusion, card OWD), about 150 satellite-minutes a day; nothing is withheld after admission. Step 19: the eclipse exclusion off (one knob, not armed): the simulator 0 wrong; integers of non-shadow satellites equal; built-in user and held share within bounds on all days; SCRZ settled 23 to 43 cm to 4 to 9 cm; per block: IIR-M and IIIA not needed on the network (users untested), IIF undecided (a millimetre-level IIF-only signature in the shadow; three network bars and the hold check fail by the letter on unchanged integers). Since 2026-12-01 (later): the base row with the clock-datum station's slip detectors armed (`network.cycle_slip.unpinned_station_detectors`, card PSF) is the lineage's reference: simulator 0 wrong, the ladder 0 wrong with 9 of 9 flagged at their epoch, held share, contradicted minutes and the 85 starts as the A3 sum row (3.27 cm, 41.5 min).
 - **dates in the text:** 2026-12-01
-- **knobs / posture:** `network.ring_fix.max_decisions_per_epoch` 0 pinned in `golden_field_gps_refound` and `golden_sim_gps_refound`; ledger row amended (armed when 12, or 0 with GPS alone); five new manifest entries `golden_field_gps_n143_refound` to `golden_field_gps_n147_refound`. The GPS + Galileo reference files and every other lineage unchanged (cap 12). Since 2026-12-01 also `network.cycle_slip.unpinned_station_detectors` (ledger RECOMMEND_ON, GPS-only lineage), section "the GPS-only base row".
+- **knobs / posture:** `network.ring_fix.max_decisions_per_epoch` 0 pinned in `golden_field_gps_refound` and `golden_sim_gps_refound`; ledger row amended (armed when 12, or 0 with GPS alone); five new manifest entries `golden_field_gps_n143_refound` to `golden_field_gps_n147_refound`. The GPS + Galileo reference files and every other lineage unchanged (cap 12). Since 2026-12-01 also `network.cycle_slip.unpinned_station_detectors` (ledger RECOMMEND_ON, GPS-only lineage), section "the GPS-only base row". Since 2026-12-01 also `files.enable_product_parse_cache` (ledger RECOMMEND_SCOPED, identical output), section "the parsed-product disk cache". Since 2026-12-01 the SP3 and clock reader fixes of card EPC (no key), section "the SP3 and clock reader fixes". Since 2026-12-01 (night) also `network.closed_loop.mark_keep_unstepped` (card SMK, ledger RECOMMEND_ON), section "card SMK's key adopted". Since 2026-12-01 (night) also `estimation.ambiguity_resolution.no_ratio_upper_bound` (card DFG gate 1, ledger ARMED), section "card DFG gate 1 adopted".
 - **code:** branch `ref/gps-only-lineage-2026-11-30`, worktree `D:/GnssProcessorSupport/worktrees/gps_ref`; no source change.
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/` (`_rap_e26c0_n<doy>`, `_rap_agu3_re26c0l{x,f}_<doy>_<site>`, `_rap_gps0cap0_s_6`, `_rap_e26c0ul_s_{x,f}`; step 19: `_rap_ecl0_{s,n<doy>}`, `_rap_eclc_{s,n<doy>}`, `_rap_ecl0ul_s_{x,f}`, `_rap_eclcul_s_{x,f}`, `_rap_agu3_recl0l{x,f}_<doy>_<site>`); tools and readings in `_tools/`, `_tools/out/`. Base row: `_rap_usd_{s,n143..n147}_6`, `_rap_usd_lad_s_6`, `_rap_usdul_s_x`, `_rap_agu3_rusdx_<doy>_<site>`; tools `runs_gps/_tools_gsr/`.
 - **source:** the managing session's order of 2026-12-01 01:00 (steps 14 to 16), on the author's words on the cap ("remove any ad-hoc decisions, like the 12 max new integers per epoch") and his ruling of 2026-11-30 (2026 data only, one evaluation standard).
@@ -321,3 +321,74 @@ Without the key MBAR00UGA's flags are its receiver's loss-of-lock flags only (82
 **The 85 fixing starts:** settled 3.270 cm, minutes to 10 cm 41.5 (84 reach it), to 5 cm 62.0 (67), epochs with a hold 42.8 % (after the first hour 64.2 %), as the old base; per start equal at 0.0005 cm on all 85 and the minutes to 10 cm equal on all 84 that reach it. On days 143 to 145 the user traces differ below the grade: the largest 3D difference of a start over all its epochs has a median of 0.1 mm across the 51 starts and a maximum of 7.6 mm (QUIN00USA, day 145); 2 epochs in all have a different hold count. The simulator start is identical.
 
 **Harm, as the arm rule means it:** none (no wrong held link-epoch on the simulator; the starts are not worse on any of settled, minutes to 10 cm and hold share). The key stays armed. **This row is the GPS-only lineage's reference from 2026-12-01:** networks `_rap_usd_{s,n143..n147}_6`, starts `agu3_rusdx` with `_rap_usdul_s_x`, the ladder `_rap_usd_lad_s_6`, engine `gnss_processor_int1201g.exe`. The full Debug suite for the day runs once after the next item is merged (the managing session's order).
+
+## 2026-12-01: the parsed-product disk cache armed in the GPS-only lineage (item D, without a row)
+
+**Order.** The managing session's item D as changed by the author's ruling of 18:10 on card GFI's bar: card GFI's joint form is not armed and has no row; its merge (`0d99ead`, every key off) stays. The product cache goes ahead alone as an identical-output item. On `int/2026-12-01`: merge of `perf/epoch-cost-2026-12-01` through 12e9396 (`c760f58`; 05e6a39, `files.enable_product_parse_cache`, default off; two mechanical conflicts in generated files). Arming `036957a`:
+- **Ledger:** RECOMMEND_SCOPED, regime the GPS-only lineage, with the date, verified by and to do (the cache lives under `data/cache` on C:, about 143 MB a day).
+- **Posture table:** one SCOPED row, the first in the `files` section; `scripts/config_posture_check.py` reads `files.*` rows since this commit.
+- **Pins:** in the two GPS-only entries (the five day files follow).
+- **Regenerated:** the seven GPS-only files change in the one key, every other generated file in its header only (`runs_gps/_tools_gsr/out/cache_lineage_check.txt`).
+
+Release engine (`-Target gnss_processor`) `gnss_processor_int1201i.exe`, sha256 b500b630fed5a51ac88769263e92ba50af1daf391ed98202aa3ce292df0e35c3.
+
+**Identity** (2 h, the detector repair row's files; every run through card EPC's `timed_run.py`, which records the process's CPU; `runs_gps/_tools_gsr/out/cacheoff_*.txt`, `cachecold_*.txt`, `cachewarm_*.txt`):
+- **Every new key off, engine i against engine h** (`_rap_cache_off_{s,n145}_2h` against `_rap_epcid_h_{s,n145}_2h`): products, every trace, the main log and the run manifest identical. They differ only in the config path's separator (the timed runner passes a Windows path) and in stdout's posture lines (the new row listed OFF).
+- **Key on, cold, then warm, against key off** (`_rap_cache_{cold,warm}_{s,n145}_2h` against `_rap_cache_off_*`): identical in the same way, stdout's posture lines aside. The cold runs found no cache: day 145's folder was renamed aside first (`parsed_products_epc_before_1201i`), and the simulator's folders (`data/cache/2024-128`, `2024-129`) did not exist before.
+- **Three user starts of day 145** (ARHT, BADG, WTZZ, replaying `_rap_sfc_n145_6`), off, cold (three writers at once, the day's folder renamed aside again as `parsed_products_net_1201i`) and warm: every trace byte-identical to the reference starts `agu3_rsfcx_145_*` (engine h, key off).
+
+**Measured CPU** (user plus kernel seconds, one run each on the loaded six-slot machine):
+
+| Run | Key off | Cold | Warm |
+|---|---|---|---|
+| Simulator network, 2 h | 138.9 | 126.2 | 107.4 |
+| Day 145 network, 2 h | 149.5 | 127.7 | 126.9 |
+| ARHT start | 17.6 | 17.8 | 10.8 |
+| BADG start | 14.7 | 14.9 | 7.8 |
+| WTZZ start | 16.7 | 15.5 | 9.7 |
+
+A warm start uses 5.8 to 7.1 s less CPU than a cold one (the parse of the orbit, clock and antenna files); a warm simulator network 18.8 s less than its cold run.
+
+**The day-145 network timings are not clean.** The performance session's runs `_rap_epc_c8_f`, `_rap_epc_single_{before,after}` and `_rap_epc_single1_{before,after}` (18:51 to 18:53, the SP3 and clock reader fixes) ran with the cache on the same day folder, and its files were rewritten at 18:52:02 to 18:52:09, during the warm day-145 run. The identity is unaffected (every run equals the key-off run). The hazard is real, though: a cache file is valid for the same source files and the same format version, not for the same reader. An engine with the fixed readers can read records parsed by the old ones, and the reverse, unless the reader fix bumps the cache format version. Reported to the managing session at once. The renamed folders (about 275 MB on C:) are left in place for that check.
+
+## 2026-12-01: the SP3 and clock reader fixes adopted without a key (card EPC)
+
+**Order.** The managing session's word (2026-12-01, evening): merge the reader fixes with the cache version bump, one identity pair as the whole check, no row. Merge of `perf/epoch-cost-2026-12-01` through 8192b4f (`6410dbe`, clean):
+- 6015df3: the SP3 duplicate check as a search in the time-ordered map (identical output).
+- 1a00d0b: the SP3 reader keeps each file's first epoch (cache format version 2).
+- 7426f68: the clock reader keeps the first record after the header (version 3).
+- 1eadff5: the version rule where the readers' output is defined, with its unit case (files of versions 1 and 2 are not read).
+- d30a4e6 and 8192b4f: card EPC's notes.
+
+Release engine (`-Target gnss_processor`) `gnss_processor_int1201j.exe`, path `D:/GnssProcessorSupport/gates/exe/x64-Release/gnss_processor_int1201j.exe`, sha256 8444a4965d980bb3dde6379018569c523745c5733b48d83bafc44dd93461ffa6.
+
+**Identity pair** (engine j against engine i, the GPS-only files as they run, the cache armed, 2 h, the simulator and 2026 day 145; `runs_gps/_rap_rdid_{i,j}_{s,n145}_2h`, `_tools_gsr/out/rdid_*.txt`): products, every trace and the run manifest identical. The logs differ in one line each: the orbit records loaded (simulator 104,665 against 104,544; day 145 100,340 against 100,224, the first epoch of each file now kept); the clock records are equal in number. Engine j rewrote both days' caches under version 3 on its first run.
+
+**Adopted as they are, without a key:** they correct readers whose dropped records the reference runs do not exercise (the multi-day orbit files supply the lost node from the neighbouring day). The performance session's quick test (cache key off on both sides) shows the case they fix: a single-SP3 start (WTZZ00DEU, day 145, a one-day data tree) loads 33,524 orbit records instead of 33,408 (the 00:00 node of 116 satellites); its error at 00:00 falls from 20.2 m to 1.36 m, and at minute 10 from 7.6 m to 1.65 m.
+
+## 2026-12-01 (night): card SMK's key adopted in the GPS-only lineage (item F, the overnight rule)
+
+**Order and rule.** Item F of the managing session's overnight order, under the author's overnight word, "Proceed with fixes and adoption for any bugs found". The rule was registered before the starts: the key stays armed if the simulator start holds no wrong integer and the 85 fixing starts are not worse than `agu3_rsfcx` (3.29 cm, 41.5 min to 10 cm with 84, hold share 43.1 %) on all three of settled, minutes to 10 cm and hold share.
+
+**Build.** Merge of `user/datum-handover-holds-2026-12-01` at 0224fa1 (`c5d5193`; mechanical conflicts in generated files only). Arming `46c7099`: `network.closed_loop.mark_keep_unstepped` RECOMMEND_ON, regime the differenced closed-loop user, documented exception in the GPS + Galileo reference files. The seven GPS-only files change in the one key (`runs_gps/_tools_gsr/out/smk_lineage_check.txt`). Engine `gnss_processor_int1201k.exe`, sha256 57c665f7fdf5dd89560d84875a1be3a1175921b386a32cfcc2e9ff480afdffb4.
+
+**Starts** (the reference products `_rap_sfc_n143..n147_6` and `_rap_usd_s_6`, the key set on each start; every run exit 0):
+- **Simulator start `_rap_smkul_s_x`.** Card SMK's truth grader (`runs_gps/_user/wcm/grade_u2.py`): 2,492 held samples checked, 0 wrong; the pair-free tool also 0 wrong. The key does not act on the reference stream (satellites kept 0, refused 76 as unsettled), and the start equals `_rap_usdul_s_x`.
+- **The 85 fixing starts `agu3_rsmkx`.** Settled 3.290 cm, minutes to 10 cm 41.5 (84 reach it), epochs with a hold 43.1 %, each equal to the reference; minutes to 5 cm 64.5 (69) against 63.25 (68). Per start: settled smaller at 15, larger at 6, equal at 64; minutes to 10 cm equal at all 84.
+- **Starts that move by more than 1 cm:** one, WUH2 on day 146, -1.43 cm (12.21 to 10.78). Next largest: UTQI on day 146 -0.93, UTQI on day 147 -0.81, WUH2 on day 147 +0.71 (7.67 to 8.38, the one start worse by more than 0.3 cm).
+- **Never-fixing pairs at the seven day-146 starts where a satellite was kept** (`agu3_rsmkf_146_*` against `agu3_rsfcf_146_*`): settled key on against off BADG 1.78 / 1.90, BAKE 1.68 / 1.64, KOKB 4.87 / 4.91, POHN 9.64 / 10.06, QUIN 3.96 / 4.09, UTQI 6.05 / 6.98, WUH2 11.20 / 12.36 cm. The fixing start with the key is within 0.11 cm of its never-fixing twin or better at all seven (BAKE +0.11, QUIN +0.08).
+
+**Verdict by the registered rule:** the simulator start holds no wrong integer and the starts are not worse on any of the three. The key stays armed.
+
+## 2026-12-01 (night): card DFG gate 1 adopted in the GPS-only lineage (item G1, the overnight rule)
+
+**Order and rule.** Item G1 of the overnight order. The rule was registered before the starts: the key stays armed if the simulator start holds no wrong integer and the 85 fixing starts are not worse than card SMK's starts `agu3_rsmkx` (3.29 cm, 41.5 min to 10 cm with 84, hold share 43.1 %) on all three of settled, minutes to 10 cm and hold share.
+
+**Build.** Merge of `user/fixing-gates-2026-12-01` at 6fd9e01 (`60b55c5`; the keys of gates 1, 4 and 5, default off; mechanical conflicts in generated files only). Arming `dbeb233`: `estimation.ambiguity_resolution.no_ratio_upper_bound`, ledger ARMED, the built-in fixing user's own key pinned as its other fixing keys are. The seven GPS-only files change in the one key (`runs_gps/_tools_gsr/out/dfg_lineage_check.txt`). Engine `gnss_processor_int1201l.exe`, sha256 24c4a93a71a976431b9087293659bc6ef22214ee79927186d1d670a5d11d41d0.
+
+**Starts** (the reference products, with card SMK's key and this key set; every run exit 0):
+- **Simulator start `_rap_dfgul_s_x`.** 2,492 held samples checked against truth, 0 wrong; pair-free 0 wrong.
+- **The 85 fixing starts `agu3_rdfgx`.** Settled 3.290 cm, minutes to 10 cm 41.5 (84), minutes to 5 cm 64.5 (69), epochs with a hold 43.1 %, each equal to card SMK's starts. Per start: settled smaller at 25, larger at 13, equal at 47; minutes to 10 cm equal at all 84.
+- **Starts that move by more than 1 cm:** none. The largest change is WTZZ on day 145, +0.52 cm (3.62 to 4.13, the one start worse by more than 0.3 cm); the next is WUH2 on day 146, -0.07.
+
+**Verdict by the registered rule:** no wrong hold on the simulator and the starts not worse on any of the three. The key stays armed. **Reference of the night from here:** networks `_rap_sfc_n143..n147_6` and `_rap_usd_s_6`, starts `agu3_rdfgx` with `_rap_dfgul_s_x`.

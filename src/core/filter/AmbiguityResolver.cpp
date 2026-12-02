@@ -104,7 +104,8 @@ AmbiguityResolver::PartialFix AmbiguityResolver::selectFixableSubset_(
     // to the pre-extraction loop (verbatim port, same gate values).
     const ils::IlsGateConfig gates{
         config_.ratio_threshold,
-        config_.ratio_upper_bound,
+        config_.no_ratio_upper_bound ? std::numeric_limits<double>::infinity()
+                                     : config_.ratio_upper_bound,
         config_.min_success_rate,
         config_.nl_max_per_pair_frac,
         config_.enable_partial_ar,
@@ -1390,14 +1391,17 @@ AmbiguityResolver::NlRowCoefficients AmbiguityResolver::nlRowCoefficients(
 // ===========================================================================
 
 WlBranchDecision decideWlBranch(double w, double sigma_w, double r0, double r1,
-                                double sigma_n, double gap, double wl_max_frac) {
+                                double sigma_n, double gap, double wl_max_frac,
+                                const WlCodeForm& form) {
     WlBranchDecision out;
     if (!(std::isfinite(w) && std::isfinite(sigma_w))) {
         out.reason = WlBranchReason::NotFinite;
         return out;
     }
     const double d = w - std::round(w);
-    out.code_admits = std::abs(d) + 3.0 * sigma_w <= wl_max_frac;
+    out.cap_admits  = std::abs(d) + 3.0 * sigma_w <= wl_max_frac;
+    out.code_admits = form.by_sigma ? wlCodeAdmitsBySigma(w, sigma_w, form.scale, form.alpha)
+                                    : out.cap_admits;
 
     // Three integers within reach: the code cannot tell the neighbours apart.
     if (1.0 + std::abs(d) <= 3.0 * sigma_w) {
@@ -1516,8 +1520,10 @@ bool AmbiguityResolver::decideWlBranchOfPair_(
         gap = std::abs(row.shift - std::round(row.shift));
     }
 
+    const WlCodeForm form{ config_.wl_admit_sigma_test, config_.wl_sigma_scale, config_.gate_alpha };
     WlBranchDecision dec = decideWlBranch(fw.w, fw.sigma, r0, r1, sigma_n, gap,
-                                          config_.wl_max_frac);
+                                          config_.wl_max_frac, form);
+    if (form.by_sigma && std::isfinite(fw.w) && std::isfinite(fw.sigma)) countWlForm_(dec.code_admits, dec.cap_admits);
 
     // The phase's integer must have been decisive for the persistence time before a
     // decision by the phase, or a contradiction, takes effect.
@@ -1858,7 +1864,62 @@ bool AmbiguityResolver::ratioBoundRejects_(const AmbiguityResolution& accepted) 
     // where its conditioned covariance is degenerate; applying it again here would refuse
     // exactly the new pairs whose floats sit on their integers.
     if (config_.search_unheld_only) return false;
+    if (config_.no_ratio_upper_bound) return false;   // counted where the battery passes it on
     return accepted.ratio > config_.ratio_upper_bound;
+}
+
+bool AmbiguityResolver::pairTestBySigmaRefuses_(const Eigen::VectorXd& y, const Eigen::VectorXd& afix,
+                                                const Eigen::VectorXd& q_formal_diag, int n,
+                                                double& max_frac, int& worst) {
+    std::vector<double> frac(n), sigma(n);
+    max_frac = 0.0;
+    for (int k = 0; k < n; ++k) {
+        frac[k]  = y(k) - afix(k);
+        sigma[k] = q_formal_diag(k) > 0.0 ? std::sqrt(q_formal_diag(k)) : 0.0;
+        max_frac = std::max(max_frac, std::abs(frac[k]));
+    }
+    const PairSigmaTest t = testPairsBySigma(frac, sigma, config_.nl_sigma_scale, config_.gate_alpha);
+    worst = t.worst >= 0 ? t.worst : 0;
+    if (t.refuse) max_frac = std::abs(frac[t.worst]);   // the refused pair's own fraction
+
+    FixingGateCounters& c = fixing_gate_counters_;
+    ++c.pair_tests;
+    c.pair_no_scale += t.no_scale;
+    double cap_frac = 0.0;
+    for (double f : frac) cap_frac = std::max(cap_frac, std::abs(f));
+    const bool cap_refuses = cap_frac > config_.nl_max_per_pair_frac;
+    if (t.refuse) {
+        ++c.pair_refused;
+        if (!cap_refuses) ++c.pair_refused_cap_admits;
+    } else if (cap_refuses) {
+        ++c.pair_admitted_cap_refuses;
+    }
+    log_manager_.getLogger("ambiguity_resolver")->debug(
+        "PAIRSIGMA n={} max_stat={:.3f} threshold={:.3f} worst={} scale={:.2f} no_scale={} "
+        "cap_frac={:.3f} refuse={} cap_refuses={}",
+        n, t.max_stat, t.threshold, t.worst, config_.nl_sigma_scale, t.no_scale, cap_frac,
+        t.refuse ? 1 : 0, cap_refuses ? 1 : 0);
+    return t.refuse;
+}
+
+void AmbiguityResolver::countWlForm_(bool form_admits, bool cap_admits) {
+    FixingGateCounters& c = fixing_gate_counters_;
+    ++c.wl_tests;
+    if (form_admits && !cap_admits) ++c.wl_admitted_cap_refuses;
+    if (!form_admits && cap_admits) ++c.wl_refused_cap_admits;
+}
+
+std::string AmbiguityResolver::fixingGatesRunEndLine() const {
+    const FixingGateCounters& c = fixing_gate_counters_;
+    return fmt::format("Fixing-gate forms: ratio above the old upper bound passed on {}; pair test "
+                       "{} calls, {} refused ({} the cap would have admitted), {} admitted the cap "
+                       "would have refused, {} pairs without a scale (nl scale {:.2f}); wide-lane "
+                       "admission {} rows, {} admitted the fixed rule would have refused, {} refused "
+                       "it would have admitted (wl scale {:.2f}); alpha {}",
+                       c.ratio_over_old_bound, c.pair_tests, c.pair_refused, c.pair_refused_cap_admits,
+                       c.pair_admitted_cap_refuses, c.pair_no_scale, config_.nl_sigma_scale,
+                       c.wl_tests, c.wl_admitted_cap_refuses, c.wl_refused_cap_admits,
+                       config_.wl_sigma_scale, config_.gate_alpha);
 }
 
 std::string AmbiguityResolver::unheldSearchRunEndLine() const {
@@ -2015,8 +2076,13 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
             const FloatWidelane fw = floatWidelane_(pairs[hi.pair_idx], pairs[lo.pair_idx],
                                                     hi.wavelength, lo.wavelength, x, P);
             const double frac = fw.w - std::round(fw.w);
-            const bool   ok   = std::isfinite(fw.w) && std::isfinite(fw.sigma)
+            const bool   cap  = std::isfinite(fw.w) && std::isfinite(fw.sigma)
                              && std::abs(frac) + 3.0 * fw.sigma <= config_.wl_max_frac;
+            bool ok = cap;
+            if (config_.wl_admit_sigma_test && std::isfinite(fw.w) && std::isfinite(fw.sigma)) {
+                ok = wlCodeAdmitsBySigma(fw.w, fw.sigma, config_.wl_sigma_scale, config_.gate_alpha);
+                countWlForm_(ok, cap);
+            }
             if (!observations.empty()) {
                 log->info("WLFLOAT tow={:.1f} sat_i={} sat_ref={} sig_hi={} sig_lo={} "
                           "w={:.4f} sigma={:.4f} dd_wl={} admitted={}",
@@ -2211,6 +2277,10 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     Eigen::VectorXd y_reduced = T * y_dd;           // [n_NL cycles]
     Eigen::MatrixXd Q_reduced = T * Qdd * T.transpose();
     Q_reduced = 0.5 * (Q_reduced + Q_reduced.transpose());
+
+    // The pair test in the fraction's own scale (nl_pair_sigma_test) reads the formal
+    // sigma before the floor: its receiver-class scale is measured against that sigma.
+    const Eigen::VectorXd q_formal_diag = Q_reduced.diagonal();
 
     // Error floor on the searched covariance (nl_sigma_floor_cyc): the formal
     // sigma omits the time-correlated phase errors, so the search, the ratio,
@@ -2470,13 +2540,19 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                   result.ratio, config_.ratio_threshold);
         full_ok = false;
         refused_by = ArEnding::RatioLow;
-    } else if (result.ratio > config_.ratio_upper_bound) {
+    } else if (!config_.no_ratio_upper_bound && result.ratio > config_.ratio_upper_bound) {
         log->warn("WL-constrained AR rejecting fix: ratio={:.3e} > upper bound {:.1e} "
                   "(degenerate covariance — staying float).",
                   result.ratio, config_.ratio_upper_bound);
         full_ok = false;
         refused_by = ArEnding::RatioHigh;
     } else {
+        if (config_.no_ratio_upper_bound && result.ratio > config_.ratio_upper_bound) {
+            ++fixing_gate_counters_.ratio_over_old_bound;
+            log->info("WL-constrained AR: ratio={:.3e} above the old upper bound {:.1e} goes on "
+                      "to the success-rate and pair tests (no_ratio_upper_bound)",
+                      result.ratio, config_.ratio_upper_bound);
+        }
         p_s = computeBootstrapSuccessRate(d_lambda);
         if (p_s < config_.min_success_rate) {
             log->info("WL-constrained AR rejecting fix despite passing ratio "
@@ -2484,6 +2560,18 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                       result.ratio, p_s, config_.min_success_rate);
             full_ok = false;
             refused_by = ArEnding::SuccessRate;
+        } else if (config_.nl_pair_sigma_test) {
+            if (pairTestBySigmaRefuses_(y_for_mlambda, afix_n1, q_formal_diag, n_nl,
+                                        max_pair_frac, worst_pair_k)) {
+                const auto& nlc = nl_candidates[worst_pair_k];
+                log->info("WL-constrained AR rejecting fix despite passing ratio ({:.2f}) and "
+                          "P_s={:.5f}: pair {}-{} |frac|={:.3f} cyc over its scaled sigma "
+                          "exceeds the pair test (nl_pair_sigma_test)",
+                          result.ratio, p_s, pairs[nlc.dd_idx_1].sat_i, pairs[nlc.dd_idx_1].sat_ref,
+                          max_pair_frac);
+                full_ok = false;
+                refused_by = ArEnding::PairFrac;
+            }
         } else {
             for (int k = 0; k < n_nl; ++k) {
                 const double per_pair = std::abs(y_for_mlambda(k) - afix_n1(k));

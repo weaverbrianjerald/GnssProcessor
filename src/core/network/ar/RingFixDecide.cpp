@@ -491,7 +491,7 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
                     o.resid_if_m = (l2s * *r1 - l1s * *r2) / (l2s - l1s);
                     // The sign release's narrow-lane projection, from the residuals at the resolution of
                     // network_pf_rows.csv, with the line of sight's elevation.
-                    if (rf.sign_release && i < modeled.size()) {
+                    if ((rf.sign_release || rf.postfit_monitor) && i < modeled.size()) {
                         for (const PppObservation& m : modeled[i]) {
                             if (m.satellite != r.sat) continue;
                             o.have_b = true;

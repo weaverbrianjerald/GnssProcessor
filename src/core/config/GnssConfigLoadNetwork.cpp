@@ -1758,6 +1758,8 @@ namespace GnssProcessor {
             rf.window_monitor = jval<bool>(json, "network.ring_fix.window_monitor", "network_ring_fix_window_monitor",
                                            false);
             rf.sign_release = jval<bool>(json, "network.ring_fix.sign_release", "network_ring_fix_sign_release", false);
+            rf.postfit_monitor = jval<bool>(json, "network.ring_fix.postfit_monitor", "network_ring_fix_postfit_monitor",
+                                            false);
             rf.sign_release_min_frac = jval<double>(json, "network.ring_fix.sign_release_min_frac",
                                                     "network_ring_fix_sign_release_min_frac", 0.10);
             if (!(rf.sign_release_min_frac >= 0.0 && rf.sign_release_min_frac <= 0.5))
@@ -11626,6 +11628,7 @@ namespace GnssProcessor {
             note(rx.resume_response != "off", "resume_response");
             note(rx.window_monitor, "window_monitor");
             note(rx.sign_release, "sign_release");
+            note(rx.postfit_monitor, "postfit_monitor");
             note(rx.trace_sign, "trace_sign");
             note(rx.tree_edge_test != "off", "tree_edge_test");
             note(rx.form_configured_pairs, "form_configured_pairs");
@@ -13802,6 +13805,10 @@ namespace GnssProcessor {
             // The user keeps its holds through a datum change (card DHH), derived into the
             // consumer engine; default false, never read by the producer.
             clc.datum_change_keep_holds  = cl.value("datum_change_keep_holds", false);
+            // The user keeps a satellite at a single-satellite mark whose products did not
+            // step (card SMK), derived into the consumer engine; default false, never read by
+            // the producer.
+            clc.mark_keep_unstepped      = cl.value("mark_keep_unstepped", false);
             // The consumer's response to a declared code-level step (derived
             // into the consumer engine as processing.ssr_level_step_inflate).  Default
             // false ⇒ byte-identical, and it never reaches the producer's solve.
@@ -14219,6 +14226,10 @@ namespace GnssProcessor {
         // The keep-holds reaction to a datum change (card DHH).  Never cleared here.
         if (cl.datum_change_keep_holds)
             c.ssr_datum_change_keep_holds_ = true;
+        // The keep reaction to a single-satellite mark without a product step (card SMK).
+        // Never cleared here.
+        if (cl.mark_keep_unstepped)
+            c.ssr_mark_keep_unstepped_ = true;
         // Same derivation for the declared level-step response.  Never cleared
         // here; a non-positive scale falls back to 1.
         if (cl.level_step_inflate) {

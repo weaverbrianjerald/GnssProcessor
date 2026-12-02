@@ -168,6 +168,8 @@ inline constexpr std::size_t kRingFixReleaseCount = 6;
 enum class RingFixMonitorTrigger : std::uint8_t {
     Residual,  ///< The post-fit ionosphere-free residual above its bound at consecutive epochs (the residual monitor).
     Sign,      ///< The windowed narrow-lane sign past its limit at consecutive epochs (network.ring_fix.sign_release).
+    PostfitGross,  ///< The held-link post-fit monitor's single-epoch tier (network.ring_fix.postfit_monitor).
+    PostfitLevel,  ///< The held-link post-fit monitor's level tier (network.ring_fix.postfit_monitor).
 };
 
 /// @brief The trigger's name in events and run-end lines ("residual", "sign").
@@ -1101,6 +1103,62 @@ struct RingFixSignLink {
     std::deque<std::tuple<double, int, double>> own;   ///< Its own null entries: (time, band, |mean|), trailing hour.
 };
 
+/// One held link's state in the post-fit monitor (network.ring_fix.postfit_monitor).
+struct RingFixPostfitLink {
+    double hold_s{-1.0};       ///< The hold it belongs to (RingFixLink::decided_s): a new hold restarts it.
+    double last_s{-1.0};       ///< Its last epoch in the monitor: a missed epoch restarts it.
+    std::deque<double> r;      ///< Its last kRingFixPostfitLevelEpochs ionosphere-free post-fit residuals (m), oldest first.
+    int gross_run{0};          ///< Consecutive epochs with its single-epoch statistic above that tier's bar.
+    int level_run{0};          ///< Consecutive epochs with its level statistic above that tier's bar.
+};
+/// The held-link post-fit monitor (network.ring_fix.postfit_monitor): in place of the fixed 30 mm for 4 epochs, two
+/// tiers, each a robust statistical test of the held link against the other held links of the same epoch
+/// (network/qc/CrossSectionTest.hpp): the link's distance from the median of the held links of its elevation band over
+/// their median absolute deviation, against the critical value of Student's t at kRingFixPostfitAlpha, with the
+/// degrees of freedom estimated from the same cross-section (fixed at 3, a gross-error test, below 100 links).
+/// Single-epoch tier: the ionosphere-free post-fit residual beyond its critical value for kRingFixPostfitGrossRun
+/// epochs running; level tier: the kRingFixPostfitLevelEpochs-epoch mean beyond its critical value for
+/// kRingFixPostfitLevelRun epochs running (both runs derived from a per-hold false-release probability). The level needs its
+/// epochs by definition; the single-epoch tier covers a hold's first ones. With fewer than 8 held links in the
+/// cross-section there is no test and the fixed rule stands; from 8 to 99 the fixed rule acts beside the t(3) test.
+struct RingFixPostfitMonitor {
+    std::map<RingFixLinkId, RingFixPostfitLink> links;   ///< Per held link.
+    double    prev_epoch_s{-1.0};    ///< The previous epoch the monitor ran.
+    bool      formed{false};         ///< The single-epoch cross-section was usable this epoch (else the fixed rule).
+    bool      cold_now{false};       ///< ...but its tail was fixed at 3 (fewer than 100 links): the fixed rule acts too.
+    long long link_epochs{0};        ///< Held link-epochs with a residual and an elevation.
+    long long tested_gross{0};       ///< ...tested by the single-epoch tier.
+    long long tested_level{0};       ///< ...tested by the level tier.
+    long long no_cross{0};           ///< ...in an epoch without a usable cross-section (fewer than 8 held links).
+    long long fallback_link_epochs{0};   ///< Held link-epochs under the fixed rule (no cross-section, or a cold one).
+    long long cold_epochs{0};        ///< Epochs whose single-epoch tail was fixed at 3 (fewer than 100 held links).
+    long long trips_gross{0};        ///< Trips set by the single-epoch tier.
+    long long trips_level{0};        ///< Trips set by the level tier.
+    long long trips_fallback{0};     ///< Trips set by the fixed rule acting as the named fallback (small cross-sections).
+    double    max_v_gross{0.0};      ///< The largest single-epoch statistic at a trip (MAD units).
+    double    max_v_level{0.0};      ///< The largest level statistic at a trip (MAD units).
+    double    next_course_s{-1.0};   ///< The next time a point of the tails' course is kept.
+    /// The tails' course: (time, single-epoch nu, its critical value, level nu, its critical value) at the first epoch
+    /// of every hour with a usable cross-section.
+    std::vector<std::tuple<double, double, double, double, double>> course;
+};
+/// The level's span (epochs): 5 minutes at 30 s.
+inline constexpr std::size_t kRingFixPostfitLevelEpochs = 10;
+/// The two-sided level of each statistic's test.
+inline constexpr double kRingFixPostfitAlpha = 1.0e-4;
+/// The fit point of the degrees of freedom (two-sided tail of the cross-section's 95 % point).
+inline constexpr double kRingFixPostfitFitP2 = 0.05;
+/// The per-hold false-release probability the runs are chosen for: about one false release per 1,000 holds.
+inline constexpr double kRingFixPostfitHoldFalseP = 1.0e-3;
+/// The single-epoch tier's run (epochs): the smallest k whose per-hold false-release probability
+/// 1 - exp(-H p (1 - q) q^(k-1)) is at most kRingFixPostfitHoldFalseP on the 2026 reference beds (p the exceedance
+/// rate, q its continuation probability, H the mean hold life; worst bed p 2.3e-4, q 0.16, H 232: k = 4, 1.8e-4).
+inline constexpr int kRingFixPostfitGrossRun = 4;
+/// The level tier's run (epochs), chosen the same way (worst bed p 4.0e-4, q 0.54, H 199: k = 7, 9.2e-4).
+inline constexpr int kRingFixPostfitLevelRun = 7;
+/// Held links an elevation band needs for its own centre and scale (else every band together).
+inline constexpr std::size_t kRingFixPostfitBandMin = 20;
+
 /// The sign statistic's run state and counters (network.ring_fix.sign_release).
 struct RingFixSignMonitor {
     std::map<RingFixLinkId, RingFixSignLink> links;   ///< Every link watched.
@@ -1360,6 +1418,8 @@ struct NetworkRingFix {
     bool        nn_guard_release{false};    ///< The guard releases a flagged chord at its first flag, never moves it (network.ring_fix.nn_guard_release).
     RingFixNnMonitor nn_mon;                ///< Its state (measure-only).
     bool window_monitor{false};             ///< network.ring_fix.window_monitor: the windowed residual monitor (measure only).
+    bool postfit_monitor{false};            ///< network.ring_fix.postfit_monitor: the held-link post-fit monitor (card PSF).
+    RingFixPostfitMonitor postfit;          ///< Its state and counters (empty with it off).
     /// network.ring_fix.sign_release: the window monitor's windowed sign trips the residual monitor's release.
     bool   sign_release{false};
     double sign_min_frac{0.10};             ///< network.ring_fix.sign_release_min_frac: the least decision fraction it acts on.
@@ -1522,6 +1582,18 @@ void ringFixUnholdLink(RingFixLink& L, double now_s, RingFixUnholdKind kind);
  * @param resume_edges Optional out: the suspensions' second edges of this epoch (cleared records), for the events.
  * @return One event per decision and per refusal, in the order of @p links.
  */
+/**
+ * @brief The held-link post-fit monitor of one epoch (network.ring_fix.postfit_monitor), run by ringFixDecideStep
+ *        before its loop: the held links' cross-sections, the two tiers' tests against Student's t critical values
+ *        from those cross-sections, and the trips (RingFixLink::monitor_trip with trigger PostfitGross or PostfitLevel).
+ * @param rf      The run state (rf.postfit and the links' trips written).
+ * @param links   This epoch's chords with their readings (held links with a residual and an elevation are tested).
+ * @param reheld  Links held again this epoch by the suspensions' test (held from the next epoch: not tested).
+ * @param now_s   The epoch (continuous GPS seconds).
+ */
+void ringFixPostfitMonitorStep(NetworkRingFix& rf, const std::vector<RingFixDecideObs>& links,
+                               const std::set<RingFixLinkId>& reheld, double now_s);
+
 struct RingFixResumeEdge;
 std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
                                             const std::vector<RingFixDecideObs>& links,

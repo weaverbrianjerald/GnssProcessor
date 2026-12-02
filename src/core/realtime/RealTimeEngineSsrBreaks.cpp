@@ -364,6 +364,149 @@ void RealTimeEngine::logDatumHoldSummary(const char* tag) const {
 }
 
 /**
+ * @brief A single-satellite mark without a product step -> keep the satellite, re-validate,
+ *        count (card SMK, @c network.closed_loop.mark_keep_unstepped).
+ *
+ * The network marks one satellite (its phase counters step) for reasons of its own, such as
+ * the gross line-of-sight screen's emit mark.  When the products did not move at the mark, the
+ * reset of the satellite's ambiguities discards phase information the mark does not concern.
+ * Here, ahead of resetOnPhaseBiasDisc, every observed satellite's applied correction (clock c0
+ * plus phase bias, per phase signal) is followed; at an epoch with marked satellites
+ * @ref decideMarkKeep compares each marked satellite's drift-corrected step with the median of
+ * the unmarked satellites.  A kept satellite's counter steps are consumed (noteSsrDiscontinuity),
+ * so the reset path leaves it alone; a refused one is reset by the reset path, as without the
+ * key.  The re-coupling edge is the hold release rule, whose releases are counted for
+ * kMarkKeepWindowEpochs epochs, and the post-fit phase test, which still sees every row.
+ */
+void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
+    if (!config_.ssrMarkKeepUnstepped()) return;   // arming gate
+    auto log = log_manager_.getLogger("rt_engine");
+    const std::string& epoch_prefix = ctx.epoch_prefix;
+    const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
+    const auto& ssr = ssrStore();
+
+    // Re-coupling edge: the integer search of the previous epoch, inside the window.
+    if (smk_window_left_ > 0) {
+        if (last_ar_ran_) smk_counters_.released_in_window += last_ar_result_.held_left;
+        --smk_window_left_;
+    }
+    if (!config_.enableBetweenSatelliteSd() || config_.ssrPhaseBiasStepTranslate()
+        || config_.ssrPhaseBiasDiscCarry()) {
+        if (!smk_inert_logged_)
+            log->warn("{}network.closed_loop.mark_keep_unstepped is armed on a user that is "
+                      "undifferenced or carries / translates phase-bias steps itself: inert.",
+                      epoch_prefix);
+        smk_inert_logged_ = true;
+        return;
+    }
+
+    // Gather one sample per (observed satellite, raw phase signal with a bias); a key whose
+    // entry carries a hold generation belongs to the phase-bias hold reaction and is left out.
+    const PppUtils& utils = ppp_model_->pppUtils();
+    std::vector<MarkKeepSample> samples;
+    std::map<std::string, std::vector<std::pair<std::string, int>>> marks_of;   // sat -> (signal, counter)
+    struct Update { std::string key; double t_s; double value_m; };
+    std::vector<Update> updates;
+    for (const auto& obs : modeled_obs) {
+        const auto oc = ssr.getOrbitClock(obs.satellite, obs.time);
+        if (!oc) continue;
+        const double t_s = oc->epoch_time.week * 604800.0 + oc->epoch_time.tow;
+        for (const auto& kv : obs.modeled) {
+            const std::string& code = kv.first;
+            if (obsTypeOf(code) != ObsType::Phase || isIonoFreePairLabel(code)) continue;
+            const auto pb = ssr.getPhaseBias(obs.satellite, code);
+            if (!pb || pb->hold_generation != 0) continue;
+            const std::string key = obs.satellite + "|" + code;
+            MarkKeepSample s;
+            s.sat           = obs.satellite;
+            s.constellation = obs.satellite.empty() ? 'G' : obs.satellite[0];
+            s.signal        = code;
+            s.wavelength_m  = utils.getWavelength(obs.system, code, obs.satellite);
+            const auto last_ctr = smk_last_pb_ctr_.find(key);
+            s.marked = last_ctr != smk_last_pb_ctr_.end() && last_ctr->second != pb->discontinuity_counter;
+            smk_last_pb_ctr_[key] = pb->discontinuity_counter;
+            const auto last_flag = smk_last_flag_.find(key);
+            s.settled = pb->signal_integer && last_flag != smk_last_flag_.end() && last_flag->second;
+            smk_last_flag_[key] = pb->signal_integer;
+            const double value = oc->c0 + pb->bias_m;
+            const auto h = smk_hist_.find(key);
+            const auto n = smk_hist_n_.find(key);
+            if (h != smk_hist_.end() && n != smk_hist_n_.end() && n->second >= 2) {
+                const double dt1 = t_s - h->second[0].first;
+                const double dt2 = h->second[0].first - h->second[1].first;
+                if (dt1 > 0.0 && std::abs(dt1 - dt2) < 1e-3) {
+                    s.has_step = true;
+                    s.step_m = (value - h->second[0].second) - (h->second[0].second - h->second[1].second);
+                }
+            }
+            if (s.marked) marks_of[obs.satellite].emplace_back(code, pb->discontinuity_counter);
+            samples.push_back(s);
+            updates.push_back({key, t_s, value});
+        }
+    }
+    // The histories advance once per product epoch (a repeated product epoch is not a step).
+    for (const auto& u : updates) {
+        auto& h = smk_hist_[u.key];
+        int& n = smk_hist_n_[u.key];
+        if (n > 0 && h[0].first == u.t_s) continue;
+        h[1] = h[0];
+        h[0] = { u.t_s, u.value_m };
+        n = std::min(n + 1, 2);
+    }
+    if (marks_of.empty()) return;
+
+    // Decoupling edge: keep or refuse each marked satellite.
+    const auto verdicts = decideMarkKeep(samples);
+    ++smk_counters_.epochs_marked;
+    bool any_kept = false;
+    for (const auto& v : verdicts) {
+        if (!v.keep) {
+            ++smk_counters_.sats_refused;
+            switch (v.why) {
+                case MarkKeepRefusal::DatumWide:     ++smk_counters_.refused_datum_wide; break;
+                case MarkKeepRefusal::Unsettled:     ++smk_counters_.refused_unsettled;  break;
+                case MarkKeepRefusal::NoHistory:     ++smk_counters_.refused_no_history; break;
+                case MarkKeepRefusal::NoScale:       ++smk_counters_.refused_no_scale;   break;
+                case MarkKeepRefusal::NoPower:       ++smk_counters_.refused_no_power;   break;
+                case MarkKeepRefusal::OverBound:     ++smk_counters_.refused_over_bound; break;
+                case MarkKeepRefusal::None:          break;
+            }
+            log->info("{}Single-satellite mark: {} refused ({}, residual {:.3f} cycle, bound {:.3f} = {:.2f} "
+                      "robust sigmas of {} steps): left to the phase-bias reset", epoch_prefix, v.sat,
+                      markKeepRefusalName(v.why), v.residual_cyc, v.bound_cyc, v.multiplier, v.n_ref);
+            continue;
+        }
+        any_kept = true;
+        ++smk_counters_.sats_kept;
+        smk_counters_.max_residual_cyc = std::max(smk_counters_.max_residual_cyc, v.residual_cyc);
+        for (const auto& [code, ctr] : marks_of[v.sat]) {
+            state_manager_->noteSsrDiscontinuity(v.sat + "|" + code, ctr);   // consumed: no reset
+            noteConsumerSatEvent_(v.sat + "|" + code, "mark_kept");          // consumer satellite trace (no-op unarmed)
+        }
+        log->info("{}Single-satellite mark: {} kept (residual {:.3f} cycle, bound {:.3f} = {:.2f} robust "
+                  "sigmas of {} steps): its ambiguities and holds are untouched", epoch_prefix, v.sat,
+                  v.residual_cyc, v.bound_cyc, v.multiplier, v.n_ref);
+    }
+    if (any_kept) {
+        if (last_ar_ran_) smk_counters_.holds_at_keep += last_ar_result_.n_held_pairs;
+        smk_window_left_ = kMarkKeepWindowEpochs;
+    }
+}
+
+void RealTimeEngine::logMarkKeepSummary(const char* tag) const {
+    if (!config_.ssrMarkKeepUnstepped()) return;   // key off: never printed (byte-identical)
+    const auto& c = smk_counters_;
+    log_manager_.getLogger("rt_engine")->info(
+        "Single-satellite mark keep ({}): epochs with a mark {}; satellites kept {} / refused {} "
+        "(datum_wide {} / unsettled {} / no_history {} / no_scale {} / no_power {} / over_bound {}); "
+        "max residual kept {:.3f} cycle; holds at keep {}; released in the re-validation window {}",
+        tag, c.epochs_marked, c.sats_kept, c.sats_refused, c.refused_datum_wide,
+        c.refused_unsettled, c.refused_no_history, c.refused_no_scale, c.refused_no_power,
+        c.refused_over_bound,
+        c.max_residual_cyc, c.holds_at_keep, c.released_in_window);
+}
+
+/**
  * @brief Producer epoch-status heartbeat -> one log line per transition (RTA-10).
  *
  * Relocated verbatim from the pre-cut RealTimeEngine::processEpoch

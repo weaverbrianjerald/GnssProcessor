@@ -6,13 +6,13 @@
 - **topic:** perf
 - **status:** open
 - **summary:** Pre-registered 2026-12-01 on the author's words of that day ("Can we target the most time consuming parts to optimize and increase efficiency? We run so many tests that improvements will pay off quite soon."; earlier: "a GPS-only network run in a few seconds"), relayed by the managing session. Stage 1 measures and changes nothing: the GPS-only network run (55 stations, 30 s, 6 h: 272 s wall, 215 s in the epoch loop), the fixing user start (34 s) and the loop around the engine (builds, the unit suite). Stage 2, on the managing session's word after the stage 1 report, cuts the largest parts one change per commit, each proved identical in products and every trace.
-- **dates:** 2026-12-01 (pre-registered; stage 1 results)
+- **dates:** 2026-12-01 (pre-registered; stage 1 results; stage 2 first turn: the wait policy and changes 2, 3 and 4; second turn: engines at once and the parsed-product cache; third turn: the linear SP3 duplicate check, the SP3 and clock readers fixed, the lean-profile ranking)
 - **knobs / posture:** none. No key changes meaning, no generated golden file changes what it arms, no diagnostic is removed.
 - **code:** branch `perf/epoch-cost-2026-12-01` from `int/2026-12-01` at `1fd9dd8`, worktree `D:/GnssProcessorSupport/worktrees/perf`, one Release build tree.
 - **run dirs:** scripts, tables and outputs in `D:/GnssProcessorSupport/gates/perf_2026-12-01/`.
 - **source:** the managing session's order of 2026-12-01; its reading of `D:/GnssProcessorSupport/runs_gps/_rap_gsr_l00_n145_6/stdout.txt` (tables "Network (D0)" and "Network (D0b)"); the earlier performance record: card [PES](../../record/refound/PES_parallel_epoch_stages_2026-10-29.md), card [PSM](PSM_perf_scaling_300_2026-11-19.md).
 
-**Outcome.** Stage 1 (2026-12-01, measurement only): the GPS-only 6 h network on 2026 day 145 uses 960 s of CPU, of which 425 s (44 %) is idle OpenMP workers waiting, and its main thread is busy for 280 of its 287 s, so the run is bound by serial work. Outside the loop the time is set-up (51 s): products parsed twice (the built-in user parses them again), the GPT3 grid read once per station and the clock index sorted twice per station. Text output costs 2 %. A user start is five sixths start-up (16.6 s CPU, 2.1 s of epochs). Five changes are proposed; none is built.
+**Outcome.** Stage 1 (measurement): the GPS-only 6 h network on 2026 day 145 uses 960 s of CPU, 44 % of it idle OpenMP workers; its main thread bounds the run. Stage 2 (products and every trace identical on the reference arms): `OMP_WAIT_POLICY=PASSIVE` halves an engine's CPU; shared GPT3 grid and clock index (15 s, 1 GB off a network start); the parsed-product cache (7.4 of a user start's 16.6 s of CPU); the linear SP3 duplicate check (4.8 s more). The SP3 reader lost each file's first epoch and the clock reader the first record after the header: both fixed, which gives a single-SP3 start its 00:00 node back (20 m to 1.4 m at the first epoch). Committed on the branch, not merged.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -107,3 +107,167 @@ On the parallel side (all threads, 6 h): assembly produce 125.3 s, PASS A statio
 | B2 | A quick unit-test filter that leaves out the slowest 1 % of cases (run in full by the full suite) | about 60 % of a full suite's CPU per quick check | | low | `scripts/unit_shards.py` (a named filter) |
 
 **Proposed first five (outside the files other sessions are editing):** 1 (measure the wall effect first, on one 2 h arm, with and without the variable), 2, 5, 7, then 3. Items 4, 6 and 9 wait for the files of cards ECA, SMK, DFG and RFB to land; item 8 needs a closer profile of the coupling rows first; B1 and B2 are tooling and can run beside them. With 1, 2, 5, 7 and 3 the evidence row would use about 3,300 s less CPU (about 45 %); the main-thread changes (2, 5, 7 and the network part of 3) shorten each 6 h network by about 30 s of its 280 s critical path, and each user start by about a quarter.
+
+## 2026-12-01: stage 2, first turn (the wait policy; changes 2, 3 and 4)
+
+**The turn.** Under the author's rule of 2026-12-01 (one item at a time, fast runs, no full row and no suite outside integration), the managing session gave this card one run-gate ticket at priority 4 holding all three slots (`turn3.py`, 15:41 to 16:02). Engines, Release AVX2, built in the perf worktree one on top of the other (`turn3_builds.py`, the tree restored and checked after the builds): epc0 (stage 1, `1fd9dd8`), epc2 (change 2), epc3 (changes 2 and 3), epc4 (changes 2, 3 and 4). The changes are numbered as in the managing session's order: change 2 is item 2 of table 3, change 3 is item 5, change 4 is the post-fit rows part of item 7 (the chord-table text is not touched). One repeat per case, not the three of section 4: the turn had room for one. Machine: Intel i9-9820X, 10 cores, 20 logical processors, 128 GB; every engine runs 4 threads (`parallel_max_threads`, `eigen_threads`). Wall time comes from the ticket, which held every slot of the queue; processes started outside the queue cannot be excluded.
+
+**Identity method.** `products.txt` byte for byte; every file of `logs/` with `scripts/compare_network_run.py compare` and the mask spec `maskspec_epc2.json`: the comparator's frozen wall-clock masks, the live record's `wall_ms`, the datum graph's `ms` column (the census's own wall time, `DatumGraph.cpp`) and the run manifest's run-folder keys (`config_path`, `config_hash_fnv1a64`, `network.product_output_path`). The first pass, without the last two masks, tripped on those two files in every case, epc0 against epc0 included; the second pass passes in all eleven comparisons (`recompare.txt`). The comparator checks the `.log` files for presence only.
+
+**Table 4. The OpenMP wait policy (engine epc0, the 2 h GPS-only field arm of 2026 day 145; outside loop = wall minus `loop_ms`).**
+
+| Case | `OMP_WAIT_POLICY` | Engines at once | Wall s | Loop s | Outside loop s | CPU s (user + kernel) | Against case A |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A | unset | 1 | 106.5 | 69.1 | 37.4 | 314.2 (251.5 + 62.7) | |
+| B | PASSIVE | 1 | 79.7 | 49.0 | 30.7 | 139.7 (135.9 + 3.8) | identical |
+| C | unset | 2 | 87.5, 87.7 | 48.9, 49.0 | 38.6, 38.7 | 238.6, 239.2 (194.5 + 44.0, 195.9 + 43.4) | identical, identical |
+| D | PASSIVE | 2 | 76.3, 76.5 | 45.6, 45.6 | 30.7, 30.9 | 126.4, 128.7 (121.9 + 4.5, 124.5 + 4.2) | identical, identical |
+
+Case A is the outlier of its one repeat: its loop took 69.1 s against 48.9 s for the same engine and arm in case C, with a second engine beside it. It ran first, and a cause outside the ticket cannot be excluded, so the single-engine gain is not established. The firm comparison is C against D (the same conditions, two engines each): PASSIVE takes the CPU of an engine from 238.9 to 127.6 s (47 % less; kernel time 44 to 4 s), its wall from 87.6 to 76.4 s (13 % less), its loop from 48.9 to 45.6 s and its time outside the loop from 38.7 to 30.8 s. With PASSIVE, two engines at once (76.4 s) take no longer than one alone (79.7 s). A plausible cause of the wall gain, not proven here: each core carries two logical processors, so a spinning worker can share a core with an engine's main thread, which is the run's critical path (stage 1).
+
+**Table 5. Changes 2, 3 and 4 (one repeat each, unset policy, the field and simulator arms run at once; epc0 field from case C, epc0 simulator from stage 1 under another load).**
+
+| Engine | Field: wall s | loop s | outside loop s | CPU s | peak MB | Simulator: wall s | loop s | outside loop s | CPU s | peak MB | Identity |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| epc0 | 87.6 | 48.9 | 38.7 | 238.9 | 2,521 | 99.0 | 53.0 | 46.0 | 241.6 | 2,146 | |
+| epc2 | 72.1 | 48.4 | 23.7 | 215.4 | 1,568 | 73.3 | 45.0 | 28.3 | 201.5 | 1,102 | identical, both arms |
+| epc3 | 71.1 | 47.1 | 24.0 | 210.0 | 1,566 | 69.6 | 43.3 | 26.3 | 194.4 | 1,103 | identical, both arms |
+| epc4 | 72.2 | 46.9 | 25.3 | 210.1 | 1,564 | 71.4 | 43.4 | 28.0 | 195.3 | 1,102 | identical, both arms |
+
+- **Change 2** (commit `6f20d8c`: `Gpt3::shared`, `GnssCorrections::sharedClockIndex`, one owner for each shared table): 15.0 s less outside the loop on the field arm (38.7 to 23.7 s), more than table 3's estimate of 11 s, and about 1 GB less peak memory on both arms. The clock file carries every constellation, and each of the 56 station models held its own sorted index of it. `gpt3.log` has one load line instead of 56.
+- **Change 3** (commit `901f612`, the attribution recorder reserves its per-station vectors): loop 1.3 s shorter on the field arm and 1.7 s on the simulator arm, as stage 1's 6.6 s of reallocation on 6 h scales (about 1.6 s on 2 h).
+- **Change 4** (commit `28dd5ca`, the post-fit rows formatted into one buffer per epoch): loop 0.2 s shorter on the field arm and 0.1 s longer on the simulator arm; one 2 h repeat does not resolve a gain of this size (stage 1: under 1.5 s on 2 h).
+- Together, under the unset policy: the 2 h field arm from 87.6 to 72.2 s of wall and from 238.9 to 210.1 s of CPU. The changes and PASSIVE were not run together.
+
+**PASSIVE for every run.** Recommended: it is an environment variable of the engine's process, changes no key, no golden file and no output (five comparisons of five identical), halves the CPU and shortens the wall when engines share the machine. Its place is the launchers (`scripts/rapid_arm.py` and the run gate's tickets) or the machine's user environment; this card does not edit them. Limits: measured on the 2 h field arm at 4 threads only; the 6 h and 24 h networks, the many-thread runs and the user starts are not measured (a user start spent 1.9 s of its 16.6 s CPU in idle waiting in stage 1, so it gains little). A run whose parallel regions are many and short could lose wall time to waking its workers; the first rows run with it keep their wall times comparable to the rows before.
+
+**More than three slots.** With PASSIVE an engine on the 2 h field arm uses about 1.7 logical processors on average (CPU over wall) against about 2.7 unset, and change 2 lowers its peak memory by about 1 GB, so five PASSIVE engines would ask the processor for about what three unset engines ask today (about 8 of 20 logical processors). Each engine's main thread still needs a core of its own, the machine has 10, and only two engines at once were measured. A fourth slot needs its own short test: four engines at once with PASSIVE on the 2 h arm, the wall of each against one alone, products identical; that ticket needs more than the queue's three slots, so it is the managing session's decision. Memory does not bound 2 h arms (1.6 to 2.5 GB each of 128 GB); for 6 h and 24 h runs the peak is read first (the 305-station run used 68 GB).
+
+**One parse of the products for several user starts (proposal only; the user files are in flight on cards SMK and DFG).** One user process serving several starts would save about 8 s of start-up per start (about 690 s CPU over a row's 85 starts), but the user engine keeps process-wide stores (`ProductCache`, `SsrCorrectionStore`, `LiveEphemerisStore`) and writes to `./logs` of its working folder, so every store would need a reset between starts and the real-time initialisation files would change. Proposed instead: a binary cache of the parsed products inside `ProductParser`, keyed by the source files' paths, sizes and modification times and a format version, written under `data/cache/<YYYY-DOY>/` to a temporary file and then renamed. The first run of a day parses as now and writes the cache; later runs load it. About 6.5 of the 7.1 s parse per start (about 550 s CPU per row); it also removes the network's second parse for its built-in user, and touches no real-time seam. Each start keeps its own process. The binary round trip of a double is exact, which the identity pair proves. Risks: a stale cache (the key), two writers at once (the rename), disk space. Recommended before change 5 (the faster parser, about 4.6 s per start), on the managing session's word.
+
+Files: `D:/GnssProcessorSupport/gates/perf_2026-12-01/` (`turn3.py`, `turn3_builds.py`, `turn3_results.jsonl`, `recompare.py`, `recompare.txt`, `maskspec_epc2.json`, the run folders `runs/_rap_epc_omp_*` and `runs/_rap_epc_id{2,3,4}_{f,s}` with their `compare_vs_*.txt` of the first pass, the build logs `build/release_epc{2,3,4}.log`, the engines `exe/gnss_processor_epc{2,3,4}.exe`).
+
+## 2026-12-01: the trace comparison between two run folders (accepted by the managing session)
+
+Two runs of one engine in two run folders differ in two places that are not output, so `scripts/compare_network_run.py compare` is given a mask spec that masks them on top of its frozen wall-clock set: the datum graph's `ms` column (`network_datum_graph.csv`, the census's own wall time, measured with `steady_clock` in `network/solve/DatumGraph.cpp`) and the run manifest's keys that name the run folder or hash the configuration file that names it (`config_path`, `config_hash_fnv1a64`, `network.product_output_path` in `network_run_manifest.json`). Without them the comparison fails on epc0 against epc0. The spec used by this card is `D:/GnssProcessorSupport/gates/perf_2026-12-01/maskspec_epc2.json` (the comparator's default spec plus these masks and the live record's `wall_ms`); the comparator's own default spec is unchanged. The network knobs of the manifest stay compared, so a configuration difference still fails the comparison.
+
+## 2026-12-01: stage 2, second turn (engines at once; the parsed-product cache)
+
+**Engines at once.** One run-gate ticket holding all three slots (`turn4.py` part 1, 16:28 to 16:36, no other ticket of the gate running): the 2 h GPS-only field arm of 2026 day 145 with engine epc4 (changes 2, 3 and 4) and `OMP_WAIT_POLICY=PASSIVE`, at 1, 2, 4 and 6 engines at once, each case once; every run's products and traces identical to epc4's run of the arm (13 of 13).
+
+**Table 6. Engines at once (means over the engines of a case; outside loop = wall minus `loop_ms`).**
+
+| Engines | Wall s | Loop s | Outside loop s | CPU s per engine | Logical processors per engine | All engines | Peak MB per engine |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 82.3 | 58.4 | 23.9 | 145.9 | 1.77 | 1.8 | 1,565 |
+| 2 | 87.0 | 59.2 | 27.8 | 153.5 | 1.76 | 3.5 | 1,563 |
+| 4 | 93.7 | 62.5 | 31.2 | 165.4 | 1.77 | 7.1 | 1,564 |
+| 6 | 98.4 | 64.9 | 33.5 | 171.1 | 1.74 | 10.4 | 1,564 |
+
+Six engines at once each take 20 % longer than one alone (the loop 11 %, the set-up 40 %) and finish six runs in the time one takes plus 16 s, five times the throughput of one engine. The absolute times of this ticket are about 10 s of loop slower than the comparable runs of the first turn, for a cause outside the gate (the run folders are on D:, a USB disk); the scaling inside the ticket is the reading. Peak memory read from the runs on disk (stage 1, engine epc0): the 6 h GPS-only network 4,288 MB (change 2 takes about 1 GB off a network run), a user start 620 MB.
+
+**What the gate could hold (the managing session's question).** For 2 h network arms, six at once (about 10 of the 20 logical processors, 9.4 GB). For 6 h networks, the same six by the same engine and thread count, at about 3.3 to 4.3 GB each; not measured at 6 h. User starts use about one logical processor each and 0.5 to 0.65 GB; the repair row's 85 starts ran fifteen at once (five per ticket, three tickets) in 3.5 minutes, so about ten at once (one per core) keeps each start near its own speed. A count by cores fits both: a network engine as two, a user start as one, about twelve in all. The 24 h runs and the 305-station run (68 GB) still take the machine alone.
+
+**The parsed-product cache (commit `05e6a39`, the managing session's GO).** `ProductDiskCache` (products/) keeps the parsed orbit, clock and antenna records of `ProductParser::loadProducts` in binary files under `<root>/cache/<YYYY-DOY>/parsed_products/` of the run's day; the key `files.enable_product_parse_cache` is default false (ledger row UNVALIDATED). `ProductDiskCache::staleReason` is the one validity rule: this build's format version, the kind, the same source files in the same order, each with the same path, size, last write time and FNV-1a 64 content hash. A corrupt, truncated, foreign, older or stale file is a miss that parses and says why in the `product_cache` log. Numbers are stored with their exact bytes; files are written under a temporary name and renamed. The unused antenna binary helpers of `ProductCache` are removed. Seven unit cases (suites `ProductDiskCache`, `ProductDiskCacheParser`) pass in the Release build.
+
+**Its checks.** The first cache check ran inside the three-slot ticket `perf-turn4b` (16:39 to 17:00). It held the machine while the integration session's priority-2 build waited 866 s, so by the managing session's word the rest ran as single-slot tickets at priority 5 (`turn5.py`: build, network, users). That first check found a defect: the folder was taken from the first product file, and a run's product list starts with the day before, so the day-145 cache was written under day 144 and the user starts meant to be cold read it warm. The folder is now the observation file's day (else the first product file's), with a unit case. The identity checks then ran on the corrected engine.
+
+**Table 7. The cache's checks (engine epc5 = epc4 plus the cache; references epc4; one repeat, process CPU, machine shared with other tickets).**
+
+| Run | Key | CPU s | Wall s | Outside loop s | Peak MB | Against epc4 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 h field network | false | 163.0 | 93.3 | 31.0 | 1,564 | identical |
+| 2 h field network | true, cold (folder emptied) | 153.1 | 89.4 | 28.3 | 1,564 | identical |
+| 2 h field network | true, warm | 143.2 | 73.9 | 13.1 | 1,563 | identical |
+| user starts ARHT, BADG, WTZZ (mean) | false | 16.6 | 17.7 | | 517 to 644 | identical, 3 of 3 |
+| user starts (mean) | true, cold (three writers at once) | 16.6 | 17.7 | | 518 to 644 | identical, 3 of 3 |
+| user starts (mean) | true, warm | 9.3 | 10.7 | | 458 to 581 | identical, 3 of 3 |
+
+A warm user start uses 7.4 s less CPU (44 %); a warm network start 19.8 s less, its set-up 31 to 13 s. A cold network start already saves 10 s, because its built-in user reads what the network part wrote. Per evidence row (six networks and 85 user starts, the cache written by the first run of each day): about 740 s of CPU. The cache of one day holds 143 MB (orbits 7.7, clocks 80, antennas 55); the antenna file is the same on every day and is written once per day folder.
+
+**Found on the way (not changed: each moves output and needs its own card).**
+- `ProductParser::parseSp3` drops the first epoch of every SP3 file: the header loop `while (getline(...) && in_header)` reads one more line after the epoch line that ends the header, so the 00:00 node and its records are skipped (on 2026 day 145, 289 epoch lines in the file; the 00:00 node is never parsed). `parseClk` has the same loop shape and drops the first record after `END OF HEADER` (no effect while that record is a receiver `AR` line).
+- `parseSp3`'s duplicate check walks the satellite's whole arc for every P record (quadratic in the epochs per satellite): the bulk of the 2.9 s a 2 MB SP3 file takes. A search in the time-ordered map gives the same result in linear time, at identical output: the first candidate for change 5 if the profile still shows parsing on top. The `##` interval line is never read (its branch follows the `#` branch, which takes it first); the interval is used only for a warning.
+- The observation files remain the largest uncached set-up item of a network run (`RinexParser::parse`, 25.6 s of CPU on the 6 h network).
+
+Files: `D:/GnssProcessorSupport/gates/perf_2026-12-01/` (`turn4.py`, `turn4_results.jsonl`, `turn5.py`, `turn5_results.jsonl`, `cache_tree.py`, `changes/c5/`, `build/unit_epc5.txt`, the run folders `runs/_rap_epc_cap*`, `runs/_rap_epc_c4_ref_*`, `runs/_rap_epc_c6_*`; the first cache check's runs `runs/_rap_epc_c5_*`, read only for identity).
+
+## 2026-12-01: correction to the SP3 finding of the second turn
+
+The first finding above overstates the effect on a run. Read back from the day-145 orbit cache (the parsed records of the run's three SP3 files, days 144, 145 and 146, each of which runs from 00:00 to 24:00): G01 has 864 nodes, from day 144 00:05 to day 147 00:00, so only the first epoch of the first file (day 144 00:00) is missing. The 00:00 nodes of days 145 and 146 come from the previous file's 24:00 epoch. A run with its neighbouring days' files therefore loses only a node a day before it starts; a run that reads a single SP3 file loses its own day's 00:00 node. The defect in the loop stands as described.
+
+## 2026-12-01: stage 2, third turn (the linear SP3 duplicate check; the SP3 and clock readers fixed)
+
+**Change 6, the SP3 duplicate check (commit `6015df3`).** `parseSp3` skips a record within 1 s of a node already stored for its satellite; it walked the satellite's whole arc for every record. The nodes are a time-ordered map and `TimeUtils::continuousGpsSeconds` is non-decreasing in its order, so only the first node not before the epoch and the last node before it can be within 1 s; the check reads those two. Measured on one single-slot ticket, three user starts at once with the key off: 17.2 s of CPU with the old check, 12.5 s with the new one, 17.4 s with the old one again (means of ARHT, BADG, WTZZ): 4.8 s less per start. The first unit case placed a kept record exactly 1 s from a node; the calendar conversion's rounding (about 1e-5 s) puts such a record inside the window, in the old code too, so the case now uses 2 s.
+
+**The two reader fixes (commits `1a00d0b` and `7426f68`, on the author's word of 2026-12-01: "A quick test is sufficient instead of a giant ladder of runs for validation. Then adopt and move on!").** Both header loops read with `std::getline` before testing `in_header`. The SP3 loop now tests `in_header` first and stops on the epoch line, and matches the `##` interval line before the `#` branch. The clock loop stops on `END OF HEADER`. Unit cases: suites `Sp3HeaderEnd` (three cases) and `ClkHeaderEnd` (two). The four that need the fix failed on the old reader; all pass after, with the duplicate-check and cache cases (28 of 28, one fixture skip). The quick test (single-slot tickets at priority 3, `turn7.py`, `turn9.py`):
+
+- The reference pair with the three changes together, against epc4: the 2 h GPS-only field network of 2026 day 145 (cache on, emptied, so its parsed records were written) and the 2 h simulator arm are identical in products and every trace. The field run's parsed orbits are the old parser's 100,224 records plus 116, one per satellite at 2026 day 144 00:00 (the first file's first epoch), none changed. Its parsed clocks are the old 1,001,998 records, record for record: every CODE clock file in use starts with a receiver (`AR`) record. The fixes therefore land without a key.
+- The single-SP3 start, which a contributor with one day of their own data runs: a GPS PPP start of WTZZ00DEU on 2026 day 145 from 00:00 to 01:00 on a data tree holding only that day (`single_sp3/data`), before (epc6) and after (epc7). The run's parsed orbits gain the 00:00 node of all 116 satellites (33,408 to 33,524 records).
+
+**Table 8. The single-SP3 start: distance of the PPP position from the station's registry position (m).**
+
+| Minutes from 00:00 | 0 | 1 | 3 | 5 | 10 | 15 | 20 | 25 | 30 | 60 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| before the fix | 20.21 | 18.54 | 3.59 | 6.76 | 7.62 | 6.70 | 2.86 | 0.86 | 0.55 | 0.31 |
+| after the fix | 1.36 | 14.43 | 3.60 | 0.90 | 1.65 | 0.88 | 0.74 | 0.67 | 0.56 | 0.36 |
+
+Without the 00:00 node the satellites' first orbits came from an off-centre window over later nodes, so the position stayed metres off for most of the first 20 minutes. From 30 minutes on both runs are near 0.55 m. At 60 minutes they differ by 5 cm: a float start of one hour, not converged, that took two paths. (The first minutes, 1 to 3, are the filter's start-up transient in both runs.)
+
+**Does the parsed-product cache need invalidating (the managing session's question)?** Yes. A cache file stores the records the parser returned and its validity rule checks the source files, not the parser, so a file written before the SP3 fix would hand back orbits without the first file's first node. `ProductDiskCache::kFormatVersion` goes to 2 with the SP3 fix and to 3 with the clock fix (its comment now says it is raised when the records a parser returns change); a file of another version is a miss, parsed again and rewritten. Engines of different versions sharing one day folder rewrite each other's files until they run the same version: on 2026 day 145 a version-1 engine rewrote the day's three files at 18:52, a minute after this card's version-3 runs.
+
+**Found on the way (not changed).** `Application::resolveData` replaces the product list with the resolver's whenever the resolver finds products, although the loader says an explicit `files.product_list_path` is left alone. The first single-SP3 attempt named one SP3 file in a list and still read three days (its runs report 100,224 and 100,340 orbit records); the reading above used a one-day data tree instead.
+
+**The cache folder on C: (the managing session's question).** The cache sits in the data tree on C:, at `C:\GnssProcessor\data\cache\<YYYY-DOY>\parsed_products\`, one folder per run day. For 2026 day 145 it holds 143 MB: orbits 7.7 MB, clocks 80 MB (three days of 30 s clocks, every constellation) and antennas 55 MB (the whole ATX file, the same on every day and written again in each day's folder). The days in use are the GPS-only lineage's 2026 days 143 to 147 and card ECA2's days 153 to 155: about 1.1 GB for these eight days. All 25 day folders on disk (2026 days 142 to 148, 153 to 155 and 307 to 321) would reach about 3.6 GB, against 316 GB free on C: today. A file is written only by a run with the key on, and is replaced when a run with the same source list finds it stale (a changed product, another format version). Files of a source list no run uses any more stay until removed. Clearing is a delete of the folders: a run with the key on parses and writes them again. Nothing else reads them.
+
+```powershell
+Remove-Item -Recurse -Force C:\GnssProcessor\data\cache\*\parsed_products
+```
+
+**The serial main thread: the next three candidates (proposal only).** From the stage 1 profile of the 6 h GPS-only network (engine epc0, main-thread inclusive seconds below `networkProcessEpoch_`, 224 s in all), the parts that are serial work and not the main thread's share of a parallel region (`formStations`, the Schur reduce, the PASS A and PASS B station loops, the assembly produce):
+
+| # | Candidate | 6 h main-thread s | What would change | Files |
+| --- | --- | --- | --- | --- |
+| 1 | The chord floats computed twice per epoch: in the ring-fix decision (`chainChordFloats` in `networkRingFixDecideReadings`, 7.0 s) and in the chain-frame observer's chord table (6.9 s) | about 7 | computed once and read by both (table 3, item 9); or gone with the chord table in a lean profile | `network/ar/RingFix*` (in flight on card RFB), `network/solve/ChainFrame` |
+| 2 | The chain datum election (`networkElectChainDatum`: `electFamily` 4.8 s, `groupChainKeys` 1.0 s, the rest 0.8 s) | 6.6 | a closer profile of `electFamily` first (one election per family per epoch over the chain keys) | `network/solve/ChainDatum` |
+| 3 | Storage freed and rebuilt every epoch: the carry harvest's vectors (`std::vector::_Tidy` 2.9 s in `networkHarvestAmbiguityStation`) and the epoch's own vectors (`_Tidy` 2.5 s directly under `networkProcessEpoch_`) | about 5.4 | storage kept and reused across epochs, as change 3 did for the attribution recorder | `network/carry/LocalCarryHarvest` and the family files, `network/driver/Epoch` |
+
+The next ones are below 5 s each: the S-basis completion's reduced normals (4.4 s, the first call that fills the cached Schur complement, not repeated work), the D2 carry prior fold (2.8 s), the within-epoch RAIM adaptation (2.5 s), the roster audit and build (3.5 and 2.8 s).
+
+**The measure-only observers, one by one (6 h main-thread s; who reads the output).** The grading tools were searched for the files they read (`runs_gps/_tools_gsr/*.py`, `scripts/rapid_arm.py`, `scripts/grading/*.py`, `scripts/gcensus.py`): they read the products, `network_events.csv`, `network_ring_fix.csv`, `network_chain_edges.csv`, `network_epoch_status.csv`, `network_raim.csv`, `network_ionosphere.csv` (the simulator truth), the users' `closed_loop_trace.csv` and `consumer_replay_hourly.csv`, and `stdout.txt`.
+
+| Observer (`kNetworkEpochObservers`) | 6 h s | Output | Read by a grader | Needed for |
+| --- | --- | --- | --- | --- |
+| chain-frame observer: chord table (`networkChainFrameChordTable`) | 11.9 | `network_chain_frame.csv` | no | diagnosis |
+| chain-frame observer: event rows (`networkChainFrameEventRows`, chain memory and classification) | 2.1 | `network_chain_edges.csv`, CHAIN events | yes (`truth.py`, `users.py`, `network_hourly.py`, `two_run.py`) | grading |
+| RHS attribution flight recorder (`networkRhsAttribTrip`, `network.rhs_attrib_on_trip`) | 11.5 (change 3 takes about 4 s) | a window only when a trip fires | no | diagnosis |
+| post-fit sigma0 and rows (`networkPostfitSigma0`, `trace_postfit_*`) | 9.9 | `network_pf_rows.csv`, `network_pf_keyed.csv` | only `rapid_arm.py score --pf` (optional) and `code_signature.py` | diagnosis |
+| redundancy census (`networkRedundancyCensus`) | 4.1 | feeds the block-Baarda, congruence, MDB and variance-factor drains | no | diagnosis (the code-multipath report) |
+| live record (`networkLiveRecord`, `trace_live_record`) | 2.2 | `logs/network_live.jsonl` | no (the live monitor) | monitoring |
+| prefit census (`networkPrefitCensus`) | 2.0 | prefit census, topology ledger | no | diagnosis |
+| carry-state trace (`networkAmbStateTrace`) | 2.0 | `network_amb_state.csv` | no | diagnosis |
+| entity tables' reach sampler (`networkEntitiesReachSample`) | 1.4 | its counters | no | diagnosis |
+| datum graph census (`networkDatumGraphCensus`) | 1.0 | `network_datum_graph.csv` | only `compare_runs.py` (a comparison, not a grade) | diagnosis |
+| wind-up arcs trace (`networkWindupArcsTrace`) | 0.2 | `network_windup_arcs.csv` | no | diagnosis |
+| the rest (block-Baarda, congruence, MDB and variance-factor drains, near-null monitor, inventory notes and the rows not armed in the GPS-only reference, eighteen rows) | 0.2 together | their traces and counters | no | diagnosis |
+
+Two traces outside the observer table cost main-thread time too: the ring-fix decision trace (`networkRingFixDecideTrace`, 3.4 s, `network_ring_fix.csv`: every integer grader reads it) and the DD fraction trace (`networkDdFrac`, 3.5 s, `network_dd_fractional.csv`: no grader). A lean profile that keeps what a row's grading reads and leaves out the rest would save about 46 s of the 280 s main thread on a 6 h network (the chord table, the flight recorder, the post-fit rows, the censuses, the live record, the carry-state trace, the sampler, the datum graph and the DD fraction trace), about 16 %.
+
+## 2026-12-01: the reader fixes' quick test with the cache off; the cache-version rule
+
+**Why again.** The integration session found that the third turn's runs with the cache on (`_rap_epc_c8_f`, `_rap_epc_single_*`, `_rap_epc_single1_*`, 18:50 to 18:53) shared day 145's cache folder with its own cache runs on an engine with the old readers. A cache file is checked against its source files and format version, not against the reader that parsed it. The reader fixes had raised the version (2, then 3), so a fixed engine and an old one could not read each other's files. Still, the managing session asked for the test again with the key off on both sides, so that no comparison rests on that argument.
+
+**Results (single-slot ticket at priority 3, `turn10.py`).** With the key off, the engine with the three product changes (epc7) gives the 2 h GPS-only field network of 2026 day 145 and the 2 h simulator arm identical in products and every trace to epc4. The single-SP3 PPP start loads 33,408 orbit records with the old SP3 reader and 33,524 with the fixed one. Its positions equal the cache-on reading of Table 8 at all 121 epochs, to 0.0000 mm (20.205 m before and 1.361 m after at 00:00; 7.619 and 1.651 m at 10 min; 0.551 and 0.560 m at 30 min).
+
+**The rule, stated once (commit `1eadff5`).** The records `parseSp3`, `parseClk` and `parseAtx` return are what the cache keeps, and a cache file is not checked against the reader. So any change to what one of these readers returns for the same file raises `ProductDiskCache::kFormatVersion` in the same commit. The rule is written in `ProductParser`'s class comment, where the readers' output is defined. The comment at the version constant refers there and lists the versions: 1 the first layout, 2 the SP3 reader keeps each file's first epoch, 3 the clock reader keeps the first record after the header. Unit case `ProductDiskCache.AFileWrittenByTheReadersBeforeTheirFixesIsNotRead`: the version is at least 3, and files of versions 1 and 2 are misses.
+
+**Cache files written during the mixed period (dead for an engine with the fixed readers; left for the clean-up proposal).** Engines of the old readers (this card's epc5 and epc6, and the integration session's cache runs) wrote version-1 files; the fixed engine (epc7) writes version 3.
+
+| Folder | Files | Size | Written (2026-12-01) |
+| --- | --- | --- | --- |
+| `C:\GnssProcessor\data\cache\2024-128\parsed_products` | 3, version 1 | 146.6 MB | 18:50 |
+| `C:\GnssProcessor\data\cache\2024-129\parsed_products` | 3, version 1 | 146.6 MB | 18:50 |
+| `C:\GnssProcessor\data\cache\2026-145\parsed_products` | 3, version 1 | 142.9 MB | 18:53 (rewritten after the version-3 runs) |
+| `D:\GnssProcessorSupport\gates\perf_2026-12-01\single_sp3\data\cache\2026-145\parsed_products` (this card's one-day tree, no other run reads it) | 3, version 3 | 84.3 MB | 18:53 |
+
+On C: that is 436.1 MB of version-1 files. An engine with the old readers still reads them until the fixes are merged; after that they are never read.

@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 584 public const getters without arguments; 1416 dump statements.
+// 592 public const getters without arguments; 1427 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -87,6 +87,7 @@ add("ssrDropUnrecorded", cfg.ssrDropUnrecorded());
 add("ssrDropUnrecordedPhaseBias", cfg.ssrDropUnrecordedPhaseBias());
 add("ssrPhaseBiasStepTranslate", cfg.ssrPhaseBiasStepTranslate());
 add("ssrDatumChangeKeepHolds", cfg.ssrDatumChangeKeepHolds());
+add("ssrMarkKeepUnstepped", cfg.ssrMarkKeepUnstepped());
 add("ssrPbHoldPresenceFlip", cfg.ssrPbHoldPresenceFlip());
 add("arObserve", cfg.arObserve());
 add("arObserveSearch", cfg.arObserveSearch());
@@ -212,6 +213,7 @@ add("getSatBlockNoiseParams.apply_to_phase", cfg.getSatBlockNoiseParams().apply_
 add("getSignalPriorities", cfg.getSignalPriorities());
 add("getProductListPath", cfg.getProductListPath());
 add("useBiasFile", cfg.useBiasFile());
+add("enableProductParseCache", cfg.enableProductParseCache());
 add("getProductPaths", cfg.getProductPaths());
 add("getObservationPath", cfg.getObservationPath());
 add("getNavigationPath", cfg.getNavigationPath());
@@ -958,6 +960,7 @@ add("getNetworkConfig.closed_loop.roster_latch", cfg.getNetworkConfig().closed_l
 add("getNetworkConfig.closed_loop.pb_step_translate", cfg.getNetworkConfig().closed_loop.pb_step_translate);
 add("getNetworkConfig.closed_loop.pb_step_translate_eps_m", cfg.getNetworkConfig().closed_loop.pb_step_translate_eps_m);
 add("getNetworkConfig.closed_loop.datum_change_keep_holds", cfg.getNetworkConfig().closed_loop.datum_change_keep_holds);
+add("getNetworkConfig.closed_loop.mark_keep_unstepped", cfg.getNetworkConfig().closed_loop.mark_keep_unstepped);
 add("getNetworkConfig.closed_loop.level_step_inflate", cfg.getNetworkConfig().closed_loop.level_step_inflate);
 add("getNetworkConfig.closed_loop.level_step_inflate_k", cfg.getNetworkConfig().closed_loop.level_step_inflate_k);
 add("getNetworkConfig.closed_loop.amb_level_check", cfg.getNetworkConfig().closed_loop.amb_level_check);
@@ -1054,6 +1057,7 @@ add("getNetworkConfig.ring_fix.entry_revalidate", cfg.getNetworkConfig().ring_fi
 add("getNetworkConfig.ring_fix.resume_response", cfg.getNetworkConfig().ring_fix.resume_response);
 add("getNetworkConfig.ring_fix.window_monitor", cfg.getNetworkConfig().ring_fix.window_monitor);
 add("getNetworkConfig.ring_fix.sign_release", cfg.getNetworkConfig().ring_fix.sign_release);
+add("getNetworkConfig.ring_fix.postfit_monitor", cfg.getNetworkConfig().ring_fix.postfit_monitor);
 add("getNetworkConfig.ring_fix.sign_release_min_frac", cfg.getNetworkConfig().ring_fix.sign_release_min_frac);
 add("getNetworkConfig.ring_fix.trace_sign", cfg.getNetworkConfig().ring_fix.trace_sign);
 add("getNetworkConfig.ring_fix.tree_edge_test", cfg.getNetworkConfig().ring_fix.tree_edge_test);
@@ -1403,6 +1407,12 @@ add("getArNlIonoFreeRow", cfg.getArNlIonoFreeRow());
 add("getArWlFromFloat", cfg.getArWlFromFloat());
 add("getArWlBranchCheck", cfg.getArWlBranchCheck());
 add("getArWlBranchPersistS", cfg.getArWlBranchPersistS());
+add("getArNoRatioUpperBound", cfg.getArNoRatioUpperBound());
+add("getArNlPairSigmaTest", cfg.getArNlPairSigmaTest());
+add("getArWlAdmitSigmaTest", cfg.getArWlAdmitSigmaTest());
+add("getArGateAlpha", cfg.getArGateAlpha());
+add("getArNlSigmaScaleByReceiverClass", cfg.getArNlSigmaScaleByReceiverClass());
+add("getArWlSigmaScaleByReceiverClass", cfg.getArWlSigmaScaleByReceiverClass());
 add("getArExtraSignals", cfg.getArExtraSignals());
 add("getArPrimaryBands", cfg.getArPrimaryBands());
 add("getArNlSigmaFloorCyc", cfg.getArNlSigmaFloorCyc());

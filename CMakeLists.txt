@@ -85,7 +85,9 @@ add_library(gnss_core STATIC
     src/core/products/ProductParser.cpp
     src/core/products/RinexNavParser.cpp
     src/core/products/ProductCache.cpp
+    src/core/products/ProductDiskCache.cpp
     src/core/math/TimeUtils.cpp
+    src/core/math/StudentT.cpp
     src/core/logging/KalmanFilterLogger.cpp
     src/core/logging/WlsLogger.cpp
 	src/core/math/WlsEstimator.cpp
@@ -109,6 +111,7 @@ add_library(gnss_core STATIC
     src/core/filter/ImuIntegrator.cpp
     src/core/filter/AmbiguityResolver.cpp
     src/core/filter/AmbiguityResolverSetup.cpp
+    src/core/filter/FixingGateForms.cpp
     src/core/filter/IlsCore.cpp
     src/core/filter/ResidualHistoryTracker.cpp
     src/core/measurement/MeasurementModel.cpp
@@ -262,6 +265,7 @@ add_library(gnss_core STATIC
     src/core/realtime/PbDiscCarryLedger.cpp
     src/core/realtime/PbStepTranslateLedger.cpp
     src/core/realtime/DatumHold.cpp
+    src/core/realtime/MarkKeep.cpp
     src/core/realtime/EphemerisJumpLedger.cpp
     src/core/realtime/AmbLevelCheck.cpp
     src/core/realtime/InnovationScreen.cpp
@@ -364,6 +368,7 @@ add_library(gnss_core STATIC
     src/core/network/ar/RingFixWindow.cpp
     src/core/network/ar/RingFixTreeEdge.cpp
     src/core/network/ar/RingFixDecide.cpp
+    src/core/network/ar/RingFixPostfit.cpp
     src/core/network/ar/ArSuspect.cpp
     src/core/network/ar/ArcGraph.cpp
     src/core/network/ar/ArcLife.cpp
@@ -379,6 +384,7 @@ add_library(gnss_core STATIC
     src/core/network/solve/SbasisCompletion.cpp
     src/core/network/qc/RaimWithinEpoch.cpp
     src/core/network/qc/PostFitSlip.cpp
+    src/core/network/qc/CrossSectionTest.cpp
     src/core/network/qc/WithinEpochCulprits.cpp
     src/core/network/carry/LevelAuthority.cpp
     src/core/network/qc/Relevel.cpp
@@ -730,6 +736,7 @@ add_executable(gnss_tests
     tests/test_consumer_disc_carry.cpp
     tests/test_pb_step_translate.cpp
     tests/test_datum_change_hold.cpp
+    tests/test_mark_keep.cpp
     tests/test_ephemeris_jump.cpp
     tests/test_realtime_reaction_level_ephemeris.cpp
     tests/test_pb_emit_hold.cpp
@@ -794,6 +801,7 @@ add_executable(gnss_tests
     tests/test_nl_search_row.cpp
     tests/test_ar_float_widelane.cpp
     tests/test_ar_wl_branch.cpp
+    tests/test_fixing_gate_forms.cpp
     tests/test_ar_wl_branch_reasons.cpp
     tests/test_ar_wl_arc_success_rate.cpp
     tests/test_ar_extra_signals.cpp
@@ -844,6 +852,10 @@ add_executable(gnss_tests
     tests/test_log_manager_init.cpp
     tests/test_gps_scale_stamp.cpp
     tests/test_product_cache_load_failure.cpp
+    tests/test_product_disk_cache.cpp
+    tests/test_sp3_duplicate_epochs.cpp
+    tests/test_sp3_header_end.cpp
+    tests/test_clk_header_end.cpp
     tests/test_path_resolver_bias_file.cpp
     tests/test_windup_census_config.cpp
     tests/test_windup_gap_bridge.cpp
@@ -983,6 +995,8 @@ add_executable(gnss_tests
     tests/network/test_network_gf_arc_jump_witness.cpp
     tests/network/test_network_gf_arc_jump_joint.cpp
     tests/network/test_network_postfit_slip.cpp
+    tests/network/test_ring_fix_postfit_monitor.cpp
+    tests/network/test_cross_section_test.cpp
     tests/network/test_network_ar_suspect.cpp
     tests/network/test_common_band_scope.cpp
     tests/network/test_network_mw_reflag.cpp

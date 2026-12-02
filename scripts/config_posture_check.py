@@ -285,7 +285,8 @@ def loader_knobs(path=LOADER):
         head = lit.split(" ")[0].rstrip(".,;:")
         # model_corrections.* since the Galileo package (ledger A16): its receiver ATX
         # cross-system fallback row is the first posture row outside the four sections.
-        if re.fullmatch(r"(network|estimation|processing|filter|model_corrections)\.[A-Za-z0-9_.]+",
+        # files.* since 2026-12-01: the parsed-product disk cache's row (GPS-only lineage).
+        if re.fullmatch(r"(network|estimation|processing|filter|model_corrections|files)\.[A-Za-z0-9_.]+",
                         head):
             out.add(head)
     return out

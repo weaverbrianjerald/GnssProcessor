@@ -50,8 +50,8 @@ namespace GnssProcessor {
 ///    translate_undeclared, translate_refused, reset_<refusal> (reset_first_sight,
 ///    reset_basis, reset_bssd, reset_unknown_key), reset_hold_gen, reset_gen,
 ///    reinflate_disc, reinflate_flip, reinflate_isb, reinflate_isb_skipped,
-///    flip_to_fresh, flip_to_stale
-///    and refloat_level.
+///    flip_to_fresh, flip_to_stale, refloat_level, dhh_refused (card DHH)
+///    and mark_kept (card SMK: a single-satellite mark without a product step).
 ///  - pre-fit innovations (m): `innov_code_m,innov_phase_m`
 ///  - post-fit residuals (m): `res_code_m,res_phase_m`
 ///  - consumer state: `amb_m,amb_var` (ambiguity state `<sat>_<sig>`),

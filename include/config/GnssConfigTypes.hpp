@@ -295,6 +295,24 @@ namespace GnssProcessor {
          */
         bool          datum_change_keep_holds{ false };
         /**
+         * @brief The between-satellite differenced user keeps a satellite's ambiguities at a
+         *        single-satellite mark whose products did not step
+         *        (@c network.closed_loop.mark_keep_unstepped, default false, byte-identical;
+         *        card SMK).
+         *
+         * @c deriveClosedLoopConsumerConfig copies it into the consumer engine
+         * (@c GnssConfig::ssrMarkKeepUnstepped).  The reaction is
+         * @c RealTimeEngine::keepUnsteppedMarks_ (RealTimeEngineSsrBreaks.cpp), ahead of the
+         * phase-bias reset: a satellite whose phase counter stepped, when fewer than half of
+         * the epoch's satellites did, is kept when its integer flags were set at both epochs and
+         * the drift-corrected step of its applied clock plus phase bias lies within 0.05 cycle
+         * of the median of the unmarked satellites (at least 4 per constellation and signal);
+         * a kept satellite's counter steps are consumed, a refused one is reset as before.  The
+         * hold release rule's releases in the next 20 epochs are counted.  An undifferenced user,
+         * or one with the phase-bias carry or step translation armed, logs that it is inert.
+         */
+        bool          mark_keep_unstepped{ false };
+        /**
          * @brief The consumer answers a declared code-level step by raising its
          *        variance along the stepped satellite's phase-blind ionosphere-ambiguity
          *        direction (@c network.closed_loop.level_step_inflate, default false ⇒
@@ -2214,6 +2232,11 @@ namespace GnssProcessor {
         /// sign_physical events; run-end counters.  Runs without network.ring_fix.window_monitor (whose forms stay
         /// off).  False (default): off, byte-identical.
         bool sign_release{ false };
+        /// @c network.ring_fix.postfit_monitor (card PSF): the held-link post-fit monitor in place of the fixed 30 mm
+        /// for 4 epochs: the 5-minute level of the held link's ionosphere-free post-fit residual over the other held
+        /// links' scale in its elevation band, against the empirical (1 - 1e-4) quantile of the held links (the
+        /// normal-theory quantile until that pool is full).  Default false (the fixed monitor, byte-identical).
+        bool postfit_monitor{ false };
         /// @c network.ring_fix.sign_release_min_frac: the least decision fraction (|n_if - n1| of the gate at the
         /// decision) on which the sign release acts (default 0.10; 0 acts on every hold); in [0, 0.5].  Read only with
         /// sign_release.

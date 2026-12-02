@@ -826,6 +826,14 @@ namespace GnssProcessor {
               "a pure clock-pivot handover steps only the clock channel of its constellation "
               "(simulator 04:42:30: 31 satellites clock only, 0 wrong, the built-in user keeps "
               "5 held pairs; hours 5 and 6 at 0.030 and 0.025 m against 0.142 and 0.041 m)" },
+            // (armed 2026-12-01 in the GPS-only lineage under the standing arm rule; the GPS + Galileo reference
+            // files at their resumption) The differenced user keeps a satellite at a single-satellite mark whose
+            // products did not step.
+            { nc.closed_loop.enable && network_emit_clock_disc_ && !nc.closed_loop.consumer_undifferenced,
+              nc.closed_loop.mark_keep_unstepped,
+              Tier::ON, false, "network.closed_loop.mark_keep_unstepped",
+              "the differenced user keeps a satellite at a single-satellite mark whose products did not "
+              "step (k from a stated false-refusal probability and the group size)" },
             { nc.closed_loop.enable && network_emit_clock_disc_ && !nc.closed_loop.consumer_undifferenced,
               nc.closed_loop.datum_change_keep_holds,
               Tier::ON, false, "network.closed_loop.datum_change_keep_holds",
@@ -857,6 +865,13 @@ namespace GnssProcessor {
               "a held link whose narrow-lane post-fit sign departs from its band's other links is released, on "
               "every hold (2026 days 143 to 147: contradicted minutes 266 against 661, the 85 starts 3.14 against "
               "3.32 cm; simulator 0 wrong)" },
+            // (armed 2026-12-01 in the GPS-only lineage as an identical-output speed-up) The parsed-product disk
+            // cache.  Regime: the GPS-only lineage.
+            { gps_only,
+              enable_product_parse_cache_,
+              Tier::SCOPED, false, "files.enable_product_parse_cache",
+              "parsed orbit, clock and antenna records read back from the day's cache, identical output "
+              "(2 h simulator and day 145, cold and warm against off)" },
             // (armed 2026-12-01 in the GPS-only lineage under the standing arm rule; the GPS + Galileo reference
             // files at their resumption) The MW and IF-TD slip detectors on every station with arcs that are not
             // gauge-pinned, the clock-datum station included.  Regime: the eq34 chain.

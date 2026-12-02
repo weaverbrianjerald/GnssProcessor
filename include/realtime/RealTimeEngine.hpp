@@ -51,6 +51,7 @@
 #include "realtime/CodeBiasGap.hpp"          // Consumer response to a code signal without its stream code bias
 #include "realtime/PbStepTranslateLedger.hpp"  // Every-step ambiguity translation ledger
 #include "realtime/DatumHold.hpp"              // The keep-holds check of a datum change (card DHH)
+#include "realtime/MarkKeep.hpp"               // The keep check of a single-satellite mark (card SMK)
 #include "realtime/PbHoldLedger.hpp"         // Held phase-bias generation ledger
 #include "realtime/EphemerisJumpLedger.hpp"  // Last-used broadcast record per satellite, range-jump test
 #include "realtime/ConsumerSatTrace.hpp"     // Per-satellite consumer readout row
@@ -647,6 +648,23 @@ public:
      * @return Const reference to the live counters.
      */
     const DatumHoldCounters& datumHoldCounters() const { return dhh_counters_; }
+
+    // --- Keep reaction to a single-satellite mark without a product step (card SMK) ---
+    /**
+     * @brief True iff the keep reaction to a single-satellite mark is armed on this engine's
+     *        config (@c network.closed_loop.mark_keep_unstepped, derived).
+     * @return True when armed; false when off.
+     */
+    bool markKeepArmed() const { return config_.ssrMarkKeepUnstepped(); }
+    /**
+     * @brief Run-end counters of the keep reaction.  All zero, and never printed, with the
+     *        key off.
+     * @return Const reference to the live counters.
+     */
+    const MarkKeepCounters& markKeepCounters() const { return smk_counters_; }
+    /// One INFO line with the keep-reaction counters; silent unless armed.
+    /// @param tag Label of the line ("end of run", "end of replay", "closed loop").
+    void logMarkKeepSummary(const char* tag) const;
     /// One INFO line with the keep-holds counters; silent unless armed.
     /// @param tag Label of the line ("end of run", "end of replay", "closed loop").
     void logDatumHoldSummary(const char* tag) const;
@@ -1242,6 +1260,18 @@ private:
     /// between-satellite differenced user acts; an undifferenced one logs once that it is
     /// inert.
     void reactToDatumChange_(RtEpochContext& ctx);
+    /// Keep reaction to a single-satellite mark without a product step (card SMK,
+    /// @c network.closed_loop.mark_keep_unstepped).  Runs after reactToDatumChange_ and before
+    /// resetOnPhaseBiasDisc.  A satellite whose phase counter stepped while fewer than half of
+    /// the epoch's satellites did is checked by @ref decideMarkKeep (settled integer flags, and
+    /// the drift-corrected step of clock plus phase bias against the median of the unmarked
+    /// satellites); a kept satellite's counter steps are consumed through
+    /// StateManager::noteSsrDiscontinuity, so the reset path does not see them, and a refused
+    /// one is left to the reset path.  The hold release rule's releases in the following
+    /// kMarkKeepWindowEpochs epochs are counted (re-coupling edge).  Its arming gate is its
+    /// first statement: off, it returns at once.  An undifferenced user, or one with the
+    /// phase-bias carry or step translation armed, logs once that it is inert.
+    void keepUnsteppedMarks_(RtEpochContext& ctx);
     /// Reaction to a held phase bias, which resetOnPhaseBiasDisc runs
     /// ahead of all three reactions above.  It keys on the data, not on a
     /// consumer knob: a consumer cannot know the producer armed
@@ -1480,6 +1510,8 @@ private:
     void initStateManagerAndApriori();  ///< StateManager + the coarse a-priori position seed.
     void initProcessingComponents();    ///< Models, filter, aiding, WLS, slip detectors + the "not wired into RT" warnings.
     void initAmbiguityResolver();       ///< MLAMBDA resolver setup.
+    /// The receiver class's error scales of the fixing-gate forms from the header's receiver type (silent unless a form is armed).
+    void applyReceiverClassScales(AmbiguityResolverConfig& ar_config) const;
     void initNetworkIonoFile_();        ///< Reads the network run's traces when network.closed_loop.iono_file is on (throws on a failed read).
     void seedInitialState();            ///< initializeState + the Earth-centred a-priori fallback.
     void initTraceLoggers();            ///< TraceLogger, the L10 SSR-consumer trace, slip traces.
@@ -1569,6 +1601,16 @@ private:
     std::map<std::string, int> dhh_hist_n_;           ///< "sat|signal" -> records in dhh_hist_ (0 to 2).
     int  dhh_window_left_{ 0 };                       ///< Epochs left in the re-validation window.
     bool dhh_inert_logged_{ false };                  ///< The undifferenced-user notice was logged.
+
+    // --- Keep reaction to a single-satellite mark (card SMK); touched only when armed ---
+    MarkKeepCounters smk_counters_{};                 ///< Run-end counters.
+    std::map<std::string, int>  smk_last_pb_ctr_;     ///< "sat|signal" -> last phase discontinuity counter seen.
+    std::map<std::string, bool> smk_last_flag_;       ///< "sat|signal" -> integer flag at the last epoch seen.
+    /// "sat|signal" -> the last two applied corrections (product time s, clock c0 + phase bias m), newest first.
+    std::map<std::string, std::array<std::pair<double, double>, 2>> smk_hist_;
+    std::map<std::string, int> smk_hist_n_;           ///< "sat|signal" -> records in smk_hist_ (0 to 2).
+    int  smk_window_left_{ 0 };                       ///< Epochs left in the re-validation window.
+    bool smk_inert_logged_{ false };                  ///< The inert notice was logged.
 
     // --- Per-satellite consumer readout (network.trace_consumer_sat) ---
     /// Armed by @ref setConsumerSatTrace.  Gates both the tail harvest and the

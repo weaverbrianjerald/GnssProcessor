@@ -35,6 +35,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <fmt/format.h>
 #include <fstream>
@@ -1272,6 +1273,60 @@ namespace GnssProcessor {
     // =================================================================
     //  Section: estimation
     // =================================================================
+    void GnssConfig::loadArFixingGateForms_(const nlohmann::json& json, LogManager& log_manager) {
+        auto log = log_manager.getLogger("gnss_config");
+        ar_no_ratio_upper_bound_ = jval<bool>(json, "estimation.ambiguity_resolution.no_ratio_upper_bound",
+                                              "ar_no_ratio_upper_bound", false);
+        ar_nl_pair_sigma_test_   = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_sigma_test",
+                                              "ar_nl_pair_sigma_test", false);
+        ar_wl_admit_sigma_test_  = jval<bool>(json, "estimation.ambiguity_resolution.wl_admit_sigma_test",
+                                              "ar_wl_admit_sigma_test", false);
+        ar_gate_alpha_           = jval<double>(json, "estimation.ambiguity_resolution.gate_alpha",
+                                                "ar_gate_alpha", 0.01);
+        if (!(ar_gate_alpha_ > 0.0 && ar_gate_alpha_ < 1.0)) {
+            log->warn("AR: gate_alpha = {} is outside (0, 1); the default 0.01 is kept", ar_gate_alpha_);
+            ar_gate_alpha_ = 0.01;
+        }
+
+        // A receiver-class table: class word to a finite positive scale; a malformed entry is
+        // dropped with a warning (that class is then tested on its formal sigma).
+        const auto read_table = [&](const char* path, const char* flat, std::map<std::string, double>& out) {
+            out.clear();
+            if (!detail::jhas(json, path, flat)) return;
+            const auto& obj = jsection(json, path, flat);
+            if (!obj.is_object()) {
+                log->warn("AR: {} is not an object of receiver class to scale; ignored", path);
+                return;
+            }
+            for (const auto& [cls, value] : obj.items()) {
+                const double v = value.is_number() ? value.get<double>() : 0.0;
+                if (v > 0.0 && std::isfinite(v)) out[cls] = v;
+                else log->warn("AR: {} entry {} = {} is not a positive number; dropped", path, cls, value.dump());
+            }
+        };
+        read_table("estimation.ambiguity_resolution.nl_sigma_scale_by_receiver_class",
+                   "ar_nl_sigma_scale_by_receiver_class", ar_nl_sigma_scale_by_receiver_class_);
+        read_table("estimation.ambiguity_resolution.wl_sigma_scale_by_receiver_class",
+                   "ar_wl_sigma_scale_by_receiver_class", ar_wl_sigma_scale_by_receiver_class_);
+
+        if (ar_no_ratio_upper_bound_) {
+            log->info("AR: no upper bound on the search ratio (no_ratio_upper_bound); a ratio above "
+                      "ratio_upper_bound = {:.1e} goes on to the success-rate and pair tests",
+                      ar_ratio_upper_bound_);
+        }
+        if (ar_nl_pair_sigma_test_) {
+            log->info("AR: the narrow-lane pair test is |frac| over its scaled formal sigma at a "
+                      "false-refusal rate of {} per call (nl_pair_sigma_test); the cap "
+                      "nl_max_per_pair_frac is not applied", ar_gate_alpha_);
+        }
+        if (ar_wl_admit_sigma_test_) {
+            log->info("AR: the wide-lane code admission is |d| over its scaled formal sigma at a "
+                      "false-refusal rate of {} per row, the neighbour excluded at the same reach "
+                      "(wl_admit_sigma_test); wl_max_frac is not applied to the code's verdict",
+                      ar_gate_alpha_);
+        }
+    }
+
     void GnssConfig::loadRxSatCodeBiasKeys_(const nlohmann::json& json, LogManager& log_manager) {
         auto log = log_manager.getLogger("gnss_config");
         estimate_rx_sat_code_bias_ = jval<bool>(json, "estimation.estimate_rx_sat_code_bias",
@@ -2126,6 +2181,7 @@ namespace GnssProcessor {
                       "satellites at fault for a receiver-satellite code-bias reset",
                       ar_wl_branch_persist_s_);
         }
+        loadArFixingGateForms_(json, log_manager);
         ar_extra_signals_ = jval<bool>(json, "estimation.ambiguity_resolution.extra_signals",
                                        "ar_extra_signals", false);
         if (ar_extra_signals_ && !ar_wl_from_float_) {
@@ -2986,6 +3042,14 @@ namespace GnssProcessor {
         // in loadFromJson's cross-section checks.
         // The summary line (logConfigurationSummary_) reports it as bias_file=.
         use_bias_file_ = jval<bool>(json, "files.use_bias_file", "use_bias_file", true);
+
+        // --- Parsed-product disk cache ----------------------------------
+        // False (the default): every run parses the SP3, CLK and ATX text.  True:
+        // ProductParser::loadProducts reads them from the binary cache of the
+        // products' day when a valid cache file holds them (ProductDiskCache),
+        // and writes the cache after a parse.  The output is identical either way.
+        enable_product_parse_cache_ = jval<bool>(json, "files.enable_product_parse_cache",
+                                                 "enable_product_parse_cache", false);
 
         // Ocean tidal loading BLQ
         {

@@ -731,6 +731,7 @@ int Application::runConsumerReplay() {
     consumer.logArFixQualitySummary("end of replay");   // resolver endings and held integers, silent without AR
     consumer.logReinflateSummary("end of replay");   // re-inflation summary
     consumer.logDatumHoldSummary("end of replay");   // keep-holds reaction (card DHH); silent unarmed
+    consumer.logMarkKeepSummary("end of replay");    // single-satellite mark keep (card SMK); silent unarmed
 
     // Hourly level bands, the summary this series supports (a single
     // Theil-Sen slope over it is invalid).
