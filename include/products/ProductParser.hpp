@@ -34,6 +34,14 @@ namespace GnssProcessor {
      *
      * The class stores parsed product data in member containers which can be
      * accessed through const accessors.
+     *
+     * **The readers' output and the parsed-product cache.** The records @c parseSp3, @c parseClk
+     * and @c parseAtx return are what @c ProductDiskCache keeps on disk
+     * (@c files.enable_product_parse_cache), and a cache file is checked against its source files,
+     * not against the reader that parsed them.  So any change to the records one of these readers
+     * returns for the same file raises @c ProductDiskCache::kFormatVersion in the same commit; a
+     * cache written by the earlier reader is then never read.  This is the one statement of the
+     * rule; the version constant refers here.
      */
     class ProductParser {
     public:

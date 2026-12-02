@@ -79,9 +79,13 @@ namespace GnssProcessor {
             Antennas = 3  ///< ATX antenna models (@ref AntennaData).
         };
 
-        /// Version of the file layout.  Raised whenever a cached record type or the layout
-        /// changes; a file of another version is never read.
-        static constexpr std::uint32_t kFormatVersion = 1;
+        /// Version of the file layout and of what it holds; a file of another version is never read.
+        /// Raised whenever a cached record type or the layout changes, and in the same commit as any
+        /// change to the records an SP3, clock or antenna reader returns for the same file (the rule
+        /// is stated once, in ProductParser's class comment).  History: 1 the first layout; 2 the SP3
+        /// reader keeps each file's first epoch; 3 the clock reader keeps the first record after the
+        /// header.
+        static constexpr std::uint32_t kFormatVersion = 3;
 
         /**
          * @brief What a cache file says about itself: the part the validity rule compares.

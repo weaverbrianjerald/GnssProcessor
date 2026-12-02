@@ -26,6 +26,7 @@
 #include <netcdf.h>
 #include <algorithm>
 #include <iomanip>
+#include <iterator>
 #include <optional>
 #include <regex>
 #include <set>            // item 0b: per-file receiver-station tally
@@ -211,15 +212,14 @@ namespace GnssProcessor {
                 size_t line_count = 0;
 
                 // --- SP3 header ---
-                while (std::getline(file, line) && in_header) {
+                // The loop stops at the epoch line that ends the header without reading past it
+                // (in_header is tested before the next line is read), so the data loop below
+                // starts with that epoch line and the file's first epoch is kept.
+                while (in_header && std::getline(file, line)) {
                     ++line_count;
                     if (line.empty()) continue;
 
-                    if (line[0] == '#') {
-                        if (line.size() >= 12 && (line[1] == 'c' || line[1] == 'd'))
-                            logger->debug("Parsing SP3 header at line {}: {} in {}", line_count, line, sp3_path.string());
-                    }
-                    else if (line.substr(0, 2) == "##") {
+                    if (line.compare(0, 2, "##") == 0) {
                         std::istringstream iss(line);
                         std::string hash;
                         double week, tow, interval;
@@ -234,6 +234,10 @@ namespace GnssProcessor {
                             epoch_interval = 300;
                             logger->info("Using default SP3 epoch interval: {} seconds for {}", epoch_interval, sp3_path.string());
                         }
+                    }
+                    else if (line[0] == '#') {
+                        if (line.size() >= 12 && (line[1] == 'c' || line[1] == 'd'))
+                            logger->debug("Parsing SP3 header at line {}: {} in {}", line_count, line, sp3_path.string());
                     }
                     else if (line.substr(0, 2) == "+ ") {
                         int num_sats = 0;
@@ -393,17 +397,22 @@ namespace GnssProcessor {
                                     data.position = Eigen::Vector3d(x * 1000.0, y * 1000.0, z * 1000.0);
                                 }
 
+                                // A record within 1 s of a node already stored for this satellite is a
+                                // duplicate (the first file read wins).  The nodes are ordered by time,
+                                // so only the two neighbours of this epoch can lie within 1 s: the first
+                                // node not before it and the last node before it.
                                 auto& sat_orbits = orbit_map[data.satellite];
-                                bool insert = true;
-                                for (const auto& [existing_time, existing_data] : sat_orbits) {
-                                    if (std::abs(TimeUtils::continuousGpsSeconds(epoch_time) - TimeUtils::continuousGpsSeconds(existing_time)) < MIN_TIME_DIFF) {
-                                        insert = false;
-                                        logger->warn("Duplicate epoch for {} at week {} TOW {:.3f} in {}, skipping",
-                                            data.satellite, epoch_time.week, epoch_time.tow, sp3_path.string());
-                                        break;
-                                    }
-                                }
-                                if (insert && data.position_valid) {
+                                const double t_cont = TimeUtils::continuousGpsSeconds(epoch_time);
+                                auto withinWindow = [&](std::map<GnssTime, OrbitData>::const_iterator node) {
+                                    return std::abs(t_cont - TimeUtils::continuousGpsSeconds(node->first)) < MIN_TIME_DIFF;
+                                };
+                                const auto next = sat_orbits.lower_bound(epoch_time);
+                                const bool duplicate = (next != sat_orbits.end() && withinWindow(next)) ||
+                                                       (next != sat_orbits.begin() && withinWindow(std::prev(next)));
+                                if (duplicate)
+                                    logger->warn("Duplicate epoch for {} at week {} TOW {:.3f} in {}, skipping",
+                                        data.satellite, epoch_time.week, epoch_time.tow, sp3_path.string());
+                                if (!duplicate && data.position_valid) {
                                     sat_orbits[epoch_time] = data;
                                     ++total_entries;
                                 }
@@ -486,13 +495,14 @@ namespace GnssProcessor {
 
                 std::string line;
                 size_t line_count = 0;
-                bool in_header = true;
                 double epoch_interval = 0.0;
 
-                while (std::getline(file, line) && in_header) {
+                // Header: every line up to END OF HEADER.  The loop stops on that line, so the
+                // first record after it is read by the data loop below.
+                while (std::getline(file, line)) {
                     ++line_count;
+                    if (line.find("END OF HEADER") != std::string::npos) break;
                     if (line.empty()) continue;
-                    if (line.find("END OF HEADER") != std::string::npos) { in_header = false; continue; }
                     if (line.find("INTERVAL") != std::string::npos) {
                         std::istringstream iss(line);
                         double interval_val;
