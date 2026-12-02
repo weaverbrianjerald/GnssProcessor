@@ -360,3 +360,90 @@ the managing session names (`agu3_rusdx` or `agu3_rsfcx` on the products `_rap_u
 settled error, time to 10 cm and hold share taken from that row, and the class scales set in each arm from section
 5.4's values (JAVAD 2.08 / 2.93, SEPT 1.39 / 1.34, TRIMBLE 2.05 / 1.73; LEICA without an entry, formal sigma).
 Order: G1 (v0, v1, v2 with `no_ratio_upper_bound` alone), then G2 (the two G2 keys together). No run before the turn.
+
+## 7. Plan: the user's overall test with a robust variance factor (2026-12-01, night; plan and replay, not built)
+
+**The hole (section 5.7).** An injected slip on a held satellite raises the epoch's residual level 2 to 3.5 times, no
+single row reaches the gate of 6, and the holds keep wrong integers (40 to 275 wrong held samples per run). The
+author's wish of the day: "I prefer a statistical (robust) method".
+
+**Design (DIA, Baarda / Teunissen, on the innovations of the update):**
+1. **Detection.** The local overall model test on the epoch's innovations v = y - H x^- (the predicted residuals, before
+   the update spreads a fault over every state), T = v^T Q_v^-1 v / (m s0^2), Q_v = R + H P^- H^T, m rows. The variance
+   factor s0^2 is robust and the filter's own: the median of T over the previous W epochs (W from the stated
+   level, about 20), so a mis-scaled R does not trip it every epoch and a single fault does not raise it. Under H0,
+   m T ~ chi^2(m); critical value chi^2_{1-alpha}(m) / m at a stated alpha per epoch (0.001), computed in the code.
+2. **Identification.** The w-test of each satellite's slip hypothesis: c_i the unit vector of satellite i's phase rows
+   (a two-signal slip is a two-dimensional hypothesis, tested as chi^2(2) at alpha_0, with alpha_0 tied to alpha by a
+   common power gamma = 0.8, Baarda's B-method). The largest statistic names the satellite.
+3. **Adaptation.** Reset the named satellite's ambiguities (both signals, its holds released) and repeat the update on
+   the same epoch; re-test; at most one pass per satellite, then the epoch's remaining fault is a reset of every
+   flagged row. Counters at both edges (standing invariant 7): epochs tripped, satellites named, repeats, epochs left
+   unresolved.
+4. **Smallest detectable slip.** MDB_i = sqrt(lambda_0) x sigma of satellite i's innovation, lambda_0 = (z_{alpha_0/2} +
+   z_gamma)^2 = 17.07 at alpha_0 0.001, gamma 0.8 (11.68 at 0.01). With the reference files' phase sigma (2 mm at the
+   zenith, the elevation weighting of the filter), a between-satellite row of a held satellite has an innovation sigma
+   of about 4 to 8 mm from 60 to 15 degrees: MDB about 17 to 33 mm, against 190 mm (one cycle of L1C) and 244 mm (one
+   cycle of L2W). Every one-cycle slip is detectable on the innovations, by a factor of 6 or more; the values are
+   computed from each row's own sigma in the code, not taken from this sentence.
+
+**Replay on the stage-1 slip arms** (`_user/dfg/overall_replay.py`). The logs hold only the post-fit form (the
+'Residual summary' line: RMS and max of the standardized post-fit residuals per epoch), so this replay tests the
+weaker form, the overall test on post-fit residuals with the same robust factor (median of the previous 20 epochs):
+
+| arm (slip at 04:30:00) | alpha 0.001: verdict 04:30:00, :30, 04:31:00, :30 | max\|w\| at 04:30:00 (gate 6) |
+|---|---|---|
+| G12 (pivot) (1,1) | detect, detect, detect, detect (T 4.9 to 5.8, crit 2.03) | 4.98 |
+| G12 (3,4) | detect x4 (T 3.2 to 4.3) | 3.54 |
+| G12 (4,5) | pass, detect, detect, detect (T 1.9, 3.9, 3.6, 4.8) | 2.27 |
+| G24 (1,1) | detect, pass, detect, detect (T 3.2, 2.0, 2.6, 2.1) | 3.70 |
+| G24 (3,4) | pass x4 (T 1.4, 0.9, 1.6, 1.5) | 2.10 |
+| G24 (4,5) | pass x4 (T 2.0, 0.9, 1.8, 1.4) | 2.39 |
+
+False alarms from 03:30 to 04:29:30 (the same stream in every arm): 4 of 120 epochs (3.3 %) at alpha 0.001 and 13 of
+120 (10.8 %) at 0.01. The post-fit form is therefore neither calibrated (the rows are correlated and the residuals
+standardized by their diagonal only) nor powerful on a non-pivot satellite (the update has absorbed the slip). Both
+are why the design tests the innovations with their full Q_v. What a build needs first, measure-only and identical
+when off: one line per epoch with m, T, its critical value and the robust factor, and per row the innovation and its
+sigma, so that the innovation form can be replayed on the same arms before the test acts.
+
+## 8. Gates 4 and 5, measure only (2026-12-01, night)
+
+**Where the class scales come from, and what a receiver outside the tables gets.** Each value in
+`nl_sigma_scale_by_receiver_class` and `wl_sigma_scale_by_receiver_class` is the ratio of a receiver class's empirical
+error to the filter's formal sigma, measured on the five 2026 days (143 to 147) from the recorded resolver calls of the
+85 fixing starts (section 5.4): for every new arc that later held an integer, the float's distance from that integer
+divided by its formal sigma, pooled per class (the first word of the RINEX receiver type), scale = median |e| / 0.6745.
+The 17 receivers fall in four classes: JAVAD (6 receivers: 2.08 narrow lane, 2.93 wide lane), SEPT (5: 1.39, 1.34),
+TRIMBLE (5: 2.05, 1.73), LEICA (1, SCRZ: no entry). The values are therefore fitted to past days, and to few
+receivers per class: they are the part of these forms that needs the author's eye, and why gates 4 and 5 are not sent
+for adoption. A receiver type whose first word is not in a table, or a stream that gives no receiver type, is tested
+on its formal sigma (scale 1); the engine writes one line at the start naming the receiver, its class and "no class
+entry: formal sigma". A value under 1 is used as 1, so a table can only widen a test, never narrow it below the
+filter's own model. A form that needs no table would take the scale from the user's own recent arcs instead (the
+running ratio of the residuals of its held arcs to their formal sigma); that is not built.
+
+**First field case for the plan of section 7 (added the same night).** WUH2, 2026 day 146, 05:14:30: the setting G09
+(18.5 degrees, lost at 05:15:00) carries a code jump of about 1 m on one epoch (C2W minus C1C moves 1.04 m in 30 s,
+C1W minus C1C goes from 0.05 to 0.58 m). Both the fixing and the never-fixing user move to 0.24 m for that epoch
+(card SMK section 8, u3). The overall test on the innovations must trip at 05:14:30 and the worst-row identification
+must name G09's code rows (a code-row hypothesis beside the phase-slip hypotheses), with the adaptation a
+down-weighting or exclusion of that row for the epoch, not an ambiguity reset. It stands beside the injected slips as
+a case the replay of the innovation form has to pass.
+
+## 9. G1 (gate 1, no ratio upper bound): short checks (2026-12-01, night)
+
+Engine `gates/exe/x64-Release/gnss_processor_dfg1201.exe` (sha256[:16] 3f1d7cd198633a7d), Release, from c7aa042 (this
+branch with card SMK's bound of e72da83 merged in; every key of both cards off unless named). Arms: the reference
+start's config with only `estimation.ambiguity_resolution.no_ratio_upper_bound` changed.
+
+- **v0, identical with the key off: met.** `dfg1_id_<ds>` against `agu3_rsfcx_<ds>`: RESULT IDENTICAL on 146 WUH2,
+  146 CHTI, 147 CIBG (`nom_td_gate.py --whole --no-arm-check`).
+- **v1, the simulator user, 0 wrong: met.** `_rap_usdul_s_x` with the key on, on the plain products and on card SMK's
+  three doctored streams (pm0, ps1, nm0; the SMK key off): 2,492, 2,448, 2,448 and 2,476 held samples checked against
+  the truth, 0 wrong; pair-free 0 wrong. The gate passed on 174 to 179 searches above the old bound per run.
+- **The 17 receivers of day 146, key on against `agu3_rsfcx_146_*`: met.** The gate acts at 14 (24 to 244 searches
+  above 1e4 passed on); settled changes from -0.03 to +0.01 cm, times to 10 and 5 cm and the hold share unchanged at
+  every receiver (the passed searches re-confirm integers already held, as section 5.2 found). The three starts where
+  it never acted (chti, dav1, utqi): every product and trace identical to the reference start; stdout differs only by
+  the key's two lines (the configuration notice and the run-end line).
