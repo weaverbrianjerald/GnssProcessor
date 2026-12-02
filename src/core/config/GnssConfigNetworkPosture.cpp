@@ -857,6 +857,13 @@ namespace GnssProcessor {
               "a held link whose narrow-lane post-fit sign departs from its band's other links is released, on "
               "every hold (2026 days 143 to 147: contradicted minutes 266 against 661, the 85 starts 3.14 against "
               "3.32 cm; simulator 0 wrong)" },
+            // (armed 2026-12-01 in the GPS-only lineage as an identical-output speed-up) The parsed-product disk
+            // cache.  Regime: the GPS-only lineage.
+            { gps_only,
+              enable_product_parse_cache_,
+              Tier::SCOPED, false, "files.enable_product_parse_cache",
+              "parsed orbit, clock and antenna records read back from the day's cache, identical output "
+              "(2 h simulator and day 145, cold and warm against off)" },
             // (armed 2026-12-01 in the GPS-only lineage under the standing arm rule; the GPS + Galileo reference
             // files at their resumption) The MW and IF-TD slip detectors on every station with arcs that are not
             // gauge-pinned, the clock-datum station included.  Regime: the eq34 chain.
