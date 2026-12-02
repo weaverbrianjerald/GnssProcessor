@@ -392,3 +392,44 @@ Release engine (`-Target gnss_processor`) `gnss_processor_int1201j.exe`, path `D
 - **Starts that move by more than 1 cm:** none. The largest change is WTZZ on day 145, +0.52 cm (3.62 to 4.13, the one start worse by more than 0.3 cm); the next is WUH2 on day 146, -0.07.
 
 **Verdict by the registered rule:** no wrong hold on the simulator and the starts not worse on any of the three. The key stays armed. **Reference of the night from here:** networks `_rap_sfc_n143..n147_6` and `_rap_usd_s_6`, starts `agu3_rdfgx` with `_rap_dfgul_s_x`.
+
+## 2026-12-01 (night): item E1's row, the held-link post-fit monitor in its statistical form (merged default off, not armed)
+
+**Order.** The managing session's item E1: merge default off, run the row from arm configs, report; no arming commit and no automatic rule, since the arming waits for the managing session's reading.
+
+**Build.** Merge of `qc/gf-burst-2026-12-01` through 67e2d4f (`7c83aa6`). It brings b1bff5c, 15a77b1 and a5b7144 (`network.ring_fix.postfit_monitor`, default off) and the shared routines `network/qc/CrossSectionTest` and `math/StudentT`; mechanical conflicts in generated files only. Engine `gnss_processor_int1201m.exe`, sha256 04889cee07a232880fb803c8d4dc5895f4dd1f8a9ba5f405799b0a5256c427a5.
+
+**Identity before the row** (engine m with every new key off against engine l, the GPS-only files as they run, 2 h, the simulator and day 145): RESULT IDENTICAL on both.
+
+**The row** (the key on in the arm configs only; networks `runs_gps/_rap_e1_{s,lad_s,n143..n147}_6`, starts `_rap_agu3_re1x_<doy>_<site>`; every run exit 0). It is read against the reference networks (`_rap_usd_s_6`, `_rap_usd_lad_s_6`, `_rap_sfc_n<doy>_6`) and card DFG's starts `agu3_rdfgx`. Grader `runs_gps/_tools_gsr/e1_grade.py`, output `out/e1_grade.txt`.
+- **Simulator.** 215,991 held link-epochs right, 0 wrong, 0 wrong decisions; one release by the gross fallback (`postfit_gross`).
+- **Ladder.** Its ring-fix trace is identical to the reference ladder's: 0 wrong held link-epochs by the slip-aware rule, 9 of 9 slips flagged at their epoch. The engine's audit line reads 1,184, the known artefact of the injected links.
+
+**Releases by kind, contradicted minutes and held share per day:**
+
+| Day | Reference: sign / fixed rule | E1: sign / single-epoch / level / gross | Contradicted min, reference / E1 | Held share h3-6, reference / E1 |
+|---|---|---|---|---|
+| 143 | 12 / 0 | 12 / 0 / 0 / 0 | 0 / 0 | 87.13 / 87.13 |
+| 144 | 8 / 2 | 8 / 0 / 0 / 0 | 34 / 34 | 87.89 / 87.90 |
+| 145 | 9 / 4 | 9 / 0 / 1 / 0 | 0 / 0 | 86.74 / 86.73 |
+| 146 | 9 / 0 | 9 / 0 / 0 / 0 | 0 / 0 | 87.61 / 87.61 |
+| 147 | 12 / 3 | 11 / 0 / 1 / 1 | 208 / 293 | 86.59 / 86.62 |
+
+**The reference's fixed-rule releases that E1 does not make (seven), all with 0 contradicted minutes on the link under E1:**
+- Day 144: CEBR00ESP G15 at 01:31 (21.1 deg; the link ends by a gap at 01:46) and GUAM00GUM G22 at 04:39 (16.8 deg; gap at 05:03).
+- Day 145: LMMF00MTQ G13 at 01:43 (21.5 deg; gap 02:15), KIT300UZB G24 at 03:36 (18.6 deg; gap 03:51), SGOC00LKA G22 at 04:01 (22.5 deg; sign release 04:16) and GUAM00GUM G09 at 05:31 (19.3 deg; gap 05:57).
+- Day 147: LMMF00MTQ G12 at 00:59 (31.8 deg; gap 02:05).
+- The other two fixed-rule releases of day 147 are made by E1 too: MAJU00MHL G01 by the gross fallback at 03:22, and MAJU00MHL G30 by the level tier at 03:52 (the fixed rule at 03:59).
+
+**Day 147's contradicted minutes (+85).**
+- E1's level tier releases MAJU00MHL G30 seven minutes before the fixed rule. G30 is then decided again at 04:10 on other integers (-38 / -78; the reference re-decides -39 / -79 at 04:48). The sign test contradicts that hold for 34 minutes and releases it at 04:44; G30 returns to -39 / -79 at 05:07.
+- MAJU00MHL G14 (13 / -10 from 05:06, the integers the reference decides at 05:05) counts 54 contradicted minutes under E1 and none in the reference.
+- MAJU00MHL G01 (176 minutes) is contradicted in both.
+
+**The 85 fixing starts:**
+- **Pooled.** Settled 3.195 against 3.290 cm; minutes to 10 cm 41.5 against 41.5 (84 in both); to 5 cm 63.25 against 64.5; epochs with a hold 43.9 against 43.1 % (after the first hour 65.8 against 64.6 %).
+- **By day.** Days 143 to 146 within 0.04 cm; day 147 3.19 against 3.43 cm.
+- **Per start.** Settled smaller at 22, larger at 20, equal at 43; minutes to 10 cm earlier at 1, later at 1.
+- **Starts that move by more than 1 cm, all on day 147:** BADG -2.46, WUH2 -1.39, POHN +1.56 (10.30 to 11.87) and UTQI +1.20 (4.72 to 5.92). CHTI +0.74 is also worse by more than 0.3 cm.
+
+**Not armed.** The arming waits for the managing session's reading. On these numbers, the fixed rule's releases that E1 does not make cost nothing on the five days. E1's own earlier level release of MAJU00MHL G30 on day 147 is followed by a wrong re-decision that the sign test catches in 34 minutes.
