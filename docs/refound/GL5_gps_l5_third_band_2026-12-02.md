@@ -524,3 +524,22 @@ So the stand-in key `estimation.receiver_code_bias_stand_in` (ledger row UNVALID
 5. The 5Q/5X statistic.
 
 The first run is on the managing session's word.
+
+## 2026-12-02: the window fix on the other lineages, and the earlier attribution corrected
+
+**Other lineages.** The fix touches only the stamp in `networkRingFixDecideChain`. That function runs only with the
+ring fix armed, so a lineage with the ring fix off is untouched. Where every chain family is a considered pair, every
+tree edge's signal is a band of a pair and stamps as before. Run: the GPS + Galileo simulator reference
+(`config/golden/golden_sim_refound.json`, pairs E:L1C/L5Q and G:L1C/L2W, 2 h) on engine `gl5b` (without the fix)
+and engine `gl5c` (with it): `products.txt` identical, 3,442,521 bytes (`_rap_gl5geb_s_2`, `_rap_gl5gec_s_2`).
+The two GPS-only beds are identical too (`_rap_gl5cw_*`). Integration runs the generator and the golden identity
+when it merges.
+
+**The earlier attribution, corrected.** The section "Why the float band loses held share after hour 2: band-5
+wide-lane flags refloat L1/L2" above stands for its event counts and is wrong in its conclusion:
+- Right: the common-band scope's events rise from 73 to 163 on the simulator. The 90 extra have only a band-5 MW
+  flag, are all false on the quiet fixture, and implicate L1C and L2W.
+- Wrong: they fall in the run's first five minutes and cost no hold. Removing them
+  (`processing.mw_frequency_mode` dual, `_rap_gl5m_s_6`) leaves the held link-epochs and shares unchanged to the last
+  digit.
+- The held-share loss was the event-window stamp, as the bisection section shows.
