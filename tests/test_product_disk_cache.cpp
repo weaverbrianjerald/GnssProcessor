@@ -20,6 +20,8 @@
  *     never read from the cache.
  *  6. A corrupt, truncated, empty or foreign file, and a file of an older format version with a
  *     valid checksum, are misses that leave the caller's records as they were.
+ *  6b. The reader fixes raised the format version to 3: a file of version 1 or 2, holding records
+ *     of the earlier SP3 and clock readers, is never read.
  *  7. ProductParser::loadProducts gives the same orbit, clock and antenna records with the key
  *     false, with the key true and the cache cold (it writes the three files), and warm (it reads
  *     them and writes nothing).
@@ -428,6 +430,35 @@ TEST(ProductDiskCache, CorruptTruncatedForeignAndOlderFilesAreMisses) {
     writeBytes(file, good);
     std::vector<ClockData> out;
     EXPECT_TRUE(cache.load({ src }, out));
+}
+
+// ---- 6b. Files of the readers before their fixes ----
+
+TEST(ProductDiskCache, AFileWrittenByTheReadersBeforeTheirFixesIsNotRead) {
+    // Version 2 came with the SP3 reader keeping each file's first epoch, version 3 with the clock
+    // reader keeping the first record after the header (ProductParser's class comment states the rule).
+    EXPECT_GE(ProductDiskCache::kFormatVersion, 3u);
+
+    const fs::path dir = gnss_test::tempDir();
+    const fs::path src = dir / "source.txt";
+    writeText(src, "source bytes");
+    LogManager log;
+    ProductDiskCache cache(dir / "cache", log);
+    ASSERT_TRUE(cache.store({ src }, sampleOrbits()));
+    const fs::path file = cache.fileFor(ProductDiskCache::Kind::Orbits, { src });
+    const std::string good = readBytes(file);
+
+    for (const std::uint32_t version : { 1u, 2u }) {
+        // The same file with an earlier version and a valid checksum (the version follows the magic).
+        std::string older = good.substr(0, good.size() - 8);
+        std::memcpy(older.data() + 8, &version, sizeof version);
+        const std::uint64_t sum = fnv1a(older);
+        older.append(reinterpret_cast<const char*>(&sum), sizeof sum);
+        writeBytes(file, older);
+        std::vector<OrbitData> out;
+        EXPECT_FALSE(cache.load({ src }, out)) << "version " << version;
+        EXPECT_TRUE(out.empty()) << "version " << version;
+    }
 }
 
 // ---- 7. ProductParser::loadProducts through the cache ----
