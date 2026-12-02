@@ -13,9 +13,10 @@
   detection). Sent to the integration session. Gates 4 and 5 (item G2), measure only, four follow-ups for the
   author: the pair form alone carries the gain on the adopted lineage (settled 3.29 to 2.34 cm, hold share 43.9 to
   66.9 %); both forms together break WUH2 day 146 (52.8 cm, wrong holds from a search at sigmas of a third of a
-  cycle); the in-run scale changes none of the bad decisions. Not sent.
+  cycle); the in-run scale changes none of the bad decisions. Not sent. The discrimination condition (the ring fix's log-odds
+  beside the fit), replayed: refuses WUH2 146's decision, not SCRZ 145, BAKE 147 or POHN 146; not built.
 - **dates in the text:** 2026-12-02 (short checks; moved here from card DFG; the managing session's ruling on the
-  simulator bar; gates 4 and 5, four follow-ups)
+  simulator bar; gates 4 and 5, four follow-ups; the discrimination replay)
 - **knobs / posture:** `estimation.innovation_identification` (ledger UNVALIDATED, default off); measure-only
   `estimation.log_innovation_test`.
 - **code:** branch `user/fixing-gates-2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/dfg`), commits
@@ -213,3 +214,62 @@ The decisions named above do not change: BAKE 147 03:58:00 is admitted by A and 
 scale there 3.97 against the table's 2.93. On these trajectories the in-run scales admit about as many pair tests as
 the table and more wide-lane rows, so the gain would likely hold without the table; the replay cannot follow a changed
 decision forward, and that is not shown by a run. The table is not what admits the bad decisions; the form is.
+
+## 2026-12-02: the pair form's second condition, discrimination (replay, no run; not built)
+
+**The condition.** The fit test asks whether the nearest integer is consistent with the float; it does not ask
+whether the float can tell the nearest integer from the next one. The second condition is the ring fix's reading
+(`ringFixCascadeGate`, `RingFix.cpp`): the log-odds of the nearest integer against the next one given the pair's
+fraction f and sigma s, (1 - 2 |f|) / (2 s^2), at or above a level L, on every pair of the call. At s = 0.3 cycle and
+f = 0.4 the odds are 3 to 1; at s = 0.13 they are about 370 to 1. The levels replayed: ln 1e6 (the ring fix's
+`kRingFixMinLogOdds`), ln 1e4 and ln(1e3 n) (a call-level failure rate of 1e-3 split over its n pairs), each on the
+formal sigma and on the class-scaled sigma of the fit.
+
+**Reasons for a level.** On these starts a wrong hold cost 10 to 50 cm for an hour or more (BAKE 147 on the old
+lineage, WUH2 146 with both forms: 52.8 cm settled); a missed fix cost a later fix, a few minutes and the 0.95 cm
+median the pair form gains in settled error. The formal narrow-lane sigma is optimistic by 1.4 to 2.1 (card DFG section
+5.4), which divides the log-odds by 2 to 4. The ring fix's level ln 1e6 on the formal sigma therefore still asks for
+odds of about 30 to 1 or more when the sigma is optimistic by a factor 2, and it decides the user side as the network
+side decides. The fit keeps its level, alpha 0.01 split over the call's pairs.
+
+**Replay** (`_user/dfg/g7_disc_replay.py`; every recorded pair test re-decided from its pairs; the fit reproduces the
+recorded decisions at 7,690 of 7,690 tests on `dfg6b`).
+
+| trajectory | level | sigma | calls admitted (fit and odds) of the fit's | the fit's extra admissions (cap refuses) kept | calls the cap admits that the odds refuse | starts with a refused call |
+|---|---|---|---|---|---|---|
+| `dfg6p` (pair form alone, int1201p), 7,482 tests | ln 1e6 | formal | 7,365 of 7,436 | 69 of 133 | 7 of 7,303 | 71 |
+| | ln 1e6 | class | 7,341 of 7,436 | 53 of 133 | 15 of 7,303 | 77 |
+| | ln 1e4 | formal | 7,375 of 7,436 | 77 of 133 | 5 of 7,303 | 61 |
+| | ln(1e3 n) | formal | 7,375 of 7,436 | 77 of 133 | 5 of 7,303 | 61 |
+| `dfg6b` (both forms), 7,690 tests | ln 1e6 | formal | 7,575 of 7,651 | 86 of 156 | 6 of 7,495 | 74 |
+| `dfg2_x` (old lineage), 600 tests | ln 1e6 | formal | 386 of 458 | 91 of 155 | 8 of 385 | 72 |
+
+| named decision | fit | smallest log-odds, formal / class-scaled | ln 1e6 (13.82) refuses? |
+|---|---|---|---|
+| WUH2 146 03:49:00 (`dfg6b`), worst G09-G06, \|f\| 0.477, s 0.266 | 1.22 against 3.090 | 0.33 / 0.08 | yes |
+| BAKE 147 03:58:00 (`dfg6b`; `dfg2_x` alike), worst G04-G31, \|f\| 0.177, s 0.103 | 1.23 against 3.090 | 30.4 / 15.7 | no |
+| POHN 146 05:30:00 (`dfg2_x`), worst G20-G06, \|f\| 0.339, s 0.079 | 3.09 against 3.090 | 25.9 / 13.4 | no on the formal sigma; yes, just, on the class-scaled |
+| SCRZ 145 05:33:30 (`dfg6p`), worst G10-G08, \|f\| 0.200, s 0.069 | 2.91 against 2.935 | 63.9 / 63.9 (no class entry) | no |
+| simulator 04:14:00 (`dfg6s_*_b`, the first hold, right by truth), \|f\| 0.436 | admits | 0.94 | yes |
+| simulator G12 (1,1) 05:31:00 (`dfg6s_g12_11_b`, after the slip), \|f\| 0.228 | admits | 46.7 | no |
+
+**Reading.** The discrimination refuses the decisions made at a large sigma (WUH2 146 at 03:49, and the simulator's
+first hold, which was right) and keeps about half of the fit's extra admissions. It does not refuse three of the four
+named wrong decisions: SCRZ 145, BAKE 147 and POHN 146 are floats displaced from their integer at a small sigma (0.07
+to 0.10 cycle), where the odds are e^15 to e^64. What marks them is outside a single epoch: SCRZ 145's fit refused seven
+epochs in a row while its float moved 0.06 cycle and admitted at the first epoch under the line (2.91 against 2.935); the
+reference fixed the same link one cycle away 90 s later. BAKE 147's call came in the epoch a hold was released, with all
+five fractions equal (0.176 to 0.179, one sign: the reference satellite's signature). POHN 146's fit had refused 05:20
+to 05:21:30 and admitted at 3.087 against 3.090. The simulator's post-slip admission at 05:31:00 (the likely source of
+the +49) is kept. In 71 of the 85 starts at least one recorded call is refused, so the replay cannot follow the
+trajectories far enough to predict the hold share; on the adopted lineage the one start with integers that differ from
+the control under the pair form alone (SCRZ 145, 146 link-epochs) is not changed by the condition.
+
+**Not built.** The rule given for a build (the replay refuses the named wrong decisions and keeps most of the gain) is
+not met: the discrimination refuses one of the four named decisions and keeps 52 % of the extra admissions at the ring
+fix's level. A condition that would see the other three looks at the float across epochs: its movement between
+consecutive calls against its sigma, or a wait after a release; not replayed.
+
+**The wide-lane form.** It showed no gain alone (follow-up 3) and is left out of any proposal. It would need the same
+two conditions as the pair form: the fit it has, and the discrimination of the nearest wide-lane integer against the
+next one; today it admits rows with fractions to 0.33 at a scale of 2.93.
