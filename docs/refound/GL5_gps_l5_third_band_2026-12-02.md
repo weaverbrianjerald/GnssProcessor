@@ -5,14 +5,14 @@
 - **id:** GL5
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** GPS L1/L2/L5, one channel per band, in the GPS-only network under the eq34 chain and the ring fix. Part 1 (code reading, no machine): each blocker of the earlier L5 cards checked against the chain posture; the inventory of what a third band needs (roster, satellite and receiver band-5 code biases, the satellite L5 phase bias, slip detectors, chain and ring-fix pairs, wire and built-in user); the simulator. Finding: the keys of a float third band exist, but without a bias file (the reference since card NBF) no receiver code-bias column is made, so the receiver band-5 delay is missing (the column is keyed on the bias file's clock-reference pair); also missing are a process-noise class for the Block IIF L5 phase, a time-varying IIF L5 phase in the simulator, and a second GPS pair under the chain. Part 2 ran the simulator's 2 h arms (identity identical; float arm 0 wrong against truth, held share up, built-in user worse) and stopped by the order's rule.
+- **summary:** GPS L1/L2/L5, one channel per band, in the GPS-only network under the eq34 chain and the ring fix. Part 1 (code reading): the earlier L5 blockers under the chain, the inventory of a third band, the simulator; the receiver band-5 delay was missing without a bias file. Repaired by the shared key `estimation.receiver_code_bias_stand_in` (one rule with the user side, card GL5U): the band-5 delays match the simulator's truth to 7 mm (median, 6 h), identical on dual. The float third band leaves every common held L1/L2 integer equal (exact frame test, both beds) and 0 wrong against truth, but holds fewer links after hour 2 (simulator 2 to 4.5 points, field day 146 11.5 points in hour 2): band-5 wide-lane flags refloat L1/L2 through the common-band scope. The built-in user's loss is the triple user's own (replays). The Block IIF prediction does not show; the 5Q/5X statistic has no power on a float band (null as wide as the field).
 - **dates in the text:** 2026-12-02
-- **knobs / posture:** none armed. The arm's keys, all existing and default off: `processing.frequency_mode` triple, the band-5 types in `processing.signal_priorities.GPS`, `network.estimate_rx_extra_band_code_delay`, `network.sat_gf_extra_band_free`, `network.phase_datum_eq34_family_pairs` ["G:L1C/L2W"].
-- **code:** branch `net/gps-l5-2026-12-02` from `int/2026-12-01` at 9b33eac, worktree `D:/GnssProcessorSupport/worktrees/gl5`; engine `gnss_processor_int1201u.exe` (sha256[:16] a07c5c4934ea3a51), the order's engine for this base.
+- **knobs / posture:** none armed. The arm's keys, all default off: `processing.frequency_mode` triple, the band-5 types in `processing.signal_priorities.GPS`, `network.estimate_rx_extra_band_code_delay`, `network.sat_gf_extra_band_free`, `network.phase_datum_eq34_family_pairs` ["G:L1C/L2W"], `estimation.receiver_code_bias_stand_in` (new, 0e1b163).
+- **code:** branch `net/gps-l5-2026-12-02` from `int/2026-12-01` at 9b33eac, worktree `D:/GnssProcessorSupport/worktrees/gl5`; engines `gnss_processor_int1201u.exe` (sha256[:16] a07c5c4934ea3a51, the base) and `gnss_processor_gl5a.exe` (358f9688a0cf1243, with the stand-in).
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_gl5*`; tools `D:/GnssProcessorSupport/gates/gl5/`.
 - **source:** the managing session's order of 2026-12-02 07:40 (the author: "Continue managing Opus in our rapid development style. Your choice is next, GPS L1/L2 with all channels, or GPS L1/L2/L5 single-channel"; the managing session chose L5 first). History: [L5P](../record/refound/L5P_l5_phase_posture_2026-09-21.md), [L5B](L5B_band5_receiver_delay_2026-10-10.md), [L5B6](L5B6_l5_six_hour_read_2026-11-10.md), [R1D](../record/refound/R1D_station_level_datum_2026-10-23.md), [ALD](../record/refound/ALD_anchor_level_datum_2026-10-23.md), [XBD](XBD_extra_band_datum_2026-11-19.md); coverage from card L5T (`D:/GnssProcessorSupport/gates/l5_three/out_a/`).
 
-**Outcome.** Five existing keys turn on a float third band, and the chain keeps the L1C/L2W pair family when `network.phase_datum_eq34_family_pairs` names it. One piece is missing: without a bias file no receiver code-bias column exists, so the receiver band-5 delay has no state. On the simulator at 2 h the float band leaves the L1/L2 integers right and raises the held share, while the built-in user is worse. Of the earlier blockers, only the anchor election is gone under the chain. The IIF L5 phase has no process-noise class and no simulator truth.
+**Outcome.** The float third band is complete in code once the receiver band-5 delay exists without a bias file (the shared stand-in key; delays within 7 mm of truth, identical on dual). It changes no common held L1/L2 integer and causes no wrong one, but band-5 wide-lane flags, all false on the quiet simulator, refloat L1/L2 links through the common-band scope, so fewer links are held after hour 2. That scope is the next network fix before L5 integers. The user's loss is the triple user's own. The IIF prediction does not show at 2 h.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -258,3 +258,130 @@ The receiver families state no common L5 alignment, so a quarter cycle between g
   bias with a receiver-group term, would need the receiver band-5 code delay to absorb the group term, and that column
   does not exist without a bias file (the missing piece above). So per signal is the only form that is sound today.
   With the receiver column repaired, the one-bias form becomes testable on its own one-key arm (`phase_family_codes`).
+
+## 2026-12-02: the receiver band-5 code delay without a bias file (the managing session's item of 08:10)
+
+**Rulings** (managing session, 2026-12-02 08:10):
+- The narrow form: when no product names the clock-reference pair, the primary bands stand for it only to decide
+  which bands lie outside the pair. So `GPS_IFB5` exists, and the pair's own DCB stays absent.
+- One owner for the concept, shared with the user side (card GL5U).
+- The event response of the stiff band-5 delay.
+- A note on the carry that acts on nothing.
+
+**The repair, one function for the network and the user.**
+- Agreed with the gps-user worker and written by it as `0e1b163` (branch `user/rx-code-bias-stand-in-2026-12-02`; 45
+  of 45 on its branch, including suite ReceiverBiasStandIn), merged here as `4ee5577`:
+  - `ReceiverBiasResolver::referenceBandDigits(System, const ClockRefMap&) const` returns the product's band digits,
+    or, with the key on, the constellation's entry of `estimation.ambiguity_resolution.primary_bands` (GPS "12").
+  - Its `from_product` flag gives the narrow rule inside `resolveReceiverBias`.
+  - One key, `estimation.receiver_code_bias_stand_in`, read with `estimation.estimate_ifb`, ledger row UNVALIDATED.
+    The built-in user's configuration is a copy of the producer's, so one key arms both; a replay arms the user only.
+- The network side, `37da0f1`: a snapshot fingerprint token (the key armed while the extra-band delay is effective),
+  a `gnss_config` line, and suite RxCodeBiasStandInNetwork (parsed on the network path; the derived consumer
+  inherits it). Debug: 151 of 152 related cases pass, 1 skipped (a data-dependent case).
+- `networkPinBandsFor` (`network/assembly/ExtraBandScope.cpp`) keeps reading the product's pin pair. It is the
+  product's pin bands for the wide-lane scope and the roster, a different question from the stand-in.
+- Seed: the band-5 column is born at 0 without a first-epoch seed (the seed needs a product pair). It is linear in
+  the station's local block, so the network needs none.
+
+**The wire.** The products' S record states the code pin pair to an outside user (`cbpin=G:C1C-C2W` in these runs).
+The stand-in pair equals it here: the primary bands 1 and 2, and C1C/C2W latched. A run whose primary bands differed
+from the pin pair would leave the stand-in unstated on the wire; that case does not arise in the GPS lineage, and is
+named here as missing.
+
+**The event response of the band-5 delay** (standing invariant 1; q 1e-9 m2/s).
+- The wired response is the harvest step test of the receiver code-bias carry (`RxCodeBiasCarry.cpp`, the harvest
+  of the in-block route). It compares this epoch's harvested absolute with the carried one at 10 sigma, the
+  variance including a 0.25 m2 guard, and erases the entry on a step (reset, not repair); the next harvest
+  re-seeds from a free solve. A family re-seed erases it too.
+- The guard puts its threshold at several metres, so a receiver-side band-5 code jump of decimetres to a metre is
+  not responded to: it stays in that station's band-5 code residuals, where the block Baarda census and RAIM can
+  flag rows but nothing re-seeds the column. **Missing** below about 5 m.
+- Triage with data: field-inert on day 146. Between stations (each epoch's median step removed), from hour 2:
+  - day 146: the largest 30 s step per station has a median of 8.0 mm and a maximum of 45.7 mm (STHL00GBR); 99 % of
+    all steps are under 5.3 mm;
+  - simulator: median 5.1 mm, maximum 8.4 mm.
+  - One day at 2 h is the evidence; a longer field read is owed before L5 integers.
+
+**The carry with nothing to carry (to record).** Since the bias file was dropped (card NBF), no receiver code-bias
+column exists on dual. So the armed `network.carry_rx_code_bias` acts on nothing: the control's prior-residual census
+reads "family 'rxcb' RAN over 240 epoch(s) and saw ZERO rows". The ledger to-do goes through integration.
+
+**Checks** (engine `gnss_processor_gl5a.exe`, sha256[:16] 358f9688a0cf1243, built from `4ee5577` plus the
+network pieces; priority 2; grades in `D:/GnssProcessorSupport/gates/gl5/`):
+- **Identity on dual with the key on:** `_rap_gl5k_s_2` against `_rap_gl5c_s_2` (engine u). `products.txt`
+  identical, 1,489,463 bytes.
+- **(i) Receiver band-5 delays against truth** (`rx5_truth.py`; the estimable quantity b5 - a - mu5 c with
+  a + c = b1, a + mu2 c = b2, after the common level). Truth spans 2.19 m over the stations.
+  - 2 h `_rap_gl5r_s_2`: median 14.0 mm, largest 52.3 mm.
+  - 6 h `_rap_gl5r_s_6`: median 7.1 mm, largest 44.1 mm.
+- **(ii) Built-in user, hour 2:** 0.749 m against the control's 0.145 m. **Not repaired.** Replays from
+  `_rap_pbul_s_x`'s arm (start at the products' start, 2 h; SZZ000SIM, 3D error and float sigma at 1.5 to 2 h)
+  locate the loss in the triple-frequency user, not in the network's products:
+
+  | Replay | 3D error | Float sigma |
+  |---|---|---|
+  | Dual user on the control's products (`_rap_gl5xc_s_2`) | 0.143 m | 0.165 m |
+  | Dual user on the float network's products (`_rap_gl5xd_s_2`) | 0.128 m | 0.139 m |
+  | Triple user with the key on the same products (`_rap_gl5xt_s_2`) | 0.635 m | 1.08 m |
+
+  The triple user restarts L5Q at every epoch (its counter steps, L5Q being of no held family), with its L1/L2
+  restarts as in the control, yet its float sigma stays near 1.1 m. Sent to card GL5U.
+- **(iii) Truth audit and held share,** 2 h: 45,953 right, 0 wrong; held share in hour 2 82.94 against 80.20 %.
+
+**The integers, exactly.** `int_frame_check.py` tests every common held L1C/L2W link-epoch for d = a_sat + b_sta on
+each connected component of each epoch:
+- 2 h simulator: 0 of 41,671 differ.
+- 6 h simulator: 0 of 200,446 differ.
+- Field day 146: 0 of 28,927 differ.
+
+The "70 of 41,672" of the section above, from a median-based frame removal, was an artifact of that removal on small
+groups; the exact test replaces it.
+
+**Simulator 6 h** (`_rap_gl5r_s_6` against `_rap_gl5c_s_6`, same engine):
+
+| | Control | Float third band, key on |
+|---|---|---|
+| Truth audit: held link-epochs right / WRONG | 216,000 / 0 | 213,018 / 0 |
+| Held share by hour (%) | 15.29, 80.72, 90.61, 91.54, 90.68, 89.66 | 18.30, 83.26, 88.49, 88.91, 87.82, 85.20 |
+| Built-in user 3D median by hour (m) | 0.882, 0.145, 0.127, 0.029, 0.029, 0.024 | 0.970, 0.749, 0.860, 0.729, 0.602, 0.802 |
+| Wall time / peak working set | 304 s / 1.542 GB | 533 s / 1.636 GB |
+
+**Field day 146, 2 h** (`_rap_gl5r_n146_2` against `_rap_gl5c_n146_2`):
+- Held share hour 1 / hour 2: 10.92 / 67.97 % against 12.10 / 79.43 %.
+- Held link-epochs: 28,927 in both (equal up to a frame), 8,416 in the control only, 3,282 in the arm only.
+- Built-in user WTZZ00DEU hour 2: 1.031 against 0.816 m.
+- 92.4 against 66.5 s; peak working set 1.621 against 1.526 GB.
+
+**Why the float band loses held share after hour 2: band-5 wide-lane flags refloat L1/L2.**
+- The common-band scope's events rise from 73 to 163 on the 6 h simulator. The arm has the control's 73 events with
+  an L1C/L2W flag plus 90 whose only flag is on a pair with L5Q (for example `mw(L2W+L5Q)flag` with the L1C/L2W
+  detectors silent or immature). Each of the 90 implicates L1C, L2W and L5Q, so the L1/L2 links are refloated on a
+  band-5 flag.
+- The quiet fixture has no slips at all (`truth_slips.csv` empty), so every one of these flags is false.
+- On day 146: 65 events with only an L5-pair flag and 62 with no flag, all implicating L1C.
+- The chain's own L1/L2 events (rehosts 414 against 412, cut releases 36 against 41 per signal) do not move.
+- This is the collateral refloat card L5B section 14 recorded, now measured under the chain. The mechanism is in the
+  common-band scope (`network/slip/`, the scope's implicated set), not in the third band's states.
+
+**The Block IIF prediction (the managing session, 12-02 08:30)** does not show on day 146 at 2 h
+(`block_grade.py`, `block_n146_2.txt`):
+- L5 phase post-fit residual RMS: IIF 1.6 mm, IIIA 1.3 mm. The 10-minute means of G08, G03, G27 and G10 drift by at
+  most 3 mm over the two hours.
+- Satellite clock, arm minus control, datum-free RMS: IIF 25.6, IIIA 18.0, the satellites without L5 29.4 mm.
+- Held L1/L2 share, control / arm: IIF 49.84 / 40.48, IIIA 40.57 / 32.42, without L5 39.90 / 38.91 %.
+
+Both L5 blocks lose holding alike, as the refloat above predicts, and the satellites without L5 do not. IIF does not
+stand apart, so the conditional item (a process-noise class for the IIF L5 phase bias) is not started.
+
+**The 5Q/5X statistic and its null** (`stat5qx.py`, hours 1 to 2):
+- Field day 146 (`_rap_gl5r_n146_2`): 21 satellites carry both. |offset| median 0.144 cycle, largest 0.463 (G10);
+  |z| median 2.90, largest 8.75.
+- Null (`_rap_gl5q_s_2`: the 2 h simulator float arm with 30 of its 60 stations relabelled 5X, so one true bias in
+  both groups): 31 satellites. |offset| median 0.120 cycle, largest 0.316; |z| median 2.79, largest 16.6.
+
+The null is as wide as the field, and the 10-minute block sigma understates the spread (|z| up to 16.6 under the
+null). On a float band each group's L5 bias rides on float ambiguities, so the test has no power, and no level can
+be read from it. Five field satellites exceed the null's largest offset (G10, G26, G23, G20, G24); that is a hint,
+not a test. The registered test needs integer L5 in each group (the cascade). Until then the wire carries L5Q and
+L5X apart, as the default form does.
