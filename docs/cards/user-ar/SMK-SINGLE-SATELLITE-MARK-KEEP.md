@@ -353,3 +353,47 @@ before the merge, 5,251 cases); the full suite only on the managing session's wo
 
 Engine for the plan: `D:/GnssProcessorSupport/gates/exe/x64-Release/gnss_processor_smk1201c.exe` (sha256[:16]
 65ac8782005452af), Release, target gnss_processor, built 2026-12-01 18:08 from e322f42 (one ticket, priority 5).
+
+## 7. The bound from a stated probability (2026-12-01, evening; the managing session's order on the author's ruling)
+
+The author's ruling of the day on the jump trigger applies here: "we don't get to learn from previous historical days".
+Six robust sigmas was the smallest whole number that met 0.5 % on the five days and the simulator, so a number learned
+from those days. It is replaced by a multiplier the code computes at each test from two things only: a stated
+false-refusal probability, alpha = 0.005 per marked satellite whose products did not step (`kMarkKeepFalseRefusal`),
+and the number n of unmarked steps the robust scale is taken from.
+
+**The formula** (`markKeepMultiplier`). Under a normal law for the steps, the statistic (x - median) / s, with the
+median and s = 1.4826 MAD taken from n steps and x one more, is close to Student's t: the robust scale has the
+asymptotic variance 1.3604 sigma^2 / n, the variance of a chi-square scale with nu = n / (2 x 1.3604) = n / 2.72
+degrees of freedom, and the median adds pi / (2 n) to the variance of x's departure from it. The probability is per
+satellite and is split over the signals the satellite is tested on (Bonferroni, valid whatever their correlation):
+
+    k = t_{alpha / (2 m)}(nu) * sqrt(1 + pi / (2 n)),   nu = n / 2.72,   m the satellite's tested signals.
+
+Student's quantile is computed in the code (incomplete beta function, bisection), checked against the table
+(2.5706, 3.1693, 12.7062 for p 0.025 / nu 5, 0.005 / 10, 0.025 / 1). The multiplier at alpha 0.005, two signals:
+
+| n | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| k | 56.8 | 28.2 | 18.1 | 13.3 | 10.7 | 9.0 | 7.9 | 7.2 | 6.6 | 6.1 | 5.8 |
+
+A normal-law simulation (200,000 draws per n, independent signals) gives false refusals of 0.14 to 0.45 % per
+satellite at these k; one signal alone, 0.21 to 0.57 %.
+
+**The sample sizes that occur.** The reference group is the user's own unmarked satellites of the constellation and
+signal at the epoch. On the 85 E26 starts (the reference starts' observed satellites applied to the products of
+`_rap_sfc_n143..n147_6`, each unmarked settled satellite tested against the others, as a marked one is): n from 4 to
+13, 6 to 7 % at 6, 13 to 17 % at 7, 24 to 26 % at 8, 25 to 27 % at 9, 16 to 17 % at 10, median 9, so k is about 9 at
+the median and 6.1 at the largest group. On the simulator user (`_rap_e26u_s_x`'s satellites on `_rap_usd_s_6`): n 6 to
+8, median 7 (k 13.3). So the computed multiplier lies above six on nearly every test; the earlier results with six
+are not a check of it. (The six of section 5.2 was measured with every satellite of the product in the group, n near
+31, where the formula gives about 4.)
+
+**Its false-refusal rate on the data** (a check, not an input): per satellite 0.52, 0.40, 0.35, 0.39 and 0.39 % on days
+143 to 147, and 0.45 % on the simulator user, against the stated 0.5 %.
+
+**No power.** At small n the multiplier is large, and a bound of half a cycle or more cannot tell a whole-cycle step
+from none: such a satellite is refused and counted (`no_power`), as a group without a scale is (`no_scale`). Half a
+cycle is the spacing of the integers, the scale of the quantity tested, not a number taken from the days.
+`kMarkKeepMinSats` (4) stays as the smallest group whose MAD is a scale. The log lines give the multiplier and n of
+each bound.
