@@ -5,7 +5,7 @@
 - **id:** GFI
 - **topic:** slip
 - **status:** open
-- **summary:** Pre-registered 2026-12-01. The arc-scoped geometry-free jump trigger (`network.cycle_slip.gf_arc_jump`) stays at 30 s: with it off, the simulator's (+4, +5) slip is caught by nothing and MBAR00UGA's 16.35 m step of day 147 is missed (card GFB, bars f2 and f4). Under a disturbed ionosphere it fires on the ionosphere: 43 flags per 1,000 link-epochs at five high-latitude stations on day 146, hours 1 and 2, most of them false (card GFB). Stage 1, an offline design by replay with no engine build and no engine run: candidates that account for the ionospheric residual from the data (the link's own prediction, the station's disturbance level at the epoch, the shape of a step, the agreement of the geometry-free, wide-lane and ionosphere-free combinations), each with no fixed floor and no chosen multiplier, graded against the simulator's slip ladder, a semi-synthetic set of slips planted in recorded phases and the real cases. Stage 2 (the build behind one key, off by default) waits for the managing session's word. Stage 1 read 2026-12-01: the joint test D (geometry-free step in the station's disturbance scale, wide lane and IF-TD in their own scales, one bar from alpha 1e-3) cuts the burst's false trips from 10.5 to 1.9 per 1,000 and detects every planted pair at 0.97 or more where the link has an ionosphere-free sample; on the IF-TD reference satellite (12 % of links) a (1,1) slip is not separable from the ionosphere at 30 s (0.16 against the present trigger's 0.23); bar b3 not met by the letter.
+- **summary:** Pre-registered 2026-12-01. The arc-scoped geometry-free jump trigger (`network.cycle_slip.gf_arc_jump`) stays at 30 s: with it off, the simulator's (+4, +5) slip is caught by nothing and MBAR00UGA's 16.35 m step of day 147 is missed (card GFB, bars f2 and f4). Under a disturbed ionosphere it fires on the ionosphere: 43 flags per 1,000 link-epochs at five high-latitude stations on day 146, hours 1 and 2, most of them false (card GFB). Stage 1, an offline design by replay with no engine build and no engine run: candidates that account for the ionospheric residual from the data (the link's own prediction, the station's disturbance level at the epoch, the shape of a step, the agreement of the geometry-free, wide-lane and ionosphere-free combinations), each with no fixed floor and no chosen multiplier, graded against the simulator's slip ladder, a semi-synthetic set of slips planted in recorded phases and the real cases. Stage 2 (the build behind one key, off by default) waits for the managing session's word. Stage 1 read 2026-12-01: the joint test D (geometry-free step in the station's disturbance scale, wide lane and IF-TD in their own scales, one bar from alpha 1e-3) cuts the burst's false trips from 10.5 to 1.9 per 1,000 and detects every planted pair at 0.97 or more where the link has an ionosphere-free sample; on the IF-TD reference satellite (12 % of links) a (1,1) slip is not separable from the ionosphere at 30 s (0.16 against the present trigger's 0.23); bar b3 not met by the letter. Stage 2 (2026-12-01): built behind `network.cycle_slip.gf_arc_jump_joint_bar` (off); the old-base row stopped and void, the base moved by the clock-datum station's detector repair; the short checks for the turn on the new base registered (S1 to S5); the reference satellite stays a hole of its own.
 - **dates in the text:** 2026-12-01
 - **knobs / posture:** none changed. A key for the build is named only in stage 2.
 - **code:** none in stage 1. Card on branch `qc/gf-iono-2026-12-01` from the tip of `qc/gf-burst-2026-12-01` (`b2bf658`), worktree `D:/GnssProcessorSupport/worktrees/gf_iono`.
@@ -421,3 +421,90 @@ notes).
 **Baseline note for b5.** Since `agu3_re26c0lx` was run, the lineage has armed the sign release with no limit (card
 HLA3) and the eclipse model. Bar b5 is graded against `agu3_re26c0lx` as registered; the integration session measures
 the sum.
+
+## 2026-12-01 (evening): the old base set aside; the short-check plan for the turn on the new base, registered before any run
+
+**What happened to stage 2's runs.** By the managing session's order (the author's "one item at a time"), every GFI
+ticket was stopped. Old-base results (engine `gnss_processor_gfi1201.exe` at `d42590c`):
+- b1 identical;
+- b2 met: 9 of 9 at the same epoch, 0 wrong;
+- b3c met by replay;
+- the 6 h networks of days 143 to 147, the clean simulator and the 85 user starts ran.
+
+The row is void: the clock-datum station's detector repair (`network.cycle_slip.unpinned_station_detectors`, card PSF)
+moves the base, so it is not graded as an adoption row. The stopped `_6p` folders carry `INCOMPLETE.txt`.
+
+**The new base.**
+- Branch `qc/gf-iono-2026-12-01` at `c18721b`: the merge of `int/2026-12-01` at `a37480d` (the station-0 repair armed in
+  the GPS-only lineage, the Sun frame correction armed in the GPS-only field files with the Block IIF cut off, card
+  EPC's three identical-output changes).
+- Base files: the generated `config/golden/golden_sim_gps_refound.json` and `golden_field_gps_n14{3..7}_refound.json`
+  of that tree. If the Sun-direction row is not adopted, the field files follow the managing session's word.
+- New controls on disk: `_rap_usd_{s,lad_s,n143..n147}_6` (engine before the Sun correction and EPC). The Sun correction
+  is field only; EPC is identical output.
+- Engine for the turn: one Release build of `gnss_processor` at `c18721b` (queued at priority 5, one slot).
+
+**What the repair changes, read from the runs on disk** (`gates/gf_iono/s11_newbase_read.py`, `s11_out.txt`;
+`s12_b3c_newbase.py`, `s12_out.txt`):
+- **IF-TD rows at the datum station.**
+  - Old base: 0 at MBAR00UGA (day 147) and 0 at S30000SIM (ladder).
+  - New base: MBAR00UGA 6,674 on day 147, of them 719 reference rows; S30000SIM 6,894, of them 719 reference rows.
+  - The pooled per-pair median barely moves: the median standardized `|dd - med|` of non-reference links is 0.595
+    against 0.596 on day 147, and 0.591 against 0.591 on the simulator.
+- **Ladder** (`_rap_usd_lad_s_6` against `_rap_gfb_s6_inj_on`). IF-TD now flags the four S30000SIM slips at the slip
+  epoch: G24 (0,1) at 277200, G29 (2,2) at 279000, and G12 (2,0) at 280800 and 280830. The other five slip epochs are
+  unchanged. The present trigger flags all nine at the epoch on both bases.
+- **Day 147, MBAR00UGA G13 at 267660.** On the new base MW (`mw_wl_slip`), IF-TD and the present trigger all flag it at
+  the epoch. On the old base only the present trigger and the joint form did.
+- **Day 146 burst, the present trigger at the five high-latitude stations** (REYK00ISL, SYOG00ATA, CHUR00CAN,
+  CAS100ATA, SCTB00ATA): 444 flags in hours 1 and 2 and 194 in hours 3 to 6, against 444 and 192 on the old base. The
+  old-base joint form gave 61 and 27.
+- **Bar b3c by replay on the new controls.** Quiet hours: 1.133, 0.736, 1.533, 0.445 and 2.216 per 1,000. The burst
+  is 0.785 (6 of 7,642). The flag counts equal the registered ones; each population is 0.2 to 1.1 % larger. The
+  registered values stand.
+- **The joint form at the datum station.**
+  - Old-base engine, days 143 to 147: 94 joint flags at MBAR00UGA, every one without an ionosphere-free witness. That
+    is 7 % of the 1,318 joint flags, from 1 station of 55.
+  - Simulator: 2 of the clean simulator's 19 joint flags were at S30000SIM.
+  - Replay on the new controls at the bar 34.8 (MBAR00UGA, the same exclusions as b3c), on links with an IF sample:
+    0 flags in 25,576 link-epochs over the five days.
+  - On its reference link: 10 flags in 3,375 link-epochs (8 on day 143, 2 on day 146).
+
+**Old-base figures that change on the new base:**
+1. The four S30000SIM ladder slips gain the ionosphere-free term (old base: geometry-free and wide lane alone). The
+   flag epoch is expected unchanged; the statistic rises.
+2. MBAR00UGA G13's step of day 147 is no longer seen by the geometry-free tests alone. Bar b4's "the MBAR00UGA step
+   flagged" stays as a regression check but no longer separates the joint form from the base.
+3. The joint form's flags at the datum station: from 94 over the five days, expected to fall to the reference link's
+   share (the replay: 0 on links with a sample).
+4. The clean simulator's joint flags at S30000SIM: 2 on the old base, expected 0 on links with a sample.
+5. Held share, contradicted minutes and the users move with the base. They are graded only in a row, on the managing
+   session's word.
+
+**Old-base figures that do not change:**
+- b3c's five quiet values and the burst prediction;
+- the semi-synthetic detection set (ten stations, none a datum station; the scale moves by 0.001 standardized);
+- the operating curve at 0.3, 1 and 3 per 1,000;
+- the bar 34.8 (one parameter, measured on day 144).
+
+**The reference satellite is still a hole of its own.**
+- 12.0 to 12.1 % of IF-TD link-epochs on the new base are reference rows with no sample (old base 12.1 to 12.4 %).
+  The datum station now has one such link, like every other station.
+- The joint form's flags without a witness at the other 54 stations (old base 62 to 127 a day) are untouched by the
+  repair.
+- The limit of stage 1 stands: (1,1) detection 0.16 on reference links in the burst.
+- The candidate is Ds (the station-centred sample above). It is not built without the managing session's word.
+
+**Short checks for the turn** (tier 1: a gate, stop on failure; tier 2: a bar, graded and reported; tier 3: reported, no
+bar). Every arm is a copy of a base file with only the key and the run paths changed.
+
+| # | check | arm | tier | bar | control |
+|---|---|---|---|---|---|
+| S1 | identity, the key off | 2 h simulator (start 00:31:00) and 2 h day 145 | 1 | products and every trace byte-identical (b1) | the same two arms on the integration engine (`gnss_processor_int1201g.exe`, or the engine the integration session names at the tip); 2 runs, plus 2 if no control pair on that engine is on disk |
+| S2 | ladder, the key at 34.8 | `golden_sim_gps_refound` with card GFB's thirteen injected events, 6 h (the slips sit at hours 2 to 5.5) | 1 | each of the 9 slip epochs flagged by the joint form at the epoch the present trigger flags (b2); 0 wrong held link-epochs by the truth audit | `_rap_usd_lad_s_6` |
+| S3 | event window 1: day 146 burst | day 146, 2 h (hours 1 and 2 equal the 6 h run's) | 2 | the joint form's burst rate on links with an IF sample inside [0.445, 2.216] per 1,000 (b3c); replay fidelity flag by flag at the five stations (old base 9 of 9 on the burst population) | `_rap_usd_n146_6` hours 1 and 2 |
+| S4 | event window 2: day 147, MBAR00UGA G13 at 267660 | day 147, 2.5 h (02:21 lies at 2.35 h) | 2 | joint flag at 267660 with the ionosphere-free term present (`if=1` in the detail); joint flags at MBAR00UGA on links with a sample: 0 expected | `_rap_usd_n147_6` to 02:30 |
+| S5 | the joint form against the fixed-floor trigger | from S2 to S4 and the desk replay | 3 | none; reported: false trips per 1,000 (burst and quiet, with and without an IF sample; P at 10.53 in the stage 1 replay), detection on the semi-synthetic set (re-replayed on the new controls before S3), and the datum station's and the reference link's counts apart | the present trigger on the same arms |
+
+Cost on the machine: S1 two or four 2 h runs, S2 one 6 h simulator run, S3 one 2 h field run and S4 one 2.5 h field run,
+one slot each. The E26 row (five 6 h networks and 85 user starts) runs only on the managing session's word after S1 to S4.
