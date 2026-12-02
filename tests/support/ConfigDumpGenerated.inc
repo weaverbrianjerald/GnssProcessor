@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 585 public const getters without arguments; 1418 dump statements.
+// 591 public const getters without arguments; 1424 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1404,6 +1404,12 @@ add("getArNlIonoFreeRow", cfg.getArNlIonoFreeRow());
 add("getArWlFromFloat", cfg.getArWlFromFloat());
 add("getArWlBranchCheck", cfg.getArWlBranchCheck());
 add("getArWlBranchPersistS", cfg.getArWlBranchPersistS());
+add("getArNoRatioUpperBound", cfg.getArNoRatioUpperBound());
+add("getArNlPairSigmaTest", cfg.getArNlPairSigmaTest());
+add("getArWlAdmitSigmaTest", cfg.getArWlAdmitSigmaTest());
+add("getArGateAlpha", cfg.getArGateAlpha());
+add("getArNlSigmaScaleByReceiverClass", cfg.getArNlSigmaScaleByReceiverClass());
+add("getArWlSigmaScaleByReceiverClass", cfg.getArWlSigmaScaleByReceiverClass());
 add("getArExtraSignals", cfg.getArExtraSignals());
 add("getArPrimaryBands", cfg.getArPrimaryBands());
 add("getArNlSigmaFloorCyc", cfg.getArNlSigmaFloorCyc());

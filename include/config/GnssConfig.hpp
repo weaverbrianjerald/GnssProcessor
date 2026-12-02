@@ -10120,6 +10120,90 @@ namespace GnssProcessor {
         double getArWlBranchPersistS() const { return ar_wl_branch_persist_s_; }
 
         /**
+         * @brief No upper bound on the search ratio
+         *        (@c estimation.ambiguity_resolution.no_ratio_upper_bound).
+         *
+         * With the narrow-lane error floor the searched covariance has no eigenvalue below
+         * the floor's square, so a large ratio marks a well-separated best candidate (most
+         * often one that re-confirms integers already held), not a degenerate matrix.  On,
+         * a ratio above @ref getArRatioUpperBound refuses nothing and the call goes on to
+         * the success-rate and pair tests; each such search is counted at run end.  Off
+         * (default): byte-identical.
+         *
+         * @return true when the ratio has no upper bound; false (default).
+         */
+        bool getArNoRatioUpperBound() const { return ar_no_ratio_upper_bound_; }
+
+        /**
+         * @brief The narrow-lane pair test as a fraction over its sigma
+         *        (@c estimation.ambiguity_resolution.nl_pair_sigma_test).
+         *
+         * Replaces the pair-fraction cap (@ref getArNlMaxPerPairFrac): a call is refused
+         * when the largest |frac| / (scale * sigma) over its pairs exceeds the normal
+         * quantile for @ref getArGateAlpha per call, with sigma the formal sigma without the
+         * error floor and scale the receiver class's narrow-lane scale
+         * (@ref getArNlSigmaScaleByReceiverClass).  Off (default): byte-identical.
+         *
+         * @return true when the pair test is in force; false (default) for the fixed cap.
+         */
+        bool getArNlPairSigmaTest() const { return ar_nl_pair_sigma_test_; }
+
+        /**
+         * @brief The wide-lane code admission as a fraction over its sigma
+         *        (@c estimation.ambiguity_resolution.wl_admit_sigma_test).
+         *
+         * Replaces |d| + 3 sigma_w <= wl_max_frac: the code admits the nearest integer when
+         * it lies within z scaled sigmas and the neighbour at least z scaled sigmas away,
+         * z the normal quantile for @ref getArGateAlpha per row and the scale the receiver
+         * class's wide-lane scale (@ref getArWlSigmaScaleByReceiverClass).  Applies to the
+         * wide-lane decision (wl_branch_check) and to the plain float wide-lane test.  Off
+         * (default): byte-identical.
+         *
+         * @return true when the admission form is in force; false (default).
+         */
+        bool getArWlAdmitSigmaTest() const { return ar_wl_admit_sigma_test_; }
+
+        /**
+         * @brief False-refusal rate of the sigma forms
+         *        (@c estimation.ambiguity_resolution.gate_alpha).
+         *
+         * Per call for the pair test, per row for the wide-lane admission.  Read only with
+         * @ref getArNlPairSigmaTest or @ref getArWlAdmitSigmaTest.  A value outside (0, 1) is
+         * refused by the loader with a warning and the default is kept.
+         *
+         * @return The rate, in (0, 1); 0.01 by default.
+         */
+        double getArGateAlpha() const { return ar_gate_alpha_; }
+
+        /**
+         * @brief The narrow-lane error scale per receiver class
+         *        (@c estimation.ambiguity_resolution.nl_sigma_scale_by_receiver_class).
+         *
+         * Key: the class word, the first word of the receiver type ("JAVAD", "SEPT",
+         * "TRIMBLE", "LEICA"), compared in upper case.  Value: the class's ratio of
+         * empirical to formal narrow-lane error, used as max(value, 1).  A receiver without
+         * an entry is tested on its formal sigma.  Read only with @ref getArNlPairSigmaTest.
+         *
+         * @return The table; empty by default.
+         */
+        const std::map<std::string, double>& getArNlSigmaScaleByReceiverClass() const {
+            return ar_nl_sigma_scale_by_receiver_class_;
+        }
+
+        /**
+         * @brief The wide-lane error scale per receiver class
+         *        (@c estimation.ambiguity_resolution.wl_sigma_scale_by_receiver_class).
+         *
+         * As @ref getArNlSigmaScaleByReceiverClass, for the wide-lane float.  Read only with
+         * @ref getArWlAdmitSigmaTest.
+         *
+         * @return The table; empty by default.
+         */
+        const std::map<std::string, double>& getArWlSigmaScaleByReceiverClass() const {
+            return ar_wl_sigma_scale_by_receiver_class_;
+        }
+
+        /**
          * @brief Fix the extra signals of a satellite pair tracked on more than two
          *        signals (@c estimation.ambiguity_resolution.extra_signals).
          *
@@ -10306,6 +10390,10 @@ namespace GnssProcessor {
         /// loadEstimationSection_): parses them, and turns the family off with a warning on
         /// a run that cannot carry it (not uncombined, baseline, network producer).
         void loadRxSatCodeBiasKeys_(const nlohmann::json& json, LogManager& log_manager);
+        /// The fixing-gate forms of estimation.ambiguity_resolution (called by
+        /// loadEstimationSection_): no_ratio_upper_bound, nl_pair_sigma_test,
+        /// wl_admit_sigma_test, gate_alpha and the two receiver-class scale tables.
+        void loadArFixingGateForms_(const nlohmann::json& json, LogManager& log_manager);
         void loadFilterSection_(const nlohmann::json& json, LogManager& log_manager);
         void loadModelCorrectionsSection_(const nlohmann::json& json, LogManager& log_manager);
         void loadReceiverSection_(const nlohmann::json& json, LogManager& log_manager);
@@ -11074,6 +11162,12 @@ namespace GnssProcessor {
         bool   ar_nl_iono_free_row_{ false }; ///< WL-constrained N_1 search runs on the exact iono-free row instead of the narrowlane row. Default off (byte-identical); see AmbiguityResolverConfig::nl_iono_free_row for the 8.06× WL-sensitivity trade.
         bool   ar_wl_from_float_{ false };   ///< WL-constrained search takes its widelane integers from the float states, not the MW detector. Default off (byte-identical).
         double ar_wl_branch_persist_s_{ 120.0 }; ///< Seconds the iono-free phase must stay decisive for one wide-lane integer before wl_branch_check acts on it; 0 acts at once; >= 0.
+        bool   ar_no_ratio_upper_bound_{ false };  ///< No upper bound on the search ratio; false = byte-identical.
+        bool   ar_nl_pair_sigma_test_{ false };    ///< Narrow-lane pair test as |frac| over its scaled sigma; false = the fixed cap.
+        bool   ar_wl_admit_sigma_test_{ false };   ///< Wide-lane code admission as |d| over its scaled sigma; false = the fixed rule.
+        double ar_gate_alpha_{ 0.01 };             ///< False-refusal rate of the sigma forms (per call / per row), in (0, 1).
+        std::map<std::string, double> ar_nl_sigma_scale_by_receiver_class_; ///< Receiver class word to narrow-lane error scale.
+        std::map<std::string, double> ar_wl_sigma_scale_by_receiver_class_; ///< Receiver class word to wide-lane error scale.
         bool   ar_extra_signals_{ false };   ///< Fix the signals of a satellite pair beyond its two primary signals; false unless wl_from_float is on too. Default off (byte-identical).
         std::map<std::string, std::string> ar_primary_bands_{ defaultArPrimaryBands() }; ///< Per constellation, the two RINEX band digits of the primary signals; read only with extra_signals.
         bool   ar_wl_branch_check_{ false }; ///< The wide-lane integer is decided by the code and the iono-free phase; false unless wl_from_float and nl_iono_free_row are on too. Default off (byte-identical).

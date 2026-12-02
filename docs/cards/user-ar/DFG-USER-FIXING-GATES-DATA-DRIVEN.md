@@ -11,9 +11,12 @@
   starts and simulator runs with existing keys: the ratio bound refuses re-confirmations of the held set (97 %), not a
   degenerate covariance; the pair and wide-lane caps in their own class-scaled form admit hundreds of refusals that
   agree with the later integers; the ratio test of 5 guards something real; the quarter-cycle floor changes nothing on
-  injected slips (no row reaches the gate) and costs two starts when off. Stage 2 waits for the managing session's word.
+  injected slips (no row reaches the gate) and costs two starts when off; it stays (the managing session's ruling).
+  Stage 2 code written the same evening (section 6): gate 1 (item G1) and gates 4 and 5 (item G2), each behind its key,
+  default off; no run before the managing session's turn.
 - **dates in the text:** 2026-12-01
-- **knobs / posture:** none in stage 1. Stage 2 adds one key per gate, default off, ledger UNVALIDATED.
+- **knobs / posture:** `estimation.ambiguity_resolution.no_ratio_upper_bound`, `nl_pair_sigma_test`,
+  `wl_admit_sigma_test` (UNVALIDATED, default off), with `gate_alpha` and the two receiver-class scale tables (PARAM).
 - **code:** stage 1 reads `include/filter/AmbiguityResolver.hpp`, `src/core/filter/AmbiguityResolver*.cpp`,
   `src/core/filter/KalmanPostFitQc.cpp`, `src/core/filter/KalmanOutlierResponse.cpp` on branch
   `user/datum-handover-holds-2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/dhh`).
@@ -31,7 +34,9 @@ rate (gates 4 and 5). The class ratio (empirical over formal, per receiver class
 2.1 on the narrow lane and 1.3 to 2.9 on the wide lane, and is used as max(ratio, 1). Gate 3's form needs the resolver's
 decorrelated variances, which the logs do not hold. On the simulator no form and no gate turned off admits a wrong
 integer. The post-fit floor is not the user's slip problem: a (4, 5) slip on a held satellite leaves every row under the
-gate of 6 and the holds wrong; the epoch's residual RMS rises 2 to 3.5 times. Stage 2's code is not written.
+gate of 6 and the holds wrong; the epoch's residual RMS rises 2 to 3.5 times. Stage 2's code (section 6) carries gates 1,
+4 and 5 behind their keys; gate 5 adds the neighbour condition the fixed rule held by construction (replayed: 5,692
+refusals admitted, 0 differing), and no stage 2 bar has been run.
 
 ## 1. Place in the integer chain
 
@@ -316,3 +321,42 @@ the response's three softenings followed by a reset are what turned a 4 cm row i
 - **Not written:** stage 2's code. The managing session allowed it to be written now; it is left for the turn that
   follows the baseline row's re-run on the repaired network, when stage 2's first build adds the measure-only line gate
   3 needs.
+
+## 6. Stage 2 code (2026-12-01, evening; written, compile check queued, no run)
+
+The managing session's rulings on section 5: the quarter-cycle floor of the post-fit test stays (with it off 82 of the
+85 starts are identical and two worse), gate 3 waits for its log line of the decorrelated variances, gate 2 has no form
+of its own. The user items are adopted one at a time after card SMK: gate 1 (item G1), then gates 4 and 5 together
+(item G2). Branch `user/fixing-gates-2026-12-01` (from e322f42, card SMK on the new base), worktree
+`D:/GnssProcessorSupport/worktrees/dfg`.
+
+| item | gate | key (`estimation.ambiguity_resolution.`) | form in the code |
+|---|---|---|---|
+| G1 | 1, ratio upper bound 1e4 | `no_ratio_upper_bound` | a ratio above `ratio_upper_bound` refuses nothing in the full-set battery, in the check after the search and in the partial-subset gates; the call goes on to the success-rate and pair tests and is counted. The unheld search (off in the reference files) keeps its own degeneracy test |
+| G2 | 4, pair fraction 0.15 | `nl_pair_sigma_test` | refuse when max_k \|frac_k\| / (c s_k) > z, z the normal quantile for alpha / (2 n), s_k the formal sigma before the 0.04 floor (the diagonal of the searched matrix is kept before the floor is added), c the class's narrow-lane scale; the partial-subset path keeps the fixed cap (off in the reference files) |
+| G2 | 5, wide-lane admission 0.40 | `wl_admit_sigma_test` | the code admits W0 when \|d\| <= z c_w sigma_w and 1 - \|d\| >= z c_w sigma_w, z the normal quantile for alpha / 2; in the wide-lane decision (`decideWlBranch`, the reference files' path) and in the plain float test |
+| G2 | shared | `gate_alpha` (0.01), `nl_sigma_scale_by_receiver_class`, `wl_sigma_scale_by_receiver_class` (empty) | the class is the first word of the header's receiver type; the engine looks it up at the resolver's construction (`RealTimeEngine::applyReceiverClassScales`) and uses max(value, 1); a receiver without an entry is tested on its formal sigma and the line says so |
+
+**One change from the replayed form of gate 5.** The fixed rule excluded the neighbouring integer by construction
+(\|d\| + 3 sigma_w <= 0.40 puts W1 more than 0.6 + 3 sigma_w away); the replayed form of section 5.5 did not, and it is
+the source of the 5 differing rows there. The code adds the neighbour condition at the same reach. The replay with it
+(`_user/dfg/replay_nb.py`, the same calls): 5,692 of the 8,955 refused rows admitted, 3,093 without a later integer,
+2,599 agreeing with it, 0 differing (without it: 7,824 admitted, 5 differing); the simulator's 22 refused rows are
+admitted with or without it, all agreeing with the truth. The count of admitted rows the form would refuse (981 of
+97,925) was read without the neighbour condition and can only rise with it; it is read again from the run-end counters.
+
+Telemetry (standing invariant 4): one run-end line, `Fixing-gate forms`, written only when a key is armed: searches
+passed on above the old bound; pair-test calls, refusals, refusals the cap would have admitted, admissions the cap
+would have refused and pairs without a scale; wide-lane rows, admissions the fixed rule would have refused and
+refusals it would have admitted; the scales and alpha. A `PAIRSIGMA` debug line per tested call. Unit suite
+`FixingGateForms` (8 cases: the quantile against the table, the pair test in each fraction's own sigma, the threshold's
+growth with n, no scale counted and not tested, the neighbour condition, the class lookup, the wide-lane decision with
+the form off and on); `AmbiguityResolverSetupTest` covers the four copied fields. Six ledger rows (three UNVALIDATED
+keys, three PARAM). Not covered: the post-processing PPP path (`PppSetup`) builds its resolver without the class
+lookup, so an armed form there runs at scale 1.
+
+**Bars on the new base.** Section 4's bars stand, with the baseline of v2 re-pointed at the turn to the reference row
+the managing session names (`agu3_rusdx` or `agu3_rsfcx` on the products `_rap_usd_*_6` or `_rap_sfc_*_6`), its
+settled error, time to 10 cm and hold share taken from that row, and the class scales set in each arm from section
+5.4's values (JAVAD 2.08 / 2.93, SEPT 1.39 / 1.34, TRIMBLE 2.05 / 1.73; LEICA without an entry, formal sigma).
+Order: G1 (v0, v1, v2 with `no_ratio_upper_bound` alone), then G2 (the two G2 keys together). No run before the turn.

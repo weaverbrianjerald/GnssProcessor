@@ -109,6 +109,7 @@ add_library(gnss_core STATIC
     src/core/filter/ImuIntegrator.cpp
     src/core/filter/AmbiguityResolver.cpp
     src/core/filter/AmbiguityResolverSetup.cpp
+    src/core/filter/FixingGateForms.cpp
     src/core/filter/IlsCore.cpp
     src/core/filter/ResidualHistoryTracker.cpp
     src/core/measurement/MeasurementModel.cpp
@@ -796,6 +797,7 @@ add_executable(gnss_tests
     tests/test_nl_search_row.cpp
     tests/test_ar_float_widelane.cpp
     tests/test_ar_wl_branch.cpp
+    tests/test_fixing_gate_forms.cpp
     tests/test_ar_wl_branch_reasons.cpp
     tests/test_ar_wl_arc_success_rate.cpp
     tests/test_ar_extra_signals.cpp

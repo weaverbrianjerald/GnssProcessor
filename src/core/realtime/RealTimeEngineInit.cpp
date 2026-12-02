@@ -346,6 +346,30 @@ void RealTimeEngine::initNetworkIonoFile_() {
  * Relocated verbatim from the pre-cut RealTimeEngine::initialize
  * (frozen lines 307-331); see scripts/rt_seam_verify.py.
  */
+/**
+ * @brief The receiver class's error scales of the fixing-gate forms, looked up from the
+ *        receiver type of the observation header (estimation.ambiguity_resolution
+ *        nl_sigma_scale_by_receiver_class, wl_sigma_scale_by_receiver_class).
+ *
+ * Does nothing unless nl_pair_sigma_test or wl_admit_sigma_test is armed.  A receiver
+ * without an entry (or a stream without a receiver type) is tested on its formal sigma
+ * (scale 1), and the line says so.
+ */
+void RealTimeEngine::applyReceiverClassScales(AmbiguityResolverConfig& ar_config) const {
+    if (!ar_config.nl_pair_sigma_test && !ar_config.wl_admit_sigma_test) return;
+    const std::string type = rinex_parser_ ? rinex_parser_->getReceiverType() : std::string();
+    const double nl = receiverClassScale(config_.getArNlSigmaScaleByReceiverClass(), type);
+    const double wl = receiverClassScale(config_.getArWlSigmaScaleByReceiverClass(), type);
+    ar_config.nl_sigma_scale = nl > 0.0 ? nl : 1.0;
+    ar_config.wl_sigma_scale = wl > 0.0 ? wl : 1.0;
+    log_manager_.getLogger("rt_engine")->info(
+        "Real-time AR: fixing-gate forms for receiver '{}' (class '{}'): narrow-lane scale {:.2f}{}, "
+        "wide-lane scale {:.2f}{}, alpha {}",
+        type, receiverClassWord(type), ar_config.nl_sigma_scale,
+        nl > 0.0 ? "" : " (no class entry: formal sigma)", ar_config.wl_sigma_scale,
+        wl > 0.0 ? "" : " (no class entry: formal sigma)", ar_config.gate_alpha);
+}
+
 void RealTimeEngine::initAmbiguityResolver() {
     auto log = log_manager_.getLogger("rt_engine");
 
@@ -353,7 +377,8 @@ void RealTimeEngine::initAmbiguityResolver() {
     // as the post-processing path (Application::run).  The WL feed comes from the
     // MW slip detector; the real-time path needs no CycleSlipManager.
     if (config_.getArMode() > 0) {
-        const AmbiguityResolverConfig ar_config = makeAmbiguityResolverConfig(config_);
+        AmbiguityResolverConfig ar_config = makeAmbiguityResolverConfig(config_);
+        applyReceiverClassScales(ar_config);
         ambiguity_resolver_ = std::make_unique<AmbiguityResolver>(ar_config, log_manager_);
         log->info("Real-time AR enabled: mode={}, wl_only={}, ratio>={:.1f}, elev_mask={:.1f} deg",
                   ar_config.ar_mode, ar_config.wl_only ? "on" : "off",
