@@ -116,3 +116,9 @@ runs/                 Campaign run outputs.  ⚠️ RELOCATED OFF C: AGAIN on
                       pre-migration exe) went the same day, so
                       D:\GnssProcessor_archive\ no longer exists.
 ```
+
+## Build options (card BLD, 2026-12-02 and 2026-12-03)
+
+The default tree builds with the precompiled header of third-party and standard headers (`GNSS_PCH` on) and without unity batches (`GNSS_UNITY` off). `scripts/wt_build.ps1 -Unity` builds a separate tree, `build\<Config>-unity`, with `gnss_core` compiled in batches of 16 (the round engine since 2026-12-03); `-Plain` builds `build\<Config>-plain` with both off, the build that proves every source carries its own includes (once per merge round); `-TestFiles "tests/a.cpp;tests/b.cpp"` builds `gnss_tests_named` from those test files only. Measurements and the rules: card [BLD](../cards/perf/BLD-BUILD-TIME.md).
+
+- Before a `-Unity` build after adding or moving a `gnss_core` source, and at each merge round: `python scripts/unity_scan.py` (a static scan of the batches, seconds on an idle disk; exit 1 and the colliding names when two sources of one batch declare the same internal name; `--suggest` lists what to add to `GNSS_UNITY_EXCLUDE`).

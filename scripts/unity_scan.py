@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Static check of gnss_core's unity batches (GNSS_UNITY): which sources would collide in their batch.
+
+CMake joins gnss_core's sources, in their CMakeLists.txt order, into batches of GNSS_UNITY_BATCH_SIZE, leaving out the
+sources of GNSS_UNITY_EXCLUDE and those with a COMPILE_FLAGS property.  Two sources of one batch collide when both
+declare, in the same named namespace, a name with internal linkage: a function or variable in an unnamed namespace or
+declared static, a namespace-scope const or constexpr variable (internal in C++17), a type or alias in an unnamed
+namespace.  A source that includes windows.h (directly, or through curl/curl.h or winsock2.h) is reported too: its
+macros reach the sources after it.  The check reads the sources and CMakeLists.txt only, and takes seconds.
+
+    python scripts/unity_scan.py                 check the batches as CMakeLists.txt makes them; exit 1 on a collision
+    python scripts/unity_scan.py --suggest       also the sources to add to GNSS_UNITY_EXCLUDE until none is left
+    python scripts/unity_scan.py --root <worktree> [--batch N]
+
+Run it before queueing a -Unity build (scripts/wt_build.ps1 -Unity) after adding or moving a gnss_core source, and at
+each merge round.  It is a scan, not a compiler: it does not see a collision through a macro defined in a header, an
+overload that only becomes ambiguous through a `using namespace` leak (reported, not judged), or a source that relies on
+a batch neighbour for an include it does not have itself (the plain build's job: scripts/wt_build.ps1 -Plain).
+"""
+import argparse
+import os
+import re
+import sys
+
+KW = {'if', 'for', 'while', 'switch', 'return', 'sizeof', 'decltype', 'static_assert', 'alignof', 'catch', 'operator',
+      'template', 'typename', 'noexcept', 'requires'}
+LEAKY = re.compile(r'^\s*#\s*include\s*<(windows|winsock2|ws2tcpip|curl/curl)\.h>', re.M)
+
+
+def cmake_lists(root):
+    """gnss_core's sources in order, GNSS_UNITY_EXCLUDE, the COMPILE_FLAGS sources and the default batch size."""
+    text = open(os.path.join(root, 'CMakeLists.txt'), encoding='utf-8').read()
+    lines = text.split('\n')
+    start = next(i for i, l in enumerate(lines) if re.match(r'\s*add_library\(gnss_core\s+STATIC', l))
+    sources = []
+    for l in lines[start:]:
+        code = re.sub(r'#.*', '', l)
+        if l is lines[start]:
+            code = code.split('STATIC', 1)[1]
+        sources += [t for t in re.findall(r'"([^"]+)"|(\S+\.(?:cpp|c))', code) for t in t if t]
+        if re.search(r'\)\s*$', re.sub(r'"[^"]*"', '', code)):
+            break
+    sources = [s.strip('"') for s in sources if s.endswith(('.cpp', '.c'))]
+    block = text.split('# BEGIN unity exclusions')[1].split('# END unity exclusions')[0] if '# BEGIN unity exclusions' in text else ''
+    exclude = {l.strip() for l in block.split('\n') if l.strip() and not l.strip().startswith('#')}
+    flagged = set()
+    for m in re.finditer(r'set_source_files_properties\((.*?)PROPERTIES\s+COMPILE_FLAGS', text, re.S):
+        flagged |= {t for t in re.sub(r'#[^\n]*', '', m.group(1)).split() if t.endswith(('.cpp', '.c'))}
+    mb = re.search(r'set\(GNSS_UNITY_BATCH_SIZE\s+(\d+)', text)
+    return sources, exclude, flagged, int(mb.group(1)) if mb else 16
+
+
+def strip(text):
+    text = re.sub(r'//[^\n]*', '', text)
+    text = re.sub(r'/\*.*?\*/', '', text, flags=re.S)
+    text = re.sub(r'R"(\w*)\((.*?)\)\1"', '""', text, flags=re.S)
+    text = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', text)
+    return re.sub(r"'(?:\\.|[^'\\\n])'", "''", text)
+
+
+def declarations(path):
+    """(kind, name, named-namespace scope) of the names a source declares that its batch neighbours see."""
+    raw = open(path, encoding='utf-8', errors='replace').read()
+    macros = set(re.findall(r'^\s*#\s*define\s+(\w+)', raw, re.M)) - set(re.findall(r'^\s*#\s*undef\s+(\w+)', raw, re.M))
+    macros = {m for m in macros if not m.endswith(('_HPP', '_H', '_HPP_', '_H_'))}
+    text = re.sub(r'^\s*#[^\n]*(?:\\\n[^\n]*)*', '', strip(raw), flags=re.M)
+    found, stack, start = [], [], 0
+    for i, c in enumerate(text):
+        if c not in '{};':
+            continue
+        at_ns = all(s[0] in ('ns', 'anon') for s in stack)
+        anon = any(s[0] == 'anon' for s in stack)
+        scope = '::'.join(s[1] for s in stack if s[0] == 'ns')
+        piece = text[start:i].strip()
+        if c == '{':
+            mns = re.search(r'\bnamespace\s*([\w:]*)\s*$', piece)
+            if mns and at_ns:
+                stack.append(('ns', mns.group(1)) if mns.group(1) else ('anon',))
+            else:
+                if at_ns and piece:
+                    h = re.sub(r'^.*;', '', piece).strip()
+                    mt = re.match(r'(?:template\s*<.*>\s*)?(?:struct|class|union|enum(?:\s+class)?)\s+(\w+)', h, re.S)
+                    if mt and anon:
+                        found.append(('type', mt.group(1), scope))
+                    elif not mt and (h.endswith((')', 'const', 'noexcept', 'override')) or re.search(r'\)\s*->\s*[\w:<>, ]+$', h)):
+                        mf = re.search(r'([A-Za-z_]\w*)\s*\((?:[^()]|\([^()]*\))*\)\s*(?:const)?\s*(?:noexcept)?\s*(?:->.*)?$', h, re.S)
+                        if mf and mf.group(1) not in KW and '::' not in h[:mf.start(1)][-2:]:
+                            if anon or re.match(r'(?:template\s*<.*?>\s*)?(?:inline\s+)?static\b', h, re.S):
+                                found.append(('function', mf.group(1), scope))
+                    elif re.search(r'=\s*$', h) and (anon or re.search(r'\b(static|constexpr|const)\b', h)):
+                        mv = re.search(r'([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*=\s*$', h)
+                        if mv:
+                            found.append(('variable', mv.group(1), scope))
+                stack.append(('other',))
+        elif c == '}':
+            if stack:
+                stack.pop()
+        elif at_ns and piece:
+            mu = re.match(r'using\s+namespace\s+([\w:]+)$', piece)
+            ma = re.match(r'(?:template\s*<.*>\s*)?using\s+(\w+)\s*=', piece, re.S)
+            head = piece.split('=')[0]
+            if mu:
+                found.append(('using-namespace', mu.group(1), scope))
+            elif ma and anon:
+                found.append(('alias', ma.group(1), scope))
+            elif not piece.startswith(('using', 'typedef', 'extern', 'friend', 'template', 'namespace')):
+                internal = anon or re.match(r'(?:inline\s+)?static\b', piece) or (
+                    re.search(r'\b(constexpr|const)\b', head) and not re.search(r'\b(extern|inline)\b', piece))
+                if internal and '(' not in head:
+                    mv = re.search(r'([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*(?:\{.*)?$', head.strip())
+                    if mv and mv.group(1) not in KW:
+                        found.append(('variable', mv.group(1), scope))
+        start = i + 1
+    return found + [('macro', m, '') for m in sorted(macros)], bool(LEAKY.search(raw))
+
+
+def batches(sources, out, size):
+    pool = [s for s in sources if s not in out]
+    return [pool[k:k + size] for k in range(0, len(pool), size)]
+
+
+def collisions(batch_list, decl):
+    hits = []
+    for bi, b in enumerate(batch_list):
+        seen = {}
+        for s in b:
+            for kind, name, scope in decl[s][0]:
+                if kind == 'using-namespace':
+                    continue
+                key = ('#', name) if kind == 'macro' else (scope, name)
+                if key in seen and seen[key] != s:
+                    hits.append((bi, s, kind, (scope + '::' if scope else '') + name, seen[key]))
+                else:
+                    seen.setdefault(key, s)
+    return hits
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('--root', default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    ap.add_argument('--batch', type=int)
+    ap.add_argument('--suggest', action='store_true')
+    a = ap.parse_args()
+    sources, exclude, flagged, size = cmake_lists(a.root)
+    flagged &= set(sources)
+    size = a.batch or size
+    decl = {s: declarations(os.path.join(a.root, s)) for s in sources if s not in flagged}
+    out = exclude | flagged
+    blist = batches(sources, out, size)
+    hits = collisions(blist, decl)
+    leaky = [s for b in blist for s in b if decl[s][1]]
+    leaks = [(s, n) for b in blist for s in b for k, n, _ in decl[s][0] if k == 'using-namespace']
+    print(f'gnss_core: {len(sources)} sources, {len(exclude)} in GNSS_UNITY_EXCLUDE, {len(flagged)} with COMPILE_FLAGS, '
+          f'{len(blist)} batches of {size}')
+    for bi, s, kind, name, first in hits:
+        print(f'  COLLISION batch {bi}: {kind} {name} in {s} and {first}')
+    for s in leaky:
+        print(f'  WINDOWS HEADER in a batch: {s} (its macros reach the sources after it)')
+    if leaks:
+        print(f'  note: {len(leaks)} source(s) with a file-scope `using namespace` that reaches the sources after them in '
+              f'their batch (no collision by itself): ' + ', '.join(sorted({f"{os.path.basename(s)} ({n})" for s, n in leaks})))
+    if a.suggest and (hits or leaky):
+        extra = list(leaky)
+        while True:
+            h = collisions(batches(sources, out | set(extra), size), decl)
+            if not h:
+                break
+            extra.append(h[0][1])
+        print('add to GNSS_UNITY_EXCLUDE (the later source of each pair; the batches shift after each):')
+        for s in extra:
+            print(f'    {s}')
+    if not hits and not leaky:
+        print('  no collision')
+    return 1 if hits or leaky else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
