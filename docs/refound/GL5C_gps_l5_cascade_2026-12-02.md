@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_gl5c*` (cascade arms); tools `D:/GnssProcessorSupport/gates/gl5/`.
 - **source:** the managing session's word of 2026-12-02 12:08 for steps 1 to 5 of the plan in card [GL5](GL5_gps_l5_third_band_2026-12-02.md) (section "the cascade from log-only to deciding: the plan"), with three conditions: a card of its own, the pair unchanged, the window-fixed float arm on the same engine as every arm's control. The author's rulings: no fixed limits such as a 0.10 cycle fraction; the network uses only its own biases (2026-12-02). History: card NRF part 8 section 71, part 9 sections 76 to 79, parts 16 to 18; card XBD section 9.
 
-**Outcome.** The cascade holds GPS L5 integers for both groups with no wrong one on the simulator (181,779 held link-epochs at 6 h) and leaves the pair there unchanged. On field day 146 the pair loses 7 points in hour 2 once L5 is held, through the shared ionosphere, and 12 % of the decisions are inconsistent with any integer at their formal sigma, a test the odds gate lacks. The IIF class at the envelope q removes the IIF drift but costs holds everywhere. The field's L5Q and L5X biases differ by satellite: two biases on the wire.
+**Outcome.** The cascade holds GPS L5 integers for both groups with no wrong one on the simulator (210,801 held L5 link-epochs at 6 h). On field day 146 the third band delayed the narrow lane between the two held satellite groups by about 25 minutes. The cause is the band-5 datum: L5Q and L5X as two one-band families, each with its own root. As one family (`network.phase_families` "G:L5X>L5Q", default off, not armed) the delay is gone: the pair's hour 2 is level with two bands (81.0 against 79.8 %), and hours 3 to 6 stay 3 to 6 points below. The Block IIF L5 drift is real (up to 47 mm in 90 minutes) but is not the cause.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -397,3 +397,201 @@ term. Candidates, each a one-change arm against `gl5b0`:
 - the receiver band-5 phase bias's prior or process noise (it absorbs a station's band-5 phase alignment, quarter
   cycles included, except at a family's root);
 - the band-5 phase deweighted at its measured noise (scale about 1.3), as a control on the noise reading.
+
+## 2026-12-02 (evening): step 0, the band-5 phase delay read by satellite block
+
+**Corrections to the late entry** (the managing session, 19:05):
+- *The 6 h pair's differing integers.* The count of 238 link-epochs quoted from the managing session is withdrawn: that
+  tool's non-zero counts changed with Python's hash seed. The exact reading (`scripts/arm_reading.py`, integration's
+  tool) of `_rap_gl5ka_n146_6` against `_rap_gl5wd_n146_6`:
+  - 98 epochs with one open component each (hours 2, 4 and 5: 25, 8 and 65 epochs);
+  - all at GUAM00GUM (minutes 81.5 to 93.5 and 236 to 272).
+- *`gl5bp` against `gl5b0` on the field* also differ in 98 epochs of hour 2, again one open component each and again
+  all at GUAM00GUM (G03, G09, G06, minutes 60.5 to 116.5). This is carried as a fact; integration is reading GUAM
+  from disk.
+- *Two definitions of minute.* The late entry's table (`cross_frame.py`) counts minutes from 00:00, the run's first
+  epoch. `arm_reading.py --hour-origin ringfix` counts from the first ring-fix row, 00:03. Otherwise the two
+  definitions are the same.
+  - With the ring-fix origin, at minutes 50 / 65 / 85: `gl5bp` 0.07 / 0.13 / 0.14, `gl5b0` 0.39 / 0.26 / 0.12, the
+    two bands (`_rap_gl5c_n146_2`) 0.07 / 0.12 / 0.13.
+  - With the run origin: 0.08 / 0.17 / 0.25 against 0.40 / 0.30 / 0.13.
+  - From minute 60 the cross links are few (5 to 27 per epoch at minutes 65 to 85), so those bins carry little
+    weight.
+  - The ring-fix origin is used from here on.
+
+**Why step 0.** A phase row whose ambiguity is free carries only change over time. A band-5 phase row can therefore
+move the pair's level only in two ways:
+- through a band-5 term that changes in time while the model holds it stiff;
+- through the datum (families, roots).
+
+The simulator has the same structure and pays nothing, which points to a field-only term. The Block IIF satellites'
+L5 phase drifts against L1/L2 along the orbit (Montenbruck et al. 2012).
+
+**a. The simulator against the field.**
+- The simulator fixture carries L5Q only: 32 satellites with an L5Q phase bias, no L5X, and every station on L5Q.
+  It carries no Block IIF behaviour (no drift).
+- The field carries both groups: L5Q at 27 stations and L5X at 28, on the 21 satellites with L5.
+- The phase families are the same configuration on both beds (`phase_families` lists only Galileo; the eq34 pair is
+  G:L1C/L2W). The field therefore has two GPS band-5 one-band families, and the simulator has one.
+
+The datum branch (arm 1, one family) is not ruled out by (a). It is behind the rule below because of (c).
+
+**b. As armed** (`_rap_gl5b0_n146_2`, the table of parameters as armed, `gnss_config.log`):
+- Satellite phase bias, every signal: one random walk at `filter.process_noise.sat_phase_bias_q` 1e-12 m²/s, about
+  0.06 mm in an hour. It is stiff, with an initial sigma of 10 m.
+- Satellite band-5 phase bias: 144 L5Q and 149 L5X columns at 27 and 28 stations.
+- Receiver phase bias: one per (station, signal), 27 L5Q and 28 L5X. It is carried inside the station's block
+  (`phase_datum_eq34_rpb_in_block`) with the chain's receiver-bias process noise (`network.phase_datum_eq34_rpb_q_m2s`, default 3e-6 m²/s, about
+  0.1 m in an hour: loose),
+  with no prior floor (`phase_datum_eq34_rpb_prior_sigma_m` 0) and one datum receiver per family pinned.
+- The phase-bias class key `network.sat_phase_bias_q_classes` (`b5b32a1`, block label `c92b9a4`) is empty.
+
+**c. The raw combination by satellite** (`step0c_tcc.py`, `step0c_tcc_146.txt`).
+- Method:
+  - The quantity is D = a1 P1 + a2 P2 + a5 P5, free of geometry, clocks, troposphere and first-order ionosphere (card
+    L5T part B). It is in L5-equivalent mm (D / a5), so an error on the L5 phase alone reads as itself.
+  - It is computed from the raw phases of the 55 network stations with card L5T's step flags (hybrid, m = 4).
+  - Per link, the change from minute 30 to 120 is the sum of its 30 s steps, counted only when every step of the
+    window is tested and unflagged. The table gives the mean over stations, the scatter over stations and z (the mean
+    over its standard error).
+  - The column "rel" takes out each receiver's own band-5 drift: each link's change minus the median of the station's
+    other links.
+- What D contains:
+  - The phase wind-up common to the three carriers (-2.0 mm in D per cycle, 1.6 mm L5-equivalent) and the band
+    differences of the antenna phase centres are in it, not modelled.
+  - No satellite is in the Earth's shadow in the window.
+
+| Satellite | Block | Group | Mean (mm) | Scatter (mm) | z | rel mean (mm) | rel z |
+|---|---|---|---|---|---|---|---|
+| G08 | IIF | B | -47.4 | 5.3 | -21.9 | -46.0 | -8.3 |
+| G06 | IIF | A | -36.2 | 5.9 | -13.8 | -31.2 | -8.6 |
+| G27 | IIF | B | -33.6 | 5.3 | -12.8 | -23.0 | -13.7 |
+| G32 | IIF | B | -18.6 | 4.2 | -13.9 | -23.8 | -14.5 |
+| G10 | IIF | B | +15.9 | 4.9 | +9.2 | +15.2 | +7.1 |
+| G24 | IIF | A | +8.8 | 5.7 | +3.8 | +7.3 | |
+| G30 | IIF | A | -8.5 | 5.0 | -5.0 | -1.4 | -0.4 |
+| G09 | IIF | A | -2.9 | 3.2 | -2.2 | +15.0 | +4.2 |
+| G03 | IIF | A | +2.2 | 7.6 | +0.8 | +10.2 | |
+| G25 | IIF | B | -1.4 | 4.4 | -0.9 | -6.4 | -1.4 |
+| Block IIIA (9 satellites) | IIIA | | -3.6 to +4.2 | 2.2 to 12.1 | -1.5 to +2.2 | | |
+
+- Block IIF: median |mean| 12.4 mm, median |z| 7.1.
+- Block IIIA: median |mean| 2.6 mm, median |z| 1.2.
+- Over minutes 30 to 85 the result is the same in kind: IIF median |mean| 12.8 mm (G06 -28.2 at z -33.7, G08 -25.6,
+  G27 -22.7, G03 +17.6, G32 -17.3); IIIA 1.6 mm, median |z| 1.3.
+- The IIF L5 phase moves against L1/L2 by up to 47 mm in 90 minutes, far beyond the station scatter; GPS III does not.
+
+**d. The cross-group gap and the bias drift by block** (`step0de.py`, `step0de_146.txt`).
+
+Cross-group median |d| at minute 50 (count of link-epochs):
+
+| Run | IIF links | IIIA links | Links to satellites without L5 |
+|---|---|---|---|
+| Two bands | 0.07 (238) | 0.09 (231) | 0.04 (152) |
+| `gl5b0` | 0.39 (267) | 0.36 (251) | 0.41 (199) |
+| `gl5bp` | 0.07 (238) | 0.10 (233) | 0.04 (152) |
+
+- The gap is the same on links to every block, the satellites without L5 included: it is a frame between the two
+  groups, not a defect of the IIF links.
+- The L1C phase-bias inter-group drift moves in every block: at minute 50, IIF +0.208 against -0.095 cycle, IIIA
+  -0.039 against -0.192 and without L5 +0.153 against +0.232.
+- Each group holds IIF satellites: group B G08, G10, G25, G27, G32; group A G03, G06, G09, G24, G30. Their L5 drift
+  enters the group's frame through the shared ionosphere and the L1/L2 biases of every satellite the group's held
+  links tie together.
+
+**e. Where the change went in `gl5b0`** (`step0e2.py`, `step0e2_gl5b0.txt`).
+- D cancels the satellite clock and the slant ionosphere. Inside the model, a satellite's D change can be carried only
+  by its phase biases, its links' float ambiguities and the receivers' phase biases, or be left in the residuals.
+- The post-fit phase residuals take about a tenth: the regression of their D change on the raw change has slope
+  +0.10, correlation +0.57, over 19 satellites.
+- The rest is in the states, but the traced states do not split it. Under the chain the satellite phase biases and the
+  ambiguities step together by frame events, so their D moves by hundreds of mm in the window even after the jump
+  steps are cut (robust z 3.29).
+- With the satellite band-5 phase bias stiff, the drift has no column of its own.
+- The class arm below answers (e) by intervention.
+
+**The rule's first branch applies:** the change on the IIF satellites is beyond the station scatter, and GPS III shows
+none. The arm is the satellite band-5 phase-bias process noise of Block IIF, under its own key (default off):
+`network.sat_phase_bias_q_classes`, already on the branch.
+- Source of the value (`q_iif_no146.py`, `q_iif_no146.txt`): card L5T addendum 2's statistic on the days other than
+  146.
+  - The days are 143, 144, 145 and 147; the series is the network median of D.
+  - The quantity is the mean square change at a lag, Block IIF pooled over satellites and epochs, minus the Block IIIA
+    floor, over the lag.
+- The lag is 30 minutes, the computed lag nearest the item's measured delay of about 25 minutes. The q is 6.09e-8
+  m²/s as L5 phase.
+  - Day to day: 6.05e-8 to 6.14e-8; day 146 alone gives 6.11e-8.
+  - At 15 min, 2.9e-8; at 1 h, 1.16e-7.
+- This is a tenth of the envelope 6.0e-7 that cost holds in step 4 (the shadow hour of G08 applied to every satellite
+  at all times).
+- Arm `gl5bq`: `gl5b0` with `{"G", "BLOCK IIF", "5", 6.1e-8}`, one change (engine `gl5g`), on field day 146 and the
+  simulator at 2 h.
+
+**The two arms** (2 h, engine `gl5g`, each one change against `gl5b0`; `arm_reading.py --hour-origin ringfix`).
+
+| Arm | Cross-group \|d\| at minutes 50 / 65 / 85 | Pair held share hour 1 / 2 (%) | Simulator 2 h |
+|---|---|---|---|
+| Two bands `_rap_gl5c_n146_2` (the target) | 0.07 / 0.12 / 0.13 | 12.10 / 79.43 (6 h run: 79.76) | |
+| Control `gl5b0` | 0.39 / 0.26 / 0.12 | 13.97 / 78.94 | 47,198 right, 0 wrong |
+| IIF class, q 6.1e-8 (`gl5bq`) | 0.28 / 0.17 / 0.13 | 14.24 / 82.87 | 46,631 right, 0 wrong; common integers equal free of frames (0 open components) |
+| **One GPS band-5 family**, `phase_families` + "G:L5X>L5Q" (`gl5bf`) | **0.06** / 0.09 / 0.14 | 13.49 / **79.96** | identical estimation: ring fix, ambiguities and receiver states byte for byte; 47,198 right, 0 wrong |
+
+- *The IIF class* acts on the pair (+3.9 points in hour 2). It narrows the cross-group gap at minute 50 from 0.39 to
+  0.28, which is not within 0.10 of 0.07. It does not meet the rule. The IIF L5 drift is real (c) and the class
+  carries it, but it is not what holds the two groups apart.
+- *One family* meets the rule: 0.06 at minute 50 against the two bands' 0.07, and the pair at 79.96 %, at the two
+  bands' level.
+  - The simulator has no L5X, so the key changes nothing in its estimation. Its solution adds L5X and C5X rows equal
+    to the L5Q and C5Q rows (the family member's name on the wire).
+  - Field differing integers against the control: hour 1, 258 raw and 0 open components; hour 2, 9 epochs with one
+    open component, all at GUAM00GUM (G06 at minutes 84.5 to 85.0, G03 at 85.5 to 88.5).
+- **The cause is the datum, not the drift (branch ii).** With two one-band families on band 5, each satellite carries
+  an L5Q and an L5X phase bias, each with its own tree and root. While the held graph is split into two satellite
+  groups, the two band-5 families fix the frame of each group through different roots. Through the shared slant
+  ionosphere this keeps the inter-group narrow lane off an integer. One family has one satellite bias per band and
+  one root, and each receiver's group alignment (+0.141 cycle in step 5) goes to its receiver phase bias, which is
+  loose (3e-6 m²/s).
+- The key already exists (`network.phase_families`, default empty, ledger RECOMMEND_SCOPED for Galileo). No build is
+  needed.
+
+**Step 3, the 6 h pair on the one family** (field day 146 and the simulator, engine `gl5g`).
+- Control `gl5kc`: the cascade (tree, odds gate, settle test, post-fit monitor, consistency test at 1e-3) with
+  `cascade_rehost_keep`.
+- Arm `gl5kf`: the same plus `phase_families` "G:L5X>L5Q".
+- The earlier pair (`gl5ka` against `gl5wd`, engine `gl5f`) had no `cascade_rehost_keep`; it is not the control.
+- Wall time and peak memory, field: 712 against 786 s, 4.04 GB both. Simulator: 753 against 794 s, 1.65 against
+  1.63 GB.
+
+| Field day 146, by hour 1 to 6 | Two bands `_rap_sfc_n146_6` | Control `gl5kc_n146_6` | One family `gl5kf_n146_6` |
+|---|---|---|---|
+| Pair held share (%) | 12.10 / 79.76 / 86.68 / 88.98 / 87.84 / 86.99 | 14.13 / 72.60 / 82.01 / 77.98 / 81.40 / 81.50 | 13.66 / 81.03 / 82.62 / 82.71 / 82.85 / 84.24 |
+| L5 held share (%) | | 63.85 / 75.34 / 82.51 / 74.83 / 82.01 / 78.07 | 68.03 / 81.92 / 80.47 / 79.35 / 81.31 / 77.34 |
+| Built-in user 3D median (cm) | 217 / 64.0 / 2.95 / 2.74 / 1.87 / 1.32 | 239 / 66.7 / 7.33 / 1.73 / 1.61 / 2.44 | 269 / 56.8 / 4.06 / 1.60 / 1.28 / 2.01 |
+| Pair fraction refusals (link-epochs) | | 14,979 / 5,575 / 2,196 / 3,396 / 2,014 / 1,327 | 12,493 / 2,120 / 1,537 / 1,023 / 1,182 / 915 |
+| Cascade cut releases | | 3 / 36 / 41 / 62 / 52 / 35 | 5 / 42 / 81 / 61 / 82 / 144 |
+
+- *The family against the control.*
+  - The pair holds more in every hour after the first: +8.4 points in hour 2, +4.7 in hour 4, +2.7 in hour 6.
+  - The L5 share is higher in hours 1, 2 and 4 and within 2 points in the others.
+  - The user is better in hours 2 to 6 (4.1 against 7.3 cm in hour 3, 2.0 against 2.4 cm in hour 6).
+  - The pair's fraction refusals fall by more than half in hours 2 and 4.
+  - The cascade's cut releases rise in hours 3, 5 and 6 (144 against 35 in hour 6): open, not read here.
+- *Against the two bands.*
+  - Hour 2 is level (81.03 against 79.76): the item's 25-minute delay is gone.
+  - Hours 3 to 6 stay 2.8 to 6.3 points below the two bands (82.6 to 84.2 against 86.7 to 89.0 %).
+  - The user is better than the two bands in hours 4 and 5 and worse in hours 3 and 6.
+  - A later cost of the third band remains. It is outside this item (the delay in hour 2) and is not read here.
+- *Held integers differing free of frames, arm against control* (exact):
+  - Pair: hour 1, 7 epochs; hour 2, 68; hour 3, 46; hour 6, 22; hours 4 and 5, none. Each epoch has one open
+    component.
+  - Every one in hours 1 to 3 is at GUAM00GUM (witnesses G17 at minutes 49.5 to 52.5, G09 at 70.0 to 88.5 and 99.0
+    to 113.5, G19 at 127.0 to 149.5). Those of hour 6 are at LMMF00MTQ (G04, minutes 346.0 to 356.5).
+  - L5: 14 epochs of hour 2, GUAM00GUM G09:L5Q (minutes 75.0 to 81.5).
+  - On the field neither run is graded right or wrong: there is no truth.
+- *Simulator:* the arm is identical to the control in every reading (pair and L5 shares, user, refusals, releases).
+  The held integers are equal free of frames in every hour on both families: 221,905 held link-epochs right, 0
+  wrong; L5 210,801 right, 0 wrong.
+
+**State.** The key is already on the branch and default off (`network.phase_families`; its ledger row stays as it
+is: GPS was not in its verdict). It is not armed. GUAM00GUM is the one station where the two runs differ in hours 1
+to 3 of every pair read this day; integration is reading it.
