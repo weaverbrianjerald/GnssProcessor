@@ -41,6 +41,7 @@
   },
 
   "estimation": {
+    "accumulate_phase_windup": true,  // fractional wind-up wraps at +-0.5 cycle, a one-cycle step mid-pass
     "estimate_velocity": false,
     "estimate_sat_biases": true,
     "between_satellite_sd": {

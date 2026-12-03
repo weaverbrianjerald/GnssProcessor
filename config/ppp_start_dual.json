@@ -1,6 +1,7 @@
 /// PPP, dual-frequency starting configuration for own RINEX files.
-/// A copy of ppp_internal.json with five keys changed (marked "changed"): GPS L1/L2 and Galileo
-/// E1/E5a only, one signal per band, accumulated phase wind-up and one Eigen thread. These are
+/// A copy of ppp_internal.json with four keys changed (marked "changed"): GPS L1/L2 and Galileo
+/// E1/E5a only, one signal per band and one Eigen thread; accumulated phase wind-up as in
+/// ppp_internal.json. These are
 /// signals the CODE MGEX bias file covers, so no satellite code-bias state is needed for an
 /// uncovered signal, and the modelled wind-up never steps by one cycle mid-pass. Kinematic as written; static: set
 /// filter.process_noise.position_q to 0.0. The two paths in "files" are to be replaced with
@@ -46,7 +47,7 @@
   },
 
   "estimation": {
-    "accumulate_phase_windup": true,           // changed (base: absent = fractional, wraps at +-0.5 cycle)
+    "accumulate_phase_windup": true,           // as in ppp_internal.json (absent = fractional mode, which wraps at +-0.5 cycle)
     "estimate_velocity": false,
     "estimate_sat_biases": true,
     "between_satellite_sd": {
