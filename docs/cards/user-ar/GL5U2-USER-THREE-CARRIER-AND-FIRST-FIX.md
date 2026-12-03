@@ -11,7 +11,7 @@
   ionosphere repeated with the same-epoch sigma of card IOS; the design and the build of a time-correlated phase state
   at the user (a Gauss-Markov term per line of sight, the network's phase-colour state reused), with its truth-bed arms;
   the height of the CODE-product PPP witness.
-- **dates:** 2026-12-02 (pre-registration; the cascade replay, section 1; the design, section 2; the restart scope and its reruns, section 3; the phase-colour state and its truth-bed arms, section 4; smaller items, section 5).
+- **dates:** 2026-12-02 (pre-registration; the cascade replay, section 1; the design, section 2; the restart scope and its reruns, section 3; the phase-colour state and its truth-bed arms, section 4; smaller items, section 5; the WTZZ arms with the same-epoch sigma, section 6).
 - **knobs / posture:** none armed; every key default off.
 - **code:** branch `user/gps-l5-2026-12-02` (card GL5U's), with card IOS's `bde47f9` merged (`a10e9a2`) and
   integration's `9460044` merged (`d9fd640`); keys `third_signal_restart_scope` (`22da94f`) and `phase_colour_state`
@@ -258,3 +258,64 @@ Readings.
   request: its pooled-scale form failed its own tail bar and is being rebuilt on the per-satellite plane form. `bde47f9`
   is merged in this branch with its key off; the arms run when the new commit arrives, against the table arms on the
   same engine.
+
+## 6. 2026-12-02: the network ionosphere at WTZZ with the same-epoch sigma of card IOS
+
+Card IOS's corrected commit `be33831` (each satellite's own prediction interval in the plane form, a row needing 6 sites;
+the pair form unchanged) merged as `93bd283` over `bde47f9`; engine `gnss_processor_gl5u1202o.exe` (sha256[:16]
+abe8523734bfb559). Twenty arms on that one engine: the table arms re-run (`_rap_io{p,w}j_<doy>_wtzz`, card IOF's
+30-degree settings and tables) and the same with `network.closed_loop.iono_file_sigma_form` = "epoch"
+(`_rap_io{p,w}e_<doy>_wtzz`), so the two readings differ by the sigma alone. The re-run table arms are identical to the
+`int1201u` arms of card GL5U (both traces, days 143 and 145). Arm / control (`agu3_rpbx`), all exit 0:
+
+| day | arm | first hold min | to 10 cm min | to 5 cm min | settled cm | hold share after hour 1 % |
+|---|---|---|---|---|---|---|
+| 143 | pair, table / epoch | 65.5 / 65.5 | 21.0 / 21.0 | 49.0 / 49.5 | 1.2 / 1.3 | 94.6 / 95.4 |
+| 143 | plane, table / epoch | 76.5 / 75.0 | 40.0 / 19.0 | 70.0 / 64.0 | 1.9 / 1.5 | 86.2 / 87.5 |
+| 143 | control | 133.5 | 46.0 | 122.0 | 4.6 | 38.8 |
+| 144 | pair | 61.5 / 62.0 | 13.5 / 13.5 | 17.0 / 22.0 | 2.4 / 2.1 | 95.8 / 97.5 |
+| 144 | plane | 59.0 / 59.5 | 14.0 / 22.0 | 41.0 / 41.0 | 2.4 / 2.0 | 100.0 / 100.0 |
+| 144 | control | 60.0 | 25.5 | 43.0 | 3.2 | 38.3 |
+| 145 | pair | 65.0 / 64.5 | 42.0 / 41.5 | 64.5 / 64.0 | 1.9 / 1.8 | 95.0 / 95.4 |
+| 145 | plane | 103.0 / 101.0 | 68.5 / 70.0 | 86.5 / 86.5 | 2.4 / 2.0 | 64.2 / 65.8 |
+| 145 | control | 101.0 | 70.0 | 100.5 | 1.8 | 65.8 |
+| 146 | pair | 62.5 / 64.0 | 18.5 / 18.5 | 35.0 / 35.0 | 1.3 / 1.3 | 97.1 / 95.8 |
+| 146 | plane | 71.0 / 71.0 | 17.0 / 17.5 | 34.5 / 34.5 | 1.6 / 2.0 | 90.8 / 90.8 |
+| 146 | control | 89.0 | 36.5 | 76.5 | 2.0 | 75.8 |
+| 147 | pair | 58.5 / 59.0 | 30.5 / 30.5 | 54.0 / 40.0 | 1.9 / 1.7 | 97.5 / 97.5 |
+| 147 | plane | 60.0 / 64.0 | 30.5 / 30.5 | 57.0 / 54.5 | 2.8 / 3.3 | 100.0 / 96.7 |
+| 147 | control | 80.0 | 59.5 | 70.5 | 2.6 | 83.3 |
+
+Medians over the five days, time to 10 cm: pair 21.0 with either sigma; plane 30.5 with the table, 22.0 with the epoch
+sigma; control 46.0. Time to 5 cm: pair 49.0 (table) and 40.0 (epoch); plane 57.0 and 54.5; control 76.5. No held
+integer differs from the control's in any of the ten epoch arms (`g2_integrity.py --one`). Over the epochs at which an
+epoch arm holds a satellite the control does not, its median 3D error is 0.9 to 2.7 cm against the control's 1.5 to
+6.8 cm.
+
+The sigma's tail, from the run-end line (corrections applied beyond 2 and 3 sigma; about 950 to 1,100 rows a run):
+
+| day | pair table | pair epoch | plane table | plane epoch |
+|---|---|---|---|---|
+| 143 | 0 / 0 | 13 / 0 | 200 / 83 | 75 / 42 |
+| 144 | 1 / 0 | 1 / 0 | 53 / 10 | 31 / 14 |
+| 145 | 1 / 0 | 1 / 0 | 91 / 1 | 63 / 25 |
+| 146 | 2 / 1 | 4 / 1 | 1 / 1 | 29 / 11 |
+| 147 | 2 / 0 | 4 / 2 | 11 / 0 | 0 / 0 |
+
+The pair's epoch sigma holds its tail (at most 2 beyond 3 sigma a day). The plane's epoch sigma is tighter in the bulk
+than the table but its 3-sigma tail still runs at 1 to 4 % of rows on four days (0.3 % nominal), on a few satellites
+(G26, G28 and G29 on day 145; card IOS names G29 and G25 as the user's own slant states against the network).
+
+The binding refusal between 10 cm and the first hold (`wait_10cm_to_hold.py`, the trace's ending per epoch):
+
+| arm | 10 cm at | first hold at | endings in between |
+|---|---|---|---|
+| pair epoch, day 143 | 21.0 | 65.5 | ratio_low 87, pair_frac 1, fixed 1 (89 epochs) |
+| plane epoch, day 143 | 19.0 | 75.0 | ratio_low 111, fixed 1 (112) |
+| pair epoch, day 147 | 30.5 | 59.0 | ratio_low 35, success_rate 14, pair_frac 7, fixed 1 (57) |
+| plane epoch, day 147 | 30.5 | 64.0 | ratio_low 36, success_rate 30, fixed 1 (67) |
+| control, day 147 | 59.5 | 80.0 | ratio_low 24, success_rate 14, pair_frac 2, fixed 1 (41) |
+
+Between the 10 cm and the first hold the ratio test ends most epochs, with the success-rate test behind it on day 147.
+On the truth bed (card GL5U, the ratio test) an honest odds test at the inherited level fixed at the same epoch as the
+ratio, so this wait is the float's evidence, not the form of the test.
