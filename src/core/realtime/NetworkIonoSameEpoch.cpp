@@ -6,6 +6,7 @@
 #include "realtime/NetworkIonoSameEpoch.hpp"
 
 #include "math/StudentT.hpp"
+#include "network/qc/CrossSectionTest.hpp"
 #include "realtime/NetworkIonoConstraint.hpp"
 
 #include <algorithm>
@@ -47,31 +48,20 @@ const NetworkIonoLink* linkOf(const NetworkIonoEpoch& links, const std::string& 
     return s == r->second.end() ? nullptr : &s->second;
 }
 
-/// The t scale and the weight of a MAD: scale = MAD f / t(nu; 0.75), sigma = scale sqrt(nu / (nu - 2)).
-void fillScale(IonoFileCorrection& c, double mad, double factor, double nu) {
-    const double q75 = StudentT::twoSidedQuantile(0.5, nu);
-    c.mad_m = mad;
+/// The test's scale, nu, the weight and the critical value: scale = spread f / t(nu; 0.75) (pair, spread the MAD) or
+/// spread f (plane, spread the residual standard deviation, q75 = 1), sigma = scale sqrt(nu / (nu - 2)).
+void fillScale(IonoFileCorrection& c, double spread, double factor, double q75, double nu) {
+    c.spread_m = spread;
     c.nu = nu;
-    c.scale_m = mad * factor / q75;
+    c.scale_m = spread * factor / q75;
     c.sigma_m = c.scale_m * std::sqrt(nu / (nu - 2.0));
     c.t_crit = StudentT::twoSidedQuantile(kIonoEpochAlpha, nu);
 }
 
-/// One satellite's plane: the prediction at the user and what the scale needs.
-struct PlaneFit {
-    std::size_t i{ 0 };                 ///< Index of the satellite in the offered list.
-    double value{ 0.0 };                ///< Prediction at the user, y_hat_u.
-    double leverage_u{ 0.0 };           ///< h_u.
-    int band{ 0 };                      ///< Elevation band of the satellite at the user.
-    int n_sites{ 0 };                   ///< Sites in the plane.
-    bool inside{ false };               ///< The user is inside the hull of the sites.
-    double elevation_net_deg{ 0.0 };    ///< Mean elevation at the stations used.
-};
-
-/// The plane form of one constellation.
+/// The plane form of one constellation: the per-satellite prediction interval.
 void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, const std::vector<std::size_t>& idx,
                     const std::vector<IonoFileUserSat>& sats, const IonoFileOffsets& offsets,
-                    CrossSectionPool& pool, std::vector<IonoFileCorrection>& out) {
+                    std::vector<IonoFileCorrection>& out) {
     // The receivers with a position, and the site of each: the first listed receiver within the site radius.
     std::vector<std::string> rx;
     for (const auto& s : st.stations)
@@ -102,11 +92,11 @@ void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, c
             ref = i;
         }
     }
-    std::vector<PlaneFit> fits;
-    std::vector<double> u;
-    std::vector<int> u_band;
+    bool any = false;
+    double ref_t = 0.0, ref_nu = 0.0;
     for (const std::size_t i : idx) {
-        out[i].reference = sats[ref].sat;
+        IonoFileCorrection& c = out[i];
+        c.reference = sats[ref].sat;
         if (i == ref) continue;
         std::map<std::string, std::vector<double>> sites;   // site -> y of its stations
         std::set<std::string> sites_s;                       // sites where the satellite alone is usable
@@ -121,10 +111,9 @@ void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, c
             el_sum += ls->elevation_deg;
             ++el_n;
         }
+        c.n_sites = static_cast<int>(sites.size());
         if (sites.size() < kIonoMinSites) {
-            out[i].cause = sites_s.size() >= kIonoMinSites ? IonoFileCause::ReferenceNotInteger
-                                                           : IonoFileCause::FewSites;
-            out[i].n_sites = static_cast<int>(sites.size());
+            c.cause = sites_s.size() >= kIonoMinSites ? IonoFileCause::ReferenceNotInteger : IonoFileCause::FewSites;
             continue;
         }
         const Eigen::Index n = static_cast<Eigen::Index>(sites.size());
@@ -145,65 +134,21 @@ void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, c
         }
         const Eigen::Matrix3d N_inv = (A.transpose() * A).inverse();
         const Eigen::Vector3d beta = N_inv * (A.transpose() * y);
-        const Eigen::VectorXd r = y - A * beta;
-        PlaneFit f;
-        f.i = i;
-        f.value = beta(0);
-        f.leverage_u = N_inv(0, 0);   // the user is the origin of the offsets: x_u = (1, 0, 0)
-        f.band = ionoSameEpochBand(sats[i].elevation_deg, st.min_elev_deg);
-        f.n_sites = static_cast<int>(n);
-        f.inside = ionoInsideHull({ 0.0, 0.0 }, pts);
-        f.elevation_net_deg = el_sum / static_cast<double>(el_n);
-        fits.push_back(f);
-        for (Eigen::Index j = 0; j < n; ++j) {
-            const double h = (A.row(j) * N_inv * A.row(j).transpose()).value();
-            if (h < 1.0 - 1e-9) {
-                u.push_back(r(j) / std::sqrt(1.0 - h));
-                u_band.push_back(f.band);
-            }
-        }
-    }
-    if (fits.empty()) {
-        if (best_count >= 0) out[ref].cause = IonoFileCause::FewSites;
-        return;
-    }
-    // The scale: MAD of the standardized residuals per band (kIonoBandMin values), else over all.
-    double mad_all = std::numeric_limits<double>::quiet_NaN();
-    std::vector<double> v;
-    if (u.size() >= kCrossSectionMin) {
-        const auto [med, mad] = medianMad(u);
-        mad_all = mad;
-        if (mad > 0.0)
-            for (const double x : u) v.push_back(std::abs(x - med) / mad);
-    }
-    std::map<int, double> mad_band;
-    {
-        std::map<int, std::vector<double>> per;
-        for (std::size_t j = 0; j < u.size(); ++j) per[u_band[j]].push_back(u[j]);
-        for (const auto& [b, vals] : per)
-            if (vals.size() >= kIonoBandMin) mad_band[b] = medianMad(vals).second;
-    }
-    // The degrees of freedom, pooled with the previous epochs of the run.
-    const CrossSectionTail tail = crossSectionTailPooled(pool, v, kIonoNuFitP2, kIonoEpochAlpha);
-    bool any = false;
-    double ref_t = 0.0, ref_nu = 0.0;
-    for (const PlaneFit& f : fits) {
-        IonoFileCorrection& c = out[f.i];
-        c.value_m = f.value;
-        c.leverage_u = f.leverage_u;
-        c.n_sites = f.n_sites;
-        c.inside = f.inside;
-        c.elevation_net_deg = f.elevation_net_deg;
-        const auto mb = mad_band.find(f.band);
-        const double mad = mb != mad_band.end() ? mb->second : mad_all;
-        if (!tail.formed || !(mad > 0.0)) {
+        const double rss = (y - A * beta).squaredNorm();
+        const double nu = static_cast<double>(n - 3);
+        c.value_m = beta(0);
+        c.leverage_u = N_inv(0, 0);   // the user is the origin of the offsets: x_u = (1, 0, 0)
+        c.inside = ionoInsideHull({ 0.0, 0.0 }, pts);
+        c.elevation_net_deg = el_sum / static_cast<double>(el_n);
+        const double s = std::sqrt(rss / nu);
+        if (!(s > 0.0)) {   // an exact fit carries no scale
             c.cause = IonoFileCause::TooFew;
             continue;
         }
-        fillScale(c, mad, std::sqrt(1.0 + f.leverage_u), tail.nu);
-        ref_t = c.t_crit;
-        ref_nu = c.nu;
-        if (!f.inside) {
+        fillScale(c, s, std::sqrt(1.0 + c.leverage_u), 1.0, nu);
+        ref_t = std::max(ref_t, c.t_crit);   // the reference's test takes the widest critical value
+        ref_nu = ref_nu > 0.0 ? std::min(ref_nu, nu) : nu;
+        if (!c.inside) {
             c.cause = IonoFileCause::OutsideHull;
             continue;
         }
@@ -230,7 +175,7 @@ void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, c
         }
         cr.elevation_net_deg = n > 0 ? el / n : 0.0;
     } else {
-        cr.cause = IonoFileCause::TooFew;
+        cr.cause = best_count >= 0 ? IonoFileCause::FewSites : IonoFileCause::Missing;
     }
 }
 
@@ -295,7 +240,7 @@ void pairSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, co
             c.cause = IonoFileCause::TooFew;
             continue;
         }
-        fillScale(c, mad, 1.0, tail.nu);
+        fillScale(c, mad, 1.0, StudentT::twoSidedQuantile(0.5, tail.nu), tail.nu);
         const NetworkIonoLink* la = linkOf(links, a, c.sat);
         const NetworkIonoLink* lb = linkOf(links, b, c.sat);
         c.value_m = 0.5 * (la->iono_m + lb->iono_m + m);
@@ -309,13 +254,6 @@ void pairSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, co
 }
 
 }  // namespace
-
-int ionoSameEpochBand(double elevation_deg, double cut_deg) {
-    int band = 0;
-    for (const double edge : { 20.0, 35.0, 50.0 })
-        if (edge > cut_deg && elevation_deg >= edge) ++band;
-    return band;
-}
 
 bool ionoInsideHull(const std::array<double, 2>& p, const std::vector<std::array<double, 2>>& pts) {
     if (pts.size() < 3) return false;
@@ -335,7 +273,7 @@ void ionoSameEpochCorrections(const IonoFileSettings& settings, const NetworkIon
     const char cons = sats[idx.front()].sat[0];
     switch (settings.combine) {
     case IonoFileCombine::Plane:
-        planeSameEpoch(settings, links, idx, sats, offsets, pools.plane[cons], out);
+        planeSameEpoch(settings, links, idx, sats, offsets, out);
         break;
     case IonoFileCombine::Pair:
         pairSameEpoch(settings, links, idx, sats, gps_seconds, pools.pair[cons], out);

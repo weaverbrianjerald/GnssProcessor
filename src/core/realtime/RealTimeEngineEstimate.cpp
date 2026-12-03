@@ -397,7 +397,7 @@ void RealTimeEngine::applyNetworkIonoFile_(RtEpochContext& ctx) {
  * variance, the innovation against the constellation's centre and its bound, whether the satellite
  * is active and its row's reference, and whether rows are applied (0 in the measure-only form).  The
  * same-epoch form (network.closed_loop.iono_file_sigma_form "epoch") appends its own columns: the
- * test's scale, nu, the critical value, the MAD, the user's leverage, the plane's sites (the pair's
+ * test's scale, nu, the critical value, the spread (plane residual sd or pair MAD), the user's leverage, the plane's sites (the pair's
  * pool size), inside the hull, and the plane reference.
  */
 void RealTimeEngine::writeIonoFileTrace_(const GnssTime& t, const std::vector<IonoFileCorrection>& corr,
@@ -427,7 +427,7 @@ void RealTimeEngine::writeIonoFileTrace_(const GnssTime& t, const std::vector<Io
                                         applied ? 1 : 0);
         if (iono_file_constraint_.settings().sigma_form == IonoFileSigmaForm::Epoch)
             iono_file_trace_ << fmt::format(",{:.6f},{:.4f},{:.4f},{:.6f},{:.6f},{},{},{}", c.scale_m, c.nu, c.t_crit,
-                                            c.mad_m, c.leverage_u, c.n_sites, c.inside ? 1 : 0, c.reference);
+                                            c.spread_m, c.leverage_u, c.n_sites, c.inside ? 1 : 0, c.reference);
         iono_file_trace_ << '\n';
     }
 }

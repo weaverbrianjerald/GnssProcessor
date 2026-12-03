@@ -509,11 +509,11 @@ namespace GnssProcessor {
         std::map<std::string, std::vector<double>> iono_file_sigma_m_by_system;
         /// Where a correction's sigma comes from (@c network.closed_loop.iono_file_sigma_form, default "table"):
         /// @c table (the tables @ref iono_file_sigma_m, measured on other days, card IOF) or @c epoch (formed from the
-        /// network epoch itself, card IOS section 6.9, @c realtime/NetworkIonoSameEpoch.hpp: for @c plane, stations
-        /// within 1 km merged into one site, a plane per satellite over four or more sites, the pooled robust scale
-        /// of the planes' residuals by elevation band, Student's t with the degrees of freedom of the held-link
-        /// monitor, a test at alpha 1e-3 and no correction for a user outside the hull of the sites; for @c pair, the
-        /// receivers' difference pooled over 5 minutes).  The tables are not read in the @c epoch form; @c single
+        /// network epoch itself, card IOS section 7, @c realtime/NetworkIonoSameEpoch.hpp: for @c plane, stations
+        /// within 1 km merged into one site, a plane per satellite over six or more sites, the satellite's own
+        /// prediction interval (residual scale, Student's t with n_sites - 3 degrees of freedom), a test at alpha
+        /// 1e-3 and no correction for a user outside the hull of the sites; for @c pair, the receivers' difference
+        /// pooled over 5 minutes).  The tables are not read in the @c epoch form; @c single
         /// has no measured form and is refused with it.
         std::string   iono_file_sigma_form{ "table" };
         /**

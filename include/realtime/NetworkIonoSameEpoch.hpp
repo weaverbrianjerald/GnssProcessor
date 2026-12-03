@@ -3,28 +3,25 @@
 /**
  * @file NetworkIonoSameEpoch.hpp
  * @brief The same-epoch sigma of the user's file ionosphere (@c network.closed_loop.iono_file_sigma_form "epoch",
- *        card IOS section 6.9): each correction's sigma and test bound are formed from the network epoch itself, with
+ *        card IOS section 7): each correction's sigma and test bound are formed from the network epoch itself, with
  *        no table measured on other days.
  *
- * Plane (a user inside a network of receivers):
+ * Plane (a user inside a network of receivers): the per-satellite prediction interval.
  *  1. Links whose integers the network holds at the epoch, at or above the cut at the network receiver. Stations
  *     within kIonoSiteRadiusKm of each other are one site (the first listed station gives the site's position); per
- *     satellite s and the plane reference r, y = I_s - I_r is averaged over a site's stations. A satellite needs
- *     kIonoMinSites sites.
- *  2. Per satellite, the least-squares plane y = a + b e + c n over its sites (e, n in km from the user). The
- *     correction is a (the prediction at the user), the user's leverage h_u = (A^T A)^-1 [0, 0], each site's
- *     residual r_j and leverage h_jj.
- *  3. The scale: u_j = r_j / sqrt(1 - h_jj) over every satellite's plane of the constellation at the epoch; MAD the
- *     median absolute deviation of u per elevation band of the satellite at the user (band edges: the cut, then 20,
- *     35 and 50 degrees above it) when the band holds kIonoBandMin values, else over all values.
- *  4. The degrees of freedom: v = |u - median| / MAD over the epoch's values, pooled with the previous epochs of the
- *     run by @c crossSectionTailPooled (the held-link monitor's routine: the 95 % to 50 % quantile ratio, nu fixed at
- *     3 below 100 pooled values, floor 3).
- *  5. The weight: sigma = MAD sqrt(1 + h_u) / t(nu; 0.75) sqrt(nu / (nu - 2)); the test's scale is
- *     MAD sqrt(1 + h_u) / t(nu; 0.75) and its critical value t(nu; 1 - alpha / 2) at alpha = kIonoEpochAlpha.
- *  Scope, each a cause counted per satellite-epoch: no correction for a user outside the hull of the satellite's
- *  sites (OutsideHull: the plane's residuals do not carry the error of an extrapolation), for a satellite with
- *  fewer than kIonoMinSites sites (FewSites), or where the sites are enough for the satellite alone but not with the
+ *     satellite s and the plane reference r, y = I_s - I_r is averaged over a site's stations.
+ *  2. Per satellite, the least-squares plane y = a + b e + c n over its n sites (e, n in km from the user). The
+ *     correction is a (the prediction at the user) and h_u = (A^T A)^-1 [0, 0] the user's leverage.
+ *  3. The statistic and its null: s^2 = RSS / (n - 3) of that satellite's plane alone; the prediction error over
+ *     s sqrt(1 + h_u) is Student's t with nu = n - 3 (exact for independent equal-variance normal errors on a true
+ *     plane). The test's scale is s sqrt(1 + h_u), its critical value t(nu; 1 - alpha / 2) at alpha = kIonoEpochAlpha.
+ *  4. The weight: sigma = s sqrt(1 + h_u) sqrt(nu / (nu - 2)), the standard deviation of that t, finite from nu = 3:
+ *     a satellite needs kIonoMinSites (6) sites.
+ *  Calibration (card IOS section 7, 2026 days 143 to 147): within the bar on every day at the 30 and 15 degree cuts.
+ *  The pooled cross-section scale of the epoch (section 6.9) is not used: the residuals' pooled tail is lighter
+ *  than the prediction errors' (section 7). Scope, each a cause counted per satellite-epoch: no correction for a
+ *  user outside the hull of the satellite's sites (OutsideHull: no measured extrapolation), for a satellite with
+ *  fewer than kIonoMinSites sites (FewSites), or where the sites suffice for the satellite alone but not with the
  *  reference's integers (ReferenceNotInteger). The plane reference's correction is zero with zero sigma: its error
  *  is common to every other correction and cancels in the between-satellite rows.
  *
@@ -32,11 +29,13 @@
  *  d_s = I_A - I_B over the satellites both receivers hold, aligned by the epoch's median (three or more satellites).
  *  The pool: the aligned d of this epoch less satellite s, and of the previous epochs within kIonoPairPoolSeconds
  *  (at most kIonoPairPoolEpochs epochs in all), kIonoPairPoolMin values or more. MAD over the pool; nu from the whole
- *  pool standardized by its own median and MAD (the same tail routine); a satellite whose v = |d_s - median| / MAD
- *  exceeds the critical value is not used (Disagree). The correction is the mean of the two receivers aligned by the
- *  median, its sigma MAD / t(nu; 0.75) sqrt(nu / (nu - 2)).
+ *  pool standardized by its own median and MAD (@c crossSectionTail, the held-link monitor's routine: 3 below 100
+ *  values, which a 5-minute pool of one pair is); a satellite whose v = |d_s - median| / MAD exceeds
+ *  t(nu; 1 - alpha / 2) / t(nu; 0.75) is not used (Disagree). The correction is the mean of the two receivers aligned
+ *  by the median, its sigma MAD / t(nu; 0.75) sqrt(nu / (nu - 2)), the test's scale MAD / t(nu; 0.75). Calibrated
+ *  in the core, conservative in the tail (card IOS section 7).
  *
- * Plain value types and free functions; the pools are run state owned by @c NetworkIonoConstraint.
+ * Plain value types and free functions; the pair's pool is run state owned by @c NetworkIonoConstraint.
  */
 
 #include <array>
@@ -47,7 +46,6 @@
 #include <utility>
 #include <vector>
 
-#include "network/qc/CrossSectionTest.hpp"
 #include "realtime/NetworkIonoFile.hpp"
 
 namespace GnssProcessor {
@@ -56,16 +54,15 @@ struct IonoFileSettings;
 struct IonoFileUserSat;
 struct IonoFileCorrection;
 
-/// The test level of the same-epoch form (card IOS section 6.9; the calibration bar of section 4).
+/// The test level of the same-epoch form (the calibration bar of card IOS section 4).
 inline constexpr double kIonoEpochAlpha = 1e-3;
 /// Stations within this distance of each other are one site (co-located receivers share their ionosphere and are
 /// one point of the plane, card IOS section 6.2).
 inline constexpr double kIonoSiteRadiusKm = 1.0;
-/// Sites a satellite's plane needs (three unknowns and one residual).
-inline constexpr std::size_t kIonoMinSites = 4;
-/// Values an elevation band needs for its own scale.
-inline constexpr std::size_t kIonoBandMin = 20;
-/// The fit point of the degrees of freedom (the 95 % point).
+/// Sites a satellite's plane needs: three unknowns and nu = n - 3 >= 3, the fewest degrees of freedom whose t has a
+/// finite variance (the weight).
+inline constexpr std::size_t kIonoMinSites = 6;
+/// The fit point of the pair's degrees of freedom (the 95 % point).
 inline constexpr double kIonoNuFitP2 = 0.05;
 /// The pair's pool: epochs within this many seconds of the current one...
 inline constexpr double kIonoPairPoolSeconds = 300.0;
@@ -74,19 +71,10 @@ inline constexpr std::size_t kIonoPairPoolEpochs = 10;
 /// ...and at least this many values (six to eight satellites of one epoch are too few, card IOS section 6.5).
 inline constexpr std::size_t kIonoPairPoolMin = 20;
 
-/// The run state of the same-epoch form, per constellation.
+/// The run state of the same-epoch form: the pair's pool per constellation, (GPS seconds, aligned d) per epoch.
 struct IonoSameEpochPools {
-    std::map<char, CrossSectionPool> plane;   ///< Standardized plane residuals of the recent epochs (nu).
-    std::map<char, std::deque<std::pair<double, std::vector<double>>>> pair;   ///< (GPS seconds, aligned d) per epoch.
+    std::map<char, std::deque<std::pair<double, std::vector<double>>>> pair;   ///< Constellation -> recent epochs.
 };
-
-/**
- * @brief The elevation band of the same-epoch scale: edges at the cut, then at 20, 35 and 50 degrees above it.
- * @param elevation_deg  Elevation at the user, degrees.
- * @param cut_deg  The elevation cut at the network receiver, degrees.
- * @return The band index (0 below the second edge).
- */
-int ionoSameEpochBand(double elevation_deg, double cut_deg);
 
 /**
  * @brief Whether a point lies strictly inside the convex hull of others: the directions from it to them leave no
@@ -106,7 +94,7 @@ bool ionoInsideHull(const std::array<double, 2>& p, const std::vector<std::array
  * @param sats  The satellites the user offers.
  * @param offsets  Receivers' east and north offsets from the user (km).
  * @param gps_seconds  Continuous GPS seconds of the epoch (the pair's pool).
- * @param pools  The run state (updated).
+ * @param pools  The run state (updated by the pair form).
  * @param[out] out  The corrections, filled at @p idx.
  */
 void ionoSameEpochCorrections(const IonoFileSettings& settings, const NetworkIonoEpoch& links,

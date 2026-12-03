@@ -50,9 +50,9 @@
  *    correction conflict; on the other releases the state relaxes with its own process noise;
  *  - a satellite never released is used from its first passing epoch; a released one only after return_ep
  *    consecutive passing epochs (the return is validated); a return interrupted by a failing epoch is counted;
- *  - in the same-epoch form (card IOS) the bound is t(nu; 1 - alpha / 2) sqrt(scale_s^2 + P_ss + V_m), the scale the
- *    t scale of the correction and V_m formed from scale^2 + P; the user's own variance P in this denominator is
- *    implemented as the card wrote it and is not measured;
+ *  - in the same-epoch form (card IOS section 7) the bound is t(nu; 1 - alpha / 2) sqrt(scale_s^2 + P_ss + V_m), the
+ *    scale the t scale of the correction and V_m formed from scale^2 + P; the user's own variance P in this
+ *    denominator is implemented as the card wrote it and is not measured;
  *  - every applied correction whose innovation exceeds 2 or 3 sigma (sigma = the test's standard deviation) is
  *    counted per constellation and per satellite, so a steady term that stays inside the test is visible.
  * Plain value types and free functions; the real-time engine owns one @c NetworkIonoConstraint across epochs and
@@ -139,10 +139,10 @@ struct IonoFileCorrection {
     double sigma_m{ 0.0 };                          ///< Its sigma at the user's elevation, metres (the row's weight).
     double elevation_net_deg{ 0.0 };                ///< Mean elevation at the network receivers used, degrees.
     // The same-epoch form only (zero in the table form):
-    double scale_m{ 0.0 };        ///< The test's scale: MAD sqrt(1 + h_u) / t(nu; 0.75) (plane), MAD / t(nu; 0.75) (pair).
+    double scale_m{ 0.0 };        ///< The test's scale: s sqrt(1 + h_u) (plane), MAD / t(nu; 0.75) (pair).
     double t_crit{ 0.0 };         ///< The test's critical value t(nu; 1 - alpha / 2).
-    double nu{ 0.0 };             ///< Degrees of freedom.
-    double mad_m{ 0.0 };          ///< The MAD the scale rests on, metres.
+    double nu{ 0.0 };             ///< Degrees of freedom (n_sites - 3 for the plane).
+    double spread_m{ 0.0 };       ///< The plane's residual standard deviation s, or the pair pool's MAD, metres.
     double leverage_u{ 0.0 };     ///< The user's leverage h_u in the satellite's plane (zero for the pair).
     int n_sites{ 0 };             ///< Sites in the satellite's plane (the pair's pool size for the pair).
     bool inside{ false };         ///< The user is inside the hull of the plane's sites (true for the pair).
