@@ -11,17 +11,20 @@
   ionosphere repeated with the same-epoch sigma of card IOS; the design and the build of a time-correlated phase state
   at the user (a Gauss-Markov term per line of sight, the network's phase-colour state reused), with its truth-bed arms;
   the height of the CODE-product PPP witness.
-- **dates:** 2026-12-02 (pre-registration; the cascade replay, section 1; the design, section 2; the restart scope and its reruns, section 3; the phase-colour state and its truth-bed arms, section 4; smaller items, section 5; the WTZZ arms with the same-epoch sigma, section 6).
+- **dates:** 2026-12-02 (pre-registration; the cascade replay, section 1; the design, section 2; the restart scope and its reruns, section 3; the phase-colour state and its truth-bed arms, section 4; smaller items, section 5; the WTZZ arms with the same-epoch sigma, section 6; steps A and A2, the offset and checks a to d, section 7; the pivot anchor and the re-key, section 8; the anchor at WTZZ, section 9).
 - **knobs / posture:** none armed; every key default off.
 - **code:** branch `user/gps-l5-2026-12-02` (card GL5U's), with card IOS's `bde47f9` merged (`a10e9a2`) and
   integration's `9460044` merged (`d9fd640`); keys `third_signal_restart_scope` (`22da94f`) and `phase_colour_state`
-  (`233a08c`), test fixes `43700c3`; engine `gnss_processor_gl5u1202l.exe`.
-- **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_{ck_*_s2,ck6_*,ck6r_*,kr_*,tbp_*,tbpi_*,tbpw_*}`; tools in
-  `runs_gps/_user/dfg/` (`grade_ck.py`, `grade_tbi.py`, `calib.py`, `g2_integrity.py`).
+  (`233a08c`), test fixes `43700c3`; engine `gnss_processor_gl5u1202l.exe`; card IOS's `be33831` merged (`93bd283`); keys
+  `ewl_rekey_on_reference_change` (`775c2f0`) and `network.closed_loop.iono_file_pivot_anchor` (`53f3db6`), engine
+  `gnss_processor_gl5u1202p.exe`.
+- **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_{ck_*_s2,ck6_*,ck6r_*,kr_*,tbp_*,tbpi_*,tbpw_*,io{p,w}{j,e}_*,a3{d,e,t,k}_*,tbi*,iopa_*,iopo_*}`;
+  tools in `runs_gps/_user/dfg/` (`grade_ck.py`, `grade_tbi.py`, `calib.py`, `g2_integrity.py`, `anchor_grade.py`,
+  `slant_steps.py`, `stages.py`, `tb_gates.py`).
 - **source:** the managing session (`local_b007c645`), order of 2026-12-02 14:44 after card GL5U's three readings
   (a known ionosphere, an honest covariance, the network ionosphere at WTZZ).
 
-**Outcome.** Open. The network's L5 restarts had cost the three-carrier user its holds through the release rules and the pivot; with `third_signal_restart_scope` it holds every L1/L2 link the dual user holds, on the same integers, at dual's hold share, with extra-wide lanes held half an hour each. A Gauss-Markov phase state at the user brings the odds close to honest on the truth bed but does not bring the first fix forward at the inherited level; with the ionosphere known it shortens the time to 10 cm (SZZ 58 to 28 min).
+**Outcome.** Open. With `third_signal_restart_scope` the three-carrier user keeps every L1/L2 hold the dual user has, on the same integers. On the truth bed the float offsets are range plus an ionosphere part common to all satellites, free because the iono-file rows leave the pivot out; rows anchored to the pivot remove it (within 0.4 cm at SZZ and S05) and cut SZZ's time to 10 cm from 58 to 14 to 21 min, every held integer right, but neither the first fix nor SZZ's s1/n of 3 moves. At WTZZ the anchor's screen never engages (5 to 6 corrections, 8 needed).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -441,3 +444,22 @@ at most 0.7 mm, starting at or after the first re-key. The extra-wide lanes: the
 instead of 21, 20, 18 and 32; every hold within 0.002 cycle of its float. Without the key a lane released as absent
 was decided again in the same epoch, so the re-key changes the bookkeeping and the count of decisions, not the holds.
 (`grade_ck.py` now follows an EWLREKEY line: it closes the old keys and opens the new one.)
+
+## 9. 2026-12-02: the anchor at WTZZ00DEU, pair form, same-epoch sigma
+
+Arms `_rap_iopa_<doy>_wtzz` (days 143 to 147), each a copy of `_rap_iope_<doy>_wtzz` (section 6) with the anchor
+alone, engine `gnss_processor_gl5u1202p.exe`, all exit 0. No held integer differs from today's pair arms or from the
+control `agu3_rpbx` on any day (`g2_integrity.py --one`). The anchor never engaged: the run-end line reads anchored 0
+epochs, fallbacks too few 355 or 356 a day, refused 0, and on days 143 and 145 both traces equal the `iope` arms byte
+for byte (on every day the held sets are the same). At card IOF's 30 degree cut the pair form has a median 5 and at most
+6 GPS corrections per epoch (`iono_file_trace.csv`: the rest low elevation or missing), below the 8 values the
+cross-section screen needs (`kCrossSectionMin`). From the same traces, a 15 degree cut would give a median of 8, at
+least 8 in 191 to 193 of 360 epochs a day.
+
+The baseline of the count card IOF sections 11 and 12 worried about, on today's pair arms (`slant_steps.py`,
+`slant_steps_iope.txt`: a satellite's one-epoch change of the user's slant state minus the epoch's median change,
+beyond 3 cm, from minute 10): 1 or 2 pivot changes a day, 1 to 3 steps at them, none on a satellite with a row; on
+satellites not held and without a row 289 to 393 a day; on satellites not held with a row 2 to 6; on held satellites
+with a row 0 to 90 (day 145: 90). The anchored arms' counts are the same (identical runs). The WTZZ reading of the
+anchor waits on a decision: a 15 degree cut with its own controls on the same engine, or a screen for fewer than 8
+values.
