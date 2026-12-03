@@ -19,6 +19,7 @@
 #include "filter/StateKeySchema.hpp"
 #include "filter/StateManager.hpp"
 #include "measurement/MeasurementModel.hpp"
+#include "measurement/ObservationEquation.hpp"
 #include "products/ProductParser.hpp"
 #include "products/SsrCorrectionStore.hpp"
 #include "rinex/RinexParser.hpp"

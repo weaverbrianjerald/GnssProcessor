@@ -31,8 +31,6 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr double kSigmaZen = 0.0049;
-constexpr double kTau = 300.0;
 constexpr double kDt = 30.0;
 constexpr double kPi = 3.14159265358979323846;
 
@@ -43,13 +41,14 @@ fs::path writeConfig(const std::string& tag, const std::string& body) {
     return p;
 }
 
-/// A single-receiver uncombined GPS configuration with the user's state on or off and the fixture's law.
+/// A single-receiver uncombined GPS configuration with the user's state on or off.  The single-receiver loader does not
+/// read the network section, so the law is the loaded configuration's (the defaults 5 mm, 300 s, 20 degrees); the tests
+/// read it from there.
 std::string userConfig(bool on) {
     return std::string(R"({
         "processing": {"mode": "PPP", "uncombined_enabled": true, "active_systems": ["GPS"]},
         "estimation": {"estimate_velocity": false, "estimate_ifb": false, "phase_colour_state": )")
-        + (on ? "true" : "false") + R"(},
-        "network": {"phase_colour_sigma_zen_m": 0.0049, "phase_colour_tau_s": 300.0, "phase_colour_elev_floor_deg": 20.0}
+        + (on ? "true" : "false") + R"(}
     })";
 }
 
@@ -74,7 +73,10 @@ protected:
         ppp = std::make_unique<PppModel>(config, *products, log, *rinex);
         kf = std::make_unique<KalmanFilter>(*states, config, log, *ppp);
     }
-    static double sigmaAt(double el_deg) { return kSigmaZen / std::sin(std::max(el_deg, 20.0) * kPi / 180.0); }
+    double zen() const { return config.getNetworkConfig().phase_colour_sigma_zen_m; }
+    double tau() const { return config.getNetworkConfig().phase_colour_tau_s; }
+    double floorDeg() const { return config.getNetworkConfig().phase_colour_elev_floor_deg; }
+    double sigmaAt(double el_deg) const { return zen() / std::sin(std::max(el_deg, floorDeg()) * kPi / 180.0); }
     int born(const std::string& sat, double el_deg, double x0, double var0) {
         const int i = static_cast<int>(states->addPhaseColourState(sat, var0));
         states->setPhaseColourElevation(sat, el_deg);
@@ -95,7 +97,7 @@ TEST_F(UserPhaseColour, PredictDecaysTheEstimateAndReturnsTheVarianceFromBothSid
     const double s2 = sigmaAt(30.0) * sigmaAt(30.0);
     const int lo = born("G01", 30.0, 0.010, 0.0);        // below the stationary variance
     const int hi = born("G02", 30.0, -0.020, 4.0 * s2);  // above it
-    const double rho = std::exp(-kDt / kTau);
+    const double rho = std::exp(-kDt / tau());
     for (int k = 1; k <= 10; ++k) {
         kf->predict(kDt);
         const double r2k = std::pow(rho, 2 * k);
@@ -118,10 +120,10 @@ TEST_F(UserPhaseColour, TheStationaryVarianceFollowsTheElevationOfTheEpoch) {
 
 TEST_F(UserPhaseColour, TheElevationLawHasItsFloorAndAZenithFallback) {
     load(true);
-    EXPECT_NEAR(states->phaseColourStationaryStd(90.0), kSigmaZen, 1e-15);
-    EXPECT_NEAR(states->phaseColourStationaryStd(20.0), kSigmaZen / std::sin(20.0 * kPi / 180.0), 1e-15);
-    EXPECT_NEAR(states->phaseColourStationaryStd(10.0), states->phaseColourStationaryStd(20.0), 1e-15);
-    EXPECT_NEAR(states->phaseColourStationaryStd(std::nan("")), kSigmaZen, 1e-15);
+    EXPECT_NEAR(states->phaseColourStationaryStd(90.0), zen(), 1e-15);
+    EXPECT_NEAR(states->phaseColourStationaryStd(floorDeg()), zen() / std::sin(floorDeg() * kPi / 180.0), 1e-15);
+    EXPECT_NEAR(states->phaseColourStationaryStd(floorDeg() - 10.0), states->phaseColourStationaryStd(floorDeg()), 1e-15);
+    EXPECT_NEAR(states->phaseColourStationaryStd(std::nan("")), zen(), 1e-15);
 }
 
 TEST_F(UserPhaseColour, WithTheKeyOffTheFamilyHasNoDecayAndNoNoise) {
