@@ -50,6 +50,7 @@
 #include "realtime/UnrecordedSatGate.hpp"    // Consumer rule for satellites without a stream record
 #include "realtime/CodeBiasGap.hpp"          // Consumer response to a code signal without its stream code bias
 #include "network/slip/ThreeCarrier.hpp"       // The three-carrier test's arc state, per-link result and counters (one owner with the network)
+#include "network/qc/CrossSectionTest.hpp"     // The small cross-section pool of the three-carrier test's cold form
 #include "realtime/PbStepTranslateLedger.hpp"  // Every-step ambiguity translation ledger
 #include "realtime/DatumHold.hpp"              // The keep-holds check of a datum change (card DHH)
 #include "realtime/MarkKeep.hpp"               // The keep check of a single-satellite mark (card SMK)
@@ -1847,9 +1848,11 @@ private:
     /// purpose; not part of the RT snapshot (a restored consumer starts with none open).
     /// Untouched with processing.ssr_code_bias_gap_response off.
     CodeBiasGap code_bias_gap_;
-    /// The user's three-carrier test: satellite -> arc state; its run counters; its processed-epoch index.
+    /// The user's three-carrier test: satellite -> arc state; its run counters; its processed-epoch index; the
+    /// small cross-section pool of its cold form (the last epochs' tested and passed steps, satellite by satellite).
     /// Untouched with estimation.cycle_slip.three_carrier_m off.
     std::map<std::string, ThreeCarrierArc> tc_arcs_;
+    CrossSectionSmallPool tc_small_pool_;
     ThreeCarrierCounters tc_counters_;
     long long tc_epoch_idx_{ 0 };
     bool        code_bias_gap_configured_{ false };   ///< The knobs have been resolved onto code_bias_gap_.

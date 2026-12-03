@@ -14,8 +14,8 @@
 #include "math/TimeUtils.hpp"
 #include "common/PppUtils.hpp"
 #include "network/slip/ThreeCarrier.hpp"      // the combination, the arc state and the counters (one owner)
-#include "network/slip/GfArcJump.hpp"         // gfArcJumpLooCentreScale, gfArcJumpMedian
-#include "network/qc/CrossSectionTest.hpp"    // the cold fit
+#include "network/slip/GfArcJump.hpp"         // gfArcJumpLooCentreScale (the warm form's centre)
+#include "network/qc/CrossSectionTest.hpp"    // the small cross-section (the cold form)
 #include "math/StudentT.hpp"
 #include <algorithm>
 #include <cmath>
@@ -336,8 +336,14 @@ void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
 // The network's test (network/slip/ThreeCarrier.hpp) at one receiver: D = IF(L1,L2) - IF(L1,L5) per GPS satellite
 // with phase on bands 1, 2 and 5; the step's centre is the receiver's other three-band satellites' leave-one-out
 // median (it takes out the receiver clock's and L5 bias's common part); the scale is the satellite's own variance
-// over its last m unflagged values (Student t, m degrees of freedom) and before that the receiver's cross-section
-// (Student t fitted on the receiver's own 4 to 9 values, which fixes nu cold).  The user's rule differs from the
+// over its last m unflagged values (Student t, m degrees of freedom).  Before that (the cold form) the step is
+// tested by the small cross-section (network/qc/CrossSectionTest.hpp): against the mean of the receiver's other
+// three-band steps of the epoch, the scale pooled over the last epochs' others with the tested satellite left out,
+// Student t at the pool's degrees of freedom; it needs 3 three-band satellites where the median-and-MAD fit of
+// the network needs 8, which a receiver of 5 or 6 never reaches.  The pool holds the epoch's candidate steps less
+// the flagged ones: a flagged step, a spike's return and the step that resolves a hold are left out of it, and within
+// the epoch the cold test runs in rounds, the largest refused step dropped before the rest are tested again, so
+// one slip does not refuse its neighbours through their mean.  The user's rule differs from the
 // network's in one place: the user has no ionosphere-free L1/L2 detector (no IF-TD), and its MW is blind to the
 // classes (1,1), (4,5) and (3,4) that D sees on L1/L2 alone, so a held step resets L1, L2 and L5 (reset, not
 // repair), where the network refloats L5 alone.
@@ -364,6 +370,15 @@ struct TcUserStep {
     double med{kTcUserNaN};
     double s_cs{kTcUserNaN};
     bool   adjacent{false};
+    bool   candidate{false};   ///< A step to test this epoch (not a spike's return, not resolving a hold).
+    bool   warm{false};        ///< Tested in the arc's own variance.
+    bool   tested{false};      ///< Tested (warm, or by a formed small cross-section).
+    bool   flag{false};        ///< p < kThreeCarrierAlpha.
+    double v{kTcUserNaN};      ///< The step about its centre (m).
+    double centre{kTcUserNaN}; ///< The centre (the others' median when warm, their mean when cold) (m).
+    double scale{kTcUserNaN};  ///< The scale of v (m).
+    double nu{kTcUserNaN};     ///< Degrees of freedom of the scale.
+    double z{kTcUserNaN};      ///< |v| / scale.
 };
 
 }  // namespace
@@ -373,8 +388,10 @@ void RealTimeEngine::threeCarrierTest_(RtEpochContext& ctx, std::map<std::string
     const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
     ThreeCarrierCounters& C = tc_counters_;
     ++tc_epoch_idx_;
-    if (ctx.gap_detected)
+    if (ctx.gap_detected) {
         for (auto& [sat, arc] : tc_arcs_) { (void)sat; arc.own.clear(); arc.held = false; arc.last_epoch = -1; }
+        tc_small_pool_.epochs.clear();
+    }
 
     // (1) D and its step for every three-band GPS satellite (the phases the user models, read raw in cycles).
     std::vector<TcUserStep> S;
@@ -424,24 +441,58 @@ void RealTimeEngine::threeCarrierTest_(RtEpochContext& ctx, std::map<std::string
         }
         S.push_back(std::move(st));
     }
-    std::vector<double> y(S.size(), kTcUserNaN), pool;
+    std::vector<double> y(S.size(), kTcUserNaN);
     for (std::size_t k = 0; k < S.size(); ++k) y[k] = S[k].out.y;
-    for (std::size_t k = 0; k < S.size(); ++k) {
-        if (!std::isfinite(y[k])) continue;
-        gfArcJumpLooCentreScale(y, k, S[k].med, S[k].s_cs);
-        if (std::isfinite(S[k].s_cs) && S[k].s_cs > 0.0) pool.push_back(std::abs(y[k] - S[k].med) / S[k].s_cs);
+    for (std::size_t k = 0; k < S.size(); ++k)
+        if (std::isfinite(y[k])) gfArcJumpLooCentreScale(y, k, S[k].med, S[k].s_cs);
+    // (2) The tests, before any arc state changes.  Warm: the arc's own variance about the others' median.  Cold:
+    // the small cross-section in rounds; the pool's epoch holds the candidates' steps, and a flagged step leaves it.
+    const long long prev = tc_epoch_idx_ - 1;
+    CrossSectionSmallEpoch now;
+    for (TcUserStep& st : S) {
+        const ThreeCarrierArc& arc = *st.arc;
+        st.candidate = std::isfinite(st.out.y) && !arc.skip_next && !(arc.held && arc.held_epoch == prev);
+        now.ids.push_back(st.sat);
+        now.x.push_back(st.candidate ? st.out.y : kTcUserNaN);
+        if (!st.candidate || !std::isfinite(st.med) || arc.own.size() < static_cast<std::size_t>(m)) continue;
+        double ss = 0.0;
+        for (double x : arc.own) ss += x;
+        const double scale = std::sqrt(ss / static_cast<double>(arc.own.size()));
+        if (!(scale > 0.0)) continue;
+        st.warm = st.tested = true;
+        st.centre = st.med;
+        st.v = st.out.y - st.med;
+        st.scale = scale;
+        st.nu = static_cast<double>(m);
+        st.z = std::abs(st.v) / scale;
+        st.flag = StudentT::twoSidedTail(st.z, st.nu) < kThreeCarrierAlpha;
+        if (st.flag) now.x.back() = kTcUserNaN;
     }
-    // (2) The cold Student t on the receiver's own pool (a small pool fixes nu cold).
-    double fit_nu = kTcUserNaN, fit_k = kTcUserNaN;
-    {
-        const CrossSectionTail tail = crossSectionTail(pool, kThreeCarrierFitP2, kThreeCarrierAlpha);
-        if (tail.formed) {
-            fit_nu = std::max(tail.nu, StudentT::kStudentTMinNu);
-            fit_k  = gfArcJumpMedian(pool) / StudentT::twoSidedQuantile(0.5, fit_nu);
-            ++C.fits;
-            if (tail.cold) ++C.fits_cold_nu;
-            C.nu_sum += fit_nu;
+    crossSectionSmallPush(tc_small_pool_, std::move(now));
+    std::vector<double>& pooled = tc_small_pool_.epochs.back().x;    // indexed as S
+    std::vector<std::size_t> cold;
+    for (std::size_t k = 0; k < S.size(); ++k)
+        if (S[k].candidate && !S[k].warm) cold.push_back(k);
+    while (!cold.empty()) {
+        std::size_t worst = cold.size();
+        for (std::size_t i = 0; i < cold.size(); ++i) {
+            TcUserStep& st = S[cold[i]];
+            const CrossSectionSmallTest r = crossSectionSmallTest(tc_small_pool_, st.sat, kThreeCarrierAlpha);
+            st.tested = r.formed;
+            st.flag = false;
+            if (!r.formed) continue;
+            const double scale = r.scale * std::sqrt(1.0 + 1.0 / static_cast<double>(r.n - 1));
+            st.v = r.t * scale;
+            st.centre = st.out.y - st.v;
+            st.scale = scale;
+            st.nu = r.nu;
+            st.z = std::abs(r.t);
+            st.flag = r.refused;
+            if (st.flag && (worst == cold.size() || st.z > S[cold[worst]].z)) worst = i;
         }
+        if (worst == cold.size()) break;
+        pooled[cold[worst]] = kTcUserNaN;           // the largest refusal leaves the pool; the rest are tested again
+        cold.erase(cold.begin() + static_cast<std::ptrdiff_t>(worst));
     }
     // (3) Resolve the previous epoch's holds, test, open holds, settle.
     std::set<std::string> seen;
@@ -464,51 +515,35 @@ void RealTimeEngine::threeCarrierTest_(RtEpochContext& ctx, std::map<std::string
             }
         } else {
             arc.held = false;
-            if (std::isfinite(o.y) && !spike_return) {
-                if (!std::isfinite(st.med)) {
+            if (st.candidate) {
+                (void)spike_return;                     // a spike's return is not a candidate (step 2)
+                if (!st.tested) {
                     ++C.untested;
                 } else {
-                    const double v = o.y - st.med;
-                    double scale = kTcUserNaN, nu = kTcUserNaN;
-                    if (arc.own.size() >= static_cast<std::size_t>(m)) {
-                        double ss = 0.0;
-                        for (double x : arc.own) ss += x;
-                        scale = std::sqrt(ss / static_cast<double>(arc.own.size()));
-                        nu = static_cast<double>(m);
-                        o.warm = scale > 0.0;
+                    o.tested = true;
+                    o.warm   = st.warm;
+                    o.v      = st.v;
+                    o.scale  = st.scale;
+                    o.p      = StudentT::twoSidedTail(st.z, st.nu);
+                    o.d_flag = st.flag;
+                    ++C.tests;
+                    ++(o.warm ? C.tests_warm : C.tests_cold);
+                    if (st.z > C.max_abs_z || C.max_abs_z_id.empty()) {
+                        C.max_abs_z = st.z;
+                        C.max_abs_z_id = st.sat + "@" + std::to_string(tc_epoch_idx_);
                     }
-                    if (!o.warm && std::isfinite(st.s_cs) && st.s_cs > 0.0 && std::isfinite(fit_nu)) {
-                        scale = st.s_cs * fit_k;
-                        nu = fit_nu;
-                    }
-                    if (std::isfinite(scale) && scale > 0.0) {
-                        o.tested = true;
-                        o.v = v;
-                        o.scale = scale;
-                        o.p = StudentT::twoSidedTail(std::abs(v) / scale, nu);
-                        o.d_flag = o.p < kThreeCarrierAlpha;
-                        ++C.tests;
-                        ++(o.warm ? C.tests_warm : C.tests_cold);
-                        const double z = std::abs(v) / scale;
-                        if (z > C.max_abs_z || C.max_abs_z_id.empty()) {
-                            C.max_abs_z = z;
-                            C.max_abs_z_id = st.sat + "@" + std::to_string(tc_epoch_idx_);
-                        }
-                        if (!o.d_flag) {
-                            arc.own.push_back(v * v);
-                            while (arc.own.size() > static_cast<std::size_t>(m)) arc.own.pop_front();
-                        } else {
-                            ++C.flags;
-                            arc.held          = true;
-                            arc.held_epoch    = tc_epoch_idx_;
-                            arc.held_d_before = arc.d_m;
-                            arc.held_centre   = st.med;
-                            arc.held_scale    = scale;
-                            arc.held_nu       = nu;
-                            arc.skip_next     = true;
-                        }
+                    if (!o.d_flag) {
+                        arc.own.push_back(st.v * st.v);
+                        while (arc.own.size() > static_cast<std::size_t>(m)) arc.own.pop_front();
                     } else {
-                        ++C.untested;
+                        ++C.flags;
+                        arc.held          = true;
+                        arc.held_epoch    = tc_epoch_idx_;
+                        arc.held_d_before = arc.d_m;
+                        arc.held_centre   = st.centre;
+                        arc.held_scale    = st.scale;
+                        arc.held_nu       = st.nu;
+                        arc.skip_next     = true;
                     }
                 }
             }

@@ -8,7 +8,10 @@
  * epoch (its three phase rows in the update's exclusions, nothing reset) and the step resets L1, L2 and L5; an
  * L1/L2 slip invisible to MW, (4,5,0) as in the user's injected-slip bed, is held and resets the three carriers; a
  * one-epoch spike is held and released with nothing reset; a held satellite with no next epoch is unresolved and
- * resets the three; loss of lock on L1 resets L5 with the pair, loss of lock on L5 alone resets L5.
+ * resets the three; loss of lock on L1 resets L5 with the pair, loss of lock on L5 alone resets L5; a receiver of
+ * five three-band satellites (under the network's cross-section minimum of 8) is tested from its first steps by
+ * the small cross-section and stays quiet; an L5 slip there on a young arc is held by the cold form and only the
+ * slipped satellite is held, though its step enters every other satellite's mean.
  */
 
 #include <gtest/gtest.h>
@@ -215,6 +218,30 @@ TEST_F(ThreeCarrierUserEngineTest, LossOfLockOnL1ResetsL5AndOnL5AloneResetsL5) {
     EXPECT_TRUE(wasReset("G09", 2));
     EXPECT_FALSE(wasReset("G09", 0));
     EXPECT_EQ(counters().lli5_refloats, 1);
+}
+
+TEST_F(ThreeCarrierUserEngineTest, AFiveSatelliteReceiverIsTestedColdThenWarmWithoutAFlag) {
+    sats.resize(5);                           // G01 G03 G06 G08 G09: the network's cross-section needs 8
+    warm();
+    EXPECT_GT(counters().tests_cold, 0);
+    EXPECT_GT(counters().tests_warm, 0);
+    EXPECT_EQ(counters().untested, 0);
+    EXPECT_EQ(counters().flags, 0);
+}
+
+TEST_F(ThreeCarrierUserEngineTest, AnL5SlipOnAYoungArcOfAFiveSatelliteReceiverIsHeldByTheColdForm) {
+    sats.resize(5);
+    for (int e = 0; e < 3; ++e) epoch();      // two steps: the arc's own variance is not yet formed (m 4)
+    epoch("G09", 0, 0, 1);
+    ASSERT_TRUE(last.count("G09"));
+    EXPECT_TRUE(last["G09"].tested);
+    EXPECT_FALSE(last["G09"].warm);
+    EXPECT_TRUE(last["G09"].d_flag);
+    EXPECT_EQ(counters().flags, 1);           // the slip shifts every other satellite's mean; none of them is held
+    EXPECT_EQ(counters().holds, 1);
+    epoch();
+    EXPECT_EQ(counters().steps_held, 1);
+    for (int b = 0; b < 3; ++b) EXPECT_TRUE(wasReset("G09", b)) << b;
 }
 
 }  // namespace GnssProcessor
