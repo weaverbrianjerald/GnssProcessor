@@ -198,6 +198,6 @@ TEST(NetworkIonoRowError, ModelComposesEstimateAndPasses) {
     EXPECT_EQ(n.epochs_without_tau, 53);
     EXPECT_EQ(n.epochs_with_tau, 7);
     const std::string line = m.runEndLine();
-    EXPECT_NE(line.find("G: passes started 1 (first 1, return 0, reference change 0)"), std::string::npos) << line;
+    EXPECT_NE(line.find("passes started 1 (first 1, return 0, at a reference event 0)"), std::string::npos) << line;
     EXPECT_NE(line.find("withheld before a correlation time 52"), std::string::npos) << line;
 }

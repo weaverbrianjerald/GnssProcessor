@@ -274,7 +274,7 @@ TEST(IonoRowErrorWiring, OwnerStepsAppliesThenWithholdsBeforeACorrelationTime) {
     EXPECT_FALSE(owner.rowError().tau('G').has_value());
     const std::string line = owner.runEndLine();
     EXPECT_NE(line.find("expected under each row's own t"), std::string::npos) << line;
-    EXPECT_NE(line.find("error state: G: passes started 4 (first 4, return 0, reference change 0)"), std::string::npos)
+    EXPECT_NE(line.find("passes started 4 (first 4, return 0, at a reference event 0)"), std::string::npos)
         << line;
     EXPECT_NE(line.find("withheld before a correlation time 4"), std::string::npos) << line;
 }

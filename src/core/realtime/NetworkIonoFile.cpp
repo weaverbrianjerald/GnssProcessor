@@ -214,6 +214,14 @@ const NetworkIonoEpoch* NetworkIonoFile::epochAt(double gps_seconds) const {
     return &it->second;
 }
 
+std::vector<std::pair<double, const NetworkIonoEpoch*>> NetworkIonoFile::epochsBetween(double from, double to) const {
+    std::vector<std::pair<double, const NetworkIonoEpoch*>> out;
+    const std::int64_t end = keyOf(to) - 5;
+    for (auto it = epochs_.lower_bound(keyOf(from) - 5); it != epochs_.end() && it->first < end; ++it)
+        out.emplace_back(static_cast<double>(it->first) / 10.0, &it->second);
+    return out;
+}
+
 bool NetworkIonoFile::position(const std::string& station, std::array<double, 3>& ecef) const {
     const auto it = positions_.find(station);
     if (it == positions_.end()) return false;

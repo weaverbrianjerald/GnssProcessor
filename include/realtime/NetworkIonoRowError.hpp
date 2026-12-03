@@ -16,16 +16,24 @@
  *     variance s_0^2. sbar_k is the RMS of the pass's row sigmas so far (the current one included): the error state's
  *     variance must not follow each epoch's sigma, whose noise (nu = 4 or 5) would let a filter separate the level
  *     from the error spuriously (card IOS section 9.3).
- *  2. A pass: consecutive row epochs of one satellite against one plane reference. It starts (an event, counted) at
- *     the satellite's first row, after a return (the satellite had no row at the constellation's previous row epoch)
- *     and at every change of the constellation's plane reference (all its satellites at once). It ends (an event,
- *     counted) when the satellite has no row, and at a change of reference.
+ *  2. A pass: consecutive row epochs of one satellite. It starts (an event, counted) at the satellite's first row and
+ *     after a return (the satellite had no row at the constellation's previous row epoch); it ends (counted) when the
+ *     satellite has no row. The states are kept in a frame: the frame satellite's error is zero by construction (the
+ *     plane reference at the start, or after a restart). A change of the plane reference to r' keeps the frame when
+ *     r' has an open pass: a row is a difference of two corrections of one frame, so the plane reference cancels, and
+ *     each correction of the new frame is c'_s = c_s - c_r' in the old one when the site sets of (s, r'), (s, r) and
+ *     (r', r) agree. Each satellite whose site set this epoch equals its own last one and r''s last one carries its
+ *     pass (counted); any other ends and restarts (counted by cause, sites). The new reference keeps its own state,
+ *     its running sigma frozen while it is the reference (its correction is zero). When r' has no open pass, every
+ *     pass ends and restarts with r' as the frame (counted, by cause). Back to the frame satellite: every pass carries.
  *  3. The correlation time tau: at each epoch, the residuals of the sites against their planes (one series per site,
  *     satellite and reference, one estimator per constellation) with both points of a lag-L pair inside the
  *     preceding window [t - W, t]; rho = sum r_a r_b / sqrt(sum r_a^2 sum r_b^2); tau = -L / ln(rho), rho clipped to
  *     [kIonoTauRhoMin, kIonoTauRhoMax]; no estimate below kIonoTauMinPairs pairs. L = 10 min, W = 60 min.
  *  4. Until the constellation has a tau, a pass's rows after its first are not applied and its state is not
- *     propagated (it is then the level applied once, form 2).
+ *     propagated (it is then the level applied once, form 2). The estimate is primed at the run's start from the
+ *     network file's own residuals over [start - W, start) (@c IonoRowErrorModel::prime); a file holding less than the
+ *     window leaves the rule above, counted.
  *
  * Plain value types and one owner of the run state; no key, no call site (the engine wiring is a later step). The
  * offline reader is gates/iono_sigma/ios_forms.py; gates/iono_sigma/unit_case_gm.py gives the unit cases' values.
@@ -100,10 +108,11 @@ enum class IonoPassStart { None, First, Return, ReferenceChange };
 /// Why a pass ended.
 enum class IonoPassEnd { Left, ReferenceChange };
 
-/// One satellite's row this epoch: its sigma (the row's S1 sigma, metres).
+/// One satellite whose correction enters this epoch's rows.
 struct IonoRowSigma {
     std::string sat;        ///< The satellite s.
-    double sigma_m{ 0.0 };  ///< The row's sigma s = scale sqrt(nu / (nu - 2)).
+    double sigma_m{ 0.0 };  ///< The row's sigma s = scale sqrt(nu / (nu - 2)); zero for the plane reference.
+    std::string sites;      ///< The correction's site set (sorted names joined); empty for the plane reference.
 };
 
 /// What the filter does with one satellite's error state this epoch.
@@ -123,9 +132,14 @@ struct IonoRowErrorStep {
 struct IonoRowErrorCounters {
     long starts_first{ 0 };          ///< Passes started at a satellite's first row of the run.
     long starts_return{ 0 };         ///< Passes started after a return.
-    long starts_reference{ 0 };      ///< Passes started at a change of the plane reference.
+    long starts_reference{ 0 };      ///< Passes started at a change of the plane reference (restarts).
     long ends_left{ 0 };             ///< Passes ended because the satellite had no row.
     long ends_reference{ 0 };        ///< Passes ended at a change of the plane reference.
+    long reference_changes{ 0 };     ///< Changes of the plane reference.
+    long carried{ 0 };               ///< Passes carried across a change of the plane reference (frame kept).
+    long ends_sites{ 0 };            ///< Of ends_reference: the site sets differed (that satellite restarts).
+    long frame_restarts{ 0 };        ///< Changes at which every pass restarted with a new frame (no state for r').
+    long primed_epochs{ 0 };         ///< Network-file epochs before the start that primed the correlation time.
     long rows_applied{ 0 };          ///< Rows applied.
     long rows_without_tau{ 0 };      ///< Rows withheld: after a pass's first, before the run had a tau.
     long epochs_with_tau{ 0 };       ///< Epochs with a tau.
@@ -143,9 +157,9 @@ public:
      * @brief One epoch of the constellation.
      * @param t  Continuous GPS seconds of the epoch.
      * @param reference  The constellation's plane reference this epoch.
-     * @param rows  The satellites with a valid row (the reference excluded: its correction is zero by construction).
+     * @param rows  The satellites whose corrections enter the rows (the plane reference with sigma 0 when it does).
      * @param tau  The correlation time at this epoch (seconds), none before the run has one.
-     * @return One step per row, in the order of @p rows.
+     * @return One step per satellite of @p rows but the frame satellite, in their order.
      */
     std::vector<IonoRowErrorStep> step(double t, const std::string& reference, const std::vector<IonoRowSigma>& rows,
                                        std::optional<double> tau);
@@ -153,13 +167,24 @@ public:
     /// The counters.
     const IonoRowErrorCounters& counters() const { return counters_; }
 
+    /// The frame satellite (zero error by construction).
+    const std::string& frame() const { return frame_; }
+
+    /// Count one network-file epoch that primed the correlation time.
+    void countPrimed() { ++counters_.primed_epochs; }
+
 private:
     /// One satellite's open pass.
     struct Pass {
         double last_t{ 0.0 };      ///< Time of its last row.
         double sum_s2{ 0.0 };      ///< Sum of the pass's row variances.
+        int n_s2{ 0 };             ///< Variances in the sum (the plane reference's epochs add none).
         int k{ 0 };                ///< Rows in the pass so far, less one.
+        std::string sites;         ///< The site set of its last correction with one.
     };
+    /// End every open pass and take @p frame as the frame (counted at a change).
+    void restartFrame_(const std::string& frame);
+    std::string frame_;                   ///< The frame satellite.
     std::string reference_;               ///< The plane reference at the last epoch.
     std::optional<double> last_t_;        ///< The last epoch.
     std::map<std::string, Pass> passes_;  ///< Satellite -> its open pass.
@@ -185,6 +210,17 @@ public:
     std::vector<IonoRowErrorStep> step(double t, char constellation, const std::string& reference,
                                        const std::vector<IonoSiteResidual>& residuals,
                                        const std::vector<IonoRowSigma>& rows);
+
+    /**
+     * @brief Prime a constellation's correlation time with one network-file epoch before the run's start.
+     * @param t  Continuous GPS seconds of that epoch (in time order, before the first @c step).
+     * @param constellation  Constellation letter.
+     * @param residuals  The sites' residuals of its valid planes at that epoch.
+     */
+    void prime(double t, char constellation, const std::vector<IonoSiteResidual>& residuals);
+
+    /// The frame satellite of a constellation (empty before its first epoch).
+    std::string frame(char constellation) const;
 
     /// The correlation time of a constellation at its last epoch, seconds.
     std::optional<double> tau(char constellation) const;
