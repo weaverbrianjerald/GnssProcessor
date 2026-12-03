@@ -5,11 +5,11 @@
 - **id:** L5T2
 - **topic:** slip
 - **status:** open
-- **summary:** Continuation of card [L5T](L5T-L1-L2-L5-THREE-CARRIER.md) at 53 KB. The same test at the user, in the real-time engine's slip seam: the epoch step of IF(L1,L2) - IF(L1,L5) per GPS satellite with phase on bands 1, 2 and 5, against the receiver's own three-band satellites, in the satellite's own variance over its last m values; the same hold, spike and step decision; a rule for which ambiguities are reset (reset, not repair). Key `estimation.cycle_slip.three_carrier_m` (default 0, off). Built and unit-checked 2026-12-02; no run.
+- **summary:** Continuation of card [L5T](L5T-L1-L2-L5-THREE-CARRIER.md) at 53 KB. The same test at the user, in the real-time engine's slip seam: the epoch step of IF(L1,L2) - IF(L1,L5) per GPS satellite with phase on bands 1, 2 and 5, against the receiver's own three-band satellites, in the satellite's own variance over its last m values; the same hold, spike and step decision; a rule for which ambiguities are reset (reset, not repair). Key `estimation.cycle_slip.three_carrier_m` (default 0, off). Built and unit-checked 2026-12-02. Evening: the code-outlier wave-off moved under its own switch (`estimation.cycle_slip.three_carrier_code_outlier`, default off); key-off identity by run on a reference user start; on the three-carrier truth bed the user's existing responses (the resolver's release, the MW pairs with L5) already reset all of card DFG's injected slips at their own epoch, so the test adds no detection there, costs 0.50 false three-carrier resets per 1,000 satellite-epochs and one epoch on a held (1,0,0); the field reading not obtained (the user took no L5 phase on the products tried); not adopted.
 - **dates in the text:** 2026-12-02
-- **knobs / posture:** none armed. New key `estimation.cycle_slip.three_carrier_m` (default 0, ledger UNVALIDATED).
+- **knobs / posture:** none armed. New keys `estimation.cycle_slip.three_carrier_m` (default 0) and `estimation.cycle_slip.three_carrier_code_outlier` (default false), ledger UNVALIDATED.
 - **code:** branch `qc/l5-three-carrier-2026-12-02`, worktree `D:/GnssProcessorSupport/worktrees/l5_three`: `src/core/realtime/RealTimeEngineSlipQc.cpp` (the test and response stages and the summary line), one call in `RealTimeEngineEstimate.cpp` (the held rows into the update's exclusions), the summary at the three run tails, the config key; the arc state, the per-link result and the counters are card L5T's types (`network/slip/ThreeCarrier.hpp`).
-- **run dirs:** none.
+- **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_tc5id{0,1}_147_bake`, `_rap_tc5u{0,4}_*`, `_rap_tc5uw_*`, `_rap_tc5f{0,4}_146_{wtzz,bake}`; scripts `D:/GnssProcessorSupport/gates/l5_three/run2/`.
 - **source:** the managing session's order of 2026-12-02 13:40 (`local_b007c645`): "THE THREE-CARRIER TEST AT THE USER, default off, in the user's slip seam ... Why: an open finding of the lineage is that the user misses injected slips on the simulator entirely. This is the candidate for the 21 satellites with L5."
 
 **Outcome.** Built and unit-checked; not run. The bed exists without a new ladder: the user's injected slips of card DFG (SZZ000SIM, G24 and G12, (4,5), (1,1), (3,4) on L1C and L2W at 04:30, `D:/GnssProcessorSupport/runs_gps/_user/dfg/inject_slip.py`) sit on a RINEX file that carries L5Q, so a three-carrier user sees them as (4,5,0), (1,1,0), (3,4,0), steps of D of -1.67, -0.32 and -1.35 m. The user's rule differs from the network's in one place: a held step resets L1, L2 and L5, because the user has no ionosphere-free L1/L2 detector and its MW is blind to these three classes.
@@ -51,3 +51,115 @@
 - Events: a log line and the satellite trace's consumer event column per edge (`tc_hold`, `tc_spike`, `tc_step`,
   `tc_unresolved`, `tc_reset`, `tc_lli12`, `tc_lli5`, `tc_code_outlier`); counters in one summary line at each run
   tail.
+
+## 2026-12-02 (evening): the managing session's three objections, the runs, and what the bed shows
+
+**Changes after the review of `29222df`.**
+- `27bd577`: the code-outlier wave-off under its own switch `estimation.cycle_slip.three_carrier_code_outlier` (bool,
+  default false, read only with `three_carrier_m`; ledger row UNVALIDATED), so the part that adds detection (D, the
+  hold, the step) and the part that removes resets are measured apart.
+- New unit case `AHeldPivotKeepsItsRowsAndIsCounted`.
+- Build tree `run/l5t2-user-2026-12-02` (worktree `D:/GnssProcessorSupport/worktrees/l5t2_run`) = integration's
+  `9460044` (engine int1201v, which holds `0f49238`) plus `29222df` and `27bd577` (`bc31226`; the generated ledger
+  view and config dump regenerated). Engine `gnss_processor_l5t2a.exe` (sha256[:16] 6de4bc7ecc9ed996). Debug unit check
+  of that tree: 181 passed, 0 failed (the user and network three-carrier suites, the innovation screen, the config
+  dumps).
+- Scripts and outputs: `D:/GnssProcessorSupport/gates/l5_three/run2/` (`make_arms.py`, `inject.py`, `tc5_grade.py`,
+  `grade_six.txt`, `grade_b.txt`, `identity.txt`); `out_id/mw_count.txt`. Runs `D:/GnssProcessorSupport/runs_gps/_rap_tc5*`.
+
+### Objection 3: key-off identity by run
+
+`_rap_agu3_rpbx_147_bake`'s file run by `gnss_processor_int1201v.exe` (`_rap_tc5id0_147_bake`) and by this card's engine
+with both keys off (`_rap_tc5id1_147_bake`): `closed_loop_trace.csv`, `closed_loop_sat_trace.csv` and
+`consumer_replay_hourly.csv` byte-identical (the run is a user replay and writes no products file).
+
+### The truth bed: the six injected slips and the clean file (key 4 against key 0, wave-off off)
+
+The three-carrier truth-bed user (`_rap_tb6e_szz`'s file, the truth product, 6 h) with SZZ000SIM's RINEX replaced by
+each of card DFG's six injected files. The grader (`tc5_grade.py`) is `tb_grade.py`'s rule with the truth integers moved
+by the case's slip from 04:30:00 on (`tb_grade.py` itself does not know the injected slip).
+
+| case | key 0: reset of the slipped satellite, wrong holds | key 4: reset, wrong holds | three-carrier edges on the slipped satellite (key 4) |
+|---|---|---|---|
+| G24 (4,5), (1,1), (3,4) | at the slip epoch (the resolver's release, variance 1e6), 0 wrong | at the slip epoch, 0 wrong | D flag with an MW mandate: L1, L2, L5 reset at once (`tc_reset`) |
+| G12 (pivot) (4,5), (1,1), (3,4) | the pivot hands over to G25 at the slip epoch; G12 re-floated (variance 1e6), 0 wrong | the same handover; G12's new ambiguity starts at variance 0.0077 m^2 (not re-floated), 0 wrong | `tc_reset` on the pivot at the slip epoch; the resolver's release does not fire |
+| clean | 0 wrong | 0 wrong | 10 flags in 6,004 tests (1.67 per 1,000), 7 spikes, 3 steps (3 false resets of three carriers, 0.50 per 1,000), held pivot rows kept 3 |
+
+Position 3D median by hour, key 0 / key 4 (the same in every case to the millimetre, so set by the clean file's
+events): 0.168 0.044 0.030 0.024 0.021 0.017 / 0.169 0.037 0.028 0.025 0.023 0.017 m.
+
+- **The bed does not reproduce card DFG's misses.** On integration's tip with three carriers, the user's existing
+  responses reset every injected slip at its own epoch with no wrong hold. Two things catch them:
+  - the resolver's release (`AR release: 1 satellite(s), 3 ambiguity key(s) refloated`), the phase-innovation test of
+    held satellites in the gps-user worker's fixing code;
+  - the MW pairs with L5 (L1/L5, L2/L5), which see an L1/L2-only slip because the injection leaves L5 untouched.
+- So the hypothesis "the user resets the ambiguities of the ladder's slips it holds through today" has nothing to
+  improve on this bed: today already resets them.
+
+### Objection 1(b): (7,1,0), (1,0,0) and a code outlier on G24, wave-off off and on
+
+| case | key 0 | key 4, wave-off off | key 4, wave-off on |
+|---|---|---|---|
+| (7,1,0) (D 2.3 mm) | reset at the slip epoch (resolver's release), 0 wrong | the same | the three MW mandates waved off as code outliers (D quiet, p 0.61), and the resolver's release still re-floats G24 at the slip epoch; 0 wrong |
+| (1,0,0) (D 54 mm) | reset at the slip epoch (resolver's release), 0 wrong | D holds G24 (p 4.9e-5), which keeps its phase rows out of the update, so the release does not see the slip; the next epoch resolves a step and resets the three carriers; 1 wrong held L1C sample before the reset | the same (D flagged, so no wave-off) |
+| C1C +10 m for one epoch | nothing reset, 0 wrong; position at 04:30:00 0.050 m | the same, 0.051 m | 4 MW mandates waved off as code outliers; 0.046 m |
+
+- **The wave-off has a tested backstop on this bed for a held satellite:** the resolver's release re-floated the
+  (7,1,0) slip at its epoch with the wave-off on.
+- **For a float satellite nothing covers it:** the release watches held satellites only. The objection stands there.
+- **The hold costs the (1,0,0) case one epoch and one wrong held sample.** It hides a held satellite's slipped phase
+  from the release, which would have caught it at once.
+
+### Objection 1(c): what the wave-off is worth
+
+The reference starts do not log MW mandates (`mw_slip_detector.log` is empty there, as the gps-user worker reported).
+By replay from the RINEX files of the 17 held-out receivers, days 143 to 147, per 3 h window (`mw_count.py`; the user's
+MW rule as replayed in card L5T):
+- MW(1,2) firings on three-band satellites: median 0, mean 2.2, 90th percentile 8.
+- Of them with D tested and quiet (the wave-off's targets): median 0, mean 1.2, 90th percentile 4.
+- These concentrate at ASCG, SCRZ and UTQI. Overall 0.62 per 1,000 three-band satellite-epochs.
+- A handful per 3 h start.
+
+### Objection 1(d): the wave-off's future (proposal, not built)
+
+The claim "this MW change is code" can be tested with the user's own pre-update innovation screen
+(`realtime/InnovationScreen`): its statistic is the code row's standardized innovation against the predicted state,
+with the screen's null and level. The proposal:
+- defer an MW mandate with D quiet by one hold (the same mechanism as the D hold);
+- wave it off only if the screen flags one of the pair's code rows at that epoch;
+- otherwise reset at the next epoch.
+
+Until then the switch stays off, its default.
+
+### Objection 2: the pivot
+
+- No pivot was held on the slip cases: the slip came with an MW mandate, so G12 was reset at once (`tc_reset`).
+- That reset bypassed the resolver's release on the pivot. After the existing handover to G25, G12's ambiguity
+  started at variance 0.0077 m^2 instead of being re-floated.
+- No held integer went wrong. The position at 04:30:30 was 0.049 against 0.041 m (key 0), and the same from 04:31.
+- The clean file kept 3 held pivot rows ("held pivot rows kept 3").
+- The harm is not shown, but the mechanism differs from today's. The proposal is that a pivot is left to the
+  existing path (the MW mandate, the handover, the release) whenever an MW mandate exists, and a pivot's lone D flag
+  resets at once with no hold. Not built in this round.
+
+### The field reading: not obtained
+
+On the float-L5 products of day 146 (`_rap_gl5r_n146_2`, the gps-user worker's arm `_rap_l5t_n146`), the user modelled
+no three-band satellite: 0 three-band satellite-epochs at WTZZ00DEU (5X, `_rap_tc5f{0,4}_146_wtzz`) and at BAKE00CAN
+(5Q, `_rap_tc5f{0,4}_146_bake`). The arm's keys drop the user's L5 rows, so keys 0 and 4 are identical. The reading
+needs a product and an arm where the user's L5 phase is modelled; the network worker's newer day-146 products
+(`_rap_gl5kf_n146_2` and others) are the candidates.
+
+### Where this leaves the user test
+
+- On the simulator's three-carrier truth bed the test adds no detection: the user's existing responses already reset
+  every injected class at its own epoch.
+- It costs false resets of three carriers (0.50 per 1,000 three-band satellite-epochs on the clean file) and, where
+  it holds a held satellite, one epoch of delay on a slip the resolver's release would have caught.
+- Where it could add something, an L1/L2/L5 slip invisible to the MW pairs with L5 on a float satellite, the bed has
+  no case: every injected slip leaves L5 untouched.
+- Not adopted. The next bed, if wanted:
+  - slips on all three carriers (`inject.py slip <sat> n1 n2 n5`), for example (1,1,1) and (4,5,5), which MW with L5
+    cannot see;
+  - float satellites (a user without integer fixing);
+  - the field reading on a product where the user takes L5 phase.
