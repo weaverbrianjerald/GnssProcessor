@@ -1301,6 +1301,49 @@ namespace GnssProcessor {
         double getPhaseColourElevation(const std::string& satellite) const;
 
         // -------------------------------------------------------------------
+        // The error of the plane ionosphere corrections at the user
+        // (network.closed_loop.iono_file_error_state; realtime/NetworkIonoRowError).
+        //
+        // One first-order Gauss-Markov state per satellite with a plane row: the error of
+        // its correction (against the plane reference) at the user, labelled "IOERR:" and
+        // keyed by the bare satellite id.  The real-time consumer births it at the start of
+        // the satellite's pass, propagates it before the epoch's rows and prunes it at the
+        // end of the pass; the general predict leaves it unchanged (no Q rule).
+        // Implementation: StateManagerIonoRowError.cpp.
+        // -------------------------------------------------------------------
+
+        /// @brief Index of a satellite's iono row error state, or -1 if absent.
+        /// @param satellite Satellite identifier (bare ID, e.g. "G01").
+        /// @return Zero-based index of the state, or -1 if the satellite has none.
+        int getIonoRowErrorIndex(const std::string& satellite) const;
+
+        /// @brief Read-only map satellite -> iono row error state index.
+        /// @return The family's map; its contents change as states are born or pruned.
+        const std::map<std::string, size_t>& getIonoRowErrorStates() const { return iono_row_error_indices_; }
+
+        /// @brief (Re)birth of a satellite's iono row error state: an existing state is removed, and a new one is
+        ///        appended at value 0 and variance @p initial_var_m2, uncorrelated with every other state.
+        /// @param satellite      Satellite identifier (bare ID, e.g. "G01").
+        /// @param initial_var_m2 Initial variance (m^2): the first row's variance of the pass.
+        /// @return The state index.
+        size_t birthIonoRowErrorState(const std::string& satellite, double initial_var_m2);
+
+        /// @brief Propagate a satellite's iono row error state over one step of its Gauss-Markov process:
+        ///        x <- phi x, its covariance row and column times phi, its variance plus @p q_m2.  No-op without a state.
+        /// @param satellite Satellite identifier (bare ID, e.g. "G01").
+        /// @param phi       exp(-dt / tau).
+        /// @param q_m2      sbar^2 (1 - phi^2) (m^2).
+        void propagateIonoRowErrorState(const std::string& satellite, double phi, double q_m2);
+
+        /// @brief Prune the iono row error states of satellites not in @p keep_sats (their passes ended).
+        /// @param keep_sats Satellite IDs whose states are retained; removal shifts the indices of later states.
+        void pruneIonoRowErrorStatesExcept(const std::set<std::string>& keep_sats);
+
+        /// @brief Iono row error states born and pruned so far (run counters).
+        long long ionoRowErrorBirths() const { return iono_row_error_births_; }
+        long long ionoRowErrorPrunes() const { return iono_row_error_prunes_; }
+
+        // -------------------------------------------------------------------
         // Satellite clock states (PPP_RTK_Network producer).
         //
         // Explicit per-satellite clock-correction states (Δδtˢ in metres,
@@ -1707,6 +1750,9 @@ namespace GnssProcessor {
         std::map<std::string, double> phase_colour_elevations_; //!< Map satellite -> last elevation (deg) of its phase-colour state.
         long long phase_colour_births_{ 0 };   //!< Phase-colour states born (counter).
         long long phase_colour_prunes_{ 0 };   //!< Phase-colour states pruned with their satellite (counter).
+        std::map<std::string, size_t> iono_row_error_indices_; //!< Map satellite -> iono row error state index (user, iono file).
+        long long iono_row_error_births_{ 0 };  //!< Iono row error states born, re-births included (counter).
+        long long iono_row_error_prunes_{ 0 };  //!< Iono row error states pruned at the end of their pass (counter).
         std::map<std::string, size_t> sat_clock_indices_;      //!< Map "satellite|SC" -> state index (PPP_RTK_Network satellite clock).
         std::map<std::string, size_t> rx_sat_code_bias_indices_; //!< Map "satellite|signal" -> state index (receiver-satellite code bias; single-receiver filter).
         std::set<std::string> rx_sat_cb_learned_;              //!< Keys of the receiver-satellite code-bias states that passed the learned test and were not reset since.

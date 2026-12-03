@@ -16,7 +16,15 @@
     passed only through a defect in the offline degrees of freedom (section 7.1) and is not used;
   - built default off as `network.closed_loop.iono_file_sigma_form` = epoch (section 7.2). The engine equals the
     offline reader on a unit case and on measure-only runs at WTZZ00DEU, and is identical when off (section 7.3).
-- **dates:** 2026-12-02 (pre-registration; results, section 6; correction and the engine form, section 7).
+  - the plane's tail in the applied runs (section 8): per row within its own t null; the blocks on G12, G28 and G29
+    are a persistent plane error at dawn (structure between the sites), and the null fails across epochs because the
+    row is re-applied every 30 s (level error autocorrelation 0.99 at one epoch). The run-end count against its
+    expected value is accepted, not built.
+  - four noise forms compared offline over passes (section 9): rows every epoch fail (RMS z 6.5 at 30 minutes); the
+    level once is calibrated at 5.2 cm; the error as a Gauss-Markov state with its correlation time from the sites'
+    residuals in the run is calibrated (RMS z 0.95) at 3.8 cm. Chosen 21:05; built under card
+    [IOG](IOG-IONO-ROW-GAUSS-MARKOV-ERROR.md).
+- **dates:** 2026-12-02 (pre-registration; results, section 6; correction and the engine form, section 7; the plane's tail, section 8; four noise forms offline, section 9).
 - **knobs / posture:** `network.closed_loop.iono_file_sigma_form` (default table, ledger UNVALIDATED, section 7.2). The networks are the lineage's reference posture (card GOR3).
 - **code:** branch `user/iono-sigma-2026-12-02` (from 9b33eac): `realtime/NetworkIonoSameEpoch`, `NetworkIonoConstraint::corrections`, suite `NetworkIonoSameEpoch`. Readers in `D:\GnssProcessorSupport\gates\iono_sigma\`.
 - **run dirs:** read only: `D:\GnssProcessorSupport\runs_gps\_rap_wd_n<doy>_24` (days 143 to 147, 24 h) and
@@ -30,7 +38,10 @@
 the nearest site at about 4 cm robust sd (95 % within 10 to 15 cm). That lies between the 5 and 10 cm points of the
 user-side scale; a user at a network site is at 0.2 to 0.3 cm. Each satellite's own prediction interval from the
 same epoch meets the pre-registered bar on every day at 30 and 15 degrees, with no number from another day. It is built
-default off, the engine equals the offline reader, and the fixing arms with it are the gps-user worker's.
+default off, the engine equals the offline reader. At WTZZ00DEU it cuts the time to 10 cm from 30.5 to 22.0 min
+(card GL5U2). Its plane rows fail only across epochs: a persistent dawn error re-applied every 30 s (section 8).
+Carried as a Gauss-Markov state, with its correlation time measured in the run, the same rows are calibrated
+over passes and keep 3.8 cm at 30 minutes (section 9; chosen, built under card IOG).
 
 > Results are appended TO THIS FILE, below the text.
 
@@ -475,3 +486,283 @@ same-epoch scale grows with it. What should the user do with rows of that width 
 - **What the user should not do is wait for the network.** The user starts its own float solution at once and takes
   rows as the network's links become integer. The rows widen and narrow with the network epoch, and the user's state
   takes each at its own weight.
+
+---
+
+## 8. The plane form's tail at WTZZ00DEU in the applied runs (2026-12-02, evening)
+
+The managing session's order of 16:49: the same-epoch sigma (be33831) is the form from here on, and the pair form is
+sound. At WTZZ00DEU, days 143 to 147, on one engine (card GL5U2 section 6): time to 10 cm, five-day median, is 22.0 min
+with the plane and the same-epoch sigma against 30.5 with the table, 21.0 for the pair either way, and 46.0 for the
+control. No held integer differs from the control. The open item is the plane's run-end tail: corrections applied
+beyond 2 and 3 sigma of about 950 to 1,100 rows a run are 75/42, 31/14, 63/25, 29/11 and 0/0, on G26, G28 and G29
+(and G12 on day 143). The question: why is the plane's prediction interval too narrow for those satellites? Code and
+finished runs only. Readers `ios_tail.py` (`tail.txt`, `tail_rows.csv`, `tail_episodes.txt`) and
+`ios_change_rows.py` (`change_rows.txt`), in the readers' folder.
+
+### 8.1 The counter is measured in the test's t scale
+
+The run-end count "applied beyond 2 / 3 sigma" counts z_test = innovation / sqrt(scale^2 + P + V_m). In the
+same-epoch form the scale is the t scale of the row, so its null is the row's own t(nu), nu = n_sites - 3, 4 or 5 at
+WTZZ00DEU. Under t(4) a value beyond 2 has probability 11.6 % and beyond 3 4.0 %; under t(5) 10.2 % and 3.0 %. The
+normal's 4.6 % and 0.27 % do not apply. Over the five runs (5,524 applied rows; `tail.txt`, part 1):
+- **Beyond 2:** 119 rows, against 604 expected under each row's own null.
+- **Beyond 3:** 70, against 195 expected.
+
+The tail is therefore not heavier than the form states; overall it is lighter. The plane's 1 to 4 % beyond 3 is what
+t(4) and t(5) give. What is not nominal is where the 70 fall: in a few blocks on single satellites (day 143 G12 29 of
+49 rows; day 145 G29 20 of 245; day 146 G28 11 of 328).
+
+### 8.2 The blocks are the plane's own error, persistent in time
+
+The innovation is split with WTZR00DEU's own network value as the truth at the user (1.6 m away; the site pair's
+noise is 2 to 6 mm, section 6.3):
+- **Prediction error** p = correction - y (y = WTZR00DEU's between-satellite value against the plane reference).
+- **User part** q = (y - x) less the epoch's centre.
+
+Results (`tail.txt`, part 2):
+- **All 5,524 rows:** the plane's own statistic p / scale exceeds its t(nu) critical points at 714 rows beyond 2 (604
+  expected) and 219 beyond 3 (195 expected), 1.18 and 1.12 times nominal. Per row, the plane's interval holds at the
+  user.
+- **The 70 flagged rows:** median |p| 4.5 cm, median |q| 1.0 cm, median scale 1.6 cm, median user sd 0.7 cm. The
+  plane's error drives them, not the user's state; 38 of the 70 have the plane's own statistic beyond 3.
+
+The blocks (`tail_episodes.txt`), with the plane refitted at the same epochs from the network's links:
+
+| Day, satellite | UT | Elevation | Plane error at WTZZ | Plane residual scale s | Sites' leave-one-out errors |
+|---|---|---|---|---|---|
+| 143 G12 | 04:11 to 04:39 | 42 to 31 deg | -7.9 to -11.0 cm, every epoch | 3.6 falling to 1.3 cm | 1 to 8 cm; the largest moves from BOR100POL to WROC00POL |
+| 145 G28 | 04:21 to 04:35 | 54 to 56 deg | -4.2 growing to -9.6 cm | 1.3 to 2.0 cm | 1 to 7 cm; GRAZ00AUT +4 to +7, FFMJ00DEU -2 to -4 |
+| 145 G29 | 04:20 to 04:36 | 70 to 78 deg | -2.0 to -3.5 cm | 0.4 to 1.6 cm | 0 to 4 cm |
+| 146 G28 | 05:35 to 05:59 | 45 to 36 deg | +2.1 to +4.3 cm | 1.0 to 2.3 cm | 0 to 7 cm |
+
+What the plane fit leaves out:
+- **Not low elevation:** 31 to 78 degrees.
+- **Not the sites' geometry:** WTZZ00DEU is inside the hull of 7 or 8 sites, leverage 0.28.
+- **Not one site with its own error:** the largest leave-one-out error moves between sites within each block, and no
+  site's error approaches the error at WTZZ00DEU.
+- **What it is:** structure between the sites. The nearest sites are 162 km away and the plane is evaluated
+  between sites 160 to 450 km apart. The error at the user is several times the residuals at the sites and lasts tens of minutes. Three of
+  the four blocks, and day 144's five rows of G28 (04:30 to 04:32), fall at 04:10 to 04:40 UT on days 143 to 145, about
+  an hour after ground sunrise at Wettzell, when
+  the slant values change by 4 cm a minute. That is the dawn gradient, which the plane does not follow between its
+  sites. The residuals at the sites cannot see it, because it lies at a scale the sites do not sample.
+- **The user's own phase holds:** in these runs the user agrees with WTZR00DEU to about 1 cm through every block. Its
+  own carrier phase outweighs the rows, so the blocks show in the counter and not in the position.
+
+### 8.3 The statistic, its null distribution and where the null fails
+
+- **Statistic:** for each row, p / (s sqrt(1 + h_u)) with s from that satellite's plane at that epoch.
+- **Null distribution:** Student's t with n_sites - 3 degrees of freedom, for one row.
+- **Level:** alpha = 1e-3 for the release.
+- **Where the null holds:** per row, at the user (1.12 times nominal beyond 3 in these runs; 0.96 and 0.75 times
+  nominal at p = 0.01 and 0.001 over the five whole days at WTZR00DEU with 6 or more sites, `change_rows.txt`).
+- **Where it fails:** across epochs. The filter re-applies the row at every epoch as a new observation with an
+  independent error. The level error's autocorrelation within a satellite's run is 0.99 at 30 s, 0.83 at 5 minutes,
+  0.41 at 15 minutes and 0.13 at 30 minutes (`change_rows.txt`). Twenty rows in 10 minutes carry about one row's
+  independent information, and the filter counts twenty. The interval is right for one row and about 4.5 times too
+  narrow (in sd) for the sequence. That is why an error that sits at 1.5 to 3 scales for 30 minutes builds a block.
+
+### 8.4 Proposal (the build waits for the managing session's word)
+
+1. **The counter in its own units (reporting only).** The run-end line prints, beside "beyond 2 / 3", the number
+   expected under each row's own t(nu), so a reader compares like with like. No behaviour changes.
+2. **The level once, then its change (behaviour, for decision).** A satellite's level row is applied once: at its
+   first use and after each validated return, with S1's sigma. At every later epoch only the change since the
+   previous epoch is applied, as a row on the change of the user's between-satellite state, with S1 fitted to the
+   sites' 30-s changes. Measured at WTZR00DEU over the five whole days (`change_rows.txt`):
+   - **The change rows are calibrated per row:** error median 0.22 cm, scale median 0.29 cm; 1.06 to 1.68 times
+     nominal at p = 0.01 and 1.14 to 2.23 at 0.001, per day.
+   - **The persistent offset enters once,** with its own sigma, instead of every 30 s.
+   - **The remaining limit:** the change errors are themselves correlated, 0.58 at one epoch and 0.11 at ten, so a
+     long run of change rows carries about twice the scatter (in sd) that their sigmas state. That is against about
+     4.5 times for the level re-applied every epoch.
+   - **A variant without that limit** applies the level once and no change rows. Its information is honest, but the
+     user loses the network's tracking of the change, which is accurate to 0.2 cm per epoch.
+   - **The release test and the validated return stay as they are.** A return re-applies the level row once.
+   - **Checks owed:** a unit case, a measure-only run reproduced offline, and the gps-user worker's arms against
+     be33831 on the same engine. Bar, as there: time to 10 cm and the held integers at WTZZ00DEU on the five days,
+     and the run-end count against its expected value.
+
+No build, no run, nothing merged or pushed; the past-day tables are not used as evidence.
+
+## 9. Four noise forms for the plane's rows, offline (2026-12-02, night)
+
+The managing session's order of 19:05 accepts section 8 as the reading: the interval is right per row, and the
+failure is one error applied every 30 s as if independent. Before any build, four forms are compared offline,
+finished runs only, as a scalar filter per satellite pass with WTZR00DEU's own network value as the truth:
+1. rows every epoch, as now;
+2. the level once per pass (and after a validated return), nothing after;
+3. the level once, then the 30-s changes with their own intervals;
+4. rows every epoch with the error carried as a first-order Gauss-Markov state, its correlation time estimated
+   causally in the run.
+
+The manager chooses the form from the table. Readers `ios_forms.py` (`forms.txt`, `forms_rows.pkl`; the first numbers
+of form 4 in `forms_v1_ratio.log`) and `ios_forms_tau.py` (`forms_tau.txt`), in the readers' folder.
+
+### 9.1 Method
+
+- **Rows.** The S1 plane as built at be33831 (6 or more sites, inside the hull, the engine's reference rule), mirrored
+  over every epoch of days 143 to 147 from the 24-h network runs `_rap_wd_n<doy>_24`. The user's offered satellites
+  are WTZR00DEU's (its elevations equal the user's to 0.01 degree). The mirror equals the engine's trace of
+  `_rap_iowe_<doy>_wtzz` on every valid row of 03:00 to 06:00: 6,655 rows, none on one side only, corrections within
+  5e-6 m, sigmas within 5e-5 m (the trace's precision), the reference identical. In all: 49,936 rows, 49,819 with a
+  truth. The level error is e = correction - truth, with the row's sigma s = scale sqrt(nu / (nu - 2)).
+- **Passes.** Consecutive 30-s epochs of one satellite against one plane reference, with a row and a truth. A gap or
+  a change of reference starts a new pass. 689 passes, median 51 epochs; 507 reach 10 minutes, 374 reach 20 and 302
+  reach 30.
+- **Regime A, the user's carrier phase continuous.** The change of the slant over a pass is known, so every row
+  measures the pass's one level, with error e_k. This is the regime of the applied runs (section 8.2).
+  - Form 1: the white weighted mean.
+  - Form 2: e_0 with s_0.
+  - Form 3 equals form 2 here: a change row measures a change the phase already holds, and carries no information on
+    the level.
+  - Form 4: a two-state filter (level c, error e) with e_k = phi e_(k-1) + w, phi = exp(-30 s / tau). The variance
+    of w is sbar^2 (1 - phi^2), with sbar the RMS of the pass's sigmas so far. Until the run has an estimate of tau,
+    no row after the first is applied, so form 4 then equals form 2.
+- **Regime B, nothing links the user's epochs but the network.**
+  - Forms 1 and 4 are each row alone; form 2 has no information after its first epoch.
+  - Form 3: the level at the pass start plus the sum of the change rows since. A change row is S1 on the plane over
+    the 30-s changes at the same sites. Its stated variance is s_0^2 plus the sum of s_d^2, and a missing change row
+    re-applies the level.
+- **Causal tau, pre-registered in the script.** At each epoch the sites' residuals against their planes over the
+  preceding 60 minutes (one series per site, satellite and reference) give rho at a lag of 10 minutes, pooled over
+  sites and satellites. tau = -10 min / ln rho, with rho clipped to [0.01, 0.999] and 200 pairs or more. Variant: the
+  sites' leave-one-out errors r / (1 - h_ii). As a reference, not a candidate: the oracle tau of the truth's own error
+  by day and UT hour, after the fact. The first hour of each run has no estimate. Nothing comes from another day.
+- **Evaluation over passes.** One value per pass at 0, 10, 20 and 30 minutes into it, z = estimate error / stated sd.
+  Nulls: the normal's 4.55 % beyond 2 and 0.27 % beyond 3, and a unit-variance t with the pass's first nu (4.7 % and
+  1.2 %). The information kept is the median stated sd.
+
+### 9.2 The autocorrelation table
+
+From `forms.txt`, produced by `D:\GnssProcessorSupport\gates\iono_sigma\ios_forms.py`. Values are uncentred, with
+pairs within one pass (one series per site, satellite and reference for the sites):
+
+| Series | Segment | 1 epoch (30 s) | 5 min | 10 min | 15 min | 30 min |
+|---|---|---|---|---|---|---|
+| Level error at the user (truth) | all | 1.00 | 0.87 | 0.67 | 0.52 | 0.24 |
+| Sites' residuals | all | 0.99 | 0.86 | 0.64 | 0.47 | 0.19 |
+| Sites' leave-one-out errors | all | 1.00 | 0.88 | 0.68 | 0.52 | 0.22 |
+| Level error at the user | dawn 03 to 06 UT | 1.00 | 0.90 | 0.73 | 0.57 | 0.27 |
+| Sites' residuals | dawn | 0.99 | 0.89 | 0.72 | 0.58 | 0.36 |
+| Level error at the user | midday 09 to 13 UT | 1.00 | 0.84 | 0.55 | 0.33 | 0.08 |
+| Sites' residuals | midday | 0.99 | 0.86 | 0.63 | 0.43 | 0.19 |
+
+The change-row error has autocorrelation 0.57 at one epoch, 0.49 at two and 0.14 at ten. The sites' residuals follow
+the user's error at every lag to within 0.05 over the whole day, and to within 0.11 by segment. That is what lets
+the run estimate the user's correlation time from data it holds. Section 8's 0.99, 0.83 and 0.41 came from
+`change_rows.txt`, which normalizes by the first point's sum of squares and takes the reference as the most-shared
+satellite; this table normalizes symmetrically and uses the engine's reference rule.
+
+### 9.3 The forms
+
+Regime A (the user's phase continuous):
+
+| Form | Minutes into the pass | Passes | RMS z | Beyond 2 | Beyond 3 | Median stated sd |
+|---|---|---|---|---|---|---|
+| 1 rows every epoch | 10 / 20 / 30 | 507 / 374 / 302 | 4.53 / 5.94 / 6.47 | 63 / 66 / 69 % | 44 / 55 / 57 % | 1.06 / 0.71 / 0.54 cm |
+| 2 level once (3 equals 2) | 10 / 20 / 30 | 507 / 374 / 302 | 0.99 / 0.92 / 0.91 | 4.7 / 4.0 / 3.6 % | 1.4 / 0.8 / 0.7 % | 5.45 / 5.24 / 5.19 cm |
+| 4 Gauss-Markov, causal tau | 10 / 20 / 30 | 507 / 374 / 302 | 1.00 / 0.96 / 0.95 | 4.9 / 5.1 / 5.3 % | 1.2 / 1.1 / 0.7 % | 4.86 / 4.16 / 3.81 cm |
+| 4, leave-one-out tau | 10 / 20 / 30 | 507 / 374 / 302 | 0.99 / 0.94 / 0.93 | 4.9 / 4.8 / 5.0 % | 1.2 / 0.8 / 1.3 % | 4.90 / 4.23 / 3.93 cm |
+| 4, oracle tau (reference) | 10 / 20 / 30 | 507 / 374 / 302 | 1.02 / 0.97 / 0.96 | 4.7 / 5.3 / 5.0 % | 1.6 / 1.1 / 1.0 % | 4.80 / 4.02 / 3.59 cm |
+
+All forms start equal at the pass's first row: RMS z 0.99, 4.5 % beyond 2, 1.5 % beyond 3, sd 5.88 cm.
+
+- **Form 1 fails** on every day and in every segment. At 30 minutes its RMS z is 5.2 to 8.1 by day, and its stated
+  sd of 0.54 cm against a true error near 4 cm is the section 8 failure, now measured over passes.
+- **Form 2 is calibrated but keeps no information.** RMS z 0.74 to 1.14 by day at 30 minutes. Beyond 3 it sits at
+  or below the t null; its sd stays at the first row's 5.2 to 5.9 cm.
+- **Form 4 is calibrated and keeps information.**
+  - By day at 30 minutes: RMS z 0.78 to 1.19.
+  - By segment at 20 and 30 minutes: 0.98 to 1.00 at dawn, 0.94 to 0.99 at midday, 0.94 to 0.96 otherwise.
+  - Beyond 3: 0 to 2.3 % per segment, against the t null's 1.2 %.
+  - Its sd falls to 4.86, 4.16 and 3.81 cm at 10, 20 and 30 minutes. At 30 minutes that is 27 % below form 2's.
+  - The causal tau calibrates as well as the oracle. It keeps 0.2 cm less information at 30 minutes.
+- **Regime B, form 3 is conservative and useless.** RMS z 0.80, 0.73 and 0.76 at 10, 20 and 30 minutes, with sd
+  rising from 5.9 to 6.7 cm. Over the same sites the change rows telescope: the level plus the summed changes is
+  close to the current level row, while the stated variance keeps adding. Each row alone, forms 1 and 4, is
+  calibrated in regime B (RMS z 0.90 to 1.07) at about 4.6 to 5.0 cm.
+- **First numbers of form 4, rejected after they came in.** The first transition was
+  e_k = phi (s_k / s_(k-1)) e_(k-1) + w with var w = s_k^2 (1 - phi^2), which tracks the row's own sigma. It failed
+  even with the oracle tau: RMS z 3.76 and 24 % beyond 3 at 30 minutes (`forms_v1_ratio.log`). The per-epoch scale
+  of a plane with nu = 4 or 5 is noisy. A model in which the error scales with it, and the level does not, lets the
+  filter separate the two from that noise alone, which is spurious information. The error state's variance must come
+  from a sigma smoothed over the pass, not from each epoch's.
+
+### 9.4 The correlation time, and whether the causal estimate is stable enough to use
+
+tau in minutes, median over the epochs of the segment (`forms.txt`; by day and hour in the same file):
+
+| Segment | Causal (residuals) | Causal, 10 to 90 % | Leave-one-out | Oracle |
+|---|---|---|---|---|
+| Dawn 03 to 06 UT | 26.8 | 15.1 to 60.6 | 31.0 | 26.0 |
+| Midday 09 to 13 UT | 18.9 | 12.2 to 52.9 | 22.5 | 15.5 |
+| All | 23.0 | 11.8 to 47.0 | 26.5 | 20.8 |
+
+The dawn error lives longer than the midday error, by 8 to 11 minutes in the median. That is the persistence that
+built section 8's blocks. By hour, the causal tau runs from 6 to 131 minutes (leave-one-out 8 to 151), and the oracle from 2 to 150.
+
+- **The estimate's error.** Causal over oracle per row: median 1.09, 10 to 90 % 0.36 to 2.79. Per day-hour, 62 % of
+  115 hours lie within a factor of 2.
+- **The form's tolerance** (`forms_tau.txt`). Scaling the causal tau and reading form 4 at 30 minutes:
+
+  | tau scaled by | RMS z | Beyond 3 | Median stated sd |
+  |---|---|---|---|
+  | 0.25 | 1.42 | 5.3 % | 2.52 cm |
+  | 0.5 | 1.13 | 2.0 % | 3.14 cm |
+  | 1 | 0.95 | 0.7 % | 3.81 cm |
+  | 2 | 0.87 | 0.3 % | 4.33 cm |
+  | 4 | 0.83 | 0.3 % | 4.73 cm |
+
+  Too long a tau costs information and stays safe. Too short a tau overstates information gently: at half the
+  estimate, RMS z is 1.13.
+- **Stable enough to use: yes.** Calibration with the causal tau equals calibration with the oracle tau on every
+  day and segment, although the two differ hour by hour by up to a factor of 3. The form is insensitive in the
+  direction the estimate errs.
+- **The change test, as pre-registered, does not stand.**
+  - Statistic: the sum of 10 squared normalized innovations of form 4 within a pass.
+  - Null: chi-square with 10 degrees of freedom.
+  - Level: 1e-3.
+  - Result: the mean statistic is 1.4 to 2.3, against 10. It trips 8 times in 4,549 blocks (2 at dawn, 0 at
+    midday, 6 otherwise; 0 to 3 per day), at 1.8 per 1,000 against the nominal 1.0.
+  - Why: the innovations are about five times under-dispersed in variance. The error is smoother at 30 s than a
+    first-order process (lag-1 autocorrelation 1.00 against exp(-30 s / 23 min) = 0.98). The exponential model holds
+    from 5 to 30 minutes, where the information comes from, and not at one epoch, where the innovations live.
+  - Consequence: a chi-square test on these innovations has the wrong null and detects nothing. It is not proposed.
+    Change in the error process is instead carried by the causal tau itself, re-estimated every epoch over the
+    preceding hour, and the tolerance above bounds what a lagging estimate costs.
+
+### 9.5 Recommendation (the choice is the managing session's)
+
+**Form 4: rows every epoch, with the plane's error at the user carried as a first-order Gauss-Markov state.**
+- **Its parameters:**
+  - sigma from the row's own S1 interval, smoothed over the pass (RMS so far);
+  - tau from the sites' residuals over the preceding hour at a lag of 10 minutes;
+  - no row after a pass's first until the run has a tau.
+- **It is the only form calibrated over passes that also keeps information:** 3.8 cm at 30 minutes against form 2's
+  5.2 cm. It needs no number from another day.
+- **The margin is the manager's choice.** Half the estimate stays near nominal. A tau doubled for margin gives RMS z
+  0.87 and 4.3 cm at 30 minutes, still better than form 2.
+
+Notes for a build:
+- **Per-epoch sigma.** The error state's variance must not follow each epoch's S1 sigma (9.3, first numbers).
+- **Where the state lives.** Carrying e per satellite is a new state family in `StateManager`. The equivalent
+  without new states is measurement differencing: apply z_k - phi z_(k-1) with the matching covariance, which whitens
+  the rows. It must restart at a change of reference and after a return, as a pass does here.
+- **The release test.** It keeps testing each row against its own interval, which section 8.3 shows holds per row.
+- **The run-end count.** It gains the expected count under each row's t (section 8.4, item 1, accepted). That waits
+  for `NetworkIonoConstraint.cpp` to be free.
+- **Caveats:**
+  - The truth is a receiver 1.6 km from the user, at 2 to 6 mm.
+  - Regime A takes the change as exact. The user's phase holds it to millimetres within a pass, and not across a
+    slip, where a pass ends.
+  - Passes of different satellites at one epoch share the plane's structure, so the 302 passes at 30 minutes are
+    not independent draws.
+  - The bed is one cluster, on five days in May.
+- **Checks owed for a build:** a unit case that reproduces this filter, a measure-only run equal to the offline
+  reader, and the gps-user worker's arms against be33831 (time to 10 cm, the held integers, and the run-end count
+  against its expected value).
+
+Form 3 is withdrawn: in regime A it equals form 2, and in regime B it only inflates the sigma. No build, no run,
+nothing merged or pushed.

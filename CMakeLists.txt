@@ -107,6 +107,7 @@ add_library(gnss_core STATIC
     src/core/filter/StateManagerProcessNoise.cpp
     src/core/filter/StateManagerLayout.cpp
     src/core/filter/StateManagerFamilies.cpp
+    src/core/filter/StateManagerIonoRowError.cpp
     src/core/filter/RxSatCodeBiasStore.cpp
     src/core/filter/RxSatCodeBiasLearning.cpp
     src/core/filter/ImuIntegrator.cpp
@@ -285,6 +286,7 @@ add_library(gnss_core STATIC
     src/core/realtime/NetworkIonoConstraint.cpp
     src/core/realtime/NetworkIonoFile.cpp
     src/core/realtime/NetworkIonoSameEpoch.cpp
+    src/core/realtime/NetworkIonoRowError.cpp
     src/core/filter/PivotManager.cpp
     src/core/filter/DdPivotManager.cpp
     src/core/filter/CovarianceReReference.cpp
@@ -912,6 +914,8 @@ add_executable(gnss_tests
     tests/test_float_phase_scale.cpp
     tests/test_network_iono_file.cpp
     tests/test_network_iono_same_epoch.cpp
+    tests/test_network_iono_row_error.cpp
+    tests/test_iono_row_error_wiring.cpp
     tests/test_kf_pseudo_update_repeat.cpp
     tests/test_fix_and_hold.cpp
     tests/test_signal_math.cpp
