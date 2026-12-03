@@ -347,3 +347,13 @@ holds are read from the resolver (`fk6_held.py`):
 its 1,158 steps, and BAKE00CAN's untested steps fall from 700 to 19. Nothing was found to detect in these 2 h. The
 price is the warm form's false-alarm rate, now exercised: 4 flags in 2,477 warm tests, one of which reset three carriers
 for a 3 mm level move. No held integer moved. The three-carrier veto of the L1/L2 trigger stays the author's decision.
+
+## 2026-12-03 (later): the managing session's acceptance and two notes
+
+The field reading above was accepted by the managing session (12-03 15:25), closing that item; the branch goes to
+integration at the next merge round, default off, and the veto of the L1/L2 trigger stays the author's. Two notes:
+- The cold statistic's heavier tail at 2 sigma (0.119 against 0.072, pooled) is the unequal-variance case met in the
+  same helper by the gps-user worker: a rising satellite is looser than the others. The helper's weighted form
+  (optional weights, empty meaning today's form) lands with its second engine; the cold start passes weights then.
+- The engine's line for a resolved hold prints `centred +nan, scale nan` (the resolution leaves those fields unset). It
+  is fixed in the same change as the weights, so that no line of the run prints nan.
