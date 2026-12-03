@@ -258,3 +258,61 @@ run on engine `gl5f` behind the blocker:
 - order 3, field day 146, 6 h: `_rap_gl5ka_n146_6` against `_rap_gl5wd_n146_6`.
 
 The level of the arms is 1e-3 (critical value 3.29). Their counts follow in the next entry.
+
+## 2026-12-02 (night): order 2's cost and order 3's 6 h field pair
+
+Engine `gnss_processor_gl5f.exe` (24b8adee81b05811). The level of the consistency test is 1e-3 (critical |frac|/sigma
+3.291). No IIF class in any arm.
+
+**Order 2, the integer-consistency test, its cost:**
+- *Simulator 2 h* (`_rap_gl5ka_s_2` against `_rap_gl5k0_s_2`): identical runs. 0 of the 817 right decisions refused,
+  no delay. Every simulator float lies within 1.2 formal sigma of its integer (largest |frac|/sigma 1.2 over the 6 h
+  run's 3,819 decisions), so the test never acts there.
+- *Field day 146, 2 h* (`_rap_gl5ka_n146_2` against `_rap_gl5k0_n146_2`):
+  - refused link-epochs: L5Q 428, L5X 1,332;
+  - L5 held share in hour 2: L5Q 78.1 against 82.9 %, L5X 66.2 against 84.0 %;
+  - decisions: 272 against 311.
+- *What the inconsistent decisions become.* 35 of the control's 311 decisions lie beyond 3.29 sigma. In the arm 2
+  remain beyond it (read at the event, a step after the gate). 23 of their 33 links are decided later at consistent
+  floats (|frac|/sigma median 1.75, largest 3.25); 10 stay undecided within the 2 h.
+- *The pair's delay* is unchanged: hour 2 70.84 against 71.54 %, the common integers equal.
+- *Reading:* the field's floats are inconsistent with the formal sigma on L5X far more than on L5Q (1,332 against 428
+  refusals, a ratio near the 5Q/5X group offsets of the statistic). The test removes those decisions without moving
+  the pair, so the pair's delay does not come through them.
+
+**Order 3, field day 146, 6 h** (`_rap_gl5ka_n146_6`: both cascades, `cascade_tree`, the three tests and the
+consistency test, no class, no re-host keep; control `_rap_gl5wd_n146_6`, the window-fixed float arm):
+
+| Hour | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| Pair held share, control (%) | 13.97 | 79.39 | 86.57 | 85.08 | 85.14 | 84.88 |
+| Pair held share, arm (%) | 14.12 | 71.57 | 83.49 | 83.21 | 84.36 | 85.10 |
+| L5Q held share, arm (%) | 72.4 | 78.4 | 82.5 | 76.5 | 83.2 | 84.5 |
+| L5X held share, arm (%) | 57.7 | 67.2 | 77.3 | 69.2 | 75.2 | 71.4 |
+| Built-in user WTZZ00DEU, control (m) | 2.082 | 1.058 | 0.860 | 0.826 | 0.645 | 0.506 |
+| Built-in user WTZZ00DEU, arm (m) | 2.380 | 0.970 | 0.076 | 0.016 | 0.025 | 0.020 |
+
+- *The pair:* delayed in hours 2 to 4 (-7.8, -3.1, -1.9 points) and level by hours 5 and 6. By block over the run:
+  IIF 72.08 / 69.51, IIIA 74.75 / 71.78, without L5 69.77 / 68.74 %.
+- *The integers* (exact frame test): 275 common held link-epochs do not close.
+  - They concentrate on cycles through PARK00AUS G08, held one narrow-lane cycle apart for 132 epochs (minutes 90 to
+    221, as at 2 h); its post-fit residual is 5.2 mm in the arm against 7.7 mm in the control, so the phase favours
+    the arm.
+  - The links most often among them: GUAM00GUM G07, G30, G19, MRO100AUS G09, CAS100ATA G07, PARK00AUS G07.
+  - On GUAM00GUM G09 the two runs hold the same integer, and the control's residual there is 19.2 mm against the
+    arm's 6.3 mm: the control's hold of section "Float + window fix" is the contradicted one.
+- *The Block IIF L5 drift without a class, through G08's shadow hour:*
+  - L5 residual RMS IIF 2.4 mm against IIIA 1.5 mm.
+  - G08's 10-minute means drift to -2.8 mm through minutes 80 to 100 (its shadow) and to +4.0 mm at the end; G10
+    reaches +4.5 mm near minute 160; G27 +2.9 mm.
+  - The satellite clocks show no IIF-specific move (arm minus control RMS IIF 12.7, IIIA 17.0, without L5 11.3 mm).
+  - The t monitor released no L5 hold, on any block.
+- *Triage of the IIF drift: field-inert on this day at 6 h.* The drift stays in the residuals at a few millimetres,
+  releases nothing, moves no clock, and the pair is level by hour 5. The rate form of the class is not needed for
+  this day. The cost of the third carrier on the field is the pair's 2- to 4-hour delay, read in the evening entry as
+  the split held graph's inter-group frame.
+- *The user:* the built-in three-carrier user reaches 2 cm from hour 4 on the cascade products, against 51 to 83 cm
+  on the float control's products, where L5 is unusable.
+
+**Not in these arms:** `cascade_rehost_keep`, the remedy of the evening entry, was added after they were made. The 6
+h field pair with both keys is the next field reading.
