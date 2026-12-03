@@ -1,0 +1,42 @@
+{
+  "_comment": [
+    "LEAN DEVELOPMENT PROFILE (card EPC, 2026-12-01). An overlay for short development checks only, never for a row,",
+    "a baseline, an adoption run or a census: it switches off the measure-only observers and traces that no grading",
+    "tool reads, so a run spends less time and writes far less. Products are identical to the run without it (the",
+    "switched-off parts are solve-inert by the ledger's TRACE verdict or measure-only by the observer contract).",
+    "Applied with: python scripts/rapid_arm.py make --base <arm.json> --tag <name> --overlay config/overlays/lean_dev.json",
+    "(each key is applied as a --set, before the caller's own --set, which therefore wins). rapid.json records it.",
+    "Kept on: everything a row's grading reads (products, network_events.csv, network_ring_fix.csv,",
+    "network_chain_edges.csv, network_epoch_status.csv, network_raim.csv, network_ionosphere.csv, the users' traces,",
+    "the run log), the epoch status record in the products, the run manifest, the section timers, and the censuses",
+    "another part depends on (the prefit and redundancy censuses feed the variance-factor drain, which vcf_apply uses;",
+    "the prior-residual census feeds its corroboration and global sigma0), and network.h_sigma0_prefit_census, whose",
+    "sigma0 is written into the products' H lines and named in their S line (hsig=pc)."
+  ],
+  "keys": {
+    "network.rhs_attrib_on_trip": false,
+    "network.trace_postfit_sigma0": false,
+    "network.trace_postfit_rows": false,
+    "network.trace_postfit_keyed": false,
+    "network.trace_live_record": false,
+    "network.trace_amb_state": false,
+    "network.trace_windup_arcs": false,
+    "network.trace_dd_fractional": false,
+    "network.datum_graph_census": false,
+    "network.trace_station_pd_null": false,
+    "network.trace_zwd": false,
+    "network.trace_rx_states": false,
+    "network.trace_sat_bias_states": false,
+    "network.trace_consumer_sat": false,
+    "network.trace_estimability": false,
+    "network.trace_station_residuals": false,
+    "network.trace_slip_events": false,
+    "network.trace_slip_raw": false,
+    "network.adm_trace": false,
+    "network.mdb": false,
+    "network.block_baarda": false,
+    "network.block_baarda_corroborate": false,
+    "network.block_baarda_estimable": false,
+    "network.congruence_screen": false
+  }
+}

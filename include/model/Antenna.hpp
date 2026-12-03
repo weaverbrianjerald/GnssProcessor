@@ -5,6 +5,9 @@
 #include "config/GnssConfig.hpp"
 #include <Eigen/Dense>
 #include <filesystem>
+#include <string>
+#include <unordered_map>
+#include <vector>
 #include "math/TimeUtils.hpp"
 #include "corrections/GnssCorrections.hpp"
 #include "products/ProductParser.hpp"
@@ -487,6 +490,43 @@ namespace GnssProcessor {
 		static const AntennaData* selectSatelliteEntry(const std::vector<AntennaData>& antennas,
 			const std::string& satellite, const GnssTime& time,
 			int* id_matches, std::string* id_match_summary);
+
+		/**
+		 * @brief The satellite entries of an antenna list by satellite id: each id's PRN-matched entries,
+		 *        in list order.
+		 *
+		 * The match rule of @ref selectSatelliteEntry, indexed.  An entry matches a satellite id when its
+		 * type string starts with the id followed by '_' or holds the id between two '_' ("G04" matches
+		 * "G04_BLOCKIIIA_G074", not its last token "G074").  So an entry is listed under the text before
+		 * its first '_' and under each text between two '_', once each.  An antenna model builds it once
+		 * (@ref indexSatelliteEntries); a query then reads a satellite's few entries, not the whole list.
+		 */
+		using SatelliteEntryIndex = std::unordered_map<std::string, std::vector<const AntennaData*>>;
+
+		/**
+		 * @brief Index the satellite entries of @p antennas (see @ref SatelliteEntryIndex).
+		 * @param antennas ATX entries; the index points into it.
+		 * @return The index.
+		 */
+		static SatelliteEntryIndex indexSatelliteEntries(const std::vector<AntennaData>& antennas);
+
+		/**
+		 * @brief @ref selectSatelliteEntry through an index of the same list.
+		 *
+		 * The same entry, count and summary as the scan; a satellite id the index cannot answer (empty,
+		 * or holding a '_') goes through the scan.
+		 *
+		 * @param index             @ref indexSatelliteEntries of @p antennas.
+		 * @param antennas          ATX entries.
+		 * @param satellite         Satellite identifier ("G27").
+		 * @param time              Epoch.
+		 * @param id_matches        [out, optional] Number of PRN-matched entries considered.
+		 * @param id_match_summary  [out, optional] The first three candidates' types and windows.
+		 * @return The entry (owned by @p antennas), or nullptr.
+		 */
+		static const AntennaData* selectSatelliteEntry(const SatelliteEntryIndex& index,
+			const std::vector<AntennaData>& antennas, const std::string& satellite, const GnssTime& time,
+			int* id_matches, std::string* id_match_summary);
 	private:
 		/** @brief Logger for informational and diagnostic messages. */
 		LogManager& log_manager_;
@@ -504,6 +544,12 @@ namespace GnssProcessor {
 		PppUtils ppp_utils_;
 		/** @brief Planetary helper used for Sun position / yaw-steering calculations. */
 		Planetary planetary_;
+		/** @brief The satellite entries of antennas_ by satellite id, built at construction and read-only after. */
+		SatelliteEntryIndex sat_index_;
+		/** @brief The RINEX header's receiver antenna type when the model was built. */
+		std::string rx_match_type_;
+		/** @brief That type's receiver-antenna match, computed at construction (the type is the station's). */
+		ReceiverMatch rx_match_;
 
 		/**
 		 * @brief Report the cached antenna model count.
