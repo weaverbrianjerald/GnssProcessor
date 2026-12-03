@@ -349,32 +349,16 @@ void RealTimeEngine::applyNetworkIonoFile_(RtEpochContext& ctx) {
         state_manager_->reinflateIonosphereRateVariance(sat, 0.0);   // no-op without rate states
     }
 
-    std::map<std::string, const IonoFileCorrection*> by_sat;
-    for (const auto& c : corr) by_sat[c.sat] = &c;
+    std::map<std::string, double> value, sigma;
+    for (const auto& c : corr) {
+        value[c.sat] = c.value_m;
+        sigma[c.sat] = c.sigma_m;
+    }
     Eigen::Index m = 0;
     for (const auto& rows : dec.rows) m += static_cast<Eigen::Index>(rows.sats.size());
     if (m > 0) {
-        const Eigen::Index n = x.size();
-        Eigen::MatrixXd H = Eigen::MatrixXd::Zero(m, n);
-        Eigen::VectorXd z(m);
-        Eigen::MatrixXd R = Eigen::MatrixXd::Zero(m, m);
-        Eigen::Index row = 0;
-        for (const auto& rows : dec.rows) {
-            const IonoFileCorrection& cr = *by_sat.at(rows.reference);
-            const Eigen::Index ir = column.at(rows.reference);
-            const Eigen::Index first = row;
-            for (const auto& s : rows.sats) {
-                const IonoFileCorrection& cs = *by_sat.at(s);
-                const Eigen::Index is = column.at(s);
-                H(row, is) = 1.0;
-                H(row, ir) = -1.0;
-                z(row) = (cs.value_m - cr.value_m) - (x(is) - x(ir));
-                R(row, row) = cs.sigma_m * cs.sigma_m;
-                ++row;
-            }
-            R.block(first, first, row - first, row - first).array() += cr.sigma_m * cr.sigma_m;
-        }
-        kalman_filter_->applyPseudoObservation(H, z, R);
+        const IonoFileRowSystem sys = ionoFileRowSystem(dec.rows, value, sigma, column, x);
+        kalman_filter_->applyPseudoObservation(sys.H, sys.z, sys.R);
     }
 
     auto log = log_manager_.getLogger("rt_engine");

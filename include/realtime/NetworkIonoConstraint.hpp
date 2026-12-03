@@ -65,7 +65,9 @@
 #include <string>
 #include <vector>
 
+#include "network/qc/CrossSectionTest.hpp"
 #include "realtime/NetworkIonoFile.hpp"
+#include <Eigen/Dense>
 #include "realtime/NetworkIonoSameEpoch.hpp"
 
 namespace GnssProcessor {
@@ -114,6 +116,7 @@ struct IonoFileSettings {
     std::map<char, std::vector<double>> sigma_by_system;///< Constellation -> its own sigma per bin (else sigma_m).
     double test_k{ 4.0 };                               ///< Bound of the agreement and innovation tests, in sigma.
     int return_ep{ 4 };                                 ///< Passing epochs before a released satellite returns.
+    bool pivot_anchor{ false };                         ///< Rows anchored to the pivot (network.closed_loop.iono_file_pivot_anchor).
 
     /**
      * @brief Sigma of one satellite's correction at the user's elevation.
@@ -220,7 +223,38 @@ struct IonoFileCounters {
     /// Same-epoch form: offered satellite-epochs without a correction, by cause (the scope of the form).
     std::array<long, static_cast<std::size_t>(IonoFileCause::Count)> withheld{};
     long corrections{ 0 };         ///< Same-epoch form: offered satellite-epochs with a correction.
+    long anchored_epochs{ 0 };     ///< pivot_anchor: epochs whose rows are anchored to the pivot.
+    long anchor_handovers{ 0 };    ///< pivot_anchor: anchored epochs at which the pivot changed (the rows re-anchor).
+    long anchor_missing{ 0 };      ///< pivot_anchor: fallbacks, the pivot without a correction or a state.
+    long anchor_few{ 0 };          ///< pivot_anchor: fallbacks, a cross-section too small for the test.
+    long anchor_failed{ 0 };       ///< pivot_anchor: fallbacks, the pivot's correction refused by the screen.
 };
+
+/// The level of the pivot's screen (pivot_anchor): the two-sided rate at which a sound pivot correction is refused.
+inline constexpr double kIonoFileAnchorAlpha = 1e-3;
+
+/// The rows of one epoch as a pseudo-observation: H, the residual z and the covariance R.
+struct IonoFileRowSystem {
+    Eigen::MatrixXd H;   ///< One row per satellite s of each constellation's rows: +1 on s, -1 on the reference.
+    Eigen::VectorXd z;   ///< (c_s - c_r) - (x_s - x_r).
+    Eigen::MatrixXd R;   ///< Per constellation sigma_s^2 on the diagonal plus sigma_r^2 on every entry of its block.
+};
+
+/**
+ * @brief The pseudo-observation of the rows: each satellite against its constellation's reference, residual
+ *        (c_s - c_r) - (x_s - x_r), covariance sigma_s^2 I + sigma_r^2 11^T within a constellation's block.  With the
+ *        reference the pivot (pivot_anchor) the reference's column is the frozen pivot's; the covariance is that of
+ *        undifferenced corrections with one free common level per epoch.
+ * @param rows   The epoch's rows.
+ * @param value  Satellite -> its correction c (m).
+ * @param sigma  Satellite -> its correction's sigma (m).
+ * @param column Satellite -> its slant state's column.
+ * @param x      The state vector.
+ * @return The system; empty matrices without rows.
+ */
+IonoFileRowSystem ionoFileRowSystem(const std::vector<IonoFileRows>& rows, const std::map<std::string, double>& value,
+                                    const std::map<std::string, double>& sigma,
+                                    const std::map<std::string, Eigen::Index>& column, const Eigen::VectorXd& x);
 
 /**
  * @class NetworkIonoConstraint
@@ -286,6 +320,14 @@ private:
     std::map<char, IonoFileCounters> counters_;///< Constellation -> counters.
     std::map<char, std::string> pivot_;        ///< Constellation -> the user's pivot at the last epoch.
     std::map<std::string, std::array<long, 2>> beyond_by_sat_;   ///< Satellite -> applied corrections beyond 2, 3 sigma.
+    std::map<char, CrossSectionPool> anchor_pool_;   ///< pivot_anchor: the screen's pooled tail per constellation.
+    std::map<char, std::string> anchor_last_;        ///< pivot_anchor: the pivot of the last anchored epoch.
+
+    /// pivot_anchor: the epoch's anchor of @p cons (its pivot) when the pivot's correction passes the screen, else
+    /// empty (today's rows, counted).
+    std::string anchorPivot_(char cons, const std::vector<IonoFileCorrection>& corr,
+                             const std::map<std::string, IonoFileUserState>& state,
+                             const std::map<char, std::string>& pivot_now, IonoFileDecision& dec);
     IonoSameEpochPools pools_;                 ///< The same-epoch form's pools (run state).
 };
 

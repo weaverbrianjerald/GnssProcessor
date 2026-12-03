@@ -812,6 +812,7 @@ add_executable(gnss_tests
     tests/test_third_signal.cpp
     tests/test_third_signal_restart_scope.cpp
     tests/test_user_phase_colour.cpp
+    tests/test_iono_pivot_anchor.cpp
     tests/test_receiver_bias_stand_in.cpp
     tests/test_ewl_first.cpp
     tests/test_pair_conditions.cpp

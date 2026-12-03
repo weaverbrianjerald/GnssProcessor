@@ -437,13 +437,15 @@ IonoFileDecision NetworkIonoConstraint::decide(const std::vector<IonoFileCorrect
     for (const auto& c : corr)
         if (!c.sat.empty() && use_[c.sat].active) active[c.sat[0]].push_back(c.sat);
     for (auto& [cons, sats] : active) {
-        if (sats.size() < 2) continue;
+        // pivot_anchor: the pivot is the reference when its correction passes the screen (each satellite one row).
+        const std::string anchor = settings_.pivot_anchor ? anchorPivot_(cons, corr, state, pivot_now, dec) : "";
+        if (sats.size() < (anchor.empty() ? 2u : 1u)) continue;
         auto elev = [&](const std::string& s) {
             const auto it = elevation.find(s);
             return it == elevation.end() ? 0.0 : it->second;
         };
-        // The reference: the active satellite with the highest elevation (the pivot is never active).
-        const std::string ref = *std::max_element(
+        // The reference: the active satellite with the highest elevation (the pivot is never active), or the anchor.
+        const std::string ref = !anchor.empty() ? anchor : *std::max_element(
             sats.begin(), sats.end(), [&](const std::string& a, const std::string& b) { return elev(a) < elev(b); });
         IonoFileRows rows;
         rows.constellation = cons;
@@ -456,6 +458,82 @@ IonoFileDecision NetworkIonoConstraint::decide(const std::vector<IonoFileCorrect
         dec.rows.push_back(std::move(rows));
     }
     return dec;
+}
+
+std::string NetworkIonoConstraint::anchorPivot_(char cons, const std::vector<IonoFileCorrection>& corr,
+                                               const std::map<std::string, IonoFileUserState>& state,
+                                               const std::map<char, std::string>& pivot_now, IonoFileDecision& dec) {
+    IonoFileCounters& cnt = counters_[cons];
+    const auto pit = pivot_now.find(cons);
+    if (pit == pivot_now.end()) {
+        ++cnt.anchor_missing;
+        return {};
+    }
+    const std::string& p = pit->second;
+    // Each satellite's correction minus its state (the pivot through its frozen value): one common level per epoch.
+    std::vector<double> u;
+    long ip = -1;
+    for (const auto& c : corr) {
+        if (c.sat.empty() || c.sat[0] != cons || !c.valid) continue;
+        const auto st = state.find(c.sat);
+        if (st == state.end()) continue;
+        if (c.sat == p) ip = static_cast<long>(u.size());
+        u.push_back(c.value_m - st->second.x_m);
+    }
+    if (ip < 0) {
+        ++cnt.anchor_missing;
+        return {};
+    }
+    const std::vector<double> v = crossSectionStandardize(u, std::vector<int>(u.size(), 0), 1, 0);
+    const CrossSectionTail tail = crossSectionTailPooled(anchor_pool_[cons], v, 0.05, kIonoFileAnchorAlpha);
+    const double vp = v[static_cast<std::size_t>(ip)];
+    if (!tail.formed || !std::isfinite(vp)) {
+        ++cnt.anchor_few;
+        return {};
+    }
+    if (vp > tail.crit) {
+        ++cnt.anchor_failed;
+        dec.events.push_back(fmt::format("anchor {} refused: |u - median| / MAD {:.2f} > {:.2f}", p, vp, tail.crit));
+        return {};
+    }
+    ++cnt.anchored_epochs;
+    const auto last = anchor_last_.find(cons);
+    if (last != anchor_last_.end() && last->second != p) {
+        ++cnt.anchor_handovers;
+        dec.events.push_back(fmt::format("re-anchor {} -> {}", last->second, p));
+    }
+    anchor_last_[cons] = p;
+    return p;
+}
+
+IonoFileRowSystem ionoFileRowSystem(const std::vector<IonoFileRows>& rows, const std::map<std::string, double>& value,
+                                    const std::map<std::string, double>& sigma,
+                                    const std::map<std::string, Eigen::Index>& column, const Eigen::VectorXd& x) {
+    IonoFileRowSystem out;
+    Eigen::Index m = 0;
+    for (const auto& r : rows) m += static_cast<Eigen::Index>(r.sats.size());
+    if (m == 0) return out;
+    const Eigen::Index n = x.size();
+    out.H = Eigen::MatrixXd::Zero(m, n);
+    out.z = Eigen::VectorXd(m);
+    out.R = Eigen::MatrixXd::Zero(m, m);
+    Eigen::Index row = 0;
+    for (const auto& r : rows) {
+        const double cr = value.at(r.reference);
+        const double sr = sigma.at(r.reference);
+        const Eigen::Index ir = column.at(r.reference);
+        const Eigen::Index first = row;
+        for (const auto& s : r.sats) {
+            const Eigen::Index is = column.at(s);
+            out.H(row, is) = 1.0;
+            out.H(row, ir) = -1.0;
+            out.z(row) = (value.at(s) - cr) - (x(is) - x(ir));
+            out.R(row, row) = sigma.at(s) * sigma.at(s);
+            ++row;
+        }
+        out.R.block(first, first, row - first, row - first).array() += sr * sr;
+    }
+    return out;
 }
 
 std::string NetworkIonoConstraint::runEndLine() const {
@@ -492,6 +570,10 @@ std::string NetworkIonoConstraint::runEndLine() const {
             out += fmt::format(", satellite-epochs with a correction {}, without ({})", c.corrections,
                                wh.empty() ? "none" : wh);
         }
+        if (settings_.pivot_anchor)
+            out += fmt::format(", anchored to the pivot {} epochs (re-anchored at {} hand-overs; fallbacks: pivot "
+                               "missing {}, too few {}, refused {})", c.anchored_epochs, c.anchor_handovers,
+                               c.anchor_missing, c.anchor_few, c.anchor_failed);
     }
     return out;
 }

@@ -516,6 +516,12 @@ namespace GnssProcessor {
         /// pooled over 5 minutes).  The tables are not read in the @c epoch form; @c single
         /// has no measured form and is refused with it.
         std::string   iono_file_sigma_form{ "table" };
+        /// The rows anchored to the user's pivot (@c network.closed_loop.iono_file_pivot_anchor, default false): each
+        /// active satellite against the pivot through its frozen slant value, covariance sigma_s^2 I + sigma_p^2 11^T,
+        /// after a cross-section screen of the pivot's correction (alpha 1e-3); a missing or failing pivot falls back to
+        /// the rows against the highest active satellite for that epoch.  Without it the rows carry n - 2 of the n - 1
+        /// differences and the common shift against the pivot is free (card GL5U2).  False: byte-identical.
+        bool          iono_file_pivot_anchor{ false };
         /**
          * @brief Run the observe-mode integer search on the consumer's float
          *        (@c network.closed_loop.ar_observe, default false, byte-identical).

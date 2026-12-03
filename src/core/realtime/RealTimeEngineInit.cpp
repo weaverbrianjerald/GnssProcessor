@@ -313,6 +313,7 @@ void RealTimeEngine::initNetworkIonoFile_() {
     settings.test_k         = cl.iono_file_test_k;
     settings.return_ep      = cl.iono_file_return_ep;
     settings.min_elev_deg   = cl.iono_file_min_elev_deg;
+    settings.pivot_anchor   = cl.iono_file_pivot_anchor;
     for (const auto& [sys, table] : cl.iono_file_sigma_m_by_system)
         settings.sigma_by_system[sys[0]] = table;   // one-letter keys (the loader refused any other)
     iono_file_constraint_.setSettings(settings);
