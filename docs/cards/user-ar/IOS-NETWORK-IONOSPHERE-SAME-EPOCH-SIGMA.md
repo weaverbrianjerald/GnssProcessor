@@ -16,7 +16,11 @@
     passed only through a defect in the offline degrees of freedom (section 7.1) and is not used;
   - built default off as `network.closed_loop.iono_file_sigma_form` = epoch (section 7.2). The engine equals the
     offline reader on a unit case and on measure-only runs at WTZZ00DEU, and is identical when off (section 7.3).
-- **dates:** 2026-12-02 (pre-registration; results, section 6; correction and the engine form, section 7).
+  - the plane's tail in the applied runs (section 8): per row within its own t null; the blocks on G12, G28 and G29
+    are a persistent plane error at dawn (structure between the sites), and the null fails across epochs because the
+    row is re-applied every 30 s (level error autocorrelation 0.99 at one epoch). Proposed, not built: the run-end
+    count against its expected value, and the level applied once and then its change.
+- **dates:** 2026-12-02 (pre-registration; results, section 6; correction and the engine form, section 7; the plane's tail, section 8).
 - **knobs / posture:** `network.closed_loop.iono_file_sigma_form` (default table, ledger UNVALIDATED, section 7.2). The networks are the lineage's reference posture (card GOR3).
 - **code:** branch `user/iono-sigma-2026-12-02` (from 9b33eac): `realtime/NetworkIonoSameEpoch`, `NetworkIonoConstraint::corrections`, suite `NetworkIonoSameEpoch`. Readers in `D:\GnssProcessorSupport\gates\iono_sigma\`.
 - **run dirs:** read only: `D:\GnssProcessorSupport\runs_gps\_rap_wd_n<doy>_24` (days 143 to 147, 24 h) and
@@ -30,7 +34,8 @@
 the nearest site at about 4 cm robust sd (95 % within 10 to 15 cm). That lies between the 5 and 10 cm points of the
 user-side scale; a user at a network site is at 0.2 to 0.3 cm. Each satellite's own prediction interval from the
 same epoch meets the pre-registered bar on every day at 30 and 15 degrees, with no number from another day. It is built
-default off, the engine equals the offline reader, and the fixing arms with it are the gps-user worker's.
+default off, the engine equals the offline reader. At WTZZ00DEU it cuts the time to 10 cm from 30.5 to 22.0 min
+(card GL5U2). Its plane rows fail only across epochs: a persistent dawn error re-applied every 30 s (section 8).
 
 > Results are appended TO THIS FILE, below the text.
 
@@ -475,3 +480,102 @@ same-epoch scale grows with it. What should the user do with rows of that width 
 - **What the user should not do is wait for the network.** The user starts its own float solution at once and takes
   rows as the network's links become integer. The rows widen and narrow with the network epoch, and the user's state
   takes each at its own weight.
+
+---
+
+## 8. The plane form's tail at WTZZ00DEU in the applied runs (2026-12-02, evening)
+
+The managing session's order of 16:49: the same-epoch sigma (be33831) is the form from here on, and the pair form is
+sound. At WTZZ00DEU, days 143 to 147, on one engine (card GL5U2 section 6): time to 10 cm, five-day median, is 22.0 min
+with the plane and the same-epoch sigma against 30.5 with the table, 21.0 for the pair either way, and 46.0 for the
+control. No held integer differs from the control. The open item is the plane's run-end tail: corrections applied
+beyond 2 and 3 sigma of about 950 to 1,100 rows a run are 75/42, 31/14, 63/25, 29/11 and 0/0, on G26, G28 and G29
+(and G12 on day 143). The question: why is the plane's prediction interval too narrow for those satellites? Code and
+finished runs only. Readers `ios_tail.py` (`tail.txt`, `tail_rows.csv`, `tail_episodes.txt`) and
+`ios_change_rows.py` (`change_rows.txt`), in the readers' folder.
+
+### 8.1 The counter is measured in the test's t scale
+
+The run-end count "applied beyond 2 / 3 sigma" counts z_test = innovation / sqrt(scale^2 + P + V_m). In the
+same-epoch form the scale is the t scale of the row, so its null is the row's own t(nu), nu = n_sites - 3, 4 or 5 at
+WTZZ00DEU. Under t(4) a value beyond 2 has probability 11.6 % and beyond 3 4.0 %; under t(5) 10.2 % and 3.0 %. The
+normal's 4.6 % and 0.27 % do not apply. Over the five runs (5,524 applied rows; `tail.txt`, part 1):
+- **Beyond 2:** 119 rows, against 604 expected under each row's own null.
+- **Beyond 3:** 70, against 195 expected.
+
+The tail is therefore not heavier than the form states; overall it is lighter. The plane's 1 to 4 % beyond 3 is what
+t(4) and t(5) give. What is not nominal is where the 70 fall: in a few blocks on single satellites (day 143 G12 29 of
+49 rows; day 145 G29 20 of 245; day 146 G28 11 of 328).
+
+### 8.2 The blocks are the plane's own error, persistent in time
+
+The innovation is split with WTZR00DEU's own network value as the truth at the user (1.6 m away; the site pair's
+noise is 2 to 6 mm, section 6.3):
+- **Prediction error** p = correction - y (y = WTZR00DEU's between-satellite value against the plane reference).
+- **User part** q = (y - x) less the epoch's centre.
+
+Results (`tail.txt`, part 2):
+- **All 5,524 rows:** the plane's own statistic p / scale exceeds its t(nu) critical points at 714 rows beyond 2 (604
+  expected) and 219 beyond 3 (195 expected), 1.18 and 1.12 times nominal. Per row, the plane's interval holds at the
+  user.
+- **The 70 flagged rows:** median |p| 4.5 cm, median |q| 1.0 cm, median scale 1.6 cm, median user sd 0.7 cm. The
+  plane's error drives them, not the user's state; 38 of the 70 have the plane's own statistic beyond 3.
+
+The blocks (`tail_episodes.txt`), with the plane refitted at the same epochs from the network's links:
+
+| Day, satellite | UT | Elevation | Plane error at WTZZ | Plane residual scale s | Sites' leave-one-out errors |
+|---|---|---|---|---|---|
+| 143 G12 | 04:11 to 04:39 | 42 to 31 deg | -7.9 to -11.0 cm, every epoch | 3.6 falling to 1.3 cm | 1 to 8 cm; the largest moves from BOR100POL to WROC00POL |
+| 145 G28 | 04:21 to 04:35 | 54 to 56 deg | -4.2 growing to -9.6 cm | 1.3 to 2.0 cm | 1 to 7 cm; GRAZ00AUT +4 to +7, FFMJ00DEU -2 to -4 |
+| 145 G29 | 04:20 to 04:36 | 70 to 78 deg | -2.0 to -3.5 cm | 0.4 to 1.6 cm | 0 to 4 cm |
+| 146 G28 | 05:35 to 05:59 | 45 to 36 deg | +2.1 to +4.3 cm | 1.0 to 2.3 cm | 0 to 7 cm |
+
+What the plane fit leaves out:
+- **Not low elevation:** 31 to 78 degrees.
+- **Not the sites' geometry:** WTZZ00DEU is inside the hull of 7 or 8 sites, leverage 0.28.
+- **Not one site with its own error:** the largest leave-one-out error moves between sites within each block, and no
+  site's error approaches the error at WTZZ00DEU.
+- **What it is:** structure between the sites. The nearest sites are 162 km away and the plane is evaluated
+  between sites 160 to 450 km apart. The error at the user is several times the residuals at the sites and lasts tens of minutes. Three of
+  the four blocks, and day 144's five rows of G28 (04:30 to 04:32), fall at 04:10 to 04:40 UT on days 143 to 145, about
+  an hour after ground sunrise at Wettzell, when
+  the slant values change by 4 cm a minute. That is the dawn gradient, which the plane does not follow between its
+  sites. The residuals at the sites cannot see it, because it lies at a scale the sites do not sample.
+- **The user's own phase holds:** in these runs the user agrees with WTZR00DEU to about 1 cm through every block. Its
+  own carrier phase outweighs the rows, so the blocks show in the counter and not in the position.
+
+### 8.3 The statistic, its null distribution and where the null fails
+
+- **Statistic:** for each row, p / (s sqrt(1 + h_u)) with s from that satellite's plane at that epoch.
+- **Null distribution:** Student's t with n_sites - 3 degrees of freedom, for one row.
+- **Level:** alpha = 1e-3 for the release.
+- **Where the null holds:** per row, at the user (1.12 times nominal beyond 3 in these runs; 0.96 and 0.75 times
+  nominal at p = 0.01 and 0.001 over the five whole days at WTZR00DEU with 6 or more sites, `change_rows.txt`).
+- **Where it fails:** across epochs. The filter re-applies the row at every epoch as a new observation with an
+  independent error. The level error's autocorrelation within a satellite's run is 0.99 at 30 s, 0.83 at 5 minutes,
+  0.41 at 15 minutes and 0.13 at 30 minutes (`change_rows.txt`). Twenty rows in 10 minutes carry about one row's
+  independent information, and the filter counts twenty. The interval is right for one row and about 4.5 times too
+  narrow (in sd) for the sequence. That is why an error that sits at 1.5 to 3 scales for 30 minutes builds a block.
+
+### 8.4 Proposal (the build waits for the managing session's word)
+
+1. **The counter in its own units (reporting only).** The run-end line prints, beside "beyond 2 / 3", the number
+   expected under each row's own t(nu), so a reader compares like with like. No behaviour changes.
+2. **The level once, then its change (behaviour, for decision).** A satellite's level row is applied once: at its
+   first use and after each validated return, with S1's sigma. At every later epoch only the change since the
+   previous epoch is applied, as a row on the change of the user's between-satellite state, with S1 fitted to the
+   sites' 30-s changes. Measured at WTZR00DEU over the five whole days (`change_rows.txt`):
+   - **The change rows are calibrated per row:** error median 0.22 cm, scale median 0.29 cm; 1.06 to 1.68 times
+     nominal at p = 0.01 and 1.14 to 2.23 at 0.001, per day.
+   - **The persistent offset enters once,** with its own sigma, instead of every 30 s.
+   - **The remaining limit:** the change errors are themselves correlated, 0.58 at one epoch and 0.11 at ten, so a
+     long run of change rows carries about twice the scatter (in sd) that their sigmas state. That is against about
+     4.5 times for the level re-applied every epoch.
+   - **A variant without that limit** applies the level once and no change rows. Its information is honest, but the
+     user loses the network's tracking of the change, which is accurate to 0.2 cm per epoch.
+   - **The release test and the validated return stay as they are.** A return re-applies the level row once.
+   - **Checks owed:** a unit case, a measure-only run reproduced offline, and the gps-user worker's arms against
+     be33831 on the same engine. Bar, as there: time to 10 cm and the held integers at WTZZ00DEU on the five days,
+     and the run-end count against its expected value.
+
+No build, no run, nothing merged or pushed; the past-day tables are not used as evidence.
