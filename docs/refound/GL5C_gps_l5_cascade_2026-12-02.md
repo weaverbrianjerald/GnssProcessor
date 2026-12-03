@@ -316,3 +316,84 @@ consistency test, no class, no re-host keep; control `_rap_gl5wd_n146_6`, the wi
 
 **Not in these arms:** `cascade_rehost_keep`, the remedy of the evening entry, was added after they were made. The 6
 h field pair with both keys is the next field reading.
+
+## 2026-12-02 (late): the field cost of the third band located in the band-5 phase rows
+
+**Correction to the night entry** (the managing session's re-computation with
+`gates/manager_tools/frame_free_pair.py`): the 6 h field pair's held integers differ free of frames on 238
+link-epochs (my exact frame test: 275), in **two** episodes, not one:
+- minutes 81 to 93, the cycle through PARK00AUS G08;
+- minutes 236 to 272 at GUAM00GUM (witness links G07, G30, G19, G21).
+
+None differ in hours 1, 3 and 6.
+
+**The item** (managing session, 16:36; integration's finding in card HLA3, abd4b5a): the float third band alone
+delays the narrow lane between the two held satellite groups of day 146 by about 25 minutes. Median |n_if - round| of
+the cross-group links not held, minutes 50 / 65 / 85:
+
+| Run | 50 | 65 | 85 |
+|---|---|---|---|
+| Two bands `_rap_sfc_n146_6` | 0.07 | 0.16 | 0.15 |
+| Float third band `_rap_gl5w_n146_2` | 0.40 | 0.30 | 0.13 |
+| Cascade `_rap_gl5kn_n146_2` | 0.43 | 0.40 | 0.23 |
+| Slip rule `_rap_tc5B_n146_2` | 0.43 | 0.42 | 0.43 |
+
+**Step 1, from disk** (`group_states.py`, `group_states_n146.txt`). Per state family, group B minus group A, its
+change from minute 30, in the two-band run `_rap_gl5c_n146_2` against the float third band `_rap_gl5w_n146_2`:
+
+| Family | Two bands, minutes 40 / 50 / 65 / 85 | Float third band, minutes 40 / 50 / 65 / 85 |
+|---|---|---|
+| Satellite clock (m) | 0.004 / 0.010 / 0.004 / 0.000 | 0.006 / 0.013 / 0.008 / -0.015 |
+| Satellite code bias C1C, C2W (m) | 0 (the datum) | 0 |
+| Satellite code bias C5Q (m) | | -0.005 / -0.015 / -0.170 / -0.143 |
+| Satellite code bias C5X (m) | | 0.013 / 0.009 / -0.003 / -0.019 |
+| Satellite phase bias L1C (cycles) | 0.113 / 0.034 / 0.141 / 0.121 | 0.110 / 0.198 / 0.004 / -0.308 |
+| Satellite phase bias L2W (cycles) | 0.129 / -0.067 / 0.073 / 0.054 | 0.154 / 0.249 / 0.050 / -0.228 |
+| Satellite phase bias L5Q (cycles) | | 0.201 / 1.115 / 0.701 / 0.833 |
+| Satellite phase bias L5X (cycles) | | -0.152 / -0.048 / -0.287 / 0.293 |
+| Slant ionosphere (m) | -0.201 / -0.285 / -0.295 / -0.783 | -0.210 / -0.303 / -0.275 / -0.803 |
+| Receiver band-5 code delay, network median (m) | | -0.003 / -0.004 / 0.014 / 0.031 |
+
+- The clocks and the slant ionosphere move between the groups alike in both runs.
+- The L1/L2 phase biases' inter-group offset takes another path on three bands: 0.198 against 0.034 cycle on L1C at
+  minute 50, then down to -0.31 by minute 85.
+- The L5Q phase bias's inter-group offset swings 1.1 cycles by minute 50.
+- The C5Q code bias's inter-group offset moves -0.17 m by minute 65, while C5X stays within 2 cm.
+- The code residuals of C5Q are heavy-tailed (RMS 0.444 m against a robust scale of 0.154 m; C5X 0.241 against 0.166
+  m; C1C 0.320 against 0.236 m), with the weight of C1C.
+
+**Step 2: one-change arms against the window-fixed float arm** (2 h, engine `gnss_processor_gl5g.exe`, be4b5f4d7d82d206;
+`5dd873a` lets the extra-band deweights act without a bias file through the stand-in pair, `ExtraBandScope`).
+- Controls: `_rap_gl5b0_n146_2` is identical to `_rap_gl5w_n146_2`, and `_rap_gl5b0_s_2` to `_rap_gl5wd_s_2`.
+- Graded on integration's table (`cross_frame.py`) and the pair's hour-2 held share.
+
+| Arm (one change) | Cross-group \|d\| at 50 / 65 / 85 min | Pair held share hour 1 / 2 (%) | Simulator 2 h: held right / WRONG; common integers differing |
+|---|---|---|---|
+| Control `gl5b0` | 0.40 / 0.30 / 0.13 | 13.97 / 78.94 | |
+| Band-5 code rows out (`network.extra_band_code_sigma_scale` 100) `gl5bc` | no cross links / none / 0.09 | 0.00 / 23.00 | 2,157 / 0; 0 |
+| **Band-5 phase rows out** (`network.extra_band_phase_sigma_scale` 100) `gl5bp` | **0.08** / 0.17 / 0.25 | 12.99 / **80.59** | 45,867 / 0; 0 of 45,452 |
+| Receiver band-5 code delay off (`estimation.receiver_code_bias_stand_in` false) `gl5bi` | 0.35 / 0.32 / 0.35 | 11.45 / 45.50 | 47,213 / 0; 0 of 47,197 |
+
+- *Band-5 code rows out* collapses the network on both beds (the pair holds 23 % in hour 2 on the field and 2,157
+  link-epochs on the simulator): the band-5 code biases lose their rows.
+- *Receiver band-5 delay off* is far worse than the control: the column is needed.
+- *Band-5 phase rows out* brings the minute-50 value to 0.08 cycle, within 0.10 of the two-band 0.07, and the pair's
+  hour 2 to 80.59 % (two bands 78.9 to 79.4). On the simulator every held integer is right and the common held
+  integers are equal.
+
+**The cause: the band-5 phase rows' float content.** While the two satellite groups are apart, the band-5 phase rows
+carry an inter-group term that the L1/L2 floats share, through the slant ionosphere of each line of sight, and it
+keeps the inter-group narrow lane off an integer for about 25 minutes. It is not noise: the band-5 phase residuals
+are 1.56 mm (L5Q) and 1.46 mm (L5X) RMS against 1.17 mm (L1C) and 1.27 mm (L2W), so a deweight at their measured noise
+would be about 1.3, not 100. The C5Q code tail and the L5Q phase bias's 1.1 cycle inter-group swing are where it
+shows; the L5Q and L5X one-band families each have their own tree and root, and the alignment constant between the
+two receiver groups is +0.141 cycle.
+
+**Step 3 not run, and why.** The arm that meets the decision rule leaves out the band-5 phase rows, which is what the
+cascade decides L5 integers from. A 6 h cascade pair on it would test a cascade without L5 phase. The arm names the
+cause; it is not a remedy for the L5 integers. The next lever has to keep the band-5 phase and remove the inter-group
+term. Candidates, each a one-change arm against `gl5b0`:
+- the two L5 families as one (`network.phase_families` "G:L5X>L5Q": one tree and one root for band 5);
+- the receiver band-5 phase bias's prior or process noise (it absorbs a station's band-5 phase alignment, quarter
+  cycles included, except at a family's root);
+- the band-5 phase deweighted at its measured noise (scale about 1.3), as a control on the noise reading.
