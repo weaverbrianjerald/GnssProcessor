@@ -22,7 +22,8 @@
     expected value is accepted, not built.
   - four noise forms compared offline over passes (section 9): rows every epoch fail (RMS z 6.5 at 30 minutes); the
     level once is calibrated at 5.2 cm; the error as a Gauss-Markov state with its correlation time from the sites'
-    residuals in the run is calibrated (RMS z 0.95) at 3.8 cm. Recommended, not built: the Gauss-Markov form.
+    residuals in the run is calibrated (RMS z 0.95) at 3.8 cm. Chosen 21:05; built under card
+    [IOG](IOG-IONO-ROW-GAUSS-MARKOV-ERROR.md).
 - **dates:** 2026-12-02 (pre-registration; results, section 6; correction and the engine form, section 7; the plane's tail, section 8; four noise forms offline, section 9).
 - **knobs / posture:** `network.closed_loop.iono_file_sigma_form` (default table, ledger UNVALIDATED, section 7.2). The networks are the lineage's reference posture (card GOR3).
 - **code:** branch `user/iono-sigma-2026-12-02` (from 9b33eac): `realtime/NetworkIonoSameEpoch`, `NetworkIonoConstraint::corrections`, suite `NetworkIonoSameEpoch`. Readers in `D:\GnssProcessorSupport\gates\iono_sigma\`.
@@ -40,7 +41,7 @@ same epoch meets the pre-registered bar on every day at 30 and 15 degrees, with 
 default off, the engine equals the offline reader. At WTZZ00DEU it cuts the time to 10 cm from 30.5 to 22.0 min
 (card GL5U2). Its plane rows fail only across epochs: a persistent dawn error re-applied every 30 s (section 8).
 Carried as a Gauss-Markov state, with its correlation time measured in the run, the same rows are calibrated
-over passes and keep 3.8 cm at 30 minutes (section 9, recommended, not built).
+over passes and keep 3.8 cm at 30 minutes (section 9; chosen, built under card IOG).
 
 > Results are appended TO THIS FILE, below the text.
 
