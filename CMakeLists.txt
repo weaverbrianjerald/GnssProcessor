@@ -520,6 +520,86 @@ else()
 endif()
 
 # ---------------------------------------------------------------------------
+# Precompiled header (GNSS_PCH).  It holds only third-party and standard headers
+# that most translation units include, and no project header, so a change to a
+# project header (a new configuration key, say) never rebuilds it.  gnss_core
+# builds it; the targets with gnss_core's compile definitions reuse it (the end
+# of this file); gnss_tests builds its own with gtest.h added, because its
+# definitions differ (GNSS_TEST_DATA_DIR and the GoogleTest import).  A source
+# that compiles only with the option on is missing an include of its own.
+# On by default since 2026-12-02: a full or configuration-header build takes 10 to
+# 20 % less time, and the engine's outputs are byte-identical with it off and on.
+# ---------------------------------------------------------------------------
+option(GNSS_PCH "Precompile the third-party and standard headers (Eigen, spdlog, fmt, the standard library)" ON)
+set(GNSS_PCH_HEADERS
+    "<algorithm>" "<array>" "<chrono>" "<cmath>" "<cstddef>" "<cstdint>" "<cstdio>"
+    "<cstdlib>" "<cstring>" "<deque>" "<filesystem>" "<fstream>" "<functional>"
+    "<iomanip>" "<iterator>" "<limits>" "<map>" "<memory>" "<mutex>" "<numeric>"
+    "<optional>" "<set>" "<sstream>" "<stdexcept>" "<string>" "<string_view>"
+    "<tuple>" "<unordered_map>" "<utility>" "<vector>"
+    "<Eigen/Dense>"
+    "<fmt/format.h>"
+    "<spdlog/spdlog.h>" "<spdlog/pattern_formatter.h>" "<spdlog/sinks/rotating_file_sink.h>"
+    "<nlohmann/json_fwd.hpp>")
+if(GNSS_PCH)
+    target_precompile_headers(gnss_core PRIVATE ${GNSS_PCH_HEADERS})
+endif()
+message(STATUS "GNSS_PCH: ${GNSS_PCH}")
+
+# ---------------------------------------------------------------------------
+# Unity build of gnss_core (GNSS_UNITY, off by default).  CMake joins the sources,
+# in their listed order, into batches of GNSS_UNITY_BATCH_SIZE, each compiled as one
+# translation unit: the shared headers and the templates they instantiate are
+# compiled once a batch instead of once a source.  A source whose internal names
+# (an unnamed namespace, static, namespace-scope constants) collide with another
+# source of its batch, or whose macros leak into the sources after it, is compiled
+# on its own (GNSS_UNITY_EXCLUDE).  CMake also leaves out on its own the sources
+# with a COMPILE_FLAGS property (the /bigobj files above); the batches need /bigobj.
+# ---------------------------------------------------------------------------
+option(GNSS_UNITY "Compile gnss_core as unity batches (one translation unit per batch)" OFF)
+set(GNSS_UNITY_BATCH_SIZE 16 CACHE STRING "Sources per unity batch of gnss_core (GNSS_UNITY)")
+set(GNSS_UNITY_EXCLUDE
+    # BEGIN unity exclusions
+    # windows.h (directly, or through curl/curl.h or winsock2.h): its macros leak
+    src/core/app/ApplicationRealtime.cpp
+    src/core/realtime/TcpClient.cpp
+    src/core/common/CurlGlobalGuard.cpp
+    src/core/products/DataDownloader.cpp
+    src/core/realtime/NtripClient.cpp
+    # compiled again by the executables that link gnss_core: the library's copy stays
+    # an object of its own, which the linker leaves out, as without unity batches
+    src/core/math/Coordinates.cpp
+    src/core/math/Interpolate.cpp
+    # internal names that another source of the same batch also declares
+    src/core/atmosphere/HigherOrderIonosphere.cpp
+    src/core/logging/WlsLogger.cpp
+    src/core/sbf/Meas3Decoder.cpp
+    src/core/sbf/SubframeAssembler.cpp
+    src/core/network/state/StationMemory.cpp
+    src/core/products/PathResolver.cpp
+    src/core/products/NetworkStateSnapshot.cpp
+    src/core/products/BrdcClockApriori.cpp
+    src/core/network/carry/InvariantCarryDriver.cpp
+    src/core/network/assembly/Responses.cpp
+    src/core/network/qc/Vcf.cpp
+    src/core/network/solve/DatumGraph.cpp
+    src/core/network/qc/Congruence.cpp
+    src/core/network/qc/PriorResidual.cpp
+    src/core/network/ar/RingFixPostfit.cpp
+    src/core/network/ar/ArLattice.cpp
+    src/core/network/ar/FixedCycles.cpp
+    src/core/network/qc/PostFitCode.cpp
+    src/core/network/assembly/Contributions.cpp
+    # END unity exclusions
+)
+if(GNSS_UNITY)
+    set_target_properties(gnss_core PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE ${GNSS_UNITY_BATCH_SIZE})
+    target_compile_options(gnss_core PRIVATE /bigobj)
+    set_source_files_properties(${GNSS_UNITY_EXCLUDE} PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+endif()
+message(STATUS "GNSS_UNITY: ${GNSS_UNITY} (batch ${GNSS_UNITY_BATCH_SIZE})")
+
+# ---------------------------------------------------------------------------
 # IAU SOFA (vendored, third_party/sofa) — standard ANSI-C astronomy library
 # providing the CIO-based IAU 2000A/2006 celestial-to-terrestrial frame
 # transform used by Planetary::celestialToTerrestrial (gated behind the
@@ -1099,6 +1179,34 @@ add_executable(gnss_simulator_selftest
     "src/core/math/Interpolate.cpp")
 target_link_libraries(gnss_simulator_selftest PRIVATE GTest::GTest GTest::Main gnss_core)
 add_test(NAME gnss_simulator_selftest COMMAND gnss_simulator_selftest)
+
+# The precompiled header's users (GNSS_PCH, defined beside gnss_core).  The tools and the
+# simulator share gnss_core's compile definitions and reuse its header; gnss_tests adds
+# definitions of its own, so it builds its own header from the same list plus gtest.h.
+# gnss_simulator_selftest and gnss_processor_module compile without one (few sources).
+if(GNSS_PCH)
+    foreach(pch_user gnss_processor gnss_rtcm_diag gnss_sbf_diag gnss_meas3_xcheck gnss_atx_diag
+                     gnss_otl_diag gnss_simulator)
+        target_precompile_headers(${pch_user} REUSE_FROM gnss_core)
+    endforeach()
+    target_precompile_headers(gnss_tests PRIVATE ${GNSS_PCH_HEADERS} "<gtest/gtest.h>")
+endif()
+
+# gnss_tests_named: the test files named in GNSS_TEST_FILES only (a semicolon list of
+# paths under tests/), so a Debug check of a few cases compiles those files and
+# gnss_core, not every test file.  Empty (the default): no such target.
+set(GNSS_TEST_FILES "" CACHE STRING "Test sources of gnss_tests_named (semicolon list, relative to the source root)")
+if(GNSS_TEST_FILES)
+    add_executable(gnss_tests_named ${GNSS_TEST_FILES}
+        "src/core/math/Coordinates.cpp" "src/core/math/Interpolate.cpp")
+    target_link_libraries(gnss_tests_named PRIVATE GTest::GTest GTest::Main gnss_core)
+    target_compile_definitions(gnss_tests_named PRIVATE GNSS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
+    target_link_options(gnss_tests_named PRIVATE /MANIFEST:NO)
+    if(GNSS_PCH)
+        # its own header: reusing gnss_tests' would make every test file build first
+        target_precompile_headers(gnss_tests_named PRIVATE ${GNSS_PCH_HEADERS} "<gtest/gtest.h>")
+    endif()
+endif()
 
 # Python bindings module (only bindings source; link core)
 add_library(gnss_processor_module MODULE
