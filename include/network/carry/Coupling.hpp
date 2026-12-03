@@ -29,6 +29,7 @@
 #include "network/driver/RunTypes.hpp"   // CoupledShared / CplRowRaw / LocalCarry / StationAssembly / SharedParamKind (via Estimator.hpp)
 #include "network/carry/CouplingExact.hpp"  // CouplingExactEpoch / CouplingExactRow
 #include "network/state/Entities.hpp"   // net::SatSignalTable (the reinit history)
+#include "config/NetworkConfigTypes.hpp"
 
 #include <Eigen/Dense>
 

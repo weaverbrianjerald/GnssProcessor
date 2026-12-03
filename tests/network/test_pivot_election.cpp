@@ -22,6 +22,7 @@
 #include "network/solve/Sbasis.hpp"
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
+#include "config/NetworkConfigTypes.hpp"
 
 #include <cmath>
 #include <map>

@@ -10,6 +10,7 @@
  */
 #include "network/ar/RingFix.hpp"
 #include "ConfigLoadCapture.hpp"
+#include "config/NetworkConfigTypes.hpp"
 
 #include <gtest/gtest.h>
 

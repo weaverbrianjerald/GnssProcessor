@@ -13,6 +13,7 @@
 #include "network/state/RunContext.hpp"
 #include "common/GnssIdentity.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/assembly/RowClassify.hpp"   // sharedColumnFamily, rowClassOfKind, rowTagAt
 #include "network/diag/RunTraces.hpp"
 

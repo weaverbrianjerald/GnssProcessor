@@ -195,6 +195,7 @@
 #include "network/qc/CongruenceSetup.hpp"
 #include "network/slip/OraclePinSetup.hpp"
 #include "network/ar/RingFix.hpp"           // networkRingFixArm
+#include "config/NetworkConfigTypes.hpp"
 
 namespace GnssProcessor {
 

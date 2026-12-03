@@ -5,7 +5,7 @@
 - **id:** HLA3
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Continuation of card [HLA2](HLA2-SIGN-RELEASE-GPS-ONLY.md) at the 60 KB bar. The sign release 2026-12-02: the contradicted-minutes grader corrected (a missing W statistic is "not judged", reported apart); the night's reference rows unchanged, item E1's day 147 240 contradicted plus 54 not judged instead of 293. To do (2026-12-02): a second witness for a hold whose only evidence is the run's later decision (not built). Later the same morning: evidence (ii) needs the later decision to stand itself, 30 minutes as a chord; MAJU00MHL G01 day 147 no longer counts (reference 208 becomes 30). Afternoon: the release's scale diagnosed from runs on disk (0 releases on the simulator, 50 on the five field days at 6 h, 289 at 24 h; the scale rests on the number of other links and assumes a normal tail where the cross-section's nu is about 4); tc5B's lost share comes from a re-host at 00:58:30, not from the bars (to do); a same-epoch cross-section test proposed with numbers from the replay, not armed.
+- **summary:** Continuation of card [HLA2](HLA2-SIGN-RELEASE-GPS-ONLY.md) at the 60 KB bar. The sign release 2026-12-02: the contradicted-minutes grader corrected (a missing W statistic is "not judged", reported apart); the night's reference rows unchanged, item E1's day 147 240 contradicted plus 54 not judged instead of 293. To do (2026-12-02): a second witness for a hold whose only evidence is the run's later decision (not built). Later the same morning: evidence (ii) needs the later decision to stand itself, 30 minutes as a chord; MAJU00MHL G01 day 147 no longer counts (reference 208 becomes 30). Afternoon: the release's scale diagnosed from runs on disk (0 releases on the simulator, 50 on the five field days at 6 h, 289 at 24 h; the scale rests on the number of other links and assumes a normal tail where the cross-section's nu is about 4); tc5B's lost share comes from a re-host at 00:58:30, not from the bars (to do); a same-epoch cross-section test proposed with numbers from the replay, not armed. Evening: the stall of tc5B is the held graph split into two satellite groups (13 against 17) whose relative narrow-lane frame rests on one to six stations; it needs three bands (absent from all twelve two-band reference runs); section 4's single step at 00:58:30 corrected. Night: GUAM00GUM on day 146 is a weak station whatever the bands (the two-band run holds G09 one cycle off for 34 minutes, released by sign and decided again); in the one window where the two-band run is clean (minutes 236 to 272) the control gl5wd holds a one-cycle split at GUAM where the cascade arm and two bands agree, carried by GUAM's free band-5 float ambiguities.
   reaches only holds decided at a fraction of `network.ring_fix.sign_release_min_frac` or more. On the GPS-only
   lineage without the decision cap the contradicted GUAM00GUM G09 of 2026 day 146 is decided at 0.098 and the release
   at 0.10 no longer reaches it. By the author's word of 2026-12-01 a fraction constant is no candidate: limit 0.00
@@ -411,3 +411,201 @@ this card's morning entry).
 - the re-host of section 4 (floats moved about 0.35 cycle off the held frame at 00:58:30 in tc5B), its own diagnosis;
 - the proposal, if the managing session takes it: a build in network/qc/CrossSectionTest with k from the replay, its
   unit cases, and the two-bed reading against the armed release.
+
+## 2026-12-02 (14:41): the proposal of section 5 not built
+
+The managing session read section 5 and does not build it now: by its own table it trades 0.48 % of the held link-epochs for catching the weak wrong hold an hour later (GUAM00GUM G09 02:42 against 01:39) and releases one right hold on the simulator where the armed release releases none. It is the held-link monitor's form of card PSF, one of the rows that wait for the author, and goes to him with that row and the table of section 5.
+
+## 2026-12-02 (evening): the stall of section 4, diagnosed from disk (no run, no build)
+
+Order: the managing session's task of 14:41. Tools added in `D:/GnssProcessorSupport/gates/sign_release/`:
+`rehost_frac.py` (the gate's signed fraction by station and time) and `halfcycle_scan.py` (the stall's signature);
+outputs in its `out/`. Question 4 (the cascade arm `_rap_gl5kn_n146_2` against `_rap_gl5wd_n146_2`) was offered to the
+gps-reference session (card GL5C's side) so that one session reads it; not read here.
+
+**Correction to section 4.** The managing session's reading is the right one: the floats of the two runs do not move
+apart in one step at 00:58:30. Read in the gate's frame (the signed fraction d = n_if - round(n_if) of the links refused
+for "fraction"), both runs hold the same near-half-cycle offsets at 00:50 (POVE00BRA about -0.35 to -0.41, NYA200NOR and
+CEBR00ESP about +0.42, STHL00GBR about -0.45, MAJU00MHL about +0.3, signs wrapping at 0.5). In gl5w they shrink
+smoothly from about 01:00 (for example NYA200NOR +0.42, +0.36, +0.31, +0.24, +0.21 over 00:50 to 01:12) and the links are
+decided from 01:12 on; in tc5B they stay at 0.40 to 0.48 to the end. The raw n_if difference grows because gl5w's floats
+move onto integers, not because tc5B's move away. The re-host at 00:58:00 is the same in both runs (same events, same
+L5X births) and is not the cause; the title "re-host" of section 4 is kept as written.
+
+**1. tc5B alone, the refused links against the held frame.** A constant offset, no drift: the signed fraction of the refused links
+stays at 0.35 to 0.48 cycle (signs wrapping at 0.5) at POVE00BRA, NYA200NOR and CEBR00ESP from 00:50 to the end of the run (at
+MAJU00MHL, STHL00GBR and POTS00DEU it changes as links are decided and released, with bins near 0), while the gate's stated sigma of the undecided links shrinks (median 0.122 cycle at 01:00, 0.087 at 01:30, 0.072 at
+01:50; gl5w's stops near 0.14 because its undecided set changes). The median fraction of every undecided link rises from
+0.25 (both runs to 00:50) to 0.40 in tc5B and falls to 0.09 to 0.14 in gl5w. No station goes first: the offsets are
+there at 00:50 at all of them. At POVE00BRA the two bands carry the same offset in cycles (G10 f1 84.53, f2 67.52 against
+85 and 68; G25 134.99, 111.84 against 136 and 113; wide lane right): the narrow-lane (1,1) direction, which only the
+ionosphere-free combination informs.
+
+**2. Which state carries it: the satellite phase biases of two groups of satellites, against each other.** The emitted
+satellite phase biases (PB records of `network_solution.csv`), tc5B minus gl5w in cycles with each epoch's median over
+satellites taken off, show a group of 13 satellites (G01, G02, G04, G08, G10, G18, G23, G25, G26, G27, G28, G31, G32)
+moving against the rest by the same amount on L1C and L2W: +0.15 at 00:55, +0.20 at 01:00, +0.30 at 01:05, +0.37 at
+01:15, +0.45 at 01:30. Per satellite the refused links share a sign (G25 positive on 86 % of its refused link-epochs,
+G03 on 100 %, G04 on 0 %), so the station offsets of question 1 are this group split seen from each station.
+
+The held links explain why the split stands. Taking the held L1C/L2W links as a graph of stations and satellites:
+- tc5B is split into two components until 01:00:00, and the split is exactly the 13-satellite group against the other
+  17 (00:55: components of 17 and 9 satellites; 01:00: 17 and 12). gl5w is one component at 00:55 already.
+- The link that ties them in gl5w is PARK00AUS G27, decided at 00:53:30 (fraction 0.124, sigma 0.144, ring 11). In
+  tc5B its float sits 0.07 cycle further out (fraction 0.20 at 00:53, then 0.22 to 0.28) and it is refused for fraction
+  from then on. Also held in gl5w and not in tc5B at 00:55: HOLB00CAN G32 (the sign release's first link, released at
+  00:51:30) and G04 at KOKV00USA, MAJU00MHL, SOLO00SLB and WARK00NZL.
+- At 01:00:00 FFMJ00DEU G25 (ring 7) and SOLO00SLB G14 (ring 8) join the components; gl5w decides the same two links on
+  the same integers (01:00:00 and 01:04:00). The common held integers agree free of frames (the managing session's
+  count: 0 of 22,667 differ in hour 2).
+- After the join the coupling stays thin: the stations that hold links of both groups number 1, 3, 2 and 6 at 01:05,
+  01:15, 01:30 and 01:50 in tc5B, against 5, 21, 35 and 36 in gl5w.
+So the relative narrow-lane frame of the two groups rests on one to six stations for the whole second hour; the floats
+of every cross-group link sit about half a cycle off, are refused for fraction, and are never decided. The stall feeds
+itself.
+
+What it is not: the receiver phase bias in the block (the station offsets follow the satellite groups); the root's
+re-host and the L5X family's declared keys (identical events and births in both runs); a float not refloated at the
+re-host (no refloat difference there). The slip key is where the runs part, from the second epoch of the run: at 00:00:30
+gl5w refloats every band of cold three-band arcs on MW flags of immature pairs (common band "all"), where tc5B's
+three-carrier test calls the same flags code outliers and keeps the phase (77 code-outlier verdicts in the run, 64 L5
+step refloats, 141 holds of the D statistic, mostly on low-elevation G25 and G32 at European stations). Those
+differences change which floats pass the gate in the first hour, which is how PARK00AUS G27 misses its decision. Open:
+why the relative frame of two weakly tied groups settles half a cycle off rather than on an integer; the traces on disk
+do not show the step that sets it.
+
+**3. Does it need three bands? Yes, by the reference.** `halfcycle_scan.py` signature: a 5-minute bin with 5 or more
+stations each holding 3 or more links refused for fraction above 0.35 cycle at a stated sigma under 0.12 cycle; an
+episode is 3 or more such bins (15 minutes) in a row.
+
+| Runs | Episodes | Largest number of such stations in a bin |
+|---|---|---|
+| tc5B day 146, 2 h | 1 (minute 55 to the end, up to 13 stations) | 13 |
+| gl5w day 146, 2 h (three bands, no slip key) | 0 | 5 |
+| `_rap_sfc_n143..n147_6` (two bands) | 0 on each | 1 |
+| `_rap_usd_s_6` (two bands, simulator) | 0 | 0 |
+| `_rap_wd_n143..n147_24` (two bands) | 0 on each | 1 |
+| `_rap_wd_s_24` (two bands, simulator) | 0 | 0 |
+
+The signature is absent from all twelve two-band reference runs; it does not move the baseline.
+
+**Owner of a fix (candidates, no build before the managing session reads this).** The held graph's coupling between
+satellite groups is a graph quantity, so its census belongs in `network/ar/ArcGraph` (components and cycle bases are
+owned there only). The response belongs to the ring fix's decision order in `network/ar/RingFixDecide.cpp`: under
+"certain order, ring by ring" the links that would bridge the two groups sit on the outer rings (7 to 11) and are
+decided last, after each group has settled its own frame. Before either is designed, the open step above (where the
+half-cycle relative offset is set) is to be found, by the first trace that shows the two groups' relative frame before
+00:55.
+
+## 2026-12-02 (evening, later): the split is normal; the three-band arms lose the bridging at the join
+
+The gps-reference session read the cascade arm (card GL5C; tools in `D:/GnssProcessorSupport/gates/gl5/`): `_rap_gl5kn_n146_2` has one half-cycle episode (minutes 60 to 75, up to 7 stations) and `_rap_gl5wd_n146_2` none; both are two satellite components until the join (minute 45 in the arm, 40 in the control), its group B (G01 G02 G04 G08 G10 G18 G23 G25 G27 G28 G31 G32) the evening entry's group less G26; stations holding links of both groups, arm against control, minutes 45 to 85: 1/2, 1/6, 1/15, 3/25, 6/34, 13/33, 23/32, 30/34, 32/36. The same signature, milder, with recovery by minutes 80 to 85.
+
+The two-band reference reads the same way before the join (`held_bridge.py`, out `held_bridge_d146.txt`; satellite components / held links / stations holding both groups, minutes after 00:00 of day 146):
+
+| Run | 55 | 60 | 65 | 70 | 75 | 85 | 115 |
+|---|---|---|---|---|---|---|---|
+| `_rap_sfc_n146_6` (two bands; `_rap_wd_n146_24` identical) | 2 / 118 / 0 | 2 / 130 / 0 | 1 / 199 / 17 | 1 / 246 / 23 | 1 / 265 / 27 | 1 / 281 / 32 | 1 / 306 / 37 |
+| `_rap_gl5w_n146_2` (three bands, float) | 1 / 136 / 1 | 1 / 155 / 1 | 1 / 192 / 5 | 1 / 221 / 10 | 1 / 239 / 21 | 1 / 289 / 35 | 1 / 312 / 36 |
+| `_rap_tc5B_n146_2` (three bands, slip key) | 2 / 129 / 0 | 2 / 151 / 0 | 1 / 178 / 1 | 1 / 198 / 1 | 1 / 203 / 3 | 1 / 203 / 3 | 1 / 215 / 7 |
+
+So the split into two satellite groups in the first hour is the ordinary growth of the held network (the two-band reference stays split longer, to minute 60). The defect is after the join: on two bands 17 stations hold both groups in the first five minutes, the cross-group floats being near their integers already; on three bands the cross-group links bridge over 15 to 25 minutes (gl5w, gl5kn) or not at all (tc5B). The open step of the evening entry narrows to this: while the groups are apart, the three-band arms let the two groups' relative narrow-lane frame move off an integer, which the two-band reference does not; the slip key and the cascade only change how far it moves. The candidate owners stay as written; the reading that finds the step is the relative frame of the two groups, from the PB records and the cross-group floats, over minutes 30 to 60 on the three runs above.
+
+## 2026-12-02 (night): the two groups' relative frame while apart, two-band reference against tc5B
+
+Split with the gps-reference session: here `_rap_sfc_n146_6` and `_rap_tc5B_n146_2`; there gl5w and gl5kn (to follow its L5 wire-restart arm). Tool `cross_frame.py` (out `cross_frame_d146.txt`). A station belongs to a group at an epoch when every satellite it holds is in that group; a cross-group link is a link not held from such a station to a satellite of the other group. Median |d| (d = n_if - round(n_if)) of the links not held, cross-group against within-group, by minute of day 146:
+
+| Minute | 30 | 35 | 40 | 45 | 50 | 55 | 60 | 70 | 85 |
+|---|---|---|---|---|---|---|---|---|---|
+| sfc_n146_6 cross / within | 0.32 / 0.24 | 0.31 / 0.19 | 0.32 / 0.14 | 0.20 / 0.13 | 0.07 / 0.15 | 0.06 / 0.18 | 0.09 / 0.15 | 0.11 / 0.12 | 0.15 / 0.11 |
+| tc5B cross / within | 0.37 / 0.25 | 0.38 / 0.22 | 0.41 / 0.16 | 0.42 / 0.20 | 0.43 / 0.20 | 0.43 / 0.17 | 0.42 / 0.13 | 0.44 / 0.13 | 0.43 / 0.10 |
+
+On two bands the floats bring the two groups' relative narrow-lane frame onto an integer while the groups are still apart (cross-group |d| 0.32 at minute 40, 0.07 at minute 50, the join at minute 65 then bridges at once). On tc5B the within-group floats converge as on two bands (0.25 to 0.10) but the cross-group floats never do (0.37 to 0.44 throughout). The step is therefore not at the join: it is the float solution's failure, on three bands, to resolve the narrow-lane offset between two groups of satellites that no held link ties, over minutes 40 to 50. The emitted phase biases, group B minus group A as the change from minute 30, move by a similar 0.17 to 0.25 cycle on two bands and 0.21 to 0.39 on tc5B: on their own they do not separate the runs (the frame moves the absolute value). What in the three-band float model holds the inter-group narrow lane off (the band-5 states tied to both groups, the slip key's code-row exclusions) is the next reading; gl5w's numbers from the other session tell whether the float third band alone does it or the slip key.
+
+## 2026-12-02 (night, later): the third band's float alone holds the inter-group narrow lane off
+
+The gps-reference session's readings with `cross_frame.py` (card GL5C), median |d| of the cross-group links not held, minutes 50 / 55 / 60 / 65 / 70 / 75 / 80 / 85:
+
+| Run | 50 | 55 | 60 | 65 | 70 | 75 | 80 | 85 |
+|---|---|---|---|---|---|---|---|---|
+| `_rap_sfc_n146_6` (two bands) | 0.07 | 0.06 | 0.09 | 0.16 | 0.11 | 0.12 | 0.19 | 0.15 |
+| `_rap_gl5w_n146_2` (float third band, window fix) | 0.40 | 0.38 | 0.34 | 0.30 | 0.23 | 0.19 | 0.16 | 0.13 |
+| `_rap_gl5kn_n146_2` (the cascade) | 0.43 | 0.42 | 0.42 | 0.40 | 0.37 | 0.31 | 0.28 | 0.23 |
+| `_rap_tc5B_n146_2` (the slip key) | 0.43 | 0.43 | 0.42 | | 0.44 | | | 0.43 |
+
+Within-group |d| 0.11 to 0.20 in every run. The float third band alone delays the inter-group narrow-lane resolution by about 25 minutes against two bands; the cascade delays it longer and recovers by minutes 85 to 90; the slip key never recovers it. The root is the third band's float content while two satellite groups are untied; the keys change only how far it reaches. The fix belongs to the three-band float model of card GL5 / GL5C (what the band-5 states contribute to the narrow lane between untied groups), not to the ring fix's sign release; the ring-fix owners of the evening entry (`network/ar/ArcGraph`, `network/ar/RingFixDecide.cpp`) would only treat its consequence. No build here before the managing session reads this.
+
+## 2026-12-02 (night): GUAM00GUM on day 146, which run holds the integer the phase contradicts (from disk, no run, no build)
+
+Order: the managing session's item of 19:05. With `scripts/arm_reading.py` every open component of the day's field
+pairs sits at GUAM00GUM. Tool: `D:/GnssProcessorSupport/gates/sign_release/guam_read.py` (output `out/guam_read.txt`,
+`out/guam_read.json`). Per run and window it gives:
+- GUAM's held G L1C/L2W links;
+- their integers against the two-band run `_rap_sfc_n146_6`, free of frames: the satellite frame is fitted on the
+  links held in both runs at the other 54 stations, and GUAM's own term is the mode over its satellites;
+- card HLA's post-fit sign statistic on b = (r1 - g r2) / (1 + g^2), its 30-minute mean, S0 (the armed release's z,
+  level 5 for 20 epochs) and S1 (the cross-section form of card PSF, level 1).
+
+Runs: sfc_n146_6 (two bands), gl5wd_n146_6 (three bands, band 5 float), gl5ka_n146_6 and gl5kn_n146_2 (the cascade),
+gl5b0_n146_2 (identical to gl5wd in every number here) and gl5bp_n146_2 (band-5 phase sigma times 100). Minutes count
+from 00:00.
+
+**E1, minutes 80 to 94 (gl5ka and gl5kn against gl5wd).**
+
+| Run | GUAM link | Integer against two bands (epochs off) | Mean b mm | max S0 (epochs over 5) | max S1 |
+|---|---|---|---|---|---|
+| sfc (two bands) | G09 (-9, -15) | reference | -1.81 | 7.4 (10) | 0.52 |
+| gl5wd / gl5b0 | G09 (-8, -14) | (1, 1) on 18 of 29 | -5.04 | 12.6 (15) | 0.59 |
+| gl5ka / gl5kn | G03 (-10, 5) | (-1, -1) on 24 of 24 | +1.02 | 6.0 (15) | 0.24 |
+| gl5ka / gl5kn | G09 (-8, -14) | (0, 0) | -1.75 | 3.8 (0) | 0.14 |
+| gl5bp | G09 (-9, -15) | (0, 0) | -1.66 | 6.4 (20) | 0.88 |
+
+GUAM holds 3 to 5 links in every run.
+
+**E3, minutes 60.5 to 116.5 (gl5bp against gl5b0).** The same picture over the longer window:
+- G09 is contradicted in every run: sfc S0 8.4 (20 epochs), gl5wd 13.0, gl5ka 9.9, gl5bp 6.4.
+- gl5b0 has G03 at (-1, -1) on 34 of 63 epochs; gl5bp agrees with the two-band run on every link.
+- GUAM holds 1 to 5 links.
+
+**The two-band run's own G09 is wrong.** In `_rap_sfc_n146_6` GUAM G09 is decided at (-9, -15) at minute 65.5 and
+released by sign at minute 99.0 (mean -2.26 mm, scale from one other link). It is decided again at (-10, -16) at minute
+128.5 and held clean to minute 353.5 (S0 1.8 in E2). Every run walks G09 the same way:
+- gl5wd: -8, then -9 at 111.5, then -10 at 225;
+- gl5ka: -8, then -9 at 129;
+- gl5bp: holds -9 through the window, contradicted.
+
+G09 is between 22 and 47 degrees of elevation over minutes 60 to 130.
+
+**Verdict on E1 and E3.** The two-band run's GUAM integer is itself contradicted, and the arms differ from each other
+as much as from it (gl5wd moves G09, gl5ka moves G03, gl5bp moves neither). GUAM is a weak station on day 146 whatever
+the bands (card HLA's family), so these two windows say nothing about the arms.
+
+**E2, minutes 236 to 272 (gl5ka against gl5wd): the two-band run is clean and only the control differs.**
+
+| Run | GUAM link | Integer against two bands (epochs off) | Mean b mm | max S0 (epochs over 5) | Released by sign at |
+|---|---|---|---|---|---|
+| sfc | G07, G09, G19, G21 | reference | -0.13 to +0.38 | 3.9 at most | |
+| gl5ka | G07, G19, G21, G30 | (0, 0) on every compared epoch | -0.20 to +0.82 | 1.8 at most | |
+| gl5wd | G07 (49, 80) | (1, 1) on 31 of 31 | -3.32 | 6.9 (20) | 269.0 |
+| gl5wd | G30 (84, 187) | (1, 1) on 39 of 39 | -2.79 | 6.4 (14) | 275.0 |
+| gl5wd | G21 (165, 268) | (0, 0) | +2.88 | 6.2 (20) | 271.0 |
+| gl5wd | G22 (108, 54) | not held in sfc | +3.10 | 5.6 (20) | 251.5 |
+| gl5wd | G09, G19 | (0, 0) | -0.20 to +0.15 | 1.1 | |
+
+In gl5wd GUAM's held links split one narrow-lane cycle between {G07, G30} and {G19, G21, G22}. The two groups pull
+in opposite signs, and the run's own release trips on four of them in 24 minutes. The satellite frames of these six
+satellites agree between gl5wd and gl5ka at the other stations (0 for each, against the station median), so the split
+is at GUAM alone. The raw integers of G07 and G30 are the same in both runs; it is GUAM's own level that moved:
+G19 and G22 differ by -1 between gl5wd and gl5ka, while G07 and G30 differ by 0. S1 does not pass its level in E2 (largest 0.86;
+1.04 on one epoch of gl5bp G01 in E3).
+
+**Which band-5 state carries it.** gl5wd and gl5ka differ in one key, `network.ring_fix.cascade`, which holds band-5
+integers. G07 and G22 have no L5 at GUAM (L5Q is tracked on G04, G06, G09, G11, G14, G21 and G30), so a band-5
+ambiguity on the contradicted link cannot carry it. The carrier is GUAM's band-5 float ambiguities: free in gl5wd,
+held by the cascade in gl5ka (G03, G08, G09 and G06 between minutes 57 and 214; G21 on 27 epochs of E2). They leave
+GUAM's narrow-lane level free to sit one cycle off between links decided at different times. gl5wd decides G07 at
+235.5, G21 at 237.5 and G30 at 241.5; G19 and G22 were held from 132.0 and 81.5. The receiver's band-5 code delay
+(`GPS_IFB5`) moves with it: -1.7 cm from minute 220 to 245 in gl5wd against -1.0 cm in gl5ka. That is too small to
+carry a cycle by itself, and from disk it cannot be separated from the float ambiguities. This is the same
+float-third-band family as the evening entries (cards GL5 and GL5C). The cascade arm is on the right side of it at
+GUAM in E2.

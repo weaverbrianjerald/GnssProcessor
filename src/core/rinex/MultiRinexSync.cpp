@@ -6,6 +6,7 @@
 #include "rinex/MultiRinexSync.hpp"
 #include "math/TimeUtils.hpp"
 #include "common/PppUtils.hpp"   // system names for retainSystems
+#include "config/NetworkConfigTypes.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>

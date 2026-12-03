@@ -7,6 +7,7 @@
 
 #include "network/state/RunContext.hpp"          // ctx.carry / ctx.counters / ctx.knobs
 #include "config/GnssConfig.hpp"              // config_.getNetworkConfig()
+#include "config/NetworkConfigTypes.hpp"
 #include "common/GnssIdentity.hpp"            // SatId
 #include "network/solve/NormalEquations.hpp"  // DdPriorBlock
 #include "network/state/StationParams.hpp"   // the station's parameter set, keyText

@@ -14,6 +14,7 @@
 #include "network/ar/RingFix.hpp"
 #include "network/ar/RingFixWindow.hpp"
 #include "ConfigLoadCapture.hpp"
+#include "config/NetworkConfigTypes.hpp"
 
 #include <gtest/gtest.h>
 

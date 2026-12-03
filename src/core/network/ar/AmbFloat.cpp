@@ -15,6 +15,7 @@
 
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/diag/AmbStateTrace.hpp"
 #include "network/carry/Coupling.hpp"          // phaseBiasShiftOf (the phase-bias shift rule)
 #include "network/solve/HandoverStransform.hpp" // kStsExactTolM (one exactness tolerance)

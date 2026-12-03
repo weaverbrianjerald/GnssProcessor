@@ -17,6 +17,7 @@
 #include "filter/StateKeySchema.hpp"
 #include "logging/LogManager.hpp"
 #include "common/Constants.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include <cmath>
 #include <optional>
 #include <stdexcept>

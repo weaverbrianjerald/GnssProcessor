@@ -26,6 +26,7 @@
  */
 
 #include "network/diag/LiveRecord.hpp"   // NetworkLiveRecord, the live monitor's record
+#include "config/NetworkConfigTypes.hpp"
 
 #include <chrono>
 #include <cstddef>

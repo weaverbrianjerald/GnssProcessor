@@ -43,6 +43,7 @@
 #include <gtest/gtest.h>
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 #include "support/ConfigDump.hpp"      // gnss_test::configMemberDump
 #include "support/ReferenceConfigCache.hpp"  // case 4: the reference parsed once, registry cut

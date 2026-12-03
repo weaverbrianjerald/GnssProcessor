@@ -9,6 +9,7 @@
 
 #include "network/state/RunContext.hpp"        // NetworkRunContext::contributions
 #include "config/GnssConfig.hpp"            // NetworkConfig (the manifest switch)
+#include "config/NetworkConfigTypes.hpp"
 #include "network/solve/Estimator.hpp"      // NetworkEstimator::sharedFoldLog
 #include "network/assembly/ParamRegistry.hpp"  // NetworkParamKind, paramKindName
 #include "network/assembly/RowClassify.hpp"    // rowClassOfKind (the unclassified rows)

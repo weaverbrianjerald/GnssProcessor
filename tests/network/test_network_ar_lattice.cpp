@@ -30,6 +30,7 @@
 #include <gtest/gtest.h>
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/ar/ArLattice.hpp"
 #include "network/driver/RunTypes.hpp"     // RelevelEpochState::kCause*
 #include "logging/LogManager.hpp"

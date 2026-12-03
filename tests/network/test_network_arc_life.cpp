@@ -21,6 +21,7 @@
 #include "network/state/RunContext.hpp"
 #include "common/GnssIdentity.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/state/ArcLedger.hpp"
 #include "network/ar/ArcLife.hpp"
 #include "network/driver/RunTypes.hpp"

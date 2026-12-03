@@ -40,6 +40,7 @@
 #include "network/state/RunContext.hpp"
 #include "network/driver/Epoch.hpp"   // EpochEvents
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/ar/ArLattice.hpp"
 #include "network/ar/ArcLife.hpp"
 #include "network/ar/FixedCycles.hpp"

@@ -54,6 +54,7 @@
 #include "common/GnssTypes.hpp"
 #include "common/PppUtils.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 #include "network/slip/SlipOracle.hpp"
 

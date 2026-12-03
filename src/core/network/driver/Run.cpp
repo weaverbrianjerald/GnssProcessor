@@ -14,6 +14,7 @@
 
 #include "network/state/RunContext.hpp"     // NetworkRunContext, NetworkKnobs
 #include "config/GnssConfig.hpp"         // the configuration getters called below
+#include "config/NetworkConfigTypes.hpp"
 #include "network/carry/CarryVce.hpp"    // NetworkCarryVce::parseComponents
 #include "network/solve/Estimator.hpp"   // NetworkEstimator::sectionTimers
 

@@ -16,6 +16,7 @@
 #include <gtest/gtest.h>
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 
 #include <spdlog/sinks/ostream_sink.h>

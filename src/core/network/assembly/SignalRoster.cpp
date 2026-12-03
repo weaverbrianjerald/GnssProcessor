@@ -8,6 +8,7 @@
 #include "network/state/RunContext.hpp"
 #include "common/GnssIdentity.hpp"           // obsTypeOf, systemName, systemOfSat, ObservableId
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/driver/RunTypes.hpp"        // NetStation (roster + its PppModel / parameter set)
 #include "filter/StateKeySchema.hpp"         // parseAmbiguityKey, for the prune's keys
 #include "network/diag/RunTraces.hpp"

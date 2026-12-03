@@ -40,6 +40,7 @@
 
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/driver/RunTypes.hpp"
 #include "logging/LogManager.hpp"
 

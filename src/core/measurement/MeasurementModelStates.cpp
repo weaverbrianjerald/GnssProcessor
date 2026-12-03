@@ -24,6 +24,7 @@
 #include "measurement/Seeds.hpp"
 #include "filter/RxSatCodeBiasStore.hpp"
 #include "filter/StateKeySchema.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include <algorithm>
 #include <cmath>
 #include <optional>

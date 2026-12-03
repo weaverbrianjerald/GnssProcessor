@@ -43,6 +43,7 @@
 
 #include "network/solve/Estimator.hpp"
 #include "network/solve/Sbasis.hpp"
+#include "config/NetworkConfigTypes.hpp"
 
 namespace GnssProcessor {
 namespace {

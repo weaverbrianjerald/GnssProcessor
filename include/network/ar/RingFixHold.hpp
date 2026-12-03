@@ -261,18 +261,21 @@ void networkRingFixHoldPlant(NetworkRun& run, const NetworkEpoch& ep);
 /**
  * @brief Stage 6: the cascades' releases (network.ring_fix.cascade).
  *
- * A held cascade link is released with its pair, at a slip of its third signal, by its monitor, after
- * a gap, or across a cut of the third band (the first cause that applies); each release re-opens the
- * third signal's carried entry.
+ * A held cascade link whose third-signal arc is a tree edge of its band this epoch moves to the tree: cause
+ * to_tree, the carried entry kept (the tree edge pins it at the held integer) and, under the settled flags, the
+ * edge certified, as the pair's links move to the tree (@ref networkRingFixHoldToTree).  Otherwise it is released
+ * with its pair, at a slip of its third signal, by its monitor, after a gap, or across a cut of the third band
+ * (the first cause that applies); each such release re-opens the third signal's carried entry.
  *
  * @param run     The run. Written: the ring fix's cascade links and cascade counters, the third
  *                signals' carried entries, run.traces (RINGFIX cascade_release events). Read:
  *                run.setup.stations.
  * @param ep      The epoch: ep.se.time, ep.clock.pl_now_s.
+ * @param facts   This epoch's chain facts (its tree edges).
  * @param latched This epoch's latched arcs.
  * @param cuts    This epoch's cuts (stage 1).
  */
-void networkRingFixHoldCascadeReleases(NetworkRun& run, const NetworkEpoch& ep,
+void networkRingFixHoldCascadeReleases(NetworkRun& run, const NetworkEpoch& ep, const RingFixChainFacts& facts,
                                        const std::set<net::ArcTuple>& latched, const std::vector<RingFixCut>& cuts);
 
 /**

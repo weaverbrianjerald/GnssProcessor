@@ -36,7 +36,8 @@ What it proves (spec sections 2.3, 3.1 and 5.5 of the EP1 specification):
       lists the translation unit once, as a target's source, and names it nowhere else (no
       per-source compile option, definition or flag but `COMPILE_FLAGS "/bigobj"`); no compile
       definition defines a name the epoch function calls; no option forces a header into
-      every translation unit (/FI, -include, precompiled headers).
+      every translation unit (/FI, -include, a precompiled header holding a tree header; one of
+      angle-bracket third-party and standard headers only is allowed, as their #include is).
   V4  Driver writes after the solve.  In Application::networkProcessEpoch_, after the
       statement `ep.solve = networkSolveGlue(...)`, the only writes into `ep` are the four
       driver stores `ep.ar_fixes =`, `ep.fixed_cycles =`, `ep.prep =`, `ep.emitted =` (each
@@ -624,12 +625,54 @@ def cmake_macro_names(cmds):
     return out
 
 
+def _cmake_set_lists(cmds):
+    """{variable: [values]} of the plain `set(NAME v1 v2 ...)` commands (no CACHE, no PARENT_SCOPE)."""
+    out = {}
+    for name, args, _ in cmds:
+        vals = [a for a, _ in args]
+        if name == "set" and vals and not {"CACHE", "PARENT_SCOPE"} & set(vals[1:]):
+            out[vals[0]] = vals[1:]
+    return out
+
+
+def _precompile_outside_tree(args, lists):
+    """True when a target_precompile_headers(...) forces only headers outside the tree: after
+    expanding `${VAR}` from plain set() lists, every argument is the target, a scope keyword,
+    `REUSE_FROM <target>` (that target's own header, checked where it is built) or an
+    angle-bracket header (`<vector>`, `<Eigen/Dense>`).  Such a header reaches the translation
+    unit like any third-party #include the lint already allows: it holds no tree file, so it
+    cannot declare a seam's name.  A quoted or bare path (a tree header) is not accepted."""
+    vals = []
+    for a, _ in args[1:]:
+        m = re.fullmatch(r"\$\{(\w+)\}", a)
+        if m and m.group(1) in lists:
+            vals.extend(lists[m.group(1)])
+        elif m:
+            return False
+        else:
+            vals.append(a)
+    i = 0
+    while i < len(vals):
+        v = vals[i]
+        if v in ("PRIVATE", "PUBLIC", "INTERFACE"):
+            i += 1
+        elif v == "REUSE_FROM" and i + 1 < len(vals):
+            i += 2
+        elif re.fullmatch(r"<[\w./+-]+>", v):
+            i += 1
+        else:
+            return False
+    return True
+
+
 def cmake_forced_includes(cmds):
     """[(line, text)] of the CMake commands and options that force a header into every
-    translation unit of a target (`/FI`, `-include`, target_precompile_headers)."""
+    translation unit of a target (`/FI`, `-include`, target_precompile_headers), except a
+    precompiled header of headers outside the tree only (_precompile_outside_tree)."""
     out = []
+    lists = _cmake_set_lists(cmds)
     for name, args, first in cmds:
-        if name == "target_precompile_headers":
+        if name == "target_precompile_headers" and not _precompile_outside_tree(args, lists):
             out.append((first, name))
         for a, ln in args:
             if re.search(r"(?:^|[\s;])(?:[-/]FI|-include\b|/Yu|/Yc)", a):
@@ -1383,7 +1426,8 @@ class Lint:
         exception being MSVC's section-count flag `COMPILE_FLAGS "/bigobj"`); no compile
         definition defines a name the epoch function calls (`networkIonoDiag=networkDdFrac`
         is a macro the compiler applies and the lint would not read); no option forces a header
-        into the translation units (`/FI`, `-include`, precompiled headers)."""
+        into the translation units (`/FI`, `-include`, a precompiled header holding a tree header;
+        one of angle-bracket third-party and standard headers only is allowed)."""
         P = self.problems["V0"]
         text = self.tree.read(CMAKE)
         if text is None:

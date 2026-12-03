@@ -114,6 +114,7 @@
 #include "network/driver/StreamFrontEnd.hpp"  // multi-station streaming epoch source
 #include "math/TimeUtils.hpp"
 #include "math/Coordinates.hpp"
+#include "config/NetworkConfigTypes.hpp"
 
 #include <Eigen/Dense>
 #include <Eigen/Core>          // Eigen::setNbThreads / nbThreads (Eigen runs single-threaded inside the per-station OpenMP region, which avoids nested oversubscription and keeps the result deterministic)

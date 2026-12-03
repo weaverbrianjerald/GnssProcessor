@@ -11,11 +11,14 @@
  * coupling rows' time update (CouplingRowBuilder::couplingQ), the two places the border phase bias is inflated.
  *
  * The block of a satellite is its antenna file's entry valid at the run's start (Antenna::selectSatelliteEntry, the
- * same selection as the satellite PCO), resolved once at setup into the satellite entity's @c block field.  With
+ * same selection as the satellite PCO), its block label read as the attitude law reads it
+ * (SatAttitude::blockAttitudeLaw: "BLOCKIIF" from "G08_BLOCKIIF_G048"), resolved once at setup into the satellite
+ * entity's @c block field; a class's block matches with spaces removed and in upper case ("BLOCK IIF").  With
  * the key empty nothing is resolved, every lookup returns the default rate, and the run is byte-identical.
  */
 
 #include "config/GnssConfigTypes.hpp"   // NetworkPbQClass
+#include "config/NetworkConfigTypes.hpp"
 #include "network/state/Entities.hpp"   // net::SatTable
 
 #include <string>

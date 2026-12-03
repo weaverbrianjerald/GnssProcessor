@@ -35,6 +35,7 @@
 #include <vector>
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "filter/StateKeySchema.hpp"
 #include "logging/LogManager.hpp"
 #include "network/assembly/Responses.hpp"

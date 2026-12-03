@@ -12,6 +12,7 @@
 #include "common/GnssTypes.hpp"
 #include "common/PppUtils.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "filter/StateKeySchema.hpp"
 #include "network/state/StationParams.hpp"   // the station's parameter set: the ambiguity columns
 #include "logging/LogManager.hpp"

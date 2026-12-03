@@ -37,6 +37,7 @@
 #include "network/state/RunContext.hpp"
 #include "../support/NetworkTestRun.hpp"   // the run and epoch the harvest's epoch form takes
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/solve/Estimator.hpp"
 #include "network/qc/PriorResidual.hpp"
 #include "network/driver/RunTypes.hpp"

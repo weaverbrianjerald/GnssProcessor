@@ -7,6 +7,7 @@
 #include "network/state/RunContext.hpp"     // NetworkRunContext::param_inventory
 #include "network/driver/SetupResult.hpp"    // NetworkSetupResult::stations (the band-5 receiver-delay run-end report)
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/driver/RunTypes.hpp"    // StationAssembly::param_inv, ok, threw
 #include "network/state/StationParams.hpp"   // receiverCodeBiasKey (the receiver IFB rule)
 #include "network/state/StationParams.hpp"    // StationParams (the inventory records its columns)

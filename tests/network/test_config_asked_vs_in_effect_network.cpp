@@ -35,6 +35,7 @@
 #include <gtest/gtest.h>
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 #include "network/state/RunContext.hpp"   // NetworkKnobs, NetworkRunContext, NetStation, the fingerprint
 

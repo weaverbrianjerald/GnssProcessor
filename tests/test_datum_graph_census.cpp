@@ -47,6 +47,7 @@
 
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/solve/DatumGraph.hpp"
 #include "filter/StateKeySchema.hpp"
 #include "logging/LogManager.hpp"

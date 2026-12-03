@@ -21,6 +21,17 @@
   -Arch SSE2 configures a separate tree, build\<Config>-sse2, with GNSS_ARCH=SSE2
   (the build before that date), for comparisons against older baselines.
   Without it the configure line and the tree are the ones above.
+
+  Build options (card BLD, 2026-12-02).  The default tree builds with the
+  precompiled header (GNSS_PCH on) and without unity batches (GNSS_UNITY off).
+  -Unity configures a separate tree, build\<Config>-unity, with GNSS_UNITY=ON
+  (gnss_core compiled as batches of 16: 42 to 44 % shorter full and
+  configuration-header Release builds, outputs byte-identical).  -Plain
+  configures build\<Config>-plain with both off: the build that proves every
+  source carries its own includes.  -TestFiles "tests/a.cpp;tests/b.cpp" sets
+  GNSS_TEST_FILES on the chosen tree and builds gnss_tests_named (those test
+  files and gnss_core only) unless -Target names another target.  -Unity and
+  -Plain exclude each other; either combines with -Arch SSE2.
 #>
 [CmdletBinding()]
 param(
@@ -30,8 +41,12 @@ param(
     [switch]$Reconfigure,
     [switch]$ConfigureOnly,
     [ValidateSet('','SSE2')]
-    [string]$Arch = ''
+    [string]$Arch = '',
+    [switch]$Unity,
+    [switch]$Plain,
+    [string]$TestFiles
 )
+if ($Unity -and $Plain) { throw '-Unity and -Plain exclude each other' }
 
 $ErrorActionPreference = 'Stop'
 
@@ -49,7 +64,8 @@ if (-not (Get-ChildItem "$vsRoot\VC\Tools\MSVC" -Directory -Filter "$msvcVer.*" 
 
 # THE ONE DIFFERENCE from scripts\vs2026_build.ps1: root from $PSScriptRoot.
 $proj      = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$buildRoot = if ($Arch) { "$proj\build\$Config-$($Arch.ToLower())" } else { "$proj\build\$Config" }
+$suffix    = $(if ($Arch) { "-$($Arch.ToLower())" } else { '' }) + $(if ($Unity) { '-unity' } elseif ($Plain) { '-plain' } else { '' })
+$buildRoot = "$proj\build\$Config$suffix"
 $buildType = if ($Config -eq 'x64-Debug') { 'Debug' } else { 'Release' }
 
 $cfgArgs = @(
@@ -66,6 +82,9 @@ $cfgArgs = @(
     '-DPython_FIND_REGISTRY=NEVER'
 )
 if ($Arch) { $cfgArgs += "-DGNSS_ARCH=$Arch" }
+if ($Unity) { $cfgArgs += '-DGNSS_UNITY=ON' }
+if ($Plain) { $cfgArgs += '-DGNSS_PCH=OFF'; $cfgArgs += '-DGNSS_UNITY=OFF' }
+if ($TestFiles -and -not $Target) { $Target = 'gnss_tests_named' }
 
 # A tree configured with another compiler cannot be reused: mixing compilers in
 # one tree fails to configure or leaves objects from the other compiler.
@@ -96,6 +115,10 @@ $inner += "`"$vcvars`" -vcvars_ver=$msvcVer >nul"
 if ($needConfigure) {
     $inner += "`"$cmakeEx`" -S `"$proj`" -B `"$buildRoot`" $($cfgArgs -join ' ')"
 }
+if ($TestFiles) {
+    # the list is a cache value: set on every call that names it, kept until changed
+    $inner += "`"$cmakeEx`" -S `"$proj`" -B `"$buildRoot`" `"-DGNSS_TEST_FILES=$TestFiles`""
+}
 if (-not $ConfigureOnly) {
     $buildCmd = "`"$cmakeEx`" --build `"$buildRoot`""
     if ($Target) { $buildCmd += " --target $Target" }
@@ -103,7 +126,7 @@ if (-not $ConfigureOnly) {
 }
 
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
-Write-Host "=== VS 2026 ($Config) proj=$proj$(if($needConfigure){' [configuring]'})$(if($Target){" target=$Target"}) ===" -ForegroundColor Cyan
+Write-Host "=== VS 2026 ($Config$suffix) proj=$proj$(if($needConfigure){' [configuring]'})$(if($Target){" target=$Target"}) ===" -ForegroundColor Cyan
 cmd /c ($inner -join ' && ') 2>&1
 $rc = $LASTEXITCODE
 $sw.Stop()

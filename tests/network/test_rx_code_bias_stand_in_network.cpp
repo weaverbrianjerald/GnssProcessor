@@ -12,6 +12,7 @@
 
 #include "config/GnssConfig.hpp"
 #include "logging/LogManager.hpp"
+#include "network/assembly/ExtraBandScope.hpp"
 #include "../support/TestTempDir.hpp"
 
 #include <filesystem>
@@ -78,4 +79,20 @@ TEST(RxCodeBiasStandInNetwork, TheBuiltInConsumerInheritsTheKey) {
     Loaded off("derive_off", "");
     ASSERT_TRUE(off.ok);
     EXPECT_FALSE(off.cfg.deriveClosedLoopConsumerConfig().getReceiverCodeBiasStandIn());
+}
+
+TEST(RxCodeBiasStandInNetwork, TheExtraBandScopesReadTheStandInPair) {
+    // No bias product in a unit test: the product's pin pair is unknown, so without a configuration nothing is
+    // extra (today's behaviour); with the stand-in armed the extra-band scopes read the primary bands "12".
+    Loaded on("pin_on", ", \"receiver_code_bias_stand_in\": true");
+    Loaded off("pin_off", "");
+    ASSERT_TRUE(on.ok && off.ok);
+    EXPECT_FALSE(networkPinBandsFor('G').valid());
+    EXPECT_FALSE(networkPinBandsFor('G', &off.cfg).valid());
+    const NetworkPinBands pin = networkPinBandsFor('G', &on.cfg);
+    ASSERT_TRUE(pin.valid());
+    EXPECT_EQ(pin.band1, '1');
+    EXPECT_EQ(pin.band2, '2');
+    EXPECT_TRUE(networkSignalIsExtraBand("C5Q", pin));
+    EXPECT_FALSE(networkSignalIsExtraBand("C2W", pin));
 }

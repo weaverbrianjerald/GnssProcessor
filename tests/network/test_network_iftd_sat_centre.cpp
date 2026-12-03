@@ -30,6 +30,7 @@
 #include "common/Constants.hpp"
 #include "common/PppObservation.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/RunTypes.hpp"

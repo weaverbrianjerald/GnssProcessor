@@ -46,6 +46,7 @@
 #include "network/state/RunContext.hpp"
 #include "common/PppObservation.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/assembly/MeasurementAdmission.hpp"
 #include "network/driver/RunTypes.hpp"
 #include "network/state/StationParams.hpp"

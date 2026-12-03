@@ -8,6 +8,7 @@
 
 #include "network/state/RunContext.hpp"     // ctx.carry / ctx.counters
 #include "config/GnssConfig.hpp"         // config_.getNetworkConfig()
+#include "config/NetworkConfigTypes.hpp"
 #include "network/state/Entities.hpp"     // net::satSignalKey, net::satKey
 #include "network/slip/RawObservables.hpp"// SlipQcChannel
 #include "network/diag/RunTraces.hpp"  // traces.emitEvent

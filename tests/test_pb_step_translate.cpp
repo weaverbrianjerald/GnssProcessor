@@ -38,6 +38,7 @@
 #include <gtest/gtest.h>
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "config/GnssConfigTypes.hpp"
 #include "filter/StateManager.hpp"
 #include "logging/LogManager.hpp"

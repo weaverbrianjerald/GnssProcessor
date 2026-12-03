@@ -33,6 +33,7 @@
 #include "network/driver/Epoch.hpp"   // EpochEvents
 #include "network/driver/SetupResult.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/solve/Estimator.hpp"
 #include "network/solve/Sbasis.hpp"
 #include "network/emit/SolPrep.hpp"

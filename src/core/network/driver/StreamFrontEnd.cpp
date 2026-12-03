@@ -14,6 +14,7 @@
 #include "products/LiveEphemerisStore.hpp"
 #include "realtime/NtripClient.hpp"
 #include "realtime/TcpClient.hpp"
+#include "config/NetworkConfigTypes.hpp"
 
 #include <fmt/format.h>
 

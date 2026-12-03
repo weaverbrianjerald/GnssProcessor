@@ -34,6 +34,7 @@
 #include "common/GnssIdentity.hpp"
 #include "common/ParamRef.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "filter/StateKeySchema.hpp"
 #include "logging/LogManager.hpp"
 #include "measurement/UserParamView.hpp"

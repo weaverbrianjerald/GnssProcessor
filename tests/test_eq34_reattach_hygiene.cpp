@@ -32,6 +32,7 @@
 #include "network/state/RunContext.hpp"
 #include "network/driver/Epoch.hpp"   // EpochEvents
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/solve/AnchorHygiene.hpp"
 #include "network/solve/ChainDatum.hpp"
 #include "network/state/StationParams.hpp"

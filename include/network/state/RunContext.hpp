@@ -131,6 +131,7 @@
 #include "network/diag/ShDevVtec.hpp"                        // ShDevVtecCounters
 #include "network/qc/PostFitSlip.hpp"         // PostFitSlipState (NetworkCarryState::postfit_slip)
 #include "network/qc/PostFitCode.hpp"         // PostFitCodeState (NetworkCarryState::postfit_code)
+#include "config/NetworkConfigTypes.hpp"
 
 #include <Eigen/Dense>
 

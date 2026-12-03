@@ -19,6 +19,7 @@
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "products/NetworkStateSnapshot.hpp"
 
 using namespace GnssProcessor;

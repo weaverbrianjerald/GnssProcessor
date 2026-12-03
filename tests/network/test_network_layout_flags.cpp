@@ -19,6 +19,7 @@
 #include "common/Constants.hpp"
 #include "common/ParamRef.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 #include "network/assembly/Contributions.hpp"
 #include "network/assembly/LocalBirth.hpp"

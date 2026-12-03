@@ -21,6 +21,7 @@
 #include "network/solve/ChainFrame.hpp"
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "math/TimeUtils.hpp"
 #include "../support/NetworkTestRun.hpp"
 #include "../support/TestTempDir.hpp"

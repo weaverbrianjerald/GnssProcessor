@@ -406,8 +406,8 @@ using SigRingFixHoldReleases = void (*)(NetworkRun&, const NetworkEpoch&, const 
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldReleases>(&networkRingFixHoldReleases)), SigRingFixHoldReleases>);
 using SigRingFixHoldTreeEdgeCuts = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixChainFacts&);   // the tree-edge test's cuts
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldTreeEdgeCuts>(&networkRingFixHoldTreeEdgeCuts)), SigRingFixHoldTreeEdgeCuts>);
-using SigRingFixHoldCascadeReleases = void (*)(NetworkRun&, const NetworkEpoch&, const std::set<net::ArcTuple>&,
-                                               const std::vector<RingFixCut>&);
+using SigRingFixHoldCascadeReleases = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixChainFacts&,
+                                               const std::set<net::ArcTuple>&, const std::vector<RingFixCut>&);
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldCascadeReleases>(&networkRingFixHoldCascadeReleases)), SigRingFixHoldCascadeReleases>);
 using SigRingFixHoldPlant = void (*)(NetworkRun&, const NetworkEpoch&);   // simulation only: network.inject ring_fix_plant
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldPlant>(&networkRingFixHoldPlant)), SigRingFixHoldPlant>);

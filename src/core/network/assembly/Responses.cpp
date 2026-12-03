@@ -8,6 +8,7 @@
 
 #include "network/state/RunContext.hpp"   // NetworkKnobs, NetworkServiceCounters, the carry
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 
 #include <array>
 #include <cstddef>

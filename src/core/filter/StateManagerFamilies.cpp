@@ -12,6 +12,7 @@
 
 #include "filter/StateManager.hpp"
 #include "logging/LogManager.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include <fmt/format.h>
 #include <spdlog/spdlog.h>
 #include <string>

@@ -32,6 +32,7 @@
 #include "rinex/RinexParser.hpp"
 #include "support/ModelStack.hpp"
 #include "support/TestTempDir.hpp"
+#include "config/NetworkConfigTypes.hpp"
 
 #include <algorithm>
 #include <cmath>

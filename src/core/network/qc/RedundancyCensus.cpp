@@ -62,6 +62,7 @@
 
 // The run-end reports at the end of this file:
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/runend/RunEnd.hpp"
 #include <memory>
 #include <spdlog/spdlog.h>

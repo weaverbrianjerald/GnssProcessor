@@ -32,6 +32,7 @@
 #include "network/state/RunContext.hpp"     // the act half's carry + counters (RF-3b)
 #include "network/driver/Epoch.hpp"   // EpochEvents
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/qc/GrossLos.hpp"
 #include "network/driver/RunTypes.hpp"    // NetStation / StationAssembly / LocalCarry (RF-3b)
 #include "logging/LogManager.hpp"

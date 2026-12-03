@@ -17,6 +17,7 @@
 #include "products/ProductCache.hpp"
 #include "products/SsrCorrectionStore.hpp"
 #include "common/Constants.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include <filesystem>
 #include <fmt/format.h>
 #include <stdexcept>

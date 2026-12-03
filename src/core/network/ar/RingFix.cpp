@@ -123,7 +123,8 @@ std::set<std::string> ringFixSettledWait(const std::set<std::string>& in_set, st
     return out;
 }
 
-RingFixCascadeGate ringFixCascadeGate(double f_ref, double f3, double q11, double q12, double q22, double sigma_scale) {
+RingFixCascadeGate ringFixCascadeGate(double f_ref, double f3, double q11, double q12, double q22, double sigma_scale,
+                                      bool fraction_bound) {
     RingFixCascadeGate g;
     if (!(std::isfinite(f_ref) && std::isfinite(f3) && std::isfinite(q11) && std::isfinite(q12) && std::isfinite(q22)))
         return g;
@@ -137,7 +138,9 @@ RingFixCascadeGate ringFixCascadeGate(double f_ref, double f3, double q11, doubl
     g.log_odds = s > 0.0 ? (1.0 - 2.0 * g.frac) / (2.0 * s * s)
                          : (g.frac < 0.5 ? std::numeric_limits<double>::infinity() : 0.0);
     g.valid = true;
-    g.pass = g.frac <= kRingFixCascadeMaxFracCyc && g.log_odds >= kRingFixMinLogOdds;
+    // The frozen gate bounds the fraction too; the odds form (network.ring_fix.cascade_gate "odds") reads the
+    // log-odds alone, at the pair's level.
+    g.pass = (!fraction_bound || g.frac <= kRingFixCascadeMaxFracCyc) && g.log_odds >= kRingFixMinLogOdds;
     return g;
 }
 

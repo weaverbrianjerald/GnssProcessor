@@ -31,6 +31,7 @@
 #include "model/ModelGeometry.hpp"
 #include "products/ProductCache.hpp"
 #include "slip/MwSlipDetector.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include <atomic>
 #include <chrono>
 #include <filesystem>

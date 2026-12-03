@@ -47,6 +47,7 @@
 #include "common/PppUtils.hpp"
 #include "common/SignalBand.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "config/GnssConfigTypes.hpp"
 #include "corrections/GnssCorrections.hpp"
 #include "network/solve/Estimator.hpp"

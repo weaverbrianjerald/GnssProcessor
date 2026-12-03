@@ -11,6 +11,7 @@
 
 #include "network/state/RunContext.hpp"     // ctx.carry.ar_lattice / fixed_cycles, ctx.counters, ctx.inject
 #include "config/GnssConfig.hpp"         // network.ambiguity_resolution.fixed_cycles.*
+#include "config/NetworkConfigTypes.hpp"
 #include "network/ar/ArcGraph.hpp"    // arcgraph::Dsu (the blocks are station components), the lattice
 #include "network/ar/ArcLife.hpp"     // kArcLifeFlagEp: a post-fit flag read through the stamp
 #include "network/runend/RunEnd.hpp"      // NetworkRunEndView

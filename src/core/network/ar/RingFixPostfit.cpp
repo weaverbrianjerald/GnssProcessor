@@ -28,48 +28,16 @@ double medianOf(std::vector<double> v) {
 
 }  // namespace
 
-void ringFixPostfitMonitorStep(NetworkRingFix& rf, const std::vector<RingFixDecideObs>& links,
-                               const std::set<RingFixLinkId>& reheld, double now_s) {
+std::vector<RingFixPostfitVerdict> ringFixPostfitTiers(RingFixPostfitMonitor& M, const std::vector<RingFixPostfitRow>& rows,
+                                                       double now_s) {
     constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
-    RingFixPostfitMonitor& M = rf.postfit;
-    struct Row {
-        RingFixLink* L;
-        RingFixPostfitLink* P;
-        int sta;
-    };
-    std::vector<Row> rows;
     std::vector<double> r, lev;
     std::vector<int> band;
-    for (const RingFixDecideObs& o : links) {
-        const auto it = rf.links.find(o.id);
-        if (it == rf.links.end() || !it->second.held) continue;
-        if (!reheld.empty() && reheld.count(o.id) != 0) continue;
-        if (!o.have_resid || !o.have_b || !std::isfinite(o.resid_if_m)) continue;
-        ++M.link_epochs;
-        RingFixLink& L = it->second;
-        RingFixPostfitLink& P = M.links[o.id];
-        // A new hold, or a missed epoch, restarts the link's level and its runs.
-        if (P.hold_s != L.decided_s || P.last_s < 0.0 || P.last_s != M.prev_epoch_s) {
-            P.r.clear();
-            P.gross_run = 0;
-            P.level_run = 0;
-            P.hold_s = L.decided_s;
-        }
-        P.last_s = now_s;
-        P.r.push_back(o.resid_if_m);
-        while (P.r.size() > kRingFixPostfitLevelEpochs) P.r.pop_front();
-        double mean = kNaN;
-        if (P.r.size() == kRingFixPostfitLevelEpochs) {
-            mean = 0.0;
-            for (double x : P.r) mean += x;
-            mean /= static_cast<double>(P.r.size());
-        }
-        rows.push_back({&L, &P, o.id.station});
-        r.push_back(o.resid_if_m);
-        lev.push_back(mean);
-        band.push_back(ringFixSignBand(o.elev_deg));
+    for (const RingFixPostfitRow& w : rows) {
+        r.push_back(w.r);
+        lev.push_back(w.lev);
+        band.push_back(w.band);
     }
-    M.prev_epoch_s = now_s;
 
     // The station's common level: the median level of its held links (at least kRingFixPostfitStationMin), and the
     // test of the stations' medians against each other.
@@ -113,7 +81,7 @@ void ringFixPostfitMonitorStep(NetworkRingFix& rf, const std::vector<RingFixDeci
     M.cold_now = t1.formed && t1.cold;
     if (!M.formed) {
         M.no_cross += static_cast<long long>(rows.size());
-        return;   // the fixed rule stands this epoch (ringFixDecideStep)
+        return {};   // the fixed rule stands this epoch
     }
     if (t1.cold) ++M.cold_epochs;
     if (now_s >= M.next_course_s) {
@@ -123,9 +91,9 @@ void ringFixPostfitMonitorStep(NetworkRingFix& rf, const std::vector<RingFixDeci
 
     // Identification and the runs: a link beyond its tier's critical value for the tier's run trips. At a station
     // named this epoch, the level test reads the level less the station's common part.
+    std::vector<RingFixPostfitVerdict> out(rows.size());
     for (std::size_t i = 0; i < rows.size(); ++i) {
         RingFixPostfitLink& P = *rows[i].P;
-        RingFixLink& L = *rows[i].L;
         if (std::isfinite(v1[i])) {
             ++M.tested_gross;
             P.gross_run = v1[i] > t1.crit ? P.gross_run + 1 : 0;
@@ -142,17 +110,60 @@ void ringFixPostfitMonitorStep(NetworkRingFix& rf, const std::vector<RingFixDeci
         } else {
             P.level_run = 0;
         }
-        const bool gross = P.gross_run >= kRingFixPostfitGrossRun;
-        const bool level = P.level_run >= kRingFixPostfitLevelRun;
-        if ((gross || level) && !L.monitor_trip) {
+        out[i].gross = P.gross_run >= kRingFixPostfitGrossRun;
+        out[i].level = P.level_run >= kRingFixPostfitLevelRun;
+        out[i].v1 = v1[i];
+        out[i].vlev = vlev;
+    }
+    return out;
+}
+
+void ringFixPostfitMonitorStep(NetworkRingFix& rf, const std::vector<RingFixDecideObs>& links,
+                               const std::set<RingFixLinkId>& reheld, double now_s) {
+    constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+    RingFixPostfitMonitor& M = rf.postfit;
+    std::vector<RingFixLink*> held;
+    std::vector<RingFixPostfitRow> rows;
+    for (const RingFixDecideObs& o : links) {
+        const auto it = rf.links.find(o.id);
+        if (it == rf.links.end() || !it->second.held) continue;
+        if (!reheld.empty() && reheld.count(o.id) != 0) continue;
+        if (!o.have_resid || !o.have_b || !std::isfinite(o.resid_if_m)) continue;
+        ++M.link_epochs;
+        RingFixLink& L = it->second;
+        RingFixPostfitLink& P = M.links[o.id];
+        // A new hold, or a missed epoch, restarts the link's level and its runs.
+        if (P.hold_s != L.decided_s || P.last_s < 0.0 || P.last_s != M.prev_epoch_s) {
+            P.r.clear();
+            P.gross_run = 0;
+            P.level_run = 0;
+            P.hold_s = L.decided_s;
+        }
+        P.last_s = now_s;
+        P.r.push_back(o.resid_if_m);
+        while (P.r.size() > kRingFixPostfitLevelEpochs) P.r.pop_front();
+        double mean = kNaN;
+        if (P.r.size() == kRingFixPostfitLevelEpochs) {
+            mean = 0.0;
+            for (double x : P.r) mean += x;
+            mean /= static_cast<double>(P.r.size());
+        }
+        held.push_back(&L);
+        rows.push_back({&P, o.id.station, o.resid_if_m, mean, ringFixSignBand(o.elev_deg)});
+    }
+    M.prev_epoch_s = now_s;
+    const std::vector<RingFixPostfitVerdict> v = ringFixPostfitTiers(M, rows, now_s);
+    for (std::size_t i = 0; i < v.size(); ++i) {
+        RingFixLink& L = *held[i];
+        if ((v[i].gross || v[i].level) && !L.monitor_trip) {
             L.monitor_trip = true;   // adaptation: the release at the next epoch (cause monitor)
-            L.monitor_trigger = gross ? RingFixMonitorTrigger::PostfitGross : RingFixMonitorTrigger::PostfitLevel;
-            if (gross) {
+            L.monitor_trigger = v[i].gross ? RingFixMonitorTrigger::PostfitGross : RingFixMonitorTrigger::PostfitLevel;
+            if (v[i].gross) {
                 ++M.trips_gross;
-                M.max_v_gross = std::max(M.max_v_gross, v1[i]);
+                M.max_v_gross = std::max(M.max_v_gross, v[i].v1);
             } else {
                 ++M.trips_level;
-                M.max_v_level = std::max(M.max_v_level, vlev);
+                M.max_v_level = std::max(M.max_v_level, v[i].vlev);
             }
         }
     }

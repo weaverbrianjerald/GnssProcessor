@@ -25,6 +25,7 @@
 #include <memory>
 #include <string>
 #include "support/TestTempDir.hpp"
+#include "config/NetworkConfigTypes.hpp"
 
 using namespace GnssProcessor;
 namespace fs = std::filesystem;

@@ -33,6 +33,7 @@
 #include "network/state/StationParams.hpp"
 #include "../support/StationBirthFixture.hpp"
 #include "../support/StationParamsBuilder.hpp"
+#include "config/NetworkConfigTypes.hpp"
 
 #include <algorithm>
 #include <cmath>

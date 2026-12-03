@@ -43,6 +43,7 @@
 // The run-end reports at the end of this file:
 #include "network/driver/SetupResult.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/runend/RunEnd.hpp"
 #include "network/driver/RunTypes.hpp"
 #include <memory>

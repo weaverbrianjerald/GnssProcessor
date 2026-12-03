@@ -20,6 +20,7 @@
 
 #include "common/GnssIdentity.hpp"      // obsTypeOf, systemOfSat, SignalId, LosId
 #include "config/GnssConfig.hpp"        // networkCycleSlip* getters
+#include "config/NetworkConfigTypes.hpp"
 #include "math/TimeUtils.hpp"           // continuousGpsSeconds (the MW re-flag's epoch clock)
 #include "network/qc/RobustStats.hpp"   // medianPolish2Way (the IF-TD two-way centring)
 #include "network/state/StationParams.hpp"   // the station's parameter set: the ambiguities the drains free

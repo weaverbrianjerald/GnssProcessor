@@ -58,6 +58,7 @@
 #include "network/driver/Run.hpp"     // NetworkRun
 #include "network/driver/SetupResult.hpp"
 #include "rinex/MultiRinexSync.hpp"
+#include "config/NetworkConfigTypes.hpp"
 
 namespace GnssProcessor {
 

@@ -26,6 +26,7 @@
  */
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 
 #include <algorithm>
 #include <array>

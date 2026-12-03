@@ -33,6 +33,7 @@
 #include "atmosphere/GlobalIonosphereMap.hpp"
 #include "common/GnssIdentity.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "config/GnssConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 #include "math/TimeUtils.hpp"

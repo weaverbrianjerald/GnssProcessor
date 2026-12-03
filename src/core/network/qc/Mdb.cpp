@@ -35,6 +35,7 @@
 
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/diag/RunTraces.hpp"
 
 // The run-end reports at the end of this file:

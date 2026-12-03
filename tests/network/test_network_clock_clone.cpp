@@ -28,6 +28,7 @@
 
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/carry/ClockClone.hpp"
 #include "network/solve/Estimator.hpp"
 #include "network/emit/PbHoldClone.hpp"

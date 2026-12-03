@@ -18,6 +18,7 @@
 #include <gtest/gtest.h>
 
 #include "ConfigLoadCapture.hpp"
+#include "config/NetworkConfigTypes.hpp"
 
 namespace GnssProcessor {
 namespace {

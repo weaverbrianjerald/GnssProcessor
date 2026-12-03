@@ -45,6 +45,7 @@
 #include <vector>
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/solve/Estimator.hpp"
 #include "network/solve/Sbasis.hpp"
 #include "logging/LogManager.hpp"

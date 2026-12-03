@@ -10,6 +10,7 @@
 #include "network/diag/RunTraces.hpp"
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "atmosphere/SphericalHarmonicIonosphere.hpp"
 #include "network/driver/RunTypes.hpp"   // NetStation (roster writer), EpochStatusRow
 #include "network/state/RunContext.hpp"    // NetworkKnobs / NetworkServiceCounters (INC-4)

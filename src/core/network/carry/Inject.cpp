@@ -11,6 +11,7 @@
 #include "common/PppUtils.hpp"
 #include "logging/LogManager.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/diag/RunTraces.hpp"
 #include "rinex/MultiRinexSync.hpp"
 

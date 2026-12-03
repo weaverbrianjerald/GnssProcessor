@@ -43,6 +43,7 @@
 #include "network/state/RunContext.hpp"
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "common/GnssIdentity.hpp"         // systemOfSat, letterOfSat
 #include "atmosphere/SphericalHarmonicIonosphere.hpp"
 #include "network/solve/ClockAnchor.hpp"      // guarded temporal clock anchor

@@ -15,6 +15,7 @@
 #include "network/qc/PrefitCensus.hpp"   // parseDataClassMask (the prefit census class masks)
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/carry/CarryVce.hpp"       // NetworkCarryVce::parseComponents (the prior-residual families)
 
 #include <algorithm>

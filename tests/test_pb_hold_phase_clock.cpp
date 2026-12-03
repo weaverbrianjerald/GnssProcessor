@@ -25,6 +25,7 @@
 
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "config/GnssConfigTypes.hpp"
 #include "network/emit/PbHold.hpp"
 #include "logging/LogManager.hpp"

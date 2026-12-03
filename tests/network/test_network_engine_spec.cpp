@@ -25,6 +25,7 @@
 #include "network/driver/Run.hpp"
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/carry/CarryVce.hpp"
 #include "network/carry/InvariantCarryDriver.hpp"
 #include "logging/LogManager.hpp"

@@ -20,6 +20,7 @@
 #include "network/driver/SetupResult.hpp"
 #include "network/state/StationParams.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/carry/Inject.hpp"
 #include "logging/LogManager.hpp"
 #include "math/Coordinates.hpp"

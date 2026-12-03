@@ -29,6 +29,7 @@
 
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/carry/CarryVce.hpp"
 #include "logging/LogManager.hpp"
 #include "network/slip/RawObservables.hpp"

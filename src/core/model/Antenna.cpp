@@ -5,6 +5,8 @@
 #include "math/Coordinates.hpp"
 #include "products/ProductCache.hpp"
 #include <Eigen/Dense>
+#include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <map>
 #include <string>
@@ -324,6 +326,49 @@ namespace GnssProcessor {
         return first;
     }
 
+    /// The satellite match rule: the type starts with the id followed by '_', or holds the id between two '_'.
+    bool satelliteIdMatches(const std::string& type, const std::string& satellite) {
+        return (type.find(satellite + "_") == 0) || (type.find("_" + satellite + "_") != std::string::npos);
+    }
+
+    /// The selection over one satellite's PRN-matched entries in list order: the first whose validity window
+    /// covers the epoch; an entry without a validity start only when none covers it.  @p id_matches counts the
+    /// entries considered (up to the covering one); @p id_match_summary lists the first three.
+    const AntennaData* selectAmongCandidates(const std::vector<const AntennaData*>& candidates,
+                                             const GnssTime& time, int* id_matches,
+                                             std::string* id_match_summary) {
+        const AntennaData* sat_entry = nullptr;
+        int matches = 0;
+        for (const AntennaData* candidate : candidates) {
+            const AntennaData& a = *candidate;
+            ++matches;
+            if (id_match_summary && matches <= 3) {
+                if (!id_match_summary->empty()) *id_match_summary += "; ";
+                *id_match_summary += "'" + a.type + "' valid [" +
+                    std::to_string(a.valid_from.week) + ":" +
+                    std::to_string(static_cast<int64_t>(a.valid_from.tow)) + ", " +
+                    std::to_string(a.valid_until.week) + ":" +
+                    std::to_string(static_cast<int64_t>(a.valid_until.tow)) + ")";
+            }
+
+            const bool has_valid_from = (a.valid_from.week > 0);
+            const bool has_valid_until = (a.valid_until.week > 0);
+            if (has_valid_from) {
+                const bool after_start = !(time < a.valid_from);
+                const bool before_end = has_valid_until ? (time < a.valid_until) : true;
+                if (after_start && before_end) {
+                    sat_entry = &a;
+                    break;
+                }
+            }
+            else if (!sat_entry) {
+                sat_entry = &a; // fallback if no validity info
+            }
+        }
+        if (id_matches) *id_matches = matches;
+        return sat_entry;
+    }
+
     } // namespace
 
     /**
@@ -352,6 +397,11 @@ namespace GnssProcessor {
         // Reference into the cache; no copy.
         antennas_(ProductCache::getInstance().getAntennas())
     {
+        // The entries are found once: the satellites' through an index of the list, the station's
+        // receiver antenna by its header type.  Both are read-only from here on.
+        sat_index_ = indexSatelliteEntries(antennas_);
+        rx_match_type_ = rinex_parser_.getReceiverAntennaType();
+        rx_match_ = matchReceiverAntenna(antennas_, rx_match_type_, config_.enableRxAntennaSubstitution());
         // loadAntennaData() is not needed: antennas_ already refers to the cache.
         log_manager_.getLogger("antenna_model")->info(
             "Antenna init (zero-copy): {} types, rx={}",
@@ -455,8 +505,15 @@ namespace GnssProcessor {
         // the ambiguity warning only when warn_on_ambiguity is true (the
         // correction path), the TYPE-substitution warning whenever the opt-in
         // table supplied the entry.
-        const ReceiverMatch m = matchReceiverAntenna(
-            antennas_, rx_antenna_type, config_.enableRxAntennaSubstitution());
+        // The station's own receiver type was matched when the model was built; another type is
+        // matched now.
+        ReceiverMatch other;
+        const ReceiverMatch* found = &rx_match_;
+        if (rx_antenna_type != rx_match_type_) {
+            other = matchReceiverAntenna(antennas_, rx_antenna_type, config_.enableRxAntennaSubstitution());
+            found = &other;
+        }
+        const ReceiverMatch& m = *found;
         if (out_sanitized)       *out_sanitized       = m.sanitized;
         if (out_underscore)      *out_underscore      = m.underscore;
         if (out_via_radome_none) *out_via_radome_none = m.via_radome_none;
@@ -673,9 +730,11 @@ namespace GnssProcessor {
         // final selection so a no-match warning can name the candidates tried
         // (with their validity windows), not only "no entry found".
         int id_matches = 0;
-        std::string id_match_summary;  // first 3 candidates' types + windows
-        const AntennaData* sat_entry = selectSatelliteEntry(antennas_, satellite, time,
-                                                            &id_matches, &id_match_summary);
+        std::string id_match_summary;  // first 3 candidates' types + windows, built only for the warning below
+        const AntennaData* sat_entry = selectSatelliteEntry(sat_index_, antennas_, satellite, time,
+                                                            &id_matches, nullptr);
+        if (!sat_entry)
+            selectSatelliteEntry(sat_index_, antennas_, satellite, time, &id_matches, &id_match_summary);
         if (sat_entry && sat_entry->valid_from.week > 0) {
             log_manager_.getLogger("antenna")->debug(
                 "Matched satellite antenna for {}: type='{}' valid [{:d}:{:.0f}, {:d}:{:.0f})",
@@ -1478,56 +1537,57 @@ namespace GnssProcessor {
         const std::string& satellite, const GnssTime& time,
         int* id_matches, std::string* id_match_summary)
     {
-        // The first PRN-matched entry whose validity window covers the epoch; an
-        // entry without a validity start only when no covering entry is found.
-        const AntennaData* sat_entry = nullptr;
-        int matches = 0;
+        // The satellite's PRN-matched entries in list order (format "PRN_BLOCK_SVN", e.g.
+        // "G04_BLOCKIIIA_G074"), then the selection among them.
+        std::vector<const AntennaData*> candidates;
+        for (const auto& a : antennas)
+            if (satelliteIdMatches(a.type, satellite)) candidates.push_back(&a);
+        return selectAmongCandidates(candidates, time, id_matches, id_match_summary);
+    }
+
+    Antenna::SatelliteEntryIndex Antenna::indexSatelliteEntries(const std::vector<AntennaData>& antennas)
+    {
+        SatelliteEntryIndex index;
+        std::vector<std::string> ids;   // the ids one entry can match
         for (const auto& a : antennas) {
-            // Match the satellite PRN at the start of the type string, or
-            // delimited by '_' inside it.
-            // Format: "PRN_BLOCK_SVN" e.g. "G04_BLOCKIIIA_G074"
-            const bool id_match =
-                (a.type.find(satellite + "_") == 0) ||
-                (a.type.find("_" + satellite + "_") != std::string::npos);
-            if (!id_match) continue;
-
-            ++matches;
-            if (id_match_summary && matches <= 3) {
-                if (!id_match_summary->empty()) *id_match_summary += "; ";
-                *id_match_summary += "'" + a.type + "' valid [" +
-                    std::to_string(a.valid_from.week) + ":" +
-                    std::to_string(static_cast<int64_t>(a.valid_from.tow)) + ", " +
-                    std::to_string(a.valid_until.week) + ":" +
-                    std::to_string(static_cast<int64_t>(a.valid_until.tow)) + ")";
-            }
-
-            const bool has_valid_from = (a.valid_from.week > 0);
-            const bool has_valid_until = (a.valid_until.week > 0);
-            if (has_valid_from) {
-                const bool after_start = !(time < a.valid_from);
-                const bool before_end = has_valid_until ? (time < a.valid_until) : true;
-                if (after_start && before_end) {
-                    sat_entry = &a;
-                    break;
+            // The text before the first '_' and each text between two '_'; the text after the last
+            // '_' is not followed by one and matches neither form of the rule.
+            ids.clear();
+            std::size_t start = 0;
+            for (std::size_t us = a.type.find('_'); us != std::string::npos; us = a.type.find('_', start)) {
+                if (us > start) {
+                    std::string id = a.type.substr(start, us - start);
+                    if (std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(std::move(id));
                 }
+                start = us + 1;
             }
-            else if (!sat_entry) {
-                sat_entry = &a; // fallback if no validity info
-            }
+            for (const std::string& id : ids) index[id].push_back(&a);
         }
-        if (id_matches) *id_matches = matches;
-        return sat_entry;
+        return index;
+    }
+
+    const AntennaData* Antenna::selectSatelliteEntry(const SatelliteEntryIndex& index,
+        const std::vector<AntennaData>& antennas, const std::string& satellite, const GnssTime& time,
+        int* id_matches, std::string* id_match_summary)
+    {
+        // The index lists ids without '_'; any other id is answered by the scan.
+        if (satellite.empty() || satellite.find('_') != std::string::npos)
+            return selectSatelliteEntry(antennas, satellite, time, id_matches, id_match_summary);
+        static const std::vector<const AntennaData*> kNoEntries;
+        const auto it = index.find(satellite);
+        return selectAmongCandidates(it != index.end() ? it->second : kNoEntries, time, id_matches,
+                                     id_match_summary);
     }
 
     std::optional<SatAttitude::NoonTurnLaw> Antenna::satelliteTurnLaw(System system, const std::string& satellite,
                                                                       const GnssTime& time) const
     {
-        return turnLaw(system, selectSatelliteEntry(antennas_, satellite, time, nullptr, nullptr));
+        return turnLaw(system, selectSatelliteEntry(sat_index_, antennas_, satellite, time, nullptr, nullptr));
     }
 
     std::string Antenna::satelliteAntennaType(const std::string& satellite, const GnssTime& time) const
     {
-        const AntennaData* e = selectSatelliteEntry(antennas_, satellite, time, nullptr, nullptr);
+        const AntennaData* e = selectSatelliteEntry(sat_index_, antennas_, satellite, time, nullptr, nullptr);
         return e ? e->type : std::string();
     }
 

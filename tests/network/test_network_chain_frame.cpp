@@ -17,6 +17,7 @@
 #include "network/diag/RunTraces.hpp"
 #include "network/runend/RunEnd.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "../support/NetworkTestRun.hpp"   // the run and epoch the observer takes
 #include "../support/TestTempDir.hpp"      // per-process, per-test scratch directory
 #include "ConfigLoadCapture.hpp"

@@ -23,6 +23,7 @@
 
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/assembly/ParamRegistry.hpp"
 #include "filter/StateManager.hpp"
 #include "logging/LogManager.hpp"

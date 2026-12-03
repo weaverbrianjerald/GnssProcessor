@@ -37,6 +37,7 @@
 #include "common/Constants.hpp"
 #include "common/GnssTypes.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "corrections/GnssCorrections.hpp"
 #include "logging/LogManager.hpp"
 #include "math/Coordinates.hpp"

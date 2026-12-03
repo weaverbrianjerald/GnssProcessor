@@ -38,6 +38,7 @@
 #include <vector>
 
 #include "config/GnssConfigTypes.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/solve/Estimator.hpp"
 #include "network/solve/Sbasis.hpp"
 

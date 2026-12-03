@@ -19,6 +19,7 @@
 #include "network/state/RunContext.hpp"
 #include "common/GnssIdentity.hpp"   // systemOfSat, letterOfSat, constellationKey, SignalId
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/diag/RunTraces.hpp"
 #include "network/solve/ChainDatum.hpp"
 #include "network/solve/ClockAnchor.hpp"   // guarded temporal clock anchor

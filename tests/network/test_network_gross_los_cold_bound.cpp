@@ -22,6 +22,7 @@
 #include "network/state/RunContext.hpp"     // knobs, the per-LOS states, the act lists, the tallies
 #include "network/driver/Epoch.hpp"   // EpochEvents
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/qc/GrossLos.hpp"
 #include "network/driver/RunTypes.hpp"    // NetStation / StationAssembly / LocalCarry
 #include "logging/LogManager.hpp"

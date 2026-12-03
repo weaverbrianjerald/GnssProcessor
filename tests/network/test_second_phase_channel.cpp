@@ -38,6 +38,7 @@
 
 #include "network/assembly/SignalRoster.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/assembly/SecondPhaseScope.hpp"
 #include "logging/LogManager.hpp"
 

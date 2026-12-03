@@ -117,6 +117,17 @@ void NetworkProductEmitter::setUnsettledSteps(const std::vector<std::string>& fa
     us_prev_both_.clear();
 }
 
+void NetworkProductEmitter::setUnsettledThirdSignals(const std::vector<std::string>& cascades) {
+    std::vector<UnsettledThird> thirds;
+    for (const std::string& e : cascades) {
+        // "<c>:<s1>/<s2>><s3>": 13 characters, the third signal after the '>'.
+        if (e.size() != 13 || e[1] != ':' || e[5] != '/' || e[9] != '>' || e[10] != 'L')
+            throw std::invalid_argument("cascade '" + e + "' is not \"<c>:<signal>/<signal>><signal>\"");
+        thirds.push_back(UnsettledThird{ e[0], e.substr(10, 3), std::string(1, e[0]) + ":" + e.substr(10, 3) + " (cascade)" });
+    }
+    us_thirds_ = std::move(thirds);
+}
+
 bool NetworkProductEmitter::continuityGuardLowered_(const std::string& key) const {
     if (!(cg_thr_cyc_ > 0.0)) return false;
     const auto it = cg_hold_left_.find(key);
@@ -787,6 +798,19 @@ void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
                 }
                 us_prev_both_[k] = both;
             }
+            // A deciding cascade's third signal, a family of one: it steps while its record is not flagged settled,
+            // and once more when the flag rises (network.ring_fix.cascade; empty: nothing here).
+            for (const UnsettledThird& t : us_thirds_) {
+                if (letterOfSat(s.sat) != t.constellation) continue;
+                const auto a = s.phase_bias.find(t.signal);
+                if (a == s.phase_bias.end()) continue;   // not emitted
+                const bool flagged = a->second.signal_integer && !cgLowered(s.sat + "|" + t.signal);
+                const std::string k = t.name + "|" + s.sat;
+                const auto prev = us_prev_both_.find(k);
+                const bool settling = flagged && (prev == us_prev_both_.end() || !prev->second);
+                if (!flagged || settling) us_step[s.sat + "|" + t.signal] = { &t.name, settling };
+                us_prev_both_[k] = flagged;
+            }
         }
         // The signals of no held family (network.ring_fix.unsettled_steps_unheld): never settled, so they step at
         // every emission, filled copies included.
@@ -799,6 +823,8 @@ void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
                     bool held = false;
                     for (const UnsettledFamily& f : us_families_)
                         held = held || (f.constellation == c && (f.p1 == sig || f.p2 == sig));
+                    for (const UnsettledThird& t : us_thirds_)
+                        held = held || (t.constellation == c && t.signal == sig);
                     if (held) continue;
                     auto it = us_unheld_names_.find(c);
                     if (it == us_unheld_names_.end())

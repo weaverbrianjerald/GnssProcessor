@@ -37,6 +37,7 @@
 #include "support/NetworkTestRun.hpp"   // the run and epoch networkLedgerEmitFold's epoch form takes
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/state/ArcLedger.hpp"
 #include "network/emit/LedgerEmit.hpp"
 #include "logging/LogManager.hpp"

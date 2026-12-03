@@ -39,6 +39,7 @@
 #include "app/Application.hpp"
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/solve/Sbasis.hpp"   // kWindUpYawModelId (wind-up model revision pin)
 #include "logging/LogManager.hpp"
 #include "math/Coordinates.hpp"

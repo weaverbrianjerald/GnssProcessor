@@ -42,6 +42,7 @@
 
 #include "network/driver/RunTypes.hpp"
 #include "network/state/CarrySites.hpp"   // CarrySiteCounts
+#include "config/NetworkConfigTypes.hpp"
 
 #include <map>
 #include <memory>

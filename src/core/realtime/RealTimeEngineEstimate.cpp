@@ -20,6 +20,7 @@
 #include "common/Constants.hpp"         // SPEED_OF_LIGHT
 #include "common/PppUtils.hpp"          // carrier wavelengths
 #include "filter/StateKeySchema.hpp"    // makeAmbiguityKey
+#include "config/NetworkConfigTypes.hpp"
 #include <algorithm>
 #include <cmath>
 #include <iterator>

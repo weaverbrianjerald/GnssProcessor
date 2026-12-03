@@ -14,6 +14,7 @@
 
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/runend/RunEnd.hpp"
 #include "network/driver/RunTypes.hpp"
 #include "network/solve/StationEntry.hpp"

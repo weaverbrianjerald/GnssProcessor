@@ -81,6 +81,7 @@
 #include "network/driver/SetupResult.hpp"
 #include "common/GnssIdentity.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "config/GnssConfigTypes.hpp"
 #include "network/state/CarryDisposition.hpp"   // networkCarryDecide (step 2: the birth test reads the carry)
 #include "network/assembly/ContributionKind.hpp"

@@ -23,6 +23,7 @@
 #include "network/ar/AmbFloat.hpp"
 #include "network/driver/RunTypes.hpp"
 #include "network/slip/RawObservables.hpp"
+#include "config/NetworkConfigTypes.hpp"
 
 #include <cmath>
 #include <cstddef>

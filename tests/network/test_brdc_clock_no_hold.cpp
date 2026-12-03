@@ -25,6 +25,7 @@
 #include <nlohmann/json.hpp>
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 #include "math/TimeUtils.hpp"
 #include "network/diag/RunTraces.hpp"
