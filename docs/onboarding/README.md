@@ -36,6 +36,54 @@ binaries folder, reads page 1 (or, without a build, the binaries page) and then 
 
 Their trial: [handoff_trial_2026-11-30.md](handoff_trial_2026-11-30.md).
 
+### The first hour
+
+A check-list from an empty folder to a plotted Nome position series and the products of a
+second day. Each step names what a correct result looks like.
+
+1. **Get the programs.** Either
+   - the binaries folder, unpacked anywhere: in both files of `config\`,
+     `files.internal_data_root` is set to the absolute path of the folder's own `data\`
+     (forward slashes) ([binaries](binaries_handoff.md#using-the-folder)); or
+   - the source:
+     ```powershell
+     git clone https://gitlab.com/weaverb/gnssprocessor.git C:\GnssProcessor
+     ```
+     built with `scripts\vs2026_build.ps1 -Config x64-Release`, with Visual Studio 2026 and
+     vcpkg installed as on [Setup](01_setup.md). The Release build took 427 s on a prepared
+     machine (2026-12-03). The clone has no `data\static\`: the bootstrap
+     ([Setup, step 6](01_setup.md#step-6-download-the-test-data), Earthdata login) fills it, or
+     the binaries folder's `data\static\` is copied in.
+2. **Check the CPU** (binaries folder): `pwsh -File check_cpu.ps1` prints
+   `AVX2 supported: True`.
+3. **Run the Nome day**; `logs\` is written in the folder the run starts from:
+   - binaries folder: `bin\gnss_processor.exe config\ppp_start_dual.json`, started in the
+     binaries folder itself (the sample's `observation_path` is relative to it);
+   - source: the Nome products fetched into the repository's tree
+     (`python scripts\fetch_products.py 2024 94 --root data`), `NOME0940.24O` copied to
+     `data\2024-094\obs\nome\`, `config\ppp_start_dual.json` copied and its two paths set
+     (own_rinex.md, step 5), then `build\x64-Release\gnss_processor.exe config\<copy>.json`.
+
+   A correct run ends with exit code 0 after about a minute (55.7 s for the binaries folder,
+   2026-12-03). Its console summary shows `code rows excluded : 0`, and `logs\main_log.log`
+   shows `Resolved 10 product files into config`. Kinematic hours 2 to 23 have a median 3D
+   offset of 1.70 cm from the station's 24 h static solution
+   ([own_rinex.md](own_rinex.md), step 5).
+4. **Find the outputs** in `logs\` of the folder the run started from:
+   - `state_trace.csv`: the positions, one row per epoch;
+   - `measurement_residuals.csv`: the residuals;
+   - `main_log.log`: the run log;
+   - `gnss_config.log`: the settings as read.
+
+   The columns are listed in [own_rinex.md](own_rinex.md#the-outputs). A plot (Python 3.13
+   with `pyviz\requirements.txt`): `python pyviz\run_report.py logs`.
+5. **Fetch another day**, without an account:
+   `python tools\fetch_products.py <year> <doy> --root <data root>` (in a clone, `scripts\`
+   in place of `tools\`). It fills the day and its neighbours; final products appear about two
+   weeks after the day. The observation file goes to `<data root>\<YYYY-DOY>\obs\<station>\`
+   and `files.observation_path` is set to it ([own_rinex.md](own_rinex.md), steps 3 and 5;
+   [file_tools.md](file_tools.md) for decompressing and editing RINEX files).
+
 ## Reference pages
 
 These pages are looked up, not read in order.
