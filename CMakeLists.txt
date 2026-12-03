@@ -519,6 +519,31 @@ else()
 endif()
 
 # ---------------------------------------------------------------------------
+# Precompiled header (GNSS_PCH).  It holds only third-party and standard headers
+# that most translation units include, and no project header, so a change to a
+# project header (a new configuration key, say) never rebuilds it.  gnss_core
+# builds it; the targets with gnss_core's compile definitions reuse it (the end
+# of this file); gnss_tests builds its own with gtest.h added, because its
+# definitions differ (GNSS_TEST_DATA_DIR and the GoogleTest import).  A source
+# that compiles only with the option on is missing an include of its own.
+# ---------------------------------------------------------------------------
+option(GNSS_PCH "Precompile the third-party and standard headers (Eigen, spdlog, fmt, the standard library)" OFF)
+set(GNSS_PCH_HEADERS
+    "<algorithm>" "<array>" "<chrono>" "<cmath>" "<cstddef>" "<cstdint>" "<cstdio>"
+    "<cstdlib>" "<cstring>" "<deque>" "<filesystem>" "<fstream>" "<functional>"
+    "<iomanip>" "<iterator>" "<limits>" "<map>" "<memory>" "<mutex>" "<numeric>"
+    "<optional>" "<set>" "<sstream>" "<stdexcept>" "<string>" "<string_view>"
+    "<tuple>" "<unordered_map>" "<utility>" "<vector>"
+    "<Eigen/Dense>"
+    "<fmt/format.h>"
+    "<spdlog/spdlog.h>" "<spdlog/pattern_formatter.h>" "<spdlog/sinks/rotating_file_sink.h>"
+    "<nlohmann/json_fwd.hpp>")
+if(GNSS_PCH)
+    target_precompile_headers(gnss_core PRIVATE ${GNSS_PCH_HEADERS})
+endif()
+message(STATUS "GNSS_PCH: ${GNSS_PCH}")
+
+# ---------------------------------------------------------------------------
 # IAU SOFA (vendored, third_party/sofa) — standard ANSI-C astronomy library
 # providing the CIO-based IAU 2000A/2006 celestial-to-terrestrial frame
 # transform used by Planetary::celestialToTerrestrial (gated behind the
@@ -1092,6 +1117,18 @@ add_executable(gnss_simulator_selftest
     "src/core/math/Interpolate.cpp")
 target_link_libraries(gnss_simulator_selftest PRIVATE GTest::GTest GTest::Main gnss_core)
 add_test(NAME gnss_simulator_selftest COMMAND gnss_simulator_selftest)
+
+# The precompiled header's users (GNSS_PCH, defined beside gnss_core).  The tools and the
+# simulator share gnss_core's compile definitions and reuse its header; gnss_tests adds
+# definitions of its own, so it builds its own header from the same list plus gtest.h.
+# gnss_simulator_selftest and gnss_processor_module compile without one (few sources).
+if(GNSS_PCH)
+    foreach(pch_user gnss_processor gnss_rtcm_diag gnss_sbf_diag gnss_meas3_xcheck gnss_atx_diag
+                     gnss_otl_diag gnss_simulator)
+        target_precompile_headers(${pch_user} REUSE_FROM gnss_core)
+    endforeach()
+    target_precompile_headers(gnss_tests PRIVATE ${GNSS_PCH_HEADERS} "<gtest/gtest.h>")
+endif()
 
 # Python bindings module (only bindings source; link core)
 add_library(gnss_processor_module MODULE
