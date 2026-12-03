@@ -7,6 +7,7 @@
 #include "network/state/RunContext.hpp"
 #include "network/driver/SetupResult.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/diag/RunTraces.hpp"
 #include "network/slip/OraclePin.hpp"
 #include "logging/LogManager.hpp"

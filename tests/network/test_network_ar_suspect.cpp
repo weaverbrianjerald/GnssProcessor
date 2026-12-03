@@ -22,6 +22,7 @@
 #include "network/state/RunContext.hpp"     // NetworkKnobs::snapshot
 #include "common/GnssIdentity.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/ar/ArSuspect.hpp"
 #include "network/ar/ProducerAr.hpp"
 #include "network/driver/RunTypes.hpp"

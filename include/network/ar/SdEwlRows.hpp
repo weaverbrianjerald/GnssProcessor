@@ -15,6 +15,7 @@
 #include "network/solve/Estimator.hpp"
 #include "network/state/Entities.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "common/GnssTypes.hpp"
 #include "slip/MwSlipDetector.hpp"   // MwSlipDetector::MwArcZdMean
 

@@ -13,6 +13,7 @@
 #include "common/Constants.hpp"
 #include "common/GnssIdentity.hpp"   // letterOfSat, systemFromLetter, carrier frequencies
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/driver/RunTypes.hpp"
 #include "network/solve/Sbasis.hpp"
 #include "network/state/StationParams.hpp"   // the station's parameter set: the ambiguity candidates and the linearization point

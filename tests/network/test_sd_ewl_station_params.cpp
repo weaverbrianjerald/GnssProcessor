@@ -20,6 +20,7 @@
 #include "common/ParamRef.hpp"
 #include "common/PppObservation.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/ar/SdEwlAr.hpp"
 #include "network/ar/SdEwlRows.hpp"
 #include "network/driver/RunTypes.hpp"

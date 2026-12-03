@@ -14,6 +14,7 @@
 
 #include "network/state/RunContext.hpp"     // ctx.counters.netar_suspect, ctx.carry.ar_suspect (run end)
 #include "config/GnssConfig.hpp"         // network.ambiguity_resolution (run-end gate)
+#include "config/NetworkConfigTypes.hpp"
 #include "network/ar/ArcLife.hpp"     // carryLifeOf: the one reader of the carry's life fields
 #include "network/runend/RunEnd.hpp"      // NetworkRunEndView
 #include "network/state/Entities.hpp"     // net::satSignalKey, net::satKey

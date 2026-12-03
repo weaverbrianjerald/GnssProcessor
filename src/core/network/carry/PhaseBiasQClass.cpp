@@ -12,6 +12,7 @@
 #include "network/driver/Run.hpp"
 #include "network/state/RunContext.hpp"
 #include "products/ProductCache.hpp"
+#include "config/NetworkConfigTypes.hpp"
 
 #include <cctype>
 #include <cmath>

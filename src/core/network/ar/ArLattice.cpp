@@ -11,6 +11,7 @@
 
 #include "network/state/RunContext.hpp"     // ctx.carry.ar_lattice, gl_act_*, ctx.counters.netar_lattice
 #include "config/GnssConfig.hpp"         // network.ambiguity_resolution.trace_lattice, fixed_cycles.*
+#include "config/NetworkConfigTypes.hpp"
 #include "network/assembly/Responses.hpp"   // latchCauseName: the free-epoch latch's cause names
 #include "network/runend/RunEnd.hpp"      // NetworkRunEndView
 #include "network/driver/RunTypes.hpp"    // NetStation, WithinEpochCulprits

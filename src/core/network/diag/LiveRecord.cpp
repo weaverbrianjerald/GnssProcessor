@@ -19,6 +19,7 @@
 #include "products/NetworkProductEmitter.hpp"
 #include "rinex/MultiRinexSync.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "math/Coordinates.hpp"
 
 #include <Eigen/Dense>

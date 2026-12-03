@@ -32,6 +32,7 @@
 
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "config/GnssConfigTypes.hpp"
 #include "network/carry/ClockClone.hpp"
 #include "network/carry/Coupling.hpp"

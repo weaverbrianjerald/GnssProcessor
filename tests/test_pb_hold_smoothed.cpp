@@ -22,6 +22,7 @@
 #include "support/NetworkTestRun.hpp"   // the run and epoch the clone seams' epoch forms take
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "config/GnssConfigTypes.hpp"
 #include "network/carry/CouplingExact.hpp"
 #include "network/emit/PbHold.hpp"

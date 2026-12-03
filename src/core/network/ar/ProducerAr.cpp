@@ -26,6 +26,7 @@
 
 #include "network/state/RunContext.hpp"     // ctx.counters.n_emitted
 #include "config/GnssConfig.hpp"         // config_.getNetworkConfig() / .ambiguity_resolution
+#include "config/NetworkConfigTypes.hpp"
 #include "common/GnssIdentity.hpp"       // systemOfSat, systemFromName, constellationKey, SignalId
 #include "common/GnssTypes.hpp"          // System
 #include "filter/IlsCore.hpp"            // ils::IlsGateConfig / IlsResult / ilsFix

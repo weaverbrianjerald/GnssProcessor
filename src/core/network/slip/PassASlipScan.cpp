@@ -28,6 +28,7 @@
 #include "slip/TurboEditResolver.hpp"         // TurboEdit integer repair
 #include "slip/IfPhaseSlipDetector.hpp"       // IF-phase triple-difference detection
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "common/Constants.hpp"
 #include "common/GnssIdentity.hpp"            // systemOfSat, letterOfSat, ObservableId, obsTypeOf
 #include "rinex/MultiRinexSync.hpp"           // SyncedEpoch

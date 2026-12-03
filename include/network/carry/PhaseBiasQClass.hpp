@@ -18,6 +18,7 @@
  */
 
 #include "config/GnssConfigTypes.hpp"   // NetworkPbQClass
+#include "config/NetworkConfigTypes.hpp"
 #include "network/state/Entities.hpp"   // net::SatTable
 
 #include <string>

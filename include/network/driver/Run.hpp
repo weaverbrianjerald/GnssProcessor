@@ -25,6 +25,7 @@
  */
 #include "network/driver/RunGroups.hpp"   // NetworkRunEngines, NetworkEngineSpec, the TD1a groups
 #include "network/driver/WlRunTypes.hpp"  // SubBlock
+#include "config/NetworkConfigTypes.hpp"
 #include <chrono>
 #include <filesystem>
 #include <memory>

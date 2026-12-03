@@ -30,6 +30,7 @@
 #include "network/state/RunContext.hpp"
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/solve/Sbasis.hpp"          // kWindUpYawModelId (wind-up model revision token)
 #include "products/NetworkStateSnapshot.hpp" // NetworkStateSnapshotIO::fnv1a64
 

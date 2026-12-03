@@ -25,6 +25,7 @@
 
 #include "common/Constants.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/ar/SdEwlAr.hpp"
 #include "logging/LogManager.hpp"
 

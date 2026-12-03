@@ -149,6 +149,7 @@
 
 // The run-end reports at the end of this file:
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/runend/RunEnd.hpp"
 #include <spdlog/spdlog.h>
 #include "network/driver/Run.hpp"

@@ -16,6 +16,7 @@
 #include "common/GnssTypes.hpp"
 #include "common/PppUtils.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "measurement/ReceiverBias.hpp"
 #include "products/SsrCorrectionStore.hpp"
 

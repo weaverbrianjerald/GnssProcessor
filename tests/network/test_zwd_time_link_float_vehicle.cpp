@@ -22,6 +22,7 @@
 #include <gtest/gtest.h>
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "config/GnssConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 #include "network/assembly/Responses.hpp"

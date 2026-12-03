@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 #include "network/state/RunContext.hpp"
 

@@ -47,6 +47,7 @@
 #include "network/diag/StationBlock.hpp"
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "config/GnssConfigTypes.hpp"
 #include "network/diag/RunTraces.hpp"
 

@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/ar/ArcLife.hpp"
 #include "network/ar/RingFix.hpp"
 #include "network/driver/RunTypes.hpp"

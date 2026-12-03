@@ -59,6 +59,7 @@
 
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "filter/BaardaReliability.hpp"
 #include "network/qc/Mdb.hpp"
 #include "network/assembly/RowClassify.hpp"

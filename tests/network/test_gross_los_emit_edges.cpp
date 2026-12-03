@@ -25,6 +25,7 @@
 #include "network/driver/SetupResult.hpp"
 #include "network/state/StationParams.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/carry/Inject.hpp"
 #include "network/qc/GrossLos.hpp"
 #include "network/emit/SolPrep.hpp"

@@ -9,6 +9,7 @@
 #include "network/state/RunContext.hpp"
 #include "common/GnssIdentity.hpp"   // obsTypeOf
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/driver/RunTypes.hpp"
 #include "network/state/Entities.hpp"   // net::satSignalKey
 #include "filter/StateKeySchema.hpp"

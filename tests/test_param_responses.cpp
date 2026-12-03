@@ -22,6 +22,7 @@
 #include "network/state/RunContext.hpp"
 #include "network/driver/Epoch.hpp"   // EpochEvents
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/state/CarrySites.hpp"
 #include "network/assembly/ParamRegistry.hpp"
 #include "network/assembly/Responses.hpp"

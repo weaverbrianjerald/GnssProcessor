@@ -9,6 +9,7 @@
 #include "network/driver/Epoch.hpp"
 #include "network/diag/RunTraces.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "corrections/GnssCorrections.hpp"
 #include "model/PppModel.hpp"
 #include "network/driver/Run.hpp"

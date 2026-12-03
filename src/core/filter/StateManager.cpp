@@ -20,6 +20,7 @@
 #include "logging/LogManager.hpp"
 #include "common/Constants.hpp"
 #include "math/TimeUtils.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>

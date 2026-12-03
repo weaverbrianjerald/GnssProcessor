@@ -31,6 +31,7 @@
 
 #include "network/state/RunContext.hpp"   // the snapshot fingerprint (NetworkRunContext, NetStation)
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/assembly/ParamInventory.hpp"
 #include "network/assembly/StationSplit.hpp"   // rxIfbExcludedRows
 #include "network/state/StationParams.hpp"

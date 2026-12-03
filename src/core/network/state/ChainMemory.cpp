@@ -7,6 +7,7 @@
 #include "network/state/ChainMemory.hpp"
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/ar/RingFix.hpp"
 #include "network/driver/Run.hpp"
 #include "network/state/Entities.hpp"

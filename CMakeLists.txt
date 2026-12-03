@@ -73,6 +73,7 @@ add_library(gnss_core STATIC
     src/core/atmosphere/MagneticField.cpp
     src/core/atmosphere/HigherOrderIonosphere.cpp
     src/core/config/GnssConfig.cpp
+    src/core/config/NetworkConfigTypes.cpp
     src/core/config/GnssConfigLoad.cpp
     src/core/config/GnssConfigLoadNetwork.cpp
     src/core/config/GnssConfigNetworkPosture.cpp

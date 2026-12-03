@@ -56,7 +56,8 @@ from cpp_lex import CPP_TOKEN, string_literals, strip_comments  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace("\\", "/")
 CONFIG_SRC = ROOT + "/src/core/config"
-CONFIG_HEADERS = [ROOT + "/include/config/GnssConfigTypes.hpp"]
+CONFIG_HEADERS = [ROOT + "/include/config/GnssConfigTypes.hpp",
+                  ROOT + "/include/config/NetworkConfigTypes.hpp"]
 
 # Sections whose members the loader finds by looking each one up in a constexpr table: the
 # dotted section path and the table, whose rows start with the member name.

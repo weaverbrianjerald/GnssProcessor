@@ -42,6 +42,7 @@
 #include <vector>
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 #include "network/qc/BlockBaarda.hpp"
 #include "network/solve/NormalEquations.hpp"

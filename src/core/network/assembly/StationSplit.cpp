@@ -10,6 +10,7 @@
 #include "network/state/RunContext.hpp"
 #include "network/driver/SetupResult.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/solve/Estimator.hpp"
 #include "network/driver/RunTypes.hpp"
 #include "network/assembly/Contributions.hpp"

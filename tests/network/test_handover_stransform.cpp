@@ -47,6 +47,7 @@
 #include <vector>
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/state/RunContext.hpp"
 #include "network/solve/HandoverStransform.hpp"
 #include "network/solve/Estimator.hpp"

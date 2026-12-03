@@ -22,6 +22,7 @@
 #include "network/carry/ZwdCarry.hpp"
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "common/GnssIdentity.hpp"         // systemOfSat, traitsOf, SignalId, nominalCarrierFrequencyHz
 #include "atmosphere/SphericalHarmonicIonosphere.hpp"
 #include "network/solve/NormalEquations.hpp"

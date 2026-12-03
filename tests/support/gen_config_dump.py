@@ -47,6 +47,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 GNSS_CONFIG_HPP = ROOT / "include" / "config" / "GnssConfig.hpp"
 TYPES_HPP = ROOT / "include" / "config" / "GnssConfigTypes.hpp"
+NETWORK_TYPES_HPP = ROOT / "include" / "config" / "NetworkConfigTypes.hpp"  # the network section
 LOG_MANAGER_HPP = ROOT / "include" / "logging" / "LogManager.hpp"
 OUT_INC = ROOT / "tests" / "support" / "ConfigDumpGenerated.inc"
 
@@ -550,6 +551,7 @@ def generate() -> tuple[str, list[str]]:
     ALIASES.clear()
     parse_file_scopes(LOG_MANAGER_HPP.read_text(encoding="utf-8"))
     parse_file_scopes(TYPES_HPP.read_text(encoding="utf-8"))
+    parse_file_scopes(NETWORK_TYPES_HPP.read_text(encoding="utf-8"))
     cfg_text = strip_comments(GNSS_CONFIG_HPP.read_text(encoding="utf-8"))
     m = re.search(r"\bclass\s+GnssConfig\s*\{", cfg_text)
     if not m:

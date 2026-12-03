@@ -45,6 +45,7 @@
 
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/solve/AnchorHygiene.hpp"
 #include "network/carry/Inject.hpp"
 #include "network/solve/PhaseDatum.hpp"

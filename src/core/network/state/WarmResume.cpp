@@ -99,6 +99,7 @@
 #include "network/state/StationMemory.hpp"   // networkStationMemoryResumeRefusal
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "common/GnssIdentity.hpp"         // letterOfSat
 #include "network/carry/InvariantCarryDriver.hpp"   // branch-faithful carry (de)serialization (RTB-7(c))
 #include "network/emit/ClockEmitRebase.hpp"       // CLK-R held frame, restored on warm resume (§18.10)

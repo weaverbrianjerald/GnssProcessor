@@ -39,6 +39,7 @@
 #include <gtest/gtest.h>
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 #include "model/PppModel.hpp"
 #include "products/NetworkStateSnapshot.hpp"

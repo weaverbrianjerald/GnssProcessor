@@ -95,6 +95,7 @@
 #include "common/GnssIdentity.hpp"           // System, SatId, SignalId, StationId, FrequencyBand
 #include "common/ParamRef.hpp"                  // NetworkParamKind, ParamForm, ParamClass, ParamInstanceId
 #include "network/assembly/ParamRegistry.hpp"   // the kind registry
+#include "config/NetworkConfigTypes.hpp"
 
 #include <array>
 #include <cstddef>

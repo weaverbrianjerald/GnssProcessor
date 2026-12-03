@@ -65,6 +65,7 @@
 
 #include "common/GnssIdentity.hpp"              // SatId, SignalId, System
 #include "network/assembly/ContributionKind.hpp"   // ContributionKind, SharedFoldLog
+#include "config/NetworkConfigTypes.hpp"
 
 #include <Eigen/Core>
 

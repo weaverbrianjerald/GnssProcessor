@@ -13,6 +13,7 @@
 #include <gtest/gtest.h>
 
 #include "ConfigLoadCapture.hpp"
+#include "config/NetworkConfigTypes.hpp"
 
 using namespace GnssProcessor;
 using TestSupport::contains;

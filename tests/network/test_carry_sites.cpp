@@ -17,6 +17,7 @@
 
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/ar/AmbFloat.hpp"
 #include "network/state/CarrySites.hpp"
 #include "network/solve/ChainDatum.hpp"

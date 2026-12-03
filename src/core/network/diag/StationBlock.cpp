@@ -9,6 +9,7 @@
 
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/assembly/RowClassify.hpp"   // rowClassOfKind, rowTagAt
 #include "network/diag/RunTraces.hpp"
 #include "network/state/StationParams.hpp"

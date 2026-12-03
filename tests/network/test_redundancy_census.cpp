@@ -46,6 +46,7 @@
 #include "network/state/RunContext.hpp"
 #include "network/driver/Epoch.hpp"   // EpochEvents
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/solve/NormalEquations.hpp"
 #include "network/qc/RedundancyCensus.hpp"
 #include "network/qc/PrefitCensus.hpp"   // dataClassBit

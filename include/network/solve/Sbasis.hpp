@@ -75,6 +75,7 @@
 
 #include "common/GnssIdentity.hpp"      // SignalId (the channel identity)
 #include "config/GnssConfigTypes.hpp"   // NetworkSatGfDatum, the GF datum mode (RF-0c)
+#include "config/NetworkConfigTypes.hpp"
 #include "network/solve/Estimator.hpp"
 #include "products/BroadcastEphemerisTypes.hpp"   // the group-delay latch's records
 #include <cstddef>

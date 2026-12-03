@@ -29,6 +29,7 @@
 
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 #include "products/BrdcClockApriori.hpp"
 #include "products/LiveEphemerisStore.hpp"

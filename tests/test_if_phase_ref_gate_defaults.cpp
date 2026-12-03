@@ -14,6 +14,7 @@
 
 #include "slip/IfPhaseSlipDetector.hpp"
 #include "config/GnssConfigTypes.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include <gtest/gtest.h>
 
 using namespace GnssProcessor;

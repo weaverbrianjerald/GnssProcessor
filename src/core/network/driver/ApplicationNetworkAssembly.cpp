@@ -97,6 +97,7 @@
 #include <vector>
 #include "network/driver/Epoch.hpp"   // NetworkEpoch
 #include "network/driver/Run.hpp"     // NetworkRun
+#include "config/NetworkConfigTypes.hpp"
 
 namespace GnssProcessor {
 

@@ -24,6 +24,7 @@
  */
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include <algorithm>
 #include <cstddef>
 #include <fmt/format.h>
@@ -48,7 +49,7 @@ namespace GnssProcessor {
      * @return The regime facts for this configuration.
      */
     GnssConfig::PostureRegime GnssConfig::networkPostureRegime_() const {
-        const auto&       nc    = network_config_;
+        const auto&       nc    = (*network_config_);
         const std::size_t n_sta = nc.stations.size();
         const std::size_t n_sys = active_systems_.size();
         const bool tri   = frequency_mode_ == FrequencyMode::Triple
@@ -102,7 +103,7 @@ namespace GnssProcessor {
         // Alias preamble: the rows below use the names the table was written with.
         using Tier = PostureTier;
         using Item = PostureItem;
-        const auto&       nc    = network_config_;
+        const auto&       nc    = (*network_config_);
         const std::size_t n_sta = r.n_sta;
         const bool        tri   = r.tri;
         const bool        warm  = r.warm;
@@ -276,7 +277,7 @@ namespace GnssProcessor {
         // Alias preamble: the rows below use the names the table was written with.
         using Tier = PostureTier;
         using Item = PostureItem;
-        const auto&       nc           = network_config_;
+        const auto&       nc           = (*network_config_);
         const std::size_t n_sta        = r.n_sta;
         const bool        warm         = r.warm;
         const bool        rt           = r.rt;
@@ -624,7 +625,7 @@ namespace GnssProcessor {
             // --- The canonical-signal latch.  A value knob, and the first
             //     processing.* row in this table: the default string "count" is truthy, so
             //     the armed test is an explicit comparison on canonical_signal_rule_ (a
-            //     direct GnssConfig member, not part of network_config_ and not a
+            //     direct GnssConfig member, not part of (*network_config_) and not a
             //     PostureRegime alias), as the apriori_source row compares
             //     network_apriori_source_.  Regime: the float vehicle, the only posture the
             //     rule was graded on.
@@ -1476,7 +1477,7 @@ namespace GnssProcessor {
      */
     void GnssConfig::logNetworkPosture_(const std::shared_ptr<spdlog::logger>& log) const {
         using Tier = PostureTier;
-        const auto&         nc    = network_config_;
+        const auto&         nc    = (*network_config_);
         const PostureRegime r     = networkPostureRegime_();
         const std::size_t   n_sta = r.n_sta;
         const std::size_t   n_sys = r.n_sys;

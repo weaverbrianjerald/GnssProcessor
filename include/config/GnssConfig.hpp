@@ -23,6 +23,31 @@ namespace GnssProcessor {
     class StationInfoFile;
 
 
+
+    // The network section's types are defined in config/NetworkConfigTypes.hpp.
+    struct NetworkConfig;
+
+    /**
+     * @brief The network section of the configuration, held behind a declared type.
+     *
+     * GnssConfig.hpp declares NetworkConfig and does not define it (config/NetworkConfigTypes.hpp does), so a new
+     * network key recompiles only the sources that read the section. Copies are deep; a moved-from holder is not
+     * used (moves copy).
+     */
+    class NetworkConfigHolder {
+    public:
+        NetworkConfigHolder();                                        ///< a default-constructed section
+        ~NetworkConfigHolder();
+        NetworkConfigHolder(const NetworkConfigHolder& other);        ///< deep copy
+        NetworkConfigHolder& operator=(const NetworkConfigHolder& other);  ///< deep copy
+        NetworkConfig& operator*() { return *p_; }                    ///< the section
+        const NetworkConfig& operator*() const { return *p_; }        ///< the section
+        NetworkConfig* operator->() { return p_.get(); }              ///< a member of the section
+        const NetworkConfig* operator->() const { return p_.get(); }  ///< a member of the section
+    private:
+        std::unique_ptr<NetworkConfig> p_;
+    };
+
     /**
      * @brief Configuration class for GNSS processing.
      *
@@ -4692,9 +4717,7 @@ namespace GnssProcessor {
          *
          * @return The configured pair mode.
          */
-        NetworkIfPhaseTdPairs networkCycleSlipIfPhaseTdPairs() const {
-            return network_config_.cycle_slip_if_phase_td_pairs;
-        }
+        NetworkIfPhaseTdPairs networkCycleSlipIfPhaseTdPairs() const;
 
         /**
          * @brief Which Melbourne-Wubbena pairs the network's wide-lane detector
@@ -4712,9 +4735,7 @@ namespace GnssProcessor {
          *
          * @return The configured pair scope.
          */
-        NetworkMwDetectPairs networkCycleSlipMwDetectPairs() const {
-            return network_config_.cycle_slip_mw_detect_pairs;
-        }
+        NetworkMwDetectPairs networkCycleSlipMwDetectPairs() const;
 
         /**
          * @brief Sigma multiplier for extra-band code rows in the network solve
@@ -4736,9 +4757,7 @@ namespace GnssProcessor {
          *
          * @return The multiplier; 1.0 (no scaling) by default.
          */
-        double networkExtraBandCodeSigmaScale() const {
-            return network_config_.extra_band_code_sigma_scale;
-        }
+        double networkExtraBandCodeSigmaScale() const;
 
         /**
          * @brief Sigma multiplier for extra-band phase rows in the network solve
@@ -4754,9 +4773,7 @@ namespace GnssProcessor {
          *
          * @return The multiplier; 1.0 (no scaling) by default.
          */
-        double networkExtraBandPhaseSigmaScale() const {
-            return network_config_.extra_band_phase_sigma_scale;
-        }
+        double networkExtraBandPhaseSigmaScale() const;
 
         /**
          * @brief Cold-start absolute bound of the gross line-of-sight screen, metres
@@ -4780,9 +4797,7 @@ namespace GnssProcessor {
          *
          * @return The bound in metres; 0 when the cold path is off.
          */
-        double networkGrossLosColdBoundM() const {
-            return network_config_.gross_los_cold_bound_m;
-        }
+        double networkGrossLosColdBoundM() const;
 
         /**
          * @brief Whether the second code channel is armed.
@@ -4796,9 +4811,7 @@ namespace GnssProcessor {
          *
          * @return True when the second code channel is armed.
          */
-        bool networkSecondCodeChannel() const {
-            return network_config_.second_code_channel;
-        }
+        bool networkSecondCodeChannel() const;
 
         /**
          * @brief The band-1 code signals a station may contribute.
@@ -4811,9 +4824,7 @@ namespace GnssProcessor {
          *
          * @return The allow-list, in configured order.
          */
-        const std::vector<std::string>& networkSecondCodeSignals() const {
-            return network_config_.second_code_signals;
-        }
+        const std::vector<std::string>& networkSecondCodeSignals() const;
 
         /**
          * @brief Sigma multiplier for the second code's rows.
@@ -4826,9 +4837,7 @@ namespace GnssProcessor {
          *
          * @return The multiplier; 1.0 (no scaling) by default.
          */
-        double networkSecondCodeSigmaScale() const {
-            return network_config_.second_code_sigma_scale;
-        }
+        double networkSecondCodeSigmaScale() const;
 
         /**
          * @brief Whether the second-code row test matches on the constellation as well as
@@ -4845,9 +4854,7 @@ namespace GnssProcessor {
          *
          * @return True when the row test is constellation-aware.
          */
-        bool networkSecondCodeSystemAware() const {
-            return network_config_.second_code_system_aware;
-        }
+        bool networkSecondCodeSystemAware() const;
 
         /**
          * @brief Whether `processing.channel_mode: all` is active on the network path.
@@ -4880,9 +4887,7 @@ namespace GnssProcessor {
          *
          * @return True when a companion code row may be present.
          */
-        bool networkSecondCodeRowsActive() const {
-            return network_config_.second_code_channel || networkChannelModeAll();
-        }
+        bool networkSecondCodeRowsActive() const;
 
         /**
          * @brief Whether non-canonical phase rows exist this run.
@@ -4892,9 +4897,7 @@ namespace GnssProcessor {
          *
          * @return True when a second-phase row may be present.
          */
-        bool networkSecondPhaseRowsActive() const {
-            return network_config_.second_phase_channel || networkChannelModeAll();
-        }
+        bool networkSecondPhaseRowsActive() const;
 
         /**
          * @brief Whether the second phase channel is armed.
@@ -4909,9 +4912,7 @@ namespace GnssProcessor {
          *
          * @return True when the second phase channel is armed.
          */
-        bool networkSecondPhaseChannel() const {
-            return network_config_.second_phase_channel;
-        }
+        bool networkSecondPhaseChannel() const;
 
         /**
          * @brief The band-1 phase signals a station may add.
@@ -4924,9 +4925,7 @@ namespace GnssProcessor {
          *
          * @return The allow-list, in configured order.
          */
-        const std::vector<std::string>& networkSecondPhaseSignals() const {
-            return network_config_.second_phase_signals;
-        }
+        const std::vector<std::string>& networkSecondPhaseSignals() const;
 
         /**
          * @brief Sigma multiplier for second-phase rows.
@@ -4938,9 +4937,7 @@ namespace GnssProcessor {
          *
          * @return The multiplier; 1.0 (no scaling) by default.
          */
-        double networkSecondPhaseSigmaScale() const {
-            return network_config_.second_phase_sigma_scale;
-        }
+        double networkSecondPhaseSigmaScale() const;
 
         /// @brief Latch a detector-marked arc's free epoch where the leveling-carry
         ///        inject can still see it (SPEC_slip_relevel_walk §6).  The
@@ -4970,7 +4967,7 @@ namespace GnssProcessor {
         /// @return True when the one-epoch candidacy ban on a freed anchor arc is staged
         ///         (@c network.cycle_slip.anchor_slip_handover); false (default) lets the sticky
         ///         election keep the slipped incumbent.
-        bool networkCycleSlipAnchorSlipHandover() const { return network_config_.cycle_slip_anchor_slip_handover; }
+        bool networkCycleSlipAnchorSlipHandover() const;
         /// @brief MW evidence refloat: admit a strong, mature, bias-free-lane
         ///        Melbourne-Wubbena detection to the network's detect-only refloat
         ///        path regardless of integer cleanliness.
@@ -5007,14 +5004,14 @@ namespace GnssProcessor {
         ///         to the refloat path regardless of integer cleanliness
         ///         (@c network.cycle_slip.mw_evidence_refloat); false (default) keeps the
         ///         integer-repair admission gate alone.
-        bool networkCycleSlipMwEvidenceRefloat() const { return network_config_.cycle_slip_mw_evidence_refloat; }
+        bool networkCycleSlipMwEvidenceRefloat() const;
         /// @brief Evidence gate for @ref GnssProcessor::GnssConfig::networkCycleSlipMwEvidenceRefloat "networkCycleSlipMwEvidenceRefloat": the
         ///        minimum |deviation| / threshold at the flag.  Default 3.0, the
         ///        value the false-alarm census was taken at (every mature
         ///        bias-free detection at or above it on a quiet 240-epoch
         ///        60-station leg was a real slip).
         /// @return Minimum evidence ratio, dimensionless.
-        double networkCycleSlipMwEvidenceRatioMin() const { return network_config_.cycle_slip_mw_evidence_ratio_min; }
+        double networkCycleSlipMwEvidenceRatioMin() const;
         /// @brief Evidence gate for @ref GnssProcessor::GnssConfig::networkCycleSlipMwEvidenceRefloat "networkCycleSlipMwEvidenceRefloat": the
         ///        minimum arc sample count at the flag (arc maturity).  Default
         ///        10.  A young arc's level is still converging, so its deviation
@@ -5022,7 +5019,7 @@ namespace GnssProcessor {
         ///        init-suspicious emission path reports 0 here by construction and
         ///        is therefore always refused.
         /// @return Minimum arc epochs, samples.
-        int networkCycleSlipMwEvidenceMinArcEpochs() const { return network_config_.cycle_slip_mw_evidence_min_arc_epochs; }
+        int networkCycleSlipMwEvidenceMinArcEpochs() const;
         /// @brief MW re-flag skip (`network.cycle_slip.mw_reflag_skip`): an MW flag that
         ///        re-detects an answered step frees no band re-levelled since the step.
         ///
@@ -5041,7 +5038,7 @@ namespace GnssProcessor {
         /// (`mw_reflag_*`) are collected whether or not the knob is armed.
         /// Fingerprint-exempt (forward-only response policy).
         /// @return True when armed.
-        bool networkCycleSlipMwReflagSkip() const { return network_config_.cycle_slip_mw_reflag_skip; }
+        bool networkCycleSlipMwReflagSkip() const;
         /// @brief Common-band scope: free only the band the evidence names
         ///        (`network.cycle_slip.common_band_scope`, SPEC_event_harness §14).
         ///
@@ -5073,7 +5070,7 @@ namespace GnssProcessor {
         /// warns without it).  Default off; byte-identical off (no verdict object
         /// is consulted).  Fingerprint-exempt (forward-only response policy).
         /// @return True when the common-band scope is armed.
-        bool networkCycleSlipCommonBandScope() const { return network_config_.cycle_slip_common_band_scope; }
+        bool networkCycleSlipCommonBandScope() const;
         /// @brief Exoneration maturity gate for @ref GnssProcessor::GnssConfig::networkCycleSlipCommonBandScope "networkCycleSlipCommonBandScope":
         ///        the minimum MW arc sample count at which a silent pair may
         ///        exonerate its two bands.  Default 10.
@@ -5085,7 +5082,7 @@ namespace GnssProcessor {
         /// tightens the rule, and the run-end `immature pairs` counter reports
         /// what it refused.
         /// @return Minimum MW arc epochs for exoneration, samples.
-        int networkCycleSlipCommonBandMinArcEpochs() const { return network_config_.cycle_slip_common_band_min_arc_epochs; }
+        int networkCycleSlipCommonBandMinArcEpochs() const;
         /// @brief Reference-arc clause for @ref networkCycleSlipCommonBandScope
         ///        (`network.cycle_slip.common_band_ref_arc`, SPEC_event_harness §22).
         ///
@@ -5111,7 +5108,7 @@ namespace GnssProcessor {
         /// Requires @ref networkCycleSlipCommonBandScope (the loader disarms and
         /// warns without it).  Default off; byte-identical off.
         /// @return True when the reference-arc clause is armed.
-        bool networkCycleSlipCommonBandRefArc() const { return network_config_.cycle_slip_common_band_ref_arc; }
+        bool networkCycleSlipCommonBandRefArc() const;
         /// @brief Float per-band delta bridge at the MW/IF-TD drains: when the
         ///        slip's magnitude was measured (confident wide-lane integer +
         ///        IF-TD phase step), shift the carried level in place instead of
@@ -9047,9 +9044,7 @@ namespace GnssProcessor {
         ///        the flat B1b getter style.  Default off ⇒ v1 weighting (byte-identical).
         /// @return true to weight rows by the age-inflated combined sigma; false (default) keeps
         ///         the v1 weighting.
-        bool networkConsumeCombinedSigma() const {
-            return getNetworkConfig().closed_loop.consume_combined_sigma;
-        }
+        bool networkConsumeCombinedSigma() const;
 
         /// @brief Gate consumer AR eligibility on the product's @c signal_integer flag
         ///        (@c network.require_signal_integer_for_ar; T3a).  Off = coverage-only gate
@@ -9869,7 +9864,7 @@ namespace GnssProcessor {
          * @brief Const access to the PPP-RTK network producer configuration.
          * @return The NetworkConfig (default-constructed/unused unless network mode).
          */
-        const NetworkConfig& getNetworkConfig() const { return network_config_; }
+        const NetworkConfig& getNetworkConfig() const { return *network_config_; }
 
         /**
          * @brief Check if the active mode is the PPP-RTK network producer.
@@ -9884,10 +9879,7 @@ namespace GnssProcessor {
          * @param idx Index into the network stations vector.
          * @param path New RINEX path.
          */
-        void setNetworkStationRinexPath(size_t idx, const std::filesystem::path& path) {
-            if (idx < network_config_.stations.size())
-                network_config_.stations[idx].rinex_path = path;
-        }
+        void setNetworkStationRinexPath(size_t idx, const std::filesystem::path& path);
 
         /**
          * @brief Whether a live orbit/clock source supplants precise SP3/CLK products.
@@ -11403,7 +11395,7 @@ namespace GnssProcessor {
         RealTimeConfig realtime_config_;                                  ///< Real-time streaming configuration.
         NetworkConsumerConfig network_consumer_config_;                   ///< processing.network_consumer profile (RTA-7; standalone network-product consumer; enable defaults false).
         BaselineConfig baseline_config_;                                  ///< Baseline / network processing configuration (used when isBaselineMode()).
-        NetworkConfig  network_config_;                                   ///< PPP-RTK network producer configuration (used when isNetworkMode()).
+        NetworkConfigHolder network_config_;                                   ///< PPP-RTK network producer configuration (used when isNetworkMode()).
 
         // --- Ambiguity Resolution ---
         int    ar_mode_;                  ///< AR mode: 0=float, 1=continuous, 2=instantaneous, 3=fix-and-hold.

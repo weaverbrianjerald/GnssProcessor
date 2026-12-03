@@ -43,6 +43,7 @@
 #include <gtest/gtest.h>
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 #include "../support/ReferenceConfigCache.hpp"  // the reference parsed once, registry cut to the roster
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory

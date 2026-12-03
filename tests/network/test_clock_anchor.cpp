@@ -43,6 +43,7 @@
 #include "network/state/RunContext.hpp"
 #include "network/driver/Epoch.hpp"   // EpochEvents
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/solve/ClockAnchor.hpp"
 #include "network/solve/Estimator.hpp"
 #include "logging/LogManager.hpp"

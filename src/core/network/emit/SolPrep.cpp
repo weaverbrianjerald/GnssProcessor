@@ -21,6 +21,7 @@
 #include "network/state/RunContext.hpp"            // ctx.* aliases
 #include "common/GnssIdentity.hpp"              // systemOfSat, letterOfSat
 #include "config/GnssConfig.hpp"                // config_ getters + getNetworkConfig
+#include "config/NetworkConfigTypes.hpp"
 #include "filter/StateKeySchema.hpp"            // StateKeys::parseAmbiguityKey
 #include "network/diag/RunTraces.hpp"         // events_trace + emitEvent
 #include "math/TimeUtils.hpp"                   // TimeUtils::nowGpsTime

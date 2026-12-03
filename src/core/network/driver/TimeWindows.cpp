@@ -7,6 +7,7 @@
 #include "network/driver/TimeWindows.hpp"
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/driver/Run.hpp"   // NetworkRun
 
 #include <fmt/format.h>

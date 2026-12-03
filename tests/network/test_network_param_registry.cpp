@@ -29,6 +29,7 @@
 
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/assembly/ParamRegistry.hpp"
 #include "logging/LogManager.hpp"
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory

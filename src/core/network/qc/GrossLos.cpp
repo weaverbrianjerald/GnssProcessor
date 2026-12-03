@@ -16,6 +16,7 @@
 
 #include "network/state/RunContext.hpp"      // ctx.knobs / ctx.carry / ctx.counters
 #include "config/GnssConfig.hpp"          // config_.getNetworkConfig()
+#include "config/NetworkConfigTypes.hpp"
 #include "network/assembly/RowClassify.hpp"  // rowTagAt, isCodeObservationKind, rowObservationCode
 #include "network/diag/RunTraces.hpp"   // emitEvent
 

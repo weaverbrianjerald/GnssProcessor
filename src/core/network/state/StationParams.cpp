@@ -7,6 +7,7 @@
 #include "network/state/StationParams.hpp"
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "filter/StateFamily.hpp"          // kStateFamilies: the label prefixes
 #include "filter/StateKeySchema.hpp"       // the receiver code-bias key parsers
 #include "network/state/Entities.hpp"      // net::satSignalKey

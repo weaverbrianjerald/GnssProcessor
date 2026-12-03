@@ -14,6 +14,7 @@
 #include "network/qc/CrossSectionTest.hpp"         // the post-fit monitor's cross-section constants
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "common/GnssIdentity.hpp"            // ArcId (the latch's arcs)
 #include "filter/FixingGateForms.hpp"           // normalUpperQuantile (the cascade integer-consistency test)
 #include "filter/StateKeySchema.hpp"            // StateKeys::makeAmbiguityKey

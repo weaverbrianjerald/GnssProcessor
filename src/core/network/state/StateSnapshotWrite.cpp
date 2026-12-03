@@ -52,6 +52,7 @@
 #include "network/state/RunContext.hpp"
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/carry/InvariantCarryDriver.hpp"   // branch-faithful carry (de)serialization
 #include "network/emit/ClockEmitRebase.hpp"       // clock emit re-base held frame, written with the snapshot
 #include "network/emit/EmitRebase.hpp"            // eq34 emit re-base frame, written with the snapshot

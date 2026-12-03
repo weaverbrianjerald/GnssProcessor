@@ -46,6 +46,7 @@
 #include "network/state/RunContext.hpp"
 #include "network/driver/Epoch.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/carry/CouplingExact.hpp"
 #include "network/solve/ClockAnchor.hpp"
 #include "network/solve/Estimator.hpp"

@@ -7,6 +7,7 @@
 #include "network/solve/StationEntry.hpp"
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/assembly/Contributions.hpp"
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"   // NetworkEpoch

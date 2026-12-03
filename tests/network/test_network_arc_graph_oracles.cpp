@@ -52,6 +52,7 @@
 // The chain election end to end (AGT-4): the real run context, config, census and hygiene.
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/solve/AnchorHygiene.hpp"
 #include "network/solve/ChainDatum.hpp"
 #include "network/solve/ChainFrame.hpp"    // ChainEpochObs (the pair family cases compare the observatory's record)

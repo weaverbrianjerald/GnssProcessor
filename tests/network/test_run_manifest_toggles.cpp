@@ -14,6 +14,7 @@
 #include "ConfigLoadCapture.hpp"
 #include "network/diag/RunTraces.hpp"
 #include "network/state/RunContext.hpp"
+#include "config/NetworkConfigTypes.hpp"
 
 #include <nlohmann/json.hpp>
 

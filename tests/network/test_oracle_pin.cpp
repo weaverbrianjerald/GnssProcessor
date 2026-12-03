@@ -31,6 +31,7 @@
 #include "common/GnssTypes.hpp"
 #include "common/PppUtils.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/slip/OraclePin.hpp"
 #include "logging/LogManager.hpp"
 

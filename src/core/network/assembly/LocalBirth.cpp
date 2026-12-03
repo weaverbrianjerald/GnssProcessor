@@ -12,6 +12,7 @@
 
 #include "common/Constants.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 #include "measurement/ObservationEquation.hpp"
 #include "measurement/RowRules.hpp"

@@ -134,6 +134,7 @@
 #include <vector>
 
 #include "config/GnssConfigTypes.hpp"
+#include "config/NetworkConfigTypes.hpp"
 
 namespace spdlog { class logger; }
 

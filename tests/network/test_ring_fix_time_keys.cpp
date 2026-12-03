@@ -6,6 +6,7 @@
 #include "network/ar/RingFix.hpp"
 #include "network/driver/TimeWindows.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 
 #include <gtest/gtest.h>

@@ -31,6 +31,7 @@
 #include <Eigen/Dense>
 
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 #include "network/assembly/Contributions.hpp"
 #include "network/qc/Vcf.hpp"

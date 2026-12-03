@@ -12,6 +12,7 @@
 #include "network/state/RunContext.hpp"          // ctx.* + networkRetroUraBookkeeping
 #include "common/GnssIdentity.hpp"            // systemOfSat: the per-constellation medians
 #include "config/GnssConfig.hpp"              // config_.getNetworkConfig() (nc.trace_clock_full)
+#include "config/NetworkConfigTypes.hpp"
 #include "network/solve/PivotHandover.hpp"    // datumChangeAffectsKey
 #include "network/assembly/Responses.hpp"        // prmRespond / ResponseSite
 #include "network/diag/RunTraces.hpp"       // clk_mon_trace + emitEvent

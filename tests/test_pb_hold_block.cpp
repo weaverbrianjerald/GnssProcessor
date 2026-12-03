@@ -25,6 +25,7 @@
 #include "network/state/RunContext.hpp"
 #include "common/SignalBand.hpp"
 #include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "config/GnssConfigTypes.hpp"
 #include "network/carry/CouplingExact.hpp"
 #include "network/emit/PbHold.hpp"
