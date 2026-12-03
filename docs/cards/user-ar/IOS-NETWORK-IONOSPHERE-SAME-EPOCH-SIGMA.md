@@ -5,20 +5,20 @@
 - **id:** IOS
 - **topic:** user-ar
 - **status:** open
-- **summary:** Pre-registered 2026-12-02 at the managing session's order (the author's "Yes, ionosphere next"):
-  replay of the GPS-only lineage's reference networks, no engine change. It replaces card IOF's weights (tables from
-  other days, ruled out since 2026-12-01) with a statistic, a null distribution and a level. Results 2026-12-02
-  (section 6):
+- **summary:** Pre-registered 2026-12-02 at the managing session's order (the author's "Yes, ionosphere next"); it
+  replaces card IOF's weights (tables from other days, ruled out since 2026-12-01) with a statistic, a null
+  distribution and a level. Results 2026-12-02 (sections 6 and 7):
   - the site pair's own noise is 2 to 6 mm;
   - a plane over the regional sites predicts a receiver inside the network at 3.8 cm robust sd (WTZZ00DEU's case 3.0
     to 5.6 cm by day), and one outside the hull at 5 to 7.6 cm;
-  - a sigma formed from the same epoch (pooled robust scale of the plane residuals, Student's t with the held-link
-    monitor's degrees of freedom) meets the calibration bar on all five days at both cuts: conservative inside the
-    hull, too small 275 to 300 km outside it;
-  - the form for the user side is in section 6.9.
-- **dates:** 2026-12-02 (pre-registration; results, section 6).
-- **knobs / posture:** none. The networks are the lineage's reference posture (card GOR3).
-- **code:** none in the engine. Readers in `D:\GnssProcessorSupport\gates\iono_sigma\`.
+  - the sigma is each satellite's own prediction interval from the same epoch (S1: residual scale of its plane,
+    Student's t with n_sites - 3), within the calibration bar on all five days at both cuts. Section 6's pooled form
+    passed only through a defect in the offline degrees of freedom (section 7.1) and is not used;
+  - built default off as `network.closed_loop.iono_file_sigma_form` = epoch (section 7.2). The engine equals the
+    offline reader on a unit case and on measure-only runs at WTZZ00DEU, and is identical when off (section 7.3).
+- **dates:** 2026-12-02 (pre-registration; results, section 6; correction and the engine form, section 7).
+- **knobs / posture:** `network.closed_loop.iono_file_sigma_form` (default table, ledger UNVALIDATED, section 7.2). The networks are the lineage's reference posture (card GOR3).
+- **code:** branch `user/iono-sigma-2026-12-02` (from 9b33eac): `realtime/NetworkIonoSameEpoch`, `NetworkIonoConstraint::corrections`, suite `NetworkIonoSameEpoch`. Readers in `D:\GnssProcessorSupport\gates\iono_sigma\`.
 - **run dirs:** read only: `D:\GnssProcessorSupport\runs_gps\_rap_wd_n<doy>_24` (days 143 to 147, 24 h) and
   `_rap_sfc_n<doy>_6` (the 6 h reference networks of card GOR3).
 - **source:** the managing session's order of 2026-12-02 12:55; card [IOF](IOF-USER-IONOSPHERE-FROM-NETWORK.md)
@@ -27,10 +27,10 @@
   cold start).
 
 **Outcome.** Open. Inside the WTZZ00DEU cluster the network's slant ionosphere predicts a user 120 to 200 km from
-the nearest site at about 4 cm robust sd (95 % within 10 to 15 cm). That sits between the 5 and 10 cm points of the
-user-side scale; a user at a network site is at 0.2 to 0.3 cm. The sigma formed from the same epoch (S2) meets the
-pre-registered bar on each day at 30 and 15 degrees, with no number from another day. It is too small for a user 275
-to 300 km outside the network. A float network widens it rather than breaking it.
+the nearest site at about 4 cm robust sd (95 % within 10 to 15 cm). That lies between the 5 and 10 cm points of the
+user-side scale; a user at a network site is at 0.2 to 0.3 cm. Each satellite's own prediction interval from the
+same epoch meets the pre-registered bar on every day at 30 and 15 degrees, with no number from another day. It is built
+default off, the engine equals the offline reader, and the fixing arms with it are the gps-user worker's.
 
 > Results are appended TO THIS FILE, below the text.
 
@@ -296,3 +296,182 @@ Scope:
   same pool (section 6.5).
 
 Nothing in the engine changed, nothing was armed, merged or pushed.
+
+---
+
+## 7. Correction, and the form in the engine (2026-12-02, afternoon)
+
+The managing session accepted section 6 at 13:25 and ordered the form of section 6.9 built in the engine, default off
+(`realtime/NetworkIonoConstraint`), with a bar that needs no tuned number: the engine must equal the offline reader.
+The comparison found a defect in the offline reader. This section corrects sections 6.5 to 6.9 and records the
+form as built. The text of section 6 stands as written; where it is superseded, this section says so.
+
+### 7.1 The defect: the degrees of freedom of the offline reader
+
+`ios_tables.py` turned the cross-section's quantile ratio into nu through a grid of nu from 1 to 1e4. A ratio
+lighter than t(1e4) fell outside the grid and was given nu = 1, and so the floor 3. The held-link monitor's routine
+(`StudentT::nuFromQuantileRatio`, `e1d147_level.nu_from_ratio`) gives the normal (nu = 1e6) for a ratio at or below
+the normal's (2.906). On 52 % of the epochs of the WTZZ case the pooled residuals are that light. The engine and an
+independent mirror of it (section 7.3) agree on the pool and the ratio at every epoch; the offline nu differed only
+by the grid. The grid now runs to 1e6 with the normal at its end (2,000 points). The first outputs are kept in
+`v2_nu3/` of the readers' folder.
+
+Recomputed (`tables_30_int.txt`, `tables_15_int.txt`, `nu3_variant_30_15.txt`), exceedance over nominal at
+p = 0.01 and 0.001, per day:
+
+| Form, cut | p = 0.01 | p = 0.001 | Bar |
+|---|---|---|---|
+| S2 with nu from the routine (section 6.9), 30 deg | 1.72 to 2.20 | 3.93 to 7.01 | not met |
+| S2 with nu from the routine, 15 deg | 1.64 to 2.08 | 4.39 to 6.16 | not met |
+| S2 with nu fixed at 3, 30 deg | 0.22 to 0.44 | 0.00 to 0.22 | not met (too wide) |
+| S1, the per-satellite prediction interval, 30 deg | 1.18 to 1.53 | 1.21 to 2.16 | met |
+| S1, 15 deg | 1.23 to 1.54 | 1.15 to 2.42 | met |
+
+S1 has no estimated degrees of freedom and is unchanged from section 6.5. The pooled residuals' tail is lighter
+than the tail of the prediction errors, so a nu estimated from the residuals is too high for the predictions; a fixed
+nu of 3 is too low. **S1 is the form that meets the bar, and it replaces S2.** Its details at 30 degrees:
+- **Inside the hull:** 0.70 times nominal at p = 0.01, 0.82 at 0.001 (at 15 degrees 0.72 and 0.94).
+- **The user's case** (WTZR00DEU): 0.97 and 1.34 (at 15 degrees 1.01 and 1.52).
+- **Outside the hull:** 1.85 and 2.22.
+- **Four and five sites:** 1.11 and 0.97, 1.19 and 0.85. The test holds there, but t(1) and t(2) have no finite
+  variance, so they give no weight.
+- **The first epoch of a satellite at the target:** 2.66 and 4.05 (1,728 rows), the one place S1 strains.
+- **The weight** sigma = s sqrt(1 + h_u) sqrt(nu / (nu - 2)), finite from 6 sites (96.7 % of the rows; 96.3 % at
+  WTZR00DEU; `s1_weight_30.txt`): inside the hull median 4.82 cm (10 to 90 % 2.37 to 10.02 cm), RMS of error over
+  sigma 0.93; WTZR00DEU median 4.91 cm, RMS 1.01; outside the hull 5.73 cm, RMS 1.15.
+
+What stands of section 6:
+- **Sections 6.3 and 6.4** stand (no degrees of freedom in them).
+- **Section 6.5:** the S1 rows and the site-pair numbers stand; the S2 rows, the S2 bar verdict and the S2 sigma are
+  superseded by the table above.
+- **Section 6.6:** the cold-start statements about S2 are superseded.
+- **Section 6.7:** the failure list is replaced by S1's in section 7.4.
+- **Section 6.8:** the position on the user-side scale stands; the sigma of the WTZZ case is 4.9 cm (S1), not 5.7 cm.
+- **Section 6.9:** replaced by section 7.2.
+
+**The site pair as the engine defines it** (`ios_pair_engine_calib.py`, `pair_engine_calib.txt`; the pool of the
+previous epochs within 5 minutes and this epoch's other satellites, nu from the whole pool). The pool holds about 70
+values, under the routine's 100, so nu is always 3. Median ratio 1.03 to 1.05; p = 0.01 0.59 to 0.79 times nominal;
+p = 0.001 0.00 to 0.36. The pair is calibrated in the core and too wide in the tail: the bar is not met on the
+conservative side at p = 0.001. Its sigma is wider than its scatter by about 1.5. For a quantity of 2 to 6 mm this
+costs the user little, and no factor from these days is applied.
+
+### 7.2 The form as built
+
+`network.closed_loop.iono_file_sigma_form` = `table` (default: card IOF's tables, unchanged) or `epoch`
+(`realtime/NetworkIonoSameEpoch.{hpp,cpp}`, called from `NetworkIonoConstraint::corrections`). Ledger row
+UNVALIDATED. Plain functions and constants; the pair's pool is the constraint owner's run state.
+
+**Plane** (a user inside a network of receivers), at each epoch, per satellite s against the plane reference r:
+1. Links whose integers the network holds, at or above the cut at the network receiver. Stations within 1 km are one
+   site (y = I_s - I_r averaged over its stations).
+2. The least-squares plane over the satellite's n sites (n at least 6); the correction is the prediction at the
+   user, with leverage h_u.
+3. **Statistic:** the prediction error over s sqrt(1 + h_u), s^2 = RSS / (n - 3) of that satellite's own plane.
+   **Null distribution:** Student's t with n - 3 degrees of freedom. **Level:** alpha = 1e-3.
+4. **Weight:** sigma = s sqrt(1 + h_u) sqrt(nu / (nu - 2)).
+5. **No row** for a user outside the hull of the satellite's sites, for a satellite with fewer than 6 sites, or where
+   its sites suffice only without the reference's integers. Each is counted per satellite-epoch at run end.
+
+**Pair** (a user at a network site): the two receivers' difference pooled over 5 minutes, 20 values or more; MAD,
+nu from the pool (3), the satellite left out where the receivers disagree beyond t(nu; 1 - alpha / 2) / t(nu; 0.75)
+MADs; sigma MAD / t(nu; 0.75) sqrt(nu / (nu - 2)).
+
+**The test at the user.** The user's between-satellite slant states carry the constant of the pivot's stint, which
+the existing test of card IOF removes by centring u_s = c_s - x_s on the median over the held satellites. The
+same-epoch form keeps that centring and replaces the bound by t(nu_s; 1 - alpha / 2) sqrt(scale_s^2 + P_ss + V_m),
+scale_s the correction's t scale, P_ss the user's own slant variance and V_m the centre's own variance from
+scale^2 + P. **The user's own variance in this denominator is implemented as written in section 6.9 and not
+measured.**
+
+**The test as an event at both edges** (standing invariant 7):
+- **Decoupling edge.** A satellite whose row fails the test is released. The event line `IONOF ... release G.. innovation
+  +x m (bound y m), refloat` gives the satellite and the statistic (innovation and bound). The run end counts releases
+  by cause and refloats. Its slant variance is reset to the initial value (refloat), because its state and the
+  correction conflict.
+- **While released.** No network ionosphere reaches that satellite. Its slant state moves with the user's own
+  observations and its process noise only. After the refloat the state starts from its initial variance, so the
+  conflicting correction leaves no residue in it, and nothing stale is carried.
+- **Re-coupling edge.** The satellite returns only after `iono_file_return_ep` (4) consecutive epochs that pass every
+  test, the innovation test against its current state included. A failing epoch during the return interrupts it,
+  and the interruption is counted. A satellite that leaves the scope (outside the hull, too few sites, the
+  reference's integers) is released with that cause and returns the same way.
+
+**Readings for the user side, per epoch:** the trace columns `scale_m`, `nu`, `t_crit`, `spread_m` (s or the pair's
+MAD), `leverage_u`, `n_sites`, `inside` and `plane_ref`, beside the existing correction, sigma, innovation and bound.
+
+### 7.3 The engine equals the offline reader
+
+- **Commits:**
+  - bde47f9 built section 6.9's pooled form (S2). It was sent to the gps-user worker and recalled before any arm
+    ran.
+  - The commit that closes this section replaces it with S1. The unit and run checks below are of S1.
+- **Unit case** (`tests/test_network_iono_same_epoch.cpp`, suite `NetworkIonoSameEpoch`, six cases): a fixed epoch
+  of eight receivers, two of them one site. The prediction, leverage, scale, sigma, sites, nu and critical value equal
+  `gates/iono_sigma/unit_case.py` (the offline formulas) to 1e-9 m. The other cases cover:
+  - the three scope causes and their run-end counts;
+  - the pair's 20-value pool, its 5-minute span and the disagreement case;
+  - the user test's t bound with the state variance;
+  - the table form unchanged through the owner.
+  The Debug filter run passes 27 of 27 (`build/unit2.txt`).
+- **Measure-only runs** (Release engine `gnss_processor_ios2.exe`, sha256[:16] 0850bc44b5c9784f): WTZZ00DEU, day
+  145, 03:00 to 06:00, the reference products of `_rap_sfc_n145_6`, corrections from its own logs. Runs
+  `runs_gps/_rap_ios2_mo_plane_145_wtzz` (the nine regional receivers, WTZR00DEU and WTZS00DEU left out, as in card
+  IOF's weighted variant) and `_rap_ios2_mo_pair_145_wtzz` (WTZR00DEU and WTZS00DEU as the site pair).
+  `ios_engine_check.py` recomputes every trace row offline from the network's links with the engine's own offered
+  satellites (`engine_check_plane_145.txt`, `engine_check_pair_145.txt`):
+  - **plane:** valid flag, cause and plane reference equal on 3,116 of 3,116 rows. Prediction, sigma, scale, nu and
+    sites equal to the trace's precision (largest differences 5e-6 m, 5e-5 m, 5e-7 m, 0, 0) on 1,313 rows;
+  - **pair:** valid flag and cause equal on 3,116 of 3,116 rows; correction, sigma, scale, nu and pool size equal to
+    the trace's precision on 1,825 rows;
+  - **against `calib_30_int.csv`:** the 1,313 rows of target WTZR00DEU with the same epoch, satellite and plane
+    reference agree in prediction (largest difference 7.5e-6 m; the user is 1.6 m from WTZR00DEU), sigma (5.0e-5 m)
+    and statistic (2.5e-3) on all 1,313.
+- **Identity:** the key off (`_rap_ios2_off_145_wtzz`) and both measure-only runs equal the lineage's user reference
+  start `_rap_agu3_rpbx_145_wtzz` (engine u):
+  - the three user traces (`closed_loop_sat_trace.csv`, `closed_loop_trace.csv`, `consumer_replay_hourly.csv`) are
+    identical;
+  - `rt_engine.log` has no other line, apart from the wall-clock backlog lines and the iono-file lines.
+- **Run-end lines** (day 145, 3 h, the would-be rows):
+  - **plane:** 1,673 satellite-epochs with a correction; without one, 1,394 with too few sites (low satellites at
+    WTZZ00DEU), 48 outside the hull, 1 where the reference was not integer. Three releases outside the hull, one for
+    too few sites, no innovation release.
+  - **pair:** 1,825 with a correction.
+  - **Steady terms:** in both forms the rows of G29 (and of G25 in the plane form) run beyond 3 sigma of the test for
+    most epochs (plane: G29 42 of 42, G25 28 of 67). That is the user's own slant states against the network,
+    measured before any row is applied. This is card IOF's closure observation (a steady term at the user), not a
+    defect of the form; it is open for the user side.
+
+### 7.4 Where it fails, with S1
+
+`ios_fail_s1.py`, `fail_s1_30.txt`, `episodes_s1_30.csv` (rows with 6 or more sites). Rows over the S1 critical value
+at alpha = 1e-3: 916 of 560,544 (1.63 per mille, nominal 1), in 203 episodes.
+- **Where:** GRAZ00AUT (276 epochs) and FFMJ00DEU (252) hold 58 % of them. WTZR00DEU has 71 of 52,590 (1.35 per
+  mille), the largest 14.1 cm against a sigma of 1.8 cm (G14, day 146, 22:56:30 to 23:02:30, 41 degrees, no network
+  event).
+- **Network flags:** 33 of the 203 episodes have an event at the target's link or its reference within 60 s, most
+  often a block-Baarda outlier; one coincides with a rehost of the reference (day 145 FFMJ00DEU G10, G08 rehosted at
+  10:29:30).
+- **Reference satellite:** 2 episodes carry its signature.
+- **Quiet and disturbed hours:** S1 at 1.33 and 1.66 times nominal (quiet) and 1.58 and 1.43 (disturbed), p = 0.01
+  and 0.001.
+
+### 7.5 Rows of 9 to 14 cm at the user's own cold start
+
+The managing session's question, from section 6.6: in the network's first hour the plane errs by 9 to 14 cm and its
+same-epoch scale grows with it. What should the user do with rows of that width at its own cold start?
+
+- **In the engine such rows mostly do not exist.** The form uses only links whose integers the network holds, and a
+  satellite needs 6 sites. In the network's first hour few links are integer, so the user gets few rows or none
+  (counted as too few sites), not wide ones. The 9 to 14 cm figure is the plane over float links (section 6.6, the
+  integer filter off); the engine has no float-link mode, and adding one would need its own calibration.
+- **Where a wide row does exist, apply it at its stated sigma; do not drop it and do not scale it.** A calibrated
+  sigma is the right weight at any width. A 10 cm row adds information in proportion to how loose the user's own
+  slant state is: at a cold start that state rests on code and is looser than 10 cm, so the row shortens the float
+  solution's convergence even if it does not make the first fix immediate. How much that buys is the gps-user worker's
+  truth-bed table at 10 and 30 cm, not a number this card can give.
+- **The test keeps its role.** A wide row has a wide bound, so the innovation test catches only gross conflicts
+  there. The refloat on a release and the validated return of section 7.2 stay as they are.
+- **What the user should not do is wait for the network.** The user starts its own float solution at once and takes
+  rows as the network's links become integer. The rows widen and narrow with the network epoch, and the user's state
+  takes each at its own weight.

@@ -328,9 +328,10 @@ void RealTimeEngine::initNetworkIonoFile_() {
         offsets += fmt::format("{}{} {:+.1f} E {:+.1f} N km", offsets.empty() ? "" : ", ", station, en[0], en[1]);
     const std::string sigma_text =
         settings.sigma_form == IonoFileSigmaForm::Epoch
-            ? fmt::format("sigma formed from the same epoch (test at alpha {:g}, sites within {:g} km merged, {} "
-                          "sites a plane, no row outside the hull of the sites)",
-                          kIonoEpochAlpha, kIonoSiteRadiusKm, kIonoMinSites)
+            ? fmt::format("sigma formed from the same epoch (plane: each satellite's own prediction interval over {} "
+                          "or more sites, sites within {:g} km merged, no row outside the hull of the sites; pair: the "
+                          "difference pooled over {:g} s; test at alpha {:g})",
+                          kIonoMinSites, kIonoSiteRadiusKm, kIonoPairPoolSeconds, kIonoEpochAlpha)
             : fmt::format("sigma {:.4f} m at {:g} deg to {:.4f} m from {:g} deg", settings.sigma_m.front(),
                           settings.sigma_elev_deg.front(), settings.sigma_m.back(), settings.sigma_elev_deg.back());
     log->info("Network iono file armed{}: combine {}, cut {:g} deg at the network receiver, test_k {:g}, return after "
@@ -344,7 +345,7 @@ void RealTimeEngine::initNetworkIonoFile_() {
         iono_file_trace_ << "week,tow,sat,elev_user_deg,elev_net_deg,valid,cause,corr_m,x_m,var_m2,sigma_m,"
                             "innov_m,bound_m,tested,active,reference,applied"
                          << (settings.sigma_form == IonoFileSigmaForm::Epoch
-                                 ? ",scale_m,nu,t_crit,mad_m,leverage_u,n_sites,inside,plane_ref\n" : "\n");
+                                 ? ",scale_m,nu,t_crit,spread_m,leverage_u,n_sites,inside,plane_ref\n" : "\n");
     else
         log->warn("Network iono file: cannot open logs/iono_file_trace.csv; the run continues without it");
 }

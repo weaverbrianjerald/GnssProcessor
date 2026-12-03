@@ -1,14 +1,14 @@
 /**
  * @file test_network_iono_same_epoch.cpp
  * @brief Unit tests of the same-epoch sigma of the user's file ionosphere (realtime/NetworkIonoSameEpoch.hpp, card IOS
- *        section 6.9) and of its use by the event owner (realtime/NetworkIonoConstraint.hpp).
+ *        section 7) and of its use by the event owner (realtime/NetworkIonoConstraint.hpp).
  *
  * The cases:
- *   - the elevation bands (the cut, then 20, 35 and 50 degrees above it) and the hull test;
- *   - plane: the engine equals the offline reader of card IOS on a fixed epoch (six receivers, two of them one site;
- *     prediction, user's leverage, scale, sigma, sites and nu; the expected values come from
- *     gates/iono_sigma/unit_case.py, which runs the reader's own formulas);
- *   - plane scope: a user outside the hull of the sites, a satellite with three sites and one whose sites suffice
+ *   - the hull test;
+ *   - plane: the engine equals the offline reader of card IOS on a fixed epoch (eight receivers, two of them one
+ *     site; prediction, user's leverage, the per-satellite scale, sigma, sites, nu = sites - 3 and the critical
+ *     value; the expected values come from gates/iono_sigma/unit_case.py, which runs the reader's own formulas);
+ *   - plane scope: a user outside the hull of the sites, a satellite with five sites and one whose sites suffice
  *     only without the reference are named, carry no correction and are counted at run end by cause;
  *   - pair: no correction until the pool holds 20 values; then the sigma is the pool's MAD in t units; a satellite the
  *     two receivers disagree on is named; epochs older than 300 s leave the pool;
@@ -51,9 +51,10 @@ NetworkIonoLink link(double iono, double elevation = 45.0, bool integer = true) 
 
 /// The fixed epoch of gates/iono_sigma/unit_case.py.
 struct UnitCase {
-    std::vector<std::string> rx = { "R1", "R1b", "R2", "R3", "R4", "R5" };
+    std::vector<std::string> rx = { "R1", "R1b", "R2", "R3", "R4", "R5", "R6", "R7" };
     IonoFileOffsets off = { { "R1", { 150.0, 40.0 } },  { "R1b", { 150.3, 40.2 } }, { "R2", { -120.0, 160.0 } },
-                            { "R3", { -60.0, -200.0 } }, { "R4", { 220.0, -150.0 } }, { "R5", { 10.0, 260.0 } } };
+                            { "R3", { -60.0, -200.0 } }, { "R4", { 220.0, -150.0 } }, { "R5", { 10.0, 260.0 } },
+                            { "R6", { -250.0, -40.0 } }, { "R7", { 80.0, -290.0 } } };
     std::vector<IonoFileUserSat> sats = { { "G01", 70.0 }, { "G02", 55.0 }, { "G03", 45.0 }, { "G04", 38.0 },
                                           { "G05", 33.0 } };
     NetworkIonoEpoch epoch;
@@ -64,7 +65,8 @@ struct UnitCase {
             { "G03", { 4.1, 0.001, 0.003, 2.0 } },   { "G04", { 5.0, 0.006, -0.004, -0.7 } },
             { "G05", { 6.3, -0.002, -0.005, 1.3 } } };
         const std::map<std::string, double> term = { { "R1", 0.31 }, { "R1b", -0.42 }, { "R2", 1.05 },
-                                                     { "R3", -0.77 }, { "R4", 0.12 },  { "R5", 0.66 } };
+                                                     { "R3", -0.77 }, { "R4", 0.12 },  { "R5", 0.66 },
+                                                     { "R6", -0.25 }, { "R7", 0.48 } };
         for (std::size_t k = 0; k < rx.size(); ++k) {
             const double e = off.at(rx[k])[0], n = off.at(rx[k])[1];
             for (const auto& [sat, f] : field) {
@@ -86,15 +88,7 @@ struct UnitCase {
 
 }  // namespace
 
-TEST(NetworkIonoSameEpoch, BandsAndHull) {
-    EXPECT_EQ(ionoSameEpochBand(30.0, 30.0), 0);
-    EXPECT_EQ(ionoSameEpochBand(34.9, 30.0), 0);
-    EXPECT_EQ(ionoSameEpochBand(35.0, 30.0), 1);
-    EXPECT_EQ(ionoSameEpochBand(50.0, 30.0), 2);
-    EXPECT_EQ(ionoSameEpochBand(15.0, 15.0), 0);
-    EXPECT_EQ(ionoSameEpochBand(20.0, 15.0), 1);
-    EXPECT_EQ(ionoSameEpochBand(49.0, 15.0), 2);
-    EXPECT_EQ(ionoSameEpochBand(80.0, 15.0), 3);
+TEST(NetworkIonoSameEpoch, Hull) {
     const std::vector<std::array<double, 2>> square = { { 1, 1 }, { -1, 1 }, { -1, -1 }, { 1, -1 } };
     EXPECT_TRUE(ionoInsideHull({ 0, 0 }, square));
     EXPECT_FALSE(ionoInsideHull({ 3, 0 }, square));
@@ -106,13 +100,13 @@ TEST(NetworkIonoSameEpoch, PlaneEqualsOfflineReader) {
     NetworkIonoConstraint owner;
     owner.setSettings(uc.settings());
     const auto c = owner.corrections(&uc.epoch, uc.sats, uc.off, 0.0);
-    // Expected: gates/iono_sigma/unit_case.py (the offline reader's formulas). R1 and R1b are one site.
+    // Expected: gates/iono_sigma/unit_case.py (the offline reader's formulas). R1 and R1b are one site: 7 sites.
     struct Expect { const char* sat; double value, leverage, scale, sigma; int sites; };
     const Expect ex[] = {
-        { "G02", -0.799532580595633, 2.311461711327303e-01, 3.931079145007276e-03, 6.808828807727024e-03, 5 },
-        { "G03", 1.099565158541075, 2.311461711327303e-01, 3.931079145007276e-03, 6.808828807727024e-03, 5 },
-        { "G04", 2.001246887824390, 2.311461711327303e-01, 3.931079145007276e-03, 6.808828807727024e-03, 5 },
-        { "G05", 3.300361852449312, 2.311461711327303e-01, 3.931079145007276e-03, 6.808828807727024e-03, 5 } };
+        { "G02", -0.799465084395047, 1.470571392474234e-01, 2.702613397912629e-03, 3.822072521179274e-03, 7 },
+        { "G03", 1.098939659703468, 1.470571392474234e-01, 4.012760110562491e-03, 5.674899770907236e-03, 7 },
+        { "G04", 2.000735066804118, 1.470571392474234e-01, 2.706495735924556e-03, 3.827562976249459e-03, 7 },
+        { "G05", 3.299615376127313, 1.470571392474234e-01, 2.112283844848513e-03, 2.987220460966353e-03, 7 } };
     for (const auto& e : ex) {
         const IonoFileCorrection& k = corrOf(c, e.sat);
         ASSERT_TRUE(k.valid) << e.sat << " " << ionoFileCauseName(k.cause);
@@ -121,9 +115,9 @@ TEST(NetworkIonoSameEpoch, PlaneEqualsOfflineReader) {
         EXPECT_NEAR(k.scale_m, e.scale, 1e-9) << e.sat;
         EXPECT_NEAR(k.sigma_m, e.sigma, 1e-9) << e.sat;
         EXPECT_EQ(k.n_sites, e.sites) << e.sat;
-        EXPECT_DOUBLE_EQ(k.nu, 3.0);   // 20 pooled values, fewer than 100
-        EXPECT_NEAR(k.mad_m, 0.002709925074112, 1e-12);
-        EXPECT_NEAR(k.t_crit, 12.923978636685206, 1e-6);
+        EXPECT_DOUBLE_EQ(k.nu, 4.0);   // seven sites less three unknowns
+        EXPECT_NEAR(k.spread_m * std::sqrt(1.0 + k.leverage_u), e.scale, 1e-12);
+        EXPECT_NEAR(k.t_crit, 8.610301581382373, 1e-6);
         EXPECT_TRUE(k.inside);
         EXPECT_EQ(k.reference, "G01");
     }
@@ -135,7 +129,7 @@ TEST(NetworkIonoSameEpoch, PlaneEqualsOfflineReader) {
 }
 
 TEST(NetworkIonoSameEpoch, PlaneScopeIsNamedAndCounted) {
-    // Fewer than four sites: G04 loses its links at R2 and R3 (sites R1, R4, R5 remain); the others stay valid.
+    // Fewer than six sites: G04 loses its links at R2 and R3 (five sites remain); the others stay valid.
     UnitCase few;
     few.epoch["R2"].erase("G04");
     few.epoch["R3"].erase("G04");
@@ -145,8 +139,8 @@ TEST(NetworkIonoSameEpoch, PlaneScopeIsNamedAndCounted) {
     EXPECT_EQ(corrOf(c, "G04").cause, IonoFileCause::FewSites);
     EXPECT_FALSE(corrOf(c, "G04").valid);
     EXPECT_TRUE(corrOf(c, "G05").valid);
-    // The reference's integers: G01 (the reference, five receivers) is not integer at R3; G05 is held at R2 to R5
-    // only, four sites of its own but three shared with G01.
+    // The reference's integers: G01 (the reference, seven receivers) is not integer at R3; G05 is held at R2 to R7
+    // only, six sites of its own but five shared with G01.
     UnitCase ref;
     ref.sats = { { "G01", 70.0 }, { "G03", 45.0 }, { "G05", 33.0 } };
     ref.epoch["R3"]["G01"].integer = false;
@@ -206,7 +200,7 @@ TEST(NetworkIonoSameEpoch, PairPoolsFiveMinutes) {
     const IonoFileCorrection& k = corrOf(c, "G01");
     EXPECT_EQ(k.n_sites, 20);   // 2 previous epochs of 7 and this epoch's 6 others
     EXPECT_DOUBLE_EQ(k.nu, 3.0);
-    EXPECT_NEAR(k.sigma_m, k.mad_m / StudentT::twoSidedQuantile(0.5, 3.0) * std::sqrt(3.0), 1e-15);
+    EXPECT_NEAR(k.sigma_m, k.spread_m / StudentT::twoSidedQuantile(0.5, 3.0) * std::sqrt(3.0), 1e-15);
     EXPECT_NEAR(k.value_m, e2["A"]["G01"].iono_m, 0.003);   // the mean of the two, at A's level (median aligned)
     // A satellite the receivers disagree on (5 cm against a 2 mm pool) is named.
     auto e3 = epochAt(3, 0.05);
