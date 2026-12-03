@@ -11,7 +11,7 @@
   ionosphere repeated with the same-epoch sigma of card IOS; the design and the build of a time-correlated phase state
   at the user (a Gauss-Markov term per line of sight, the network's phase-colour state reused), with its truth-bed arms;
   the height of the CODE-product PPP witness.
-- **dates:** 2026-12-02 (pre-registration; the cascade replay, section 1; the design, section 2; the restart scope and its reruns, section 3; the phase-colour state and its truth-bed arms, section 4; smaller items, section 5; the WTZZ arms with the same-epoch sigma, section 6; steps A and A2, the offset and checks a to d, section 7; the pivot anchor and the re-key, section 8; the anchor at WTZZ, section 9; from disk before the next engine, section 10; the small screen and the noise form on one engine, section 11).
+- **dates:** 2026-12-02 (pre-registration; the cascade replay, section 1; the design, section 2; the restart scope and its reruns, section 3; the phase-colour state and its truth-bed arms, section 4; smaller items, section 5; the WTZZ arms with the same-epoch sigma, section 6; steps A and A2, the offset and checks a to d, section 7; the pivot anchor and the re-key, section 8; the anchor at WTZZ, section 9; from disk before the next engine, section 10; the small screen and the noise form on one engine, section 11; the weighted small screen, section 12).
 - **knobs / posture:** none armed; every key default off.
 - **code:** branch `user/gps-l5-2026-12-02` (card GL5U's), with card IOS's `bde47f9` merged (`a10e9a2`) and
   integration's `9460044` merged (`d9fd640`); keys `third_signal_restart_scope` (`22da94f`) and `phase_colour_state`
@@ -577,3 +577,58 @@ pivot changes 1 to 3 a day, none on a satellite with a row, as before; on satell
 counts each row's own t expects: 93 / 50 against 139.8 / 44.9, 45 / 13 against 145.1 / 47.1, 112 / 51 against
 160.3 / 58.8, 29 / 12 against 147.2 / 47.2, 22 / 0 against 147.4 / 47.2 (day 145 by satellite: G29 71 / 46). The
 engine-against-offline check and the grade over passes are card IOG's (run directories sent).
+
+## 12. 2026-12-03: the weighted small screen (second engine): truth bed and WTZZ pair form
+
+The managing session's GO of 14:48 and split of 14:57. Commit `ea89a3b`: the small cross-section takes relative
+variances per value (empty: the equal-weight form, bit for bit, unit case against a literal copy of the formula), and
+the anchor passes w_s^2 = sigma_s^2 + P_ss. P_ss is the variance of the slant state as the row uses it: the state
+vector's entry in the frame of the frozen pivot (zero for the pivot), the quantity u_s = c_s - x_s is formed from. The
+form ignores the correlation of the states through the common pivot. Engine `gnss_processor_gl5u1203d.exe` (sha256[:16]
+4b3e9a21778b8970), default build, named tests 74 of 74 (the weighted null with one loose value for 3 to 8 values, pool
+full and filling; a 10 cm fault on a converged value refused, 0.87 of the time in the Python mirror against 0.000 for
+equal weights). Keys off: `_rap_iopr_143_wtzz` and `_rap_tbier02_szz` equal `iope_143` and `tbie02_szz` byte for byte.
+The plane arms are card IOG's third engine (the managing session's split).
+
+**Refusals by cause on the first engine (equal weights)** (`refusal_causes.py`, `refusal_causes_1203c.txt`): at WTZZ
+152 to 211 satellite-epochs a day (91 to 100 % of the refusals) in episodes that began at a satellite's first
+correction, none below 15 degrees, 0 to 20 other; on the truth bed 6 to 80 at a first correction, 1 to 5 other.
+
+**Truth bed, weighted** (`_rap_tbiec*`, `_rap_tbic*`): every held integer right in all 12 arms. No refusal at a first
+correction; 1 to 8 other a run (0.05 to 0.36 %; S05 at 8 just above alpha plus three binomial standard deviations).
+Time to 10 cm as on the first engine except dual S10 at 2 cm 54.0 back to 30.0 min and dual SZZ at 2 cm 14.0 back to
+19.5 min; first fix and s1/n unchanged.
+
+**WTZZ00DEU pair form with the anchor, weighted** (`_rap_iopc_<doy>_wtzz`): no held integer differs from the control
+or from today's pair arms on any day.
+
+| day | first hold min | to 10 cm | to 5 cm | settled cm | hold share after hour 1 % |
+|---|---|---|---|---|---|
+| 143 | 59.5 | 22.0 | 50.5 | 2.2 | 99.2 |
+| 144 | 49.5 | 22.0 | 25.5 | 2.5 | 99.2 |
+| 145 | 58.5 | 44.0 | 56.5 | 2.7 | 97.1 |
+| 146 | 61.0 | 8.5 | 41.5 | 2.0 | 98.3 |
+| 147 | 62.0 | 35.5 | 57.0 | 1.4 | 98.3 |
+
+Medians, today's pair `iope` / equal weights `iopb` / weighted `iopc`: first hold 64.0 / 54.0 / 59.5 min, to 10 cm
+21.0 / 34.5 / 22.0, settled 1.71 / 2.58 / 2.20 cm.
+
+The refusals at WTZZ stay high: other satellites 10 to 214 satellite-epochs a day (0.6 to 11.7 %), of which 0 to 147
+in episodes from a first correction (G31 70.0 and 72.5 minutes on days 146 and 145, G28 18.0 and 32.5 minutes on days
+143 and 144), and the pivot refused in 10 to 80 epochs a day (0 to 6 with equal weights; 0 or 1 on the truth bed).
+Two causes, read from `iono_file_trace.csv` at the refusal epochs:
+
+- The common scale is under 1 on real data. The converged satellites scatter 0.1 to 0.5 cm about their weighted
+  centre, below their stated sigma_s^2 + P_ss, so the pooled scale is about 0.4 to 0.5 and it shrinks a new
+  satellite's tolerance with it. G28 at its entry sits 0.8 to 1.6 of its own stated standard deviation from the centre
+  and is refused. G31 sits 9 to 10 cm from the centre for 30 minutes (2.2 to 3.5 of its own stated standard deviation,
+  which shrinks while the offset does not): a persisting disagreement between its correction and its state, which a
+  test against its own stated variance (scale 1) would also refuse after about half an hour.
+- The correlation through the pivot (condition 4) is what the pivot's count measures. The pivot's value carries the
+  correction's sigma only (its state variance is zero by the frame), and the others' states share the frame's error,
+  which the form treats as independent; when the states' common level is off, the pivot is refused, which is when the
+  anchor is wanted.
+
+Open for the managing session: the scale floored at 1 (the pool may widen the stated variances, never narrow them),
+and the pivot's test with the states' common error in its variance (the full covariance of the states, or the frame's
+common variance added to the pivot's).
