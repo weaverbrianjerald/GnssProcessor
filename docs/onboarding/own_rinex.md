@@ -98,9 +98,13 @@ and the broadcast navigation file, for the day and its neighbours
    `data_download.doy` give it.
 
    **Dual-frequency starting config.** `config\ppp_start_dual.json` is `ppp_internal.json`
-   with four keys changed, each marked `changed` in the file: `active_systems` GPS and
-   Galileo, `frequency_mode` `dual` (GPS L1/L2, Galileo E1/E5a), `channel_mode` `single` and
-   `estimation.accumulate_phase_windup` true. Its two paths are placeholders for absolute
+   with five keys changed, each marked `changed` in the file: `active_systems` GPS and
+   Galileo, `frequency_mode` `dual` (GPS L1/L2, Galileo E1/E5a), `channel_mode` `single`,
+   `estimation.accumulate_phase_windup` true and `processing.eigen_threads` 1. One Eigen thread
+   gives output byte-identical to ten at PPP state sizes for about half the CPU (card EPC,
+   `ppp_internal.json` on the Nome sample, 94 states: one hour 10.5 against 21.8 s of CPU, the
+   whole day 239 against 1,349 s of wall time); the ten threads of `ppp_internal.json` only
+   split each matrix product. The two paths of `ppp_start_dual.json` are placeholders for absolute
    paths. It processes only signals the CODE bias file covers. `ppp_internal.json` processes
    every band of four systems and gives each code signal without a satellite code bias in the
    `.BIA` file (on 2024 day 094: GPS C5Q, Galileo C6C and C7Q, all of GLONASS) a satellite
