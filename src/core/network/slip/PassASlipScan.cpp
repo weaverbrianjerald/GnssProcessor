@@ -227,7 +227,7 @@ void passAMwDetectOnly(const PassAView& v, int i, NetStation& st,
             auto pit = mw_pin_by_sys.find(cons);
             if (pit == mw_pin_by_sys.end())
                 pit = mw_pin_by_sys.emplace(
-                          cons, networkPinBandsFor(cons)).first;
+                          cons, networkPinBandsFor(cons, &config_)).first;
             return networkMwPairInPrimaryScope(s1, s2, pit->second);
         };
     passAMwAdmit(v, i, mwr, mw_pair_ok, frac_max, ev_on, ev_ratio, ev_narc);
@@ -865,7 +865,7 @@ void passADatumStationMwDetect(const PassAView& v, const bool datum_detect_on) {
                     const char cons = letterOfSat(r.satellite);
                     auto pit = dm_pin_by_sys.find(cons);
                     if (pit == dm_pin_by_sys.end())
-                        pit = dm_pin_by_sys.emplace(cons, networkPinBandsFor(cons)).first;
+                        pit = dm_pin_by_sys.emplace(cons, networkPinBandsFor(cons, &config_)).first;
                     if (!networkMwPairInPrimaryScope(r.sig1, r.sig2, pit->second)) {
                         ++pa.sta_mw_admit[0].scope_skipped;
                         continue;

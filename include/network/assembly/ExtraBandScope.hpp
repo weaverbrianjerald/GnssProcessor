@@ -37,6 +37,8 @@
 
 namespace GnssProcessor {
 
+class GnssConfig;
+
 /**
  * @struct NetworkPinBands
  * @brief The two RINEX band digits of one constellation's ionosphere-free pin pair.
@@ -71,10 +73,14 @@ struct NetworkPinBands {
  * contract @c ReceiverBiasResolver::resolveReceiverBias relies on).
  *
  * @param system_char RINEX system character ('G', 'E', 'R', 'C', 'J', 'S').
+ * @param reference_config Null (the clock level, the roster's census): the product's pin pair alone.  The
+ *         extra-band scopes (the split's code and phase deweights, the wide-lane pair scope) pass the configuration:
+ *         without a product pair they then read the stand-in pair of estimation.receiver_code_bias_stand_in, through
+ *         the one rule (ReceiverBiasResolver::referenceBandDigits), so their keys act without a bias file.
  * @return The pin bands, or an invalid value when the constellation has no
  *         clock-reference entry or its signals are malformed.
  */
-NetworkPinBands networkPinBandsFor(char system_char);
+NetworkPinBands networkPinBandsFor(char system_char, const GnssConfig* reference_config = nullptr);
 
 /**
  * @brief Is @p signal on a band that is neither band of the pin pair?

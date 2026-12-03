@@ -6,6 +6,7 @@
 #include "network/assembly/ExtraBandScope.hpp"
 
 #include "common/GnssIdentity.hpp"
+#include "measurement/ReceiverBias.hpp"   // ReceiverBiasResolver::referenceBandDigits (the reference pair)
 #include "products/ProductCache.hpp"
 
 // The run-end reports at the end of this file:
@@ -19,19 +20,23 @@
 
 namespace GnssProcessor {
 
-NetworkPinBands networkPinBandsFor(char system_char) {
+NetworkPinBands networkPinBandsFor(char system_char, const GnssConfig* reference_config) {
     NetworkPinBands out;
     if (system_char == '\0') return out;
-    const auto& refs = ProductCache::getInstance().getClockRefSignals();
-    const auto it = refs.find(system_char);
-    if (it == refs.end()) return out;
-    const auto& ref = it->second;
+    // The product's pair; with a configuration, the stand-in pair where the product names none (the one rule).
+    const ClockRefMap& refs = ProductCache::getInstance().getClockRefSignals();
     const System sys = systemFromLetter(system_char);
-    const auto sig1 = SignalId::fromObsCode(sys, ref.sig1);
-    const auto sig2 = SignalId::fromObsCode(sys, ref.sig2);
-    if (!sig1 || !sig2) return out;
-    out.band1 = sig1->digit;
-    out.band2 = sig2->digit;
+    std::optional<ReceiverBiasResolver::ReferenceBandDigits> bands;
+    if (reference_config != nullptr) {
+        bands = ReceiverBiasResolver::referenceBandDigits(sys, refs, *reference_config);
+    } else if (const auto it = refs.find(system_char); it != refs.end()) {
+        const auto sig1 = SignalId::fromObsCode(sys, it->second.sig1);
+        const auto sig2 = SignalId::fromObsCode(sys, it->second.sig2);
+        if (sig1 && sig2) bands = ReceiverBiasResolver::ReferenceBandDigits{ sig1->digit, sig2->digit, true };
+    }
+    if (!bands) return out;
+    out.band1 = bands->first;
+    out.band2 = bands->second;
     // A degenerate pair (same band twice, or a malformed code) is reported as
     // invalid, not half-resolved: every consumer gates on valid().
     return out;

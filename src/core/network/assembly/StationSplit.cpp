@@ -546,7 +546,7 @@ void networkSplitStation(const GnssConfig& config_, NetStation& st, const Networ
             const char cons = letterOfSat(sat);
             auto pit = pin_by_sys.find(cons);
             if (pit == pin_by_sys.end())
-                pit = pin_by_sys.emplace(cons, networkPinBandsFor(cons)).first;
+                pit = pin_by_sys.emplace(cons, networkPinBandsFor(cons, &config_)).first;
             // A constellation with no resolvable pin pair is counted (eb_rows_no_pin),
             // not treated as all-extra-band or as all-primary.
             if (!pit->second.valid()) { if (!phase) ++n_nopin; continue; }   // the code report's count
