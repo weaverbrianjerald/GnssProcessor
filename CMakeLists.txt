@@ -916,6 +916,7 @@ add_executable(gnss_tests
     tests/test_network_iono_same_epoch.cpp
     tests/test_network_iono_row_error.cpp
     tests/test_iono_row_error_wiring.cpp
+    tests/test_iono_row_error_repairs.cpp
     tests/test_kf_pseudo_update_repeat.cpp
     tests/test_fix_and_hold.cpp
     tests/test_signal_math.cpp

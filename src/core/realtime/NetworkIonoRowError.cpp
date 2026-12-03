@@ -66,22 +66,57 @@ void IonoCorrelationTime::add(double t, const std::vector<IonoSiteResidual>& res
     tau_ = -kIonoTauLagSeconds / std::log(rho);
 }
 
+void IonoRowPasses::restartFrame_(const std::string& frame) {
+    ++counters_.frame_restarts;
+    counters_.ends_reference += static_cast<long>(passes_.size());
+    passes_.clear();
+    frame_ = frame;
+}
+
 std::vector<IonoRowErrorStep> IonoRowPasses::step(double t, const std::string& reference,
                                                   const std::vector<IonoRowSigma>& rows, std::optional<double> tau) {
     IonoRowErrorCounters& n = counters_;
     ++(tau ? n.epochs_with_tau : n.epochs_without_tau);
+    std::map<std::string, const IonoRowSigma*> row_of;
+    for (const auto& r : rows) row_of[r.sat] = &r;
+    if (frame_.empty()) frame_ = reference;
 
-    // A change of the plane reference ends every open pass of the constellation.
-    const bool ref_change = !reference_.empty() && reference != reference_;
-    if (ref_change) {
-        n.ends_reference += static_cast<long>(passes_.size());
-        passes_.clear();
+    // Passes open before this epoch: every one may restart at a reference event, with that cause.
+    std::set<std::string> had_pass;
+    for (const auto& [sat, p] : passes_) had_pass.insert(sat);
+    const std::size_t open_before = passes_.size();
+
+    // A change of the plane reference: the frame is kept when the new reference has an open pass (each satellite
+    // carries its pass when its site set equals its own last one and the reference's), or is the frame itself;
+    // otherwise every pass restarts with the new reference as the frame.
+    if (!reference_.empty() && reference != reference_) {
+        ++n.reference_changes;
+        const auto rp = passes_.find(reference);
+        if (reference == frame_) {
+            n.carried += static_cast<long>(passes_.size());
+        } else if (rp == passes_.end()) {
+            restartFrame_(reference);
+        } else {
+            const std::string ref_sites = rp->second.sites;
+            for (auto it = passes_.begin(); it != passes_.end();) {
+                const auto r = row_of.find(it->first);
+                const bool carries = it->first == reference ||
+                                     (r != row_of.end() && !ref_sites.empty() && r->second->sites == it->second.sites &&
+                                      it->second.sites == ref_sites);
+                if (carries || r == row_of.end()) {   // an absent satellite ends below, as left
+                    if (carries) ++n.carried;
+                    ++it;
+                    continue;
+                }
+                ++n.ends_sites;
+                ++n.ends_reference;
+                it = passes_.erase(it);
+            }
+        }
     }
     // A satellite without a row this epoch ends its pass; a pass continues only from the previous epoch.
-    std::set<std::string> present;
-    for (const auto& r : rows) present.insert(r.sat);
     for (auto it = passes_.begin(); it != passes_.end();) {
-        const bool continues = present.count(it->first) && last_t_ &&
+        const bool continues = row_of.count(it->first) && last_t_ &&
                                std::abs(it->second.last_t - *last_t_) <= kIonoTauTimeTolerance;
         if (continues) {
             ++it;
@@ -90,24 +125,33 @@ std::vector<IonoRowErrorStep> IonoRowPasses::step(double t, const std::string& r
         ++n.ends_left;
         it = passes_.erase(it);
     }
+    // The plane reference in the rows without a state, and not the frame: its zero correction cannot be expressed in
+    // the frame, so every pass restarts with it as the frame.
+    if (row_of.count(reference) && reference != frame_ && !passes_.count(reference) && open_before > 0)
+        restartFrame_(reference);
+    else if (row_of.count(reference) && reference != frame_ && !passes_.count(reference))
+        frame_ = reference;   // nothing open: the reference simply becomes the frame
 
     std::vector<IonoRowErrorStep> out;
     out.reserve(rows.size());
     for (const auto& r : rows) {
+        if (r.sat == frame_) continue;   // zero error by construction: no state, no step
         IonoRowErrorStep st;
         st.sat = r.sat;
         const double s2 = r.sigma_m * r.sigma_m;
         auto it = passes_.find(r.sat);
         if (it == passes_.end()) {
-            st.start = ref_change && seen_.count(r.sat) ? IonoPassStart::ReferenceChange
-                     : seen_.count(r.sat)                ? IonoPassStart::Return
-                                                          : IonoPassStart::First;
+            st.start = had_pass.count(r.sat) ? IonoPassStart::ReferenceChange
+                     : seen_.count(r.sat)    ? IonoPassStart::Return
+                                             : IonoPassStart::First;
             ++(st.start == IonoPassStart::ReferenceChange ? n.starts_reference
                : st.start == IonoPassStart::Return       ? n.starts_return
                                                           : n.starts_first);
             Pass p;
             p.last_t = t;
             p.sum_s2 = s2;
+            p.n_s2 = 1;
+            p.sites = r.sites;
             passes_[r.sat] = p;
             seen_[r.sat] = true;
             st.birth_var_m2 = s2;
@@ -120,10 +164,14 @@ std::vector<IonoRowErrorStep> IonoRowPasses::step(double t, const std::string& r
         Pass& p = it->second;
         const double dt = t - p.last_t;
         p.last_t = t;
-        p.sum_s2 += s2;
+        if (r.sigma_m > 0.0) {   // the plane reference (zero correction) adds no sigma and keeps its sites
+            p.sum_s2 += s2;
+            ++p.n_s2;
+            p.sites = r.sites;
+        }
         ++p.k;
         st.k = p.k;
-        st.sbar_m = std::sqrt(p.sum_s2 / static_cast<double>(p.k + 1));
+        st.sbar_m = std::sqrt(p.sum_s2 / static_cast<double>(p.n_s2));
         if (tau) {
             const auto [phi, q] = ionoRowErrorTransition(dt, *tau, st.sbar_m);
             st.propagate = true;
@@ -155,6 +203,17 @@ std::map<char, IonoRowErrorCounters> IonoRowErrorModel::counters() const {
     return out;
 }
 
+void IonoRowErrorModel::prime(double t, char constellation, const std::vector<IonoSiteResidual>& residuals) {
+    Constellation& c = cons_[constellation];
+    c.tau.add(t, residuals);
+    c.passes.countPrimed();
+}
+
+std::string IonoRowErrorModel::frame(char constellation) const {
+    const auto it = cons_.find(constellation);
+    return it == cons_.end() ? std::string() : it->second.passes.frame();
+}
+
 std::optional<double> IonoRowErrorModel::tau(char constellation) const {
     const auto it = cons_.find(constellation);
     if (it == cons_.end()) return std::nullopt;
@@ -166,12 +225,15 @@ std::string IonoRowErrorModel::runEndLine() const {
     for (const auto& [sys, n] : counters()) {
         const auto tau = this->tau(sys);
         text += fmt::format(
-            "{}{}: passes started {} (first {}, return {}, reference change {}), ended {} (left {}, reference change "
-            "{}); rows applied {}, withheld before a correlation time {}; epochs with a correlation time {}, without "
-            "{}; last correlation time {}",
-            text.empty() ? "" : "; ", sys, n.starts_first + n.starts_return + n.starts_reference, n.starts_first,
-            n.starts_return, n.starts_reference, n.ends_left + n.ends_reference, n.ends_left, n.ends_reference,
-            n.rows_applied, n.rows_without_tau, n.epochs_with_tau, n.epochs_without_tau,
+            "{}{}: correlation time primed from {} network-file epochs before the start; passes started {} (first {}, "
+            "return {}, at a reference event {}), ended {} (left {}, at a reference event {}, of which site sets "
+            "differed {}); plane reference changes {}, passes carried across them {}, restarts with a new frame {}; "
+            "rows applied {}, withheld before a correlation time {}; epochs with a correlation time {}, without {}; "
+            "last correlation time {}",
+            text.empty() ? "" : "; ", sys, n.primed_epochs, n.starts_first + n.starts_return + n.starts_reference,
+            n.starts_first, n.starts_return, n.starts_reference, n.ends_left + n.ends_reference, n.ends_left,
+            n.ends_reference, n.ends_sites, n.reference_changes, n.carried, n.frame_restarts, n.rows_applied,
+            n.rows_without_tau, n.epochs_with_tau, n.epochs_without_tau,
             tau ? fmt::format("{:.1f} min", *tau / 60.0) : std::string("none"));
     }
     return text.empty() ? "no plane rows" : text;

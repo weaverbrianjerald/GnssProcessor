@@ -153,6 +153,7 @@ struct IonoFileCorrection {
     int n_sites{ 0 };             ///< Sites in the satellite's plane (the pair's pool size for the pair).
     bool inside{ false };         ///< The user is inside the hull of the plane's sites (true for the pair).
     std::string reference;        ///< The plane reference r (the correction is y_s - y_r; empty for the pair).
+    std::string sites;            ///< The plane's sites, sorted and joined by commas (empty for the pair).
 };
 
 /// East and north offsets (km) of each receiver from the user's a priori position.
@@ -323,6 +324,18 @@ public:
     /// Counters by constellation letter.
     const std::map<char, IonoFileCounters>& counters() const { return counters_; }
 
+    /**
+     * @brief error_state: prime the error model's correlation time once, at the run's first epoch, from the network
+     *        file's own residuals over [start - kIonoTauWindowSeconds, start): at each file epoch, every satellite with
+     *        a link at a listed receiver (its elevation the mean over those receivers) goes through the plane form,
+     *        with pools of its own (the run's held reference starts at the first epoch).  A no-op without the error
+     *        state and after the first call; a file holding less than the window primes what it holds (counted).
+     * @param file  The network file.
+     * @param start  Continuous GPS seconds of the run's first epoch.
+     * @param offsets  Receivers' east and north offsets from the user.
+     */
+    void primeRowError(const NetworkIonoFile& file, double start, const IonoFileOffsets& offsets);
+
     /// error_state: the error model (its correlation time per constellation and its counters).
     const IonoRowErrorModel& rowError() const { return row_error_; }
 
@@ -370,6 +383,7 @@ private:
     IonoRowErrorModel row_error_;                                      ///< error_state: the model (run state).
     std::map<char, std::vector<IonoSiteResidual>> epoch_residuals_;   ///< error_state: this epoch's site residuals.
     double epoch_t_{ 0.0 };                                            ///< error_state: this epoch's GPS seconds.
+    bool primed_{ false };                                             ///< error_state: the correlation time is primed.
 };
 
 }  // namespace GnssProcessor

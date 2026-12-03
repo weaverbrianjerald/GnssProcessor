@@ -72,9 +72,13 @@ inline constexpr std::size_t kIonoPairPoolEpochs = 10;
 /// ...and at least this many values (six to eight satellites of one epoch are too few, card IOS section 6.5).
 inline constexpr std::size_t kIonoPairPoolMin = 20;
 
-/// The run state of the same-epoch form: the pair's pool per constellation, (GPS seconds, aligned d) per epoch.
+/// The run state of the same-epoch form: the pair's pool per constellation, (GPS seconds, aligned d) per epoch, and
+/// the plane reference held under the error state.
 struct IonoSameEpochPools {
     std::map<char, std::deque<std::pair<double, std::vector<double>>>> pair;   ///< Constellation -> recent epochs.
+    /// error_state: constellation -> the plane reference, held while it is offered and usable at kIonoMinSites
+    /// sites or more (card IOG).
+    std::map<char, std::string> plane_ref;
 };
 
 /**

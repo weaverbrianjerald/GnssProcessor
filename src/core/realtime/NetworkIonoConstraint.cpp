@@ -494,15 +494,17 @@ void NetworkIonoConstraint::stepRowError_(const std::vector<IonoFileCorrection>&
         IonoFileRows* r = nullptr;
         for (auto& x : rows)
             if (x.constellation == cons) r = &x;
-        // The satellites whose corrections enter the rows: each row satellite and the row reference; the plane
-        // reference's correction is zero by construction and carries no error state.
+        // The satellites whose corrections enter the rows: each row satellite and the row reference (the plane
+        // reference with sigma 0, its correction zero by construction); the model leaves out its frame satellite.
         std::vector<IonoRowSigma> with_error;
         if (r) {
             std::vector<std::string> members = r->sats;
             members.push_back(r->reference);
             for (const auto& s : members) {
                 const auto it = by_sat.find(s);
-                if (s != ref && it != by_sat.end() && it->second->valid) with_error.push_back({ s, it->second->sigma_m });
+                if (it == by_sat.end() || !it->second->valid) continue;
+                if (s == ref) with_error.push_back({ s, 0.0, std::string() });
+                else with_error.push_back({ s, it->second->sigma_m, it->second->sites });
             }
         }
         const std::vector<IonoRowErrorStep> steps =
@@ -593,6 +595,35 @@ std::string NetworkIonoConstraint::anchorPivot_(char cons, const std::vector<Ion
     }
     anchor_last_[cons] = p;
     return p;
+}
+
+void NetworkIonoConstraint::primeRowError(const NetworkIonoFile& file, double start, const IonoFileOffsets& offsets) {
+    if (!settings_.error_state || primed_) return;
+    primed_ = true;
+    IonoSameEpochPools pools;   // its own: the run's held reference starts at the first epoch
+    for (const auto& [t, links] : file.epochsBetween(start - kIonoTauWindowSeconds, start)) {
+        std::map<std::string, std::pair<double, int>> elev;   // satellite -> (sum, count) over the listed receivers
+        for (const auto& station : settings_.stations) {
+            const auto it = links->find(station);
+            if (it == links->end()) continue;
+            for (const auto& [sat, l] : it->second) {
+                elev[sat].first += l.elevation_deg;
+                ++elev[sat].second;
+            }
+        }
+        std::vector<IonoFileUserSat> sats;
+        for (const auto& [sat, e] : elev)
+            if (!sat.empty()) sats.push_back({ sat, e.first / static_cast<double>(e.second) });
+        std::map<char, std::vector<std::size_t>> by_cons;
+        for (std::size_t i = 0; i < sats.size(); ++i) by_cons[sats[i].sat[0]].push_back(i);
+        std::vector<IonoFileCorrection> out(sats.size());
+        for (std::size_t i = 0; i < sats.size(); ++i) out[i].sat = sats[i].sat;
+        for (const auto& [cons, idx] : by_cons) {
+            std::vector<IonoSiteResidual> res;
+            ionoSameEpochCorrections(settings_, *links, idx, sats, offsets, t, pools, out, &res);
+            row_error_.prime(t, cons, res);
+        }
+    }
 }
 
 IonoFileRowSystem ionoFileRowSystem(const std::vector<IonoFileRows>& rows, const std::map<std::string, double>& value,

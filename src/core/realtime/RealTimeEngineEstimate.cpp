@@ -339,6 +339,7 @@ void RealTimeEngine::applyNetworkIonoFile_(RtEpochContext& ctx) {
 
     const double gps_seconds = TimeUtils::continuousGpsSeconds(current_time);
     const NetworkIonoEpoch* links = iono_file_->epochAt(gps_seconds);
+    iono_file_constraint_.primeRowError(*iono_file_, gps_seconds, iono_file_offsets_);   // error_state, once
     const std::vector<IonoFileCorrection> corr =
         iono_file_constraint_.corrections(links, sats, iono_file_offsets_, gps_seconds);
     const IonoFileDecision dec = iono_file_constraint_.decide(corr, state, elevation);
