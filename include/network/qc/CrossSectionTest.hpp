@@ -114,6 +114,18 @@ CrossSectionTail crossSectionTailPooled(CrossSectionPool& pool, const std::vecto
 // The degrees of freedom are those of the pool, used as they are: from 2 others in one epoch (nu 1, a critical value
 // of 636 at alpha 1e-3) to nu 60 after 10 epochs of 7 others. The unit case CrossSectionSmall proves the false-alarm
 // rate at or under the level for 3 to 8 values and for every pool fill.
+//
+// Known, unequal variances (relative weights w_j^2 per value, the epoch's @c w2): the weighted least-squares analogue,
+// exact under independent Gaussian values with those relative variances and one common scale,
+//
+//   centre = sum(x_j / w_j^2) / sum(1 / w_j^2) over this epoch's others,
+//   s^2 = the pooled sum of (x_j - centre_e)^2 / w_j^2 over the pool's epochs (the tested id left out), over nu,
+//   T = (x_id - centre) / (s sqrt(w_id^2 + 1 / sum(1 / w_j^2))) ~ t(nu).
+//
+// A value whose variance is far above the others' (a state not yet converged) is then judged against its own spread
+// and not refused for it (null simulation, one 0.8 m value among 2.5 cm values, alpha 1e-3: equal weights refuse it
+// 2.6e-2 to 0.91 of the time, the weighted form 0.92e-3 to 1.1e-3). Correlation between the values (for instance
+// through a common reference) is not in the form. An empty @c w2 is the equal-weight form, bit for bit.
 // ---------------------------------------------------------------------------------------------------------------
 
 /// Values (the tested one included) the small cross-section needs in this epoch: the tested value and two others,
@@ -125,6 +137,7 @@ inline constexpr std::size_t kCrossSectionSmallMin = 3;
 struct CrossSectionSmallEpoch {
     std::vector<std::string> ids;   ///< The identities, one per value.
     std::vector<double>      x;     ///< The values (non-finite ones are skipped).
+    std::vector<double>      w2;    ///< Relative variances, one per value (> 0); empty: equal weights.
 };
 
 /// The recent epochs of one small cross-section test, for its pooled scale (run state; plain values).
@@ -137,7 +150,7 @@ struct CrossSectionSmallTest {
     bool        formed{false};   ///< The tested value is present with at least min_values - 1 others and nu > 0.
     std::size_t n{0};            ///< Values in this epoch (the tested one included).
     double      nu{0.0};         ///< The pooled degrees of freedom of the scale.
-    double      scale{0.0};      ///< s, the pooled standard deviation of the others [the values' unit].
+    double      scale{0.0};      ///< s: the others' pooled standard deviation [the values' unit], or with w2 the factor on sqrt(w2).
     double      t{0.0};          ///< T, the studentized difference of the tested value from the others' mean.
     double      crit{0.0};       ///< twoSidedQuantile(alpha, nu).
     bool        refused{false};  ///< |T| > crit.

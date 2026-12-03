@@ -100,6 +100,68 @@ CrossSectionTail crossSectionTailPooled(CrossSectionPool& pool, const std::vecto
     return crossSectionTail(all, p2_fit, alpha);
 }
 
+namespace {
+
+/// The weighted small cross-section (relative variances w2 in every epoch that has them; an epoch without them counts
+/// each value with weight 1).
+CrossSectionSmallTest crossSectionSmallTestWeighted(const CrossSectionSmallPool& pool, const std::string& id,
+                                                    double alpha, std::size_t min_values) {
+    CrossSectionSmallTest r;
+    struct Others { std::vector<double> x, w2; };
+    const auto others = [&id](const CrossSectionSmallEpoch& e) {
+        Others o;
+        for (std::size_t i = 0; i < e.x.size(); ++i) {
+            const double w2 = e.w2.empty() ? 1.0 : e.w2[i];
+            if (e.ids[i] != id && std::isfinite(e.x[i]) && std::isfinite(w2) && w2 > 0.0) {
+                o.x.push_back(e.x[i]);
+                o.w2.push_back(w2);
+            }
+        }
+        return o;
+    };
+    // The weighted centre of some values and the sum of their weights.
+    const auto centre = [](const Others& o, double& sum_w) {
+        double c = 0.0;
+        sum_w = 0.0;
+        for (std::size_t j = 0; j < o.x.size(); ++j) {
+            c += o.x[j] / o.w2[j];
+            sum_w += 1.0 / o.w2[j];
+        }
+        return c / sum_w;
+    };
+    const CrossSectionSmallEpoch& now = pool.epochs.back();
+    double x_id = kNaN, w2_id = kNaN;
+    for (std::size_t i = 0; i < now.x.size(); ++i)
+        if (now.ids[i] == id && std::isfinite(now.x[i])) {
+            x_id = now.x[i];
+            w2_id = now.w2.empty() ? 1.0 : now.w2[i];
+        }
+    const Others o_now = others(now);
+    r.n = o_now.x.size() + (std::isfinite(x_id) ? 1 : 0);
+    if (!std::isfinite(x_id) || !(w2_id > 0.0) || r.n < std::max<std::size_t>(min_values, 3)) return r;
+    double ss = 0.0, dof = 0.0;
+    for (const auto& e : pool.epochs) {
+        const Others o = others(e);
+        if (o.x.size() < 2) continue;
+        double sum_w = 0.0;
+        const double c = centre(o, sum_w);
+        for (std::size_t j = 0; j < o.x.size(); ++j) ss += (o.x[j] - c) * (o.x[j] - c) / o.w2[j];
+        dof += static_cast<double>(o.x.size() - 1);
+    }
+    if (dof <= 0.0 || ss <= 0.0) return r;
+    double sum_w_now = 0.0;
+    const double c_now = centre(o_now, sum_w_now);
+    r.formed = true;
+    r.nu = dof;
+    r.scale = std::sqrt(ss / dof);
+    r.t = (x_id - c_now) / (r.scale * std::sqrt(w2_id + 1.0 / sum_w_now));
+    r.crit = StudentT::twoSidedQuantile(alpha, r.nu);
+    r.refused = std::abs(r.t) > r.crit;
+    return r;
+}
+
+}  // namespace
+
 void crossSectionSmallPush(CrossSectionSmallPool& pool, CrossSectionSmallEpoch epoch, std::size_t epochs) {
     pool.epochs.push_back(std::move(epoch));
     while (pool.epochs.size() > std::max<std::size_t>(1, epochs)) pool.epochs.pop_front();
@@ -116,6 +178,7 @@ CrossSectionSmallTest crossSectionSmallTest(const CrossSectionSmallPool& pool, c
             if (e.ids[i] != id && std::isfinite(e.x[i])) o.push_back(e.x[i]);
         return o;
     };
+    if (!pool.epochs.back().w2.empty()) return crossSectionSmallTestWeighted(pool, id, alpha, min_values);
     const CrossSectionSmallEpoch& now = pool.epochs.back();
     double x_id = kNaN;
     for (std::size_t i = 0; i < now.x.size(); ++i)

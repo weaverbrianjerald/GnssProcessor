@@ -532,6 +532,9 @@ std::string NetworkIonoConstraint::anchorPivot_(char cons, const std::vector<Ion
         has_pivot = has_pivot || (!p.empty() && c.sat == p);
         u.ids.push_back(c.sat);
         u.x.push_back(c.value_m - st->second.x_m);
+        // Its variance: the correction's plus the slant state's as the row uses it (in the frozen pivot's frame;
+        // zero for the pivot). The correlation of the states through the common pivot is not in the test.
+        u.w2.push_back(c.sigma_m * c.sigma_m + st->second.var_m2);
     }
     CrossSectionSmallPool& pool = anchor_pool_[cons];
     crossSectionSmallPush(pool, u);
@@ -570,7 +573,7 @@ std::string NetworkIonoConstraint::anchorPivot_(char cons, const std::vector<Ion
         ++cnt.anchor_missing;
         return {};
     }
-    // The pivot against the others' mean, the scale pooled over the last epochs without the pivot (small cross-section).
+    // The pivot against the others' weighted mean, the scale pooled over the last epochs without the pivot.
     const CrossSectionSmallTest test = crossSectionSmallTest(pool, p, kIonoFileAnchorAlpha);
     if (!test.formed) {
         ++cnt.anchor_few;
