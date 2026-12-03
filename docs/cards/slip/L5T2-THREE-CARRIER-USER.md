@@ -163,3 +163,41 @@ needs a product and an arm where the user's L5 phase is modelled; the network wo
     cannot see;
   - float satellites (a user without integer fixing);
   - the field reading on a product where the user takes L5 phase.
+
+## 2026-12-02 (night): the field reading on held L5 phase biases
+
+**Runs.** The managing session's order of 19:05: products `D:/GnssProcessorSupport/runs_gps/_rap_gl5ka_n146_6` (the
+network worker's day-146 cascade, third-band held share 63 to 78 % by hour), WTZZ00DEU (5X) and BAKE00CAN (5Q), key 0
+and key 4, from 03:00:15 (`network.start_offset_hours` 3.004167) for 2 h, `band5_unsettled_response` as in the base arm,
+engine `gnss_processor_l5t2a.exe` (no build). Arms `D:/GnssProcessorSupport/runs_gps/_rap_tc5k{0,4}_146_{wtzz,bake}`
+(base `_rap_l5t_n146`, each pair differing only in `estimation.cycle_slip.three_carrier_m`); every run exit 0; grader
+`D:/GnssProcessorSupport/gates/l5_three/run2/fk_grade.py`, output `fk_grade.txt`. The engine reads the wire: the same
+record kinds and keys as `_rap_gl5r_n146_2`, and 17,287 of its 29,967 L5 phase-bias rows carry an integer.
+
+| receiver | three-band satellite-epochs | tests (own variance, cross-section) | not tested | flags (trips) | largest abs z | first hold | time to 10 cm | hold share | 3D median by hour |
+|---|---|---|---|---|---|---|---|---|---|
+| WTZZ00DEU (5X) | 1,178 | 0 (0, 0) | 1,158 | 0 | none | none | 96.5 min | 0 % | 0.150 0.089 m |
+| BAKE00CAN (5Q) | 1,515 | 791 (751, 40) | 700 | 0 | 5.8 (G06) | 103.5 min | 40.5 min | 13.8 % | 0.186 0.023 m |
+
+Times from the first epoch; time to 10 cm is the first epoch from which the 3D error stays at or below 0.10 m; hold
+share is the share of epochs with a held integer. The first hold, time to 10 cm, hold share and position are those of
+both keys: key 4 differs from key 0 in no output (`closed_loop_trace.csv`, `closed_loop_sat_trace.csv` and
+`consumer_replay_hourly.csv` byte-identical at both receivers), so the held integers are the same and none differs.
+No `tc_` event on any satellite, so the trips by satellite are none.
+
+**Why the outputs are identical, from the counters.**
+- No trip at either receiver: no flag, so no hold, no step and no reset.
+- WTZZ00DEU was never tested. The cold test needs the receiver's own cross-section fit, which forms only with at least
+  `kCrossSectionMin` = 8 three-band steps in one epoch (`network/qc/CrossSectionTest.hpp`); WTZZ00DEU modelled 4 to 6
+  three-band satellites per epoch. The warm test needs 4 earlier tested values of the satellite's own, which only
+  tests produce, so the warm path never starts either.
+- BAKE00CAN reached 8 or 9 three-band satellites in 23 epochs; those gave 40 cold tests, and the arcs that passed them
+  then gave 751 warm tests. The largest standardized change was 5.8 (G06), below the Student t(4) point at
+  alpha 1e-3 (8.61).
+
+**Reading.** On real L5 phase from a held network, the test raised no false flag at a 5Q receiver in 791 tests over
+2 h. At a GPS-only 5X receiver with up to 6 three-band satellites it does nothing at all: the user's start-up rule,
+taken from the network's form, needs a single-receiver cross-section of 8 that a GPS-only user rarely has. That is a
+defect of the user form (a test that never starts), recorded here; a user start that does not wait on the
+cross-section (for example the cold Student t on the receiver's own pool from fewer values, or the own variance seeded
+from an elevation-dependent prior) is a code change for a later round, not built.
