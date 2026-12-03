@@ -11,19 +11,17 @@
   ionosphere repeated with the same-epoch sigma of card IOS; the design and the build of a time-correlated phase state
   at the user (a Gauss-Markov term per line of sight, the network's phase-colour state reused), with its truth-bed arms;
   the height of the CODE-product PPP witness.
-- **dates:** 2026-12-02 (pre-registration; the cascade replay, section 1; the design, section 2).
+- **dates:** 2026-12-02 (pre-registration; the cascade replay, section 1; the design, section 2; the restart scope and its reruns, section 3; the phase-colour state and its truth-bed arms, section 4; smaller items, section 5).
 - **knobs / posture:** none armed; every key default off.
 - **code:** branch `user/gps-l5-2026-12-02` (card GL5U's), with card IOS's `bde47f9` merged (`a10e9a2`) and
-  integration's `9460044` merged (`d9fd640`).
-- **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_{ck_*_s2,ck6_*}`; tools in `runs_gps/_user/dfg/`.
+  integration's `9460044` merged (`d9fd640`); keys `third_signal_restart_scope` (`22da94f`) and `phase_colour_state`
+  (`233a08c`), test fixes `43700c3`; engine `gnss_processor_gl5u1202l.exe`.
+- **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_{ck_*_s2,ck6_*,ck6r_*,kr_*,tbp_*,tbpi_*,tbpw_*}`; tools in
+  `runs_gps/_user/dfg/` (`grade_ck.py`, `grade_tbi.py`, `calib.py`, `g2_integrity.py`).
 - **source:** the managing session (`local_b007c645`), order of 2026-12-02 14:44 after card GL5U's three readings
   (a known ionosphere, an honest covariance, the network ionosphere at WTZZ).
 
-**Outcome.** Open. On the network's L5 cascade products the three-carrier user holds 2.6 % of the time against dual's
-54 %: the wire's three phase biases are consistent after the first hour, but each L5 settle or counter step on the AR
-reference satellite releases the holds of every satellite and refloats its L1/L2. Candidate (a) of card GL5U (the
-pivot's column kept, only that signal refloated) is the fix it points to. A time-correlated phase state is designed
-(section 2) and not yet built.
+**Outcome.** Open. The network's L5 restarts had cost the three-carrier user its holds through the release rules and the pivot; with `third_signal_restart_scope` it holds every L1/L2 link the dual user holds, on the same integers, at dual's hold share, with extra-wide lanes held half an hour each. A Gauss-Markov phase state at the user brings the odds close to honest on the truth bed but does not bring the first fix forward at the inherited level; with the ionosphere known it shortens the time to 10 cm (SZZ 58 to 28 min).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -122,3 +120,141 @@ known to 5 cm. Reported in the form of card GL5U's known-ionosphere table: first
 cm, and the calibration of the odds. If the odds become honest, the first fix should move toward the time the right set
 is found; if not, the next coloured term is the code multipath (2 cm on L1 and 3 cm on L2 at zenith, tau 300 s), which
 the same form can carry on the code rows.
+
+## 3. 2026-12-02: the third-signal restart scope, and the rerun on the cascade products
+
+Order of the managing session of 14:50. Key `estimation.ambiguity_resolution.third_signal_restart_scope` (commit
+`22da94f`, default off, one ledger row, UNVALIDATED):
+- The release rules. A third signal's key that begins or ends while the satellite's primary keys carry on (its first
+  entry when its bias settles, a counter step, loss of lock on it alone, its phase leaving the update) requests no
+  partner refloat and does not forget the satellite's held pairs (a `THIRDRESTART` line, a counter). A primary key that
+  restarts still refloats every signal, the third included. This agrees with card L5T2's rule (loss of lock on L1 or
+  L2 resets L5 with the pair; on L5 alone, L5).
+- The pivot. A disturbance confined to the pivot's third-signal columns (per-band basis) keeps the pivot: the column is
+  re-zeroed in place and that signal's single differences of the other satellites are refloated (initial ambiguity
+  variance, value kept, a discontinuity recorded), with no handover (`PivotManager::thirdSignalRestartOnPivot_`).
+- Unit suites `ThirdSignalRestartScope` (first entry of L5 on a non-pivot, loss of lock on L5 alone, loss of lock on
+  L1 with L5 carried) and `ThirdSignalRestartPivot` (first entry on the pivot, a counter step on the pivot, the key
+  off, an L1 restart on the pivot); a run-end line.
+
+The wire, from the network worker (card GL5): the family-wide L5Q counter steps of `_rap_gl5k1_s_6` are the L5 band's
+chain events. Bursts of cut releases (137 cascade links at minute 126, 195 at 248.5, 148 at 317, 171 at 353, 88 at 192)
+drop the settled flags and step the counters, which re-settle minutes later; minute 129 also carries 10 re-references
+of the L5Q family. The network's `network.ring_fix.cascade_rehost_keep` keeps a held third-band integer when the chain
+re-hosts onto a held cascade link; its products `_rap_gl5kr_s_6` (engine `gnss_processor_gl5f.exe`) have 194 cut
+releases against 3,275, with one wave of L5 counter steps left (222 to 227.5 min, a chain re-attachment of G06).
+
+Engine `gnss_processor_gl5u1202l.exe` (sha256[:16] 08c4e98caf5214d8, both keys of this card; the state of section 4
+off in these arms). Grades without truth (the network's datum): (a) the L1/L2 integers held in common with the dual
+reference (`g2_integrity.py --one`, now reading the rotated resolver log too); (b) position and holds; (c) the
+extra-wide-lane holds and their misfit while held (float extra-wide lane from the trace's single differences against
+the held integer; one cycle is 5.86 m); (d) the partner refloats with and without a primary-signal event
+(`grade_ck.py`).
+
+| products | run | hours 1 to 6 (cm) | first hold min | to 10 cm min | hold share | fixes | (a) common, differing | (d) partner refloats; third-only restarts |
+|---|---|---|---|---|---|---|---|---|
+| `gl5k1_s_6` | `_rap_ck6_d` dual | 120.8 16.8 5.5 3.3 2.8 2.0 | 165.5 | 147.5 | 54.0 % | 370 | (reference) | |
+| | `_rap_ck6_t` triple, scope off | 101.0 29.5 7.7 10.3 24.4 23.3 | 194.0 | 149.5 | 2.6 % | 19 | 108, 0 | 98 (all without a primary event); 0 |
+| | `_rap_ck6r_t` triple, scope on | 101.0 13.7 5.4 3.5 2.9 2.0 | 163.5 | 148.0 | 54.6 % | 364 | 4,196, 0 | 0; 173 |
+| | `_rap_ck6r_e` + extra-wide lane, scope on | 101.0 14.3 5.2 3.5 3.1 1.9 | 162.5 | 148.0 | 54.9 % | 367 | 4,196, 0 | 0; 173 |
+| `gl5kr_s_6` | `_rap_kr_d` dual | 120.8 16.7 5.5 3.3 2.9 2.0 | 165.5 | 147.5 | 54.0 % | 370 | (reference) | |
+| | `_rap_kr_t0` triple, scope off | 100.9 26.0 5.6 4.3 12.8 6.9 | 166.0 | 149.5 | 23.2 % | 164 | 1,554, 0 | 45 (all without); 0 |
+| | `_rap_kr_t` triple, scope on | 101.0 14.9 5.6 3.5 2.9 1.9 | 160.5 | 148.0 | 55.4 % | 370 | 4,196, 0 | 0; 80 |
+| | `_rap_kr_e` + extra-wide lane, scope on | 101.0 15.2 5.3 3.5 3.0 1.9 | 160.5 | 147.5 | 55.4 % | 370 | 4,196, 0 | 0; 80 |
+
+(a) With the scope on, the three-carrier user holds every L1/L2 link-epoch the dual reference holds (4,196) plus 62 to
+92 more, none on a differing integer. (b) Position and hold share are not below dual in any hour; hour 2 is better (13.7
+to 15.2 against 16.7 cm), the first hold 2 to 5 minutes sooner. (c) Extra-wide-lane holds: `ck6r_e` 46 (median 17.2
+min held, longest 50.5, 942 minutes in all, 42 releases as absent, largest misfit while held 0.047 cycle); `kr_e` 36
+(median 27.8 min, longest 61.5, 1,028 minutes, 32 released as absent, largest misfit 0.000 cycle); none off by half a
+cycle. The releases are reference changes (the re-keying owed from card GL5U). (d) No partner refloat in a scoped run;
+the pivot was kept 5 times on `gl5k1` (32 single differences refloated) and never needed on `gl5kr`. No L5 integer is
+held under `third_signal_float` (L5 is held only through the extra-wide lane), so the L5 post-fit residual while held is
+the extra-wide-lane misfit above; the trace leaves the per-satellite residual blank under BSSD (every row is a single
+difference).
+
+The network's re-host keep alone (`kr_t0`) halves the restarts (45 partner refloats against 98) but leaves the user at
+23 % hold share; the user's scope alone (`ck6r_t`) restores dual on the old products. Both together reach dual with the
+extra-wide lanes held about half an hour each.
+
+## 4. 2026-12-02: the user's time-correlated phase state, and its truth-bed arms
+
+GO of the managing session (14:54) with four conditions: no gap constant (the state is pruned with its satellite and
+re-born from its stationary prior); the elevation in Q is the current epoch's; the predict applies F to the state as
+well as to the covariance; the configured values are a truth-bed instrument only. Key `estimation.phase_colour_state`
+(commit `233a08c`, default off, one ledger row, UNVALIDATED, built with section 3's key in the same engine):
+- The user's flag `GnssConfig::userPhaseColourState`, set in the single-receiver filter and on the closed-loop
+  consumer derived from a network configuration (`deriveClosedLoopConsumerConfig`), never on the producer. The family's
+  birth gate, the measurement model's birth and the observation term read it besides `network.phase_colour_state`.
+- The Gauss-Markov propagation in `StateManager`, under the flag only: F = exp(−dt / tau) on the state and the
+  covariance; Q = sigma(e)² (1 − exp(−2 dt / tau)) at the elevation recorded this epoch; birth and re-birth at sigma(e)².
+- Limitation found by the unit cases: the single-receiver loader does not read the `network` section, so a
+  single-receiver user takes the defaults (5 mm, 300 s, 20 degrees); a network-mode consumer reads them (the truth-bed
+  runs' run-end line: sigma_zen 0.0049 m, tau 300 s, 23 states born, 14 pruned at SZZ). Keys of the user's own come with
+  the same-run fit (section 2, second step).
+- Unit suites `UserPhaseColour` (the predict decays the estimate by exp(−k dt / tau) and returns the variance to
+  sigma(e)² from above and below; the stationary variance follows the epoch's elevation; the law and its floor; key off:
+  identity and no noise) and `UserPhaseColourNetwork` (the producer never arms it, its derived consumer does).
+
+Arms on the truth bed with the fixture's colour (4.9 mm at zenith, 300 s, floor 20 degrees): `_rap_tbp_*` (6 h, against
+`_rap_tbl_*`), `_rap_tbpi_*` (with the ionosphere known to 5 cm, 2 h, against `_rap_tbi05_*`) and `_rap_tbpw_*` (the
+state with the fixture's 0.5 mm white phase noise in place of the user's 3 mm). Every held integer is right in every
+arm. s1/n is the searched set's squared norm per pair on searches whose best set is right, before the first fix
+(1 when the stated covariance is honest).
+
+| receiver | arm | first fix min (satellites) | best set right for 10 min from | to 10 cm min | log-odds < 5: right / wrong | s1/n |
+|---|---|---|---|---|---|---|
+| SZZ | today (`tbl`) | 69.5 (5) | 38.5 | 61.5 | 13 / 65 | 3.79 |
+| SZZ | state (`tbp`) | 88.5 (5) | 38.5 | 85.5 | 25 / 65 | 0.45 |
+| SZZ | state, 0.5 mm white (`tbpw`) | 56.5 (6) | 43.0 | 56.5 | 15 / 74 | 3.22 |
+| S05 | today | 62.5 (7) | 16.0 | 23.5 | 29 / 15 | 0.81 |
+| S05 | state | 76.0 (7) | 16.0 | 23.5 | 56 / 15 | 0.34 |
+| S05 | state, 0.5 mm white | 64.5 (7) | 16.0 | 57.5 | 45 / 14 | 0.55 |
+| S10 | today | 75.0 (6) | 25.5 | 56.5 | 36 / 44 | 1.53 |
+| S10 | state | 91.0 (6) | 25.0 | 34.0 | 56 / 30 | 0.42 |
+| S10 | state, 0.5 mm white | 79.0 (6) | 30.0 | 37.0 | 35 / 40 | 0.43 |
+| SZZ | ionosphere 5 cm (`tbi05`, 2 h) | 57.5 (6) | 10.0 | 58.0 | 46 / 10 | 2.95 |
+| SZZ | + state (`tbpi`) | 54.0 (6) | 12.0 | 28.0 | 42 / 14 | 1.79 |
+| S05 | ionosphere 5 cm | 51.0 (7) | 8.0 | 17.0 | 16 / 4 | 0.36 |
+| S05 | + state | 53.0 (7) | 10.0 | 11.0 | 24 / 7 | 0.22 |
+| S10 | ionosphere 5 cm | 63.0 (6) | 21.0 | 44.0 | 34 / 33 | 2.04 |
+| S10 | + state | 61.5 (5) | 20.5 | 41.5 | 34 / 21 | 1.20 |
+
+The calibration of the odds (`calib.py`, fraction of best sets right by log-odds bin 0 to 1, 1 to 2, 2 to 3, 3 to 4,
+4 to 5; the formal values 0.50, 0.73, 0.88, 0.95, 0.98; every search at 5 or above right in every group):
+
+| group | 0 to 1 | 1 to 2 | 2 to 3 | 3 to 4 | 4 to 5 |
+|---|---|---|---|---|---|
+| today (`tbl`, 2,121 searches) | 0.26 | 0.27 | 0.50 | 0.67 | 0.65 |
+| state (`tbp`) | 0.35 | 0.37 | 0.73 | 0.89 | 1.00 |
+| state, 0.5 mm white (`tbpw`) | 0.18 | 0.52 | 0.41 | 0.68 | 0.83 |
+| ionosphere 5 cm (`tbi05`, 690) | 0.53 | 0.82 | 0.73 | 0.68 | 0.81 |
+| ionosphere 5 cm + state (`tbpi`) | 0.29 | 0.73 | 1.00 | 1.00 | 1.00 |
+
+Readings.
+- With the user's 3 mm white noise, the state brings the odds close to the formal values (and with the ionosphere known,
+  at or above them from log-odds 1), and s1/n falls from between 0.81 and 3.79 to between 0.34 and 0.45: the stated covariance is now
+  larger than the error, not smaller. The 3 mm white noise, six times the fixture's, carries part of the colour twice.
+- With the fixture's 0.5 mm white noise the odds swing back to over-confident at SZZ (s1/n 3.22), so the colour term
+  alone does not account for everything coloured on this bed; the code multipath (2 cm on L1, 3 cm on L2 at zenith,
+  tau 300 s) is the next term the same form can carry on the code rows.
+- At the inherited level the first fix moves later with the honest-to-pessimistic state alone (13.5 to 19 minutes), and
+  about the same with the ionosphere known to 5 cm (−3.5 to +2 minutes), while the time to 10 cm improves where the
+  ionosphere is known (SZZ 58.0 to 28.0, S05 17.0 to 11.0, S10 44.0 to 41.5 min). The first fixes hold 5 to 7
+  satellites; partial effects by elevation were not separated.
+- The hypothesis that an honest covariance moves the first fix toward the time the right set is found is not met at
+  this level: an honest covariance stops the over-confident odds (the wrong sets below 5) but also reports how little
+  the float knows in the first hour. The gain it shows is the float's: with the ionosphere known, 10 cm in 11 to 42
+  minutes.
+
+## 5. 2026-12-02: smaller items
+
+- The CODE-product PPP witness's height (card GL5U, section of the ionosphere): WTZZ's RINEX header carries
+  `ANTENNA: DELTA H/E/N` 0.2840 0 0, and the PPP (`_rap_agu3_pppGps0_<doy>_wtzz`) moves its a priori from the marker to
+  the antenna reference point ("Applied antenna H/E/N offset ... marker -> ARP") and writes the ARP in
+  `state_trace.csv`, while the reference coordinate is the marker. The 24 to 30 cm up offset is the 28.4 cm antenna
+  height plus the float PPP's own vertical error (−4.5 to +1.6 cm after convergence).
+- The WTZZ arms with the same-epoch sigma of card IOS (`_rap_io{p,w}e_<doy>_wtzz`, made) are held at that card's
+  request: its pooled-scale form failed its own tail bar and is being rebuilt on the per-satellite plane form. `bde47f9`
+  is merged in this branch with its key off; the arms run when the new commit arrives, against the table arms on the
+  same engine.
