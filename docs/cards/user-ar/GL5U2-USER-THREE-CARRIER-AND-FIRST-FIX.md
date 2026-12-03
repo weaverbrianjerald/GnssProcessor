@@ -319,3 +319,125 @@ The binding refusal between 10 cm and the first hold (`wait_10cm_to_hold.py`, th
 Between the 10 cm and the first hold the ratio test ends most epochs, with the success-rate test behind it on day 147.
 On the truth bed (card GL5U, the ratio test) an honest odds test at the inherited level fixed at the same epoch as the
 ratio, so this wait is the float's evidence, not the form of the test.
+
+## 7. 2026-12-02: steps A and A2, the offset in the floats, and checks a to d
+
+The managing session's rulings of 16:49, 16:59 and 17:08. Step A: cold starts at 03:00 for 3 h of the three-carrier
+user on the restart-free cascade products `_rap_gl5kr_s_6`, engine `gnss_processor_gl5u1202o.exe`, arms
+`_rap_a3{d,e,t}_{szz,s05,s10}` (dual; triple with the extra-wide lane decided first; triple without it):
+
+| receiver | dual first hold / 10 cm / share | triple + extra-wide lane | triple without it |
+|---|---|---|---|
+| SZZ000SIM | 74.0 min / 69.5 min / 58.9 % | 71.5 / 69.5 / 60.3 % | 93.0 / 71.5 / 48.3 % |
+| S05000SIM | 68.5 / 65.0 / 61.9 % | 63.5 / 63.0 / 64.7 % | 64.0 / 63.5 / 64.4 % |
+| S10000SIM | 109.5 / 43.0 / 39.2 % | 107.5 / 46.0 / 40.3 % | 107.5 / 45.0 / 40.3 % |
+
+No L1/L2 integer differs from the dual arm's in any arm (`g2_integrity.py --one`). SZZ is the held-out evidence (gain
+2.5 min); on the truth bed S05 and S10 are users like SZZ, so step A2's readings at all three count; the caveat of
+step A (S05 and S10 are network stations there) applies to network products only. The triple without the extra-wide
+lane is not a candidate posture.
+
+Step A2: the truth bed with the ionosphere known (`make_iono_truth.py`, the fixture's slant delay plus white noise of 2
+or 5 cm, `iono_file_combine` single), the triple user (`_rap_tbie{02,05}_*`) and the dual (`_rap_tbi{02,05}_*`):
+first fix 23.0 and 25.5 min (triple) against 60.5 and 51.0 (dual) at S05, 23.0 and 27.0 against 63.0 at S10, 54.5 and
+55.5 against 57.0 and 57.5 at SZZ. Every held integer right. At SZZ the narrow lane waits on the ratio test with s1/n
+3.2 (squared norm per pair of the right best sets before the first fix; 1 when the covariance is honest).
+
+**The offset in the floats** (`fam_fit.txt`). Each satellite's float single difference minus truth, in metres on L1C,
+L2W and L5Q, fits range + alpha * iono (alpha 1, 1.647, 1.793) to 0.7 mm or better. The ionosphere part is common to
+every satellite of the epoch: SZZ -1.3 to -2.7 cm, S10 -2.7 to -5.0 cm. The range part grows at low elevation (to about
+-11 cm). The mechanism of the common part: the iono-file rows leave the pivot out (card IOF section 12) and difference
+the active satellites against the highest one, so they carry n - 2 of the n - 1 between-satellite differences, and the
+common shift of every satellite against the pivot stays free. A code bound at 0.32 m leaves s1/n unchanged (3.22, 0.55,
+0.44 at SZZ, S05, S10). With the pivot G05 excluded at SZZ, the triple fixes at 37.5 min and the dual at 57.5. The S10
+three-carrier hold loss of step A: every best set right; the floats carry the common offset (about 0.2 cycle) and the
+pair test and the ratio test refuse.
+
+**Checks a to d** (beside the build, the order of 17:16):
+
+- (a) The user's estimated wet delay minus truth: within about 2 cm after 15 minutes at all three receivers (SZZ -1.8 to
+  +0.3 cm); the stated sigma of the wet delay is not written by the consumer's trace, so the reading against it is not
+  made.
+- (b) The range part against elevation with the pivot's share removed: a mapping-function fit explains little of it,
+  and S05 and S10 show a range scatter like SZZ's, so the range part is not specific to SZZ.
+- (c) SZZ with a 20 degree mask, the ionosphere known to 2 cm: dual s1/n 1.41 (3.28 at 15 degrees) but first fix 76.0
+  min and 10 cm at 88.5 (57.0 and 58.0 at 15 degrees); triple s1/n 2.71, first fix 53.5, 10 cm at 84.5. Every held
+  integer right. (The truth grader re-based the wind-up only after a gap; with the 20 degree mask G12 first appears with
+  a truth wind-up of +0.84 cycle and read as wrong; `tb_gates.py` and `tb_grade.py` now re-base at the first epoch of
+  each arc too, and every earlier grade is unchanged.)
+- (d) What differs at SZZ in the fixture: the fixture is of one kind at every receiver (phase colour rms 9.1 to 10.0
+  mm, accumulated wind-up). SZZ is at 28.5 degrees north with a higher ionosphere (median slant 8.54 m against 5.94 and
+  6.90 m at S05 and S10) but similar ionosphere rates and wet-delay variability. S05's standing 4 to 5 cm is height
+  scatter (height standard deviation 4.2 cm against 2.2 cm at SZZ).
+
+No model term is named at SZZ by a to d.
+
+## 8. 2026-12-02: the rows anchored to the pivot and the re-key of the extra-wide-lane holds, one engine
+
+The order of 17:16 (conditions 1 to 5) and step B of 16:49. Two keys, default off, ledger rows UNVALIDATED, built in
+one engine `gnss_processor_gl5u1202p.exe` (sha256[:16] c5d49e85c69cb903): `ewl_rekey_on_reference_change` (`775c2f0`)
+and `network.closed_loop.iono_file_pivot_anchor` (`53f3db6`). Debug suite on the touched suites: 111 passed, 13
+skipped (the existing skips of ConfigAskedVsInEffectNetwork), 0 failed. Keys off: `_rap_iopo_143_wtzz` on the new
+engine equals `_rap_iope_143_wtzz` byte for byte (both traces and the iono-file trace).
+
+**The anchor.** Each active satellite becomes a row against the pivot through its frozen slant value,
+z = (c_s - c_p) - (x_s - x_p), covariance sigma_s^2 I + sigma_p^2 11^T. Unit case: the information equals that of the
+undifferenced corrections with one free common level per epoch. Before anchoring, the pivot's correction is screened in
+the symmetric form: each satellite's correction minus its state against the epoch's common level over every satellite
+with a correction (the pivot through its frozen value), the cross-section test of `network/qc/CrossSectionTest.hpp`
+(median and MAD, Student t tail pooled over 10 epochs, alpha 1e-3). A missing or refused pivot, or fewer than 8 values,
+falls back to today's rows, counted. A change of pivot re-anchors, counted; unit case: the posterior differences and
+their variances do not move at a hand-over.
+
+**The truth bed with the anchor** (`_rap_tbiea{02,05}_*` triple, `_rap_tbia{02,05}_*` dual, each a copy of its step
+A2 arm with the key alone): every held integer right in all 12 arms (0 held samples off).
+
+| arm | first fix min, A2 / anchored | to 10 cm min | s1/n |
+|---|---|---|---|
+| triple, 2 cm, SZZ | 54.5 / 53.0 | 58.0 / 20.5 | 3.20 / 3.02 |
+| triple, 2 cm, S05 | 23.0 / 22.5 | 17.0 / 17.0 | 0.41 / 0.42 |
+| triple, 2 cm, S10 | 23.0 / 22.5 | 23.0 / 22.5 | 1.74 / 1.66 |
+| triple, 5 cm, SZZ | 55.5 / 54.0 | 21.5 / 19.5 | 3.09 / 3.01 |
+| triple, 5 cm, S05 | 25.5 / 25.0 | 23.5 / 17.0 | 0.39 / 0.41 |
+| triple, 5 cm, S10 | 27.0 / 26.5 | 23.0 / 22.5 | 1.58 / 1.47 |
+| dual, 2 cm, SZZ | 57.0 / 55.5 | 58.0 / 19.5 | 3.28 / 3.18 |
+| dual, 2 cm, S05 | 60.5 / 61.0 | 23.5 / 17.0 | 0.71 / 0.70 |
+| dual, 2 cm, S10 | 63.0 / 63.0 | 39.0 / 30.0 | 2.19 / 2.16 |
+| dual, 5 cm, SZZ | 57.5 / 55.0 | 58.0 / 13.5 | 2.95 / 2.79 |
+| dual, 5 cm, S05 | 51.0 / 50.0 | 17.0 / 15.5 | 0.36 / 0.39 |
+| dual, 5 cm, S10 | 63.0 / 63.0 | 44.0 / 30.0 | 2.04 / 1.89 |
+
+The ionosphere part against its stated sigma (`anchor_grade.py`, `anchor_grade_a2.txt`; the user's slant state error
+against truth, its part common to the satellites of the epoch, at 15, 30 and 45 minutes; it equals the family fit's
+ionosphere part to 0.2 cm where both exist):
+
+| arm | common part, A2 (cm) | common part, anchored (cm) | stated sigma, anchored (cm) |
+|---|---|---|---|
+| triple, 2 cm, SZZ | -1.7, -0.8, -2.4 | +0.1, -0.1, +0.3 | 0.8 |
+| triple, 2 cm, S05 | +0.7, +1.9, +1.1 | -0.1, -0.3, -0.2 | 0.7 to 0.9 |
+| triple, 2 cm, S10 | -4.1, -4.5, -3.8 | -0.1, -1.3, -1.1 | 0.7 to 0.9 |
+| dual, 2 cm, SZZ | -8.4, -3.9, -6.5 | +0.2, -0.2, +0.4 | 0.9 to 1.0 |
+| dual, 2 cm, S10 | -2.4, -6.5, -3.8 | -0.2, -1.6, -1.2 | 0.8 to 1.1 |
+| triple, 5 cm, SZZ | -1.3, -0.5, -2.4 | -0.1, -0.3, +0.3 | 1.1 to 1.4 |
+| dual, 5 cm, S10 | -2.4, -5.7, -3.3 | -1.2, -2.0, -1.2 | 1.1 to 1.6 |
+
+Without the anchor the common part runs to -8.4 cm against a stated 2.5 to 4.3 cm (dual SZZ at 45 minutes: 1 of 9
+satellites within 2 sigma). Anchored, at SZZ and S05 it is within 0.4 cm and every satellite within 2 sigma; at S10 it
+is -1.1 to -2.0 cm from minute 30 against a stated 0.7 to 1.6 cm (4 to 7 of 7 or 8 satellites within 2 sigma), a part
+the anchor does not remove. The anchor's run-end lines: anchored 211 epochs at SZZ (29 epochs with fewer than 8 values
+fell back), 240 at S05 and S10, 0 pivots refused, re-anchored at each of the runs' 0 or 1 hand-overs.
+
+Reading. The anchor takes the common ionosphere part out of the floats and with it most of the wait to 10 cm (SZZ 58
+to 13.5 to 20.5 min), but the first fix moves 0.5 to 2.5 min and s1/n at SZZ stays at 3.0: the common part was not
+what over-disperses SZZ's narrow-lane odds. What remains in the floats there is the range part (to about -11 cm at low
+elevation, section 7).
+
+**The re-key** (step A's cold starts rerun, `_rap_a3k_*`, and the cascade replay, `_rap_kr_k`, each a copy with the key
+alone): the L1/L2 integers equal step A's in every link-epoch (SZZ 1,890, S05 2,469, S10 1,580 held in common with the
+dual; the replay 4,493 with `_rap_kr_e`, 0 differ); first hold, time to 10 cm and hold share unchanged; 3D differences
+at most 0.7 mm, starting at or after the first re-key. The extra-wide lanes: the same held segments for the same minutes
+(SZZ 25 segments, 670 min; S05 23, 814; S10 22, 760; replay 36, 1,028), now decided 18, 9, 11 and 23 times instead of
+25, 23, 22 and 36, with 8, 15, 13 and 15 segments carried at a change of reference; absent releases 13, 5, 5 and 17
+instead of 21, 20, 18 and 32; every hold within 0.002 cycle of its float. Without the key a lane released as absent
+was decided again in the same epoch, so the re-key changes the bookkeeping and the count of decisions, not the holds.
+(`grade_ck.py` now follows an EWLREKEY line: it closes the old keys and opens the new one.)
