@@ -29,6 +29,9 @@ binaries folder, reads page 1 (or, without a build, the binaries page) and then 
 | --- | --- |
 | [Own RINEX files](own_rinex.md) | Own files and products placed, a config copied and edited (static or kinematic, the antenna checked), a run, its log checked, a position series plotted |
 | [High latitude and multipath](high_latitude_multipath.md) | The settings that bear on low-elevation and multipath data, what each does, what the PPP path reports about multipath, residuals by elevation |
+| [Preparing files](file_tools.md) | Decompressing downloads, a RINEX file's summary, time window and header edits, decimating and merging, the products of a day fetched without an account |
+| [Analysis tools](analysis_tools.md) | The existing tools for a RINEX file and for PPP and PPP-RTK user runs: code multipath per signal without a run, the HTML report, two runs side by side, the user-run traces |
+| [Multipath study plan](multipath_study_plan.md) | The Nome sample file, its code multipath by signal, elevation and direction, the research questions mapped to runs, data and tools, the data to request |
 | [Binaries hand-over](binaries_handoff.md) | What a folder of compiled programs contains, the script that assembles it, how it runs on a machine without build tools |
 
 Their trial: [handoff_trial_2026-11-30.md](handoff_trial_2026-11-30.md).

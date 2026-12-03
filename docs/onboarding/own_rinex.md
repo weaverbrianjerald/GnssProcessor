@@ -59,6 +59,12 @@ Two routes exist in the code:
 > Neither route was exercised in the 2026-11-30 trial: it used products already on disk,
 > copied into the same folders the bootstrap writes. Downloads wait for an Earthdata account.
 
+A third route needs no account: `scripts\fetch_products.py <year> <doy> --root <data root>`
+fetches the same CODE products from the University of Bern's server, with the ionosphere map
+and the broadcast navigation file, for the day and its neighbours
+([file_tools.md](file_tools.md#fetching-the-products-of-a-day); exercised on 2026-12-01 for
+2024 day 094).
+
 ## Procedure
 
 1. **Note the date of the file** as year and day of year (`YYYY-DOY`). The RINEX header
@@ -90,6 +96,25 @@ Two routes exist in the code:
    long name (`..._R_20241290000_...`) and the short name (`adel3080.26o`: day 308 of 2026)
    both worked in the trial. For a file whose name carries no date, `data_download.year` and
    `data_download.doy` give it.
+
+   **Dual-frequency starting config.** `config\ppp_start_dual.json` is `ppp_internal.json`
+   with four keys changed, each marked `changed` in the file: `active_systems` GPS and
+   Galileo, `frequency_mode` `dual` (GPS L1/L2, Galileo E1/E5a), `channel_mode` `single` and
+   `estimation.accumulate_phase_windup` true. Its two paths are placeholders for absolute
+   paths. It is the starting point for a receiver that tracks more signals than the CODE bias
+   file covers: `ppp_internal.json` processes every band of four systems, and the code rows of
+   a signal without a satellite code bias in the `.BIA` file (on 2024 day 094: GPS C5Q, Galileo
+   C6C and C7Q, all of GLONASS) are excluded one at a time at every epoch. On the Nome sample
+   (2024 day 094, 30 s, 24 h) the two configs compare as follows, median 3D offset from the
+   24 h static solution of `ppp_internal.json`, hours 2 to 23:
+
+   | Config | Static | Kinematic | Code rows excluded | Filter updates per epoch | Run time |
+   | --- | --- | --- | --- | --- | --- |
+   | `ppp_internal.json` (as shipped, `position_q` 0 for static) | 0.36 cm | 2.09 cm | 71,966 | 26 | 22 to 74 min |
+   | `ppp_start_dual.json` | 0.29 cm | 1.70 cm | 0 | 1 | 31 s |
+
+   The kinematic up component has an RMS of 2.50 cm with `ppp_internal.json` and 1.68 cm with
+   `ppp_start_dual.json`; both run logs end with exit code 0.
 6. **Choose static or kinematic** in `filter.process_noise.position_q` (m²/s, the random-walk
    rate of the position):
 
@@ -189,3 +214,6 @@ hydrostatic part is modelled, not estimated.
 | `Internal mode: no observation RINEX under ...` | `observation_path` empty and the automatic search of `obs\<station>\` found no file | `observation_path` set to the file (step 5) |
 | Height off by centimetres, horizontal fine; `main_log.log` warns about the receiver antenna | Receiver antenna type not in `igs20.atx` | [The antenna](#the-antenna) |
 | Position wanders by centimetres every epoch on a fixed station | `position_q` left at `1e2` (kinematic) | Step 6 |
+| `kalman_filter.log` repeats "Outlier flagged" for code rows (pairs such as `C1W_C5Q`, `C1C_C6C`, `C1C_C2C`) at every epoch; the run-end table counts tens of thousands of `code rows excluded`; the run takes tens of minutes | Signals without a satellite code bias in the `.BIA` file; each such row is excluded in its own filter update | `config\ppp_start_dual.json` (step 5), or `active_systems` and `frequency_mode` limited to covered signals |
+| `gnss_config.log` warns "Phase wind-up runs in FRACTIONAL (wrapping) mode"; float PPP-RTK positions jump by centimetres late in a satellite pass, after a "PIVOT SLIP" line or none | Fractional wind-up wraps at ±0.5 cycle, so the modelled phase steps by one whole cycle mid-pass. On a pivot satellite the step reaches every single-difference row at once and the stiff ambiguities pass it to the height and the troposphere (Nome, 2024 day 094: hours 21 to 23 at 7 to 18 cm) | `estimation.accumulate_phase_windup` true (Nome hours 21 to 23: 0.6 to 2.4 cm) |
+| `kalman_filter.log` starts in the middle of the day | The per-module logs rotate at 5 MB with three backups, so a long multi-system run loses its first hours; `main_log.log`, the console output and the CSV traces are complete | Read `main_log.log` and the CSV traces for the early hours |

@@ -19,6 +19,7 @@ repository root.
 | `data\<YYYY-DOY>\` (optional) | `-SampleDate`, `-SampleStation` | One day's products (with SP3 and CLK of the neighbour days) and one station, for a first run before the contributor's own products are in place. |
 | `config\ppp_own_rinex.json` | `config\ppp_internal.json`, two lines changed | `files.internal_data_root` is the **absolute** path of the bundle's `data\`, and `files.observation_path` points at the sample (or is empty). |
 | `pyviz\` | the repository | The plotting package; needs Python 3.13 with `pyviz\requirements.txt`. |
+| `tools\rinex_multipath.py`, `compare_ppp_runs.py`, `fetch_products.py`, `rinex_trim.py` | `scripts\` of the repository | Code multipath per signal from a RINEX file and two runs side by side ([analysis_tools.md](analysis_tools.md)); the products of a day without an account, and a RINEX time window and header edits ([file_tools.md](file_tools.md)). The last two need no Python package. |
 | `check_cpu.ps1` | written by the script | Prints whether the CPU has AVX2. |
 | `MANIFEST.txt` | written by the script | Commit, `GNSS_ARCH` of the build tree, SHA-256 of the exe, the file list. |
 | `LICENSE`, `CITATION.cff` | the repository | The licence forbids redistribution without written permission: a hand-over is made with the owner's permission. |
