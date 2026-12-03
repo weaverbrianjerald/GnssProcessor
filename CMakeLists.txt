@@ -565,6 +565,10 @@ set(GNSS_UNITY_EXCLUDE
     src/core/common/CurlGlobalGuard.cpp
     src/core/products/DataDownloader.cpp
     src/core/realtime/NtripClient.cpp
+    # compiled again by the executables that link gnss_core: the library's copy stays
+    # an object of its own, which the linker leaves out, as without unity batches
+    src/core/math/Coordinates.cpp
+    src/core/math/Interpolate.cpp
     # internal names that another source of the same batch also declares
     src/core/atmosphere/HigherOrderIonosphere.cpp
     src/core/logging/WlsLogger.cpp
