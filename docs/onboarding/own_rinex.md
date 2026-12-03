@@ -122,6 +122,12 @@ and the broadcast navigation file, for the day and its neighbours
    excluded row never updated its state. Commit `556ec4a` seeds it against the epoch's own
    clock; the positions do not change, only the work (card EPC,
    `docs/cards/perf/EPC-ENGINE-EPOCH-COST.md`, section of 2026-12-02).
+
+   **A receiver with a drifting clock** (no `RCV CLOCK OFFS APPL` line in the header, and a
+   change of hundreds of metres per epoch in `clock_m` of `logs\state_trace.csv`; the Nome
+   PolaRx5S drifts 0.28 ppm, 2.5 km per 30 s, and steps back by 1 ms) needs an engine with
+   commit `556ec4a` or later when `estimate_sat_biases` is on; a steered clock or one on an
+   external frequency standard, as at most IGS stations, is not affected.
 6. **Choose static or kinematic** in `filter.process_noise.position_q` (m²/s, the random-walk
    rate of the position):
 
