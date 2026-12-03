@@ -12,6 +12,7 @@
 #include "network/ar/RingFixWindow.hpp"         // ringFixSignNarrowLane, ringFixWindowResolution (the sign release)
 #include "network/assembly/Contributions.hpp" // ContributionKind (the phase rows of a residual)
 #include "network/assembly/RowClassify.hpp"   // rowTagAt, rowClassOfKind, rowObservationCode (the guard's code rows)
+#include "network/qc/CrossSectionTest.hpp"       // crossSectionStandardize, crossSectionTailPooled (the cascade settle test)
 #include "network/diag/LiveRecord.hpp"        // LiveHolds (the live record's held links)
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"
@@ -703,6 +704,54 @@ RingFixDecideCascades networkRingFixDecideCascades(NetworkRun& run, const Networ
         return ringFixTruthFrameInteger(*rf.truth, terms, cy->second->pin_sum_cyc, cy->second->pins_integer,
                                         now_s, t.tow, n);
     };
+    // The decision of one cascade link (the hold), shared by the direct path and the settle test's deferred one.
+    const auto holdCascade = [&](RingFixCascadeLink& CL, const RingFixCascade& c, const RingFixLinkId& id,
+                                 RingFixCascadeTraceRow& tr, long long n3, bool have_truth, long long truth3) {
+        RingFixCascadeCounters& CC = rf.cascade_counters[c.name];
+        CL.held = true;
+        CL.n3 = n3;
+        CL.n_ref = tr.n_ref;
+        CL.lambda3 = chainWavelengthM(id.sat, c.s3);
+        CL.decided_s = now_s;
+        CL.streak = 0;
+        CL.monitor_bad = 0;
+        CL.monitor_trip = false;
+        const LocalCarry* lc3 = net::getArc(arc_rows, net::ArcTuple{id.station, id.sat, c.s3}, &net::ArcState::amb);
+        CL.stamp3 = lc3 != nullptr ? lc3->relevel_s : 0.0;
+        ++CC.decided;
+        if (have_truth && truth3 != n3) ++CC.decided_truth_wrong;
+        tr.state = "decided";
+        if (have_truth) tr.audit = truth3 == n3 ? "right" : "WRONG";
+        traces.emitEvent(t, "RINGFIX", "cascade_hold", id.sat, stations[static_cast<std::size_t>(id.station)].name,
+                         tr.gate.sigma, kRingFixMaxSigmaCyc, "cascade",
+                         fmt::format("cascade={} ref={} n_ref={} n3={} d={} frac={:.3f} sigma={:.3f} "
+                                     "log_odds={:.2f}{}", c.name, c.ref, tr.n_ref, n3, tr.gate.d,
+                                     tr.gate.frac, tr.gate.sigma, tr.gate.log_odds,
+                                     have_truth ? (truth3 == n3 ? " truth=right" : " truth=WRONG")
+                                                : std::string()));
+    };
+    // network.ring_fix.cascade_settle_test: the decisions that reached their persistence this epoch, tested after
+    // the loop against the epoch's other cascade candidates.
+    struct CascadePending {
+        RingFixCascadeLink* CL;
+        const RingFixCascade* c;
+        RingFixLinkId id;
+        std::size_t trace;   // index into cascade_trace
+        long long n3;
+        long long s_idx;     // index into settle_now, -1: no s
+        bool have_truth;
+        long long truth3;
+    };
+    std::vector<CascadePending> pending;
+    std::vector<double> settle_now;
+    // network.ring_fix.cascade_postfit_monitor: this epoch's held third signals with a residual.
+    struct CascadeHeldRow {
+        RingFixCascadeLink* CL;
+        const RingFixCascade* c;
+        RingFixLinkId id;
+        double r;
+    };
+    std::vector<CascadeHeldRow> held_rows;
     for (std::size_t i = 0; i < stations.size() && i < asm_res.size() && i < est_index_of.size(); ++i) {
         if (est_index_of[i] < 0) continue;
         const int ii = static_cast<int>(i);
@@ -735,7 +784,8 @@ RingFixDecideCascades networkRingFixDecideCascades(NetworkRun& run, const Networ
             if (tr.have_float) {
                 tr.f_ref = rows[k].float_cyc_1;
                 tr.f3 = rows[k].float_cyc_2;
-                tr.gate = ringFixCascadeGate(tr.f_ref, tr.f3, rows[k].q11, rows[k].q12, rows[k].q22, rf.sigma_scale);
+                tr.gate = ringFixCascadeGate(tr.f_ref, tr.f3, rows[k].q11, rows[k].q12, rows[k].q22, rf.sigma_scale,
+                                             !rf.cascade_gate_odds);
             }
             if (CL.held) {
                 ++CC.held_link_epochs;
@@ -751,7 +801,9 @@ RingFixDecideCascades networkRingFixDecideCascades(NetworkRun& run, const Networ
                     if (r3) {
                         tr.have_resid = true;
                         tr.resid_m = *r3;
-                        if (std::abs(*r3) > kRingFixMonitorBoundM) {
+                        if (rf.cascade_postfit_monitor) {
+                            held_rows.push_back({&CL, &c, id, *r3});   // tested after the loop (the t tiers)
+                        } else if (std::abs(*r3) > kRingFixMonitorBoundM) {
                             if (++CL.monitor_bad >= kRingFixMonitorEpochs) CL.monitor_trip = true;
                         } else {
                             CL.monitor_bad = 0;
@@ -769,14 +821,36 @@ RingFixDecideCascades networkRingFixDecideCascades(NetworkRun& run, const Networ
                 tr.cause = "no_float";
             } else if (!tr.gate.pass) {
                 CL.streak = 0;
-                const bool frac_out = tr.gate.frac > kRingFixCascadeMaxFracCyc;
+                const bool frac_out = !rf.cascade_gate_odds && tr.gate.frac > kRingFixCascadeMaxFracCyc;
                 ++(frac_out ? CC.refused_fraction : CC.refused_odds);
                 tr.state = "refused";
                 tr.cause = frac_out ? "fraction" : "odds";
+            } else if (rf.cascade_consistency_crit > 0.0 && tr.gate.sigma * rf.sigma_scale > 0.0
+                       && tr.gate.frac / (tr.gate.sigma * rf.sigma_scale) > rf.cascade_consistency_crit) {
+                // The integer-consistency test: the fraction is too large for the float's own sigma.
+                CL.streak = 0;
+                ++CC.refused_consistency;
+                tr.state = "refused";
+                tr.cause = "consistency";
             } else {
                 const long long n3 = tr.n_ref - tr.gate.d;
-                if (CL.streak > 0 && CL.streak_n3 == n3) ++CL.streak;
-                else { CL.streak = 1; CL.streak_n3 = n3; }
+                if (CL.streak > 0 && CL.streak_n3 == n3) {
+                    ++CL.streak;
+                } else {
+                    CL.streak = 1;
+                    CL.streak_n3 = n3;
+                    CL.settle_w0 = tr.f_ref - tr.f3;
+                    CL.settle_sig0 = tr.gate.sigma;
+                }
+                long long s_idx = -1;
+                if (rf.cascade_settle_test && CL.streak >= 2) {
+                    // The float difference's change over the run against what two nested estimates of a constant allow.
+                    const double var = CL.settle_sig0 * CL.settle_sig0 - tr.gate.sigma * tr.gate.sigma;
+                    if (var > 0.0) {
+                        settle_now.push_back(((tr.f_ref - tr.f3) - CL.settle_w0) / std::sqrt(var));
+                        s_idx = static_cast<long long>(settle_now.size()) - 1;
+                    }
+                }
                 tr.n3 = n3;
                 tr.have_n3 = true;
                 if (CL.streak >= rf.persist_epochs && rf.cascade_log) {
@@ -785,28 +859,11 @@ RingFixDecideCascades networkRingFixDecideCascades(NetworkRun& run, const Networ
                     if (have_truth && truth3 != n3) ++CC.would_truth_wrong;
                     tr.state = "would_hold";
                     if (have_truth) tr.audit = truth3 == n3 ? "right" : "WRONG";
+                } else if (CL.streak >= rf.persist_epochs && rf.cascade_settle_test) {
+                    tr.state = "pending";   // the settle test after the loop decides or defers it
+                    pending.push_back({&CL, &c, id, cascade_trace.size(), n3, s_idx, have_truth, truth3});
                 } else if (CL.streak >= rf.persist_epochs) {
-                    CL.held = true;
-                    CL.n3 = n3;
-                    CL.n_ref = tr.n_ref;
-                    CL.lambda3 = chainWavelengthM(id.sat, c.s3);
-                    CL.decided_s = now_s;
-                    CL.streak = 0;
-                    CL.monitor_bad = 0;
-                    CL.monitor_trip = false;
-                    const LocalCarry* lc3 = net::getArc(arc_rows, net::ArcTuple{ii, id.sat, c.s3}, &net::ArcState::amb);
-                    CL.stamp3 = lc3 != nullptr ? lc3->relevel_s : 0.0;
-                    ++CC.decided;
-                    if (have_truth && truth3 != n3) ++CC.decided_truth_wrong;
-                    tr.state = "decided";
-                    if (have_truth) tr.audit = truth3 == n3 ? "right" : "WRONG";
-                    traces.emitEvent(t, "RINGFIX", "cascade_hold", id.sat, stations[i].name, tr.gate.sigma,
-                                     kRingFixMaxSigmaCyc, "cascade",
-                                     fmt::format("cascade={} ref={} n_ref={} n3={} d={} frac={:.3f} sigma={:.3f} "
-                                                 "log_odds={:.2f}{}", c.name, c.ref, tr.n_ref, n3, tr.gate.d,
-                                                 tr.gate.frac, tr.gate.sigma, tr.gate.log_odds,
-                                                 have_truth ? (truth3 == n3 ? " truth=right" : " truth=WRONG")
-                                                            : std::string()));
+                    holdCascade(CL, c, id, tr, n3, have_truth, truth3);
                 } else {
                     ++CC.refused_persist;
                     tr.state = "refused";
@@ -815,6 +872,85 @@ RingFixDecideCascades networkRingFixDecideCascades(NetworkRun& run, const Networ
             }
             tr.streak = CL.streak;
             cascade_trace.push_back(std::move(tr));
+        }
+    }
+    if (rf.cascade_settle_test && !pending.empty()) {
+        // Each deferred decision's s against the epoch's other cascade candidates; beyond the critical value it waits
+        // (refusal settle, the persistence count kept), otherwise it is held as without the test.
+        const std::vector<double> v = crossSectionStandardize(settle_now, std::vector<int>(settle_now.size(), 0), 1, 0);
+        const CrossSectionTail tail = crossSectionTailPooled(rf.cascade_settle.pool, v, kRingFixSettleFitP2,
+                                                             kRingFixSettleAlpha);
+        RingFixSettle& S = rf.cascade_settle;
+        for (CascadePending& p : pending) {
+            RingFixCascadeTraceRow& tr = cascade_trace[p.trace];
+            const double vv = p.s_idx >= 0 ? v[static_cast<std::size_t>(p.s_idx)]
+                                           : std::numeric_limits<double>::quiet_NaN();
+            if (tail.formed && std::isfinite(vv)) {
+                ++S.tested;
+                if (vv > tail.crit) {
+                    ++S.held;
+                    if (p.CL->released_s >= 0.0) ++S.held_after_release;
+                    S.max_v = std::max(S.max_v, vv);
+                    ++rf.cascade_counters[p.c->name].refused_settle;
+                    tr.state = "refused";
+                    tr.cause = "settle";
+                    continue;
+                }
+            } else {
+                ++S.untested;
+            }
+            holdCascade(*p.CL, *p.c, p.id, tr, p.n3, p.have_truth, p.truth3);
+            tr.streak = p.CL->streak;
+        }
+    }
+    if (rf.cascade_postfit_monitor) {
+        // The held third signals against each other (ringFixPostfitTiers, the pair's monitor test), one elevation band;
+        // the fixed rule stands where the cross-section is not usable, and acts beside a cold one, as for the pair.
+        constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+        RingFixPostfitMonitor& M = rf.cascade_postfit;
+        std::vector<RingFixPostfitRow> mrows;
+        for (const CascadeHeldRow& h : held_rows) {
+            ++M.link_epochs;
+            RingFixPostfitLink& P = M.links[h.id];
+            if (P.hold_s != h.CL->decided_s || P.last_s < 0.0 || P.last_s != M.prev_epoch_s) {
+                P.r.clear();
+                P.gross_run = 0;
+                P.level_run = 0;
+                P.hold_s = h.CL->decided_s;
+            }
+            P.last_s = now_s;
+            P.r.push_back(h.r);
+            while (P.r.size() > kRingFixPostfitLevelEpochs) P.r.pop_front();
+            double mean = kNaN;
+            if (P.r.size() == kRingFixPostfitLevelEpochs) {
+                mean = 0.0;
+                for (double x : P.r) mean += x;
+                mean /= static_cast<double>(P.r.size());
+            }
+            mrows.push_back({&P, h.id.station, h.r, mean, 0});
+        }
+        M.prev_epoch_s = now_s;
+        const std::vector<RingFixPostfitVerdict> v = ringFixPostfitTiers(M, mrows, now_s);
+        const bool fixed_acts = v.empty() || M.cold_now;
+        for (std::size_t k = 0; k < held_rows.size(); ++k) {
+            RingFixCascadeLink& CL = *held_rows[k].CL;
+            RingFixCascadeCounters& CC = rf.cascade_counters[held_rows[k].c->name];
+            if (!v.empty() && (v[k].gross || v[k].level) && !CL.monitor_trip) {
+                CL.monitor_trip = true;
+                ++(v[k].gross ? CC.monitor_trips_gross : CC.monitor_trips_level);
+            }
+            if (fixed_acts) {
+                if (std::abs(held_rows[k].r) > kRingFixMonitorBoundM) {
+                    if (++CL.monitor_bad >= kRingFixMonitorEpochs && !CL.monitor_trip) {
+                        CL.monitor_trip = true;
+                        ++CC.monitor_trips_fixed;
+                    }
+                } else {
+                    CL.monitor_bad = 0;
+                }
+            } else {
+                CL.monitor_bad = 0;
+            }
         }
     }
     cascadeLinksNotRead(rf, traces, stations, t, now_s, tree_arcs, cascade_seen);

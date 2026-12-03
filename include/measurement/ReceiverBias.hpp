@@ -119,6 +119,17 @@ public:
      */
     std::optional<ReferenceBandDigits> referenceBandDigits(System system, const ClockRefMap& clock_refs) const;
 
+    /**
+     * @brief The same rule for a caller without a resolver (the network's extra-band scopes): the product's pair
+     *        when it names one, else the stand-in when @p config arms it (@ref referenceBandDigits calls this).
+     * @param system     The constellation.
+     * @param clock_refs The product's clock-reference pairs per constellation letter.
+     * @param config     The configuration (its stand-in key and primary-band table).
+     * @return As @ref referenceBandDigits.
+     */
+    static std::optional<ReferenceBandDigits> referenceBandDigits(System system, const ClockRefMap& clock_refs,
+                                                                  const GnssConfig& config);
+
 private:
     const GnssConfig* config_;
     const PppModel*   ppp_model_;

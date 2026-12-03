@@ -15,6 +15,7 @@
 
 #include "config/GnssConfig.hpp"
 #include "common/GnssIdentity.hpp"            // ArcId (the latch's arcs)
+#include "filter/FixingGateForms.hpp"           // normalUpperQuantile (the cascade integer-consistency test)
 #include "filter/StateKeySchema.hpp"            // StateKeys::makeAmbiguityKey
 #include "network/assembly/Contributions.hpp"   // makeRowTag
 #include "network/assembly/StationBuild.hpp"    // StationBuild, StationCarryFrame
@@ -442,6 +443,23 @@ void ringFixArmSign(NetworkRingFix& rf, const NetworkConfig& nc, const NetworkSe
     rf.sign_release = nc.ring_fix.sign_release;
     rf.postfit_monitor = nc.ring_fix.postfit_monitor;
     rf.settle_test = nc.ring_fix.settle_test;
+    rf.cascade_gate_odds = nc.ring_fix.cascade_gate == "odds";
+    rf.cascade_settle_test = nc.ring_fix.cascade_settle_test;
+    rf.cascade_postfit_monitor = nc.ring_fix.cascade_postfit_monitor;
+    if (nc.ring_fix.cascade_consistency_alpha > 0.0) {
+        rf.cascade_consistency_crit = normalUpperQuantile(nc.ring_fix.cascade_consistency_alpha / 2.0);
+        log->warn("Network (ring fix): THE CASCADES' INTEGER-CONSISTENCY TEST: a float difference whose fraction over its "
+                  "formal sigma exceeds {:.3f} (the standard normal at two-sided {:g}) is refused (cause consistency).",
+                  rf.cascade_consistency_crit, nc.ring_fix.cascade_consistency_alpha);
+    }
+    if (rf.cascade_gate_odds || rf.cascade_settle_test || rf.cascade_postfit_monitor || rf.cascade_consistency_crit > 0.0)
+        log->warn("Network (ring fix): THE CASCADES' OWN TESTS, on their links only (the pair untouched): gate {}; wait "
+                  "{}; release {}.",
+                  rf.cascade_gate_odds ? "the log-odds over the formal sigma at least ln 1e6, no fraction bound"
+                                       : "the frozen fraction and odds",
+                  rf.cascade_settle_test ? "the settle test against the epoch's other cascade candidates" : "none",
+                  rf.cascade_postfit_monitor ? "the post-fit monitor's two t tiers (the fixed rule as fallback)"
+                                             : "the fixed 30 mm for 4 epochs");
     if (rf.settle_test)
         log->warn("Network (ring fix): SETTLE TEST: a decision that reaches its persistence count waits while its "
                   "float is still moving: s = (n_if(t) - n_if(t0)) / sqrt(sigma_if(t0)^2 - sigma_if(t)^2) over its run, "
@@ -550,7 +568,7 @@ void networkRingFixHoldEpoch(NetworkRun& run, const NetworkEpoch& ep) {
     networkRingFixHoldRoots(run, ep, facts);
     networkRingFixHoldReleases(run, ep, facts, latched);
     networkRingFixHoldTreeEdgeCuts(run, ep, facts);
-    networkRingFixHoldCascadeReleases(run, ep, latched, cuts);
+    networkRingFixHoldCascadeReleases(run, ep, facts, latched, cuts);
     networkRingFixHoldPlant(run, ep);
     networkRingFixHoldInherit(run, ep, facts, latched, cuts);
     networkRingFixHoldTargets(run, ep);
@@ -1026,6 +1044,17 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                                     "it, {} released for another cause.", c.s3, CC.rehost_kept, CC.rehost_off_integer,
                                     CC.rehost_not_kept)
                       : std::string());
+        // The cascade's own tests (network.ring_fix.cascade_gate, cascade_settle_test, cascade_postfit_monitor).
+        if (rf.cascade_gate_odds || rf.cascade_settle_test || rf.cascade_postfit_monitor || rf.cascade_consistency_crit > 0.0)
+            log->warn("Network (ring fix, cascade {} tests): gate {}; settle test {} decision(s) waited (tested {}, "
+                      "untested {}, largest v {:.2f}); release by the monitor: t single-epoch {}, t level {}, fixed rule "
+                      "{} (link-epochs in the t test {}, in an epoch without its cross-section {}); integer-consistency "
+                      "refusals {} (critical |frac|/sigma {:.3f}).",
+                      c.name, rf.cascade_gate_odds ? "odds (no fraction bound)" : "frozen", CC.refused_settle,
+                      rf.cascade_settle.tested, rf.cascade_settle.untested, rf.cascade_settle.max_v,
+                      CC.monitor_trips_gross, CC.monitor_trips_level, CC.monitor_trips_fixed,
+                      rf.cascade_postfit.link_epochs, rf.cascade_postfit.no_cross, CC.refused_consistency,
+                      rf.cascade_consistency_crit);
     }
     if (rf.rehost_keep_carry)
         log->warn("Network (ring fix, re-hosts onto held links): {} kept with their carries (the new host's carry on "

@@ -2341,6 +2341,31 @@ namespace GnssProcessor {
         /// it are not released.  Needs network.ring_fix.cascade.  False (default): every re-host of a third band is a
         /// cut release.
         bool cascade_rehost_keep{ false };
+        /// @c network.ring_fix.cascade_gate: the cascade's decision test.  "fraction" (default): the frozen gate, the
+        /// float difference's fraction at most 0.10 cycle and its log-odds over the formal sigma at least ln 1e6.
+        /// "odds": the log-odds alone, at the pair's level (ln 1e6), with no fraction bound (a large fraction with a
+        /// small sigma is what the odds refuse).  Needs network.ring_fix.cascade.
+        std::string cascade_gate{ "fraction" };
+        /// @c network.ring_fix.cascade_settle_test: the settle test as the cascade's wait, on the cascade's links only:
+        /// a cascade decision that reaches its persistence waits while its float difference's change over the run,
+        /// against what two nested estimates of a constant allow, stands out of the same epoch's other cascade
+        /// candidates (Student's t from the pooled cross-section, alpha kRingFixSettleAlpha, as the pair's
+        /// network.ring_fix.settle_test).  The pair's links are untouched.  Needs network.ring_fix.cascade.  Default
+        /// false (no wait, byte-identical).
+        bool cascade_settle_test{ false };
+        /// @c network.ring_fix.cascade_postfit_monitor: the held-link post-fit monitor in its t form as the cascade's
+        /// release, on the cascade's links only: the held third signals' post-fit residuals and their levels against
+        /// the epoch's other held third signals (ringFixPostfitTiers, the pair's network.ring_fix.postfit_monitor
+        /// test), in place of the fixed 30 mm for 4 epochs, which stays the fallback when the cross-section is not
+        /// usable.  The pair's links are untouched.  Needs network.ring_fix.cascade.  Default false (byte-identical).
+        bool cascade_postfit_monitor{ false };
+        /// @c network.ring_fix.cascade_consistency_alpha: the integer-consistency test on the cascade's links, its
+        /// two-sided level.  A float difference whose fraction over its formal sigma (times sigma_scale) exceeds the
+        /// standard normal's upper alpha/2 quantile is refused (cause consistency): under the gate's own model the
+        /// fraction is N(0, sigma^2) about the true integer, so a larger one says the model does not explain the float.
+        /// The formal sigma is known to be small on this engine, so the test also refuses right decisions; its counts
+        /// say how many.  0 (default): no test (byte-identical).  Needs network.ring_fix.cascade.
+        double cascade_consistency_alpha{ 0.0 };
         /// @c network.ring_fix.mask_slip_arc: simulation only (needs truth_root), "<station>:<satellite>": the
         /// producer's slip flags of that arc are masked at @c mask_slip_tow, so its phase steps under a hold with no
         /// latch (the residual monitor's path).  Empty (default): no mask.

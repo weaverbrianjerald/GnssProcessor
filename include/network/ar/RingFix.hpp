@@ -435,9 +435,12 @@ struct RingFixCascadeGate {
  * @param q12         Their conditional covariance (cycles^2).
  * @param q22         The third's conditional variance (cycles^2).
  * @param sigma_scale The factor on the formal sigma of the odds (network.ring_fix.sigma_scale).
+ * @param fraction_bound True (the frozen gate): the fraction must also be at most kRingFixCascadeMaxFracCyc; false
+ *                    (network.ring_fix.cascade_gate "odds"): the log-odds alone decide, at kRingFixMinLogOdds.
  * @return The reading; @c pass decides.
  */
-RingFixCascadeGate ringFixCascadeGate(double f_ref, double f3, double q11, double q12, double q22, double sigma_scale);
+RingFixCascadeGate ringFixCascadeGate(double f_ref, double f3, double q11, double q12, double q22, double sigma_scale,
+                                      bool fraction_bound = true);
 
 /**
  * @brief The pair's signal a cascade decides its third signal against: the one on the third's band (a same-frequency
@@ -493,6 +496,8 @@ struct RingFixCascadeLink {
     int       monitor_bad{0};       ///< Consecutive epochs with the third signal's residual above the monitor's bound.
     bool      monitor_trip{false};  ///< The monitor asks for a release at the next epoch.
     double    released_s{-1.0};     ///< Its last release (-1: never).
+    double    settle_w0{0.0};       ///< network.ring_fix.cascade_settle_test: the float difference at the run's start (cycles).
+    double    settle_sig0{0.0};     ///< ...and its formal sigma then (cycles); 0: no run start recorded.
 };
 
 /// A cascade's run counters.
@@ -504,6 +509,11 @@ struct RingFixCascadeCounters {
     long long refused_odds{0};         ///< Link-epochs refused for the odds.
     long long refused_persist{0};      ///< Link-epochs that passed and wait for the persistence.
     long long refused_no_float{0};     ///< Link-epochs without a float.
+    long long refused_settle{0};       ///< Decisions that waited for the settle test (network.ring_fix.cascade_settle_test).
+    long long refused_consistency{0};  ///< Link-epochs refused by the integer-consistency test (cascade_consistency_alpha).
+    long long monitor_trips_gross{0};  ///< Releases asked by the t monitor's single-epoch tier (cascade_postfit_monitor).
+    long long monitor_trips_level{0};  ///< ...by its level tier.
+    long long monitor_trips_fixed{0};  ///< ...by the fixed rule (the monitor off, or its cross-section not usable).
     long long truth_right{0};          ///< Simulation: held link-epochs right against truth in the epoch's frame.
     long long truth_wrong{0};          ///< Simulation: held link-epochs wrong.
     long long decided_truth_wrong{0};  ///< Simulation: decisions wrong.
@@ -1474,6 +1484,14 @@ struct NetworkRingFix {
     RingFixPostfitMonitor postfit;          ///< Its state and counters (empty with it off).
     bool settle_test{false};                ///< network.ring_fix.settle_test: a decision waits while its float moves.
     RingFixSettle settle;                   ///< Its state and counters (empty with it off).
+    // The cascade's own tests (network.ring_fix.cascade_gate, cascade_settle_test, cascade_postfit_monitor): each
+    // acts on the cascade's links only, with its own state, so the pair's tests and links are untouched.
+    bool cascade_gate_odds{false};          ///< The cascade's gate is the log-odds alone (no fraction bound).
+    bool cascade_settle_test{false};        ///< A cascade decision waits while its float difference moves.
+    RingFixSettle cascade_settle;           ///< Its state and counters.
+    bool cascade_postfit_monitor{false};    ///< The t-form monitor releases the held third signals.
+    RingFixPostfitMonitor cascade_postfit;  ///< Its state and counters.
+    double cascade_consistency_crit{0.0};   ///< The integer-consistency test's critical value of |frac| / sigma (0: off).
     /// network.ring_fix.sign_release: the window monitor's windowed sign trips the residual monitor's release.
     bool   sign_release{false};
     double sign_min_frac{0.10};             ///< network.ring_fix.sign_release_min_frac: the least decision fraction it acts on.
@@ -1636,6 +1654,38 @@ void ringFixUnholdLink(RingFixLink& L, double now_s, RingFixUnholdKind kind);
  * @param resume_edges Optional out: the suspensions' second edges of this epoch (cleared records), for the events.
  * @return One event per decision and per refusal, in the order of @p links.
  */
+/// One held link's input to the post-fit monitor's tiers (@ref ringFixPostfitTiers).
+struct RingFixPostfitRow {
+    RingFixPostfitLink* P{nullptr};   ///< The link's monitor record (its runs written).
+    int    sta{-1};                   ///< Its station (roster index), for the station's common level.
+    double r{0.0};                    ///< Its post-fit residual this epoch (m).
+    double lev{0.0};                  ///< Its level, the mean of its last kRingFixPostfitLevelEpochs residuals (NaN: not full).
+    int    band{0};                   ///< Its elevation band (ringFixSignBand), or 0 for one band.
+};
+/// The tiers' verdict on one row.
+struct RingFixPostfitVerdict {
+    bool   gross{false};   ///< The single-epoch tier's run reached kRingFixPostfitGrossRun.
+    bool   level{false};   ///< The level tier's run reached kRingFixPostfitLevelRun.
+    double v1{0.0};        ///< Its single-epoch statistic (MAD units).
+    double vlev{0.0};      ///< Its level statistic (MAD units; the level less the station's common part at a named station).
+};
+/**
+ * @brief The held-link post-fit monitor's two tiers on one epoch's held links: the one owner of the test, run by the
+ *        pair's monitor (@ref ringFixPostfitMonitorStep) and by the cascade's (network.ring_fix.cascade_postfit_monitor).
+ *
+ * The station's common level (median level of a station's links, at least kRingFixPostfitStationMin) and the
+ * stations' test against each other (a station beyond its critical value is named a station event); each link's
+ * residual and level against the epoch's other links in its elevation band (robust standardization, Student's t at
+ * kRingFixPostfitAlpha, the degrees of freedom on the pooled recent epochs); the runs on each link's record.
+ *
+ * @param M     The monitor (its pools, counters, course and the formed/cold flags written).
+ * @param rows  This epoch's held links.
+ * @param now_s The epoch (continuous GPS seconds).
+ * @return One verdict per row; empty when the single-epoch cross-section is not usable (the fixed rule stands).
+ */
+std::vector<RingFixPostfitVerdict> ringFixPostfitTiers(RingFixPostfitMonitor& M, const std::vector<RingFixPostfitRow>& rows,
+                                                       double now_s);
+
 /**
  * @brief The held-link post-fit monitor of one epoch (network.ring_fix.postfit_monitor), run by ringFixDecideStep
  *        before its loop: the held links' cross-sections, the two tiers' tests against Student's t critical values

@@ -245,6 +245,11 @@ ReceiverBiasResolver::resolveReceiverBias(const std::string& obs_signal,
 
 std::optional<ReceiverBiasResolver::ReferenceBandDigits>
 ReceiverBiasResolver::referenceBandDigits(System system, const ClockRefMap& clock_refs) const {
+    return referenceBandDigits(system, clock_refs, *config_);
+}
+
+std::optional<ReceiverBiasResolver::ReferenceBandDigits>
+ReceiverBiasResolver::referenceBandDigits(System system, const ClockRefMap& clock_refs, const GnssConfig& config) {
     const char sys_char = systemToClockRefChar(system);
     if (sys_char == '\0') return std::nullopt;
     const auto it = clock_refs.find(sys_char);
@@ -254,8 +259,8 @@ ReceiverBiasResolver::referenceBandDigits(System system, const ClockRefMap& cloc
         if (!s1 || !s2) return std::nullopt;
         return ReferenceBandDigits{ s1->digit, s2->digit, true };
     }
-    if (!config_->getReceiverCodeBiasStandIn()) return std::nullopt;
-    const auto& table = config_->getArPrimaryBands();
+    if (!config.getReceiverCodeBiasStandIn()) return std::nullopt;
+    const auto& table = config.getArPrimaryBands();
     const auto entry = table.find(systemName(system));
     if (entry == table.end() || entry->second.size() != 2) return std::nullopt;
     return ReferenceBandDigits{ entry->second[0], entry->second[1], false };
