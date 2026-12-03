@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_gl5c*` (cascade arms); tools `D:/GnssProcessorSupport/gates/gl5/`.
 - **source:** the managing session's word of 2026-12-02 12:08 for steps 1 to 5 of the plan in card [GL5](GL5_gps_l5_third_band_2026-12-02.md) (section "the cascade from log-only to deciding: the plan"), with three conditions: a card of its own, the pair unchanged, the window-fixed float arm on the same engine as every arm's control. The author's rulings: no fixed limits such as a 0.10 cycle fraction; the network uses only its own biases (2026-12-02). History: card NRF part 8 section 71, part 9 sections 76 to 79, parts 16 to 18; card XBD section 9.
 
-**Outcome.** The cascade holds GPS L5 integers for both groups with no wrong one on the simulator (210,801 held L5 link-epochs at 6 h). On field day 146 the third band delayed the narrow lane between the two held satellite groups by about 25 minutes. The cause is the band-5 datum: L5Q and L5X as two one-band families, each with its own root. As one family (`network.phase_families` "G:L5X>L5Q", default off, not armed) the delay is gone: the pair's hour 2 is level with two bands (81.0 against 79.8 %), and hours 3 to 6 stay 3 to 6 points below. The Block IIF L5 drift is real (up to 47 mm in 90 minutes) but is not the cause.
+**Outcome.** The cascade holds GPS L5 integers for both groups with no wrong one on the simulator (210,801 held L5 link-epochs at 6 h). On field day 146 the third band delayed the narrow lane between the two held satellite groups by about 25 minutes. The cause is the band-5 datum: L5Q and L5X as two one-band families, each with its own root. As one family (`network.phase_families` "G:L5X>L5Q", default off, not armed) the delay is gone: the pair's hour 2 is level with two bands (81.0 against 79.8 %), and hours 3 to 6 stay 3 to 6 points below. The Block IIF L5 drift is real (up to 47 mm in 90 minutes) but is not the cause. In hours 3 to 6 the remaining cost is on the Block IIF satellites (pair 12 points under the two bands there): the drift reaches the pair through the held L5 integers. A Block IIF band-5 process noise (diagnostic, from other days) brings hours 3 to 5 to the two bands but not hour 6, and leaves the two bands' integers at GUAM00GUM.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -595,3 +595,109 @@ none. The arm is the satellite band-5 phase-bias process noise of Block IIF, und
 **State.** The key is already on the branch and default off (`network.phase_families`; its ledger row stays as it
 is: GPS was not in its verdict). It is not armed. GUAM00GUM is the one station where the two runs differ in hours 1
 to 3 of every pair read this day; integration is reading it.
+
+## 2026-12-02 (night 2): the cost in hours 3 to 6 is the Block IIF L5 drift
+
+**The item** (managing session, 21:05). The one family is the base of every L5 arm from now on. The item covers two
+things on the 6 h pair: the cost that remains in hours 3 to 6 (the pair 3 to 6 points under the two bands) and the
+rising cut releases. Hours count from the first ring-fix row (172980).
+
+**Step 1, from disk** (`loss36.py`, `loss36_n146.txt`). The runs are `gl5kf_n146_6` (one family), `gl5kc_n146_6`
+(the control) and `_rap_sfc_n146_6` (two bands).
+
+*A. The pair's held share in hours 3 to 6 by satellite block (%, and each hour):*
+
+| Block | Two bands | Control | One family |
+|---|---|---|---|
+| IIF | 90.17 (93.4 90.3 84.9 91.1) | 74.86 (81.9 65.7 75.6 75.3) | 77.80 (82.4 72.0 73.6 82.8) |
+| IIIA | 86.04 (80.4 90.7 87.7 85.1) | 83.03 (81.8 85.9 79.4 85.0) | 85.54 (81.0 91.0 84.4 85.6) |
+| no L5 | 86.65 (84.6 85.8 90.5 85.5) | 84.52 (82.3 82.7 89.0 83.8) | 86.06 (84.7 85.3 89.8 84.3) |
+
+- The cost is on the Block IIF satellites: 12.4 points under the two bands. IIIA is 0.5 under and the satellites
+  without L5 are 0.6 under.
+
+Pair refusals in hours 3 to 6 on IIF (link-epochs):
+
+| Reason | Two bands | Control | One family |
+|---|---|---|---|
+| barred | 239 | 3,658 | 4,038 |
+| fraction | 502 | 4,437 | 2,268 |
+| window | 3,222 | 5,145 | 4,810 |
+
+On IIIA and the satellites without L5 the refusals are near the two bands'.
+
+- The bars follow the pair's releases on IIF. In hours 3 to 6 the post-fit monitor releases 68 pair links on IIF in
+  the one family (control 85, two bands 4), each followed by a sign release (67; two bands 4). The pair then passes
+  the gate again at the same integers and is barred. G25 alone has 1,370 barred link-epochs (two bands 239), then
+  G03, G06, G32, G09 and G10.
+- On IIIA there are 7 monitor releases (two bands 3).
+- The held L5 integer on a satellite whose band-5 bias drifts (step 0 (c): up to 47 mm in 90 minutes) puts the drift
+  into the pair's post-fit phase on that satellite's links.
+
+*B. By station:* the loss is spread. The median station is 4.5 points under the two bands, 24 of 55 stations are more
+than 5 points under, and the 12 worst carry 52 % of the loss. BOR100POL is 30.8 points under (73.9 against 43.1 %),
+then BOGT00COL (-18.2) and MRC100USA (-14.2).
+
+*C and D. The cascade's cut releases:*
+- Counts in the one family by hour 1 to 6:
+  - IIF cuts 5 / 25 / 39 / 28 / 54 / 54;
+  - IIIA cuts 0 / 17 / 42 / 33 / 28 / 90 (control: IIIA 0 / 12 / 16 / 37 / 19 / 26).
+- A cut costs the pair nothing directly. At each of the 415 cuts the pair link is held at the cut's epoch (395; the
+  rest absent) and at the next (393), and no pair release falls in the same epoch.
+- The L5 link is held again in 351 of the 415 cases, after a median of 5.0 minutes (the settle wait).
+- A cut is churn of the L5 held graph: the band's single family, now one graph, splits more often.
+
+*LMMF00MTQ G04 and GUAM00GUM* (integration's `gates/sign_release/guam_read.py`, imported unchanged with the step-3
+runs and episodes: `guam_read_lmmf.py`, `guam_read_LMMF00MTQ.txt`, `guam_read_GUAM00GUM.txt`):
+- *GUAM00GUM, hours 1 to 3:* the one family holds the two bands' integers in every episode. The control holds G03 at
+  (-1, -1) against the two bands for all 38 epochs of minutes 73 to 116.5 and 4 of 7 at minutes 52.5 to 55.5, and the
+  post-fit phase contradicts that hold (S0 above its level for 15 epochs, mean +1.0 mm). The control is the run off.
+- *LMMF00MTQ, minutes 349 to 359.5 from 00:00:* both runs hold G04 at (-387, -283).
+  - In the control the phase contradicts G04 (mean -4.8 mm, S0 above its level for 19 of 22 epochs).
+  - In the one family G04 has no post-fit phase row in the window, so it gives no reading; there the phase
+    contradicts G03 (mean -3.1 mm, 12 epochs).
+  - Not settled: neither run is clean at that station in that window.
+
+**Step 2, the diagnostic arm:** `gl5kq` = `gl5kf` plus the IIF class `{"G", "BLOCK IIF", "5", 6.1e-8}` (q from days
+143 to 145 and 147, acceptable for this arm only), 6 h, engine `gl5g`.
+- Wall time, field 321 s and simulator 341 s, on a lightly loaded gate; peak memory 4.04 and 1.64 GB.
+
+| Field day 146, by hour 1 to 6 | Two bands | One family `gl5kf` | + IIF class `gl5kq` |
+|---|---|---|---|
+| Pair held share (%) | 12.10 / 79.76 / 86.68 / 88.98 / 87.84 / 86.99 | 13.66 / 81.03 / 82.62 / 82.71 / 82.85 / 84.24 | 13.09 / 82.95 / **87.48 / 89.51 / 87.44 / 85.28** |
+| L5 held share (%) | | 68.03 / 81.92 / 80.47 / 79.35 / 81.31 / 77.34 | 66.36 / 82.23 / 92.05 / 92.35 / 90.65 / 87.30 |
+| Built-in user 3D median (cm) | 217 / 64.0 / 2.95 / 2.74 / 1.87 / 1.32 | 269 / 56.8 / 4.06 / 1.60 / 1.28 / 2.01 | 266 / 56.5 / 4.15 / 1.90 / 1.13 / 1.76 |
+| Pair monitor releases | | 0 / 8 / 23 / 26 / 10 / 16 | 0 / 5 / 2 / 0 / 4 / 2 |
+| Pair barred refusals | | 0 / 230 / 991 / 1,830 / 1,336 / 549 | 0 / 246 / 210 / 0 / 73 / 100 |
+| L5 consistency refusals | | 97 / 1,665 / 2,453 / 2,952 / 1,589 / 2,197 | 123 / 1,221 / 810 / 794 / 922 / 1,341 |
+| Cascade cut releases | (control `gl5kc`: 3 / 36 / 41 / 62 / 52 / 35) | 5 / 42 / 81 / 61 / 82 / 144 | 6 / 73 / 21 / 33 / 16 / 64 |
+
+- With the drift carried by the satellite band-5 bias:
+  - The pair's monitor releases and bars fall to the two bands' level, and the pair in hours 3 to 5 is at or above
+    the two bands (+0.80, +0.53, -0.40).
+  - Hour 6 stays 1.71 points under (85.28 against 86.99).
+  - The L5 share rises by 9 to 13 points in hours 3 to 6.
+  - The cuts fall below the one family's in hours 3 to 6 and below the control's in hours 3 to 5. They rise in hour
+    2 (73 against 42 and 36) and stand at 64 in hour 6 against the control's 35.
+- Held integers against `gl5kf`, free of frames:
+  - Hours 1 to 4 equal (0 open components).
+  - Hour 5: 45 epochs; hour 6: 109 epochs, at GUAM00GUM (G30 at minutes 250 to 272, G19 at 302.5 to 317.5 and 327.5
+    to 356.5, G20 at 318 to 327) and LMMF00MTQ (G04, minutes 346 to 356.5).
+- The phase read (`guam_read_kq.py`, `guam_read_kq_GUAM00GUM.txt`, `guam_read_kq_LMMF00MTQ.txt`, minutes from 00:00):
+  - At GUAM00GUM the arm leaves the two bands' integers on G30 ((1, 1), 42 of 45 epochs, contradicted by the phase:
+    S0 above its level for 20 epochs, mean -3.2 mm) and on G19 ((-1, -1), 37 of 50 and 55 of 59 epochs, not
+    contradicted), and holds 2 to 3 links where the one family and the two bands hold 6 to 7. The one family agrees
+    with the two bands throughout.
+  - At LMMF00MTQ the arm holds G04 at the one family's integers, and the phase contradicts it (mean -4.9 mm, max z
+    11.6, 19 epochs).
+- Simulator against `gl5kf`:
+  - Pair hour 2 is 84.90 against 85.85, the other hours within 0.02 point; L5 within 0.32 point.
+  - Held integers equal free of frames in every hour on both families.
+  - Truth: pair 221,366 held link-epochs right, 0 wrong; L5 210,399 right, 0 wrong.
+
+**The rule is not met.** Hours 3 to 5 come within 1 point of the two bands, but hour 6 does not (-1.71). The cuts
+fall below the control in hours 3 to 5, but not in hour 6 (64 against 35). The simulator is 0 wrong with equal
+integers. At GUAM00GUM the arm holds integers the phase contradicts where the one family does not. No third arm is
+started, and the in-run estimate is not built. What the arm shows: the remaining cost of hours 3 to 5 is the IIF L5
+drift landing on the pair through the held L5 integers. A stiff satellite band-5 bias is the wrong model for IIF, and
+a bias that carries the drift removes the pair's monitor releases. The q here is a diagnostic value from other days.
