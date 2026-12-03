@@ -211,3 +211,9 @@ A cache keyed on the compile's inputs would let a worktree built from the same s
 - **The precompiled header**: support for MSVC's `/Yu` in these tools is limited; to be checked in the tool's documentation before an install, and with `GNSS_PCH` on the cache may need the header off or its own handling.
 - **With unity batches**: a batch's key changes when any of its 16 sources changes, so the cache would hit less often per edit; it still serves a worktree that builds sources another worktree already built.
 - **Space and place**: a Release tree's objects take several GB with debug information; on D: (USB, absent when disconnected) or on C: within the 100 GB free policy.
+
+## 2026-12-03: unity with the network section's own header against unity alone (dropped, result from the static count)
+
+The managing session's word of 13:47: dropped, the decision it informs being taken (the unity engine serves every round from 2026-12-03; the network section's own header was merged by the integration session as `85488fe`). Result, from the static count (`unity_split_estimate.py`): under unity batches a new network key reaches 20 of 21 batches and 14 single sources with the split, against 21 batches and 18 single sources without; the test objects, which are not batched, fall from 379 to 241. The split helps the tests, hardly the core library; the knob header of proposal 2 is not worth a merge round (dropped by the managing session).
+
+Partial timings of the stopped ticket (`unity_split_ticket.py`, one ticket of six slots, Release `gnss_processor`, each build alone): after touching the network types, 212.3 s for unity alone (40 compile units: 21 batches, 19 single sources) and 204.6 s with the split (34 units: 20 batches, 14 single sources), 4 % shorter. The split built under unity with the 26 exclusions as they stand (its new source shifts the batches; no new collision). The Debug pair was not reached.
