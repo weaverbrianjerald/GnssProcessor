@@ -546,6 +546,55 @@ endif()
 message(STATUS "GNSS_PCH: ${GNSS_PCH}")
 
 # ---------------------------------------------------------------------------
+# Unity build of gnss_core (GNSS_UNITY, off by default).  CMake joins the sources,
+# in their listed order, into batches of GNSS_UNITY_BATCH_SIZE, each compiled as one
+# translation unit: the shared headers and the templates they instantiate are
+# compiled once a batch instead of once a source.  A source whose internal names
+# (an unnamed namespace, static, namespace-scope constants) collide with another
+# source of its batch, or whose macros leak into the sources after it, is compiled
+# on its own (GNSS_UNITY_EXCLUDE).  CMake also leaves out on its own the sources
+# with a COMPILE_FLAGS property (the /bigobj files above); the batches need /bigobj.
+# ---------------------------------------------------------------------------
+option(GNSS_UNITY "Compile gnss_core as unity batches (one translation unit per batch)" OFF)
+set(GNSS_UNITY_BATCH_SIZE 16 CACHE STRING "Sources per unity batch of gnss_core (GNSS_UNITY)")
+set(GNSS_UNITY_EXCLUDE
+    # BEGIN unity exclusions
+    # windows.h (directly, or through curl/curl.h or winsock2.h): its macros leak
+    src/core/app/ApplicationRealtime.cpp
+    src/core/realtime/TcpClient.cpp
+    src/core/common/CurlGlobalGuard.cpp
+    src/core/products/DataDownloader.cpp
+    src/core/realtime/NtripClient.cpp
+    # internal names that another source of the same batch also declares
+    src/core/atmosphere/HigherOrderIonosphere.cpp
+    src/core/logging/WlsLogger.cpp
+    src/core/sbf/Meas3Decoder.cpp
+    src/core/sbf/SubframeAssembler.cpp
+    src/core/network/state/StationMemory.cpp
+    src/core/products/PathResolver.cpp
+    src/core/products/NetworkStateSnapshot.cpp
+    src/core/products/BrdcClockApriori.cpp
+    src/core/network/carry/InvariantCarryDriver.cpp
+    src/core/network/assembly/Responses.cpp
+    src/core/network/qc/Vcf.cpp
+    src/core/network/solve/DatumGraph.cpp
+    src/core/network/qc/Congruence.cpp
+    src/core/network/qc/PriorResidual.cpp
+    src/core/network/ar/RingFixPostfit.cpp
+    src/core/network/ar/ArLattice.cpp
+    src/core/network/ar/FixedCycles.cpp
+    src/core/network/qc/PostFitCode.cpp
+    src/core/network/assembly/Contributions.cpp
+    # END unity exclusions
+)
+if(GNSS_UNITY)
+    set_target_properties(gnss_core PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE ${GNSS_UNITY_BATCH_SIZE})
+    target_compile_options(gnss_core PRIVATE /bigobj)
+    set_source_files_properties(${GNSS_UNITY_EXCLUDE} PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+endif()
+message(STATUS "GNSS_UNITY: ${GNSS_UNITY} (batch ${GNSS_UNITY_BATCH_SIZE})")
+
+# ---------------------------------------------------------------------------
 # IAU SOFA (vendored, third_party/sofa) — standard ANSI-C astronomy library
 # providing the CIO-based IAU 2000A/2006 celestial-to-terrestrial frame
 # transform used by Planetary::celestialToTerrestrial (gated behind the
