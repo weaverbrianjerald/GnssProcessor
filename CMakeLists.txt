@@ -62,15 +62,6 @@ elseif(NOT GNSS_DEBUG_INFO STREQUAL "Zi")
     message(FATAL_ERROR "GNSS_DEBUG_INFO must be Zi or Z7, got '${GNSS_DEBUG_INFO}'")
 endif()
 
-# GNSS_FASTLINK: the Release link writes a PDB that refers to the debug information
-# kept in the objects (/DEBUG:FASTLINK) instead of copying it.  A profiler or debugger
-# then needs the build tree's objects in place, so an engine copied away and profiled
-# after the tree is rebuilt (a run engine) needs the option off.
-option(GNSS_FASTLINK "Link the Release executables with /DEBUG:FASTLINK" OFF)
-if(GNSS_FASTLINK)
-    string(APPEND CMAKE_EXE_LINKER_FLAGS_RELEASE " /DEBUG:FASTLINK")
-endif()
-
 # Instruction set.  AVX2 is the default build since 2026-11-07 (card AV2): the
 # network loop is about 16 to 21 % shorter, and outputs move by the size of a
 # neutral perturbation of the network (card NSP), so a baseline is valid only for
