@@ -554,13 +554,8 @@ message(STATUS "GNSS_PCH: ${GNSS_PCH}")
 # source of its batch, or whose macros leak into the sources after it, is compiled
 # on its own (GNSS_UNITY_EXCLUDE).  CMake also leaves out on its own the sources
 # with a COMPILE_FLAGS property (the /bigobj files above); the batches need /bigobj.
-# On by default since 2026-12-02: a full or configuration-header Release build takes
-# 42 to 44 % less time, Debug 28 to 32 %, a one-source rebuild compiles its batch
-# (about 25 s), and the engine's outputs are byte-identical with it off and on.  A new
-# source that collides with another of its batch fails to compile ("redefinition"):
-# rename the internal name or add the source to GNSS_UNITY_EXCLUDE.
 # ---------------------------------------------------------------------------
-option(GNSS_UNITY "Compile gnss_core as unity batches (one translation unit per batch)" ON)
+option(GNSS_UNITY "Compile gnss_core as unity batches (one translation unit per batch)" OFF)
 set(GNSS_UNITY_BATCH_SIZE 16 CACHE STRING "Sources per unity batch of gnss_core (GNSS_UNITY)")
 set(GNSS_UNITY_EXCLUDE
     # BEGIN unity exclusions
