@@ -41,6 +41,13 @@ references an active file cites. Closed material is in [the record](record/INDEX
   instruments for low-elevation and multipath data), [onboarding/binaries_handoff.md](onboarding/binaries_handoff.md)
   (a hand-over of compiled programs, `scripts/make_handoff_bundle.ps1`) and their trial
   [onboarding/handoff_trial_2026-11-30.md](onboarding/handoff_trial_2026-11-30.md).
+- [onboarding/file_tools.md](onboarding/file_tools.md): preparing files (decompressing, RINEX time
+  window and header edits with `scripts/rinex_trim.py`, decimating and merging, the products of a
+  day without an account with `scripts/fetch_products.py`).
+- [onboarding/analysis_tools.md](onboarding/analysis_tools.md): the analysis tools for a RINEX file
+  and for PPP and PPP-RTK user runs (`scripts/rinex_multipath.py`, the HTML report, two runs side
+  by side); [onboarding/multipath_study_plan.md](onboarding/multipath_study_plan.md): the Nome
+  station sample, its code multipath by signal and direction, and the multipath study's plan of runs.
 - [onboarding/event_legs.md](onboarding/event_legs.md): resumed runs from one seed (the event-leg
   tool, the matched null, what a leg can be compared with).
 - [onboarding/warm_start.md](onboarding/warm_start.md): a network run resumed at a chosen time from a

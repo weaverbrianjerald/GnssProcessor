@@ -22,7 +22,12 @@
                    (a relative root resolves under the source folder baked into
                    the exe at configure time, which does not exist on another
                    machine) and, with a sample, observation_path set to it
-    pyviz\         the plotting package (needs Python with pyviz\requirements.txt)
+    config\ppp_start_dual.json  config\ppp_start_dual.json (GPS + Galileo, dual
+                   frequency, the signals the CODE bias file covers) with the
+                   same two edits; the first config to run
+    pyviz\        the plotting package (needs Python with pyviz\requirements.txt)
+    tools\         rinex_multipath.py, compare_ppp_runs.py, fetch_products.py, rinex_trim.py
+                   from scripts\ (same Python; the last two need no package)
     check_cpu.ps1  prints whether the CPU has AVX2 (the default build needs it)
     MANIFEST.txt   commit, GNSS_ARCH of the build tree, exe SHA-256, file list
     LICENSE, CITATION.cff
@@ -144,20 +149,30 @@ if ($SampleDate) {
 $cfgDir = Join-Path $Out 'config'
 New-Item -ItemType Directory -Force $cfgDir | Out-Null
 $dataAbs = ((Resolve-Path $dataOut).Path) -replace '\\', '/'
-$lines = Get-Content (Join-Path $RepoRoot 'config\ppp_internal.json')
 $obsLine = if ($sampleObs) { "    `"observation_path`": `"$sampleObs`"" } else { "    `"observation_path`": `"`"   // set to the RINEX file, relative to the folder the run starts from" }
-$outLines = foreach ($l in $lines) {
-    if ($l -match '^\s*"internal_data_root"\s*:') { "    `"internal_data_root`": `"$dataAbs`",   // absolute: a relative root resolves under the build machine's source folder" }
-    elseif ($l -match '^\s*//\s*"observation_path"') { continue }
-    elseif ($l -match '^\s*"observation_path"\s*:') { $obsLine }
-    elseif ($NoEot20 -and $l -match '"enable_ocean_tide_loading"\s*:\s*true') { $l -replace 'true', 'false' }
-    else { $l }
+# The same line edits on each shipped config: the data root made absolute, the
+# observation path set to the sample (commented alternatives dropped), and the
+# ocean tide loading switched off without EOT20.
+function Write-ShippedConfig([string]$srcName, [string]$dstName) {
+    $outLines = foreach ($l in (Get-Content (Join-Path $RepoRoot "config\$srcName"))) {
+        if ($l -match '^\s*"internal_data_root"\s*:') { "    `"internal_data_root`": `"$dataAbs`",   // absolute: a relative root resolves under the build machine's source folder" }
+        elseif ($l -match '^\s*//\s*"observation_path"') { continue }
+        elseif ($l -match '^\s*"observation_path"\s*:') { $obsLine }
+        elseif ($NoEot20 -and $l -match '"enable_ocean_tide_loading"\s*:\s*true') { $l -replace 'true', 'false' }
+        else { $l }
+    }
+    Set-Content -Path (Join-Path $cfgDir $dstName) -Value $outLines -Encoding utf8NoBOM
 }
-Set-Content -Path (Join-Path $cfgDir 'ppp_own_rinex.json') -Value $outLines -Encoding utf8NoBOM
+Write-ShippedConfig 'ppp_internal.json'   'ppp_own_rinex.json'
+Write-ShippedConfig 'ppp_start_dual.json' 'ppp_start_dual.json'
 
-# ---- plotting package, licence, CPU check ---------------------------------
+# ---- plotting package, analysis scripts, licence, CPU check ---------------
 Copy-Item (Join-Path $RepoRoot 'pyviz') (Join-Path $Out 'pyviz') -Recurse -Exclude '__pycache__'
 Get-ChildItem (Join-Path $Out 'pyviz') -Recurse -Directory -Filter '__pycache__' | Remove-Item -Recurse -Force
+$toolsDir = New-Item -ItemType Directory -Force (Join-Path $Out 'tools')
+foreach ($t in 'rinex_multipath.py', 'compare_ppp_runs.py', 'fetch_products.py', 'rinex_trim.py') {
+    Copy-Item (Join-Path $RepoRoot "scripts\$t") $toolsDir
+}
 Copy-Item (Join-Path $RepoRoot 'LICENSE'), (Join-Path $RepoRoot 'CITATION.cff') $Out
 Set-Content -Path (Join-Path $Out 'check_cpu.ps1') -Encoding utf8NoBOM -Value @(
     '# Prints True when this CPU has AVX2. The default build (GNSS_ARCH=AVX2) needs it;'
@@ -179,9 +194,13 @@ Set-Content -Path (Join-Path $Out 'MANIFEST.txt') -Encoding utf8NoBOM -Value (@(
     "GNSS_ARCH       : $arch$(if ($arch -eq 'AVX2') { ' (the CPU needs AVX2: run check_cpu.ps1)' })"
     "exe SHA-256     : $sha"
     "MSVC runtime    : $($redist.Name) (copied into bin\)"
-    "data root       : $dataAbs (written into config\ppp_own_rinex.json; edit it after moving the folder)"
+    "data root       : $dataAbs (written into both configs of config\; edit it after moving the folder)"
+    "configs         : config\ppp_start_dual.json (GPS + Galileo, dual frequency; run this first),"
+    "                  config\ppp_own_rinex.json (config\ppp_internal.json: four systems, every band)"
     "sample          : $(if ($sampleObs) { $sampleObs } else { 'none' })"
     "pyviz           : plotting package; needs Python 3.13 with pyviz\requirements.txt"
+    "tools           : rinex_multipath.py (code multipath from RINEX), compare_ppp_runs.py (two runs side by side),"
+    "                  fetch_products.py (products of a day, no account), rinex_trim.py (RINEX window and header edits)"
     "guide           : docs/onboarding/binaries_handoff.md and own_rinex.md of the repository"
     ""
     "Files (pyviz\ not listed):"

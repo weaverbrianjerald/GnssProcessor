@@ -59,6 +59,12 @@ Two routes exist in the code:
 > Neither route was exercised in the 2026-11-30 trial: it used products already on disk,
 > copied into the same folders the bootstrap writes. Downloads wait for an Earthdata account.
 
+A third route needs no account: `scripts\fetch_products.py <year> <doy> --root <data root>`
+fetches the same CODE products from the University of Bern's server, with the ionosphere map
+and the broadcast navigation file, for the day and its neighbours
+([file_tools.md](file_tools.md#fetching-the-products-of-a-day); exercised on 2026-12-01 for
+2024 day 094).
+
 ## Procedure
 
 1. **Note the date of the file** as year and day of year (`YYYY-DOY`). The RINEX header
@@ -90,6 +96,42 @@ Two routes exist in the code:
    long name (`..._R_20241290000_...`) and the short name (`adel3080.26o`: day 308 of 2026)
    both worked in the trial. For a file whose name carries no date, `data_download.year` and
    `data_download.doy` give it.
+
+   **Dual-frequency starting config.** `config\ppp_start_dual.json` is `ppp_internal.json`
+   with five keys changed, each marked `changed` in the file: `active_systems` GPS and
+   Galileo, `frequency_mode` `dual` (GPS L1/L2, Galileo E1/E5a), `channel_mode` `single`,
+   `estimation.accumulate_phase_windup` true and `processing.eigen_threads` 1. One Eigen thread
+   gives output byte-identical to ten at PPP state sizes for about half the CPU (card EPC,
+   `ppp_internal.json` on the Nome sample, 94 states: one hour 10.5 against 21.8 s of CPU, the
+   whole day 239 against 1,349 s of wall time); the ten threads of `ppp_internal.json` only
+   split each matrix product. The two paths of `ppp_start_dual.json` are placeholders for absolute
+   paths. It processes only signals the CODE bias file covers. `ppp_internal.json` processes
+   every band of four systems and gives each code signal without a satellite code bias in the
+   `.BIA` file (on 2024 day 094: GPS C5Q, Galileo C6C and C7Q, all of GLONASS) a satellite
+   code-bias state of its own. On the Nome sample (2024 day 094, 30 s, 24 h) the configs compare
+   as follows, median 3D offset from the 24 h static solution of `ppp_internal.json`, hours 2
+   to 23:
+
+   | Config | Static | Kinematic | Code rows excluded | Filter updates per epoch | Run time, kinematic |
+   | --- | --- | --- | --- | --- | --- |
+   | `ppp_internal.json` (as shipped, `position_q` 0 for static), engine before commit `556ec4a` | 0.36 cm | 2.09 cm | 71,966 | 26 | 22 to 74 min (10 threads), 238 s (1 thread) |
+   | `ppp_internal.json`, engine with commit `556ec4a`, 1 thread | 0.36 cm | 2.09 cm | 0 | 1.01 | 87 s |
+   | `ppp_start_dual.json` | 0.29 cm | 1.70 cm | 0 | 1 | 31 s |
+
+   The kinematic up component has an RMS of 2.50 cm with `ppp_internal.json` and 1.68 cm with
+   `ppp_start_dual.json`; every run log ends with exit code 0. The excluded rows of the first
+   row were a defect, not a property of the signals: each new satellite code-bias state was
+   seeded against the previous epoch's receiver clock, so on this receiver (clock drift 2.5 km
+   per 30 s) it started kilometres from its value, the post-fit test excluded the row, and an
+   excluded row never updated its state. Commit `556ec4a` seeds it against the epoch's own
+   clock; the positions do not change, only the work (card EPC,
+   `docs/cards/perf/EPC-ENGINE-EPOCH-COST.md`, section of 2026-12-02).
+
+   **A receiver with a drifting clock** (no `RCV CLOCK OFFS APPL` line in the header, and a
+   change of hundreds of metres per epoch in `clock_m` of `logs\state_trace.csv`; the Nome
+   PolaRx5S drifts 0.28 ppm, 2.5 km per 30 s, and steps back by 1 ms) needs an engine with
+   commit `556ec4a` or later when `estimate_sat_biases` is on; a steered clock or one on an
+   external frequency standard, as at most IGS stations, is not affected.
 6. **Choose static or kinematic** in `filter.process_noise.position_q` (m²/s, the random-walk
    rate of the position):
 
@@ -189,3 +231,6 @@ hydrostatic part is modelled, not estimated.
 | `Internal mode: no observation RINEX under ...` | `observation_path` empty and the automatic search of `obs\<station>\` found no file | `observation_path` set to the file (step 5) |
 | Height off by centimetres, horizontal fine; `main_log.log` warns about the receiver antenna | Receiver antenna type not in `igs20.atx` | [The antenna](#the-antenna) |
 | Position wanders by centimetres every epoch on a fixed station | `position_q` left at `1e2` (kinematic) | Step 6 |
+| `kalman_filter.log` repeats "Outlier flagged" for code rows (pairs such as `C1W_C5Q`, `C1C_C6C`, `C1C_C2C`) at every epoch; the run-end table counts tens of thousands of `code rows excluded`; the run takes tens of minutes | An engine older than commit `556ec4a`, `estimate_sat_biases` on and a receiver clock that drifts between epochs: the satellite code-bias state of each signal without a bias in the `.BIA` file was seeded against the previous epoch's clock, the post-fit test excluded its row, and each excluded row costs a filter update of its own (step 5) | An engine with commit `556ec4a` (in this tree since `int/2026-12-01`), or `config\ppp_start_dual.json` (step 5), which processes only covered signals |
+| `gnss_config.log` warns "Phase wind-up runs in FRACTIONAL (wrapping) mode"; float PPP-RTK positions jump by centimetres late in a satellite pass, after a "PIVOT SLIP" line or none | Fractional wind-up wraps at ±0.5 cycle, so the modelled phase steps by one whole cycle mid-pass. On a pivot satellite the step reaches every single-difference row at once and the stiff ambiguities pass it to the height and the troposphere (Nome, 2024 day 094: hours 21 to 23 at 7 to 18 cm) | `estimation.accumulate_phase_windup` true (Nome hours 21 to 23: 0.6 to 2.4 cm) |
+| `kalman_filter.log` starts in the middle of the day | The per-module logs rotate at 5 MB with three backups, so a long multi-system run loses its first hours; `main_log.log`, the console output and the CSV traces are complete | Read `main_log.log` and the CSV traces for the early hours |
