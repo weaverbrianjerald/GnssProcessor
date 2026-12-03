@@ -336,9 +336,10 @@ void RealTimeEngine::applyNetworkIonoFile_(RtEpochContext& ctx) {
         sats.push_back({ obs.satellite, obs.elevation });
     }
 
-    const NetworkIonoEpoch* links = iono_file_->epochAt(TimeUtils::continuousGpsSeconds(current_time));
+    const double gps_seconds = TimeUtils::continuousGpsSeconds(current_time);
+    const NetworkIonoEpoch* links = iono_file_->epochAt(gps_seconds);
     const std::vector<IonoFileCorrection> corr =
-        ionoFileCorrections(iono_file_constraint_.settings(), links, sats, iono_file_offsets_);
+        iono_file_constraint_.corrections(links, sats, iono_file_offsets_, gps_seconds);
     const IonoFileDecision dec = iono_file_constraint_.decide(corr, state, elevation);
     const bool apply = !config_.getNetworkConfig().closed_loop.iono_file_measure_only;
     writeIonoFileTrace_(current_time, corr, state, elevation, dec, apply);
@@ -348,32 +349,16 @@ void RealTimeEngine::applyNetworkIonoFile_(RtEpochContext& ctx) {
         state_manager_->reinflateIonosphereRateVariance(sat, 0.0);   // no-op without rate states
     }
 
-    std::map<std::string, const IonoFileCorrection*> by_sat;
-    for (const auto& c : corr) by_sat[c.sat] = &c;
+    std::map<std::string, double> value, sigma;
+    for (const auto& c : corr) {
+        value[c.sat] = c.value_m;
+        sigma[c.sat] = c.sigma_m;
+    }
     Eigen::Index m = 0;
     for (const auto& rows : dec.rows) m += static_cast<Eigen::Index>(rows.sats.size());
     if (m > 0) {
-        const Eigen::Index n = x.size();
-        Eigen::MatrixXd H = Eigen::MatrixXd::Zero(m, n);
-        Eigen::VectorXd z(m);
-        Eigen::MatrixXd R = Eigen::MatrixXd::Zero(m, m);
-        Eigen::Index row = 0;
-        for (const auto& rows : dec.rows) {
-            const IonoFileCorrection& cr = *by_sat.at(rows.reference);
-            const Eigen::Index ir = column.at(rows.reference);
-            const Eigen::Index first = row;
-            for (const auto& s : rows.sats) {
-                const IonoFileCorrection& cs = *by_sat.at(s);
-                const Eigen::Index is = column.at(s);
-                H(row, is) = 1.0;
-                H(row, ir) = -1.0;
-                z(row) = (cs.value_m - cr.value_m) - (x(is) - x(ir));
-                R(row, row) = cs.sigma_m * cs.sigma_m;
-                ++row;
-            }
-            R.block(first, first, row - first, row - first).array() += cr.sigma_m * cr.sigma_m;
-        }
-        kalman_filter_->applyPseudoObservation(H, z, R);
+        const IonoFileRowSystem sys = ionoFileRowSystem(dec.rows, value, sigma, column, x);
+        kalman_filter_->applyPseudoObservation(sys.H, sys.z, sys.R);
     }
 
     auto log = log_manager_.getLogger("rt_engine");
@@ -394,7 +379,10 @@ void RealTimeEngine::applyNetworkIonoFile_(RtEpochContext& ctx) {
  *
  * The epoch's correction (its level is arbitrary per constellation), the user's slant state and
  * variance, the innovation against the constellation's centre and its bound, whether the satellite
- * is active and its row's reference, and whether rows are applied (0 in the measure-only form).
+ * is active and its row's reference, and whether rows are applied (0 in the measure-only form).  The
+ * same-epoch form (network.closed_loop.iono_file_sigma_form "epoch") appends its own columns: the
+ * test's scale, nu, the critical value, the spread (plane residual sd or pair MAD), the user's leverage, the plane's sites (the pair's
+ * pool size), inside the hull, and the plane reference.
  */
 void RealTimeEngine::writeIonoFileTrace_(const GnssTime& t, const std::vector<IonoFileCorrection>& corr,
                                          const std::map<std::string, IonoFileUserState>& state,
@@ -412,7 +400,7 @@ void RealTimeEngine::writeIonoFileTrace_(const GnssTime& t, const std::vector<Io
         const auto rs = result.find(c.sat);
         const IonoFileSatResult* r = rs == result.end() ? nullptr : rs->second;
         const auto ref = reference.find(c.sat[0]);
-        iono_file_trace_ << fmt::format("{},{:.3f},{},{:.2f},{:.2f},{},{},{:.5f},{:.5f},{:.3e},{:.4f},{:.5f},{:.5f},{},{},{},{}\n",
+        iono_file_trace_ << fmt::format("{},{:.3f},{},{:.2f},{:.2f},{},{},{:.5f},{:.5f},{:.3e},{:.4f},{:.5f},{:.5f},{},{},{},{}",
                                         t.week, t.tow, c.sat, el == elevation.end() ? 0.0 : el->second,
                                         c.elevation_net_deg, c.valid ? 1 : 0,
                                         c.valid ? "" : ionoFileCauseName(c.cause), c.value_m,
@@ -421,6 +409,10 @@ void RealTimeEngine::writeIonoFileTrace_(const GnssTime& t, const std::vector<Io
                                         r ? r->innov_m : 0.0, r ? r->bound_m : 0.0, r && r->tested ? 1 : 0,
                                         r && r->active ? 1 : 0, ref == reference.end() ? "" : ref->second,
                                         applied ? 1 : 0);
+        if (iono_file_constraint_.settings().sigma_form == IonoFileSigmaForm::Epoch)
+            iono_file_trace_ << fmt::format(",{:.6f},{:.4f},{:.4f},{:.6f},{:.6f},{},{},{}", c.scale_m, c.nu, c.t_crit,
+                                            c.spread_m, c.leverage_u, c.n_sites, c.inside ? 1 : 0, c.reference);
+        iono_file_trace_ << '\n';
     }
 }
 
@@ -532,6 +524,18 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
     if (ambiguity_resolver_->pairConditionsActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   ambiguity_resolver_->pairConditionsRunEndLine());
+    if (config_.userPhaseColourState())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info(
+            "[{}] User phase-colour state: {} born, {} pruned with their satellite; sigma_zen {:.4f} m, tau {:.0f} s, "
+            "floor {:.0f} deg (estimation.phase_colour_state)", tag, state_manager_->phaseColourBirths(),
+            state_manager_->phaseColourPrunes(), config_.getNetworkConfig().phase_colour_sigma_zen_m,
+            config_.getNetworkConfig().phase_colour_tau_s, config_.getNetworkConfig().phase_colour_elev_floor_deg);
+    if (ambiguity_resolver_->thirdSignalRestartScopeActive())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info(
+            "[{}] Third-signal restart scope: {} restarts of the third signal alone refloated it only; pivots kept {} "
+            "times, {} single differences refloated (third_signal_restart_scope)", tag,
+            ambiguity_resolver_->thirdSignalOnlyRestartCount(), meas_model_->getPivotManager().thirdSignalPivotResponses(),
+            meas_model_->getPivotManager().thirdSignalSdRefloats());
     if (ambiguity_resolver_->ratioOddsActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, ambiguity_resolver_->ratioOddsRunEndLine());
     if (ambiguity_resolver_->ewlFirstActive())   // silent unless armed

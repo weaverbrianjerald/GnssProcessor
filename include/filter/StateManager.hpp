@@ -1269,6 +1269,17 @@ namespace GnssProcessor {
         /// @return The state index.
         size_t addPhaseColourState(const std::string& satellite, double initial_var_m2);
 
+        /// @brief The stationary standard deviation of the user's phase-colour state at @p elevation_deg:
+        ///        network.phase_colour_sigma_zen_m / sin(max(e, network.phase_colour_elev_floor_deg)); the zenith
+        ///        value when the elevation is not finite.
+        /// @param elevation_deg Elevation (deg).
+        /// @return The standard deviation (m).
+        double phaseColourStationaryStd(double elevation_deg) const;
+
+        /// @brief Phase-colour states born and pruned so far (run counters; the user's run-end line).
+        long long phaseColourBirths() const { return phase_colour_births_; }
+        long long phaseColourPrunes() const { return phase_colour_prunes_; }
+
         /// @brief Prune the phase-colour states of satellites not in @p keep_sats.
         /// @param keep_sats Satellite IDs whose phase-colour states are retained; every other
         ///                  state of this family is removed from the state vector (together
@@ -1694,6 +1705,8 @@ namespace GnssProcessor {
         std::map<std::string, size_t> receiver_phase_bias_indices_; //!< Map "system_RPB_signal" -> state index (eq34 receiver phase-bias split δ_{r,σ}; local, re-estimated fresh each epoch).
         std::map<std::string, size_t> phase_colour_indices_;  //!< Map satellite -> phase-colour state index (network only).
         std::map<std::string, double> phase_colour_elevations_; //!< Map satellite -> last elevation (deg) of its phase-colour state.
+        long long phase_colour_births_{ 0 };   //!< Phase-colour states born (counter).
+        long long phase_colour_prunes_{ 0 };   //!< Phase-colour states pruned with their satellite (counter).
         std::map<std::string, size_t> sat_clock_indices_;      //!< Map "satellite|SC" -> state index (PPP_RTK_Network satellite clock).
         std::map<std::string, size_t> rx_sat_code_bias_indices_; //!< Map "satellite|signal" -> state index (receiver-satellite code bias; single-receiver filter).
         std::set<std::string> rx_sat_cb_learned_;              //!< Keys of the receiver-satellite code-bias states that passed the learned test and were not reset since.
@@ -1954,6 +1967,11 @@ namespace GnssProcessor {
          * @param dt         Time step in seconds.
          * @param state_size The state size Q was allocated with.
          */
+        /// @brief The user's phase-colour Gauss-Markov block of Q (estimation.phase_colour_state): sigma(e)^2
+        ///        (1 - exp(-2 dt / tau)) on each state's diagonal at the elevation recorded this epoch; nothing unless
+        ///        GnssConfig::userPhaseColourState.
+        void addPhaseColourQ_(Eigen::MatrixXd& Q, double dt) const;
+
         void addAmbiguityQ_(Eigen::MatrixXd& Q, const ProcessNoise& pn, double dt,
                             size_t state_size) const;
 

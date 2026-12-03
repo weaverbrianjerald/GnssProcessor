@@ -82,6 +82,7 @@ namespace GnssProcessor {
         // predict, for the states of satellites out of view as well; it has no pivot to skip.
         addSatelliteRandomWalkQ_(Q, StateFamily::RxSatCodeBias, pn, dt);
         addSystemTimeOffsetQ_(Q, pn, dt);
+        addPhaseColourQ_(Q, dt);
         addAmbiguityQ_(Q, pn, dt, state_size);
 
         logger->trace("Computed process noise matrix: size={}x{}, dt={:.3f} s, clock_q={:.3e}, bssd={}",
@@ -363,9 +364,28 @@ namespace GnssProcessor {
     // Transition
     // ===================================================================
 
+    void StateManager::addPhaseColourQ_(Eigen::MatrixXd& Q, double dt) const {
+        // The user's Gauss-Markov phase term (estimation.phase_colour_state): stationary at sigma(e)^2, so over dt it
+        // gains sigma(e)^2 (1 - rho^2) with rho = exp(-dt / tau), at this epoch's elevation.  The network carries its
+        // own estimate and never reads this block (the user flag is off there).
+        if (!config_.userPhaseColourState()) return;
+        const double tau = config_.getNetworkConfig().phase_colour_tau_s;
+        const double rho = std::exp(-dt / tau);
+        for (const auto& [sat, idx] : phase_colour_indices_) {
+            const double sd = phaseColourStationaryStd(getPhaseColourElevation(sat));
+            Q(idx, idx) += sd * sd * (1.0 - rho * rho);
+        }
+    }
+
     Eigen::MatrixXd StateManager::getTransitionMatrix(double dt) const {
         size_t state_size = getStateSize();
         Eigen::MatrixXd F = Eigen::MatrixXd::Identity(state_size, state_size);
+
+        // The user's Gauss-Markov phase term decays by exp(-dt / tau) (estimation.phase_colour_state).
+        if (config_.userPhaseColourState()) {
+            const double rho = std::exp(-dt / config_.getNetworkConfig().phase_colour_tau_s);
+            for (const auto& [sat, idx] : phase_colour_indices_) F(idx, idx) = rho;
+        }
 
         // Position-velocity coupling: pos(k+1) = pos(k) + vel(k) * dt
         if (hasVelocity()) {

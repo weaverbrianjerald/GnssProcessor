@@ -112,7 +112,7 @@ namespace GnssProcessor {
         RequiredStates need;
         need.is_uncombined = config_.isUncombinedEnabled();
         need.nlwl = (config_.getStateAmbiguityBasis() == StateAmbiguityBasis::NlWl);
-        need.pc_on = config_.getNetworkConfig().phase_colour_state;
+        need.pc_on = config_.getNetworkConfig().phase_colour_state || config_.userPhaseColourState();
         need.bssd_active = config_.enableBetweenSatelliteSd();
 
         collectRequiredStates(observations, need);
@@ -320,11 +320,16 @@ namespace GnssProcessor {
         if (!pc_on) return;
         const double v0 = config_.getNetworkConfig().phase_colour_sigma_zen_m
                         * config_.getNetworkConfig().phase_colour_sigma_zen_m;
+        // The user's state (estimation.phase_colour_state) is born at its stationary variance at this elevation, and
+        // re-born so when its satellite returns after being pruned: no gap length is needed.
+        const bool user = config_.userPhaseColourState();
         std::set<std::string> keep;
         for (const auto& [sat, elev] : required_pc_sats) {
             keep.insert(sat);
-            if (state_manager_.getPhaseColourIndex(sat) < 0)
-                state_manager_.addPhaseColourState(sat, v0);
+            if (state_manager_.getPhaseColourIndex(sat) < 0) {
+                const double sd = user ? state_manager_.phaseColourStationaryStd(elev) : 0.0;
+                state_manager_.addPhaseColourState(sat, user ? sd * sd : v0);
+            }
             state_manager_.setPhaseColourElevation(sat, elev);
         }
         state_manager_.prunePhaseColourStatesExcept(keep);

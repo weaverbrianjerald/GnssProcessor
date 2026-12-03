@@ -36,7 +36,8 @@ namespace GnssProcessor {
             case BirthGate::EstimateSatBiases:        return c.estimateSatBiases();
             case BirthGate::NetworkSatPhaseBiases:    return c.isNetworkMode() && c.estimateSatPhaseBiases();
             case BirthGate::NetworkPhaseDatumEq34:    return c.isNetworkMode() && c.networkPhaseDatumEq34();
-            case BirthGate::NetworkPhaseColour:       return c.getNetworkConfig().phase_colour_state;
+            case BirthGate::NetworkPhaseColour:       return c.getNetworkConfig().phase_colour_state
+                                                             || c.userPhaseColourState();
             case BirthGate::NetworkSatClocks:         return c.isNetworkMode() && c.estimateSatClocks();
             case BirthGate::RxSatCodeBias:            return c.estimateRxSatCodeBias() && c.isUncombinedEnabled()
                                                              && !c.isNetworkMode();
@@ -54,7 +55,7 @@ namespace GnssProcessor {
             case BirthGate::EstimateSatBiases:        return "estimation.estimate_sat_biases";
             case BirthGate::NetworkSatPhaseBiases:    return "network producer and estimation.estimate_sat_phase_biases";
             case BirthGate::NetworkPhaseDatumEq34:    return "network producer and network.phase_datum_eq34";
-            case BirthGate::NetworkPhaseColour:       return "network.phase_colour_state";
+            case BirthGate::NetworkPhaseColour:       return "network.phase_colour_state, or estimation.phase_colour_state at the user";
             case BirthGate::NetworkSatClocks:         return "network producer and estimation.estimate_sat_clocks";
             case BirthGate::RxSatCodeBias:            return "single-receiver filter, uncombined, estimation.estimate_rx_sat_code_bias";
         }

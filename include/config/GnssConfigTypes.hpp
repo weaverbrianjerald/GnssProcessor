@@ -507,6 +507,21 @@ namespace GnssProcessor {
         /// constellation without one takes @ref iono_file_sigma_m.  Measured at the user (the untrimmed RMS of the held
         /// non-pivot closure, card IOF), the table of a day from the other four days.
         std::map<std::string, std::vector<double>> iono_file_sigma_m_by_system;
+        /// Where a correction's sigma comes from (@c network.closed_loop.iono_file_sigma_form, default "table"):
+        /// @c table (the tables @ref iono_file_sigma_m, measured on other days, card IOF) or @c epoch (formed from the
+        /// network epoch itself, card IOS section 7, @c realtime/NetworkIonoSameEpoch.hpp: for @c plane, stations
+        /// within 1 km merged into one site, a plane per satellite over six or more sites, the satellite's own
+        /// prediction interval (residual scale, Student's t with n_sites - 3 degrees of freedom), a test at alpha
+        /// 1e-3 and no correction for a user outside the hull of the sites; for @c pair, the receivers' difference
+        /// pooled over 5 minutes).  The tables are not read in the @c epoch form; @c single
+        /// has no measured form and is refused with it.
+        std::string   iono_file_sigma_form{ "table" };
+        /// The rows anchored to the user's pivot (@c network.closed_loop.iono_file_pivot_anchor, default false): each
+        /// active satellite against the pivot through its frozen slant value, covariance sigma_s^2 I + sigma_p^2 11^T,
+        /// after a cross-section screen of the pivot's correction (alpha 1e-3); a missing or failing pivot falls back to
+        /// the rows against the highest active satellite for that epoch.  Without it the rows carry n - 2 of the n - 1
+        /// differences and the common shift against the pivot is free (card GL5U2).  False: byte-identical.
+        bool          iono_file_pivot_anchor{ false };
         /**
          * @brief Run the observe-mode integer search on the consumer's float
          *        (@c network.closed_loop.ar_observe, default false, byte-identical).

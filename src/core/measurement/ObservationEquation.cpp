@@ -307,7 +307,8 @@ void addSsrBias(Row& r) {
 
 /// The phase-colour state of the line of sight (+1 on every phase row of the satellite).
 bool addPhaseColour(Row& r) {
-    if (!r.wants(ObsEffect::PhaseColour) || !r.cfg.getNetworkConfig().phase_colour_state)
+    if (!r.wants(ObsEffect::PhaseColour)
+        || !(r.cfg.getNetworkConfig().phase_colour_state || r.cfg.userPhaseColourState()))
         return true;
     if (!r.needSat()) return false;
     addTerm(r, ObsEffect::PhaseColour, phaseColourRef(*r.sat), 1.0);

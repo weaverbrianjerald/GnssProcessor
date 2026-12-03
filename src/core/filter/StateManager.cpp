@@ -20,6 +20,8 @@
 #include "logging/LogManager.hpp"
 #include "common/Constants.hpp"
 #include "math/TimeUtils.hpp"
+#include <algorithm>
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <spdlog/spdlog.h>
@@ -1542,6 +1544,7 @@ namespace GnssProcessor {
         if (it != phase_colour_indices_.end()) return it->second;
         const size_t index = appendState(0.0, initial_var_m2);
         phase_colour_indices_[satellite] = index;
+        ++phase_colour_births_;
         log_manager_.getLogger("state_manager")->trace(
             "Added phase-colour state for {} at index {}", satellite, index);
         return index;
@@ -1562,7 +1565,15 @@ namespace GnssProcessor {
             removeStateAtIndex(rem_idx);
             phase_colour_indices_.erase(sat);
             phase_colour_elevations_.erase(sat);
+            ++phase_colour_prunes_;
         }
+    }
+
+    double StateManager::phaseColourStationaryStd(double elevation_deg) const {
+        const auto& nc = config_.getNetworkConfig();
+        if (!std::isfinite(elevation_deg)) return nc.phase_colour_sigma_zen_m;
+        const double e = std::max(elevation_deg, nc.phase_colour_elev_floor_deg);
+        return nc.phase_colour_sigma_zen_m / std::sin(e * Constants::PI / 180.0);
     }
 
     void StateManager::setPhaseColourElevation(const std::string& satellite, double elevation_deg) {

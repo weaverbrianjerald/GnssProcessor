@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 609 public const getters without arguments; 1452 dump statements.
+// 613 public const getters without arguments; 1458 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -699,6 +699,8 @@ add("enableHuberInnovation", cfg.enableHuberInnovation());
 add("enableHuberRInflation", cfg.enableHuberRInflation());
 add("enableSubcycleSlipSuppression", cfg.enableSubcycleSlipSuppression());
 add("estimateIfb", cfg.estimateIfb());
+add("getEstimationPhaseColourState", cfg.getEstimationPhaseColourState());
+add("userPhaseColourState", cfg.userPhaseColourState());
 add("codeBiasReinflateStd", cfg.codeBiasReinflateStd());
 add("clockDiscIsbReinflateStd", cfg.clockDiscIsbReinflateStd());
 add("lockSignalsToClockRef", cfg.lockSignalsToClockRef());
@@ -997,6 +999,8 @@ add("getNetworkConfig.closed_loop.iono_file_return_ep", cfg.getNetworkConfig().c
 add("getNetworkConfig.closed_loop.iono_file_min_elev_deg", cfg.getNetworkConfig().closed_loop.iono_file_min_elev_deg);
 add("getNetworkConfig.closed_loop.iono_file_measure_only", cfg.getNetworkConfig().closed_loop.iono_file_measure_only);
 add("getNetworkConfig.closed_loop.iono_file_sigma_m_by_system", cfg.getNetworkConfig().closed_loop.iono_file_sigma_m_by_system);
+add("getNetworkConfig.closed_loop.iono_file_sigma_form", cfg.getNetworkConfig().closed_loop.iono_file_sigma_form);
+add("getNetworkConfig.closed_loop.iono_file_pivot_anchor", cfg.getNetworkConfig().closed_loop.iono_file_pivot_anchor);
 add("getNetworkConfig.closed_loop.ar_observe", cfg.getNetworkConfig().closed_loop.ar_observe);
 add("getNetworkConfig.closed_loop.ar_search", cfg.getNetworkConfig().closed_loop.ar_search);
 add("getNetworkConfig.closed_loop.ar_determined_sigma_cyc", cfg.getNetworkConfig().closed_loop.ar_determined_sigma_cyc);
@@ -1445,6 +1449,8 @@ add("getArThirdSignalFloat", cfg.getArThirdSignalFloat());
 add("getArEwlDecidedFirst", cfg.getArEwlDecidedFirst());
 add("getArBand5UnsettledResponse", cfg.getArBand5UnsettledResponse());
 add("getArEwlPivotHandover", cfg.getArEwlPivotHandover());
+add("getArThirdSignalRestartScope", cfg.getArThirdSignalRestartScope());
+add("getArEwlRekeyOnReferenceChange", cfg.getArEwlRekeyOnReferenceChange());
 add("getReceiverCodeBiasStandIn", cfg.getReceiverCodeBiasStandIn());
 add("getArPrimaryBands", cfg.getArPrimaryBands());
 add("getArNlSigmaFloorCyc", cfg.getArNlSigmaFloorCyc());

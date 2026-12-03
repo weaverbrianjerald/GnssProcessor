@@ -9435,6 +9435,27 @@ namespace GnssProcessor {
         bool estimateIfb() const { return estimate_ifb_; }
 
         /**
+         * @brief The user's time-correlated phase state as configured (@c estimation.phase_colour_state).
+         *
+         * One band-common, phase-only Gauss-Markov term per satellite at the user (the network's phase-colour family,
+         * card GL5U2), with sigma(e) = network.phase_colour_sigma_zen_m / sin(max(e, network.phase_colour_elev_floor_deg))
+         * and tau = network.phase_colour_tau_s.  The configured values are an instrument for the simulator's truth bed
+         * only; the field waits for a same-run fit.  Read through @ref userPhaseColourState.  Off (default):
+         * byte-identical.
+         *
+         * @return true when the key is set.
+         */
+        bool getEstimationPhaseColourState() const { return estimation_phase_colour_state_; }
+
+        /**
+         * @brief True when this configuration's filter carries the user's phase-colour state: the single-receiver filter
+         *        with @c estimation.phase_colour_state, or the closed-loop consumer derived from a network configuration
+         *        that sets it (@ref deriveClosedLoopConsumerConfig).  Never true for the network producer.
+         * @return true when the user's state is armed here.
+         */
+        bool userPhaseColourState() const { return user_phase_colour_armed_; }
+
+        /**
          * @brief Std (m) the receiver code-bias state is re-inflated to on a
          *        consumed satellite code-bias datum discontinuity.
          *
@@ -10416,6 +10437,32 @@ namespace GnssProcessor {
         bool getArEwlPivotHandover() const { return ar_ewl_pivot_handover_; }
 
         /**
+         * @brief The scope of a third-signal restart
+         *        (@c estimation.ambiguity_resolution.third_signal_restart_scope).
+         *
+         * A restart of the third signal alone (its first entry, a settled flag coming up, a counter step, loss of lock
+         * on it alone) refloats that signal only: no partner refloat of the primary signals and no forgotten holds.
+         * A restart of a primary signal still refloats every signal of the satellite.  On the pivot, a disturbance
+         * confined to third-signal columns keeps the pivot: its third-signal column is re-zeroed in place and that
+         * signal's single differences are refloated, with no handover.  See
+         * AmbiguityResolverConfig::third_signal_restart_scope.  Off (default): byte-identical.
+         *
+         * @return true when the scope is armed.
+         */
+        bool getArThirdSignalRestartScope() const { return ar_third_signal_restart_scope_; }
+
+        /**
+         * @brief The extra-wide-lane holds re-keyed at a change of the AR reference satellite
+         *        (@c estimation.ambiguity_resolution.ewl_rekey_on_reference_change).
+         *
+         * Read with @ref getArEwlDecidedFirst.  See AmbiguityResolverConfig::ewl_rekey_on_reference_change.  Off
+         * (default): byte-identical.
+         *
+         * @return true when the holds are re-keyed.
+         */
+        bool getArEwlRekeyOnReferenceChange() const { return ar_ewl_rekey_on_reference_change_; }
+
+        /**
          * @brief The receiver code-bias reference that stands when the product names no clock-reference pair
          *        (@c estimation.receiver_code_bias_stand_in).
          *
@@ -11306,6 +11353,8 @@ namespace GnssProcessor {
         bool enable_huber_r_inflation_;               ///< Master on/off for the in-update Huber R-inflation pass.  When false, the pass is skipped regardless of the threshold value.
         bool enable_subcycle_slip_suppression_;       ///< Master on/off for the per-row λ-fraction floor that suppresses ambiguity resets on sub-cycle phase outliers.
         bool estimate_ifb_;                                    ///< Estimate receiver inter-frequency bias (IFB) for non-reference code bands.
+        bool estimation_phase_colour_state_{ false };          ///< estimation.phase_colour_state as read (the user's Gauss-Markov phase term).
+        bool user_phase_colour_armed_{ false };                ///< The user's phase-colour state armed in this filter (single receiver or derived consumer).
         bool lock_signals_to_clock_ref_;                        ///< Restrict uncombined PPP-RTK to clock-reference frequency bands only.
         bool require_bia_for_signals_;                           ///< Only use signals with BIA product coverage.
         bool estimate_sat_biases_;                               ///< Estimate per-satellite bias for signals without BIA coverage.
@@ -11391,6 +11440,8 @@ namespace GnssProcessor {
         std::map<std::string, double> ar_nl_sigma_scale_by_receiver_class_; ///< Receiver class word to narrow-lane error scale.
         std::map<std::string, double> ar_wl_sigma_scale_by_receiver_class_; ///< Receiver class word to wide-lane error scale.
         bool   receiver_code_bias_stand_in_{ false };   ///< The primary bands stand as the receiver code-bias reference without a product pair (estimation.receiver_code_bias_stand_in). Default off (byte-identical).
+        bool   ar_third_signal_restart_scope_{ false };
+        bool   ar_ewl_rekey_on_reference_change_{ false };   ///< Extra-wide-lane holds re-keyed at a reference change. Default off.   ///< A third-signal restart refloats that signal only (and keeps the pivot). Default off.
         bool   ar_ewl_pivot_handover_{ false };   ///< One forced pivot handover to a satellite with the third carrier. Default off.
         bool   ar_band5_unsettled_response_{ false };   ///< No extra-wide-lane decision on, and release of a hold on, a satellite whose third-signal bias is unsettled. Default off.
         bool   ar_ewl_decided_first_{ false };   ///< Decide the extra-wide lane first and hold it on its own (read with extra_signals). Default off (byte-identical).

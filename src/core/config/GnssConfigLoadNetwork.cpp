@@ -126,7 +126,8 @@ namespace GnssProcessor {
          * Read always; checked only when @c iono_file is on, and then refused (thrown) when incomplete: an empty
          * logs folder, a combination other than pair, plane or single, a receiver count that does not fit the
          * combination (two, one, four or more), a sigma table whose two lists differ in length, are empty, have edges
-         * not strictly increasing or a sigma not positive, a test bound not positive, a return count below 1 or an
+         * not strictly increasing or a sigma not positive (the table form only), a sigma form other than table or
+         * epoch, the epoch form with single, a test bound not positive, a return count below 1 or an
          * elevation cut outside [0, 90) degrees.  An
          * armed arm therefore never runs silently without its corrections.
          *
@@ -141,6 +142,8 @@ namespace GnssProcessor {
             clc.iono_file_return_ep = cl.value("iono_file_return_ep", 4);
             clc.iono_file_min_elev_deg = cl.value("iono_file_min_elev_deg", 30.0);
             clc.iono_file_measure_only = cl.value("iono_file_measure_only", false);
+            clc.iono_file_sigma_form   = cl.value("iono_file_sigma_form", std::string("table"));
+            clc.iono_file_pivot_anchor = cl.value("iono_file_pivot_anchor", false);
             if (cl.contains("iono_file_stations") && cl["iono_file_stations"].is_array())
                 for (const auto& s : cl["iono_file_stations"])
                     if (s.is_string()) clc.iono_file_stations.push_back(s.get<std::string>());
@@ -173,19 +176,25 @@ namespace GnssProcessor {
                 refuse("iono_file_combine must be \"pair\", \"plane\" or \"single\", got \"" + clc.iono_file_combine
                        + "\"");
             }
+            if (clc.iono_file_sigma_form != "table" && clc.iono_file_sigma_form != "epoch")
+                refuse("iono_file_sigma_form must be \"table\" or \"epoch\", got \"" + clc.iono_file_sigma_form + "\"");
+            if (clc.iono_file_sigma_form == "epoch" && clc.iono_file_combine == "single")
+                refuse("iono_file_sigma_form \"epoch\" has no measured form for iono_file_combine \"single\"");
             const auto& e = clc.iono_file_sigma_elev_deg;
             const auto& s = clc.iono_file_sigma_m;
-            if (e.empty() || e.size() != s.size())
-                refuse("iono_file_sigma_elev_deg and iono_file_sigma_m must be non-empty lists of one length");
-            for (std::size_t i = 0; i < e.size(); ++i) {
-                if (i > 0 && !(e[i] > e[i - 1])) refuse("iono_file_sigma_elev_deg must increase strictly");
-                if (!(s[i] > 0.0) || !std::isfinite(s[i])) refuse("every iono_file_sigma_m must be positive");
-            }
-            for (const auto& [sys, t] : clc.iono_file_sigma_m_by_system) {
-                if (sys.size() != 1 || t.size() != e.size())
-                    refuse("iono_file_sigma_m_by_system needs one-letter constellations with one sigma per bin");
-                for (const double v : t)
-                    if (!(v > 0.0) || !std::isfinite(v)) refuse("every iono_file_sigma_m_by_system value must be positive");
+            if (clc.iono_file_sigma_form == "table") {   // the same-epoch form does not read the tables
+                if (e.empty() || e.size() != s.size())
+                    refuse("iono_file_sigma_elev_deg and iono_file_sigma_m must be non-empty lists of one length");
+                for (std::size_t i = 0; i < e.size(); ++i) {
+                    if (i > 0 && !(e[i] > e[i - 1])) refuse("iono_file_sigma_elev_deg must increase strictly");
+                    if (!(s[i] > 0.0) || !std::isfinite(s[i])) refuse("every iono_file_sigma_m must be positive");
+                }
+                for (const auto& [sys, t] : clc.iono_file_sigma_m_by_system) {
+                    if (sys.size() != 1 || t.size() != e.size())
+                        refuse("iono_file_sigma_m_by_system needs one-letter constellations with one sigma per bin");
+                    for (const double v : t)
+                        if (!(v > 0.0) || !std::isfinite(v)) refuse("every iono_file_sigma_m_by_system value must be positive");
+                }
             }
             if (!(clc.iono_file_test_k > 0.0) || !std::isfinite(clc.iono_file_test_k))
                 refuse("iono_file_test_k must be a positive number");
@@ -14269,6 +14278,8 @@ namespace GnssProcessor {
         // cleared here: an explicit processing.ssr_drop_unrecorded on the base config is kept.
         if (cl.drop_unrecorded)
             c.ssr_drop_unrecorded_ = true;
+        // The user's phase-colour state (estimation.phase_colour_state) lives on the consumer only.
+        c.user_phase_colour_armed_ = estimation_phase_colour_state_;
         if (cl.drop_unrecorded_phase_bias)
             c.ssr_drop_unrecorded_phase_bias_ = true;
         // The same derivation for the presence edges of a held phase bias.

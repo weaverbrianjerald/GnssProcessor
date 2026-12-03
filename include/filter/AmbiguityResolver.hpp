@@ -473,6 +473,26 @@ struct AmbiguityResolverConfig {
      */
     bool   ewl_pivot_handover{ false };
     /**
+     * @brief The scope of a third-signal restart (@c estimation.ambiguity_resolution.third_signal_restart_scope).
+     *
+     * Read by the release rules (@ref refloat_partner_signal and the forgetting of held pairs).  A key whose signal is a
+     * third signal of its constellation (@ref primary_bands; @c isThirdSignal) that begins or ends while the
+     * satellite's primary keys carry on is a restart of that signal alone: it requests no partner refloat and does not
+     * forget the satellite's held pairs.  A primary key that begins while another key carries on still requests the
+     * partner refloat of every signal, the third included.  Off (default): every key counts, byte-identical.
+     */
+    bool   third_signal_restart_scope{ false };
+    /**
+     * @brief The extra-wide-lane holds re-keyed at a change of the AR reference satellite
+     *        (@c estimation.ambiguity_resolution.ewl_rekey_on_reference_change).
+     *
+     * Read with @ref ewl_decided_first.  Before a held lane is released as absent, the rows of the new reference
+     * inherit their integers from the held lanes through the old reference (@c rekeyExtraWideLanes); an inherited row
+     * stays held without a new call (no second pseudo-observation of the same constraint) and the old keys leave
+     * without an absent release.  Counted as re-keyed on the run-end line.  Off (default): byte-identical.
+     */
+    bool   ewl_rekey_on_reference_change{ false };
+    /**
      * @brief Per constellation, the two RINEX band digits of the primary signals.
      *
      * Key: constellation name as @c systemName spells it ("GPS", "Galileo", "BeiDou").
@@ -1039,6 +1059,11 @@ public:
     int holdReleaseCount() const { return n_hold_releases_; }
     /// Satellites refloated so far by @ref AmbiguityResolverConfig::refloat_partner_signal.
     int partnerReleaseCount() const { return n_partner_releases_; }
+    /// Restarts of a third signal alone that requested no partner refloat (@ref
+    /// AmbiguityResolverConfig::third_signal_restart_scope).
+    int thirdSignalOnlyRestartCount() const { return n_third_only_restarts_; }
+    /// True when @ref AmbiguityResolverConfig::third_signal_restart_scope is armed.
+    bool thirdSignalRestartScopeActive() const { return config_.third_signal_restart_scope; }
 
     /// Run counters of the wide-lane decision (all zero with the key off).
     const WlBranchCounters& wlBranchCounters() const { return wl_branch_counters_; }
@@ -1541,6 +1566,7 @@ private:
     std::map<std::string, std::pair<uint64_t, int>> key_gen_;
     int n_hold_releases_{ 0 };      ///< Satellites refloated by hold_release_cyc.
     int n_partner_releases_{ 0 };   ///< Satellites refloated by refloat_partner_signal.
+    int n_third_only_restarts_{ 0 }; ///< Satellite-epochs with a third-signal restart alone (third_signal_restart_scope).
     WlBranchCounters wl_branch_counters_;   ///< Run counters of the wide-lane decision.
     FixingGateCounters fixing_gate_counters_;   ///< Run counters of the fixing-gate forms.
     /// One narrow-lane candidate's float and formal variance at one call (the settle condition).
@@ -1570,6 +1596,7 @@ private:
         long long calls{ 0 }, admitted{ 0 }, rows_held{ 0 };
         long long refused_fit{ 0 }, refused_odds{ 0 }, refused_settle{ 0 }, refused_common{ 0 };
         long long released_contradicted{ 0 }, released_absent{ 0 }, released_lost{ 0 }, released_unsettled{ 0 };
+        long long rekeyed{ 0 };   ///< Lanes carried to a new reference (ewl_rekey_on_reference_change).
     } ewl_counters_;
     /// Run counters of the ratio test as odds (ratio_odds_form).
     struct RatioOddsCounters {

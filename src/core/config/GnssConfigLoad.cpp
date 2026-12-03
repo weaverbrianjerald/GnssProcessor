@@ -1434,6 +1434,16 @@ namespace GnssProcessor {
                                                 "enable_iono_rate", false);
         estimate_ifb_             = jval<bool>(json, "estimation.estimate_ifb",
                                                 "estimate_ifb", false);
+        estimation_phase_colour_state_ = jval<bool>(json, "estimation.phase_colour_state",
+                                                    "estimation_phase_colour_state", false);
+        // The producer never carries the user's state; a network run arms it on its derived consumer only.
+        user_phase_colour_armed_ = estimation_phase_colour_state_
+                                && processing_mode_ != ProcessingMode::PPP_RTK_Network;
+        if (estimation_phase_colour_state_)
+            log->info("User phase-colour state ON (estimation.phase_colour_state): one Gauss-Markov phase term per "
+                      "satellite with sigma and tau from network.phase_colour_sigma_zen_m / _tau_s / _elev_floor_deg "
+                      "(configured values: a truth-bed instrument){}",
+                      user_phase_colour_armed_ ? "" : "; armed on the closed-loop consumer only");
         code_bias_reinflate_std_  = jval<double>(json, "estimation.code_bias_reinflate_std",
                                                 "code_bias_reinflate_std", 0.5);
         clock_disc_isb_reinflate_std_ = jval<double>(json,
@@ -2255,6 +2265,16 @@ namespace GnssProcessor {
                       "fraction) and held on its own (ewl_decided_first)");
         ar_band5_unsettled_response_ = jval<bool>(json, "estimation.ambiguity_resolution.band5_unsettled_response",
                                                   "ar_band5_unsettled_response", false);
+        ar_ewl_rekey_on_reference_change_ = jval<bool>(json, "estimation.ambiguity_resolution.ewl_rekey_on_reference_change",
+                                                       "ar_ewl_rekey_on_reference_change", false);
+        if (ar_ewl_rekey_on_reference_change_)
+            log->info("AR extra-wide-lane re-key ON: held lanes carry over to a new AR reference satellite "
+                      "(E(i,n) = E(i,o) - E(n,o)) instead of being released as absent and decided again");
+        ar_third_signal_restart_scope_ = jval<bool>(json, "estimation.ambiguity_resolution.third_signal_restart_scope",
+                                                    "ar_third_signal_restart_scope", false);
+        if (ar_third_signal_restart_scope_)
+            log->info("AR third-signal restart scope ON: a restart of the third signal alone refloats that signal only; "
+                      "on the pivot its column is re-zeroed and its single differences refloated, no handover");
         ar_ewl_pivot_handover_ = jval<bool>(json, "estimation.ambiguity_resolution.ewl_pivot_handover",
                                             "ar_ewl_pivot_handover", false);
         if (ar_ewl_pivot_handover_ && !ar_ewl_decided_first_) {

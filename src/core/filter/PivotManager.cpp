@@ -9,6 +9,7 @@
 #include "common/GnssIdentity.hpp"
 #include "filter/StateKeySchema.hpp"
 #include "measurement/Seeds.hpp"
+#include "realtime/ThirdSignal.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -360,6 +361,57 @@ bool PivotManager::isPivotDisturbed(
             return true;
     }
     return false;
+}
+
+bool PivotManager::thirdSignalRestartOnPivot_(
+    const std::string& cons,
+    const std::string& pivot,
+    const std::map<std::string, SatInfo>& sat_info,
+    const std::set<std::string>& phase_sigs,
+    StateManager& state_manager,
+    Eigen::VectorXd& x,
+    Eigen::MatrixXd& P,
+    const std::string& epoch_prefix) {
+
+    if (!config_.getArThirdSignalRestartScope()) return false;
+    if (config_.getStateAmbiguityBasis() == StateAmbiguityBasis::NlWl) return false;   // per-band columns only
+
+    // The disturbed columns of the pivot, all of which must be third signals.
+    std::vector<AmbiguityColumn> third;
+    for (const auto& col : satelliteAmbiguityColumns(state_manager, pivot, &phase_sigs)) {
+        const bool disturbed = std::abs(x(col.index)) > 1e-6 || P(col.index, col.index) > 1e-12;
+        if (!disturbed) continue;
+        if (!isThirdSignal(col.kind, cons, config_.getArPrimaryBands())) return false;
+        third.push_back(col);
+    }
+    if (third.empty()) return false;
+
+    auto log = log_manager_.getLogger("bssd_pivot_manager");
+    const double var0 = config_.getInitialStd().ambiguity * config_.getInitialStd().ambiguity;
+    int refloated = 0;
+    for (const auto& col : third) {
+        const auto pidx = static_cast<Eigen::Index>(col.index);
+        x(pidx) = 0.0;
+        P.row(pidx).setZero();
+        P.col(pidx).setZero();
+        for (const auto& [sat, si] : sat_info) {
+            if (si.constellation != cons || sat == pivot) continue;
+            const std::string key = StateKeys::makeAmbiguityKey(sat, col.kind);
+            const int k = state_manager.getAmbiguityIndex(key);
+            if (k < 0) continue;
+            P.row(k).setZero();
+            P.col(k).setZero();
+            P(k, k) = var0;
+            state_manager.noteAmbiguityDiscontinuity(key);
+            ++refloated;
+        }
+        log->info("{}BSSD pivot {} in {}: its {} restarted alone; pivot kept, its {} column re-zeroed, the {} single "
+                  "differences refloated, no handover (third_signal_restart_scope)",
+                  epoch_prefix, pivot, cons, col.kind, col.kind, col.kind);
+    }
+    ++n_third_pivot_responses_;
+    n_third_sd_refloats_ += refloated;
+    return true;
 }
 
 bool PivotManager::handleDisturbedPivot(
@@ -764,6 +816,14 @@ void PivotManager::handlePivotHandover(
                 reinflate_pending[cons] = std::move(rf_it->second);
                 forced_handover_reinflate_.erase(rf_it);
             }
+        }
+
+        // A restart of the pivot's third signal alone keeps the pivot (third_signal_restart_scope).
+        if (pivot == old_pivot && disturbed && !forced
+            && thirdSignalRestartOnPivot_(cons, old_pivot, sat_info, phase_sigs, state_manager, x, P, epoch_prefix)) {
+            state_modified = true;
+            cov_modified   = true;
+            continue;
         }
 
         if (pivot == old_pivot && (forced || disturbed)) {

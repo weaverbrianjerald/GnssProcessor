@@ -306,12 +306,14 @@ void RealTimeEngine::initNetworkIonoFile_() {
         throw std::runtime_error("network.closed_loop.iono_file: " + error);
     IonoFileSettings settings;
     parseIonoFileCombine(cl.iono_file_combine, settings.combine);   // the loader refused any other name
+    parseIonoFileSigmaForm(cl.iono_file_sigma_form, settings.sigma_form);   // likewise
     settings.stations       = cl.iono_file_stations;
     settings.sigma_elev_deg = cl.iono_file_sigma_elev_deg;
     settings.sigma_m        = cl.iono_file_sigma_m;
     settings.test_k         = cl.iono_file_test_k;
     settings.return_ep      = cl.iono_file_return_ep;
     settings.min_elev_deg   = cl.iono_file_min_elev_deg;
+    settings.pivot_anchor   = cl.iono_file_pivot_anchor;
     for (const auto& [sys, table] : cl.iono_file_sigma_m_by_system)
         settings.sigma_by_system[sys[0]] = table;   // one-letter keys (the loader refused any other)
     iono_file_constraint_.setSettings(settings);
@@ -325,17 +327,26 @@ void RealTimeEngine::initNetworkIonoFile_() {
     std::string offsets;
     for (const auto& [station, en] : iono_file_offsets_)
         offsets += fmt::format("{}{} {:+.1f} E {:+.1f} N km", offsets.empty() ? "" : ", ", station, en[0], en[1]);
+    const std::string sigma_text =
+        settings.sigma_form == IonoFileSigmaForm::Epoch
+            ? fmt::format("sigma formed from the same epoch (plane: each satellite's own prediction interval over {} "
+                          "or more sites, sites within {:g} km merged, no row outside the hull of the sites; pair: the "
+                          "difference pooled over {:g} s; test at alpha {:g})",
+                          kIonoMinSites, kIonoSiteRadiusKm, kIonoPairPoolSeconds, kIonoEpochAlpha)
+            : fmt::format("sigma {:.4f} m at {:g} deg to {:.4f} m from {:g} deg", settings.sigma_m.front(),
+                          settings.sigma_elev_deg.front(), settings.sigma_m.back(), settings.sigma_elev_deg.back());
     log->info("Network iono file armed{}: combine {}, cut {:g} deg at the network receiver, test_k {:g}, return after "
-              "{} epochs, sigma {:.4f} m at {:g} deg to {:.4f} m from {:g} deg; receivers from the user: {}",
+              "{} epochs, {}; receivers from the user: {}",
               cl.iono_file_measure_only ? " (MEASURE ONLY: nothing applied)" : "", cl.iono_file_combine,
-              settings.min_elev_deg, settings.test_k, settings.return_ep, settings.sigma_m.front(),
-              settings.sigma_elev_deg.front(), settings.sigma_m.back(), settings.sigma_elev_deg.back(), offsets);
+              settings.min_elev_deg, settings.test_k, settings.return_ep, sigma_text, offsets);
     // The per-satellite trace, in the run's logs folder (the process's ./logs, as every trace of the run).
     std::filesystem::create_directories("logs");
     iono_file_trace_.open(std::filesystem::path("logs") / "iono_file_trace.csv");
     if (iono_file_trace_)
         iono_file_trace_ << "week,tow,sat,elev_user_deg,elev_net_deg,valid,cause,corr_m,x_m,var_m2,sigma_m,"
-                            "innov_m,bound_m,tested,active,reference,applied\n";
+                            "innov_m,bound_m,tested,active,reference,applied"
+                         << (settings.sigma_form == IonoFileSigmaForm::Epoch
+                                 ? ",scale_m,nu,t_crit,spread_m,leverage_u,n_sites,inside,plane_ref\n" : "\n");
     else
         log->warn("Network iono file: cannot open logs/iono_file_trace.csv; the run continues without it");
 }

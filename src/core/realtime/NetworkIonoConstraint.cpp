@@ -178,6 +178,9 @@ const char* ionoFileCauseName(IonoFileCause cause) {
     case IonoFileCause::LowElevation: return "low elevation";
     case IonoFileCause::Innovation:   return "innovation";
     case IonoFileCause::Pivot:        return "pivot";
+    case IonoFileCause::OutsideHull:  return "outside hull";
+    case IonoFileCause::FewSites:     return "few sites";
+    case IonoFileCause::ReferenceNotInteger: return "reference not integer";
     case IonoFileCause::Count:        break;
     }
     return "?";
@@ -187,6 +190,13 @@ bool parseIonoFileCombine(const std::string& name, IonoFileCombine& combine) {
     if (name == "pair") combine = IonoFileCombine::Pair;
     else if (name == "plane") combine = IonoFileCombine::Plane;
     else if (name == "single") combine = IonoFileCombine::Single;
+    else return false;
+    return true;
+}
+
+bool parseIonoFileSigmaForm(const std::string& name, IonoFileSigmaForm& form) {
+    if (name == "table") form = IonoFileSigmaForm::Table;
+    else if (name == "epoch") form = IonoFileSigmaForm::Epoch;
     else return false;
     return true;
 }
@@ -239,11 +249,42 @@ std::vector<IonoFileCorrection> ionoFileCorrections(const IonoFileSettings& sett
     return out;
 }
 
+std::vector<IonoFileCorrection> NetworkIonoConstraint::corrections(const NetworkIonoEpoch* links,
+                                                                  const std::vector<IonoFileUserSat>& sats,
+                                                                  const IonoFileOffsets& offsets, double gps_seconds) {
+    if (settings_.sigma_form == IonoFileSigmaForm::Table) return ionoFileCorrections(settings_, links, sats, offsets);
+    std::vector<IonoFileCorrection> out(sats.size());
+    std::map<char, std::vector<std::size_t>> by_cons;
+    for (std::size_t i = 0; i < sats.size(); ++i) {
+        out[i].sat = sats[i].sat;
+        if (!links || sats[i].sat.empty()) {
+            out[i].cause = IonoFileCause::Missing;
+            continue;
+        }
+        by_cons[sats[i].sat[0]].push_back(i);
+    }
+    if (links)
+        for (const auto& [cons, idx] : by_cons)
+            ionoSameEpochCorrections(settings_, *links, idx, sats, offsets, gps_seconds, pools_, out);
+    for (const auto& c : out) {
+        if (c.sat.empty()) continue;
+        IonoFileCounters& cnt = counters_[c.sat[0]];
+        if (c.valid) ++cnt.corrections;
+        else ++cnt.withheld[static_cast<std::size_t>(c.cause)];
+    }
+    return out;
+}
+
 IonoFileDecision NetworkIonoConstraint::decide(const std::vector<IonoFileCorrection>& corr,
                                                const std::map<std::string, IonoFileUserState>& state,
                                                const std::map<std::string, double>& elevation) {
     IonoFileDecision dec;
     const double k = settings_.test_k;
+    // The test: k sigma with the table's sigma, or t(nu; 1 - alpha / 2) times the t scale of the same-epoch form (its
+    // critical value is carried by each correction; the user's own variance P enters both, unmeasured in the latter).
+    const bool epoch_form = settings_.sigma_form == IonoFileSigmaForm::Epoch;
+    const auto testScale = [&](const IonoFileCorrection& c) { return epoch_form ? c.scale_m : c.sigma_m; };
+    const auto testK = [&](const IonoFileCorrection& c) { return epoch_form ? c.t_crit : k; };
 
     // The pivot of each constellation (its slant state is in no row) and its hand-overs.
     std::map<char, std::string> pivot_now;
@@ -278,7 +319,7 @@ IonoFileDecision NetworkIonoConstraint::decide(const std::vector<IonoFileCorrect
             std::vector<double> var(idx.size()), u_c, var_c;
             for (std::size_t j = 0; j < idx.size(); ++j) {
                 const std::size_t i = idx[j];
-                var[j] = corr[i].sigma_m * corr[i].sigma_m + std::max(0.0, state.at(corr[i].sat).var_m2);
+                var[j] = testScale(corr[i]) * testScale(corr[i]) + std::max(0.0, state.at(corr[i].sat).var_m2);
                 if (state.at(corr[i].sat).held) {
                     u_c.push_back(u[j]);
                     var_c.push_back(var[j]);
@@ -293,17 +334,18 @@ IonoFileDecision NetworkIonoConstraint::decide(const std::vector<IonoFileCorrect
             for (std::size_t j = 0; j < idx.size(); ++j) {
                 const std::size_t i = idx[j];
                 innov[i] = u[j] - m;
-                bound[i] = k * std::sqrt(var[j] + var_centre);
+                bound[i] = testK(corr[i]) * std::sqrt(var[j] + var_centre);
                 innov_ok[i] = std::abs(innov[i]) <= bound[i];
             }
         } else if (idx.size() == 2) {
             double var = 0.0;
             for (const std::size_t i : idx)
-                var += corr[i].sigma_m * corr[i].sigma_m + std::max(0.0, state.at(corr[i].sat).var_m2);
-            const bool ok = std::abs(u[0] - u[1]) <= k * std::sqrt(var);
+                var += testScale(corr[i]) * testScale(corr[i]) + std::max(0.0, state.at(corr[i].sat).var_m2);
+            const double kk = testK(corr[idx[0]]);
+            const bool ok = std::abs(u[0] - u[1]) <= kk * std::sqrt(var);
             for (std::size_t j = 0; j < 2; ++j) {
                 innov[idx[j]] = u[j] - u[1 - j];
-                bound[idx[j]] = k * std::sqrt(var);
+                bound[idx[j]] = kk * std::sqrt(var);
                 innov_ok[idx[j]] = ok;
             }
         }
@@ -382,7 +424,7 @@ IonoFileDecision NetworkIonoConstraint::decide(const std::vector<IonoFileCorrect
         r.active = use_[corr[i].sat].active;
         dec.sats.push_back(r);
         if (r.active && r.tested && bound[i] > 0.0) {
-            const double z = std::abs(innov[i]) * k / bound[i];   // innovation over the test's standard deviation
+            const double z = std::abs(innov[i]) * testK(corr[i]) / bound[i];   // innovation over the test's scale
             IonoFileCounters& cnt = counters_[corr[i].sat[0]];
             auto& by = beyond_by_sat_[corr[i].sat];
             if (z > 2.0) { ++cnt.beyond2; ++by[0]; }
@@ -395,13 +437,15 @@ IonoFileDecision NetworkIonoConstraint::decide(const std::vector<IonoFileCorrect
     for (const auto& c : corr)
         if (!c.sat.empty() && use_[c.sat].active) active[c.sat[0]].push_back(c.sat);
     for (auto& [cons, sats] : active) {
-        if (sats.size() < 2) continue;
+        // pivot_anchor: the pivot is the reference when its correction passes the screen (each satellite one row).
+        const std::string anchor = settings_.pivot_anchor ? anchorPivot_(cons, corr, state, pivot_now, dec) : "";
+        if (sats.size() < (anchor.empty() ? 2u : 1u)) continue;
         auto elev = [&](const std::string& s) {
             const auto it = elevation.find(s);
             return it == elevation.end() ? 0.0 : it->second;
         };
-        // The reference: the active satellite with the highest elevation (the pivot is never active).
-        const std::string ref = *std::max_element(
+        // The reference: the active satellite with the highest elevation (the pivot is never active), or the anchor.
+        const std::string ref = !anchor.empty() ? anchor : *std::max_element(
             sats.begin(), sats.end(), [&](const std::string& a, const std::string& b) { return elev(a) < elev(b); });
         IonoFileRows rows;
         rows.constellation = cons;
@@ -416,16 +460,96 @@ IonoFileDecision NetworkIonoConstraint::decide(const std::vector<IonoFileCorrect
     return dec;
 }
 
+std::string NetworkIonoConstraint::anchorPivot_(char cons, const std::vector<IonoFileCorrection>& corr,
+                                               const std::map<std::string, IonoFileUserState>& state,
+                                               const std::map<char, std::string>& pivot_now, IonoFileDecision& dec) {
+    IonoFileCounters& cnt = counters_[cons];
+    const auto pit = pivot_now.find(cons);
+    if (pit == pivot_now.end()) {
+        ++cnt.anchor_missing;
+        return {};
+    }
+    const std::string& p = pit->second;
+    // Each satellite's correction minus its state (the pivot through its frozen value): one common level per epoch.
+    std::vector<double> u;
+    long ip = -1;
+    for (const auto& c : corr) {
+        if (c.sat.empty() || c.sat[0] != cons || !c.valid) continue;
+        const auto st = state.find(c.sat);
+        if (st == state.end()) continue;
+        if (c.sat == p) ip = static_cast<long>(u.size());
+        u.push_back(c.value_m - st->second.x_m);
+    }
+    if (ip < 0) {
+        ++cnt.anchor_missing;
+        return {};
+    }
+    const std::vector<double> v = crossSectionStandardize(u, std::vector<int>(u.size(), 0), 1, 0);
+    const CrossSectionTail tail = crossSectionTailPooled(anchor_pool_[cons], v, 0.05, kIonoFileAnchorAlpha);
+    const double vp = v[static_cast<std::size_t>(ip)];
+    if (!tail.formed || !std::isfinite(vp)) {
+        ++cnt.anchor_few;
+        return {};
+    }
+    if (vp > tail.crit) {
+        ++cnt.anchor_failed;
+        dec.events.push_back(fmt::format("anchor {} refused: |u - median| / MAD {:.2f} > {:.2f}", p, vp, tail.crit));
+        return {};
+    }
+    ++cnt.anchored_epochs;
+    const auto last = anchor_last_.find(cons);
+    if (last != anchor_last_.end() && last->second != p) {
+        ++cnt.anchor_handovers;
+        dec.events.push_back(fmt::format("re-anchor {} -> {}", last->second, p));
+    }
+    anchor_last_[cons] = p;
+    return p;
+}
+
+IonoFileRowSystem ionoFileRowSystem(const std::vector<IonoFileRows>& rows, const std::map<std::string, double>& value,
+                                    const std::map<std::string, double>& sigma,
+                                    const std::map<std::string, Eigen::Index>& column, const Eigen::VectorXd& x) {
+    IonoFileRowSystem out;
+    Eigen::Index m = 0;
+    for (const auto& r : rows) m += static_cast<Eigen::Index>(r.sats.size());
+    if (m == 0) return out;
+    const Eigen::Index n = x.size();
+    out.H = Eigen::MatrixXd::Zero(m, n);
+    out.z = Eigen::VectorXd(m);
+    out.R = Eigen::MatrixXd::Zero(m, m);
+    Eigen::Index row = 0;
+    for (const auto& r : rows) {
+        const double cr = value.at(r.reference);
+        const double sr = sigma.at(r.reference);
+        const Eigen::Index ir = column.at(r.reference);
+        const Eigen::Index first = row;
+        for (const auto& s : r.sats) {
+            const Eigen::Index is = column.at(s);
+            out.H(row, is) = 1.0;
+            out.H(row, ir) = -1.0;
+            out.z(row) = (value.at(s) - cr) - (x(is) - x(ir));
+            out.R(row, row) = sigma.at(s) * sigma.at(s);
+            ++row;
+        }
+        out.R.block(first, first, row - first, row - first).array() += sr * sr;
+    }
+    return out;
+}
+
 std::string NetworkIonoConstraint::runEndLine() const {
     static const char* kCombine[] = { "pair", "plane", "single" };
+    const bool epoch_form = settings_.sigma_form == IonoFileSigmaForm::Epoch;
+    // The table form's line is unchanged: the same-epoch causes are printed in the same-epoch form only.
+    const std::size_t n_causes = epoch_form ? static_cast<std::size_t>(IonoFileCause::Count)
+                                            : static_cast<std::size_t>(IonoFileCause::OutsideHull);
     std::string stations;
     for (const auto& s : settings_.stations) stations += (stations.empty() ? "" : " ") + s;
-    std::string out = fmt::format("Network iono file ({}, {})", kCombine[static_cast<int>(settings_.combine)],
-                                  stations);
+    std::string out = fmt::format("Network iono file ({}{}, {})", kCombine[static_cast<int>(settings_.combine)],
+                                  epoch_form ? ", same-epoch sigma" : "", stations);
     if (counters_.empty()) return out + ": no satellite offered (inert)";
     for (const auto& [cons, c] : counters_) {
         std::string rel;
-        for (std::size_t i = 0; i < c.releases.size(); ++i)
+        for (std::size_t i = 0; i < n_causes; ++i)
             rel += fmt::format("{}{} {}", rel.empty() ? "" : ", ", ionoFileCauseName(static_cast<IonoFileCause>(i)),
                                c.releases[i]);
         std::string by;
@@ -437,6 +561,19 @@ std::string NetworkIonoConstraint::runEndLine() const {
                            cons, c.epochs_with_rows, c.rows, c.first_uses, rel, c.refloats, c.returns_validated,
                            c.returns_failed, c.pivot_handovers, c.beyond2, c.beyond3,
                            by.empty() ? "" : " (" + by + ")");
+        if (epoch_form) {
+            std::string wh;
+            for (std::size_t i = 0; i < n_causes; ++i)
+                if (c.withheld[i] > 0)
+                    wh += fmt::format("{}{} {}", wh.empty() ? "" : ", ",
+                                      ionoFileCauseName(static_cast<IonoFileCause>(i)), c.withheld[i]);
+            out += fmt::format(", satellite-epochs with a correction {}, without ({})", c.corrections,
+                               wh.empty() ? "none" : wh);
+        }
+        if (settings_.pivot_anchor)
+            out += fmt::format(", anchored to the pivot {} epochs (re-anchored at {} hand-overs; fallbacks: pivot "
+                               "missing {}, too few {}, refused {})", c.anchored_epochs, c.anchor_handovers,
+                               c.anchor_missing, c.anchor_few, c.anchor_failed);
     }
     return out;
 }
