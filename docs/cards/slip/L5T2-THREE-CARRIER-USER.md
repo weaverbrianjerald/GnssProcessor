@@ -5,11 +5,11 @@
 - **id:** L5T2
 - **topic:** slip
 - **status:** open
-- **summary:** Continuation of card [L5T](L5T-L1-L2-L5-THREE-CARRIER.md) at 53 KB. The same test at the user, in the real-time engine's slip seam: the epoch step of IF(L1,L2) - IF(L1,L5) per GPS satellite with phase on bands 1, 2 and 5, against the receiver's own three-band satellites, in the satellite's own variance over its last m values; the same hold, spike and step decision; a rule for which ambiguities are reset (reset, not repair). Key `estimation.cycle_slip.three_carrier_m` (default 0, off). Built and unit-checked 2026-12-02. Evening: the code-outlier wave-off moved under its own switch (`estimation.cycle_slip.three_carrier_code_outlier`, default off); key-off identity by run on a reference user start; on the three-carrier truth bed the user's existing responses (the resolver's release, the MW pairs with L5) already reset all of card DFG's injected slips at their own epoch, so the test adds no detection there, costs 0.50 false three-carrier resets per 1,000 satellite-epochs and one epoch on a held (1,0,0); the field reading not obtained (the user took no L5 phase on the products tried); not adopted.
-- **dates in the text:** 2026-12-02
+- **summary:** Continuation of card [L5T](L5T-L1-L2-L5-THREE-CARRIER.md) at 53 KB. The same test at the user, in the real-time engine's slip seam: the epoch step of IF(L1,L2) - IF(L1,L5) per GPS satellite with phase on bands 1, 2 and 5, against the receiver's own three-band satellites, in the satellite's own variance over its last m values; the same hold, spike and step decision; a rule for which ambiguities are reset (reset, not repair). Key `estimation.cycle_slip.three_carrier_m` (default 0, off). Built and unit-checked 2026-12-02. Evening: the code-outlier wave-off moved under its own switch (`estimation.cycle_slip.three_carrier_code_outlier`, default off); key-off identity by run on a reference user start; on the three-carrier truth bed the user's existing responses (the resolver's release, the MW pairs with L5) already reset all of card DFG's injected slips at their own epoch, so the test adds no detection there, costs 0.50 false three-carrier resets per 1,000 satellite-epochs and one epoch on a held (1,0,0); the field reading not obtained (the user took no L5 phase on the products tried); not adopted. 2026-12-03: the cold form moved to the small cross-section (3 satellites, where the old fit needed 8); on held L5 products WTZZ00DEU is tested at 1,141 of 1,158 steps (none on 12-02) and BAKE00CAN's untested steps fall from 700 to 19; key 0 byte-identical across engines; 4 warm-form false alarms in 2,477 warm tests (the design rate), one resetting three carriers; no held integer changed.
+- **dates in the text:** 2026-12-02, 2026-12-03
 - **knobs / posture:** none armed. New keys `estimation.cycle_slip.three_carrier_m` (default 0) and `estimation.cycle_slip.three_carrier_code_outlier` (default false), ledger UNVALIDATED.
 - **code:** branch `qc/l5-three-carrier-2026-12-02`, worktree `D:/GnssProcessorSupport/worktrees/l5_three`: `src/core/realtime/RealTimeEngineSlipQc.cpp` (the test and response stages and the summary line), one call in `RealTimeEngineEstimate.cpp` (the held rows into the update's exclusions), the summary at the three run tails, the config key; the arc state, the per-link result and the counters are card L5T's types (`network/slip/ThreeCarrier.hpp`).
-- **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_tc5id{0,1}_147_bake`, `_rap_tc5u{0,4}_*`, `_rap_tc5uw_*`, `_rap_tc5f{0,4}_146_{wtzz,bake}`; scripts `D:/GnssProcessorSupport/gates/l5_three/run2/`.
+- **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_tc5id{0,1}_147_bake`, `_rap_tc5u{0,4}_*`, `_rap_tc5uw_*`, `_rap_tc5f{0,4}_146_{wtzz,bake}`; scripts `D:/GnssProcessorSupport/gates/l5_three/run2/`; 2026-12-03 `_rap_tc6k{0,4}_146_{wtzz,bake}`, scripts `D:/GnssProcessorSupport/gates/l5_three/run3/`; code on branch `qc/l5t2-on-int-2026-12-03` (worktree `l5t2_m`, the cold start e83fd6f).
 - **source:** the managing session's order of 2026-12-02 13:40 (`local_b007c645`): "THE THREE-CARRIER TEST AT THE USER, default off, in the user's slip seam ... Why: an open finding of the lineage is that the user misses injected slips on the simulator entirely. This is the candidate for the 21 satellites with L5."
 
 **Outcome.** Built and unit-checked; not run. The bed exists without a new ladder: the user's injected slips of card DFG (SZZ000SIM, G24 and G12, (4,5), (1,1), (3,4) on L1C and L2W at 04:30, `D:/GnssProcessorSupport/runs_gps/_user/dfg/inject_slip.py`) sit on a RINEX file that carries L5Q, so a three-carrier user sees them as (4,5,0), (1,1,0), (3,4,0), steps of D of -1.67, -0.32 and -1.35 m. The user's rule differs from the network's in one place: a held step resets L1, L2 and L5, because the user has no ionosphere-free L1/L2 detector and its MW is blind to these three classes.
@@ -249,3 +249,101 @@ A one-cycle L5 slip moves D by 1.2606 λ5 = 321.2 mm. A one-cycle slip of the ex
 
 The test did not fire at BAKE00CAN because nothing in those 2 h was large enough. It is not silent by construction:
 its statistic matches its null, and its threshold sits well under every single-carrier cycle except L1's.
+
+## 2026-12-03: the cold start on the small cross-section, field reading on held L5
+
+**Change.** Commit `e83fd6f` on branch `qc/l5t2-on-int-2026-12-03` (worktree
+`D:/GnssProcessorSupport/worktrees/l5t2_m`: `int/2026-12-01` at 85488fe, this card's branch merged as 7715c78, and the
+small cross-section of `network/qc/CrossSectionTest` from 0fe04e1 cherry-picked as 879877c). The cold form no longer
+fits a Student t on the receiver's own standardized steps, which needs 8 values. It is the small cross-section
+(`crossSectionSmallTest`): the step against the mean of the receiver's other three-band steps of the epoch, the scale
+pooled over the last 10 epochs with the tested satellite left out, Student t at the pool's degrees of freedom. It forms
+from 3 satellites. The pool (`RealTimeEngine::tc_small_pool_`) holds the epoch's candidate steps less the flagged ones;
+within an epoch the cold test runs in rounds, the largest refused step leaving the pool before the rest are tested
+again. The warm form (own variance, nu 4) is unchanged. Unit cases (Debug, named tests, 13 of 13 passed): a
+five-satellite receiver is tested cold, then warm, with nothing untested and no flag; an L5 slip on a young arc of a
+five-satellite receiver is held by the cold form alone and resets the three carriers at the next epoch.
+
+**Runs.** Engine `D:/GnssProcessorSupport/gates/exe/x64-Release/gnss_processor_l5t2b.exe` (sha256[:16]
+bc25f05c1b0ffff9, default build: precompiled header, unity off). Products `_rap_gl5ka_n146_6`, from 03:00 for 2 h,
+`files.enable_product_parse_cache` set; arms `D:/GnssProcessorSupport/runs_gps/_rap_tc6k{0,4}_146_{wtzz,bake}`, every
+run exit 0. Scripts and outputs: `D:/GnssProcessorSupport/gates/l5_three/run3/` (`make_k6.sh`, `fk6_grade.py` /
+`fk6_grade.txt`, `fk6_held.py` / `fk6_held.txt`, `fk6_power.py` / `fk6_power.txt`).
+
+**(1) Key 0, new engine against old engine.** `_rap_tc6k0` against `_rap_tc5k0` (engine `gnss_processor_l5t2a.exe`):
+`closed_loop_trace.csv`, `closed_loop_sat_trace.csv` and `consumer_replay_hourly.csv` byte-identical at both
+receivers.
+
+**(2) The tests, key 4 (run-end line).**
+
+| receiver | run | three-band sat-epochs | steps | not tested | tests (warm, cold) | flags | holds: spikes, steps | resets | largest z |
+|---|---|---|---|---|---|---|---|---|---|
+| WTZZ00DEU (5X) | 12-02 `tc5k4` | 1,178 | 1,158 | 1,158 | 0 (0, 0) | 0 | 0 | 0 | none |
+| WTZZ00DEU (5X) | 12-03 `tc6k4` | 1,178 | 1,158 | 15 | 1,141 (1,085, 56) | 2 | 1, 1 | L1+L2+L5 of G25 (3 ambiguities) | 8.8, G25 |
+| BAKE00CAN (5Q) | 12-02 `tc5k4` | 1,515 | 1,491 | 700 | 791 (751, 40) | 0 | 0 | 0 | 5.8, G06 |
+| BAKE00CAN (5Q) | 12-03 `tc6k4` | 1,515 | 1,491 | 19 | 1,470 (1,392, 78) | 2 | 2, 0 | none | 11.1, G11 |
+
+Tests by satellite (offline replay, warm / cold / flags):
+- WTZZ00DEU: G06 100/4/0, G11 200/12/0, G18 50/8/0, G21 21/4/0, G24 64/4/0, G25 214/8/2, G26 80/4/0, G28 216/8/0,
+  G32 146/4/0.
+- BAKE00CAN: G01 44/4/0, G03 122/20/0, G04 85/4/0, G06 217/8/1, G09 116/4/0, G11 115/4/1, G13 40/4/0, G25 159/8/0,
+  G26 176/10/0, G28 222/6/0, G32 102/6/0.
+
+The replay (`fk6_power.py`, the engine's rule from the RINEX phases) matches the engine on the cold tests (56, 78), the
+untested steps (15, 19), the flags (the same satellites at the same epochs) and the largest z. It counts 6 warm tests
+more at each receiver, on the same 6 steps it forms beyond the engine's on 12-02.
+
+**(3) The statistic against its null** (share beyond 2 and beyond 3, 95 % Wilson interval, against the mean null
+tail at each test's own nu):
+
+| receiver | form | tests | nu median (10 to 90 %) | beyond 2 / null | beyond 3 / null |
+|---|---|---|---|---|---|
+| WTZZ00DEU | warm | 1,091 | 4 | 0.119 (0.101 to 0.140) / 0.116 | 0.044 (0.033 to 0.058) / 0.040 |
+| WTZZ00DEU | cold | 56 | 12 (4 to 40) | 0.143 (0.074 to 0.257) / 0.080 | 0.000 (0.000 to 0.064) / 0.019 |
+| BAKE00CAN | warm | 1,398 | 4 | 0.119 (0.103 to 0.138) / 0.116 | 0.039 (0.030 to 0.051) / 0.040 |
+| BAKE00CAN | cold | 78 | 23 (8 to 58) | 0.103 (0.053 to 0.190) / 0.066 | 0.026 (0.007 to 0.089) / 0.011 |
+
+- The warm statistic follows t(4) at both receivers.
+- The cold statistic is inside its interval at each receiver. Pooled over both (134 tests), its share beyond 2 is
+  0.119 (0.075 to 0.185) against 0.072, a heavier tail than the null at 2 sigma. Beyond 3 it is 0.015 (0.004 to 0.053)
+  against 0.014. The cold tests are the first steps of new arcs, mostly rising satellites; the scale is pooled from the
+  others with no elevation weight. That is a likely cause, not checked.
+- Threshold (crit times scale), median: warm 18.9 mm of D at WTZZ00DEU and 38.5 mm at BAKE00CAN; cold 13.8 and
+  23.4 mm. One L5 or L2 cycle flags at every test of both forms at both receivers; (1,0,0) at 94 to 100 % of the tests,
+  except BAKE00CAN warm at 77 %.
+
+**(4) The four flags and what each did** (engine lines; centred = the step about its centre):
+
+| receiver | satellite | time | form | centred step | scale | p | resolution | effect |
+|---|---|---|---|---|---|---|---|---|
+| WTZZ00DEU | G25 (L5X) | 93.0 min | warm | -3.4 mm | 0.4 mm | 9.8e-4 | step (93.5 min, p 1.3e-4) | L1, L2 and L5 of G25 reset |
+| WTZZ00DEU | G25 (L5X) | 94.0 min | warm | +3.4 mm | 0.4 mm | 9.1e-4 | spike (94.5 min) | none |
+| BAKE00CAN | G06 (L5Q) | 65.5 min | warm | -9.8 mm | 1.1 mm | 9.2e-4 | spike (66.0 min) | none |
+| BAKE00CAN | G11 (L5Q) | 73.5 min | warm | -12.8 mm | 1.2 mm | 3.8e-4 | spike (74.0 min) | none |
+
+- All four are warm-form flags, none cold. They come from tests the 12-02 engine never made: the cold form now starts
+  the arcs, and their own variance follows.
+- Four flags in 2,477 warm tests, against 2.5 expected at alpha 1e-3 (1.1 at WTZZ00DEU, 1.4 at BAKE00CAN). The
+  centred steps (3 to 13 mm of D) are no slip class this test can name: the smallest single-carrier class, (1,0,0), is
+  54.3 mm. They are the test's false alarms at its design rate.
+- **G25 at WTZZ00DEU.** The level of D moved by 3.4 mm, and the warm scale of 0.4 mm (four small values) made the
+  two-epoch sum a "step". So the three carriers of G25 were reset for a 3 mm level move: a false reset. G25 then
+  returned by 3.4 mm, a spike.
+
+**(5) Held integers, key 4 against key 0.** The satellite trace's `amb_var` is the float undifferenced variance, so
+holds are read from the resolver (`fk6_held.py`):
+- **BAKE00CAN:** the run-end AR line is identical in both runs (34 fixes, 33 epochs with a held pair, 165 of 1,521
+  pair-epochs held, 6 joins). The 170 `NL pair` integer lines (N_1 and the wide-lane integer) are identical, and the
+  held epochs are the same set. No held integer changed.
+- **WTZZ00DEU:** neither run holds a pair, so there are no held integers to compare. After the G25 reset the resolver
+  ends differ: ratio refusals 169 against 158, success-rate refusals 49 against 60.
+- **Position:**
+  - WTZZ00DEU moves from 93.0 min. The largest change is 6.7 mm at 109.0 min (0.052 m for key 0, 0.045 m for key 4).
+    Time to 10 cm (96.5 min) and the 3D median by hour (0.150, 0.089 m) are unchanged.
+  - BAKE00CAN moves at the G06 hold only, by 1.6 mm at 65.5 min. Time to 10 cm (40.5 min), first hold (103.5 min),
+    hold share (13.8 %) and the 3D median by hour (0.186, 0.023 m) are unchanged.
+
+**Reading.** The cold start does what it was built for: WTZZ00DEU, never tested on 12-02, is tested at 1,141 of
+its 1,158 steps, and BAKE00CAN's untested steps fall from 700 to 19. Nothing was found to detect in these 2 h. The
+price is the warm form's false-alarm rate, now exercised: 4 flags in 2,477 warm tests, one of which reset three carriers
+for a 3 mm level move. No held integer moved. The three-carrier veto of the L1/L2 trigger stays the author's decision.
