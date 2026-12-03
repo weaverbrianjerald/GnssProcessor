@@ -72,7 +72,7 @@ double CouplingRowBuilder::couplingQ(const CoupledShared& cs) const {
         case SharedParamKind::PhaseBias:
             return (pb_q_classes != nullptr && pb_q_sats != nullptr)
                        ? networkPhaseBiasQ(*pb_q_classes, *pb_q_sats, cs.sat, cs.signal, q_pb)
-                       : q_pb;
+                       : q_pb;   // both set when a class or the band-5 drift estimate is armed
         case SharedParamKind::VtecSh: {
             // Per-layer q ladder.  It must stay consistent with the injector's
             // random-walk-toward-previous q (networkInjectShVtecPrior), which is the

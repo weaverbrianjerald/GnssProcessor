@@ -12,6 +12,7 @@
 #include "network/ar/AmbFloat.hpp"              // ambFloatDropFloored, ambFloatBirthFloor, ambFloatDropFloorNow
 #include "network/ar/ArcGraph.hpp"              // arcgraph::crossingScores (the chords that cross an entering edge)
 #include "network/carry/Inject.hpp"             // NetworkInjectState, InjectRingFixPlant (the planted wrong hold)
+#include "network/carry/PhaseBiasDrift.hpp"     // networkPhaseBiasDriftEnteredNow (the cascade's re-validation)
 #include "network/diag/AmbStateTrace.hpp"       // ambStateNoteDrop
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"
@@ -628,6 +629,8 @@ void networkRingFixHoldCascadeReleases(NetworkRun& run, const NetworkEpoch& ep, 
         const auto P = rf.links.find(RingFixLinkId{id.station, id.sat, c->s1, c->s2});
         if (P == rf.links.end() || !P->second.held) cause = "pair";
         else if (latched.count({id.station, id.sat, c->s3}) != 0) cause = "slip";
+        else if (c->s3.size() > 1 && c->s3[1] == '5' && networkPhaseBiasDriftEnteredNow(run, id.sat, now_s))
+            cause = "drift";   // the satellite's band-5 bias was freed this epoch: re-decided, never carried blind
         else if (CL.monitor_trip) cause = "monitor";
         else if (CL.absent_since_s >= 0.0 && now_s - CL.absent_since_s > rf.max_gap_s) cause = "gap";
         else
@@ -645,6 +648,7 @@ void networkRingFixHoldCascadeReleases(NetworkRun& run, const NetworkEpoch& ep, 
         CL.absent_since_s = -1.0;
         networkRingFixReopenCarry(run, ep, id, c->s3, CL.stamp3);
         ++rf.cascade_counters[c->name].released[cause];
+        if (cause == "drift") ++run.ctx.counters.pbd_revalidated;
         traces.emitEvent(t, "RINGFIX", "cascade_release", id.sat, ringFixStationName(stations, id.station), std::nullopt,
                          std::nullopt, cause.c_str(),
                          fmt::format("cascade={} ref={} n_ref={} n3={} held_s={:.0f}", c->name, c->ref,

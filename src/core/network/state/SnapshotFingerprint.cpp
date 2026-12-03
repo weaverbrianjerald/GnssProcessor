@@ -388,6 +388,13 @@ const FingerprintToken kFingerprintTokens[] = {
              t.push_back(fmt::format("pbq:{}:{}:{}:{}", c.system, c.block, c.band, val(c.q_m2ps)));
          return t;
      }},
+    // The in-run band-5 phase-bias drift: a drifting column carried another rate, so a snapshot written without
+    // it (or with other switches) does not resume.  Appended only when enabled.
+    {"network.sat_phase_bias_drift", [](Scope s) { return s.k.pb_drift.enable; },
+     [](Scope s) {
+         return Tokens{fmt::format("pbd:{}:{}:{}", val(s.k.pb_drift.window_s), val(s.k.pb_drift.level),
+                                   val(s.k.pb_drift_phase_std_m))};
+     }},
     {"process_noise.sat_code_bias_q", always, [](Scope s) { return Tokens{val(s.k.q_cb)}; }},
     {"warmup_ura_floor_m", always, [](Scope s) { return Tokens{val(s.nc.warmup_ura_floor_m)}; }},
     {"warmup_epochs", always, [](Scope s) { return Tokens{val(s.nc.warmup_epochs)}; }},

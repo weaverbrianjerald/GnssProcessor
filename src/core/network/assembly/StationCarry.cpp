@@ -203,7 +203,7 @@ StationStep networkStationCarriedPriors(StationBuild& build) {
     }
     // The phase-bias process-noise classes (network.sat_phase_bias_q_classes): the coupling rows read each
     // phase-bias term's rate by its satellite's block (written at setup, read-only here).  Unarmed: q_pb.
-    if (!ctx.knobs.pb_q_classes.empty()) {
+    if (!ctx.knobs.pb_q_classes.empty() || ctx.knobs.pb_drift.enable) {   // the classes, or the band-5 drift
         cb.pb_q_classes = &ctx.knobs.pb_q_classes;
         cb.pb_q_sats    = &ctx.entities.sats;
     }

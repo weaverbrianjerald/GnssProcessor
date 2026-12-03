@@ -60,6 +60,7 @@
 #include "network/diag/IonoDiag.hpp"
 #include "network/emit/LedgerEmit.hpp"
 #include "network/carry/LevelAuthority.hpp"
+#include "network/carry/PhaseBiasDrift.hpp"   // networkPhaseBiasDriftEpoch
 #include "network/diag/Leveling.hpp"
 #include "network/diag/LiveRecord.hpp"
 #include "network/qc/Mdb.hpp"
@@ -162,6 +163,8 @@ using SigSdEwlAr = void (*)(NetworkRun&, const NetworkEpoch&);   // W2 direct
 static_assert(std::is_same_v<decltype(static_cast<SigSdEwlAr>(&networkSdEwlAr)), SigSdEwlAr>);
 using SigOraclePinEpoch = void (*)(NetworkRun&, const NetworkEpoch&);   // W2 direct
 static_assert(std::is_same_v<decltype(static_cast<SigOraclePinEpoch>(&networkOraclePinEpoch)), SigOraclePinEpoch>);
+using SigPhaseBiasDriftEpoch = void (*)(NetworkRun&, const NetworkEpoch&);   // W2 direct
+static_assert(std::is_same_v<decltype(static_cast<SigPhaseBiasDriftEpoch>(&networkPhaseBiasDriftEpoch)), SigPhaseBiasDriftEpoch>);
 using SigClockLevelRestoreRaise = void (*)(NetworkRun&);   // W3 run
 static_assert(std::is_same_v<decltype(static_cast<SigClockLevelRestoreRaise>(&networkClockLevelRestoreRaise)), SigClockLevelRestoreRaise>);
 using SigHandoverStransformBeforeRows = void (*)(NetworkRun&, const NetworkEpoch&, EpochEvents&);   // W2 adapter
