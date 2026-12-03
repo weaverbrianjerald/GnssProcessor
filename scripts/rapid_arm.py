@@ -737,6 +737,24 @@ def clear_replay_offset(base, arm, set_keys):
     return None
 
 
+PARSE_CACHE_KEY = "files.enable_product_parse_cache"
+
+
+def replay_parse_cache(arm, set_keys):
+    """A user start (a replay arm) reads its precise orbit, clock and antenna files through the parsed-product cache
+    (files.enable_product_parse_cache), armed in the GPS-only reference files since 2026-12-01.  A replay arm whose
+    base lacks the key (an arm copied from a run made before that arming) takes it, unless the caller sets it or the
+    base carries it either way.  The records read back are bit for bit the parsed ones, so no output changes; a user
+    start's engine construction takes about 6 s less (card EPC).  Returns True when the key was set here."""
+    if not is_replay(arm) or PARSE_CACHE_KEY in set_keys:
+        return False
+    files = arm.setdefault("files", {})
+    if "enable_product_parse_cache" in files:
+        return False
+    files["enable_product_parse_cache"] = True
+    return True
+
+
 def is_simulator(cfg):
     st = (cfg.get("network") or {}).get("stations") or []
     return bool(st) and all(str(s.get("name", "")).endswith("SIM") for s in st)
@@ -821,6 +839,7 @@ def cmd_make(a):
     set_keys = {kv.split("=", 1)[0] for kv in a.set or []}
     threads_rec = default_threads(arm, set_keys, getattr(a, "threads", None))
     cleared = clear_replay_offset(base, arm, set_keys)
+    cache_set = replay_parse_cache(arm, set_keys)
     early_start_guard(arm, getattr(a, "allow_early_sim_start", False))
     if a.hours:
         for sec in ("processing", "network"):
@@ -843,11 +862,16 @@ def cmd_make(a):
         prov["threads_default"] = threads_rec
     if cleared is not None:
         prov["start_offset_cleared_for_replay"] = cleared
+    if cache_set:
+        prov["product_parse_cache_set_for_replay"] = True
     if getattr(a, "allow_early_sim_start", False):
         prov["allow_early_sim_start"] = True
     if overlays:
         prov["overlay"] = [{"file": p, "sha256": hashlib.sha256(open(p, "rb").read()).hexdigest()} for p in overlays]
     json.dump(prov, open(rd + "/rapid.json", "w"), indent=2)
+    if cache_set:
+        print(f"{a.tag}: the base lacks {PARSE_CACHE_KEY}; set true for this user start (identical output, "
+              f"a shorter start)")
     print(f"{a.tag}: {len(net['stations'])} stations, {len(touched)} RINEX file(s) rewritten"
           + (f", {n_holes} record(s) deleted by holes" if n_holes else "")
           + (", added " + " ".join(e["name"] for e in added) if added else "")
@@ -1380,6 +1404,27 @@ def cmd_selftest(_):
             == "ABCD00XYZ", "make applies the keys the loader reads")
         chk("allow_unread" not in json.load(open(RUNS + "/_rap_good/rapid.json")),
             "an arm made without the flag has the record it always had")
+        # A user start (a replay arm) takes the parsed-product cache when its base lacks the key; a base that
+        # carries the key either way, a caller's --set and a network arm keep what they have.
+        chk("files" not in json.load(open(RUNS + "/_rap_good/arm.json")), "a network arm takes no cache key")
+        replay = {"network": {"stations": [], "start_offset_hours": 0.0,
+                              "closed_loop": {"replay_products_path": d + "/net/products.txt"}}}
+        for name, extra in (("rp_none", {}), ("rp_false", {"files": {"enable_product_parse_cache": False}})):
+            json.dump({**replay, **extra}, open(d + f"/{name}.json", "w"))
+        for tag, b, sets in (("rp_a", "rp_none", []), ("rp_b", "rp_false", []),
+                             ("rp_c", "rp_none", ["files.enable_product_parse_cache=false"])):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                cmd_make(argparse.Namespace(base=d + f"/{b}.json", tag=tag, hours=None, set=sets, drop_station=None,
+                                            rinex=None))
+            arm = json.load(open(RUNS + f"/_rap_{tag}/arm.json"))
+            prov = json.load(open(RUNS + f"/_rap_{tag}/rapid.json"))
+            cache = (arm.get("files") or {}).get("enable_product_parse_cache")
+            if tag == "rp_a":
+                chk(cache is True and prov.get("product_parse_cache_set_for_replay") is True
+                    and PARSE_CACHE_KEY in out.getvalue(), "a replay arm whose base lacks the key takes it, said once")
+            else:
+                chk(cache is False and "product_parse_cache_set_for_replay" not in prov,
+                    f"{tag}: a base's or a caller's value of the key is kept")
         # The keys the loader reads without a whole literal: the fixed-cycle block (a prefix
         # constant, the live case of the network gate set), a process-noise class (a class
         # table) and a logger name (a free-form table).
