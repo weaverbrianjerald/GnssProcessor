@@ -201,3 +201,51 @@ taken from the network's form, needs a single-receiver cross-section of 8 that a
 defect of the user form (a test that never starts), recorded here; a user start that does not wait on the
 cross-section (for example the cold Student t on the receiver's own pool from fewer values, or the own variance seeded
 from an elevation-dependent prior) is a code change for a later round, not built.
+
+## 2026-12-02 (late): BAKE00CAN, could the test have fired?
+
+**Method.** The engine logs no statistic per test, so BAKE00CAN's tests are replayed offline:
+`D:/GnssProcessorSupport/gates/l5_three/run2/fk_power.py`, output `fk_power.txt`. The replay applies the engine's user
+rule (`RealTimeEngine::threeCarrierTest_`, m 4) to the RINEX phases of the satellites with L1, L2 and L5 rows in the
+satellite trace of `_rap_tc5k4_146_bake`.
+
+The replay matches the engine on the test itself:
+- 1,515 three-band satellite-epochs, 7 restarts;
+- 791 tests (751 own variance, 40 cross-section), 0 flags;
+- the largest statistic 5.8 on G06 at epoch 12.
+
+It counts 6 steps more than the engine (1,497 against 1,491), and all 6 are untested (706 against 700), so the tests
+are the same.
+
+**(1) The statistic against its null.** Statistic z = |v| / scale, with the null Student t at the test's degrees of
+freedom (warm: own variance, nu 4; cold: cross-section, nu 3). Interval: 95 % Wilson.
+
+| form | tests | beyond 2: observed (interval) / t | beyond 3: observed (interval) / t | z at 50 / 90 / 99 %: observed (t) |
+|---|---|---|---|---|
+| warm, nu 4 | 751 | 0.124 (0.102 to 0.149) / 0.116 | 0.041 (0.029 to 0.058) / 0.040 | 0.77 (0.74), 2.24 (2.13), 4.32 (4.60) |
+| cold, nu 3 | 40 | 0.200 (0.105 to 0.348) / 0.139 | 0.075 (0.026 to 0.199) / 0.058 | 0.63 (0.76), 2.84 (2.35), 4.89 (5.84) |
+
+The warm statistic follows its null t(4) at both points, inside the intervals. The scale is right, so the critical
+value of 8.61 is where it should be. The cold form's 40 tests are too few to say more than "not inconsistent".
+
+**(2) The smallest step it would flag at BAKE00CAN's noise.** The threshold is crit × scale at each test:
+- warm: crit 8.61, median scale 4.42 mm;
+- cold: crit 12.92, median scale 5.00 mm.
+
+A one-cycle L5 slip moves D by 1.2606 λ5 = 321.2 mm. A one-cycle slip of the extra-wide lane (N2 − N5) moves D by
+321.2 mm when it is on L5 and by 377.5 mm when it is on L2.
+
+| form | threshold 10 / 50 / 90 % (largest), mm of D | in L5 cycles (= extra-wide-lane cycles on L5) | extra-wide-lane cycles on L2 | share of tests flagging (1,0,0), 54.3 mm | share flagging one L5 or one L2 cycle |
+|---|---|---|---|---|---|
+| warm | 16.7 / 38.1 / 68.2 (135.6) | 0.052 / 0.119 / 0.212 | 0.044 / 0.101 / 0.181 | 0.78 | 1.00 |
+| cold | 32.7 / 64.7 / 112.1 (127.7) | 0.102 / 0.201 / 0.349 | 0.087 / 0.171 / 0.297 | 0.35 | 1.00 |
+
+- **Large slips:** any slip of one cycle on L5 or on L2 alone, or of one extra-wide-lane cycle, would have flagged
+  at every one of the 791 tests. The median warm threshold is 0.12 L5 cycle, and the largest threshold is under half
+  a cycle.
+- **(1,0,0), 54 mm in D:** flags at 78 % of the warm tests.
+- **(1,1,1) (2.0 mm) and (7,1,0) (2.3 mm):** never flag. They lie below any threshold of this form, as card L5T
+  found at the network.
+
+The test did not fire at BAKE00CAN because nothing in those 2 h was large enough. It is not silent by construction:
+its statistic matches its null, and its threshold sits well under every single-carrier cycle except L1's.
