@@ -7,12 +7,12 @@
 - **status:** open
 - **summary:** Pre-registered 2026-12-02 on the author's words of that day ("I don't mind taking some time to optimize our processing and analysis when possible."), relayed by the managing session with its reading of the run gate: on 2026-12-02 up to 16:30, 66 builds held 42 of the 74 slot-hours used and 631 data runs held 26; a median build takes 17 to 23 min of wall time against 52 s for a median run. Step 0 measures where a compile spends its time and how far the configuration and network driver headers fan out; step 1 builds a precompiled header of third-party and standard headers behind a CMake option; step 2 measures the debug-information format, the link and a test target of named files; steps 3 and 4 are proposals.
 - **dates:** 2026-12-02 (pre-registered; step 0; step 1, the precompiled header on by default; step 2 and the unity trial, unity batches on by default; step 3 prepared; step 4)
-- **knobs / posture:** no configuration key, no generated golden file and no output changes. CMake options: `GNSS_PCH` (on by default since `b72a1cb`), `GNSS_UNITY` with `GNSS_UNITY_BATCH_SIZE` 16 (on by default since `2b89231`), `GNSS_TEST_FILES` (empty: no target); `GNSS_DEBUG_INFO` and `GNSS_FASTLINK` were measured and removed.
+- **knobs / posture:** no configuration key, no generated golden file and no output changes. CMake options: `GNSS_PCH` (on by default since `b72a1cb`), `GNSS_UNITY` with `GNSS_UNITY_BATCH_SIZE` 16 (off by default; `scripts/wt_build.ps1 -Unity`), `GNSS_TEST_FILES` (empty: no target); `GNSS_DEBUG_INFO` and `GNSS_FASTLINK` were measured and removed.
 - **code:** branch `build/compile-time-2026-12-02` from `int/2026-12-01` at `abd4b5a`, worktree `D:/GnssProcessorSupport/worktrees/bld`; the unity trial on `build/unity-2026-12-02` (worktree `bld_unity`, cherry-picked); proposal 1 of step 3 applied for review on `build/netcfg-split-2026-12-02` (worktree `bld_netcfg`).
 - **run dirs:** scripts, logs and readings in `D:/GnssProcessorSupport/gates/bld_2026-12-02/`.
 - **source:** the managing session's order of 2026-12-02 16:36; its tools `D:/GnssProcessorSupport/gates/manager_tools/{gate_kinds,ninja_sessions,gate_day}.py`; the Ninja log of worktree `gl5u`; card [EPC](EPC-ENGINE-EPOCH-COST.md) (the engine's run time).
 
-**Outcome.** An object's time is in the compiler's front end, mostly Eigen template work driven by the project's own headers. A precompiled header of third-party headers (`GNSS_PCH`) cuts a full or configuration-header build by 10 to 20 %; unity batches of `gnss_core` (`GNSS_UNITY`, 26 sources left out) cut the Release builds by a further 42 to 44 % (configuration-header rebuild 384.8 to 216.8 s) and Debug by 28 to 32 %, at about 25 s more for a one-source rebuild. Outputs byte-identical, suite 0 failed: both on by default. `/Z7` and fast link do not gain. The network section's own header is prepared as a script (36 % fewer objects per network key).
+**Outcome.** An object's time is in the compiler's front end, mostly Eigen template work driven by the project's own headers. A precompiled header of third-party headers (`GNSS_PCH`) cuts a full or configuration-header build by 10 to 20 %; unity batches of `gnss_core` (`GNSS_UNITY`, 26 sources left out, off by default for now) cut the Release builds by a further 42 to 44 % (configuration-header rebuild 384.8 to 216.8 s) and Debug by 28 to 32 %, at about 25 s more for a one-source rebuild. Outputs byte-identical, suite 0 failed for both; the header is on by default. `/Z7` and fast link do not gain. The network section's own header is prepared as a script (36 % fewer objects per network key).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -158,7 +158,19 @@ The slowest batch (160 to 190 s) bounds the wall time: parallelism 14 in place o
 
 **The suite**, built with the header and unity (`suite_ticket.py`, tree `build/x64-Debug-unity`, three shards): 5,417 cases, 5,323 passed, 94 skipped, 0 failed; `gnss_simulator_selftest` 99 of 99.
 
-**Decision.** Every bar met and the outputs byte-identical: `GNSS_UNITY` is on by default from `2b89231` (a separate commit, so it can be taken without it). Costs: a one-source rebuild compiles its batch (about 25 s in place of 8 s); a new source whose internal name collides with another of its batch fails to compile (a redefinition error) and is renamed or added to `GNSS_UNITY_EXCLUDE`; as with the header, a source that leaves out an include it needs may compile only inside its batch, so the occasional build with the options off also covers `-DGNSS_UNITY=OFF`.
+**Decision.** Every bar met and the outputs byte-identical. On the managing session's terms for the 2026-12-02 merge round the option stays off by default (`2b89231` made it the default, `42033c4` reverts that); whether a unity engine serves as a round's engine is the managing session's decision. Costs when it is on: a one-source rebuild compiles its batch (about 25 s in place of 8 s); a new source whose internal name collides with another of its batch fails to compile (a redefinition error) and is renamed or added to `GNSS_UNITY_EXCLUDE`; adding a source shifts the later batches, so a collision can appear in a file nobody touched.
+
+**What a worker types** (`scripts/wt_build.ps1`, from the worktree; switches from `2762030`):
+
+| Purpose | Command | Tree |
+| --- | --- | --- |
+| a round engine (Release, every data run) | `scripts\wt_build.ps1 -Config x64-Release -Target gnss_processor`, with `-Unity` when the round's engine is a unity build | `build\x64-Release` (or `-unity`) |
+| a compile check | `scripts\wt_build.ps1 -Config x64-Debug -Target gnss_core` (with `-Unity` after a header edit: the batches recompile faster) | `build\x64-Debug` (or `-unity`) |
+| a few test files | `scripts\wt_build.ps1 -Config x64-Debug -TestFiles "tests/test_a.cpp;tests/network/test_b.cpp"`, then `build\x64-Debug\gnss_tests_named.exe` | `build\x64-Debug` |
+| the Debug suite | `scripts\wt_build.ps1 -Config x64-Debug -Target gnss_tests`, then `python scripts\unit_shards.py run` | `build\x64-Debug` |
+| the plain build | `scripts\wt_build.ps1 -Config x64-Debug -Plain -Target gnss_tests`, then `python scripts\unit_shards.py run --exe build\x64-Debug-plain\gnss_tests.exe` | `build\x64-Debug-plain` |
+
+**When the plain build runs.** Once per merge round, for the round's Debug suite (the managing session's condition at integration); and by a worker before a change lands that adds, removes or moves a source or header file or removes an `#include`: those are the changes after which a source can lean on the precompiled header or on a batch neighbour for an include of its own, which the default build does not notice.
 
 ## 2026-12-02: steps 3 and 4
 
