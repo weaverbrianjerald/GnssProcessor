@@ -621,10 +621,13 @@ void RealTimeEngine::writeEpochTraces(RtEpochContext& ctx) {
         logOrbitEchoMismatchSummary("periodic");   // same cadence and silence rule
     }
 
-    log->info("{}Epoch {}: pos=({:.3f},{:.3f},{:.3f}) clk={:.3f} zwd={:.4f} sats={}",
+    // The wet delay's stated sigma beside its estimate (reporting only: the log line, no trace column).
+    const double zwd_sd = std::sqrt(std::max(0.0, state_manager_->getStateVariance(
+                                                      static_cast<int>(state_manager_->getTropoIndex()))));
+    log->info("{}Epoch {}: pos=({:.3f},{:.3f},{:.3f}) clk={:.3f} zwd={:.4f} zwd_sd={:.4f} sats={}",
               epoch_prefix, epoch_count_,
               ppp_state_.position.x(), ppp_state_.position.y(), ppp_state_.position.z(),
-              ppp_state_.clock_bias, ppp_state_.troposphere_zwd,
+              ppp_state_.clock_bias, ppp_state_.troposphere_zwd, zwd_sd,
               modeled_obs.size());
 
     // --- Trace logging ---
