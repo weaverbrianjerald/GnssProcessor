@@ -146,7 +146,7 @@ Until then the switch stays off, its default.
 
 On the float-L5 products of day 146 (`_rap_gl5r_n146_2`, the gps-user worker's arm `_rap_l5t_n146`), the user modelled
 no three-band satellite: 0 three-band satellite-epochs at WTZZ00DEU (5X, `_rap_tc5f{0,4}_146_wtzz`) and at BAKE00CAN
-(5Q, `_rap_tc5f{0,4}_146_bake`). The arm's keys drop the user's L5 rows, so keys 0 and 4 are identical. The reading
+(5Q, `_rap_tc5f{0,4}_146_bake`). The cause, from the runs' logs: the products' L5 phase biases are unsettled (float L5), and the arm's `estimation.ambiguity_resolution.band5_unsettled_response` leaves every such satellite's third-signal phase out of the update (`Third-signal phase of G10 left out: its phase bias is unsettled`), so the test, which reads modelled phase, never sees L5 phase; keys 0 and 4 are identical. The reading
 needs a product and an arm where the user's L5 phase is modelled; the network worker's newer day-146 products
 (`_rap_gl5kf_n146_2` and others) are the candidates.
 
