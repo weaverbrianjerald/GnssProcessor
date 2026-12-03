@@ -62,6 +62,7 @@
 #include <array>
 #include <cstddef>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -233,8 +234,11 @@ struct IonoFileCounters {
     long anchored_epochs{ 0 };     ///< pivot_anchor: epochs whose rows are anchored to the pivot.
     long anchor_handovers{ 0 };    ///< pivot_anchor: anchored epochs at which the pivot changed (the rows re-anchor).
     long anchor_missing{ 0 };      ///< pivot_anchor: fallbacks, the pivot without a correction or a state.
-    long anchor_few{ 0 };          ///< pivot_anchor: fallbacks, a cross-section too small for the test.
+    long anchor_few{ 0 };          ///< pivot_anchor: fallbacks, fewer than kCrossSectionSmallMin values or no pooled degree of freedom.
     long anchor_failed{ 0 };       ///< pivot_anchor: fallbacks, the pivot's correction refused by the screen.
+    long anchor_sat_refused{ 0 };  ///< pivot_anchor: satellite-epochs of other satellites the screen refused (no row).
+    long anchor_sat_entries{ 0 };  ///< pivot_anchor: refusal edges (a satellite not refused at its last epoch).
+    long anchor_sat_returns{ 0 };  ///< pivot_anchor: return edges (a satellite refused at the last epoch, passing now).
 };
 
 /// The level of the pivot's screen (pivot_anchor): the two-sided rate at which a sound pivot correction is refused.
@@ -338,14 +342,25 @@ private:
     std::map<char, IonoFileCounters> counters_;///< Constellation -> counters.
     std::map<char, std::string> pivot_;        ///< Constellation -> the user's pivot at the last epoch.
     std::map<std::string, std::array<long, 2>> beyond_by_sat_;   ///< Satellite -> applied corrections beyond 2, 3 sigma.
-    std::map<char, CrossSectionPool> anchor_pool_;   ///< pivot_anchor: the screen's pooled tail per constellation.
+    std::map<char, CrossSectionSmallPool> anchor_pool_;   ///< pivot_anchor: the screen's pooled epochs per constellation.
     std::map<char, std::string> anchor_last_;        ///< pivot_anchor: the pivot of the last anchored epoch.
+    std::map<char, std::set<std::string>> anchor_refused_;   ///< pivot_anchor: satellites the screen refused last epoch.
 
-    /// pivot_anchor: the epoch's anchor of @p cons (its pivot) when the pivot's correction passes the screen, else
-    /// empty (today's rows, counted).
+    /**
+     * @brief pivot_anchor: the screen of one constellation's epoch and its anchor.
+     *
+     * Every satellite with a correction and a state is tested in one pass against the others (the small cross-section
+     * of network/qc/CrossSectionTest: each left out of its own centre and scale); a refused satellite other than the
+     * pivot loses its row for the epoch and leaves the pivot's centre and scale; its refusal and its return are
+     * counted. The per-epoch family rate is about the number of satellites times kIonoFileAnchorAlpha.
+     *
+     * @param refused Written: the satellites other than the pivot the screen refused this epoch.
+     * @return The pivot when its correction passes the screen, else empty (today's rows, counted).
+     */
     std::string anchorPivot_(char cons, const std::vector<IonoFileCorrection>& corr,
                              const std::map<std::string, IonoFileUserState>& state,
-                             const std::map<char, std::string>& pivot_now, IonoFileDecision& dec);
+                             const std::map<char, std::string>& pivot_now, IonoFileDecision& dec,
+                             std::set<std::string>& refused);
     IonoSameEpochPools pools_;                 ///< The same-epoch form's pools (run state).
 
     /// error_state: steps the error model for every constellation of the epoch (its sites' residuals and the

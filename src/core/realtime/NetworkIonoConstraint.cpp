@@ -448,7 +448,12 @@ IonoFileDecision NetworkIonoConstraint::decide(const std::vector<IonoFileCorrect
         if (!c.sat.empty() && use_[c.sat].active) active[c.sat[0]].push_back(c.sat);
     for (auto& [cons, sats] : active) {
         // pivot_anchor: the pivot is the reference when its correction passes the screen (each satellite one row).
-        const std::string anchor = settings_.pivot_anchor ? anchorPivot_(cons, corr, state, pivot_now, dec) : "";
+        std::set<std::string> refused;   // satellites the screen refused this epoch: no row
+        const std::string anchor =
+            settings_.pivot_anchor ? anchorPivot_(cons, corr, state, pivot_now, dec, refused) : "";
+        if (!refused.empty())
+            sats.erase(std::remove_if(sats.begin(), sats.end(), [&](const std::string& s) { return refused.count(s) > 0; }),
+                       sats.end());
         if (sats.size() < (anchor.empty() ? 2u : 1u)) continue;
         auto elev = [&](const std::string& s) {
             const auto it = elevation.find(s);
@@ -512,38 +517,69 @@ void NetworkIonoConstraint::stepRowError_(const std::vector<IonoFileCorrection>&
 
 std::string NetworkIonoConstraint::anchorPivot_(char cons, const std::vector<IonoFileCorrection>& corr,
                                                const std::map<std::string, IonoFileUserState>& state,
-                                               const std::map<char, std::string>& pivot_now, IonoFileDecision& dec) {
+                                               const std::map<char, std::string>& pivot_now, IonoFileDecision& dec,
+                                               std::set<std::string>& refused) {
     IonoFileCounters& cnt = counters_[cons];
     const auto pit = pivot_now.find(cons);
-    if (pit == pivot_now.end()) {
-        ++cnt.anchor_missing;
-        return {};
-    }
-    const std::string& p = pit->second;
+    const std::string p = pit == pivot_now.end() ? std::string() : pit->second;
     // Each satellite's correction minus its state (the pivot through its frozen value): one common level per epoch.
-    std::vector<double> u;
-    long ip = -1;
+    CrossSectionSmallEpoch u;
+    bool has_pivot = false;
     for (const auto& c : corr) {
         if (c.sat.empty() || c.sat[0] != cons || !c.valid) continue;
         const auto st = state.find(c.sat);
         if (st == state.end()) continue;
-        if (c.sat == p) ip = static_cast<long>(u.size());
-        u.push_back(c.value_m - st->second.x_m);
+        has_pivot = has_pivot || (!p.empty() && c.sat == p);
+        u.ids.push_back(c.sat);
+        u.x.push_back(c.value_m - st->second.x_m);
     }
-    if (ip < 0) {
+    CrossSectionSmallPool& pool = anchor_pool_[cons];
+    crossSectionSmallPush(pool, u);
+    // One pass: every satellite against the others, each left out of its own centre and scale.
+    for (const auto& id : u.ids) {
+        if (id == p) continue;
+        const CrossSectionSmallTest t = crossSectionSmallTest(pool, id, kIonoFileAnchorAlpha);
+        if (t.formed && t.refused) refused.insert(id);
+    }
+    // The refused satellites leave this epoch's centre and scale (the pivot's test, and the later epochs' scale).
+    if (!refused.empty()) {
+        CrossSectionSmallEpoch& last = pool.epochs.back();
+        CrossSectionSmallEpoch kept;
+        for (std::size_t i = 0; i < last.ids.size(); ++i)
+            if (!refused.count(last.ids[i])) {
+                kept.ids.push_back(last.ids[i]);
+                kept.x.push_back(last.x[i]);
+            }
+        last = std::move(kept);
+    }
+    // Refusal and return: an event at both edges, per satellite.
+    std::set<std::string>& before = anchor_refused_[cons];
+    cnt.anchor_sat_refused += static_cast<long>(refused.size());
+    for (const auto& id : refused)
+        if (!before.count(id)) {
+            ++cnt.anchor_sat_entries;
+            dec.events.push_back(fmt::format("screen refuses {} (no row)", id));
+        }
+    for (const auto& id : before)
+        if (!refused.count(id)) {
+            ++cnt.anchor_sat_returns;
+            dec.events.push_back(fmt::format("screen returns {}", id));
+        }
+    before = refused;
+    if (!has_pivot) {
         ++cnt.anchor_missing;
         return {};
     }
-    const std::vector<double> v = crossSectionStandardize(u, std::vector<int>(u.size(), 0), 1, 0);
-    const CrossSectionTail tail = crossSectionTailPooled(anchor_pool_[cons], v, 0.05, kIonoFileAnchorAlpha);
-    const double vp = v[static_cast<std::size_t>(ip)];
-    if (!tail.formed || !std::isfinite(vp)) {
+    // The pivot against the others' mean, the scale pooled over the last epochs without the pivot (small cross-section).
+    const CrossSectionSmallTest test = crossSectionSmallTest(pool, p, kIonoFileAnchorAlpha);
+    if (!test.formed) {
         ++cnt.anchor_few;
         return {};
     }
-    if (vp > tail.crit) {
+    if (test.refused) {
         ++cnt.anchor_failed;
-        dec.events.push_back(fmt::format("anchor {} refused: |u - median| / MAD {:.2f} > {:.2f}", p, vp, tail.crit));
+        dec.events.push_back(fmt::format("anchor {} refused: |T| {:.2f} > {:.2f} (nu {:.0f}, scale {:.4f} m)", p,
+                                         std::abs(test.t), test.crit, test.nu, test.scale));
         return {};
     }
     ++cnt.anchored_epochs;
@@ -649,8 +685,10 @@ std::string NetworkIonoConstraint::runEndLine() const {
         }
         if (settings_.pivot_anchor)
             out += fmt::format(", anchored to the pivot {} epochs (re-anchored at {} hand-overs; fallbacks: pivot "
-                               "missing {}, too few {}, refused {})", c.anchored_epochs, c.anchor_handovers,
-                               c.anchor_missing, c.anchor_few, c.anchor_failed);
+                               "missing {}, too few {}, refused {}; other satellites refused {} satellite-epochs, "
+                               "{} refusals, {} returns)", c.anchored_epochs, c.anchor_handovers,
+                               c.anchor_missing, c.anchor_few, c.anchor_failed, c.anchor_sat_refused,
+                               c.anchor_sat_entries, c.anchor_sat_returns);
     }
     if (settings_.error_state) out += "; error state: " + row_error_.runEndLine();
     return out;

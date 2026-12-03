@@ -172,3 +172,44 @@ TEST(IonoPivotAnchor, APivotOffTheCommonLevelFallsBackToTodaysRows) {
     EXPECT_EQ(dec.rows[0].sats.size(), 7u);
     EXPECT_NE(c.runEndLine().find("refused 1"), std::string::npos) << c.runEndLine();
 }
+
+TEST(IonoPivotAnchor, ARefusedSatelliteLosesItsRowAndLeavesThePivotsScaleAndItsReturnIsCounted) {
+    NetworkIonoConstraint c;
+    c.setSettings(anchorSettings());
+    // A few sound epochs fill the screen's pool.
+    for (int e = 0; e < 4; ++e) {
+        std::vector<IonoFileCorrection> corr;
+        std::map<std::string, IonoFileUserState> state;
+        std::map<std::string, double> elev;
+        epoch(corr, state, elev, 0.0);
+        c.decide(corr, state, elev);
+    }
+    // G05's correction 1 m off the common level: refused, no row; the pivot still anchors the other seven.
+    {
+        std::vector<IonoFileCorrection> corr;
+        std::map<std::string, IonoFileUserState> state;
+        std::map<std::string, double> elev;
+        epoch(corr, state, elev, 0.0);
+        for (auto& k : corr)
+            if (k.sat == "G05") k.value_m += 1.0;
+        const IonoFileDecision dec = c.decide(corr, state, elev);
+        ASSERT_EQ(dec.rows.size(), 1u);
+        EXPECT_EQ(dec.rows[0].reference, "G01");
+        EXPECT_EQ(dec.rows[0].sats.size(), 7u);
+        for (const auto& s : dec.rows[0].sats) EXPECT_NE(s, "G05");
+    }
+    // Sound again: the screen returns G05, counted (its row waits on the file's own release rule, which also saw
+    // the 1 m innovation; the pivot still anchors).
+    {
+        std::vector<IonoFileCorrection> corr;
+        std::map<std::string, IonoFileUserState> state;
+        std::map<std::string, double> elev;
+        epoch(corr, state, elev, 0.0);
+        const IonoFileDecision dec = c.decide(corr, state, elev);
+        ASSERT_EQ(dec.rows.size(), 1u);
+        EXPECT_EQ(dec.rows[0].reference, "G01");
+    }
+    const std::string line = c.runEndLine();
+    EXPECT_NE(line.find("other satellites refused 1 satellite-epochs, 1 refusals, 1 returns"), std::string::npos) << line;
+    EXPECT_NE(line.find("anchored to the pivot 6 epochs"), std::string::npos) << line;
+}
