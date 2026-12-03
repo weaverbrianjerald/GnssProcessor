@@ -463,3 +463,56 @@ satellites not held and without a row 289 to 393 a day; on satellites not held w
 with a row 0 to 90 (day 145: 90). The anchored arms' counts are the same (identical runs). The WTZZ reading of the
 anchor waits on a decision: a 15 degree cut with its own controls on the same engine, or a screen for fewer than 8
 values.
+
+## 10. 2026-12-02: from disk, before the next engine (items e, f, g, the 5 cm reading, the small screen)
+
+The managing session's orders of 21:05 and 21:35.
+
+**Time to 5 cm** (section 8's anchored arms, `closed_loop_trace.csv`). The anchor leaves the standing level at S05 and
+S10 where it was: median 3D by 20 minutes from minute 20 to 120 at S05 dual 3.1 5.0 2.1 3.4 3.1 cm without and 3.1 4.9
+2.4 3.5 3.0 cm with it; at S10 dual 12.7 7.7 2.2 4.1 3.8 and 10.3 7.5 2.1 3.9 3.6 cm. Share of minutes 30 to 120 under
+5 cm: S05 81 and 82 %, S10 55 and 53 %; the last epoch at or above 5 cm before minute 120 is the same (S05 115.0, S10
+118.0). The later or missing 5 cm times are thresholds on a standing 2 to 4 cm level with excursions to 5 cm.
+
+**e. The range part is the float height error, not the wet delay** (`range_vs_wet.py`, `range_vs_wet.txt`). Every 5
+minutes from minute 10 to 120, the satellites' range part (single differences against the pivot) regressed on the
+wet mapping function: median fitted zenith -0.2 cm (SZZ), +0.2 (S05), -0.6 (S10) against a wet-delay error of -0.2,
+-0.2, +0.6 cm (`rt_engine.log` zwd= minus truth), correlation -0.13 to +0.20. The zenith fits of -2.2 to -3.3 cm at
+SZZ in minutes 15 to 50 are the height pattern projected on the mapping function: a sin(e) regressor follows the
+trace's up error (minutes 10 to 50: r +0.75 at SZZ, +0.81 anchored, +0.55 S10, +0.23 S05) and takes SZZ's range rms
+from 3.6 to 1.6 cm. The next engine writes the wet delay's stated sigma beside its estimate on the user's epoch log
+line (`zwd_sd=`, reporting only).
+
+**g. The up error over its stated sigma before the first fix** (minutes 10 to 50, `g_up_sigma.txt`): without a
+constraint (`_rap_tbl_*`) rms 1.59 (SZZ), 0.46 (S05), 1.94 (S10); dual, ionosphere known to 2 cm, 1.28, 0.69, 1.97;
+triple 1.45 and anchored 1.27 at SZZ. SZZ is not the receiver whose float height is least consistent with its sigma
+(S10 is), and the order of the three does not follow s1/n (SZZ 3.2, S10 1.7 to 2.2, S05 0.4). The float position is
+therefore not what over-disperses SZZ's narrow-lane odds. **Open: SZZ's s1/n of 3** (the right best sets' squared norm
+per pair before the first fix, three times the honest value; not the common ionosphere part (section 8), not the wet
+delay (e), not the float position (g)). This line of inquiry ends here.
+
+**f. S10's remaining common part** (-1.1 to -2.0 cm against a stated 0.7 to 1.6 cm, section 8). The truth bed's
+corrections are white per satellite and epoch (`make_iono_truth.py`: one Gaussian draw per row, one seed), and the 5 cm
+arms carry the 2 cm draws scaled by 2.5; the part does not scale (dual: -0.2, -1.6, -1.2 against -1.2, -2.0, -1.2 cm),
+so it does not come from the drawn errors. Its onset is not S10's pivot hand-over (G31 to G03 at minute 65.5;
+`f_s10_onset.txt`): under pivot G31 the part wanders -0.1 to -1.6 cm from minute 20 and fades by minute 50 (2 cm arms;
+the 5 cm dual -0.5 to -2.8 cm). **Open**; no hand-over term is built.
+
+**The small screen** (`network/qc/CrossSectionTest`: `crossSectionSmallPush`, `crossSectionSmallTest`). A null
+simulation of Gaussian values at alpha 1e-3 with the tested value against the median and MAD of its own epoch flags
+3.2e-2 at 3 values, 4.8e-3 at 4, 6.3e-3 at 5, 1.5e-3 at 7, 3.9e-4 at 8; against a MAD pooled over 10 epochs of
+deviations from each epoch's median, 1.1e-2 to 8.4e-2 (the median value's own deviation is zero). The screen is
+therefore the externally studentized form: T = (x_id - mean of the epoch's others) / (s sqrt(1 + 1/m)), s^2 the
+pooled variance of the others about their epoch means over the last 10 epochs with the tested id left out of every
+epoch, nu = the sum of (m_e - 1), refused at |T| > t(nu; 1 - alpha / 2). Under the Gaussian null T is exactly t(nu)
+(the pooled variance about the epoch means is independent of the means); simulated 0.92e-3 to 1.09e-3 for 3 to 8
+values and every pool fill (Monte Carlo standard deviation about 0.03e-3). Minimum 3 values: two others give a centre
+and this epoch alone one degree of freedom; at nu = 1 (critical value 636) the test has no power and gains it as the
+pool fills (nu 10 to 60 after 10 epochs of 3 to 8 values). In the anchor every satellite with a correction is tested in
+the same pass, each left out of its own centre and scale; a refused satellite other than the pivot loses its row for
+the epoch and leaves the pivot's centre and scale (one pass, no iteration), its refusal and its return counted. The
+per-epoch family rate is about the number of satellites times alpha (5 to 9 GPS satellites: 5e-3 to 9e-3). The
+network's median-and-MAD functions are unchanged. Consecutive epochs of real corrections are correlated, so the pool's
+nu overstates the independent information there and the refused share may exceed alpha; a refusal falls back to
+today's rows and is counted. The rule for the WTZZ report: a refused share beyond alpha by more than three binomial
+standard deviations makes the remedy nu reduced by the run's own correlation time, never a factor.
