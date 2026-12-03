@@ -82,6 +82,8 @@ void RealTimeEngine::runMeasurementUpdate(RtEpochContext& ctx) {
     }
     // Code rows whose stream code bias is missing (processing.ssr_code_bias_gap_response full).
     addCodeBiasGapExclusions_(carry_excluded);
+    // The three-carrier test's held phase rows (estimation.cycle_slip.three_carrier_m).
+    addThreeCarrierHoldExclusions_(ctx, carry_excluded);
     size_t carry_bad = 0;
     // The receiver's own phase factor on float satellites' phase rows (float_phase_scale).
     applyFloatPhaseScale_(ctx);
