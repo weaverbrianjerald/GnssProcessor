@@ -220,4 +220,36 @@ double receiverClassScale(const std::map<std::string, double>& table, const std:
     return 0.0;
 }
 
+std::vector<HeldLane> rekeyExtraWideLanes(const std::vector<HeldLane>& held, const std::vector<HeldLane>& wanted) {
+    // The held integer of (a, b) on two signals, if any: E(a, b), or -E(b, a).
+    const auto lookup = [&held](const std::string& a, const std::string& b, const std::string& lo,
+                                const std::string& x, long& out) {
+        for (const auto& h : held) {
+            if (h.sig_lo != lo || h.sig_x != x) continue;
+            if (h.sat_i == a && h.sat_ref == b) { out = h.ewl; return true; }
+            if (h.sat_i == b && h.sat_ref == a) { out = -h.ewl; return true; }
+        }
+        return false;
+    };
+    std::vector<HeldLane> out;
+    for (const auto& w : wanted) {
+        bool done = false;
+        for (const auto& h : held) {   // a common old reference o: any satellite a held lane is formed against
+            if (done || h.sig_lo != w.sig_lo || h.sig_x != w.sig_x) continue;
+            const std::string& o = h.sat_ref;
+            if (o == w.sat_ref) continue;   // not a change of reference
+            long e_io = 0, e_no = 0;
+            const bool io = (w.sat_i == o) ? (e_io = 0, true) : lookup(w.sat_i, o, w.sig_lo, w.sig_x, e_io);
+            if (io && lookup(w.sat_ref, o, w.sig_lo, w.sig_x, e_no)) {
+                HeldLane r = w;
+                r.ewl = e_io - e_no;
+                r.via_ref = o;
+                out.push_back(r);
+                done = true;
+            }
+        }
+    }
+    return out;
+}
+
 } // namespace GnssProcessor

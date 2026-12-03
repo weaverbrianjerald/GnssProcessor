@@ -268,6 +268,29 @@ ExtraWideLaneCall decideExtraWideLaneCall(const std::vector<double>& e, const st
                                           const std::vector<double>& e0, const std::vector<double>& q0,
                                           const std::vector<bool>& has_run, double alpha);
 
+/// One held extra-wide lane between two satellites on two signals (@ref rekeyExtraWideLanes).
+struct HeldLane {
+    std::string sat_i, sat_ref;   ///< The satellite pair: the lane is n_lo - n_x of sat_i minus that of sat_ref.
+    std::string sig_lo, sig_x;    ///< The lower primary signal and the extra signal.
+    long        ewl{ 0 };         ///< The held integer [cycles].
+    std::string via_ref;          ///< In a returned row: the old reference its integer came through.
+};
+
+/**
+ * @brief The held extra-wide lanes carried over to a new AR reference satellite.
+ *
+ * Extra-wide lanes are single differences against the reference of the epoch, so a change of reference turns every
+ * held lane into a row the epoch no longer forms.  For each wanted row (i, n) on the same two signals, a held lane
+ * (i, o) and the held lane of the new reference (n, o) against a common old reference o give
+ * E(i, n) = E(i, o) - E(n, o); the old reference's own row (o, n) takes -E(n, o).  A row with no such pair is not
+ * returned (it is decided afresh).  A returned row names the old reference in @c via_ref.
+ *
+ * @param held   The lanes held before the change.
+ * @param wanted The rows of this epoch (their @c ewl is ignored).
+ * @return The wanted rows that inherit an integer, with it set.
+ */
+std::vector<HeldLane> rekeyExtraWideLanes(const std::vector<HeldLane>& held, const std::vector<HeldLane>& wanted);
+
 /// Run counters of the fixing-gate forms (one line at run end when any form is armed).
 struct FixingGateCounters {
     long long sigma_gate_passed{ 0 };      ///< Calls whose 3D position sigma exceeded max_position_sigma_m and went on to the search (success_rate_replaces_sigma_gate).

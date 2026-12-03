@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 612 public const getters without arguments; 1456 dump statements.
+// 613 public const getters without arguments; 1457 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1449,6 +1449,7 @@ add("getArEwlDecidedFirst", cfg.getArEwlDecidedFirst());
 add("getArBand5UnsettledResponse", cfg.getArBand5UnsettledResponse());
 add("getArEwlPivotHandover", cfg.getArEwlPivotHandover());
 add("getArThirdSignalRestartScope", cfg.getArThirdSignalRestartScope());
+add("getArEwlRekeyOnReferenceChange", cfg.getArEwlRekeyOnReferenceChange());
 add("getReceiverCodeBiasStandIn", cfg.getReceiverCodeBiasStandIn());
 add("getArPrimaryBands", cfg.getArPrimaryBands());
 add("getArNlSigmaFloorCyc", cfg.getArNlSigmaFloorCyc());

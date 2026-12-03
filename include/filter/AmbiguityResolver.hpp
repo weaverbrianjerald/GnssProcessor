@@ -483,6 +483,16 @@ struct AmbiguityResolverConfig {
      */
     bool   third_signal_restart_scope{ false };
     /**
+     * @brief The extra-wide-lane holds re-keyed at a change of the AR reference satellite
+     *        (@c estimation.ambiguity_resolution.ewl_rekey_on_reference_change).
+     *
+     * Read with @ref ewl_decided_first.  Before a held lane is released as absent, the rows of the new reference
+     * inherit their integers from the held lanes through the old reference (@c rekeyExtraWideLanes); an inherited row
+     * stays held without a new call (no second pseudo-observation of the same constraint) and the old keys leave
+     * without an absent release.  Counted as re-keyed on the run-end line.  Off (default): byte-identical.
+     */
+    bool   ewl_rekey_on_reference_change{ false };
+    /**
      * @brief Per constellation, the two RINEX band digits of the primary signals.
      *
      * Key: constellation name as @c systemName spells it ("GPS", "Galileo", "BeiDou").
@@ -1586,6 +1596,7 @@ private:
         long long calls{ 0 }, admitted{ 0 }, rows_held{ 0 };
         long long refused_fit{ 0 }, refused_odds{ 0 }, refused_settle{ 0 }, refused_common{ 0 };
         long long released_contradicted{ 0 }, released_absent{ 0 }, released_lost{ 0 }, released_unsettled{ 0 };
+        long long rekeyed{ 0 };   ///< Lanes carried to a new reference (ewl_rekey_on_reference_change).
     } ewl_counters_;
     /// Run counters of the ratio test as odds (ratio_odds_form).
     struct RatioOddsCounters {

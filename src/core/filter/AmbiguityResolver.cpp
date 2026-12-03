@@ -2146,6 +2146,49 @@ bool AmbiguityResolver::decideExtraWideLanesFirst_(const std::vector<DdPair>& pa
     };
     std::map<std::string, const Row*> by_key;
     for (const Row& r : rows) by_key[r.key] = &r;
+    // ewl_rekey_on_reference_change: the rows of a new reference inherit their integers from the held lanes.
+    if (config_.ewl_rekey_on_reference_change && !ewl_holds_.empty()) {
+        std::vector<HeldLane> held, wanted;
+        const auto sigs = [](const std::string& key, std::string& lo, std::string& xs) {
+            const auto a = key.find('|'), b = key.find('|', a + 1), c = key.find('|', b + 1);
+            lo = key.substr(b + 1, c - b - 1);
+            xs = key.substr(c + 1);
+        };
+        for (const auto& [key, h] : ewl_holds_) {
+            if (by_key.count(key)) continue;   // still formed: nothing to carry
+            HeldLane l{ h.sat_i, h.sat_ref, "", "", h.ewl };
+            sigs(key, l.sig_lo, l.sig_x);
+            held.push_back(l);
+        }
+        if (!held.empty()) {
+            for (const auto& [key, h] : ewl_holds_) {   // the lanes still formed help the algebra too
+                if (!by_key.count(key)) continue;
+                HeldLane l{ h.sat_i, h.sat_ref, "", "", h.ewl };
+                sigs(key, l.sig_lo, l.sig_x);
+                held.push_back(l);
+            }
+            for (const Row& r : rows) {
+                if (ewl_holds_.count(r.key)) continue;
+                HeldLane l{ r.sat_i, r.sat_ref, "", "", 0 };
+                sigs(r.key, l.sig_lo, l.sig_x);
+                wanted.push_back(l);
+            }
+            std::set<std::string> carried;   // old keys whose integer moved to a new key
+            for (const auto& l : rekeyExtraWideLanes(held, wanted)) {
+                const std::string key = l.sat_i + "|" + l.sat_ref + "|" + l.sig_lo + "|" + l.sig_x;
+                const Row* row = by_key.at(key);
+                if (std::abs(row->e - static_cast<double>(l.ewl)) > config_.hold_release_cyc) continue;   // the float disagrees
+                ewl_holds_[key] = { l.sat_i, l.sat_ref, l.ewl };
+                ++ewl_counters_.rekeyed;
+                for (const std::string& s : { l.sat_i, l.sat_ref })
+                    carried.insert(s + "|" + l.via_ref + "|" + l.sig_lo + "|" + l.sig_x);
+                log->info("EWLREKEY tow={:.1f} key={} e={:.4f} held={} (carried from reference {})", tow, key, row->e,
+                          l.ewl, l.via_ref);
+            }
+            for (auto it = ewl_holds_.begin(); it != ewl_holds_.end();)   // the carried old keys leave without a release
+                it = (carried.count(it->first) && !by_key.count(it->first)) ? ewl_holds_.erase(it) : std::next(it);
+        }
+    }
     for (auto it = ewl_holds_.begin(); it != ewl_holds_.end();) {
         const auto f = by_key.find(it->first);
         const char* why = nullptr;
@@ -2229,11 +2272,13 @@ std::string AmbiguityResolver::ratioOddsRunEndLine() const {
 
 std::string AmbiguityResolver::ewlFirstRunEndLine() const {
     const EwlFirstCounters& c = ewl_counters_;
-    return fmt::format("Extra-wide lane decided first: {} calls, {} admitted, {} lanes held; refusals fit {}, odds {}, "
+    std::string line = fmt::format("Extra-wide lane decided first: {} calls, {} admitted, {} lanes held; refusals fit {}, odds {}, "
                        "settle {}, common {}; releases contradicted {}, absent {}, lost {}, unsettled {}",
                        c.calls, c.admitted, c.rows_held, c.refused_fit, c.refused_odds, c.refused_settle,
                        c.refused_common, c.released_contradicted, c.released_absent, c.released_lost,
                        c.released_unsettled);
+    if (config_.ewl_rekey_on_reference_change) line += fmt::format("; re-keyed at a reference change {}", c.rekeyed);
+    return line;
 }
 
 std::string AmbiguityResolver::unheldSearchRunEndLine() const {

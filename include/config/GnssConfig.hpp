@@ -10452,6 +10452,17 @@ namespace GnssProcessor {
         bool getArThirdSignalRestartScope() const { return ar_third_signal_restart_scope_; }
 
         /**
+         * @brief The extra-wide-lane holds re-keyed at a change of the AR reference satellite
+         *        (@c estimation.ambiguity_resolution.ewl_rekey_on_reference_change).
+         *
+         * Read with @ref getArEwlDecidedFirst.  See AmbiguityResolverConfig::ewl_rekey_on_reference_change.  Off
+         * (default): byte-identical.
+         *
+         * @return true when the holds are re-keyed.
+         */
+        bool getArEwlRekeyOnReferenceChange() const { return ar_ewl_rekey_on_reference_change_; }
+
+        /**
          * @brief The receiver code-bias reference that stands when the product names no clock-reference pair
          *        (@c estimation.receiver_code_bias_stand_in).
          *
@@ -11429,7 +11440,8 @@ namespace GnssProcessor {
         std::map<std::string, double> ar_nl_sigma_scale_by_receiver_class_; ///< Receiver class word to narrow-lane error scale.
         std::map<std::string, double> ar_wl_sigma_scale_by_receiver_class_; ///< Receiver class word to wide-lane error scale.
         bool   receiver_code_bias_stand_in_{ false };   ///< The primary bands stand as the receiver code-bias reference without a product pair (estimation.receiver_code_bias_stand_in). Default off (byte-identical).
-        bool   ar_third_signal_restart_scope_{ false };   ///< A third-signal restart refloats that signal only (and keeps the pivot). Default off.
+        bool   ar_third_signal_restart_scope_{ false };
+        bool   ar_ewl_rekey_on_reference_change_{ false };   ///< Extra-wide-lane holds re-keyed at a reference change. Default off.   ///< A third-signal restart refloats that signal only (and keeps the pivot). Default off.
         bool   ar_ewl_pivot_handover_{ false };   ///< One forced pivot handover to a satellite with the third carrier. Default off.
         bool   ar_band5_unsettled_response_{ false };   ///< No extra-wide-lane decision on, and release of a hold on, a satellite whose third-signal bias is unsettled. Default off.
         bool   ar_ewl_decided_first_{ false };   ///< Decide the extra-wide lane first and hold it on its own (read with extra_signals). Default off (byte-identical).

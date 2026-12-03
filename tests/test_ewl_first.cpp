@@ -5,7 +5,8 @@
  *        call near its true integers is admitted and rounds to them; a float near a half cycle is
  *        refused by the odds; a first call (no run) waits; a moving float waits; a part common to
  *        every row (the pivot's own L5 offset) is refused; and the hold row pins n_lo - n_x to the
- *        held integer in the filter (KalmanFilter::josephPseudoUpdate on a four-state toy).
+ *        held integer in the filter (KalmanFilter::josephPseudoUpdate on a four-state toy); and held lanes
+ *        carry over to a new reference (rekeyExtraWideLanes).
  */
 
 #include <gtest/gtest.h>
@@ -15,6 +16,8 @@
 
 #include <Eigen/Dense>
 #include <cmath>
+#include <map>
+#include <string>
 #include <vector>
 
 using namespace GnssProcessor;
@@ -103,4 +106,32 @@ TEST(EwlFirst, TheHoldRowPinsTheExtraWideLaneToItsInteger) {
     EXPECT_NEAR(e_after, 12.0, 1e-3);
     const Eigen::RowVectorXd g = H / kLam2;   // the lane in cycles
     EXPECT_LT((g * Po * g.transpose())(0, 0), 1e-4);   // held: its variance collapses
+}
+
+TEST(EwlFirst, AChangeOfReferenceCarriesTheHeldLanes) {
+    // The held lanes of the truth bed's S10 user against G09 at 04:22:00 (_rap_tb6e_s10), and the rows of the new
+    // reference G07 the next epoch.  The lanes the run decided again there were G08 12, G16 48 and G30 73.
+    const std::vector<HeldLane> held{ { "G07", "G09", "L2W", "L5Q", -39 }, { "G08", "G09", "L2W", "L5Q", -27 },
+                                      { "G16", "G09", "L2W", "L5Q", 9 },   { "G30", "G09", "L2W", "L5Q", 34 } };
+    const std::vector<HeldLane> wanted{ { "G08", "G07", "L2W", "L5Q", 0 }, { "G16", "G07", "L2W", "L5Q", 0 },
+                                        { "G30", "G07", "L2W", "L5Q", 0 }, { "G09", "G07", "L2W", "L5Q", 0 },
+                                        { "G04", "G07", "L2W", "L5Q", 0 } };   // G04 held nothing: decided afresh
+    const auto out = rekeyExtraWideLanes(held, wanted);
+    ASSERT_EQ(out.size(), 4u);
+    std::map<std::string, long> got;
+    for (const auto& l : out) {
+        got[l.sat_i] = l.ewl;
+        EXPECT_EQ(l.sat_ref, "G07");
+        EXPECT_EQ(l.via_ref, "G09");
+    }
+    EXPECT_EQ(got.at("G08"), 12);
+    EXPECT_EQ(got.at("G16"), 48);
+    EXPECT_EQ(got.at("G30"), 73);
+    EXPECT_EQ(got.at("G09"), 39);   // the old reference's own lane: -E(G07, G09)
+    EXPECT_EQ(got.count("G04"), 0u);
+
+    // No change of reference, or no lane of the new reference: nothing to carry.
+    EXPECT_TRUE(rekeyExtraWideLanes(held, { { "G08", "G09", "L2W", "L5Q", 0 } }).empty());
+    EXPECT_TRUE(rekeyExtraWideLanes({ { "G08", "G09", "L2W", "L5Q", -27 } }, { { "G08", "G07", "L2W", "L5Q", 0 } })
+                    .empty());
 }

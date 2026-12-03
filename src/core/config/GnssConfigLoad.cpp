@@ -2265,6 +2265,11 @@ namespace GnssProcessor {
                       "fraction) and held on its own (ewl_decided_first)");
         ar_band5_unsettled_response_ = jval<bool>(json, "estimation.ambiguity_resolution.band5_unsettled_response",
                                                   "ar_band5_unsettled_response", false);
+        ar_ewl_rekey_on_reference_change_ = jval<bool>(json, "estimation.ambiguity_resolution.ewl_rekey_on_reference_change",
+                                                       "ar_ewl_rekey_on_reference_change", false);
+        if (ar_ewl_rekey_on_reference_change_)
+            log->info("AR extra-wide-lane re-key ON: held lanes carry over to a new AR reference satellite "
+                      "(E(i,n) = E(i,o) - E(n,o)) instead of being released as absent and decided again");
         ar_third_signal_restart_scope_ = jval<bool>(json, "estimation.ambiguity_resolution.third_signal_restart_scope",
                                                     "ar_third_signal_restart_scope", false);
         if (ar_third_signal_restart_scope_)
