@@ -12,11 +12,16 @@
   - the engine equals the offline reader on the correlation time (synthetic set) and on a mirrored pass (day 145,
     G15 against G24, 43 epochs) to 1e-12 m;
   - pass starts and ends are counted by cause.
-  Steps 2 to 4 (key, call site, run-end counter, arms) wait for the integration tip.
-- **dates:** 2026-12-02 (pre-registration; step 1).
-- **knobs / posture:** none yet; step 2 adds its own key, default off, ledger row UNVALIDATED.
-- **code:** branch `user/iono-sigma-2026-12-02`: `realtime/NetworkIonoRowError` (`IonoCorrelationTime`,
-  `IonoRowPasses`, `IonoRowErrorModel`, `ionoRowErrorTransition`), suite `NetworkIonoRowError`. Readers in
+  Step 2 (2026-12-03, section 4) is built on the merge round's tip: the key
+  `network.closed_loop.iono_file_error_state` (off), the model's one call site in `NetworkIonoConstraint`, a
+  `StateManager` family "iono row error" and the run-end expected counts; 44 of 44 named Debug cases pass. Steps 3 and
+  4 (the gps-user worker's engine and arms) follow.
+- **dates:** 2026-12-02 (pre-registration; step 1); 2026-12-03 (step 2).
+- **knobs / posture:** `network.closed_loop.iono_file_error_state` (default false, ledger row UNVALIDATED).
+- **code:** branch `user/iono-row-gm-2026-12-03` (from `int/2026-12-01` at 85488fe; step 1 first built on
+  `user/iono-sigma-2026-12-02`): `realtime/NetworkIonoRowError` (`IonoCorrelationTime`,
+  `IonoRowPasses`, `IonoRowErrorModel`, `ionoRowErrorTransition`), suites `NetworkIonoRowError` and `IonoRowErrorWiring`;
+  `StateManagerIonoRowError.cpp`. Readers in
   `D:\GnssProcessorSupport\gates\iono_sigma\` (`ios_forms.py`, `unit_case_gm.py`).
 - **run dirs:** none yet (step 4: the gps-user worker's WTZZ00DEU plane arms).
 - **source:** card [IOS](IOS-NETWORK-IONOSPHERE-SAME-EPOCH-SIGMA.md) sections 8 and 9; the managing session's
@@ -97,3 +102,61 @@ Suite `NetworkIonoRowError` (`tests/test_network_iono_row_error.cpp`). Expected 
 Debug build of `gnss_tests` in the worktree (run gate, 2 slots): 11 of 11 cases in `NetworkIonoRowError` and
 `NetworkIonoSameEpoch` pass (`gates/iono_sigma/build/unit3.txt`). No key, no call site, no Release build, no run;
 nothing merged or pushed.
+
+## 4. Step 2: the key, the call site and the run-end counter (2026-12-03)
+
+Branch `user/iono-row-gm-2026-12-03`, from the merge round's tip `int/2026-12-01` at 85488fe (named by the
+integration session, 12:55), with card IOS sections 8 and 9 and step 1 carried over.
+- **The key:** `network.closed_loop.iono_file_error_state` (default false). The loader refuses it without
+  `iono_file_combine` plane and `iono_file_sigma_form` epoch. Its ledger row is UNVALIDATED; the configuration dump is
+  regenerated.
+- **The model's one call site** is in `NetworkIonoConstraint.cpp` (`stepRowError_`, called from `decide` after the
+  rows are formed and before they are counted):
+  - every constellation of the epoch steps, with its sites' plane residuals (now returned by the plane fit) and the
+    satellites whose corrections enter its rows: each row satellite and the row reference, which is the highest
+    active satellite or the anchored pivot. The plane reference is excluded; its correction is zero by construction;
+  - a row the model does not apply is withheld: after its pass's first, before the run has a correlation time;
+  - the steps go to the engine in `IonoFileDecision::row_error`.
+- **The state:** a new `StateManager` family, "iono row error" (label `IOERR:`, keyed by the bare satellite). It has
+  no snapshot tag, no Q rule (the general predict leaves it unchanged) and is born by the caller. Its methods are in
+  `StateManagerIonoRowError.cpp`: birth (an existing state is removed, the new one starts at 0 and the given
+  variance, uncorrelated), one Gauss-Markov step (value, covariance row and column times phi, plus q on the
+  variance), and a prune of the satellites whose pass ended.
+- **The engine** (`RealTimeEngine::applyNetworkIonoFile_`), after the refloats and before the rows:
+  - it prunes the states of satellites without a step and births at each start (or for a state missing without a
+    start, at the running sigma's square);
+  - it propagates the continuing states;
+  - it reads the indices again, since births and prunes move them;
+  - the rows (`ionoFileRowSystem` with error columns) gain +1 on e_s and -1 on e_r, the residual subtracts them, and
+    the covariance is 1e-8 m^2 times the identity, the offline filter's floor.
+  - In the measure-only form the model steps and writes its trace columns, and no state is made.
+- **The run-end counter** (card IOS section 8.4, item 1). In the same-epoch form the line "applied beyond 2 / 3 sigma"
+  is followed by the count expected under each row's own t(nu). Under the key, the model's line follows: passes
+  started and ended by cause, rows applied and withheld, epochs with and without a correlation time, and the last
+  correlation time.
+- **The trace.** Under the key, `logs/iono_file_trace.csv` gains `tau_s,err_step,err_k,err_start,err_phi,err_q_m2,
+  err_sbar_m,err_apply` for the engine-equals-offline check of step 4. The start code is 0 none, 1 first, 2 return,
+  3 reference change.
+- **Off.** Every path is gated on the key, so the products and the trace are unchanged. Two log texts change:
+  - the run-start table "state families as armed" gains the family's line on every run;
+  - in the same-epoch form, the run-end line gains its expected counts (log text only).
+- **Known limits:**
+  - before the first correlation time of a run, the run-end count "applied beyond" still counts a withheld row as
+    applied;
+  - a layout that holds the family cannot write a real-time state snapshot (the writer warns once and skips, as for
+    any unserialized family).
+
+Unit cases, Debug build of the named tests in the worktree (`wt_build.ps1 -TestFiles`, run gate 2 slots): 44 of 44
+in 9 suites pass (`gates/iono_sigma/build_iog/unit1.txt`). The new suite `IonoRowErrorWiring`
+(`tests/test_iono_row_error_wiring.cpp`) covers:
+- the family's row;
+- `StateManager` birth, step, re-birth and prune;
+- the row system with error columns against the system without;
+- the plane residuals: one per site, summing to zero, their sum of squares over nu the spread squared;
+- the owner: the plane reference without a step, the first rows applied, the next epoch's rows withheld before a
+  correlation time, and the run-end line;
+- off: no step.
+
+The suites run beside it: `NetworkIonoRowError`, `NetworkIonoSameEpoch`, `IonoPivotAnchor`, `StateFamilyTest`,
+`StateManagerFamiliesTest`, `ConfigMemberDump`, `UserPhaseColour`, `UserPhaseColourNetwork`. No Release engine was
+built and no run was made; nothing was merged or pushed.

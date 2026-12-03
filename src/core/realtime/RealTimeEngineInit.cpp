@@ -315,6 +315,7 @@ void RealTimeEngine::initNetworkIonoFile_() {
     settings.return_ep      = cl.iono_file_return_ep;
     settings.min_elev_deg   = cl.iono_file_min_elev_deg;
     settings.pivot_anchor   = cl.iono_file_pivot_anchor;
+    settings.error_state    = cl.iono_file_error_state;
     for (const auto& [sys, table] : cl.iono_file_sigma_m_by_system)
         settings.sigma_by_system[sys[0]] = table;   // one-letter keys (the loader refused any other)
     iono_file_constraint_.setSettings(settings);
@@ -340,6 +341,13 @@ void RealTimeEngine::initNetworkIonoFile_() {
               "{} epochs, {}; receivers from the user: {}",
               cl.iono_file_measure_only ? " (MEASURE ONLY: nothing applied)" : "", cl.iono_file_combine,
               settings.min_elev_deg, settings.test_k, settings.return_ep, sigma_text, offsets);
+    if (settings.error_state)
+        log->info("Network iono file error state armed: each plane correction's error at the user is a first-order "
+                  "Gauss-Markov state per pass (born at the row's variance at a first row, a return or a change of "
+                  "the plane reference; phi = exp(-dt / tau), q = sbar^2 (1 - phi^2), sbar the pass's running RMS "
+                  "sigma); tau from the sites' plane residuals over the preceding {:g} min at a lag of {:g} min, {} "
+                  "pairs or more; rows after a pass's first withheld until the run has a tau; row covariance {:g} m^2",
+                  kIonoTauWindowSeconds / 60.0, kIonoTauLagSeconds / 60.0, kIonoTauMinPairs, kIonoRowErrorFloorM2);
     // The per-satellite trace, in the run's logs folder (the process's ./logs, as every trace of the run).
     std::filesystem::create_directories("logs");
     iono_file_trace_.open(std::filesystem::path("logs") / "iono_file_trace.csv");
@@ -347,7 +355,10 @@ void RealTimeEngine::initNetworkIonoFile_() {
         iono_file_trace_ << "week,tow,sat,elev_user_deg,elev_net_deg,valid,cause,corr_m,x_m,var_m2,sigma_m,"
                             "innov_m,bound_m,tested,active,reference,applied"
                          << (settings.sigma_form == IonoFileSigmaForm::Epoch
-                                 ? ",scale_m,nu,t_crit,spread_m,leverage_u,n_sites,inside,plane_ref\n" : "\n");
+                                 ? ",scale_m,nu,t_crit,spread_m,leverage_u,n_sites,inside,plane_ref" : "")
+                         << (settings.error_state ? ",tau_s,err_step,err_k,err_start,err_phi,err_q_m2,err_sbar_m,err_apply"
+                                                  : "")
+                         << '\n';
     else
         log->warn("Network iono file: cannot open logs/iono_file_trace.csv; the run continues without it");
 }

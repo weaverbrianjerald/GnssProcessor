@@ -145,6 +145,7 @@ namespace GnssProcessor {
             clc.iono_file_measure_only = cl.value("iono_file_measure_only", false);
             clc.iono_file_sigma_form   = cl.value("iono_file_sigma_form", std::string("table"));
             clc.iono_file_pivot_anchor = cl.value("iono_file_pivot_anchor", false);
+            clc.iono_file_error_state  = cl.value("iono_file_error_state", false);
             if (cl.contains("iono_file_stations") && cl["iono_file_stations"].is_array())
                 for (const auto& s : cl["iono_file_stations"])
                     if (s.is_string()) clc.iono_file_stations.push_back(s.get<std::string>());
@@ -181,6 +182,8 @@ namespace GnssProcessor {
                 refuse("iono_file_sigma_form must be \"table\" or \"epoch\", got \"" + clc.iono_file_sigma_form + "\"");
             if (clc.iono_file_sigma_form == "epoch" && clc.iono_file_combine == "single")
                 refuse("iono_file_sigma_form \"epoch\" has no measured form for iono_file_combine \"single\"");
+            if (clc.iono_file_error_state && (clc.iono_file_combine != "plane" || clc.iono_file_sigma_form != "epoch"))
+                refuse("iono_file_error_state needs iono_file_combine \"plane\" and iono_file_sigma_form \"epoch\"");
             const auto& e = clc.iono_file_sigma_elev_deg;
             const auto& s = clc.iono_file_sigma_m;
             if (clc.iono_file_sigma_form == "table") {   // the same-epoch form does not read the tables

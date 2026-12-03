@@ -47,6 +47,7 @@
 #include <vector>
 
 #include "realtime/NetworkIonoFile.hpp"
+#include "realtime/NetworkIonoRowError.hpp"
 
 namespace GnssProcessor {
 
@@ -96,10 +97,13 @@ bool ionoInsideHull(const std::array<double, 2>& p, const std::vector<std::array
  * @param gps_seconds  Continuous GPS seconds of the epoch (the pair's pool).
  * @param pools  The run state (updated by the pair form).
  * @param[out] out  The corrections, filled at @p idx.
+ * @param[out] residuals  When not null, the plane form appends each valid correction's site residuals
+ *        (y_site - the plane at the site, one per site, against the plane reference); the pair form appends none.
  */
 void ionoSameEpochCorrections(const IonoFileSettings& settings, const NetworkIonoEpoch& links,
                               const std::vector<std::size_t>& idx, const std::vector<IonoFileUserSat>& sats,
                               const std::map<std::string, std::array<double, 2>>& offsets, double gps_seconds,
-                              IonoSameEpochPools& pools, std::vector<IonoFileCorrection>& out);
+                              IonoSameEpochPools& pools, std::vector<IonoFileCorrection>& out,
+                              std::vector<IonoSiteResidual>* residuals = nullptr);
 
 }  // namespace GnssProcessor

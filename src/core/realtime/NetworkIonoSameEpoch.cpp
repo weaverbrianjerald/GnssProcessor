@@ -61,7 +61,7 @@ void fillScale(IonoFileCorrection& c, double spread, double factor, double q75, 
 /// The plane form of one constellation: the per-satellite prediction interval.
 void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, const std::vector<std::size_t>& idx,
                     const std::vector<IonoFileUserSat>& sats, const IonoFileOffsets& offsets,
-                    std::vector<IonoFileCorrection>& out) {
+                    std::vector<IonoFileCorrection>& out, std::vector<IonoSiteResidual>* residuals) {
     // The receivers with a position, and the site of each: the first listed receiver within the site radius.
     std::vector<std::string> rx;
     for (const auto& s : st.stations)
@@ -120,8 +120,10 @@ void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, c
         Eigen::MatrixXd A(n, 3);
         Eigen::VectorXd y(n);
         std::vector<std::array<double, 2>> pts;
+        std::vector<std::string> site_names;
         Eigen::Index k = 0;
         for (const auto& [site, vals] : sites) {
+            site_names.push_back(site);
             const auto& en = offsets.at(site);
             A(k, 0) = 1.0;
             A(k, 1) = en[0];
@@ -154,6 +156,11 @@ void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, c
         }
         c.valid = true;
         any = true;
+        if (residuals) {
+            const Eigen::VectorXd r = y - A * beta;
+            for (Eigen::Index j = 0; j < n; ++j)
+                residuals->push_back({ site_names[static_cast<std::size_t>(j)], sats[i].sat, sats[ref].sat, r(j) });
+        }
     }
     IonoFileCorrection& cr = out[ref];
     if (any) {
@@ -268,12 +275,12 @@ bool ionoInsideHull(const std::array<double, 2>& p, const std::vector<std::array
 void ionoSameEpochCorrections(const IonoFileSettings& settings, const NetworkIonoEpoch& links,
                               const std::vector<std::size_t>& idx, const std::vector<IonoFileUserSat>& sats,
                               const IonoFileOffsets& offsets, double gps_seconds, IonoSameEpochPools& pools,
-                              std::vector<IonoFileCorrection>& out) {
+                              std::vector<IonoFileCorrection>& out, std::vector<IonoSiteResidual>* residuals) {
     if (idx.empty()) return;
     const char cons = sats[idx.front()].sat[0];
     switch (settings.combine) {
     case IonoFileCombine::Plane:
-        planeSameEpoch(settings, links, idx, sats, offsets, out);
+        planeSameEpoch(settings, links, idx, sats, offsets, out, residuals);
         break;
     case IonoFileCombine::Pair:
         pairSameEpoch(settings, links, idx, sats, gps_seconds, pools.pair[cons], out);
