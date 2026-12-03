@@ -17,7 +17,8 @@ repository root.
 | `data\static\nc\EOT20_load.nc` (273 MiB) | `data\static\` | Ocean tide loading, read when `model_corrections.enable_ocean_tide_loading` is true. Left out with `-NoEot20`, which also switches that key off in the shipped config. |
 | `data\static\gpt3\gpt3_5.grd` | `data\static\` | Troposphere grid, used when `receiver.troposphere_apriori_source` is `gpt3`. |
 | `data\<YYYY-DOY>\` (optional) | `-SampleDate`, `-SampleStation` | One day's products (with SP3 and CLK of the neighbour days) and one station, for a first run before the contributor's own products are in place. |
-| `config\ppp_own_rinex.json` | `config\ppp_internal.json`, two lines changed | `files.internal_data_root` is the **absolute** path of the bundle's `data\`, and `files.observation_path` points at the sample (or is empty). |
+| `config\ppp_start_dual.json` | `config\ppp_start_dual.json`, the same two lines changed | The first config to run: GPS + Galileo, dual frequency, only signals the CODE bias file covers ([own_rinex.md](own_rinex.md), step 5). |
+| `config\ppp_own_rinex.json` | `config\ppp_internal.json`, two lines changed | `files.internal_data_root` is the **absolute** path of the bundle's `data\`, and `files.observation_path` points at the sample (or is empty). Four systems, every band. |
 | `pyviz\` | the repository | The plotting package; needs Python 3.13 with `pyviz\requirements.txt`. |
 | `tools\rinex_multipath.py`, `compare_ppp_runs.py`, `fetch_products.py`, `rinex_trim.py` | `scripts\` of the repository | Code multipath per signal from a RINEX file and two runs side by side ([analysis_tools.md](analysis_tools.md)); the products of a day without an account, and a RINEX time window and header edits ([file_tools.md](file_tools.md)). The last two need no Python package. |
 | `check_cpu.ps1` | written by the script | Prints whether the CPU has AVX2. |
@@ -66,15 +67,16 @@ the exe and DLLs 33).
    pwsh -File check_cpu.ps1
    ```
    `AVX2 supported: False` with an AVX2 bundle means an SSE2 bundle is needed.
-2. **Set the data root.** In `config\ppp_own_rinex.json`, `files.internal_data_root` is set to
+2. **Set the data root.** In both files of `config\`, `files.internal_data_root` is set to
    the absolute path of the folder's `data\` (forward slashes), when the folder no longer sits
    where it was assembled.
 3. **Run from the bundle folder**, which is where `logs\` is written and against which a
-   relative `observation_path` is read:
+   relative `observation_path` is read; `ppp_start_dual.json` first:
    ```powershell
    cd <bundle folder>
-   bin\gnss_processor.exe config\ppp_own_rinex.json
+   bin\gnss_processor.exe config\ppp_start_dual.json
    ```
+   `config\ppp_own_rinex.json` runs the same way (four systems, every band).
 4. **Plot** (optional; Python 3.13):
    ```powershell
    python -m venv venv
@@ -84,8 +86,13 @@ the exe and DLLs 33).
    ```
 
 The contributor's own files and products are placed and configured as on
-[own_rinex.md](own_rinex.md), with the bundle's `data\` as the data root. The shipped config
-is the starting config, so `position_q` is `1e2` (kinematic) until it is edited.
+[own_rinex.md](own_rinex.md), with the bundle's `data\` as the data root. Both shipped configs
+are kinematic (`position_q` `1e2`) until that key is edited.
+
+**Not tested: a machine without Visual Studio.** Every trial ran on the build machine with
+`PATH` reduced; the DLLs of Visual Studio stay installed there, so a DLL missing from `bin\`
+would not show. A first run on a machine without Visual Studio is the remaining check: a
+missing DLL stops the exe at start with a Windows dialog naming it.
 
 **Trial, 2026-11-30.** The bundle above was copied to a new folder, step 2 was done with one
 text replacement, and the run was started with `PATH` reduced to `C:\Windows\System32;C:\Windows`
