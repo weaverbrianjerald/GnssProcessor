@@ -47,21 +47,6 @@ set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /O2 /Zi")
 set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} /DEBUG")
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} /DEBUG")
 
-# Debug-information format of the compile (GNSS_DEBUG_INFO).  Zi: the objects of a
-# target write one PDB through the PDB server (mspdbsrv), which each compile of the
-# target waits on.  Z7: the information stays in each object and the linker gathers
-# it into the executable's PDB.
-set(GNSS_DEBUG_INFO "Zi" CACHE STRING "Debug-information format of the compile: Zi (one PDB per target) or Z7 (in each object)")
-set_property(CACHE GNSS_DEBUG_INFO PROPERTY STRINGS Zi Z7)
-if(GNSS_DEBUG_INFO STREQUAL "Z7")
-    foreach(flags CMAKE_CXX_FLAGS_DEBUG CMAKE_CXX_FLAGS_RELEASE CMAKE_CXX_FLAGS_RELWITHDEBINFO
-                  CMAKE_C_FLAGS_DEBUG CMAKE_C_FLAGS_RELWITHDEBINFO)
-        string(REPLACE "/Zi" "/Z7" ${flags} "${${flags}}")
-    endforeach()
-elseif(NOT GNSS_DEBUG_INFO STREQUAL "Zi")
-    message(FATAL_ERROR "GNSS_DEBUG_INFO must be Zi or Z7, got '${GNSS_DEBUG_INFO}'")
-endif()
-
 # Instruction set.  AVX2 is the default build since 2026-11-07 (card AV2): the
 # network loop is about 16 to 21 % shorter, and outputs move by the size of a
 # neutral perturbation of the network (card NSP), so a baseline is valid only for
