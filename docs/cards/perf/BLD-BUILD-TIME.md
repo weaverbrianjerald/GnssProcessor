@@ -6,13 +6,13 @@
 - **topic:** perf
 - **status:** open
 - **summary:** Pre-registered 2026-12-02 on the author's words of that day ("I don't mind taking some time to optimize our processing and analysis when possible."), relayed by the managing session with its reading of the run gate: on 2026-12-02 up to 16:30, 66 builds held 42 of the 74 slot-hours used and 631 data runs held 26; a median build takes 17 to 23 min of wall time against 52 s for a median run. Step 0 measures where a compile spends its time and how far the configuration and network driver headers fan out; step 1 builds a precompiled header of third-party and standard headers behind a CMake option; step 2 measures the debug-information format, the link and a test target of named files; steps 3 and 4 are proposals.
-- **dates:** 2026-12-02 (pre-registered; step 0; step 1, the precompiled header on by default)
-- **knobs / posture:** no configuration key, no generated golden file and no output changes. CMake options: `GNSS_PCH` (on by default since `b72a1cb`), and for step 2 `GNSS_DEBUG_INFO` (Zi), `GNSS_FASTLINK` (off) and `GNSS_TEST_FILES` (empty).
-- **code:** branch `build/compile-time-2026-12-02` from `int/2026-12-01` at `abd4b5a`, worktree `D:/GnssProcessorSupport/worktrees/bld`.
+- **dates:** 2026-12-02 (pre-registered; step 0; step 1, the precompiled header on by default; step 2 and the unity trial, unity batches on by default; step 3 prepared; step 4)
+- **knobs / posture:** no configuration key, no generated golden file and no output changes. CMake options: `GNSS_PCH` (on by default since `b72a1cb`), `GNSS_UNITY` with `GNSS_UNITY_BATCH_SIZE` 16 (on by default since `2b89231`), `GNSS_TEST_FILES` (empty: no target); `GNSS_DEBUG_INFO` and `GNSS_FASTLINK` were measured and removed.
+- **code:** branch `build/compile-time-2026-12-02` from `int/2026-12-01` at `abd4b5a`, worktree `D:/GnssProcessorSupport/worktrees/bld`; the unity trial on `build/unity-2026-12-02` (worktree `bld_unity`, cherry-picked); proposal 1 of step 3 applied for review on `build/netcfg-split-2026-12-02` (worktree `bld_netcfg`).
 - **run dirs:** scripts, logs and readings in `D:/GnssProcessorSupport/gates/bld_2026-12-02/`.
 - **source:** the managing session's order of 2026-12-02 16:36; its tools `D:/GnssProcessorSupport/gates/manager_tools/{gate_kinds,ninja_sessions,gate_day}.py`; the Ninja log of worktree `gl5u`; card [EPC](EPC-ENGINE-EPOCH-COST.md) (the engine's run time).
 
-**Outcome.** Step 0: an object's time is in the compiler's front end (75 to 95 %), most of it Eigen template instantiation driven by the project's own headers; third-party header text is about 1.3 to 1.5 s an object; the configuration headers reach 280 to 282 of 365 engine objects and 365 to 379 of 474 test objects. Step 1: a precompiled header of third-party and standard headers (`GNSS_PCH`) shortens a full Release build by 10 % (464.8 to 418.1 s), a full Debug build with the tests by 20 % (650.4 to 517.4 s) and a configuration-header rebuild by 12 and 17 %; products, ring-fix file and traces byte-identical on the simulator and day 146; suite 0 failed. On by default.
+**Outcome.** An object's time is in the compiler's front end, mostly Eigen template work driven by the project's own headers. A precompiled header of third-party headers (`GNSS_PCH`) cuts a full or configuration-header build by 10 to 20 %; unity batches of `gnss_core` (`GNSS_UNITY`, 26 sources left out) cut the Release builds by a further 42 to 44 % (configuration-header rebuild 384.8 to 216.8 s) and Debug by 28 to 32 %, at about 25 s more for a one-source rebuild. Outputs byte-identical, suite 0 failed: both on by default. `/Z7` and fast link do not gain. The network section's own header is prepared as a script (36 % fewer objects per network key).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -110,3 +110,92 @@ The first attempt of these pairs failed to start (exit code 0xC0000135: the copi
 **(c) The Debug suite and the simulator self-test**, built with the header (`suite_ticket.py`, tree `build/x64-Debug-pch`, three shards): 5,417 cases in 750 suites, 5,323 passed, 94 skipped, 0 failed (934 s); `gnss_simulator_selftest` 99 of 99.
 
 **Decision.** Every bar met: the option is on by default from commit `b72a1cb` (a tree configured before keeps its cached value; `-DGNSS_PCH=OFF` builds without it). A source that leaves out an include its own code needs now compiles in the default build and fails only with the option off: an occasional build with the option off (the integration session's suite build, for example) keeps the sources complete.
+
+## 2026-12-02: step 2, the build changes measured alone (base: `GNSS_PCH` on)
+
+Commits `b98fa26` (`GNSS_DEBUG_INFO`), `0e104eb` (`GNSS_FASTLINK`), `b64d23c` (`GNSS_TEST_FILES`), each inert at its default; `step2_ticket.py`, one ticket holding all six slots.
+
+**A. `/Z7` in place of `/Zi`: not viable as the library stands.** The Release tree with `GNSS_DEBUG_INFO=Z7` compiled every object (compile time 8,253 s against 8,215 s for `/Zi` in the same ticket: no gain) and then failed at the archive: `gnss_core.lib : fatal error LNK1248: image size (100AB1760) exceeds maximum allowable size (FFFFFFFF)`. With the debug information inside each object, the static library would be 4.3 GB, over the 4 GB limit of the library format. The Debug tree was not tried: its objects are larger than the Release ones (33.3 against 26.8 MB for `Estimator.cpp` with `/Zi`), so it would cross the same limit. `/Z7` would need `gnss_core` split into several libraries; it matters again for a compiler cache (step 4), which requires `/Z7`. The ticket stopped there; parts B and C ran in a ticket of their own.
+
+Two disturbances in that ticket, recorded: from about 19:05 to 19:08 a worktree checkout (4,464 files written to D:) and two source scans ran beside the base full build (455.6 s, against 418.1 s for the same build in step 1); from 19:11 to 19:13 a source scan ran beside the `/Z7` build.
+
+**B. The link.** `GNSS_FASTLINK=ON` put `/DEBUG:FASTLINK` on the Release link after `/DEBUG` (read from the link command); after a one-source rebuild the link of `gnss_processor.exe` took 22.5 s with it and 22.6 s without. No gain, and a fast-link PDB needs the build tree's objects in place, which a copied run engine does not have: removed (`09637fd`, with `GNSS_DEBUG_INFO` in `e8e9a6d`). The Debug link is already incremental (CMake's default `/INCREMENTAL`): 6.8 s after a one-source rebuild against 23.9 s with `/INCREMENTAL:NO`; nothing to change.
+
+**C. A test target of named files.** `GNSS_TEST_FILES` names test sources; `gnss_tests_named` builds them with `gnss_core` and its own precompiled header. With two files (`test_math_core.cpp`, `tests/network/test_network_arc_graph_oracles.cpp`), after touching `network/state/RunContext.hpp`: `gnss_tests` 360.8 s (243 objects, link 23.3 s), `gnss_tests_named` 229.4 s (150 objects, link 14.6 s), 36 % shorter; its first build on a built core 43.4 s. Kept (`b64d23c`), off unless a list is given: `-DGNSS_TEST_FILES="tests/a.cpp;tests/b.cpp"` once, then `ninja gnss_tests_named`.
+
+### The unity trial (`GNSS_UNITY`, the managing session's order of 19:05)
+
+Commits `86c655d` and `060ca8e`: `GNSS_UNITY` (off by default) sets `UNITY_BUILD` on `gnss_core` with `GNSS_UNITY_BATCH_SIZE` (16) and `/bigobj`; sources left out with `SKIP_UNITY_BUILD_INCLUSION`, 26 in all:
+
+- 5 that include `windows.h` (directly, or through `curl/curl.h` or `winsock2.h`), whose macros would reach the sources after them: `app/ApplicationRealtime.cpp`, `realtime/TcpClient.cpp`, `common/CurlGlobalGuard.cpp`, `products/DataDownloader.cpp`, `realtime/NtripClient.cpp`;
+- 2 that the executables compile again (`math/Coordinates.cpp`, `math/Interpolate.cpp`): inside a batch object the library's copy came in with the batch and was defined twice at the link (LNK2005); as objects of their own the linker leaves them out, as before;
+- 19 whose internal names (unnamed namespace, `static`, namespace-scope constants, aliases) another source of the same batch also declares, found by a scan of the sources before the first compile (`unity_scan.py`): for example `medianOf` (three pairs), `stationName`, `maxOf`, `splitCsv`, `jsonEscape`, `kTecuToElectrons`, `kPi`, the alias `R`.
+- CMake leaves out on its own the 2 sources with a `COMPILE_FLAGS` property (`KalmanFilter.cpp`, `ApplicationNetworkAssembly.cpp`).
+
+The first compile with those exclusions had no error; the link needed the 2 above. 21 batches. Time spent on exclusions: under 30 minutes of the two-hour cap.
+
+**Release** (`unity_ticket.py`, one ticket holding all six slots; base: step 1 with the precompiled header):
+
+| `gnss_processor`, Release | Precompiled header (step 1) | Header and unity | Change |
+| --- | --- | --- | --- |
+| full build | 418.1 s (compile 7,731 s) | 242.7 s (compile 3,336 s) | -42 % |
+| after touching `config/GnssConfig.hpp` | 384.8 s | 216.8 s | -44 % (the bar: at most 269.4 s) |
+| after touching one source | 59.5 s | 76.3 s | the source's batch (28.5 s) and the link |
+| peak memory | | compilers 17.8 GB (22 at once), machine 49.4 of 137 GB | |
+
+The slowest batch (160 to 190 s) bounds the wall time: parallelism 14 in place of 19. A smaller batch would spread it; not measured.
+
+**Debug**, `gnss_tests` (unity on `gnss_core` only; the 474 test files compile one by one as before):
+
+| `gnss_tests`, Debug | Precompiled header (step 1) | Header and unity | Change |
+| --- | --- | --- | --- |
+| full build | 517.4 s (compile 10,149 s) | 350.3 s (compile 6,601 s) | -32 % |
+| after touching `config/GnssConfig.hpp` | 481.7 s | 348.0 s | -28 % |
+| after touching one source | 28.4 s | 41.6 s | the batch (23.8 s) |
+| peak memory | | compilers 21.2 GB, machine 53.1 GB | |
+
+**Identity** (`identity_vs_on.py`): the unity engine (`gnss_processor_bld_unity.exe`, sha256[:16] `c31d20a2a8b3714a`, same sources as step 1's engine with the header) against step 1's runs: simulator 2 h and day 146 2 h products (`03dfb2ca7f689dab`, `0d94b67d1a70e6c9`), ring-fix files and all 68 and 70 trace files byte-identical; the user start's 31 files identical. The compiler's freedom to inline across the sources of a batch moved no output.
+
+**The suite**, built with the header and unity (`suite_ticket.py`, tree `build/x64-Debug-unity`, three shards): 5,417 cases, 5,323 passed, 94 skipped, 0 failed; `gnss_simulator_selftest` 99 of 99.
+
+**Decision.** Every bar met and the outputs byte-identical: `GNSS_UNITY` is on by default from `2b89231` (a separate commit, so it can be taken without it). Costs: a one-source rebuild compiles its batch (about 25 s in place of 8 s); a new source whose internal name collides with another of its batch fails to compile (a redefinition error) and is renamed or added to `GNSS_UNITY_EXCLUDE`; as with the header, a source that leaves out an include it needs may compile only inside its batch, so the occasional build with the options off also covers `-DGNSS_UNITY=OFF`.
+
+## 2026-12-02: steps 3 and 4
+
+### Step 3: narrowing the configuration header's fan-out (proposal; no source changed)
+
+Counts from `fanout.py`, `fanout_step3.py` and `step3/split_count.py` (`gates/bld_2026-12-02/`), over the source lists of `abd4b5a`:
+
+- 49 headers include `config/GnssConfig.hpp`. In 44 of them no inline code calls a member of the configuration and no member holds it by value, so a declaration (`class GnssConfig;`) would do; five need the complete class: `app/Application.hpp`, `network/driver/SetupResult.hpp`, `realtime/RealTimeEngine.hpp`, `rinex/MultiRinexSync.hpp`, `sim/EphemerisProvider.hpp`. With the 44 declared, and each source file that names the configuration including it itself, `GnssConfig.hpp` would still reach 252 of 362 core objects (279 today) and 322 of 474 test objects (365): most sources read the configuration themselves, and `SetupResult.hpp` carries it into the network driver's objects. Declarations alone are a small gain.
+- A new network key lands in a section struct of `config/GnssConfigTypes.hpp` and usually in `NetworkKnobs` (`network/state/RunContext.hpp`). Of the 281 core objects that reach `GnssConfigTypes.hpp`, 175 also reach a network header and 106 do not; of 379 test objects, 231 and 148.
+
+Proposals, in order of gain for the common edit (a new network key):
+
+1. **The network section in its own header.** The `network.*` structs move from `GnssConfigTypes.hpp` to a header of their own (for example `config/NetworkConfigTypes.hpp`) that `GnssConfig.hpp` does not include (the configuration holds the section behind a declared type, read through one accessor); the loader, the knob snapshot and the network code include it. A new network key then recompiles at most the 175 core and 231 test objects that reach a network header, and spares 106 core and 148 test objects (38 % of each).
+2. **`NetworkKnobs` in its own header** (the `network/driver/Knobs.hpp` named in the layout of `CLAUDE.md`), included by the seams that read knobs and not through `RunContext.hpp` (149 core and 94 test objects today). The count of knob readers decides the gain (below).
+3. **Heavy inline Eigen functions out of widely included headers** (`congruenceStatistic`, `ZComponent::update`, `whitenLocalBlock` and the like) into source files: 0.2 to 0.5 s of front end each, saved in every object that includes them today, and in Release their code generation too. This changes where the compiler can inline, so it needs the same-build identity pairs of step 1 (b). Not pursued: the unity batches compile such a function once a batch instead of once a source (the managing session's word, 19:05).
+
+**Proposal 1 prepared (the managing session's word of 19:05: prepare, do not land).** `scripts/netcfg_split.py` (this branch) applies it to a worktree and refuses, saying why, when the layout it expects has changed; it re-applies on the merged tip at the merge round. What it does:
+
+1. The top-level declarations of `config/GnssConfigTypes.hpp` from `ClosedLoopConfig` through `NetworkConfig` move verbatim, comments included, to a new header `config/NetworkConfigTypes.hpp`, which includes `GnssConfigTypes.hpp`; a type that `GnssConfig` itself names (six enums its own members hold, with initializers and inline uses) stays. On `f258cda`: 23 declarations, 4,064 lines; kept `NetworkAprioriSource`, `NetworkBrdcSelect`, `NetworkClockAnchorStat`, `NetworkIfPhaseTdPairs`, `NetworkMwDetectPairs`, `NetworkRxGfDatum`.
+2. `GnssConfig` holds the section in a `NetworkConfigHolder` (declared in `GnssConfig.hpp`: a deep-copying holder of `std::unique_ptr<NetworkConfig>`; moves copy), so `GnssConfig.hpp` needs only `struct NetworkConfig;`. `getNetworkConfig()` keeps its signature. The 24 inline accessors that read the section keep their declarations and Doxygen in the header; their bodies move to `src/core/config/NetworkConfigTypes.cpp` with the holder's members.
+3. The loader reads `network_config_->` in place of `network_config_.`, and `(*network_config_)` where it uses the whole section (857 places in `GnssConfigLoadNetwork.cpp` and `GnssConfigNetworkPosture.cpp`).
+4. The 230 files that read the section (`getNetworkConfig()`, a moved type, or the holder) include `config/NetworkConfigTypes.hpp` beside their configuration include; the generated fragment `tests/support/ConfigDumpGenerated.inc` takes it through `ConfigDump.hpp`.
+5. `CMakeLists.txt` lists the new source; `tests/support/gen_config_dump.py` and `scripts/loader_keys.py` read the new header too.
+
+Applied on branch `build/netcfg-split-2026-12-02` (worktree `bld_netcfg`; `netcfg_ticket.py`): Release `gnss_processor` and Debug `gnss_tests` build without an error; the configuration dump generator writes the same fragment (content identical, line ends apart); the 596 Debug cases whose names hold Config, Dump, Loader or Knob: 570 passed, 26 skipped, 0 failed; the engine against step 1's engine with the precompiled header, same sources before the split: simulator 2 h and day 146 2 h products, ring-fix file and every trace byte-identical, the user start's 31 files identical.
+
+Fan-out with the split applied (`fanout.py` on `bld_netcfg`): `config/NetworkConfigTypes.hpp` reaches 181 of 366 engine objects and 241 of 474 test objects. A new network key, which lands in that header, recompiles 181 and 241 objects instead of 282 and 379 today (36 % fewer of each); `GnssConfigTypes.hpp` falls from 523 to 172 KB.
+
+**Proposal 2, the count.** `NetworkKnobs` is defined in `network/state/RunContext.hpp` (lines 172 to 1242, 1,071 of its 3,069 lines) and held there by value (`ctx.knobs`, 1,453 uses). It is read by 118 core sources (117 network sources and the network loader), 61 test files and named by 6 headers (5 of them declare it). Its own header, with `RunContext` holding a reference or a holder, would limit a knob change to those 118 and 61 files, against the 149 core and 94 test objects that reach `RunContext.hpp` today.
+
+### Step 4: a compiler cache shared by the worktrees (option for the author; nothing installed, nothing downloaded)
+
+A cache keyed on the compile's inputs would let a worktree built from the same sources as another (an integration build, then a card worktree cut from it) take every unchanged object from the cache. What it would need:
+
+- **The tool**: ccache (MSVC support since 4.6) or sccache; neither is on the machine, and installing one is a download.
+- **`/Z7` objects**: both tools refuse `/Zi` compiles (the shared PDB is written outside the object). Step 2 A found that `/Z7` does not fit `gnss_core` as one static library (4.3 GB, over the 4 GB limit of the format): a cache needs the library split first.
+- **Command lines free of the worktree's path**: `GNSS_PROJECT_ROOT` is a public compile definition of `gnss_core` holding the worktree's path, so every object's command line differs between worktrees and no object would be shared. It is read by three source files and 30 test files; it would move into one source file. The include paths are rewritten by the tool's base directory setting (`D:/GnssProcessorSupport/worktrees`).
+- **The precompiled header**: support for MSVC's `/Yu` in these tools is limited; to be checked in the tool's documentation before an install, and with `GNSS_PCH` on the cache may need the header off or its own handling.
+- **With unity batches**: a batch's key changes when any of its 16 sources changes, so the cache would hit less often per edit; it still serves a worktree that builds sources another worktree already built.
+- **Space and place**: a Release tree's objects take several GB with debug information; on D: (USB, absent when disconnected) or on C: within the 100 GB free policy.
