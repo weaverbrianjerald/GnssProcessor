@@ -1154,6 +1154,22 @@ if(GNSS_PCH)
     target_precompile_headers(gnss_tests PRIVATE ${GNSS_PCH_HEADERS} "<gtest/gtest.h>")
 endif()
 
+# gnss_tests_named: the test files named in GNSS_TEST_FILES only (a semicolon list of
+# paths under tests/), so a Debug check of a few cases compiles those files and
+# gnss_core, not every test file.  Empty (the default): no such target.
+set(GNSS_TEST_FILES "" CACHE STRING "Test sources of gnss_tests_named (semicolon list, relative to the source root)")
+if(GNSS_TEST_FILES)
+    add_executable(gnss_tests_named ${GNSS_TEST_FILES}
+        "src/core/math/Coordinates.cpp" "src/core/math/Interpolate.cpp")
+    target_link_libraries(gnss_tests_named PRIVATE GTest::GTest GTest::Main gnss_core)
+    target_compile_definitions(gnss_tests_named PRIVATE GNSS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
+    target_link_options(gnss_tests_named PRIVATE /MANIFEST:NO)
+    if(GNSS_PCH)
+        # its own header: reusing gnss_tests' would make every test file build first
+        target_precompile_headers(gnss_tests_named PRIVATE ${GNSS_PCH_HEADERS} "<gtest/gtest.h>")
+    endif()
+endif()
+
 # Python bindings module (only bindings source; link core)
 add_library(gnss_processor_module MODULE
     src/bindings/gnss_module.cpp
