@@ -1102,6 +1102,7 @@ add_executable(gnss_tests
     tests/network/test_network_postfit_slip.cpp
     tests/network/test_ring_fix_postfit_monitor.cpp
     tests/network/test_cross_section_test.cpp
+    tests/network/test_cross_section_small.cpp
     tests/network/test_ring_fix_settle.cpp
     tests/network/test_network_postfit_code.cpp
     tests/network/test_network_ar_suspect.cpp

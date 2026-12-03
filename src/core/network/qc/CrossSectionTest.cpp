@@ -100,4 +100,52 @@ CrossSectionTail crossSectionTailPooled(CrossSectionPool& pool, const std::vecto
     return crossSectionTail(all, p2_fit, alpha);
 }
 
+void crossSectionSmallPush(CrossSectionSmallPool& pool, CrossSectionSmallEpoch epoch, std::size_t epochs) {
+    pool.epochs.push_back(std::move(epoch));
+    while (pool.epochs.size() > std::max<std::size_t>(1, epochs)) pool.epochs.pop_front();
+}
+
+CrossSectionSmallTest crossSectionSmallTest(const CrossSectionSmallPool& pool, const std::string& id, double alpha,
+                                            std::size_t min_values) {
+    CrossSectionSmallTest r;
+    if (pool.epochs.empty()) return r;
+    // The others of one epoch: every finite value whose identity is not the tested one.
+    const auto others = [&id](const CrossSectionSmallEpoch& e) {
+        std::vector<double> o;
+        for (std::size_t i = 0; i < e.x.size(); ++i)
+            if (e.ids[i] != id && std::isfinite(e.x[i])) o.push_back(e.x[i]);
+        return o;
+    };
+    const CrossSectionSmallEpoch& now = pool.epochs.back();
+    double x_id = kNaN;
+    for (std::size_t i = 0; i < now.x.size(); ++i)
+        if (now.ids[i] == id && std::isfinite(now.x[i])) x_id = now.x[i];
+    const std::vector<double> o_now = others(now);
+    r.n = o_now.size() + (std::isfinite(x_id) ? 1 : 0);
+    if (!std::isfinite(x_id) || r.n < std::max<std::size_t>(min_values, 3)) return r;
+    // The pooled variance of the others about their own epoch mean.
+    double ss = 0.0, dof = 0.0;
+    for (const auto& e : pool.epochs) {
+        const std::vector<double> o = others(e);
+        if (o.size() < 2) continue;
+        double mean = 0.0;
+        for (double v : o) mean += v;
+        mean /= static_cast<double>(o.size());
+        for (double v : o) ss += (v - mean) * (v - mean);
+        dof += static_cast<double>(o.size() - 1);
+    }
+    if (dof <= 0.0 || ss <= 0.0) return r;
+    double mean_now = 0.0;
+    for (double v : o_now) mean_now += v;
+    const double m = static_cast<double>(o_now.size());
+    mean_now /= m;
+    r.formed = true;
+    r.nu = dof;
+    r.scale = std::sqrt(ss / dof);
+    r.t = (x_id - mean_now) / (r.scale * std::sqrt(1.0 + 1.0 / m));
+    r.crit = StudentT::twoSidedQuantile(alpha, r.nu);
+    r.refused = std::abs(r.t) > r.crit;
+    return r;
+}
+
 }  // namespace GnssProcessor
