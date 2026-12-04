@@ -1206,10 +1206,24 @@ namespace GnssProcessor {
                 epoch_prefix, chosen_idx, outlier_sat, outlier_sig,
                 outlier_sres_abs,
                 threshold, measurement.bad_residual_count);
+        } else if (iterationActsUnprompted_(w) && resetInnovationNamedSatellite_(w)) {
+            // A later pass's identity that is still significant acts without a post-fit row over the threshold:
+            // the iteration goes on after any action until nothing is significant or the bound is reached.
+            ++innov_ident_counters_.iter_acted_unprompted;
+            is_outlier_found = true;
+            measurement.bad_residual_count++;
         } else {
             klogger->debug("{}No outliers: max_sres={:.3f} <= threshold={:.3f}",
                 epoch_prefix, max_sres, threshold);
         }
+    }
+
+    bool KalmanFilter::iterationActsUnprompted_(const PostFitQcWork& w) const {
+        const GnssTime& t = w.measurement.time;
+        if (!config_.innovationIdentificationIterate() || !(iter_epoch_time_ == t)) return false;
+        if (pair_old_pivot_time_ == t && !pair_old_pivot_sat_.empty()) return true;   // the pending old pivot
+        return iter_running_ && iter_step_ >= 2 && innov_ident_time_ == t && !innov_ident_used_
+            && decideIdentityStep(innov_ident_) != IdentityStep::Quiet;
     }
 
     // ===================================================================
@@ -1468,6 +1482,22 @@ namespace GnssProcessor {
             "iteration step {})", innov_ident_.sat, innov_ident_.stat, innov_ident_.crit, innov_ident_.runner_up,
             innov_ident_.runner_up_conditional, innov_ident_.runner_up_crit, innov_ident_.runner_up_corr,
             innov_ident_.misident_prob, kInnovationIdentificationAlpha, iter_step_);
+        // The bound on the phase rows covers the pair: both candidates' phase signals (a pivot has none).
+        int q_pair = 0;
+        for (const std::string& sat : cands) {
+            if (sat.empty() || livePivotOf_(systemName(systemOfSat(sat))) == sat) continue;
+            for (size_t i = 0; i < measurement.satellite_ids.size(); ++i)
+                if (obsTypeOf(measurement.signal_types[i]) == ObsType::Phase
+                    && splitBssdSatId(measurement.satellite_ids[i]).first == sat) ++q_pair;
+        }
+        if (!iterationBoundAllows(iter_acted_cols_, q_pair, iter_phase_rows_)) {
+            ++c.iter_end_bound;
+            iter_running_ = false;
+            w.klogger->warn("{}Innovation identification: {}: iteration ends at the bound (acted columns {}, {} more "
+                            "for the pair, phase rows {}); left to the worst-row rule", w.epoch_prefix, detail,
+                            iter_acted_cols_, q_pair, iter_phase_rows_);
+            return false;
+        }
         long long rows_reset = 0;
         std::string handed;
         for (const std::string& sat : cands) {
@@ -1506,9 +1536,11 @@ namespace GnssProcessor {
             rows_reset += static_cast<long long>(sigs.size());
             if (!sigs.empty()) post_fit_events_.note(PostFitRule::IdentificationPair, true, sat, sigs, detail);
         }
+        // The iteration goes on: the next pass tests again with the pair's rows out through their reset.
         innov_ident_used_   = true;
-        iter_running_       = false;
+        iter_acted_         = true;
         iter_not_separable_ = true;
+        iter_acted_cols_   += static_cast<int>(rows_reset);
         ++c.iter_end_not_separable;
         c.iter_pair_resets += rows_reset;
         w.klogger->warn("{}Innovation identification: {}: pair reset, {} phase rows reset{}", w.epoch_prefix, detail,

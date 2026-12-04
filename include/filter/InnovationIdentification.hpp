@@ -154,7 +154,9 @@ struct InnovationIdentificationCounters {
     long long iter_acted_unclear{ 0 };   ///< Responses to a first candidate whose runner-up was significant and separable.
     long long iter_acted_later{ 0 };     ///< Responses given by an identity of a later pass (second step or beyond).
     long long iter_end_quiet{ 0 };       ///< Iterations ended with nothing significant on a later pass.
-    long long iter_end_not_separable{ 0 }; ///< Iterations ended not separable (both candidates reset as a pair).
+    long long iter_end_not_separable{ 0 }; ///< Not-separable identities (both candidates reset as a pair; the
+                                           ///< iteration goes on).
+    long long iter_acted_unprompted{ 0 };  ///< Later-pass identities acted on with no post-fit row over the threshold.
     long long iter_end_bound{ 0 };       ///< Iterations ended at the bound on the phase rows.
     long long iter_pair_resets{ 0 };     ///< Ambiguity resets of the two candidates of a not-separable ending (per row).
     long long iter_pair_pivot{ 0 };      ///< Not-separable endings with the pivot among the candidates (handover).
