@@ -10,9 +10,9 @@
   them the user models today, and which biases a second channel on a band would need from the network (the reading
   for the roadmap step "all channels"); and the user side of the three-band E26 row (85 user starts against
   `agu3_rpbx`) when the reference session reports it.
-- **dates:** 2026-12-03 (pre-registration; the channel reading, section 1; why the three-band row holds less, section 2; the dual control on the three-band products and the WUH2 case, section 3; why the WUH2 user took and kept a wrong fix, section 4; what disturbs the three-band user's pivot, section 5; the old fraction cap and an odds bound, section 6).
-- **knobs / posture:** none armed; reading only (no build, no run).
-- **code:** none. Tool `D:/GnssProcessorSupport/runs_gps/_user/dfg/channels.py` (output `channels.txt`).
+- **dates:** 2026-12-03 (pre-registration; the channel reading, section 1; why the three-band row holds less, section 2; the dual control on the three-band products and the WUH2 case, section 3; why the WUH2 user took and kept a wrong fix, section 4; what disturbs the three-band user's pivot, section 5; the old fraction cap and an odds bound, section 6; the MW zero-estimate rule and the per-pair odds gate in force, section 7).
+- **knobs / posture:** none armed. Section 7 runs two new keys, default off and UNVALIDATED in the ledger: `estimation.cycle_slip.mw_zero_slip_is_outlier` and `estimation.ambiguity_resolution.nl_pair_odds_gate`.
+- **code:** branch `user/mw-zero-slip-2026-12-03` at d0a82d7 (from int 7e8ad39; engine `gates/exe/x64-Release/gnss_processor_mwz1.exe`), unit suites MwZeroSlip and PairOddsGate. Tools under `D:/GnssProcessorSupport/runs_gps/_user/dfg/`: `channels.py` (output `channels.txt`), `tb_grade_inj.py`, `grade_sets.py` (output `grade_sets_1203.txt`).
 - **run dirs:** none (RINEX files under `C:/GnssProcessor/data/2026-<doy>/obs/`, network products
   `D:/GnssProcessorSupport/runs_gps/_rap_sfc_n143_6/products.txt`).
 - **source:** the managing session (`local_b007c645`), order of 2026-12-03 17:05 after card GL5U2's rulings (the
@@ -22,7 +22,10 @@
 channel (L2X at JAVAD and Trimble, L2L at Septentrio, L2S at the Leica) on 80 to 88 % of satellite-epochs, L5 (X or Q)
 on 57 to 67 %, and L1C (L1X or L1L) on about 30 % at 13 of them. The user models L1 C/A and L2W only, and the reference
 network publishes biases for C1C, C1W, C2W, L1C and L2W only. A second channel on band 2 needs its code bias and a
-phase bias from the network, but no phase shift (card L2Q: L2C and L2W phases aligned).
+phase bias from the network, but no phase shift (card L2Q: L2C and L2W phases aligned). Section 7: the MW zero-estimate
+rule alone brings the three-band row's hold share from 73.4 to 77.6 %, above the dual control's 76.6 %, with every
+injected truth-bed slip still caught and 0 differing held integers; the per-pair odds gate removes the WUH2 day-146
+wrong hold but costs 7 to 8 points of hold share and delays the first hold by a median 17.8 to 22.5 minutes.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -340,3 +343,93 @@ fixes while refusing about half as many good ones (23 to 26 %), with the same me
 form and an odds bound (or the honest float covariance of card UFC, which refuses the WUH2 fix through the success rate,
 section 4) is the candidate; the counts here are from the logs, so a run with the rule in force is still needed to
 measure its effect on the first hold and the hold share.
+
+## 7. 2026-12-03: the MW zero-estimate rule and the per-pair odds gate in force (truth bed and 85 field starts)
+
+Order of the managing session (2026-12-03, after section 6): build the MW zero-estimate rule with its default event
+record, and the per-pair odds gate, in one engine; grade the rule on the truth bed with injected slips, the gate alone on
+the two-band reference starts and on the dual starts on three-band products, and the rule alone and both keys on the
+three-band row. Stop on one wrong held integer on the truth bed or one differing integer in the field.
+
+**Build.** Branch `user/mw-zero-slip-2026-12-03` at d0a82d7 (from int 7e8ad39), engine
+`gates/exe/x64-Release/gnss_processor_mwz1.exe`. Two keys, default off, ledger rows UNVALIDATED:
+
+- `estimation.cycle_slip.mw_zero_slip_is_outlier`: a Melbourne-Wubbena flag whose own slip estimate rounds to 0 lane
+  cycles (deviation below half the lane) is a code outlier: no reset, the arc is not restarted and the sample is kept
+  out of it. Both paths: the unlocked arc and the locked arc's time-difference confirm. Every flag is recorded whatever
+  the key (one info line with satellite, lane, deviation, threshold, lane and estimate) and the run-end line counts
+  slips and outliers with no slip per lane.
+- `estimation.ambiguity_resolution.nl_pair_odds_gate` (read only with `nl_pair_sigma_test`): every narrow-lane pair of
+  an admitted fix needs odds of its integer against the next, exp((1 - 2|f|) / (2 s^2)) from its own stated sd, of at
+  least 1 / (1 - min_success_rate) (1e3 at the bar 0.999); a refusal names the worst pair. The per-pair odds are logged
+  at debug level at every fix the earlier tests admit, whatever the key.
+
+Unit suites MwZeroSlip and PairOddsGate (fixed-input arithmetic): 0.1 lane cycle on the L2/L5 lane is a slip with the
+key off and an outlier with it on, one lane cycle a slip either way, the L1/L2 lane gives the same verdict with and
+without the key; f 0.448 with s 0.219 refused (odds 2.96), f 0.05 with s 0.05 admitted, the level follows the bar.
+
+**Identity.** Three copies with both keys off on the new engine (`mwzo_147_bake`, `mwzo_rpbx_146_wuh2`,
+`mwzo_e26d_146_wuh2`): `closed_loop_trace.csv` and `closed_loop_sat_trace.csv` byte-identical to `agu3_e26l5_147_bake`,
+`agu3_rpbx_146_wuh2` and `agu3_e26d_146_wuh2`. Each field arm differs from its control in its key only (and
+`enable_product_parse_cache` in the `agu3_odds` set, output-neutral by the second copy).
+
+**Truth bed, injected slips** (16 three-band arms `tbsz_<sat>_<n1 n2 n5>_{off,on}` on the simulator user, from 02:28:45
+for 3 h; G12 or G24 slipped at 04:30:00 by (1, 1, 0), (3, 4, 0), (4, 5, 0) or (0, 0, 1) cycles on L1C, L2W, L5Q, no
+loss-of-lock flag; tool `inject_slip.py`). With the rule on, every case is flagged on the L2/L5 lane at 04:30 with the
+estimate n2 - n5 (1, 4, 5 and -1 cycles); the (4, 5, 0) slip of G24 is caught on the L1/L5 lane too. Held samples off by
+half a cycle or more against truth plus the injected cycles (`tb_grade_inj.py`): 0 in all 16 runs, on L1C, L2W and L5Q
+(1,092 to 1,599 held samples per signal). Key on and off give the same hold share (60.0 to 81.1 %), fixes and held
+samples in every case. Run-end line of `tbsz_G24_001_on`: L1C/L2W slips 2, outliers 0; L1C/L5Q slips 2, outliers 0;
+L2W/L5Q slips 1, outliers 3.
+
+**Field** (85 starts each, days 143 to 147, 17 sites; `grade_sets.py`, output `grade_sets_1203.txt`). Wrong-looking
+holds: more than 5 min held with a 3D error above 20 cm (section 3's rule). A refusal episode runs from the first
+refused epoch to the next admitted fix. Held integers compared on L1C and L2W (`g2_integrity.compare`), valid on the
+same products only.
+
+| arm against control | wrong-looking holds | first hold (min) | to 10 / 5 cm (min) | settled (cm) | hold share after min 60 | refusal episodes (refused epochs): duration median, 90th, max | partner refloats | held link-epochs: both / differing |
+|---|---|---|---|---|---|---|---|---|
+| (1) `agu3_odds` / `agu3_rpbx` | 2 / 3 | 78.0 / 59.5 | 41.5 / 64.5 against 40.8 / 55.0 | 2.41 / 2.40 | 70.9 / 78.2 % | 53 (1,417): 18.5, 47.5, 106.0 min | 226 / 226 | 213,184 / 0 |
+| (2) `agu3_e26do` / `agu3_e26d` | 2 / 4 | 79.5 / 57.0 | 42.0 / 60.5 against 41.5 / 52.2 | 2.61 / 2.55 | 68.4 / 76.6 % | 53 (1,453): 20.0, 48.0, 117.0 min | 226 / 233 | 209,314 / 380 (146_wuh2) |
+| (3) `agu3_e26z` / `agu3_e26l5` | 4 / 4 | 56.0 / 55.0 | 40.0 / 55.2 against 41.0 / 55.5 | 2.43 / 2.47 | 77.6 / 73.4 % | none | 300 / 395 | 249,367 / 0 |
+| (4) `agu3_e26zo` / `agu3_e26l5` | 4 / 4 | 73.8 / 55.0 | 40.5 / 59.5 against 41.0 / 55.5 | 2.54 / 2.47 | 69.2 / 73.4 % | 56 (1,840): 21.0, 55.5, 122.0 min | 300 / 395 | 206,372 / 0 |
+
+Starts holding more than 6 minutes less / more after minute 60: (1) 25 / 1, (2) 28 / 0, (3) 3 / 12, (4) 32 / 8.
+
+*The rule on the row (3).* The three-band row's hold share returns from 73.4 to 77.6 %, 1.0 point above the dual
+control on the same products (`agu3_e26d`, 76.6 %): the 3.2 points the third band cost (section 3) are recovered and
+passed. Time to 10 cm 1.0 min sooner, settled 0.04 cm lower, the same four wrong-looking holds (145_wuh2 twice,
+146_wuh2 04:46, 147_wtzz 03:18), 0 differing held integers against the row. Against the dual control the row with the
+rule differs at 146_wuh2 only (538 link-epochs from 04:31:30), the same count as the row without it: the control's own
+wrong hold of section 3. Detector events over the 85 starts: L1/L2 lane slips 171, outliers with no slip 5; L1/L5 slips
+90, outliers 9; L2/L5 slips 140, outliers 379. Of the 379 L2/L5 outliers, 120 were on the BSSD pivot (23 starts, most at
+SCRZ, WTZZ and BADG); in the row without the rule each of them was a slip that reset the pivot's L2W (section 5). L2/L5
+slips left on the pivot: 3. Partner refloats fall from 395 to 300 (dual control 233).
+
+*The odds gate (1), (2), (4).* Every start refused has exactly one refusal episode, ending at its first admitted fix:
+the gate delays the first fix and refuses nothing later. The refused worst pairs sit at odds of median 17.8 to 1 in (1)
+(40 % below 10, 81 % below 100). In (1) the gate removes the 7.5-minute wrong-looking hold of 145_wuh2 05:38 and keeps
+the two of 144_wuh2. In (2) the WUH2 day-146 fix of 03:49 is refused (one refused epoch); the user then admits another
+set at 04:41:30 (ratio 15.7, P_s 1.00000, largest fraction 0.171; the old cap would refuse it, `cap_refuses` 1) and
+holds it to the end of the run with a 3D error of 8 to 17 cm (the float before it 11 to 21 cm), where the control holds
+at 31 to 85 cm. The 380 differing link-epochs are this hold against the control's: L1 and L2 differ by the same count
+(G06-G11 -2, G06-G09 +2, G09-G11 -4), a narrow-lane difference inside the control's wrong-looking hold. No truth
+decides the arm's integers there. In (4) the gate leaves the row's four wrong-looking holds in place (three of them were
+admitted at odds beyond 1e11, section 6) and takes 8.4 points of hold share from the row with the rule. Cost of the
+gate against the same set without it ((1) against `agu3_rpbx`, (2) against `agu3_e26d`, (4) against (3)): 7.3, 8.2 and
+8.4 points of hold share after minute 60; the first hold 18.5, 22.5 and 17.8 minutes later; time to 5 cm 9.5, 8.3 and
+4.3 minutes later.
+
+Section 6 counted from the logs that an odds bar at 1e3 would refuse 23 to 26 % of the good fix events with a median
+delay of 0.5 minute. In force the gate costs far more: the log bound used the largest statistic of the call, so it
+overstated each pair's odds (the counted refusals were a lower bound), and a refused user stays float with fractions
+that shrink slowly, so the following epochs are refused too.
+
+**Stop rule.** No wrong held integer on the truth bed. In the field 0 differing held integers in (1), (3) and (4); in
+(2) the difference is confined to 146_wuh2 inside the control's wrong hold, the change the order asked for (that fix
+refused). Reported here, not taken as a stop.
+
+**Reading.** The MW zero-estimate rule removes the third band's cost on the row and nothing measured gets worse: every
+injected slip is still caught, the held integers equal the row's, the wrong-looking holds are the same four. It is the
+candidate for the row. The odds gate refuses the WUH2 day-146 fix and one shorter wrong-looking hold, at 7 to 8 points
+of hold share and a first hold about 20 minutes later on every set; the decision on it is the author's.
