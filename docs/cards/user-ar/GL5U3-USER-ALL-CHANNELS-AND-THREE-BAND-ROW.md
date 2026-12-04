@@ -10,7 +10,7 @@
   them the user models today, and which biases a second channel on a band would need from the network (the reading
   for the roadmap step "all channels"); and the user side of the three-band E26 row (85 user starts against
   `agu3_rpbx`) when the reference session reports it.
-- **dates:** 2026-12-03 (pre-registration; the channel reading, section 1).
+- **dates:** 2026-12-03 (pre-registration; the channel reading, section 1; why the three-band row holds less, section 2).
 - **knobs / posture:** none armed; reading only (no build, no run).
 - **code:** none. Tool `D:/GnssProcessorSupport/runs_gps/_user/dfg/channels.py` (output `channels.txt`).
 - **run dirs:** none (RINEX files under `C:/GnssProcessor/data/2026-<doy>/obs/`, network products
@@ -99,3 +99,67 @@ E:L5X=L5Q, a member's P record repeating its identity's value).
 The largest step in observations is the civil L2 channel (every receiver, 80 to 88 % of satellite-epochs) and then L5
 (every receiver, about 65 %); both need code biases the network does not publish today, and the civil L2 phase can ride
 on L2W's.
+
+## 2. 2026-12-03: why the three-band E26 row holds less (from disk), and a proposal
+
+The managing session's order of 17:22. The row is card GL5C part 2's (`7220e8f`): user starts
+`_rap_agu3_e26l5_<doy>_<site>` against the control `agu3_rpbx_<doy>_<site>`, 85 starts (17 sites, days 143 to 147),
+hold share after minute 60 90.0 against 95.0 %, no user integer differing. Tools `row_loss.py`, `row_partner.py`
+(outputs `row_loss.txt`, `row_partner.txt`, `pb_disc_by_network.txt`).
+
+**The row changes two things.** Against the control, every row arm carries the three-carrier user keys (frequency mode
+triple, `extra_signals`, `ewl_decided_first`, `ewl_pivot_handover`, `third_signal_float`, `third_signal_restart_scope`,
+`band5_unsettled_response`, `ssr_drop_unrecorded_third_signal`, `receiver_code_bias_stand_in`, `estimate_ifb`) AND
+replays another network's products: `_rap_e26l5_n<doy>_6` (the three-band network) in place of `_rap_sfc_n<doy>_6`. No
+dual user has run on the three-band products, so from disk the user's third band and the network's products cannot be
+separated.
+
+**1. Where the control holds and the row does not** (after minute 60; 20,399 epochs): 2,085 such epochs, 1,111 the
+reverse. The row's ending there: pair-fraction test 1,018, ratio 822, success rate 126, no narrow-lane candidate 96. The
+loss is concentrated: five starts lose 147 to 187 of 240 epochs each (147_bake, 144_ascg, 147_chti, 143_ascg,
+143_utqi). The candidate set is the same: at the refusals the row admits the same wide-lane pairs with the same integers
+as the control (147_bake, minute 60: five pairs, `WLFLOAT ... admitted=1` in both); the trace's `n_pairs` counts the L5
+rows too. The code keeps the third band out of the L1/L2 decision: the narrow lane is searched on the primary pair only
+(`AmbiguityResolver.cpp`, "they stay out of the N_1 search"), and with `ewl_decided_first` the L5 extras stay float in
+that step. The third band reaches the L1/L2 decision only through the float (its code and phase rows, the
+inter-frequency bias states that only the row estimates, the held extra-wide lanes) and through the release rules. At
+144_ascg the row's first hold comes at 165.5 min against 76.0, refused by the settle test (the float narrow-lane arcs
+still moving: settle 3.3 to 3.6 against a threshold of 3.02) and the ratio: the row's L1/L2 floats move more.
+
+One release path is specific to three bands. At 147_bake, 04:44:30, the BSSD pivot moves off G04 (its L1, L2 and L5
+ambiguities at 0 with variance 0 until 276240, all three born at variance 1e6 at 276270); the partner rule sees a
+primary key of G04 begin while another has carried on and refloats G04, and G04 being the AR reference that epoch,
+every hold leaves. Over the 85 starts: 395 partner refloats in the row against 226 in the control, 33 of them on the
+satellite that was the pivot the epoch before, 42 releasing holds; their rank correlation with the net lost epochs is
++0.19 (+0.09 for those releasing holds), so they are not the general cause.
+
+**2. Days 146 and 147.** The third-signal events do not set them apart: third-signal-only restarts 298, 394, 302, 332,
+141 by day (143 to 147), extra-wide-lane holds 120, 122, 135, 126, 86, partner refloats 67, 77, 85, 81, 85. Day 146 is
+harder for both networks alike: L1/L2 phase-bias records flagged not integer 15.5 % (three-band) and 16.6 % (two-band)
+against 9.8 to 11.1 % on days 143 to 145, and more counter steps (3,579 and 3,839 against 2,254 to 2,551). The
+three-band network publishes slightly fewer L1/L2 counter steps and fewer unsettled records than the two-band network
+on every day; its L5Q records are flagged not integer 15.7 to 20.4 %.
+
+**3. The better starts.** 144_cibg and 145_bake hold 247 and 173 epochs where the control holds none; 143_cibg and
+143_wtzz hold from 43.5 and 77.5 min against 111.5 and 133.5. At 144_cibg and 145_bake the first extra-wide-lane hold
+comes after the first L1/L2 hold (109.0 and 115.0 against 56.5 and 93.5 min), at 143_wtzz and 144_wtzz never; only at
+143_cibg does it come before (30.5 against 43.5 min). The gains therefore mostly do not come from lanes the third band
+held; gains and losses alike (33 better, 30
+worse) look like another draw of floats, which a change of network products produces by itself.
+
+**Proposal.**
+
+- First, the control the row lacks, no build: the 85 dual user starts (`agu3_rpbx` arms) replaying the three-band
+  products `_rap_e26l5_n<doy>_6`. Against `agu3_rpbx` it measures the network's share; against the row, the user's
+  third band alone. If the dual user on the three-band products holds like the row, the loss is the network's (and the
+  certified band-5 re-hosts of the reference session's next build are the place to look); if it holds like the
+  control, the loss is the user's third band.
+- The principle "a three-band user never holds less than the two-band user" holds by construction only if the L1/L2
+  decision is taken on L1/L2 floats a two-band filter would have. The code already decides L1/L2 on exactly the
+  two-band set and tests; what differs is the float. Two structures make it equal: a two-band filter beside the
+  three-band one whose L1/L2 decision the three-band filter adopts (exact, about twice the filter cost), or the third
+  band entering the float only through lanes already held (its phase and its inter-frequency bias out of the update
+  until its extra-wide lane is held; exact only if its code rows wait too). The second is the cascade's structure and
+  the smaller change; either needs a build, after the control above has said that the user's third band is the cause.
+- Smaller, whatever the control says: a BSSD pivot hand-over is not a restart; the re-birth of the old pivot's keys
+  should not trigger the partner refloat (in two bands all keys restart together and the rule stays silent).
