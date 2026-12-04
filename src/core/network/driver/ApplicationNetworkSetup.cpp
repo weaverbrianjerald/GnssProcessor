@@ -1789,6 +1789,8 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
             // consumer on another mode is caught by checkContract instead of absorbing
             // the whole-cycle frame difference into its ambiguities.
             pending_contract.windup_mode = windUpModeOf(config_);
+            // The product carries the network's slant ionosphere (liono=1, the K and L records; card NIW).
+            pending_contract.link_iono = nc.emit_link_iono;
             // Advertise the combined-σ age-scaling coefficient on the S line only when the
             // combined-σ channel is on and a coefficient is set, so a run with the channel
             // off (or agek = 0) writes a byte-identical v2 header (no agek= token).

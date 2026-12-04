@@ -5,6 +5,7 @@
  */
 
 #include "network/ar/RingFixDecide.hpp"
+#include "network/emit/LinkIono.hpp"   // the link-ionosphere wire's integer flag (card NIW)
 
 #include "common/GnssIdentity.hpp"            // constellationKey, systemOfSat
 #include "network/ar/ArcGraph.hpp"            // arcgraph::Dsu, CycleTerm, CycleLattice
@@ -957,6 +958,18 @@ RingFixDecideCascades networkRingFixDecideCascades(NetworkRun& run, const Networ
     return out;
 }
 
+/// The ring-fix trace's state of one link at this epoch: "held" (held before this epoch), "decided" or "would_hold"
+/// (a hold decided now, log-only for the latter) or "refused".  One rule for network_ring_fix.csv and for the
+/// link-ionosphere wire's integer flag (card NIW), so the two cannot disagree.
+static const char* ringFixLinkState(bool held_before, const RingFixEvent* ev) {
+    if (held_before) return "held";
+    if (ev != nullptr && ev->kind == RingFixEvent::Kind::Hold) return ev->log_only ? "would_hold" : "decided";
+    return "refused";
+}
+
+/// A state the user's ionosphere reads as the network holding the link's integers.
+static bool ringFixStateInteger(const std::string& state) { return state == "held" || state == "decided"; }
+
 void networkRingFixDecideTrace(NetworkRun& run, const NetworkEpoch& ep, const RingFixDecideReadings& readings,
                                const RingFixDecideAudit& audit, const std::vector<RingFixEvent>& decisions,
                                const RingFixDecideCascades& cascades) {
@@ -971,20 +984,32 @@ void networkRingFixDecideTrace(NetworkRun& run, const NetworkEpoch& ep, const Ri
     const std::map<RingFixLinkId, RingFixAudit>& audit_of = audit.audit_of;
     const std::map<RingFixLinkId, bool>& held_before = audit.held_before;
     const std::vector<RingFixCascadeTraceRow>& cascade_trace = cascades.cascade_trace;
+    const bool wire_on = run.ctx.knobs.emit_link_iono;
+    NetworkLinkIonoWire& link_iono = run.setup.link_iono;   // written: the links held or decided (card NIW)
     // ---- End of the bindings ----
-    if (!traces.ring_fix_trace.is_open()) return;
     std::map<RingFixLinkId, const RingFixEvent*> event_of;
     for (const RingFixEvent& ev : decisions) event_of[ev.id] = &ev;
+    const auto eventOf = [&event_of](const RingFixLinkId& id) -> const RingFixEvent* {
+        const auto it = event_of.find(id);
+        return it != event_of.end() ? it->second : nullptr;
+    };
+    // The link-ionosphere wire's integer flag: the links this trace writes as held or decided, by the same rule.
+    if (wire_on) {
+        linkIonoOpenEpoch(link_iono, linkIonoEpochSeconds(t.week, t.tow));
+        for (const RingFixDecideObs& o : links)
+            if (ringFixStateInteger(ringFixLinkState(held_before.at(o.id), eventOf(o.id))))
+                link_iono.ring_integer.emplace(o.id.station, o.id.sat);
+        for (const RingFixCascadeTraceRow& tr : cascade_trace)
+            if (ringFixStateInteger(tr.state)) link_iono.ring_integer.emplace(tr.id.station, tr.id.sat);
+    }
+    if (!traces.ring_fix_trace.is_open()) return;
     for (const RingFixDecideObs& o : links) {
         const RingFixLink& L = rf.links.at(o.id);
-        const auto ev = event_of.find(o.id);
-        const char* state = "refused";
+        const RingFixEvent* ev = eventOf(o.id);
+        const char* state = ringFixLinkState(held_before.at(o.id), ev);
         std::string cause;
-        if (held_before.at(o.id)) { state = "held"; }
-        else if (ev != event_of.end() && ev->second->kind == RingFixEvent::Kind::Hold) {
-            state = ev->second->log_only ? "would_hold" : "decided";
-        }
-        else if (ev != event_of.end()) { cause = ringFixRefuseName(ev->second->refuse); }
+        if (!held_before.at(o.id) && ev != nullptr && ev->kind != RingFixEvent::Kind::Hold)
+            cause = ringFixRefuseName(ev->refuse);
         const auto g = gate_of.find(o.id);
         const RingFixGate gr = g != gate_of.end() ? g->second : RingFixGate{};
         const auto au = audit_of.find(o.id);

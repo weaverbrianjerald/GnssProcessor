@@ -30,6 +30,7 @@
 #include "products/SsrCorrectionStore.hpp"
 #include "products/NetworkProductEmitter.hpp"
 #include "products/NetworkProductIO.hpp"            // NetworkProductWriter, SbasisContract
+#include "network/emit/LinkIono.hpp"                // NetworkLinkIonoWire (card NIW)
 #include "realtime/RealTimeEngine.hpp"
 
 #include <Eigen/Dense>
@@ -152,6 +153,10 @@ namespace GnssProcessor {
         std::filesystem::path prod_path;  ///< Product file path (network.product_output_path; a relative path lies under the log directory); empty when no product file is written.
         SbasisContract pending_contract;  ///< The S-basis contract fields known at setup; the realized pivots merge in at the first emit.
         bool           contract_pending = false;  ///< Gates the one-shot deferred construction of the product writer at the first emit.
+        /// The network's slant ionosphere on its way to the product file (network.emit_link_iono, card NIW): the
+        /// epoch's facts, noted by the ring-fix and ionosphere stages and written by networkEmitLinkIono, and the run
+        /// counters.  Untouched with the key off.
+        NetworkLinkIonoWire link_iono;
         /// H heartbeats for withheld epochs that precede the deferred writer's open.
         /// Without them, a leg that opens inside a withhold era
         /// writes nothing for the whole era, which leaves "withheld" and "producer

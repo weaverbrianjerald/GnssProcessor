@@ -172,3 +172,129 @@ TEST(IonoPivotAnchor, APivotOffTheCommonLevelFallsBackToTodaysRows) {
     EXPECT_EQ(dec.rows[0].sats.size(), 7u);
     EXPECT_NE(c.runEndLine().find("refused 1"), std::string::npos) << c.runEndLine();
 }
+
+TEST(IonoPivotAnchor, ARefusedSatelliteLosesItsRowAndLeavesThePivotsScaleAndItsReturnIsCounted) {
+    NetworkIonoConstraint c;
+    c.setSettings(anchorSettings());
+    // A few sound epochs fill the screen's pool.
+    for (int e = 0; e < 4; ++e) {
+        std::vector<IonoFileCorrection> corr;
+        std::map<std::string, IonoFileUserState> state;
+        std::map<std::string, double> elev;
+        epoch(corr, state, elev, 0.0);
+        c.decide(corr, state, elev);
+    }
+    // G05's correction 1 m off the common level: refused, no row; the pivot still anchors the other seven.
+    {
+        std::vector<IonoFileCorrection> corr;
+        std::map<std::string, IonoFileUserState> state;
+        std::map<std::string, double> elev;
+        epoch(corr, state, elev, 0.0);
+        for (auto& k : corr)
+            if (k.sat == "G05") k.value_m += 1.0;
+        const IonoFileDecision dec = c.decide(corr, state, elev);
+        ASSERT_EQ(dec.rows.size(), 1u);
+        EXPECT_EQ(dec.rows[0].reference, "G01");
+        EXPECT_EQ(dec.rows[0].sats.size(), 7u);
+        for (const auto& s : dec.rows[0].sats) EXPECT_NE(s, "G05");
+    }
+    // Sound again: the screen returns G05, counted (its row waits on the file's own release rule, which also saw
+    // the 1 m innovation; the pivot still anchors).
+    {
+        std::vector<IonoFileCorrection> corr;
+        std::map<std::string, IonoFileUserState> state;
+        std::map<std::string, double> elev;
+        epoch(corr, state, elev, 0.0);
+        const IonoFileDecision dec = c.decide(corr, state, elev);
+        ASSERT_EQ(dec.rows.size(), 1u);
+        EXPECT_EQ(dec.rows[0].reference, "G01");
+    }
+    const std::string line = c.runEndLine();
+    EXPECT_NE(line.find("other satellites refused 1 satellite-epochs, 1 refusals, 1 returns"), std::string::npos) << line;
+    EXPECT_NE(line.find("anchored to the pivot 6 epochs"), std::string::npos) << line;
+}
+
+namespace {
+
+/// Seven satellites, G01 the pivot; tight corrections (sigma 5 mm) and converged held states (sd 2 mm) on a common
+/// level of 4 m, small noise; @p tweak edits the epoch before the screen.
+template <typename F>
+IonoFileDecision tightEpoch(NetworkIonoConstraint& c, F tweak) {
+    const double noise[7] = { 0.000, 0.0012, -0.0008, 0.0005, -0.0015, 0.0010, -0.0004 };
+    std::vector<IonoFileCorrection> corr;
+    std::map<std::string, IonoFileUserState> state;
+    std::map<std::string, double> elev;
+    for (int k = 0; k < 7; ++k) {
+        const std::string s = "G0" + std::to_string(k + 1);
+        IonoFileUserState st;
+        st.x_m = (k == 0) ? 0.0 : 0.3 * k;
+        st.var_m2 = (k == 0) ? 0.0 : 0.002 * 0.002;
+        st.pivot = (k == 0);
+        st.held = true;
+        state[s] = st;
+        elev[s] = 80.0 - 7.0 * k;
+        IonoFileCorrection cr;
+        cr.sat = s;
+        cr.valid = true;
+        cr.value_m = 4.0 + st.x_m + noise[k];
+        cr.sigma_m = 0.005;
+        corr.push_back(cr);
+    }
+    tweak(corr, state);
+    return c.decide(corr, state, elev);
+}
+
+IonoFileSettings tightSettings() {
+    IonoFileSettings s;
+    s.combine = IonoFileCombine::Single;
+    s.sigma_elev_deg = { 0.0 };
+    s.sigma_m = { 0.005 };
+    s.pivot_anchor = true;
+    s.state_birth_std_m = 1.0;   // the slant state's birth sd at zenith (filter.initial_std.ionosphere in a run)
+    return s;
+}
+
+bool hasRow(const IonoFileDecision& dec, const std::string& sat) {
+    for (const auto& r : dec.rows)
+        for (const auto& s : r.sats)
+            if (s == sat) return true;
+    return false;
+}
+
+}  // namespace
+
+TEST(IonoPivotAnchor, AFloatStateNineCentimetresOffWithAStatedThreeIsNotRefused) {
+    NetworkIonoConstraint c;
+    c.setSettings(tightSettings());
+    const auto none = [](std::vector<IonoFileCorrection>&, std::map<std::string, IonoFileUserState>&) {};
+    for (int e = 0; e < 5; ++e) tightEpoch(c, none);
+    // G04 not held: its state 9 cm off the common level with a stated 3 cm. Tested against its variance at birth, it
+    // keeps its row, and the pivot still anchors.
+    const IonoFileDecision dec = tightEpoch(c, [](std::vector<IonoFileCorrection>&,
+                                                  std::map<std::string, IonoFileUserState>& st) {
+        st["G04"].held = false;
+        st["G04"].x_m += 0.09;
+        st["G04"].var_m2 = 0.03 * 0.03;
+    });
+    ASSERT_EQ(dec.rows.size(), 1u);
+    EXPECT_EQ(dec.rows[0].reference, "G01");
+    EXPECT_TRUE(hasRow(dec, "G04"));
+    EXPECT_NE(c.runEndLine().find("not held tested 1 refused 0"), std::string::npos) << c.runEndLine();
+}
+
+TEST(IonoPivotAnchor, AHeldSatelliteWithAFiveCentimetreFaultyCorrectionIsRefused) {
+    NetworkIonoConstraint c;
+    c.setSettings(tightSettings());
+    const auto none = [](std::vector<IonoFileCorrection>&, std::map<std::string, IonoFileUserState>&) {};
+    for (int e = 0; e < 5; ++e) tightEpoch(c, none);
+    // G05 held and converged, its correction 5 cm off: refused, no row; the pivot still anchors the rest.
+    const IonoFileDecision dec = tightEpoch(c, [](std::vector<IonoFileCorrection>& corr,
+                                                  std::map<std::string, IonoFileUserState>&) {
+        for (auto& k : corr)
+            if (k.sat == "G05") k.value_m += 0.05;
+    });
+    ASSERT_EQ(dec.rows.size(), 1u);
+    EXPECT_EQ(dec.rows[0].reference, "G01");
+    EXPECT_FALSE(hasRow(dec, "G05"));
+    EXPECT_NE(c.runEndLine().find("other satellites refused 1 satellite-epochs"), std::string::npos) << c.runEndLine();
+}

@@ -62,12 +62,14 @@
 #include <array>
 #include <cstddef>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "network/qc/CrossSectionTest.hpp"
 #include "realtime/NetworkIonoFile.hpp"
 #include <Eigen/Dense>
+#include "realtime/NetworkIonoRowError.hpp"
 #include "realtime/NetworkIonoSameEpoch.hpp"
 
 namespace GnssProcessor {
@@ -117,6 +119,11 @@ struct IonoFileSettings {
     double test_k{ 4.0 };                               ///< Bound of the agreement and innovation tests, in sigma.
     int return_ep{ 4 };                                 ///< Passing epochs before a released satellite returns.
     bool pivot_anchor{ false };                         ///< Rows anchored to the pivot (network.closed_loop.iono_file_pivot_anchor).
+    /// pivot_anchor: the slant state's standard deviation at birth at zenith, metres (filter.initial_std.ionosphere);
+    /// the screen gives a satellite whose integers are not held this value over sin(elevation) (sin^2 floored at 0.01,
+    /// as StateManager::addIonosphereState seeds it).
+    double state_birth_std_m{ 0.0 };
+    bool error_state{ false };                          ///< The plane rows' error as a state (network.closed_loop.iono_file_error_state).
 
     /**
      * @brief Sigma of one satellite's correction at the user's elevation.
@@ -150,6 +157,7 @@ struct IonoFileCorrection {
     int n_sites{ 0 };             ///< Sites in the satellite's plane (the pair's pool size for the pair).
     bool inside{ false };         ///< The user is inside the hull of the plane's sites (true for the pair).
     std::string reference;        ///< The plane reference r (the correction is y_s - y_r; empty for the pair).
+    std::string sites;            ///< The plane's sites, sorted and joined by commas (empty for the pair).
 };
 
 /// East and north offsets (km) of each receiver from the user's a priori position.
@@ -182,6 +190,8 @@ struct IonoFileUserState {
     double var_m2{ 0.0 };  ///< Its variance, m^2 (zero for the pivot).
     bool pivot{ false };   ///< The satellite is its constellation's BSSD pivot.
     bool held{ false };    ///< The user's resolver holds its integers (the last census).
+    /// Covariance with the other held satellites' slant states, m^2 (pivot_anchor only; filled for held satellites).
+    std::map<std::string, double> cov_m2;
 };
 
 /// The rows of one constellation: one row per satellite against the reference.
@@ -206,6 +216,9 @@ struct IonoFileDecision {
     std::vector<std::string> refloat;    ///< Satellites whose slant variance is reset (innovation releases).
     std::vector<std::string> events;     ///< One short text per release, return or failed return.
     std::vector<IonoFileSatResult> sats; ///< One per offered satellite, in the order of the corrections.
+    /// error_state: the error state's step of every satellite in this epoch's rows (row satellites and row
+    /// references, the plane reference excluded); a satellite without a step has no error state after this epoch.
+    std::vector<IonoRowErrorStep> row_error;
 };
 
 /// Counters of one constellation, printed in the run-end line.
@@ -219,6 +232,8 @@ struct IonoFileCounters {
     long pivot_handovers{ 0 };     ///< Epochs at which the user's pivot of the constellation changed.
     long beyond2{ 0 };             ///< Applied corrections whose innovation exceeds 2 sigma (steady terms show here).
     long beyond3{ 0 };             ///< Applied corrections whose innovation exceeds 3 sigma.
+    double expected2{ 0.0 };       ///< Same-epoch form: the count beyond 2 expected under each row's own t(nu).
+    double expected3{ 0.0 };       ///< Same-epoch form: the count beyond 3 expected under each row's own t(nu).
     std::array<long, static_cast<std::size_t>(IonoFileCause::Count)> releases{};   ///< Releases by cause.
     /// Same-epoch form: offered satellite-epochs without a correction, by cause (the scope of the form).
     std::array<long, static_cast<std::size_t>(IonoFileCause::Count)> withheld{};
@@ -226,8 +241,17 @@ struct IonoFileCounters {
     long anchored_epochs{ 0 };     ///< pivot_anchor: epochs whose rows are anchored to the pivot.
     long anchor_handovers{ 0 };    ///< pivot_anchor: anchored epochs at which the pivot changed (the rows re-anchor).
     long anchor_missing{ 0 };      ///< pivot_anchor: fallbacks, the pivot without a correction or a state.
-    long anchor_few{ 0 };          ///< pivot_anchor: fallbacks, a cross-section too small for the test.
+    long anchor_few{ 0 };          ///< pivot_anchor: fallbacks, fewer than kCrossSectionSmallMin values or no pooled degree of freedom.
     long anchor_failed{ 0 };       ///< pivot_anchor: fallbacks, the pivot's correction refused by the screen.
+    long anchor_sat_refused{ 0 };  ///< pivot_anchor: satellite-epochs of other satellites the screen refused (no row).
+    long anchor_sat_entries{ 0 };  ///< pivot_anchor: refusal edges (a satellite not refused at its last epoch).
+    long anchor_sat_returns{ 0 };  ///< pivot_anchor: return edges (a satellite refused at the last epoch, passing now).
+    long anchor_tested_pivot{ 0 };  ///< pivot_anchor: epochs whose pivot test was formed.
+    long anchor_tested_held{ 0 };   ///< pivot_anchor: formed tests of held satellites (pivot excluded).
+    long anchor_tested_float{ 0 };  ///< pivot_anchor: formed tests of satellites not held.
+    long anchor_refused_held{ 0 };  ///< pivot_anchor: refusals among them.
+    long anchor_refused_float{ 0 }; ///< pivot_anchor: refusals among them.
+    long anchor_floor_bound{ 0 };   ///< pivot_anchor: formed tests whose pooled scale was below 1 (the floor bound).
 };
 
 /// The level of the pivot's screen (pivot_anchor): the two-sided rate at which a sound pivot correction is refused.
@@ -243,6 +267,10 @@ struct IonoFileRowSystem {
     Eigen::MatrixXd R;   ///< Per constellation sigma_s^2 on the diagonal plus sigma_r^2 on every entry of its block.
 };
 
+/// error_state: the covariance of a row whose corrections' errors are carried as states, m^2 (0.1 mm squared, the
+/// offline filter's floor; it keeps the update regular).
+inline constexpr double kIonoRowErrorFloorM2 = 1e-8;
+
 /**
  * @brief The pseudo-observation of the rows: each satellite against its constellation's reference, residual
  *        (c_s - c_r) - (x_s - x_r), covariance sigma_s^2 I + sigma_r^2 11^T within a constellation's block.  With the
@@ -253,11 +281,15 @@ struct IonoFileRowSystem {
  * @param sigma  Satellite -> its correction's sigma (m).
  * @param column Satellite -> its slant state's column.
  * @param x      The state vector.
+ * @param error_column error_state: satellite -> its iono row error state's column.  When given, each row also
+ *        carries +1 on e_s and -1 on e_r (a satellite without one, the plane reference, has a zero error by
+ *        construction), the residual subtracts them, and the covariance is kIonoRowErrorFloorM2 I.
  * @return The system; empty matrices without rows.
  */
 IonoFileRowSystem ionoFileRowSystem(const std::vector<IonoFileRows>& rows, const std::map<std::string, double>& value,
                                     const std::map<std::string, double>& sigma,
-                                    const std::map<std::string, Eigen::Index>& column, const Eigen::VectorXd& x);
+                                    const std::map<std::string, Eigen::Index>& column, const Eigen::VectorXd& x,
+                                    const std::map<std::string, Eigen::Index>* error_column = nullptr);
 
 /**
  * @class NetworkIonoConstraint
@@ -307,6 +339,21 @@ public:
     /// Counters by constellation letter.
     const std::map<char, IonoFileCounters>& counters() const { return counters_; }
 
+    /**
+     * @brief error_state: prime the error model's correlation time once, at the run's first epoch, from the network
+     *        file's own residuals over [start - kIonoTauWindowSeconds, start): at each file epoch, every satellite with
+     *        a link at a listed receiver (its elevation the mean over those receivers) goes through the plane form,
+     *        with pools of its own (the run's held reference starts at the first epoch).  A no-op without the error
+     *        state and after the first call; a file holding less than the window primes what it holds (counted).
+     * @param file  The network file.
+     * @param start  Continuous GPS seconds of the run's first epoch.
+     * @param offsets  Receivers' east and north offsets from the user.
+     */
+    void primeRowError(const NetworkIonoFile& file, double start, const IonoFileOffsets& offsets);
+
+    /// error_state: the error model (its correlation time per constellation and its counters).
+    const IonoRowErrorModel& rowError() const { return row_error_; }
+
     /// The run-end line: per constellation, rows, first uses, releases by cause, refloats and returns.
     std::string runEndLine() const;
 
@@ -323,15 +370,42 @@ private:
     std::map<char, IonoFileCounters> counters_;///< Constellation -> counters.
     std::map<char, std::string> pivot_;        ///< Constellation -> the user's pivot at the last epoch.
     std::map<std::string, std::array<long, 2>> beyond_by_sat_;   ///< Satellite -> applied corrections beyond 2, 3 sigma.
-    std::map<char, CrossSectionPool> anchor_pool_;   ///< pivot_anchor: the screen's pooled tail per constellation.
+    std::map<char, CrossSectionSmallPool> anchor_pool_;   ///< pivot_anchor: the screen's pooled epochs per constellation.
     std::map<char, std::string> anchor_last_;        ///< pivot_anchor: the pivot of the last anchored epoch.
+    std::map<char, std::set<std::string>> anchor_refused_;   ///< pivot_anchor: satellites the screen refused last epoch.
+    std::map<char, std::vector<double>> anchor_scales_;      ///< pivot_anchor: the pooled scale of every formed test.
 
-    /// pivot_anchor: the epoch's anchor of @p cons (its pivot) when the pivot's correction passes the screen, else
-    /// empty (today's rows, counted).
+    /**
+     * @brief pivot_anchor: the screen of one constellation's epoch and its anchor.
+     *
+     * Every satellite with a correction and a state is tested in one pass against the others (the small cross-section
+     * of network/qc/CrossSectionTest in its full-covariance form: each left out of its own centre and scale, the
+     * pooled scale floored at 1); a refused satellite other than the pivot loses its row for the epoch and leaves the
+     * pivot's centre and scale; its refusal and its return are counted. The covariance is by state class: the
+     * correction's variance plus, for a held satellite, its slant state's current covariance with the other held
+     * satellites (the frame's common error), for a satellite not held its state's variance at birth
+     * (state_birth_std_m^2 / sin^2(el)) with no cross terms, for the pivot nothing. The per-epoch family rate is about
+     * the number of satellites times kIonoFileAnchorAlpha.
+     *
+     * @param elevation The user's elevations, degrees (the birth variance of a satellite not held).
+     * @param refused   Written: the satellites other than the pivot the screen refused this epoch.
+     * @return The pivot when its correction passes the screen, else empty (today's rows, counted).
+     */
     std::string anchorPivot_(char cons, const std::vector<IonoFileCorrection>& corr,
                              const std::map<std::string, IonoFileUserState>& state,
-                             const std::map<char, std::string>& pivot_now, IonoFileDecision& dec);
+                             const std::map<std::string, double>& elevation,
+                             const std::map<char, std::string>& pivot_now, IonoFileDecision& dec,
+                             std::set<std::string>& refused);
     IonoSameEpochPools pools_;                 ///< The same-epoch form's pools (run state).
+
+    /// error_state: steps the error model for every constellation of the epoch (its sites' residuals and the
+    /// satellites of its rows) and withholds the rows the model does not apply.
+    void stepRowError_(const std::vector<IonoFileCorrection>& corr, std::vector<IonoFileRows>& rows,
+                       IonoFileDecision& dec);
+    IonoRowErrorModel row_error_;                                      ///< error_state: the model (run state).
+    std::map<char, std::vector<IonoSiteResidual>> epoch_residuals_;   ///< error_state: this epoch's site residuals.
+    double epoch_t_{ 0.0 };                                            ///< error_state: this epoch's GPS seconds.
+    bool primed_{ false };                                             ///< error_state: the correlation time is primed.
 };
 
 }  // namespace GnssProcessor

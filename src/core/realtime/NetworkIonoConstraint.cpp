@@ -7,6 +7,8 @@
 #include <Eigen/Dense>
 #include <fmt/format.h>
 
+#include "math/StudentT.hpp"
+
 namespace GnssProcessor {
 namespace {
 
@@ -254,9 +256,12 @@ std::vector<IonoFileCorrection> NetworkIonoConstraint::corrections(const Network
         }
         by_cons[sats[i].sat[0]].push_back(i);
     }
+    epoch_residuals_.clear();
+    epoch_t_ = gps_seconds;
     if (links)
         for (const auto& [cons, idx] : by_cons)
-            ionoSameEpochCorrections(settings_, *links, idx, sats, offsets, gps_seconds, pools_, out);
+            ionoSameEpochCorrections(settings_, *links, idx, sats, offsets, gps_seconds, pools_, out,
+                                     settings_.error_state ? &epoch_residuals_[cons] : nullptr);
     for (const auto& c : out) {
         if (c.sat.empty()) continue;
         IonoFileCounters& cnt = counters_[c.sat[0]];
@@ -420,16 +425,26 @@ IonoFileDecision NetworkIonoConstraint::decide(const std::vector<IonoFileCorrect
             auto& by = beyond_by_sat_[corr[i].sat];
             if (z > 2.0) { ++cnt.beyond2; ++by[0]; }
             if (z > 3.0) { ++cnt.beyond3; ++by[1]; }
+            if (epoch_form && corr[i].nu > 0.0) {   // the null of z is the row's own t(nu)
+                cnt.expected2 += StudentT::twoSidedTail(2.0, corr[i].nu);
+                cnt.expected3 += StudentT::twoSidedTail(3.0, corr[i].nu);
+            }
         }
     }
 
     // Rows: per constellation, the active satellites against the pivot (when active) or the highest one.
+    std::vector<IonoFileRows> formed;
     std::map<char, std::vector<std::string>> active;
     for (const auto& c : corr)
         if (!c.sat.empty() && use_[c.sat].active) active[c.sat[0]].push_back(c.sat);
     for (auto& [cons, sats] : active) {
         // pivot_anchor: the pivot is the reference when its correction passes the screen (each satellite one row).
-        const std::string anchor = settings_.pivot_anchor ? anchorPivot_(cons, corr, state, pivot_now, dec) : "";
+        std::set<std::string> refused;   // satellites the screen refused this epoch: no row
+        const std::string anchor =
+            settings_.pivot_anchor ? anchorPivot_(cons, corr, state, elevation, pivot_now, dec, refused) : "";
+        if (!refused.empty())
+            sats.erase(std::remove_if(sats.begin(), sats.end(), [&](const std::string& s) { return refused.count(s) > 0; }),
+                       sats.end());
         if (sats.size() < (anchor.empty() ? 2u : 1u)) continue;
         auto elev = [&](const std::string& s) {
             const auto it = elevation.find(s);
@@ -443,7 +458,12 @@ IonoFileDecision NetworkIonoConstraint::decide(const std::vector<IonoFileCorrect
         rows.reference = ref;
         for (const auto& s : sats)
             if (s != ref) rows.sats.push_back(s);
-        IonoFileCounters& cnt = counters_[cons];
+        formed.push_back(std::move(rows));
+    }
+    if (settings_.error_state) stepRowError_(corr, formed, dec);
+    for (auto& rows : formed) {
+        if (rows.sats.empty()) continue;   // every row withheld by the error model
+        IonoFileCounters& cnt = counters_[rows.constellation];
         ++cnt.epochs_with_rows;
         cnt.rows += static_cast<long>(rows.sats.size());
         dec.rows.push_back(std::move(rows));
@@ -451,40 +471,160 @@ IonoFileDecision NetworkIonoConstraint::decide(const std::vector<IonoFileCorrect
     return dec;
 }
 
+void NetworkIonoConstraint::stepRowError_(const std::vector<IonoFileCorrection>& corr,
+                                          std::vector<IonoFileRows>& rows, IonoFileDecision& dec) {
+    // Per constellation of the epoch: its plane reference, its corrections' sigmas and its rows (if any).
+    std::map<char, std::string> plane_ref;
+    std::map<std::string, const IonoFileCorrection*> by_sat;
+    for (const auto& c : corr) {
+        if (c.sat.empty()) continue;
+        by_sat[c.sat] = &c;
+        if (!plane_ref.count(c.sat[0]) || plane_ref[c.sat[0]].empty()) plane_ref[c.sat[0]] = c.reference;
+    }
+    for (const auto& [cons, ref] : plane_ref) {
+        IonoFileRows* r = nullptr;
+        for (auto& x : rows)
+            if (x.constellation == cons) r = &x;
+        // The satellites whose corrections enter the rows: each row satellite and the row reference (the plane
+        // reference with sigma 0, its correction zero by construction); the model leaves out its frame satellite.
+        std::vector<IonoRowSigma> with_error;
+        if (r) {
+            std::vector<std::string> members = r->sats;
+            members.push_back(r->reference);
+            for (const auto& s : members) {
+                const auto it = by_sat.find(s);
+                if (it == by_sat.end() || !it->second->valid) continue;
+                if (s == ref) with_error.push_back({ s, 0.0, std::string() });
+                else with_error.push_back({ s, it->second->sigma_m, it->second->sites });
+            }
+        }
+        const std::vector<IonoRowErrorStep> steps =
+            row_error_.step(epoch_t_, cons, ref, epoch_residuals_[cons], with_error);
+        // A row the model does not apply (after its pass's first, before the run has a correlation time) is withheld.
+        for (const auto& st : steps) {
+            if (!st.apply && r) r->sats.erase(std::remove(r->sats.begin(), r->sats.end(), st.sat), r->sats.end());
+            dec.row_error.push_back(st);
+        }
+    }
+}
+
 std::string NetworkIonoConstraint::anchorPivot_(char cons, const std::vector<IonoFileCorrection>& corr,
                                                const std::map<std::string, IonoFileUserState>& state,
-                                               const std::map<char, std::string>& pivot_now, IonoFileDecision& dec) {
+                                               const std::map<std::string, double>& elevation,
+                                               const std::map<char, std::string>& pivot_now, IonoFileDecision& dec,
+                                               std::set<std::string>& refused) {
     IonoFileCounters& cnt = counters_[cons];
     const auto pit = pivot_now.find(cons);
-    if (pit == pivot_now.end()) {
-        ++cnt.anchor_missing;
-        return {};
-    }
-    const std::string& p = pit->second;
+    const std::string p = pit == pivot_now.end() ? std::string() : pit->second;
     // Each satellite's correction minus its state (the pivot through its frozen value): one common level per epoch.
-    std::vector<double> u;
-    long ip = -1;
+    struct Value { std::string sat; double u, var_c; const IonoFileUserState* st; double el; };
+    std::vector<Value> vals;
+    bool has_pivot = false;
     for (const auto& c : corr) {
         if (c.sat.empty() || c.sat[0] != cons || !c.valid) continue;
         const auto st = state.find(c.sat);
         if (st == state.end()) continue;
-        if (c.sat == p) ip = static_cast<long>(u.size());
-        u.push_back(c.value_m - st->second.x_m);
+        has_pivot = has_pivot || (!p.empty() && c.sat == p);
+        const auto e = elevation.find(c.sat);
+        vals.push_back({ c.sat, c.value_m - st->second.x_m, c.sigma_m * c.sigma_m, &st->second,
+                         e == elevation.end() ? 90.0 : e->second });
     }
-    if (ip < 0) {
+    // The covariance by state class: the correction's variance on the diagonal, plus
+    //  - the pivot: nothing (its state is the frame, frozen);
+    //  - a held satellite: its slant state's current covariance, cross terms with the other held satellites included
+    //    (the frame's common error comes in here);
+    //  - a satellite not held: its slant state's variance at birth on the diagonal, no cross terms, until held (a float
+    //    state fed by code is tested for a gross error only and carries almost no weight in the centre).
+    const auto held = [&p](const Value& v) { return v.sat != p && v.st->held; };
+    const std::size_t m = vals.size();
+    CrossSectionSmallEpoch u;
+    u.cov.assign(m * m, 0.0);
+    for (std::size_t i = 0; i < m; ++i) {
+        u.ids.push_back(vals[i].sat);
+        u.x.push_back(vals[i].u);
+        double var = vals[i].var_c;
+        if (vals[i].sat != p) {
+            if (held(vals[i])) {
+                var += vals[i].st->var_m2;
+            } else {
+                const double sin_el = std::sin(vals[i].el * 3.14159265358979323846 / 180.0);
+                var += settings_.state_birth_std_m * settings_.state_birth_std_m / std::max(sin_el * sin_el, 0.01);
+            }
+        }
+        u.cov[i * m + i] = var;
+        for (std::size_t j = 0; j < m; ++j) {
+            if (j == i || !held(vals[i]) || !held(vals[j])) continue;
+            const auto it = vals[i].st->cov_m2.find(vals[j].sat);
+            if (it != vals[i].st->cov_m2.end()) u.cov[i * m + j] = it->second;
+        }
+    }
+    CrossSectionSmallPool& pool = anchor_pool_[cons];
+    crossSectionSmallPush(pool, u);
+    std::vector<double>& scales = anchor_scales_[cons];
+    const auto count = [&](const CrossSectionSmallTest& t) {
+        scales.push_back(t.scale_raw);
+        if (t.floored) ++cnt.anchor_floor_bound;
+    };
+    // One pass: every satellite against the others, each left out of its own centre and scale.
+    for (std::size_t i = 0; i < m; ++i) {
+        if (vals[i].sat == p) continue;
+        const CrossSectionSmallTest t = crossSectionSmallTest(pool, vals[i].sat, kIonoFileAnchorAlpha,
+                                                              kCrossSectionSmallMin, true);
+        if (!t.formed) continue;
+        count(t);
+        ++(held(vals[i]) ? cnt.anchor_tested_held : cnt.anchor_tested_float);
+        if (t.refused) {
+            refused.insert(vals[i].sat);
+            ++(held(vals[i]) ? cnt.anchor_refused_held : cnt.anchor_refused_float);
+        }
+    }
+    // The refused satellites leave this epoch's centre and scale (the pivot's test, and the later epochs' scale): their
+    // values, rows and columns of the covariance.
+    if (!refused.empty()) {
+        CrossSectionSmallEpoch& last = pool.epochs.back();
+        std::vector<std::size_t> keep;
+        for (std::size_t i = 0; i < last.ids.size(); ++i)
+            if (!refused.count(last.ids[i])) keep.push_back(i);
+        CrossSectionSmallEpoch kept;
+        const std::size_t mk = keep.size();
+        kept.cov.assign(mk * mk, 0.0);
+        for (std::size_t a2 = 0; a2 < mk; ++a2) {
+            kept.ids.push_back(last.ids[keep[a2]]);
+            kept.x.push_back(last.x[keep[a2]]);
+            for (std::size_t b2 = 0; b2 < mk; ++b2) kept.cov[a2 * mk + b2] = last.cov[keep[a2] * m + keep[b2]];
+        }
+        last = std::move(kept);
+    }
+    // Refusal and return: an event at both edges, per satellite.
+    std::set<std::string>& before = anchor_refused_[cons];
+    cnt.anchor_sat_refused += static_cast<long>(refused.size());
+    for (const auto& id : refused)
+        if (!before.count(id)) {
+            ++cnt.anchor_sat_entries;
+            dec.events.push_back(fmt::format("screen refuses {} (no row)", id));
+        }
+    for (const auto& id : before)
+        if (!refused.count(id)) {
+            ++cnt.anchor_sat_returns;
+            dec.events.push_back(fmt::format("screen returns {}", id));
+        }
+    before = refused;
+    if (!has_pivot) {
         ++cnt.anchor_missing;
         return {};
     }
-    const std::vector<double> v = crossSectionStandardize(u, std::vector<int>(u.size(), 0), 1, 0);
-    const CrossSectionTail tail = crossSectionTailPooled(anchor_pool_[cons], v, 0.05, kIonoFileAnchorAlpha);
-    const double vp = v[static_cast<std::size_t>(ip)];
-    if (!tail.formed || !std::isfinite(vp)) {
+    // The pivot against the others' GLS prediction, the scale pooled over the last epochs without the pivot.
+    const CrossSectionSmallTest test = crossSectionSmallTest(pool, p, kIonoFileAnchorAlpha, kCrossSectionSmallMin, true);
+    if (!test.formed) {
         ++cnt.anchor_few;
         return {};
     }
-    if (vp > tail.crit) {
+    count(test);
+    ++cnt.anchor_tested_pivot;
+    if (test.refused) {
         ++cnt.anchor_failed;
-        dec.events.push_back(fmt::format("anchor {} refused: |u - median| / MAD {:.2f} > {:.2f}", p, vp, tail.crit));
+        dec.events.push_back(fmt::format("anchor {} refused: |T| {:.2f} > {:.2f} (nu {:.0f}, scale {:.4f} m)", p,
+                                         std::abs(test.t), test.crit, test.nu, test.scale));
         return {};
     }
     ++cnt.anchored_epochs;
@@ -497,9 +637,39 @@ std::string NetworkIonoConstraint::anchorPivot_(char cons, const std::vector<Ion
     return p;
 }
 
+void NetworkIonoConstraint::primeRowError(const NetworkIonoFile& file, double start, const IonoFileOffsets& offsets) {
+    if (!settings_.error_state || primed_) return;
+    primed_ = true;
+    IonoSameEpochPools pools;   // its own: the run's held reference starts at the first epoch
+    for (const auto& [t, links] : file.epochsBetween(start - kIonoTauWindowSeconds, start)) {
+        std::map<std::string, std::pair<double, int>> elev;   // satellite -> (sum, count) over the listed receivers
+        for (const auto& station : settings_.stations) {
+            const auto it = links->find(station);
+            if (it == links->end()) continue;
+            for (const auto& [sat, l] : it->second) {
+                elev[sat].first += l.elevation_deg;
+                ++elev[sat].second;
+            }
+        }
+        std::vector<IonoFileUserSat> sats;
+        for (const auto& [sat, e] : elev)
+            if (!sat.empty()) sats.push_back({ sat, e.first / static_cast<double>(e.second) });
+        std::map<char, std::vector<std::size_t>> by_cons;
+        for (std::size_t i = 0; i < sats.size(); ++i) by_cons[sats[i].sat[0]].push_back(i);
+        std::vector<IonoFileCorrection> out(sats.size());
+        for (std::size_t i = 0; i < sats.size(); ++i) out[i].sat = sats[i].sat;
+        for (const auto& [cons, idx] : by_cons) {
+            std::vector<IonoSiteResidual> res;
+            ionoSameEpochCorrections(settings_, *links, idx, sats, offsets, t, pools, out, &res);
+            row_error_.prime(t, cons, res);
+        }
+    }
+}
+
 IonoFileRowSystem ionoFileRowSystem(const std::vector<IonoFileRows>& rows, const std::map<std::string, double>& value,
                                     const std::map<std::string, double>& sigma,
-                                    const std::map<std::string, Eigen::Index>& column, const Eigen::VectorXd& x) {
+                                    const std::map<std::string, Eigen::Index>& column, const Eigen::VectorXd& x,
+                                    const std::map<std::string, Eigen::Index>* error_column) {
     IonoFileRowSystem out;
     Eigen::Index m = 0;
     for (const auto& r : rows) m += static_cast<Eigen::Index>(r.sats.size());
@@ -524,6 +694,30 @@ IonoFileRowSystem ionoFileRowSystem(const std::vector<IonoFileRows>& rows, const
         }
         out.R.block(first, first, row - first, row - first).array() += sr * sr;
     }
+    if (!error_column) return out;
+    // error_state: the corrections' errors are states (the plane reference's is zero and has none); the rows'
+    // covariance is the floor.
+    const auto errorOf = [&](const std::string& s) {
+        const auto it = error_column->find(s);
+        return it == error_column->end() ? Eigen::Index(-1) : it->second;
+    };
+    row = 0;
+    for (const auto& r : rows) {
+        const Eigen::Index er = errorOf(r.reference);
+        for (const auto& s : r.sats) {
+            const Eigen::Index es = errorOf(s);
+            if (es >= 0) {
+                out.H(row, es) += 1.0;
+                out.z(row) -= x(es);
+            }
+            if (er >= 0) {
+                out.H(row, er) -= 1.0;
+                out.z(row) += x(er);
+            }
+            ++row;
+        }
+    }
+    out.R = Eigen::MatrixXd::Identity(m, m) * kIonoRowErrorFloorM2;
     return out;
 }
 
@@ -552,6 +746,8 @@ std::string NetworkIonoConstraint::runEndLine() const {
                            cons, c.epochs_with_rows, c.rows, c.first_uses, rel, c.refloats, c.returns_validated,
                            c.returns_failed, c.pivot_handovers, c.beyond2, c.beyond3,
                            by.empty() ? "" : " (" + by + ")");
+        if (epoch_form)
+            out += fmt::format(" against {:.1f} / {:.1f} expected under each row's own t", c.expected2, c.expected3);
         if (epoch_form) {
             std::string wh;
             for (std::size_t i = 0; i < n_causes; ++i)
@@ -563,9 +759,26 @@ std::string NetworkIonoConstraint::runEndLine() const {
         }
         if (settings_.pivot_anchor)
             out += fmt::format(", anchored to the pivot {} epochs (re-anchored at {} hand-overs; fallbacks: pivot "
-                               "missing {}, too few {}, refused {})", c.anchored_epochs, c.anchor_handovers,
-                               c.anchor_missing, c.anchor_few, c.anchor_failed);
+                               "missing {}, too few {}, refused {}; other satellites refused {} satellite-epochs, "
+                               "{} refusals, {} returns)", c.anchored_epochs, c.anchor_handovers,
+                               c.anchor_missing, c.anchor_few, c.anchor_failed, c.anchor_sat_refused,
+                               c.anchor_sat_entries, c.anchor_sat_returns);
+        if (settings_.pivot_anchor) {
+            const auto sc = anchor_scales_.find(cons);
+            double med = 0.0;
+            if (sc != anchor_scales_.end() && !sc->second.empty()) {
+                std::vector<double> v = sc->second;
+                std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(v.size() / 2), v.end());
+                med = v[v.size() / 2];
+            }
+            const long tests = c.anchor_tested_pivot + c.anchor_tested_held + c.anchor_tested_float;
+            out += fmt::format("; screen by class: pivot tested {} refused {}, held tested {} refused {}, not held "
+                               "tested {} refused {}; pooled scale median {:.2f}, the floor at 1 bound {} of {} tests",
+                               c.anchor_tested_pivot, c.anchor_failed, c.anchor_tested_held, c.anchor_refused_held,
+                               c.anchor_tested_float, c.anchor_refused_float, med, c.anchor_floor_bound, tests);
+        }
     }
+    if (settings_.error_state) out += "; error state: " + row_error_.runEndLine();
     return out;
 }
 

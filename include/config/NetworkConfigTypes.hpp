@@ -403,6 +403,20 @@ namespace GnssProcessor {
         /// the rows against the highest active satellite for that epoch.  Without it the rows carry n - 2 of the n - 1
         /// differences and the common shift against the pivot is free (card GL5U2).  False: byte-identical.
         bool          iono_file_pivot_anchor{ false };
+        /// The plane rows' error at the user as a state (@c network.closed_loop.iono_file_error_state, default false):
+        /// each satellite's correction error is a first-order Gauss-Markov state (realtime/NetworkIonoRowError),
+        /// born at the row's variance at the start of its pass (first row, return, change of the plane reference),
+        /// propagated with phi = exp(-dt / tau) and q = sbar^2 (1 - phi^2) (sbar the pass's running RMS sigma), tau
+        /// estimated in the run from the sites' plane residuals over the preceding hour; a row after a pass's first
+        /// is withheld until the run has a tau.  The rows then carry the error states and a floor covariance.  Needs
+        /// @ref iono_file_combine "plane" and @ref iono_file_sigma_form "epoch".  False: byte-identical (card IOG).
+        bool          iono_file_error_state{ false };
+        /// Where the consumer's network ionosphere comes from (@c network.closed_loop.iono_source, default "file",
+        /// card NIW): @c file reads the four traces of the network run in @ref iono_file_logs; @c wire reads the same
+        /// values from the product file the consumer replays (the @c K and @c L records of
+        /// @c network.emit_link_iono), so @ref iono_file_logs is not needed.  Both fill one table, so the
+        /// constraint, its sigma and its error state are the same code either way.
+        std::string   iono_source{ "file" };
         /**
          * @brief Run the observe-mode integer search on the consumer's float
          *        (@c network.closed_loop.ar_observe, default false, byte-identical).
@@ -2185,6 +2199,17 @@ namespace GnssProcessor {
         /// way), but a live tail requires it for bounded product latency.  Default
         /// false, following the default-off toggle convention.
         bool product_flush_per_epoch{false};
+        /// Write the network's slant ionosphere into the product file (@c network.emit_link_iono, default false, card
+        /// NIW): after each emitted epoch's records, one @c L record per (station, satellite) link the solve holds a
+        /// slant column for (the station, the satellite, its elevation at the station, the absolute slant delay on
+        /// GPS L1 @c iono_total_m = x_lin + x_r, and the link's integer flag: the ring fix holds or decides the link at
+        /// this epoch, or the chain pins two of its bands), and once the @c K records of the stations (name and ECEF
+        /// position).  The values carry the rounding of @c network_ionosphere.csv and @c network_stations.csv, so a
+        /// user reading the wire reads the same numbers as a user reading those traces.  The S line carries
+        /// @c liono=1 and the legend declares @c K and @c L.  Needs @c product_output_path.  A live tail of a build
+        /// before this key flags the unknown records and turns unhealthy: a live stream gets this key only when every
+        /// reader is of a build that knows them.  False: no record, no token, the product file byte-identical.
+        bool emit_link_iono{false};
 
         // --- Per-station compute parallelism (PASS A geometry + PASS B assembly) ---
         // The per-station geometry/measurement-model work is embarrassingly

@@ -57,6 +57,7 @@
 #include "network/solve/DatumGraph.hpp"
 #include "network/diag/DdFrac.hpp"
 #include "network/emit/EmitStore.hpp"
+#include "network/emit/LinkIono.hpp"
 #include "network/solve/Estimator.hpp"
 #include "network/assembly/ExtraBandScope.hpp"
 #include "network/ar/FixedCycles.hpp"
@@ -120,6 +121,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/runend/RunTimingRunEnd.cpp", networkRunTimingRunEnd},
     {"the emit store: epochs emitted, skipped and withheld; heartbeats of a writer that never opened; the product contract round trip (B6)",
      "network/emit/EmitStore.cpp", networkEmitStoreRunEnd},
+    {"the link-ionosphere records: stations, epochs, links and the integer share by source (card NIW)",
+     "network/emit/LinkIono.cpp", networkLinkIonoRunEnd},
     {"stations in the solve and the addStation PD rejections",
      "network/runend/SolveStationsRunEnd.cpp", networkSolveStationsRunEnd},
     {"the observability rank gate and the datum-direction ratio",

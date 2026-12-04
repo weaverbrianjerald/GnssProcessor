@@ -51,10 +51,12 @@ namespace GnssProcessor {
         PhaseColour,        ///< Per-satellite phase colour state; network only.
         SatClock,           ///< Satellite clock ("G01|SC"); network stations only.
         RxSatCodeBias,      ///< Receiver-satellite code bias ("G01|C1W"); the single-receiver filter only.
+        IonoRowError,       ///< The error of a satellite's plane ionosphere correction at the user ("G01"); the real-time
+                            ///< consumer with network.closed_loop.iono_file_error_state only.
     };
 
     /// Number of dynamic state families.
-    inline constexpr std::size_t kStateFamilyCount = 10;
+    inline constexpr std::size_t kStateFamilyCount = 11;
 
     /**
      * @brief The variance re-inflations, in the order of the run-end line.
@@ -128,6 +130,7 @@ namespace GnssProcessor {
         NetworkPhaseColour,        ///< network.phase_colour_state.
         NetworkSatClocks,          ///< The network producer with estimation.estimate_sat_clocks.
         RxSatCodeBias,             ///< The single-receiver filter, uncombined, with estimation.estimate_rx_sat_code_bias.
+        IonoFileErrorState,        ///< network.closed_loop.iono_file with iono_file_error_state.
     };
 
     /**
@@ -254,6 +257,14 @@ namespace GnssProcessor {
               QRule::RandomWalk, &ProcessNoise::rx_sat_code_bias, "rx_sat_code_bias_q",
               BirthGate::RxSatCodeBias, InitialStdRule::ConfigField, &InitialStd::rx_sat_code_bias, "rx_sat_code_bias",
               true, false, true },
+        // No re-inflation, gap decouple, Q rule or snapshot tag: the consumer of the network's ionosphere file births
+        // each state at its row's variance, propagates it itself (Gauss-Markov, StateManager::propagateIonoRowErrorState)
+        // and prunes it at the end of its pass; a layout that holds one is refused by the snapshot writer.
+        { StateFamily::IonoRowError, "iono row error", "IOERR:", nullptr,
+              kNoReinflation, false, SatOfKey::Bare,
+              QRule::None, nullptr, nullptr,
+              BirthGate::IonoFileErrorState, InitialStdRule::CallerSupplied, nullptr, nullptr,
+              false, false },
     }};
 
     /**

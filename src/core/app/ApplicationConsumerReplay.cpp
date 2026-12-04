@@ -364,6 +364,10 @@ int Application::runConsumerReplay() {
     NetworkProductEmitter emitter = NetworkProductReader::makeReplayEmitter(file_contract);
 
     RealTimeEngine consumer(consumer_config, log_manager_);
+    // The network ionosphere from these records (network.closed_loop.iono_source "wire", card NIW): the records
+    // outlive the engine (both live to the end of this function).
+    if (consumer_config.getNetworkConfig().closed_loop.iono_source == "wire")
+        consumer.setNetworkIonoWireRecords(&records);
     if (!consumer.initialize()) {
         log->error("Consumer replay: consumer engine initialize() failed.");
         return 1;

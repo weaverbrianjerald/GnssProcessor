@@ -281,6 +281,25 @@ struct LineAssembler {
                 NetworkSatSolution& s = satSolution(f[1]);
                 s.clock_ura_m = std::stod(f[2]);
                 s.has_ura     = true;
+            } else if (tag == "K") {   // a station of the link-ionosphere records (card NIW)
+                if (!have_cur || f.size() < 5) { ok = false; return completed; }
+                NetworkProductSite site;
+                site.name = f[1];
+                for (std::size_t a = 0; a < 3; ++a) site.ecef[a] = std::stod(f[2 + a]);
+                cur.link_sites.push_back(std::move(site));
+            } else if (tag == "L") {   // one link's slant ionosphere at this epoch (card NIW)
+                if (!have_cur || f.size() < 6) { ok = false; return completed; }
+                NetworkProductLinkIono link;
+                link.station       = f[1];
+                link.sat           = f[2];
+                link.elevation_deg = std::stod(f[3]);
+                link.iono_m        = std::stod(f[4]);
+                link.integer       = f[5] == "1";
+                cur.link_iono.push_back(std::move(link));
+            } else if (tag == "T" || tag == "Y") {
+                // Reserved for the producer's tile form of the ionosphere (card NIW, option B: a tile header and a
+                // tile's per-satellite plane).  A reader of this build skips them without flagging the stream, so
+                // that form can be added without a second change of the readers.
             } else if (tag == "G") {   // per-epoch wall-clock time of generation (RT0-4)
                 if (!have_cur || f.size() < 3) { ok = false; return completed; }
                 cur.epoch.generation_time.week = std::stoi(f[1]);
@@ -360,6 +379,8 @@ struct LineAssembler {
                             c.disc_mark_scope_channel = (f[k].substr(10) == "channel");  // disc mark scope
                         } else if (f[k].rfind("dmscope=", 0) == 0) {
                             c.datum_mark_clock_scope = (f[k].substr(8) == "clock");  // datum-change mark scope
+                        } else if (f[k].rfind("liono=", 0) == 0) {
+                            c.link_iono = (f[k].substr(6) == "1");  // the K and L records (card NIW)
                         } else if (f[k].rfind("wumode=", 0) == 0) {
                             // Wind-up mode the producer ran, stored verbatim so a mode a
                             // later build adds survives a round trip.  Dispatched here,
@@ -623,7 +644,22 @@ void NetworkProductWriter::writeSLine_(const SbasisContract& contract) {
     // token skips it.
     if (!contract.windup_mode.empty())
         out_ << ",wumode=" << contract.windup_mode;
+    // The product carries the K and L records (network.emit_link_iono, card NIW); written only when armed.
+    if (contract.link_iono)
+        out_ << ",liono=1";
     out_ << '\n';
+}
+
+void NetworkProductWriter::writeLinkIono(const std::vector<NetworkProductSite>& sites,
+                                         const std::vector<NetworkProductLinkIono>& links) {
+    if (!out_) return;
+    // The rounding of the traces the file source reads (network_stations.csv, network_ionosphere.csv), so the two
+    // sources hold the same doubles: a departure from this writer's shortest-round-trip rule, on purpose (card NIW).
+    for (const NetworkProductSite& s : sites)
+        out_ << fmt::format("K,{},{:.4f},{:.4f},{:.4f}\n", s.name, s.ecef[0], s.ecef[1], s.ecef[2]);
+    for (const NetworkProductLinkIono& l : links)
+        out_ << fmt::format("L,{},{},{:.2f},{:.6f},{}\n", l.station, l.sat, l.elevation_deg, l.iono_m,
+                            l.integer ? 1 : 0);
 }
 
 void NetworkProductWriter::writeContract(const SbasisContract& contract) {
@@ -690,11 +726,18 @@ void NetworkProductWriter::writeHeader_(const SbasisContract* contract) {
          // stream can carry.
          << ((contract && contract->datum_mark_clock_scope) ? "[,dmscope=clock]" : "")
          << "[,pbhold=<1|2|3>][,wumode=<off|fractional|accumulated>]"
-            "   (B6 S-basis contract)\n"
+         << ((contract && contract->link_iono) ? "[,liono=1]" : "")
+         << "   (B6 S-basis contract)\n"
             "# N,constellation,band_digit[,ph=<sig>[+<sig>...]][,co=<sig>[+<sig>...]]"
             "[,comp=<sig>[+<sig>...]][,dph=<sig>][,dco=<sig>]"
             "   (declared signal roster; a contiguous N block"
             " REPLACES the previous declaration wholesale)\n";
+    // The link-ionosphere records (network.emit_link_iono, card NIW), declared only when armed so a producer without
+    // them writes the legend byte-for-byte.
+    if (contract && contract->link_iono)
+        out_ << "# K,station,ecef_x_m,ecef_y_m,ecef_z_m   (a station of the L records; in the first emitted epoch's block)\n"
+                "# L,station,sat,elevation_deg,iono_total_m,integer   (one link's slant ionosphere on GPS L1 at this"
+                " epoch; integer 1 when the network holds the link's integers)\n";
 }
 
 std::size_t NetworkProductWriter::writeSignalDeclaration(

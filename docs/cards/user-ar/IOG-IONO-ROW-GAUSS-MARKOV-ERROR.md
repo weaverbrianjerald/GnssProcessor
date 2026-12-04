@@ -1,0 +1,258 @@
+# IOG: the plane ionosphere row's error at the user as a Gauss-Markov state
+
+**STATUS**
+
+- **id:** IOG
+- **topic:** user-ar
+- **status:** open
+- **summary:** Pre-registered 2026-12-02 at the managing session's order of 21:05, which chose form 4 of card IOS
+  section 9. Each satellite's plane correction error at the user is carried as a first-order Gauss-Markov state, with
+  its correlation time estimated in the run from the sites' plane residuals. Step 1 (the model and its unit cases, no
+  key, no call site) is built:
+  - the engine equals the offline reader on the correlation time (synthetic set) and on a mirrored pass (day 145,
+    G15 against G24, 43 epochs) to 1e-12 m;
+  - pass starts and ends are counted by cause.
+  Step 2 (2026-12-03, section 4) is built on the merge round's tip: the key
+  `network.closed_loop.iono_file_error_state` (off), the model's one call site in `NetworkIonoConstraint`, a
+  `StateManager` family "iono row error" and the run-end expected counts; 44 of 44 named Debug cases pass.
+  Step 4 (section 5), on the gps-user worker's WTZZ00DEU plane arms:
+  - the engine equals the offline reader on every step and correlation time of the five days;
+  - at the user, the error state is better calibrated before the first hold but less accurate (median 3.27 against
+    1.35 cm, between satellites), and time to 10 cm is worse on all five days (by 2.5 to 21.5 min), with no held
+    integer different.
+  Not armed. Proposed: a correlation time primed from the network file's preceding hour, and states re-expressed
+  rather than restarted at a change of the plane reference.
+- **dates:** 2026-12-02 (pre-registration; step 1); 2026-12-03 (steps 2 and 4).
+- **knobs / posture:** `network.closed_loop.iono_file_error_state` (default false, ledger row UNVALIDATED).
+- **code:** branch `user/iono-row-gm-2026-12-03` (from `int/2026-12-01` at 85488fe; step 1 first built on
+  `user/iono-sigma-2026-12-02`): `realtime/NetworkIonoRowError` (`IonoCorrelationTime`,
+  `IonoRowPasses`, `IonoRowErrorModel`, `ionoRowErrorTransition`), suites `NetworkIonoRowError` and `IonoRowErrorWiring`;
+  `StateManagerIonoRowError.cpp`. Readers in
+  `D:\GnssProcessorSupport\gates\iono_sigma\` (`ios_forms.py`, `unit_case_gm.py`).
+- **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_iowg_<doy>_wtzz` (days 143 to 147, the error state on) against
+  `_rap_iowe_<doy>_wtzz`.
+- **source:** card [IOS](IOS-NETWORK-IONOSPHERE-SAME-EPOCH-SIGMA.md) sections 8 and 9; the managing session's
+  orders of 2026-12-02 19:05 and 21:05.
+
+**Outcome.** Open. Card IOS showed that the plane's ionosphere rows are right for one row but wrong as a sequence:
+re-applied every 30 s, they state 0.54 cm after 30 minutes against a true error near 4 cm. Carried as a first-order
+Gauss-Markov error with its correlation time from the run, the same rows were calibrated over passes offline (RMS z
+0.95 at 30 minutes) and kept 3.8 cm against 5.2 for the level applied once. This card builds that form in the
+engine. It is built (default off) and equals the offline reader on the WTZZ00DEU arms. There it is better calibrated
+before the first hold but less accurate, and time to 10 cm is worse on all five days. Two information losses of the
+build (no correlation time for the run's first 15 to 27 minutes, every pass restarted at a change of the plane
+reference) are proposed for repair before a second round.
+
+> Results are appended TO THIS FILE, below the text.
+
+## 1. The order and its decisions
+
+The managing session's order of 21:05 (card IOS section 9 accepted as read):
+- **Correlation time as estimated, no margin factor.** A factor would be a hand constant, the calibration holds
+  without it, and a long estimate only costs information.
+- **No row after a pass's first until the run has a correlation time.**
+- **The change test is dropped,** for the reason in card IOS section 9.4: its chi-square null is wrong for the
+  innovations.
+- **The state's variance from the pass's running RMS sigma.**
+- **The state form through `StateManager`** (keys through `StateKeySchema`) is preferred; measurement differencing
+  only if clearly simpler and shown equal on the offline filter.
+- **A change of reference and a return restart the state,** an event at both edges, counted.
+- **Its own key,** default off, ledger row UNVALIDATED, byte-identical when off. The run-end counter of card IOS
+  section 8.4 item 1 rides in the same commit series.
+
+Sequence:
+1. The model as a new file with its unit cases, one of them "engine equals offline" on a short mirrored pass. No key,
+   no call site.
+2. From the integration tip (gps-user's branch with be33831 and the pivot anchor, merged with the build gains): the
+   key, one call site in `NetworkIonoConstraint.cpp`, the counter. Debug compile check and the unit cases only.
+3. The branch to the gps-user worker, which merges it and builds the one engine.
+4. On its WTZZ00DEU plane arms: engine equals offline, and the grade over passes (stated sd against WTZR00DEU's
+   truth at 10, 20 and 30 minutes).
+
+## 2. Design
+
+- **Scope:** the plane form only. Its residuals feed the correlation time; the pair form has none, and its errors are
+  0.2 to 0.6 cm (card IOS section 6.3).
+- **State form, not measurement differencing.**
+  - Differencing would apply z_k - phi z_(k-1) with the matching covariance. It needs the previous epoch's row and
+    its covariance with the state. It also has to restart at every change of reference, return and row-reference
+    change of the engine's rows, which compares rows against the highest active satellite rather than the plane
+    reference.
+  - The state form carries e per satellite. A row x_s - x_r = c_s - c_r gains +1 on e_s and -1 on e_r, where the
+    plane reference's e is zero by construction. The state's birth, propagation and pruning are the existing pattern
+    of the phase-colour family (233a08c), in the one owner.
+  - Differencing is not simpler, so it is not built.
+- **The model (step 1)** is a plain value-type file with no engine state:
+  - `IonoCorrelationTime`, the causal estimate of one constellation: lag 10 min, window 60 min, 200 pairs, rho
+    clipped to [0.01, 0.999];
+  - `IonoRowPasses`, the passes of one constellation: starts by cause (first, return, reference change), ends by cause
+    (left, reference change), and each row's step (birth variance s_0^2, phi, q = sbar^2 (1 - phi^2), the running RMS
+    sigma, apply or withhold);
+  - `IonoRowErrorModel`, both per constellation, with its run-end line.
+  - A pass continues only from the constellation's previous row epoch. The transition uses the time since the
+    satellite's last row.
+
+## 3. Step 1: the model and its unit cases (2026-12-02, night)
+
+Suite `NetworkIonoRowError` (`tests/test_network_iono_row_error.cpp`). Expected values come from
+`gates/iono_sigma/unit_case_gm.py` (`unit_case_gm.txt`), which runs `ios_forms.py`'s own routines.
+- **Transition numbers.**
+- **Correlation time equals the offline routine.** On a synthetic set (3 sites by 2 satellites, 160 epochs, one series
+  missing for 5 epochs): no estimate at 198 pairs; then 6 epochs checked, from the first estimate through the gap to
+  the full window, equal to 1e-9 relative with the same pair counts.
+- **Engine equals offline on a mirrored pass.** Day 145, G15 against G24, 43 epochs of S1 rows with the offline
+  causal tau. The passes' steps drive a two-state filter (level, error). Its estimate and sd equal `gm_filter` of
+  `ios_forms.py` at every epoch to 1e-12 m, also with no tau at epochs 1 to 3 (rows withheld, state not propagated).
+- **Events at both edges.** First rows, a satellite leaving and returning (its index and running sigma restart), a
+  change of the plane reference (every open pass ends and restarts; a satellite new to the run counts as a first),
+  and a skipped constellation epoch.
+- **The model composes the estimate and the passes,** with its run-end line.
+
+Debug build of `gnss_tests` in the worktree (run gate, 2 slots): 11 of 11 cases in `NetworkIonoRowError` and
+`NetworkIonoSameEpoch` pass (`gates/iono_sigma/build/unit3.txt`). No key, no call site, no Release build, no run;
+nothing merged or pushed.
+
+## 4. Step 2: the key, the call site and the run-end counter (2026-12-03)
+
+Branch `user/iono-row-gm-2026-12-03`, from the merge round's tip `int/2026-12-01` at 85488fe (named by the
+integration session, 12:55), with card IOS sections 8 and 9 and step 1 carried over.
+- **The key:** `network.closed_loop.iono_file_error_state` (default false). The loader refuses it without
+  `iono_file_combine` plane and `iono_file_sigma_form` epoch. Its ledger row is UNVALIDATED; the configuration dump is
+  regenerated.
+- **The model's one call site** is in `NetworkIonoConstraint.cpp` (`stepRowError_`, called from `decide` after the
+  rows are formed and before they are counted):
+  - every constellation of the epoch steps, with its sites' plane residuals (now returned by the plane fit) and the
+    satellites whose corrections enter its rows: each row satellite and the row reference, which is the highest
+    active satellite or the anchored pivot. The plane reference is excluded; its correction is zero by construction;
+  - a row the model does not apply is withheld: after its pass's first, before the run has a correlation time;
+  - the steps go to the engine in `IonoFileDecision::row_error`.
+- **The state:** a new `StateManager` family, "iono row error" (label `IOERR:`, keyed by the bare satellite). It has
+  no snapshot tag, no Q rule (the general predict leaves it unchanged) and is born by the caller. Its methods are in
+  `StateManagerIonoRowError.cpp`: birth (an existing state is removed, the new one starts at 0 and the given
+  variance, uncorrelated), one Gauss-Markov step (value, covariance row and column times phi, plus q on the
+  variance), and a prune of the satellites whose pass ended.
+- **The engine** (`RealTimeEngine::applyNetworkIonoFile_`), after the refloats and before the rows:
+  - it prunes the states of satellites without a step and births at each start (or for a state missing without a
+    start, at the running sigma's square);
+  - it propagates the continuing states;
+  - it reads the indices again, since births and prunes move them;
+  - the rows (`ionoFileRowSystem` with error columns) gain +1 on e_s and -1 on e_r, the residual subtracts them, and
+    the covariance is 1e-8 m^2 times the identity, the offline filter's floor.
+  - In the measure-only form the model steps and writes its trace columns, and no state is made.
+- **The run-end counter** (card IOS section 8.4, item 1). In the same-epoch form the line "applied beyond 2 / 3 sigma"
+  is followed by the count expected under each row's own t(nu). Under the key, the model's line follows: passes
+  started and ended by cause, rows applied and withheld, epochs with and without a correlation time, and the last
+  correlation time.
+- **The trace.** Under the key, `logs/iono_file_trace.csv` gains `tau_s,err_step,err_k,err_start,err_phi,err_q_m2,
+  err_sbar_m,err_apply` for the engine-equals-offline check of step 4. The start code is 0 none, 1 first, 2 return,
+  3 reference change.
+- **Off.** Every path is gated on the key, so the products and the trace are unchanged. Two log texts change:
+  - the run-start table "state families as armed" gains the family's line on every run;
+  - in the same-epoch form, the run-end line gains its expected counts (log text only).
+- **Known limits:**
+  - before the first correlation time of a run, the run-end count "applied beyond" still counts a withheld row as
+    applied;
+  - a layout that holds the family cannot write a real-time state snapshot (the writer warns once and skips, as for
+    any unserialized family).
+
+Unit cases, Debug build of the named tests in the worktree (`wt_build.ps1 -TestFiles`, run gate 2 slots): 44 of 44
+in 9 suites pass (`gates/iono_sigma/build_iog/unit1.txt`). The new suite `IonoRowErrorWiring`
+(`tests/test_iono_row_error_wiring.cpp`) covers:
+- the family's row;
+- `StateManager` birth, step, re-birth and prune;
+- the row system with error columns against the system without;
+- the plane residuals: one per site, summing to zero, their sum of squares over nu the spread squared;
+- the owner: the plane reference without a step, the first rows applied, the next epoch's rows withheld before a
+  correlation time, and the run-end line;
+- off: no step.
+
+The suites run beside it: `NetworkIonoRowError`, `NetworkIonoSameEpoch`, `IonoPivotAnchor`, `StateFamilyTest`,
+`StateManagerFamiliesTest`, `ConfigMemberDump`, `UserPhaseColour`, `UserPhaseColourNetwork`. No Release engine was
+built and no run was made; nothing was merged or pushed.
+
+## 5. Step 4: the WTZZ00DEU plane arms (2026-12-03)
+
+The gps-user worker's arms `D:/GnssProcessorSupport/runs_gps/_rap_iowg_<doy>_wtzz`, days 143 to 147, 03:00 to 06:00, all
+exit 0:
+- **What they are:** each is `_rap_iowe_<doy>_wtzz` (plane, same-epoch sigma) with the key and
+  `files.enable_product_parse_cache` added.
+- **Engine:** `gnss_processor_gl5u1203c.exe` (sha256[:16] 88a5c8cd7de13ea7), branch `user/gps-l5-2026-12-02` at 978c2d7,
+  with 55b0a97 merged (9725d1e).
+- **Keys off:** the worker found `_rap_iowq_143_wtzz` on that engine byte-identical to `_rap_iowe_143_wtzz`, and the same
+  for a pair copy and a truth-bed copy.
+
+Readers `ios_iog_check.py` (`iog_check.txt`) and `ios_iog_grade.py` (`iog_grade.txt`), in the readers' folder.
+
+### 5.1 The engine equals the offline reader
+
+Every epoch of the five traces was mirrored from the network links:
+- **The corrections:** 6,655 refitted, within 5e-6 m.
+- **The correlation time:** formed from the run's own epochs. It exists at the same epochs in both (1,582 epochs, none in
+  one only) and agrees within 5e-4 s, the trace's precision.
+- **The passes:** rebuilt from the engine's membership and plane reference. Over 5,531 steps, k, the start cause and the
+  apply flag never differ. phi agrees within 5e-10; the running sigma within 5e-5 m and q within 0.6 % relative, both
+  limited by the trace's 1e-4 m print of `sigma_m`.
+
+### 5.2 The run-end lines
+
+| Day | Passes started (first / return / reference change) | Rows applied / withheld before tau | Epochs without tau | Applied beyond 2 / 3 against expected |
+|---|---|---|---|---|
+| 143 | 14 (9 / 1 / 4) | 953 / 98 | 52 (26 min) | 93 / 50 against 139.8 / 44.9 |
+| 144 | 26 (9 / 1 / 16) | 957 / 127 | 52 (26 min) | 45 / 13 against 145.1 / 47.1 |
+| 145 | 30 (9 / 0 / 21) | 980 / 122 | 55 (27.5 min) | 112 / 51 against 160.3 / 58.8 |
+| 146 | 27 (9 / 0 / 18) | 1,064 / 97 | 30 (15 min) | 29 / 12 against 147.2 / 47.2 |
+| 147 | 17 (9 / 0 / 8) | 1,066 / 67 | 29 (14.5 min) | 22 / 0 against 147.4 / 47.2 |
+
+Beyond 3, days 143 and 145 sit at their expected count. On day 145 the excess is G29: 46 of its 71 rows beyond 2 are
+also beyond 3, the dawn block of card IOS section 8.
+
+### 5.3 The user against WTZR00DEU over passes
+
+The user's slant state x_s and its stated sd come from the trace, before the epoch's rows. The user's error is
+u_s = x_s - (I_s - I_p), with p the user's pivot (zero variance) and I WTZR00DEU's network slant. There is one value per
+error-state pass at 10, 20 and 30 minutes into it, read from both arms at the same epoch and satellite.
+
+- **Against the pivot, both arms fail.** RMS z is 5.2 to 6.8.
+  - The cause is a part common to every satellite against the pivot: the median over epochs of the epoch's median u is
+    6.7 to 7.5 cm with the error state on and 1.3 to 2.8 cm off (days 143 to 145), and 16 to 17 cm in both on days 146
+    and 147.
+  - That common level is free in rows that leave the pivot out (card GL5U2; `iono_file_pivot_anchor` was off in both
+    arms). The error state's weaker rows let it grow on days 143 to 145.
+- **Centred on the epoch** (the between-satellite part the network rows are about):
+
+  | | Error state on: RMS z / beyond 3 / median abs. u / median sd | Off |
+  |---|---|---|
+  | 10 min (78 passes) | 1.76 / 7.7 % / 1.08 cm / 2.00 cm | 2.95 / 7.7 % / 0.63 cm / 1.53 cm |
+  | 20 min (44) | 1.84 / 9.1 % / 0.51 cm / 1.46 cm | 2.29 / 6.8 % / 0.43 cm / 1.08 cm |
+  | 30 min (31) | 1.37 / 6.5 % / 0.39 cm / 1.38 cm | 1.27 / 3.2 % / 0.34 cm / 0.66 cm |
+  | Before the first hold | 2.27 / 14.1 % / 3.27 cm / 3.15 cm | 3.57 / 13.0 % / 1.35 cm / 2.67 cm |
+  | After the first hold | 0.78 / 1.3 % / 0.22 cm / 0.72 cm | 0.98 / 1.2 % / 0.29 cm / 0.65 cm |
+
+  Before the first hold, the error state's stated sd is closer to its errors, and its errors are larger. After the
+  first hold the two are alike. Day 145 carries most of the excess in both arms (RMS z 2.91 on, 4.93 off).
+- **The position** (the worker's readings, control `agu3_rpbx_<doy>_wtzz`):
+  - Time to 10 cm is 40.5, 24.5, 77.5, 32.5 and 33.0 min, against 19.0, 22.0, 70.0, 17.5 and 30.5 without the key.
+    That is worse on every day, by 2.5 to 21.5 min.
+  - The first hold is later on four of the five days.
+  - No held integer differs from the control.
+
+### 5.4 Reading and proposal (the arming decision is the managing session's)
+
+The form is built and equals the offline reader. It does what card IOS section 9 measured: the rows' stated
+information falls to what their errors carry. At this user that costs accuracy before the first hold, and with it
+time to 10 cm. Not armed. Two parts of the build lose information that card IOS's offline comparison did not lose,
+and both are fixable without a number from another day:
+1. **A correlation time from the run's start.** The engine estimates tau only from its own epochs, so for the first 15
+   to 27 minutes of each 3-h user run no row after a pass's first is applied (67 to 127 rows a run). The network file
+   holds the preceding hour of the same network run. The estimator can be primed from the file's own residuals for
+   [start - 1 h, start). That is data of the run, not of another day.
+2. **A plane-reference change that re-expresses the states rather than restarting them.** The plane reference changed 4
+   to 21 times in 3 h. Each change ends every pass, re-births each error state at a fresh variance and drops its
+   correlation with the past, which treats a persistent error as new. Over the same sites a correction against r' is
+   the correction against r less the r' correction, so the states transform as e'_s = e_s - e_r'. Exact when the
+   site sets agree; otherwise a restart, counted. A plane reference held while it still qualifies would remove most
+   changes.
+
+Then the same five arms again. Bar: time to 10 cm and held integers against `_rap_iowe`, and the grade of section 5.3.
+Separately, the common level against the pivot (5.3, first item) is card GL5U2's `iono_file_pivot_anchor`; the error
+state and the anchor have not been run together.

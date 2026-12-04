@@ -139,12 +139,14 @@ namespace GnssProcessor {
             clc.iono_file           = cl.value("iono_file", false);
             clc.iono_file_logs      = cl.value("iono_file_logs", std::string{});
             clc.iono_file_combine   = cl.value("iono_file_combine", std::string("pair"));
+            clc.iono_source         = cl.value("iono_source", std::string("file"));
             clc.iono_file_test_k    = cl.value("iono_file_test_k", 4.0);
             clc.iono_file_return_ep = cl.value("iono_file_return_ep", 4);
             clc.iono_file_min_elev_deg = cl.value("iono_file_min_elev_deg", 30.0);
             clc.iono_file_measure_only = cl.value("iono_file_measure_only", false);
             clc.iono_file_sigma_form   = cl.value("iono_file_sigma_form", std::string("table"));
             clc.iono_file_pivot_anchor = cl.value("iono_file_pivot_anchor", false);
+            clc.iono_file_error_state  = cl.value("iono_file_error_state", false);
             if (cl.contains("iono_file_stations") && cl["iono_file_stations"].is_array())
                 for (const auto& s : cl["iono_file_stations"])
                     if (s.is_string()) clc.iono_file_stations.push_back(s.get<std::string>());
@@ -163,7 +165,10 @@ namespace GnssProcessor {
             const auto refuse = [](const std::string& why) {
                 throw std::runtime_error("network.closed_loop.iono_file is on but " + why);
             };
-            if (clc.iono_file_logs.empty()) refuse("iono_file_logs (the network run's logs folder) is empty");
+            if (clc.iono_source != "file" && clc.iono_source != "wire")
+                refuse("iono_source must be \"file\" or \"wire\", got \"" + clc.iono_source + "\"");
+            if (clc.iono_source == "file" && clc.iono_file_logs.empty())
+                refuse("iono_file_logs (the network run's logs folder) is empty");
             const std::size_t n = clc.iono_file_stations.size();
             if (clc.iono_file_combine == "pair") {
                 if (n != 2) refuse("iono_file_combine \"pair\" needs two iono_file_stations, got " + std::to_string(n));
@@ -181,6 +186,8 @@ namespace GnssProcessor {
                 refuse("iono_file_sigma_form must be \"table\" or \"epoch\", got \"" + clc.iono_file_sigma_form + "\"");
             if (clc.iono_file_sigma_form == "epoch" && clc.iono_file_combine == "single")
                 refuse("iono_file_sigma_form \"epoch\" has no measured form for iono_file_combine \"single\"");
+            if (clc.iono_file_error_state && (clc.iono_file_combine != "plane" || clc.iono_file_sigma_form != "epoch"))
+                refuse("iono_file_error_state needs iono_file_combine \"plane\" and iono_file_sigma_form \"epoch\"");
             const auto& e = clc.iono_file_sigma_elev_deg;
             const auto& s = clc.iono_file_sigma_m;
             if (clc.iono_file_sigma_form == "table") {   // the same-epoch form does not read the tables
@@ -2258,6 +2265,18 @@ namespace GnssProcessor {
         // toggle discipline.
         network_config_->product_flush_per_epoch =
             jval<bool>(json, "network.product_flush_per_epoch", "product_flush_per_epoch", false);
+        // The network's slant ionosphere on the wire (card NIW): the K and L records.  Off: byte-identical.
+        network_config_->emit_link_iono =
+            jval<bool>(json, "network.emit_link_iono", "emit_link_iono", false);
+        if (network_config_->emit_link_iono) {
+            if (network_config_->product_output_path.empty())
+                log->warn("Network: network.emit_link_iono is set but network.product_output_path is empty: no "
+                          "product file is written, so the key is inert.");
+            else
+                log->warn("Network: network.emit_link_iono ON (card NIW): the product file carries the stations (K) "
+                          "and every emitted epoch's slant ionosphere per link with its integer flag (L), at the "
+                          "rounding of network_ionosphere.csv; a live tail of an older build turns unhealthy on them.");
+        }
         if (network_config_->product_flush_per_epoch) {
             if (network_config_->product_output_path.empty())
                 log->warn("Network: network.product_flush_per_epoch is set but "
