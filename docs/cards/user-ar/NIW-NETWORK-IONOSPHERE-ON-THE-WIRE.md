@@ -575,3 +575,40 @@ beyond the table are the time-correlated case.
   form at WTZZ (WTZR00DEU alone, table form) would separate the two.
 - **ARHT with a sigma from its own site.** No second network receiver stands near ARHT, so a site table needs the
   user-side closure.
+
+## 2026-12-04: two arms at WTZZ that close the ceiling (rule, before the runs)
+
+**Order.** The managing session, after accepting the ceiling reading. No more runs at ARHT or KOKB. These two arms end
+the ionosphere readings until the author chooses the step.
+
+**What the WTZZ row says.** With the ionosphere known from a receiver at the same site, the float reaches 5 cm after
+40 min (five-day median), and the first hold still comes at 64 min. The pace is then set by the user's own fixing rule,
+not by the ionosphere: the 2026-12-02 finding (card IOS, card GL5U2) again.
+
+**Arm a, `_rap_agu3_rpbj_<doy>_wtzz`** (days 143 to 147, 5 starts): WTZR00DEU alone with the table form, the form ARHT
+and KOKB had.
+- Keys: `iono_file_combine` single, `iono_file_stations` [WTZR00DEU], `iono_file_sigma_form` table.
+- Table: the leave-one-day-out WTZR minus WTZS table of the ceiling row.
+- Every other key as in rpbi; engine m1203r3, control agu3_rpbr, priority 06.
+- Against rpbi it separates the pair from the single and the same-epoch sigma from the table. Against the control it
+  says whether the single form is sound where the table belongs.
+- Readings and harm rule: those of the ceiling row.
+
+**Arm b, `agu3_rpbk`** (the pair plus card IOF's "search opened"): **not run, the mapping is not clean.** Card IOF's
+search settings were three keys of `estimation.ambiguity_resolution`. Against today's reference user (the agu3_rpbx
+arm), in `src/core/filter/AmbiguityResolver.cpp` at int 9580e4b:
+- **`max_position_sigma_m` 0.20** (today 0.05). The gate stops a search while the float's 3D sigma is wide. Today's user
+  arms `success_rate_replaces_sigma_gate`, under which a wide sigma passes on to the bootstrap success-rate test
+  (lines 665 to 670). The gate is already open, and the key is inert.
+- **`enable_partial_ar` true** (today false). When the full set fails, it searches a subset by backward elimination
+  (lines 3042 to 3050). The subset is checked by `selectFixableSubset_` (lines 97 to 123) against the ratio threshold,
+  the success rate and the fixed per-pair fraction bound `nl_max_per_pair_frac` only.
+  - It is not checked against the pair tests today's user arms in the full-set path: `nl_pair_sigma_test`, the settle
+    and common conditions and the small-call odds (lines 2971 to 3027). These tests protect against wrong fixes (card
+    DFG).
+  - A partial fix would therefore enter with fewer guards than a full one. Opening it is a change of the fixing rule,
+    and the resolver needs a build to give the subset the same tests.
+- **`min_epochs` 2** (today 10). The guard skips the first N calls (lines 551 to 557). This is the one key that maps
+  cleanly, and alone it is not card IOF's "search opened".
+
+The arm therefore waits for a build that gives the partial subset the full-set pair tests. That build is not ordered.
