@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 613 public const getters without arguments; 1467 dump statements.
+// 613 public const getters without arguments; 1470 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1227,6 +1227,9 @@ add("getNetworkConfig.estimate_rx_extra_band_code_delay", cfg.getNetworkConfig()
         add(p1_ + ".q_m2ps", v1_[i1_].q_m2ps);
     }
 }
+add("getNetworkConfig.sat_phase_bias_drift.enable", cfg.getNetworkConfig().sat_phase_bias_drift.enable);
+add("getNetworkConfig.sat_phase_bias_drift.window_s", cfg.getNetworkConfig().sat_phase_bias_drift.window_s);
+add("getNetworkConfig.sat_phase_bias_drift.level", cfg.getNetworkConfig().sat_phase_bias_drift.level);
 add("getNetworkConfig.second_code_channel", cfg.getNetworkConfig().second_code_channel);
 add("getNetworkConfig.second_code_signals", cfg.getNetworkConfig().second_code_signals);
 add("getNetworkConfig.second_code_sigma_scale", cfg.getNetworkConfig().second_code_sigma_scale);
