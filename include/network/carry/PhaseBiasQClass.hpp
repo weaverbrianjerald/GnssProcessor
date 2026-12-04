@@ -36,7 +36,9 @@ struct NetworkRun;
  * @param sat       The satellite ("G08").
  * @param signal    The phase signal of the column ("L5Q"); its second character is the band digit.
  * @param q_default The rate of every other column (@c filter.process_noise.sat_phase_bias_q).
- * @return The rate of the first class whose system, block and band match the column; @p q_default otherwise
+ * @return The in-run rate when the satellite is in the band-5 drifting state and the column is on band 5
+ *         (network.sat_phase_bias_drift, network/carry/PhaseBiasDrift.hpp); else the rate of the first class
+ *         whose system, block and band match the column; @p q_default otherwise
  *         (no class, a satellite without a resolved block, a malformed signal).
  */
 double networkPhaseBiasQ(const std::vector<NetworkPbQClass>& classes, const net::SatTable& sats,

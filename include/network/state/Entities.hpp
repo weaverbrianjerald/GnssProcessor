@@ -72,6 +72,7 @@
 #include "network/emit/PhaseFrameHold.hpp" // PhaseFrameSample
 #include "network/solve/Sbasis.hpp"         // NetworkSbasis::PinPairHold
 #include "network/assembly/MeasurementAdmission.hpp"   // MeasurementAdmissionArc
+#include "network/carry/PhaseBiasDrift.hpp"   // PbDriftArc, PbDriftSat
 #include "network/assembly/SignalIntegrity.hpp"   // SignalIntegrityArc
 #include "network/slip/RawObservables.hpp"   // IonoCsState
 #include "network/driver/RunTypes.hpp"   // LocalCarry, SdEwlFix
@@ -333,6 +334,11 @@ struct SatelliteState {
     /// network.sat_phase_bias_q_classes is non-empty; read by networkPhaseBiasQ.  Absent: no class applies.
     /// ColdStart: re-derived from the antenna file at every setup, a warm resume included.
     std::optional<std::string> block;
+    /// The in-run band-5 phase-bias drift state (network.sat_phase_bias_drift; network/carry/PhaseBiasDrift.hpp):
+    /// drifting or not, its rate, its last window statistic.  Written by networkPhaseBiasDriftEpoch, read by
+    /// networkPhaseBiasQ and the ring fix's cascade release.  Absent unless armed.  ColdStart: a resumed run
+    /// starts every satellite stiff.
+    std::optional<PbDriftSat> pb_drift;
     /// per-satellite window sums
     /// Was @c NetworkCarryState::clm_win.  ColdStart.
     std::optional<ClockLevelInnovWin> clm_win;
@@ -929,6 +935,10 @@ struct LosState {
     /// LOS as a first sighting and re-vets it, the conservative direction.  Was
     /// @c NetworkCarryState::si_arc.  ColdStart.
     std::optional<SignalIntegrityArc> si_arc;
+    /// The line of sight's arc of the three-carrier combination for the band-5 drift estimate
+    /// (network.sat_phase_bias_drift; network/carry/PhaseBiasDrift.hpp).  Written and read only by
+    /// networkPhaseBiasDriftEpoch.  Absent unless armed.  ColdStart: a resumed run starts every arc cold.
+    std::optional<PbDriftArc> pb_drift_arc;
     /// I-in-block per-LOS slant-iono carry (network.carry_iono_in_block): the absolute slant
     /// delay in metres at L1 (x_lin + x_r), with the F3 bookkeeping (blk / blk_idx /
     /// coupling / birth_s), folded as a column of the station's whitened block like a carried

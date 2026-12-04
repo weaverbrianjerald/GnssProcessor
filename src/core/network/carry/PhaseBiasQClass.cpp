@@ -14,6 +14,7 @@
 #include "products/ProductCache.hpp"
 #include "config/NetworkConfigTypes.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <map>
@@ -37,7 +38,13 @@ std::string blockKey(const std::string& b) {
 
 double networkPhaseBiasQ(const std::vector<NetworkPbQClass>& classes, const net::SatTable& sats,
                          const std::string& sat, const std::string& signal, double q_default) {
-    if (classes.empty() || sat.empty() || signal.size() < 2) return q_default;
+    if (sat.empty() || signal.size() < 2) return q_default;
+    // The in-run band-5 drift (network/carry/PhaseBiasDrift.hpp): a drifting satellite's band-5 column takes its
+    // measured rate, before any class.  Absent (unarmed, or the satellite never tested): no change.
+    if (signal[1] == '5')
+        if (const PbDriftSat* d = net::getSat(sats, sat, &net::SatelliteState::pb_drift); d != nullptr && d->drifting)
+            return std::max(q_default, d->q_m2ps);
+    if (classes.empty()) return q_default;
     const std::string* block = net::getSat(sats, sat, &net::SatelliteState::block);
     if (block == nullptr) return q_default;
     for (const NetworkPbQClass& c : classes)

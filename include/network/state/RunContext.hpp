@@ -113,6 +113,7 @@
 #include "network/emit/PhaseFrameHold.hpp"                   // PhaseFrameHoldCounters
 #include "network/diag/PhaseVisibleDiag.hpp"                 // PhaseVisibleDiagCounters
 #include "network/assembly/SecondCodeScope.hpp"              // SecondCodeScopeCounters
+#include "network/carry/PhaseBiasDrift.hpp"                  // PhaseBiasDriftCounters
 #include "network/assembly/SecondPhaseScope.hpp"             // SecondPhaseScopeCounters
 #include "network/slip/CommonBandScope.hpp"                  // CommonBandScopeCounters
 #include "network/solve/SolveGlue.hpp"                       // SolveGlueCounters
@@ -176,6 +177,11 @@ namespace GnssProcessor {
         /// network.sat_phase_bias_q_classes: the phase-bias process-noise classes by (block, band); empty when unarmed
         /// (one rate, @ref q_pb, for every column).  Read through networkPhaseBiasQ (network/carry/PhaseBiasQClass.hpp).
         std::vector<NetworkPbQClass> pb_q_classes{};
+        /// network.sat_phase_bias_drift.*: the in-run band-5 drift estimate (network/carry/PhaseBiasDrift.hpp);
+        /// enable false when unarmed.
+        NetworkPbDriftConfig pb_drift{};
+        /// filter.measurement_noise.phase_std_m: the stated phase sigma of the drift test's null (m).
+        double pb_drift_phase_std_m{};
         double q_cb{};      ///< filter.process_noise.sat_code_bias_q: satellite code bias process noise (m^2/s)
         /// network.ledger_reentry: the gap re-entry response takes its population from
         /// the arc ledger's admitted lifecycle.  Read here only by the
@@ -2490,6 +2496,7 @@ namespace GnssProcessor {
     ///   BrdcWireCounters                   network/emit/BrdcWire.hpp
     ///   PhaseVisibleDiagCounters           network/diag/PhaseVisibleDiag.hpp
     ///   SecondCodeScopeCounters            network/assembly/SecondCodeScope.hpp
+    ///   PhaseBiasDriftCounters             network/carry/PhaseBiasDrift.hpp
     ///   SecondPhaseScopeCounters           network/assembly/SecondPhaseScope.hpp
     ///   ChannelAllCounters                 network/assembly/ChannelAll.hpp
     ///   MultiGnssCounters                  network/assembly/MultiGnss.hpp
@@ -2580,6 +2587,7 @@ namespace GnssProcessor {
           PhaseFrameHoldCounters,
           PhaseVisibleDiagCounters,
           SecondCodeScopeCounters,
+          PhaseBiasDriftCounters,
           SecondPhaseScopeCounters,
           ChannelAllCounters,
           MultiGnssCounters,

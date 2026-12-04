@@ -82,6 +82,7 @@
 #include "network/ar/ProducerAr.hpp" // log-only producer AR and NEQ export
 #include "network/ar/FixedCycles.hpp" // the fixed-cycle fold and its ledger of fixed cycles: a detached held solve only the emission reads
 #include "network/carry/Inject.hpp"
+#include "network/carry/PhaseBiasDrift.hpp"   // networkPhaseBiasDriftEpoch
 #include "network/assembly/CanonicalPairAdmission.hpp" // canonical-pair admission seam
 #include "network/assembly/SecondBandAdmission.hpp"    // second-band admission seam
 #include "network/assembly/SignalRoster.hpp"  // signal roster and arc-ledger observatory
@@ -386,6 +387,10 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // `oracle_pin` event the pointer is null, no branch is reachable, and the output
     // is byte-identical.
     networkOraclePinEpoch(run, ep);
+    // The in-run band-5 phase-bias drift (network/carry/PhaseBiasDrift): each GPS satellite's test and state, before
+    // the ring fix's hold stage (which re-decides the held band-5 integers of a satellite entering the state) and
+    // the carry decision (which reads the rate).  No-op unless network.sat_phase_bias_drift.enable.
+    networkPhaseBiasDriftEpoch(run, ep);
     // The ring fix (network/ar/RingFix.hpp): this epoch's releases and the hold table PASS B
     // folds, serially, after the election (the chain record) and PASS A's slip latch and before
     // the vehicle's drop pass.  No-op without network.ring_fix.enable.

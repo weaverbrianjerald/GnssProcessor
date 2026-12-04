@@ -4034,6 +4034,19 @@ namespace GnssProcessor {
             }
         }
         // The stations' troposphere gradients (a parameter of the station set, uncarried).
+        // The in-run band-5 phase-bias drift (network/carry/PhaseBiasDrift).  A window or level outside its range
+        // is an error, never a silent default: it would change which satellites are freed.
+        {
+            auto& d = network_config_->sat_phase_bias_drift;
+            d.enable   = jval<bool>(json, "network.sat_phase_bias_drift.enable", "", false);
+            d.window_s = jval<double>(json, "network.sat_phase_bias_drift.window_s", "", 1800.0);
+            d.level    = jval<double>(json, "network.sat_phase_bias_drift.level", "", 1.0e-6);
+            if (!(std::isfinite(d.window_s) && d.window_s > 0.0))
+                throw std::runtime_error("network.sat_phase_bias_drift.window_s must be a positive number of "
+                                         "seconds.");
+            if (!(std::isfinite(d.level) && d.level > 0.0 && d.level < 0.5))
+                throw std::runtime_error("network.sat_phase_bias_drift.level must lie in (0, 0.5).");
+        }
         // No top-level legacy spelling: a root "estimate_tropo_gradients" is the single-receiver
         // flag's (estimation.estimate_tropo_gradients), which sets the consumer's layout.
         network_config_->estimate_tropo_gradients =

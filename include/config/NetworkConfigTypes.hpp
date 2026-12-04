@@ -2163,6 +2163,30 @@ namespace GnssProcessor {
         double      q_m2ps{ 0.0 };   ///< The class's random-walk rate (m^2/s), > 0.
     };
 
+    /**
+     * @brief The in-run estimate of each satellite's band-5 phase-bias drift (@c network.sat_phase_bias_drift.*;
+     *        network/carry/PhaseBiasDrift.hpp).
+     *
+     * Per GPS satellite, from its own data: the change over @ref window_s of the three-carrier combination free
+     * of geometry and first-order ionosphere, mean over the stations that see it continuously, tested against
+     * white phase noise at the stated sigma (@c filter.measurement_noise.phase_std_m; the scatter over stations
+     * replaces it when larger) at the two-sided @ref level.  A satellite that rejects enters the drifting
+     * state: its band-5 phase-bias column takes the measured rate instead of the stiff
+     * @c filter.process_noise.sat_phase_bias_q; a satellite that shows no drift keeps the stiff rate.  Off
+     * (default): nothing is formed, byte-identical.
+     */
+    struct NetworkPbDriftConfig {
+        bool   enable{ false };     ///< @c network.sat_phase_bias_drift.enable.
+        /// @c network.sat_phase_bias_drift.window_s: the lag of the change (s), > 0.  Default 1800: the lag at which
+        /// the Block IIF band-5 drift stands well above Block IIIA's floor in the network median of the
+        /// combination (card L5T addendum 2: 14.4 against 5.6 mm at 30 min, 7.7 against 4.2 mm at 15 min).
+        double window_s{ 1800.0 };
+        /// @c network.sat_phase_bias_drift.level: two-sided level of each satellite's test at each epoch, in
+        /// (0, 0.5).  Default 1e-6: about one false entry in ten days of 32 satellites at 30 s (an evaluation per
+        /// satellite and epoch; the windows overlap, so fewer).
+        double level{ 1.0e-6 };
+    };
+
     struct NetworkConfig {
         std::vector<StationConfig> stations;  ///< Peer stations (>=2); each needs a known ECEF (held fixed).
         NetworkInjectConfig inject;           ///< Event-harness fault injector (network.inject.*; absent => off, byte-identical; docs/record/SPEC_event_harness.md).
@@ -2492,6 +2516,9 @@ namespace GnssProcessor {
         /// resolved once at setup (network/carry/PhaseBiasQClass).  Fingerprinted when non-empty.  Empty (default):
         /// one rate for every column, byte-identical.
         std::vector<NetworkPbQClass> sat_phase_bias_q_classes{};
+        /// @c network.sat_phase_bias_drift.*: the in-run band-5 phase-bias drift estimate (NetworkPbDriftConfig).
+        /// Takes precedence over a class for a drifting satellite.  Fingerprinted when enabled.
+        NetworkPbDriftConfig sat_phase_bias_drift{};
         /// A network station contributes, as code-only rows, every allow-listed band-1
         /// code it reports for a satellite besides the code its canonical latch selected
         /// (docs/record/refound/SCC_second_code_channel_2026-09-21.md, R1).

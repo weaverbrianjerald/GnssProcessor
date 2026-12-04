@@ -65,6 +65,7 @@
 #include "network/qc/GrossLos.hpp"
 #include "network/solve/HandoverStransform.hpp"
 #include "network/carry/Inject.hpp"
+#include "network/carry/PhaseBiasDrift.hpp"   // networkPhaseBiasDriftRunEnd
 #include "network/carry/InvariantCarryDriver.hpp"
 #include "network/emit/LedgerEmit.hpp"
 #include "network/carry/LevelAuthority.hpp"
@@ -209,6 +210,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/slip/OraclePin.cpp", networkOraclePinRunEnd},
     {"the ring fix: decisions, holds, releases and the audit",
      "network/ar/RingFixSeams.cpp", networkRingFixRunEnd},
+    {"the in-run band-5 phase-bias drift",
+     "network/carry/PhaseBiasDrift.cpp", networkPhaseBiasDriftRunEnd},
     {"the sim-only oracle slip response",
      "network/slip/SlipOracle.cpp", networkSlipOracleRunEnd},
     {"the eq34 chain datum: re-references, pin audit, seed round, slip-aware election",

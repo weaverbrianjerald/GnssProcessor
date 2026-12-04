@@ -422,6 +422,7 @@ add_library(gnss_core STATIC
     src/core/network/slip/OraclePinSetup.cpp
     src/core/network/carry/Coupling.cpp
     src/core/network/carry/PhaseBiasQClass.cpp
+    src/core/network/carry/PhaseBiasDrift.cpp
     src/core/network/carry/CouplingExact.cpp
     src/core/network/carry/ClockClone.cpp
     src/core/network/carry/SharedHistory.cpp
@@ -1092,6 +1093,7 @@ add_executable(gnss_tests
     tests/network/test_rx_gf_datum.cpp
     tests/network/test_rx_code_bias_stand_in_network.cpp
     tests/network/test_phase_bias_q_class.cpp
+    tests/network/test_phase_bias_drift.cpp
     tests/network/test_ring_fix_window_family.cpp
     tests/network/test_ring_fix_cascade_tests.cpp
     tests/network/test_chain_forest_lead.cpp
