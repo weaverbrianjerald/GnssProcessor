@@ -11,7 +11,7 @@
   conditioning as the output (key `estimation.ambiguity_resolution.detached_hold`), and the release and entry test
   on the float at alpha 1e-5 with a measure mode (key `estimation.ambiguity_resolution.hold_test`). Both default off.
   Pre-registered 2026-12-04 before any run of the build was read.
-- **dates in the text:** 2026-12-04 (order, build, pre-registration, results of runs (a) to (d))
+- **dates in the text:** 2026-12-04 (order, build, pre-registration, results of runs (a) to (d), the census follow-up)
 - **knobs / posture:** two new keys, default off, ledger UNVALIDATED: `estimation.ambiguity_resolution.detached_hold`,
   `estimation.ambiguity_resolution.hold_test` (off, measure, act; needs the first). Nothing armed in any generated
   file.
@@ -23,7 +23,7 @@
 - **source:** the managing session (`local_b007c645`), order of 2026-12-04 (about 05:50) giving the build of design
   (b) as card HRT section 6 defines it, on its re-computation of the combination rows of card SPP.
 
-**Outcome.** Built and run (2026-12-04, section 4). Keys off are byte-identical to m1204r5 and the measure mode acts on nothing. The detached hold alone (key D) leaves every grade of the 85 field starts at its control's median and does not give the hold share back without the search pair. The test on the float finds right holds above the level in 42 % of field test rows and 0.5 % on the bed (alpha 1e-5): the field float covariance is over-confident by a factor near 10. In act, 146_wuh2's wrong hold ends 7.5 minutes after the fix and the tail from minute 60 falls from 355 / 3 epochs above 20 / 50 cm to 151 / 0, but the held share after minute 60 falls from a median of 100 % to 53 %. Not a candidate for arming before the covariance (card UFC3).
+**Outcome.** Built and run (2026-12-04, sections 4 and 5). Keys off are byte-identical to m1204r5 and the measure mode acts on nothing. The detached hold (key D) leaves every grade of the 85 field starts at its control's median; with the search pair off its memory loses no set (section 5: the whole-set leaves were the resolver's census counting against the search's reference; fixed, measurement only), and the held share after minute 60 rises 5.5 points in the mean, about two fifths of the search pair's apparent gain. The test on the float finds right holds above the level in 42 % of field test rows (alpha 1e-5): the field float covariance is over-confident by a factor near 10. In act the wrong hold of 146_wuh2 ends in 7.5 minutes but the held share falls to 53 %: act is closed until the covariance is honest (card UFC3).
 
 <!-- The text below is the record; results go under dated headings at its end. -->
 
@@ -319,3 +319,73 @@ Added 2026-12-04, 07:25: the branch is rebased onto `int/2026-12-01` at 1d4c5c2 
 managing session ordered. The commits named above are now f4ee029 (was cbfbe23), 6d014a2 (was 3c2a00f), af09d14 (was
 708a8a7) and this card's results commit. The sources outside `docs/` are identical to 708a8a7, so the engine
 (c906b4a56fb7d595) and every run above stand.
+
+## 5. Whole-set leaves with the search pair off: the census, not the memory (2026-12-04, 08:11)
+
+**The question** (the managing session, after section 4): epochs with three or more satellites leaving the held set,
+counted by card HRT's rule (`hrt_leaves.py`, the HELDSET lines of the resolver's census), are 34 at 23 starts in
+`agu3_r5j` and still 32 at 23 starts in `dhmn`, against 4 and 6 with the search pair on. Which event empties the
+memory where the design says it survives?
+
+**None empties the memory.** The 32 whole-set epochs of `dhmn` beside the detached hold's own log lines
+(`whole_sets.py`, `whole_sets.csv`):
+
+- 20 have a HELDMEM leave line at that epoch, and every one of them drops 2 members: one satellite's L1C and L2W
+  restarted; 19 of the 20 have a GF jump line at that epoch, 8 of those on the search's reference. The other satellites (median 6
+  per epoch, up to 9) leave the census but stay in the memory.
+- 12 have no memory line at all: at each one the search's reference changes (G14 to G30 at 143_arht minute 74, G18 to
+  G29 at 143_ascg minute 57, G24 to G15 at 143_dav1 minute 158.5, and nine more), and the memory is unchanged.
+
+The output keeps the survivors: at 143_dav1 minute 56 (G15, the search's reference, reset by the jump test) the
+per-satellite trace of `dhmn` holds 7 L1C / L2W samples at hold scale before and after the epoch while the trace's
+n_held falls from 7 to 0 for ten minutes and more; `agu3_r5j` shows the same, its fix pinned in the filter.
+
+**What empties is the count.** `AmbiguityResolver::censusHeldPairs_` (`src/core/filter/AmbiguityResolver.cpp`,
+1877 to 1895 at af09d14) counts a satellite held when its double difference against the SEARCH's reference is held
+on two signals; with the memory, `ddPairHeld_` (line 1868) asks that both the satellite and that reference be members.
+When the reference leaves the memory (its reset) or the search moves to a reference outside it, every pair fails and
+the census reports the whole set gone. The memory ties its members to each other whatever the reference: this is the
+fourth case of the question, a count still taken from the search's pairs. The census feeds the trace's n_held,
+held_joined and held_left, the run-end held-census line and `heldSatellites()` (the jump test's counters, the
+float phase scale and the ionosphere file, both off in these arms, and the unrecorded rule's forget list); no state.
+
+The unit test `AResetOfTheAnchorRekeysAndKeepsEveryOtherMember` (`tests/test_held_memory.cpp`) covers the memory:
+the anchor's reset re-keys the group to the surviving member with the lowest id and keeps every other member and its
+integer. It does not reach the resolver's census, which counts against the search's reference, not the memory's
+anchor; no test fed the census a memory.
+
+**The fix** (default off; the key-off census is unchanged): with a memory set, the census reads it per satellite. A
+satellite is held when it is a member (anchor included) of at least two signal groups that hold another satellite;
+n_held is the number of such satellites less one (the pairs against one of them, the count the variance census gives
+when the reference is held). New unit test `ArFixQuality.WithTheMemoryAResetOfTheSearchReferenceCostsOnlyThatSatellite`
+(`tests/test_ar_fix_quality.cpp`): a memory of four satellites anchored on the search's reference G12, then G12 reset
+and the group re-anchored on G05: the census keeps three (n_held 2, one leave), where the variance census on the same
+pairs loses all four. Release engine `gnss_processor_dhold1204b.exe` in `gates/exe/x64-Release-dhold2/` (sha256[:16]
+c3a169eda713d8a3; the engine of section 4 left in place for the stochastic screen).
+
+**Runs.** `dhmn2_<start>` (`agu3_r5j` + D + R measure) and `dhm2_<start>` (`agu3_r5js` + D + R measure), 85 starts
+each, on the new engine; all exit 0 (`read_census.py`, `read_census.txt`).
+
+| read | agu3_r5j | dhmn | dhmn2 | agu3_r5js | dhm | dhm2 |
+|---|---|---|---|---|---|---|
+| per-satellite trace identical to the row before | | | 85 of 85 (to dhmn) | | | 85 of 85 (to dhm) |
+| trace columns other than the census differing | | | none | | | none |
+| whole-set epochs (starts) | 34 (23) | 32 (23) | 0 (0) | 4 (4) | 6 (6) | 0 (0) |
+| held share after minute 60, median | 86.67 % | 86.67 % | 97.50 % | 100 % | 100 % | 100 % |
+| held share after minute 60, mean | 76.26 % | 76.12 % | 81.60 % | 88.97 % | 89.69 % | 90.11 % |
+| starts under 100 % | 61 | 59 | 47 | 27 | 29 | 23 |
+
+The fix moves the count only: every position, sigma and per-satellite column is identical to the runs of section 4.
+With the search pair off the held share after minute 60 rises 5.49 points in the mean (higher at 23 starts, lower at
+none); with it on, 0.42 points (higher at 7).
+
+**How much of the search-pair key's gain is the count.** `agu3_r5js` minus `agu3_r5j`: +12.70 points in the mean
+(higher at 52 starts, lower at 6). Read with the memory's census on both sides: `dhmn2` minus `agu3_r5j` +5.34 points
+(the share of that gain the census against a moving reference had hidden with the pair off) and `dhm2` minus `dhmn2`
++8.51 points (higher at 38, lower at 5): the extra pair's own gain in holds. About two fifths of the key's apparent
+gain in the held share was the count, three fifths are holds the extra pair adds. Not shown: whether the remaining
+gap (`dhmn2` under 100 % at 47 starts) is the time to hold a satellite the memory has lost, which the per-start
+rejoin times would say.
+
+D stands with this census. The section 4 rows of D are unchanged in every graded quantity; their n_held columns are
+the old count.
