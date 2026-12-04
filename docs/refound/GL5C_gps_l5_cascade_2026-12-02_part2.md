@@ -654,3 +654,8 @@ Runs `D:/GnssProcessorSupport/runs_gps/_rap_mwz{0,1}_{s_6,n146_2}` and `_rap_mwz
 The first condition fails, so days 143 and 147 were not run. At the network the rule is an accounting of false flags
 (1,079 a day-146 6 h, two thirds of them on the L2/L5 lane) and one exoneration channel of the common-band scope; it
 is not a remedy for the L2/L5 refloats. Nothing armed.
+
+**Ruling** (managing session, 2026-12-03 21:13): the network's zero-estimate rule is closed as measured and not
+needed. Its key drives no refloat, so `net/mw-zero-net-2026-12-03` (`0a4fc2f`) stays unmerged as the record; this
+section lands on `net/cut-certify-2026-12-03`. The drain of the detector's lane events goes to the owner of
+`d0a82d7`, not to the network. With this the network side of the L5 step has nothing left to build.
