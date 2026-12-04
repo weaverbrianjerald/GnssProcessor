@@ -10,7 +10,7 @@
   them the user models today, and which biases a second channel on a band would need from the network (the reading
   for the roadmap step "all channels"); and the user side of the three-band E26 row (85 user starts against
   `agu3_rpbx`) when the reference session reports it.
-- **dates:** 2026-12-03 (pre-registration; the channel reading, section 1; why the three-band row holds less, section 2; the dual control on the three-band products and the WUH2 case, section 3; why the WUH2 user took and kept a wrong fix, section 4; what disturbs the three-band user's pivot, section 5).
+- **dates:** 2026-12-03 (pre-registration; the channel reading, section 1; why the three-band row holds less, section 2; the dual control on the three-band products and the WUH2 case, section 3; why the WUH2 user took and kept a wrong fix, section 4; what disturbs the three-band user's pivot, section 5; the old fraction cap and an odds bound, section 6).
 - **knobs / posture:** none armed; reading only (no build, no run).
 - **code:** none. Tool `D:/GnssProcessorSupport/runs_gps/_user/dfg/channels.py` (output `channels.txt`).
 - **run dirs:** none (RINEX files under `C:/GnssProcessor/data/2026-<doy>/obs/`, network products
@@ -305,3 +305,38 @@ threshold in the lane's own scale (a fraction of the 5.86 m cycle, not the L1/L2
 detector's own slip estimate is 0 lane cycles; the L2W reset withheld for an L2/L5 detection the L1/L2 lane does not
 confirm (the primary pair has its own detector); and the event recorded by default (a counter and a line) so the default
 run names it. Each would be a key, default off, graded on the truth bed and the row's five worst starts.
+
+## 6. 2026-12-03: what the old fraction cap and an odds bound would have done, from the logs
+
+The managing session's order of the evening, from the resolver logs of the three sets (no run; `cap_counterfactual.py`,
+output `cap_counterfactual.txt`). A fix event is an admitted narrow-lane fix at an epoch whose previous epoch held
+nothing; its hold is "wrong-looking" when the 3D error stays above 20 cm for more than 5 minutes inside it (a position
+proxy: the field has no truth for the integers). The cap's verdict is the logged `cap_refuses` of the same epoch's
+PAIRSIGMA line. The odds of a pair (fraction f, stated sd s, cycles) are exp((1 - 2|f|) / (2 s^2)); the log gives only
+the largest statistic |f| / s of the call, so each pair's odds are at most exp((1 - 2|f|) max_stat^2 / (2 f^2)) and the
+smallest of these bounds the fix's worst odds from above: the refusals counted for an odds bar are certain (a lower
+bound on what the bar would refuse). The delay of a good fix refused is the time to the next admitted fix the rule would
+pass.
+
+| set | fix events (good / wrong-looking) | old cap refuses: wrong / good (delay median, max) | odds below 1e3: wrong / good | odds below 1e6: wrong / good |
+|---|---|---|---|---|
+| control `agu3_rpbx` | 146 / 2 | 2 of 2 / 65 of 146 (0.5, 75.5 min) | 2 of 2 / 34 (0.5, 74.5 min) | 2 of 2 / 51 (0.5, 74.5 min) |
+| dual on three-band `agu3_e26d` | 134 / 3 | 3 of 3 / 61 of 134 (0.5, 12.0 min) | 3 of 3 / 35 (0.5, 12.0 min) | 3 of 3 / 46 (0.5, 12.0 min) |
+| row `agu3_e26l5` | 158 / 5 | 2 of 5 / 70 of 158 (0.5, 4.5 min) | 1 of 5 / 46 (0.5, 1.0 min) | 1 of 5 / 54 (0.5, 1.0 min) |
+
+The wrong-looking fixes of the two-band sets are all at WUH2: day 144 tow 14340 (worst-pair odds at most 9.6 and 14.4
+to 1, P_s 0.99966, largest fraction 0.41 and 0.39), day 145 tow 100620 (at most 0.55 and 1.03 to 1, P_s 0.99986,
+fraction 0.52 and 0.50) and, on the three-band products, day 146 tow 186570 (at most 2.96 to 1, P_s 0.99911, fraction
+0.448; the 6.4e5 of the worst-statistic pair G21 is not the worst pair: G17 at 0.448 has an sd of at least 0.219
+cycle). Each was admitted by the sigma form with odds near even. The row's five: two at WUH2 the cap or the odds bar
+would refuse (day 145 tow 100590, odds at most 0.19), and three whose fractions are 0.002 to 0.01 with odds beyond 1e11
+(day 145 tow 100620, day 146 tow 189090, WTZZ day 147 tow 270390): no fraction bar sees them; a position error with sound
+integers, or a fix in a stretch already off, is the likelier reading.
+
+**Reading.** The sigma form adopted on 2026-12-02 let through every wrong-looking fix of the two-band sets, each at odds
+of at most 15 to 1; the old cap would have refused all of them, at the price of refusing 42 to 46 % of the good fixes,
+mostly for one epoch (median delay 0.5 min; the longest 75.5 min). A bound stated as odds at 1e3 catches the same wrong
+fixes while refusing about half as many good ones (23 to 26 %), with the same median delay. Requiring both the sigma
+form and an odds bound (or the honest float covariance of card UFC, which refuses the WUH2 fix through the success rate,
+section 4) is the candidate; the counts here are from the logs, so a run with the rule in force is still needed to
+measure its effect on the first hold and the hold share.
