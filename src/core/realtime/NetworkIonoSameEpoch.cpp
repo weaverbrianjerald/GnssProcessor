@@ -91,7 +91,7 @@ void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, c
             if (held->empty() || sats[i].sat != *held) continue;
             std::set<std::string> sites_r;
             for (const auto& r : rx)
-                if (usable(linkOf(links, r, sats[i].sat))) sites_r.insert(site_of.at(r));
+                if (usable(networkIonoLinkOf(links, r, sats[i].sat))) sites_r.insert(site_of.at(r));
             if (sites_r.size() >= kIonoMinSites) ref = i;
         }
         *held = sats[ref].sat;
