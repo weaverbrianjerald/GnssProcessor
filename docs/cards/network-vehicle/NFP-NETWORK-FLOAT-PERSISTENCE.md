@@ -24,8 +24,9 @@
     contradicted links themselves. Code persistence, latitude, neighbour distance and link counts do not separate the
     stations. Their decisions sit at |frac_if| / sigma_if 0.66 against 0.48. Proposal: the ring fix's stated sigma
     scaled by the station's measured persistence, one helper with the user's.
-- **dates:** 2026-12-03 (pre-registration; the reading, evening).
-- **knobs / posture:** none (reading only).
+- **dates:** 2026-12-03 (pre-registration; the reading, evening; the oracle arm's decision rule, night).
+- **knobs / posture:** none for the reading; the oracle arm's instrument `network.ring_fix.sigma_scale_table` (default
+  off, UNVALIDATED).
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_sfc_n{143,144,145,146,147}_6` (the GPS-only two-band reference
   network, 55 stations, 6 h each; `network.trace_postfit_rows` armed: `logs/network_pf_rows.csv`).
 - **source:** the managing session's order of 2026-12-03 18:08 (`local_b007c645`): "IS THE NETWORK'S OWN FLOAT
@@ -215,3 +216,112 @@ its own link, and S0 is a trailing mean of that residual).
 - Whether Lambda_hat over a trailing hour is stable enough to gate on. Over the five 6 h days, a station's Lambda of
   b varies with a coefficient of variation of 0.21 at the median station (0.10 to 0.44, 10th to 90th percentile, 54
   stations with all five days); its spread over one hour was not measured.
+
+## 2026-12-03 (night): the oracle arm, the decision rule (written before any run)
+
+The managing session's order of 2026-12-03 (night, part D): the proposal above tested first as an ORACLE. The ring
+fix's stated sigma_if is scaled by sqrt(Lambda of b) of the link's station and elevation band, read offline from this
+card's own reading of the same day; a second arm scales it by ONE factor at every station. No estimator is built
+unless the oracle earns it. No user rows until the network reading is in.
+
+**Instrument.** `network.ring_fix.sigma_scale_table` (commit 19ccc2f on branch `net/nfp-oracle-2026-12-03`, from
+`int/2026-12-01` at 9580e4b; default off and byte-identical off; ledger row UNVALIDATED; unit suite
+RingFixSigmaTable).
+- A CSV of rows `station,band,factor`, with band `all` or an elevation band 0 to 3 ([0, 20), [20, 35), [35, 50),
+  [50, 90] degrees, the sign monitor's bands). A band row wins over the station's `all` row; a station without a row
+  keeps factor 1.
+- The factor multiplies sigma_if in N1's log-odds, (1 - 2 frac_if) / (2 (sigma_if s f)^2) with s =
+  `network.ring_fix.sigma_scale`, where a link is decided (the decision and the ordering reading of the same gate).
+- Unchanged: the wide lane's odds, the stated sigma_if and frac_if in the trace, the fraction bound (the odds rule has
+  no sigma in it), the resume crossing and its test.
+- The uniform arm uses the same key with one `all` row per station, not `network.ring_fix.sigma_scale`. That key
+  scales the wide lane's odds too, so it would change a second quantity the oracle leaves alone.
+
+**Tables** (`D:/GnssProcessorSupport/gates/nfpo/make_tables.py`, outputs `tables/oracle_<k>.csv`,
+`tables/uniform_<k>.csv`, `tables/SUMMARY.txt`).
+- **Statistic:** Lambda of b, raw form, as in section 2 (lags 1 to 20, arcs of 40 epochs or more).
+- **Field day d:** from `gates/nfp/out/nfp_<d>.json`, this card's reading of `_rap_sfc_n<d>_6`.
+- **Simulator:** from the same reading of `_rap_nfpc_s6`, the GPS-only simulator reference file with no other change,
+  run by an earlier engine with the key absent (`gates/nfp/oracle/lam_s.csv.persistence.json`).
+
+| | 143 | 144 | 145 | 146 | 147 | sim |
+|---|---|---|---|---|---|---|
+| stations with a row | 55 | 55 | 55 | 55 | 54 | 60 |
+| median Lambda (all elevations) | 3.276 | 3.299 | 3.721 | 3.687 | 3.846 | 4.777 |
+| uniform factor, sqrt of the median | 1.810 | 1.816 | 1.929 | 1.920 | 1.961 | 2.186 |
+| oracle rows (all, band) | 55, 214 | 55, 214 | 55, 213 | 55, 211 | 54, 208 | 60, 238 |
+| oracle factor range | 0.28 to 4.49 | 0.33 to 5.57 | 0.20 to 4.43 | 0.45 to 4.94 | 0.38 to 5.49 | 0.16 to 3.37 |
+| oracle rows below 1 | 14 | 14 | 15 | 12 | 14 | 3 |
+
+- Factors below 1 (Lambda below 1, a negative sum of correlations) are kept as read. They loosen the gate at those
+  stations and bands (WIND00NAM and MRO100AUS among them). The oracle is the reading, not a bounded rule.
+
+**Arms.** All arms are 6 h networks, 4 threads, priority 06, after the jump test's gfu8 tickets, on one engine built
+from 19ccc2f.
+- Control: the reference file with the key absent.
+- `uniform`: the uniform table of the day.
+- `oracle`: the oracle table of the day.
+- Files: days 143 to 147 from `golden_field_gps_n<d>_refound.json` and the simulator from `golden_sim_gps_refound.json`
+  (int/2026-12-01 at 9580e4b). Each arm differs from its control only in the key and the run paths.
+- Before the arms: the control on the new engine against round 3's engine on the same file (key absent: products
+  identical expected).
+
+**Decision rule.** Rules 1 to 3 compare each arm with the same-engine control; rule 4 compares the oracle with the
+uniform arm; rule 5 is the simulator.
+1. **Primary: contradicted holds.** The run's own `sign_open` events, summed over the five days, as a count AND per
+   1,000 held link-hours (held link-epochs times 30 s). The reference control on the earlier engine had 12, 8, 9, 9,
+   13 = 51. An arm reduces them when both of these hold:
+   - its five-day count is below the control's by more than two Poisson standard deviations of the difference,
+     2 sqrt(n_arm + n_control) (about 20 events at 51 against 51);
+   - its rate per 1,000 held link-hours is lower too.
+   A count that falls only as fast as the held share falls is not a reduction.
+2. **Cost.**
+   - Held link-epochs lost, in per cent of the control's, by hour 1 to 6, pooled and per day.
+   - The time to the first hold per ring: the median over rings and days, arm against control.
+3. **Integers free of frames against the control.**
+   - What differs: components and link-epochs, by hour.
+   - Which of the control's `sign_open` events the arm removes, and which it adds. Two events are matched by station,
+     satellite and an overlapping hold span.
+4. **Oracle against uniform (whether a per-station estimator is worth building).**
+   - **The comparison line.** Each arm is a point (held share pooled over hours 1 to 6, `sign_open` per 1,000 held
+     link-hours). The straight line from the control (factor 1) to the uniform arm stands for what one factor buys.
+   - **Oracle beats uniform** when, at its own held share, its rate lies below that line by more than the Poisson
+     two-sigma of its own count.
+   - **Oracle loses** when its held share is below the uniform's and its rate is not below the uniform's.
+   - **Outside the interval.** If the oracle's held share lies outside the control-to-uniform interval, the line is
+     extended, and the reading says so.
+   - **Readings.**
+     - Oracle beats uniform: the persistence ranks the stations, and the in-run estimator is the next step.
+     - Oracle level with uniform: any wider sigma removes trips, and no per-station estimator is built.
+     - Neither arm removes trips (rule 1): the over-confidence of the gate is not what lets the contradicted holds in.
+5. **Simulator.** In each arm, the truth audit has 0 wrong held link-epochs and 0 wrong decisions, and no more than
+   1 % of the simulator control's held link-epochs are lost (the bar named in the proposal).
+
+**Expectation, written before the run** (`gates/nfpo/predict.py`, output `predict.txt`).
+- **The simulator is not near white.** Its median Lambda of b is 4.78 (2.95 to 6.80 over 60 stations), above every
+  field day. The premise that the simulator arm should come out near identical does not hold.
+- **The model.** For each decision of a control, it computes N1's log-odds at the formal sigma, L. A factor f defers
+  the decision when L / f^2 falls below ln 1e6. The delay comes from L growing in proportion to the time since the
+  link's rows began.
+- **The model's inputs and limits.**
+  - The controls are `_rap_sfc_n<d>_6` and `_rap_nfpc_s6`.
+  - The oracle is modelled with the station's `all` row only (the trace has no elevation).
+  - Neither the persist streak nor the cascade is modelled. A hold tightens its ring's other floats, so the real
+    delays are shorter. The model reads the loss from above.
+
+| | 143 | 144 | 145 | 146 | 147 | sim |
+|---|---|---|---|---|---|---|
+| decisions in the control | 973 | 967 | 964 | 897 | 989 | 916 |
+| uniform: deferred (%), median delay (min) | 78, 13 | 79, 14 | 81, 18 | 81, 18 | 80, 20 | 97, 34 |
+| oracle: deferred (%), median delay (min) | 68, 19 | 68, 22 | 68, 21 | 72, 21 | 70, 25 | 98, 33 |
+| held link-epochs lost, model (uniform, oracle; %) | 15, 19 | 15, 22 | 20, 21 | 19, 23 | 22, 31 | 38, 38 |
+
+- **Most decisions are deferred.** The control decides most links at the epoch their odds first pass, so most
+  decisions sit just above the bar, and any factor above 1 defers them.
+- **Expected outcome.**
+  - Both arms cost held share in hours 1 and 2 and after every re-entry. The oracle costs more than the uniform arm on
+    each field day: it defers fewer decisions, but by longer, at the high-Lambda stations.
+  - On the simulator: 0 wrong in every arm, and a loss well over the 1 % bar in both arms, so rule 5 is expected to
+    FAIL for both.
+  - On rule 1: no expectation is stated. Whether the deferred decisions are the ones that later turn contradicted is
+    what the arms measure.
