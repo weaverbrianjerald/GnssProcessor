@@ -13,7 +13,9 @@
   the response. One key, default off. Built the same night; stage 1 stopped on the cold form's missing MW unit;
   corrected (the MW term in the user's own model unit, commit 3c26ecf), stage 1 passed again and the 85 starts run
   against `agu3_rpbx`: 0 held integers changed, field catches 3 of 11. Form chosen the same night (the exact law, m =
-  8, the MW floor; a GF floor read offline and withdrawn); its build and stage 1 follow.
+  8, the MW floor; a GF floor read offline and withdrawn), built (2682f96), stage 1 of record on a current simulator
+  network passed (the earlier simulator tables were on a stale pre-DHH network) and the 85 starts run: 0 held
+  integers changed, catches 7 of 11.
 - **dates:** 2026-12-03 (pre-registration; build, stage 1, correction (a), reading (b) and stage 2 the same night).
 - **knobs / posture:** none armed. New key `estimation.cycle_slip.gf_jump_m` (int, default 0: off and byte-identical;
   ledger UNVALIDATED).
@@ -25,7 +27,7 @@
   your three-carrier test"; card HWL section 2.1 (`docs/cards/user-ar/HWL-HOLDS-THAT-GO-WRONG-LATER.md` on branch
   `user/iono-row-gm-r2-2026-12-03` at 7453a97, not yet on the integration branch).
 
-**Outcome.** Open: built (GPS L1/L2 only; the joint grid holds GPS wavelengths), corrected so the MW term is compared in the user's own model unit, and run on all 85 starts. On the simulator single-carrier slips are caught 18 of 18 with 0 flags on the clean file; (1,1) slips 5 of 9. On the field set no held integer changes (241,923 link-epochs), the two HWL wrong-hold episodes go, hold share after minute 60 falls 1.2 points; 3 of the 11 field jumps are caught (power about one half at 15 degrees). Flags run at four times the level at 10 to 20 degrees. The managing session chose the exact law, m = 8 and the MW floor (offline: 18 of 18, (1,1) 8 of 9, field 7 of 11, 897 flags); a GF floor from the model's phase sigma blinds the test and was withdrawn.
+**Outcome.** Open: the chosen form (the exact null law, m = 8 by the key, a floor on the MW term at one model unit; no GF floor, since the model's phase sigma is a safe weight, not the receiver's noise) is built and run. Stage 1 of record, on a current simulator network: single-carrier slips 18 of 18, (1,1) 8 of 9, 2 flags on the clean file, 0 wrong held; a pivot flag costs every hold for about 21 minutes at 1 to 3.5 cm (the response's stated cost). On the 85 starts: 0 held integers changed, 7 of 11 jumps caught (felt still: 1 of 7), 56 flags on held satellites, 32 pivot flags, hold share after minute 60 down 1.9 points. Level and m: no choice made.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -416,3 +418,178 @@ field the GF floor (2.7 / 1.6 / 1.1 / 0.8 cm by class at 0.002 m phase) lies abo
 against 7. Missed under both: 146_wuh2 G22 L2W 04:03:00 (10.7 deg), 146_wuh2 G25 L1C 05:37:30 and 05:39:30 (15.0 and
 14.8 deg), 147_wuh2 G14 L2W 03:17:30 (11.5 deg); the GF floor also misses 144_wuh2 G25 L1C 05:46:00. SCRZ's tail at 10
 to 20 degrees (12.6 to 13.0 per 1,000) is the one receiver far above the level.
+
+## 2026-12-03 (late night, later): stage 1 of record on a current simulator network, the response's stated cost, stage 2 of the chosen form, the level read offline, SCRZ's tail
+
+Engine `gnss_processor_gfu8.exe` (Release, `-Unity`, the sources of 2682f96 and 7a4e9b6; unit cases of the exact law and
+the MW floor 38 of 38 passed). Every arm is the reference user's with only `estimation.cycle_slip.gf_jump_m` changed (8;
+the control 0, same engine). Tools and outputs: `D:/GnssProcessorSupport/gates/gfu/` (`grade_gfu.py`, `make_stage1r.sh`,
+`stage1r_*.txt`, `level_offline.py`, `scrz_tail.txt`).
+
+**Note on the earlier simulator tables (appended; nothing above is changed).** Every truth-bed and pivot table of this
+card before this section, including those of the section "the form chosen", was replayed on `_rap_gps0_s_6`, a network
+written before card DHH was armed (`network.datum_change_mark_scope` at its default "all"). At 04:42:30 its GPS clock
+pivot hands over and the wire marks every phase bias of every GPS satellite; the user resets every ambiguity, as the
+wire declares, and holds nothing for about 67 minutes after. Those tables are therefore read on a stale base: their
+detections stand (the test reads only the user's own observations), their hold counts and 3D errors after 04:42:30 do
+not. The stage 1 of record is the one below.
+
+**Stage 1 of record.** The simulator network `_rap_usd_s_6` (scope "clock"; it differs from the GPS-only reference file
+only in user keys and thread counts), whose `products.txt` is byte-identical to that of `_rap_sb1203_m1203r3_s_6`
+(sha256 1e7fd4633b73b86defc4...), so the grade holds for either name. The user arms replay it through
+`network.closed_loop.replay_products_path` (16 arms: three slip classes and the clean file, four pivot cases, each at key
+8 and key 0).
+
+Grading rule for "wrong held". The earlier grader picked, for each satellite and epoch, the ambiguity of least variance
+as the held one. On this bed every single-difference ambiguity carries the same variance (2.24e-4 m^2), so the tie rule
+counted float ambiguities as held: in the (1,1) arm it counted 42 samples of G23, which carries the one missed (1,1)
+slip, left the held set at 05:03 and never rejoined it. The grade below counts only the satellites in the resolver's
+own held set (its HELDSET join and leave lines). Both rules are listed.
+
+| arm | GF flags | held link-epochs (held set) | wrong (held set) | wrong (variance rule) |
+|---|---|---|---|---|
+| clean, key 8 | 2 (bound 8) | 2,246 | 0 | 0 |
+| clean, key 0 | 0 | 2,296 | 0 | 0 |
+| (1,0), key 8 | 11; 9 of 9 at the injection | 1,784 | 0 | 0 |
+| (0,1), key 8 | 11; 9 of 9 | 1,784 | 0 | 0 |
+| (1,1), key 8 | 10; 8 of 9 (G23 05:25:00 missed) | 1,782 | 0 | 42 (the tie artifact) |
+| (1,0), (0,1), (1,1), key 0 | 0 | 0 | 0 | 0 |
+
+Single-carrier catches 18 of 18; the clean file consistent with the level and not gathered (2 flags in 2,929 tests,
+G28 04:51:30 at 10 degrees and G24 05:32:00 at 31 degrees); 0 wrong held. With the key at 0 the three slip classes
+hold nothing at any epoch: the undetected slips keep the ambiguities from passing the fixing tests, and the 3D error
+after each injection reaches 47 to 132 cm.
+
+**The pivot case** (gps-user's card GL5U3 section 8: G12, the BSSD pivot, +1 / -1 on L1C and on L2W at 04:15:00):
+
+| case | key 8: flag | key 8: held set | key 8: 3D max 30 min, at end | key 0: held set, wrong | key 0: 3D max 30 min, at end |
+|---|---|---|---|---|---|
+| L1 +1 | 04:15:00, pair (+1,+0) | 1,786, 0 wrong | 3.5 cm, 2.3 cm | 1,558, 46 wrong | 85.0 cm, 26.1 cm |
+| L1 -1 | 04:15:00, (-1,+0) | 1,786, 0 | 3.5, 2.3 | 10, 0 | 129.8, 28.7 |
+| L2 +1 | 04:15:00, (+0,+1) | 1,786, 0 | 3.5, 2.3 | 10, 0 | 105.5, 29.1 |
+| L2 -1 | 04:15:00, (+0,-1) | 1,786, 0 | 3.5, 2.3 | 700, 3 | 87.9, 22.5 |
+
+With the key at 8 the flag resets G12's rows and the BSSD pivot hands over to G25 in the same epoch; every hold was
+differenced against G12, so all four leave at once and return after about 21 minutes (26 epochs), while the error
+stays at 1 to 3.5 cm and is back under 5 cm within one minute. With the key at 0 the pivot stays G12 until 05:32:30,
+the error is never back under 5 cm, and in two of the four cases the user holds wrong integers (46 and 3 held
+samples against truth).
+
+**The response's stated cost** (the managing session, 22:40). A flag on the pivot costs every hold for about 21
+minutes, at 1 to 3.5 cm of 3D error, against 80 to 130 cm for at least 27 minutes, and wrong held samples, without the
+test. For a response that resets rather than repairs, this is the accepted trade: the pivot's slip cannot be repaired
+in place without knowing its size, and every pair differenced against it inherits it.
+
+**04:42:30 on the earlier base** (from the integration session's note `sim_holddrop_0442_2026-12-03.md`, read only):
+the drop of every hold at 04:42:30 in the gps0-based arms is the pre-DHH wire's over-declaration (scope "all") at the GPS
+clock-pivot handover, not the GF test; on scope "clock" networks no user drops there, and the rebased arms above hold
+through that epoch.
+
+**WUH2, days 144 and 145** (field, `agu3_rpbx` base, unaffected by the simulator base): day 144 caught at 05:23:30
+(G25, pair (+10,+7)), 3D max from 5 minutes before to 30 minutes after 20.8 cm against 40.9 cm in `agu3_rpbx`, 27
+flags (25 of them at 10 to 20 degrees); day 145 caught at 05:38:30, 9.7 cm against 58.1 cm, 25 flags. No differing
+held integer against the reference on either day.
+
+**Stage 2: the 85 starts** (`_rap_gfu8_<doy>_<site>`, 16 sites on 2026 days 143 to 147, the reference user `agu3_rpbx`
+with the key at 8; graded against `agu3_rpbx` and against the shipped form's arms `_rap_gfu4_*`; `set8_gfu8.txt`). Every
+start exits 0 (144_harb failed once at launch, 0xC0000142 before any output, and was re-run).
+
+| | `gfu8` (m 8, exact law, MW floor) | `gfu4` (shipped F1) | `agu3_rpbx` (key 0) |
+|---|---|---|---|
+| settled 3D (median) | 2.48 cm | 2.41 cm | 2.40 cm |
+| time to 10 cm / 5 cm (median) | 41.5 / 57.2 min | 41.5 / 56.5 min | 40.8 / 55.0 min |
+| first hold (median) | 63.0 min | 59.5 min | 59.5 min |
+| hold share after minute 60, pooled | 76.3 % | 77.0 % | 78.2 % |
+| wrong-looking holds | 1 (144_wuh2 04:11:30) | 1 (the same) | 3 (the same, 144_wuh2 05:23:30, 145_wuh2 05:38:30) |
+| held integers differing from the control | 0 of 227,882 (against `agu3_rpbx`), 0 of 226,625 (against `gfu4`) | | |
+| GF flags | 759 | 367 | |
+| flags on held satellites (slip-like + tail) | 56 (42 + 14) | 21 (5 + 16) | |
+| flags on the pivot | 32 | 10 | |
+| other satellites leaving the held set after a flag of a held / float satellite | 72 / 49 | 11 / 25 | |
+| catches of the 11 | 7 | 3 | |
+| of the 7 felt in `agu3_rpbx`, still felt | 1 (146_wuh2 G25 05:37:30) | 3 | |
+
+No wrong held integer the reference does not have: the stop rule is not met. The one wrong-looking hold (144_wuh2
+04:11:30, 15 epochs) is in all three; the chosen form removes the two others of the reference.
+
+Hold share after minute 60 by start, arm minus `agu3_rpbx` (points): median 0.0; the ten lowest 143_utqi -61.2,
+145_dav1 -57.5, 143_bake -33.8, 143_dav1 -30.0, 147_arht -26.7, 146_bake -22.9, 147_bake -21.7, 147_dav1 -19.6,
+144_bake -14.2, 144_badg -12.5; the five highest 147_ascg +11.7, 143_wuh2 +20.8, 147_chti +25.0, 145_bake +51.7,
+147_utqi +52.5. Against `gfu4` the median is also 0.0 (lowest 143_utqi -61.2, 145_dav1 -57.5; highest 145_quin +58.3,
+147_utqi +52.5).
+
+Where the losses come from. Flags on the pivot rise from 10 to 32, and a pivot flag costs every hold of the start
+for about 21 minutes (the stated cost above); the other satellites leaving the held set after a flag of a held one rise
+from 11 to 72. 145_dav1 (100 % to 42.5 %): the pivot G20 is flagged at 69.8 degrees (GF -4.8 cm at a scale of 0.74 cm,
+pair (+1,+1)) together with G22, and every hold leaves at the census. 143_utqi (61.2 % to 0): the control's first hold
+is at 04:46:00; the arm flags float satellites at 04:08:00 (the pivot G04, 57.7 degrees, GF 0.75 cm at a scale of
+0.27 cm with an MW step of 5.4 scales), 04:15:00 and 04:46:00 (G31 at 43 and 36 degrees, GF -1.6 and -3.1 cm at 0.24
+and 0.30 cm) and holds nothing before the run ends at 06:00. Whether these are real slips at UTQI and DAV1 is not
+known (no truth on the field); they are slip-like by the classifier (the named pair explains the GF step).
+
+Flags on held satellites (56): 42 slip-like, 14 tail; held again after a median 8.5 minutes (10 % to 90 %: 5.5 to 29.0),
+15 not held again before the run ends (the shipped form: 21, 5 slip-like and 16 tail, median 6.5 minutes, 6 not held
+again). The 14 tail flags on held satellites: 143_bake G26, 143_cedu G20, 143_chti G02, 143_harb G05, 144_ascg G23,
+144_badg G11 and G25, 144_chti G08, 144_harb G23, 145_cedu G17, 146_badg G09, 147_badg G21, 147_scrz G02, 147_cibg G21;
+12 of them name the pair (+9,+7) or (-9,-7) (the others (+5,+4) and (+14,+11)). That pair moves GF by 3.3 mm and the
+wide lane by 2 cycles (1.72 m): these flags are carried by the MW term, that is by the code, with no phase step to
+speak of. The full list with the re-hold times is in `set8_gfu8.txt`.
+
+Catches of the 11 (the engine agrees with the offline port): caught 145_utqi G19 L2W 04:05:00, 143_wuh2 G25 05:48:00,
+144_wuh2 G25 05:23:30 and 05:46:00, 145_wuh2 G09 05:19:30, 145_wuh2 G25 05:38:30, 146_wuh2 G09 05:22:00; missed 146_wuh2
+G22 L2W 04:03:00 (10.7 degrees), 146_wuh2 G25 05:37:30 and 05:39:30, 147_wuh2 G14 L2W 03:17:30 (11.5 degrees). Of the 7
+felt in `agu3_rpbx`, 146_wuh2 G25 05:37:30 is still felt.
+
+For the managing session's question (whether 4 more catches are worth the added flags on held satellites): against the
+shipped form, 4 more catches (7 against 3) and 2 fewer felt jumps still felt (1 against 3) cost 35 more flags on held
+satellites (56 against 21), 22 more pivot flags, 0.7 point of pooled hold share after minute 60 and 3.5 minutes of
+first hold; no integer differs. The engine's flag counts sit below the offline port of the same form (759 against
+892 flags, 56 against 104 on held satellites): after a reset the engine's own history restarts, which the port, run on
+the reference's history, does not reproduce.
+
+**Item 3, offline only: m and the level** (`gates/gfu/level_offline.py`, output `level_offline.txt`, flags in
+`form8_flags_mw_m<m>a<level>.json`; the port of the built form, MW floor only, with the exact law computed by the
+engine's quadrature (80 nearest pairs, 4,096 nodes) instead of a Monte Carlo, so that a level of 1e-4 is resolved).
+Simulator: four files of 2,937 tests each; the 85 starts: about 282,000 tests. "Felt" is card HWL's: 3D under 20 cm
+before the jump and above 20 cm within two epochs in `agu3_rpbx` (7 of the 11).
+
+| m | level | sim null flags (bound) | sim (1,0) / (0,1) / (1,1) | 85 starts: flags (per 1,000) | on held satellites | tail at 10-20 deg off WUH2 (per 1,000) | catches of the 11 | of the 7 felt |
+|---|---|---|---|---|---|---|---|---|
+| 8 | 1e-3 | 2 (8) | 9 / 9 / 8 | 892 (3.16) | 104 | 1.08 | 7 | 6 |
+| 12 | 1e-3 | 3 (8) | 9 / 9 / 8 | 1,196 (4.24) | 131 | 1.27 | 8 | 7 |
+| 8 | 1e-4 | 0 (2) | 9 / 9 / 7 | 489 (1.73) | 29 | 0.84 | 5 | 4 |
+| 12 | 1e-4 | 0 (2) | 9 / 9 / 8 | 669 (2.37) | 33 | 0.92 | 6 | 5 |
+| shipped F1 (m 4, union, 1e-3; engine) | | 0 | 9 / 9 / 5 | 367 (1.31) | 21 | | 3 | 4 |
+
+(The shipped form's row is from its engine runs: stage 1 and `grade_set.txt`. Its 4 of 7 felt are the felt jumps no
+longer felt in its runs, not catches: 2 of its catches are felt jumps, and 144_wuh2 G25 05:46:00 and 145_wuh2 G25
+05:38:30 are no longer felt after earlier resets of the same arc. For the offline rows "of the 7 felt" counts catches. The m 8, 1e-3 row by quadrature differs
+from the Monte Carlo reading of the same form (897 flags, 110 on held) by the Monte Carlo's resolution near the level.)
+
+By elevation class at m 8 (flags per 1,000 tests, of them tail): 1e-3: 10-20 deg 8.38 (1.07), 20-30 2.31 (0.45), 30-50
+1.38 (0.19), 50-90 1.51 (0.10); 1e-4: 5.68 (0.83), 1.25 (0.25), 0.34 (0.02), 0.41 (0.04). Above 30 degrees the 1e-4 rate
+sits near four times its level while the 1e-3 rate sits near its level; most flags at both levels are slip-like (the
+named pair explains both terms) and lie at 10 to 20 degrees.
+
+Catches by jump: all four rows catch 143_wuh2 G25 05:48:00, 144_wuh2 G25 05:23:30, 145_utqi G19 L2W, 145_wuh2 G25
+05:38:30 and 146_wuh2 G09 05:22:00. The level 1e-3 adds 144_wuh2 G25 05:46:00 (both m) and 145_wuh2 G09 05:19:30 (both
+m; at 1e-4 only m 12 keeps it); m 12 at 1e-3 adds 146_wuh2 G25 05:37:30. No row catches 146_wuh2 G22 L2W 04:03:00 (10.7
+deg), 146_wuh2 G25 05:39:30 or 147_wuh2 G14 L2W 03:17:30 (11.5 deg).
+
+Read for the level: from 1e-3 to 1e-4 at m 8 the flags fall from 892 to 489 and those on held satellites from 104 to 29
+(the shipped form: 21), the simulator keeps its single-carrier catches (18 of 18) and
+loses one (1,1), and the field catches fall from 7 to 5 (felt 6 to 4). m 12 at 1e-4 sits between: 669 flags, 33 on held,
+6 catches (felt 5). No choice is made here.
+
+**SCRZ's tail at 10 to 20 degrees** (offline, `form8_flags_mw.json`, listing `scrz_tail.txt`): 31 of its flags at 10 to
+20 degrees are tail by the classifier, over the five days (6 / 5 / 5 / 7 / 8). They are not a thin tail of the null
+law: 28 of the 31 are geometry-free steps of 0.37 to 27.5 m (|y / s| of 40 to 2,976 in the GF term), carrier phase
+discontinuities beyond the pair grid (|n| up to 30 cycles; the best pair sits at the grid's edge, 27 to 30 cycles, in
+all 28), which the classifier calls tail only because no pair in the grid explains them. The phase term carries them:
+in 13 of the 28 the MW step is within 2.5 of its scale (equal-cycle jumps on both carriers, for example about 64
+cycles at -3.45 m, leave the wide lane unmoved), in the rest both terms are gross. Three are small (GF 1.2 to 2.4 cm
+with an MW step of 1.2 to 1.3 m, 3.8 to 6.0 MW scales): code, through the MW term. 28 of 31 are decided in the cold form ('cc'): the arcs are young, restarted
+by gaps shortly before. By satellite: G02 16, G01 6, G16 4, G03 and G29 2 each, G08 1. G02 flags every day between
+04:27 and 05:00 at 16 to 20 degrees, about 4 minutes earlier each day than the day before (the sidereal repeat), the
+signature of the site's horizon at that azimuth (G16 at 19 degrees about 05:40 likewise on days 144 to 146). The
+response (reset of both carriers) is the right one for these: they are real phase breaks without a loss-of-lock bit.
