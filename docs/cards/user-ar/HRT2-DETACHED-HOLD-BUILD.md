@@ -454,3 +454,13 @@ epoch on the 85 starts, each run's set rebuilt from its HELDSET lines; the share
 differing satellite-epoch classed by side (memory only, reference-free only) and by distance to the nearest join or
 leave of that satellite in either run (edge: within 300 s; standing: farther). The two runs differ also in their
 output (key D in measure moves the solution by millimetres, section 4), so part of any difference is the solution's.
+
+*Added 2026-12-04 09:34, before any run of section 6:* two more run-end lines of `rt_engine.log` print the count
+`n_held` and `held_left` (`RealTimeEngineSsrBreaks.cpp` 245 to 247, 323, 390, 491): "Datum-change keep-holds" (its
+fields holds at change, released in the re-validation window, held at window end) and "Single-satellite mark keep"
+(holds at keep, released in the re-validation window). After A they count in the census class with the run-end
+held-census line, and only those named fields may move (`compare.py`, `CENSUS_RUNEND`); any other field of the
+same lines is a stop. They read the count, not `heldSatellites()`, so after B they do not move. The jump test's
+four kinds are matched the same way: a jump line counts as a label change only when it equals its counterpart
+with the label masked, and the run-end summary only when its fields flags on held, others leaving the held set and
+held again (with its mean and not yet) are the only ones that differ.
