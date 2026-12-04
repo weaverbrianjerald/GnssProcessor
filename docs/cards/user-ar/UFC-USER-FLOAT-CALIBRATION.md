@@ -10,7 +10,15 @@
   worker found a float slant state 9 to 10 cm off with a stated 3 to 4 cm, and fix attempts three times over-confident
   at one simulator receiver. If the float filter is over-confident on field data, that, more than any correction, is
   the lever for the first hold (about 90 min at WTZZ00DEU in the control). From disk only: no build, no run.
-- **dates:** 2026-12-03 (pre-registration).
+  Results (section 2):
+  - the float position is calibrated in its first 20 minutes, then its error over its stated sd rises to 1.8 to 2.1
+    by 60 to 90 minutes (median over the starts still unheld; east 2.0 to 2.6), 0.45 to 2.87 by receiver;
+  - WTZZ00DEU's slant states are over-confident by 2 to 3 between satellites before the hold;
+  - the code residuals are not on disk for the reference row (BSSD rows are not traced);
+  - the float's sd comes from white code rows of 0.3 m / sin(el) accumulating in near-constant ambiguities.
+  Proposed: trace the residuals, then a code weight with a time-correlation factor estimated in the run, truth bed
+  first.
+- **dates:** 2026-12-03 (pre-registration; results, section 2).
 - **knobs / posture:** none (reading only); the reference row `agu3_rpbx` of the GPS-only lineage.
 - **code:** none yet. Readers in `D:\GnssProcessorSupport\gates\user_float_cal\`.
 - **run dirs:** read only: `D:\GnssProcessorSupport\runs_gps\_rap_agu3_rpbx_<doy>_<site>` (17 receivers, days 143 to
@@ -18,7 +26,13 @@
 - **source:** the managing session's order of 2026-12-03 16:55; card [IOG](IOG-IONO-ROW-GAUSS-MARKOV-ERROR.md) section
   7.1.
 
-**Outcome.** Open, pre-registered. Results to follow below.
+**Outcome.** Open. Before its first hold the reference user's float is calibrated for its first 20 minutes, then grows
+over-confident. The position's error over its stated sd rises to about 2 by 60 to 90 minutes (east axis 2 to 2.6),
+and it ranges from 0.45 to 2.87 by receiver. The slant states between satellites at WTZZ00DEU are over-confident by 2
+to 3 before the hold. Against the frozen pivot they carry a common offset of 11 to 17 cm on four of five days, which
+the position does not feel. The code residuals of these runs are not on disk (the differenced rows are not traced), so
+the autocorrelation is not measured. Proposed: trace them first, then weight the code by a time-correlation factor
+estimated in the run, on the truth bed first.
 
 > Results are appended TO THIS FILE, below the text.
 
@@ -51,3 +65,129 @@ Before the first hold of each start (the epochs before the first with `n_held > 
    initial variance, and what narrows it. With file and line.
 5. **A proposal only:** the smallest change that would make the float honest, and what it should do to the first hold,
    to be tested on the truth bed first.
+
+## 2. Results (2026-12-03, evening)
+
+Readers in `D:\GnssProcessorSupport\gates\user_float_cal\`: `ufc_position.py` (`position.txt`, `position_bins.csv`)
+and `ufc_slant.py` (`slant.txt`). The runs are the 85 starts of `agu3_rpbx` (days 143 to 147). Their first hold has a
+median of 62.0 min (10 to 90 %: 37.6 to 141.0), and 6 starts never hold in their 3 h.
+
+### 2.1 The float position against its stated sd (item 1)
+
+The columns are `east_m, north_m, up_m` against `sig_e_m, sig_n_m, sig_u_m` (the filter's covariance in the local frame,
+`include/realtime/ConsumerTrace.hpp`), and `pos_err_3d_m` against `sig_3d_m`. Each value below is the median over the
+starts still unheld in that bin of each start's RMS ratio.
+
+| Since the start | Starts | RMS z east / north / up | RMS 3D ratio | Starts above 2 | abs. z beyond 3 | 3D error / stated sd |
+|---|---|---|---|---|---|---|
+| 0 to 10 min | 85 | 0.69 / 0.61 / 0.74 | 0.77 | 8 % | 2.2 % | 41.3 / 56.4 cm |
+| 10 to 20 | 85 | 0.96 / 0.89 / 0.95 | 1.13 | 22 % | 7.5 % | 20.0 / 19.7 cm |
+| 20 to 30 | 85 | 1.21 / 1.15 / 1.06 | 1.24 | 26 % | 8.9 % | 14.2 / 11.8 cm |
+| 30 to 40 | 85 | 1.06 / 1.21 / 1.05 | 1.30 | 31 % | 10.1 % | 10.3 / 8.0 cm |
+| 40 to 50 | 74 | 1.22 / 1.01 / 1.06 | 1.41 | 34 % | 13.5 % | 8.4 / 6.1 cm |
+| 50 to 60 | 62 | 1.45 / 1.33 / 1.08 | 1.77 | 40 % | 15.3 % | 7.7 / 4.9 cm |
+| 60 to 70 | 44 | 1.97 / 1.68 / 1.26 | 1.74 | 45 % | 21.1 % | 7.6 / 4.1 cm |
+| 70 to 80 | 37 | 2.01 / 1.63 / 1.25 | 2.02 | 51 % | 24.3 % | 7.9 / 3.7 cm |
+| 80 to 90 | 28 | 2.40 / 1.59 / 1.38 | 2.10 | 54 % | 26.3 % | 6.7 / 3.4 cm |
+| 90 to 120 | 26 to 15 | 2.2 to 2.6 / 1.0 to 1.4 / 1.1 to 1.6 | 1.75 to 1.89 | 37 to 46 % | 19 to 22 % | 4.7 to 5.3 / 3.2 to 3.3 cm |
+
+- **The float is honest for 20 minutes and over-confident after.** The stated sd falls about twice as fast as the
+  error from 30 minutes on: by 60 to 90 minutes the 3D ratio is about 2 and a quarter of the axis values lie beyond 3.
+  The east axis leads (2.0 to 2.6). The later bins hold the starts that are slow to hold, a selection that leans to the
+  hard ones.
+- **By receiver** (median over its unheld bins, 3D ratio): harb 0.45, arht 0.57, dav1 0.60, cedu 0.81, stpm 0.97, badg
+  0.99, bake 1.46, ascg 1.48, cibg 1.58, wtzz 1.59, quin 1.80, kokb 1.82, scrz 1.83, utqi 1.86, chti 2.03, pohn 2.21,
+  wuh2 2.87.
+  - Four receivers are under-confident and eleven over-confident. A single factor fixed for all receivers would not
+    be honest.
+  - The receivers slow to hold lean over-confident: pohn holds at 115.5 min, utqi none, cibg 93.5, wtzz 89.0. The
+    exceptions are kokb (1.82, holds at 38.5) and harb (0.45, holds at 54.5).
+
+### 2.2 WTZZ00DEU's slant states in the control (item 2)
+
+`iono_m` and `iono_var` of the L1C rows of `closed_loop_sat_trace.csv`. Its scale equals the iono-file trace's `x_m`
+(checked on `_rap_iowe_145_wtzz`: median difference 0, variance ratio 1.00). The error is against WTZR00DEU's network
+slant, against the frozen pivot (zero variance) and centred on the epoch's median.
+
+| Since the start | Against the pivot: RMS z, median abs. u, median sd | Centred: RMS z, median abs. u | Held |
+|---|---|---|---|
+| 0 to 10 min | 1.01, 15.4 cm, 23.0 cm | 0.57, 6.0 cm | 0 % |
+| 10 to 20 | 1.80, 9.1, 9.3 | 1.13, 5.0 | 0 % |
+| 20 to 30 | 2.46, 8.3, 6.3 | 1.79, 4.6 | 0 % |
+| 30 to 40 | 3.13, 11.8, 4.8 | 2.16, 4.6 | 0 % |
+| 40 to 50 | 3.69, 12.3, 3.9 | 2.37, 3.2 | 0 % |
+| 50 to 60 | 4.45, 11.6, 3.4 | 2.69, 2.8 | 0 % |
+| 60 to 70 | 5.63, 12.7, 2.6 | 2.94, 1.9 | 21 % |
+| 70 to 80 | 6.30, 12.5, 2.4 | 3.21, 1.9 | 21 % |
+| 80 to 90 | 7.79, 13.7, 2.1 | 3.14, 1.0 | 42 % |
+| 90 to 140 | 9.0 to 10.9, 15.6 to 17.0, 1.4 to 1.6 | 2.1 to 3.0, 0.4 to 0.7 | 60 to 92 % |
+| 150 to 180 | 2.1 to 5.6, 1.2 to 1.5, 0.6 to 0.7 | 1.0 to 1.7, 0.3 to 0.4 | 100 % |
+
+- **Between satellites the float is over-confident by 2 to 3** from 30 minutes until the hold (centred RMS z 2.2 to
+  3.2). It falls to 1.0 to 1.7 once all five days hold.
+- **Against the pivot there is a common offset** (median of the epoch's median u). Before / after the first hold, cm:
+  day 143 11.5 / 13.0; day 144 1.1 / 1.4; day 145 5.4 / 17.6; day 146 13.6 / 16.8; day 147 13.8 / 16.4.
+  - It persists after the hold, with a stated 1.3 cm, while the position settles at about 2 cm.
+  - So the position does not feel it: it is a level common to every non-pivot slant against the frozen pivot, and a
+    common slant level is absorbed with the receiver's common terms.
+  - It is the quantity card IOG section 7 found in every arm. It is a property of the frozen-pivot convention, not of
+    the rows. Its size, 1 to 17 cm, is that of one pivot's slant set from code, which no later data move (the pivot's
+    slant takes no process noise and no update, `StateManagerProcessNoise.cpp:223`).
+
+### 2.3 Code residuals (item 3): not on disk
+
+The fixing user is between-satellite differenced (`GnssConfigLoadNetwork.cpp:14265`), so its update rows are labelled
+`<sat>-<pivot>`. The satellite trace attributes only single-satellite rows (`RealTimeEngineSsrDiag.cpp:200-210`), so
+`res_code_m` and `innov_code_m` are blank in every start of the reference row and of the WTZZ00DEU arms. The engine logs
+(`kalman_filter.log`, `measurement_model.log`) are empty at this verbosity, and `network_station_residuals.csv` holds
+the network's own normalized residuals of its stations, not WTZZ00DEU. The only user runs on disk with code residuals
+(undifferenced consumers) are of 2024 day 129, outside the 2026 standard. The part stops here.
+
+What would put the residuals on disk: the satellite trace writing each differenced code row's post-fit residual under
+its non-pivot satellite. That is a reporting change, byte-identical for the products. Then the 85 starts run again,
+about 20 s each.
+
+### 2.4 Where the float's stated sd comes from (item 4)
+
+- **Code and phase rows:**
+  - variance = var_zenith / sin(el)^(2 p) (`src/core/model/StochasticModel.cpp:122-137`, `computeElevation`), with
+    `filter.measurement_noise.code_std_m` 0.3 m, `phase_std_m` 0.002 m and `code_elevation_power` /
+    `phase_elevation_power` 1.0 in the reference row's configuration (the loader's default code sigma is 0.6 m,
+    `GnssConfigLoad.cpp:2483`). The closed-loop derivation keeps them (`GnssConfigLoadNetwork.cpp`,
+    `deriveClosedLoopConsumerConfig`, from line 14269).
+  - Each epoch's rows enter the update with a diagonal covariance and no time correlation: every epoch's code is a
+    fresh, independent observation.
+- **The slant state:**
+  - a random walk of q_zenith / sin^2(el) per second (`StateManagerProcessNoise.cpp:208-266`, floor sin^2 0.01 at line
+    238, the random-walk line 266), with `filter.process_noise.ionosphere_q` 0.001 m^2/s, about 17 cm a 30-s epoch at
+    zenith;
+  - born at `filter.initial_std.ionosphere` 5.0 m;
+  - the BSSD pivot's slant is frozen at (0, 0) and takes no process noise (line 223).
+- **The ambiguities** take `ambiguity_q` 1e-12 (`addAmbiguityQ_`, line 336): constant over an arc.
+- **What narrows the float:** with a slant random walk this loose, a slant's level is carried from epoch to epoch by the
+  geometry-free phase through its constant ambiguities. Those ambiguities are learned from code, epoch after epoch,
+  each epoch's code counted as independent. If the code errors persist over minutes (multipath), N epochs carry fewer
+  than N independent epochs of information, and the stated sd falls faster than the error. That is the pattern of
+  2.1 and 2.2: honest at first, over-confident by about 2 by the time the integers come in, and receiver-dependent as
+  multipath is.
+
+### 2.5 Proposal only (item 5)
+
+1. **Measure first.** The reporting change of 2.3 (the differenced code rows' post-fit residuals traced under their
+   non-pivot satellite), then the 85 starts again to measure rho_k at lags 1 to 20 and Lambda_20 by elevation band and
+   receiver, as pre-registered. A cheap run, no behaviour change.
+2. **Then the smallest honest change:** weight each satellite's code rows by a time-correlation factor estimated in
+   the run, var_code -> var_code x Lambda_hat. Lambda_hat comes from the post-fit code residuals' autocorrelation over
+   the preceding window, per receiver (and per elevation band if 1 shows the dependence). This is the machinery of card
+   IOG's correlation time, applied to the user's own code; no number comes from another day. A first-order
+   Gauss-Markov code error state per satellite is the full form, if the factor is not enough.
+3. **What it should do to the first hold:**
+   - The float's stated sd follows its error, and the integer search's success rate is formed from an honest
+     covariance. Today the bootstrap success rate is formed from a covariance about 2 times too narrow (in sd) by the
+     time it passes.
+   - Expected: fewer early decisions refused only after the fact, and no hold whose float was over-stated. The first
+     hold may come later on the receivers that are over-confident today (wuh2, pohn, chti) and earlier where they are
+     under-confident (harb, arht, dav1). It is not expected to shorten the median by itself.
+   - The gain to look for is a float that can be trusted when it says 5 cm.
+4. **Truth bed first.** It needs code errors that persist (multipath-like); a white-noise simulator shows nothing. The
+   simulator's code noise model is checked before the arm is built.
