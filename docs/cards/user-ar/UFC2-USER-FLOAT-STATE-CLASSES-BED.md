@@ -17,8 +17,12 @@
   separate and lead (b) is proposed as a trace column; with it no class leaves 1. One wrong first hold of 61 without
   the colour state (S28000SIM, G03 one narrow-lane cycle off), the start whose float is the most over-confident at the
   hold (3.10, rank 1; rank 52 by card UFC's 10-to-50-minute ratio); none with it, first holds a median 10.5 minutes
-  later.
-- **dates:** 2026-12-04 (pre-registration; results, section 3; the bed against the field's chain; the field's 17-site table beside the bed; the field rows P and W, pre-registered and read).
+  later. The acceptance side (a scale on the search covariance measured by the run itself; three candidates, 79 + 80
+  + 61 first fixes): no candidate ranks by the pre-registered rule, so it is closed at its step 2. The covariance factor F² = s²Λ per class (code, phase), read from disk at the
+  first fix: no candidate ranks and no scaled ratio sits at 1, because the disk carries only post-fit phase residuals; the
+  decisive every-epoch reading needs `estimation.log_innovation_test` on the float-only rows `agu3_r5f`, `agu3_r5fj`
+  and the bed's search-off rows. Continued in card [UFC3](UFC3-USER-FLOAT-FACTOR-FROM-INNOVATIONS.md).
+- **dates:** 2026-12-04 (pre-registration; results, section 3; the bed against the field's chain; the field's 17-site table beside the bed; the field rows P and W, pre-registered and read; the acceptance side, a scale on the search covariance measured by the run, pre-registered and read: closed at its step 2; one factor on the float's covariance for the entry and the release, pre-registered and read from disk at the first fix, its every-epoch reading waiting for the float-only rows).
 - **knobs / posture:** none armed. The bed user of card UFC 3.4 (`estimation.user_noise_estimator` absent, so off);
   the colour row adds `estimation.phase_colour_state` true with the earlier arms' law (section 1).
 - **code:** none new. Engine `D:\GnssProcessorSupport\gates\exe\x64-Release\gnss_processor_une2.exe` (branch
@@ -28,7 +32,7 @@
 - **source:** the managing session's order of 2026-12-04 (parts (i) and (ii) of card UFC approved, (i) over all bed
   receivers); card UFC sections 3.4 and 4.4.
 
-**Outcome.** Open, read on the bed and the field. On the 61 truth-bed receivers the float leaves its stated sd first in east and ZWD together; the phase-colour state takes every class under 1.3 and the wrong first holds from 1 to 0. The bed's code is white and cannot test the field's code candidate. On the 85 field starts neither diagnostic is a lever: the colour state at the network's law (three doses) lowers the ratio at quick and slow sites alike by inflating the stated sd while the error grows, not in order with the dose, and costs at every dose; the code row set to its residual's size raises the ratio. The colour state is closed as this lineage's field remedy.
+**Outcome.** Open, read on the bed and the field. On the 61 truth-bed receivers the float leaves its stated sd first in east and ZWD together; the phase-colour state takes every class under 1.3 and the wrong first holds from 1 to 0. The bed's code is white and cannot test the field's code candidate. On the 85 field starts neither diagnostic is a lever: the colour state at the network's law (three doses) lowers the ratio at quick and slow sites alike by inflating the stated sd while the error grows, not in order with the dose, and costs at every dose; the code row set to its residual's size raises the ratio. The colour state is closed as this lineage's field remedy. A scale on the search covariance measured by the run (phase or code persistence, code innovations) is closed too: none ranks the starts on the field and the bed alike, and none places the three known wrong first fixes among its larger values.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -428,3 +432,285 @@ spread over a site's five days is WUH2's (0.83 to 0.91), not ASCG's.
   (CEDU 40 epochs in the control, 223 at 0.005). The paired error and stated-sd medians above carry the same window.
 - **What follows, by the rule recorded before the runs:** row P shows harm, so the phase-colour state is closed as the
   field's remedy for this lineage. Row W carries the question and does not move the slow sites toward 1 either.
+
+## 2026-12-04: the acceptance side: a scale on the search covariance measured by the run itself (pre-registered before any reading)
+
+The managing session's order of 2026-12-04 (acceptance side), from disk: no run, no build. Written before any factor
+or ratio of this section is read.
+
+**Was it tested before?** No. Cards UNE (sections 3 and 4) and UFC (sections 3 and 4) tested laws fitted to the
+measurement noise R (the code factor, the phase-colour law), never a scalar on the covariance entering the search
+measured by the run on itself. The one scalar on the search covariance is card GL5U3 section 4: one start
+(`_rap_agu3_e26d_146_wuh2`), its success rate bracketed offline at the constant factors 1.5, 2 (the pooled factor at
+hold time) and 2.87 (WUH2's ratio measured against the reference coordinate), not a factor measured causally by the run.
+
+**What a scalar does to each test of the reference user** (code read: `src/core/filter/FixingGateForms.cpp`,
+`src/core/filter/AmbiguityResolver.cpp`), every stated sigma multiplied by F > 1 (the search covariance by F²):
+
+| test | statistic | effect of F > 1 |
+|---|---|---|
+| ratio | s2 / s1 | none: both norms scale by 1/F² |
+| success rate (`min_success_rate` 0.999; replaces the position-sigma gate) | Π (2Φ(1/(2√d_i)) - 1) | falls: refuses more |
+| pair sigma (`nl_pair_sigma_test`) | max \|f_k\| / σ_k against z(α/(2n)) | falls by 1/F: admits more |
+| settle (`nl_pair_settle_test`) | max \|y_k - y0_k\| / √(q0_k - q_k) | falls by 1/F: admits more |
+| common fraction (`nl_pair_common_test`) | t of the mean fraction, from the fractions alone | none (σ only selects arcs above 0.01 cycle) |
+| small-call odds (`nl_pair_small_call_odds`; calls of 1 or 2 new arcs only) | min (1 - 2\|f\|) / (2σ²) against ln 1e6 | falls by 1/F²: refuses more |
+| wide-lane code admission (`wlCodeAdmitsBySigma`) | reach z(α/2)·σ_w against the fraction d and 1 - d | the reach grows: a pair whose other integer falls inside it is dropped |
+
+The order's premise holds for the success rate and the small-call odds. It is reversed for the pair-fraction test: its
+sigma form divides the fraction by the stated sd, so a wider sd admits a larger fraction. At a first fix of three pairs
+or more, the success rate is the only test a scale can make refuse.
+
+**Starts.** The 85 of `agu3_r4c` (engine m1204r4), the 85 of `spp1` (the same arms plus `search_includes_pivot` true),
+the bed's 61 of `ufb` (with truth); `agu3_r4j_144_wuh2` for the count only.
+
+**Definitions (fixed now).**
+- **First-fix epoch t_f:** the first epoch with a `WL-constrained AR succeeded` line in the start's resolver log (both
+  rotations). A start with none is listed and left out.
+- **The float at the decision:** the `closed_loop_trace.csv` row with the largest tow below t_f and `n_held` 0. The
+  measured ratio q_f = `pos_err_3d_m / sig_3d_m` there. The bed's error is against truth. The field's is against the
+  trace's reference coordinate; a second value against the settled position (median east, north and up of the held
+  epochs from minute 60) is given as a check and not used by the rule.
+- **Candidate factors**, from the `closed_loop_sat_trace.csv` rows with tow below t_f, elevation 20 degrees and up (the
+  user's mask) and `sd_pivot` set, with z = `sd_res_*_m / sd_sigma_*_m` (exact zeros dropped), z centred per epoch and
+  signal (card UFC 3.2), arcs = runs of 30 s steps of one (satellite, signal, pivot), ρ_k pooled over the arcs for
+  k = 1 to 20 and Λ = 1 + 2 Σ ρ_k (card UFC 3.2's form):
+  - F_P = √max(Λ_phase, 1), the phase persistence (the bed's diagnosis);
+  - F_C = √max(Λ_code, 1), the code persistence (cards UFC 3.2 and UNE);
+  - F_I = the RMS of `sd_innov_code_m / sd_sigma_code_m` over the same rows from minute 5: the code innovations against
+    the row's stated sd. `sd_sigma_code_m` is the row's R only; the innovation's predicted part H P Hᵀ is not on disk,
+    so F_I is biased high by √(1 + HPHᵀ/R), small for code rows past ignition. The phase innovations are not used:
+    their predicted part is dominated by the float ambiguity's variance, not on disk per row.
+  - **Estimable** when the window holds 40 epochs (20 minutes) or more and at least 200 lag-1 pairs (F_P, F_C) or 200
+    rows (F_I). Otherwise F = 1 (a key would not act yet) and the start is listed.
+
+**Step 2, the rule** (per candidate; three candidates, so each test at 0.05 / 3). A candidate ranks when both hold:
+1. Spearman ρ(F, q_f) > 0 with a one-sided permutation p under 0.0167 on each of the three sets (r4c, spp1, bed);
+2. on both field sets, the starts of the 8 slow sites (WUH2, CIBG, UTQI, CHTI, WTZZ, QUIN, BADG, KOKB) carry a larger
+   F than those of the 9 quick ones, one-sided Mann-Whitney permutation p under 0.0167.
+
+Also given: each known wrong start's rank by F in its set. A candidate that fails is closed in this step.
+
+**Step 3** (only for a candidate that ranks): offline at t_f, every stated sigma times the start's F.
+- **Success rate.** The conditional variances d_i are not on disk (`log_search_spectrum` off in every run), so the scaled
+  value is bracketed from the logged P_s (`p_succ`, six decimals) and the search's n: n equal d_i, or one d_i carrying
+  all of it. The bracket was checked on 2,480 random sets of 2 to 7 conditional variances (P_s 0.99 to 0.999999, F 1.05
+  to 3): the scaled value fell inside it every time. Refused when the bracket's upper end is under 0.999, admitted
+  when its lower end is at least 0.999, undetermined otherwise (counted apart).
+- **Small-call odds:** recomputed exactly from the PAIRODDS lines (f, σ) for calls of 1 or 2 new arcs.
+- **Not recomputable from disk:** the exact success rate; the search on a reduced set when the wide-lane admission
+  drops a pair under F (counted per start from WLBRANCH's w and σ_w; the search is not rebuilt); the run after a
+  refusal (the logged later epochs are conditioned on the fix taken).
+- **Counts:** wrong first fixes refused (bed: `first_hold_wrong` of `per_start.csv`, the truth rule of section 2; field:
+  144_wuh2 in r4c and r4j, 146_wuh2 in spp1, and any start whose held epochs from t_f exceed 20 cm in 3D for more than
+  5 minutes in an episode beginning within 5 minutes of t_f); right first fixes refused.
+- **Minutes later** for each right first fix refused: not readable from the logs, so modelled. The static float's
+  information grows with elapsed time, d_i(t) = d_i(t_f)·(t_f - t_0)/(t - t_0) (t_0 the start's first epoch), the other
+  tests taken as passing; the first 30 s epoch at which the scaled bracket admits (both ends given). A model, labelled
+  as one.
+- **The statistic, its null and its level:** the bootstrap success rate P_s(F) = Π_i (2Φ(1/(2F√d_i)) - 1) of the
+  decorrelated float; null hypothesis: the float ambiguities are Gaussian about the true integers with covariance F²Q (Q
+  the filter's stated covariance, F the start's own factor measured up to t_f); level: P_s(F) at least 0.999
+  (`min_success_rate`, the reference user's own: a wrong fix at most once in a thousand decisions). Nothing is fitted to
+  these starts: F comes from each start's own residuals, and K = 20, the 20-degree mask and the window floor are fixed
+  here before reading.
+
+**Decision.** No candidate ranks: the acceptance-side scale is closed. One ranks and refuses the known wrong first fixes
+at a price (right first fixes refused, modelled minutes) the managing session can weigh: proposed as a key, default
+off. Otherwise closed.
+
+Reader: `D:\GnssProcessorSupport\gates\user_float_cal\ufc2\accept\accept_read.py` (written after this text).
+
+## 2026-12-04: the acceptance side: results (step 2 closes every candidate)
+
+Reader `D:\GnssProcessorSupport\gates\user_float_cal\ufc2\accept\accept_read.py` (`accept.txt`, `accept_starts.csv`);
+the descriptive count below: `descr_fp.py` (`descr_fp.txt`). One correction made before the first reading was kept: the
+bed's `first_hold_wrong` is a count of wrong held samples, not a flag; the reader takes "more than 0" as wrong.
+
+**Starts with a first fix:** r4c 79 of 85, spp1 80 of 85, the bed 61 of 61. Without one: r4c 145_bake, 144_cibg and
+144 to 147 utqi; spp1 145_bake, 144_cibg, 146_pohn, 143_utqi and 147_utqi. Every factor estimable at every first fix
+(windows of 40 epochs or more). The bed's first fixes fall on card UFC2's first holds at every receiver.
+
+| candidate | set | median (5 to 95 %) | Spearman with q_f (one-sided p) | slow against quick (one-sided p) | known wrong start: rank by F (by q_f) |
+|---|---|---|---|---|---|
+| F_P (phase persistence) | r4c | 3.10 (1.52 to 4.18) | +0.32 (0.0023) | 3.57 against 2.61 (0.0000) | 144_wuh2: 40 of 79 (4) |
+| | spp1 | 2.89 (1.31 to 3.95) | +0.36 (0.0006) | 3.25 against 2.38 (0.0000) | 146_wuh2: 28 of 80 (1) |
+| | bed | 3.24 (2.12 to 3.86) | **-0.12 (0.82)** | | S28000SIM: 44 of 61 (5) |
+| F_C (code persistence) | r4c | 2.20 (1.34 to 3.98) | -0.18 (0.94) | 2.09 against 2.45 (0.98) | 45 |
+| | spp1 | 2.20 (1.24 to 3.97) | +0.05 (0.33) | 2.06 against 2.51 (0.98) | 54 |
+| | bed | 1.07 (1.00 to 1.32) | +0.00 (0.49) | | 24 |
+| F_I (code innovation over its R) | r4c | 0.47 (0.32 to 0.98) | +0.33 (0.0015) | 0.48 against 0.45 (**0.061**) | 8 |
+| | spp1 | 0.47 (0.32 to 1.01) | +0.30 (0.0042) | 0.48 against 0.45 (**0.051**) | 13 |
+| | bed | 1.01 (0.99 to 1.05) | -0.01 (0.54) | | 21 |
+
+The level of each test is 0.0167 (0.05 / 3).
+
+- **By the rule, no candidate ranks, so step 3 is not run and the scale is closed:**
+  - F_P passes both field tests and fails the bed;
+  - F_C fails everywhere;
+  - F_I passes the field correlations, fails the slow-against-quick test on both field sets and fails the bed.
+- **The closure does not rest on the bed alone.** F_P separates the slow sites from the quick ones on the field, but it
+  does not single out the wrong first fixes. They sit mid-set by F_P (ranks 40 of 79, 28 of 80, 44 of 61), while the
+  measured ratio puts them at the top (ranks 4, 1, 5). On the bed F_P is near-uniform (2.1 to 3.9: the bed's phase
+  colour is one law at every receiver), and q_f at one epoch is one draw. A factor of that spread cannot order the
+  bed's starts, and its wrong start is not among the larger factors either.
+- **Field check against the settled position** (not in the rule): F_P +0.11 (p 0.16) on r4c and +0.22 (p 0.026) on
+  spp1; F_I +0.30 and +0.24. The settled position is itself biased at the starts that hold wrong integers (WUH2 144:
+  q 1.33 against 2.71), so this check is weak at exactly the starts in question.
+- **Field rule for wrong-looking first fixes:** it adds no start beyond the named ones. It flags spp1 146_wuh2 and not
+  144_wuh2 in r4c or r4j, whose error passes 20 cm later than 5 minutes after the fix (card UFC 4.3's wrong hold from
+  73.0 minutes). The named three are counted wrong as pre-registered.
+
+**Descriptive only, outside the rule** (the success-rate bracket at each first fix with the stated sigmas times the
+start's own F_P):
+
+| set | first fixes | refused | admitted | wrong refused | logged P_s at the first fix, median |
+|---|---|---|---|---|---|
+| r4c | 79 | 67 | 12 | 1 of 1 | 0.999424 |
+| spp1 | 80 | 71 | 9 | 1 of 1 | 0.999250 |
+| bed | 61 | 58 | 3 | 1 of 1 | 0.999519 |
+
+The success rate at a first fix sits at the gate's margin: 78 to 86 % of the logged values are under 0.99999. The three
+wrong first fixes (0.999656, 0.999378, 0.999022) sit in the same band as the right ones. A constant factor of 1.1
+refuses all three, and at that epoch it also refuses 48 of 78, 49 of 79 and 32 of 60 right first fixes (r4c, spp1, bed;
+1.5 refuses 67, 72 and 57). The success rate can therefore separate wrong from right first
+fixes only through the factor, and no factor measured here does. The minutes such refusals would cost were not
+modelled: step 3 was not reached.
+
+**What cannot be read from these runs:** the exact scaled success rate (the conditional variances are not logged:
+`log_search_spectrum` off); the search on a reduced set; the run after a refusal.
+
+**Recommendation: closed.** A covariance scale measured by the run, as specified here, does not refuse the known wrong
+first fixes without refusing nearly every right one. What separates the wrong first fixes is the float's actual error
+over its stated sd, which needs an independent reference. From disk, the largest fraction at the three wrong first fixes
+is 0.410, 0.344 and 0.145 cycle (PAIRSIGMA `cap_frac` and the success lines). A fraction-based bound (card GL5U3
+sections 6 and 7, the old cap and the per-pair odds gate) meets two of the three; it is a separate line, not this card's.
+
+## 2026-12-04: one factor on the float's covariance for the entry and the release (pre-registered before any reading)
+
+The managing session's addition to the acceptance-side order: the factor serves two tests, so it is defined on the
+float's covariance. The release test is card HRT's (branch `docs/hold-release-test-2026-12-04` at 68798aa): a twin
+float that no hold touches, T = (â_tw - N_H)ᵀ Q_tw⁻¹ (â_tw - N_H) with chi-square |H| and q = dᵀ (P_tw - P_main)⁻¹ d
+with chi-square 3, at the stated α. The managing session ruled that the level stays at α and the correction goes into
+the covariance. Written before any value of this section is read; the section above closed the three single
+components (F_P, F_C, F_I) as candidates, and this one defines their product as the covariance factor.
+
+**The definition.** The float's covariance P is replaced in every test by D P D, D = diag(F_class) over the state
+classes. D P D is positive definite whenever P is, cross-covariances keep their correlations, and every quadratic form
+of the tests scales by 1/F² within a class. Two classes, because the residuals' persistence differs between code and
+phase (section above: F_C median 2.2, F_P 3.1 on the field, 1.07 and 3.24 on the bed):
+- **the code class:** F_c² = s_c²·Λ_c;
+- **the phase class:** F_p² = s_p²·Λ_p.
+
+Here s² is the variance of unit weight of the class's between-satellite rows and Λ = 1 + 2 Σ_{k=1..20} ρ_k their
+integrated autocorrelation over 20 epochs (card UFC 3.2's form). The argument: a filter that takes its rows as white
+with variance σ² gives a state averaged over many epochs a variance too small by s²Λ when the rows' true variance is
+s²σ² and their correlation sums to Λ. The scalar form is F = max(F_c, F_p), used when one number has to serve, such as
+the narrow-lane block of the search, whose float error mixes the code's averaging and the position's projection.
+Which class governs that block is a measurement that waits for the float-only bed rows (below).
+
+**The estimator in the engine** (what a key would compute). Over the start's own rows up to the epoch of use, each
+class's rows (elevation at or above the user's mask, between satellites), with the normalized innovation of each row,
+e = v / √((H P Hᵀ + R)_ii):
+- s² is the mean of e², centred per epoch and signal, times m / (m - 1) for the m rows of the group;
+- the ρ_k are pooled over the arcs of 30 s steps of one (satellite, signal, pivot), as card UFC 3.2.
+
+**Its uncertainty at the epoch of use:** the delete-one-satellite jackknife of ln F² (each satellite's rows on both
+signals left out in turn), standard error se(ln F). Reported with F̂. The tests use F̂. The integrity variant
+exp(ln F̂ + 1.645 se), its one-sided 95 % upper bound, is named and is not used by the rule below.
+
+**Usable from** epoch 2K + 1 = 41 of a start (20.5 minutes at 30 s: the first epoch at which a lag-20 sum has an
+arc that long) and with at least 4 satellites carrying such an arc. Before that F = 1 (no inflation), and the decisions
+taken in that window are counted.
+
+**On disk** the innovation's predicted part H P Hᵀ is not written. So:
+- **code:** s_c is taken from `sd_innov_code_m / sd_sigma_code_m` (R only: an upper bound, by √(1 + HPHᵀ/R), small
+  past ignition);
+- **phase:** s_p is taken from the post-fit `sd_res_phase_m / sd_sigma_phase_m`. A post-fit residual is shrunk by its
+  redundancy, so this is a lower bound. The phase innovation is not usable: its predicted part holds the float
+  ambiguity's variance.
+- **Λ:** from the post-fit series for both classes (the section above's F_P² and F_C²).
+
+The from-disk F_c leans high and F_p leans low. The rule below reads them as they are, and the bias is stated with the
+result.
+
+**Reading now, from disk, at the first-fix epoch** (the section above's starts, t_f and q_f), three candidates at
+0.05 / 3: F_c, F_p and F = max(F_c, F_p), each with se.
+1. **Ranking.** The section above's rule: Spearman with q_f on r4c, spp1 and the bed; slow against quick on both field
+   sets.
+2. **The factor's null.** The scaled float's error over its sd, q_f / F, against the 3D sd. A calibrated float has
+   E[q²] = 1 (`sig_3d_m` is the root of the trace of the position covariance), so the statistic is the RMS of q_f / F
+   per set, with a 95 % bootstrap interval over the starts. The null holds when the interval contains 1. The median is
+   given beside it; the RMS of the unscaled q_f is the control.
+3. **The usable epoch:** how many first fixes fall before epoch 41, and the median se(ln F) at the first fix.
+
+**What waits for rows `agu3_r5f`, `agu3_r5fj` and the bed's search-off rows** (the reference user with the integer
+search off; ordered from the gps-reference worker, run by it). Re-read there, every epoch from 41 on:
+1. **The ranking:** the Spearman of F(t) with q(t) pooled per 10-minute bin, and per site of the median F against the
+   median q from minute 40.
+2. **The null:** the RMS of q(t) / F(t) per 10-minute bin and per site class (slow, quick, bed), each to sit at 1, with
+   the unscaled RMS as the control.
+3. **The ambiguity class on the bed**, which has truth: the float between-satellite ambiguity's error over its stated
+   sd, with the scaled sd F_c, F_p and max. This shows which class governs the narrow-lane block, and so which F
+   enters the search and the twin's T.
+4. **HRT's T and q:** their null at the stated α with the scaled covariance, once the twin is built (card HRT,
+   order 1).
+
+## 2026-12-04: one factor on the float's covariance: the from-disk reading at the first fix
+
+Reader `D:\GnssProcessorSupport\gates\user_float_cal\ufc2\accept\cov_read.py` (`cov.txt`, `cov_starts.csv`). Every
+first fix is usable (at or after epoch 41, with 4 or more satellites carrying a 41-epoch arc).
+
+| set | factor | median (5 to 95 %) | median se(ln F) | Spearman with q_f (p) | slow against quick (p) | RMS of q_f / F [95 %] | wrong start: rank, q_f / F |
+|---|---|---|---|---|---|---|---|
+| r4c | F_c | 0.80 (0.53 to 2.21) | 0.13 | +0.15 (0.092) | 0.78 / 0.80 (0.48) | 2.15 [1.51, 2.89] | 12 of 79 |
+| | F_p | 0.75 (0.34 to 1.61) | 0.17 | +0.51 (0.0000) | 0.95 / 0.59 (0.0002) | 1.96 [1.68, 2.25] | 15 |
+| | F = max | 0.97 (0.59 to 2.25) | 0.14 | +0.41 (0.0002) | 1.03 / 0.89 (0.13) | 1.37 [1.22, 1.53] | 13, 1.42 |
+| | unscaled | | | | | 1.75 [1.30, 2.33] | |
+| spp1 | F_c | 0.78 (0.49 to 2.27) | 0.13 | +0.18 (0.052) | 0.79 / 0.77 (0.46) | 1.97 [1.61, 2.37] | 21 of 80 |
+| | F_p | 0.68 (0.29 to 1.46) | 0.19 | +0.50 (0.0000) | 0.80 / 0.57 (0.0005) | 2.35 [2.03, 2.68] | 19 |
+| | F = max | 0.94 (0.51 to 2.27) | 0.14 | +0.32 (0.0024) | 1.00 / 0.90 (0.23) | 1.69 [1.41, 2.02] | 22, 3.10 |
+| | unscaled | | | | | 1.61 [1.41, 1.82] | |
+| bed | F_c | 0.89 (0.82 to 1.11) | 0.08 | +0.06 (0.33) | | 1.55 [1.38, 1.72] | 21 of 61 |
+| | F_p | 0.85 (0.54 to 1.24) | 0.16 | +0.02 (0.42) | | 1.82 [1.56, 2.07] | 31 |
+| | F = max | 0.97 (0.84 to 1.26) | 0.10 | +0.04 (0.37) | | 1.47 [1.29, 1.64] | 34, 2.39 |
+| | unscaled | | | | | 1.42 [1.26, 1.58] | |
+
+Components (medians):
+
+| set | s_c | Λ_c | s_p | Λ_p |
+|---|---|---|---|---|
+| field | 0.39 | 4.8 | 0.24 to 0.26 | 8.3 to 9.6 |
+| bed | 0.85 | 1.14 | 0.26 | 10.5 |
+
+- **By the rule, no candidate ranks:**
+  - F_p ranks both field sets, more strongly than F_P alone (Spearman +0.51 and +0.50, slow against quick p 0.0002 and
+    0.0005), and fails the bed (+0.02);
+  - F_c fails everywhere;
+  - F fails the slow-against-quick test and the bed.
+- **The null fails for every factor:** no RMS interval contains 1. The scaled float's error over its sd stays at 1.4
+  to 2.4. With F = max it is below the unscaled control on r4c only (1.37 against 1.75), and above it on spp1 and the
+  bed.
+- **The wrong starts rise in rank** against the section above (F: 13 of 79, 22 of 80, 34 of 61, where F_P put them at
+  40, 28 and 44). They are still not at the top, and the scaled ratio leaves 146_wuh2 at 3.1 and S28000SIM at 2.4.
+- **The cause is the from-disk proxy, not shown to be the definition.** The phase scale comes from post-fit residuals
+  (s_p 0.24 to 0.26 on both beds). Before a fix the float ambiguities absorb most of a phase row, so these residuals
+  are shrunk well below the innovation's scale, and F_p sits under 1 at most starts. On the bed, whose float is
+  over-confident by truth (unscaled RMS 1.42), the same proxy puts F_p at 0.85: it does not measure the noise's
+  scale. The code scale (an upper bound)
+  is 0.39 on the field: the stated code sd is about 2.5 times the code innovation, consistent with row W's factors.
+  The definition needs the normalized innovation e = v / √S_ii, with S = H P Hᵀ + R.
+- **The innovations are not on disk, but the engine can write them.** The log-only key `estimation.log_innovation_test`
+  writes, per update, each row's innovation, its √S_ii and the overall T = vᵀ S⁻¹ v with its m rows (KalmanFilter.cpp,
+  "nothing reads it"). It is off in every run read here (`agu3_r4c`, `spp1`, `ufb`: 0 INNOV lines).
+
+**What waits.** The every-epoch reading on `agu3_r5f`, `agu3_r5fj` and the bed's search-off rows is the one that can
+decide the definition, only if those rows carry `estimation.log_innovation_test` true; without it they give the same
+proxy as here. With it, it gives:
+- s² and Λ from e for each class;
+- se from the jackknife;
+- the ranking of F(t) against q(t);
+- the null (the RMS of q(t) / F(t) at 1, per bin and site class);
+- on the bed, the ambiguity class's error over its scaled sd.
+
+That reading goes to a continuation card: this file is at the 60 KB bar.
