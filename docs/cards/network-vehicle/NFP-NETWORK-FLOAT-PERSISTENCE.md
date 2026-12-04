@@ -212,5 +212,6 @@ its own link, and S0 is a trailing mean of that residual).
   URUM00CHN the station's site, antenna or multipath environment was not read.
 - Whether the persistence is the same quantity the user sees: the network's is shorter (1/e at under a minute against
   4 to 5 minutes), so it may be a different mix of multipath and model misfit.
-- Whether Lambda_hat over a trailing hour is stable enough to gate on: day-to-day, a station's Lambda varies by about
-  10 to 30 % in these runs; not quantified per station.
+- Whether Lambda_hat over a trailing hour is stable enough to gate on. Over the five 6 h days, a station's Lambda of
+  b varies with a coefficient of variation of 0.21 at the median station (0.10 to 0.44, 10th to 90th percentile, 54
+  stations with all five days); its spread over one hour was not measured.
