@@ -370,3 +370,42 @@ The anchor's refusals in arm b, by class (run-end lines, 360 epochs a day):
   reference and shares its error. Per-satellite independent states overstate the variance of a between-satellite row:
   the epoch's common part takes the errors' RMS from 5.10 to 3.84 cm. That is one reason the honest form weighs the
   rows lighter than their between-satellite accuracy warrants.
+
+### 6.4 The stop rule on day 147, and the arms against the error state before the repairs (2026-12-03, 16:39 order)
+
+The managing session asked whether the first hold at 6.0 min on day 147, in both arms, is a wrong integer. That reading
+of section 6.2's "no held integer differs" compares only link-epochs held in both runs at the same epoch, and the
+control first holds at 80.0 min. Reader `ios_iog_hold147.py` (`hold147.txt`) compares across epochs instead.
+- **The first hold is one link, G12-G13.** Its integer equals the one the control holds at 80.0 min, the arm without
+  the key at 64.0 and `iowg` at 74.0: D = 0.000 on L1C and L2W (0.004 against `iowe`). No integer differs. One link
+  constrains little of the position, which is why the hold at minute 6 does not bring the position in.
+- **The correlation time then:** 22.3 min at the first epoch (primed) and 21.1 min at the hold.
+- **The user's errors against WTZR00DEU at minute 6** (against the pivot G25):
+  - arm a: -17 to -28 cm on every satellite, a common level;
+  - arm b: -3 to -13 cm;
+  - G13 has no truth there (no integer link at WTZR00DEU).
+- **Time to 10 cm on day 147, arm a.** Under 10 cm from 34.0 to 47.5 min, 10.0 to 10.9 cm from 48.0 to 53.5 min, then
+  under. The 10-minute rule of 6.2 gives 34.0; a rule that asks for the error to stay under gives 54.0, the managing
+  session's reading (median 40.5 against 34.0). Both are above 22.
+
+Arm a against `iowg`, reader `ios_iog_vs_iowg.py` (`iog_vs_iowg.txt`), each run's own pass samples:
+
+| | `iowg` (before the repairs) | Arm a `iogr` |
+|---|---|---|
+| Rows applied in the first 30 min, by day | 25, 32, 22, 122, 97 (of 123 to 219 steps) | 161, 190, 175, 219, 164 (all steps) |
+| Passes restarted / carried at reference changes | 4 to 21 restarts a run | 1 or 2 new frames a run, 0 carried |
+| Common level against the pivot, cm by day | 6.7, 7.5, 7.2, 16.6, 16.2 | 9.7, 10.7, 7.9, 15.6, 14.3 |
+| Against the pivot, before / after the first hold: RMS z, median abs. u | 5.22, 12.53 cm / 7.22, 2.75 cm | 3.50, 10.08 cm / 7.18, 6.44 cm |
+| Centred, before / after: RMS z, median abs. u | 2.27, 3.27 cm / 0.78, 0.22 cm | 2.08, 4.49 cm / 0.83, 0.21 cm |
+
+**Why the repairs did not shorten the time to 10 cm.** The repairs gave arm a every row from the first epoch: 161 to
+219 rows in the first 30 minutes against 22 to 122. Its between-satellite part is not better before the first hold
+(centred median 4.49 against 3.27 cm), and its common level against the pivot is larger on days 143 to 145 (7.9 to
+10.7 cm against 6.7 to 7.5). The rows leave the pivot out (card GL5U2), so their level against it is free. With honest
+weights on the rows, the network holds the satellites' levels against one another loosely, and the common shift
+against the frozen pivot wanders. That shift sits in every satellite's slant and is what the position feels before
+the integers hold. Without the key the rows over-state their precision, but they pin the levels together, and the
+common level stays at 1.3 to 2.8 cm on those days (section 6.2). The piece that constrains the common level is the
+pivot anchor. Where its screen let it work (arm b, days 143 and 146, common level 3.2 and 1.4 cm), the time to 10 cm
+was 14.5 min on day 143. On the other days the screen's refusals left it off. The noise form is therefore read
+together with the anchor on the shared engine, whose screen carries the remedy.
