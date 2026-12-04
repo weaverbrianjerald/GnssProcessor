@@ -11,7 +11,7 @@
   conditioning as the output (key `estimation.ambiguity_resolution.detached_hold`), and the release and entry test
   on the float at alpha 1e-5 with a measure mode (key `estimation.ambiguity_resolution.hold_test`). Both default off.
   Pre-registered 2026-12-04 before any run of the build was read.
-- **dates in the text:** 2026-12-04 (order, build, pre-registration, results of runs (a) to (d), the census follow-up, pre-registration of the one held set without a memory, section 6)
+- **dates in the text:** 2026-12-04 (order, build, pre-registration, results of runs (a) to (d), the census follow-up, pre-registration of the one held set without a memory and its results, section 6)
 - **knobs / posture:** two new keys, default off, ledger UNVALIDATED: `estimation.ambiguity_resolution.detached_hold`,
   `estimation.ambiguity_resolution.hold_test` (off, measure, act; needs the first). Nothing armed in any generated
   file.
@@ -470,3 +470,45 @@ held again (with its mean and not yet) are the only ones that differ.
 against round 8's `_rap_m1202_s_m1204r8u`, same arm, same lines). A log whose lines are the same multiset in
 another order is classed "order" and passes after A and after B; a line present on one side only is classed as
 above. Paths into a run's own folder are masked in log lines (the runs sit in another folder than their controls).
+
+### 6.1 Results (2026-12-04, 11:14)
+
+Commits A 54e9bf7 and B c7d218d on `int/2026-12-01` at bde7e96 (merge round 8), branch
+`user/held-set-reffree-2026-12-04`. Unity Release engines `gnss_processor_hset1204a.exe` (sha256[:16]
+3a3b929a7d503e99) and `gnss_processor_hset1204b.exe` (cfed60874c8c3ecc). Runs `gates/held_set_reffree/runs/_rap_hsa_*`
+and `_rap_hsb_*`; readers `compare.py` (`compare_a.txt`, `compare_b.txt`) and `read_hset.py` (`read_hset.txt`,
+`set_agreement.csv`). On the managing session's wind-down order (10:34) the unrecorded rule's arm ran on A only and
+the rows of `agu3_r4c` on B only in part: neither is read here, and the jump test's cost under the one count stays
+unread.
+
+**After A:** 93 rows, every one a pass: 64 identical to their controls in every compared file, 27 differing only in
+the census class (columns, HELDSET lines, the run-end census lines), 2 (the network runs `_r7` s and n146) only in
+line order.
+
+**After B:** 93 rows, every one a pass: 76 identical to A, 2 in line order only, 15 only in the jump test's kinds of
+`rt_engine.log` lines: 120 "left the held set after the flag" lines, 5 "held again" lines, 5 label changes and 15
+run-end summaries, whose only moved fields are those the rule names. The two run-end census lines do not move. All
+five label changes go from "float" to "held". Three read by hand:
+- 145_dav1 G23 at 03:48:00: the search's reference is G20, outside the held set; G23 is tied at the hold scale to
+  G05, G08, G14, G18 and G30 on both signals at the three epochs before. The pair definition, against G20, holds
+  nothing; the reference-free set holds G23.
+- 145_dav1 G14 at 03:50:30: the same reference G20; G14 tied to G05, G08, G18 and G30.
+- 147_bake G03 at 04:28:00: the search's reference G04 left the held set at 04:25:00 (275040); G03 stays tied to
+  G06, G09, G26, G28 and G29. Against G04 the pair definition loses it; the set keeps it.
+In each case the satellite's integers are held to the others when the jump resets it, so "held" is the right label.
+
+**Whole-set epochs** (3 or more satellites leaving while present): `agu3_r5j` 34 at 23 starts; `hsa` and `hsb` 0.
+
+**Held share after minute 60, restated under the one count** (85 starts of `agu3_r5j`): median 97.50 %, pooled
+80.49 % (`hsa` and `hsb` equal), against 86.67 % and 76.26 % with the pair count; the memory's count (`dhmn2`)
+97.50 % and 81.60 %.
+
+**The two paths' agreement** (`dhmn2` against `hsa`, 30,598 common epochs): sets equal at 56.57 % of epochs (per
+start median 52.50 %, all equal at 4 starts). Of the differing satellite-epochs, 95.4 % are satellites the memory
+keeps and the reference-free census does not (68.9 % standing, 26.5 % within 300 s of a join or leave), 4.6 % the
+reverse. The memory keeps a satellite whose variance the float no longer holds at the hold scale; read with the
+held shares (median equal, pooled 1.1 points apart), the two counts agree on whether a set exists, not on its size.
+Lowest agreement at 144_kokb (20.8 %), 143_kokb, 143_harb, 146_arht.
+
+**Suite** (Debug unity at the branch tip, three shards): 5,594 cases in 784 suites, 5,500 passed, 94 skipped, 0
+failed (800 s); the four new cases passed.
