@@ -1516,6 +1516,17 @@ def cmd_selftest(_):
                 f"the refusal names only the unread key: {ex}")
             chk("--allow-unread" in str(ex), "the refusal says how to let a key through")
         chk(not os.path.exists(RUNS + "/_rap_bad"), "a refused arm writes no directory")
+        # The closed-loop ionosphere keys are read by a loader helper below the section object: a real one
+        # passes without --allow-unread, a mistyped one is refused.
+        try:
+            make("badiono", ["network.closed_loop.iono_file_test_k=3", "network.closed_loop.iono_file_tset_k=3"])
+            chk(False, "make must refuse a mistyped closed-loop iono key")
+        except SystemExit as ex:
+            chk("network.closed_loop.iono_file_tset_k" in str(ex) and "iono_file_test_k" not in str(ex),
+                f"the refusal names only the mistyped iono key: {ex}")
+        make("goodiono", ["network.closed_loop.iono_file=true", "network.closed_loop.iono_file_test_k=3"])
+        chk(json.load(open(RUNS + "/_rap_goodiono/arm.json"))["network"]["closed_loop"]["iono_file_test_k"] == 3,
+            "make applies a closed-loop iono key without --allow-unread")
         make("good", ["network.start_offset_hours=1", "network.closed_loop.station.name=ABCD00XYZ"])
         arm = json.load(open(RUNS + "/_rap_good/arm.json"))
         chk(arm["network"]["start_offset_hours"] == 1 and arm["network"]["closed_loop"]["station"]["name"]

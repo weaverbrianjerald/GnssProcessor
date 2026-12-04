@@ -24,7 +24,10 @@ A dotted key is judged read when its whole path is a string literal anywhere in 
 when one loader function spells it in pieces: the pieces, joined with dots, tile the path
 (``filter.measurement_noise`` + ``code_std_m``).  The section may be left out of the pieces
 when the function's file or own name says it reads below it (``loadNetworkClosedLoop_`` in
-GnssConfigLoadNetwork.cpp for ``network``).  The second rule judges names, not the object they
+GnssConfigLoadNetwork.cpp for ``network``), and a leading run of sections when the file and
+the function name each of them (the file's own helper ``loadClosedLoopIonoFile`` in
+GnssConfigLoadNetwork.cpp for ``network.closed_loop``: a helper before the first member
+function counts as a function of its own name).  The second rule judges names, not the object they
 are read from, so a real leaf name under the wrong section passes.  It refuses what
 happened in practice: a typo, a knob deleted from the loader and a section that does not
 exist.
@@ -68,6 +71,11 @@ FREE_FORM_TABLES = ("logging.levels",)
 
 # The head of a loader function: `[return type] GnssConfig::name(` at the start of a line.
 _DEF = re.compile(r'^[ \t]*(?:[\w:<>,&*]+[ \t]+)+GnssConfig::(\w+)[ \t]*\(', re.M)
+
+# The head of a file's own helper (a free function before the first member function, as
+# loadClosedLoopIonoFile in GnssConfigLoadNetwork.cpp): `[return type] name(params) {`.
+_HELPER = re.compile(r'^[ \t]*(?:[\w:<>,&*]+[ \t]+)+(\w+)[ \t]*\([^;{}]*\)[ \t]*(?:const[ \t]*)?\{', re.M)
+_NOT_A_HELPER = {"if", "for", "while", "switch", "catch", "return"}
 
 
 def _read_files(paths):
@@ -152,8 +160,15 @@ class LoaderKeys:
             text = strip_comments(text)
             heads = [(m.start(), m.group(1)) for m in _DEF.finditer(text)]
             # The text before the first member function holds the file's own helpers (a
-            # function in an anonymous namespace), whose literals are loader reads too.
-            chunks = [(0, heads[0][0] if heads else len(text), "")]
+            # function in an anonymous namespace), whose literals are loader reads too.  Each
+            # helper is a chunk named after itself, so its name can say which section it reads
+            # below (loadClosedLoopIonoFile reads below network.closed_loop).
+            pre_end = heads[0][0] if heads else len(text)
+            helpers = [(m.start(), m.group(1)) for m in _HELPER.finditer(text, 0, pre_end)
+                       if m.group(1) not in _NOT_A_HELPER]
+            starts = [(0, "")] + helpers
+            chunks = [(pos, (starts[k + 1][0] if k + 1 < len(starts) else pre_end), func)
+                      for k, (pos, func) in enumerate(starts)]
             chunks += [(pos, (heads[k + 1][0] if k + 1 < len(heads) else len(text)), func)
                        for k, (pos, func) in enumerate(heads)]
             for lo, hi, func in chunks:
@@ -166,9 +181,12 @@ class LoaderKeys:
     @staticmethod
     def _named_for(section, fname, func):
         """Whether a function's file or own name says it reads below `section`
-        (loadNetworkClosedLoop_ in GnssConfigLoadNetwork.cpp for `network`)."""
-        flat = section.replace("_", "").lower()
-        return flat in fname.lower() or flat in func.lower()
+        (loadNetworkClosedLoop_ in GnssConfigLoadNetwork.cpp for `network`).  `section` may be
+        a list of segments: each must be named by the file or the function
+        (loadClosedLoopIonoFile in GnssConfigLoadNetwork.cpp for `network.closed_loop`)."""
+        names = (fname + " " + func).lower()
+        segs = [section] if isinstance(section, str) else section
+        return all(seg.replace("_", "").lower() in names for seg in segs)
 
     @staticmethod
     def _tiles(segs, lits):
@@ -199,9 +217,11 @@ class LoaderKeys:
             return False
         for k in self._by_leaf.get(segs[-1], ()):
             fname, func, lits = self.functions[k]
-            if self._tiles(segs, lits) or (self._named_for(segs[0], fname, func)
-                                           and self._tiles(segs[1:], lits)):
+            if self._tiles(segs, lits):
                 return True
+            for i in range(1, len(segs)):
+                if self._named_for(segs[:i], fname, func) and self._tiles(segs[i:], lits):
+                    return True
         return False
 
     def unread(self, keys):
@@ -416,6 +436,35 @@ def selftest():
     except SystemExit as ex:
         chk("network.also_gone" in str(ex) and "network.gone " not in str(ex) and "--allow-unread" in str(ex),
             "the refusal names the key that is not allowed and says how to allow one")
+    # A file's own helper, before the first member function, reads below a section object its
+    # caller hands it; its name and its file's name say which (loadClosedLoopIonoFile in
+    # GnssConfigLoadNetwork.cpp reads below network.closed_loop).
+    src5 = {"GnssConfigLoadNetwork.cpp": r'''
+        namespace {
+        void loadClosedLoopIonoFile(const nlohmann::json& cl, ClosedLoopConfig& clc) {
+            clc.iono_file = cl.value("iono_file", false);
+            if (cl.contains("iono_file_sigma_m") && cl["iono_file_sigma_m"].is_array()) { }
+        }
+        void loadOtherThing(const nlohmann::json& o, X& x) {
+            x.depth = o.value("depth", 1);
+        }
+        }
+        void GnssConfig::loadNetworkSection_(const nlohmann::json& json) {
+            x = jval(json, "network.raim", "", false);
+        }
+    '''}
+    lk5 = LoaderKeys(src5, {})
+    for k in ("network.closed_loop.iono_file", "network.closed_loop.iono_file_sigma_m"):
+        chk(lk5.is_read(k), "read by a helper named for its section: " + k)
+    for k in ("network.closed_loop.iono_fiel", "network.closed_loop.iono_file_sigma",
+              "network.closed_loop.depth", "network.other_thing.iono_file_x"):
+        chk(not lk5.is_read(k), "refused though a helper reads near it: " + k)
+    try:
+        refuse_unread(["network.closed_loop.iono_file", "network.closed_loop.iono_file_tset_k"], loader=lk5)
+        chk(False, "a mistyped closed-loop iono key must be refused")
+    except SystemExit as ex:
+        chk("network.closed_loop.iono_file_tset_k" in str(ex) and "iono_file " not in str(ex),
+            "the refusal names only the mistyped iono key")
 
     # The loader of this checkout, on the keys the network golden configs set.  Every key must
     # be read except the comment key and two keys the goldens carry that the loader never reads
@@ -435,6 +484,17 @@ def selftest():
               "network.start_offset_hours", "processing.signal_priorities.GPS",
               "filter.measurement_noise.code_std_m"):
         chk(is_read(k), "read in this checkout: " + k)
+    # The closed-loop ionosphere keys, read by the helper loadClosedLoopIonoFile below the
+    # section object; a misspelling of one stays refused.
+    for leaf in ("iono_file", "iono_file_logs", "iono_file_combine", "iono_source", "iono_file_test_k",
+                 "iono_file_return_ep", "iono_file_min_elev_deg", "iono_file_measure_only",
+                 "iono_file_sigma_form", "iono_file_pivot_anchor", "iono_file_error_state",
+                 "iono_file_stations", "iono_file_sigma_elev_deg", "iono_file_sigma_m",
+                 "iono_file_sigma_m_by_system"):
+        chk(is_read("network.closed_loop." + leaf), "read in this checkout: network.closed_loop." + leaf)
+    for k in ("network.closed_loop.iono_fiel", "network.closed_loop.iono_file_test",
+              "network.closed_loop.iono_file_sigma"):
+        chk(not is_read(k), "refused in this checkout: " + k)
     # The keys the loader reads without a whole literal: the fixed-cycle block (a prefix
     # constant), the process-noise classes (a class table) and the logger levels (a free-form
     # table).
