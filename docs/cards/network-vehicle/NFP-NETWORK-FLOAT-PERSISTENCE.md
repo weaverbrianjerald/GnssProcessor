@@ -24,7 +24,8 @@
     contradicted links themselves. Code persistence, latitude, neighbour distance and link counts do not separate the
     stations. Their decisions sit at |frac_if| / sigma_if 0.66 against 0.48. Proposal: the ring fix's stated sigma
     scaled by the station's measured persistence, one helper with the user's.
-- **dates:** 2026-12-03 (pre-registration; the reading, evening; the oracle arm's decision rule and results, night).
+- **dates:** 2026-12-03 (pre-registration; the reading, evening; the oracle arm's decision rule and results, night);
+  2026-12-04 (the relative arm's decision rule).
 - **knobs / posture:** none for the reading; the oracle arm's instrument `network.ring_fix.sigma_scale_table` (default
   off, UNVALIDATED).
 - **run dirs:** the oracle arm: `D:/GnssProcessorSupport/runs_gps/_rap_nfq{0,u,o}_{n143..n147,s}_6`; the reading: `D:/GnssProcessorSupport/runs_gps/_rap_sfc_n{143,144,145,146,147}_6` (the GPS-only two-band reference
@@ -425,3 +426,63 @@ odds as much as the field's does.
   - A bound on the rate of decisions per ring.
 - **Not determined.** Whether an in-run estimate of Lambda is stable enough to reproduce the oracle's ranking. The
   trailing hour is not, as measured (coefficient of variation 0.42 at the median station-day, `gates/nfp/oracle/card_disk.md`).
+
+## 2026-12-04: the relative arm, the decision rule (written before any run)
+
+The managing session's reading of the oracle arm: the oracle proves the ranking, but as a remedy it fails. The part of
+the factor every station shares (about 1.9, the uniform arm) pays everywhere and helps nowhere. The candidate is the
+part ABOVE the network's own level. One more arm with the same key and engine (no build).
+
+**Table** (`gates/nfpo/make_rel_tables.py`, outputs `tables/relative_<k>.csv`, `tables/SUMMARY_relative.txt`).
+- **Factor:** max(1, sqrt(Lambda of b / median Lambda)) per station and band, from the same reading as the oracle.
+- **The median** is the network's own level: over the stations of the day (or the simulator), taken separately for
+  the all-elevation row and for each elevation band. A station at or under a band's median keeps factor 1 in that band
+  and is decided as today.
+- A band row of 1 overrides a station's `all` row above 1, as the key's lookup does.
+
+| | 143 | 144 | 145 | 146 | 147 | sim |
+|---|---|---|---|---|---|---|
+| medians, all / bands 0 to 3 | 3.28 / 2.74 3.45 3.96 3.63 | 3.30 / 2.65 3.53 4.07 4.08 | 3.72 / 3.03 3.40 4.09 3.55 | 3.69 / 2.81 3.26 4.49 3.69 | 3.85 / 3.32 3.90 4.61 4.28 | 4.78 / 4.79 4.78 4.45 4.66 |
+| rows above 1 (of which `all`) | 132 of 269 (27) | 132 of 269 (27) | 132 of 268 (27) | 131 of 266 (27) | 131 of 262 (27) | 149 of 298 (30) |
+| largest factor | 2.36 | 2.76 | 2.35 | 2.57 | 2.65 | 1.54 |
+| median of the factors above 1 | 1.21 | 1.26 | 1.21 | 1.21 | 1.21 | 1.07 |
+
+**Arm.**
+- Runs: `_rap_nfqr_<k>_6`, days 143 to 147 and the simulator. 6 h, 4 threads, priority 06, engine
+  `gnss_processor_nfpo2.exe`.
+- Each run differs from its control `_rap_nfq0_<k>_6` only in the key and the run paths.
+- It is read beside the three existing arms.
+
+**Decision rule.** Rules 1 to 5 of the oracle arm apply unchanged; also reported: the built-in user's 3D median by
+hour. The relative arm is a candidate for an in-run estimator only if all three of these hold:
+1. **It removes a material share of the 51.** Its five-day `sign_open` count falls below the control's by more than
+   2 sqrt(n_arm + n_control), and its rate per 1,000 held link-hours falls too (rule 1).
+2. **At a few per cent of the holds.** At most 5 % of the control's held link-epochs are lost, pooled over the five
+   days and hours 1 to 6. The bar is the managing session's "a few per cent", fixed here before the run.
+3. **It passes the simulator.** 0 wrong held link-epochs and 0 wrong decisions, and no more than 1 % of the held
+   link-epochs lost (rule 5).
+
+**What follows.**
+- **If all three hold,** the in-run form to estimate is a RELATIVE persistence: a station against the network's
+  median of the same hour. That is a ranking, which is easier to estimate than a level.
+- **If not,** the remedy by widening the decision is closed, and this card says so.
+
+**Expectation, written before the run** (`gates/nfpo/predict.py relative`, output `predict_relative.txt`).
+- **The model** is the deferral model of the oracle arm, with the station's `all` row only.
+
+| | 143 | 144 | 145 | 146 | 147 | sim |
+|---|---|---|---|---|---|---|
+| decisions deferred (%) | 8.0 | 13.0 | 5.7 | 7.7 | 10.0 | 0.7 |
+| median delay (min) | 6.6 | 5.2 | 5.8 | 8.2 | 10.2 | 1.7 |
+| held link-epochs lost, model (%) | 0.9 | 1.2 | 0.6 | 0.8 | 2.1 | 0.0 |
+
+- **The model reads low.** It under-read the first two arms by a factor of 1.05 to 2.3, and the relative table acts
+  mostly through band rows (above 1 at about half the band rows, including at stations whose `all` row is 1), which it
+  does not see.
+- **Field:** a loss of about 1 to 5 % a day. Clause 2 is expected to hold, narrowly.
+- **Simulator:** the factors are small (median 1.07 where above 1, largest 1.54), and 0 wrong is expected. The loss is
+  expected near the 1 % bar; which side of it is not predicted.
+- **Clause 1:** the arm keeps the oracle's ranking at URUM00CHN (factor about 1.9), MAJU00MHL and COCO00AUS, where most
+  of the oracle's removals were. It drops the common part, which by the uniform arm removed nothing net of the held
+  share. A reduction of a size between the uniform arm's and the oracle's is expected; whether it clears the bar is
+  what the arm measures.
