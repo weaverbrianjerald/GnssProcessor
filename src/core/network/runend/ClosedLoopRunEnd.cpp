@@ -435,6 +435,7 @@ int networkClosedLoopRunEnd(const NetworkRunEndView& v) {
     consumer->logInnovationScreenSummary("closed loop");   // pre-update innovation screen, silent unless armed
     consumer->logGrossRowTestSummary("closed loop");       // pre-update gross-error test, silent unless armed
     consumer->logCodeBiasGapSummary("closed loop");        // code-bias gap response, silent unless armed
+    consumer->logRxSatCodeBiasSummary("closed loop");      // receiver-satellite code bias, silent unless armed
     consumer->logThreeCarrierSummary("closed loop");       // three-carrier slip test, silent unless armed
     consumer->logGfJumpSummary("closed loop");             // geometry-free jump test, silent unless armed
     consumer->logUnrecordedGateSummary("closed loop");     // satellites without a stream record, silent unless armed

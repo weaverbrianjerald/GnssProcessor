@@ -563,6 +563,7 @@ void RealTimeEngine::resolveAmbiguities(RtEpochContext& ctx) {
         if (config_.estimateRxSatCodeBias()) {
             for (const auto& sat : ar_result.bias_reset_satellites) {
                 const std::size_t n_states = state_manager_->resetRxSatCodeBiasStatesToPrior(sat);
+                rx_sat_cb_resets_.wide_lane += static_cast<long long>(n_states);
                 log->info("{}AR code-bias reset: satellite {}, {} receiver-satellite code-bias "
                           "state(s) returned to the prior", epoch_prefix, sat, n_states);
             }

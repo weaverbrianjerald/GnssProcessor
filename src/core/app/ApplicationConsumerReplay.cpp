@@ -739,6 +739,7 @@ int Application::runConsumerReplay() {
     consumer.logInnovationScreenSummary("end of replay");   // pre-update innovation screen, silent unless armed
     consumer.logGrossRowTestSummary("end of replay");       // pre-update gross-error test, silent unless armed
     consumer.logCodeBiasGapSummary("end of replay");        // code-bias gap response, silent unless armed
+    consumer.logRxSatCodeBiasSummary("end of replay");      // receiver-satellite code bias, silent unless armed
     consumer.logThreeCarrierSummary("end of replay");       // three-carrier slip test, silent unless armed
     consumer.logGfJumpSummary("end of replay");             // geometry-free jump test, silent unless armed
     consumer.logUnrecordedGateSummary("end of replay");     // satellites without a stream record, silent unless armed
