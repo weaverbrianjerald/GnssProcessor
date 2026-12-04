@@ -49,6 +49,7 @@
 #include "realtime/InnovationScreen.hpp"     // Consumer pre-update innovation screen
 #include "realtime/UnrecordedSatGate.hpp"    // Consumer rule for satellites without a stream record
 #include "realtime/CodeBiasGap.hpp"          // Consumer response to a code signal without its stream code bias
+#include "realtime/GrossRowTest.hpp"         // Consumer pre-update gross-error test of each satellite's code
 #include "network/slip/ThreeCarrier.hpp"       // The three-carrier test's arc state, per-link result and counters (one owner with the network)
 #include "network/qc/CrossSectionTest.hpp"     // The small cross-section pool of the three-carrier test's cold form
 #include "network/slip/GfArcJump.hpp"          // The geometry-free jump test's arc state (one owner with the network)
@@ -863,6 +864,21 @@ public:
     void logUnrecordedGateSummary(const char* tag) const;
 
     /**
+     * @brief One INFO block with the counters of the pre-update gross-error test
+     *        (processing.gross_row_test) and its episode closure. Silent unless armed. Called at
+     *        the same tails as @c logInnovationScreenSummary.
+     *
+     * @param tag Where the line comes from (for example "closed loop", "end of replay").
+     */
+    void logGrossRowTestSummary(const char* tag) const;
+    /**
+     * @brief Run-end counters of the pre-update gross-error test. All zero with the key off.
+     *
+     * @return Const reference to the live counters.
+     */
+    const gross_row::GrossRowCounters& grossRowCounters() const { return gross_row_counters_; }
+
+    /**
      * @brief One INFO line with the counters of the code-bias gap response
      *        (processing.ssr_code_bias_gap_response). Silent unless armed. Called at the same
      *        tails as @c logInnovationScreenSummary.
@@ -1286,6 +1302,25 @@ private:
     // --- Measurement-set conditioning (RealTimeEnginePrepare.cpp) ---------
     void dropBroadcastGrade(RtEpochContext& ctx); ///< Drop broadcast-grade sats from the precise solution.
     void dropUnrecorded(RtEpochContext& ctx);     ///< Leave out sats without their stream records (processing.ssr_drop_unrecorded, ssr_drop_unrecorded_phase_bias).
+    /**
+     * @brief The pre-update gross-error test of each satellite's code (processing.gross_row_test;
+     *        realtime/GrossRowTest.hpp), right after dropUnrecorded and before the seed, the slip
+     *        detectors and the update.
+     *
+     * Builds each satellite's code prefits (observed minus modelled minus the stream code bias, as
+     * the apply site gates it), the predicted position's variance along its line of sight and, for
+     * the phase half, its L1 phase prefit with the carried ambiguity, ionosphere and phase colour
+     * removed; evaluates the epoch; writes one trace row per satellite
+     * (@c logs/gross_row_test.csv) and the counters; logs each episode edge.  In act mode a declared
+     * satellite without an ambiguity state is erased from the epoch (seeded at its first clean
+     * epoch), and one with carried ambiguities loses its code observables (also from
+     * @c raw_observed, which the slip detectors read).  The phase half never acts.  A no-op with the
+     * key off.
+     *
+     * @param ctx Epoch context; @c modeled_obs is read and, in act mode, written; @c dt and
+     *            @c current_time are read.
+     */
+    void testGrossRows_(RtEpochContext& ctx);
     /**
      * @brief The solvable floor's teardown: every ambiguity and ionosphere state is pruned, as the
      *        model prunes a satellite out of view, with the bookkeeping that names them (the
@@ -1902,6 +1937,13 @@ private:
     /// purpose; not part of the RT snapshot (a restored consumer starts with none open).
     /// Untouched with processing.ssr_code_bias_gap_response off.
     CodeBiasGap code_bias_gap_;
+    /// The pre-update gross-error test: the exclusion episodes (run state, so the edges and the
+    /// closure are per run; not part of the RT snapshot), the run counters and the lazily opened
+    /// trace.  Untouched with processing.gross_row_test off.
+    gross_row::GrossRowEpisodes gross_row_episodes_;
+    gross_row::GrossRowCounters gross_row_counters_;
+    std::ofstream gross_row_trace_;
+    bool gross_row_trace_tried_{ false };   ///< The trace's open was attempted (once per run).
     /// The user's three-carrier test: satellite -> arc state; its run counters; its processed-epoch index; the
     /// small cross-section pool of its cold form (the last epochs' tested and passed steps, satellite by satellite).
     /// Untouched with estimation.cycle_slip.three_carrier_m off.

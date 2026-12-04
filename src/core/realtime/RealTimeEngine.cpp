@@ -375,6 +375,7 @@ void RealTimeEngine::flush() {
     logAmbLevelCheckSummary_("end of run");
     // The innovation screen's counters, silent unless armed.
     logInnovationScreenSummary("end of run");
+    logGrossRowTestSummary("end of run");
     logCodeBiasGapSummary("end of run");
     logThreeCarrierSummary("end of run");
     logGfJumpSummary("end of run");
@@ -505,6 +506,7 @@ bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs
     // not); each self-gates, so both are called unconditionally here.
     dropBroadcastGrade(ctx);
     dropUnrecorded(ctx);   // silent and inert unless processing.ssr_drop_unrecorded
+    testGrossRows_(ctx);   // silent and inert unless processing.gross_row_test
     seedClockFromWls(ctx);
     regaugeBssd(ctx);
 

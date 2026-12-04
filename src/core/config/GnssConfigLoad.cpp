@@ -866,6 +866,16 @@ namespace GnssProcessor {
                       "\"code\"); using \"all\"", innovation_screen_rows_);
             innovation_screen_rows_ = "all";
         }
+        // The pre-update gross-error test of each satellite's code.  Default "off" measures and
+        // writes nothing (byte-identical).  The closed-loop harness derives it from
+        // network.closed_loop.gross_row_test (deriveClosedLoopConsumerConfig).
+        gross_row_test_ = jval<std::string>(json,
+            "processing.gross_row_test", "gross_row_test", std::string("off"));
+        if (gross_row_test_ != "off" && gross_row_test_ != "measure" && gross_row_test_ != "act") {
+            log->warn("Unknown gross_row_test '{}' (expected \"off\", \"measure\" or \"act\"); "
+                      "using \"off\"", gross_row_test_);
+            gross_row_test_ = "off";
+        }
         // The consumer's response to a code signal without its stream code bias.  Default
         // "off" measures and writes nothing (byte-identical).  The closed-loop harness derives
         // it from network.closed_loop.code_bias_gap_response; a standalone consumer sets it here.

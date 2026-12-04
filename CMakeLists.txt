@@ -274,6 +274,7 @@ add_library(gnss_core STATIC
     src/core/realtime/EphemerisJumpLedger.cpp
     src/core/realtime/AmbLevelCheck.cpp
     src/core/realtime/InnovationScreen.cpp
+    src/core/realtime/GrossRowTest.cpp
     src/core/realtime/UnrecordedSatGate.cpp
     src/core/realtime/CodeBiasGap.cpp
     src/core/realtime/ThirdSignal.cpp
@@ -850,6 +851,7 @@ add_executable(gnss_tests
     tests/test_amb_level_statistics.cpp
     tests/test_amb_level_band_scope.cpp
     tests/test_innovation_screen.cpp
+    tests/test_gross_row_test.cpp
     tests/test_innovation_screen_engine.cpp
     tests/test_three_carrier_user_engine.cpp
     tests/test_gf_jump_user_engine.cpp
