@@ -17,6 +17,7 @@
 #include "realtime/ThirdSignal.hpp"
 #include <cmath>
 #include <algorithm>
+#include <functional>
 #include <numeric>
 #include <limits>
 #include <set>
@@ -1874,6 +1875,72 @@ bool AmbiguityResolver::ddPairHeld_(const DdPair& p, const Eigen::MatrixXd& P) c
     return isHeldDdVariance(var, config_.hold_variance);
 }
 
+int AmbiguityResolver::referenceFreeHeldSet_(const std::vector<DdPair>& pairs, const Eigen::MatrixXd& P,
+                                             std::set<std::string>& held) const {
+    held.clear();
+    const int n = static_cast<int>(P.rows());
+    // The satellites of each (constellation, signal) group with their state, from the search's pairs.
+    std::map<std::pair<char, std::string>, std::map<std::string, int>> groups;
+    for (const DdPair& p : pairs) {
+        if (p.sat_i.empty() || p.state_idx_i < 0 || p.state_idx_i >= n || p.state_idx_ref < 0 || p.state_idx_ref >= n)
+            continue;
+        auto& g = groups[{ p.sat_i[0], p.signal }];
+        g.emplace(p.sat_i, p.state_idx_i);
+        g.emplace(p.sat_ref, p.state_idx_ref);
+    }
+    // Per group, the satellites tied by a double difference at the hold scale (connected components).
+    std::map<std::string, std::string> parent;
+    std::function<std::string(const std::string&)> root = [&](const std::string& a) {
+        std::string r = a;
+        while (parent[r] != r) r = parent[r];
+        return r;
+    };
+    std::map<std::string, int> signals_tied;                                 // satellite -> signals with a tie
+    std::map<std::pair<std::string, std::string>, int> shared;               // satellite pair -> signals tied in one group
+    for (const auto& [key, sats] : groups) {
+        std::vector<std::pair<std::string, int>> v(sats.begin(), sats.end());
+        std::map<std::string, std::string> gp;
+        for (const auto& [sat, idx] : v) gp[sat] = sat;
+        std::function<std::string(const std::string&)> groot = [&](const std::string& a) {
+            std::string r = a;
+            while (gp[r] != r) r = gp[r];
+            return r;
+        };
+        for (std::size_t a = 0; a < v.size(); ++a)
+            for (std::size_t b = a + 1; b < v.size(); ++b) {
+                const int i = v[a].second, j = v[b].second;
+                const double var = P(i, i) - 2.0 * P(i, j) + P(j, j);
+                if (!isHeldDdVariance(var, config_.hold_variance)) continue;
+                const std::string ra = groot(v[a].first), rb = groot(v[b].first);
+                if (ra != rb) gp[ra] = rb;
+            }
+        std::map<std::string, std::vector<std::string>> comp;
+        for (const auto& [sat, idx] : v) comp[groot(sat)].push_back(sat);
+        for (const auto& [r, members] : comp) {
+            if (members.size() < 2) continue;
+            for (std::size_t a = 0; a < members.size(); ++a) {
+                ++signals_tied[members[a]];
+                for (std::size_t b = a + 1; b < members.size(); ++b)
+                    ++shared[{ std::min(members[a], members[b]), std::max(members[a], members[b]) }];
+            }
+        }
+    }
+    // Held: tied on two signals or more.  Groups of held satellites: joined when they share a group on
+    // two signals; the count is the sum over those groups of the size less one.
+    for (const auto& [sat, k] : signals_tied)
+        if (k >= 2) { held.insert(sat); parent[sat] = sat; }
+    for (const auto& [ab, k] : shared) {
+        if (k < 2 || !held.count(ab.first) || !held.count(ab.second)) continue;
+        const std::string ra = root(ab.first), rb = root(ab.second);
+        if (ra != rb) parent[ra] = rb;
+    }
+    std::map<std::string, int> sizes;
+    for (const auto& sat : held) ++sizes[root(sat)];
+    int count = 0;
+    for (const auto& [r, size] : sizes) count += size - 1;
+    return count;
+}
+
 void AmbiguityResolver::censusHeldPairs_(const std::vector<DdPair>& pairs,
                                          const Eigen::MatrixXd& P,
                                          const std::vector<PppObservation>& observations,
@@ -1906,13 +1973,16 @@ void AmbiguityResolver::censusHeldPairs_(const std::vector<DdPair>& pairs,
             if (count >= 2) held_sats.insert(sat);
         n_held = held_sats.size() >= 2 ? static_cast<int>(held_sats.size()) - 1 : 0;
     } else {
+        n_held = referenceFreeHeldSet_(pairs, P, held_sats);
+        // The pair definition, kept for heldSatellites() until its readers move.
+        held_pair_sats_.clear();
         for (const auto& [key, count] : held_signals) {
             if (count < 2) continue;
-            ++n_held;
-            held_sats.insert(key.first);
-            held_sats.insert(key.second);
+            held_pair_sats_.insert(key.first);
+            held_pair_sats_.insert(key.second);
         }
     }
+    if (held_memory_) held_pair_sats_ = held_sats;
 
     // The edges against the previous census epoch.
     auto log = log_manager_.getLogger("ambiguity_resolver");

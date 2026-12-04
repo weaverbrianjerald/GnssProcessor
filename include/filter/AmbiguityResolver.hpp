@@ -1179,7 +1179,7 @@ public:
     void setHeldMemory(const HeldMemory* memory) { held_memory_ = memory; }
 
     /// The satellites held at the last census (a satellite of a held pair, see FixQualityCounters).
-    const std::set<std::string>& heldSatellites() const { return held_sats_prev_; }
+    const std::set<std::string>& heldSatellites() const { return held_pair_sats_; }
 
     /// Run counters of the search over the not-yet-held candidates (zero with the key off).
     const UnheldSearchCounters& unheldSearchCounters() const { return unheld_counters_; }
@@ -1748,9 +1748,26 @@ private:
 
     FixQualityCounters fix_quality_;           ///< Run counters of the census and the endings.
     std::set<std::string> held_sats_prev_;     ///< Held satellites at the previous census epoch.
+    std::set<std::string> held_pair_sats_;     ///< The pair definition of the held set, for heldSatellites().
     const HeldMemory* held_memory_{ nullptr };   ///< The detached hold's memory (null: held by variance).
     /// A DD pair is held: both satellites members of the memory's group when one is set, else its variance at hold scale.
     bool ddPairHeld_(const DdPair& p, const Eigen::MatrixXd& P) const;
+    /**
+     * @brief The held set free of the search's reference, and its count (no memory).
+     *
+     * Per (constellation, signal) group of the search's pairs, the satellites tied by a double
+     * difference at the hold scale (@ref isHeldDdVariance) form groups (connected components);
+     * a satellite is held when it belongs to a group of two or more on two signals or more.
+     * Held satellites sharing a group on two signals are joined, and the count is the sum over
+     * those groups of the size less one (the variance census's count when the reference is held).
+     *
+     * @param pairs The search's double-difference pairs of the epoch.
+     * @param P     The covariance the pairs index.
+     * @param held  Written: the held satellites.
+     * @return The count of held pairs (sum of group sizes less one).
+     */
+    int referenceFreeHeldSet_(const std::vector<DdPair>& pairs, const Eigen::MatrixXd& P,
+                              std::set<std::string>& held) const;
     UnheldSearchCounters unheld_counters_;     ///< Run counters of search_unheld_only.
 
     // -----------------------------------------------------------------------
