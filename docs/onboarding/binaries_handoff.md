@@ -18,10 +18,11 @@ repository root.
 | `data\static\gpt3\gpt3_5.grd` | `data\static\` | Troposphere grid, used when `receiver.troposphere_apriori_source` is `gpt3`. |
 | `data\<YYYY-DOY>\` (optional) | `-SampleDate`, `-SampleStation` | One day's products (with SP3 and CLK of the neighbour days) and one station, for a first run before the contributor's own products are in place. |
 | `config\ppp_start_dual.json` | `config\ppp_start_dual.json`, the same two lines changed | The first config to run: GPS + Galileo, dual frequency, only signals the CODE bias file covers ([own_rinex.md](own_rinex.md), step 5). |
+| `config\ppp_rtk_start.json` | `config\ppp_rtk_start.json`, the same two lines changed | PPP-RTK with integer ambiguity fixing, four systems, every band: the fixing settings of the reference configurations. The best Nome result of the shipped configs (median 3D 1.15 cm in hours 2 to 23, against 1.70 cm for `ppp_start_dual.json`). |
 | `config\ppp_own_rinex.json` | `config\ppp_internal.json`, two lines changed | `files.internal_data_root` is the **absolute** path of the bundle's `data\`, and `files.observation_path` points at the sample (or is empty). Four systems, every band. |
 | `pyviz\` | the repository | The plotting package; needs Python 3.13 with `pyviz\requirements.txt`. |
 | `tools\rinex_multipath.py`, `compare_ppp_runs.py`, `fetch_products.py`, `rinex_trim.py` | `scripts\` of the repository | Code multipath per signal from a RINEX file and two runs side by side ([analysis_tools.md](analysis_tools.md)); the products of a day without an account, and a RINEX time window and header edits ([file_tools.md](file_tools.md)). The last two need no Python package. |
-| `check_cpu.ps1` | written by the script | Prints whether the CPU has AVX2. |
+| `check_cpu.ps1` | written by the script | Prints whether the CPU has AVX2. It asks Windows (`IsProcessorFeaturePresent`), so it runs in Windows PowerShell 5.1 as well as in PowerShell 7. |
 | `MANIFEST.txt` | written by the script | Commit, `GNSS_ARCH` of the build tree, SHA-256 of the exe, the file list. |
 | `LICENSE`, `CITATION.cff` | the repository | The licence forbids redistribution without written permission: a hand-over is made with the owner's permission. |
 
@@ -62,12 +63,13 @@ the exe and DLLs 33).
 
 ## Using the folder
 
-1. **Check the CPU** (PowerShell 7):
+1. **Check the CPU** (Windows PowerShell 5.1 or PowerShell 7):
    ```powershell
-   pwsh -File check_cpu.ps1
+   powershell -ExecutionPolicy Bypass -File check_cpu.ps1
    ```
-   `AVX2 supported: False` with an AVX2 bundle means an SSE2 bundle is needed.
-2. **Set the data root.** In both files of `config\`, `files.internal_data_root` is set to
+   `-ExecutionPolicy Bypass` lets this one script run where the default policy disables
+   scripts. `AVX2 supported: False` with an AVX2 bundle means an SSE2 bundle is needed.
+2. **Set the data root.** In the three files of `config\`, `files.internal_data_root` is set to
    the absolute path of the folder's `data\` (forward slashes), when the folder no longer sits
    where it was assembled.
 3. **Run from the bundle folder**, which is where `logs\` is written and against which a
@@ -76,8 +78,12 @@ the exe and DLLs 33).
    cd <bundle folder>
    bin\gnss_processor.exe config\ppp_start_dual.json
    ```
-   `config\ppp_own_rinex.json` runs the same way (four systems, every band).
-4. **Plot** (optional; Python 3.13):
+   `config\ppp_rtk_start.json` (PPP-RTK with integer fixing, the best Nome result) and
+   `config\ppp_own_rinex.json` (PPP, four systems, every band) run the same way. Each run
+   rewrites `logs\`; renaming the folder first keeps the earlier run.
+4. **Plot** (optional; Python 3.13). `Activate.ps1` is a script too: it needs
+   `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned` once (no
+   administrator rights), as on [Setup, step 1](01_setup.md#step-1-install-the-tools).
    ```powershell
    python -m venv venv
    venv\Scripts\Activate.ps1
@@ -86,7 +92,7 @@ the exe and DLLs 33).
    ```
 
 The contributor's own files and products are placed and configured as on
-[own_rinex.md](own_rinex.md), with the bundle's `data\` as the data root. Both shipped configs
+[own_rinex.md](own_rinex.md), with the bundle's `data\` as the data root. The three shipped configs
 are kinematic (`position_q` `1e2`) until that key is edited.
 
 **Not tested: a machine without Visual Studio.** Every trial ran on the build machine with
