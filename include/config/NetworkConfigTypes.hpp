@@ -2098,6 +2098,19 @@ namespace GnssProcessor {
         /// it are not released.  Needs network.ring_fix.cascade.  False (default): every re-host of a third band is a
         /// cut release.
         bool cascade_rehost_keep{ false };
+        /// @c network.ring_fix.cascade_cut_certify: a cut of a cascade's third band (a re-host of its tree that the
+        /// chord table cannot certify, which releases every held cascade link crossing the moved side) is certified
+        /// from those crossing links.  They are released at the cut as without the option (their carries re-open);
+        /// after the epoch's solve each one's float difference departs from its held integers by
+        /// d_i = (f_ref - f_3) - (n_ref - n_3) cycles.  Their weighted mean k (weights 1 / (sigma_i s)^2, with s =
+        /// network.ring_fix.sigma_scale) is the moved side's step.  The cut is certified when at least two links are
+        /// read, the step 0 against the nearest other integer passes the cascade gate's log-odds at the pair's level
+        /// (ln 1e6) and the links agree (the chi-square of d_i - k at network.ring_fix.cascade_consistency_alpha).
+        /// Certified: every link read is held again at once at its integers, with no persistence wait; otherwise they
+        /// stay released.  Both edges are RINGFIX events naming the cut's links, k, its standard error and the
+        /// statistics, counted at run end.  Needs network.ring_fix.cascade and cascade_consistency_alpha.  False
+        /// (default): a cut releases the crossing links.
+        bool cascade_cut_certify{ false };
         /// @c network.ring_fix.cascade_gate: the cascade's decision test.  "fraction" (default): the frozen gate, the
         /// float difference's fraction at most 0.10 cycle and its log-odds over the formal sigma at least ln 1e6.
         /// "odds": the log-odds alone, at the pair's level (ln 1e6), with no fraction bound (a large fraction with a

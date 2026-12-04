@@ -77,6 +77,7 @@ std::vector<std::string> networkChainMemoryFingerprintTokens(const GnssConfig& c
                             rf.nn_guard_max_if_m, rf.nn_guard_release));
     for (const std::string& c : rf.cascade) t.push_back("rf_cascade=" + c);
     t.push_back(fmt::format("rf_cascade_flags={},{},{}", rf.cascade_tree, rf.cascade_log, rf.cascade_rehost_keep));
+    if (rf.cascade_cut_certify) t.push_back("rf_cascade_cut_certify=1");
     // The chain's families and event rows: they shape the tree memory.
     t.push_back("family=" + config.networkPhaseDatumEq34Family());
     for (const std::string& p : config.networkPhaseDatumEq34FamilyPairs()) t.push_back("family_pair=" + p);

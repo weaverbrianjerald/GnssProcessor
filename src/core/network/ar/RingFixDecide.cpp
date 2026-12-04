@@ -673,6 +673,92 @@ std::vector<RingFixEvent> networkRingFixDecideLinks(NetworkRun& run, const Netwo
     return events;
 }
 
+namespace {
+
+/// The cut certification (network.ring_fix.cascade_cut_certify), after the cascade decisions of the epoch: the
+/// crossing links each cut released at the hold stage, read in this solve with their carries re-open, test the moved
+/// side's step (ringFixCutCertify).  Certified, every link read is held again at its integers at once and its trace row
+/// becomes "decided" with cause "certified"; otherwise the links stay released and decide as any released link.
+/// Both edges are RINGFIX events (cascade_cut_certify / cascade_cut_refused) naming the cut's entry edge, its links
+/// with their departures, k, its standard error and the statistics.
+template <class TrueOf3>
+void certifyCascadeCuts(NetworkRingFix& rf, NetworkRunTraces& traces, const std::vector<NetStation>& stations,
+                        const GnssTime& t, double now_s, const net::ArcTable& arc_rows, const TrueOf3& trueOf3,
+                        std::vector<RingFixCascadeTraceRow>& cascade_trace) {
+    std::map<RingFixLinkId, std::size_t> trace_of;
+    for (std::size_t k = 0; k < cascade_trace.size(); ++k) trace_of[cascade_trace[k].id] = k;
+    std::map<std::pair<int, std::string>, std::vector<RingFixLinkId>> groups;   // (cut, cascade) -> its links
+    for (const auto& [id, cand] : rf.cut_cands)
+        if (const RingFixCascade* c = rf.cascadeOf(id)) groups[{cand.cut, c->name}].push_back(id);
+    for (const auto& [key, ids] : groups) {
+        const RingFixCascade& c = *rf.cascadeOf(ids.front());
+        RingFixCascadeCounters& CC = rf.cascade_counters[c.name];
+        const RingFixCutCandidate& head = rf.cut_cands.at(ids.front());
+        std::vector<RingFixLinkId> read;
+        std::vector<double> d, sg;
+        for (const RingFixLinkId& id : ids) {
+            const auto ti = trace_of.find(id);
+            if (ti == trace_of.end() || rf.cascade_links.at(id).held) continue;   // not read, or decided again
+            const RingFixCascadeTraceRow& tr = cascade_trace[ti->second];
+            if (!tr.have_float || !tr.gate.valid) continue;
+            read.push_back(id);
+            d.push_back((tr.f_ref - tr.f3) - static_cast<double>(tr.n_ref - rf.cut_cands.at(id).n3));
+            sg.push_back(tr.gate.sigma);
+        }
+        const RingFixCutCertify v = ringFixCutCertify(d, sg, rf.sigma_scale, rf.cascade_cut_alpha);
+        ++CC.cut_cert_cuts;
+        std::string links;
+        for (std::size_t j = 0; j < read.size(); ++j)
+            links += fmt::format("{}{}/{}:{:.3f}", j == 0 ? "" : ";",
+                                 stations[static_cast<std::size_t>(read[j].station)].name, read[j].sat, d[j]);
+        const std::string entry = head.entry_station >= 0
+                                      ? stations[static_cast<std::size_t>(head.entry_station)].name
+                                      : std::string();
+        const std::string detail = fmt::format("cascade={} row={} released={} read={} k={:.4f} se={:.4f} "
+                                               "chi2={:.2f} chi2_crit={:.2f} links={}",
+                                               c.name, head.row, ids.size(), v.n, v.k, v.se, v.chi2,
+                                               v.chi2_crit, links);
+        if (!v.certified) {
+            const std::string why = v.reason;
+            ++(why == "few_links" ? CC.cut_cert_few : why == "odds" ? CC.cut_cert_odds : CC.cut_cert_consistency);
+            traces.emitEvent(t, "RINGFIX", "cascade_cut_refused", head.entry_sat, entry, v.log_odds,
+                             kRingFixMinLogOdds, v.reason, detail);
+            continue;
+        }
+        ++CC.cut_cert_certified;
+        for (const RingFixLinkId& id : read) {
+            RingFixCascadeLink& CL = rf.cascade_links.at(id);
+            RingFixCascadeTraceRow& tr = cascade_trace[trace_of.at(id)];
+            const long long n3 = rf.cut_cands.at(id).n3;
+            CL.held = true;
+            CL.n3 = n3;
+            CL.n_ref = tr.n_ref;
+            CL.lambda3 = chainWavelengthM(id.sat, c.s3);
+            CL.decided_s = now_s;
+            CL.streak = 0;
+            CL.monitor_bad = 0;
+            CL.monitor_trip = false;
+            CL.absent_since_s = -1.0;
+            const LocalCarry* lc3 = net::getArc(arc_rows, net::ArcTuple{id.station, id.sat, c.s3}, &net::ArcState::amb);
+            CL.stamp3 = lc3 != nullptr ? lc3->relevel_s : 0.0;
+            ++CC.cut_cert_relinked;
+            long long truth3 = 0;
+            const bool have_truth = trueOf3(id.station, id.sat, c.s3, truth3);
+            if (have_truth && truth3 != n3) ++CC.cut_cert_truth_wrong;
+            tr.state = "decided";
+            tr.cause = "certified";
+            tr.n3 = n3;
+            tr.have_n3 = true;
+            tr.streak = 0;
+            if (have_truth) tr.audit = truth3 == n3 ? "right" : "WRONG";
+        }
+        traces.emitEvent(t, "RINGFIX", "cascade_cut_certify", head.entry_sat, entry, v.log_odds, kRingFixMinLogOdds,
+                         "certified", detail);
+    }
+}
+
+}  // namespace
+
 RingFixDecideCascades networkRingFixDecideCascades(NetworkRun& run, const NetworkEpoch& ep,
                                                    const RingFixDecideChain& chain, const RingFixDecideAudit& audit) {
     // ---- From the run and the epoch ----
@@ -903,6 +989,8 @@ RingFixDecideCascades networkRingFixDecideCascades(NetworkRun& run, const Networ
             tr.streak = p.CL->streak;
         }
     }
+    if (rf.cascade_cut_certify && !rf.cut_cands.empty()) certifyCascadeCuts(rf, traces, stations, t, now_s, arc_rows,
+                                                                          trueOf3, cascade_trace);
     if (rf.cascade_postfit_monitor) {
         // The held third signals against each other (ringFixPostfitTiers, the pair's monitor test), one elevation band;
         // the fixed rule stands where the cross-section is not usable, and acts beside a cold one, as for the pair.

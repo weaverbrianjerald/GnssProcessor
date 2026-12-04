@@ -8,6 +8,7 @@
 #include "network/ar/RingFixWindow.hpp"  // ringFixSignBand (the elevation bands)
 #include "network/qc/CrossSectionTest.hpp"   // the settle test's robust standardization and tail
 #include "network/ar/ArcGraph.hpp"   // arcgraph::Dsu, the components of the settled flags
+#include "network/ar/FixedCycles.hpp"   // chi2Quantile (fcyc::, the cut certification's agreement test)
 #include "common/Constants.hpp"   // Constants::PI, the re-attachment's circular statistics
 #include "common/GnssIdentity.hpp"   // systemOfSat, constellationKey
 #include "network/solve/ChainChordTable.hpp"   // chainWavelengthM (the cascade's reference)
@@ -151,6 +152,40 @@ std::string ringFixCascadeReference(const std::string& sat, const std::string& s
     const double l1 = chainWavelengthM(sat, s1), l2 = chainWavelengthM(sat, s2), l3 = chainWavelengthM(sat, s3);
     if (!(l1 > 0.0 && l2 > 0.0 && l3 > 0.0)) return {};
     return std::abs(1.0 / l1 - 1.0 / l3) <= std::abs(1.0 / l2 - 1.0 / l3) ? s1 : s2;
+}
+
+RingFixCutCertify ringFixCutCertify(const std::vector<double>& d, const std::vector<double>& sigma, double sigma_scale,
+                                    double alpha) {
+    RingFixCutCertify v;
+    double sw = 0.0, swd = 0.0;
+    std::vector<std::pair<double, double>> read;   // (d_i, w_i)
+    for (std::size_t i = 0; i < d.size() && i < sigma.size(); ++i) {
+        const double s = sigma[i] * sigma_scale;
+        if (!std::isfinite(d[i]) || !(s > 0.0) || !std::isfinite(s)) continue;
+        const double w = 1.0 / (s * s);
+        read.emplace_back(d[i], w);
+        sw += w;
+        swd += w * d[i];
+    }
+    v.n = static_cast<int>(read.size());
+    if (v.n < 2) {
+        v.reason = "few_links";
+        return v;
+    }
+    v.k = swd / sw;
+    v.se = 1.0 / std::sqrt(sw);
+    for (const auto& [x, w] : read) v.chi2 += w * (x - v.k) * (x - v.k);
+    v.chi2_crit = fcyc::chi2Quantile(v.n - 1, 1.0 - alpha);
+    const double frac = std::abs(v.k);
+    v.log_odds = frac < 0.5 ? (1.0 - 2.0 * frac) / (2.0 * v.se * v.se) : 0.0;
+    if (!(v.log_odds >= kRingFixMinLogOdds)) {
+        v.reason = "odds";
+    } else if (!(v.chi2 <= v.chi2_crit)) {
+        v.reason = "consistency";
+    } else {
+        v.certified = true;
+    }
+    return v;
 }
 
 std::optional<long long> ringFixCascadeKeepInteger(const RingFixCascadeLink& link, bool ref_freed, bool third_freed) {

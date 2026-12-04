@@ -1085,6 +1085,7 @@ add_executable(gnss_tests
     tests/network/test_rx_code_bias_stand_in_network.cpp
     tests/network/test_phase_bias_q_class.cpp
     tests/network/test_phase_bias_drift.cpp
+    tests/network/test_cascade_cut_certify.cpp
     tests/network/test_ring_fix_window_family.cpp
     tests/network/test_ring_fix_cascade_tests.cpp
     tests/network/test_chain_forest_lead.cpp

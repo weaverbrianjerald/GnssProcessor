@@ -482,6 +482,36 @@ struct RingFixCascadeLink;
  */
 std::optional<long long> ringFixCascadeKeepInteger(const RingFixCascadeLink& link, bool ref_freed, bool third_freed);
 
+/// The verdict of a cut's certification (network.ring_fix.cascade_cut_certify, ringFixCutCertify).
+struct RingFixCutCertify {
+    int         n{0};             ///< Crossing links read.
+    double      k{0.0};           ///< The moved side's step, the weighted mean departure (cycles).
+    double      se{0.0};          ///< Its standard error (cycles), from the links' scaled sigmas.
+    double      log_odds{0.0};    ///< ln of the likelihood ratio of the step 0 and the nearest other integer.
+    double      chi2{0.0};        ///< The links' disagreement, sum of ((d_i - k) / (sigma_i s))^2.
+    double      chi2_crit{0.0};   ///< Its critical value, chi-square with n - 1 degrees of freedom at 1 - alpha.
+    bool        certified{false}; ///< The step 0 is certified.
+    const char* reason{""};      ///< Why not: "few_links", "odds" or "consistency" ("" when certified).
+};
+
+/**
+ * @brief The certification of a cut of a cascade's third band from the held links that cross its moved side.
+ *
+ * Each link's departure d_i = (f_ref - f_3) - (n_ref - n_3) is its float difference's distance from its held
+ * integers after the epoch's solve, in which its carries were re-opened at the cut; under a step k of the moved side
+ * every d_i is k plus noise of the link's formal sigma.  The weighted mean (weights 1 / (sigma_i s)^2) estimates k with
+ * standard error se.  Certified when at least two links are read, |k| < 0.5 and the log-odds of 0 against the nearest
+ * other integer, (1 - 2 |k|) / (2 se^2) (the cascade gate's form), reach kRingFixMinLogOdds, and the chi-square of
+ * d_i - k stays within chi2(n - 1, 1 - alpha).
+ * @param d           The departures (cycles).
+ * @param sigma       The links' formal sigmas of the float difference (cycles), unscaled.
+ * @param sigma_scale network.ring_fix.sigma_scale.
+ * @param alpha       The agreement level (network.ring_fix.cascade_consistency_alpha).
+ * @return The verdict; links with a non-finite departure or a sigma not above 0 are not read.
+ */
+RingFixCutCertify ringFixCutCertify(const std::vector<double>& d, const std::vector<double>& sigma, double sigma_scale,
+                                    double alpha);
+
 /// One link of a cascade: the third signal of a link the pair holds.
 struct RingFixCascadeLink {
     bool      held{false};          ///< Held now.
@@ -498,6 +528,18 @@ struct RingFixCascadeLink {
     double    released_s{-1.0};     ///< Its last release (-1: never).
     double    settle_w0{0.0};       ///< network.ring_fix.cascade_settle_test: the float difference at the run's start (cycles).
     double    settle_sig0{0.0};     ///< ...and its formal sigma then (cycles); 0: no run start recorded.
+};
+
+/// A held cascade link a cut released this epoch, kept for the cut's certification after the solve
+/// (network.ring_fix.cascade_cut_certify).
+struct RingFixCutCandidate {
+    long long n3{0};       ///< Its held third-signal integer at the cut (cycles).
+    long long n_ref{0};    ///< Its reference's held integer then (cycles).
+    int       cut{0};      ///< The index of the cut it crossed among the epoch's cuts (the certification's group).
+    double    decided_s{-1.0};   ///< When the released hold was decided (continuous GPS seconds).
+    int         entry_station{-1}; ///< The cut's released edge: its station (roster index).
+    std::string entry_sat;         ///< ...its satellite.
+    std::string row;               ///< The releasing row's name ("rehost", "returning", "slip", "merge").
 };
 
 /// A cascade's run counters.
@@ -531,6 +573,14 @@ struct RingFixCascadeCounters {
     long long rehost_kept{0};          ///< Kept at the held integer (the new host's carry on it), a step of 0.
     long long rehost_off_integer{0};   ///< Released: the new host's carry 1e-4 cycle or more off the held integer.
     long long rehost_not_kept{0};      ///< Released for another cause (no carry at the new host, an unknown draft step).
+    // Cuts certified from their crossing links (network.ring_fix.cascade_cut_certify).
+    long long cut_cert_cuts{0};        ///< Cuts whose crossing held links were released and tested.
+    long long cut_cert_certified{0};   ///< ...certified (the step 0).
+    long long cut_cert_relinked{0};    ///< Links held again at their integers by a certification.
+    long long cut_cert_few{0};         ///< Cuts not certified: fewer than two crossing links read.
+    long long cut_cert_odds{0};        ///< ...the step 0 below the pair's odds level.
+    long long cut_cert_consistency{0}; ///< ...the links disagree.
+    long long cut_cert_truth_wrong{0}; ///< Simulation: links held again at an integer wrong against truth.
 };
 
 /**
@@ -1403,6 +1453,11 @@ struct NetworkRingFix {
     bool        cascade_tree{false};        ///< A cascade's third band grows its tree on its pair's forest (network.ring_fix.cascade_tree).
     bool        cascade_log{false};         ///< The cascades decide and trace, never hold (network.ring_fix.cascade_log).
     bool        cascade_rehost_keep{false}; ///< A re-host of a third band onto a held cascade link keeps its integer (network.ring_fix.cascade_rehost_keep).
+    bool        cascade_cut_certify{false}; ///< A third band's cut is certified from its crossing held links (network.ring_fix.cascade_cut_certify).
+    double      cascade_cut_alpha{0.0};     ///< The crossing links' agreement level (network.ring_fix.cascade_consistency_alpha).
+    /// This epoch's crossing links released by a third band's cut, from the hold stage to the decision after the solve;
+    /// cleared at each hold stage (network.ring_fix.cascade_cut_certify).
+    std::map<RingFixLinkId, RingFixCutCandidate> cut_cands;
     /**
      * @brief The cascade a cascade link belongs to.
      * @param id The link (station, satellite, reference, third signal).

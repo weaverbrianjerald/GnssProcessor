@@ -325,6 +325,14 @@ void ringFixArmCascades(NetworkRingFix& rf, const NetworkConfig& nc, const std::
         log->warn("Network (ring fix): CASCADE RE-HOST KEEPS THE CARRY: a chain re-host of a third band onto a link the "
                   "cascade holds, whose carry sits on the held integer, takes it at a step of 0 and keeps the moved "
                   "side's carries; the held cascade links across it stay held.");
+    rf.cascade_cut_certify = nc.ring_fix.cascade_cut_certify && !rf.cascades.empty();
+    rf.cascade_cut_alpha = nc.ring_fix.cascade_consistency_alpha;
+    if (rf.cascade_cut_certify)
+        log->warn("Network (ring fix): CASCADE CUT CERTIFICATION: a third band's cut releases its crossing held links "
+                  "as before, and after the solve their float differences' departures from their held integers "
+                  "estimate the moved side's step; a step of 0 at the pair's odds level with the links agreeing "
+                  "(chi-square at {:g}) holds them again at once, otherwise they stay released.",
+                  rf.cascade_cut_alpha);
     rf.cascade_log = nc.ring_fix.cascade_log && !rf.cascades.empty();
     if (rf.cascade_log)
         log->warn("Network (ring fix): CASCADE LOG: the cascades decide and trace, never hold: a link that passes the "
@@ -1056,6 +1064,14 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                       CC.monitor_trips_gross, CC.monitor_trips_level, CC.monitor_trips_fixed,
                       rf.cascade_postfit.link_epochs, rf.cascade_postfit.no_cross, CC.refused_consistency,
                       rf.cascade_consistency_crit);
+        if (rf.cascade_cut_certify)
+            log->warn("Network (ring fix, cascade {} cut certification): {} cut(s) with crossing held links tested; {} "
+                      "certified, {} link(s) held again at their integers; not certified: {} with fewer than two links "
+                      "read, {} below the odds level, {} with the links disagreeing.{}",
+                      c.name, CC.cut_cert_cuts, CC.cut_cert_certified, CC.cut_cert_relinked, CC.cut_cert_few,
+                      CC.cut_cert_odds, CC.cut_cert_consistency,
+                      rf.truth ? fmt::format("  Truth: links held again WRONG {}.", CC.cut_cert_truth_wrong)
+                               : std::string());
     }
     if (rf.rehost_keep_carry)
         log->warn("Network (ring fix, re-hosts onto held links): {} kept with their carries (the new host's carry on "

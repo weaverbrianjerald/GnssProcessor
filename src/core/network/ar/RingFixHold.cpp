@@ -599,12 +599,13 @@ void networkRingFixHoldPlant(NetworkRun& run, const NetworkEpoch& ep) {
 void networkRingFixHoldCascadeReleases(NetworkRun& run, const NetworkEpoch& ep, const RingFixChainFacts& facts,
                                        const std::set<net::ArcTuple>& latched, const std::vector<RingFixCut>& cuts) {
     // ---- From the run and the epoch ----
-    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the cascade links, the cascade counters
+    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the cascade links, the cascade counters, the cut candidates
     NetworkRunTraces& traces = run.traces;          // written: the RINGFIX cascade_release events
     const std::vector<NetStation>& stations = run.setup.stations;
     const GnssTime& t = ep.se.time;
     const double now_s = ep.clock.pl_now_s;
     // ---- End of the bindings ----
+    rf.cut_cands.clear();   // this epoch's crossing links for the cut certification (none without it)
     for (auto& [id, CL] : rf.cascade_links) {
         if (!CL.held) continue;
         const RingFixCascade* c = rf.cascadeOf(id);
@@ -626,6 +627,7 @@ void networkRingFixHoldCascadeReleases(NetworkRun& run, const NetworkEpoch& ep, 
             continue;
         }
         std::string cause;
+        std::size_t cut_index = 0;   // the cut a "cut" release crossed
         const auto P = rf.links.find(RingFixLinkId{id.station, id.sat, c->s1, c->s2});
         if (P == rf.links.end() || !P->second.held) cause = "pair";
         else if (latched.count({id.station, id.sat, c->s3}) != 0) cause = "slip";
@@ -634,13 +636,22 @@ void networkRingFixHoldCascadeReleases(NetworkRun& run, const NetworkEpoch& ep, 
         else if (CL.monitor_trip) cause = "monitor";
         else if (CL.absent_since_s >= 0.0 && now_s - CL.absent_since_s > rf.max_gap_s) cause = "gap";
         else
-            for (const RingFixCut& cut : cuts)
+            for (std::size_t ci = 0; ci < cuts.size(); ++ci) {
+                const RingFixCut& cut = cuts[ci];
                 if (cut.signal == c->s3 && cut.sys == c->ck
                     && (cut.stations.count(id.station) != 0) != (cut.sats.count(id.sat) != 0)) {
                     cause = "cut";
+                    cut_index = ci;
                     break;
                 }
+            }
         if (cause.empty()) continue;
+        if (cause == "cut" && rf.cascade_cut_certify) {
+            // Released as without the option; the decision after the solve tests the cut from its crossing links.
+            const RingFixCut& cut = cuts[cut_index];
+            rf.cut_cands[id] = RingFixCutCandidate{CL.n3, CL.n_ref, static_cast<int>(cut_index), CL.decided_s,
+                                                   cut.entry_station, cut.entry_sat, cut.row};
+        }
         CL.held = false;
         CL.released_s = now_s;
         CL.monitor_bad = 0;
