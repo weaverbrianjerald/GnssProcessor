@@ -612,3 +612,48 @@ arm), in `src/core/filter/AmbiguityResolver.cpp` at int 9580e4b:
   cleanly, and alone it is not card IOF's "search opened".
 
 The arm therefore waits for a build that gives the partial subset the full-set pair tests. That build is not ordered.
+
+## 2026-12-04: the two arms at WTZZ, results
+
+**Answer.** WTZR00DEU alone with the table form keeps WTZZ's gain against the control: the same time to 10 cm as the
+pair, and on the other readings within a few minutes and millimetres of it. Against the pair it is level in time to
+10 cm and +3.0 mm in the settled 3D (paired median). Its rows are consistent with the table: rms of the innovation over
+its test sigma 0.37 to 0.58, at most 0.3 % beyond 2 sigma, no innovation release, no refloat.
+- The single form and the table are therefore sound where the table belongs.
+- ARHT's harm in the ceiling row came from the table taken to another site, not from the single form.
+- The pair adds a few millimetres of settled 3D over the single station.
+
+The arm b (search opened) was not run (the rule above).
+
+**Runs.**
+- Folders: `runs_gps/_rap_agu3_rpbj_<doy>_wtzz`, all exit 0, engine m1203r3, priority 06.
+- Arms: `make_arms.py rpbj`. Each differs from rpbi only in the combine, the receivers and the sigma keys.
+- Grader output: `grade_ceiling_agu3_rpbj_vs_agu3_rpbr.txt` and `_vs_agu3_rpbi.txt`.
+
+**Five-day medians, control / rpbj (paired median against the control), and the paired median against rpbi:**
+
+| reading | control / rpbj | against control | against rpbi |
+|---|---|---|---|
+| t10 min | 46.0 / 21.0 | -25.0 | 0.0 |
+| t5 min | 76.5 / 48.0 | -39.5 | 0.0 |
+| first hold min | 89.0 / 61.5 | -28.5 | -0.5 |
+| settled mm | 26.1 / 15.7 | -4.2 | +3.0 |
+| hold % after minute 60 | 65.8 / 97.5 | +33.3 | 0.0 |
+
+**Against the control, by day.**
+- t10 is shorter by 12.0 to 28.5 min and t5 by 12.0 to 73.5 min.
+- The hold share rises by 14.2 to 57.5 points.
+- Harm by the rule on one start: day 145, settled +4.6 mm (18.1 to 22.8).
+
+**Against rpbi, by day.**
+- t10 is equal to within 0.5 min on every day.
+- t5 changes by -1.0, 0.0, -16.0, +2.0 and +18.5 min.
+- Settled changes by +0.4, +7.3, +4.4, +3.0 and -3.0 mm.
+
+**Integers and invariant 1.**
+- No held integer differs from the control, and no wrong-looking hold appears.
+- The slip flags are the two MW flags at 03:00:30 on days 143 and 144, on satellites without a row (as in rpbi).
+
+**End of the ionosphere readings** until the author chooses the step. With the ionosphere known at the site, the float
+reaches 5 cm in 40 to 48 min (five-day median) and the first hold comes at 61 to 64 min. The ionosphere has taken the
+float as far as this user's fixing rule lets it go.
