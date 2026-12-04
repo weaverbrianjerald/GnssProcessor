@@ -352,3 +352,7 @@ true. Arms and tickets: `D:/GnssProcessorSupport/gates/search_pivot_pair/r5/`.
 
 **Verdict.** None is drawn from these rows by themselves (the managing session's order); the readings go to the
 arming question of the jump test and of this key.
+
+**Correction (2026-12-04, 05:13).** The renamed copy runs from `gates/exe/x64-Release-hrt_m1204r5/` (same file, sha256[:16]
+bc21b8f6ac863c28): `rapid_arm.py run` refuses an engine path without `x64-Release` in it, so the first queue from
+`gates/exe/hrt_m1204r5/` ran nothing.
