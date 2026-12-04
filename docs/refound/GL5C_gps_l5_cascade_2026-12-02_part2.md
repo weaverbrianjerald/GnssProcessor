@@ -360,6 +360,7 @@ is 4.65 and it waits. The three-band wire realizes the clock plus ionosphere-fre
 from the two-band wire on every satellite: smoothly, with no frame step and no mark. That difference moves the user's
 float, and the wrong set crosses the threshold. The fault to fix is in the user's acceptance and in its missing release;
 the size of the three-band wire's L1/L2 difference on the field is an open question for the producer.
+*[Correction, 2026-12-03, section "evening, 3": the 1 to 2 cm and the values below were a sign error of the measurement (the product's phase bias enters against its clock correction). Measured correctly, the three-band wire differs from the two-band wire by 0.008 narrow-lane cycle in the median (0.9 mm) and these pairs sit on integers within 0.09 cycle.]*
 
 **The case** (managing session, 12-03 evening; runs `_rap_agu3_e26l5d_146_wuh2`, byte-identical to the gps-user
 session's `_rap_agu3_e26d_146_wuh2`: the `agu3_rpbx` start with the replay on `_rap_e26l5_n146_6` and the parse cache,
@@ -379,6 +380,7 @@ clock plus ionosphere-free L1C/L2W phase bias, in narrow-lane cycles.
   satellites in the window. The wide-lane difference is 0 within 0.03 cycle throughout.
 - D is not an integer. Relative to G11: G05 -0.87 to -0.97, G06 +0.03 to +0.16, G09 -1.86 to -2.00, G12 0.00 to +0.06,
   G19 +0.22 to +0.09, G20 +0.27 to +0.15 cycles, drifting slowly over the three hours.
+  *[Correction, 2026-12-03, section "evening, 3": the 1 to 2 cm and the values below were a sign error of the measurement (the product's phase bias enters against its clock correction). Measured correctly, the three-band wire differs from the two-band wire by 0.008 narrow-lane cycle in the median (0.9 mm) and these pairs sit on integers within 0.09 cycle.]*
 - Over all satellites (`wire_frac.txt`; each epoch's wide-lane frame removed with its ionosphere-free share, each
   satellite's narrow-lane frame by its median, 03:00 to 06:00):
 
@@ -388,6 +390,8 @@ clock plus ionosphere-free L1C/L2W phase bias, in narrow-lane cycles.
 | Three-band against two-band, day 146 | 0.104 | 0.224 | 0.472 | 0.193 |
 | Three-band against two-band, day 143 | 0.081 | 0.182 | 0.277 | 0.120 |
 | Three-band against two-band, simulator | 0.022 | 0.077 | 0.323 | 0.052 |
+
+  *[Correction, 2026-12-03, section "evening, 3": the 1 to 2 cm and the values below were a sign error of the measurement (the product's phase bias enters against its clock correction). Measured correctly, the three-band wire differs from the two-band wire by 0.008 narrow-lane cycle in the median (0.9 mm) and the rows read 0.008, 0.003 and 0.001 in the median (wrapped method, `wire_frac_wrapped.txt`).]*
 
   Values are narrow-lane cycles (10.7 cm). The difference is the same size on satellites without L5 as on IIF and IIIA
   (day 146 medians 0.13, 0.09, 0.12), so it is not a band-5 term leaking into one satellite's bias. It is the network
@@ -424,6 +428,7 @@ in the gps-user session's `_user/dfg/bad_holds.txt`):
   is not measured on the field. On the simulator the shift is a fifth of the field's and the two-band user there is
   unchanged. A service that serves two-band users from three-band products needs that difference bounded or explained:
   a proposal, not built.
+  *[Correction, 2026-12-03, section "evening, 3": the 1 to 2 cm and the values below were a sign error of the measurement (the product's phase bias enters against its clock correction). Measured correctly, the three-band wire differs from the two-band wire by 0.008 narrow-lane cycle in the median (0.9 mm) and against CODE the two networks sit at 0.026 and 0.032: the producer question is answered (no difference to bound).]*
 - The L5 posture is not called "sound" in this card until the producer question is answered.
 
 ## 2026-12-03 (evening, 3): the L1/L2 products a two-band user reads, against CODE and the truth; a correction
@@ -475,6 +480,7 @@ nearest integer, so integer frame steps are not read. Hours 2 to 6.
    - GPS III sits about half a narrow-lane cycle from the reference on the simulator and on day 143, the same in both
      networks: a constant of convention between the network's GPS III L1C/L2W and the reference's, not a change by the
      third band. Named, not followed here.
+     What would test it: the same check on L1C and on L2W separately (cycles of each band) instead of their ionosphere-free combination, which says which band carries the half; the simulator's generator against the network's model for GPS III (phase centre, attitude, a phase convention applied to one band); and a second independent product (another analysis centre's phase biases) on day 143. Not followed now.
 3. *Simulator against the truth:* both networks at 0.019 (no difference at the third decimal).
 
 **State.** The third band leaves the L1/L2 products a two-band user reads at the millimetre level (0.006 cycle worse in
