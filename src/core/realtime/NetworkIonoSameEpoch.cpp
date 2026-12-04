@@ -21,7 +21,6 @@ namespace {
 
 constexpr double kTwoPi = 6.283185307179586;
 constexpr double kPi = 3.141592653589793;
-constexpr std::size_t kMinPairSatellites = 3;   ///< Satellites the epoch's median of a receiver pair needs.
 
 /// The median, the mean of the two middle values for an even count (as numpy's, which card IOS's readers used).
 double medianOf(std::vector<double> v) {
@@ -39,13 +38,6 @@ std::pair<double, double> medianMad(const std::vector<double>& v) {
     std::vector<double> a(v.size());
     for (std::size_t i = 0; i < v.size(); ++i) a[i] = std::abs(v[i] - m);
     return { m, medianOf(std::move(a)) };
-}
-
-const NetworkIonoLink* linkOf(const NetworkIonoEpoch& links, const std::string& station, const std::string& sat) {
-    const auto r = links.find(station);
-    if (r == links.end()) return nullptr;
-    const auto s = r->second.find(sat);
-    return s == r->second.end() ? nullptr : &s->second;
 }
 
 /// The test's scale, nu, the weight and the critical value: scale = spread f / t(nu; 0.75) (pair, spread the MAD) or
@@ -86,7 +78,7 @@ void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, c
     for (const std::size_t i : idx) {
         int n = 0;
         for (const auto& r : rx)
-            if (usable(linkOf(links, r, sats[i].sat))) ++n;
+            if (usable(networkIonoLinkOf(links, r, sats[i].sat))) ++n;
         if (n > best_count || (n == best_count && sats[i].elevation_deg > sats[ref].elevation_deg)) {
             best_count = n;
             ref = i;
@@ -103,8 +95,8 @@ void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, c
         double el_sum = 0.0;
         int el_n = 0;
         for (const auto& r : rx) {
-            const NetworkIonoLink* ls = linkOf(links, r, sats[i].sat);
-            const NetworkIonoLink* lr = linkOf(links, r, sats[ref].sat);
+            const NetworkIonoLink* ls = networkIonoLinkOf(links, r, sats[i].sat);
+            const NetworkIonoLink* lr = networkIonoLinkOf(links, r, sats[ref].sat);
             if (usable(ls)) sites_s.insert(site_of.at(r));
             if (!usable(ls) || !usable(lr)) continue;
             sites[site_of.at(r)].push_back(ls->iono_m - lr->iono_m);
@@ -167,7 +159,7 @@ void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, c
         double el = 0.0;
         int n = 0;
         for (const auto& r : rx) {
-            const NetworkIonoLink* l = linkOf(links, r, cr.sat);
+            const NetworkIonoLink* l = networkIonoLinkOf(links, r, cr.sat);
             if (usable(l)) {
                 el += l->elevation_deg;
                 ++n;
@@ -188,8 +180,8 @@ void pairSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, co
     std::vector<std::size_t> cand;
     std::vector<double> d;
     for (const std::size_t i : idx) {
-        const NetworkIonoLink* la = linkOf(links, a, sats[i].sat);
-        const NetworkIonoLink* lb = linkOf(links, b, sats[i].sat);
+        const NetworkIonoLink* la = networkIonoLinkOf(links, a, sats[i].sat);
+        const NetworkIonoLink* lb = networkIonoLinkOf(links, b, sats[i].sat);
         if (!la || !lb) {
             out[i].cause = IonoFileCause::Missing;
         } else if (la->elevation_deg < st.min_elev_deg || lb->elevation_deg < st.min_elev_deg) {
@@ -202,7 +194,7 @@ void pairSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, co
             d.push_back(la->iono_m - lb->iono_m);
         }
     }
-    if (cand.size() < kMinPairSatellites) {
+    if (cand.size() < kIonoMinPairSatellites) {
         for (const std::size_t i : cand) out[i].cause = IonoFileCause::TooFew;
         return;
     }
@@ -241,8 +233,8 @@ void pairSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, co
             continue;
         }
         fillScale(c, mad, 1.0, StudentT::twoSidedQuantile(0.5, tail.nu), tail.nu);
-        const NetworkIonoLink* la = linkOf(links, a, c.sat);
-        const NetworkIonoLink* lb = linkOf(links, b, c.sat);
+        const NetworkIonoLink* la = networkIonoLinkOf(links, a, c.sat);
+        const NetworkIonoLink* lb = networkIonoLinkOf(links, b, c.sat);
         c.value_m = 0.5 * (la->iono_m + lb->iono_m + m);
         if (std::abs(aligned[k] - med) / mad > tail.crit) {
             c.cause = IonoFileCause::Disagree;

@@ -10,7 +10,6 @@
 namespace GnssProcessor {
 namespace {
 
-constexpr int kMinPairSatellites = 3;     ///< Satellites the median of a receiver pair needs.
 constexpr int kMinPlaneReceivers = 4;     ///< Receivers a plane needs (three unknowns plus one check).
 constexpr double kHalfPi = 1.5707963267948966;   ///< Variance factor of a median of n values: pi / (2 n).
 
@@ -23,14 +22,6 @@ double median(std::vector<double> v) {
     return 0.5 * (lo + hi);
 }
 
-/// The link of a receiver and satellite in an epoch, or nullptr.
-const NetworkIonoLink* linkOf(const NetworkIonoEpoch& links, const std::string& station, const std::string& sat) {
-    const auto r = links.find(station);
-    if (r == links.end()) return nullptr;
-    const auto s = r->second.find(sat);
-    return s == r->second.end() ? nullptr : &s->second;
-}
-
 /// Corrections of one constellation from two receivers at the site.
 void pairCorrections(const IonoFileSettings& st, const NetworkIonoEpoch& links, const std::vector<std::size_t>& idx,
                      const std::vector<IonoFileUserSat>& sats, std::vector<IonoFileCorrection>& out) {
@@ -39,8 +30,8 @@ void pairCorrections(const IonoFileSettings& st, const NetworkIonoEpoch& links, 
     std::vector<std::size_t> cand;
     std::vector<double> d;
     for (const std::size_t i : idx) {
-        const NetworkIonoLink* la = linkOf(links, a, sats[i].sat);
-        const NetworkIonoLink* lb = linkOf(links, b, sats[i].sat);
+        const NetworkIonoLink* la = networkIonoLinkOf(links, a, sats[i].sat);
+        const NetworkIonoLink* lb = networkIonoLinkOf(links, b, sats[i].sat);
         if (!la || !lb) {
             out[i].cause = IonoFileCause::Missing;
         } else if (la->elevation_deg < st.min_elev_deg || lb->elevation_deg < st.min_elev_deg) {
@@ -53,7 +44,7 @@ void pairCorrections(const IonoFileSettings& st, const NetworkIonoEpoch& links, 
             d.push_back(la->iono_m - lb->iono_m);
         }
     }
-    if (static_cast<int>(cand.size()) < kMinPairSatellites) {
+    if (cand.size() < kIonoMinPairSatellites) {
         for (const std::size_t i : cand) out[i].cause = IonoFileCause::TooFew;
         return;
     }
@@ -64,8 +55,8 @@ void pairCorrections(const IonoFileSettings& st, const NetworkIonoEpoch& links, 
             c.cause = IonoFileCause::Disagree;
             continue;
         }
-        const NetworkIonoLink* la = linkOf(links, a, c.sat);
-        const NetworkIonoLink* lb = linkOf(links, b, c.sat);
+        const NetworkIonoLink* la = networkIonoLinkOf(links, a, c.sat);
+        const NetworkIonoLink* lb = networkIonoLinkOf(links, b, c.sat);
         c.valid = true;
         c.value_m = 0.5 * (la->iono_m + lb->iono_m + m);
     }
@@ -75,7 +66,7 @@ void pairCorrections(const IonoFileSettings& st, const NetworkIonoEpoch& links, 
 void singleCorrections(const IonoFileSettings& st, const NetworkIonoEpoch& links, const std::vector<std::size_t>& idx,
                        const std::vector<IonoFileUserSat>& sats, std::vector<IonoFileCorrection>& out) {
     for (const std::size_t i : idx) {
-        const NetworkIonoLink* l = linkOf(links, st.stations[0], sats[i].sat);
+        const NetworkIonoLink* l = networkIonoLinkOf(links, st.stations[0], sats[i].sat);
         if (!l) {
             out[i].cause = IonoFileCause::Missing;
         } else if (l->elevation_deg < st.min_elev_deg) {
@@ -105,7 +96,7 @@ void planeCorrections(const IonoFileSettings& st, const NetworkIonoEpoch& links,
     for (const std::size_t i : idx) {
         int n = 0;
         for (const auto& r : rx)
-            if (usable(linkOf(links, r, sats[i].sat))) ++n;
+            if (usable(networkIonoLinkOf(links, r, sats[i].sat))) ++n;
         if (n > best_count || (n == best_count && sats[i].elevation_deg > sats[ref].elevation_deg)) {
             best_count = n;
             ref = i;
@@ -119,7 +110,7 @@ void planeCorrections(const IonoFileSettings& st, const NetworkIonoEpoch& links,
     double ref_el = 0.0;
     int ref_n = 0;
     for (const auto& r : rx) {
-        const NetworkIonoLink* lr = linkOf(links, r, sats[ref].sat);
+        const NetworkIonoLink* lr = networkIonoLinkOf(links, r, sats[ref].sat);
         if (usable(lr)) {
             ref_el += lr->elevation_deg;
             ++ref_n;
@@ -133,8 +124,8 @@ void planeCorrections(const IonoFileSettings& st, const NetworkIonoEpoch& links,
         Eigen::VectorXd y(static_cast<Eigen::Index>(rx.size()));
         Eigen::Index n = 0;
         for (const auto& r : rx) {
-            const NetworkIonoLink* ls = linkOf(links, r, sats[i].sat);
-            const NetworkIonoLink* lr = linkOf(links, r, sats[ref].sat);
+            const NetworkIonoLink* ls = networkIonoLinkOf(links, r, sats[i].sat);
+            const NetworkIonoLink* lr = networkIonoLinkOf(links, r, sats[ref].sat);
             if (ls) ++present;
             if (above(ls) && above(lr)) ++high;
             if (!usable(ls) || !usable(lr)) continue;
