@@ -413,3 +413,78 @@ as unknown records, and its sticky `healthy()` turns false.
 - a network at 1 s;
 - the live tail: the wire source is fed by the replay path only, and an armed wire source with no records stops the
   user's initialization.
+
+## 2026-12-04: the co-located ceiling of the fixed form on the E26 standard (rule, before the runs)
+
+**Order.** The managing session's order of 00:42: one measurement with existing keys, no build. The co-located
+ceiling of the ionosphere-fixed form on today's reference user, 15 starts. It is a reading for the author, not an
+adoption and not the start of the roadmap's ionosphere step. This card owns the row because card IOS stands at 58 KB
+against the 60 KB bar.
+
+**Why this row.** Of the 17 held-out receivers, 14 have no network station within 500 km, and card IOG found no
+measurable gain from stations 160 to 450 km away with an honest noise model. The ionosphere step's case on this network
+therefore rests on the co-located form; this row measures its ceiling.
+
+**Arms.**
+- Names: `runs_gps/_rap_agu3_rpbi_<doy>_<site>`.
+- Sites:
+  - WTZZ00DEU: the pair WTZR00DEU and WTZS00DEU, 0.0 and 0.1 km.
+  - ARHT00ATA: the single station SCTB00ATA, 3.1 km.
+  - KOKB00USA: the single station KOKV00USA, 0.0 km.
+- Days 143 to 147, cold from 03:00:00 for 3 h. Engine `gnss_processor_m1203r3.exe`.
+- Each arm is `_rap_agu3_rpbx_<doy>_<site>/arm.json` with only the ionosphere keys of `network.closed_loop` set:
+  - `iono_file` true, `iono_source` file;
+  - `iono_file_logs` the day's E26 reference network `_rap_sfc_n<doy>_6/logs`, the network whose products the user
+    already replays (no network re-run);
+  - `iono_file_min_elev_deg` 30, `iono_file_test_k` 4, `iono_file_return_ep` 4 (loader defaults);
+  - `iono_file_error_state` off.
+- **Control:** `_rap_agu3_rpbr_<doy>_<site>`, the same engine. Its arm differs from agu3_rpbx's only in the name and in
+  `files.enable_product_parse_cache`, which `rapid_arm.py` sets on every replay arm, the rpbi arms included. Over the 85
+  starts its users equal agu3_rpbx's in every per-start reading of the rule (spread 0), so the control is used as it
+  stands.
+
+**The sigma form, with its reason.**
+- **WTZZ** (pair): `iono_file_sigma_form` epoch. This is card IOS's same-epoch form: the sigma is formed in the run
+  from the pair's own disagreement over 300 s, with no number from another day.
+- **ARHT and KOKB** (single): the loader refuses the epoch form for a single station, so these take the table form.
+  - The table is the WTZR00DEU minus WTZS00DEU agreement on the E26 networks, by card IOF section 4's method: integer
+    links by the reader's rule, at or above 30 degrees, hours 3 to 6, the epoch median removed, a 4 robust sigma trim,
+    made non-increasing.
+  - Each day takes the table of the other four days. Edges 30, 40, 50, 60 degrees: 0.0036, 0.0022, 0.0021, 0.0019 m
+    (0.0036, 0.0021, 0.0021, 0.0020 for day 145). Output in `gates/iono_ceiling/pair_table.txt`.
+  - It is a site-pair agreement taken from Wettzell. ARHT's and KOKB's own receivers and sky may differ, and the
+    innovation test (4 sigma) and the per-satellite events are the guard.
+
+**What is carried across epochs with the error state off** (stated before the runs, from
+`src/core/realtime/NetworkIonoConstraint.cpp` at int 9580e4b):
+- The pair and single corrections themselves are formed afresh each epoch from that epoch's links.
+- Carried: each satellite's release state and its return count (4 passing epochs); the same-epoch sigma's 300 s window
+  of the pair's disagreement (WTZZ only); and, above all, the user's own slant states, which are carried by its filter.
+- Each epoch's row is applied as a new independent observation. A slowly varying error of the network value is
+  therefore applied again every 30 s and accumulates in the carried slant states, which card IOS section 8 met as a
+  dawn error. This is the time-linked prior of standing invariant 1, and the user's slip response on these states is
+  open (the inventory's item 1).
+
+**Readings per start** (script `gates/iono_ceiling/grade_ceiling.py`, the definitions of card UTR's grader):
+- minutes to 10 cm and to 5 cm;
+- the first hold;
+- the settled 3D (median from minute 60);
+- the hold share after minute 60;
+- wrong-looking holds (a hold with 3D above 20 cm for more than 5 minutes);
+- held integers differing from the control, each judged by the 3D error of both runs at those epochs.
+
+**Ionosphere rows per start:**
+- satellite-epochs offered, valid and active, with the causes of the invalid ones and the release and return lines;
+- every slip flag of the window (MW slip, TurboEdit, SSR phase-bias reset, single-satellite mark, three-carrier
+  step), with that satellite's rows at the flag epoch and over the next 10 minutes.
+
+A start with a slip flag is reported apart from the clean ones. ARHT is reported whatever it shows: the record says the
+ionosphere is not that site's weakness, and it is the 3 km case.
+
+**Harm** is named for a start that is worse than the control by more than the larger of the floor and the control's
+paired spread, or that shows a wrong-looking hold the control does not have.
+- The control's paired spread is the 95th percentile of |agu3_rpbr - agu3_rpbx| over 85 starts, measured 0 on every
+  reading.
+- The floors are card UTR's: 1 mm settled, 2 min for t10, t5 and the first hold, 1 point of hold share.
+
+**No bar for adoption is written.** The row is a ceiling reading.
