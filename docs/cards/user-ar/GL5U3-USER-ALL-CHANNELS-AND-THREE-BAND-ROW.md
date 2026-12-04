@@ -10,9 +10,9 @@
   them the user models today, and which biases a second channel on a band would need from the network (the reading
   for the roadmap step "all channels"); and the user side of the three-band E26 row (85 user starts against
   `agu3_rpbx`) when the reference session reports it.
-- **dates:** 2026-12-03 (pre-registration; the channel reading, section 1; why the three-band row holds less, section 2; the dual control on the three-band products and the WUH2 case, section 3; why the WUH2 user took and kept a wrong fix, section 4; what disturbs the three-band user's pivot, section 5; the old fraction cap and an odds bound, section 6; the MW zero-estimate rule and the per-pair odds gate in force, section 7).
-- **knobs / posture:** none armed. Section 7 runs two new keys, default off and UNVALIDATED in the ledger: `estimation.cycle_slip.mw_zero_slip_is_outlier` and `estimation.ambiguity_resolution.nl_pair_odds_gate`.
-- **code:** branch `user/mw-zero-slip-2026-12-03` at d0a82d7 (from int 7e8ad39; engine `gates/exe/x64-Release/gnss_processor_mwz1.exe`), unit suites MwZeroSlip and PairOddsGate. Tools under `D:/GnssProcessorSupport/runs_gps/_user/dfg/`: `channels.py` (output `channels.txt`), `tb_grade_inj.py`, `grade_sets.py` (output `grade_sets_1203.txt`).
+- **dates:** 2026-12-03 (pre-registration; the channel reading, section 1; why the three-band row holds less, section 2; the dual control on the three-band products and the WUH2 case, section 3; why the WUH2 user took and kept a wrong fix, section 4; what disturbs the three-band user's pivot, section 5; the old fraction cap and an odds bound, section 6; the MW zero-estimate rule and the per-pair odds gate in force, section 7; the rule's bound, single-carrier slips, the two-band reference and the row's own wrong-looking holds, section 8; the missed slip on the user's pivot, its response and the WUH2 release, section 9).
+- **knobs / posture:** none armed. Section 7 runs two new keys, default off and UNVALIDATED in the ledger: `estimation.cycle_slip.mw_zero_slip_is_outlier` and `estimation.ambiguity_resolution.nl_pair_odds_gate`; section 9 a third, `estimation.innovation_identification_pivot_handover`.
+- **code:** branch `user/mw-zero-slip-2026-12-03` at d0a82d7 (from int 7e8ad39; engine `gates/exe/x64-Release/gnss_processor_mwz1.exe`), unit suites MwZeroSlip and PairOddsGate; section 9 at f669697 (engine `gnss_processor_mwz6.exe`), unit suite InnovationPivotHandover. Tools under `D:/GnssProcessorSupport/runs_gps/_user/dfg/`: `channels.py` (output `channels.txt`), `tb_grade_inj.py`, `grade_sets.py` (output `grade_sets_1203.txt`).
 - **run dirs:** none (RINEX files under `C:/GnssProcessor/data/2026-<doy>/obs/`, network products
   `D:/GnssProcessorSupport/runs_gps/_rap_sfc_n143_6/products.txt`).
 - **source:** the managing session (`local_b007c645`), order of 2026-12-03 17:05 after card GL5U2's rulings (the
@@ -26,6 +26,11 @@ phase bias from the network, but no phase shift (card L2Q: L2C and L2W phases al
 rule alone brings the three-band row's hold share from 73.4 to 77.6 %, above the dual control's 76.6 %, with every
 injected truth-bed slip still caught and 0 differing held integers; the per-pair odds gate removes the WUH2 day-146
 wrong hold but costs 7 to 8 points of hold share and delays the first hold by a median 17.8 to 22.5 minutes.
+Section 8: none of the rule's L1-lane dismissals was a slip (raw phase), single-carrier slips are caught at the same
+epoch with and without it, and the two-band reference is unchanged by it; a +1 L1 cycle on the user's BSSD pivot is
+missed with or without the rule (an earlier defect, 0.4 to 1.2 m until the end of the run). Section 9: with a new key
+the pivot the identification names gets a forced handover and the old pivot's reset; 24 of 24 truth-bed pivot slips are
+caught at the epoch with 0 held samples off, and the 85 field starts are unchanged.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -433,3 +438,188 @@ refused). Reported here, not taken as a stop.
 injected slip is still caught, the held integers equal the row's, the wrong-looking holds are the same four. It is the
 candidate for the row. The odds gate refuses the WUH2 day-146 fix and one shorter wrong-looking hold, at 7 to 8 points
 of hold share and a first hold about 20 minutes later on every set; the decision on it is the author's.
+
+## 8. 2026-12-03: the rule's bound, single-carrier slips, the two-band reference, the row's own wrong-looking holds
+
+Order of the managing session (2026-12-03 20:40, after its re-computation of section 7: the zero-estimate rule is the
+candidate for the three-band row, the odds gate stays off): explain one difference in the wrong-looking hold counts;
+three follow-ups on the rule, which applies to every lane; then, from disk, the row's two wrong-looking holds that the
+two-band sets do not have. Stop on a missed slip.
+
+**The count difference.** Section 7 counts 3 wrong-looking holds in `agu3_rpbx` and 2 in `agu3_odds`, the managing
+session 2 and 1. The added episode is 144_wuh2 from minute 143.5 (05:23) in both sets: 11 consecutive epochs held above
+20 cm, 5.0 minutes from the first to the last. Section 7's rule admits a run of more than 10 epochs (it prints 11 x 0.5
+= 5.5 min); a span of more than 5 minutes does not admit it. The other episodes agree.
+
+**1. The bound.** A flag is dismissed when threshold <= |dev| < half the lane. The threshold in force (user, MW
+detection reference `hatch_mean`, `mw_sigma_multiplier` 8): on a mature arc 8 x max(s, 0.01 m) with s the robust spread
+of the time-differenced MW series; on a young arc 8 x max(0.01 m, the cross-satellite spread of its group, the arc's own
+spread of levels); with no cross-satellite spread yet, at least min(lane, 1 m), not multiplied. On a locked arc a single
+exceedance goes to the time-difference confirm, and the rule there tests the confirmed level step against half the lane.
+Two consequences:
+
+- The rule can act only when the threshold is below half the lane, that is s < lane / 16 (0.054 m on the 0.862 m L1/L2
+  lane). A real one-cycle slip lands below half the lane only if the deviation's noise reaches half a lane against it:
+  at least 8 s. For Gaussian noise with s as its scale that is a probability below 1e-15 per slip.
+- The field noise is not Gaussian (multipath moves the level deviation while the time-differenced spread stays small),
+  so the measured rate stands in. Every MW flag on the L1 lanes of the 85 three-band starts (`agu3_e26z`) was checked
+  against the raw carrier phase (`mw_flags_vs_phase.py`: the geometry-free phase L1 - L2 and L1 - L5 from the RINEX
+  file; one cycle on any carrier steps it by 0.054 to 0.25 m, the ionosphere by millimetres). Flags that were code noise
+  with a deviation of 0.5 to 1.5 lanes, the size that would carry a one-cycle slip below half a lane: L1/L2 26 in
+  322,410 satellite-epochs (8.1e-5 per sample), L1/L5 31 in 210,155 (1.5e-4). Half of these have the sign that hides a
+  slip, so about 4e-5 (L1/L2) and 7e-5 (L1/L5) per slip if slips and code noise are independent. They are not always:
+  the real events of the L1 lanes reach down to 0.75 lane (12 below 1.5 lanes, most at BAKE on day 145 from 03:32,
+  geometry-free phase stepping 0.3 to 0.8 m in 30 s).
+
+The 14 L1-lane dismissals of the 85 starts (5 on L1/L2, 9 on L1/L5) were each checked in the raw phase:
+
+| start | satellite, lane | epoch | dev / lane | threshold (m) | elevation | geometry-free second differences | after |
+|---|---|---|---|---|---|---|---|
+| 143_stpm | G32 L1/L2 | 03:01:00 | 0.19 | 0.149 | 75 | <= 4 mm | nothing |
+| 143_stpm | G28 L1/L2 | 03:01:30 | 0.29 | 0.199 | 70 | <= 8 mm | nothing |
+| 143_stpm | G31 L1/L2 | 03:01:30, 03:02:00 | 0.499, 0.44 | 0.286, 0.381 | 41 | <= 5 mm | nothing |
+| 144_scrz | G10 L1/L2 | 03:02:00 | 0.33 | 0.237 | 88 | <= 2 mm | an L1/L2 slip flag at 03:02:30 (0.52 lane, estimate -1), itself noise in the phase (+1 mm) |
+| 145_scrz | G23 L1/L5 | 03:01:00 | 0.21 | 0.143 | 49 | <= 8 mm | L2/L5 outliers only |
+| 145_scrz | G26 L1/L5 | 03:01:00, 03:01:30 | 0.32, 0.39 | 0.129 | 56 | <= 4 mm | an L2/L5 outlier |
+| 145_wtzz | G32 L1/L5 | 03:01:00 | 0.39 | 0.191 | 34 | <= 5 mm | nothing |
+| 146_harb | G18 L1/L5 | 03:01:30 to 03:02:30 | 0.27 to 0.40 | 0.190 | 49 | <= 2 mm | nothing |
+| 147_pohn | G09 L1/L5 | 03:01:00, 03:02:00 | 0.29, 0.36 | 0.162, 0.215 | 81 | <= 6 mm | nothing |
+
+All 14 fall in the first 2.5 minutes of a run, on arcs a few samples old (the young-arc threshold), and none is a slip.
+The innovation columns of the trace are empty in those epochs, so the phase check stands in for the innovation jump.
+No missed slip: no stop. The flag at 144_scrz G10 03:02:30 shows that young-arc code noise reaches half a lane on the
+L1/L2 lane: the rule keeps no margin there, which is the reason the young-arc case needs the field rate above rather
+than the Gaussian figure.
+
+The L2/L5 lane's 379 dismissals, checked the same way: 337 noise; 42 with a phase move, at ARHT, BAKE, DAV1, UTQI and
+WUH2. For 34 of the 42 the L2 - L5 phase step equals 0.226 times the L1 - L2 step, the ionosphere's ratio
+(`l25_dismissals_e26z.txt`). Eight, all at BAKE on day 145 between 03:19 and 03:45 in strong ionospheric disturbance,
+are followed by an L2/L5 slip flag 30 to 90 seconds later (estimate 1 or 2): a slip there is caught one to three epochs
+late, not missed.
+
+**2. Single-carrier slips on the truth bed** (56 arms `tbs1_<sat>_<case>_{off,on}`, slips of (+1,0,0), (-1,0,0),
+(0,+1,0), (0,-1,0) cycles on L1C / L2W / L5Q with no loss-of-lock flag; G29 at 04:32:30, G32 at 04:03:00, G15 at
+05:00:30 and G10 at 05:45:00 at 15.8 to 18.7 degrees; G12, G24 and G25 at 04:15:00 at 47.6 to 80.4 degrees; tool
+`tbs1_grade.py`, output `tbs1_grade.txt`). Caught = the satellite's three ambiguities reset at the slip epoch. 27 of 28
+cases: reset at the slip epoch with the key off and on, the same epoch, and 0 held samples off by half a cycle or more
+against truth plus the injected cycles (2,874 to 4,803 held samples per run). The L1-lane MW flags take no part in these
+catches: on this bed the L1-lane thresholds sit above one wide-lane cycle (the regime where the rule cannot act); the L2
+slips are flagged on the L2/L5 lane, the L1 slips by the filter's own tests. Nothing is caught with the key off and
+missed with it on: no stop.
+
+The 28th case is a missed slip that is not the rule's: G12 is the user's BSSD pivot at 04:15, and +1 cycle on its L1C is
+caught by no path, with the key off or on (identical traces). The pivot stays frozen (ambiguity 0, variance 0); the
+ionosphere screen releases G10 and G23, every hold leaves, the narrow-lane search then finds no pair with a known
+wide-lane, and the 3D error is 0.98 m at 04:15, 1.20 m at 04:50 and still 0.41 m at the end of the run (05:59:30).
+The case -1 cycle on the same pivot is caught: the filter's pivot-slip test forwards it to PivotManager and the pivot
+moves to G23 in the slip epoch. The two signs differ in this test only; the cause is not traced here (a defect of the
+pivot's slip response, outside this card's keys, reported to the managing session).
+
+**3. The rule on the two-band reference posture** (`agu3_rpbz`: the reference's keys plus the rule, 85 starts, against
+`agu3_rpbx`). 83 starts byte-identical in both traces; the two that differ, 143_stpm and 144_scrz, carry the same five
+L1/L2 dismissals as the three-band row (all noise, table above). Hold share after minute 60 78.2 % against 78.2 %, the
+same first hold, times to 10 and 5 cm and settled error, the same wrong-looking holds, 0 differing held integers of
+250,838 link-epochs, no start holding more than 6 minutes less or more. On L1/L2 the flags the rule would dismiss are
+real slips in 0 of 5 (rpbz) and noise flags of 0.5 to 1.5 lanes occur at 8.1e-5 per sample.
+
+**New item: the row's wrong-looking holds that the two-band sets do not have** (from disk, `agu3_e26z` = `agu3_e26l5`
+there).
+
+- *147_wtzz from minute 18.5.* The first fix is at minute 6.5 (03:06:30), one narrow-lane pair G12-G13 on L1C/L2W:
+  ratio 9593, P_s 0.99946, float 27.990 against its stated sd 0.139 cycle (fraction 0.010, 0.07 sd; odds e^25.4), the
+  wide-lane 27 decided from the float (27.094, sd 0.101). Neither satellite carries L5 in that epoch, so the third band
+  took no part in the accepted set. The integer is right by the controls: the dual control on the same products and the
+  two-band reference hold the same G12-G13 = 28 from 04:20 at 2 to 3 cm 3D, and the row keeps 28 to 05:10. The 7
+  minutes above 20 cm are the float position's error with one pair held (the dual control holds nothing and is at
+  28 cm at 03:20). No fraction, odds or success-rate bar refuses this fix, and none should.
+- *146_wuh2 from minute 106.* The first fix is at 04:31:00, six pairs on L1C/L2W against G11: ratio 5.34 (bar 5.0),
+  P_s 1.00000, fractions 0.106 to 0.222 at stated sd 0.076 to 0.143 (largest statistic 2.30 against 3.14), worst odds
+  e^16.2 (G09-G11), wide-lanes from the float. The extra-wide-lane (L2/L5) first test refused in that epoch, so the third
+  band entered only through the float solution. The integers agree with the dual user on the same products that refused
+  the WUH2 03:49 fix (`agu3_e26do`, holding from 04:41:30): 605 of 608 link-epochs held in both, the other 3 a 123-cycle
+  difference on G06 in the one epoch 05:13:30 where one run resets; G19, held only by the row (188, -87), sits at
+  188.05, -86.89 in that run's float. The dual control with its wrong hold differs by +4 cycles on L1 and L2. So the
+  hold is not a wrong integer; the row's 3D error (0.27 m at 04:47:30 against 0.13 m for the dual user on the same
+  integers) lies outside the integers and is not traced here. Of the bars at hand only the old fraction cap
+  (`cap_refuses` 1) refuses this fix; it would refuse a right fix.
+
+**Reading.** On the L1 lanes the zero-estimate rule dismissed only code noise (19 dismissals over 170 starts, all
+checked in the raw phase), and on the two-band reference it changes no hold and no integer. Its risk is set by the
+young-arc threshold, where code noise reaches half a lane: about 4e-5 to 7e-5 per one-cycle slip on the L1 lanes at the
+field's measured rate, and possibly more inside ionospheric disturbance, where real events of 0.75 lane were seen. The
+row's two wrong-looking holds are not wrong integers, and the third band was not in either accepted set. The missed +1
+pivot slip is a defect of the pivot's slip response, independent of the rule.
+
+## 9. 2026-12-03: the missed slip on the user's pivot, its response and the WUH2 release
+
+Order of the managing session (21:33 and its three conditions). Branch `user/mw-zero-slip-2026-12-03` at f669697
+(on ebaa213), key `estimation.innovation_identification_pivot_handover`, default off, UNVALIDATED; engine
+`gates/exe/x64-Release/gnss_processor_mwz6.exe` (sha256[:16] d00f78214edc4fd0). Unit suite InnovationPivotHandover
+(5 cases: +1, -1, +2, -2 cycles on L1C and L2W of the pivot named and over the floor; equal statistic for both signs;
+one floor term for the pivot and a non-pivot satellite; a slipped non-pivot satellite and an unclear identity do not
+name the pivot); the Debug named tests 32 of 32 passed.
+
+**Cause.** The pivot of a between-satellite difference has no ambiguity state (amb 0, variance 0). The identification
+named it before the update (case `tbs2_a_L1p1`: G12, T 1249 against 20.6, estimate L1C +0.187 m), but its post-fit
+response only resets a non-pivot satellite, so the worst-row rule reset three satellites that had not slipped (G25,
+G23, G10) and the slip stayed in every row of the constellation. The coherent pivot detector, the only other path,
+read the post-fit median under its lambda/4 floor. A second defect surfaced on the way: the filter's own measurement
+model keeps no pivot map in the engines, so a pivot test that reads it never sees the pivot; the live pivots are in
+StateManager's frozen pivot set.
+
+**Response (with the key).** Condition 1: a named pivot is answered under exactly the condition under which a named
+non-pivot satellite is reset (the post-fit test acts on a phase row, the identity clear and unused, the one floor
+term `identitySlipReachesFloor`, a phase row that uses the satellite), with no extra floor. Condition 2: the response
+is a datum move: a forced handover of the constellation with the named pivot excluded from the election, then the
+same identity resets the old pivot on a later pass. When no satellite takes the pivot, PivotManager re-zeroes it in
+place and the epoch is left to the worst-row rule (stated and counted). After the handover the old pivot's unabsorbed
+slip reads as a coherent offset of the new pivot (case 28: median +0.084 m on 6 of 7 rows), and the coherent
+detector handed the pivot straight back on the first build; it now waits for that constellation until the identity is
+used or the epoch ends (passes in between only inflate sub-cycle rows). Its floor and ratio are unchanged. Run-end
+counters: handovers requested, handed over, no partner, old pivot reset, coherent detector first, coherent detector
+deferred.
+
+**Truth bed** (truth wire `_user/dfg/truthprod/products_truth_s6.txt` and truth ionosphere
+`_user/dfg/ionotruth/SZZ000SIM_0.02`, no network replayed; `_rap_gl5r_s_6` lends only the header and the epoch grid),
+slips on the pivot G12 at 03:53:00, 04:15:00 and 05:30:00, grader `tbs2_grade.py`:
+
+| cases | key off | key on (mwz6) |
+|---|---|---|
+| L2W, all signs, three epochs (12) | caught at the epoch, 0 held off | identical |
+| L1C -1, -2, +2 at 04:15 and 05:30 (6) | caught at the epoch (coherent detector) | identical |
+| L1C +1 at 04:15 (case 28) | never caught, peak 1.228 m | caught 04:15:00, 0 of 4008 held off, peak 0.070 m |
+| L1C +1 at 05:30 | never caught, 155 held off, peak 1.041 m | caught 05:30:00, 0 of 4794 off, peak 0.070 m |
+| L1C all four at 03:53 | never caught, peak 1.0 to 2.1 m | caught 03:53:00, 0 of 4290 off, peak 0.087 to 0.091 m |
+
+24 of 24 cases caught at the slip epoch with the key, 0 held samples off. Back under 5 cm for good: 87.5 min at
+04:15, 12.5 min at 05:30, 109.5 min at 03:53, the same as the key-off cases that were caught. On case 28 the old pivot G12 is the only satellite
+reset at 04:15 (key off: G25, G23, G10). Condition 3, the coherent detector first: of the 12 L1C cases it acts first
+in 6 (-1, -2, +2 at 04:15 and 05:30, as without the key), the named-pivot handover in the other 6; it fired on the
+new pivot in 1 (case 28, deferred). The 12 L2W cases are taken by neither: the slip detection before the update marks the
+pivot disturbed and PivotManager hands it over and re-seeds it at the epoch, key on and off alike.
+
+The 28 injected cases of `tbs3` (seven satellites, +-1 cycle on L1C or L2W at 04:15, key on) against their key-off
+runs `tbs1`: 27 identical in grade; the 28th, G12 +1 L1C, is a pivot case of the same kind (G12 is the pivot at that
+epoch) and now holds 68.9 % instead of 22.8 %, 0 wrong integers either way. The key-off run on mwz6
+(`tbs2_a_L1p1_off5`) is byte-identical in both traces to the mwz4 key-off run.
+
+**Field** (85 starts `agu3_rpbp` = `agu3_rpbx` plus the key, days 143 to 147). No named pivot in any start (counters 0);
+the coherent detector fired 6 times (145 arht twice, bake, wuh2 twice; 147 wuh2). Both traces identical
+to `agu3_rpbx` in all 85 starts: 0 differing held integers in 250,838 link-epochs, so there is no firing to check
+against the raw phase.
+
+**WUH2 day 143 05:26:00** (from disk, a proposal only; full reading in the shared note
+`gl5u3_section9_wuh2_release_2026-12-03.md`). The release changes no state: the identity was unclear (G09 T 1319,
+runner-up G13 59.9 over its 15.1), the worst-row rule reset G06, G11 (both held) and G25 to code (std 1000 m), and
+kept G05, G09, G12, G19 at var 3.6e-4 although G09's L1C row still read -0.063 m after the three resets. The
+position is re-estimated each epoch (sigma 54.8 m), so it rested on the kept holds: 0.10, 1.31, 0.15 m. The held set
+"leaves" in the measure-only census because G11, the reference of the held pairs, was reset. Of the 13 drops of every
+hold in the 85 reference starts, 12 change no ambiguity state (a pair end inflated or set; 3D under 7.5 cm); WUH2 is
+the only one with a reset and a position cost. Proposal: with the key, a post-fit action on a held phase row under an
+unclear identity refloats the constellation's held set (values kept, float variance) instead of re-seeding the worst
+row from code, counted at both edges.
+
+**Follow-ups, not done here.** The stale pivot map of the filter's measurement model is also read in
+`KalmanOutlierResponse.cpp` (lines 156 and 478: the outlier response and the complete reset), where a pivot may be
+reset or missed; earlier than this card. The four pivot cases were handed to the dense session (card GFU), result
+pending there. From now on the truth-bed tags take the fresh base integration names (not `_rap_gps0_s_6`).
