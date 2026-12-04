@@ -37,6 +37,7 @@ namespace GnssProcessor {
           sigma_multiplier_(config.getCycleSlipConfig().mw_sigma_multiplier),
           detect_reference_(config.getCycleSlipConfig().mw_detect_reference),
           td_order_(config.getCycleSlipConfig().mw_td_order),
+          zero_slip_is_outlier_(config.getCycleSlipConfig().mw_zero_slip_is_outlier),
           local_window_len_(std::clamp<size_t>(
               static_cast<size_t>(std::max(config.getCycleSlipConfig().mw_local_window, 1)),
               kMinEpochsForAdaptive, kMwLocalWindowCap)) {
@@ -113,25 +114,31 @@ namespace GnssProcessor {
         // Every flag reports the epoch its step entered the data (the arc's step epoch,
         // read from the work value because the flagging step may have erased the arc);
         // an arc with no open excursion reports this sample's own epoch.
-        const auto flagged = [&w]() {
+        const auto flagged = [this, &w](double dev_m, double thresh_m) {
             w.verdict.step_epoch_s = (w.step_epoch_s > 0.0) ? w.step_epoch_s : w.epoch_s;
+            noteLaneEvent_(w, true, dev_m, thresh_m);   // the default record of every slip
             return std::optional<MwVerdict>(w.verdict);
         };
+        constexpr double kNoValue = std::numeric_limits<double>::quiet_NaN();
         stampArc_(w);                                    // S1
         if (w.stats->count == 0) {                       // S2 the arc's first sample
-            if (initArc_(w)) return flagged();
+            if (initArc_(w)) return flagged(kNoValue, kNoValue);
             return std::nullopt;
         }
-        if (resolveTdConfirm_(w)) return flagged();      // S3
+        if (resolveTdConfirm_(w)) return flagged(w.mw_diff, kNoValue);      // S3
         tryLock_(w);                                     // S4
         tryInhouseCommit_(w);                            // S5
         selectStatistic_(w);                             // S6
         gate_(w);                                        // S7
         recordEpochEvidence_(w);                         // S8
-        if (onFlag_(w)) return flagged();                // S9
+        if (onFlag_(w)) return flagged(w.dev, w.thresh); // S9
+        if (w.zero_outlier) {                            // mw_zero_slip_is_outlier: an outlier, no slip
+            noteLaneEvent_(w, false, w.dev, w.thresh);
+            return std::nullopt;                         // not folded into the arc's mean and scale
+        }
         foldSample_(w);                                  // S10
-        if (checkDriftDemotion_(w)) return flagged();    // S11
-        if (checkLevelBackstop_(w)) return flagged();    // S12
+        if (checkDriftDemotion_(w)) return flagged(w.dev, w.thresh);    // S11
+        if (checkLevelBackstop_(w)) return flagged(w.dev, w.thresh);    // S12
         return std::nullopt;
     }
 
@@ -173,6 +180,40 @@ namespace GnssProcessor {
             processNonPivots_(w, sat_entries, best_pivot, frame);
         }
         return endEpoch_(w);                             // E3
+    }
+
+    void MwSlipDetector::noteLaneEvent_(const MwSampleWork& w, bool slip, double dev_m, double thresh_m) {
+        LaneEvent e;
+        e.slip = slip;
+        e.satellite = w.obs.satellite;
+        e.sig1 = w.lane.sig1;
+        e.sig2 = w.lane.sig2;
+        e.dev_m = dev_m;
+        e.thresh_m = thresh_m;
+        e.lambda_m = w.sample.lambda_wl;
+        e.epoch_s = w.epoch_s;
+        if (!slip) {
+            e.estimate_known = true;
+            e.estimate = 0;
+        } else if (w.verdict.wl_known) {
+            e.estimate_known = true;
+            e.estimate = w.verdict.slip_cycles;
+        } else if (std::isfinite(w.verdict.slip_wl_float)) {
+            e.estimate_known = true;
+            e.estimate = std::lround(w.verdict.slip_wl_float);
+        }
+        auto& c = lane_event_counts_[e.sig1 + "/" + e.sig2];
+        ++c[slip ? 0 : 1];
+        lane_events_.push_back(std::move(e));
+    }
+
+    std::string MwSlipDetector::laneEventRunEndLine() const {
+        std::string lanes;
+        for (const auto& [lane, c] : lane_event_counts_)
+            lanes += fmt::format("{}{}: slips {}, outliers with no slip {}", lanes.empty() ? "" : "; ", lane, c[0], c[1]);
+        return fmt::format("MW detector events by lane ({}): {}", zero_slip_is_outlier_
+                               ? "a flag whose estimate rounds to 0 lane cycles is an outlier, no reset"
+                               : "every flag is a slip", lanes.empty() ? "none" : lanes);
     }
 
 } // namespace GnssProcessor

@@ -148,6 +148,11 @@ namespace GnssProcessor {
         bool is_slip = false;        ///< The active statistic's verdict.
         bool is_slip_level = false;  ///< The Hatch frame's verdict (guards the M2 admission).
 
+        // --- S9 onFlag_ -----------------------------------------------------------------
+        /// mw_zero_slip_is_outlier: the flag's slip estimate rounds to 0 lane cycles, so the sample is an outlier,
+        /// not a slip (no verdict, no fold into the arc).
+        bool zero_outlier = false;
+
         // --- the result ------------------------------------------------------------------
         MwVerdict verdict;           ///< Set by the step that flags.
     };

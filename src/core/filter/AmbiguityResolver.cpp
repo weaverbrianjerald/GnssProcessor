@@ -1999,7 +1999,11 @@ std::string AmbiguityResolver::fixingGatesRunEndLine() const {
                        c.sigma_gate_passed, c.ratio_over_old_bound, c.pair_tests, c.pair_refused, c.pair_refused_cap_admits,
                        c.pair_admitted_cap_refuses, c.pair_no_scale, config_.nl_sigma_scale,
                        c.wl_tests, c.wl_admitted_cap_refuses, c.wl_refused_cap_admits,
-                       config_.wl_sigma_scale, config_.gate_alpha);
+                       config_.wl_sigma_scale, config_.gate_alpha)
+         + (config_.nl_pair_odds_gate
+                ? fmt::format("; per-pair odds gate {} fixes tested, {} refused (level 1 / (1 - {:.4f}))",
+                              c.odds_tests, c.odds_refused, config_.min_success_rate)
+                : std::string());
 }
 
 void AmbiguityResolver::pairRuns_(const std::vector<std::string>& keys, const std::vector<int>& dd_wl,
@@ -2983,6 +2987,35 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                           result.ratio, p_s);
                 full_ok = false;
                 refused_by = ArEnding::PairFrac;
+            } else {
+                // Each pair's odds of its integer against the next from its own stated sd, logged at every fix the
+                // tests above admit; nl_pair_odds_gate: a pair under 1 / (1 - min_success_rate) refuses the fix.
+                std::vector<double> fr(static_cast<std::size_t>(n_nl)), sg(static_cast<std::size_t>(n_nl));
+                for (int k = 0; k < n_nl; ++k) {
+                    fr[static_cast<std::size_t>(k)] = y_for_mlambda(k) - afix_n1(k);
+                    sg[static_cast<std::size_t>(k)] = q_formal_diag(k) > 0.0 ? std::sqrt(q_formal_diag(k)) : 0.0;
+                    const auto& nlc = nl_candidates[k];
+                    log->debug("PAIRODDS tow={:.1f} pair={}-{} frac={:.4f} sigma={:.4f} log_odds={:.3f}", ep.tow,
+                               pairs[nlc.dd_idx_1].sat_i, pairs[nlc.dd_idx_1].sat_ref, fr[static_cast<std::size_t>(k)],
+                               sg[static_cast<std::size_t>(k)],
+                               pairIntegerLogOdds(fr[static_cast<std::size_t>(k)], sg[static_cast<std::size_t>(k)]));
+                }
+                if (config_.nl_pair_odds_gate) {
+                    const PairOddsTest og = testPairsByOdds(fr, sg, config_.min_success_rate);
+                    ++fixing_gate_counters_.odds_tests;
+                    if (og.refuse) {
+                        ++fixing_gate_counters_.odds_refused;
+                        const auto& nlc = nl_candidates[og.worst];
+                        log->info("WL-constrained AR rejecting fix despite passing ratio ({:.2f}), P_s={:.5f} and the "
+                                  "pair tests: pair {}-{} frac={:.3f} sigma={:.3f} has odds {:.3g} < {:.3g} = "
+                                  "1 / (1 - min_success_rate) (nl_pair_odds_gate)",
+                                  result.ratio, p_s, pairs[nlc.dd_idx_1].sat_i, pairs[nlc.dd_idx_1].sat_ref,
+                                  fr[static_cast<std::size_t>(og.worst)], sg[static_cast<std::size_t>(og.worst)],
+                                  std::exp(std::min(og.min_log_odds, 700.0)), std::exp(og.log_level));
+                        full_ok = false;
+                        refused_by = ArEnding::PairFrac;
+                    }
+                }
             }
         } else {
             for (int k = 0; k < n_nl; ++k) {

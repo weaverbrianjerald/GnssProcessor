@@ -1303,6 +1303,8 @@ namespace GnssProcessor {
                                               "ar_nl_pair_settle_test", false);
         ar_nl_pair_common_test_  = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_common_test",
                                               "ar_nl_pair_common_test", false);
+        ar_nl_pair_odds_gate_ = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_odds_gate",
+                                           "ar_nl_pair_odds_gate", false);
         ar_nl_pair_small_call_odds_ = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_small_call_odds",
                                                  "ar_nl_pair_small_call_odds", false);
         ar_gate_alpha_           = jval<double>(json, "estimation.ambiguity_resolution.gate_alpha",
@@ -1360,6 +1362,13 @@ namespace GnssProcessor {
             ar_nl_pair_common_test_ = false;
             ar_nl_pair_small_call_odds_ = false;
         }
+        if (ar_nl_pair_odds_gate_ && !ar_nl_pair_sigma_test_) {
+            log->warn("AR: nl_pair_odds_gate is read only with nl_pair_sigma_test; off for this run");
+            ar_nl_pair_odds_gate_ = false;
+        }
+        if (ar_nl_pair_odds_gate_)
+            log->info("AR: the per-pair odds gate: each pair of an admitted fix needs odds of its integer against the "
+                      "next of 1 / (1 - min_success_rate) (nl_pair_odds_gate)");
         if (ar_nl_pair_small_call_odds_) {
             log->info("AR: the pair test's small-call rule: a call of one or two new arcs needs each arc's log-odds "
                       "of its integer against the next at ln 1e6 (nl_pair_small_call_odds)");
@@ -1678,6 +1687,11 @@ namespace GnssProcessor {
                       cycle_slip_.mw_td_order == MwTdOrder::Second ? "second" : "first",
                       cycle_slip_.mw_local_window);
         }
+        cycle_slip_.mw_zero_slip_is_outlier = jval<bool>(json, "estimation.cycle_slip.mw_zero_slip_is_outlier",
+                                                         "cycle_slip_mw_zero_slip_is_outlier", false);
+        if (cycle_slip_.mw_zero_slip_is_outlier)
+            log->info("MW zero-estimate rule ON: a flag whose slip estimate rounds to 0 lane cycles is a code outlier "
+                      "(no phase reset, the sample kept out of the arc) (estimation.cycle_slip.mw_zero_slip_is_outlier)");
 
         accumulate_phase_windup_  = jval<bool>(json, "estimation.accumulate_phase_windup",
                                                 "accumulate_phase_windup", false);

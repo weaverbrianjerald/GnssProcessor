@@ -252,4 +252,25 @@ std::vector<HeldLane> rekeyExtraWideLanes(const std::vector<HeldLane>& held, con
     return out;
 }
 
+double pairIntegerLogOdds(double frac, double sigma) {
+    if (!(sigma > 0.0)) return std::numeric_limits<double>::infinity();
+    return (1.0 - 2.0 * std::abs(frac)) / (2.0 * sigma * sigma);
+}
+
+PairOddsTest testPairsByOdds(const std::vector<double>& frac, const std::vector<double>& sigma,
+                             double min_success_rate) {
+    PairOddsTest t;
+    t.log_level = -std::log(1.0 - min_success_rate);
+    t.min_log_odds = std::numeric_limits<double>::infinity();
+    for (std::size_t k = 0; k < frac.size() && k < sigma.size(); ++k) {
+        const double lo = pairIntegerLogOdds(frac[k], sigma[k]);
+        if (lo < t.min_log_odds) {
+            t.min_log_odds = lo;
+            t.worst = static_cast<int>(k);
+        }
+    }
+    t.refuse = t.worst >= 0 && t.min_log_odds < t.log_level;
+    return t;
+}
+
 } // namespace GnssProcessor

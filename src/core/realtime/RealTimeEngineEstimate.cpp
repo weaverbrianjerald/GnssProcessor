@@ -537,6 +537,7 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
             "times, {} single differences refloated (third_signal_restart_scope)", tag,
             ambiguity_resolver_->thirdSignalOnlyRestartCount(), meas_model_->getPivotManager().thirdSignalPivotResponses(),
             meas_model_->getPivotManager().thirdSignalSdRefloats());
+    log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, mw_slip_detector_->laneEventRunEndLine());
     if (ambiguity_resolver_->ratioOddsActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, ambiguity_resolver_->ratioOddsRunEndLine());
     if (ambiguity_resolver_->ewlFirstActive())   // silent unless armed

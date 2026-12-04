@@ -1439,6 +1439,11 @@ namespace GnssProcessor {
         /// "first" (default) | "second".  Ignored in the other modes.  Via
         /// @c estimation.cycle_slip.mw_td_order.
         MwTdOrder mw_td_order = MwTdOrder::First;
+        /// A flagged MW sample whose own slip estimate rounds to zero cycles of its lane (|dev| below half the lane's
+        /// wavelength: nearer "no slip" than "one lane cycle") is a code outlier, not a slip: no phase reset, no arc
+        /// restart, and the sample stays out of the arc's mean and scale.  The k-sigma threshold stays the outlier
+        /// test.  Via @c estimation.cycle_slip.mw_zero_slip_is_outlier.  Off (default): byte-identical.
+        bool mw_zero_slip_is_outlier = false;
         /// Length (epochs) of the causal local-median window used when
         /// @c mw_detect_reference is @c LocalMedian.  Must be ≥ 15 (the
         /// detector's MAD-maturity floor, MwSlipDetector::kMinEpochsForAdaptive)
