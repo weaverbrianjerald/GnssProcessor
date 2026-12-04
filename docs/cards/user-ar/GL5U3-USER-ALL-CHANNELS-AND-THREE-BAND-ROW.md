@@ -10,7 +10,7 @@
   them the user models today, and which biases a second channel on a band would need from the network (the reading
   for the roadmap step "all channels"); and the user side of the three-band E26 row (85 user starts against
   `agu3_rpbx`) when the reference session reports it.
-- **dates:** 2026-12-03 (pre-registration; the channel reading, section 1; why the three-band row holds less, section 2; the dual control on the three-band products and the WUH2 case, section 3; why the WUH2 user took and kept a wrong fix, section 4).
+- **dates:** 2026-12-03 (pre-registration; the channel reading, section 1; why the three-band row holds less, section 2; the dual control on the three-band products and the WUH2 case, section 3; why the WUH2 user took and kept a wrong fix, section 4; what disturbs the three-band user's pivot, section 5).
 - **knobs / posture:** none armed; reading only (no build, no run).
 - **code:** none. Tool `D:/GnssProcessorSupport/runs_gps/_user/dfg/channels.py` (output `channels.txt`).
 - **run dirs:** none (RINEX files under `C:/GnssProcessor/data/2026-<doy>/obs/`, network products
@@ -267,3 +267,41 @@ with a floor on its stated sd so that a fraction near half a cycle is never admi
 user's own data is hard here: the jump from the float to the fixed position was 5.8 cm, about one float sd, because both
 carry the same bias; catching it after the fact needs information the float does not have (an independent position or
 the network's view of the pairs).
+
+## 5. 2026-12-03: what disturbs the three-band user's pivot (the log-only instrument)
+
+The managing session's step 1 of the evening ((c) as first ordered withdrawn: a plain BSSD hand-over re-references the
+old pivot's keys exactly and cannot reach the partner rule, and the two-band reference has no partner refloat on the
+satellite it just left, 0 of 226). Branch `user/pivot-handover-partner-2026-12-03` from `int/2026-12-01` at 7e8ad39
+(worktree `D:/GnssProcessorSupport/worktrees/pvho`, uncommitted: log lines only), engine `gnss_processor_pvho1.exe`
+(sha256[:16] a0a4a86698e4db46, unity build). The instrument: a `PIVOTDISTURB` line in `PivotManager::isPivotDisturbed`
+(the pivot, the column, |x| and P against 1e-6 and 1e-12), `PIVOTCOL` lines in the engine at seven stage boundaries of
+the epoch (start, after the predict, after the slip step, before the update, after the update, after the iono rows,
+after AR) for any frozen-pivot column not exactly zero, and `PIVOTTOUCH` lines after each of the resolver's seven
+pseudo-observation families (rows referencing a pivot column, and the column after the update). The 22 starts of the
+row with a partner refloat on the satellite that was the pivot the epoch before (33 such refloats) were rerun with
+`logging.enable_bssd_pivot_manager` (`_rap_pvd_<doy>_<site>`); all 22 equal the row's runs on `gl5h` byte for byte (both
+traces), so the instrument changes no output and the reruns reproduce the row (`pivot_instrument.txt`).
+
+**Result.** 72 disturbances (L2W 54, L1C 16, L5X 2). At every one the pivot column holds the value 0 with the variance
+1e6: a reset, not a leak. The column first stops being zero after the slip step (66) or before the update, in the
+reaction chain (6). No pseudo-observation family ever leaves a pivot column non-zero (0 `PIVOTTOUCH` lines with a
+non-zero column).
+
+**The event.** One start rerun with the slip loggers on (`_rap_pvs_143_badg`), at the disturbance of G06 (the pivot) at
+tow 530880 (03:28:00, day 143): the MW slip detector on the L2/L5 extra-wide lane (wavelength 5.861 m) reports
+"|dev|=0.153 m > thresh=0.149 m", sigma 0.0186 m, its slip estimate 0 lane cycles (`slip_wl=0`), and schedules resets of
+G06_L2W and G06_L5X. The deviation is 0.026 of a lane cycle; a real slip on that lane is at least one cycle (5.86 m). The
+RINEX record shows no loss-of-lock flag on G06 at 03:27:30, 03:28:00 or 03:28:30. The reset of the pivot's L2W makes
+the pivot disturbed, the disturbance hand-over re-seeds all its columns at 1000 m, the partner rule follows, and when the
+pivot is also the AR reference every hold leaves. The two-band user on the same products keeps G06 as its pivot,
+undisturbed, through that epoch (its L1C and L2W variances stay 0): it runs no L2/L5 lane. The detector's line is at
+warning level but its logger is off by default, so the default run records no event; the user's run-end lines count
+the partner refloat only.
+
+**Reading for step 2.** Neither a leak nor a real L1/L2 event: a false slip on the L2/L5 lane, flagged in metres far
+below the lane's own scale and answered by a reset of the primary signal L2W. The remedies, in order: the L2/L5 MW
+threshold in the lane's own scale (a fraction of the 5.86 m cycle, not the L1/L2 lane's metres), or no reset when the
+detector's own slip estimate is 0 lane cycles; the L2W reset withheld for an L2/L5 detection the L1/L2 lane does not
+confirm (the primary pair has its own detector); and the event recorded by default (a counter and a line) so the default
+run names it. Each would be a key, default off, graded on the truth bed and the row's five worst starts.
