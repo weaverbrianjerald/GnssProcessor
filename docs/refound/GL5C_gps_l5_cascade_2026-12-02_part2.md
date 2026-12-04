@@ -10,7 +10,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_pbd{0,1}_{s_6,n146_6,n147_2}`; tools and readings `D:/GnssProcessorSupport/gates/gl5/` (`pbd_*`, `guam_read_pbd*`, `hour6*`).
 - **source:** [GL5C](GL5C_gps_l5_cascade_2026-12-02.md) (sections 1 to "night 2": the cascade, the one band-5 family, the Block IIF drift as the cost of hours 3 to 6); the managing session's order of 2026-12-03 12:45.
 
-**Outcome.** The estimate selects the drifting satellites from each satellite's own data: on two field days only Block IIF satellites enter (10 of 11 on day 146, all 11 on day 147), with no block table. On the simulator no satellite enters and the arm is byte-identical to the family arm. On field day 146 the pair in hours 3 to 5 is within 1 point of two bands (+0.80, +0.55, -0.33) and the IIF monitor releases fall from 68 to 6, but hour 6 stays 1.74 points under, all of it at GUAM00GUM and SVTL00RUS, as with the diagnostic class. The E26 row of the complete L5 posture (`e26l5`, engine `gl5h`, against `agu3_rpbx`): the pair over hours 3 to 6 is at or above two bands on the simulator and four of five days, hour 6 under on every field day, 0 wrong and 0 differing integers; users level in the paired medians, hold share after 60 minutes 95 to 90 % pooled. A proposal for the uncertified band-5 re-hosts stands for decision. Not armed.
+**Outcome.** The estimate selects the drifting satellites from each satellite's own data: on two field days only Block IIF satellites enter (10 of 11 on day 146, all 11 on day 147), with no block table. On the simulator no satellite enters and the arm is byte-identical to the family arm. On field day 146 the pair in hours 3 to 5 is within 1 point of two bands (+0.80, +0.55, -0.33) and the IIF monitor releases fall from 68 to 6, but hour 6 stays 1.74 points under, all of it at GUAM00GUM and SVTL00RUS, as with the diagnostic class. The E26 row of the complete L5 posture (`e26l5`, engine `gl5h`, against `agu3_rpbx`): the pair over hours 3 to 6 is at or above two bands on the simulator and four of five days, hour 6 under on every field day, 0 wrong and 0 differing integers; users level in the paired medians, hold share after 60 minutes 95 to 90 % pooled. A proposal for the uncertified band-5 re-hosts stands for decision. The WUH2 case (a two-band user on the three-band products, day 146) is a wrong user fix tipped by a smooth 1 to 2 cm difference of the three-band wire's L1/L2 realization, not an unmarked step. Not armed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -350,3 +350,78 @@ cross its moved side, before releasing them:
 the two bands over hours 3 to 6, with no wrong and no differing integer. Hour 6 stays under on every field day, and the
 users' hold share after 60 minutes is 5 points under in the pooled median with the paired median at 0. Nothing is
 armed.
+
+## 2026-12-03 (evening, 2): the WUH2 case, a two-band user on the three-band products
+
+**Verdict: not an unmarked step on the wire and no producer event.** The two-band user accepts a wrong narrow-lane set
+at WUH2 on day 146 (search ratio 6.41 over its threshold 5, success rate 0.999, every float 0.27 to 0.45 cycle from its
+integer) and never releases it in 130 minutes at 31 to 103 cm. On the two-band wire the same user's ratio at that epoch
+is 4.65 and it waits. The three-band wire realizes the clock plus ionosphere-free L1C/L2W bias 1 to 2 cm differently
+from the two-band wire on every satellite: smoothly, with no frame step and no mark. That difference moves the user's
+float, and the wrong set crosses the threshold. The fault to fix is in the user's acceptance and in its missing release;
+the size of the three-band wire's L1/L2 difference on the field is an open question for the producer.
+
+**The case** (managing session, 12-03 evening; runs `_rap_agu3_e26l5d_146_wuh2`, byte-identical to the gps-user
+session's `_rap_agu3_e26d_146_wuh2`: the `agu3_rpbx` start with the replay on `_rap_e26l5_n146_6` and the parse cache,
+engine `gl5h`). Tools and readings: `D:/GnssProcessorSupport/gates/gl5/e26/` (`wire_cmp_wuh2.py`, `wire_frac.py`,
+`wuh2_floats.txt`, `wuh2_scan.txt`, `dual_scan85.txt`).
+- Held from its first fix at 03:50:00 (tow 186600) to the run's end at 05:59:30, every held epoch above 20 cm (median
+  49.4 cm, largest 103.5 cm). The control (two-band user on `_rap_sfc_n146_6`) first holds at 04:43:00; the three-band
+  user on the same products first holds at 04:31:30, at the reference's integers (section 4 above, 0 differing).
+- The pairs held wrongly, against the three-band user on the same products (the same frame): N1 off by +2, +4, -1 and
+  +4 cycles on G06, G09, G12 and G19 against G11, with the wide lane equal. L1 and L2 move by the same count, a
+  narrow-lane error of about 11 cm per cycle, which fits the position error.
+
+**1. The wire, epoch by epoch** (`wire_cmp_wuh2.txt`; 02:30 to 06:00, the window and the 30 minutes before it). For G05,
+G06, G09, G12, G19 and G20 against G11: D(t) = [three-band(i) - three-band(G11)] - [two-band(i) - two-band(G11)] of
+clock plus ionosphere-free L1C/L2W phase bias, in narrow-lane cycles.
+- No step: the largest epoch-to-epoch change is 0.04 cycle, and no discontinuity counter moves on either wire for these
+  satellites in the window. The wide-lane difference is 0 within 0.03 cycle throughout.
+- D is not an integer. Relative to G11: G05 -0.87 to -0.97, G06 +0.03 to +0.16, G09 -1.86 to -2.00, G12 0.00 to +0.06,
+  G19 +0.22 to +0.09, G20 +0.27 to +0.15 cycles, drifting slowly over the three hours.
+- Over all satellites (`wire_frac.txt`; each epoch's wide-lane frame removed with its ionosphere-free share, each
+  satellite's narrow-lane frame by its median, 03:00 to 06:00):
+
+| Wires compared | Median | 90 % | 99 % | Drift per satellite, median |
+|---|---|---|---|---|
+| Two-band against two-band (`usd_n146_6`, `sfc_n146_6`) | 0.001 | 0.004 | 0.008 | 0.006 |
+| Three-band against two-band, day 146 | 0.104 | 0.224 | 0.472 | 0.193 |
+| Three-band against two-band, day 143 | 0.081 | 0.182 | 0.277 | 0.120 |
+| Three-band against two-band, simulator | 0.022 | 0.077 | 0.323 | 0.052 |
+
+  Values are narrow-lane cycles (10.7 cm). The difference is the same size on satellites without L5 as on IIF and IIIA
+  (day 146 medians 0.13, 0.09, 0.12), so it is not a band-5 term leaking into one satellite's bias. It is the network
+  solution's L1/L2 realization moving when the third band joins the estimation.
+
+**2. What in the network did it.** No event. In the window there is no discontinuity mark, no cascade or pair event
+that steps the L1/L2 records of these satellites, and no drift entry or leave on them changes their L1/L2 records (the
+drift acts on the band-5 column only). The wire difference is a smooth realization difference, not an event.
+
+**3. Why the three-band user survives and the two-band user does not.** No reset is involved. At tow 186570 the three
+users' search ratios are 6.41 (two-band on the three-band wire, accepted), 4.65 (two-band on the two-band wire, refused
+at the threshold 5.0) and 1.17 (three-band on the three-band wire, refused). The three-band user's float, with the third
+signal, is a different draw; it fixes later at the right integers. No record should have told the two-band user to reset:
+the producer changed nothing. What failed is on the user's side:
+- the acceptance passes a set whose every fraction is 0.27 to 0.45 cycle (pair condition passed: settle 2.750 against
+  3.023, common t 0.245, small-call log-odds 0.83, cap fraction 0.448);
+- nothing releases a hold carrying 31 to 103 cm for 130 minutes.
+These are the gps-user session's (card GL5U3).
+
+**4. Other days and receivers** (`dual_scan85.txt`; holds above 20 cm for more than 5 minutes, 85 starts each, the same
+in the gps-user session's `_user/dfg/bad_holds.txt`):
+- Reference `agu3_rpbx`: 3, all at WUH2 (day 144 twice, day 145 once; at most 7.5 minutes, up to 58 cm).
+- Two-band on the three-band wire: 4, all at WUH2: the same three windows (one of them 17.5 minutes instead of 5) and
+  day 146 from 03:50 to the end.
+- The row's three-band user: 4, at most 8 minutes (WUH2 days 145 and 146, WTZZ day 147).
+- Simulator, two-band user on the three-band simulator network (`_rap_agu3_e26l5ds_s_x` against `_rap_pbul_s_x`):
+  first hold 74.0 against 74.5 min, settled 1.83 against 1.85 cm, no held epoch above 10 cm.
+
+**What follows.**
+- The user's acceptance and release (gps-user): a set with every fraction near 0.4 cycle passes, and a wrong hold is not
+  released. WUH2 is a station where the reference also holds at 25 to 58 cm for minutes.
+- The producer: the three-band network moves the L1/L2 quantities a two-band user applies by 1 to 2 cm against the
+  two-band network, which itself agrees with another two-band network to 0.1 mm. Which realization is nearer the truth
+  is not measured on the field. On the simulator the shift is a fifth of the field's and the two-band user there is
+  unchanged. A service that serves two-band users from three-band products needs that difference bounded or explained:
+  a proposal, not built.
+- The L5 posture is not called "sound" in this card until the producer question is answered.
