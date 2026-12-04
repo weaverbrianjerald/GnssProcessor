@@ -238,3 +238,73 @@ earlier at 36 and later at 8, hold share higher at 42 and lower at 8; epochs aft
 447 held link-epochs and 32.5 % of epochs under 5 cm from hour 2 with the key off, 3,760 and 90.5 % with it on;
 S05, S40 and SZZ gain held link-epochs with the same peaks. The combination rows (with the jump test; with the float
 lever the field rows of the rehost-frame work point to) are not yet ordered.
+
+## 2026-12-04 (04:10): the fix at 146_wuh2 minute 44.5, the spike at 143_wuh2 and 143_utqi
+
+Read from the default logs and traces of `_rap_spp0_146_wuh2` (key off) and `_rap_spp1_146_wuh2` (key on); the start
+is 03:00:00, one epoch every 30 s, 360 epochs, so minute 44.0 is 03:44:00 (tow 186240) and the run ends at minute
+179.5.
+
+**The deciding epoch, 03:44:00.** The BSSD pivot is G19 and, with the key on, the search reference of both groups.
+The 13 candidate single differences carry wide-lane decisions for G06, G09, G11, G17, G21 (G12 left undecided by the
+wide-lane branch rule). The search with the key on, pair by pair (pair = satellite minus G19):
+
+| pair | wide lane w, sigma | decided WL | L1 float, decided | fraction | stated sigma | log-odds |
+|---|---|---|---|---|---|---|
+| G06-G19 | -156.098, 0.040 | -156 | -212.001, -212 | -0.001 | 0.175 | 16.3 |
+| G09-G19 | -98.963, 0.059 | -99 | -180.065, -180 | -0.065 | 0.196 | 11.3 |
+| G11-G19 | -274.907, 0.045 | -275 | -190.818, -191 | +0.182 | 0.431 | 1.71 |
+| G17-G19 | -98.887, 0.044 | -99 | -120.064, -120 | -0.064 | 0.170 | 15.1 |
+| G21-G19 | -168.959, 0.050 | -169 | -30.656, -31 | +0.344 | 0.281 | 1.98 |
+
+Ratio 5.44 against the threshold 5.0, bootstrap success rate 0.99938 against 0.999; pair sigma test largest
+statistic 1.222 against 3.090; settle condition largest 2.208 against 3.090; common-fraction t 0.986 against 4.604;
+smallest pair log-odds 1.71 (G11). Every test passes; five integers are held from 03:44:30 (six satellites with the
+pivot; G12 joins at 03:45:30). The search with the key off at the same epoch uses G06 as its reference (G09, G11, G17, G21 minus G06) and
+fails the ratio, 2.92. The pair the key adds is G06-G19, the key-off reference minus the pivot; it is the most
+confident pair of the set (fraction 0.001, log-odds 16.3).
+
+**The float before the decision.** Key off and key on are the same run until 03:44:00. The float's 3D error over its
+stated 3D sd: 3.0 at minute 20 (44.5 cm against 14.7 cm), 3.5 at 22.5, 3.7 at 25, 4.0 at 30, 4.5 at 32.5, 4.8 at
+37.5, 4.6 at 40, 4.4 at 42.5 (28.7 against 6.5 cm), 4.5 at minute 43.5 (28.1 against 6.3 cm). At the decision the
+resolver logs a stated 3D sd of 6.21 cm. The error is mostly east (26 to 41 cm east, 10 to 25 cm north, the up
+component within 3 cm) and present from the start: a standing offset that the stated sd shrinks under, not a late
+event.
+
+**Which integers are wrong.** The key-off run fixes first at 04:42:30 (5 pairs against G11, ratio 22.2, success rate
+1.0; its 3D error falls to about 4 cm). Its integers are compared with the key-on held set at the same epoch, frame
+free (both re-referenced to one satellite). The wide-lane integers agree for every common satellite; the L1 integers
+do not. Against G19, key on minus key off: G06 -1, G09 +1, G11 -3 cycles (G05 -3 and G12 -4, both joined later; G17
+and G21 are not in the key-off set). The key-on held integers of G06, G09, G11 and G19 are the same at 03:44:00 and
+04:42:30 (no reset on those arcs), so the comparison reads the decision itself. Against the key-off reference of
+03:44 (G06): the pairs searched before, G09-G06 and G11-G06, are off by +2 and -2 cycles; the new pair G06-G19 by -1
+cycle. The wrong integers are therefore not confined to the newly searched pair: the float is off as a whole (the
+east offset), each pair near a wrong integer with a small fraction. The new pair adds one more such pair at high
+apparent confidence (1.00 cycle from the key-off integer at a stated sigma of 0.175 cycle, 5.7 sigma; G09-G19 4.8
+sigma; G11-G19 6.5 sigma), which lifts the ratio over the bar.
+
+**Why nothing released it for 135 minutes.** The release rule (`hold_release_cyc` 0.25) compares each remembered
+held pair with the filter's ambiguity state, and the hold pseudo-observation (variance 1e-7 m²) pins that state to
+the held value: the misfit goes into the position, not into the ambiguities, and the rule never fires (no HOLDREL
+line in the run). Each later search re-fixes the held set with ratios of 1e5 to 1e7 (one refusal by the settle or
+common-fraction condition in 135 minutes), since the held states carry the hold's variance. The held set changes only by satellites leaving: G17 at 04:32:30
+(present, a partner restart), G09 at 05:10:00, G19 at 05:39:30 and G12 at 05:46:30 (absent from the pairs); 4 integers are
+still held at the last epoch. No other rule in this run tested a held integer against the data: the log has no release or re-validation line
+for these satellites. The
+wrong-looking hold of 135 minutes is therefore minute 44.5 to the end of the run (22 cm at minute 179.5), standing
+at 30 to 40 cm, with two epochs at 93.0 and 91.9 cm at minutes 151.0 and 151.5 (an event both rows see: the key-off
+run moves 10 to 38 cm there, with four held).
+
+**The spike at 143_wuh2 05:26:00 (one line).** Present in both rows, 131.2 cm key off and 132.5 cm key on, so not
+new with the key: at 05:26:00 G06, G11 and G25 restart (ambiguity variance 1e6 in the satellite trace; the default
+log names no rule) while the held G09 L1C shows a phase innovation of -0.49 m (L2W -0.035 m) that no test catches in
+that epoch; the MW detector flags G09 one epoch later (05:26:30, |dev| 8.43 m against 4.37 m, estimate -10 cycles).
+The key-off run drops its holds at that epoch (5 left), the key-on run keeps 3; the error of the epoch is the same.
+
+**143_utqi (one line).** Key off: the search against G09 (4 pairs) fixes at 04:46:00, minute 106.5 (ratio 6.58,
+success rate 0.99988, largest fraction 0.213), and holds to the end of the run (61.3 % after minute 60). Key on: the
+pivot G04 (from 03:47:00) is the reference of 6 pairs, and the set never passes: ratio failures at 237 epochs, the
+pair sigma test refusing G06-G04 (48 epochs) and G11-G04 (28 epochs), the settle or common-fraction condition 21,
+the success rate 13. At 04:46:00 the key-on fractions are G06-G04 +0.463, G03-G04 -0.285, G26-G04 -0.297 (the
+settle or common-fraction condition refuses it at ratio 7.07). Searching against the pivot puts its float error into
+every pair and the larger set meets the pair tests later than the key-off 4-pair set: settled 3.45 against 4.41 cm.
