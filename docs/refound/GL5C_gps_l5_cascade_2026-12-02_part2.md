@@ -10,7 +10,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_pbd{0,1}_{s_6,n146_6,n147_2}`; tools and readings `D:/GnssProcessorSupport/gates/gl5/` (`pbd_*`, `guam_read_pbd*`, `hour6*`).
 - **source:** [GL5C](GL5C_gps_l5_cascade_2026-12-02.md) (sections 1 to "night 2": the cascade, the one band-5 family, the Block IIF drift as the cost of hours 3 to 6); the managing session's order of 2026-12-03 12:45.
 
-**Outcome.** The estimate selects the drifting satellites from each satellite's own data: on two field days only Block IIF satellites enter (10 of 11 on day 146, all 11 on day 147), with no block table. On the simulator no satellite enters and the arm is byte-identical to the family arm. On field day 146 the pair in hours 3 to 5 is within 1 point of two bands (+0.80, +0.55, -0.33) and the IIF monitor releases fall from 68 to 6, but hour 6 stays 1.74 points under, all of it at GUAM00GUM and SVTL00RUS, as with the diagnostic class. The E26 row of the complete L5 posture (`e26l5`, engine `gl5h`, against `agu3_rpbx`): the pair over hours 3 to 6 is at or above two bands on the simulator and four of five days, hour 6 under on every field day, 0 wrong and 0 differing integers; users level in the paired medians, hold share after 60 minutes 95 to 90 % pooled. A proposal for the uncertified band-5 re-hosts stands for decision. The WUH2 case (a two-band user on the three-band products, day 146) is a wrong user fix, not an unmarked step. The three-band network leaves the L1/L2 products a two-band user reads within millimetres of the two-band network's, against CODE and the truth (the 1 to 2 cm first reported was a sign error of the measurement, corrected). The cut certification (`network.ring_fix.cascade_cut_certify`) holds 214 of day 146's 234 cut releases again at once with no integer changed (L5 hour 6: 79.8 to 87.1 %); the three-band user's hold share is its own third band's. Not armed.
+**Outcome.** The estimate selects the drifting satellites from each satellite's own data: on two field days only Block IIF satellites enter (10 of 11 on day 146, all 11 on day 147), with no block table. On the simulator no satellite enters and the arm is byte-identical to the family arm. On field day 146 the pair in hours 3 to 5 is within 1 point of two bands (+0.80, +0.55, -0.33) and the IIF monitor releases fall from 68 to 6, but hour 6 stays 1.74 points under, all of it at GUAM00GUM and SVTL00RUS, as with the diagnostic class. The E26 row of the complete L5 posture (`e26l5`, engine `gl5h`, against `agu3_rpbx`): the pair over hours 3 to 6 is at or above two bands on the simulator and four of five days, hour 6 under on every field day, 0 wrong and 0 differing integers; users level in the paired medians, hold share after 60 minutes 95 to 90 % pooled. A proposal for the uncertified band-5 re-hosts stands for decision. The WUH2 case (a two-band user on the three-band products, day 146) is a wrong user fix, not an unmarked step. The three-band network leaves the L1/L2 products a two-band user reads within millimetres of the two-band network's, against CODE and the truth (the 1 to 2 cm first reported was a sign error of the measurement, corrected). The cut certification (`network.ring_fix.cascade_cut_certify`) holds 214 of day 146's 234 cut releases again at once with no integer changed (L5 hour 6: 79.8 to 87.1 %); the three-band user's hold share is its own third band's.. The MW zero-estimate rule at the network (`network.cycle_slip.mw_zero_slip_is_outlier`) removes no refloat: the flags it dismisses (1,079 on day 146 in 6 h) were never refloated; it changes one common-band response and no held integer. Not armed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -560,6 +560,10 @@ Three-band starts `_rap_agu3_cc1_146_<site>` and, as the gps-user session propos
 - *Frequency and cost over the five field days* (6 h, the row's networks): refloats on L2W/L5Q 15, 14, 11, 19, 8; the
   same (station, satellite) loses a held pair link in 2, 1, 1, 1, 0 of them and a held cascade link in 2, 1, 1, 1, 0. The
   L1C/L2W lane refloats 14 to 22 times a day at a similar cost; the two-band network 22 times on day 146.
+  > *Correction, 2026-12-03 (evening, 5):* these refloats are not the flags of estimate zero counted in the bullet
+  > above. The network admits a detector flag to a refloat only on a known non-zero lane integer with a clean fraction
+  > (or on the evidence rule); a flag of estimate zero never refloated. With the zero-estimate rule armed, day 146
+  > keeps all 18 L2W/L5Q refloats; the proposal's expected removal does not occur (section "evening, 5").
 - *Proposal* (not built): a lane's flag is a slip of that lane only when the deviation is a whole-cycle step: the
   statistic dev / lambda against the nearest non-zero integer at the pair's odds level (ln 1e6), with the lane's own MAD
   sigma; a flag whose estimate is zero is an event (code outlier or multipath on that arc, counted with its identity)
@@ -570,3 +574,83 @@ Three-band starts `_rap_agu3_cc1_146_<site>` and, as the gps-user session propos
 **State.** `net/cut-certify-2026-12-03` is finished (default off; ledger UNVALIDATED). The L1/L2 products a two-band
 user reads are within millimetres of the two-band network's (section "evening, 3"). What remains for the network's side
 of L5: the slip test's proposal and the edge-station matter at hour 6.
+
+## 2026-12-03 (evening, 5): the MW zero-estimate rule at the network
+
+**The item** (managing session, 19:52 and 20:40): the network's use of the zero-estimate rule of the gps-user session
+(`estimation.cycle_slip.mw_zero_slip_is_outlier`, `d0a82d7`, card GL5U3 section 5), with one owner of the decision; a
+flag whose estimate rounds to zero lane cycles becomes an event; the simulator 6 h first (0 wrong, the key off
+identical), then day 146 at 2 h and 6 h against the certified arm, then days 143 and 147 only if the L2/L5 refloats
+fall, no held link differs except links a refloat used to release, and the third band's held share is not lower in
+any hour. Added at 20:40: the L1/L2-lane flags the rule dismisses, beside the L2/L5 ones.
+
+### 1. The build
+
+- *One owner.* The station detectors take the shared detector's decision through a setter
+  (`MwSlipDetector::setZeroSlipIsOutlier`), set from the network's own key `network.cycle_slip.mw_zero_slip_is_outlier`
+  (default off, ledger UNVALIDATED, needs `network.cycle_slip.mw_detect`). The estimation key would also reach the
+  network's detectors (one configuration), but the built-in user reads it through the derived consumer configuration,
+  so an arm on it would move producer and user together; the network's detectors follow the network key alone.
+- *The event.* PASS A drains each station detector's flagged samples every epoch; the serial MW drain writes one
+  `T0_mw_detect` / `mw_zero_outlier` row per dismissed flag (station, satellite, deviation and threshold in lane cycles,
+  lane, `no_refloat`) and counts flags by lane; one run-end line when armed. The drain also bounds the detector's event
+  store, which `d0a82d7` fills on every flag and which nothing on the network emptied.
+- *The whole-cycle form* of section "evening, 4" (deviation over the lane against the nearest non-zero integer at the
+  pair's odds level) is not added: the shared decision rounds to the nearest lane integer, and every flag it dismissed
+  in these runs stood at or below 0.50 lane cycle.
+- Commit `0a4fc2f` on `net/mw-zero-net-2026-12-03` (`d0a82d7` merged with `int/2026-12-01` at `d9bd141` and
+  `net/cut-certify-2026-12-03` at `46e1208`); unity Release build, engine `gnss_processor_mwzn1.exe` (sha256[:16]
+  da6e356b26568909). Named tests 17 of 17 (suites MwZeroSlipNetworkLoader, MwZeroSlipNetwork, MwZeroSlip,
+  CascadeCutCertifyLoader, CascadeCutCertifyTest): flags of 0.04 and 0.11 lane cycle on L2W/L5Q are events only with
+  the key and slips without it; a one-cycle slip is refloated either way; the estimation key alone leaves the station
+  detector unchanged.
+
+### 2. Runs and readings
+
+Runs `D:/GnssProcessorSupport/runs_gps/_rap_mwz{0,1}_{s_6,n146_2}` and `_rap_mwz1_n146_6` (base: the certified arm
+`cc1`); tools and readings `D:/GnssProcessorSupport/gates/gl5/mwz/` (`mwz_read.py`, `scope_diff.py`, `idn_mwz.py`,
+`read_*.txt`, `scope_*.txt`, `idn_*.txt`, `arm_reading_n146_6.txt`).
+
+- *The key off* (`mwz0`) against `cc1` (engine `gl5i`): products identical on the simulator (6 h) and on day 146 (2 h,
+  a byte prefix); every trace identical apart from seven columns the merged tip adds to `closed_loop_sat_trace.csv`
+  (the shared columns equal) and the run-end row of `network_estimability.csv` (its epoch count, 240 against 720).
+- *Simulator, 6 h.* Truth audit with the key on and off: 221,925 held link-epochs right, 0 wrong, 0 wrong decisions.
+  The rule dismisses 67 flags, all on L2W/L5Q (0.11 to 0.50 lane cycle, elevation 15 to 64 degrees, median 20); the
+  fixture has no slips, so every one is a false flag. None had been refloated by the control (it refloats no L2W/L5Q
+  flag on this bed); products byte-identical to the key off, event rows only.
+- *Day 146, 6 h, against `cc1`.* 1,079 flags dismissed, 126 left as slips:
+
+| lane | dismissed | lane cycles min / median / max | elevation min / median / max (deg) | stations (most) |
+| --- | --- | --- | --- | --- |
+| L2W/L5Q | 594 | 0.017 / 0.070 / 0.456 | 15 / 58 / 89 | 47 (WROC00POL 51, POVE00BRA 39, LMMF00MTQ 38) |
+| L1C/L2W | 252 | 0.093 / 0.115 / 0.494 | 16 / 34 / 85 | 6 (WROC00POL 208, REYK00ISL 26, WTZR00DEU 14) |
+| L1C/L5Q | 233 | 0.107 / 0.131 / 0.475 | 16 / 34 / 85 | 3 (WROC00POL 190, WTZR00DEU 26, REYK00ISL 17) |
+
+  The refloats are the same events in both runs: L1C/L2W 19, L1C/L5Q 6, L2W/L5Q 18. No control refloat is missing from
+  the arm and none is added. The day's L2/L5 refloats are flags with a known non-zero lane integer (one checked:
+  ULAB00MNG G06 at 173970, where the L1C/L2W lane steps 8.6 m in the same epoch), which the rule does not touch.
+- *What the rule changes.* A dismissed flag leaves no detector result, so in the common-band scope its pair is silent
+  and exonerates its two bands. Of 426 verdicts formed in both runs, one changes: REYK00ISL G10 at 173790 (an
+  L2W/L5Q flag of 0.135 lane cycle), where a coincident GF jump on L1C/L2W (step +0.236 m, 44.9 degrees) frees L1C
+  alone with L2W and L5Q exonerated; the control freed all three bands, re-hosted the satellite's L5Q edge and released
+  the chain there. The GF step lies between one L1 cycle (0.190 m) and one L2 cycle (0.244 m) and the L2/L5 lane moved
+  0.135 cycle, which reads as an L1 slip; there is no truth on this bed. The control forms 271 further verdicts that
+  the arm does not (213 at a flag the arm dismisses in the same epoch, 58 after the divergence below), and the arm 2
+  the control does not; no slip response differs or is missing at any of them except the one above. The products of the 2 h pair are a byte prefix
+  up to that epoch; every later difference follows from it. The rule changes nothing on the L1/L2 lane itself (no L1/L2
+  refloat moves); its 252 dismissed L1C/L2W flags touch no link.
+- *Downstream, hours 1 to 6* (`arm_reading.py --hour-origin ringfix`): pair held share +0.00, +0.09, +0.23, +0.00,
+  +0.01, -0.01 points; third band -0.01, +0.41, +0.07, +0.00, +0.00, +0.02; held integers differing free of frames 0
+  in every hour (pair and third band); releases within one of the control in every class (cascade cut releases in
+  hour 2 52 against 47); built-in user 3D median -0.4, -0.3, -1.5, -0.5, -0.2, -0.1 mm.
+
+### 3. Against the decision rule
+
+- *L2/L5 refloats fall:* no (18 against 18, the same events). The flags of estimate zero were never refloated; the
+  frequency and cost of section "evening, 4" belong to whole-cycle detections.
+- *No held link differs except links a refloat used to release:* yes (0 differing free of frames).
+- *Third band's held share not lower in any hour:* within 0.01 point (hour 1, -0.01; hours 2 to 6 at or above).
+
+The first condition fails, so days 143 and 147 were not run. At the network the rule is an accounting of false flags
+(1,079 a day-146 6 h, two thirds of them on the L2/L5 lane) and one exoneration channel of the common-band scope; it
+is not a remedy for the L2/L5 refloats. Nothing armed.
