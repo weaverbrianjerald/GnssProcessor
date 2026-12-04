@@ -344,6 +344,106 @@ int AmbiguityResolver::refloatSatellites(StateManager& state_manager,
 // DD pair construction
 // ===========================================================================
 
+HeldPairRekey rekeyHeldPairsToReference(std::map<std::string, AmbiguityResolution::HeldPairFix>& held,
+                                        char constellation, const std::string& sig_hi,
+                                        const std::string& r_old, const std::string& r_new) {
+    HeldPairRekey out;
+    if (r_old == r_new) return out;
+    using Fix = AmbiguityResolution::HeldPairFix;
+    const auto inGroup = [&](const Fix& h) {
+        return h.sat_ref == r_old && h.sig_hi == sig_hi && !h.sat_i.empty() && h.sat_i[0] == constellation;
+    };
+    // The bridges (r_new - r_old), one per lower signal.
+    std::map<std::string, Fix> bridge;
+    for (const auto& [k, h] : held) {
+        (void)k;
+        if (inGroup(h) && h.sat_i == r_new) bridge[h.sig_lo] = h;
+    }
+    std::vector<Fix> added;
+    for (auto it = held.begin(); it != held.end();) {
+        const Fix& h = it->second;
+        if (!inGroup(h)) { ++it; continue; }
+        const auto b = bridge.find(h.sig_lo);
+        if (h.sat_i == r_new) {                      // the bridge: becomes (r_old - r_new)
+            Fix r = h;
+            r.sat_i = r_old;  r.sat_ref = r_new;
+            r.n1 = -h.n1;     r.wl = -h.wl;
+            for (auto& e : r.extras) { e.ewl = -e.ewl; e.n = -e.n; }
+            added.push_back(std::move(r));
+            ++out.rekeyed;
+        } else if (b != bridge.end()) {              // (i - r_old) - (r_new - r_old)
+            Fix r = h;
+            r.sat_ref = r_new;
+            r.n1 = h.n1 - b->second.n1;
+            r.wl = h.wl - b->second.wl;
+            r.extras.clear();
+            for (const auto& e : h.extras) {
+                for (const auto& eb : b->second.extras) {
+                    if (eb.signal != e.signal) continue;
+                    AmbiguityResolution::HeldExtraFix x = e;
+                    x.ewl = e.ewl - eb.ewl;
+                    x.n   = e.n - eb.n;
+                    r.extras.push_back(x);
+                    break;
+                }
+            }
+            added.push_back(std::move(r));
+            ++out.rekeyed;
+        } else {
+            ++out.dropped;
+        }
+        it = held.erase(it);
+    }
+    for (auto& r : added) held[r.sat_i + "|" + r.sat_ref + "|" + r.sig_hi + "|" + r.sig_lo] = std::move(r);
+    return out;
+}
+
+std::vector<std::string> redirectPivotRelease(const std::vector<std::string>& chosen,
+                                              const std::vector<std::pair<std::string, std::string>>& contradicted,
+                                              const std::set<std::string>& frozen) {
+    std::set<std::string> out;
+    for (const auto& sat : chosen) {
+        if (!frozen.count(sat)) { out.insert(sat); continue; }
+        for (const auto& [i, r] : contradicted) {
+            if (r == sat && !frozen.count(i)) out.insert(i);
+        }
+    }
+    return { out.begin(), out.end() };
+}
+
+void AmbiguityResolver::noteSearchReferences_(const std::vector<DdPair>& pairs, double tow) {
+    std::map<std::string, std::string> ref_now;   // "G|L1C" -> reference
+    for (const DdPair& p : pairs) {
+        if (p.sat_ref.empty()) continue;
+        ref_now[p.sat_ref.substr(0, 1) + "|" + p.signal] = p.sat_ref;
+    }
+    auto log = log_manager_.getLogger("ambiguity_resolver");
+    for (const auto& [group, ref] : ref_now) {
+        ++(frozen_pivots_.count(ref) ? search_pivot_counters_.pivot_reference : search_pivot_counters_.other_reference);
+        auto it = search_ref_of_group_.find(group);
+        if (it != search_ref_of_group_.end() && it->second != ref) {
+            const std::string old_ref = it->second;
+            const HeldPairRekey rk = rekeyHeldPairsToReference(held_pairs_, group[0], group.substr(2), old_ref, ref);
+            ++search_pivot_counters_.reference_changes;
+            search_pivot_counters_.rekeyed += rk.rekeyed;
+            search_pivot_counters_.dropped += rk.dropped;
+            log->info("SPPREF tow={:.1f} group={} reference {} -> {} (new is pivot: {}); held pairs re-keyed {}, "
+                      "dropped {}", tow, group, old_ref, ref, frozen_pivots_.count(ref) ? "yes" : "no",
+                      rk.rekeyed, rk.dropped);
+        }
+        search_ref_of_group_[group] = ref;
+    }
+}
+
+std::string AmbiguityResolver::searchPivotRunEndLine() const {
+    const SearchPivotCounters& c = search_pivot_counters_;
+    return fmt::format("Search includes the pivot (end of run): group-epochs with the pivot as the search reference {}, "
+                       "with another reference {}; reference changes {}; held pairs re-keyed {}, dropped {}; release "
+                       "choices of a frozen pivot redirected {} (search_includes_pivot)",
+                       c.pivot_reference, c.other_reference, c.reference_changes, c.rekeyed, c.dropped,
+                       c.pivot_releases_redirected);
+}
+
 int AmbiguityResolver::forgetHeldPairs(const std::set<std::string>& satellites) {
     int n = 0;
     for (auto it = held_pairs_.begin(); it != held_pairs_.end();) {
@@ -375,6 +475,7 @@ std::vector<AmbiguityResolver::DdPair> AmbiguityResolver::buildDdPairs(
         std::string constellation; // first char of satellite
         int state_idx;
         double elevation;
+        bool is_pivot{ false };   // search_includes_pivot: the group's frozen BSSD pivot, its search reference
     };
     std::vector<AmbInfo> ambs;
 
@@ -385,6 +486,10 @@ std::vector<AmbiguityResolver::DdPair> AmbiguityResolver::buildDdPairs(
     // per epoch.
     const Eigen::VectorXd sv = state_manager.getStateVector();
     const Eigen::MatrixXd P  = state_manager.getCovariance();
+    // search_includes_pivot: the frozen BSSD pivots stay candidates (as their group's reference).
+    static const std::set<std::string> kNoPivots;
+    const std::set<std::string>& frozen_sats =
+        config_.search_includes_pivot ? state_manager.getFrozenPivotSatellites() : kNoPivots;
 
     for (const auto& [key, idx] : amb_map) {
         // Skip any non-PPP keys that may share the ambiguity map (e.g.
@@ -417,8 +522,13 @@ std::vector<AmbiguityResolver::DdPair> AmbiguityResolver::buildDdPairs(
         // documents intent and survives future changes that might leave
         // one or the other non-zero.
         if (info.state_idx >= sv.size()) continue;
-        if (sv(info.state_idx) == 0.0) continue;          // uninitialized seed
-        if (P(info.state_idx, info.state_idx) == 0.0) continue;  // frozen pivot
+        // search_includes_pivot: a frozen BSSD pivot (value 0 and variance 0 by construction) is kept, as its group's
+        // search reference; it passes the same mask and filters as every candidate below.
+        info.is_pivot = P(info.state_idx, info.state_idx) == 0.0 && frozen_sats.count(info.satellite) > 0;
+        if (!info.is_pivot) {
+            if (sv(info.state_idx) == 0.0) continue;          // uninitialized seed
+            if (P(info.state_idx, info.state_idx) == 0.0) continue;  // frozen pivot
+        }
 
         auto it = sat_elev.find(info.satellite);
         info.elevation = (it != sat_elev.end()) ? it->second : 0.0;
@@ -458,12 +568,16 @@ std::vector<AmbiguityResolver::DdPair> AmbiguityResolver::buildDdPairs(
     for (const auto& [gk, indices] : groups) {
         if (indices.size() < 2) continue;
 
-        // Find pivot (highest elevation)
+        // Find pivot (highest elevation); with search_includes_pivot the group's frozen BSSD pivot when it is a
+        // candidate, so the pairs are the single-difference states themselves.
         size_t ref_idx = indices[0];
         for (size_t idx : indices) {
             if (ambs[idx].elevation > ambs[ref_idx].elevation) {
                 ref_idx = idx;
             }
+        }
+        for (size_t idx : indices) {
+            if (ambs[idx].is_pivot) ref_idx = idx;
         }
 
         // Create DD pairs: each non-pivot vs pivot
@@ -587,6 +701,10 @@ AmbiguityResolution AmbiguityResolver::resolveCore_(
     // Build DD pairs
     auto pairs = buildDdPairs(state_manager, observations);
     result.num_candidates = static_cast<int>(pairs.size());
+    if (config_.search_includes_pivot) {   // the reference kinds, and the held-pair memory at a reference change
+        frozen_pivots_ = state_manager.getFrozenPivotSatellites();
+        noteSearchReferences_(pairs, observations.empty() ? 0.0 : observations.front().time.tow);
+    }
 
     // --- Closed-loop frame diagnostic.  Runs only when the ambiguity_resolver
     // logger is at debug level, like the debug dumps below, so output is
@@ -2377,7 +2495,15 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
             if (primary_bad || extra_bad) contradicted.emplace_back(p1.sat_i, p1.sat_ref);
         }
         if (!contradicted.empty()) {
-            const auto sats = chooseReleaseSatellites_(held_seen, contradicted);
+            auto sats = chooseReleaseSatellites_(held_seen, contradicted);
+            if (config_.search_includes_pivot) {   // a frozen pivot is never refloated: its pairs' satellites are
+                const bool had_pivot = std::any_of(sats.begin(), sats.end(),
+                                                   [this](const std::string& v) { return frozen_pivots_.count(v) > 0; });
+                if (had_pivot) {
+                    ++search_pivot_counters_.pivot_releases_redirected;
+                    sats = redirectPivotRelease(sats, contradicted, frozen_pivots_);
+                }
+            }
             for (const auto& sat : sats) {
                 released.insert(sat);
                 result.release_satellites.push_back(sat);
@@ -3724,10 +3850,10 @@ AmbiguityResolution AmbiguityResolver::resolveWlOnly(
 //     applies EWL information that the per-band path's ref-relative
 //     enumeration drops without notice.
 //
-// Coincidence: when an AR-internal pivot equals the BSSD pivot, that
-// pivot's NL/WL columns are zero-covariance / zero-valued and their
-// contribution drops out of the DD; the row reduces to the sat_i side
-// only.  The Kalman update handles this naturally.
+// The frozen BSSD pivot is left out of the search (buildDdPairs), so the
+// AR-internal reference is another satellite, except under
+// search_includes_pivot, where the pivot is the reference: its zero columns
+// drop out of the DD and the row reduces to the sat_i side.
 // ===========================================================================
 
 AmbiguityResolution AmbiguityResolver::applyMwWlConstraintsNlWl_(

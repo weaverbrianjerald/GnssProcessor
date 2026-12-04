@@ -10286,6 +10286,23 @@ namespace GnssProcessor {
         bool getArNlPairSmallCallOdds() const { return ar_nl_pair_small_call_odds_; }
 
         /**
+         * @brief The search includes the pivot's own pair
+         *        (@c estimation.ambiguity_resolution.search_includes_pivot).
+         *
+         * The between-satellite differenced user's BSSD pivot has an ambiguity of exactly 0 with zero variance, and the
+         * integer search otherwise differences the remaining single differences against the highest remaining
+         * satellite, which leaves the double difference "search reference minus pivot" float.  With this key a group's
+         * frozen pivot that passes the AR elevation mask, the unresolvable flag and the active-system filter becomes the
+         * group's search reference: the pairs are the single-difference states themselves, one more integer per group,
+         * under the same tests.  At a change of the search reference the held-pair memory is re-keyed from two earned
+         * integers or dropped (counted), and a frozen pivot is never refloated by the release rule.  Off (default):
+         * byte-identical.
+         *
+         * @return true when the search includes the pivot's own pair.
+         */
+        bool getArSearchIncludesPivot() const { return ar_search_includes_pivot_; }
+
+        /**
          * @brief The per-pair odds gate (@c estimation.ambiguity_resolution.nl_pair_odds_gate).
          *
          * Read only with @ref getArNlPairSigmaTest.  A fix the other tests admit is refused when a pair's odds of its
@@ -11437,6 +11454,7 @@ namespace GnssProcessor {
         bool   ar_nl_pair_common_test_{ false };   ///< With the pair test: refuse a call whose new arcs share a common fraction.
         bool   ar_nl_pair_odds_gate_{ false };  ///< With the pair test: each pair of an admitted fix needs odds of 1 / (1 - min_success_rate).
         bool   ar_nl_pair_small_call_odds_{ false };  ///< With the pair test: a call of one or two new arcs needs each arc's odds at ln 1e6.
+        bool   ar_search_includes_pivot_{ false };   ///< The frozen BSSD pivot is the group's search reference: one more searched pair per group.
         bool   ar_wl_admit_sigma_test_{ false };   ///< Wide-lane code admission as |d| over its scaled sigma; false = the fixed rule.
         double ar_gate_alpha_{ 0.01 };             ///< False-refusal rate of the sigma forms (per call / per row), in (0, 1).
         bool   ar_log_search_spectrum_{ false };   ///< Log only: the SEARCHSPECTRUM line per narrow-lane search.
