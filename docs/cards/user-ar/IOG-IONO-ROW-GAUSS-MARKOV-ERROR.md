@@ -20,9 +20,15 @@
   - at the user, the error state is better calibrated before the first hold but less accurate (median 3.27 against
     1.35 cm, between satellites), and time to 10 cm is worse on all five days (by 2.5 to 21.5 min), with no held
     integer different.
-  Not armed. Proposed: a correlation time primed from the network file's preceding hour, and states re-expressed
-  rather than restarted at a change of the plane reference.
-- **dates:** 2026-12-02 (pre-registration; step 1); 2026-12-03 (steps 2 and 4).
+  Not armed. Section 6 (third engine, cdc462dc4c08bad0) builds both repairs:
+  - the correlation time is primed from the network file's preceding hour, and the frame is kept across a change of
+    the plane reference, which is now held while it qualifies;
+  - the engine equals the offline reader on arms a (error state) and b (with the pivot anchor), and no held integer
+    differs;
+  - arm a: 34.0 min to 10 cm (22.0 without the key) and settled 1.87 cm;
+  - arm b: 61.0 min, not calibrated against the pivot, with a screen that still refuses too much.
+  The bar is not met; nothing further is built until the shared engine with the screen's remedy.
+- **dates:** 2026-12-02 (pre-registration; step 1); 2026-12-03 (steps 2 and 4; the repairs, section 6).
 - **knobs / posture:** `network.closed_loop.iono_file_error_state` (default false, ledger row UNVALIDATED).
 - **code:** branch `user/iono-row-gm-2026-12-03` (from `int/2026-12-01` at 85488fe; step 1 first built on
   `user/iono-sigma-2026-12-02`): `realtime/NetworkIonoRowError` (`IonoCorrelationTime`,
@@ -30,7 +36,8 @@
   `StateManagerIonoRowError.cpp`. Readers in
   `D:\GnssProcessorSupport\gates\iono_sigma\` (`ios_forms.py`, `unit_case_gm.py`).
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_iowg_<doy>_wtzz` (days 143 to 147, the error state on) against
-  `_rap_iowe_<doy>_wtzz`.
+  `_rap_iowe_<doy>_wtzz`; after the repairs `_rap_iogr_<doy>_wtzz` (arm a) and `_rap_iogp_<doy>_wtzz` (arm b, with
+  the pivot anchor); keys-off pair `_rap_iogo_143_wtzz` / `_rap_iogd_143_wtzz`.
 - **source:** card [IOS](IOS-NETWORK-IONOSPHERE-SAME-EPOCH-SIGMA.md) sections 8 and 9; the managing session's
   orders of 2026-12-02 19:05 and 21:05.
 
@@ -41,7 +48,8 @@ Gauss-Markov error with its correlation time from the run, the same rows were ca
 engine. It is built (default off) and equals the offline reader on the WTZZ00DEU arms. There it is better calibrated
 before the first hold but less accurate, and time to 10 cm is worse on all five days. Two information losses of the
 build (no correlation time for the run's first 15 to 27 minutes, every pass restarted at a change of the plane
-reference) are proposed for repair before a second round.
+reference) were repaired (section 6). The losses are gone, but time to 10 cm did not recover (34.0 against 22.0
+min); with the pivot anchor, still preliminary, it is 61.0 min. The bar for the ionosphere step is not met.
 
 > Results are appended TO THIS FILE, below the text.
 
@@ -256,3 +264,109 @@ and both are fixable without a number from another day:
 Then the same five arms again. Bar: time to 10 cm and held integers against `_rap_iowe`, and the grade of section 5.3.
 Separately, the common level against the pivot (5.3, first item) is card GL5U2's `iono_file_pivot_anchor`; the error
 state and the anchor have not been run together.
+
+## 6. The two repairs and the third engine's arms (2026-12-03, afternoon)
+
+The managing session's order of 14:57 approved both repairs of section 5.4 and set the bar. Arm b (the error state
+with the pivot anchor) is the posture put to the author if it is calibrated against the pivot and centred, and reaches
+10 cm in at most the over-confident form's 22 min. Otherwise the table is reported and nothing further is built. The
+work stops on one differing integer.
+
+### 6.1 What was built
+
+The work is on branch `user/iono-row-gm-r2-2026-12-03`: commits d48917c (section 5) and eabb1a2 (the repairs) on
+gps-user's ea89a3b (its weighted screen). Both repairs act under the key only.
+- **Repair 1, a correlation time from the start.** At the first epoch the estimate is primed from the network file's own
+  residuals over [start - 1 h, start): every satellite with a link at a listed receiver, with its elevation the mean
+  over them, goes through the plane form with pools of its own (`NetworkIonoConstraint::primeRowError`,
+  `NetworkIonoFile::epochsBetween`). A file holding less than the window primes what it holds; the epochs are counted.
+- **Repair 2, a change of the plane reference.**
+  - The states are kept in a frame: the frame satellite's error is zero by construction. A row is a difference of two
+    corrections of one frame, so the reference cancels, and over equal site sets c'_s = c_s - c_r'.
+  - At a change to r' that has an open pass, each satellite whose site set equals its own last one and r''s carries
+    its pass; any other restarts, counted. A new reference without an error state restarts every pass with it as the
+    frame, counted.
+  - The new reference keeps its state, with its running sigma frozen while it is the reference.
+  - The plane reference is held while it is offered and usable at six sites or more.
+- **Unit cases (suite `IonoRowErrorRepairs`):**
+  - the primed estimate equals the offline reader (`unit_case_prime.py`), and a ten-epoch file gives none;
+  - the held reference;
+  - across a change with equal site sets, the filter's estimate and covariance equal a filter that never changed
+    reference, to 1e-12;
+  - the site restart and the new frame, each counted.
+- **Builds and identity:**
+  - Debug named tests: 62 of 62 in 12 suites.
+  - One Release engine, built the default way: `gnss_processor_iog2.exe`, sha256[:16] cdc462dc4c08bad0.
+  - Keys off, it is byte-identical to gps-user's second engine `gnss_processor_gl5u1203d.exe` on `_rap_iogo_143_wtzz`
+    against `_rap_iogd_143_wtzz`, on four traces (closed loop, closed-loop satellites, iono file, replay hourly).
+
+### 6.2 The arms
+
+The arms are `_rap_iogr_<doy>_wtzz` (arm a, the error state) and `_rap_iogp_<doy>_wtzz` (arm b, with
+`iono_file_pivot_anchor`). Both are copies of `_rap_iowe_<doy>_wtzz` with `files.enable_product_parse_cache`, days 143
+to 147, all exit 0. Readers: `ios_iog2_check.py` (`iog2_check_iogr.txt`, `iog2_check_iogp_em.txt`) and
+`ios_iog2_grade.py` (`iog2_grade.txt`). Held integers come from gps-user's `runs_gps/_user/dfg/g2_integrity.py`.
+
+- **Held integers:** none differs from the control on any day in either arm (differ 0 on 803 to 2,671 link-epochs
+  held in both).
+- **The engine equals the offline reader on both arms.**
+  - Priming: 120 network-file epochs a day, equal in both.
+  - The correlation time: equal at all 360 epochs, within 5e-4 s.
+  - The steps: k, start and apply never differ; phi agrees within 5e-10. For arm b the satellites of the rows come
+    from the engine's steps, since the screen's refusals are not in the trace.
+  - Reference changes and new frames: equal counts.
+- **Repair 1 works.** The correlation time exists from the first epoch on every day (14.9 to 49.0 min there), and no row
+  is withheld (67 to 127 a run before).
+- **Repair 2's held reference removes most changes:** one or two a run, against 4 to 21. Every change on the data was
+  a new-frame restart (the new reference had no error state); the carry path never fired, and no restart came from
+  differing site sets.
+
+| | First hold, min (median) | Time to 10 cm, min, days 143 to 147 | Median | Settled, cm |
+|---|---|---|---|---|
+| Control `agu3_rpbx` | 89.0 | 46.0, 25.5, 70.0, 36.5, 59.5 | 46.0 | 2.61 |
+| Without the key `iowe` | 71.0 | 19.0, 22.0, 70.0, 17.5, 30.5 | 22.0 | 2.00 |
+| Arm a | 82.0 | 25.5, 24.5, 77.5, 34.5, 34.0 | 34.0 | 1.87 |
+| Arm b (preliminary) | 103.0 | 14.5, 17.5, 78.0, 63.5, 61.0 | 61.0 | 2.27 |
+
+The definitions are those of the gps-user worker and the managing session, reproduced on `iowe` and `iowg` ten of ten:
+- time to 10 cm: the first epoch from which the 3D error stays under 10 cm for 10 minutes;
+- settled: the median over the days of each day's median 3D error from minute 60.
+
+The section 5.3 table, one value per error-state pass, paired with `iowe` at the same epoch and satellite:
+
+| | Arm a | Without the key (a's points) | Arm b | Without the key (b's points) |
+|---|---|---|---|---|
+| Against the pivot, 10 / 20 / 30 min, RMS z | 5.39 / 5.83 / 6.50 | 4.26 / 4.18 / 4.73 | 3.85 / 4.32 / 4.77 | 4.99 / 4.59 / 5.79 |
+| Common level against the pivot, cm by day | 9.7, 10.7, 7.9, 15.6, 14.3 | 1.3, 1.3, 2.8, 17.0, 16.7 | 3.2, 9.3, 7.7, 1.4, 8.3 | (same) |
+| Centred, 10 / 20 / 30 min, RMS z | 1.52 / 1.43 / 1.54 | 2.23 / 1.00 / 1.11 | 1.39 / 1.58 / 1.76 | 1.23 / 1.04 / 1.21 |
+| Centred, before the first hold: RMS z, median abs. u | 2.08, 4.49 cm | 2.05, 1.10 cm | 2.16, 3.10 cm | 1.50, 0.95 cm |
+| Centred, after the first hold: RMS z, median abs. u | 0.83, 0.21 cm | 0.89, 0.21 cm | 0.71, 0.15 cm | 0.82, 0.15 cm |
+
+The anchor's refusals in arm b, by class (run-end lines, 360 epochs a day):
+
+| Day | Anchored epochs | Pivot refused | Too few values | Other satellites refused (satellite-epochs / refusals) |
+|---|---|---|---|---|
+| 143 | 295 | 8 | 45 | 313 / 16 |
+| 144 | 197 | 68 | 83 | 314 / 2 |
+| 145 | 180 | 30 | 137 | 246 / 14 |
+| 146 | 284 | 30 | 39 | 396 / 18 |
+| 147 | 254 | 84 | 10 | 219 / 10 |
+
+### 6.3 Reading
+
+- **The rule is not met.** Arm b is not calibrated against the pivot (RMS z 3.9 to 4.8) and reaches 10 cm in a median
+  of 61.0 min, against the bar of 22. As ordered, nothing further is built. Arm b is preliminary: the anchor's screen
+  refuses the pivot on 8 to 84 epochs a day, finds too few values on 10 to 137, and refuses other satellites on 219 to
+  396 satellite-epochs. The shared next engine carries the screen's remedy, and arms a and b are rerun there.
+- **Arm a, the noise form on its own.**
+  - It holds the integers and settles at 1.87 cm, against 2.00 without the key.
+  - Time to 10 cm (median 34.0 min) did not recover with the repairs (33.0 in section 5). The losses of section 5.4 are
+    gone (no row withheld, one or two reference events a run), so they were not the cause of the lost time.
+  - Before the first hold the user's between-satellite error is larger with the key (median 4.49 against 1.10 cm). The
+    rows' honest weight leaves the user's states to code early on.
+  - After the first hold the two arms are alike, and both are calibrated (RMS z 0.83 and 0.89).
+- **One modelling observation, measured offline (not built).** At one epoch, the level errors of different satellites'
+  corrections correlate at 0.31 (days 143 to 147, 71,110 pairs, `forms_rows.pkl`). Each correction is against the plane
+  reference and shares its error. Per-satellite independent states overstate the variance of a between-satellite row:
+  the epoch's common part takes the errors' RMS from 5.10 to 3.84 cm. That is one reason the honest form weighs the
+  rows lighter than their between-satellite accuracy warrants.
