@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 617 public const getters without arguments; 1477 dump statements.
+// 618 public const getters without arguments; 1479 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -112,6 +112,7 @@ add("getInnovationScreenMaxFraction", cfg.getInnovationScreenMaxFraction());
 add("getInnovationScreenRefloatEp", cfg.getInnovationScreenRefloatEp());
 add("getInnovationScreenPhaseFloorM", cfg.getInnovationScreenPhaseFloorM());
 add("getInnovationScreenCodeFloorM", cfg.getInnovationScreenCodeFloorM());
+add("getGrossRowTest", cfg.getGrossRowTest());
 add("getSsrCodeBiasGapResponse", cfg.getSsrCodeBiasGapResponse());
 add("getSsrCodeBiasGapRevalidateEp", cfg.getSsrCodeBiasGapRevalidateEp());
 add("getSsrCodeBiasGapWindowEp", cfg.getSsrCodeBiasGapWindowEp());
@@ -989,6 +990,7 @@ add("getNetworkConfig.closed_loop.innovation_screen_max_fraction", cfg.getNetwor
 add("getNetworkConfig.closed_loop.innovation_screen_refloat_ep", cfg.getNetworkConfig().closed_loop.innovation_screen_refloat_ep);
 add("getNetworkConfig.closed_loop.innovation_screen_phase_floor_m", cfg.getNetworkConfig().closed_loop.innovation_screen_phase_floor_m);
 add("getNetworkConfig.closed_loop.innovation_screen_code_floor_m", cfg.getNetworkConfig().closed_loop.innovation_screen_code_floor_m);
+add("getNetworkConfig.closed_loop.gross_row_test", cfg.getNetworkConfig().closed_loop.gross_row_test);
 add("getNetworkConfig.closed_loop.code_bias_gap_response", cfg.getNetworkConfig().closed_loop.code_bias_gap_response);
 add("getNetworkConfig.closed_loop.code_bias_gap_revalidate_ep", cfg.getNetworkConfig().closed_loop.code_bias_gap_revalidate_ep);
 add("getNetworkConfig.closed_loop.code_bias_gap_window_ep", cfg.getNetworkConfig().closed_loop.code_bias_gap_window_ep);

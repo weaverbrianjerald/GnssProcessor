@@ -13984,6 +13984,10 @@ namespace GnssProcessor {
             clc.innovation_screen_refloat_ep   = cl.value("innovation_screen_refloat_ep", 3);
             clc.innovation_screen_phase_floor_m = cl.value("innovation_screen_phase_floor_m", 0.3);
             clc.innovation_screen_code_floor_m  = cl.value("innovation_screen_code_floor_m", 1.0);
+            // The consumer's pre-update gross-error test (derived into the consumer engine as
+            // processing.gross_row_test).  Same contract: default "off", byte-identical, never
+            // in the producer's solve or its resume fingerprint.
+            clc.gross_row_test                  = cl.value("gross_row_test", std::string("off"));
             // The consumer's response to a code signal without its stream code bias (derived
             // into the consumer engine as processing.ssr_code_bias_gap_response).  Same
             // contract: default "off", byte-identical, never in the producer's solve.
@@ -14426,6 +14430,11 @@ namespace GnssProcessor {
             c.innovation_screen_code_floor_m_ =
                 (cl.innovation_screen_code_floor_m >= 0.0) ? cl.innovation_screen_code_floor_m : 1.0;
         }
+        // The same derivation for the pre-update gross-error test.  Never cleared here: an
+        // explicit processing.gross_row_test on the base config is kept.  An unknown value
+        // reads as off, as the base config's parse does.
+        if (cl.gross_row_test == "measure" || cl.gross_row_test == "act")
+            c.gross_row_test_ = cl.gross_row_test;
         // The same derivation for the code-bias gap response.  Never cleared here: an
         // explicit processing.ssr_code_bias_gap_response on the base config is kept.  An
         // unknown value reads as off, as the base config's parse does; the two lengths are

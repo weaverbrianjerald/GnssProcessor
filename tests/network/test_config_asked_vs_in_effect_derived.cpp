@@ -561,6 +561,7 @@ TEST(ConfigAskedVsInEffectDerived, MembersChangedOnTheReferenceConfiguration) {
         { "getInnovationScreenRefloatEp",   [](const GnssConfig& c) { return asText(c.getInnovationScreenRefloatEp()); } },
         { "getInnovationScreenPhaseFloorM", [](const GnssConfig& c) { return asText(c.getInnovationScreenPhaseFloorM()); } },
         { "getInnovationScreenCodeFloorM",  [](const GnssConfig& c) { return asText(c.getInnovationScreenCodeFloorM()); } },
+        { "getGrossRowTest",            [](const GnssConfig& c) { return asText(c.getGrossRowTest()); } },
         { "canonicalSignalRule",        [](const GnssConfig& c) { return asText(c.canonicalSignalRule()); } },
         { "canonicalSignalPriorityStations", [](const GnssConfig& c) { return asText(c.canonicalSignalPriorityStations()); } },
         { "canonicalSignalCodeFollowsPhase", [](const GnssConfig& c) { return asText(c.canonicalSignalCodeFollowsPhase()); } },

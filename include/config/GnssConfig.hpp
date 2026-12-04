@@ -1081,6 +1081,31 @@ namespace GnssProcessor {
         ///         negative configured value is replaced by 1.0 at load.
         double getInnovationScreenCodeFloorM() const { return innovation_screen_code_floor_m_; }
 
+        /// @brief The consumer's gross-error test of each satellite's code before the seed,
+        ///        the slip detectors and the measurement update
+        ///        (@c processing.gross_row_test, default @c "off" = nothing is measured and
+        ///        nothing is written, byte-identical).
+        ///
+        /// Every later test of the consumer reads a state that has already absorbed a gross
+        /// row (the post-fit peel, the slip detectors, the seed of a returning satellite's
+        /// ambiguity).  This test reads the raw code prefits of the epoch: per satellite, the
+        /// range estimate of its code bands with a free ionosphere, about the median of its
+        /// constellation, against the larger of its stated sigma (code noise plus the predicted
+        /// position along the line of sight) and the epoch's robust spread; with three or more
+        /// bands also the band-fit residual, centred within its band set.  The level is fixed at
+        /// alpha 1e-6 per satellite-epoch; a constellation with more than a quarter of its
+        /// satellites over the bar abstains.  @c "measure" computes, traces
+        /// (@c logs/gross_row_test.csv) and counts, and acts on nothing.  @c "act" also acts on
+        /// the declared satellites: one without an ambiguity state leaves the epoch whole (it is
+        /// seeded at its first clean epoch); one with carried ambiguities loses its code rows
+        /// before the seed, the slip detectors and the update.  The L1 phase half is computed and
+        /// traced in both modes and never acts.  The closed-loop harness derives it from
+        /// @c network.closed_loop.gross_row_test.
+        /// See @c RealTimeEngine::testGrossRows_ and @c gross_row::evaluateGrossRows.
+        ///
+        /// @return "off" (default), "measure" or "act".
+        const std::string& getGrossRowTest() const { return gross_row_test_; }
+
         /**
          * @brief The consumer's response to a code signal whose satellite code bias is missing
          *        from the stream (@c processing.ssr_code_bias_gap_response, derived from
@@ -10951,6 +10976,7 @@ namespace GnssProcessor {
         int    innovation_screen_refloat_ep_{ 3 };        ///< Consecutive flagged epochs after which a phase row's ambiguity is re-floated.  processing.innovation_screen_refloat_ep.
         double innovation_screen_phase_floor_m_{ 0.3 };   ///< Model-error floor added to the carrier-phase rows' noise in the screen's S (m); 0 = formal noise only.  processing.innovation_screen_phase_floor_m.
         double innovation_screen_code_floor_m_{ 1.0 };    ///< The same floor for the code rows (m).  processing.innovation_screen_code_floor_m.
+        std::string gross_row_test_{ "off" };             ///< The pre-update gross-error test of each satellite's code: "off" (nothing measured, nothing written, byte-identical), "measure" (traced and counted) or "act".  processing.gross_row_test / network.closed_loop.gross_row_test.
         std::string ssr_code_bias_gap_response_{ "off" }; ///< Consumer response to a code signal without its stream code bias: off | revalidate | full.  processing.ssr_code_bias_gap_response / network.closed_loop.code_bias_gap_response.
         int    ssr_code_bias_gap_revalidate_ep_{ 20 };    ///< Clean held epochs behind a re-validation verdict (and the bar after the return in full).  processing.ssr_code_bias_gap_revalidate_ep.
         int    ssr_code_bias_gap_window_ep_{ 120 };       ///< Epochs after the return in which a hold of the satellite is tested.  processing.ssr_code_bias_gap_window_ep.

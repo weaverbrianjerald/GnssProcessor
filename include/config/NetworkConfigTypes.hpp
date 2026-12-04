@@ -277,6 +277,18 @@ namespace GnssProcessor {
         /// default 1.0).
         double        innovation_screen_code_floor_m{ 1.0 };
         /**
+         * @brief The consumer's gross-error test of each satellite's code before the seed, the
+         *        slip detectors and the measurement update (key
+         *        @c network.closed_loop.gross_row_test: "off", the default and byte-identical,
+         *        "measure" or "act"; realtime/GrossRowTest.hpp).
+         *
+         * @c deriveClosedLoopConsumerConfig copies "measure" and "act" into the consumer
+         * engine's config as @c processing.gross_row_test (@c GnssConfig::getGrossRowTest); any
+         * other value reads as off.  It never reaches the producer's solve or its resume
+         * fingerprint.  See @c RealTimeEngine::testGrossRows_ (RealTimeEnginePrepare.cpp).
+         */
+        std::string   gross_row_test{ "off" };
+        /**
          * @brief The consumer's response to a code signal whose satellite code bias is missing
          *        from the stream (key @c network.closed_loop.code_bias_gap_response: "off", the
          *        default and byte-identical, "revalidate" or "full"; realtime/CodeBiasGap.hpp).
