@@ -19,8 +19,12 @@
   (D) A screen of the user's stochastic model (code sd, phase sd, slant ionosphere and troposphere process noise,
   two doses each but one for the troposphere) against card HRT2's detached-hold test T on right holds. (E) The
   ionosphere's activity per start (ROTI from the user's own geometry-free phase) as a ranking variable, and the
-  measured slant increments against the stated process noise. D and E pre-registered 2026-12-04.
-- **dates:** 2026-12-04 (pre-registration of A, B and C; A read; B amended and B2 pre-registered; B, B2 and C read; D and E pre-registered).
+  measured slant increments against the stated process noise. D and E pre-registered 2026-12-04. (F) The
+  cross-receiver split of the phase rows' persistence against a shuffled-satellite null. E and F read 2026-12-04:
+  ROTI does not rank and the stated ionosphere noise exceeds the measured increments everywhere; the persistence is
+  local (no shared part, gap within ±0.006). D's results, the row `dhs_c2a` and the code questions: card
+  [UFC3B](UFC3B-USER-FLOAT-SCREEN-AND-CODE-OFFSET.md), this file being at the 60 KB bar.
+- **dates:** 2026-12-04 (pre-registration of A, B and C; A read; B amended and B2 pre-registered; B, B2 and C read; D and E pre-registered; D addendum and F pre-registered; E and F read; continued in UFC3B).
 - **knobs / posture:** none new, nothing armed. Rows (B) run by the gps-reference worker on merge round 5's engine
   with the integer search off (`network.closed_loop.ar_mode` 0) and `estimation.log_innovation_test` true (log only).
 - **code:** none. Readers in `D:\GnssProcessorSupport\gates\user_float_cal\ufc3\`.
@@ -35,7 +39,9 @@
 0.6) but persistent (Λ_p 9 to 13). F ranks the 17 field sites with Spearman +0.88 to +0.95 and fails the bed (+0.24,
 p 0.027); scaled, the float is under-confident by 15 to 30 % in every class. The martingale test k is 0.54 on the field
 and 0.98 on the bed, where truth says 1.39: it fails the bed and is closed. In card HRT's position form F removes all
-four right releases and ten of twelve wrong-span crossings, and delays 146_wuh2 from 9.5 to 29.5 minutes.
+four right releases and ten of twelve wrong-span crossings, and delays 146_wuh2 from 9.5 to 29.5 minutes. The
+ionosphere's activity does not rank (E) and the phase rows' persistence is each receiver's own (F); D continues in
+card UFC3B.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -560,3 +566,96 @@ sites, with a null of 10,000 shuffles of the site labels (two-sided p). The eigh
 **3. What can be estimated from the run itself.** A design reading in ten lines, no build: which term (a code term per
 satellite and signal constant or slow over the arc, or the code class's variance from the run's own residuals at long
 lags), what it costs at a cold start with nothing learned from other days, and its fallback.
+
+## 2026-12-04: E, results (ROTI does not rank; the stated ionosphere process noise exceeds the measured increments at every site)
+
+Reader `D:\GnssProcessorSupport\gates\user_float_cal\ufc3\roti_read.py` (`roti.txt`, `roti_starts.csv`). All 85
+starts read; a median of 766 five-minute windows per start's first hour. ROTI_mean median 0.055 TECU/min (5 to 95 %:
+0.021 to 0.431).
+
+| variable | Spearman with q_f, r4c / spp1 (one-sided p) | slow against quick (p) | the six against the other eleven (p, description) |
+|---|---|---|---|
+| ROTI_mean | -0.19 / -0.13 (0.95 / 0.87) | 0.042 / 0.058 (1.00) | 0.064 / 0.044 (0.0003) |
+| ROTI_p90 | -0.19 / -0.12 (0.95 / 0.85) | 0.075 / 0.094 (1.00) | 0.103 / 0.075 (0.0002) |
+
+Per site (five days; ROTI_mean median in TECU/min; increment ratio = mean of ΔI₁² sin²(el) over q · 30 s, and its 99th
+percentile):
+
+| site | ROTI_mean | ROTI_p90 | increment ratio | p99 | class |
+|---|---|---|---|---|---|
+| BAKE | 0.494 | 0.862 | 0.151 | 0.700 | quick |
+| DAV1 | 0.352 | 0.696 | 0.026 | 0.321 | quick, six |
+| ARHT | 0.263 | 0.487 | 0.024 | 0.157 | quick |
+| UTQI | 0.158 | 0.388 | 0.011 | 0.075 | slow, six |
+| WUH2 | 0.067 | 0.118 | 0.011 | 0.052 | slow, six |
+| SCRZ | 0.060 | 0.087 | 0.002 | 0.011 | quick, six |
+| CIBG | 0.058 | 0.086 | 0.009 | 0.053 | slow |
+| STPM | 0.055 | 0.084 | 0.003 | 0.015 | quick |
+| POHN | 0.055 | 0.094 | 0.006 | 0.027 | quick, six |
+| ASCG | 0.053 | 0.094 | 0.002 | 0.003 | quick |
+| QUIN | 0.042 | 0.075 | 0.003 | 0.011 | slow |
+| KOKB | 0.040 | 0.067 | 0.019 | 0.144 | slow, six |
+| CEDU | 0.040 | 0.064 | 0.004 | 0.025 | quick |
+| CHTI | 0.039 | 0.069 | 0.003 | 0.013 | slow |
+| BADG | 0.032 | 0.063 | 0.005 | 0.021 | slow |
+| WTZZ | 0.031 | 0.054 | 0.002 | 0.011 | slow |
+| HARB | 0.019 | 0.036 | 0.0002 | 0.001 | quick |
+
+- **ROTI does not rank; part E's variable is closed.** It runs the wrong way against q_f and against card UFC2's slow
+  class. The managing session's six do carry more activity than the other eleven (p 0.0003), but only through the
+  two polar sites with the most of it: the three most active sites (BAKE, DAV1, ARHT, 0.26 to 0.49 TECU/min) are
+  polar and two of them are among the quickest. The equatorial sites (WUH2, SCRZ, POHN, KOKB) sit at 0.04 to 0.07,
+  inside the quiet sites' range: in these starts' first hours the anomaly does not show as a rapid change of TEC.
+- **The stated ionosphere process noise is not short anywhere; it is generous everywhere.** The random walk's
+  variance per epoch (`ionosphere_q` 0.001 m²/s over sin² of the elevation) exceeds the measured one-epoch slant
+  increments by 7 times at BAKE, the most active site, 40 to 100 times at the slow and equatorial sites and 5,000
+  times at HARB; even the 99th percentile stays under it at every site (0.70 at BAKE). If the float's optimism
+  came from an ionosphere that moves faster than the user lets it, the ratio would exceed 1 at the slow sites. It
+  does not, so part D's ionosphere rows can only add freedom that the data do not ask for (their reading below).
+
+## 2026-12-04: F, results (the phase rows' persistence is local, on the field and on the bed)
+
+Reader `D:\GnssProcessorSupport\gates\user_float_cal\ufc3\cross_read.py` (`cross.txt` as pre-registered,
+`cross_screened.txt` with part B's screen).
+
+**A deviation, stated before the conclusions were drawn.** The pre-registered reading has no screen, and a handful of
+epochs dominate it: INNOV events with w in the hundreds to 1.6e6 (one WUH2 epoch on day 143; ARHT, UTQI and WUH2
+epochs of the same kind as part B's T = 46,623). On days 143 and 145 those epochs alone set every lag sum, and the
+integrated autocorrelation reads exactly 1.00 there. The reading is therefore also given with part B's own screen
+(epochs whose overall T fails χ²(m) at 1e-3 dropped; 0.7 to 5.9 % of the rows per field day, none on the bed). The
+correlations agree in both forms. The Λ values are quoted from the screened form.
+
+**A check of the statistic** (not pre-registered): a term common to all receivers, with the variance of the bed rows
+themselves (rows |x| < 5), added to every group gives ρ = +0.499 against the expected 0.5.
+
+| set | groups (n ≥ 2) | ρ | null mean (2.5 to 97.5 %) | gap | Λ, cross-receiver mean | Λ, residual about it | Λ, the row itself |
+|---|---|---|---|---|---|---|---|
+| bed (61 receivers) | 42,492 | -0.006 | +0.000 (-0.001 to +0.001) | -0.006 | 13.8 | 13.3 | 13.4 |
+| field day 143 | 20,022 | +0.004 | +0.001 (-0.003 to +0.005) | +0.003 | 10.2 | 10.7 | 10.8 |
+| field day 144 | 20,134 | +0.005 | -0.000 (-0.005 to +0.004) | +0.005 | 13.3 | 15.4 | 15.3 |
+| field day 145 | 19,901 | -0.005 | -0.001 (-0.006 to +0.002) | -0.004 | 12.0 | 12.4 | 12.3 |
+| field day 146 | 20,063 | -0.002 | +0.000 (-0.002 to +0.004) | -0.003 | 12.4 | 13.4 | 13.3 |
+| field day 147 | 20,194 | -0.003 | -0.000 (-0.003 to +0.003) | -0.003 | 10.9 | 11.8 | 11.9 |
+
+(screened form; as pre-registered, the gaps are -0.006 on the bed and between -0.002 and +0.000 on the field days.)
+The code rows give the same picture: gaps of 0.000 to +0.009.
+
+- **No shared part.** On every set the gap to the null is within ±0.006, against the 0.2 a wire error of half the
+  rows' variance would give (the check above). By the pre-registered reading the persistence is **local**.
+- **The mean is as persistent as the residual, and that is what independent local series give.** The mean of three
+  or more receivers' independent persistent series keeps their autocorrelation, so Λ of the mean (10 to 14) next to Λ
+  of the residual (11 to 15) adds nothing shared. A wire error would show as a mean persistent above its residual.
+- **Not the pivot.** The rows re-referenced to their epoch's median keep a Λ of 10 to 15, as part B's rows did
+  without it (9 to 13): the persistence is satellite by satellite, not the pivot's error carried in every row.
+  The receivers of a group almost never share a pivot (0.0 to 0.1 %); the group's satellite is some receiver's pivot
+  in 47 to 49 % of the field's groups and 93 % of the bed's, whose pivots are drawn from a smaller common sky.
+- **The bed confirms the reading where the origin is known.** The fixture adds a 300 s phase colour per receiver;
+  the reading finds no shared part and a row Λ of 13.4, near the colour's 17.5 over 20 lags. On the field the same
+  signature points at the user's own slow errors: multipath and the unmodelled part of its troposphere and
+  ionosphere, which part E found well inside the stated ionosphere process noise. The model term that matches the
+  signature is the user's own time-correlated phase state (`estimation.phase_colour_state`, row `dhs_pc` of part D).
+
+## 2026-12-04: continued in card UFC3B
+
+This file reached the 60 KB bar. The results of D (the screen), of the row `dhs_c2a` and of the three questions on the
+code rows, pre-registered above, are in card [UFC3B](UFC3B-USER-FLOAT-SCREEN-AND-CODE-OFFSET.md).
