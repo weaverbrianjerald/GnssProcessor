@@ -25,10 +25,10 @@
     stations. Their decisions sit at |frac_if| / sigma_if 0.66 against 0.48. Proposal: the ring fix's stated sigma
     scaled by the station's measured persistence, one helper with the user's.
 - **dates:** 2026-12-03 (pre-registration; the reading, evening; the oracle arm's decision rule and results, night);
-  2026-12-04 (the relative arm's decision rule).
+  2026-12-04 (the relative arm's decision rule and results).
 - **knobs / posture:** none for the reading; the oracle arm's instrument `network.ring_fix.sigma_scale_table` (default
   off, UNVALIDATED).
-- **run dirs:** the oracle arm: `D:/GnssProcessorSupport/runs_gps/_rap_nfq{0,u,o}_{n143..n147,s}_6`; the reading: `D:/GnssProcessorSupport/runs_gps/_rap_sfc_n{143,144,145,146,147}_6` (the GPS-only two-band reference
+- **run dirs:** the oracle and relative arms: `D:/GnssProcessorSupport/runs_gps/_rap_nfq{0,u,o,r}_{n143..n147,s}_6`; the reading: `D:/GnssProcessorSupport/runs_gps/_rap_sfc_n{143,144,145,146,147}_6` (the GPS-only two-band reference
   network, 55 stations, 6 h each; `network.trace_postfit_rows` armed: `logs/network_pf_rows.csv`).
 - **source:** the managing session's order of 2026-12-03 18:08 (`local_b007c645`): "IS THE NETWORK'S OWN FLOAT
   OVER-CONFIDENT THE WAY THE USER'S IS? ... do the stations with long residual persistence carry the contradicted
@@ -42,6 +42,8 @@ not built: the ring fix's stated sigma scaled by the station's measured persiste
 Oracle arm (2026-12-03, night): the stated sigma_if scaled by the station's and band's sqrt(Lambda), read offline,
 halves the contradicted holds (25 against 51 over five days, no held integer moved) and beats one factor for every
 station, but costs 24 to 32 % of the held link-epochs and fails the simulator's 1 % bar (0 wrong, 50 % lost).
+Relative arm (2026-12-04): only the part above the network's median (max(1, sqrt(Lambda / median))) costs 3 % and
+passes the simulator, but leaves 47 of the 51; the remedy by widening the decision is closed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -486,3 +488,66 @@ hour. The relative arm is a candidate for an in-run estimator only if all three 
   of the oracle's removals were. It drops the common part, which by the uniform arm removed nothing net of the held
   share. A reduction of a size between the uniform arm's and the oracle's is expected; whether it clears the bar is
   what the arm measures.
+
+## 2026-12-04: the relative arm, results
+
+**Answer: clause 1 fails, so the remedy by widening the decision is closed.**
+- **Clause 1 fails.** The relative arm has 47 `sign_open` events over the five days against the control's 51: a drop
+  of 4 against the bar of 2 sqrt(47 + 51) = 19.8. Its rate is 5.83 against 6.14 per 1,000 held link-hours.
+- **Clauses 2 and 3 hold.** It loses 3.0 % of the held link-epochs, against the bar of 5 %. On the simulator it has
+  0 wrong and loses 0.9 %, against the bar of 1 %.
+- **Reading.** The part of the oracle's factor above the network's median does not remove the contradicted holds. The
+  oracle's removals came with the common part of its factor, at stations whose factor also carries the network level.
+  A widening that leaves the median station alone leaves nearly all the trips.
+- **No in-run estimator is built** from this card's proposal, neither of the level nor of the relative persistence.
+  The ranking found by the reading and the oracle stands as a finding: the persistence marks the stations that carry
+  the contradicted holds. It is not a remedy through the decision's odds.
+
+**Runs.**
+- `D:/GnssProcessorSupport/runs_gps/_rap_nfqr_{n143..n147,s}_6`: 6 h, 4 threads, priority 06, engine
+  `gnss_processor_nfpo2.exe` (19ccc2f). Every run exit 0, 210 to 276 s.
+- Grader `gates/nfpo/grade_nfq.py` (now with the relative arm and the built-in user), output `grade_nfq2.txt`.
+
+| | 143 | 144 | 145 | 146 | 147 | five days |
+|---|---|---|---|---|---|---|
+| `sign_open`, control / relative | 12 / 11 | 8 / 8 | 9 / 9 | 9 / 10 | 13 / 9 | 51 / 47 |
+| rate per 1,000 held link-hours, relative | 6.74 | 4.88 | 5.60 | 6.39 | 5.58 | 5.83 (control 6.14) |
+| held link-epochs lost, relative (%) | 2.9 | 3.7 | 3.4 | 3.0 | 2.2 | 3.0 |
+| first hold per ring, control / relative (min) | 51 / 54 | 52 / 47 | 37 / 39 | 44 / 44 | 40 / 40 | |
+
+- **Rule 1 in detail.** The arm removes 15 of the control's events and adds 11.
+  - The removals: 4 at MAJU00MHL on day 147, COCO00AUS twice on day 143, KRGG00ATF twice on day 144, GUAM00GUM G09 on
+    day 146, and others.
+  - Most of URUM00CHN's events stay: one of them is removed on days 145, 146 and 147 each, against the oracle's 12 in
+    all.
+- **Rule 2: held link-epochs lost, by hour 1 to 6 (%).**
+  - Day 143: 21 5 1 1 0 2.
+  - Day 144: 31 4 2 1 0 2.
+  - Day 145: 34 4 1 1 1 2.
+  - Day 146: 30 6 1 2 1 2.
+  - Day 147: 13 3 1 1 1 1.
+  - Simulator: 9 3 0 0 0 0.
+  - The cost is ignition: hour 1 loses 13 to 34 %, and from hour 3 the loss is 2 % or less.
+- **Rule 3.** Held integers differing free of frames: 0 on every day and the simulator.
+- **Rule 5 (simulator).** 214,077 held link-epochs right, 0 wrong, 0 wrong decisions, no `sign_open`; 0.9 % lost.
+- **Built-in user, 3D median by hour, relative against control (m)** (`arm_reading.py --hour-origin ringfix`):
+
+| | hour 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| 143 | 1.35 / 1.37 | 0.070 / 0.100 | 0.031 / 0.033 | 0.023 / 0.022 | 0.012 / 0.011 | 0.015 / 0.014 |
+| 144 | 1.30 / 1.12 | 0.051 / 0.054 | 0.021 / 0.014 | 0.014 / 0.012 | 0.011 / 0.011 | 0.043 / 0.043 |
+| 145 | 1.42 / 1.32 | 0.316 / 0.249 | 0.076 / 0.035 | 0.049 / 0.037 | 0.045 / 0.037 | 0.014 / 0.015 |
+| 146 | 2.27 / 2.17 | 0.579 / 0.637 | 0.024 / 0.027 | 0.026 / 0.025 | 0.017 / 0.017 | 0.012 / 0.013 |
+| 147 | 1.24 / 1.22 | 0.310 / 0.311 | 0.012 / 0.014 | 0.017 / 0.017 | 0.015 / 0.016 | 0.023 / 0.023 |
+| sim | 0.84 / 0.84 | 0.447 / 0.132 | 0.134 / 0.132 | 0.028 / 0.029 | 0.027 / 0.028 | 0.024 / 0.025 |
+
+- The user is level from hour 3 on four field days and on the simulator. Day 145 is worse in hours 3 to 5 (0.076,
+  0.049, 0.045 against 0.035, 0.037, 0.037 m). The simulator's hour 2 is 0.447 against 0.132 m.
+- For the uniform and oracle arms the same instrument gives (hour 2): simulator 1.149 and 1.149 m against 0.132; day
+  146 1.695 and 1.070 m against 0.637.
+
+**The expectation against the result.**
+- **Field cost** (expected about 1 to 5 % a day): 2.2 to 3.7 %, as expected.
+- **Simulator** (expected near the 1 % bar, side not predicted): 0.9 %.
+- **Clause 1** (expected between the uniform arm's and the oracle's, size not predicted): 47, nearer the control than
+  the uniform arm's 41.
