@@ -74,6 +74,8 @@
 
 namespace GnssProcessor {
 
+struct NetworkProductRecord;   // products/NetworkProductIO.hpp (the wire source's records, card NIW)
+
 /**
  * @brief Self-contained real-time PPP processing engine.
  *
@@ -433,6 +435,21 @@ public:
      * @param on Arm (true) or disarm (false) the readout.
      */
     void setConsumerSatTrace(bool on) { consumer_sat_trace_ = on; }
+
+    /**
+     * @brief Hand the consumer the product records its network ionosphere is read from under
+     *        @c network.closed_loop.iono_source "wire" (card NIW).
+     *
+     * Call before @c initialize, which builds the reader's table from them
+     * (@c networkIonoFileFromProducts, realtime/NetworkIonoWire.hpp) instead of reading the network run's
+     * traces.  The records must outlive the engine.  The replay driver passes the records it replays; the live
+     * paths pass none, and an armed wire source without records stops the initialization.
+     *
+     * @param records The product records, in file order; null leaves the wire source without records.
+     */
+    void setNetworkIonoWireRecords(const std::vector<NetworkProductRecord>* records) {
+        iono_wire_records_ = records;
+    }
 
     /**
      * @brief The rows harvested by the most recent @c processEpoch call.
@@ -1638,6 +1655,9 @@ private:
     std::map<std::string, double> float_phase_scale_map_;
     /// The network run's slant ionosphere and integer flags (network.closed_loop.iono_file); null when off.
     std::unique_ptr<NetworkIonoFile> iono_file_;
+    /// The product records of the wire source (network.closed_loop.iono_source "wire", card NIW): not owned, set by
+    /// setNetworkIonoWireRecords before initialize; null otherwise.
+    const std::vector<NetworkProductRecord>* iono_wire_records_{ nullptr };
     /// The file corrections' per-satellite events and counters (network.closed_loop.iono_file).
     NetworkIonoConstraint iono_file_constraint_;
     /// East and north offsets of the file's receivers from the consumer's a priori position (plane).

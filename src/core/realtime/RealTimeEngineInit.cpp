@@ -18,6 +18,7 @@
 #include "products/SsrCorrectionStore.hpp"
 #include "common/Constants.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "realtime/NetworkIonoWire.hpp"      // the network ionosphere from the product records (card NIW)
 #include <filesystem>
 #include <fmt/format.h>
 #include <stdexcept>
@@ -301,8 +302,22 @@ void RealTimeEngine::initNetworkIonoFile_() {
     if (!cl.iono_file) return;
     auto log = log_manager_.getLogger("rt_engine");
     std::string error;
-    iono_file_ = std::make_unique<NetworkIonoFile>(
-        NetworkIonoFile::read(cl.iono_file_logs, cl.iono_file_stations, error));
+    // The source (network.closed_loop.iono_source, card NIW): the network run's traces, or the product records the
+    // consumer replays.  Both fill one table; everything below reads only the table.
+    const bool from_wire = cl.iono_source == "wire";
+    std::string source_line;
+    if (from_wire) {
+        if (iono_wire_records_ == nullptr)
+            throw std::runtime_error("network.closed_loop.iono_source \"wire\": no product records reached the "
+                                     "consumer (the replay path passes them; the live paths do not yet)");
+        NetworkIonoWireCounts counts;
+        iono_file_ = std::make_unique<NetworkIonoFile>(
+            networkIonoFileFromProducts(*iono_wire_records_, cl.iono_file_stations, counts, error));
+        source_line = networkIonoWireRunStartLine(cl.iono_file_stations, counts);
+    } else {
+        iono_file_ = std::make_unique<NetworkIonoFile>(
+            NetworkIonoFile::read(cl.iono_file_logs, cl.iono_file_stations, error));
+    }
     if (!error.empty())
         throw std::runtime_error("network.closed_loop.iono_file: " + error);
     IonoFileSettings settings;
@@ -326,7 +341,7 @@ void RealTimeEngine::initNetworkIonoFile_() {
         if (iono_file_->position(station, p)) positions[station] = p;
     }
     iono_file_offsets_ = ionoFileOffsets(cl.station.position_ecef, positions);
-    log->info("{}", iono_file_->runStartLine());
+    log->info("{}", from_wire ? source_line : iono_file_->runStartLine());
     std::string offsets;
     for (const auto& [station, en] : iono_file_offsets_)
         offsets += fmt::format("{}{} {:+.1f} E {:+.1f} N km", offsets.empty() ? "" : ", ", station, en[0], en[1]);

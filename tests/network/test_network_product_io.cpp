@@ -1101,12 +1101,19 @@ TEST(NetworkProductIoTest, HeaderLegendDeclaresEveryEmittedField) {
     const std::string v1 = tempFile("gnss_netprod_legend_v1.txt");
     std::filesystem::remove(v1);
     { NetworkProductWriter w(v1); ASSERT_TRUE(w.good()); w.write(makeEpoch(kT0, 0.1)); }
+    // The link-ionosphere declarations (the K and L lines and the S line's [,liono=1]) are written only on a
+    // contract that arms them (card NIW), which a v1 header has not, so the parity leaves them out.
     auto legendLines = [](const std::string& p) {
         std::vector<std::string> out;
         std::ifstream in(p);
         std::string   line;
-        while (std::getline(in, line))
-            if (line.size() >= 4 && line[0] == '#' && line[3] == ',') out.push_back(line);
+        while (std::getline(in, line)) {
+            if (line.size() < 4 || line[0] != '#' || line[3] != ',') continue;
+            if (line.rfind("# K,", 0) == 0 || line.rfind("# L,", 0) == 0) continue;
+            const auto at = line.find("[,liono=1]");
+            if (at != std::string::npos) line.erase(at, 10);
+            out.push_back(line);
+        }
         return out;
     };
     EXPECT_EQ(legendLines(v1), legendLines(path));

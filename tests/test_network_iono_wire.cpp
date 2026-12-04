@@ -12,16 +12,22 @@
  *  - the table built from the product records equals the table the trace reader builds from the four traces written
  *    with the same values, double for double, integer flags included (the ring fix's held or decided rows, or two
  *    chain-pinned bands), for the listed receivers only;
- *  - a listed receiver without an L record fails the build, as the trace reader fails without a row.
+ *  - a listed receiver without an L record fails the build, as the trace reader fails without a row;
+ *  - the loader takes network.closed_loop.iono_source "wire" without iono_file_logs, still needs the logs for "file",
+ *    and refuses any other source.
  */
 
 #include <gtest/gtest.h>
 
+#include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
+#include "logging/LogManager.hpp"
 #include "products/NetworkProductIO.hpp"
 #include "realtime/NetworkIonoFile.hpp"
 #include "realtime/NetworkIonoWire.hpp"
 
 #include <fmt/format.h>
+#include "support/TestTempDir.hpp"
 
 #include <algorithm>
 #include <array>
@@ -194,7 +200,7 @@ TEST(NetworkIonoWire, WithTheKeyOffTheHeaderCarriesNoTokenAndNoLegendLine) {
     std::vector<std::string> stripped;
     for (std::string line : on) {
         if (line.rfind("# K,", 0) == 0 || line.rfind("# L,", 0) == 0) continue;
-        for (const std::string tok : { std::string(",liono=1"), std::string("[,liono=1]") }) {
+        for (const std::string tok : { std::string("[,liono=1]"), std::string(",liono=1") }) {
             const auto p = line.find(tok);
             if (p != std::string::npos) line.erase(p, tok.size());
         }
@@ -283,4 +289,48 @@ TEST(NetworkIonoWire, AListedReceiverWithoutAnLRecordFailsTheBuild) {
     std::string error;
     networkIonoFileFromProducts(records, { kStations[0], "ZZZZ00XXX" }, counts, error);
     EXPECT_NE(error.find("ZZZZ00XXX"), std::string::npos) << error;
+}
+
+namespace {
+
+/// Load a network configuration whose closed loop arms the file ionosphere with @p source and @p logs; false on a
+/// refusal (thrown or returned).
+bool loadsIonoSource(const std::string& source, const std::string& logs, std::string& got) {
+    LogManager log;
+    GnssConfig config;
+    const fs::path p = gnss_test::tempDir() / "iono_wire_loader.json";
+    {
+        std::ofstream f(p);
+        f << R"({"processing": {"mode": "ppp-rtk-network", "active_systems": ["GPS"],
+                                 "signal_priorities": {"GPS": "WC"}},
+                 "network": {"clock_datum_station": "AAAA",
+                             "stations": [{"name": "AAAA", "position_ecef": [-2493304.99, -4655214.79, 3565497.67]},
+                                          {"name": "BBBB", "position_ecef": [-2281621.75, -1453585.08, 5756964.89]}],
+                             "closed_loop": {"iono_file": true, "iono_source": ")" << source
+          << R"(", "iono_file_logs": ")" << logs
+          << R"(", "iono_file_stations": ["AAAA00XXX", "BBBB00XXX"], "iono_file_combine": "pair",
+                     "iono_file_sigma_elev_deg": [15.0, 30.0], "iono_file_sigma_m": [0.01, 0.005]}}})";
+    }
+    bool ok = false;
+    try {
+        ok = config.loadFromJson(p, log);
+    } catch (const std::exception&) {
+        ok = false;
+    }
+    std::error_code ec;
+    fs::remove(p, ec);
+    if (ok) got = config.getNetworkConfig().closed_loop.iono_source;
+    return ok;
+}
+
+}  // namespace
+
+TEST(NetworkIonoWire, TheLoaderTakesTheWireSourceWithoutLogsAndRefusesAnUnknownSource) {
+    std::string got;
+    EXPECT_TRUE(loadsIonoSource("wire", "", got));
+    EXPECT_EQ(got, "wire");
+    EXPECT_TRUE(loadsIonoSource("file", "D:/some/logs", got));
+    EXPECT_EQ(got, "file");
+    EXPECT_FALSE(loadsIonoSource("file", "", got));      // the file source still needs its logs folder
+    EXPECT_FALSE(loadsIonoSource("tiles", "", got));     // not a source
 }
