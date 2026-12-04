@@ -8,6 +8,7 @@
 #include "network/assembly/MeasurementAdmission.hpp"
 
 #include "network/state/RunContext.hpp"
+#include "network/qc/RobustStats.hpp"   // medianMidMean
 #include "common/GnssIdentity.hpp"
 #include "config/GnssConfig.hpp"
 #include "filter/StateKeySchema.hpp"
@@ -50,20 +51,6 @@ struct AdmChannel {
     double      z;      ///< its centred value: the screen statistic.
     double      absz;
 };
-
-/// Median of a non-empty sample (even n -> mean of the two central order
-/// statistics, matching every other robust centre on the network path).
-/// @p v is reordered in place.
-double medianOf(std::vector<double>& v) {
-    const std::size_t n = v.size();
-    const std::size_t m = n / 2;
-    std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(m), v.end());
-    const double hi = v[m];
-    if (n % 2) return hi;
-    std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(m - 1),
-                     v.begin() + static_cast<std::ptrdiff_t>(m));
-    return 0.5 * (v[m - 1] + hi);
-}
 
 /// "SAT|<band>": the per-channel admission-record key.
 inline std::string chanKey(const std::string& sat, char band) {
@@ -280,7 +267,7 @@ void networkMeasurementAdmission(NetworkRun& run, const NetworkEpoch& ep, EpochP
         sat_med.reserve(per_sat.size());
         for (auto& [idx, v] : per_sat) {
             (void)idx;
-            sat_med.push_back(medianOf(v));
+            sat_med.push_back(medianMidMean(v));
         }
 
         // A median of two or three values can be the outlier it is meant to remove.
@@ -292,7 +279,7 @@ void networkMeasurementAdmission(NetworkRun& run, const NetworkEpoch& ep, EpochP
         }
         ++ctr.station_epochs;
         const std::size_t n_sats = sat_med.size();
-        const double med = medianOf(sat_med);
+        const double med = medianMidMean(sat_med);
         // True on this station's first screened epoch since a warm resume, the pass
         // on which its restored arcs appear as first sightings.
         const bool sta_resume_pass =
@@ -856,7 +843,7 @@ void networkMeasurementAdmission(NetworkRun& run, const NetworkEpoch& ep, EpochP
     // pattern).
     if (!station_worst.empty()) {
         admission_ev.adm_ep_tow         = t.tow;
-        admission_ev.ep_adm_sta_worst_z = medianOf(station_worst);
+        admission_ev.ep_adm_sta_worst_z = medianMidMean(station_worst);
         admission_ev.ep_adm_net_worst_z = net_worst;
     }
 

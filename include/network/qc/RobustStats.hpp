@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <map>
 #include <optional>
 #include <string>
@@ -30,6 +31,22 @@ inline double medianCopy(std::vector<double> v) {
     if (v.empty()) return 0.0;
     std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
     return v[v.size() / 2];
+}
+
+/// @brief Median of a copy, the mean of the two middle values for an even count.
+/// @param v Sample values, taken by value so the caller's order is untouched; must not be empty.
+///          No finiteness check.
+/// @return The middle value for an odd count, 0.5 * (lower middle + upper middle) for an even count,
+///         in the unit of the samples.
+inline double medianMidMean(std::vector<double> v) {
+    const std::size_t n = v.size();
+    const std::size_t m = n / 2;
+    std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(m), v.end());
+    const double hi = v[m];
+    if (n % 2) return hi;
+    std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(m - 1),
+                     v.begin() + static_cast<std::ptrdiff_t>(m));
+    return 0.5 * (v[m - 1] + hi);
 }
 
 /// @brief Robust prominence of each entry in @p eff: how many robust sigmas its effect sits

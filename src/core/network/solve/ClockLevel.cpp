@@ -14,6 +14,7 @@
 #include "common/Constants.hpp"
 #include "common/GnssIdentity.hpp"
 #include "network/solve/Estimator.hpp"
+#include "network/qc/RobustStats.hpp"          // medianMidMean
 #include "network/assembly/ExtraBandScope.hpp"   // networkPinBandsFor (the pin pair's bands)
 #include "network/assembly/RowClassify.hpp"     // rowTagAt, isCodeObservationKind (the code rows)
 #include "network/diag/RunTraces.hpp"
@@ -55,13 +56,6 @@ double carrierHz(const std::string& sat, const std::string& code) {
     return (lam > 0.0) ? Constants::SPEED_OF_LIGHT / lam : 0.0;
 }
 
-/// Median of a copy.
-double medianOf(std::vector<double> v) {
-    std::sort(v.begin(), v.end());
-    const std::size_t n = v.size();
-    return (n % 2 == 1) ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]);
-}
-
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -100,11 +94,11 @@ ClockLevelTwoWay clockLevelTwoWay(const std::vector<ClockLevelPair>& pairs, int 
         std::vector<double> v;
         v.reserve(ks.size());
         for (std::size_t k : ks) v.push_back(pairs[k].v_if);
-        const double med = medianOf(v);
+        const double med = medianMidMean(v);
         std::vector<double> ad;
         ad.reserve(v.size());
         for (double x : v) ad.push_back(std::abs(x - med));
-        const double bar = std::max(clip_floor_m, clip_k * 1.4826 * medianOf(ad));
+        const double bar = std::max(clip_floor_m, clip_k * 1.4826 * medianMidMean(ad));
         std::vector<std::size_t> kept;
         for (std::size_t k : ks) {
             if (std::abs(pairs[k].v_if - med) <= bar) kept.push_back(k);
