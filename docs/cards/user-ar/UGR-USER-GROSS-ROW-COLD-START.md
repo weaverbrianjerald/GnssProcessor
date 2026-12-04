@@ -11,10 +11,11 @@
   the gross rows found in the field on the truth-wire bed user and measures what one such row does at a cold start and
   under holds, with the jump test off and at 8 m. A test, not a key: nothing is built.
 - **dates:** 2026-12-04 (pre-registration: cases, readings, expected values and the failure bar, written before the
-  runs); results and the proposal the same day, sections 5 and 6; the managing session's four points, section 7).
-- **knobs / posture:** none new. The bed user's arm with the three identification keys off (the reference user's
+  runs); results and the proposal the same day, sections 5 and 6; the managing session's four points, section 7; the
+  build and the readings of its runs a to d, pre-registered before the runs, section 8).
+- **knobs / posture:** `network.closed_loop.gross_row_test` (off, measure, act; default off, UNVALIDATED; section 8). Sections 1 to 7: none new. The bed user's arm with the three identification keys off (the reference user's
   posture) and `estimation.cycle_slip.gf_jump_m` 0 or 8.
-- **code:** none. Engine `gnss_processor_m1204r4.exe` (merge round 4, `int/2026-12-01` at 0296e63, sha256[:16]
+- **code:** branch `user/gross-test-2026-12-04` at ac5c56e (section 8.1; engine `gnss_processor_ugr1.exe`). Sections 1 to 7: none; engine `gnss_processor_m1204r4.exe` (merge round 4, `int/2026-12-01` at 0296e63, sha256[:16]
   dcc0d5b24c7382ea). Tools in `runs_gps/_user/dfg/`: `inject_gross.py` (the injector), `make_ugr.py` (cases and arms),
   the grader named with the results.
 - **run dirs:** `runs_gps/_rap_ugr_<case>_<j0|j8>`, `_rap_ugr_<case>_is` (the existing screen on), `_rap_ugr_p4{h,c}_j0`.
@@ -411,3 +412,112 @@ this cause. In c2hi the code half also removes the trigger, since the detector n
    epochs). It is lower in priority than the test.
 3. **A refused first use of the ionosphere file is counted nowhere.** This is unchanged by the test: run-end
    telemetry (standing invariant 4).
+
+## 8. The build and its runs, pre-registered 2026-12-04 (before the runs)
+
+The managing session gave the build its go on sections 6 and 7 (one key, default off, a measure mode before the act
+mode, the code half acting and the phase half measured only). This section records what was built, two corrections
+to section 7 found while building, and the readings and expected values of runs a to d, written before any of them.
+
+### 8.1 The build
+
+Branch `user/gross-test-2026-12-04` (worktree `D:/GnssProcessorSupport/worktrees/ugr`), commit ac5c56e on
+`int/2026-12-01` at ac99799; local only, nothing pushed or merged.
+- **Key.** `network.closed_loop.gross_row_test` = `off` (default), `measure` or `act`, derived into the consumer as
+  `processing.gross_row_test`; any other value reads as off. Ledger row UNVALIDATED, default off.
+- **Arithmetic** (`realtime/GrossRowTest`, a pure function with its counters and the episode ledger): per satellite
+  of a CDMA constellation (GLONASS is not tested), the first code signal of each frequency digit; prefit = observed
+  minus modelled minus the stream code bias, asked with the apply site's own age test; the range estimate is the
+  weighted least-squares fit of rho + mu_b I over the bands; the centre is the median over the constellation's
+  multi-band satellites (all satellites when fewer than three have two bands); sigma_s^2 = the range estimate's
+  variance from the row variances + a^T P_pred a + the centre's variance; scale = max(sigma_s, 1.4826 MAD of the
+  centre set). A single-band satellite uses its ionosphere state, or the initial ionosphere variance (5 m) without
+  one. With three or more bands the band-fit residual (the n_b - 2 combinations orthogonal to (1, mu_b)) is centred
+  component by component by the median over the satellites with the same band set (at least three; fewer and it is
+  not tested), its covariance from the row variances plus the centre's, each diagonal raised to the component's
+  robust spread where larger; chi-square at alpha 1e-6 (23.928, 27.631, 30.665, 33.377 for 1 to 4 degrees of
+  freedom, from the exact tail). Abstention above a quarter of the tested satellites; fewer than four satellites with
+  a code prefit, not tested.
+- **The receiver's code biases between bands.** The residual is centred (the managing session's point 3); the range
+  estimate is centred over the multi-band satellites, whose ionosphere-free receiver bias is common. A single-band
+  satellite carries the receiver's L1 code bias, not the ionosphere-free one: the difference (about 1.5 times the
+  receiver's L1-L2 code bias) is not removed and falls under the 5 m ionosphere prior (times mu). If the measure mode
+  declares clean single-band satellites, this is the first suspect.
+- **Phase half** (measured only): the L1 phase prefit minus the stream phase bias, the carried ambiguity and the phase
+  colour (when carried), plus mu_1 times the ionosphere state; tested only with an ambiguity and an ionosphere state;
+  the variance adds the states' variances and the geometry, correlations ignored; the same median cross-section and
+  abstention.
+- **Seam** `RealTimeEngine::testGrossRows_` (`RealTimeEnginePrepare.cpp`), right after `dropUnrecorded`, before the
+  seed, the slip detectors and the update. Act mode: a declared satellite without an ambiguity state is erased from
+  the epoch (the model then seeds nothing from it); one with carried ambiguities loses every code observable,
+  `raw_observed` included (the detectors that read it). Episode edges logged in `rt_engine.log` ("Gross-row test:");
+  the run-end block at the three summary tails with the closure. Trace `logs/gross_row_test.csv`, one row per
+  satellite-epoch, opened only with the key on.
+- **Unit tests** `tests/test_gross_row_test.cpp`, 14 cases: the modes, the critical values, the one-band coefficients
+  of 7.3, the null's level (400,000 clean satellite-epochs, two- and three-band, the three-band ones with a common
+  receiver bias of 0, +3 and -4 m by band: at most 4 over either bar), the centring across that bias, one band off on
+  two and on three bands, a whole millisecond on every band, the single-band satellite with and without the field's
+  2 ms, the abstention at 2 and 3 of 8, too few, constellations apart, the phase half, the episode closure. Passed in
+  a standalone compile of the two files; the suite's line in the build follows with the results.
+- **Same branch:** a dated note on the ledger row of `network.closed_loop.innovation_screen` (inert on the
+  single-differenced user, section 7.7, verdict KEEP_OFF).
+
+### 8.2 Two corrections to section 7, found while building
+
+**The predicted position carries 54.8 m at every epoch, not only the first.** The users' arms set
+`filter.process_noise.position_q` 100 m^2/s without a velocity state, so the prediction adds 3,000 m^2 (sd 54.8 m) to
+the position variance at every 30 s epoch, and a^T P_pred a is at least that at every epoch. Corrected:
+- 7.2, c1: T is about 33.7 (12 degrees) and 33.8 (58 degrees) at every epoch of the row; the "486 and 1,376 from the
+  second epoch" assumed a geometry of about 1 m and is withdrawn.
+- 7.3: the "under holds" column of the range estimate equals the first-epoch column (two-band C1C 105 m, two-band C2W
+  173 m, three-band C2W 745 m); the fit residual's 2 to 9 m is position-free and stands. The robust spread only
+  raises the scale. On this posture the range statistic sees rows of about 100 m and more, the residual one-band rows
+  of metres on three-band satellites; the field's rows (whole milliseconds, 300 km and more) and every case of
+  section 2 are far above both.
+
+**The order's control was run on m1204r4.** `agu3_r4c` (85 starts) is identical to `agu3_rpbx` and was run on
+`gnss_processor_m1204r4.exe` (dcc0d5b24c7382ea); the build sits on round 5 (ac99799, the source of
+`gnss_processor_m1204r5.exe`). Run a therefore also compares m1204r5 with `agu3_r4c` at its field start, so a
+difference in run b can be laid to round 5 or to the measure mode.
+
+### 8.3 Readings and expected values (runs at priority 06, engine `gnss_processor_ugr1.exe` from ac5c56e)
+
+**a. Off.** Two arms with the key absent, each on ugr1 and on m1204r5: the field start `145_arht` (copy of
+`agu3_r4c_145_arht`) and the bed control (copy of `ugr_clean_j0`). Reading: every file under `logs/` and the products
+compared byte for byte, spdlog files after stripping the wall-clock prefix. Expected: identical. Also m1204r5 against
+`agu3_r4c_145_arht` (expected identical; if not, round 5 moves that start and run b's control is the round-5 off arm).
+
+**b. Measure.** The key `measure` on the 85 starts (copies of `agu3_r4c`, tags `ugr_m_<doy>_<site>`), on the bed's
+three controls (clean, p3hc, p3cc) and its eight cases (c1lo, c1hi, c2lo, c2hi, p3h, p3c, p4h, p4c; j0). Identity: every
+file but `gross_row_test.csv` and the new `rt_engine.log` lines identical to the control (`agu3_r4c`, or the round-5
+off arm under a; the bed arms against `ugr_<case>_j0` with the same proviso). Readings:
+1. Declarations at the stated level, by class. The census's whole-millisecond rows that reach the engine: 145 arht G24
+   04:25:30 and 145 wuh2 G13 05:32:30, expected declared (T of order 1e4 to 4e5); 143 wuh2 G13 05:44:00 (the two-epoch
+   arc) expected declared if the engine has a row there. Every other declaration listed with its start, satellite,
+   epoch, elevation, bands, the size (offset in metres and milliseconds), the statistic that tripped, and what the
+   engine did at that satellite and epoch (slip flags, post-fit exclusions, seed). Expected: none beyond those rows (the
+   null's 1e-6 over about 3e5 satellite-epochs gives 0.3 expected false declarations).
+2. Abstentions (constellation-epochs), with start and epoch. Expected: none, or only at a start's first epochs.
+3. The single-band satellites' share of the tested satellite-epochs, and their declarations. Expected: a few per mille
+   (first epochs and L1-only returns).
+4. The phase half: its satellite-epochs over the bar, each beside the slip detectors' flags of the same satellite and
+   epoch (MW, GF, jump test, LLI) and the census's 42 phase steps. Expected: over the bar where a detector flags or the
+   census has a step; any over the bar without either listed.
+5. The run-end closure: HOLDS on every run.
+On the bed: c1lo and c1hi declared at 03:00:00 to 03:01:00 (G05, G24), c2lo and c2hi at 04:15:00 to 04:16:00 (G29, G25),
+p4h and p4c at the injected epoch (G32, G13), nothing on the controls; p3h's code is clean, so its code half declares
+nothing, and its phase half is expected over the bar at G32 04:15:00 if G32 still carries an ambiguity there.
+
+**c. Act on the bed.** The eight cases and their three controls with the key `act`, graded with `ugr_grade.py`
+against section 4's bar (the same control, same variant). Expected:
+- c1lo, c1hi, c2hi and p4h pass: the satellite leaves the epoch whole at a cold start (c1, p4h after the gap, when
+  the model pruned its ambiguity) or loses its code under holds (c2hi: no MW slip, so no hold lost);
+- c2lo, p3c and p4c pass, as before;
+- p3h stays as it is (the phase half does not act);
+- the controls identical to their measure arms but for the new trace's action column (nothing declared).
+Risk named before the run: if G32 in p4h still carries an ambiguity at its return, the response is the code-only
+branch, the 2 ms phase seeds into the carried ambiguity and p4h stays a failure (then the phase half is needed for it).
+
+**d. Act on the 85 starts,** only if b declares nothing beyond the census's whole-millisecond rows; then both rows are
+reported (the 85-start table of the reference user: 3D median by hour, hold share, against `agu3_r4c`). If b declares
+anything else, the runs stop after b and c, and the report says the null is the question, not the test.
