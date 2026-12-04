@@ -346,7 +346,9 @@ std::map<std::string, std::string> recordedContent(bool we) {
         "ev_pb,ev_cb,ev_clk,"
         "innov_code_m,innov_phase_m,"
         "res_code_m,res_phase_m,"
-        "amb_m,amb_var,iono_m,iono_var\n";
+        "amb_m,amb_var,iono_m,iono_var,"
+        "sd_pivot,sd_innov_code_m,sd_res_code_m,sd_sigma_code_m,"
+        "sd_innov_phase_m,sd_res_phase_m,sd_sigma_phase_m\n";
     t["closed_loop_ar_fixes.csv"] =
         "week,tow,system,signal,sat,ref_sat,cmp,float_cyc,cond_sigma_cyc,fixed_int,determined,kept,"
         "z_fixed,z_total,ratio,p_s,gen_sat,gen_ref\n";

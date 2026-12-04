@@ -58,7 +58,12 @@ GnssConfig loadConfig(const std::string& json, const std::string& tag) {
 
 TEST(RxSatCodeBiasFamilyTest, TheRowDeclaresTheFamilyThatTheCardDescribes) {
     const StateFamilySpec& s = specOf(StateFamily::RxSatCodeBias);
-    EXPECT_EQ(static_cast<std::size_t>(StateFamily::RxSatCodeBias) + 1, kStateFamilyCount);
+    // A valid index, after every family the RT snapshot carries (the snapshot harvests the tagged families in
+    // enumerator order, StateFamily.hpp): adding the family renumbered no carried one; it carries no tag itself.
+    const std::size_t at = static_cast<std::size_t>(StateFamily::RxSatCodeBias);
+    EXPECT_LT(at, kStateFamilyCount);
+    for (std::size_t i = at; i < kStateFamilies.size(); ++i)
+        EXPECT_EQ(kStateFamilies[i].snapshot_tag, nullptr) << kStateFamilies[i].name;
     EXPECT_STREQ(s.label_prefix, "RSCB:");
     EXPECT_EQ(s.snapshot_tag, nullptr);
     EXPECT_EQ(s.reinflation, kNoReinflation);
