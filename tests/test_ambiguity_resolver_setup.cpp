@@ -73,7 +73,7 @@ TEST(AmbiguityResolverSetupTest, CopiesEveryFieldOfTheResolverConfiguration) {
         "hold_release_cyc": 0.25, "refloat_partner_signal": true,
         "no_ratio_upper_bound": true, "nl_pair_sigma_test": true, "wl_admit_sigma_test": true,
         "third_signal_float": true, "ewl_decided_first": true, "extra_signals": true,
-        "nl_pair_settle_test": true, "nl_pair_common_test": true, "nl_pair_small_call_odds": true,
+        "nl_pair_settle_test": true, "nl_pair_common_test": true, "nl_pair_small_call_odds": true, "search_includes_pivot": true,
         "gate_alpha": 0.02, "log_search_spectrum": true, "success_rate_replaces_sigma_gate": true,
         "log_search_candidates": true, "third_signal_restart_scope": true,
         "active_systems": ["GPS", "Galileo"])", "\"state_ambiguity_basis\": \"nl_wl\", "),
@@ -113,6 +113,7 @@ TEST(AmbiguityResolverSetupTest, CopiesEveryFieldOfTheResolverConfiguration) {
     EXPECT_TRUE(c.nl_pair_settle_test);                 EXPECT_NE(c.nl_pair_settle_test, def.nl_pair_settle_test);
     EXPECT_TRUE(c.nl_pair_common_test);                 EXPECT_NE(c.nl_pair_common_test, def.nl_pair_common_test);
     EXPECT_TRUE(c.nl_pair_small_call_odds);             EXPECT_NE(c.nl_pair_small_call_odds, def.nl_pair_small_call_odds);
+    EXPECT_TRUE(c.search_includes_pivot);               EXPECT_NE(c.search_includes_pivot, def.search_includes_pivot);
     EXPECT_DOUBLE_EQ(c.gate_alpha, 0.02);               EXPECT_NE(c.gate_alpha, def.gate_alpha);
     EXPECT_TRUE(c.log_search_spectrum);                 EXPECT_NE(c.log_search_spectrum, def.log_search_spectrum);
     EXPECT_TRUE(c.success_rate_replaces_sigma_gate);    EXPECT_NE(c.success_rate_replaces_sigma_gate, def.success_rate_replaces_sigma_gate);

@@ -240,6 +240,12 @@ struct AmbiguityResolverConfig {
     /// 1 / (1 - min_success_rate).  Off (default): byte-identical (the per-pair PAIRODDS lines are logged either way).
     bool   nl_pair_odds_gate{ false };
     bool   nl_pair_small_call_odds{ false };  ///< With nl_pair_sigma_test: a call with fewer new arcs than the common test needs requires each arc's odds of its integer against the next (testPairsSmallCallOdds).
+    /// The search includes the pivot's own pair (@c estimation.ambiguity_resolution.search_includes_pivot): a group's
+    /// frozen BSSD pivot that passes the AR elevation mask, the unresolvable flag and ar_active_systems is the group's
+    /// search reference, so the pairs are the single-difference states themselves (one more integer per group).  At a
+    /// change of the search reference the held-pair memory is re-keyed (rekeyHeldPairsToReference) and a frozen pivot is
+    /// never refloated by the release rule (redirectPivotRelease).  Off (default): byte-identical.
+    bool   search_includes_pivot{ false };
     bool   wl_admit_sigma_test{ false };   ///< The wide-lane code admission as |d| over wl_sigma_scale times sigma_w (wlCodeAdmitsBySigma) in place of |d| + 3 sigma_w <= wl_max_frac.
     double gate_alpha{ 0.01 };             ///< False-refusal rate of the two sigma forms (per call, per row).
     double nl_sigma_scale{ 1.0 };          ///< The receiver class's narrow-lane error scale (>= 1), set by the engine from the receiver type.
@@ -787,6 +793,64 @@ struct ExtraWideLaneAdmission {
  */
 ExtraWideLaneAdmission admitExtraWideLane(double e, double sigma_e, double wl_max_frac);
 
+/// What @ref rekeyHeldPairsToReference did to the held-pair memory at one change of the search reference.
+struct HeldPairRekey {
+    int  rekeyed{ 0 };     ///< Entries now keyed on the new reference (the old reference's own pair included).
+    int  dropped{ 0 };     ///< Entries removed because the new reference had no remembered pair against the old one.
+};
+
+/**
+ * @brief Re-key the held-pair memory at a change of the search reference
+ *        (@ref AmbiguityResolverConfig::search_includes_pivot).
+ *
+ * The memory holds, per "sat_i|sat_ref|sig_hi|sig_lo", the integers of a held double difference (i - ref).  At a change
+ * of one group's reference from @p r_old to @p r_new, every entry of that group against @p r_old (satellites of
+ * @p constellation, higher signal @p sig_hi) is replaced:
+ *  - when the bridge (r_new - r_old) with the same two signals is remembered, an entry (i - r_old) becomes
+ *    (i - r_new) = (i - r_old) - (r_new - r_old): n1, wl and each extra signal's ewl and n are differences of two
+ *    remembered integers (an extra signal the bridge lacks is left out), and the bridge itself becomes
+ *    (r_old - r_new) with every integer negated.  No integer is asserted that was not held;
+ *  - without the bridge, the entry is dropped: the pairs against r_new carry its float and are searched again.
+ * Entries of other groups or other references are untouched.
+ *
+ * @param held           The held-pair memory (modified in place).
+ * @param constellation  The group's constellation letter (the first character of a satellite id).
+ * @param sig_hi         The group's signal (the held pair's higher-frequency signal).
+ * @param r_old          The reference before the change.
+ * @param r_new          The reference after the change.
+ * @return The counts of re-keyed and dropped entries.
+ */
+HeldPairRekey rekeyHeldPairsToReference(std::map<std::string, AmbiguityResolution::HeldPairFix>& held,
+                                        char constellation, const std::string& sig_hi,
+                                        const std::string& r_old, const std::string& r_new);
+
+/**
+ * @brief Keep frozen pivots out of the release rule's choice
+ *        (@ref AmbiguityResolverConfig::search_includes_pivot).
+ *
+ * The release rule may choose a reference that most of its held pairs contradict.  A frozen BSSD pivot has no float to
+ * refloat (its column is 0 by construction with zero variance), so a chosen frozen pivot is replaced by the
+ * non-reference satellites of the contradicted pairs it references.
+ *
+ * @param chosen        The satellites the release rule chose (@c chooseReleaseSatellites_).
+ * @param contradicted  (sat_i, sat_ref) of the contradicted held pairs.
+ * @param frozen        The frozen BSSD pivot satellites.
+ * @return The satellites to refloat, sorted, without duplicates and without a frozen pivot.
+ */
+std::vector<std::string> redirectPivotRelease(const std::vector<std::string>& chosen,
+                                              const std::vector<std::pair<std::string, std::string>>& contradicted,
+                                              const std::set<std::string>& frozen);
+
+/// The run counters of @ref AmbiguityResolverConfig::search_includes_pivot.
+struct SearchPivotCounters {
+    long long pivot_reference{ 0 };   ///< Group-epochs whose search reference is the frozen pivot.
+    long long other_reference{ 0 };   ///< Group-epochs whose reference is another satellite (the pivot failed a filter).
+    long long reference_changes{ 0 }; ///< Changes of a group's search reference.
+    long long rekeyed{ 0 };           ///< Held-pair entries re-keyed to the new reference.
+    long long dropped{ 0 };           ///< Held-pair entries dropped (no bridge to the new reference).
+    long long pivot_releases_redirected{ 0 };  ///< Release choices of a frozen pivot replaced by its pairs' satellites.
+};
+
 /// One signal of a satellite pair, as @ref splitPrimaryAndExtra reads it.
 struct PairSignal {
     std::string signal;   ///< Signal name; its second character is the RINEX band digit ("L5Q" is band 5).
@@ -1123,6 +1187,19 @@ public:
      */
     std::string pairConditionsRunEndLine() const;
 
+    /// True when the search includes the pivot's own pair (search_includes_pivot).
+    bool searchPivotActive() const { return config_.search_includes_pivot; }
+
+    /// The run counters of search_includes_pivot.
+    const SearchPivotCounters& searchPivotCounters() const { return search_pivot_counters_; }
+
+    /**
+     * @brief The run-end line of search_includes_pivot: group-epochs with the pivot as the search reference and with
+     *        another reference, reference changes, held-pair entries re-keyed and dropped, release choices redirected.
+     * @return One line; written only when @ref searchPivotActive.
+     */
+    std::string searchPivotRunEndLine() const;
+
     /// The run counters of the fixing-gate forms.
     const FixingGateCounters& fixingGateCounters() const { return fixing_gate_counters_; }
 
@@ -1236,6 +1313,8 @@ private:
     friend struct ArFixQualityTestAccess;
     /// Test seam for the search over the not-yet-held candidates (tests/test_ar_unheld_search.cpp).
     friend struct ArUnheldSearchTestAccess;
+    /// Test seam for the pair builder under search_includes_pivot (tests/test_ar_search_pivot.cpp).
+    friend struct ArSearchPivotTestAccess;
 
     // -----------------------------------------------------------------------
     // WL-constrained N_1 search functional
@@ -1563,6 +1642,19 @@ private:
 
     /// Held pairs by "sat_i|sat_ref|sig_hi|sig_lo" (hold_release_cyc > 0 only).
     std::map<std::string, AmbiguityResolution::HeldPairFix> held_pairs_;
+    /// search_includes_pivot: each group's ("G|L1C") search reference at its last search, for the re-keying.
+    std::map<std::string, std::string> search_ref_of_group_;
+    /// search_includes_pivot: the frozen BSSD pivots of the current call (read from the state at the call's start).
+    std::set<std::string> frozen_pivots_;
+    SearchPivotCounters search_pivot_counters_;   ///< Run counters of search_includes_pivot.
+
+    /**
+     * @brief search_includes_pivot: count each group's reference kind and re-key the held-pair memory where a group's
+     *        search reference changed since its last search (one SPPREF line per change).
+     * @param pairs  This call's pairs.
+     * @param tow    Epoch time of week [s], for the log line.
+     */
+    void noteSearchReferences_(const std::vector<DdPair>& pairs, double tow);
     /// Satellites queued by refloat_partner_signal in this epoch's refreshArcAges_.
     std::vector<std::string> partner_release_;
     /// Per ambiguity key: the continuity generation seen last epoch and the epochs
