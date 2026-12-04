@@ -627,3 +627,14 @@ satellite whole at each declared epoch):
 The 85-start row: median of the hourly 3D medians 0.128, 0.0304, 0.0245 m against 0.128, 0.0304, 0.0245 m; median
 hold share 95.0 % against 95.0 %. The test removes the 9 cm first-epoch error of reading A at 145 arht and leaves the
 row of the reference user otherwise unchanged.
+
+## 10. Correction to 9.2: the largest undeclared range statistic, 2026-12-04
+
+The 0.61 of section 9.2 ("the largest undeclared range statistic of any start") is the largest of the first 30 of the
+85 starts in the grader's output order (days 143 and 144 up to 144 scrz: G01 05:59:00, 17.4 degrees), read from a
+truncated view of `runs_gps/_user/dfg/ugr_measure_starts_out.txt`. Over all 85 starts the largest undeclared range
+statistic (column `T` of `gross_row_test.csv` over the rows with `declared` 0) is 0.77: 147 wuh2 G17 04:36:30,
+17.4 degrees; the next are 0.75 (146 scrz G01 05:30:00) and 0.71 (145 scrz G01 05:33:30). The reading of 9.2 stands:
+against the bar of 4.89 the null sits far inside it. The managing session found the 0.77 in its re-grade. Further
+results of the test: the continuation card UGR2 (`UGR2-USER-GROSS-ROW-THREE-BAND.md`), opened because this file is at
+the size bar.
