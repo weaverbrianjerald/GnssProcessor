@@ -308,3 +308,7 @@ pair sigma test refusing G06-G04 (48 epochs) and G11-G04 (28 epochs), the settle
 the success rate 13. At 04:46:00 the key-on fractions are G06-G04 +0.463, G03-G04 -0.285, G26-G04 -0.297 (the
 settle or common-fraction condition refuses it at ratio 7.07). Searching against the pivot puts its float error into
 every pair and the larger set meets the pair tests later than the key-off 4-pair set: settled 3.45 against 4.41 cm.
+
+**Debug suite (2026-12-04, run 04:06, unity tree of 4149fda's sources).** `gnss_tests.exe` 5,526 cases in 775
+suites: 5,432 passed, 94 skipped, 0 failed (three shards, 1,027 s wall; `unit_shards.py`, results in
+`D:/GnssProcessorSupport/gates/search_pivot_pair/suite/summary.txt`).
