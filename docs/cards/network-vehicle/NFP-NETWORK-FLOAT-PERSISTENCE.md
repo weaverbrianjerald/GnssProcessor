@@ -4,26 +4,11 @@
 
 - **id:** NFP
 - **topic:** network-vehicle
-- **status:** open
-- **summary:** Pre-registered 2026-12-03 at the managing session's order of 18:08, before any number is computed.
-  - At the user, today's finding (card UFC and card GL5U3 sections 3 and 4, both on unmerged branches):
-    - post-fit phase residuals persist for minutes (rho 0.75 at one epoch, 1/e at 4 to 5 minutes), while the filter
-      counts each epoch as independent;
-    - its stated sd is 2 to 3 times too small by the time it fixes, and the receivers with the longest persistence
-      are the most over-confident (rank +0.52);
-    - at the worst of them a wrong fix passed a success rate of 0.99911.
-  - At the network, a long-open item of the same shape: holds the post-fit phase contradicts at edge stations on every
-    observed day (card [HLA](HLA-HELD-LINK-AUDIT.md) and its successors [HLA2](HLA2-SIGN-RELEASE-GPS-ONLY.md),
-    [HLA3](HLA3-SIGN-RELEASE-LIMIT.md); GUAM00GUM on day 146 held G09 one cycle off for 33 minutes), and a stated sigma
-    that fails its factor.
-  - This card reads, on the two-band GPS-only reference networks of days 143 to 147, whether the stations with long
-    residual persistence are the stations that carry the contradicted holds. From disk only: no build, no run; a
-    proposal only.
-  - Result (2026-12-03): yes. The 16 stations with a contradicted hold have a median phase Lambda of 4.8 against
-    2.8 (p 0.0001). The rank correlation is positive on all five days (+0.40 to +0.47), and it holds without the
-    contradicted links themselves. Code persistence, latitude, neighbour distance and link counts do not separate the
-    stations. Their decisions sit at |frac_if| / sigma_if 0.66 against 0.48. Proposal: the ring fix's stated sigma
-    scaled by the station's measured persistence, one helper with the user's.
+- **status:** parked
+- **summary:** Ranking proved, widening closed: post-fit phase persistence marks the stations that carry the network's
+  contradicted holds (reading and oracle arm), but no widening of the ring fix's decision odds removes them at an
+  acceptable cost (oracle, uniform and relative arms, 2026-12-03 and 04); what would reopen it: a re-test of held
+  integers by the station's persistence (not ordered).
 - **dates:** 2026-12-03 (pre-registration; the reading, evening; the oracle arm's decision rule and results, night);
   2026-12-04 (the relative arm's decision rule and results).
 - **knobs / posture:** none for the reading; the oracle arm's instrument `network.ring_fix.sigma_scale_table` (default
