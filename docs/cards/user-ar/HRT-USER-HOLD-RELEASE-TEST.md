@@ -212,3 +212,61 @@ fixed-cycles ledger (unit test chi-square 2 at α 1e-6 from the float's pair cov
 nominal. Reusable by the user: the
 detachment principle (section 3), the unit test's form, the bar and the same / other counts, the gap test. Not
 reusable: every scale built from other stations or chords.
+
+## 5. Whole-set leaves of the held census (read 2026-12-04, 04:57)
+
+Ordered by the managing session after card UGR section 5.2 (on the truth bed, one held satellite's MW slip takes every
+hold with it, back 37 minutes later). Script `hrt_leaves.py` (outputs `hrt_leaves.txt`, `hrt_leaves_events.csv`,
+`hrt_leaves_jumpcost.csv`). A whole-set epoch is an epoch at which three or more satellites leave the held set while
+still present (`HELDSET ... leave cause=present`).
+
+**How the census counts.** `AmbiguityResolver.cpp` lines 1880 to 1910 (92a4055): a satellite is in the held set when
+its double difference against the search's reference (the pairs of this epoch's search) has a held variance on at
+least two signals, and the reference is in the set with them. A held set is therefore expressed against one satellite.
+When that satellite's own ambiguity is reset, or the search takes a different reference that is not held, every pair
+loses its held variance in the census and in the search at once, while the double differences between the other
+satellites stay pinned in the state.
+
+**Counts (sums over 85 starts).**
+
+| row | joins | leaves while observed | by absence | whole-set epochs (starts) | reference reset at that epoch | reference changed to an unheld satellite | a GF jump at that epoch | back to the count before, median |
+|---|---|---|---|---|---|---|---|---|
+| agu3_r4c | 876 | 112 | 350 | 13 (12) | 4 | 9 | 0 | 5.8 min (3 not back) |
+| agu3_r4j | 1,015 | 276 | 334 | 34 (23) | 14 | 20 | 19 | 7.5 min (5 not back) |
+| spp0 | 876 | 112 | 350 | 13 (12) | 4 | 9 | 0 | 5.8 min (3 not back) |
+| spp1 | 848 | 55 | 286 | 1 (1) | 1 | 0 | 0 | 18.0 min |
+
+(`agu3_r4c` and `spp0` equal `agu3_rpbr` trace for trace, so their rows agree.) Every whole-set epoch of the four rows
+has one of the two causes: the reference among the leavers with its own reset logged at that epoch (a phase-bias
+discontinuity reset, an MW slip, a GF jump), or a change of the search reference to a satellite not held (at ARHT, for
+example, the reference moves from G14 to the rising G30 on four of five days). Back to the count before: 19.0 minutes
+median after a reference reset, 4.5 after a reference change (key off, `agu3_r4c`); 9.0 and 7.0 in `agu3_r4j`.
+
+**(1) The reference, and the search-pair key.** Yes. A whole-set epoch with a reset has the reset satellite as the
+search's reference after that epoch: either it was the reference (11 of the 19 jump epochs of `agu3_r4j`), or the
+search moves its reference to it (the other 8: 144_quin G03, 145_bake and 146_bake G04, 145_dav1 G20 and G15,
+147_arht G14 and G22, 147_dav1 G15; the reference rule takes a satellite whose ambiguity was just reset). The
+remaining whole-set epochs are reference changes without a reset. With the key on
+(`spp1`), where the frozen BSSD pivot is the reference of every group and its hand-over to a held satellite is an exact
+relabelling (card SPP section 3), whole-set epochs fall from 13 to 1 and leaves while observed from 112 to 55. The one
+left (147_bake minute 66) is a pivot hand-over to a satellite not held (`SPPREF` G31 to G28), back in 18 minutes.
+
+**(2) The jump test's cost.** `agu3_r4j` against `agu3_r4c`, epochs after minute 60: hold share median 95.0 against
+86.7 %, lower at 22 starts; 831 epochs held in r4c and not in r4j, 438 the other way. Of the 831, 463 (55.7 %) lie in
+an r4j gap (no held pair) that starts at a whole-set epoch with a GF jump reset at that epoch. The jump test resets
+the reference itself at 11 of its 19 whole-set epochs (DAV1 G15 three times, ARHT G08 and G22, BADG G11 and G21, BAKE
+G04 and G16, G24 twice); after the 19 jump-started whole-set epochs the count is back in 11.5 minutes median and up to 109.5
+(143_dav1 minute 56; 147_dav1 minute 48: 101.5), 4 not back by the run's end. More than half of the jump test's cost in hold share is the census
+and search losing every pair when the reset satellite is the reference, not the loss of the reset satellite itself.
+
+**For the proposal.** A slip of the reference needs to cost the other pairs nothing: the double differences between
+the other held satellites keep their held variance in the state, and only the reset satellite's own ambiguity is
+free. Two forms remove the loss: (a) the search-pair key, where the reference is the frozen pivot, never reset (a slip
+of the pivot satellite is a pivot hand-over, exact when the new pivot is held); (b) with the key off, a reference
+chosen among the held satellites, so that a reset or a newly risen satellite never becomes the reference of a held set
+(today it does: section 5 (1))
+(the re-key of card SPP section 3 already re-expresses the held-pair memory through a bridge when the new reference
+was held against the old). Under (a) the census counts `leaves_present` measure releases and resets of non-reference
+satellites; under the key off, 9 of 13 of them are bookkeeping of the reference. The release test of section 3 is
+read against the held set's state, not against the census, so it is unaffected by the choice; its reset of a released
+set (the main filter to the twin) is a reference-free operation.
