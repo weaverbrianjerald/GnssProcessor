@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 614 public const getters without arguments; 1474 dump statements.
+// 616 public const getters without arguments; 1476 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -229,6 +229,8 @@ add("dataSnoopingCritical", cfg.dataSnoopingCritical());
 add("enableFullRKernel", cfg.enableFullRKernel());
 add("logInnovationTest", cfg.logInnovationTest());
 add("innovationIdentification", cfg.innovationIdentification());
+add("innovationIdentificationPivotHandover", cfg.innovationIdentificationPivotHandover());
+add("innovationIdentificationIterate", cfg.innovationIdentificationIterate());
 add("getBadMeasPercent", cfg.getBadMeasPercent());
 add("getAmbiguityStd", cfg.getAmbiguityStd());
 add("getCodeNoiseAmplify", cfg.getCodeNoiseAmplify());

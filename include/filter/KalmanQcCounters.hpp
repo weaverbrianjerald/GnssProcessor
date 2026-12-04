@@ -41,6 +41,12 @@ namespace GnssProcessor {
         std::size_t complete_resets = 0;           ///< Complete-reset backstops.
         std::size_t stuck_bias_resets = 0;         ///< Stuck satellite code biases reset after
                                                    ///< the commit.
+        std::size_t reseed_held_worst_row = 0;     ///< Held ambiguities re-seeded from code by the
+                                                   ///< worst-row rule (held: the resolver's census rule).
+        std::size_t reseed_float_worst_row = 0;    ///< Floating ambiguities re-seeded from code by it.
+        std::size_t reseed_held_identity = 0;      ///< Held ambiguities re-seeded from code by the
+                                                   ///< identification's response.
+        std::size_t reseed_float_identity = 0;     ///< Floating ambiguities re-seeded from code by it.
     };
 
     /**
@@ -64,6 +70,10 @@ namespace GnssProcessor {
         { "MW tiebreak overrides",          &KalmanQcCounters::mw_tiebreak_overrides },
         { "complete resets",                &KalmanQcCounters::complete_resets },
         { "stuck code-bias resets",         &KalmanQcCounters::stuck_bias_resets },
+        { "code re-seeds held, worst row",  &KalmanQcCounters::reseed_held_worst_row },
+        { "code re-seeds float, worst row", &KalmanQcCounters::reseed_float_worst_row },
+        { "code re-seeds held, identity",   &KalmanQcCounters::reseed_held_identity },
+        { "code re-seeds float, identity",  &KalmanQcCounters::reseed_float_identity },
     };
 
     /**

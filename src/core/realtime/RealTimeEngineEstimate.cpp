@@ -156,6 +156,10 @@ void RealTimeEngine::runMeasurementUpdate(RtEpochContext& ctx) {
             }
         }
     }
+    // The post-fit test's events for the default log: every phase reset or exclusion with its rule, the rows'
+    // return, the code re-seeds and the significant identities, whatever the keys.
+    for (const std::string& line : kalman_filter_->takeDefaultLogLines())
+        log_manager_.getLogger("rt_engine")->info("{}", line);
     // The phase-factor estimator reads the committed update (phase_scale_measure).
     observeFloatPhaseScale_(ctx);
 }
@@ -557,6 +561,10 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, float_phase_scale_.runEndLine());
     if (iono_file_)   // silent unless network.closed_loop.iono_file
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, iono_file_constraint_.runEndLine());
+    if (kalman_filter_)
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, kalman_filter_->codeReseedRunEndLine());
+    if (kalman_filter_)
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, kalman_filter_->postFitEventRunEndLine());
     if (config_.innovationIdentification() && kalman_filter_)   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   kalman_filter_->innovationIdentificationRunEndLine());

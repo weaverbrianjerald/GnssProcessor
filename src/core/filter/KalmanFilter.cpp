@@ -349,6 +349,20 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         last_reset_signals_.clear();
         was_complete_reset_ = false;
 
+        // The post-fit phase-row events of the default log: at an epoch's first pass, lines no owner took are
+        // dropped and every row out that this pass carries again is written back.
+        if (!(post_fit_events_epoch_ == measurement.time)) {
+            post_fit_events_epoch_ = measurement.time;
+            post_fit_events_.lines.clear();
+            std::vector<std::string> ph_sats, ph_sigs;
+            for (size_t i = 0; i < measurement.satellite_ids.size() && i < measurement.signal_types.size(); ++i) {
+                if (obsTypeOf(measurement.signal_types[i]) != ObsType::Phase) continue;
+                ph_sats.push_back(measurement.satellite_ids[i]);
+                ph_sigs.push_back(measurement.signal_types[i]);
+            }
+            post_fit_events_.noteReturns(ph_sats, ph_sigs);
+        }
+
         // Concise-log gating: pass 1 emits live; passes ≥2 append to the gate
         // buffer without clearing, so every pass's outlier lines accumulate and
         // endEpoch replays them in order.  beginEpoch clears between epochs.
@@ -439,6 +453,13 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
                     epoch_prefix, inflated_count);
             }
         }
+
+        // The identification's retest (estimation.innovation_identification_iterate) uses the measurement noise
+        // of the epoch's first pass: the noise before this epoch's Huber R-inflations, which start on pass two.
+        const bool ident_again = config_.innovationIdentificationIterate() && iter_running_
+            && iter_epoch_time_ == measurement.time && innov_ident_time_ == measurement.time && innov_ident_used_;
+        Eigen::MatrixXd R_before_huber;
+        if (ident_again && !pending_r_inflations_.empty()) R_before_huber = R_;
 
         // --- Apply pending Huber R-inflations from previous pass -----------
         // The Huber post-fit dispatch queues R targets for sub-cycle phase rows
@@ -533,6 +554,52 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
                               epoch_prefix, innov_ident_.sat, innov_ident_.stat, innov_ident_.crit, innov_ident_.q,
                               innov_ident_.clear ? 1 : 0, innov_ident_.runner_up.empty() ? "-" : innov_ident_.runner_up,
                               innov_ident_.runner_up_conditional, innov_ident_.runner_up_crit);
+            }
+            // The iteration of this epoch starts with the first pass's identity.
+            iter_epoch_time_    = measurement.time;
+            iter_running_       = config_.innovationIdentificationIterate() && innov_ident_.valid;
+            iter_acted_         = false;
+            iter_not_separable_ = false;
+            iter_step_          = 1;
+            iter_acted_cols_    = 0;
+            iter_phase_rows_    = innov_ident_.phase_rows;
+            if (iter_running_ && innov_ident_.runner_up_crit > 0.0)
+                klogger->info("{}IDENT separability runner_up={} rho={:.3f} p_mis={:.2e}", epoch_prefix,
+                              innov_ident_.runner_up, innov_ident_.runner_up_corr, innov_ident_.misident_prob);
+            if (innov_ident_.valid && innov_ident_.stat > innov_ident_.crit)
+                post_fit_events_.line(identityDefaultLogLine(innov_ident_, 1));
+        } else if (ident_again && ldlt.info() == Eigen::Success) {
+            // Test again after a response used the identity: this pass's innovations and P (the acted
+            // satellites' rows are out through their exclusion), the first pass's measurement noise.
+            const Eigen::Index mi = measurement.innovations.size();
+            Eigen::MatrixXd S_inv;
+            if (R_before_huber.size() != 0) {
+                const Eigen::MatrixXd S_id = S - R_ + R_before_huber;
+                Eigen::LDLT<Eigen::MatrixXd> ldlt_id(S_id);
+                if (ldlt_id.info() == Eigen::Success) S_inv = ldlt_id.solve(Eigen::MatrixXd::Identity(mi, mi));
+            } else {
+                S_inv = ldlt.solve(Eigen::MatrixXd::Identity(mi, mi));
+            }
+            if (S_inv.size() != 0) {
+                innov_ident_ = identifySlippedSatellite(measurement.satellite_ids, measurement.signal_types,
+                                                        measurement.innovations, S_inv);
+                innov_ident_used_ = false;
+                ++iter_step_;
+                ++innov_ident_counters_.iter_retests;
+                klogger->info("{}IDENT step={} sat={} T={:.2f} crit={:.2f} q={} clear={} runner_up={} T_cond={:.2f} "
+                              "crit={:.2f} rho={:.3f} p_mis={:.2e}",
+                              epoch_prefix, iter_step_, innov_ident_.valid ? innov_ident_.sat : "-", innov_ident_.stat,
+                              innov_ident_.crit, innov_ident_.q, innov_ident_.clear ? 1 : 0,
+                              innov_ident_.runner_up.empty() ? "-" : innov_ident_.runner_up,
+                              innov_ident_.runner_up_conditional, innov_ident_.runner_up_crit,
+                              innov_ident_.runner_up_corr, innov_ident_.misident_prob);
+                post_fit_events_.line(identityDefaultLogLine(innov_ident_, iter_step_));
+                if (decideIdentityStep(innov_ident_) == IdentityStep::Quiet) {
+                    iter_running_ = false;
+                    ++innov_ident_counters_.iter_end_quiet;
+                }
+            } else {
+                iter_running_ = false;
             }
         }
         const auto t_after_K = clk::now();
@@ -974,15 +1041,37 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         }
     }
 
+    std::string KalmanFilter::codeReseedRunEndLine() const {
+        const KalmanQcCounters& q = qc_counters_;
+        return fmt::format("Post-fit code re-seeds of ambiguities: worst-row rule held {} floating {}; identification "
+                           "held {} floating {}", q.reseed_held_worst_row, q.reseed_float_worst_row,
+                           q.reseed_held_identity, q.reseed_float_identity);
+    }
+
     std::string KalmanFilter::innovationIdentificationRunEndLine() const {
         const InnovationIdentificationCounters& c = innov_ident_counters_;
-        return fmt::format(
+        std::string line = fmt::format(
             "Innovation identification: {} epochs tested, {} with a satellite clear; post-fit actions on the "
             "named satellite {}, left to the worst-row rule {} (no satellite clear {}, the pivot named {}, "
             "slip estimate under the floor {}, identity already used {}, no row {})",
             c.epochs_tested, c.epochs_clear, c.acted_named,
             c.today_unclear + c.today_pivot + c.today_floor + c.today_used + c.today_no_rows,
             c.today_unclear, c.today_pivot, c.today_floor, c.today_used, c.today_no_rows);
+        if (config_.innovationIdentificationPivotHandover())
+            line += fmt::format("; named pivot: forced handovers requested {} (handed over {}, no partner {}), old "
+                                "pivot reset {}, handed over first by the coherent pivot detector {}, coherent "
+                                "detector deferred to the old pivot's reset {}",
+                                c.pivot_handovers, c.pivot_handed_over, c.pivot_no_partner, c.old_pivot_reset,
+                                c.pivot_coherent_first, c.pivot_coherent_deferred);
+        if (config_.innovationIdentificationIterate())
+            line += fmt::format("; iteration: retests {}, acted on a first candidate with a separable runner-up {}, "
+                                "acted at a later step {}, ended quiet {}, ended not separable {} (pair resets: rows "
+                                "{}, with the pivot {}), ended at the bound {}, held rows left out instead of a code "
+                                "re-seed {}",
+                                c.iter_retests, c.iter_acted_unclear, c.iter_acted_later, c.iter_end_quiet,
+                                c.iter_end_not_separable, c.iter_pair_resets, c.iter_pair_pivot, c.iter_end_bound,
+                                c.iter_held_left_out);
+        return line;
     }
 
     // ===================================================================
