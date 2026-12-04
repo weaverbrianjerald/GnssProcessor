@@ -327,3 +327,29 @@ truth bed, 233a08c; read from the card, not rerun):
 - **For this card's proposal:** an honest code and phase model is expected to make the float and the odds honest, not
   to shorten the first hold. The gain to look for is in the time to 10 cm where something else (the network's
   ionosphere) informs the float, and in odds that can be trusted.
+
+### 3.4 The float position's ratio on card GL5U2 section 4's truth-bed arms (from disk)
+
+Reader `ufc_truthbed_position.py` (`truthbed_position.txt`). Statistic as 2.1: `pos_err_3d_m / sig_3d_m` and per axis,
+before the first hold, RMS over minutes 10 to 50. Runs `_rap_<arm>_<rx>`.
+
+| Arm | SZZ: 3D (east / north / up) | S05 | S10 |
+|---|---|---|---|
+| today (`tbl`) | 2.04 (2.85 / 2.05 / 1.59) | 0.71 | 1.97 |
+| phase-colour state (`tbp`) | 1.21 (1.65 / 1.34 / 0.98) | 0.63 | 0.93 |
+| state, fixture's 0.5 mm white phase (`tbpw`) | 1.65 (2.18 / 1.80 / 1.36) | 0.81 | 1.09 |
+| ionosphere known to 5 cm (`tbi05`) | 1.13 | 0.60 | 1.86 |
+| ionosphere 5 cm + state (`tbpi`) | 0.61 | 0.34 | 1.40 |
+
+- **On the truth bed, the phase's time correlation is most of the float position's over-confidence.** Today SZZ and S10
+  run at 2.0, the size of the field's ratio at hold time (2.1). With the phase-colour state they come to 1.2 and 0.9.
+  S05, honest or under today (0.71), stays so.
+- **With the fixture's own 0.5 mm white phase,** SZZ rises again to 1.65, the same direction as its s1/n (3.22). The
+  user's 3 mm white phase had been carrying part of the colour, and the code multipath (3.3) is the candidate for the
+  rest.
+- **With the ionosphere known,** the state takes SZZ and S05 below 1 (0.61, 0.34) and S10 to 1.40. The east axis leads
+  at both SZZ and S10, as on the field (2.1).
+- **This does not carry over to the field by itself.** The fixture's colour is a chosen 4.4 to 4.9 mm with a 300-s
+  correlation time. The field's persistence and amplitude are what the widened trace measures (3.3). If the field's
+  phase persistence is of that size, the phase colour is the first candidate for the field's over-confidence too, ahead
+  of the code factor.
