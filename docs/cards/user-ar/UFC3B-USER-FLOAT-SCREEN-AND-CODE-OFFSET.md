@@ -184,3 +184,10 @@ wrong-looking holds).
 - **Where the releases fall.** WUH2, SCRZ, STPM and WTZZ carry 31 of the 40 (10, 8, 8, 5), and the worst pair at STPM
   is G25 L2W or G26 L1C, |w| 3.3 to 5.8, in seven of its eight releases: the sites and satellites with the largest arc offsets of the
   code questions above. Code x2 dilutes the offset; it does not remove it from the test.
+
+## 2026-12-04: the code questions, a correction of the attribution (the managing session's re-computation)
+
+`sd_res_code_m` is a difference against the row's `sd_pivot`, and an arc as defined above can contain a pivot change.
+With arcs also ended at every change of `sd_pivot` (the managing session's `manager_tools\code_arc_offset.py`): field
+9.6 % of arcs over the 1e-3 point, RMS t 2.08 (C1C 12.8 %, 2.39), bed 0.1 %, 1.05. The finding stands; the offset
+read is the satellite's minus the pivot's, so "(site, satellite)" above reads "(site, satellite against its pivot)".
