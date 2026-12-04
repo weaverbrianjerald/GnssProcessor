@@ -582,3 +582,73 @@ first fixes without refusing nearly every right one. What separates the wrong fi
 over its stated sd, which needs an independent reference. From disk, the largest fraction at the three wrong first fixes
 is 0.410, 0.344 and 0.145 cycle (PAIRSIGMA `cap_frac` and the success lines). A fraction-based bound (card GL5U3
 sections 6 and 7, the old cap and the per-pair odds gate) meets two of the three; it is a separate line, not this card's.
+
+## 2026-12-04: one factor on the float's covariance for the entry and the release (pre-registered before any reading)
+
+The managing session's addition to the acceptance-side order: the factor serves two tests, so it is defined on the
+float's covariance. The release test is card HRT's (branch `docs/hold-release-test-2026-12-04` at 68798aa): a twin
+float that no hold touches, T = (â_tw - N_H)ᵀ Q_tw⁻¹ (â_tw - N_H) with chi-square |H| and q = dᵀ (P_tw - P_main)⁻¹ d
+with chi-square 3, at the stated α. The managing session ruled that the level stays at α and the correction goes into
+the covariance. Written before any value of this section is read; the section above closed the three single
+components (F_P, F_C, F_I) as candidates, and this one defines their product as the covariance factor.
+
+**The definition.** The float's covariance P is replaced in every test by D P D, D = diag(F_class) over the state
+classes. D P D is positive definite whenever P is, cross-covariances keep their correlations, and every quadratic form
+of the tests scales by 1/F² within a class. Two classes, because the residuals' persistence differs between code and
+phase (section above: F_C median 2.2, F_P 3.1 on the field, 1.07 and 3.24 on the bed):
+- **the code class:** F_c² = s_c²·Λ_c;
+- **the phase class:** F_p² = s_p²·Λ_p.
+
+Here s² is the variance of unit weight of the class's between-satellite rows and Λ = 1 + 2 Σ_{k=1..20} ρ_k their
+integrated autocorrelation over 20 epochs (card UFC 3.2's form). The argument: a filter that takes its rows as white
+with variance σ² gives a state averaged over many epochs a variance too small by s²Λ when the rows' true variance is
+s²σ² and their correlation sums to Λ. The scalar form is F = max(F_c, F_p), used when one number has to serve, such as
+the narrow-lane block of the search, whose float error mixes the code's averaging and the position's projection.
+Which class governs that block is a measurement that waits for the float-only bed rows (below).
+
+**The estimator in the engine** (what a key would compute). Over the start's own rows up to the epoch of use, each
+class's rows (elevation at or above the user's mask, between satellites), with the normalized innovation of each row,
+e = v / √((H P Hᵀ + R)_ii):
+- s² is the mean of e², centred per epoch and signal, times m / (m - 1) for the m rows of the group;
+- the ρ_k are pooled over the arcs of 30 s steps of one (satellite, signal, pivot), as card UFC 3.2.
+
+**Its uncertainty at the epoch of use:** the delete-one-satellite jackknife of ln F² (each satellite's rows on both
+signals left out in turn), standard error se(ln F). Reported with F̂. The tests use F̂. The integrity variant
+exp(ln F̂ + 1.645 se), its one-sided 95 % upper bound, is named and is not used by the rule below.
+
+**Usable from** epoch 2K + 1 = 41 of a start (20.5 minutes at 30 s: the first epoch at which a lag-20 sum has an
+arc that long) and with at least 4 satellites carrying such an arc. Before that F = 1 (no inflation), and the decisions
+taken in that window are counted.
+
+**On disk** the innovation's predicted part H P Hᵀ is not written. So:
+- **code:** s_c is taken from `sd_innov_code_m / sd_sigma_code_m` (R only: an upper bound, by √(1 + HPHᵀ/R), small
+  past ignition);
+- **phase:** s_p is taken from the post-fit `sd_res_phase_m / sd_sigma_phase_m`. A post-fit residual is shrunk by its
+  redundancy, so this is a lower bound. The phase innovation is not usable: its predicted part holds the float
+  ambiguity's variance.
+- **Λ:** from the post-fit series for both classes (the section above's F_P² and F_C²).
+
+The from-disk F_c leans high and F_p leans low. The rule below reads them as they are, and the bias is stated with the
+result.
+
+**Reading now, from disk, at the first-fix epoch** (the section above's starts, t_f and q_f), three candidates at
+0.05 / 3: F_c, F_p and F = max(F_c, F_p), each with se.
+1. **Ranking.** The section above's rule: Spearman with q_f on r4c, spp1 and the bed; slow against quick on both field
+   sets.
+2. **The factor's null.** The scaled float's error over its sd, q_f / F, against the 3D sd. A calibrated float has
+   E[q²] = 1 (`sig_3d_m` is the root of the trace of the position covariance), so the statistic is the RMS of q_f / F
+   per set, with a 95 % bootstrap interval over the starts. The null holds when the interval contains 1. The median is
+   given beside it; the RMS of the unscaled q_f is the control.
+3. **The usable epoch:** how many first fixes fall before epoch 41, and the median se(ln F) at the first fix.
+
+**What waits for rows `agu3_r5f`, `agu3_r5fj` and the bed's search-off rows** (the reference user with the integer
+search off; ordered from the gps-reference worker, run by it). Re-read there, every epoch from 41 on:
+1. **The ranking:** the Spearman of F(t) with q(t) pooled per 10-minute bin, and per site of the median F against the
+   median q from minute 40.
+2. **The null:** the RMS of q(t) / F(t) per 10-minute bin and per site class (slow, quick, bed), each to sit at 1, with
+   the unscaled RMS as the control.
+3. **The ambiguity class on the bed**, which has truth: the float between-satellite ambiguity's error over its stated
+   sd, with the scaled sd F_c, F_p and max. This shows which class governs the narrow-lane block, and so which F
+   enters the search and the twin's T.
+4. **HRT's T and q:** their null at the stated α with the scaled covariance, once the twin is built (card HRT,
+   order 1).
