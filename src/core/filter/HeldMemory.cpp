@@ -290,9 +290,18 @@ double heldPositionForm(const Eigen::VectorXd& x_f, const Eigen::MatrixXd& P_f, 
     if (pos_idx < 0 || x_f.size() < pos_idx + 3 || x_c.size() < pos_idx + 3) return 0.0;
     const Eigen::Vector3d dx = x_c.segment<3>(pos_idx) - x_f.segment<3>(pos_idx);
     const Eigen::Matrix3d C = P_f.block<3, 3>(pos_idx, pos_idx) - P_c.block<3, 3>(pos_idx, pos_idx);
-    const Eigen::LDLT<Eigen::Matrix3d> ldlt(0.5 * (C + C.transpose()));
-    if (ldlt.info() != Eigen::Success || !ldlt.isPositive() || ldlt.vectorD().minCoeff() <= 0.0) return 0.0;
-    return dx.dot(ldlt.solve(dx));
+    // A held set of fewer than three independent rows moves the position only inside the range of
+    // C, which is then singular: the form is taken over that range (pseudo-inverse), never refused.
+    const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> es(0.5 * (C + C.transpose()));
+    if (es.info() != Eigen::Success) return 0.0;
+    const Eigen::Vector3d ev = es.eigenvalues();
+    const double top = ev.maxCoeff();
+    if (!(top > 0.0)) return 0.0;
+    const Eigen::Vector3d u = es.eigenvectors().transpose() * dx;
+    double q = 0.0;
+    for (int i = 0; i < 3; ++i)
+        if (ev(i) > 1e-9 * top) q += u(i) * u(i) / ev(i);
+    return q;
 }
 
 double heldTestLevel(int dof, double alpha) {

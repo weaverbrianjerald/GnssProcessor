@@ -239,14 +239,16 @@ std::vector<HeldSetTest> heldMemoryTest(const HeldMemory& m, const StateManager&
  *
  * @f$q = \Delta^\top (P_{f} - P_{c})^{-1} \Delta@f$ over the position block, @f$\Delta = x_c - x_f@f$
  * (the difference of a float and its conditioning has covariance @f$P_f - P_c@f$).  Chi-square
- * with 3 degrees of freedom when the held set constrains the position fully.
+ * with 3 degrees of freedom when the held set constrains the position fully; with fewer
+ * independent rows @f$P_f - P_c@f$ is singular and the form is taken over its range (eigenvalues
+ * above 1e-9 of the largest), chi-square with that rank.
  *
  * @param x_f     Float state.
  * @param P_f     Float covariance.
  * @param x_c     Conditioned state.
  * @param P_c     Conditioned covariance.
  * @param pos_idx Index of the first position state.
- * @return q; 0 when the difference covariance is not positive.
+ * @return q; 0 when the difference covariance has no positive eigenvalue (no hold).
  */
 double heldPositionForm(const Eigen::VectorXd& x_f, const Eigen::MatrixXd& P_f, const Eigen::VectorXd& x_c,
                         const Eigen::MatrixXd& P_c, int pos_idx);

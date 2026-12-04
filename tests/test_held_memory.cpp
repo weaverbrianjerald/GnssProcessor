@@ -128,9 +128,18 @@ TEST(HeldMemoryTest, ConditioningOnceEqualsAHoldInstalledAndCarried) {
     run(true, xb, Pb);
     EXPECT_LT((xa_c - xb).cwiseAbs().maxCoeff(), 1e-9);
     EXPECT_LT((Pa_c - Pb).cwiseAbs().maxCoeff(), 1e-9);
-    // And the conditioned double differences sit on the integers.
-    EXPECT_NEAR((xa_c(3) - xa_c(2)) / kLam, 4.0, 1e-3);
-    EXPECT_NEAR((xa_c(4) - xa_c(2)) / kLam, -2.0, 1e-3);
+    // And the conditioned double differences sit where a pseudo-observation of variance r puts
+    // them: residual d_c = r (r I + Q_dd)^-1 d, with d the float's offset from the integers in metres.
+    Eigen::MatrixXd Hd = Eigen::MatrixXd::Zero(2, nx);
+    Hd(0, 3) = 1.0; Hd(0, 2) = -1.0;
+    Hd(1, 4) = 1.0; Hd(1, 2) = -1.0;
+    Eigen::Vector2d nm(4.0 * kLam, -2.0 * kLam);
+    const Eigen::Vector2d d = Hd * xa - nm;
+    const Eigen::Matrix2d Qdd = Hd * Pa * Hd.transpose();
+    const Eigen::Vector2d d_c_expected = kHoldVar * (kHoldVar * Eigen::Matrix2d::Identity() + Qdd).inverse() * d;
+    const Eigen::Vector2d d_c = Hd * xa_c - nm;
+    EXPECT_LT((d_c - d_c_expected).cwiseAbs().maxCoeff(), 1e-9);
+    EXPECT_LT(d_c.norm(), d.norm());
 }
 
 TEST(HeldMemoryTest, NoRowsLeavesTheStateUnchanged) {
