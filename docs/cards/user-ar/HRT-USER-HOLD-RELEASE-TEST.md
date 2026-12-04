@@ -10,7 +10,9 @@
   value each epoch: the difference is zero by construction and the rule has never fired (0 HOLDREL lines in 523 runs
   of seven rows; run-end "hold release 0" in every run). Read from disk, nothing built: the statistics the hold does
   not pin, measured over three known wrong fixes and the right holds of 85 field starts and 60 bed receivers, and a
-  proposal (a hold-free twin float, reset to it, a bar on the released integers).
+  proposal (a hold-free twin float, reset to it, a bar on the released integers). Section 5: every whole-set leave
+  of the held census is a reset or change of the search reference; the search-pair key removes 12 of 13, and more
+  than half of the jump test's hold-share cost sits in them.
 - **dates in the text:** 2026-12-04 (reading and proposal)
 - **knobs / posture:** none new; nothing built, nothing armed. The rule read is
   `estimation.ambiguity_resolution.hold_release_cyc` (ARMED in the reference files, card ARU).
