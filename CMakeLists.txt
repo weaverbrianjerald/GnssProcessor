@@ -848,6 +848,7 @@ add_executable(gnss_tests
     tests/test_amb_level_band_scope.cpp
     tests/test_innovation_screen.cpp
     tests/test_innovation_screen_engine.cpp
+    tests/test_three_carrier_user_engine.cpp
     tests/test_unrecorded_sat_gate.cpp
     tests/test_unrecorded_sat_gate_edges.cpp
     tests/test_code_bias_gap.cpp

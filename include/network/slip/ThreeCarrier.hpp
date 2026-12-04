@@ -176,6 +176,7 @@ struct ThreeCarrierLinkEpoch {
     bool   spike_resolved{false}; ///< ...as a spike.
     bool   unresolved{false};     ///< ...without a step to decide on.
     bool   lli5{false};           ///< The receiver set loss of lock on the band-5 signal this epoch (an L5 detector).
+    bool   lli12{false};          ///< ...on the band-1 or band-2 signal (read by the user's rule).
     bool   warm{false};           ///< The test used the arc's own variance.
     double y{std::numeric_limits<double>::quiet_NaN()};      ///< The step (m).
     double v{std::numeric_limits<double>::quiet_NaN()};      ///< The centred step (m).

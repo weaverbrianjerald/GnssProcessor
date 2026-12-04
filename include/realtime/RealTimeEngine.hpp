@@ -49,6 +49,8 @@
 #include "realtime/InnovationScreen.hpp"     // Consumer pre-update innovation screen
 #include "realtime/UnrecordedSatGate.hpp"    // Consumer rule for satellites without a stream record
 #include "realtime/CodeBiasGap.hpp"          // Consumer response to a code signal without its stream code bias
+#include "network/slip/ThreeCarrier.hpp"       // The three-carrier test's arc state, per-link result and counters (one owner with the network)
+#include "network/qc/CrossSectionTest.hpp"     // The small cross-section pool of the three-carrier test's cold form
 #include "realtime/PbStepTranslateLedger.hpp"  // Every-step ambiguity translation ledger
 #include "realtime/DatumHold.hpp"              // The keep-holds check of a datum change (card DHH)
 #include "realtime/MarkKeep.hpp"               // The keep check of a single-satellite mark (card SMK)
@@ -867,6 +869,19 @@ public:
      */
     void logCodeBiasGapSummary(const char* tag) const;
 
+    /**
+     * @brief One INFO line with the counters of the user's three-carrier slip test
+     *        (estimation.cycle_slip.three_carrier_m; card L5T2). Silent unless armed. Called at the same tails as
+     *        @c logCodeBiasGapSummary.
+     *
+     * @param tag Where the line comes from (for example "closed loop", "end of replay").
+     */
+    void logThreeCarrierSummary(const char* tag) const;
+
+    /// @brief The counters of the user's three-carrier slip test (tests, reports).
+    /// @return The test's run counters.
+    const ThreeCarrierCounters& threeCarrierCounters() const { return tc_counters_; }
+
     /// @brief The counters of the code-bias gap response (tests, reports).
     /// @return The response's run counters.
     const CodeBiasGap::Counters& codeBiasGapCounters() const { return code_bias_gap_.counters(); }
@@ -961,6 +976,7 @@ private:
     friend struct ArObserveTestAccess;  ///< Drives the observe-mode integer search over a hand-built StateManager and store.
     friend struct AmbiguityResolverSetupTestAccess;  ///< Reads the resolver configuration that initAmbiguityResolver built.
     friend struct ClockDiscReactionTestAccess;  ///< Drives the clock-discontinuity reaction and reads its trace events.
+    friend struct ThreeCarrierUserTestAccess;  ///< Drives the user's three-carrier test and response on hand-built observations.
     /// Convert GPS-scale time to UTC-scale time.
     static GnssTime gpsToUtcTime(const GnssTime& gps_time);
 
@@ -1090,6 +1106,11 @@ private:
         /// (key, epoch).  Empty unless the producer armed @c network.emit_pb_hold,
         /// so every unheld run is unchanged.
         std::set<std::string> pb_hold_handled;
+
+        /// The three-carrier test's held phase rows this epoch ("<sat>_<signal>"; card L5T2): written by the slip
+        /// seam, added to the update's exclusions.  Per-epoch by design (a hold lasts one epoch; the decision the
+        /// next epoch reads is in the arc state, a member).  Empty unless estimation.cycle_slip.three_carrier_m.
+        std::set<std::string> tc_hold_rows;
     };
 
     // --- Admission gates (RealTimeEngineAdmit.cpp) ------------------------
@@ -1192,6 +1213,30 @@ private:
      * @param excluded Row keys ("<sat>_<signal>") held out of the update (written).
      */
     void addCodeBiasGapExclusions_(std::set<std::string>& excluded);
+
+    // --- Three-carrier slip test at the user (RealTimeEngineSlipQc.cpp; card L5T2) ---------
+    /**
+     * @brief The test stage: every GPS satellite with phase on bands 1, 2 and 5: D, its step, its test against the
+     *        receiver's other three-band satellites, the resolution of the previous epoch's holds.
+     * @param ctx The epoch context (modeled observations, the gap flag).
+     * @param[out] out Per satellite, what the test found this epoch.
+     */
+    void threeCarrierTest_(RtEpochContext& ctx, std::map<std::string, ThreeCarrierLinkEpoch>& out);
+    /**
+     * @brief The response stage (the user's rule; RealTimeEngineSlipQc.cpp): resets, holds and events.
+     * @param ctx       The epoch context (its held rows are written).
+     * @param tc        The test stage's results.
+     * @param mw_sats   Satellites with an MW mandate this epoch that was not a code outlier.
+     */
+    void threeCarrierRespond_(RtEpochContext& ctx, const std::map<std::string, ThreeCarrierLinkEpoch>& tc,
+                              const std::set<std::string>& mw_sats);
+    /**
+     * @brief Add the held phase rows to the update's exclusions (a BSSD pivot's rows stand in every single
+     *        difference and are kept).
+     * @param ctx      The epoch context (its held rows).
+     * @param excluded Row keys held out of the update (written).
+     */
+    void addThreeCarrierHoldExclusions_(const RtEpochContext& ctx, std::set<std::string>& excluded);
     /**
      * @brief After the update and before the integer search: test the holds of every
      *        satellite in its re-validation window against the returned code, re-float a
@@ -1823,6 +1868,13 @@ private:
     /// purpose; not part of the RT snapshot (a restored consumer starts with none open).
     /// Untouched with processing.ssr_code_bias_gap_response off.
     CodeBiasGap code_bias_gap_;
+    /// The user's three-carrier test: satellite -> arc state; its run counters; its processed-epoch index; the
+    /// small cross-section pool of its cold form (the last epochs' tested and passed steps, satellite by satellite).
+    /// Untouched with estimation.cycle_slip.three_carrier_m off.
+    std::map<std::string, ThreeCarrierArc> tc_arcs_;
+    CrossSectionSmallPool tc_small_pool_;
+    ThreeCarrierCounters tc_counters_;
+    long long tc_epoch_idx_{ 0 };
     bool        code_bias_gap_configured_{ false };   ///< The knobs have been resolved onto code_bias_gap_.
     bool             innovation_screen_configured_{ false };   ///< The knobs have been resolved onto innovation_screen_ (@c GnssProcessor::RealTimeEngine::innovation_screen_).
     /// Generations of the two selected ambiguity signals at the last ALC sample.
