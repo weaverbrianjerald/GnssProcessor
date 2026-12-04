@@ -69,7 +69,8 @@ TEST(ConsumerSatTraceSchemaTest, HeaderNamesEveryColumnInOrder) {
         "ev_pb", "ev_cb", "ev_clk",
         "innov_code_m", "innov_phase_m",
         "res_code_m", "res_phase_m",
-        "amb_m", "amb_var", "iono_m", "iono_var" };
+        "amb_m", "amb_var", "iono_m", "iono_var",
+        "sd_pivot", "sd_innov_code_m", "sd_res_code_m", "sd_sigma_code_m" };
     EXPECT_EQ(cols, expect);
 }
 
@@ -94,7 +95,8 @@ TEST(ConsumerSatTraceSchemaTest, PopulatedRowFormatsExactly) {
               "reset_disc,reinflate_disc,reinflate_isb,"
               "0.500000,-0.250000,"
               "0.030000,-0.001000,"
-              "12.345678,0.00015,3.210000,225\n");
+              "12.345678,0.00015,3.210000,225,"
+              ",,,\n");
 }
 
 TEST(ConsumerSatTraceSchemaTest, AbsentQuantitiesAreBlankNeverZero) {
@@ -115,7 +117,26 @@ TEST(ConsumerSatTraceSchemaTest, AbsentQuantitiesAreBlankNeverZero) {
     EXPECT_EQ(f[20], "");                  // amb_m   absent
     EXPECT_EQ(f[21], "");                  // amb_var absent
     EXPECT_EQ(f[22], "");                  // iono_m  absent
-    EXPECT_EQ(f[23], "");                  // iono_var absent; the trailing field is still emitted
+    EXPECT_EQ(f[23], "");                  // iono_var absent
+    EXPECT_EQ(f[24], "");                  // sd_pivot absent (an undifferenced consumer)
+    EXPECT_EQ(f[27], "");                  // sd_sigma_code_m absent; the trailing field is still emitted
+}
+
+TEST(ConsumerSatTraceSchemaTest, DifferencedCodeRowHasItsOwnColumns) {
+    // A differenced consumer's code row <sat>-<pivot> is written under the non-pivot satellite in the sd_ columns,
+    // with the pivot named; the undifferenced residual columns stay blank, so a between-satellite value is never
+    // read as one satellite's.
+    ConsumerSatRow r;
+    r.sat = "G07"; r.sig = "L1C"; r.code_sig = "C1C";
+    r.have_sd_code = true; r.sd_pivot = "G25";
+    r.sd_innov_code_m = 0.412345; r.sd_res_code_m = -0.123456; r.sd_sigma_code_m = 0.6;
+    const auto f = splitCsv(formatConsumerSatRow(2420, 270000.0, r));
+    EXPECT_EQ(f[16], "");                  // innov_code_m blank
+    EXPECT_EQ(f[18], "");                  // res_code_m blank
+    EXPECT_EQ(f[24], "G25");
+    EXPECT_EQ(f[25], "0.412345");
+    EXPECT_EQ(f[26], "-0.123456");
+    EXPECT_EQ(f[27], "0.600000");
 }
 
 TEST(ConsumerSatTraceSchemaTest, MetreColumnsResolveSubMillimetreSteps) {

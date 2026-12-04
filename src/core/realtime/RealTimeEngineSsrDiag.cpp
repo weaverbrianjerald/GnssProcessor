@@ -14,6 +14,7 @@
 #include "math/TimeUtils.hpp"
 #include "products/SsrCorrectionStore.hpp"
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <map>
 #include <string>
@@ -193,6 +194,10 @@ void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
     // in the network seam that writes the file.  An epoch whose update did not
     // commit leaves both maps empty and every residual column blank.
     std::map<std::string, double> innov_of, resid_of;
+    // The between-satellite code rows of a differenced consumer, keyed "<sat>|<code signal>" by the non-pivot
+    // satellite: (pivot, innovation, residual, root of the row's variance).
+    struct SdCodeRow { std::string pivot; double innov{ 0.0 }, res{ 0.0 }, sigma{ 0.0 }; };
+    std::map<std::string, SdCodeRow> sd_code_of;
     if (ctx.update_applied) {
         const auto& mu = ctx.meas_update;
         const auto n_lbl = static_cast<Eigen::Index>(
@@ -204,7 +209,17 @@ void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
             // differenced residual to one satellite.  (This consumer is
             // undifferenced on the RF-0hv posture, so nothing is skipped there.)
             const std::string& sat = mu.satellite_ids[u];
-            if (hasSatPairSeparator(sat)) continue;
+            if (hasSatPairSeparator(sat)) {
+                const std::string& sig = mu.signal_types[u];
+                if (sig.empty() || sig[0] != 'C' || i >= mu.innovations.size() || i >= mu.residuals.size()) continue;
+                const SatPairId pair = SatPairId::splitAtFirstDash(sat);
+                double var = 0.0;
+                if (mu.R_full.rows() > i && mu.R_full.cols() > i) var = mu.R_full(i, i);
+                else if (mu.R_v.size() > i) var = mu.R_v(i);
+                sd_code_of[pair.primary + "|" + sig] =
+                    SdCodeRow{ pair.reference, mu.innovations(i), mu.residuals(i), std::sqrt(std::max(var, 0.0)) };
+                continue;
+            }
             const std::string k = sat + "|" + mu.signal_types[u];
             if (i < mu.innovations.size()) innov_of[k] = mu.innovations(i);
             if (i < mu.residuals.size())   resid_of[k] = mu.residuals(i);
@@ -322,6 +337,14 @@ void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
                 const auto jt = resid_of.find(sat + "|" + code_sig);
                 if (jt != resid_of.end()) { r.have_res_code = true;
                                             r.res_code_m = jt->second; }
+                const auto kt = sd_code_of.find(sat + "|" + code_sig);
+                if (kt != sd_code_of.end()) {
+                    r.have_sd_code = true;
+                    r.sd_pivot = kt->second.pivot;
+                    r.sd_innov_code_m = kt->second.innov;
+                    r.sd_res_code_m = kt->second.res;
+                    r.sd_sigma_code_m = kt->second.sigma;
+                }
             }
 
             r.have_amb = stateAt(state_manager_->getAmbiguityIndex(
