@@ -6,11 +6,13 @@
  *
  * Cases: a quiet receiver under a slowly changing ionosphere is tested, first in the receiver's cross-section and then
  * in each satellite's own variance, at about the design rate (at most 3 flags in 800 tests at alpha 1e-3); slips
- * (1,0), (0,1) and (1,1) on a warm arc are flagged at their epoch and reset that satellite's L1 and L2 ambiguities and
+ * (1,0), (0,1) and (1,1) (this one on a quiet arc) on a warm arc are flagged at their epoch and reset that satellite's L1 and L2 ambiguities and
  * nothing else, (1,1) though the Melbourne-Wubbena step does not move; a slip on a young arc (no own variance yet) is
  * flagged by the cross-section and only the slipped satellite is flagged, though its step enters every other
  * satellite's mean; the step after a slip is clean (the reference is the last clean step); a loss of lock restarts
- * the arc untested (the loss-of-lock mandate answers); key 0 leaves the stages unarmed.
+ * the arc untested (the loss-of-lock mandate answers); a rising satellite with ten times the code noise is compared
+ * in the unit of its own model sigma and fires at the level in the cross-section (many times when its model variance
+ * claims the others' sigma); key 0 leaves the stages unarmed.
  */
 
 #include <gtest/gtest.h>
@@ -79,6 +81,10 @@ protected:
     std::set<std::string> absent;          ///< satellites not observed at the next epoch
     std::map<std::string, GfJumpUserLinkEpoch> last;
     Gauss noise{20261203};
+    double phase_sigma{0.002};             ///< phase noise (m) of every signal
+    double code_sigma{0.3};                ///< code noise (m) of every signal
+    std::map<std::string, double> code_sigma_of;   ///< a satellite's own code noise (m), in place of code_sigma
+    std::map<std::string, double> code_sigma_said; ///< the code sigma its model variance states, when not the truth
     int k{0};
 
     void SetUp() override { build(4); }
@@ -128,7 +134,7 @@ protected:
     }
 
     /// One 30 s epoch: range and clock free (they cancel in GF and MW); a slant ionosphere of a few metres changing
-    /// slowly; 2 mm of phase noise and 0.3 m of code noise; the target's slip (n1, n2) cycles from this epoch on;
+    /// slowly; phase_sigma of phase noise and code_sigma of code noise (the variances the stochastic model would give); the target's slip (n1, n2) cycles from this epoch on;
     /// a loss-of-lock bit on the target's L1.
     void epoch(const std::string& target = "", int n1 = 0, int n2 = 0, bool lli = false) {
         std::vector<PppObservation> obs;
@@ -145,12 +151,16 @@ protected:
             const double rng  = 2.2e7 + 650.0 * (j + 1) * k;
             const double iono = 4.0 + 0.6 * std::sin(0.02 * k + 0.9 * j) + 0.002 * k;   // L1 metres
             const double i2   = iono * (kF1 / kF2) * (kF1 / kF2);
-            const double ph1 = rng - iono + slip_m[sat][0] + 0.002 * noise.next();
-            const double ph2 = rng - i2   + slip_m[sat][1] + 0.002 * noise.next();
+            const double ph1 = rng - iono + slip_m[sat][0] + phase_sigma * noise.next();
+            const double ph2 = rng - i2   + slip_m[sat][1] + phase_sigma * noise.next();
             o.observed["L1C"] = o.raw_observed["L1C"] = ph1 / kL1;
             o.observed["L2W"] = o.raw_observed["L2W"] = ph2 / kL2;
-            o.observed["C1C"] = o.raw_observed["C1C"] = rng + iono + 0.3 * noise.next();
-            o.observed["C2W"] = o.raw_observed["C2W"] = rng + i2 + 0.3 * noise.next();
+            const double cs = code_sigma_of.count(sat) ? code_sigma_of.at(sat) : code_sigma;
+            o.observed["C1C"] = o.raw_observed["C1C"] = rng + iono + cs * noise.next();
+            o.observed["C2W"] = o.raw_observed["C2W"] = rng + i2 + cs * noise.next();
+            o.variances["L1C"] = o.variances["L2W"] = phase_sigma * phase_sigma;   // the stochastic model's output
+            const double said = code_sigma_said.count(sat) ? code_sigma_said.at(sat) : cs;
+            o.variances["C1C"] = o.variances["C2W"] = said * said;
             o.lli_flags["L1C"] = (sat == target && lli) ? 1 : 0;
             o.lli_flags["L2W"] = 0;
             obs.push_back(o);
@@ -207,6 +217,10 @@ TEST_F(GfJumpUserEngineTest, AnL2SlipIsFlagged) {
 }
 
 TEST_F(GfJumpUserEngineTest, AnEqualSlipIsFlaggedThoughTheWideLaneDoesNotMove) {
+    // On a quiet arc (0.5 mm of phase noise: the GF term's sigma about 1.7 mm) the (1,1) step of 54 mm stands far above
+    // the bar.  At 2 mm (sigma about 7 mm) it stands at t of about 8, below the bar of m = 4 with the union bound over
+    // the pairs (near 13): card GFU, 2026-12-03, where that detectable size is read.
+    phase_sigma = 0.0005;
     warm();
     epoch("G08", 1, 1);                              // GF moves by lambda1 - lambda2 = -0.054 m, MW by 0
     EXPECT_TRUE(last["G08"].flag);
@@ -230,6 +244,40 @@ TEST_F(GfJumpUserEngineTest, ASlipOnAYoungArcIsFlaggedByTheCrossSectionAlone) {
     EXPECT_TRUE(last["G24"].flag);
     EXPECT_EQ(flagsNow(), 1);                        // its step is in every other satellite's mean: none refused
     EXPECT_TRUE(wasReset("G24", "L1C"));
+}
+
+TEST_F(GfJumpUserEngineTest, ARisingNoisySatelliteIsComparedInItsOwnModelUnit) {
+    // One satellite's code is ten times noisier than the others' (3 m against 0.3 m).  It rises 20 times and stays
+    // young (no own variance: every test in the cross-section).  When its model variance says so, its MW step is
+    // judged in that unit and its flags stay at the level (60 tests at 1e-3: at most 2).  When its model variance
+    // claims the others' 0.3 m (every satellite in one unit, the form before the model unit), the higher satellites'
+    // quieter code sets its scale and the same rises flag many times.
+    const auto rises = [this](long long& cold_tests) {
+        warm();
+        int flags = 0;
+        cold_tests = 0;
+        for (int rise = 0; rise < 20; ++rise) {
+            absent = {"G24"};
+            epoch();                                 // a gap restarts G24's arc
+            absent.clear();
+            for (int e = 0; e < 5; ++e) {            // the arc opens, takes its reference step, is tested 3 times
+                epoch();
+                flags += last["G24"].flag;
+                cold_tests += last["G24"].tested && last["G24"].form[1] == 'c';
+            }
+        }
+        return flags;
+    };
+    code_sigma_of["G24"] = 3.0;
+    long long cold_true = 0, cold_said = 0;
+    const int flags_true = rises(cold_true);
+    build(4);
+    code_sigma_said["G24"] = 0.3;
+    const int flags_said = rises(cold_said);
+    EXPECT_GE(cold_true, 40);
+    EXPECT_GE(cold_said, 20);
+    EXPECT_LE(flags_true, 2);
+    EXPECT_GE(flags_said, 10);
 }
 
 TEST_F(GfJumpUserEngineTest, ALossOfLockRestartsTheArcUntested) {

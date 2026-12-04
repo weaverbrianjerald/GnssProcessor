@@ -738,6 +738,31 @@ double gfuRaw(const PppObservation& obs, const std::string& code) {
     return it == obs.raw_observed.end() ? kGfuNaN : it->second;
 }
 
+/// The user's stochastic-model variance (m^2, elevation-amplified, from PppModel) of @p code; for a code signal the
+/// user does not model, the variance of the first modelled code of the same band.  NaN when there is none.
+double gfuVar(const PppObservation& obs, const std::string& code) {
+    if (code.empty()) return kGfuNaN;
+    if (const auto it = obs.variances.find(code); it != obs.variances.end() && it->second > 0.0) return it->second;
+    if (obsTypeOf(code) != ObsType::Code) return kGfuNaN;
+    for (const auto& [c, v] : obs.variances)
+        if (c.size() >= 3 && obsTypeOf(c) == ObsType::Code && !isIonoFreePairLabel(c) && c[1] == code[1] && v > 0.0)
+            return v;
+    return kGfuNaN;
+}
+
+/// The unit of the Melbourne-Wubbena term: the standard deviation of one MW value under the user's stochastic model at
+/// the satellite's elevation, propagated from the four signals' variances.  The MW terms of satellites at different
+/// elevations (and of one arc across its elevations) are compared in this unit, as the GF terms are in the slant
+/// factor.  NaN (the term is left out) when a variance is missing.
+double gfuMwUnit(const PppObservation& obs, const std::string& l1, const std::string& l2, const std::string& c1,
+                 const std::string& c2) {
+    const double a1 = kGfuF1 / (kGfuF1 - kGfuF2), a2 = kGfuF2 / (kGfuF1 - kGfuF2);
+    const double b1 = kGfuF1 / (kGfuF1 + kGfuF2), b2 = kGfuF2 / (kGfuF1 + kGfuF2);
+    const double v = a1 * a1 * gfuVar(obs, l1) + a2 * a2 * gfuVar(obs, l2) + b1 * b1 * gfuVar(obs, c1)
+                   + b2 * b2 * gfuVar(obs, c2);
+    return std::isfinite(v) && v > 0.0 ? std::sqrt(v) : kGfuNaN;
+}
+
 /// Loss of lock (bit 0) on a signal.
 bool gfuLli(const PppObservation& obs, const std::string& sig) {
     const auto it = obs.lli_flags.find(sig);
@@ -750,7 +775,7 @@ struct GfuStep {
     GfArcJumpArc*       arc{nullptr};
     GfArcJumpVerdict    v;
     GfJumpUserLinkEpoch o;
-    double unit[kGfJumpUserTerms]{1.0, 1.0};          ///< The slant factor M for the GF term, 1 for MW.
+    double unit[kGfJumpUserTerms]{1.0, 1.0};          ///< The slant factor M for the GF term; the model's MW sigma for MW.
     double val[kGfJumpUserTerms]{kGfuNaN, kGfuNaN};   ///< The terms over their unit (the pools' and histories' values).
     double s_own[kGfJumpUserTerms]{kGfuNaN, kGfuNaN}; ///< The own scale (m); NaN before m values.
     bool   cold{false};                               ///< A present term has no own scale yet.
@@ -811,8 +836,9 @@ void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJu
         st.o.r_m       = st.v.r_m;
         st.o.mw_step_m = st.v.mw_step_m;
         st.unit[0] = gfArcJumpSlantFactor(obs.elevation);
+        st.unit[1] = gfuMwUnit(obs, l1, l2, c1, c2);
         st.val[0]  = st.v.r_m / st.unit[0];
-        st.val[1]  = st.v.mw_step_m;
+        st.val[1]  = st.v.mw_step_m / st.unit[1];      // NaN (no MW term) without the model's variances
         const std::deque<double>* own[kGfJumpUserTerms] = {&st.arc->hyb_gf, &st.arc->hyb_mw};
         for (int t = 0; t < kGfJumpUserTerms; ++t) {
             st.v.hyb_val[t] = st.val[t];               // what the arc keeps if the step stays unflagged

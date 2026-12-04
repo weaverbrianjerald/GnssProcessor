@@ -1355,7 +1355,9 @@ namespace GnssProcessor {
         /// 30 s geometry-free step against its last clean step and its one-epoch Melbourne-Wubbena step are tested
         /// jointly against the integer slips at alpha 1e-3, each term in the satellite's own variance over its last
         /// m unflagged values (Student t, m degrees of freedom) and, before that, in the receiver's small
-        /// cross-section; a flag (where a slip explains the step better than no slip) resets the satellite's L1 and
+        /// cross-section (the GF term in the unit of the thin-shell slant factor, the MW term in the unit of the user's
+        /// stochastic-model sigma of one MW value at the satellite's elevation, so that satellites and epochs are
+        /// compared in one unit); a flag (where a slip explains the step better than no slip) resets the satellite's L1 and
         /// L2 ambiguities (reset, not repair: the step cannot say which carrier slipped).  In [0, 1000].
         int gf_jump_m = 0;
         /// Gap-spanning GF bridge (effective only with @c turbo_edit): when a GF
