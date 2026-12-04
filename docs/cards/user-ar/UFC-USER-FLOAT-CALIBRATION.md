@@ -16,8 +16,9 @@
   - WTZZ00DEU's slant states are over-confident by 2 to 3 between satellites before the hold;
   - the code residuals are not on disk for the reference row (BSSD rows are not traced);
   - the float's sd comes from white code rows of 0.3 m / sin(el) accumulating in near-constant ambiguities.
-  Proposed: trace the residuals, then a code weight with a time-correlation factor estimated in the run, truth bed
-  first.
+  Proposed: trace the residuals, then a code weight with a time-correlation factor estimated in the run. The truth
+  bed's code is white, so it cannot test that. It does carry a 300-s correlated phase error that the user weights as
+  white, so it tests the phase-colour state first (section 2.6).
 - **dates:** 2026-12-03 (pre-registration; results, section 2).
 - **knobs / posture:** none (reading only); the reference row `agu3_rpbx` of the GPS-only lineage.
 - **code:** none yet. Readers in `D:\GnssProcessorSupport\gates\user_float_cal\`.
@@ -32,7 +33,8 @@ and it ranges from 0.45 to 2.87 by receiver. The slant states between satellites
 to 3 before the hold. Against the frozen pivot they carry a common offset of 11 to 17 cm on four of five days, which
 the position does not feel. The code residuals of these runs are not on disk (the differenced rows are not traced), so
 the autocorrelation is not measured. Proposed: trace them first, then weight the code by a time-correlation factor
-estimated in the run, on the truth bed first.
+estimated in the run. The truth bed's code is white, but its phase carries a 300-s correlated error that the user
+weights as white: the phase-colour state is the first test there (section 2.6).
 
 > Results are appended TO THIS FILE, below the text.
 
@@ -191,3 +193,41 @@ about 20 s each.
    - The gain to look for is a float that can be trusted when it says 5 cm.
 4. **Truth bed first.** It needs code errors that persist (multipath-like); a white-noise simulator shows nothing. The
    simulator's code noise model is checked before the arm is built.
+
+### 2.6 The gps-user worker's numbers, and what they change in the proposal (2026-12-03, evening)
+
+The worker's readings, all on disk (tools and outputs in `runs_gps/_user/dfg/`; card GL5U2 sections 7, 8, 10 and 12):
+- **A newly entered satellite's float slant.** WTZZ00DEU, pair form with the anchor (`_rap_iopc_145_wtzz`,
+  `_rap_iopc_146_wtzz`), G31 from its entry at 30 degrees. At the anchor's refusal and 10, 20 and 30 minutes later, its
+  slant less the weighted centre is:
+  - day 145: -10.2, -8.5, -7.5 and -8.9 cm;
+  - day 146: -10.5, -9.8, -8.8 and -10.2 cm;
+  - against a stated sd of 4.5, 3.9, 3.3 and 2.9 cm, while the other satellites scatter 0.1 to 0.4 cm about the centre.
+  On days 143 and 144, G28 is +10.3 cm against a stated 7.1 to 7.9 cm and converges within about 20 minutes. That is
+  over-confidence of 2 to 3.5 for a new satellite's float, the size of section 2.2's between-satellite ratio.
+- **Over-confident fixing at one simulator receiver.** SZZ000SIM on the truth bed (start 00:31, 2 h): the squared norm
+  per pair of the right best sets before the first fix, s1/n, is 3.0 to 3.3, against 0.4 and 1.7 to 2.2 at S05 and S10.
+  The float up error over its stated sd at minutes 10 to 50 is 1.59 / 1.28 at SZZ, 0.46 / 0.69 at S05 and 1.94 / 1.97
+  at S10 (unconstrained / dual with the ionosphere known to 2 cm). So the float position does not set SZZ apart.
+- **The fixture's noise** (`runs/simnet60_quiet_col_24h/_child_<station>.json`): white code 0.3 m at zenith, white
+  phase 0.5 mm, a phase colour (first-order Gauss-Markov) of 4.9 mm at zenith with tau 300 s, and no code multipath.
+
+What this changes in section 2.5:
+1. **The truth bed cannot test the code mechanism.** Its code is white, so item 4 of the proposal fails its own
+   condition. The code factor is measured and tested on the field starts (item 1 of the proposal), not on the truth
+   bed.
+2. **A second candidate the truth bed can test: the phase's time correlation.**
+   - The user weights phase as white at 2 mm / sin(el) (2.4). The fixture's phase carries a correlated part of 4.9 mm
+     at zenith lasting about 5 minutes. On real receivers the carrier multipath is of the same kind.
+   - Counted as white, ten epochs of a 300-s correlated error enter as ten independent ones. That narrows the float
+     ambiguities and the slant levels they carry, the over-confidence of 2.1 and 2.2, and it would narrow the integer
+     search's covariance, SZZ's s1/n.
+   - The user's phase-colour state (`estimation.phase_colour_state`, card GL5U2, 233a08c) is the existing form for
+     it. On the truth bed its law can be set to the fixture's own (4.9 mm, 300 s); on the field it would need its own
+     estimate in the run.
+3. **The order of tests becomes:**
+   - first, the truth bed with the phase-colour state at the fixture's law (does SZZ's s1/n come to about 1, and the
+     float's ratio to 1?);
+   - second, the reporting change and the field starts for the code factor;
+   - then the two together on the field.
+   Either change makes the float honest only for the error it models; the field starts grade the sum.
