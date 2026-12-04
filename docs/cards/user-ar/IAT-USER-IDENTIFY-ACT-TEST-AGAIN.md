@@ -5,8 +5,11 @@
 - **id:** IAT
 - **topic:** user-ar
 - **status:** open
-- **summary:** Results 2026-12-04 in sections 5, 6 and 8 (section 6: on the truth bed the pair reset with the passes
-  going on, iat4, is the fallback of record; under the jump test the key is inert; section 8: two readings from disk). Pre-registered
+- **summary:** Results 2026-12-04 in sections 5 to 8 (section 6: on the truth bed the pair reset with the passes
+  going on, iat4, is the better fallback; under the jump test the key is inert; section 7: on m1204r4 the keys with
+  the jump test equal the jump test alone at 84 of 85 field starts, and the round-4 pair reset costs 145_bake 25.7 cm;
+  section 8: two readings from disk).
+  Pre-registered
   2026-12-03 at the managing session's order (part 2 of its order after card GL5U3
   section 9). One key, `estimation.innovation_identification_iterate`, default off and identical when off, on the
   branch of the pivot fix (`user/mw-zero-slip-2026-12-03`). When the identification's first candidate is significant
@@ -19,7 +22,8 @@
   floating apart.
 - **dates:** 2026-12-03 (pre-registration: the rule, the tests and their bars, written before the first run);
   2026-12-04 (results of engines iat1 to iat3, the amendment of the not-separable response, the held rule; section 5;
-  the fallback decided on the truth bed, engine iat4, the jump test with the key on merge round 4; section 6; the gross
+  the fallback decided on the truth bed, engine iat4, the jump test with the key on merge round 4; section 6);
+  the combined row after merge round 4 with the GF jump test, rule before the runs; section 7; the gross
   single-satellite rows and the user's lack of a pre-update gross-error test, the 144 wuh2 first fix; section 8).
 - **knobs / posture:** `estimation.innovation_identification_iterate` (new, default off, ledger UNVALIDATED); it
   requires `estimation.innovation_identification` and `estimation.innovation_identification_pivot_handover` (card
@@ -41,7 +45,9 @@ T1 3 of 5 (two masking cases fail with every rule). Field: 83 of 85 starts ident
 not-separable fallback, decided on the truth bed (section 6): the three rules agree except in the one case where a
 fallback acts, where the pair reset with the passes going on (iat4) holds 0.15 m against 1.15 m and recovers in
 1.5 min against 165 min. iat4 is unmeasured on the field starts. Under the jump test the key is byte-inert on ten
-injected cases.
+injected cases. The combined row on m1204r4 (section 7, with the pair reset of 3a7b51b): the keys with the jump test
+equal the jump test alone at 84 of 85 starts; at 145_bake the pair reset with a forced pivot handover leaves the start
+at 28.16 cm settled against 2.48 cm, its one difference and a harm by the rule.
 
 ## 1. The rule
 
@@ -400,6 +406,150 @@ in the epoch's first pass: 145 arht 04:26:00, the rising G24 with code residuals
 05:44:30 and 145 wuh2 05:33:00, G13 phase on L1 only with a slip estimate of +600 to +900 km. The first update
 spreads it over the position, so every single-difference row carries a common offset, which the coherent detector
 reads as the pivot's. A receiver clock step cancels in single-difference rows and is not the cause.
+## 7. 2026-12-04: the combined row after merge round 4 (rule written before the runs)
+
+**Why.** Merge round 4 of `int/2026-12-01` carries the GF jump test of card GFU (`estimation.cycle_slip.gf_jump_m`)
+and both identification keys of this card (`estimation.innovation_identification_pivot_handover`,
+`estimation.innovation_identification_iterate`), all default off. The managing session's order of 2026-12-04: read
+whether the two mechanisms add, overlap or interfere when both are on. The rule is written here because card GFU
+stands at the size bar (continued in GFU2) and two of the three keys are this card's.
+
+**Engine and rows.** `gnss_processor_m1204r4.exe` (sha256 dcc0d5b24c7382ea…). The 85 E26 starts (17 receivers,
+2026 days 143 to 147), each arm `_rap_agu3_rpbx_<doy>_<site>/arm.json` with only the named keys and the run paths
+changed (every row, the control included, also carries `files.enable_product_parse_cache` true, set by
+`rapid_arm.py` for a replay), in `runs_gps`:
+- `agu3_r4c`: no key (the same-engine control), compared with `agu3_rpbx` trace for trace (closed_loop_trace.csv
+  and closed_loop_sat_trace.csv byte for byte);
+- `agu3_r4j`: `gf_jump_m` 8 (expected equal to the earlier row `gfu8`, whose arm is the same file content);
+- `agu3_r4i`: both identification keys (expected equal to `agu3_iatf`, which differs from it in the Kalman-filter
+  log level and the parse-cache setting only);
+- `agu3_r4ji`: all three.
+Each expectation is checked trace for trace and a difference is stated, not argued away.
+
+**Readings** (per row and paired against `agu3_r4c`): per start the settled 3D median (from minute 60), the time
+to 10 cm and to 5 cm, the share of epochs held after minute 60 (`mgr_e26_check.py`), and the first lasting hold
+(the first of 10 held epochs in a row); the paired medians with the counts better, worse and equal; wrong-looking
+holds (`wrong_holds.py`: a hold with 3D error above 20 cm for more than 5 minutes); the hold cost classes
+(`hold_cost.py`, r4ji against each of r4j, r4i and r4c); the epochs above 20 cm and above 50 cm after minute 10;
+every post-fit phase reset and exclusion by rule from the `rt_engine.log` events, with the code re-seeds held and
+floating (`_user/dfg/iat_events.py`); and every start where r4ji differs from both r4j and r4i, named one by one
+with the first epoch of difference and the event that starts it.
+
+**Paired spread.** The largest |r4c minus agu3_rpbx| over the 85 starts, per quantity. Where r4c is identical to
+agu3_rpbx the spread is the reading's own resolution: one epoch (0.5 min) for the times, 0.01 cm for the settled
+3D median, 0.1 point for the held share.
+
+**Add, overlap, interfere** (per start and quantity, D = row minus r4c): the two add when D(r4ji) is within the
+spread of D(r4j) + D(r4i) with both non-zero; they overlap when D(r4ji) is within the spread of the larger of
+D(r4j) and D(r4i) in size and not of their sum; they interfere when r4ji is worse than the better of r4j and r4i
+beyond the spread. Starts where neither single key moves the quantity are counted apart.
+
+**Harm** (the verdict rule): a start whose settled 3D median, time to 10 cm or time to 5 cm is worse in r4ji than in
+the better of r4j and r4i beyond the paired spread, or a wrong-looking hold in r4ji with no overlapping
+wrong-looking hold of the same start in either r4j or r4i. Each harm is named with its start and size. No harm: the
+combined row stands for the author's decision as it is read.
+
+### 2026-12-04 (03:35): results of the combined row
+
+**Runs.** 340 runs on `gnss_processor_m1204r4.exe`, every one exit 0, in `runs_gps/_rap_agu3_r4{c,j,i,ji}_<doy>_<site>`.
+Readers: `D:/GnssProcessorSupport/gates/search_pivot_pair/r4/r4_read.py` (output `r4_read.txt`,
+`r4_per_start.csv`), the managing session's `wrong_holds.py`, `hold_cost.py` and `mgr_e26_check.py` (output
+`mgr_tools.txt`) and `_user/dfg/iat_events.py` (output `iat_events.txt`), all in that folder.
+
+**The fallback these rows carry.** m1204r4 has the not-separable response of 3a7b51b (the pair reset, both
+candidates' phase ambiguities reset, a pivot among them handed over first). The fallback of record since section 6,
+the passes going on after a pair reset (b7d5c6e), is not in m1204r4. Rows `agu3_r4i` and `agu3_r4ji` therefore carry
+the pair reset.
+
+**Identity.** `closed_loop_trace.csv` byte for byte, and `closed_loop_sat_trace.csv` value for value on the columns
+both files have (merge round 4 adds seven `sd_*` columns to the satellite trace, so its bytes differ from every
+earlier run):
+- `agu3_r4c` against `agu3_rpbx`: 85 of 85 identical. The paired spread is therefore the resolution of each reading
+  (0.5 min, 0.01 cm, 0.1 point);
+- `agu3_r4j` against `gfu8`: 85 of 85 identical;
+- `agu3_r4i` against `agu3_iatf`: 85 of 85 identical.
+
+**The decision pair, `agu3_r4ji` against `agu3_r4j`.** The traces are identical at 84 of 85 starts. One start
+differs, 145_bake, from 03:33:30:
+
+| | r4j | r4ji |
+|---|---|---|
+| settled 3D median | 2.48 cm | 28.16 cm |
+| time to 10 cm / 5 cm | 73.0 / 101.0 min | not reached / not reached |
+| held share after minute 60 | 51.7 % | 19.6 % |
+| first lasting hold | 92.0 min | 156.5 min |
+| wrong-looking holds | 0 | 0 |
+
+What starts the difference, from the default log (`rt_engine.log`) of both runs at 03:33:30, after five GF jumps
+of G28 and G03 between 03:31:30 and 03:33:00 that both runs share:
+- both: identification step 1 names G31 (T 2771.7 > 18.0, not clear; runner-up G03, T_cond 242.3); the coherent
+  pivot rule resets G31 L1C;
+- r4j: the worst-row rule resets G31 L1C (|s| 18.92 > 6.00), the worst-row correlated rule G31 L2W, the worst-row rule
+  G03 L1C (|s| 7.25); code re-seeds of G31 L1C and L2W and G03 L1C, floating;
+- r4ji: the identification rule resets G31 L1C and L2W (iteration step 1, runner-up significant and separable);
+  identification step 2 names G03 (T 253.7 > 17.7) with G28 (T_cond 73.4 > 17.7) not separable (rho 0.940, p_mis
+  2.83e-03 > 1e-03); the identification pair rule resets G03 L1C and L2W, and the pivot G28 is handed over by the
+  pivot handover rule. At 03:41:30 a second handover (G03) and an old-pivot reset follow. Raw phase at 03:33:30:
+  G03 jumps (+0.147 m), G31 does not (+0.013 m), G28 is not tested (a handover names no signal).
+After 03:33:30 r4ji holds nothing until after minute 150 (3D error 53.5 cm at minute 90, 27.9 cm at minute 120,
+14.8 cm at minute 150); r4j holds 4 to 7 integers from minute 93 at 0.3 to 3.9 cm. This is the epoch the ledger row of
+`innovation_identification_iterate` already names for the pair reset (145_bake 03:37:00 in the row without the jump
+test, where the pair was G26 and G32).
+
+Hold cost, r4j (A) against r4ji (B), 20,399 epochs after minute 60: hold in both 15,433 (2.2 against 2.2 cm
+median); hold in A only 124 (2.1 against 25.9 cm); hold in B only 47 (2.0 against 11.9 cm); hold in neither 4,795
+(5.8 against 5.8 cm). Epochs above 20 cm 157 against 300, above 50 cm 0 against 66; every difference is 145_bake.
+Paired (`mgr_e26_check.py pair`): settled 84 equal, 1 larger (145_bake +25.68 cm); t10 and t5 equal on every start
+both reach; 145_bake reaches 10 cm in r4j only.
+
+**The four rows** (medians over the 85 starts; paired against r4c):
+
+| row | settled | to 10 cm | to 5 cm | held after 60 | first lasting hold | epochs > 20 / > 50 cm | wrong-looking holds |
+|---|---|---|---|---|---|---|---|
+| r4c | 2.40 cm | 40.75 min (84) | 55.00 min (71) | 95.0 % | 62.5 min | 2,292 / 484 | 2 |
+| r4j | 2.48 cm | 41.50 min (85) | 57.25 min (74) | 86.7 % | 63.0 min | 2,284 / 427 | 1 |
+| r4i | 2.40 cm | 40.75 min (84) | 55.00 min (71) | 95.0 % | 62.5 min | 2,355 / 468 | 2 |
+| r4ji | 2.50 cm | 41.50 min (84) | 57.00 min (73) | 86.7 % | 63.0 min | 2,440 / 522 | 1 |
+
+Paired against r4c: r4j settled better 34, worse 31, equal 20; t10 better 10, worse 17; held after 60 better 11,
+worse 22. r4i equals r4c on every reading but one or two starts per reading (settled better 1, worse 1). The
+wrong-looking holds are those of WUH2: 144 from minute 71.5 for 7 min (25.3 cm) in all four rows, 145 from minute
+158.5 for 7 min (58.1 cm) in r4c and r4i only (the jump test removes it). Hold cost r4c against r4j: epochs above
+50 cm 39 against 0, hold in A only 831 epochs (1.9 against 2.5 cm), hold in B only 438 (6.6 against 2.1 cm).
+
+**Post-fit events by rule** (`iat_events.py`, run-end lines summed over the 85 starts):
+- r4j: coherent pivot 12, identification 16, worst-row 4, worst-row correlated 1; code re-seeds floating 37, held 0;
+- r4i: coherent pivot 11, identification 78, identification pair 2 (145_bake 03:37:00, G26 and G32); re-seeds
+  identification held 16, floating 143;
+- r4ji: coherent pivot 12, identification 18, identification pair 1, pivot handover 2, old pivot 1 (all of these
+  three at 145_bake); re-seeds floating 40, held 0.
+Under the jump test the identification resets fall from 78 to 18 and the held re-seeds from 16 to 0: the jump test
+resets those arcs first, so the keys find nothing left to act on except at 145_bake. That matches the truth bed of
+section 6 (identical traces with the keys on and off in all ten injected cases under the jump test).
+
+**Add, overlap, interfere** (counts of starts; D = row minus r4c). Settled: neither moves 27, add 0, overlap 28,
+interfere 30. t10: 60, 0, 8, 15 (2 other). t5: 49, 0, 8, 14 (14 other). Held after 60: 52, 0, 10, 23. First lasting
+hold: 63, 0, 6, 16. These classes read the combination against the better of the two single keys. Since r4i equals
+r4c almost everywhere and r4ji equals r4j everywhere but 145_bake, every "interfere" except 145_bake is a start where
+the jump test alone is worse than the control: the jump test's own cost (card GFU), not an interaction. No start adds.
+
+**Harm, by the rule as written.** The literal rule lists 61 readings at 36 starts. At 35 of them r4ji equals r4j
+trace for trace and r4i (equal to the control) is the better one: the listing measures the jump test against the
+control, which the rule did not intend to judge. The one harm of the combination is 145_bake: settled 28.16 against
+2.48 cm (beyond the 0.01 cm spread by 25.7 cm), 10 cm and 5 cm not reached against 73.0 and 101.0 min, held after
+minute 60 19.6 against 51.7 %. Its cause is the pair reset of 3a7b51b with a forced pivot handover. No new
+wrong-looking hold.
+
+**Reading.** Under the jump test the two identification keys change one start of 85. At that start their round-4
+fallback (the pair reset) costs 25.7 cm in the settled median and the start's convergence. The pair r4ji against r4j
+is not equal within the neutral spread, and the only difference is this harm. Whether the fallback of record
+(b7d5c6e, the passes going on) removes it at 145_bake under the jump test is not measured here: that needs an engine
+with b7d5c6e and the jump test. Nothing in these rows shows a gain from the keys under the jump test.
+
+**Correction (2026-12-04, 04:00).** The seven `sd_*` columns of `closed_loop_sat_trace.csv` came with merge round 3,
+not merge round 4 as the identity paragraph above says: the round-3 rows `agu3_rpbr` and `gfu8` carry them,
+`agu3_rpbx` does not. The identity counts stand (checked by the managing session: the round-4 identity pair is
+byte-identical in both traces by raw hash).
 
 ## 8. 2026-12-04: two readings from disk (gross single-satellite rows; the 144 wuh2 hold at 04:11:30)
 
