@@ -400,3 +400,14 @@ reaches main only with a merge on the author's word.
 Equal as expected on both beds. **Baseline of the GPS-only lineage from 2026-12-01:** `_rap_gps1_s_6` with
 `_rap_gps1ul_s_{x,f}`, and on the field the E26 arms `_rap_e26c0_n143..n147` with their users (equal to the lineage
 but for the S-line token: day 145 here, and the five days of card HLA2's attribution arms).
+
+## 2026-12-03: a stale replay base showed the event again; the arm maker's guard (integration session)
+
+The 24 simulator user arms of dense's jump test made on 2026-12-03 (`_rap_gfu_*`, `_rap_gfu2_*`, `_rap_gfu8_*`, 19:43 to
+22:10) replayed `_rap_gps0_s_6`, the network of section 1 made before this card's fix was armed, and showed its event at
+04:42:30 (n_held 5 to 0, 3D error 0.7 to 96.5 cm in `_rap_gfu_snull_0`). Across `runs_gps`, 48 of the 58 user arms on
+`_rap_gps0_s_6` lose every hold there and none of the arms on a network with `network.datum_change_mark_scope` "clock"
+does (tools and their outputs: `D:/GnssProcessorSupport/gates/pivot_0442/`).
+Guard: commit b3ebedd on `tools/replay-base-guard-2026-12-03` (from int 9580e4b): `scripts/rapid_arm.py make` refuses a
+replay arm whose base network run departs from its lineage's reference file on a ledger-armed key, printing the keys
+(`--allow-base-departure` to mean it); a replay of `_rap_gps0_s_6` is refused on this card's scope key and two others.
