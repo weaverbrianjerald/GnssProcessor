@@ -61,6 +61,7 @@
 #include "realtime/EphemerisJumpLedger.hpp"  // Last-used broadcast record per satellite, range-jump test
 #include "realtime/ConsumerSatTrace.hpp"     // Per-satellite consumer readout row
 #include "realtime/ArObserve.hpp"            // Observe-mode integer search: rows, counters, wire chain context
+#include "filter/HeldMemory.hpp"             // The detached hold's memory, its test and its trace row
 #include "realtime/EpochCadence.hpp"         // Measured epoch spacing, source of the default data-gap threshold
 #include "realtime/FloatPhaseScale.hpp"      // The receiver's own phase factor on float satellites' phase rows
 #include "realtime/NetworkIonoConstraint.hpp" // The network's slant ionosphere read from a network run's traces (iono_file)
@@ -345,6 +346,11 @@ public:
      *         @ref lastArRan is true, and overwritten by the next epoch that runs AR.
      */
     const AmbiguityResolution& lastArResult() const { return last_ar_result_; }
+
+    /// This epoch's rows of the detached hold's test (@c closed_loop_held_test.csv); empty with the test off.
+    const std::vector<HeldTestTraceRow>& heldTestRows() const { return held_test_rows_; }
+    /// True when the detached hold is in force (estimation.ambiguity_resolution.detached_hold with a resolver).
+    bool detachedHoldActive() const { return config_.getArDetachedHold() && ambiguity_resolver_ != nullptr; }
 
     /**
      * @brief Whether AR ran at the most recent epoch that reached the estimation tail.
@@ -1575,6 +1581,23 @@ private:
                              const std::map<std::string, double>& elevation, const IonoFileDecision& dec,
                              bool applied);
     void resolveAmbiguities(RtEpochContext& ctx);       ///< Integer ambiguity resolution (MLAMBDA).
+    // --- The detached hold (estimation.ambiguity_resolution.detached_hold, card HRT design (b)) ---
+    /// Drop from the memory every member whose ambiguity restarted or left the state (counted).
+    void heldForget_(const std::string& epoch_prefix);
+    /// The test of each constellation's held set against the float, traced; under act a set above the level leaves.
+    void heldTestAndRelease_(RtEpochContext& ctx);
+    /// The search on the float conditioned on the memory; a fix it installs is taken into the memory (entry test).
+    AmbiguityResolution resolveDetached_(RtEpochContext& ctx, const std::map<std::string, int>& wl_ambs,
+                                         const std::map<std::string, double>& wl_fracs,
+                                         const std::map<std::string, WlArcQuality>& wl_quality);
+    /// The output of the epoch: the float conditioned on the memory (formed every epoch).
+    void formHeldOutput_();
+    /// The float conditioned on the members that are still continuous (a view for readers ahead of the search).
+    void heldView_(Eigen::VectorXd& x, Eigen::MatrixXd& P) const;
+    /// The returns of released sets: same or other integers, minutes without a member (log lines and counters).
+    void heldNoteReturns_(double t_s, const std::string& epoch_prefix);
+    /// The run-end line of the detached hold (counts, test, releases, the closure identity).
+    std::string detachedHoldRunEndLine() const;
     /**
      * @brief The observe-mode integer search (RealTimeEngineArObserve.cpp), called first by
      *        resolveAmbiguities (@c GnssProcessor::RealTimeEngine::resolveAmbiguities).
@@ -1722,6 +1745,21 @@ private:
     /// Most recent epoch's AR result + whether AR ran (closed-loop metrics).
     AmbiguityResolution last_ar_result_{};
     bool last_ar_ran_{ false };
+    HeldMemory held_memory_;                       ///< The detached hold's integers (the only record of a fix).
+    Eigen::VectorXd held_fix_x_;                   ///< The epoch's output: the float conditioned on the memory.
+    Eigen::MatrixXd held_fix_P_;                   ///< Its covariance.
+    bool held_fix_valid_{ false };                 ///< True once an output was formed.
+    std::vector<HeldTestTraceRow> held_test_rows_; ///< This epoch's rows of the test trace.
+    DetachedHoldCounters held_counters_;           ///< Run counters of the detached hold.
+    std::map<char, int> held_above_run_;           ///< Consecutive epochs above the level, per constellation.
+    /// A released set awaiting its satellites' return (after_same / after_other).
+    struct HeldReleaseOpen {
+        char constellation{ 'G' };   ///< Constellation released.
+        double t_s{ 0.0 };           ///< Continuous GPS seconds of the release.
+        HeldMemory released;         ///< The groups released.
+        double t_first_member{ -1.0 };   ///< First epoch with a member of that constellation again (-1: none yet).
+    };
+    std::vector<HeldReleaseOpen> held_releases_open_;   ///< Releases whose return is not yet classified.
 
     // --- Keep-holds reaction to a datum change (card DHH); touched only when armed ---
     DatumHoldCounters dhh_counters_{};                ///< Run-end counters.

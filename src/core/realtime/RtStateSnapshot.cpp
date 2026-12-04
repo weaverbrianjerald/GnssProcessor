@@ -138,6 +138,10 @@ void RtStateSnapshotIO::serialize(std::ostream& os, const RtStateSnapshot& snap)
     for (const auto& [sat, t] : snap.unrec_dropped)
         put(std::isfinite(t) ? fmt::format("U,{},1,{:.17g}", sat, t) : fmt::format("U,{},1,nan", sat));
     for (const auto& sat : snap.unrec_recorded) put(fmt::format("U,{},0", sat));
+    // The detached hold's memory: empty unless that key held something.
+    for (const auto& [key, g] : snap.held.groups)
+        for (const auto& [sat, e] : g.sats)
+            put(fmt::format("H,{},{},{:.17g},{},{},{}", g.constellation, g.signal, g.lambda_m, g.anchor, sat, e.n));
     os << "END," << n_lines << '\n';
 }
 
@@ -276,6 +280,20 @@ bool RtStateSnapshotIO::parse(std::istream& is, RtStateSnapshot& out, std::strin
             } else {
                 return fail("malformed U line");
             }
+        } else if (tag == "H") {   // the detached hold's memory
+            if (f.size() != 7 || f[1].size() != 1) return fail("malformed H line");
+            if (!parseD(f[3], d1) || !parseI(f[6], i1)) return fail("malformed H fields");
+            HeldGroup& g = s.held.groups[heldGroupKey(f[1][0], f[2])];
+            if (g.anchor.empty()) {
+                g.constellation = f[1][0];
+                g.signal = f[2];
+                g.lambda_m = d1;
+                g.anchor = f[4];
+            } else if (g.anchor != f[4]) {
+                return fail("H line with a second anchor for group " + f[1] + "|" + f[2]);
+            }
+            if (!g.sats.emplace(f[5], HeldEntry{ static_cast<int>(i1), 0 }).second)
+                return fail("duplicate H member '" + f[5] + "'");
         } else {
             return fail("unknown record tag '" + tag + "'");
         }

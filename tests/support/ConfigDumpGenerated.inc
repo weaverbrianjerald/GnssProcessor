@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 618 public const getters without arguments; 1479 dump statements.
+// 620 public const getters without arguments; 1481 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1457,6 +1457,8 @@ add("getArNlPairSettleTest", cfg.getArNlPairSettleTest());
 add("getArNlPairCommonTest", cfg.getArNlPairCommonTest());
 add("getArNlPairSmallCallOdds", cfg.getArNlPairSmallCallOdds());
 add("getArSearchIncludesPivot", cfg.getArSearchIncludesPivot());
+add("getArDetachedHold", cfg.getArDetachedHold());
+add("getArHoldTest", cfg.getArHoldTest());
 add("getArNlPairOddsGate", cfg.getArNlPairOddsGate());
 add("getArWlAdmitSigmaTest", cfg.getArWlAdmitSigmaTest());
 add("getArGateAlpha", cfg.getArGateAlpha());

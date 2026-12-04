@@ -1319,6 +1319,30 @@ namespace GnssProcessor {
                                                  "ar_nl_pair_small_call_odds", false);
         ar_search_includes_pivot_ = jval<bool>(json, "estimation.ambiguity_resolution.search_includes_pivot",
                                                "ar_search_includes_pivot", false);
+        // The detached hold and its release and entry test (card HRT, design (b)).
+        ar_detached_hold_ = jval<bool>(json, "estimation.ambiguity_resolution.detached_hold",
+                                       "ar_detached_hold", false);
+        {
+            const std::string ht = jval<std::string>(json, "estimation.ambiguity_resolution.hold_test",
+                                                     "ar_hold_test", "off");
+            if (ht == "off") ar_hold_test_ = 0;
+            else if (ht == "measure") ar_hold_test_ = 1;
+            else if (ht == "act") ar_hold_test_ = 2;
+            else
+                throw std::runtime_error("estimation.ambiguity_resolution.hold_test must be \"off\", \"measure\" or "
+                                         "\"act\" (got \"" + ht + "\").");
+            if (ar_hold_test_ != 0 && !ar_detached_hold_) {
+                log->warn("estimation.ambiguity_resolution.hold_test is INERT without "
+                          "estimation.ambiguity_resolution.detached_hold; set to off.");
+                ar_hold_test_ = 0;
+            }
+        }
+        if (ar_detached_hold_)
+            log->warn("User detached hold ARMED (card HRT, design (b)): the float filter is never touched by a fix; the "
+                      "held integers are kept per satellite against one anchor per (constellation, signal) group and "
+                      "the output is the float conditioned on them; hold test {}.  SOLVE-AFFECTING.",
+                      ar_hold_test_ == 2 ? "ACT (release and entry test at alpha 1e-5)"
+                                         : (ar_hold_test_ == 1 ? "measure (traced, acts on nothing)" : "off"));
         ar_gate_alpha_           = jval<double>(json, "estimation.ambiguity_resolution.gate_alpha",
                                                 "ar_gate_alpha", 0.01);
         ar_log_search_spectrum_  = jval<bool>(json, "estimation.ambiguity_resolution.log_search_spectrum",

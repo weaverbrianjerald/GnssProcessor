@@ -66,6 +66,8 @@
 
 #include <Eigen/Dense>
 
+#include "filter/HeldMemory.hpp"
+
 namespace GnssProcessor {
 
 /// In-memory image of one RT filter-state snapshot.
@@ -113,6 +115,13 @@ struct RtStateSnapshot {
     /// Satellites seen with their stream records at least once (a later loss is no first
     /// sighting).  Written as "U,<sat>,0"; empty unless the rule is armed.
     std::set<std::string> unrec_recorded;
+
+    // --- H: the detached hold's memory (estimation.ambiguity_resolution.detached_hold) -----------
+    /// The held integers, one "H,<constellation>,<signal>,<lambda>,<anchor>,<sat>,<n>" line per
+    /// member other than an anchor.  The generations are not written (they are this process's);
+    /// the restore stamps the restored keys' own.  Empty unless the detached hold held something,
+    /// so every other file keeps its bytes.
+    HeldMemory held;
 };
 
 /// The latch names an @c I record may carry, in the writer's order: the four latches of

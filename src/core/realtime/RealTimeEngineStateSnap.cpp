@@ -42,6 +42,7 @@
  */
 
 #include "realtime/RealTimeEngine.hpp"
+#include "filter/StateKeySchema.hpp"   // makeAmbiguityKey (the detached hold's memory on restore)
 
 #include "config/GnssConfig.hpp"
 #include "network/solve/Sbasis.hpp"          // kWindUpYawModelId (wind-up model revision, wu93)
@@ -98,6 +99,9 @@ uint64_t RealTimeEngine::rtSnapshotFingerprint_() const {
                     clock_store_override_ ? 1 : 0, consume_network_iono_ ? 1 : 0));
     // The A5 applied maps exist, and have meaning, only under the age gate.
     add(fmt::format("agegate:{}", config_.enableSsrBiasMaxAge() ? 1 : 0));
+    // The detached hold: the restored float carries no hold, its integers are in the memory.
+    // Added only with the key on, so every other fingerprint keeps its value.
+    if (config_.getArDetachedHold()) add("detached_hold:1");
     return NetworkStateSnapshotIO::fnv1a64(fp);
 }
 
@@ -349,6 +353,16 @@ void RealTimeEngine::applyStagedStateSnapshot_(RtEpochContext& ctx) {
     sm.setStateVector(snap->x);
     sm.setCovariance(snap->P);
     sm.setSsrDiscontinuityMemory(snap->ssr_disc);
+    // The detached hold's memory, stamped with the restored keys' generations before the seam
+    // response below: a seam refloat restarts those keys, so the next forget sweep drops them.
+    if (detachedHoldActive()) {
+        held_memory_ = snap->held;
+        for (auto& [key, g] : held_memory_.groups) {
+            g.anchor_generation = sm.getAmbiguityGeneration(StateKeys::makeAmbiguityKey(g.anchor, g.signal));
+            for (auto& [sat, e] : g.sats)
+                e.generation = sm.getAmbiguityGeneration(StateKeys::makeAmbiguityKey(sat, g.signal));
+        }
+    }
     ssr_phase_bias_applied_  = snap->phase_bias_applied;
     ssr_code_bias_applied_   = snap->code_bias_applied;
     unrecorded_gate_.restore(snap->unrec_dropped, snap->unrec_recorded);
@@ -494,6 +508,7 @@ bool RealTimeEngine::harvestStateSnapshot_(RtStateSnapshot& snap, const GnssTime
     snap.phase_bias_applied = ssr_phase_bias_applied_;
     snap.code_bias_applied  = ssr_code_bias_applied_;
     // The rule for satellites without their stream records (empty unless it acted).
+    if (detachedHoldActive()) snap.held = held_memory_;   // empty unless the detached hold held something
     snap.unrec_dropped  = unrecorded_gate_.dropTimes();
     snap.unrec_recorded = unrecorded_gate_.everRecorded();
     // The initializer's seed latches (card CRS2), under the write knob: a writer without

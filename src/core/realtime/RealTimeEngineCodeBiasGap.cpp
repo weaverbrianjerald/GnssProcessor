@@ -122,7 +122,11 @@ void RealTimeEngine::revalidateCodeBiasGaps_(RtEpochContext& ctx) {
     const bool   gate    = config_.enableSsrBiasMaxAge();
     const double max_age = config_.getSsrBiasMaxAge() * config_.getSsrBiasStaleHoldFactor();
     const PppUtils& utils = ppp_model_->pppUtils();
-    const Eigen::VectorXd x = state_manager_->getStateVector();
+    Eigen::VectorXd x = state_manager_->getStateVector();
+    // The detached hold: "held" is read on the float conditioned on the held integers (empty: the state's own).
+    Eigen::MatrixXd P_held;
+    if (detachedHoldActive()) heldView_(x, P_held);
+    auto varianceOf = [&](int i) { return P_held.size() > 0 ? P_held(i, i) : state_manager_->getStateVariance(i); };
     auto log = log_manager_.getLogger("rt_engine");
 
     // --- Test the holds of the satellites in their window ---
@@ -167,8 +171,8 @@ void RealTimeEngine::revalidateCodeBiasGaps_(RtEpochContext& ctx) {
             const int i1 = state_manager_->getAmbiguityIndex(StateKeys::makeAmbiguityKey(sat, s1));
             const int i2 = state_manager_->getAmbiguityIndex(StateKeys::makeAmbiguityKey(sat, s2));
             if (i1 < 0 || i2 < 0 || i1 >= x.size() || i2 >= x.size()) continue;
-            const double v1 = state_manager_->getStateVariance(i1);
-            const double v2 = state_manager_->getStateVariance(i2);
+            const double v1 = varianceOf(i1);
+            const double v2 = varianceOf(i2);
             if (!(v1 < kHeldVarianceM2) || !(v2 < kHeldVarianceM2)) continue;
             const double n1 = x(i1) / lam1, n2 = x(i2) / lam2;
             if (std::abs(n1 - std::round(n1)) > kHeldIntegerTolCyc

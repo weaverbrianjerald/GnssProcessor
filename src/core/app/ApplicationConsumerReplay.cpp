@@ -436,6 +436,19 @@ int Application::runConsumerReplay() {
         else
             log->warn("Consumer replay: failed to open {}", cls_path.string());
     }
+    // The detached hold's test trace (estimation.ambiguity_resolution.detached_hold): one row per
+    // constellation's held set tested and per entry test, stamped like closed_loop_trace.csv.
+    // Unarmed, nothing is opened.
+    std::ofstream cl_held_trace;
+    long long n_held_rows = 0;
+    if (consumer.detachedHoldActive()) {
+        const std::filesystem::path clh_path = log_dir_ / "closed_loop_held_test.csv";
+        cl_held_trace.open(clh_path);
+        if (cl_held_trace)
+            cl_held_trace << heldTestTraceHeader() << '\n';
+        else
+            log->warn("Consumer replay: failed to open {}", clh_path.string());
+    }
     // The observe-mode integer search's two files (network.closed_loop.ar_observe with
     // trace_ar_fixes): the headers and the row formatters are the in-process streams'
     // (ArObserve.hpp), the stamp is the (week, tow) of the closed_loop_trace.csv row.
@@ -619,6 +632,11 @@ int Application::runConsumerReplay() {
             if (consumer.lastEpochWithoutCorrectedSolution()) row.ar_gate = "no_corrected_solution";
             cl_trace << formatConsumerTraceRow(row);
         }
+        if (cl_held_trace.is_open()) {
+            for (const auto& r : consumer.heldTestRows())
+                cl_held_trace << formatHeldTestTraceRow(se.time.week, se.time.tow, r);
+            n_held_rows += static_cast<long long>(consumer.heldTestRows().size());
+        }
         if (cl_sat_trace.is_open()) {
             const auto& rows = consumer.consumerSatRows();
             for (const auto& r : rows)
@@ -651,6 +669,11 @@ int Application::runConsumerReplay() {
                       enu.x(), enu.y(), enu.z(), rec_cursor, records.size());
     }
     cl_trace.flush();
+    if (cl_held_trace.is_open()) {
+        cl_held_trace.flush();
+        log->info("Consumer replay: detached hold test trace: {} rows -> {}", n_held_rows,
+                  (log_dir_ / "closed_loop_held_test.csv").string());
+    }
     // The readout's on-path counter: 0 rows on an armed replay means the
     // consumer deferred every epoch.  Printed only when armed.
     if (nc.trace_consumer_sat) {

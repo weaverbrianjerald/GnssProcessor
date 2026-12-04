@@ -10364,6 +10364,37 @@ namespace GnssProcessor {
         bool getArSearchIncludesPivot() const { return ar_search_includes_pivot_; }
 
         /**
+         * @brief The detached hold (@c estimation.ambiguity_resolution.detached_hold).
+         *
+         * The user's float filter is never touched by a fix.  The integers the search decides are
+         * kept in a memory (filter/HeldMemory.hpp), one record per satellite against one anchor per
+         * (constellation, signal) group, so neither a change of the search reference nor a reset of
+         * one satellite costs the others.  Every epoch the search runs on the float conditioned on
+         * the memory, a fix it installs is taken into the memory, and the output (position, its
+         * covariance, the per-satellite trace) is the float conditioned on the memory.  A member
+         * leaves when its ambiguity restarts or leaves the state.  The held census counts from the
+         * memory.  Off (default): byte-identical.
+         *
+         * @return true when the detached hold is in force.
+         */
+        bool getArDetachedHold() const { return ar_detached_hold_; }
+
+        /**
+         * @brief The release and entry test of the detached hold
+         *        (@c estimation.ambiguity_resolution.hold_test: "off", "measure", "act").
+         *
+         * Needs @ref getArDetachedHold (inert, with a warning, otherwise).  The statistic of each
+         * constellation's held set against the float with its full covariance, chi-square with the
+         * set's rows at alpha 1e-5 (no factor on the covariance).  Measure traces it with the
+         * position form and each pair's own standardized difference and acts on nothing.  Act: at
+         * the first epoch above the level the constellation's held set leaves the memory (a reset,
+         * not a repair), and a fix enters only when its own set is under the level.
+         *
+         * @return 0 off, 1 measure, 2 act.
+         */
+        int getArHoldTest() const { return ar_hold_test_; }
+
+        /**
          * @brief The per-pair odds gate (@c estimation.ambiguity_resolution.nl_pair_odds_gate).
          *
          * Read only with @ref getArNlPairSigmaTest.  A fix the other tests admit is refused when a pair's odds of its
@@ -11519,6 +11550,8 @@ namespace GnssProcessor {
         bool   ar_nl_pair_odds_gate_{ false };  ///< With the pair test: each pair of an admitted fix needs odds of 1 / (1 - min_success_rate).
         bool   ar_nl_pair_small_call_odds_{ false };  ///< With the pair test: a call of one or two new arcs needs each arc's odds at ln 1e6.
         bool   ar_search_includes_pivot_{ false };   ///< The frozen BSSD pivot is the group's search reference: one more searched pair per group.
+        bool   ar_detached_hold_{ false };   ///< The detached hold: the float is never touched by a fix (card HRT).
+        int    ar_hold_test_{ 0 };           ///< The detached hold's test: 0 off, 1 measure, 2 act.
         bool   ar_wl_admit_sigma_test_{ false };   ///< Wide-lane code admission as |d| over its scaled sigma; false = the fixed rule.
         double ar_gate_alpha_{ 0.01 };             ///< False-refusal rate of the sigma forms (per call / per row), in (0, 1).
         bool   ar_log_search_spectrum_{ false };   ///< Log only: the SEARCHSPECTRUM line per narrow-lane search.
