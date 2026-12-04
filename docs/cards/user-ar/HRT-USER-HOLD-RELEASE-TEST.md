@@ -13,8 +13,12 @@
   the statistics the hold does not pin (section 2); section 5, every whole-set leave of the held census is a reset or
   change of the search reference (more than half of the jump test's hold-share cost, at no cost in position, 5a); the
   rulings and the design comparison (section 6: one untouched float, the integers in a memory free of the reference,
-  the fixed solution by conditioning, recommended); the observe step as runs pre-registered (section 7).
-- **dates in the text:** 2026-12-04 (reading, proposal, rulings, design, pre-registration)
+  the fixed solution by conditioning, recommended); the observe step as float-twin runs (sections 7 and 8): the
+  position form at the stated alpha catches 146_wuh2 in 9.5 minutes, 145_wuh2 and 146_pohn, misses S28000SIM and
+  144_wuh2, releases no right hold with the search-pair key off and 4 with it on; the float is over-confident by
+  1.7 (bed) and 2.7 (field) in z2 at the median, 6 to 10 at WUH2, POHN, UTQI, SCRZ; its innovations read it
+  under-confident, so the factor of section 6d is withdrawn.
+- **dates in the text:** 2026-12-04 (reading, proposal, rulings, design, pre-registration, observe step read)
 - **knobs / posture:** none new; nothing built, nothing armed. The rule read is
   `estimation.ambiguity_resolution.hold_release_cyc` (ARMED in the reference files, card ARU). Section 7's float
   twins set `network.closed_loop.ar_mode` 0 in copies of the held rows' bases.
@@ -32,7 +36,9 @@ state. Of the statistics the traces give, a hold-free float beside the holds cat
 flags right holds where the float is over-confident (UTQI, QUIN); the fallback without a float is closed. Design
 recommended (section 6): one float recursion no hold touches, the held integers in a memory free of the reference,
 the fixed solution formed by conditioning, release as removal from memory, an entry test against the float, the
-float's covariance scaled by a factor the run measures. Observe step: float-twin runs, readings pre-registered.
+float's covariance scaled by a factor the run measures. Observe step (section 8): at the stated covariance the twin
+catches one wrong fix in 10 minutes and two others later, misses two, and releases right holds only where the
+float is 3 to 4 sd off; the float's own innovations cannot supply the factor (they read it under-confident).
 
 ## 1. The defect (read 2026-12-04)
 
@@ -492,3 +498,101 @@ square root of its S), for the float's covariance factor of card UFC2 and for th
 before its run (`gates/search_pivot_pair/r5/add_innov_key.py`, 231 arms, none started). Two further readings: (7) the
 key changes no trace (reading 1 read with it on: a held row and its twin that differ in anything but the log are
 named with what differs); (8) the log's size per run with the key on (the INNOV lines' share of the run's logs).
+
+## 8. The observe step read (2026-12-04, 05:44)
+
+**Runs.** `agu3_r5f`, `agu3_r5fj` (85 each, `gnss_processor_m1204r5.exe` as the renamed copy in
+`gates/exe/x64-Release-hrt_m1204r5/`, sha256[:16] bc21b8f6ac863c28) and `hrtbf` (61, `gnss_processor_spp1204.exe`), every
+run exit 0, about 20 s each. 34 runs of `agu3_r5fj` ran before the `kalman_filter` logger was enabled (the INNOV lines
+are written at info level by a logger the arms keep off and at warn: `logging.enable_kalman_filter` true and
+`logging.levels.kalman_filter` "info" were added to every search-off arm, log only); they were run again, their first
+logs kept as `logs_nokflog`. Two controls without the key or the logger: `agu3_r5fjnk_146_wuh2`, `hrtbfnk_s28`. Readers:
+`gates/hold_release_test/hrt_twin_r5.py` (readings 1 to 5; `hrt_twin_r5.txt`, `hrt_r5_first_check.csv`,
+`hrt_r5_spans.csv`, `hrt_r5_z2.csv`), `hrt_r5_checks.py` (7 to 9), `hrt_r5_innov_vs_z2.py` (9).
+
+**Reading 7, the key changes no trace.** The 34 runs twice (logger off, then on): both traces identical by sha256 at 34
+of 34. The controls without the key or the logger against their search-off runs with both: both traces identical
+(`agu3_r5fjnk_146_wuh2`, `hrtbfnk_s28`).
+
+**Reading 8, the log's cost.** `kalman_filter.log` with the key on: 0.6 MB median per field run (largest 1.5 MB), 1.2
+MB per bed run (largest 1.4 MB); one INNOV line per update pass (360 per field run, 720 per bed run). The whole logs
+folder of a search-off run is 2.1 MB (field) and 3.9 MB (bed) median, against 4.6 and 9.7 MB for the held rows, whose
+resolver log the search-off runs do not write.
+
+**Reading 1, the first check.** On the bed the twin equals both held rows to the printed digits up to the held run's
+first fix at 61 of 61 receivers. In the field it does at 71 of 85 starts (72 of 85 under the jump test); the 14 starts
+that differ (BADG 143, 144, 146; UTQI 143 to 147; WUH2 143 to 147; BAKE 145, the last not under the jump test) differ
+from the epoch after a partner refloat of the held run's resolver (`PARTNERREL`, `refloat_partner_signal`: one signal
+of a satellite restarted while another carried on, so all its signals are refloated), which the search-off twin, built
+without a resolver, does not make. Largest position difference before the first fix: 7.3 cm (144_wuh2), the others at
+most 5.1 cm. So the search changes one thing besides the hold before the first fix: the partner refloat. These pairs
+are still read below (the refloat is part of the search), and named where they matter. The form "up to the first
+epoch with `n_held` above 0" differs at almost every pair by construction: the epoch of the first success writes the
+fixed state and `n_held` rises the epoch after.
+
+**Reading 2, the position form at every held epoch** (alpha 1e-5 on chi-square(3), 25.90; spans of consecutive held
+epochs; wrong-looking: 3D error 10 cm or more for 10 epochs in a row; right: under 10 cm at every epoch; else unclear):
+
+| held row | spans (right, wrong, unclear) | held epochs | epochs above | spans crossing (per epoch, persistent) |
+|---|---|---|---|---|
+| `agu3_r4c`, `spp0` (identical) | 94 (76, 6, 12) | 16,984 | 64 | 3, 2 |
+| `spp1` | 81 (63, 5, 13) | 20,485 | 500 | 9, 7 |
+| `agu3_r4j`, `agu3_r5j` (identical) | 114 (96, 5, 13) | 16,388 | 70 | 3, 2 |
+| `agu3_r5js` | 83 (64, 4, 15) | 20,356 | 404 | 6, 5 |
+| `sppb0` | 82 (48, 4, 30) | 32,798 | 19 | 1, 1 |
+| `sppb1` | 62 (36, 2, 24) | 35,085 | 21 | 1, 1 |
+
+**Reading 3, the wrong fixes and the wrong-looking spans** (minutes after the span began; per epoch, persistent):
+
+| span | rows | held error | crossing |
+|---|---|---|---|
+| 146_wuh2 from minute 44.5 | `spp1`, `agu3_r5js` | 93.0, 58.8 cm | 9.5, 14.0 (both rows) |
+| 144_wuh2 from minute 59.5 | `agu3_r4c`, `spp0`, `spp1` | 40.9 cm | 43.5, never |
+| 144_wuh2 from minute 59.5 | `agu3_r4j`, `agu3_r5j`, `agu3_r5js` | 25.3, 23.7 cm | never |
+| 145_wuh2 from minute 57.5 (52.5 in `spp1`) | `agu3_r4c`, `spp0`, `spp1` | 58.1 cm | 24.0, 28.5 (29.5, 34.0 in `spp1`) |
+| 146_pohn from minute 122.0 | `agu3_r4c`, `spp0`; `agu3_r4j`, `agu3_r5j` | 24.5, 24.4 cm | 8.5, 13.0; 7.0, 11.5 |
+| 146_wuh2 from minute 103.0 | key-off rows | 37.8, 31.5 cm | never |
+| 147_wuh2 from minute 61.0 to 72.5 (by row) | every field row | 52.9 cm (18.9 under the jump test) | never |
+| 147_pohn from minute 127.5 | every field row | 14.4 to 15.5 cm | never |
+| S28000SIM from minute 126.5 | `sppb0` | 21.9 cm | never |
+
+On the bed the 3D rule also takes three spans whose integers are right by truth (card SPP's audit: S28000SIM is the
+one wrong first hold): S27000SIM, S40000SIM and S44000SIM, 12.5 to 20.0 cm, none crossing. 144_wuh2 is one of the 14
+pairs of reading 1 (partner refloat 30 s before the first difference).
+
+**Reading 4, right spans that cross (false releases of the position form).** Key off, with and without the jump test:
+0 of 76 and 0 of 96; bed 0 of 48 (`sppb0`) and 0 of 36 (`sppb1`). Key on: `spp1` 3 of 63 (144_scrz at 30.5 minutes,
+held 2.7 cm, twin 12.3 cm against a stated 3.9 cm; 146_utqi at 12.5 minutes, 2.9 against 11.3 cm, stated 4.2 cm, one
+of reading 1's 14 pairs; 147_quin at 34.5 minutes, 1.6 against 13.4 cm, stated 3.3 cm), all three persistent;
+`agu3_r5js` 1 of 64 (144_scrz, 4.9 against 14.1 cm, stated 3.9 cm). Every false release is a twin 2.7 to 4.1 times its
+stated sd off while the hold is right.
+
+**Reading 5, the float's error over its stated sd** (from minute 30; z2 = (z_e² + z_n² + z_u²) / 3, 1 for a calibrated
+float): bed median over receivers 1.69 (90th percentile 2.62, largest 4.48; east 2.31, north 1.01, up 1.79); field
+median over runs 2.70 (largest 42.1). By site (mean over the run, five days): HARB 0.70, ARHT 0.94, CEDU 1.30, DAV1 1.36,
+BADG 1.62, WTZZ 2.65, KOKB 2.86, QUIN 2.88, CHTI 3.17, ASCG 3.23, STPM 3.58, BAKE 5.32, SCRZ 5.72, CIBG 6.03, UTQI 7.50,
+WUH2 9.50, POHN 9.54 (90th percentile of the epochs 22.1 at WUH2). The float is over-confident by a factor of about
+1.7 on the bed and 2.7 in the field at the median, and by 6 to 10 at the sites with the wrong fixes and the false
+releases (WUH2, POHN, UTQI, SCRZ).
+
+**Reading 9 (added after the pre-registration; descriptive): what the innovations say.** From the INNOV lines, per
+search-off run from minute 30: the median of `T/m` (`v' S^-1 v` over the number of rows) is 0.16 in the field and 0.54
+on the bed; the phase rows' mean w² (each row's w-test statistic, N(0, 1) when calibrated) is 0.47 (field) and 0.38
+(bed). The marginal `v_i / sqrt(S_ii)` is no use for this kinematic user: every row carries the position's common-mode
+variance of tens of metres. Against reading 5, run by run: rank correlation of z2 with the phase w² 0.63 and with
+`T/m` 0.71 in the field, 0.28 and 0.19 on the bed; the ratio z2 / w² is 4.9 at the median (10th to 90th percentile 1.0
+to 10.5) in the field and 4.6 (2.7 to 6.6) on the bed. The innovations rank the field sites as the truth does, but
+their scale points the other way: they read the float as under-confident where its position is over-confident by 2
+to 10. A factor built on them, as section 6d proposed, would shrink the float's covariance and make the statistic
+less conservative. Section 6d's proposal is withdrawn by this reading; card UFC2's worker has the same finding on
+post-fit residuals.
+
+**What the runs say.** (1) At the stated alpha on the stated covariance, the position form catches 146_wuh2 in 9.5
+minutes (14.0 with persistence), 145_wuh2 in 24 to 30 and 146_pohn in 7 to 9, and misses S28000SIM, 144_wuh2 under the
+jump test, 147_wuh2 (52.9 cm held, never crossing) and the late WUH2 spans; it releases no right hold with the key off
+(172 right spans in the field, 84 on the bed) and 4 right holds with the key on, each where the twin is
+2.7 to 4.1 sd off. (2) Both failures have one cause: the float's stated covariance. Where it is right (bed, HARB, ARHT) the form is
+quiet; where it is 6 to 10 times optimistic (WUH2, POHN, UTQI, SCRZ) it fires on right holds and the same optimism
+made the wrong fixes. (3) The float's own innovations do not measure that optimism (reading 9): the factor of ruling 2
+must come from a quantity that sees time-correlated error, not from the innovation whiteness. (4) The ambiguity form
+(reading 6) needs the build's columns; the position form here is its conservative stand-in.
