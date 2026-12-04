@@ -16,25 +16,26 @@
   - WTZZ00DEU's slant states are over-confident by 2 to 3 between satellites before the hold;
   - the code residuals are not on disk for the reference row (BSSD rows are not traced);
   - the float's sd comes from white code rows of 0.3 m / sin(el) accumulating in near-constant ambiguities.
-  Proposed: trace the residuals, then a code weight with a time-correlation factor estimated in the run. The truth
-  bed's code is white, so it cannot test that. It does carry a 300-s correlated phase error that the user weights as
-  white, so it tests the phase-colour state first (section 2.6).
-- **dates:** 2026-12-03 (pre-registration; results, section 2).
+  Proposal (a), built and run (3.5): the differenced residuals traced (reporting only, identity proved), 85 starts.
+  Code Lambda 4.5 to 5.9 but no rank with the receivers' over-confidence (-0.07). Phase Lambda 3 to 25, ranking
+  with it (+0.52, p 0.018). On the truth bed the phase-colour state takes the float's ratio from 2.0 to 1.2 (3.4).
+  The spread points to the phase model.
+- **dates:** 2026-12-03 (pre-registration; results, section 2; proposal (a), sections 3.1 to 3.5).
 - **knobs / posture:** none (reading only); the reference row `agu3_rpbx` of the GPS-only lineage.
-- **code:** none yet. Readers in `D:\GnssProcessorSupport\gates\user_float_cal\`.
+- **code:** the differenced code and phase residuals in the consumer satellite trace (bd77590, cc3011f, branch
+  `user/iono-row-gm-r2-2026-12-03`; engine `gnss_processor_ufc1.exe`, 04558bd3dbcd260c). Readers in
+  `D:\GnssProcessorSupport\gates\user_float_cal\`.
 - **run dirs:** read only: `D:\GnssProcessorSupport\runs_gps\_rap_agu3_rpbx_<doy>_<site>` (17 receivers, days 143 to
   147, 85 starts) and the WTZZ00DEU arms of card IOG (`_rap_iowe`, `_rap_iogr`, `_rap_iogt`).
 - **source:** the managing session's order of 2026-12-03 16:55; card [IOG](IOG-IONO-ROW-GAUSS-MARKOV-ERROR.md) section
   7.1.
 
-**Outcome.** Open. Before its first hold the reference user's float is calibrated for its first 20 minutes, then grows
-over-confident. The position's error over its stated sd rises to about 2 by 60 to 90 minutes (east axis 2 to 2.6),
-and it ranges from 0.45 to 2.87 by receiver. The slant states between satellites at WTZZ00DEU are over-confident by 2
-to 3 before the hold. Against the frozen pivot they carry a common offset of 11 to 17 cm on four of five days, which
-the position does not feel. The code residuals of these runs are not on disk (the differenced rows are not traced), so
-the autocorrelation is not measured. Proposed: trace them first, then weight the code by a time-correlation factor
-estimated in the run. The truth bed's code is white, but its phase carries a 300-s correlated error that the user
-weights as white: the phase-colour state is the first test there (section 2.6).
+**Outcome.** Open. Before its first hold the reference user's float is honest for about 20 minutes, then
+over-confident by about 2 by the time it holds (0.45 to 2.87 by receiver). With the differenced residuals now traced
+over the 85 starts, both the code and the phase errors persist far beyond white: Lambda 4.5 to 5.9 for code and 3 to
+25 for phase, with phase correlation times of 1.5 to over 10 minutes. Only the phase's persistence ranks with the
+receivers' over-confidence (Spearman +0.52, p 0.018); the code's does not (-0.07). On the truth bed the phase-colour
+state brings the float's ratio from 2.0 to 1.2. The per-receiver spread points to the phase model; nothing is built.
 
 > Results are appended TO THIS FILE, below the text.
 
@@ -353,3 +354,91 @@ before the first hold, RMS over minutes 10 to 50. Runs `_rap_<arm>_<rx>`.
   correlation time. The field's persistence and amplitude are what the widened trace measures (3.3). If the field's
   phase persistence is of that size, the phase colour is the first candidate for the field's over-confidence too, ahead
   of the code factor.
+
+### 3.5 Results of proposal (a) (2026-12-03, night)
+
+**The change and the identity.**
+- Commits bd77590 (code) and cc3011f (phase) on `user/iono-row-gm-r2-2026-12-03`.
+- Engine `gnss_processor_ufc1.exe` (sha256[:16] 04558bd3dbcd260c), default build, one two-slot ticket; the schema suite
+  passes 7 of 7.
+- Against its base `gnss_processor_iog2.exe` on three starts (`_rap_ufcb` against `_rap_ufcr`, days 147 wtzz, 143 arht,
+  145 wuh2): every output file is byte-identical except the satellite trace, whose first 24 columns are identical.
+- The 85 starts (`_rap_ufcr_<doy>_<site>`, one-slot tickets, priority 05, all exit 0) have closed-loop traces
+  byte-identical to the reference row `agu3_rpbx`, so section 2.1's table stands on these runs as it is.
+
+Reader `ufc_code_acf.py` (`code_acf_ufcr.txt`, `code_acf_ufcr_phase.txt`, `code_acf_ufcr_phase_after.txt`, and the
+receiver tables `code_acf_receivers_*.csv`).
+
+**Code, before the first hold** (pooled by band, rho at lags 1, 2, 5, 10, 20 epochs; centred; Lambda against the null 1
++- 3 sd):
+
+| Band | rho | Lambda raw / centred | 1/e lag |
+|---|---|---|---|
+| 10 to 30 deg | 0.36, 0.21, 0.13, 0.06, 0.04 | 5.20 / 4.55 (+- 0.09) | 1 epoch |
+| 30 to 50 | 0.43, 0.27, 0.14, 0.06, 0.05 | 6.75 / 4.98 (+- 0.10) | 2 |
+| 50 to 90 | 0.47, 0.30, 0.12, 0.07, 0.07 | 7.62 / 5.89 (+- 0.16) | 2 |
+
+**Phase, before the first hold:**
+
+| Band | rho | Lambda raw / centred | 1/e lag |
+|---|---|---|---|
+| 10 to 30 deg | 0.77, 0.65, 0.47, 0.30, 0.16 | 14.67 / 14.67 (+- 0.09) | 8 epochs |
+| 30 to 50 | 0.76, 0.66, 0.54, 0.35, 0.22 | 16.44 / 16.77 (+- 0.10) | 10 |
+| 50 to 90 | 0.75, 0.67, 0.52, 0.37, 0.28 | 16.33 / 17.73 (+- 0.16) | 10 |
+
+After the first hold the phase's centred Lambda is 12.5 to 13.8 by band, with a 1/e lag of 6 to 7 epochs.
+
+By receiver: centred Lambda (code; phase before the hold; phase after), and the position ratio of 2.1.
+
+| Receiver | Code | Phase before | Phase after | Phase 1/e lag (epochs) | Position ratio |
+|---|---|---|---|---|---|
+| harb | 2.59 | 6.21 | 8.95 | 3 | 0.45 |
+| arht | 5.07 | 3.50 | 4.35 | 3 | 0.57 |
+| dav1 | 3.36 | 6.59 | 8.15 | 3 | 0.60 |
+| cedu | 4.89 | 8.31 | 15.96 | 5 | 0.81 |
+| stpm | 13.30 | 2.85 | 8.45 | 3 | 0.97 |
+| badg | 2.41 | 8.75 | 11.03 | 5 | 0.99 |
+| bake | 4.45 | 22.10 | 6.86 | over 20 | 1.46 |
+| ascg | 6.52 | 6.85 | 8.47 | 4 | 1.48 |
+| cibg | 13.78 | 24.51 | 16.73 | over 20 | 1.58 |
+| wtzz | 4.86 | 17.59 | 21.16 | 12 | 1.59 |
+| quin | 1.65 | 16.58 | 18.82 | 10 | 1.80 |
+| kokb | 3.35 | 12.18 | 17.23 | 4 | 1.82 |
+| scrz | 7.62 | 8.44 | 8.73 | 4 | 1.83 |
+| utqi | 3.69 | 8.78 | 9.04 | 3 | 1.86 |
+| chti | 4.33 | 8.24 | 14.24 | 7 | 2.03 |
+| pohn | 3.89 | 13.48 | 17.35 | 9 | 2.21 |
+| wuh2 | 3.75 | 11.69 | 15.74 | 4 | 2.87 |
+
+Every receiver's centred Lambda lies above 1 beyond 3 sd, for code and for phase (17 of 17 each).
+
+**The rank test (pre-registered, 17 receivers, one-sided permutation p, 10,000 shuffles):**
+- **Code** Lambda against the position ratio: Spearman -0.07, p 0.60 (raw -0.24, epoch mean -0.24). No association.
+- **Phase** Lambda before the hold: +0.52, p 0.018 (raw +0.55, epoch mean +0.45).
+- **Phase** Lambda after the hold: +0.53, p 0.014 (epoch mean +0.84).
+
+**What differencing does here.** For phase the raw and centred series agree, so the pivot's share of the persistence is
+small. For code the epoch's mean is often more persistent than the centred series (ascg 25.4 against 6.5, dav1 22.7
+against 3.4), so the pivot's code error carries part of the code's persistence, common to every row of the epoch.
+
+**Reading.**
+- **The code's persistence is real and large.** Lambda 4.5 to 5.9 by band means that 20 epochs of code count as about
+  4. The residual's autocorrelation keeps 0.04 to 0.07 at 10 minutes: a part that does not average down. A white code
+  model over-states the information it carries by this factor (in variance) wherever code still informs the float. That
+  agrees with the float's over-confidence of about 2 in sd. But the code's Lambda does not rank with the receivers'
+  position ratios, so it does not explain why some receivers are over-confident and others not.
+- **The phase's persistence ranks with the position ratio** (p 0.018 before the hold, 0.014 after), at Lambda 3 to 25
+  and correlation times of 1.5 to over 10 minutes. The receivers whose phase errors persist longest (wtzz, quin, pohn,
+  cibg, bake) are among the over-confident ones, and harb, arht and dav1, with short phase persistence (3 epochs), are
+  under-confident. The phase is weighted as white at 2 mm / sin(el) per signal.
+- **Caveat.** These are post-fit residuals of a recursive filter. Its slowly adapting states add correlation of their
+  own and absorb part of the persistent error. The levels of Lambda are therefore indicative. The rank test across
+  receivers is the cleaner statement.
+- **Verdict on (b).** The pre-registered condition for the in-run code factor is half met: the code Lambda is clearly
+  above 1 at every receiver, but it does not rank with the position ratio. The per-receiver spread points to the phase
+  model, as on the truth bed (3.4).
+- **What would follow (proposal only, nothing built).** A phase-colour law estimated in the run from these residuals,
+  per receiver (amplitude from the centred residual's level beside the row's sigma, correlation time from its 1/e lag,
+  3 to over 20 epochs here), carried by the existing phase-colour state (233a08c). The code factor beside it addresses
+  the level of the over-confidence, not its spread. Both are tested on the field starts, since the truth bed's colour is
+  a chosen law.
