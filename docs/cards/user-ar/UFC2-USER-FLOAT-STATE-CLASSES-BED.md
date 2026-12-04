@@ -18,8 +18,11 @@
   the colour state (S28000SIM, G03 one narrow-lane cycle off), the start whose float is the most over-confident at the
   hold (3.10, rank 1; rank 52 by card UFC's 10-to-50-minute ratio); none with it, first holds a median 10.5 minutes
   later. The acceptance side (a scale on the search covariance measured by the run itself; three candidates, 79 + 80
-  + 61 first fixes): no candidate ranks by the pre-registered rule, so it is closed at its step 2.
-- **dates:** 2026-12-04 (pre-registration; results, section 3; the bed against the field's chain; the field's 17-site table beside the bed; the field rows P and W, pre-registered and read; the acceptance side, a scale on the search covariance measured by the run, pre-registered and read: closed at its step 2).
+  + 61 first fixes): no candidate ranks by the pre-registered rule, so it is closed at its step 2. The covariance factor F² = s²Λ per class (code, phase), read from disk at the
+  first fix: no candidate ranks and no scaled ratio sits at 1, because the disk carries only post-fit phase residuals; the
+  decisive every-epoch reading needs `estimation.log_innovation_test` on the float-only rows `agu3_r5f`, `agu3_r5fj`
+  and the bed's search-off rows.
+- **dates:** 2026-12-04 (pre-registration; results, section 3; the bed against the field's chain; the field's 17-site table beside the bed; the field rows P and W, pre-registered and read; the acceptance side, a scale on the search covariance measured by the run, pre-registered and read: closed at its step 2; one factor on the float's covariance for the entry and the release, pre-registered and read from disk at the first fix, its every-epoch reading waiting for the float-only rows).
 - **knobs / posture:** none armed. The bed user of card UFC 3.4 (`estimation.user_noise_estimator` absent, so off);
   the colour row adds `estimation.phase_colour_state` true with the earlier arms' law (section 1).
 - **code:** none new. Engine `D:\GnssProcessorSupport\gates\exe\x64-Release\gnss_processor_une2.exe` (branch
@@ -652,3 +655,62 @@ search off; ordered from the gps-reference worker, run by it). Re-read there, ev
    enters the search and the twin's T.
 4. **HRT's T and q:** their null at the stated α with the scaled covariance, once the twin is built (card HRT,
    order 1).
+
+## 2026-12-04: one factor on the float's covariance: the from-disk reading at the first fix
+
+Reader `D:\GnssProcessorSupport\gates\user_float_cal\ufc2\accept\cov_read.py` (`cov.txt`, `cov_starts.csv`). Every
+first fix is usable (at or after epoch 41, with 4 or more satellites carrying a 41-epoch arc).
+
+| set | factor | median (5 to 95 %) | median se(ln F) | Spearman with q_f (p) | slow against quick (p) | RMS of q_f / F [95 %] | wrong start: rank, q_f / F |
+|---|---|---|---|---|---|---|---|
+| r4c | F_c | 0.80 (0.53 to 2.21) | 0.13 | +0.15 (0.092) | 0.78 / 0.80 (0.48) | 2.15 [1.51, 2.89] | 12 of 79 |
+| | F_p | 0.75 (0.34 to 1.61) | 0.17 | +0.51 (0.0000) | 0.95 / 0.59 (0.0002) | 1.96 [1.68, 2.25] | 15 |
+| | F = max | 0.97 (0.59 to 2.25) | 0.14 | +0.41 (0.0002) | 1.03 / 0.89 (0.13) | 1.37 [1.22, 1.53] | 13, 1.42 |
+| | unscaled | | | | | 1.75 [1.30, 2.33] | |
+| spp1 | F_c | 0.78 (0.49 to 2.27) | 0.13 | +0.18 (0.052) | 0.79 / 0.77 (0.46) | 1.97 [1.61, 2.37] | 21 of 80 |
+| | F_p | 0.68 (0.29 to 1.46) | 0.19 | +0.50 (0.0000) | 0.80 / 0.57 (0.0005) | 2.35 [2.03, 2.68] | 19 |
+| | F = max | 0.94 (0.51 to 2.27) | 0.14 | +0.32 (0.0024) | 1.00 / 0.90 (0.23) | 1.69 [1.41, 2.02] | 22, 3.10 |
+| | unscaled | | | | | 1.61 [1.41, 1.82] | |
+| bed | F_c | 0.89 (0.82 to 1.11) | 0.08 | +0.06 (0.33) | | 1.55 [1.38, 1.72] | 21 of 61 |
+| | F_p | 0.85 (0.54 to 1.24) | 0.16 | +0.02 (0.42) | | 1.82 [1.56, 2.07] | 31 |
+| | F = max | 0.97 (0.84 to 1.26) | 0.10 | +0.04 (0.37) | | 1.47 [1.29, 1.64] | 34, 2.39 |
+| | unscaled | | | | | 1.42 [1.26, 1.58] | |
+
+Components (medians):
+
+| set | s_c | Λ_c | s_p | Λ_p |
+|---|---|---|---|---|
+| field | 0.39 | 4.8 | 0.24 to 0.26 | 8.3 to 9.6 |
+| bed | 0.85 | 1.14 | 0.26 | 10.5 |
+
+- **By the rule, no candidate ranks:**
+  - F_p ranks both field sets, more strongly than F_P alone (Spearman +0.51 and +0.50, slow against quick p 0.0002 and
+    0.0005), and fails the bed (+0.02);
+  - F_c fails everywhere;
+  - F fails the slow-against-quick test and the bed.
+- **The null fails for every factor:** no RMS interval contains 1. The scaled float's error over its sd stays at 1.4
+  to 2.4. With F = max it is below the unscaled control on r4c only (1.37 against 1.75), and above it on spp1 and the
+  bed.
+- **The wrong starts rise in rank** against the section above (F: 13 of 79, 22 of 80, 34 of 61, where F_P put them at
+  40, 28 and 44). They are still not at the top, and the scaled ratio leaves 146_wuh2 at 3.1 and S28000SIM at 2.4.
+- **The cause is the from-disk proxy, not shown to be the definition.** The phase scale comes from post-fit residuals
+  (s_p 0.24 to 0.26 on both beds). Before a fix the float ambiguities absorb most of a phase row, so these residuals
+  are shrunk well below the innovation's scale, and F_p sits under 1 at most starts. On the bed, whose float is
+  over-confident by truth (unscaled RMS 1.42), the same proxy puts F_p at 0.85: it does not measure the noise's
+  scale. The code scale (an upper bound)
+  is 0.39 on the field: the stated code sd is about 2.5 times the code innovation, consistent with row W's factors.
+  The definition needs the normalized innovation e = v / √S_ii, with S = H P Hᵀ + R.
+- **The innovations are not on disk, but the engine can write them.** The log-only key `estimation.log_innovation_test`
+  writes, per update, each row's innovation, its √S_ii and the overall T = vᵀ S⁻¹ v with its m rows (KalmanFilter.cpp,
+  "nothing reads it"). It is off in every run read here (`agu3_r4c`, `spp1`, `ufb`: 0 INNOV lines).
+
+**What waits.** The every-epoch reading on `agu3_r5f`, `agu3_r5fj` and the bed's search-off rows is the one that can
+decide the definition, only if those rows carry `estimation.log_innovation_test` true; without it they give the same
+proxy as here. With it, it gives:
+- s² and Λ from e for each class;
+- se from the jackknife;
+- the ranking of F(t) against q(t);
+- the null (the RMS of q(t) / F(t) at 1, per bin and site class);
+- on the bed, the ambiguity class's error over its scaled sd.
+
+That reading goes to a continuation card: this file is at the 60 KB bar.
