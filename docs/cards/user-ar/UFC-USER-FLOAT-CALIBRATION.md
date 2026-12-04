@@ -231,3 +231,52 @@ What this changes in section 2.5:
    - second, the reporting change and the field starts for the code factor;
    - then the two together on the field.
    Either change makes the float honest only for the error it models; the field starts grade the sum.
+
+## 3. Proposal (a): the differenced code residuals on disk, and their autocorrelation (pre-registered 2026-12-03)
+
+The managing session's GO for proposal (a). Proposal (b), the in-run factor on the code variance, waits for these
+numbers.
+
+### 3.1 The reporting change
+
+The consumer satellite trace (`logs/closed_loop_sat_trace.csv`) gains four columns at its end:
+- `sd_pivot`, `sd_innov_code_m`, `sd_res_code_m` and `sd_sigma_code_m`;
+- they hold the differenced code row `<sat>-<pivot>` on the row's `code_sig`, written under its non-pivot satellite,
+  with the pivot named in its own column;
+- `sd_sigma_code_m` is the root of the row's measurement variance (the diagonal of the update's full R under BSSD);
+- `innov_code_m` and `res_code_m` stay blank for a differenced consumer, so a between-satellite value is never read as
+  one satellite's.
+
+Reporting only. Every other output must be byte-identical to the engine the change is built on, proved on three
+starts; for the satellite trace, its first 24 columns.
+- **Base:** this card's branch tip (`user/iono-row-gm-r2-2026-12-03`), whose engine is `gnss_processor_iog2.exe`
+  (cdc462dc4c08bad0, default build). The change is built the default way (precompiled header, no unity).
+- **Runs:** the 85 reference starts (`agu3_rpbx`, 17 receivers, days 143 to 147) again on the new engine, with
+  `files.enable_product_parse_cache` set, in one-slot tickets at priority 05. Item 1's table is recomputed on these runs
+  (and compared with the old ones).
+
+### 3.2 The measurement
+
+Before each start's first hold, per receiver and elevation band (10 to 30, 30 to 50, 50 to 90 degrees, at the
+non-pivot satellite's elevation):
+- **Statistic.** The autocorrelation of `sd_res_code_m` at lags k = 1 to 20 epochs (30 s to 10 min), within a pass:
+  consecutive epochs of one satellite against one pivot on one code signal; a change of pivot or a gap ends the pass.
+  rho_k = sum r_t r_(t+k) / sum r_t^2, pooled over the pairs of the pass set, uncentred (a post-fit residual has mean
+  near zero). Lambda = 1 + 2 sum_(k=1..20) rho_k: the factor by which N epochs count for fewer than N.
+- **Null.** White rows: rho_k = 0 and Lambda = 1. The sampling interval of rho_k under the null is 1 / sqrt(N_k), N_k
+  the pairs at lag k; for Lambda it is 2 sqrt(sum_k 1 / N_k). rho_k counts as present beyond 3 / sqrt(N_k).
+- **What differencing does.** A between-satellite residual is e_s - e_p. Its autocorrelation is the variance-weighted
+  mean of the two satellites' (sigma_s^2 rho_s + sigma_p^2 rho_p) / (sigma_s^2 + sigma_p^2), and the pivot's part is
+  common to every row of the epoch. The pivot's part is separated as follows:
+  - **centred:** the residuals less the epoch's mean over its rows on the same code signal remove most of the pivot's
+    common error, leaving the satellites' own part (with a small share of the others' mean);
+  - **the epoch's mean:** it estimates the pivot's error (with a 1 / n share of the satellites').
+  Lambda is reported for the raw, the centred and the epoch-mean series.
+- **Then, by receiver,** Lambda beside item 1's position ratio, recomputed on the new runs. The mechanism is shown if
+  the receivers with a large Lambda (wuh2, pohn, chti) are the ones with the large ratios, and harb, arht and dav1 the
+  small ones. Statistic: Spearman's rank correlation over the 17 receivers. Null: no association, permutation p
+  (10,000 shuffles). Level: one-sided 0.05.
+- **Supported if** (b) the centred Lambda is clearly above 1 at most receivers (its 3-sigma interval excludes 1) and
+  ranks with the position ratio at the level. If Lambda is near 1, or the ranks do not follow, the per-receiver
+  spread points elsewhere: the phase model (card UFC 2.6), the slant's process noise or the troposphere, and the
+  report says which the numbers lean to.
