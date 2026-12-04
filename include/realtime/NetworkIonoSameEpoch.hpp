@@ -47,6 +47,7 @@
 #include <vector>
 
 #include "realtime/NetworkIonoFile.hpp"
+#include "realtime/NetworkIonoRowError.hpp"
 
 namespace GnssProcessor {
 
@@ -71,9 +72,13 @@ inline constexpr std::size_t kIonoPairPoolEpochs = 10;
 /// ...and at least this many values (six to eight satellites of one epoch are too few, card IOS section 6.5).
 inline constexpr std::size_t kIonoPairPoolMin = 20;
 
-/// The run state of the same-epoch form: the pair's pool per constellation, (GPS seconds, aligned d) per epoch.
+/// The run state of the same-epoch form: the pair's pool per constellation, (GPS seconds, aligned d) per epoch, and
+/// the plane reference held under the error state.
 struct IonoSameEpochPools {
     std::map<char, std::deque<std::pair<double, std::vector<double>>>> pair;   ///< Constellation -> recent epochs.
+    /// error_state: constellation -> the plane reference, held while it is offered and usable at kIonoMinSites
+    /// sites or more (card IOG).
+    std::map<char, std::string> plane_ref;
 };
 
 /**
@@ -96,10 +101,13 @@ bool ionoInsideHull(const std::array<double, 2>& p, const std::vector<std::array
  * @param gps_seconds  Continuous GPS seconds of the epoch (the pair's pool).
  * @param pools  The run state (updated by the pair form).
  * @param[out] out  The corrections, filled at @p idx.
+ * @param[out] residuals  When not null, the plane form appends each valid correction's site residuals
+ *        (y_site - the plane at the site, one per site, against the plane reference); the pair form appends none.
  */
 void ionoSameEpochCorrections(const IonoFileSettings& settings, const NetworkIonoEpoch& links,
                               const std::vector<std::size_t>& idx, const std::vector<IonoFileUserSat>& sats,
                               const std::map<std::string, std::array<double, 2>>& offsets, double gps_seconds,
-                              IonoSameEpochPools& pools, std::vector<IonoFileCorrection>& out);
+                              IonoSameEpochPools& pools, std::vector<IonoFileCorrection>& out,
+                              std::vector<IonoSiteResidual>* residuals = nullptr);
 
 }  // namespace GnssProcessor

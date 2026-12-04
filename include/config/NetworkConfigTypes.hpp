@@ -403,6 +403,14 @@ namespace GnssProcessor {
         /// the rows against the highest active satellite for that epoch.  Without it the rows carry n - 2 of the n - 1
         /// differences and the common shift against the pivot is free (card GL5U2).  False: byte-identical.
         bool          iono_file_pivot_anchor{ false };
+        /// The plane rows' error at the user as a state (@c network.closed_loop.iono_file_error_state, default false):
+        /// each satellite's correction error is a first-order Gauss-Markov state (realtime/NetworkIonoRowError),
+        /// born at the row's variance at the start of its pass (first row, return, change of the plane reference),
+        /// propagated with phi = exp(-dt / tau) and q = sbar^2 (1 - phi^2) (sbar the pass's running RMS sigma), tau
+        /// estimated in the run from the sites' plane residuals over the preceding hour; a row after a pass's first
+        /// is withheld until the run has a tau.  The rows then carry the error states and a floor covariance.  Needs
+        /// @ref iono_file_combine "plane" and @ref iono_file_sigma_form "epoch".  False: byte-identical (card IOG).
+        bool          iono_file_error_state{ false };
         /// Where the consumer's network ionosphere comes from (@c network.closed_loop.iono_source, default "file",
         /// card NIW): @c file reads the four traces of the network run in @ref iono_file_logs; @c wire reads the same
         /// values from the product file the consumer replays (the @c K and @c L records of

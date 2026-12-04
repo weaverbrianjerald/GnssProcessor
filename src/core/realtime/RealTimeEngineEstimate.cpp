@@ -336,9 +336,20 @@ void RealTimeEngine::applyNetworkIonoFile_(RtEpochContext& ctx) {
         column[obs.satellite] = idx;
         sats.push_back({ obs.satellite, obs.elevation });
     }
+    // pivot_anchor: the held satellites' slant-state covariances, for the screen's covariance by state class.
+    if (config_.getNetworkConfig().closed_loop.iono_file_pivot_anchor) {
+        const Eigen::MatrixXd P = state_manager_->getCovariance();
+        for (auto& [sat_i, st_i] : state) {
+            if (!st_i.held || st_i.pivot) continue;
+            for (const auto& [sat_j, st_j] : state)
+                if (sat_j != sat_i && st_j.held && !st_j.pivot)
+                    st_i.cov_m2[sat_j] = P(column.at(sat_i), column.at(sat_j));
+        }
+    }
 
     const double gps_seconds = TimeUtils::continuousGpsSeconds(current_time);
     const NetworkIonoEpoch* links = iono_file_->epochAt(gps_seconds);
+    iono_file_constraint_.primeRowError(*iono_file_, gps_seconds, iono_file_offsets_);   // error_state, once
     const std::vector<IonoFileCorrection> corr =
         iono_file_constraint_.corrections(links, sats, iono_file_offsets_, gps_seconds);
     const IonoFileDecision dec = iono_file_constraint_.decide(corr, state, elevation);
@@ -350,6 +361,28 @@ void RealTimeEngine::applyNetworkIonoFile_(RtEpochContext& ctx) {
         state_manager_->reinflateIonosphereRateVariance(sat, 0.0);   // no-op without rate states
     }
 
+    // error_state: the corrections' error states follow the passes (birth at a start, pruned at an end,
+    // propagated over the step before the rows); births and prunes move the indices, so they are read again.
+    const bool error_state = iono_file_constraint_.settings().error_state;
+    std::map<std::string, Eigen::Index> error_column;
+    Eigen::VectorXd x_rows = x;
+    if (error_state) {
+        std::set<std::string> keep;
+        for (const auto& st : dec.row_error) keep.insert(st.sat);
+        state_manager_->pruneIonoRowErrorStatesExcept(keep);
+        for (const auto& st : dec.row_error) {
+            if (st.start != IonoPassStart::None || state_manager_->getIonoRowErrorIndex(st.sat) < 0)
+                state_manager_->birthIonoRowErrorState(st.sat, st.start != IonoPassStart::None
+                                                                   ? st.birth_var_m2 : st.sbar_m * st.sbar_m);
+            else if (st.propagate)
+                state_manager_->propagateIonoRowErrorState(st.sat, st.phi, st.q_m2);
+        }
+        x_rows = state_manager_->getStateVector();
+        for (auto& [sat, idx] : column) idx = state_manager_->getIonosphereIndex(sat);
+        for (const auto& [sat, idx] : state_manager_->getIonoRowErrorStates())
+            error_column[sat] = static_cast<Eigen::Index>(idx);
+    }
+
     std::map<std::string, double> value, sigma;
     for (const auto& c : corr) {
         value[c.sat] = c.value_m;
@@ -358,7 +391,8 @@ void RealTimeEngine::applyNetworkIonoFile_(RtEpochContext& ctx) {
     Eigen::Index m = 0;
     for (const auto& rows : dec.rows) m += static_cast<Eigen::Index>(rows.sats.size());
     if (m > 0) {
-        const IonoFileRowSystem sys = ionoFileRowSystem(dec.rows, value, sigma, column, x);
+        const IonoFileRowSystem sys =
+            ionoFileRowSystem(dec.rows, value, sigma, column, x_rows, error_state ? &error_column : nullptr);
         kalman_filter_->applyPseudoObservation(sys.H, sys.z, sys.R);
     }
 
@@ -394,6 +428,8 @@ void RealTimeEngine::writeIonoFileTrace_(const GnssTime& t, const std::vector<Io
     for (const auto& rows : dec.rows) reference[rows.constellation] = rows.reference;
     std::map<std::string, const IonoFileSatResult*> result;
     for (const auto& r : dec.sats) result[r.sat] = &r;
+    std::map<std::string, const IonoRowErrorStep*> steps;   // error_state
+    for (const auto& st : dec.row_error) steps[st.sat] = &st;
     for (const auto& c : corr) {
         if (c.sat.empty()) continue;
         const auto st = state.find(c.sat);
@@ -413,6 +449,15 @@ void RealTimeEngine::writeIonoFileTrace_(const GnssTime& t, const std::vector<Io
         if (iono_file_constraint_.settings().sigma_form == IonoFileSigmaForm::Epoch)
             iono_file_trace_ << fmt::format(",{:.6f},{:.4f},{:.4f},{:.6f},{:.6f},{},{},{}", c.scale_m, c.nu, c.t_crit,
                                             c.spread_m, c.leverage_u, c.n_sites, c.inside ? 1 : 0, c.reference);
+        if (iono_file_constraint_.settings().error_state) {
+            const auto stp = steps.find(c.sat);
+            const IonoRowErrorStep* st = stp == steps.end() ? nullptr : stp->second;
+            const auto tau = iono_file_constraint_.rowError().tau(c.sat[0]);
+            iono_file_trace_ << fmt::format(",{:.3f},{},{},{},{:.9f},{:.6e},{:.6f},{}", tau ? *tau : 0.0,
+                                            st ? 1 : 0, st ? st->k : -1, st ? static_cast<int>(st->start) : -1,
+                                            st ? st->phi : 0.0, st ? st->q_m2 : 0.0, st ? st->sbar_m : 0.0,
+                                            st && st->apply ? 1 : 0);
+        }
         iono_file_trace_ << '\n';
     }
 }
@@ -587,10 +632,13 @@ void RealTimeEngine::writeEpochTraces(RtEpochContext& ctx) {
         logOrbitEchoMismatchSummary("periodic");   // same cadence and silence rule
     }
 
-    log->info("{}Epoch {}: pos=({:.3f},{:.3f},{:.3f}) clk={:.3f} zwd={:.4f} sats={}",
+    // The wet delay's stated sigma beside its estimate (reporting only: the log line, no trace column).
+    const double zwd_sd = std::sqrt(std::max(0.0, state_manager_->getStateVariance(
+                                                      static_cast<int>(state_manager_->getTropoIndex()))));
+    log->info("{}Epoch {}: pos=({:.3f},{:.3f},{:.3f}) clk={:.3f} zwd={:.4f} zwd_sd={:.4f} sats={}",
               epoch_prefix, epoch_count_,
               ppp_state_.position.x(), ppp_state_.position.y(), ppp_state_.position.z(),
-              ppp_state_.clock_bias, ppp_state_.troposphere_zwd,
+              ppp_state_.clock_bias, ppp_state_.troposphere_zwd, zwd_sd,
               modeled_obs.size());
 
     // --- Trace logging ---

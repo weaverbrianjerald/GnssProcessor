@@ -107,6 +107,7 @@ add_library(gnss_core STATIC
     src/core/filter/StateManagerProcessNoise.cpp
     src/core/filter/StateManagerLayout.cpp
     src/core/filter/StateManagerFamilies.cpp
+    src/core/filter/StateManagerIonoRowError.cpp
     src/core/filter/RxSatCodeBiasStore.cpp
     src/core/filter/RxSatCodeBiasLearning.cpp
     src/core/filter/ImuIntegrator.cpp
@@ -286,6 +287,7 @@ add_library(gnss_core STATIC
     src/core/realtime/NetworkIonoFile.cpp
     src/core/realtime/NetworkIonoWire.cpp
     src/core/realtime/NetworkIonoSameEpoch.cpp
+    src/core/realtime/NetworkIonoRowError.cpp
     src/core/filter/PivotManager.cpp
     src/core/filter/DdPivotManager.cpp
     src/core/filter/CovarianceReReference.cpp
@@ -915,6 +917,9 @@ add_executable(gnss_tests
     tests/test_network_iono_file.cpp
     tests/test_network_iono_wire.cpp
     tests/test_network_iono_same_epoch.cpp
+    tests/test_network_iono_row_error.cpp
+    tests/test_iono_row_error_wiring.cpp
+    tests/test_iono_row_error_repairs.cpp
     tests/test_kf_pseudo_update_repeat.cpp
     tests/test_fix_and_hold.cpp
     tests/test_signal_math.cpp
@@ -1104,6 +1109,7 @@ add_executable(gnss_tests
     tests/network/test_network_postfit_slip.cpp
     tests/network/test_ring_fix_postfit_monitor.cpp
     tests/network/test_cross_section_test.cpp
+    tests/network/test_cross_section_small.cpp
     tests/network/test_ring_fix_settle.cpp
     tests/network/test_network_postfit_code.cpp
     tests/network/test_network_ar_suspect.cpp

@@ -117,6 +117,7 @@ namespace GnssProcessor {
             case StateFamily::PhaseColour:       return phase_colour_indices_;
             case StateFamily::SatClock:          return sat_clock_indices_;
             case StateFamily::RxSatCodeBias:     return rx_sat_code_bias_indices_;
+            case StateFamily::IonoRowError:      return iono_row_error_indices_;
         }
         throw std::logic_error("StateManager::indicesOf_: unknown StateFamily");
     }

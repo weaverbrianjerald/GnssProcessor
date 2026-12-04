@@ -42,6 +42,8 @@ namespace GnssProcessor {
             case BirthGate::NetworkSatClocks:         return c.isNetworkMode() && c.estimateSatClocks();
             case BirthGate::RxSatCodeBias:            return c.estimateRxSatCodeBias() && c.isUncombinedEnabled()
                                                              && !c.isNetworkMode();
+            case BirthGate::IonoFileErrorState:       return c.getNetworkConfig().closed_loop.iono_file
+                                                             && c.getNetworkConfig().closed_loop.iono_file_error_state;
         }
         return false;
     }
@@ -59,6 +61,7 @@ namespace GnssProcessor {
             case BirthGate::NetworkPhaseColour:       return "network.phase_colour_state, or estimation.phase_colour_state at the user";
             case BirthGate::NetworkSatClocks:         return "network producer and estimation.estimate_sat_clocks";
             case BirthGate::RxSatCodeBias:            return "single-receiver filter, uncombined, estimation.estimate_rx_sat_code_bias";
+            case BirthGate::IonoFileErrorState:       return "network.closed_loop.iono_file and iono_file_error_state";
         }
         return "?";
     }

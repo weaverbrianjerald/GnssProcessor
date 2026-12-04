@@ -11,7 +11,7 @@
   ionosphere repeated with the same-epoch sigma of card IOS; the design and the build of a time-correlated phase state
   at the user (a Gauss-Markov term per line of sight, the network's phase-colour state reused), with its truth-bed arms;
   the height of the CODE-product PPP witness.
-- **dates:** 2026-12-02 (pre-registration; the cascade replay, section 1; the design, section 2; the restart scope and its reruns, section 3; the phase-colour state and its truth-bed arms, section 4; smaller items, section 5; the WTZZ arms with the same-epoch sigma, section 6; steps A and A2, the offset and checks a to d, section 7; the pivot anchor and the re-key, section 8; the anchor at WTZZ, section 9).
+- **dates:** 2026-12-02 (pre-registration; the cascade replay, section 1; the design, section 2; the restart scope and its reruns, section 3; the phase-colour state and its truth-bed arms, section 4; smaller items, section 5; the WTZZ arms with the same-epoch sigma, section 6; steps A and A2, the offset and checks a to d, section 7; the pivot anchor and the re-key, section 8; the anchor at WTZZ, section 9; from disk before the next engine, section 10; the small screen and the noise form on one engine, section 11; the weighted small screen, section 12).
 - **knobs / posture:** none armed; every key default off.
 - **code:** branch `user/gps-l5-2026-12-02` (card GL5U's), with card IOS's `bde47f9` merged (`a10e9a2`) and
   integration's `9460044` merged (`d9fd640`); keys `third_signal_restart_scope` (`22da94f`) and `phase_colour_state`
@@ -463,3 +463,172 @@ satellites not held and without a row 289 to 393 a day; on satellites not held w
 with a row 0 to 90 (day 145: 90). The anchored arms' counts are the same (identical runs). The WTZZ reading of the
 anchor waits on a decision: a 15 degree cut with its own controls on the same engine, or a screen for fewer than 8
 values.
+
+## 10. 2026-12-02: from disk, before the next engine (items e, f, g, the 5 cm reading, the small screen)
+
+The managing session's orders of 21:05 and 21:35.
+
+**Time to 5 cm** (section 8's anchored arms, `closed_loop_trace.csv`). The anchor leaves the standing level at S05 and
+S10 where it was: median 3D by 20 minutes from minute 20 to 120 at S05 dual 3.1 5.0 2.1 3.4 3.1 cm without and 3.1 4.9
+2.4 3.5 3.0 cm with it; at S10 dual 12.7 7.7 2.2 4.1 3.8 and 10.3 7.5 2.1 3.9 3.6 cm. Share of minutes 30 to 120 under
+5 cm: S05 81 and 82 %, S10 55 and 53 %; the last epoch at or above 5 cm before minute 120 is the same (S05 115.0, S10
+118.0). The later or missing 5 cm times are thresholds on a standing 2 to 4 cm level with excursions to 5 cm.
+
+**e. The range part is the float height error, not the wet delay** (`range_vs_wet.py`, `range_vs_wet.txt`). Every 5
+minutes from minute 10 to 120, the satellites' range part (single differences against the pivot) regressed on the
+wet mapping function: median fitted zenith -0.2 cm (SZZ), +0.2 (S05), -0.6 (S10) against a wet-delay error of -0.2,
+-0.2, +0.6 cm (`rt_engine.log` zwd= minus truth), correlation -0.13 to +0.20. The zenith fits of -2.2 to -3.3 cm at
+SZZ in minutes 15 to 50 are the height pattern projected on the mapping function: a sin(e) regressor follows the
+trace's up error (minutes 10 to 50: r +0.75 at SZZ, +0.81 anchored, +0.55 S10, +0.23 S05) and takes SZZ's range rms
+from 3.6 to 1.6 cm. The next engine writes the wet delay's stated sigma beside its estimate on the user's epoch log
+line (`zwd_sd=`, reporting only).
+
+**g. The up error over its stated sigma before the first fix** (minutes 10 to 50, `g_up_sigma.txt`): without a
+constraint (`_rap_tbl_*`) rms 1.59 (SZZ), 0.46 (S05), 1.94 (S10); dual, ionosphere known to 2 cm, 1.28, 0.69, 1.97;
+triple 1.45 and anchored 1.27 at SZZ. SZZ is not the receiver whose float height is least consistent with its sigma
+(S10 is), and the order of the three does not follow s1/n (SZZ 3.2, S10 1.7 to 2.2, S05 0.4). The float position is
+therefore not what over-disperses SZZ's narrow-lane odds. **Open: SZZ's s1/n of 3** (the right best sets' squared norm
+per pair before the first fix, three times the honest value; not the common ionosphere part (section 8), not the wet
+delay (e), not the float position (g)). This line of inquiry ends here.
+
+**f. S10's remaining common part** (-1.1 to -2.0 cm against a stated 0.7 to 1.6 cm, section 8). The truth bed's
+corrections are white per satellite and epoch (`make_iono_truth.py`: one Gaussian draw per row, one seed), and the 5 cm
+arms carry the 2 cm draws scaled by 2.5; the part does not scale (dual: -0.2, -1.6, -1.2 against -1.2, -2.0, -1.2 cm),
+so it does not come from the drawn errors. Its onset is not S10's pivot hand-over (G31 to G03 at minute 65.5;
+`f_s10_onset.txt`): under pivot G31 the part wanders -0.1 to -1.6 cm from minute 20 and fades by minute 50 (2 cm arms;
+the 5 cm dual -0.5 to -2.8 cm). **Open**; no hand-over term is built.
+
+**The small screen** (`network/qc/CrossSectionTest`: `crossSectionSmallPush`, `crossSectionSmallTest`). A null
+simulation of Gaussian values at alpha 1e-3 with the tested value against the median and MAD of its own epoch flags
+3.2e-2 at 3 values, 4.8e-3 at 4, 6.3e-3 at 5, 1.5e-3 at 7, 3.9e-4 at 8; against a MAD pooled over 10 epochs of
+deviations from each epoch's median, 1.1e-2 to 8.4e-2 (the median value's own deviation is zero). The screen is
+therefore the externally studentized form: T = (x_id - mean of the epoch's others) / (s sqrt(1 + 1/m)), s^2 the
+pooled variance of the others about their epoch means over the last 10 epochs with the tested id left out of every
+epoch, nu = the sum of (m_e - 1), refused at |T| > t(nu; 1 - alpha / 2). Under the Gaussian null T is exactly t(nu)
+(the pooled variance about the epoch means is independent of the means); simulated 0.92e-3 to 1.09e-3 for 3 to 8
+values and every pool fill (Monte Carlo standard deviation about 0.03e-3). Minimum 3 values: two others give a centre
+and this epoch alone one degree of freedom; at nu = 1 (critical value 636) the test has no power and gains it as the
+pool fills (nu 10 to 60 after 10 epochs of 3 to 8 values). In the anchor every satellite with a correction is tested in
+the same pass, each left out of its own centre and scale; a refused satellite other than the pivot loses its row for
+the epoch and leaves the pivot's centre and scale (one pass, no iteration), its refusal and its return counted. The
+per-epoch family rate is about the number of satellites times alpha (5 to 9 GPS satellites: 5e-3 to 9e-3). The
+network's median-and-MAD functions are unchanged. Consecutive epochs of real corrections are correlated, so the pool's
+nu overstates the independent information there and the refused share may exceed alpha; a refusal falls back to
+today's rows and is counted. The rule for the WTZZ report: a refused share beyond alpha by more than three binomial
+standard deviations makes the remedy nu reduced by the run's own correlation time, never a factor.
+
+## 11. 2026-12-03: the small screen and the noise form on one engine (truth bed, WTZZ pair and plane)
+
+Branch `user/gps-l5-2026-12-02` with the merge round's tip `int/2026-12-01` 85488fe (`5ce4641`) and card IOG step 2,
+`user/iono-row-gm-2026-12-03` 55b0a97 (`9725d1e`); commits `0fe04e1` (the small cross-section test), `5730ca6` (the
+anchor's screen on it, every satellite tested in one pass) and `978c2d7` (`zwd_sd` on the epoch log line). Engine
+`gnss_processor_gl5u1203c.exe` (sha256[:16] 88a5c8cd7de13ea7), default build (a unity build of the tip fails on two
+helpers of `NetworkIonoSameEpoch.cpp` and `NetworkIonoConstraint.cpp` sharing a batch; integration's fix pending).
+Named tests 70 of 70. Keys off: `_rap_iopq_143_wtzz`, `_rap_iowq_143_wtzz` and `_rap_tbieq02_szz` equal
+`iope_143`, `iowe_143` and `tbie02_szz` byte for byte (both traces and the iono-file trace). Every arm carries
+`files.enable_product_parse_cache` (card EPC: no output change).
+
+**Truth bed** (`_rap_tbieb{02,05}_*`, `_rap_tbib{02,05}_*`, copies of section 8's anchored arms): every held integer
+right in all 12. Anchored 239 to 240 of 240 epochs (the pivot refused once in the first epochs at SZZ and S05). First
+fix within 0.5 min of section 8, s1/n unchanged (SZZ 3.05 to 3.26). Time to 10 cm: SZZ 19.5, 13.0, 14.0, 14.0 min
+(triple 2 and 5 cm, dual 2 and 5 cm), S05 17.0, 17.0, 17.0, 15.5, S10 22.5, 22.5, 54.0, 30.0 (section 8: 30.0 for dual
+S10 at 2 cm).
+
+**The screen's defect.** Other satellites are refused in 8 to 82 satellite-epochs a run (about 1,900 tested; about 2
+expected at alpha 1e-3). Most refusals are a satellite at its first correction (elevation 10 degrees) with a slant-state
+variance of 0.4 to 0.8 m^2: its correction is sound and its state not yet converged. The tested value u_s = c_s - x_s
+has variance sigma_s^2 + P_ss, not one variance common to the epoch, so the equal-weight form refuses exactly the rows
+that would converge a new state. The weighted form (relative weights w_s^2 = sigma_s^2 + P_ss, centre the others'
+weighted mean, s^2 the pooled weighted sum of squares, T = d / (s sqrt(w_id^2 + 1 / sum(1 / w_j^2))) ~ t(nu)) holds
+the level in a null simulation with one 0.8 m value among 2.5 cm values (0.92e-3 to 1.1e-3 for 3 to 8 values and 1 or
+10 epochs; the equal-weight form refuses the loose value 2.6e-2 to 0.91 of the time). Not built: a second engine waits
+on the managing session.
+
+**WTZZ00DEU, pair form with the anchor** (`_rap_iopb_<doy>_wtzz`, against today's pair arms `iope` and the control
+`agu3_rpbx`): no held integer differs from either on any day. Anchored 350 to 356 epochs a day (2 hand-overs at most,
+re-anchored; the pivot refused 0 to 6 epochs).
+
+| day | first hold min, iope / iopb / control | to 10 cm | to 5 cm | settled cm | hold share after hour 1 % |
+|---|---|---|---|---|---|
+| 143 | 65.5 / 53.5 / 133.5 | 21.0 / 22.0 / 46.0 | 49.5 / 49.5 / 122.0 | 1.3 / 2.8 / 4.6 | 95.4 / 99.2 / 38.8 |
+| 144 | 62.0 / 49.5 / 60.0 | 13.5 / 20.5 / 25.5 | 22.0 / 25.5 / 43.0 | 2.1 / 2.6 / 3.2 | 97.5 / 99.2 / 38.3 |
+| 145 | 64.5 / 54.0 / 101.0 | 41.5 / 42.0 / 70.0 | 64.0 / 50.5 / 100.5 | 1.8 / 2.7 / 1.8 | 95.4 / 99.2 / 65.8 |
+| 146 | 64.0 / 61.0 / 89.0 | 18.5 / 34.5 / 36.5 | 35.0 / 40.0 / 76.5 | 1.3 / 1.8 / 2.0 | 95.8 / 98.3 / 75.8 |
+| 147 | 59.0 / 63.0 / 80.0 | 30.5 / 35.5 / 59.5 | 40.0 / 57.0 / 70.5 | 1.7 / 1.4 / 2.6 | 97.5 / 81.7 / 83.3 |
+
+Medians: first hold 64.0 to 54.0 min, time to 10 cm 21.0 to 34.5, settled 1.7 to 2.6 cm. The screen refused other
+satellites in 152 to 230 of about 1,810 satellite-epochs a day (8 to 13 %; alpha plus three binomial standard
+deviations is about 0.3 %). The refusals are few and long: G31 70 to 72.5 minutes on four days and G28 6 to 32.5 minutes, each
+from its entry at the 30 degree cut with a slant-state standard deviation of 4.5 to 12 cm against correction sigmas of
+0.1 to 0.5 cm; while refused the state has no row, stays loose and stays refused. G25's short refusals at 35 to 40
+degrees are its known site term (card IOF section 12). The excess is the equal-weight defect above, not the correlation
+of consecutive epochs: the remedy of nu reduced by the run's correlation time is not indicated until the weighted form
+is in, and this WTZZ reading of the anchor is confounded by the withheld rows.
+
+Slant-state steps beyond 3 cm from minute 10 (`slant_steps_iopb.txt` against section 9's `slant_steps_iope.txt`): at
+pivot changes 1 to 3 a day, none on a satellite with a row, as before; on satellites not held with a row 3, 20, 23, 2,
+43 (before 2, 5, 6, 2, 4), the rows dropped and restored by the refusals; on held satellites with a row 0, 9, 71, 6, 0
+(before 0, 23, 90, 6, 38).
+
+**WTZZ00DEU, plane form with the noise form of card IOG** (`_rap_iowg_<doy>_wtzz`, copies of `iowe` with
+`network.closed_loop.iono_file_error_state`): no held integer differs from the control on any day. First hold 74.0,
+87.0, 107.0, 79.0, 74.0 min (`iowe` 75.0, 59.5, 101.0, 71.0, 64.0); time to 10 cm 40.5, 24.5, 77.5, 32.5, 33.0 (19.0,
+22.0, 70.0, 17.5, 30.5); medians 79.0 against 71.0 and 33.0 against 22.0 min. Applied beyond 2 and 3 sigma against the
+counts each row's own t expects: 93 / 50 against 139.8 / 44.9, 45 / 13 against 145.1 / 47.1, 112 / 51 against
+160.3 / 58.8, 29 / 12 against 147.2 / 47.2, 22 / 0 against 147.4 / 47.2 (day 145 by satellite: G29 71 / 46). The
+engine-against-offline check and the grade over passes are card IOG's (run directories sent).
+
+## 12. 2026-12-03: the weighted small screen (second engine): truth bed and WTZZ pair form
+
+The managing session's GO of 14:48 and split of 14:57. Commit `ea89a3b`: the small cross-section takes relative
+variances per value (empty: the equal-weight form, bit for bit, unit case against a literal copy of the formula), and
+the anchor passes w_s^2 = sigma_s^2 + P_ss. P_ss is the variance of the slant state as the row uses it: the state
+vector's entry in the frame of the frozen pivot (zero for the pivot), the quantity u_s = c_s - x_s is formed from. The
+form ignores the correlation of the states through the common pivot. Engine `gnss_processor_gl5u1203d.exe` (sha256[:16]
+4b3e9a21778b8970), default build, named tests 74 of 74 (the weighted null with one loose value for 3 to 8 values, pool
+full and filling; a 10 cm fault on a converged value refused, 0.87 of the time in the Python mirror against 0.000 for
+equal weights). Keys off: `_rap_iopr_143_wtzz` and `_rap_tbier02_szz` equal `iope_143` and `tbie02_szz` byte for byte.
+The plane arms are card IOG's third engine (the managing session's split).
+
+**Refusals by cause on the first engine (equal weights)** (`refusal_causes.py`, `refusal_causes_1203c.txt`): at WTZZ
+152 to 211 satellite-epochs a day (91 to 100 % of the refusals) in episodes that began at a satellite's first
+correction, none below 15 degrees, 0 to 20 other; on the truth bed 6 to 80 at a first correction, 1 to 5 other.
+
+**Truth bed, weighted** (`_rap_tbiec*`, `_rap_tbic*`): every held integer right in all 12 arms. No refusal at a first
+correction; 1 to 8 other a run (0.05 to 0.36 %; S05 at 8 just above alpha plus three binomial standard deviations).
+Time to 10 cm as on the first engine except dual S10 at 2 cm 54.0 back to 30.0 min and dual SZZ at 2 cm 14.0 back to
+19.5 min; first fix and s1/n unchanged.
+
+**WTZZ00DEU pair form with the anchor, weighted** (`_rap_iopc_<doy>_wtzz`): no held integer differs from the control
+or from today's pair arms on any day.
+
+| day | first hold min | to 10 cm | to 5 cm | settled cm | hold share after hour 1 % |
+|---|---|---|---|---|---|
+| 143 | 59.5 | 22.0 | 50.5 | 2.2 | 99.2 |
+| 144 | 49.5 | 22.0 | 25.5 | 2.5 | 99.2 |
+| 145 | 58.5 | 44.0 | 56.5 | 2.7 | 97.1 |
+| 146 | 61.0 | 8.5 | 41.5 | 2.0 | 98.3 |
+| 147 | 62.0 | 35.5 | 57.0 | 1.4 | 98.3 |
+
+Medians, today's pair `iope` / equal weights `iopb` / weighted `iopc`: first hold 64.0 / 54.0 / 59.5 min, to 10 cm
+21.0 / 34.5 / 22.0, settled 1.71 / 2.58 / 2.20 cm.
+
+The refusals at WTZZ stay high: other satellites 10 to 214 satellite-epochs a day (0.6 to 11.7 %), of which 0 to 147
+in episodes from a first correction (G31 70.0 and 72.5 minutes on days 146 and 145, G28 18.0 and 32.5 minutes on days
+143 and 144), and the pivot refused in 10 to 80 epochs a day (0 to 6 with equal weights; 0 or 1 on the truth bed).
+Two causes, read from `iono_file_trace.csv` at the refusal epochs:
+
+- The common scale is under 1 on real data. The converged satellites scatter 0.1 to 0.5 cm about their weighted
+  centre, below their stated sigma_s^2 + P_ss, so the pooled scale is about 0.4 to 0.5 and it shrinks a new
+  satellite's tolerance with it. G28 at its entry sits 0.8 to 1.6 of its own stated standard deviation from the centre
+  and is refused. G31 sits 9 to 10 cm from the centre for 30 minutes (2.2 to 3.5 of its own stated standard deviation,
+  which shrinks while the offset does not): a persisting disagreement between its correction and its state, which a
+  test against its own stated variance (scale 1) would also refuse after about half an hour.
+- The correlation through the pivot (condition 4) is what the pivot's count measures. The pivot's value carries the
+  correction's sigma only (its state variance is zero by the frame), and the others' states share the frame's error,
+  which the form treats as independent; when the states' common level is off, the pivot is refused, which is when the
+  anchor is wanted.
+
+Open for the managing session: the scale floored at 1 (the pool may widen the stated variances, never narrow them),
+and the pivot's test with the states' common error in its variance (the full covariance of the states, or the frame's
+common variance added to the pivot's).

@@ -90,6 +90,14 @@ public:
     const NetworkIonoEpoch* epochAt(double gps_seconds) const;
 
     /**
+     * @brief The epochs in [@p from, @p to), in time order (the error state's priming, card IOG).
+     * @param from  Continuous GPS seconds, included.
+     * @param to  Continuous GPS seconds, excluded (an epoch within half a second of it is excluded).
+     * @return (GPS seconds, links) per epoch; the pointers live as long as the table.
+     */
+    std::vector<std::pair<double, const NetworkIonoEpoch*>> epochsBetween(double from, double to) const;
+
+    /**
      * @brief The ECEF position of a listed receiver (network_stations.csv).
      * @param station  Receiver name.
      * @param[out] ecef  Position, metres.

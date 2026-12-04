@@ -53,7 +53,8 @@ void fillScale(IonoFileCorrection& c, double spread, double factor, double q75, 
 /// The plane form of one constellation: the per-satellite prediction interval.
 void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, const std::vector<std::size_t>& idx,
                     const std::vector<IonoFileUserSat>& sats, const IonoFileOffsets& offsets,
-                    std::vector<IonoFileCorrection>& out) {
+                    std::vector<IonoFileCorrection>& out, std::vector<IonoSiteResidual>* residuals,
+                    std::string* held) {
     // The receivers with a position, and the site of each: the first listed receiver within the site radius.
     std::vector<std::string> rx;
     for (const auto& s : st.stations)
@@ -84,6 +85,17 @@ void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, c
             ref = i;
         }
     }
+    // error_state: the held reference stays while it is offered and usable at kIonoMinSites sites or more.
+    if (held) {
+        for (const std::size_t i : idx) {
+            if (held->empty() || sats[i].sat != *held) continue;
+            std::set<std::string> sites_r;
+            for (const auto& r : rx)
+                if (usable(linkOf(links, r, sats[i].sat))) sites_r.insert(site_of.at(r));
+            if (sites_r.size() >= kIonoMinSites) ref = i;
+        }
+        *held = sats[ref].sat;
+    }
     bool any = false;
     double ref_t = 0.0, ref_nu = 0.0;
     for (const std::size_t i : idx) {
@@ -104,6 +116,7 @@ void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, c
             ++el_n;
         }
         c.n_sites = static_cast<int>(sites.size());
+        for (const auto& [site, vals] : sites) c.sites += (c.sites.empty() ? "" : ",") + site;
         if (sites.size() < kIonoMinSites) {
             c.cause = sites_s.size() >= kIonoMinSites ? IonoFileCause::ReferenceNotInteger : IonoFileCause::FewSites;
             continue;
@@ -112,8 +125,10 @@ void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, c
         Eigen::MatrixXd A(n, 3);
         Eigen::VectorXd y(n);
         std::vector<std::array<double, 2>> pts;
+        std::vector<std::string> site_names;
         Eigen::Index k = 0;
         for (const auto& [site, vals] : sites) {
+            site_names.push_back(site);
             const auto& en = offsets.at(site);
             A(k, 0) = 1.0;
             A(k, 1) = en[0];
@@ -146,6 +161,11 @@ void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, c
         }
         c.valid = true;
         any = true;
+        if (residuals) {
+            const Eigen::VectorXd r = y - A * beta;
+            for (Eigen::Index j = 0; j < n; ++j)
+                residuals->push_back({ site_names[static_cast<std::size_t>(j)], sats[i].sat, sats[ref].sat, r(j) });
+        }
     }
     IonoFileCorrection& cr = out[ref];
     if (any) {
@@ -260,12 +280,13 @@ bool ionoInsideHull(const std::array<double, 2>& p, const std::vector<std::array
 void ionoSameEpochCorrections(const IonoFileSettings& settings, const NetworkIonoEpoch& links,
                               const std::vector<std::size_t>& idx, const std::vector<IonoFileUserSat>& sats,
                               const IonoFileOffsets& offsets, double gps_seconds, IonoSameEpochPools& pools,
-                              std::vector<IonoFileCorrection>& out) {
+                              std::vector<IonoFileCorrection>& out, std::vector<IonoSiteResidual>* residuals) {
     if (idx.empty()) return;
     const char cons = sats[idx.front()].sat[0];
     switch (settings.combine) {
     case IonoFileCombine::Plane:
-        planeSameEpoch(settings, links, idx, sats, offsets, out);
+        planeSameEpoch(settings, links, idx, sats, offsets, out, residuals,
+                       settings.error_state ? &pools.plane_ref[cons] : nullptr);
         break;
     case IonoFileCombine::Pair:
         pairSameEpoch(settings, links, idx, sats, gps_seconds, pools.pair[cons], out);
