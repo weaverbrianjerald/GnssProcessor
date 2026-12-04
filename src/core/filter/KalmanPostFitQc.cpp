@@ -26,6 +26,7 @@
 #include "common/GnssIdentity.hpp"     // systemOfSat, systemName
 #include "common/PppUtils.hpp"
 #include "slip/CycleSlipManager.hpp"      // MW tiebreak
+#include "filter/AmbiguityResolverStages.hpp"   // isHeldDdVariance
 #include <spdlog/spdlog.h>
 #include <Eigen/Dense>
 #include <algorithm>
@@ -1313,7 +1314,25 @@ namespace GnssProcessor {
         InnovationIdentificationCounters& c = innov_ident_counters_;
         if (!innov_ident_.valid || !(innov_ident_time_ == measurement.time)) { ++c.today_unclear; return false; }
         if (innov_ident_used_) { ++c.today_used; return false; }
-        if (!innov_ident_.clear) { ++c.today_unclear; return false; }
+        // With the iteration key: a first candidate whose significant runner-up is separable from it is acted on
+        // as a clear one; not separable, both are left out (leaveOutIdentityCandidates_); the bound on the phase
+        // rows ends the iteration.  Without the key, only a clear identity acts.
+        const bool iterate = config_.innovationIdentificationIterate() && iter_epoch_time_ == measurement.time;
+        if (!iterate) {
+            if (!innov_ident_.clear) { ++c.today_unclear; return false; }
+        } else {
+            const IdentityStep step = decideIdentityStep(innov_ident_);
+            if (step == IdentityStep::Quiet) { ++c.today_unclear; iter_running_ = false; return false; }
+            if (step == IdentityStep::NotSeparable) return leaveOutIdentityCandidates_(w);
+            if (!iterationBoundAllows(iter_acted_cols_, innov_ident_.q, iter_phase_rows_)) {
+                ++c.iter_end_bound;
+                iter_running_ = false;
+                klogger->warn("{}Innovation identification: iteration ends at the bound (acted columns {}, {} more "
+                              "for {}, phase rows {}); left to the worst-row rule", epoch_prefix, iter_acted_cols_,
+                              innov_ident_.q, innov_ident_.sat, iter_phase_rows_);
+                return false;
+            }
+        }
         const std::string& sat = innov_ident_.sat;
 
         // The pivot of a between-satellite difference has no ambiguity state of its own to reset.  With the
@@ -1328,7 +1347,11 @@ namespace GnssProcessor {
         const bool is_pivot = handover_key ? livePivotOf_(cons) == sat
                                            : (piv != pivots.end() && piv->second == sat);
         const bool requested_now = handover_key && named_pivot_request_time_ == measurement.time;
-        if (is_pivot && (!handover_key || requested_now)) { ++c.today_pivot; return false; }
+        if (is_pivot && (!handover_key || requested_now)) {
+            ++c.today_pivot;
+            if (iterate) iter_running_ = false;
+            return false;
+        }
 
         // The sub-cycle floor, read on the hypothesis's own slip estimate (the post-fit rows of the
         // named satellite are diluted by the update and the softening).
@@ -1337,7 +1360,11 @@ namespace GnssProcessor {
             std::map<std::string, double> lambda;
             for (const auto& [sig, est] : innov_ident_.slip_m)
                 lambda[sig] = sig.size() >= 2 ? bandWavelengthForSat(sat, sig.substr(0, 2)) : 0.0;
-            if (!identitySlipReachesFloor(innov_ident_, lambda, floor_frac)) { ++c.today_floor; return false; }
+            if (!identitySlipReachesFloor(innov_ident_, lambda, floor_frac)) {
+                ++c.today_floor;
+                if (iterate) iter_running_ = false;
+                return false;
+            }
         }
 
         // The phase rows of the named satellite: as primary ("sat-pivot"); for the pivot, as reference.
@@ -1347,18 +1374,27 @@ namespace GnssProcessor {
             const auto [prim, ref] = splitBssdSatId(measurement.satellite_ids[i]);
             if ((is_pivot ? ref : prim) == sat) rows.push_back(i);
         }
-        if (rows.empty()) { ++c.today_no_rows; return false; }
+        if (rows.empty()) {
+            ++c.today_no_rows;
+            if (iterate) iter_running_ = false;
+            return false;
+        }
 
         std::string est_text;
         for (const auto& [sig, est] : innov_ident_.slip_m) est_text += fmt::format(" {} {:+.3f} m", sig, est);
+        const char* cond_rel = innov_ident_.clear ? "<=" : ">";
+        if (iterate)
+            est_text += fmt::format("; iteration step {}, {}runner-up rho {:.3f}, p_mis {:.2e}", iter_step_,
+                                    innov_ident_.clear ? "clear, " : "runner-up significant and separable, ",
+                                    innov_ident_.runner_up_corr, innov_ident_.misident_prob);
 
         if (is_pivot) {
             klogger->warn("{}Innovation identification: named pivot {} of {} (T={:.1f} > {:.1f}, runner-up {} "
-                          "T_cond={:.1f} <= {:.1f}; slip estimate{}): forced pivot handover requested instead of "
+                          "T_cond={:.1f} {} {:.1f}; slip estimate{}): forced pivot handover requested instead of "
                           "the worst post-fit row",
                           epoch_prefix, sat, cons, innov_ident_.stat, innov_ident_.crit,
                           innov_ident_.runner_up.empty() ? "-" : innov_ident_.runner_up,
-                          innov_ident_.runner_up_conditional, innov_ident_.runner_up_crit, est_text);
+                          innov_ident_.runner_up_conditional, cond_rel, innov_ident_.runner_up_crit, est_text);
             requested_pivot_handovers_.insert(cons);
             pivot_handover_exclude_sats_[cons].insert(sat);
             named_pivot_request_time_  = measurement.time;
@@ -1366,6 +1402,7 @@ namespace GnssProcessor {
             named_pivot_request_cons_  = cons;
             named_pivot_request_noted_ = false;
             ++c.pivot_handovers;
+            if (iterate) iter_acted_ = true;
             return true;   // the identity stays unused: a later pass resets the old pivot
         }
         if (requested_now && sat == named_pivot_request_sat_) {
@@ -1374,19 +1411,80 @@ namespace GnssProcessor {
                           epoch_prefix, sat, cons);
         }
         klogger->warn("{}Innovation identification: post-fit action resets {} (T={:.1f} > {:.1f}, runner-up {} "
-                      "T_cond={:.1f} <= {:.1f}; slip estimate{}) instead of the worst post-fit row",
+                      "T_cond={:.1f} {} {:.1f}; slip estimate{}) instead of the worst post-fit row",
                       epoch_prefix, sat, innov_ident_.stat, innov_ident_.crit,
                       innov_ident_.runner_up.empty() ? "-" : innov_ident_.runner_up,
-                      innov_ident_.runner_up_conditional, innov_ident_.runner_up_crit, est_text);
+                      innov_ident_.runner_up_conditional, cond_rel, innov_ident_.runner_up_crit, est_text);
         for (size_t i : rows) {
             handlePhaseOutlier(measurement, measurement.satellite_ids[i], measurement.signal_types[i], w.x, w.P,
-                               epoch_prefix);
+                               epoch_prefix, ReseedRule::Identification);
             ++qc_counters_.phase_rows_reset;
             measurement.excluded_measurements.insert(sat + "_" + measurement.signal_types[i]);
         }
         innov_ident_used_ = true;
         ++c.acted_named;
+        if (iterate) {
+            if (iter_step_ > 1)              ++c.iter_acted_later;
+            else if (!innov_ident_.clear)    ++c.iter_acted_unclear;
+            iter_acted_ = true;
+            iter_acted_cols_ += innov_ident_.q;
+        }
         return true;
+    }
+
+    bool KalmanFilter::leaveOutIdentityCandidates_(PostFitQcWork& w) {
+        auto& measurement = w.measurement;
+        InnovationIdentificationCounters& c = innov_ident_counters_;
+        const std::vector<std::string> cands = { innov_ident_.sat, innov_ident_.runner_up };
+        long long keys_left_out = 0;
+        std::string handed;
+        for (const std::string& sat : cands) {
+            if (sat.empty()) continue;
+            const std::string cons = systemName(systemOfSat(sat));
+            const bool is_pivot = livePivotOf_(cons) == sat;
+            // Its phase rows: as primary; for the pivot, the signals of the rows it references (primary after the
+            // handover, so the same keys exclude them on the rebuilt rows).
+            for (size_t i = 0; i < measurement.satellite_ids.size(); ++i) {
+                if (obsTypeOf(measurement.signal_types[i]) != ObsType::Phase) continue;
+                const auto [prim, ref] = splitBssdSatId(measurement.satellite_ids[i]);
+                if ((is_pivot ? ref : prim) != sat) continue;
+                if (measurement.excluded_measurements.insert(sat + "_" + measurement.signal_types[i]).second)
+                    ++keys_left_out;
+            }
+            if (is_pivot && !(named_pivot_request_time_ == measurement.time)) {
+                requested_pivot_handovers_.insert(cons);
+                for (const std::string& other : cands)
+                    if (!other.empty() && systemName(systemOfSat(other)) == cons)
+                        pivot_handover_exclude_sats_[cons].insert(other);
+                handed += (handed.empty() ? "" : ",") + sat;
+            }
+        }
+        innov_ident_used_   = true;
+        iter_running_       = false;
+        iter_not_separable_ = true;
+        ++c.iter_end_not_separable;
+        c.iter_rows_left_out += keys_left_out;
+        w.klogger->warn("{}Innovation identification: {} (T={:.1f} > {:.1f}) and {} (T_cond={:.1f} > {:.1f}) not "
+                        "separable (rho {:.3f}, p_mis {:.2e} > {:.0e}; iteration step {}): {} phase row keys left out "
+                        "of the epoch, no state reset{}",
+                        w.epoch_prefix, innov_ident_.sat, innov_ident_.stat, innov_ident_.crit,
+                        innov_ident_.runner_up, innov_ident_.runner_up_conditional, innov_ident_.runner_up_crit,
+                        innov_ident_.runner_up_corr, innov_ident_.misident_prob, kInnovationIdentificationAlpha,
+                        iter_step_, keys_left_out,
+                        handed.empty() ? std::string() : "; forced pivot handover requested for " + handed);
+        return keys_left_out > 0 || !handed.empty();
+    }
+
+    bool KalmanFilter::iterHeldGuardActive_(const GnssTime& t) const {
+        return config_.innovationIdentificationIterate() && iter_epoch_time_ == t
+            && (iter_acted_ || iter_not_separable_);
+    }
+
+    bool KalmanFilter::ambiguityHeld_(const std::string& prim, const std::string& sig,
+                                      const Eigen::MatrixXd& P) const {
+        const int idx = state_manager_.getAmbiguityIndex(prim + "_" + sig);
+        if (idx < 0 || idx >= P.rows()) return false;
+        return isHeldDdVariance(P(idx, idx), config_.getArHoldVariance());
     }
 
     void KalmanFilter::respondToPhaseOutlier_(PostFitQcWork& w, size_t chosen_idx,
@@ -1437,7 +1535,18 @@ namespace GnssProcessor {
         }
 
         const auto [prim, ref] = splitBssdSatId(outlier_sat);
-        if (!suppressed_by_floor) {
+        const std::string prim_sat = prim;   // a lambda cannot capture a structured binding in C++17
+        // With the iteration key, at an epoch where the identification acted or ended not separable, a held
+        // ambiguity is not re-seeded from code: its row is only left out of the epoch's update.
+        const bool held_guard = iterHeldGuardActive_(measurement.time);
+        const auto leaveHeldOut = [&](const std::string& sig) {
+            if (!held_guard || !ambiguityHeld_(prim_sat, sig, P)) return false;
+            ++innov_ident_counters_.iter_held_left_out;
+            klogger->warn("{}Innovation identification: held {} {} left out of the epoch instead of a code re-seed "
+                          "by the worst-row rule (iteration step {})", epoch_prefix, prim_sat, sig, iter_step_);
+            return true;
+        };
+        if (!suppressed_by_floor && !leaveHeldOut(outlier_sig)) {
             handlePhaseOutlier(measurement, outlier_sat, outlier_sig, x, P, epoch_prefix);
             ++qc_counters_.phase_rows_reset;
         }
@@ -1487,7 +1596,7 @@ namespace GnssProcessor {
                 co_suppressed ? "excluding (floor)" : "resetting",
                 outlier_sat, outlier_sig);
 
-            if (!co_suppressed) {
+            if (!co_suppressed && !leaveHeldOut(co_sig)) {
                 handlePhaseOutlier(measurement, outlier_sat, co_sig, x, P, epoch_prefix);
                 ++qc_counters_.phase_rows_reset;
             }

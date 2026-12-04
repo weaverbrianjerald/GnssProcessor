@@ -7,6 +7,7 @@
 
 #include "common/GnssIdentity.hpp"   // SatPairId
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -75,12 +76,14 @@ InnovationIdentity identifySlippedSatellite(const std::vector<std::string>& row_
     if (m == 0 || S_inv.rows() != m || S_inv.cols() != m) return out;
 
     // Per satellite and phase signal, the rows of its slip column and their signs.
+    int phase_rows = 0;
     std::map<std::string, std::map<std::string, std::vector<std::pair<Eigen::Index, double>>>> cols;
     for (Eigen::Index i = 0; i < m; ++i) {
         const auto ui = static_cast<size_t>(i);
         if (ui >= row_ids.size() || ui >= row_signals.size()) break;
         const std::string& sig = row_signals[ui];
         if (sig.empty() || sig[0] != 'L') continue;
+        ++phase_rows;
         const SatPairId pid = SatPairId::parse(row_ids[ui]);
         cols[pid.primary][sig].emplace_back(i, 1.0);
         if (!pid.reference.empty()) cols[pid.reference][sig].emplace_back(i, -1.0);
@@ -120,6 +123,7 @@ InnovationIdentity identifySlippedSatellite(const std::vector<std::string>& row_
     // The conditional step: every other satellite with the named one's slip in the model.
     bool all_under = true;
     double worst_ratio = -1.0;
+    const Hyp* runner = nullptr;
     for (const Hyp& h : hyps) {
         if (&h == best || !h.ok) continue;
         Eigen::MatrixXd CAB(m, best->C.cols() + h.C.cols());
@@ -135,10 +139,44 @@ InnovationIdentity identifySlippedSatellite(const std::vector<std::string>& row_
             out.runner_up = h.sat;
             out.runner_up_conditional = cond;
             out.runner_up_crit = crit;
+            runner = &h;
         }
     }
     out.clear = out.stat > out.crit && all_under;
+    out.phase_rows = phase_rows;
+
+    // Separability of the named satellite and its runner-up: the largest canonical correlation of their columns
+    // and the probability that the runner-up's statistic exceeds the named one's under "the named one slipped".
+    if (runner) {
+        out.runner_up_corr = largestCanonicalCorrelation(best->C, runner->C, S_inv);
+        const double z = std::sqrt(std::max(out.stat, 0.0)) * std::sqrt(std::max(1.0 - out.runner_up_corr, 0.0) / 2.0);
+        out.misident_prob = 0.5 * std::erfc(z / std::sqrt(2.0));
+    }
     return out;
+}
+
+double largestCanonicalCorrelation(const Eigen::MatrixXd& CA, const Eigen::MatrixXd& CB, const Eigen::MatrixXd& S_inv) {
+    const Eigen::MatrixXd NA  = CA.transpose() * S_inv * CA;
+    const Eigen::MatrixXd NB  = CB.transpose() * S_inv * CB;
+    const Eigen::MatrixXd NAB = CA.transpose() * S_inv * CB;
+    Eigen::LLT<Eigen::MatrixXd> la(NA), lb(NB);
+    if (la.info() != Eigen::Success || lb.info() != Eigen::Success) return 1.0;
+    // M = L_A^-1 N_AB L_B^-T.
+    const Eigen::MatrixXd left = la.matrixL().solve(NAB);
+    const Eigen::MatrixXd M = lb.matrixL().solve(left.transpose()).transpose();
+    if (M.size() == 0) return 0.0;
+    Eigen::JacobiSVD<Eigen::MatrixXd> svd(M);
+    return std::clamp(svd.singularValues()(0), 0.0, 1.0);
+}
+
+IdentityStep decideIdentityStep(const InnovationIdentity& id, double alpha) {
+    if (!id.valid || !(id.stat > id.crit)) return IdentityStep::Quiet;
+    if (id.clear) return IdentityStep::Act;
+    return id.misident_prob <= alpha ? IdentityStep::Act : IdentityStep::NotSeparable;
+}
+
+bool iterationBoundAllows(int acted_columns, int q, int phase_rows) {
+    return 2 * (acted_columns + q) <= phase_rows;
 }
 
 bool identitySlipReachesFloor(const InnovationIdentity& id, const std::map<std::string, double>& lambda_m,

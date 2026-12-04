@@ -1815,6 +1815,16 @@ namespace GnssProcessor {
         if (innovation_identification_pivot_handover_)
             log->info("Innovation identification: a named pivot gets a forced pivot handover "
                       "(estimation.innovation_identification_pivot_handover)");
+        innovation_identification_iterate_ = jval<bool>(json, "estimation.innovation_identification_iterate",
+                                                        "innovation_identification_iterate", false);
+        if (innovation_identification_iterate_ && !innovation_identification_pivot_handover_) {
+            log->warn("innovation_identification_iterate is read only with innovation_identification and "
+                      "innovation_identification_pivot_handover; off for this run");
+            innovation_identification_iterate_ = false;
+        }
+        if (innovation_identification_iterate_)
+            log->info("Innovation identification: acts on the first of two separable candidates and tests again "
+                      "within the epoch (estimation.innovation_identification_iterate)");
         enable_full_r_kernel_   = jval<bool>(json, "estimation.enable_full_r_kernel",
                                              "enable_full_r_kernel", false);
         bssd_pivot_min_elevation_deg_ = jval<double>(json, "estimation.between_satellite_sd.pivot_min_elevation",

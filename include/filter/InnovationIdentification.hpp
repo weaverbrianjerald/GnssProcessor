@@ -47,7 +47,42 @@ struct InnovationIdentity {
     double      runner_up_conditional{ 0.0 };///< That conditional statistic T_{B|A}.
     double      runner_up_crit{ 0.0 };       ///< Its chi-square point.
     std::map<std::string, double> slip_m;    ///< The slip estimate of the named satellite per phase signal [m].
+    double      runner_up_corr{ 0.0 };       ///< The largest canonical correlation rho of the named satellite's and
+                                             ///< the runner-up's slip columns in the metric S^-1 (0 without a runner-up).
+    double      misident_prob{ 0.0 };        ///< Phi(-sqrt(T_A) sqrt((1 - rho) / 2)): the probability that the runner-up's
+                                             ///< statistic exceeds the named one's under "the named one slipped".
+    int         phase_rows{ 0 };             ///< Phase rows that entered a hypothesis.
 };
+
+/// What the identification's response does with one identity (key @c estimation.innovation_identification_iterate).
+enum class IdentityStep {
+    Quiet,         ///< Nothing to act on: no identity, or the first candidate under its point.
+    Act,           ///< Act on the first candidate: clear, or its significant runner-up separable from it.
+    NotSeparable,  ///< The first and its significant runner-up are not separable: leave both out, reset neither.
+};
+
+/**
+ * @brief The response an identity calls for under the iteration key.
+ *
+ * Clear (the first over its point, every conditional under its own): Act, as without the key.  The first over its
+ * point with a runner-up over its point given the first: Act when the two are separable
+ * (@c misident_prob <= @p alpha), NotSeparable otherwise.  Anything else: Quiet.
+ *
+ * @param id    The identity.
+ * @param alpha The identification's stated rate per epoch (@ref kInnovationIdentificationAlpha).
+ * @return The step.
+ */
+IdentityStep decideIdentityStep(const InnovationIdentity& id, double alpha = kInnovationIdentificationAlpha);
+
+/**
+ * @brief Whether a further candidate fits the iteration's bound: 2 (c + q) <= m.
+ *
+ * @param acted_columns Slip columns (signals) of the satellites already acted on at the epoch, c.
+ * @param q             The candidate's own columns.
+ * @param phase_rows    Phase rows of the epoch's first identity, m.
+ * @return true when the acted hypotheses with the candidate take at most half of the phase rows.
+ */
+bool iterationBoundAllows(int acted_columns, int q, int phase_rows);
 
 /**
  * @brief The upper quantile of the chi-square distribution: the x with P(X > x) = @p p.
@@ -73,6 +108,17 @@ InnovationIdentity identifySlippedSatellite(const std::vector<std::string>& row_
                                             const Eigen::VectorXd& v, const Eigen::MatrixXd& S_inv,
                                             double alpha = kInnovationIdentificationAlpha);
 
+/**
+ * @brief The largest canonical correlation of two column spaces in a metric.
+ *
+ * @param CA    Columns of the first hypothesis (m x qa).
+ * @param CB    Columns of the second (m x qb).
+ * @param S_inv The metric (m x m), symmetric positive definite.
+ * @return rho in [0, 1], the largest singular value of L_A^-1 N_AB L_B^-T with N = L L^T; 1 when a normal matrix is
+ *         singular.
+ */
+double largestCanonicalCorrelation(const Eigen::MatrixXd& CA, const Eigen::MatrixXd& CB, const Eigen::MatrixXd& S_inv);
+
 /// Run counters of the identification (one line at run end when the key is on).
 struct InnovationIdentificationCounters {
     long long epochs_tested{ 0 };        ///< Epochs whose first update computed an identity.
@@ -90,6 +136,14 @@ struct InnovationIdentificationCounters {
     long long pivot_coherent_first{ 0 }; ///< Epochs whose named pivot the coherent pivot detector handed over first.
     long long pivot_coherent_deferred{ 0 }; ///< Epochs in which the coherent pivot detector fired on the new pivot
                                             ///< after such a handover and gave way to the old pivot's reset.
+    long long iter_retests{ 0 };         ///< Identities computed again on a later pass (iteration key).
+    long long iter_acted_unclear{ 0 };   ///< Responses to a first candidate whose runner-up was significant and separable.
+    long long iter_acted_later{ 0 };     ///< Responses given by an identity of a later pass (second step or beyond).
+    long long iter_end_quiet{ 0 };       ///< Iterations ended with nothing significant on a later pass.
+    long long iter_end_not_separable{ 0 }; ///< Iterations ended not separable (both candidates' rows left out).
+    long long iter_end_bound{ 0 };       ///< Iterations ended at the bound on the phase rows.
+    long long iter_rows_left_out{ 0 };   ///< Phase rows left out by a not-separable ending.
+    long long iter_held_left_out{ 0 };   ///< Held rows the worst-row rule left out instead of a code re-seed.
 };
 
 /**

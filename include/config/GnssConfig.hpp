@@ -1569,6 +1569,26 @@ namespace GnssProcessor {
         bool innovationIdentificationPivotHandover() const { return innovation_identification_pivot_handover_; }
 
         /**
+         * @brief The identification acts on the first of two significant candidates and tests again within the
+         *        epoch (@c estimation.innovation_identification_iterate).
+         *
+         * Read only with @ref innovationIdentification and @ref innovationIdentificationPivotHandover.  When the
+         * first candidate is over its point and a second is over its point given the first, and the two are
+         * separable (the misidentification probability Phi(-sqrt(T_A) sqrt((1 - rho) / 2)) at most the
+         * identification's rate, rho the largest canonical correlation of their slip columns), the first gets the
+         * response of a clear identity; after a response, the next update pass computes the identification again
+         * (the first pass's measurement noise, the acted satellites' rows out), until nothing is significant, the
+         * two leading candidates are not separable, or the acted slip columns would take more than half of the
+         * epoch's phase rows.  Not separable: both candidates' phase rows are left out of the epoch's update, no
+         * state reset (the pivot: forced handover, then its rows left out).  At an epoch where the identification
+         * acted or ended not separable, the worst-row rule leaves a held ambiguity's row out instead of
+         * re-seeding it from code.  Off (default): byte-identical.
+         *
+         * @return true when the identification acts and tests again; false (default).
+         */
+        bool innovationIdentificationIterate() const { return innovation_identification_iterate_; }
+
+        /**
          * @brief Gets the percentage of bad measurements allowed.
          * @return Bad measurement percentage.
          */
@@ -10959,6 +10979,7 @@ namespace GnssProcessor {
         bool   log_innovation_test_{ false };      ///< Log only: the INNOV line per Kalman update (overall statistic, row w-tests, satellite slip statistics).
         bool   innovation_identification_{ false }; ///< The post-fit reset goes to the satellite the innovations name; false = byte-identical.
         bool   innovation_identification_pivot_handover_{ false }; ///< A named pivot gets a forced handover; false = byte-identical.
+        bool   innovation_identification_iterate_{ false };        ///< Act on the first of two candidates, test again; false = byte-identical.
         double bad_meas_percent_;        ///< Percentage of bad measurements allowed.
         double code_noise_amplify_;      ///< Code noise amplification factor.
 

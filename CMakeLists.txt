@@ -899,6 +899,7 @@ add_executable(gnss_tests
     tests/test_pair_conditions.cpp
     tests/test_innovation_identification.cpp
     tests/test_innovation_pivot_handover.cpp
+    tests/test_innovation_iterate.cpp
     tests/test_ar_wl_branch_reasons.cpp
     tests/test_ar_wl_arc_success_rate.cpp
     tests/test_ar_extra_signals.cpp

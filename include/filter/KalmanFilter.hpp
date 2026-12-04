@@ -32,6 +32,13 @@ namespace GnssProcessor {
         struct CoherentOffset;
     }
 
+    /// Which post-fit rule asked for an ambiguity's reset (KalmanFilter::handlePhaseOutlier): its code re-seed is
+    /// logged and counted per rule.
+    enum class ReseedRule {
+        WorstRow,        ///< The worst post-fit row and its correlated rows.
+        Identification,  ///< The satellite the innovations name (estimation.innovation_identification).
+    };
+
     /**
      * @file KalmanFilter.hpp
      * @brief Kalman filter for PPP/PPP-RTK state estimation.
@@ -402,6 +409,16 @@ namespace GnssProcessor {
         std::string innovationIdentificationRunEndLine() const;
 
         /**
+         * @brief The run-end line of the post-fit test's code re-seeds of ambiguities: held and floating apart, by
+         *        the worst-row rule and by the identification's response (held: the resolver's census rule on the
+         *        variance before the reset).  Printed by the real-time engine at run end whatever the keys (the
+         *        post-processing path prints the same counts in the KF QC counter block).
+         *
+         * @return The line.
+         */
+        std::string codeReseedRunEndLine() const;
+
+        /**
          * @brief The post-fit QC event counters since the last print.
          * @return Reference to the live counters; they are reset by logQcCounters().
          */
@@ -590,6 +607,17 @@ namespace GnssProcessor {
         GnssTime    named_pivot_coherent_time_{ -1, -1.0 };
         /// The epoch at which pivot_coherent_deferred was last counted (once per epoch).
         GnssTime    named_pivot_defer_time_{ -1, -1.0 };
+        /// The iteration of the identification within one epoch (estimation.innovation_identification_iterate):
+        /// its epoch (set by the first pass's identity), whether a later pass still tests again, whether the
+        /// identification acted or ended not separable at the epoch (the worst-row rule's held guard), the step
+        /// of the current identity (1 = first pass), the slip columns acted on and the first pass's phase rows.
+        GnssTime iter_epoch_time_{ -1, -1.0 };
+        bool     iter_running_{ false };
+        bool     iter_acted_{ false };
+        bool     iter_not_separable_{ false };
+        int      iter_step_{ 0 };
+        int      iter_acted_cols_{ 0 };
+        int      iter_phase_rows_{ 0 };
 
         // --- Construction helpers ---
 
@@ -637,13 +665,16 @@ namespace GnssProcessor {
          * @param x            Pre-update state vector (modified in place).
          * @param P            Pre-update covariance (modified in place).
          * @param epoch_prefix Log prefix.
+         * @param rule         Which post-fit rule asked for the reset (the code re-seed's info line and its
+         *                     run-end counters, held and floating apart).
          *
          * Defined in src/core/filter/KalmanOutlierResponse.cpp.
          */
         void handlePhaseOutlier(const EpochMeasurement& measurement,
             const std::string& outlier_sat, const std::string& outlier_sig,
             Eigen::VectorXd& x, Eigen::MatrixXd& P,
-            const std::string& epoch_prefix);
+            const std::string& epoch_prefix,
+            ReseedRule rule = ReseedRule::WorstRow);
 
         /**
          * @brief Baseline-mode (DD) variant of handlePhaseOutlier (@c GnssProcessor::KalmanFilter::handlePhaseOutlier).
@@ -1006,6 +1037,41 @@ namespace GnssProcessor {
          * @return true when the named satellite was reset (the dispatch is done).
          */
         bool resetInnovationNamedSatellite_(PostFitQcWork& w);
+
+        /**
+         * @brief The not-separable ending of the identification's iteration
+         *        (estimation.innovation_identification_iterate): the named satellite and its runner-up are left
+         *        out of the epoch's update, with no state reset.
+         *
+         * A candidate's phase rows are excluded through the measurement's exclusions (re-tested the next epoch).
+         * A candidate that is its constellation's live pivot gets the forced handover instead (both candidates
+         * barred from taking the pivot), and its rows, primary after the handover, are excluded by the same keys.
+         * Ends the iteration, marks the identity used and the epoch for the held guard, logs and counts.
+         *
+         * @param w The pass's working set.
+         * @return true when a row key was excluded or a handover requested (rebuild); false otherwise.
+         */
+        bool leaveOutIdentityCandidates_(PostFitQcWork& w);
+
+        /**
+         * @brief Whether the worst-row rule leaves a held ambiguity's row out instead of re-seeding it from code:
+         *        the iteration key is on and at epoch @p t the identification acted or ended not separable.
+         *
+         * @param t Epoch of the post-fit pass.
+         * @return true when the held guard applies.
+         */
+        bool iterHeldGuardActive_(const GnssTime& t) const;
+
+        /**
+         * @brief Whether the ambiguity of @p prim on @p sig is held, by the resolver's census rule
+         *        (isHeldDdVariance against estimation.ambiguity_resolution.hold_variance).
+         *
+         * @param prim The satellite (primary of a between-satellite row).
+         * @param sig  The phase signal.
+         * @param P    The pre-update covariance of the pass.
+         * @return true when the ambiguity exists and its variance is at hold scale.
+         */
+        bool ambiguityHeld_(const std::string& prim, const std::string& sig, const Eigen::MatrixXd& P) const;
 
         /**
          * @brief S6b: the phase-row response: under the sub-cycle floor the row is only

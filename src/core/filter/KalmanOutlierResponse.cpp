@@ -16,6 +16,7 @@
 #include "filter/KalmanFilter.hpp"
 #include "filter/KalmanRowIdentity.hpp"   // splitBssdSatId
 #include "common/GnssIdentity.hpp"     // systemOfSat, systemName, ddConstellationName
+#include "filter/AmbiguityResolverStages.hpp"   // isHeldDdVariance
 #include <spdlog/spdlog.h>
 #include <Eigen/Dense>
 #include <cmath>
@@ -129,7 +130,7 @@ namespace GnssProcessor {
     void KalmanFilter::handlePhaseOutlier(const EpochMeasurement& measurement,
         const std::string& outlier_sat, const std::string& outlier_sig,
         Eigen::VectorXd& x, Eigen::MatrixXd& P,
-        const std::string& epoch_prefix) {
+        const std::string& epoch_prefix, ReseedRule rule) {
 
         auto klogger = log_manager_.getLogger("kalman_filter");
         const double amb_std = config_.getAmbiguityStd();
@@ -220,6 +221,7 @@ namespace GnssProcessor {
             }
 
             const double prev_amb = x(amb_idx);
+            const double prev_var = P(amb_idx, amb_idx);
             double seed_value = 0.0;
 
             // Compute absolute seed from current state.
@@ -245,6 +247,16 @@ namespace GnssProcessor {
             klogger->debug("{}Reinitialized ambiguity for {} {} (idx {}): prev={:.6f} m -> seed={:.3f} m, std={:.3f} m{}",
                 epoch_prefix, sat, outlier_sig, amb_idx, prev_amb, seed_value, amb_std,
                 bssd_active ? " (SD)" : "");
+
+            // The code re-seed, one line and one count per ambiguity, held and floating apart (held: the
+            // resolver's census rule on the variance before the reset).
+            const bool held = isHeldDdVariance(prev_var, config_.getArHoldVariance());
+            const bool by_identity = rule == ReseedRule::Identification;
+            if (by_identity) ++(held ? qc_counters_.reseed_held_identity : qc_counters_.reseed_float_identity);
+            else             ++(held ? qc_counters_.reseed_held_worst_row : qc_counters_.reseed_float_worst_row);
+            klogger->info("{}Code re-seed of ambiguity {} {} by the {} rule: {} (var {:.2e} m2), {:.3f} m -> {:.3f} m",
+                epoch_prefix, sat, outlier_sig, by_identity ? "identification" : "worst-row",
+                held ? "held" : "floating", prev_var, prev_amb, seed_value);
 
             last_reset_satellites_.push_back(sat);
             last_reset_signals_.emplace_back(sat, outlier_sig);
