@@ -17,8 +17,8 @@
   network passed (the earlier simulator tables were on a stale pre-DHH network) and the 85 starts run: 0 held
   integers changed, catches 7 of 11.
 - **dates:** 2026-12-03 (pre-registration; build, stage 1, correction (a), reading (b) and stage 2 the same night).
-- **knobs / posture:** none armed. New key `estimation.cycle_slip.gf_jump_m` (int, default 0: off and byte-identical;
-  ledger UNVALIDATED).
+- **knobs / posture:** `estimation.cycle_slip.gf_jump_m` = 8 armed 2026-12-04 in the GPS-only lineage only (the
+  author's "Yes, arm it"; ledger ARMED; loader default 0, off and byte-identical); section in card GFU2.
 - **code:** branch `qc/gfu-user-gf-jump-2026-12-03`, worktree `D:/GnssProcessorSupport/worktrees/gfu`, from
   `int/2026-12-01` at d9bd141 (the merge round of 2026-12-03 evening, which holds cards NIW and L5T2).
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_gfu*`; scripts `D:/GnssProcessorSupport/gates/gfu/`.
@@ -27,7 +27,7 @@
   your three-carrier test"; card HWL section 2.1 (`docs/cards/user-ar/HWL-HOLDS-THAT-GO-WRONG-LATER.md` on branch
   `user/iono-row-gm-r2-2026-12-03` at 7453a97, not yet on the integration branch).
 
-**Outcome.** Open: the chosen form (the exact null law, m = 8 by the key, a floor on the MW term at one model unit; no GF floor, since the model's phase sigma is a safe weight, not the receiver's noise) is built and run. Stage 1 of record, on a current simulator network: single-carrier slips 18 of 18, (1,1) 8 of 9, 2 flags on the clean file, 0 wrong held; a pivot flag costs every hold for about 21 minutes at 1 to 3.5 cm (the response's stated cost). On the 85 starts: 0 held integers changed, 7 of 11 jumps caught (felt still: 1 of 7), 56 flags on held satellites, 32 pivot flags, hold share after minute 60 down 1.9 points, at a cost of 0.6 cm in the median at the epochs concerned, while the epochs above 50 cm fall from 39 to 0. Level ruled 1e-3 (12-04); the engine row at m 12 failed its pre-registered rule (card [GFU2](GFU2-GF-JUMP-USER-M12-ROW.md)): the form of record is m 8 at 1e-3, closed.
+**Outcome.** Open: the chosen form (the exact null law, m = 8 by the key, a floor on the MW term at one model unit; no GF floor, since the model's phase sigma is a safe weight, not the receiver's noise) is built and run. Stage 1 of record, on a current simulator network: single-carrier slips 18 of 18, (1,1) 8 of 9, 2 flags on the clean file, 0 wrong held; a pivot flag costs every hold for about 21 minutes at 1 to 3.5 cm (the response's stated cost). On the 85 starts: 0 held integers changed, 7 of 11 jumps caught (felt still: 1 of 7), 56 flags on held satellites, 32 pivot flags, hold share after minute 60 down 1.9 points, at a cost of 0.6 cm in the median at the epochs concerned, while the epochs above 50 cm fall from 39 to 0. Level ruled 1e-3 (12-04); the engine row at m 12 failed its pre-registered rule (card [GFU2](GFU2-GF-JUMP-USER-M12-ROW.md)): the form of record is m 8 at 1e-3, closed. Armed 2026-12-04 in the GPS-only reference files at 8 (card GFU2, section of the arming); the user reference row is now `agu3_r5j`.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 

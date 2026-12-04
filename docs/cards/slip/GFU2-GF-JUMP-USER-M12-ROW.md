@@ -13,8 +13,9 @@
   cm). By the rule m 8 stands and the form is closed: m = 8 at level 1e-3, the exact law, the MW floor. Also the null of
   "slip-like" (offline): of the null law's own flags the classifier calls 15 to 52 % slip-like, by elevation class.
 - **dates in the text:** 2026-12-04 (00:40 to 01:20).
-- **knobs / posture:** none armed. Key `estimation.cycle_slip.gf_jump_m` (card GFU; default 0, ledger UNVALIDATED);
-  the form of record is the key at 8.
+- **knobs / posture:** `estimation.cycle_slip.gf_jump_m` = 8 armed 2026-12-04 in the GPS-only lineage only (the
+  author's "Yes, arm it"; ledger ARMED; loader default 0); the GPS + Galileo, frozen and BeiDou lineages unarmed. The
+  user reference row is `agu3_r5j` on m1204r5 (section "2026-12-04: armed in the GPS-only lineage").
 - **code:** no code change. Card GFU's branch `qc/gfu-user-gf-jump-2026-12-03` (worktree
   `D:/GnssProcessorSupport/worktrees/gfu`); engine `gnss_processor_gfu8.exe` (the sources of 2682f96 and 7a4e9b6).
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_gfu12r_*` (truth bed, on `_rap_usd_s_6`, products identical to
@@ -29,7 +30,9 @@
 flags on the clean file, 0 wrong held, the pivot arms unchanged) and on the field it catches the one jump m 8 lets
 through (146_wuh2 G25 05:37:30). But at 143_utqi it holds integers the reference does not have, offset by (1,1) between
 two groups of satellites for 50 minutes, its tail grows (epochs above 20 cm 199 against 157, 99th percentile 19.8
-against 17.4 cm) and the holds it loses cost 2.4 cm in the median. The form of record is m = 8 at 1e-3.
+against 17.4 cm) and the holds it loses cost 2.4 cm in the median. The form of record is m = 8 at 1e-3. Armed at 8 in
+the GPS-only reference files on 2026-12-04 (merge round 7); a user start made from the regenerated reference equals
+`agu3_r5j` at five of five starts.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -131,3 +134,55 @@ a real small slip or a phase disturbance shaped like one. At 10 to 20 degrees th
 are 14 times the null's slip-like rate. Without truth on the field, the truth bed's clean file is the one null
 measured in the engine (2 flags in 2,929 tests); a field flag classed slip-like is not proven a slip, only far more
 often than the null law makes one.
+
+## 2026-12-04: armed in the GPS-only lineage
+
+**Decision.** The author's words, typed in the managing session at about 07:25 in answer to "Arm the jump test in the
+GPS-only reference user?": "Yes, arm it". Merge round 7 on `int/2026-12-01` (from 1d4c5c2), at the managing session's
+order: `estimation.cycle_slip.gf_jump_m` = 8 (m = 8, the exact null law, level 1e-3) pinned in the manifest entries
+`golden_field_gps_refound` and `golden_sim_gps_refound`; the 2026 day files `golden_field_gps_n143..n147_refound`
+inherit it from the field file. Ledger row ARMED, golden "8 (GPS-only lineage)", the same form as the earlier GPS-only
+user pins (`estimation.innovation_identification`); no exception is needed in the other lineages (an ARMED row is not a
+recommended verdict for the generator). The GPS + Galileo reference files, the frozen lineages and the BeiDou lineage
+are not regenerated in this round. Loader default unchanged (0).
+
+**The grades of record** (the ledger note, each number read in its card): settled 2.40 to 2.48 cm; to 10 cm 40.8 to
+41.5 min; to 5 cm 55.0 to 57.2 min (71 to 74 starts reach it); 99th percentile of all epochs after minute 60 22.1 to
+17.4 cm; epochs above 20 cm 253 to 157, above 50 cm 39 to 0 (card GFU, `agu3_rpbx` against `gfu8`; card IAT section 7,
+`agu3_r4c` identical to `agu3_rpbx` and `agu3_r4j` to `gfu8` at 85 of 85); wrong-looking holds 2 to 1 (card IAT section
+7 and `wrong_holds.py`: 145_wuh2 minute 158.5 removed, 144_wuh2 minute 71.5 in both; card GFU's own table lists 3 for
+the control, counting the 144_wuh2 05:23:30 jump as well); short spikes above 30 cm after minute 60 2 to 0 (146_wuh2
+05:37:30 and 147_wuh2 05:29:00; the managing session's `spikes.py`, re-computed here); hold share after minute 60 95.0 to
+86.7 % median, 78.2 to 76.3 % pooled (card SPP section of 05:26). `agu3_r5j` (m1204r5) equals `agu3_r4j` (m1204r4) in
+both user traces by sha256 at 85 of 85 starts (card SPP).
+
+**Open, in the ledger note.** The hold-share cost is bookkeeping of the search reference: 463 of the 831 epochs held in
+the control and not with the key lie in whole-set gaps after the search reference is reset or moved to an unheld
+satellite, with the position over them 1.8 / 4.6 cm against 1.8 / 4.0 cm (median / 90th percentile; card HRT sections 5
+and 5a). It is gone with `estimation.ambiguity_resolution.search_includes_pivot` (median 100.0 %, card SPP), which stays
+off for its wrong first fix at 146_wuh2. The reference rule that moves onto a just-reset satellite is registered (card
+HRT section 5a); nothing is built.
+
+**Proof, no build** (engine `gnss_processor_m1204r5.exe`, sha256[:16] bc21b8f6ac863c28; one ticket at priority 05;
+scripts and records `D:/GnssProcessorSupport/gates/merge_1204r7/`, `r7_proof.py`, `b.jsonl`, `c.jsonl`):
+
+- The seven regenerated GPS-only files differ from their 1d4c5c2 versions in `estimation.cycle_slip.gf_jump_m` (unset
+  to 8) and in three lines of the generator's own text (date, ledger hash, pins or base hash) only.
+- Five user starts made from the regenerated day file with only the start's own keys (station, replay products, start
+  offset, durations, threads, elevation mask, resolver logging, parse cache) taken from the `agu3_r5j` arm: each arm
+  equals the `agu3_r5j` arm in every key but the output path. Run on m1204r5: `closed_loop_trace.csv` and
+  `closed_loop_sat_trace.csv` identical by sha256 and every file of `logs/` identical under card BLD's mask, with no
+  non-log file differing by raw bytes, at 146_wuh2, 144_wuh2, 145_arht, 143_wtzz and 147_dav1.
+- The identity set `_rap_m1202_{s,n146,u146}_r7` (`gates/merge_1202/runs`), made from the regenerated
+  `golden_sim_gps_refound` and `golden_field_gps_n146_refound` with card BLD's run keys; each arm differs from the
+  m1204r5 set's arm in the key alone. Products and `network_ring_fix.csv` identical; every network trace identical, the
+  non-log files that differ by raw bytes being timing and run-identity fields only (`network_datum_graph.csv` column `ms`,
+  `network_run_summary.csv` `loop_ms` and `ms_per_epoch`, `network_service_health.csv` `ms_per_epoch_window`,
+  `network_live.jsonl`, `network_run_manifest.json`). The built-in user's files did not move: its test ran (1,806,
+  1,878 and 1,267 tests in s, n146 and u146) and flagged nothing in these 2 h and 1.5 h windows, so `closed_loop_trace.csv`
+  and `closed_loop_sat_trace.csv` are byte-identical to the m1204r5 set. The logs gain two lines per run: the
+  configuration's "User geometry-free jump test ARMED" line and the test's run-end line. These runs are the identity
+  reference from round 8 on. Note: the u146 arm, as `compare_ticket.py` makes it, replays through
+  `network.closed_loop.replay_products_path` (`_rap_bld_n146_off/products.txt`); the top-level
+  `network.replay_products_path` the script adds is not read by the loader, so both sides of every u146 pair so far
+  replay the same products.
