@@ -56,6 +56,12 @@ namespace GnssProcessor {
 ///  - post-fit residuals (m): `res_code_m,res_phase_m`
 ///  - consumer state: `amb_m,amb_var` (ambiguity state `<sat>_<sig>`),
 ///    `iono_m,iono_var` (per-satellite slant iono state `<sat>`)
+///  - the between-satellite code row of a differenced (BSSD) consumer, written under its non-pivot satellite:
+///    `sd_pivot` (the pivot it is differenced against), `sd_innov_code_m` (pre-fit innovation of the row
+///    `<sat>-<pivot>` on `code_sig`, m), `sd_res_code_m` (its post-fit residual, m) and `sd_sigma_code_m` (the root of
+///    the row's measurement variance, m); then the phase row `<sat>-<pivot>` on `sig`: `sd_innov_phase_m`,
+///    `sd_res_phase_m`, `sd_sigma_phase_m`.  A between-satellite value mixes the two satellites' errors; it is never
+///    written into the undifferenced innovation and residual columns, which stay blank for a differenced consumer.
 ///
 /// A blank field means the consumer had no such quantity this epoch and is kept
 /// distinct from zero: an absent phase bias and a zero phase bias are different
@@ -67,7 +73,9 @@ inline constexpr const char* kConsumerSatTraceHeader =
     "ev_pb,ev_cb,ev_clk,"
     "innov_code_m,innov_phase_m,"
     "res_code_m,res_phase_m,"
-    "amb_m,amb_var,iono_m,iono_var\n";
+    "amb_m,amb_var,iono_m,iono_var,"
+    "sd_pivot,sd_innov_code_m,sd_res_code_m,sd_sigma_code_m,"
+    "sd_innov_phase_m,sd_res_phase_m,sd_sigma_phase_m\n";
 
 /**
  * @brief One row of `closed_loop_sat_trace.csv`: a satellite × raw phase signal
@@ -133,6 +141,16 @@ struct ConsumerSatRow {
     bool   have_iono{ false }; ///< True when the filter holds a slant-iono state for this satellite (blank CSV fields otherwise).
     double iono_m{ 0.0 }; ///< Slant-iono state value (m).
     double iono_var{ 0.0 };  ///< Slant-iono state variance (m²).
+
+    bool   have_sd_code{ false };  ///< True when the update held the between-satellite code row `<sat>-<pivot>` on @ref code_sig (blank CSV fields otherwise).
+    std::string sd_pivot;          ///< The pivot of that row.
+    double sd_innov_code_m{ 0.0 }; ///< Its pre-fit innovation (m).
+    double sd_res_code_m{ 0.0 };   ///< Its post-fit residual (m).
+    double sd_sigma_code_m{ 0.0 }; ///< The root of its measurement variance (m).
+    bool   have_sd_phase{ false };  ///< True when the update held the between-satellite phase row `<sat>-<pivot>` on @ref sig (blank CSV fields otherwise).
+    double sd_innov_phase_m{ 0.0 }; ///< Its pre-fit innovation (m).
+    double sd_res_phase_m{ 0.0 };   ///< Its post-fit residual (m).
+    double sd_sigma_phase_m{ 0.0 }; ///< The root of its measurement variance (m).
 };
 
 /**
