@@ -18,17 +18,17 @@
   the colour state (S28000SIM, G03 one narrow-lane cycle off), the start whose float is the most over-confident at the
   hold (3.10, rank 1; rank 52 by card UFC's 10-to-50-minute ratio); none with it, first holds a median 10.5 minutes
   later.
-- **dates:** 2026-12-04 (pre-registration; results, section 3; the bed against the field's chain; the field's 17-site table beside the bed).
+- **dates:** 2026-12-04 (pre-registration; results, section 3; the bed against the field's chain; the field's 17-site table beside the bed; the field rows P and W, pre-registered and read).
 - **knobs / posture:** none armed. The bed user of card UFC 3.4 (`estimation.user_noise_estimator` absent, so off);
   the colour row adds `estimation.phase_colour_state` true with the earlier arms' law (section 1).
 - **code:** none new. Engine `D:\GnssProcessorSupport\gates\exe\x64-Release\gnss_processor_une2.exe` (branch
   `user/noise-estimator-2026-12-03`). Arm maker and readers in `D:\GnssProcessorSupport\gates\user_float_cal\ufc2\`.
 - **run dirs:** `D:\GnssProcessorSupport\runs_gps\_rap_ufb_<rx>` and `_rap_ufbp_<rx>` (`<rx>` = `szz`, `s01` to
-  `s60`).
+  `s60`). Field rows: `_rap_agu3_r4p_<doy>_<site>`, `_rap_agu3_r4pl_*`, `_rap_agu3_r4ph_*`, `_rap_agu3_r4w_*` against the control `_rap_agu3_r4c_*` (engine `gnss_processor_m1204r4.exe`).
 - **source:** the managing session's order of 2026-12-04 (parts (i) and (ii) of card UFC approved, (i) over all bed
   receivers); card UFC sections 3.4 and 4.4.
 
-**Outcome.** Open, read. Over the 61 truth-bed receivers the float without the colour state leaves its stated sd first in east and ZWD together (40 to 50 minutes, median RMS z 1.61 and 1.54), so the classes do not separate by the pre-registered rule; lead (b) is proposed as a trace column, nothing built. The slant ionosphere stays near 1. With the colour state no class leaves 1. The one wrong first hold without it (S28000SIM) is the start most over-confident at the hold, not by the 10-to-50-minute ratio; the colour state takes the count to 0 and delays first holds by a median 10.5 minutes. The bed does not show the field's code chain: its code residuals are near white (Lambda 1.09) and rank with nothing, while the phase residuals' size ranks with the 3D over-confidence (+0.42, p 0.001); the bed's code is white (MP1 Lambda 0.78 against the field's 2.17), so it cannot test the field's candidate.
+**Outcome.** Open, read on the bed and the field. On the 61 truth-bed receivers the float leaves its stated sd first in east and ZWD together; the phase-colour state takes every class under 1.3 and the wrong first holds from 1 to 0. The bed's code is white and cannot test the field's code candidate. On the 85 field starts neither diagnostic is a lever: the colour state at the network's law (three doses) lowers the ratio at quick and slow sites alike by inflating the stated sd while the error grows, not in order with the dose, and costs at every dose; the code row set to its residual's size raises the ratio. The colour state is closed as this lineage's field remedy.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -372,3 +372,59 @@ small (largest: ASCG 0.44 to 0.52, BAKE 0.26 to 0.42).
 - f ranks loosely with the 17-site table's err/sigma (Spearman +0.39, one-sided permutation p 0.06): sites whose code
   is a larger share of its stated sd are the more over-confident, at a code sd still above the residual.
 - Row W runs as pre-registered (f as computed, both directions).
+
+### Results of the field rows (2026-12-04)
+
+Readers `field_read.py` (`read_<row>.txt`) and `dose_read.py` (`dose.txt`), in
+`D:\GnssProcessorSupport\gates\user_float_cal\ufc2\field\`. All 340 runs exit 0. The control on m1204r4 reproduces the
+17-site table's err/sigma at every site (WUH2 3.24, BAKE 9.86). Correction to the factor note above: the second-largest
+spread over a site's five days is WUH2's (0.83 to 0.91), not ASCG's.
+
+**q per site** (median over the unheld epochs of minutes 40 to 70, five days) and the dose:
+
+| Site | control | P 0.0025 | P 0.005 | P 0.010 | W |
+|---|---|---|---|---|---|
+| BADG (slow) | 1.73 | 1.56 | 1.44 | 1.35 | 3.11 |
+| CHTI (slow) | 1.96 | 2.61 | 2.50 | 2.45 | 5.11 |
+| CIBG (slow) | 2.46 | 2.32 | 1.36 | 1.51 | 2.55 |
+| KOKB (slow) | 1.70 | 0.67 | 0.94 | 1.06 | 1.74 |
+| QUIN (slow) | 1.82 | 0.90 | 1.27 | 1.52 | 2.36 |
+| UTQI (slow) | 2.27 | 1.28 | 0.97 | 1.39 | 2.53 |
+| WTZZ (slow) | 1.94 | 1.34 | 0.95 | 0.66 | 2.19 |
+| WUH2 (slow) | 3.24 | 3.63 | 4.03 | 4.03 | 3.44 |
+| slow, median | 1.95 | 1.45 | 1.31 | 1.45 | 2.54 |
+| quick, median | 1.11 | 0.90 | 0.94 | 0.87 | 2.08 |
+
+| Change from the control, median over the group | P 0.0025 | P 0.005 | P 0.010 | W |
+|---|---|---|---|---|
+| \|ln q\|, slow / quick | -0.115 / -0.220 | -0.415 / -0.367 | -0.248 / -0.286 | +0.113 / +0.105 |
+| slow sites toward 1 | 6 of 8 | 6 of 8 | 6 of 8 | 0 of 8 |
+| ln 3D error, slow / quick | +0.10 / +0.06 | +0.21 / +0.22 | +0.71 / +1.13 | |
+| ln stated sd, slow / quick | +0.39 / +0.34 | +0.68 / +0.57 | +1.08 / +0.87 | |
+| first lasting hold, paired median (all) | +1.0 min | +22.5 min | +98.5 min | +0.0 min |
+| hold share from minute 60, paired median | 0.0 points | -11.7 | -75.8 | 0.0 |
+| settled 3D, paired median | -2.45 mm | +0.40 | +52.65 | +1.50 |
+| minutes to 10 / 5 cm, paired median | +1.5 / +0.0 | +14.0 / +15.5 | +50.5 / +81.5 | +4.0 / +2.0 |
+| pooled p90 / p99 from minute 60 (control 85.9 / 220.3 mm) | 87.2 / 444.6 | 108.0 / 274.1 | 207.8 / 508.5 | 95.6 / 322.4 |
+| epochs above 20 / 50 cm (control 253 / 39) | 891 / 113 | 492 / 15 | 2,197 / 217 | 467 / 140 |
+| new wrong-looking holds (all at WUH2) | 3 | 2 | 1 | 1 |
+| costs past the rule's floors | tails, counts, 3 new holds | t10, t5, hold share, tails, count above 20 cm, 2 new holds | every row of the rule | settled, t10, tails, counts, 1 new hold |
+
+- **Row P is no lever by the pre-registered table.** Each dose passes the per-row count (6 of 8 slow sites toward 1),
+  but the quick sites fall by as much or more in ln q (-0.220, -0.367, -0.286 against -0.115, -0.415, -0.248), and the
+  dose is not monotone (slow median 1.45, 1.31, 1.45; q at 0.010 below q at 0.0025 at 4 of 8). The fall is the stated
+  sd inflating at every site (ln +0.39 to +1.08 at the slow sites) while the error grows (ln +0.10 to +0.71): "the
+  stated sd inflated everywhere", the no-lever row of the prediction table. WUH2, the slowest, rises at every dose
+  (3.24 to 4.03).
+- **Every dose costs.** At 0.0025 the tails and the counts above 20 and 50 cm grow (p99 +224 mm) and three wrong-looking
+  holds are new at WUH2. At the network's 0.005 the first lasting hold comes 22.5 minutes later and the hold share
+  falls 11.7 points. At 0.010 the holds are lost (hold share from minute 60, 78 % to 11 %) and the settled 3D grows
+  by 53 mm.
+- **Row W moves away from 1.** With the code row set to its residual's size (tighter at 16 sites) q rises at slow and
+  quick sites alike (+0.113, +0.105 in |ln q|; slow median 1.95 to 2.54), with costs (settled +1.5 mm, t10 +4 min,
+  tails, one new wrong-looking hold at 146_wuh2). At UTQI, the one site whose code row was loosened (f 1.41), q rises too (2.27 to 2.53). The candidate's premise did not hold at 7 of 8 slow sites (the
+  factors above), and the opposite move makes the float more over-confident, not less.
+- **Caveat on q.** Its epochs are the unheld ones of minutes 40 to 70; a row that holds later contributes more of them
+  (CEDU 40 epochs in the control, 223 at 0.005). The paired error and stated-sd medians above carry the same window.
+- **What follows, by the rule recorded before the runs:** row P shows harm, so the phase-colour state is closed as the
+  field's remedy for this lineage. Row W carries the question and does not move the slow sites toward 1 either.
