@@ -312,3 +312,43 @@ every pair and the larger set meets the pair tests later than the key-off 4-pair
 **Debug suite (2026-12-04, run 04:06, unity tree of 4149fda's sources).** `gnss_tests.exe` 5,526 cases in 775
 suites: 5,432 passed, 94 skipped, 0 failed (three shards, 1,027 s wall; `unit_shards.py`, results in
 `D:/GnssProcessorSupport/gates/search_pivot_pair/suite/summary.txt`).
+
+## 2026-12-04 (05:10): the combination rows on merge round 5, pre-registered before any of them is read
+
+**Order** (the managing session, 2026-12-04): the key with the GF jump test on, as section 5 asks before any arming.
+No arming follows from these rows by themselves.
+
+**Engine.** `gnss_processor_m1204r5.exe` of merge round 5 (`int/2026-12-01` at ac99799, sha256[:16]
+bc21b8f6ac863c28), run as the renamed copy `gates/exe/hrt_m1204r5/gnss_processor_m1204r5_hrt.exe` with its DLLs;
+the managing session found it identical to m1204r4 in products and every trace on three runs.
+
+**Rows.** The 85 E26 starts, each `_rap_agu3_rpbx_<doy>_<site>/arm.json` with only the named keys and the run paths
+changed, one slot each, priority 05: `agu3_r5j` with `estimation.cycle_slip.gf_jump_m` 8 (the same-engine control,
+expected equal to `agu3_r4j`); `agu3_r5js` with `gf_jump_m` 8 and `estimation.ambiguity_resolution.search_includes_pivot`
+true. Arms and tickets: `D:/GnssProcessorSupport/gates/search_pivot_pair/r5/`.
+
+**Readings** (definitions of section 4b and of the 04:00 results unless named):
+
+1. **Identity.** `agu3_r5j` against `agu3_r4j`: `closed_loop_trace.csv` and `closed_loop_sat_trace.csv` by sha256 at
+   every start; where they differ, the epochs differing and the largest 3D error difference. Where they are identical,
+   the control's paired spread is zero, as in the 04:00 results.
+2. **The key under the jump test, `agu3_r5js` against `agu3_r5j`, per start and per epoch.** Wrong-looking holds
+   (`wrong_holds.py`: 3D error above 20 cm for more than 5 minutes) by start; the paired first lasting hold; t5; settled
+   3D; the held share after minute 60; the hold cost (`hold_cost.py`) with the paired spread; held integers differing
+   between the rows with the 3D error of both at those epochs; the run-end counters of section 3 for `agu3_r5js`. The
+   4-pair receivers (20 starts) apart from the other 13 (65 starts).
+3. **The wrong-looking holds by start.** 146_wuh2 (minute 44.5), 144_wuh2 (minute 71.5), 145_wuh2
+   (minute 158.5): in each of `agu3_r5j` and `agu3_r5js`, present or not, with its span and largest 3D error; every
+   wrong-looking hold of either row at another start is listed as new.
+4. **The four corners: the held share after minute 60** (epochs with a held pair over epochs from minute 60, median over
+   the 85 starts, and the starts lower than the other corner) in `spp0` (key off, jump test off), `spp1` (key on, jump
+   test off), `agu3_r5j` (key off, jump test on), `agu3_r5js` (both on). Stated: the key's change without the jump
+   test (`spp1` against `spp0`) and with it (`agu3_r5js` against `agu3_r5j`). `spp0` and `spp1` ran on
+   `gnss_processor_spp1204.exe`; the corners across engines are read as share differences, not as trace identities.
+5. **Whole-set epochs** (card HRT section 5: three or more satellites leaving the held set while present in one epoch)
+   in `agu3_r5j` and `agu3_r5js`: counts and starts, how many are a reset of the search reference or a change of it to
+   a satellite not held, how many carry a GF jump reset at that epoch, and the epochs of hold share they open
+   (`hrt_leaves.py`).
+
+**Verdict.** None is drawn from these rows by themselves (the managing session's order); the readings go to the
+arming question of the jump test and of this key.
