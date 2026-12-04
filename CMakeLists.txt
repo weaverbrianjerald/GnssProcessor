@@ -707,6 +707,7 @@ add_executable(gnss_tests
     tests/test_rinex_zero_sentinel.cpp
     tests/test_rinex3_blank_prn.cpp
     tests/test_rinex3_phase_shift.cpp
+    tests/test_rinex_header_seed_window.cpp
     tests/network/test_network_normal_equations.cpp
     tests/network/test_network_detached_fold.cpp
     tests/network/test_neq_station_prior_before_pd.cpp
