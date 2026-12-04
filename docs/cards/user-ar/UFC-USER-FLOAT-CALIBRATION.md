@@ -280,3 +280,50 @@ non-pivot satellite's elevation):
   ranks with the position ratio at the level. If Lambda is near 1, or the ranks do not follow, the per-receiver
   spread points elsewhere: the phase model (card UFC 2.6), the slant's process noise or the troposphere, and the
   report says which the numbers lean to.
+
+### 3.3 Widened to phase, a correction to 2.6, and what card GL5U2 section 4 settles (pre-registered 2026-12-03)
+
+The managing session's widening: the trace also writes the differenced phase rows (`sd_innov_phase_m`,
+`sd_res_phase_m`, `sd_sigma_phase_m`, under the non-pivot satellite, with the same `sd_pivot`). The 85 starts then give
+the phase's persistence on real data, which a field phase-colour law would have to be estimated from.
+
+**The phase statistic (pre-registered, as 3.2):**
+- The autocorrelation of `sd_res_phase_m` at lags 1 to 20 within a pass (one satellite, one phase signal, one pivot,
+  consecutive epochs). Raw, centred on the epoch's mean over the rows on that signal, and the epoch's mean. Before the
+  first hold and, separately, after it (the held ambiguities pin the phase, so its residual is closer to the measurement
+  error).
+- Lambda_phase = 1 + 2 sum rho_k, with the same null (white, 1 +- 3 sd) and the same treatment of the pivot's share.
+- Also the lag at which rho falls below 1/e (the correlation time a first-order law would take), and the RMS of the
+  centred residual against the row's sigma. That ratio is the phase-colour amplitude the field would need beside the
+  white part.
+- Reported by receiver and elevation band. Beside the position ratio, the same rank test as 3.2 for Lambda_phase.
+
+**A correction to 2.6.** The fixture does carry code multipath. Its station files (`_child_<station>.json`) set only the
+multipath's phase amplitude (0.0) and leave the code amplitudes at the simulator's defaults
+(`include/sim/SimConfig.hpp`, `Multipath`):
+- GPS L1 2.0 cm and L2 3.0 cm at zenith, first-order Gauss-Markov with tau 300 s, elevation-amplified below 20
+  degrees;
+- the phase colour is 4.4 mm at zenith in S01's file (4.9 mm for SZZ by card GL5U2's run-end line), tau 300 s.
+
+Card GL5U2 section 4 says this. 2.6's "no code multipath" (from a message) was wrong. So the truth bed can show a code
+effect, though a small one: 2 to 3 cm correlated against 30 cm white per epoch, comparable only after about 100 epochs.
+Card GL5U2 section 4 names it as the next term the same form could carry.
+
+**What GL5U2 section 4 settles about the phase candidate** (the user's phase-colour state at the fixture's law on the
+truth bed, 233a08c; read from the card, not rerun):
+- **It settles that the phase colour is part of the over-confidence on the truth bed.** With the state on and the user's
+  3 mm white phase, s1/n falls from 0.81 to 3.79 to 0.34 to 0.45, and the odds' calibration comes to or above the formal
+  values. The stated covariance of the search then exceeds the error.
+- **It settles that the colour is not all of it.** With the white phase set to the fixture's 0.5 mm, SZZ is
+  over-confident again (s1/n 3.22). The user's 3 mm white phase, six times the fixture's, had been carrying part of the
+  colour, and something coloured remains: the code multipath above is the candidate.
+- **It settles that an honest float does not bring the first fix earlier by itself.** The first fix comes 13.5 to 19 min
+  later with the state alone. With the ionosphere known to 5 cm it moves -3.5 to +2 min, while the time to 10 cm
+  improves (SZZ 58.0 to 28.0, S05 17.0 to 11.0, S10 44.0 to 41.5 min).
+- **It does not settle the float position's calibration:** the position ratio of section 2.1 was not read on those runs.
+  That is the one new reading worth taking from them, from disk; the run folders are `_rap_tbp_*`, `_rap_tbpi_*`,
+  `_rap_tbpw_*` against `_rap_tbl_*` and `_rap_tbi05_*` (card GL5U2 section 4).
+- **It does not settle the field.** Real phase persistence and amplitude by receiver are what the widened trace measures.
+- **For this card's proposal:** an honest code and phase model is expected to make the float and the odds honest, not
+  to shorten the first hold. The gain to look for is in the time to 10 cm where something else (the network's
+  ionosphere) informs the float, and in odds that can be trusted.
