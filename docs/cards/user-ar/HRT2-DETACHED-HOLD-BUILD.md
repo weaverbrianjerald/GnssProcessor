@@ -11,7 +11,7 @@
   conditioning as the output (key `estimation.ambiguity_resolution.detached_hold`), and the release and entry test
   on the float at alpha 1e-5 with a measure mode (key `estimation.ambiguity_resolution.hold_test`). Both default off.
   Pre-registered 2026-12-04 before any run of the build was read.
-- **dates in the text:** 2026-12-04 (order, build, pre-registration)
+- **dates in the text:** 2026-12-04 (order, build, pre-registration, results of runs (a) to (d))
 - **knobs / posture:** two new keys, default off, ledger UNVALIDATED: `estimation.ambiguity_resolution.detached_hold`,
   `estimation.ambiguity_resolution.hold_test` (off, measure, act; needs the first). Nothing armed in any generated
   file.
@@ -23,11 +23,7 @@
 - **source:** the managing session (`local_b007c645`), order of 2026-12-04 (about 05:50) giving the build of design
   (b) as card HRT section 6 defines it, on its re-computation of the combination rows of card SPP.
 
-**Outcome.** Pre-registration only: nothing of the build has been run or read. The order follows the managing
-session's reading of card SPP's combination rows: with the jump test and the search pair, the user is the best row
-measured and one wrong first fix (146_wuh2, held 112.5 minutes, up to 58.8 cm) is all that stands against it. This
-card builds the detached hold that card HRT section 6 recommends and the test on the float that rulings 2 and 3 define,
-proves the keys off identical, measures the test on the 85 field starts and the 61 truth-bed receivers, then acts.
+**Outcome.** Built and run (2026-12-04, section 4). Keys off are byte-identical to m1204r5 and the measure mode acts on nothing. The detached hold alone (key D) leaves every grade of the 85 field starts at its control's median and does not give the hold share back without the search pair. The test on the float finds right holds above the level in 42 % of field test rows and 0.5 % on the bed (alpha 1e-5): the field float covariance is over-confident by a factor near 10. In act, 146_wuh2's wrong hold ends 7.5 minutes after the fix and the tail from minute 60 falls from 355 / 3 epochs above 20 / 50 cm to 151 / 0, but the held share after minute 60 falls from a median of 100 % to 53 %. Not a candidate for arming before the covariance (card UFC3).
 
 <!-- The text below is the record; results go under dated headings at its end. -->
 
@@ -184,3 +180,137 @@ run end.
 
 The run order: (a) and the neutrality pair first; (b) field rows; the bed's (b); (d). A failed bar in (a) or the
 neutrality pair stops the rest until the cause is found and written here.
+
+## 4. Results (2026-12-04, 07:13)
+
+**Build.** Branch `user/detached-hold-2026-12-04`: cbfbe23 (keys D and R), 3c2a00f (this card's pre-registration and
+the ledger rows), 708a8a7 (the fix below). Engine `gnss_processor_dhold1204.exe`, sha256[:16] c906b4a56fb7d595,
+built from 708a8a7's sources (unity, Release). A first engine of cbfbe23 (sha256[:16] 64062f665a84da77) ran on no
+data: its own unit test `ThePositionFormIsZeroWithoutAHoldAndPositiveAgainstAWrongOne` failed first. The position
+form returned 0 whenever the held set moves the position in fewer than three directions (P_f - P_c singular, the
+LDLT refused); 708a8a7 takes the form over the range of P_f - P_c (pseudo-inverse, eigenvalues above 1e-9 of the
+largest). It feeds only the `pos_q` trace column. The same commit replaces a fixed tolerance in the conditioning test
+with the closed form of the double differences' residual, r (r I + Q_dd)^-1 d (hold_variance 1e-7 leaves the
+conditioned double differences a few millimetres from the integers when the float's double-difference variance is
+near 1e-5 m^2; the test's main claim, conditioning once equal to an install carried, held to 1e-9 in both builds).
+
+**Suite.** Debug unity `gnss_tests.exe` of 708a8a7, three shards (`scripts/unit_shards.py`): 5,575 cases in 783
+suites, 5,481 passed, 94 skipped, 0 failed; 1,164 s wall. HeldMemoryTest 10 of 10.
+(`D:/GnssProcessorSupport/gates/detached_hold/suite/summary.txt`)
+
+**(a) Off identical: passes.** `closed_loop_trace.csv` and `closed_loop_sat_trace.csv` byte for byte:
+`dh0_146_wuh2` (build, keys off) against `agu3_r5js_146_wuh2` (m1204r5), sha256[:16] b952ff9c74f5479c and
+c71cc1ea540f24b5 in both; `dh0m_b_s28` (m1204r5) against `dh0_b_s28` (build), 75a27665886e3e27 and 87dd1ca964240019 in
+both. Reported: `dh0m_b_s28` is identical to `sppb1_s28` (engine spp1204), so `sppb1` is a same-engine control for the
+bed. (`read_a.txt`)
+
+**Measure neutral: passes.** `dhd_146_wuh2` (D alone) and `dhm_146_wuh2` (D, R measure): both traces identical
+(5ebb24edee6f62a5, a8e7fff0d634fd0a). D itself moves 146_wuh2 from trace line 92 (minute 45.5), as expected.
+
+**(b) D with R in measure.** All 231 runs exit 0; the closure line holds at all 231 run ends.
+
+The first differing decision. The pre-registered strict reading (any of the ten columns, ratio and search_ratio
+exact) finds a difference at 81 of 85 field starts and 61 of 61 bed receivers, at the first fix: ratio and
+search_ratio differ in the fifth digit (573.51 against 573.49 at 143_arht), the floor of conditioning once instead
+of carrying the install; before that epoch the largest 3D difference is 0.1 mm (dhm), 0.5 mm (dhmn), 0.1 mm (bed). A
+fifth-digit ratio is no decision, so the reading below (added here, not pre-registered) takes the first epoch at
+which a discrete column differs (ar_success, num_fixed, n_sats, n_pairs, n_held, held_joined, held_left, ar_gate).
+
+| row | starts | none | search | reset | screen | census | other | largest 3D diff before it | over 1 mm |
+|---|---|---|---|---|---|---|---|---|---|
+| dhm (agu3_r5js + D + R measure) | 85 | 5 | 66 | 12 | 0 | 0 | 2 | 16.9 mm | 36 |
+| dhmn (agu3_r5j + D + R measure) | 85 | 7 | 68 | 8 | 0 | 0 | 2 | 29.9 mm | 20 |
+| dhmb (sppb1 + D + R measure) | 61 | 0 | 61 | 0 | 0 | 0 | 0 | 17.8 mm | 23 |
+
+Every first decision of kind search is the search's verdict on the next epoch's fix (ar_success 1 against 0 with
+ar_gate fixed against pair_frac, either way round), taken on a float that by then differs from the control's by
+millimetres. The expectation of section 3 (under 1 mm before the first decision) fails at 36 field starts and 23 bed
+receivers. The floor of card HRT section 6a is exact only for a linear recursion: the held run linearizes its
+position on the held state, the detached run on the float, and the per-epoch searches continue in both, so the floats
+part by millimetres within minutes of the first fix. The per-start list: `read_b.txt`, `b_first_diff.csv`.
+
+Grades, run minus control (per start, 85 starts; pooled values are medians over the starts):
+
+| grade | dhm minus agu3_r5js | dhmn minus agu3_r5j |
+|---|---|---|
+| first lasting hold (min) | median 0.0, range 0.0 to 0.0 | median 0.0, range -14.0 to +3.5 |
+| t5 (min) | median 0.0, range -15.5 to +10.5 | median 0.0, range -3.5 to +0.5 |
+| settled (cm) | median 0.00, pooled 2.32 to 2.27 | median +0.01, pooled 2.48 to 2.58 |
+| held share after minute 60 (%) | median 0.0, mean 88.97 to 89.69 | median 0.0, mean 76.26 to 76.12 |
+| 3D at 50 % (cm) | median +0.01 | median +0.01 |
+| 3D at 90 % / 99 % (cm) | median 0.00 / 0.00 | median 0.00 / 0.00 |
+| epochs above 20 / 50 cm from minute 60 | 355 / 3 to 348 / 10 | 157 / 0 to 155 / 0 |
+| wrong-looking holds | 2 to 3 | 1 to 1 |
+
+The wrong-looking holds of dhm: 144_wuh2 from minute 71.5 for 7.0 min (as the control); 146_wuh2 from minute 44.5 for
+86.5 min (max 33.5 cm; the control 113.0 min, max 58.8 cm) and again from minute 131.5 for 26.0 min (max 71.5 cm; the
+ten epochs of dhm above 50 cm from minute 60 are all at 146_wuh2, minutes 154.0 to 160.5; the control's three at
+minutes 154.5 to 155.5). dhmn: 144_wuh2 as its control.
+
+The question of the order for dhmn ("does the memory free of the reference give the hold share back by itself"):
+no. The held share after minute 60 of dhmn equals agu3_r5j's (median 86.67 % in both, mean 76.12 % against 76.26 %);
+the search pair's gain (agu3_r5js, median 100 %) does not come from the memory alone.
+
+Bed against truth (card UFC2's rule): wrong first holds 0 in sppb1 and in dhmb; held link-epochs 477,110 (sppb1) and
+471,928 (dhmb), none off by half a cycle.
+
+**(c) From (b)'s measure columns.**
+
+| row | right-held test rows | above the level | share | runs of ten | rows not right-held | of them above |
+|---|---|---|---|---|---|---|
+| dhm (field, under-10-cm rule) | 15,892 | 6,736 | 0.42 | 42 | 4,611 | 2,473 |
+| dhmn (field) | 13,056 | 4,575 | 0.35 | 42 | 3,322 | 1,780 |
+| dhmb (bed, truth) | 35,084 | 191 | 5.4e-3 | 4 | 0 | 0 |
+
+Right holds are above the level far more often than alpha (1e-5) allows: in the field four in ten test rows, on the
+bed one in 180. As the order directs, the remedy is the covariance, not a persistence count: the count of ten
+consecutive (42, 42, 4 runs) is reported, and (d) acts on one. The factor on the float covariance the right holds
+ask for (added here, `c_factor.py`): the test statistic over its median under the null (Wilson-Hilferty) has median
+3.2, 90 % quantile 17.9 and 99.9 % quantile 43.7 in dhm (2.9, 11.5, 44.2 in dhmn), against 1.2, 2.1 and 4.6 on the
+bed; the factor that brings the right-held share above the level to 1e-5 is 10.2 in the field (both rows) and 1.5
+on the bed. The field float is over-confident by an order of magnitude in variance where the bed's is near
+calibrated: card UFC3's question, with this number for it.
+
+Crossings at the wrong fixes on disk (minutes from the held span's start; set form first above the level, tenth
+consecutive; per-pair form |w| > 4.42 first):
+
+| fix | held span | set first | set tenth | pair first |
+|---|---|---|---|---|
+| dhm 146_wuh2 (wrong-looking from minute 44.5) | from minute 44.5, 135.5 min | 1.0 | 5.5 | 7.5 |
+| dhm 144_wuh2 (from minute 71.5) | from minute 59.5, 120.5 min | 0.0 | 4.5 | 9.5 |
+| dhmn 144_wuh2 (from minute 71.5) | from minute 59.5, 120.5 min | 0.0 | 4.5 | 0.0 |
+
+The set form crosses at every wrong fix within a minute and the per-pair form later, but with four right-held rows in
+ten above the level neither crossing tells a wrong fix from a right one in the field. 147_wuh2 and S28000SIM: no
+wrong-looking hold of any (b) row and no wrong first hold on the bed, so no crossing to read (S28000SIM's wrong
+first fix belongs to another arm, not to `sppb1`).
+
+**(d) D with R in act.** All 146 runs exit 0; the closure line holds at all 146 run ends.
+
+| read | expected | agu3_r5js (or sppb1) | dha (or dhab) |
+|---|---|---|---|
+| 146_wuh2's wrong hold | ends within about 15 min | 113.0 min, max 58.8 cm | released at minute 52.0 (7.5 min after the fix; G, 12 members, T 42.13 above 41.30, worst G17 L1C w -4.61); wrong-looking 7.5 min, max 31.3 cm |
+| new wrong-looking holds | none | 2 (144_wuh2, 146_wuh2) | 1 (146_wuh2, the 7.5 min above); none new |
+| epochs above 20 / 50 cm from minute 60 | | 355 / 3 | 151 / 0 |
+| epochs above 20 / 50 cm, all epochs | | 3,905 / 1,235 | 3,701 / 1,232 |
+| held share after minute 60 | | median 100 %, mean 88.97 % | median 53.33 %, per start median -21.25 points (range -100 to +6.67) |
+| first lasting hold (min) | | median 46.0 | median 53.5 (per start median 0.0, max +137.5) |
+| settled (cm) | | 2.32 | 3.25 (per start median +0.19) |
+| releases, field | listed | | 93 at 38 starts; returns after_same 67, after_other 1 (144_ascg, 1 of 4 pairs, after 52.0 min), 25 not returned; minutes without a member over the 75 returns median 6.5, max 111.0, sum 1,229.5; entry refusals 3,822 |
+| 3D error at the release epoch, field | | | under 5 cm 57, 5 to 10 cm 29, 10 cm and over 7 |
+| releases, bed | | | 7 at 6 receivers, all after_same; entry refusals 12 |
+| bed held link-epochs against truth | | 477,110, 0 wrong | 464,388, 0 wrong; wrong first holds 0 and 0 |
+
+The test in act does what was asked of it at 146_wuh2 (the wrong hold ends 7.5 minutes after the fix, the tail from
+minute 60 falls from 355 / 3 epochs above 20 / 50 cm to 151 / 0) and costs what (c) predicts: of 93 field releases,
+86 come at a 3D error under 10 cm, the held share after minute 60 falls from a median of 100 % to 53 %, settled rises
+0.9 cm in the pooled median, and 3,822 entries are refused. On the bed all 7 releases release right holds and return
+after_same. With the field covariance as it is, alpha 1e-5 is not the level it claims to be, and act at that level
+is not a candidate for arming; the reading of (c) points to the float covariance (a factor near 10 in the field)
+before the level is read again.
+
+Departures from section 3, all added in reading and named above: the discrete first-decision reading beside the
+pre-registered strict one; the counts above 20 and 50 cm from minute 60 (the window of the order's 355 and 3) beside
+all epochs; the covariance factor of (c); the 3D error at each release. Readers: `read_a.py`, `dh_read.py` (b, c,
+d), `c_factor.py`; outputs `read_a.txt`, `read_b.txt`, `read_c.txt`, `read_d.txt`, `b_first_diff.csv`,
+`b_grades.csv`, `c_crossings.csv`, `d_releases.csv`, all in `D:/GnssProcessorSupport/gates/detached_hold/`.
