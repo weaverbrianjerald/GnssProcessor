@@ -133,3 +133,25 @@ position's class: F_p of the twin. F is given beside it. Both take the latest gr
   wrong-looking = 10 cm or more for 10 consecutive epochs).
 
 **Not on disk:** the ambiguity form T (the twin's narrow-lane covariance needs the build, card HRT order 1).
+
+## 2026-12-04: A, results (no variable ranks; closed)
+
+Reader `D:\GnssProcessorSupport\gates\user_float_cal\ufc3\ura_read.py` (`ura.txt`, `ura_starts.csv`). 64,341
+(epoch, satellite) entries over the 85 starts' first hours; the wire's URA missing at 1,491 (2.3 %: no `U` record for
+that satellite at that epoch), the station count at none.
+
+| variable (signed so that larger = worse) | Spearman with q_f, r4c / spp1 (one-sided p) | slow against quick, starts | 17 sites against card UFC2's q |
+|---|---|---|---|
+| U_mean | -0.38 / -0.35 (0.9997 / 0.9996) | 0.013 / 0.014 m (p 1.00) | -0.64 |
+| U_worst | -0.45 / -0.37 (1.00 / 0.9996) | 0.015 / 0.016 m (p 1.00) | -0.62 |
+| N_mean (fewer stations = worse) | -0.15 / -0.17 (0.91 / 0.94) | 13.4 / 11.0 stations (p 0.95) | -0.31 |
+| N_min | +0.03 / +0.01 (0.41 / 0.48) | 6.2 / 5.9 stations (p 0.32) | -0.19 |
+
+- **No variable ranks; part A is closed.** The wire's stated quality has almost no spread over the starts once the
+  network has converged (per-start mean URA 0.013 to 0.015 m, 5 to 95 %). What spread it has runs the wrong way: the
+  slow sites' satellites carry a slightly smaller URA.
+- **The slow sites are not the receivers whose satellites the network sees from the fewest stations.** Their
+  satellites are seen from more stations (13.4 against 11.0 on average), and the order's five sites rank 12, 15, 3, 7
+  and 4 of 17 by fewest stations (WUH2, UTQI, KOKB, POHN, DAV1). WTZZ, a slow site, has the most (21.9). KOKB and CHTI
+  have few (8.5, 7.2), and so do the quick ARHT and DAV1 (8.0, 9.2).
+- **The bed** has no URA on its truth wire, so this cannot explain why nothing ranks there.
