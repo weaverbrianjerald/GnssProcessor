@@ -10,7 +10,7 @@
   them the user models today, and which biases a second channel on a band would need from the network (the reading
   for the roadmap step "all channels"); and the user side of the three-band E26 row (85 user starts against
   `agu3_rpbx`) when the reference session reports it.
-- **dates:** 2026-12-03 (pre-registration; the channel reading, section 1; why the three-band row holds less, section 2).
+- **dates:** 2026-12-03 (pre-registration; the channel reading, section 1; why the three-band row holds less, section 2; the dual control on the three-band products and the WUH2 case, section 3).
 - **knobs / posture:** none armed; reading only (no build, no run).
 - **code:** none. Tool `D:/GnssProcessorSupport/runs_gps/_user/dfg/channels.py` (output `channels.txt`).
 - **run dirs:** none (RINEX files under `C:/GnssProcessor/data/2026-<doy>/obs/`, network products
@@ -163,3 +163,52 @@ worse) look like another draw of floats, which a change of network products prod
   the smaller change; either needs a build, after the control above has said that the user's third band is the cause.
 - Smaller, whatever the control says: a BSSD pivot hand-over is not a restart; the re-birth of the old pivot's keys
   should not trigger the partner refloat (in two bands all keys restart together and the rule stays silent).
+
+## 3. 2026-12-03: the dual control on the three-band products, the WUH2 case, long wrong-looking holds
+
+The managing session's GO (a) of the evening. The 85 `agu3_rpbx` starts with only the replay products moved to the
+three-band network (`_rap_agu3_e26d_<doy>_<site>`: `network.closed_loop.replay_products_path` =
+`_rap_e26l5_n<doy>_6/products.txt`, and `files.enable_product_parse_cache`), on the row's engine
+`gnss_processor_gl5h.exe` (sha256[:16] 40e08f0256e7bb54, from the row's `meas.json`), one-slot tickets at priority 5;
+all exit 0. Tools `e26_three_ways.py`, `bad_holds.py` (outputs `e26_three_ways.txt`, `bad_holds.txt`).
+
+**Three ways** (C the control `agu3_rpbx`, D the dual user on the three-band products, R the row; hold share = epochs
+with a hold after minute 60, which reads lower than the reference session's 95.0 and 90.0 % but moves the same way):
+
+| set | settled cm | to 10 cm min | to 5 cm min | hold share % | by day 143 / 144 / 145 / 146 / 147 |
+|---|---|---|---|---|---|
+| C | 2.40 | 40.8 | 55.0 | 78.2 | 79.7 / 74.4 / 73.9 / 80.9 / 82.0 |
+| D | 2.55 | 41.5 | 52.2 | 76.6 | 76.9 / 75.0 / 73.2 / 82.5 / 75.4 |
+| R | 2.47 | 41.0 | 55.5 | 73.4 | 75.1 / 78.8 / 76.6 / 70.9 / 65.8 |
+
+Hold share change D - C (the network's products) -1.6 points, R - D (the user's third band) -3.2, R - C -4.8; by day
+D - C -2.8, +0.5, -0.7, +1.6, -6.6 and R - D -1.8, +3.8, +3.5, -11.6, -9.6. Day 146 is the user's third band, day 147
+both. The five starts that carry the row's loss, held epochs after minute 60 (of 240) C / D / R: 147_bake 228 / 228 /
+41, 144_ascg 208 / 206 / 29, 147_chti 174 / 154 / 0, 143_ascg 240 / 240 / 90 (the third band), 143_utqi 147 / 0 / 0
+(the network). Starts losing more than 12 held epochs: D against C 8, R against D 17; gaining 3 and 13.
+
+**The WUH2 case** (`_rap_agu3_e26d_146_wuh2`): the plain two-band user on the three-band products holds from its first
+fix at 03:50:00 to the end of the run (05:59:30) with a 3D error above 20 cm (about 31 cm to 04:40, 50 cm 04:50 to 05:15,
+85 cm after 05:20, at most 103.5 cm). Before the fix all three sets float at 27 to 40 cm (03:30 to 03:50). The fix at
+tow 186570 (03:49:30) took 4 narrow-lane pairs against G06 with ratio 6.41 (threshold 5), success rate 0.99911 and float
+fractions 0.27 to 0.45 cycle on every pair (max 0.448); the pair conditions passed (settle 2.750 against 3.023). The
+three-band user on the same products holds first at 04:31:30 and the control at 04:43:00, both near 11 to 13 cm; against
+the three-band user the dual user's integers differ by 1 to 5 cycles, equal on L1 and L2 (G06-G11 +2, G09-G11 +4,
+G11-G19 -4, G09-G12 +5, among others; overlap 04:31:30 to 05:13:30). In the 30 minutes before, the user's rules recorded
+no phase-bias, code-bias or clock discontinuity, no out-of-date-corrections drop, no code-bias gap and no
+innovation-screen action, and seven partner refloats (G14 twice, G04 five times in nine minutes); neither network's
+products change a G04 or G14 L1/L2 counter in that window. The case is with the reference session for a wire trace.
+
+**Holds above 20 cm for more than five minutes** over the 85 starts of each set: C 3 (all WUH2, 5.5 to 7.5 min, at most
+58.1 cm), D 4 (the same three, one of them 18.0 min, and 146_wuh2 at 130.0 min and 103.5 cm), R 4 (WUH2 on days 145 and
+146 and WTZZ on day 147, 6.0 to 8.0 min, at most 46.8 cm). WUH2 is the hard receiver in every set; the long wrong hold is
+the dual user's on the three-band products only.
+
+**Trap: `g2_integrity.py` compares held integers only between runs that replay the same products.** It differences the
+user's single-difference ambiguities between two runs and reads the difference in cycles as an integer disagreement;
+that holds only when both runs share the network's integer frame. Between runs on different products (another network,
+another day's network run, another datum) the frames differ and every held link reads as "differing" (D against C:
+74,510 of 240,813 link-epochs, all frame). The right ways: compare on the same products (R against D: 538 of 201,769,
+all at 146_wuh2, the case above), or compare each run frame-free against truth or against its own later re-fix, or
+difference the user's held double differences after removing the network's published integer frame for that satellite
+pair (the reference session's frame-free comparison).
