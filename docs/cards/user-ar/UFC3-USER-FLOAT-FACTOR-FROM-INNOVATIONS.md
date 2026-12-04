@@ -16,7 +16,11 @@
   error over sd at 1). (C) What the factor does to card HRT's release statistic: its level, the two right holds that
   crossed (146_utqi, 147_quin) and 146_wuh2's crossing time. (B2) The martingale test of the float ambiguities,
   k² = Σ Δa² / Σ Δq, as a fourth candidate. All read 2026-12-04: no candidate ranks the bed; k closed.
-- **dates:** 2026-12-04 (pre-registration of A, B and C; A read; B amended and B2 pre-registered; B, B2 and C read).
+  (D) A screen of the user's stochastic model (code sd, phase sd, slant ionosphere and troposphere process noise,
+  two doses each but one for the troposphere) against card HRT2's detached-hold test T on right holds. (E) The
+  ionosphere's activity per start (ROTI from the user's own geometry-free phase) as a ranking variable, and the
+  measured slant increments against the stated process noise. D and E pre-registered 2026-12-04.
+- **dates:** 2026-12-04 (pre-registration of A, B and C; A read; B amended and B2 pre-registered; B, B2 and C read; D and E pre-registered).
 - **knobs / posture:** none new, nothing armed. Rows (B) run by the gps-reference worker on merge round 5's engine
   with the integer search off (`network.closed_loop.ar_mode` 0) and `estimation.log_innovation_test` true (log only).
 - **code:** none. Readers in `D:\GnssProcessorSupport\gates\user_float_cal\ufc3\`.
@@ -366,3 +370,84 @@ drawn from them does not hold for the defined factor.** The worker read the scal
 that a factor built on the innovations would shrink the float's covariance. The factor of card UFC2 is s²·Λ, and the
 phase rows' persistence (Λ_p 9 to 13) outweighs their small scale: F_p is 1.9 to 2.1, and it inflates. What the
 innovations get wrong is not the direction but the bed: they rank the field and not the truth bed.
+
+## 2026-12-04: D, a screen of the user's stochastic model against the detached hold's test (pre-registered before any run of it)
+
+The managing session's order of 2026-12-04 07:15, after card HRT2 (branch `user/detached-hold-2026-12-04`). With the
+detached hold the float is never touched by a hold, and on a right hold the held integers are the truth of the float
+ambiguities, so the hold test T = (a - N)ᵀ Q⁻¹ (a - N) at every held epoch is a truth-free check of the float's
+covariance on the field. Card HRT2's reading (c) on the control: right holds above the 1e-5 level in 42 % of the
+field's test rows and 0.54 % of the bed's; T over its null's median 3.2 (field) and 1.2 (bed); the variance factor
+that would restore the level 10.2 and 1.5. The screen asks which part of the user's model, loosened, moves T toward
+its null with a monotone dose, and at what cost on the fix. The doses are diagnostic: no row is a candidate for arming.
+
+**Engine and control.** `D:\GnssProcessorSupport\gates\exe\x64-Release-dhold\gnss_processor_dhold1204.exe`
+(sha256[:16] c906b4a56fb7d595), no build. Control: the rows `_rap_dhm_<doy>_<site>` on disk (85 field starts:
+`agu3_r5js` with `estimation.ambiguity_resolution.detached_hold` true and `hold_test` measure) and `_rap_dhmb_<rx>`
+(61 bed receivers). Each row below is a copy of the control's arm with one key changed (`rapid_arm.py make --base`
+the control's `arm.json`, from the build's worktree), tickets through the run gate at priority 06.
+
+| row | key | control | dose |
+|---|---|---|---|
+| `dhs_c2` | `filter.measurement_noise.code_std_m` | 0.3 | 0.6 |
+| `dhs_c3` | same | 0.3 | 0.9 |
+| `dhs_p2` | `filter.measurement_noise.phase_std_m` | 0.002 | 0.004 |
+| `dhs_p3` | same | 0.002 | 0.006 |
+| `dhs_i10` | `filter.process_noise.ionosphere_q` | 0.001 | 0.01 |
+| `dhs_i100` | same | 0.001 | 0.1 |
+| `dhs_t` | `filter.process_noise.troposphere_q` | 1e-9 | 5e-8 (the fixture's and the network's value) |
+
+The arms are consumer replays of the day's network product file: the network is not re-estimated, so each key acts
+on the user only. The per-block code and phase sd derive from `measurement_noise` (the control's `gnss_config.log`:
+"Sat-block noise: derived from measurement_noise ... × per-block scale factors"), so the two sd rows scale every
+block. `estimation.enable_iono_rate` and `estimation.adaptive_iono_process_noise.enable` are off, so `ionosphere_q`
+is the slant ionosphere's random walk (zenith density over sin² of the elevation).
+
+**Readings per row** (the field's 85 starts; card HRT2's definitions and readers, `dh_read.py`, `c_factor.py`):
+1. **T on right holds.** Right-held test rows as card HRT2 (c): field, the 3D error under 10 cm at every epoch of the
+   held span; bed, every held sample within 0.5 cycle of truth. Per row R = T / m₀.₅(rows), the null's median by
+   Wilson-Hilferty. Read: the median of R, the share of right-held rows with T above the level, and the variance
+   factor at a share of 1e-3; pooled, by site class (slow and quick as card UFC2: slow = WUH2, CIBG, UTQI, CHTI, WTZZ,
+   QUIN, BADG, KOKB), and at WUH2, POHN, UTQI and SCRZ (five days pooled). Each row holds where it holds, so its
+   right-held set is its own; the count is given.
+2. **The float's error over its stated sd.** The detached float is not traced beside the fixed output
+   (`closed_loop_trace.csv` writes the output solution, held where held). Read instead: the RMS of
+   `pos_err_3d_m / sig_3d_m` at the float epochs (n_held 0) from minute 20, per class.
+3. **The cost on the fix**, run minus control per start with `dh_read.grades` (the manager's tools'
+   definitions): the first lasting hold (10 held epochs), the held share after minute 60, the settled error, and the
+   wrong-looking holds (held, 3D above 20 cm, more than 5 minutes).
+
+**The verdict.** A lever moves the field when its stronger dose lowers the pooled median R by at least 25 % against
+the control and the response is monotone (control, first dose, second dose in non-increasing order of the pooled
+median R); the troposphere's single dose moves the field on the 25 % alone. Only a lever that moves the field runs on
+the bed (`dhsb_<lever>_<rx>`, base `dhmb_<rx>`, both doses). The calibrating lever is the mover whose stronger dose
+brings the field's pooled median R nearest 1 (smallest |ln R|) while the bed's median R at that dose stays at or above
+0.8 (the bed sits at 1.2: a lever that takes it well under 1 over-inflates there). It names the mis-specified part; its
+run-own estimator is the next proposal, not this step. Several movers are ranked by |ln R| on the field.
+
+## 2026-12-04: E, the ionosphere's activity per start as a ranking variable (pre-registered before any reading)
+
+The physical reason (the managing session): the slow and wrong sites are WUH2, POHN, SCRZ, KOKB (the equatorial
+anomaly) and UTQI, DAV1 (polar).
+
+**The index.** From the user's RINEX (`network.closed_loop.station.rinex_path` of the start's arm), GPS L1C and L2W
+phase in metres, the geometry-free combination GF = λ₁φ₁ - λ₂φ₂ per satellite. An arc breaks at a gap over 30 s, a
+loss-of-lock flag on either phase, or |ΔGF| over 1 m in one epoch (about 9.5 TECU in 30 s). ROT = ΔGF / (0.1051 m
+per TECU) per minute; ROTI = the standard deviation of ROT over a window of 10 consecutive ROT values of one arc
+(5 minutes; the standard rate-of-TEC index, the window's mean rate removed). Elevation 20 degrees and up (from the
+start's `closed_loop_sat_trace.csv`). Per start: ROTI_mean, the mean over (satellite, window) in the start's first
+60 minutes (the window part A used), and ROTI_p90, its 90th percentile. The start's first epoch is that of its
+`agu3_r4c` run (card UFC2's starts).
+
+**The rule** (part A's, at 0.05 / 2 = 0.025 for the two variables): a variable ranks when the Spearman with q_f is
+positive with a one-sided permutation p under 0.025 on both `r4c` and `spp1` (85 starts each, those with a first fix),
+and the slow class sits above the quick class (Mann-Whitney, one-sided p under 0.025). The managing session's six
+(WUH2, POHN, SCRZ, KOKB, UTQI, DAV1) against the other eleven are reported beside it, as a description.
+
+**Beside it, per site: the measured ionosphere increments against the user's stated process noise.** The slant L1
+delay's increment over one epoch, ΔI₁ = ΔGF · f₂² / (f₁² - f₂²), within the arcs above, against the variance the
+user's random walk gives it, q · 30 s / sin²(el) with q = `ionosphere_q` 0.001 m²/s. Per site (five days, first 60
+minutes of each start): the ratio of the mean of ΔI₁² sin²(el) to q · 30 s, and its 99th percentile. A ratio above 1
+says the stated process noise is short of the measured increments; part D's ionosphere rows test the same from the
+other side. The user consumes the network's ionosphere (`network.closed_loop.consume_network_iono`), so this compares
+the measured activity with the random walk alone, not with the constraint the user ends up with.
