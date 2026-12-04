@@ -16,8 +16,12 @@
   product file with the key, minus its K and L records, equals the file without it. Every L record equals its trace
   row. The WTZZ00DEU user fed from the wire equals the trace-fed user byte for byte (pair and plane forms). The
   simulator's products with the key off equal the round engine's. A satellite GF re-anchor reaches the user as an event
-  at both edges.
-- **dates:** 2026-12-03 (pre-registered and written; the first build and its acceptance, evening).
+  at both edges. 2026-12-04: the co-located ceiling of the fixed form on E26 (15 starts, existing keys): the WTZZ00DEU
+  pair converges sooner on all five days (t10 -25.0, t5 -36.5 min median, hold share +29.6 points); ARHT00ATA from
+  SCTB00ATA is harmed on all five days, its rows beyond the Wettzell sigma table; KOKB00USA from KOKV00USA is mixed.
+  No held integer differs.
+- **dates:** 2026-12-03 (pre-registered and written; the first build and its acceptance, evening); 2026-12-04 (the
+  co-located ceiling, rule and results).
 - **knobs / posture:** none armed. Built 2026-12-03, default off and byte-identical off, ledger UNVALIDATED:
   `network.emit_link_iono` (producer) and `network.closed_loop.iono_source` (user, `file` or `wire`).
 - **standing condition:** a live stream gets `network.emit_link_iono` only when every reader of that stream is of a
