@@ -488,3 +488,86 @@ paired spread, or that shows a wrong-looking hold the control does not have.
 - The floors are card UTR's: 1 mm settled, 2 min for t10, t5 and the first hold, 1 point of hold share.
 
 **No bar for adoption is written.** The row is a ceiling reading.
+
+## 2026-12-04: the co-located ceiling, results
+
+**Answer.** The ceiling depends on the site:
+- **WTZZ00DEU (the pair):** the fixed form converges sooner on all five days, with no harm by the rule.
+- **ARHT00ATA (single, 3.1 km):** harm on all five days, from rows whose disagreement exceeds the stated sigma.
+- **KOKB00USA (single, 0.0 km):** harm by the rule on all five days, on readings that change sign between days. The
+  settled 3D is worse on three days, with rows consistent with their sigma.
+
+No held integer differs from the control on any start, and no wrong-looking hold appears in either run.
+
+**Runs.**
+- Folders: `runs_gps/_rap_agu3_rpbi_<doy>_{wtzz,arht,kokb}`. Every start exit 0, 20 to 43 s, engine
+  `gnss_processor_m1203r3.exe`, priority 06.
+- Arms: made by `gates/iono_ceiling/make_arms.py`. Each arm differs from `_rap_agu3_rpbr_*` only in the ionosphere keys
+  and the output path. Every key is named with `--allow-unread`: the loader reads them through `cl.value` in
+  `loadClosedLoopIonoFile`, which `rapid_arm.py`'s check cannot see.
+- Grader output: `grade_ceiling.txt`; innovations: `innov_check.py` / `.txt`.
+
+**Per site, medians over the five days, control / arm (paired median):**
+
+| site | t10 min | t5 min | first hold min | settled mm | hold % after minute 60 |
+|---|---|---|---|---|---|
+| WTZZ | 46.0 / 21.0 (-25.0) | 76.5 / 40.0 (-36.5) | 89.0 / 64.0 (-25.0) | 26.1 / 17.1 (-9.0) | 65.8 / 95.8 (+29.6) |
+| ARHT | 20.0 / 54.5 (+41.5) | 39.0 / 100.5 (+68.0) | 53.5 / 39.0 (-11.5) | 11.6 / 25.0 (+16.5) | 97.1 / 97.1 (0.0) |
+| KOKB | 32.0 / 26.0 (-6.0) | 64.5 / 37.5 (-0.5) | 38.5 / 30.5 (-6.0) | 40.6 / 25.1 (+4.9) | 100.0 / 100.0 (0.0) |
+
+**WTZZ, by day.**
+- t10 is shorter by 12.0 to 29.0 min and t5 by 21.0 to 72.5 min.
+- The hold share after minute 60 rises by 14.2 to 59.2 points, to 95.4 to 97.5 %.
+- The settled 3D is better on four days and +0.2 mm on day 145. The first hold is later by 2.0 min on day 144, at the
+  floor and not beyond it.
+- The control at WTZZ is the weak case: it holds 38 to 83 % after minute 60. At ARHT and KOKB the control already
+  holds 94 to 100 %, so the rows have no hold share to add there.
+
+**ARHT, by day.**
+- t5 is longer by 1.0 to 76.0 min, and the settled 3D worse by 6.3 to 34.0 mm.
+- Day 147 holds nothing after minute 60 (0.0 % against 94.2 %).
+- **The cause, in the run.** The rows from SCTB00ATA disagree with the user beyond the stated table: median |innovation|
+  3.5 to 9.9 mm, 90th percentile 11.8 to 42.2 mm, rms of innovation over its test sigma 0.99 to 3.10 (one outlier on
+  day 145 makes that day's rms meaningless), 5.3 to 29.2 % beyond 2 sigma.
+- Each innovation release refloats the satellite: 5, 26, 5, 14 and 63 refloats on days 143 to 147, with 2, 12, 1, 4
+  and 82 failed returns.
+- **The table taken from Wettzell does not hold at the Antarctic site.** Whether the rest is the 3.1 km, the polar sky
+  or the network's slant at SCTB00ATA (an edge station tracking L1C only) is not determined.
+
+**KOKB, by day.**
+- The rows are consistent with their sigma: rms of the innovation over its test sigma 0.29 to 0.42, at most 0.3 %
+  beyond 2 sigma, no innovation release.
+- The settled 3D changes by +11.6, +4.9, -3.8, -16.6 and +7.3 mm. The control's own settled 3D is 20 to 64 mm, the
+  noisiest of the three sites.
+- t5 changes by -0.5, -8.5, +9.5, +1.0 and -152.5 min. Day 146 is later to 10 cm by 27.0 min and loses 4.2 points of
+  hold share.
+- The harm marks therefore come with consistent rows, and the readings change sign between days. A cause is not
+  determined.
+
+**Standing invariant 1: slip flags and the rows.**
+- Five starts have no slip flag: ARHT 144, KOKB 144, WTZZ 145 to 147.
+- **The MW slips** never met an active row: WTZZ 143 G19 and 144 G28 at 03:00:30, ARHT 143 G08, 145 G16 and 147 G08
+  (twice). Each fell on a satellite without a row: missing at the network receiver, below 30 degrees, or not integer.
+- **The phase-bias resets met active rows.** These are the network's discontinuities, with the single-satellite mark;
+  the row was not released by the user's reset and stayed active:
+  - ARHT 143 G15 at 04:26:00 (innovation 14 mm against a bound of 787 mm);
+  - ARHT 146 G08 at 03:35:30 (innovation -121 mm against a bound of 659 mm, -3 mm at the next epoch);
+  - KOKB 143 G03 at 03:47:30.
+- **A reset of the user's pivot satellite** moved the pivot: KOKB 143 and 146 G01, release of G04 as the new pivot and
+  return of G01 within 1.5 min.
+- ARHT 147 G17 (reset at 05:55:30) was released by its innovation 1.5 min later, with a refloat.
+- No user slip released a row, because none fell on an active one. The response of item 1 of the inventory is therefore
+  untested by this row.
+- A 121 mm innovation passed its test at a reset because the bound carries the user's state variance (659 mm).
+
+**What is carried with the error state off** (stated before the runs, confirmed in the run-end lines): the release
+state and return counts, the same-epoch sigma's 300 s window at WTZZ, and the user's slant states, which take each
+epoch's row as a new independent observation. Nothing in this row measures the accumulation directly. ARHT's innovations
+beyond the table are the time-correlated case.
+
+**What this row does not settle:**
+- **The single form at WTZZ.** The pair and the single differ here also in the sigma form (same-epoch against table).
+  The stated sigmas were of one size (medians 2.6 to 3.3 mm at WTZZ, 2.2 mm at KOKB, 3.6 mm at ARHT), but the single
+  form at WTZZ (WTZR00DEU alone, table form) would separate the two.
+- **ARHT with a sigma from its own site.** No second network receiver stands near ARHT, so a site table needs the
+  user-side closure.
