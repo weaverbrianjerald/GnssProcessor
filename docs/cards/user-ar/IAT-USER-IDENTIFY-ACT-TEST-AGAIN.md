@@ -19,7 +19,8 @@
   floating apart.
 - **dates:** 2026-12-03 (pre-registration: the rule, the tests and their bars, written before the first run);
   2026-12-04 (results of engines iat1 to iat3, the amendment of the not-separable response, the held rule; section 5;
-  the fallback decided on the truth bed, engine iat4, the jump test with the key on merge round 4; section 6).
+  the fallback decided on the truth bed, engine iat4, the jump test with the key on merge round 4; section 6);
+  the combined row after merge round 4 with the GF jump test, rule before the runs; section 7).
 - **knobs / posture:** `estimation.innovation_identification_iterate` (new, default off, ledger UNVALIDATED); it
   requires `estimation.innovation_identification` and `estimation.innovation_identification_pivot_handover` (card
   GL5U3 section 9). None armed.
@@ -399,3 +400,45 @@ in the epoch's first pass: 145 arht 04:26:00, the rising G24 with code residuals
 05:44:30 and 145 wuh2 05:33:00, G13 phase on L1 only with a slip estimate of +600 to +900 km. The first update
 spreads it over the position, so every single-difference row carries a common offset, which the coherent detector
 reads as the pivot's. A receiver clock step cancels in single-difference rows and is not the cause.
+## 7. 2026-12-04: the combined row after merge round 4 (rule written before the runs)
+
+**Why.** Merge round 4 of `int/2026-12-01` carries the GF jump test of card GFU (`estimation.cycle_slip.gf_jump_m`)
+and both identification keys of this card (`estimation.innovation_identification_pivot_handover`,
+`estimation.innovation_identification_iterate`), all default off. The managing session's order of 2026-12-04: read
+whether the two mechanisms add, overlap or interfere when both are on. The rule is written here because card GFU
+stands at the size bar (continued in GFU2) and two of the three keys are this card's.
+
+**Engine and rows.** `gnss_processor_m1204r4.exe` (sha256 dcc0d5b24c7382ea…). The 85 E26 starts (17 receivers,
+2026 days 143 to 147), each arm `_rap_agu3_rpbx_<doy>_<site>/arm.json` with only the named keys and the run paths
+changed (every row, the control included, also carries `files.enable_product_parse_cache` true, set by
+`rapid_arm.py` for a replay), in `runs_gps`:
+- `agu3_r4c`: no key (the same-engine control), compared with `agu3_rpbx` trace for trace (closed_loop_trace.csv
+  and closed_loop_sat_trace.csv byte for byte);
+- `agu3_r4j`: `gf_jump_m` 8 (expected equal to the earlier row `gfu8`, whose arm is the same file content);
+- `agu3_r4i`: both identification keys (expected equal to `agu3_iatf`, which differs from it in the Kalman-filter
+  log level and the parse-cache setting only);
+- `agu3_r4ji`: all three.
+Each expectation is checked trace for trace and a difference is stated, not argued away.
+
+**Readings** (per row and paired against `agu3_r4c`): per start the settled 3D median (from minute 60), the time
+to 10 cm and to 5 cm, the share of epochs held after minute 60 (`mgr_e26_check.py`), and the first lasting hold
+(the first of 10 held epochs in a row); the paired medians with the counts better, worse and equal; wrong-looking
+holds (`wrong_holds.py`: a hold with 3D error above 20 cm for more than 5 minutes); the hold cost classes
+(`hold_cost.py`, r4ji against each of r4j, r4i and r4c); the epochs above 20 cm and above 50 cm after minute 10;
+every post-fit phase reset and exclusion by rule from the `rt_engine.log` events, with the code re-seeds held and
+floating (`_user/dfg/iat_events.py`); and every start where r4ji differs from both r4j and r4i, named one by one
+with the first epoch of difference and the event that starts it.
+
+**Paired spread.** The largest |r4c minus agu3_rpbx| over the 85 starts, per quantity. Where r4c is identical to
+agu3_rpbx the spread is the reading's own resolution: one epoch (0.5 min) for the times, 0.01 cm for the settled
+3D median, 0.1 point for the held share.
+
+**Add, overlap, interfere** (per start and quantity, D = row minus r4c): the two add when D(r4ji) is within the
+spread of D(r4j) + D(r4i) with both non-zero; they overlap when D(r4ji) is within the spread of the larger of
+D(r4j) and D(r4i) in size and not of their sum; they interfere when r4ji is worse than the better of r4j and r4i
+beyond the spread. Starts where neither single key moves the quantity are counted apart.
+
+**Harm** (the verdict rule): a start whose settled 3D median, time to 10 cm or time to 5 cm is worse in r4ji than in
+the better of r4j and r4i beyond the paired spread, or a wrong-looking hold in r4ji with no overlapping
+wrong-looking hold of the same start in either r4j or r4i. Each harm is named with its start and size. No harm: the
+combined row stands for the author's decision as it is read.
