@@ -19,7 +19,12 @@
   - This card reads, on the two-band GPS-only reference networks of days 143 to 147, whether the stations with long
     residual persistence are the stations that carry the contradicted holds. From disk only: no build, no run; a
     proposal only.
-- **dates:** 2026-12-03 (pre-registration).
+  - Result (2026-12-03): yes. The 16 stations with a contradicted hold have a median phase Lambda of 4.8 against
+    2.8 (p 0.0001). The rank correlation is positive on all five days (+0.40 to +0.47), and it holds without the
+    contradicted links themselves. Code persistence, latitude, neighbour distance and link counts do not separate the
+    stations. Their decisions sit at |frac_if| / sigma_if 0.66 against 0.48. Proposal: the ring fix's stated sigma
+    scaled by the station's measured persistence, one helper with the user's.
+- **dates:** 2026-12-03 (pre-registration; the reading, evening).
 - **knobs / posture:** none (reading only).
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_sfc_n{143,144,145,146,147}_6` (the GPS-only two-band reference
   network, 55 stations, 6 h each; `network.trace_postfit_rows` armed: `logs/network_pf_rows.csv`).
@@ -27,12 +32,11 @@
   OVER-CONFIDENT THE WAY THE USER'S IS? ... do the stations with long residual persistence carry the contradicted
   holds, as the receivers do at the user?"
 
-**Outcome.** Pre-registered; not yet computed. The plan reads, per station and day: the persistence of the post-fit
-phase and code residuals (rho_k at lags of 1 to 20 epochs and Lambda = 1 + 2 sum rho_k, against white rows); the
-holds the post-fit phase contradicts (card HLA's armed sign statistic, replayed by integration's
-`gates/sign_release/sr_replay.py`); the ring fix's refusals by reason; and the fractions and stated sigmas at its
-decisions. The question is answered by a rank test over the stations, each day on its own, with the level and the
-bar fixed below.
+**Outcome.** Yes: the network's float is over-confident the way the user's is, at the same stations that carry its
+contradicted holds. Post-fit phase residuals persist at every station (median Lambda 3.3 to 3.9 a day, rho 0.4 at one
+epoch); at the 16 stations with a contradicted hold the median is 4.8 against 2.8 (p 0.0001), positive on all five
+days, with or without the contradicted links. Code persistence and geometry do not separate the stations. Proposal,
+not built: the ring fix's stated sigma scaled by the station's measured persistence, as at the user.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -110,3 +114,103 @@ bar fixed below.
 No build, no run, no change to any key. A remedy, if the answer is yes, is a proposal for the managing session: the
 user's own (card UFC's Lambda-scaled variance, card GL5U3's phase-colour state) carried to the ring fix's stated sigma,
 written as a design with its seams and its test, not built here.
+
+## 2026-12-03 (evening): the reading
+
+**Answer: yes.** The stations with long post-fit phase persistence carry the holds the post-fit phase contradicts, as
+the receivers do at the user.
+- **Primary test.** Over the five days, the 16 stations with a contradicted hold have a median Lambda of b of 4.78,
+  against 2.84 for the 39 without (Mann-Whitney effect +0.39, permutation p 0.0001).
+- **Per-day check.** The rank correlation is positive on all five days: +0.40 to +0.47, p 0.0001 to 0.0013.
+- **Which residuals.** As at the user, it is the phase persistence that ranks, not the code: code C1C 7.7 against
+  4.5, p 0.28.
+- **Not circular.** It holds without the contradicted links themselves (check (d) below).
+- **What it means.** The network's odds are formed on a variance too small in the same way as the user's, and the
+  remedy is shared (proposal below).
+- **What does not separate the stations.** None of the alternatives the card named: latitude (p 0.44), the mean
+  distance to the three nearest stations (p 0.58), held links per epoch (p 0.82) or candidate links per epoch
+  (p 0.83).
+
+**Code and data.** Scripts `D:/GnssProcessorSupport/gates/nfp/nfp_read.py` (the pre-registered reading, one day at a
+time; `--pool` for the tests) and `nfp_excl.py` (the circularity check, added after the reading); outputs `out/nfp_<doy>.json`,
+`out/nfp_pool.txt`, `out/nfp_excl.txt`. The contradicted holds are integration's `gates/sign_release/sr_replay.py`
+replay of the armed statistic S0. On every day they equal the run's own `sign_open` events in number (12, 8, 9, 9,
+13).
+
+**(a) Persistence at the network** (all 55 stations a day, white-row interval of Lambda about 0.12):
+
+| day | Lambda of b, median [10 %, 90 %] | centred per arc | station-epoch mean removed | code C1C | code C2W | rho of b at lags 1, 2, 5, 10, 20 (median) |
+|---|---|---|---|---|---|---|
+| 143 | 3.28 [1.80, 5.55] | 2.59 | 3.36 | 4.56 | 5.47 | 0.37, 0.20, 0.03, 0.02, 0.04 |
+| 144 | 3.30 [1.47, 6.29] | 2.77 | 3.34 | 4.72 | 5.86 | 0.41, 0.22, 0.04, 0.02, 0.04 |
+| 145 | 3.72 [1.65, 6.10] | 2.74 | 3.79 | 4.61 | 5.92 | 0.41, 0.20, 0.04, 0.02, 0.04 |
+| 146 | 3.69 [1.92, 5.90] | 2.55 | 3.41 | 4.44 | 5.53 | 0.39, 0.20, 0.04, 0.03, 0.04 |
+| 147 | 3.85 [2.01, 7.83] | 3.06 | 3.86 | 4.64 | 6.08 | 0.38, 0.21, 0.07, 0.03, 0.05 |
+
+- **Above white everywhere, shorter than at the user.** The network's phase persistence is above white at nearly
+  every station, but shorter than the user's: rho of b at one epoch is about 0.4 (the user's 0.75), and rho falls
+  below 1/e at 1.5 to 2 epochs (45 to 60 s; the user's 4 to 5 minutes). Its median Lambda of 3.3 to 3.9 still means
+  that a white-row variance over a long window is too small by about 1.8 to 2.0 in sd at the median station, and by
+  about 2.2 at the stations with contradicted holds (Lambda 4.8).
+- **L1C, L2W and b agree to 0.1**, so the persistence is in the shared phase misfit, not in one band.
+- **Taking each epoch's station mean off changes little.** It is per satellite: not a receiver clock or a common
+  troposphere misfit.
+- **By elevation band**, Lambda of b rises from about 2.6 below 20 degrees to 4.0 to 4.6 at 35 to 50 degrees and 3.6
+  to 4.3 above 50. It is not a low-elevation multipath effect alone.
+- **The extremes.**
+  - Longest: BOR100POL (15.1; the chain's datum receiver, with 1.2 held links an epoch), URUM00CHN (13.0), COCO00AUS
+    (7.9), GUAM00GUM (5.8).
+  - Shortest: WIND00NAM (0.4), MRO100AUS (0.9), SYOG00ATA (1.2), CHUR00CAN (1.2).
+
+**(b) The contradicted holds** (S0 trips): 12, 8, 9, 9 and 13 a day at 16 stations in all, each 33 to 258 minutes into
+its hold.
+- **Repeat stations.** URUM00CHN (15, on every day, on G19, G11, G12, G13 and G24), MAJU00MHL (9; 7 of them on day
+  147), SVTL00RUS (5, G25 on four days), COCO00AUS (4), LCK400IND (4), GUAM00GUM (3).
+- **The case the order cites.** GUAM00GUM G09 on day 146 is a trip at 33 minutes.
+
+**(c) The ring fix at those stations** (the 16 against the 39, median over days):
+- **Decided at larger fractions for their stated sigma.** The decisions' |frac_if| / sigma_if: median 0.66 against
+  0.48 (p 0.0001), 90th percentile 1.49 against 1.05 (p 0.0001). Over all stations the daily median is 0.51 to 0.55.
+  A stated sigma that ignores the persistence makes a fraction look smaller in sigma than it is, and these stations'
+  decisions sit further out on that scale.
+- **Refusals.** More for fraction (43.5 against 31.2 per 1,000 candidates, p 0.023), fewer for odds (33.3 against
+  44.4, p 0.016); window and persist do not differ (p 0.54, 0.24).
+- **Volume.** The number of decisions a day does not differ at the level (15 against 17, p 0.09).
+
+**(d) The circularity check** (not pre-registered; added because a contradicted hold leaves a persistent residual on
+its own link, and S0 is a trailing mean of that residual).
+- **Method.** Each station's Lambda of b recomputed per day without the satellites that tripped at that station
+  that day: 12, 8, 9, 8 and 12 series left out.
+- **Result.**
+  - The stations with trips: 4.64 against 2.84, p 0.0001.
+  - Per day: +0.34 to +0.40, p 0.0022 to 0.0095, positive on all five.
+  - URUM00CHN 11.6, COCO00AUS 7.4, MAJU00MHL 4.75 without their tripped satellites.
+- **Reading.** The persistence is the station's, not the trips'.
+
+**Proposal (not built; for the managing session).**
+- **What.** One remedy for the network and the user: the stated variance a decision is made on carries the measured
+  persistence.
+- **At the network.** The ring fix's odds and fraction gates read sigma_if from the solve's covariance, which counts
+  30 s epochs as independent. The proposal scales it by sqrt(Lambda_hat) for the station and elevation band.
+  Lambda_hat is estimated in the run from the station's own post-fit b over the trailing hour, by the definition
+  above: the same estimator as card UFC's at the user, on the network's rows.
+- **Seams.**
+  - An estimator of rho_k and Lambda per station and band: a measure-only observer on the post-fit rows the run
+    already forms.
+  - Its value read by the ring fix's gate stage in `network/ar/RingFix`.
+  - A key, default off and byte-identical off, with its ledger row.
+- **Its test, on these five days.**
+  - Contradicted holds against the same-engine key-off control.
+  - Held link-epochs lost.
+  - Time to the first hold per ring.
+  - On the simulator truth bed: no wrong hold and no loss over 1 % of held link-epochs.
+- **Then.** The user's form (card UFC's Lambda-scaled variance, card GL5U3's phase-colour state) and this one should
+  be one helper, not two.
+
+**Not determined here.**
+- Why BOR100POL and URUM00CHN persist three to four times the median: BOR100POL is the chain's datum receiver; for
+  URUM00CHN the station's site, antenna or multipath environment was not read.
+- Whether the persistence is the same quantity the user sees: the network's is shorter (1/e at under a minute against
+  4 to 5 minutes), so it may be a different mix of multipath and model misfit.
+- Whether Lambda_hat over a trailing hour is stable enough to gate on: day-to-day, a station's Lambda varies by about
+  10 to 30 % in these runs; not quantified per station.
