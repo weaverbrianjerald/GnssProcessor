@@ -1349,6 +1349,17 @@ namespace GnssProcessor {
         /// 54 mm, (7,1,0) 2 mm), which IF-TD covers at the network and nothing covers at the user.  Read only with
         /// @ref three_carrier_m.
         bool three_carrier_code_outlier = false;
+        /// The two-carrier geometry-free jump test at the user (@c estimation.cycle_slip.gf_jump_m; card GFU,
+        /// src/core/realtime/RealTimeEngineSlipQc.cpp): the network's hybrid jump test (network/slip/GfArcJump.hpp,
+        /// card GFI2) at one receiver on GPS L1/L2.  0 (the default): off, byte-identical.  m > 0: each satellite's
+        /// 30 s geometry-free step against its last clean step and its one-epoch Melbourne-Wubbena step are tested
+        /// jointly against the integer slips at alpha 1e-3, each term in the satellite's own variance over its last
+        /// m unflagged values (Student t, m degrees of freedom) and, before that, in the receiver's small
+        /// cross-section (the GF term in the unit of the thin-shell slant factor, the MW term in the unit of the user's
+        /// stochastic-model sigma of one MW value at the satellite's elevation, so that satellites and epochs are
+        /// compared in one unit); a flag (where a slip explains the step better than no slip) resets the satellite's L1 and
+        /// L2 ambiguities (reset, not repair: the step cannot say which carrier slipped).  In [0, 1000].
+        int gf_jump_m = 0;
         /// Gap-spanning GF bridge (effective only with @c turbo_edit): when a GF
         /// arc's chain breaks for at most this many seconds (per-signal dropout or
         /// full receiver gap), the pre-gap GF level is stashed, and the across-gap

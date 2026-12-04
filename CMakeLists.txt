@@ -851,6 +851,7 @@ add_executable(gnss_tests
     tests/test_innovation_screen.cpp
     tests/test_innovation_screen_engine.cpp
     tests/test_three_carrier_user_engine.cpp
+    tests/test_gf_jump_user_engine.cpp
     tests/test_unrecorded_sat_gate.cpp
     tests/test_unrecorded_sat_gate_edges.cpp
     tests/test_code_bias_gap.cpp
@@ -1110,6 +1111,7 @@ add_executable(gnss_tests
     tests/network/test_network_gf_arc_jump_witness.cpp
     tests/network/test_network_gf_arc_jump_joint.cpp
     tests/network/test_network_gf_arc_jump_hybrid.cpp
+    tests/network/test_network_gf_arc_jump_exact.cpp
     tests/network/test_network_three_carrier.cpp
     tests/network/test_network_postfit_slip.cpp
     tests/network/test_ring_fix_postfit_monitor.cpp

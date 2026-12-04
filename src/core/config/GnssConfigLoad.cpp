@@ -1544,6 +1544,16 @@ namespace GnssProcessor {
                       "and 5; a lone flag is held one epoch, a step resets L1, L2 and L5; code-outlier wave-off {}.  "
                       "SOLVE-AFFECTING.", cycle_slip_.three_carrier_m,
                       cycle_slip_.three_carrier_code_outlier ? "ON" : "off");
+        // The two-carrier geometry-free jump test at the user (card GFU); 0 is off.
+        cycle_slip_.gf_jump_m = jval<int>(json, "estimation.cycle_slip.gf_jump_m", "cycle_slip_gf_jump_m", 0);
+        if (cycle_slip_.gf_jump_m < 0 || cycle_slip_.gf_jump_m > 1000)
+            throw std::runtime_error("estimation.cycle_slip.gf_jump_m must be in [0, 1000] "
+                                     "(0: the user's geometry-free jump test off).");
+        if (cycle_slip_.gf_jump_m > 0)
+            log->warn("User geometry-free jump test ARMED, m {} (card GFU): GPS L1/L2, the geometry-free and "
+                      "Melbourne-Wubbena steps in each satellite's own variance (the receiver's cross-section before "
+                      "it has m values), alpha 1e-3; a flag resets L1 and L2.  SOLVE-AFFECTING.",
+                      cycle_slip_.gf_jump_m);
         // Gap-spanning GF bridge cap (s); 0 disables.  Negative values are
         // clamped to 0 with a warning (a negative coherence bound is
         // meaningless).  See CycleSlipConfig doc.

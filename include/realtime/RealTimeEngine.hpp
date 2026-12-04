@@ -51,6 +51,8 @@
 #include "realtime/CodeBiasGap.hpp"          // Consumer response to a code signal without its stream code bias
 #include "network/slip/ThreeCarrier.hpp"       // The three-carrier test's arc state, per-link result and counters (one owner with the network)
 #include "network/qc/CrossSectionTest.hpp"     // The small cross-section pool of the three-carrier test's cold form
+#include "network/slip/GfArcJump.hpp"          // The geometry-free jump test's arc state (one owner with the network)
+#include "realtime/GfJumpUser.hpp"             // The user's geometry-free jump test: per-satellite result and counters
 #include "realtime/PbStepTranslateLedger.hpp"  // Every-step ambiguity translation ledger
 #include "realtime/DatumHold.hpp"              // The keep-holds check of a datum change (card DHH)
 #include "realtime/MarkKeep.hpp"               // The keep check of a single-satellite mark (card SMK)
@@ -882,6 +884,19 @@ public:
     /// @return The test's run counters.
     const ThreeCarrierCounters& threeCarrierCounters() const { return tc_counters_; }
 
+    /**
+     * @brief One INFO line with the counters of the user's two-carrier geometry-free jump test
+     *        (estimation.cycle_slip.gf_jump_m; card GFU). Silent unless armed. Called at the same tails as
+     *        @c logThreeCarrierSummary.
+     *
+     * @param tag Where the line comes from (for example "closed loop", "end of replay").
+     */
+    void logGfJumpSummary(const char* tag) const;
+
+    /// @brief The counters of the user's geometry-free jump test (tests, reports).
+    /// @return The test's run counters.
+    const GfJumpUserCounters& gfJumpCounters() const { return gfu_counters_; }
+
     /// @brief The counters of the code-bias gap response (tests, reports).
     /// @return The response's run counters.
     const CodeBiasGap::Counters& codeBiasGapCounters() const { return code_bias_gap_.counters(); }
@@ -977,6 +992,7 @@ private:
     friend struct AmbiguityResolverSetupTestAccess;  ///< Reads the resolver configuration that initAmbiguityResolver built.
     friend struct ClockDiscReactionTestAccess;  ///< Drives the clock-discontinuity reaction and reads its trace events.
     friend struct ThreeCarrierUserTestAccess;  ///< Drives the user's three-carrier test and response on hand-built observations.
+    friend struct GfJumpUserTestAccess;  ///< Drives the user's geometry-free jump test and response on hand-built observations.
     /// Convert GPS-scale time to UTC-scale time.
     static GnssTime gpsToUtcTime(const GnssTime& gps_time);
 
@@ -1237,6 +1253,24 @@ private:
      * @param excluded Row keys held out of the update (written).
      */
     void addThreeCarrierHoldExclusions_(const RtEpochContext& ctx, std::set<std::string>& excluded);
+    /**
+     * @brief The geometry-free jump test's test stage (card GFU; RealTimeEngineSlipQc.cpp): every GPS satellite
+     *        with phase on L1 and L2: its geometry-free step against the arc's last clean step and its
+     *        Melbourne-Wubbena step, each in its own variance or the receiver's small cross-section, and the joint
+     *        decision.  Writes only the test's own arc state, pools and counters.
+     * @param ctx The epoch context (modeled observations, the epoch time, the gap flag).
+     * @param[out] out Per satellite, what the test found this epoch.
+     */
+    void gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJumpUserLinkEpoch>& out);
+    /**
+     * @brief The geometry-free jump test's response stage: a flag resets the satellite's L1 and L2 ambiguities
+     *        (reset, not repair); the held set's edges around each flag are counted with identity.
+     * @param ctx       The epoch context (epoch prefix).
+     * @param gf        The test stage's results.
+     * @param mw_sats   Satellites with an MW or LLI mandate this epoch (a coincident flag is counted).
+     */
+    void gfJumpRespond_(RtEpochContext& ctx, const std::map<std::string, GfJumpUserLinkEpoch>& gf,
+                        const std::set<std::string>& mw_sats);
     /**
      * @brief After the update and before the integer search: test the holds of every
      *        satellite in its re-validation window against the returned code, re-float a
@@ -1875,6 +1909,19 @@ private:
     CrossSectionSmallPool tc_small_pool_;
     ThreeCarrierCounters tc_counters_;
     long long tc_epoch_idx_{ 0 };
+    /// The user's geometry-free jump test (card GFU): satellite -> arc state (the network's type); the small
+    /// cross-section pools of its two terms' cold form; its run counters and processed-epoch index; the held set at
+    /// the last epoch with a flag and that epoch's flagged satellites (the next epoch's census is compared with
+    /// them); held satellites the test reset, with the epoch index, until they are held again.  Untouched with
+    /// estimation.cycle_slip.gf_jump_m off.
+    std::map<std::string, GfArcJumpArc> gfu_arcs_;
+    CrossSectionSmallPool gfu_pool_[kGfJumpUserTerms];
+    GfJumpUserCounters gfu_counters_;
+    long long gfu_epoch_idx_{ 0 };
+    std::set<std::string> gfu_held_at_flag_;
+    std::set<std::string> gfu_flagged_;
+    bool gfu_flagged_any_held_{ false };
+    std::map<std::string, long long> gfu_released_;
     bool        code_bias_gap_configured_{ false };   ///< The knobs have been resolved onto code_bias_gap_.
     bool             innovation_screen_configured_{ false };   ///< The knobs have been resolved onto innovation_screen_ (@c GnssProcessor::RealTimeEngine::innovation_screen_).
     /// Generations of the two selected ambiguity signals at the last ALC sample.
