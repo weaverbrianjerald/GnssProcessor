@@ -442,3 +442,46 @@ against 3.4), so the pivot's code error carries part of the code's persistence, 
   3 to over 20 epochs here), carried by the existing phase-colour state (233a08c). The code factor beside it addresses
   the level of the over-confidence, not its spread. Both are tested on the field starts, since the truth bed's colour is
   a chosen law.
+
+## 4. Three oracle arms: the size of each effect (pre-registered 2026-12-03, night)
+
+The managing session's order (after 3.5): before any estimator is built, three configuration-only arms measure what an
+honest float is worth. The laws come from the same starts' residuals (3.5), so these are ORACLE arms: a comparison only,
+nothing of them adoptable. Engine `gnss_processor_ufc1.exe` (it carries the new trace columns). The 85 reference starts
+each, `files.enable_product_parse_cache` set, one-slot tickets at priority 05. The user starts replay stored network
+products (`network.closed_loop.replay_products_path`), so these settings reach the user filter only.
+
+- **Arm c, code** (`_rap_ufcc_<doy>_<site>`): `filter.measurement_noise.code_std_m` = 0.3 m x sqrt(4.90) = 0.664 m,
+  everything else as `agu3_rpbx`. 4.90 is 3.5's centred code Lambda by band (4.55, 4.98, 5.89), weighted by the band's
+  rows. The configuration takes one zenith value and an elevation power, not a value per band.
+- **Arm p, phase** (`_rap_ufcp_<doy>_<site>`): `estimation.phase_colour_state` on (233a08c) with each receiver's own
+  law (`phase_law.csv`, reader `ufc_phase_law.py`), computed from 3.5's centred phase residuals before the first hold:
+  - tau = 30 s x the 1/e lag (600 s where the lag exceeds 20 epochs): `network.phase_colour_tau_s`;
+  - the coloured share of the variance f, from Lambda for a first-order process beside white noise,
+    Lambda - 1 = f ((1 + phi) / (1 - phi) - 1), phi = exp(-30 / tau), clipped to [0.10, 0.95];
+  - **the white part:** today's 2 mm at zenith is split so that the total per-epoch variance is unchanged: colour
+    `network.phase_colour_sigma_zen_m` = 2 mm sqrt(f), white `filter.measurement_noise.phase_std_m` = 2 mm sqrt(1 - f);
+    the elevation floor stays at 20 degrees;
+  - the laws: tau 90 to 600 s and f 0.37 to 0.95 by receiver (wtzz 360 s and 0.72; harb, dav1, kokb, scrz, utqi and
+    wuh2 at the 0.95 clip).
+  - On the truth bed, the white part decided the result: adding the colour to an unchanged white part gave an
+    under-confident search, and the fixture's own small white part an over-confident one (card GL5U2 section 4). Here
+    the per-epoch variance is today's, and only its persistence is modelled.
+- **Arm b, both** (`_rap_ufcq_<doy>_<site>`): arm c's code sigma and arm p's phase law.
+
+Read against `agu3_rpbx` (and `_rap_ufcr`, byte-identical to it in the closed loop):
+- section 2.1's table: the float's 3D ratio by 10-minute bin and by receiver; whether it comes to about 1, and whether
+  the spread across receivers closes;
+- first hold, time to 10 cm and 5 cm, settled, hold share (the gps-user worker's `grade_pairs.py` definitions);
+- held integers: 0 differing at the same epoch (`g2_integrity.py`) and across epochs (`ios_iog_cross_epoch.py`);
+- the new residual columns again: whether the phase's Lambda falls toward 1 with the state on.
+
+**Rule (the managing session's).** If arm p or arm b brings the ratio to between 0.8 and 1.2 up to the first hold with
+no differing integer, the in-run estimator is the next build. If the ratio does not move, the mechanism is not shown and
+nothing is built. The work stops on one differing integer.
+
+**Caveat on the reference user.** Its network section carries `network.phase_colour_state` true, and the family's birth
+reads that key besides the user's flag (`MeasurementModelStates.cpp:116`). So the reference user may already carry a
+phase-colour state per satellite, born at the network's 5 mm and with no process noise (constant). The arms add the
+Gauss-Markov propagation and the law. This does not change the comparison, which is against the reference user as it
+runs.
