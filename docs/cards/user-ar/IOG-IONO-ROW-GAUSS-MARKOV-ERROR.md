@@ -30,11 +30,13 @@
   Section 7, the shared engine (5b89e4b7554a599c, the screen's remedy):
   - the anchor holds on 325 to 353 of 360 epochs, and no integer differs at the same epoch or across epochs;
   - arm b reaches 10 cm in a median of 58.0 min and is not calibrated against the pivot;
-  - the bar is not met, and nothing further is built.
+  - the bar is not met, and nothing further is built. Accepted by the managing session as a clean negative (12-03
+    16:55): not armed; open notes in section 7.2.
 - **dates:** 2026-12-02 (pre-registration; step 1); 2026-12-03 (steps 2 and 4; the repairs, section 6; the shared engine,
   section 7).
 - **knobs / posture:** `network.closed_loop.iono_file_error_state` (default false, ledger row UNVALIDATED).
-- **code:** branch `user/iono-row-gm-2026-12-03` (from `int/2026-12-01` at 85488fe; step 1 first built on
+- **code:** branch `user/iono-row-gm-r2-2026-12-03` (the repairs and sections 5 to 7, on gps-user's ea89a3b; merged into
+  `user/gps-l5-2026-12-02` at 9b21b1b) after `user/iono-row-gm-2026-12-03` (from `int/2026-12-01` at 85488fe; step 1 first built on
   `user/iono-sigma-2026-12-02`): `realtime/NetworkIonoRowError` (`IonoCorrelationTime`,
   `IonoRowPasses`, `IonoRowErrorModel`, `ionoRowErrorTransition`), suites `NetworkIonoRowError` and `IonoRowErrorWiring`;
   `StateManagerIonoRowError.cpp`. Readers in
@@ -45,15 +47,14 @@
 - **source:** card [IOS](IOS-NETWORK-IONOSPHERE-SAME-EPOCH-SIGMA.md) sections 8 and 9; the managing session's
   orders of 2026-12-02 19:05 and 21:05.
 
-**Outcome.** Open. Card IOS showed that the plane's ionosphere rows are right for one row but wrong as a sequence:
-re-applied every 30 s, they state 0.54 cm after 30 minutes against a true error near 4 cm. Carried as a first-order
-Gauss-Markov error with its correlation time from the run, the same rows were calibrated over passes offline (RMS z
-0.95 at 30 minutes) and kept 3.8 cm against 5.2 for the level applied once. This card builds that form in the
-engine. It is built (default off) and equals the offline reader on the WTZZ00DEU arms. There it is better calibrated
-before the first hold but less accurate, and time to 10 cm is worse on all five days. Two information losses of the
-build (no correlation time for the run's first 15 to 27 minutes, every pass restarted at a change of the plane
-reference) were repaired (section 6). The losses are gone, but time to 10 cm did not recover (34.0 against 22.0
-min); with the pivot anchor, still preliminary, it is 61.0 min. The bar for the ionosphere step is not met.
+**Outcome.** Open (the managing session closes it). The plane rows' error is carried as a first-order Gauss-Markov
+state per satellite pass, with its correlation time estimated in the run (primed from the network file's preceding
+hour) and the plane reference held. It is built default off under `network.closed_loop.iono_file_error_state`, equals
+its offline design on every arm, holds every integer, and is not armed. With an honest noise model, the plane rows from
+stations 160 to 450 km away give WTZZ00DEU no measurable gain over no rows. Paired against the control, time to 10 cm
+moves -5.5, -1.0, +7.5, -2.0 and -5.5 min alone, and -35, -1.5, +8, +25.5 and -1.5 min with the pivot anchor. The 22
+minutes of the earlier rows came with a stated uncertainty about six times too small. Two notes stay open (section
+7.2).
 
 > Results are appended TO THIS FILE, below the text.
 
@@ -470,3 +471,23 @@ Against the arm without the key at the same points:
 - **The noise form's verdict, on arm a (section 6.3):** it holds the integers, settles at 1.87 cm and is calibrated
   after the first hold. It costs time to 10 cm (34.0 against 22.0 min), because honest rows give the levels against the
   pivot less than the over-confident rows appear to.
+
+### 7.2 Open notes (the managing session's 16:55 reading)
+
+The managing session re-computed both arms by its E26 rule: arm a 40.5 min median to 10 cm, arm b 58.0, the control
+46.0, 25.5, 70.0, 36.5 and 59.5 by day. Paired against the control, arm a moves -5.5, -1.0, +7.5, -2.0 and -5.5 min,
+and arm b -35, -1.5, +8, +25.5 and -1.5. Five starts show no gain. The form is built, equals its offline design,
+defaults off and is not armed. With an honest noise model, the plane rows from stations 160 to 450 km away give
+WTZZ00DEU no measurable gain over no rows. The 22 minutes of the earlier form came with a stated uncertainty about six
+times too small (card IOS section 9: RMS z 6.47 at 30 minutes).
+
+Two notes stay open:
+1. **The errors correlate across satellites.** At one epoch, the corrections' level errors of different satellites
+   correlate at 0.31 (section 6.3), through the shared plane reference. Per-satellite independent states over-state
+   the variance of a between-satellite row.
+2. **The anchor passes on only the pivot's own error.** With error states, an anchored row carries e_s - e_p, so the
+   common level against the pivot is known no better than the pivot's correction (about 4 to 5 cm), whatever the
+   anchor's screen does (section 7.1).
+
+The over-confidence of the user's own filter against the frozen pivot, found in every arm (section 7.1), is the
+next item, a card of its own.
