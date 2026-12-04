@@ -33,6 +33,8 @@
 
 namespace GnssProcessor {
 
+struct HeldMemory;   // filter/HeldMemory.hpp: the detached hold's memory
+
 /**
  * @brief Quality of one MW-resolved wide-lane arc, as consumed by the WL-only
  *        acceptance gate (@ref AmbiguityResolverConfig::wl_only_ffr).
@@ -1157,6 +1159,19 @@ public:
     /// Run counters of the held census and of the endings (measure only).
     const FixQualityCounters& fixQualityCounters() const { return fix_quality_; }
 
+    /**
+     * @brief Count "held" from the detached hold's memory instead of a variance (key
+     *        @c estimation.ambiguity_resolution.detached_hold).
+     *
+     * With a memory set, the held census (@ref heldSatellites, the trace's n_held) and the
+     * split of search_unheld_only read membership of the memory: a double difference is held
+     * when both of its satellites are members of its (constellation, signal) group.  Null
+     * (default): the variance test @ref isHeldDdVariance, byte-identical.
+     *
+     * @param memory The engine's memory, which outlives the resolver's calls; nullptr to clear.
+     */
+    void setHeldMemory(const HeldMemory* memory) { held_memory_ = memory; }
+
     /// The satellites held at the last census (a satellite of a held pair, see FixQualityCounters).
     const std::set<std::string>& heldSatellites() const { return held_sats_prev_; }
 
@@ -1727,6 +1742,9 @@ private:
 
     FixQualityCounters fix_quality_;           ///< Run counters of the census and the endings.
     std::set<std::string> held_sats_prev_;     ///< Held satellites at the previous census epoch.
+    const HeldMemory* held_memory_{ nullptr };   ///< The detached hold's memory (null: held by variance).
+    /// A DD pair is held: both satellites members of the memory's group when one is set, else its variance at hold scale.
+    bool ddPairHeld_(const DdPair& p, const Eigen::MatrixXd& P) const;
     UnheldSearchCounters unheld_counters_;     ///< Run counters of search_unheld_only.
 
     // -----------------------------------------------------------------------

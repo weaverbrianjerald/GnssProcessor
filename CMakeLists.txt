@@ -113,6 +113,7 @@ add_library(gnss_core STATIC
     src/core/filter/ImuIntegrator.cpp
     src/core/filter/AmbiguityResolver.cpp
     src/core/filter/AmbiguityResolverSetup.cpp
+    src/core/filter/HeldMemory.cpp
     src/core/filter/FixingGateForms.cpp
     src/core/filter/InnovationIdentification.cpp
     src/core/filter/PostFitEventLog.cpp
@@ -915,6 +916,7 @@ add_executable(gnss_tests
     tests/test_ar_extra_signals.cpp
     tests/test_ar_hold_release.cpp
     tests/test_ar_search_pivot.cpp
+    tests/test_held_memory.cpp
     tests/test_ar_hold_misfit.cpp
     tests/test_ar_qb_condition.cpp
     tests/test_ar_wlc_stage_table.cpp

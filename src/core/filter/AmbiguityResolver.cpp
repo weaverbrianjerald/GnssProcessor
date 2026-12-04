@@ -8,6 +8,7 @@
  */
 
 #include "filter/AmbiguityResolver.hpp"
+#include "filter/HeldMemory.hpp"
 #include "filter/IlsCore.hpp"
 #include "filter/StateKeySchema.hpp"
 #include "filter/KalmanFilter.hpp"
@@ -1864,6 +1865,15 @@ std::string AmbiguityResolver::extraSignalsRunEndLine() const {
 // Held census and endings (measure only)
 // ===========================================================================
 
+bool AmbiguityResolver::ddPairHeld_(const DdPair& p, const Eigen::MatrixXd& P) const {
+    if (held_memory_) return held_memory_->holds(p.sat_i, p.signal) && held_memory_->holds(p.sat_ref, p.signal);
+    const int n = static_cast<int>(P.rows());
+    if (p.state_idx_i < 0 || p.state_idx_i >= n || p.state_idx_ref < 0 || p.state_idx_ref >= n) return false;
+    const double var = P(p.state_idx_i, p.state_idx_i) - 2.0 * P(p.state_idx_i, p.state_idx_ref)
+                     + P(p.state_idx_ref, p.state_idx_ref);
+    return isHeldDdVariance(var, config_.hold_variance);
+}
+
 void AmbiguityResolver::censusHeldPairs_(const std::vector<DdPair>& pairs,
                                          const Eigen::MatrixXd& P,
                                          const std::vector<PppObservation>& observations,
@@ -1878,9 +1888,7 @@ void AmbiguityResolver::censusHeldPairs_(const std::vector<DdPair>& pairs,
         int& count = held_signals[{ p.sat_i, p.sat_ref }];
         if (p.state_idx_i < 0 || p.state_idx_i >= n || p.state_idx_ref < 0 || p.state_idx_ref >= n)
             continue;
-        const double var = P(p.state_idx_i, p.state_idx_i) - 2.0 * P(p.state_idx_i, p.state_idx_ref)
-                         + P(p.state_idx_ref, p.state_idx_ref);
-        if (isHeldDdVariance(var, config_.hold_variance)) ++count;
+        if (ddPairHeld_(p, P)) ++count;
     }
     std::set<std::string> held_sats;
     int n_held = 0;
@@ -1961,8 +1969,10 @@ AmbiguityResolver::UnheldSearch AmbiguityResolver::searchUnheld_(
              + P(p.state_idx_ref, p.state_idx_ref);
     };
     for (int k = 0; k < static_cast<int>(cands.size()); ++k) {
-        const bool held = isHeldDdVariance(ddVar(pairs[cands[k].dd_idx_1]), config_.hold_variance)
-                       && isHeldDdVariance(ddVar(pairs[cands[k].dd_idx_2]), config_.hold_variance);
+        const bool held = held_memory_
+                              ? (ddPairHeld_(pairs[cands[k].dd_idx_1], P) && ddPairHeld_(pairs[cands[k].dd_idx_2], P))
+                              : (isHeldDdVariance(ddVar(pairs[cands[k].dd_idx_1]), config_.hold_variance)
+                                 && isHeldDdVariance(ddVar(pairs[cands[k].dd_idx_2]), config_.hold_variance));
         (held ? us.held : us.free).push_back(k);
     }
     if (us.free.empty()) {
