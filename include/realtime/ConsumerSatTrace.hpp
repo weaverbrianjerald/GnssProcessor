@@ -59,8 +59,9 @@ namespace GnssProcessor {
 ///  - the between-satellite code row of a differenced (BSSD) consumer, written under its non-pivot satellite:
 ///    `sd_pivot` (the pivot it is differenced against), `sd_innov_code_m` (pre-fit innovation of the row
 ///    `<sat>-<pivot>` on `code_sig`, m), `sd_res_code_m` (its post-fit residual, m) and `sd_sigma_code_m` (the root of
-///    the row's measurement variance, m).  A between-satellite value mixes the two satellites' errors; it is never
-///    written into `innov_code_m` / `res_code_m`, which stay blank for a differenced consumer.
+///    the row's measurement variance, m); then the phase row `<sat>-<pivot>` on `sig`: `sd_innov_phase_m`,
+///    `sd_res_phase_m`, `sd_sigma_phase_m`.  A between-satellite value mixes the two satellites' errors; it is never
+///    written into the undifferenced innovation and residual columns, which stay blank for a differenced consumer.
 ///
 /// A blank field means the consumer had no such quantity this epoch and is kept
 /// distinct from zero: an absent phase bias and a zero phase bias are different
@@ -73,7 +74,8 @@ inline constexpr const char* kConsumerSatTraceHeader =
     "innov_code_m,innov_phase_m,"
     "res_code_m,res_phase_m,"
     "amb_m,amb_var,iono_m,iono_var,"
-    "sd_pivot,sd_innov_code_m,sd_res_code_m,sd_sigma_code_m\n";
+    "sd_pivot,sd_innov_code_m,sd_res_code_m,sd_sigma_code_m,"
+    "sd_innov_phase_m,sd_res_phase_m,sd_sigma_phase_m\n";
 
 /**
  * @brief One row of `closed_loop_sat_trace.csv`: a satellite × raw phase signal
@@ -145,6 +147,10 @@ struct ConsumerSatRow {
     double sd_innov_code_m{ 0.0 }; ///< Its pre-fit innovation (m).
     double sd_res_code_m{ 0.0 };   ///< Its post-fit residual (m).
     double sd_sigma_code_m{ 0.0 }; ///< The root of its measurement variance (m).
+    bool   have_sd_phase{ false };  ///< True when the update held the between-satellite phase row `<sat>-<pivot>` on @ref sig (blank CSV fields otherwise).
+    double sd_innov_phase_m{ 0.0 }; ///< Its pre-fit innovation (m).
+    double sd_res_phase_m{ 0.0 };   ///< Its post-fit residual (m).
+    double sd_sigma_phase_m{ 0.0 }; ///< The root of its measurement variance (m).
 };
 
 /**

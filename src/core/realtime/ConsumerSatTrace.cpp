@@ -39,7 +39,8 @@ std::string formatConsumerSatRow(int week, double tow, const ConsumerSatRow& r) 
         "{},{},"                                 // innov_code_m,innov_phase_m
         "{},{},"                                 // res_code_m,res_phase_m
         "{},{},{},{},"                           // amb_m,amb_var,iono_m,iono_var
-        "{},{},{},{}\n",                         // sd_pivot,sd_innov_code_m,sd_res_code_m,sd_sigma_code_m
+        "{},{},{},{},"                           // sd_pivot,sd_innov_code_m,sd_res_code_m,sd_sigma_code_m
+        "{},{},{}\n",                            // sd_innov_phase_m,sd_res_phase_m,sd_sigma_phase_m
         week, tow, r.sat, r.sig, r.code_sig, r.elev_deg, r.n_sig,
         optM(r.have_clk, r.clk_m), optM(r.have_cb, r.cb_m), optM(r.have_pb, r.pb_m),
         optI(r.have_clk_disc, r.clk_disc), optI(r.have_cb_disc, r.cb_disc),
@@ -49,8 +50,10 @@ std::string formatConsumerSatRow(int week, double tow, const ConsumerSatRow& r) 
         optM(r.have_res_code, r.res_code_m), optM(r.have_res_phase, r.res_phase_m),
         optM(r.have_amb, r.amb_m), optVar(r.have_amb, r.amb_var),
         optM(r.have_iono, r.iono_m), optVar(r.have_iono, r.iono_var),
-        r.have_sd_code ? r.sd_pivot : std::string(), optM(r.have_sd_code, r.sd_innov_code_m),
-        optM(r.have_sd_code, r.sd_res_code_m), optM(r.have_sd_code, r.sd_sigma_code_m));
+        (r.have_sd_code || r.have_sd_phase) ? r.sd_pivot : std::string(), optM(r.have_sd_code, r.sd_innov_code_m),
+        optM(r.have_sd_code, r.sd_res_code_m), optM(r.have_sd_code, r.sd_sigma_code_m),
+        optM(r.have_sd_phase, r.sd_innov_phase_m), optM(r.have_sd_phase, r.sd_res_phase_m),
+        optM(r.have_sd_phase, r.sd_sigma_phase_m));
 }
 
 } // namespace GnssProcessor
