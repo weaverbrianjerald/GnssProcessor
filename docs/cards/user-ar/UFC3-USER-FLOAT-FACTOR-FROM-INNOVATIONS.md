@@ -14,8 +14,9 @@
   true: the covariance factor of card UFC2's last two sections (F² = s²·Λ per class) from the normalized innovations
   at every epoch, its jackknife uncertainty, its ranking against the float's error over sd, and its null (the scaled
   error over sd at 1). (C) What the factor does to card HRT's release statistic: its level, the two right holds that
-  crossed (146_utqi, 147_quin) and 146_wuh2's crossing time.
-- **dates:** 2026-12-04 (pre-registration of A, B and C).
+  crossed (146_utqi, 147_quin) and 146_wuh2's crossing time. (B2) The martingale test of the float ambiguities,
+  k² = Σ Δa² / Σ Δq, as a fourth candidate. All read 2026-12-04: no candidate ranks the bed; k closed.
+- **dates:** 2026-12-04 (pre-registration of A, B and C; A read; B amended and B2 pre-registered; B, B2 and C read).
 - **knobs / posture:** none new, nothing armed. Rows (B) run by the gps-reference worker on merge round 5's engine
   with the integer search off (`network.closed_loop.ar_mode` 0) and `estimation.log_innovation_test` true (log only).
 - **code:** none. Readers in `D:\GnssProcessorSupport\gates\user_float_cal\ufc3\`.
@@ -25,11 +26,12 @@
   innovations ordered on the search-off rows; the wire's quality as a ranking variable while they run); card HRT
   (branch `docs/hold-release-test-2026-12-04`).
 
-**Outcome.** Open, pre-registered; nothing read yet. Part A asks whether the network's stated quality of the
-satellites a start uses, or the count of stations seeing them, ranks the starts where the residuals' persistence did
-not: a physical candidate for a time-correlated term per satellite. Part B reads the covariance factor from the
-quantity it is defined on, the normalized innovations, at every epoch of float-only rows, and tests whether the scaled
-float's error over sd sits at 1. Part C carries the factor into the hold-release test's null at its stated level.
+**Outcome.** Read 2026-12-04; open for the managing session's ruling. The wire's quality per satellite does not rank
+(A, closed). From the w-tests of 231 search-off rows the factor F = √(s²Λ) is 1.9 to 2.1: the rows are small (s_p
+0.6) but persistent (Λ_p 9 to 13). F ranks the 17 field sites with Spearman +0.88 to +0.95 and fails the bed (+0.24,
+p 0.027); scaled, the float is under-confident by 15 to 30 % in every class. The martingale test k is 0.54 on the field
+and 0.98 on the bed, where truth says 1.39: it fails the bed and is closed. In card HRT's position form F removes all
+four right releases and ten of twelve wrong-span crossings, and delays 146_wuh2 from 9.5 to 29.5 minutes.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -223,3 +225,144 @@ part B's three keep their pre-registered 0.0167, and whether 0.0125 changes thei
 **Descriptive** (optional, by the managing session): the same reading for the ZWD (`rt_engine.log` zwd and zwd_sd, a
 random walk with `troposphere_q` 1e-9 m²/s, so Var[Δ] = q(t) - q(t+τ) + Q τ), k²_zwd at τ = 10. Not the position: its
 process noise (`position_q` 100) makes it no constant.
+
+## 2026-12-04: B, B2 and C, results (no candidate ranks the bed; k closed; F removes the right releases and delays the wrong ones)
+
+Reader `D:\GnssProcessorSupport\gates\user_float_cal\ufc3\innov_read.py` (`grid` then `read`: `grid.csv`,
+`innov.txt`, `hrt_scaled_spans.csv`, `hrt_scaled_spans_variant.csv`). Every one of the 231 rows has its INNOV lines
+and a grid (85 + 85 + 61; none missing). 9,588 grid points, 9,336 usable for F and all 9,588 for k; no grid point
+holds an integer (search off, as ordered). The INNOV lines carry a median of 59 rows of other kinds per run (not
+used).
+
+**Identity check** (not a rule): `agu3_r5f` against `agu3_r4c` before the first hold, position error and stated 3D sd to
+0.1 mm. At the median start 99 % of the pre-hold epochs are equal (median |Δ error| 0.0000 m, sd ratio 1.000); the
+rows part in the last epoch or two before the first hold (median minute 53), where the held run's resolver acts
+before it holds (card HRT section 8 found the same at 14 of 85). Strictly equal through the whole pre-hold stretch:
+1 of 85 against `agu3_r4c`, 2 of 85 against `spp1`. The engine change from m1204r4 to round 5 moves nothing before
+that point.
+
+### B and B2: the components and the factors (medians from minute 40)
+
+| row | s_c | Λ_c | s_p | Λ_p | F_c | F_p | F | se(ln F) | ΣT / Σm | k (τ 2 / 10 / 40) | se(ln k) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| r5f | 0.47 | 5.4 | 0.64 | 9.4 | 1.05 | 1.93 | 2.12 | 0.127 | 0.17 | 0.43 / 0.54 / 0.62 | 0.135 |
+| r5fj | 0.47 | 5.3 | 0.63 | 9.4 | 1.04 | 1.88 | 2.09 | 0.126 | 0.17 | 0.45 / 0.55 / 0.67 | 0.134 |
+| bed | 1.00 | 1.12 | 0.59 | 12.7 | 1.06 | 2.11 | 2.11 | 0.074 | 0.56 | 0.94 / 0.98 / 0.99 | 0.138 |
+
+- **The w-test rows are under-dispersed and strongly persistent.** The phase scale s_p is 0.59 to 0.64 (s_p² 0.35 to
+  0.41), and its integrated autocorrelation Λ_p is 9 to 13, so F_p = √(s_p² Λ_p) is 1.9 to 2.1. The code rows on the
+  bed are white and at scale (s_c 1.00, Λ_c 1.12); on the field they are small and persistent (0.47, 5.3).
+- **k is usable from the first grid point** (minute 20) on every run, with se(ln k) 0.13 to 0.14 throughout; se(ln F)
+  is 0.07 to 0.13.
+- **k sits below 1 on the field and at 1 on the bed.** It grows slowly with τ on the field (0.43, 0.54, 0.62), the sign
+  of a correlated error, but stays under 1: the float ambiguities wander less than their stated variance falls. The
+  segmentation (per run, median): 48 to 51 segments on the field and 76 on the bed; breaks at a gap 2 and 6, at a
+  pivot change 18 and 36, at a variance rise 2 to 4 and 0; no duplicate rows.
+- **The ZWD's k² (descriptive, τ 10)** is 0.15, 0.17 and 0.14 (r5f, r5fj, bed): the ZWD moves far less than its
+  falling variance and its random walk (`troposphere_q` 1e-9 m²/s) allow.
+
+### Ranking (rule: site medians from minute 40, one-sided permutation p)
+
+| candidate | r5f (17 sites) | r5fj (17) | bed (61) | at 0.0167 | at 0.0125 |
+|---|---|---|---|---|---|
+| F_c | +0.66 (0.0018) | +0.68 (0.0018) | -0.07 (0.72) | does not rank | does not rank |
+| F_p | +0.92 (0.0000) | +0.95 (0.0000) | +0.24 (0.029) | does not rank | does not rank |
+| F | +0.88 (0.0000) | +0.92 (0.0000) | +0.24 (0.027) | does not rank | does not rank |
+| k (τ 10) | +0.77 (0.0003) | +0.68 (0.0019) | +0.13 (0.16) | does not rank | does not rank |
+| k, τ 2 (descriptive) | +0.88 | +0.88 | +0.11 (0.20) | | |
+| k, τ 40 (descriptive) | +0.78 | +0.66 | +0.16 (0.11) | | |
+
+- **No candidate ranks; every one fails on the bed.** The level of the family of four (0.0125) changes no verdict of
+  part B's three: each passes the field at either level and fails the bed at either level.
+- **On the field the innovations rank the sites as the truth does.** F_p puts WUH2 1st, UTQI 2nd and POHN 4th (q ranks
+  POHN 1st, WUH2 2nd, UTQI 3rd or 4th); DAV1 is 11th to 14th by both. Per 10-minute bin over the 85 starts, F's
+  Spearman with q is +0.29 at minutes 20 to 30, +0.6 at 50 to 90 and +0.4 to +0.5 after; k's is +0.25 to +0.48.
+- **On the bed neither does.** F's per-bin Spearman is +0.27 at best (30 to 40 minutes) and between -0.11 and +0.22 after 70 minutes;
+  k's is under +0.3 in every bin.
+
+### The null: RMS of q / factor from minute 40, 95 % bootstrap over starts
+
+| class | unscaled | F_c | F_p | F | k |
+|---|---|---|---|---|---|
+| slow (80 starts) | 2.04 [1.87, 2.21] | 1.72 [1.53, 1.91] | 0.85 [0.80, 0.91] | 0.83 [0.78, 0.88] | 5.02 [3.39, 6.89] |
+| quick (90) | 1.88 [1.53, 2.24] | 1.60 [1.36, 1.88] | 0.89 [0.84, 0.94] | 0.85 [0.80, 0.90] | 45.9 [2.81, 79.0] |
+| bed (61) | 1.37 [1.30, 1.43] | 1.29 [1.22, 1.35] | 0.71 [0.67, 0.75] | 0.71 [0.67, 0.75] | 1.55 [1.40, 1.71] |
+
+- **No interval contains 1.** F_p and F over-correct by 15 to 30 %: the scaled float is now under-confident in every
+  class. F_c under-corrects. k makes it worse than unscaled everywhere.
+- **By bin, F starts calibrated and over-corrects as the start ages.** q / F is 1.56, 1.00 and 1.06 (slow, quick, bed)
+  at minutes 20 to 30, about 1 near minutes 70 to 80 on the slow sites, and 0.62 to 0.76 at minutes 170 to 180. F
+  accumulates over the start (Λ is cumulative) while q falls. The unscaled control is 1.4 to 2.5 in every bin.
+- **k's quick-class value is driven by eight field runs where k collapses** below 0.2 (145_bake, 145_arht, 143_wuh2,
+  144_utqi and four ARHT starts; minimum 0.009). The trace writes `amb_var` 1e6 m² on the row after a re-seed and
+  about 1 m² on the next. The variance rise opens a new segment at the 1e6 row, so the first increment carries a
+  Δq of about 1e6 m² against a Δa of metres and dominates the sum. Without those runs, q / k is 3.55 (slow), 2.56
+  (quick) and 1.55 (bed): still worse than unscaled. The bed has no 1e6 row (largest `amb_var` 16 m²), so the bed's
+  verdict does not depend on this.
+
+**The bed's ambiguity class** (amb_p against truth, from minute 40): RMS unscaled 1.39 [1.31, 1.46]; with F_c 1.29
+[1.23, 1.37], F_p 0.78 [0.73, 0.83], F 0.77 [0.72, 0.83], k 1.55 [1.41, 1.70]. By the rule (smallest |ln RMS|) F_p is
+named, at 0.254 against F_c's 0.258: a tie in practice, on opposite sides of 1. The martingale test says the bed's float
+ambiguities are calibrated (k 0.98) while truth says they are over-confident by 1.39. k computed only from increments
+starting at minute 40 (descriptive) brings the RMS to 1.18.
+
+**Reading of B2.** The martingale test sees only the part of the error that moves within an arc. An error that holds
+still over an arc (a per-satellite bias of the corrections or slow multipath, constant over tens of minutes) sits in
+the float ambiguity from its first epochs and never appears as an increment: the estimate is a martingale about the
+wrong value. That is the error the truth sees and k does not. On the field the early, steep part of each arc
+(Δq of metres squared against a code-seeded value already near the converged one) pulls k below 1. **k fails the bed
+on both questions and is closed as the others were.**
+
+### C. The factor in card HRT's position form (level 25.90, persistence 10 epochs)
+
+Crossings, per epoch / persistent, summed over the six field pairs and the two bed pairs:
+
+| scaling | right spans (field 471, bed 84) | wrong spans (field 31, bed 6) | unclear (field 78, bed 54) |
+|---|---|---|---|
+| unscaled | 4 / 4 | 12 / 9 | 13 / 9 |
+| / F_p² (rule) | 0 / 0 | 2 / 2 | 0 / 0 |
+| / F² | 0 / 0 | 2 / 2 | 0 / 0 |
+| / k² | 181 / 140 | 12 / 6 | 26 / 20 |
+
+- **F_p removes every right release.** The four right spans that crossed unscaled (spp1 146_utqi at 12.5 minutes,
+  spp1 147_quin at 34.5, 144_scrz in spp1 and r5js at 30.5 and 31.5) stay under the level; their scaled maxima are
+  7.8, 3.9, 7.2 and 6.9. 147_quin in its other pairs did not cross before and does not now.
+- **It also removes most wrong releases.** Of the 12 wrong-span crossings, only 146_wuh2 in spp1 and r5js still
+  crosses: at 29.5 minutes since the span began (persistent 34.0), against 9.5 (14.0) unscaled; its scaled maximum is
+  72.6 and 77.6. 145_wuh2 (three pairs), 146_pohn (four pairs) and 144_wuh2 (three pairs, per epoch only) no longer
+  cross: their scaled maxima are 5.8 to 6.0, 0.7 to 1.1 and 2.0. In distinct starts: unscaled, the form caught four wrong starts (144_wuh2, 145_wuh2, 146_pohn, 146_wuh2) and released three right ones (146_utqi, 147_quin, 144_scrz); scaled by F_p it catches one and releases none. The bed's six wrong spans crossed neither before nor after.
+- **k releases right holds wholesale.** With k under 1 the statistic grows: 21 to 27 persistent right releases in each
+  field pair and 1 on each bed pair. 147_quin crosses at 13.0 minutes (spp1, r5js) and 19.5 (r4j, r5j); 146_wuh2 at
+  8.5 to 9.0.
+- **The descriptive variant** (epochs failing their own χ²(m) at 1e-3 dropped from F; median 0 per run, at most 180)
+  changes no verdict: the bed's Spearman stays +0.24 (p 0.030), the quick class's null interval now contains 1 (F_p
+  0.99 [0.88, 1.14], F 0.95 [0.83, 1.11]) while slow (0.88 to 0.90) and bed (0.71) still exclude it, and part C's
+  crossings are the same, with 146_wuh2 at 29.5 minutes.
+
+**What part C says.** A factor on the twin's covariance acts on right and wrong holds alike: the wrong holds that
+crossed sit at the sites where the float is most optimistic, and F is largest exactly there (WUH2 and POHN rank 1st and
+4th by F_p). Scaled by F at the stated level, the form drops the four right-span crossings and ten of the twelve wrong-span
+crossings; the two it keeps (146_wuh2, in two pairs) come 20 minutes later. That is the managing session's ruling (the level stays at α, the correction
+goes into the covariance) read on these spans: the correction over-shoots by 15 to 30 % by the null above, which is
+enough to hide 145_wuh2 and 146_pohn.
+
+### Check of card HRT section 8, reading 9 (not taken on trust)
+
+Recomputed from this reader's parse (per run from minute 30; the first update with code or phase rows, exact zeros
+dropped), against the worker's numbers:
+
+| quantity | field r5f, here (worker) | bed, here (worker) |
+|---|---|---|
+| median T / m | 0.162 (0.16) | 0.542 (0.54) |
+| phase w² (mean over epochs) | 0.45 (0.47) | 0.38 (0.38) |
+| z2 (median of the runs' mean) | 2.70 | 1.69 |
+| rank correlation over runs, z2 with phase w² | +0.67 (0.63) | +0.28 (0.28) |
+| rank correlation, z2 with T / m | +0.71 (0.71) | +0.19 (0.19) |
+| z2 / w², p10 / p50 / p90 | 1.2 / 5.1 / 10.4 (1.0 / 4.9 / 10.5) | 2.7 / 4.5 / 6.6 (2.7 / 4.6 / 6.6) |
+
+The numbers hold; the small field differences come from the parse (the worker's script keeps exact-zero rows and the
+first INNOV line of an epoch whatever it carries). On `agu3_r5fj` they are the same within 0.02. **The inference
+drawn from them does not hold for the defined factor.** The worker read the scale alone (w² under 1) and concluded
+that a factor built on the innovations would shrink the float's covariance. The factor of card UFC2 is s²·Λ, and the
+phase rows' persistence (Λ_p 9 to 13) outweighs their small scale: F_p is 1.9 to 2.1, and it inflates. What the
+innovations get wrong is not the direction but the bed: they rank the field and not the truth bed.
