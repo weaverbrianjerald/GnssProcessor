@@ -5,7 +5,11 @@
 - **id:** IAT
 - **topic:** user-ar
 - **status:** open
-- **summary:** Results 2026-12-04 in sections 5 to 8 (section 6: on the truth bed the pair reset with the passes
+- **summary:** Verdict 2026-12-04 (the managing session's ruling): not recommended for arming; the act-then-test key
+  and the pivot hand-over stay default off and UNVALIDATED, and the line of work stops (no further engine, field row or
+  pair hypotheses). Under the jump test neither gains on the truth bed or on the 85 field starts; one harm at 145_bake
+  with the pair reset of 3a7b51b; the fallback of record, b7d5c6e, is not measured in the field.
+  Results 2026-12-04 in sections 5 to 8 (section 6: on the truth bed the pair reset with the passes
   going on, iat4, is the better fallback; under the jump test the key is inert; section 7: on m1204r4 the keys with
   the jump test equal the jump test alone at 84 of 85 field starts, and the round-4 pair reset costs 145_bake 25.7 cm;
   section 8: two readings from disk).
@@ -25,6 +29,7 @@
   the fallback decided on the truth bed, engine iat4, the jump test with the key on merge round 4; section 6);
   the combined row after merge round 4 with the GF jump test, rule before the runs; section 7; the gross
   single-satellite rows and the user's lack of a pre-update gross-error test, the 144 wuh2 first fix; section 8).
+  Verdict 2026-12-04 (header revision; the ledger rows of both keys on mwz at 3466cf8).
 - **knobs / posture:** `estimation.innovation_identification_iterate` (new, default off, ledger UNVALIDATED); it
   requires `estimation.innovation_identification` and `estimation.innovation_identification_pivot_handover` (card
   GL5U3 section 9). None armed.
@@ -40,14 +45,12 @@
   `gl5u3_wuh2_146_release_2026-12-03.md` of the managing session's notes folder, with the worst-row census of the
   same day (`gl5u3_worstrow_reading_2026-12-03.md`).
 
-**Outcome.** With the key both WUH2 cases meet their bar (section 5). Truth bed: T2 52 of 52 unchanged, T3 clean,
-T1 3 of 5 (two masking cases fail with every rule). Field: 83 of 85 starts identical to the pivot-only row. The
-not-separable fallback, decided on the truth bed (section 6): the three rules agree except in the one case where a
-fallback acts, where the pair reset with the passes going on (iat4) holds 0.15 m against 1.15 m and recovers in
-1.5 min against 165 min. iat4 is unmeasured on the field starts. Under the jump test the key is byte-inert on ten
-injected cases. The combined row on m1204r4 (section 7, with the pair reset of 3a7b51b): the keys with the jump test
-equal the jump test alone at 84 of 85 starts; at 145_bake the pair reset with a forced pivot handover leaves the start
-at 28.16 cm settled against 2.48 cm, its one difference and a harm by the rule.
+**Outcome.** Verdict 2026-12-04: not recommended for arming; both identification keys stay off and UNVALIDATED.
+With the key both WUH2 cases met their bar, and on the truth bed the pair reset with the passes going on (b7d5c6e) is
+the better not-separable fallback (0.15 m against 1.15 m in the one case where a fallback acts). Under the jump test
+the keys change nothing: ten injected cases identical, 84 of 85 field starts identical (section 7). The one field
+difference is a harm: at 145_bake the pair reset of 3a7b51b hands over the pivot, 28.16 cm settled against 2.48 cm.
+b7d5c6e is not measured in the field.
 
 ## 1. The rule
 
