@@ -278,3 +278,71 @@ field per-site MP1 at 50 to 90 degrees reproduces the worker's table (WTZZ00DEU 
   WTZZ00DEU's larger code error at the same short persistence as ARHT's. A code level that ranks while its persistence
   does not is also what a larger white code with an under-weighted code row would give. That is a reading of the two
   tables, not a test.
+
+## 2026-12-04: the field side, rows P and W (pre-registered before any run is read)
+
+Order of the managing session after UFC2 was accepted (ae92009): two diagnostic field rows on the 85 starts, no build.
+Lead (b) is not built. The bed fixture stays as it is.
+
+**Engine and control.** `D:\GnssProcessorSupport\gates\exe\x64-Release\gnss_processor_m1204r4.exe` (sha256[:16]
+dcc0d5b24c7382ea, checked). Control: the gps-reference worker's row `agu3_r4c` on the same engine (the reference user
+`agu3_rpbx` unchanged; its arm files differ from `agu3_rpbx` only in the output path and the parse cache). Every row
+below is made from the control's own arm file of the same start (`make_arms_field.py`, in
+`D:\GnssProcessorSupport\gates\user_float_cal\ufc2\field\`) and differs from it only in the keys named; checked on
+`146_wuh2` and `143_arht` for every row.
+
+**Row P, the phase-colour state, in three doses.** The constants' source, by the managing session's ruling: the GPS-only
+network file arms `network.phase_colour_state` and writes none of the law's constants, so the network that made these
+products runs the loader defaults (0.005 m, 300 s, 20 degrees; the ledger gives the tau as the simulator fixture's).
+The user runs that same law. A fit on other days (2026 days 153 to 155) was not ordered. In the words of the ledger row
+of `estimation.phase_colour_state`, a field arm with configured values is no evidence: these rows are a diagnostic of
+direction, not a case for arming.
+
+| Row | Keys over the control |
+|---|---|
+| `agu3_r4pl` | `estimation.phase_colour_state` true, `network.phase_colour_sigma_zen_m` 0.0025, `network.phase_colour_tau_s` 300, `network.phase_colour_elev_floor_deg` 20 |
+| `agu3_r4p` | the same with sigma 0.005 |
+| `agu3_r4ph` | the same with sigma 0.010 |
+
+**Row W, the code row's weight** (`agu3_r4w`). The candidate of the section above: a larger white code under a code row
+weighted as if it were smaller. Per site, `filter.measurement_noise.code_std_m` = 0.3 x f, f = the RMS of the post-fit
+between-satellite code residual over its stated sd (`sd_res_code_m / sd_sigma_code_m`) at 30 degrees and up, all epochs,
+pooled over the site's five control starts (`w_factors.py`). One factor per site (17), applied to its five starts, as
+computed (below 1 where the row is weighted too lightly). A post-fit residual is smaller than the row's error by its
+redundancy; for code rows under phase that shrinkage is small, so f near 1 means an honest row. The 17 factors are
+appended here, committed, before row W runs. The per-site factor is expressible: each start is its own arm file.
+
+**Readings, each row paired against `agu3_r4c`** (`field_read.py`; the slow sites WUH2, CIBG, UTQI, CHTI, WTZZ, QUIN,
+BADG, KOKB, the quick ones the other nine):
+
+1. q, the float's 3D error over its stated sd in the unheld epochs of minutes 40 to 70; per site the median over those
+   epochs pooled over five days (the 17-site table's "err/sigma"). **Toward 1:** |ln q| smaller than the control's. A
+   row moves the slow sites toward 1 when the median over the slow sites of the change in |ln q| is negative and at
+   least 6 of 8 move toward 1.
+2. The first lasting hold (10 held epochs in a row; none counts 180 minutes), per group, paired.
+3. The cost, `utr_grade.py`'s paired rule on the 85 starts: settled 3D (median from minute 60, floor +1 mm), minutes to
+   10 and to 5 cm (floor +2 min), hold share from minute 60 (floor -1 point), wrong-looking holds (held, 3D above 20 cm
+   for more than 5 minutes; any new one is a cost), the pooled 50th, 90th and 99th percentiles from minute 60 (+0.5,
+   +1, +5 mm), epochs above 20 and 50 cm (over max(2 %, 10)).
+4. **The dose (row P):** a monotone move at the slow sites is the median slow-site q ordered r4pl > r4p > r4ph and q at
+   r4ph below q at r4pl at 6 or more of the 8; at each step the first lasting hold, the wrong-looking holds and the
+   tails are stated.
+
+**What each candidate predicts.**
+
+| | slow sites | quick sites |
+|---|---|---|
+| P, a real lever | q falls toward 1 in order with sigma (r4pl > r4p > r4ph), more in ln q than at the quick sites | q falls less in ln q (their q in the 17-site table: 0.45 to 2.28, BAKE 9.86); those under 1 go further under |
+| P, no lever | q unchanged within the neutral spread, or moves not ordered with sigma; or the same fall in ln q as at the quick sites (the stated sd inflated everywhere: not a lever) | the same fall as the slow sites |
+| W, the candidate right | f above 1, ranking with q; q falls toward 1 | f near 1, q unchanged |
+| W, the candidate wrong | f near 1 (no lever by construction), or f above 1 with q not falling | f near 1 |
+
+Expected cost of either lever: a later first lasting hold (on the bed the colour state cost a median 10.5 minutes),
+no new wrong-looking hold, settled 3D and tails within the floors.
+
+**What follows (the managing session's words, recorded before the runs).** If row P moves the slow sites toward 1
+without harm, the next question is a fit within the run (card UNE's stopped line reopened with that evidence), and
+it goes back to the managing session before anything is built. If row P shows nothing or harm, the phase-colour state
+is closed as the field's remedy for this lineage and row W carries the question.
+
+**Queue.** One slot per start at priority 06 through `gates/run_queue/slots.py`.
