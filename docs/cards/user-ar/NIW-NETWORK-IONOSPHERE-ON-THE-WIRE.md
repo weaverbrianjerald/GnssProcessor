@@ -12,14 +12,24 @@
   has no trace file. The card reads what exists (section 1), sizes three options for a real-time user (section 2),
   states what an ionosphere-weighted and an ionosphere-fixed user each need (section 3), proposes a first build that
   reproduces the trace-file user through the wire (section 4) and lists what the code does not settle (section 5).
-  No build, no run.
-- **dates:** 2026-12-03 (pre-registered and written).
-- **knobs / posture:** none. Proposed keys (section 4), none built: `network.emit_link_iono` (producer, default
-  false) and `network.closed_loop.iono_source` (user, default `file`).
+  2026-12-03 evening: the first build (option A through the replay path) is built and accepted on day 143. The
+  product file with the key, minus its K and L records, equals the file without it. Every L record equals its trace
+  row. The WTZZ00DEU user fed from the wire equals the trace-fed user byte for byte (pair and plane forms). The
+  simulator's products with the key off equal the round engine's. A satellite GF re-anchor reaches the user as an event
+  at both edges.
+- **dates:** 2026-12-03 (pre-registered and written; the first build and its acceptance, evening).
+- **knobs / posture:** none armed. Built 2026-12-03, default off and byte-identical off, ledger UNVALIDATED:
+  `network.emit_link_iono` (producer) and `network.closed_loop.iono_source` (user, `file` or `wire`).
+- **standing condition:** a live stream gets `network.emit_link_iono` only when every reader of that stream is of a
+  build that knows the `K` and `L` records (an older live tail flags them as unknown and turns unhealthy).
 - **code read:** commit 8bb0052 (the gps-user worker's branch on `int/2026-12-01`, which carries card IOG's step 2),
   checkout `D:/GnssProcessorSupport/worktrees/niw_read`. File and line references below are to that commit.
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_gl5ka_n146_6` (the GPS-only network run of 2026 day 146 whose
-  products and traces the card's sizes are measured on).
+  products and traces the card's sizes are measured on); the first build's acceptance: `_rap_niw_*` (same root),
+  scripts `D:/GnssProcessorSupport/gates/niw/`.
+- **code built:** branch `net/niw-wire-2026-12-03` (worktree `D:/GnssProcessorSupport/worktrees/niw_wire`): fa0de5f,
+  f5c75a4 (with merges of `int/2026-12-01` at 7e8ad39 and of the gps-user worker's ea10891, and the merge fix bdb8ded);
+  engine `gnss_processor_niw1.exe` (sha256[:16] eaa5df2cb7bd46de).
 - **source:** the managing session's order of 2026-12-03 15:25 (`local_b007c645`): "THE NETWORK IONOSPHERE ON THE
   WIRE. Today the user's ionosphere rows come from a trace file of the network run ... a real-time user has no trace
   file. Read the code and write" sections 1 to 5.
@@ -282,3 +292,124 @@ read into the reader's existing index, replay path only.
   channel allows.
 - How a network at 1 s would form these values (the variable-rate work is open; the 300-station row assumes the
   link density of the 55-station run).
+
+## 2026-12-03 (evening): the first build, option A through the replay path
+
+**Order.** The managing session's GO of 15:56: option A (records `K` and `L`) behind `network.emit_link_iono`, the
+user behind `network.closed_loop.iono_source`, replay path only, both keys off and byte-identical off; the hook on the
+gps-user worker's committed engine; named Debug tests, one Release engine and the acceptance; two questions of
+section 5 settled by test.
+
+**Code.** Branch `net/niw-wire-2026-12-03`, worktree `D:/GnssProcessorSupport/worktrees/niw_wire`, from
+`int/2026-12-01` at d52fcd3:
+- fa0de5f, step 1:
+  - the producer side: `products/NetworkProductIO` (the K and L records, the S token `liono=1`, the legend lines, the
+    tags T and Y reserved) and `network/emit/LinkIono` (the epoch's facts and the seam `networkEmitLinkIono`, inside
+    the ionosphere stage's timing bracket);
+  - the integer flag noted in `networkRingFixDecideTrace` by the rule that writes the trace's state column, now one
+    function;
+  - the slant values from `IonoDiag`'s own computation;
+  - the user's table builder `realtime/NetworkIonoWire`;
+  - the two keys with ledger rows (UNVALIDATED) and a run-end line.
+- Merges, then a merge fix:
+  - 117ff34 merges `int/2026-12-01` at 7e8ad39 (the unity fix);
+  - ad9c1be merges the gps-user worker's ea10891 (the shared engine);
+  - bdb8ded is the merge fix: one call of `networkIonoLinkOf`. The unity fix renamed `linkOf`, and a new line of
+    ea10891 still called it.
+- f5c75a4, the hook: `RealTimeEngine::setNetworkIonoWireRecords` and the source switch in `initNetworkIonoFile_`,
+  called by the replay driver.
+
+**Tests and engine.**
+- Named Debug tests, 8 files: 110 of 110 passed, after three test cases were corrected:
+  - a token stripped in the wrong order;
+  - the legend's v1 parity, which now leaves out the declarations only an armed contract writes;
+  - a loader case first written on a PPP configuration, where the closed loop is not read.
+- Engine `D:/GnssProcessorSupport/gates/exe/x64-Release/gnss_processor_niw1.exe`, sha256[:16] eaa5df2cb7bd46de.
+
+**Runs.** 2026 day 143, folders `D:/GnssProcessorSupport/runs_gps/_rap_niw_*`, every run exit 0. Scripts and output:
+`D:/GnssProcessorSupport/gates/niw/` (`make_niw.sh`, `make_niw2.sh`, `queue_niw.sh`, `grade_niw.py`, `grade_niw.txt`).
+- `niw_n143_on`: the network run of `_rap_sfc_n143_6`, 5 h, with the key (363 s).
+- `niw_n143_off`: the same without the key (360 s).
+- `niw_n143_out`: `niw_n143_on` with G29 stripped at every network station from tow 531600 to 532200 (03:40 to
+  03:50; a network-wide outage).
+- `niw_s_off`: the simulator network of the round engine's run `_rap_m1202_s_post` (engine
+  `gnss_processor_m1202_post.exe`), key off.
+- WTZZ00DEU from 03:00 for 2 h, each fed from the traces (`file`) and from the product file (`wire`):
+  - the pair form (WTZR00DEU and WTZS00DEU, same-epoch sigma; base `_rap_iope_143_wtzz`): `niw_pf` and `niw_pw` on
+    `niw_n143_on`;
+  - the plane form over nine sites with the same-epoch sigma and the error state (base `_rap_iowq_143_wtzz`):
+    `niw_lonf` and `niw_lonw` on `niw_n143_on`, `niw_loutf` and `niw_loutw` on `niw_n143_out`.
+
+**(1) Producer.**
+- The key-on product file holds 13,392,751 bytes, against 4,267,891 without the key: 55 K and 273,838 L records,
+  457 a 30 s epoch.
+- With those records, the token and its two legend lines removed, it equals the key-off file byte for byte.
+- All 38 CSV traces are identical except four wall-time columns (`ms` of network_datum_graph.csv, `loop_ms` and
+  `ms_per_epoch` of network_run_summary.csv, `ms_per_epoch_window` of network_service_health.csv).
+- Run end: 600 epochs, 214,887 of the 273,838 links with the integer flag (78.5 %): 163,287 from the ring fix,
+  51,600 from two chain-pinned bands alone; no epoch dropped.
+
+**(2) The wire against the traces, every station.**
+- Each of the 273,838 L records carries the trace's own text of elevation and slant, and its integer flag equals
+  the reader's rule over network_ring_fix.csv and network_chain_edges.csv: 0 differences of text, 0 of flag.
+- Every trace link has its L record (no withheld epoch on this run).
+- The chain's pinned bands therefore exist at emit time: they come from the epoch's chain record
+  (`EpochEvents::PhaseDatum::chain`), built by the phase datum stage before the emit, and they give 51,600 flags the
+  ring fix does not.
+
+**(3) Users, file against wire.** Byte-identical in `closed_loop_trace.csv`, `closed_loop_sat_trace.csv`,
+`consumer_replay_hourly.csv` and `iono_file_trace.csv`, with identical reader run-end lines, for:
+- the pair form;
+- the plane form with the error state;
+- the plane form on the outage network.
+
+The wire source's run-start line counts the same links and integer links as the trace reader: pair 9,562 links,
+7,288 integer; plane 43,295 and 32,562.
+
+**(4) Simulator, key off.** `niw_s_off`'s products equal the round engine's `_rap_m1202_s_post` byte for byte (sha256[:16]
+03dfb2ca7f689dab, 1,489,463 bytes).
+
+**(5) A satellite GF re-anchor reaches the user as an event at both edges** (G29, network-wide outage of 10 minutes).
+- **At the network.** The run-end line counts 1 geometry-free datum row re-anchored at a satellite absent at the last
+  kept epoch (`cb_time_link_reanchor`). For 21 epochs the wire carries no G29 record.
+- **At the return epoch (tow 532230), on the wire:**
+  - an `R` record for G29;
+  - the clock discontinuity counter steps 0 to 1, the code counters 0 to 1, the phase counters 58 to 59;
+  - the phase records drop the integer flag;
+  - 22 of the 23 L records of G29 carry the integer flag 0.
+  The re-anchor's own step on the code biases is 1.4 to 1.7 mm (C1C -2.9315275 to -2.9315417 m, C2W -4.8283000 to
+  -4.8282833 m), far under the jump test's threshold. The mark therefore comes from the return, not from the step's
+  size.
+- **At the user (plane form, the wire and file sources identical):**
+  - Decoupling edge: G29 is offered at 10 of the 30 epochs from tow 531500 to 532400, against 30 without the outage,
+    and has no row while the network has no record. The user's store records `readmit_unrec` and `reset_disc` for G29
+    (38 phase resets).
+  - Re-coupling edge: G29's ionosphere row returns only once six or more sites hold its integers again, at tow 533190
+    (16 minutes after the return; refused before as "few sites" 29 times and "outside hull" 12 times). It returns as
+    a new error-state pass (`err_start` 2), with innovation 0.156 m against a bound of 1.208 m.
+  - Without the outage, G29 stays active through tow 532230 (innovation 0.109 m, bound 0.625 m).
+
+**What A's records keep for option B** (the producer's tile planes, the form for 300 stations at 1 s), so that B is
+added without a second change of the readers:
+- the `K` records name every station with its ECEF position, so a tile header can list its member sites by the same
+  names and a user can check a tile's hull;
+- the `L` records keep the elevation and the integer flag per link, the selection a producer-side fit must apply as
+  the user's does;
+- trailing `key=value` tokens on `K` and `L` are ignored by this reader, so a per-link sigma can be appended later;
+- the tags `T` (tile header) and `Y` (tile plane) are reserved: a reader of this build parses them as known and
+  skips them, so B's records do not turn a live tail of this build unhealthy. This build ignores an `S` token value
+  other than `liono=1`, so B can declare itself with a new value.
+
+**Standing condition** (not a note; also in the STATUS block): a live stream gets `network.emit_link_iono` only when
+every reader of that stream is of a build that knows the `K` and `L` records. A live tail of an older build flags them
+as unknown records, and its sticky `healthy()` turns false.
+
+**Still open** (section 5, not settled by this build):
+- the producer's own sigma of a slant value;
+- the user's position for the plane in real time (the reader takes the configured truth position);
+- whether the user's slip handling touches its slant states;
+- option B's tile count and option C's producer cost;
+- the wire precision once the equality is shown;
+- a network at 1 s;
+- the live tail: the wire source is fed by the replay path only, and an armed wire source with no records stops the
+  user's initialization.
