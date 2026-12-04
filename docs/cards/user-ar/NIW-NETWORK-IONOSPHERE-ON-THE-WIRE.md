@@ -19,9 +19,10 @@
   at both edges. 2026-12-04: the co-located ceiling of the fixed form on E26 (15 starts, existing keys): the WTZZ00DEU
   pair converges sooner on all five days (t10 -25.0, t5 -36.5 min median, hold share +29.6 points); ARHT00ATA from
   SCTB00ATA is harmed on all five days, its rows beyond the Wettzell sigma table; KOKB00USA from KOKV00USA is mixed.
-  No held integer differs.
+  No held integer differs. WTZR00DEU alone with the table form keeps the WTZZ gain, within 3 mm of the pair; card
+  IOF's opened search was not run (it does not map onto today's user without a build).
 - **dates:** 2026-12-03 (pre-registered and written; the first build and its acceptance, evening); 2026-12-04 (the
-  co-located ceiling, rule and results).
+  co-located ceiling, rule and results; the two arms at WTZZ).
 - **knobs / posture:** none armed. Built 2026-12-03, default off and byte-identical off, ledger UNVALIDATED:
   `network.emit_link_iono` (producer) and `network.closed_loop.iono_source` (user, `file` or `wire`).
 - **standing condition:** a live stream gets `network.emit_link_iono` only when every reader of that stream is of a
