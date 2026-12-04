@@ -27,7 +27,7 @@
   your three-carrier test"; card HWL section 2.1 (`docs/cards/user-ar/HWL-HOLDS-THAT-GO-WRONG-LATER.md` on branch
   `user/iono-row-gm-r2-2026-12-03` at 7453a97, not yet on the integration branch).
 
-**Outcome.** Open: the chosen form (the exact null law, m = 8 by the key, a floor on the MW term at one model unit; no GF floor, since the model's phase sigma is a safe weight, not the receiver's noise) is built and run. Stage 1 of record, on a current simulator network: single-carrier slips 18 of 18, (1,1) 8 of 9, 2 flags on the clean file, 0 wrong held; a pivot flag costs every hold for about 21 minutes at 1 to 3.5 cm (the response's stated cost). On the 85 starts: 0 held integers changed, 7 of 11 jumps caught (felt still: 1 of 7), 56 flags on held satellites, 32 pivot flags, hold share after minute 60 down 1.9 points, at a cost of 0.6 cm in the median at the epochs concerned, while the epochs above 50 cm fall from 39 to 0. Level and m: no choice made.
+**Outcome.** Open: the chosen form (the exact null law, m = 8 by the key, a floor on the MW term at one model unit; no GF floor, since the model's phase sigma is a safe weight, not the receiver's noise) is built and run. Stage 1 of record, on a current simulator network: single-carrier slips 18 of 18, (1,1) 8 of 9, 2 flags on the clean file, 0 wrong held; a pivot flag costs every hold for about 21 minutes at 1 to 3.5 cm (the response's stated cost). On the 85 starts: 0 held integers changed, 7 of 11 jumps caught (felt still: 1 of 7), 56 flags on held satellites, 32 pivot flags, hold share after minute 60 down 1.9 points, at a cost of 0.6 cm in the median at the epochs concerned, while the epochs above 50 cm fall from 39 to 0. Level ruled 1e-3 (12-04); an engine row at m 12 is pre-registered with its rule.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -655,3 +655,51 @@ the 05:37:30 jump is not flagged is the GF term's own scale at that epoch, not t
 - The longer history of m 12 at 1e-3 dilutes the near-misses and catches this jump offline (the level table above).
   The weakness is that one unflagged near-miss enters an eight-value own scale in full; a robust scale (a median or a
   trimmed RMS) would keep it out. No change is proposed here; it would be a new form.
+
+## 2026-12-04 (00:40): the level ruled, the engine row at m 12 pre-registered, a look-here note
+
+**Dating note (appended).** The section above headed "2026-12-04 (early)" was written on 2026-12-03 at 23:54.
+
+**The level** (the managing session, 2026-12-04 00:30): 1e-3 stays. The level 1e-4 gives up two of the seven field
+catches and one (1,1) slip on the truth bed to save holds whose loss costs 0.6 cm in the median. The form of record stays
+m = 8 at 1e-3, unless the row below replaces it.
+
+**Look here (it becomes the ledger row's note when the key is armed).** The own scale takes an unflagged near-miss in
+full, so an arc with repeated small jumps blinds the test on itself: on 146_wuh2 G25 the GF own scale went from 1.35 cm
+to 13.3 cm within ten minutes and a one-cycle L1 jump at 05:37:30 passed at p 4.6e-3. A robust scale (a median or a
+trimmed RMS of the history) is a new form with its own null law, not built now.
+
+**Pre-registered: the engine row at m 12, level 1e-3.** The same engine (`gnss_processor_gfu8.exe`; m is the key's
+value, no build), key `estimation.cycle_slip.gf_jump_m` = 12, priority 06: the 16 truth-bed arms `_rap_gfu12r_*` (the
+three slip classes and the clean file, the four pivot cases, each at key 12 and key 0, on `_rap_usd_s_6`, products
+identical to `_rap_sb1203_m1203r3_s_6`) and the 85 starts `_rap_gfu12_<doy>_<site>` (each `agu3_rpbx` start with only
+the key changed).
+
+m 12 replaces m 8 only if ALL of the following hold; otherwise m 8 stands and the form is closed.
+
+- (a) Truth bed: single-carrier slips 18 of 18; (1,1) at least 8 of 9; flags on the clean file within the bound (8);
+  0 wrong held by the resolver's held set; the pivot arms not worse than at m 8: in each of the four, the largest 3D
+  error in the 30 minutes after 04:15:00 not above 3.5 cm, the error at the end not above 2.3 cm, 0 wrong held.
+- (b) The 85 starts: 0 held integers differing from the control `agu3_rpbx`; wrong-looking holds not above 1.
+- (c) Over the 20,399 epochs after minute 60: epochs above 20 cm not above 157, above 50 cm 0, the all-epoch 99th
+  percentile not above 17.4 cm (the m 8 row's values).
+- (d) 146_wuh2 G25 L1C 05:37:30 flagged by the engine.
+- (e) Within the paired spread of m 8. The numbers come from the paired spread by start of the change from the
+  shipped form to m 8 (`gfu4` against `gfu8`; `gates/gfu/m12/paired_spread.py`, 2,000 bootstrap resamples of the 85
+  starts, output `paired_spread.txt`): the half-width of the 95 % interval of each reading. With `gfu8` as A and `gfu12`
+  as B, B minus A must not exceed:
+
+  | reading (tool) | m 8 value | bound on m 12 minus m 8 | from (half-width, `gfu4` to `gfu8`) |
+  |---|---|---|---|
+  | settled 3D, pooled median of starts (`mgr_e26_check.py pair`) | 2.48 cm | +0.28 cm | 0.280 |
+  | minutes to 5 cm, pooled median (`mgr_e26_check.py pair`) | 57.2 min | +4.5 min | 4.500 |
+  | all-epoch median after minute 60 (`hold_cost.py gfu8 gfu12`) | 2.7 cm | +0.08 cm | 0.075 |
+  | all-epoch 90 % after minute 60 (`hold_cost.py`) | 8.2 cm | +0.38 cm | 0.375 |
+  | class "hold in gfu8 only": median of m 12 minus median of m 8 (`hold_cost.py`) | | +0.94 cm | 0.940 |
+
+  The class "hold in gfu12 only" sets no bound (it can only favour m 12). The spread of the same readings against the
+  reference (`agu3_rpbx` to `gfu8`) is wider (0.282 cm, 4.9 min, 0.12 cm, 0.72 cm, 1.02 cm); the narrower spread is the
+  one used.
+
+Offline expectation (the level table above; not part of the rule): m 12 at 1e-3 flags 1,196 against 892 on the 85
+starts, 131 against 104 on held satellites, catches 8 of the 11 against 7, the added one being 146_wuh2 G25 05:37:30.
