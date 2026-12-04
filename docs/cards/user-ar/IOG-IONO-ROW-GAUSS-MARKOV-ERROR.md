@@ -27,8 +27,12 @@
     differs;
   - arm a: 34.0 min to 10 cm (22.0 without the key) and settled 1.87 cm;
   - arm b: 61.0 min, not calibrated against the pivot, with a screen that still refuses too much.
-  The bar is not met; nothing further is built until the shared engine with the screen's remedy.
-- **dates:** 2026-12-02 (pre-registration; step 1); 2026-12-03 (steps 2 and 4; the repairs, section 6).
+  Section 7, the shared engine (5b89e4b7554a599c, the screen's remedy):
+  - the anchor holds on 325 to 353 of 360 epochs, and no integer differs at the same epoch or across epochs;
+  - arm b reaches 10 cm in a median of 58.0 min and is not calibrated against the pivot;
+  - the bar is not met, and nothing further is built.
+- **dates:** 2026-12-02 (pre-registration; step 1); 2026-12-03 (steps 2 and 4; the repairs, section 6; the shared engine,
+  section 7).
 - **knobs / posture:** `network.closed_loop.iono_file_error_state` (default false, ledger row UNVALIDATED).
 - **code:** branch `user/iono-row-gm-2026-12-03` (from `int/2026-12-01` at 85488fe; step 1 first built on
   `user/iono-sigma-2026-12-02`): `realtime/NetworkIonoRowError` (`IonoCorrelationTime`,
@@ -409,3 +413,60 @@ common level stays at 1.3 to 2.8 cm on those days (section 6.2). The piece that 
 pivot anchor. Where its screen let it work (arm b, days 143 and 146, common level 3.2 and 1.4 cm), the time to 10 cm
 was 14.5 min on day 143. On the other days the screen's refusals left it off. The noise form is therefore read
 together with the anchor on the shared engine, whose screen carries the remedy.
+
+## 7. Arms a and b on the shared engine (2026-12-03, evening)
+
+The managing session's order of 15:44 called for arms a and b again on the shared engine. That engine is
+`gnss_processor_gl5u1203e.exe` (sha256[:16] 5b89e4b7554a599c), a default build of `user/gps-l5-2026-12-02` at ea10891:
+eabb1a2 merged (9b21b1b) plus gps-user's screen for the pivot anchor (generalized least squares, covariance by state
+class, pooled scale floored at 1). The arms are `_rap_iogs_<doy>_wtzz` (a) and `_rap_iogt_<doy>_wtzz` (b), made as in
+section 6.2, days 143 to 147, all exit 0. Readers: `ios_iog_cross_epoch.py` (`cross_iogs.txt`, `cross_iogt.txt`),
+`ios_iog2_check.py` (`iog2_check_iogt_em.txt`) and `ios_iog2_grade.py` (`iog2_grade_iogs.txt`).
+
+- **Held integers:** none differs.
+  - At the same epoch against the control (`g2_integrity.py`): differ 0 on every day and arm.
+  - Across epochs (each link at the first epoch the arm holds it, against the reference's first hold of it), against
+    the control and the arm without the key: differ 0 on 19 to 41 links a day. No held link changes its integer while
+    held. The third engine's arm a passes the same check.
+- **Arm a is byte-identical to the third engine's arm a** on every day (closed loop, iono file and closed-loop
+  satellite traces): the screen acts only with the anchor. Section 6's reading of arm a stands.
+- **Arm b: the engine equals the offline reader** (priming 120 epochs a day, the correlation time at 360 epochs within
+  5e-4 s, every step), with the rows' satellites taken from the engine's steps.
+- **The anchor now works:**
+  - anchored on 325 to 353 of 360 epochs;
+  - the pivot refused on 0, 23, 0, 0 and 23 epochs, with no fallback for too few values;
+  - other satellites refused on 0 to 24 satellite-epochs;
+  - the pooled scale's median is 0.02 to 0.41, so the floor at 1 binds in 1,282 to 1,597 of about 1,600 tests a day.
+
+| Arm b | Days 143 to 147 | Median |
+|---|---|---|
+| First hold, min | 100.5, 98.5, 102.5, 92.5, 6.0 | 98.5 |
+| Time to 10 cm, min | 11.0, 24.0, 78.0, 62.0, 58.0 | 58.0 |
+| Settled, cm | | 2.15 |
+| Common level against the pivot, cm | 6.3, 10.4, 8.0, 1.3, 10.3 | |
+
+Against the arm without the key at the same points:
+
+| | Arm b: RMS z, median abs. u | Without the key |
+|---|---|---|
+| Against the pivot, 10 / 20 / 30 min | 4.57 / 4.96 / 5.70; 2.9 / 3.1 / 5.4 cm | 4.25 / 4.18 / 4.73; 5.6 / 2.9 / 3.5 cm |
+| Against the pivot, before / after the first hold | 3.23, 4.34 cm / 6.08, 2.77 cm | 4.07, 9.20 cm / 4.68, 1.33 cm |
+| Centred, 10 / 20 / 30 min | 1.62 / 1.99 / 2.25 | 2.23 / 1.01 / 1.11 |
+| Centred, before / after the first hold | 2.80, 4.29 cm / 0.92, 0.24 cm | 2.05, 1.10 cm / 0.90, 0.23 cm |
+
+### 7.1 Reading
+
+- **The rule is not met, and nothing further is built.** Arm b reaches 10 cm in a median of 58.0 min against the bar
+  of 22, and is not calibrated against the pivot (RMS z 4.6 to 5.7). Days 143 and 144 come in at 11.0 and 24.0 min;
+  days 145 to 147 at 58 to 78.
+- **Anchoring the rows did not remove the common level against the pivot** (6.3 to 10.4 cm on four days; 1.3 on day
+  146), although the anchor now holds on nearly every epoch. The anchored rows carry e_s - e_p. The pivot's correction
+  error is one per-satellite state, so the level against the pivot is known no better than the pivot's own correction,
+  about 4 to 5 cm a row. With honest error states, an anchored row gives the common level the pivot's error and no
+  more.
+- **The user's stated sd against the pivot is too small in every arm,** with or without the key (0.7 to 1.4 cm stated
+  against 3 to 9 cm errors). The over-confidence against the frozen pivot lies in the user's filter itself, outside
+  this card's rows.
+- **The noise form's verdict, on arm a (section 6.3):** it holds the integers, settles at 1.87 cm and is calibrated
+  after the first hold. It costs time to 10 cm (34.0 against 22.0 min), because honest rows give the levels against the
+  pivot less than the over-confident rows appear to.
