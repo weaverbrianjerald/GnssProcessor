@@ -10,7 +10,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_pbd{0,1}_{s_6,n146_6,n147_2}`; tools and readings `D:/GnssProcessorSupport/gates/gl5/` (`pbd_*`, `guam_read_pbd*`, `hour6*`).
 - **source:** [GL5C](GL5C_gps_l5_cascade_2026-12-02.md) (sections 1 to "night 2": the cascade, the one band-5 family, the Block IIF drift as the cost of hours 3 to 6); the managing session's order of 2026-12-03 12:45.
 
-**Outcome.** The estimate selects the drifting satellites from each satellite's own data: on two field days only Block IIF satellites enter (10 of 11 on day 146, all 11 on day 147), with no block table. On the simulator no satellite enters and the arm is byte-identical to the family arm. On field day 146 the pair in hours 3 to 5 is within 1 point of two bands (+0.80, +0.55, -0.33) and the IIF monitor releases fall from 68 to 6, but hour 6 stays 1.74 points under, all of it at GUAM00GUM and SVTL00RUS, as with the diagnostic class. The E26 row of the complete L5 posture (`e26l5`, engine `gl5h`, against `agu3_rpbx`): the pair over hours 3 to 6 is at or above two bands on the simulator and four of five days, hour 6 under on every field day, 0 wrong and 0 differing integers; users level in the paired medians, hold share after 60 minutes 95 to 90 % pooled. A proposal for the uncertified band-5 re-hosts stands for decision. The WUH2 case (a two-band user on the three-band products, day 146) is a wrong user fix, not an unmarked step. The three-band network leaves the L1/L2 products a two-band user reads within millimetres of the two-band network's, against CODE and the truth (the 1 to 2 cm first reported was a sign error of the measurement, corrected). Not armed.
+**Outcome.** The estimate selects the drifting satellites from each satellite's own data: on two field days only Block IIF satellites enter (10 of 11 on day 146, all 11 on day 147), with no block table. On the simulator no satellite enters and the arm is byte-identical to the family arm. On field day 146 the pair in hours 3 to 5 is within 1 point of two bands (+0.80, +0.55, -0.33) and the IIF monitor releases fall from 68 to 6, but hour 6 stays 1.74 points under, all of it at GUAM00GUM and SVTL00RUS, as with the diagnostic class. The E26 row of the complete L5 posture (`e26l5`, engine `gl5h`, against `agu3_rpbx`): the pair over hours 3 to 6 is at or above two bands on the simulator and four of five days, hour 6 under on every field day, 0 wrong and 0 differing integers; users level in the paired medians, hold share after 60 minutes 95 to 90 % pooled. A proposal for the uncertified band-5 re-hosts stands for decision. The WUH2 case (a two-band user on the three-band products, day 146) is a wrong user fix, not an unmarked step. The three-band network leaves the L1/L2 products a two-band user reads within millimetres of the two-band network's, against CODE and the truth (the 1 to 2 cm first reported was a sign error of the measurement, corrected). The cut certification (`network.ring_fix.cascade_cut_certify`) holds 214 of day 146's 234 cut releases again at once with no integer changed (L5 hour 6: 79.8 to 87.1 %); the three-band user's hold share is its own third band's. Not armed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -480,3 +480,87 @@ nearest integer, so integer frame steps are not read. Hours 2 to 6.
 **State.** The third band leaves the L1/L2 products a two-band user reads at the millimetre level (0.006 cycle worse in
 the median on day 146, nothing on day 143 or the simulator). This does not stand between "level with two bands" and
 "sound". The certification arms continue.
+
+## 2026-12-03 (evening, 4): the cut certification, the day-146 users on its products, and the network's L2/L5 slip test
+
+**Verdict.** The cut certification (`network.ring_fix.cascade_cut_certify`, default off) holds the released L5 links
+again at their integers in 16 of the 19 tested cuts of day 146. The day's cut releases left released in hours 2 to 6 fall
+from 47, 25, 34, 25, 116 to 3, 1, 3, 0, 13, and the L5 held share rises by 1.9 to 7.3 points by hour. No held integer
+differs from the row's network, and the simulator's truth audit stays at 0 wrong. The three-band user's hold share does
+not come back with it: its loss is the user's third band, not the network. The network's L2/L5 slip test has the
+user's form: it flags deviations of a tenth of a lane cycle as slips with an estimate of zero cycles and refloats.
+
+**Build** (branch `net/cut-certify-2026-12-03`, `c697480`, on `7220e8f`; the mechanism is in that commit's message):
+default build without unity, named Debug tests 18 of 18, engine `gnss_processor_gl5i.exe` (sha256[:16]
+bada7a09e1845493). Arms on that engine, each the row's network plus the one key: `_rap_cc1_s_6`, `_rap_cc1_n146_6`,
+`_rap_cc1_n147_2`; the key off at 2 h, `_rap_cc0_s_2` and `_rap_cc0_n146_2`. Tools and readings in
+`D:/GnssProcessorSupport/gates/gl5/e26/` (`cc_read.txt`, `cc_cuts.txt`, `cc_users146.txt`, `mw25_cost.txt`,
+`mw25_dec.txt`).
+
+### 1. The certification
+
+- *Off:* the 2 h products are byte prefixes of the row's 6 h products, on the simulator and day 146.
+- *Simulator, 6 h:* truth audit 0 wrong (pair 221,925 held link-epochs right; L5 212,550 right, against 210,801 in the
+  row); 9 cuts tested, 8 certified, 171 links held again, none wrong against truth; one cut with fewer than two links read.
+- *Day 146, 6 h, against the row's network:*
+
+| Hour | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| L5 held share, row / certified (%) | 64.93 / 66.86 | 81.47 / 84.48 | 89.01 / 92.26 | 91.13 / 93.58 | 87.42 / 90.63 | 79.81 / 87.11 |
+| Pair held share, row / certified (%) | 13.45 / 13.45 | 83.09 / 83.09 | 87.48 / 87.51 | 89.53 / 89.82 | 87.51 / 87.93 | 85.25 / 85.32 |
+| Cut releases, row | 6 | 47 | 25 | 34 | 25 | 116 |
+| Cut releases left released, certified | 0 | 3 | 1 | 3 | 0 | 13 |
+
+  - 19 cuts tested, 16 certified, 214 links held again at once; the 3 not certified had fewer than two links read; none
+    failed the odds or the agreement. The largest certified step: |k| = 0.046 cycle.
+  - Held integers against the row's network, free of frames: 0 open components in every hour, pair and L5.
+  - Against two bands the pair's hour 6 stays -1.67 (85.32 against 86.99), with the open components at GUAM00GUM as
+    before: the edge-station matter, not a band-5 one.
+- *Day 147, 2 h:* L5 +0.98 and +1.69 points, pair +0.03 and +0.20; 5 cuts tested, 2 certified (45 links), 3 with fewer
+  than two links; cut releases left released 2 and 4 against 8 and 43; 0 open components.
+
+### 2. The 17 users of day 146 on the certified products
+
+Three-band starts `_rap_agu3_cc1_146_<site>` and, as the gps-user session proposed, two-band starts
+`_rap_agu3_cc1d_146_<site>` (the reference start with only the replay changed) beside `_rap_agu3_e26l5d_146_<site>`
+(two-band on the row's network); engine `gl5h`, every start exit 0.
+
+| Day 146, 17 receivers | Settled (cm) | To 10 cm (min, reached) | Hold share after 60 min, median (mean) |
+|---|---|---|---|
+| Reference: two-band user, two-band network | 3.43 | 41.0 (17) | 93.8 (80.9) % |
+| Two-band user, row network | 2.61 | 39.8 (16) | 97.5 (82.5) % |
+| Two-band user, certified network | 2.67 | 39.8 (16) | 94.2 (82.1) % |
+| Row: three-band user, row network | 2.97 | 42.5 (16) | 80.0 (70.9) % |
+| Three-band user, certified network | 2.78 | 43.5 (16) | 81.7 (74.0) % |
+
+- The network's share (two-band user, row network against two-band network): hold share paired mean +1.6 points.
+- The user's third band (three-band against two-band user, the same row network): paired mean -11.6 points, 7
+  receivers down, 2 up.
+- The certification for the three-band user: paired mean +3.1 points (4 up, 2 down, median 0). Fewer L5 releases at the
+  network do not give the user its hold share back; the loss sits in the user's third band (card GL5U3).
+- WUH2: the two-band user on the certified products accepts the same wrong set at 03:49:30 (ratio 8.22) and holds it to
+  the end, as expected: nothing in that case is the network's.
+
+### 3. The network's L2/L5 slip test (the gps-user session's lead)
+
+- *The form.* The network's stations run the user's detector (`slip/MwSlipDetector`): a lane flags when its deviation
+  exceeds an adaptive threshold in metres (k times the larger of the MAD sigma and a 1 cm floor), whatever the lane's
+  wavelength. On the 5.861 m L2W/L5Q lane a code-dominated deviation of a few decimetres flags.
+- *How often with an estimate of zero* (a 2 h day-146 arm with the detector's decision lines on, `_rap_mwt_n146_2`, its
+  products a byte prefix of the row's): 38,567 lane decisions. On L2W/L5Q 7 flags, 6 of them at 0.04 to 0.11 lane cycle
+  (0.26 to 0.62 m: LEIJ00DEU G24, WROC00POL G06, REYK00ISL G25, WARK00NZL G08 and others), on arcs of 58 to 228 epochs,
+  none with a loss-of-lock flag; the lane's threshold is 0.18 lane cycle in the median (1.06 m). On L1C/L2W 4 flags, 2
+  at 0.10 cycle; on L1C/L5Q 2 flags, both at 0.11 cycle (both pairs at WROC00POL).
+- *Frequency and cost over the five field days* (6 h, the row's networks): refloats on L2W/L5Q 15, 14, 11, 19, 8; the
+  same (station, satellite) loses a held pair link in 2, 1, 1, 1, 0 of them and a held cascade link in 2, 1, 1, 1, 0. The
+  L1C/L2W lane refloats 14 to 22 times a day at a similar cost; the two-band network 22 times on day 146.
+- *Proposal* (not built): a lane's flag is a slip of that lane only when the deviation is a whole-cycle step: the
+  statistic dev / lambda against the nearest non-zero integer at the pair's odds level (ln 1e6), with the lane's own MAD
+  sigma; a flag whose estimate is zero is an event (code outlier or multipath on that arc, counted with its identity)
+  and refloats nothing. Own key, default off; on the simulator the band-5 lanes only emit diagnostics, so the field is
+  the bed: the refloats removed, the pair and cascade releases they caused, and the truth audit unchanged on the
+  simulator.
+
+**State.** `net/cut-certify-2026-12-03` is finished (default off; ledger UNVALIDATED). The L1/L2 products a two-band
+user reads are within millimetres of the two-band network's (section "evening, 3"). What remains for the network's side
+of L5: the slip test's proposal and the edge-station matter at hour 6.
