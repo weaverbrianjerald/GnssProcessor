@@ -778,6 +778,11 @@ struct GfuStep {
     double unit[kGfJumpUserTerms]{1.0, 1.0};          ///< The slant factor M for the GF term; the model's MW sigma for MW.
     double val[kGfJumpUserTerms]{kGfuNaN, kGfuNaN};   ///< The terms over their unit (the pools' and histories' values).
     double s_own[kGfJumpUserTerms]{kGfuNaN, kGfuNaN}; ///< The own scale (m); NaN before m values.
+    /// The floor on each own scale (m): none for GF (NaN), the model's sigma of one MW value for MW (the own scale
+    /// in the model unit at least 1).  The user's phase sigma is a weight chosen to be safe, not the receiver's
+    /// noise, so a GF floor taken from it would sit above the real noise of r and blind the test.
+    double floor[kGfJumpUserTerms]{kGfuNaN, kGfuNaN};
+    bool   floored[kGfJumpUserTerms]{false, false};  ///< The own scale was raised to its floor.
     bool   cold{false};                               ///< A present term has no own scale yet.
 };
 
@@ -839,6 +844,7 @@ void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJu
         st.unit[1] = gfuMwUnit(obs, l1, l2, c1, c2);
         st.val[0]  = st.v.r_m / st.unit[0];
         st.val[1]  = st.v.mw_step_m / st.unit[1];      // NaN (no MW term) without the model's variances
+        st.floor[1] = st.unit[1];
         const std::deque<double>* own[kGfJumpUserTerms] = {&st.arc->hyb_gf, &st.arc->hyb_mw};
         for (int t = 0; t < kGfJumpUserTerms; ++t) {
             st.v.hyb_val[t] = st.val[t];               // what the arc keeps if the step stays unflagged
@@ -847,6 +853,10 @@ void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJu
                 double ss = 0.0;
                 for (double x : *own[t]) ss += x * x;
                 st.s_own[t] = st.unit[t] * std::sqrt(ss / static_cast<double>(own[t]->size()));
+                if (st.floor[t] > st.s_own[t]) {
+                    st.s_own[t]   = st.floor[t];
+                    st.floored[t] = true;
+                }
             }
             if (!(st.s_own[t] > 0.0)) st.cold = true;
         }
@@ -875,7 +885,7 @@ void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJu
                 y[t]  = st.unit[t] * st.val[t];
                 s[t]  = st.s_own[t];
                 nu[t] = static_cast<double>(m);
-                o.form[t] = 'w';
+                o.form[t] = st.floored[t] ? 'F' : 'w';
             } else {
                 const CrossSectionSmallTest r = crossSectionSmallTest(gfu_pool_[t], st.sat, kGfArcJumpHybridAlpha);
                 if (!r.formed || !(r.scale > 0.0)) continue;
@@ -887,7 +897,7 @@ void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJu
             }
         }
         for (int t = 0; t < kGfJumpUserTerms; ++t) { o.y[t] = y[t]; o.s[t] = s[t]; o.nu[t] = nu[t]; }
-        o.p      = gfArcJumpHybridPValue(y, s, nu, &o.t);
+        o.p      = gfArcJumpExactPValue(y, s, nu, &o.t);
         o.tested = std::isfinite(o.p);
         o.flag   = o.tested && o.p < kGfArcJumpHybridAlpha && o.t > 0.0;
         o.reject_no_pair = o.tested && o.p < kGfArcJumpHybridAlpha && !(o.t > 0.0);
@@ -925,7 +935,11 @@ void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJu
         } else {
             ++C.tests;
             for (int t = 0; t < kGfJumpUserTerms; ++t)
-                ++(o.form[t] == 'w' ? C.terms_warm[t] : o.form[t] == 'c' ? C.terms_cold[t] : C.terms_none[t]);
+            {
+                ++(o.form[t] == 'w' || o.form[t] == 'F' ? C.terms_warm[t] : o.form[t] == 'c' ? C.terms_cold[t]
+                                                                                             : C.terms_none[t]);
+                if (o.form[t] == 'F') ++C.terms_floored[t];
+            }
             const int band = std::clamp(static_cast<int>(std::floor(o.el / 10.0)) * 10, 0, 80);
             auto& by = C.by_elevation[band];
             ++by[0];
@@ -1018,13 +1032,14 @@ void RealTimeEngine::logGfJumpSummary(const char* tag) const {
     const double mean_rehold = C.reheld > 0 ? static_cast<double>(C.reheld_epochs) / static_cast<double>(C.reheld) : 0.0;
     log_manager_.getLogger("rt_engine")->info(
         "[RT] Geometry-free jump test ({}, m {}, card GFU): {} L1/L2 satellite-epoch(s), {} restart(s), {} for loss "
-        "of lock; {} test(s), {} untested; terms GF own {} / cross-section {} / none {}, MW own {} / cross-section {} "
-        "/ none {}; {} flag(s) ({:.2f} per 1,000), {} rejected for no pair; flags on held {}, reference {}, pivot {}, "
+        "of lock; {} test(s), {} untested; terms GF own {} / cross-section {} / none {}, MW own {} "
+        "(at the floor {}) / cross-section {} / none {}; exact law; {} flag(s) ({:.2f} per 1,000), {} rejected for no pair; flags on held {}, reference {}, pivot {}, "
         "with an MW or LLI mandate {}; ambiguities reset {}, none live {}; others leaving the held set after a flag "
         "of a float satellite {}, of a held one {}; held again {} (mean {:.1f} epochs), not yet {}; flags/tests by "
         "elevation {}; smallest p {:.2e} at {}",
         tag, config_.getCycleSlipConfig().gf_jump_m, C.sats_seen, C.restarts, C.lli_restarts, C.tests, C.untested,
-        C.terms_warm[0], C.terms_cold[0], C.terms_none[0], C.terms_warm[1], C.terms_cold[1], C.terms_none[1],
+        C.terms_warm[0], C.terms_cold[0], C.terms_none[0], C.terms_warm[1], C.terms_floored[1], C.terms_cold[1],
+        C.terms_none[1],
         C.flags, per_k, C.rejects_no_pair, C.flags_held, C.flags_reference, C.flags_pivot, C.flags_mw,
         C.bands_reset, C.responses_no_arc, C.others_left_float, C.others_left_held, C.reheld, mean_rehold,
         gfu_released_.size(), elev.empty() ? std::string("none") : elev, C.min_p,

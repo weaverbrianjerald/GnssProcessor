@@ -213,6 +213,80 @@ double gfArcJumpHybridPValue(const double y[3], const double s[3], const double 
     return std::min(p, 1.0);
 }
 
+namespace {
+
+/// Student's t density (the normal density above kStudentTNormalNu).
+double gfExactDensity(double x, double nu) {
+    if (nu >= StudentT::kStudentTNormalNu) return std::exp(-0.5 * x * x) / std::sqrt(2.0 * 3.14159265358979323846);
+    const double lc = std::lgamma(0.5 * (nu + 1.0)) - std::lgamma(0.5 * nu) - 0.5 * std::log(nu * 3.14159265358979323846);
+    return std::exp(lc - 0.5 * (nu + 1.0) * std::log1p(x * x / nu));
+}
+
+/// P(Z > x) and P(Z < x) for Z ~ t(nu); infinite x handled.
+double gfExactUpper(double x, double nu) {
+    if (x == std::numeric_limits<double>::infinity()) return 0.0;
+    if (x == -std::numeric_limits<double>::infinity()) return 1.0;
+    return gfHybOneSided(x, nu);
+}
+double gfExactLower(double x, double nu) { return gfExactUpper(-x, nu); }
+
+}  // namespace
+
+double gfArcJumpExactPValue(const double y[3], const double s[3], const double nu[3], double* t_out) {
+    const double union_p = gfArcJumpHybridPValue(y, s, nu, t_out);
+    if (!(std::isfinite(union_p) && union_p < kGfArcJumpExactGate)) return union_p;
+    bool use[3];
+    for (int k = 0; k < 3; ++k)
+        use[k] = std::isfinite(s[k]) && s[k] > 0.0 && std::isfinite(y[k]) && std::isfinite(nu[k]);
+    if (use[2]) return union_p;   // the ionosphere-free term: the union bound (the exact law covers two terms)
+    const double T = gfArcJumpJointStat(y, s);
+    // The pairs nearest no slip in the standardized space: a_q = Delta_q / s, c_q = |a_q|^2.
+    const auto& grid = gfArcJumpJointGrid();
+    std::vector<std::array<double, 3>> pairs(grid.size());   // a0, a1, c
+    for (std::size_t g = 0; g < grid.size(); ++g) {
+        const double a0 = use[0] ? grid[g][0] / s[0] : 0.0;
+        const double a1 = use[1] ? grid[g][1] / s[1] : 0.0;
+        pairs[g] = {a0, a1, a0 * a0 + a1 * a1};
+    }
+    const std::size_t K = std::min(kGfArcJumpExactPairs, pairs.size());
+    std::nth_element(pairs.begin(), pairs.begin() + static_cast<std::ptrdiff_t>(K) - 1, pairs.end(),
+                     [](const auto& a, const auto& b) { return a[2] < b[2]; });
+    pairs.resize(K);
+    const double inf = std::numeric_limits<double>::infinity();
+    // The acceptance region {z : 2 a_q . z < T + c_q for every q} is convex; p is the null mass outside it.
+    if (use[0] != use[1]) {   // one term: an interval
+        const int k = use[0] ? 0 : 1;
+        double lo = -inf, hi = inf;
+        for (const auto& q : pairs) {
+            const double a = q[static_cast<std::size_t>(k)], b = T + q[2];
+            if (a > 0.0) hi = std::min(hi, b / (2.0 * a));
+            else if (a < 0.0) lo = std::max(lo, b / (2.0 * a));
+            else if (!(b > 0.0)) return 1.0;
+        }
+        if (!(hi > lo)) return 1.0;
+        return std::min(1.0, gfExactUpper(hi, nu[k]) + gfExactLower(lo, nu[k]));
+    }
+    // Two terms: z0 = tan(theta) on a midpoint rule over (-pi/2, pi/2); for each z0 the region is an interval of z1.
+    const double pi = 3.14159265358979323846;
+    double p = 0.0;
+    for (int i = 0; i < kGfArcJumpExactNodes; ++i) {
+        const double th = -0.5 * pi + (i + 0.5) * pi / kGfArcJumpExactNodes;
+        const double z0 = std::tan(th), sec = 1.0 / std::cos(th);
+        double lo = -inf, hi = inf;
+        bool open = true;
+        for (const auto& q : pairs) {
+            const double b = T + q[2] - 2.0 * q[0] * z0;
+            if (q[1] > 0.0) hi = std::min(hi, b / (2.0 * q[1]));
+            else if (q[1] < 0.0) lo = std::max(lo, b / (2.0 * q[1]));
+            else if (!(b > 0.0)) { open = false; break; }
+        }
+        const double outside = open && hi > lo ? gfExactUpper(hi, nu[1]) + gfExactLower(lo, nu[1]) : 1.0;
+        p += gfExactDensity(z0, nu[0]) * sec * sec * outside;
+    }
+    p *= pi / kGfArcJumpExactNodes;
+    return std::clamp(p, 0.0, 1.0);
+}
+
 std::size_t gfArcJumpLooCentreScale(const std::vector<double>& x, std::size_t k, double& med, double& s) {
     med = s = std::numeric_limits<double>::quiet_NaN();
     std::vector<double> o;

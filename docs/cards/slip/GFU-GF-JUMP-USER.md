@@ -12,7 +12,8 @@
   one receiver, two carriers, in the user's slip seam beside the three-carrier test, with a reset of both carriers as
   the response. One key, default off. Built the same night; stage 1 stopped on the cold form's missing MW unit;
   corrected (the MW term in the user's own model unit, commit 3c26ecf), stage 1 passed again and the 85 starts run
-  against `agu3_rpbx`: 0 held integers changed, field catches 3 of 11. The choice of form (reading (b)) is open.
+  against `agu3_rpbx`: 0 held integers changed, field catches 3 of 11. Form chosen the same night (the exact law, m =
+  8, the MW floor; a GF floor read offline and withdrawn); its build and stage 1 follow.
 - **dates:** 2026-12-03 (pre-registration; build, stage 1, correction (a), reading (b) and stage 2 the same night).
 - **knobs / posture:** none armed. New key `estimation.cycle_slip.gf_jump_m` (int, default 0: off and byte-identical;
   ledger UNVALIDATED).
@@ -24,7 +25,7 @@
   your three-carrier test"; card HWL section 2.1 (`docs/cards/user-ar/HWL-HOLDS-THAT-GO-WRONG-LATER.md` on branch
   `user/iono-row-gm-r2-2026-12-03` at 7453a97, not yet on the integration branch).
 
-**Outcome.** Open: built (GPS L1/L2 only; the joint grid holds GPS wavelengths), corrected so the MW term is compared in the user's own model unit, and run on all 85 starts. On the simulator single-carrier slips are caught 18 of 18 with 0 flags on the clean file; (1,1) slips 5 of 9. On the field set no held integer changes (241,923 link-epochs), the two HWL wrong-hold episodes go, hold share after minute 60 falls 1.2 points; 3 of the 11 field jumps are caught (power about one half at 15 degrees). Flags run at four times the level at 10 to 20 degrees. The choice of form waits on the managing session.
+**Outcome.** Open: built (GPS L1/L2 only; the joint grid holds GPS wavelengths), corrected so the MW term is compared in the user's own model unit, and run on all 85 starts. On the simulator single-carrier slips are caught 18 of 18 with 0 flags on the clean file; (1,1) slips 5 of 9. On the field set no held integer changes (241,923 link-epochs), the two HWL wrong-hold episodes go, hold share after minute 60 falls 1.2 points; 3 of the 11 field jumps are caught (power about one half at 15 degrees). Flags run at four times the level at 10 to 20 degrees. The managing session chose the exact law, m = 8 and the MW floor (offline: 18 of 18, (1,1) 8 of 9, field 7 of 11, 897 flags); a GF floor from the model's phase sigma blinds the test and was withdrawn.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -347,3 +348,71 @@ wrong-hold episodes removed, one equal episode left) and costs a little availabi
 field jumps, all of which sit where its power is about one half. The choice of form from reading (b) (m, the exact law,
 or the pooled scale) is the managing session's; any of F3a, F3b or F4 raises that power to near one and would also
 raise the low-elevation flag rate, which this stage measures at four times the level already. No key armed.
+
+## 2026-12-03 (late night): the form chosen (m = 8, the exact law, the MW floor) and its offline reading
+
+**The choice** (the managing session, 21:06, after re-computing stage 2; the GF floor withdrawn at 22:05 after the
+offline reading below): from table (b), the exact null law in place of the union bound, m = 8 (the key's value), and
+a floor on the MW term's own scale. The engine change lands in the same commit as this section.
+
+- **The exact law.** `gfArcJumpExactPValue` (`network/slip/GfArcJump.hpp`): where the union bound gives p below 0.05,
+  the probability under no slip that the joint statistic reaches its value, integrated over the complement of the
+  acceptance region of the 80 nearest integer pairs (one term: a closed interval of the Student t; two terms: the
+  plane mapped by z0 = tan(theta), 4,096 nodes). Deterministic. With the IF term present (the network's three-term
+  form) the union bound stands. Against a Monte Carlo of 40,000 to 60,000 draws of the statistic itself, the
+  quadrature agrees within the sampling error at T from 25 to 69 (p from 2.3e-3 to 6.6e-5; the union bound 1.2 to 2.4
+  times larger).
+- **m = 8.** The shortest own history whose detectable GF step at 10 to 20 degrees lies below one L1 cycle in GF
+  (19.0 cm): at power 0.8 and level 1e-3 (alpha of the test), at WUH2's measured noise of the GF term at that class
+  (robust sigma about 2.2 cm), the exact law with m = 4 (F2) detects 27.2 cm and with m = 8 (F3a) 15.5 cm (table (b)).
+  m = 12 (13.0 cm) is the next step and buys 2.5 cm more for a history half again as long.
+- **The MW floor** (no number introduced; from the user's stochastic model, PppModel's variances as the user's
+  observations carry them): the MW term's own scale in the model unit is at least 1 (in metres, at least the model's
+  sigma of one MW value). A floored term shows form 'F' in the trace and counts in the run-end line.
+- **No GF floor (proposed, read offline, withdrawn).** A floor on the GF term's own scale at the sigma of r under the
+  user's phase model (six GF variances against the previous step, four after a flag) was ordered and withdrawn before
+  the build. The user's phase sigma is a weight chosen to be safe, not the receiver's noise level: a floor taken from
+  it sits above the real noise of r in every elevation class and blinds the test. Offline (table below) it binds in
+  every own-scale test on the simulator, the single-carrier catches fall to 14 of 18 and the (1,1) class to 0 of 9;
+  on the field it lies above even WUH2's measured noise of r (2.7 / 1.6 / 1.1 / 0.8 cm by class against 2.2 / 0.84
+  / 0.50 / 0.34 cm) and catches 6 of the 11 jumps against 7 without it. Not to be proposed again in this form: a floor
+  on the GF term needs a measured noise level of the receiver, not the model's weight.
+- **(1,1) slips, a limit.** Under this form the simulator's (1,1) class is caught 8 of 9 (offline port, MW floor only; the
+  shipped form 5 of 9). A (1,1) slip is 5.39 cm in GF and 0 in MW; at WUH2's 10 to 20 degree noise no form of table (b)
+  detects it (12.9 cm at best). A finding for the author, not a build: the pre-update innovation screen of the user
+  (`processing.innovation_screen`) is not armed in `agu3_rpbx` (absent from its `arm.json`, loader default off), so
+  the GF test is the only per-satellite screen ahead of the update; the post-fit test with the innovation
+  identification (`estimation.innovation_identification`, armed) acts after the update, and whether it sees a (1,1)
+  slip is not measured here.
+
+**The offline reading before the build** (`gates/gfu/form8_offline.py`, output `form8_offline.txt`, flags in
+`form8_flags_gf_mw.json` and `form8_flags_mw.json`; the Python port of the engine, which reproduces the engine as built,
+section (b), with the exact law, m = 8 and the floors).
+
+Simulator (phase 0.003 m, code 0.3 m; four files of 2,937 tests; bound on flags not at an injection 8):
+
+| floors | null flags | (1,0) | (0,1) | (1,1) | tests with the GF term at its floor |
+|---|---|---|---|---|---|
+| GF and MW | 2 | 6 of 9 | 8 of 9 | 0 of 9 | 2,832 of 2,937 own-scale tests (every one) |
+| MW only | 2 | 9 of 9 | 9 of 9 | 8 of 9 | none (GF floor not applied) |
+
+On the simulator the GF floor binds in every own-scale test: the user's model states 3 mm of phase noise over
+sin(el) on each carrier (floor of r about 4.0 / 2.4 / 1.6 / 1.2 cm at 15 / 25 / 40 / 60 degrees), while the measured
+noise of r on the simulator is 0.69 / 0.43 / 0.27 / 0.21 cm by class (table (b)), a factor five or more below. The
+floor then sets the scale, and the Student law still counts eight degrees of freedom. The single-carrier catches fall to 14 of 18 (stage 1's bar is 18 of 18) and the (1,1) class to 0.
+
+The 85 starts (field phase 0.002 m, code 0.3 m; 281,959 to 281,996 tests):
+
+| floors | flags (per 1,000) | on held satellites | 10-20 deg: slip-like + tail (tail per 1,000) | tail at 10-20 deg off WUH2 (rule: 3 per 1,000) | catches of the 11 |
+|---|---|---|---|---|---|
+| GF and MW | 730 (2.59) | 46 | 410 + 62 (0.99) | 61 / 60,852 = 1.00: pass | 6 |
+| MW only | 897 (3.18) | 110 | 456 + 72 (1.15) | 71 / 60,845 = 1.17: pass | 7 |
+| shipped (F1, m = 4) | 367 (1.31) | 21 | | | 3 |
+
+(A flag is slip-like when the pair it names explains the GF step within three of its sigma and the step exceeds three
+sigma; tail otherwise.) The decision rule of the order passes under both; the build is the MW floor only. On the
+field the GF floor (2.7 / 1.6 / 1.1 / 0.8 cm by class at 0.002 m phase) lies above WUH2's measured noise of r
+(2.2 / 0.84 / 0.50 / 0.34 cm), so it raises the scale at most receivers and elevations and takes power: 6 of 11
+against 7. Missed under both: 146_wuh2 G22 L2W 04:03:00 (10.7 deg), 146_wuh2 G25 L1C 05:37:30 and 05:39:30 (15.0 and
+14.8 deg), 147_wuh2 G14 L2W 03:17:30 (11.5 deg); the GF floor also misses 144_wuh2 G25 L1C 05:46:00. SCRZ's tail at 10
+to 20 degrees (12.6 to 13.0 per 1,000) is the one receiver far above the level.

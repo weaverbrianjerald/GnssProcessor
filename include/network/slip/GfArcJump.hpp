@@ -365,6 +365,33 @@ double gfArcJumpJointStat(const double y[3], const double s[3], int* best_n1 = n
  */
 double gfArcJumpHybridPValue(const double y[3], const double s[3], const double nu[3], double* t_out = nullptr);
 
+/// The exact law is computed where the union bound is below this (it is an upper bound of the exact p).
+inline constexpr double kGfArcJumpExactGate = 0.05;
+/// The pairs nearest no slip that bound the exact law's acceptance region (farther pairs never bind under the null).
+inline constexpr std::size_t kGfArcJumpExactPairs = 80;
+/// Midpoint nodes of the exact law's outer integral (over the arctangent of the first term).
+inline constexpr int kGfArcJumpExactNodes = 4096;
+
+/**
+ * @brief The exact null law of the joint statistic T (the largest pair statistic) for the geometry-free and wide-lane
+ *        terms (card GFU, the managing session's choice of 2026-12-03 21:06).
+ *
+ * Under the null the standardized terms z_k = y_k / s_k are independent Student t with nu_k degrees of freedom, and
+ * T = max over the integer pairs q of 2 a_q . z - |a_q|^2 with a_q = Delta_q / s.  The event T < T_obs is the convex
+ * region {z : 2 a_q . z < T_obs + |a_q|^2 for every q}; the p-value is the null mass outside it, over the
+ * @ref kGfArcJumpExactPairs pairs nearest no slip, computed by quadrature: one term, an interval (two Student tails);
+ * two terms, the inner interval of z_1 at each node of a midpoint rule over arctan(z_0)
+ * (@ref kGfArcJumpExactNodes nodes).  Deterministic.  Where the union bound (@ref gfArcJumpHybridPValue, an upper
+ * bound) is at or above @ref kGfArcJumpExactGate, or the ionosphere-free term enters, the union bound is returned.
+ *
+ * @param y  The three residuals (geometry-free, wide lane, ionosphere-free; m); a non-finite value drops its term.
+ * @param s  Their scales (m); a non-finite or non-positive scale drops the term.
+ * @param nu Their Student-t degrees of freedom (at least 1).
+ * @param t_out If not null, receives T (NaN with no term).
+ * @return The p-value in [0, 1]; NaN with no term.
+ */
+double gfArcJumpExactPValue(const double y[3], const double s[3], const double nu[3], double* t_out = nullptr);
+
 /**
  * @brief Leave-one-out centre and scale of one value against the others of a cross-section.
  * @param x    The values (non-finite ones skipped).

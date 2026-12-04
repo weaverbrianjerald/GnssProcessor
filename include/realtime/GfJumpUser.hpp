@@ -47,9 +47,12 @@ struct GfJumpUserLinkEpoch {
     double y[kGfJumpUserTerms]{std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::quiet_NaN()};
     double s[kGfJumpUserTerms]{std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::quiet_NaN()};
     double nu[kGfJumpUserTerms]{std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::quiet_NaN()};
-    /// Per term: 'w' the satellite's own variance, 'c' the receiver's cross-section, '-' absent.
+    /// Per term: 'w' the satellite's own variance, 'F' that variance raised to the floor of the user's
+    /// stochastic model (the MW term only: one in the model unit), 'c' the receiver's cross-section, '-' absent.
     char   form[kGfJumpUserTerms]{'-', '-'};
-    double p{std::numeric_limits<double>::quiet_NaN()};  ///< The union-bound p-value.
+    /// The p-value: the exact null probability of the joint statistic's acceptance region below
+    /// @ref kGfArcJumpExactGate (gfArcJumpExactPValue), the union bound above it.
+    double p{std::numeric_limits<double>::quiet_NaN()};
     double t{std::numeric_limits<double>::quiet_NaN()};  ///< The joint statistic T.
     int    n1{0};                     ///< L1 cycles of the integer pair that explains the step best.
     int    n2{0};                     ///< L2 cycles of that pair.
@@ -63,6 +66,7 @@ struct GfJumpUserCounters {
     long long untested{0};       ///< Steps against a clean reference with no term scaled.
     long long tests{0};          ///< Steps tested (a p-value formed).
     long long terms_warm[kGfJumpUserTerms]{0, 0};  ///< Terms in the satellite's own variance.
+    long long terms_floored[kGfJumpUserTerms]{0, 0};  ///< Of @ref terms_warm, those raised to the model's floor (MW only).
     long long terms_cold[kGfJumpUserTerms]{0, 0};  ///< Terms in the receiver's cross-section.
     long long terms_none[kGfJumpUserTerms]{0, 0};  ///< Terms absent in a test (no value, or neither scale formed).
     long long flags{0};          ///< Tests flagged.

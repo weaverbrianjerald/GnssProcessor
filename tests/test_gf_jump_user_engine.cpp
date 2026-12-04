@@ -82,6 +82,7 @@ protected:
     std::map<std::string, GfJumpUserLinkEpoch> last;
     Gauss noise{20261203};
     double phase_sigma{0.002};             ///< phase noise (m) of every signal
+    double phase_sigma_said{-1.0};         ///< the phase sigma the model variance states, when positive and not the truth
     double code_sigma{0.3};                ///< code noise (m) of every signal
     std::map<std::string, double> code_sigma_of;   ///< a satellite's own code noise (m), in place of code_sigma
     std::map<std::string, double> code_sigma_said; ///< the code sigma its model variance states, when not the truth
@@ -158,7 +159,8 @@ protected:
             const double cs = code_sigma_of.count(sat) ? code_sigma_of.at(sat) : code_sigma;
             o.observed["C1C"] = o.raw_observed["C1C"] = rng + iono + cs * noise.next();
             o.observed["C2W"] = o.raw_observed["C2W"] = rng + i2 + cs * noise.next();
-            o.variances["L1C"] = o.variances["L2W"] = phase_sigma * phase_sigma;   // the stochastic model's output
+            const double ps = phase_sigma_said > 0.0 ? phase_sigma_said : phase_sigma;
+            o.variances["L1C"] = o.variances["L2W"] = ps * ps;                     // the stochastic model's output
             const double said = code_sigma_said.count(sat) ? code_sigma_said.at(sat) : cs;
             o.variances["C1C"] = o.variances["C2W"] = said * said;
             o.lli_flags["L1C"] = (sat == target && lli) ? 1 : 0;
@@ -278,6 +280,53 @@ TEST_F(GfJumpUserEngineTest, ARisingNoisySatelliteIsComparedInItsOwnModelUnit) {
     EXPECT_GE(cold_said, 20);
     EXPECT_LE(flags_true, 2);
     EXPECT_GE(flags_said, 10);
+}
+
+TEST_F(GfJumpUserEngineTest, AnMwOwnScaleBelowTheModelIsRaisedToOneModelUnit) {
+    // Code far quieter than the model states: the MW own scale is raised to the model's sigma of one MW value
+    // ('F').  The GF term has no floor: its own scale stands however far below the stated phase sigma it lies (the
+    // user's phase sigma is a weight chosen to be safe, not the receiver's noise).
+    phase_sigma      = 0.0002;
+    phase_sigma_said = 0.002;
+    code_sigma       = 0.03;
+    for (const auto& sat : sats) code_sigma_said[sat] = 0.3;
+    warm(30);
+    ASSERT_TRUE(last.count("G24"));
+    const GfJumpUserLinkEpoch& o = last["G24"];
+    ASSERT_TRUE(o.tested);
+    EXPECT_EQ(o.form[0], 'w');
+    EXPECT_LT(o.s[0], std::sqrt(6.0 * 2.0) * 0.002);
+    EXPECT_EQ(o.form[1], 'F');
+    const double a1 = kF1 / (kF1 - kF2), a2 = kF2 / (kF1 - kF2), b1 = kF1 / (kF1 + kF2), b2 = kF2 / (kF1 + kF2);
+    const double mw_unit = std::sqrt((a1 * a1 + a2 * a2) * 0.002 * 0.002 + (b1 * b1 + b2 * b2) * 0.3 * 0.3);
+    EXPECT_NEAR(o.s[1], mw_unit, 1e-9);
+    EXPECT_EQ(counters().terms_floored[0], 0);
+    EXPECT_GT(counters().terms_floored[1], 0);
+    EXPECT_LE(counters().flags, 1);
+}
+
+TEST_F(GfJumpUserEngineTest, AnMwOwnScaleAboveOneModelUnitIsKept) {
+    // Code noisier than the model states: the MW own scale stands ('w'), above the model's sigma.
+    code_sigma = 0.6;
+    for (const auto& sat : sats) code_sigma_said[sat] = 0.2;
+    warm(30);
+    const GfJumpUserLinkEpoch& o = last["G24"];
+    ASSERT_TRUE(o.tested);
+    EXPECT_EQ(o.form[1], 'w');
+    const double a1 = kF1 / (kF1 - kF2), a2 = kF2 / (kF1 - kF2), b1 = kF1 / (kF1 + kF2), b2 = kF2 / (kF1 + kF2);
+    EXPECT_GT(o.s[1], std::sqrt((a1 * a1 + a2 * a2) * 0.002 * 0.002 + (b1 * b1 + b2 * b2) * 0.2 * 0.2));
+}
+
+TEST_F(GfJumpUserEngineTest, AnL1SlipOnAQuietArcIsFlaggedUnderTheMwFloor) {
+    // With the MW term floored, a one-cycle L1 slip on a quiet arc is still flagged by the GF term.
+    phase_sigma      = 0.0005;
+    code_sigma       = 0.03;
+    for (const auto& sat : sats) code_sigma_said[sat] = 0.3;
+    warm(30);
+    epoch("G10", 1, 0);
+    ASSERT_TRUE(last.count("G10"));
+    EXPECT_TRUE(last["G10"].flag);
+    EXPECT_EQ(last["G10"].form[1], 'F');
 }
 
 TEST_F(GfJumpUserEngineTest, ALossOfLockRestartsTheArcUntested) {
