@@ -89,6 +89,15 @@ bool RealTimeEngine::initProducts() {
     // seed the header, otherwise defaults are used.
     rinex_parser_ = std::make_unique<RinexParser>(config_, log_manager_, *product_parser_);
 
+    // The engine and its models read only header fields from this parser, plus the
+    // time of the first epoch (the initial state epoch of PppModel); nothing reads
+    // its observations, since the epochs the engine processes are handed to it by
+    // its caller.  The parse therefore stops at the second epoch: a 1 ms window is
+    // shorter than any epoch interval (100 Hz is 10 ms).  Without it, a user start
+    // parsed a whole day of epochs here only to read the header.
+    constexpr double kHeaderSeedSpanS = 1e-3;
+    rinex_parser_->setMaxObservationSpanSeconds(kHeaderSeedSpanS);
+
     std::filesystem::path obs_path = config_.getObservationPath();
     if (!obs_path.empty() && std::filesystem::exists(obs_path)) {
         if (!rinex_parser_->parse()) {
