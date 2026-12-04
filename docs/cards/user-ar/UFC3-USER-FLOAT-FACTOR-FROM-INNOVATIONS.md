@@ -451,3 +451,56 @@ minutes of each start): the ratio of the mean of ΔI₁² sin²(el) to q · 30 s
 says the stated process noise is short of the measured increments; part D's ionosphere rows test the same from the
 other side. The user consumes the network's ionosphere (`network.closed_loop.consume_network_iono`), so this compares
 the measured activity with the random walk alone, not with the constraint the user ends up with.
+
+## 2026-12-04: D, addendum before any run of the screen is read (expected value, the bed's doses, an eighth row) and F, the persistence's origin (pre-registered)
+
+**The expected value** (the managing session, after accepting parts B, B2 and C): F_p near 2 is the dose "phase sd
+× 2". If the float's over-confidence is the phase rows' time correlation treated as white, T over its null on right
+holds falls toward 1 at × 2 and overshoots at × 3, on the field and the bed alike. If the bed does not follow the field
+under the phase rows, the bed's persistence has another origin.
+
+**The bed is coloured by construction.** The fixture's receivers (`runs/simnet60_quiet_col_24h/_child_<rx>.json`)
+carry white phase noise of 0.5 mm at zenith and a phase colour of 6 mm at zenith with a 300 s correlation time
+(`phase_colour.sigma_zen_m` 0.006, `tau_s` 300, elevation floor 20 degrees). A Gauss-Markov term of 300 s at 30 s
+steps has an integrated autocorrelation over 20 lags of about 17.5, against part B's measured 12.7 on the bed's w
+rows. The bed user states its phase as white at 3 mm (`phase_std_m` 0.003); the field user at 2 mm.
+
+**The bed's phase doses are relative**: × 2 and × 3 of the bed control's 0.003, so 0.006 and 0.009 (the table above
+gave the field's values). The bed's other control values equal the field's.
+
+**An eighth row, added by this session** (one key, single dose): `dhs_pc`, `estimation.phase_colour_state` true, the
+user's own Gauss-Markov phase term per satellite (card GL5U2; σ and τ from `network.phase_colour_sigma_zen_m` 0.005
+and `_tau_s` 300, the network's values in both controls). Off in both controls. It is the model's own form of the
+bed's known error: the screen's phase rows inflate a white sd, this row models the correlation. Its ledger row says
+the configured values are an instrument for the truth bed, and no field arm with configured values is evidence; on
+the field it is read as a diagnostic dose like the others. It enters the verdict as a single-dose lever (the 25 %
+rule alone, as the troposphere's), and it runs on the bed whatever the field shows, because the bed is where its
+values are right.
+
+### F. Where the phase rows' persistence comes from (from disk, pre-registered before any reading)
+
+**Rows.** The INNOV phase w rows (signal L*) of the search-off runs: the bed's `hrtbf_<rx>` (61 receivers, one day,
+equal epochs) and the field's `agu3_r5f` (17 sites a day, five days), from minute 20 of each start, exact zeros
+dropped (part B's parse). The code rows are read the same way as a description.
+
+**The pivot.** A row `Gs-Gp` is satellite s against the receiver's pivot p, so p's error sits in every row of that
+receiver and signal. Each row is re-referenced to the median of its (receiver, epoch, signal): x = w - median(w). The
+pivot itself carries no x. Reported: the share of groups below in which some receiver uses the group's satellite as
+its pivot, and the share of epochs at which all receivers of a group share one pivot.
+
+**Cross-receiver correlation.** A group g = (epoch, satellite, signal) seen by n_g ≥ 2 receivers, with sums S_g = Σ x
+and Q_g = Σ x². The pooled pair correlation ρ = Σ_g (S_g² - Q_g) / Σ_g (n_g - 1) Q_g (the mean product over receiver
+pairs against the mean square; for an error shared by all receivers plus a local one it is the shared share of the
+variance). **Null:** within each (receiver, epoch, signal) the satellite labels of x are shuffled, 20 times; the null's
+mean and its 2.5 to 97.5 % range. The gap ρ - mean(null) is the statistic.
+
+**The lag structure.** Per (satellite, signal), the cross-receiver mean m(t) over groups with n_g ≥ 5 (bed) or ≥ 3
+(field), and the residual x - m(t) per (receiver, satellite, signal). Λ = 1 + 2 Σ_{k=1..20} ρ_k pooled over arcs of
+30 s steps (part B's form), for the mean series and for the residual series.
+
+**The reading.** A gap of 0.2 or more with Λ of the mean above Λ of the residual: the persistence is the wire's
+(satellite clock, phase bias, orbit), common to every user, and nothing a user's own noise model should absorb as
+white noise. A gap under 0.05 with the residual's Λ near part B's: local (the user's own troposphere, ionosphere and
+multipath, or on the bed the fixture's per-receiver colour if its draws are independent). Between: mixed, stated with
+both numbers. Bed and field are read apart: the bed's colour is known, so it is the check that the reading finds a
+local origin where the origin is known to be local (if the fixture draws its colour per receiver).
