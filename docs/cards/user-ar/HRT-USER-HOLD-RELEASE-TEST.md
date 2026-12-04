@@ -485,3 +485,10 @@ of tens of entries per epoch is not a trace column), the twin's full 3 by 3 posi
 2 with the statistic scaled by it (`T_amb_k`).
 
 **Not read from these runs.** No release is simulated; no level is chosen; no arming follows.
+
+**Added before the search-off rows started (2026-12-04, 05:18, the managing session).** `agu3_r5f`, `agu3_r5fj` and
+`hrtbf` carry `estimation.log_innovation_test` true (INNOV lines in the log only: each row's innovation over the
+square root of its S), for the float's covariance factor of card UFC2 and for this statistic's null; set in each arm
+before its run (`gates/search_pivot_pair/r5/add_innov_key.py`, 231 arms, none started). Two further readings: (7) the
+key changes no trace (reading 1 read with it on: a held row and its twin that differ in anything but the log are
+named with what differs); (8) the log's size per run with the key on (the INNOV lines' share of the run's logs).
