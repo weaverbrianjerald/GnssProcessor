@@ -131,6 +131,17 @@ another location works the same way.
    pip install -r pyviz\requirements.txt
    python pyviz\run_report.py logs
    ```
+   Two sky plots read the traces the starting configs switch on. `residual_skyplot` draws
+   every code and phase residual at its satellite's azimuth and elevation, with the residual
+   RMS per direction cell: multipath shows as a direction with large residuals on every
+   satellite that crosses it. It reads `satellite_status_trace.csv`
+   (`logging.enable_sat_status_trace`, on in `ppp_start_dual.json` and `ppp_rtk_start.json`)
+   and is best read on a PPP run, whose residuals belong to one satellite each.
+   `ionosphere` (PPP-RTK only) ends with a sky plot coloured by slant ionosphere
+   (`logging.enable_ionosphere_trace`, on in `ppp_rtk_start.json`). One viewer alone:
+   ```powershell
+   python pyviz\run_report.py logs --only residual_skyplot
+   ```
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |

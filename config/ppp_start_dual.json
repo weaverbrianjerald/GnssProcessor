@@ -1,6 +1,7 @@
 /// PPP, dual-frequency starting configuration for own RINEX files.
-/// A copy of ppp_internal.json with four keys changed (marked "changed"): GPS L1/L2 and Galileo
-/// E1/E5a only, one signal per band and one Eigen thread; accumulated phase wind-up as in
+/// A copy of ppp_internal.json with five keys changed (marked "changed"): GPS L1/L2 and Galileo
+/// E1/E5a only, one signal per band, one Eigen thread and the satellite status trace (elevation
+/// and azimuth for the residual sky plot of pyviz); accumulated phase wind-up as in
 /// ppp_internal.json. These are
 /// signals the CODE MGEX bias file covers, so no satellite code-bias state is needed for an
 /// uncovered signal, and the modelled wind-up never steps by one cycle mid-pass. Kinematic as written; static: set
@@ -130,6 +131,7 @@
     "enable_main_log": true,
     "enable_state_trace": true,
     "enable_residual_trace": true,
+    "enable_sat_status_trace": true,           // changed (base: off): satellite_status_trace.csv, elevation and azimuth for the residual sky plot
     "enable_kalman_filter": true,
     "enable_bssd_pivot_manager": true,
     "enable_state_manager": true,
