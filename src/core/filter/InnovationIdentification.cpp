@@ -141,4 +141,14 @@ InnovationIdentity identifySlippedSatellite(const std::vector<std::string>& row_
     return out;
 }
 
+bool identitySlipReachesFloor(const InnovationIdentity& id, const std::map<std::string, double>& lambda_m,
+                              double floor_frac) {
+    if (!(floor_frac > 0.0)) return true;
+    for (const auto& [sig, est] : id.slip_m) {
+        const auto it = lambda_m.find(sig);
+        if (it != lambda_m.end() && it->second > 0.0 && std::abs(est) >= floor_frac * it->second) return true;
+    }
+    return false;
+}
+
 } // namespace GnssProcessor

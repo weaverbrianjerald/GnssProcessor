@@ -1553,6 +1553,22 @@ namespace GnssProcessor {
         bool innovationIdentification() const { return innovation_identification_; }
 
         /**
+         * @brief A pivot the identification names gets a forced handover
+         *        (@c estimation.innovation_identification_pivot_handover).
+         *
+         * Read only with @ref innovationIdentification.  The pivot of a between-satellite difference has no
+         * ambiguity state to reset, so a named pivot is otherwise left to the worst-row rule, which resets
+         * another satellite while the pivot's slip stays in every row.  With this key, when the epoch's
+         * innovations name the pivot clear of the others and its slip estimate reaches the sub-cycle floor
+         * on a signal, the post-fit test requests the forced pivot handover the coherent pivot detector
+         * requests (unless that detector already did), and the same identity then resets the old pivot's
+         * ambiguities on the rebuilt rows.  Off (default): byte-identical.
+         *
+         * @return true when a named pivot gets a forced handover; false (default).
+         */
+        bool innovationIdentificationPivotHandover() const { return innovation_identification_pivot_handover_; }
+
+        /**
          * @brief Gets the percentage of bad measurements allowed.
          * @return Bad measurement percentage.
          */
@@ -10942,6 +10958,7 @@ namespace GnssProcessor {
         bool   enable_full_r_kernel_{ false };     ///< Honour off-diagonal R in the post-fit residual-covariance kernel (Sr = R − H·P⁺·Hᵀ).
         bool   log_innovation_test_{ false };      ///< Log only: the INNOV line per Kalman update (overall statistic, row w-tests, satellite slip statistics).
         bool   innovation_identification_{ false }; ///< The post-fit reset goes to the satellite the innovations name; false = byte-identical.
+        bool   innovation_identification_pivot_handover_{ false }; ///< A named pivot gets a forced handover; false = byte-identical.
         double bad_meas_percent_;        ///< Percentage of bad measurements allowed.
         double code_noise_amplify_;      ///< Code noise amplification factor.
 

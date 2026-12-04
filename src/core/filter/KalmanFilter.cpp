@@ -976,13 +976,20 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
 
     std::string KalmanFilter::innovationIdentificationRunEndLine() const {
         const InnovationIdentificationCounters& c = innov_ident_counters_;
-        return fmt::format(
+        std::string line = fmt::format(
             "Innovation identification: {} epochs tested, {} with a satellite clear; post-fit actions on the "
             "named satellite {}, left to the worst-row rule {} (no satellite clear {}, the pivot named {}, "
             "slip estimate under the floor {}, identity already used {}, no row {})",
             c.epochs_tested, c.epochs_clear, c.acted_named,
             c.today_unclear + c.today_pivot + c.today_floor + c.today_used + c.today_no_rows,
             c.today_unclear, c.today_pivot, c.today_floor, c.today_used, c.today_no_rows);
+        if (config_.innovationIdentificationPivotHandover())
+            line += fmt::format("; named pivot: forced handovers requested {} (handed over {}, no partner {}), old "
+                                "pivot reset {}, handed over first by the coherent pivot detector {}, coherent "
+                                "detector deferred to the old pivot's reset {}",
+                                c.pivot_handovers, c.pivot_handed_over, c.pivot_no_partner, c.old_pivot_reset,
+                                c.pivot_coherent_first, c.pivot_coherent_deferred);
+        return line;
     }
 
     // ===================================================================

@@ -14,6 +14,8 @@
  *   S2   reportStatisticalQc_       the variance-factor and data-snooping lines
  *   S3   detectPivotOffsets_        coherent pivot offsets, phase and code: the rows of
  *                                   kalman::kPivotDetectors (below) over the grouped rows
+ *   S3n  noteNamedPivotHandover_    the edge after a named pivot's forced handover: "handed to"
+ *                                   or "no partner" (key estimation.innovation_identification_pivot_handover)
  *   S3e  detectNonPivotSlips_       one non-pivot satellite slipping on several bands
  *   E2   finishGroupRejection_      a group was rejected: rebuild; counted as a bad
  *                                   residual; returns before the backstop

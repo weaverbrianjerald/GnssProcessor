@@ -580,6 +580,16 @@ namespace GnssProcessor {
         GnssTime innov_ident_time_{ -1, -1.0 };
         bool innov_ident_used_{ false };
         InnovationIdentificationCounters innov_ident_counters_;   ///< Printed and reset by logQcCounters.
+        /// The forced handover the identity requested for a named pivot (pivot-handover key): its epoch, the old
+        /// pivot and its constellation, and whether the next pass's edge (noteNamedPivotHandover_) was read.
+        GnssTime    named_pivot_request_time_{ -1, -1.0 };
+        std::string named_pivot_request_sat_;
+        std::string named_pivot_request_cons_;
+        bool        named_pivot_request_noted_{ false };
+        /// The epoch at which pivot_coherent_first was last counted (once per epoch).
+        GnssTime    named_pivot_coherent_time_{ -1, -1.0 };
+        /// The epoch at which pivot_coherent_deferred was last counted (once per epoch).
+        GnssTime    named_pivot_defer_time_{ -1, -1.0 };
 
         // --- Construction helpers ---
 
@@ -743,6 +753,50 @@ namespace GnssProcessor {
          * @return True if any detector fired.
          */
         bool detectPivotOffsets_(PostFitQcWork& w);
+
+        /**
+         * @brief S3n: the edge after a forced handover of a named pivot
+         *        (@c estimation.innovation_identification_pivot_handover).
+         *
+         * On the first post-fit pass after resetInnovationNamedSatellite_ requested the handover of the pivot the
+         * epoch's identity names, reads the constellation's pivot: moved, the event "handed to <satellite>" is
+         * logged and counted; not moved (PivotManager found no satellite to take it and re-zeroed it in place),
+         * "no partner" is logged and counted, and the identity's later passes fall back to today's worst-row rule.
+         * Reads and logs only; inert with the key off.
+         *
+         * @param w Work value (read only).
+         */
+        void noteNamedPivotHandover_(const PostFitQcWork& w);
+
+        /**
+         * @brief The current BSSD pivot of a constellation, from the state's live pivot set
+         *        (StateManager::getFrozenPivotSatellites, which PivotManager writes at every handover).
+         *
+         * The filter's own measurement model (measurement_model_) keeps no pivot map of its own, so its
+         * getBssdPivotSatellites() is empty in the engines; the pivot-handover key reads this instead.
+         *
+         * @param cons Constellation name ("GPS", "Galileo", ... as systemName gives it).
+         * @return The pivot satellite, or "" when the constellation has none.
+         */
+        std::string livePivotOf_(const std::string& cons) const;
+
+        /**
+         * @brief Whether the coherent pivot detector gives way, for a constellation, to the reset of an old
+         *        pivot that the identity named and a forced handover moved (pivot-handover key).
+         *
+         * After the handover the old pivot still carries its slip with no ambiguity to absorb it, and the update
+         * spreads that slip over the rows of the new pivot, where it reads as a coherent offset and would hand
+         * the pivot straight back to the slipped satellite.  The detector waits while all of these hold: the
+         * key is on, the handover was requested this epoch for @p cons, the live pivot is no longer the named
+         * satellite, and the epoch's identity is not yet used (the old pivot's reset uses it).  The post-fit
+         * passes in between may only inflate rows (sub-cycle residuals); from the reset, or the next epoch, the
+         * detector tests @p cons as before.
+         *
+         * @param cons Constellation name of the group under test.
+         * @param t    Epoch of the post-fit pass.
+         * @return true when the detector skips @p cons in this pass.
+         */
+        bool coherentDefersToOldPivot_(const std::string& cons, const GnssTime& t) const;
 
         /**
          * @brief S3, grouping: the non-pivot single-difference rows of one observable,
@@ -940,6 +994,13 @@ namespace GnssProcessor {
          * Used at most once per epoch.  Left to today's rule (returns false, counted) when no satellite
          * stands clear, the named one is the pivot, its slip estimate is under the sub-cycle floor on every
          * signal, the identity was used already, or it has no phase row as primary.
+         *
+         * With @c estimation.innovation_identification_pivot_handover, a named pivot that passes the same tests
+         * (clear, unused, the floor term identitySlipReachesFloor, a phase row that uses it) gets a forced
+         * handover of its constellation instead: the request is logged and counted, the pivot is recorded as a
+         * satellite the handover must not elect, and the pass returns true (rebuild) with the identity left
+         * unused, so a later pass resets the old pivot as an ordinary satellite ("old pivot reset", counted).  When
+         * no satellite took the pivot (noteNamedPivotHandover_), the named pivot is left to today's rule.
          *
          * @param w The pass's working set.
          * @return true when the named satellite was reset (the dispatch is done).

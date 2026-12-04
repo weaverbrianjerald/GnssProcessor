@@ -83,6 +83,29 @@ struct InnovationIdentificationCounters {
     long long today_floor{ 0 };          ///< ... its slip estimate is under the sub-cycle floor on every signal.
     long long today_used{ 0 };           ///< ... the epoch's identity was already used once.
     long long today_no_rows{ 0 };        ///< ... the named satellite has no phase row as primary.
+    long long pivot_handovers{ 0 };      ///< Named pivots: forced handovers requested (pivot-handover key).
+    long long pivot_handed_over{ 0 };    ///< ... of which the pivot moved to another satellite on the next pass.
+    long long pivot_no_partner{ 0 };     ///< ... of which no satellite took the pivot (re-zeroed in place; today's rule).
+    long long old_pivot_reset{ 0 };      ///< Old pivots of such a handover reset by the identity on a later pass.
+    long long pivot_coherent_first{ 0 }; ///< Epochs whose named pivot the coherent pivot detector handed over first.
+    long long pivot_coherent_deferred{ 0 }; ///< Epochs in which the coherent pivot detector fired on the new pivot
+                                            ///< after such a handover and gave way to the old pivot's reset.
 };
+
+/**
+ * @brief Whether the named satellite's slip estimate reaches the sub-cycle floor on at least one signal.
+ *
+ * The one floor term of the identification's post-fit response, for a non-pivot satellite (reset) and for the
+ * pivot (forced handover, key @c estimation.innovation_identification_pivot_handover) alike.  It reads |estimate|
+ * only, so it is symmetric in the sign of the slip.
+ *
+ * @param id         The epoch's identity (its @c slip_m).
+ * @param lambda_m   Wavelength [m] per phase signal of the named satellite (keys as in @c id.slip_m); a signal
+ *                   with no positive wavelength is skipped.
+ * @param floor_frac The floor as a fraction of a wavelength; 0 or less means no floor (always true).
+ * @return true when some |estimate| >= floor_frac * lambda, or when there is no floor.
+ */
+bool identitySlipReachesFloor(const InnovationIdentity& id, const std::map<std::string, double>& lambda_m,
+                              double floor_frac);
 
 } // namespace GnssProcessor
