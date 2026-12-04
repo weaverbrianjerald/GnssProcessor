@@ -11,7 +11,7 @@
   conditioning as the output (key `estimation.ambiguity_resolution.detached_hold`), and the release and entry test
   on the float at alpha 1e-5 with a measure mode (key `estimation.ambiguity_resolution.hold_test`). Both default off.
   Pre-registered 2026-12-04 before any run of the build was read.
-- **dates in the text:** 2026-12-04 (order, build, pre-registration, results of runs (a) to (d), the census follow-up)
+- **dates in the text:** 2026-12-04 (order, build, pre-registration, results of runs (a) to (d), the census follow-up, pre-registration of the one held set without a memory, section 6)
 - **knobs / posture:** two new keys, default off, ledger UNVALIDATED: `estimation.ambiguity_resolution.detached_hold`,
   `estimation.ambiguity_resolution.hold_test` (off, measure, act; needs the first). Nothing armed in any generated
   file.
@@ -389,3 +389,68 @@ rejoin times would say.
 
 D stands with this census. The section 4 rows of D are unchanged in every graded quantity; their n_held columns are
 the old count.
+
+
+## 6. One held set without a memory (2026-12-04, pre-registered 09:32, before any run of it)
+
+**The order** (the managing session, ruling (ii) on section 5's follow-up): one definition of the user's held set,
+landed as two commits so that the move of the trace and the move of the readers can be told apart. Commit A: the
+reference-free set drives the count, the trace columns and the HELDSET lines. Commit B: `heldSatellites()` returns
+that same set and the pair definition goes; its four readers then read one set.
+
+**The definition** (no new constant). Per (constellation, signal) group of the search's pairs, the satellites whose
+mutual double differences have a variance at the resolver's existing hold scale (`isHeldDdVariance` with
+`hold_variance`) form groups (connected components). A satellite is held when it belongs to a group of two or more
+on two signals or more. Held satellites that share a group on two signals are joined, and the count is the sum over
+those joined groups of the size less one; with the reference held, this is the count of the pair census. With the
+detached hold's memory the set stays the memory's (9288713). Code: `AmbiguityResolver::referenceFreeHeldSet_`
+(`src/core/filter/AmbiguityResolver.cpp`), called by `censusHeldPairs_` when no memory is set.
+
+**The readers of `heldSatellites()`:** the unrecorded rule's teardown (`RealTimeEnginePrepare.cpp`, its forget list
+for `forgetHeldPairs`, whose pairs `hold_release_cyc` reads); the float phase scale and the ionosphere file
+constraint (`RealTimeEngineEstimate.cpp`, both keys off, ledger rows annotated in commit B); the jump test's counters
+and log lines (`RealTimeEngineSlipQc.cpp`, `gfJumpRespond_`), which never reach a state: its resets do not read the
+set. The count `n_held` feeds the trace and the run-end census line only.
+
+**Unit cases** (`tests/test_ar_fix_quality.cpp`): without a memory, a reset of the search's reference costs only that
+satellite (no fall of the count while the others stay tied); a satellite tied on one signal only is not held; two
+separate tied groups count their sizes less one; after a reset of the search's reference, the teardown's forget list
+(`heldSatellites()`) holds the tied satellites, and `forgetHeldPairs` forgets their pairs.
+
+**Engines.** Commits A and B rebased onto merge round 8's tip, built as unity Release engines
+`gnss_processor_hset1204a.exe` (commit A) and `gnss_processor_hset1204b.exe` (commit B) in
+`D:/GnssProcessorSupport/gates/exe/x64-Release-hset{A,B}/`, one ticket at priority 07 after round 8's builds.
+
+**Runs** (`D:/GnssProcessorSupport/gates/held_set_reffree/`, `make_rows.py`): every arm an existing arm with only the
+output path changed. `hsa_<start>` and `hsb_<start>`: the 85 starts of `agu3_r5j` on A and on B. `hsa_r7_*` and
+`hsb_r7_*`: the round 7 identity set (the five starts `_rap_r7u_*` and `_rap_m1202_{s,n146,u146}_r7`) on A and on B.
+`hsa_usc` and `hsb_usc`: the unrecorded rule's ready arm `runs_irm/_rap_arm_ev_usc_s_6` (sim, GPS and Galileo,
+6 h, `drop_unrecorded` on; its log records the rule's teardown). `hsb4_<start>`: the 85 starts of `agu3_r4c` (the
+same arms without the jump test) on B. Tickets of at most 40 runs, at most three in the gate.
+
+**Proof after A** (`compare.py a`): each `hsa` row against its control (the 85 starts against `agu3_r5j`; the round 7
+set against round 8's unity runs of it, else round 7's), every file equal but the census columns (`n_held`,
+`held_joined`, `held_left` of `closed_loop_trace.csv`), the HELDSET lines and the run-end held-census line. Not
+compared, as in round 8's rule: arm.json, stdout, timing, the live record, the run manifest, the time columns, the
+log time prefix and wall-clock figures, and the configuration line naming the run's folder. Any other difference is
+a stop.
+
+**Proof after B** (`compare.py b`; the rule as amended by the managing session at 09:31, its first statement,
+identical in every file, having overlooked the jump test's own telemetry): each `hsb` row against its `hsa` row, on
+the 85 starts, the five `_rap_r7u_*` starts and the set `_r7`, identical except, in `rt_engine.log`, the jump
+test's four kinds of lines: the "held" / "float" label on a jump line, "left the held set after the flag", "held
+again", and the run-end counters (flags_held, others_left_*, reheld). Any other difference, in any file, is a stop.
+The jump test's line differences are reported by count and kind, with three examples read by hand (the label before
+and after, and why the new one is right at that epoch).
+
+**The teardown's reader beyond the unit case:** `hsb_usc` against `hsa_usc`, each difference classed (the forgotten
+pair counts of the teardown lines, then anything downstream of them).
+
+**Readings after the proof** (`read_hset.py`): the reference row's held share after minute 60 restated once under the
+one count (median and pooled over the 85 starts), and the jump test's cost in it: `hsb4` against `hsb` under the
+same count, beside the old count's `agu3_r4c` against `agu3_r5j` (+1.93 points in the mean, read before the runs).
+The two paths' agreement: the memory's set (`dhmn2`, section 5) against the reference-free set (`hsa`) epoch by
+epoch on the 85 starts, each run's set rebuilt from its HELDSET lines; the share of epochs with equal sets, and each
+differing satellite-epoch classed by side (memory only, reference-free only) and by distance to the nearest join or
+leave of that satellite in either run (edge: within 300 s; standing: farther). The two runs differ also in their
+output (key D in measure moves the solution by millimetres, section 4), so part of any difference is the solution's.
