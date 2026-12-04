@@ -464,3 +464,9 @@ same lines is a stop. They read the count, not `heldSatellites()`, so after B th
 four kinds are matched the same way: a jump line counts as a label change only when it equals its counterpart
 with the label masked, and the run-end summary only when its fields flags on held, others leaving the held set and
 held again (with its mean and not yet) are the only ones that differ.
+
+*Added 2026-12-04 09:39, before any run of section 6:* the network runs of the set `_r7` write the same lines of
+`main_log.log` in another order from run to run (the parallel station set-up logs in thread order: `_rap_m1202_s_r7`
+against round 8's `_rap_m1202_s_m1204r8u`, same arm, same lines). A log whose lines are the same multiset in
+another order is classed "order" and passes after A and after B; a line present on one side only is classed as
+above. Paths into a run's own folder are masked in log lines (the runs sit in another folder than their controls).
