@@ -12,7 +12,7 @@
   under holds, with the jump test off and at 8 m. A test, not a key: nothing is built.
 - **dates:** 2026-12-04 (pre-registration: cases, readings, expected values and the failure bar, written before the
   runs); results and the proposal the same day, sections 5 and 6; the managing session's four points, section 7; the
-  build and the readings of its runs a to d, pre-registered before the runs, section 8).
+  build and the readings of its runs a to d, pre-registered before the runs, section 8; their results, section 9).
 - **knobs / posture:** `network.closed_loop.gross_row_test` (off, measure, act; default off, UNVALIDATED; section 8). Sections 1 to 7: none new. The bed user's arm with the three identification keys off (the reference user's
   posture) and `estimation.cycle_slip.gf_jump_m` 0 or 8.
 - **code:** branch `user/gross-test-2026-12-04` at ac5c56e (section 8.1; engine `gnss_processor_ugr1.exe`). Sections 1 to 7: none; engine `gnss_processor_m1204r4.exe` (merge round 4, `int/2026-12-01` at 0296e63, sha256[:16]
@@ -24,7 +24,7 @@
   rule that a cold start needs a gross-error fallback). Card IAT stands at the size bar, so this is its continuation
   for the gross row.
 
-**Outcome.** Three of six cases fail the bar (section 5). One gross code row on two of three bands at a cold start seeds a split ionosphere and ambiguity state (570 m) that the clean code cannot undo. The worst-row rule takes the clean band first and then excludes every later code row of the satellite; on G24 at 58 degrees, integers are held on that state (280 held samples off) and the start is 33 min late. A 2 ms L1-only phase return under holds cascades through innocent satellites (peak 63 m). Under holds, code rows are excluded as expected, but a held satellite's false wide-lane slip drops every hold for 37 min. The jump test changes nothing. The field's rows are one pattern (section 7): an arc's first epoch on L1 only, code and phase a whole number of milliseconds short; on the bed it fails too (p4h: a 300 km pair to the end). Section 6, revised in 7, proposes a pre-update satellite test on the ionosphere-free code range; the existing screen is inert on this path; nothing is built.
+**Outcome.** Sections 1 to 7: three of six gross-row cases failed and the field's rows proved one pattern (an arc's first epoch on L1, code and phase whole milliseconds off). Built (section 8): `network.closed_loop.gross_row_test`, default off. Results (section 9): off identical; measure identical but the new trace, and over the 85 starts it declares only the six whole-millisecond rows, no abstention; on the bed one residual tail value (G28, 1.01 times the bar). Act passes c1lo, c1hi, c2hi and p4h, leaves p3h failing (the phase half does not act), and leaves the 85-start row unchanged except 145 arht's 9 cm first-epoch error, removed.
 
 ## 1. The bed and its limits
 
@@ -521,3 +521,120 @@ branch, the 2 ms phase seeds into the carried ambiguity and p4h stays a failure 
 **d. Act on the 85 starts,** only if b declares nothing beyond the census's whole-millisecond rows; then both rows are
 reported (the 85-start table of the reference user: 3D median by hour, hold share, against `agu3_r4c`). If b declares
 anything else, the runs stop after b and c, and the report says the null is the question, not the test.
+
+## 9. Results of runs a to d, 2026-12-04 (engine `gnss_processor_ugr1.exe`, sha256[:16] 2e4b544a978fd444)
+
+Engine: branch `user/gross-test-2026-12-04` at ac5c56e, unity Release, one build ticket at priority 07. Suite (Debug
+unity, six shards, `runs_gps/_user/dfg/ugr1_suite/`): 5,579 cases in 783 suites, 5,485 passed, 94 skipped, 0 failed,
+879 s wall; the 14 cases of `GrossRowTest` among the passed. Every run below exit 0. Tools in `runs_gps/_user/dfg/`:
+`make_ugr_runs.py` (arms), `ugr_ident.py` (identity), `ugr_measure.py` (b), `ugr_grade.py --x` (c),
+`ugr_act_starts.py` (d); outputs `ugr_measure_starts_out.txt`, `ugr_measure_bed_out.txt`, `ugr_grade_x_out.txt`,
+`ugr_act_starts_out.txt`.
+
+### 9.1 a. Off: identical
+
+Every file under `logs/` identical once two wall-clock readings are masked (the seconds of the backlog warning, the
+RINEX parse time); no products file on these arms:
+- ugr1 off against m1204r5 at `145_arht` and at the bed control: identical;
+- m1204r5 against `agu3_r4c_145_arht` (m1204r4): identical, so round 5 does not move this start and `agu3_r4c` stands as
+  the control of b and d;
+- ugr1 off against `ugr_clean_j0` (m1204r4): identical, so the j0 bed arms stand as the controls of b and c.
+
+### 9.2 b. Measure
+
+**Identity.** All 85 starts and all 11 bed arms identical to their controls in every file but the test's own
+(`gross_row_test.csv` and its `rt_engine.log` lines).
+
+**The 85 starts** (289,070 satellite-epochs, all tested; GPS L1/L2, so no satellite has three bands and the residual
+is never tested; no abstention; closure HOLDS on 85 of 85). Six declarations, all of one class: a satellite's first
+epoch or first two epochs on L1 only, code a whole number of milliseconds off.
+
+| start | satellite | epoch | elevation | offset | T | ambiguity state | engine at that epoch (control) |
+|---|---|---|---|---|---|---|---|
+| 143 badg | G13 | 05:50:00 | 10.7 | +1.0000 ms | 4,985 | none | identification names G13 (T 89,876); 3D 2.0 cm |
+| 143 wuh2 | G13 | 05:44:00 | 18.4 | -3.0000 ms | 14,957 | none | the known row (7.1) |
+| 144 badg | G13 | 05:46:30 | 10.5 | +1.0000 ms | 4,985 | none | identification names G13 (T 89,875); 3D 1.9 cm |
+| 144 badg | G13 | 05:47:00 | 10.3 | +1.0000 ms | 1,102 | seeded at 05:46:30 | identification names G13 (T 28.8); 3D 1.3 cm |
+| 145 arht | G24 | 04:25:30 | 10.2 | -79.9998 ms | 405,423 | none | the known row (7.1) |
+| 145 wuh2 | G13 | 05:32:30 | 19.2 | -2.0000 ms | 9,971 | none | the known row (7.1) |
+
+The two BADG rows are not in the raw census's list (7.5): each sits next to a gap longer than the census's 30 s
+continuity rule (143: 05:50:00 then 05:51:00; 144: 05:46:30 and 05:47:00 then 05:50:30). Read by hand from the RINEX,
+C1C is 1 ms long at those epochs and normal at the next arc. They are of the census's whole-millisecond class.
+Nothing else is declared. The largest undeclared range statistic of any start is 0.61: with the predicted position's
+54.8 m in every sigma (8.2) the range statistic's null sits far inside the bar, so on this posture it is a test for
+rows of about 100 m and more.
+
+Single-band satellite-epochs: 3,271 of 289,070 (1.13 %), 6 declared (the six rows above).
+
+Phase half: 286,689 satellite-epochs tested, 3 over the bar, each at the epoch after a declared first-epoch row
+(143 wuh2 G13 05:44:30, 145 arht G24 04:26:00, 145 wuh2 G13 05:33:00), where the control seeded the ambiguity from the
+millisecond-short phase and the next phase is normal (d of 0.6 to 24,000 km). At the two WUH2 epochs the engine's
+identification rule re-seeds the ambiguity in the same epoch; at 145 arht G24 04:26:00 no detector acts (the epoch of
+reading A's 941 m post-fit residual). No phase-half declaration without a gross row before it.
+
+**The bed** (11 arms; 32,563 satellite-epochs; no abstention; closure HOLDS on 11 of 11):
+- c1lo, c1hi: G05 and G24 declared at 03:00:00 to 03:01:00 (range T 16.8 at the first epoch, 30.9 after; residual
+  6,800 to 34,000 times its bar); c2lo, c2hi: G29 and G25 at 04:15:00 to 04:16:00 (T 30.9); p4c: G13 at 03:00:00
+  (2 ms, T 5,386); p4h: G32 at 04:15:00 (2 ms, T 9,858) and then at every epoch to the end of the run (208 more),
+  offset +1 ms: in measure mode the control's split state (ionosphere -299,795 m, section 7.1) is kept and the range
+  estimate of the single-band G32 subtracts it. p3h, p3hc, p3cc, clean: no row of the injected kind.
+- One declaration outside the injected rows, in 8 of the 11 arms (the same base RINEX): G28 at 05:30:30, 21 degrees,
+  the band-fit residual at 1.01 times its bar (chi-square 24.26 against 23.93; 0.89 times in the three arms where
+  G32's state changes the group's centre). The three-band fit's L5 misfit is -7.1 m at that epoch and -2.5 to +2.4 m
+  at the 14 epochs around it. Over the 2,963 residual tests of the clean arm the statistic is conservative in its
+  body (mean 0.67; 2.9 % over the 5 % point, 0.64 % over the 1 % point) and has this one value far in the tail (the
+  next is 11.3). Its cause (a fixture tail or the code model) is not established.
+- Phase half: 5 over the bar, each the epoch after a declared or injected first-epoch row (p3c, p3h twice, p4c, p4h).
+
+### 9.3 c. Act on the bed, against section 4's bar
+
+| case | 3D at the epoch (control) | peak to +30 min (control) | stays < 10 cm (control) | holds before / fewest | held off | ambiguity differs >= 1 m after the row | bar (j0 before) |
+|---|---|---|---|---|---|---|---|
+| c1lo | 0.195 (0.675) | 0.831 (0.904) | +20m00s (+20m30s) | 0 / 0 | 0 (4,803) | 0 epochs | passes (failed: state) |
+| c1hi | 3.081 (0.675) | 3.081 (0.904) | +21m30s (+20m30s) | 0 / 0 | 0 (4,803) | 0 epochs | passes (failed: time, held, state) |
+| c2lo | 0.006 (0.007) | 0.046 (0.046) | +0 (+0) | 5 / 5 | 0 (4,803) | 0 | passes (passed) |
+| c2hi | 0.007 (0.007) | 0.046 (0.046) | +0 (+0) | 5 / 5 | 0 (4,803) | 0 | passes, no hold lost (passed, all holds lost 37 min) |
+| p3h | 0.021 (0.021) | 63.407 (0.051) | +35m00s (+0) | 4 / 0 | 0 (2,325) | 7 epochs, 599,595 m | fails as before (the phase half does not act) |
+| p3c | 0.415 (0.415) | 0.778 (0.752) | +35m00s (+33m00s) | 0 / 0 | 0 (5,563) | 0 | passes (passed) |
+| p4h | 0.021 (0.021) | 0.051 (0.051) | +0 (+0) | 4 / 4 | 0 (4,143) | 1 epoch, 1.0 m (04:15:30, the clean seed) | passes (failed: state) |
+| p4c | 2.345 (0.415) | 2.345 (0.752) | +33m00s (+33m00s) | 0 / 0 | 0 (5,233) | 0 | passes (passed) |
+
+Controls are the act arms of clean, p3hc and p3cc. Actions: c1lo and c1hi the satellite whole at 03:00:00, 03:00:30 and
+03:01:00 (no ambiguity state at any of the three, since none was seeded); c2lo and c2hi the code out at 04:15:00 to
+04:16:00; p4h and p4c the satellite whole at the injected epoch (G32 had no ambiguity state at its return: the
+pre-registered risk did not occur). Every pre-registered expectation holds. c1hi's 3.08 m at 03:00:00 is the first
+epoch without G24 (j0 3.06 m); the start is 1 min behind its control. The G28 declaration acts too (code out at
+05:30:30) in every arm where it is declared: the controls clean and p3cc move by at most 0.1 mm in 3D afterwards and no
+hold changes. Closure HOLDS on 11 of 11.
+
+### 9.4 d. Act on the 85 starts
+
+Run because b declared only rows of the census's whole-millisecond class (9.2; the two BADG rows are of that class,
+missed by the census's continuity rule, which is stated here as the reading behind the decision).
+
+80 starts without an action: identical to `agu3_r4c` in every file but the test's own. Five starts act (the
+satellite whole at each declared epoch):
+
+| start | actions | 3D median by hour 1 to 3 (control) | hold share after minute 60 | largest change of 3D |
+|---|---|---|---|---|
+| 143 badg | G13 05:50:00 | 0.130 0.016 0.021 (same) | 99.6 % (99.6 %) | 0.00 cm |
+| 143 wuh2 | G13 05:44:00 | 0.268 0.110 0.077 (same) | 32.5 % (32.5 %) | 0.00 cm |
+| 144 badg | G13 05:46:30, 05:47:00 | 0.123 0.030 0.018 (same) | 100 % (100 %) | 0.02 cm |
+| 145 arht | G24 04:25:30 | 0.028 0.009 0.007 (0.028 0.010 0.007) | 100 % (100 %) | -8.7 cm at 04:26:00 (0.004 against 0.091 m), 4 epochs 1 cm or more, all lower |
+| 145 wuh2 | G13 05:32:30 | 0.207 0.042 0.062 (0.207 0.042 0.061) | 100 % (100 %) | 18 epochs 1 cm or more, mixed in sign; the later 0.5 m episode (05:38:30, card GL5C's case that the jump test removes) stays, its peak 0.516 against 0.581 m, 21 against 22 epochs over 10 cm; one hold fewer on 45 epochs (05:34 to 05:56) |
+
+The 85-start row: median of the hourly 3D medians 0.128, 0.0304, 0.0245 m against 0.128, 0.0304, 0.0245 m; median
+hold share 95.0 % against 95.0 %. The test removes the 9 cm first-epoch error of reading A at 145 arht and leaves the
+row of the reference user otherwise unchanged.
+
+## 10. Correction to 9.2: the largest undeclared range statistic, 2026-12-04
+
+The 0.61 of section 9.2 ("the largest undeclared range statistic of any start") is the largest of the first 30 of the
+85 starts in the grader's output order (days 143 and 144 up to 144 scrz: G01 05:59:00, 17.4 degrees), read from a
+truncated view of `runs_gps/_user/dfg/ugr_measure_starts_out.txt`. Over all 85 starts the largest undeclared range
+statistic (column `T` of `gross_row_test.csv` over the rows with `declared` 0) is 0.77: 147 wuh2 G17 04:36:30,
+17.4 degrees; the next are 0.75 (146 scrz G01 05:30:00) and 0.71 (145 scrz G01 05:33:30). The reading of 9.2 stands:
+against the bar of 4.89 the null sits far inside it. The managing session found the 0.77 in its re-grade. Further
+results of the test: the continuation card UGR2 (`UGR2-USER-GROSS-ROW-THREE-BAND.md`), opened because this file is at
+the size bar.
