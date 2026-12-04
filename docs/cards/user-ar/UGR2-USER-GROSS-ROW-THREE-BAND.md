@@ -11,7 +11,7 @@
   first posture on which the band-fit residual is tested in the field. Reading B, from disk: the cause of the bed's one
   residual tail value (G28 at 05:30:30). Until A is read, the residual statistic is not proposed for acting on a
   three-band posture.
-- **dates:** 2026-12-04 (pre-registration of A and B, sections 1 and 2; results of A the same day, section 3).
+- **dates:** 2026-12-04 (pre-registration of A and B, sections 1 and 2; results of A the same day, section 3; the excursions inside the reference user, section 4).
 - **knobs / posture:** `network.closed_loop.gross_row_test` = measure (default off, UNVALIDATED; accepted for code merge
   round 8, default off, by the managing session's ruling of 2026-12-04). Posture: the row of record's configuration,
   unchanged otherwise.
@@ -28,7 +28,9 @@ off arms; the range statistic declares the same six whole-millisecond rows as on
 residual's null fails its pre-registered bar in the field: the body is far inside (0.53 % over the 5 % point), the
 tail heavy (1.5e-4 over the 1e-6 point against 1e-4): 27 declarations, 26 at SCRZ and ARHT, low-elevation L2 P(Y)
 code errors of 9 to 28 m repeating with the geometry, none whole-millisecond. The residual is not proposed for acting.
-Nothing at the 146 wuh2 origins. Reading B: the bed's G28 tail is a fixture noise draw.
+Nothing at the 146 wuh2 origins. Reading B: the bed's G28 tail is a fixture noise draw. Section 4 (from disk): in the
+two-band reference user the 26 excursions cost no hold (their satellites float, the L2 phase slips with them), its
+post-fit screen at 6 sigma removes 8, and its code weight has no signal-strength term (elevation model).
 
 ## 1. Reading A: measure mode on the three-band user, pre-registered 2026-12-04 (before the runs)
 
@@ -232,3 +234,132 @@ disturbance and the release of every hold, card GL5U3's mechanism), and it is no
   row, keep the others) would be the form to measure if the managing session wants one, not a satellite erasure.
 - A field null that fits needs the user's code sigma by receiver and band (16 of 17 receivers well inside it; UTQI at
   nominal), the subject of the stochastic table (by system, frequency, channel and generation), not of this test.
+
+
+## 4. The 26 low-signal C2W excursions inside the reference user (from disk), 2026-12-04
+
+Order of the managing session after section 3 (item 2): the 26 residual declarations at SCRZ and ARHT (3.3) are L2
+P(Y) code 9 to 28 m off at low S2W; the reference user is two-band, uses that C2W code and has no residual test. Read
+in `agu3_r5j` (engine m1204r5) from disk, no runs. Tools in `runs_gps/_user/dfg/`: `ugr2_l2w_cases.py`
+(`ugr2_l2w_cases_out.txt`, with every log line per case) and `ugr2_c2w_count.py` (`ugr2_c2w_count_out.txt`).
+
+### 4.1 What the reference user does with a bad code row
+
+- **A post-fit screen exists and acts on code rows, silently.** `KalmanFilter::validatePostFitResiduals`
+  (`src/core/filter/KalmanPostFitQc.cpp`) peels the row with the largest standardized post-fit residual
+  (r / sqrt(R - H P Hᵀ)) while it exceeds 6.0, then re-solves; a code row is removed by `handleCodeOutlier`
+  (`KalmanOutlierResponse.cpp`). The bar is hard-coded (`residual_threshold_` 6.0 in `GnssConfig.cpp`, no config key) and
+  the action is logged at debug level only (the reference user's `kalman_filter.log` is empty), so an excluded row is
+  seen only as a C2W code row missing from `closed_loop_sat_trace.csv` while its L2W phase row is present.
+- **The code weight has no signal-strength term in the reference posture.** `filter.stochastic_model` is `elevation`.
+  An SNR model exists in the code (`filter.stochastic_model` = `snr`: variance a² + b²·10^(-C/N0 / 10), a 0.3 m, b 50,
+  floor 20 dB-Hz; the parameters are printed at every run start although the elevation model is in use), but the two
+  are alternatives (no combined form), and the key has no row in the configuration ledger.
+
+### 4.2 The 26 cases
+
+Columns: the C2W row's single-differenced post-fit residual over its stated sigma at the epoch and the next; the
+Melbourne-Wubbena value's deviation from its median over plus and minus 5 minutes, from the RINEX; the geometry-free
+phase's second difference across the epoch (its median over plus and minus 10 minutes); the detectors naming the
+satellite from 2 minutes before to 15 minutes after; the 3D error at the epoch before and its largest change from 5
+minutes before to 15 minutes after; holds before, their minimum and holds left in the window. "Not in the update":
+the satellite is absent at that epoch (a tracking gap).
+
+| case | elev | C2W step m | S2W (median) | C2W code row at the epoch | at the next epoch | MW dev, wide-lane cycles | GF phase 2nd difference m (median) | MW flag / jump / identification, -2 to +15 min | 3D before, largest change (at) | holds before / min / left |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 143 arht G08 05:46:00 | 11.2 | +17.0 | 30.2 (33.5) | EXCLUDED (post-fit screen) | res +7.72 / sig 1.62 = +4.8 | -2.9 | +0.306 (0.026) | MW flag 1 (first 05:46:00); jump 4 (first 05:45:30); ident 1 (first 05:46:30); reset 1 (first 05:46:30); re-seed 2 (first 05:46:30) | 0.026, -0.023 (05:48:30) | 4 / 4 / 0 |
+| 143 arht G08 05:46:30 | 11.0 | +19.2 | 32.0 (32.8) | res +7.72 / sig 1.62 = +4.8 | res -5.74 / sig 1.65 = -3.5 | -24.8 | -6.905 (0.026) | MW flag 1 (first 05:46:00); jump 4 (first 05:45:30); ident 1 (first 05:46:30); reset 1 (first 05:46:30); re-seed 2 (first 05:46:30) | 0.021, -0.018 (05:48:30) | 4 / 4 / 0 |
+| 143 scrz G26 04:55:30 | 18.4 | -9.9 | 31.2 (32.3) | not in the update | not in the update | n/a | n/a (n/a) | none | 0.051, +0.032 (04:53:00) | 0 / 0 / 0 |
+| 143 scrz G01 05:47:00 | 13.7 | +12.3 | 29.9 (31.0) | res +3.52 / sig 1.30 = +2.7 | not in the update | n/a | n/a (n/a) | none | 0.010, +0.024 (05:59:00) | 3 / 3 / 0 |
+| 144 arht G08 05:41:30 | 11.3 | -6.1 | 31.2 (33.8) | res -2.37 / sig 1.57 = -1.5 | EXCLUDED (post-fit screen) | +1.1 | -0.007 (0.043) | jump 1 (first 05:44:30) | 0.003, +0.022 (05:41:30) | 5 / 5 / 0 |
+| 144 arht G08 05:42:00 | 11.1 | +1.2 | 26.0 (33.8) | EXCLUDED (post-fit screen) | res +6.30 / sig 1.63 = +3.9 | -20.1 | +0.484 (0.038) | jump 1 (first 05:44:30) | 0.025, -0.022 (05:41:00) | 5 / 5 / 0 |
+| 144 arht G08 05:42:30 | 10.9 | +10.6 | 38.5 (33.2) | res +6.30 / sig 1.63 = +3.9 | res -4.64 / sig 1.66 = -2.8 | -15.4 | -1.561 (0.037) | jump 1 (first 05:44:30) | 0.015, -0.012 (05:41:00) | 5 / 5 / 0 |
+| 144 scrz G01 05:33:30 | 11.8 | +9.6 | 28.8 (31.1) | res +4.39 / sig 1.50 = +2.9 | not in the update | -46.9 | -3.643 (4.164) | ident 1 (first 05:34:00) | 0.018, +0.021 (05:46:00) | 3 / 0 / 2 |
+| 144 scrz G01 05:57:00 | 16.9 | -3.5 | 32.1 (27.8) | res -6.42 / sig 1.08 = -6.0 | not in the update | +43.2 | n/a (0.011) | none | 0.025, -0.015 (05:54:30) | 3 / 2 / 1 |
+| 144 scrz G01 05:58:00 | 17.2 | +19.1 | 27.8 (29.8) | res +4.86 / sig 1.07 = +4.6 | not in the update | -41.2 | n/a (0.013) | none | 0.011, +0.015 (05:59:00) | 3 / 2 / 1 |
+| 144 scrz G01 05:59:00 | 17.4 | -14.4 | 23.5 (30.4) | res -4.66 / sig 1.05 = -4.4 | res +2.41 / sig 1.05 = +2.3 | -15.5 | +12.189 (0.013) | none | 0.012, +0.013 (05:59:00) | 2 / 2 / 0 |
+| 145 arht G08 05:38:30 | 10.9 | +18.6 | 30.2 (33.8) | res +7.48 / sig 1.63 = +4.6 | res -1.67 / sig 1.66 = -1.0 | -7.5 | +16.047 (0.018) | ident 1 (first 05:37:30) | 0.007, +0.011 (05:33:30) | 4 / 4 / 0 |
+| 145 scrz G08 03:56:30 | 20.1 | -11.1 | 31.6 (35.6) | EXCLUDED (post-fit screen) | res -1.40 / sig 0.93 = -1.5 | +78.6 | n/a (0.004) | none | 0.087, +0.047 (04:07:00) | 0 / 0 / 0 |
+| 145 scrz G26 04:52:00 | 17.0 | -5.6 | 31.9 (30.6) | res -2.37 / sig 1.07 = -2.2 | not in the update | n/a | n/a (0.002) | none | 0.098, +0.025 (04:49:30) | 0 / 0 / 0 |
+| 145 scrz G01 05:33:30 | 12.6 | +28.0 | 22.6 (30.0) | res -0.33 / sig 1.40 = -0.2 | res -7.60 / sig 1.39 = -5.5 | -125.9 | n/a (13.778) | ident 1 (first 05:42:30) | 0.025, -0.013 (05:39:30) | 3 / 3 / 1 |
+| 145 scrz G01 05:52:30 | 16.9 | -13.8 | 25.8 (25.7) | res -0.13 / sig 1.08 = -0.1 | not in the update | n/a | n/a (0.009) | none | 0.055, -0.040 (05:56:00) | 3 / 3 / 0 |
+| 146 arht G08 05:34:30 | 10.9 | +8.7 | 31.5 (34.2) | res +1.43 / sig 1.63 = +0.9 | res -4.24 / sig 1.66 = -2.6 | -5.2 | +0.523 (0.030) | jump 2 (first 05:33:30) | 0.004, +0.025 (05:36:30) | 5 / 5 / 0 |
+| 146 scrz G01 05:29:30 | 12.7 | +27.9 | 26.8 (26.9) | EXCLUDED (post-fit screen) | EXCLUDED (post-fit screen) | n/a | +2.126 (n/a) | none | 0.059, -0.030 (05:43:00) | 4 / 2 / 2 |
+| 146 scrz G01 05:30:00 | 12.8 | -26.9 | 26.9 (26.8) | EXCLUDED (post-fit screen) | not in the update | n/a | +58.205 (n/a) | none | 0.054, -0.025 (05:43:00) | 4 / 2 / 2 |
+| 146 scrz G01 05:50:30 | 17.4 | +8.8 | 29.9 (31.3) | res +1.16 / sig 1.06 = +1.1 | EXCLUDED (post-fit screen) | -12.6 | n/a (0.011) | MW flag 1 (first 05:58:30) | 0.042, +0.029 (05:48:00) | 3 / 2 / 1 |
+| 146 scrz G01 05:51:00 | 17.5 | -10.8 | 25.9 (31.8) | EXCLUDED (post-fit screen) | not in the update | +25.6 | n/a (0.016) | MW flag 1 (first 05:58:30) | 0.046, -0.027 (05:55:30) | 2 / 2 / 0 |
+| 147 arht G08 05:29:30 | 11.3 | +22.6 | 27.5 (33.2) | EXCLUDED (post-fit screen) | not in the update | -80.8 | -13.628 (0.028) | MW flag 2 (first 05:29:00); ident 2 (first 05:30:00) | 0.015, +0.017 (05:32:00) | 5 / 4 / 1 |
+| 147 scrz G08 03:47:30 | 19.8 | -9.1 | 21.8 (37.0) | res -3.27 / sig 0.95 = -3.4 | not in the update | +0.3 | n/a (0.005) | none | 0.178, -0.074 (03:43:00) | 0 / 0 / 0 |
+| 147 scrz G01 05:25:00 | 12.6 | +13.7 | 30.9 (27.9) | not in the update | res -4.85 / sig 1.40 = -3.5 | n/a | n/a (n/a) | none | 0.013, +0.019 (05:37:30) | 2 / 1 / 1 |
+| 147 scrz G01 05:45:30 | 17.2 | +18.7 | 29.3 (31.2) | res +6.21 / sig 1.07 = +5.8 | res -6.20 / sig 1.06 = -5.9 | -134.7 | n/a (0.009) | jump 1 (first 05:59:00); ident 1 (first 05:45:00) | 0.019, +0.032 (05:44:00) | 3 / 2 / 2 |
+| 147 scrz G01 05:46:30 | 17.4 | -13.7 | 34.0 (31.1) | EXCLUDED (post-fit screen) | not in the update | +30.7 | -19.903 (0.009) | jump 1 (first 05:59:00); ident 1 (first 05:45:00) | 0.027, -0.024 (05:51:00) | 3 / 2 / 2 |
+
+Reading:
+- **The C2W row at the excursion epoch:** removed by the post-fit screen in 8 of 26; in the update in 16; the
+  satellite absent in 2. Of the 16 in the update, 7 stand at 4.4 to 6.0 sigma after the fit (under the screen's 6.0),
+  and two first epochs of an arc are absorbed (145 scrz G01 05:33:30: innovation +30.4 m, post-fit -0.3 sigma, then
+  -5.5 sigma at the next epoch: the new arc's ambiguity and ionosphere take the excursion and carry it one epoch).
+- **The detectors:** the MW detector flags the satellite in 4 of the windows, the jump test in 7, the identification
+  step in 7 (re-seeds and phase resets of that satellite). At most of these epochs the phase itself steps: the
+  geometry-free phase second difference is 0.3 to 58 m against a median of 0.01 to 0.04 m (143 arht G08, 144 arht G08,
+  145 arht G08, 146 scrz G01, 147 arht G08, 147 scrz G01, 144 scrz G01 05:59:00), and the RINEX carries loss-of-lock
+  flags on L2W at 146 scrz G01's excursion epochs (05:29:30, 05:30:00, 05:51:00). The code excursion and an L2 phase slip arrive together in low-signal
+  L2 P(Y) tracking; the resets are of the excursion satellite's own float ambiguities and are mostly warranted by the
+  phase.
+- **Holds and position:** the excursion satellites (G08 at ARHT, G01, G08 and G26 at SCRZ, 11 to 20 degrees, setting)
+  are float at all 26 epochs (read from the resolver's held-set events) and none joins the held set in the window. Every hold that leaves in the windows is another satellite: G10, G15 and G16 leaving
+  view ("absent"), and G02 and G16 at SCRZ released while observed by their own MW flags (deviation 0.80 to 1.00 m
+  against bars of 0.70 to 0.93 m, estimate 1 cycle) or the jump test. The largest 3D change in a window is 2 to 5 cm
+  and does not fall at the excursion epoch in any case. No hold and no metre of position is lost to these 26
+  excursions.
+
+### 4.3 The count over the 85 two-band starts
+
+The reference user's L2W rows (255,106, pivot rows left out), read in the RINEX: misfit of C2W against C1C with the
+ionosphere removed by the phase (d = C2W - C1C + λ1 L1C - λ2 L2W), minus its median over the same unbroken phase arc
+within plus and minus 5 minutes; arcs break at a gap over 30 s, a loss-of-lock flag on L1C or L2W or a geometry-free
+step over 0.5 m; 1,346 rows with fewer than 4 neighbours in their arc window are counted apart (short). Shares with
+|misfit| > 5 m by S2W class and site, and the post-fit screen's exclusions of C2W rows:
+
+| site | S2W 0-25 | S2W 25-30 | S2W 30-35 | S2W 35-40 | S2W 40-45 | S2W 45- | all | short arcs | rows | excluded by the post-fit screen |
+|---|---|---|---|---|---|---|---|---|---|---|
+| arht | 0/430 (0.0 %) | 1/1417 (0.1 %) | 7/2619 (0.3 %) | 0/5361 (0.0 %) | 0/4727 (0.0 %) | 0/3820 (0.0 %) | 8/18374 (0.04 %) | 23 | 18397 | 192 (1.04 %) |
+| ascg | 0/355 (0.0 %) | 0/1758 (0.0 %) | 0/2575 (0.0 %) | 0/3418 (0.0 %) | 0/2579 (0.0 %) | 0/1609 (0.0 %) | 0/12294 (0.00 %) | 114 | 12408 | 0 (0.00 %) |
+| badg | 0/1051 (0.0 %) | 0/931 (0.0 %) | 0/1809 (0.0 %) | 0/3171 (0.0 %) | 0/4213 (0.0 %) | 0/3161 (0.0 %) | 0/14336 (0.00 %) | 18 | 14354 | 1 (0.01 %) |
+| bake | 0/2344 (0.0 %) | 0/1730 (0.0 %) | 0/2782 (0.0 %) | 0/3464 (0.0 %) | 0/2363 (0.0 %) | 0/3204 (0.0 %) | 0/15887 (0.00 %) | 4 | 15891 | 0 (0.00 %) |
+| cedu | 0/717 (0.0 %) | 0/1456 (0.0 %) | 0/2635 (0.0 %) | 0/2986 (0.0 %) | 0/4291 (0.0 %) | 0/2811 (0.0 %) | 0/14896 (0.00 %) | 414 | 15310 | 0 (0.00 %) |
+| chti | 0/1576 (0.0 %) | 0/1342 (0.0 %) | 0/3045 (0.0 %) | 0/5140 (0.0 %) | 0/1702 (0.0 %) | 0/2051 (0.0 %) | 0/14856 (0.00 %) | 67 | 14923 | 0 (0.00 %) |
+| cibg | 0/1839 (0.0 %) | 0/3236 (0.0 %) | 0/6164 (0.0 %) | 0/4522 (0.0 %) | 0/3730 (0.0 %) | 0/56 (0.0 %) | 0/19547 (0.00 %) | 23 | 19570 | 0 (0.00 %) |
+| dav1 | 0/369 (0.0 %) | 0/1701 (0.0 %) | 0/2854 (0.0 %) | 0/6836 (0.0 %) | 0/2469 (0.0 %) | 0/3404 (0.0 %) | 0/17633 (0.00 %) | 4 | 17637 | 0 (0.00 %) |
+| harb | 0/1499 (0.0 %) | 0/1340 (0.0 %) | 0/2850 (0.0 %) | 0/3211 (0.0 %) | 0/3239 (0.0 %) | 0/1831 (0.0 %) | 0/13970 (0.00 %) | 0 | 13970 | 0 (0.00 %) |
+| kokb | 0/1908 (0.0 %) | 0/1553 (0.0 %) | 0/2203 (0.0 %) | 0/2148 (0.0 %) | 0/1901 (0.0 %) | 0/4220 (0.0 %) | 0/13933 (0.00 %) | 1 | 13934 | 0 (0.00 %) |
+| pohn | 7/6067 (0.1 %) | 0/1879 (0.0 %) | 0/1827 (0.0 %) | 0/1729 (0.0 %) | 0/2792 (0.0 %) | 0/2616 (0.0 %) | 7/16910 (0.04 %) | 20 | 16930 | 0 (0.00 %) |
+| quin | 0/835 (0.0 %) | 0/1108 (0.0 %) | 0/2424 (0.0 %) | 0/3399 (0.0 %) | 0/3064 (0.0 %) | 0/2442 (0.0 %) | 0/13272 (0.00 %) | 0 | 13272 | 0 (0.00 %) |
+| scrz | 0/6 (0.0 %) | 1/70 (1.4 %) | 7/608 (1.2 %) | 0/2119 (0.0 %) | 0/4159 (0.0 %) | 0/4391 (0.0 %) | 8/11353 (0.07 %) | 235 | 11588 | 6 (0.05 %) |
+| stpm | 0/752 (0.0 %) | 0/820 (0.0 %) | 0/2109 (0.0 %) | 0/3501 (0.0 %) | 0/3114 (0.0 %) | 0/3269 (0.0 %) | 0/13565 (0.00 %) | 18 | 13583 | 0 (0.00 %) |
+| utqi | 6/5886 (0.1 %) | 0/4758 (0.0 %) | 0/2446 (0.0 %) | 0/2048 (0.0 %) | 0/279 (0.0 %) | - | 6/15417 (0.04 %) | 257 | 15674 | 2 (0.01 %) |
+| wtzz | 0/141 (0.0 %) | 0/1184 (0.0 %) | 0/1298 (0.0 %) | 0/5569 (0.0 %) | 0/5274 (0.0 %) | 0/544 (0.0 %) | 0/14010 (0.00 %) | 6 | 14016 | 0 (0.00 %) |
+| wuh2 | 4/2508 (0.2 %) | 0/1660 (0.0 %) | 0/2622 (0.0 %) | 0/3448 (0.0 %) | 0/2585 (0.0 %) | 0/648 (0.0 %) | 4/13471 (0.03 %) | 142 | 13649 | 0 (0.00 %) |
+| all | 17/28283 (0.06 %) | 2/27943 (0.01 %) | 14/42870 (0.03 %) | 0/62070 (0.00 %) | 0/52481 (0.00 %) | 0/40077 (0.00 %) | 33/253724 (0.013 %) | 1346 | 255106 | 201 (0.08 %) |
+
+Reading:
+- Excursions over 5 m are rare: 33 of 253,724 rows (0.013 %), all at S2W under 35 dB-Hz (0.06 % under 25, 0.01 %
+  at 25 to 30, 0.03 % at 30 to 35, none above 35), at five sites (ARHT 8, SCRZ 8, POHN 7, UTQI 6, WUH2 4). The count is
+  a lower bound where loss-of-lock flags are frequent: SCRZ has 235 short-arc rows and at 30 to 35 dB-Hz 1.2 % of its
+  rows over 5 m.
+- The post-fit screen removes 201 C2W rows (0.08 %); 188 of them are 145 arht G24 after the -80 ms row of 04:25:30
+  (card UGR 9.2), not a signal-strength matter; the rest are 13 rows, 4 at ARHT (G08 at 11 degrees) and 6 at SCRZ.
+- SCRZ's over-confident float cannot come from these: 8 counted excursions and 6 exclusions over 11,588 rows in five
+  days, none costing a hold.
+
+### 4.4 Answer to the two questions
+
+- **Do low-S2W C2W excursions cost the reference user resets or holds?** Not holds, and no position at the
+  centimetre level that can be tied to them. They come with L2 phase slips and loss-of-lock flags on the same,
+  low, float satellite, whose resets the phase warrants. The post-fit screen at 6 sigma removes the largest at the
+  epoch; rows at 4 to 6 sigma enter.
+- **Is the code weight missing a signal-strength term?** Yes, by configuration: the reference user weights by
+  elevation only; an SNR model is in the code but not selected and has no ledger row. The count says the term would
+  matter for few rows (0.06 % of rows under 25 dB-Hz exceed 5 m), but which weighting fits the field is a statistic
+  with its null, read against section 3.2's finding that the elevation model's code sigma is wide for 16 of 17
+  receivers. No remedy is proposed.
