@@ -21,7 +21,7 @@
   + 61 first fixes): no candidate ranks by the pre-registered rule, so it is closed at its step 2. The covariance factor F² = s²Λ per class (code, phase), read from disk at the
   first fix: no candidate ranks and no scaled ratio sits at 1, because the disk carries only post-fit phase residuals; the
   decisive every-epoch reading needs `estimation.log_innovation_test` on the float-only rows `agu3_r5f`, `agu3_r5fj`
-  and the bed's search-off rows.
+  and the bed's search-off rows. Continued in card [UFC3](UFC3-USER-FLOAT-FACTOR-FROM-INNOVATIONS.md).
 - **dates:** 2026-12-04 (pre-registration; results, section 3; the bed against the field's chain; the field's 17-site table beside the bed; the field rows P and W, pre-registered and read; the acceptance side, a scale on the search covariance measured by the run, pre-registered and read: closed at its step 2; one factor on the float's covariance for the entry and the release, pre-registered and read from disk at the first fix, its every-epoch reading waiting for the float-only rows).
 - **knobs / posture:** none armed. The bed user of card UFC 3.4 (`estimation.user_noise_estimator` absent, so off);
   the colour row adds `estimation.phase_colour_state` true with the earlier arms' law (section 1).
