@@ -12,7 +12,9 @@
 - **dates:** 2026-12-03 (pre-registration; the reading, evening; the oracle arm's decision rule and results, night);
   2026-12-04 (the relative arm's decision rule and results).
 - **knobs / posture:** none for the reading; the oracle arm's instrument `network.ring_fix.sigma_scale_table` (default
-  off, UNVALIDATED).
+  off, UNVALIDATED). Its code and ledger row live only on branch `net/nfp-oracle-2026-12-03` (commit 19ccc2f, with the
+  arming line's wording in af538f7), not on the integration branch: an offline oracle table has no way to act on a
+  reference file. The card's text reached the integration branch without them.
 - **run dirs:** the oracle and relative arms: `D:/GnssProcessorSupport/runs_gps/_rap_nfq{0,u,o,r}_{n143..n147,s}_6`; the reading: `D:/GnssProcessorSupport/runs_gps/_rap_sfc_n{143,144,145,146,147}_6` (the GPS-only two-band reference
   network, 55 stations, 6 h each; `network.trace_postfit_rows` armed: `logs/network_pf_rows.csv`).
 - **source:** the managing session's order of 2026-12-03 18:08 (`local_b007c645`): "IS THE NETWORK'S OWN FLOAT
@@ -536,3 +538,13 @@ hour. The relative arm is a candidate for an in-run estimator only if all three 
 - **Simulator** (expected near the 1 % bar, side not predicted): 0.9 %.
 - **Clause 1** (expected between the uniform arm's and the oracle's, size not predicted): 47, nearer the control than
   the uniform arm's 41.
+
+## 2026-12-04: where the instrument's code lives
+
+The card's rule, results and header commits were carried onto a docs-only branch from the integration branch for the
+merge round (the managing session's order of 2026-12-04). The instrument they describe, `network.ring_fix.sigma_scale_table`
+(the per-station sigma_if table of the oracle, uniform and relative arms), was not carried. Its code, unit tests and
+ledger row stay on branch `net/nfp-oracle-2026-12-03` at commit 19ccc2f (and af538f7, the wording of its arming line).
+The key is absent from the integration branch's loader and ledger. A configuration that names it there is refused by
+`rapid_arm.py`'s unread-key check, and the loader ignores it. The arms of this card were run on the engine
+`gnss_processor_nfpo2.exe`, built from that branch.
