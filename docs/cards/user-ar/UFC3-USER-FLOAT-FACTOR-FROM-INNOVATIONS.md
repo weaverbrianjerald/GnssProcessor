@@ -155,3 +155,18 @@ that satellite at that epoch), the station count at none.
   and 4 of 17 by fewest stations (WUH2, UTQI, KOKB, POHN, DAV1). WTZZ, a slow site, has the most (21.9). KOKB and CHTI
   have few (8.5, 7.2), and so do the quick ARHT and DAV1 (8.0, 9.2).
 - **The bed** has no URA on its truth wire, so this cannot explain why nothing ranks there.
+
+## 2026-12-04: B, amendment before the reading (the row normalization)
+
+Seen while testing the reader on the first finished run (`_rap_agu3_r5f_143_arht`), before any ranking or null was
+computed. The INNOV line's √S_ii is dominated by a component common to the four rows of a satellite pair. At 04:39
+it is 38 to 82 m on the code and the phase rows alike (the G01-G14 rows: 66.68, 66.69, 66.66, 66.67 m). The diagonal
+normalization v / √S_ii therefore measures that common state, not the row: on this run it gives s_c 0.005 and s_p
+0.001. The same line carries each row's w-test, w_i = (S⁻¹v)_i / √((S⁻¹)_ii), which normalizes the row with the full S.
+It is N(0, 1) per row under a correct S, of unit size on this run (+0.17, -0.59, +0.86 for G01-G14).
+
+**Amendment:** e is replaced by w throughout part B (s², ρ_k, Λ, the jackknife, F). The INNOV's overall
+T = vᵀ S⁻¹ v over its m rows, ΣT / Σm cumulative over the start (chi-square per degree of freedom: 1 under a correct
+S), is reported beside F as a check. The w values are written to two decimals; quantization is negligible against a
+unit scale. Exact-zero innovations (an arc's first phase row, whose ambiguity starts from it) are dropped, as in card
+UFC2. Everything else stands as pre-registered.
