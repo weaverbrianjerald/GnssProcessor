@@ -15,7 +15,7 @@
 - **knobs / posture:** two new keys, default off, ledger UNVALIDATED: `estimation.ambiguity_resolution.detached_hold`,
   `estimation.ambiguity_resolution.hold_test` (off, measure, act; needs the first). Nothing armed in any generated
   file.
-- **code:** branch `user/detached-hold-2026-12-04` from `int/2026-12-01` at ac99799, worktree
+- **code:** branch `user/detached-hold-2026-12-04` from `int/2026-12-01` at ac99799, rebased 2026-12-04 07:25 onto 1d4c5c2 (docs-only merge round 6; code unchanged), worktree
   `D:/GnssProcessorSupport/worktrees/dhold`; unity build, engine `gnss_processor_dhold1204.exe` in
   `D:/GnssProcessorSupport/gates/exe/x64-Release-dhold/`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_dh*` (section 3). Readers in
@@ -314,3 +314,8 @@ pre-registered strict one; the counts above 20 and 50 cm from minute 60 (the win
 all epochs; the covariance factor of (c); the 3D error at each release. Readers: `read_a.py`, `dh_read.py` (b, c,
 d), `c_factor.py`; outputs `read_a.txt`, `read_b.txt`, `read_c.txt`, `read_d.txt`, `b_first_diff.csv`,
 `b_grades.csv`, `c_crossings.csv`, `d_releases.csv`, all in `D:/GnssProcessorSupport/gates/detached_hold/`.
+
+Added 2026-12-04, 07:25: the branch is rebased onto `int/2026-12-01` at 1d4c5c2 (merge round 6, docs only), as the
+managing session ordered. The commits named above are now f4ee029 (was cbfbe23), 6d014a2 (was 3c2a00f), af09d14 (was
+708a8a7) and this card's results commit. The sources outside `docs/` are identical to 708a8a7, so the engine
+(c906b4a56fb7d595) and every run above stand.
