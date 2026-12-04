@@ -1974,15 +1974,7 @@ void AmbiguityResolver::censusHeldPairs_(const std::vector<DdPair>& pairs,
         n_held = held_sats.size() >= 2 ? static_cast<int>(held_sats.size()) - 1 : 0;
     } else {
         n_held = referenceFreeHeldSet_(pairs, P, held_sats);
-        // The pair definition, kept for heldSatellites() until its readers move.
-        held_pair_sats_.clear();
-        for (const auto& [key, count] : held_signals) {
-            if (count < 2) continue;
-            held_pair_sats_.insert(key.first);
-            held_pair_sats_.insert(key.second);
-        }
     }
-    if (held_memory_) held_pair_sats_ = held_sats;
 
     // The edges against the previous census epoch.
     auto log = log_manager_.getLogger("ambiguity_resolver");

@@ -222,6 +222,29 @@ TEST(ArFixQuality, WithoutAMemoryAResetOfTheSearchReferenceCostsOnlyThatSatellit
     EXPECT_EQ(rig.logText().find("sat=G15 leave"), std::string::npos);
 }
 
+TEST(ArFixQuality, TheTeardownAfterAReferenceResetForgetsTheTiedSatellites) {
+    // After the reference G12 refloats, the held set is still G15, G05, G07: the unrecorded rule's
+    // teardown (forgetHeldPairs over the satellites in view and the held set) forgets their holds.
+    ArStageRig rig(baseConfig());
+    ArScene v("G12", { { "G15", 3.0, 1.0 }, { "G05", 7.0, 2.0 }, { "G07", 4.0, 1.0 } });
+    for (const char* sat : { "G15", "G05", "G07" }) {
+        AmbiguityResolution::HeldPairFix h;
+        h.sat_i = sat;
+        h.sat_ref = "G12";
+        h.sig_hi = "L1C";
+        h.sig_lo = "L2W";
+        ArWlcStageTestAccess::hold(*rig.resolver, h);
+    }
+    AmbiguityResolution r1, r2;
+    Access::census(*rig.resolver, v.pairs, v.P, v.obs, r1);
+    v.P(0, 0) = v.P(1, 1) = 100.0;
+    Access::census(*rig.resolver, v.pairs, v.P, v.obs, r2);
+    EXPECT_EQ(rig.resolver->heldSatellites(), (std::set<std::string>{ "G05", "G07", "G15" }));
+    // The stream's satellites have all left view: the forget list is the held set alone.
+    EXPECT_EQ(rig.resolver->forgetHeldPairs(rig.resolver->heldSatellites()), 3);
+    EXPECT_EQ(ArWlcStageTestAccess::heldCount(*rig.resolver), 0u);
+}
+
 TEST(ArFixQuality, ASatelliteTiedOnOneSignalOnlyIsNotHeld) {
     ArStageRig rig(baseConfig());
     ArScene v("G12", { { "G15", 3.0, 1.0 }, { "G05", 7.0, 2.0 } });

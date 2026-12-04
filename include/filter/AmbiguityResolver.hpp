@@ -1178,8 +1178,16 @@ public:
      */
     void setHeldMemory(const HeldMemory* memory) { held_memory_ = memory; }
 
-    /// The satellites held at the last census (a satellite of a held pair, see FixQualityCounters).
-    const std::set<std::string>& heldSatellites() const { return held_pair_sats_; }
+    /**
+     * @brief The satellites held at the last census: the one held set of the user.
+     *
+     * Without a memory, the satellites tied to another at the hold scale on two signals or more,
+     * whatever the search's reference (see referenceFreeHeldSet_); with the detached hold's
+     * memory, its members on two signal groups or more.  Read by the unrecorded rule's teardown
+     * (its forget list), the float phase scale, the ionosphere file constraint and the jump
+     * test's counters.
+     */
+    const std::set<std::string>& heldSatellites() const { return held_sats_prev_; }
 
     /// Run counters of the search over the not-yet-held candidates (zero with the key off).
     const UnheldSearchCounters& unheldSearchCounters() const { return unheld_counters_; }
@@ -1748,7 +1756,6 @@ private:
 
     FixQualityCounters fix_quality_;           ///< Run counters of the census and the endings.
     std::set<std::string> held_sats_prev_;     ///< Held satellites at the previous census epoch.
-    std::set<std::string> held_pair_sats_;     ///< The pair definition of the held set, for heldSatellites().
     const HeldMemory* held_memory_{ nullptr };   ///< The detached hold's memory (null: held by variance).
     /// A DD pair is held: both satellites members of the memory's group when one is set, else its variance at hold scale.
     bool ddPairHeld_(const DdPair& p, const Eigen::MatrixXd& P) const;
