@@ -543,3 +543,8 @@ fallback (the pair reset) costs 25.7 cm in the settled median and the start's co
 is not equal within the neutral spread, and the only difference is this harm. Whether the fallback of record
 (b7d5c6e, the passes going on) removes it at 145_bake under the jump test is not measured here: that needs an engine
 with b7d5c6e and the jump test. Nothing in these rows shows a gain from the keys under the jump test.
+
+**Correction (2026-12-04, 04:00).** The seven `sd_*` columns of `closed_loop_sat_trace.csv` came with merge round 3,
+not merge round 4 as the identity paragraph above says: the round-3 rows `agu3_rpbr` and `gfu8` carry them,
+`agu3_rpbx` does not. The identity counts stand (checked by the managing session: the round-4 identity pair is
+byte-identical in both traces by raw hash).
