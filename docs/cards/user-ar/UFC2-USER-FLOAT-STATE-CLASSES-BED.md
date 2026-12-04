@@ -17,8 +17,9 @@
   separate and lead (b) is proposed as a trace column; with it no class leaves 1. One wrong first hold of 61 without
   the colour state (S28000SIM, G03 one narrow-lane cycle off), the start whose float is the most over-confident at the
   hold (3.10, rank 1; rank 52 by card UFC's 10-to-50-minute ratio); none with it, first holds a median 10.5 minutes
-  later.
-- **dates:** 2026-12-04 (pre-registration; results, section 3; the bed against the field's chain; the field's 17-site table beside the bed; the field rows P and W, pre-registered and read; the acceptance side, a scale on the search covariance measured by the run, pre-registered).
+  later. The acceptance side (a scale on the search covariance measured by the run itself; three candidates, 79 + 80
+  + 61 first fixes): no candidate ranks by the pre-registered rule, so it is closed at its step 2.
+- **dates:** 2026-12-04 (pre-registration; results, section 3; the bed against the field's chain; the field's 17-site table beside the bed; the field rows P and W, pre-registered and read; the acceptance side, a scale on the search covariance measured by the run, pre-registered and read: closed at its step 2).
 - **knobs / posture:** none armed. The bed user of card UFC 3.4 (`estimation.user_noise_estimator` absent, so off);
   the colour row adds `estimation.phase_colour_state` true with the earlier arms' law (section 1).
 - **code:** none new. Engine `D:\GnssProcessorSupport\gates\exe\x64-Release\gnss_processor_une2.exe` (branch
@@ -28,7 +29,7 @@
 - **source:** the managing session's order of 2026-12-04 (parts (i) and (ii) of card UFC approved, (i) over all bed
   receivers); card UFC sections 3.4 and 4.4.
 
-**Outcome.** Open, read on the bed and the field. On the 61 truth-bed receivers the float leaves its stated sd first in east and ZWD together; the phase-colour state takes every class under 1.3 and the wrong first holds from 1 to 0. The bed's code is white and cannot test the field's code candidate. On the 85 field starts neither diagnostic is a lever: the colour state at the network's law (three doses) lowers the ratio at quick and slow sites alike by inflating the stated sd while the error grows, not in order with the dose, and costs at every dose; the code row set to its residual's size raises the ratio. The colour state is closed as this lineage's field remedy.
+**Outcome.** Open, read on the bed and the field. On the 61 truth-bed receivers the float leaves its stated sd first in east and ZWD together; the phase-colour state takes every class under 1.3 and the wrong first holds from 1 to 0. The bed's code is white and cannot test the field's code candidate. On the 85 field starts neither diagnostic is a lever: the colour state at the network's law (three doses) lowers the ratio at quick and slow sites alike by inflating the stated sd while the error grows, not in order with the dose, and costs at every dose; the code row set to its residual's size raises the ratio. The colour state is closed as this lineage's field remedy. A scale on the search covariance measured by the run (phase or code persistence, code innovations) is closed too: none ranks the starts on the field and the bed alike, and none places the three known wrong first fixes among its larger values.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -516,3 +517,68 @@ at a price (right first fixes refused, modelled minutes) the managing session ca
 off. Otherwise closed.
 
 Reader: `D:\GnssProcessorSupport\gates\user_float_cal\ufc2\accept\accept_read.py` (written after this text).
+
+## 2026-12-04: the acceptance side: results (step 2 closes every candidate)
+
+Reader `D:\GnssProcessorSupport\gates\user_float_cal\ufc2\accept\accept_read.py` (`accept.txt`, `accept_starts.csv`);
+the descriptive count below: `descr_fp.py` (`descr_fp.txt`). One correction made before the first reading was kept: the
+bed's `first_hold_wrong` is a count of wrong held samples, not a flag; the reader takes "more than 0" as wrong.
+
+**Starts with a first fix:** r4c 79 of 85, spp1 80 of 85, the bed 61 of 61. Without one: r4c 145_bake, 144_cibg and
+144 to 147 utqi; spp1 145_bake, 144_cibg, 146_pohn, 143_utqi and 147_utqi. Every factor estimable at every first fix
+(windows of 40 epochs or more). The bed's first fixes fall on card UFC2's first holds at every receiver.
+
+| candidate | set | median (5 to 95 %) | Spearman with q_f (one-sided p) | slow against quick (one-sided p) | known wrong start: rank by F (by q_f) |
+|---|---|---|---|---|---|
+| F_P (phase persistence) | r4c | 3.10 (1.52 to 4.18) | +0.32 (0.0023) | 3.57 against 2.61 (0.0000) | 144_wuh2: 40 of 79 (4) |
+| | spp1 | 2.89 (1.31 to 3.95) | +0.36 (0.0006) | 3.25 against 2.38 (0.0000) | 146_wuh2: 28 of 80 (1) |
+| | bed | 3.24 (2.12 to 3.86) | **-0.12 (0.82)** | | S28000SIM: 44 of 61 (5) |
+| F_C (code persistence) | r4c | 2.20 (1.34 to 3.98) | -0.18 (0.94) | 2.09 against 2.45 (0.98) | 45 |
+| | spp1 | 2.20 (1.24 to 3.97) | +0.05 (0.33) | 2.06 against 2.51 (0.98) | 54 |
+| | bed | 1.07 (1.00 to 1.32) | +0.00 (0.49) | | 24 |
+| F_I (code innovation over its R) | r4c | 0.47 (0.32 to 0.98) | +0.33 (0.0015) | 0.48 against 0.45 (**0.061**) | 8 |
+| | spp1 | 0.47 (0.32 to 1.01) | +0.30 (0.0042) | 0.48 against 0.45 (**0.051**) | 13 |
+| | bed | 1.01 (0.99 to 1.05) | -0.01 (0.54) | | 21 |
+
+The level of each test is 0.0167 (0.05 / 3).
+
+- **By the rule, no candidate ranks, so step 3 is not run and the scale is closed:**
+  - F_P passes both field tests and fails the bed;
+  - F_C fails everywhere;
+  - F_I passes the field correlations, fails the slow-against-quick test on both field sets and fails the bed.
+- **The closure does not rest on the bed alone.** F_P separates the slow sites from the quick ones on the field, but it
+  does not single out the wrong first fixes. They sit mid-set by F_P (ranks 40 of 79, 28 of 80, 44 of 61), while the
+  measured ratio puts them at the top (ranks 4, 1, 5). On the bed F_P is near-uniform (2.1 to 3.9: the bed's phase
+  colour is one law at every receiver), and q_f at one epoch is one draw. A factor of that spread cannot order the
+  bed's starts, and its wrong start is not among the larger factors either.
+- **Field check against the settled position** (not in the rule): F_P +0.11 (p 0.16) on r4c and +0.22 (p 0.026) on
+  spp1; F_I +0.30 and +0.24. The settled position is itself biased at the starts that hold wrong integers (WUH2 144:
+  q 1.33 against 2.71), so this check is weak at exactly the starts in question.
+- **Field rule for wrong-looking first fixes:** it adds no start beyond the named ones. It flags spp1 146_wuh2 and not
+  144_wuh2 in r4c or r4j, whose error passes 20 cm later than 5 minutes after the fix (card UFC 4.3's wrong hold from
+  73.0 minutes). The named three are counted wrong as pre-registered.
+
+**Descriptive only, outside the rule** (the success-rate bracket at each first fix with the stated sigmas times the
+start's own F_P):
+
+| set | first fixes | refused | admitted | wrong refused | logged P_s at the first fix, median |
+|---|---|---|---|---|---|
+| r4c | 79 | 67 | 12 | 1 of 1 | 0.999424 |
+| spp1 | 80 | 71 | 9 | 1 of 1 | 0.999250 |
+| bed | 61 | 58 | 3 | 1 of 1 | 0.999519 |
+
+The success rate at a first fix sits at the gate's margin: 78 to 86 % of the logged values are under 0.99999. The three
+wrong first fixes (0.999656, 0.999378, 0.999022) sit in the same band as the right ones. A constant factor of 1.1
+refuses all three, and at that epoch it also refuses 48 of 78, 49 of 79 and 32 of 60 right first fixes (r4c, spp1, bed;
+1.5 refuses 67, 72 and 57). The success rate can therefore separate wrong from right first
+fixes only through the factor, and no factor measured here does. The minutes such refusals would cost were not
+modelled: step 3 was not reached.
+
+**What cannot be read from these runs:** the exact scaled success rate (the conditional variances are not logged:
+`log_search_spectrum` off); the search on a reduced set; the run after a refusal.
+
+**Recommendation: closed.** A covariance scale measured by the run, as specified here, does not refuse the known wrong
+first fixes without refusing nearly every right one. What separates the wrong first fixes is the float's actual error
+over its stated sd, which needs an independent reference. From disk, the largest fraction at the three wrong first fixes
+is 0.410, 0.344 and 0.145 cycle (PAIRSIGMA `cap_frac` and the success lines). A fraction-based bound (card GL5U3
+sections 6 and 7, the old cap and the per-pair odds gate) meets two of the three; it is a separate line, not this card's.
