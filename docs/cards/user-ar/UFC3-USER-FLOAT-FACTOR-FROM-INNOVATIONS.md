@@ -170,3 +170,56 @@ T = vᵀ S⁻¹ v over its m rows, ΣT / Σm cumulative over the start (chi-squa
 S), is reported beside F as a check. The w values are written to two decimals; quantization is negligible against a
 unit scale. Exact-zero innovations (an arc's first phase row, whose ambiguity starts from it) are dropped, as in card
 UFC2. Everything else stands as pre-registered.
+
+## 2026-12-04: B2, a second candidate: the martingale test of the float ambiguities (pre-registered before any reading of the search-off rows)
+
+The managing session's addition, written before parts B and B2 are read. Its premise, from the gps-reference worker's
+reading (card HRT section 8 at 3ffe218, checked here and not taken on trust): the innovations are under-dispersed (T / m
+0.16 on the field, 0.54 on the bed; phase w² 0.47 and 0.38), while the float's error over its sd is over-dispersed.
+That is what a time-correlated error looks like when the float's states absorb it: the one-step prediction sees little
+of it, and the state carries it.
+
+**The statistic.** A float ambiguity is a constant in the model (`filter.process_noise.ambiguity_q` 1e-12, negligible
+over these lags). Under a correct model its estimate is a martingale: over any interval the change has variance equal
+to the decrease of its stated variance, Var[a(t+τ) - a(t)] = q(t) - q(t+τ), and no truth is needed. A time-correlated
+error makes the estimate wander more than its variance falls. With Δa and Δq the increments, pooled over the start's
+satellites and both phase signals from the start to t:
+
+    k²(t; τ) = Σ Δa² / Σ Δq,    k = √k²
+
+k is the factor on the ambiguity class of the float's covariance (card UFC2's D P D).
+
+**From the trace** (`closed_loop_sat_trace.csv` of the search-off rows; all columns present):
+- the series per (satellite, phase signal L1C or L2W): `amb_m` and `amb_var`, the float ambiguity against the epoch's
+  pivot (`sd_pivot`) and its stated variance;
+- rows with `amb_var` above 1e-6 m² (the pivot's own rows are 0) and elevation 20 degrees and up.
+
+**Segments** (an increment across a reset is not an increment of one constant). A segment is broken at:
+- a gap over 30 s;
+- a change of `sd_pivot`;
+- any rise of `amb_var` from one epoch to the next (a slip reset, a re-seed or a re-inflation raises it; `ev_pb` is
+  "none" on every row of these runs, so the variance is the trace's own flag).
+
+**Increments.** At lag τ inside a segment (overlapping), Δa = a(t+τ) - a(t) and Δq = q(t) - q(t+τ). An increment is kept
+when Δq is at least 1e-5 m², ten steps of the trace's 1e-6 m² print. An increment counts toward k²(t) when it ends at
+or before t.
+- τ = 10 epochs (5 minutes) is the candidate. τ = 2 and 40 epochs are reported beside it: k² growing with τ is the
+  signature of a time-correlated error.
+
+**Its uncertainty:** the delete-one-satellite jackknife of ln k.
+
+**Usable** on part B's grid (every 10th epoch from epoch 41), when increments from 4 or more satellites have entered.
+
+**The questions are part B's,** with k as a fourth candidate. For the family of four, its level is 0.05 / 4 = 0.0125;
+part B's three keep their pre-registered 0.0167, and whether 0.0125 changes their verdict is stated.
+1. **Ranking:** the 17 site medians from minute 40 on `agu3_r5f` and `agu3_r5fj`, and the 61 bed receivers, as part B.
+   A candidate that fails the bed is closed.
+2. **Null:** the RMS of q / k per class (slow, quick, bed) from minute 40, as part B. On the bed, the direct check: the
+   ambiguity class's error over its sd (part B's amb_p against `truth_ambiguities.csv`) scaled by k, whose RMS should
+   be 1.
+3. **Part C:** q_HRT / k_tw(t)², with k from the twin and the same level 25.90 (α 1e-5). The position form is scaled by
+   the ambiguity class's factor as a stand-in. The ambiguity form T, which k scales directly, needs the twin build.
+
+**Descriptive** (optional, by the managing session): the same reading for the ZWD (`rt_engine.log` zwd and zwd_sd, a
+random walk with `troposphere_q` 1e-9 m²/s, so Var[Δ] = q(t) - q(t+τ) + Q τ), k²_zwd at τ = 10. Not the position: its
+process noise (`position_q` 100) makes it no constant.
