@@ -6,29 +6,33 @@
 - **topic:** user-ar
 - **status:** open
 - **summary:** The user's armed release rule (`estimation.ambiguity_resolution.hold_release_cyc` 0.25) compares each
-  held pair with the filter's ambiguity state, which the hold pseudo-observation (variance 1e-7 m²) pins to the held
-  value each epoch: the difference is zero by construction and the rule has never fired (0 HOLDREL lines in 523 runs
-  of seven rows; run-end "hold release 0" in every run). Read from disk, nothing built: the statistics the hold does
-  not pin, measured over three known wrong fixes and the right holds of 85 field starts and 60 bed receivers, and a
-  proposal (a hold-free twin float, reset to it, a bar on the released integers). Section 5: every whole-set leave
-  of the held census is a reset or change of the search reference; the search-pair key removes 12 of 13, and more
-  than half of the jump test's hold-share cost sits in them.
-- **dates in the text:** 2026-12-04 (reading and proposal)
+  held pair with the filter's ambiguity state, which the hold's install (a pseudo-update at variance 1e-7 m² on every
+  successful search) pins to the held value: the difference is zero by construction and the rule has never fired (0
+  HOLDREL lines in 523 runs of seven rows). Second form, the more serious: a hold whose memory is dropped (the bed's
+  S28000SIM at a pivot hand-over) leaves the state pinned one cycle off for 48 minutes. Read from disk, nothing built:
+  the statistics the hold does not pin (section 2); section 5, every whole-set leave of the held census is a reset or
+  change of the search reference (more than half of the jump test's hold-share cost, at no cost in position, 5a); the
+  rulings and the design comparison (section 6: one untouched float, the integers in a memory free of the reference,
+  the fixed solution by conditioning, recommended); the observe step as runs pre-registered (section 7).
+- **dates in the text:** 2026-12-04 (reading, proposal, rulings, design, pre-registration)
 - **knobs / posture:** none new; nothing built, nothing armed. The rule read is
-  `estimation.ambiguity_resolution.hold_release_cyc` (ARMED in the reference files, card ARU).
+  `estimation.ambiguity_resolution.hold_release_cyc` (ARMED in the reference files, card ARU). Section 7's float
+  twins set `network.closed_loop.ar_mode` 0 in copies of the held rows' bases.
 - **code:** read at `user/search-pivot-pair-2026-12-04` 92a4055 (the same rule at `int/2026-12-01` 9580e4b, line
-  2322).
-- **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_{agu3_rpbr,agu3_r4j,spp0,spp1}_<doy>_<site>` (85 each),
-  `_rap_{ufb,sppb0,sppb1}_<rx>` (61 each). Readers and outputs: `D:/GnssProcessorSupport/gates/hold_release_test/`.
+  2322); section 6 at `int/2026-12-01` ac99799.
+- **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_{agu3_rpbr,agu3_r4j,agu3_r4c,spp0,spp1}_<doy>_<site>` (85
+  each), `_rap_{ufb,sppb0,sppb1}_<rx>` (61 each); section 7: `_rap_{agu3_r5f,agu3_r5fj,agu3_r5j,agu3_r5js}_<doy>_<site>`,
+  `_rap_hrtbf_<rx>`. Readers and outputs: `D:/GnssProcessorSupport/gates/hold_release_test/`.
 - **source:** the managing session (`local_b007c645`), order of 2026-12-04 on card SPP's finding (the fix at
-  146_wuh2: nothing released it for 135 minutes).
+  146_wuh2: nothing released it for 135 minutes); accepted at 68798aa with four rulings (section 6).
 
 **Outcome.** The release rule tests a hold against itself and cannot fire; the run-end counter "hold release 0" in
-every run is inert wiring (standing invariants 1, 4 and 7). Of the statistics the traces give, the held rows'
-post-fit phase residuals (signed, per row, 10-minute mean) catch the 146_wuh2 fix 25 minutes after it at a level no
-right hold reaches, and miss the two others (144_wuh2, the bed's S28000SIM). A hold-free float beside the holds
-catches 146_wuh2 in 9.5 minutes, but flags right holds where the float itself is over-confident (UTQI, QUIN): the
-same float defect that makes the wrong fixes. Proposal: a twin float, observe mode first.
+every run is inert wiring (standing invariants 1, 4 and 7), and a dropped memory leaves its wrong integer pinned in the
+state. Of the statistics the traces give, a hold-free float beside the holds catches 146_wuh2 in 9.5 minutes but
+flags right holds where the float is over-confident (UTQI, QUIN); the fallback without a float is closed. Design
+recommended (section 6): one float recursion no hold touches, the held integers in a memory free of the reference,
+the fixed solution formed by conditioning, release as removal from memory, an entry test against the float, the
+float's covariance scaled by a factor the run measures. Observe step: float-twin runs, readings pre-registered.
 
 ## 1. The defect (read 2026-12-04)
 
@@ -272,3 +276,212 @@ was held against the old). Under (a) the census counts `leaves_present` measure 
 satellites; under the key off, 9 of 13 of them are bookkeeping of the reference. The release test of section 3 is
 read against the held set's state, not against the census, so it is unaffected by the choice; its reset of a released
 set (the main filter to the twin) is a reference-free operation.
+
+### 5a. Addendum (read 2026-12-04, 05:07): the error over the 463 epochs, and the reference rule
+
+**The error where the census loses the set.** Over the 463 epochs of (2) (held in `agu3_r4c`, no held pair in
+`agu3_r4j`, in a gap a jump-started whole-set epoch opened), the 3D error of `agu3_r4j` is 1.8 cm median and 4.6 cm at
+the 90th percentile, against 1.8 and 4.0 cm for `agu3_r4c` at the same epochs (median of the per-epoch difference 0.0
+cm). Over the other 368 of the 831 it is 4.6 and 8.7 cm against 2.1 and 4.3 cm (difference 2.3 cm median). The part
+of the jump test's hold-share cost that sits in whole-set leaves is a loss in the count, not in the position: the
+differences between the other satellites stay pinned in the state through the gap. Reader:
+`gates/hold_release_test/hrt_leaves_err.py` (output `hrt_leaves_err.txt`).
+
+**A defect of its own, with the search-pair key off: the reference rule takes the satellite with the least
+information.** `src/core/filter/AmbiguityResolver.cpp`, `buildDdPairs`, lines 566 to 582 at `int/2026-12-01` ac99799
+(566 to 579 at 92a4055): the reference of each (constellation, signal) group is the candidate of highest
+elevation, and a candidate is any ambiguity with a non-zero value and variance above the elevation mask (lines 524 to
+537). An ambiguity reset one epoch earlier is a candidate like any other, so a reset satellite of highest elevation
+becomes the common end of every pair of its group (8 of the 19 jump-started whole-set epochs, section 5 (1)). The
+held-pair memory is then lost in two places: a hold is forgotten when an arc of either of its satellites restarts
+(lines 273 to 279), and the census counts a pair held only from its double difference's variance against the current
+reference (`censusHeldPairs_`, lines 1867 to 1912; `isHeldDdVariance`, line 1883), so a reference whose own ambiguity is
+free leaves no pair held. Registered here, nothing built: section 6 decides how the reference is kept.
+
+## 6. Rulings of 2026-12-04 and the design to compare before a build (written 2026-12-04, 05:10)
+
+**Accepted** by the managing session at 68798aa (the defect checked in the source and in the run-end lines of
+`spp1_146_wuh2`, `agu3_r4j_144_wuh2` and `agu3_r4c_145_wuh2`). Its rulings:
+
+1. The fallback without a float (section 3, order item 3: the signed residual at 6.4) is closed: its level is the right
+   holds' maximum, learned from these days, and it catches one of the three wrong fixes.
+2. The level is never set on a measured null. It stays the stated alpha on the written chi-square. Where the float is
+   over-confident, the correction belongs in its covariance, by a factor that the run measures on itself; one definition
+   serves the acceptance side (card UFC2's continuation) and this statistic, agreed with that card's worker through the
+   managing session. Section 3's "level set on that null" (order item 2) is withdrawn by this ruling.
+3. The 30-minute bar of section 3 is replaced by an entry test: a candidate vector enters only if its own T against the
+   float is under the level. A released vector cannot return while the float contradicts it, and the acceptance side
+   gains the absolute fit of the best candidate, which the ratio and the success rate never test. `after_same` and
+   `after_other` stay as counts. A time bar returns only with a case that needs it.
+4. The design below.
+
+**Correction to section 1 (2026-12-04, 05:10).** The hold is not installed by `holdAmbiguities`: that function and
+`holdAmbiguitiesDd` return unless `ar_mode` is 3 (`AmbiguityResolver.cpp` lines 4430 and 4507 at ac99799), and the
+reference user runs `network.closed_loop.ar_mode` 1. The install is the search's own Joseph pseudo-update of the fixed
+pairs at `hold_variance` 1e-7 m² (lines 2964 and 3281 on the wide-lane-constrained paths, 1068 and 1135 on the full
+search), written into the filter by `resolveAmbiguities` (`RealTimeEngineEstimate.cpp` lines 531 to 532), on every
+epoch whose search succeeds, and every such search re-includes the held pairs. The ambiguity process noise is 1e-12
+m²/s (`filter.process_noise.ambiguity_q`), not zero. The finding of section 1 stands: the state the rule reads is set
+by the hold.
+
+### 6a. Two designs
+
+**(a) The twin of section 3.** A second filter that receives every measurement and no hold, beside a main filter that
+keeps writing its fixed state back. Release: the main filter reset to the twin.
+
+**(b) The network's detachment taken whole.** ONE float recursion that no hold ever touches; the held integers kept in
+memory; the fixed solution formed every epoch by conditioning the float on them,
+`x_fix = x_f - P_fa Q_a^-1 (â - N)`, `P_fix = P_f - P_fa Q_a^-1 P_af`, as output. Release is a removal from memory.
+
+**Equal while nothing is released.** For constant ambiguities in a linear Gaussian model, conditioning once on
+`a = N` at epoch k gives the same `x_fix` as installing `a = N` at the fix and carrying it: the random walks of
+position (`position_q` 100), ionosphere and troposphere do not break this, since the constraint acts on states without
+process noise. Two numerical departures, both below a millimetre: the ambiguity process noise of 1e-12 m²/s (about
+1e-7 m² over a day, the order of `hold_variance`) and the install's finite R of 1e-7 m², accumulated over every
+successful search. The fixed output of (b) does not reproduce today's held run byte for byte, for the behavioural
+reasons listed below.
+
+**What (b) has that (a) does not.** One owner of the state (the project's rule against a sibling class owning parallel
+state; (a) is that sibling); no second filter's cost; a release that only removes integers from memory (no reset to a
+twin, and section 1's second form, a memory dropped while the state stays pinned, cannot occur, since the float never
+held anything); T and the position form at hand every epoch, for the release test (section 3) and the entry test
+(ruling 3) alike.
+
+### 6b. What stands against (b)
+
+Read in the source at ac99799 (a subagent's survey; every citation below was checked in the source). Each reader of
+the filter state after a fix, what it reads today, and what it would read under (b):
+
+| reader | today | under (b) | size |
+|---|---|---|---|
+| The next epoch's search (`resolve*`, reads `getStateVector` / `getCovariance`) | the held filter: held pairs at about 1e-7 m², which dominate the ratio, the success rate and the `nl_pair_*` tests | the float conditioned on the memory first; `searchUnheld_` (line 1951) already does this algebra | the largest change: the memory on every search path, one conditioning function |
+| The held memory `held_pairs_` (line 628) | filled only when `hold_release_cyc` is above 0 and only on the wide-lane-constrained paths; the full search and the extra-wide-lane-first path keep none | the only record of the fix, so filled on every path that fixes | generalised to every path |
+| The census `censusHeldPairs_` (1883), `searchUnheld_` (1964), `heldSatellites()` (header line 1161) | "held" from a double difference's variance at hold scale (`isHeldDdVariance`) | from the memory; on the float nothing has hold-scale variance | about 30 lines |
+| Readers of `heldSatellites()`: the float phase scale (`RealTimeEngineEstimate.cpp` 172), the ionosphere-file rule (326), the unrecorded-satellite prune (`RealTimeEnginePrepare.cpp` 342), the jump test's response (`RealTimeEngineSlipQc.cpp` 968) | the census | the memory, through the same accessor | none beyond the census |
+| The code-bias gap response (`RealTimeEngineCodeBiasGap.cpp` 168 to 175) | "held" from a per-key variance under a threshold and a whole-cycle value | from the memory | about 30 lines |
+| The ionosphere-file rule (`RealTimeEngineEstimate.cpp` from line 318) | the state's ionosphere value and variance, conditioned by the hold | the float's (its held flag from the memory) | about 5 lines |
+| The extra-wide-lane-first path (`state_written`, `RealTimeEngineEstimate.cpp` lines 526 to 529) | writes the decided lanes into the filter | into the memory and the output conditioning | part of the search change |
+| The pre-update screen, the identification, the post-fit worst row and its resets (`RealTimeEngineScreen.cpp`; `KalmanFilter.cpp`; `KalmanPostFitQc.cpp` 1165 to 1170), the ambiguity-level check | innovations and residuals against the held state | against the float: a slip on a held satellite is partly absorbed by its float ambiguity, so these tests soften | no code; their thresholds re-checked on runs |
+| Seeds of new ambiguities, the pivot hand-over seed, the clock jump bar, the BSSD re-gauge | the state's clock, ionosphere and position | the float's; seeds carry large variance, the re-gauge is common mode | none |
+| Slip detectors (MW, TurboEdit, the GF jump test) | raw observables (TurboEdit's repair adds a cycle count to the state, linear) | unchanged | none |
+| Output: `writeEpochTraces`, `getPosition` and the closed-loop and satellite traces | the filter | the fixed solution, formed every epoch including epochs whose search fails or does not run; `ppp_state_` stays on the float (the ingest and the next epoch's sync read it) | 60 to 100 lines |
+| The state snapshot (`RealTimeEngineStateSnap.cpp` 491 to 492) | x and P only; holds survive a resume through the collapsed P | the memory added to the snapshot and its fingerprint | 60 to 100 lines |
+| The hold release (from line 2440) | the held state (the defect) | the float: the intended change | the test itself |
+
+Estimated size: in `AmbiguityResolver`, 250 to 300 lines over 8 to 10 functions; in the engine, 150 to 250 lines,
+mostly `resolveAmbiguities`, the outputs, the code-bias gap response and the snapshot; a key and its ledger row.
+
+**Why the fixed output departs from the held run beyond the numerical floor.** (1) Later searches accept today on the
+collapsed covariance; under (b) they search the float conditioned on the memory, the same algebra, so the set of fixes
+agrees only if that conditioning is applied before every test the search runs. (2) The gates that read the current
+state (the screens, the identification, the ambiguity-level check, the ionosphere-file test, the code-bias gap
+response) see float innovations: their decisions move. (3) A reset of a held key zeroes only its own row and column
+(`StateManager.cpp` lines 505 to 507): today the hold's information stays in position, ionosphere and the other
+ambiguities after the reset; under (b) it leaves with the key. That is section 1's second form removed, and it means
+the two runs part at the first slip, refloat or release. Agreement is expected at the sub-millimetre level until the
+first gate decision or reset differs; the comparison of a (b) build against the held run is read on those terms
+(identical up to the first differing decision, every differing decision listed).
+
+### 6c. A memory free of the reference
+
+Today the memory is keyed by the reference: `held_pairs_` is keyed `sat_i|sat_ref|sig_hi|sig_lo` (line 628), a restart
+of either satellite erases the pair (lines 273 to 279), and the census counts against the current search reference.
+A reset of the reference therefore forgets every pair of its group, though the differences between the others stay
+determined. A re-expression exists: `rekeyHeldPairsToReference` (lines 347 to 398) re-keys a group from an old to a new
+reference through the bridge pair (new minus old), and drops the pairs it cannot bridge; it runs only at a change of
+the search reference and only with `search_includes_pivot` on (lines 704 to 707). The memory free of the reference:
+
+- before a restart erases the pairs of a reference, the group is re-keyed to a held survivor through the existing
+  function (the bridge is the survivor's own held pair), then only the restarted satellite's pair is dropped; the same
+  at every change of the search reference, with the key on or off;
+- equivalently, the integers kept per satellite against one anchor per (constellation, signal) group, any pair formed by
+  subtraction; the anchor carries no meaning and needs no re-keying;
+- the census counted from the memory, not from a variance.
+
+Cost: the first form is about 20 lines in the forget path plus the census from memory (about 30 lines, the same change
+(b) needs). Under (b) the memory is the only record of the fix, so it must be free of the reference; under (a) it is a
+bookkeeping repair. With it, neither a reset nor a change of the reference costs the other pairs, and the reference
+rule's choice of a reset satellite (section 5a) no longer reaches the held set; the rule is then a matter of the
+search's conditioning only.
+
+### 6d. The calibration factor (ruling 2): the definition proposed for agreement
+
+The statistic is computed with the float's covariance scaled by `k²`: `T = (â - N)' (k² Q_a)^-1 (â - N)`, alpha 1e-5 on
+chi-square with |H| degrees of freedom, as written. The proposal for `k²`, a quantity the run measures on itself
+without truth: the windowed mean of the float's normalized innovation squared over its phase rows, `v' S^-1 v / m`
+(30 minutes, the user's own float; bounded below by 1). Whether it tracks the float's position over-confidence is
+measured on the bed against truth (section 7, reading 5 gives the truth side; the innovation side needs the build's
+trace column). The definition is not final until the managing session has agreed it with card UFC2's worker; this card
+uses whatever that agreement gives, in one place for both sides.
+
+### 6e. The recommendation
+
+Design (b), with the memory free of the reference (6c), the entry test (ruling 3) and the release as a removal from
+memory. Nothing in 6b is a cost of principle: the largest item, the search on the float conditioned on the memory, is
+the algebra `searchUnheld_` already carries; the rest are readers that move from a variance test to the memory, the
+output formed every epoch, and the snapshot. The behaviour of the screens on the float is the one open question that
+only runs answer, and section 7's twins measure it in part (the float's error over its sd).
+
+## 7. The observe step as runs: pre-registration (written 2026-12-04, 05:10, before any run of it is read)
+
+**Rows.** A run with the user's integer search off (`network.closed_loop.ar_mode` 0, the key that sets the replayed
+consumer's search; `estimation.ambiguity_resolution.mode` is not read by the consumer) is the float that the held run
+would keep beside its holds. No float-only row of this posture is on disk: the one row with the search off,
+`agu3_pppGps0`, is a different posture (standard PPP, without the network's products), and the earlier `*f` rows (for example `agu3_re26c0f`) keep the
+search running with the ratio at 1e9. Arms: copies of the rows' own bases with only the named keys and the run paths
+changed, one slot each, through the run gate.
+
+| row | base | keys | engine | priority | twin of |
+|---|---|---|---|---|---|
+| `agu3_r5j` | `_rap_agu3_rpbx_<doy>_<site>` | `gf_jump_m` 8 | `gnss_processor_m1204r5.exe` | 05 | (card SPP) |
+| `agu3_r5js` | same | `gf_jump_m` 8, `search_includes_pivot` | same | 05 | (card SPP) |
+| `agu3_r5f` | same | `ar_mode` 0 | same | 06 | `agu3_r4c`, `spp0`, `spp1` |
+| `agu3_r5fj` | same | `ar_mode` 0, `gf_jump_m` 8 | same | 06 | `agu3_r4j`, `agu3_r5j`, `agu3_r5js` |
+| `hrtbf` (61 receivers) | `_rap_ufb_<rx>` | `ar_mode` 0 | `gnss_processor_spp1204.exe` | 06 | `sppb0`, `sppb1` |
+
+Only `agu3_r5fj` has its held rows on the same engine (`agu3_r5j`, `agu3_r5js`). The held rows of `agu3_r5f` ran on
+`gnss_processor_m1204r4.exe` (`agu3_r4c`) and `gnss_processor_spp1204.exe` (`spp0`, `spp1`); the bed's held rows and
+their twin share `gnss_processor_spp1204.exe`. The managing session found m1204r5 identical to m1204r4 in products and
+every trace on three runs (2026-12-04), so `agu3_r4c` and `agu3_r5f` differ by the search alone if that carries over.
+
+**Reading 1, first check (before any statistic).** For each held run and its twin, the closed-loop trace columns
+`n_sats east_m north_m up_m sig_e_m sig_n_m sig_u_m` and the satellite trace are compared epoch by epoch from the
+start to the held run's first epoch with `n_held` above 0 (and, separately, to its first `ar_success`). Equal means
+equal to the printed digits. A pair that differs is reported with its first differing epoch and the log lines of both
+runs at it, named by what the search changes besides the hold (a state written by the extra-wide-lane path, a
+code-bias reset of `wl_branch_check`, a partner refloat, a reference-satellite rule, or the engine). A pair that
+differs for a reason outside the search is still read below, marked, and kept out of the false-release count.
+
+**Reading 2, the position form at every held epoch.** For every held epoch (`n_held` above 0) of every held row
+(`agu3_r4c`, `spp0`, `spp1` against `agu3_r5f`; `agu3_r4j`, `agu3_r5j`, `agu3_r5js` against `agu3_r5fj`; `sppb0`,
+`sppb1` against `hrtbf`): `q = sum over east, north, up of (x_held - x_twin)^2 / sig_twin^2`, the twin's stated
+variance only (conservative against `d' (P_twin - P_held)^-1 d`, section 2f). Level: alpha 1e-5 on chi-square(3),
+25.90, as written; no level is set on these runs. Two forms: per epoch, and with persistence (10 consecutive held
+epochs above). Reported per row: held epochs, epochs above, held spans with a crossing, both forms.
+
+**Reading 3, the three wrong fixes.** The crossing time, per epoch and with persistence, in minutes after the fix:
+146_wuh2 (`spp1`, and in `agu3_r5js` if it holds there), 144_wuh2 (`agu3_r4j`, `agu3_r5j`), the bed's S28000SIM
+(`sppb0`). Wrong-looking holds in the field are the held spans whose 3D error is 10 cm or more for 10 consecutive
+epochs (no truth of the integers there); on the bed, the held spans whose 3D error is 10 cm or more for 10
+consecutive epochs, with S28000SIM in `sppb0` expected; any other is reported by name.
+
+**Reading 4, the right holds that cross.** Every held span that is not wrong-looking (3D error under 10 cm at every
+held epoch) and crosses, by start, with its held 3D error, the twin's 3D error and the twin's stated 3D sd at the
+crossing, and the minutes since the span began. The count of right spans crossing over all right spans is the
+false-release count of the position form (per epoch and with persistence).
+
+**Reading 5, the float's error over its stated sd.** For each twin run at every epoch: `z_e = east_m / sig_e_m`,
+`z_n`, `z_u`, and `z2 = (z_e^2 + z_n^2 + z_u^2) / 3`. Per site (field: against the station's known coordinates; bed:
+truth): the mean and the 50th, 90th and 99th percentiles of `z2`, the mean of each component's `z^2`, from minute 0
+and from minute 30. This is the measurement the acceptance side's calibration factor needs (ruling 2); it is reported
+as measured and does not enter the level of readings 2 to 4.
+
+**Reading 6, the ambiguity form.** It needs covariance the traces do not carry. A later build would add, per epoch
+of the user (closed-loop trace) and per held pair (satellite trace): the twin's double difference of each held pair
+in cycles (`amb_tw_cyc`), its sd (`amb_tw_sd_cyc`), the held integer (`amb_held`), the statistic `T` and its degrees
+of freedom (`T_amb`, `T_dof`, computed in the engine from the full `Q_tw` of the held set, since a covariance matrix
+of tens of entries per epoch is not a trace column), the twin's full 3 by 3 position covariance (`cov_en`, `cov_eu`,
+`cov_nu` beside the sds) and the held filter's (for `d' (P_twin - P_held)^-1 d`), and the calibration factor of ruling
+2 with the statistic scaled by it (`T_amb_k`).
+
+**Not read from these runs.** No release is simulated; no level is chosen; no arming follows.
