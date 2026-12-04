@@ -10,7 +10,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_pbd{0,1}_{s_6,n146_6,n147_2}`; tools and readings `D:/GnssProcessorSupport/gates/gl5/` (`pbd_*`, `guam_read_pbd*`, `hour6*`).
 - **source:** [GL5C](GL5C_gps_l5_cascade_2026-12-02.md) (sections 1 to "night 2": the cascade, the one band-5 family, the Block IIF drift as the cost of hours 3 to 6); the managing session's order of 2026-12-03 12:45.
 
-**Outcome.** The estimate selects the drifting satellites from each satellite's own data: on two field days only Block IIF satellites enter (10 of 11 on day 146, all 11 on day 147), with no block table. On the simulator no satellite enters and the arm is byte-identical to the family arm. On field day 146 the pair in hours 3 to 5 is within 1 point of two bands (+0.80, +0.55, -0.33) and the IIF monitor releases fall from 68 to 6, but hour 6 stays 1.74 points under, all of it at GUAM00GUM and SVTL00RUS, as with the diagnostic class. The E26 row of the complete L5 posture (`e26l5`, engine `gl5h`, against `agu3_rpbx`): the pair over hours 3 to 6 is at or above two bands on the simulator and four of five days, hour 6 under on every field day, 0 wrong and 0 differing integers; users level in the paired medians, hold share after 60 minutes 95 to 90 % pooled. A proposal for the uncertified band-5 re-hosts stands for decision. The WUH2 case (a two-band user on the three-band products, day 146) is a wrong user fix tipped by a smooth 1 to 2 cm difference of the three-band wire's L1/L2 realization, not an unmarked step. Not armed.
+**Outcome.** The estimate selects the drifting satellites from each satellite's own data: on two field days only Block IIF satellites enter (10 of 11 on day 146, all 11 on day 147), with no block table. On the simulator no satellite enters and the arm is byte-identical to the family arm. On field day 146 the pair in hours 3 to 5 is within 1 point of two bands (+0.80, +0.55, -0.33) and the IIF monitor releases fall from 68 to 6, but hour 6 stays 1.74 points under, all of it at GUAM00GUM and SVTL00RUS, as with the diagnostic class. The E26 row of the complete L5 posture (`e26l5`, engine `gl5h`, against `agu3_rpbx`): the pair over hours 3 to 6 is at or above two bands on the simulator and four of five days, hour 6 under on every field day, 0 wrong and 0 differing integers; users level in the paired medians, hold share after 60 minutes 95 to 90 % pooled. A proposal for the uncertified band-5 re-hosts stands for decision. The WUH2 case (a two-band user on the three-band products, day 146) is a wrong user fix, not an unmarked step. The three-band network leaves the L1/L2 products a two-band user reads within millimetres of the two-band network's, against CODE and the truth (the 1 to 2 cm first reported was a sign error of the measurement, corrected). Not armed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -425,3 +425,58 @@ in the gps-user session's `_user/dfg/bad_holds.txt`):
   unchanged. A service that serves two-band users from three-band products needs that difference bounded or explained:
   a proposal, not built.
 - The L5 posture is not called "sound" in this card until the producer question is answered.
+
+## 2026-12-03 (evening, 3): the L1/L2 products a two-band user reads, against CODE and the truth; a correction
+
+**Verdict: the third band does not change the L1/L2 products a two-band user reads beyond a few millimetres.** Between
+satellites, at each epoch, the three-band wire differs from the two-band wire by a median of 0.008 narrow-lane cycle
+(0.9 mm) on day 146 (90 %: 0.032), 0.003 on day 143 and 0.001 on the simulator. Against CODE's clock and phase biases
+the two-band network sits at 0.026 and the three-band network at 0.032 on day 146 (90 %: 0.067 and 0.083), at 0.043 and
+0.045 on day 143; on the simulator both sit at 0.019 against the truth. A slight degradation on day 146, at most 3 mm on
+single satellites, a little larger on band-5 satellites; no tenth of a cycle anywhere.
+
+**Correction of the section above ("evening, 2").** Its statement that the three-band wire realizes the two-band user's
+L1/L2 quantity 1 to 2 cm differently on every satellite (median 0.10 and 90 % 0.22 narrow-lane cycle, the table there and
+the per-pair values against G11) is wrong. It is an error of the measurement, not of the network:
+- `wire_cmp_wuh2.py` and `wire_frac.py` added the product's phase bias to its clock correction. The product's phase bias
+  enters with the opposite sign: of the four sign combinations against CODE and the truth, only the clock correction
+  minus the phase bias brings the two-band networks to 0.019 (simulator) and 0.026 (day 146) cycle; the other three read
+  as random fractions (0.20 to 0.21). With the wrong sign, a change shared by the clock and the bias does not cancel and
+  reads as a fractional difference.
+- `wire_frac.py` also removed one narrow-lane frame per satellite over three hours, which reads an integer frame step
+  inside the window as a difference.
+- Re-measured with the sign corrected (`wire_cmp_wuh2_fixed.txt`): the WUH2 pairs against G11 sit on integers within
+  0.09 cycle over 02:30 to 06:00 (G05 +1.00, G09 +1.94 to +2.09, G06, G12, G19, G20 within 0.07 of 0).
+- The rest of that section stands: no step, no mark, no producer event; the wrong fix is the two-band user's acceptance
+  (search ratio 6.41 against 4.65 on the two-band wire) and its missing release. The wire differences behind the flip are
+  at the millimetre level; the two users' floats diverge by far more than the wires do, so the flip lies in the user's own
+  filter path, not in a measurable product defect.
+
+**The check** (the author's rule allows CODE's products as the independent check; `code_check.py`, `code_check.txt`,
+`wire_frac_wrapped.txt`, `wire_frac_persat146.txt`). The product's C record is the network's correction to the a priori
+clock, CODE's 30 s clock (named in the S header), so that clock cancels. Per satellite and epoch: X = C - PB_IF(network)
++ OSB_IF(CODE, phase L1C and L2W, daily). The epoch's level common to all satellites is the circular mean (a user's
+receiver clock takes it); the wide-lane frame is removed with its ionosphere-free share; each residual is wrapped to the
+nearest integer, so integer frame steps are not read. Hours 2 to 6.
+
+1. *What the 0.10 was:* between satellites, after the common level was removed, not a common level; and wrong (above).
+2. *Which network sits nearer CODE*, median |f| in narrow-lane cycles:
+
+| Bed | Two-band, all / IIF / GPS III / no L5 | Three-band, all / IIF / GPS III / no L5 |
+|---|---|---|
+| Day 146, against CODE | 0.026 / 0.018 / 0.047 / 0.024 | 0.032 / 0.024 / 0.048 / 0.030 |
+| Day 143, against CODE | 0.043 / 0.033 / 0.442 / 0.025 | 0.045 / 0.034 / 0.437 / 0.027 |
+| Simulator, against truth | 0.019 / 0.013 / 0.451 / 0.013 | 0.019 / 0.013 / 0.451 / 0.014 |
+
+   - The largest per-satellite changes on day 146 (03:00 to 06:00), two-band to three-band against CODE: G04 (GPS III)
+     0.044 to 0.074; the IIF satellites G09 0.020 to 0.049, G06 0.012 to 0.035, G24 0.023 to 0.044 (all three entered
+     the drift state on this day); without L5, G17 0.024 to 0.042 and G19 0.017 to 0.029. The band-5 satellites move a
+     little more than the others; every change is 2 to 3 mm.
+   - GPS III sits about half a narrow-lane cycle from the reference on the simulator and on day 143, the same in both
+     networks: a constant of convention between the network's GPS III L1C/L2W and the reference's, not a change by the
+     third band. Named, not followed here.
+3. *Simulator against the truth:* both networks at 0.019 (no difference at the third decimal).
+
+**State.** The third band leaves the L1/L2 products a two-band user reads at the millimetre level (0.006 cycle worse in
+the median on day 146, nothing on day 143 or the simulator). This does not stand between "level with two bands" and
+"sound". The certification arms continue.
