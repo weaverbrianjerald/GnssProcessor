@@ -27,7 +27,7 @@
   your three-carrier test"; card HWL section 2.1 (`docs/cards/user-ar/HWL-HOLDS-THAT-GO-WRONG-LATER.md` on branch
   `user/iono-row-gm-r2-2026-12-03` at 7453a97, not yet on the integration branch).
 
-**Outcome.** Open: the chosen form (the exact null law, m = 8 by the key, a floor on the MW term at one model unit; no GF floor, since the model's phase sigma is a safe weight, not the receiver's noise) is built and run. Stage 1 of record, on a current simulator network: single-carrier slips 18 of 18, (1,1) 8 of 9, 2 flags on the clean file, 0 wrong held; a pivot flag costs every hold for about 21 minutes at 1 to 3.5 cm (the response's stated cost). On the 85 starts: 0 held integers changed, 7 of 11 jumps caught (felt still: 1 of 7), 56 flags on held satellites, 32 pivot flags, hold share after minute 60 down 1.9 points. Level and m: no choice made.
+**Outcome.** Open: the chosen form (the exact null law, m = 8 by the key, a floor on the MW term at one model unit; no GF floor, since the model's phase sigma is a safe weight, not the receiver's noise) is built and run. Stage 1 of record, on a current simulator network: single-carrier slips 18 of 18, (1,1) 8 of 9, 2 flags on the clean file, 0 wrong held; a pivot flag costs every hold for about 21 minutes at 1 to 3.5 cm (the response's stated cost). On the 85 starts: 0 held integers changed, 7 of 11 jumps caught (felt still: 1 of 7), 56 flags on held satellites, 32 pivot flags, hold share after minute 60 down 1.9 points, at a cost of 0.6 cm in the median at the epochs concerned, while the epochs above 50 cm fall from 39 to 0. Level and m: no choice made.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -593,3 +593,65 @@ by gaps shortly before. By satellite: G02 16, G01 6, G16 4, G03 and G29 2 each, 
 04:27 and 05:00 at 16 to 20 degrees, about 4 minutes earlier each day than the day before (the sidereal repeat), the
 signature of the site's horizon at that azimuth (G16 at 19 degrees about 05:40 likewise on days 144 to 146). The
 response (reset of both carriers) is the right one for these: they are real phase breaks without a loss-of-lock bit.
+
+## 2026-12-04 (early): what the lost holds cost in position, and why 146_wuh2 G25 05:37:30 is still felt
+
+**Hold cost by epoch class** (the managing session's tool `gates/manager_tools/hold_cost.py`, re-run here, output
+`gates/gfu/hold_cost_gfu.txt`). The 85 starts, 20,399 epochs after minute 60. Each epoch is put in one class by which
+row holds at least one integer there, and the 3D error of both rows is read at those same epochs (median, 90 %).
+
+`agu3_rpbx` (A) against `gfu8` (B):
+
+| class | epochs | A median / 90 % | B median / 90 % |
+|---|---|---|---|
+| hold in both | 15,119 (74.1 %) | 2.2 / 6.4 cm | 2.2 / 6.3 cm |
+| hold in A only (holds the test loses) | 831 (4.1 %) | 1.9 / 4.1 cm | 2.5 / 6.9 cm |
+| hold in B only (holds the test gains) | 438 (2.1 %) | 6.6 / 17.2 cm | 2.1 / 5.1 cm |
+| hold in neither | 4,011 (19.7 %) | 6.4 / 13.5 cm | 6.2 / 12.7 cm |
+| all epochs: 50 / 90 / 99 % | | 2.8 / 8.6 / 22.1 cm | 2.7 / 8.2 / 17.4 cm |
+| epochs above 20 cm / above 50 cm | | 253 / 39 | 157 / 0 |
+
+`agu3_rpbx` (A) against `gfu4` (B), the shipped form:
+
+| class | epochs | A median / 90 % | B median / 90 % |
+|---|---|---|---|
+| hold in both | 15,460 (75.8 %) | 2.2 / 6.2 cm | 2.2 / 6.2 cm |
+| hold in A only | 490 (2.4 %) | 4.4 / 9.5 cm | 5.1 / 10.0 cm |
+| hold in B only | 248 (1.2 %) | 6.6 / 12.9 cm | 1.9 / 5.3 cm |
+| hold in neither | 4,201 (20.6 %) | 6.4 / 14.0 cm | 6.6 / 13.2 cm |
+| all epochs: 50 / 90 / 99 % | | 2.8 / 8.6 / 22.1 cm | 2.7 / 8.6 / 18.2 cm |
+| epochs above 20 cm / above 50 cm | | 253 / 39 | 164 / 0 |
+
+`gfu4` (A) against `gfu8` (B):
+
+| class | epochs | A median / 90 % | B median / 90 % |
+|---|---|---|---|
+| hold in both | 14,908 (73.1 %) | 2.2 / 6.2 cm | 2.2 / 6.2 cm |
+| hold in A only | 800 (3.9 %) | 2.0 / 4.5 cm | 2.5 / 6.9 cm |
+| hold in B only | 649 (3.2 %) | 5.9 / 10.0 cm | 3.8 / 8.3 cm |
+| hold in neither | 4,042 (19.8 %) | 6.6 / 13.3 cm | 6.2 / 12.7 cm |
+| all epochs: 50 / 90 / 99 % | | 2.7 / 8.6 / 18.2 cm | 2.7 / 8.2 / 17.4 cm |
+| epochs above 20 cm / above 50 cm | | 164 / 0 | 157 / 0 |
+
+Read: the 1.9 points of hold share the chosen form gives up are 831 epochs at which the position is 0.6 cm worse in
+the median (2.5 against 1.9 cm) and 2.8 cm worse at 90 %; at the 438 epochs it gains, the reference is 4.5 cm worse in
+the median and 12.1 cm at 90 %. Over all epochs the 99th percentile falls from 22.1 to 17.4 cm and the epochs above 50
+cm from 39 to 0. Against the shipped form the chosen form trades 800 lost epochs (0.5 cm in the median) for 649 gained
+(2.1 cm), and lowers the 90th and 99th percentiles by 0.4 and 0.8 cm. No other level or m has engine runs: the rows of
+m 12 and of the level 1e-4 are offline only (the level table above), and no hold-cost table exists for them.
+
+**146_wuh2 G25 L1C at 05:37:30, still felt after 14 resets of G25 that morning.** The offline port (`gates/gfu/g25/
+g25_146.py`, output `g25_146.txt`: every test of G25 from 04:30 to 05:50 under the chosen form) reproduces the engine's
+14 flags of G25 that morning, the last two (05:31:00 and 05:32:00) with the engine's p to three digits. The reason
+the 05:37:30 jump is not flagged is the GF term's own scale at that epoch, not the resets.
+- A reset re-floats G25's two ambiguities. It does not restart the test's own history, and a flagged value never
+  enters that history. Unflagged values do, near-misses included.
+- From 05:32:30 G25's GF steps grow at 15 degrees: 05:34:00 r +10.0 cm (p 1.1e-3, just above the level, not flagged),
+  05:35:00 -7.8 cm, then smaller ones. Each enters the eight-value history, and the GF own scale rises from 1.35 cm at
+  05:31:00 to 1.94 cm at 05:33:30, 3.98 cm at 05:35:00 and 5.07 cm at 05:37:30.
+- At 05:37:30 the GF step r is -22.5 cm (one L1 cycle is 19.0 cm in GF), MW -0.56 m (0.34 of its scale). Against the
+  inflated scale the GF term is 4.4 scales: p 4.6e-3, above the level 1e-3. After it the scale reaches 9.4 to 13.3 cm,
+  and the test is blind on G25 until the arc ends.
+- The longer history of m 12 at 1e-3 dilutes the near-misses and catches this jump offline (the level table above).
+  The weakness is that one unflagged near-miss enters an eight-value own scale in full; a robust scale (a median or a
+  trimmed RMS) would keep it out. No change is proposed here; it would be a new form.
