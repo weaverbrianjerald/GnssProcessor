@@ -17,6 +17,8 @@
 #pragma once
 
 #include <cstddef>
+#include <utility>
+#include <vector>
 
 namespace GnssProcessor {
 
@@ -200,6 +202,27 @@ inline constexpr double kHeldVarianceFactor = 10.0;
  */
 constexpr bool isHeldDdVariance(double var_m2, double hold_variance_m2) {
     return hold_variance_m2 > 0.0 && var_m2 <= kHeldVarianceFactor * hold_variance_m2;
+}
+
+/**
+ * @brief Is one between-satellite ambiguity held, read from its pairs: the census rule
+ *        (@ref isHeldDdVariance) on the difference with some partner ambiguity.
+ *
+ * A held ambiguity is constrained in a difference with its pair's other end, not on its own:
+ * its own variance keeps the receiver-wide part (3.6e-4 m^2 on a field user), while the
+ * difference sits at the hold variance.  A float ambiguity has no such partner.
+ *
+ * @param var_i             The ambiguity's own variance [m^2].
+ * @param partners          Each partner (same signal, same constellation): its variance and
+ *                          the covariance with the ambiguity [m^2].
+ * @param hold_variance_m2  The fix's pseudo-observation variance [m^2].
+ * @return True when var_i + var_j - 2 cov_ij is held for at least one partner.
+ */
+inline bool isHeldByAnyPair(double var_i, const std::vector<std::pair<double, double>>& partners,
+                            double hold_variance_m2) {
+    for (const auto& [var_j, cov_ij] : partners)
+        if (isHeldDdVariance(var_i + var_j - 2.0 * cov_ij, hold_variance_m2)) return true;
+    return false;
 }
 
 /**

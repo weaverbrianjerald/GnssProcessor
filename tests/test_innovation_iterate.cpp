@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include "filter/AmbiguityResolverStages.hpp"
 #include "filter/InnovationIdentification.hpp"
 
 #include <cmath>
@@ -224,4 +225,37 @@ TEST(InnovationIterate, SingleSlipStaysClear) {
         EXPECT_EQ(decideIdentityStep(id), IdentityStep::Act);
     }
     EXPECT_EQ(decideIdentityStep(identify({})), IdentityStep::Quiet);
+}
+
+// Three slips at one epoch: with the first in the model, the other two are the runner-up and the third candidate,
+// both over their points; the default-log line names all three with their statistics.
+TEST(InnovationIterate, ThirdCandidateInTheLine) {
+    const InnovationIdentity id =
+        identify({ { "G05", 3.0 * kL1, 3.0 * kL2 }, { "G19", 2.0 * kL1, 0.0 }, { "G25", 0.0, -kL2 } });
+    ASSERT_TRUE(id.valid);
+    const std::set<std::string> slipped = { "G05", "G19", "G25" };
+    EXPECT_TRUE(slipped.count(id.sat)) << id.sat;
+    EXPECT_TRUE(slipped.count(id.runner_up)) << id.runner_up;
+    EXPECT_TRUE(slipped.count(id.third)) << id.third;
+    EXPECT_NE(id.runner_up, id.third);
+    EXPECT_GT(id.third_conditional, id.third_crit);
+    EXPECT_GE(id.runner_up_conditional / id.runner_up_crit, id.third_conditional / id.third_crit);
+    const std::string line = identityDefaultLogLine(id, 2);
+    EXPECT_NE(line.find("step 2: " + id.sat), std::string::npos) << line;
+    EXPECT_NE(line.find("runner-up " + id.runner_up), std::string::npos) << line;
+    EXPECT_NE(line.find("third " + id.third), std::string::npos) << line;
+    EXPECT_NE(identityDefaultLogLine(InnovationIdentity{}, 1).find("no phase hypothesis"), std::string::npos);
+}
+
+// The held guard reads held from the ambiguity's pairs: a field hold keeps its own variance at the receiver-wide
+// 3.6e-4 m2 while its difference with the pair's other end sits at the hold variance (1e-7 m2); a float ambiguity
+// with the same own variance has no such partner.  The own variance alone never reads a field hold as held.
+TEST(InnovationIterate, HeldReadFromPairs) {
+    const double hold = 1e-7, own = 3.6e-4;
+    const double cov_held = own - 0.5 * hold;              // difference variance own + own - 2 cov = hold
+    EXPECT_TRUE(isHeldByAnyPair(own, { { own, 0.0 }, { own, cov_held } }, hold));
+    EXPECT_FALSE(isHeldByAnyPair(own, { { own, 0.0 }, { own, own - 0.5 * 2.4e-4 } }, hold));   // float pair 2.4e-4
+    EXPECT_FALSE(isHeldByAnyPair(own, {}, hold));
+    EXPECT_FALSE(isHeldDdVariance(own, hold));
+    EXPECT_FALSE(isHeldByAnyPair(own, { { own, cov_held } }, 0.0));   // no hold variance: never held
 }

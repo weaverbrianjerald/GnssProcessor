@@ -8,6 +8,7 @@
 #include "filter/ResidualHistoryTracker.hpp"
 #include "filter/KalmanQcCounters.hpp"
 #include "filter/InnovationIdentification.hpp"
+#include "filter/PostFitEventLog.hpp"
 #include "aiding/AidingTypes.hpp"
 #include "common/Constants.hpp"
 #include "common/SignalBand.hpp"     // ObsType
@@ -419,6 +420,25 @@ namespace GnssProcessor {
         std::string codeReseedRunEndLine() const;
 
         /**
+         * @brief Takes the lines the run's default log needs from the post-fit test, written since the last call:
+         *        every reset or exclusion of a satellite's phase rows with the rule that acted, the rows' return,
+         *        every code re-seed of an ambiguity, and the identification's significant identities (each pass).
+         *        The real-time engine drains them into `rt_engine` after an epoch's update passes, whatever the
+         *        keys; lines not taken are dropped at the next epoch.
+         *
+         * @return The lines, in order.
+         */
+        std::vector<std::string> takeDefaultLogLines() { return post_fit_events_.take(); }
+
+        /**
+         * @brief The run-end line of the post-fit phase-row events: resets and exclusions by rule, rows back,
+         *        rows still out.
+         *
+         * @return The line.
+         */
+        std::string postFitEventRunEndLine() const { return post_fit_events_.runEndLine(); }
+
+        /**
          * @brief The post-fit QC event counters since the last print.
          * @return Reference to the live counters; they are reset by logQcCounters().
          */
@@ -618,6 +638,12 @@ namespace GnssProcessor {
         int      iter_step_{ 0 };
         int      iter_acted_cols_{ 0 };
         int      iter_phase_rows_{ 0 };
+        /// The old pivot of a not-separable pair whose reset waits for a later pass of the epoch (empty: none).
+        std::string pair_old_pivot_sat_;
+        GnssTime    pair_old_pivot_time_{ -1, -1.0 };
+        /// The post-fit phase-row events for the run's default log, and the epoch whose returns were last read.
+        PostFitEventLog post_fit_events_;
+        GnssTime        post_fit_events_epoch_{ -1, -1.0 };
 
         // --- Construction helpers ---
 
@@ -1051,7 +1077,26 @@ namespace GnssProcessor {
          * @param w The pass's working set.
          * @return true when a row key was excluded or a handover requested (rebuild); false otherwise.
          */
-        bool leaveOutIdentityCandidates_(PostFitQcWork& w);
+        /**
+         * @brief The response to two candidates that are not separable (iteration key): both get the response of a
+         *        clear identity, the full reset of their phase ambiguities (code re-seed); a pivot among them gets
+         *        the forced handover, both barred from the pivot, and its reset on a later pass of the epoch
+         *        (@ref resetPairOldPivot_).  Never a third satellite.
+         *
+         * @param w The post-fit pass's work.
+         * @return true when a row was reset or a handover requested.
+         */
+        bool resetIdentityPair_(PostFitQcWork& w);
+
+        /**
+         * @brief The pending reset of an old pivot of a not-separable pair, on a later pass of the same epoch: its
+         *        phase rows (primary after the handover) are reset; a pivot that no satellite took is left to the
+         *        worst-row rule.
+         *
+         * @param w The post-fit pass's work.
+         * @return true when its rows were reset.
+         */
+        bool resetPairOldPivot_(PostFitQcWork& w);
 
         /**
          * @brief Whether the worst-row rule leaves a held ambiguity's row out instead of re-seeding it from code:
@@ -1063,13 +1108,14 @@ namespace GnssProcessor {
         bool iterHeldGuardActive_(const GnssTime& t) const;
 
         /**
-         * @brief Whether the ambiguity of @p prim on @p sig is held, by the resolver's census rule
-         *        (isHeldDdVariance against estimation.ambiguity_resolution.hold_variance).
+         * @brief Whether the ambiguity of @p prim on @p sig is held, by the resolver's census rule read from its
+         *        pairs (isHeldByAnyPair: the difference with some ambiguity of the same signal and constellation
+         *        at hold scale, against estimation.ambiguity_resolution.hold_variance).
          *
          * @param prim The satellite (primary of a between-satellite row).
          * @param sig  The phase signal.
-         * @param P    The pre-update covariance of the pass.
-         * @return true when the ambiguity exists and its variance is at hold scale.
+         * @param P    The covariance before any reset of the pass.
+         * @return true when the ambiguity exists and one of its differences is at hold scale.
          */
         bool ambiguityHeld_(const std::string& prim, const std::string& sig, const Eigen::MatrixXd& P) const;
 

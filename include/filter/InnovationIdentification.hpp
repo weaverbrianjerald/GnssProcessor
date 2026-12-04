@@ -46,6 +46,9 @@ struct InnovationIdentity {
     std::string runner_up;                   ///< The satellite with the largest conditional statistic over its point.
     double      runner_up_conditional{ 0.0 };///< That conditional statistic T_{B|A}.
     double      runner_up_crit{ 0.0 };       ///< Its chi-square point.
+    std::string third;                       ///< The satellite with the next largest conditional ratio (logged only).
+    double      third_conditional{ 0.0 };    ///< Its conditional statistic T_{C|A}.
+    double      third_crit{ 0.0 };           ///< Its chi-square point.
     std::map<std::string, double> slip_m;    ///< The slip estimate of the named satellite per phase signal [m].
     double      runner_up_corr{ 0.0 };       ///< The largest canonical correlation rho of the named satellite's and
                                              ///< the runner-up's slip columns in the metric S^-1 (0 without a runner-up).
@@ -58,7 +61,7 @@ struct InnovationIdentity {
 enum class IdentityStep {
     Quiet,         ///< Nothing to act on: no identity, or the first candidate under its point.
     Act,           ///< Act on the first candidate: clear, or its significant runner-up separable from it.
-    NotSeparable,  ///< The first and its significant runner-up are not separable: leave both out, reset neither.
+    NotSeparable,  ///< The first and its significant runner-up are not separable: reset both (the pair reset).
 };
 
 /**
@@ -109,6 +112,17 @@ InnovationIdentity identifySlippedSatellite(const std::vector<std::string>& row_
                                             double alpha = kInnovationIdentificationAlpha);
 
 /**
+ * @brief The identity's line for the run's default log: the named satellite with T against its point, whether it
+ *        stands clear, the runner-up and the third candidate with their conditional statistics against their
+ *        points, and the separability (rho, p_mis) of the first two.
+ *
+ * @param id   The identity.
+ * @param step The pass's step within the epoch (1 = the first pass; later steps under the iteration key).
+ * @return The line ("Innovation identification step k: ...").
+ */
+std::string identityDefaultLogLine(const InnovationIdentity& id, int step);
+
+/**
  * @brief The largest canonical correlation of two column spaces in a metric.
  *
  * @param CA    Columns of the first hypothesis (m x qa).
@@ -140,9 +154,10 @@ struct InnovationIdentificationCounters {
     long long iter_acted_unclear{ 0 };   ///< Responses to a first candidate whose runner-up was significant and separable.
     long long iter_acted_later{ 0 };     ///< Responses given by an identity of a later pass (second step or beyond).
     long long iter_end_quiet{ 0 };       ///< Iterations ended with nothing significant on a later pass.
-    long long iter_end_not_separable{ 0 }; ///< Iterations ended not separable (both candidates' rows left out).
+    long long iter_end_not_separable{ 0 }; ///< Iterations ended not separable (both candidates reset as a pair).
     long long iter_end_bound{ 0 };       ///< Iterations ended at the bound on the phase rows.
-    long long iter_rows_left_out{ 0 };   ///< Phase rows left out by a not-separable ending.
+    long long iter_pair_resets{ 0 };     ///< Ambiguity resets of the two candidates of a not-separable ending (per row).
+    long long iter_pair_pivot{ 0 };      ///< Not-separable endings with the pivot among the candidates (handover).
     long long iter_held_left_out{ 0 };   ///< Held rows the worst-row rule left out instead of a code re-seed.
 };
 

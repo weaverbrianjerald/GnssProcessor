@@ -5,6 +5,8 @@
 
 #include "filter/InnovationIdentification.hpp"
 
+#include <fmt/format.h>
+
 #include "common/GnssIdentity.hpp"   // SatPairId
 
 #include <algorithm>
@@ -123,6 +125,7 @@ InnovationIdentity identifySlippedSatellite(const std::vector<std::string>& row_
     // The conditional step: every other satellite with the named one's slip in the model.
     bool all_under = true;
     double worst_ratio = -1.0;
+    double third_ratio = -1.0;
     const Hyp* runner = nullptr;
     for (const Hyp& h : hyps) {
         if (&h == best || !h.ok) continue;
@@ -135,11 +138,22 @@ InnovationIdentity identifySlippedSatellite(const std::vector<std::string>& row_
         const double crit = chiSquareUpperQuantile(alpha0, static_cast<int>(h.C.cols()));
         if (cond > crit) all_under = false;
         if (cond / crit > worst_ratio) {
+            if (runner) {   // the former runner-up becomes the third candidate
+                out.third = out.runner_up;
+                out.third_conditional = out.runner_up_conditional;
+                out.third_crit = out.runner_up_crit;
+                third_ratio = worst_ratio;
+            }
             worst_ratio = cond / crit;
             out.runner_up = h.sat;
             out.runner_up_conditional = cond;
             out.runner_up_crit = crit;
             runner = &h;
+        } else if (cond / crit > third_ratio) {
+            third_ratio = cond / crit;
+            out.third = h.sat;
+            out.third_conditional = cond;
+            out.third_crit = crit;
         }
     }
     out.clear = out.stat > out.crit && all_under;
@@ -153,6 +167,20 @@ InnovationIdentity identifySlippedSatellite(const std::vector<std::string>& row_
         out.misident_prob = 0.5 * std::erfc(z / std::sqrt(2.0));
     }
     return out;
+}
+
+std::string identityDefaultLogLine(const InnovationIdentity& id, int step) {
+    if (!id.valid) return fmt::format("Innovation identification step {}: no phase hypothesis", step);
+    std::string text = fmt::format("Innovation identification step {}: {} T {:.1f} {} {:.1f} ({})", step, id.sat,
+                                   id.stat, id.stat > id.crit ? ">" : "<=", id.crit, id.clear ? "clear" : "not clear");
+    if (!id.runner_up.empty())
+        text += fmt::format(", runner-up {} T_cond {:.1f} {} {:.1f} (rho {:.3f}, p_mis {:.2e})", id.runner_up,
+                            id.runner_up_conditional, id.runner_up_conditional > id.runner_up_crit ? ">" : "<=",
+                            id.runner_up_crit, id.runner_up_corr, id.misident_prob);
+    if (!id.third.empty())
+        text += fmt::format(", third {} T_cond {:.1f} {} {:.1f}", id.third, id.third_conditional,
+                            id.third_conditional > id.third_crit ? ">" : "<=", id.third_crit);
+    return text;
 }
 
 double largestCanonicalCorrelation(const Eigen::MatrixXd& CA, const Eigen::MatrixXd& CB, const Eigen::MatrixXd& S_inv) {
