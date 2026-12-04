@@ -504,3 +504,59 @@ white noise. A gap under 0.05 with the residual's Λ near part B's: local (the u
 multipath, or on the bed the fixture's per-receiver colour if its draws are independent). Between: mixed, stated with
 both numbers. Bed and field are read apart: the bed's colour is known, so it is the check that the reading finds a
 local origin where the origin is known to be local (if the fixture draws its colour per receiver).
+
+## 2026-12-04: D, a ninth row (the hold test in act on code sd x2) and three questions on the code rows (pre-registered before the row is run and before the code rows are read)
+
+Ordered by the managing session after the field reading of D (only the code standard deviation moves T: pooled median
+R 3.16, 1.34, 0.84). Written before any run of the row below exists and before any reader of the code rows is written.
+The bed rows of c2 and c3 are running and not yet read.
+
+### Row `dhs_c2a`
+
+**Arms.** `dhs_c2` (code standard deviation 0.6 m) with `estimation.ambiguity_resolution.hold_test` = `act`, the key
+value of `dha`: 85 field starts, engine `gnss_processor_dhold1204.exe` (sha256[:16] c906b4a56fb7d595), against
+`dhs_c2`. It tests the ruling that act waits for an honest covariance.
+
+**Reading.** Every HELDREL release and return (`dh_read.py`'s parse), with `after_same` and `after_other`; the 3D error
+at the release epoch; a release is of a right hold when the 3D error stayed under 10 cm at every epoch of the held span
+up to the release, else of a wrong-looking one. The grades of `dh_read.grades` per start, run minus `dhs_c2`; the
+wrong-looking holds (`wrong_holds.py`'s rule), with 146_pohn and 146_utqi by name.
+
+**The count the level allows.** The level is set at 1e-5 per test row: over the 14,277 right-held test rows of
+`dhs_c2`, 0.14 rows above it, so nominally no release of a right hold.
+
+**Expected value, from the measure column of `dhs_c2` (already read in D), against that allowance.** In `dhs_c2`
+1,948 of the 14,277 right-held rows are above the level (13.6 %), in 16 of 68 right-held spans; in `dhm` 6,736 rows in
+37 of 66 spans, and `dha` released 93 times (67 returns after_same, 1 after_other). Scaled by spans: about 16 first
+releases of right holds and about 40 releases in all with the re-holds; the held share after minute 60 below `dhs_c2`
+by about 9 points (`dha`'s median -21 points times 16/37), outside the 2-point window. The managing session's expected
+value (right holds released rarely, the share within 2 points) is therefore expected to fail. At 146_pohn the set test
+of `dhs_c2` first crosses the level 14.5 minutes into the held span, whose wrong-looking stretch begins 40 minutes in;
+at 146_utqi 11.5 minutes in, against 38.5. Act is expected to release both spans before their wrong stretch begins;
+whether the re-hold lands on the same integers decides how those two starts end.
+
+### Questions on the code rows
+
+**Rows.** `closed_loop_sat_trace.csv` of the controls `dhm` (85 field starts) and `dhmb` (61 bed receivers), from
+minute 20 of each start: the single-difference code post-fit residual `sd_res_code_m` over its stated standard
+deviation `sd_sigma_code_m`, z = r / σ, per (satellite, code signal C1C or C2W). An arc: a run of epochs with no gap
+over 60 s.
+
+**1. Why the code (part B's code factor was 1.05).** (a) The pooled autocorrelation of z by lag at 1, 2, 5, 10, 20,
+40, 80 and 120 epochs (30 s to 60 minutes), over arcs, in two forms: uncentred (part B's form) and centred on each
+arc's mean; Λ over 20 and over 120 lags. A slow or arc-constant code error shows as an uncentred correlation that stays
+up past lag 20 and falls away when the arcs are centred. (b) Per arc of at least 20 epochs, t = mean(z) √n, the arc
+mean against its standard error under the stated white noise; the share of arcs with |t| above 3.29 (two-sided 1e-3)
+and the RMS of t, by code signal, by elevation class (arc median below 20°, 20 to 45°, above 45°) and, for C2W, by
+S2W class (the arc's median S2W from the user's RINEX: below 35, 35 to 45, 45 dB-Hz and above). Post-fit residuals are
+shrunk against σ, so the null of (b) is the bed's own share (its code is white); field against bed is the statistic.
+The bed rows `dhsb_c2` and `dhsb_c3` decide whether x2 overshoots on the bed (median R below 0.8).
+
+**2. Does it rank the sites.** Per site (17, pooled over the days), the share of arcs over the 1e-3 point and the RMS
+of t, against the float's RMS of q (D's float column, `dhm`) and the control's median R per site: Spearman over the
+sites, with a null of 10,000 shuffles of the site labels (two-sided p). The eight slow sites against the other nine
+(the difference of medians against the same shuffle), and WUH2, POHN, UTQI and SCRZ by name.
+
+**3. What can be estimated from the run itself.** A design reading in ten lines, no build: which term (a code term per
+satellite and signal constant or slow over the arc, or the code class's variance from the run's own residuals at long
+lags), what it costs at a cold start with nothing learned from other days, and its fallback.
