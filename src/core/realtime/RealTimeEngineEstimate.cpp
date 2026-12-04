@@ -336,6 +336,16 @@ void RealTimeEngine::applyNetworkIonoFile_(RtEpochContext& ctx) {
         column[obs.satellite] = idx;
         sats.push_back({ obs.satellite, obs.elevation });
     }
+    // pivot_anchor: the held satellites' slant-state covariances, for the screen's covariance by state class.
+    if (config_.getNetworkConfig().closed_loop.iono_file_pivot_anchor) {
+        const Eigen::MatrixXd P = state_manager_->getCovariance();
+        for (auto& [sat_i, st_i] : state) {
+            if (!st_i.held || st_i.pivot) continue;
+            for (const auto& [sat_j, st_j] : state)
+                if (sat_j != sat_i && st_j.held && !st_j.pivot)
+                    st_i.cov_m2[sat_j] = P(column.at(sat_i), column.at(sat_j));
+        }
+    }
 
     const double gps_seconds = TimeUtils::continuousGpsSeconds(current_time);
     const NetworkIonoEpoch* links = iono_file_->epochAt(gps_seconds);

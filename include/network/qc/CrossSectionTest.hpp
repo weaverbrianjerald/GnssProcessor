@@ -126,6 +126,18 @@ CrossSectionTail crossSectionTailPooled(CrossSectionPool& pool, const std::vecto
 // and not refused for it (null simulation, one 0.8 m value among 2.5 cm values, alpha 1e-3: equal weights refuse it
 // 2.6e-2 to 0.91 of the time, the weighted form 0.92e-3 to 1.1e-3). Correlation between the values (for instance
 // through a common reference) is not in the form. An empty @c w2 is the equal-weight form, bit for bit.
+//
+// A full covariance (the epoch's @c cov, relative, row-major m x m in the order of @c ids) brings the correlation in:
+// the generalised least-squares centre of the others and the best linear prediction of the tested value from them,
+//
+//   L = 1' S_oo^-1 x_o / 1' S_oo^-1 1,   g = S_ko S_oo^-1,
+//   d = x_id - L - g (x_o - 1 L),   V = S_kk - g S_ok + (1 - g 1)^2 / (1' S_oo^-1 1),
+//   s^2 = the pooled whitened residuals r' S_oo^-1 r of the others over the pool's epochs, over nu,
+//   T = d / (s sqrt(V)) ~ t(nu),
+//
+// exact under Gaussian values with that covariance up to one common scale (d is independent of the others' residuals).
+// With @p scale_floor the scale never falls below 1 (the stated covariance may be widened by the data, never narrowed);
+// the result reports the scale before the floor and whether it bound.
 // ---------------------------------------------------------------------------------------------------------------
 
 /// Values (the tested one included) the small cross-section needs in this epoch: the tested value and two others,
@@ -138,6 +150,7 @@ struct CrossSectionSmallEpoch {
     std::vector<std::string> ids;   ///< The identities, one per value.
     std::vector<double>      x;     ///< The values (non-finite ones are skipped).
     std::vector<double>      w2;    ///< Relative variances, one per value (> 0); empty: equal weights.
+    std::vector<double>      cov;   ///< Full relative covariance, row-major m x m (takes precedence over w2); or empty.
 };
 
 /// The recent epochs of one small cross-section test, for its pooled scale (run state; plain values).
@@ -154,6 +167,8 @@ struct CrossSectionSmallTest {
     double      t{0.0};          ///< T, the studentized difference of the tested value from the others' mean.
     double      crit{0.0};       ///< twoSidedQuantile(alpha, nu).
     bool        refused{false};  ///< |T| > crit.
+    double      scale_raw{0.0};  ///< The pooled scale before any floor.
+    bool        floored{false};  ///< The floor at 1 bound (the scale was below 1).
 };
 
 /**
@@ -172,10 +187,11 @@ void crossSectionSmallPush(CrossSectionSmallPool& pool, CrossSectionSmallEpoch e
  * @param id         The identity of the tested value.
  * @param alpha      The two-sided level.
  * @param min_values Values this epoch needs, the tested one included (kCrossSectionSmallMin; at least 3).
+ * @param scale_floor The pooled scale is not allowed below 1 (for absolute variances in @c w2 or @c cov).
  * @return The test; formed false when @p id is absent, the epoch has fewer than @p min_values values or the pool
  *         gives no degree of freedom.
  */
 CrossSectionSmallTest crossSectionSmallTest(const CrossSectionSmallPool& pool, const std::string& id, double alpha,
-                                            std::size_t min_values = kCrossSectionSmallMin);
+                                            std::size_t min_values = kCrossSectionSmallMin, bool scale_floor = false);
 
 }  // namespace GnssProcessor

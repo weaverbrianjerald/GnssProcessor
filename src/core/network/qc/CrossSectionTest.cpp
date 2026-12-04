@@ -7,6 +7,8 @@
 
 #include "math/StudentT.hpp"
 
+#include <Eigen/Dense>
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -167,8 +169,11 @@ void crossSectionSmallPush(CrossSectionSmallPool& pool, CrossSectionSmallEpoch e
     while (pool.epochs.size() > std::max<std::size_t>(1, epochs)) pool.epochs.pop_front();
 }
 
-CrossSectionSmallTest crossSectionSmallTest(const CrossSectionSmallPool& pool, const std::string& id, double alpha,
-                                            std::size_t min_values) {
+namespace {
+
+/// The equal-weight small cross-section (the form of the first commit, unchanged).
+CrossSectionSmallTest crossSectionSmallTestEqual(const CrossSectionSmallPool& pool, const std::string& id, double alpha,
+                                                 std::size_t min_values) {
     CrossSectionSmallTest r;
     if (pool.epochs.empty()) return r;
     // The others of one epoch: every finite value whose identity is not the tested one.
@@ -178,7 +183,6 @@ CrossSectionSmallTest crossSectionSmallTest(const CrossSectionSmallPool& pool, c
             if (e.ids[i] != id && std::isfinite(e.x[i])) o.push_back(e.x[i]);
         return o;
     };
-    if (!pool.epochs.back().w2.empty()) return crossSectionSmallTestWeighted(pool, id, alpha, min_values);
     const CrossSectionSmallEpoch& now = pool.epochs.back();
     double x_id = kNaN;
     for (std::size_t i = 0; i < now.x.size(); ++i)
@@ -208,6 +212,112 @@ CrossSectionSmallTest crossSectionSmallTest(const CrossSectionSmallPool& pool, c
     r.t = (x_id - mean_now) / (r.scale * std::sqrt(1.0 + 1.0 / m));
     r.crit = StudentT::twoSidedQuantile(alpha, r.nu);
     r.refused = std::abs(r.t) > r.crit;
+    return r;
+}
+
+
+/// The full-covariance small cross-section (the epoch's cov, row-major; an epoch without one counts each value with
+/// variance 1 and no correlation).
+CrossSectionSmallTest crossSectionSmallTestFull(const CrossSectionSmallPool& pool, const std::string& id, double alpha,
+                                                std::size_t min_values) {
+    CrossSectionSmallTest r;
+    // The indices of an epoch's finite values: the tested one (k, or -1) and the others.
+    const auto split = [&id](const CrossSectionSmallEpoch& e, long& k, std::vector<std::size_t>& o) {
+        k = -1;
+        o.clear();
+        for (std::size_t i = 0; i < e.x.size(); ++i) {
+            if (!std::isfinite(e.x[i])) continue;
+            if (e.ids[i] == id) k = static_cast<long>(i);
+            else o.push_back(i);
+        }
+    };
+    const auto covAt = [](const CrossSectionSmallEpoch& e, std::size_t i, std::size_t j) {
+        const std::size_t m = e.x.size();
+        if (e.cov.size() == m * m) return e.cov[i * m + j];
+        return i == j ? 1.0 : 0.0;
+    };
+    // The others' covariance block and the GLS centre of one epoch; false when the block is not positive.
+    struct Gls {
+        Eigen::VectorXd x;
+        Eigen::LDLT<Eigen::MatrixXd> ldlt;
+        double s11{ 0.0 }, L{ 0.0 };
+    };
+    const auto gls = [&covAt](const CrossSectionSmallEpoch& e, const std::vector<std::size_t>& o, Gls& g) {
+        const Eigen::Index m = static_cast<Eigen::Index>(o.size());
+        Eigen::MatrixXd S(m, m);
+        g.x.resize(m);
+        for (Eigen::Index a = 0; a < m; ++a) {
+            g.x(a) = e.x[o[static_cast<std::size_t>(a)]];
+            for (Eigen::Index b = 0; b < m; ++b)
+                S(a, b) = covAt(e, o[static_cast<std::size_t>(a)], o[static_cast<std::size_t>(b)]);
+        }
+        g.ldlt.compute(S);
+        if (g.ldlt.info() != Eigen::Success || !g.ldlt.isPositive()) return false;
+        const Eigen::VectorXd a1 = g.ldlt.solve(Eigen::VectorXd::Ones(m));
+        g.s11 = a1.sum();
+        if (!(g.s11 > 0.0)) return false;
+        g.L = a1.dot(g.x) / g.s11;
+        return true;
+    };
+    const CrossSectionSmallEpoch& now = pool.epochs.back();
+    long k = -1;
+    std::vector<std::size_t> o_now;
+    split(now, k, o_now);
+    r.n = o_now.size() + (k >= 0 ? 1 : 0);
+    if (k < 0 || r.n < std::max<std::size_t>(min_values, 3)) return r;
+    // The pooled whitened residuals of the others about their GLS centre.
+    double ss = 0.0, dof = 0.0;
+    std::vector<std::size_t> o;
+    for (const auto& e : pool.epochs) {
+        long ke = -1;
+        split(e, ke, o);
+        if (o.size() < 2) continue;
+        Gls g;
+        if (!gls(e, o, g)) continue;
+        const Eigen::VectorXd res = g.x - Eigen::VectorXd::Constant(g.x.size(), g.L);
+        ss += res.dot(g.ldlt.solve(res));
+        dof += static_cast<double>(o.size() - 1);
+    }
+    if (dof <= 0.0 || ss <= 0.0) return r;
+    Gls g;
+    if (!gls(now, o_now, g)) return r;
+    // The best linear prediction of the tested value from the others and its variance.
+    const Eigen::Index m = static_cast<Eigen::Index>(o_now.size());
+    Eigen::VectorXd s_ko(m);
+    for (Eigen::Index a = 0; a < m; ++a)
+        s_ko(a) = covAt(now, static_cast<std::size_t>(k), o_now[static_cast<std::size_t>(a)]);
+    const Eigen::VectorXd gk = g.ldlt.solve(s_ko);   // S_oo^-1 S_ok
+    const double one_minus_g1 = 1.0 - gk.sum();
+    const double d = now.x[static_cast<std::size_t>(k)] - g.L - gk.dot(g.x - Eigen::VectorXd::Constant(m, g.L));
+    const double V = covAt(now, static_cast<std::size_t>(k), static_cast<std::size_t>(k)) - gk.dot(s_ko) +
+                     one_minus_g1 * one_minus_g1 / g.s11;
+    if (!(V > 0.0)) return r;
+    r.formed = true;
+    r.nu = dof;
+    r.scale = std::sqrt(ss / dof);
+    r.t = d / (r.scale * std::sqrt(V));
+    r.crit = StudentT::twoSidedQuantile(alpha, r.nu);
+    r.refused = std::abs(r.t) > r.crit;
+    return r;
+}
+
+}  // namespace
+
+CrossSectionSmallTest crossSectionSmallTest(const CrossSectionSmallPool& pool, const std::string& id, double alpha,
+                                            std::size_t min_values, bool scale_floor) {
+    if (pool.epochs.empty()) return CrossSectionSmallTest{};
+    const CrossSectionSmallEpoch& now = pool.epochs.back();
+    CrossSectionSmallTest r = !now.cov.empty()  ? crossSectionSmallTestFull(pool, id, alpha, min_values)
+                              : !now.w2.empty() ? crossSectionSmallTestWeighted(pool, id, alpha, min_values)
+                                                : crossSectionSmallTestEqual(pool, id, alpha, min_values);
+    r.scale_raw = r.scale;
+    // The floor: the stated variances may be widened by the pooled scale, never narrowed.
+    if (scale_floor && r.formed && r.scale < 1.0) {
+        r.t *= r.scale;
+        r.scale = 1.0;
+        r.floored = true;
+        r.refused = std::abs(r.t) > r.crit;
+    }
     return r;
 }
 

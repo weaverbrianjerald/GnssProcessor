@@ -450,7 +450,7 @@ IonoFileDecision NetworkIonoConstraint::decide(const std::vector<IonoFileCorrect
         // pivot_anchor: the pivot is the reference when its correction passes the screen (each satellite one row).
         std::set<std::string> refused;   // satellites the screen refused this epoch: no row
         const std::string anchor =
-            settings_.pivot_anchor ? anchorPivot_(cons, corr, state, pivot_now, dec, refused) : "";
+            settings_.pivot_anchor ? anchorPivot_(cons, corr, state, elevation, pivot_now, dec, refused) : "";
         if (!refused.empty())
             sats.erase(std::remove_if(sats.begin(), sats.end(), [&](const std::string& s) { return refused.count(s) > 0; }),
                        sats.end());
@@ -519,42 +519,89 @@ void NetworkIonoConstraint::stepRowError_(const std::vector<IonoFileCorrection>&
 
 std::string NetworkIonoConstraint::anchorPivot_(char cons, const std::vector<IonoFileCorrection>& corr,
                                                const std::map<std::string, IonoFileUserState>& state,
+                                               const std::map<std::string, double>& elevation,
                                                const std::map<char, std::string>& pivot_now, IonoFileDecision& dec,
                                                std::set<std::string>& refused) {
     IonoFileCounters& cnt = counters_[cons];
     const auto pit = pivot_now.find(cons);
     const std::string p = pit == pivot_now.end() ? std::string() : pit->second;
     // Each satellite's correction minus its state (the pivot through its frozen value): one common level per epoch.
-    CrossSectionSmallEpoch u;
+    struct Value { std::string sat; double u, var_c; const IonoFileUserState* st; double el; };
+    std::vector<Value> vals;
     bool has_pivot = false;
     for (const auto& c : corr) {
         if (c.sat.empty() || c.sat[0] != cons || !c.valid) continue;
         const auto st = state.find(c.sat);
         if (st == state.end()) continue;
         has_pivot = has_pivot || (!p.empty() && c.sat == p);
-        u.ids.push_back(c.sat);
-        u.x.push_back(c.value_m - st->second.x_m);
-        // Its variance: the correction's plus the slant state's as the row uses it (in the frozen pivot's frame;
-        // zero for the pivot). The correlation of the states through the common pivot is not in the test.
-        u.w2.push_back(c.sigma_m * c.sigma_m + st->second.var_m2);
+        const auto e = elevation.find(c.sat);
+        vals.push_back({ c.sat, c.value_m - st->second.x_m, c.sigma_m * c.sigma_m, &st->second,
+                         e == elevation.end() ? 90.0 : e->second });
+    }
+    // The covariance by state class: the correction's variance on the diagonal, plus
+    //  - the pivot: nothing (its state is the frame, frozen);
+    //  - a held satellite: its slant state's current covariance, cross terms with the other held satellites included
+    //    (the frame's common error comes in here);
+    //  - a satellite not held: its slant state's variance at birth on the diagonal, no cross terms, until held (a float
+    //    state fed by code is tested for a gross error only and carries almost no weight in the centre).
+    const auto held = [&p](const Value& v) { return v.sat != p && v.st->held; };
+    const std::size_t m = vals.size();
+    CrossSectionSmallEpoch u;
+    u.cov.assign(m * m, 0.0);
+    for (std::size_t i = 0; i < m; ++i) {
+        u.ids.push_back(vals[i].sat);
+        u.x.push_back(vals[i].u);
+        double var = vals[i].var_c;
+        if (vals[i].sat != p) {
+            if (held(vals[i])) {
+                var += vals[i].st->var_m2;
+            } else {
+                const double sin_el = std::sin(vals[i].el * 3.14159265358979323846 / 180.0);
+                var += settings_.state_birth_std_m * settings_.state_birth_std_m / std::max(sin_el * sin_el, 0.01);
+            }
+        }
+        u.cov[i * m + i] = var;
+        for (std::size_t j = 0; j < m; ++j) {
+            if (j == i || !held(vals[i]) || !held(vals[j])) continue;
+            const auto it = vals[i].st->cov_m2.find(vals[j].sat);
+            if (it != vals[i].st->cov_m2.end()) u.cov[i * m + j] = it->second;
+        }
     }
     CrossSectionSmallPool& pool = anchor_pool_[cons];
     crossSectionSmallPush(pool, u);
+    std::vector<double>& scales = anchor_scales_[cons];
+    const auto count = [&](const CrossSectionSmallTest& t) {
+        scales.push_back(t.scale_raw);
+        if (t.floored) ++cnt.anchor_floor_bound;
+    };
     // One pass: every satellite against the others, each left out of its own centre and scale.
-    for (const auto& id : u.ids) {
-        if (id == p) continue;
-        const CrossSectionSmallTest t = crossSectionSmallTest(pool, id, kIonoFileAnchorAlpha);
-        if (t.formed && t.refused) refused.insert(id);
+    for (std::size_t i = 0; i < m; ++i) {
+        if (vals[i].sat == p) continue;
+        const CrossSectionSmallTest t = crossSectionSmallTest(pool, vals[i].sat, kIonoFileAnchorAlpha,
+                                                              kCrossSectionSmallMin, true);
+        if (!t.formed) continue;
+        count(t);
+        ++(held(vals[i]) ? cnt.anchor_tested_held : cnt.anchor_tested_float);
+        if (t.refused) {
+            refused.insert(vals[i].sat);
+            ++(held(vals[i]) ? cnt.anchor_refused_held : cnt.anchor_refused_float);
+        }
     }
-    // The refused satellites leave this epoch's centre and scale (the pivot's test, and the later epochs' scale).
+    // The refused satellites leave this epoch's centre and scale (the pivot's test, and the later epochs' scale): their
+    // values, rows and columns of the covariance.
     if (!refused.empty()) {
         CrossSectionSmallEpoch& last = pool.epochs.back();
-        CrossSectionSmallEpoch kept;
+        std::vector<std::size_t> keep;
         for (std::size_t i = 0; i < last.ids.size(); ++i)
-            if (!refused.count(last.ids[i])) {
-                kept.ids.push_back(last.ids[i]);
-                kept.x.push_back(last.x[i]);
-            }
+            if (!refused.count(last.ids[i])) keep.push_back(i);
+        CrossSectionSmallEpoch kept;
+        const std::size_t mk = keep.size();
+        kept.cov.assign(mk * mk, 0.0);
+        for (std::size_t a2 = 0; a2 < mk; ++a2) {
+            kept.ids.push_back(last.ids[keep[a2]]);
+            kept.x.push_back(last.x[keep[a2]]);
+            for (std::size_t b2 = 0; b2 < mk; ++b2) kept.cov[a2 * mk + b2] = last.cov[keep[a2] * m + keep[b2]];
+        }
         last = std::move(kept);
     }
     // Refusal and return: an event at both edges, per satellite.
@@ -575,12 +622,14 @@ std::string NetworkIonoConstraint::anchorPivot_(char cons, const std::vector<Ion
         ++cnt.anchor_missing;
         return {};
     }
-    // The pivot against the others' weighted mean, the scale pooled over the last epochs without the pivot.
-    const CrossSectionSmallTest test = crossSectionSmallTest(pool, p, kIonoFileAnchorAlpha);
+    // The pivot against the others' GLS prediction, the scale pooled over the last epochs without the pivot.
+    const CrossSectionSmallTest test = crossSectionSmallTest(pool, p, kIonoFileAnchorAlpha, kCrossSectionSmallMin, true);
     if (!test.formed) {
         ++cnt.anchor_few;
         return {};
     }
+    count(test);
+    ++cnt.anchor_tested_pivot;
     if (test.refused) {
         ++cnt.anchor_failed;
         dec.events.push_back(fmt::format("anchor {} refused: |T| {:.2f} > {:.2f} (nu {:.0f}, scale {:.4f} m)", p,
@@ -723,6 +772,20 @@ std::string NetworkIonoConstraint::runEndLine() const {
                                "{} refusals, {} returns)", c.anchored_epochs, c.anchor_handovers,
                                c.anchor_missing, c.anchor_few, c.anchor_failed, c.anchor_sat_refused,
                                c.anchor_sat_entries, c.anchor_sat_returns);
+        if (settings_.pivot_anchor) {
+            const auto sc = anchor_scales_.find(cons);
+            double med = 0.0;
+            if (sc != anchor_scales_.end() && !sc->second.empty()) {
+                std::vector<double> v = sc->second;
+                std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(v.size() / 2), v.end());
+                med = v[v.size() / 2];
+            }
+            const long tests = c.anchor_tested_pivot + c.anchor_tested_held + c.anchor_tested_float;
+            out += fmt::format("; screen by class: pivot tested {} refused {}, held tested {} refused {}, not held "
+                               "tested {} refused {}; pooled scale median {:.2f}, the floor at 1 bound {} of {} tests",
+                               c.anchor_tested_pivot, c.anchor_failed, c.anchor_tested_held, c.anchor_refused_held,
+                               c.anchor_tested_float, c.anchor_refused_float, med, c.anchor_floor_bound, tests);
+        }
     }
     if (settings_.error_state) out += "; error state: " + row_error_.runEndLine();
     return out;

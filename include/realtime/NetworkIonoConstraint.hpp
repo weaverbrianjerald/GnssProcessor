@@ -119,6 +119,10 @@ struct IonoFileSettings {
     double test_k{ 4.0 };                               ///< Bound of the agreement and innovation tests, in sigma.
     int return_ep{ 4 };                                 ///< Passing epochs before a released satellite returns.
     bool pivot_anchor{ false };                         ///< Rows anchored to the pivot (network.closed_loop.iono_file_pivot_anchor).
+    /// pivot_anchor: the slant state's standard deviation at birth at zenith, metres (filter.initial_std.ionosphere);
+    /// the screen gives a satellite whose integers are not held this value over sin(elevation) (sin^2 floored at 0.01,
+    /// as StateManager::addIonosphereState seeds it).
+    double state_birth_std_m{ 0.0 };
     bool error_state{ false };                          ///< The plane rows' error as a state (network.closed_loop.iono_file_error_state).
 
     /**
@@ -186,6 +190,8 @@ struct IonoFileUserState {
     double var_m2{ 0.0 };  ///< Its variance, m^2 (zero for the pivot).
     bool pivot{ false };   ///< The satellite is its constellation's BSSD pivot.
     bool held{ false };    ///< The user's resolver holds its integers (the last census).
+    /// Covariance with the other held satellites' slant states, m^2 (pivot_anchor only; filled for held satellites).
+    std::map<std::string, double> cov_m2;
 };
 
 /// The rows of one constellation: one row per satellite against the reference.
@@ -240,6 +246,12 @@ struct IonoFileCounters {
     long anchor_sat_refused{ 0 };  ///< pivot_anchor: satellite-epochs of other satellites the screen refused (no row).
     long anchor_sat_entries{ 0 };  ///< pivot_anchor: refusal edges (a satellite not refused at its last epoch).
     long anchor_sat_returns{ 0 };  ///< pivot_anchor: return edges (a satellite refused at the last epoch, passing now).
+    long anchor_tested_pivot{ 0 };  ///< pivot_anchor: epochs whose pivot test was formed.
+    long anchor_tested_held{ 0 };   ///< pivot_anchor: formed tests of held satellites (pivot excluded).
+    long anchor_tested_float{ 0 };  ///< pivot_anchor: formed tests of satellites not held.
+    long anchor_refused_held{ 0 };  ///< pivot_anchor: refusals among them.
+    long anchor_refused_float{ 0 }; ///< pivot_anchor: refusals among them.
+    long anchor_floor_bound{ 0 };   ///< pivot_anchor: formed tests whose pooled scale was below 1 (the floor bound).
 };
 
 /// The level of the pivot's screen (pivot_anchor): the two-sided rate at which a sound pivot correction is refused.
@@ -358,20 +370,27 @@ private:
     std::map<char, CrossSectionSmallPool> anchor_pool_;   ///< pivot_anchor: the screen's pooled epochs per constellation.
     std::map<char, std::string> anchor_last_;        ///< pivot_anchor: the pivot of the last anchored epoch.
     std::map<char, std::set<std::string>> anchor_refused_;   ///< pivot_anchor: satellites the screen refused last epoch.
+    std::map<char, std::vector<double>> anchor_scales_;      ///< pivot_anchor: the pooled scale of every formed test.
 
     /**
      * @brief pivot_anchor: the screen of one constellation's epoch and its anchor.
      *
      * Every satellite with a correction and a state is tested in one pass against the others (the small cross-section
-     * of network/qc/CrossSectionTest: each left out of its own centre and scale); a refused satellite other than the
-     * pivot loses its row for the epoch and leaves the pivot's centre and scale; its refusal and its return are
-     * counted. The per-epoch family rate is about the number of satellites times kIonoFileAnchorAlpha.
+     * of network/qc/CrossSectionTest in its full-covariance form: each left out of its own centre and scale, the
+     * pooled scale floored at 1); a refused satellite other than the pivot loses its row for the epoch and leaves the
+     * pivot's centre and scale; its refusal and its return are counted. The covariance is by state class: the
+     * correction's variance plus, for a held satellite, its slant state's current covariance with the other held
+     * satellites (the frame's common error), for a satellite not held its state's variance at birth
+     * (state_birth_std_m^2 / sin^2(el)) with no cross terms, for the pivot nothing. The per-epoch family rate is about
+     * the number of satellites times kIonoFileAnchorAlpha.
      *
-     * @param refused Written: the satellites other than the pivot the screen refused this epoch.
+     * @param elevation The user's elevations, degrees (the birth variance of a satellite not held).
+     * @param refused   Written: the satellites other than the pivot the screen refused this epoch.
      * @return The pivot when its correction passes the screen, else empty (today's rows, counted).
      */
     std::string anchorPivot_(char cons, const std::vector<IonoFileCorrection>& corr,
                              const std::map<std::string, IonoFileUserState>& state,
+                             const std::map<std::string, double>& elevation,
                              const std::map<char, std::string>& pivot_now, IonoFileDecision& dec,
                              std::set<std::string>& refused);
     IonoSameEpochPools pools_;                 ///< The same-epoch form's pools (run state).
