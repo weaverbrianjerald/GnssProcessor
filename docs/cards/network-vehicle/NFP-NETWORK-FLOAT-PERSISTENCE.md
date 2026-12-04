@@ -24,10 +24,10 @@
     contradicted links themselves. Code persistence, latitude, neighbour distance and link counts do not separate the
     stations. Their decisions sit at |frac_if| / sigma_if 0.66 against 0.48. Proposal: the ring fix's stated sigma
     scaled by the station's measured persistence, one helper with the user's.
-- **dates:** 2026-12-03 (pre-registration; the reading, evening; the oracle arm's decision rule, night).
+- **dates:** 2026-12-03 (pre-registration; the reading, evening; the oracle arm's decision rule and results, night).
 - **knobs / posture:** none for the reading; the oracle arm's instrument `network.ring_fix.sigma_scale_table` (default
   off, UNVALIDATED).
-- **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_sfc_n{143,144,145,146,147}_6` (the GPS-only two-band reference
+- **run dirs:** the oracle arm: `D:/GnssProcessorSupport/runs_gps/_rap_nfq{0,u,o}_{n143..n147,s}_6`; the reading: `D:/GnssProcessorSupport/runs_gps/_rap_sfc_n{143,144,145,146,147}_6` (the GPS-only two-band reference
   network, 55 stations, 6 h each; `network.trace_postfit_rows` armed: `logs/network_pf_rows.csv`).
 - **source:** the managing session's order of 2026-12-03 18:08 (`local_b007c645`): "IS THE NETWORK'S OWN FLOAT
   OVER-CONFIDENT THE WAY THE USER'S IS? ... do the stations with long residual persistence carry the contradicted
@@ -38,6 +38,9 @@ contradicted holds. Post-fit phase residuals persist at every station (median La
 epoch); at the 16 stations with a contradicted hold the median is 4.8 against 2.8 (p 0.0001), positive on all five
 days, with or without the contradicted links. Code persistence and geometry do not separate the stations. Proposal,
 not built: the ring fix's stated sigma scaled by the station's measured persistence, as at the user.
+Oracle arm (2026-12-03, night): the stated sigma_if scaled by the station's and band's sqrt(Lambda), read offline,
+halves the contradicted holds (25 against 51 over five days, no held integer moved) and beats one factor for every
+station, but costs 24 to 32 % of the held link-epochs and fails the simulator's 1 % bar (0 wrong, 50 % lost).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -325,3 +328,100 @@ uniform arm; rule 5 is the simulator.
     FAIL for both.
   - On rule 1: no expectation is stated. Whether the deferred decisions are the ones that later turn contradicted is
     what the arms measure.
+
+## 2026-12-03 (night): the oracle arm, results
+
+**Answer.**
+- **Rule 1 (contradicted holds).** The oracle passes: 25 `sign_open` events over the five days against the control's
+  51, at 4.17 against 6.14 per 1,000 held link-hours. The uniform arm fails: 41 events, but 7.83 per 1,000 held
+  link-hours, a higher rate.
+- **Rule 4 (oracle against uniform).** The oracle beats the uniform arm. It holds more (72.2 % of the control's held
+  link-epochs against 63.0 %) and is tripped less, well below the control-to-uniform line. The persistence ranks the
+  stations, so the per-station estimator is the next step, as the rule reads.
+- **The cost is large.**
+  - The oracle loses 24 to 32 % of the control's held link-epochs on every field day: 84 to 97 % in hour 1, 54 to 71 %
+    in hour 2 and still 12 to 15 % in hour 6.
+  - The median time to the first hold per ring rises from 37 to 52 minutes to 51 to 109 minutes.
+- **Rule 5 (simulator) fails for both arms, as written beforehand.** No integer is wrong (0 wrong held link-epochs,
+  0 wrong decisions), but the arms lose 50 % (oracle) and 63 % (uniform) of the held link-epochs against the 1 % bar.
+  The loss is larger than the model's 38 %.
+- **Integers free of frames:** 0 differ from the control in every arm, on every day and the simulator.
+- The author's posture is unchanged: nothing is armed, merged or pushed. The decision on user rows rests with the
+  managing session.
+
+**Runs** (6 h, 4 threads, one-slot tickets at priority 06, every run exit 0, 226 to 246 s each).
+- Engine `gnss_processor_nfpo2.exe` (sha256[:16] 07f3ea06d787573a), unity Release of 19ccc2f.
+- Run folders `D:/GnssProcessorSupport/runs_gps/_rap_nfq{0,u,o}_{n143..n147,s}_6`, made by
+  `gates/nfpo/make_arms.py`. Each arm differs from its control only in the key and the run paths.
+- **Key-off identity.** The simulator control is byte-identical to round 3's engine (m1203r3) on the same file
+  (`_rap_sb1203_m1203r3_s_6`) in `products.txt`, `network_ring_fix.csv` and `network_events.csv`.
+- The field controls reproduce the reference control's `sign_open` counts exactly: 12, 8, 9, 9, 13.
+- Grader `gates/nfpo/grade_nfq.py`, output `grade_nfq.txt`, `arm_reading_nfq{u,o}_<k>.txt`, `held_by_class.txt`.
+
+**The table** (`sign_open` count; rate per 1,000 held link-hours; held link-epochs as a share of the control's; median
+first hold per ring in minutes):
+
+| | 143 | 144 | 145 | 146 | 147 | five days |
+|---|---|---|---|---|---|---|
+| control | 12; 7.13; 1.00; 51 | 8; 4.70; 1.00; 52 | 9; 5.41; 1.00; 37 | 9; 5.58; 1.00; 44 | 13; 7.88; 1.00; 40 | 51; 6.14; 1.00 |
+| uniform | 11; 9.26; 0.71; 106 | 7; 6.03; 0.68; 123 | 6; 6.26; 0.58; 83 | 6; 6.79; 0.55; 286 | 11; 10.54; 0.63; 130 | 41; 7.83; 0.63 |
+| oracle | 5; 3.89; 0.76; 66 | 2; 1.68; 0.70; 64 | 9; 7.13; 0.76; 51 | 7; 6.09; 0.71; 91 | 2; 1.79; 0.68; 109 | 25; 4.17; 0.72 |
+
+**Rule 1 in detail.**
+- **Oracle.** Its count falls by 26, against the two-sigma bar of 2 sqrt(25 + 51) = 17.4, and its rate falls too.
+  - It removes 40 of the control's 51 events and adds 14.
+  - The removals include 12 of URUM00CHN's, the MAJU00MHL cluster of day 147 (7 events) and GUAM00GUM G09 on day 146,
+    the case the order cites.
+  - The additions: 6 on day 145 (HKSL00HKG, LCK400IND twice, GUAM00GUM, URUM00CHN, SGOC00LKA); 1 each on days 143 and
+    144, 4 on day 146 and 2 on day 147.
+  - Day 145 has no gain (9 against 9; rate 7.13 against 5.41), and day 146 a small one (7 against 9).
+- **Uniform.** It removes 27 and adds 17. Its count falls by 10, inside the bar of 19.2, and its rate rises.
+
+**Rule 2 (cost), held link-epochs lost, per cent of the control's by hour 1 to 6:**
+
+| day | uniform | oracle |
+|---|---|---|
+| 143 | 94 68 29 9 8 13 | 84 54 15 10 9 12 |
+| 144 | 96 72 29 16 10 12 | 97 70 23 14 11 12 |
+| 145 | 97 81 58 28 15 15 | 91 59 16 8 9 12 |
+| 146 | 97 82 66 40 18 17 | 90 71 30 14 11 14 |
+| 147 | 94 76 45 21 12 15 | 90 69 33 16 14 15 |
+| sim | 94 90 82 63 45 31 | 94 89 71 44 23 18 |
+
+- The loss does not end with ignition. Hour 6 still holds 12 to 17 % (uniform) and 12 to 15 % (oracle) fewer
+  link-epochs on every field day. A deferral recurs after every re-entry and every release.
+- The expectation written before the run (the model's 15 to 31 % on the field, 38 % on the simulator) read the field
+  about right and the simulator low. The cascade did not shorten the deferrals as assumed; presumably a deferred hold
+  also leaves the rest of its ring's floats loose for longer (not traced).
+
+**Rule 3.**
+- Held integers differing free of frames: 0 components and 0 link-epochs in every hour, for both arms, on all five
+  days and the simulator.
+- Where an arm holds a link that the control also holds, it holds the same integer. A removed event is a hold the arm
+  made later or not at all, without a contradiction; which of the two was not traced event by event.
+
+**Rule 4: does the oracle win only by holding less where the trips are?** No (`held_by_class.txt`).
+- At the 16 stations with a control `sign_open`, the oracle keeps 67.5 % of the control's held link-epochs; the
+  uniform arm keeps 63.6 %.
+- At the other 39 stations, the oracle keeps 74.1 % and the uniform arm 62.7 %.
+- So the oracle holds more than the uniform arm at the trip stations, yet is tripped 25 times against 41. Its factors
+  separate, within a station and band, the floats that later turn contradicted. A uniform widening cannot.
+
+**Rule 5 (simulator).** 0 wrong in every arm: 216,000, 79,671 and 108,253 held link-epochs right (control, uniform,
+oracle), and no `sign_open` in any arm. The loss is 63.1 % (uniform) and 49.9 % (oracle) against the bar of 1 %: FAIL
+for both, as expected. The simulator's own Lambda (median 4.78) is above every field day's, so its oracle widens the
+odds as much as the field's does.
+
+**Reading.**
+- The persistence does rank the stations. A sigma_if scaled by the station's and band's own sqrt(Lambda) removes about
+  half of the contradicted holds without moving one held integer, and one factor for every station does not.
+- Applied as a straight factor on the odds, it costs a quarter to a third of the holds and roughly doubles the time to
+  the first hold. In both arms the cost falls mostly on links that were never contradicted (the simulator has none).
+- So a per-station estimator that only widens sigma_if would trade a large held share for the removed trips.
+- **Not measured here: three forms that might keep the ranking at a lower cost.**
+  - The factor applied only past a hold's first minutes, as a re-test of a held integer rather than a bar on deciding.
+  - The factor normalized to a median of 1 over the stations, so that it ranks without widening on average. On the
+    field the oracle's median factor is 1.81 to 1.96.
+  - A bound on the rate of decisions per ring.
+- **Not determined.** Whether an in-run estimate of Lambda is stable enough to reproduce the oracle's ranking. The
+  trailing hour is not, as measured (coefficient of variation 0.42 at the median station-day, `gates/nfp/oracle/card_disk.md`).
