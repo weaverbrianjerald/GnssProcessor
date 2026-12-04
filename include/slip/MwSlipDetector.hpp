@@ -1446,8 +1446,20 @@ namespace GnssProcessor {
             double      epoch_s{ 0.0 };      ///< The sample's continuous GPS seconds.
         };
         /**
+         * @brief Asks the detector to keep its flagged samples for @ref drainLaneEvents.
+         *
+         * Only an owner that drains the list every epoch asks (the user engine, once at construction).  Without the
+         * request no event is stored, so a detector nobody drains (the network's station detectors) does not grow
+         * with every flag; the per-lane counts of @ref laneEventRunEndLine are kept either way (bounded by the
+         * number of lanes).
+         */
+        void recordLaneEvents() { record_lane_events_ = true; }
+        /// Whether @ref recordLaneEvents was called.
+        bool recordsLaneEvents() const { return record_lane_events_; }
+        /**
          * @brief The flagged samples recorded since the last call (slips and outliers with no slip), oldest first.
-         *        The engine writes one default-log line per event; the store is emptied.
+         *        The engine writes one default-log line per event; the store is emptied.  Always empty unless
+         *        @ref recordLaneEvents was called.
          * @return The events.
          */
         std::vector<LaneEvent> drainLaneEvents() { std::vector<LaneEvent> out; out.swap(lane_events_); return out; }
@@ -1553,7 +1565,8 @@ namespace GnssProcessor {
 
         /// estimation.cycle_slip.mw_zero_slip_is_outlier (see CycleSlipConfig::mw_zero_slip_is_outlier).
         bool zero_slip_is_outlier_{ false };
-        std::vector<LaneEvent> lane_events_;   ///< Flagged samples since the last drain.
+        bool record_lane_events_{ false };     ///< An owner drains the list (@ref recordLaneEvents).
+        std::vector<LaneEvent> lane_events_;   ///< Flagged samples since the last drain (only when recorded).
         std::map<std::string, std::array<long long, 2>> lane_event_counts_;   ///< "sig1/sig2" -> {slips, outliers with no slip}.
         /// Records one flagged sample (a slip with the verdict's estimate, or an outlier with no slip).
         void noteLaneEvent_(const MwSampleWork& w, bool slip, double dev_m, double thresh_m);

@@ -10,7 +10,8 @@
  * an outlier with no slip with it on; a jump of one lane cycle is a slip either way; on the L1/L2 lane at an ordinary
  * MW noise (0.15 m) the threshold sits above half the lane (above a whole cycle for a single sample), so the key gives
  * the same verdict as without it and the rule cannot
- * act; every flag is recorded as an event (slip or outlier) whatever the key.
+ * act; every flag is recorded as an event (slip or outlier) whatever the key; a detector whose owner never asked for
+ * the event list (as the network's station detectors) keeps none after many flags, only the per-lane counts.
  */
 #include <gtest/gtest.h>
 
@@ -36,17 +37,17 @@ struct MwZeroSlipTestAccess {
     /// Feeds @p n samples of an unlocked arc (MW level 1.234 m, Gaussian noise of @p sd), 30 s apart, then one sample
     /// @p jump_m off the level; returns whether that last sample flagged a slip (a verdict left the detector).
     static bool runArc(MwSlipDetector& det, const std::string& sig1, const std::string& sig2, double lambda,
-                       double sd, double jump_m, int n = 60) {
+                       double sd, double jump_m, int n = 60, const std::string& sat = "G06") {
         MwSlipDetector::MwLane lane;
-        lane.satellite = "G06";
+        lane.satellite = sat;
         lane.sig1 = sig1;
         lane.sig2 = sig2;
-        lane.stats_key = "G06_" + sig1 + "_" + sig2;
+        lane.stats_key = sat + "_" + sig1 + "_" + sig2;
         const MwSlipDetector::MwSdFrame frame{};
         std::mt19937 rng(20261203);
         std::normal_distribution<double> g(0.0, sd);
         PppObservation obs;
-        obs.satellite = "G06";
+        obs.satellite = sat;
         obs.time.week = 2420;
         MwSlipDetector::MwSample s;
         s.lambda_wl = lambda;
@@ -85,6 +86,7 @@ struct Det {
         std::error_code ec;
         fs::remove(p, ec);
         det.emplace(config, log);
+        det->recordLaneEvents();   // as the user engine does
     }
 };
 
@@ -150,4 +152,28 @@ TEST(MwZeroSlip, OnTheL1L2LaneAtAnOrdinaryNoiseTheRuleCannotAct) {
     }
     Det two(true, "wl_two");
     EXPECT_TRUE(runArc(two, "L1C", "L2W", kL1L2, 0.15, 2.0 * kL1L2));   // two cycles: a slip
+}
+
+TEST(MwZeroSlip, ADetectorNobodyDrainsKeepsNoEventsOnlyTheCounts) {
+    LogManager log;
+    GnssConfig config;
+    const fs::path p = gnss_test::tempDir() / "gnss_mw_zero_undrained.json";
+    {
+        std::ofstream f(p);
+        f << R"({ "estimation": { "cycle_slip": { "mw_zero_slip_is_outlier": true } } })";
+    }
+    ASSERT_TRUE(config.loadFromJson(p, log));
+    std::error_code ec;
+    fs::remove(p, ec);
+    MwSlipDetector det(config, log);   // no recordLaneEvents(): nobody drains it
+    EXPECT_FALSE(det.recordsLaneEvents());
+    int flagged = 0;
+    for (int k = 0; k < 20; ++k) {   // one arc per satellite: odd k a one-cycle jump (slip), even k 0.1 cycle (outlier)
+        const std::string sat = (k + 1 < 10 ? "G0" : "G") + std::to_string(k + 1);
+        flagged += MwZeroSlipTestAccess::runArc(det, "L2W", "L5X", kL2L5, 0.02, (k % 2 ? 1.0 : 0.1) * kL2L5, 60, sat) ? 1 : 0;
+    }
+    EXPECT_EQ(flagged, 10);   // the one-cycle jumps
+    EXPECT_TRUE(det.drainLaneEvents().empty());
+    EXPECT_NE(det.laneEventRunEndLine().find("L2W/L5X: slips 10, outliers with no slip 10"), std::string::npos)
+        << det.laneEventRunEndLine();
 }

@@ -183,6 +183,9 @@ namespace GnssProcessor {
     }
 
     void MwSlipDetector::noteLaneEvent_(const MwSampleWork& w, bool slip, double dev_m, double thresh_m) {
+        auto& c = lane_event_counts_[w.lane.sig1 + "/" + w.lane.sig2];
+        ++c[slip ? 0 : 1];
+        if (!record_lane_events_) return;   // nobody drains the list: the counts only
         LaneEvent e;
         e.slip = slip;
         e.satellite = w.obs.satellite;
@@ -202,8 +205,6 @@ namespace GnssProcessor {
             e.estimate_known = true;
             e.estimate = std::lround(w.verdict.slip_wl_float);
         }
-        auto& c = lane_event_counts_[e.sig1 + "/" + e.sig2];
-        ++c[slip ? 0 : 1];
         lane_events_.push_back(std::move(e));
     }
 
