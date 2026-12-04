@@ -10,9 +10,10 @@
   31.5 and 58.1 cm for 5 to 20 minutes) because its only slip detector, Melbourne-Wubbena at 8 sigma, cannot see a
   wide-lane cycle at 16 degrees. The remedy built here is the network's hybrid geometry-free jump test (card GFI2) at
   one receiver, two carriers, in the user's slip seam beside the three-carrier test, with a reset of both carriers as
-  the response. One key, default off. Built the same night and stopped at stage 1 (truth bed: (1,1) slips missed at low
-  elevation, six cold-form detections on the clean file); the 85 starts not run.
-- **dates:** 2026-12-03 (pre-registration; build and stage 1 the same night).
+  the response. One key, default off. Built the same night; stage 1 stopped on the cold form's missing MW unit;
+  corrected (the MW term in the user's own model unit, commit 3c26ecf), stage 1 passed again and the 85 starts run
+  against `agu3_rpbx`: 0 held integers changed, field catches 3 of 11. The choice of form (reading (b)) is open.
+- **dates:** 2026-12-03 (pre-registration; build, stage 1, correction (a), reading (b) and stage 2 the same night).
 - **knobs / posture:** none armed. New key `estimation.cycle_slip.gf_jump_m` (int, default 0: off and byte-identical;
   ledger UNVALIDATED).
 - **code:** branch `qc/gfu-user-gf-jump-2026-12-03`, worktree `D:/GnssProcessorSupport/worktrees/gfu`, from
@@ -23,7 +24,7 @@
   your three-carrier test"; card HWL section 2.1 (`docs/cards/user-ar/HWL-HOLDS-THAT-GO-WRONG-LATER.md` on branch
   `user/iono-row-gm-r2-2026-12-03` at 7453a97, not yet on the integration branch).
 
-**Outcome.** Open: built (GPS L1/L2 only; the joint grid holds GPS wavelengths) and stopped at stage 1. Single-carrier one-cycle slips on the simulator are all caught at their epoch (18 of 18) and let the user hold with 0 wrong integers where the control holds none; equal (1,1) slips are caught 5 of 9 (the four missed at t 7.5 to 12 against a bar near 13); the clean file fires 6 times, all in the cold form on rising arcs at 10 to 19 degrees. At WUH2 the day-144 jump is caught (3D 15.5 cm) and the day-145 jump is missed, though earlier resets keep the error at 10.2 cm. No wrong held integer; the 85 starts not run.
+**Outcome.** Open: built (GPS L1/L2 only; the joint grid holds GPS wavelengths), corrected so the MW term is compared in the user's own model unit, and run on all 85 starts. On the simulator single-carrier slips are caught 18 of 18 with 0 flags on the clean file; (1,1) slips 5 of 9. On the field set no held integer changes (241,923 link-epochs), the two HWL wrong-hold episodes go, hold share after minute 60 falls 1.2 points; 3 of the 11 field jumps are caught (power about one half at 15 degrees). Flags run at four times the level at 10 to 20 degrees. The choice of form waits on the managing session.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -154,3 +155,195 @@ named for the author's or the manager's ruling rather than fixed here: (a) the c
 unit, so a low rising arc is judged against high satellites' code noise; (b) with m = 4 the Student tail and the union
 bound put the bar near t = 13, above a (1,1) slip at low elevation and above a one-cycle jump on a disturbed arc. No
 wrong held integer appeared in any run.
+
+## 2026-12-03 (night, later): correction (a), the reading of the bar (b), the field flags (c), stage 1 again
+
+**The managing session's ruling (20:10).** The single-carrier class the field shows is caught; the (1,1) class was an
+addition and its misses do not fail the order; the clean-bed rule becomes: a count consistent with the level (here the
+binomial 99 % bound at alpha 1e-3) and not gathered in one form or one elevation class. (a) The MW term is compared in
+the unit of the user's own stochastic model; (b) no change of m or of the level in the engine, first a reading of the
+alternatives offline; (c) the field flags split by form and against the nearest pair.
+
+**(a) The model unit of the MW term.** The unit of the MW term is now the standard deviation of one MW value under the
+user's stochastic model at the satellite's elevation, propagated from the four signals' variances that PppModel
+writes (`PppObservation::variances`: elevation-amplified; a code signal the user does not model takes the variance of
+its band's modelled code); without the variances the MW term is left out. The same absence was in the warm form (its
+MW history kept metres across elevations), and the one change covers both: the MW values in the arc's history and in
+the cross-section are unit-free, as the GF values are in the slant factor. Commit 3c26ecf; engine
+`gnss_processor_gfu2.exe` (sha256[:16] 05438c144943fb51, unity Release). Unit cases: the (1,1) case runs on a quiet
+arc (0.5 mm phase noise; at 2 mm it stands at t of about 8, below the bar, which (b) reads); a new case raises a
+satellite with ten times the others' code noise 20 times: with a true model variance its cold tests flag at the level
+(at most 2 of about 60), with a variance claiming the others' sigma (every satellite in one unit, the form before
+(a)) they flag at least 10 times. The named Debug suite (gf_jump, three_carrier, config dump, retired keys): 31 of 31 passed.
+
+**Stage 1 again (engine after (a)).** Simulator, key 4, same files and grader as above (`grade_sim2.txt`):
+
+| class | caught at the epoch | flags not at an injection | held link-epochs | wrong |
+|---|---|---|---|---|
+| (1,0) | 9 of 9 | 1 (G28 04:51:30, 10 deg, cold, p 8.5e-4) | 362 | 0 |
+| (0,1) | 9 of 9 | 1 (the same) | 362 | 0 |
+| (1,1) | 5 of 9 (G19, G15, G29, G23 missed, as before) | 1 (the same) | 0 | 0 |
+| null | (no slip) 0 flags in 2,929 tests | 0 | 834 | 0 |
+
+The clean file meets the corrected rule (0 against a bound of 8; no class or form gathers flags). The flag of G28 at
+04:51:30 appears only in the slipped files: removing a flagged satellite from the cross-section pool of that epoch
+changes the pool that G28's young arc is judged in (p 8.5e-4, a float satellite, no hold touched).
+
+WUH2 (`grade_wuh2b.txt`, card HWL's reader): day 144, G25 flagged at 05:23:30 as before, 26 flags (31 before (a)), the
+3D maximum over the next 20 minutes 15.8 cm (key 0: 40.9 cm over -5 to +30 minutes), one wrong-hold episode left
+(minute 71.5, 7.5 minutes), held integers equal to key 0 (3,218, 0 differing). Day 145, the 05:38:30 jump still not
+flagged, 14 flags (17 before), the 3D maximum 9.7 cm (key 0: 58.1 cm), no wrong-hold episode, held integers equal to
+key 0 (3,162, 0 differing).
+
+**(c) The field flags after (a)** (`field_flags.py`, `field_flags.txt`). A flag is called slip-like when the GF step
+stands beyond 3 scales and the best pair explains both terms within 3 scales, tail otherwise. Day 144: 26 flags, 19
+in the cold form (all slip-like) and 7 in the own variance (5 slip-like, 2 tail). The 2 tail flags are G05 at 04:34:00
+and 04:34:30 (32 degrees, held, holds released with identity): GF steps of 0.4 and 0.8 cm (t 1.6 and 3.0), MW steps of
++70 and -64 cm against an own MW scale of 3.1 cm, a code jump of a satellite whose recent MW steps were nearly
+constant (the code of this receiver looks smoothed: four one-epoch MW steps with an RMS of 3 cm at 32 degrees, where
+the model gives tens of cm). That is a null law too thin in the field: the own MW variance of a time-correlated code is
+not the variance of a code jump. Day 145: 14 flags, 7 cold and 7 own, all slip-like (GF steps of 5.4 to 77.6 cm on
+G25, G17, G09 and G04, the arcs card HWL names as disturbed). Every flag on both days but the two of G05 is at or below 21.2
+degrees. The split is weak evidence: on the simulator's clean file, 1 or 2 of each form's false flags also look
+slip-like (the pair lattice is dense when the MW scale is near one metre), so it bounds the tail, it does not prove
+the slips.
+
+**Other instruments of the reference user at a (1,1) slip.** The pre-update innovation screen
+(`processing.innovation_screen`) is not armed in `agu3_rpbx`. The post-fit test with innovation identification
+(`estimation.innovation_identification`) is armed and in the (1,1) run acted at no epoch: "360 epochs tested, 0 with
+a satellite clear; post-fit actions on the named satellite 0". Melbourne-Wubbena is blind to (1,1) by construction.
+No instrument of the reference user sees the four missed (1,1) slips (10.7 cm in the ionosphere-free phase each).
+
+**(b) The reading of the bar** (`forms_offline.py`, `forms_offline.txt`, `power_offline.py`, `power_offline.txt`; no
+build). The engine is ported in Python (arcs, references, re-seed, own scales, the small cross-section and its rounds,
+the union-bound p); the port reproduces the engine as built on all four simulator files and both WUH2 days (the same
+catches and misses, the same 31 and 17 WUH2 flags; on the simulator one extra cold flag in the run's first minute) and
+the engine after (a) exactly (form F1 below). Forms:
+
+- F1: m = 4, the union bound over the 24 nearest pairs (the shipped form, after (a));
+- F2: m = 4, the exact null law of the largest pair statistic (Monte Carlo of the two Student terms, 40,000 draws,
+  where the union bound gives p < 0.05);
+- F3a, F3b: m = 8 and 12 under F2;
+- F4: m = 4, the own values pooled with the epoch's cross-section of the other satellites in the units of (a) (sum of
+  squares about zero, m + others degrees of freedom; no separate cold form), p as in F2.
+
+Catches and flags (clean-file bound 8 for about 2,937 tests; per elevation class the bound is 3 or 4):
+
+| form | null flags (classes 10/20/30/50) | (1,0) | (0,1) | (1,1) | WUH2 144 flags (slip-like / tail), HWL caught | WUH2 145 flags, HWL caught |
+|---|---|---|---|---|---|---|
+| F1 | 0 (0/0/0/0) | 9/9 | 9/9 | 5/9 | 26 (24/2), 1 of 2 | 14 (14/0), 0 of 2 |
+| F2 | 6 (2/1/3/0) | 9/9 | 9/9 | 8/9 | 30 (24/6), 1 of 2 | 17 (16/1), 0 of 2 |
+| F3a | 3 (1/1/1/0) | 9/9 | 9/9 | 8/9 | 29 (27/2), 2 of 2 | 26 (24/2), 2 of 2 |
+| F3b | 5 (2/1/1/1) | 9/9 | 9/9 | 8/9 | 34 (31/3), 2 of 2 | 32 (29/3), 2 of 2 |
+| F4 | 4 (3/1/0/0) | 9/9 | 9/9 | 9/9 | 35 (32/3), 2 of 2 | 32 (32/0), 2 of 2 |
+
+The bar (the |y / s| of a GF-only step with the MW step at zero at which p = 1e-3) and the detectable GF step at power
+0.8 (a GF-only jump, the (1,1) direction), by elevation class, at the noise measured on each bed (robust sigma of the
+GF term: simulator 0.69 / 0.43 / 0.27 / 0.21 cm, WUH2 about 2.2 / 0.84 / 0.50 / 0.34 cm for 10-20 / 20-30 / 30-50 /
+50-90 degrees):
+
+| form | bar in t (sim, by class) | detectable GF step, sim (cm) | detectable GF step, WUH2 144 (cm) | power of (1,0) at WUH2 10-20 deg |
+|---|---|---|---|---|
+| F1 | 11.6 / 13.1 / 14.9 / 14.3 | 9.6 / 6.9 / 4.6 / 3.8 | 25.5 / 12.1 / 8.7 / 5.6 | 0.47 |
+| F2 | 9.7 / 10.1 / 10.5 / 10.3 | 8.1 / 5.1 / 3.6 / 2.6 | 27.2 / 10.2 / 6.8 / 4.1 | 0.45 |
+| F3a | 5.8 / 5.6 / 6.2 / 7.4 | 4.8 / 2.8 / 2.0 / 1.7 | 15.5 / 5.7 / 3.6 / 2.4 | 0.97 |
+| F3b | 4.9 / 4.8 / 5.8 / 7.1 | 4.0 / 2.4 / 1.8 / 1.7 | 13.0 / 4.7 / 3.1 / 2.1 | 1.00 |
+| F4 | 5.0 / 4.8 / 5.8 / 7.1 | 4.2 / 2.4 / 1.8 / 1.6 | 12.9 / 4.8 / 3.1 / 2.1 | 1.00 |
+
+(The power reading draws the scales from their chi-square law and uses the exact law's critical value at the class's
+nominal scales; F4 is read with 12 degrees of freedom, m plus 8 others, which makes it equal to F3b in this idealized
+reading: the two differ where the arcs are not exchangeable, as at WUH2's disturbed arcs.) A (1,1) slip is 5.39 cm:
+detectable under F3a, F3b and F4 above 20 degrees on both beds, under F1 only above 30 degrees on the simulator; at
+WUH2's 10-20 degree noise no form detects it (12.9 cm at best). A one-cycle L1 slip (19 cm in GF, 86 cm in MW) at
+WUH2's low elevation is caught about half the time by F1 and F2 and nearly always by F3a, F3b and F4: the shipped form's
+field misses (HWL's 05:46:00 on day 144, 05:19:30 and 05:38:30 on day 145) are this power, not an anomaly of one arc.
+
+**What the 30 s ionosphere does at low elevation.** It sets the GF term's noise, not its law: on the simulator the
+robust sigma of r grows from 0.21 cm above 50 degrees to 0.69 cm at 10 to 20 degrees; at WUH2 from 0.34 to about 2.2 cm.
+The bar in t is a property of the law (degrees of freedom and level) and does not move with elevation; the detectable
+size in metres grows with the noise, by a factor 3 (simulator) to 7 (WUH2) from the zenith band to the lowest band.
+
+**Read for the choice.** The union bound costs about 30 % in t over the exact law (F1 against F2), and the exact law
+alone keeps the clean file inside the level (6 against 8, but 3 of the 6 in the 30-50 degree class against a bound of
+4). Degrees of freedom are the larger lever: m = 8 halves the bar (about 6) and m = 12 or the pooled scale bring it
+near 5. With them the field flags at WUH2 rise from 26 / 14 (F1) to 29 to 35 / 26 to 32, about nine in ten of them
+slip-like on the weak test above, and every HWL jump at WUH2 is caught; on the clean file F3a holds 3 flags, F4 4 (3 of
+them at 10 to 20 degrees, the class's bound). No choice is made here.
+
+## 2026-12-03 (night, last): stage 2, the 85 starts after (a)
+
+**Runs.** The 85 starts of `agu3_rpbx` with the key at 4 on the engine after (a) (`gnss_processor_gfu2.exe`), tags
+`_rap_gfu4_<doy>_<site>` under `D:/GnssProcessorSupport/runs_gps`, one-slot tickets at priority 06
+(`queue_stage2.sh`, `queue_stage2.txt`: 85 of 85 exit 0). A first batch failed at once (every command path held a
+carriage return from a shell here-document) and was queued again; the line also waited behind a one-slot unit
+ticket ahead of it (the queue runs one build-class ticket at a time, so the head of the line holds the rest). The
+control is `agu3_rpbx` itself (same build lineage, key 0). Grader `grade_gfu.py set gfu4 agu3_rpbx`, output
+`grade_set.txt`.
+
+**The row against `agu3_rpbx`** (medians over the 85 starts; hold share pooled after minute 60):
+
+| | wrong-looking holds | first hold (min) | to 10 cm (min) | to 5 cm (min) | settled (cm) | hold share after minute 60 |
+|---|---|---|---|---|---|---|
+| `agu3_rpbx` | 3 (144_wuh2 04:11:30, 15 ep; 144_wuh2 05:23:30, 11 ep; 145_wuh2 05:38:30, 15 ep) | 59.5 | 40.8 | 55.0 | 2.40 | 78.2 % |
+| `gfu4` | 1 (144_wuh2 04:11:30, 15 ep, also in the control) | 59.5 | 41.5 | 56.5 | 2.41 | 77.0 % |
+
+**Integers.** Held integers in both runs: 241,923 link-epochs, 0 differing in the frame-free comparison
+(`g2_integrity.compare`). No wrong held integer the reference does not have: the stop rule did not trigger. The two
+wrong-looking holds the arm removes are the two HWL jumps at WUH2 (day 144 05:23:30, caught at its epoch; day 145
+05:38:30, not caught at its epoch, the hold avoided by the earlier resets of the same arc).
+
+**Catches against the 11 jumps of `scan_jumps.csv`** (card HWL's scan of the field set): 3 of 11.
+
+| start | satellite, carrier | epoch | elevation (deg) | jump (cycles) | GFU |
+|---|---|---|---|---|---|
+| 145_utqi | G19 L2W | 04:05:00 | 13.9 | -1.05 | caught, p 5.2e-21, pair (+0,-1) |
+| 143_wuh2 | G25 L1C | 05:48:00 | 15.2 | +1.04 | missed |
+| 144_wuh2 | G25 L1C | 05:23:30 | 16.5 | +0.96 | caught, p 2.7e-05, pair (+10,+7) |
+| 144_wuh2 | G25 L1C | 05:46:00 | 15.0 | -0.96 | missed |
+| 145_wuh2 | G09 L1C | 05:19:30 | 18.2 | +0.86 | missed |
+| 145_wuh2 | G25 L1C | 05:38:30 | 15.3 | +1.03 | missed |
+| 146_wuh2 | G09 L1C | 05:22:00 | 16.2 | +1.02 | caught, p 2.3e-04, pair (+5,+3) |
+| 146_wuh2 | G22 L2W | 04:03:00 | 10.7 | -1.16 | missed |
+| 146_wuh2 | G25 L1C | 05:37:30 | 15.0 | -0.99 | missed |
+| 146_wuh2 | G25 L1C | 05:39:30 | 14.8 | +0.96 | missed |
+| 147_wuh2 | G14 L2W | 03:17:30 | 11.5 | -0.88 | missed |
+
+All 11 sit at 10.7 to 18.2 degrees. Ten are on WUH2, whose GF term at 10 to 20 degrees has a robust sigma of about
+2.2 cm (reading (b)): the power of the shipped form F1 for a one-cycle L1 slip there is 0.47, and 3 of 11 is inside
+what that power and the noise of single estimates allow. Two of the three catches report a far pair ((+10,+7),
+(+5,+3)): the MW term at 15 degrees on this receiver is metres wide in the model's unit, so the pair lattice does not
+name the carrier; the response (reset both carriers) does not depend on it. Under the forms F3a, F3b and F4 of reading
+(b) the power at this class is 0.97 to 1.00.
+
+**Flags** (367 in 279,924 tests, 1.31 per 1,000; 21 on held satellites, every release an event with identity):
+
+- By elevation class (flags / tests, per 1,000): 10-20 deg 247 / 61,409 (4.02); 20-30 53 / 59,003 (0.90); 30-40 18 /
+  49,382 (0.36); 40-50 22 / 42,865 (0.51); 50-60 15 / 31,187 (0.48); 60-70 9 / 19,907 (0.45); 70-80 3 / 11,956 (0.25);
+  80-90 0 / 4,215.
+- By receiver (per 1,000): wuh2 6.12, scrz 2.34, utqi 2.30, chti 1.46, bake 1.43, cedu 1.41, arht 1.36, kokb 1.35, pohn
+  1.30, stpm 1.19, ascg 1.01, dav1 0.47, wtzz 0.45, badg 0.38, cibg 0.24, quin 0.20, harb 0.00.
+
+Above 30 degrees the rate is below the level (0.25 to 0.51 per 1,000 against 1.0); at 10 to 20 degrees it is four
+times the level, and WUH2 alone carries a quarter of the flags. This is the finding named in the ruling: the null law
+of the own scale (m = 4 unflagged values of a time-correlated low-elevation GF and MW series) is too thin at low
+elevation in the field, as the two tail flags of G05 at WUH2 already showed for the MW term (section (c) above). Part
+of the low-elevation excess is slips (the 11 above and the disturbed arcs card HWL names); the split below bounds it.
+
+**False detections, bounded.** A flag is counted false here when the control's single-difference phase innovation
+(`sd_innov_phase_m` of the `agu3_rpbx` user, `_rap_ufcr_<k>`) has no step of 0.5 cycle or more at that satellite and
+epoch: 301 of 367. The count is an upper bound, not a rate of false alarms: the control's innovation does not see a
+GF-only (1,1) slip or a slip below half a cycle in the ionosphere-free phase, a flag after a reset compares a re-seeded
+arc in the arm with an unreset one in the control (consecutive flags on one arc, for example scrz G08 05:07:00 to
+05:13:00, count each epoch), and a step is unknown (nan) where the control has no row. By receiver: wuh2 74, scrz 30,
+cedu 23, chti 24, pohn 23, utqi 23, kokb 20, stpm 18, arht 17, ascg 14, bake 11, wtzz 7, badg 6, cibg 5, dav1 3, quin 3.
+Their cost is in the row: 1.2 points of hold share after minute 60 and 0.7 minute to 10 cm, with no integer changed.
+
+**Named sets.** UTQI00USA (5 starts, 39 flags): 0 wrong-looking holds in both, to 10 cm 54.5 against 70.0 minutes (the
+G19 L2W jump of day 145 caught). Day 146 with the reference posture (17 starts, 72 flags): 0 wrong-looking holds in
+both, to 10 cm 41.5 against 41.0 minutes.
+
+**Reading.** The test as built and corrected (F1 after (a)) is safe on the field set (0 integers changed, the two HWL
+wrong-hold episodes removed, one equal episode left) and costs a little availability, but it catches only 3 of the 11
+field jumps, all of which sit where its power is about one half. The choice of form from reading (b) (m, the exact law,
+or the pooled scale) is the managing session's; any of F3a, F3b or F4 raises that power to near one and would also
+raise the low-elevation flag rate, which this stage measures at four times the level already. No key armed.
