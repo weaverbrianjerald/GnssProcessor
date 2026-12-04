@@ -5,8 +5,8 @@
 - **id:** IAT
 - **topic:** user-ar
 - **status:** open
-- **summary:** Results 2026-12-04 in sections 5 and 6 (section 6: on the truth bed the pair reset with the passes
-  going on, iat4, is the better fallback; under the jump test the key is inert). Pre-registered
+- **summary:** Results 2026-12-04 in sections 5, 6 and 8 (section 6: on the truth bed the pair reset with the passes
+  going on, iat4, is the fallback of record; under the jump test the key is inert; section 8: two readings from disk). Pre-registered
   2026-12-03 at the managing session's order (part 2 of its order after card GL5U3
   section 9). One key, `estimation.innovation_identification_iterate`, default off and identical when off, on the
   branch of the pivot fix (`user/mw-zero-slip-2026-12-03`). When the identification's first candidate is significant
@@ -19,13 +19,14 @@
   floating apart.
 - **dates:** 2026-12-03 (pre-registration: the rule, the tests and their bars, written before the first run);
   2026-12-04 (results of engines iat1 to iat3, the amendment of the not-separable response, the held rule; section 5;
-  the fallback decided on the truth bed, engine iat4, the jump test with the key on merge round 4; section 6).
+  the fallback decided on the truth bed, engine iat4, the jump test with the key on merge round 4; section 6; the gross
+  single-satellite rows and the user's lack of a pre-update gross-error test, the 144 wuh2 first fix; section 8).
 - **knobs / posture:** `estimation.innovation_identification_iterate` (new, default off, ledger UNVALIDATED); it
   requires `estimation.innovation_identification` and `estimation.innovation_identification_pivot_handover` (card
   GL5U3 section 9). None armed.
 - **code:** branch `user/mw-zero-slip-2026-12-03` (worktree `D:/GnssProcessorSupport/worktrees/mwz`), on f669697 (the
   pivot fix): da506b6 (the rule), 3a7b51b (the amendment, the held rule, the default-log events; in merge round 4),
-  b7d5c6e (the passes go on after a pair reset; not merged).
+  b7d5c6e (the passes go on after a pair reset; round 5's list), c114abe (its ledger row: settled on truth).
 - **run dirs:** `runs_gps/_rap_iat_*`, `_rap_iat2_*`, `_rap_iat3_*` (truth bed), `_rap_agu3_iatf_*` (key on),
   `_rap_agu3_iatc_*` (same engine, key off), `_rap_agu3_e26iat{,c}_146_wuh2`; first-build copies in
   `runs_gps/_user/dfg/iat12_logs/`; section 6: `_rap_iab_*` (fallbacks and round 4), `_rap_i4iat*` (iat4 on T1 to T3).
@@ -399,3 +400,93 @@ in the epoch's first pass: 145 arht 04:26:00, the rising G24 with code residuals
 05:44:30 and 145 wuh2 05:33:00, G13 phase on L1 only with a slip estimate of +600 to +900 km. The first update
 spreads it over the position, so every single-difference row carries a common offset, which the coherent detector
 reads as the pivot's. A receiver clock step cancels in single-difference rows and is not the cause.
+
+## 8. 2026-12-04: two readings from disk (gross single-satellite rows; the 144 wuh2 hold at 04:11:30)
+
+Ordered by the managing session after accepting section 6 (its rulings: the passes-going-on rule, b7d5c6e, is the
+key's fallback of record, on round 5's list; the key's value waits on the field pair `agu3_r4ji` against `agu3_r4j`).
+Section 7 is left to the combined-row section of branch `docs/r4-combined-2026-12-04`. No build and no run: the
+runs read are `agu3_rpbr` (the reference user row) and `agu3_r4j` (merge round 4, jump test alone), with the
+filter logs of `agu3_iatf` (round 3 engine, key on, filter log at info) for the first-pass rows. Every start is an
+E26 start at 03:00:00; none of these events is a cold start.
+
+### Reading A: the gross single-satellite rows of section 6, point 5
+
+**The rows.**
+
+| start | epoch | satellite | what is gross |
+|---|---|---|---|
+| 145 arht | 04:25:30 to 04:26:30 | G24 (rising, elevation 10.2 to 10.6 degrees) | code: C1C -941.3 m against the pivot G14 at 04:25:30; at 04:26:00 C1C +907.5 m and C2W +402.8 m against the new pivot G22; the identification still names G24 at 04:26:30 (T 96,990) |
+| 143 wuh2 | 05:44:00 to 05:44:30 | G13 (L1 only, 18.4 degrees, back after a gap) | phase: the new L1 ambiguity is seeded at -899,416 m (3.000 ms is 899,377 m; the rest is the epoch's code error, C1C -34.1 m); at 05:44:30 the phase is normal again, so the row steps by +899 km (T 2.7e12) |
+| 145 wuh2 | 05:32:30 to 05:33:00 | G13 (L1 only, 19.2 degrees, back after a gap of 7 minutes) | phase: seeded at -599,615 m (2.000 ms is 599,585 m; C1C -22.7 m); at 05:33:00 a step of +600 km (T 1.3e12) |
+
+The two WUH2 rows are a receiver's L1-only phase that comes back from a gap with a whole number of milliseconds
+(2 and 3 ms) for one epoch. The arht row is a rising satellite's code, wrong by close to a kilometre for at least
+three epochs.
+
+**What followed** (3D error in m and holds; the two rows are identical to the millimetre at arht):
+
+| start | row | at the epoch | peak in 30 min | holds |
+|---|---|---|---|---|
+| 145 arht | rpbr | 0.091 | 0.091 | 6 kept |
+| 145 arht | r4j | 0.086 | 0.086 | 6 kept |
+| 143 wuh2 | rpbr | 0.150 | 0.257 | float throughout (0 held) |
+| 143 wuh2 | r4j | 0.041 | 0.107 | 4 to 0 at 05:44:30, 5 at 05:45:30 |
+| 145 wuh2 | rpbr | 0.025 | 0.581 | 4 to 5 kept; the 0.53 m step at 05:39:00 comes after G13 has set and is not this row |
+| 145 wuh2 | r4j | 0.046 | 0.097 | 4 to 5 kept |
+
+**How each engine took it.**
+- Both engines run the first update pass with the gross row in it.
+- In r4j (arht and both WUH2 days) the first pass moves the state by hundreds of metres to kilometres. The post-fit coherent-pivot detector then reads the common offset as the pivot's: medians -1,050 m on L1C and -6,609 m on C1C (arht, pivot G14), and -36 m and -239 m (143 wuh2, pivot G21). It asks for a forced handover of an innocent pivot. On 143 wuh2 this drops the 4 holds for one epoch. The rpbr filter logs carry no coherent-pivot line at these epochs.
+- The worst-row rule then removes the gross code row on a later pass (arht: G24 C1C and C2W, `Outlier flagged`).
+- On the WUH2 days the outcome differs by engine:
+  - rpbr resets G13 at the next epoch (ambiguity variance 1e6).
+  - r4j keeps a split state of -449,714 m ambiguity and -449,694 m ionosphere (143, at 05:44:30, G13's last epoch in the trace) and -299,827 m and -299,796 m (145, from 05:33:00 to G13's last epoch, 05:34:30). On day 145 the identification names G13 clear at each of the three later epochs (T 192 to 199) with no post-fit row over the threshold, so nothing acts: the case of section 5's registered 05:48 line. The 3D error stays under 0.11 m because the split state carries a variance of 1.1e4 to 1.2e4 m2.
+
+**Which pre-update screen would take such a row.**
+- The user has one pre-update screen, the innovation screen of `src/core/realtime/RealTimeEngineScreen.cpp`. It holds out a row whose conditional normalized innovation exceeds k (6), with floors of 0.3 m on phase and 1.0 m on code, and re-floats a persistent phase row after 3 epochs.
+- It would take the arht code rows (941 m against a floor of 1 m). It would take the WUH2 phase row at the epoch after the seed (600 to 900 km against a standard deviation near 150 m). At the seed epoch it could not: the new ambiguity absorbs the offset.
+- Its key `network.closed_loop.innovation_screen` is KEEP_OFF in the ledger and absent from the GPS-only lineage's user (`agu3_rpbr` and `agu3_r4j` arms). The screen returns at its first statement, so the rows pass because the screen is off, not because they failed its test.
+- The user's WLS seed (`src/core/math/WlsEstimator.cpp`) has no outlier rejection.
+
+**The gross-error fallback (the author's cold-start rule).** No: the reference user has no gross-error test on a code
+row before the update, since the one pre-update screen returns at `src/core/realtime/RealTimeEngineScreen.cpp:88`
+(`if (!config_.innovationScreen()) return false;`) with its key off, and a code row hundreds of metres off is taken
+out only after it has entered the first update pass, by the post-fit worst-row rule
+(`src/core/filter/KalmanPostFitQc.cpp:1205`).
+
+### Reading B: the 144 wuh2 hold from 04:11:30
+
+The same in `agu3_rpbr`, `agu3_r4j` and `gfu8` to the millimetre over 04:08:00 to 04:21:00 (r4j confirmed); `gfu12`
+first fixes one epoch later and holds the same shape (0.249 m at 04:12:30, 5 held).
+
+**The deciding epoch is 03:59:00, not 04:11:30.** The first fix: WL-constrained, 4 narrow-lane pairs against the pivot G06, ratio
+7.43 (threshold 5.0), success rate 0.999656.
+
+| pair | wide lane (by code) | narrow-lane fraction at the decision (cycle) | stated sigma (cycle) | log odds |
+|---|---|---|---|---|
+| G09-G06 | -70 | +0.345 | 0.227 | 3.00 |
+| G11-G06 | -15 | -0.400 | 0.194 | 2.65 |
+| G17-G06 | -152 | +0.411 | 0.211 | 2.01 |
+| G21-G06 | 69 | -0.170 | 0.126 | 20.76 |
+
+- G12-G06's wide lane is refused at that epoch (undecided between 54 and 55).
+- The pair test passes: max statistic 2.058 against 3.023, settle maximum 2.496 against 3.023, common fraction 0.235 against 5.841, smallest log odds 2.01. Three of the four narrow lanes are decided within 0.1 cycle of the half.
+- The holds join at 03:59:30, G12-G06 at 04:00:30 (narrow lane 24, fraction 0.059) to make 5. A sixth (G05, pivot G21) joins at 04:18:30.
+
+**The float before it.** 3D error over its stated 3D sd: 1.1 at the start, 2.5 to 2.9 from 03:08, 3.4 to 5.2 from 03:11 to
+03:45, 2.2 to 3.2 in the last five minutes, 3.15 at the decision (0.119 m against 0.038 m). After the fix the error
+grows to 0.253 m at 04:12:30 with a stated sd of 0.033 m (7.7 times), over 0.20 m from 04:10:30 to 04:18:00.
+
+**What ended the 7 minutes.** No release. No hold leaves from 03:59:30 to 04:38:30. The rt_engine lines between the fix and
+04:39:00 are four partner refloats of float satellites (04:02:00 to 04:10:00, run total of hold releases 0), a jump-test
+reset of the float G22 at 04:08:30 and one clear identity of G13 at 04:16:30 with no action; none touches a held
+satellite. The error falls under 0.20 m after one
+satellite sets at 04:17:00 (a pair-fraction refusal at 04:17:30) and the sixth hold joins at 04:18:30. It stays
+between 0.12 and 0.18 m to 04:40, with the 5 or 6 holds kept. The first hold leaves at 04:39:00 in r4j and gfu8, by the
+jump test on the held G17 (r +0.159 m, T 94.3), one of the pairs decided near the half at 03:59:00 (fraction +0.411);
+rpbr, without the jump test, keeps 6 holds then.
+
+**Reading.** A wrong first fix on an over-confident float. Three of four narrow lanes are decided near the half
+cycle, with a success rate built on a float three times worse than its stated sd. No rule re-tests the holds while
+the error stays at 3 to 8 times the stated sd for 40 minutes; the first to leave is G17, by the jump test at 04:39:00.
