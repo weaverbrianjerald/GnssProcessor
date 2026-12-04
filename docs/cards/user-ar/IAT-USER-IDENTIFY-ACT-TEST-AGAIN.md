@@ -5,7 +5,8 @@
 - **id:** IAT
 - **topic:** user-ar
 - **status:** open
-- **summary:** Results 2026-12-04 in section 5 (the pair reset's one field epoch costs 3 m; ruling open). Pre-registered
+- **summary:** Results 2026-12-04 in sections 5 and 6 (section 6: on the truth bed the pair reset with the passes
+  going on, iat4, is the better fallback; under the jump test the key is inert). Pre-registered
   2026-12-03 at the managing session's order (part 2 of its order after card GL5U3
   section 9). One key, `estimation.innovation_identification_iterate`, default off and identical when off, on the
   branch of the pivot fix (`user/mw-zero-slip-2026-12-03`). When the identification's first candidate is significant
@@ -17,27 +18,29 @@
   key: every code re-seed of an ambiguity by the post-fit test logs one info line and counts at run end, held and
   floating apart.
 - **dates:** 2026-12-03 (pre-registration: the rule, the tests and their bars, written before the first run);
-  2026-12-04 (results of engines iat1 to iat3, the amendment of the not-separable response, the held rule; section 5).
+  2026-12-04 (results of engines iat1 to iat3, the amendment of the not-separable response, the held rule; section 5;
+  the fallback decided on the truth bed, engine iat4, the jump test with the key on merge round 4; section 6).
 - **knobs / posture:** `estimation.innovation_identification_iterate` (new, default off, ledger UNVALIDATED); it
   requires `estimation.innovation_identification` and `estimation.innovation_identification_pivot_handover` (card
   GL5U3 section 9). None armed.
 - **code:** branch `user/mw-zero-slip-2026-12-03` (worktree `D:/GnssProcessorSupport/worktrees/mwz`), on f669697 (the
-  pivot fix): da506b6 (the rule), 3a7b51b (the amendment, the held rule, the default-log events).
+  pivot fix): da506b6 (the rule), 3a7b51b (the amendment, the held rule, the default-log events; in merge round 4),
+  b7d5c6e (the passes go on after a pair reset; not merged).
 - **run dirs:** `runs_gps/_rap_iat_*`, `_rap_iat2_*`, `_rap_iat3_*` (truth bed), `_rap_agu3_iatf_*` (key on),
   `_rap_agu3_iatc_*` (same engine, key off), `_rap_agu3_e26iat{,c}_146_wuh2`; first-build copies in
-  `runs_gps/_user/dfg/iat12_logs/`.
+  `runs_gps/_user/dfg/iat12_logs/`; section 6: `_rap_iab_*` (fallbacks and round 4), `_rap_i4iat*` (iat4 on T1 to T3).
 - **source:** the managing session (`local_b007c645`), order of 2026-12-03 after the WUH2 day-146 reading. Evidence,
   linked and not copied: card [GL5U3](GL5U3-USER-ALL-CHANNELS-AND-THREE-BAND-ROW.md) section 9 (the day-143 reading,
   WUH2 05:26:00) and the day-146 reading of the three-band user (WUH2 05:13:30 to 05:14:00), shared note
   `gl5u3_wuh2_146_release_2026-12-03.md` of the managing session's notes folder, with the worst-row census of the
   same day (`gl5u3_worstrow_reading_2026-12-03.md`).
 
-**Outcome.** Results 2026-12-04 (section 5). With the key both WUH2 cases meet their bar. Day 143 05:26:00: G09
-reset, 1.31 m spike gone, 4 holds kept. Day 146 three-band: median 3D after the event 0.10 m against 0.54 m.
-Truth bed: T1 3 of 5 (+1/-1 fixed; two held and pivot plus another fail with and without the key, a masking by a
-third satellite); T2 52 of 52 unchanged; T3 clean. Field: 83 of 85 starts identical to the pivot-only row. Under the
-key the worst-row rule never acts. The amended pair reset costs 3 m at its one field epoch (145 bake 03:37:00), where
-the withdrawn exclusion held 0.5 m; ruling open.
+**Outcome.** With the key both WUH2 cases meet their bar (section 5). Truth bed: T2 52 of 52 unchanged, T3 clean,
+T1 3 of 5 (two masking cases fail with every rule). Field: 83 of 85 starts identical to the pivot-only row. The
+not-separable fallback, decided on the truth bed (section 6): the three rules agree except in the one case where a
+fallback acts, where the pair reset with the passes going on (iat4) holds 0.15 m against 1.15 m and recovers in
+1.5 min against 165 min. iat4 is unmeasured on the field starts. Under the jump test the key is byte-inert on ten
+injected cases.
 
 ## 1. The rule
 
@@ -284,3 +287,115 @@ acts correctly; with no reference end it would warn "pivot lookup returned empty
 fallback: it would set the pivot's ambiguity and ionosphere variances from frozen (0) to the initial variance. Count
 over 310 logs (the 85 starts with the keys on and off, the pivot-only row, the truth bed): 0 complete resets and 0
 empty lookups. A defect that does not act in these runs; no fix inside this card.
+
+## 6. 2026-12-04: the not-separable fallback decided on the truth bed; the jump test with the key
+
+Order of the managing session, 2026-12-04 (its points 2 to 5 after section 5). The iat3 report is accepted; the
+branch went into merge round 4 at 3a7b51b (keys off). The fallback for a not-separable pair is decided on the truth
+bed, injections only, among three rules on the same key: rows left out (engine iat2, da506b6), pair reset (iat3,
+3a7b51b) and the pair reset with the passes going on (iat4, below); key off on iat3 is the control.
+
+**Point 2: why the third satellite stayed in at 145 bake 03:37:00 (iat3).** After the pair reset one more pass ran
+(max |sres| 4.188, 0 of 24 rows over the threshold) and the epoch was committed. The pair reset set the iteration to
+its end (item 3 of section 1 as built), so no retest ran and G04's statistic on that pass was not computed. The
+third slipped satellite was left in by the build (the passes stopped at the pair reset by construction), not by a
+test that found it insignificant.
+
+**iat4** (b7d5c6e, `gnss_processor_iat4.exe`, sha256[:16] 799308dd7db8035e; Release, unity; named Debug tests 48 of
+48). One commit on the same key, the variant the order approved: a pair reset no longer ends the passes, and the
+pair's phase rows count against the bound 2 (c + q) <= m before it acts; a later pass's identity (step 2 or beyond)
+that is still significant and unused acts with no post-fit row over the threshold (the first pass's identity acts
+only through a post-fit action, as before). Ledger row amended in the same commit.
+
+**Cases** (`runs_gps/_user/dfg/make_iab.py`, arms `_rap_iab_<case>_<variant>`, spec `inject_spec_iab.json`, grader
+`iab_grade.py`; every run exit 0):
+
+| case | slips (L1C/L2W cycles) | epoch | state | identities as logged |
+|---|---|---|---|---|
+| ahold | G25 -1/-1, G10 -2/0, G32 0/-1 | 04:15:00 | all held | G10 T 2257.0, runner-up G32 T_cond 542.7, rho 0.685, p_mis 1.6e-79; G25 caught before the update (MW) |
+| afloat | G25 -1/-1, G10 -2/0, G23 0/-1 | 03:30:00 | floating | G10 T 340.7 clear; G25 and G23 caught before the update (MW) |
+| bns | G24 +1/0, G13 -1/0 | 03:13:30 | floating | G24 T 76.3, runner-up G13 T_cond 85.5, rho 0.849, p_mis 8.16e-3 (not separable); no row over the threshold |
+| pns | G10 -2/0, G24 +1/0, G13 -1/0 | 03:13:30 | floating | step 1 G10 T 1163.6 (runner-up G24, separable); step 2 G24 T 74.5, runner-up G13 T_cond 83.8, rho 0.837, p_mis 6.83e-3 (not separable), no row over the threshold |
+
+Probes for case b (iat3): G15/G24 and G24/G13 one-carrier pairs at 03:13:00 and 03:13:30 (same-sign pairs separable,
+p_mis 1e-6 to 1e-16; L2W slips caught before the update), and six both-carrier pairs on held satellites at 04:15:00
+(MW and the ionosphere release catch four; G10/G32 separable, p_mis 1e-26 and 1e-51). The bed gives a not-separable
+pair only with floating one-carrier slips of opposite sign, and there the post-fit test stays under its threshold.
+
+**Results** (3D error in m; "stays under" = from that time after the event to the end of the run; held off = held
+samples at least half a cycle from truth plus the injected cycles):
+
+| case | rule | peak | +1 min | +5 min | +15 min | +30 min | stays under 10 cm | stays under 5 cm | held off (of held) | hold share % |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ahold | rows left out, pair reset, passes go on | 0.401 | 0.177 | 0.032 | 0.067 | 0.015 | +4m00s | +87m30s | 0 (4188) | 71.7 |
+| ahold | key off | 0.402 | 0.177 | 0.033 | 0.066 | 0.015 | +4m30s | +87m30s | 0 (4188) | 71.7 |
+| afloat | all four | 0.156 | 0.057 | 0.080 | 0.029 | 0.030 | +0m30s | +132m30s | 0 (4803) | 74.7 |
+| bns | all four | 1.265 | 1.248 | 1.237 | 0.627 | 0.424 | +165m00s | never | 0 (0) | 0.0 |
+| pns | rows left out, pair reset | 1.153 | 1.149 | 1.030 | 0.492 | 0.508 | +165m00s | never | 0 (0) | 0.0 |
+| pns | key off | 1.158 | 1.154 | 1.034 | 0.493 | 0.508 | +165m00s | never | 0 (0) | 0.0 |
+| pns | passes go on (iat4) | 0.146 | 0.146 | 0.036 | 0.039 | 0.010 | +1m30s | +149m00s | 0 (4978) | 81.1 |
+
+Resets by rule (rt_engine events; iat2 has no event lines, its resets read from the per-satellite trace, the same
+satellites at the same epoch). ahold: identification G10 then G32 (step 2, clear) under each rule; worst-row G10
+L1C, G32 L2W and three correlated rows under the key off; G25 by MW and the ionosphere release under all four.
+afloat: identification G10 under all four. bns: the ionosphere release refloats G13 and G24 (bound 0.168 m against
+innovations +0.169 m and -0.236 m) under all four, and the identification then names G24 significant, not clear, for
+15 epochs with nothing acting. pns: identification G10 under all four; under iat4 also the identification pair rule
+on G24 and G13 at step 2 (6 rows), step 3 quiet; under the other three G24 and G13 stay in.
+
+The three rules give the same trace in ahold, afloat and bns; they part only in pns, where iat4 alone acts on the pair
+and the others leave both slipped satellites in for the run (no hold for the rest of the run).
+
+**iat4 on T1 to T3** (the 58 key-on arms of section 5, copies `_rap_i4iat*`): traces byte-identical to iat3 on 56
+(T2's 52, T3, T1 hf, 12 and pm). The two that part are the masking cases, which fail under every rule:
+
+| case | rule | peak | +30 min | held off (of held) | resets at 04:15:00 |
+|---|---|---|---|---|---|
+| hh (G24 +1/0, G15 +1/0) | key off | 0.566 | 0.308 | 433 (3789) | worst-row |
+| hh | iat3 | 0.434 | 0.366 | 80 (1548) | as section 5 |
+| hh | iat4 | 0.472 | 0.370 | 246 (2820) | G12 (pivot, handover then reset), G29; step 3 G24 / G15 not separable (rho 0.941, p_mis 0.168) stopped at the bound (6 + 6 columns, 21 phase rows) |
+| pv (G12 +1/0, G24 +1/0) | key off | 0.719 | 0.669 | 572 (1428) | worst-row |
+| pv | iat3 | 0.719 | 0.669 | 568 (1413) | as section 5 |
+| pv | iat4 | 0.582 | 0.576 | 110 (1395) | G25, G15, G23 (all innocent); step 4 quiet |
+
+**Reading.** On the one truth case where a fallback acts (pns), the pair reset with the passes going on is better
+by an order of magnitude in every measure, with no wrong held sample; the rows left out and the pair reset of iat3
+are identical to the key off there. Elsewhere the three agree, except the two masking cases, where all fail and iat4
+resets more innocent satellites (hh: worse holds, pv: better). iat4 is the rule better on truth. Not measured on
+iat4: the 85 field starts (it adds actions with no post-fit row over the threshold).
+
+**Point 4: the jump test and the key** (round 4 engine `gnss_processor_m1204r4.exe`, int/2026-12-01 at 0296e63,
+sha256[:16] dcc0d5b24c7382ea; key on = iat3's pair reset; jump = `estimation.cycle_slip.gf_jump_m` 8; arms
+`_rap_iab_r4<case>_{off,on,offj8,onj8}`, 40 runs, exit 0). The key-off and key-on runs without the jump test are
+byte-identical to the iat3 engine's (ahold checked).
+
+| case | jump off, key off | jump off, key on | jump 8 m, key off | jump 8 m, key on |
+|---|---|---|---|---|
+| hf (G25 +1/0, G29 +1/0) | 0.070 / 0 (2874) | same | 0.070 / 0 (2865) | same |
+| hh (G24 +1/0, G15 +1/0) | 0.566 / 433 (3789) | 0.434 / 80 (1548) | 0.070 / 0 (4604) | same |
+| pv (G12 +1/0, G24 +1/0) | 0.719 / 572 (1428) | 0.719 / 568 (1413) | 0.070 / 0 (4651) | same |
+| 12 (G25 +1/0, G10 0/+1) | 0.070 / 0 (4605) | same | 0.070 / 0 (4554) | same |
+| pm (G24 +1/0, G32 -1/0) | 0.718 / 1479 (4398) | 0.074 / 0 (4779) | 0.070 / 0 (4644) | same |
+| bc (G10 +1/+1, G32 +1/+1, both held) | 0.071 / 0 (4755) | 0.076 / 0 (4755) | 0.070 / 0 (4574) | same |
+| ahold | 0.402 / 0 (4188), < 10 cm +4m30s | 0.401, +4m00s | 0.534 / 0 (4139), +1m30s | same |
+| afloat | 0.156 / 0 (4803) | same | 0.090 / 0 (4794) | same |
+| bns | 1.265 / 0 (0) | same | 0.160 / 0 (4794), < 10 cm +2m00s | same |
+| pns | 1.158 / 0 (0) | 1.153 / 0 (0) | 0.194 / 0 (4939), < 10 cm +22m30s | same |
+
+(peak 3D after the event in m / held samples off (of held).) With the jump test every injected slip of hh, pv, pm,
+bns and pns is caught before the update ("GF jump", both carriers reset), and the key on and off give byte-identical
+traces in all ten cases: under the jump test nothing reaches the iteration. The jump test's pair label is wrong for
+two slips that it catches: G32 -1/0 is labelled (+8,+7) and G10 -2/0 (-11,-7) (geometry-free equivalents; both
+ambiguities are reset, so the label does not act here).
+
+**Registered here, not fixed in this card** (one line each):
+
+- Stale pivot map: the outlier response and the complete reset in `KalmanOutlierResponse.cpp` read a pivot map the engines never fill; latent (0 complete resets, 0 empty lookups in 310 logs), the complete reset has no fallback.
+- 143 wuh2 05:48:00: an identity clear for three epochs (G25, T 63.7 to 27.1) with no post-fit row over the threshold never acts and the 5 holds take the error (0.377 m against 0.257 m float).
+- Ionosphere release on one-carrier slips (truth bed, bns and pns without the jump test, every rule): the release refloats both slipped satellites, the 3D error jumps to 1.2 m at the epoch, stays over 10 cm for 165 min and nothing is held for the rest of the run; with the jump test 0.16 m.
+
+**Point 5: the km-size code medians of the coherent-pivot lines.** Each follows a gross single-satellite observation
+in the epoch's first pass: 145 arht 04:26:00, the rising G24 with code residuals C1C -941 m and C2W +403 m; 143 wuh2
+05:44:30 and 145 wuh2 05:33:00, G13 phase on L1 only with a slip estimate of +600 to +900 km. The first update
+spreads it over the position, so every single-difference row carries a common offset, which the coherent detector
+reads as the pivot's. A receiver clock step cancels in single-difference rows and is not the cause.
