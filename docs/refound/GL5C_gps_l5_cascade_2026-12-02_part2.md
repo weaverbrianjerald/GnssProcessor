@@ -5,12 +5,12 @@
 - **id:** GL5C-part2
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** The results of card GL5C from 2026-12-03 on, in a file of their own because the card's file reached the 60 KB bar. Hour 6 of the 6 h field pair read from disk, then the in-run estimate of each GPS satellite's band-5 phase-bias drift under its own key (`network.sat_phase_bias_drift`, default off, ledger UNVALIDATED): the statistic, its null and level, the measured rate, the events at both edges and the re-validation of held L5 integers at an entry.
+- **summary:** The results of card GL5C from 2026-12-03 on, in a file of their own because the card's file reached the 60 KB bar. Hour 6 of the 6 h field pair read from disk, then the in-run estimate of each GPS satellite's band-5 phase-bias drift under its own key (`network.sat_phase_bias_drift`, default off, ledger UNVALIDATED): the statistic, its null and level, the measured rate, the events at both edges and the re-validation of held L5 integers at an entry. Then the E26 row of the complete L5 posture and, from disk, a proposal for the band-5 tree's uncertified re-hosts.
 - **code:** branch `net/pb-drift-2026-12-03` (worktree `D:/GnssProcessorSupport/worktrees/pbd`) on the merged tip `int/2026-12-01` at 85488fe; engine `gnss_processor_gl5h.exe`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_pbd{0,1}_{s_6,n146_6,n147_2}`; tools and readings `D:/GnssProcessorSupport/gates/gl5/` (`pbd_*`, `guam_read_pbd*`, `hour6*`).
 - **source:** [GL5C](GL5C_gps_l5_cascade_2026-12-02.md) (sections 1 to "night 2": the cascade, the one band-5 family, the Block IIF drift as the cost of hours 3 to 6); the managing session's order of 2026-12-03 12:45.
 
-**Outcome.** The estimate selects the drifting satellites from each satellite's own data: on two field days only Block IIF satellites enter (10 of 11 on day 146, all 11 on day 147), with no block table. On the simulator no satellite enters and the arm is byte-identical to the family arm. On field day 146 the pair in hours 3 to 5 is within 1 point of two bands (+0.80, +0.55, -0.33) and the IIF monitor releases fall from 68 to 6, but hour 6 stays 1.74 points under, all of it at GUAM00GUM and SVTL00RUS, as with the diagnostic class. Not armed.
+**Outcome.** The estimate selects the drifting satellites from each satellite's own data: on two field days only Block IIF satellites enter (10 of 11 on day 146, all 11 on day 147), with no block table. On the simulator no satellite enters and the arm is byte-identical to the family arm. On field day 146 the pair in hours 3 to 5 is within 1 point of two bands (+0.80, +0.55, -0.33) and the IIF monitor releases fall from 68 to 6, but hour 6 stays 1.74 points under, all of it at GUAM00GUM and SVTL00RUS, as with the diagnostic class. The E26 row of the complete L5 posture (`e26l5`, engine `gl5h`, against `agu3_rpbx`): the pair over hours 3 to 6 is at or above two bands on the simulator and four of five days, hour 6 under on every field day, 0 wrong and 0 differing integers; users level in the paired medians, hold share after 60 minutes 95 to 90 % pooled. A proposal for the uncertified band-5 re-hosts stands for decision. Not armed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -187,3 +187,166 @@ satellites enter (G30 too, from minute 30.5 to 71); no other satellite does.
 drifting satellites chosen per satellite from the run's own data. It does not meet the hour-6 bar: the shortfall sits
 at GUAM00GUM and SVTL00RUS, where a free IIF band-5 bias changes the station's held graph. That is named here and
 nothing is built for it; the cuts' cause (uncertified band-5 re-hosts) stays named, not built. The key is not armed.
+
+## 2026-12-03 (evening): the E26 row "e26l5", the complete GPS L1/L2/L5 posture
+
+**The item** (managing session, 12-03 15:56): the drift estimate accepted; one full E26 row for the complete L5 posture
+on engine `gl5h`, no build. Before the row, an identity check so that the two-band reference row `agu3_rpbx` and its
+networks serve as the control. After the row, from disk only, the second cause of the hour-6 cuts as a proposal.
+Tools and readings: `D:/GnssProcessorSupport/gates/gl5/e26/`.
+
+### 1. Identity: the reference row is the control as it stands
+
+On `gl5h` with every new key off (`idn_cmp.py`, `idn_cmp.txt`):
+- *Networks at 2 h* (`_rap_idn_n146_2` from `_rap_sfc_n146_6`, `_rap_idn_s_2` from `_rap_usd_s_6`, only the length
+  changed): `products.txt` is a byte prefix of the stored 6 h products (1,763,342 and 1,489,463 bytes). Every
+  per-epoch trace row inside the 2 h equals the stored one. The one line that differs is the run-end row of
+  `network_estimability.csv`, which counts the run's epochs (240 against 720).
+- *Five user starts* of `agu3_rpbx` (143 ARHT, 144 BAKE, 145 CEDU, 146 DAV1, 147 KOKB), re-run unchanged: every trace
+  identical.
+- The reference row's networks (field `_rap_sfc_n143..147_6`, engine `int1201h`; simulator `_rap_usd_s_6`) and its
+  starts are therefore the control, with no re-run.
+
+### 2. The row and its key set
+
+**Networks** `_rap_e26l5_{s,n143,n144,n145,n146,n147}_6` (`make_e26l5_nets.py`): each is the reference row's network
+(its own `arm.json`) plus only the third-band keys, so each pair differs in the band alone:
+- `processing.frequency_mode` triple; `processing.signal_priorities.GPS` with L5;
+- `estimation.receiver_code_bias_stand_in`; `network.estimate_rx_extra_band_code_delay`;
+  `network.sat_gf_extra_band_free`;
+- `network.phase_datum_eq34_family_pairs` ["G:L1C/L2W"];
+- `network.phase_families` plus "G:L5X>L5Q" (one GPS L5 family);
+- `network.ring_fix.cascade` (field: L5Q and L5X; simulator: L5Q) with `cascade_gate` odds,
+  `cascade_consistency_alpha` 0.001, `cascade_postfit_monitor`, `cascade_settle_test`, `cascade_tree` and
+  `cascade_rehost_keep`;
+- `network.sat_phase_bias_drift.enable`.
+
+The golden files regenerated on 12-02 also carry user-side keys the reference networks lack (the user pair tests and
+others). They are left out, so the networks differ from the reference networks in the band only. The day-146 and
+simulator products equal those of the drift arms `pbd1_n146_6` and `pbd1_s_6` byte for byte: those keys do not act
+on the products.
+
+**Users** `_rap_agu3_e26l5_<doy>_<site>` (85) and `_rap_agu3_e26l5s_s_x` (`make_e26l5_users.py`): each is the
+reference start (cold at 03:00:00, 3 h, mask 10 degrees) with the replay pointed at the row's network, plus the third
+signal as the gps-user session graded it in `_rap_kr_e` (its word of 12-03):
+- `processing.frequency_mode` triple and the GPS priorities with L5;
+- `estimation.receiver_code_bias_stand_in`, `estimation.estimate_ifb`, `processing.ssr_drop_unrecorded_third_signal`;
+- in `estimation.ambiguity_resolution`: `extra_signals`, `ewl_decided_first`, `ewl_pivot_handover`,
+  `third_signal_float`, `band5_unsettled_response` and `third_signal_restart_scope`;
+- `files.enable_product_parse_cache`.
+
+No ionosphere rows and no re-key. These keys were graded on the simulator only (the gps-user session's caveat); this
+row is their first field reading. Every run exited 0. Wall time: networks 338 to 363 s, user starts about 20 s each.
+
+### 3. Networks
+
+Pair (G L1C/L2W) held share by hour 3 to 6 against the reference network, and over hours 3 to 6 (`nets_read.txt`,
+`nets_h36.txt`, `arm_reading.py --hour-origin ringfix`):
+
+| Bed | Reference, hours 3 / 4 / 5 / 6 | e26l5, hours 3 / 4 / 5 / 6 | Hours 3 to 6 | L5 held, hours 3 to 6 |
+|---|---|---|---|---|
+| Simulator | 90.61 / 91.54 / 90.68 / 89.66 | 91.57 / 92.58 / 91.92 / 90.44 | 90.64 to 91.65 | 96.35 % |
+| Day 143 | 87.32 / 87.71 / 86.51 / 86.84 | 87.92 / 88.35 / 86.93 / 86.62 | 87.10 to 87.46 | 88.97 % |
+| Day 144 | 87.31 / 87.79 / 88.12 / 88.30 | 87.50 / 88.42 / 88.66 / 87.08 | 87.87 to 87.91 | 89.30 % |
+| Day 145 | 87.40 / 85.55 / 86.98 / 86.97 | 87.60 / 86.73 / 87.11 / 86.19 | 86.72 to 86.91 | 88.57 % |
+| Day 146 | 86.68 / 88.98 / 87.84 / 86.99 | 87.48 / 89.53 / 87.51 / 85.25 | 87.62 to 87.45 | 87.07 % |
+| Day 147 | 87.30 / 87.29 / 85.42 / 86.20 | 87.10 / 88.20 / 85.68 / 85.75 | 86.56 to 86.69 | 88.14 % |
+
+- Over hours 3 to 6 the pair is at or above the two bands on the simulator and on four of the five days (+0.04 to
+  +1.01 points); day 146 is 0.17 under.
+- Hour 6 is under the two bands on every field day: -0.22, -1.22, -0.78, -1.74, -0.45. Hours 3 to 5 are within
+  -0.33 to +1.18.
+- Held integers against the reference networks, free of frames: no open component on the simulator or on days 143,
+  144, 145 and 147. On day 146 there are 77 and 103 epochs in hours 5 and 6, at GUAM00GUM and LMMF00MTQ G04 (part 2,
+  section 4).
+- Simulator truth: pair 221,905 held link-epochs right, 0 wrong; L5 210,801 right, 0 wrong; decisions 0 wrong.
+- Cascade cuts in hour 6 by day: 75, 76, 123, 116, 43 (simulator 0).
+
+### 4. Users, 85 starts paired by receiver
+
+`users_read.py`, `users_read.txt`, and the manager's `mgr_e26_check.py pair agu3_rpbx agu3_e26l5` (`users_pair.txt`).
+Every receiver tracks GPS L5: 6 on L5Q (BAKE, DAV1, HARB, KOKB, POHN, SCRZ), 11 on L5X, none without.
+
+| Group | n | Settled (cm) | To 10 cm (min, reached) | To 5 cm (min, reached) | Hold share after 60 min (%) | First hold (min) |
+|---|---|---|---|---|---|---|
+| L5Q | 30 | 2.47 to 2.38 (paired -0.07) | 33.8 to 27.0 (30 / 29) | 43.5 to 38.5 (25 / 23) | 99.2 to 96.9 | 53.5 to 40.0 |
+| L5X | 55 | 2.40 to 2.51 (paired +0.04) | 45.5 to 43.3 (54 / 54) | 57.8 to 59.0 (46 / 45) | 88.8 to 89.2 | 62.8 to 59.0 |
+| Pooled | 85 | 2.40 to 2.47 (paired +0.01) | 40.8 to 41.0 (84 / 83) | 55.0 to 55.5 (71 / 68) | 95.0 to 90.0 (paired 0.0) | 59.5 to 55.0 |
+
+By day, reference to e26l5 (medians): settled 2.28 to 1.87, 2.34 to 2.21, 2.12 to 2.36, 3.43 to 2.97, 2.41 to 2.73 cm;
+to 10 cm 41.5 to 27.0, 33.0 to 32.3, 47.5 to 48.0, 41.0 to 42.5, 40.5 to 41.5 min; hold share after 60 min 97.1 to
+95.0, 97.1 to 97.1, 98.3 to 95.8, 93.8 to 80.0, 94.2 to 86.7 %.
+
+- *Differing integers* (`user_int_pair.py`, `users_int.txt`): of the 50,183 pair-epochs held in both rows, 0 differ
+  free of the frame by which the two networks' integers differ; none lacks a frame. With the frame's sign reversed,
+  12,700 would differ, so the frame is real and the test can tell the two apart. Self-test on the identity starts:
+  6,615 compared, 0 differ.
+- *Simulator start* SZZ000SIM against `_rap_pbul_s_x`: first hold 74.5 to 72.0 min, to 10 cm 70.0 in both, to 5 cm
+  74.0 to 71.5, settled 1.85 cm in both, hold share 87.9 to 90.0 %.
+- *Starts worse* by more than 1 cm settled or 5 minutes to 10 or 5 cm: 30 of 85. By the same rule reversed, 33 are
+  better; 8 are both. A hold only in the reference: 143 SCRZ, 143 UTQI, 143 WUH2, 146 POHN, 147 CHTI, 147 POHN; only
+  in the three-band row: 144 CIBG, 145 BAKE. Every start, with the resolver's run-end endings and the band-5 resets,
+  is in `users_read.txt` and `users_cause.txt`.
+- *What the traces show for them* (`users_cause.py`, `users_cause2.txt`):
+  - The resolver's endings move from fixes to refusals by the ratio test and the pair-fraction test. Over all 85
+    starts: ratio_low 8,346 to 9,324, pair_frac 2,080 to 2,462, fixed 15,655 to 15,064.
+  - The largest losses are 147 CHTI (fixed 172 to 0, pair_frac 3 to 84, ratio_low 157 to 251), 143 UTQI (fixed 142 to
+    0, ratio_low 106 to 321) and 144 ASCG (fixed 204 to 29, pair_frac 5 to 120).
+  - The user now resets band-5 ambiguities at the network's band-5 phase-bias steps: 484 resets over the 85 starts,
+    0 in the reference. They do not explain the losses: Spearman rho +0.07 between a start's change of held
+    pair-epochs and its count of band-5 resets. The starts that lose more than 30 points of hold share have a median
+    of 3.5 resets, the rest 6.
+  - The same receiver moves both ways across days: BAKE +72 points on day 145 and -78 on day 147, CIBG +100 on day
+    144, ASCG -63, -75, +5, -5, -59. This is the threshold behaviour of a single accept or refuse decision, not a
+    trace event common to the losing starts.
+  - No cause in the traces beyond the refusal counts is named. No differing integer stands behind any of them.
+
+### 5. Against the order's reading
+
+| Reading | Result |
+|---|---|
+| Identity of the reference row on gl5h | holds (2 h networks, five starts) |
+| Networks: pair held share hours 3 to 6 | at or above two bands on the simulator and 4 of 5 days; hour 6 under on every field day (-0.22 to -1.74) |
+| Networks: third band held, hours 3 to 6 | 87.1 to 89.3 % field, 96.4 % simulator |
+| Networks: open components against the reference | day 146 only (GUAM00GUM, LMMF00MTQ G04) |
+| Simulator truth audit | 0 wrong (pair and L5) |
+| Users pooled | settled +0.07 cm, to 10 cm +0.2 min, to 5 cm +0.5 min, hold share after 60 min 95.0 to 90.0 % (paired median 0) |
+| Users by L5 tracking | L5Q better on every figure but the hold share (-2.3 points); L5X level |
+| Differing integers | none (50,183 pair-epochs) |
+
+### 6. The second cause in hour 6, from disk: a proposal
+
+**What the disk shows** (`rehost5.py`, `rehost5.txt`, `rehost5b.py`, `rehost5b.txt`; the five field networks of the row):
+- After hour 1 the band-5 tree makes 888 uncertified re-hosts (`network_chain_edges.csv`, row `RehostUncertified`,
+  cause `rehost_carry` for 871). Re-hosts onto a link the cascade holds are already kept (`cascade_rehost_keep`: 144 kept
+  and 0 released on day 146). The uncertified ones are re-hosts onto an arc the cascade does not hold: the cascade has
+  no row for that arc at that epoch in all 888 cases, and the pair holds the arc in 420.
+- 748 release nothing (no held L5 link crosses the moved side). 140 carry the cascade's cuts: 1,469 cuts in their
+  epochs, 1,072 of them where the pair does not hold the new arc either. Their count rises in hour 6 on every day
+  (8, 16, 9, 12, 13 re-hosts with cuts, against 1 to 9 in hours 2 to 5).
+- *The integer across a cut does not move.* Of the 1,469 cut links, 1,124 (77 %) are held again at exactly the same
+  (n_L2W, n_L5), 182 are not held again, and about 16 come back with an L5 shift of 150 to 270 cycles (a new arc). In 84
+  of the 87 cut epochs with two or more links held again, every re-held link shares one shift. The release costs the
+  hold minutes (median about 5) and churns the L5 graph without changing any integer it re-decides.
+
+**Proposal** (not built; for the managing session's decision). Certify a band-5 re-host from the held cascade links that
+cross its moved side, before releasing them:
+- *Statistic:* at the re-host epoch, for each held L5 link crossing the moved side, its cascade float departure from
+  its held integer, in band-5 cycles; their weighted mean is the moved side's step k, with its standard error from the
+  links' stated sigmas.
+- *Null and level:* k = 0 against the nearest non-zero integer, at the cascade's own odds level (the pair's level);
+  the links' agreement tested at `cascade_consistency_alpha` (0.001). Accepted: the re-host is kept at a step of 0
+  and no crossing link is released. Refused, or fewer than two crossing links: released as now.
+- *Events at both edges:* certified and refused re-hosts counted at run end with their identities (station, satellite,
+  band, crossing links, k, its standard error); a certified re-host followed by a crossing link's monitor release is
+  counted as such.
+- *Own key, default off, identical when off;* the sim truth audit as the first bar (the simulator has 194 cuts on the
+  row's network; a certified re-host there is checked against truth), then the five field days on the hour-6 pair
+  share and the cut count.
+- *What it can reach:* at most the 1,124 cut links held again at the same integers, the hour-6 share they cost. The 182
+  not held again and the large L5 shifts stay released: a new arc has no carried integer to keep.
+
+**State.** The row is the complete L5 posture's first full reading. The simulator and four field days are at or above
+the two bands over hours 3 to 6, with no wrong and no differing integer. Hour 6 stays under on every field day, and the
+users' hold share after 60 minutes is 5 points under in the pooled median with the paired median at 0. Nothing is
+armed.
