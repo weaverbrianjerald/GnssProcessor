@@ -967,6 +967,7 @@ TEST(NetworkProductIoTest, HeaderLegendDeclaresEveryEmittedField) {
     c.cb_pin_pair["G"]           = "C1C-C2L";
     c.gf_pin_pair["G"]           = "C1C-C2L";
     c.disc_phase_visible_min_sats = 4;   // the phase-visible step test (discpv=)
+    c.link_iono                  = true;   // the K and L records (liono=, card NIW)
     c.present                    = true;
 
     // An epoch arming every optional record / field channel.
@@ -1002,6 +1003,8 @@ TEST(NetworkProductIoTest, HeaderLegendDeclaresEveryEmittedField) {
         emit.emitToStore(sol, store);
         w.write(sol, /*datum_changed=*/true, /*datum_consts=*/{'G'},
                 /*retro_sats=*/{"G01"}, /*disc_source=*/&emit);       // disc fields on C/B/P
+        w.writeLinkIono({{"CIT100USA", {-2493304.0631, -4655215.5487, 3565497.3458}}},   // K and L records (card NIW)
+                        {{"CIT100USA", "G01", 45.25, 6.893144, true}});
         w.writeContract(c);                                           // mid-file S line (RTA-5)
     }
 
@@ -1076,7 +1079,7 @@ TEST(NetworkProductIoTest, HeaderLegendDeclaresEveryEmittedField) {
 
     // The test itself keeps emitting every record type; a channel dropped from
     // the arming set would leave that record type unchecked.
-    for (const char* t : {"E", "C", "B", "P", "G", "I", "R", "U", "S", "H"})
+    for (const char* t : {"E", "C", "B", "P", "G", "I", "R", "U", "S", "H", "K", "L"})
         EXPECT_EQ(tags_seen.count(t), 1u) << "test no longer emits record type " << t;
 
     // The P legend line declares the σ tokens that a producer with

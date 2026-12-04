@@ -74,6 +74,7 @@
 #include "network/solve/DatumGraph.hpp"        // structural S-basis dimension census
 #include "network/emit/SolPrep.hpp"    // emit-side solution prep and discontinuity signalling
 #include "network/emit/EmitStore.hpp"    // emit, store, product write and closed loop
+#include "network/emit/LinkIono.hpp"    // the network's slant ionosphere on the wire (card NIW)
 #include "network/runend/Teardown.hpp"
 #include "network/diag/PhaseVisibleDiag.hpp"  // phase-visible consistency instrument
 #include "network/emit/PbHoldClone.hpp"       // the smoothed hold's clock clones
@@ -528,6 +529,10 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     ep.emitted = ctx.counters.n_emitted != n_emitted_before;
     networkSubBegin(run, SB_IONODIAG);  // iono / ZWD / anchor-info viz traces
     networkIonoDiag(run, ep);
+    // The network's slant ionosphere on the wire (card NIW): the K and L records of an emitted epoch, from the facts
+    // the ring fix and the ionosphere stage noted.  Inside this bracket: a new timer slot would change the
+    // section-timing artifact of every run.  No-op without network.emit_link_iono.
+    networkEmitLinkIono(run, ep);
     networkSubEnd(run, SB_IONODIAG);   // close iono/ZWD/anchor traces
     networkSubBegin(run, SB_DDFRAC);   // cross-station DD fractional-residual trace
     networkDdFrac(run, ep);

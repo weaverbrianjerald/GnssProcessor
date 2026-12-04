@@ -134,6 +134,7 @@
 #include "products/SignalDeclaration.hpp"       // NetworkSignalDeclaration
 #include "network/solve/Sbasis.hpp"             // SbasisDeclaration (B6 contract)
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -406,7 +407,30 @@ struct SbasisContract {
     /// refused, so a product written before the declaration keeps replaying.
     /// Not a replay-emitter parameter: @c makeReplayEmitter ignores it.
     std::string       windup_mode;
+    /// The product carries the network's slant ionosphere: the stations' @c K records and each emitted epoch's
+    /// @c L records (@c network.emit_link_iono, card NIW).  Serialized as a trailing @c liono=1 S-line field, and
+    /// the legend declares @c K and @c L, only when armed, so a producer without it writes the header
+    /// byte-for-byte.  A declaration, not a replay-emitter parameter: @c makeReplayEmitter and @c checkContract
+    /// ignore it.
+    bool              link_iono{false};
     bool              present{false};         ///< True when parsed from (or written to) a v2 header.
+};
+
+/// One station of the link-ionosphere records (the @c K record, @c network.emit_link_iono, card NIW).
+struct NetworkProductSite {
+    std::string           name;     ///< Station name, as the network writes it (nine characters).
+    std::array<double, 3> ecef{};   ///< ECEF position (m), written at the rounding of network_stations.csv (4 decimals).
+};
+
+/// One (station, satellite) link's slant ionosphere at an epoch (the @c L record, @c network.emit_link_iono, card
+/// NIW).  The numbers are written at the rounding of network_ionosphere.csv, so a reader of either holds the same
+/// doubles.
+struct NetworkProductLinkIono {
+    std::string station;              ///< Station name.
+    std::string sat;                  ///< Satellite identifier ("G05").
+    double      elevation_deg{0.0};   ///< Elevation of the satellite at the station (degrees, 2 decimals).
+    double      iono_m{0.0};          ///< Absolute slant delay on GPS L1, x_lin + x_r (m, 6 decimals; the trace's @c iono_total_m).
+    bool        integer{false};       ///< The network holds the link's integers at this epoch (ring fix held or decided, or two chain-pinned bands).
 };
 
 /// One serialized network-product record: the epoch's solution plus the
@@ -457,6 +481,12 @@ struct NetworkProductRecord {
     /// distinguish "the network carries no family for this signal" from "the record
     /// is stale".  Absent on wires written before the signal declaration existed.
     std::optional<NetworkSignalDeclaration> declaration_refresh;
+    /// The stations of the link-ionosphere records (@c K records in this epoch's block; card NIW): written once,
+    /// in the first emitted epoch's block.  Empty on every other epoch and on a product without them.
+    std::vector<NetworkProductSite>     link_sites;
+    /// This epoch's slant ionosphere per link (@c L records in this epoch's block; card NIW).  Empty on a product
+    /// without them.  Never fed to @c replay: the consumer's ionosphere reads them (@c realtime/NetworkIonoWire).
+    std::vector<NetworkProductLinkIono> link_iono;
 };
 
 /**
@@ -569,6 +599,17 @@ public:
     /// @param decl The declaration; @c present false writes nothing.
     /// @return The number of records written.
     std::size_t writeSignalDeclaration(const NetworkSignalDeclaration& decl);
+
+    /// @brief Append the network's slant ionosphere of the epoch just written (card NIW,
+    /// @c network.emit_link_iono): one @c K record per station of @p sites (written by the producer in the first
+    /// emitted epoch's block only), then one @c L record per link of @p links.  The caller writes them after the
+    /// epoch's @c write, so they belong to that epoch's block.  Numbers at the rounding of the traces the user's
+    /// file source reads: positions 4 decimals (network_stations.csv), elevation 2 and slant 6 decimals
+    /// (network_ionosphere.csv).  No-op if the stream is not @c good().
+    ///
+    /// @param sites  Stations to declare (empty after the first epoch).
+    /// @param links  The epoch's links, in the order the trace writes them.
+    void writeLinkIono(const std::vector<NetworkProductSite>& sites, const std::vector<NetworkProductLinkIono>& links);
 
     /// @brief Flush the output stream to disk (RTA-6).  The producer driver calls this once
     /// per epoch under @c network.product_flush_per_epoch so a live tail consumer
