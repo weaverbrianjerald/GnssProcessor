@@ -346,3 +346,29 @@ it goes back to the managing session before anything is built. If row P shows no
 is closed as the field's remedy for this lineage and row W carries the question.
 
 **Queue.** One slot per start at priority 06 through `gates/run_queue/slots.py`.
+
+### Row W's 17 factors (from the control `agu3_r4c`, appended before row W runs)
+
+`w_factors.py` (`w_factors.txt`, `w_factors.csv`). f = RMS of `sd_res_code_m / sd_sigma_code_m` at 30 degrees and up, all
+epochs, pooled over the site's five starts; row W's `code_std_m` = 0.3 x f. The spread over a site's five days is
+small (largest: ASCG 0.44 to 0.52, BAKE 0.26 to 0.42).
+
+| Site | slow | f | code_std_m | Site | slow | f | code_std_m |
+|---|---|---|---|---|---|---|---|
+| ARHT | | 0.307 | 0.0922 | KOKB | yes | 0.495 | 0.1485 |
+| ASCG | | 0.469 | 0.1407 | POHN | | 0.637 | 0.1911 |
+| BADG | yes | 0.468 | 0.1403 | QUIN | yes | 0.443 | 0.1330 |
+| BAKE | | 0.319 | 0.0957 | SCRZ | | 0.991 | 0.2973 |
+| CEDU | | 0.404 | 0.1211 | STPM | | 0.718 | 0.2153 |
+| CHTI | yes | 0.448 | 0.1344 | UTQI | yes | 1.409 | 0.4226 |
+| CIBG | yes | 0.645 | 0.1934 | WTZZ | yes | 0.561 | 0.1683 |
+| DAV1 | | 0.419 | 0.1258 | WUH2 | yes | 0.856 | 0.2569 |
+| HARB | | 0.366 | 0.1099 | | | | |
+
+- **The code row is stated looser than its residual at 16 of 17 sites** (f 0.31 to 0.99); only UTQI's is tighter
+  (1.41). At 7 of the 8 slow sites the candidate's premise (a code row weighted as if its error were smaller than it
+  is) does not hold by the post-fit residual. Per the prediction table, row W then tests the other direction: the
+  code row set to its residual's size, tighter at 16 sites.
+- f ranks loosely with the 17-site table's err/sigma (Spearman +0.39, one-sided permutation p 0.06): sites whose code
+  is a larger share of its stated sd are the more over-confident, at a code sd still above the residual.
+- Row W runs as pre-registered (f as computed, both directions).
