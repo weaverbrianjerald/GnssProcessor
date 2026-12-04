@@ -11,7 +11,7 @@
   ionosphere repeated with the same-epoch sigma of card IOS; the design and the build of a time-correlated phase state
   at the user (a Gauss-Markov term per line of sight, the network's phase-colour state reused), with its truth-bed arms;
   the height of the CODE-product PPP witness.
-- **dates:** 2026-12-02 (pre-registration; the cascade replay, section 1; the design, section 2; the restart scope and its reruns, section 3; the phase-colour state and its truth-bed arms, section 4; smaller items, section 5; the WTZZ arms with the same-epoch sigma, section 6; steps A and A2, the offset and checks a to d, section 7; the pivot anchor and the re-key, section 8; the anchor at WTZZ, section 9; from disk before the next engine, section 10; the small screen and the noise form on one engine, section 11; the weighted small screen, section 12).
+- **dates:** 2026-12-02 (pre-registration; the cascade replay, section 1; the design, section 2; the restart scope and its reruns, section 3; the phase-colour state and its truth-bed arms, section 4; smaller items, section 5; the WTZZ arms with the same-epoch sigma, section 6; steps A and A2, the offset and checks a to d, section 7; the pivot anchor and the re-key, section 8; the anchor at WTZZ, section 9; from disk before the next engine, section 10; the small screen and the noise form on one engine, section 11; the weighted small screen, section 12; the full covariance by state class, section 13).
 - **knobs / posture:** none armed; every key default off.
 - **code:** branch `user/gps-l5-2026-12-02` (card GL5U's), with card IOS's `bde47f9` merged (`a10e9a2`) and
   integration's `9460044` merged (`d9fd640`); keys `third_signal_restart_scope` (`22da94f`) and `phase_colour_state`
@@ -632,3 +632,55 @@ Two causes, read from `iono_file_trace.csv` at the refusal epochs:
 Open for the managing session: the scale floored at 1 (the pool may widen the stated variances, never narrow them),
 and the pivot's test with the states' common error in its variance (the full covariance of the states, or the frame's
 common variance added to the pivot's).
+
+## 13. 2026-12-03: the full covariance by state class with the scale floored at 1 (shared engine)
+
+The managing session's decision of 15:44. Commit `ea10891` on card IOG's repairs (`eabb1a2`, merged as `9b21b1b`).
+The small cross-section takes a full relative covariance (the generalised least-squares centre of the others, the best
+linear prediction of the tested value from them and its variance, the scale from the pooled whitened residuals over
+nu = sum of (m_e - 1); exact under the model) and an optional floor on the scale at 1. The anchor builds the covariance
+by state class: the correction's variance, plus for a held satellite its slant state's current covariance with the
+other held satellites (the frame's common error), for a satellite not held its slant state's variance at birth with no
+cross terms, for the pivot nothing. The birth variance is the one `StateManager::addIonosphereState` seeds:
+`filter.initial_std.ionosphere` squared over sin^2 of the elevation, sin^2 floored at 0.01. The commit also fixes the
+weighted screen of `ea89a3b`, whose removal of refused satellites from the pool's current epoch dropped their weights.
+Engine `gnss_processor_gl5u1203e.exe` (sha256[:16] 5b89e4b7554a599c), default build, shared with card IOG's plane arms.
+Named tests 79 of 79 as a one-slot ticket after a two-slot link (the Monte Carlo rate cases left the unit suite: each
+form is checked on fixed inputs against an independent computation). Keys off: `_rap_iops_143_wtzz` and
+`_rap_tbies02_szz` equal `iope_143` and `tbie02_szz` byte for byte.
+
+**False-alarm rates** (`rate_tables.py`, `rate_tables.txt`: Python null simulation, alpha 1e-3, 100,000 trials a cell,
+binomial standard deviation about 1e-4): for 3 to 8 values and pools of 1, 2, 5 and 10 epochs, equal weights 0.81e-3 to
+1.20e-3; weights with one loose value, the tight value tested 0.78e-3 to 1.24e-3, the loose value 0.69e-3 to 1.21e-3;
+the full covariance with a frame error common to all but the pivot, the pivot tested 0.86e-3 to 1.11e-3, another value
+0.85e-3 to 1.26e-3; the pivot with the floor at 1 0 to 0.46e-3.
+
+**Truth bed** (`_rap_tbied*`, `_rap_tbid*`): every held integer right in all 12 arms. First fix, s1/n and time to 10 cm
+as on the second engine except triple SZZ at 5 cm (19.5 against 13.0 min). Refused: the pivot 0 to 1 of 240 epochs,
+held satellites 0 or 1 a run, satellites not held 0.
+
+**WTZZ00DEU pair form with the anchor** (`_rap_iopd_<doy>_wtzz`): no held integer differs from the control or from
+today's pair arms on any day. Anchored 355 to 356 epochs a day; refused: pivot 0, held 0 (611 to 764 tests a day), not
+held 0 (705 to 848 tests). G31 and G28 keep their rows from their first correction.
+
+| day | first hold min | to 10 cm | to 5 cm | settled cm | hold share after hour 1 % |
+|---|---|---|---|---|---|
+| 143 | 60.0 | 21.0 | 50.5 | 2.3 | 99.2 |
+| 144 | 49.0 | 15.5 | 41.5 | 2.3 | 99.2 |
+| 145 | 55.5 | 44.0 | 51.5 | 2.5 | 99.2 |
+| 146 | 61.0 | 8.5 | 40.5 | 1.7 | 98.3 |
+| 147 | 61.5 | 35.5 | 57.0 | 1.3 | 82.9 |
+
+Medians from the unrounded day values (today's pair `iope` / equal weights `iopb` / weights `iopc` / full covariance
+`iopd`): first hold 64.0 / 54.0 / 59.5 / 60.0 min, to 10 cm 21.0 / 34.5 / 22.0 / 21.0, settled 1.71 / 2.58 / 2.17 /
+2.25 cm. (Section 12's 2.20 cm for `iopc` was the median of the day values rounded to one decimal.)
+
+**The floor binds almost always**: in 1,747 to 1,832 of 1,803 to 1,832 tests a day at WTZZ (raw pooled scale median 0.30
+to 0.42) and in 1,804 to 2,087 of 2,067 to 2,207 on the truth bed (median 0.01 to 0.89). The satellites not held enter
+with their birth variance (about 1 m at zenith), so their whitened residuals are near zero while they add degrees of
+freedom, and the held satellites scatter less than their stated covariance. The screen is therefore in effect a test
+against the stated covariance (scale 1) with a Student critical value at the pool's nu, which is conservative.
+
+Open: every anchored pair arm settles about 0.5 cm worse than today's pair arms (2.17 to 2.58 against 1.71 cm), with or
+without refusals; the anchor ties the common level of the slant states to the pivot's correction, and the settled
+reading has not been traced further.
