@@ -11,7 +11,7 @@
   first posture on which the band-fit residual is tested in the field. Reading B, from disk: the cause of the bed's one
   residual tail value (G28 at 05:30:30). Until A is read, the residual statistic is not proposed for acting on a
   three-band posture.
-- **dates:** 2026-12-04 (pre-registration of A and B, sections 1 and 2; results of A the same day, section 3; the excursions inside the reference user, section 4).
+- **dates:** 2026-12-04 (pre-registration of A and B, sections 1 and 2; results of A the same day, section 3; the excursions inside the reference user, section 4; the arming case on round 8's engine, section 5).
 - **knobs / posture:** `network.closed_loop.gross_row_test` = measure (default off, UNVALIDATED; accepted for code merge
   round 8, default off, by the managing session's ruling of 2026-12-04). Posture: the row of record's configuration,
   unchanged otherwise.
@@ -30,7 +30,9 @@ tail heavy (1.5e-4 over the 1e-6 point against 1e-4): 27 declarations, 26 at SCR
 code errors of 9 to 28 m repeating with the geometry, none whole-millisecond. The residual is not proposed for acting.
 Nothing at the 146 wuh2 origins. Reading B: the bed's G28 tail is a fixture noise draw. Section 4 (from disk): in the
 two-band reference user the 26 excursions cost no hold (their satellites float, the L2 phase slips with them), its
-post-fit screen at 6 sigma removes 8, and its code weight has no signal-strength term (elevation model).
+post-fit screen at 6 sigma removes 8, and its code weight has no signal-strength term (elevation model). Section 5: act on the armed
+reference posture (round 8's engine): 80 of 85 starts identical to `agu3_r5j`, the five acting starts as in card UGR
+9.4, 145 arht's 9 cm first epoch removed; the 85-start row unchanged.
 
 ## 1. Reading A: measure mode on the three-band user, pre-registered 2026-12-04 (before the runs)
 
@@ -363,3 +365,34 @@ Reading:
   matter for few rows (0.06 % of rows under 25 dB-Hz exceed 5 m), but which weighting fits the field is a statistic
   with its null, read against section 3.2's finding that the elevation model's code sigma is wide for 16 of 17
   receivers. No remedy is proposed.
+
+## 5. The arming case: act on the armed reference posture, 85 starts, 2026-12-04
+
+Order of the managing session after section 3 (item 1). Arms `ugr_r8x_<doy>_<site>`: the `agu3_r5j` arms with only
+`network.closed_loop.gross_row_test` = act and the output path changed, on round 8's plain engine
+`gnss_processor_m1204r8.exe` (sha256[:16] 60cfb02dbcec1d59, from `gates/merge_1204r8/exe`, copied byte for byte into
+`gates/exe/x64-Release` because `rapid_arm.py` requires that folder). Two serial batch tickets at priority 06, queued
+after the round's Debug suite ticket had its slots; every run exit 0. Control `agu3_r5j` (engine m1204r5). Grader
+`ugr_act_starts.py ugr_r8x agu3_r5j` (`ugr2_r8x_out.txt`). This row stands on the round's identity proof: if the proof
+fails, the row is re-run.
+
+**Starts without an action: 80 of 80 identical** to `agu3_r5j` in every file but the test's own (`ugr_ident.py --new`):
+the round 8 engine with the key at act equals m1204r5 on this posture wherever the test does not declare. As expected.
+
+**The five acting starts** (the satellite whole at each declared epoch; the same declarations as card UGR 9.4):
+
+| start | actions | 3D median by hour 1 to 3 (control) | hold share after minute 60 | epochs 1 cm or more apart | reading |
+|---|---|---|---|---|---|
+| 143 badg | G13 05:50:00 | 0.140 0.016 0.021 (same) | 99.6 % (99.6 %) | 0 | no change |
+| 143 wuh2 | G13 05:44:00 | 0.268 0.110 0.053 (0.268 0.110 0.056) | 54.2 % (53.3 %) | 15, 4 of them lower, largest 2.1 cm | mixed, hour 3 median -3 mm |
+| 144 badg | G13 05:46:30, 05:47:00 | 0.123 0.025 0.015 (same) | 87.5 % (87.5 %) | 0 | no change |
+| 145 arht | G24 04:25:30 | 0.026 0.010 0.006 (same) | 91.7 % (91.7 %) | 3, all lower: -8.0 cm at 04:26:00, -2.4, -1.7 | the 9 cm first-epoch error removed (0.030 against 0.086 m at its peak) |
+| 145 wuh2 | G13 05:32:30 | 0.205 0.043 0.031 (0.205 0.043 0.037) | 100 % (100 %) | 25, 23 of them lower, largest 2.4 cm | lower after 05:33; peak from 05:32 0.078 against 0.097 m, no epoch over 10 cm in either |
+
+At 145 wuh2 the later 0.5 m episode of card UGR 9.4 (05:38:30) is absent from both rows: the jump test, armed in the
+reference posture since round 7, removes it, as the order expected; the test's action then lowers the remaining
+first-epoch disturbance by up to 2.4 cm.
+
+**The 85-start row:** median of the hourly 3D medians 0.128, 0.0304, 0.0237 m against 0.128, 0.0304, 0.0237 m; median
+hold share 86.7 % against 86.7 %. The test acts at five starts, removes 145 arht's 9 cm first epoch, lowers 145 wuh2's
+first-epoch disturbance, moves 143 wuh2 by at most 2.1 cm in both directions, and leaves the 80 other starts identical.
