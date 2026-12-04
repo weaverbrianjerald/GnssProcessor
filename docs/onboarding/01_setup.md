@@ -29,7 +29,20 @@ git clone https://github.com/microsoft/vcpkg C:\vcpkg
 C:\vcpkg\bootstrap-vcpkg.bat
 ```
 
-**Check:** `C:\vcpkg\vcpkg.exe version` prints a version, and Visual Studio starts.
+PowerShell scripts (`venv\Scripts\Activate.ps1` in step 4, the build wrappers in step 5) are
+blocked by the default execution policy of Windows PowerShell ("running scripts is disabled on
+this system"). They are allowed once for the current user, without administrator rights:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+```
+
+`RemoteSigned` runs local scripts and refuses unsigned scripts downloaded from the internet. A
+single script also runs without the setting: `powershell -ExecutionPolicy Bypass -File
+scripts\vs2026_build.ps1 -Config x64-Release`.
+
+**Check:** `C:\vcpkg\vcpkg.exe version` prints a version, Visual Studio starts, and
+`Get-ExecutionPolicy` prints `RemoteSigned`.
 
 ## Step 2: Clone the repository
 
