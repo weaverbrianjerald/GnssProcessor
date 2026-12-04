@@ -314,8 +314,12 @@ namespace GnssProcessor {
 
             const double r_outlier = std::abs(mw_m - pre_mw);
             const double r_step    = std::abs(mw_m - (pre_mw + jump_m));
+            // mw_zero_slip_is_outlier: a level step below half the lane rounds to 0 cycles: not a slip.
+            const bool zero_step = zero_slip_is_outlier_ && frame_clean && lambda_wl > 0.0
+                                   && r_step < r_outlier && std::abs(jump_m) < 0.5 * lambda_wl;
+            if (zero_step) noteLaneEvent_(w, false, jump_m, flag_thresh);
 
-            if (!frame_clean || r_step < r_outlier) {
+            if (!frame_clean || (r_step < r_outlier && !zero_step)) {
                 // Confirmed step (or unclassifiable under a moved
                 // frame): demote and emit the slip now instead of
                 // waiting about a dozen epochs for Hatch-mean migration
@@ -997,6 +1001,16 @@ namespace GnssProcessor {
             // integer by construction) or surfaced as an unknown
             // slip; in both cases the arc is erased so the next
             // sample initializes a fresh one.
+            // mw_zero_slip_is_outlier: a slip is an integer event on its lane.  A flag nearer "no slip" than "one lane
+            // cycle" (|dev| below half the lane) has a slip estimate of 0 cycles and is a code outlier: no verdict, no
+            // arc restart, and the sample is kept out of the arc (the orchestrator skips the fold).
+            if (zero_slip_is_outlier_ && lambda_wl > 0.0 && std::abs(dev) < 0.5 * lambda_wl) {
+                w.zero_outlier = true;
+                logger->info("MW outlier, no slip, for {} ({}): |dev|={:.3f} m > thresh={:.3f} m but below half the "
+                             "lane ({:.3f} m of {:.3f} m): estimate 0 cycles, no reset, sample kept out of the arc",
+                             obs.satellite, systemName(obs.system), std::abs(dev), thresh, 0.5 * lambda_wl, lambda_wl);
+                return false;
+            }
             int slip_cycles = 0;
             bool wl_known   = false;
             // In the TimeDifference modes the published integer is

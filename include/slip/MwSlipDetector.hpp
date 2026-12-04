@@ -1400,6 +1400,9 @@ namespace GnssProcessor {
         /// Unit-test seam (tests/test_mw_lli_slip_mask.cpp): the loss-of-lock test and the
         /// two LLI band memories under @c estimation.cycle_slip.lli_slip_mask.
         friend struct MwLliSlipMaskTestAccess;
+        /// Unit-test seam (tests/test_mw_zero_slip.cpp): one sample through processMwSample under
+        /// @c estimation.cycle_slip.mw_zero_slip_is_outlier.
+        friend struct MwZeroSlipTestAccess;
 
 
         // ======================================================================
@@ -1429,6 +1432,39 @@ namespace GnssProcessor {
          * @param label Station name (or any short instance id).
          */
         void setStationLabel(const std::string& label) { station_label_ = label; }
+
+        /// One flagged MW sample as recorded for the default log (@ref drainLaneEvents): a slip (a verdict left the
+        /// detector) or, under @c estimation.cycle_slip.mw_zero_slip_is_outlier, an outlier with no slip.
+        struct LaneEvent {
+            bool        slip{ true };        ///< A slip; false: an outlier, no slip (its estimate rounds to 0 cycles).
+            std::string satellite, sig1, sig2;
+            double      dev_m{ std::numeric_limits<double>::quiet_NaN() };     ///< The deviation tested (m); NaN when the flagging step has none.
+            double      thresh_m{ std::numeric_limits<double>::quiet_NaN() };  ///< The threshold (m); NaN likewise.
+            double      lambda_m{ 0.0 };     ///< The lane's wavelength (m).
+            bool        estimate_known{ false };  ///< The slip estimate is known (always for an outlier, 0).
+            long        estimate{ 0 };       ///< The slip estimate in lane cycles.
+            double      epoch_s{ 0.0 };      ///< The sample's continuous GPS seconds.
+        };
+        /**
+         * @brief Asks the detector to keep its flagged samples for @ref drainLaneEvents.
+         *
+         * Only an owner that drains the list every epoch asks (the user engine, once at construction).  Without the
+         * request no event is stored, so a detector nobody drains (the network's station detectors) does not grow
+         * with every flag; the per-lane counts of @ref laneEventRunEndLine are kept either way (bounded by the
+         * number of lanes).
+         */
+        void recordLaneEvents() { record_lane_events_ = true; }
+        /// Whether @ref recordLaneEvents was called.
+        bool recordsLaneEvents() const { return record_lane_events_; }
+        /**
+         * @brief The flagged samples recorded since the last call (slips and outliers with no slip), oldest first.
+         *        The engine writes one default-log line per event; the store is emptied.  Always empty unless
+         *        @ref recordLaneEvents was called.
+         * @return The events.
+         */
+        std::vector<LaneEvent> drainLaneEvents() { std::vector<LaneEvent> out; out.swap(lane_events_); return out; }
+        /// The run-end line: per lane (sig1/sig2), slips and outliers with no slip; always printed.
+        std::string laneEventRunEndLine() const;
 
         /**
          * @brief Per-epoch record of every arc the detector processed a sample for.
@@ -1526,6 +1562,14 @@ namespace GnssProcessor {
         /** Instance label for the MWDEC / MWSKIP debug lines; see
          *  @ref setStationLabel.  Log text only. */
         std::string station_label_;
+
+        /// estimation.cycle_slip.mw_zero_slip_is_outlier (see CycleSlipConfig::mw_zero_slip_is_outlier).
+        bool zero_slip_is_outlier_{ false };
+        bool record_lane_events_{ false };     ///< An owner drains the list (@ref recordLaneEvents).
+        std::vector<LaneEvent> lane_events_;   ///< Flagged samples since the last drain (only when recorded).
+        std::map<std::string, std::array<long long, 2>> lane_event_counts_;   ///< "sig1/sig2" -> {slips, outliers with no slip}.
+        /// Records one flagged sample (a slip with the verdict's estimate, or an outlier with no slip).
+        void noteLaneEvent_(const MwSampleWork& w, bool slip, double dev_m, double thresh_m);
         };
 
 } // namespace GnssProcessor

@@ -67,6 +67,37 @@ PairSigmaTest testPairsBySigma(const std::vector<double>& frac, const std::vecto
                                double scale, double alpha_call);
 
 /**
+ * @brief The log-odds of a pair's nearest integer against the next one, given where its float sits:
+ *        (1 - 2|f|) / (2 sigma^2), the log of exp((1 - 2|f|) / (2 sigma^2)) (a Gaussian float of sd sigma at
+ *        distance |f| from its integer and 1 - |f| from the next).
+ * @param frac  The float minus the fixed integer [cycles].
+ * @param sigma The pair's stated sd [cycles]; not positive gives +infinity (no information to weigh).
+ * @return The natural log of the odds.
+ */
+double pairIntegerLogOdds(double frac, double sigma);
+
+/// The verdict of the per-pair odds gate (@ref testPairsByOdds).
+struct PairOddsTest {
+    int    worst{ -1 };       ///< The pair with the smallest odds; -1 for no pair.
+    double min_log_odds{ 0.0 };   ///< Its log-odds.
+    double log_level{ 0.0 };  ///< ln(1 / (1 - min_success_rate)): the level each pair must reach.
+    bool   refuse{ false };   ///< The smallest odds fall below the level.
+};
+
+/**
+ * @brief The per-pair odds gate (@c estimation.ambiguity_resolution.nl_pair_odds_gate): a fix whose whole set
+ *        reaches the success-rate bar must also have each pair reach it, given where its float sits: odds of the
+ *        nearest integer against the next of at least 1 / (1 - min_success_rate) (1e3 at a bar of 0.999).  The level
+ *        follows the bar; it is not a constant of its own.
+ * @param frac             Per pair, the float minus the fixed integer [cycles].
+ * @param sigma            Per pair, its stated sd [cycles].
+ * @param min_success_rate The fix's success-rate bar, in (0, 1).
+ * @return The verdict and the worst pair.
+ */
+PairOddsTest testPairsByOdds(const std::vector<double>& frac, const std::vector<double>& sigma,
+                             double min_success_rate);
+
+/**
  * @brief The wide-lane code admission in the fraction's own scale.
  *
  * Admits the nearest integer W0 of the float wide lane @p w when the code places it within
@@ -313,6 +344,8 @@ struct FixingGateCounters {
     long long small_tests{ 0 };            ///< Calls with fewer new arcs than the common test needs, tested by the small-call rule.
     long long small_refused{ 0 };          ///< ... refused: a new arc that cannot tell its integer from the next.
     long long small_refused_cap_admits{ 0 };  ///< Small-call refusals of calls the fixed cap would have admitted.
+    long long odds_tests{ 0 };             ///< Fixes the per-pair odds gate tested (nl_pair_odds_gate).
+    long long odds_refused{ 0 };           ///< ... refused: a pair under 1 / (1 - min_success_rate).
 };
 
 } // namespace GnssProcessor

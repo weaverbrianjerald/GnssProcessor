@@ -10286,6 +10286,18 @@ namespace GnssProcessor {
         bool getArNlPairSmallCallOdds() const { return ar_nl_pair_small_call_odds_; }
 
         /**
+         * @brief The per-pair odds gate (@c estimation.ambiguity_resolution.nl_pair_odds_gate).
+         *
+         * Read only with @ref getArNlPairSigmaTest.  A fix the other tests admit is refused when a pair's odds of its
+         * nearest integer against the next, exp((1 - 2|f|) / (2 sigma^2)) from its fraction f and its own stated sd,
+         * fall below 1 / (1 - min_success_rate) (1e3 at today's bar): the level follows the success-rate bar.  Off
+         * (default): byte-identical.
+         *
+         * @return true when the odds gate is in force.
+         */
+        bool getArNlPairOddsGate() const { return ar_nl_pair_odds_gate_; }
+
+        /**
          * @brief The wide-lane code admission as a fraction over its sigma
          *        (@c estimation.ambiguity_resolution.wl_admit_sigma_test).
          *
@@ -11423,6 +11435,7 @@ namespace GnssProcessor {
         bool   ar_nl_pair_sigma_test_{ false };    ///< Narrow-lane pair test as |frac| over its scaled sigma; false = the fixed cap.
         bool   ar_nl_pair_settle_test_{ false };   ///< With the pair test: wait while a new arc's float moves (settle condition).
         bool   ar_nl_pair_common_test_{ false };   ///< With the pair test: refuse a call whose new arcs share a common fraction.
+        bool   ar_nl_pair_odds_gate_{ false };  ///< With the pair test: each pair of an admitted fix needs odds of 1 / (1 - min_success_rate).
         bool   ar_nl_pair_small_call_odds_{ false };  ///< With the pair test: a call of one or two new arcs needs each arc's odds at ln 1e6.
         bool   ar_wl_admit_sigma_test_{ false };   ///< Wide-lane code admission as |d| over its scaled sigma; false = the fixed rule.
         double ar_gate_alpha_{ 0.01 };             ///< False-refusal rate of the sigma forms (per call / per row), in (0, 1).

@@ -235,6 +235,10 @@ struct AmbiguityResolverConfig {
     bool   nl_pair_sigma_test{ false };    ///< The pair test as |frac| over nl_sigma_scale times the unfloored formal sigma (testPairsBySigma) in place of nl_max_per_pair_frac.
     bool   nl_pair_settle_test{ false };   ///< With nl_pair_sigma_test: a call the fit admits waits while a new arc's float moves more than its nested variance allows, or has no run yet (testPairsSettled).
     bool   nl_pair_common_test{ false };   ///< With nl_pair_sigma_test: a call whose new arcs share a common fraction (the pivot's own ambiguity off) is refused (testPairsCommonFraction).
+    /// The per-pair odds gate (@c estimation.ambiguity_resolution.nl_pair_odds_gate, testPairsByOdds): with
+    /// nl_pair_sigma_test, an admitted fix is refused when a pair's odds of its integer against the next fall below
+    /// 1 / (1 - min_success_rate).  Off (default): byte-identical (the per-pair PAIRODDS lines are logged either way).
+    bool   nl_pair_odds_gate{ false };
     bool   nl_pair_small_call_odds{ false };  ///< With nl_pair_sigma_test: a call with fewer new arcs than the common test needs requires each arc's odds of its integer against the next (testPairsSmallCallOdds).
     bool   wl_admit_sigma_test{ false };   ///< The wide-lane code admission as |d| over wl_sigma_scale times sigma_w (wlCodeAdmitsBySigma) in place of |d| + 3 sigma_w <= wl_max_frac.
     double gate_alpha{ 0.01 };             ///< False-refusal rate of the two sigma forms (per call, per row).

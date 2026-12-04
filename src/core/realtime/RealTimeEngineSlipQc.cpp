@@ -22,6 +22,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <string>
 
 namespace GnssProcessor {
 
@@ -39,6 +40,12 @@ void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
     const double dt = ctx.dt;
 
     const auto slip_results = mw_slip_detector_->detectLargeMwResets(modeled_obs);
+    // Every flagged MW sample in the default log, with its identity: a slip (a reset follows) or, under
+    // estimation.cycle_slip.mw_zero_slip_is_outlier, an outlier with no slip.
+    for (const auto& e : mw_slip_detector_->drainLaneEvents())
+        log->info("{}MW {} {} {}/{}: |dev| {:.3f} m, threshold {:.3f} m, lane {:.3f} m, estimate {}", epoch_prefix,
+                  e.slip ? "slip" : "outlier, no slip", e.satellite, e.sig1, e.sig2, std::abs(e.dev_m), e.thresh_m,
+                  e.lambda_m, e.estimate_known ? std::to_string(e.estimate) + " cycles" : std::string("unknown"));
     const double reset_std = config_.getAmbiguityStd();
     const double epoch_now_s = TimeUtils::continuousGpsSeconds(current_time);
 

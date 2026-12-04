@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 613 public const getters without arguments; 1471 dump statements.
+// 614 public const getters without arguments; 1473 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -688,6 +688,7 @@ add("getCycleSlipConfig.ewl_sigma_multiplier", cfg.getCycleSlipConfig().ewl_sigm
 add("getCycleSlipConfig.graphic_trend_centred", cfg.getCycleSlipConfig().graphic_trend_centred);
 add("getCycleSlipConfig.mw_detect_reference", cfg.getCycleSlipConfig().mw_detect_reference);
 add("getCycleSlipConfig.mw_td_order", cfg.getCycleSlipConfig().mw_td_order);
+add("getCycleSlipConfig.mw_zero_slip_is_outlier", cfg.getCycleSlipConfig().mw_zero_slip_is_outlier);
 add("getCycleSlipConfig.mw_local_window", cfg.getCycleSlipConfig().mw_local_window);
 add("getAidingConfig.imu", cfg.getAidingConfig().imu);
 add("getAidingConfig.zupt", cfg.getAidingConfig().zupt);
@@ -1450,6 +1451,7 @@ add("getArNlPairSigmaTest", cfg.getArNlPairSigmaTest());
 add("getArNlPairSettleTest", cfg.getArNlPairSettleTest());
 add("getArNlPairCommonTest", cfg.getArNlPairCommonTest());
 add("getArNlPairSmallCallOdds", cfg.getArNlPairSmallCallOdds());
+add("getArNlPairOddsGate", cfg.getArNlPairOddsGate());
 add("getArWlAdmitSigmaTest", cfg.getArWlAdmitSigmaTest());
 add("getArGateAlpha", cfg.getArGateAlpha());
 add("getArLogSearchSpectrum", cfg.getArLogSearchSpectrum());
