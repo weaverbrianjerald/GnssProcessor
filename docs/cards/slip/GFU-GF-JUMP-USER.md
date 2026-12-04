@@ -27,7 +27,7 @@
   your three-carrier test"; card HWL section 2.1 (`docs/cards/user-ar/HWL-HOLDS-THAT-GO-WRONG-LATER.md` on branch
   `user/iono-row-gm-r2-2026-12-03` at 7453a97, not yet on the integration branch).
 
-**Outcome.** Open: the chosen form (the exact null law, m = 8 by the key, a floor on the MW term at one model unit; no GF floor, since the model's phase sigma is a safe weight, not the receiver's noise) is built and run. Stage 1 of record, on a current simulator network: single-carrier slips 18 of 18, (1,1) 8 of 9, 2 flags on the clean file, 0 wrong held; a pivot flag costs every hold for about 21 minutes at 1 to 3.5 cm (the response's stated cost). On the 85 starts: 0 held integers changed, 7 of 11 jumps caught (felt still: 1 of 7), 56 flags on held satellites, 32 pivot flags, hold share after minute 60 down 1.9 points, at a cost of 0.6 cm in the median at the epochs concerned, while the epochs above 50 cm fall from 39 to 0. Level ruled 1e-3 (12-04); an engine row at m 12 is pre-registered with its rule.
+**Outcome.** Open: the chosen form (the exact null law, m = 8 by the key, a floor on the MW term at one model unit; no GF floor, since the model's phase sigma is a safe weight, not the receiver's noise) is built and run. Stage 1 of record, on a current simulator network: single-carrier slips 18 of 18, (1,1) 8 of 9, 2 flags on the clean file, 0 wrong held; a pivot flag costs every hold for about 21 minutes at 1 to 3.5 cm (the response's stated cost). On the 85 starts: 0 held integers changed, 7 of 11 jumps caught (felt still: 1 of 7), 56 flags on held satellites, 32 pivot flags, hold share after minute 60 down 1.9 points, at a cost of 0.6 cm in the median at the epochs concerned, while the epochs above 50 cm fall from 39 to 0. Level ruled 1e-3 (12-04); the engine row at m 12 failed its pre-registered rule (card [GFU2](GFU2-GF-JUMP-USER-M12-ROW.md)): the form of record is m 8 at 1e-3, closed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -703,3 +703,8 @@ m 12 replaces m 8 only if ALL of the following hold; otherwise m 8 stands and th
 
 Offline expectation (the level table above; not part of the rule): m 12 at 1e-3 flags 1,196 against 892 on the 85
 starts, 131 against 104 on held satellites, catches 8 of the 11 against 7, the added one being 146_wuh2 G25 05:37:30.
+
+## 2026-12-04 (01:20): continued in card GFU2
+
+This file is at the 60 KB bar. The m 12 row's results against the rule above and the null of "slip-like" are in card
+[GFU2](GFU2-GF-JUMP-USER-M12-ROW.md): m 12 fails conditions (b), (c) and (e); m 8 at 1e-3 stands and the form is closed.
