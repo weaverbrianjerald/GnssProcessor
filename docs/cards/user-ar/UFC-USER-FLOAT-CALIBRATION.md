@@ -20,6 +20,7 @@
   Code Lambda 4.5 to 5.9 but no rank with the receivers' over-confidence (-0.07). Phase Lambda 3 to 25, ranking
   with it (+0.52, p 0.018). On the truth bed the phase-colour state takes the float's ratio from 2.0 to 1.2 (3.4).
   The spread points to the phase model.
+  Continued in card [UFC2](UFC2-USER-FLOAT-STATE-CLASSES-BED.md) (2026-12-04, at the 60 KB bar).
 - **dates:** 2026-12-03 (pre-registration; results, section 2; proposal (a), sections 3.1 to 3.5).
 - **knobs / posture:** none (reading only); the reference row `agu3_rpbx` of the GPS-only lineage.
 - **code:** the differenced code and phase residuals in the consumer satellite trace (bd77590, cc3011f, branch
@@ -30,12 +31,18 @@
 - **source:** the managing session's order of 2026-12-03 16:55; card [IOG](IOG-IONO-ROW-GAUSS-MARKOV-ERROR.md) section
   7.1.
 
-**Outcome.** Open. Before its first hold the reference user's float is honest for about 20 minutes, then
-over-confident by about 2 by the time it holds (0.45 to 2.87 by receiver). With the differenced residuals now traced
-over the 85 starts, both the code and the phase errors persist far beyond white: Lambda 4.5 to 5.9 for code and 3 to
-25 for phase, with phase correlation times of 1.5 to over 10 minutes. Only the phase's persistence ranks with the
-receivers' over-confidence (Spearman +0.52, p 0.018); the code's does not (-0.07). On the truth bed the phase-colour
-state brings the float's ratio from 2.0 to 1.2. The per-receiver spread points to the phase model; nothing is built.
+**Outcome.** Open (the managing session's reading, 12-03 evening).
+- **Measured:** code errors persist at every receiver (20 epochs count as about 4), and phase errors persist 4 to 5
+  minutes and rank with the float's over-confidence across receivers.
+- **Shown by oracle arms:** the code factor with the phase colour added on the white part makes the float honest overall
+  (1.04 to 1.05), with no differing integer and no new wrong hold, and refuses the WUH2 day-146 fix on three-band
+  products. Reducing the white part, or the colour alone, produces wrong holds.
+- **The price, pooled:** hold share after hour 1 down 4.2 points with one global factor and 2.2 with the factor per
+  receiver. It sits in the pair sigma test refusing the re-fix of satellites that enter after the held set shrinks.
+- **Not solved by it:** the cautious receivers stay cautious, and the two baseline wrong holds at WUH2 are holds that go
+  wrong later.
+- **Designed, not built:** the estimator of 4.4, decided with the gps-user worker's per-pair odds gate. A continuation
+  card takes anything further.
 
 > Results are appended TO THIS FILE, below the text.
 
@@ -485,3 +492,263 @@ reads that key besides the user's flag (`MeasurementModelStates.cpp:116`). So th
 phase-colour state per satellite, born at the network's 5 mm and with no process noise (constant). The arms add the
 Gauss-Markov propagation and the law. This does not change the comparison, which is against the reference user as it
 runs.
+
+### 4.1 Results: STOPPED on differing integers (2026-12-03, night)
+
+The arms are `_rap_ufcc` (code), `_rap_ufcp` (phase, total split) and `_rap_ufcq` (both): 255 starts, all exit 0, on
+engine ufc1. Readers in `gates/user_float_cal/`: `ufc_position.py <prefix>` (`position_<prefix>.txt`), `ufc_fix_audit.py`
+(`fix_audit.txt`), `integrity_same_epoch.txt` (`g2_integrity.py` per start), and `gates/iono_sigma/ios_iog_cross_epoch.py`
+with `--sites` (`cross_<prefix>_all.txt`).
+
+**The stop rule fires in all three arms; in each case the arm holds the wrong integer:**
+
+| Arm | Same epoch (`g2_integrity`) | 3D error while the integers differ: arm / baseline | Across epochs |
+|---|---|---|---|
+| c, code | scrz day 145: 49 link-epochs, 05:35 to 05:59 UT | 6.2 / 2.9 cm median | bake 147 (L2W -1), scrz 145 (-1 / -1), ascg 144 (L2W -197) |
+| p, phase | chti day 146: 443 link-epochs, 04:36 to 05:33 | 70.2 / 3.6 cm (peak 94.2) | chti 146 (+1 to +5 cycles), dav1 146, ascg 144 |
+| b, both | scrz day 145: 43 link-epochs, 05:38 to 05:59 | 27.3 / 3.1 cm | scrz 145, ascg 144 |
+
+The -197-cycle differences on L2W (ascg 144) are a slip between the two epochs compared. The across-epoch check assumes
+continuity, so those are not integer differences. The others are.
+
+**Wrong holds** (held, 3D above 20 cm for more than 5 minutes; baseline 3, all at WUH2):
+- code: the same three at WUH2, none removed;
+- phase: WUH2's 144 / 71 min and 145 / 158 min, plus chti day 146 for 107.5 min (peak 94.2 cm);
+- both: WUH2 145 / 158 min, plus scrz day 145 in three episodes (6.5, 37.0 and 21.5 min, peak 28.6 cm).
+- At every admitted fix decision the success rate reads 1.00000. The culprit decisions' worst fractions are 0.000 to
+  0.059 cycle, so the decisions that went wrong were confident ones in every arm.
+
+**The float's ratio** (2.1's table, median over the starts still unheld):
+
+| Minutes | Baseline | Code | Phase | Both |
+|---|---|---|---|---|
+| 0 to 10 | 0.77 | 0.61 | 0.97 | 0.95 |
+| 10 to 20 | 1.13 | 0.89 | 1.27 | 1.13 |
+| 20 to 30 | 1.24 | 0.98 | 1.38 | 1.26 |
+| 30 to 40 | 1.30 | 1.09 | 1.55 | 1.31 |
+| 40 to 50 | 1.41 | 1.25 | 1.81 | 1.42 |
+| 50 to 60 | 1.77 | 1.27 | 2.62 | 1.46 |
+| 60 to 70 | 1.74 | 1.62 | 3.54 | 2.11 |
+| 70 to 80 | 2.02 | 2.04 | 3.36 | 2.50 |
+| 80 to 90 | 2.10 | 1.95 | 2.24 | 2.26 |
+| All unheld bins | 1.50 | 1.24 | 1.84 | 1.42 |
+| First hold, median | 62.0 min | 66.0 | 45.0 | 53.0 |
+
+**Reading.**
+- **The code factor** brings the float to between 0.89 and 1.27 for the first hour, then the ratio rises to the
+  baseline's 1.6 to 2.0. It moves the first hold later by 4 minutes, removes no wrong hold, and holds one wrong integer
+  (scrz 145).
+- **The phase-colour state with the total variance split** (the white part reduced to 0.4 to 1.6 mm) makes the float
+  more over-confident (1.84 over all unheld bins, 3.5 at 60 to 70 minutes). It brings the first hold earlier (45.0 min)
+  and adds a 107-minute wrong hold at 94 cm. This is the truth bed's warning (card GL5U2 section 4: a reduced white part
+  over-confident again): with a small white part the filter trusts the epoch-to-epoch phase too tightly.
+- **Both together** inherit the phase arm's failure, more mildly.
+- **The rule is not met**, on either leg: no arm brings the ratio to 0.8 to 1.2 up to the first hold, none removes a
+  wrong hold, and all three hold wrong integers. Nothing is built.
+- **Not run, by the stop rule:**
+  - the labelled variant that adds the colour on today's 2 mm white part (the truth bed's better setting), made as
+    `_rap_ufcw` and `_rap_ufcx` (170 arms, tickets `run_w*.cmd`);
+  - the WUH2 day-146 three-band start;
+  - the residual autocorrelation with the state on.
+
+### 4.2 The colour added on today's white phase, and the WUH2 day-146 start (2026-12-03, night)
+
+The managing session's order (after 4.1). A configuration-only comparison may run despite the stop, because its setting
+corrects the flaw of the arm that failed. Run on engine ufc1, one-slot tickets, priority 05, all 170 + 6 starts exit 0:
+- `_rap_ufcw`: the phase-colour state with each receiver's law (4's colour amplitude and tau) ADDED on today's 2 mm white
+  phase;
+- `_rap_ufcx`: the same with arm c's code sigma (0.664 m).
+Readers as 4.1, plus `ufc_timing.py` (the gps-user worker's `grade_pairs.py` medians; `timing_<prefix>.txt`).
+
+**The added colour alone (ufcw) produces a wrong hold.** wuh2 day 146: two episodes from 48.0 min (45.5 min) and from
+102.0 min (75.5 min), peak 97.4 cm. The integers differ from `agu3_rpbx` at the same epoch (257 link-epochs, 04:43 to
+05:57 UT) and across epochs (G06-G09, G06-G11 and G09-G11 by 2 to 4 cycles at 48.0 min). The culprit decision was
+admitted at a success rate of 0.99997 with a worst fraction of 0.263. The baseline row has no wrong hold on that start.
+By the managing session's rule this state alone is not the remedy.
+- Its float ratio: 1.33 over all unheld bins (by bin 0.77, 0.98, 1.13, 1.11, 1.43, 1.65, 2.42, 2.12, 1.70).
+- First hold 53.5 min (paired -2.0), 10 cm 40.5, 5 cm 54.5, settled 2.2 cm, hold share 97.5 %.
+
+**The added colour with the code factor (ufcx):**
+- **Integers:** none differs at the same epoch on any of the 85 starts. Across epochs the only difference is the
+  ascg 144 G23 L2W +-197-cycle slip that every arm shows between the epochs compared; no link changes its integer while
+  held.
+- **Wrong holds:** 2, both of the baseline's (wuh2 144 from 143.5 min, wuh2 145 from 158.5 min). The baseline's third
+  (wuh2 144 from 71.5 min) is gone, and none is new.
+- **The float's ratio:** 1.04 over all unheld bins (baseline 1.50). By 10-minute bin:
+
+  | Minutes | 0-10 | 10-20 | 20-30 | 30-40 | 40-50 | 50-60 | 60-70 | 70-80 | 80-90 |
+  |---|---|---|---|---|---|---|---|---|---|
+  | Baseline | 0.77 | 1.13 | 1.24 | 1.30 | 1.41 | 1.77 | 1.74 | 2.02 | 2.10 |
+  | ufcx | 0.56 | 0.76 | 0.89 | 0.89 | 1.00 | 1.08 | 1.34 | 1.77 | 1.66 |
+
+  By receiver it runs from 0.38 to 1.94 (baseline 0.45 to 2.87): wuh2 2.87 to 1.37, chti 2.03 to 1.26, quin 1.80 to
+  1.22, wtzz 1.59 to 1.11, pohn 2.21 to 1.94. At the low end it falls: harb 0.45 to 0.38, arht 0.57 to 0.43, badg 0.99
+  to 0.65, stpm 0.97 to 0.66. The spread moves down rather than closing; with one code factor for all receivers the
+  under-confident ones become more so.
+- **Timing** (median over 85, paired change): first hold 62.5 min (+2.5), 10 cm 41.5 (0.0), 5 cm 62.5 (0.0), settled
+  2.4 cm (-0.2), hold share after hour 1 86.2 % against 95.0 % (paired -0.8).
+- **The residuals with the state on:** the phase's centred Lambda falls from 14.7, 16.8 and 17.7 by band to 11.1, 12.4
+  and 15.1 (wtzz 17.6 to 9.4, wuh2 11.7 to 7.2). It is still far above 1, and still ranks with the position ratio
+  (+0.45, p 0.037). The state takes part of the persistence, not all of it.
+
+**The WUH2 day-146 start on three-band products** (`_rap_agu3_e26d_146_wuh2`, the gps-user worker's GL5U3 case).
+Base check: an unchanged copy on ufc1 (`_rap_ufe0_146_wuh2`) gives a closed-loop trace and a satellite trace (first 24
+columns) identical to the original on gl5h. The base reproduces the 130-minute wrong hold at up to 103.5 cm, admitted at
+0.99911 with a worst fraction of 0.448.
+
+| Arm | Wrong hold | First fix |
+|---|---|---|
+| base (`ufe0`) | 130.0 min, peak 103.5 cm | 49.5 min (the wrong one) |
+| code (`ufec`) | none | 101.5 min |
+| phase, split (`ufep`) | none | no fix decision logged |
+| both (`ufeq`) | none | 102.5 min |
+| colour added (`ufew`) | 44.5 + 75.5 min, peak 96.0 cm | 48.5 min (admitted at 0.99973, fraction 0.203) |
+| colour added with code (`ufex`) | none | 102.5 min |
+
+**Reading.**
+- **The colour added alone is not the remedy.** It produces a wrong hold on the two-band reference (wuh2 146) and
+  keeps the three-band case's wrong fix. The persistence is real and measured (3.5), but this state does not carry it
+  safely. What a remedy would have to do that this does not:
+  - the errors' correlation across satellites (the code's epoch mean is more persistent than its centred part, 3.5);
+  - a common mode through the pivot;
+  - the troposphere's share of the slowly varying error.
+- **The colour added with the code factor (ufcx) meets two of the rule's three conditions:** no differing integer, and
+  no new wrong hold (one removed, and the three-band wrong fix refused). On the ratio, it is honest from minute 20 to 60
+  (0.89 to 1.08) and conservative before (0.56, 0.76). The starts still unheld after an hour run 1.34 to 1.77, and by
+  receiver 0.38 to 1.94. It does not delay the first hold or the time to 10 cm in the median; the hold share after hour
+  1 falls (86 % against 95 %).
+- **Whether this meets the rule** ("a ratio of 0.8 to 1.2 with no differing integer and no new wrong hold") is the
+  managing session's call. The overall ratio is 1.04, the first-hour bins from minute 20 are inside, the late bins and
+  six low receivers are outside.
+- **Oracle, as before:** the laws and the code factor come from these starts' own residuals. An in-run estimator would
+  have to reproduce them causally, per receiver, and the code factor per receiver too: one global factor pushed the
+  under-confident receivers lower.
+
+**Two statements kept apart.** The managing session's statement to the author this evening, that an honest covariance
+refuses the WUH2 fix, rests on a covariance scaled by 2 in an offline recomputation (card GL5U3 section 4, the gps-user
+worker), not on these arms. The arms show, separately:
+- on the three-band WUH2 start the wrong fix is refused with the code factor, with the split phase, with both, and with
+  the added colour plus code;
+- it is not refused with the added colour alone.
+
+### 4.3 Where ufcx's hold share goes, its remaining wrong holds, and the per-receiver code factor (2026-12-03, night)
+
+**Where the hold share goes** (reader `ufc_hold_loss.py`, `hold_loss_<prefix>.txt`; hold share = the share of epochs
+from minute 60 with a held pair, `grade_pairs.py`).
+- The nine points are a median effect. Over the 85 starts the median share falls from 95.0 to 86.2 %, but the mean from
+  78.2 to 74.0 %. Pooled over 20,399 epochs after hour 1, ufcx loses 2,171 epochs where the reference holds and gains
+  1,314 where it does not: a net of 4.2 points. The median is pulled down because most starts sit at 95 to 100 % in the
+  reference.
+- **By the arm's state and gate:**
+  - after a release the search is refused by the pair gate (`pair_frac`) on 1,116 epochs (51 %);
+  - before the arm's first hold: `pair_frac` 372 (17 %), success rate 326 (15 %), ratio 215 (10 %);
+  - everything else is under 3 % each.
+  - Of the lost `pair_frac` epochs, 1,358 are the pair sigma test (`nl_pair_sigma_test`: a pair's fraction over its
+    scaled sigma) and 130 the settle / common-fraction condition. In the reference's own `pair_frac` epochs after hour 1
+    the two are 804 and 1,117.
+- **The releases themselves are ordinary.** At the largest loser (kokb 144) they are `cause=absent`: a satellite leaves,
+  7 times in the arm and 6 in the reference. What differs is the re-fix after the held set shrinks: the reference fixes
+  the satellites that enter, and the arm's pair sigma test refuses them.
+- **The loss is carried by few starts.** 53 of 85 lose any epochs, and 21 lose more than 10 points. The five largest:
+  - kokb 144: -65.4 points (100 / 34.6 %);
+  - utqi 143: -61.2 (the arm never holds);
+  - ascg 144: -53.8;
+  - dav1 144: -50.4;
+  - kokb 146: -47.9.
+  These five carry 31 % of the lost epochs.
+
+**The two wrong holds that remain in ufcx** (wuh2 144 from 143.5 min and wuh2 145 from 158.5 min). Their last
+decisions were admitted at 100.0 and 69.0 min with a success rate of 1.00000 and worst fractions of 0.007 and 0.003.
+The error appears 44 and 90 minutes later, at the same epochs as the reference's own wrong holds there. These are holds
+that go wrong later, identically in the reference (no integer differs between the two), not decisions the honest float
+could have refused at the time.
+
+**The per-receiver code factor** (`_rap_ufcy`: each receiver's code sigma = 0.3 m x sqrt(its centred code Lambda of
+3.5), from 0.385 m at quin to 1.114 m at cibg; the colour added on 2 mm white as ufcx; 85 starts, all exit 0).
+- **Integers:**
+  - none differs at the same epoch;
+  - across epochs only the ascg 144 G23 L2W slip, and bake 147 G26-G31 L2W -1 at 163.5 min, where the arm's held 174
+    cycles agrees with the reference's own value at that epoch (173.91, no jump or gap after hour 1 in either run).
+    The -1 compares against the reference's earlier, different value: not an arm error.
+- **Wrong holds:** 3, the reference's own at wuh2 (144 from 73.0 and 143.5 min, 145 from 158.5 min). None new; unlike
+  ufcx, none removed.
+- **The float's ratio:** 1.05 over all unheld bins. By bin: 0.57, 0.78, 0.97, 0.95, 1.08, 1.19 to minute 60, then 1.34,
+  1.70, 1.50.
+  - By receiver 0.37 to 1.65 (ufcx 0.38 to 1.94, the reference 0.45 to 2.87). The top end closes (wuh2 1.65, utqi 1.43,
+    scrz 1.39, chti 1.37); the low end does not (harb 0.37, arht 0.42, dav1 0.56, cedu 0.69, badg 0.70, stpm 0.74).
+  - The receivers already under-confident in the reference are not raised by a per-receiver code factor. Their lower
+    ratio comes with the added colour, which widens their sd although their phase persistence is short (3 epochs).
+- **Timing** (median of 85, paired): first hold 65.5 min (-0.5), 10 cm 41.5 (-0.5), 5 cm 58.0 (0.0), settled 2.4 cm.
+- **Hold share:** median 88.3 % against 95.0 %, mean 76.0 % against 78.2 %, pooled net -2.2 points (lost 2,100, gained
+  1,647). The pair gate after a release is again half the loss (1,032 epochs, 49 %).
+
+**Reading against the rule** (keep the two hard legs; close the spread; cost less than half of today's loss):
+- **Hard legs:** kept. No integer differs and no wrong hold is new; but none is removed, where ufcx removed one.
+- **The spread:** narrower at the top, not at the bottom: 0.37 to 1.65 against 0.45 to 2.87.
+- **The cost:** half of ufcx's by the pooled measure (2.2 against 4.2 points). By the median it is 6.7 against 8.8
+  points. The median overstates both, so which measure the rule means decides it.
+- **Where the hold share goes, in both arms:** to one rule, the pair sigma test refusing the re-fix of satellites that
+  enter after the held set shrinks. The test compares a pair's fraction with its scaled sigma; an honest, wider float
+  meets it differently. That points to the pair test's interplay with an honest covariance, not to the noise model
+  itself, as the place where the price is paid.
+
+### 4.4 Proposal: the in-run noise estimator (design only, nothing built)
+
+**What it estimates.** For the user's own receiver, from its own residuals, nothing from another day:
+1. **A code factor per elevation band** (10 to 30, 30 to 50, 50 to 90 degrees):
+   - Lambda_code = 1 + 2 sum_(k=1..20) rho_k of the post-fit differenced code residuals, centred on the epoch's mean
+     over the rows on the same signal (3.2);
+   - the code variance of that band is multiplied by Lambda_code (sigma by its root), clipped to [1, 25].
+2. **A phase-colour law per receiver**, carried by the existing phase-colour state (233a08c):
+   - tau = 30 s x the lag at which the centred phase residuals' autocorrelation falls below 1/e, capped at 600 s;
+   - the coloured share f from Lambda_phase and phi = exp(-30 / tau);
+   - the colour amplitude sigma_c = sigma_phase_zen sqrt(f / (1 - f)), ADDED on today's white phase, which is never
+     reduced. Sections 4.1 and 4.2: reducing the white part was harmful.
+   - The oracle arms of 4.2 and 4.3 used sigma_c = 2 mm sqrt(f). On 2 mm of white that models a coloured share of
+     f / (1 + f), below the measured f; the share-consistent form above is the design.
+
+**From which data, causally.**
+- The window is the preceding 60 minutes of the run's own epochs: lag sums pooled over the passes (one satellite, one
+  signal, one pivot), later points inside the window, as card IOG's `IonoCorrelationTime`.
+- An estimate needs 200 pairs or more at the largest lag (20 epochs).
+- **The feedback trap.** Once the colour state is on, the post-fit phase residuals lose part of their persistence (4.2:
+  Lambda 14.7 to 11.1 with the state on). An estimator that reads them alone would talk itself down. The series it
+  reads is therefore the residual plus the colour state's own estimate (the full colour process). For code, the
+  residual is read before the factor is applied: the factor scales the weight, not the residual's level.
+
+**Before it has an estimate** (the run's first hour at a new user, after a long gap):
+- today's model: code factor 1, colour off, counted as epochs without an estimate.
+- Not a default law from another run: the author's rule (nothing learned from past runs) excludes it. The first hour
+  stays as today, over-confident by about 1.1 to 1.3 (2.1). The receivers whose holds come later are the ones that
+  benefit.
+
+**Events, at both edges** (standing invariant 7):
+- the estimate becomes available and the law is armed (the colour state is born at its stationary variance, as 233a08c
+  does at a satellite's return);
+- the law changes by more than a factor of 1.5 in tau or sigma_c, or a band's code factor by more than 1.5: re-armed,
+  counted;
+- the estimate is lost (the window thins below 200 pairs): back to today's model, the colour states pruned, counted;
+- a change of pivot ends the series' passes, as a reference change ends a pass in card IOG.
+
+**Its key and counters.**
+- Key: `estimation.user_noise_estimator` (default off, byte-identical when off, ledger row UNVALIDATED).
+- Run-end line: epochs with and without an estimate; the laws by band at the end and their range over the run; arms,
+  re-arms and losses.
+- Trace: the per-epoch law beside the residual columns of 3.1.
+
+**What it reuses from card IOG.**
+- The causal pooled lag sums with their sliding window (`IonoCorrelationTime`), generalized from one lag to lags 1 to 20
+  and from one constellation to bands.
+- The pass bookkeeping (`IonoRowPasses`: a series ends at a gap or a reference change).
+- The engine-equals-offline discipline: unit cases against the offline reader (`ufc_code_acf.py`), and a measure-only
+  run whose traced laws equal the reader's over the same epochs.
+- The phase-colour family and its Gauss-Markov propagation already live in `StateManager` (233a08c).
+- The code factor is a per-band multiplier in `StochasticModelWeight` (`StochasticModel.cpp:122`).
+
+**Validation, in order.**
+1. **The truth bed first.** The fixture's phase colour (4.4 to 4.9 mm, 300 s) and code multipath (2 and 3 cm, 300 s)
+   are known (3.3). The estimator must recover them within their sampling error (tau within a factor of 1.5, sigma_c
+   within 30 %, and a code factor consistent with the known multipath). The float's ratio must come to 1.
+2. **The 85 field starts:** the rule of 4 (no differing integer, no new wrong hold, the ratio 0.8 to 1.2 by bin and by
+   receiver), the hold share against the reference, and the WUH2 day-146 start.
+3. **Per receiver, not global** (4.2, 4.3): a single factor pushed the under-confident receivers lower.

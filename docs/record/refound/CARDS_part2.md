@@ -256,3 +256,4 @@ verbatim on 2026-11-07 under the 60 KB bar. Entries are in pre-registration orde
 - [SCW2](SCW2_satellite_code_level_watch_2026-11-18.md): superseded, 2026-12-01: replaced by card NQA.
 - [EVL](EVL_event_library_2026-11-18.md): superseded, 2026-12-01: replaced by card NQA.
 - [SRP](SRP_stream_rulings_paper_2026-11-19.md): superseded, 2026-12-01: replaced by card SCA.
+- [UTR](../cards/user-ar/UTR-USER-TROPOSPHERE-RATE.md): closed, 2026-12-04 (harmful: settled +4.15 mm, three new wrong-looking holds; 1e-9 stays): the user's ZWD process noise (`filter.process_noise.troposphere_q`, 1e-9) set to the network's own number for the same quantity (5e-8), field row of 85 starts against the paired not-harmful rule; honesty from the truth bed (card UNE 4.13).
