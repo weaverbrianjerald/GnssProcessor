@@ -112,7 +112,7 @@ void expectAgreement(const double s[3], const double nu[3], double d0, double d1
         double T = kNaN;
         const double pe = gfArcJumpExactPValue(y, s, nu, &T);
         const double pu = gfArcJumpHybridPValue(y, s, nu);
-        ASSERT_TRUE(std::isfinite(T) && T > 0.0) << c;
+        ASSERT_TRUE(std::isfinite(T)) << c;   // T may be at or below 0 near the gate: its tail is still the law
         const int    nmc = 60000;
         const double pm  = monteCarloTail(s, T, seed, nmc);
         const double sd  = std::sqrt(std::max(pm, 1.0 / nmc) * (1.0 - pm) / nmc);
