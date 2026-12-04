@@ -233,6 +233,9 @@ struct IonoFileCounters {
 /// The level of the pivot's screen (pivot_anchor): the two-sided rate at which a sound pivot correction is refused.
 inline constexpr double kIonoFileAnchorAlpha = 1e-3;
 
+/// Satellites the median of a receiver pair needs (the table form and the same-epoch form).
+inline constexpr std::size_t kIonoMinPairSatellites = 3;
+
 /// The rows of one epoch as a pseudo-observation: H, the residual z and the covariance R.
 struct IonoFileRowSystem {
     Eigen::MatrixXd H;   ///< One row per satellite s of each constellation's rows: +1 on s, -1 on the reference.

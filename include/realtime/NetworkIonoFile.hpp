@@ -39,6 +39,21 @@ struct NetworkIonoLink {
 /// The links of one epoch: receiver -> satellite -> link.
 using NetworkIonoEpoch = std::map<std::string, std::map<std::string, NetworkIonoLink>>;
 
+/**
+ * @brief The link of a receiver and satellite in an epoch.
+ * @param links   The epoch's links.
+ * @param station Receiver name.
+ * @param sat     Satellite name.
+ * @return The link, or nullptr when the epoch has none for that receiver and satellite.
+ */
+inline const NetworkIonoLink* networkIonoLinkOf(const NetworkIonoEpoch& links, const std::string& station,
+                                                const std::string& sat) {
+    const auto r = links.find(station);
+    if (r == links.end()) return nullptr;
+    const auto s = r->second.find(sat);
+    return s == r->second.end() ? nullptr : &s->second;
+}
+
 /// What the reader kept, for the run-start line.
 struct NetworkIonoFileCounts {
     std::size_t rows{ 0 };           ///< Rows of network_ionosphere.csv of the listed receivers.
