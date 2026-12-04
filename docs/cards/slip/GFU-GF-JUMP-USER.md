@@ -10,8 +10,9 @@
   31.5 and 58.1 cm for 5 to 20 minutes) because its only slip detector, Melbourne-Wubbena at 8 sigma, cannot see a
   wide-lane cycle at 16 degrees. The remedy built here is the network's hybrid geometry-free jump test (card GFI2) at
   one receiver, two carriers, in the user's slip seam beside the three-carrier test, with a reset of both carriers as
-  the response. One key, default off.
-- **dates:** 2026-12-03 (pre-registration).
+  the response. One key, default off. Built the same night and stopped at stage 1 (truth bed: (1,1) slips missed at low
+  elevation, six cold-form detections on the clean file); the 85 starts not run.
+- **dates:** 2026-12-03 (pre-registration; build and stage 1 the same night).
 - **knobs / posture:** none armed. New key `estimation.cycle_slip.gf_jump_m` (int, default 0: off and byte-identical;
   ledger UNVALIDATED).
 - **code:** branch `qc/gfu-user-gf-jump-2026-12-03`, worktree `D:/GnssProcessorSupport/worktrees/gfu`, from
@@ -22,12 +23,7 @@
   your three-carrier test"; card HWL section 2.1 (`docs/cards/user-ar/HWL-HOLDS-THAT-GO-WRONG-LATER.md` on branch
   `user/iono-row-gm-r2-2026-12-03` at 7453a97, not yet on the integration branch).
 
-**Outcome.** Open: pre-registered, not built. The test is the network's hybrid form with the ionosphere-free term
-absent (the user has no IF-TD detector): per satellite, the geometry-free step against the arc's last clean step and the
-one-epoch Melbourne-Wubbena step, each in the satellite's own variance over its last m unflagged values (Student t, m
-degrees of freedom), or in the receiver's small cross-section before it has m values. A flag is p below 1e-3 where a
-slip explains the step better than no slip. The response resets the satellite's two ambiguities; a held satellite's
-holds leave, counted with identity at both edges.
+**Outcome.** Open: built (GPS L1/L2 only; the joint grid holds GPS wavelengths) and stopped at stage 1. Single-carrier one-cycle slips on the simulator are all caught at their epoch (18 of 18) and let the user hold with 0 wrong integers where the control holds none; equal (1,1) slips are caught 5 of 9 (the four missed at t 7.5 to 12 against a bar near 13); the clean file fires 6 times, all in the cold form on rising arcs at 10 to 19 degrees. At WUH2 the day-144 jump is caught (3D 15.5 cm) and the day-145 jump is missed, though earlier resets keep the error at 10.2 cm. No wrong held integer; the 85 starts not run.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -88,3 +84,73 @@ Stop on one wrong held integer.
    flags per 1,000 tested satellite-epochs by receiver and elevation band; wrong-looking holds (3 in the reference);
    first hold; time to 10 cm; hold share; 0 differing held integers; UTQI00USA and the day-146 ionospheric burst named
    separately.
+
+## 2026-12-03 (night): stage 1, the truth bed fails the decision rule; the 85 starts are not run
+
+**Build.** Branch `qc/gfu-user-gf-jump-2026-12-03` over d9bd141; one Release engine (unity),
+`D:/GnssProcessorSupport/gates/exe/x64-Release/gnss_processor_gfu1.exe`, sha256[:16] 2db8fad278f23864. The key
+`estimation.cycle_slip.gf_jump_m` (0 off; the arms use 4). The user test is **GPS L1/L2 only**: the joint grid of card
+GFI2 (`gfArcJumpJointGrid`) holds the GPS L1/L2 wavelengths, so Galileo E1/E5a is not tested (section 1 named both).
+Code in `src/core/realtime/RealTimeEngineSlipQc.cpp` (`gfJumpTest_`, `gfJumpRespond_`), counters in
+`include/realtime/GfJumpUser.hpp`, the run-end line "Geometry-free jump test" in the replay, closed-loop and real-time
+reports.
+
+**How the threshold is set.** Per GPS satellite with L1 and L2 phase and code: the GF term r = d(t) - d(t_c) (the 30 s
+GF step against the arc's last clean step) and the one-epoch MW step. A term's scale is the satellite's own RMS of its
+last m = 4 unflagged values (the GF values divided by the thin-shell slant factor M at 350 km and multiplied by today's
+M), with Student t at m degrees of freedom as its null law; before an arc has m values the term is scaled by the
+receiver's small cross-section of the epoch's other satellites (card GFI2's `crossSectionSmallTest`, at least 3 others
+over 10 epochs, its fitted Student law and the leave-one-out factor). The statistic is card GFI2's: the union bound over
+the 24 nearest integer pairs (n1, n2), with the terms' Welch-Satterthwaite law; a flag is p < alpha = 1e-3 with a
+positive pair statistic. With 4 degrees of freedom a single term needs |t| above 8.61 at 1e-3 two-sided; the union
+bound over the pairs raises the effective bar to about 13 (the truth bed's misses and catches place it between 12.0
+and 15.5).
+
+**The 30 s ionosphere at low elevation.** On the simulator's clean file (`stat_offline.py`, no flag removed) the
+median |r_GF| grows from 0.12 cm at 70 to 90 degrees to 0.45 cm at 10 to 20 degrees (95th percentile 1.51 cm), and the
+own GF scale follows it (median 0.60 cm, 5th percentile 0.22 cm at 10 to 20 degrees). One (1,1) slip moves GF by
+lambda1 - lambda2 = -5.39 cm and MW by nothing, so at 10 to 20 degrees it stands at t of about 9 against a bar of about
+13: below the size this test detects with m = 4. One (1,0) or (0,1) slip moves GF by +19.03 or -24.42 cm and MW by
+86.2 cm, far above the bar. On the real WUH2 arc of G25 (15 degrees, a tracking-disturbed satellite) the own GF scale
+reaches 2.3 to 3.0 cm, and HWL's one-cycle L1 jump (21.5 cm in GF) stands at t = 9.4 (`wuh2_offline.py`).
+
+**Truth bed** (SZZ000SIM, 03:00 to 06:00, the GPS-only network `_rap_gps0_s_6`, the reference user's keys; nine
+unflagged persistent slips per class at separated epochs, signs alternating; key 4 against key 0 on the same engine;
+`grade_gfu.py sim`, `grade_sim.txt`):
+
+| class | caught at the epoch | held link-epochs (key 4 / key 0) | wrong against truth |
+|---|---|---|---|
+| (1,0) | 9 of 9 | 362 / 0 | 0 |
+| (0,1) | 9 of 9 | 362 / 0 | 0 |
+| (1,1) | 5 of 9; missed G19 (14.7 deg, warm t_GF -12.0), G15 (14.5, +9.7), G29 (37.2, -11.0), G23 (13.0, +7.5) | 0 / 0 | 0 |
+| null | (no slip) 6 flags in 2,928 tests | 836 / 834 | 0 |
+
+The six flags on the clean file (the same six in every key-4 arm) are all in the **cold form** on arcs younger than
+m + 1 epochs, all at 10 to 19 degrees (G10 03:01:30 at the run start, G29 04:12:30, G28 04:51:30, G01 05:40:00,
+05:40:30 and 05:41:30 on rising arcs), with pairs in the wide-lane direction ((+18,+14), (+9,+7), (-14,-11), (+4,+3):
+GF near zero, 2 to 4 wide-lane cycles). The rising satellite's MW step (1.5 to 3.5 m at 10 to 11 degrees, code
+noise) is judged in the cross-section scale that the higher satellites set (their MW steps are 0.2 to 0.5 m): the
+cross-section treats the satellites as exchangeable and the MW term carries no elevation unit. Every flag was of a
+float satellite; none released a hold.
+
+**WUH2 starts** (`grade_gfu.py wuh2`, `grade_wuh2.txt`; card HWL's reader `hwl_grade.py`):
+
+- Day 144: G25 flagged at 05:23:30 (r +0.1905 m on a 1.17 cm own scale, p 2.7e-05), both carriers reset; 3D maximum
+  over the next 20 minutes 15.5 cm (key 0: 40.9 cm over -5 to +30 minutes, key 4: 21.7 cm over the same span); one
+  wrong-hold episode left (card HWL's rule: from minute 71.5 for 7.5 minutes); held integers equal to key 0 (3,218
+  link-epochs in both, 0 differing). 31 flags in 2,905 tests, 27 of them at 10 to 20 degrees; 2 on held satellites
+  (G05 04:34:00, G17 04:39:00), each leaving the held set with its identity.
+- Day 145: the jump at 05:38:30 is **not flagged** (own GF scale 2.27 cm from G25's disturbed arc, t 9.4), but G25 was
+  reset six times between 04:37:30 and 05:21:30 by real GF steps of 0.11 to 0.78 m, and the 3D maximum over the next 20
+  minutes is 10.2 cm (key 0: 58.1 cm); no wrong-hold episode; held integers equal to key 0 (3,162, 0 differing). 17
+  flags in 3,006 tests, all at 10 to 20 degrees.
+- HWL's second day-144 jump (05:46:00) stands at t -7.8 offline: not flagged.
+
+**Decision.** The managing session's rule for stage 1 ("every injected jump of one cycle caught at the epoch, no
+detection on the clean bed. If a jump is missed or the clean bed fires, stop and report with the statistic's values; do
+not loosen a constant") is not met on both counts: four (1,1) slips missed and six detections on the clean bed. No
+constant was changed and the 85 starts (`_rap_gfu4_<doy>_<site>`, made) were not queued. Two structural causes, each
+named for the author's or the manager's ruling rather than fixed here: (a) the cold form's MW term has no elevation
+unit, so a low rising arc is judged against high satellites' code noise; (b) with m = 4 the Student tail and the union
+bound put the bar near t = 13, above a (1,1) slip at low elevation and above a one-cycle jump on a disturbed arc. No
+wrong held integer appeared in any run.

@@ -17,11 +17,15 @@
 #include "network/slip/GfArcJump.hpp"         // gfArcJumpLooCentreScale (the warm form's centre)
 #include "network/qc/CrossSectionTest.hpp"    // the small cross-section (the cold form)
 #include "math/StudentT.hpp"
+#include "realtime/GfJumpUser.hpp"        // the geometry-free jump test's result and counters
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <limits>
 #include <map>
 #include <set>
+#include <string>
+#include <vector>
 
 namespace GnssProcessor {
 
@@ -49,6 +53,11 @@ void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
     std::map<std::string, ThreeCarrierLinkEpoch> tc_link;
     std::set<std::string> tc_mw_sats;
     if (tc_armed) threeCarrierTest_(ctx, tc_link);
+    // The geometry-free jump test (card GFU): its test stage before any reset, its response after the loop.  Empty and
+    // untouched with estimation.cycle_slip.gf_jump_m off.
+    const bool gfu_armed = config_.getCycleSlipConfig().gf_jump_m > 0;
+    std::map<std::string, GfJumpUserLinkEpoch> gfu_link;
+    if (gfu_armed) gfJumpTest_(ctx, gfu_link);
 
     // Whether a satellite is the BSSD pivot for its constellation.  The
     // pivot's SD ambiguity is fixed at 0, so an in-frame integer shift has no
@@ -324,6 +333,14 @@ void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
 
     // The three-carrier response (card L5T2).
     if (tc_armed) threeCarrierRespond_(ctx, tc_link, tc_mw_sats);
+
+    // The geometry-free jump response (card GFU); a satellite with an MW or LLI mandate this epoch is counted.
+    if (gfu_armed) {
+        std::set<std::string> mandate_sats;
+        for (const auto& sr : slip_results)
+            mandate_sats.insert(sr.satellite.empty() ? sr.amb_key.substr(0, sr.amb_key.find('_')) : sr.satellite);
+        gfJumpRespond_(ctx, gfu_link, mandate_sats);
+    }
 
     // Advance the soft-LLI measured-spacing marker for the high-rate gate.
     if (soft_lli_) soft_lli_->advanceEpoch(epoch_now_s);
@@ -662,6 +679,330 @@ void RealTimeEngine::logThreeCarrierSummary(const char* tag) const {
         R[static_cast<std::size_t>(ThreeCarrierPattern::L12Only)], C.lli5_refloats, C.bands_freed,
         C.responses_no_arc, C.responses_pivot, C.code_outliers, by_sig.empty() ? "" : ": ", by_sig, C.max_abs_z,
         C.max_abs_z_id.empty() ? std::string("none") : C.max_abs_z_id);
+}
+
+
+// =====================================================================
+// The two-carrier geometry-free jump test at the user (card GFU; estimation.cycle_slip.gf_jump_m)
+// =====================================================================
+//
+// The network's hybrid jump test (network/slip/GfArcJump.hpp, "The hybrid form"; card GFI2) at one receiver, on GPS
+// L1/L2 (the pair whose integer signatures the network's statistic is built on).  Per satellite: the 30 s
+// geometry-free step against the arc's last clean step and the one-epoch Melbourne-Wubbena step, each in the
+// satellite's own variance over its last m unflagged values, or in the receiver's small cross-section before that;
+// the joint p-value over the integer pairs nearest no slip, a flag where it is below 1e-3 and a slip explains the step
+// better than no slip.  The ionosphere-free term of the network's test is absent: the user has no ionosphere-free
+// time-difference detector.  The response resets the satellite's L1 and L2 ambiguities (reset, not repair: the
+// geometry-free change cannot say which carrier slipped); the held set's edges around each flag are counted with
+// identity (standing invariant 7).
+
+namespace {
+
+constexpr double kGfuNaN = std::numeric_limits<double>::quiet_NaN();
+constexpr double kGfuC   = 299792458.0;
+constexpr double kGfuF1  = 1575.42e6;   ///< GPS L1 (the network statistic's integer signatures are GPS L1/L2)
+constexpr double kGfuF2  = 1227.60e6;   ///< GPS L2
+
+/// The code of the band of phase signal @p ph: the same tracking attribute first, else the band's first code.
+std::string gfuCodeOf(const PppObservation& obs, const std::string& ph) {
+    const std::string same = "C" + ph.substr(1);
+    if (obs.raw_observed.count(same)) return same;
+    for (const auto& [code, val] : obs.raw_observed) {
+        (void)val;
+        if (code.size() >= 3 && obsTypeOf(code) == ObsType::Code && !isIonoFreePairLabel(code) && code[1] == ph[1])
+            return code;
+    }
+    return std::string();
+}
+
+/// The L1 and L2 phase signals the user models for a GPS satellite (the first of each band) and their codes.
+bool gfuSignals(const PppObservation& obs, std::string& l1, std::string& l2, std::string& c1, std::string& c2) {
+    const auto sid = SatId::parse(obs.satellite);
+    if (!sid || sid->sys != System::GPS) return false;
+    for (const auto& [code, val] : obs.observed) {
+        (void)val;
+        if (code.size() < 3 || obsTypeOf(code) != ObsType::Phase || isIonoFreePairLabel(code)) continue;
+        if (code[1] == '1' && l1.empty()) l1 = code;
+        if (code[1] == '2' && l2.empty()) l2 = code;
+    }
+    if (l1.empty() || l2.empty()) return false;
+    c1 = gfuCodeOf(obs, l1);
+    c2 = gfuCodeOf(obs, l2);
+    return true;
+}
+
+/// A raw observable's value; NaN when the signal is absent or empty.
+double gfuRaw(const PppObservation& obs, const std::string& code) {
+    if (code.empty()) return kGfuNaN;
+    const auto it = obs.raw_observed.find(code);
+    return it == obs.raw_observed.end() ? kGfuNaN : it->second;
+}
+
+/// Loss of lock (bit 0) on a signal.
+bool gfuLli(const PppObservation& obs, const std::string& sig) {
+    const auto it = obs.lli_flags.find(sig);
+    return it != obs.lli_flags.end() && (it->second & 1) != 0;
+}
+
+/// One tested satellite of the epoch.
+struct GfuStep {
+    std::string         sat;
+    GfArcJumpArc*       arc{nullptr};
+    GfArcJumpVerdict    v;
+    GfJumpUserLinkEpoch o;
+    double unit[kGfJumpUserTerms]{1.0, 1.0};          ///< The slant factor M for the GF term, 1 for MW.
+    double val[kGfJumpUserTerms]{kGfuNaN, kGfuNaN};   ///< The terms over their unit (the pools' and histories' values).
+    double s_own[kGfJumpUserTerms]{kGfuNaN, kGfuNaN}; ///< The own scale (m); NaN before m values.
+    bool   cold{false};                               ///< A present term has no own scale yet.
+};
+
+std::string gfuJoin(const std::set<std::string>& s) {
+    std::string out;
+    for (const std::string& x : s) out += (out.empty() ? "" : " ") + x;
+    return out;
+}
+
+}  // namespace
+
+void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJumpUserLinkEpoch>& out) {
+    const int m = config_.getCycleSlipConfig().gf_jump_m;
+    GfJumpUserCounters& C = gfu_counters_;
+    ++gfu_epoch_idx_;
+    if (ctx.gap_detected) {
+        gfu_arcs_.clear();
+        for (CrossSectionSmallPool& pool : gfu_pool_) pool.epochs.clear();
+    }
+    GfArcJumpParams prm;
+    prm.armed    = true;
+    prm.hybrid_m = m;
+    const double t_s  = TimeUtils::continuousGpsSeconds(ctx.current_time);
+    const double lam1 = kGfuC / kGfuF1, lam2 = kGfuC / kGfuF2;
+
+    // (1) Each satellite's GF and MW, the arc's step against its last clean step, the terms and their own scales.
+    std::vector<GfuStep> S;
+    for (const PppObservation& obs : ctx.modeled_obs) {
+        std::string l1, l2, c1, c2;
+        if (!gfuSignals(obs, l1, l2, c1, c2)) continue;
+        const double L1 = gfuRaw(obs, l1), L2 = gfuRaw(obs, l2);
+        if (!std::isfinite(L1) || !std::isfinite(L2)) continue;
+        ++C.sats_seen;
+        GfJumpUserLinkEpoch o;
+        o.sig1 = l1;
+        o.sig2 = l2;
+        o.el   = obs.elevation;
+        o.lli  = gfuLli(obs, l1) || gfuLli(obs, l2);
+        if (o.lli) {                                   // the LLI mandate answers; the arc opens again next epoch
+            if (gfu_arcs_.erase(obs.satellite)) ++C.lli_restarts;
+            out[obs.satellite] = o;
+            continue;
+        }
+        const double p1 = L1 * lam1, p2 = L2 * lam2;
+        const double P1 = gfuRaw(obs, c1), P2 = gfuRaw(obs, c2);
+        const double mw = std::isfinite(P1) && std::isfinite(P2)
+                        ? (kGfuF1 * p1 - kGfuF2 * p2) / (kGfuF1 - kGfuF2) - (kGfuF1 * P1 + kGfuF2 * P2) / (kGfuF1 + kGfuF2)
+                        : kGfuNaN;
+        GfuStep st;
+        st.sat = obs.satellite;
+        st.arc = &gfu_arcs_[obs.satellite];
+        st.v   = gfArcJumpAdvance(*st.arc, gfu_epoch_idx_, t_s, l1, l2, p1 - p2, prm, mw);
+        st.o   = o;
+        if (st.v.restarted) ++C.restarts;
+        if (!st.v.tested) { out[obs.satellite] = o; continue; }
+        st.o.r_m       = st.v.r_m;
+        st.o.mw_step_m = st.v.mw_step_m;
+        st.unit[0] = gfArcJumpSlantFactor(obs.elevation);
+        st.val[0]  = st.v.r_m / st.unit[0];
+        st.val[1]  = st.v.mw_step_m;
+        const std::deque<double>* own[kGfJumpUserTerms] = {&st.arc->hyb_gf, &st.arc->hyb_mw};
+        for (int t = 0; t < kGfJumpUserTerms; ++t) {
+            st.v.hyb_val[t] = st.val[t];               // what the arc keeps if the step stays unflagged
+            if (!std::isfinite(st.val[t])) continue;
+            if (own[t]->size() >= static_cast<std::size_t>(m)) {
+                double ss = 0.0;
+                for (double x : *own[t]) ss += x * x;
+                st.s_own[t] = st.unit[t] * std::sqrt(ss / static_cast<double>(own[t]->size()));
+            }
+            if (!(st.s_own[t] > 0.0)) st.cold = true;
+        }
+        S.push_back(std::move(st));
+    }
+
+    // (2) The decisions.  The pools' epoch holds every tested satellite's terms; a flagged satellite leaves it.  A
+    //     satellite whose terms are all in its own variance is decided first; the others are decided in rounds, the
+    //     most significant flag leaving the pools before the rest are decided again (one slip does not refuse its
+    //     neighbours through their mean).
+    for (int t = 0; t < kGfJumpUserTerms; ++t) {
+        CrossSectionSmallEpoch e;
+        for (const GfuStep& st : S) {
+            e.ids.push_back(st.sat);
+            e.x.push_back(st.val[t]);
+        }
+        crossSectionSmallPush(gfu_pool_[t], std::move(e));
+    }
+    auto decide = [&](GfuStep& st) {
+        GfJumpUserLinkEpoch& o = st.o;
+        double y[3] = {kGfuNaN, kGfuNaN, kGfuNaN}, s[3] = {kGfuNaN, kGfuNaN, kGfuNaN}, nu[3] = {kGfuNaN, kGfuNaN, kGfuNaN};
+        for (int t = 0; t < kGfJumpUserTerms; ++t) {
+            o.form[t] = '-';
+            if (!std::isfinite(st.val[t])) continue;
+            if (st.s_own[t] > 0.0) {
+                y[t]  = st.unit[t] * st.val[t];
+                s[t]  = st.s_own[t];
+                nu[t] = static_cast<double>(m);
+                o.form[t] = 'w';
+            } else {
+                const CrossSectionSmallTest r = crossSectionSmallTest(gfu_pool_[t], st.sat, kGfArcJumpHybridAlpha);
+                if (!r.formed || !(r.scale > 0.0)) continue;
+                const double sc = r.scale * std::sqrt(1.0 + 1.0 / static_cast<double>(r.n - 1));
+                y[t]  = st.unit[t] * r.t * sc;
+                s[t]  = st.unit[t] * sc;
+                nu[t] = r.nu;
+                o.form[t] = 'c';
+            }
+        }
+        for (int t = 0; t < kGfJumpUserTerms; ++t) { o.y[t] = y[t]; o.s[t] = s[t]; o.nu[t] = nu[t]; }
+        o.p      = gfArcJumpHybridPValue(y, s, nu, &o.t);
+        o.tested = std::isfinite(o.p);
+        o.flag   = o.tested && o.p < kGfArcJumpHybridAlpha && o.t > 0.0;
+        o.reject_no_pair = o.tested && o.p < kGfArcJumpHybridAlpha && !(o.t > 0.0);
+        o.n1 = o.n2 = 0;
+        if (std::isfinite(o.t)) gfArcJumpJointStat(y, s, &o.n1, &o.n2);
+    };
+    auto leavePools = [&](std::size_t k) {
+        for (CrossSectionSmallPool& pool : gfu_pool_) pool.epochs.back().x[k] = kGfuNaN;
+    };
+    std::vector<std::size_t> cold;
+    for (std::size_t k = 0; k < S.size(); ++k) {
+        if (S[k].cold) { cold.push_back(k); continue; }
+        decide(S[k]);
+        if (S[k].o.flag) leavePools(k);
+    }
+    while (!cold.empty()) {
+        std::size_t worst = cold.size();
+        for (std::size_t i = 0; i < cold.size(); ++i) {
+            decide(S[cold[i]]);
+            const GfJumpUserLinkEpoch& o = S[cold[i]].o;
+            if (o.flag && (worst == cold.size() || o.p < S[cold[worst]].o.p)) worst = i;
+        }
+        if (worst == cold.size()) break;
+        leavePools(cold[worst]);
+        cold.erase(cold.begin() + static_cast<std::ptrdiff_t>(worst));
+    }
+
+    // (3) Settle every arc on its decision (a flagged step never becomes the reference or enters the own variance)
+    //     and count.
+    for (GfuStep& st : S) {
+        const GfJumpUserLinkEpoch& o = st.o;
+        gfArcJumpSettle(*st.arc, st.v, o.flag, prm);
+        if (!o.tested) {
+            ++C.untested;
+        } else {
+            ++C.tests;
+            for (int t = 0; t < kGfJumpUserTerms; ++t)
+                ++(o.form[t] == 'w' ? C.terms_warm[t] : o.form[t] == 'c' ? C.terms_cold[t] : C.terms_none[t]);
+            const int band = std::clamp(static_cast<int>(std::floor(o.el / 10.0)) * 10, 0, 80);
+            auto& by = C.by_elevation[band];
+            ++by[0];
+            if (o.flag) { ++C.flags; ++by[1]; }
+            if (o.reject_no_pair) ++C.rejects_no_pair;
+            if (o.p < C.min_p || C.min_p_id.empty()) {
+                C.min_p    = o.p;
+                C.min_p_id = st.sat + "@" + std::to_string(gfu_epoch_idx_);
+            }
+        }
+        out[st.sat] = o;
+    }
+}
+
+void RealTimeEngine::gfJumpRespond_(RtEpochContext& ctx, const std::map<std::string, GfJumpUserLinkEpoch>& gf,
+                                    const std::set<std::string>& mw_sats) {
+    auto log = log_manager_.getLogger("rt_engine");
+    GfJumpUserCounters& C = gfu_counters_;
+    static const std::set<std::string> kNoneHeld;
+    const std::set<std::string>& held = ambiguity_resolver_ ? ambiguity_resolver_->heldSatellites() : kNoneHeld;
+
+    // (1) The decoupling edge's reach: satellites held at the last flag epoch's census, not flagged, and no longer
+    //     held at the census after it (a reset must not release the holds of others).
+    if (!gfu_flagged_.empty()) {
+        for (const std::string& s : gfu_held_at_flag_) {
+            if (gfu_flagged_.count(s) || held.count(s)) continue;
+            ++(gfu_flagged_any_held_ ? C.others_left_held : C.others_left_float);
+            log->info("{}GF jump: {} left the held set at the census after the flag of {} (not flagged itself)",
+                      ctx.epoch_prefix, s, gfuJoin(gfu_flagged_));
+        }
+        gfu_flagged_.clear();
+        gfu_held_at_flag_.clear();
+        gfu_flagged_any_held_ = false;
+    }
+    // (2) The re-coupling edge: a held satellite the test reset joins the held set again.
+    for (auto it = gfu_released_.begin(); it != gfu_released_.end();) {
+        if (!held.count(it->first)) { ++it; continue; }
+        ++C.reheld;
+        C.reheld_epochs += gfu_epoch_idx_ - it->second;
+        log->info("{}GF jump: {} held again, {} epoch(s) after its reset", ctx.epoch_prefix, it->first,
+                  gfu_epoch_idx_ - it->second);
+        it = gfu_released_.erase(it);
+    }
+    // (3) The flags: reset L1 and L2.
+    std::set<std::string> refs;
+    if (last_ar_ran_)
+        for (const auto& h : last_ar_result_.held_pairs) refs.insert(h.sat_ref);
+    const std::set<std::string>& pivots = state_manager_->getFrozenPivotSatellites();
+    const double reset_std = config_.getAmbiguityStd();
+    for (const auto& [sat, o] : gf) {
+        if (!o.flag) continue;
+        const bool was_held = held.count(sat) > 0;
+        const bool is_ref   = refs.count(sat) > 0;
+        const bool is_pivot = pivots.count(sat) > 0;
+        const bool with_mw  = mw_sats.count(sat) > 0;
+        if (was_held) ++C.flags_held;
+        if (is_ref)   ++C.flags_reference;
+        if (is_pivot) ++C.flags_pivot;
+        if (with_mw)  ++C.flags_mw;
+        int n = 0;
+        for (const std::string& sig : {o.sig1, o.sig2}) {
+            const std::string key = StateKeys::makeAmbiguityKey(sat, sig);
+            if (state_manager_->getAmbiguityIndex(key) < 0) continue;
+            state_manager_->resetAmbiguity(key, reset_std);
+            ++n;
+        }
+        C.bands_reset += n;
+        if (n == 0) ++C.responses_no_arc;
+        if (was_held) gfu_released_[sat] = gfu_epoch_idx_;
+        gfu_flagged_.insert(sat);
+        gfu_flagged_any_held_ = gfu_flagged_any_held_ || was_held;
+        log->info("{}GF jump {}: {}/{} r {:+.4f} m (scale {:.4f}, {}), MW step {:+.3f} m (scale {:.3f}, {}), p {:.2e}, "
+                  "T {:.1f}, pair ({:+d},{:+d}), el {:.1f}; {}{}{}{}{} ambiguit{} reset",
+                  ctx.epoch_prefix, sat, o.sig1, o.sig2, o.r_m, o.s[0], o.form[0], o.mw_step_m, o.s[1], o.form[1],
+                  o.p, o.t, o.n1, o.n2, o.el, was_held ? "held, " : "float, ", is_ref ? "reference, " : "",
+                  is_pivot ? "pivot, " : "", with_mw ? "with a mandate, " : "", n, n == 1 ? "y" : "ies");
+        noteConsumerSatEvent_(sat + "|" + o.sig1, "gf_jump");
+    }
+    if (!gfu_flagged_.empty()) gfu_held_at_flag_ = held;
+}
+
+void RealTimeEngine::logGfJumpSummary(const char* tag) const {
+    if (config_.getCycleSlipConfig().gf_jump_m <= 0) return;   // silent unless armed (byte-identical)
+    const GfJumpUserCounters& C = gfu_counters_;
+    std::string elev;
+    for (const auto& [b, tf] : C.by_elevation)
+        elev += (elev.empty() ? "" : ", ") + std::to_string(b) + "-" + std::to_string(b + 10) + " "
+              + std::to_string(tf[1]) + "/" + std::to_string(tf[0]);
+    const double per_k = C.tests > 0 ? 1000.0 * static_cast<double>(C.flags) / static_cast<double>(C.tests) : 0.0;
+    const double mean_rehold = C.reheld > 0 ? static_cast<double>(C.reheld_epochs) / static_cast<double>(C.reheld) : 0.0;
+    log_manager_.getLogger("rt_engine")->info(
+        "[RT] Geometry-free jump test ({}, m {}, card GFU): {} L1/L2 satellite-epoch(s), {} restart(s), {} for loss "
+        "of lock; {} test(s), {} untested; terms GF own {} / cross-section {} / none {}, MW own {} / cross-section {} "
+        "/ none {}; {} flag(s) ({:.2f} per 1,000), {} rejected for no pair; flags on held {}, reference {}, pivot {}, "
+        "with an MW or LLI mandate {}; ambiguities reset {}, none live {}; others leaving the held set after a flag "
+        "of a float satellite {}, of a held one {}; held again {} (mean {:.1f} epochs), not yet {}; flags/tests by "
+        "elevation {}; smallest p {:.2e} at {}",
+        tag, config_.getCycleSlipConfig().gf_jump_m, C.sats_seen, C.restarts, C.lli_restarts, C.tests, C.untested,
+        C.terms_warm[0], C.terms_cold[0], C.terms_none[0], C.terms_warm[1], C.terms_cold[1], C.terms_none[1],
+        C.flags, per_k, C.rejects_no_pair, C.flags_held, C.flags_reference, C.flags_pivot, C.flags_mw,
+        C.bands_reset, C.responses_no_arc, C.others_left_float, C.others_left_held, C.reheld, mean_rehold,
+        gfu_released_.size(), elev.empty() ? std::string("none") : elev, C.min_p,
+        C.min_p_id.empty() ? std::string("none") : C.min_p_id);
 }
 
 } // namespace GnssProcessor
