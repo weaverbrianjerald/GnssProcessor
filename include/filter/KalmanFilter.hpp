@@ -1099,6 +1099,17 @@ namespace GnssProcessor {
         bool resetPairOldPivot_(PostFitQcWork& w);
 
         /**
+         * @brief Whether the post-fit test acts on the identity with no row over its threshold (iteration key):
+         *        a later pass's identity (step 2 or beyond) that is still significant and unused, or the pending
+         *        old pivot of a not-separable pair.  The first pass's identity acts only through a post-fit action,
+         *        as without the key.
+         *
+         * @param w The post-fit pass's work.
+         * @return true when the identification's response should run on this pass.
+         */
+        bool iterationActsUnprompted_(const PostFitQcWork& w) const;
+
+        /**
          * @brief Whether the worst-row rule leaves a held ambiguity's row out instead of re-seeding it from code:
          *        the iteration key is on and at epoch @p t the identification acted or ended not separable.
          *

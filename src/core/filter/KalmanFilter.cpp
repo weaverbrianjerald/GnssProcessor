@@ -1065,11 +1065,12 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
                                 c.pivot_coherent_first, c.pivot_coherent_deferred);
         if (config_.innovationIdentificationIterate())
             line += fmt::format("; iteration: retests {}, acted on a first candidate with a separable runner-up {}, "
-                                "acted at a later step {}, ended quiet {}, ended not separable {} (pair resets: rows "
-                                "{}, with the pivot {}), ended at the bound {}, held rows left out instead of a code "
-                                "re-seed {}",
-                                c.iter_retests, c.iter_acted_unclear, c.iter_acted_later, c.iter_end_quiet,
-                                c.iter_end_not_separable, c.iter_pair_resets, c.iter_pair_pivot, c.iter_end_bound,
+                                "acted at a later step {} (with no post-fit row over the threshold {}), ended quiet {}, "
+                                "not separable {} (pair resets: rows {}, with the pivot {}), ended at the bound {}, "
+                                "held rows left out instead of a code re-seed {}",
+                                c.iter_retests, c.iter_acted_unclear, c.iter_acted_later, c.iter_acted_unprompted,
+                                c.iter_end_quiet, c.iter_end_not_separable, c.iter_pair_resets, c.iter_pair_pivot,
+                                c.iter_end_bound,
                                 c.iter_held_left_out);
         return line;
     }
