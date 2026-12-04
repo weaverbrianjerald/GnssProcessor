@@ -1870,6 +1870,11 @@ namespace GnssProcessor {
             if (rf.cascade_consistency_alpha > 0.0 && rf.cascade.empty())
                 throw std::runtime_error("network.ring_fix.cascade_consistency_alpha tests the cascades' floats: it needs "
                                          "network.ring_fix.cascade.");
+            rf.cascade_cut_certify = jval<bool>(json, "network.ring_fix.cascade_cut_certify", "", false);
+            if (rf.cascade_cut_certify && (rf.cascade.empty() || !(rf.cascade_consistency_alpha > 0.0)))
+                throw std::runtime_error("network.ring_fix.cascade_cut_certify certifies a third band's cuts from the "
+                                         "held cascade links that cross them: it needs network.ring_fix.cascade and "
+                                         "network.ring_fix.cascade_consistency_alpha (the links' agreement level).");
             if ((rf.cascade_gate != "fraction" || rf.cascade_settle_test || rf.cascade_postfit_monitor)
                 && rf.cascade.empty())
                 throw std::runtime_error("network.ring_fix.cascade_gate, cascade_settle_test and cascade_postfit_monitor "
@@ -11774,6 +11779,7 @@ namespace GnssProcessor {
             note(rx.cascade_tree, "cascade_tree");
             note(rx.cascade_log, "cascade_log");
             note(rx.cascade_rehost_keep, "cascade_rehost_keep");
+            note(rx.cascade_cut_certify, "cascade_cut_certify");
             note(!rx.mask_slip_arc.empty(), "mask_slip_arc");
             if (!inert.empty()) {
                 std::string list;

@@ -10,7 +10,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_pbd{0,1}_{s_6,n146_6,n147_2}`; tools and readings `D:/GnssProcessorSupport/gates/gl5/` (`pbd_*`, `guam_read_pbd*`, `hour6*`).
 - **source:** [GL5C](GL5C_gps_l5_cascade_2026-12-02.md) (sections 1 to "night 2": the cascade, the one band-5 family, the Block IIF drift as the cost of hours 3 to 6); the managing session's order of 2026-12-03 12:45.
 
-**Outcome.** The estimate selects the drifting satellites from each satellite's own data: on two field days only Block IIF satellites enter (10 of 11 on day 146, all 11 on day 147), with no block table. On the simulator no satellite enters and the arm is byte-identical to the family arm. On field day 146 the pair in hours 3 to 5 is within 1 point of two bands (+0.80, +0.55, -0.33) and the IIF monitor releases fall from 68 to 6, but hour 6 stays 1.74 points under, all of it at GUAM00GUM and SVTL00RUS, as with the diagnostic class. The E26 row of the complete L5 posture (`e26l5`, engine `gl5h`, against `agu3_rpbx`): the pair over hours 3 to 6 is at or above two bands on the simulator and four of five days, hour 6 under on every field day, 0 wrong and 0 differing integers; users level in the paired medians, hold share after 60 minutes 95 to 90 % pooled. A proposal for the uncertified band-5 re-hosts stands for decision. Not armed.
+**Outcome.** The estimate selects the drifting satellites from each satellite's own data: on two field days only Block IIF satellites enter (10 of 11 on day 146, all 11 on day 147), with no block table. On the simulator no satellite enters and the arm is byte-identical to the family arm. On field day 146 the pair in hours 3 to 5 is within 1 point of two bands (+0.80, +0.55, -0.33) and the IIF monitor releases fall from 68 to 6, but hour 6 stays 1.74 points under, all of it at GUAM00GUM and SVTL00RUS, as with the diagnostic class. The E26 row of the complete L5 posture (`e26l5`, engine `gl5h`, against `agu3_rpbx`): the pair over hours 3 to 6 is at or above two bands on the simulator and four of five days, hour 6 under on every field day, 0 wrong and 0 differing integers; users level in the paired medians, hold share after 60 minutes 95 to 90 % pooled. A proposal for the uncertified band-5 re-hosts stands for decision. The WUH2 case (a two-band user on the three-band products, day 146) is a wrong user fix, not an unmarked step. The three-band network leaves the L1/L2 products a two-band user reads within millimetres of the two-band network's, against CODE and the truth (the 1 to 2 cm first reported was a sign error of the measurement, corrected). The cut certification (`network.ring_fix.cascade_cut_certify`) holds 214 of day 146's 234 cut releases again at once with no integer changed (L5 hour 6: 79.8 to 87.1 %); the three-band user's hold share is its own third band's.. The MW zero-estimate rule at the network (`network.cycle_slip.mw_zero_slip_is_outlier`) removes no refloat: the flags it dismisses (1,079 on day 146 in 6 h) were never refloated; it changes one common-band response and no held integer. Not armed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -350,3 +350,312 @@ cross its moved side, before releasing them:
 the two bands over hours 3 to 6, with no wrong and no differing integer. Hour 6 stays under on every field day, and the
 users' hold share after 60 minutes is 5 points under in the pooled median with the paired median at 0. Nothing is
 armed.
+
+## 2026-12-03 (evening, 2): the WUH2 case, a two-band user on the three-band products
+
+**Verdict: not an unmarked step on the wire and no producer event.** The two-band user accepts a wrong narrow-lane set
+at WUH2 on day 146 (search ratio 6.41 over its threshold 5, success rate 0.999, every float 0.27 to 0.45 cycle from its
+integer) and never releases it in 130 minutes at 31 to 103 cm. On the two-band wire the same user's ratio at that epoch
+is 4.65 and it waits. The three-band wire realizes the clock plus ionosphere-free L1C/L2W bias 1 to 2 cm differently
+from the two-band wire on every satellite: smoothly, with no frame step and no mark. That difference moves the user's
+float, and the wrong set crosses the threshold. The fault to fix is in the user's acceptance and in its missing release;
+the size of the three-band wire's L1/L2 difference on the field is an open question for the producer.
+*[Correction, 2026-12-03, section "evening, 3": the 1 to 2 cm and the values below were a sign error of the measurement (the product's phase bias enters against its clock correction). Measured correctly, the three-band wire differs from the two-band wire by 0.008 narrow-lane cycle in the median (0.9 mm) and these pairs sit on integers within 0.09 cycle.]*
+
+**The case** (managing session, 12-03 evening; runs `_rap_agu3_e26l5d_146_wuh2`, byte-identical to the gps-user
+session's `_rap_agu3_e26d_146_wuh2`: the `agu3_rpbx` start with the replay on `_rap_e26l5_n146_6` and the parse cache,
+engine `gl5h`). Tools and readings: `D:/GnssProcessorSupport/gates/gl5/e26/` (`wire_cmp_wuh2.py`, `wire_frac.py`,
+`wuh2_floats.txt`, `wuh2_scan.txt`, `dual_scan85.txt`).
+- Held from its first fix at 03:50:00 (tow 186600) to the run's end at 05:59:30, every held epoch above 20 cm (median
+  49.4 cm, largest 103.5 cm). The control (two-band user on `_rap_sfc_n146_6`) first holds at 04:43:00; the three-band
+  user on the same products first holds at 04:31:30, at the reference's integers (section 4 above, 0 differing).
+- The pairs held wrongly, against the three-band user on the same products (the same frame): N1 off by +2, +4, -1 and
+  +4 cycles on G06, G09, G12 and G19 against G11, with the wide lane equal. L1 and L2 move by the same count, a
+  narrow-lane error of about 11 cm per cycle, which fits the position error.
+
+**1. The wire, epoch by epoch** (`wire_cmp_wuh2.txt`; 02:30 to 06:00, the window and the 30 minutes before it). For G05,
+G06, G09, G12, G19 and G20 against G11: D(t) = [three-band(i) - three-band(G11)] - [two-band(i) - two-band(G11)] of
+clock plus ionosphere-free L1C/L2W phase bias, in narrow-lane cycles.
+- No step: the largest epoch-to-epoch change is 0.04 cycle, and no discontinuity counter moves on either wire for these
+  satellites in the window. The wide-lane difference is 0 within 0.03 cycle throughout.
+- D is not an integer. Relative to G11: G05 -0.87 to -0.97, G06 +0.03 to +0.16, G09 -1.86 to -2.00, G12 0.00 to +0.06,
+  G19 +0.22 to +0.09, G20 +0.27 to +0.15 cycles, drifting slowly over the three hours.
+  *[Correction, 2026-12-03, section "evening, 3": the 1 to 2 cm and the values below were a sign error of the measurement (the product's phase bias enters against its clock correction). Measured correctly, the three-band wire differs from the two-band wire by 0.008 narrow-lane cycle in the median (0.9 mm) and these pairs sit on integers within 0.09 cycle.]*
+- Over all satellites (`wire_frac.txt`; each epoch's wide-lane frame removed with its ionosphere-free share, each
+  satellite's narrow-lane frame by its median, 03:00 to 06:00):
+
+| Wires compared | Median | 90 % | 99 % | Drift per satellite, median |
+|---|---|---|---|---|
+| Two-band against two-band (`usd_n146_6`, `sfc_n146_6`) | 0.001 | 0.004 | 0.008 | 0.006 |
+| Three-band against two-band, day 146 | 0.104 | 0.224 | 0.472 | 0.193 |
+| Three-band against two-band, day 143 | 0.081 | 0.182 | 0.277 | 0.120 |
+| Three-band against two-band, simulator | 0.022 | 0.077 | 0.323 | 0.052 |
+
+  *[Correction, 2026-12-03, section "evening, 3": the 1 to 2 cm and the values below were a sign error of the measurement (the product's phase bias enters against its clock correction). Measured correctly, the three-band wire differs from the two-band wire by 0.008 narrow-lane cycle in the median (0.9 mm) and the rows read 0.008, 0.003 and 0.001 in the median (wrapped method, `wire_frac_wrapped.txt`).]*
+
+  Values are narrow-lane cycles (10.7 cm). The difference is the same size on satellites without L5 as on IIF and IIIA
+  (day 146 medians 0.13, 0.09, 0.12), so it is not a band-5 term leaking into one satellite's bias. It is the network
+  solution's L1/L2 realization moving when the third band joins the estimation.
+
+**2. What in the network did it.** No event. In the window there is no discontinuity mark, no cascade or pair event
+that steps the L1/L2 records of these satellites, and no drift entry or leave on them changes their L1/L2 records (the
+drift acts on the band-5 column only). The wire difference is a smooth realization difference, not an event.
+
+**3. Why the three-band user survives and the two-band user does not.** No reset is involved. At tow 186570 the three
+users' search ratios are 6.41 (two-band on the three-band wire, accepted), 4.65 (two-band on the two-band wire, refused
+at the threshold 5.0) and 1.17 (three-band on the three-band wire, refused). The three-band user's float, with the third
+signal, is a different draw; it fixes later at the right integers. No record should have told the two-band user to reset:
+the producer changed nothing. What failed is on the user's side:
+- the acceptance passes a set whose every fraction is 0.27 to 0.45 cycle (pair condition passed: settle 2.750 against
+  3.023, common t 0.245, small-call log-odds 0.83, cap fraction 0.448);
+- nothing releases a hold carrying 31 to 103 cm for 130 minutes.
+These are the gps-user session's (card GL5U3).
+
+**4. Other days and receivers** (`dual_scan85.txt`; holds above 20 cm for more than 5 minutes, 85 starts each, the same
+in the gps-user session's `_user/dfg/bad_holds.txt`):
+- Reference `agu3_rpbx`: 3, all at WUH2 (day 144 twice, day 145 once; at most 7.5 minutes, up to 58 cm).
+- Two-band on the three-band wire: 4, all at WUH2: the same three windows (one of them 17.5 minutes instead of 5) and
+  day 146 from 03:50 to the end.
+- The row's three-band user: 4, at most 8 minutes (WUH2 days 145 and 146, WTZZ day 147).
+- Simulator, two-band user on the three-band simulator network (`_rap_agu3_e26l5ds_s_x` against `_rap_pbul_s_x`):
+  first hold 74.0 against 74.5 min, settled 1.83 against 1.85 cm, no held epoch above 10 cm.
+
+**What follows.**
+- The user's acceptance and release (gps-user): a set with every fraction near 0.4 cycle passes, and a wrong hold is not
+  released. WUH2 is a station where the reference also holds at 25 to 58 cm for minutes.
+- The producer: the three-band network moves the L1/L2 quantities a two-band user applies by 1 to 2 cm against the
+  two-band network, which itself agrees with another two-band network to 0.1 mm. Which realization is nearer the truth
+  is not measured on the field. On the simulator the shift is a fifth of the field's and the two-band user there is
+  unchanged. A service that serves two-band users from three-band products needs that difference bounded or explained:
+  a proposal, not built.
+  *[Correction, 2026-12-03, section "evening, 3": the 1 to 2 cm and the values below were a sign error of the measurement (the product's phase bias enters against its clock correction). Measured correctly, the three-band wire differs from the two-band wire by 0.008 narrow-lane cycle in the median (0.9 mm) and against CODE the two networks sit at 0.026 and 0.032: the producer question is answered (no difference to bound).]*
+- The L5 posture is not called "sound" in this card until the producer question is answered.
+
+## 2026-12-03 (evening, 3): the L1/L2 products a two-band user reads, against CODE and the truth; a correction
+
+**Verdict: the third band does not change the L1/L2 products a two-band user reads beyond a few millimetres.** Between
+satellites, at each epoch, the three-band wire differs from the two-band wire by a median of 0.008 narrow-lane cycle
+(0.9 mm) on day 146 (90 %: 0.032), 0.003 on day 143 and 0.001 on the simulator. Against CODE's clock and phase biases
+the two-band network sits at 0.026 and the three-band network at 0.032 on day 146 (90 %: 0.067 and 0.083), at 0.043 and
+0.045 on day 143; on the simulator both sit at 0.019 against the truth. A slight degradation on day 146, at most 3 mm on
+single satellites, a little larger on band-5 satellites; no tenth of a cycle anywhere.
+
+**Correction of the section above ("evening, 2").** Its statement that the three-band wire realizes the two-band user's
+L1/L2 quantity 1 to 2 cm differently on every satellite (median 0.10 and 90 % 0.22 narrow-lane cycle, the table there and
+the per-pair values against G11) is wrong. It is an error of the measurement, not of the network:
+- `wire_cmp_wuh2.py` and `wire_frac.py` added the product's phase bias to its clock correction. The product's phase bias
+  enters with the opposite sign: of the four sign combinations against CODE and the truth, only the clock correction
+  minus the phase bias brings the two-band networks to 0.019 (simulator) and 0.026 (day 146) cycle; the other three read
+  as random fractions (0.20 to 0.21). With the wrong sign, a change shared by the clock and the bias does not cancel and
+  reads as a fractional difference.
+- `wire_frac.py` also removed one narrow-lane frame per satellite over three hours, which reads an integer frame step
+  inside the window as a difference.
+- Re-measured with the sign corrected (`wire_cmp_wuh2_fixed.txt`): the WUH2 pairs against G11 sit on integers within
+  0.09 cycle over 02:30 to 06:00 (G05 +1.00, G09 +1.94 to +2.09, G06, G12, G19, G20 within 0.07 of 0).
+- The rest of that section stands: no step, no mark, no producer event; the wrong fix is the two-band user's acceptance
+  (search ratio 6.41 against 4.65 on the two-band wire) and its missing release. The wire differences behind the flip are
+  at the millimetre level; the two users' floats diverge by far more than the wires do, so the flip lies in the user's own
+  filter path, not in a measurable product defect.
+
+**The check** (the author's rule allows CODE's products as the independent check; `code_check.py`, `code_check.txt`,
+`wire_frac_wrapped.txt`, `wire_frac_persat146.txt`). The product's C record is the network's correction to the a priori
+clock, CODE's 30 s clock (named in the S header), so that clock cancels. Per satellite and epoch: X = C - PB_IF(network)
++ OSB_IF(CODE, phase L1C and L2W, daily). The epoch's level common to all satellites is the circular mean (a user's
+receiver clock takes it); the wide-lane frame is removed with its ionosphere-free share; each residual is wrapped to the
+nearest integer, so integer frame steps are not read. Hours 2 to 6.
+
+1. *What the 0.10 was:* between satellites, after the common level was removed, not a common level; and wrong (above).
+2. *Which network sits nearer CODE*, median |f| in narrow-lane cycles:
+
+| Bed | Two-band, all / IIF / GPS III / no L5 | Three-band, all / IIF / GPS III / no L5 |
+|---|---|---|
+| Day 146, against CODE | 0.026 / 0.018 / 0.047 / 0.024 | 0.032 / 0.024 / 0.048 / 0.030 |
+| Day 143, against CODE | 0.043 / 0.033 / 0.442 / 0.025 | 0.045 / 0.034 / 0.437 / 0.027 |
+| Simulator, against truth | 0.019 / 0.013 / 0.451 / 0.013 | 0.019 / 0.013 / 0.451 / 0.014 |
+
+   - The largest per-satellite changes on day 146 (03:00 to 06:00), two-band to three-band against CODE: G04 (GPS III)
+     0.044 to 0.074; the IIF satellites G09 0.020 to 0.049, G06 0.012 to 0.035, G24 0.023 to 0.044 (all three entered
+     the drift state on this day); without L5, G17 0.024 to 0.042 and G19 0.017 to 0.029. The band-5 satellites move a
+     little more than the others; every change is 2 to 3 mm.
+   - GPS III sits about half a narrow-lane cycle from the reference on the simulator and on day 143, the same in both
+     networks: a constant of convention between the network's GPS III L1C/L2W and the reference's, not a change by the
+     third band. Named, not followed here.
+     What would test it: the same check on L1C and on L2W separately (cycles of each band) instead of their ionosphere-free combination, which says which band carries the half; the simulator's generator against the network's model for GPS III (phase centre, attitude, a phase convention applied to one band); and a second independent product (another analysis centre's phase biases) on day 143. Not followed now.
+3. *Simulator against the truth:* both networks at 0.019 (no difference at the third decimal).
+
+**State.** The third band leaves the L1/L2 products a two-band user reads at the millimetre level (0.006 cycle worse in
+the median on day 146, nothing on day 143 or the simulator). This does not stand between "level with two bands" and
+"sound". The certification arms continue.
+
+## 2026-12-03 (evening, 4): the cut certification, the day-146 users on its products, and the network's L2/L5 slip test
+
+**Verdict.** The cut certification (`network.ring_fix.cascade_cut_certify`, default off) holds the released L5 links
+again at their integers in 16 of the 19 tested cuts of day 146. The day's cut releases left released in hours 2 to 6 fall
+from 47, 25, 34, 25, 116 to 3, 1, 3, 0, 13, and the L5 held share rises by 1.9 to 7.3 points by hour. No held integer
+differs from the row's network, and the simulator's truth audit stays at 0 wrong. The three-band user's hold share does
+not come back with it: its loss is the user's third band, not the network. The network's L2/L5 slip test has the
+user's form: it flags deviations of a tenth of a lane cycle as slips with an estimate of zero cycles and refloats.
+
+**Build** (branch `net/cut-certify-2026-12-03`, `c697480`, on `7220e8f`; the mechanism is in that commit's message):
+default build without unity, named Debug tests 18 of 18, engine `gnss_processor_gl5i.exe` (sha256[:16]
+bada7a09e1845493). Arms on that engine, each the row's network plus the one key: `_rap_cc1_s_6`, `_rap_cc1_n146_6`,
+`_rap_cc1_n147_2`; the key off at 2 h, `_rap_cc0_s_2` and `_rap_cc0_n146_2`. Tools and readings in
+`D:/GnssProcessorSupport/gates/gl5/e26/` (`cc_read.txt`, `cc_cuts.txt`, `cc_users146.txt`, `mw25_cost.txt`,
+`mw25_dec.txt`).
+
+### 1. The certification
+
+- *Off:* the 2 h products are byte prefixes of the row's 6 h products, on the simulator and day 146.
+- *Simulator, 6 h:* truth audit 0 wrong (pair 221,925 held link-epochs right; L5 212,550 right, against 210,801 in the
+  row); 9 cuts tested, 8 certified, 171 links held again, none wrong against truth; one cut with fewer than two links read.
+- *Day 146, 6 h, against the row's network:*
+
+| Hour | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| L5 held share, row / certified (%) | 64.93 / 66.86 | 81.47 / 84.48 | 89.01 / 92.26 | 91.13 / 93.58 | 87.42 / 90.63 | 79.81 / 87.11 |
+| Pair held share, row / certified (%) | 13.45 / 13.45 | 83.09 / 83.09 | 87.48 / 87.51 | 89.53 / 89.82 | 87.51 / 87.93 | 85.25 / 85.32 |
+| Cut releases, row | 6 | 47 | 25 | 34 | 25 | 116 |
+| Cut releases left released, certified | 0 | 3 | 1 | 3 | 0 | 13 |
+
+  - 19 cuts tested, 16 certified, 214 links held again at once; the 3 not certified had fewer than two links read; none
+    failed the odds or the agreement. The largest certified step: |k| = 0.046 cycle.
+  - Held integers against the row's network, free of frames: 0 open components in every hour, pair and L5.
+  - Against two bands the pair's hour 6 stays -1.67 (85.32 against 86.99), with the open components at GUAM00GUM as
+    before: the edge-station matter, not a band-5 one.
+- *Day 147, 2 h:* L5 +0.98 and +1.69 points, pair +0.03 and +0.20; 5 cuts tested, 2 certified (45 links), 3 with fewer
+  than two links; cut releases left released 2 and 4 against 8 and 43; 0 open components.
+
+### 2. The 17 users of day 146 on the certified products
+
+Three-band starts `_rap_agu3_cc1_146_<site>` and, as the gps-user session proposed, two-band starts
+`_rap_agu3_cc1d_146_<site>` (the reference start with only the replay changed) beside `_rap_agu3_e26l5d_146_<site>`
+(two-band on the row's network); engine `gl5h`, every start exit 0.
+
+| Day 146, 17 receivers | Settled (cm) | To 10 cm (min, reached) | Hold share after 60 min, median (mean) |
+|---|---|---|---|
+| Reference: two-band user, two-band network | 3.43 | 41.0 (17) | 93.8 (80.9) % |
+| Two-band user, row network | 2.61 | 39.8 (16) | 97.5 (82.5) % |
+| Two-band user, certified network | 2.67 | 39.8 (16) | 94.2 (82.1) % |
+| Row: three-band user, row network | 2.97 | 42.5 (16) | 80.0 (70.9) % |
+| Three-band user, certified network | 2.78 | 43.5 (16) | 81.7 (74.0) % |
+
+- The network's share (two-band user, row network against two-band network): hold share paired mean +1.6 points.
+- The user's third band (three-band against two-band user, the same row network): paired mean -11.6 points, 7
+  receivers down, 2 up.
+- The certification for the three-band user: paired mean +3.1 points (4 up, 2 down, median 0). Fewer L5 releases at the
+  network do not give the user its hold share back; the loss sits in the user's third band (card GL5U3).
+- WUH2: the two-band user on the certified products accepts the same wrong set at 03:49:30 (ratio 8.22) and holds it to
+  the end, as expected: nothing in that case is the network's.
+
+### 3. The network's L2/L5 slip test (the gps-user session's lead)
+
+- *The form.* The network's stations run the user's detector (`slip/MwSlipDetector`): a lane flags when its deviation
+  exceeds an adaptive threshold in metres (k times the larger of the MAD sigma and a 1 cm floor), whatever the lane's
+  wavelength. On the 5.861 m L2W/L5Q lane a code-dominated deviation of a few decimetres flags.
+- *How often with an estimate of zero* (a 2 h day-146 arm with the detector's decision lines on, `_rap_mwt_n146_2`, its
+  products a byte prefix of the row's): 38,567 lane decisions. On L2W/L5Q 7 flags, 6 of them at 0.04 to 0.11 lane cycle
+  (0.26 to 0.62 m: LEIJ00DEU G24, WROC00POL G06, REYK00ISL G25, WARK00NZL G08 and others), on arcs of 58 to 228 epochs,
+  none with a loss-of-lock flag; the lane's threshold is 0.18 lane cycle in the median (1.06 m). On L1C/L2W 4 flags, 2
+  at 0.10 cycle; on L1C/L5Q 2 flags, both at 0.11 cycle (both pairs at WROC00POL).
+- *Frequency and cost over the five field days* (6 h, the row's networks): refloats on L2W/L5Q 15, 14, 11, 19, 8; the
+  same (station, satellite) loses a held pair link in 2, 1, 1, 1, 0 of them and a held cascade link in 2, 1, 1, 1, 0. The
+  L1C/L2W lane refloats 14 to 22 times a day at a similar cost; the two-band network 22 times on day 146.
+  > *Correction, 2026-12-03 (evening, 5):* these refloats are not the flags of estimate zero counted in the bullet
+  > above. The network admits a detector flag to a refloat only on a known non-zero lane integer with a clean fraction
+  > (or on the evidence rule); a flag of estimate zero never refloated. With the zero-estimate rule armed, day 146
+  > keeps all 18 L2W/L5Q refloats; the proposal's expected removal does not occur (section "evening, 5").
+- *Proposal* (not built): a lane's flag is a slip of that lane only when the deviation is a whole-cycle step: the
+  statistic dev / lambda against the nearest non-zero integer at the pair's odds level (ln 1e6), with the lane's own MAD
+  sigma; a flag whose estimate is zero is an event (code outlier or multipath on that arc, counted with its identity)
+  and refloats nothing. Own key, default off; on the simulator the band-5 lanes only emit diagnostics, so the field is
+  the bed: the refloats removed, the pair and cascade releases they caused, and the truth audit unchanged on the
+  simulator.
+
+**State.** `net/cut-certify-2026-12-03` is finished (default off; ledger UNVALIDATED). The L1/L2 products a two-band
+user reads are within millimetres of the two-band network's (section "evening, 3"). What remains for the network's side
+of L5: the slip test's proposal and the edge-station matter at hour 6.
+
+## 2026-12-03 (evening, 5): the MW zero-estimate rule at the network
+
+**The item** (managing session, 19:52 and 20:40): the network's use of the zero-estimate rule of the gps-user session
+(`estimation.cycle_slip.mw_zero_slip_is_outlier`, `d0a82d7`, card GL5U3 section 5), with one owner of the decision; a
+flag whose estimate rounds to zero lane cycles becomes an event; the simulator 6 h first (0 wrong, the key off
+identical), then day 146 at 2 h and 6 h against the certified arm, then days 143 and 147 only if the L2/L5 refloats
+fall, no held link differs except links a refloat used to release, and the third band's held share is not lower in
+any hour. Added at 20:40: the L1/L2-lane flags the rule dismisses, beside the L2/L5 ones.
+
+### 1. The build
+
+- *One owner.* The station detectors take the shared detector's decision through a setter
+  (`MwSlipDetector::setZeroSlipIsOutlier`), set from the network's own key `network.cycle_slip.mw_zero_slip_is_outlier`
+  (default off, ledger UNVALIDATED, needs `network.cycle_slip.mw_detect`). The estimation key would also reach the
+  network's detectors (one configuration), but the built-in user reads it through the derived consumer configuration,
+  so an arm on it would move producer and user together; the network's detectors follow the network key alone.
+- *The event.* PASS A drains each station detector's flagged samples every epoch; the serial MW drain writes one
+  `T0_mw_detect` / `mw_zero_outlier` row per dismissed flag (station, satellite, deviation and threshold in lane cycles,
+  lane, `no_refloat`) and counts flags by lane; one run-end line when armed. The drain also bounds the detector's event
+  store, which `d0a82d7` fills on every flag and which nothing on the network emptied.
+- *The whole-cycle form* of section "evening, 4" (deviation over the lane against the nearest non-zero integer at the
+  pair's odds level) is not added: the shared decision rounds to the nearest lane integer, and every flag it dismissed
+  in these runs stood at or below 0.50 lane cycle.
+- Commit `0a4fc2f` on `net/mw-zero-net-2026-12-03` (`d0a82d7` merged with `int/2026-12-01` at `d9bd141` and
+  `net/cut-certify-2026-12-03` at `46e1208`); unity Release build, engine `gnss_processor_mwzn1.exe` (sha256[:16]
+  da6e356b26568909). Named tests 17 of 17 (suites MwZeroSlipNetworkLoader, MwZeroSlipNetwork, MwZeroSlip,
+  CascadeCutCertifyLoader, CascadeCutCertifyTest): flags of 0.04 and 0.11 lane cycle on L2W/L5Q are events only with
+  the key and slips without it; a one-cycle slip is refloated either way; the estimation key alone leaves the station
+  detector unchanged.
+
+### 2. Runs and readings
+
+Runs `D:/GnssProcessorSupport/runs_gps/_rap_mwz{0,1}_{s_6,n146_2}` and `_rap_mwz1_n146_6` (base: the certified arm
+`cc1`); tools and readings `D:/GnssProcessorSupport/gates/gl5/mwz/` (`mwz_read.py`, `scope_diff.py`, `idn_mwz.py`,
+`read_*.txt`, `scope_*.txt`, `idn_*.txt`, `arm_reading_n146_6.txt`).
+
+- *The key off* (`mwz0`) against `cc1` (engine `gl5i`): products identical on the simulator (6 h) and on day 146 (2 h,
+  a byte prefix); every trace identical apart from seven columns the merged tip adds to `closed_loop_sat_trace.csv`
+  (the shared columns equal) and the run-end row of `network_estimability.csv` (its epoch count, 240 against 720).
+- *Simulator, 6 h.* Truth audit with the key on and off: 221,925 held link-epochs right, 0 wrong, 0 wrong decisions.
+  The rule dismisses 67 flags, all on L2W/L5Q (0.11 to 0.50 lane cycle, elevation 15 to 64 degrees, median 20); the
+  fixture has no slips, so every one is a false flag. None had been refloated by the control (it refloats no L2W/L5Q
+  flag on this bed); products byte-identical to the key off, event rows only.
+- *Day 146, 6 h, against `cc1`.* 1,079 flags dismissed, 126 left as slips:
+
+| lane | dismissed | lane cycles min / median / max | elevation min / median / max (deg) | stations (most) |
+| --- | --- | --- | --- | --- |
+| L2W/L5Q | 594 | 0.017 / 0.070 / 0.456 | 15 / 58 / 89 | 47 (WROC00POL 51, POVE00BRA 39, LMMF00MTQ 38) |
+| L1C/L2W | 252 | 0.093 / 0.115 / 0.494 | 16 / 34 / 85 | 6 (WROC00POL 208, REYK00ISL 26, WTZR00DEU 14) |
+| L1C/L5Q | 233 | 0.107 / 0.131 / 0.475 | 16 / 34 / 85 | 3 (WROC00POL 190, WTZR00DEU 26, REYK00ISL 17) |
+
+  The refloats are the same events in both runs: L1C/L2W 19, L1C/L5Q 6, L2W/L5Q 18. No control refloat is missing from
+  the arm and none is added. The day's L2/L5 refloats are flags with a known non-zero lane integer (one checked:
+  ULAB00MNG G06 at 173970, where the L1C/L2W lane steps 8.6 m in the same epoch), which the rule does not touch.
+- *What the rule changes.* A dismissed flag leaves no detector result, so in the common-band scope its pair is silent
+  and exonerates its two bands. Of 426 verdicts formed in both runs, one changes: REYK00ISL G10 at 173790 (an
+  L2W/L5Q flag of 0.135 lane cycle), where a coincident GF jump on L1C/L2W (step +0.236 m, 44.9 degrees) frees L1C
+  alone with L2W and L5Q exonerated; the control freed all three bands, re-hosted the satellite's L5Q edge and released
+  the chain there. The GF step lies between one L1 cycle (0.190 m) and one L2 cycle (0.244 m) and the L2/L5 lane moved
+  0.135 cycle, which reads as an L1 slip; there is no truth on this bed. The control forms 271 further verdicts that
+  the arm does not (213 at a flag the arm dismisses in the same epoch, 58 after the divergence below), and the arm 2
+  the control does not; no slip response differs or is missing at any of them except the one above. The products of the 2 h pair are a byte prefix
+  up to that epoch; every later difference follows from it. The rule changes nothing on the L1/L2 lane itself (no L1/L2
+  refloat moves); its 252 dismissed L1C/L2W flags touch no link.
+- *Downstream, hours 1 to 6* (`arm_reading.py --hour-origin ringfix`): pair held share +0.00, +0.09, +0.23, +0.00,
+  +0.01, -0.01 points; third band -0.01, +0.41, +0.07, +0.00, +0.00, +0.02; held integers differing free of frames 0
+  in every hour (pair and third band); releases within one of the control in every class (cascade cut releases in
+  hour 2 52 against 47); built-in user 3D median -0.4, -0.3, -1.5, -0.5, -0.2, -0.1 mm.
+
+### 3. Against the decision rule
+
+- *L2/L5 refloats fall:* no (18 against 18, the same events). The flags of estimate zero were never refloated; the
+  frequency and cost of section "evening, 4" belong to whole-cycle detections.
+- *No held link differs except links a refloat used to release:* yes (0 differing free of frames).
+- *Third band's held share not lower in any hour:* within 0.01 point (hour 1, -0.01; hours 2 to 6 at or above).
+
+The first condition fails, so days 143 and 147 were not run. At the network the rule is an accounting of false flags
+(1,079 a day-146 6 h, two thirds of them on the L2/L5 lane) and one exoneration channel of the common-band scope; it
+is not a remedy for the L2/L5 refloats. Nothing armed.
+
+**Ruling** (managing session, 2026-12-03 21:13): the network's zero-estimate rule is closed as measured and not
+needed. Its key drives no refloat, so `net/mw-zero-net-2026-12-03` (`0a4fc2f`) stays unmerged as the record; this
+section lands on `net/cut-certify-2026-12-03`. The drain of the detector's lane events goes to the owner of
+`d0a82d7`, not to the network. With this the network side of the L5 step has nothing left to build.
