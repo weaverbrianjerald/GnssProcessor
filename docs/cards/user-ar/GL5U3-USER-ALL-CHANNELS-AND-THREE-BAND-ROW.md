@@ -10,7 +10,7 @@
   them the user models today, and which biases a second channel on a band would need from the network (the reading
   for the roadmap step "all channels"); and the user side of the three-band E26 row (85 user starts against
   `agu3_rpbx`) when the reference session reports it.
-- **dates:** 2026-12-03 (pre-registration; the channel reading, section 1; why the three-band row holds less, section 2; the dual control on the three-band products and the WUH2 case, section 3).
+- **dates:** 2026-12-03 (pre-registration; the channel reading, section 1; why the three-band row holds less, section 2; the dual control on the three-band products and the WUH2 case, section 3; why the WUH2 user took and kept a wrong fix, section 4).
 - **knobs / posture:** none armed; reading only (no build, no run).
 - **code:** none. Tool `D:/GnssProcessorSupport/runs_gps/_user/dfg/channels.py` (output `channels.txt`).
 - **run dirs:** none (RINEX files under `C:/GnssProcessor/data/2026-<doy>/obs/`, network products
@@ -212,3 +212,58 @@ another day's network run, another datum) the frames differ and every held link 
 all at 146_wuh2, the case above), or compare each run frame-free against truth or against its own later re-fix, or
 difference the user's held double differences after removing the network's published integer frame for that satellite
 pair (the reference session's frame-free comparison).
+
+## 4. 2026-12-03: why the WUH2 user took and kept a wrong fix (from disk, offline)
+
+**The success-rate test should have refused the fix, and it would have with an honest float covariance: scaled by 2
+(the pooled factor at hold time) the success rate falls from 0.99911 to between 0.76 and 0.90, scaled by WUH2's measured
+2.87 to between 0.41 and 0.75, against the bar of 0.999; even a factor 1.5 gives 0.95 to 0.97.** The old fixed fraction
+cap would also have refused it; the sigma form that replaced it passes because the stated pair sigmas are large. Nothing
+in the run released the hold in 130 minutes, because the float carries the same bias as the fix.
+
+The managing session's order of the evening. Run `_rap_agu3_e26d_146_wuh2` (the plain dual user on
+`_rap_e26l5_n146_6`, engine `gl5h`; byte-identical to the reference session's `_rap_agu3_e26l5d_146_wuh2`).
+
+**1. The decision at tow 186570 (03:49:30), test by test** (resolver lines of that epoch; the user's settings):
+
+| test | statistic | bar | value | verdict |
+|---|---|---|---|---|
+| position sigma (`max_position_sigma_m`) | 3D formal sd | 0.050 m | 0.0542 m | passed on to the success rate (`success_rate_replaces_sigma_gate`) |
+| wide lane | per-pair admission | | 4 of 5 pairs admitted (G12 not) | the search runs on 4 pairs against G06 |
+| ratio | s2 / s1 | 5.0 (no upper bound) | 6.41 | pass |
+| success rate | bootstrapped P_s | 0.999 | 0.99911 | pass, by 1.1e-4 |
+| pair sigma (`nl_pair_sigma_test`) | worst pair fraction over its stated sd | 3.023 | 2.046 (pair 3) | pass; the old fraction cap would have refused (`cap_refuses=1`, cap_frac 0.448) |
+| settle (`nl_pair_settle_test`) | largest arc drift statistic | 3.023 | 2.750 | pass |
+| common fraction (`nl_pair_common_test`) | t of the pairs' mean fraction | 5.841 | 0.245 | pass |
+| small-call odds | smallest pair log-odds | | 0.83 | pass |
+
+The four floats (G09-G06 33.592, G11-G06 21.373, G17-G06 91.552, G21-G06 181.269) sit 0.41, 0.37, 0.45 and 0.27 cycle
+from the integers taken, with mixed signs (-0.41, +0.37, -0.45, +0.27). The common-fraction rule looked at them and read
+a mean near zero (t 0.245): the signature is not an offset on the reference G06 but four pairs each near half a cycle.
+The test meant to stop that is the pair-fraction test; in its sigma form it divides each fraction by the pair's stated
+sd, which before the fix reached 0.42 cycle (QBCOND pre_sig_hi 0.4215), so a fraction of 0.45 cycle reads 2.05 sd and
+passes. The search itself was ill-conditioned (condition number 54 before the fix).
+
+**2. The covariance's share.** The ratio does not move when the covariance is scaled (both squared norms scale alike).
+The success rate does. The narrow-lane covariance of the search is not logged in a form that rebuilds the decorrelated
+conditional variances, so the scaled success rate is bracketed from the reported 0.99911: one dominant ambiguity
+(conditional sd 0.150 cycle) or four equal ones (0.135 cycle). Scaled by 1.5: 0.973 or 0.946; by 2: 0.903 or 0.765; by
+2.87: 0.753 or 0.413. Against the bar of 0.999 every one refuses. Before the fix the float itself was 25.6 cm off with a
+stated 3D sd of 5.4 cm (4.7 sd): the over-confidence card UFC measures at WUH2 is what let the success rate pass. The
+honest-float work is therefore an integrity matter here, not only a convergence matter.
+
+**3. After the fix.** The position moved from 25.6 to 31.4 cm at the fix while the stated 3D sd fell from 5.5 to 3.8 cm
+(the fixed solution sits 8 of its own sd off) and stayed 30 to 104 cm off for 130 minutes. The hold-release rule
+(`hold_release_cyc` 0.25: the float disagreeing with the held integer) released nothing: the float carries the same bias.
+The integers are off by the same number of cycles on L1 and L2 (a shift that keeps the wide lane), which the slant
+ionosphere and the position absorb, so small phase residuals are expected; the consumer trace does not write the post-fit
+residuals in these runs (`res_phase_m` empty), so they could not be read. The innovation identification acted (82 epochs
+with a satellite identified, 8 post-fit actions on the named satellite, 12 left to the worst-row rule) without freeing
+the held set. No datum or mark rule met the case.
+
+**What it would take** (proposal, nothing built): the float covariance scaled by its own measured factor before the
+search (card UFC's subject), which refuses this fix through the success rate; or, short of that, the pair-fraction test
+with a floor on its stated sd so that a fraction near half a cycle is never admitted whatever the sd. A release from the
+user's own data is hard here: the jump from the float to the fixed position was 5.8 cm, about one float sd, because both
+carry the same bias; catching it after the fact needs information the float does not have (an independent position or
+the network's view of the pairs).
