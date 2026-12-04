@@ -10,7 +10,8 @@
   restart on the AR reference satellite refloats every satellite's L1/L2); the WTZZ00DEU arms of the network
   ionosphere repeated with the same-epoch sigma of card IOS; the design and the build of a time-correlated phase state
   at the user (a Gauss-Markov term per line of sight, the network's phase-colour state reused), with its truth-bed arms;
-  the height of the CODE-product PPP witness.
+  the height of the CODE-product PPP witness; the pivot-anchored iono rows and their screen on the truth bed and at
+  WTZZ00DEU. Sections closed at 13 (the managing session, 2026-12-03 17:05); continued in card GL5U3.
 - **dates:** 2026-12-02 (pre-registration; the cascade replay, section 1; the design, section 2; the restart scope and its reruns, section 3; the phase-colour state and its truth-bed arms, section 4; smaller items, section 5; the WTZZ arms with the same-epoch sigma, section 6; steps A and A2, the offset and checks a to d, section 7; the pivot anchor and the re-key, section 8; the anchor at WTZZ, section 9; from disk before the next engine, section 10; the small screen and the noise form on one engine, section 11; the weighted small screen, section 12; the full covariance by state class, section 13).
 - **knobs / posture:** none armed; every key default off.
 - **code:** branch `user/gps-l5-2026-12-02` (card GL5U's), with card IOS's `bde47f9` merged (`a10e9a2`) and
@@ -24,7 +25,7 @@
 - **source:** the managing session (`local_b007c645`), order of 2026-12-02 14:44 after card GL5U's three readings
   (a known ionosphere, an honest covariance, the network ionosphere at WTZZ).
 
-**Outcome.** Open. With `third_signal_restart_scope` the three-carrier user keeps every L1/L2 hold the dual user has, on the same integers. On the truth bed the float offsets are range plus an ionosphere part common to all satellites, free because the iono-file rows leave the pivot out; rows anchored to the pivot remove it (within 0.4 cm at SZZ and S05) and cut SZZ's time to 10 cm from 58 to 14 to 21 min, every held integer right, but neither the first fix nor SZZ's s1/n of 3 moves. At WTZZ the anchor's screen never engages (5 to 6 corrections, 8 needed).
+**Outcome.** Open; continued in GL5U3. With `third_signal_restart_scope` the three-carrier user keeps the dual user's L1/L2 holds. Rows anchored to the pivot remove the truth bed's common ionosphere part and cut SZZ's time to 10 cm from 58 to about 20 min, every held integer right; at WTZZ00DEU, with the screen in its full-covariance form, the anchor gives first hold 60.0 against 64.0 min, time to 10 cm 21.0 against 21.0 and settles 0.5 cm worse (open). Ruling of 2026-12-03: the anchor, its screen and the row-error state stay built, default off, not armed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
