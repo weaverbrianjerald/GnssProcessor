@@ -1163,10 +1163,16 @@ public:
      * @brief Count "held" from the detached hold's memory instead of a variance (key
      *        @c estimation.ambiguity_resolution.detached_hold).
      *
-     * With a memory set, the held census (@ref heldSatellites, the trace's n_held) and the
-     * split of search_unheld_only read membership of the memory: a double difference is held
-     * when both of its satellites are members of its (constellation, signal) group.  Null
-     * (default): the variance test @ref isHeldDdVariance, byte-identical.
+     * With a memory set, the split of search_unheld_only reads membership of the memory: a
+     * double difference is held when both of its satellites are members of its (constellation,
+     * signal) group.  The held census (@ref heldSatellites, the trace's n_held) reads the memory
+     * per satellite, not per pair against the search's reference: a satellite is held when it
+     * is a member (anchor included) of at least two signal groups that hold another satellite,
+     * and n_held is the number of such satellites less one (the pairs against one of them).
+     * The memory ties its members to each other whatever the search's reference, so a reset or
+     * a change of that reference costs the census only the satellite that left the memory.
+     * Null (default): the variance test @ref isHeldDdVariance on the search's pairs,
+     * byte-identical.
      *
      * @param memory The engine's memory, which outlives the resolver's calls; nullptr to clear.
      */

@@ -9,6 +9,8 @@
  *   - the census counts held satellite pairs (two held signals needed) and the edges of
  *     the held set: joins, leaves while observed, leaves by absence, with HELDSET lines;
  *   - a change of reference satellite moves no satellite in or out of the held set;
+ *   - with the detached hold's memory the census reads the memory per satellite: a reset of
+ *     the search's reference costs only that satellite, where the variance census loses all;
  *   - the WL-constrained search reports its own ending and the ratio it computed, on
  *     success and on each refusal of the acceptance battery;
  *   - the trace writes the ending in ar_gate on a failed search and the five appended
@@ -22,6 +24,7 @@
 
 #include <gtest/gtest.h>
 
+#include "filter/HeldMemory.hpp"
 #include "realtime/ConsumerTrace.hpp"
 #include "support/ArWlcStageAccess.hpp"
 
@@ -167,6 +170,49 @@ TEST(ArFixQuality, AChangeOfReferenceMovesNoSatelliteInOrOutOfTheHeldSet) {
     EXPECT_EQ(r2.held_joined, 0);
     EXPECT_EQ(r2.held_left, 0);
     EXPECT_EQ(r2.n_held_pairs, 2);
+}
+
+TEST(ArFixQuality, WithTheMemoryAResetOfTheSearchReferenceCostsOnlyThatSatellite) {
+    // The memory: G12 (the search's reference) anchors both signal groups, G15, G05, G07 members.
+    HeldMemory m;
+    for (const char* sig : { "L1C", "L2W" }) {
+        HeldGroup& g = m.groups[heldGroupKey('G', sig)];
+        g.constellation = 'G';
+        g.signal = sig;
+        g.lambda_m = 0.19;
+        g.anchor = "G12";
+        g.sats = { { "G15", { 3, 0 } }, { "G05", { 7, 0 } }, { "G07", { 4, 0 } } };
+    }
+    ArStageRig rig(baseConfig());
+    rig.resolver->setHeldMemory(&m);
+    ArScene s("G12", { { "G15", 3.0, 1.0 }, { "G05", 7.0, 2.0 }, { "G07", 4.0, 1.0 } });
+    AmbiguityResolution r1;
+    Access::census(*rig.resolver, s.pairs, s.P, s.obs, r1);
+    EXPECT_EQ(r1.n_held_pairs, 3);
+    EXPECT_EQ(r1.held_joined, 4);
+
+    // G12 resets: it leaves the memory, G05 (lowest id) anchors; the search keeps G12 as its
+    // reference (its pairs float).  The census loses G12 alone.
+    for (auto& [key, g] : m.groups) {
+        g.anchor = "G05";
+        g.sats = { { "G15", { -4, 0 } }, { "G07", { -3, 0 } } };
+    }
+    s.P(0, 0) = s.P(1, 1) = 100.0;
+    AmbiguityResolution r2;
+    Access::census(*rig.resolver, s.pairs, s.P, s.obs, r2);
+    EXPECT_EQ(r2.n_held_pairs, 2);
+    EXPECT_EQ(r2.held_left, 1);
+    EXPECT_EQ(rig.resolver->heldSatellites(), (std::set<std::string>{ "G05", "G07", "G15" }));
+
+    // The variance census on the same pairs loses every satellite with its reference.
+    ArStageRig rig_var(baseConfig());
+    ArScene v("G12", { { "G15", 3.0, 1.0 }, { "G05", 7.0, 2.0 }, { "G07", 4.0, 1.0 } });
+    AmbiguityResolution v1, v2;
+    Access::census(*rig_var.resolver, v.pairs, v.P, v.obs, v1);
+    v.P(0, 0) = v.P(1, 1) = 100.0;
+    Access::census(*rig_var.resolver, v.pairs, v.P, v.obs, v2);
+    EXPECT_EQ(v2.n_held_pairs, 0);
+    EXPECT_EQ(v2.held_left, 4);
 }
 
 // One candidate f cycles from its integer on both signals (the wide lane exactly 2).

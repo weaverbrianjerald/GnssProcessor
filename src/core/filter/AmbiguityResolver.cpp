@@ -1892,11 +1892,26 @@ void AmbiguityResolver::censusHeldPairs_(const std::vector<DdPair>& pairs,
     }
     std::set<std::string> held_sats;
     int n_held = 0;
-    for (const auto& [key, count] : held_signals) {
-        if (count < 2) continue;
-        ++n_held;
-        held_sats.insert(key.first);
-        held_sats.insert(key.second);
+    if (held_memory_) {
+        // The detached hold: the memory ties its members to each other, so the census reads it
+        // per satellite; a pair against the search's reference would lose every satellite when
+        // that reference leaves the memory, though the others stay tied.
+        std::map<std::string, int> held_groups;   // satellite -> signal groups holding it
+        for (const auto& [key, g] : held_memory_->groups) {
+            if (g.anchor.empty() || g.sats.empty()) continue;
+            ++held_groups[g.anchor];
+            for (const auto& [sat, e] : g.sats) ++held_groups[sat];
+        }
+        for (const auto& [sat, count] : held_groups)
+            if (count >= 2) held_sats.insert(sat);
+        n_held = held_sats.size() >= 2 ? static_cast<int>(held_sats.size()) - 1 : 0;
+    } else {
+        for (const auto& [key, count] : held_signals) {
+            if (count < 2) continue;
+            ++n_held;
+            held_sats.insert(key.first);
+            held_sats.insert(key.second);
+        }
     }
 
     // The edges against the previous census epoch.
