@@ -149,11 +149,11 @@ and the broadcast navigation file, for the day and its neighbours
    (value 2) is the wavelength factor in RINEX 2.11 and a possible half-cycle ambiguity in RINEX 3.
    Bit 2 (value 4) means an observation under anti-spoofing in RINEX 2.11 and Galileo BOC tracking
    in RINEX 3; in neither version is it a loss of lock. The key says which bits reset the
-   satellite's ambiguities: 3 reads bits 0 and 1, the loader default 7 (key absent) reads all
-   three. A teqc RINEX 2.11 file sets bit 2 on every L2 epoch of a GPS satellite without L2C, so
+   satellite's ambiguities: 3, the loader default since 2026-12-05 (key absent), reads bits 0
+   and 1; 7 reads all three. A teqc RINEX 2.11 file sets bit 2 on every L2 epoch of a GPS satellite without L2C, so
    under 7 such a satellite is reset at every epoch (P063, 2026 day 316: four satellites with 673
-   to 790 resets each in a day). A configuration copied from an older one without the key is
-   set to 3 by hand.
+   to 790 resets each in a day). An engine built before 2026-12-05 reads a configuration without
+   the key as 7, so a configuration meant for such an engine sets 3 by hand (card LLI-DEFAULT).
 6. **Choose static or kinematic** in `filter.process_noise.position_q` (m²/s, the random-walk
    rate of the position):
 

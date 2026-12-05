@@ -3,13 +3,14 @@
  * @brief Contract tests for `estimation.cycle_slip.lli_slip_mask`: suite MwLliSlipMask.
  *
  * The Melbourne-Wubbena detector reads a phase observation's loss-of-lock indicator
- * through the mask: 7 (the default, the detector as built) counts any bit, 3 counts
- * bit 0 (lock lost) and bit 1 (half-cycle ambiguity) only.  RINEX 3 defines bit 2 for
- * Galileo as BOC tracking of an MBOC signal, not a loss of lock, and a receiver that
- * raises it at every epoch (a Leica GR50 on E1) has every Galileo ambiguity reset at every
- * epoch under the default.
+ * through the mask: 3 (the default since 2026-12-05) counts bit 0 (lock lost) and bit 1
+ * (half-cycle ambiguity) only, 7 (the detector as first built, the default before) counts
+ * any bit.  Bit 2 is not a loss of lock: RINEX 2.11 defines it as anti-spoofing and RINEX 3
+ * as BOC tracking of an MBOC signal (Galileo), and a receiver that raises it at every epoch
+ * (a Leica GR50 on E1) has every such ambiguity reset at every epoch under 7.
  *
- * Covered here: the loader (7 by default, 3 parsed); the loss-of-lock test
+ * Covered here: the loader (3 by default, 7 and 3 parsed; a configuration without the key
+ * behaves as 3 written); the loss-of-lock test
  * (MwSlipDetector::hasAnyPhaseLockLoss: 4 is no loss under 3 and a loss under 7; 1 and 5
  * are a loss under both; a code observable never counts); and the two LLI band memories
  * of MwSlipDetectorEpoch.cpp (the combined path's eraseArcsOnLli_ and the uncombined
@@ -103,18 +104,40 @@ struct Masked {
 
 constexpr const char* kDefault = R"({ })";
 constexpr const char* kMask3   = R"({ "estimation": { "cycle_slip": { "lli_slip_mask": 3 } } })";
+constexpr const char* kMask7   = R"({ "estimation": { "cycle_slip": { "lli_slip_mask": 7 } } })";
 
 }  // namespace
 
-TEST(MwLliSlipMask, LoaderDefaultsToSevenAndParsesThree) {
+TEST(MwLliSlipMask, LoaderDefaultsToThreeAndParsesSevenAndThree) {
     Masked d(kDefault, "default");
-    EXPECT_EQ(d.config.getCycleSlipConfig().lli_slip_mask, 7);
+    EXPECT_EQ(d.config.getCycleSlipConfig().lli_slip_mask, 3);
+    Masked s(kMask7, "mask7");
+    EXPECT_EQ(s.config.getCycleSlipConfig().lli_slip_mask, 7);
     Masked m(kMask3, "mask3");
     EXPECT_EQ(m.config.getCycleSlipConfig().lli_slip_mask, 3);
 }
 
-TEST(MwLliSlipMask, BitTwoAloneIsNoLossUnderThreeAndALossUnderTheDefault) {
-    Masked d(kDefault, "d4");
+TEST(MwLliSlipMask, AConfigurationWithoutTheKeyReadsBitsZeroAndOneOnly) {
+    // The default case: bit 2 alone is no loss, bits 0 and 1 are, and both band memories
+    // leave out a band whose indicator carries bit 2 alone; 7 written still reads any bit.
+    Masked d(kDefault, "dflt");
+    Masked s(kMask7, "dflt7");
+    const MwSlipDetector det_d(d.config, d.log);
+    const MwSlipDetector det_s(s.config, s.log);
+    EXPECT_FALSE(Access::lockLoss(det_d, galileo({ { "L1C", 4 } })));
+    EXPECT_TRUE(Access::lockLoss(det_s, galileo({ { "L1C", 4 } })));
+    for (const int v : { 1, 2, 3, 5, 6, 7 }) {
+        EXPECT_TRUE(Access::lockLoss(det_d, galileo({ { "L1C", v } }))) << "LLI " << v;
+    }
+    const PppObservation obs = galileo({ { "L1C", 4 }, { "L5Q", 1 }, { "L7Q", 5 } });
+    MwSlipDetector comb(d.config, d.log);
+    MwSlipDetector unc(d.config, d.log);
+    EXPECT_EQ(Access::combinedBands(comb, d.log, obs), (std::set<std::string>{ "L5Q", "L7Q" }));
+    EXPECT_EQ(Access::uncombinedBands(unc, d.log, obs), (std::set<std::string>{ "L5Q", "L7Q" }));
+}
+
+TEST(MwLliSlipMask, BitTwoAloneIsNoLossUnderThreeAndALossUnderSeven) {
+    Masked d(kMask7, "d4");
     Masked m(kMask3, "m4");
     const MwSlipDetector det_d(d.config, d.log);
     const MwSlipDetector det_m(m.config, m.log);
@@ -124,7 +147,7 @@ TEST(MwLliSlipMask, BitTwoAloneIsNoLossUnderThreeAndALossUnderTheDefault) {
 }
 
 TEST(MwLliSlipMask, BitZeroIsALossUnderBothMasks) {
-    Masked d(kDefault, "d15");
+    Masked d(kMask7, "d15");
     Masked m(kMask3, "m15");
     const MwSlipDetector det_d(d.config, d.log);
     const MwSlipDetector det_m(m.config, m.log);
@@ -136,7 +159,7 @@ TEST(MwLliSlipMask, BitZeroIsALossUnderBothMasks) {
 }
 
 TEST(MwLliSlipMask, ACodeIndicatorNeverCounts) {
-    Masked d(kDefault, "dcode");
+    Masked d(kMask7, "dcode");
     const MwSlipDetector det(d.config, d.log);
     EXPECT_FALSE(Access::lockLoss(det, galileo({ { "C1C", 1 } })));
 }
@@ -144,7 +167,7 @@ TEST(MwLliSlipMask, ACodeIndicatorNeverCounts) {
 TEST(MwLliSlipMask, CombinedBandMemoryRecordsOnlyBandsThatPassTheMask) {
     // L1C carries bit 2 alone, L5Q bit 0, L7Q bits 0 and 2.
     const PppObservation obs = galileo({ { "L1C", 4 }, { "L5Q", 1 }, { "L7Q", 5 } });
-    Masked d(kDefault, "dcomb");
+    Masked d(kMask7, "dcomb");
     Masked m(kMask3, "mcomb");
     MwSlipDetector det_d(d.config, d.log);
     MwSlipDetector det_m(m.config, m.log);
@@ -154,7 +177,7 @@ TEST(MwLliSlipMask, CombinedBandMemoryRecordsOnlyBandsThatPassTheMask) {
 
 TEST(MwLliSlipMask, UncombinedBandMemoryRecordsOnlyBandsThatPassTheMask) {
     const PppObservation obs = galileo({ { "L1C", 4 }, { "L5Q", 1 }, { "L7Q", 5 } });
-    Masked d(kDefault, "dunc");
+    Masked d(kMask7, "dunc");
     Masked m(kMask3, "munc");
     MwSlipDetector det_d(d.config, d.log);
     MwSlipDetector det_m(m.config, m.log);
