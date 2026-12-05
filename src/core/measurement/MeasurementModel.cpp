@@ -67,6 +67,7 @@ namespace GnssProcessor {
         // Select the measurement-differencing strategy once from config.
         differencing_ = MeasurementBuilderFactory::create(
             differencingModeFor(config_), log_manager_);
+        amb_birth_.configure(config_.covAudit(), "logs");
         log_manager_.getLogger("measurement_model")->info("MeasurementModel initialized with {} signal priority sets, mode={}",
             config_.getSignalPriorities().size(), modeLabel(config_));
     }

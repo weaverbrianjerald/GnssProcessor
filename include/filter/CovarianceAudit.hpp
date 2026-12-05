@@ -16,6 +16,11 @@
  * script then recomputes the update from (P before, H, R) and compares it with P after: agreement means the loss
  * is conditioning, disagreement means a writer does something else.
  *
+ * With the audit on, each ambiguity the measurement model seeds (a new state or a re-seed after a reset) also gets one
+ * line in logs/amb_birth.csv (AmbiguityBirthTrace): the seed as installed, its absolute value and the pivot's seed it
+ * was differenced against, and its prior sigma.  The arc's later values and its rows' innovations are in the closed-loop
+ * satellite trace, so an offline reader can measure the seed's error against the arc's settled value.
+ *
  * Off (the default), nothing is computed or written and the output is byte-identical.  On, the audit reads the
  * covariance and writes only its own files and its run-end line; it never changes the state.
  */
@@ -40,6 +45,11 @@ struct CovStats {
     double max_asym  = 0.0;   ///< Largest |P(i,j) - P(j,i)|.
     double min_eig   = 0.0;   ///< Smallest eigenvalue of the symmetric part (P + P') / 2.
     double max_eig   = 0.0;   ///< Largest eigenvalue of the symmetric part.
+    /// Smallest eigenvalue of the scaled matrix D^-1/2 P D^-1/2 (D = diag(P)) over the states with a positive
+    /// variance; 1 for a diagonal matrix, 0 at the edge of positive semidefiniteness, negative for a matrix that is not a
+    /// covariance.  Free of the units and of the largest entries, so it tells a loss from round-off where the raw
+    /// eigenvalue cannot.
+    double min_eig_scaled = 1.0;
 };
 
 /**
@@ -57,7 +67,8 @@ struct UpdateStats {
 /**
  * @brief Computes the health figures of a covariance matrix.
  * @param P Square matrix (an empty matrix gives n = 0 and zeros).
- * @return The figures; eigenvalues from a self-adjoint solver on (P + P') / 2.
+ * @return The figures; eigenvalues from a self-adjoint solver on (P + P') / 2, the scaled one on the states with a
+ *         positive variance.
  */
 CovStats covStats(const Eigen::MatrixXd& P);
 
@@ -69,6 +80,51 @@ CovStats covStats(const Eigen::MatrixXd& P);
  * @return The figures; S is formed here as H P_before H' + R.
  */
 UpdateStats updateStats(const Eigen::MatrixXd& P_before, const Eigen::MatrixXd& H, const Eigen::MatrixXd& R);
+
+/**
+ * @brief A trace file name unique within the process: @p stem.csv for the first caller, then @p stem_2.csv, ...
+ *
+ * Two filters of one process (a network run with a built-in user, two consumers) each get their own file instead of
+ * truncating each other's.
+ * @param log_dir Folder of the file.
+ * @param stem    File name without the extension.
+ * @return The full path.
+ */
+std::string uniqueTracePath(const std::string& log_dir, const std::string& stem);
+
+/**
+ * @class AmbiguityBirthTrace
+ * @brief One line per ambiguity seed (new state or re-seed after a reset), written with processing.cov_audit on.
+ */
+class AmbiguityBirthTrace {
+public:
+    /**
+     * @brief Arms the trace.
+     * @param enable  processing.cov_audit; false leaves record() a no-op.
+     * @param log_dir Folder of amb_birth.csv.
+     */
+    void configure(bool enable, const std::string& log_dir);
+
+    /// @brief True when the trace writes.
+    bool armed() const { return enable_; }
+
+    /**
+     * @brief Records one seed.
+     * @param tow_s         GPS seconds of week of the epoch.
+     * @param key           Ambiguity state key.
+     * @param kind          "new" (state added) or "reseed" (a reset state seeded again).
+     * @param seed_m        Value installed (single difference under BSSD), metres.
+     * @param abs_seed_m    The arc's own seed before differencing, metres.
+     * @param pivot_seed_m  The pivot's seed it was differenced against (NaN when not differenced; 0 for the pivot).
+     * @param prior_sigma_m Square root of the state's variance at installation, metres.
+     */
+    void record(double tow_s, const std::string& key, const char* kind, double seed_m, double abs_seed_m,
+                double pivot_seed_m, double prior_sigma_m);
+
+private:
+    bool          enable_ = false;
+    std::ofstream file_;
+};
 
 /**
  * @class CovarianceAudit
@@ -118,8 +174,9 @@ public:
                      const std::vector<std::string>& labels);
 
     /**
-     * @brief The run-end line: steps checked, the first step and epoch with a non-positive variance and with a
-     *        negative eigenvalue (with the smallest eigenvalue seen), matrices dumped.
+     * @brief The run-end line: steps checked, the first step and epoch with a non-positive variance, with a
+     *        negative eigenvalue and with a negative scaled eigenvalue (with the smallest of each seen), matrices
+     *        dumped.
      * @return One line; empty when unarmed.
      */
     std::string runEndLine() const;
@@ -149,6 +206,9 @@ private:
     std::uint64_t negeig_steps_ = 0;
     std::string   first_nonpos_;       ///< "writer@epoch" of the first step with a non-positive variance.
     std::string   first_negeig_;       ///< "writer@epoch" of the first step with a negative eigenvalue.
+    std::uint64_t negscaled_steps_ = 0;
+    std::string   first_negscaled_;    ///< "writer@epoch" of the first step with a negative scaled eigenvalue.
+    double        min_scaled_seen_ = 1.0;
     double        min_eig_seen_ = 0.0;
     bool          any_seen_     = false;
 };
