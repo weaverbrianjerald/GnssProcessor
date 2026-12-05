@@ -229,3 +229,82 @@ inside the window would be a change of the damage gate, and its integers would n
 field claim.
 
 Nothing is built. The reading goes to the author through the managing session.
+
+## 2026-12-05 09:55: the swap, the bed of record, day 318's cause table and two tree-edge-test runs (pre-registered)
+
+The managing session's change of the bed: P15400USA returns to the network (it is outside the hull of the others,
+section 2's table) and one network station becomes the fourth clean user, by a rule declared before the reading.
+
+**The rule.** Among the 46 stations (arm A's 51 less LFLO00USA, LPSB00USA, NWBG00USA, PDTN00USA and CHZZ00USA), a
+candidate leaves and the other 45 are the network. It needs: no named pattern (KFRC00USA and P02300USA carry real
+slips; the datum station MTCL00USA stays), a complete file (2,880 epochs), a GPS L1 plus L2 loss-of-lock flag share at
+or below the bed's median (0.774 %, `flags_316_stations.csv`), and a position inside the hull of the remaining 45
+with at least six of them around it (gps-user's test, `plane_loo.py`: the smallest k of 6 or more nearest remaining
+stations whose convex hull in local east and north holds it). Among those, the largest distance to the nearest
+remaining station, a PolaRx5 on a tie; CHEM00USA if none reaches 60 km.
+
+**The choice: UKIA00USA** (C, `gates/orgn_step1/pick_user.py`, `pick_user_316.csv`, `pick_user_316.txt`). 16
+candidates pass; the first three by nearest distance:
+
+| candidate | receiver | flag share (%) | hull k | nearest | second | third |
+|---|---|---|---|---|---|---|
+| UKIA00USA | SEPT POLARX5 | 0.494 | 6 | SPRA 74.5 | P386 81.2 | ELG2 92.5 |
+| P38600USA | SEPT POLARX5 | 0.681 | 6 | BRNT 62.0 | SPRA 79.6 | UKIA 81.2 |
+| CHEM00USA | SEPT POLARX5 | 0.314 | 6 | LAPN 53.9 | PSPT 77.6 | MDMT 100.8 |
+
+UKIA00USA is inside the hull of its six nearest remaining stations. The stations with a nearest distance at or above
+UKIA00USA's fail a condition: P39200USA and LKVW00USA the flag share, SEAS00USA the flag share and the hull, P02300USA
+its named pattern and the hull, PTSG00USA the hull.
+
+**The bed of record, both days:** 45 network stations (arm A's 51 less CHZZ00USA, LFLO00USA, LPSB00USA, NWBG00USA,
+PDTN00USA and UKIA00USA; P15400USA in). Users: MCSO00USA, TDLS00USA, COND00USA, UKIA00USA (clean, inside), CABL00USA
+(clean, outside: the control), OAKR00USA and P38100USA (HARD). Distances on that set (C, `user_dist.py`,
+`user_dist__rap_orgF_n316_24.csv`; GipsyX positions of day 316, day 318 within 0.1 km):
+
+| user | label | nearest | second | third | mean of three |
+|---|---|---|---|---|---|
+| MCSO00USA | clean | STAY 19.1 | WDBN 22.9 | P375 48.9 | 30.3 |
+| TDLS00USA | clean | PKDL 35.3 | GOBS 35.5 | GRAS 38.0 | 36.3 |
+| COND00USA | clean | GRAS 49.6 | ARLN 52.3 | SPRA 55.8 | 52.5 |
+| UKIA00USA | clean | SPRA 74.5 | P386 81.2 | ELG2 92.5 | 82.7 |
+| CABL00USA | clean, outside | RSBG 107.7 | GTPS 113.0 | PTSG 119.7 | 113.5 |
+| OAKR00USA | HARD | YONC 69.8 | LAPN 76.1 | LCS2 76.7 | 74.2 |
+| P38100USA | HARD | P392 91.7 | LKVW 97.7 | MDMT 122.6 | 104.0 |
+
+**The runs.** `_rap_orgF_n316_24` and `_rap_orgF_n318_24` (`make_arm24.py` from arm A's file of the day with
+`--drop lflo lpsb nwbg pdtn chzz ukia`; keys against it: the station list, the two durations and the product path,
+`arm_orgF_n31{6,8}_24_keydiff.txt`; the two files differ only in the day, the RINEX paths, the positions and the
+product path). Gate priority 05, `--n 1`. Read by `health24.py`, both days in one table.
+
+**Day 318's cause table of the final set** (C, `cause_days.py`, `cause_days.csv`, `cause_days.txt`; RINEX files only,
+users_check's reader; flag-only here is a file test: |d(L1 - L2)| under 0.05 m and |d(L1 - C1)| under 5 m at a
+flagged epoch, no MW). Declared before the reading: a station leaves on both days for a flag-only artifact (Block
+IIIA L1 flag share 90 % or more, or 5 or more flagged epochs an hour of which 90 % or more are flag-only); an L1
+re-initialisation pattern (5 or more flagged an hour, 50 % or more with |d(L1 - C1)| over 10 m) is read and is not a
+cause.
+- No station of the 45 and no user meets the flag-only bar on either day. Nothing leaves; day 316 is not re-run.
+- No station changes between the days (no station's flagged rate on day 318 reaches three times day 316's). Median
+  flagged epochs an hour 2.46 (day 316) and 2.33 (day 318).
+- The L1 re-initialisation pattern on both days: GTPS00USA, HALF00USA, HRPR00USA, LCS200USA, ONAB00USA, PSPT00USA,
+  RSBG00USA, SEAS00USA (network) and OAKR00USA (user), 5.5 to 13.1 an hour, 82 to 93 % with an L1 step. HALF00USA is
+  short on both days (2,647 and 2,489 epochs). The 8 gross line-of-sight marks of `_rap_orgN_n316_24` sit on three of
+  them: LCS200USA 4, PSPT00USA 3, RSBG00USA 1.
+- Five stations flag 38 to 80 epochs an hour, 72 to 83 % flag-only by the file test, the same on both days, below the
+  bar: BURN00USA, P02300USA, P39200USA, P39400USA, REDM00USA. They were in every arm; no mark of `_rap_orgN_n316_24`
+  is theirs.
+
+**Two runs of the tree-edge test on arm A of day 316** (51 stations; card TET's key
+`network.ring_fix.tree_edge_test`, ledger UNVALIDATED, off by default, present in the m1205r10 engine; nothing armed,
+the bed unchanged). `make_tet.py`: `_rap_orgAtf_n316_6` ("flag") and `_rap_orgAtc_n316_6` ("cut"), each arm A's file
+with only that key and the product path changed (`arm_orgAt_keydiff.txt`); one batch, priority 05, same engine as arm
+A. Expected, written before they run:
+- **flag:** `products.txt` and every trace other than `network_events.csv` byte-identical to arm A's; the events file
+  equal to arm A's plus `TREE_EDGE` flag and clear rows; the flagged episodes those of the offline reading (part 2,
+  `tet/flags_orgA.txt`) within one sampled epoch at each edge: LFLO00USA G12 62 to 358 min, LFLO00USA G14 62 to 88,
+  LFLO00USA G06 90 to 298, BASQ00USA G21 226 to 240, ARLN00USA G29 and LFLO00USA G29 300 to 358. A difference in
+  products falsifies "measure only".
+- **cut:** read per cut: the edge, the epoch, the moved satellites and their marks; G12's first hold after the first
+  cut of its edge (part 2's bar: within about an hour) or never; per satellite, held share and marks against arm A
+  (every satellite that loses held share or gains a mark is listed); new flagged episodes after a cut (a new common
+  fraction elsewhere); total marks against arm A's and A2's 29. The cut acting on LFLO00USA's other edges (G14, G06,
+  G29) is expected from the offline flags.
