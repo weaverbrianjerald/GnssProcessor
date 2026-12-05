@@ -9,10 +9,10 @@
 - **dates in the text:** 2026-12-05
 - **knobs / posture:** none changed; no key added; nothing armed; no build. The 24 h network is arm A's file with the station list, the window and the product path changed (section 3).
 - **code:** none. Engine `D:/GnssProcessorSupport/gates/exe/x64-Release/gnss_processor_m1205r10.exe`, sha256[:16] b825ff6b4028621e (as card ORG).
-- **run dirs:** `D:/GnssProcessorSupport/runs_orgn/_rap_orgN_n316_24`; read only: `runs_orgn/_rap_orgA2_n316_6`, `runs_gps/_rap_sfc_n146_6`. Scripts and tables: `D:/GnssProcessorSupport/gates/orgn_step1/` (`make_arm24.py`, `user_dist.py` and this card's readers).
+- **run dirs:** `D:/GnssProcessorSupport/runs_orgn/_rap_orgN_n316_24`, `_rap_orgF_n316_24`, `_rap_orgF_n318_24` (the bed of record), `_rap_orgAtf_n316_6`, `_rap_orgAtc_n316_6` (card TET's flag and cut on arm A); read only: `runs_orgn/_rap_orgA2_n316_6`, `runs_gps/_rap_sfc_n146_6`. Scripts and tables: `D:/GnssProcessorSupport/gates/orgn_step1/` (`make_arm24.py`, `user_dist.py` and this card's readers).
 - **source:** [ORG](ORG_oregon_regional_network_2026-12-05.md) and [ORG part 2](ORG_oregon_regional_network_2026-12-05_part2.md); the managing session's ruling received after card ORG part 2 (A1 to A3 and the cause tables accepted; items 1 to 5: the bed, the users, the 24 h network, the first hold, this card).
 
-**Outcome.** The 24 h network of day 316 on 45 stations is healthy: every epoch emitted, no withhold, every pass held, 98 % held past a satellite's first hour. Marks grow with the day: 9 pivot handovers (75 of 126 marks) and about two marks per returning satellite. A satellite's first hold comes 23 minutes after rise. Its common fraction is then at most 0.12 on 42 of 47 passes, and the integer level is not a free datum: the tree edge consumes it. The wait is the 600 s window, the odds gate and the persistence. No remedy proposed.
+**Outcome.** The bed of record is 45 stations with UKIA00USA as the fourth clean user (hull rule, 74.5 km). Its 24 h networks of days 316 and 318 are healthy: every epoch emitted, no withhold, every pass held, 95 to 99 % held past a satellite's first hour, nine pivot handovers a day (75 of about 127 marks). Day 318's files remove no station. A first hold waits for the 600 s window, then the formal sigma under the odds gate, then 300 s of persistence: 23 to 25 minutes. A common fraction is the model error of the satellite's tree link. Card TET's flag is measure only; its cut follows LFLO00USA from edge to edge and reaches G12 after 230 min.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -308,3 +308,261 @@ A. Expected, written before they run:
   (every satellite that loses held share or gains a mark is listed); new flagged episodes after a cut (a new common
   fraction elsewhere); total marks against arm A's and A2's 29. The cut acting on LFLO00USA's other edges (G14, G06,
   G29) is expected from the offline flags.
+
+## 2026-12-05 09:50: what sets the 23 minutes to a first hold, by pass class (computed and read from the code)
+
+The managing session's question (c): the wait from rise to a satellite's first hold (median 23 min in every block of
+`_rap_orgN_n316_24`) set by the float sigma falling under the gate, by the fraction drifting, or by a rule.
+
+**The gate, in the order the code applies it** (R, `src/core/network/ar/RingFix.cpp`, the decide loop and
+`ringFixWindowOk`): (1) window: 600 s as a chord, 600 s since the link was last a tree edge, since a release and since
+a re-level; (2) fraction: |f_if| at most 0.20; (3) odds: the log-odds of N1 and of the wide lane at least ln 1e6,
+log-odds = (1 - 2 d) / (2 sigma^2), so the sigma the gate asks of a link at its own fraction d is
+sigma_gate = sqrt((1 - 2 d) / (2 ln 1e6)), 0.190 cycle at d = 0 and 0.170 at d = 0.1; (4) persistence: 10 decision
+epochs (300 s). The window is a minimum age as a chord, per link (each station's link of a satellite starts its own).
+
+**Reader** (C, `gates/orgn_step1/firsthold_class.py`; outputs `fhc__rap_orgN_n316_24.txt`, `_passes.csv`,
+`_bins.csv`): the 47 passes rising after the first 10 min and lasting 30 min or more; class by the pass's maximum
+elevation (median over its stations of each station's maximum, `network_slip_raw.csv`): low under 30 degrees, mid 30
+to 60, high over 60; the three passes with a common fraction of 0.2 or more before the first hold (G12, G13, G22;
+section 4 (a)) form their own class. Per pass: t_window, the first epoch a link is past the window; t_gate, the first
+epoch a link past the window passes fraction and odds (refused by persistence, or decided); the first hold. The step
+that sets the wait is "window" when t_gate - t_window is under 1 min, "odds" otherwise. The trace carries sigma_if
+and not the wide-lane sigma: the ionosphere-free half of the odds is recomputed; of all "odds" refusals of the run,
+76.4 % fail the ionosphere-free odds and 23.6 % pass it (so the wide-lane odds refused them).
+
+| class | passes | window open (min) | first gate pass (min) | first hold (min, median) | p90 | persistence (min) | step that sets the wait |
+|---|---|---|---|---|---|---|---|
+| high (> 60 deg) | 19 | 10.0 | 17.5 | 22.5 | 25.4 | 5.0 | odds 19 |
+| mid (30 to 60) | 15 | 10.0 | 18.0 | 23.5 | 25.6 | 5.0 | odds 14, window 1 |
+| low (< 30) | 10 | 10.0 | 20.5 | 25.5 | 36.9 | 5.0 | odds 10 |
+| common fraction >= 0.2 | 3 | 10.0 | 24.0 | 32.0 | 46.8 | 12.0 | odds 3 |
+
+Per class, the not-held links before the pass's first hold, by 2.5 min after rise: medians of sigma_if and of the gate
+sigma at each link's own fraction, the share passing the ionosphere-free odds, and the refusal shares (window,
+fraction, odds, persistence; the rest decided).
+
+**high (> 60 deg)**
+
+| min after rise | links | sigma_if | sigma gate | IF odds pass % | window % | fraction % | odds % | persist % |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 368 | 0.363 | 0.148 | 0.0 | 100.0 | 0.0 | 0.0 | 0.0 |
+| 2.5 | 1033 | 0.271 | 0.157 | 0.0 | 100.0 | 0.0 | 0.0 | 0.0 |
+| 5 | 1843 | 0.242 | 0.164 | 0.0 | 100.0 | 0.0 | 0.0 | 0.0 |
+| 7.5 | 2758 | 0.228 | 0.168 | 0.2 | 100.0 | 0.0 | 0.0 | 0.0 |
+| 10 | 3460 | 0.215 | 0.170 | 1.6 | 89.9 | 1.8 | 8.4 | 0.0 |
+| 12.5 | 3847 | 0.203 | 0.170 | 4.2 | 75.4 | 4.3 | 20.3 | 0.0 |
+| 15 | 4092 | 0.192 | 0.172 | 12.6 | 57.3 | 6.4 | 35.8 | 0.5 |
+| 17.5 | 4121 | 0.182 | 0.173 | 29.1 | 35.2 | 9.6 | 49.2 | 6.0 |
+| 20 | 3654 | 0.173 | 0.173 | 43.9 | 20.0 | 13.8 | 48.9 | 17.1 |
+| 22.5 | 1004 | 0.164 | 0.167 | 49.3 | 13.3 | 31.1 | 38.0 | 16.7 |
+| 25 | 440 | 0.156 | 0.134 | 27.7 | 3.4 | 56.1 | 38.9 | 1.6 |
+| 27.5 | 440 | 0.142 | 0.155 | 51.1 | 1.8 | 44.1 | 48.2 | 5.9 |
+| 30 | 308 | 0.132 | 0.138 | 45.8 | 1.6 | 51.9 | 39.6 | 6.5 |
+
+**mid (30 to 60)**
+
+| min after rise | links | sigma_if | sigma gate | IF odds pass % | window % | fraction % | odds % | persist % |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 162 | 2.163 | 0.166 | 0.0 | 100.0 | 0.0 | 0.0 | 0.0 |
+| 2.5 | 584 | 0.327 | 0.165 | 0.5 | 100.0 | 0.0 | 0.0 | 0.0 |
+| 5 | 1136 | 0.267 | 0.169 | 0.4 | 100.0 | 0.0 | 0.0 | 0.0 |
+| 7.5 | 1775 | 0.244 | 0.172 | 0.4 | 100.0 | 0.0 | 0.0 | 0.0 |
+| 10 | 2331 | 0.228 | 0.172 | 0.5 | 93.1 | 1.5 | 5.2 | 0.2 |
+| 12.5 | 2737 | 0.214 | 0.172 | 1.5 | 79.1 | 4.3 | 16.4 | 0.1 |
+| 15 | 2938 | 0.202 | 0.174 | 5.6 | 62.4 | 4.6 | 32.9 | 0.2 |
+| 17.5 | 3005 | 0.191 | 0.175 | 16.0 | 42.1 | 5.1 | 49.2 | 3.7 |
+| 20 | 2931 | 0.182 | 0.176 | 34.8 | 24.1 | 5.4 | 55.1 | 15.3 |
+| 22.5 | 1554 | 0.174 | 0.176 | 53.3 | 12.9 | 6.3 | 53.9 | 26.2 |
+| 25 | 301 | 0.170 | 0.170 | 46.8 | 4.3 | 15.9 | 48.5 | 30.6 |
+
+**low (< 30)**
+
+| min after rise | links | sigma_if | sigma gate | IF odds pass % | window % | fraction % | odds % | persist % |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 111 | 2.220 | 0.159 | 0.0 | 100.0 | 0.0 | 0.0 | 0.0 |
+| 2.5 | 337 | 0.373 | 0.166 | 0.0 | 100.0 | 0.0 | 0.0 | 0.0 |
+| 5 | 569 | 0.278 | 0.172 | 0.0 | 100.0 | 0.0 | 0.0 | 0.0 |
+| 7.5 | 770 | 0.243 | 0.175 | 0.0 | 100.0 | 0.0 | 0.0 | 0.0 |
+| 10 | 973 | 0.223 | 0.173 | 3.5 | 89.1 | 0.6 | 10.3 | 0.0 |
+| 12.5 | 1223 | 0.214 | 0.174 | 8.0 | 74.0 | 2.6 | 23.4 | 0.0 |
+| 15 | 1399 | 0.205 | 0.175 | 9.6 | 61.5 | 4.3 | 34.0 | 0.1 |
+| 17.5 | 1541 | 0.199 | 0.175 | 15.2 | 52.0 | 5.5 | 38.9 | 3.6 |
+| 20 | 1701 | 0.194 | 0.175 | 21.5 | 44.6 | 6.3 | 41.1 | 7.7 |
+| 22.5 | 1090 | 0.193 | 0.174 | 13.8 | 39.3 | 10.8 | 43.7 | 6.1 |
+| 25 | 683 | 0.191 | 0.172 | 10.0 | 34.7 | 16.8 | 43.3 | 4.8 |
+| 27.5 | 588 | 0.186 | 0.174 | 18.7 | 31.1 | 19.2 | 37.2 | 12.2 |
+| 30 | 317 | 0.181 | 0.164 | 20.8 | 20.8 | 30.0 | 42.0 | 6.9 |
+
+**common fraction >= 0.2**
+
+| min after rise | links | sigma_if | sigma gate | IF odds pass % | window % | fraction % | odds % | persist % |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 49 | 0.428 | 0.134 | 0.0 | 100.0 | 0.0 | 0.0 | 0.0 |
+| 2.5 | 160 | 0.302 | 0.129 | 0.0 | 100.0 | 0.0 | 0.0 | 0.0 |
+| 5 | 269 | 0.285 | 0.134 | 0.0 | 100.0 | 0.0 | 0.0 | 0.0 |
+| 7.5 | 387 | 0.295 | 0.138 | 0.0 | 100.0 | 0.0 | 0.0 | 0.0 |
+| 10 | 468 | 0.330 | 0.127 | 0.0 | 93.8 | 3.8 | 2.4 | 0.0 |
+| 12.5 | 546 | 0.237 | 0.112 | 0.2 | 81.7 | 13.7 | 4.6 | 0.0 |
+| 15 | 628 | 0.225 | 0.117 | 0.5 | 68.0 | 26.9 | 5.1 | 0.0 |
+| 17.5 | 643 | 0.207 | 0.118 | 2.8 | 45.7 | 45.7 | 8.1 | 0.5 |
+| 20 | 651 | 0.196 | 0.115 | 3.1 | 33.5 | 59.1 | 6.1 | 1.2 |
+| 22.5 | 655 | 0.186 | 0.120 | 2.0 | 19.2 | 69.5 | 10.8 | 0.5 |
+| 25 | 654 | 0.170 | 0.119 | 2.9 | 8.9 | 80.0 | 9.8 | 1.4 |
+| 27.5 | 569 | 0.151 | 0.116 | 3.2 | 7.0 | 85.6 | 5.3 | 1.9 |
+| 30 | 393 | 0.129 | 0.111 | 3.1 | 7.6 | 89.1 | 2.0 | 1.0 |
+
+
+**Reading.**
+- The wait is the rule plus the formal sigma, not the fraction. The window opens at 10.0 min on every pass (the
+  minimum age as a chord). The first link past the window to pass the odds comes 7.5 to 10.5 min later by class: the
+  formal sigma_if of the best links reaches the gate's sigma then (at 20 min the class medians are 0.173 against 0.173,
+  high; 0.182 against 0.176, mid; 0.194 against 0.175, low). The odds sets the wait on 46 of 47 passes, the window on
+  one. Persistence adds 5.0 min. 10 + 7.5 to 10.5 + 5 = 22.5 to 25.5 min, the observed medians.
+- The fraction does not drift on the clean classes: the median |f| of the not-held links stays 0.07 to 0.12 cycle
+  from 7.5 to 22.5 min, and fraction refusals stay at 14 % or less through 20 min in every clean class (high: 31 % at
+  22.5 min, when the links still waiting are the harder ones). On the common-fraction class the fraction is the refusal from 17.5 min (46 to 98 %), and the
+  first hold waits for a link whose own fraction comes under 0.20 (median 32 min, persistence 12 min: the streak
+  breaks).
+- The elevation enters through sigma: low passes reach the gate later (first gate pass 20.5 min against 17.5 high)
+  and their p90 is 36.9 min. No elevation rule exists in the gate.
+
+**(b) answered precisely: what ties a not-yet-held satellite's frame.** With free satellite and receiver phase
+biases, an undifferenced ambiguity has no integer meaning; the chain gives it one by an S-basis (R, card ORG part 2
+section on the root reading; `ChainDatum.cpp`): per band, a spanning tree whose edges are pinned at integer targets
+(lambda times round(carry / lambda); a cold host at 0). A new satellite enters through one tree edge to one station.
+- The pinned integer is a datum choice: any integer on that edge moves the satellite's phase bias by an integer and
+  every chord of the satellite by the same integer. No fraction comes from it.
+- The satellite's phase bias is then estimated from the phase of the pinned link alone (and of held chords, none
+  before the first hold): a float chord adds a free ambiguity and carries no information on the bias. So the
+  fraction common to the satellite's chords is the time-averaged model error of the tree link (in narrow-lane
+  cycles, 10.7 cm), seen with opposite sign through every chord. It is information about the tree link, not a free
+  datum: no integer pin removes it, and a different host would give a different common fraction.
+- A wrong wide-lane integer on the tree link would move the narrow-lane value by f2 / (f1 - f2) = 3.53 cycles, a
+  common fraction of 0.47 wrapped, not 0.3. The signed wide-lane fraction common to the chords (C, `fhc_wl_common.csv`,
+  10 min before the first hold) is 0.152, 0.038 and -0.011 for G12, G13 and G22 against 0.334, 0.287 and -0.308 in
+  the narrow lane: the wide lane agrees and the offset is ionosphere-free, about 3.2 cm on the tree link.
+- The tree link's station (C, `network_chain_edges.csv`, band L1C, from rise to the first hold; `fhc_root_station.csv`):
+  G12 at ONAB00USA, G13 at SEAS00USA, G22 at P78400USA. ONAB00USA and SEAS00USA are two of the eight network
+  stations with the L1 re-initialisation signature of day 316 and 318's cause table (P78400USA flags 10.4 times an
+  hour, 5.6 % with an L1 step). Over the 46 passes with a root station, the 12 rooted on those eight stations have a
+  median |m| of 0.080 against 0.038 on the other 34. A reading, not a test: three passes, no truth on field data.
+- So "the fraction drifting (the datum question)" does not apply: the level before the first hold is fixed by the
+  tree link's data. What the first hold does is replace a one-link tie by a held chord whose integer the gate
+  accepted at its own fraction; the other chords then stand at |f| median 0.080, 59 % under 0.1 (`firsthold.txt`).
+
+Nothing is built. A rule that shortens the wait acts on the window or on the formal sigma (oracle A of section 4 (d):
+3.5 min); a remedy for the common-fraction class acts on the choice of tree host.
+
+## 2026-12-05 09:52: the bed of record, 24 h health of days 316 and 318 (computed)
+
+Runs `_rap_orgF_n316_24` and `_rap_orgF_n318_24` (45 stations, pre-registered above; exit 0, 412 s and 465 s), with
+`_rap_orgN_n316_24` (the 45 stations with P15400USA out and UKIA00USA in) for reference. Readers: `health24.py`
+(`health24_<run>.txt`, `_passes.csv`, `_pivot.csv`) and the managing session's `manager_tools/product_marks.py`
+(`--tow0` 345600 and 518400). Blocks of 6 h; values block 1 to 4.
+
+| item | orgN, day 316 | orgF, day 316 | orgF, day 318 |
+|---|---|---|---|
+| emitted / skipped / withheld / runaway | 2880 / 0 / 0 / 0 | 2880 / 0 / 0 / 0 | 2880 / 0 / 0 / 0 |
+| held share (%) | 74.8 88.7 88.6 85.1 | 75.2 89.1 88.5 85.8 | 72.7 85.8 87.6 86.5 |
+| held, satellites past 60 min of their pass (%) | 98.3 98.4 98.3 97.4 | 98.3 98.6 98.2 97.4 | 95.1 97.2 98.5 98.7 |
+| RAIM rows (refloats) | 0 0 0 2 (0) | 0 0 0 2 (0) | 0 1 3 0 (0) |
+| post-fit code, median over stations (m) | 0.286 0.296 0.283 0.328 | 0.289 0.293 0.286 0.320 | 0.278 0.300 0.285 0.301 |
+| post-fit phase (m) | 0.0008 to 0.0009 | 0.0009 | 0.0009 |
+| pivot handovers | 9 (2 1 2 4) | 9 (2 1 2 4) | 9 (2 1 2 4) |
+| rise to first hold, median (p90), min | 23 to 24 (24 to 41) | 23.0 23.5 23.2 23.8 (40.2 26.8 25.1 30.0) | 25.0 24.2 25.8 24.0 (34.4 35.8 32.7 28.9) |
+| passes never held | 0 | 0 | 0 |
+| marks, all | 126 (21 17 26 62) | 125 (21 17 25 62) | 129 (23 20 25 61) |
+| in the nine handover lines (stretch age median, epochs) | 75 (217) | 75 (217) | 75 (218) |
+| single, young (stretch of 10 epochs or less) | 43 (1 6 10 26) | 43 (1 6 10 26) | 43 (1 9 7 26) |
+| single, old stretch | 8 | 7 | 11 |
+| gross line-of-sight marks by station | LCS200USA 4, PSPT00USA 3, RSBG00USA 1 | LCS200USA 4, PSPT00USA 2, RSBG00USA 1 | P02300USA 5, LCS200USA 2, PSPT00USA 2, PKDL00USA 1 |
+
+Handover epochs (clock_only, second of week): day 316 orgF 348960 (00:56), 364380 (05:13), 377250 (08:47), 397650
+(14:27), 405810 (16:43; orgN 405780), 413400 (18:50), 420120 (20:42), 424560 (21:56), 430590 (23:36); day 318 521280
+(00:48), 536700 (05:05), 549540 (08:39), 569970 (14:19), 578130 (16:35), 585720 (18:42), 592440 (20:34), 596880
+(21:48), 602910 (23:28): the same pivot sequence (G01, G06, G05, G10, G01, G03, G04, G05, G07, G01) 8 minutes earlier
+on day 318, the sidereal shift of two days.
+
+Single marks on an old stretch: day 316 orgF 04:04 G28 (20 epochs), 05:30 G18 (45), 09:23 G20 (338), 10:05 G16 (330),
+21:35 G21 (363), 21:35 G17 (13), 23:07 G02 (141); orgN's 15:55 G02 (584) is absent from orgF. Day 318: 00:35 and 00:36
+G15 (72, 73), 00:53 twice G15 (107, 108), 07:22 G16 (21), 09:18 G20 (344), 14:25 G04 (23), 15:46 G02 (582), 16:01 G16
+(27), 21:12 G05 (181), 21:27 G17 (12).
+
+Reading: the swap leaves the 316 network as it was (every count within one of orgN). Day 318 is as healthy: every epoch
+emitted, no withhold or runaway, every pass held, the same nine handovers, 43 young marks and 75 handover marks, and
+gross line-of-sight marks on P02300USA (5) besides the stations of day 316. Its first hold comes 0.2
+to 2.6 minutes later by block and its block-1 held share past 60 min is 95.1 % against 98.3 %.
+
+Open observation, no work: the managing session's returning-pass form, two marks of one satellite one epoch apart at
+a pass start, by design or a late drop of a stale value. Pairs of that shape in these products: G15 at 00:35:30 and
+00:36:00 and at 00:53:00 and 00:53:30 on day 318, G30 at 00:44:00 and 00:44:30 in arm A. Neither the pass start nor
+the cause is read.
+
+## 2026-12-05 09:52: the two tree-edge-test runs on arm A of day 316, read against the pre-registration (computed)
+
+Timing note: the pre-registration above carries the heading 09:55; it was committed at 09:45:12 (71d2cf9) and the
+batch started at 09:45:17 (`cmds_orgAt_PREPARED.txt.done.jsonl`). Both runs exit 0 (138 s and 140 s), engine m1205r10
+as arm A.
+
+**"flag" (`_rap_orgAtf_n316_6`): measure only, confirmed.** `products.txt` is byte-identical to arm A's. Of the 64
+files in `logs/` (38 traces, 26 spdlog files), 57 are byte-identical; the other seven differ only in wall-clock fields (`network_datum_graph.csv` its
+last column ms, `network_service_health.csv` ms_per_epoch_window, `network_run_summary.csv` loop_ms and ms_per_epoch,
+`network_run_manifest.json` the start time, config path and hash and loop_ms), in `main_log.log` by paths, timings, the order of lines written by parallel stations and the
+tree-edge banner, in `network_live.jsonl` by the TREE_EDGE entries only, and in `network_events.csv` by 9 TREE_EDGE rows
+(every other row identical). The episodes are the
+offline reading's, each flag rising 8 min after the offline episode's first sample (the standing count: 5 sampled
+epochs, every fourth epoch) and each clearing 2 min after its last sample (the first failing sample):
+
+| edge | flag | clear | offline episode | m at the flag |
+|---|---|---|---|---|
+| LFLO00USA G14 | 70 min | 90 (gone) | 62 to 88 | -0.387 |
+| LFLO00USA G12 | 70 | none (run end) | 62 to 358 | -0.391 |
+| LFLO00USA G06 | 98 | 300 (gone) | 90 to 298 | -0.305 |
+| BASQ00USA G21 | 234 | 242 (score) | 226 to 240 | -0.316 |
+| ARLN00USA G29, LFLO00USA G29 | 308 | none (run end) | 300 to 358 | -0.367, -0.374 |
+
+The pre-registration's "within one sampled epoch at each edge" holds for the clearings; the rises sit 4 sampled epochs
+after the offline starts by the standing rule, which the pre-registration did not state.
+
+**"cut" (`_rap_orgAtc_n316_6`).** 17 cuts, one every 600 s from 349830 to 359430 (the family's standing count restarts
+at every cut, so a cut needs a flag standing 5 sampled epochs again). Each cut takes the flagged edge with the largest
+n x s; G12's edge (n 50) loses that comparison to an edge with more chords until the 17th cut:
+
+| cut (tow) | edge | | cut (tow) | edge |
+|---|---|---|---|---|
+| 349830 | LFLO00USA G14 | | 355230 | ARLN00USA G17 |
+| 350430 | ARLN00USA G17 | | 355830 | ARLN00USA G19 |
+| 351030 | LFLO00USA G19 | | 356430 | BASQ00USA G19 |
+| 351630 | ARLN00USA G22 | | 357030 | LFLO00USA G06 |
+| 352230 | LFLO00USA G06 | | 357630 | LFLO00USA G11 |
+| 352830 | LFLO00USA G11 | | 358230 | LFLO00USA G13 |
+| 353430 | LFLO00USA G13 | | 358830 | ARLN00USA G24 |
+| 354030 | ARLN00USA G24 | | 359430 | LFLO00USA G12 |
+| 354630 | BASQ00USA G17 | | | |
+
+- **G12:** cut at 359430 (230.5 min into the run); first hold at 360330, 15 min after its cut, on 50 stations; G12's
+  held share 0 % in arm A, 35.1 % here. Part 2's bar (held within about an hour of the cut) is met for G12's own cut;
+  the first 16 cuts acted elsewhere.
+- **The flags move with LFLO00USA.** Every flagged edge of this run but one is LFLO00USA's own edge or an edge above
+  it on the tree path with 1 to 3 stations behind (ARLN00USA and BASQ00USA edges flagged at the same sampled epoch as
+  LFLO00USA's edge to the same satellite; BASQ00USA G06 with 2 behind), with m between -0.28 and -0.39; the one other
+  is ARLN00USA G06 with 46 behind and m +0.28 to +0.35, the complement. After each cut the walk re-hosts LFLO00USA on another satellite and the
+  next flag stands on that edge 10 min later. New flagged edges appear on G11, G13, G17, G19, G22 and G24, none in arm
+  A's list: the same common fraction on a new edge, not a new one elsewhere.
+- **The cut links re-decide the integers they had.** 13 TREE_EDGE decide rows (3870 s after a cut, past the window
+  and the persistence), every one refused as `barred_integers` with n1/n2 equal to the bar (for example LFLO00USA G19
+  -1109/-891, G13 1140/890; the ARLN00USA links 0/0, their cold pin). The floats of the cut links return to the same
+  integer pair: the tree edges' integers were not wrong. The offset is a fraction at LFLO00USA's side, not an integer
+  error on an edge (the reading of section (b) of 09:50: a common fraction is the model error of a tie, and no integer
+  move removes it).
+- **Held share per satellite against arm A** (C, L1C/L2W rows): overall 61.91 % to 65.52 % (the gain is G12's). Losses:
+  G29 -4.6, G18 -3.0, G06 -1.7, G17 -1.4, G19 -1.2, G05 and G22 -0.8, G24 -0.7, G11 -0.5, G13 and G14 -0.2 points;
+  gains G28 +2.2, G21 and G25 +0.5, G31 +0.3.
+- **Marks:** 47 against arm A's 46 (`product_marks.py`). Arm A's single mark of G24 at 359010 is replaced by marks of
+  G29 at 358530 and of G24 at 359550; every other mark line is identical. The 17 cuts add one mark in all.
+
+**Reading.** The online flag is the offline flag and measure only. The cut does not reach G12 for 230 minutes, because
+the score ranks edges by n x s and the common fraction belongs to LFLO00USA's receiver side, so it follows LFLO00USA
+from edge to edge; G12 is held 15 min after its own edge is cut. With LFLO00USA left out (A1 to A3) G12's first hold came
+at 37 to 81 min (part 2) without any cut. Nothing armed; the bed stays as is.
