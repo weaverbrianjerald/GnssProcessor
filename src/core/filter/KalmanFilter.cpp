@@ -21,6 +21,7 @@
 #include "common/GnssIdentity.hpp"        // obsTypeOf, isIonoFreePairLabel
 #include "logging/GatedSink.hpp"
 #include "logging/KalmanFilterLogger.hpp"
+#include "math/Symmetrize.hpp"
 #include "math/TimeUtils.hpp"
 #include <spdlog/spdlog.h>
 #include <Eigen/Dense>
@@ -621,7 +622,7 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         I_minus_KH.diagonal().array() += 1.0;
         Eigen::MatrixXd P_new = I_minus_KH * P * I_minus_KH.transpose()
                               + K * R_ * K.transpose();
-        P_new = 0.5 * (P_new + P_new.transpose());
+        math::symmetrize(P_new);
         const auto t_after_P = clk::now();
 
         // --- Post-fit residuals ---
@@ -653,7 +654,7 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         Eigen::MatrixXd Sr_full;   // empty unless the off-diagonal kernel is active
         if (config_.enableFullRKernel() && dense_r_supplied) {
             Sr_full = R_ - sparseHPHt(HP_new, Hs);          // m×m
-            Sr_full = 0.5 * (Sr_full + Sr_full.transpose());
+            math::symmetrize(Sr_full);
             measurement.residuals_covariance = Sr_full;
         } else {
             measurement.residuals_covariance = sr_diag.asDiagonal();
@@ -917,7 +918,7 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         Eigen::MatrixXd Sr_full;
         if (config_.enableFullRKernel() && dense_r_supplied) {
             Sr_full = R - HP_new * measurement.H.transpose();   // m×m
-            Sr_full = 0.5 * (Sr_full + Sr_full.transpose());
+            math::symmetrize(Sr_full);
             measurement.residuals_covariance = Sr_full;
         } else {
             measurement.residuals_covariance = sr_diag.asDiagonal();

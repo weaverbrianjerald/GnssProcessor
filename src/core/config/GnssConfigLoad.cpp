@@ -27,6 +27,7 @@
 #include "config/BaselineFixtures.hpp"
 #include "common/GnssIdentity.hpp"                // systemFromName (the receiver-satellite code-bias systems)
 #include "common/Constants.hpp"                   // GPS_Lx_WAVELENGTH (H3); unused in this file
+#include "math/Symmetrize.hpp"                 // math::setExactSymmetrize (processing.enable_exact_symmetrize)
 #include "math/TimeUtils.hpp"
 #include "products/NetworkProductEmitter.hpp"   // kDefaultDiscThresholdM (R9); unused in this file
 #include "products/PathResolver.hpp"            // PathResolver::isBiasFile (files.use_bias_file check)
@@ -803,6 +804,16 @@ namespace GnssProcessor {
                           ? fmt::format(", matrices dumped for epochs {:.1f} to {:.1f} s of week",
                                         cov_audit_dump_from_s_, cov_audit_dump_to_s_)
                           : std::string());
+        // Exact symmetrization of covariance matrices (math/Symmetrize.hpp): every site that averages a matrix
+        // with its transpose evaluates the average into a temporary, so the result is exactly symmetric.  Default
+        // false keeps the earlier in-place average (aliased: one quarter of the asymmetry stays), byte-identical.
+        // The switch is process-wide because the sites include kernels and value types that hold no configuration.
+        enable_exact_symmetrize_ = jval<bool>(json,
+            "processing.enable_exact_symmetrize", "enable_exact_symmetrize", false);
+        math::setExactSymmetrize(enable_exact_symmetrize_);
+        if (enable_exact_symmetrize_)
+            log->info("Exact symmetrization ON (processing.enable_exact_symmetrize): covariance averages with their "
+                      "transpose are evaluated into a temporary (exactly symmetric)");
         // Consumer ambiguity level re-validation: the re-coupling edge (invariant #7)
         // of the declared-step carry and the step translation.  Default
         // false measures and writes nothing (byte-identical).  The closed-loop

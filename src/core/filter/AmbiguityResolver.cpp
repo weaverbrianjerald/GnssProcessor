@@ -14,6 +14,7 @@
 #include "filter/KalmanFilter.hpp"
 #include "common/Constants.hpp"
 #include "common/GnssIdentity.hpp"
+#include "math/Symmetrize.hpp"
 #include "realtime/ThirdSignal.hpp"
 #include <cmath>
 #include <algorithm>
@@ -914,7 +915,7 @@ AmbiguityResolution AmbiguityResolver::resolveCore_(
     }
 
     // Ensure Qb is symmetric positive definite
-    Qb = 0.5 * (Qb + Qb.transpose());
+    math::symmetrize(Qb);
 
     // Cross-covariance between non-ambiguity states and DD ambiguities
     // Qab(k, dd) = P(k, i) - P(k, ref)  for k in [0, na)
@@ -1320,7 +1321,7 @@ AmbiguityResolution AmbiguityResolver::resolveDd(
             Qb_meters(i, j) = P_full(entries[i].state_idx, entries[j].state_idx);
         }
     }
-    Qb_meters = 0.5 * (Qb_meters + Qb_meters.transpose());
+    math::symmetrize(Qb_meters);
 
     // Convert to cycles for MLAMBDA.  diag(D) = 1/lambda is the
     // meters→cycles transform, applied symmetrically to the covariance.
@@ -2150,7 +2151,7 @@ AmbiguityResolver::UnheldSearch AmbiguityResolver::searchUnheld_(
         const Eigen::LDLT<Eigen::MatrixXd> ldlt(Q_hh);
         y_f  -= Q_fh * ldlt.solve(r_h);
         Q_ff -= Q_fh * ldlt.solve(Eigen::MatrixXd(Q_fh.transpose()));
-        Q_ff  = 0.5 * (Q_ff + Q_ff.transpose());
+        math::symmetrize(Q_ff);
     }
     us.y_cond = y_f;
 
@@ -2966,7 +2967,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     // Transform to reduced NL space (cycles)
     Eigen::VectorXd y_reduced = T * y_dd;           // [n_NL cycles]
     Eigen::MatrixXd Q_reduced = T * Qdd * T.transpose();
-    Q_reduced = 0.5 * (Q_reduced + Q_reduced.transpose());
+    math::symmetrize(Q_reduced);
 
     // The pair test in the fraction's own scale (nl_pair_sigma_test) reads the formal
     // sigma before the floor: its receiver-class scale is measured against that sigma.

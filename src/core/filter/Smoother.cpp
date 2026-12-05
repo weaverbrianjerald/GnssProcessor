@@ -14,6 +14,7 @@
 #include "filter/Smoother.hpp"
 #include "logging/LogManager.hpp"
 #include "common/GnssIdentity.hpp"
+#include "math/Symmetrize.hpp"
 #include <Eigen/Dense>
 #include <algorithm>
 #include <limits>
@@ -396,7 +397,7 @@ namespace GnssProcessor {
             }
 
             // Symmetrise P_pred_{k+1} before inversion (numerical hygiene).
-            P_pred_k1_CC = 0.5 * (P_pred_k1_CC + P_pred_k1_CC.transpose());
+            math::symmetrize(P_pred_k1_CC);
 
             Eigen::LDLT<Eigen::MatrixXd> ldlt(P_pred_k1_CC);
             if (ldlt.info() != Eigen::Success) {
@@ -415,7 +416,7 @@ namespace GnssProcessor {
             Eigen::MatrixXd P_s_k_CC = P_post_k_CC
                                      + G_C * (P_s_k1_CC - P_pred_k1_CC) * G_C.transpose();
             // Symmetrise the smoothed block.
-            P_s_k_CC = 0.5 * (P_s_k_CC + P_s_k_CC.transpose());
+            math::symmetrize(P_s_k_CC);
 
             // Write the common-subspace smoothed block back into the full
             // smoothed state/cov at epoch k.  Non-common rows and columns

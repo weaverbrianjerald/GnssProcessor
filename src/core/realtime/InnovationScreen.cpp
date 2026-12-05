@@ -5,6 +5,7 @@
  */
 
 #include "realtime/InnovationScreen.hpp"
+#include "math/Symmetrize.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -58,7 +59,7 @@ InnovationScreen::Statistics InnovationScreen::leaveOneOut(const Eigen::MatrixXd
     if (ldlt.info() != Eigen::Success || !ldlt.isPositive()) return st;
 
     st.T = ldlt.solve(Eigen::MatrixXd::Identity(m, m));
-    st.T = 0.5 * (st.T + st.T.transpose());
+    math::symmetrize(st.T);
     if (!st.T.allFinite()) return st;
     for (Eigen::Index i = 0; i < m; ++i)
         if (!(st.T(i, i) > 0.0)) return st;

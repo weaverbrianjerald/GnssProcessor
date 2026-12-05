@@ -98,6 +98,7 @@
 
 #include <Eigen/Dense>
 
+#include "math/Symmetrize.hpp"
 #include "network/ar/ArcGraph.hpp"   // ArcKey (defined there)
 
 #include <algorithm>
@@ -441,7 +442,7 @@ public:
         // Apply the transform before mutating the graph (the cycles read the old tree).
         z_ = T * z_;
         Pz_ = T * Pz_ * T.transpose();
-        Pz_ = 0.5 * (Pz_ + Pz_.transpose());             // symmetrize against round-off
+        math::symmetrize(Pz_);   // symmetrize against round-off
 
         // Mutate the graph: e leaves the tree and becomes the chord at pf; f enters the tree.
         removeTreeEdgeRaw(dying_tree_edge);
@@ -576,7 +577,7 @@ public:
         z_ += K * (o - H * z_);
         const Eigen::MatrixXd ImKH = Eigen::MatrixXd::Identity(n, n) - K * H;
         Pz_ = ImKH * Pz_ * ImKH.transpose() + K * R * K.transpose();
-        Pz_ = 0.5 * (Pz_ + Pz_.transpose());
+        math::symmetrize(Pz_);
     }
 
     // --- diagnostics / references for the gates -----------------------------
