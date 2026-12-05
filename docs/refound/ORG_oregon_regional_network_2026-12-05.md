@@ -383,3 +383,42 @@ satellite; CHZZ00USA carries 8 of A1's 12 gross line-of-sight marks.
 
 - `Network (RXCB-DATUM): receiver code-bias datum is ARMED but folded ZERO prior row(s) over the run` (R, run-end
   warning): in arm A and in the E26 runs of days 143 and 147 alike, so a property of the lineage, not of Oregon.
+
+## 2026-12-05: arms A2 and A3 on day 316, pre-registered (the managing session's ruling of about 08:58)
+
+Written 2026-12-05 at 08:59 (clock read), before either run.
+
+**The selection rule.** The managing session withdraws the slip-rate bar of the earlier A2 ruling. In its words, the
+"three stations above 10" was its error, read from a summary and not from the station table: seven stations are above
+10 slip events an hour on day 316 and four more lie between 3.3 and 10, so the rate has no natural break. Stations are
+now left out of the test bed only for a NAMED CAUSE in their file, never for a rate. The 48-station arm built for the
+earlier A2 (without LFLO00USA, LPSB00USA, CHZZ00USA) is not run; `_rap_orgA2_n316_6` and `_rap_orgA2_n318_6` are
+rebuilt on the new set.
+
+**Arm A2** (`runs_orgn/_rap_orgA2_n316_6`, 47 stations): arm A without the four stations with a named file defect.
+- LFLO00USA and LPSB00USA: written from an RTCM 3.0 stream by a network caster (header comment). Phase
+  re-initialisations of hundreds of metres; code RMS 3.9 and 4.9 m (health item 7 of arm A).
+- NWBG00USA and PDTN00USA (Trimble Alloy, RINEX 2.11 by teqc): the L1 loss-of-lock flag on every epoch of every GPS
+  Block IIIA satellite while the MW and GF combinations stay continuous: a flag-only artifact (section above).
+
+**Arm A3** (`runs_orgn/_rap_orgA3_n316_6`, 44 stations): arm A without all seven stations above 10 slip events an
+hour (the four, plus CHZZ00USA, KFRC00USA and P02300USA). Its only purpose is the difference to A2: what the three
+stations of unknown cause contribute to the marks, the held share and G12.
+
+Both are a selection of the test bed's stations by their data, declared before the run, and no engine threshold. Key
+lists (computed): `gates/orgn_step1/arm_orgA2_316_keydiff.txt` and `arm_orgA3_316_keydiff.txt`. Against the base,
+both differ from arm A only in `network.stations` and `network.product_output_path`.
+
+**Expected** (from A1, written before the runs):
+- A2: G12 held as in A1, unless its root lands on another defective link. Marks: the 18 handover marks and the gross
+  line-of-sight marks at CHZZ00USA, LPSB00USA and LCS200USA less LPSB's 2. Held share of satellites past their first
+  hour at A1's level or above.
+- A3 against A2: the 8 gross line-of-sight marks of CHZZ00USA absent. Any change in the held share is the three
+  stations' contribution.
+
+**Rule for the three** (from the cause table read alongside, from disk). A station whose events are flag-only joins
+the named-defect list. A station with real, frequent slips stays in the bed unless A3 against A2 shows it harms: the
+network must stand real slips.
+
+**Reads**: as for A1. These are health.py, (a) G12's root and causes, fraction, sigma and held share; (b) marks by
+logged cause; and (c) the held share of satellites past their first hour.
