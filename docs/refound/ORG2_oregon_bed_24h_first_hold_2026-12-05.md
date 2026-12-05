@@ -566,3 +566,54 @@ n x s; G12's edge (n 50) loses that comparison to an edge with more chords until
 the score ranks edges by n x s and the common fraction belongs to LFLO00USA's receiver side, so it follows LFLO00USA
 from edge to edge; G12 is held 15 min after its own edge is cut. With LFLO00USA left out (A1 to A3) G12's first hold came
 at 37 to 81 min (part 2) without any cut. Nothing armed; the bed stays as is.
+
+## 2026-12-05 09:58: the managing session's ruling on the first hold, and the code-bias counters at a handover
+
+**Ruling (the managing session, after 0de59e9).** Section 4 accepted, re-computed by the managing session
+(`manager_tools/ringfix_firsthold.py`: 47 passes, median 23.5 min, 15.0 to 50.5, none never held). No build and no
+proposal to reopen `network.ring_fix.reattach` (parked by the author on 2026-11-17); the recommendation to the author
+is that it stays parked. **The first-hold item is closed for the Oregon step.**
+
+On this bed a satellite's first network hold comes 23.5 min after rise by rule (window 600 s, odds, persistence
+300 s); the user's ionosphere correction asks for six integer sites at 30 degrees or more, which comes later (R,
+gps-user through the managing session: 34 to 48 min after a satellite is first offered), so the network's first hold
+is not the bound today. It becomes the bound if the elevation cut of the correction is ever lowered.
+
+**The code-bias counters at a pivot handover** (the managing session's question from the user side: at 05:13 the
+wire steps 27 code-bias counters and the user returns its receiver-satellite code biases to their prior).
+
+Read from the code (R, `src/core/products/NetworkProductEmitter.cpp`, the code-bias loop): a code counter steps when
+the satellite is forced (`datumForcedBias`: under `network.datum_change_mark_scope` "clock", armed, only a satellite
+the purity check refused; or `satForced` on the code channel), or, with a fresh baseline, when its (constellation,
+signal) satellite set changed since the previous emission (`changed_channels`, the sum-to-zero re-reference trigger),
+when its band set changed, or when |d| exceeds the bar of `network.code_bias_disc_jump_test` (armed; 0.25 of the
+signal's wavelength, 0.048 m on L1, 0.061 m on L2). The phase counters use the same forced test.
+
+Computed (`gates/orgn_step1/cb_handover.py`, `cb_handover__rap_orgF_n316_24.txt`; `cb_setchange.py`):
+- At the nine handovers of `_rap_orgF_n316_24`, 225 (satellite, signal) code records, every one stepped; their values
+  moved at most 0.3 mm (p99 0.2 mm), none over the bar. The phase counters of the same satellites do not step (for
+  example G05 L1C and L2W at 49 before and after 05:13), and every handover satellite is kept clock-only by the purity
+  check (DATUM_SCOPE clock_only, 9 of 9 at 05:13). So neither the forced mask nor the jump test steps them.
+- At 05:13 the code channels lose G06 (the old pivot, setting): G05 G11 G12 G13 G21 G25 G28 G29 G18 G06 at 05:12:30,
+  the same less G06 at 05:13. A handover follows the pivot leaving, so the channel set changes at every handover.
+- Over the whole run: of the 2,220 (satellite, signal) pairs whose channel set changed, 2,220 stepped; of the 71,526
+  whose channel did not change, 142 stepped (70 of them over the bar). Day 318: 2,199 of 2,199 and 154 of 71,553. The
+  set changes on 92 (day 316) and 91 (day 318) of 2,880 epochs: every rise or set of a satellite steps every code
+  counter of the constellation.
+- The values do not move when the set changes: |d| p99 0.42 mm with a set change against 0.48 mm without (day 318:
+  0.39 and 0.47 mm).
+
+Why (R, `include/network/solve/Sbasis.hpp`, `codeS2zTimeLink`): the arms run `network.code_datum_time_linked`
+true. The sum-to-zero row then spans the veterans with the previous epoch's sum as its target, "so membership changes
+do not move the target"; the one path on which the level re-references is a channel with no veteran (a re-seed),
+which the solve already marks (`this_epoch_cb_reseed`, the code and clock channels at the emit site). The emitter's
+set-change trigger was written for the legacy datum, where a rise or set shifts the target by the departed bias over
+m. Under the time-linked datum it declares a re-reference that did not happen, at every rise or set (about 92 epochs
+a day), the nine handovers included.
+
+A default-off change, not built: a loader key (for example `network.code_disc_set_trigger_time_linked`, default
+true = today's rule) that, set false with `network.code_datum_time_linked` on, drops the `changed_channels` term from
+the code-counter rule. The band-set trigger, the forced marks, the re-seed marks and the jump test stay. Same-build
+golden comparison: products differ only in B-record counters; the replay reads the serialized counters
+(`network.serialize_disc_counters`, armed). The consumer's response (its code biases back to the prior at each step)
+then fires only at a re-seed, a forced mark or a jump over the bar.
