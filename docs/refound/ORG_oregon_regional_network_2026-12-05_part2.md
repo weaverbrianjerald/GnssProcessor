@@ -198,3 +198,15 @@ so the run waits for the managing session's word.
 3. 18 of A2's 29 marks are lowest-id pivot handovers (`sticky_pivot` on, `pivot_election` off); the user rows of arm B
    will measure their cost.
 4. The replacement of the held-out user OAKR00USA (P15400USA or CHEM00USA) is with the managing session.
+
+## 2026-12-05 09:35: correction to (a), the fraction's sign
+
+The reader of (a), `root_reading.py`, took `frac_if` from the trace as the signed fraction. The trace's `frac_if` is
+|n_if - n1|, so the medians of (a) are medians of the absolute fraction. Recomputed signed, f = wrap(n_if - n1)
+(`root_reading_signed.py`, outputs `root_reading_signed_frac.csv`, `root_reading_signed.txt`):
+- Hours 2 to 6: null satellites 0 common of 172 satellite-hours (absolute: 1); station-rooted 9 of 202, the same nine
+  with the same values, except day 146's G04, which is +0.382 in hour 2 and -0.277 in hour 3 (absolute: 0.442 and
+  0.281): its fraction changes sign, it is not one offset.
+- Hour 1: 3 of 32 null satellite-hours and 12 of 42 station-rooted ones are common. The sentence "every satellite of
+  every run is common, null satellites included" was an artifact of the absolute value and is withdrawn.
+Items (b) to (d) read no sign and stand; card TET's scorer reads the signed fraction.
