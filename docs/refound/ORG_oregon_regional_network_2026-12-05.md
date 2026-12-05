@@ -9,10 +9,10 @@
 - **dates in the text:** 2026-12-05
 - **knobs / posture:** none changed; no key added; nothing armed. Arm A is the GPS-only reference file `config/golden/golden_field_gps_n146_refound.json` at e7ccb60 with eight keys changed (section 6).
 - **code:** none. Engine `D:/GnssProcessorSupport/gates/exe/x64-Release/gnss_processor_m1205r10.exe`, sha256[:16] b825ff6b4028621e (round 10's engine of record; round 11 changed no source).
-- **run dirs:** `D:/GnssProcessorSupport/runs_orgn/` (`_ppp316_spra`, `_ppp316_p063`, `_rap_orgA_n316_6`, `_rap_orgA1_n316_6`, `_rap_orgA2_n316_6`, `_rap_orgA3_n316_6`; prepared, not run: `_rap_orgA_n318_6`, `_rap_orgA2_n318_6`, `_rap_orgB_n318_6`, `_rap_orgB2_n318_6`; decompressed RINEX copies in `runs_orgn/obs/<day>/`); scripts and tables in `D:/GnssProcessorSupport/gates/orgn_step0/` (step 0) and `D:/GnssProcessorSupport/gates/orgn_step1/` (this card).
+- **run dirs:** `D:/GnssProcessorSupport/runs_orgn/` (`_ppp316_spra`, `_ppp316_p063`, `_rap_orgA_n316_6`, `_rap_orgA1_n316_6`, `_rap_orgA2_n316_6`, `_rap_orgA3_n316_6`; prepared, not run: `_rap_orgN_n316_24`, `_rap_orgA_n318_6`, `_rap_orgA2_n318_6`, `_rap_orgB_n318_6`, `_rap_orgB2_n318_6`; decompressed RINEX copies in `runs_orgn/obs/<day>/`); scripts and tables in `D:/GnssProcessorSupport/gates/orgn_step0/` (step 0) and `D:/GnssProcessorSupport/gates/orgn_step1/` (this card).
 - **source:** the managing session's order of 2026-12-05 08:07 (the author's "I agree with the plan." for the Oregon data: reading and runs on D:, no downloads) and its ruling of 08:18 (step 0 accepted; step 1 with the frame check first, this card, arm A, the health reading, then day 318).
 
-**Outcome.** The frame check passed, so the GipsyX daily solutions serve as priors and as the grade. Arm A on day 316 ran clean but crossed three health bars. Arms A1 to A3 (stations left out by named file cause) hold satellites past their first hour 94 to 99 % (E26 networks 86 to 89 %). G12 starts with a common narrow-lane fraction near 0.3 in every arm and is held once a first link is fixed, except with LFLO00USA in the bed. Of the seven slip-heavy stations only NWBG00USA and PDTN00USA are flag-only; the held-out user OAKR00USA shows the LFLO/LPSB signature. The E26 networks never hand the pivot over in 6 h; Oregon does twice. Day 318 and arm B wait for the managing session.
+**Outcome.** The frame check passed, so the GipsyX daily solutions serve as priors and as the grade. Arm A on day 316 ran clean but crossed three health bars. Arms A1 to A3 (stations left out by named file cause) hold satellites past their first hour 94 to 99 % (E26 networks 86 to 89 %). G12 starts with a common narrow-lane fraction near 0.3 in every arm and is held once a first link is fixed, except with LFLO00USA in the bed. Of the seven slip-heavy stations only NWBG00USA and PDTN00USA are flag-only; the held-out user OAKR00USA shows the LFLO/LPSB signature. The E26 networks never hand the pivot over in 6 h; Oregon does twice. Day 318, arm B and the 24 h network wait for the managing session. The root offset reading, the frame rule and the open list: [part 2](ORG_oregon_regional_network_2026-12-05_part2.md).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -568,3 +568,7 @@ The 48-station day-318 arm and arm B's network side of the earlier section follo
 rebuilt on A2's set (47 stations): `_rap_orgA2_n318_6` (`arm_orgA2_318_keydiff.txt`) and `_rap_orgB2_n318_6`
 (`armB_orgB2_n318_keydiff.txt`; one key, `network.emit_link_iono` true, and the product path). A3's set is not prepared
 for day 318.
+
+## 2026-12-05 09:20: continued in part 2
+
+This file reached the 60 KB bar. Results from here on: [ORG part 2](ORG_oregon_regional_network_2026-12-05_part2.md).
