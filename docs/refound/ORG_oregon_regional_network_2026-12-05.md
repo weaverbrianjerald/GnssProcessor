@@ -572,3 +572,7 @@ for day 318.
 ## 2026-12-05 09:20: continued in part 2
 
 This file reached the 60 KB bar. Results from here on: [ORG part 2](ORG_oregon_regional_network_2026-12-05_part2.md).
+
+## 2026-12-05: closed for new results
+
+The 24 h network and everything after it: card [ORG2](ORG2_oregon_bed_24h_first_hold_2026-12-05.md).
