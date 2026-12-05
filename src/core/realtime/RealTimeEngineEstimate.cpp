@@ -94,10 +94,12 @@ void RealTimeEngine::runMeasurementUpdate(RtEpochContext& ctx) {
     // builds that first pass itself (with the flagged rows held out).  False when the
     // screen is off, so the loop builds the pass as it always did.
     const bool first_pass_built = screenInnovations_(ctx, carry_excluded);
+    if (first_pass_built) auditCovariance_("screen_first_pass_build");
     for (int pass = 0; pass < max_passes; ++pass) {
         if (!(pass == 0 && first_pass_built))
             meas_update = meas_model_->computeMeasurementUpdate(
                 modeled_obs, state_manager_->getStateVector(), carry_excluded);
+        auditCovariance_("model_build");   // the row build adds, prunes and freezes states
         if (meas_update.innovations.size() == 0
             || !meas_model_->validateMeasurementUpdate(meas_update))
             break;
@@ -117,6 +119,7 @@ void RealTimeEngine::runMeasurementUpdate(RtEpochContext& ctx) {
         forwardKfPivotHandovers(
             *kalman_filter_, *meas_model_, mw_slip_detector_.get(),
             log_manager_, epoch_prefix, carry_excluded);
+        auditCovariance_("forwardKfPivotHandovers");
 
         // Re-inflate iono / sat-bias variances for any sat whose phase
         // ambiguities the KF fully reset this pass, so the reseed doesn't
@@ -125,6 +128,7 @@ void RealTimeEngine::runMeasurementUpdate(RtEpochContext& ctx) {
         // No-op on a complete reset / when slip_state_reinflation is off.
         reinflateResetSatStates(*kalman_filter_, *state_manager_,
                                 *meas_model_, config_);
+        auditCovariance_("reinflateResetSatStates");
 
         // Clear MW / TurboEdit arc history for everything the KF just
         // reset, mirroring Application::runFilterUpdateLoop.  Per the

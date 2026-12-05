@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 623 public const getters without arguments; 1492 dump statements.
+// 626 public const getters without arguments; 1495 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -101,6 +101,9 @@ add("ephemerisJumpReseed", cfg.ephemerisJumpReseed());
 add("ephemerisJumpThresholdM", cfg.ephemerisJumpThresholdM());
 add("getSsrPhaseBiasStepTranslateEpsM", cfg.getSsrPhaseBiasStepTranslateEpsM());
 add("ambLevelCheck", cfg.ambLevelCheck());
+add("covAudit", cfg.covAudit());
+add("getCovAuditDumpFromS", cfg.getCovAuditDumpFromS());
+add("getCovAuditDumpToS", cfg.getCovAuditDumpToS());
 add("getAmbLevelCheckWindowEp", cfg.getAmbLevelCheckWindowEp());
 add("getAmbLevelCheckK", cfg.getAmbLevelCheckK());
 add("getAmbLevelCheckMode", cfg.getAmbLevelCheckMode());

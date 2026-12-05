@@ -143,6 +143,9 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
             // Silently continue without file logger.
         }
 
+        // The measure-only covariance audit (processing.cov_audit): off, every call on it is a no-op.
+        cov_audit_.configure(config_.covAudit(), config_.getCovAuditDumpFromS(), config_.getCovAuditDumpToS(), "logs");
+
         // Wrap the kalman_filter sinks in a GatedSink so beginEpoch/endEpoch can
         // route intermediate-pass output away from disk without touching call
         // sites.  Null when the flag is off, making those hooks free no-ops.
@@ -735,6 +738,7 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
             // n²-element copy, only on the (rare) outlier path.
             state_manager_.setStateVector(x);
             state_manager_.setCovariance(P);
+            if (cov_audit_.armed()) cov_audit_.check("kf_outlier_edit", P, state_manager_.getStateLabels());
 
             klogger->debug("{}{}. Measurement rebuild required.",
                 epoch_prefix,
@@ -759,6 +763,9 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         state_manager_.setStateVector(x_new);
         state_manager_.setCovariance(P_new);
         state_manager_.setStateEpochTime(measurement.time);
+        if (cov_audit_.armed())
+            cov_audit_.checkUpdate("kf_update", P, measurement.H, R_, measurement.innovations, P_new,
+                                   state_manager_.getStateLabels());
 
         // --- Apply pending stuck-code-bias resets -------------------------
         // Queued by validatePostFitResiduals's clean-commit branch and applied
@@ -1085,9 +1092,12 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
                                               const Eigen::MatrixXd& R) {
         Eigen::VectorXd x = state_manager_.getStateVector();
         Eigen::MatrixXd P = state_manager_.getCovariance();
+        const Eigen::MatrixXd P_before = cov_audit_.armed() ? P : Eigen::MatrixXd();
         josephPseudoUpdate(x, P, H, innovation, R, x, P);
         state_manager_.setStateVector(x);
         state_manager_.setCovariance(P);
+        if (cov_audit_.armed())
+            cov_audit_.checkUpdate("pseudo_obs", P_before, H, R, innovation, P, state_manager_.getStateLabels());
     }
 
 } // namespace GnssProcessor

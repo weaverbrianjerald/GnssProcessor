@@ -910,6 +910,15 @@ public:
     void logCodeBiasGapSummary(const char* tag) const;
 
     /**
+     * @brief The covariance audit's run-end line (processing.cov_audit): steps checked, the first step with a
+     *        non-positive variance and with a negative eigenvalue, the smallest eigenvalue, matrices dumped.
+     *        Silent unless armed.  Called at the same tails as @c logCodeBiasGapSummary.
+     *
+     * @param tag Where the line comes from (for example "closed loop", "end of replay").
+     */
+    void logCovAuditSummary(const char* tag) const;
+
+    /**
      * @brief The receiver-satellite code-bias family on the built-in user
      *        (network.closed_loop.rx_sat_code_bias; card RSCBU): one INFO line with the family's counters
      *        and its returns to the prior by kind, then one line per state with its final value and sd
@@ -1241,6 +1250,13 @@ private:
     /// innovations and the refloat's variance re-inflation shows on the CST row.
     /// No-op unless @c processing.amb_level_check.
     void checkAmbiguityLevel_(RtEpochContext& ctx);
+
+    /**
+     * @brief The covariance audit's checkpoint (processing.cov_audit): records the covariance after the epoch step
+     *        named @p step.  Measure-only; a no-op when the key is off.
+     * @param step Name of the step that ran just before.
+     */
+    void auditCovariance_(const char* step);
     /// Restart @p sat's level window because a reaction wrote its ambiguity this
     /// epoch.  No-op unless the check is armed.
     void noteAmbLevelDisturbed_(const std::string& sat);

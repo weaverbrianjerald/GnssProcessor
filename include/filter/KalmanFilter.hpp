@@ -10,6 +10,7 @@
 #include "filter/InnovationIdentification.hpp"
 #include "filter/PostFitEventLog.hpp"
 #include "filter/PostFitScreenTrace.hpp"
+#include "filter/CovarianceAudit.hpp"
 #include "aiding/AidingTypes.hpp"
 #include "common/Constants.hpp"
 #include "common/SignalBand.hpp"     // ObsType
@@ -411,6 +412,16 @@ namespace GnssProcessor {
         std::string innovationIdentificationRunEndLine() const;
 
         /**
+         * @brief The measure-only covariance audit (processing.cov_audit): the update and the pseudo-observation
+         *        record into it here, and the real-time engine records the covariance after each step of its epoch.
+         * @return The audit; every call on it is a no-op when the key is off.
+         */
+        CovarianceAudit& covAudit() { return cov_audit_; }
+
+        /// @brief The covariance audit, read only (its run-end line).
+        const CovarianceAudit& covAudit() const { return cov_audit_; }
+
+        /**
          * @brief The run-end line of the post-fit test's code re-seeds of ambiguities: held and floating apart, by
          *        the worst-row rule and by the identification's response (held: the resolver's census rule on the
          *        variance before the reset).  Printed by the real-time engine at run end whatever the keys (the
@@ -630,6 +641,7 @@ namespace GnssProcessor {
         GnssTime innov_ident_time_{ -1, -1.0 };
         bool innov_ident_used_{ false };
         InnovationIdentificationCounters innov_ident_counters_;   ///< Printed and reset by logQcCounters.
+        CovarianceAudit cov_audit_;   ///< processing.cov_audit (measure-only; off: nothing computed or written).
         /// The forced handover the identity requested for a named pivot (pivot-handover key): its epoch, the old
         /// pivot and its constellation, and whether the next pass's edge (noteNamedPivotHandover_) was read.
         GnssTime    named_pivot_request_time_{ -1, -1.0 };
