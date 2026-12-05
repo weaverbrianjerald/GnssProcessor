@@ -492,6 +492,9 @@ bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs
     // the band it would have moved.  No-op on a wire that carries no roster
     // (producers without the declaration, every RTCM stream).
     refreshDeclaredRoster_();
+    // The stream's code biases reach the latch at the same point, for the same reason.
+    // No-op unless network.closed_loop.code_latch_bias_coverage.
+    refreshLatchBiasCoverage_(filtered_obs);
 
     if (!ppp_model_->computeModels(filtered_obs, ppp_state_, ctx.modeled_obs,
                                    &ctx.drop_reasons)) {
