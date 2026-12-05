@@ -11,10 +11,13 @@
   is admitted and the user never fixes; at 0.08 and 0.05 m (dose rows of a response curve, not a posture) admission
   returns: field R 3.17 to 0.93 and 1.39, arcs over 3.29 9.6 % to 2.6 % and 3.4 %, 0.05 m within 0.5 point and 0.5
   min of the control, bed 0 held integers wrong. A defect found on the way (a wide-lane reset dropped when the search
-  fails) is fixed (3756d1d) and proved off-identical.
+  fails) is fixed (3756d1d) and proved off-identical. Continued in card
+  [RSCBU2](RSCBU2-CODE-BIAS-AND-SEARCH-PAIR-ON-THE-REFERENCE-POSTURE.md) (2026-12-05): the three rows on the reference
+  posture, read; the arming bar met.
 - **dates:** 2026-12-04 (pre-registered with the spec and the expected values; smoke of the key as wired; built,
   identity, rows run and read; a dated correction of the spec's gates; the spread from disk and the design reading),
-  2026-12-05 (dose rows read; the resolver fix, its tests and its identity).
+  2026-12-05 (dose rows read; the resolver fix, its tests and its identity; the wide-lane admission from disk and
+  three rows pre-registered; continued in card RSCBU2).
 - **knobs / posture:** new `network.closed_loop.rx_sat_code_bias` (bool, default false; ledger row UNVALIDATED,
   off). The family's own keys unchanged: `estimation.rx_sat_code_bias_systems` (GPS), `filter.initial_std.rx_sat_code_bias`
   (0.15 m), `filter.process_noise.rx_sat_code_bias_q` (1e-10 m²/s), store none.
@@ -647,3 +650,10 @@ Expected, written now:
   `agu3_r9` with nothing held) and no other; bed 0.
 The dose rows carried the detached hold and lacked the gross-row test, so these are expectations by analogy, not
 predictions from a measured row on this posture.
+
+## 2026-12-05: continued in card RSCBU2
+
+The three rows pre-registered in the section above (`r10s`, `r10b`, `r10sb`, and the bed's 61 receivers for `r10sb`)
+ran on merge round 10's unity engine (da13bf1eda5bfed5) against `agu3_r9`. Their identity check and results are in
+card [RSCBU2](RSCBU2-CODE-BIAS-AND-SEARCH-PAIR-ON-THE-REFERENCE-POSTURE.md), opened at the 60 KB bar of this file.
+Further results of the key go there.
