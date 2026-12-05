@@ -142,6 +142,18 @@ and the broadcast navigation file, for the day and its neighbours
    cycle mid-pass, every differenced row takes the step at once, and the filter puts it into the
    height and the troposphere (float PPP-RTK on the Nome sample, hours 21 to 23: 7 to 18 cm, and
    0.6 to 2.4 cm with accumulated wind-up).
+
+   **Loss-of-lock bits** (`estimation.cycle_slip.lli_slip_mask`, 3 in the four starting configs
+   and in the reference configurations). Each phase observation of a RINEX file carries a
+   loss-of-lock digit of three bits. Bit 0 (value 1) means lost lock in RINEX 2.11 and 3. Bit 1
+   (value 2) is the wavelength factor in RINEX 2.11 and a possible half-cycle ambiguity in RINEX 3.
+   Bit 2 (value 4) means an observation under anti-spoofing in RINEX 2.11 and Galileo BOC tracking
+   in RINEX 3; in neither version is it a loss of lock. The key says which bits reset the
+   satellite's ambiguities: 3 reads bits 0 and 1, the loader default 7 (key absent) reads all
+   three. A teqc RINEX 2.11 file sets bit 2 on every L2 epoch of a GPS satellite without L2C, so
+   under 7 such a satellite is reset at every epoch (P063, 2026 day 316: four satellites with 673
+   to 790 resets each in a day). A configuration copied from an older one without the key is
+   set to 3 by hand.
 6. **Choose static or kinematic** in `filter.process_noise.position_q` (m²/s, the random-walk
    rate of the position):
 

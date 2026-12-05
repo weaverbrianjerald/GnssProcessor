@@ -34,6 +34,9 @@
   },
 
   "estimation": {
+    "cycle_slip": {
+      "lli_slip_mask": 3                       // loss-of-lock bits read as a slip: bits 0 and 1 only (bit 2 is anti-spoofing in RINEX 2.11, Galileo BOC in RINEX 3); absent = 7
+    },
     "accumulate_phase_windup": true,  // fractional wind-up wraps at +-0.5 cycle: a one-cycle step on a pivot reaches every SD row
     "estimate_velocity": false,
     "estimate_sat_biases": true,

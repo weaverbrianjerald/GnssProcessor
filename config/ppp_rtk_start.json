@@ -39,6 +39,9 @@
   },
 
   "estimation": {
+    "cycle_slip": {
+      "lli_slip_mask": 3                       // loss-of-lock bits read as a slip: bits 0 and 1 only (bit 2 is anti-spoofing in RINEX 2.11, Galileo BOC in RINEX 3); absent = 7
+    },
     "accumulate_phase_windup": true,           // as in ppp_rtk_internal.json (absent = fractional mode, which wraps at +-0.5 cycle)
     "innovation_identification": true,         // changed (base: off): identify and act on a gross innovation before the update
     "estimate_velocity": false,
