@@ -1483,10 +1483,30 @@ namespace GnssProcessor {
         }
 
         /**
-         * @brief Gets the residual threshold for outlier detection.
-         * @return Residual threshold value.
+         * @brief Gets the post-fit screen's bound on the standardized residual.
+         *
+         * The filter's post-fit screen (KalmanFilter::validatePostFitResiduals) takes the row with the
+         * largest |r / sqrt((R - H P+ H^T)_ii)| above this bound, excludes it (code) or resets or floors it
+         * (phase), and solves again.  JSON @c filter.postfit_residual_threshold, default 6.0 (the value the
+         * screen has always used; under N(0,1) a two-sided level of 2e-9 per row).
+         *
+         * @return The bound, in units of the row's own post-fit sigma (> 0).
          */
         double getResidualThreshold() const { return residual_threshold_; }
+
+        /**
+         * @brief True when the post-fit screen's events are written out (observability only).
+         *
+         * JSON @c filter.trace_postfit_screen, default false.  When true, the real-time engine collects one
+         * row per post-fit exclusion, phase action, Huber inflation, complete reset and code re-admission
+         * (written by the consumer replay to @c logs/closed_loop_postfit_screen.csv), logs a line for every
+         * phase reset of a satellite the ambiguity resolver holds (a hold release of its own kind, telemetry
+         * only) and prints the screen's counter block at the run end.  It changes no estimate: false is
+         * byte-identical, and true differs only by the new file and log lines.
+         *
+         * @return true when the post-fit screen trace is armed.
+         */
+        bool tracePostfitScreen() const { return trace_postfit_screen_; }
 
         /**
          * @brief Check if the a-posteriori variance factor (σ̂₀²) is computed.
@@ -1614,8 +1634,13 @@ namespace GnssProcessor {
         bool innovationIdentificationIterate() const { return innovation_identification_iterate_; }
 
         /**
-         * @brief Gets the percentage of bad measurements allowed.
-         * @return Bad measurement percentage.
+         * @brief Gets the post-fit screen's complete-reset share.
+         *
+         * When the rows the screen has removed in an epoch exceed this share of the rows the epoch started
+         * with, the screen gives up peeling and resets the filter's covariance (the complete-reset backstop).
+         * JSON @c filter.postfit_bad_share, default 0.5 (the value the screen has always used).
+         *
+         * @return The share, in (0, 1].
          */
         double getBadMeasPercent() const { return bad_meas_percent_; }
 
@@ -11045,7 +11070,8 @@ namespace GnssProcessor {
 
         double leap_seconds_tai_;  ///< Number of leap seconds (TAI-UTC=37) since 2017-01-01.
 
-        double residual_threshold_;      ///< Residual threshold for outlier detection.
+        double residual_threshold_;      ///< Post-fit screen bound on |standardized residual| (filter.postfit_residual_threshold).
+        bool   trace_postfit_screen_{ false };     ///< Post-fit screen trace, counters and hold-release lines (filter.trace_postfit_screen).
         bool   enable_variance_factor_{ false };   ///< Compute & report the a-posteriori variance factor σ̂₀² (reporting only; propagated P untouched).
         bool   enable_data_snooping_{ false };     ///< Baarda data-snooping QC (per-row redundancy/w-test/MDB + w-test outlier gate).
         double data_snooping_critical_{ 3.29 };    ///< Baarda w-test critical value (|w| reject bound; α₀=0.001 → 3.29).
@@ -11054,7 +11080,7 @@ namespace GnssProcessor {
         bool   innovation_identification_{ false }; ///< The post-fit reset goes to the satellite the innovations name; false = byte-identical.
         bool   innovation_identification_pivot_handover_{ false }; ///< A named pivot gets a forced handover; false = byte-identical.
         bool   innovation_identification_iterate_{ false };        ///< Act on the first of two candidates, test again; false = byte-identical.
-        double bad_meas_percent_;        ///< Percentage of bad measurements allowed.
+        double bad_meas_percent_;        ///< Post-fit screen complete-reset share (filter.postfit_bad_share).
         double code_noise_amplify_;      ///< Code noise amplification factor.
 
         std::filesystem::path otl_blq_path_;    ///< Path to BLQ ocean loading file (optional).

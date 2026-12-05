@@ -117,6 +117,7 @@ add_library(gnss_core STATIC
     src/core/filter/FixingGateForms.cpp
     src/core/filter/InnovationIdentification.cpp
     src/core/filter/PostFitEventLog.cpp
+    src/core/filter/PostFitScreenTrace.cpp
     src/core/filter/IlsCore.cpp
     src/core/filter/ResidualHistoryTracker.cpp
     src/core/measurement/MeasurementModel.cpp
@@ -913,6 +914,7 @@ add_executable(gnss_tests
     tests/test_innovation_pivot_handover.cpp
     tests/test_innovation_iterate.cpp
     tests/test_post_fit_event_log.cpp
+    tests/test_postfit_screen_trace.cpp
     tests/test_ar_wl_branch_reasons.cpp
     tests/test_ar_wl_arc_success_rate.cpp
     tests/test_ar_extra_signals.cpp

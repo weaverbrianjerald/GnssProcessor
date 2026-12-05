@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 620 public const getters without arguments; 1481 dump statements.
+// 621 public const getters without arguments; 1482 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -224,6 +224,7 @@ add("getNavigationPath", cfg.getNavigationPath());
 add("getActiveSystems", cfg.getActiveSystems());
 add("configExtendsChain", cfg.configExtendsChain());
 add("getResidualThreshold", cfg.getResidualThreshold());
+add("tracePostfitScreen", cfg.tracePostfitScreen());
 add("enableVarianceFactor", cfg.enableVarianceFactor());
 add("enableDataSnooping", cfg.enableDataSnooping());
 add("dataSnoopingCritical", cfg.dataSnoopingCritical());
