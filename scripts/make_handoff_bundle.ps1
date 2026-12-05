@@ -25,10 +25,14 @@
     config\ppp_start_dual.json  config\ppp_start_dual.json (GPS + Galileo, dual
                    frequency, the signals the CODE bias file covers) with the
                    same two edits; the first config to run
-    pyviz\        the plotting package (needs Python with pyviz\requirements.txt)
+    config\ppp_rtk_start.json   config\ppp_rtk_start.json (PPP-RTK with integer
+                   fixing, four systems, every band) with the same two edits;
+                   the best Nome result of the shipped configs
+    pyviz\       the plotting package (needs Python with pyviz\requirements.txt)
     tools\         rinex_multipath.py, compare_ppp_runs.py, fetch_products.py, rinex_trim.py
                    from scripts\ (same Python; the last two need no package)
-    check_cpu.ps1  prints whether the CPU has AVX2 (the default build needs it)
+    check_cpu.ps1  prints whether the CPU has AVX2 (the default build needs it);
+                   runs in Windows PowerShell 5.1 and PowerShell 7
     MANIFEST.txt   commit, GNSS_ARCH of the build tree, exe SHA-256, file list
     LICENSE, CITATION.cff
 
@@ -165,6 +169,7 @@ function Write-ShippedConfig([string]$srcName, [string]$dstName) {
 }
 Write-ShippedConfig 'ppp_internal.json'   'ppp_own_rinex.json'
 Write-ShippedConfig 'ppp_start_dual.json' 'ppp_start_dual.json'
+Write-ShippedConfig 'ppp_rtk_start.json'  'ppp_rtk_start.json'
 
 # ---- plotting package, analysis scripts, licence, CPU check ---------------
 Copy-Item (Join-Path $RepoRoot 'pyviz') (Join-Path $Out 'pyviz') -Recurse -Exclude '__pycache__'
@@ -174,11 +179,16 @@ foreach ($t in 'rinex_multipath.py', 'compare_ppp_runs.py', 'fetch_products.py',
     Copy-Item (Join-Path $RepoRoot "scripts\$t") $toolsDir
 }
 Copy-Item (Join-Path $RepoRoot 'LICENSE'), (Join-Path $RepoRoot 'CITATION.cff') $Out
+# The check asks Windows (IsProcessorFeaturePresent), so it runs in the Windows
+# PowerShell 5.1 of a new machine as well as in PowerShell 7; the .NET
+# System.Runtime.Intrinsics type exists only in PowerShell 7.
 Set-Content -Path (Join-Path $Out 'check_cpu.ps1') -Encoding utf8NoBOM -Value @(
     '# Prints True when this CPU has AVX2. The default build (GNSS_ARCH=AVX2) needs it;'
     '# without it the exe stops at start with an illegal-instruction error, and an'
-    '# SSE2 build (scripts\wt_build.ps1 -Arch SSE2) is shipped instead. PowerShell 7.'
-    '"AVX2 supported: " + [System.Runtime.Intrinsics.X86.Avx2]::IsSupported'
+    '# SSE2 build (scripts\wt_build.ps1 -Arch SSE2) is shipped instead.'
+    '# Windows PowerShell 5.1 or PowerShell 7: powershell -ExecutionPolicy Bypass -File check_cpu.ps1'
+    '$k = Add-Type -MemberDefinition ''[DllImport("kernel32.dll")] public static extern bool IsProcessorFeaturePresent(int feature);'' -Name Cpu -Namespace GnssCheck -PassThru'
+    '"AVX2 supported: " + $k::IsProcessorFeaturePresent(40)   # 40 = PF_AVX2_INSTRUCTIONS_AVAILABLE'
 )
 
 # ---- manifest -------------------------------------------------------------
@@ -194,9 +204,10 @@ Set-Content -Path (Join-Path $Out 'MANIFEST.txt') -Encoding utf8NoBOM -Value (@(
     "GNSS_ARCH       : $arch$(if ($arch -eq 'AVX2') { ' (the CPU needs AVX2: run check_cpu.ps1)' })"
     "exe SHA-256     : $sha"
     "MSVC runtime    : $($redist.Name) (copied into bin\)"
-    "data root       : $dataAbs (written into both configs of config\; edit it after moving the folder)"
-    "configs         : config\ppp_start_dual.json (GPS + Galileo, dual frequency; run this first),"
-    "                  config\ppp_own_rinex.json (config\ppp_internal.json: four systems, every band)"
+    "data root       : $dataAbs (written into the three configs of config\; edit it after moving the folder)"
+    "configs         : config\ppp_start_dual.json (PPP, GPS + Galileo, dual frequency; run this first),"
+    "                  config\ppp_rtk_start.json (PPP-RTK with integer fixing; the best Nome result),"
+    "                  config\ppp_own_rinex.json (config\ppp_internal.json: PPP, four systems, every band)"
     "sample          : $(if ($sampleObs) { $sampleObs } else { 'none' })"
     "pyviz           : plotting package; needs Python 3.13 with pyviz\requirements.txt"
     "tools           : rinex_multipath.py (code multipath from RINEX), compare_ppp_runs.py (two runs side by side),"

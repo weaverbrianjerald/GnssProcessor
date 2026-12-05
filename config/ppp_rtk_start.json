@@ -1,0 +1,169 @@
+/// PPP-RTK with integer ambiguity fixing, the starting configuration that gives the Nome sample
+/// (2024 day 094, 30 s, 24 h) its best kinematic result on this build: median 3D 1.15 cm in hours
+/// 2 to 23, an integer fix at 25 % of those epochs, the first fix after 40 min (run ok_gold of
+/// 2026-12-03, against 1.30 cm and 2.1 % for ppp_rtk_internal.json as written).
+/// A copy of ppp_rtk_internal.json with the keys marked "changed": one Eigen thread, the innovation
+/// screen, and the ambiguity-fixing block of the reference configurations
+/// (config/golden/golden_field_gps_refound.json, mode kept 1). Four systems, every band. Kinematic
+/// as written; static: set filter.process_noise.position_q to 0.0. The two paths in "files" are to
+/// be replaced with absolute paths to the data tree and the observation file.
+{
+  "app_mode": "post",
+  "data_source": "internal",
+
+  "processing": {
+    "mode": "PPP-RTK",
+    "active_systems": [ "GPS", "Galileo", "BeiDou", "GLONASS" ],
+    "frequency_mode": "all",
+    "channel_mode": "all",
+    "elevation_mask_deg": 10.0,
+    "exclude_eclipsing_satellites": true,
+    "eclipse_shadow_scale": 1.0,
+    "leap_seconds_tai": 37.0,
+    "relinearize_geometry": true,
+    "eigen_threads": 1,                        // changed (base: 10): same output, less CPU on one receiver
+    "satellite_interpolation_mode": "lagrange",
+    "satellite_clock_interpolation_mode": "linear",
+    "signal_priorities": {
+      "GPS": "WCSLXPYMIQ",
+      "Galileo": "CBXIQ",
+      "BeiDou": "IDPXQZ",
+      "GLONASS": "PCX"
+    }
+  },
+
+  "files": {
+    "internal_data_root": "C:/GnssData",       // absolute path to the data tree (a relative path resolves under the build's source folder)
+    "observation_path": "C:/GnssData/2024-094/obs/nome/NOME0940.24O" // absolute path to the observation file (the Nome sample as the example)
+  },
+
+  "estimation": {
+    "accumulate_phase_windup": true,           // as in ppp_rtk_internal.json (absent = fractional mode, which wraps at +-0.5 cycle)
+    "innovation_identification": true,         // changed (base: off): identify and act on a gross innovation before the update
+    "estimate_velocity": false,
+    "estimate_sat_biases": true,
+    "between_satellite_sd": {
+      "enabled": true,
+      "enable_glonass": true,
+      "pivot_min_elevation": 30.0
+    },
+    // changed: the fixing block of the reference configurations (base: mode 1, ratio 5, upper
+    // bound 1e4, elevation mask 25, 10 epochs, 5 cm position sigma).
+    "ambiguity_resolution": {
+      "mode": 1,
+      "ratio_threshold": 5.0,
+      "ratio_upper_bound": 1e4,
+      "no_ratio_upper_bound": true,              // the upper ratio bound is not applied
+      "success_rate_replaces_sigma_gate": true,  // the bootstrapped success rate decides instead of a sigma gate
+      "elevation_mask": 20.0,                    // base: 25
+      "min_epochs": 10,
+      "max_position_sigma_m": 0.05,
+      "enable_partial_ar": false,
+      "wl_from_float": true,                     // wide lane taken from the float ambiguities
+      "wl_branch_check": true,
+      "nl_iono_free_row": true,
+      "nl_sigma_floor_cyc": 0.04,
+      "nl_pair_sigma_test": true,                // narrow-lane pair test, with its three conditions
+      "nl_pair_settle_test": true,
+      "nl_pair_common_test": true,
+      "nl_pair_small_call_odds": true,
+      "hold_variance": 1e-7,
+      "hold_release_cyc": 0.25,                  // a held integer is released when the phase disagrees by a quarter cycle
+      "refloat_partner_signal": true
+    },
+    "residual_history": { "enabled": true },
+    // Adaptive ionospheric process noise: scales filter.process_noise.ionosphere_q
+    // per-satellite from geometry-free (L1-L2) phase second-difference variability.
+    // Off by default; when off the static ionosphere_q is used unchanged.
+    "adaptive_iono_process_noise": {
+      "enable": false,
+      "recent_window": 20,
+      "baseline_window": 240,
+      "max_multiplier": 100.0,
+      "min_epochs": 30,
+      "trace": false
+    }
+  },
+
+  "filter": {
+    "process_noise": {
+      "position_q": 1e2,
+      "acceleration_psd_q": 1e0,
+      "clock_bias_q": 1e3,
+      "phase_clock_q": 1e-9,
+      "troposphere_q": 1e-9,
+      "ionosphere_q": 1e-3,
+      "code_bias_q": 1e-4,
+      "sat_bias_q": 1e-12,
+      "system_time_offset_q": 1e-12,
+      "tropo_gradient_q": 5e-12,
+      "ambiguity_q": 1e-12
+    },
+    "initial_std": {
+      "position": 100.0,
+      "velocity": 100.0,
+      "clock": 1000.0,
+      "troposphere": 0.5,
+      "ionosphere": 5.0,
+      "ambiguity": 1000.0,
+      "code_bias": 10.0,
+      "sat_bias": 10.0,
+      "system_time_offset": 1000.0,
+      "tropo_gradient": 0.001
+    },
+    "measurement_noise": {
+      "code_std_m": 0.300,
+      "phase_std_m": 0.002,
+      "doppler_std_m": 0.500
+    },
+    "stochastic_model": "elevation"
+  },
+
+  "model_corrections": {
+    "enable_troposphere": true,
+    "enable_relativistic_correction": true,
+    "enable_shapiro_delay": true,
+    "enable_solid_earth_tide": true,
+    "enable_ocean_tide_loading": true,
+    "enable_pole_tide": true,
+    "enable_atmospheric_loading": false,
+    "enable_satellite_pco": true,
+    "enable_satellite_pcv": true,
+    "enable_receiver_pco": true,
+    "enable_receiver_pcv": true,
+    "enable_phase_windup": true,
+    "enable_code_phase_bias": true
+  },
+
+  "data_download": {
+    "enabled": true,
+    "data_root": "C:/GnssProcessorSupport/products",
+    "product_source": "COD",
+    "product_type": "FIN",
+    "station": "GCGO",
+    "station_country": "USA",
+    "year": 2025,
+    "doy": 200,
+    "download_rinex": true,
+    "download_products": true,
+    "atx_path": "C:/GnssProcessorSupport/products/atx/igs20.atx",
+    "nc_path": "C:/GnssProcessorSupport/products/nc/EOT20_load.nc",
+    "crx2rnx_path": "C:/GnssProcessorSupport/exe/crx2rnx.exe",
+    "keep_zip_after_unzip": false
+  },
+
+  "logging": {
+    "enable_main_log": true,
+    "enable_state_trace": true,
+    "enable_residual_trace": true,
+    "enable_windup_trace": true,
+    "enable_kalman_filter": true,
+    "enable_bssd_pivot_manager": true,
+    "enable_state_manager": true,
+    "levels": {
+      "kalman_filter": "warn",
+      "bssd_pivot_manager": "info",
+      "state_manager": "info"
+    }
+  }
+}

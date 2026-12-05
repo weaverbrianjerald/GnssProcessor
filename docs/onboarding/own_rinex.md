@@ -98,9 +98,10 @@ and the broadcast navigation file, for the day and its neighbours
    `data_download.doy` give it.
 
    **Dual-frequency starting config.** `config\ppp_start_dual.json` is `ppp_internal.json`
-   with five keys changed, each marked `changed` in the file: `active_systems` GPS and
-   Galileo, `frequency_mode` `dual` (GPS L1/L2, Galileo E1/E5a), `channel_mode` `single`,
-   `estimation.accumulate_phase_windup` true and `processing.eigen_threads` 1. One Eigen thread
+   with four keys changed, each marked `changed` in the file: `active_systems` GPS and
+   Galileo, `frequency_mode` `dual` (GPS L1/L2, Galileo E1/E5a), `channel_mode` `single` and
+   `processing.eigen_threads` 1; `estimation.accumulate_phase_windup` is true in both files.
+   One Eigen thread
    gives output byte-identical to ten at PPP state sizes for about half the CPU (card EPC,
    `ppp_internal.json` on the Nome sample, 94 states: one hour 10.5 against 21.8 s of CPU, the
    whole day 239 against 1,349 s of wall time); the ten threads of `ppp_internal.json` only
@@ -132,6 +133,13 @@ and the broadcast navigation file, for the day and its neighbours
    PolaRx5S drifts 0.28 ppm, 2.5 km per 30 s, and steps back by 1 ms) needs an engine with
    commit `556ec4a` or later when `estimate_sat_biases` is on; a steered clock or one on an
    external frequency standard, as at most IGS stations, is not affected.
+
+   Fractional wind-up (`estimation.accumulate_phase_windup` absent or false) is a trap for any
+   run that differences against a pivot satellite (PPP-RTK with between-satellite differences,
+   baselines): the modelled wind-up wraps at ±0.5 cycle, so the pivot's phase steps by one whole
+   cycle mid-pass, every differenced row takes the step at once, and the filter puts it into the
+   height and the troposphere (float PPP-RTK on the Nome sample, hours 21 to 23: 7 to 18 cm, and
+   0.6 to 2.4 cm with accumulated wind-up).
 6. **Choose static or kinematic** in `filter.process_noise.position_q` (m²/s, the random-walk
    rate of the position):
 

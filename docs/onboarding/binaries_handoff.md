@@ -18,10 +18,11 @@ repository root.
 | `data\static\gpt3\gpt3_5.grd` | `data\static\` | Troposphere grid, used when `receiver.troposphere_apriori_source` is `gpt3`. |
 | `data\<YYYY-DOY>\` (optional) | `-SampleDate`, `-SampleStation` | One day's products (with SP3 and CLK of the neighbour days) and one station, for a first run before the contributor's own products are in place. |
 | `config\ppp_start_dual.json` | `config\ppp_start_dual.json`, the same two lines changed | The first config to run: GPS + Galileo, dual frequency, only signals the CODE bias file covers ([own_rinex.md](own_rinex.md), step 5). |
+| `config\ppp_rtk_start.json` | `config\ppp_rtk_start.json`, the same two lines changed | PPP-RTK with integer ambiguity fixing, four systems, every band: the fixing settings of the reference configurations. The best Nome result of the shipped configs (median 3D 1.15 cm in hours 2 to 23, against 1.70 cm for `ppp_start_dual.json`). |
 | `config\ppp_own_rinex.json` | `config\ppp_internal.json`, two lines changed | `files.internal_data_root` is the **absolute** path of the bundle's `data\`, and `files.observation_path` points at the sample (or is empty). Four systems, every band. |
 | `pyviz\` | the repository | The plotting package; needs Python 3.13 with `pyviz\requirements.txt`. |
 | `tools\rinex_multipath.py`, `compare_ppp_runs.py`, `fetch_products.py`, `rinex_trim.py` | `scripts\` of the repository | Code multipath per signal from a RINEX file and two runs side by side ([analysis_tools.md](analysis_tools.md)); the products of a day without an account, and a RINEX time window and header edits ([file_tools.md](file_tools.md)). The last two need no Python package. |
-| `check_cpu.ps1` | written by the script | Prints whether the CPU has AVX2. |
+| `check_cpu.ps1` | written by the script | Prints whether the CPU has AVX2. It asks Windows (`IsProcessorFeaturePresent`), so it runs in Windows PowerShell 5.1 as well as in PowerShell 7. |
 | `MANIFEST.txt` | written by the script | Commit, `GNSS_ARCH` of the build tree, SHA-256 of the exe, the file list. |
 | `LICENSE`, `CITATION.cff` | the repository | The licence forbids redistribution without written permission: a hand-over is made with the owner's permission. |
 
@@ -62,22 +63,68 @@ the exe and DLLs 33).
 
 ## Using the folder
 
-1. **Check the CPU** (PowerShell 7):
+Every command below is typed in PowerShell (Windows PowerShell 5.1, which every Windows machine
+has, or PowerShell 7), opened from the Start menu without administrator rights. Each step names
+what a correct result looks like. The folder is assumed unzipped to `C:\gnss_processor_<date>`;
+another location works the same way.
+
+1. **Go to the folder that holds `bin\`.**
    ```powershell
-   pwsh -File check_cpu.ps1
+   cd C:\gnss_processor_<date>
    ```
-   `AVX2 supported: False` with an AVX2 bundle means an SSE2 bundle is needed.
-2. **Set the data root.** In both files of `config\`, `files.internal_data_root` is set to
-   the absolute path of the folder's `data\` (forward slashes), when the folder no longer sits
-   where it was assembled.
-3. **Run from the bundle folder**, which is where `logs\` is written and against which a
-   relative `observation_path` is read; `ppp_start_dual.json` first:
    ```powershell
-   cd <bundle folder>
+   Test-Path bin\gnss_processor.exe
+   ```
+   Correct: `True`. `False` usually means that Windows "Extract All" made a folder inside the
+   folder; then `cd C:\gnss_processor_<date>\gnss_processor_<date>` and the test again. Every
+   later step runs in the folder where the test prints `True`.
+2. **Check the CPU.**
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File check_cpu.ps1
+   ```
+   Correct: `AVX2 supported: True`. `-ExecutionPolicy Bypass` lets this one script run where
+   the default policy disables scripts. `AVX2 supported: False` with an AVX2 bundle means an
+   SSE2 bundle is needed.
+3. **Set the data root.** The three files of `config\` name the folder where the bundle was
+   assembled. This command writes the absolute path of this folder's `data\` (forward slashes)
+   into `files.internal_data_root` of all three; the same edit can be made by hand in a text
+   editor.
+   ```powershell
+   $root = (Get-Location).Path.Replace('\','/') + '/data'; Get-ChildItem config\*.json | ForEach-Object { $t = [IO.File]::ReadAllText($_.FullName); [IO.File]::WriteAllText($_.FullName, [regex]::Replace($t, '("internal_data_root"\s*:\s*")[^"]*"', '${1}' + $root + '"')) }
+   ```
+   ```powershell
+   Select-String -Path config\*.json -Pattern '"internal_data_root"'
+   ```
+   Correct: three lines, each naming this folder's `data`, for example
+   `"C:/gnss_processor_<date>/data"`.
+4. **Run the Nome day, the quick config first.** The run starts from this folder, which is
+   where `logs\` is written and against which the sample's relative `observation_path` is read.
+   ```powershell
    bin\gnss_processor.exe config\ppp_start_dual.json
    ```
-   `config\ppp_own_rinex.json` runs the same way (four systems, every band).
-4. **Plot** (optional; Python 3.13):
+   ```powershell
+   $LASTEXITCODE
+   ```
+   Correct: `0` after about half a minute (24.8 s on the build machine, 2026-12-04), and
+   `code rows excluded : 0` in the summary near the end of the console output. Each run
+   rewrites `logs\`, so the folder is renamed to keep it:
+   ```powershell
+   Rename-Item logs logs_ppp_start_dual
+   ```
+5. **Run the best Nome config**, PPP-RTK with integer fixing.
+   ```powershell
+   bin\gnss_processor.exe config\ppp_rtk_start.json
+   ```
+   ```powershell
+   $LASTEXITCODE
+   ```
+   Correct: `0` after a few minutes (146 s on the build machine). The positions are in
+   `logs\state_trace.csv`: median 3D 1.15 cm in hours 2 to 23 from the station's 24 h static
+   solution, integers fixed at 25 % of those epochs, the first fix after 40 min.
+   `config\ppp_own_rinex.json` (PPP, four systems, every band) runs the same way (1.91 cm).
+6. **Plot** (optional; Python 3.13). `Activate.ps1` is a script too: it needs
+   `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned` once (no
+   administrator rights), as on [Setup, step 1](01_setup.md#step-1-install-the-tools).
    ```powershell
    python -m venv venv
    venv\Scripts\Activate.ps1
@@ -85,8 +132,15 @@ the exe and DLLs 33).
    python pyviz\run_report.py logs
    ```
 
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| A Windows dialog at start naming a missing `.dll` | A runtime file missing from `bin\` (not seen so far; see "Not tested" below) | The DLL's name is reported to a maintainer. |
+| "Windows protected your PC", or an antivirus block | Files from a download or a cloud folder carry the mark of a download | `Get-ChildItem -Recurse \| Unblock-File`, run in the folder, then the run again. |
+| An illegal-instruction error at once | The CPU has no AVX2 (step 2 says so first) | An SSE2 bundle. |
+| `Internal data root` in `logs\gnss_config.log` names another folder | Step 3 not done, or done in another folder | Step 3 in the folder that holds `bin\`. |
+
 The contributor's own files and products are placed and configured as on
-[own_rinex.md](own_rinex.md), with the bundle's `data\` as the data root. Both shipped configs
+[own_rinex.md](own_rinex.md), with the bundle's `data\` as the data root. The three shipped configs
 are kinematic (`position_q` `1e2`) until that key is edited.
 
 **Not tested: a machine without Visual Studio.** Every trial ran on the build machine with
@@ -94,10 +148,10 @@ are kinematic (`position_q` `1e2`) until that key is edited.
 would not show. A first run on a machine without Visual Studio is the remaining check: a
 missing DLL stops the exe at start with a Windows dialog naming it.
 
-**Trial, 2026-11-30.** The bundle above was copied to a new folder, step 2 was done with one
+**Trial, 2026-11-30.** The bundle above was copied to a new folder, the data-root step was done with one
 text replacement, and the run was started with `PATH` reduced to `C:\Windows\System32;C:\Windows`
 (no Visual Studio, vcpkg or Python on it): exit 0 in 1 min 24 s, the bundle's data root in
 the log, and `state_trace.csv` byte-identical to the run of the same config in the build
 checkout. The shipped `pyviz\` rendered the report with an existing Python environment; the
-`pip install` of step 4 was not exercised (it downloads packages). The trial machine has AVX2;
+`pip install` of the plot step was not exercised (it downloads packages). The trial machine has AVX2;
 an SSE2 bundle and a machine without AVX2 were not tried.

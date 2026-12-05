@@ -42,7 +42,7 @@ A check-list from an empty folder to a plotted Nome position series and the prod
 second day. Each step names what a correct result looks like.
 
 1. **Get the programs.** Either
-   - the binaries folder, unpacked anywhere: in both files of `config\`,
+   - the binaries folder, unpacked anywhere: in the three files of `config\`,
      `files.internal_data_root` is set to the absolute path of the folder's own `data\`
      (forward slashes) ([binaries](binaries_handoff.md#using-the-folder)); or
    - the source:
@@ -54,8 +54,10 @@ second day. Each step names what a correct result looks like.
      machine (2026-12-03). The clone has no `data\static\`: the bootstrap
      ([Setup, step 6](01_setup.md#step-6-download-the-test-data), Earthdata login) fills it, or
      the binaries folder's `data\static\` is copied in.
-2. **Check the CPU** (binaries folder): `pwsh -File check_cpu.ps1` prints
-   `AVX2 supported: True`.
+2. **Check the CPU** (binaries folder):
+   `powershell -ExecutionPolicy Bypass -File check_cpu.ps1` prints `AVX2 supported: True`
+   (Windows PowerShell 5.1 of a new machine or PowerShell 7; `-ExecutionPolicy Bypass` lets
+   the one script run where scripts are disabled).
 3. **Run the Nome day**; `logs\` is written in the folder the run starts from:
    - binaries folder: `bin\gnss_processor.exe config\ppp_start_dual.json`, started in the
      binaries folder itself (the sample's `observation_path` is relative to it);
@@ -69,6 +71,11 @@ second day. Each step names what a correct result looks like.
    shows `Resolved 10 product files into config`. Kinematic hours 2 to 23 have a median 3D
    offset of 1.70 cm from the station's 24 h static solution
    ([own_rinex.md](own_rinex.md), step 5).
+
+   The best Nome result of the shipped configs comes from `config\ppp_rtk_start.json`
+   (PPP-RTK with integer ambiguity fixing, four systems, every band), run the same way:
+   median 3D 1.15 cm in hours 2 to 23, integers fixed at 25 % of those epochs, the first fix
+   after 40 min. Each run rewrites `logs\`; renaming the folder first keeps the earlier run.
 4. **Find the outputs** in `logs\` of the folder the run started from:
    - `state_trace.csv`: the positions, one row per epoch;
    - `measurement_residuals.csv`: the residuals;
