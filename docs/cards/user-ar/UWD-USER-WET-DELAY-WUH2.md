@@ -12,7 +12,10 @@
   converges to a wrong value in the first hour; on days 146 and 147 the truth falls 30 mm and the state, at
   `troposphere_q` 1e-9 m^2/s (1.9 mm per root hour), cannot follow. Rows at two literature values of
   the process noise (6 and 10 mm per root hour): WUH2 better on 5 of 5 days, but neither passes the pre-registered bar (section R).
-- **dates in the text:** 2026-12-04 (items A, A2, A3), 2026-12-05 (A3b, A3c, rows section R)
+  Section V (2026-12-05): the user's own residuals are an unreliable detector of a wrong wet delay (one of three wrong
+  WUH2 days seen, a false 3 se at HARB; no ranking over the 85 starts); no in-run test is ordered. Section W
+  pre-registers the network's station wet delays as outside information on the Oregon network.
+- **dates in the text:** 2026-12-04 (items A, A2, A3), 2026-12-05 (A3b, A3c, rows section R; section V, the visibility reading; section W, pre-registration)
 - **knobs / posture:** no new key. Rows change only `filter.process_noise.troposphere_q` on copies of `agu3_r9`.
 - **code:** none.
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_agu3_r9_*`, `_rap_a3{i,t,e}_*`, `_rap_a3c3_*`,
@@ -27,7 +30,9 @@
 and the model chain are sound (a static 24 h run within 4 mm Up), and minus 3.9 times the state's error against that
 run reproduces the Up by half hour. The state is 15 to 40 mm wrong at a stated 3 mm, from a wrong first-hour
 convergence (day 144) and a random walk too stiff to follow a 30 mm fall (days 146, 147). Rows at 6 and 10 mm per root
-hour improve WUH2 on 5 of 5 days but fail the bar (CEDU +0.87 cm, SCRZ +1.91 cm); not brought to the author. Open.
+hour improve WUH2 on 5 of 5 days but fail the bar (CEDU +0.87 cm, SCRZ +1.91 cm); not brought to the author. The user's own residuals see
+one of three wrong days and flag a clean site, so no in-run test can find the wrong state (section V); the outside
+information of a dense network is pre-registered on Oregon (section W). Open.
 
 ## Withdrawn steps (kept as the record of the diagnosis)
 
@@ -482,3 +487,173 @@ engine m1204r9; two batches of 4 at priority 6, all exit 0. Makers in `gates/ups
   refuses: `ratio_low` in 190, 237, 233, 238 of 240 epochs on days 143 to 146 (search ratio median 1.7 to 2.0 against
   `ratio_threshold` 5.0; HARB about 5e7); then pair_frac, success_rate, no_nl_candidate. The jump test fires 8 to 28
   times a start at UTQI against 0 to 6 at HARB.
+
+## V. Is a wrong wet delay visible in the user's own data? (2026-12-05, from disk only)
+
+**Order.** The managing session (`local_e7e6ffa0`), 2026-12-05 about 08:45: a reading from disk only (no build, no
+engine run, no gate ticket) of whether the user's own residuals show a wrong wet delay state. Read and accepted by the
+managing session about 08:50 (its re-read of table V.2 with the command below gave the same numbers), with two
+corrections of wording, both applied here. Scripts and outputs: `D:/GnssProcessorSupport/gates/user_wet_delay/`
+(`uwd_lib.py`, `m1_truth_days.py`, `m23_census_corr.py`, `near_net.py`, each with its `_out.txt`; `REPORT.md`,
+`candidates.md`). Every number in this section is computed by those scripts unless marked read.
+
+**Statistic.** At each epoch the user's ionosphere-free, pivot-differenced post-fit phase residuals
+(`closed_loop_sat_trace.csv`, `sd_res_phase_m` on L1C and L2W) are regressed, weighted by the logged
+`sd_sigma_phase_m`, on the wet mapping column after the east, north and up columns are projected out (the single
+difference removes the receiver clock). The coefficient dT_hat is in metres of zenith wet delay: a state too high by d
+leaves dT_hat near -d if the residuals carry the error. Azimuths from the day's CODE SP3 (the computed elevation equals
+the logged `elev_deg` to 0.001 degree at all four truth starts). Wet mapping: Niell, the engine's default
+(`receiver.troposphere_mapping_function` nmf, section A3c). Truth: the 24 h static runs `_rap_a3g_*` (`tropo_m`).
+
+**V.1 Geometry and size of the signature** (row `agu3_r11`; mask 10 / 15 / 20 degrees):
+
+| start | visible fraction (median) | corr(wet column, up column) | 3 cm signature rms mm | IF post-fit phase rms mm |
+|---|---|---|---|---|
+| 144_wuh2 | 0.231 / 0.220 / 0.169 | 0.961 / 0.964 / 0.983 | 7.7 / 7.4 / 3.4 | 7.6 / 7.3 / 6.9 |
+| 146_wuh2 | 0.257 / 0.234 / 0.169 | 0.956 / 0.961 / 0.983 | 8.6 / 7.7 / 3.4 | 7.0 / 6.9 / 6.2 |
+| 147_wuh2 | 0.236 / 0.221 / 0.164 | 0.961 / 0.964 / 0.983 | 8.0 / 7.5 / 3.5 | 7.4 / 7.3 / 6.9 |
+| 146_harb | 0.272 / 0.210 / 0.171 | 0.947 / 0.966 / 0.978 | 12.6 / 5.9 / 3.7 | 3.7 / 3.1 / 3.0 |
+
+About a quarter of a wet delay error lies outside what the kinematic height and the clock absorb, and that part is
+carried by the satellites between 10 and 20 degrees (at a 20 degree mask the signature halves). A 3 cm error leaves 8 to
+9 mm rms per epoch at WUH2, the size of the post-fit noise there. Per-epoch sd of dT_hat at mask 10: formal 17 to 23 mm,
+empirical 19 to 27 mm at WUH2.
+
+**V.2 State error, stated sd and dT_hat by half hour** (mask 10; se from the scatter in the window; mm):
+
+| start | half hour 2 / 3 / 4 / 5: state error | stated sd | dT_hat | se |
+|---|---|---|---|---|
+| 144_wuh2 | +40 / +30 / +27 / +20 | 6.0 / 4.6 / 4.2 / 3.4 | -18.4 / -15.6 / -15.6 / +6.6 | 11.0 / 4.0 / 2.6 / 2.0 |
+| 146_wuh2 | +5 / +24 / +24 / +10 | 6.0 / 4.5 / 4.0 / 3.5 | -2.3 / +2.7 / +1.5 / +13.4 | 7.4 / 5.6 / 1.7 / 6.0 |
+| 147_wuh2 | -1 / +5 / +15 / +20 | 5.3 / 4.5 / 4.2 / 3.6 | -14.9 / -4.4 / -3.6 / +18.4 | 8.4 / 2.4 / 2.1 / 3.6 |
+| 146_harb | +2 / -1 / -2 / -5 | 3.8 / 2.2 / 1.9 / 2.1 | +2.9 / -2.1 / -1.9 / -2.3 | 0.5 / 0.6 / 0.7 / 0.6 |
+
+After minute 60 (whole start): 144_wuh2 error +29.0 mm, dT_hat -10.8 mm; 146_wuh2 +15.9, +3.8; 147_wuh2 +9.9, -1.2;
+146_harb -1.5, -0.9. In rows `agu3_r9`, `r9t6`, `r9t10` dT_hat moves by at most 3.1 mm while the state error moves by up
+to 12 mm. The pre-fit innovations (`sd_innov_phase_m`) give the same picture with slip outliers. Reading (the managing
+session's wording): the statistic sees one of the three wrong days (144_wuh2, blocks 2 to 4: right sign, about half
+the size, the last two at 4 and 6 times their stated se); day 146 at +24 mm shows nothing; at HARB, with no error, -2 mm
+stands at about 3 se. It is UNRELIABLE as a detector: one of three wrong days, and a false 3 se at the clean site.
+
+**V.3 The 85 starts** (row `agu3_r11`; z = mean dT_hat after minute 60 over the standard error of 10-minute block
+means): median +0.02, 5 / 25 / 75 / 95 % -2.40 / -0.82 / +1.04 / +3.11; |z| over 3 at 6 starts, none at WUH2 (WTZZ 143,
+KOKB 144 and 146, CEDU 147, QUIN 146, SCRZ 147). Spearman rank correlation with the start's Up (mean of minutes 120 to
+180): z -0.010, |z| with |Up| -0.139. WUH2 day 144 (z -1.44) is not separable from HARB day 146 (z -1.08).
+
+**V.4 First hour and time correlation.** Logged `zwd_sd` at minutes 5 / 15 / 30 / 45 / 59: 144_wuh2 105 / 29 / 12 /
+9.2 / 6.6 mm; 146_wuh2 88 / 20 / 11 / 8.8 / 6.8; 147_wuh2 78 / 17 / 12 / 8.9 / 6.2; 146_harb 118 / 26 / 9.6 / 6.5 / 5.0.
+The phase rows drive it down (white accumulation of the phase rows alone, ambiguities taken as known, gives 1.7 to
+2.1 mm at minute 59); the code rows give the wet delay almost nothing in a kinematic user (250 to 310 mm after an
+hour). Autocorrelation, median over the 85 starts (10 / 90 %): per-satellite IF phase post-fit residual lag 1 (30 s)
++0.68 (+0.49 / +0.78), lag 10 (5 min) +0.10 (-0.02 / +0.21); code +0.22 / +0.02. Variance inflation of a 30-minute mean
+from the measured autocorrelation: 4.75 (1.4 / 13.4). The residuals' own correlation accounts for at least a factor of
+2.2 on the sd (1.2 / 3.7). This is a lower bound, not an attribution: the post-fit residual has lost the slow part that
+the float ambiguities and the states absorbed, and that part is what biases the state; it cannot be measured from
+post-fit residuals. Error over sd at WUH2 at 06:00: 6 to 8 (read, section R).
+
+**V.5 Candidates** (`candidates.md`, each as statistic, null and level): C1, a process noise set by the projected
+innovation variance (its null must carry the measured autocorrelation); C2, a consistency test with a re-open of the
+state's variance, CLOSED AS A DETECTOR by V.2 and V.3 (managing session, 2026-12-05); C3, the network's station wet
+delays as outside information; C4, an honest variance only. Nearest E26 network station to each user (`near_net_out.txt`):
+co-located only at WTZZ (WTZR), ARHT (SCTB, 3 km) and KOKB (KOKV); STPM 280 km; BADG, BAKE, QUIN, UTQI and WUH2 555 to
+904 km (WUH2 to HKSL); the nine others over 1,000 km. The global E26 network cannot supply WUH2's wet delay; the dense
+Oregon network (spacing median 50 km) can be tested.
+
+**Ruling (the managing session, 2026-12-05).** Accepted: no in-run residual test is ordered; candidate C2 is closed as
+a detector. Next: the outside information on the Oregon network (section W).
+
+Re-read:
+
+```
+cd D:\GnssProcessorSupport\gates\user_wet_delay
+py -3.14 -B m1_truth_days.py agu3_r11
+py -3.14 -B m23_census_corr.py agu3_r11
+py -3.14 -B near_net.py
+```
+
+## W. Pre-registration: the network's station wet delays for the user, on the Oregon network (2026-12-05)
+
+**Order.** The managing session, 2026-12-05 about 08:50: prepare, run nothing; the network arm is named by the managing
+session from gps-reference's arms A1 to A3 of day 316 (card ORG). Written before any reading of the named arm.
+
+**W.a The trace and the heights (read and computed on arm A, `runs_orgn/_rap_orgA_n316_6`).** The station wet delay
+and its sd per epoch are in `logs/network_zwd.csv` (columns `week, tow, station, zwd_m, std_m, carried`), written
+under `network.trace_zwd` (armed in the reference file): the a priori state plus the reconstructed correction, i.e.
+the full zenith wet delay above the GPT3 hydrostatic a priori (`receiver.troposphere_apriori_source` gpt3, mapping nmf),
+and its datum-conditioned formal sd; `carried` is 1 once a carry prior was injected (1.00 of epochs after 01:00 at every
+station). Arm A: 51 stations, 701 to 720 epochs each; values 0.028 to 0.151 m at 03:00, none negative; formal sd at
+03:00 4.2 to 16.1 mm (median about 5.5). Station positions: `logs/network_stations.csv` (ECEF). Ellipsoidal heights
+-16 to 1,711 m (median 677). At 03:00 the wet delay falls with height: corr(h, zwd) -0.88, a log-linear fit gives a
+scale height of 1.33 km, which also carries the coast-to-inland moisture gradient (the coastal stations are the low
+ones). Reader: `py -3.14 -B a_zwd_trace.py [run dir]` (`a_zwd_trace_out.txt`). LFLO00USA's value moves 0.147 / 0.090 /
+0.119 m at 01:00 / 03:00 / 05:59 (the RTCM-derived file with 3.9 m code rms in card ORG).
+
+**W.b The leave-one-out reading, run once the arm is named.**
+
+- Input: `network_zwd.csv` and `network_stations.csv` of the named arm; every station present at the epoch; hours 2
+  to 6 only (01:00 to 06:00). Values in the NETWORK'S OWN DATUM: each station's estimate is predicted from the others at
+  the same epoch; no outside truth enters (a regional network cannot separate a common wet delay from the satellite
+  clocks, and a user of its clocks needs its datum).
+- Primary form, fixed now: per epoch, a weighted least-squares fit over the other stations of
+  ln(zwd) = a + b E + c N + d h (E, N in km on the tangent plane at the network centroid, h ellipsoidal in km; weights
+  zwd^2 / std^2, the first-order variance of ln zwd), evaluated at the left-out station. The height term is exponential
+  because the wet refractivity falls close to exponentially with height (water vapour scale height of order 1.5 to
+  2 km); its scale is estimated at every epoch from the network itself (d = -1 / H), never set by hand. The plane terms
+  stand beside it so that the coast-to-inland gradient, which correlates with height on this bed, is not forced into
+  the height term.
+- Secondary form, also fixed now and reported beside the primary (no choice after the fact): the three nearest other
+  stations, each reduced to the left-out station's height with that epoch's fitted d, weighted by inverse squared
+  distance.
+- Outputs: the residual r = zwd minus prediction; its robust sd (1.4826 times the median absolute deviation) and rms
+  by hour (2 to 6); by distance to the nearest other station (bins 0 to 25, 25 to 50, 50 to 75, 75 to 110 km; the six
+  held-out users sit at 19 to 108 km); by height difference to that station (0 to 200, 200 to 500, over 500 m); the
+  ratio of r to the stated sd (sqrt(std^2 + prediction variance)) as a check of the network's formal sd; the share of
+  |r| over 3.29 robust sd (two-sided 1e-3; the null expects 0.1 %); the five stations with the largest median |r|
+  (LFLO00USA and LPSB00USA, the RTCM-derived files of card ORG, named in advance). No station is excluded by hand.
+- The scatter in the users' distance and height bins, hours 2 to 6, is the stated sd a user prior would carry. In a
+  live build the sd comes from the same epoch's leave-one-out over the network's stations, not from this table.
+- Decision, fixed now (no hand-set bar): C3 goes forward to a build proposal if the leave-one-out robust sd in the
+  bins of the six users (19 to 108 km) is smaller than the user's own wet delay error, i.e. the rms over hours 2 to 6 of
+  the user state minus the user's static truth in the network's datum (W.c gives the datum offset), at those six users
+  in arm B's rows without the network corrections. Otherwise C3 stops and the card says so.
+
+**W.c The size of the network's common part (truth runs, to be ordered by the managing session through the gate).**
+
+- Statistic: per epoch of hours 2 to 6, d_i = network zwd_i minus the 24 h static PPP wet delay at station i (CODE
+  clocks); the common part = mean of d_i over the stations, its change over hours 2 to 6; the spread = sd of d_i about
+  that mean.
+- Stations (all in arm A; replaced by the nearest in height and coast from the named arm if absent): P44600USA (-16 m,
+  coast, RINEX 2.11), ONAB00USA (18 m, coast, 3.05), SPRA00USA (567 m, 3.05), P06300USA (965 m, 2.11), BASQ00USA (1,349
+  m, 3.05, Leica), MDMT00USA (1,711 m, 2.11). The 3.05 and 2.11 readers both appear, and the heights span the bed.
+- Configuration: the posture of `gates/orgn_step1/make_ppp.py` (`config/ppp_start_dual.json` at e7ccb60; GPS only;
+  `filter.process_noise.position_q` 0, static; no download; the day's CODE products on disk) with the troposphere
+  matched to the network arm: `receiver.troposphere_apriori_source` gpt3, `receiver.troposphere_mapping_function` nmf
+  (the default of both), `estimation.estimate_tropo_gradients` false (the default of both), `processing.elevation_mask_deg`
+  15 (the network arm's value; the frame-check runs used 10). The frame-check runs `_ppp316_spra` and `_ppp316_p063`
+  cannot serve: their configuration leaves the a priori at its default, standard_atmosphere, which offsets the wet delay
+  by 1.5 to 3 cm against GPT3 (section A3c).
+- A large common part says the network's datum differs from an absolute wet delay; the user prior is then consistent
+  only with the network's own clocks, which is the case it is built for. The spread is the part a user cannot inherit
+  from the clocks.
+
+**W.d What the user needs that is not built** (sized against the ionosphere path of cards IOF and NIW; nothing of it is
+built before the managing session's go):
+
+1. Trace path first (as card IOF did for the ionosphere): a reader of a network run's `network_zwd.csv` and
+   `network_stations.csv` for the user, `include/realtime/NetworkZwdFile.hpp` and `src/core/realtime/NetworkZwdFile.cpp`
+   (about 140 and 240 lines by analogy with `NetworkIonoFile`), key `network.closed_loop.zwd_source` (`off`, `file`,
+   later `wire`; default off, byte-identical off) with its ledger row.
+2. The interpolator of W.b's primary form with its per-epoch leave-one-out sd: one value type and a function,
+   `include/realtime/ZwdInterpolate.hpp` and `.cpp` (about 150 lines), unit tests in a new suite file.
+3. The prior on the user's wet delay state: a pseudo-observation with the leave-one-out sd, a member
+   `applyNetworkZwd_` in `src/core/realtime/RealTimeEngineEstimate.cpp`, after the update and before AR (the real-time
+   decision tree), counters in `RealTimeEngineSsrDiag.cpp` and the run-end report.
+4. The event at both edges (standing invariant 7): when the prior appears (first epoch, or return after a gap or a
+   change of the station set) its innovation against the state is tested at 1e-3 with the sum of both variances, the
+   event logged with a counter, and a failed test re-opens the state's variance before the prior applies; when it
+   disappears (stream gap, missing stations) the state keeps only its own random walk, no stale prior is carried, and
+   the gap is logged; a return is tested like a first sighting.
+5. The wire, after the trace path is proven: a station wet delay record in `products/NetworkProductIO` with a producer
+   key `network.emit_station_zwd` (writer in `network/emit/`, about 100 and 120 lines by analogy with `LinkIono`), the
+   same standing condition as `network.emit_link_iono` (every reader of the stream knows the record), a ledger row, and
+   the CMake source list.
