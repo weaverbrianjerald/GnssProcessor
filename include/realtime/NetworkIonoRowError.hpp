@@ -103,7 +103,7 @@ private:
 };
 
 /// Why a pass started.
-enum class IonoPassStart { None, First, Return, ReferenceChange };
+enum class IonoPassStart { None, First, Return, ReferenceChange, LocalTerm };
 
 /// Why a pass ended.
 enum class IonoPassEnd { Left, ReferenceChange };
@@ -113,6 +113,9 @@ struct IonoRowSigma {
     std::string sat;        ///< The satellite s.
     double sigma_m{ 0.0 };  ///< The row's sigma s = scale sqrt(nu / (nu - 2)); zero for the plane reference.
     std::string sites;      ///< The correction's site set (sorted names joined); empty for the plane reference.
+    /// The local term (network.closed_loop.iono_file_local) switched on or off for the satellite this epoch: the
+    /// row's variance changes scale, so its pass restarts (never carried).
+    bool restart{ false };
 };
 
 /// What the filter does with one satellite's error state this epoch.
@@ -144,6 +147,7 @@ struct IonoRowErrorCounters {
     long rows_without_tau{ 0 };      ///< Rows withheld: after a pass's first, before the run had a tau.
     long epochs_with_tau{ 0 };       ///< Epochs with a tau.
     long epochs_without_tau{ 0 };    ///< Epochs without one.
+    long starts_local{ 0 };          ///< Passes restarted because the local term switched on or off (printed when nonzero).
 };
 
 /**

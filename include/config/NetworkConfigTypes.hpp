@@ -453,6 +453,32 @@ namespace GnssProcessor {
         /// is withheld until the run has a tau.  The rows then carry the error states and a floor covariance.  Needs
         /// @ref iono_file_combine "plane" and @ref iono_file_sigma_form "epoch".  False: byte-identical (card IOG).
         bool          iono_file_error_state{ false };
+        /// The local ionosphere term on the plane rows (@c network.closed_loop.iono_file_local, default false,
+        /// realtime/NetworkIonoLocal.hpp): each valid plane correction is moved by the collocated residual of its
+        /// sites, a' = a + c^T K^-1 e, with the exact error variance of that prediction under a covariance fitted in
+        /// the run from the sites' plane residuals over the preceding window, scaled by an amplitude factor; the row's
+        /// test is normal at alpha 1e-3.  Its edges (on, off by cause, sites in and out, and under
+        /// @ref iono_file_error_state a pass restart at each switch) are counted.  Needs
+        /// @ref iono_file_combine "plane" and @ref iono_file_sigma_form "epoch".  False: byte-identical.
+        bool          iono_file_local{ false };
+        /// local: the correlation shape, "gauss" (exp(-(d / L)^2), default) or "exp" (exp(-d / L)).
+        std::string   iono_file_local_shape{ "gauss" };
+        /// local: the nugget sn^2 over the window's mean squared site residual (default 0.20).
+        double        iono_file_local_nugget_share{ 0.20 };
+        /// local: the signal s_l^2 over the same (default 0.80).
+        double        iono_file_local_signal_share{ 0.80 };
+        /// local: the covariance window, the preceding this many seconds (default 3600).
+        double        iono_file_local_window_s{ 3600.0 };
+        /// local: the fit is refreshed every this many seconds (default 600).
+        double        iono_file_local_refit_s{ 600.0 };
+        /// local: amplitude term, the epoch's own plane scale over the window's mean (default true).
+        bool          iono_file_local_amp_epoch{ true };
+        /// local: amplitude term, the mean plane scale over the preceding this many seconds over the window's mean
+        /// (default 0: off).
+        double        iono_file_local_amp_recent_s{ 0.0 };
+        /// local: amplitude floor; the factor is the largest of the terms enabled (default 0: none; 1 bounds the
+        /// variance below by the window's level).
+        double        iono_file_local_amp_min{ 0.0 };
         /// Where the consumer's network ionosphere comes from (@c network.closed_loop.iono_source, default "file",
         /// card NIW): @c file reads the four traces of the network run in @ref iono_file_logs; @c wire reads the same
         /// values from the product file the consumer replays (the @c K and @c L records of

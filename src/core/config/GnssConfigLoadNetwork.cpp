@@ -182,6 +182,15 @@ namespace GnssProcessor {
             clc.iono_file_sigma_form   = cl.value("iono_file_sigma_form", std::string("table"));
             clc.iono_file_pivot_anchor = cl.value("iono_file_pivot_anchor", false);
             clc.iono_file_error_state  = cl.value("iono_file_error_state", false);
+            clc.iono_file_local               = cl.value("iono_file_local", false);
+            clc.iono_file_local_shape         = cl.value("iono_file_local_shape", std::string("gauss"));
+            clc.iono_file_local_nugget_share  = cl.value("iono_file_local_nugget_share", 0.20);
+            clc.iono_file_local_signal_share  = cl.value("iono_file_local_signal_share", 0.80);
+            clc.iono_file_local_window_s      = cl.value("iono_file_local_window_s", 3600.0);
+            clc.iono_file_local_refit_s       = cl.value("iono_file_local_refit_s", 600.0);
+            clc.iono_file_local_amp_epoch     = cl.value("iono_file_local_amp_epoch", true);
+            clc.iono_file_local_amp_recent_s  = cl.value("iono_file_local_amp_recent_s", 0.0);
+            clc.iono_file_local_amp_min       = cl.value("iono_file_local_amp_min", 0.0);
             if (cl.contains("iono_file_stations") && cl["iono_file_stations"].is_array())
                 for (const auto& s : cl["iono_file_stations"])
                     if (s.is_string()) clc.iono_file_stations.push_back(s.get<std::string>());
@@ -223,6 +232,23 @@ namespace GnssProcessor {
                 refuse("iono_file_sigma_form \"epoch\" has no measured form for iono_file_combine \"single\"");
             if (clc.iono_file_error_state && (clc.iono_file_combine != "plane" || clc.iono_file_sigma_form != "epoch"))
                 refuse("iono_file_error_state needs iono_file_combine \"plane\" and iono_file_sigma_form \"epoch\"");
+            if (clc.iono_file_local) {
+                if (clc.iono_file_combine != "plane" || clc.iono_file_sigma_form != "epoch")
+                    refuse("iono_file_local needs iono_file_combine \"plane\" and iono_file_sigma_form \"epoch\"");
+                if (clc.iono_file_local_shape != "gauss" && clc.iono_file_local_shape != "exp")
+                    refuse("iono_file_local_shape must be \"gauss\" or \"exp\", got \"" + clc.iono_file_local_shape
+                           + "\"");
+                if (!(clc.iono_file_local_nugget_share > 0.0) || !(clc.iono_file_local_signal_share > 0.0)
+                    || clc.iono_file_local_nugget_share + clc.iono_file_local_signal_share > 1.0 + 1e-12)
+                    refuse("iono_file_local_nugget_share and iono_file_local_signal_share must be positive with a sum "
+                           "of at most 1");
+                if (!(clc.iono_file_local_window_s > 0.0) || !(clc.iono_file_local_refit_s > 0.0)
+                    || clc.iono_file_local_refit_s > clc.iono_file_local_window_s)
+                    refuse("iono_file_local_window_s and iono_file_local_refit_s must be positive, the refresh no "
+                           "longer than the window");
+                if (clc.iono_file_local_amp_recent_s < 0.0 || clc.iono_file_local_amp_min < 0.0)
+                    refuse("iono_file_local_amp_recent_s and iono_file_local_amp_min must not be negative");
+            }
             const auto& e = clc.iono_file_sigma_elev_deg;
             const auto& s = clc.iono_file_sigma_m;
             if (clc.iono_file_sigma_form == "table") {   // the same-epoch form does not read the tables

@@ -356,6 +356,15 @@ void RealTimeEngine::initNetworkIonoFile_() {
     settings.pivot_anchor   = cl.iono_file_pivot_anchor;
     settings.state_birth_std_m = config_.getInitialStd().ionosphere;
     settings.error_state    = cl.iono_file_error_state;
+    settings.local          = cl.iono_file_local;
+    parseIonoLocalShape(cl.iono_file_local_shape, settings.local_budget.shape);   // the loader refused any other
+    settings.local_budget.nugget_share = cl.iono_file_local_nugget_share;
+    settings.local_budget.signal_share = cl.iono_file_local_signal_share;
+    settings.local_budget.window_s     = cl.iono_file_local_window_s;
+    settings.local_budget.refit_s      = cl.iono_file_local_refit_s;
+    settings.local_budget.amp_epoch    = cl.iono_file_local_amp_epoch;
+    settings.local_budget.amp_recent_s = cl.iono_file_local_amp_recent_s;
+    settings.local_budget.amp_min      = cl.iono_file_local_amp_min;
     for (const auto& [sys, table] : cl.iono_file_sigma_m_by_system)
         settings.sigma_by_system[sys[0]] = table;   // one-letter keys (the loader refused any other)
     iono_file_constraint_.setSettings(settings);
@@ -388,6 +397,21 @@ void RealTimeEngine::initNetworkIonoFile_() {
                   "sigma); tau from the sites' plane residuals over the preceding {:g} min at a lag of {:g} min, {} "
                   "pairs or more; rows after a pass's first withheld until the run has a tau; row covariance {:g} m^2",
                   kIonoTauWindowSeconds / 60.0, kIonoTauLagSeconds / 60.0, kIonoTauMinPairs, kIonoRowErrorFloorM2);
+    if (settings.local) {
+        const IonoLocalBudget& b = settings.local_budget;
+        log->info("Network iono file local term armed: each plane correction moved by the collocated residual of "
+                  "its sites, a' = a + c^T K^-1 e, var = (s_l^2 + sn^2 + w^T K w - 2 w^T c) x amplitude, test normal "
+                  "at {:g}; covariance {} over the preceding {:g} min refitted every {:g} min ({:g} km bins to {:g} "
+                  "km, {} pairs a bin, {} bins, {} site values or more), sn^2 = {:g} var, s_l^2 = {:g} var; "
+                  "amplitude the largest of{}{}{} (1 when none); window primed from the file before the start",
+                  kIonoLocalTestK, cl.iono_file_local_shape, b.window_s / 60.0, b.refit_s / 60.0, kIonoLocalBinKm,
+                  kIonoLocalBinKm * static_cast<double>(kIonoLocalBins), kIonoLocalMinPairs, kIonoLocalMinFitBins,
+                  kIonoLocalMinSiteValues, b.nugget_share, b.signal_share,
+                  b.amp_epoch ? " the epoch's plane scale over the window's mean," : "",
+                  b.amp_recent_s > 0.0 ? fmt::format(" the mean over the preceding {:g} min over the window's mean,",
+                                                     b.amp_recent_s / 60.0) : std::string(),
+                  b.amp_min > 0.0 ? fmt::format(" the floor {:g},", b.amp_min) : std::string());
+    }
     // The per-satellite trace, in the run's logs folder (the process's ./logs, as every trace of the run).
     std::filesystem::create_directories("logs");
     iono_file_trace_.open(std::filesystem::path("logs") / "iono_file_trace.csv");
@@ -398,6 +422,7 @@ void RealTimeEngine::initNetworkIonoFile_() {
                                  ? ",scale_m,nu,t_crit,spread_m,leverage_u,n_sites,inside,plane_ref" : "")
                          << (settings.error_state ? ",tau_s,err_step,err_k,err_start,err_phi,err_q_m2,err_sbar_m,err_apply"
                                                   : "")
+                         << (settings.local ? ",local,local_delta_m,sigma_plane_m" : "")
                          << '\n';
     else
         log->warn("Network iono file: cannot open logs/iono_file_trace.csv; the run continues without it");
