@@ -81,6 +81,7 @@
 namespace GnssProcessor {
 
 struct NetworkProductRecord;   // products/NetworkProductIO.hpp (the wire source's records, card NIW)
+class NetworkZwdPrior;         // realtime/NetworkZwdPrior.hpp (the user's wet-delay seed, network.closed_loop.zwd_prior)
 
 /**
  * @brief Self-contained real-time PPP processing engine.
@@ -1626,6 +1627,7 @@ private:
     void applyZwdConstraint(RtEpochContext& ctx);       ///< Soft a-priori ZWD pseudo-observation.
     void applyNetworkIonoPrior(RtEpochContext& ctx);    ///< Network slant-iono BLUP prior (ionosphere-weighted).
     void applyNetworkIonoFile_(RtEpochContext& ctx);    ///< The network's slant ionosphere from a network run's traces, between-satellite rows (network.closed_loop.iono_file).
+    void applyNetworkZwdPrior_(RtEpochContext& ctx);    ///< The wet-delay seed from a network run's station wet delays, one row per state birth (network.closed_loop.zwd_prior "seed").
     /// One row per offered satellite of the file corrections into logs/iono_file_trace.csv (no-op when the trace is not open).
     void writeIonoFileTrace_(const GnssTime& t, const std::vector<IonoFileCorrection>& corr,
                              const std::map<std::string, IonoFileUserState>& state,
@@ -1718,6 +1720,7 @@ private:
     /// The receiver class's error scales of the fixing-gate forms from the header's receiver type (silent unless a form is armed).
     void applyReceiverClassScales(AmbiguityResolverConfig& ar_config) const;
     void initNetworkIonoFile_();        ///< Reads the network run's traces when network.closed_loop.iono_file is on (throws on a failed read).
+    void initNetworkZwdPrior_();        ///< Reads the network run's station wet delays when network.closed_loop.zwd_prior is "seed" (throws on a failed read or a troposphere posture unlike the user's).
     void seedInitialState();            ///< initializeState + the Earth-centred a-priori fallback.
     void initTraceLoggers();            ///< TraceLogger, the L10 SSR-consumer trace, slip traces.
 
@@ -1860,6 +1863,9 @@ private:
     std::map<std::string, double> float_phase_scale_map_;
     /// The network run's slant ionosphere and integer flags (network.closed_loop.iono_file); null when off.
     std::unique_ptr<NetworkIonoFile> iono_file_;
+    /// The wet-delay seed's table, seeded flag and counters (network.closed_loop.zwd_prior "seed"); null when off.
+    /// A member, not epoch context: the seeded flag must survive from epoch to epoch.
+    std::unique_ptr<NetworkZwdPrior> zwd_prior_;
     /// The product records of the wire source (network.closed_loop.iono_source "wire", card NIW): not owned, set by
     /// setNetworkIonoWireRecords before initialize; null otherwise.
     const std::vector<NetworkProductRecord>* iono_wire_records_{ nullptr };

@@ -1,0 +1,414 @@
+#include "realtime/NetworkZwdPrior.hpp"
+
+#include "math/Coordinates.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <limits>
+#include <set>
+
+#include <fmt/format.h>
+
+namespace GnssProcessor {
+namespace {
+
+constexpr double kWeekSeconds = 604800.0;
+constexpr std::size_t kNone = std::numeric_limits<std::size_t>::max();
+
+/// Split one CSV line (the network's traces carry no quoted fields) and drop a trailing carriage return.
+void splitCsv(const std::string& line, std::vector<std::string>& out) {
+    out.clear();
+    std::size_t start = 0;
+    while (true) {
+        const std::size_t pos = line.find(',', start);
+        if (pos == std::string::npos) {
+            out.emplace_back(line.substr(start));
+            break;
+        }
+        out.emplace_back(line.substr(start, pos - start));
+        start = pos + 1;
+    }
+    if (!out.back().empty() && out.back().back() == '\r') out.back().pop_back();
+}
+
+/// Parse a number; @p ok is false for an empty or malformed field.
+double toDouble(const std::string& s, bool& ok) {
+    ok = false;
+    if (s.empty()) return 0.0;
+    try {
+        std::size_t used = 0;
+        const double v = std::stod(s, &used);
+        ok = used > 0 && std::isfinite(v);
+        return v;
+    } catch (...) {
+        return 0.0;
+    }
+}
+
+/// Open a CSV at its header and map each needed column to its index.
+bool openCsv(const std::string& path, const std::vector<std::string>& needed, std::ifstream& in,
+             std::map<std::string, std::size_t>& col, std::string& error) {
+    in.open(path);
+    if (!in) {
+        error = "cannot open " + path;
+        return false;
+    }
+    std::string line;
+    std::vector<std::string> fields;
+    while (std::getline(in, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        splitCsv(line, fields);
+        for (std::size_t i = 0; i < fields.size(); ++i) col[fields[i]] = i;
+        break;
+    }
+    for (const auto& name : needed)
+        if (!col.count(name)) {
+            error = path + " has no column '" + name + "'";
+            return false;
+        }
+    return true;
+}
+
+double planeDistanceKm(const NetworkZwdStation& a, const NetworkZwdStation& b) {
+    return std::hypot(a.e_km - b.e_km, a.n_km - b.n_km);
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------------------------------------------
+// The table
+// ---------------------------------------------------------------------------------------------------------------
+
+std::int64_t NetworkZwdFile::keyOf(double gps_seconds) {
+    return static_cast<std::int64_t>(std::llround(gps_seconds * 10.0));
+}
+
+void NetworkZwdFile::setFrame(const std::vector<std::pair<std::string, Eigen::Vector3d>>& stations_ecef) {
+    centroid_.setZero();
+    for (const auto& [name, x] : stations_ecef) centroid_ += x;
+    if (!stations_ecef.empty()) centroid_ /= static_cast<double>(stations_ecef.size());
+    const auto llh = Coordinates::ecefToLlh(centroid_);
+    lat0_ = llh.lat_rad;
+    lon0_ = llh.lon_rad;
+    stations_.clear();
+    for (const auto& [name, x] : stations_ecef) {
+        NetworkZwdStation s = project(x);
+        s.name = name;
+        stations_.push_back(s);
+    }
+}
+
+NetworkZwdStation NetworkZwdFile::project(const Eigen::Vector3d& ecef) const {
+    const Eigen::Vector3d d = ecef - centroid_;
+    const double sl = std::sin(lon0_), cl = std::cos(lon0_), sp = std::sin(lat0_), cp = std::cos(lat0_);
+    NetworkZwdStation s;
+    s.e_km = (-sl * d.x() + cl * d.y()) / 1e3;
+    s.n_km = (-sp * cl * d.x() - sp * sl * d.y() + cp * d.z()) / 1e3;
+    s.h_km = Coordinates::ecefToLlh(ecef).h_m / 1e3;
+    return s;
+}
+
+NetworkZwdFile NetworkZwdFile::read(const std::string& logs_dir, const std::string& exclude_station,
+                                    std::string& error) {
+    NetworkZwdFile t;
+    error.clear();
+    std::vector<std::pair<std::string, Eigen::Vector3d>> ecef;
+    std::vector<std::string> f;
+    std::string line;
+    {
+        std::ifstream in;
+        std::map<std::string, std::size_t> col;
+        if (!openCsv(logs_dir + "/network_stations.csv", { "station", "ecef_x", "ecef_y", "ecef_z" }, in, col, error))
+            return {};
+        while (std::getline(in, line)) {
+            if (line.empty() || line[0] == '#') continue;
+            splitCsv(line, f);
+            if (f.size() <= std::max({ col["station"], col["ecef_x"], col["ecef_y"], col["ecef_z"] })) continue;
+            if (f[col["station"]] == exclude_station) continue;
+            bool ox = false, oy = false, oz = false;
+            const Eigen::Vector3d x(toDouble(f[col["ecef_x"]], ox), toDouble(f[col["ecef_y"]], oy),
+                                    toDouble(f[col["ecef_z"]], oz));
+            if (ox && oy && oz) ecef.emplace_back(f[col["station"]], x);
+        }
+    }
+    if (ecef.empty()) {
+        error = logs_dir + "/network_stations.csv lists no station";
+        return {};
+    }
+    t.setFrame(ecef);
+    std::map<std::string, std::size_t> index;
+    for (std::size_t i = 0; i < t.stations_.size(); ++i) index[t.stations_[i].name] = i;
+    {
+        std::ifstream in;
+        std::map<std::string, std::size_t> col;
+        if (!openCsv(logs_dir + "/network_zwd.csv", { "week", "tow", "station", "zwd_m", "std_m" }, in, col, error))
+            return {};
+        const std::size_t iw = col["week"], it = col["tow"], is = col["station"], iz = col["zwd_m"],
+                          isd = col["std_m"];
+        const std::size_t width = std::max({ iw, it, is, iz, isd }) + 1;
+        while (std::getline(in, line)) {
+            if (line.empty() || line[0] == '#') continue;
+            splitCsv(line, f);
+            if (f.size() < width) continue;
+            const auto st = index.find(f[is]);
+            if (st == index.end()) continue;   // the excluded station, or one without a position
+            bool ow = false, ot = false, oz = false, os = false;
+            const double seconds = toDouble(f[iw], ow) * kWeekSeconds + toDouble(f[it], ot);
+            const double z = toDouble(f[iz], oz), s = toDouble(f[isd], os);
+            if (!(ow && ot && oz && os) || !(s > 0.0)) continue;
+            t.epochs_[keyOf(seconds)].push_back({ st->second, z, s });
+            ++t.rows_;
+        }
+    }
+    if (t.epochs_.empty()) {
+        error = logs_dir + "/network_zwd.csv has no row for the listed stations";
+        return {};
+    }
+    return t;
+}
+
+NetworkZwdFile NetworkZwdFile::fromRows(
+    const std::vector<std::pair<std::string, Eigen::Vector3d>>& stations_ecef,
+    const std::map<double, std::vector<std::tuple<std::string, double, double>>>& rows) {
+    NetworkZwdFile t;
+    t.setFrame(stations_ecef);
+    std::map<std::string, std::size_t> index;
+    for (std::size_t i = 0; i < t.stations_.size(); ++i) index[t.stations_[i].name] = i;
+    for (const auto& [seconds, values] : rows)
+        for (const auto& [name, z, s] : values) {
+            t.epochs_[keyOf(seconds)].push_back({ index.at(name), z, s });
+            ++t.rows_;
+        }
+    return t;
+}
+
+const std::vector<NetworkZwdValue>* NetworkZwdFile::epoch(double gps_seconds) const {
+    const auto it = epochs_.find(keyOf(gps_seconds));
+    return it == epochs_.end() ? nullptr : &it->second;
+}
+
+std::vector<const std::vector<NetworkZwdValue>*> NetworkZwdFile::epochsBefore(double gps_seconds, int n) const {
+    std::vector<const std::vector<NetworkZwdValue>*> out;
+    auto it = epochs_.lower_bound(keyOf(gps_seconds));
+    while (static_cast<int>(out.size()) < n && it != epochs_.begin()) {
+        --it;
+        out.push_back(&it->second);
+    }
+    return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The interpolation
+// ---------------------------------------------------------------------------------------------------------------
+
+bool zwdHeightSlope(const NetworkZwdFile& file, const std::vector<NetworkZwdValue>& values, std::size_t exclude,
+                    double& d) {
+    Eigen::Matrix4d N = Eigen::Matrix4d::Zero();
+    Eigen::Vector4d b = Eigen::Vector4d::Zero();
+    int used = 0;
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        if (i == exclude) continue;
+        const auto& v = values[i];
+        const auto& s = file.stations()[v.station];
+        const double z = std::max(v.zwd_m, 1e-3);
+        const double w = (z / v.sigma_m) * (z / v.sigma_m);
+        const Eigen::Vector4d a(1.0, s.e_km, s.n_km, s.h_km);
+        N += w * a * a.transpose();
+        b += w * a * std::log(z);
+        ++used;
+    }
+    if (used < 8) return false;
+    const Eigen::FullPivLU<Eigen::Matrix4d> lu(N);
+    if (!lu.isInvertible()) return false;
+    d = lu.solve(b)(3);
+    return std::isfinite(d);
+}
+
+std::vector<std::size_t> zwdNearestThree(const NetworkZwdFile& file, const std::vector<NetworkZwdValue>& values,
+                                         const NetworkZwdStation& point, std::size_t exclude) {
+    std::vector<std::size_t> idx;
+    for (std::size_t i = 0; i < values.size(); ++i)
+        if (i != exclude) idx.push_back(i);
+    std::stable_sort(idx.begin(), idx.end(), [&](std::size_t a, std::size_t b) {
+        return planeDistanceKm(file.stations()[values[a].station], point)
+             < planeDistanceKm(file.stations()[values[b].station], point);
+    });
+    if (idx.size() > 3) idx.resize(3);
+    return idx;
+}
+
+double zwdInterpolate(const NetworkZwdFile& file, const std::vector<NetworkZwdValue>& values,
+                      const std::vector<std::size_t>& chosen, const NetworkZwdStation& point, double d) {
+    double sw = 0.0, swz = 0.0;
+    for (const std::size_t i : chosen) {
+        const auto& s = file.stations()[values[i].station];
+        const double dist = std::max(planeDistanceKm(s, point), 1.0);
+        const double w = 1.0 / (dist * dist);
+        sw += w;
+        swz += w * values[i].zwd_m * std::exp(d * (point.h_km - s.h_km));
+    }
+    return swz / sw;
+}
+
+bool zwdOwnResidual(const NetworkZwdFile& file, const std::vector<NetworkZwdValue>& values, std::size_t k,
+                    double& residual) {
+    double d = 0.0;
+    if (!zwdHeightSlope(file, values, k, d)) return false;
+    const NetworkZwdStation& self = file.stations()[values[k].station];
+    const auto near = zwdNearestThree(file, values, self, k);
+    if (near.empty()) return false;
+    residual = values[k].zwd_m - zwdInterpolate(file, values, near, self, d);
+    return true;
+}
+
+ZwdTroposphere readZwdTroposphere(const std::string& logs_dir, std::string& error) {
+    ZwdTroposphere t;
+    error.clear();
+    const std::string path = logs_dir + "/gnss_config.log";
+    std::ifstream in(path);
+    if (!in) {
+        error = "cannot open " + path;
+        return {};
+    }
+    const auto field = [](const std::string& line, const std::string& key) {
+        const std::size_t p = line.find(key);
+        if (p == std::string::npos) return std::string{};
+        const std::size_t b = p + key.size();
+        const std::size_t e = line.find_first_of(", \r\n", b);
+        return line.substr(b, e == std::string::npos ? std::string::npos : e - b);
+    };
+    std::string line;
+    while (std::getline(in, line)) {
+        if (t.apriori.empty() && line.find("Troposphere a priori: source=") != std::string::npos) {
+            t.apriori = field(line, "source=");
+            t.mapping = field(line, "mapping=");
+        }
+        if (t.gradients.empty() && line.find("Toggles: tropo_grad=") != std::string::npos)
+            t.gradients = field(line, "tropo_grad=");
+    }
+    if (t.apriori.empty() || t.mapping.empty())
+        error = path + " has no 'Troposphere a priori: source=..., mapping=...' line";
+    else if (t.gradients.empty())
+        error = path + " has no 'Toggles: tropo_grad=...' line";
+    if (!error.empty()) return {};
+    return t;
+}
+
+std::string zwdPostureRefusal(const ZwdTroposphere& network, const ZwdTroposphere& user, const std::string& logs_dir) {
+    if (network.apriori == user.apriori && network.mapping == user.mapping && network.gradients == user.gradients)
+        return {};
+    return fmt::format(
+        "network.closed_loop.zwd_prior: the network run's troposphere posture (a priori {}, mapping {}, gradients {}; "
+        "{}/gnss_config.log) differs from the user's (a priori {}, mapping {}, gradients {})",
+        network.apriori, network.mapping, network.gradients, logs_dir, user.apriori, user.mapping, user.gradients);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The seed
+// ---------------------------------------------------------------------------------------------------------------
+
+void NetworkZwdPrior::setup(NetworkZwdFile file, const Eigen::Vector3d& user_ecef, const ZwdPriorSettings& settings) {
+    file_ = std::move(file);
+    settings_ = settings;
+    user_ = file_.project(user_ecef);
+    user_.name = "user";
+    nearest_km_ = std::numeric_limits<double>::infinity();
+    for (const auto& s : file_.stations()) {
+        const double dist = planeDistanceKm(s, user_);
+        if (dist < nearest_km_) {
+            nearest_km_ = dist;
+            nearest_name_ = s.name;
+        }
+    }
+    counters_.outside = !(nearest_km_ <= settings_.max_km);
+}
+
+ZwdSeedDecision NetworkZwdPrior::decide(double gps_seconds, double state_sd, double birth_sd) {
+    ZwdSeedDecision out;
+    if (seeded_ && state_sd >= settings_.rebirth_fraction * birth_sd) {   // a re-birth: the state lost its seed
+        seeded_ = false;
+        ++counters_.rebirths;
+    }
+    if (seeded_ || counters_.outside) return out;
+    const std::vector<NetworkZwdValue>* values = file_.epoch(gps_seconds);
+    if (values == nullptr) {
+        ++counters_.no_epoch;
+        return out;
+    }
+    double d = 0.0;
+    if (!zwdHeightSlope(file_, *values, kNone, d)) {
+        ++counters_.no_slope;
+        return out;
+    }
+    const auto near = zwdNearestThree(file_, *values, user_, kNone);
+    const auto window = file_.epochsBefore(gps_seconds, settings_.return_epochs);
+    std::vector<std::size_t> kept;
+    for (std::size_t j = 0; j < near.size(); ++j) {
+        const std::size_t i = near[j];
+        const std::size_t station = (*values)[i].station;
+        const std::string& name = file_.stations()[station].name;
+        double r = 0.0;
+        if (!zwdOwnResidual(file_, *values, i, r) || std::abs(r) > settings_.neighbour_m) {
+            ++counters_.neighbour_drop;
+            ++counters_.dropped_by_station[name];
+            continue;
+        }
+        bool returned = true;
+        for (const auto* past : window) {
+            for (std::size_t m = 0; m < past->size(); ++m) {
+                if ((*past)[m].station != station) continue;
+                double rp = 0.0;
+                if (zwdOwnResidual(file_, *past, m, rp) && std::abs(rp) > settings_.neighbour_m) returned = false;
+                break;
+            }
+            if (!returned) break;
+        }
+        if (!returned) {
+            ++counters_.neighbour_not_returned;
+            ++counters_.dropped_by_station[name];
+            continue;
+        }
+        kept.push_back(i);
+        out.neighbours[j] = name;
+    }
+    if (kept.size() < 2) {
+        ++counters_.too_few_neighbours;
+        out.neighbours = {};
+        return out;
+    }
+    out.apply = true;
+    out.value_m = zwdInterpolate(file_, *values, kept, user_, d);
+    out.sigma_m = settings_.sigma_m;
+    out.reseed = ever_seeded_;
+    if (ever_seeded_)
+        ++counters_.reseed;
+    else
+        ++counters_.first_use;
+    seeded_ = true;
+    ever_seeded_ = true;
+    return out;
+}
+
+std::string NetworkZwdPrior::runStartLine() const {
+    return fmt::format(
+        "zwd_prior seed: {} network stations, {} epochs, {} rows; nearest to the user {} at {:.1f} km ({}); sigma {:.4f} "
+        "m, bound {:.0f} km, neighbour bound {:.3f} m over the seed epoch and the {} network epochs before it",
+        file_.stations().size(), file_.epochCount(), file_.rowCount(), nearest_name_, nearest_km_,
+        counters_.outside ? "OUTSIDE: no seed for the run" : "inside", settings_.sigma_m, settings_.max_km,
+        settings_.neighbour_m, settings_.return_epochs);
+}
+
+std::string NetworkZwdPrior::runEndLine() const {
+    std::string by;
+    for (const auto& [name, n] : counters_.dropped_by_station)
+        by += fmt::format("{}{} {}", by.empty() ? "" : ", ", name, n);
+    return fmt::format(
+        "zwd_prior: first_use {}, reseed {}, rebirths {}, outside {}, no_epoch {}, no_slope {}, too_few_neighbours {}, "
+        "neighbour_drop {}, neighbour_not_returned {}{}",
+        counters_.first_use, counters_.reseed, counters_.rebirths, counters_.outside ? 1 : 0, counters_.no_epoch,
+        counters_.no_slope, counters_.too_few_neighbours, counters_.neighbour_drop, counters_.neighbour_not_returned,
+        by.empty() ? "" : " (" + by + ")");
+}
+
+}  // namespace GnssProcessor

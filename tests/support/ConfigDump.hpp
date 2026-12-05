@@ -27,6 +27,7 @@
 
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "config/UserZwdPriorConfig.hpp"
 
 #include <algorithm>
 #include <array>
