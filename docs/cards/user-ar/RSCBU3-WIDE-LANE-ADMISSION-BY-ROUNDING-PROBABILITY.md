@@ -27,7 +27,8 @@
 
 **Outcome.** Bed and field read 2026-12-05. Bed: 0 held epochs wrong reference-free in every row, S28 clean, cost
 +0.0. Field (85 E26 starts against `agu3_r11`): no new wrong-looking hold, medians of settled, t10 and t5 unchanged,
-146_wuh2 clean, 1 phase contradiction in about 2,100 arcs per row; the pooled held share after minute 60 falls to
+146_wuh2 clean, 1 phase contradiction in about 2,100 arcs per row and in `wlr05` one wrong wide lane admitted (145_scrz,
+never held), against a stated expectation of 0.011; the pooled held share after minute 60 falls to
 86.4 % (0.05 m) and 86.8 % (0.12 m) against 89.3 %, past the 2-point bar, lost in five starts where the earlier
 wide lanes make the all-at-once narrow-lane set fail its ratio and pair tests. At 0.12 m the test holds as at
 0.05 m with honest code rows (arc t over 3.29: 2.6 % against 3.9 %). Bar not met; nothing armed.
