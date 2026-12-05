@@ -1,0 +1,191 @@
+# ORG: the GPS-only network on the dense Oregon network (2026 days 316 and 318), arm A
+
+**STATUS**
+
+- **id:** ORG
+- **topic:** network-vehicle
+- **status:** open
+- **summary:** The roadmap step "the network ionosphere for the user" moves from the reference network (160 to 450 km spacing, no gain measured) to the dense Oregon network on disk (`D:/GnssProcessorSupport/data_orgn`, 58 stations, nearest-neighbour median 50 km). This card holds the network side: the frame check of the GipsyX grading coordinates, then arm A, a 6 h GPS-only network of 51 stations on day 316 and then day 318, a copy of the GPS-only reference file at round 11's tip with only the station list, the day, the datum station, the priors and the paths changed (and the built-in user off), read by the health reading of section 7 before anything else runs. No user runs and no ionosphere products here: that is arm B, on the managing session's word after arm A is read.
+- **dates in the text:** 2026-12-05
+- **knobs / posture:** none changed; no key added; nothing armed. Arm A is the GPS-only reference file `config/golden/golden_field_gps_n146_refound.json` at e7ccb60 with eight keys changed (section 6).
+- **code:** none. Engine `D:/GnssProcessorSupport/gates/exe/x64-Release/gnss_processor_m1205r10.exe`, sha256[:16] b825ff6b4028621e (round 10's engine of record; round 11 changed no source).
+- **run dirs:** `D:/GnssProcessorSupport/runs_orgn/` (`_ppp316_spra`, `_ppp316_p063`, `_rap_orgA_n316_6`, `_rap_orgA_n318_6`; decompressed RINEX copies in `runs_orgn/obs/<day>/`); scripts and tables in `D:/GnssProcessorSupport/gates/orgn_step0/` (step 0) and `D:/GnssProcessorSupport/gates/orgn_step1/` (this card).
+- **source:** the managing session's order of 2026-12-05 08:07 (the author's "I agree with the plan." for the Oregon data: reading and runs on D:, no downloads) and its ruling of 08:18 (step 0 accepted; step 1 with the frame check first, this card, arm A, the health reading, then day 318).
+
+**Outcome.** Pre-registered on 2026-12-05 before any network run. The frame check passed: the engine's 24 h static GPS-only PPP on day 316 (CODE rapid products) is within 2.9 mm horizontally and 5.3 mm vertically of the GipsyX daily solution at one RINEX 3.05 station (SPRA) and one RINEX 2.11 station (P063), so the GipsyX daily solutions serve as station priors and as the grade, and the v2 reader works end to end. Arm A's network runs, health reading and day 318 follow below as dated results.
+
+> Results are appended TO THIS FILE, below the text, under dated headings.
+
+---
+
+## 1. Question and scope
+
+The ionosphere step measured no gain for the user on the reference network, whose stations are 160 to 450 km apart. A network's slant ionosphere can help a user only where it interpolates well, so the step continues on a dense regional network. The Oregon network on disk has 58 stations a day on 2026 days 307 to 320, 31 in RINEX 3.05 and 27 in RINEX 2.11, nearest-neighbour median 50.2 km, longest baseline 745 km (step 0 report: `D:/GnssProcessorSupport/gates/orgn_step0/STEP0_REPORT.md`). Products on disk for those days are the CODE rapid set (SP3, CLK, OSB, ERP) and the IGS broadcast file; there are no global station observations for them, so the network is regional.
+
+This card covers the network side only: the frame check (section 2), the network and its held-out users (sections 3 and 4), the datum clock station (section 5), arm A (section 6), the health reading (section 7) and day 318 (section 8). Arm B (the users and the ionosphere products) is not part of this card's runs until the managing session orders it.
+
+## 2. Frame check (before the network run)
+
+Two 24 h static GPS-only PPP runs of the engine on day 316 with the CODE rapid products on disk: SPRA (RINEX 3.05, Septentrio PolaRx5) and P063 (RINEX 2.11, Septentrio PolaRx5), compared with the GipsyX daily solution of day 316 in local E, N, U.
+
+- Configuration: `config/ppp_start_dual.json` of e7ccb60 with `processing.active_systems` [GPS], `filter.process_noise.position_q` 0 (static, as the file's banner says), the data root and observation path, `data_download.enabled` false (no download), year 2026, day 316 and the station name (script `gates/orgn_step1/make_ppp.py`).
+- Bar (the ruling): agreement at the level of the day scatter (a few mm horizontal, 1 cm up). A common offset of centimetres means the frames differ: stop and report, no transformation by hand.
+
+Result: section "2026-12-05: the frame check" below.
+
+## 3. The network: 51 stations
+
+The 58 stations of a day less the six held-out users (section 4) and ADEL (antenna declared `Unknown`; the reference posture's `network.exclude_unmodeled_antenna_stations` would leave it out). HALF stays in (short every day: 2,647 of 2,880 epochs on day 316, 2,489 on day 318) unless the health reading names it. 27 stations in RINEX 3.05, 24 in RINEX 2.11. Names are the four-character code with `00USA`. Positions (`position_ecef`) are the GipsyX daily solution of the run's day (all 51 flagged NORMAL by GipsyX on days 316 and 318). Table with the RINEX paths and positions: `gates/orgn_step1/arm_<day>_stations.csv`.
+
+| station | RINEX | receiver | antenna, radome | ocean tide loading (predicted) |
+|---|---|---|---|---|
+| ARLN00USA | 3.05 | SEPT POLARX5 | SEPCHOKE_B3E6 SPKE | EOT20 (no record) |
+| ASHL00USA | 3.05 | SEPT POLARX5 | LEIAR25.R4 LEIT | EOT20 (no record) |
+| BASQ00USA | 3.05 | LEICA GRX1200GGPRO | LEIAT504GG LEIS | EOT20 (no record) |
+| BRNT00USA | 3.05 | TRIMBLE ALLOY | LEIAR25.R4 LEIT | EOT20 (no record) |
+| BURN00USA | 2.11 | TRIMBLE NETR9 | TRM159800.00 SCIS | SIF ncn20 BURN00USA |
+| CHEM00USA | 3.05 | SEPT POLARX5 | SEPCHOKE_B3E6 SPKE | EOT20 (no record) |
+| CHZZ00USA | 2.11 | TRIMBLE NETR9 | TRM59800.80 SCIT | SIF ncn20 CHZZ00USA |
+| ELG200USA | 3.05 | SEPT POLARX5 | LEIAR20 LEIM | EOT20 (no record) |
+| ENTR00USA | 3.05 | SEPT POLARX5 | SEPCHOKE_B3E6 SPKE | EOT20 (no record) |
+| FWBD00USA | 3.05 | SEPT POLARX5 | SEPCHOKE_B3E6 SPKE | EOT20 (no record) |
+| GOBS00USA | 2.11 | SEPT POLARX5 | TRM59800.99 NONE | SIF ncn20 GOBS00USA |
+| GRAS00USA | 3.05 | SEPT POLARX5 | SEPCHOKE_B3E6 SPKE | EOT20 (Grasse rejected at 8,174 km) |
+| GTPS00USA | 3.05 | TRIMBLE NETR9 | TRM115000.00+S SCIT | EOT20 (no record) |
+| HALF00USA | 3.05 | TRIMBLE ALLOY | TRM115000.00 NONE | EOT20 (no record) |
+| HRPR00USA | 3.05 | TRIMBLE ALLOY | LEIAR25.R4 LEIT | EOT20 (no record) |
+| JIME00USA | 2.11 | LEICA GR10 | LEIAS10 NONE | SIF ncn20 JIME00USA |
+| JUNT00USA | 3.05 | SEPT POLARX5 | LEIAR20 LEIM | EOT20 (no record) |
+| KFRC00USA | 3.05 | TRIMBLE ALLOY | TRM115000.00 NONE | EOT20 (no record) |
+| LAPN00USA | 3.05 | SEPT POLARX5 | LEIAR20 LEIM | EOT20 (no record) |
+| LCS200USA | 3.05 | TRIMBLE NETR9 | TRM115000.00 NONE | EOT20 (no record) |
+| LFLO00USA | 2.11 | TRIMBLE NETR9 | LEIAR20 LEIM | SIF ncn20 LFLO00USA |
+| LKVW00USA | 3.05 | SEPT POLARX5 | SEPCHOKE_B3E6 SPKE | EOT20 (no record) |
+| LPSB00USA | 2.11 | TRIMBLE NETR9 | TRM115000.00 NONE | SIF ncn20 LPSB00USA |
+| MDMT00USA | 2.11 | SEPT POLARX5 | TRM59800.99 SCIS | SIF ncn20 MDMT00USA |
+| MTCL00USA | 3.05 | SEPT POLARX5 | LEIAR20 LEIM | EOT20 (no record) |
+| NWBG00USA | 2.11 | TRIMBLE ALLOY | TRM115000.00 NONE | SIF ncn20 NWBG00USA |
+| ONAB00USA | 3.05 | TRIMBLE NETR9 | TRM115000.00+S SCIT | EOT20 (no record) |
+| ONTO00USA | 3.05 | LEICA GR10 | LEIAR20 LEIM | EOT20 (no record) |
+| P02300USA | 2.11 | TRIMBLE NETR9 | TRM59800.80 SCIT | SIF ncn20 P02300USA |
+| P06300USA | 2.11 | SEPT POLARX5 | TRM59800.80 SCIT | SIF ncn20 P06300USA |
+| P15400USA | 2.11 | SEPT POLARX5 | TRM59800.80 SCIT | SIF ncn20 P15400USA |
+| P37500USA | 2.11 | SEPT POLARX5 | TRM59800.80 SCIT | SIF ncn20 P37500USA |
+| P38600USA | 2.11 | SEPT POLARX5 | TRM59800.80 SCIT | SIF ncn20 P38600USA |
+| P39200USA | 2.11 | TRIMBLE NETR9 | TRM59800.80 SCIT | SIF ncn20 P39200USA |
+| P39400USA | 2.11 | TRIMBLE NETR9 | TRM59800.80 SCIT | SIF ncn20 P39400USA |
+| P44600USA | 2.11 | SEPT POLARX5 | TRM59800.99 SCIT | SIF ncn20 P44600USA |
+| P73900USA | 2.11 | SEPT POLARX5 | ASH701945B.99 SCIT | SIF ncn20 P73900USA |
+| P78400USA | 2.11 | SEPT POLARX5 | TRM59800.00 SCIT | SIF ncn20 P78400USA |
+| PDTN00USA | 2.11 | TRIMBLE ALLOY | TRM115000.00+S SCIT | SIF ncn20 PDTN00USA |
+| PKDL00USA | 3.05 | TRIMBLE ALLOY | TRM115000.00 NONE | EOT20 (no record) |
+| PSPT00USA | 3.05 | TRIMBLE ALLOY | TRM115000.00 NONE | EOT20 (no record) |
+| PTSG00USA | 2.11 | SEPT POLARX5 | ASH701945B.99 SCIT | SIF ncn20 PTSG00USA |
+| REDM00USA | 2.11 | TRIMBLE NETR9 | TRM159800.00 NONE | SIF ncn20 REDM00USA |
+| RSBG00USA | 2.11 | TRIMBLE NETR9 | TRM115000.00+S SCIT | SIF ncn20 RSBG00USA |
+| SEAS00USA | 3.05 | TRIMBLE NETR9 | TRM115000.00+S SCIT | EOT20 (no record) |
+| SPRA00USA | 3.05 | SEPT POLARX5 | SEPCHOKE_B3E6 SPKE | EOT20 (no record) |
+| STAY00USA | 2.11 | SEPT POLARX5 | SEPCHOKE_B3E6 SPKE | SIF ncn20 STAY00USA |
+| UKIA00USA | 3.05 | SEPT POLARX5 | SEPCHOKE_B3E6 SPKE | EOT20 (no record) |
+| WDBN00USA | 2.11 | SEPT POLARX5 | SEPCHOKE_B3E6 SPKE | SIF ncn20 WDBN00USA |
+| WMSG00USA | 3.05 | SEPT POLARX5 | SEPCHOKE_B3E6 SPKE | EOT20 (no record) |
+| YONC00USA | 3.05 | TRIMBLE NETR9 | TRM115000.00+S SCIT | EOT20 (no record) |
+
+## 4. The held-out users (no runs in this card)
+
+Distances to the three nearest stations of the 51-station network (chord, header positions; step 0, computed). None of the six is among another's three nearest.
+
+| user | where | RINEX | receiver | three nearest (km) |
+|---|---|---|---|---|
+| MCSO | Willamette valley, interior | 2.11 | SEPT POLARX5 | 19.1, 22.9, 36.3 |
+| TDLS | Columbia gorge, interior | 3.05 | SEPT POLARX5 | 35.3, 35.5, 38.0 |
+| COND | north-central, interior | 3.05 | SEPT POLARX5 | 49.6, 52.3, 55.8 |
+| OAKR | west Cascades, interior | 3.05 | TRIMBLE ALLOY | 62.4, 69.8, 76.1 |
+| P381 | south-east desert, inside a gap | 2.11 | SEPT POLARX5 | 91.7, 97.7, 122.6 |
+| CABL | south coast, outer edge | 2.11 | SEPT POLARX5 | 107.7, 113.0, 119.7 |
+
+## 5. The datum clock station: MTCL00USA
+
+The reference file names MBAR00UGA, which is not in this network. The choice is made on three properties: complete data on both days, a central position, and clean code on the signals the network reads. Candidates: the twelve stations nearest the centroid of the 51 GipsyX day-316 positions with full files (2,850 or more of 2,880 epochs) on days 316 and 318. Code noise: RMS of the code multipath combinations MP1 (C1C) and MP2 (C2W; RINEX 2.11: C1 and P2, which the reader maps to C1C and C2W), arc means removed, arcs of 20 epochs or more, metres (computed; `gates/orgn_step1/datum.py`, `datum.csv`).
+
+| station | receiver | RINEX | km from centroid | MP1 316 | MP2 316 | MP1 318 | MP2 318 |
+|---|---|---|---|---|---|---|---|
+| REDM | TRIMBLE NETR9 | 2.11 | 27.9 | 0.289 | 0.139 | 0.289 | 0.141 |
+| **MTCL** | SEPT POLARX5 | 3.05 | 70.0 | 0.200 | 0.230 | 0.196 | 0.226 |
+| LAPN | SEPT POLARX5 | 3.05 | 78.4 | 0.207 | 0.243 | 0.205 | 0.245 |
+| P063 | SEPT POLARX5 | 2.11 | 84.3 | 0.215 | 0.192 | 0.216 | 0.194 |
+| SPRA | SEPT POLARX5 | 3.05 | 111.1 | 0.203 | 0.242 | 0.211 | 0.255 |
+| WMSG | SEPT POLARX5 | 3.05 | 123.1 | 0.201 | 0.237 | 0.200 | 0.232 |
+| CHEM | SEPT POLARX5 | 3.05 | 130.4 | 0.199 | 0.245 | 0.202 | 0.244 |
+| GRAS | SEPT POLARX5 | 3.05 | 132.9 | 0.198 | 0.247 | 0.197 | 0.251 |
+| P386 | SEPT POLARX5 | 2.11 | 150.7 | 0.176 | 0.142 | 0.173 | 0.141 |
+| LCS2 | TRIMBLE NETR9 | 3.05 | 154.2 | 0.288 | 0.277 | 0.290 | 0.283 |
+| PKDL | TRIMBLE ALLOY | 3.05 | 160.8 | 0.247 | 0.300 | 0.246 | 0.288 |
+| P392 | TRIMBLE NETR9 | 2.11 | 167.5 | 0.297 | 0.160 | 0.295 | 0.158 |
+
+MTCL is chosen: the second nearest the centroid, full files on both days, the C1C code of the network's band 1 among the cleanest (0.200 m against REDM's 0.289 m), and a RINEX 3.05 file, so the datum does not rest on the v2 reader that this run tests for the first time. REDM is nearer the centroid but its C1C code is the noisiest of the candidates and it is read through the v2 reader.
+
+An observation recorded for the health reading (not acted on): the two Septentrio PolaRx5 stations in RINEX 2.11 among the candidates (P063, P386, antenna TRM59800.80 SCIT) show a lower MP2 (0.14 to 0.19 m) than the six in RINEX 3.05 (0.23 to 0.25 m; antennas SEPCHOKE_B3E6 SPKE and LEIAR20 LEIM), while MP1 agrees within 0.02 m. The groups differ in antenna as well as in file format, so the difference may come from the antenna or from the conversion's P2; item 8 of the health reading compares the two groups within the Septentrio receivers and names the antenna confound.
+
+## 6. Arm A
+
+- **Base:** `config/golden/golden_field_gps_n146_refound.json` at e7ccb60 (round 11's tip), the GPS-only reference file in its 2026-day form. It differs from `golden_field_gps_refound.json` only in the day keys and the product path (computed), all of which arm A replaces, so the choice of the two does not change the arm. The arming of round 11 (the search pair and the code-bias state at 0.05 m) is on the built-in user, which arm A turns off.
+- **Keys changed (every differing key, computed by `gates/orgn_step1/make_arm.py`, listed in `arm_<day>_keydiff.txt`):**
+  - `network.stations`: the 51 stations of section 3, decompressed RINEX copies under `runs_orgn/obs/<day>/`, positions from the GipsyX daily solution of the day;
+  - `data_download.doy`: 146 to the run's day (the year stays 2026);
+  - `files.observation_path`: the datum station's copy (the base points it at its datum station's file);
+  - `network.clock_datum_station`: MBAR00UGA to MTCL00USA;
+  - `network.product_output_path`: the run directory's `products.txt`;
+  - `processing.eigen_threads` and `network.parallel_max_threads`: 20 to 4, the gate's thread count (the two keys `rapid_arm.py make` sets; identical output);
+  - `network.closed_loop.enable`: true to false. There is no user in arm A (the ruling); the built-in user is a consumer of the network's output and its keys (`network.closed_loop.*`) stay as written and are not read. The run-start posture table's rows whose regime is the closed loop read out of regime. Arm B can show the network's products unchanged with the user back on.
+- **Unchanged and named:** the 6 h window from 00:00:00 (`processing.max_duration_s` 21600, no start offset); `files.use_bias_file` false, so the OSB file on disk is not read; ocean tide loading from the SIF (`model_corrections.otl_from_sif` true).
+- **Products, not a key:** the internal data tree resolves `C:/GnssProcessor/data/2026-<day>/products`, which holds the CODE rapid operational set (COD0OPSRAP); the E26 days used the CODE final MGEX set (COD0MGXFIN).
+- **Ocean tide loading per station:** predicted in section 3 from the code path (`gates/orgn_step1/otl_predict.py`, `otl_predict_<day>.csv`). ModelGeometry (`src/core/model/ModelGeometry.cpp` 188 to 222) calls `StationInfoFile::find(RINEX marker, RINEX APPROX POSITION)` over every SIF file in `data/static/sif/`. An exact ID or DOMES match wins; otherwise the first record sharing the marker's first four characters is a candidate, accepted only within 10 km (`SIF_MAX_PREFIX_DISTANCE_M`) of the APPROX position. The markers are bare four-character codes. Prediction: 24 network stations match their own ncn20 record (1.5 to 1.6 m from the header position, which is about 1.6 m off the GipsyX position); 27 have no record and fall to EOT20 (no BLQ path in the arm). **GRAS:** its marker `GRAS` meets the igs20 record GRAS00FRA (Grasse, France) as a prefix candidate, 8,174 km from its APPROX position, so the candidate is rejected and GRAS falls to EOT20. GRAS stays in the network; no code change. The proof is the run's start lines (health item 9).
+- **Gate:** `slots.py batch`, priority 05, `--n 1`, label `orgn`; one day per request; outputs under `D:/GnssProcessorSupport/runs_orgn`.
+
+## 7. The health reading (read before anything else runs)
+
+Read on arm A's day 316 run before day 318 is submitted. The comparison levels are the E26 network runs of the GPS-only reference, `D:/GnssProcessorSupport/runs_gps/_rap_sfc_n14{3..7}_6` (the runs the E26 user rows replay), over the same hours. "Unexpected" below names what is reported to the managing session before day 318.
+
+1. **Exit code and emitted epochs:** `exitcode.txt`, `network_run_summary.csv` (emitted, skipped, gate and sigma0 withheld). Unexpected: exit not 0, or fewer than 720 emitted epochs.
+2. **Ring-fix held share by hour:** share of the rows of `network_ring_fix.csv` (GPS, L1C/L2W) in state `held`, by hour 1 to 6, against the five E26 days. Unexpected: hours 3 to 6 below the lowest E26 day by more than 10 points, or nothing held.
+3. **Marks:** `R` lines of `products.txt` by hour, against the E26 days. Unexpected: an hour above the highest E26 hour.
+4. **RAIM trips and withholds:** rows of `network_raim.csv`, `raim_attribution` events, the withheld counts of item 1. Unexpected: any withhold.
+5. **Clock runaway check:** `n_runaway_epochs` of `network_service_health.csv`. Unexpected: above 0.
+6. **Satellites per epoch and per-pass edges:** `n_present` and `n_clock_sats` of `network_trace.csv`; per satellite pass, the epochs from the first post-fit row of any station (`network_pf_rows.csv`) to the first emitted clock and to the first emitted phase bias (`products.txt`), and at set the epochs between the last post-fit row and the last emitted clock, with the events at set (hold releases, marks). Unexpected: a satellite observed by four or more stations for more than 10 minutes with no clock emitted, or a clock emitted for a satellite no station observes.
+7. **Post-fit phase and code residuals by station:** per station the median over hours 3 to 6 of `rms_code` and `rms_phase` (`network_pf_keyed.csv`, kind STA), against the distribution of the E26 stations. Unexpected: the median over stations above the highest E26 day's median by more than half, or a station above three times the E26 stations' 95th percentile (the station named).
+8. **The RINEX 2.11 stations against the RINEX 3.05 stations:** the medians of item 7 and the slip counts per station-hour (`network_events.csv`: `lli_slip`, `gf_jump`, `mw_wl_slip`, `if_slip`, `slip_latch`) of the 24 stations read through the v2 reader against the 27 others, also within the Septentrio PolaRx5 receivers alone (both groups hold them), which separates a reader convention from a receiver type but not from the antenna (the Septentrio stations in RINEX 2.11 carry Trimble antennas, those in RINEX 3.05 Septentrio or Leica antennas). Unexpected: a group median differing by more than a factor 1.5 within the Septentrio receivers.
+9. **Ocean tide loading:** the run-start lines `Ocean tide loading source` and the `OTL:` and `SIF:` warnings per station against the prediction of section 3. Unexpected: any station on another source than predicted; GRAS on any SIF record.
+10. **Datum and HALF:** the clock-datum station's handovers (`pivot` of `network_service_health.csv`) and HALF's admitted rows and events. Read and reported; not a stop by itself.
+
+Reader: `gates/orgn_step1/health.py` (written before the run is read; its one-line command is given with each number in the results).
+
+## 8. Day 318
+
+Arm A again on day 318 (the same eight keys, the day's GipsyX positions, the day's RINEX copies; `runs_orgn/_rap_orgA_n318_6`), submitted only after the day-316 health reading has been read and nothing unexpected stands, and read with the same reader.
+
+## 9. What a regional network changes (step 0's list (d)) and what takes its place here
+
+1. **Satellite visibility:** every satellite rises and sets over the whole network within minutes, about two passes a day. No key changes; health item 6 reads the per-pass edges.
+2. **Satellite clock datum:** MBAR00UGA is replaced by MTCL00USA (section 5); handovers read in item 10.
+3. **Common-mode errors (troposphere or orbit into the satellite clock):** not separable in arm A; the user-side cancellation is arm B's question. Arm A reads the residual levels (item 7).
+4. **Ring fix on short baselines:** no key changes; held share by hour (item 2) and hold releases at set (item 6).
+5. **Satellite code-bias pin at broadcast T_GD:** unchanged; the broadcast file on disk carries T_GD.
+6. **Ocean tide loading:** 24 stations on their ncn20 SIF records, 27 on the EOT20 grid (radial only); GRAS's Grasse candidate rejected by position (section 6, item 9).
+7. **Station priors:** the GipsyX daily solution of the run's day, after the frame check (section 2) passed.
+8. **RINEX 2.11 path:** proven end to end on P063 by the frame check; read network-wide in item 8.
+
+---
+
+## 2026-12-05: the frame check
+
+Runs `D:/GnssProcessorSupport/runs_orgn/_ppp316_spra` and `_ppp316_p063` (engine m1205r10 b825ff6b4028621e; gate batch `orgn-ppp316`, priority 05, `--n 1`; both exit 0, 2,880 epochs, 14 and 16 s). Engine minus GipsyX day 316, last epoch of the static filter, mm (computed; `py -3.14 -B D:/GnssProcessorSupport/gates/orgn_step1/frame_ppp.py 316 spra p063`):
+
+| station | RINEX | dE | dN | dU | engine sigma X/Y/Z | GipsyX sigma X/Y/Z |
+|---|---|---|---|---|---|---|
+| SPRA | 3.05 | +2.8 | +1.2 | -5.3 | 0.5/0.6/0.6 | 2.1/2.3/2.3 |
+| P063 | 2.11 | +2.9 | +2.2 | +3.6 | 0.6/0.6/0.7 | 2.1/2.4/2.3 |
+
+Both inside the bar (the GipsyX day scatter median is 1.8 / 1.0 / 3.5 mm in E / N / U, step 0). The vertical differences have opposite signs, so there is no common vertical offset; a common horizontal offset, if any, is about 3 mm east and 2 mm north, at the scatter's level. The frames of the CODE rapid products and of the GipsyX solutions agree at the millimetre level, and the GipsyX daily solutions serve as priors and as the grade. P063 was read through the v2 reader as C1W (P1), L1C, C2W (P2), L2W (the run's canonical-signal line, read); SPRA as C1C, L1C, C2W, L2W.
+
+A second reading from disk, which does not decide the check (computed; `py -3.14 -B D:/GnssProcessorSupport/gates/orgn_step1/frame_sif.py`): GipsyX day 316 minus the ITRF2020 coordinates of the 26 network and user stations in `ncn20_SIF.json`, propagated linearly from epoch 2020.0 to 2026 day 316: median E +6.0, N -5.9, U +10.2 mm, sd 3.2, 2.4, 6.3 mm. A linear propagation over 6.9 years carries the velocities' errors and any non-linear motion, so this offset of about 1.4 cm is not read as a frame difference; the engine's own PPP above is the check.
