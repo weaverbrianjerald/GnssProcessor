@@ -11,7 +11,7 @@
   conditioning as the output (key `estimation.ambiguity_resolution.detached_hold`), and the release and entry test
   on the float at alpha 1e-5 with a measure mode (key `estimation.ambiguity_resolution.hold_test`). Both default off.
   Pre-registered 2026-12-04 before any run of the build was read.
-- **dates in the text:** 2026-12-04 (order, build, pre-registration, results of runs (a) to (d), the census follow-up, pre-registration of the one held set without a memory and its results, section 6)
+- **dates in the text:** 2026-12-04 (order, build, pre-registration, results of runs (a) to (d), the census follow-up, pre-registration of the one held set without a memory and its results, section 6; the unrecorded rule's arm on B and the jump test's cost, section 6.2)
 - **knobs / posture:** two new keys, default off, ledger UNVALIDATED: `estimation.ambiguity_resolution.detached_hold`,
   `estimation.ambiguity_resolution.hold_test` (off, measure, act; needs the first). Nothing armed in any generated
   file.
@@ -512,3 +512,39 @@ Lowest agreement at 144_kokb (20.8 %), 143_kokb, 143_harb, 146_arht.
 
 **Suite** (Debug unity at the branch tip, three shards): 5,594 cases in 784 suites, 5,500 passed, 94 skipped, 0
 failed (800 s); the four new cases passed.
+
+### 6.2 The unrecorded rule's arm on B and the jump test's cost under the one count (2026-12-04, 22:40)
+
+Ordered by the managing session at 22:26 after it re-computed section 6.1. Engine `gnss_processor_hset1204b.exe`
+(cfed60874c8c3ecc); one batch of 35 runs at priority 6 (`cmds_night.txt`), all exit 0.
+
+**The unrecorded rule's arm** (`_rap_hsb_usc` against `_rap_hsa_usc`, both from `runs_irm/_rap_arm_ev_usc_s_6`):
+identical in every compared file (`compare.py b`: no class at all). The teardown fires at the same two epochs
+(04:02:00 and 06:31:30) and forgets 12 and 13 held pairs in both runs. Everything up to each teardown is identical,
+so the resolver's held pairs are the same before it; with the same counts forgotten and every later output equal
+(the hold release reads those pairs), the teardown acts on the same pairs under both definitions. Its forget list is
+the satellites in view at that epoch plus the held set, so the two definitions can only differ on a held satellite
+out of view at the teardown; none such changed what was forgotten here. The satellite lists themselves are not
+logged (the resolver's debug lines are off in this arm), so "the same satellites" is shown by its effect, not
+listed. With nothing different, there is no epoch at which to choose between the definitions in this arm.
+
+**The row without the jump test under the one count** (`_rap_hsb4_<start>`, the 85 starts of `agu3_r4c`): every
+column of `closed_loop_trace.csv` outside the census equal to `agu3_r4c` at all 85 starts.
+
+**The jump test's cost in the held share after minute 60** (`read_hset.py`):
+
+| count | without the test | with it | without minus with |
+|---|---|---|---|
+| pair count (`agu3_r4c`, `agu3_r5j`) | median 95.00 %, pooled 78.19 % | 86.67 %, 76.26 % | median of starts +8.33, pooled +1.93 |
+| one count, B (`hsb4`, `hsb`) | median 98.33 %, pooled 79.74 % | 97.50 %, 80.49 % | median of starts +0.83, pooled -0.75 |
+
+Per start under the one count: median difference 0.00 points, higher without the test at 11 starts, lower at 10
+(pair count: higher at 22, lower at 11). The pair count's 8-point fall of the median with the test was the counting
+artifact almost whole: a reset of the search's reference read as the set lost under the pair count (section 5: 8 of
+the 19 jump-test whole-set leaves of `dhmn` were on the search's reference). Under the one count the test costs under one point of the median and nothing pooled.
+
+*Added 2026-12-04 23:17 (the managing session's re-computation, after merge round 9 closed at 5192320):* the
+reference row of record is now `agu3_r9` (engine m1204r9, sha256[:16] 6dddb87753a947ab, the user's gross-error test
+armed). Under the reference-free count its held share after minute 60 is 97.50 % (median of starts) and 80.49 %
+(pooled), with 0 whole-set epochs (33 on `ugr_r8x`), and its positions are equal as text to `ugr_r8x` at 85 of 85
+starts.
