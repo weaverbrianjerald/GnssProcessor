@@ -8843,6 +8843,12 @@ namespace GnssProcessor {
         network_code_datum_time_linked_ =
             jval<bool>(json, "network.code_datum_time_linked",
                        "network_code_datum_time_linked", false);
+        // Under the time-linked datum a code channel's satellite set change moves no target, so
+        // the emitter's set-change step of the code counters can be left out.  Refused without
+        // the time link (validateNetworkDatumCoherence_).  Default off = byte-identical.
+        network_code_disc_skip_set_change_ =
+            jval<bool>(json, "network.code_disc_skip_set_change",
+                       "network_code_disc_skip_set_change", false);
         // The single-leg hold of the time-linked IF pin: a satellite whose pinned pair
         // loses one leg network-wide holds the surviving column at its pre-edge value
         // instead of the all-ones row at 0, and the returning leg re-couples against its
@@ -10868,6 +10874,23 @@ namespace GnssProcessor {
                           "first split re-seeds at 0 with a per-satellite disc bump so the value "
                           "step coincides with a signalled discontinuity.  Eliminates the set-mean "
                           "wander/relaxation after every satellite rise/set.");
+        }
+        // The set-change skip of the code counters is correct only where a set change moves no
+        // target, i.e. under the time-linked datum: refused otherwise, since under the legacy
+        // zero-target datum a rise or set re-references the channel and the step is real.
+        if (network_code_disc_skip_set_change_) {
+            if (!network_code_datum_time_linked_) {
+                log->error("Network: network.code_disc_skip_set_change requires "
+                           "network.code_datum_time_linked.  Under the zero-target code datum a "
+                           "satellite rise or set moves the sum-to-zero target of its channel, so the "
+                           "set-change step of the code counters is a real re-reference.  Refusing "
+                           "the configuration.");
+                return false;
+            }
+            log->info("Network: network.code_disc_skip_set_change ON: under the time-linked code "
+                      "datum a code channel's satellite set change no longer steps its code "
+                      "counters; the band-set trigger, forced and re-seed marks and the value-jump "
+                      "test still do.  Run-end line 'code counters, set changes'.");
         }
         // The two family-datum arms refine the time-linked datum and are read only under it (and
         // under the W6 satellite code bias it re-times); pair continuity also only where no

@@ -533,6 +533,11 @@ const FingerprintToken kFingerprintTokens[] = {
     {"network.datum_change_mark_scope",
      [](Scope s) { return s.config.getNetworkConfig().datum_change_mark_scope == "clock"; },
      [](Scope) { return Tokens{"dmscope=clock"}; }},
+    // The code set-change skip decides which emissions step the code counters, and those
+    // counters are snapshotted emitter state.  Appended only when armed.
+    {"network.code_disc_skip_set_change",
+     [](Scope s) { return s.config.networkCodeDiscSkipSetChange(); },
+     [](Scope) { return Tokens{"cbsetskip=1"}; }},
     // Epoch decimation changes the carried-state cadence, so a resume has to match it.
     // Appended only when != 1, so a config without decimation keeps its
     // fingerprint.  The DD-trace stride is trace-only and left out on purpose: arming

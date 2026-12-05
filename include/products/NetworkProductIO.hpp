@@ -211,6 +211,11 @@ struct SbasisContract {
     /// without it writes the S line byte-for-byte.  The @c R record carries no channel set,
     /// so a replay without serialized counters re-marks an R satellite on every channel.
     bool              datum_mark_clock_scope{false};
+    /// Whether a code channel's satellite set change was left out of the code-counter rule
+    /// (@c network.code_disc_skip_set_change, time-linked code datum only).  A replay-emitter
+    /// rule (@c setCodeDiscSkipSetChange), serialized as an optional trailing @c cbsetskip=1
+    /// S-line field only when armed, so a producer without it writes the S line byte-for-byte.
+    bool              code_disc_skip_set_change{false};
     /// The phase-visible step test (@c network.disc_phase_visible): when > 0, a phase
     /// step is declared on what a user of between-satellite differences sees, the
     /// change of a key's clock less phase bias less the median of that change over the

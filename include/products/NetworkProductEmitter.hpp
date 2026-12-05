@@ -389,6 +389,42 @@ public:
     /// @return True when armed.
     bool datumMarkClockScope() const { return datum_mark_clock_scope_; }
 
+    /// @brief Leave a code channel's satellite set change out of the code-counter rule
+    ///        (@c network.code_disc_skip_set_change; the producer arms it only under
+    ///        @c network.code_datum_time_linked).
+    ///
+    /// Without it, every satellite of a (constellation, signal) code channel whose satellite set
+    /// changed since the previous emission steps its code counter: under the zero-target code
+    /// datum a rise or set moves the channel's sum-to-zero target.  Under the time-linked datum
+    /// the target is the veterans' previous sum, so a membership change moves nothing and that
+    /// step declares a re-reference that did not happen.  Armed, the set-change term is dropped;
+    /// the forced marks (a datum change, @ref markSatDiscontinuity on the code channel, which
+    /// carries the time-linked datum's re-seeds), the satellite's band-set change and the value
+    /// jump test still step the counter.  While armed, @ref codeSetChangesSeen and
+    /// @ref codeSetStepsNotDeclared count what the term would have done.  Default off:
+    /// byte-identical, no extra state.  Travels in the S contract (@c cbsetskip=1) for
+    /// @c makeReplayEmitter.
+    ///
+    /// @param on True drops the set-change term.
+    void setCodeDiscSkipSetChange(bool on) { code_disc_skip_set_change_ = on; }
+
+    /// @brief Whether the set-change term of the code-counter rule is dropped
+    ///        (@ref setCodeDiscSkipSetChange).
+    /// @return True when dropped.
+    bool codeDiscSkipSetChange() const { return code_disc_skip_set_change_; }
+
+    /// @brief Code channels ((constellation, signal) pairs) whose satellite set changed between
+    ///        consecutive emissions, summed over the emissions, counted while
+    ///        @ref setCodeDiscSkipSetChange is armed.
+    /// @return The run count (0 when not armed).
+    long long codeSetChangesSeen() const { return code_set_changes_seen_; }
+
+    /// @brief (satellite, code signal) emissions whose counter the set-change term alone would
+    ///        have stepped (fresh baseline, channel set changed, no forced mark, no band-set
+    ///        change, no value jump), counted while @ref setCodeDiscSkipSetChange is armed.
+    /// @return The run count (0 when not armed).
+    long long codeSetStepsNotDeclared() const { return code_set_steps_not_declared_; }
+
     /// Residual bound (m) of the purity check: 2.6 times the largest datum-epoch residual
     /// measured (11.5 mm, 2024 day 129; 8.4 mm on the simulator) and below a quarter cycle of
     /// the shortest wavelength used (0.25 x 0.1903 m).  Card DHH section 3.
@@ -1023,6 +1059,10 @@ private:
     std::map<std::string, unsigned> forced_bump_chan_;
     /// Clock scope of a datum change (@ref setDatumMarkClockScope).  Default false.
     bool datum_mark_clock_scope_{false};
+    /// Drop the set-change term of the code-counter rule (@ref setCodeDiscSkipSetChange).  Default false.
+    bool code_disc_skip_set_change_{false};
+    long long code_set_changes_seen_{0};        ///< See codeSetChangesSeen(); not serialized.
+    long long code_set_steps_not_declared_{0};  ///< See codeSetStepsNotDeclared(); not serialized.
     /// Purity check history, kept only while the clock scope is armed: "sat" -> the last two
     /// emitted (product time s, clock c0 m), newest first.  Not part of the serialized state
     /// (after a resume the first two emits have no history: every-channel marks, safe).
