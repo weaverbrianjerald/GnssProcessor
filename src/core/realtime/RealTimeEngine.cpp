@@ -367,6 +367,7 @@ void RealTimeEngine::flush() {
     logPbStepTranslateSummary_("end of run");
     logDatumHoldSummary("end of run");
     logMarkKeepSummary("end of run");
+    logUnsettledFloatSummary("end of run");
     // The hold reaction, silent unless a held entry was seen.
     logPbHoldSummary_("end of run");
     // Its presence edges, silent unless armed.
@@ -555,6 +556,7 @@ bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs
     reactToGenerationChange(ctx);
     reactToDatumChange_(ctx);          // no-op unarmed (card DHH)
     keepUnsteppedMarks_(ctx);          // no-op unarmed (card SMK); before the phase-bias reset
+    keepUnsettledFloat_(ctx);          // no-op unarmed; after the mark keep, before the phase-bias reset
     logProducerStatus(ctx);
     resetOnPhaseBiasDisc(ctx);
     reinflateOnCodeBiasDisc(ctx);

@@ -444,6 +444,7 @@ int networkClosedLoopRunEnd(const NetworkRunEndView& v) {
     consumer->logReinflateSummary("closed loop");   // consumer re-inflation summary
     consumer->logDatumHoldSummary("closed loop");   // keep-holds reaction (card DHH); silent unarmed
     consumer->logMarkKeepSummary("closed loop");    // single-satellite mark keep (card SMK); silent unarmed
+    consumer->logUnsettledFloatSummary("closed loop");   // the unsettled float; silent unarmed
     // Consumer snapshots written beside the network history copies;
     // 0 written on an armed seed means no warm start is on offer.
     if (cl.state_snapshot)

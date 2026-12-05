@@ -194,6 +194,23 @@ namespace GnssProcessor {
          */
         bool          mark_keep_unstepped{ false };
         /**
+         * @brief The user keeps a float through a satellite's unsettled time
+         *        (@c network.closed_loop.unsettled_float: "off" (default, byte-identical),
+         *        "step_variance" or "fixed_variance").
+         *
+         * Read by the consumer engine through @c getNetworkConfig().closed_loop (no derived
+         * processing key).  The reaction is @c RealTimeEngine::keepUnsettledFloat_
+         * (RealTimeEngineSsrBreaks.cpp), between the mark keep and the phase-bias reset: a pair
+         * whose phase counter stepped while its two integer flags are not both up (or rose this
+         * epoch) keeps the ionosphere-free combination of its two ambiguities as a float and
+         * re-floats only the null direction, with process noise on the ionosphere-free functional:
+         * the variance of each step ("step_variance") or a fixed 1.1 mm an epoch with a 10 mm bound
+         * ("fixed_variance"); see realtime/UnsettledFloat.hpp.  An undifferenced user, one without
+         * @c network.require_signal_integer_for_ar, or one with the phase-bias carry or step
+         * translation armed logs that it is inert.  Any other value is refused by the loader.
+         */
+        std::string   unsettled_float{ "off" };
+        /**
          * @brief The consumer answers a declared code-level step by raising its
          *        variance along the stepped satellite's phase-blind ionosphere-ambiguity
          *        direction (@c network.closed_loop.level_step_inflate, default false ⇒

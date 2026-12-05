@@ -57,6 +57,7 @@
 #include "realtime/PbStepTranslateLedger.hpp"  // Every-step ambiguity translation ledger
 #include "realtime/DatumHold.hpp"              // The keep-holds check of a datum change (card DHH)
 #include "realtime/MarkKeep.hpp"               // The keep check of a single-satellite mark (card SMK)
+#include "realtime/UnsettledFloat.hpp"         // The float kept through a satellite's unsettled time
 #include "realtime/PbHoldLedger.hpp"         // Held phase-bias generation ledger
 #include "realtime/EphemerisJumpLedger.hpp"  // Last-used broadcast record per satellite, range-jump test
 #include "realtime/ConsumerSatTrace.hpp"     // Per-satellite consumer readout row
@@ -698,6 +699,15 @@ public:
     /// One INFO line with the keep-reaction counters; silent unless armed.
     /// @param tag Label of the line ("end of run", "end of replay", "closed loop").
     void logMarkKeepSummary(const char* tag) const;
+    /**
+     * @brief Run-end counters of the unsettled float (@c network.closed_loop.unsettled_float).  All
+     *        zero, and never printed, with the key off.
+     * @return Const reference to the live counters.
+     */
+    const UnsettledFloatCounters& unsettledFloatCounters() const { return usf_counters_; }
+    /// One INFO line with the unsettled-float counters; silent with the key off.
+    /// @param tag Label of the line ("end of run", "end of replay", "closed loop").
+    void logUnsettledFloatSummary(const char* tag) const;
     /// One INFO line with the keep-holds counters; silent unless armed.
     /// @param tag Label of the line ("end of run", "end of replay", "closed loop").
     void logDatumHoldSummary(const char* tag) const;
@@ -1436,6 +1446,16 @@ private:
     /// first statement: off, it returns at once.  An undifferenced user, or one with the
     /// phase-bias carry or step translation armed, logs once that it is inert.
     void keepUnsteppedMarks_(RtEpochContext& ctx);
+    /// The float kept through a satellite's unsettled time (@c network.closed_loop.unsettled_float,
+    /// UnsettledFloat.hpp).  Runs after keepUnsteppedMarks_ and before resetOnPhaseBiasDisc.  A pair
+    /// whose counter stepped while its integer flags are not both up, or rose this epoch, is decided
+    /// by @ref decideUnsettledFloat; a kept pair's counter steps are consumed through
+    /// StateManager::noteSsrDiscontinuity, its null direction re-floated and q added on its IF
+    /// functional, and a reset one is left to the reset path.  Both edges are counted.  Its arming
+    /// gate is its first statement: off, it returns at once.  An undifferenced user, one without
+    /// network.require_signal_integer_for_ar, or one with the phase-bias carry or step translation
+    /// armed logs once that it is inert.
+    void keepUnsettledFloat_(RtEpochContext& ctx);
     /// Reaction to a held phase bias, which resetOnPhaseBiasDisc runs
     /// ahead of all three reactions above.  It keys on the data, not on a
     /// consumer knob: a consumer cannot know the producer armed
@@ -1833,6 +1853,18 @@ private:
     std::map<std::string, int> smk_hist_n_;           ///< "sat|signal" -> records in smk_hist_ (0 to 2).
     int  smk_window_left_{ 0 };                       ///< Epochs left in the re-validation window.
     bool smk_inert_logged_{ false };                  ///< The inert notice was logged.
+
+    // --- The float kept through a satellite's unsettled time; touched only when armed ---
+    UnsettledFloatCounters usf_counters_{};           ///< Run-end counters.
+    std::map<std::string, int>  usf_last_ctr_;        ///< "sat|signal" -> last phase discontinuity counter seen.
+    std::map<std::string, bool> usf_last_flag_;       ///< sat -> both integer flags up at the last epoch seen.
+    /// sat -> the last two applied ionosphere-free corrections (product time s, value m), newest first.
+    std::map<std::string, std::array<std::pair<double, double>, 2>> usf_hist_;
+    std::map<std::string, int> usf_hist_n_;           ///< sat -> records in usf_hist_ (0 to 2).
+    std::map<std::string, long long> usf_age_;        ///< sat -> epochs kept in the current unsettled state.
+    int  usf_window_left_{ 0 };                       ///< Epochs left in the window after a settle.
+    bool usf_inert_logged_{ false };                  ///< The inert notice was logged.
+    bool usf_no_reference_logged_{ false };           ///< The first no-reference notice was logged.
 
     // --- Per-satellite consumer readout (network.trace_consumer_sat) ---
     /// Armed by @ref setConsumerSatTrace.  Gates both the tail harvest and the
