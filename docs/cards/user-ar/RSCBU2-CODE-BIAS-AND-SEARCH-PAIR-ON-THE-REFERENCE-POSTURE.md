@@ -127,7 +127,13 @@ in the three keys and in the generator's own text lines only. No source, test or
 the engine of record stays m1205r10 (sha256[:16] b825ff6b4028621e).
 
 **The grades of record:** the rows of this card (section of the three rows read): `r10s`, `r10b`, `r10sb` against
-`agu3_r9` and the bed row `r10sbb` (0 of 35,124 held epochs wrong against truth), re-computed by the managing session.
+`agu3_r9`, re-computed by the managing session, and the new reference row `agu3_r11` (section of the proof below),
+re-computed by the managing session. The bed row of record is `agu3_r11b` (the regenerated simulator file plus each
+receiver's own keys, 61 receivers): 34,978 held epochs, 0 wrong between the held satellites against truth
+(reference-free; re-computed by the managing session with the same truth loader); 19 epochs at S35 read wrong against
+the SD pivot while the pivot G05 was a float after its reset by the jump test at 01:57:00 (section of the proof below).
+The earlier bed row `r10sbb` (0 of 35,124) stands on an older bed posture: `gf_jump_m` absent against 8,
+`receiver_code_bias_stand_in` true against absent, and the GPS signal priority list.
 
 **Open, in the ledger note.** The prior 0.05 m is below the measured spread of the bias (about 0.12 m on C1C, card
 RSCBU) and is the value the wide-lane admission rule lets through: the admission is to be written as a probability
@@ -135,3 +141,47 @@ test with a level. The wrong-fix evidence rests on one start (146_wuh2).
 
 **Proof.** The new reference row `agu3_r11` (85 starts) and the bed `agu3_r11b` (61 receivers) from the regenerated
 files on the plain engine m1205r10; results appended below under a dated heading.
+
+## 2026-12-05: proof of merge round 11
+
+**Field row `agu3_r11`** (85 starts from the regenerated day files, plain m1205r10, every run exit 0). The held-set
+comparator (timing files and columns skipped, log time prefixes and wall-clock figures set aside, paths into a run's
+own folder masked) finds it identical to `r10sb` at 85 of 85 starts. Re-computed by the managing session:
+`closed_loop_trace.csv` equal to `r10sb`'s as text at 85 of 85 starts (30,598 rows, no column set aside); settled
+2.22 cm, 38.0 min to 10 cm, 47.8 min to 5 cm (78 starts), pooled hold share after minute 60 89.3 %, 1 wrong-looking
+hold (144_wuh2, from minute 71.5 for 6.5 min, worst 23.3 cm: the known wet-delay case), 0 spikes above 30 cm after
+minute 60.
+
+**Bed row `agu3_r11b`** (61 receivers from the regenerated simulator file plus each receiver's own keys, taken from the
+`r10sbb` arms; every run exit 0). Integer count against truth on the epochs the trace marks held (n_held > 0):
+34,978 held epochs (`r10sbb`: 35,124).
+- Against the SD pivot (`dh_read.bed_right_epochs`, integration's count): 19 wrong, all at S35000SIM, second of week
+  266250 to 266790 (01:57:30 to 02:06:30, 19 epochs in a row). `r10sbb`: 0.
+- Reference-free (each held group's residuals minus its own first member; re-computed by the managing session with
+  the same truth loader, `manager_tools/bed_pairs_truth.py`): 0 wrong, largest residual 0.001 cycle. `r10sbb`: 0,
+  0.001 cycle.
+- The 19 epochs (the managing session's reading of the run's own files): at 266220 (01:57:00) the jump test flagged
+  the held pivot G05 (MW step +0.650 m, p 1.39e-05, held, reference, pivot, 2 ambiguities reset). The pivot moved to
+  G15 for one epoch and back to G05 at 266250 with G05 a fresh float. The six held satellites (G13 G15 G19 G20 G22
+  G24) then read their old integer plus 0.60 cycle on L1C and 0.76 on L2W against G05: the common offset is G05's own
+  float error; it decays (0.60, 0.48 at 266760, 0.31 at 266820), and the flag ends when the L2W offset passes under
+  0.5 cycle (0.507 at 266790, 0.415 at 266820). The integers between the held satellites never move. The cause is the
+  jump test in the posture (`r10sbb` has no "GF jump" line), not the armed pair.
+- Position against the true coordinates (the managing session's own check, `manager_tools/bed_holds.py`, not the
+  integer comparison): 3D error of the held epochs median 2.6 cm, 99th percentile 9.4 cm, largest 17.8 cm (s21), none
+  above 20 cm, 0 wrong-looking holds by the field rule; `r10sbb` 2.6, 9.3, 15.9 cm, none above 20 cm.
+
+**The bed instrument's correction.** `dh_read.bed_right_epochs` compares every held sample with truth relative to the
+SD pivot, so a reset pivot's float error reads as wrong holds. With the jump test armed, the pivot-referenced count is
+not the count of wrong integers; the reference-free form is. `dh_read` is not edited in this round.
+
+**The jump test on the reference posture (measured, the managing session's counts of "GF jump G" lines; no
+proposal).** Bed `agu3_r11b`: 464 flags at 60 of 61 receivers over 407,342 satellite-epochs (1.1e-3 per
+satellite-epoch, the test's level 1e-3), 111 on held satellites, 17 on the pivot, 123 with the pair (9,7); every hold
+after a reset agrees with the unchanged truth, so no flag marks a change of the true integer. Field `agu3_r11`: 759
+flags over 288,354 satellite-epochs (2.6e-3), 75 on held satellites.
+
+**Suite.** The full Debug suite on the existing plain Debug build (no source, test or CMake file changed in the round),
+six shards: 5,612 cases in 787 suites, 5,518 passed, 94 skipped, 0 failed, the same cases and statuses as round 10;
+`gnss_simulator_selftest` 99 of 99. Records: `D:\GnssProcessorSupport\gates\merge_1205r11` (`record.md`,
+`rows_vs_r10sb.json`, `bed_truth_held.txt`, `s35_epochs.txt`, `suite_plain\summary.txt`).
