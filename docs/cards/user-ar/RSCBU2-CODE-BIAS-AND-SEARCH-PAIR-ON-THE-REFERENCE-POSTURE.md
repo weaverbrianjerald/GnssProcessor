@@ -133,7 +133,10 @@ receiver's own keys, 61 receivers): 34,978 held epochs, 0 wrong between the held
 (reference-free; re-computed by the managing session with the same truth loader); 19 epochs at S35 read wrong against
 the SD pivot while the pivot G05 was a float after its reset by the jump test at 01:57:00 (section of the proof below).
 The earlier bed row `r10sbb` (0 of 35,124) stands on an older bed posture: `gf_jump_m` absent against 8,
-`receiver_code_bias_stand_in` true against absent, and the GPS signal priority list.
+`receiver_code_bias_stand_in` true against absent, and the GPS signal priority list. The bed control `agu3_r9b`
+(`agu3_r11b`'s arms with the three keys at the round 10 reference values) holds 33,608 epochs and one wrong first fix:
+G03 one cycle low on L1C and L2W at S28 from the receiver's first hold at 02:38:00 to 04:43:00 (251 epochs wrong
+reference-free); with the pair (`agu3_r11b`) none, and 1,370 (4.1 %) more held epochs.
 
 **Open, in the ledger note.** The prior 0.05 m is below the measured spread of the bias (about 0.12 m on C1C, card
 RSCBU) and is the value the wide-lane admission rule lets through: the admission is to be written as a probability
@@ -174,6 +177,20 @@ minute 60.
 **The bed instrument's correction.** `dh_read.bed_right_epochs` compares every held sample with truth relative to the
 SD pivot, so a reset pivot's float error reads as wrong holds. With the jump test armed, the pivot-referenced count is
 not the count of wrong integers; the reference-free form is. `dh_read` is not edited in this round.
+
+**The bed control `agu3_r9b`** (each `agu3_r11b` arm with `search_includes_pivot` false, `rx_sat_code_bias` false
+and the prior key absent; 61 receivers, plain m1205r10, every run exit 0; counts equal in integration's reading and the
+managing session's): 33,608 held epochs (the pair adds 1,370, 4.1 %). Against the SD pivot 274 wrong: s28 251, s35 19
+(the same pivot artifact as in `agu3_r11b`), s37 3, s40 1. Reference-free 251 wrong, all at S28000SIM, largest
+residual 1.000 cycle: G03 held one cycle low on both L1C and L2W from the receiver's first hold (second of week
+268680, 02:38:00) to 276180 (04:43:00), a wrong first fix of 125 minutes; pivot G07, later G14. The managing session's
+position reading of those epochs: 3D error median 10.1 cm, largest 21.8 cm, 9 held epochs above 20 cm on the row;
+`agu3_r11b` at S28 over the same epochs holds 4 to 7 pairs, 3D median 1.9 cm, largest 8.6 cm, 0 wrong (559 held
+epochs at S28 over the run, 0 wrong in both forms). Jump-test flags: 464, the same as `agu3_r11b`. On the bed, same
+posture: without the pair one wrong first fix at one receiver of 61; with the pair none.
+
+**Lesson.** The bed rows before `agu3_r11b` stood on an older bed posture, so the reference posture of rounds 7 to 10
+was never read against truth; from this round the bed row is made from the regenerated simulator file.
 
 **The jump test on the reference posture (measured, the managing session's counts of "GF jump G" lines; no
 proposal).** Bed `agu3_r11b`: 464 flags at 60 of 61 receivers over 407,342 satellite-epochs (1.1e-3 per
