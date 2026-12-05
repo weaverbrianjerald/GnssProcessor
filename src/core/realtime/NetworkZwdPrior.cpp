@@ -13,11 +13,11 @@
 namespace GnssProcessor {
 namespace {
 
-constexpr double kWeekSeconds = 604800.0;
+constexpr double kZwdWeekSeconds = 604800.0;
 constexpr std::size_t kNone = std::numeric_limits<std::size_t>::max();
 
 /// Split one CSV line (the network's traces carry no quoted fields) and drop a trailing carriage return.
-void splitCsv(const std::string& line, std::vector<std::string>& out) {
+void zwdSplitCsv(const std::string& line, std::vector<std::string>& out) {
     out.clear();
     std::size_t start = 0;
     while (true) {
@@ -33,7 +33,7 @@ void splitCsv(const std::string& line, std::vector<std::string>& out) {
 }
 
 /// Parse a number; @p ok is false for an empty or malformed field.
-double toDouble(const std::string& s, bool& ok) {
+double zwdToDouble(const std::string& s, bool& ok) {
     ok = false;
     if (s.empty()) return 0.0;
     try {
@@ -58,7 +58,7 @@ bool openCsv(const std::string& path, const std::vector<std::string>& needed, st
     std::vector<std::string> fields;
     while (std::getline(in, line)) {
         if (line.empty() || line[0] == '#') continue;
-        splitCsv(line, fields);
+        zwdSplitCsv(line, fields);
         for (std::size_t i = 0; i < fields.size(); ++i) col[fields[i]] = i;
         break;
     }
@@ -123,12 +123,12 @@ NetworkZwdFile NetworkZwdFile::read(const std::string& logs_dir, const std::stri
             return {};
         while (std::getline(in, line)) {
             if (line.empty() || line[0] == '#') continue;
-            splitCsv(line, f);
+            zwdSplitCsv(line, f);
             if (f.size() <= std::max({ col["station"], col["ecef_x"], col["ecef_y"], col["ecef_z"] })) continue;
             if (f[col["station"]] == exclude_station) continue;
             bool ox = false, oy = false, oz = false;
-            const Eigen::Vector3d x(toDouble(f[col["ecef_x"]], ox), toDouble(f[col["ecef_y"]], oy),
-                                    toDouble(f[col["ecef_z"]], oz));
+            const Eigen::Vector3d x(zwdToDouble(f[col["ecef_x"]], ox), zwdToDouble(f[col["ecef_y"]], oy),
+                                    zwdToDouble(f[col["ecef_z"]], oz));
             if (ox && oy && oz) ecef.emplace_back(f[col["station"]], x);
         }
     }
@@ -149,13 +149,13 @@ NetworkZwdFile NetworkZwdFile::read(const std::string& logs_dir, const std::stri
         const std::size_t width = std::max({ iw, it, is, iz, isd }) + 1;
         while (std::getline(in, line)) {
             if (line.empty() || line[0] == '#') continue;
-            splitCsv(line, f);
+            zwdSplitCsv(line, f);
             if (f.size() < width) continue;
             const auto st = index.find(f[is]);
             if (st == index.end()) continue;   // the excluded station, or one without a position
             bool ow = false, ot = false, oz = false, os = false;
-            const double seconds = toDouble(f[iw], ow) * kWeekSeconds + toDouble(f[it], ot);
-            const double z = toDouble(f[iz], oz), s = toDouble(f[isd], os);
+            const double seconds = zwdToDouble(f[iw], ow) * kZwdWeekSeconds + zwdToDouble(f[it], ot);
+            const double z = zwdToDouble(f[iz], oz), s = zwdToDouble(f[isd], os);
             if (!(ow && ot && oz && os) || !(s > 0.0)) continue;
             t.epochs_[keyOf(seconds)].push_back({ st->second, z, s });
             ++t.rows_;
