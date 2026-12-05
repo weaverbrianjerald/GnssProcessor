@@ -273,6 +273,7 @@ add_library(gnss_core STATIC
     src/core/realtime/PbStepTranslateLedger.cpp
     src/core/realtime/DatumHold.cpp
     src/core/realtime/MarkKeep.cpp
+    src/core/realtime/UnsettledFloat.cpp
     src/core/realtime/EphemerisJumpLedger.cpp
     src/core/realtime/AmbLevelCheck.cpp
     src/core/realtime/InnovationScreen.cpp
@@ -836,6 +837,7 @@ add_executable(gnss_tests
     tests/test_pb_step_translate.cpp
     tests/test_datum_change_hold.cpp
     tests/test_mark_keep.cpp
+    tests/test_unsettled_float.cpp
     tests/test_ephemeris_jump.cpp
     tests/test_realtime_reaction_level_ephemeris.cpp
     tests/test_pb_emit_hold.cpp

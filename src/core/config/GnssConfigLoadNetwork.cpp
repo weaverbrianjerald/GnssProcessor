@@ -14017,6 +14017,14 @@ namespace GnssProcessor {
             // step (card SMK), derived into the consumer engine; default false, never read by
             // the producer.
             clc.mark_keep_unstepped      = cl.value("mark_keep_unstepped", false);
+            // The user keeps a float through a satellite's unsettled time; read by the consumer
+            // engine, default "off", never read by the producer.  An unknown value is refused.
+            clc.unsettled_float          = cl.value("unsettled_float", std::string("off"));
+            if (clc.unsettled_float != "off" && clc.unsettled_float != "step_variance"
+                && clc.unsettled_float != "fixed_variance")
+                throw std::runtime_error("network.closed_loop.unsettled_float must be \"off\", "
+                                         "\"step_variance\" or \"fixed_variance\", not \""
+                                         + clc.unsettled_float + "\"");
             // The consumer's response to a declared code-level step (derived
             // into the consumer engine as processing.ssr_level_step_inflate).  Default
             // false ⇒ byte-identical, and it never reaches the producer's solve.

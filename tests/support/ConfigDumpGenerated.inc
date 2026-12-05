@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 623 public const getters without arguments; 1491 dump statements.
+// 623 public const getters without arguments; 1492 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -979,6 +979,7 @@ add("getNetworkConfig.closed_loop.pb_step_translate", cfg.getNetworkConfig().clo
 add("getNetworkConfig.closed_loop.pb_step_translate_eps_m", cfg.getNetworkConfig().closed_loop.pb_step_translate_eps_m);
 add("getNetworkConfig.closed_loop.datum_change_keep_holds", cfg.getNetworkConfig().closed_loop.datum_change_keep_holds);
 add("getNetworkConfig.closed_loop.mark_keep_unstepped", cfg.getNetworkConfig().closed_loop.mark_keep_unstepped);
+add("getNetworkConfig.closed_loop.unsettled_float", cfg.getNetworkConfig().closed_loop.unsettled_float);
 add("getNetworkConfig.closed_loop.level_step_inflate", cfg.getNetworkConfig().closed_loop.level_step_inflate);
 add("getNetworkConfig.closed_loop.level_step_inflate_k", cfg.getNetworkConfig().closed_loop.level_step_inflate_k);
 add("getNetworkConfig.closed_loop.amb_level_check", cfg.getNetworkConfig().closed_loop.amb_level_check);

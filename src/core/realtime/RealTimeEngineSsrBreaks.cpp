@@ -19,6 +19,7 @@
  */
 
 #include "realtime/RealTimeEngine.hpp"
+#include "config/NetworkConfigTypes.hpp"   // network.closed_loop.unsettled_float
 #include "common/GnssIdentity.hpp"
 #include "math/TimeUtils.hpp"
 #include "common/PppUtils.hpp"
@@ -34,6 +35,7 @@
 #include <fmt/format.h>
 #include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace GnssProcessor {
@@ -504,6 +506,242 @@ void RealTimeEngine::logMarkKeepSummary(const char* tag) const {
         c.refused_unsettled, c.refused_no_history, c.refused_no_scale, c.refused_no_power,
         c.refused_over_bound,
         c.max_residual_cyc, c.holds_at_keep, c.released_in_window);
+}
+
+/**
+ * @brief The user keeps a float through a satellite's unsettled time
+ *        (@c network.closed_loop.unsettled_float; UnsettledFloat.hpp).
+ *
+ * Ahead of resetOnPhaseBiasDisc and after keepUnsteppedMarks_, every observed satellite's integer
+ * pair (its two raw phase signals with a phase bias, none held by the pb-hold reaction) is followed:
+ * the counters, the integer flags and the applied ionosphere-free correction c0 - b_IF.  A pair
+ * whose counter stepped while its flags are not both up, or rose this epoch, is decided by
+ * @ref decideUnsettledFloat.  A kept pair has its counter steps consumed (noteSsrDiscontinuity),
+ * so the reset path leaves it alone, its null direction re-floated and q added on its IF
+ * functional (@ref unsettledFloatCovarianceEdit), and its continuity generations advanced, so no
+ * hold memory bridges the unsettled time; a pair the decision resets is left to the reset path.
+ * Both edges are counted (entering the kept state, settling with the kept float's age, a reset
+ * inside unsettled time, a satellite lost while unsettled), and the first search outcomes after a
+ * settle are counted for kUnsettledWindowEpochs epochs.
+ */
+void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
+    const std::string& mode_text = config_.getNetworkConfig().closed_loop.unsettled_float;
+    if (mode_text == "off") return;   // arming gate
+    const auto mode = parseUnsettledFloatMode(mode_text).value_or(UnsettledFloatMode::Off);
+    if (mode == UnsettledFloatMode::Off) return;
+    auto log = log_manager_.getLogger("rt_engine");
+    const std::string& epoch_prefix = ctx.epoch_prefix;
+    const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
+    const auto& ssr = ssrStore();
+
+    // Re-coupling edge: the integer search of the previous epoch, inside the window after a settle.
+    if (usf_window_left_ > 0) {
+        if (last_ar_ran_) {
+            ++usf_counters_.searched_in_window;
+            usf_counters_.held_in_window     += last_ar_result_.n_held_pairs;
+            usf_counters_.released_in_window += last_ar_result_.held_left;
+        }
+        --usf_window_left_;
+    }
+    if (const char* why = unsettledFloatInertReason(config_.enableBetweenSatelliteSd(),
+                                                    config_.networkRequireSignalIntegerForAr(),
+                                                    config_.ssrPhaseBiasStepTranslate(),
+                                                    config_.ssrPhaseBiasDiscCarry())) {
+        if (!usf_inert_logged_)
+            log->warn("{}network.closed_loop.unsettled_float is armed but inert: {}.", epoch_prefix, why);
+        usf_inert_logged_ = true;
+        return;
+    }
+
+    // One sample per observed satellite with exactly two raw phase signals carrying an unheld bias.
+    const PppUtils& utils = ppp_model_->pppUtils();
+    // The user's reference satellites: the state's live pivot set (PivotManager writes it at every
+    // handover) and the measurement model's map, whichever names the satellite.
+    const auto& pivots = meas_model_->getBssdPivotSatellites();
+    const std::set<std::string>& live_pivots = state_manager_->getFrozenPivotSatellites();
+    const double code_zenith_m = config_.getDefaultMeasurementNoise().code_std_m;
+    const double code_power    = config_.getCodeElevationPower();
+    struct Pair {
+        std::string code1, code2;            // code1 the higher frequency
+        double a1{0.0}, a2{0.0};
+        std::vector<std::pair<std::string, int>> counters;   // (signal, counter) of this epoch
+    };
+    std::map<std::string, Pair> pairs;
+    std::vector<UnsettledFloatSample> samples;
+    std::set<std::string> seen;
+    struct Update { std::string sat; double t_s; double value_m; };
+    std::vector<Update> updates;
+    for (const auto& obs : modeled_obs) {
+        const auto oc = ssr.getOrbitClock(obs.satellite, obs.time);
+        if (!oc) continue;
+        struct Sig { std::string code; double f_hz; double bias_m; int ctr; bool flag; };
+        std::vector<Sig> sigs;
+        bool held = false;
+        for (const auto& kv : obs.modeled) {
+            const std::string& code = kv.first;
+            if (obsTypeOf(code) != ObsType::Phase || isIonoFreePairLabel(code)) continue;
+            const auto pb = ssr.getPhaseBias(obs.satellite, code);
+            if (!pb) continue;
+            if (pb->hold_generation != 0) { held = true; continue; }
+            const double lambda = utils.getWavelength(obs.system, code, obs.satellite);
+            if (!(lambda > 0.0)) continue;
+            sigs.push_back({ code, Constants::SPEED_OF_LIGHT / lambda, pb->bias_m, pb->discontinuity_counter,
+                             pb->signal_integer });
+        }
+        if (held || sigs.size() != 2) continue;
+        if (sigs[0].f_hz < sigs[1].f_hz) std::swap(sigs[0], sigs[1]);
+        seen.insert(obs.satellite);
+        Pair p;
+        p.code1 = sigs[0].code;
+        p.code2 = sigs[1].code;
+        std::tie(p.a1, p.a2) = ionoFreeCoefficients(sigs[0].f_hz, sigs[1].f_hz);
+
+        UnsettledFloatSample s;
+        s.sat           = obs.satellite;
+        s.constellation = obs.satellite.empty() ? 'G' : obs.satellite[0];
+        for (const auto& g : sigs) {
+            const std::string key = obs.satellite + "|" + g.code;
+            const auto last = usf_last_ctr_.find(key);
+            if (last != usf_last_ctr_.end() && last->second != g.ctr) s.stepped = true;
+            usf_last_ctr_[key] = g.ctr;
+            p.counters.emplace_back(g.code, g.ctr);
+        }
+        s.flagged_now = sigs[0].flag && sigs[1].flag;
+        const auto lf = usf_last_flag_.find(obs.satellite);
+        s.flagged_before = lf != usf_last_flag_.end() && lf->second;
+        usf_last_flag_[obs.satellite] = s.flagged_now;
+
+        // The applied ionosphere-free correction in the store's sign (c0 + bias), and its drift-corrected step.
+        const double value = p.a1 * (oc->c0 + sigs[0].bias_m) + p.a2 * (oc->c0 + sigs[1].bias_m);
+        const double t_s = oc->epoch_time.week * 604800.0 + oc->epoch_time.tow;
+        const auto h = usf_hist_.find(obs.satellite);
+        const auto n = usf_hist_n_.find(obs.satellite);
+        if (h != usf_hist_.end() && n != usf_hist_n_.end() && n->second >= 2) {
+            const double dt1 = t_s - h->second[0].first;
+            const double dt2 = h->second[0].first - h->second[1].first;
+            if (dt1 > 0.0 && std::abs(dt1 - dt2) < 1e-3) {
+                s.has_step = true;
+                s.step_m = (value - h->second[0].second) - (h->second[0].second - h->second[1].second);
+            }
+        }
+        updates.push_back({ obs.satellite, t_s, value });
+
+        const double sin_el = std::sin(obs.elevation * Constants::PI / 180.0);
+        const double code_sigma = sin_el > 1e-6 ? code_zenith_m * std::pow(sin_el, -code_power) : code_zenith_m;
+        s.reset_scale_m = unsettledFloatResetScale(p.a1, p.a2, code_sigma);
+        s.is_reference = live_pivots.count(obs.satellite) > 0;
+        for (const auto& kv : pivots)
+            if (kv.second == obs.satellite) s.is_reference = true;
+        samples.push_back(s);
+        pairs[obs.satellite] = p;
+    }
+    // The histories advance once per product epoch (a repeated product epoch is not a step).
+    for (const auto& u : updates) {
+        auto& h = usf_hist_[u.sat];
+        int& n = usf_hist_n_[u.sat];
+        if (n > 0 && h[0].first == u.t_s) continue;
+        h[1] = h[0];
+        h[0] = { u.t_s, u.value_m };
+        n = std::min(n + 1, 2);
+    }
+    // A kept satellite that left view before settling.
+    for (auto it = usf_age_.begin(); it != usf_age_.end();) {
+        if (!seen.count(it->first)) {
+            ++usf_counters_.lost_unsettled;
+            log->info("{}Unsettled float: {} left view before settling (kept float age {} epochs)", epoch_prefix,
+                      it->first, it->second);
+            it = usf_age_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
+    const auto verdicts = decideUnsettledFloat(samples, mode);
+    if (verdicts.empty()) return;
+    const double sigma_r = config_.getAmbiguityStd();
+    Eigen::MatrixXd P;
+    bool p_loaded = false, p_dirty = false;
+    for (const auto& v : verdicts) {
+        const Pair& p = pairs.at(v.sat);
+        const char cons = v.sat.empty() ? 'G' : v.sat[0];
+        if (!v.referenced) {
+            ++usf_counters_.no_reference;
+            if (unsettledFloatLacksReference(samples, cons) && !usf_no_reference_logged_) {
+                log->info("{}Unsettled float: fewer than {} settled satellites of {} to reference the step; "
+                          "the step is used unreferenced (counted as no_reference)",
+                          epoch_prefix, kUnsettledMinRefSats, cons);
+                usf_no_reference_logged_ = true;
+            }
+        }
+        const bool keep = v.action == UnsettledFloatAction::Keep || v.action == UnsettledFloatAction::Settle;
+        if (!keep) {
+            switch (v.action) {
+                case UnsettledFloatAction::ResetOverBound: ++usf_counters_.reset_over_bound; break;
+                case UnsettledFloatAction::ResetNoHistory: ++usf_counters_.reset_no_history; break;
+                case UnsettledFloatAction::ResetReference: ++usf_counters_.reset_reference;  break;
+                default: break;
+            }
+            for (const auto& [code, ctr] : p.counters)
+                noteConsumerSatEvent_(v.sat + "|" + code, "unsettled_reset");
+            if (v.action == UnsettledFloatAction::ResetOverBound)
+                log->info("{}Unsettled float: {} reset (step {:.1f} mm over the bound {:.1f} mm, {}): left to the "
+                          "phase-bias reset", epoch_prefix, v.sat, v.step_m * 1e3, v.bound_m * 1e3,
+                          v.referenced ? "referenced" : "unreferenced");
+            usf_age_.erase(v.sat);   // the reset path re-floats it; a later keep enters anew
+            continue;
+        }
+        const int i1 = state_manager_->getAmbiguityIndex(StateKeys::makeAmbiguityKey(v.sat, p.code1));
+        const int i2 = state_manager_->getAmbiguityIndex(StateKeys::makeAmbiguityKey(v.sat, p.code2));
+        if (i1 < 0 || i2 < 0) continue;   // no float to keep: the reset path (a first sighting) handles it
+        if (!p_loaded) { P = state_manager_->getCovariance(); p_loaded = true; }
+        const bool refloat = v.action == UnsettledFloatAction::Keep;
+        if (!unsettledFloatCovarianceEdit(P, i1, i2, p.a1, p.a2, sigma_r, v.q_m2, refloat)) continue;
+        p_dirty = true;
+        for (const auto& [code, ctr] : p.counters) {
+            state_manager_->noteSsrDiscontinuity(v.sat + "|" + code, ctr);   // consumed: no reset
+            if (refloat) state_manager_->noteAmbiguityDiscontinuity(StateKeys::makeAmbiguityKey(v.sat, code));
+            noteConsumerSatEvent_(v.sat + "|" + code, refloat ? "unsettled_keep" : "unsettled_settle");
+        }
+        usf_counters_.q_sum_m2 += v.q_m2;
+        usf_counters_.max_abs_step_kept_m = std::max(usf_counters_.max_abs_step_kept_m, std::abs(v.step_m));
+        if (refloat) {
+            ++usf_counters_.epochs_kept;
+            auto it = usf_age_.find(v.sat);
+            if (it == usf_age_.end()) {
+                ++usf_counters_.entered;
+                usf_age_[v.sat] = 1;
+                log->info("{}Unsettled float: {} enters (pair {}/{}, step {:.1f} mm, bound {:.1f} mm, {})",
+                          epoch_prefix, v.sat, p.code1, p.code2, v.step_m * 1e3, v.bound_m * 1e3,
+                          unsettledFloatModeName(mode));
+            } else {
+                ++it->second;
+            }
+        } else {
+            const auto it = usf_age_.find(v.sat);
+            const long long age = it == usf_age_.end() ? 0 : it->second;
+            ++usf_counters_.settled;
+            usf_counters_.age_at_settle_sum += age;
+            usf_counters_.age_at_settle_max = std::max(usf_counters_.age_at_settle_max, age);
+            log->info("{}Unsettled float: {} settles, kept float age {} epochs", epoch_prefix, v.sat, age);
+            if (it != usf_age_.end()) usf_age_.erase(it);
+            usf_window_left_ = kUnsettledWindowEpochs;
+        }
+    }
+    if (p_dirty) state_manager_->setCovariance(P);
+}
+
+void RealTimeEngine::logUnsettledFloatSummary(const char* tag) const {
+    if (config_.getNetworkConfig().closed_loop.unsettled_float == "off") return;   // key off: never printed
+    const auto& c = usf_counters_;
+    log_manager_.getLogger("rt_engine")->info(
+        "Unsettled float ({}, {}): entered {}; kept {} epochs; settled {} (age at settle mean {:.1f}, max {} "
+        "epochs); resets over bound {} / no history {} / reference {}; no reference {}; lost while unsettled {}; "
+        "max step kept {:.1f} mm; q summed {:.3e} m2; in the window: searched {}, held {}, released {}",
+        tag, config_.getNetworkConfig().closed_loop.unsettled_float, c.entered, c.epochs_kept, c.settled,
+        c.settled > 0 ? static_cast<double>(c.age_at_settle_sum) / static_cast<double>(c.settled) : 0.0,
+        c.age_at_settle_max, c.reset_over_bound, c.reset_no_history, c.reset_reference, c.no_reference,
+        c.lost_unsettled, c.max_abs_step_kept_m * 1e3, c.q_sum_m2, c.searched_in_window, c.held_in_window,
+        c.released_in_window);
 }
 
 /**
