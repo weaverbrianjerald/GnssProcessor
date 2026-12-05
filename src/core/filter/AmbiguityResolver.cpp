@@ -864,10 +864,13 @@ AmbiguityResolution AmbiguityResolver::resolveCore_(
             wl_result.held_left      = result.held_left;
             return wl_result;
         }
-        // The failed search's ending and ratio reach the trace; its release and reset
-        // lists do not (the empty result below is what the caller acts on).
-        result.ending       = wl_result.ending;
-        result.search_ratio = wl_result.search_ratio;
+        // The failed search's ending and ratio reach the trace, and its code-bias reset
+        // list reaches the caller: a persisted wide-lane contradiction is an event whether
+        // or not any pair was fixed in the same epoch (a lone contradicted pair fails the
+        // search).  Its release list does not (the result below carries none of it).
+        result.ending                = wl_result.ending;
+        result.search_ratio          = wl_result.search_ratio;
+        result.bias_reset_satellites = wl_result.bias_reset_satellites;
         // WL-constrained AR failed: stay float.
         //
         // Do not fall through to the unconstrained LAMBDA fallback below.  That

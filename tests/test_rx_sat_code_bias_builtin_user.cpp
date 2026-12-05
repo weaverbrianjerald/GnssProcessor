@@ -15,13 +15,20 @@
  *   - one (satellite, signal) state returns to the prior alone (StateManager);
  *   - the engine's code-bias discontinuity reaction returns the state of the stepping pair to the
  *     prior, counted as a discontinuity, and leaves the satellite's other signal alone; without the
- *     key the same step touches no state of the family.
+ *     key the same step touches no state of the family;
+ *   - the wide-lane contradiction (wl_branch_check), entered through the engine's production AR
+ *     step RealTimeEngine::resolveAmbiguities on a real StateManager with a resolver set through the
+ *     friend: the satellite the resolver names has its states returned to the prior, counted as
+ *     wide-lane resets, both when another pair is fixed in the same epoch and when the contradicted
+ *     pair is the epoch's only candidate.
  */
 
 #include <gtest/gtest.h>
 
+#include "common/Constants.hpp"
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "filter/AmbiguityResolver.hpp"
 #include "filter/StateKeySchema.hpp"
 #include "filter/StateManager.hpp"
 #include "logging/LogManager.hpp"
@@ -53,6 +60,22 @@ struct RxSatCodeBiasUserTestAccess {
         e.ssr_store_override_ = &store;
     }
     static StateManager& states(RealTimeEngine& e) { return *e.state_manager_; }
+    /// Replace the engine's resolver by one on @p c; the MW wide lanes are not fed (wl_from_float decides).
+    static void setResolver(RealTimeEngine& e, const AmbiguityResolverConfig& c) {
+        e.ambiguity_resolver_ = std::make_unique<AmbiguityResolver>(c, e.log_manager_);
+        e.ar_ignore_mw_wl_ = true;
+    }
+    /// One epoch of the production AR step, after an applied update.
+    static void resolve(RealTimeEngine& e, const std::vector<PppObservation>& obs, const GnssTime& t) {
+        const std::vector<RinexObservation> raw;
+        RealTimeEngine::RtEpochContext ctx{ raw };
+        ctx.modeled_obs = obs;
+        ctx.current_time = t;
+        ctx.update_applied = true;
+        e.resolveAmbiguities(ctx);
+    }
+    static const AmbiguityResolution& lastAr(const RealTimeEngine& e) { return e.last_ar_result_; }
+    static const AmbiguityResolver& resolver(const RealTimeEngine& e) { return *e.ambiguity_resolver_; }
     /// One epoch of the code-bias reaction over @p obs.
     static void react(RealTimeEngine& e, const PppObservation& obs) {
         const std::vector<RinexObservation> raw;
@@ -268,4 +291,122 @@ TEST(RxSatCodeBiasBuiltinUserTest, WithoutTheKeyTheSameStepTouchesNoStateOfTheFa
     EXPECT_DOUBLE_EQ(sm.getCovariance()(a, a), 0.0004);
     EXPECT_EQ(engine->rxSatCodeBiasResets().disc, 0);
     EXPECT_EQ(sm.rxSatCodeBiasCounters().reset, 0);
+}
+
+namespace {
+
+constexpr double kF1 = 1575.42e6;
+constexpr double kF2 = 1227.60e6;
+const double kLam1 = Constants::SPEED_OF_LIGHT / kF1;
+const double kLam2 = Constants::SPEED_OF_LIGHT / kF2;
+/// Cycles of N_1 float per cycle of wide lane in the iono-free row (GPS L1/L2).
+const double kSlope = kF2 / (kF1 - kF2);
+
+/// The resolver of the wide-lane decision by the iono-free phase, persistence 0 (the event in one epoch).
+AmbiguityResolverConfig branchResolverConfig() {
+    AmbiguityResolverConfig c;
+    c.ar_mode             = 3;
+    c.wl_from_float       = true;
+    c.nl_iono_free_row    = true;
+    c.wl_branch_check     = true;
+    c.wl_branch_persist_s = 0.0;
+    c.wl_max_frac         = 0.40;
+    c.ratio_upper_bound   = 1e30;
+    c.min_success_rate    = 0.0;
+    c.hold_release_cyc    = 1.0;
+    c.nl_sigma_floor_cyc  = 0.0;
+    c.min_epochs          = 0;
+    return c;
+}
+
+/**
+ * The engine on the key-on consumer with ambiguity states of G12 (the reference, highest), G13 and,
+ * when @p with_clean_pair, G15 on L1C and L2W, every float 0.1 mm, and code-bias states of G12, G13
+ * and G15.  G13's DD wide lane is 0.2 cycle from W0 (the code admits W0) and its iono-free N_1 float
+ * for W0 + 1 is 0.02 cycle from an integer (the phase is decisive for W0 + 1): a contradiction.  G15's
+ * DD wide lane is 0.02 cycle from its integer and the phase agrees: an admitted pair.
+ */
+struct WideLaneBed {
+    GnssConfig cfg;
+    LogManager log;
+    SsrCorrectionStore store;
+    std::unique_ptr<RealTimeEngine> engine;
+    Eigen::Index cb_g13_c1c = -1, cb_g13_c2w = -1, cb_g12_c1c = -1, cb_g15_c1c = -1;
+    std::vector<PppObservation> obs;
+
+    explicit WideLaneBed(bool with_clean_pair)
+        : cfg(load(kOn, with_clean_pair ? "wl_two" : "wl_one").deriveClosedLoopConsumerConfig()) {
+        engine = std::make_unique<RealTimeEngine>(cfg, log);
+        RxSatCodeBiasUserTestAccess::initialize(*engine, store);
+        RxSatCodeBiasUserTestAccess::setResolver(*engine, branchResolverConfig());
+        StateManager& sm = RxSatCodeBiasUserTestAccess::states(*engine);
+        // Undifferenced floats: the reference carries integers (5, 4) so no state is an unseeded zero.
+        auto pair = [&](const std::string& sat, double w, long w_target, double frac_target) {
+            const double n1 = 8.0 + frac_target - kSlope * (w - static_cast<double>(w_target));
+            const double n2 = n1 - w;
+            sm.addAmbiguity(sat + "_L1C", (n1 + 5.0) * kLam1, 1e-4);
+            sm.addAmbiguity(sat + "_L2W", (n2 + 4.0) * kLam2, 1e-4);
+        };
+        sm.addAmbiguity("G12_L1C", 5.0 * kLam1, 1e-4);
+        sm.addAmbiguity("G12_L2W", 4.0 * kLam2, 1e-4);
+        pair("G13", 3.2, 4, 0.02);                       // code: W0 = 3; phase: W1 = 4
+        if (with_clean_pair) pair("G15", 3.02, 3, 0.02); // code and phase: 3
+        cb_g13_c1c = static_cast<Eigen::Index>(sm.addRxSatCodeBiasState("G13|C1C"));
+        cb_g13_c2w = static_cast<Eigen::Index>(sm.addRxSatCodeBiasState("G13|C2W"));
+        cb_g12_c1c = static_cast<Eigen::Index>(sm.addRxSatCodeBiasState("G12|C1C"));
+        cb_g15_c1c = static_cast<Eigen::Index>(sm.addRxSatCodeBiasState("G15|C1C"));
+        Eigen::VectorXd x = sm.getStateVector();
+        Eigen::MatrixXd P = sm.getCovariance();
+        x.segment<3>(0) = Eigen::Vector3d(-2493304.0, -4655214.0, 3565497.0);
+        for (int d = 0; d < 3; ++d) P(d, d) = 1e-6;
+        for (const Eigen::Index i : { cb_g13_c1c, cb_g13_c2w, cb_g12_c1c, cb_g15_c1c }) P(i, i) = 0.0004;
+        x(cb_g13_c1c) = 0.11;  x(cb_g13_c2w) = 0.04;  x(cb_g12_c1c) = -0.05;  x(cb_g15_c1c) = 0.07;
+        sm.setStateVector(x);
+        sm.setCovariance(P);
+        for (const auto& [sat, elev] : std::vector<std::pair<const char*, double>>{
+                 { "G12", 70.0 }, { "G13", 50.0 }, { "G15", 45.0 } }) {
+            if (!with_clean_pair && std::string(sat) == "G15") continue;
+            PppObservation o{};
+            o.satellite = sat;
+            o.system = System::GPS;
+            o.time = GnssTime{ 2313, 261600.0 };
+            o.elevation = elev;
+            obs.push_back(o);
+        }
+    }
+    StateManager& sm() { return RxSatCodeBiasUserTestAccess::states(*engine); }
+    void resolve() { RxSatCodeBiasUserTestAccess::resolve(*engine, obs, obs.front().time); }
+};
+
+}  // namespace
+
+TEST(RxSatCodeBiasBuiltinUserTest, TheWideLaneContradictionThroughTheEngineReturnsThatSatellitesStatesToThePrior) {
+    WideLaneBed bed(true);
+    ASSERT_TRUE(bed.cfg.userRxSatCodeBiasArmed());
+    bed.resolve();
+    const AmbiguityResolution& ar = RxSatCodeBiasUserTestAccess::lastAr(*bed.engine);
+    ASSERT_EQ(RxSatCodeBiasUserTestAccess::resolver(*bed.engine).wlBranchCounters().contradictions, 1);
+    ASSERT_TRUE(ar.success) << "the clean pair is fixed in the same epoch";
+    EXPECT_EQ(ar.bias_reset_satellites, (std::vector<std::string>{ "G13" }));
+    const double prior = bed.cfg.getInitialStd().rx_sat_code_bias;
+    EXPECT_DOUBLE_EQ(bed.sm().getStateVector()(bed.cb_g13_c1c), 0.0);
+    EXPECT_DOUBLE_EQ(bed.sm().getCovariance()(bed.cb_g13_c1c, bed.cb_g13_c1c), prior * prior);
+    EXPECT_DOUBLE_EQ(bed.sm().getStateVector()(bed.cb_g13_c2w), 0.0);
+    EXPECT_DOUBLE_EQ(bed.sm().getCovariance()(bed.cb_g13_c2w, bed.cb_g13_c2w), prior * prior);
+    EXPECT_DOUBLE_EQ(bed.sm().getCovariance()(bed.cb_g12_c1c, bed.cb_g12_c1c), 0.0004) << "the reference is kept";
+    EXPECT_DOUBLE_EQ(bed.sm().getCovariance()(bed.cb_g15_c1c, bed.cb_g15_c1c), 0.0004) << "the fixed pair is kept";
+    EXPECT_EQ(bed.engine->rxSatCodeBiasResets().wide_lane, 2);
+    EXPECT_EQ(bed.engine->rxSatCodeBiasResets().disc, 0);
+    EXPECT_EQ(bed.engine->rxSatCodeBiasResets().flip, 0);
+}
+
+TEST(RxSatCodeBiasBuiltinUserTest, ALoneContradictedPairStillReturnsThatSatellitesStatesToThePrior) {
+    WideLaneBed bed(false);
+    bed.resolve();
+    ASSERT_EQ(RxSatCodeBiasUserTestAccess::resolver(*bed.engine).wlBranchCounters().contradictions, 1);
+    EXPECT_FALSE(RxSatCodeBiasUserTestAccess::lastAr(*bed.engine).success) << "nothing else to fix";
+    const double prior = bed.cfg.getInitialStd().rx_sat_code_bias;
+    EXPECT_DOUBLE_EQ(bed.sm().getStateVector()(bed.cb_g13_c1c), 0.0);
+    EXPECT_DOUBLE_EQ(bed.sm().getCovariance()(bed.cb_g13_c1c, bed.cb_g13_c1c), prior * prior);
+    EXPECT_EQ(bed.engine->rxSatCodeBiasResets().wide_lane, 2);
 }
