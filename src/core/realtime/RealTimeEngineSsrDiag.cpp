@@ -10,6 +10,7 @@
 
 #include "realtime/RealTimeEngine.hpp"
 #include "common/GnssIdentity.hpp"
+#include "filter/KalmanFilter.hpp"     // KalmanFilter::covAudit (processing.cov_audit)
 #include "filter/StateKeySchema.hpp"   // StateKeys::makeAmbiguityKey
 #include "math/TimeUtils.hpp"
 #include "products/SsrCorrectionStore.hpp"
@@ -368,6 +369,20 @@ void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
             consumer_sat_rows_.push_back(std::move(r));
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Covariance audit (processing.cov_audit): measure-only
+// ---------------------------------------------------------------------------
+
+void RealTimeEngine::auditCovariance_(const char* step) {
+    if (!kalman_filter_ || !kalman_filter_->covAudit().armed() || !state_manager_) return;
+    kalman_filter_->covAudit().check(step, state_manager_->getCovariance(), state_manager_->getStateLabels());
+}
+
+void RealTimeEngine::logCovAuditSummary(const char* tag) const {
+    if (!kalman_filter_ || !kalman_filter_->covAudit().armed()) return;   // silent unless armed (byte-identical)
+    log_manager_.getLogger("rt_engine")->info("[RT] [{}] {}", tag, kalman_filter_->covAudit().runEndLine());
 }
 
 } // namespace GnssProcessor

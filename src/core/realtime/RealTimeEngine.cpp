@@ -379,6 +379,7 @@ void RealTimeEngine::flush() {
     logInnovationScreenSummary("end of run");
     logGrossRowTestSummary("end of run");
     logCodeBiasGapSummary("end of run");
+    logCovAuditSummary("end of run");
     logRxSatCodeBiasSummary("end of run");
     logThreeCarrierSummary("end of run");
     logGfJumpSummary("end of run");
@@ -535,6 +536,10 @@ bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs
         max_duration_anchored_ = true;
     }
 
+    // The covariance audit's epoch (processing.cov_audit; a no-op unarmed).
+    if (kalman_filter_) kalman_filter_->covAudit().beginEpoch(ctx.current_time.tow);
+    auditCovariance_("epoch_start");
+
     // --- KF predict ---
     // Aiding-augmented prediction, shared with post-processing.  GNSS-only
     // stream => empty manager => predictAided delegates to predict(dt),
@@ -550,27 +555,40 @@ bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs
     }
     state_manager_->updatePppStateFromVector(
         state_manager_->getStateVector(), ppp_state_, *state_manager_);
+    auditCovariance_("predict");
 
     detectAndRepairSlips(ctx);
+    auditCovariance_("detectAndRepairSlips");
 
     // --- SSR datum-break reactions -----------------------------------------
     // Reactions to the producer moving its datum.  The order is load-bearing:
     // the global generation-id break subsumes the fine-grained reactions that
     // follow, so it must run first.  All five no-op without SSR content.
     reactToGenerationChange(ctx);
+    auditCovariance_("reactToGenerationChange");
     reactToDatumChange_(ctx);          // no-op unarmed (card DHH)
+    auditCovariance_("reactToDatumChange_");
     keepUnsteppedMarks_(ctx);          // no-op unarmed (card SMK); before the phase-bias reset
+    auditCovariance_("keepUnsteppedMarks_");
     keepUnsettledFloat_(ctx);          // no-op unarmed; after the mark keep, before the phase-bias reset
+    auditCovariance_("keepUnsettledFloat_");
     logProducerStatus(ctx);
     resetOnPhaseBiasDisc(ctx);
+    auditCovariance_("resetOnPhaseBiasDisc");
     reinflateOnCodeBiasDisc(ctx);
+    auditCovariance_("reinflateOnCodeBiasDisc");
     observeCodeBiasGaps_(ctx);         // no-op unarmed
+    auditCovariance_("observeCodeBiasGaps_");
     reinflateOnClockDisc(ctx);
+    auditCovariance_("reinflateOnClockDisc");
     reactToDeclaredLevelSteps_(ctx);   // no-op unarmed
+    auditCovariance_("reactToDeclaredLevelSteps_");
     reactToEphemerisJumps_(ctx);       // no-op unarmed
+    auditCovariance_("reactToEphemerisJumps_");
 
     // --- Estimation tail ---------------------------------------------------
     runMeasurementUpdate(ctx);
+    auditCovariance_("runMeasurementUpdate");
 
     // Soft-LLI bridge: roll the "last good" ambiguity snapshot from the
     // converged post-update state (the pre-gap anchor a later LLI hold repairs
@@ -582,12 +600,18 @@ bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs
     // The pseudo-observation constraints sit after the measurement update and
     // before AR, so the shrunk covariance feeds the resolver.
     applyZwdConstraint(ctx);
+    auditCovariance_("applyZwdConstraint");
     applyNetworkIonoPrior(ctx);
+    auditCovariance_("applyNetworkIonoPrior");
     applyNetworkIonoFile_(ctx);   // no-op unless network.closed_loop.iono_file
+    auditCovariance_("applyNetworkIonoFile_");
     applyNetworkZwdPrior_(ctx);   // no-op unless network.closed_loop.zwd_prior "seed"
+    auditCovariance_("applyNetworkZwdPrior_");
 
     revalidateCodeBiasGaps_(ctx);      // no-op unarmed
+    auditCovariance_("revalidateCodeBiasGaps_");
     resolveAmbiguities(ctx);
+    auditCovariance_("resolveAmbiguities");
     writeEpochTraces(ctx);
 
     // Re-validate this epoch's float ambiguities against their own windowed code
@@ -600,6 +624,7 @@ bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs
     // key pending re-seed, which lands at the next epoch's ensureRequiredStates.
     // No-op unless processing.amb_level_check.
     checkAmbiguityLevel_(ctx);
+    auditCovariance_("checkAmbiguityLevel_");
 
     // Harvest the per-satellite readout last (after the update, the
     // pseudo-observation constraints and AR), so the ambiguity / slant-iono

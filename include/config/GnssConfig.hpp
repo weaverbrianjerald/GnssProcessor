@@ -989,6 +989,24 @@ namespace GnssProcessor {
         ///         and writes nothing.
         bool ambLevelCheck() const { return amb_level_check_; }
 
+        /// @brief Measure-only covariance audit (@c processing.cov_audit, default false).
+        ///
+        /// After each step of the real-time epoch that may write the covariance, and after each measurement
+        /// update and pseudo-observation, the smallest variance, the largest asymmetry and the eigenvalue range
+        /// of the covariance go to logs/cov_audit.csv (with the update's R range and the innovation covariance's
+        /// smallest eigenvalue and condition number).  See @ref CovarianceAudit.
+        ///
+        /// @return True when the audit runs; false (default) computes and writes nothing.
+        bool covAudit() const { return cov_audit_; }
+
+        /// @brief Start of the covariance audit's dump window (@c processing.cov_audit_dump_from_s).
+        /// @return GPS seconds of week; negative (default -1) writes no matrices.
+        double getCovAuditDumpFromS() const { return cov_audit_dump_from_s_; }
+
+        /// @brief End of the covariance audit's dump window, inclusive (@c processing.cov_audit_dump_to_s).
+        /// @return GPS seconds of week (default -1).
+        double getCovAuditDumpToS() const { return cov_audit_dump_to_s_; }
+
         /// @brief Samples per satellite before the level test may run
         ///        (@c processing.amb_level_check_window_ep, default 20 = 10 min at
         ///        30 s).
@@ -11077,6 +11095,9 @@ namespace GnssProcessor {
         bool   ar_observe_{ false };                       ///< Observe-mode integer search on this engine's float (reads, never writes back); off = nothing measured (byte-identical).  Derived from network.closed_loop.ar_observe; no processing key.
         std::string ar_observe_search_{ "full" };          ///< The observe search: "full" or "decorrelated_partial".  Derived from network.closed_loop.ar_search.
         double ar_observe_determined_sigma_cyc_{ 0.05 };   ///< Conditional sigma (cycles) at or below which an observe-mode integer counts as determined.  Derived from network.closed_loop.ar_determined_sigma_cyc.
+        bool   cov_audit_{ false };                       ///< Measure-only covariance audit after each writer; off = nothing computed or written (byte-identical).  processing.cov_audit.
+        double cov_audit_dump_from_s_{ -1.0 };            ///< Covariance audit dump window start, GPS seconds of week; negative = no dump.  processing.cov_audit_dump_from_s.
+        double cov_audit_dump_to_s_{ -1.0 };              ///< Covariance audit dump window end (inclusive).  processing.cov_audit_dump_to_s.
         bool   amb_level_check_{ false };                 ///< Re-validate each float ambiguity against its own windowed code level (MW wide-lane + iono-free, both from the consumer's own corrected observations) and refloat the ones the code rejects; off = nothing measured, nothing written (byte-identical).  processing.amb_level_check / network.closed_loop.amb_level_check.
         int    amb_level_check_window_ep_{ 20 };          ///< Samples per satellite before the level test may run (20 = 10 min at 30 s).  processing.amb_level_check_window_ep.
         double amb_level_check_k_{ 4.0 };                 ///< Level-test trip at |state − level| > k · σ_level.  processing.amb_level_check_k.

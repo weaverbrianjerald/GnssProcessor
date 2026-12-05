@@ -788,6 +788,21 @@ namespace GnssProcessor {
                       "re-seeded (ionosphere and satellite-bias variance raised to the jump, "
                       "ambiguities reset); every record change and source switch is logged.",
                       ephemeris_jump_threshold_m_);
+        // Measure-only covariance audit (CovarianceAudit): after each covariance writer of the epoch, the
+        // smallest variance, the asymmetry and the eigenvalue range to logs/cov_audit.csv; inside the dump window
+        // (GPS seconds of week, inclusive; negative = none) the matrices to logs/cov_audit_dump/.  Default false
+        // computes and writes nothing (byte-identical).
+        cov_audit_ = jval<bool>(json, "processing.cov_audit", "cov_audit", false);
+        cov_audit_dump_from_s_ = jval<double>(json,
+            "processing.cov_audit_dump_from_s", "cov_audit_dump_from_s", -1.0);
+        cov_audit_dump_to_s_ = jval<double>(json,
+            "processing.cov_audit_dump_to_s", "cov_audit_dump_to_s", -1.0);
+        if (cov_audit_)
+            log->info("Covariance audit ON (processing.cov_audit): logs/cov_audit.csv{}",
+                      cov_audit_dump_from_s_ >= 0.0
+                          ? fmt::format(", matrices dumped for epochs {:.1f} to {:.1f} s of week",
+                                        cov_audit_dump_from_s_, cov_audit_dump_to_s_)
+                          : std::string());
         // Consumer ambiguity level re-validation: the re-coupling edge (invariant #7)
         // of the declared-step carry and the step translation.  Default
         // false measures and writes nothing (byte-identical).  The closed-loop

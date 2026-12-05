@@ -98,6 +98,7 @@ add_library(gnss_core STATIC
     src/core/corrections/OceanTideModel.cpp
     src/core/corrections/WindUpGapBridge.cpp
     src/core/filter/KalmanFilter.cpp
+    src/core/filter/CovarianceAudit.cpp
     src/core/filter/KalmanKernels.cpp
     src/core/filter/KalmanResidualQc.cpp
     src/core/filter/KalmanPostFitQc.cpp
@@ -1060,6 +1061,7 @@ add_executable(gnss_tests
     tests/test_rx_sat_code_bias_config.cpp
     tests/test_rx_sat_code_bias_builtin_user.cpp
     tests/test_slant_ionosphere_presence.cpp
+    tests/test_covariance_audit.cpp
     tests/test_kalman_complete_reset.cpp
     tests/test_kalman_pivot_detectors.cpp
     tests/test_kalman_qc_counters.cpp
