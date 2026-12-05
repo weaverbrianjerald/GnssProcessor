@@ -9,10 +9,10 @@
 - **dates in the text:** 2026-12-05
 - **knobs / posture:** none changed; no key added; nothing armed. Arm A is the GPS-only reference file `config/golden/golden_field_gps_n146_refound.json` at e7ccb60 with eight keys changed (section 6).
 - **code:** none. Engine `D:/GnssProcessorSupport/gates/exe/x64-Release/gnss_processor_m1205r10.exe`, sha256[:16] b825ff6b4028621e (round 10's engine of record; round 11 changed no source).
-- **run dirs:** `D:/GnssProcessorSupport/runs_orgn/` (`_ppp316_spra`, `_ppp316_p063`, `_rap_orgA_n316_6`, `_rap_orgA1_n316_6`; prepared, not run: `_rap_orgA2_n316_6`, `_rap_orgA_n318_6`, `_rap_orgA2_n318_6`, `_rap_orgB_n318_6`, `_rap_orgB2_n318_6`; decompressed RINEX copies in `runs_orgn/obs/<day>/`); scripts and tables in `D:/GnssProcessorSupport/gates/orgn_step0/` (step 0) and `D:/GnssProcessorSupport/gates/orgn_step1/` (this card).
+- **run dirs:** `D:/GnssProcessorSupport/runs_orgn/` (`_ppp316_spra`, `_ppp316_p063`, `_rap_orgA_n316_6`, `_rap_orgA1_n316_6`, `_rap_orgA2_n316_6`, `_rap_orgA3_n316_6`; prepared, not run: `_rap_orgA_n318_6`, `_rap_orgA2_n318_6`, `_rap_orgB_n318_6`, `_rap_orgB2_n318_6`; decompressed RINEX copies in `runs_orgn/obs/<day>/`); scripts and tables in `D:/GnssProcessorSupport/gates/orgn_step0/` (step 0) and `D:/GnssProcessorSupport/gates/orgn_step1/` (this card).
 - **source:** the managing session's order of 2026-12-05 08:07 (the author's "I agree with the plan." for the Oregon data: reading and runs on D:, no downloads) and its ruling of 08:18 (step 0 accepted; step 1 with the frame check first, this card, arm A, the health reading, then day 318).
 
-**Outcome.** The frame check passed (GipsyX daily solutions within 2.9 mm horizontally and 5.3 mm up of the engine's static PPP at a RINEX 3.05 and a RINEX 2.11 station), so they serve as priors and as the grade. Arm A on day 316 ran clean but crossed three health bars: held share, marks, two RTCM-written stations' code. Arm A1 (LFLO00USA left out) settled G12: rooted at ONAB00USA it is held 100 % from hour 3, and the held share of satellites past their first hour is 94 to 98 % (E26 networks 86 to 89 %). The hypothesis's prediction holds; its stated mechanism (a re-seed at a slip) does not: no slip at the root was logged. The E26 networks never hand the pivot over in 6 h; Oregon does twice. Arm A2 and day 318 wait for the managing session.
+**Outcome.** The frame check passed, so the GipsyX daily solutions serve as priors and as the grade. Arm A on day 316 ran clean but crossed three health bars. Arms A1 to A3 (stations left out by named file cause) hold satellites past their first hour 94 to 99 % (E26 networks 86 to 89 %). G12 starts with a common narrow-lane fraction near 0.3 in every arm and is held once a first link is fixed, except with LFLO00USA in the bed. Of the seven slip-heavy stations only NWBG00USA and PDTN00USA are flag-only; the held-out user OAKR00USA shows the LFLO/LPSB signature. The E26 networks never hand the pivot over in 6 h; Oregon does twice. Day 318 and arm B wait for the managing session.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -422,3 +422,149 @@ network must stand real slips.
 
 **Reads**: as for A1. These are health.py, (a) G12's root and causes, fraction, sigma and held share; (b) marks by
 logged cause; and (c) the held share of satellites past their first hour.
+
+## 2026-12-05: arms A2 and A3 on day 316, the cause tables (results)
+
+Written 2026-12-05 from 09:06 (clock read). C = computed by the script named, R = read. Engine and gate as for A1.
+
+**Runs** (C; re-read `py -3.14 -B D:/GnssProcessorSupport/gates/orgn_step1/health.py D:/GnssProcessorSupport/runs_orgn/_rap_orgA2_n316_6`, the same for `_rap_orgA3_n316_6`; written to
+`health_A2_316.txt`, `health_A3_316.txt`). Both exit 0 (121 and 123 s), 720 of 720 epochs emitted, 47 and 44
+stations, no withhold, clock runaway 0, two clock-pivot handovers each.
+
+### Held share and marks, arms A to A3
+
+C; held share from `health.py`; columns (c) and marks from `py -3.14 -B D:/GnssProcessorSupport/gates/orgn_step1/read_abc.py <run>` (files `read_abc_<run>.txt`).
+
+| arm | stations | held share by hour, all satellites, % | (c) past their first hour, hours 2 to 6, % | (c) without G12 | marks: all / handover / gross LOS by station / other |
+|---|---|---|---|---|---|
+| A | 51 | 13.7 71.1 77.7 71.1 64.8 76.1 | 85.3 82.2 79.2 76.6 80.4 | 94.2 97.3 96.8 94.8 94.3 | 46 / 18 / LFLO 15, CHZZ 8, LPSB 2, LCS2 2 / 1 |
+| A1 | 50 | 13.8 78.3 92.0 88.1 81.3 88.4 | 95.3 98.1 97.7 95.9 94.4 | 94.9 97.8 97.2 94.9 93.6 | 31 / 18 / CHZZ 8, LPSB 2, LCS2 2 / 1 |
+| A2 | 47 | 14.2 77.9 92.9 87.4 85.0 90.9 | 96.3 99.1 99.3 98.5 97.1 | 96.1 99.0 99.1 98.1 96.8 | 29 / 18 / CHZZ 8, LCS2 2 / 1 |
+| A3 | 44 | 14.4 71.3 91.9 89.9 86.2 90.0 | 87.7 96.6 99.6 98.7 97.9 | 96.9 99.6 99.5 98.4 97.6 | 21 / 18 / LCS2 2 / 1 |
+
+E26 networks, the same (c) rule: 79.7 to 89.0 % (section above).
+
+- **A2 against expectation:** as pre-registered. G12 is rooted at ONAB00USA (tow 347910) and held 100 % from hour 3.
+  LPSB00USA's 2 marks are gone, and CHZZ00USA's 8 and LCS200USA's 2 remain.
+- **A3 against A2** (the three stations of unknown cause):
+  - CHZZ00USA's 8 gross line-of-sight marks are gone.
+  - Without G12, the held share past the first hour is 0.3 to 0.8 point higher in hours 2 to 6.
+  - G12 is held about 40 minutes later (first hold event at tow 352740 against 350460). This lowers A3's all-satellite share in
+    hour 2 (71.3 against 77.9 %).
+  - Both handover epochs move earlier (tow 348930 and 364320 against 348960 and 364380): the pivot leaves when the
+    last station loses it, so the epoch depends on the station set. At A3's first handover G12 carries
+    `all_channels` (purity residual 0.0302 m against the 0.03 m bound; R, DATUM_SCOPE event).
+  - A3's 'other' mark: G13 at tow 349050, near its rise, a `CLK_STEP` per-satellite clock re-realization (statistic
+    -1.67 against 1.5).
+  - No harm from keeping the three is shown, beyond CHZZ00USA's marks and G12's earlier hold.
+
+### G12: correction to the A1 reading
+
+Correction (2026-12-05 09:06) to the reading in the A1 section above ("the root's value, set at the rehost of 00:33 from
+LFLO00USA's float, carries a narrow-lane offset ... that every other G12 link inherits"): the offset is not specific to
+an LFLO00USA root. C, `network_ring_fix.csv` and `network_events.csv` of the four arms; median G12 fraction over
+stations, by 10 minutes from 00:00:
+
+| arm | root (tow) | median fraction by 10 min, 00:00 to 03:20 | first hold (station, fraction, sigma) |
+|---|---|---|---|
+| A | LFLO00USA (347580) | 0.26 0.33 0.33 0.38 0.39 0.34 0.32 0.30 0.29 0.29 0.30 0.30 0.31 0.31 0.32 0.34 0.35 0.36 0.37 0.37 | none in 6 h |
+| A1 | ONAB00USA (347910) | 0.16 0.27 0.30 0.31 0.30 0.18 then 0.00 | WDBN00USA, tow 350130, 0.191, 0.090 |
+| A2 | ONAB00USA (347910) | 0.15 0.27 0.31 0.33 0.32 0.22 then 0.00 | CHZZ00USA, tow 350460, 0.185, 0.100 |
+| A3 | ONAB00USA (347910) | 0.15 0.27 0.37 0.43 0.42 0.36 0.31 0.29 0.28 0.23 then 0.00 | P15400USA, tow 352740, 0.198, 0.045 |
+
+In every arm the satellite starts with a fraction common to the network, near 0.3 cycle, from its root declaration at
+a just-risen satellite. A first hold at a fraction of 0.19 to 0.20 re-levels the satellite, and every link then reads
+0.000 (a common shift of a satellite's integers is absorbed by its free phase bias). With LFLO00USA in the bed, no link
+came under the fraction gate in 6 h. The hypothesis's prediction (G12 held without LFLO00USA) stands. Its mechanism
+does not: no slip, and the root's offset is present with any root. Why the A bed never makes a first hold is not
+settled here.
+
+### Cause table: CHZZ00USA, KFRC00USA, P02300USA (and the four named)
+
+C. Re-read `py -3.14 -B D:/GnssProcessorSupport/gates/orgn_step1/flags.py 316` (part 2, `flags_316_cause.csv`) and `py -3.14 -B D:/GnssProcessorSupport/gates/orgn_step1/flags_scale.py` (`flags_316_scale.csv`), both
+from arm A's `network_slip_raw.csv` and `network_events.csv`; header lines R from the RINEX files. A flagged epoch
+(L1 or L2 loss-of-lock bit) with the same satellite 30 s earlier is flag-only when |dGF| < 0.05 m and |dMW| < 4 robust
+sd of the station's own unflagged dMW in the same elevation band.
+
+| station | receiver, file | flagged epochs (6 h) | flag-only, own MW scale | flagged with a GF step > 1 m | flagged with an L1 minus C1 step > 10 m | where | detector events (lli / mw / gf / if / latch) |
+|---|---|---|---|---|---|---|---|
+| CHZZ00USA | Trimble NetR9, RINEX 2.11 by teqc from the native file | 248 | 48.8 % | 14.1 % | 0 % | 15 to 30 deg 10.9 % of epochs flagged, 30 to 60 deg 2.8 %, above 60 deg 0; Block IIIA 15.2 % and others 14.7 % flag-only (strict bar) | 245 / 4 / 72 / 47 / 226 |
+| KFRC00USA | Trimble Alloy, RINEX 3.05 from RTCM 3.0 (Spider) | 49 | 0 % | 95.9 % | 0 % | 15 to 30 deg only; 45 of 49 on Block IIIA (G28 17) | 25 / 7 / 39 / 25 / 43 |
+| P02300USA | Trimble NetR9, RINEX 2.11 by teqc from the native file | 53 | 69.8 % | 3.8 % | 0 % | 15 to 30 deg only (3.3 % flagged); G15, G28, G29 | 54 / 1 / 8 / 5 / 55 |
+| LFLO00USA | Trimble NetR9, RINEX 2.11 by teqc from RTCM 3.0 | 21 | 0 % | 33.3 % | 90.5 % | 15 to 30 deg | 21 / 2 / 23 / 21 / 29 |
+| LPSB00USA | Trimble NetR9, RINEX 2.11 by teqc from RTCM 3.0 | 28 | 0 % | 17.9 % | 96.4 % | 15 to 30 deg; G25, G28 | 28 / 0 / 10 / 18 / 30 |
+| NWBG00USA | Trimble Alloy, RINEX 2.11 by teqc | 2,168 | 99.8 % | 0 % | 0 % | Block IIIA only, every elevation | 2,168 / 1 / 0 / 0 / 713 |
+| PDTN00USA | Trimble Alloy, RINEX 2.11 by teqc | 2,121 | 99.7 % | 0 % | 0 % | Block IIIA only, every elevation | 2,120 / 0 / 2 / 0 / 713 |
+
+- **CHZZ00USA:** about half its flags are flag-only and half are real phase steps. It also has the noisiest code of
+  the network: the MW step bar is 3.34 m at 15 to 30 deg, against a median of 1.17 m over the other 50 stations
+  (next highest MDMT00USA 2.56, REDM00USA 2.15 m). A coastal
+  NetR9 file converted from the native format (`input file: chzz202611120000a.tgd`). Not purely flag-only: by the
+  rule it stays unless A3 against A2 shows harm, and A3 shows none beyond its 8 marks.
+- **KFRC00USA:** every flag is a real L2 re-initialisation (GF steps of tens of metres, L1 continuous), at low
+  elevation and almost only on Block IIIA. The flags are honest: real slips, it stays.
+- **P02300USA:** 70 % of its flags are flag-only, all at 15 to 30 deg, the rest real. Not purely flag-only: it stays
+  by the rule.
+- **The named cause of LFLO00USA and LPSB00USA, restated.** Being written from RTCM 3.0 is not the defect by itself:
+  15 of the 58 files carry the header comment `THIS RINEX FILE IS CREATED FROM RTCM V3.0 DATA` (BRNT, GTPS, HALF,
+  HRPR, KFRC, LCS2, LFLO, LPSB, OAKR, ONAB, PKDL, PSPT, RSBG, SEAS, YONC; C, headers of days 316 and 318). ONAB00USA,
+  G12's root in A1 to A3, is one of them. Correction (2026-12-05 09:06) to health item 7 of arm A ("LFLO, LPSB and
+  RSBG are the three files of the network written from RTCM 3.0"): 14 network files and one user file carry it.
+  What LFLO00USA and LPSB00USA share, and the other RTCM files do not show at that rate, is that every flag is an L1
+  re-initialisation (L1 minus C1 steps of tens of metres) with the large code residual at that epoch (health item 7).
+  Their flags are honest. NWBG00USA and PDTN00USA are the flag-only artifact.
+
+### (1) The GPS III flag pattern across the 58 stations
+
+C, `py -3.14 -B D:/GnssProcessorSupport/gates/orgn_step1/flags.py 316` part 1 (`flags_316_stations.csv`, from the RINEX files; Block IIIA on day 316 by `igs20.atx`:
+G01, G04, G11, G13, G14, G18, G20, G21, G23, G28). L1 phase flag share of GPS satellite-epochs:
+
+- NWBG00USA 100.0 % on Block IIIA against 0.3 % on other blocks; PDTN00USA 99.98 against 0.68 %.
+- No other station shows the pattern, at any share. The next highest Block IIIA shares are CHZZ00USA 8.1 against
+  7.9, REDM00USA 5.8 against 5.7, BURN00USA 5.6 against 5.2 and P39200USA 4.4 against 4.8, all with Block IIIA equal
+  to the other blocks.
+- The seven other Trimble Alloy files are all RINEX 3.05: HALF, PSPT, HRPR, PKDL, BRNT, KFRC and the user OAKR. On
+  L1 they show Block IIIA at or below the other blocks (0.0 to 0.84 against 0.14 to 1.99 %). KFRC00USA's L2 share is
+  higher on Block IIIA (2.11 against 0.84 %), its real L2 re-initialisations above.
+- The pattern is the Trimble Alloy in RINEX 2.11 by teqc (firmware NP 6.43 and 6.23).
+
+### (2) The six held-out users
+
+C, `py -3.14 -B D:/GnssProcessorSupport/gates/orgn_step1/users_check.py` (`users_check_316.csv`, RINEX files of day 316, 24 h) and part 1 above.
+
+| user | receiver, file | L1 flag share, Block IIIA against others, % | flagged epochs an hour | flagged with an L1 minus C1 step > 10 m | RTCM comment |
+|---|---|---|---|---|---|
+| MCSO | Septentrio PolaRx5, 2.11 | 0.28 / 0.24 | 0.71 | 17.6 % | no |
+| TDLS | Septentrio PolaRx5, 3.05 | 0.11 / 0.07 | 0.04 | 0 % | no |
+| COND | Septentrio PolaRx5, 3.05 | 0.43 / 0.48 | 1.29 | 16.1 % | no |
+| OAKR | Trimble Alloy, 3.05 | 0.51 / 0.97 | 6.75 | 90.7 % | yes |
+| P381 | Septentrio PolaRx5, 2.11 | 0.56 / 0.55 | 11.38 | 3.7 % | no |
+| CABL | Septentrio PolaRx5, 2.11 | 0.15 / 0.10 | 2.42 | 0 % | no |
+| controls: LFLO, LPSB, KFRC | | | 33.46, 10.21, 7.21 | 94.1, 93.9, 13.3 % | yes |
+
+- No user shows the GPS III flag-only pattern.
+- OAKR00USA shows the LFLO/LPSB signature: 90.7 % of its flags are L1 re-initialisations, at a lower rate (6.75 an
+  hour against 33.5 and 10.2 by the same count). By the named cause it is a candidate for replacement before arm B.
+- P381 flags often (11.4 an hour over 24 h), mostly GF steps with L1 continuous, not either pattern.
+- Replacement for OAKR00USA at a similar distance (C, GipsyX day-316 positions against A2's 47 stations). OAKR's
+  three nearest network stations are 69.8, 76.1 and 76.7 km away (YONC, LAPN, LCS2). Network stations not written
+  from RTCM, not the datum station, within 25 % on both the nearest and the three-nearest mean:
+  - P15400USA (Septentrio PolaRx5, RINEX 2.11): nearest 69.9 km, three-nearest mean 71.7 km. The closest match in
+    distance.
+  - CHEM00USA (Septentrio PolaRx5, RINEX 3.05): 53.9 and 77.4 km, 78.1 km from OAKR in the same part of the network.
+  - P386, P446, UKIA, REDM, P394 and CHZZ also pass the filter.
+  - Moving one of them to the users takes it out of the network. Both P15400USA and CHEM00USA have full files on
+    days 316 and 318 (2,880 epochs).
+
+### (3) For the open list
+
+The reader honours the RINEX 2.11 loss-of-lock flag as written, which is right. The Trimble Alloy plus teqc convention
+on GPS III (a flag on every L1 epoch with continuous phase) is a data matter that a real service would have to meet.
+No change now.
+
+### Prepared, not run (revised)
+
+The 48-station day-318 arm and arm B's network side of the earlier section follow the withdrawn selection. They are
+rebuilt on A2's set (47 stations): `_rap_orgA2_n318_6` (`arm_orgA2_318_keydiff.txt`) and `_rap_orgB2_n318_6`
+(`armB_orgB2_n318_keydiff.txt`; one key, `network.emit_link_iono` true, and the product path). A3's set is not prepared
+for day 318.
