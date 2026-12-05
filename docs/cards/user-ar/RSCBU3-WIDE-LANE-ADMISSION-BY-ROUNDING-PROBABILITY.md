@@ -288,3 +288,27 @@ Reading. The test admits only what it should on both beds as far as the bed's tr
 honest code rows. The field bar fails on item 3 through the narrow-lane step: more wide lanes admitted earlier make
 the all-at-once narrow-lane set too large to pass in a few starts. No question goes to the author on this result;
 nothing armed.
+
+## 2026-12-05: two loose ends of the field rows (the managing session's order 1)
+
+**145_scrz G32-G10 in `wlr05`: a wrong wide lane admitted by the test.** One continuous arc (resolver log, WLBRANCH
+lines): the float reads -0.22 (sigma_w 0.20) at tow 97500, the test admits W0 = 0 at tow 97770 (w -0.329, sigma_w
+0.151, P_wrong 5.3e-4, the fixed rule refuses), and the same float then walks to -0.40 (97950), -0.51 (98070), -0.70
+(98280, where W0 = -1 is admitted) and -0.83 (sigma_w 0.074, tow 100440, where `agu3_r11` admits -1). The phase never
+decides on this pair (phase none throughout). The 0 is admitted for a few epochs and never held: no narrow-lane fix
+of the pair in either row. `wlr12` does not admit it (sigma_w larger at 0.12 m). The float moved 0.5 cycle in 40
+minutes against a stated sigma of 0.15: the admission rested on an over-confident sigma.
+
+**146_cibg G24-G20, the one phase contradiction of each row: not settled.** The code float stays at -86.77 to -86.79
+from tow 192930 to the end of the start (tow 194370, sigma_w 0.10 to 0.07); the test admits -87 at tow 193050; from
+tow 193560 the phase holds -86 (r1 against r0) and the persisted contradiction returns the code-bias states 12 times.
+No fix of the pair in any row, and no later integer to read: either the phase branch or the code float is wrong by
+0.78 cycle (0.67 m on the Melbourne-Wubbena combination).
+
+**The test in its own scale.** The stated wrong-admission probabilities (P_wrong at each arc's first admitted line)
+sum to 0.011 over the 2,098 arcs of `wlr05` (30 arcs over 1e-4, largest 7.8e-4) and to 0.060 over the 2,099 arcs of
+`wlr12` (172 over 1e-4, largest 9.4e-4). Observed: in `wlr05` one wrong by its own later float (145_scrz, stated
+5.3e-4) and the unsettled contradiction (stated 2.0e-13); in `wlr12` the unsettled contradiction alone (stated
+1.1e-7). One event against an expectation of 0.011 has a probability of about 1.1 %. The rule's stated level does not
+hold in the field's tail: the stated sigma is optimistic there by one to two orders of magnitude, as card RSCBU's
+field tail said. The bed (truth, calibrated sigma) shows no such event in 4,862 arcs.
