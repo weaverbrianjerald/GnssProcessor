@@ -617,6 +617,23 @@ ones). Reader: `py -3.14 -B a_zwd_trace.py [run dir]` (`a_zwd_trace_out.txt`). L
   the user state minus the user's static truth in the network's datum (W.c gives the datum offset), at those six users
   in arm B's rows without the network corrections. Otherwise C3 stops and the card says so.
 
+**W.b2 Addition to W.b (the managing session, 2026-12-05 about 08:55; written before any data of the named arm are read).**
+
+- Time correlation of the leave-one-out residual r, per station, over hours 2 to 6: its autocorrelation at lags of 5,
+  30 and 60 minutes (10, 60 and 120 epochs at 30 s), and the share of r's variance that is a per-station constant
+  (the variance of the station means of r over the total variance of r). Reported as the median and 10 / 90 % over the
+  stations, beside the same for the secondary form.
+- Reason: item W.d 3 applies a pseudo-observation every epoch. If the interpolation error is a slowly varying offset,
+  repeated rows at the leave-one-out sd shrink the state's sd by the root of their number and rebuild the over-confident
+  state this card is about. A build proposal therefore carries the error model the residuals show (one effective
+  observation per correlation time, or a Gauss-Markov error state on the row with the measured time constant, as card
+  IOG did for the ionosphere rows), never white rows.
+- The fit's own misfit: the residual of the primary plane-plus-height fit at the stations it uses (the in-sample rms
+  per epoch, by hour), beside the leave-one-out error. A large misfit with a leave-one-out error of the same size says
+  the global form fails (the field is not a plane plus a height term over the bed); a small misfit with a large
+  leave-one-out error says the stations are too far apart for the field's scale. The two are told apart before the
+  idea is judged.
+
 **W.c The size of the network's common part (truth runs, to be ordered by the managing session through the gate).**
 
 - Statistic: per epoch of hours 2 to 6, d_i = network zwd_i minus the 24 h static PPP wet delay at station i (CODE
