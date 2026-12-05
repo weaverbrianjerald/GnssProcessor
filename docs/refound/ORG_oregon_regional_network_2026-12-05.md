@@ -211,3 +211,24 @@ Run `D:/GnssProcessorSupport/runs_orgn/_rap_orgA_n316_6` (engine m1205r10 b825ff
 
 Day 318 is not submitted: items 2, 3 and 7 are unexpected by the bars written before the run and are reported to the managing session first.
 
+## 2026-12-05: arms A1 and A2 on day 316, pre-registered (the managing session's ruling of about 08:44)
+
+The ruling accepts the day-316 report as a reading and holds day 318 until two one-change arms on day 316 settle G12 and the marks. No code change.
+
+**The hypothesis (the managing session's, to be falsified; not a finding).** A narrow-lane fraction of 0.24 to 0.39 cycle at every station with a fine wide lane is a satellite-side datum offset. G12 is the one satellite whose chain is rooted at a station link, LFLO00USA, a station with 16 slip events an hour and L1 steps of about 245 m. If the root link's own ambiguity is re-seeded at a slip, every other station's G12 integer carries the root's error as a common fraction: a datum handover without its event (standing invariant 7), which would matter on the global network too.
+
+**Arm A1** (`runs_orgn/_rap_orgA1_n316_6`): arm A of day 316 with LFLO00USA left out, and nothing else changed (50 stations; computed: the arm files differ only in `network.stations` and `network.product_output_path`; `gates/orgn_step1/arm_orgA1_316_keydiff.txt`).
+- **The hypothesis holds if** G12 is rooted elsewhere and is held like the other satellites: its narrow-lane fraction near zero at the stations, and the held share of hour 5 at the level of the other hours.
+- **The hypothesis is dead if** G12 stays at a fraction of 0.24 to 0.39 cycle without LFLO; the cause is then satellite-specific, and G12's block, its eclipse or noon/midnight turn state in the window and its fraction against time are reported before anything else.
+
+**Arm A2** (`runs_orgn/_rap_orgA2_n316_6`, built, not submitted): arm A without LFLO00USA, LPSB00USA and CHZZ00USA, a selection of the test bed's stations by their data, declared before the run, not an engine threshold. Held back before submission because its stated rule ("the three stations above 10 slip events a station-hour; the next is BASQ at 3.3") does not match the day-316 station table (computed, `health_316_stations.csv`): seven stations are above 10 an hour: NWBG00USA 480, PDTN00USA 472, CHZZ00USA 99, KFRC00USA 23, P02300USA 20.5, LFLO00USA 16, LPSB00USA 14 (BASQ00USA 3.3 is twelfth). The rule goes back to the managing session before A2 runs. RSBG00USA (also written from RTCM 3.0): 0.7 slip events an hour.
+
+**Found while checking that table (computed, `network_slip_raw.csv` of arm A and the RINEX files; a reading, not acted on):** NWBG00USA and PDTN00USA, the two Trimble Alloy receivers in RINEX 2.11 (teqc), carry the L1 loss-of-lock flag on every epoch of every GPS Block IIIA satellite in view (G01, G11, G13, G14, G18, G20, G21, G28; flag share 1.0 on each, 0.0 on every other satellite; blocks from `igs20.atx`), while their MW and GF combinations stay continuous to a few centimetres. The engine takes each flag as a slip (`lli_slip`, refloat at every epoch: 2,168 and 2,120 events in 6 h). This is the reader-convention signature that health item 8 looked for; item 8's Septentrio-only comparison did not contain these two stations.
+
+**Reads from both arms** (`health.py` as it stands, plus):
+- (a) G12: the root station and the cause of each re-root, the fraction and its sigma by hour, the held share;
+- (b) marks: the same split as day 316 (pivot handovers, pairs after a handover, singles near rise, near set, elsewhere), and for every single mark elsewhere its logged cause and station; how many of day 316's 24 singles vanish without the stations left out;
+- (c) the held share by hour of satellites more than 60 minutes after their rise only (the like-for-like figure against the E26 networks' 86 to 88 %).
+
+From the code, without a run: (d) what a user does on a clock-only mark (which states are reset or re-seeded, with file and line), and how the clock pivot is chosen at a handover; (e) whether a chain root at a station link (`cause=rehost`) occurs on the E26 networks (`runs_gps/_rap_sfc_n14{3..7}_6`) and whether such a root slipped while it was the root.
+
