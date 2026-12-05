@@ -192,3 +192,28 @@ line is not written (byte-identical logs). "On, 0 calls" is therefore readable f
 Follow-up, no change now (the managing session's point 4): once the key is armed and then retired, the 32 statements of
 section 4 route through the helper too, so that one owner holds the concept; before that, routing them would make
 them aliased whenever the key is off.
+
+## 2026-12-05, addendum: a second single-code start, 318_06_cond, and the evidence arms as made
+
+The Oregon user start 318_06_cond is of the same kind as 318_06_mcso. At 06:00 nine GPS satellites (G05 among them) have
+no C2L code bias on the stream, and the code-bias gap response leaves their L2 code rows out. By the end of the replay
+14 gaps are open and none is closed. Four rows lose the covariance at this start (the covariance scan of card UWD2's
+honesty rows and of gps-reference's colour rows):
+
+| row (base) | symptom |
+|---|---|
+| `_rap_hqQ2_318_06_cond` (troposphere_q on R0) | wet-delay sigma 0 from minute 23 (epoch 47); a NaN in the wide-lane branch's sigma from minute 24; a hold from minute 24 at 0.71 m 3D error; the east sigma 0 at minute 26 with 3 pairs held and 4.35 m error; 690 m at the end (169 zero wet-delay sigmas, 1,354 NaN lines, 163 zero position sigmas); the one wrong hold of the honesty rows |
+| `_rap_hqC2_318_06_cond` | the same signature at smaller size (4 zero wet-delay sigmas, 10 NaN lines, 6 zero position sigmas) |
+| `_rap_pcPCfo_318_06_cond` (gps-reference's colour row) | a variance that is not positive from minute 81.5 while float, then 205 m (the managing session's reading) |
+| `_rap_pcX0o_318_06_cond` (gps-reference's colour row) | zero position sigmas at minutes 6.5 to 11.5 (the managing session's reading) |
+
+Item a of section 6 therefore holds five bases, each off against on with `processing.cov_audit`:
+`runs_orgn/_rap_sy{0,1}a_oiS1_318_06_mcso`, `_rap_sy{0,1}a_hq{Q2,C2}_318_06_cond`,
+`_rap_sy{0,1}a_pcPCfo_318_06_cond` and `_rap_sy{0,1}a_pcX0o_318_06_cond`. The readings are unchanged.
+
+Item d is on the GPS-only lineage of record, 2026 days (the author's standard since 2026-11-30):
+`runs_sym/_rap_sy{0,1}f` from `golden_field_gps_n146_refound` (day 146, 55 stations, 6 h) and `runs_sym/_rap_sy{0,1}s`
+from `golden_sim_gps_refound` (6 h, start offset 0.504167 h as written). In each pair the on arm differs from the off
+arm by the key alone. The readings add the run-end line of the previous addendum with its call count, the only witness
+for the network sites (`Q_cyc`, `ZStore`). An earlier pair made from the GPS plus Galileo goldens of 2024 day 129 never
+ran and was removed.
