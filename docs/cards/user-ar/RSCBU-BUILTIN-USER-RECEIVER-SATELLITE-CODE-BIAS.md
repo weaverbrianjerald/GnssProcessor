@@ -352,3 +352,74 @@ the control as the dose falls, and the admission moves back toward the control's
 states before and after the first wide-lane fix of their satellite: the engine prints the states' sd only at the run's
 end (no per-epoch trace of the family exists), so the reading compares, within each run, the final sd of the states
 of satellites whose wide-lane was admitted against those never admitted, stated as a proxy.
+
+## 2026-12-04: the spread of the true biases, from disk (the 0.15 m rows)
+
+Script `D:/GnssProcessorSupport/gates/user_float_cal/rscb_user/rscbu_spread.py`, output `spread.txt`, `spread.csv`
+there. Each final state x of `rsu_on` (prior p 0.15 m, posterior sd s) is the data's estimate y shrunk by
+k = 1 - s²/p²; y = x/k has the variance v = p²s²/(p² - s²). The spread τ of the true biases is the weighted moment
+estimate of y² - v, each run's weighted mean per signal removed first (the states are fixed only up to a common
+part), iterated with weights 1/(v + τ²)²; 95 % intervals from 1,000 resamples of the starts. The shrinkage is
+strong (k median 0.24, sd of y median 26.4 cm), so the estimate is noisy: the information on a state comes only
+from the dynamics of the free slant ionosphere against two arc-constant ambiguities.
+
+| cell | τ | 95 % | states |
+|---|---|---|---|
+| field, both signals | 14.6 cm | 7.6 to 28.1 | 2,606 |
+| field C1C | 12.3 cm | 8.5 to 16.2 | 1,303 |
+| field C2W | 25.6 cm | 0.0 to 46.4 | 1,303 |
+| bed (truth: no such bias), every cell | 0.0 cm | 0.0 to 0.0 | 2,425 |
+| days 143 to 145, C1C | 13.5 cm | 7.7 to 18.9 | 781 |
+| days 146 to 147, C1C | 10.2 cm | 5.6 to 13.6 | 522 |
+| days 143 to 145, C2W | 33.6 cm | 0.0 to 62.9 | 781 |
+| days 146 to 147, C2W | 0.0 cm | 0.0 to 9.0 | 522 |
+
+By receiver (both signals): WUH2 29.1 cm (25.6 to 33.0), CIBG 26.0 (24.6 to 27.4), STPM 22.2 (21.6 to 22.8),
+UTQI 15.6 (12.2 to 18.7), BADG 13.0 (12.3 to 13.9), ASCG 10.3 (9.2 to 11.1), WTZZ 2.7 (1.9 to 3.3), CEDU 1.3 (0.0
+to 2.7); BAKE, CHTI, DAV1, HARB, KOKB, POHN and QUIN 0.0; ARHT 62.8 (0.0 to 113.8) and SCRZ 35.7 (0.0 to 82.9)
+unresolved. A receiver's interval resamples only its five starts and understates its spread.
+
+Reading.
+1. The method finds nothing where the truth has nothing: the bed gives 0.0 cm in every cell.
+2. C1C is the one tight cell: 12.3 cm (8.5 to 16.2), consistent with the arc-mean estimate of section "the rows,
+   results" (0.102 m per state), and stable across the two day groups (13.5 against 10.2 cm, intervals
+   overlapping). C2W is not resolved (25.6 cm with an interval from 0, and 33.6 against 0.0 cm between the day
+   groups).
+3. One number for all 17 receivers is not rejected at the 5 % level: the sd of the receivers' τ is 17.1 cm against
+   15.7 cm (95th percentile 17.2) with the starts shuffled between receivers, p 0.070. The split is nevertheless
+   suggestive: WUH2, CIBG and STPM are tight and high (22 to 29 cm), seven receivers are at 0, and the quiet
+   receivers are not distinguished from zero.
+4. For a posture's prior the measured value is the C1C spread, about 0.12 m (0.09 to 0.16); 0.15 m lies inside the
+   interval of the pooled cell (7.6 to 28.1 cm). The 0.15 m of the first rows is therefore not too wide for the
+   measured bias; the absence of every wide-lane admission at 0.15 m is a property of the admission rule (next
+   section), not of an over-wide prior.
+
+## 2026-12-04: design reading, wide-lane admission when sigma is held up by a bias that never averages down
+
+Numbers: the state's prior p puts a floor under the float wide lane's sigma of 1.168 p cycle (section "the rows,
+results"): 0.175 cycle at 0.15 m, 0.093 at 0.08 m, 0.058 at 0.05 m. The fixed rule |d| + 3σ ≤ 0.40 admits
+|d| ≤ 0.40 - 3σ: nothing at 0.15 m (the bound is -0.126), 80 % of honest floats at 0.08 m (|d| ≤ 0.120), all at
+0.05 m. At the same sigma the rounding fails with probability 2Φ(-0.5/σ): 4.3e-3, 8.8e-8 and 1e-17. Conditioned on
+the observed fraction, the odds of the neighbouring integer are exp(-(1 - 2|d|)/(2σ²)): at σ 0.175 and |d| 0.1 they
+are 2.2e-6, and at the rule's own boundary 5.6e-13 (σ 0.133, d 0), 9.3e-20 (σ 0.093) and 3.7e-44 (σ 0.05). The rule
+therefore refuses floats whose integer is certain to many orders of magnitude when sigma is honest; it was set for
+a float whose sigma understated its error (white noise, no arc-constant terms), and its margin is a safety factor
+on sigma of about 2.5. The first wide-lane fix of a satellite is expected to constrain the code-bias combination
+of its two signals (the integer pins the code-minus-phase offset), so the state's sd should fall and stop holding
+the sigma up: the delay would then not sustain itself once one fix is in. This is not measured (no per-epoch trace
+of the family exists); the dose rows' proxy, the final sd of the states of satellites with an admitted wide lane
+against those never admitted, is its first test. Whether the delay belongs to an honest
+model or to the rule turns on one number not yet measured, the scale q of the wide-lane float's actual error over
+its stated sigma. The whole float's q is 1.86 (field) and 1.40 (bed, where the true bias is zero) with the key on;
+if that factor applies to the wide lane, the true sigma at 0.15 m is 0.33 cycle, the rounding fails 13 % of the time
+and the refusal is the honest model's; if the wide lane's own q is near 1, the refusal is the rule's.
+
+Proposal (no build: the existing key `estimation.ambiguity_resolution.wl_admit_sigma_test`, `wlCodeAdmitsBySigma`,
+on the built-in user through its derived configuration, reach to be read from the loader before any arm). Statistic:
+the fraction d = |w - round(w)| against the reach r = z(α/2) · q · σ_w; admit when d ≤ r and 1 - d ≥ r. Null: the
+nearest integer is the right one. Level: α = 1e-4 per decision. Scale: q measured first, from disk, on the bed rows
+`rsub_on` (truth integers of the sim network): the sd of (w - W_true)/σ_w per receiver over the WLFLOAT lines, its
+95 % upper bound taken as q; on the field the same statistic against the wide lane the run later held is a
+consistency check only. Decision before any row: with q ≤ 1.5 the rule is the cause and one arm pair (key on,
+prior at the measured C1C spread, the sigma form at the measured q) follows; with q near 1.9 the honest model refuses
+at 0.15 m and the prior question returns to the dose rows.
