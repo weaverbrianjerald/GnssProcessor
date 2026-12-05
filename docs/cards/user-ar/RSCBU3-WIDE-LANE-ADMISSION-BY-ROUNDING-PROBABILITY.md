@@ -31,7 +31,7 @@
 never held), against a stated expectation of 0.011; the pooled held share after minute 60 falls to
 86.4 % (0.05 m) and 86.8 % (0.12 m) against 89.3 %, past the 2-point bar, lost in five starts where the earlier
 wide lanes make the all-at-once narrow-lane set fail its ratio and pair tests. At 0.12 m the test holds as at
-0.05 m with honest code rows (arc t over 3.29: 2.6 % against 3.9 %). Bar not met; nothing armed.
+0.05 m with honest code rows (arc t over 3.29: 2.6 % against 3.9 %). Bar not met; nothing armed. The managing session then ordered the arming at 0.12 m for merge round 13 (commit `30ff90f`, on the author's word only). The 146_cibg contradiction is the phase's: the iono-free float of a low arc, with no slip in the raw data. The narrow-lane float is honest at no arc age before it is held.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -313,3 +313,99 @@ sum to 0.011 over the 2,098 arcs of `wlr05` (30 arcs over 1e-4, largest 7.8e-4) 
 1.1e-7). One event against an expectation of 0.011 has a probability of about 1.1 %. The rule's stated level does not
 hold in the field's tail: the stated sigma is optimistic there by one to two orders of magnitude, as card RSCBU's
 field tail said. The bed (truth, calibrated sigma) shows no such event in 4,862 arcs.
+
+## 2026-12-05: the managing session's ruling of 11:30 (scope of the tail claim, 146_cibg, the float against arc age, standing fractions, the two log keys)
+
+**Scope of the tail claim (the ruling's item 2, appended as worded there).** The statement above that the stated sigma
+is optimistic by one to two orders of magnitude is measured for 0.05 m (one wrong admission, 145_scrz, against a
+stated sum of 0.011). For 0.12 m the stated sum 0.060 stands against 0 confirmed wrong and one arc, 146_cibg G24-G20,
+read below. 145_scrz is closed as read (the ruling's item 1, the managing session's own read of `adm_field.csv`
+agreeing); the 0.05 m prior is closed as an arming candidate. The arming at 0.12 m in the GPS-only lineage is commit
+`30ff90f` of branch `user/wl-rounding-test-r13-2026-12-05` (rebased from `8b5bd77`, same content), merged only on the
+author's word.
+
+**146_cibg G24-G20: the odd side on day 146 is the phase, not a slip and not the admission.** Read in `wlr12`
+(resolver log, WLBRANCH and CLFRAC lines) and in the station's RINEX (`data/2026-14{5,6,7}/obs/cibg00idn`, script
+`gates/user_float_cal/sr_bar/cibg_phase.py`, record `cibg_phase.txt`):
+
+- The same pass on all three days: G24 rising at 10 to 22 degrees, its arc 187 to 189 epochs old at the admission
+  (information 12 zenith-epochs), G20 the reference at 32 to 82 degrees. The admission comes at the same point of the
+  pass each day (tow 106920, 193050, 279210).
+- The code side is the same on all three days: the filter's wide-lane float N1 - N2 reads 141.189, -86.780 and
+  71.208 at the admission (sigma 0.12 to 0.13), +0.19 to +0.22 cycle from the nearest integer, and on day 146 it stays
+  at -86.76 to -86.80 for the remaining 22 minutes with no step.
+- The iono-free phase differs. On days 145 and 147 its residual for the code's integer is -0.05 and -0.09 before the
+  admission, and the narrow-lane fix follows within 2 minutes (N1, N2 to 235, 94 and 183, 112), after which the pair is
+  held. On day 146 it prefers the other integer from the first logged epoch: r1 (for -86) from -0.08 to +0.03 against
+  r0 (for -87) from 0.44 to 0.50 (sigma_n 0.07), with no step; no narrow-lane fix comes, and the start ends at
+  minute 179.5.
+- No slip in the raw data. G24 carries one loss-of-lock flag on L1 at 05:00:30 (second of day 18030), 37 minutes
+  before the admission. The geometry-free step there is -0.018 m, within its neighbours' -0.011 to -0.019 m of
+  ionosphere slew. A one-cycle slip on L1 moves it by 0.19 m, on L2 by 0.24 m, and on both by 0.054 m. The raw
+  Melbourne-Wubbena combination has no step: its 10-minute means stay within 0.3 cycle. G20 has no flag and no step.
+  The arc was not reset (its age runs on).
+
+So the admission (-87) agrees with the code's standing value of the four clean days; the contradiction comes from the
+iono-free float of a low, information-poor arc that had not settled on day 146. Without a truth or a later fix the
+integer of day 146 is not established; the arc counts as unsettled, not as a wrong admission.
+
+**The narrow-lane float against the age of its younger arc (the ruling's item 6).** Script
+`gates/user_float_cal/sr_bar/age_read.py`, record `read_age.txt`; z = error over sig_k (the searched marginal sigma,
+the 0.04 floor included); bed against truth, field against the start's first fix (within 60 minutes, same wide lane).
+The float does not become honest with age before it is held. On the bed, epochs before each receiver's first fix,
+pivot-relative: RMS z 0.99 at 5 to 10 minutes, 1.25 to 1.40 at 10 to 25, 1.57 at 25 to 30, 1.83 at 30 to 40, 1.97 at
+40 to 50, 2.33 at 50 to 60, 2.36 at 60 to 90 and 2.85 beyond 90 minutes (|z| > 3: 0.0, 1.9 to 3.7, 6.8, 11.2, 10.5,
+16.0, 19.6 and 30.0 %). The field rows show the same rise (`agu3_r11`: 0.75 at 5 to 10 minutes to 1.74 beyond 90; the
+Oregon rows of days 316 and 318 likewise). The young float is honest because its sigma is large (sig_k about 1
+cycle); as the sigma shrinks to 0.1 to 0.3 cycle the error does not shrink with it. The old bins are weighted towards
+the starts that stay unfixed, so the rise is in part selection, but no bin from any age onward meets RMS z <= 1.1 and
+|z| > 3 <= 1 %. By the younger arc's information (sin^2 of elevation, zenith-epochs), on the bed only above 160 for
+all epochs and above 80 at success-rate refusals.
+
+At the failing epochs of the five losing starts, the pairs the test added (in the row's set, absent from
+`agu3_r11`'s set at the same epoch) are younger and carry less information than the reference's pairs: median age 25
+to 48 minutes against 31 to 77, information 8 to 25 against 18 to 66, sig_k 0.17 to 0.58 against 0.12 to 0.46 (`wlr12`;
+`wlr05` alike). Against the reference's later fix they read RMS z 1.8 to 3.7 with |z| > 3 in 0 to 57 % (145_scrz 57 %,
+143_utqi 46 %). The fixed wide-lane rule acted as a filter on low-information pairs, but not as an age filter in the
+sense asked: there is no age past which the float is honest, so no age condition separates good pairs from bad ones.
+The existing key that conditions entry to the narrow-lane set while the wide lane stands is
+`estimation.ambiguity_resolution.min_arc_info` (both arcs of a candidate, both signals, accumulated sin^2 of
+elevation; 0 = off, off in the reference; it has no ledger row). A value of about 30 would sit between the added
+pairs' median information and the reference pairs'. It acts as a composition filter like the fixed rule, not as an
+honesty bar, and its cost to early fixing is unmeasured.
+
+**Standing wide-lane fractions (the ruling's item 3).** Script `gates/user_float_cal/sr_bar/standing_read.py`, records
+`read_standing.txt`, `standing_groups.csv`, `standing_sat.csv`; `wlr12`, first admission per pair and day. Of 364
+(station, pair) groups seen on three or more days, 29 stand (|mean| > 0.12 cycle, day-to-day spread < 0.06) against
+1.3 by chance (most 5 in 200 draws) for a zero-mean float at the stated sigma. The managing session's census reads 34
+against 2.2; the definitions differ slightly (stpm G04-G28, -0.310 with a spread of 0.066, falls just outside the
+spread bar here).
+
+- Per satellite: a least-squares split per station (f = s(i) - s(ref), minimum norm; each of the five stations
+  examined uses two to four references, so the satellites are separable up to one common constant). The large terms
+  are single-station: G09 -0.28 at STPM (median over 10 stations +0.002), G29 +0.25 at BADG (median 0.000), G27
+  +0.21 at STPM, G30 -0.13 at ARHT (median -0.006). No satellite is large at more than three of its stations
+  (G24 +0.11 to +0.18 at three of seven; G06 -0.13 at two of seven, median -0.088). So the standing part belongs to the
+  receiver-satellite pair, not to the product. At ARHT the offset of every pair against G30 is shared: about -0.13
+  from G30 and +0.07 to +0.10 from the other satellites.
+- Hardware constant or the same pass's multipath: not separable from these rows. Each day's first admission falls at
+  the same geometry (the pass repeats four minutes earlier), and the float is an arc average. A hardware receiver-
+  satellite bias would be shared by stations of the same receiver type for the same satellite, and none is seen.
+  A site-specific term that repeats each day is the pattern of multipath. Either way it is what the receiver-satellite
+  code-bias state cannot remove: a constant code bias is inseparable from the wide-lane ambiguity, and the prior only
+  widens the stated sigma (0.31 cycle is 0.27 m of narrow-lane code against the 0.12 m prior).
+- Beyond 0.25 cycle: 5 of 364 groups (STPM G04-G28 -0.310, STPM G09-G26 -0.283, ARHT G23-G30 +0.280, BADG G29-G11
+  +0.275, ARHT G20-G30 +0.252). A wrong admission needs the float within the test's boundary of the wrong integer, i.e.
+  a fraction of at least 1 - b(sigma) = 0.615 to 0.714 from the right one: a margin of 0.31 to 0.46 cycle. With each
+  group's own day-to-day spread (0.024 to 0.066) the chance per day is 1.6e-6 for STPM G04-G28 and below 1e-26 for
+  the others. If the day-to-day value moved as the stated sigma allows (0.13 to 0.18), it would be 4e-3 to 9e-3 per
+  day. Only admitted days are seen (a day the test refused is absent), so the spreads are lower bounds.
+- Carrying the value: a station with history could carry each satellite's standing term from the day before as a
+  prior, with the day-to-day spread measured here as its sigma (no proposal).
+
+**The two log keys.** The logging arm on the engines of record (the existing keys `log_search_candidates` and
+`log_search_spectrum`; bed first) is under way; its readings are appended when graded. The new key
+`estimation.ambiguity_resolution.log_search_covariance` (one NLCOV line per narrow-lane search: the pairs, their floats
+and the upper triangle of the searched covariance, floored and formal; default off, log only) is commit `808eaa5` on
+branch `user/wl-rounding-test-r13-2026-12-05`, for the round-13 engine. It is not compiled on this branch; the
+integration build compiles it and runs its unit file.
