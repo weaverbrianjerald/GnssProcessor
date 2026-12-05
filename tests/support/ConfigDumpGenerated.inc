@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 625 public const getters without arguments; 1495 dump statements.
+// 625 public const getters without arguments; 1504 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1016,6 +1016,15 @@ add("getNetworkConfig.closed_loop.iono_file_sigma_m_by_system", cfg.getNetworkCo
 add("getNetworkConfig.closed_loop.iono_file_sigma_form", cfg.getNetworkConfig().closed_loop.iono_file_sigma_form);
 add("getNetworkConfig.closed_loop.iono_file_pivot_anchor", cfg.getNetworkConfig().closed_loop.iono_file_pivot_anchor);
 add("getNetworkConfig.closed_loop.iono_file_error_state", cfg.getNetworkConfig().closed_loop.iono_file_error_state);
+add("getNetworkConfig.closed_loop.iono_file_local", cfg.getNetworkConfig().closed_loop.iono_file_local);
+add("getNetworkConfig.closed_loop.iono_file_local_shape", cfg.getNetworkConfig().closed_loop.iono_file_local_shape);
+add("getNetworkConfig.closed_loop.iono_file_local_nugget_share", cfg.getNetworkConfig().closed_loop.iono_file_local_nugget_share);
+add("getNetworkConfig.closed_loop.iono_file_local_signal_share", cfg.getNetworkConfig().closed_loop.iono_file_local_signal_share);
+add("getNetworkConfig.closed_loop.iono_file_local_window_s", cfg.getNetworkConfig().closed_loop.iono_file_local_window_s);
+add("getNetworkConfig.closed_loop.iono_file_local_refit_s", cfg.getNetworkConfig().closed_loop.iono_file_local_refit_s);
+add("getNetworkConfig.closed_loop.iono_file_local_amp_epoch", cfg.getNetworkConfig().closed_loop.iono_file_local_amp_epoch);
+add("getNetworkConfig.closed_loop.iono_file_local_amp_recent_s", cfg.getNetworkConfig().closed_loop.iono_file_local_amp_recent_s);
+add("getNetworkConfig.closed_loop.iono_file_local_amp_min", cfg.getNetworkConfig().closed_loop.iono_file_local_amp_min);
 add("getNetworkConfig.closed_loop.iono_source", cfg.getNetworkConfig().closed_loop.iono_source);
 add("getNetworkConfig.closed_loop.zwd_prior.set", cfg.getNetworkConfig().closed_loop.zwd_prior != nullptr);
 if (cfg.getNetworkConfig().closed_loop.zwd_prior != nullptr) {

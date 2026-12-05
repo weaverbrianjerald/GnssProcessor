@@ -294,6 +294,7 @@ add_library(gnss_core STATIC
     src/core/realtime/NetworkIonoWire.cpp
     src/core/realtime/NetworkIonoSameEpoch.cpp
     src/core/realtime/NetworkIonoRowError.cpp
+    src/core/realtime/NetworkIonoLocal.cpp
     src/core/filter/PivotManager.cpp
     src/core/filter/DdPivotManager.cpp
     src/core/filter/CovarianceReReference.cpp
@@ -939,6 +940,7 @@ add_executable(gnss_tests
     tests/test_network_iono_wire.cpp
     tests/test_network_iono_same_epoch.cpp
     tests/test_network_iono_row_error.cpp
+    tests/test_network_iono_local.cpp
     tests/test_iono_row_error_wiring.cpp
     tests/test_iono_row_error_repairs.cpp
     tests/test_kf_pseudo_update_repeat.cpp

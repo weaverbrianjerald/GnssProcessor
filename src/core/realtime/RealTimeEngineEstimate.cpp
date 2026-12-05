@@ -543,6 +543,8 @@ void RealTimeEngine::writeIonoFileTrace_(const GnssTime& t, const std::vector<Io
                                             st ? st->phi : 0.0, st ? st->q_m2 : 0.0, st ? st->sbar_m : 0.0,
                                             st && st->apply ? 1 : 0);
         }
+        if (iono_file_constraint_.settings().local)
+            iono_file_trace_ << fmt::format(",{},{:.6f},{:.6f}", c.local ? 1 : 0, c.local_delta_m, c.sigma_plane_m);
         iono_file_trace_ << '\n';
     }
 }
