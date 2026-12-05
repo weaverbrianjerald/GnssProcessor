@@ -23,6 +23,7 @@
 #include "realtime/RealTimeEngine.hpp"
 #include "common/Constants.hpp"
 #include "common/GnssIdentity.hpp"
+#include "config/NetworkConfigTypes.hpp"   // NetworkConfig (getNetworkConfig().closed_loop)
 #include "filter/StateKeySchema.hpp"
 #include <cmath>
 #include <iterator>
