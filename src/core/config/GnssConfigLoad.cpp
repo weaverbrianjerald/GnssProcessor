@@ -1363,6 +1363,8 @@ namespace GnssProcessor {
                                               "ar_log_search_spectrum", false);
         ar_log_search_candidates_ = jval<bool>(json, "estimation.ambiguity_resolution.log_search_candidates",
                                                "ar_log_search_candidates", false);
+        ar_log_search_covariance_ = jval<bool>(json, "estimation.ambiguity_resolution.log_search_covariance",
+                                               "ar_log_search_covariance", false);
         ar_ratio_odds_form_ = jval<bool>(json, "estimation.ambiguity_resolution.ratio_odds_form",
                                          "ar_ratio_odds_form", false);
         if (ar_ratio_odds_form_)

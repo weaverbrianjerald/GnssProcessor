@@ -2239,6 +2239,25 @@ bool AmbiguityResolver::pairTestBySigmaRefuses_(const Eigen::VectorXd& y, const 
     return t.refuse;
 }
 
+std::string formatSearchCovarianceLine(double tow, const std::vector<std::string>& labels, const Eigen::VectorXd& y,
+                                       const Eigen::MatrixXd& q, const Eigen::MatrixXd& q_formal) {
+    const Eigen::Index n = y.size();
+    auto triangle = [n](const Eigen::MatrixXd& m) {
+        std::string out;
+        for (Eigen::Index i = 0; i < n; ++i)
+            for (Eigen::Index j = i; j < n; ++j) out += (out.empty() ? "" : " ") + fmt::format("{:.6g}", m(i, j));
+        return out;
+    };
+    std::string names, ys;
+    for (std::size_t k = 0; k < labels.size(); ++k) names += (k ? " " : "") + labels[k];
+    for (Eigen::Index k = 0; k < n; ++k) ys += (k ? " " : "") + fmt::format("{:.6f}", y(k));
+    const bool q_ok  = q.rows() == n && q.cols() == n;
+    const bool qf_ok = q_formal.rows() == n && q_formal.cols() == n;
+    return fmt::format("NLCOV tow={:.1f} n={} pairs=[{}] y=[{}] q={} qf={}", tow, n, names, ys,
+                       q_ok ? "[" + triangle(q) + "]" : std::string("none"),
+                       qf_ok ? "[" + triangle(q_formal) + "]" : std::string("none"));
+}
+
 void AmbiguityResolver::logSearchSpectrum_(double tow, const Eigen::VectorXd& y, const Eigen::MatrixXd& Q_formal,
                                            const Eigen::VectorXd& s, const Eigen::VectorXd& d) const {
     // The same search on the formal matrix (no error floor): its ratio, its conditional variances and
@@ -2952,8 +2971,9 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     // The pair test in the fraction's own scale (nl_pair_sigma_test) reads the formal
     // sigma before the floor: its receiver-class scale is measured against that sigma.
     const Eigen::VectorXd q_formal_diag = Q_reduced.diagonal();
-    // The whole formal matrix, kept only for the search-spectrum line (log_search_spectrum).
-    const Eigen::MatrixXd Q_formal = config_.log_search_spectrum ? Q_reduced : Eigen::MatrixXd();
+    // The whole formal matrix, kept only for the search-spectrum and search-covariance lines.
+    const Eigen::MatrixXd Q_formal = (config_.log_search_spectrum || config_.log_search_covariance)
+                                         ? Q_reduced : Eigen::MatrixXd();
 
     // Error floor on the searched covariance (nl_sigma_floor_cyc): the formal
     // sigma omits the time-correlated phase errors, so the search, the ratio,
@@ -3217,6 +3237,13 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                                 y_for_mlambda(k), static_cast<long>(std::lround(afix_n1(k))), nlc.dd_wl);
         }
         log->info("NLCAND tow={:.1f} n={} s1={:.6f} s2={:.6f}{}", ep.tow, n_nl, s(0), s(1), body);
+    }
+    if (config_.log_search_covariance) {   // log only: the searched covariance, floored and formal
+        std::vector<std::string> labels;
+        labels.reserve(static_cast<std::size_t>(n_nl));
+        for (int k = 0; k < n_nl; ++k)
+            labels.push_back(pairs[nl_candidates[k].dd_idx_1].sat_i + "-" + pairs[nl_candidates[k].dd_idx_1].sat_ref);
+        log->info("{}", formatSearchCovarianceLine(ep.tow, labels, y_for_mlambda, Q_reduced, Q_formal));
     }
     log->info("WL-constrained AR: {} NL ambs, ratio={:.2f} (threshold={:.1f})",
               n_nl, result.ratio, config_.ratio_threshold);

@@ -10528,6 +10528,12 @@ namespace GnssProcessor {
         /// @return true when the line is written; false (default) writes nothing.
         bool getArLogSearchCandidates() const { return ar_log_search_candidates_; }
 
+        /// @brief Log only: one NLCOV line per narrow-lane search, the searched pairs, their floats and the upper
+        ///        triangle of the searched covariance with and without the error floor
+        ///        (@c estimation.ambiguity_resolution.log_search_covariance).
+        /// @return true when the line is written; false (default) writes nothing.
+        bool getArLogSearchCovariance() const { return ar_log_search_covariance_; }
+
         /**
          * @brief The narrow-lane ratio test read as odds (@c estimation.ambiguity_resolution.ratio_odds_form).
          *
@@ -11636,6 +11642,7 @@ namespace GnssProcessor {
         double ar_gate_alpha_{ 0.01 };             ///< False-refusal rate of the sigma forms (per call / per row), in (0, 1).
         bool   ar_log_search_spectrum_{ false };   ///< Log only: the SEARCHSPECTRUM line per narrow-lane search.
         bool   ar_log_search_candidates_{ false }; ///< Log only: the NLCAND line per narrow-lane search.
+        bool   ar_log_search_covariance_{ false }; ///< Log only: the NLCOV line per narrow-lane search.
         bool   ar_ratio_odds_form_{ false };       ///< The ratio test as log-odds at ln 1e6. Default off (byte-identical).
         std::map<std::string, double> ar_nl_sigma_scale_by_receiver_class_; ///< Receiver class word to narrow-lane error scale.
         std::map<std::string, double> ar_wl_sigma_scale_by_receiver_class_; ///< Receiver class word to wide-lane error scale.

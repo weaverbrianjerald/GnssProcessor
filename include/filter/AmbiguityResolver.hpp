@@ -281,6 +281,17 @@ struct AmbiguityResolverConfig {
      */
     bool   ratio_odds_form{ false };
     bool   log_search_candidates{ false }; ///< Log-only: one NLCAND line per narrow-lane search (each pair's float and best integer N_1, the wide lane, the two squared norms), so every refusal can be judged against a truth.
+    /**
+     * @brief Log only: one NLCOV line per narrow-lane search of the wide-lane-constrained path
+     *        (@c estimation.ambiguity_resolution.log_search_covariance).
+     *
+     * The line carries the searched pairs in search order, their floats N_1 (cycles) and the upper triangle of the
+     * searched covariance, both as searched (the error floor included) and formal (before the floor), so the joint
+     * success rate and ratio of any subset of the set can be recomputed offline.  It is written after the search and
+     * before the acceptance battery, at the same place as the NLCAND line.  No decision reads it.  Off (default):
+     * nothing is written and the formal matrix is not kept.
+     */
+    bool   log_search_covariance{ false };
     bool   wl_only{ false };           ///< If true, AR only applies MW-resolved WL integers as Kalman pseudo-observations; no LAMBDA NL search.
     double wl_only_pseudo_var{ 1e-4 }; ///< Pseudo-observation variance (cycles²) for WL-only constraints.  ~0.01 cycle σ.
     double wl_max_frac{ 0.40 };        ///< Max worst-case fractional residual (|frac|+3σ_mean/λ, cyc) for an MW WL to enter AR.
@@ -672,6 +683,24 @@ enum class WlBranchReason {
 };
 
 /// The outcome of @ref decideWlBranch for one satellite pair.
+/**
+ * @brief The NLCOV line of one narrow-lane search (@ref AmbiguityResolverConfig::log_search_covariance).
+ *
+ * Format: @c "NLCOV tow=<s> n=<n> pairs=[<sat_i>-<sat_ref> ...] y=[<N_1> ...] q=[<upper triangle>]
+ * qf=[<upper triangle>]", the triangles row by row (Q(0,0) Q(0,1) ... Q(0,n-1) Q(1,1) ... Q(n-1,n-1)),
+ * n (n + 1) / 2 values each, in cycles^2 at six significant digits; @c qf=none when the formal matrix is not
+ * of size n.
+ *
+ * @param tow     Epoch time [s].
+ * @param labels  One "sat_i-sat_ref" label per searched pair, in search order (size n).
+ * @param y       The searched floats N_1 [cycles] (size n).
+ * @param q       The searched covariance, error floor included [cycles^2] (n x n).
+ * @param q_formal The covariance before the floor [cycles^2] (n x n), or an empty matrix.
+ * @return The line, without a trailing newline.
+ */
+std::string formatSearchCovarianceLine(double tow, const std::vector<std::string>& labels, const Eigen::VectorXd& y,
+                                       const Eigen::MatrixXd& q, const Eigen::MatrixXd& q_formal);
+
 struct WlBranchDecision {
     WlBranchChoice integer{ WlBranchChoice::None };   ///< The chosen integer.
     WlBranchReason reason{ WlBranchReason::Undecided }; ///< The row of the decision table that fired.
@@ -1384,6 +1413,9 @@ private:
     /// Test seam for the wide-lane admission by the rounding failure probability
     /// (tests/test_ar_wl_rounding.cpp).
     friend struct ArWlRoundingTestAccess;
+    /// Test seam for the NLCOV line through @ref resolveWlConstrained
+    /// (tests/test_ar_search_covariance_log.cpp).
+    friend struct ArSearchCovarianceTestAccess;
     /// Test seam for the extra signals through @ref resolveWlConstrained
     /// (tests/test_ar_extra_signals.cpp).
     friend struct ArExtraSignalsTestAccess;
