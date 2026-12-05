@@ -670,6 +670,17 @@ its `_out.txt`); series `zwdT316_series.csv`. Observation for card ORG, not a re
 runs restart an ambiguity arc 2,913 to 5,859 times a day (P446, P063, MDMT, P381, CABL) against 41 to 90 in the 3.05
 files; the positions are not affected beyond the scatter above.
 
+**W.c3 Additions to W.c2 (2026-12-05, the managing session's ruling on W.c2).** (1) The truth used inside a window is
+the static run's EPOCH state (`zwdT316_series.csv`), not a day mean; its within-day wander is limited by the run's
+random walk (`filter.process_noise.troposphere_q` 1e-9 m^2/s, about 1.9 mm per root hour), so a faster true change of the
+wet delay reaches the truth smoothed. (2) The RINEX 2.11 truth runs (P446, P063, MDMT, P381, CABL, P154) carry four
+satellites as code-only: in these teqc files the L2 column carries LLI value 4 (the anti-spoofing bit) at every epoch of
+the satellites without L2C, and the standalone path marks exactly those satellites "Slip" at every epoch (the managing
+session's count on P063: G02, G16, G19, G22, with 743, 790, 673 and 750 status rows); the arc counts of W.c2 come from
+this. Positions and wet delays stand (the position check holds); the defect is with the gps-user worker. (3) A thirteenth
+truth run for the user added to the bed, P154 (`_zwdT316_p154`, RINEX 2.11): exit 0, position minus GipsyX +3.0 / +1.5 /
+-4.8 mm E / N / U after the 8.3 mm antenna height, dZWD / dU -0.333.
+
 **W.d What the user needs that is not built** (sized against the ionosphere path of cards IOF and NIW; nothing of it is
 built before the managing session's go):
 
