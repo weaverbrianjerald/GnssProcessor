@@ -179,3 +179,16 @@ entry the average of its pair; off, the result equals the earlier line written a
 and is not symmetric; the 2 x 2 case [[1, 1], [3, 1]] gives (1, 0) = 2 and (0, 1) = 1.5 off (a quarter of the
 asymmetry stays) and 2 on both sides on; the storage-order model of section 1 holds entry by entry off; a symmetric
 input is unchanged either way; the loader sets the switch from the key and clears it when the key is absent.
+
+## 2026-12-05, addendum: the on-path's telemetry (the managing session's order 3)
+
+The helper counts the calls it serves on the exact branch (`math::exactSymmetrizeCalls()`, a relaxed
+`std::atomic<std::uint64_t>`; the off branch is not counted). `Application::run` returns every mode's run (real time,
+baseline, network with its consumer replay, PPP) through one closing step that writes, when the key is on, the line
+`Exact symmetrization (processing.enable_exact_symmetrize): on, N calls on the exact branch` to the main log. Off, the
+line is not written (byte-identical logs). "On, 0 calls" is therefore readable from a run; the network sites (`Q_cyc`,
+`ZStore`) have no other witness. Unit case `Symmetrize.ExactBranchCountsItsCalls`.
+
+Follow-up, no change now (the managing session's point 4): once the key is armed and then retired, the 32 statements of
+section 4 route through the helper too, so that one owner holds the concept; before that, routing them would make
+them aliased whenever the key is off.

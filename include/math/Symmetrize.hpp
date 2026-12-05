@@ -34,12 +34,15 @@
  *
  * The switch is process-wide (one std::atomic<bool>), because the sites include kernels and value types that hold no
  * configuration (filter/KalmanKernels, network/ar/ZStore).  GnssConfig sets it when it loads the processing section;
- * tests set it with setExactSymmetrize() and restore it.  The last configuration loaded in a process wins.
+ * tests set it with setExactSymmetrize() and restore it.  The last configuration loaded in a process wins.  A
+ * relaxed counter of the calls served on the exact branch (exactSymmetrizeCalls()) is written at the end of the run
+ * when the key is on.
  */
 
 #include <Eigen/Dense>
 
 #include <atomic>
+#include <cstdint>
 
 namespace GnssProcessor {
 namespace math {
@@ -47,6 +50,8 @@ namespace math {
 namespace detail {
 /// The process-wide switch behind exactSymmetrize(); written by setExactSymmetrize() only.
 inline std::atomic<bool> g_exact_symmetrize{ false };
+/// Calls served on the exact branch since the process started (the on-path's telemetry; nothing reads it in a solve).
+inline std::atomic<std::uint64_t> g_exact_symmetrize_calls{ 0 };
 }  // namespace detail
 
 /**
@@ -65,6 +70,17 @@ inline void setExactSymmetrize(bool on) { detail::g_exact_symmetrize.store(on, s
 inline bool exactSymmetrize() { return detail::g_exact_symmetrize.load(std::memory_order_relaxed); }
 
 /**
+ * @brief Calls of symmetrize() served on the exact branch since the process started.
+ *
+ * The on-path's telemetry: Application::run writes it on one line at the end of every mode's run when the key is on,
+ * so "on, 0 calls" (inert wiring) is readable from a run, including for the network sites that have no other witness.
+ * @return The count (relaxed; exact once the run's threads have joined).
+ */
+inline std::uint64_t exactSymmetrizeCalls() {
+    return detail::g_exact_symmetrize_calls.load(std::memory_order_relaxed);
+}
+
+/**
  * @brief Replaces @p M by the average of itself and its transpose (removes round-off asymmetry of a covariance).
  *
  * With processing.enable_exact_symmetrize on, M = (0.5 (M + M')).eval(): exactly symmetric, each entry the average of
@@ -74,6 +90,7 @@ inline bool exactSymmetrize() { return detail::g_exact_symmetrize.load(std::memo
  */
 inline void symmetrize(Eigen::MatrixXd& M) {
     if (exactSymmetrize()) {
+        detail::g_exact_symmetrize_calls.fetch_add(1, std::memory_order_relaxed);
         M = (0.5 * (M + M.transpose())).eval();
         return;
     }

@@ -3,7 +3,7 @@
  * @brief math::symmetrize and its key processing.enable_exact_symmetrize: on, an asymmetric input comes out exactly
  *        symmetric with each entry the average of its pair; off, the result is the earlier in-place line's, bit for
  *        bit, including the quarter of the asymmetry it keeps; a symmetric input is unchanged either way; the loader
- *        sets the process-wide switch.
+ *        sets the process-wide switch; the exact branch counts its calls.
  *
  * Every site routed through the helper writes a dynamic Eigen::MatrixXd (no block or fixed-size destination), so
  * the dynamic kind is the one tested.
@@ -18,6 +18,7 @@
 
 #include <Eigen/Dense>
 
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -119,6 +120,23 @@ TEST(Symmetrize, SymmetricInputUnchangedEitherWay) {
         Eigen::MatrixXd M = S;
         math::symmetrize(M);
         EXPECT_TRUE((M.array() == S.array()).all()) << "on=" << on;
+    }
+}
+
+TEST(Symmetrize, ExactBranchCountsItsCalls) {
+    Eigen::MatrixXd M = asymmetric();
+    {
+        const SwitchRestore guard(false);
+        const std::uint64_t before = math::exactSymmetrizeCalls();
+        math::symmetrize(M);
+        EXPECT_EQ(math::exactSymmetrizeCalls(), before);       // the off branch is not counted
+    }
+    {
+        const SwitchRestore guard(true);
+        const std::uint64_t before = math::exactSymmetrizeCalls();
+        math::symmetrize(M);
+        math::symmetrize(M);
+        EXPECT_EQ(math::exactSymmetrizeCalls(), before + 2);
     }
 }
 
