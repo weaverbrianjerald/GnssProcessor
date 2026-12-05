@@ -354,6 +354,7 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         if (!(post_fit_events_epoch_ == measurement.time)) {
             post_fit_events_epoch_ = measurement.time;
             post_fit_events_.lines.clear();
+            postfit_screen_rows_.clear();
             std::vector<std::string> ph_sats, ph_sigs;
             for (size_t i = 0; i < measurement.satellite_ids.size() && i < measurement.signal_types.size(); ++i) {
                 if (obsTypeOf(measurement.signal_types[i]) != ObsType::Phase) continue;

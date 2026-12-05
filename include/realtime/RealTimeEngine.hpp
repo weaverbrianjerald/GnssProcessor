@@ -349,6 +349,11 @@ public:
 
     /// This epoch's rows of the detached hold's test (@c closed_loop_held_test.csv); empty with the test off.
     const std::vector<HeldTestTraceRow>& heldTestRows() const { return held_test_rows_; }
+    /// This epoch's rows of the post-fit screen trace (@c closed_loop_postfit_screen.csv); empty with
+    /// filter.trace_postfit_screen off and at an epoch whose update did not run.
+    const std::vector<PostFitScreenRow>& postFitScreenRows() const { return postfit_screen_rows_; }
+    /// True when the post-fit screen trace is armed (filter.trace_postfit_screen).
+    bool postFitScreenTraceActive() const { return config_.tracePostfitScreen(); }
     /// True when the detached hold is in force (estimation.ambiguity_resolution.detached_hold with a resolver).
     bool detachedHoldActive() const { return config_.getArDetachedHold() && ambiguity_resolver_ != nullptr; }
 
@@ -1572,6 +1577,16 @@ private:
     void runMeasurementUpdate(RtEpochContext& ctx);     ///< KF update with the outlier / pivot-handover rebuild loop.
     void applyFloatPhaseScale_(RtEpochContext& ctx);    ///< The receiver's own phase factor on float satellites' phase rows (float_phase_scale).
     void observeFloatPhaseScale_(RtEpochContext& ctx);  ///< Feeds the committed update's post-fit rows to the phase-factor estimator.
+    /**
+     * @brief Closes the epoch's post-fit screen events (filter.trace_postfit_screen; the arming gate is its first
+     *        statement): the filter's rows, the re-admissions of code rows excluded earlier (the committed update's
+     *        code rows), the held flag from the resolver's held set, and one hold release of its own kind (a
+     *        counter on the resolver and an rt_engine line) per held satellite whose phase row the screen reset.
+     *        Telemetry only: no state, hold or exclusion changes.
+     *
+     * @param ctx The epoch's context (reads the committed update).
+     */
+    void observePostFitScreen_(RtEpochContext& ctx);
     void applyZwdConstraint(RtEpochContext& ctx);       ///< Soft a-priori ZWD pseudo-observation.
     void applyNetworkIonoPrior(RtEpochContext& ctx);    ///< Network slant-iono BLUP prior (ionosphere-weighted).
     void applyNetworkIonoFile_(RtEpochContext& ctx);    ///< The network's slant ionosphere from a network run's traces, between-satellite rows (network.closed_loop.iono_file).
@@ -1750,6 +1765,8 @@ private:
     Eigen::MatrixXd held_fix_P_;                   ///< Its covariance.
     bool held_fix_valid_{ false };                 ///< True once an output was formed.
     std::vector<HeldTestTraceRow> held_test_rows_; ///< This epoch's rows of the test trace.
+    std::vector<PostFitScreenRow> postfit_screen_rows_; ///< This epoch's post-fit screen rows (trace key armed).
+    PostFitScreenLedger postfit_screen_ledger_;   ///< Cross-epoch: code rows out awaiting re-admission, counts.
     DetachedHoldCounters held_counters_;           ///< Run counters of the detached hold.
     std::map<char, int> held_above_run_;           ///< Consecutive epochs above the level, per constellation.
     /// A released set awaiting its satellites' return (after_same / after_other).

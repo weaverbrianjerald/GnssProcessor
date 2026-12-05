@@ -287,3 +287,15 @@ only; the same 3D figures.
   round.
 - **The bar** "a GF line at the onset" stays failed as written on day 145. The event is caught at the onset by
   innovation identification, which writes its line only when the `kalman_filter` file is on.
+
+## 5. The last wrong-looking hold of the armed reference row is no hold defect (2026-12-04, late evening)
+
+In the armed reference row (`agu3_r5j`, and `ugr_r8x` and `hsb` alike), the one wrong-looking hold left in the count is
+wuh2 day 144: it starts at minute 71.5, lasts 7.0 to 7.5 min, worst 25.3 cm. It is not a defect of a hold. The fix at
+03:59:00 (G09, G11, G17, G21 against G06, ratio 7.43) has no integer shown wrong without truth: the held pairs' post-fit
+phase stays at a few millimetres. The error is vertical and stands with or without a hold. Minutes 71 to 80
+(`closed_loop_trace.csv`, re-computed by the managing session): the reference row 3D median 0.229 m with 5 to 6 held,
+Up -0.228 m; the code-bias row with its key on (`rsu_on`) 0.218 m with nothing held, Up -0.218 m; a float row of
+`rehost-frame` 0.218 m with nothing held. After minute 120 the reference row still stands at Up -0.104 m (3D 0.108 m).
+The count of wrong-looking holds of this card therefore carries this start as a standing Up error of the site, not as
+a hold that went wrong; the site's Up offset is read in its own item.

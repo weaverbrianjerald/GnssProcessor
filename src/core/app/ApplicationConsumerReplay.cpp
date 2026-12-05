@@ -449,6 +449,19 @@ int Application::runConsumerReplay() {
         else
             log->warn("Consumer replay: failed to open {}", clh_path.string());
     }
+    // The post-fit screen trace (filter.trace_postfit_screen): one row per exclusion, phase action and
+    // re-admission of the user filter's post-fit screen, stamped like closed_loop_trace.csv.  Unarmed, nothing
+    // is opened.
+    std::ofstream cl_pfs_trace;
+    long long n_pfs_rows = 0;
+    if (consumer.postFitScreenTraceActive()) {
+        const std::filesystem::path pfs_path = log_dir_ / "closed_loop_postfit_screen.csv";
+        cl_pfs_trace.open(pfs_path);
+        if (cl_pfs_trace)
+            cl_pfs_trace << kPostFitScreenTraceHeader;
+        else
+            log->warn("Consumer replay: failed to open {}", pfs_path.string());
+    }
     // The observe-mode integer search's two files (network.closed_loop.ar_observe with
     // trace_ar_fixes): the headers and the row formatters are the in-process streams'
     // (ArObserve.hpp), the stamp is the (week, tow) of the closed_loop_trace.csv row.
@@ -632,6 +645,11 @@ int Application::runConsumerReplay() {
             if (consumer.lastEpochWithoutCorrectedSolution()) row.ar_gate = "no_corrected_solution";
             cl_trace << formatConsumerTraceRow(row);
         }
+        if (cl_pfs_trace.is_open()) {
+            for (const auto& r : consumer.postFitScreenRows())
+                cl_pfs_trace << formatPostFitScreenRow(se.time.week, se.time.tow, r);
+            n_pfs_rows += static_cast<long long>(consumer.postFitScreenRows().size());
+        }
         if (cl_held_trace.is_open()) {
             for (const auto& r : consumer.heldTestRows())
                 cl_held_trace << formatHeldTestTraceRow(se.time.week, se.time.tow, r);
@@ -669,6 +687,11 @@ int Application::runConsumerReplay() {
                       enu.x(), enu.y(), enu.z(), rec_cursor, records.size());
     }
     cl_trace.flush();
+    if (cl_pfs_trace.is_open()) {
+        cl_pfs_trace.flush();
+        log->info("Consumer replay: post-fit screen trace: {} rows -> {}", n_pfs_rows,
+                  (log_dir_ / "closed_loop_postfit_screen.csv").string());
+    }
     if (cl_held_trace.is_open()) {
         cl_held_trace.flush();
         log->info("Consumer replay: detached hold test trace: {} rows -> {}", n_held_rows,

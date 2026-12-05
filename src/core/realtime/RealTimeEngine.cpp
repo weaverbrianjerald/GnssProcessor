@@ -426,6 +426,8 @@ bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs
         consumer_sat_rows_.clear();
         consumer_sat_events_.clear();
     }
+    // The post-fit screen trace's rows obey the same contract (empty unarmed).
+    postfit_screen_rows_.clear();
 
     // The same contract for the level check's per-epoch transport: a deferred
     // epoch hands the harness an empty event list and a zero check count, never

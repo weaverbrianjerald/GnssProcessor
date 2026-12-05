@@ -9,6 +9,7 @@
 #include "filter/KalmanQcCounters.hpp"
 #include "filter/InnovationIdentification.hpp"
 #include "filter/PostFitEventLog.hpp"
+#include "filter/PostFitScreenTrace.hpp"
 #include "aiding/AidingTypes.hpp"
 #include "common/Constants.hpp"
 #include "common/SignalBand.hpp"     // ObsType
@@ -439,6 +440,18 @@ namespace GnssProcessor {
         std::string postFitEventRunEndLine() const { return post_fit_events_.runEndLine(); }
 
         /**
+         * @brief The post-fit screen's events of the current epoch (filter.trace_postfit_screen).
+         *
+         * One row per code exclusion, phase reset or exclusion, Huber inflation and complete reset, with the rule
+         * and the statistic it answered, in the order the passes acted.  Cleared at the first pass of each epoch;
+         * always empty when the trace key is off.  The real-time engine closes the epoch through a
+         * PostFitScreenLedger (the re-admission edge, the held flag) after the update passes.
+         *
+         * @return The rows of the epoch so far.
+         */
+        const std::vector<PostFitScreenRow>& postFitScreenRows() const { return postfit_screen_rows_; }
+
+        /**
          * @brief The post-fit QC event counters since the last print.
          * @return Reference to the live counters; they are reset by logQcCounters().
          */
@@ -644,6 +657,8 @@ namespace GnssProcessor {
         /// The post-fit phase-row events for the run's default log, and the epoch whose returns were last read.
         PostFitEventLog post_fit_events_;
         GnssTime        post_fit_events_epoch_{ -1, -1.0 };
+        /// The post-fit screen's rows of the epoch (filter.trace_postfit_screen; empty when off).
+        std::vector<PostFitScreenRow> postfit_screen_rows_;
 
         // --- Construction helpers ---
 
@@ -996,6 +1011,35 @@ namespace GnssProcessor {
          * @return {true, false}.
          */
         std::pair<bool, bool> finishGroupRejection_(PostFitQcWork& w);
+
+        /**
+         * @brief Records one post-fit screen row (filter.trace_postfit_screen; a no-op when off).
+         *
+         * The statistic is read from the pass's rows: the first row whose primary satellite and signal match;
+         * NaN when the row is not in the pass (the caller then passes the values it captured).
+         *
+         * @param w      Work value (read only).
+         * @param action What was done.
+         * @param rule   The rule that acted.
+         * @param sat    Satellite (or a between-satellite row identifier; its primary satellite is kept).
+         * @param sig    Signal.
+         */
+        void notePostFitScreen_(const PostFitQcWork& w, PostFitScreenAction action, const std::string& rule,
+                                const std::string& sat, const std::string& sig);
+
+        /**
+         * @brief Records one post-fit phase event: the default log's line (PostFitEventLog::note, always) and, under
+         *        filter.trace_postfit_screen, one screen row per signal (phase_reset or phase_excluded).
+         *
+         * @param w       Work value (read only).
+         * @param rule    The rule that acted.
+         * @param reset   true when the ambiguity state was reset (or the pivot moved).
+         * @param sat     The satellite.
+         * @param signals Its phase signals concerned.
+         * @param detail  The statistic against its bound, as text (the default log's line).
+         */
+        void notePhaseEvent_(const PostFitQcWork& w, PostFitRule rule, bool reset, const std::string& sat,
+                             const std::vector<std::string>& signals, const std::string& detail);
 
         /**
          * @brief S4: the Huber pass: queue an R target for every sub-cycle phase row whose

@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <limits>
 #include <set>
 #include <fmt/format.h>
 
@@ -160,6 +161,8 @@ void RealTimeEngine::runMeasurementUpdate(RtEpochContext& ctx) {
     // return, the code re-seeds and the significant identities, whatever the keys.
     for (const std::string& line : kalman_filter_->takeDefaultLogLines())
         log_manager_.getLogger("rt_engine")->info("{}", line);
+    // The post-fit screen's events, both edges, under filter.trace_postfit_screen (telemetry only).
+    observePostFitScreen_(ctx);
     // The phase-factor estimator reads the committed update (phase_scale_measure).
     observeFloatPhaseScale_(ctx);
 }
@@ -197,6 +200,48 @@ void RealTimeEngine::observeFloatPhaseScale_(RtEpochContext& ctx) {
         rows.push_back({ sat_i, sat_p, m.signal_types[static_cast<std::size_t>(i)], m.residuals(i), r_applied, sr });
     }
     float_phase_scale_.observeEpoch(tow, rows, float_phase_scale_map_);
+}
+
+void RealTimeEngine::observePostFitScreen_(RtEpochContext& ctx) {
+    if (!config_.tracePostfitScreen()) return;
+    const EpochMeasurement& m = ctx.meas_update;
+    const double tow = ctx.current_time.tow;
+    // The committed update's code rows: the re-admission edge of the code rows excluded at earlier epochs.
+    std::vector<PostFitCommittedRow> committed;
+    if (ctx.update_applied) {
+        const Eigen::Index n = std::min<Eigen::Index>(
+            m.residuals.size(), static_cast<Eigen::Index>(std::min(m.satellite_ids.size(), m.signal_types.size())));
+        for (Eigen::Index i = 0; i < n; ++i) {
+            const std::string& sig = m.signal_types[static_cast<std::size_t>(i)];
+            if (sig.empty() || sig[0] != 'C') continue;
+            const double sr = (m.residuals_covariance.rows() > i && m.residuals_covariance.cols() > i)
+                                  ? m.residuals_covariance(i, i) : std::numeric_limits<double>::quiet_NaN();
+            PostFitCommittedRow c;
+            c.sat = splitRowSatellites(m.satellite_ids[static_cast<std::size_t>(i)]).first;
+            c.sig = sig;
+            c.sres = (m.residuals_standardized.size() > i) ? m.residuals_standardized(i)
+                                                            : std::numeric_limits<double>::quiet_NaN();
+            c.residual_m = m.residuals(i);
+            c.sigma_m = std::isfinite(sr) ? std::sqrt(std::max(sr, 0.0)) : sr;
+            committed.push_back(std::move(c));
+        }
+    }
+    std::vector<PostFitScreenRow> rows = postfit_screen_ledger_.closeEpoch(kalman_filter_->postFitScreenRows(), committed);
+    static const std::set<std::string> kNoneHeld;
+    const std::set<std::string>& held = ambiguity_resolver_ ? ambiguity_resolver_->heldSatellites() : kNoneHeld;
+    std::set<std::string> released;
+    for (PostFitScreenRow& r : rows) {
+        r.held = held.count(r.sat) > 0;
+        // A held integer the screen reset: a hold release of its own kind (telemetry only, the held memory is kept).
+        if (r.held && r.action == PostFitScreenAction::PhaseReset && released.insert(r.sat).second) {
+            ++postfit_screen_ledger_.held_releases;
+            if (ambiguity_resolver_) ambiguity_resolver_->notePostFitScreenRelease();
+            log_manager_.getLogger("rt_engine")->info(
+                "Hold release by the post-fit screen: tow={:.1f} sat={} sig={} rule={} sres={:.2f} (total {}; "
+                "telemetry only)", tow, r.sat, r.sig, r.rule, r.sres, postfit_screen_ledger_.held_releases);
+        }
+    }
+    postfit_screen_rows_ = std::move(rows);
 }
 
 /**
@@ -832,6 +877,15 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, kalman_filter_->codeReseedRunEndLine());
     if (kalman_filter_)
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, kalman_filter_->postFitEventRunEndLine());
+    if (config_.tracePostfitScreen() && kalman_filter_) {   // silent unless filter.trace_postfit_screen
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, formatKalmanQcCounters(kalman_filter_->getQcCounters()));
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, postfit_screen_ledger_.runEndLine());
+        if (ambiguity_resolver_)
+            log_manager_.getLogger("rt_engine")->info(
+                "[{}] Hold releases by kind: hold-release test {}, partner refloat {}, post-fit screen {} (the last "
+                "telemetry only)", tag, ambiguity_resolver_->holdReleaseCount(),
+                ambiguity_resolver_->partnerReleaseCount(), ambiguity_resolver_->postFitScreenReleaseCount());
+    }
     if (config_.innovationIdentification() && kalman_filter_)   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   kalman_filter_->innovationIdentificationRunEndLine());

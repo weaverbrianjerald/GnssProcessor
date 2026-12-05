@@ -1129,6 +1129,15 @@ public:
     int holdReleaseCount() const { return n_hold_releases_; }
     /// Satellites refloated so far by @ref AmbiguityResolverConfig::refloat_partner_signal.
     int partnerReleaseCount() const { return n_partner_releases_; }
+    /**
+     * @brief Count one hold release by the filter's post-fit screen (filter.trace_postfit_screen).
+     *
+     * The screen resets a held satellite's phase row outside @c resolve.  The engine reports it here so the
+     * release kinds sit together; telemetry only: the held pairs and the held memory are left as they are.
+     */
+    void notePostFitScreenRelease() { ++n_postfit_screen_releases_; }
+    /// Held satellites whose phase row the post-fit screen reset (@ref notePostFitScreenRelease).
+    int postFitScreenReleaseCount() const { return n_postfit_screen_releases_; }
     /// Restarts of a third signal alone that requested no partner refloat (@ref
     /// AmbiguityResolverConfig::third_signal_restart_scope).
     int thirdSignalOnlyRestartCount() const { return n_third_only_restarts_; }
@@ -1691,6 +1700,7 @@ private:
     std::map<std::string, std::pair<uint64_t, int>> key_gen_;
     int n_hold_releases_{ 0 };      ///< Satellites refloated by hold_release_cyc.
     int n_partner_releases_{ 0 };   ///< Satellites refloated by refloat_partner_signal.
+    int n_postfit_screen_releases_{ 0 };  ///< Held satellites whose phase row the post-fit screen reset.
     int n_third_only_restarts_{ 0 }; ///< Satellite-epochs with a third-signal restart alone (third_signal_restart_scope).
     WlBranchCounters wl_branch_counters_;   ///< Run counters of the wide-lane decision.
     FixingGateCounters fixing_gate_counters_;   ///< Run counters of the fixing-gate forms.

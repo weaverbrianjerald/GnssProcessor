@@ -2588,6 +2588,23 @@ namespace GnssProcessor {
         }
         log->info("Default measurement noise: code_std={:.3f} m, phase_std={:.3f} m, doppler_std={:.3f} Hz",
             default_meas_noise_.code_std_m, default_meas_noise_.phase_std_m, default_meas_noise_.doppler_std_m);
+        // The filter's post-fit screen: its bound on the standardized residual, its complete-reset share and
+        // its trace.  The defaults are the values the screen always used (no key existed before).
+        residual_threshold_ = jval<double>(json, "filter.postfit_residual_threshold", "postfit_residual_threshold", 6.0);
+        if (!std::isfinite(residual_threshold_) || residual_threshold_ <= 0.0 || residual_threshold_ > 1000.0)
+            throw std::runtime_error("filter.postfit_residual_threshold must be in (0, 1000] "
+                                     "(the post-fit screen's bound on |standardized residual|; default 6.0).");
+        bad_meas_percent_ = jval<double>(json, "filter.postfit_bad_share", "postfit_bad_share", 0.5);
+        if (!std::isfinite(bad_meas_percent_) || bad_meas_percent_ <= 0.0 || bad_meas_percent_ > 1.0)
+            throw std::runtime_error("filter.postfit_bad_share must be in (0, 1] "
+                                     "(the post-fit screen's complete-reset share; default 0.5).");
+        trace_postfit_screen_ = jval<bool>(json, "filter.trace_postfit_screen", "trace_postfit_screen", false);
+        if (residual_threshold_ != 6.0 || bad_meas_percent_ != 0.5)
+            log->warn("Post-fit screen: bound {:.3f} on |standardized residual|, complete-reset share {:.3f} "
+                      "(defaults 6.0 and 0.5).  SOLVE-AFFECTING.", residual_threshold_, bad_meas_percent_);
+        if (trace_postfit_screen_)
+            log->info("Post-fit screen trace armed (filter.trace_postfit_screen): logs/closed_loop_postfit_screen.csv "
+                      "in a consumer replay, hold-release lines and the run-end counter block; observability only");
         phase_scale_measure_ = jval<bool>(json, "filter.measurement_noise.phase_scale_measure",
                                           "phase_scale_measure", false);
         float_phase_scale_   = jval<bool>(json, "filter.measurement_noise.float_phase_scale",

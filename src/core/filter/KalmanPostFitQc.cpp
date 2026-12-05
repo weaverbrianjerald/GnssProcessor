@@ -563,7 +563,7 @@ namespace GnssProcessor {
         recordHandoverExcludes_(w, g, t.med, t.mad, pivot_sat, cons);
         if (spec.reinflate_iono) recordIonoReinflate_(w, g, cons);
         excludeGroupRows(w.measurement, g);
-        post_fit_events_.note(PostFitRule::CoherentPivot, true, pivot_sat, { signal },
+        notePhaseEvent_(w, PostFitRule::CoherentPivot, true, pivot_sat, { signal },
                               fmt::format("median residual {:+.4f} m, MAD {:.4f} m, {} rows of {} left out for the pass",
                                           t.med, t.mad, g.indices.size(), cons));
         ++(qc_counters_.*spec.counter);
@@ -901,7 +901,7 @@ namespace GnssProcessor {
             {
                 std::vector<std::string> sigs;
                 for (size_t row_idx : e.indices) sigs.push_back(measurement.signal_types[row_idx]);
-                post_fit_events_.note(PostFitRule::NonPivotSlip, true, sat, sigs,
+                notePhaseEvent_(w, PostFitRule::NonPivotSlip, true, sat, sigs,
                                       fmt::format("{} cycles on {} bands, |median residual| {:.4f} m, {}/{} rows "
                                                   "over the threshold", common_cycles, e.bands.size(), med_abs,
                                                   e.above, e.indices.size()));
@@ -1043,6 +1043,8 @@ namespace GnssProcessor {
                     pending_r_inflations_[key] = r_target;
                     huber_triggered = true;
                     ++qc_counters_.huber_rows_queued;
+                    notePostFitScreen_(w, PostFitScreenAction::HuberInflated,
+                                       use_innov ? "huber (innovation)" : "huber", prim, sig);
                     if (use_innov) {
                         klogger->info(
                             "{}Huber R-inflation (innovation one-shot) for {} {}: "
@@ -1195,6 +1197,8 @@ namespace GnssProcessor {
                 // satellite's other phase signals (respondToPhaseOutlier_).
                 respondToPhaseOutlier_(w, chosen_idx, outlier_sat, outlier_sig, outlier_res);
             } else {
+                notePostFitScreen_(w, PostFitScreenAction::CodeExcluded, w.gate_is_wtest ? "w-test" : "worst-row",
+                                   outlier_sat, outlier_sig);   // before the row leaves the pass
                 handleCodeOutlier(measurement, outlier_sat, outlier_sig, chosen_idx, epoch_prefix);
                 ++qc_counters_.code_rows_excluded;
             }
@@ -1423,7 +1427,7 @@ namespace GnssProcessor {
                           innov_ident_.runner_up_conditional, cond_rel, innov_ident_.runner_up_crit, est_text);
             requested_pivot_handovers_.insert(cons);
             pivot_handover_exclude_sats_[cons].insert(sat);
-            post_fit_events_.note(PostFitRule::PivotHandover, true, sat, {},
+            notePhaseEvent_(w, PostFitRule::PivotHandover, true, sat, {},
                                   fmt::format("T {:.1f} > {:.1f}, runner-up {} T_cond {:.1f} {} {:.1f}; slip "
                                               "estimate{}", innov_ident_.stat, innov_ident_.crit,
                                               innov_ident_.runner_up.empty() ? "-" : innov_ident_.runner_up,
@@ -1456,7 +1460,7 @@ namespace GnssProcessor {
             measurement.excluded_measurements.insert(sat + "_" + measurement.signal_types[i]);
             reset_sigs.push_back(measurement.signal_types[i]);
         }
-        post_fit_events_.note(old_pivot ? PostFitRule::OldPivot : PostFitRule::Identification, true, sat, reset_sigs,
+        notePhaseEvent_(w, old_pivot ? PostFitRule::OldPivot : PostFitRule::Identification, true, sat, reset_sigs,
                               fmt::format("T {:.1f} > {:.1f}, runner-up {} T_cond {:.1f} {} {:.1f}; slip estimate{}",
                                           innov_ident_.stat, innov_ident_.crit,
                                           innov_ident_.runner_up.empty() ? "-" : innov_ident_.runner_up,
@@ -1520,7 +1524,7 @@ namespace GnssProcessor {
                 ++c.pivot_handovers;
                 ++c.iter_pair_pivot;
                 handed = sat;
-                post_fit_events_.note(PostFitRule::PivotHandover, true, sat, {}, detail);
+                notePhaseEvent_(w, PostFitRule::PivotHandover, true, sat, {}, detail);
                 continue;
             }
             std::vector<std::string> sigs;
@@ -1534,7 +1538,7 @@ namespace GnssProcessor {
                 sigs.push_back(measurement.signal_types[i]);
             }
             rows_reset += static_cast<long long>(sigs.size());
-            if (!sigs.empty()) post_fit_events_.note(PostFitRule::IdentificationPair, true, sat, sigs, detail);
+            if (!sigs.empty()) notePhaseEvent_(w, PostFitRule::IdentificationPair, true, sat, sigs, detail);
         }
         // The iteration goes on: the next pass tests again with the pair's rows out through their reset.
         innov_ident_used_   = true;
@@ -1573,7 +1577,7 @@ namespace GnssProcessor {
         if (sigs.empty()) { ++c.today_no_rows; return false; }
         ++c.old_pivot_reset;
         c.iter_pair_resets += static_cast<long long>(sigs.size());
-        post_fit_events_.note(PostFitRule::OldPivot, true, sat, sigs, "old pivot of a not-separable pair");
+        notePhaseEvent_(w, PostFitRule::OldPivot, true, sat, sigs, "old pivot of a not-separable pair");
         w.klogger->warn("{}Innovation identification: old pivot {} of {} (not-separable pair) reset after its forced "
                         "handover", w.epoch_prefix, sat, cons);
         return true;
@@ -1662,7 +1666,7 @@ namespace GnssProcessor {
         };
         // One default-log event per row: the rule that acted, |s| against the threshold, the raw residual.
         const auto noteRow = [&](PostFitRule rule, bool reset, const std::string& sig, double s_abs, double r) {
-            post_fit_events_.note(rule, reset, prim_sat, { sig },
+            notePhaseEvent_(w, rule, reset, prim_sat, { sig },
                                   fmt::format("|s| {:.2f} > {:.2f}, residual {:+.4f} m", s_abs, threshold, r));
         };
         const double outlier_s = std::abs(sres(static_cast<Eigen::Index>(chosen_idx)));
@@ -1759,6 +1763,15 @@ namespace GnssProcessor {
 
             resetFilterCovariance(P, epoch_prefix);
             ++qc_counters_.complete_resets;
+            if (config_.tracePostfitScreen()) {
+                PostFitScreenRow row;
+                row.sat = "*";
+                row.action = PostFitScreenAction::CompleteReset;
+                row.rule = fmt::format("backstop {}/{} > {:.3f}", measurement.bad_residual_count, total_obs_count,
+                                       bad_meas_percent);
+                row.sres = row.residual_m = row.sigma_m = std::numeric_limits<double>::quiet_NaN();
+                postfit_screen_rows_.push_back(std::move(row));
+            }
 
             is_outlier_found = true;
             is_complete_reset = true;
@@ -1889,6 +1902,41 @@ namespace GnssProcessor {
                     ev.warmed_up ? ev.ewma_mean : 0.0);
             }
         }
+    }
+
+    // ===================================================================
+    // The post-fit screen trace (filter.trace_postfit_screen): rows only, no estimate reads them
+    // ===================================================================
+
+    void KalmanFilter::notePostFitScreen_(const PostFitQcWork& w, PostFitScreenAction action, const std::string& rule,
+                                          const std::string& sat, const std::string& sig) {
+        if (!config_.tracePostfitScreen()) return;
+        const std::string prim = splitBssdSatId(sat).first;
+        PostFitScreenRow row;
+        row.sat = prim;
+        row.sig = sig;
+        row.action = action;
+        row.rule = rule;
+        row.sres = row.residual_m = row.sigma_m = std::numeric_limits<double>::quiet_NaN();
+        for (size_t i = 0; i < w.meta_n; ++i) {
+            if (w.measurement.signal_types[i] != sig || splitBssdSatId(w.measurement.satellite_ids[i]).first != prim)
+                continue;
+            const auto ei = static_cast<Eigen::Index>(i);
+            if (ei < w.sres.size()) row.sres = w.sres(ei);
+            if (ei < w.res.size()) row.residual_m = w.res(ei);
+            if (ei < w.vres.rows() && ei < w.vres.cols()) row.sigma_m = std::sqrt(std::max(w.vres(ei, ei), 0.0));
+            break;
+        }
+        postfit_screen_rows_.push_back(std::move(row));
+    }
+
+    void KalmanFilter::notePhaseEvent_(const PostFitQcWork& w, PostFitRule rule, bool reset, const std::string& sat,
+                                       const std::vector<std::string>& signals, const std::string& detail) {
+        post_fit_events_.note(rule, reset, sat, signals, detail);
+        if (!config_.tracePostfitScreen()) return;
+        for (const std::string& sig : signals)
+            notePostFitScreen_(w, reset ? PostFitScreenAction::PhaseReset : PostFitScreenAction::PhaseExcluded,
+                               postFitRuleName(rule), sat, sig);
     }
 
 } // namespace GnssProcessor
