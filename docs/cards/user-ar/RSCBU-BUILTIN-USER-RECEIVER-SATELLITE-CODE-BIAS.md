@@ -11,10 +11,13 @@
   is admitted and the user never fixes; at 0.08 and 0.05 m (dose rows of a response curve, not a posture) admission
   returns: field R 3.17 to 0.93 and 1.39, arcs over 3.29 9.6 % to 2.6 % and 3.4 %, 0.05 m within 0.5 point and 0.5
   min of the control, bed 0 held integers wrong. A defect found on the way (a wide-lane reset dropped when the search
-  fails) is fixed (3756d1d) and proved off-identical.
+  fails) is fixed (3756d1d) and proved off-identical. Continued in card
+  [RSCBU2](RSCBU2-CODE-BIAS-AND-SEARCH-PAIR-ON-THE-REFERENCE-POSTURE.md) (2026-12-05): the three rows on the reference
+  posture, read; the arming bar met.
 - **dates:** 2026-12-04 (pre-registered with the spec and the expected values; smoke of the key as wired; built,
   identity, rows run and read; a dated correction of the spec's gates; the spread from disk and the design reading),
-  2026-12-05 (dose rows read; the resolver fix, its tests and its identity).
+  2026-12-05 (dose rows read; the resolver fix, its tests and its identity; the wide-lane admission from disk and
+  three rows pre-registered; continued in card RSCBU2).
 - **knobs / posture:** new `network.closed_loop.rx_sat_code_bias` (bool, default false; ledger row UNVALIDATED,
   off). The family's own keys unchanged: `estimation.rx_sat_code_bias_systems` (GPS), `filter.initial_std.rx_sat_code_bias`
   (0.15 m), `filter.process_noise.rx_sat_code_bias_q` (1e-10 m²/s), store none.
@@ -534,3 +537,123 @@ the ruling of 2026-12-04 a posture's prior is the measured spread of the bias wi
 (3 x 1.168 x 0.12 = 0.42 cycle, above 0.40, before the white part; the curve between 0.08 and 0.15 m is not
 sampled). The admission question of the design reading (the wide lane's own scale q) decides whether that
 prior can be fixed under the existing sigma form.
+
+## 2026-12-05: the wide-lane admission as a test with a level (from disk), a correction, and three rows pre-registered
+
+Correction to the dose reading above: "the response curve over the prior is monotone in every column" is wrong for
+the wrong-looking holds (0, 2 and 1 at 0.15, 0.08 and 0.05 m) and for the settled error; the managing session's
+re-computation (0.05 m settled 2.14 cm, to 5 cm 47.5 min; 0.08 m 2.46 cm, 56.5 min) has 0.08 m worse than 0.05 m
+on every count. The curve is not monotone in the prior, consistent with the admission rule, not the model, setting
+the outcome. The rest of that reading stands.
+
+Configuration of the rows read so far: `rsu_off` differs from the reference row `agu3_r9` in three keys (arm.json,
+identical on 146_wuh2, 143_arht, 147_dav1): `estimation.ambiguity_resolution.search_includes_pivot` true (the
+search-pair key), `detached_hold` true with `hold_test` "measure" (from the detached-hold rows the arms were copied
+from), and no `network.closed_loop.gross_row_test` "act" (armed in `agu3_r9`).
+
+### The float wide lane's error against its stated sigma
+
+Script `rscbu_wl_error.py` (output `wl_error.txt`, `wl_error.csv`) and `rscbu_wl_cross.py` (`wl_cross.txt`), in
+the readers' folder. Every WLFLOAT line of the four rows (control, 0.15, 0.08, 0.05 m) on both beds; arcs of one
+pair split at gaps over 60 s and where the float's sigma jumps by more than 1.5 times (a re-initialised ambiguity).
+Reference integer: truth on the bed; on both beds the integer the same arc later admitted (on the bed it agrees with
+truth on 100.00 % of lines in every row); for the field's 0.15 m row, whose arcs are almost never admitted, the
+integer the 0.05 m (check: 0.08 m) run of the same start admitted on the same pair over a span covering the line.
+Lines after an arc's first admission are the held wide lane and are left out. Statistic per line:
+
+P_wrong(d, σ) = 1 - φ(d/σ) / Σ_k φ((k - d)/σ), k over the integers,
+
+the probability that the nearest integer is wrong for a Gaussian float with the stated sigma σ (which carries the
+code-bias state's variance through the covariance) under a flat prior over integers, d the signed fraction.
+
+Calibration, observed share of lines whose nearest integer is wrong against the predicted, by predicted bin:
+
+| bin of P_wrong | bed control | bed 0.08 m | bed 0.05 m | field control | field 0.08 m | field 0.05 m | field 0.15 m (ref 0.05 m row) |
+|---|---|---|---|---|---|---|---|
+| below 1e-4 | 0.000 / 0.000 % | 0.000 / 0.000 | 0.000 / 0.000 | 0.311 / 0.000 | 0.003 / 0.000 | 0.084 / 0.000 | 0.050 / 0.000 |
+| 1e-4 to 1e-3 | 0.000 / 0.037 | 0.000 / 0.036 | 0.000 / 0.038 | 11.4 / 0.036 | 0.000 / 0.036 | 4.8 / 0.039 | 6.5 / 0.031 |
+| 1e-3 to 1e-2 | 1.1 / 0.35 | 0.000 / 0.34 | 0.93 / 0.35 | 7.5 / 0.39 | 6.4 / 0.38 | 8.9 / 0.38 | 9.8 / 0.26 |
+| 1e-2 to 1e-1 | 0.75 / 3.9 | 1.1 / 3.9 | 0.67 / 3.9 | 19.7 / 3.9 | 8.8 / 3.7 | 15.7 / 3.7 | 62 / 3.8 |
+
+(bed against truth; field against the proxy). The cap admits no line with a predicted P_wrong above 1e-4 in any row.
+
+Decision arc by arc (the first line with P_wrong ≤ α, or with every line of the last 120 s passing with one nearest
+integer, the existing `wl_branch_persist_s` default), first decisions wrong:
+
+| | α 1e-3 | α 1e-4 | α 1e-4 held 120 s |
+|---|---|---|---|
+| bed, every arc against truth, control / 0.15 / 0.08 / 0.05 m | 0 of 2,310 / 0 of 2,311 / 0 of 2,317 / 0 of 2,310 | 0 / 0 / 0 / 0 (2,295 to 2,314 arcs) | 0 / 0 / 0 / 0 |
+| bed, of them arcs the cap never admitted | 54 / 2,301 / 141 / 80 | 50 / 2,285 / 138 / 76 | 46 / 2,243 / 126 / 69 |
+| field control (proxy) | 10 of 1,992 | 9 of 1,992 | 3 of 786 |
+| field 0.08 m (proxy) | 1 of 1,649 | 1 of 1,649 | 0 of 852 |
+| field 0.05 m (proxy) | 7 of 1,897 | 4 of 1,897 | 1 of 836 |
+| field 0.15 m (reference: the 0.05 m row) | 4 of 1,863 | 2 of 1,829 | 0 of 1,783 |
+| field 0.15 m (reference: the 0.08 m row) | 4 of 1,631 | 2 of 1,617 | 0 of 1,571 |
+
+The held variant counts only arcs whose float lasted 120 s before the cap's admission (later lines are held), so its
+arc counts are smaller in the rows where the cap admits; at 0.15 m the cap admits almost nothing and the counts are
+comparable. The wrong decisions at 0.15 m are all at 145_arht (pairs with G22 and G14), the receiver whose bias
+spread is unresolved (section "the spread of the true biases"). The cap's own first admissions: 0 wrong in every row
+on both beds. Lead of the test on the cap where both admit: median 0 to 9.5 minutes, 90th percentile 7 to 33 (at 0.15 m, on the
+few arcs the cap admits, 56 to 73 minutes).
+
+Reading.
+1. On the bed the stated sigma is honest: P_wrong is calibrated in every bin and row, and the cap refuses every line
+   between 1e-4 and 1e-2 where the observed failure is near zero. There the cap is far more conservative than its
+   own error rate: at 0.15 m a test at α 1e-4 admits 2,285 arcs the cap never admits, with 0 wrong.
+2. On the field the bulk is calibrated (below 1e-4 the observed failure is 0.003 to 0.08 % with the key on), but a
+   tail is not: lines predicted at 1e-4 to 1e-2 fail 5 to 10 % of the time, with or without the key. The proxy may
+   carry part of this (an unflagged integer event between a float and its arc's admission would count as a wrong
+   float), but the pattern holds against the reference from another row. The cap's margin is what guards that tail.
+3. The tail does not survive persistence: held over 120 s with one nearest integer, the α 1e-4 test makes 0 wrong
+   first decisions at 0.08 m and at 0.15 m (both references), 1 at 0.05 m and 3 in the control (proxy).
+
+### Proposal (no build)
+
+Admission of a float wide lane by its rounding failure probability, held:
+- statistic: P_wrong(d, σ) above, with σ the stated float sigma from the full covariance (the code-bias state's
+  variance included, so the bias part of the sigma comes from the state, not from a constant);
+- null: the nearest integer is the right one;
+- level: α = 1e-4 per decision, required at every epoch of the last `wl_branch_persist_s` (120 s, the existing
+  default) with one nearest integer; neither number is fitted on these days (1e-4 is one order below the hold test's
+  1e-3 level of card UFC3, the 120 s is the key's default);
+- in place of |d| + 3σ ≤ 0.40 for the built-in user's float wide lane, default off, a new key; the cap's verdict is
+  logged beside it.
+Evidence for it on disk: bed 0 wrong first decisions at every prior, including 2,243 arcs at 0.15 m the cap never
+admits; field 0 of 1,783 at 0.15 m against the 0.05 m row's integers. Against it: the field's tail is measured only
+against proxies; one wrong first decision remains at 0.05 m and three in the control. It would make the measured
+prior (about 0.12 m, section "the spread of the true biases") admissible, where the cap admits nothing. Its first row
+is that prior with this test on the reference posture, after the three rows below; its build waits for the author.
+
+### Three rows pre-registered (before any arm exists; engine: merge round 10's unity engine, path and hash from the
+managing session)
+
+Each is a copy of `agu3_r9` (85 field starts) with only the named keys, batches at priority 6:
+- `r10s`: `estimation.ambiguity_resolution.search_includes_pivot` true (the same-engine control of the search-pair key);
+- `r10b`: `network.closed_loop.rx_sat_code_bias` true with `filter.initial_std.rx_sat_code_bias` 0.05;
+- `r10sb`: both; and the bed's 61 receivers for `r10sb`.
+Read each against `agu3_r9`: settled, to 10 cm and to 5 cm, held share after minute 60 (the reference-free count of
+this engine), wrong-looking holds, spikes after minute 60, arc t over 3.29, run-end counters by kind, and the
+wide-lane resets requested against returned; bed: held epochs wrong against truth on epochs the trace marks held.
+
+What `r10sb` must show to be brought to the author for arming (the managing session's bar): no new wrong-looking hold
+in any start against `agu3_r9`; 0 held epochs wrong on the bed; held share after minute 60 not lower than `r10s` by
+more than 2 points; 146_wuh2's wrong first fix (present with the search-pair key) gone.
+
+Expected, written now:
+- `r10s`: the search-pair key's known gain and its one wrong first fix at 146_wuh2 (as in the row `agu3_r5js`).
+- `r10b`: cost within 0.5 point and 1 minute of `agu3_r9` (as 0.05 m against `rsu_off`), field R and arc t over 3.29
+  down by about half (3.17 to 1.4, 9.6 % to 3.4 % in the dose rows); counters as in the dose rows (2,620 born, 48
+  discontinuity returns, 0 flips, 0 wide-lane).
+- `r10sb`: 146_wuh2's wrong first fix gone (it was gone at 0.05 m with the search-pair key in the dose rows); held
+  share within 1 point of `r10s`; the one wrong-looking hold left at 144_wuh2 (the site's height, present in
+  `agu3_r9` with nothing held) and no other; bed 0.
+The dose rows carried the detached hold and lacked the gross-row test, so these are expectations by analogy, not
+predictions from a measured row on this posture.
+
+## 2026-12-05: continued in card RSCBU2
+
+The three rows pre-registered in the section above (`r10s`, `r10b`, `r10sb`, and the bed's 61 receivers for `r10sb`)
+ran on merge round 10's unity engine (da13bf1eda5bfed5) against `agu3_r9`. Their identity check and results are in
+card [RSCBU2](RSCBU2-CODE-BIAS-AND-SEARCH-PAIR-ON-THE-REFERENCE-POSTURE.md), opened at the 60 KB bar of this file.
+Further results of the key go there.
