@@ -308,3 +308,47 @@ A field hold share under 60 % says the prior still blocks; a field R above 2.5 s
 offset out. Neither result is a remedy by itself: the row tells whether a prior exists that both removes the offset
 and leaves the wide-lane decidable from the code. If none does, the wide-lane decision needs its own treatment (a
 decision that does not rest on code alone), which is a design question, not a key.
+
+## 2026-12-04: rulings on the reading, and two dose rows pre-registered (before any arm exists)
+
+**Rulings (the managing session, 23:02).** The key at its default prior of 0.15 m is closed as a posture: the
+prior's floor on the float wide-lane (0.175 cycle) against the admission rule |frac| + 3σ ≤ 0.40 is the whole
+reason. The two rows offered at 10:26 are withdrawn. The discontinuity rows fall on days 145, 146 and 147. The
+managing session's re-computation (`mgr_e26_check.py pair rsu_off rsu_on`, `wrong_holds.py`,
+`code_arc_offset.py --pivot=sd_pivot`) equals the reading. Two facts it adds: the float with the code-bias states
+settles at 3.40 cm without any fix, so today's fix buys about 1.1 cm settled and 18 min to 5 cm (50.5 against 68.2
+min); and 146_wuh2 settles 16.5 cm better without its fix.
+
+**Rows.** Two doses of `filter.initial_std.rx_sat_code_bias`, 0.08 m and 0.05 m, key on, everything else as `rsu_on`,
+on the same engine (rscbu1204, 311f3f553e3581fd): `_rap_rsu8_on_<start>`, `_rap_rsu5_on_<start>` (85 each, base
+`_rap_dhm_<start>`) and `_rap_rsub8_on_<rx>`, `_rap_rsub5_on_<rx>` (61 each, base `_rap_dhmb_<rx>`); controls
+`rsu_off`, `rsub_off` reused. They are dose rows of a response curve (prior 0, 0.05, 0.08, 0.15 m), not a posture: a
+posture's prior has to be the measured spread of the bias with its evidence, not the value that lets the fix through.
+
+**Expected values.** The wide-lane floor is 1.168 cycle per metre of prior (0.712 × √2 / 0.862 m), combined with the
+white part (late about 0.03 cycle, first half hour about 0.085).
+
+| quantity | dose 0.08 m | dose 0.05 m |
+|---|---|---|
+| float wide-lane σ after minute 60 (median) | about 0.10 cycle (0.09 to 0.11) | about 0.066 cycle (0.06 to 0.075) |
+| float wide-lane σ, minutes 0 to 30 | about 0.13 | about 0.10 |
+| wide-lane admission after minute 60 | about 75 % (60 to 90) | about 90 % (85 to 95) |
+| field hold share after minute 60, pooled (control 90.1 %) | about 80 % (70 to 88) | about 87 % (82 to 90) |
+| field first lasting hold, run minus control | +20 min (+10 to +40) | +8 min (+3 to +20) |
+| field median R (control 3.17) | about 1.6 (1.2 to 2.2) | about 2.2 (1.6 to 2.8) |
+| field arcs over 3.29 (control 9.6 %, 0.15 m 2.5 %) | about 4 % (2.5 to 6) | about 6 % (4 to 8) |
+| field wrong-looking holds (control 3) | at most 2; at most one at 146_wuh2 | about 2 (1 to 3) |
+| bed hold share after minute 60, pooled (control 93.8 %) | within 10 points | within 5 points |
+| bed median R (control 1.21) | about 0.95 (0.8 to 1.1) | about 1.1 (0.95 to 1.2) |
+| bed held epochs wrong against truth | 0 | 0 |
+| settled, run minus control | within 0.3 cm | within 0.2 cm |
+
+Why: the prior caps the code's hold on both wide-lane and narrow-lane ambiguities; a smaller prior lets more of the
+code's leverage (and of the offset, 0.07 to 0.10 m per state measured) back in, so R and the arc t move back toward
+the control as the dose falls, and the admission moves back toward the control's. A field hold share under 60 % at
+0.08 m says the prior still blocks; a field R above 2.5 at 0.08 m says the offset is not taken out.
+
+**Added to the reading, per dose.** The float wide-lane's σ over time against the 0.40 rule. The sd of the code-bias
+states before and after the first wide-lane fix of their satellite: the engine prints the states' sd only at the run's
+end (no per-epoch trace of the family exists), so the reading compares, within each run, the final sd of the states
+of satellites whose wide-lane was admitted against those never admitted, stated as a proxy.
