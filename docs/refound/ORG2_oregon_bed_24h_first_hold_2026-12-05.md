@@ -617,3 +617,64 @@ the code-counter rule. The band-set trigger, the forced marks, the re-seed marks
 golden comparison: products differ only in B-record counters; the replay reads the serialized counters
 (`network.serialize_disc_counters`, armed). The consumer's response (its code biases back to the prior at each step)
 then fires only at a re-seed, a forced mark or a jump over the bar.
+
+## 2026-12-05 10:05: card TET closed for the Oregon step; the phase-counter steps outside the opening runs
+
+**Card TET (the managing session's ruling on section (d)).** `network.ring_fix.tree_edge_test` stays off and
+unvalidated, and nothing about it goes to the author: **the tree-edge-test item is closed for the Oregon step.**
+
+**Phase-counter steps outside a pass's opening run** (the managing session's count with
+`manager_tools/product_unsettled.py`: day 318 42 stepping epochs, day 316 5 on orgF and 6 on orgN). Computed with
+`gates/orgn_step1/midpass_steps.py` (passes and opening runs as `product_unsettled.py`; one line per run of
+consecutive stepping epochs, with the integer flag, P field 5, of L1C/L2W, the R mark and the satellite's events of
+the run's first epoch and the 60 s before it): `midpass__rap_orgF_n318_24.csv`, `midpass__rap_orgF_n316_24.csv`,
+`midpass__rap_orgN_n316_24.csv`. The counts agree: 7 runs and 42 epochs on day 318, 5 runs (5 epochs) on orgF 316,
+6 runs (6 epochs) on orgN 316.
+
+| day, run | satellite | epochs (time of day) | flag before / in / after | R mark | cause |
+|---|---|---|---|---|---|
+| 318 orgF | G06 | 34 (00:50:30 to 01:07:00) | 1/1, 0/0, 1/1 | no | integer flag lost mid-pass (a) |
+| 318 orgF | G15 | 1 (00:47:30) | 1/1 throughout | no | chain re-reference (c) |
+| 318 orgF | G15 | 2 (00:53:00 to 00:53:30) | 1/1 throughout | yes | gross-LOS emit (b), P023 cold expire, LCS2 re-entry |
+| 318 orgF | G31 | 2 (05:53:30 to 05:54:00) | 1/1, 0/0, 0/0 | no | flag dropped at departure (d) |
+| 318 orgF | G20 | 1 (09:18:00) | 1/1 throughout | yes | gross-LOS declare at PSPT (b) |
+| 318 orgF | G02 | 1 (15:46:00) | 1/1 throughout | yes | gross-LOS declare at PSPT (b) |
+| 318 orgF | G05 | 1 (21:12:30) | 1/1 throughout | yes | gross-LOS declare at P023 (b) |
+| 316 both | G30 | 1 (00:53:30) | 1/1 throughout | no | chain re-reference (c) |
+| 316 both | G20 | 1 (09:23:30) | 1/1 throughout | yes | gross-LOS declare at PSPT (b) |
+| 316 both | G16 | 1 (10:05:00) | 1/1 throughout | yes | gross-LOS declare at LCS2 (b) |
+| 316 both | G21 | 1 (21:35:00) | 1/1 throughout | yes | gross-LOS declare at LCS2 (b) |
+| 316 both | G02 | 1 (23:07:30) | 1/1 throughout | yes | gross-LOS declare at RSBG (b) |
+| 316 orgN | G02 | 1 (15:55:00) | 1/1 throughout | yes | gross-LOS declare at PSPT (b) |
+
+Causes (C, `logs/network_events.csv` and `products.txt` of each run):
+- **(a) G06, day 318, 34 epochs: the one long run, 34 of the 42 epochs.** G15 sets from 00:47:30
+  (SCC companion_close at ARLN and SPRA). Its chain edges move onto G06 as `RehostUncertified` rows, each with a
+  `cut_release` of G06 at that station (`rpb=1`): MTCL and GOBS at 00:49:00, GRAS at 00:49:30, PKDL at 00:51:00,
+  P446 at 00:53:00. G06's flag falls to 0 at 00:50:30 (the epoch G15 leaves P063, its eq34 anchor since 00:47:30) and
+  its counters step every epoch (61 to 94) while the pair is unsettled. The ring fix holds G06 again from 01:02:00
+  (14 stations at 01:02:00, 20 by 01:03:30), 11.5 min after the flag fell; the flag returns at 01:07:00, the persistence
+  of the fresh holds.
+  The emitter code that lowers the flag at 00:50:30 rather than at the first release was not traced. A pair losing its
+  flag mid-pass after an uncertified re-host, so the managing session's first named cause.
+- **(b) gross-LOS emit marks, 1 or 2 epochs, an R mark at the same epoch.** The line of sight is declared gross at one
+  station (PSPT, LCS2, RSBG, P023), the emit disc steps the satellite's counters once; the flag stays 1/1. A station
+  event, not a loss of the integers.
+- **(c) chain re-reference, 1 epoch, no R mark, flag 1/1.** `CHAIN declared_keys` (cause rehost, root G06) with
+  `PHASE_DATUM eq34_reref` (re_realize L1C and L2W) at the epoch: G15 on day 318 (with `eq34_reattach` ARLN to P063),
+  G30 on day 316 (one epoch after its READMIT park at departure, LKVW companion_close). The satellite's phase level is
+  re-realized, which the counter declares.
+- **(d) G31, day 318, the last 2 epochs of its first pass.** SCC companion_close at P446 at 05:53:30, flag 0/0 from that
+  epoch to the end of the pass, READMIT park at departure at 05:54:30. The flag falls as the satellite leaves.
+
+**The old single marks** (section of 09:50: 11 on day 318, 7 on day 316 orgF). Day 318: 5 of the 11 sit in these runs
+(G15 00:53:00 and 00:53:30, G20 09:18:00, G02 15:46:00, G05 21:12:30, all class (b)); the other 6 (G15 00:35:30 and
+00:36:00, G16 07:22:30, G04 14:25:30, G16 16:01:30, G17 21:27:00) fall inside opening runs (12 to 73 epochs into
+opening runs of 56 to 87 epochs), so `product_unsettled.py` counts them there. Day 316 orgF: 4 of the 7 sit in class (b)
+runs (G02 23:07:30, G16 10:05:00, G20 09:23:30, G21 21:35:00). Neither G06's run, nor G31's, nor the two chain
+re-references carries an R mark.
+
+**Reading.** Of day 318's 42 epochs, 34 are one event: a setting satellite's tree edges re-hosted onto G06 without a
+certificate release G06 and its flag for 16.5 min, the window and the persistence of a fresh hold. The rest are single
+station events (gross LOS, 5 epochs with marks), two re-realizations of a satellite's phase level and the departure of
+G31. Day 316 has no class (a) event. Nothing run; nothing armed.
