@@ -1,0 +1,265 @@
+#pragma once
+
+/**
+ * @file NetworkZwdPrior.hpp
+ * @brief The user's wet-delay seed from a network run's station wet delays (@c network.closed_loop.zwd_prior
+ *        "seed", card UWD2): the network's table, the interpolation to the user, the neighbour test and the seed's
+ *        events at both edges.
+ *
+ * The table: a network run's @c logs/network_zwd.csv (each station's zenith wet delay and its formal sigma at each
+ * emitted epoch) and @c logs/network_stations.csv (each station's ECEF position), read once at engine construction.
+ * The user's own station is left out by name.  Positions go to a tangent plane at the centroid of the network's
+ * stations (east and north, km) and to ellipsoidal heights (km).
+ *
+ * The interpolation (the secondary form of the leave-one-out reading, card UWD2), at one network epoch:
+ *  - the height slope d: weighted least squares of ln(zwd) = a + b E + c N + d h over the stations present (eight or
+ *    more), weights zwd^2 / sigma^2 (the first-order variance of ln zwd), zwd floored at 1 mm;
+ *  - the three nearest stations to the point, each reduced to the point's height, zwd_k exp(d (h - h_k)), and
+ *    weighted by the inverse squared distance (1 km at the least).
+ *
+ * The neighbour test: a neighbour's own leave-one-out residual (its value minus the same interpolation from the other
+ * stations, d fitted without it) must be within the bound at the seed epoch and at each of the ten network epochs
+ * before it where the neighbour is present.  A neighbour failing now is dropped; one passing now but failing in the
+ * window has not returned and is dropped too; both are counted by station.  With fewer than two neighbours left there
+ * is no seed at that epoch.
+ *
+ * The seed (form A): one pseudo-observation row on the user's wet-delay state, value the interpolation at the user's a
+ * priori position, sigma the configured one, applied at the first epoch the state is unseeded and a value exists.  The
+ * state is unseeded at birth and again whenever its standard deviation is back at half its birth value or more (a
+ * re-birth: resume refloat, snapshot restore).  Events, each counted (standing invariant 7): first use, re-seed, no
+ * network epoch, too few stations for the slope, too few neighbours, neighbour dropped or not returned, user outside
+ * (nearest network station beyond the bound: no seed for the run, counted once).
+ *
+ * Plain value types and one owner; the real-time engine holds a @c NetworkZwdPrior when the key is armed
+ * (@c RealTimeEngine::initNetworkZwdPrior_, @c RealTimeEngine::applyNetworkZwdPrior_).
+ */
+
+#include <Eigen/Dense>
+
+#include <array>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+namespace GnssProcessor {
+
+/// One network station of the table.
+struct NetworkZwdStation {
+    std::string name;        ///< Station name as the network writes it (e.g. "SPRA00USA").
+    double e_km{ 0.0 };      ///< East on the tangent plane at the network centroid (km).
+    double n_km{ 0.0 };      ///< North on the tangent plane at the network centroid (km).
+    double h_km{ 0.0 };      ///< Ellipsoidal height (km).
+};
+
+/// One station's value at one network epoch.
+struct NetworkZwdValue {
+    std::size_t station{ 0 };   ///< Index into NetworkZwdFile::stations().
+    double zwd_m{ 0.0 };        ///< The network's zenith wet delay (m).
+    double sigma_m{ 0.0 };      ///< Its formal sigma (m).
+};
+
+/// The troposphere posture a run states in its @c gnss_config.log.
+struct ZwdTroposphere {
+    std::string apriori;     ///< "Troposphere a priori: source=..." (e.g. "gpt3").
+    std::string mapping;     ///< "mapping=..." (e.g. "nmf").
+    std::string gradients;   ///< "Toggles: tropo_grad=..." ("on" or "off").
+};
+
+/**
+ * @brief A network run's station wet delays, by epoch.
+ */
+class NetworkZwdFile {
+public:
+    /**
+     * @brief Read @p logs_dir's @c network_zwd.csv and @c network_stations.csv.
+     * @param logs_dir         The network run's logs folder.
+     * @param exclude_station  A station left out of the table (the user's own name); empty for none.
+     * @param error            Set to the reason when the read fails (missing file or column, no station, no row).
+     * @return The table; empty on failure.
+     */
+    static NetworkZwdFile read(const std::string& logs_dir, const std::string& exclude_station, std::string& error);
+
+    /**
+     * @brief Build a table directly (tests).
+     * @param stations_ecef  Station names and ECEF positions (m).
+     * @param rows           Per epoch (continuous GPS seconds): station name, zwd (m), sigma (m).
+     * @return The table, positions projected as by read().
+     */
+    static NetworkZwdFile fromRows(
+        const std::vector<std::pair<std::string, Eigen::Vector3d>>& stations_ecef,
+        const std::map<double, std::vector<std::tuple<std::string, double, double>>>& rows);
+
+    /// The stations of the table.
+    const std::vector<NetworkZwdStation>& stations() const { return stations_; }
+
+    /**
+     * @brief The values at the network epoch @p gps_seconds (continuous GPS seconds, matched to 0.1 s).
+     * @return Null when the network wrote no row at that epoch.
+     */
+    const std::vector<NetworkZwdValue>* epoch(double gps_seconds) const;
+
+    /**
+     * @brief The up to @p n network epochs strictly before @p gps_seconds, newest first.
+     * @return Pointers into the table (never null).
+     */
+    std::vector<const std::vector<NetworkZwdValue>*> epochsBefore(double gps_seconds, int n) const;
+
+    /**
+     * @brief A point's east, north (km) and ellipsoidal height (km) in the table's frame.
+     * @param ecef  The point (m).
+     */
+    NetworkZwdStation project(const Eigen::Vector3d& ecef) const;
+
+    /// Number of epochs read.
+    std::size_t epochCount() const { return epochs_.size(); }
+    /// Number of value rows read (all epochs).
+    std::size_t rowCount() const { return rows_; }
+
+private:
+    static std::int64_t keyOf(double gps_seconds);
+    void setFrame(const std::vector<std::pair<std::string, Eigen::Vector3d>>& stations_ecef);
+
+    std::vector<NetworkZwdStation> stations_;
+    std::map<std::int64_t, std::vector<NetworkZwdValue>> epochs_;
+    Eigen::Vector3d centroid_{ Eigen::Vector3d::Zero() };
+    double lat0_{ 0.0 };
+    double lon0_{ 0.0 };
+    std::size_t rows_{ 0 };
+};
+
+/**
+ * @brief The height slope d of one epoch: weighted least squares of ln(zwd) = a + b E + c N + d h.
+ * @param file     The table (station positions).
+ * @param values   The epoch's values.
+ * @param exclude  A station index left out of the fit (a neighbour's own test); SIZE_MAX for none.
+ * @param d        Set to the slope (per km) on success.
+ * @return False with fewer than eight stations or a singular fit.
+ */
+bool zwdHeightSlope(const NetworkZwdFile& file, const std::vector<NetworkZwdValue>& values, std::size_t exclude,
+                    double& d);
+
+/**
+ * @brief The three nearest stations to a point, nearest first, among @p values without @p exclude.
+ * @return Indices into @p values (fewer than three when fewer are present).
+ */
+std::vector<std::size_t> zwdNearestThree(const NetworkZwdFile& file, const std::vector<NetworkZwdValue>& values,
+                                         const NetworkZwdStation& point, std::size_t exclude);
+
+/**
+ * @brief The height-reduced, inverse squared distance weighted mean of the chosen neighbours at a point.
+ * @param file     The table (positions).
+ * @param values   The epoch's values.
+ * @param chosen   Indices into @p values.
+ * @param point    The point.
+ * @param d        The epoch's height slope (per km).
+ * @return The interpolated zwd (m).
+ */
+double zwdInterpolate(const NetworkZwdFile& file, const std::vector<NetworkZwdValue>& values,
+                      const std::vector<std::size_t>& chosen, const NetworkZwdStation& point, double d);
+
+/**
+ * @brief A station's own leave-one-out residual at one epoch (its value minus the interpolation from the others).
+ * @param file      The table.
+ * @param values    The epoch's values.
+ * @param k         Index into @p values of the station tested.
+ * @param residual  Set to the residual (m) on success.
+ * @return False when the slope cannot be fitted without the station or fewer than one other station is present.
+ */
+bool zwdOwnResidual(const NetworkZwdFile& file, const std::vector<NetworkZwdValue>& values, std::size_t k,
+                    double& residual);
+
+/**
+ * @brief Read the troposphere posture a run states in @p logs_dir/gnss_config.log.
+ * @param error  Set when the file or one of its two lines is missing.
+ * @return The posture (fields empty on failure).
+ */
+ZwdTroposphere readZwdTroposphere(const std::string& logs_dir, std::string& error);
+
+/**
+ * @brief The refusal when the network run's troposphere posture differs from the user's.
+ *
+ * The network's wet delay is the residual to its a priori model under its mapping function and gradient posture, so
+ * it is comparable with the user's state only when all three are equal.
+ * @param network  The posture the network run states (readZwdTroposphere).
+ * @param user     The user's posture.
+ * @param logs_dir The network run's logs folder (named in the message).
+ * @return Empty when equal; otherwise the message naming both postures.
+ */
+std::string zwdPostureRefusal(const ZwdTroposphere& network, const ZwdTroposphere& user, const std::string& logs_dir);
+
+/// Settings of the seed (from UserZwdPriorConfig).
+struct ZwdPriorSettings {
+    double sigma_m{ 0.009 };       ///< The seed's sigma (m).
+    double max_km{ 75.0 };         ///< No seed beyond this distance to the nearest network station (km).
+    double neighbour_m{ 0.020 };   ///< The neighbour test's bound (m).
+    int return_epochs{ 10 };       ///< Network epochs before the seed epoch a neighbour must also pass.
+    double rebirth_fraction{ 0.5 };///< Unseeded again when the state sd >= this times its birth sd.
+};
+
+/// The seed's run counters (printed by NetworkZwdPrior::runEndLine).
+struct ZwdPriorCounters {
+    int first_use{ 0 };            ///< Seeds at the state's first birth.
+    int reseed{ 0 };               ///< Seeds after a re-birth.
+    int rebirths{ 0 };             ///< Re-births seen (state sd back at the re-birth fraction of its birth sd).
+    int no_epoch{ 0 };             ///< Unseeded epochs without a network row.
+    int no_slope{ 0 };             ///< Unseeded epochs with fewer than eight stations or a singular fit.
+    int too_few_neighbours{ 0 };   ///< Unseeded epochs with fewer than two neighbours after the test.
+    int neighbour_drop{ 0 };       ///< Neighbours dropped because they fail the test now.
+    int neighbour_not_returned{ 0 };///< Neighbours dropped because they failed within the return window.
+    bool outside{ false };         ///< The user is beyond max_km from every network station (no seed for the run).
+    std::map<std::string, int> dropped_by_station;   ///< Drops and non-returns by station.
+};
+
+/// What the engine does at this epoch.
+struct ZwdSeedDecision {
+    bool apply{ false };           ///< Apply one row now.
+    double value_m{ 0.0 };         ///< The interpolated zwd (m).
+    double sigma_m{ 0.0 };         ///< Its sigma (m).
+    bool reseed{ false };          ///< True for a re-seed after a re-birth.
+    std::array<std::string, 3> neighbours{};   ///< Names of the neighbours used ("" for a dropped one).
+};
+
+/**
+ * @brief The seed's owner: the table, the user's place in it, the seeded flag and the counters.
+ */
+class NetworkZwdPrior {
+public:
+    /**
+     * @brief Set the table, the user's a priori position and the settings; decides "outside" once.
+     * @param file      The network table (moved in).
+     * @param user_ecef The user's a priori position (m).
+     * @param settings  The seed's settings.
+     */
+    void setup(NetworkZwdFile file, const Eigen::Vector3d& user_ecef, const ZwdPriorSettings& settings);
+
+    /**
+     * @brief Decide this epoch: re-birth test, then a seed if the state is unseeded and a value exists.
+     * @param gps_seconds  The epoch (continuous GPS seconds).
+     * @param state_sd     The user's wet-delay state's standard deviation now (m).
+     * @param birth_sd     Its standard deviation at birth (initial_std.troposphere, m).
+     * @return The decision; counters updated.
+     */
+    ZwdSeedDecision decide(double gps_seconds, double state_sd, double birth_sd);
+
+    /// The run-start line (table size, user distance, settings).
+    std::string runStartLine() const;
+    /// The run-end line (every counter; "0 first_use" on an armed run means inert wiring).
+    std::string runEndLine() const;
+    /// The counters (tests).
+    const ZwdPriorCounters& counters() const { return counters_; }
+
+private:
+    NetworkZwdFile file_;
+    NetworkZwdStation user_;
+    ZwdPriorSettings settings_;
+    ZwdPriorCounters counters_;
+    double nearest_km_{ 0.0 };
+    std::string nearest_name_;
+    bool seeded_{ false };
+    bool ever_seeded_{ false };
+};
+
+}  // namespace GnssProcessor

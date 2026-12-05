@@ -19,6 +19,8 @@
 #include "common/Constants.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "realtime/NetworkIonoWire.hpp"      // the network ionosphere from the product records (card NIW)
+#include "realtime/NetworkZwdPrior.hpp"      // the user's wet-delay seed (network.closed_loop.zwd_prior)
+#include "config/UserZwdPriorConfig.hpp"
 #include <filesystem>
 #include <fmt/format.h>
 #include <stdexcept>
@@ -308,6 +310,7 @@ void RealTimeEngine::initProcessingComponents() {
         turbo_edit_resolver_->setCorrections(&ppp_model_->getCorrections());
 
     initNetworkIonoFile_();   // no-op unless network.closed_loop.iono_file
+    initNetworkZwdPrior_();   // no-op unless network.closed_loop.zwd_prior "seed"
 }
 
 /**
@@ -515,6 +518,41 @@ void RealTimeEngine::initTraceLoggers() {
     if (logging_cfg.enable_turbo_edit_trace && turbo_edit_resolver_) {
         turbo_edit_resolver_->enableTracing(log_dir);
     }
+}
+
+/**
+ * @brief Read the network run's station wet delays for the user's wet-delay seed
+ *        (network.closed_loop.zwd_prior "seed", card UWD2).
+ *
+ * No-op unless armed.  Armed, the troposphere posture the network run states in its gnss_config.log (a priori
+ * model, mapping function, gradients) must equal the user's: the "wet delay" is the residual to that a priori and is
+ * comparable only then, so a difference throws with both values named.  The table (network_zwd.csv,
+ * network_stations.csv) is read once without the user's own station; a failed read throws.  The user's place is its
+ * a priori position (network.closed_loop.station.position_ecef, as the file ionosphere uses).
+ */
+void RealTimeEngine::initNetworkZwdPrior_() {
+    const ClosedLoopConfig& cl = config_.getNetworkConfig().closed_loop;
+    if (!cl.zwd_prior || !cl.zwd_prior->seed()) return;
+    const UserZwdPriorConfig& z = *cl.zwd_prior;
+    std::string error;
+    const ZwdTroposphere net = readZwdTroposphere(z.logs, error);
+    if (!error.empty()) throw std::runtime_error("network.closed_loop.zwd_prior: " + error);
+    const ZwdTroposphere user{ troposphereAprioriSourceLabel(config_.getTroposphereAprioriSource()),
+                               troposphereMappingFunctionLabel(config_.getTroposphereMappingFunction()),
+                               config_.estimateTropoGradients() ? "on" : "off" };
+    const std::string refusal = zwdPostureRefusal(net, user, z.logs);
+    if (!refusal.empty()) throw std::runtime_error(refusal);
+    NetworkZwdFile file = NetworkZwdFile::read(z.logs, cl.station.name, error);
+    if (!error.empty()) throw std::runtime_error("network.closed_loop.zwd_prior: " + error);
+    ZwdPriorSettings settings;
+    settings.sigma_m     = z.sigma_m;
+    settings.max_km      = z.max_km;
+    settings.neighbour_m = z.neighbour_m;
+    zwd_prior_ = std::make_unique<NetworkZwdPrior>();
+    const auto& p = cl.station.position_ecef;
+    zwd_prior_->setup(std::move(file), Eigen::Vector3d(p[0], p[1], p[2]), settings);
+    log_manager_.getLogger("rt_engine")->info("{}; troposphere posture a priori {}, mapping {}, gradients {} (equal)",
+                                              zwd_prior_->runStartLine(), user.apriori, user.mapping, user.gradients);
 }
 
 } // namespace GnssProcessor

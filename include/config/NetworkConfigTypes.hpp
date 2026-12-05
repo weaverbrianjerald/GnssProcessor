@@ -13,11 +13,14 @@
 #include <cstddef>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
 
 namespace GnssProcessor {
+
+    struct UserZwdPriorConfig;   // config/UserZwdPriorConfig.hpp (network.closed_loop.zwd_prior*)
 
     /**
      * @brief Closed-loop integer-recovery harness configuration (held-out consumer).
@@ -439,6 +442,10 @@ namespace GnssProcessor {
         /// @c network.emit_link_iono), so @ref iono_file_logs is not needed.  Both fill one table, so the
         /// constraint, its sigma and its error state are the same code either way.
         std::string   iono_source{ "file" };
+        /// The user's wet-delay seed from a network run's station wet delays (@c network.closed_loop.zwd_prior*;
+        /// the fields and their defaults are in config/UserZwdPriorConfig.hpp, held apart so that a change to them
+        /// recompiles only their readers).  Null when the closed_loop object is absent; mode "off" by default.
+        std::shared_ptr<const UserZwdPriorConfig> zwd_prior;
         /**
          * @brief Run the observe-mode integer search on the consumer's float
          *        (@c network.closed_loop.ar_observe, default false, byte-identical).

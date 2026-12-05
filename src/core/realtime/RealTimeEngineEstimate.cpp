@@ -21,6 +21,7 @@
 #include "common/PppUtils.hpp"          // carrier wavelengths
 #include "filter/StateKeySchema.hpp"    // makeAmbiguityKey
 #include "config/NetworkConfigTypes.hpp"
+#include "realtime/NetworkZwdPrior.hpp"   // the user's wet-delay seed (network.closed_loop.zwd_prior)
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -265,6 +266,39 @@ void RealTimeEngine::applyZwdConstraint(RtEpochContext& ctx) {
             kalman_filter_->applyPseudoObservation(H, z, R);
         }
     }
+}
+
+/**
+ * @brief The wet-delay seed (network.closed_loop.zwd_prior "seed", card UWD2): one pseudo-observation row on the
+ *        user's wet-delay state at its birth and at each re-birth, valued from the network's station wet delays.
+ *
+ * Sits with the other pseudo-observation constraints, after the measurement update and before AR.  The decision
+ * (NetworkZwdPrior::decide) sees the state's standard deviation and its birth value (initial_std.troposphere); the
+ * row is z = value - x_zwd, H = e_zwd, R = sigma^2.  Each applied seed is logged with its value, the state before it
+ * and the neighbours used.  No-op unless armed.
+ */
+void RealTimeEngine::applyNetworkZwdPrior_(RtEpochContext& ctx) {
+    if (!zwd_prior_ || !kalman_filter_ || !state_manager_) return;
+    const std::size_t ti = state_manager_->getTropoIndex();
+    const Eigen::VectorXd x = state_manager_->getStateVector();
+    if (ti >= static_cast<std::size_t>(x.size())) return;
+    const double sd = std::sqrt(std::max(0.0, state_manager_->getStateVariance(static_cast<int>(ti))));
+    const double tow_s = TimeUtils::continuousGpsSeconds(ctx.current_time);
+    const ZwdSeedDecision d = zwd_prior_->decide(tow_s, sd, config_.getInitialStd().troposphere);
+    if (!d.apply) return;
+    const auto i = static_cast<Eigen::Index>(ti);
+    Eigen::MatrixXd H = Eigen::MatrixXd::Zero(1, x.size());
+    H(0, i) = 1.0;
+    Eigen::VectorXd z(1);
+    z(0) = d.value_m - x(i);
+    Eigen::MatrixXd R(1, 1);
+    R(0, 0) = d.sigma_m * d.sigma_m;
+    kalman_filter_->applyPseudoObservation(H, z, R);
+    log_manager_.getLogger("rt_engine")->info(
+        "zwd_prior {}: value {:.4f} m sigma {:.4f} m; state before {:.4f} m sd {:.4f} m; neighbours {} {} {}",
+        d.reseed ? "reseed" : "first_use", d.value_m, d.sigma_m, x(i), sd,
+        d.neighbours[0].empty() ? "-" : d.neighbours[0], d.neighbours[1].empty() ? "-" : d.neighbours[1],
+        d.neighbours[2].empty() ? "-" : d.neighbours[2]);
 }
 
 /**
@@ -874,6 +908,8 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, float_phase_scale_.runEndLine());
     if (iono_file_)   // silent unless network.closed_loop.iono_file
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, iono_file_constraint_.runEndLine());
+    if (zwd_prior_)   // silent unless network.closed_loop.zwd_prior "seed"
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, zwd_prior_->runEndLine());
     if (kalman_filter_)
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, kalman_filter_->codeReseedRunEndLine());
     if (kalman_filter_)

@@ -48,6 +48,7 @@
 
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "config/UserZwdPriorConfig.hpp"
 #include "common/GnssIdentity.hpp"   // systemName, timeReferenceSystem (second-band admission)
 #include "network/qc/PrefitCensus.hpp"   // parseFuseClassMask / fuseClassMaskName (SPEC_prefit_census_observability INC-2)
 #include "network/carry/CarryVce.hpp"       // parseComponents (prior-residual census family list)
@@ -119,6 +120,40 @@ namespace GnssProcessor {
                 if (pos == s.size() && v > 1900.0 && v < 2200.0) return v;
             } catch (const std::exception&) {}
             return std::nullopt;
+        }
+
+        /**
+         * @brief Parse the user's wet-delay seed keys (@c network.closed_loop.zwd_prior*) into @p clc.
+         *
+         * Always stores the settings (mode "off" by default, nothing else reads them then).  With @c zwd_prior
+         * "seed" the setting is refused (thrown) when the mode is another name, the logs folder is empty, or a sigma,
+         * distance bound or neighbour bound is not positive and finite, so an armed arm never runs without its seed.
+         * The troposphere posture of the network run against the user's is checked when the engine reads the logs
+         * (RealTimeEngine::initNetworkZwdPrior_), where both are known.
+         *
+         * @param cl   The @c network.closed_loop object.
+         * @param clc  The closed-loop settings being filled.
+         */
+        void loadClosedLoopZwdPrior(const nlohmann::json& cl, ClosedLoopConfig& clc) {
+            auto z = std::make_shared<UserZwdPriorConfig>();
+            z->mode        = cl.value("zwd_prior", std::string("off"));
+            z->logs        = cl.value("zwd_prior_logs", std::string{});
+            z->sigma_m     = cl.value("zwd_prior_sigma_m", 0.009);
+            z->max_km      = cl.value("zwd_prior_max_km", 75.0);
+            z->neighbour_m = cl.value("zwd_prior_neighbour_m", 0.020);
+            const auto refuse = [](const std::string& why) {
+                throw std::runtime_error("network.closed_loop.zwd_prior: " + why);
+            };
+            if (z->mode != "off" && z->mode != "seed")
+                refuse("must be \"off\" or \"seed\", got \"" + z->mode + "\"");
+            if (z->seed()) {
+                if (z->logs.empty()) refuse("\"seed\" needs zwd_prior_logs (the network run's logs folder)");
+                const auto positive = [](double v) { return v > 0.0 && std::isfinite(v); };
+                if (!positive(z->sigma_m)) refuse("zwd_prior_sigma_m must be positive");
+                if (!positive(z->max_km)) refuse("zwd_prior_max_km must be positive");
+                if (!positive(z->neighbour_m)) refuse("zwd_prior_neighbour_m must be positive");
+            }
+            clc.zwd_prior = std::move(z);
         }
 
         /**
@@ -14032,6 +14067,9 @@ namespace GnssProcessor {
             // never reaches the producer's solve or its resume fingerprint.  An incomplete setting
             // is refused here, so an arm cannot run without its corrections.
             loadClosedLoopIonoFile(cl, clc);
+            // The user's wet-delay seed from the network run's station wet delays (card UWD2): consumer side
+            // only, default off, byte-identical; refused here when armed and incomplete.
+            loadClosedLoopZwdPrior(cl, clc);
             // The observe-mode integer search (derived into the consumer engine as
             // GnssConfig::arObserve): reads the consumer's float and writes nothing back.
             // Default false, byte-identical, and it never reaches the producer's solve or its

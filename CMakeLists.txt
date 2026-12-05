@@ -289,6 +289,7 @@ add_library(gnss_core STATIC
     src/core/realtime/FloatPhaseScale.cpp
     src/core/realtime/NetworkIonoConstraint.cpp
     src/core/realtime/NetworkIonoFile.cpp
+    src/core/realtime/NetworkZwdPrior.cpp
     src/core/realtime/NetworkIonoWire.cpp
     src/core/realtime/NetworkIonoSameEpoch.cpp
     src/core/realtime/NetworkIonoRowError.cpp
@@ -930,6 +931,7 @@ add_executable(gnss_tests
     tests/test_ar_unheld_search.cpp
     tests/test_float_phase_scale.cpp
     tests/test_network_iono_file.cpp
+    tests/test_network_zwd_prior.cpp
     tests/test_network_iono_wire.cpp
     tests/test_network_iono_same_epoch.cpp
     tests/test_network_iono_row_error.cpp

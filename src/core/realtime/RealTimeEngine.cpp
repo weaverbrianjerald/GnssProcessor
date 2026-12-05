@@ -8,6 +8,7 @@
 
 #include "realtime/RealTimeEngine.hpp"
 #include "realtime/RtStateSnapshot.hpp"  // complete type for staged_rt_snap_'s destructor
+#include "realtime/NetworkZwdPrior.hpp"  // complete type for zwd_prior_'s destructor
 #include "aiding/ImuAidingSource.hpp"   // full type for aiding_manager_->imu() wiring
 #include "app/EpochUpdateSupport.hpp"
 #include "products/ProductCache.hpp"
@@ -578,6 +579,7 @@ bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs
     applyZwdConstraint(ctx);
     applyNetworkIonoPrior(ctx);
     applyNetworkIonoFile_(ctx);   // no-op unless network.closed_loop.iono_file
+    applyNetworkZwdPrior_(ctx);   // no-op unless network.closed_loop.zwd_prior "seed"
 
     revalidateCodeBiasGaps_(ctx);      // no-op unarmed
     resolveAmbiguities(ctx);
