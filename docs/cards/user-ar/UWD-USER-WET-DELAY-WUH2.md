@@ -653,6 +653,23 @@ ones). Reader: `py -3.14 -B a_zwd_trace.py [run dir]` (`a_zwd_trace_out.txt`). L
   only with the network's own clocks, which is the case it is built for. The spread is the part a user cannot inherit
   from the clocks.
 
+**W.c2 The truth's own uncertainty (2026-12-05; truth runs made and read).** The twelve 24 h static runs
+`runs_orgn/_zwdT316_<sta>` (P446, ONAB, SPRA, P063, BASQ, MDMT and the six held-out users MCSO, TDLS, COND, OAKR, P381,
+CABL; engine m1205r10, sha256[:16] b825ff6b4028621e; troposphere as the network arm's log reads it: GPT3 a priori, nmf,
+no gradients, mask 15) all exit 0 and are all used (the managing session's ruling). Position minus the GipsyX daily
+solution, the engine's ARP reduced to the monument by the header `ANTENNA: DELTA H/E/N` (MDMT and CABL carry 79.5 and
+81.3 mm): mean +2.6 / +2.1 / -3.1 mm E / N / U, sd 1.5 / 0.6 / 4.4 mm (computed, and re-computed by the managing
+session). The engine logs no position-troposphere covariance, so the coupling is rebuilt from each run's own geometry
+and arcs (`satellite_status_trace.csv`; static position, one wet delay, a clock per epoch, a float ambiguity per arc,
+ionosphere-free rows with sd proportional to 1 / sin(elevation)): corr(U, ZWD) -0.92 to -0.94 and dZWD / dU -0.32 to
+-0.35 at every station (-0.26 to -0.29 with uniform weights). An Up difference of 6 mm between two static solutions
+therefore means about 2.0 mm of wet delay; the measured Up scatter against GipsyX (sd 4.4 mm) means about 1.5 mm sd of
+the truth's wet delay, if the difference is the engine's. The leave-one-out scatter and the users' error are read
+against a truth with that stated error. Readers: `gates/user_wet_delay/zwd_truth_read.py`, `static_up_zwd.py` (each with
+its `_out.txt`); series `zwdT316_series.csv`. Observation for card ORG, not a result here: in the RINEX 2.11 files the
+runs restart an ambiguity arc 2,913 to 5,859 times a day (P446, P063, MDMT, P381, CABL) against 41 to 90 in the 3.05
+files; the positions are not affected beyond the scatter above.
+
 **W.d What the user needs that is not built** (sized against the ionosphere path of cards IOF and NIW; nothing of it is
 built before the managing session's go):
 
