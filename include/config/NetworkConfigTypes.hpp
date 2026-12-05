@@ -324,6 +324,20 @@ namespace GnssProcessor {
         /// (@c code_bias_gap_window_ep, default 120).
         int           code_bias_gap_window_ep{ 120 };
         /**
+         * @brief The consumer's code latch counted on the stream's code biases (key
+         *        @c network.closed_loop.code_latch_bias_coverage, default false and byte-identical).
+         *
+         * At a constellation's first epoch the consumer decides each band's code signal by count
+         * (@c PppModel::decideConstellationCanonicals).  With this key, a code candidate counts only
+         * the satellites whose code bias for that code is on the stream at that epoch, so a band
+         * whose most-tracked code the stream does not correct (C2L where the stream carries C2W)
+         * latches the corrected one; a band where no code candidate has a stream code bias keeps
+         * today's counts.  Read by the consumer engine from this struct
+         * (@c RealTimeEngine::refreshLatchBiasCoverage_); it never reaches the producer's solve or
+         * its resume fingerprint.
+         */
+        bool          code_latch_bias_coverage{ false };
+        /**
          * @brief The receiver-satellite code-bias family (card RSCB) in the built-in user (key
          *        @c network.closed_loop.rx_sat_code_bias, default false and byte-identical).
          *

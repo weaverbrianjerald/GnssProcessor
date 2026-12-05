@@ -796,6 +796,81 @@ namespace GnssProcessor {
         }
 
         /**
+         * @struct LatchBiasCoverageCounters
+         * @brief The code latch counted on the stream's code biases
+         *        (@c network.closed_loop.code_latch_bias_coverage), one named counter
+         *        per class (standing invariant 4).
+         *
+         * @c ruled + @c fallback is every code cell decided while the rule was armed, so
+         * a zero can be read: @c ruled 0 with the key on means no stream code bias
+         * reached the latch, which is inert wiring, not agreement.
+         */
+        struct LatchBiasCoverageCounters {
+            long long ruled{ 0 };          ///< code cells (constellation, band) where some candidate had a stream code bias, so the biased counts decided.
+            long long moved{ 0 };          ///< of @c ruled, cells whose latch differs from the count rule's.
+            long long fallback{ 0 };       ///< code cells where no candidate had a stream code bias: today's counts decided.
+            long long sats_without_code{ 0 };///< satellites of a moved cell that observe the count rule's code and not the moved latch (no code on that band for them).
+            bool      armed{ false };      ///< the rule was handed a coverage set at least once.
+        };
+
+        /**
+         * @brief Hand the latch the (satellite, code) pairs whose code bias is on the
+         *        stream at this epoch, and arm the rule
+         *        (@c network.closed_loop.code_latch_bias_coverage).
+         *
+         * Read only by the first-epoch tally of a constellation not yet decided
+         * (@c decideConstellationCanonicals): a code candidate then counts only the
+         * satellites in this set, and a band whose code candidates have none keeps
+         * today's counts.  Never called with the key off, so the tally is unchanged.
+         * Setting it has no effect on a constellation already decided.
+         *
+         * @param pairs (satellite id, RINEX code) pairs with a stream code bias, e.g.
+         *              ("G05", "C2W").  Empty is legal: every band then falls back.
+         */
+        void setLatchCodeBiasCoverage(std::set<std::pair<std::string, std::string>> pairs) {
+            latch_bias_pairs_ = std::move(pairs);
+            latch_bias_.armed = true;
+        }
+
+        /// @brief The census of the bias-coverage rule.
+        /// @return Reference to this model's counters; @c armed is false until the engine
+        ///         hands the latch a coverage set.  Valid for the lifetime of this model.
+        const LatchBiasCoverageCounters& latchBiasCoverageCounters() const {
+            return latch_bias_;
+        }
+
+        /// @brief Whether @p cons has its canonical latch decided (or restored).
+        /// @param cons Constellation name as @c systemName gives it ("GPS", "Galileo", ...).
+        /// @return true once the first-epoch tally (or a restore) has decided it.
+        bool canonicalDecided(const std::string& cons) const {
+            return constellation_canonical_decided_.count(cons) > 0;
+        }
+
+        /**
+         * @brief Re-count the code candidates on the stream's code biases.
+         *
+         * Pure (no member state, no logging): the rule of
+         * @c network.closed_loop.code_latch_bias_coverage, exposed so tests can pin it.
+         * For each band, if at least one of its code candidates has a positive
+         * @p biased_count, its code candidates take their biased counts and those at 0
+         * leave the list (the band is ruled); otherwise the band's code candidates keep
+         * their counts (the band falls back).  Phase candidates and the priority order
+         * are unchanged.
+         *
+         * @param candidates    The tally's candidates in priority order.
+         * @param biased_count  Code signal -> satellites observing it whose code bias for it
+         *                      is on the stream; a code absent from the map counts 0.
+         * @param ruled_bands   Out, optional: bands whose code candidates were re-counted.
+         * @param fallback_bands Out, optional: bands with code candidates and no biased count.
+         * @return The candidates the picks are decided from.
+         */
+        static std::vector<CanonicalCandidate>
+        biasCoveredCandidates(const std::vector<CanonicalCandidate>& candidates,
+                              const std::map<std::string, int>& biased_count,
+                              std::set<std::string>* ruled_bands = nullptr,
+                              std::set<std::string>* fallback_bands = nullptr);
+
+        /**
          * @brief The code signal this station latched on one RINEX band digit.
          *
          * A const read of @c constellation_canonical_, which
@@ -1017,6 +1092,12 @@ namespace GnssProcessor {
         /// The census of the comparison (@ref declaredLatchCounters).
         DeclaredLatchCounters declared_latch_;
 
+        /// (satellite, code) pairs with a stream code bias at the latest epoch handed over
+        /// (@ref setLatchCodeBiasCoverage); read only while @c latch_bias_.armed.
+        std::set<std::pair<std::string, std::string>> latch_bias_pairs_;
+        /// The census of the bias-coverage rule (@ref latchBiasCoverageCounters).
+        LatchBiasCoverageCounters latch_bias_;
+
         /**
          * @brief Compare this constellation's picks with the declaration, count
          *        every class and, only under @c declared_roster_act_, move the
@@ -1033,6 +1114,29 @@ namespace GnssProcessor {
             const std::vector<std::pair<std::string, std::string>>& band_table,
             const std::vector<CanonicalCandidate>& candidates,
             std::map<std::pair<std::string, char>, std::string>& chosen);
+
+        /**
+         * @brief Apply the bias-coverage rule to one constellation's first-epoch picks
+         *        (@c network.closed_loop.code_latch_bias_coverage).
+         *
+         * Decides again from @ref biasCoveredCandidates and moves each code cell whose
+         * pick differs: the new signal with its plain count, the count rule's signal as
+         * its runner-up.  A cell the rule leaves alone keeps the count rule's pick whole.
+         * Counts every code cell as ruled, moved or fallen back in @c latch_bias_.
+         *
+         * @param sat_obs_list This constellation's observations at the decision epoch.
+         * @param candidates   The tally's candidates with their plain counts.
+         * @param biased_count Code signal -> satellites tracking it with its stream code bias.
+         * @param station_rule The rule this station decides under.
+         * @param picks        In: the count rule's picks.  Out: the latch.
+         * @return The per-band note of the run-start line (why each code cell latched).
+         */
+        std::string applyLatchBiasCoverage_(
+            const std::vector<const RinexObservation*>& sat_obs_list,
+            const std::vector<CanonicalCandidate>& candidates,
+            const std::map<std::string, int>& biased_count,
+            CanonicalSignalRule station_rule,
+            std::map<std::pair<std::string, char>, CanonicalPick>& picks);
 
         /**
          * @brief Constellations whose latch was restored and not yet audited (RS-8).

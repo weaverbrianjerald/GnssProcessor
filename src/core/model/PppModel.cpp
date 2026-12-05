@@ -580,6 +580,12 @@ std::vector<std::string> activeFrequencyBands(
             // earlier (higher-priority) signal keeps a tie.
             std::vector<CanonicalCandidate> candidates;
             candidates.reserve(signals.size());
+            // Under network.closed_loop.code_latch_bias_coverage each code candidate is
+            // also counted on the satellites whose code bias for it is on the stream
+            // (the set the engine handed over before this call).  Never in the audit
+            // pass, which compares a restored latch and decides nothing.
+            const bool bias_rule = latch_bias_.armed && !audit_only;
+            std::map<std::string, int> biased_count;
 
             for (const auto& sig : signals) {
                 if (sig.size() < 3) continue;
@@ -604,6 +610,14 @@ std::vector<std::string> activeFrequencyBands(
                     if (obs->measurements.count(sig)) ++count;
                 if (count == 0) continue;
 
+                if (bias_rule && sig_type == ObsType::Code) {
+                    int n_biased = 0;
+                    for (const auto* obs : sat_obs_list)
+                        if (obs->measurements.count(sig)
+                            && latch_bias_pairs_.count({ obs->satellite, sig })) ++n_biased;
+                    biased_count[sig] = n_biased;
+                }
+
                 candidates.push_back(CanonicalCandidate{ sig, band_name, obs_type, count });
             }
 
@@ -617,9 +631,18 @@ std::vector<std::string> activeFrequencyBands(
                                         canonical_trace_label_);
             // The follow clause is the code half of the priority rule, so it is
             // passed in the same call; true is the CSL-1 behaviour.
-            const auto picks = decideCanonicalPicks(candidates, station_rule,
-                                                    config_.canonicalSignalMinCoverage(),
-                                                    config_.canonicalSignalCodeFollowsPhase());
+            auto picks = decideCanonicalPicks(candidates, station_rule,
+                                              config_.canonicalSignalMinCoverage(),
+                                              config_.canonicalSignalCodeFollowsPhase());
+            // The bias-coverage rule decides again from the re-counted candidates.  A
+            // cell it leaves on the count rule's signal keeps the count rule's pick
+            // whole (counts and runner-up), so its trace lines are unchanged; a moved
+            // cell states the plain count of its new signal and names the count rule's
+            // signal as its runner-up.
+            std::string bias_note;
+            if (bias_rule)
+                bias_note = applyLatchBiasCoverage_(sat_obs_list, candidates, biased_count,
+                                                    station_rule, picks);
             struct Candidate {
                 std::string signal;
                 int count{ 0 };
@@ -767,7 +790,122 @@ std::vector<std::string> activeFrequencyBands(
                     : std::string(", code_follows_phase=false"),
                 config_.canonicalSignalMinCoverage(), sat_obs_list.size(),
                 latch_detail.empty() ? std::string("(none)") : latch_detail);
+            // Why each code cell latched what it did under the bias-coverage rule: per
+            // band, every code candidate's satellites with a stream code bias against
+            // those tracking it.  One line per station and constellation, only armed.
+            if (bias_rule)
+                log_manager_.getLogger("main_log")->info(
+                    "Canonical latch counted on the stream's code biases for {} station '{}' "
+                    "(network.closed_loop.code_latch_bias_coverage): {}",
+                    cons, canonical_trace_label_.empty() ? "-" : canonical_trace_label_,
+                    bias_note);
         }
+    }
+
+    std::vector<PppModel::CanonicalCandidate>
+    PppModel::biasCoveredCandidates(const std::vector<CanonicalCandidate>& candidates,
+                                    const std::map<std::string, int>& biased_count,
+                                    std::set<std::string>* ruled_bands,
+                                    std::set<std::string>* fallback_bands) {
+        const auto biasedOf = [&](const std::string& sig) {
+            const auto it = biased_count.find(sig);
+            return it == biased_count.end() ? 0 : it->second;
+        };
+        // A band is ruled when one of its code candidates has a satellite with a
+        // stream code bias; the others keep today's counts.
+        std::set<std::string> ruled, with_code;
+        for (const auto& c : candidates) {
+            if (c.obs_type != 'C') continue;
+            with_code.insert(c.band);
+            if (biasedOf(c.signal) > 0) ruled.insert(c.band);
+        }
+        std::vector<CanonicalCandidate> out;
+        out.reserve(candidates.size());
+        for (const auto& c : candidates) {
+            if (c.obs_type != 'C' || !ruled.count(c.band)) { out.push_back(c); continue; }
+            const int n = biasedOf(c.signal);
+            if (n == 0) continue;   // no satellite's bias for it on the stream: not a candidate
+            CanonicalCandidate r = c;
+            r.count = n;
+            out.push_back(std::move(r));
+        }
+        if (ruled_bands) *ruled_bands = ruled;
+        if (fallback_bands) {
+            fallback_bands->clear();
+            for (const auto& b : with_code)
+                if (!ruled.count(b)) fallback_bands->insert(b);
+        }
+        return out;
+    }
+
+    std::string PppModel::applyLatchBiasCoverage_(
+            const std::vector<const RinexObservation*>& sat_obs_list,
+            const std::vector<CanonicalCandidate>& candidates,
+            const std::map<std::string, int>& biased_count,
+            CanonicalSignalRule station_rule,
+            std::map<std::pair<std::string, char>, CanonicalPick>& picks) {
+        std::set<std::string> ruled_bands, fallback_bands;
+        const auto covered = biasCoveredCandidates(candidates, biased_count, &ruled_bands,
+                                                   &fallback_bands);
+        const auto bias_picks = decideCanonicalPicks(covered, station_rule,
+                                                     config_.canonicalSignalMinCoverage(),
+                                                     config_.canonicalSignalCodeFollowsPhase());
+        const auto plainCount = [&](const std::string& sig) {
+            for (const auto& c : candidates)
+                if (c.signal == sig) return c.count;
+            return 0;
+        };
+
+        // The candidates' codes per band in priority order, for the line.
+        std::map<std::string, std::string> band_note;
+        for (const auto& c : candidates) {
+            if (c.obs_type != 'C') continue;
+            const auto it = biased_count.find(c.signal);
+            auto& note = band_note[c.band];
+            if (!note.empty()) note += ", ";
+            note += c.signal + " " + std::to_string(it == biased_count.end() ? 0 : it->second)
+                  + " of " + std::to_string(c.count);
+        }
+
+        for (auto& [key, pick] : picks) {
+            if (key.second != 'C') continue;
+            const std::string& band = key.first;
+            if (fallback_bands.count(band)) {
+                ++latch_bias_.fallback;
+                band_note[band] += " (no stream code bias: today's counts)";
+                continue;
+            }
+            if (!ruled_bands.count(band)) continue;
+            ++latch_bias_.ruled;
+            const auto bit = bias_picks.find(key);
+            if (bit == bias_picks.end() || bit->second.signal == pick.signal) continue;
+            // Moved: the new signal with its plain count, the count rule's as runner-up.
+            ++latch_bias_.moved;
+            const std::string from = pick.signal;
+            const int from_count   = pick.count;
+            pick.signal          = bit->second.signal;
+            pick.count           = plainCount(pick.signal);
+            pick.runner_up       = from;
+            pick.runner_up_count = from_count;
+            long long n_without = 0;
+            for (const auto* obs : sat_obs_list)
+                if (obs->measurements.count(from) && !obs->measurements.count(pick.signal))
+                    ++n_without;
+            latch_bias_.sats_without_code += n_without;
+            band_note[band] += " (MOVED " + from + " -> " + pick.signal + ", "
+                             + std::to_string(n_without) + " satellite(s) without "
+                             + pick.signal + ")";
+        }
+
+        std::string out;
+        for (const auto& [band, note] : band_note) {
+            if (!out.empty()) out += "; ";
+            out += band + ": " + note;
+        }
+        if (latch_bias_pairs_.empty())
+            out += " | INERT: no satellite's code bias was on the stream at this epoch, every band "
+                   "keeps today's counts";
+        return out.empty() ? std::string("(no code candidate)") : out;
     }
 
     void PppModel::setDeclaredSignalRoster(const NetworkSignalDeclaration& decl, bool act) {

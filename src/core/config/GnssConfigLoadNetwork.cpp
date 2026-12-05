@@ -14060,6 +14060,10 @@ namespace GnssProcessor {
             clc.code_bias_gap_response      = cl.value("code_bias_gap_response", std::string("off"));
             clc.code_bias_gap_revalidate_ep = cl.value("code_bias_gap_revalidate_ep", 20);
             clc.code_bias_gap_window_ep     = cl.value("code_bias_gap_window_ep", 120);
+            // The consumer's code latch counted on the stream's code biases (read by the
+            // consumer engine from this struct).  Same contract: default false, byte-identical,
+            // never in the producer's solve.
+            clc.code_latch_bias_coverage    = cl.value("code_latch_bias_coverage", false);
             // The receiver-satellite code-bias family in the built-in user (derived into the
             // consumer engine's config only).  Same contract: default false, byte-identical,
             // never in the producer's solve or its resume fingerprint.

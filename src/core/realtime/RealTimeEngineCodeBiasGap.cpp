@@ -3,7 +3,10 @@
  * @brief Engine side of the consumer's response to a code signal whose satellite code bias is
  *        missing from the stream (processing.ssr_code_bias_gap_response; realtime/CodeBiasGap.hpp).
  *
- * Three seams and the run-end line:
+ * Four seams and the run-end line:
+ *  - refreshLatchBiasCoverage_ (before computeModels, network.closed_loop.code_latch_bias_coverage):
+ *    hands the first-epoch latch the (satellite, code) pairs with a stream code bias, so a band
+ *    latches a code the stream corrects and no gap opens for it;
  *  - observeCodeBiasGaps_ (with the datum-break reactions, before the update): asks the store
  *    whether each code signal of a modelled satellite has its bias, with the freshness test of the
  *    apply site (addSsrBias), and records the edges;
@@ -40,6 +43,31 @@ constexpr double kHeldVarianceM2 = 1e-6;
 constexpr double kHeldIntegerTolCyc = 0.01;
 
 }  // namespace
+
+void RealTimeEngine::refreshLatchBiasCoverage_(const std::vector<RinexObservation>& obs) {
+    if (!config_.getNetworkConfig().closed_loop.code_latch_bias_coverage) return;
+    // Only while a constellation of this epoch is still undecided: the latch reads the set at
+    // that constellation's first epoch and never again.
+    bool undecided = false;
+    for (const auto& o : obs)
+        if (!ppp_model_->canonicalDecided(systemName(o.system))) { undecided = true; break; }
+    if (!undecided) return;
+
+    const SsrCorrectionStore& ssr = ssrStore();
+    const bool   gate    = config_.enableSsrBiasMaxAge();
+    const double max_age = config_.getSsrBiasMaxAge() * config_.getSsrBiasStaleHoldFactor();
+    std::set<std::pair<std::string, std::string>> pairs;
+    for (const auto& o : obs) {
+        for (const auto& kv : o.measurements) {
+            const std::string& sig = kv.first;
+            if (sig.size() < 3 || obsTypeOf(sig) != ObsType::Code) continue;
+            const bool has = gate ? ssr.hasCodeBias(o.satellite, sig, o.time, max_age)
+                                  : ssr.hasCodeBias(o.satellite, sig);
+            if (has) pairs.emplace(o.satellite, sig);
+        }
+    }
+    ppp_model_->setLatchCodeBiasCoverage(std::move(pairs));
+}
 
 void RealTimeEngine::observeCodeBiasGaps_(RtEpochContext& ctx) {
     const CodeBiasGap::Mode mode = codeBiasGapModeFromString(config_.getSsrCodeBiasGapResponse());
@@ -276,6 +304,18 @@ void RealTimeEngine::flushCodeBiasGapEvents_() {
 }
 
 void RealTimeEngine::logCodeBiasGapSummary(const char* tag) const {
+    // The first-epoch latch counted on the stream's code biases, before the gap line: the
+    // rule decides which code each band carries, the gap response then sees what is left.
+    if (config_.getNetworkConfig().closed_loop.code_latch_bias_coverage) {
+        const auto& b = ppp_model_->latchBiasCoverageCounters();
+        log_manager_.getLogger("rt_engine")->info(
+            "[RT] Code latch counted on the stream's code biases ({}, "
+            "network.closed_loop.code_latch_bias_coverage): code cells ruled {} (moved {}) / fallen "
+            "back {} (no stream code bias on the band); satellites without the moved latch's code {}{}",
+            tag, b.ruled, b.moved, b.fallback, b.sats_without_code,
+            !b.armed ? "; INERT: no coverage set reached the latch"
+                     : (b.ruled == 0 ? "; INERT: no stream code bias reached the latch" : ""));
+    }
     if (!code_bias_gap_.armed()) return;   // silent unless armed (byte-identical)
     const auto& c = code_bias_gap_.counters();
     log_manager_.getLogger("rt_engine")->info(

@@ -1277,6 +1277,15 @@ private:
 
     // --- Code-bias gap response (RealTimeEngineCodeBiasGap.cpp) ------------
     /**
+     * @brief Hand the latch the (satellite, code) pairs whose code bias is on the stream
+     *        at this epoch (network.closed_loop.code_latch_bias_coverage), before
+     *        @c computeModels decides a constellation's canonical signals.  Runs while a
+     *        constellation of the epoch is undecided; the freshness test is the apply
+     *        site's, as in @c observeCodeBiasGaps_.  No-op unarmed.
+     * @param obs The epoch's observations of the active systems.
+     */
+    void refreshLatchBiasCoverage_(const std::vector<RinexObservation>& obs);
+    /**
      * @brief The gap edges of this epoch: for every code signal of a modelled satellite the
      *        stream corrects, whether its code bias is present; logs and traces each edge.
      *        Runs with the datum-break reactions, before the update. No-op unarmed.

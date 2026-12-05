@@ -1155,6 +1155,7 @@ add_executable(gnss_tests
     tests/test_ppp_model_band_map.cpp
     tests/test_canonical_signal_station_scope.cpp
     tests/test_canonical_signal_code_follow.cpp
+    tests/test_latch_bias_coverage.cpp
     tests/network/test_mw_detect_pair_scope.cpp
     tests/test_mw_detector_steps.cpp
     tests/test_mw_lli_slip_mask.cpp
