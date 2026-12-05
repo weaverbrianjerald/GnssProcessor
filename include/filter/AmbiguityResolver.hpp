@@ -25,6 +25,8 @@
 #include "filter/FixingGateForms.hpp"
 #include <Eigen/Dense>
 #include <deque>
+#include <limits>
+#include <utility>
 #include <string>
 #include <vector>
 #include <map>
@@ -250,6 +252,19 @@ struct AmbiguityResolverConfig {
     bool   search_includes_pivot{ false };
     bool   wl_admit_sigma_test{ false };   ///< The wide-lane code admission as |d| over wl_sigma_scale times sigma_w (wlCodeAdmitsBySigma) in place of |d| + 3 sigma_w <= wl_max_frac.
     double gate_alpha{ 0.01 };             ///< False-refusal rate of the two sigma forms (per call, per row).
+    /**
+     * @brief The wide-lane code admission as a test with a level
+     *        (@c estimation.ambiguity_resolution.wl_admit_rounding_test).
+     *
+     * In place of |d| + 3 sigma_w <= wl_max_frac (and of @ref wl_admit_sigma_test, which it
+     * overrides), the code admits the nearest integer W0 when the probability that rounding
+     * is wrong (@ref wlRoundingFailureProbability, from the float's stated sigma) does not
+     * exceed 1 - @ref min_success_rate, the failure budget the search already states, at every
+     * epoch of the last @ref wl_branch_persist_s with one integer.  Applies to the wide-lane
+     * decision (wl_branch_check) and to the plain float wide-lane test (wl_from_float).  The
+     * fixed rule's verdict is still computed and counted.  Off (default): byte-identical.
+     */
+    bool   wl_admit_rounding_test{ false };
     double nl_sigma_scale{ 1.0 };          ///< The receiver class's narrow-lane error scale (>= 1), set by the engine from the receiver type.
     double wl_sigma_scale{ 1.0 };          ///< The receiver class's wide-lane error scale (>= 1), set by the engine from the receiver type.
     bool   log_search_spectrum{ false };   ///< Log-only: one SEARCHSPECTRUM line per narrow-lane search (the conditional variances with and without the floor).
@@ -664,6 +679,7 @@ struct WlBranchDecision {
     WlBranchChoice phase{ WlBranchChoice::None };     ///< The integer the phase is decisive for, or None.
     bool           w1_candidate{ false };             ///< The code does not admit and cannot exclude W1 (@c 1 - |d| <= 3 sigma_w).
     bool           cap_admits{ false };               ///< The fixed rule's verdict (|d| + 3 sigma_w <= wl_max_frac), whichever form decided.
+    double         p_wrong{ std::numeric_limits<double>::quiet_NaN() }; ///< The rounding failure probability (computed with the rounding form only).
 };
 
 /**
@@ -677,6 +693,8 @@ struct WlCodeForm {
     bool   by_sigma{ false };   ///< The fraction over its scaled sigma in place of the fixed rule.
     double scale{ 1.0 };        ///< The receiver class's wide-lane error scale, >= 1.
     double alpha{ 0.01 };       ///< False-refusal rate per row.
+    bool   by_rounding{ false };    ///< The rounding failure probability against @c rounding_alpha (overrides @c by_sigma).
+    double rounding_alpha{ 1e-3 };  ///< The level of the rounding form, 1 - min_success_rate.
 };
 
 /**
@@ -771,6 +789,17 @@ struct WlBranchCounters {
     long long waiting{ 0 };              ///< Pair-epochs held back because the phase had not yet persisted.
     long long refused_reach{ 0 };        ///< Pairs refused because three integers lie within reach.
     long long satellites_returned{ 0 };  ///< Satellite returns for a code-bias reset (one per satellite per epoch).
+};
+
+/// The run counters of the wide-lane admission by the rounding failure probability
+/// (@ref AmbiguityResolverConfig::wl_admit_rounding_test; all zero with the key off).
+struct WlRoundingCounters {
+    long long tested{ 0 };               ///< Pair-epochs tested (finite float and sigma).
+    long long passed{ 0 };               ///< Pair-epochs with P_wrong <= alpha (the verdict of one epoch).
+    long long waiting{ 0 };              ///< Pair-epochs that passed but had not yet held for wl_branch_persist_s.
+    long long admitted{ 0 };             ///< Pair-epochs admitted by the code after the run had held.
+    long long admitted_cap_refuses{ 0 }; ///< Of them, pair-epochs the fixed rule would have refused.
+    long long refused_cap_admits{ 0 };   ///< Pair-epochs the fixed rule would have admitted and the test refused.
 };
 
 /// The outcome of the admission of one extra-wide lane (@ref admitExtraWideLane).
@@ -1147,6 +1176,16 @@ public:
     /// Run counters of the wide-lane decision (all zero with the key off).
     const WlBranchCounters& wlBranchCounters() const { return wl_branch_counters_; }
 
+    /// Run counters of the wide-lane admission by the rounding failure probability (zero with the key off).
+    const WlRoundingCounters& wlRoundingCounters() const { return wl_rounding_counters_; }
+
+    /// True when the wide-lane admission by the rounding failure probability is in force
+    /// (@ref AmbiguityResolverConfig::wl_admit_rounding_test with @c wl_from_float).
+    bool wlRoundingActive() const { return config_.wl_admit_rounding_test && config_.wl_from_float; }
+
+    /// The run-end line of the wide-lane admission by the rounding failure probability.
+    std::string wlRoundingRunEndLine() const;
+
     /**
      * @brief The run-end line of the wide-lane decision.
      * @return One line with the pairs evaluated, decided by the phase, persisted
@@ -1342,6 +1381,9 @@ private:
     /// Test seam for the wide-lane decision through @ref resolveWlConstrained
     /// (tests/test_ar_wl_branch.cpp).
     friend struct ArWlBranchTestAccess;
+    /// Test seam for the wide-lane admission by the rounding failure probability
+    /// (tests/test_ar_wl_rounding.cpp).
+    friend struct ArWlRoundingTestAccess;
     /// Test seam for the extra signals through @ref resolveWlConstrained
     /// (tests/test_ar_extra_signals.cpp).
     friend struct ArExtraSignalsTestAccess;
@@ -1613,6 +1655,27 @@ private:
     void pruneWlBranchRuns_(double tow);
 
     /**
+     * @brief The rounding form's verdict for one pair, with its persistence
+     *        (@ref AmbiguityResolverConfig::wl_admit_rounding_test).
+     *
+     * Tests the pair's float with @ref wlCodeAdmitsByRounding at 1 - min_success_rate and
+     * steps the pair's run in @c wl_code_runs_ (@ref stepWlBranchPersistence: the run of
+     * epochs passing with one integer; a failing epoch, a change of integer or a gap over
+     * the persistence time restarts it).  Counts the test against the fixed rule.
+     *
+     * @param run_key  The pair "sat_i|sat_ref|sig_hi|sig_lo".
+     * @param w        Float wide lane [cycles].
+     * @param sigma_w  Its stated sigma [cycles].
+     * @param cap      The fixed rule's verdict for the same float.
+     * @param tow      Epoch time of week [s].
+     * @param[out] p_wrong  The rounding failure probability.
+     * @param[out] run_s    How long the passing run has lasted [s].
+     * @return {passes this epoch, the run has held for wl_branch_persist_s}.
+     */
+    std::pair<bool, bool> roundingVerdict_(const std::string& run_key, double w, double sigma_w, bool cap,
+                                           double tow, double& p_wrong, double& run_s);
+
+    /**
      * @brief Add the error floor of @ref AmbiguityResolverConfig::nl_sigma_floor_cyc
      *        to a search covariance.
      *
@@ -1703,6 +1766,7 @@ private:
     int n_postfit_screen_releases_{ 0 };  ///< Held satellites whose phase row the post-fit screen reset.
     int n_third_only_restarts_{ 0 }; ///< Satellite-epochs with a third-signal restart alone (third_signal_restart_scope).
     WlBranchCounters wl_branch_counters_;   ///< Run counters of the wide-lane decision.
+    WlRoundingCounters wl_rounding_counters_;   ///< Run counters of the rounding form (wl_admit_rounding_test).
     FixingGateCounters fixing_gate_counters_;   ///< Run counters of the fixing-gate forms.
     /// One narrow-lane candidate's float and formal variance at one call (the settle condition).
     struct PairRunSample {
@@ -1741,6 +1805,9 @@ private:
     ExtraSignalCounters extra_counters_;    ///< Run counters of the extra signals.
     /// Per pair "sat_i|sat_ref|sig_hi|sig_lo": the run of the phase's decisive integer (wl_branch_check only).
     std::map<std::string, WlBranchRun> wl_branch_runs_;
+    /// Per pair "sat_i|sat_ref|sig_hi|sig_lo": the run of epochs the rounding form passed with one integer
+    /// (wl_admit_rounding_test only).
+    std::map<std::string, WlBranchRun> wl_code_runs_;
 
     // -----------------------------------------------------------------------
     // Held census and endings (measure only)

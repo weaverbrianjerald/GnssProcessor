@@ -199,6 +199,25 @@ bool wlCodeAdmitsBySigma(double w, double sigma_w, double scale, double alpha) {
     return d <= reach && 1.0 - d >= reach;
 }
 
+double wlRoundingFailureProbability(double w, double sigma_w) {
+    if (!std::isfinite(w) || !std::isfinite(sigma_w) || !(sigma_w > 0.0)) return 1.0;
+    const double d   = w - std::round(w);
+    const double two_s2 = 2.0 * sigma_w * sigma_w;
+    const int    kmax = static_cast<int>(std::min(200.0, std::max(4.0, std::ceil(6.0 * sigma_w) + 2.0)));
+    double s = 0.0;   // the neighbours' posterior weights relative to W0's
+    for (int k = 1; k <= kmax; ++k) {
+        const double kk = static_cast<double>(k);
+        s += std::exp(-(kk * kk - 2.0 * kk * d) / two_s2);   // integer W0 + k
+        s += std::exp(-(kk * kk + 2.0 * kk * d) / two_s2);   // integer W0 - k
+    }
+    return s / (1.0 + s);
+}
+
+bool wlCodeAdmitsByRounding(double w, double sigma_w, double alpha) {
+    if (!std::isfinite(w) || !std::isfinite(sigma_w) || !(sigma_w > 0.0)) return false;
+    return wlRoundingFailureProbability(w, sigma_w) <= alpha;
+}
+
 std::string receiverClassWord(const std::string& receiver_type) {
     const auto b = std::find_if_not(receiver_type.begin(), receiver_type.end(),
                                     [](unsigned char c) { return std::isspace(c); });
