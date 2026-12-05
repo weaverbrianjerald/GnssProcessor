@@ -9,6 +9,7 @@
 #include "realtime/ArObserve.hpp"
 
 #include "common/GnssIdentity.hpp"            // letterOfSat, systemOfSat, SignalId
+#include "math/Symmetrize.hpp"
 #include "products/NetworkProductEmitter.hpp" // NetworkSolutionEpoch (absorbWireChain)
 
 #include <fmt/format.h>
@@ -125,7 +126,7 @@ Conditioned conditionFull(const ils::IlsResult& fix, const Eigen::VectorXd& a,
     const Eigen::VectorXd w = sol.col(n);        // Q_KK^-1 (a_K - afix_K)
     c.a = a - Qak * w;
     c.Q = Q - Qak * W;
-    c.Q = 0.5 * (c.Q + c.Q.transpose());
+    math::symmetrize(c.Q);
     if (have_pos) c.x_pos = x_pos - QxK * w;
     c.conditioned = true;
     for (int j = 0; j < m; ++j) {
@@ -242,7 +243,7 @@ ArSdProblem formArSdProblem(const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
                          / (li * cand(j).lambda_m);
         }
     }
-    prob.Q = 0.5 * (prob.Q + prob.Q.transpose());
+    math::symmetrize(prob.Q);
     return prob;
 }
 

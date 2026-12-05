@@ -30,6 +30,7 @@
 #include "common/GnssIdentity.hpp"       // systemOfSat, systemFromName, constellationKey, SignalId
 #include "common/GnssTypes.hpp"          // System
 #include "filter/IlsCore.hpp"            // ils::IlsGateConfig / IlsResult / ilsFix
+#include "math/Symmetrize.hpp"           // math::symmetrize
 #include "network/ar/ArcGraph.hpp"    // arcgraph:: the observation graph and its tree basis
 #include "network/ar/ArCycleBasis.hpp" // the sticky full-coverage cycle basis
 #include "network/ar/ArcLife.hpp"     // the arc life stamp and the search's track of a life
@@ -971,7 +972,7 @@ ArEpochFixes networkProducerAr(NetworkRun& run, const NetworkEpoch& ep) {
                     for (int a = 0; a < nd; ++a)
                         for (int b = 0; b < nd; ++b)
                             Q_cyc(a, b) = cov_dd_m(a, b) / (lam[static_cast<std::size_t>(a)] * lam[static_cast<std::size_t>(b)]);
-                    Q_cyc = 0.5 * (Q_cyc + Q_cyc.transpose());
+                    math::symmetrize(Q_cyc);
                     have_q = true;
                 }
             }

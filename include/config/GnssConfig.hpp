@@ -1007,6 +1007,18 @@ namespace GnssProcessor {
         /// @return GPS seconds of week (default -1).
         double getCovAuditDumpToS() const { return cov_audit_dump_to_s_; }
 
+        /// @brief Exact symmetrization of covariance matrices (@c processing.enable_exact_symmetrize, default false).
+        ///
+        /// Seventeen sites (the measurement update's covariance and its post-fit residual covariance, the predict
+        /// kernel, the smoother, the integer searches and their covariance builds, the network's carried integer
+        /// store, the innovation screen) remove round-off asymmetry with math::symmetrize.  On, the average of the
+        /// matrix and its transpose is evaluated into a temporary and the result is exactly symmetric; off, the
+        /// earlier in-place average runs, which aliases and keeps one quarter of the asymmetry (see
+        /// math/Symmetrize.hpp).  The loader sets the process-wide switch (math::setExactSymmetrize) from this key.
+        ///
+        /// @return True when math::symmetrize is exact; false (default) keeps the earlier spelling, byte-identical.
+        bool enableExactSymmetrize() const { return enable_exact_symmetrize_; }
+
         /// @brief Samples per satellite before the level test may run
         ///        (@c processing.amb_level_check_window_ep, default 20 = 10 min at
         ///        30 s).
@@ -11098,6 +11110,7 @@ namespace GnssProcessor {
         bool   cov_audit_{ false };                       ///< Measure-only covariance audit after each writer; off = nothing computed or written (byte-identical).  processing.cov_audit.
         double cov_audit_dump_from_s_{ -1.0 };            ///< Covariance audit dump window start, GPS seconds of week; negative = no dump.  processing.cov_audit_dump_from_s.
         double cov_audit_dump_to_s_{ -1.0 };              ///< Covariance audit dump window end (inclusive).  processing.cov_audit_dump_to_s.
+        bool   enable_exact_symmetrize_{ false };         ///< math::symmetrize evaluates into a temporary (exactly symmetric); off = the earlier aliased in-place average (byte-identical).  processing.enable_exact_symmetrize.
         bool   amb_level_check_{ false };                 ///< Re-validate each float ambiguity against its own windowed code level (MW wide-lane + iono-free, both from the consumer's own corrected observations) and refloat the ones the code rejects; off = nothing measured, nothing written (byte-identical).  processing.amb_level_check / network.closed_loop.amb_level_check.
         int    amb_level_check_window_ep_{ 20 };          ///< Samples per satellite before the level test may run (20 = 10 min at 30 s).  processing.amb_level_check_window_ep.
         double amb_level_check_k_{ 4.0 };                 ///< Level-test trip at |state − level| > k · σ_level.  processing.amb_level_check_k.

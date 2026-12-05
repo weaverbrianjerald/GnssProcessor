@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 628 public const getters without arguments; 1507 dump statements.
+// 629 public const getters without arguments; 1508 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -104,6 +104,7 @@ add("ambLevelCheck", cfg.ambLevelCheck());
 add("covAudit", cfg.covAudit());
 add("getCovAuditDumpFromS", cfg.getCovAuditDumpFromS());
 add("getCovAuditDumpToS", cfg.getCovAuditDumpToS());
+add("enableExactSymmetrize", cfg.enableExactSymmetrize());
 add("getAmbLevelCheckWindowEp", cfg.getAmbLevelCheckWindowEp());
 add("getAmbLevelCheckK", cfg.getAmbLevelCheckK());
 add("getAmbLevelCheckMode", cfg.getAmbLevelCheckMode());
