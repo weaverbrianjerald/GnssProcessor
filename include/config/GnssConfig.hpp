@@ -10482,6 +10482,22 @@ namespace GnssProcessor {
         bool getArWlAdmitSigmaTest() const { return ar_wl_admit_sigma_test_; }
 
         /**
+         * @brief The wide-lane code admission as a test with a level
+         *        (@c estimation.ambiguity_resolution.wl_admit_rounding_test).
+         *
+         * Replaces |d| + 3 sigma_w <= wl_max_frac (and overrides @ref getArWlAdmitSigmaTest):
+         * the code admits the nearest integer when the probability that rounding the float is
+         * wrong, from its stated sigma under a flat prior over the integers, does not exceed
+         * 1 - @ref getArMinSuccessRate at every epoch of the last @ref getArWlBranchPersistS
+         * with one integer.  No scale and no constant learned from past data.  Applies to the
+         * wide-lane decision (wl_branch_check) and to the plain float wide-lane test.  Off
+         * (default): byte-identical.
+         *
+         * @return true when the rounding form is in force; false (default).
+         */
+        bool getArWlAdmitRoundingTest() const { return ar_wl_admit_rounding_test_; }
+
+        /**
          * @brief False-refusal rate of the sigma forms
          *        (@c estimation.ambiguity_resolution.gate_alpha).
          *
@@ -10511,6 +10527,12 @@ namespace GnssProcessor {
         ///        lane and the two squared norms (@c estimation.ambiguity_resolution.log_search_candidates).
         /// @return true when the line is written; false (default) writes nothing.
         bool getArLogSearchCandidates() const { return ar_log_search_candidates_; }
+
+        /// @brief Log only: one NLCOV line per narrow-lane search, the searched pairs, their floats and the upper
+        ///        triangle of the searched covariance with and without the error floor
+        ///        (@c estimation.ambiguity_resolution.log_search_covariance).
+        /// @return true when the line is written; false (default) writes nothing.
+        bool getArLogSearchCovariance() const { return ar_log_search_covariance_; }
 
         /**
          * @brief The narrow-lane ratio test read as odds (@c estimation.ambiguity_resolution.ratio_odds_form).
@@ -10821,7 +10843,7 @@ namespace GnssProcessor {
         void loadRxSatCodeBiasKeys_(const nlohmann::json& json, LogManager& log_manager);
         /// The fixing-gate forms of estimation.ambiguity_resolution (called by
         /// loadEstimationSection_): no_ratio_upper_bound, nl_pair_sigma_test,
-        /// wl_admit_sigma_test, gate_alpha and the two receiver-class scale tables.
+        /// wl_admit_sigma_test, wl_admit_rounding_test, gate_alpha and the two receiver-class scale tables.
         void loadArFixingGateForms_(const nlohmann::json& json, LogManager& log_manager);
         void loadFilterSection_(const nlohmann::json& json, LogManager& log_manager);
         void loadModelCorrectionsSection_(const nlohmann::json& json, LogManager& log_manager);
@@ -11616,9 +11638,11 @@ namespace GnssProcessor {
         bool   ar_detached_hold_{ false };   ///< The detached hold: the float is never touched by a fix (card HRT).
         int    ar_hold_test_{ 0 };           ///< The detached hold's test: 0 off, 1 measure, 2 act.
         bool   ar_wl_admit_sigma_test_{ false };   ///< Wide-lane code admission as |d| over its scaled sigma; false = the fixed rule.
+        bool   ar_wl_admit_rounding_test_{ false };   ///< Wide-lane code admission by the rounding failure probability at 1 - min_success_rate, held wl_branch_persist_s.
         double ar_gate_alpha_{ 0.01 };             ///< False-refusal rate of the sigma forms (per call / per row), in (0, 1).
         bool   ar_log_search_spectrum_{ false };   ///< Log only: the SEARCHSPECTRUM line per narrow-lane search.
         bool   ar_log_search_candidates_{ false }; ///< Log only: the NLCAND line per narrow-lane search.
+        bool   ar_log_search_covariance_{ false }; ///< Log only: the NLCOV line per narrow-lane search.
         bool   ar_ratio_odds_form_{ false };       ///< The ratio test as log-odds at ln 1e6. Default off (byte-identical).
         std::map<std::string, double> ar_nl_sigma_scale_by_receiver_class_; ///< Receiver class word to narrow-lane error scale.
         std::map<std::string, double> ar_wl_sigma_scale_by_receiver_class_; ///< Receiver class word to wide-lane error scale.

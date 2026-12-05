@@ -1309,6 +1309,20 @@ namespace GnssProcessor {
                                               "ar_nl_pair_sigma_test", false);
         ar_wl_admit_sigma_test_  = jval<bool>(json, "estimation.ambiguity_resolution.wl_admit_sigma_test",
                                               "ar_wl_admit_sigma_test", false);
+        ar_wl_admit_rounding_test_ = jval<bool>(json, "estimation.ambiguity_resolution.wl_admit_rounding_test",
+                                                "ar_wl_admit_rounding_test", false);
+        // min_success_rate and wl_branch_persist_s are parsed before this helper runs.
+        if (ar_wl_admit_rounding_test_) {
+            const double level = 1.0 - ar_min_success_rate_;
+            if (level > 0.0 && level < 1.0)
+                log->info("AR: the wide-lane code admission is the rounding failure probability at the level "
+                          "{:.1e} (1 - min_success_rate), held {} s with one integer (wl_admit_rounding_test); "
+                          "{} not applied to the code's verdict", level, ar_wl_branch_persist_s_,
+                          ar_wl_admit_sigma_test_ ? "wl_max_frac and wl_admit_sigma_test are" : "wl_max_frac is");
+            else
+                log->warn("AR: wl_admit_rounding_test with min_success_rate = {}: the level 1 - min_success_rate "
+                          "is outside (0, 1), so the code admits no wide lane alone", ar_min_success_rate_);
+        }
         ar_nl_pair_settle_test_  = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_settle_test",
                                               "ar_nl_pair_settle_test", false);
         ar_nl_pair_common_test_  = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_common_test",
@@ -1349,6 +1363,8 @@ namespace GnssProcessor {
                                               "ar_log_search_spectrum", false);
         ar_log_search_candidates_ = jval<bool>(json, "estimation.ambiguity_resolution.log_search_candidates",
                                                "ar_log_search_candidates", false);
+        ar_log_search_covariance_ = jval<bool>(json, "estimation.ambiguity_resolution.log_search_covariance",
+                                               "ar_log_search_covariance", false);
         ar_ratio_odds_form_ = jval<bool>(json, "estimation.ambiguity_resolution.ratio_odds_form",
                                          "ar_ratio_odds_form", false);
         if (ar_ratio_odds_form_)

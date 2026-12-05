@@ -905,6 +905,8 @@ add_executable(gnss_tests
     tests/test_nl_search_row.cpp
     tests/test_ar_float_widelane.cpp
     tests/test_ar_wl_branch.cpp
+    tests/test_ar_wl_rounding.cpp
+    tests/test_ar_search_covariance_log.cpp
     tests/test_fixing_gate_forms.cpp
     tests/test_third_signal.cpp
     tests/test_third_signal_restart_scope.cpp

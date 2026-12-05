@@ -325,6 +325,8 @@ void Application::reportRxSatCodeBiasRunEnd_(const PppRunEndView&) {
 void Application::reportWlBranchRunEnd_(const PppRunEndView&) {
     if (!ambiguity_resolver_ || !ambiguity_resolver_->wlBranchActive()) return;
     log_manager_.getLogger("main_log")->info("{}", ambiguity_resolver_->wlBranchRunEndLine());
+    if (ambiguity_resolver_->wlRoundingActive())   // silent unless armed
+        log_manager_.getLogger("main_log")->info("{}", ambiguity_resolver_->wlRoundingRunEndLine());
 }
 
 // ---------------------------------------------------------------------------

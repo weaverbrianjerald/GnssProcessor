@@ -1580,8 +1580,13 @@ WlBranchDecision decideWlBranch(double w, double sigma_w, double r0, double r1,
     }
     const double d = w - std::round(w);
     out.cap_admits  = std::abs(d) + 3.0 * sigma_w <= wl_max_frac;
-    out.code_admits = form.by_sigma ? wlCodeAdmitsBySigma(w, sigma_w, form.scale, form.alpha)
-                                    : out.cap_admits;
+    if (form.by_rounding) {
+        out.p_wrong     = wlRoundingFailureProbability(w, sigma_w);
+        out.code_admits = wlCodeAdmitsByRounding(w, sigma_w, form.rounding_alpha);
+    } else {
+        out.code_admits = form.by_sigma ? wlCodeAdmitsBySigma(w, sigma_w, form.scale, form.alpha)
+                                        : out.cap_admits;
+    }
 
     // Three integers within reach: the code cannot tell the neighbours apart.
     if (1.0 + std::abs(d) <= 3.0 * sigma_w) {
@@ -1700,15 +1705,37 @@ bool AmbiguityResolver::decideWlBranchOfPair_(
         gap = std::abs(row.shift - std::round(row.shift));
     }
 
-    const WlCodeForm form{ config_.wl_admit_sigma_test, config_.wl_sigma_scale, config_.gate_alpha };
+    WlCodeForm form{ config_.wl_admit_sigma_test, config_.wl_sigma_scale, config_.gate_alpha };
+    form.by_rounding    = config_.wl_admit_rounding_test;
+    form.rounding_alpha = 1.0 - config_.min_success_rate;
     WlBranchDecision dec = decideWlBranch(fw.w, fw.sigma, r0, r1, sigma_n, gap,
                                           config_.wl_max_frac, form);
-    if (form.by_sigma && std::isfinite(fw.w) && std::isfinite(fw.sigma)) countWlForm_(dec.code_admits, dec.cap_admits);
+    if (form.by_sigma && !form.by_rounding && std::isfinite(fw.w) && std::isfinite(fw.sigma))
+        countWlForm_(dec.code_admits, dec.cap_admits);
 
     // The phase's integer must have been decisive for the persistence time before a
     // decision by the phase, or a contradiction, takes effect.
     const std::string run_key = p_hi.sat_i + "|" + p_hi.sat_ref + "|" + p_hi.signal + "|"
                               + p_lo.signal;
+
+    // The rounding form: the code's own verdict must have held for the persistence time
+    // with one integer before the code admits alone (row Code).
+    double round_run_s = 0.0;
+    bool   round_ripe  = false;
+    if (form.by_rounding && std::isfinite(fw.w) && std::isfinite(fw.sigma)) {
+        double p_wrong = dec.p_wrong;
+        round_ripe = roundingVerdict_(run_key, fw.w, fw.sigma, dec.cap_admits, tow, p_wrong, round_run_s).second;
+        if (dec.reason == WlBranchReason::Code) {
+            if (round_ripe) {
+                ++wl_rounding_counters_.admitted;
+                if (!dec.cap_admits) ++wl_rounding_counters_.admitted_cap_refuses;
+            } else {
+                dec.integer = WlBranchChoice::None;
+                dec.reason  = WlBranchReason::Waiting;
+                ++wl_rounding_counters_.waiting;
+            }
+        }
+    }
     std::optional<WlBranchRun> run;
     if (const auto it = wl_branch_runs_.find(run_key); it != wl_branch_runs_.end())
         run = it->second;
@@ -1752,9 +1779,47 @@ bool AmbiguityResolver::decideWlBranchOfPair_(
         wlBranchChoiceWord(dec.phase), persisted_s, wlBranchChoiceWord(dec.integer),
         wlBranchReasonWord(dec.reason));
 
+    if (form.by_rounding)
+        log_manager_.getLogger("ambiguity_resolver")->info(
+            "WLROUND tow={:.1f} sat_i={} sat_ref={} sig_hi={} sig_lo={} w={:.4f} sigma_w={:.4f} "
+            "p_wrong={:.3e} alpha={:.1e} code={} cap={} run={:.1f} ripe={} decision={} reason={}",
+            tow, p_hi.sat_i, p_hi.sat_ref, p_hi.signal, p_lo.signal, fw.w, fw.sigma, dec.p_wrong,
+            form.rounding_alpha, dec.code_admits ? "admit" : "refuse", dec.cap_admits ? "admit" : "refuse",
+            round_run_s, round_ripe ? 1 : 0, wlBranchChoiceWord(dec.integer), wlBranchReasonWord(dec.reason));
+
     if (dec.integer == WlBranchChoice::None) return false;
     dd_wl = static_cast<int>(dec.integer == WlBranchChoice::W1 ? w1 : w0);
     return true;
+}
+
+std::pair<bool, bool> AmbiguityResolver::roundingVerdict_(const std::string& run_key, double w, double sigma_w,
+                                                          bool cap, double tow, double& p_wrong, double& run_s) {
+    const double alpha = 1.0 - config_.min_success_rate;
+    p_wrong = wlRoundingFailureProbability(w, sigma_w);
+    const bool passes = wlCodeAdmitsByRounding(w, sigma_w, alpha);
+    WlRoundingCounters& c = wl_rounding_counters_;
+    ++c.tested;
+    if (passes) ++c.passed;
+    if (!passes && cap) ++c.refused_cap_admits;
+
+    std::optional<WlBranchRun> run;
+    if (const auto it = wl_code_runs_.find(run_key); it != wl_code_runs_.end()) run = it->second;
+    const WlBranchPersistStep step = stepWlBranchPersistence(run, passes, std::lround(w), tow,
+                                                             config_.wl_branch_persist_s);
+    if (step.keep) wl_code_runs_[run_key] = step.run;
+    else           wl_code_runs_.erase(run_key);
+    run_s = step.persisted_s;
+    return { passes, passes && step.ripe };
+}
+
+std::string AmbiguityResolver::wlRoundingRunEndLine() const {
+    const WlRoundingCounters& c = wl_rounding_counters_;
+    return fmt::format("Wide-lane admission by the rounding failure probability (level {:.1e} = 1 - min_success_rate, "
+                       "held {:.0f} s): {} pair-epochs tested, {} passed, {} waiting for the run to hold, {} admitted "
+                       "({} of them refused by the fixed rule), {} refused that the fixed rule admits "
+                       "(wl_admit_rounding_test)",
+                       1.0 - config_.min_success_rate, config_.wl_branch_persist_s, c.tested, c.passed, c.waiting,
+                       c.admitted, c.admitted_cap_refuses, c.refused_cap_admits);
 }
 
 void AmbiguityResolver::pruneWlBranchRuns_(double tow) {
@@ -1764,6 +1829,10 @@ void AmbiguityResolver::pruneWlBranchRuns_(double tow) {
     for (auto it = wl_branch_runs_.begin(); it != wl_branch_runs_.end();) {
         const double age = tow - it->second.last_tow;
         it = (age > max_age || age < 0.0) ? wl_branch_runs_.erase(it) : std::next(it);
+    }
+    for (auto it = wl_code_runs_.begin(); it != wl_code_runs_.end();) {   // empty unless wl_admit_rounding_test
+        const double age = tow - it->second.last_tow;
+        it = (age > max_age || age < 0.0) ? wl_code_runs_.erase(it) : std::next(it);
     }
 }
 
@@ -2168,6 +2237,25 @@ bool AmbiguityResolver::pairTestBySigmaRefuses_(const Eigen::VectorXd& y, const 
         n, t.max_stat, t.threshold, t.worst, config_.nl_sigma_scale, t.no_scale, cap_frac,
         t.refuse ? 1 : 0, cap_refuses ? 1 : 0);
     return t.refuse;
+}
+
+std::string formatSearchCovarianceLine(double tow, const std::vector<std::string>& labels, const Eigen::VectorXd& y,
+                                       const Eigen::MatrixXd& q, const Eigen::MatrixXd& q_formal) {
+    const Eigen::Index n = y.size();
+    auto triangle = [n](const Eigen::MatrixXd& m) {
+        std::string out;
+        for (Eigen::Index i = 0; i < n; ++i)
+            for (Eigen::Index j = i; j < n; ++j) out += (out.empty() ? "" : " ") + fmt::format("{:.6g}", m(i, j));
+        return out;
+    };
+    std::string names, ys;
+    for (std::size_t k = 0; k < labels.size(); ++k) names += (k ? " " : "") + labels[k];
+    for (Eigen::Index k = 0; k < n; ++k) ys += (k ? " " : "") + fmt::format("{:.6f}", y(k));
+    const bool q_ok  = q.rows() == n && q.cols() == n;
+    const bool qf_ok = q_formal.rows() == n && q_formal.cols() == n;
+    return fmt::format("NLCOV tow={:.1f} n={} pairs=[{}] y=[{}] q={} qf={}", tow, n, names, ys,
+                       q_ok ? "[" + triangle(q) + "]" : std::string("none"),
+                       qf_ok ? "[" + triangle(q_formal) + "]" : std::string("none"));
 }
 
 void AmbiguityResolver::logSearchSpectrum_(double tow, const Eigen::VectorXd& y, const Eigen::MatrixXd& Q_formal,
@@ -2614,7 +2702,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     const bool   branch_check = wlBranchActive();
     const double branch_tow   = observations.empty() ? 0.0 : observations.front().time.tow;
     WlBranchEpoch branch_epoch;
-    if (branch_check) pruneWlBranchRuns_(branch_tow);
+    if (branch_check || config_.wl_admit_rounding_test) pruneWlBranchRuns_(branch_tow);
 
     for (const WlcGroup& g : ep.groups) {
         // Two primary frequencies are needed: exactly two signals, or with the extra
@@ -2658,7 +2746,26 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
             const bool   cap  = std::isfinite(fw.w) && std::isfinite(fw.sigma)
                              && std::abs(frac) + 3.0 * fw.sigma <= config_.wl_max_frac;
             bool ok = cap;
-            if (config_.wl_admit_sigma_test && std::isfinite(fw.w) && std::isfinite(fw.sigma)) {
+            if (config_.wl_admit_rounding_test && std::isfinite(fw.w) && std::isfinite(fw.sigma)) {
+                // The rounding form, held over the persistence time with one integer.
+                const std::string run_key = p_a.sat_i + "|" + p_a.sat_ref + "|" + hi.signal + "|" + lo.signal;
+                double p_wrong = 0.0, run_s = 0.0;
+                const auto [passes, ripe] = roundingVerdict_(run_key, fw.w, fw.sigma, cap,
+                                                             observations.empty() ? 0.0 : observations.front().time.tow,
+                                                             p_wrong, run_s);
+                ok = ripe;
+                if (passes && !ripe) ++wl_rounding_counters_.waiting;
+                if (ripe) {
+                    ++wl_rounding_counters_.admitted;
+                    if (!cap) ++wl_rounding_counters_.admitted_cap_refuses;
+                }
+                if (!observations.empty())
+                    log->info("WLROUND tow={:.1f} sat_i={} sat_ref={} sig_hi={} sig_lo={} w={:.4f} sigma_w={:.4f} "
+                              "p_wrong={:.3e} alpha={:.1e} code={} cap={} run={:.1f} ripe={} decision={} reason=plain",
+                              observations.front().time.tow, p_a.sat_i, p_a.sat_ref, hi.signal, lo.signal, fw.w,
+                              fw.sigma, p_wrong, 1.0 - config_.min_success_rate, passes ? "admit" : "refuse",
+                              cap ? "admit" : "refuse", run_s, ripe ? 1 : 0, ripe ? "w0" : "none");
+            } else if (config_.wl_admit_sigma_test && std::isfinite(fw.w) && std::isfinite(fw.sigma)) {
                 ok = wlCodeAdmitsBySigma(fw.w, fw.sigma, config_.wl_sigma_scale, config_.gate_alpha);
                 countWlForm_(ok, cap);
             }
@@ -2864,8 +2971,9 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     // The pair test in the fraction's own scale (nl_pair_sigma_test) reads the formal
     // sigma before the floor: its receiver-class scale is measured against that sigma.
     const Eigen::VectorXd q_formal_diag = Q_reduced.diagonal();
-    // The whole formal matrix, kept only for the search-spectrum line (log_search_spectrum).
-    const Eigen::MatrixXd Q_formal = config_.log_search_spectrum ? Q_reduced : Eigen::MatrixXd();
+    // The whole formal matrix, kept only for the search-spectrum and search-covariance lines.
+    const Eigen::MatrixXd Q_formal = (config_.log_search_spectrum || config_.log_search_covariance)
+                                         ? Q_reduced : Eigen::MatrixXd();
 
     // Error floor on the searched covariance (nl_sigma_floor_cyc): the formal
     // sigma omits the time-correlated phase errors, so the search, the ratio,
@@ -3129,6 +3237,13 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                                 y_for_mlambda(k), static_cast<long>(std::lround(afix_n1(k))), nlc.dd_wl);
         }
         log->info("NLCAND tow={:.1f} n={} s1={:.6f} s2={:.6f}{}", ep.tow, n_nl, s(0), s(1), body);
+    }
+    if (config_.log_search_covariance) {   // log only: the searched covariance, floored and formal
+        std::vector<std::string> labels;
+        labels.reserve(static_cast<std::size_t>(n_nl));
+        for (int k = 0; k < n_nl; ++k)
+            labels.push_back(pairs[nl_candidates[k].dd_idx_1].sat_i + "-" + pairs[nl_candidates[k].dd_idx_1].sat_ref);
+        log->info("{}", formatSearchCovarianceLine(ep.tow, labels, y_for_mlambda, Q_reduced, Q_formal));
     }
     log->info("WL-constrained AR: {} NL ambs, ratio={:.2f} (threshold={:.1f})",
               n_nl, result.ratio, config_.ratio_threshold);

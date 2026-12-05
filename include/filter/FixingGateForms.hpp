@@ -117,6 +117,48 @@ PairOddsTest testPairsByOdds(const std::vector<double>& frac, const std::vector<
 bool wlCodeAdmitsBySigma(double w, double sigma_w, double scale, double alpha);
 
 /**
+ * @brief The probability that rounding a float wide lane to its nearest integer is wrong.
+ *
+ * For a Gaussian float @p w with the stated sigma @p sigma_w and a flat prior over the
+ * integers, the posterior of integer k is proportional to phi((k - w) / sigma_w); with
+ * W0 = round(w) and d = w - W0,
+ *
+ *     P_wrong = 1 - phi(d / sigma_w) / sum_k phi((k - d) / sigma_w)
+ *             = S / (1 + S),  S = sum_{k != 0} exp(-(k^2 - 2 k d) / (2 sigma_w^2)),
+ *
+ * k over the integers relative to W0.  The second form keeps the tiny values exact (no
+ * cancellation against 1).  The sum runs over |k| <= max(4, ceil(6 sigma_w) + 2), capped
+ * at 200: beyond that every term is below 1e-300 of the k = 1 term or the float is so wide
+ * that the probability is near 1 anyway.  Both neighbours (k = 1 and k = -1) and the next
+ * ones (k = 2, k = -2) are always kept.
+ *
+ * @param w       Float wide lane [cycles].
+ * @param sigma_w Its stated sigma [cycles] (from the full covariance: every state's
+ *                variance that reaches the wide lane is in it).
+ * @return The probability in [0, 1]; 1 when @p w or @p sigma_w is not finite or the sigma
+ *         is not positive (nothing can be claimed).
+ */
+double wlRoundingFailureProbability(double w, double sigma_w);
+
+/**
+ * @brief The wide-lane code admission as a test with a level: the nearest integer W0 is
+ *        admitted when the probability that rounding is wrong does not exceed @p alpha.
+ *
+ * Null hypothesis: W0 is the right integer.  The statistic is
+ * @ref wlRoundingFailureProbability, so the neighbours' share of the posterior decides and no
+ * second condition on W1 is needed.  The verdict is that of one epoch; the resolver requires
+ * it to hold over @c wl_branch_persist_s with one integer before it admits (a guard against a
+ * single-epoch excursion, not a multiplication of evidence: consecutive floats are
+ * correlated in time).
+ *
+ * @param w       Float wide lane [cycles].
+ * @param sigma_w Its stated sigma [cycles].
+ * @param alpha   The level, in (0, 1): the resolver passes 1 - min_success_rate.
+ * @return true when P_wrong <= @p alpha; false otherwise or for non-finite input.
+ */
+bool wlCodeAdmitsByRounding(double w, double sigma_w, double alpha);
+
+/**
  * @brief The error scale of a receiver from a table keyed by receiver class.
  *
  * The class is the first word of the receiver type of the RINEX header (or the station
