@@ -409,3 +409,69 @@ spread bar here).
 and the upper triangle of the searched covariance, floored and formal; default off, log only) is commit `808eaa5` on
 branch `user/wl-rounding-test-r13-2026-12-05`, for the round-13 engine. It is not compiled on this branch; the
 integration build compiles it and runs its unit file.
+
+## 2026-12-05: the logging arm and the min_arc_info rows (items 4 and 3 of the ruling of 11:30)
+
+**The logging arm.** 83 runs, each a copy of a run of record with only `log_search_candidates` and
+`log_search_spectrum` set, on that run's own engine (`m1205r10` for `agu3_r11b`, `agu3_r11` and `oiR0`; `wlrt1205` for
+`wlr05` and `wlr12`). Identity: every output file equal to the record's, apart from the run folder's name, the
+config path's separator and wall times; the resolver logs equal once the NLCAND and SEARCHSPECTRUM lines are removed.
+Bed 61 of 61, the rest 22 of 22 (`sr_bar/identity_bed.jsonl`, `identity_rest.jsonl`; readers `sr_bar/lg.py`,
+`lgread.py`; outputs `read_lg_bed.txt`, `lg_bed_samples.csv`, `read_lg_rest.txt`, `read_lg_rest_anytime.txt`).
+
+(a) Bed, the search's own candidate at success-rate refusals, reference-free against truth (one sample per receiver
+and set of searched pairs; wrong when any of its epochs' candidates is wrong):
+
+| P_s band | samples (receivers) | epochs | wrong samples | stated failures |
+|---|---|---|---|---|
+| 0.99 to 0.995 | 35 (27) | 136 | 0 | 0.249 |
+| 0.995 to 0.998 | 37 (25) | 200 | 0 | 0.118 |
+| 0.998 to 0.999 | 33 (28) | 164 | 0 | 0.047 |
+| below 0.99 | 172 (60) | 711 | 61 (155 epochs) | 92.5 |
+
+The pre-stated condition for lowering the bar to 0.998 (0 wrong in that band) is met. The band holds 33 samples, so
+0 wrong bounds the true rate only below about 9 % (95 %); the stated failures expected there are 0.05. Below 0.99
+the stated failures (92.5) exceed the wrong count (61): the success rate is pessimistic on the simulator.
+
+(b) The seven Oregon starts (day 316), success-rate refusals at P_s 0.99 or more (56 to 105 a start): one
+decorrelated direction carries the shortfall. Its share of the summed failure 1 - erf(1 / (2 sqrt(2 d))) has a
+median of 0.96, 0.83, 0.98, 1.00, 0.99, 0.98 and 0.97 by start, over 0.8 in 72 to 95 % of the epochs; the searched set
+is four or five pairs. The pair whose marginal variance is nearest that direction's (within 25 % at 0 to 76 % of the
+epochs) is about 70 min old (median 68 to 81 min): the weak direction is a combination, not a young pair.
+
+(c) The five losing starts, at the failing epochs before each row's first fix, the full set's candidate against
+`agu3_r11`'s fixed integers with the same wide lane (here at any time; with a later fix only, the same verdicts and
+more epochs ungraded):
+
+| start | lg05: right (ratio, pair) / wrong | lg12: right (ratio, pair) / wrong | ungraded (lg05, lg12) |
+|---|---|---|---|
+| 143_wtzz | 114, 109 / 0 | 114, 109 / 0 | 115, 115 |
+| 143_utqi | 92, 0 / 0 | 92, 0 / 0 | 242, 242 |
+| 145_scrz | 96, 57 / 0 | 95, 58 / 0 | 162, 162 |
+| 145_utqi | 112, 0 / 23 (reference pairs only, G31-G04) | 0, 0 / 0 | 194, 54 |
+| 147_wtzz | 109, 15 / 19 (9 added only, 10 both) | 126, 75 / 25 (10 added only, 15 both) | 0, 0 |
+
+At four starts the full set's candidate is right in every graded epoch and is refused only by the ratio or the pair
+test; the test's added pairs are not wrong there. At 147_wtzz the wrong candidates are all pairs against G25 (G28,
+G11, G12 against G25), in added and reference pairs alike: a G25 difference, not the added pairs as such.
+
+**min_arc_info: a composition filter, not an honesty bar.** The key holds a pair out of the narrow-lane set while
+either arc carries less than the stated sin^2-weighted information. It chooses which pairs are searched. It does not
+make the float's stated sigma honest. Rows: copies of `wlr12` with only `estimation.ambiguity_resolution.min_arc_info`
+set (engine `wlrt1205`; `sr_bar/mai.py`, `mai_read.py`, `read_mai_five.txt`, `read_mai_all_45.txt`).
+
+- Five losing starts, values 20, 30 and 45: 20 and 30 recover none (145_utqi loses its hold, as in `wlr05`), 45
+  recovers 145_scrz (first hold 70.0 min against 168.0 in `wlr12` and 103.0 in `agu3_r11`) and keeps a hold at
+  145_utqi (100.5 min against 44.0 in `wlr12`) and 147_wtzz (79.0 against 120.5); 143_wtzz and 143_utqi get no hold under any value. The gate acted in 5 of 5 runs at every value; the
+  covariance scan finds no signature.
+- 45 on the 85 starts against `wlr12`: first lasting hold +9.5 min (median of starts; later at 65, earlier at 12),
+  t5 +6.0 min (later at 45, earlier at 10), settled +0.14 cm, pooled held share after minute 60 86.0 % against
+  86.8 % (`agu3_r11` 89.3 %). Two new wrong-looking holds, both at 146_utqi (from minute 101 for 7 min and from
+  minute 113 for 36 min, 24 and 25 cm), where neither control holds. 146_utqi and 146_pohn (also held only under 45,
+  clean) are two of the record's three damaged starts of partial fixing. The gate acted in 85 of 85 runs.
+- Verdict against the pre-stated condition (an earlier first hold without the five lost starts): not met at any value.
+  The filter delays first holds broadly and admits a wrong-looking hold at a damaged start. Nothing goes to the author
+  from these rows; the ledger row stays UNVALIDATED with this measurement.
+
+**The subset rule** (item 7): design text in card [NLS](NLS-USER-NARROW-LANE-SUBSET-DETACHED.md), written after
+reading (a). No code.
