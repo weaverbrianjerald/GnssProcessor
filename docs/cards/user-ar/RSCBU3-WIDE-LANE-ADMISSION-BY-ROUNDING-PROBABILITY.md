@@ -25,11 +25,12 @@
 - **source:** the managing session (`local_e7e6ffa0`), order of 2026-12-05 08:07 and ruling 08:10; the author's
   agreement of 2026-12-05 (this is the first of two float items, one at a time beside the Oregon ionosphere step).
 
-**Outcome.** Bed read 2026-12-05: 0 held epochs wrong reference-free in every row (34,507 in `wlr05b`, 34,854 in
-`wlr12b`, against 34,978 in `agu3_r11b`); S28 clean; cost against `agu3_r11b` +0.0 on every median; the test admits
-everything the fixed rule admits plus 902 (0.05 m) and 1,250 (0.12 m) arcs it refuses, none contradicted, released or
-wrong against truth. The control at 0.12 m without the test stops the code's admissions (pooled held share 20.9 %).
-The three field rows of 85 starts from `agu3_r11` are running. Nothing armed.
+**Outcome.** Bed and field read 2026-12-05. Bed: 0 held epochs wrong reference-free in every row, S28 clean, cost
++0.0. Field (85 E26 starts against `agu3_r11`): no new wrong-looking hold, medians of settled, t10 and t5 unchanged,
+146_wuh2 clean, 1 phase contradiction in about 2,100 arcs per row; the pooled held share after minute 60 falls to
+86.4 % (0.05 m) and 86.8 % (0.12 m) against 89.3 %, past the 2-point bar, lost in five starts where the earlier
+wide lanes make the all-at-once narrow-lane set fail its ratio and pair tests. At 0.12 m the test holds as at
+0.05 m with honest code rows (arc t over 3.29: 2.6 % against 3.9 %). Bar not met; nothing armed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -203,3 +204,87 @@ does not test an over-confident sigma: that is the field rows' question.
 
 The unrestricted `dh_read` count (all epochs, not only held ones) reads 281, 281, 552 and 633 in the four rows; those
 are equal-variance floats outside a hold, not held epochs, and are not the bar's reading.
+
+## 2026-12-05: field results (`wlr05`, `wlr12`, `wlc12` against `agu3_r11`, 85 E26 starts)
+
+255 runs, every exit 0 (three batch tickets at priority 05), engine `gnss_processor_wlrt1205.exe`. Reader
+`wlr_read.py field`, records `read_field.txt`, `adm_field.csv` and, for the managing session's item of 2026-12-05
+(the test at 0.12 m against the test at 0.05 m start by start, the reference row beside them), `side_by_side_field.txt`
+and `.csv`, all in `D:\GnssProcessorSupport\gates\user_float_cal\wl_rounding\`.
+
+| row | first lasting hold | t10 | t5 | settled | held share after 60, pooled (`agu3_r11` 89.3 %) | wrong-looking holds (new) |
+|---|---|---|---|---|---|---|
+| `wlr05` | +0.0 min | +0.0 | +0.0 | +0.00 cm | 86.4 % | 1 (0 new) |
+| `wlr12` | -0.5 min | +0.0 | +0.0 | -0.00 cm | 86.8 % | 1 (0 new) |
+| `wlc12` | +128.0 min | +0.0 | +8.0 | +0.75 cm | 1.9 % | 0 |
+
+Medians of the per-start differences against `agu3_r11`. The medians of the rows themselves (`agu3_r11`, `wlr05`,
+`wlr12`): first lasting hold 49.5, 46.0, 45.0 min; t10 38.0, 38.0, 37.0 min; t5 47.8, 44.5, 46.0 min; settled 2.22,
+2.25, 2.37 cm. Spikes after minute 60: 0 in every row. The one wrong-looking hold of `wlr05` and `wlr12` overlaps the
+reference's own span; `wlc12` loses the reference's span at 144_wuh2 (minute 72, 7 min, 23 cm). 146_wuh2: no
+wrong-looking hold in any row.
+
+The test's run-end line: `wlr05` 184,676 pair-epochs tested, 173,674 admitted (19,964 of them refused by the fixed
+rule); `wlr12` 172,270 admitted (56,204 refused by the fixed rule); neither refuses anything the fixed rule admits.
+Code-bias key: born 2,619 in every row; returns 48 in `agu3_r11` and `wlc12` (all stream discontinuities), 60 in
+`wlr05` and `wlr12` (12 wide-lane contradictions, all at 146_cibg). Arc t of the post-fit SD code rows over 3.29:
+`agu3_r11` 3.6 % (RMS t 1.42), `wlr05` 3.9 % (1.46), `wlr12` 2.6 % (1.26), `wlc12` 2.5 % (1.26).
+
+Arcs of admission by the test: `wlr05` 2,098 arcs, 1,026 with the first line refused by the fixed rule (every start);
+`wlr12` 2,099 arcs, 1,344 refused by the fixed rule. Contradicted by the phase: 1 in each row, the same pair
+(146_cibg G24-G20: the code's -87 at w = -86.79, sigma_w 0.12; the phase holds -86 from tow 193680, a persisted
+contradiction every 120 s, 12 returns of the code-bias states; the start's cost 0.0 min and -0.02 cm). Released: 0.
+Correction to the reader: its first window for a contradiction ended 30 s after the arc, and a contradiction ripens
+120 s after the phase first disagrees; the window now runs to the arc's end + 120 + 60 s, plus a count at any later
+time (both 1, the same pair). The bed was re-read with the corrected window: 0 contradicted in either test row, at any later time too, the rest of its reading unchanged. On the field the admitted
+integers were compared with the integer `agu3_r11` admits for the same pair at any time: at 143_wtzz, 143_utqi,
+145_utqi, 147_wtzz and 143_cibg none differs; at 145_scrz two differ in `wlr05` (G02-G27 -26 against -23, apparently
+another arc; G32-G10 0 against -1 at w = -0.329, sigma_w 0.151, P_wrong 5.3e-4) and one in `wlr12` (G02-G27). Not
+resolved without truth.
+
+### Bar (the managing session's, 08:07)
+
+1. No new wrong-looking hold: met in both test rows.
+2. 0 held epochs wrong on the bed, reference-free: met (section above).
+3. Pooled held share after minute 60 within 2 points of `agu3_r11` (89.3 %): **not met**, `wlr05` 86.4 % (-2.9),
+   `wlr12` 86.8 % (-2.5).
+4. Settled, t10, t5 not worse (median of the per-start differences): met (+0.00 cm, +0.0, +0.0 in both rows).
+5. 146_wuh2 without its wrong first fix: met.
+
+### Where the held share goes
+
+The median start does not move; the pooled loss sits in a few starts that hold far less or never:
+
+| start | `agu3_r11` | `wlr05` | `wlr12` | first lasting hold min (r11 / 05 / 12) |
+|---|---|---|---|---|
+| 143_wtzz | 95.4 % | 0.0 % | 0.0 % | 65.5 / never / never (settled 1.73 / 4.08 / 4.03 cm) |
+| 143_utqi | 60.0 % | 0.0 % | 0.0 % | 108.0 / never / never |
+| 145_scrz | 53.3 % | 10.0 % | 10.0 % | 103.0 / 168.0 / 168.0 |
+| 145_utqi | 28.8 % | 0.0 % | 70.8 % | 110.5 / never / 44.0 |
+| 147_wtzz | 95.8 % | 84.2 % | 49.6 % | 65.0 / 79.0 / 120.5 |
+
+against gains elsewhere (145_badg 81.7 to 100 %, 146_badg 88.8 to 100 %, 147_bake 88.3 to 100 %, first lasting hold
+16 to 32 min earlier). The mechanism, read from the resolver's log of these starts: with the key on, the code admits
+4 to 7 wide lanes at minute 7 (the first epoch after the 10-epoch guard and the 120 s run), where the fixed rule
+admits none before minute 10 to 12 and then one. The narrow-lane search takes every admitted pair at once. At
+143_wtzz the test rows search 5 to 7 narrow lanes from minute 7, fail the ratio 229 times and the pair test about 100
+times (the worst pair's fraction 0.25 to 0.41 cycle) and never fix; the reference searches 1 to 3, fixes 3 pairs at
+04:05 and grows the held set (184 successes). 143_utqi: 4 to 6 against 1, ratio failed 319 to 328 times, no fix
+against one. The admitted wide-lane integers there equal the reference's. The loss is the all-at-once narrow-lane
+set the earlier admissions feed, not a wrong wide lane.
+
+### The test at 0.12 m against the test at 0.05 m
+
+Median of the per-start differences (`wlr12` minus `wlr05`): first lasting hold +0.0 min, t10 +0.0, t5 +0.0, settled
+-0.00 cm, held share after 60 +0.0 points; pooled 86.8 % against 86.4 %. Starts with a difference over 5 minutes:
+first lasting hold later in 2, earlier in 4; t10 later 2, earlier 9; t5 later 4, earlier 2. Settled worse by over
+0.5 cm in 1 start, better in 3; held share after 60 lower by over 5 points in 2 (145_arht 100 to 93.8 %, 147_wtzz
+84.2 to 49.6 %), higher in 2 (145_utqi 0 to 70.8 %, 146_chti 71.2 to 77.5 %). Arc t over 3.29: 2.6 % against 3.9 %
+(the code-bias state at its measured spread; the reference row 3.6 %). The per-start table is
+`side_by_side_field.txt`. On the bed the same pair reads 34,854 against 34,507 held epochs (93.6 % against 92.5 %).
+
+Reading. The test admits only what it should on both beds as far as the bed's truth and the field's phase can tell
+(0 wrong first integers on the bed, 1 contradiction in 2,098 field arcs), and at 0.12 m it holds as at 0.05 m with
+honest code rows. The field bar fails on item 3 through the narrow-lane step: more wide lanes admitted earlier make
+the all-at-once narrow-lane set too large to pass in a few starts. No question goes to the author on this result;
+nothing armed.
