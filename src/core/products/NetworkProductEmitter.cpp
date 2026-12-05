@@ -429,6 +429,10 @@ void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
         if (it != prev_code_satset_.end() && it->second != sats)
             changed_channels.insert(chan);
     }
+    // Under network.code_disc_skip_set_change (time-linked code datum only) the set change is
+    // counted here and left out of the code-counter rule below.
+    if (code_disc_skip_set_change_)
+        code_set_changes_seen_ += static_cast<long long>(changed_channels.size());
 
     // --- Clock set-change pre-pass (sum-to-zero datum signalling) ---------
     // Under Σδtˢ=0 the clock gauge is re-imposed on each epoch's satellite set,
@@ -986,9 +990,16 @@ void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
                 // sum-to-zero channel change, IF-pin band-set change) and the opt-in
                 // value-jump test are suppressed on a stale baseline, as the phase
                 // jump test is, because they compare against stale state.
+                // Under network.code_disc_skip_set_change the channel set change is no trigger
+                // (the time-linked datum moves no target at a rise or set); the emission it alone
+                // would have stepped is counted instead.
+                const bool set_changed = changed_channels.count(chan) != 0;
+                const bool set_trigger = set_changed && !code_disc_skip_set_change_;
+                if (code_disc_skip_set_change_ && have_baseline && fresh && set_changed && !forced
+                    && !sat_band_changed && !value_jump)
+                    ++code_set_steps_not_declared_;
                 if (have_baseline && (forced
-                        || (fresh && (changed_channels.count(chan) || sat_band_changed
-                                      || value_jump)))) {
+                        || (fresh && (set_trigger || sat_band_changed || value_jump)))) {
                     ++ctr;
                 }
                 last_code_bias_[key]        = bias;

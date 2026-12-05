@@ -379,6 +379,8 @@ struct LineAssembler {
                             c.disc_mark_scope_channel = (f[k].substr(10) == "channel");  // disc mark scope
                         } else if (f[k].rfind("dmscope=", 0) == 0) {
                             c.datum_mark_clock_scope = (f[k].substr(8) == "clock");  // datum-change mark scope
+                        } else if (f[k].rfind("cbsetskip=", 0) == 0) {
+                            c.code_disc_skip_set_change = (f[k].substr(10) == "1");  // code set-change term dropped
                         } else if (f[k].rfind("liono=", 0) == 0) {
                             c.link_iono = (f[k].substr(6) == "1");  // the K and L records (card NIW)
                         } else if (f[k].rfind("wumode=", 0) == 0) {
@@ -619,6 +621,11 @@ void NetworkProductWriter::writeSLine_(const SbasisContract& contract) {
     // when armed, so a producer without it writes the S line byte-for-byte.
     if (contract.datum_mark_clock_scope)
         out_ << ",dmscope=clock";
+    // A code channel's satellite set change stepped no code counter
+    // (network.code_disc_skip_set_change, time-linked code datum): a replay-emitter rule,
+    // written only when armed, so a producer without it writes the S line byte-for-byte.
+    if (contract.code_disc_skip_set_change)
+        out_ << ",cbsetskip=1";
     // The emitted phase bias is held at the first value of its generation
     // (network.emit_pb_hold), so a P record's bias_m is constant over a
     // generation, not a per-epoch estimate.  This governs how the whole phase-bias
@@ -725,6 +732,8 @@ void NetworkProductWriter::writeHeader_(const SbasisContract* contract) {
          // to the build before the token; the declaration still names every token the
          // stream can carry.
          << ((contract && contract->datum_mark_clock_scope) ? "[,dmscope=clock]" : "")
+         // The code set-change skip, declared only on a stream whose contract arms it (as dmscope=).
+         << ((contract && contract->code_disc_skip_set_change) ? "[,cbsetskip=1]" : "")
          << "[,pbhold=<1|2|3>][,wumode=<off|fractional|accumulated>]"
          << ((contract && contract->link_iono) ? "[,liono=1]" : "")
          << "   (B6 S-basis contract)\n"
@@ -1121,6 +1130,11 @@ bool NetworkProductReader::checkContract(const SbasisContract& file,
     if (file.datum_mark_clock_scope != expected.datum_mark_clock_scope)
         note(fmt::format("datum_mark_clock_scope: file {} vs expected {}",
                          file.datum_mark_clock_scope, expected.datum_mark_clock_scope));
+    // The code set-change skip: a mismatch means the producer stepped the code counters at a
+    // different set of channel changes than the replay reconstructs.
+    if (file.code_disc_skip_set_change != expected.code_disc_skip_set_change)
+        note(fmt::format("code_disc_skip_set_change: file {} vs expected {}",
+                         file.code_disc_skip_set_change, expected.code_disc_skip_set_change));
     // The emit-side phase-bias hold.  This is not a replay-emitter
     // parameter but a statement about how the P records are read: when held, a
     // bias_m is constant over a generation and a phase_disc bump carries no value
@@ -1189,6 +1203,7 @@ NetworkProductEmitter NetworkProductReader::makeReplayEmitter(const SbasisContra
                             contract.disc_mark_scope_channel,    // disc mark scope
                             contract.disc_phase_visible_min_sats);   // phase-visible step test
     e.setDatumMarkClockScope(contract.datum_mark_clock_scope);       // datum-change mark scope, dmscope=
+    e.setCodeDiscSkipSetChange(contract.code_disc_skip_set_change);  // code set-change term dropped, cbsetskip=
     return e;
 }
 

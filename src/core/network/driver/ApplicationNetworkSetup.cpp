@@ -1580,6 +1580,7 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                           config_.networkDiscPhaseVisible() ? kPhaseVisibleMinSats : 0);  // discpv=
     NetworkProductEmitter& emitter = *setup.emitter;
     emitter.setDatumMarkClockScope(nc.datum_change_mark_scope == "clock");   // card DHH, dmscope=
+    emitter.setCodeDiscSkipSetChange(config_.networkCodeDiscSkipSetChange());  // cbsetskip=
     if (!nc.disc_step_class_pairs.empty()) {
         emitter.setStepClassTest(nc.disc_step_class_pairs, nc.disc_step_class_tol_cyc);
         std::string fams;
@@ -1778,6 +1779,7 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
             pending_contract.disc_threshold_frac_cycles = config_.networkDiscThresholdFracCycles();  // per-λ jump gate, discfrac= (H3)
             pending_contract.disc_mark_scope_channel = (nc.disc_mark_scope == "channel");  // per-channel mark scope, discscope=
             pending_contract.datum_mark_clock_scope = (nc.datum_change_mark_scope == "clock");  // datum-change mark scope, dmscope=
+            pending_contract.code_disc_skip_set_change = config_.networkCodeDiscSkipSetChange();  // code set-change term dropped, cbsetskip=
             pending_contract.disc_phase_visible_min_sats =          // phase-visible step test, discpv=
                 config_.networkDiscPhaseVisible() ? kPhaseVisibleMinSats : 0;
             pending_contract.emit_pb_hold = nc.emit_pb_hold;  // the phase-bias hold reading rule, pbhold=

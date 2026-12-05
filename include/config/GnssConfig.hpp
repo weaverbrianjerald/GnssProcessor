@@ -5556,6 +5556,30 @@ namespace GnssProcessor {
         bool networkCodeDatumTimeLinked() const { return network_code_datum_time_linked_; }
 
         /**
+         * @brief Leave a code-bias satellite set change out of the code discontinuity counters under the
+         *        time-linked code datum (@c network.code_disc_skip_set_change).
+         *
+         * The emitter steps the code counters of every satellite of a (constellation, signal) channel whose
+         * satellite set changed since the previous emission (a rise or a set), because under the legacy
+         * zero-target datum the channel's sum-to-zero target moves by the departed or arrived bias over the
+         * set size.  Under @ref networkCodeDatumTimeLinked the sum-to-zero row spans the veterans with the
+         * previous epoch's sum as its target, so a membership change does not move the target, and the step
+         * declares a re-reference that did not happen (Oregon bed, days 316 and 318: every rise or set, about
+         * 92 epochs a day, value change p99 0.4 mm).  A user answering each step returns its receiver-satellite
+         * code-bias states to their prior.  Armed, that set-change term is dropped from the code-counter rule
+         * (NetworkProductEmitter::setCodeDiscSkipSetChange); the band-set trigger, the forced marks, the
+         * re-seed marks of the time-linked datum (a channel with no veteran, an ionosphere-free pin split
+         * forced to the 0 seed) and the value-jump test still step the counter.
+         *
+         * Refused at load (fatal) without @ref networkCodeDatumTimeLinked.  It changes the counters on the
+         * wire, so it travels in the S contract (@c cbsetskip=1) and is in the snapshot fingerprint.  Default
+         * false = the set-change term stays (byte-identical).
+         *
+         * @return True when a code channel's set change no longer steps its code counters.
+         */
+        bool networkCodeDiscSkipSetChange() const { return network_code_disc_skip_set_change_; }
+
+        /**
          * @brief Hold the surviving column when a satellite's IF pin pair loses one leg
          *        (@c network.code_pin_single_leg_hold).
          *
@@ -11333,6 +11357,7 @@ namespace GnssProcessor {
         bool   network_sticky_pivot_{false};               ///< Keep the incumbent clock-pivot satellite per constellation while it remains registered (RTA-1; re-select only when it sets; a config-pinned satellite still wins); off = lexical first-registered auto-pick every epoch (byte-identical).
         bool   network_clock_datum_sum_to_zero_{false};    ///< Realize the per-constellation clock gauge by a sum-to-zero over that constellation's satellite clocks (folded like the code-bias gauge) instead of a hard pivot pin: anchor-free, no handover seam, no pivot-absent SPOF; ignores clock_datum_satellite. Off = legacy per-constellation pivot pin (byte-identical).
         bool   network_clock_datum_broadcast_anchored_{false}; ///< brdc_rts only: realize the clock gauge by per-satellite soft anchors to each satellite's own broadcast clock (the a-priori; σ = resolveNetworkAprioriClockAnchorSigmaM(), folded before the gate as the datum): no pivot, no handover seam, and unlike sum-to-zero no common-mode redistribution wander on rise/set, so the absolute clock-product frame holds still against the broadcast reference. Mutually exclusive with clock_datum_sum_to_zero; requires apriori_source=brdc_rts (fail-loud). Off = unchanged (byte-identical).
+        bool   network_code_disc_skip_set_change_{false};  ///< Under code_datum_time_linked, a code channel's satellite set change no longer steps its code discontinuity counters (the band-set trigger, forced and re-seed marks and the jump test stay); refused without the time link; S contract cbsetskip=1. Off = the set-change term stays (byte-identical).
         bool   network_code_pin_single_leg_hold_{false};   ///< Single-leg hold of the time-linked IF pin: a pin pair that loses one leg holds the surviving column at its pre-edge value (not the all-ones row at 0) and re-couples the returning leg against its parked value; CB_PIN events at both edges. Read only under code_datum_time_linked. Off = the all-ones row (byte-identical).
         bool   network_code_datum_time_linked_{false};     ///< Impose the code-bias datum (per-sat IF pin + per-(const,signal) sum-to-zero) as a time datum (W6 only): pin the change from the previous epoch's solved values (veteran-referenced sum-to-zero RHS Σ b̂_prev, IF-pin RHS a1·b̂_prev(σ1)+a2·b̂_prev(σ2)) instead of the level to zero. Same row count (rank unchanged), so no set-mean wander/relaxation and no conflict between gauge and carry weights; a no-veteran channel or first split re-seeds at 0 with a per-sat disc bump (value step ↔ signalled discontinuity). The prev-value map crosses a warm resume only with state_snapshot_datum_capture + resume_datum_restore; otherwise a warm resume re-seeds, signalled. Requires estimate_sat_code_bias (inert and warned otherwise). Off = legacy zero-target datum (byte-identical).
         bool   network_code_datum_pair_continuity_{false};  ///< Hold then continue: at an IF-pin pair change with previous solved values on both new signals, target the new pair's previous IF combination (the clock continues) instead of re-seeding at 0, with no re-seed mark and the re-selection discontinuity left undeclared when the last emitted pair is the pair continued from; where an entering signal has no previous value yet, keep the last kept pair (its own previous combination carries) for the one kept epoch until it has, unless the held pair has no previous values or, under broadcast_tgd, the group delay describes the selected pair and not the held one. Read only under code_datum_time_linked and where no row re-asserts an absolute target at a pair change (NetworkSbasis::pinPairContinuityBlocker); inert and warned otherwise. Fingerprinted when armed. Off = re-seed at every pair change (byte-identical).

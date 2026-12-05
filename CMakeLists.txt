@@ -1163,6 +1163,7 @@ add_executable(gnss_tests
     tests/network/test_galileo_network.cpp
     tests/test_code_datum_family.cpp
     tests/network/test_network_code_pin_single_leg.cpp
+    tests/network/test_code_disc_skip_set_change.cpp
     tests/test_clock_level_carry.cpp
     tests/network/test_coupling_exact_update.cpp
     tests/network/test_coupling_long_horizon.cpp

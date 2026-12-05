@@ -1259,6 +1259,26 @@ static int networkStepClassRunEnd(const NetworkRunEndView& v) {
 }
 
 /**
+ * @brief Run-end report of the code set-change skip (network.code_disc_skip_set_change): the code channels whose
+ *        satellite set changed and the (satellite, code signal) emissions whose counter that change alone would
+ *        have stepped, which the time-linked datum's emitter no longer declares.
+ *
+ * Gate: the emitter armed with the skip.
+ *
+ * @param v The run at its end (network/runend/RunEnd.hpp).
+ * @return 0 (this report does not set the exit code).
+ */
+static int networkCodeSetChangeSkipRunEnd(const NetworkRunEndView& v) {
+    if (!v.setup.emitter || !v.setup.emitter->codeDiscSkipSetChange()) return 0;
+    const NetworkProductEmitter& em = *v.setup.emitter;
+    v.log->info("Network (code counters, set changes): code channel set changes seen {}; (satellite, code "
+                "signal) counter steps not declared {} (the set change alone would have stepped them; the "
+                "band-set trigger, forced and re-seed marks and the value-jump test still step).",
+                em.codeSetChangesSeen(), em.codeSetStepsNotDeclared());
+    return 0;
+}
+
+/**
  * @brief Run-end report of the unsettled steps (network.ring_fix.unsettled_steps): the phase-key steps raised per
  *        held family, while unsettled and at the settling.
  *
@@ -1307,6 +1327,7 @@ int networkEmitStoreRunEnd(const NetworkRunEndView& v) {
         networkProductContractRunEnd,
         networkPhaseVisibleStepRunEnd,
         networkStepClassRunEnd,
+        networkCodeSetChangeSkipRunEnd,
         networkUnsettledStepsRunEnd,
         networkContinuityGuardRunEnd
     });
