@@ -25,9 +25,11 @@
 - **source:** the managing session (`local_e7e6ffa0`), order of 2026-12-05 08:07 and ruling 08:10; the author's
   agreement of 2026-12-05 (this is the first of two float items, one at a time beside the Oregon ionosphere step).
 
-**Outcome.** Pre-registered. The test, its level and its persistence are fixed before any run; the boundary table is
-computed; the bed rows run on the armed bed posture, and the three field rows wait until `agu3_r11` is named the
-reference row. Nothing armed.
+**Outcome.** Bed read 2026-12-05: 0 held epochs wrong reference-free in every row (34,507 in `wlr05b`, 34,854 in
+`wlr12b`, against 34,978 in `agu3_r11b`); S28 clean; cost against `agu3_r11b` +0.0 on every median; the test admits
+everything the fixed rule admits plus 902 (0.05 m) and 1,250 (0.12 m) arcs it refuses, none contradicted, released or
+wrong against truth. The control at 0.12 m without the test stops the code's admissions (pooled held share 20.9 %).
+The three field rows of 85 starts from `agu3_r11` are running. Nothing armed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -135,3 +137,69 @@ against truth.
   `agu3_r11`'s (the state at its measured spread).
 - Bed: 0 held epochs wrong in every row (the bed's sigma is calibrated, card RSCBU).
 These are expectations, not predictions from a measured row on this posture.
+
+## 2026-12-05: amendment of the bed reading (the managing session, 08:53, before the bed was read)
+
+Bar item 2 ("0 held epochs wrong on the bed") is read reference-free: the managing session's
+`manager_tools/bed_pairs_truth.py <prefix> all`, which differences the held group's residuals against truth with its
+own first member, so a floating pivot's error cancels. The pivot-relative count (`dh_read.bed_right_epochs` on epochs
+with n_held > 0) is reported beside it and named as such: after a jump-test reset it reads the floating pivot's error
+on every held satellite. The bed rows are compared with `agu3_r11b` only. Round 11 closed at `ecdcaa3` (engine of
+record m1205r10, b825ff6b) with `agu3_r11` the user reference row and `agu3_r11b` the bed reference row; the field
+rows were released on a clean bed reading.
+
+## 2026-12-05: bed results (`wlr05b`, `wlr12b`, `wlc12b` against `agu3_r11b`)
+
+183 runs, every exit 0, engine `gnss_processor_wlrt1205.exe` (sha256[:16] a100119bd8d95080). Each arm is
+`rapid_arm.py make --base` of the `agu3_r11b` arm of the same receiver, checked to differ only in the named keys and
+the output path. Identity with the key off: 6 of 6 starts (five `agu3_r11` starts, bed s05) identical as text to
+`agu3_r11` / `agu3_r11b` except wall-clock lines. Reader `wlr_read.py bed`, record `read_bed.txt` (folder
+`D:\GnssProcessorSupport\gates\user_float_cal\wl_rounding\`).
+
+Held epochs wrong against truth (61 receivers):
+
+| row | held epochs | wrong, reference-free (the bar) | wrong, pivot-relative | S28 held / wrong reference-free |
+|---|---|---|---|---|
+| `agu3_r11b` | 34,978 | 0 (largest residual 0.001 cycle) | 19 (all s35) | 559 / 0 |
+| `wlr05b` | 34,507 | 0 (0.001) | 19 (all s35) | 559 / 0 |
+| `wlr12b` | 34,854 | 0 (0.001) | 19 (all s35) | 559 / 0 |
+| `wlc12b` | 7,648 | 0 (0.001) | 0 | 0 / 0 |
+
+For S28: `agu3_r9b` holds G03 one cycle low there, 251 of 467 held epochs wrong reference-free; every row of this card
+holds S28 clean or not at all.
+
+Cost, median of the per-start differences against `agu3_r11b` (control medians: first lasting hold 65.0 min, t10
+50.5 min, t5 73.5 min, settled 2.52 cm, held share after minute 60 98.3 %):
+
+| row | first lasting hold | t10 | t5 | settled | held share after 60, pooled (control 93.8 %) |
+|---|---|---|---|---|---|
+| `wlr05b` | +0.0 min | +0.0 | +0.0 | -0.00 cm | 92.5 % |
+| `wlr12b` | +0.0 min | +0.0 | +0.0 | +0.00 cm | 93.6 % |
+| `wlc12b` | +237.0 min | +0.5 | +24.0 | +0.77 cm | 20.9 % |
+
+Wrong-looking holds (over 20 cm for more than 5 minutes while held) 0 in every row, new spans 0, spikes after minute
+60 0. Arc t of the post-fit SD code rows over 3.29: 0.0 % (`agu3_r11b`, `wlr05b`, `wlc12b`), 0.1 % (`wlr12b`), RMS t
+0.99 in every row. Code-bias key: born 2,426, returns 0 in every row.
+
+The test's run-end line:
+
+| row | tested | passed | waiting | admitted | of them refused by the fixed rule | refused that the fixed rule admits |
+|---|---|---|---|---|---|---|
+| `wlr05b` | 262,737 | 261,698 | 9,934 | 251,764 | 8,947 | 0 |
+| `wlr12b` | 262,737 | 261,174 | 9,969 | 251,205 | 49,378 | 0 |
+
+Arcs of admission (WLROUND lines with `ripe=1`, `decision=w0`, one per arc):
+
+- `wlr05b`: 2,433 arcs in 61 starts; the first admitted line is refused by the fixed rule in 902 (every start, 7 to
+  23 per start); later contradicted 0, released 0; first integer wrong against truth 0 of 2,433.
+- `wlr12b`: 2,429 arcs; refused by the fixed rule 1,250 (15 to 41 per start); contradicted 0, released 0; first
+  integer wrong against truth 0 of 2,429.
+
+Reading. On the bed the test admits what the fixed rule admits and more, never less, and every first integer it
+admits is right; at the 0.12 m prior the user holds as at 0.05 m (pooled held share 93.6 % against 93.8 %). The
+control `wlc12b` stops the code's admissions as expected (held share 20.9 %). The pivot-relative 19 at s35 are the
+reference row's own and the same in the key-on rows. The bed's stated sigma is calibrated (card RSCBU), so the bed
+does not test an over-confident sigma: that is the field rows' question.
+
+The unrestricted `dh_read` count (all epochs, not only held ones) reads 281, 281, 552 and 633 in the four rows; those
+are equal-variance floats outside a hold, not held epochs, and are not the bar's reading.
