@@ -9537,6 +9537,17 @@ namespace GnssProcessor {
         bool userPhaseColourState() const { return user_phase_colour_armed_; }
 
         /**
+         * @brief True when this configuration is the closed-loop consumer derived with
+         *        @c network.closed_loop.rx_sat_code_bias (@ref deriveClosedLoopConsumerConfig): the
+         *        receiver-satellite code-bias family is armed on the built-in user although the
+         *        configuration is in network mode.  Never true for the network producer or for a
+         *        single-receiver run (which arms the family through
+         *        @c estimation.estimate_rx_sat_code_bias alone).
+         * @return true when the family is armed on the derived consumer.
+         */
+        bool userRxSatCodeBiasArmed() const { return user_rx_sat_code_bias_armed_; }
+
+        /**
          * @brief Std (m) the receiver code-bias state is re-inflated to on a
          *        consumed satellite code-bias datum discontinuity.
          *
@@ -11496,6 +11507,7 @@ namespace GnssProcessor {
         bool enable_subcycle_slip_suppression_;       ///< Master on/off for the per-row λ-fraction floor that suppresses ambiguity resets on sub-cycle phase outliers.
         bool estimate_ifb_;                                    ///< Estimate receiver inter-frequency bias (IFB) for non-reference code bands.
         bool estimation_phase_colour_state_{ false };          ///< estimation.phase_colour_state as read (the user's Gauss-Markov phase term).
+        bool user_rx_sat_code_bias_armed_{ false };            ///< The receiver-satellite code-bias family armed on the derived closed-loop consumer (network.closed_loop.rx_sat_code_bias).
         bool user_phase_colour_armed_{ false };                ///< The user's phase-colour state armed in this filter (single receiver or derived consumer).
         bool lock_signals_to_clock_ref_;                        ///< Restrict uncombined PPP-RTK to clock-reference frequency bands only.
         bool require_bia_for_signals_;                           ///< Only use signals with BIA product coverage.

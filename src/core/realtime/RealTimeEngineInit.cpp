@@ -164,6 +164,17 @@ void RealTimeEngine::initStateManagerAndApriori() {
     // The innovation screen's exclusion episodes name keys of the previous manager.
     innovation_screen_ = InnovationScreen{};
     innovation_screen_configured_ = false;
+    // The receiver-satellite code-bias returns count states of this manager.
+    rx_sat_cb_resets_ = RxSatCodeBiasResets{};
+    if (config_.userRxSatCodeBiasArmed()) {
+        std::string systems;
+        for (const auto& s : config_.getRxSatCodeBiasSystems()) systems += (systems.empty() ? "" : ", ") + s;
+        log->info("[RT] Receiver-satellite code bias ARMED on the built-in user "
+                  "(network.closed_loop.rx_sat_code_bias): one state per (satellite, raw code signal) of {} "
+                  "whose stream code bias is applied, prior {:.3f} m, random walk {:.1e} m2/s; returned to the "
+                  "prior at a stream code-bias discontinuity or freshness flip of its pair",
+                  systems, config_.getInitialStd().rx_sat_code_bias, config_.getProcessNoise().rx_sat_code_bias);
+    }
 
     // Seed initial position.
     initial_position_ = Eigen::Vector3d(0.0, 0.0, Constants::EARTH_RADIUS);

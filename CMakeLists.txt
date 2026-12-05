@@ -1050,6 +1050,7 @@ add_executable(gnss_tests
     tests/test_rx_sat_code_bias_store.cpp
     tests/test_rx_sat_code_bias_learning.cpp
     tests/test_rx_sat_code_bias_config.cpp
+    tests/test_rx_sat_code_bias_builtin_user.cpp
     tests/test_slant_ionosphere_presence.cpp
     tests/test_kalman_complete_reset.cpp
     tests/test_kalman_pivot_detectors.cpp

@@ -1475,6 +1475,20 @@ namespace GnssProcessor {
         std::size_t resetRxSatCodeBiasStatesToPrior(const std::string& satellite);
 
         /**
+         * @brief Return one receiver-satellite code-bias state to the prior.
+         *
+         * As @ref resetRxSatCodeBiasStatesToPrior for the one state @p key ("<satellite>|<code signal>"):
+         * value 0, variance @c initial_std.rx_sat_code_bias², every cross-covariance 0, the learned
+         * mark cleared, one reset and one reset satellite counted, the state logged.  The satellite's
+         * other signals are left alone.  The built-in user calls this when the stream's code bias of
+         * that satellite and signal steps (a discontinuity or a freshness flip).
+         *
+         * @param key Key "<satellite>|<code signal>".  No-op when the state does not exist.
+         * @return True when a state was reset.
+         */
+        bool resetRxSatCodeBiasStateToPrior(const std::string& key);
+
+        /**
          * @brief Mark a receiver-satellite code-bias state as learned.
          *
          * Counts and logs the event only the first time (until a reset clears the mark).
@@ -1839,6 +1853,14 @@ namespace GnssProcessor {
          * @param from_store       True when the value and variance come from the store.
          * @return The state index.
          */
+        /**
+         * @brief The body of both resets: one state of the family to the prior, logged.
+         * @param key     Key "<satellite>|<code signal>".
+         * @param raw_idx Its state index.
+         * @return True when the state was reset (false on an index out of bounds).
+         */
+        bool resetOneRxSatCodeBias_(const std::string& key, size_t raw_idx);
+
         size_t addRxSatCodeBiasStateWithVariance_(const std::string& key, double initial_value,
                                                   double initial_variance, bool from_store);
 

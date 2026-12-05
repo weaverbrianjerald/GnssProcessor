@@ -377,6 +377,7 @@ void RealTimeEngine::flush() {
     logInnovationScreenSummary("end of run");
     logGrossRowTestSummary("end of run");
     logCodeBiasGapSummary("end of run");
+    logRxSatCodeBiasSummary("end of run");
     logThreeCarrierSummary("end of run");
     logGfJumpSummary("end of run");
     // The resolver's endings and held integers, silent without a resolver.

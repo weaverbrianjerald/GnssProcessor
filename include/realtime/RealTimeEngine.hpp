@@ -899,6 +899,27 @@ public:
     void logCodeBiasGapSummary(const char* tag) const;
 
     /**
+     * @brief The receiver-satellite code-bias family on the built-in user
+     *        (network.closed_loop.rx_sat_code_bias; card RSCBU): one INFO line with the family's counters
+     *        and its returns to the prior by kind, then one line per state with its final value and sd
+     *        ("RSCB final <sat> <signal>: value <m>, sd <m>").  Silent unless armed on the derived consumer.
+     *        Called at the same tails as @c logCodeBiasGapSummary.
+     *
+     * @param tag Where the lines come from (for example "closed loop", "end of replay").
+     */
+    void logRxSatCodeBiasSummary(const char* tag) const;
+
+    /// @brief The built-in user's returns of receiver-satellite code-bias states to the prior, by kind.
+    struct RxSatCodeBiasResets {
+        long long wide_lane = 0;   ///< States returned by the wide-lane contradiction (ar_result.bias_reset_satellites).
+        long long disc      = 0;   ///< States returned at a stream code-bias discontinuity of their (satellite, signal).
+        long long flip      = 0;   ///< States returned at a stream code-bias freshness flip treated as a re-reference.
+    };
+
+    /// @brief The returns by kind of this run (tests, reports).
+    const RxSatCodeBiasResets& rxSatCodeBiasResets() const { return rx_sat_cb_resets_; }
+
+    /**
      * @brief One INFO line with the counters of the user's three-carrier slip test
      *        (estimation.cycle_slip.three_carrier_m; card L5T2). Silent unless armed. Called at the same tails as
      *        @c logCodeBiasGapSummary.
@@ -1018,6 +1039,7 @@ private:
     friend struct ArObserveTestAccess;  ///< Drives the observe-mode integer search over a hand-built StateManager and store.
     friend struct AmbiguityResolverSetupTestAccess;  ///< Reads the resolver configuration that initAmbiguityResolver built.
     friend struct ClockDiscReactionTestAccess;  ///< Drives the clock-discontinuity reaction and reads its trace events.
+    friend struct RxSatCodeBiasUserTestAccess;  ///< Drives the code-bias discontinuity reaction over the built-in user's receiver-satellite code-bias states.
     friend struct ThreeCarrierUserTestAccess;  ///< Drives the user's three-carrier test and response on hand-built observations.
     friend struct GfJumpUserTestAccess;  ///< Drives the user's geometry-free jump test and response on hand-built observations.
     /// Convert GPS-scale time to UTC-scale time.
@@ -1447,6 +1469,20 @@ private:
      */
     void countPbHoldPresenceEdge_(const std::string& key, bool applied_now, bool suppressed);
     void reinflateOnCodeBiasDisc(RtEpochContext& ctx);  ///< Code-bias datum re-reference → rx code-bias re-inflation.
+    /**
+     * @brief The built-in user's receiver-satellite code-bias state of (@p satellite, @p code) back to the prior
+     *        when the stream's code bias of that pair steps (network.closed_loop.rx_sat_code_bias; card RSCBU).
+     *
+     * A reset, not a repair: the published bias the state was the deviation from has changed.  Counted by kind
+     * and logged.  No-op unless armed on the derived consumer or when the pair has no state.
+     *
+     * @param satellite    Satellite ("G05").
+     * @param code         Raw code signal of the stream record ("C1C").
+     * @param flip         True for a freshness flip, false for a discontinuity counter.
+     * @param epoch_prefix The epoch's log prefix.
+     */
+    void resetRxSatCodeBiasOnStep_(const std::string& satellite, const std::string& code, bool flip,
+                                   const std::string& epoch_prefix);
     void reinflateOnClockDisc(RtEpochContext& ctx);     ///< Clock datum re-reference → scoped ISB re-inflation (A2).
     /**
      * @brief Answer a declared code-level step (processing.ssr_level_step_inflate).
@@ -1992,6 +2028,9 @@ private:
     /// purpose; not part of the RT snapshot (a restored consumer starts with none open).
     /// Untouched with processing.ssr_code_bias_gap_response off.
     CodeBiasGap code_bias_gap_;
+    /// The built-in user's receiver-satellite code-bias returns to the prior, by kind (run state; reset with the
+    /// state manager).  Untouched unless network.closed_loop.rx_sat_code_bias is armed on the derived consumer.
+    RxSatCodeBiasResets rx_sat_cb_resets_{};
     /// The pre-update gross-error test: the exclusion episodes (run state, so the edges and the
     /// closure are per run; not part of the RT snapshot), the run counters and the lazily opened
     /// trace.  Untouched with processing.gross_row_test off.

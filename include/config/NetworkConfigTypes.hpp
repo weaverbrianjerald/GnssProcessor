@@ -304,6 +304,16 @@ namespace GnssProcessor {
         /// (@c code_bias_gap_window_ep, default 120).
         int           code_bias_gap_window_ep{ 120 };
         /**
+         * @brief The receiver-satellite code-bias family (card RSCB) in the built-in user (key
+         *        @c network.closed_loop.rx_sat_code_bias, default false and byte-identical).
+         *
+         * @c deriveClosedLoopConsumerConfig arms the family's existing flag and the consumer-only
+         * mark @c GnssConfig::userRxSatCodeBiasArmed on the derived consumer config; the producer's
+         * configuration never carries either, so its solve, wire and resume fingerprint are
+         * untouched.  The family's own keys (systems, prior, random walk) are read as configured.
+         */
+        bool          rx_sat_code_bias{ false };
+        /**
          * @brief Warm start of the closed-loop consumer in the event harness
          *        (@c network.closed_loop.state_snapshot, default false; false is
          *        byte-identical and writes no file) (part B).

@@ -1051,6 +1051,37 @@ void RealTimeEngine::logPbDiscCarrySummary_(const char* tag) {
         c.closureHolds() ? "HOLDS" : "BROKEN", pb_disc_carry_.size());
 }
 
+void RealTimeEngine::resetRxSatCodeBiasOnStep_(const std::string& satellite, const std::string& code,
+                                               bool flip, const std::string& epoch_prefix) {
+    if (!config_.userRxSatCodeBiasArmed()) return;   // the built-in user's key off: untouched
+    if (!state_manager_->resetRxSatCodeBiasStateToPrior(StateKeys::makeRxSatCodeBiasKey(satellite, code)))
+        return;
+    ++(flip ? rx_sat_cb_resets_.flip : rx_sat_cb_resets_.disc);
+    log_manager_.getLogger("rt_engine")->info(
+        "{}RSCB return to the prior: {} {} (stream code-bias {})", epoch_prefix, satellite, code,
+        flip ? "freshness flip" : "discontinuity");
+}
+
+void RealTimeEngine::logRxSatCodeBiasSummary(const char* tag) const {
+    if (!config_.userRxSatCodeBiasArmed() || !state_manager_) return;   // silent unless armed (byte-identical)
+    auto log = log_manager_.getLogger("rt_engine");
+    const auto& family = state_manager_->getRxSatCodeBiasStates();
+    const Eigen::VectorXd& x = state_manager_->getStateVector();
+    const Eigen::MatrixXd& P = state_manager_->getCovariance();
+    const auto& c = state_manager_->rxSatCodeBiasCounters();
+    log->info("[RT] Receiver-satellite code bias on the built-in user ({}): states {}, born {}, returns to the "
+              "prior {} (wide-lane contradiction {}, stream discontinuity {}, freshness flip {}; satellites {})",
+              tag, family.size(), c.born, c.reset, rx_sat_cb_resets_.wide_lane, rx_sat_cb_resets_.disc,
+              rx_sat_cb_resets_.flip, c.reset_satellites);
+    for (const auto& [key, raw_idx] : family) {
+        const auto idx = static_cast<Eigen::Index>(raw_idx);
+        if (idx >= x.size() || idx >= P.rows()) continue;
+        const auto parts = StateKeys::parseRxSatCodeBiasKey(key);
+        log->info("RSCB final {} {}: value {:+.4f} m, sd {:.4f} m", parts ? parts->satellite : key,
+                  parts ? parts->signal : std::string(), x(idx), std::sqrt(std::max(P(idx, idx), 0.0)));
+    }
+}
+
 /**
  * @brief SSR code-bias datum re-reference -> receiver code-bias reinflation.
  *
@@ -1086,6 +1117,7 @@ void RealTimeEngine::reinflateOnCodeBiasDisc(RtEpochContext& ctx) {
                         noteConsumerSatEvent_(obs.satellite + "|" + code, "reinflate_disc");
                         log->info("{}SSR code-bias discontinuity: {} {} (datum re-reference)",
                                   epoch_prefix, obs.satellite, code);
+                        resetRxSatCodeBiasOnStep_(obs.satellite, code, false, epoch_prefix);
                     }
                 }
                 // Code analogue of the phase flip (A5, P1-4): with the bias
@@ -1129,6 +1161,7 @@ void RealTimeEngine::reinflateOnCodeBiasDisc(RtEpochContext& ctx) {
                                       epoch_prefix, it->second ? "applied" : "absent",
                                       applied_now ? "applied" : "absent",
                                       obs.satellite, code);
+                            resetRxSatCodeBiasOnStep_(obs.satellite, code, true, epoch_prefix);
                         }
                     }
                     ssr_code_bias_applied_[fkey] = applied_now;

@@ -13994,6 +13994,10 @@ namespace GnssProcessor {
             clc.code_bias_gap_response      = cl.value("code_bias_gap_response", std::string("off"));
             clc.code_bias_gap_revalidate_ep = cl.value("code_bias_gap_revalidate_ep", 20);
             clc.code_bias_gap_window_ep     = cl.value("code_bias_gap_window_ep", 120);
+            // The receiver-satellite code-bias family in the built-in user (derived into the
+            // consumer engine's config only).  Same contract: default false, byte-identical,
+            // never in the producer's solve or its resume fingerprint.
+            clc.rx_sat_code_bias            = cl.value("rx_sat_code_bias", false);
             clc.state_snapshot           = cl.value("state_snapshot", false);
             // Replay (Q5): consumes an already-written product file instead of the
             // live producer.  Presence alone arms the replay driver (the enable flag
@@ -14340,6 +14344,13 @@ namespace GnssProcessor {
             c.ssr_drop_unrecorded_ = true;
         // The user's phase-colour state (estimation.phase_colour_state) lives on the consumer only.
         c.user_phase_colour_armed_ = estimation_phase_colour_state_;
+        // The receiver-satellite code-bias family (card RSCB) lives on the consumer only: the
+        // family's flag and the consumer-only mark that opens its network-mode gates.  Never set
+        // on the producer's configuration.
+        if (cl.rx_sat_code_bias && c.uncombined_enabled_) {
+            c.estimate_rx_sat_code_bias_   = true;
+            c.user_rx_sat_code_bias_armed_ = true;
+        }
         if (cl.drop_unrecorded_phase_bias)
             c.ssr_drop_unrecorded_phase_bias_ = true;
         // The same derivation for the presence edges of a held phase bias.

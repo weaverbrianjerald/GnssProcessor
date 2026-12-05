@@ -1751,36 +1751,49 @@ namespace GnssProcessor {
         return index;
     }
 
-    std::size_t StateManager::resetRxSatCodeBiasStatesToPrior(const std::string& satellite) {
+    bool StateManager::resetOneRxSatCodeBias_(const std::string& key, size_t raw_idx) {
         auto logger = log_manager_.getLogger("state_manager");
         const double sd = config_.getInitialStd().rx_sat_code_bias;
-        const double prior_variance = sd * sd;
+        const auto parts = StateKeys::parseRxSatCodeBiasKey(key);
+        const auto idx = static_cast<Eigen::Index>(raw_idx);
+        if (idx >= state_vector_.size() || idx >= covariance_.rows()) {
+            logger->error("resetRxSatCodeBiasStatesToPrior: idx {} out of bounds for {}", idx, key);
+            return false;
+        }
+        const double prev_value = state_vector_(idx);
+        const double prev_std = std::sqrt(std::max(covariance_(idx, idx), 0.0));
+        covariance_.row(idx).setZero();
+        covariance_.col(idx).setZero();
+        covariance_(idx, idx) = sd * sd;
+        state_vector_(idx)    = 0.0;
+        rx_sat_cb_learned_.erase(key);
+        logger->info("RSCB reset {} {}: value {:+.4f} -> 0 m, std {:.4f} -> {:.4f} m",
+                     parts ? parts->satellite : key, parts ? parts->signal : std::string(),
+                     prev_value, prev_std, sd);
+        return true;
+    }
 
+    std::size_t StateManager::resetRxSatCodeBiasStatesToPrior(const std::string& satellite) {
         std::size_t n_reset = 0;
         for (const auto& [key, raw_idx] : rx_sat_code_bias_indices_) {
             const auto parts = StateKeys::parseRxSatCodeBiasKey(key);
             if (!parts || parts->satellite != satellite) continue;
-            const auto idx = static_cast<Eigen::Index>(raw_idx);
-            if (idx >= state_vector_.size() || idx >= covariance_.rows()) {
-                logger->error("resetRxSatCodeBiasStatesToPrior: idx {} out of bounds for {}", idx, key);
-                continue;
-            }
-            const double prev_value = state_vector_(idx);
-            const double prev_std = std::sqrt(std::max(covariance_(idx, idx), 0.0));
-            covariance_.row(idx).setZero();
-            covariance_.col(idx).setZero();
-            covariance_(idx, idx) = prior_variance;
-            state_vector_(idx)    = 0.0;
-            rx_sat_cb_learned_.erase(key);
-            ++n_reset;
-            logger->info("RSCB reset {} {}: value {:+.4f} -> 0 m, std {:.4f} -> {:.4f} m",
-                         parts->satellite, parts->signal, prev_value, prev_std, sd);
+            if (resetOneRxSatCodeBias_(key, raw_idx)) ++n_reset;
         }
         if (n_reset > 0) {
             rx_sat_cb_counters_.reset += static_cast<long long>(n_reset);
             ++rx_sat_cb_counters_.reset_satellites;
         }
         return n_reset;
+    }
+
+    bool StateManager::resetRxSatCodeBiasStateToPrior(const std::string& key) {
+        const auto it = rx_sat_code_bias_indices_.find(key);
+        if (it == rx_sat_code_bias_indices_.end()) return false;
+        if (!resetOneRxSatCodeBias_(key, it->second)) return false;
+        ++rx_sat_cb_counters_.reset;
+        ++rx_sat_cb_counters_.reset_satellites;
+        return true;
     }
 
     bool StateManager::markRxSatCodeBiasLearned(const std::string& key) {
