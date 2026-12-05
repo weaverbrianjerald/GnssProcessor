@@ -12,7 +12,7 @@
   default off (`filter.trace_postfit_screen`): `logs/closed_loop_postfit_screen.csv` in a consumer replay, the
   run-end counter block in `rt_engine.log`, and a phase reset of a held satellite counted as a hold release of its
   own kind. Expected counts over the 85 reference starts below (section 4), before the runs.
-- **dates:** 2026-12-04 (pre-registration and build).
+- **dates:** 2026-12-04 (pre-registration and build); 2026-12-05 (identity and the 85-start count, section 5).
 - **knobs / posture:** `filter.postfit_residual_threshold` (PARAM, 6.0), `filter.postfit_bad_share` (PARAM, 0.5),
   `filter.trace_postfit_screen` (TRACE, false); reference row `agu3_r9` of the GPS-only lineage (engine of record
   `gnss_processor_m1204r9.exe`, sha256[:16] 6dddb87753a947ab).
@@ -21,10 +21,13 @@
   engine's observer `RealTimeEngine::observePostFitScreen_` (`RealTimeEngineEstimate.cpp`), the replay's writer
   (`ApplicationConsumerReplay.cpp`), `AmbiguityResolver::notePostFitScreenRelease`; tests
   `tests/test_postfit_screen_trace.cpp`.
-- **run dirs:** to come (`D:\GnssProcessorSupport\runs_gps\_rap_ups*`).
+- **run dirs:** identity `D:\GnssProcessorSupport\gates\ups\runs\_rap_ups{d,t}_*`; the count
+  `D:\GnssProcessorSupport\runs_gps\_rap_upsr_<start>`.
 - **source:** the managing session's order of 2026-12-04 22:38 (item B), go of 23:16.
 
-**Outcome.** Pre-registered and built, not yet run. The screen is `KalmanFilter::validatePostFitResiduals`, shared by
+**Outcome.** Built and measured (section 5): identity 14 of 14; on the 85 reference starts 76 code exclusions in 29
+runs (WUH2 G04 C1C out 18 epochs in a row on two days), 38 phase resets equal to the logged ones, 66 Huber rows, no
+complete reset, no held satellite reset by the screen. The screen is `KalmanFilter::validatePostFitResiduals`, shared by
 post-processing and the consumer replay; it peels the worst row above 6.0 one pass at a time. Its phase events
 already reach `rt_engine.log` (both edges); its code exclusions were silent, visible only as an empty code residual in
 `closed_loop_sat_trace.csv`. The observability key writes one row per exclusion, phase action and re-admission, with
