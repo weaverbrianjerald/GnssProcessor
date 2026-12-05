@@ -12,9 +12,9 @@
   residual tail value (G28 at 05:30:30). Until A is read, the residual statistic is not proposed for acting on a
   three-band posture.
 - **dates:** 2026-12-04 (pre-registration of A and B, sections 1 and 2; results of A the same day, section 3; the excursions inside the reference user, section 4; the arming case on round 8's engine, section 5).
-- **knobs / posture:** `network.closed_loop.gross_row_test` = measure (default off, UNVALIDATED; accepted for code merge
-  round 8, default off, by the managing session's ruling of 2026-12-04). Posture: the row of record's configuration,
-  unchanged otherwise.
+- **knobs / posture:** `network.closed_loop.gross_row_test` = act armed 2026-12-04 in the GPS-only lineage only (the
+  author's "Yes, arm it"; ledger ARMED; loader default off; merge round 9, section 6). Readings A and B: measure on the
+  row of record's configuration, unchanged otherwise.
 - **code:** branch `user/gross-test-2026-12-04` at ac5c56e, engine `gnss_processor_ugr1.exe` (sha256[:16]
   2e4b544a978fd444). Tools in `runs_gps/_user/dfg/`: `make_ugr_runs.py l5o | l5m` (the arms), `ugr_ident.py`
   (identity), `ugr_measure.py` (declarations), the residual grader named with the results.
@@ -32,7 +32,8 @@ Nothing at the 146 wuh2 origins. Reading B: the bed's G28 tail is a fixture nois
 two-band reference user the 26 excursions cost no hold (their satellites float, the L2 phase slips with them), its
 post-fit screen at 6 sigma removes 8, and its code weight has no signal-strength term (elevation model). Section 5: act on the armed
 reference posture (round 8's engine): 80 of 85 starts identical to `agu3_r5j`, the five acting starts as in card UGR
-9.4, 145 arht's 9 cm first epoch removed; the 85-start row unchanged.
+9.4, 145 arht's 9 cm first epoch removed; the 85-start row unchanged. Armed at act in the GPS-only reference files on
+2026-12-04 (merge round 9, section 6).
 
 ## 1. Reading A: measure mode on the three-band user, pre-registered 2026-12-04 (before the runs)
 
@@ -396,3 +397,26 @@ first-epoch disturbance by up to 2.4 cm.
 **The 85-start row:** median of the hourly 3D medians 0.128, 0.0304, 0.0237 m against 0.128, 0.0304, 0.0237 m; median
 hold share 86.7 % against 86.7 %. The test acts at five starts, removes 145 arht's 9 cm first epoch, lowers 145 wuh2's
 first-epoch disturbance, moves 143 wuh2 by at most 2.1 cm in both directions, and leaves the 80 other starts identical.
+
+## 6. 2026-12-04: armed in the GPS-only lineage
+
+**Decision.** The author's words, typed in the managing session at 10:44: "Yes, arm it". Merge round 9 on
+`int/2026-12-01`, at the managing session's order of 22:22: `network.closed_loop.gross_row_test` = act pinned in the
+manifest entries `golden_field_gps_refound` and `golden_sim_gps_refound`; the 2026 day files
+`golden_field_gps_n143..n147_refound` inherit it from the field file. Ledger row ARMED, golden "act (GPS-only lineage)",
+the form of the jump test's arming (card GFU2); no exception is needed in the other lineages. The GPS + Galileo
+reference files, the frozen lineages and the BeiDou lineage are not regenerated. Loader default unchanged (off). The
+seven regenerated files differ from their versions before the arming in the key and in the generator's own text lines
+(ledger hash, pins or base hash) only.
+
+**The grades of record.** The 85-start row `ugr_r8x` (the `agu3_r5j` arms with the key at act, engine m1204r8)
+against `agu3_r5j` (section 5): 80 of 85 starts identical, the test acts at five, 145 arht's 9 cm first epoch removed,
+the row's hourly medians and median hold share unchanged; the managing session's re-computation: settled equal in 82 of
+85 starts, time to 10 cm and to 5 cm equal in all, wrong-looking holds 1 and 1, spikes 0 and 0, pooled hold share
+76.3 % in both. Card UGR sections 8 to 10: six of six whole-millisecond rows declared over 289,070 satellite-epochs,
+none false.
+
+**Open, in the ledger note.** The phase half is measured only; on a three-band posture the band-fit residual does not
+act (section 3: its null fails its bar in the field).
+
+**Proof.** Run on the round's engine after the arming commit; results appended below under a dated heading.
