@@ -37,6 +37,7 @@ from .baseline import viewer as _baseline
 # Measurement domain
 from .measurement_residuals import viewer as _measurement_residuals
 from .residual_strip import viewer as _residual_strip
+from .residual_skyplot import viewer as _residual_skyplot
 from .plot_satellite_signals import viewer as _plot_satellite_signals
 from .dops import viewer as _dops
 from .satellite_status import viewer as _satellite_status
@@ -88,7 +89,7 @@ REGISTRY = [
     # Simulated network (lead the network report; auto-skip on ordinary runs)
     _simnet_scorecard, _simnet_theory, _simnet_truth_series,
     _state, _wls, _baseline,
-    _measurement_residuals, _residual_strip, _plot_satellite_signals,
+    _measurement_residuals, _residual_strip, _residual_skyplot, _plot_satellite_signals,
     _dops, _satellite_status, _satellite_strip,
     _ambiguities, _ambiguity_locktime, _ionosphere, _iono_strip, _sat_biases,
     _mwwl_trace, _turbo_edit_trace, _slip_gate_strip, _slip_conditions,
