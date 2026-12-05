@@ -9,10 +9,10 @@
 - **dates in the text:** 2026-12-05
 - **knobs / posture:** none changed; no key added; nothing armed. Arm A is the GPS-only reference file `config/golden/golden_field_gps_n146_refound.json` at e7ccb60 with eight keys changed (section 6).
 - **code:** none. Engine `D:/GnssProcessorSupport/gates/exe/x64-Release/gnss_processor_m1205r10.exe`, sha256[:16] b825ff6b4028621e (round 10's engine of record; round 11 changed no source).
-- **run dirs:** `D:/GnssProcessorSupport/runs_orgn/` (`_ppp316_spra`, `_ppp316_p063`, `_rap_orgA_n316_6`, `_rap_orgA_n318_6`; decompressed RINEX copies in `runs_orgn/obs/<day>/`); scripts and tables in `D:/GnssProcessorSupport/gates/orgn_step0/` (step 0) and `D:/GnssProcessorSupport/gates/orgn_step1/` (this card).
+- **run dirs:** `D:/GnssProcessorSupport/runs_orgn/` (`_ppp316_spra`, `_ppp316_p063`, `_rap_orgA_n316_6`, `_rap_orgA1_n316_6`; prepared, not run: `_rap_orgA2_n316_6`, `_rap_orgA_n318_6`, `_rap_orgA2_n318_6`, `_rap_orgB_n318_6`, `_rap_orgB2_n318_6`; decompressed RINEX copies in `runs_orgn/obs/<day>/`); scripts and tables in `D:/GnssProcessorSupport/gates/orgn_step0/` (step 0) and `D:/GnssProcessorSupport/gates/orgn_step1/` (this card).
 - **source:** the managing session's order of 2026-12-05 08:07 (the author's "I agree with the plan." for the Oregon data: reading and runs on D:, no downloads) and its ruling of 08:18 (step 0 accepted; step 1 with the frame check first, this card, arm A, the health reading, then day 318).
 
-**Outcome.** Pre-registered on 2026-12-05 before any network run. The frame check passed: the engine's 24 h static GPS-only PPP on day 316 (CODE rapid products) is within 2.9 mm horizontally and 5.3 mm vertically of the GipsyX daily solution at one RINEX 3.05 station (SPRA) and one RINEX 2.11 station (P063), so the GipsyX daily solutions serve as station priors and as the grade, and the v2 reader works end to end. Arm A on day 316 ran clean (exit 0, 720 of 720 epochs, no withhold, no clock runaway, ocean loading as predicted, GRAS on EOT20), but three health items crossed their bars: the held share (satellites rise over the whole network at once, and G12, whose chain was rooted at the station LFLO00USA, never fixed), the marks (two clock-pivot handovers at the pivot's set) and the code residuals of two stations written from RTCM. Day 318 waits for the managing session's reading.
+**Outcome.** The frame check passed (GipsyX daily solutions within 2.9 mm horizontally and 5.3 mm up of the engine's static PPP at a RINEX 3.05 and a RINEX 2.11 station), so they serve as priors and as the grade. Arm A on day 316 ran clean but crossed three health bars: held share, marks, two RTCM-written stations' code. Arm A1 (LFLO00USA left out) settled G12: rooted at ONAB00USA it is held 100 % from hour 3, and the held share of satellites past their first hour is 94 to 98 % (E26 networks 86 to 89 %). The hypothesis's prediction holds; its stated mechanism (a re-seed at a slip) does not: no slip at the root was logged. The E26 networks never hand the pivot over in 6 h; Oregon does twice. Arm A2 and day 318 wait for the managing session.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -232,3 +232,154 @@ The ruling accepts the day-316 report as a reading and holds day 318 until two o
 
 From the code, without a run: (d) what a user does on a clock-only mark (which states are reset or re-seeded, with file and line), and how the clock pivot is chosen at a handover; (e) whether a chain root at a station link (`cause=rehost`) occurs on the E26 networks (`runs_gps/_rap_sfc_n14{3..7}_6`) and whether such a root slipped while it was the root.
 
+## 2026-12-05: arm A1 on day 316 and reads (a) to (e) (results)
+
+Written 2026-12-05 from 08:56 (clock read). C = computed by a script named here, R = read from a log, a file or the
+code. Each number's re-read command is given once for its group.
+
+**Run** (C). `runs_orgn/_rap_orgA1_n316_6`: exit 0 in 101 s, 720 of 720 epochs emitted, 50 stations (49 to 50 in the
+solve), no withhold, clock runaway 0, ocean tide loading on its prediction for all 50 markers. Re-read:
+`py -3.14 -B D:/GnssProcessorSupport/gates/orgn_step1/health.py D:/GnssProcessorSupport/runs_orgn/_rap_orgA1_n316_6` (written to `health_A1_316.txt`).
+
+**Held share by hour, GPS L1C/L2W** (C, same command): A1 13.8 78.3 92.0 88.1 81.3 88.4 against arm A 13.7 71.1 77.7
+71.1 64.8 76.1 %.
+
+### The hypothesis and its outcome
+
+The hypothesis (the managing session's, pre-registered above): G12's common narrow-lane fraction comes from its chain
+being rooted at the station link LFLO00USA, a re-seed at a slip acting as a datum handover without its event.
+
+**Outcome: the pre-registered prediction holds; the stated mechanism is not what the events show.**
+
+- (a) G12 (C; re-read `py -3.14 -B D:/GnssProcessorSupport/gates/orgn_step1/read_abc.py D:/GnssProcessorSupport/runs_orgn/_rap_orgA_n316_6 D:/GnssProcessorSupport/runs_orgn/_rap_orgA1_n316_6`, written to
+  `read_abc__rap_orgA_n316_6.txt` and `read_abc__rap_orgA1_n316_6.txt`):
+
+  | arm | chain root (L1C), cause, tow | held share by hour, % | median abs. narrow-lane fraction by hour (cycle) | median sigma by hour (cycle) |
+  |---|---|---|---|---|
+  | A | LFLO00USA, rehost, 347580 (00:33) | 0 0 0 0 0 0 | 0.324 0.331 0.308 0.361 0.387 0.379 | 0.290 0.075 0.034 0.025 0.024 0.028 |
+  | A1 | ONAB00USA, rehost, 347910 (00:38) | 0.0 51.9 100.0 100.0 100.0 99.5 | 0.277 0.000 0.000 0.000 0.000 0.000 | 0.314 0.002 0.000 0.000 0.000 0.000 |
+
+  One declaration per arm, no re-root. In A every G12 row from hour 3 is refused on the fraction at a sigma of 0.024
+  to 0.034 cycle: a confident, wrong fraction.
+- The mechanism (C, `network_events.csv` and `network_ring_fix.csv` of arm A): no slip event (lli_slip, gf_jump,
+  mw_wl_slip, if_slip, slip_latch) of LFLO00USA on G12 from the declaration to the run end. The LFLO00USA/G12 link
+  logged 17 `block_outlier` events and 1 `mdb_exceedance`, all observe-only and all on code (largest t_B 53.9 at tow
+  359100). The root link has no ring-fix row. G12's narrow-lane fraction in A, hours 3 to 6, is common to the network:
+  median 0.372 cycle over the 50 other stations, standard deviation 0.009 across them, with a wide-lane fraction of
+  0.027. G12 logged 3,171 `prior_residual` events in A and 485 in A1.
+- Reading (not proven, not tested further: no code change in this step): the root's value, set at the rehost of 00:33
+  from LFLO00USA's float, carries a narrow-lane offset of about 0.37 cycle that every other G12 link inherits. That is
+  standing invariant 1's re-seed error, at a rehost rather than at a slip, with no event at either edge.
+
+### (b) Marks, by logged cause
+
+Method (C, `read_abc.py`; it replaces the position split of the day-316 report, whose counts 4 near set, 9 near rise,
+11 elsewhere are not comparable with these): each marked satellite is classed by its events at the mark's epoch. A
+handover mark has a `clock_only` (or, at the same epoch, `all_channels`) DATUM_SCOPE event. A gross line-of-sight mark
+has a `gross_los_emit_disc` event, or a `gross_los_emit_owed` event (the owed second emission), with the station of its
+gross line-of-sight declare or release events. Position: within 10 epochs of the satellite's first or last ring-fix row.
+
+| arm | R lines | marks | handover (clock_only + all_channels) | gross LOS (direct + owed) | gross-LOS marks by station | other |
+|---|---|---|---|---|---|---|
+| A | 28 | 46 | 18 (16 + 2: G12, root LFLO; G18, near rise) | 27 (21 + 6) | LFLO00USA 15, CHZZ00USA 8, LPSB00USA 2, LCS200USA 2 | 1 |
+| A1 | 15 | 31 | 18 (18 + 0) | 12 (10 + 2) | CHZZ00USA 8, LPSB00USA 2, LCS200USA 2 | 1 |
+
+- Both handovers stay (tow 348960, G01 set; tow 364380, G06 set), 9 satellites each.
+- Of arm A's 24 lines of one satellite, 13 are absent in A1, and all 13 are gross line-of-sight marks at LFLO00USA or
+  their owed second emissions. The 11 that remain: gross line-of-sight marks at CHZZ00USA (6 lines with their owed
+  ones), LPSB00USA (2), LCS200USA (2), and the one 'other' mark.
+- The one 'other' mark (both arms): G31 at tow 364710, near rise, a satellite returning at SEAS00USA with `reentry`,
+  `seed_clock`, `seed_code_bias` and `reseed_disc_landed`: a declared re-seed.
+- RSBG00USA (also written from RTCM 3.0): 0.67 slip events an hour, no mark (C, `health_316_stations.csv`).
+
+### (c) Held share of satellites past their first hour
+
+Rows of satellites more than 60 min after their first ring-fix row, by hour (C; `read_abc.py` for the arms, the same
+rule over `runs_gps/_rap_sfc_n14{3..7}_6` for E26):
+
+| run | hour 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|
+| A | 85.3 | 82.2 | 79.2 | 76.6 | 80.4 |
+| A without G12 | 94.2 | 97.3 | 96.8 | 94.8 | 94.3 |
+| A1 | 95.3 | 98.1 | 97.7 | 95.9 | 94.4 |
+| E26 days 143 to 147 | 79.7 to 87.7 | 86.5 to 87.5 | 85.6 to 89.0 | 85.6 to 88.1 | 86.1 to 88.2 |
+
+The dip of A1's all-satellite share in hour 5 (81.3 %) is in satellites inside their first hour.
+
+### (d) From the code: a user on a clock-only mark, and the pivot at a handover
+
+R, at e7ccb60.
+- **The wire at a clock-only mark** (R, `products.txt` of arm A): the marked satellites' clock counter steps
+  (G06 0 to 1 at tow 348960) and their code-bias counter steps (2 to 3); the phase-bias counter does not (54 to 54).
+  The emitter forces a bias channel on a scoped datum change only for a satellite the purity check refused
+  (`NetworkProductEmitter.cpp` 582 to 586, used at 961 and 1041).
+- **The user** (the built-in closed-loop user of the GPS-only reference file: `network.closed_loop.datum_change_keep_holds`
+  true, `rx_sat_code_bias` true; `estimate_ifb` forced true by the W6 slice, `GnssConfigLoadNetwork.cpp:4232`):
+  - `RealTimeEngine::reactToDatumChange_` (`src/core/realtime/RealTimeEngineSsrBreaks.cpp:236`): a satellite whose
+    clock counter stepped while no phase counter did is a sample. Its drift-corrected step of clock plus phase bias is
+    compared with the median of the stepped satellites (`decideDatumHold`, `realtime/DatumHold.cpp`; bound
+    `kDatumHoldBoundM` 0.03 m, at least `kDatumHoldMinSats` 4 satellites). Kept: every state kept, the receiver clock
+    takes the common step. Refused (no history, over the bound, too few): that satellite's ambiguities reset to the
+    ambiguity prior (`resetAmbiguity`, line 342). Holds are re-validated for `kDatumHoldWindowEpochs` 20 epochs.
+    Inert on an undifferenced user (line 249).
+  - `reinflateOnClockDisc` (line 1233): notes the step; with `estimation.clock_disc_isb_reinflate_std` 10 it re-inflates
+    the non-reference ISBs on a GPS step, none in a GPS-only user.
+  - `reinflateOnCodeBiasDisc` (line 1091): on the code-bias counter step, the satellite's receiver-satellite code bias
+    returns to its prior (`resetRxSatCodeBiasOnStep_`, line 1054; prior 0.05 m) and every GPS receiver code-bias state
+    is re-inflated to `estimation.code_bias_reinflate_std` (default 0.5 m, not set in the file).
+- **The pivot at a handover:** `network.pivot_election` is off (absent from the file; ledger KEEP_OFF, card PIV) and
+  `network.sticky_pivot` is on. `NetworkSbasis::electClockPivot` (`src/core/network/solve/Sbasis.cpp:284`, rule
+  487 to 520) keeps the incumbent while it is registered, else takes the lexically first registered satellite of the
+  constellation (`sats.front()`), not the one with the longest remaining pass. Day 316 agrees (R, `products.txt`): G06
+  and G05 were the lowest registered GPS clocks at the two handovers. The coverage election (most predicted stations
+  over a 2 h horizon, out of the umbra) exists behind the key and is not armed.
+- **The E26 networks never take this path** (C, `network_service_health.csv` and `network_events.csv` of
+  `runs_gps/_rap_sfc_n14{3..7}_6`): the GPS pivot is G01 for the whole 6 h on all five days, 0 handovers, 0
+  `clock_only` events. A satellite of a global network stays registered at some station; on the Oregon network the
+  pivot sets every few hours.
+
+### (e) Roots at station links on the E26 networks
+
+C; re-read `py -3.14 -B D:/GnssProcessorSupport/gates/orgn_step1/read_e.py` (written to `read_e.txt`, `read_e_roots.csv`). Chain declarations on L1C rows, by root kind:
+
+| run | declarations | rehost to a satellite | rehost to a station link | station roots that slipped while root |
+|---|---|---|---|---|
+| E26 day 143 | 12 | 6 | 6 | 1: G15 at MBAR00UGA, 4 lli_slip from 35 min after |
+| E26 day 144 | 3 | 3 | 0 | 0 |
+| E26 day 145 | 8 | 3 | 5 | 0 |
+| E26 day 146 | 27 | 4 | 23 | 1: G14 at CUSV00THA, 1 lli_slip 183.5 min after |
+| E26 day 147 | 10 | 4 | 6 | 0 |
+| Oregon A | 5 | 2 (+1 returning) | 2: G12 at LFLO00USA, G15 at CHZZ00USA | 0 |
+| Oregon A1 | 4 | 1 (+1 returning) | 2: G12 at ONAB00USA, G15 at CHZZ00USA | 0 |
+
+The case is reachable: 40 station-link roots in five E26 days. Settled held share (from an hour after the
+declaration) of the satellites rooted at a station link: 57.9 to 97.2 % against 86.3 to 88.5 % for all satellites
+over the same spans; the two that slipped while root, 89.4 and 87.2 % (against 88.1 and 87.1). The lowest, G04 at
+CUSV00THA on day 146 (57.9 %, no slip at the root), and G01 at HOLB00CAN on day 146 (72.9 %) are not explained here.
+
+### Prepared, not run
+
+- Day 318 in both station sets (C, `make_arm.py`; key lists `arm_318_keydiff.txt` and `arm_orgA2_318_keydiff.txt`):
+  `_rap_orgA_n318_6` (51 stations) and `_rap_orgA2_n318_6` (48: without LFLO00USA, LPSB00USA, CHZZ00USA). Gate files
+  `cmds_orgA_318_PREPARED.txt`, `cmds_orgA2_318_PREPARED.txt`. The 48-station set follows A2's selection and is
+  rebuilt if the managing session changes it.
+- The network side of arm B (C, `make_armB_net.py`; `armB_orgB_n318_keydiff.txt`, `armB_orgB2_n318_keydiff.txt`):
+  `_rap_orgB_n318_6` and `_rap_orgB2_n318_6`, each its day-318 arm A file with one key changed,
+  `network.emit_link_iono` (absent, default false) to true, plus its product path. The key adds card NIW's K and L
+  records to `products.txt` for a user fed from the wire (`network.closed_loop.iono_source` wire). A user fed from the
+  trace files needs no network key: arm A already writes the four files cards IOS, IOG and NIW read
+  (`network_ionosphere.csv` by `network.trace_ionosphere` true, `network_ring_fix.csv`, `network_chain_edges.csv`,
+  `network_stations.csv` by `network.trace_stations` true; R, the arm A logs folder). Open for the managing session:
+  the user rows of cards IOS and IOG read 24 h network runs (`runs_gps/_rap_wd_n<doy>_24`), and card IOG primes its
+  correlation time from the preceding hour, so arm B's window may need to be longer than 6 h.
+
+### Arm A2
+
+Built (`_rap_orgA2_n316_6`, 48 stations), not submitted: its station set waits for the managing session's answer on the
+selection rule (section above). With A1 read, LFLO00USA alone accounts for G12 and for 13 of arm A's 24 lines of one
+satellite; CHZZ00USA carries 8 of A1's 12 gross line-of-sight marks.
+
+### Seen in passing (not acted on)
+
+- `Network (RXCB-DATUM): receiver code-bias datum is ARMED but folded ZERO prior row(s) over the run` (R, run-end
+  warning): in arm A and in the E26 runs of days 143 and 147 alike, so a property of the lineage, not of Oregon.
