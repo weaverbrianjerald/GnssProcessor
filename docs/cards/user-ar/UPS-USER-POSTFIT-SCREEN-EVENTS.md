@@ -91,3 +91,37 @@ Read from disk on the 85 starts of the reference row `agu3_r9` (`runs_gps/_rap_a
   identical.
 
 The threshold moves only on a row graded against the reference user (E26) with the census; this card changes nothing.
+
+## 5. Results (2026-12-05, early morning)
+
+**Engine.** `gnss_processor_ups1204.exe` (sha256[:16] 1eead83ac5cc5f5d), the unity Release build of the sources
+committed as d7db0c1 (`wt_build.ps1 -Unity`, priority 07). Named Debug tests: 29 of 29 passed
+(`PostFitScreenTrace`, `PostFitScreenConfig`, `PostFitEventLog`, `KalmanQcCounters`, `ArHoldRelease`,
+`ConfigMemberDump`).
+
+**Identity** (`D:\GnssProcessorSupport\gates\ups\ups_identity.py`, `identity.txt`; held-set comparator): merge round
+9's seven arms (starts 146 wuh2, 144 wuh2, 145 arht, 143 wtzz, 147 dav1, the simulator network run with its built-in
+user, the day-146 user) against their m1204r9 runs. Keys at defaults: 7 of 7 identical (the simulator run's
+`main_log.log` in another line order only). Trace key on: 7 of 7 differ only by `closed_loop_postfit_screen.csv` and
+log lines of the trace (every line of each differing log read; none removed).
+
+**The 85 starts** (`_rap_upsr_<start>`, `agu3_r9` with the trace key on; two batch tickets at priority 6; every exit
+0; `gates\ups\ups_count.py`, `ups_count_out.txt`). Every output but the trace's own equals `agu3_r9`: 85 of 85.
+
+- Rows: code excluded 76 (C1C 63, C2W 13), code re-admitted 28, phase reset 38, Huber inflated 66, phase excluded 0,
+  complete resets 0. The 76 exclusions form 29 runs: 28 end with a re-admission, one is still out at the end of its
+  start.
+- By site: WUH2 50 code exclusions, 18 phase resets, 32 Huber rows; SCRZ 14 code; ARHT 8 code, 2 phase, 11 Huber;
+  BAKE 16 phase resets and 23 Huber rows; UTQI 3 code, 2 phase; BADG 1 code; the other 11 receivers none.
+- Phase rows: equal to the reference row's own `rt_engine.log` lines, by start, epoch, satellite, signal and rule
+  (38 and 38).
+- Code exclusions: 76, equal to the 76 empty code residuals beside a present phase residual of `agu3_r9`; every
+  empty code row of the reference is the screen's.
+- Largest streak: WUH2 G04 C1C, 18 consecutive epochs on days 143 and 144 (|s| 10 to 11, residual -12 to -13 m,
+  post-fit sigma 1.06 m on day 144), as pre-registered.
+- Hold releases by the screen: 0 (no held satellite reset by the screen in the 85 starts).
+
+**Against section 4.** Phase rows, code count and streak, complete resets and hold releases as expected. Huber rows
+expected 0 and are 66: the expectation was wrong (the Huber step acts in the reference; it raises a row's variance
+before the next pass, which the reference's logs never recorded). Nothing in this build changes an estimate; the
+bound 6.0 moves only on a graded row.
