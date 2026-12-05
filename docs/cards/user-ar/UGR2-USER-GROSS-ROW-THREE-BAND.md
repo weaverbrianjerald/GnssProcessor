@@ -420,3 +420,20 @@ none false.
 act (section 3: its null fails its bar in the field).
 
 **Proof.** Run on the round's engine after the arming commit; results appended below under a dated heading.
+
+### 2026-12-04: proof of the arming (merge round 9)
+
+Engine `gnss_processor_m1204r9.exe` (sha256[:16] 6dddb87753a947ab), built from 5ed50c3 (the arming commit); the final
+tip after main 7a744d1 changes no source, test or CMake file. Three batch requests of gate version 5 at priority 6;
+every run exit 0. Records `D:/GnssProcessorSupport/gates/merge_1204r9/` (`identity.txt`, `rows_vs_r8x.json`).
+
+- **Code identity** with the arms that carry their own configurations (the `_m1204r8` set and the five `_rap_r8p_*`
+  starts), through the held-set comparator of card HRT2 section 6: 8 of 8 pass. s and n146: line order of
+  `main_log.log` only; u146, 146_wuh2, 144_wuh2, 143_wtzz identical; 145_arht the census class only; 147_dav1 the
+  census class and the jump test's four kinds of `rt_engine.log` lines.
+- **The new user reference row `agu3_r9`** (85 starts, `runs_gps/_rap_agu3_r9_<start>`), each arm built from the
+  regenerated day file with only the start's own keys from `agu3_r5j`, and equal to the `ugr_r8x` arm of its start in
+  every key but the output path. Against `ugr_r8x`: 61 starts identical in every compared file; 24 differ in the
+  census class only (columns `n_held`, `held_joined`, `held_left` of `closed_loop_trace.csv`, the HELDSET and run-end
+  census lines), 14 of them also in the jump test's line kinds of `rt_engine.log`. No position column moves at any
+  start: the positions equal `ugr_r8x`.
