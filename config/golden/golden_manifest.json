@@ -96,7 +96,8 @@
   "2026-11-22 (the author's words of that morning, \"Adopt all improvements\"; card CBG): network.closed_loop.code_bias_gap_response full pinned on golden_sim_refound and golden_field_refound only (while the stream carries no code bias for a satellite's signal, the built-in user leaves that code out, bars a new fix of the satellite while the bias is missing and for 20 epochs after its return, and re-tests the satellite's holds for 120 epochs after it). The frozen lineages and the BeiDou lineage keep it off. User side only; it acts only where a code bias is missing; not in the snapshot fingerprint.",
   "2026-11-23 (the author's ruling of that morning, \"Yes, drop the CODE bias file from the reference\"; card NBF): files.use_bias_file false and model_corrections.bias_coverage_requires_apply true pinned on golden_sim_refound and golden_field_refound only: PathResolver returns no .bia or .bsx, so no value, clock reference line or coverage of the CODE bias file reaches the run, and the built-in fixing user counts the network's phase biases as coverage. The frozen lineages and the BeiDou lineage keep reading the file. Solve-affecting (the 2 h products differ from those of a run that reads the file, card NBF step 2); not in the snapshot fingerprint.",
   "2026-11-23 afternoon (the author's answer to \"Arm the four ready switches in both reference setups?\": \"Yes, arm all four\"; order 3 of that day): pinned on golden_sim_refound and golden_field_refound only: the out-of-date corrections rule of the built-in user (network.closed_loop.drop_unrecorded and drop_unrecorded_phase_bias, card USC), station-entry switch A (network.station_single_band_park, card SEN; switch B network.station_entry_cold stays off), the 300 m admission bound (network.adm_bound_m 300, card SCE) and the emit-mark fix (network.gross_los_emit_edges, card GLM). The frozen lineages and the BeiDou lineage keep them off. Solve-affecting where each acts; not in the snapshot fingerprint.",
-  "2026-11-23, later (the author's answer to \"Put the late start into the simulator reference file, and leave the thread count to the run tool?\": \"Yes, do it\"; order 4): network.start_offset_hours 0.504167 pinned on golden_sim_refound only, so a copy of the file starts at second of week 261060, past the fixture's first 30 minutes of extrapolated satellite positions (card CTU2 section 1). The thread count stays out of the reference files: scripts/rapid_arm.py make sets both thread keys to 4 in a run copy. The field file, the frozen lineages and the BeiDou lineage are unchanged."
+  "2026-11-23, later (the author's answer to \"Put the late start into the simulator reference file, and leave the thread count to the run tool?\": \"Yes, do it\"; order 4): network.start_offset_hours 0.504167 pinned on golden_sim_refound only, so a copy of the file starts at second of week 261060, past the fixture's first 30 minutes of extrapolated satellite positions (card CTU2 section 1). The thread count stays out of the reference files: scripts/rapid_arm.py make sets both thread keys to 4 in a run copy. The field file, the frozen lineages and the BeiDou lineage are unchanged.",
+  "2026-12-05 (the author's answer to \"Change the loader's default lock-flag mask from 7 to 3?\": \"Yes, change it\"; card LLI-DEFAULT, docs/cards/slip/LLI-DEFAULT.md): the loader default of estimation.cycle_slip.lli_slip_mask becomes 3. The frozen lineages golden_sim_rf0hv18 and golden_field_rf0hv18 and the BeiDou lineage golden_field_bds_refound left the key out and ran their baselines at the old default, so they pin 7 and their content is unchanged but for this key written out. The reference files keep their pin of 3. Engine-side migration, integration branch only until the author's word on main."
  ],
  "goldens": [
   {
@@ -197,7 +198,8 @@
     "network.carry_zwd": true,
     "network.carry_zwd_in_block": true,
     "network.zwd_carry_q": 5e-8,
-    "network.phase_colour_state": true
+    "network.phase_colour_state": true,
+    "estimation.cycle_slip.lli_slip_mask": 7
    },
    "unset": [
     "network.mw_wl",
@@ -329,7 +331,8 @@
     "network.carry_zwd": true,
     "network.carry_zwd_in_block": true,
     "network.zwd_carry_q": 5e-8,
-    "network.phase_colour_state": true
+    "network.phase_colour_state": true,
+    "estimation.cycle_slip.lli_slip_mask": 7
    },
    "unset": [
     "network.mw_wl",
@@ -765,7 +768,8 @@
      "L6I"
     ],
     "network.second_band_admission": true,
-    "network.n3c_wire_per_signal": true
+    "network.n3c_wire_per_signal": true,
+    "estimation.cycle_slip.lli_slip_mask": 7
    },
    "unset": [],
    "exceptions": {
