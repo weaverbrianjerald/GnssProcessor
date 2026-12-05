@@ -27,6 +27,7 @@
 #include "config/NetworkConfigTypes.hpp"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 
 namespace GnssProcessor {
@@ -444,6 +445,8 @@ namespace GnssProcessor {
                 if (needs_seed) {
                     const Eigen::VectorXd x_now = state_manager_.getStateVector();
                     double seed = ambiguitySeed(obs, ref_type, x_now);
+                    const double abs_seed = seed;
+                    double pivot_seed = std::numeric_limits<double>::quiet_NaN();   // not differenced
 
                     if (bssd_active) {
                         const std::string cons = systemName(systemOfSat(obs.satellite));
@@ -456,12 +459,15 @@ namespace GnssProcessor {
                             // anchor in BssdTransform's per-signal group;
                             // state = 0 by construction.
                             seed = 0.0;
+                            pivot_seed = abs_seed;
                         } else {
                             // SD against the pivot's same-signal seed.
                             const std::string pkey = StateKeys::makePivotSeedKey(cons, ref_type);
                             auto ps_it = pivot_abs_seeds.find(pkey);
-                            if (ps_it != pivot_abs_seeds.end())
+                            if (ps_it != pivot_abs_seeds.end()) {
                                 seed -= ps_it->second;
+                                pivot_seed = ps_it->second;
+                            }
                         }
                     }
 
@@ -483,6 +489,11 @@ namespace GnssProcessor {
                             bssd_active ? " (SD)" : "");
                     }
                     state_manager_.clearPendingReseed(amb_key);
+                    if (amb_birth_.armed()) {
+                        const int idx = state_manager_.getAmbiguityIndex(amb_key);
+                        amb_birth_.record(obs.time.tow, amb_key, existing_idx < 0 ? "new" : "reseed", seed, abs_seed,
+                                          pivot_seed, std::sqrt(std::max(0.0, state_manager_.getStateVariance(idx))));
+                    }
                 }
             }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "filter/StateManager.hpp"
+#include "filter/CovarianceAudit.hpp"       // AmbiguityBirthTrace (processing.cov_audit)
 #include "measurement/RowRules.hpp"             // RowProducts, PivotSignalMap (the row rules are free functions)
 #include "model/PppModel.hpp"
 #include "config/GnssConfig.hpp"
@@ -460,6 +461,9 @@ namespace GnssProcessor {
         const PppModel& ppp_model_;
         const GnssConfig& config_;
         LogManager& log_manager_;
+
+        /// One line per ambiguity seed (processing.cov_audit; measure only).
+        AmbiguityBirthTrace amb_birth_;
 
         /// Non-owning SSR store override; nullptr -> process-wide singleton.
         /// Set via setSsrStore() for the closed-loop consumer (see header).
