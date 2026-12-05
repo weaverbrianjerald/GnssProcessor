@@ -513,3 +513,14 @@ GPS, per receiver-day, as in 13.3 (the first hold of part 2 alone is at the cont
 on DOY 143, WTZZ00DEU 97.4 to 95.8) and keeps a gain over the control on 13 of 15 receiver-days (1 to 7.5 points) with
 no integer different from the control and none between the two start times. The neighbour path and the reset remain
 unexercised by data: nothing in these 15 receiver-days needed them.
+
+## 2026-12-05: the code-bias reset of part 2 was dropped when the wide-lane search failed (fixed, card RSCBU)
+
+A persisted contradiction on a pair that is the epoch's only candidate fails the wide-lane-constrained search, and
+`AmbiguityResolver::resolveCore_` returned an empty result after that failure, so `bias_reset_satellites` (section 12)
+never reached the caller: the resolver counted the contradiction and the returned satellite while no state moved. This
+user (`PppEpochUpdate.cpp`) and the built-in user both read the list. Fixed on `user/rscb-builtin-2026-12-04`, commit
+3756d1d (the list copied into the result before the return; with the family off the output is unchanged), with two
+tests through the real-time engine (the lone pair fails before the fix and passes after). Found and recorded by card
+[RSCBU](RSCBU-BUILTIN-USER-RECEIVER-SATELLITE-CODE-BIAS.md), section of 2026-12-05. The data of sections 13 and 14
+are not affected in their reading: the reset was not exercised there.

@@ -5,31 +5,35 @@
 - **id:** RSCBU
 - **topic:** user-ar
 - **status:** open
-- **summary:** Built (dcead34, engine 311f3f553e3581fd, off byte-identical) and read 2026-12-04. Card UFC3B found an
-  offset constant over the arc in the field user's code rows (satellite against its pivot, repeated over five days,
-  absent on the bed). The key carries card RSCB's family into the built-in user. The state takes the offset out of
-  the code residual (arc t over 3.29: 9.6 % to 2.5 %) and repeats over the days, but with the 0.15 m prior the float
-  wide-lane's sigma stays near 0.17 cycle, the cap admits no wide-lane and the user never fixes (hold share after
-  minute 60 pooled 90.1 % to 0.1 %, field; 93.8 % to 0.6 %, bed). The expected values failed at the fix.
+- **summary:** Built (dcead34) and read 2026-12-04; dose rows and a resolver fix 2026-12-05. Card UFC3B found an
+  offset constant over the arc in the field user's code rows. The key carries card RSCB's family into the built-in
+  user; the state takes the offset out of the code residual and repeats over the days. At a 0.15 m prior no wide-lane
+  is admitted and the user never fixes; at 0.08 and 0.05 m (dose rows of a response curve, not a posture) admission
+  returns: field R 3.17 to 0.93 and 1.39, arcs over 3.29 9.6 % to 2.6 % and 3.4 %, 0.05 m within 0.5 point and 0.5
+  min of the control, bed 0 held integers wrong. A defect found on the way (a wide-lane reset dropped when the search
+  fails) is fixed (3756d1d) and proved off-identical.
 - **dates:** 2026-12-04 (pre-registered with the spec and the expected values; smoke of the key as wired; built,
-  identity, rows run and read; a dated correction of the spec's gates).
+  identity, rows run and read; a dated correction of the spec's gates; the spread from disk and the design reading),
+  2026-12-05 (dose rows read; the resolver fix, its tests and its identity).
 - **knobs / posture:** new `network.closed_loop.rx_sat_code_bias` (bool, default false; ledger row UNVALIDATED,
   off). The family's own keys unchanged: `estimation.rx_sat_code_bias_systems` (GPS), `filter.initial_std.rx_sat_code_bias`
   (0.15 m), `filter.process_noise.rx_sat_code_bias_q` (1e-10 m²/s), store none.
-- **code:** branch `user/rscb-builtin-2026-12-04` from `int/2026-12-01` bde7e96, worktree
-  `D:\GnssProcessorSupport\worktrees\rscbu`.
-- **run dirs:** `D:\GnssProcessorSupport\runs_gps\_rap_rsu_{on,off}_<doy>_<site>` (85 field starts),
-  `_rap_rsub_{on,off}_<rx>` (61 bed receivers); readers in `D:\GnssProcessorSupport\gates\user_float_cal\rscb_user\`.
+- **code:** branch `user/rscb-builtin-2026-12-04` from `int/2026-12-01` bde7e96 (dcead34 the key; 3756d1d the
+  resolver fix with its two engine tests; a13a433 the flip test), worktree `D:\GnssProcessorSupport\worktrees\rscbu`;
+  engines `gnss_processor_rscbu1204.exe` (311f3f553e3581fd, every row) and `gnss_processor_rscbu1204fix.exe`
+  (d3d0ac4cf6ba99f8, the fix).
+- **run dirs:** `D:\GnssProcessorSupport\runs_gps\_rap_rsu{,8,5}_on_<doy>_<site>`, `_rap_rsu_off_<doy>_<site>` (85
+  field starts), `_rap_rsub{,8,5}_on_<rx>`, `_rap_rsub_off_<rx>` (61 bed receivers); readers in
+  `D:\GnssProcessorSupport\gates\user_float_cal\rscb_user\`.
 - **source:** card [UFC3B](UFC3B-USER-FLOAT-SCREEN-AND-CODE-OFFSET.md) (the offset and its ranking); card
   [RSCB](RSCB-USER-RECEIVER-SATELLITE-CODE-BIAS.md) (the family); the managing session's order of 2026-12-04 10:26.
 
-**Outcome.** Built and read. The derived built-in user is a single-receiver PPP-RTK configuration, so the loader
-was the only gate (correction below). With the key on, the state is born at every start (2,620 states over 85 field
-starts, 2,426 over 61 bed receivers), estimates the arc offset (correlation +0.46 with the control's arc means
-against a shuffle null of 0.07; between-day share 0.83 C1C, 0.53 C2W) and removes it from the post-fit code (arc t
-over 3.29: 9.6 % to 2.5 %). Its 0.15 m prior also floors the float wide-lane's sigma at about 0.17 cycle, so no
-wide-lane is admitted and the user never fixes: the hold test and the cost terms are unreadable, and the bed's
-no-harm terms fail on the hold share. The next row asks for a prior at the offset's measured size.
+**Outcome.** Built and read. The state is born at every start, estimates the arc offset and removes it from the
+post-fit code. The measured spread of the true biases is about 0.12 m on C1C (8.5 to 16.2 cm). At a 0.15 m prior the
+float wide-lane's sigma floors near 0.17 cycle and no wide-lane is admitted. Dose rows at 0.08 and 0.05 m restore
+admission: at 0.05 m the cost is within 0.5 point and 0.5 minute of the control while field R falls from 3.17 to 1.39
+and the wrong-looking holds from 3 to 1; at 0.08 m R falls to 0.93 for 4.4 points of held share. The bed holds no
+wrong integer at any dose. The wide-lane contradiction never fired with the key on. Posture prior not ruled.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -423,3 +427,110 @@ nearest integer is the right one. Level: α = 1e-4 per decision. Scale: q measur
 consistency check only. Decision before any row: with q ≤ 1.5 the rule is the cause and one arm pair (key on,
 prior at the measured C1C spread, the sigma form at the measured q) follows; with q near 1.9 the honest model refuses
 at 0.15 m and the prior question returns to the dose rows.
+
+## 2026-12-05: the wide-lane reset dropped when the search fails (fix), its identity and the coverage
+
+Found by the test through the engine that the managing session ordered (condition d, test ii). The test enters the
+engine's production AR step (`RealTimeEngine::resolveAmbiguities`) on a real StateManager, with a resolver of the
+wide-lane decision by the phase (persistence 0) set through the test friend. With a clean pair fixed in the same
+epoch, the contradicted satellite's two code-bias states returned to the prior and two wide-lane resets were counted.
+With the contradicted pair as the epoch's only candidate, the resolver counted one contradiction and one satellite
+returned, but `AmbiguityResolver::resolveCore_` returned an empty result after the failed wide-lane search (the
+non-extra-wide path) and no state moved: a reset that cannot fire in the epoch it is asked for (standing invariant
+1). The post-processing user (`PppEpochUpdate.cpp`, `estimation.estimate_rx_sat_code_bias`) reads the same list and
+had the same gap, so the defect dates from card RSCB.
+
+Fix (the managing session's ruling (a), commit 3756d1d on `user/rscb-builtin-2026-12-04`): the reset list is copied
+into the result before that return, and the comment states what reaches the caller. Both readers act on the list only
+with the family on, so the output with the family off is unchanged. Tests: the two cases above, the lone pair failing
+before the fix and passing after; Debug unity, `RxSatCodeBiasBuiltinUserTest.*` and `ArWlBranch*`, 83 of 83. The
+flip test is its own test-only commit (a13a433).
+
+Identity of the fixed engine (`gnss_processor_rscbu1204fix.exe`, d3d0ac4cf6ba99f8; records `proof_fix.jsonl` in
+the readers' folder): key off, 11 of 11 PASS (five starts against the round-8 unity and plain references, and the
+bed receiver against its round-8 run); key on, five starts (146_wuh2, 144_wuh2, 145_arht, 143_wtzz, 147_dav1)
+equal as text to the `rsu_on` rows of the engine without the fix, 5 of 5 (0 contradictions at 0.15 m, so equal was
+the expectation).
+
+Coverage of the wide-lane reset, link by link:
+1. The resolver emits the list for a persisted contradiction: `test_ar_wl_branch.cpp`
+   (`ArWlBranchResolverTest`, contradiction at persistence 0 and after 120 s).
+2. The list reaches the engine, also when the search fails, and the engine returns the named satellite's states to
+   the prior with the counter written: the two engine tests (through `resolveAmbiguities`, so the call between the
+   resolver and the reset is exercised by the tests, not only by reading).
+3. End to end in data: none. With the key on, no contradiction was requested in any of the 438 key-on runs (146 at
+   0.15 m, 146 at 0.08 m, 146 at 0.05 m); the only requests were 3 in the control's 146_wuh2, where the key is
+   absent and no state exists. The dose rows ran on the engine without the fix; with 0 requests no request was
+   dropped and no start needed a re-run on the fixed engine.
+
+Release list (the managing session's design statement, not in the fix): in the hold-release block of
+`resolveWlConstrained` the resolver counts a release, logs it (`HOLDREL ... refloat sat=`) and forgets the held
+pair; if the same epoch's wide-lane search then fails, `resolveCore_` drops `release_satellites` and the engine never
+refloats the states, so the resolver's memory and the filter disagree. Inert today (0 resolver releases in the 85
+`agu3_r9` starts; the engine's release lines there are partner refloats, appended after `resolveCore_`); it becomes
+live when a release can fire (the detached hold), and its fix is ruled then with its own test and row.
+
+## 2026-12-05: the dose rows, results (prior 0.08 and 0.05 m against the same control)
+
+Rows `rsu8_on`, `rsu5_on` (85 field starts), `rsub8_on`, `rsub5_on` (61 bed receivers), engine rscbu1204, controls
+`rsu_off`, `rsub_off` reused; 292 runs, every exit 0. Readers: `rscbu_read.py` (`RSCBU_DOSE` 8 and 5: `read_d8.txt`,
+`read_d5.txt`), `rscbu_dose_read.py` (`dose_read.txt`), `rscbu_bed_truth.py` (the bed's truth count restricted to
+epochs the trace marks held, `bed_truth_held.txt`).
+
+| | expected 0.08 | measured 0.08 | expected 0.05 | measured 0.05 | control |
+|---|---|---|---|---|---|
+| float WL sigma, minutes 0 to 30 (median) | 0.13 | 0.123 | 0.10 | 0.102 | 0.086 |
+| float WL sigma, minutes 30 to 60 | 0.10 | 0.101 | 0.066 | 0.071 | 0.044 |
+| WL lines admitted after minute 60 | 75 % | 76 to 84 % | 90 % | 90 to 91 % | 93 to 94 % |
+| field hold share after 60, pooled | 80 % | 85.7 % | 87 % | 89.7 % | 90.1 % |
+| first lasting hold, median of starts | +20 min | +8.0 min | +8 min | +0.5 min | 46.0 min |
+| t10 / t5, median change | | +0.0 / +1.5 min | | +0.0 / +0.0 min | 38.0 / 50.5 min |
+| settled, median change | within 0.3 cm | +0.02 cm | within 0.2 cm | -0.02 cm | 2.27 cm |
+| field R, pooled median | 1.6 | 0.93 | 2.2 | 1.39 | 3.17 |
+| field share of R above the level | | 2.0 % | | 17.1 % | 42.9 % |
+| arc t over 3.29 | 4 % | 2.6 % | 6 % | 3.4 % | 9.6 % |
+| wrong-looking holds | at most 2 | 2 | about 2 | 1 | 3 |
+| bed hold share after 60, pooled | within 10 points | 93.7 % | within 5 points | 94.1 % | 93.8 % |
+| bed R | 0.95 | 0.67 | 1.1 | 0.79 | 1.21 |
+| bed held epochs wrong against truth (n_held > 0) | 0 | 0 of 34,772 | 0 | 0 of 35,124 | 0 of 35,084 |
+| spikes after minute 60 | | 0 | | 0 | 0 |
+
+The pooled R is median over right-held rows, as in section "the rows, results". Without the restriction to held
+epochs the bed count reads 298 and 189 (control 147): equal-variance floats, the known trap.
+
+Per dose:
+- In the first 30 minutes the float wide lane's sigma is the floor 1.168 p and the control's float added in
+  quadrature: 0.123 measured against 0.127 (floor 0.093, control 0.086) at 0.08 m, 0.102 against 0.104 (floor
+  0.058) at 0.05 m. After minute 60 the median line is a held wide lane (sigma near 0.003);
+  the floats still waiting have a median sigma of 0.10 to 0.11 at every dose and in the control, so the waiting set
+  is the same kind of float with or without the key.
+- State-sd proxy (run-end sd, satellites with an admitted wide lane against never admitted): 6.7 against 7.5 cm at
+  0.08 m, 4.5 against 4.9 cm at 0.05 m (bed 7.0 against 7.6, 4.4 against 4.9). The first wide-lane fix lowers the
+  state's sd by about 10 %, not to a small value: the expected collapse (design reading) is not seen. One wide-lane
+  integer pins one combination of the two signals' biases, and the state is per signal.
+- Reading 1 (control's arc means against the on-run's state differences): field r +0.639, slope 1.05 at 0.08 m;
+  +0.651, slope 1.31 at 0.05 m (0.15 m: +0.462, 0.474). Reading 2 (between-day share): C1C 0.942 and 0.966, C2W
+  0.854 and 0.937 against a null of 0.20 (0.15 m: 0.827, 0.527). The smaller priors give states that repeat over
+  the days more tightly; at 0.05 m the slope above 1 shows the states shrunk below the arc offsets.
+- Float q (field RMS): 2.08 at 0.08 m, 2.41 at 0.05 m (control 2.55, 0.15 m 1.86); bed 1.84 and 1.81 (control 1.80).
+- Counters, every dose: field 2,620 born, 48 discontinuity returns in the same 24 starts (days 145, 146, 147 at
+  BADG, BAKE, CIBG, KOKB, POHN, QUIN, UTQI, WUH2), 0 freshness flips, 0 wide-lane; bed 2,426 born, 0 returns. The
+  flip and the wide-lane kinds have only their unit tests behind them.
+- 144_wuh2: first lasting hold 56 and 59 min (control 60), settled 10.68 and 10.79 cm (11.37), one wrong-looking hold
+  at minute 71.5 for 6.5 min (23.2 and 23.3 cm), the control's own (the site's standing Up error, present with
+  nothing held). 146_wuh2: first lasting hold 103 min at both doses (control 44), held share after 60 64.2 % (100 %),
+  settled 9.16 and 8.71 cm (27.84), 0 wrong-looking holds (control 2: 86 min from minute 44.5 at 33.5 cm and 25.5 min
+  from minute 131.5 at 71.5 cm). The key on removes 146_wuh2's two wrong holds at both doses by delaying its first
+  hold.
+- 0.08 m adds one wrong-looking hold that the control does not have: 146_pohn from minute 110 for 14 min, worst 25.8
+  cm.
+
+Reading. The response curve over the prior is monotone in every column: the larger the prior, the more of the code
+offset the state takes (R, arc t) and the later and rarer the holds. 0.05 m is nearly free on the cost columns
+(first lasting hold +0.5 min, pooled hold share -0.4 point, settled -0.02 cm) and halves the field R; 0.08 m takes
+the field R below 1 for 4.4 points of pooled hold share and 8 minutes of first hold. Neither dose is a posture: by
+the ruling of 2026-12-04 a posture's prior is the measured spread of the bias with its evidence, which is about
+0.12 m on C1C (section "the spread of the true biases"), where the current admission rule admits no float in theory
+(3 x 1.168 x 0.12 = 0.42 cycle, above 0.40, before the white part; the curve between 0.08 and 0.15 m is not
+sampled). The admission question of the design reading (the wide lane's own scale q) decides whether that
+prior can be fixed under the existing sigma form.
