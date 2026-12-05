@@ -16,6 +16,9 @@
  *   - the engine's code-bias discontinuity reaction returns the state of the stepping pair to the
  *     prior, counted as a discontinuity, and leaves the satellite's other signal alone; without the
  *     key the same step touches no state of the family;
+ *   - the same reaction's freshness flip (the bias staleness gate armed, a record that ages past
+ *     it) returns the states of that satellite's signals to the prior, counted as flips, and leaves
+ *     another satellite's state alone;
  *   - the wide-lane contradiction (wl_branch_check), entered through the engine's production AR
  *     step RealTimeEngine::resolveAmbiguities on a real StateManager with a resolver set through the
  *     friend: the satellite the resolver names has its states returned to the prior, counted as
@@ -60,6 +63,14 @@ struct RxSatCodeBiasUserTestAccess {
         e.ssr_store_override_ = &store;
     }
     static StateManager& states(RealTimeEngine& e) { return *e.state_manager_; }
+    /// One epoch of the code-bias reaction over several observations at @p t.
+    static void reactAll(RealTimeEngine& e, const std::vector<PppObservation>& obs, const GnssTime& t) {
+        const std::vector<RinexObservation> raw;
+        RealTimeEngine::RtEpochContext ctx{ raw };
+        ctx.modeled_obs = obs;
+        ctx.current_time = t;
+        e.reinflateOnCodeBiasDisc(ctx);
+    }
     /// Replace the engine's resolver by one on @p c; the MW wide lanes are not fed (wl_from_float decides).
     static void setResolver(RealTimeEngine& e, const AmbiguityResolverConfig& c) {
         e.ambiguity_resolver_ = std::make_unique<AmbiguityResolver>(c, e.log_manager_);
@@ -94,16 +105,16 @@ namespace fs = std::filesystem;
 namespace {
 
 /// A minimal loadable PPP-RTK network configuration; @p closed_loop is spliced into the
-/// network's closed_loop object.
-std::string networkConfig(const std::string& closed_loop) {
+/// network's closed_loop object, @p processing (members, each after a comma) into processing.
+std::string networkConfig(const std::string& closed_loop, const std::string& processing = "") {
     return std::string(R"({
         "processing": {"mode": "ppp-rtk-network", "active_systems": ["GPS"],
-                       "uncombined_enabled": true},
+                       "uncombined_enabled": true)") + processing + R"(},
         "estimation": {"estimate_ifb": true, "ambiguity_resolution": {"mode": 0},
                        "between_satellite_sd": {"enabled": false}},
         "network": {
             "clock_datum_station": "AAAA",
-            "closed_loop": {)") + closed_loop + R"(},
+            "closed_loop": {)" + closed_loop + R"(},
             "stations": [
                 {"name": "AAAA", "position_ecef": [-2493304.99, -4655214.79, 3565497.67]},
                 {"name": "BBBB", "position_ecef": [-2281621.75, -1453585.08, 5756964.89]}
@@ -113,9 +124,9 @@ std::string networkConfig(const std::string& closed_loop) {
 }
 
 /// The network configuration loaded through the loader.
-GnssConfig load(const std::string& closed_loop, const std::string& tag) {
+GnssConfig load(const std::string& closed_loop, const std::string& tag, const std::string& processing = "") {
     const fs::path p = gnss_test::tempDir() / ("rscbu_" + tag + ".json");
-    { std::ofstream out(p); out << networkConfig(closed_loop); }
+    { std::ofstream out(p); out << networkConfig(closed_loop, processing); }
     LogManager log;
     GnssConfig cfg;
     EXPECT_TRUE(cfg.loadFromJson(p.string(), log)) << tag;
@@ -291,6 +302,62 @@ TEST(RxSatCodeBiasBuiltinUserTest, WithoutTheKeyTheSameStepTouchesNoStateOfTheFa
     EXPECT_DOUBLE_EQ(sm.getCovariance()(a, a), 0.0004);
     EXPECT_EQ(engine->rxSatCodeBiasResets().disc, 0);
     EXPECT_EQ(sm.rxSatCodeBiasCounters().reset, 0);
+}
+
+TEST(RxSatCodeBiasBuiltinUserTest, AFreshnessFlipReturnsThatSatellitesStatesToThePriorAndLeavesTheOthers) {
+    // The bias staleness gate armed: a code bias older than 60 s times the hold factor 2 is not applied.
+    GnssConfig cfg = load(kOn, "flip", R"(, "enable_ssr_bias_max_age": true, "ssr_bias_max_age_s": 60.0)")
+                         .deriveClosedLoopConsumerConfig();
+    ASSERT_TRUE(cfg.userRxSatCodeBiasArmed());
+    ASSERT_TRUE(cfg.estimateIfb());
+    ASSERT_TRUE(cfg.enableSsrBiasMaxAge());
+    LogManager log;
+    SsrCorrectionStore store;
+    auto engine = std::make_unique<RealTimeEngine>(cfg, log);
+    RxSatCodeBiasUserTestAccess::initialize(*engine, store);
+    StateManager& sm = RxSatCodeBiasUserTestAccess::states(*engine);
+    const auto a = static_cast<Eigen::Index>(sm.addRxSatCodeBiasState("G05|C1C"));
+    const auto b = static_cast<Eigen::Index>(sm.addRxSatCodeBiasState("G05|C2W"));
+    const auto c = static_cast<Eigen::Index>(sm.addRxSatCodeBiasState("G07|C1C"));
+    Eigen::VectorXd x = sm.getStateVector();
+    Eigen::MatrixXd P = sm.getCovariance();
+    x(a) = 0.11;  x(b) = 0.04;  x(c) = -0.06;
+    P(a, a) = 0.0004; P(b, b) = 0.0004; P(c, c) = 0.0004; P(a, c) = P(c, a) = 0.0001;
+    sm.setStateVector(x);
+    sm.setCovariance(P);
+
+    gnss_test::SsrStoreState st = gnss_test::networkSsrState({ "G05", "G07" });
+    gnss_test::writeSsrState(store, st);
+    auto observe = [&st](const std::string& sat) {
+        PppObservation o{};
+        o.satellite = sat;
+        o.system = System::GPS;
+        o.time = st.epoch;
+        o.modeled["C1C"] = 2.2e7;
+        o.modeled["C2W"] = 2.2e7;
+        return o;
+    };
+    auto react = [&]() {
+        RxSatCodeBiasUserTestAccess::reactAll(*engine, { observe("G05"), observe("G07") }, st.epoch);
+    };
+    react();                                              // fresh: recorded, nothing reset
+    EXPECT_DOUBLE_EQ(sm.getStateVector()(a), 0.11);
+    EXPECT_EQ(engine->rxSatCodeBiasResets().flip, 0);
+    // G05's code-bias record ages past the gate (the record stays: a staleness, not an absence).
+    ASSERT_TRUE(gnss_test::ageSatellite(st, "G05", 300.0, gnss_test::SsrRecordKind::CodeBias));
+    gnss_test::writeSsrState(store, st);
+    react();
+    const double prior = cfg.getInitialStd().rx_sat_code_bias;
+    EXPECT_DOUBLE_EQ(sm.getStateVector()(a), 0.0);
+    EXPECT_DOUBLE_EQ(sm.getCovariance()(a, a), prior * prior);
+    EXPECT_DOUBLE_EQ(sm.getCovariance()(a, c), 0.0);
+    EXPECT_DOUBLE_EQ(sm.getStateVector()(b), 0.0);
+    EXPECT_DOUBLE_EQ(sm.getCovariance()(b, b), prior * prior);
+    EXPECT_DOUBLE_EQ(sm.getStateVector()(c), -0.06) << "another satellite's state is left alone";
+    EXPECT_DOUBLE_EQ(sm.getCovariance()(c, c), 0.0004);
+    EXPECT_EQ(engine->rxSatCodeBiasResets().flip, 2);
+    EXPECT_EQ(engine->rxSatCodeBiasResets().disc, 0);
+    EXPECT_EQ(sm.rxSatCodeBiasCounters().reset, 2);
 }
 
 namespace {
