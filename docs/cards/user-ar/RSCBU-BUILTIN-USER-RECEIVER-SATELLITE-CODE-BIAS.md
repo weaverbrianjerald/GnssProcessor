@@ -5,14 +5,14 @@
 - **id:** RSCBU
 - **topic:** user-ar
 - **status:** open
-- **summary:** Pre-registered 2026-12-04 at the managing session's order, before the engine exists. Card UFC3B
-  found an offset constant over the arc in the field user's code rows (satellite against its pivot, 6 to 13 cm,
-  repeated over five days, absent on the bed) that ranks the inflation of the detached hold's test. Card RSCB's
-  family (`estimation.estimate_rx_sat_code_bias`) models it but is turned off in every network-mode run, the built-in
-  user included (smoke `_rap_rscbsmoke_146_pohn`, engine fc1be0c5: "INERT on this run"). This card carries the
-  existing family into the built-in user under one key, `network.closed_loop.rx_sat_code_bias`, default off, and
-  runs it on the `dhm` posture against the same engine's controls.
-- **dates:** 2026-12-04 (pre-registered with the spec and the expected values; smoke of the key as wired).
+- **summary:** Built (dcead34, engine 311f3f553e3581fd, off byte-identical) and read 2026-12-04. Card UFC3B found an
+  offset constant over the arc in the field user's code rows (satellite against its pivot, repeated over five days,
+  absent on the bed). The key carries card RSCB's family into the built-in user. The state takes the offset out of
+  the code residual (arc t over 3.29: 9.6 % to 2.5 %) and repeats over the days, but with the 0.15 m prior the float
+  wide-lane's sigma stays near 0.17 cycle, the cap admits no wide-lane and the user never fixes (hold share after
+  minute 60 pooled 90.1 % to 0.1 %, field; 93.8 % to 0.6 %, bed). The expected values failed at the fix.
+- **dates:** 2026-12-04 (pre-registered with the spec and the expected values; smoke of the key as wired; built,
+  identity, rows run and read; a dated correction of the spec's gates).
 - **knobs / posture:** new `network.closed_loop.rx_sat_code_bias` (bool, default false; ledger row UNVALIDATED,
   off). The family's own keys unchanged: `estimation.rx_sat_code_bias_systems` (GPS), `filter.initial_std.rx_sat_code_bias`
   (0.15 m), `filter.process_noise.rx_sat_code_bias_q` (1e-10 m²/s), store none.
@@ -23,13 +23,13 @@
 - **source:** card [UFC3B](UFC3B-USER-FLOAT-SCREEN-AND-CODE-OFFSET.md) (the offset and its ranking); card
   [RSCB](RSCB-USER-RECEIVER-SATELLITE-CODE-BIAS.md) (the family); the managing session's order of 2026-12-04 10:26.
 
-**Outcome.** Pre-registered; nothing built or run beyond the smoke. The built-in user is a network-mode
-configuration, so card RSCB's receiver-satellite code-bias family never reaches it: the loader turns the key off
-and the measurement model returns before any birth. The build arms the existing family on the derived consumer only,
-under one key, with the two edges of standing invariant 1 wired: the stream's code-bias discontinuity and its
-freshness flip return the state of that satellite and signal to the prior. The rows ask whether the state takes the
-arc offset out of the code residual and the hold test, at what cost on the fix, and what it does on the bed, whose
-truth has no such offset.
+**Outcome.** Built and read. The derived built-in user is a single-receiver PPP-RTK configuration, so the loader
+was the only gate (correction below). With the key on, the state is born at every start (2,620 states over 85 field
+starts, 2,426 over 61 bed receivers), estimates the arc offset (correlation +0.46 with the control's arc means
+against a shuffle null of 0.07; between-day share 0.83 C1C, 0.53 C2W) and removes it from the post-fit code (arc t
+over 3.29: 9.6 % to 2.5 %). Its 0.15 m prior also floors the float wide-lane's sigma at about 0.17 cycle, so no
+wide-lane is admitted and the user never fixes: the hold test and the cost terms are unreadable, and the bed's
+no-harm terms fail on the hold share. The next row asks for a prior at the offset's measured size.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -148,3 +148,163 @@ wrong first fix against truth beyond the control's, settled within 0.2 cm, the h
 **Not ordered** (wait for this row): a second key for the white part (within-arc sd 0.41 of the stated); the
 plateau route (the class variance from the run's own long-lag residuals); any act row; the float position's
 over-confidence, the second defect of card UFC3B.
+
+## 2026-12-04: correction of section 2 (the gates)
+
+Section 2's "One owner" paragraph and the Outcome as first written say that the built-in user is a network-mode
+configuration and that two network-mode gates admit the family when the mark is set (the birth gate in
+`StateManagerFamilies.cpp` and the return in `ensureRxSatCodeBiasStates`). That is wrong.
+`applyNetworkConsumerCouplings`, called by `deriveClosedLoopConsumerConfig`, sets `processing_mode_` to `PPP_RTK` on
+the derived copy: the built-in user is a single-receiver PPP-RTK configuration, and neither network-mode gate is
+reached. The only gate was the loader, which turns `estimation.estimate_rx_sat_code_bias` off on the network
+configuration the derived copy is made from. The two gate edits were made, found to be no-ops for the consumer and
+reverted before the commit; the build touches neither gate. The managing session's order of 10:26 named the second
+gate (the measurement model's return in network mode); by the managing session's own statement the error is its,
+carried into this card's spec unchecked.
+
+## 2026-12-04: the build and the identity
+
+- **Code:** dcead34 on `user/rscb-builtin-2026-12-04` (from `int/2026-12-01` bde7e96). The key in
+  `ClosedLoopConfig`; the derived copy sets `estimate_rx_sat_code_bias_` and the mark `user_rx_sat_code_bias_armed_`
+  when the key is on and the run is uncombined. `StateManager::resetRxSatCodeBiasStateToPrior(key)` shares its body
+  with the per-satellite reset. The discontinuity and the non-suppressed freshness flip call it from
+  `reinflateOnCodeBiasDisc`; the wide-lane contradiction's existing reset is counted. Run-start ARMED line; run-end
+  summary and one `RSCB final` line per state (engine, closed loop, replay). Ledger row UNVALIDATED, off.
+- **Engine:** `gates\exe\x64-Release-rscbu\gnss_processor_rscbu1204.exe`, unity, AVX2, sha256[:16]
+  311f3f553e3581fd.
+- **Identity off:** 11 of 11 PASS (`gates\user_float_cal\rscb_user\proof.jsonl`, `rscbu_proof.py`, round 8's
+  comparison and allowed differences): the five starts re-run as `runs\_rap_rsuid_<start>` against both
+  `_rap_r8u_<start>` and `_rap_r8p_<start>`, and `_rap_rsuid_dhmb_s05` against `_rap_rsuid_ref_dhmb_s05` (the same arm
+  on fc1be0c5). Only wall-clock log lines, `stdout.txt` and `timing.jsonl` differ.
+- **Tests:** Debug named build of the new and 14 touched test files: 215 tests, 178 passed, 37 skipped, 0 failed.
+  The six new tests (`tests/test_rx_sat_code_bias_builtin_user.cpp`) pass: off, no family on either configuration;
+  on, the derived consumer only, still PPP-RTK; a birth only for the signal whose stream code bias is applied; one
+  pair's return to the prior; the stream's discontinuity returns the stepping pair's state through the engine and
+  leaves the other signal; without the key the same step touches nothing.
+- **Smoke, key on:** `rscb_user\runs\_rap_rsusmoke_146_pohn`: ARMED line, 30 states born, 2 returns at a
+  discontinuity, 30 final lines.
+
+## 2026-12-04: the rows, results (the state takes the offset out of the code, and its prior stops every wide-lane)
+
+Reader `D:\GnssProcessorSupport\gates\user_float_cal\rscb_user\rscbu_read.py` (`read.txt`, `read_rows.csv`,
+`read_grades.csv`, `read_states.csv`, `read_arcs.csv`); all 292 runs exit 0, none missing. Additions not
+pre-registered, stated as such: the wide-lane diagnosis (`ambiguity_resolver.log`, WLFLOAT lines), the bed's truth
+count restricted to held epochs (`bed_truth_held.txt`), the offset's size from the arc means.
+
+**Part D reading** (cells: median R / share above the level / factor at 1e-3, right-held rows):
+
+| set | control (key off) | key on |
+|---|---|---|
+| field pooled | 3.17 / 42.9 % / 9.9 (n 15,318) | 0.02 / 0.0 % / 0.0 (n 13) |
+| field slow, quick | 3.73 (n 6,592), 2.79 (n 8,726) | 0.02 (n 13), no rows |
+| POHN, SCRZ (WUH2, UTQI: no right-held row) | 1.73, 16.53 | no rows |
+| field float q (RMS) | 2.55 | 1.86 |
+| bed pooled | 1.21 / 0.5 % / 1.2 (n 35,084) | 0.06 / 0.0 % / 0.0 (n 203) |
+| bed float q (RMS) | 1.80 | 1.40 |
+
+The control reproduces `dhm` (3.16 / 42.4 %, card UFC3 part D) on the new engine. With the key on there are
+almost no held epochs, so R is not readable: 13 and 203 rows are what is left of 15,318 and 35,084.
+
+**Why no fix** (diagnosis, not pre-registered). Every epoch of the key-on rows ends the search at `no_nl_candidate`:
+no pair passes the wide-lane admission. At 146_pohn the float wide-lane's sigma (median, WLFLOAT lines) is 0.085,
+0.063, 0.037, 0.030 cycle by the windows 0 to 30, 30 to 60, 60 to 120 and 120 minutes on in the control (admitted 72,
+90, 94, 96 %), and 0.185, 0.176, 0.168, 0.166 cycle with the key on (admitted 0 %). The user's cap is
+|frac| + 3σ ≤ `wl_max_frac` 0.40, so σ above 0.13 admits nothing. The floor is the prior's: the double-differenced
+narrow-lane code combination of two satellites, each with C1C and C2W states of 0.15 m, has an sd of
+0.15 × 0.712 × √2 = 0.151 m, or 0.175 wide-lane cycle (0.862 m). State and wide-lane ambiguity are both constant
+over the arc, so the run does not separate them: the final states keep a median sd of 13.0 cm of the 15 cm prior.
+The expected values of section 3 assumed the cap acts on the narrow-lane's hold only; it acts first on the
+wide-lane, which the float takes from the code.
+
+**Reading 1** (the control's arc mean of the SD code residual, arcs of one pivot of 20 epochs or more, against the
+on-run's final x_s - x_p; 1,000 shuffles of the states within each run): field 4,619 arcs, r +0.462 (shuffle mean
++0.001, 99.5 % +0.074, p < 0.001), slope +0.474 (C1C r +0.635, slope +0.730; C2W r +0.277, slope +0.248); bed 5,462
+arcs, r +0.298 (99.5 % +0.040), slope +1.210. As expected: positive and clear of the null. The slope under 1 on the
+field does not read as shrinkage alone: in the control part of the offset sits in the float ambiguities, so the
+control's arc mean understates it. On the bed the state follows the white noise's arc means (slope 1.21: the state
+about 0.8 of the arc mean), the part the prior frees and the data do not need.
+
+**Reading 2** (final states, each run's mean per signal removed, between-group share by (site, satellite) over the
+days, 500 shuffles): C1C 0.827 (267 groups; shuffle mean 0.205, 97.5 % 0.236), C2W 0.527 (265 groups; 0.204, 0.240).
+Clear of the null as expected; C1C above the residual's 0.66 (expected below), C2W below the residual's 0.76.
+
+**Reading 3** (arc t of the post-fit SD code rows, arcs as in reading 1): field control 9.6 %, RMS 2.08 (C1C 12.8 %,
+C2W 6.4 %); key on 2.5 %, RMS 1.25 (C1C 1.7 %, C2W 3.4 %). Bed control 0.1 %, 1.05; key on 0.1 %, 1.00. As expected:
+toward the bed's level, not to it.
+
+**Cost against the same-engine control** (run minus control, median of starts; `dh_read.grades`):
+
+| | field (85) | bed (61) |
+|---|---|---|
+| first lasting hold | +133.5 min (censored at the run's end: control 46.0) | +299.0 min (control 60.5) |
+| t10, t5 | +0.0, +8.5 min (control 38.0, 50.5) | +1.0, +29.5 min (control 53.5, 72.0) |
+| settled | +0.77 cm (control 2.27) | +0.74 cm (control 2.60) |
+| hold share after minute 60, median of starts | -100.0 points (control 100.0 %) | -98.7 points (control 99.8 %) |
+| the same, pooled over epochs | 90.1 % to 0.1 % | 93.8 % to 0.6 % |
+| wrong-looking holds (over 20 cm, more than 5 min) | control 3, key on 0 | 0, 0 |
+| spikes after minute 60 (over 30 cm, at most 6 epochs) | 0, 0 | 0, 0 |
+| held epochs wrong against truth | | 0 of 35,084, 0 of 203 |
+
+The managing session's `wrong_holds.py` and `spikes.py` give the same counts (3 and 0 control; 0 and 0 key on;
+pooled hold share 90.1 % and 0.1 %). The bed's truth reading as first run counted 147 and 757 "held and wrong"
+epochs; every one has `n_held` 0 in the trace: the rule also counts floats of equal variance as held (a known trap).
+Restricted to held epochs both arms have 0.
+
+**144_wuh2 and 146_wuh2.** Control: 144_wuh2 holds from minute 59.5 (11.8 cm at its first held epoch), one
+wrong-looking hold from minute 71.5 for 7 min (23.7 cm), settled 11.4 cm; 146_wuh2's first hold at minute 44.5 is
+wrong (30.4 cm), two wrong-looking holds (from minute 44.5 for 86.5 min, 33.5 cm; from 131.5 for 26 min, 71.5 cm),
+settled 27.8 cm. Key on: no held epoch at either start, so no wrong first fix and no wrong-looking hold; the float
+settles at 13.6 cm (144_wuh2, after minute 60 median 13.6, max 24.3 cm) and 11.3 cm (146_wuh2, median 11.3, max
+31.9 cm). The key removes WUH2's wrong holds only by removing every hold.
+
+**Reading 4** (run-end counters, every key-on run prints its summary; none of the controls does):
+
+| | runs | born | returns at a discontinuity | at a freshness flip | at a wide-lane contradiction |
+|---|---|---|---|---|---|
+| field | 85 of 85 | 2,620 (median 30, none at 0) | 48 in 24 starts | 0 | 0 |
+| bed | 61 of 61 | 2,426 (median 38, none at 0) | 0 | 0 | 0 |
+
+The 24 starts are 145, 146 and 147 at BADG, BAKE, CIBG, KOKB, POHN, QUIN, UTQI and WUH2, two returns each, the same
+24 starts and 48 rows as the control's `reinflate_disc` rows in `ev_cb` (the managing session counted days 145 and
+146; the rows are on 145, 146 and 147). Final states: field |x| median 3.5 cm, 90 % 12.4 cm; bed 1.6 cm, 5.2 cm.
+The freshness flip and the wide-lane contradiction never fired in these rows. Behind the wide-lane contradiction
+stands only the `StateManager` per-satellite reset test (`test_rx_sat_code_bias_family.cpp`), not a test through the
+engine on this key. Behind the freshness flip stands no unit test: the new tests drive the discontinuity only. Both
+edges are therefore untested on data, and the flip has no test at all; a test of the flip through the engine belongs
+in the next build of this branch.
+
+**Against the expected values (section 3).** Field R about 1.2 and the share about 8 %: not readable (13 right-held
+rows), failed at the fix. First lasting hold +10 min (5 to 20): failed (+133.5, censored). Hold share after minute 60
+within 3 points: failed (-100). Settled within 0.2 cm: failed (+0.77). Bed R about 0.75: not readable. Bed no-harm
+terms: no wrong fix against truth, met (0 and 0); settled within 0.2 cm, failed (+0.74); hold share within 3
+points, failed (-98.7). Readings 1 and 3 as expected; reading 2 clear of the null, C1C above the stated bound.
+
+## 2026-12-04: design reading for the next row (no build, no run)
+
+**The offset's size.** The variance of the control's arc means (arcs of one pivot) on the field minus the bed's, by
+signal: C1C 0.191² - 0.125² gives an SD offset of 0.144 m, 0.102 m per undifferenced state; C2W 0.160² - 0.122² gives
+0.103 m, 0.073 m per state. The key-on runs' final states spread by 0.096 m (C1C) and 0.079 m (C2W). Both say about
+0.08 m per state, half the family's default prior.
+
+**The two rows offered, read against the diagnosis.**
+- *The white part's sd at its within-arc size with the key on* (code sd 0.3 to about 0.12 m): the wide-lane sigma's
+  white part falls, its floor (0.175 cycle, from the 0.15 m prior) does not. Expected: no wide-lane admitted, hold
+  share after minute 60 near 0 again; R unreadable. It cannot answer its question on this prior.
+- *The hold test in act on this posture:* nothing is held, so nothing is released; expected identical to `rsu_on`.
+
+**The one row recommended:** the key on with the prior at the offset's measured size,
+`filter.initial_std.rx_sat_code_bias` 0.08 m, everything else as `rsu_on` (tags `rsu8_on_<start>`,
+`rsub8_on_<rx>`, 146 runs). The controls `rsu_off_*` and `rsub_off_*` are the same engine's and are reused: no
+build, no new control. The wide-lane floor becomes 0.08 × 1.169 = 0.094 cycle; with the late white part (about 0.03)
+σ is about 0.10, so the cap admits a pair with |frac| up to about 0.10 late and almost none in the first half hour.
+Expected values:
+- wide-lane admission after minute 60: about 75 % of pairs (60 to 90; control 94 to 96 %);
+- field: first lasting hold +20 min (+10 to +40); hold share after minute 60 pooled about 80 % (70 to 88; control
+  90.1 %); median R about 1.6 (1.2 to 2.2), share above the level about 15 % (8 to 25 %); arc t over 3.29 about 4 %
+  (2.5 to 6 %); settled within 0.3 cm; at 146_wuh2 at most one of the control's three wrong-looking holds;
+- bed: hold share after minute 60 pooled within 10 points of 93.8 %; R about 0.95 (0.8 to 1.1); no held epoch wrong
+  against truth; settled within 0.3 cm.
+A field hold share under 60 % says the prior still blocks; a field R above 2.5 says 0.08 m is too small to take the
+offset out. Neither result is a remedy by itself: the row tells whether a prior exists that both removes the offset
+and leaves the wide-lane decidable from the code. If none does, the wide-lane decision needs its own treatment (a
+decision that does not rest on code alone), which is a design question, not a key.
