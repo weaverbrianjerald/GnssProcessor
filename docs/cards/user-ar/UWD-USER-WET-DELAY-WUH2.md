@@ -14,8 +14,10 @@
   the process noise (6 and 10 mm per root hour): WUH2 better on 5 of 5 days, but neither passes the pre-registered bar (section R).
   Section V (2026-12-05): the user's own residuals are an unreliable detector of a wrong wet delay (one of three wrong
   WUH2 days seen, a false 3 se at HARB; no ranking over the 85 starts); no in-run test is ordered. Section W
-  pre-registers the network's station wet delays as outside information on the Oregon network.
-- **dates in the text:** 2026-12-04 (items A, A2, A3), 2026-12-05 (A3b, A3c, rows section R; section V, the visibility reading; section W, pre-registration)
+  pre-registers the network's station wet delays as outside information on the Oregon network. Continued in card
+  [UWD2](UWD2-OREGON-NETWORK-WET-DELAY.md) (2026-12-05): the truth of record, the record leave-one-out reading and the
+  first user starts on the Oregon bed.
+- **dates in the text:** 2026-12-04 (items A, A2, A3), 2026-12-05 (A3b, A3c, rows section R; section V, the visibility reading; section W, pre-registration; continued in card UWD2)
 - **knobs / posture:** no new key. Rows change only `filter.process_noise.troposphere_q` on copies of `agu3_r9`.
 - **code:** none.
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_agu3_r9_*`, `_rap_a3{i,t,e}_*`, `_rap_a3c3_*`,
@@ -32,7 +34,7 @@ run reproduces the Up by half hour. The state is 15 to 40 mm wrong at a stated 3
 convergence (day 144) and a random walk too stiff to follow a 30 mm fall (days 146, 147). Rows at 6 and 10 mm per root
 hour improve WUH2 on 5 of 5 days but fail the bar (CEDU +0.87 cm, SCRZ +1.91 cm); not brought to the author. The user's own residuals see
 one of three wrong days and flag a clean site, so no in-run test can find the wrong state (section V); the outside
-information of a dense network is pre-registered on Oregon (section W). Open.
+information of a dense network is pre-registered on Oregon (section W) and measured there in card UWD2. Open.
 
 ## Withdrawn steps (kept as the record of the diagnosis)
 
