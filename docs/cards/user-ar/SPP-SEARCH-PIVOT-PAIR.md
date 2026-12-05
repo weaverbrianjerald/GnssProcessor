@@ -17,8 +17,9 @@
   first hold. Ruling of the managing session (2026-12-04): not closed as harmful; default off and UNVALIDATED, its
   arming waits on a guard against a wrong first fix on an over-confident float (card UFC's question).
 - **dates in the text:** 2026-12-04 (pre-registration; results)
-- **knobs / posture:** one new key, default off, ledger UNVALIDATED:
-  `estimation.ambiguity_resolution.search_includes_pivot`. Nothing armed in any generated file.
+- **knobs / posture:** one new key, default off: `estimation.ambiguity_resolution.search_includes_pivot`. Armed
+  2026-12-05 in the GPS-only lineage only, together with the built-in user's code-bias state at 0.05 m (the
+  author's "Yes, arm both"; ledger ARMED; card RSCBU2); loader default off.
 - **code:** branch `user/search-pivot-pair-2026-12-04` from `int/2026-12-01` at 9580e4b, worktree
   `D:/GnssProcessorSupport/worktrees/spp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_spp0_<doy>_<site>` (key off) and `_rap_spp1_<doy>_<site>`
@@ -417,3 +418,10 @@ reach at 4 epochs only. Its price is the one it had without the jump test: the 1
 float, section of 04:10), held 113 minutes with up to 58.8 cm error. No arming follows from these rows (the managing
 session's order); the guard against a wrong first fix on an over-confident float (card HRT) is the condition the
 earlier ruling set.
+
+## 2026-12-05: armed with the built-in user's code-bias state (GPS-only lineage)
+
+The author's "Yes, arm both": the key armed (true) in the GPS-only reference files together with
+`network.closed_loop.rx_sat_code_bias` true and `filter.initial_std.rx_sat_code_bias` 0.05 (merge round 11). With the
+state the 146_wuh2 wrong first fix of the rows above is gone; the evidence and the proof are in card RSCBU2 (section
+"2026-12-05: armed in the GPS-only lineage").

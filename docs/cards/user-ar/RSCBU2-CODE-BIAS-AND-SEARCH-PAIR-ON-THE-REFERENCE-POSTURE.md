@@ -10,12 +10,13 @@
   `16e7c8e`) run on merge round 10's unity engine against the reference row `agu3_r9`, which the engine reproduces
   as text on five starts: `r10s` (the search-pair key), `r10b` (the code-bias key at a 0.05 m prior), `r10sb` (both),
   85 field starts each, and the bed's 61 receivers for `r10sb`. `r10sb` meets every part of the managing session's
-  arming bar. Nothing armed.
+  arming bar. Armed 2026-12-05 in the GPS-only lineage (the author's "Yes, arm both"; merge round 11).
 - **dates in the text:** 2026-12-05 (identity of the engine on `agu3_r9`; rows run and read).
 - **knobs / posture:** `estimation.ambiguity_resolution.search_includes_pivot` true; `network.closed_loop.rx_sat_code_bias`
   true with `filter.initial_std.rx_sat_code_bias` 0.05; each row a copy of `agu3_r9` (GPS-only lineage, E26 starts)
   with only these keys changed. The bed row is the dose rows' bed arm with the detached hold off, the gross-row test
-  armed as in `agu3_r9` and the code-bias key at 0.05 m.
+  armed as in `agu3_r9` and the code-bias key at 0.05 m. The three keys armed together 2026-12-05 in the GPS-only
+  reference files (ledger ARMED; loader defaults unchanged); section "2026-12-05: armed in the GPS-only lineage".
 - **code:** merge round 10 at `int` `994cba4` (the key `dcead34`, the resolver fix `3756d1d`, the flip test
   `a13a433`); engine `gnss_processor_m1205r10_unity.exe` (sha256[:16] da13bf1eda5bfed5), run from the copy
   `D:\GnssProcessorSupport\gates\exe\x64-Release-m1205r10u\` (same bytes).
@@ -30,7 +31,8 @@ neutral in the median and pooled (held share after minute 60 pooled 80.4 against
 the code arcs over 3.29 from 11.0 to 3.8 %; it moves held share between starts (19 lower by more than a point, 8
 higher, the UTQI starts by 33 to 72 points). With the search-pair key it removes that key's wrong first fix at
 146_wuh2 and keeps its gain (pooled 89.3 against 89.1 %; settled 2.22 against 2.32 cm). Bed: 0 of 35,124 held epochs
-wrong. The arming bar is met; the decision is the author's.
+wrong. The arming bar is met; the decision is the author's. Armed by the author 2026-12-05 ("Yes, arm both") in the
+GPS-only lineage; the new user reference row is `agu3_r11`.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -108,3 +110,28 @@ Reading. `r10sb` passes the bar as registered. Two things for the arming questio
 both directions under the code-bias key (UTQI gains, the BADG, SCRZ, QUIN and WTZZ starts lose on some days) with the
 pooled share unchanged; and the bed row equals the dose row at 0.05 m in every count, so on the bed the detached
 hold and the gross-row test change nothing measured. Arming is the author's decision.
+
+## 2026-12-05: armed in the GPS-only lineage
+
+**Decision.** The author's words, typed in the managing session on the morning of 2026-12-05: "Yes, arm both" (the
+search pair together with the built-in user's code-bias state at 0.05 m, GPS-only reference user). Merge round 11 on
+`int/2026-12-01`, at the managing session's order of 07:44: the armed set is exactly the configuration difference of
+`_rap_r10sb_*` against `_rap_agu3_r9_*` (read from the arm files, the same three keys at all 85 starts):
+`estimation.ambiguity_resolution.search_includes_pivot` true, `network.closed_loop.rx_sat_code_bias` true,
+`filter.initial_std.rx_sat_code_bias` 0.05. Pinned in the manifest entries `golden_field_gps_refound` and
+`golden_sim_gps_refound`; the 2026 day files `golden_field_gps_n143..n147_refound` inherit them from the field file.
+Ledger: the three rows ARMED, golden "true (GPS-only lineage)" for the two switches and "0.05 (GPS-only lineage)" for
+the prior. The GPS + Galileo reference files, the frozen lineages and the BeiDou lineage are not regenerated; loader
+defaults unchanged (false, false, 0.15 m). The seven regenerated files differ from their versions before the arming
+in the three keys and in the generator's own text lines only. No source, test or CMake file changes in the round;
+the engine of record stays m1205r10 (sha256[:16] b825ff6b4028621e).
+
+**The grades of record:** the rows of this card (section of the three rows read): `r10s`, `r10b`, `r10sb` against
+`agu3_r9` and the bed row `r10sbb` (0 of 35,124 held epochs wrong against truth), re-computed by the managing session.
+
+**Open, in the ledger note.** The prior 0.05 m is below the measured spread of the bias (about 0.12 m on C1C, card
+RSCBU) and is the value the wide-lane admission rule lets through: the admission is to be written as a probability
+test with a level. The wrong-fix evidence rests on one start (146_wuh2).
+
+**Proof.** The new reference row `agu3_r11` (85 starts) and the bed `agu3_r11b` (61 receivers) from the regenerated
+files on the plain engine m1205r10; results appended below under a dated heading.
