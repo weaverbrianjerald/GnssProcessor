@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <type_traits>   // the plain-value check of CarriedId
 #include <vector>
 #ifdef _OPENMP
 #include <omp.h>
@@ -183,6 +184,34 @@ std::optional<CarryKey> carryKeyOf(SharedParamKind kind, std::string_view sat, s
         if (!o || o->str() != signal) return std::nullopt;
     }
     return carryKeyOf(kind, *s, o);
+}
+
+static_assert(std::is_trivially_copyable_v<CarriedId> && std::is_trivially_destructible_v<CarriedId>,
+              "a carried term's identity is a plain value");
+
+std::string CarriedId::satText() const { return sat ? sat->str() : std::string(); }
+
+std::string CarriedId::signalText() const { return signal ? signal->str() : std::string(); }
+
+std::optional<CarriedId> carriedIdOf(std::string_view sat, std::string_view signal) {
+    CarriedId id;
+    if (!sat.empty()) {
+        const std::optional<SatId> s = SatId::parse(sat);
+        if (!s || s->str() != sat) return std::nullopt;   // canonical renderings only
+        id.sat = *s;
+    }
+    if (!signal.empty()) {
+        if (!id.sat) return std::nullopt;                  // a signal names a satellite's observable
+        const std::optional<ObservableId> o = ObservableId::parse(id.sat->sys, signal);
+        if (!o || o->str() != signal) return std::nullopt;
+        id.signal = *o;
+    }
+    return id;
+}
+
+std::optional<CarryKey> carryKeyOf(SharedParamKind kind, const CarriedId& id) {
+    if (!id.sat) return std::nullopt;
+    return carryKeyOf(kind, *id.sat, id.signal);
 }
 
 std::optional<CarryKey> carryKeyCounted(SharedParamKind kind, std::string_view sat, std::string_view signal,
