@@ -3,10 +3,14 @@
 #include "math/Coordinates.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <fstream>
+#include <functional>
 #include <limits>
 #include <set>
+#include <string_view>
+#include <system_error>
 
 #include <fmt/format.h>
 
@@ -45,6 +49,65 @@ double zwdToDouble(const std::string& s, bool& ok) {
         return 0.0;
     }
 }
+
+/// zwdSplitCsv on a view: the same fields, the trailing carriage return dropped from the last one.
+void zwdSplitCsv(std::string_view line, std::vector<std::string_view>& out) {
+    out.clear();
+    std::size_t start = 0;
+    while (true) {
+        const std::size_t pos = line.find(',', start);
+        if (pos == std::string_view::npos) {
+            out.emplace_back(line.substr(start));
+            break;
+        }
+        out.emplace_back(line.substr(start, pos - start));
+        start = pos + 1;
+    }
+    if (!out.back().empty() && out.back().back() == '\r') out.back().remove_suffix(1);
+}
+
+/// zwdToDouble on a view.  std::from_chars takes a field only when it reads the whole field to a normal or zero
+/// result: it and std::stod both round correctly, so the double and the verdict are the same.  Any other field (a
+/// leading space or '+', trailing text, hex, inf, nan, a subnormal or out-of-range value) goes to zwdToDouble
+/// itself.
+double zwdToDouble(std::string_view s, bool& ok) {
+    ok = false;
+    if (s.empty()) return 0.0;
+    double v = 0.0;
+    const auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
+    if (ec == std::errc{} && ptr == s.data() + s.size() && (v == 0.0 || std::isnormal(v))) {
+        ok = true;
+        return v;
+    }
+    return zwdToDouble(std::string(s), ok);
+}
+
+/// The rest of an opened CSV, read in large blocks.  Text mode, as std::getline read it (CRLF arrives as LF).
+std::string zwdReadRest(std::ifstream& in) {
+    constexpr std::size_t kBlock = std::size_t{1} << 22;
+    std::string buf;
+    std::vector<char> block(kBlock);
+    while (in.read(block.data(), static_cast<std::streamsize>(kBlock)) || in.gcount() > 0)
+        buf.append(block.data(), static_cast<std::size_t>(in.gcount()));
+    return buf;
+}
+
+/// The lines of a block as std::getline gives them: split at '\n', a last line without one still counts, and a
+/// final '\n' adds no line.
+struct ZwdBlockLines {
+    const std::string& buf;   ///< The block.
+    std::size_t pos{ 0 };     ///< The start of the next line.
+
+    /// The next line in @p line; false after the last.
+    bool next(std::string_view& line) {
+        if (pos >= buf.size()) return false;
+        const std::size_t nl = buf.find('\n', pos);
+        const std::size_t end = (nl == std::string::npos) ? buf.size() : nl;
+        line = std::string_view(buf).substr(pos, end - pos);
+        pos = (nl == std::string::npos) ? buf.size() : nl + 1;
+        return true;
+    }
+};
 
 /// Open a CSV at its header and map each needed column to its index.
 bool openCsv(const std::string& path, const std::vector<std::string>& needed, std::ifstream& in,
@@ -137,7 +200,7 @@ NetworkZwdFile NetworkZwdFile::read(const std::string& logs_dir, const std::stri
         return {};
     }
     t.setFrame(ecef);
-    std::map<std::string, std::size_t> index;
+    std::map<std::string, std::size_t, std::less<>> index;
     for (std::size_t i = 0; i < t.stations_.size(); ++i) index[t.stations_[i].name] = i;
     {
         std::ifstream in;
@@ -147,15 +210,21 @@ NetworkZwdFile NetworkZwdFile::read(const std::string& logs_dir, const std::stri
         const std::size_t iw = col["week"], it = col["tow"], is = col["station"], iz = col["zwd_m"],
                           isd = col["std_m"];
         const std::size_t width = std::max({ iw, it, is, iz, isd }) + 1;
-        while (std::getline(in, line)) {
-            if (line.empty() || line[0] == '#') continue;
-            zwdSplitCsv(line, f);
-            if (f.size() < width) continue;
-            const auto st = index.find(f[is]);
+        // The rows are read from one block as views (the same lines, fields and doubles as std::getline,
+        // zwdSplitCsv and std::stod gave).
+        const std::string rest = zwdReadRest(in);
+        ZwdBlockLines lines{ rest };
+        std::vector<std::string_view> fv;
+        std::string_view row;
+        while (lines.next(row)) {
+            if (row.empty() || row[0] == '#') continue;
+            zwdSplitCsv(row, fv);
+            if (fv.size() < width) continue;
+            const auto st = index.find(fv[is]);
             if (st == index.end()) continue;   // the excluded station, or one without a position
             bool ow = false, ot = false, oz = false, os = false;
-            const double seconds = zwdToDouble(f[iw], ow) * kZwdWeekSeconds + zwdToDouble(f[it], ot);
-            const double z = zwdToDouble(f[iz], oz), s = zwdToDouble(f[isd], os);
+            const double seconds = zwdToDouble(fv[iw], ow) * kZwdWeekSeconds + zwdToDouble(fv[it], ot);
+            const double z = zwdToDouble(fv[iz], oz), s = zwdToDouble(fv[isd], os);
             if (!(ow && ot && oz && os) || !(s > 0.0)) continue;
             t.epochs_[keyOf(seconds)].push_back({ st->second, z, s });
             ++t.rows_;

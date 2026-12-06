@@ -948,6 +948,7 @@ add_executable(gnss_tests
     tests/test_network_iono_file.cpp
     tests/test_network_iono_file_read_edges.cpp
     tests/test_network_zwd_prior.cpp
+    tests/test_network_zwd_file_block_read.cpp
     tests/test_network_iono_wire.cpp
     tests/test_network_iono_same_epoch.cpp
     tests/test_network_iono_nearest.cpp
