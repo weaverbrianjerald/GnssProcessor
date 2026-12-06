@@ -52,6 +52,32 @@
 
 namespace GnssProcessor {
 
+namespace {
+
+/// The row of a term in the satellite-signal table, by the rule @c net::satSignalKey applies to
+/// the term's texts: an absent satellite is the no-satellite @c SatId{}, @p sat_wide or an absent
+/// signal is the satellite-wide @c SignalId{}, and a signal has a row only when it is a phase
+/// observable with a frequency digit and an upper-case attribute.
+/// @param id       The term's identity.
+/// @param sat_wide True for the satellite-wide row.
+/// @return The row's identity, or @c std::nullopt when the signal has none.
+std::optional<SatSignalId> sigRowOf(const CarriedId& id, bool sat_wide) {
+    const SatId s = id.sat ? *id.sat : SatId{};
+    if (sat_wide || !id.signal) return SatSignalId{s, SignalId{}};
+    const SignalId& g = id.signal->signal;
+    if (id.signal->type != ObsType::Phase || g.digit < '0' || g.digit > '9' || g.attribute < 'A'
+        || g.attribute > 'Z')
+        return std::nullopt;
+    return SatSignalId{s, SignalId{s.sys, g.digit, g.attribute}};
+}
+
+/// The constellation letter of a term's satellite, or '\0' when it has none.
+/// @param cs The term.
+/// @return The letter.
+char letterOfTerm(const CoupledShared& cs) { return cs.id.sat ? cs.id.sat->letter() : '\0'; }
+
+}  // namespace
+
 Eigen::Index CouplingRowBuilder::resolveSharedCol(const CoupledShared& cs) const {
     try {
         switch (cs.kind) {
@@ -132,9 +158,11 @@ bool CouplingRowBuilder::tuReinitSince(const CoupledShared& cs, double since_s) 
     // folding it as a full-weight present term injects that step as row bias,
     // whether or not the border time update is armed.
     if (!carry_cpl_tu && !carry_cpl_reinit) return false;
-    const auto hit = [&](const std::string& sig) {
+    const auto hit = [&](bool sat_wide) {
+        const std::optional<SatSignalId> row = sigRowOf(cs.id, sat_wide);
+        if (!row) return false;
         const std::map<SharedParamKind, double>* h =
-            net::getSig(sat_signals, cs.sat, sig, &net::SatSignalState::tu_reinit);
+            net::get(sat_signals, *row, &net::SatSignalState::tu_reinit);
         if (!h) return false;
         const auto it = h->find(cs.kind);
         return it != h->end() && it->second > since_s;
@@ -143,14 +171,14 @@ bool CouplingRowBuilder::tuReinitSince(const CoupledShared& cs, double since_s) 
     // moves for many reasons and cannot show whether the per-signal widening acts;
     // this counter counts only the terms this rule diverts, i.e. where the exact
     // (kind, sat, signal) probe fires and the sat-wide probe would not.
-    if (carry_cpl_reinit && !cs.signal.empty() && hit(cs.signal) && !hit(std::string{}))
+    if (carry_cpl_reinit && cs.id.signal && hit(false) && !hit(true))
         ++R.cpl_reinit_diverted;
     // The clock-QC feeds mark a whole satellite (empty signal = sat-wide wildcard);
     // the realization-step feeds mark one (sat, signal) family.  Probing the exact
     // key first and the wildcard second reproduces the sat-wide matching when only
     // the sat-wide feeds are populated.
-    if (!carry_cpl_reinit) return hit(std::string{});
-    return hit(cs.signal) || (!cs.signal.empty() && hit(std::string{}));
+    if (!carry_cpl_reinit) return hit(true);
+    return hit(false) || (cs.id.signal && hit(true));
 }
 
 bool CouplingRowBuilder::readmitDiverted(const CoupledShared& cs) {
@@ -160,8 +188,8 @@ bool CouplingRowBuilder::readmitDiverted(const CoupledShared& cs) {
     // still settling from the cold seed, so conditioning a stiff carried row on it
     // injects that settling as row bias (and F3's dense L⁻¹ then mixes it into every
     // ambiguity of the station block).
-    if (!sats || cs.kind == SharedParamKind::VtecSh || cs.sat.empty()) return false;
-    const long long* until = net::getSat(*sats, cs.sat, &net::SatelliteState::readmit_marg);
+    if (!sats || cs.kind == SharedParamKind::VtecSh || !cs.id.sat) return false;
+    const long long* until = net::get(*sats, *cs.id.sat, &net::SatelliteState::readmit_marg);
     if (!until || loop_ep >= *until) return false;
     ++R.cpl_readmit_diverted;
     return true;
@@ -224,8 +252,8 @@ bool CouplingRowBuilder::scalarRowIngredients(Eigen::Index col, double x_lin_val
     // reinit or frame step, or by the re-admission window) perturb the coefficient
     // vector in the same way.
     const auto note_trunc = [&](const CoupledShared& cs) {
-        if (carry_cpl_gauge && !cs.sat.empty() && cs.kind != SharedParamKind::VtecSh)
-            trunc[{letterOfSat(cs.sat), static_cast<int>(cs.kind)}] += cs.coeff;
+        if (carry_cpl_gauge && cs.id.sat && cs.kind != SharedParamKind::VtecSh)
+            trunc[{letterOfTerm(cs), static_cast<int>(cs.kind)}] += cs.coeff;
     };
     for (const CoupledShared& cs : lc.coupling) {
         const Eigen::Index c = resolveSharedCol(cs);
@@ -267,15 +295,11 @@ bool CouplingRowBuilder::scalarRowIngredients(Eigen::Index col, double x_lin_val
                 m = kap * cs.coeff;
                 ++R.cpl_terms_shrunk;
             }
-            ents.push_back(TuEnt{c, m, cs.coeff, cs.s_prev,
-                                 cs.sat.empty() ? '\0' : letterOfSat(cs.sat),
-                                 cs.kind});
+            ents.push_back(TuEnt{c, m, cs.coeff, cs.s_prev, letterOfTerm(cs), cs.kind});
             continue;
         }
         if (buffer_all) {   // unshrunk, but routed through the buffer
-            ents.push_back(TuEnt{c, cs.coeff, cs.coeff, cs.s_prev,
-                                 cs.sat.empty() ? '\0' : letterOfSat(cs.sat),
-                                 cs.kind});
+            ents.push_back(TuEnt{c, cs.coeff, cs.coeff, cs.s_prev, letterOfTerm(cs), cs.kind});
             continue;
         }
         row.shared.emplace_back(c, cs.coeff);
@@ -388,9 +412,9 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
             rhs += m * cs.s_prev;
             continue;
         }
-        // The term's carried identity (the strings converted once, here); a text that is not an
-        // identity has no stashed row and no fold inflation, as its string had none.
-        const std::optional<CarryKey> key = carryKeyOf(cs.kind, cs.sat, cs.signal);
+        // The term's carried key, from its typed identity (no parse); a term without a satellite
+        // has no stashed row and no fold inflation.
+        const std::optional<CarryKey> key = carryKeyOf(cs.kind, cs.id);
         const auto pit = key ? xe.p_of_key.find(*key) : xe.p_of_key.end();
         if (pit != xe.p_of_key.end()) {
             // A stashed dense key: the one rule (S updated, D re-attributed).
@@ -407,7 +431,7 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
             }
             continue;
         }
-        const char cc      = cs.sat.empty() ? '\0' : letterOfSat(cs.sat);
+        const char cc      = letterOfTerm(cs);
         const bool is_clk  = (cs.kind == SharedParamKind::Clock);
         const Eigen::Index c = resolveSharedCol(cs);
         if (!(cs.p_prev > 0.0)) {
