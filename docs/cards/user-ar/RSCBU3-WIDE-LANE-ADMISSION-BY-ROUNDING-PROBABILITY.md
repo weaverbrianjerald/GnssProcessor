@@ -31,7 +31,7 @@
 never held), against a stated expectation of 0.011; the pooled held share after minute 60 falls to
 86.4 % (0.05 m) and 86.8 % (0.12 m) against 89.3 %, past the 2-point bar, lost in five starts where the earlier
 wide lanes make the all-at-once narrow-lane set fail its ratio and pair tests. At 0.12 m the test holds as at
-0.05 m with honest code rows (arc t over 3.29: 2.6 % against 3.9 %). Bar not met; nothing armed. The managing session then ordered the arming at 0.12 m for merge round 13 (commit `30ff90f`, on the author's word only). The 146_cibg contradiction is the phase's: the iono-free float of a low arc, with no slip in the raw data. The narrow-lane float is honest at no arc age before it is held. The armed test's early tail (read 2026-12-05 evening): in the first 15 minutes after a re-seed its stated probability is too small by about 70 times on the field, every wrong pass is one cycle, two wrong runs ripened in 244 starts and both were refused at the narrow-lane step; no remedy key, the test stays as armed. The package as armed (read 2026-12-05 night, rows `pkF99`, `pkB99`, `pkO99`): `min_success_rate` 0.99 with `wl_rounding_alpha` 0.001 brings the first lasting hold 6.5 to 12 minutes sooner on three beds with 0 integers different; `troposphere_q` 2e-8 adds nothing to it and costs settled position at WTZZ on four of five days, so the package splits and only the bar pair goes to the author as the arming question.
+0.05 m with honest code rows (arc t over 3.29: 2.6 % against 3.9 %). Bar not met; nothing armed. The managing session then ordered the arming at 0.12 m for merge round 13 (commit `30ff90f`, on the author's word only). The 146_cibg contradiction is the phase's: the iono-free float of a low arc, with no slip in the raw data. The narrow-lane float is honest at no arc age before it is held. The armed test's early tail (read 2026-12-05 evening): in the first 15 minutes after a re-seed its stated probability is too small by about 70 times on the field, every wrong pass is one cycle, two wrong runs ripened in 244 starts and both were refused at the narrow-lane step; no remedy key, the test stays as armed. The package rows (read 2026-12-05 night, rows `pkF99`, `pkB99`, `pkO99`; nothing of the package is armed): `min_success_rate` 0.99 with `wl_rounding_alpha` 0.001 brings the first lasting hold 6.5 to 12 minutes sooner on three beds with 0 integers different; `troposphere_q` 2e-8 adds nothing to it and costs settled position at WTZZ on four of five days, so the package splits and only the bar pair goes to the author as the arming question.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -561,7 +561,7 @@ pair-epochs in `cmbC15` (12) covers four runs, not five, and "none after minute 
 never holds the UTQI segment, so the run had no reference there; read in `fb99` the last wrong passing epoch is at 13.5
 minutes since the re-seed.
 
-## 2026-12-05: the package as armed (rows `pkF99`, `pkB99`, `pkO99`) and the split ruling
+## 2026-12-05: the package rows (`pkF99`, `pkB99`, `pkO99`) and the split ruling
 
 The managing session's order of the night of 2026-12-05: one row per bed with everything the colour-state question
 would arm, read against that bed's control. Each arm is the control's `arm.json` with exactly three keys set:
