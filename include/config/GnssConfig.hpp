@@ -9602,10 +9602,7 @@ namespace GnssProcessor {
          * carries the mark, so its stations are unchanged by the key.
          * @return true when a phase-colour column is armed in this filter.
          */
-        bool phaseColourColumnArmed() const {
-            return user_phase_colour_armed_
-                || (getNetworkConfig().phase_colour_state && !user_colour_own_key_only_armed_);
-        }
+        bool phaseColourColumnArmed() const;
 
         /**
          * @brief True when this configuration is the closed-loop consumer derived with

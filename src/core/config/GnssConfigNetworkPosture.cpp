@@ -34,6 +34,12 @@
 
 namespace GnssProcessor {
 
+    // Out of line: GnssConfig.hpp declares NetworkConfig without defining it.
+    bool GnssConfig::phaseColourColumnArmed() const {
+        return user_phase_colour_armed_
+            || (getNetworkConfig().phase_colour_state && !user_colour_own_key_only_armed_);
+    }
+
     // =================================================================
     //  Posture readout: what the field record recommends versus what is armed
     // =================================================================
