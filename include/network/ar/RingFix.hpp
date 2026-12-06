@@ -54,6 +54,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -1377,6 +1378,77 @@ enum class RingFixEntryVerdict : std::uint8_t {
 };
 
 /**
+ * @brief The chord floats the ring fix's readings computed this epoch, offered to the chain frame's chord table.
+ *
+ * The readings (networkRingFixDecideReadings, sol-prep) and the chain-frame observer's chord table
+ * (networkChainFrameChordTable, the epoch's stash tail) both call chainChordFloats per station on the same
+ * estimator, shared estimate, shared datum and station assembly: nothing between the two writes any of them.
+ * The readings record each station's request (its rows' satellite and signal pair, in order) with the result,
+ * and the chord table takes a station's result when its own request is the same list, which is the same call
+ * on the same inputs; any other station is computed again.  Measure-only: the solve never reads it.
+ */
+struct RingFixChordFloats {
+    /// One station's call: its request and what chainChordFloats returned for it.
+    struct Station {
+        std::size_t est_idx{0};   ///< The station's kernel slot.
+        /// The request, one (satellite, band-1 signal, band-2 signal) per row, in the call's order.
+        std::vector<std::tuple<std::string, std::string, std::string>> keys;
+        bool ok{false};                       ///< The call's return value.
+        std::vector<char> filled;             ///< Per row: the row's floats were filled.
+        /// Per row: float_cyc_1, float_cyc_2, q11, q12, q22 as the call wrote them (read only where filled).
+        std::vector<std::array<double, 5>> vals;
+    };
+    bool   have{false};   ///< Recorded this run at least once; @ref week / @ref tow name the epoch.
+    int    week{0};       ///< The epoch of the record.
+    double tow{0.0};      ///< Its time of week (s).
+    std::map<int, Station> by_station;   ///< Roster index -> the station's call (the record's epoch only).
+    long long reused{0};      ///< Run count: chord-table stations that took the recorded result.
+    long long recomputed{0};  ///< Run count: chord-table stations computed again (no record or another request).
+};
+
+struct ChainChordRow;   // network/solve/ChainFrame.hpp
+
+/**
+ * @brief Open this epoch's record: the stations of an earlier epoch are dropped.
+ * @param m    The record.
+ * @param week The epoch's GPS week.
+ * @param tow  The epoch's time of week (s).
+ */
+void ringFixChordFloatsOpen(RingFixChordFloats& m, int week, double tow);
+
+/**
+ * @brief Record one station's chainChordFloats call of this epoch, right after the call.
+ * @param m       The record, opened for this epoch (@ref ringFixChordFloatsOpen).
+ * @param station The station's roster index.
+ * @param est_idx Its kernel slot, as passed to the call.
+ * @param rows    The rows as the call left them (request order; floats written where filled).
+ * @param ok      The call's return value.
+ * @param filled  The call's per-row fill flags.
+ */
+void ringFixChordFloatsRecord(RingFixChordFloats& m, int station, std::size_t est_idx,
+                              const std::vector<ChainChordRow>& rows, bool ok, const std::vector<char>& filled);
+
+/**
+ * @brief Give a station the result recorded this epoch when its request is the recorded one.
+ *
+ * The request is the same when the epoch, the station, its kernel slot and the rows' (satellite, band-1 signal,
+ * band-2 signal) list in order are the same: the call would then run on the same inputs.  On success the rows'
+ * float_cyc_1, float_cyc_2, q11, q12 and q22 are written where the record filled them, exactly as the call writes
+ * them, and the fill flags and the call's return value are given back.
+ * @param m       The record.
+ * @param week    This epoch's GPS week.
+ * @param tow     This epoch's time of week (s).
+ * @param station The station's roster index.
+ * @param est_idx Its kernel slot.
+ * @param rows    [in,out] The station's rows; their floats are written on success.
+ * @param filled  [out] The per-row fill flags, on success.
+ * @param ok      [out] The recorded call's return value, on success.
+ * @return true when the record answered the request; false (nothing written) otherwise.
+ */
+bool ringFixChordFloatsRecall(const RingFixChordFloats& m, int week, double tow, int station, std::size_t est_idx,
+                              std::vector<ChainChordRow>& rows, std::vector<char>& filled, bool& ok);
+
+/**
  * @brief Run-scope state of the ring fix.  Null on every run without @c network.ring_fix.enable.
  *
  * Non-copyable (a copy would duplicate the held set and misreport the edges); movable.
@@ -1553,6 +1625,7 @@ struct NetworkRingFix {
     RingFixWindowMonitor window;            ///< Its state (empty with it off).
     RingFixTreeEdgeMode tree_edge_mode{RingFixTreeEdgeMode::Off};   ///< network.ring_fix.tree_edge_test.
     RingFixTreeEdgeTest tree_edge;          ///< Its state (empty with it off).
+    RingFixChordFloats chord_floats;        ///< This epoch's chord floats, offered to the chain frame (measure-only).
 };
 
 // ---- The near-null guard (network.ring_fix.nn_guard) -------------------------------------------

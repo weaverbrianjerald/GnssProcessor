@@ -35,6 +35,57 @@
 
 namespace GnssProcessor {
 
+// ---- The chord floats offered to the chain frame (RingFixChordFloats) ----------------------------
+
+void ringFixChordFloatsOpen(RingFixChordFloats& m, int week, double tow) {
+    m.have = true;
+    m.week = week;
+    m.tow = tow;
+    m.by_station.clear();
+}
+
+void ringFixChordFloatsRecord(RingFixChordFloats& m, int station, std::size_t est_idx,
+                              const std::vector<ChainChordRow>& rows, bool ok, const std::vector<char>& filled) {
+    RingFixChordFloats::Station& s = m.by_station[station];
+    s.est_idx = est_idx;
+    s.ok = ok;
+    s.filled = filled;
+    s.keys.clear();
+    s.vals.clear();
+    s.keys.reserve(rows.size());
+    s.vals.reserve(rows.size());
+    for (const ChainChordRow& r : rows) {
+        s.keys.emplace_back(r.sat, r.sig1, r.sig2);
+        s.vals.push_back({r.float_cyc_1, r.float_cyc_2, r.q11, r.q12, r.q22});
+    }
+}
+
+bool ringFixChordFloatsRecall(const RingFixChordFloats& m, int week, double tow, int station, std::size_t est_idx,
+                              std::vector<ChainChordRow>& rows, std::vector<char>& filled, bool& ok) {
+    if (!m.have || m.week != week || m.tow != tow) return false;
+    const auto it = m.by_station.find(station);
+    if (it == m.by_station.end()) return false;
+    const RingFixChordFloats::Station& s = it->second;
+    if (s.est_idx != est_idx || s.keys.size() != rows.size() || s.filled.size() != rows.size()) return false;
+    for (std::size_t k = 0; k < rows.size(); ++k) {
+        const auto& [sat, sig1, sig2] = s.keys[k];
+        if (rows[k].sat != sat || rows[k].sig1 != sig1 || rows[k].sig2 != sig2) return false;
+    }
+    // The same request: what the call writes, written from the record (a row the call left unfilled keeps its values).
+    for (std::size_t k = 0; k < rows.size(); ++k) {
+        if (!s.filled[k]) continue;
+        ChainChordRow& r = rows[k];
+        r.float_cyc_1 = s.vals[k][0];
+        r.float_cyc_2 = s.vals[k][1];
+        r.q11 = s.vals[k][2];
+        r.q12 = s.vals[k][3];
+        r.q22 = s.vals[k][4];
+    }
+    filled = s.filled;
+    ok = s.ok;
+    return true;
+}
+
 namespace {
 
 /// The post-fit residual (m) of the observation phase row on an ambiguity column, if one exists.
@@ -372,7 +423,7 @@ RingFixDecideChain networkRingFixDecideChain(NetworkRun& run, const NetworkEpoch
 RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const NetworkEpoch& ep,
                                                    const RingFixDecideChain& chain) {
     // ---- From the run and the epoch ----
-    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the excluded-chord and audit-file counters
+    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the excluded-chord and audit-file counters, the chord-float record
     const std::vector<NetStation>& stations = run.setup.stations;
     const NetworkEstimator& est = run.engines.est;
     const net::ArcTable& arc_rows = run.ctx.entities.arcs;
@@ -395,6 +446,9 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
     RingFixDecideReadings out;
     std::vector<RingFixDecideObs>& links = out.links;
     std::map<RingFixLinkId, RingFixGate>& gate_of = out.gate_of;   // the trace's gate reading of every link with a float
+    // Each station's chord floats are recorded for the chain frame's chord table of this epoch, which asks the
+    // same of the same estimator after the solve (network/ar/RingFix.hpp, RingFixChordFloats).
+    ringFixChordFloatsOpen(rf.chord_floats, t.week, t.tow);
     for (std::size_t i = 0; i < stations.size() && i < asm_res.size() && i < est_index_of.size(); ++i) {
         if (est_index_of[i] < 0) continue;
         const int ii = static_cast<int>(i);
@@ -407,6 +461,8 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
         Eigen::VectorXd xr;
         const bool station_ok = chainChordFloats(est, static_cast<std::size_t>(est_index_of[i]), x_s,
                                                  plan.shared_datum, cols, rows, filled, &xr);
+        ringFixChordFloatsRecord(rf.chord_floats, ii, static_cast<std::size_t>(est_index_of[i]), rows, station_ok,
+                                 filled);
         Eigen::VectorXd resid;
         bool resid_formed = false;
         // The near-null guard's code rows (network.ring_fix.nn_guard): (satellite, band digit) -> post-fit O - C (m).
