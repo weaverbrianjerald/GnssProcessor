@@ -91,6 +91,32 @@ unsigned long parseULongField(const std::string& s) {
     return std::stoul(s);
 }
 
+/// The rest of an opened file, read in large blocks.  Text mode, as std::getline read it (CRLF arrives as LF).
+std::string readRest(std::ifstream& in) {
+    constexpr std::size_t kBlock = std::size_t{1} << 22;
+    std::string buf;
+    std::vector<char> block(kBlock);
+    while (in.read(block.data(), static_cast<std::streamsize>(kBlock)) || in.gcount() > 0)
+        buf.append(block.data(), static_cast<std::size_t>(in.gcount()));
+    return buf;
+}
+
+/// The lines of a block as std::getline gives them: split at '\n', a last line without one still counts, and a
+/// final '\n' adds no line.
+struct BlockLines {
+    const std::string& buf;
+    std::size_t pos{ 0 };
+
+    bool next(std::string_view& line) {
+        if (pos >= buf.size()) return false;
+        const std::size_t nl = buf.find('\n', pos);
+        const std::size_t end = (nl == std::string::npos) ? buf.size() : nl;
+        line = std::string_view(buf).substr(pos, end - pos);
+        pos = (nl == std::string::npos) ? buf.size() : nl + 1;
+        return true;
+    }
+};
+
 /**
  * @brief Line-at-a-time epoch assembler shared by the batch reader and the tail.
  *
@@ -981,8 +1007,11 @@ std::vector<NetworkProductRecord> NetworkProductReader::read(const std::string& 
     assembler.track_contract = (contract_out != nullptr);
     assembler.track_statuses = (statuses_out != nullptr);
 
-    std::string line;
-    while (std::getline(in, line))
+    // The file in large blocks, its lines as std::getline gave them.
+    const std::string text = readRest(in);
+    BlockLines lines{ text };
+    std::string_view line;
+    while (lines.next(line))
         if (auto rec = assembler.consume(line)) out.push_back(std::move(*rec));
     if (auto rec = assembler.finish()) out.push_back(std::move(*rec));
 
