@@ -5,10 +5,10 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
-#include <set>
+#include <map>
 #include <string_view>
 #include <system_error>
-#include <tuple>
+#include <vector>
 
 #include <fmt/format.h>
 
@@ -173,6 +173,52 @@ bool rowSeconds(const std::vector<std::string_view>& f, std::size_t iw, std::siz
     return ok_w && ok_t;
 }
 
+/// One link of the reader's whole-day sets: the epoch key, the receiver as its index among the listed receivers
+/// and the satellite as its index among the satellite names met so far.  Each index stands for exactly one name,
+/// so two links are equal exactly when their (epoch, receiver name, satellite name) are equal.
+struct LinkId {
+    std::int64_t epoch = 0;
+    int receiver = 0;
+    int sat = 0;
+    bool operator<(const LinkId& o) const {
+        if (epoch != o.epoch) return epoch < o.epoch;
+        if (receiver != o.receiver) return receiver < o.receiver;
+        return sat < o.sat;
+    }
+    bool operator==(const LinkId& o) const { return epoch == o.epoch && receiver == o.receiver && sat == o.sat; }
+};
+
+/// A pin of one band of a link (the chain trace), the band as its index among the band names met so far.
+struct LinkPin {
+    LinkId link;
+    int band = 0;
+    bool operator<(const LinkPin& o) const { return link < o.link || (link == o.link && band < o.band); }
+    bool operator==(const LinkPin& o) const { return link == o.link && band == o.band; }
+};
+
+/// Names by index: intern gives each distinct name the next index; find gives -1 for a name never interned.
+struct NameIndex {
+    std::map<std::string, int, std::less<>> index;
+    int intern(std::string_view name) {
+        const auto it = index.find(name);
+        if (it != index.end()) return it->second;
+        const int id = static_cast<int>(index.size());
+        index.emplace(std::string(name), id);
+        return id;
+    }
+    int find(std::string_view name) const {
+        const auto it = index.find(name);
+        return it == index.end() ? -1 : it->second;
+    }
+};
+
+/// Sort and drop repeats: the vector then holds the set of what was pushed, in order, for binary search.
+template <class T>
+void sortUnique(std::vector<T>& v) {
+    std::sort(v.begin(), v.end());
+    v.erase(std::unique(v.begin(), v.end()), v.end());
+}
+
 }  // namespace
 
 std::int64_t NetworkIonoFile::keyOf(double gps_seconds) {
@@ -187,14 +233,21 @@ NetworkIonoFile NetworkIonoFile::read(const std::string& logs_dir, const std::ve
     // A row is kept when its receiver column names a listed receiver.  (The earlier substring search for any
     // listed name in the whole line was a pre-filter only: a row whose receiver column is a listed name always
     // contains that name, so the exact test alone keeps the same rows.)
-    const std::set<std::string, std::less<>> listed(stations.begin(), stations.end());
-    using LinkKey = std::tuple<std::int64_t, std::string, std::string>;   // (epoch, receiver, satellite)
-    std::set<LinkKey> integer;
-    std::map<LinkKey, std::set<std::string>> pinned_bands;
+    // The whole-day sets hold typed links (see LinkId): the receiver by its index in the listed receivers (the
+    // first index of a name listed twice), the satellite and the band by their index in the names met so far.
+    std::map<std::string, int, std::less<>> listed;
+    for (std::size_t i = 0; i < stations.size(); ++i) listed.emplace(stations[i], static_cast<int>(i));
+    NameIndex sats, bands;
+    std::vector<LinkId> integer;   // the links with integers at an epoch; sorted and unique once built
+    std::vector<LinkPin> pins;     // the chain's pinned bands of each link
     std::vector<std::string_view> f;
     std::string_view line;
     double seconds = 0.0;
-    const auto isListed = [&](std::string_view name) { return listed.find(name) != listed.end(); };
+    // The listed receiver's index, or -1 for a receiver not listed.
+    const auto receiverOf = [&](std::string_view name) {
+        const auto it = listed.find(name);
+        return it == listed.end() ? -1 : it->second;
+    };
 
     // 1. The ring fix: a held or decided row holds the link's pair at that epoch.
     {
@@ -207,10 +260,12 @@ NetworkIonoFile NetworkIonoFile::read(const std::string& logs_dir, const std::ve
         while (lines.next(line)) {
             if (line.empty() || line[0] == '#') continue;
             splitCsv(line, f);
-            if (f.size() < c.need_width || !isListed(f[ista])) continue;
+            if (f.size() < c.need_width) continue;
+            const int receiver = receiverOf(f[ista]);
+            if (receiver < 0) continue;
             if (f[istate] != "held" && f[istate] != "decided") continue;
             if (!rowSeconds(f, iw, it, seconds)) continue;
-            integer.emplace(keyOf(seconds), std::string(f[ista]), std::string(f[isat]));
+            integer.push_back({ keyOf(seconds), receiver, sats.intern(f[isat]) });
             ++t.counts_.ring_fix_rows;
         }
     }
@@ -226,14 +281,24 @@ NetworkIonoFile NetworkIonoFile::read(const std::string& logs_dir, const std::ve
         while (lines.next(line)) {
             if (line.empty() || line[0] == '#') continue;
             splitCsv(line, f);
-            if (f.size() < c.need_width || !isListed(f[ista]) || f[itarget].empty()) continue;
+            if (f.size() < c.need_width) continue;
+            const int receiver = receiverOf(f[ista]);
+            if (receiver < 0 || f[itarget].empty()) continue;
             if (!rowSeconds(f, iw, it, seconds)) continue;
-            pinned_bands[{ keyOf(seconds), std::string(f[ista]), std::string(f[isat]) }].insert(std::string(f[iband]));
+            pins.push_back({ { keyOf(seconds), receiver, sats.intern(f[isat]) }, bands.intern(f[iband]) });
             ++t.counts_.pin_rows;
         }
     }
-    for (const auto& [key, bands] : pinned_bands)
-        if (bands.size() >= 2) integer.insert(key);
+    // A link with two or more distinct bands pinned at an epoch has its integers.  After sortUnique the pins of
+    // one link are adjacent, one per distinct band.
+    sortUnique(pins);
+    for (std::size_t i = 0; i < pins.size();) {
+        std::size_t j = i + 1;
+        while (j < pins.size() && pins[j].link == pins[i].link) ++j;
+        if (j - i >= 2) integer.push_back(pins[i].link);
+        i = j;
+    }
+    sortUnique(integer);
     // 3. The slant ionosphere of the listed receivers.
     {
         CsvTrace c;
@@ -246,7 +311,9 @@ NetworkIonoFile NetworkIonoFile::read(const std::string& logs_dir, const std::ve
         while (lines.next(line)) {
             if (line.empty() || line[0] == '#') continue;
             splitCsv(line, f);
-            if (f.size() < c.need_width || !isListed(f[ista])) continue;
+            if (f.size() < c.need_width) continue;
+            const int receiver = receiverOf(f[ista]);
+            if (receiver < 0) continue;
             bool ok_el = false, ok_iono = false;
             const double el = toDouble(f[iel], ok_el);
             const double iono = toDouble(f[iiono], ok_iono);
@@ -255,7 +322,9 @@ NetworkIonoFile NetworkIonoFile::read(const std::string& logs_dir, const std::ve
             NetworkIonoLink link;
             link.iono_m = iono;
             link.elevation_deg = el;
-            link.integer = integer.count({ keyOf(seconds), sta, sat }) > 0;
+            const int sat_id = sats.find(sat);   // a satellite in neither trace has no integers
+            const LinkId id{ keyOf(seconds), receiver, sat_id };
+            link.integer = sat_id >= 0 && std::binary_search(integer.begin(), integer.end(), id);
             t.addLink(seconds, sta, sat, link);
             ++t.counts_.rows;
             if (link.integer) ++t.counts_.rows_integer;
@@ -271,7 +340,7 @@ NetworkIonoFile NetworkIonoFile::read(const std::string& logs_dir, const std::ve
         while (lines.next(line)) {
             if (line.empty() || line[0] == '#') continue;
             splitCsv(line, f);
-            if (f.size() < c.need_width || !isListed(f[ista])) continue;
+            if (f.size() < c.need_width || receiverOf(f[ista]) < 0) continue;
             bool okx = false, oky = false, okz = false;
             const std::array<double, 3> p{ toDouble(f[ix], okx), toDouble(f[iy], oky), toDouble(f[iz], okz) };
             if (okx && oky && okz) t.setPosition(std::string(f[ista]), p);
