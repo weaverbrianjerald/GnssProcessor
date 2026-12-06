@@ -204,6 +204,7 @@ namespace GnssProcessor {
             clc.iono_file           = cl.value("iono_file", false);
             clc.iono_file_logs      = cl.value("iono_file_logs", std::string{});
             clc.iono_file_combine   = cl.value("iono_file_combine", std::string("pair"));
+            clc.iono_file_nearest_sites = cl.value("iono_file_nearest_sites", 6);
             clc.iono_source         = cl.value("iono_source", std::string("file"));
             clc.iono_file_test_k    = cl.value("iono_file_test_k", 4.0);
             clc.iono_file_return_ep = cl.value("iono_file_return_ep", 4);
@@ -252,16 +253,28 @@ namespace GnssProcessor {
             } else if (clc.iono_file_combine == "plane") {
                 if (n < 4) refuse("iono_file_combine \"plane\" needs four or more iono_file_stations, got "
                                   + std::to_string(n));
+            } else if (clc.iono_file_combine == "nearest") {
+                // Six sites: three unknowns and nu = 3, the fewest whose same-epoch weight is finite (kIonoMinSites).
+                if (clc.iono_file_nearest_sites < 6)
+                    refuse("iono_file_nearest_sites must be 6 or more, got " + std::to_string(clc.iono_file_nearest_sites));
+                if (n < static_cast<std::size_t>(clc.iono_file_nearest_sites))
+                    refuse("iono_file_combine \"nearest\" needs iono_file_nearest_sites ("
+                           + std::to_string(clc.iono_file_nearest_sites) + ") or more iono_file_stations, got "
+                           + std::to_string(n));
+                if (clc.iono_file_sigma_form != "epoch")
+                    refuse("iono_file_combine \"nearest\" needs iono_file_sigma_form \"epoch\"");
             } else {
-                refuse("iono_file_combine must be \"pair\", \"plane\" or \"single\", got \"" + clc.iono_file_combine
-                       + "\"");
+                refuse("iono_file_combine must be \"pair\", \"plane\", \"nearest\" or \"single\", got \""
+                       + clc.iono_file_combine + "\"");
             }
             if (clc.iono_file_sigma_form != "table" && clc.iono_file_sigma_form != "epoch")
                 refuse("iono_file_sigma_form must be \"table\" or \"epoch\", got \"" + clc.iono_file_sigma_form + "\"");
             if (clc.iono_file_sigma_form == "epoch" && clc.iono_file_combine == "single")
                 refuse("iono_file_sigma_form \"epoch\" has no measured form for iono_file_combine \"single\"");
-            if (clc.iono_file_error_state && (clc.iono_file_combine != "plane" || clc.iono_file_sigma_form != "epoch"))
-                refuse("iono_file_error_state needs iono_file_combine \"plane\" and iono_file_sigma_form \"epoch\"");
+            const bool plane_form = clc.iono_file_combine == "plane" || clc.iono_file_combine == "nearest";
+            if (clc.iono_file_error_state && (!plane_form || clc.iono_file_sigma_form != "epoch"))
+                refuse("iono_file_error_state needs iono_file_combine \"plane\" or \"nearest\" and iono_file_sigma_form "
+                       "\"epoch\"");
             if (clc.iono_file_local) {
                 if (clc.iono_file_combine != "plane" || clc.iono_file_sigma_form != "epoch")
                     refuse("iono_file_local needs iono_file_combine \"plane\" and iono_file_sigma_form \"epoch\"");

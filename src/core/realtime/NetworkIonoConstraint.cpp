@@ -183,6 +183,7 @@ bool parseIonoFileCombine(const std::string& name, IonoFileCombine& combine) {
     if (name == "pair") combine = IonoFileCombine::Pair;
     else if (name == "plane") combine = IonoFileCombine::Plane;
     else if (name == "single") combine = IonoFileCombine::Single;
+    else if (name == "nearest") combine = IonoFileCombine::Nearest;
     else return false;
     return true;
 }
@@ -237,6 +238,9 @@ std::vector<IonoFileCorrection> ionoFileCorrections(const IonoFileSettings& sett
         case IonoFileCombine::Pair:   pairCorrections(settings, *links, idx, sats, out); break;
         case IonoFileCombine::Single: singleCorrections(settings, *links, idx, sats, out); break;
         case IonoFileCombine::Plane:  planeCorrections(settings, *links, idx, sats, offsets, out); break;
+        case IonoFileCombine::Nearest:   // same-epoch form only (the loader refuses the table form)
+            for (const std::size_t i : idx) out[i].cause = IonoFileCause::TooFew;
+            break;
         }
     }
     return out;
@@ -901,15 +905,18 @@ std::string NetworkIonoConstraint::localRunEndClause_(char cons, const IonoFileC
 }
 
 std::string NetworkIonoConstraint::runEndLine() const {
-    static const char* kCombine[] = { "pair", "plane", "single" };
+    static const char* kCombine[] = { "pair", "plane", "single", "nearest" };
     const bool epoch_form = settings_.sigma_form == IonoFileSigmaForm::Epoch;
     // The table form's line is unchanged: the same-epoch causes are printed in the same-epoch form only.
     const std::size_t n_causes = epoch_form ? static_cast<std::size_t>(IonoFileCause::Count)
                                             : static_cast<std::size_t>(IonoFileCause::OutsideHull);
     std::string stations;
     for (const auto& s : settings_.stations) stations += (stations.empty() ? "" : " ") + s;
-    std::string out = fmt::format("Network iono file ({}{}, {})", kCombine[static_cast<int>(settings_.combine)],
-                                  epoch_form ? ", same-epoch sigma" : "", stations);
+    const std::string combine = settings_.combine == IonoFileCombine::Nearest
+                                    ? fmt::format("nearest {}", settings_.nearest_sites)
+                                    : std::string(kCombine[static_cast<int>(settings_.combine)]);
+    std::string out = fmt::format("Network iono file ({}{}, {})", combine, epoch_form ? ", same-epoch sigma" : "",
+                                  stations);
     if (counters_.empty()) return out + ": no satellite offered (inert)";
     for (const auto& [cons, c] : counters_) {
         std::string rel;
