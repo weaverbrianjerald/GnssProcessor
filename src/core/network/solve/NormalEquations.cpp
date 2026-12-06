@@ -2256,7 +2256,9 @@ void NetworkNormalEquations::applySumZeroCorrection(std::size_t station,
     // Only the gauge (common-shift) direction changes, so every estimable
     // (between-receiver, between-satellite) quantity is unchanged.  The list is
     // empty on the anchor path and with the gauge off, which stay byte-identical.
-    if (!station_sumzero_.empty()) {
+    // The fold sizes the list to the stations it saw: a station added after it is a
+    // term of no gauge until the next reduce and fold, and takes no correction.
+    if (station < station_sumzero_.size()) {
         Eigen::VectorXd e = Eigen::VectorXd::Zero(st.n_local);
         for (const auto& [gidx, col] : station_sumzero_[station]) {
             const FoldedSumZeroGauge& fg = sumzero_gauges_[gidx];

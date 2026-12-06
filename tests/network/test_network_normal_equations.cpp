@@ -971,6 +971,66 @@ TEST(NetworkNormalEquationsTest, FoldReducedDdPriorsHardLimitEqualsSumZeroGauge)
             << "station " << r << " hard-limit reconstruction mismatch";
 }
 
+// A station added after a fold is a term of no folded gauge and of no folded DD prior, so
+// until the next reduce and fold it reconstructs as in a system without folds.  Both fold
+// lists hold one entry per station the fold saw: a read of the new station's entry without
+// a size check is past the end (the Debug library's range check ends the test process).
+TEST(NetworkNormalEquationsTest, AStationAddedAfterAFoldReconstructsWithoutItsCorrection) {
+    std::mt19937 gen(20261206);
+    const Eigen::Index n_shared = 3;
+    const auto stations = makeStations(gen, n_shared, {2, 3, 3}, {8, 9, 10}, false);
+    auto add = [&](NetworkNormalEquations& neq, std::size_t r) {
+        const auto& s = stations[r];
+        return neq.addStationObservations(s.A_s, s.A_r, s.W, s.y);
+    };
+    // Stations 0 and 1, reduced; station 2 is added after the folds.
+    auto build = [&](NetworkNormalEquations& neq) {
+        neq.addSharedInfo(1e-2 * Eigen::MatrixXd::Identity(n_shared, n_shared),
+                          Eigen::VectorXd::Zero(n_shared));
+        add(neq, 0);
+        add(neq, 1);
+        neq.reduce();
+    };
+    NetworkNormalEquations::SumZeroGauge gz;
+    gz.terms = {{0, 0}, {1, 0}};
+    using Term = NetworkNormalEquations::DdPriorBlock::Term;
+    NetworkNormalEquations::DdPriorBlock blk;
+    blk.rows = {{Term{0, 0, +1.0}, Term{1, 0, -1.0}}};
+    blk.Pz = (Eigen::MatrixXd(1, 1) << 0.04).finished();
+    blk.zhat = (Eigen::VectorXd(1) << 1.5).finished();
+
+    NetworkNormalEquations plain(n_shared), gauged(n_shared), carried(n_shared);
+    build(plain);
+    build(gauged);
+    build(carried);
+    gauged.foldReducedSumZeroGauges({gz});
+    carried.foldReducedDdPriors({blk});
+    ASSERT_EQ(gauged.numSumZeroGauges(), 1u);
+    ASSERT_EQ(carried.numDdPriorBlocks(), 1u);
+
+    const Eigen::VectorXd x_s = (Eigen::VectorXd(n_shared) << 0.25, -1.5, 3.0).finished();
+    // Each fold corrects a station it saw, so the comparisons below are not of two no-ops.
+    EXPECT_GT(gauged.reconstructStationParts(1, x_s).sumzero.norm(), 1e-6);
+    EXPECT_GT(carried.reconstructStationParts(1, x_s).ddprior.norm(), 1e-6);
+
+    for (NetworkNormalEquations* neq : {&plain, &gauged, &carried}) ASSERT_EQ(add(*neq, 2), 2u);
+    const Eigen::VectorXd expected = plain.reconstructStation(2, x_s);
+    ASSERT_EQ(expected.size(), 3);
+    for (const NetworkNormalEquations* neq : {&gauged, &carried}) {
+        const auto parts = neq->reconstructStationParts(2, x_s);
+        EXPECT_EQ((neq->reconstructStation(2, x_s) - expected).cwiseAbs().maxCoeff(), 0.0);
+        EXPECT_EQ((parts.x_r - expected).cwiseAbs().maxCoeff(), 0.0);
+        EXPECT_EQ(parts.sumzero.cwiseAbs().maxCoeff(), 0.0);
+        EXPECT_EQ(parts.ddprior.cwiseAbs().maxCoeff(), 0.0);
+    }
+
+    // After the next reduce and fold the list covers station 2, still a term of no gauge.
+    gauged.reduce();
+    gauged.foldReducedSumZeroGauges({gz});
+    ASSERT_EQ(gauged.numSumZeroGauges(), 1u);
+    EXPECT_EQ((gauged.reconstructStation(2, x_s) - expected).cwiseAbs().maxCoeff(), 0.0);
+}
+
 // Off-path byte-identity: an empty DD-prior list is a no-op.
 TEST(NetworkNormalEquationsTest, FoldReducedDdPriorsEmptyIsNoOp) {
     std::mt19937 gen(777);
