@@ -943,6 +943,7 @@ add_executable(gnss_tests
     tests/test_float_phase_scale.cpp
     tests/test_network_iono_file.cpp
     tests/test_network_iono_file_read_edges.cpp
+    tests/test_network_iono_file_typed_links.cpp
     tests/test_network_zwd_prior.cpp
     tests/test_network_iono_wire.cpp
     tests/test_network_iono_same_epoch.cpp
