@@ -442,3 +442,5 @@ ARHT 147, WTZZ 144, CEDU 147, BAKE 147, ARHT 143, ARHT 146, POHN 147, WUH2 146, 
 Arm (b) sent to the integration session as an unarmed row on the managing session's word: branch
 `user/pair-settle-2026-12-02` at `01981d3`, merge default off, identity pair, then the 85 fixing starts and the simulator
 start with arm (b)'s keys in the arm configs only, against `agu3_ridx`.
+
+Correction (2026-12-06): the bound "each under 6.2 points" of the twelve starts named without figures above is "each 6.2 points or less". CIBG 143 holds 57.1 against 63.3 %, 6.2 points less (`_user/dfg/g8_witness_dfg8b.txt`); the other eleven hold 0.4 to 5.4 points less.
