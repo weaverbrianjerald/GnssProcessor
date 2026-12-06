@@ -10,6 +10,7 @@
 #include "config/GnssConfig.hpp"
 #include "filter/IlsCore.hpp"               // ils::ilsFixDecorrelatedPartial
 #include "filter/StateKeySchema.hpp"        // StateKeys::makeAmbiguityKey
+#include "network/ar/RingFix.hpp"           // RingFixChordFloats, ringFixChordFloatsRecall (the chord table's reuse)
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"
 #include "network/driver/Run.hpp"
@@ -920,6 +921,9 @@ networkChainFrameChordTable(NetworkRun& run, const NetworkEpoch& ep, const Chain
     const std::vector<StationAssembly>& asm_res = ep.assembly.asm_res;
     const std::vector<int>& est_index_of = ep.assembly.est_index_of;
     const std::vector<ChainEdgeObs>& edges = cls.edges;
+    // The ring fix's chord floats of this epoch (null without the ring fix).
+    RingFixChordFloats* const ring_floats =
+        run.ctx.carry.ring_fix ? &run.ctx.carry.ring_fix->chord_floats : nullptr;   // written: its reuse counts
     // ---- End of the bindings ----
     std::set<std::tuple<int, std::string, std::string>> tree_arcs;
     std::set<std::string> chain_signals;
@@ -944,7 +948,19 @@ networkChainFrameChordTable(NetworkRun& run, const NetworkEpoch& ep, const Chain
         if (rows.empty()) continue;
         const std::size_t est_idx = static_cast<std::size_t>(est_index_of[i]);
         std::vector<char> filled;
-        if (!chainChordFloats(est, est_idx, x_s, plan.shared_datum, cols, rows, filled)) continue;
+        // The ring fix's readings asked the same estimator, shared estimate, datum and assembly for the floats of
+        // this epoch (nothing between sol-prep and this stash-tail observer writes them): a station whose request
+        // is the same list takes that result, which is the same call on the same inputs.
+        bool station_ok = false;
+        if (ring_floats != nullptr
+            && ringFixChordFloatsRecall(*ring_floats, t.week, t.tow, static_cast<int>(i), est_idx, rows, filled,
+                                        station_ok)) {
+            ++ring_floats->reused;
+        } else {
+            if (ring_floats != nullptr) ++ring_floats->recomputed;
+            station_ok = chainChordFloats(est, est_idx, x_s, plan.shared_datum, cols, rows, filled);
+        }
+        if (!station_ok) continue;
         for (std::size_t r_i = 0; r_i < rows.size(); ++r_i) {
             if (!filled[r_i]) continue;
             ChainChordRow& r = rows[r_i];
@@ -1266,6 +1282,14 @@ int networkChainFrameRunEnd(const NetworkRunEndView& v) {
     log->info("Network (chain frame): chord table {} row(s): {} with a band determined by the "
               "two-band fix, {} with a band the lattice implies, {} conflict(s).",
               c.cf_chord_rows, c.cf_chord_pair_det, c.cf_chord_lattice, c.cf_chord_conflicts);
+    // The chord table's floats taken from the ring fix's readings of the same epoch (zero taken with the ring fix
+    // armed would mean the reuse never connected).
+    if (ctx.carry.ring_fix) {
+        const RingFixChordFloats& rcf = ctx.carry.ring_fix->chord_floats;
+        log->info("Network (chain frame): chord floats of {} station-epoch(s) taken from the ring fix's readings of "
+                  "the same epoch, {} computed again (no reading, or another request).",
+                  rcf.reused, rcf.recomputed);
+    }
     {
         const int m = static_cast<int>(CarryMechanism::Eq34Shift);
         std::string sites;
