@@ -926,6 +926,7 @@ add_executable(gnss_tests
     tests/test_ar_wl_arc_success_rate.cpp
     tests/test_ar_extra_signals.cpp
     tests/test_ar_hold_release.cpp
+    tests/test_ar_arc_age.cpp
     tests/test_ar_search_pivot.cpp
     tests/test_held_memory.cpp
     tests/test_ar_hold_misfit.cpp
