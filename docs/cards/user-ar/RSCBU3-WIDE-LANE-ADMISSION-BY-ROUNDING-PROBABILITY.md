@@ -31,7 +31,7 @@
 never held), against a stated expectation of 0.011; the pooled held share after minute 60 falls to
 86.4 % (0.05 m) and 86.8 % (0.12 m) against 89.3 %, past the 2-point bar, lost in five starts where the earlier
 wide lanes make the all-at-once narrow-lane set fail its ratio and pair tests. At 0.12 m the test holds as at
-0.05 m with honest code rows (arc t over 3.29: 2.6 % against 3.9 %). Bar not met; nothing armed. The managing session then ordered the arming at 0.12 m for merge round 13 (commit `30ff90f`, on the author's word only). The 146_cibg contradiction is the phase's: the iono-free float of a low arc, with no slip in the raw data. The narrow-lane float is honest at no arc age before it is held.
+0.05 m with honest code rows (arc t over 3.29: 2.6 % against 3.9 %). Bar not met; nothing armed. The managing session then ordered the arming at 0.12 m for merge round 13 (commit `30ff90f`, on the author's word only). The 146_cibg contradiction is the phase's: the iono-free float of a low arc, with no slip in the raw data. The narrow-lane float is honest at no arc age before it is held. The armed test's early tail (read 2026-12-05 evening): in the first 15 minutes after a re-seed its stated probability is too small by about 70 times on the field, every wrong pass is one cycle, two wrong runs ripened in 244 starts and both were refused at the narrow-lane step; no remedy key, the test stays as armed. The package rows (read 2026-12-05 night, rows `pkF99`, `pkB99`, `pkO99`; nothing of the package is armed): `min_success_rate` 0.99 with `wl_rounding_alpha` 0.001 brings the first lasting hold 6.5 to 12 minutes sooner on three beds with 0 integers different; `troposphere_q` 2e-8 adds nothing to it and costs settled position at WTZZ on four of five days, so the package splits and only the bar pair goes to the author as the arming question.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -495,3 +495,152 @@ narrow-lane fix of the set that contains G11 is right under the corrected wind-u
 the test brings in a low pair the fixed cap never admitted, and here that admission was right and used.
 (`gates/user_float_cal/sr_bar/s14_wl.py`, `s14_wl_hqS_s14.txt`. The reading first called this fix wrong; that was the
 old truth key, which re-took the wind-up at the 180 s gap where the engine's accumulation runs through.)
+
+## 2026-12-05: the early tail of the armed wide-lane test (near-miss census, its cause, the remedies weighed, the harm path)
+
+The managing session's orders of the evening of 2026-12-05, read from the files of the round 15 rows (engine
+m1205r15; field `cmbC15`, `fb995`, `fb99`, 85 E26 starts; Oregon `pcCo`, 98 starts; bed `hqS15`, 61 receivers). No run
+was made for this section. Readers and records in `D:\GnssProcessorSupport\gates\user_float_cal\sr_bar\`:
+`wl_nearmiss.py` (`wl_nearmiss.txt`), `wl_case.py` (`wl_case.txt`), `wl_honesty.py` (`wl_honesty_<bed>.txt`),
+`wl_sigma_report.txt`, `wl_persist_bound.py`, `wl_age_gate.py` (`wl_age_gate.txt`), `wl_harm_path.txt`.
+
+**The test's probability.** p_wrong (FixingGateForms.cpp, `wlRoundingFailureProbability`) is the posterior weight of
+the neighbouring integers on the lattice under a flat prior, from the fraction d = w - round(w) and the filter's
+accumulated float sigma_w: s = sum over k >= 1 of exp(-(k^2 - 2kd) / 2 sigma^2) + exp(-(k^2 + 2kd) / 2 sigma^2),
+p = s / (1 + s). At sigma 0.2 the level 1e-3 admits any |d| under about 0.2.
+
+**Near-miss census** (passing runs: p_wrong <= 1e-3, one integer, gaps of 120 s or less; a near miss is a run at an
+integer other than the wide lane held later on the same segment). Two runs ripened at a wrong integer, both present in
+`cmbC15` as in the success-rate rows: 143_scrz G02-G27 (120 s, admitted one epoch) and 147_utqi G31-G04 (570 s,
+admitted 7.5 minutes). Neither became a held integer.
+
+**Cause: an optimistic sigma, not an unflagged slip.** In all three long cases (the two above and 143_scrz G08-G10,
+90 s) the raw single-difference Melbourne-Wubbena series of the user's RINEX, which has no memory, shows an excursion
+of the code that returns (multipath at 21 to 27 deg; a 10-minute excursion under strong ionospheric activity at
+UTQI), not a lasting step. The filter's phase innovations exclude any one-cycle wide-lane change on those arcs: their
+ionosphere-free part stays at or under 2.3 to 4.0 cm, against at least 5.1 cm for the least visible change (the
+(-4,-5) family, which moves the geometry-free phase 46 cm; the (4,3) and (5,4) families move the ionosphere-free phase
+0.8 to 0.9 m). Each run was read 3 to 5 minutes after a re-seed, where the float is a mean of 6 to 9 epochs of one
+correlated excursion and the stated sigma counts them as independent. At UTQI the MW detector's flag at 273000 opened
+the excursion and re-seeded the float onto it.
+
+**Honesty of sigma_w** (z = (w - N) / sigma_w over float pair-epochs; N held later, the truth on the bed). The rms of z
+is 0.96 on the field (0.93 in the first 5 minutes), 0.53 on Oregon, 0.85 on the bed: the failure is in the tail of the
+first minutes, not the rms. On the field |z| over 4 is 0.43 % of the first 5 minutes (about 70 times the Gaussian).
+Read in `fb99`, which holds the UTQI segment: 33 wrong passing pair-epochs among 27,645 against 0.48 promised by the
+stated p_wrong (0 to 5 minutes 13, 5 to 10 minutes 12, 10 to 15 minutes 8), none after 15 minutes. Oregon: 3 against
+0.62. Bed: 0 against 0.05; the simulated code is white and its tails are empty.
+
+**Remedies weighed, none pursued.** A longer persistence (`wl_branch_persist_s` 600 or 900 s) delays every admission
+by 8 or 13 minutes and removes the UTQI run by one epoch (570 s). A gate on minutes since the re-seed leaves about
+45 % of admissions untouched but delays the early ones, every satellite at the run start among them, by about the
+gate, and removes the UTQI run only from 12 minutes, by 1.5 minutes. No key gates the wide-lane test by minutes since
+a re-seed; the nearest, `min_arc_info`, keeps a young pair out of the narrow-lane candidates. The rows `fbW600` and
+`fbW900` were made and withdrawn unrun.
+
+**The harm path.** Every wrong passing pair-epoch is one cycle off: 0 of two or more among 101,193 passing pair-epochs
+on three beds (field `cmbC15` and `fb99`, Oregon `pcCo`, bed `hqS15`). The two admitted runs were refused at the
+narrow-lane step. At 143_scrz the narrow-lane float of G02-G27 sat at -19.508 under the wrong wide lane (-34) and at
+-22.948 under the right one (-33) seven minutes later: the 3.53-cycle move of the ionosphere-free row less the
+float's drift, a fraction of 0.49. The five-pair search failed its ratio test (1.07); the four held pairs stayed held,
+and one epoch passed without a new fix. At 147_utqi the narrow-lane float itself carried 0.5 to 0.6 cycle sigma on an
+8-minute arc and its fraction was 0.16 to 0.45, which hides the offset; every search failed its ratio test (1.12 to
+1.37), as it did before the admission, and the station's first hold came at 277380. A one-cycle admission reveals
+itself at the narrow-lane step when the narrow-lane float is precise; when the float is young, the defence is the
+ratio and success-rate tests, not the fraction. A two-cycle error would move N1 by 7.06 cycles (fraction 0.06) and
+pass a fraction test; none passed.
+
+**Ruling (the managing session).** The armed test stays as armed, and the early tail is recorded as a known property
+with the counts above. The structural remedy, an effective sample count of the code in sigma_w, stays on the later
+list; nothing goes to the author as a question.
+
+**Two corrections to the evening's first reports.** (1) A re-seed without an "ambiguities reset" line in the log (a
+loss of lock, an MW detector flag) shows only as a rise of the float sigma; counted with those, the three runs began
+3.0, 4.0 and 4.0 minutes after their re-seeds (first reported 9.5, 54.0 and 4.0). (2) The count of wrong passing
+pair-epochs in `cmbC15` (12) covers four runs, not five, and "none after minute 10" held for `cmbC15` only: that row
+never holds the UTQI segment, so the run had no reference there; read in `fb99` the last wrong passing epoch is at 13.5
+minutes since the re-seed.
+
+## 2026-12-05: the package rows (`pkF99`, `pkB99`, `pkO99`) and the split ruling
+
+The managing session's order of the night of 2026-12-05: one row per bed with everything the colour-state question
+would arm, read against that bed's control. Each arm is the control's `arm.json` with exactly three keys set:
+`filter.process_noise.troposphere_q` 1e-9 to 2e-8, `estimation.ambiguity_resolution.wl_rounding_alpha` 0.001 and
+`estimation.ambiguity_resolution.min_success_rate` 0.99, the value named by the managing session after the Oregon bar
+rows. The key differences were checked on every arm (`pkg_keydiff.txt`). Rows: field `pkF99` against `cmbC15` (85 E26
+starts), bed `pkB99` against `hqS15` (61 receivers), Oregon `pkO99` against `pcCo` (98 starts). Engine m1205r15, 244
+of 244 runs exit 0; the `pk*995` arms were made and stay unrun. Makers, readers and logs in
+`D:\GnssProcessorSupport\gates\user_float_cal\sr_bar\`: `pkg_rows.py`, `pkg_read.sh`, `pkg_read_*.log`,
+`wtzz_q_table.py` (`wtzz_q_table.txt`).
+
+**Before the package: the success-rate bar rows.** On Oregon (`pcCo995`, `pcCo99` against `pcCo`, 98 starts), 0
+integers differ frame-free in 47,286 epoch-signals, and `pcCoA` equals `pcCo` byte for byte at the 14 starts of hour
+18. The first lasting hold comes 4.5 and 6.75 minutes sooner (75 starts sooner, 0 later), with no start settled worse
+by 0.5 cm. With the field rows (0 integers different) and the bed rows (0 held epochs wrong reference-free), no bed
+separates 0.995 from 0.99 on integers, and 0.99 gains more on each.
+
+**The package against the controls** (this session's read; integers frame-free where both rows hold):
+
+| | field `pkF99` | bed `pkB99` | Oregon `pkO99` |
+|---|---|---|---|
+| integers different | 0 in 37,970 epoch-signals | 0 wrong reference-free in 36,612 held epochs | 0 in 47,090 epoch-signals |
+| first lasting hold, paired median | -6.5 min (67 sooner, 5 later) | -12.0 min (58 sooner, 0 later) | -6.5 min (80 sooner, 10 later) |
+| settled, paired median | +0.02 cm | -0.22 cm | +0.06 cm |
+| starts worse / better by 0.5 cm | 9 / 12 | 0 / 14 | 7 / 8 |
+| hold share from minute 60, mean | 87.5 to 89.6 % | 93.3 to 97.9 % | 92.0 to 93.4 % |
+| rejoin after a re-seed, run start | -6.0 min (12 later, 334 sooner) | -10.0 min (0 later, 265 sooner) | -5.0 min (28 later, 362 sooner) |
+| rejoin after a re-seed, mid-run | 0.0 min | 0.0 min | 0.0 min |
+
+Starts worse by 0.5 cm or more. Field: 143_cibg 2.88 to 3.79, 143_wtzz 3.93 to 5.41, 144_scrz 7.21 to 8.33, 144_wtzz
+5.62 to 6.19, 145_wtzz 3.91 to 5.74, 146_pohn 10.16 to 10.98, 146_wtzz 3.15 to 6.17, 147_cedu 1.95 to 2.58, 147_pohn
+9.53 to 11.80 cm. Oregon: 316_09_mcso 1.32 to 1.88, 316_15_ukia 0.96 to 1.51, 316_21_oakr 1.54 to 2.06, 318_06_tdls
+1.58 to 2.25, 318_09_oakr 2.56 to 5.58, 318_12_mcso 1.84 to 2.38, 318_18_ukia 1.39 to 12.50 cm (first lasting hold 96.5
+to 123.0 min). Bed: none; the largest are s36 3.22 to 3.61, s29 2.82 to 3.05, s42 2.71 to 2.93 cm. No start loses a
+lasting hold; one Oregon start gains one (318_18_mcso, 174.0 to 86.0 min, 10.73 to 1.67 cm). The bed's wet delay
+against truth at 110 to 120 minutes: rms z 1.26 (`hqS15` 2.43, `hqSq2` 1.24), share over 2 0.12, error 8.8 mm, stated
+sd 6.8 mm.
+
+**The package against its parts** (does the wet-delay noise key add to the bar pair?):
+
+- `pkF99` against `fb99`: 0 integers different in 41,138; first lasting hold 0.0 min (5 sooner, 37 later); settled
+  +0.04 cm, 10 starts worse by 0.5 cm (the nine above and 146_dav1 1.47 to 2.00 cm).
+- `pkO99` against `pcCo99`: 0 in 49,828; first lasting hold 0.0 min (6 sooner, 35 later); settled +0.07 cm, 7 worse
+  by 0.5 cm.
+- `pkB99` against `bb99`: first lasting hold 0.0 min (5 sooner, 27 later); settled -0.12 cm, 1 worse by 0.5 cm (s36
+  2.98 to 3.61 cm). Against `hqSq2`: first lasting hold -13.5 min (57 sooner, 0 later), settled -0.03 cm.
+
+The bar pair's gain survives in the package unchanged; the wet-delay noise key adds nothing to the first hold and
+carries the position losses of the observed beds, where every integer is the same.
+
+**Where the wet-delay noise key loses on the field** (fb99 to pkF99, 85 starts, by two properties of the start in
+fb99 after minute 60):
+
+| class | starts | settled change, median | worse by 0.5 cm | better by 0.5 cm |
+|---|---|---|---|---|
+| median held satellites 0 to 4 | 13 | +0.14 cm | 2 | 0 |
+| median held satellites 5 to 6 | 58 | +0.09 cm | 7 | 9 |
+| median held satellites 7 to 8 | 14 | -0.10 cm | 1 | 1 |
+| hold share under 80 % | 16 | +0.15 cm (mean +0.56) | 6 | 2 |
+| hold share 80 to under 100 % | 6 | +0.05 cm | 0 | 1 |
+| hold share 100 % | 63 | +0.01 cm | 4 | 7 |
+
+The loss gathers in starts that hold only part of the time after minute 60 (6 of the 16 under 80 %, among them WTZZ on
+days 143 to 146 at a share of 62 to 70 % with a median of 5 held satellites), but it is not confined to them: four
+starts held throughout (143_cibg, 144_scrz, 146_dav1, 147_cedu) are worse by 0.5 to 1.1 cm. The count of held
+satellites separates less (Spearman -0.11; hold share -0.16). No rule is built from this table.
+
+**The managing session's re-count** (its own tools, marked as such): field first lasting hold 55.0 to 46.5 min, paired
+-6.5, integers 0 different in 253,087 satellite-epoch-signals, settled pooled 2.12 to 2.00 cm, 9 worse and 12 better at
+the 0.5 cm bar; WTZZ settled 3.93 to 5.41, 5.62 to 6.19, 3.91 to 5.74, 3.15 to 6.17, 5.88 to 5.18 cm on days 143 to 147,
+hold share from minute 60 67.9 to 49.6 % (145) and 62.1 to 52.9 % (146), Up scatter after minute 60 from 3.1 to 3.6 cm
+up to 4.5 to 5.1 cm on days 143, 145 and 146. Bed: settled 2.51 to 2.27 cm, paired -0.22 (45 smaller, 16 larger),
+integers 0 different in 469,750; wet-delay rms z at 110 to 120 min `hqS15` 2.41, `bb99` 2.47, `hqSq2` 1.23, `pkB99`
+1.25. Oregon: first lasting hold 50.5 to 42.2 min, paired -6.5 (79 sooner, 10 later), integers 0 different in 286,832.
+Where the figures differ: Oregon 79 against 80 starts sooner (98 finite pairs in this read); the bed's median settled
+2.26 against 2.27 cm; the wet-delay rms z 2.43 and 1.26 here over 60 receivers without SZZ, 2.41 and 1.25 there.
+
+**The managing session's ruling:** "the package splits. The bar pair (`min_success_rate` 0.99 with
+`wl_rounding_alpha` 0.001, on the colour state as it is armed) goes to the author as the arming question: three beds,
+6.5 to 12 min, 0 integers different, 0 wrong on the bed. `troposphere_q` 2e-8 does NOT go with it: it makes the bed's
+wet-delay sigma honest and moves no median, but WTZZ is worse on four of five days and loses hold share on two. It stays
+a test key; the author hears both halves." Nothing is armed.
