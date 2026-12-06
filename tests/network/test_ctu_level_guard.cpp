@@ -23,6 +23,7 @@
 #include "network/solve/ClockLevel.hpp"
 #include "network/carry/CouplingExact.hpp"
 #include "network/driver/RunTypes.hpp"
+#include "../support/CarryKeyIds.hpp"   // testCarryKey: a key of the exact update's maps
 
 #include <Eigen/Dense>
 
@@ -178,8 +179,12 @@ CouplingExactEpoch levelEpoch(double v_level_noise) {
     const double L = 1e-4;
     ep.P = Eigen::MatrixXd::Constant(n, n, L);
     ep.P(0, 0) += 1e-6; ep.P(1, 1) += 2e-6; ep.P(2, 2) += 3e-6;
+    // Row 0 a GPS clock, rows 1 and 2 phase biases (clk_p below): the keys only label the rows.
+    const CarryKey keys[3] = {gnss_test::testCarryKey(SharedParamKind::Clock, "G01"),
+                              gnss_test::testCarryKey(SharedParamKind::PhaseBias, "G01", "L1C"),
+                              gnss_test::testCarryKey(SharedParamKind::PhaseBias, "G01", "L2W")};
     for (int k = 0; k < 3; ++k) {
-        ep.p_of_key[std::to_string(k)] = k;
+        ep.p_of_key[keys[k]] = k;
         ep.s_of_p.push_back(k);
         ep.route_p.push_back(0);
         ep.clk_p.push_back(k == 0 ? 1 : 0);

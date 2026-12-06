@@ -1184,6 +1184,7 @@ add_executable(gnss_tests
     tests/test_clock_level_carry.cpp
     tests/network/test_coupling_exact_update.cpp
     tests/network/test_coupling_row_flat_sums.cpp
+    tests/network/test_carry_key.cpp
     tests/network/test_coupling_long_horizon.cpp
     tests/network/test_carry_recursion_oracle.cpp
     tests/network/test_network_clock_clone.cpp

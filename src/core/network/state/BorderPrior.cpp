@@ -379,7 +379,8 @@ bool d2FoldKey(D2FoldEpoch& fe, CarryPrior& cp, bool dense, double& var_eff, boo
         if (!d2StsReleased(fe, cp.sat)) {               // retired-datum key, scoped mode only (RTA-2)
             if (dense && ctx.knobs.carry_cpl_exact && ctx.carry.cxu_epoch.ok) {
                 const CouplingExactEpoch& xe = ctx.carry.cxu_epoch;
-                const auto pk = xe.p_of_key.find(sharedCarryKey(cp.kind, cp.sat, cp.signal));
+                const std::optional<CarryKey> key = carryKeyOf(cp.kind, cp.sat, cp.signal);
+                const auto pk = key ? xe.p_of_key.find(*key) : xe.p_of_key.end();
                 if (pk != xe.p_of_key.end()
                     && xe.s_of_p[static_cast<std::size_t>(pk->second)] >= 0)
                     ++ctx.counters.cxu_fold_retired_in_s;   // the rows carried it in S
@@ -1006,7 +1007,10 @@ std::vector<const CarryPrior*> cxuIndexCarriedKeys(NetworkRunContext& ctx, Coupl
             // of the rows' terms on it.
             CouplingExactDRoute r;
             const double v = cxuRowsVar(ctx, cp, r);
-            if (std::isfinite(v)) ep.q_outside[key] = std::max(0.0, v - cp.var);
+            // The carry's strings are renderings of typed identities, so the key always exists.
+            const std::optional<CarryKey> ck = carryKeyOf(cp.kind, cp.sat, cp.signal);
+            // (a text that is not an identity: no entry; none is written)
+            if (ck && std::isfinite(v)) ep.q_outside[*ck] = std::max(0.0, v - cp.var);
             continue;
         }
         cp_of_p[rit->second] = &cp;
@@ -1032,8 +1036,10 @@ void cxuSelectS(NetworkRunContext& ctx, const NetworkEstimator& est, CouplingExa
     for (int p = 0; p < np; ++p) {
         const CarryPrior* cp = cp_of_p[static_cast<std::size_t>(p)];
         if (!cp) continue;                   // a dense row with no carried entry: D (Skipped)
-        const std::string key = sharedCarryKey(cp->kind, cp->sat, cp->signal);
-        ep.p_of_key[key] = p;
+        // The carry's strings are renderings of typed identities, so the key always exists.
+        const std::optional<CarryKey> key = carryKeyOf(cp->kind, cp->sat, cp->signal);
+        // (a text that is not an identity: no entry; none is written)
+        if (key) ep.p_of_key[*key] = p;
         ep.clk_p[static_cast<std::size_t>(p)] = (cp->kind == SharedParamKind::Clock) ? 1 : 0;
         // The constellation letter is read for clock rows only (their sat is a satellite).
         ep.cc_p[static_cast<std::size_t>(p)]  =

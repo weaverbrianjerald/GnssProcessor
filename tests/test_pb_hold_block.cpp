@@ -53,6 +53,7 @@
 #include <string>
 #include <vector>
 #include "support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "support/CarryKeyIds.hpp"   // testCarryKey: a key of the exact update's maps
 
 namespace fs = std::filesystem;
 
@@ -130,7 +131,7 @@ CouplingExactEpoch exactEpoch(const Eigen::VectorXd& x, const Eigen::MatrixXd& P
     std::vector<double> qs, sh;
     for (int p = 0; p < np; ++p) {
         const auto& k = keys[static_cast<std::size_t>(p)];
-        ep.p_of_key[keyOf(k)] = p;
+        ep.p_of_key[gnss_test::testCarryKey(k.kind, k.sat, k.signal)] = p;
         ep.clk_p[static_cast<std::size_t>(p)] = (k.kind == SharedParamKind::Clock) ? 1 : 0;
         ep.s_of_p[static_cast<std::size_t>(p)] = static_cast<int>(ep.p_of_s.size());
         ep.p_of_s.push_back(p);
@@ -329,7 +330,7 @@ TEST(PbHoldBlockTest, TheRowIsTheBlocksFunctionalWithEveryCrossTerm) {
     EXPECT_NEAR(st.var, rd.var_add, 1e-15);
     // A key of the functional outside the block is named.
     CouplingExactEpoch out = ep;
-    out.p_of_key.erase("G01|PB|L2W");
+    out.p_of_key.erase(gnss_test::testCarryKey(SharedParamKind::PhaseBias, "G01", "L2W"));
     const PbHoldCloneStep so = pbHoldCloneAdvanceRow(cloneInputs(out, post, x), "G01",
                                                      pbHoldCloneOwnPv(pr), terms, value, 0.0, 2.0);
     EXPECT_FALSE(so.ok);

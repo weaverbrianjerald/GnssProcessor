@@ -442,7 +442,8 @@ bool coupledRowsOnOwnClockColumn(const NetworkRunContext& ctx, const std::string
     const CouplingExactEpoch& xe =
         ctx.carry.ccl.rows_on ? ctx.carry.ccl.rows_epoch : ctx.carry.cxu_epoch;
     if (!xe.ok) return false;
-    const auto pk = xe.p_of_key.find(sharedCarryKey(SharedParamKind::Clock, sat, std::string{}));
+    const std::optional<CarryKey> key = carryKeyOf(SharedParamKind::Clock, sat, std::string_view{});
+    const auto pk = key ? xe.p_of_key.find(*key) : xe.p_of_key.end();
     if (pk == xe.p_of_key.end()) return false;
     const int p = pk->second;
     if (p < 0 || static_cast<std::size_t>(p) >= xe.s_of_p.size()) return false;

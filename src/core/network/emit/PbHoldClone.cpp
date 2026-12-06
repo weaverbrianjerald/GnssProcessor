@@ -126,9 +126,11 @@ PbHoldCloneStep pbHoldCloneAdvanceRow(const PbHoldCloneInputs& in, const std::st
     }
     // The row's own keys (the parent clock for the clock row; the clock and the band pair
     // for the block member's phase-visible row).
-    std::vector<std::string> own_key(own.size());
+    // The carried identities of the own keys and of the terms (the strings converted once, here);
+    // a text that is not an identity has no stashed row, no fold inflation and matches no own key.
+    std::vector<std::optional<CarryKey>> own_key(own.size());
     for (std::size_t i = 0; i < own.size(); ++i)
-        own_key[i] = sharedCarryKey(own[i].kind, sat, own[i].signal);
+        own_key[i] = carryKeyOf(own[i].kind, sat, own[i].signal);
     std::vector<std::pair<int, double>> pterms;
     std::vector<PbHoldCloneTerm>        kept;         // pinned and outside-block terms
     std::map<char, double>              out_clk_def;  // clock-family deficit of those terms
@@ -136,8 +138,8 @@ PbHoldCloneStep pbHoldCloneAdvanceRow(const PbHoldCloneInputs& in, const std::st
     double tu_var  = 0.0;                             // kappa terms outside the block
     double rev     = 0.0;                             // the border's revision along the row
     for (const PbHoldCloneTerm& tm : row_terms) {
-        const std::string key = termKey(tm);
-        const auto pit = xe->p_of_key.find(key);
+        const std::optional<CarryKey> key = carryKeyOf(tm.kind, tm.sat, tm.signal);
+        const auto pit = key ? xe->p_of_key.find(*key) : xe->p_of_key.end();
         if (pit != xe->p_of_key.end()) {
             // A stashed dense key: the one rule (S updated, D re-attributed through P).
             pterms.emplace_back(pit->second, tm.coeff);
@@ -163,7 +165,7 @@ PbHoldCloneStep pbHoldCloneAdvanceRow(const PbHoldCloneInputs& in, const std::st
         // all but name, which the design forbids: the clone dies (so does a row whose other
         // own key, a phase bias of the block member's pair, is there).
         for (std::size_t i = 0; i < own_key.size(); ++i) {
-            if (key == own_key[i]) {
+            if (key && own_key[i] && *key == *own_key[i]) {
                 out.death       = PbHoldCloneDeath::ParentOutside;
                 out.outside_own = static_cast<int>(i);
                 return out;
@@ -171,7 +173,7 @@ PbHoldCloneStep pbHoldCloneAdvanceRow(const PbHoldCloneInputs& in, const std::st
         }
         ++out.n_outside;
         const double nan   = std::numeric_limits<double>::quiet_NaN();
-        const auto   qo    = xe->q_outside.find(key);
+        const auto   qo    = key ? xe->q_outside.find(*key) : xe->q_outside.end();
         const double prior = in.prior_of ? in.prior_of(tm) : nan;
         const double post  = (col >= 0 && in.post_of_col) ? in.post_of_col(col) : nan;
         if (col < 0 || qo == xe->q_outside.end() || !std::isfinite(prior)
@@ -243,7 +245,7 @@ PbHoldCloneStep pbHoldCloneAdvanceRow(const PbHoldCloneInputs& in, const std::st
     std::vector<int> own_s(own.size(), -1);
     bool all_s = !own.empty();
     for (std::size_t i = 0; i < own.size(); ++i) {
-        const auto pp = xe->p_of_key.find(own_key[i]);
+        const auto pp = own_key[i] ? xe->p_of_key.find(*own_key[i]) : xe->p_of_key.end();
         if (pp != xe->p_of_key.end()) own_s[i] = xe->s_of_p[static_cast<std::size_t>(pp->second)];
         if (own_s[i] < 0) all_s = false;
     }
@@ -664,7 +666,8 @@ void networkPbHoldCloneUpdate(NetworkRun& run, const NetworkEpoch& nep) {
     in.desc_of_p.assign(static_cast<std::size_t>(std::max<Eigen::Index>(0, xe0.P.rows())), PbHoldCloneTerm{});
     for (const CarryPrior& cp : ctx.carry.prev_carry) {
         if (cp.kind == SharedParamKind::VtecSh) continue;
-        const auto pit = xe0.p_of_key.find(sharedCarryKey(cp.kind, cp.sat, cp.signal));
+        const std::optional<CarryKey> key = carryKeyOf(cp.kind, cp.sat, cp.signal);
+        const auto pit = key ? xe0.p_of_key.find(*key) : xe0.p_of_key.end();
         if (pit == xe0.p_of_key.end() || pit->second < 0
             || static_cast<std::size_t>(pit->second) >= in.desc_of_p.size()) continue;
         PbHoldCloneTerm& d = in.desc_of_p[static_cast<std::size_t>(pit->second)];

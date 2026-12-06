@@ -69,6 +69,7 @@
 #include <string>
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "../support/CarryKeyIds.hpp"   // testCarryKey: a key of the exact update's maps
 
 namespace fs = std::filesystem;
 using namespace GnssProcessor;
@@ -564,7 +565,7 @@ struct DeferRun {
         // The rows' epoch as PASS B would have left it.
         CouplingExactEpoch xe;
         xe.ok = (at != RowsAt::Unbuilt);
-        xe.p_of_key[sharedCarryKey(SharedParamKind::Clock, "G03", std::string{})] = 0;
+        xe.p_of_key[gnss_test::testCarryKey(SharedParamKind::Clock, "G03")] = 0;
         xe.s_of_p = {at == RowsAt::InD ? -1 : 0};
         xe.clk_p = {1};
         xe.clone_s = {static_cast<char>(at == RowsAt::OnClone ? 1 : 0)};
