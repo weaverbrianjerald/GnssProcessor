@@ -207,3 +207,52 @@ the ionosphere (read by gps-user); the two share the station table, the epoch st
   height with exp(d (h_user - h_k)), the inverse-squared-distance mean, and the seed's sigma from its nearest
   distance (the table above). No seed when the nearest station is beyond 75 km.
 - A user outside the network (CABL, 107.5 km) receives the message and applies nothing, as the engine does today.
+
+## 2026-12-05 evening, addendum: the seed's height term as error propagation, and row S1h redefined
+
+Reader `row_seed/height_prop.py` (output `height_prop_out.txt`); no new run. The previous section's row S1h (sigma by the
+nearest distance, no height term) is withdrawn before any run: its failure at TDLS was predicted from the table.
+
+**The slope.** The seed reduces each neighbour with exp(d (h_user - h_k)), d from the epoch's weighted fit of
+ln zwd = a + bE + cN + dh. On the hourly fits from 01:00 to 23:00, d is -0.655 per km on day 316 (hour-to-hour standard
+deviation 0.084) and -0.552 on day 318 (0.164); between the days at the same hour one day's standard deviation is 0.157.
+The fit's own standard error of d is 0.045 formal and 0.074 to 0.082 scaled by its residual scatter (chi-square per degree
+of freedom 2 to 3). The slope moves about twice as much as one epoch's fit states.
+
+**Propagation.** One d serves the three neighbours, so the height term is |sum_k w_k red_k (h_user - h_k)| sigma_d (w_k
+the normalized inverse-squared-distance weights, red_k the reduced values, heights in km), combined with the distance
+table as sqrt(s^2 + term^2). The seed's error over that sigma at the 70 seeded starts:
+
+| set | starts | rms z, distance only | with the fit's standard error | with the spread of d (0.157) |
+|---|---|---|---|---|
+| all | 70 | 1.02 | 0.98 | 0.91 |
+| MCSO | 14 | 0.78 | 0.78 | 0.78 |
+| TDLS | 14 | 1.21 | 1.09 | 0.86 |
+| COND | 14 | 1.17 | 1.14 | 1.07 |
+| UKIA | 14 | 0.68 | 0.68 | 0.68 |
+| OAKR | 14 | 1.12 | 1.11 | 1.11 |
+
+At the named starts (z with distance only, the fit, the spread): 316_18_tdls -1.14, -1.00, -0.88; 318_18_tdls -1.90,
+-1.79, -1.33; 318_21_tdls -1.44, -1.36, -0.95; 318_18_oakr -1.55 in all three; 316_12_cond +2.00, +1.97, +1.81. The
+fit's standard error does not explain TDLS; the measured spread of d brings it to about one sigma and inflates no other
+user. OAKR is a distance case, not a height case: its neighbours lie 289 m below, 903 m above and 231 m below it, the
+reductions cancel in the weighted sum (term 0.1 to 0.4 mm), and its error belongs to its 70 to 77 km neighbours.
+316_12_cond (+14.0 mm, two sigma) is explained by neither term and stays open.
+
+**A limit on the neighbour's height difference instead** (neighbours within 75 km and within the limit, two at the
+least): at 300 m, 42 of the 70 starts lose the seed (all of TDLS, OAKR and UKIA); there the unseeded control pcCo settles
+at medians of 2.16, 1.73 and 1.33 cm with first holds of 52.5, 52.8 and 50.0 min against 2.01, 1.68 and 1.30 cm and 45.2,
+47.8 and 48.0 min seeded. At 500 m, 28 lose it (OAKR, UKIA); TDLS keeps a seed from re-chosen neighbours, still -11.8 mm
+at 318_18_tdls. A limit gives back 2 to 7 minutes of first hold where it removes the seed and does not mend 318_18_tdls.
+
+**Row S1h, redefined (prepared, not run; `make_S1h.py`, `keydiff_S1h.txt`, tickets `rows_S1h.txt` and `rows_S1c15.txt`).**
+Per seeded start, `network.closed_loop.zwd_prior_sigma_m` = sqrt(s(D)^2 + (lever 0.157)^2), both terms measured on the
+network alone: s from the distance table at D, the inverse-squared-distance weighted mean distance of the seed's three
+neighbours at the birth epoch; lever as above. Resulting sigmas: MCSO 7.0 mm (D 23.0 km), TDLS 9.1 to 11.1 mm (D 36.2 km,
+height term 5.8 to 8.6 mm; 316_18 9.1, 318_18 10.0, 318_21 10.7), COND 9.2 to 9.8 mm (D 52.3 km), OAKR 9.0 to 11.1 mm
+(D 73.9 to 74.3 km, so in the 50 to 75 km bin; 318_18_oakr 9.0), UKIA 12.5 to 12.6 mm (D 81.4 km). CABL and P381 stay
+outside the 75 km bound with no key. Engine m1205r15, against S1c15 (S1c's arms on the same engine), submitted only after
+m1205r15 is declared. The bar, set before the run: no start of the 98 settles worse than its S1c15 control by more than
+0.5 cm or loses a lasting hold, and the medians of first lasting hold and settled are not worse than S1c15's; stated, not
+required, how far 318_18_oakr and the three TDLS starts move. S1h measures whether the honest sigma costs anything; it
+is the sigma the wire sketch carries, and it does not claim hour 18 at TDLS.
