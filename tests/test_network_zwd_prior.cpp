@@ -514,11 +514,13 @@ TEST(NetworkZwdSigmaRule, AUserBeyondTheLastEdgeIsCountedAsExtrapolation) {
     NetworkZwdPrior prior;
     prior.setup(twelveEpochs({ { 0, epochWith("S02", 0.0225) } }), kUser, ruleSettings({ 5.0, 10.0 }));
     const ZwdSeedDecision d = prior.decide(kT0, 0.5, 0.5);   // S02 dropped: S01 and S10
+    // The height slope is fitted on all ten stations of the epoch, S02's changed value in (as for the value);
+    // D, the bin and the lever are taken over the kept S01 and S10 only.
     ASSERT_TRUE(d.apply);
     EXPECT_EQ(d.terms.bin, 2u);
-    EXPECT_NEAR(d.sigma_m, 0.012570320619, 1e-11);
-    EXPECT_NE(prior.runEndLine().find(">=10.0 km (beyond the last edge: extrapolation) 1; sigma applied min 0.01257 "
-                                      "median 0.01257 max 0.01257 m"),
+    EXPECT_NEAR(d.sigma_m, 0.012555015107, 1e-11);
+    EXPECT_NE(prior.runEndLine().find(">=10.0 km (beyond the last edge: extrapolation) 1; sigma applied min 0.01256 "
+                                      "median 0.01256 max 0.01256 m"),
               std::string::npos)
         << prior.runEndLine();
 }
