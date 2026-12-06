@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <cstring>
 #include <fstream>
 #include <set>
 #include <string_view>
@@ -64,30 +65,58 @@ struct CsvTrace {
     }
 };
 
-/// The rest of an opened trace, read in large blocks.  Text mode, as std::getline read it (CRLF arrives as LF).
-std::string readRest(std::ifstream& in) {
-    constexpr std::size_t kBlock = std::size_t{1} << 22;
-    std::string buf;
-    std::vector<char> block(kBlock);
-    while (in.read(block.data(), static_cast<std::streamsize>(kBlock)) || in.gcount() > 0)
-        buf.append(block.data(), static_cast<std::size_t>(in.gcount()));
-    return buf;
-}
-
-/// The lines of a block as std::getline gives them: split at '\n', a last line without one still counts, and a
-/// final '\n' adds no line.
-struct BlockLines {
-    const std::string& buf;
-    std::size_t pos{ 0 };
+/**
+ * The lines of the rest of an opened trace, as std::getline gives them: split at '\n', a last line without one
+ * still counts, and a final '\n' adds no line.  The trace is read in 4 MB blocks in text mode (CRLF arrives as LF)
+ * and only one block is held: the unfinished last line of a block is moved to the front of the buffer and the next
+ * block is read after it.  A line is valid until the next call of next().
+ */
+class TraceLines {
+public:
+    explicit TraceLines(std::ifstream& in) : in_(in) {}
 
     bool next(std::string_view& line) {
-        if (pos >= buf.size()) return false;
-        const std::size_t nl = buf.find('\n', pos);
-        const std::size_t end = (nl == std::string::npos) ? buf.size() : nl;
-        line = std::string_view(buf).substr(pos, end - pos);
-        pos = (nl == std::string::npos) ? buf.size() : nl + 1;
-        return true;
+        for (;;) {
+            const char* const b = buf_.data();
+            const void* const nl = (end_ > pos_) ? std::memchr(b + pos_, '\n', end_ - pos_) : nullptr;
+            if (nl != nullptr) {
+                const std::size_t at = static_cast<std::size_t>(static_cast<const char*>(nl) - b);
+                line = std::string_view(b + pos_, at - pos_);
+                pos_ = at + 1;
+                return true;
+            }
+            if (eof_) {   // the last line, without a newline
+                if (pos_ >= end_) return false;
+                line = std::string_view(b + pos_, end_ - pos_);
+                pos_ = end_;
+                return true;
+            }
+            readBlock();
+        }
     }
+
+private:
+    static constexpr std::size_t kBlock = std::size_t{1} << 22;
+
+    /// Carry the unfinished line to the front and read the next block after it.  A short read is the end of the
+    /// trace (the stream fails on it, so no later read would return anything).
+    void readBlock() {
+        const std::size_t carry = end_ - pos_;
+        if (carry > 0 && pos_ > 0) std::memmove(buf_.data(), buf_.data() + pos_, carry);
+        pos_ = 0;
+        end_ = carry;
+        if (buf_.size() < end_ + kBlock) buf_.resize(end_ + kBlock);
+        in_.read(buf_.data() + end_, static_cast<std::streamsize>(kBlock));
+        const std::size_t got = static_cast<std::size_t>(in_.gcount());
+        end_ += got;
+        if (got < kBlock) eof_ = true;
+    }
+
+    std::ifstream& in_;
+    std::vector<char> buf_;
+    std::size_t pos_{ 0 };   ///< Start of the next line in buf_.
+    std::size_t end_{ 0 };   ///< One past the last byte read into buf_.
+    bool eof_{ false };
 };
 
 /// splitCsv on a view: the same fields, the trailing carriage return dropped from the last one.
@@ -174,8 +203,7 @@ NetworkIonoFile NetworkIonoFile::read(const std::string& logs_dir, const std::ve
             return {};
         const std::size_t iw = c.col["week"], it = c.col["tow"], ista = c.col["station"], isat = c.col["sat"],
                           istate = c.col["state"];
-        const std::string buf = readRest(c.in);
-        BlockLines lines{ buf };
+        TraceLines lines(c.in);
         while (lines.next(line)) {
             if (line.empty() || line[0] == '#') continue;
             splitCsv(line, f);
@@ -194,8 +222,7 @@ NetworkIonoFile NetworkIonoFile::read(const std::string& logs_dir, const std::ve
             return {};
         const std::size_t iw = c.col["week"], it = c.col["tow"], iband = c.col["band"], ista = c.col["edge_sta"],
                           isat = c.col["edge_sat"], itarget = c.col["target_cyc"];
-        const std::string buf = readRest(c.in);
-        BlockLines lines{ buf };
+        TraceLines lines(c.in);
         while (lines.next(line)) {
             if (line.empty() || line[0] == '#') continue;
             splitCsv(line, f);
@@ -215,8 +242,7 @@ NetworkIonoFile NetworkIonoFile::read(const std::string& logs_dir, const std::ve
             return {};
         const std::size_t iw = c.col["week"], it = c.col["tow"], ista = c.col["station"], isat = c.col["sat"],
                           iel = c.col["elevation_deg"], iiono = c.col["iono_total_m"];
-        const std::string buf = readRest(c.in);
-        BlockLines lines{ buf };
+        TraceLines lines(c.in);
         while (lines.next(line)) {
             if (line.empty() || line[0] == '#') continue;
             splitCsv(line, f);
@@ -241,8 +267,7 @@ NetworkIonoFile NetworkIonoFile::read(const std::string& logs_dir, const std::ve
         if (!c.open(logs_dir + "/network_stations.csv", { "station", "ecef_x", "ecef_y", "ecef_z" }, error))
             return {};
         const std::size_t ista = c.col["station"], ix = c.col["ecef_x"], iy = c.col["ecef_y"], iz = c.col["ecef_z"];
-        const std::string buf = readRest(c.in);
-        BlockLines lines{ buf };
+        TraceLines lines(c.in);
         while (lines.next(line)) {
             if (line.empty() || line[0] == '#') continue;
             splitCsv(line, f);
