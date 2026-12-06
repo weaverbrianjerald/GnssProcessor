@@ -1451,8 +1451,21 @@ namespace GnssProcessor {
         // armed: read from it on a hit, written to it after a parse.  The records read back
         // are bit for bit the parsed ones, so the result is the same either way.
         std::optional<ProductDiskCache> disk_cache = openDiskCache(config_, log_manager_);
+        // The three kinds' cache files are read at once (ProductDiskCacheLoads), each taken below where it
+        // was loaded alone, so the log and every result are those of the serial loads.  The source lists are
+        // found here as the path getters find them, without their log lines; a kind whose list differs at its
+        // take is read serially then.  With the cache off, no thread starts.
+        std::optional<ProductDiskCacheLoads> cache_loads;
+        if (disk_cache) {
+            using Paths = std::vector<std::filesystem::path>;
+            Paths atx;
+            const auto atx_path = config_.getProductPath("ATX");
+            if (!atx_path.empty() && std::filesystem::exists(atx_path)) atx.push_back(atx_path);
+            cache_loads.emplace(*disk_cache, load_precise_orbits ? getPathsByExtension(".SP3") : Paths{},
+                                load_precise_clocks ? getPathsByExtension(".CLK") : Paths{}, std::move(atx));
+        }
         auto parseCached = [&](const std::vector<std::filesystem::path>& sources, auto& dest, auto parse) {
-            if (disk_cache && disk_cache->load(sources, dest)) return true;
+            if (cache_loads && cache_loads->take(sources, dest)) return true;
             const bool parsed = parse();
             if (parsed && disk_cache) disk_cache->store(sources, dest);
             return parsed;
