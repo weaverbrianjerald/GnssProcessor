@@ -181,11 +181,19 @@ void AmbiguityResolver::refreshArcAges_(const StateManager& state_manager,
         present.insert(k);
         ArcState& a = arcs_[k];
 
-        // A refloat (resetAmbiguity()) re-inflates the variance but keeps the key,
-        // so counting presence alone would carry the pre-slip age across the
-        // discontinuity and report a new arc as mature.  The pending-reseed mark
-        // is the only in-place signal of a refloat, so the arc restarts on it.
-        if (state_manager.isAmbiguityPendingReseed(key)) a = ArcState{};
+        // A refloat re-inflates the variance but keeps the key, so counting
+        // presence alone would carry the pre-slip age across the discontinuity
+        // and report a new arc as mature.  The arc restarts when the key's
+        // continuity generation changes: birth, a reset or reseed request, the
+        // post-fit screen's single-row reset (noteAmbiguityDiscontinuity only),
+        // a translation and a rename all advance it.  The pending-reseed mark is
+        // not usable here: the measurement build re-seeds the key and clears the
+        // mark before the update, so the resolver never sees it.
+        const uint64_t g = state_manager.getAmbiguityGeneration(key);
+        if (a.generation != g) {
+            a = ArcState{};
+            a.generation = g;
+        }
 
         ++a.epochs;
         const auto it = sat_elev.find(parts->satellite);
@@ -209,8 +217,8 @@ void AmbiguityResolver::refreshArcAges_(const StateManager& state_manager,
     // continuity generation: birth, a refloat with the pending-reseed mark, and
     // also an edit that the post-fit screen or a slip repair makes on its own
     // copies of x and P and records with noteAmbiguityDiscontinuity only.  The
-    // pending mark alone (arcs_ above) misses that last kind, which is the
-    // single-row reset of the post-fit screen.  key_gen_ holds, per key, the
+    // pending mark alone misses that last kind, which is the single-row reset of
+    // the post-fit screen (arcs_ above reads the same generation).  key_gen_ holds, per key, the
     // generation seen last epoch and the epochs since it last changed.
     std::set<std::string> restarted_sats;   // a satellite with a key that ended or began
     std::map<std::string, std::pair<bool, bool>> starts_and_older;   // sat -> (start, older)

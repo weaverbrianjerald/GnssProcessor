@@ -1427,6 +1427,8 @@ private:
     friend struct ArUnheldSearchTestAccess;
     /// Test seam for the pair builder under search_includes_pivot (tests/test_ar_search_pivot.cpp).
     friend struct ArSearchPivotTestAccess;
+    /// Test seam for the arc age and information (tests/test_ar_arc_age.cpp).
+    friend struct ArArcAgeTestAccess;
 
     // -----------------------------------------------------------------------
     // WL-constrained N_1 search functional
@@ -1955,8 +1957,9 @@ private:
      * only a proxy.
      */
     struct ArcState {
-        int    epochs{ 0 };   ///< Consecutive epochs since arc birth / last refloat.
-        double info{ 0.0 };   ///< Sum of sin^2(elevation) over those epochs.
+        int      epochs{ 0 };       ///< Consecutive epochs since arc birth / last refloat.
+        double   info{ 0.0 };       ///< Sum of sin^2(elevation) over those epochs.
+        uint64_t generation{ 0 };   ///< The key's continuity generation the arc started at (StateManager::getAmbiguityGeneration).
     };
 
     /// Per-ambiguity-key arc maturity, maintained by refreshArcAges_ (@c GnssProcessor::AmbiguityResolver::refreshArcAges_).
@@ -1969,10 +1972,16 @@ private:
      * An arc ends in two ways, and each resets the counter:
      *   - the key leaves the state vector (set-out / prune), detected by absence;
      *     the entry is dropped, so a re-acquired key starts a new arc;
-     *   - the key is refloated in place by @c StateManager::resetAmbiguity, which
-     *     zeroes the covariance row/col and re-inflates the variance but keeps
-     *     the key.  Counting presence alone would report a freshly refloated arc
-     *     as mature; @c isAmbiguityPendingReseed is the marker that restarts it.
+     *   - the key's continuity generation changes
+     *     (@c StateManager::getAmbiguityGeneration): a refloat in place by
+     *     @c StateManager::resetAmbiguity (which zeroes the covariance row/col and
+     *     re-inflates the variance but keeps the key), the post-fit screen's
+     *     single-row reset recorded with @c StateManager::noteAmbiguityDiscontinuity
+     *     only, a translation (@c StateManager::shiftAmbiguity) and a rename.
+     *     Counting presence alone would report a freshly refloated arc as mature.
+     *     The pending-reseed mark (@c StateManager::isAmbiguityPendingReseed) is
+     *     not the marker: the measurement build re-seeds the key and clears it
+     *     before the resolver runs, so an arc keyed on it never restarted.
      */
     void refreshArcAges_(const StateManager& state_manager,
                          const std::vector<PppObservation>& observations);
