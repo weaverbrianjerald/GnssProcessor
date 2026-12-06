@@ -27,6 +27,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <set>
@@ -240,6 +242,25 @@ constexpr const char* kChainDeclaredKeysEvent = "declared_keys";
 std::string cell(double v, int digits) {
     if (!std::isfinite(v)) return std::string();
     return fmt::format("{:.{}f}", v, digits);
+}
+
+/// Appends the text of cell(v, digits) to a trace row, without a temporary string.
+void appendCell(fmt::memory_buffer& row, double v, int digits) {
+    if (std::isfinite(v)) fmt::format_to(std::back_inserter(row), "{:.{}f}", v, digits);
+}
+
+/// Appends an integer cell to a trace row: the text of std::to_string(v) when @p have, nothing otherwise.
+template <class Int>
+void appendOptionalInt(fmt::memory_buffer& row, bool have, Int v) {
+    if (have) fmt::format_to(std::back_inserter(row), "{}", v);
+}
+
+/// Writes one formatted trace row to its stream in one call and empties the buffer for the next row.  The trace
+/// streams are default std::ofstream objects (no format flags, the classic locale), so "{}" of an integer or a
+/// string gives the same text as operator<<, and every number with decimals was already formatted by fmt.
+void writeRow(std::ofstream& os, fmt::memory_buffer& row) {
+    os.write(row.data(), static_cast<std::streamsize>(row.size()));
+    row.clear();
 }
 
 /// The printable name of a vertex key (a receiver's station name, a satellite's name; the key itself otherwise).
@@ -574,25 +595,23 @@ struct ChainEventSink {
     }
 };
 
-/// network_chain_edges.csv: one row per classified edge.
+/// network_chain_edges.csv: one row per classified edge, formatted into one buffer kept across the rows and
+/// written in one call per row (the same text as a chain of operator<< calls, field by field).
 void chainFrameEdgeTrace(NetworkRunTraces& traces, const GnssTime& t, const std::vector<NetStation>& stations,
                          const std::vector<ChainEdgeObs>& edges) {
+    fmt::memory_buffer row;
     for (const ChainEdgeObs& e : edges) {
-        const std::string life = e.life_stamp;
-        traces.chain_edges_trace
-            << t.week << ',' << fmt::format("{:.3f}", t.tow) << ',' << e.sys << ','
-            << e.family << ','
-            << e.signal << ',' << e.comp << ',' << e.r1 << ',' << e.station_name << ','
-            << e.sat << ',' << vertexName(e.child, stations) << ','
-            << vertexName(e.parent, stations) << ',' << e.depth << ','
-            << fmt::format("{:.6f}", e.target_m) << ','
-            << (e.lambda_m > 0.0 ? fmt::format("{:.6f}", e.target_m / e.lambda_m) : "") << ','
-            << cell(e.prev_target_m, 6) << ',' << fmt::format("{:.6f}", e.pinmove_m) << ','
-            << (e.known ? 1 : 0) << ',' << chainLegacyCauseName(e.cause) << ','
-            << chainEventSpec(e.row).name << ',' << (e.row_armed ? 1 : 0) << ','
-            << (e.certified ? 1 : 0) << ','
-            << chainCertSourceName(e.cert_source) << ',' << (e.incumbent_flipped ? 1 : 0)
-            << ',' << (e.returning ? 1 : 0) << ',' << life << '\n';
+        fmt::format_to(std::back_inserter(row), "{},{:.3f},{},{},{},{},{},{},{},{},{},{},{:.6f},",
+                       t.week, t.tow, e.sys, e.family, e.signal, e.comp, e.r1, e.station_name, e.sat,
+                       vertexName(e.child, stations), vertexName(e.parent, stations), e.depth, e.target_m);
+        if (e.lambda_m > 0.0) fmt::format_to(std::back_inserter(row), "{:.6f}", e.target_m / e.lambda_m);
+        row.push_back(',');
+        appendCell(row, e.prev_target_m, 6);
+        fmt::format_to(std::back_inserter(row), ",{:.6f},{},{},{},{},{},{},{},{},{}\n",
+                       e.pinmove_m, e.known ? 1 : 0, chainLegacyCauseName(e.cause), chainEventSpec(e.row).name,
+                       e.row_armed ? 1 : 0, e.certified ? 1 : 0, chainCertSourceName(e.cert_source),
+                       e.incumbent_flipped ? 1 : 0, e.returning ? 1 : 0, e.life_stamp);
+        writeRow(traces.chain_edges_trace, row);
     }
 }
 
@@ -940,6 +959,9 @@ networkChainFrameChordTable(NetworkRun& run, const NetworkEpoch& ep, const Chain
         return chainLatticeChordInteger(lattice, *c->second, out);
     };
     std::map<std::tuple<int, std::string, std::string>, std::pair<ChainChordRow, int>> new_chords;
+    // One row of network_chain_frame.csv at a time, formatted here and written in one call (the buffer is kept
+    // across the rows).
+    fmt::memory_buffer row_text;
     for (std::size_t i = 0; i < stations.size() && i < asm_res.size() && i < est_index_of.size(); ++i) {
         if (est_index_of[i] < 0) continue;
         const ChainAmbColumns cols = chainAmbColumns(asm_res[i]);
@@ -977,18 +999,18 @@ networkChainFrameChordTable(NetworkRun& run, const NetworkEpoch& ep, const Chain
             if (r.conflict) ++cnt.cf_chord_conflicts;
             if (traces.chain_frame_trace.is_open()) {
                 const char* source = (r.have_int_1 || r.have_int_2) ? "pair" : "none";
-                traces.chain_frame_trace
-                    << t.week << ',' << fmt::format("{:.3f}", t.tow) << ',' << r.family << ','
-                    << r.station_name << ',' << r.sat << ','
-                    << fmt::format("{:.6f}", r.float_cyc_1) << ','
-                    << fmt::format("{:.6f}", r.float_cyc_2) << ','
-                    << fmt::format("{:.6e}", r.q11) << ',' << fmt::format("{:.6e}", r.q12) << ','
-                    << fmt::format("{:.6e}", r.q22) << ','
-                    << (r.have_int_1 ? std::to_string(r.int_1) : "") << ','
-                    << (r.have_int_2 ? std::to_string(r.int_2) : "") << ',' << source << ','
-                    << (r.conflict ? 1 : 0) << ','
-                    << (r.have_lat_1 ? std::to_string(r.lat_1) : "") << '/'
-                    << (r.have_lat_2 ? std::to_string(r.lat_2) : "") << '\n';
+                fmt::format_to(std::back_inserter(row_text), "{},{:.3f},{},{},{},{:.6f},{:.6f},{:.6e},{:.6e},{:.6e},",
+                               t.week, t.tow, r.family, r.station_name, r.sat, r.float_cyc_1, r.float_cyc_2,
+                               r.q11, r.q12, r.q22);
+                appendOptionalInt(row_text, r.have_int_1, r.int_1);
+                row_text.push_back(',');
+                appendOptionalInt(row_text, r.have_int_2, r.int_2);
+                fmt::format_to(std::back_inserter(row_text), ",{},{},", source, r.conflict ? 1 : 0);
+                appendOptionalInt(row_text, r.have_lat_1, r.lat_1);
+                row_text.push_back('/');
+                appendOptionalInt(row_text, r.have_lat_2, r.lat_2);
+                row_text.push_back('\n');
+                writeRow(traces.chain_frame_trace, row_text);
             }
             new_chords[{r.station, r.sat, r.sig1}] = {r, 1};
             new_chords[{r.station, r.sat, r.sig2}] = {r, 2};
