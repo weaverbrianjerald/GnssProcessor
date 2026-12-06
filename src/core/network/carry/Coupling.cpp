@@ -76,14 +76,14 @@ std::optional<SatSignalId> sigRowOf(const CarriedId& id, bool sat_wide) {
 /// @return The letter.
 char letterOfTerm(const CoupledShared& cs) { return cs.id.sat ? cs.id.sat->letter() : '\0'; }
 
-}  // namespace
-
-Eigen::Index CouplingRowBuilder::resolveSharedCol(const CoupledShared& cs) const {
+/// The column of a term whose key is already built (@p key: carryKeyOf(cs.kind, cs.id), or none), as
+/// CouplingRowBuilder::resolveSharedCol gives it: a satellite term with a key through the estimator's
+/// typed index; SH-VTEC and a term without a key by text; -1 when the column is not registered.
+Eigen::Index sharedColOfKeyed(const NetworkEstimator& est, const CoupledShared& cs,
+                              const std::optional<CarryKey>& key) {
     // A satellite term with a typed key: the estimator's typed index, no key text and no throw
     // (-1 exactly where the text lookup below throws).
-    if (cs.kind != SharedParamKind::VtecSh)
-        if (const std::optional<CarryKey> k = carryKeyOf(cs.kind, cs.id))
-            return est.sharedColumnOf(k->packed);
+    if (cs.kind != SharedParamKind::VtecSh && key) return est.sharedColumnOf(key->packed);
     try {
         // SH-VTEC, and a term without a key (no identity): the lookups by text, as before.
         switch (cs.kind) {
@@ -95,6 +95,15 @@ Eigen::Index CouplingRowBuilder::resolveSharedCol(const CoupledShared& cs) const
         }
     } catch (...) {}
     return -1;  // departed (unregistered this epoch)
+}
+
+}  // namespace
+
+Eigen::Index CouplingRowBuilder::resolveSharedCol(const CoupledShared& cs) const {
+    // SH-VTEC never takes a key: it is looked up by its coefficient (n, m, trig, layer).
+    const std::optional<CarryKey> key =
+        cs.kind != SharedParamKind::VtecSh ? carryKeyOf(cs.kind, cs.id) : std::optional<CarryKey>{};
+    return sharedColOfKeyed(est, cs, key);
 }
 
 double CouplingRowBuilder::couplingQ(const CoupledShared& cs) const {
@@ -331,33 +340,38 @@ namespace {
 
 /// Per-column sums of one coupling row, kept as the additions in the order they are made.
 ///
-/// @ref sorted returns one (column, sum) per column in ascending column order, each sum formed
+/// @ref sortedInto gives one (column, sum) per column in ascending column order, each sum formed
 /// from 0.0 in the order its additions were made: the values and the order a
 /// std::map<Eigen::Index, double> filled with operator[] += would give, without a tree node
 /// per column.
 struct RowColumnSums {
-    std::vector<std::pair<Eigen::Index, double>> adds;   ///< (column, addend), in the order added
+    std::vector<std::tuple<Eigen::Index, int, double>> adds;   ///< (column, order added, addend)
+
+    /// @brief Forget every addition (a new row).
+    void clear() { adds.clear(); }
 
     /// @brief Add @p m to column @p c.
     /// @param c The shared column.
     /// @param m The addend.
-    void add(Eigen::Index c, double m) { adds.emplace_back(c, m); }
+    void add(Eigen::Index c, double m) { adds.emplace_back(c, static_cast<int>(adds.size()), m); }
 
     /**
-     * @brief The sums by column.
-     * @return One (column, sum) per column, ascending; a stable sort keeps each column's
-     *         additions in the order they were made.
+     * @brief The sums by column, into @p out (cleared first).  Sorts the additions in place by
+     *        column and then by the order added, which is the order a stable sort by column
+     *        gives, without the stable sort's buffer; each column's additions are summed in the
+     *        order they were made.
+     * @param out One (column, sum) per column, ascending.
      */
-    std::vector<std::pair<Eigen::Index, double>> sorted() const {
-        std::vector<std::pair<Eigen::Index, double>> a = adds;
-        std::stable_sort(a.begin(), a.end(),
-                         [](const auto& x, const auto& y) { return x.first < y.first; });
-        std::vector<std::pair<Eigen::Index, double>> out;
-        for (const auto& [c, m] : a) {
+    void sortedInto(std::vector<std::pair<Eigen::Index, double>>& out) {
+        std::sort(adds.begin(), adds.end(), [](const auto& x, const auto& y) {
+            return std::get<0>(x) != std::get<0>(y) ? std::get<0>(x) < std::get<0>(y)
+                                                    : std::get<1>(x) < std::get<1>(y);
+        });
+        out.clear();
+        for (const auto& [c, seq, m] : adds) {
             if (out.empty() || out.back().first != c) out.emplace_back(c, 0.0);
             out.back().second += m;
         }
-        return out;
     }
 };
 
@@ -366,6 +380,9 @@ struct RowColumnSums {
 /// filled with operator[] += would hold it.
 struct RowLetterSums {
     std::vector<std::pair<char, double>> sums;   ///< (letter, sum), ascending by letter
+
+    /// @brief Forget every sum (a new row).
+    void clear() { sums.clear(); }
 
     /// @brief Add @p d to letter @p cc.
     /// @param cc The constellation letter ('\0' for none).
@@ -376,6 +393,19 @@ struct RowLetterSums {
         if (it == sums.end() || it->first != cc) it = sums.insert(it, {cc, 0.0});
         it->second += d;
     }
+};
+
+/// The working storage of one exact coupling row, one set per thread (thread_local in
+/// exactRowIngredients), reused row to row so that a station's rows allocate nothing once the
+/// buffers have grown.  Every member is cleared (or written whole) at the start of each row,
+/// before it is read, so a row that failed or returned early leaves nothing the next row reads.
+struct ExactRowScratch {
+    RowColumnSums emit;                                   ///< the row's coefficients per column
+    RowLetterSums out_clk_def;                            ///< clock-family deficit outside the block
+    RowLetterSums def;                                    ///< the deficit onto the pivots
+    std::vector<std::pair<int, double>> pterms;           ///< the stashed dense terms
+    std::vector<std::pair<Eigen::Index, double>> sums;    ///< the per-column sums, ascending
+    CouplingExactRow xr;                                  ///< the row's exact update
 };
 
 }  // namespace
@@ -392,9 +422,18 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
     double tu_var  = 0.0;                    // Σ M²·κ·q over the scalar terms (no dense row; SH)
     // Every coefficient is accumulated per column: the dense spread over S, a pinned term
     // and the pivot's deficit can land on one column, and the append assigns (does not add).
-    RowColumnSums emit;
-    RowLetterSums out_clk_def;               // clock-family deficit of the terms outside the block
-    std::vector<std::pair<int, double>> pterms;
+    // The storage is the thread's, cleared here at the row's start (never at its end).
+    thread_local ExactRowScratch w;
+    RowColumnSums& emit = w.emit;
+    emit.clear();
+    RowLetterSums& out_clk_def = w.out_clk_def;   // clock-family deficit of the terms outside the block
+    out_clk_def.clear();
+    RowLetterSums& def = w.def;
+    def.clear();
+    std::vector<std::pair<int, double>>& pterms = w.pterms;
+    pterms.clear();
+    std::vector<std::pair<Eigen::Index, double>>& sums = w.sums;
+    sums.clear();
     for (const CoupledShared& cs : lc.coupling) {
         if (cs.kind == SharedParamKind::VtecSh) {
             // Never in the dense block: the time-update treatment, unchanged.
@@ -439,7 +478,7 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
         }
         const char cc      = letterOfTerm(cs);
         const bool is_clk  = (cs.kind == SharedParamKind::Clock);
-        const Eigen::Index c = resolveSharedCol(cs);
+        const Eigen::Index c = sharedColOfKeyed(est, cs, key);   // the key built above (never SH-VTEC here)
         if (!(cs.p_prev > 0.0)) {
             // Datum-pinned: exactly known, kept as harvested.
             if (c < 0) {
@@ -479,7 +518,8 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
         emit.add(c, m);
         rhs += m * cs.s_prev;
     }
-    CouplingExactRow xr = couplingExactRow(xe, pterms);
+    CouplingExactRow& xr = w.xr;
+    couplingExactRow(xe, pterms, xr);   // writes every field of xr
     if (!xr.ok) {
         ++X.rows_unfactored;
         return false;                        // non-finite update: the row is not emitted
@@ -506,7 +546,6 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
     // def starts each letter at 0.0 + d where it was a copy of d: the two differ only for d = -0.0,
     // which the d == 0.0 test below skips either way and whose sum with a non-zero addend is equal,
     // so no output moves.
-    RowLetterSums def;
     for (const auto& [cc, d] : xr.clk_deficit) def.add(cc, d);
     for (const auto& [cc, d] : out_clk_def.sums) def.add(cc, d);
     for (const auto& [cc, d] : def.sums) {
@@ -545,7 +584,7 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
     // generation or a column not registered marginalizes them.  No-op off.
     // The history adds come after every other addition, as they always did; it takes the
     // map form of the sums.
-    std::vector<std::pair<Eigen::Index, double>> sums = emit.sorted();
+    emit.sortedInto(sums);
     if (shx) {
         std::map<Eigen::Index, double> emit_map(sums.begin(), sums.end());
         sharedHistoryRowTerms(*shx, lc, &emit_map, dep_var, X);

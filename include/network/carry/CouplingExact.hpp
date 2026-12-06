@@ -410,6 +410,16 @@ struct CouplingExactRow {
 CouplingExactRow couplingExactRow(const CouplingExactEpoch& ep,
                                   const std::vector<std::pair<int, double>>& terms);
 
+/// @brief Update one row into @p r, reusing its storage: the same update as the form above (the
+/// same values in the same order, every field), for a caller that updates many rows and keeps one
+/// @c CouplingExactRow as scratch.  Every field of @p r is reset at the start, so nothing of an
+/// earlier row (one that failed or was left early by its caller) can be read.
+/// @param ep    The factored epoch of this solve (read only).
+/// @param terms The row's stashed terms, as above.
+/// @param r     The row's update (written whole; its vectors keep their capacity).
+void couplingExactRow(const CouplingExactEpoch& ep, const std::vector<std::pair<int, double>>& terms,
+                      CouplingExactRow& r);
+
 /// @brief The time-update covariance @f$M_a^\top B M_b@f$ of two rows updated against the same
 /// epoch.  Equals @c a.var_raw for @p a == @p b.  The producer's per-row form drops it;
 /// @c network.carry_coupling_exact_cross adds it between two rows of a
