@@ -473,6 +473,9 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
     // The clock-family deficit onto the constellation's pinned pivot: the row keeps its
     // harvest identity along the declared clock gauge (the only null direction the rank
     // gate declares here), so the gate sees the same null space as without the projection.
+    // def starts each letter at 0.0 + d where it was a copy of d: the two differ only for d = -0.0,
+    // which the d == 0.0 test below skips either way and whose sum with a non-zero addend is equal,
+    // so no output moves.
     RowLetterSums def;
     for (const auto& [cc, d] : xr.clk_deficit) def.add(cc, d);
     for (const auto& [cc, d] : out_clk_def.sums) def.add(cc, d);
