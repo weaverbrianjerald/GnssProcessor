@@ -37,6 +37,7 @@
 #include <string>
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "../support/CarryKeyIds.hpp"   // testCarryKey: a key of the exact update's maps
 
 namespace fs = std::filesystem;
 using namespace GnssProcessor;
@@ -265,7 +266,9 @@ TEST(BorderCloneTest, DepartedCloneIsExactWhereThePerRowFormIsNot) {
     // The CTU per-row form on the same rows: S = {s} with Q, D = {d} departed.
     CouplingExactEpoch ep;
     ep.P = P;
-    ep.p_of_key = {{"s", 0}, {"d", 1}};
+    // s a satellite clock, d a phase bias (clk_p below): the keys only label the two P rows.
+    ep.p_of_key = {{gnss_test::testCarryKey(SharedParamKind::Clock, "G01"), 0},
+                   {gnss_test::testCarryKey(SharedParamKind::PhaseBias, "G01", "L1C"), 1}};
     ep.s_of_p   = {0, -1};
     ep.route_p  = {static_cast<int>(CouplingExactDRoute::Present),
                    static_cast<int>(CouplingExactDRoute::Departed)};

@@ -388,8 +388,10 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
             rhs += m * cs.s_prev;
             continue;
         }
-        const std::string key = sharedCarryKey(cs.kind, cs.sat, cs.signal);
-        const auto pit = xe.p_of_key.find(key);
+        // The term's carried identity (the strings converted once, here); a text that is not an
+        // identity has no stashed row and no fold inflation, as its string had none.
+        const std::optional<CarryKey> key = carryKeyOf(cs.kind, cs.sat, cs.signal);
+        const auto pit = key ? xe.p_of_key.find(*key) : xe.p_of_key.end();
         if (pit != xe.p_of_key.end()) {
             // A stashed dense key: the one rule (S updated, D re-attributed).
             pterms.emplace_back(pit->second, cs.coeff);
@@ -432,7 +434,7 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
         }
         // Present with no dense row (the fold's diagonal leftover): the time update's kappa at the
         // inflation the fold applies to that key, where the mirror has it.
-        const auto qo = xe.q_outside.find(key);
+        const auto qo = key ? xe.q_outside.find(*key) : xe.q_outside.end();
         const double qj = (qo != xe.q_outside.end()) ? qo->second : couplingQ(cs) * gap;
         double m = cs.coeff;
         if (qj > 0.0) {
@@ -471,6 +473,9 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
     // The clock-family deficit onto the constellation's pinned pivot: the row keeps its
     // harvest identity along the declared clock gauge (the only null direction the rank
     // gate declares here), so the gate sees the same null space as without the projection.
+    // def starts each letter at 0.0 + d where it was a copy of d: the two differ only for d = -0.0,
+    // which the d == 0.0 test below skips either way and whose sum with a non-zero addend is equal,
+    // so no output moves.
     RowLetterSums def;
     for (const auto& [cc, d] : xr.clk_deficit) def.add(cc, d);
     for (const auto& [cc, d] : out_clk_def.sums) def.add(cc, d);

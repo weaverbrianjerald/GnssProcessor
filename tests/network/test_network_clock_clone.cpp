@@ -47,6 +47,7 @@
 #include <string>
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "../support/CarryKeyIds.hpp"   // testCarryKey: a key of the exact update's maps
 
 namespace fs = std::filesystem;
 using namespace GnssProcessor;
@@ -385,9 +386,9 @@ TEST(NetworkClockCloneTest, SmoothedRowAdvancesOnTheClones) {
     xe.q_s      = Eigen::Vector3d(1.5e-4, 0.0, 2e-4);
     xe.shat_s   = Eigen::Vector3d(0.10, 0.20, 0.30);
     xe.q_off    = {{0, 1, 1e-6}, {1, 0, 1e-6}};
-    xe.p_of_key[sharedCarryKey(SharedParamKind::Clock, "G02", "")]         = 0;
-    xe.p_of_key[sharedCarryKey(SharedParamKind::PhaseBias, "G02", "L1C")] = 1;
-    xe.p_of_key[sharedCarryKey(SharedParamKind::Clock, "G03", "")]         = 2;
+    xe.p_of_key[gnss_test::testCarryKey(SharedParamKind::Clock, "G02")]            = 0;
+    xe.p_of_key[gnss_test::testCarryKey(SharedParamKind::PhaseBias, "G02", "L1C")] = 1;
+    xe.p_of_key[gnss_test::testCarryKey(SharedParamKind::Clock, "G03")]            = 2;
     ASSERT_TRUE(couplingExactFactor(xe));
 
     const CouplingExactEpoch same = pbHoldCloneOnClones(xe, {});

@@ -40,16 +40,98 @@
  * (tests/network/test_coupling_exact_update.cpp) drives the same code as the producer.
  */
 
+#include "common/GnssIdentity.hpp"   // SatId, ObservableId: the typed key
+
+namespace spdlog { class logger; }
+
 #include <Eigen/Dense>
 
+#include <cstddef>
+#include <cstdint>
+#include <functional>
 #include <map>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
 namespace GnssProcessor {
+
+enum class SharedParamKind;   // network/solve/Estimator.hpp (Clock, CodeBias, PhaseBias, VtecSh)
+struct CouplingExactRunCounters;   // below
+
+/**
+ * @brief Typed identity of a dense-carried shared parameter: the key of
+ *        @ref CouplingExactEpoch::p_of_key and @ref CouplingExactEpoch::q_outside.
+ *
+ * The same identity as the string of @c sharedCarryKey (network/driver/RunTypes.hpp), "sat|CLK",
+ * "sat|CB|signal" or "sat|PB|signal", held as one 64-bit value: the carried kind, the satellite
+ * and, for a code or phase bias, the observable (a clock carries no signal, as its string
+ * carries none).  Built by @ref carryKeyOf from the typed identities, or from the strings at the
+ * boundary where a caller holds only strings.
+ *
+ * Packing (bit 0 the lowest): 0 to 7 the observable's tracking attribute, 8 to 15 its frequency
+ * digit, 16 to 23 its observation type character, 24 set when there is an observable, 32 to 39
+ * the PRN (1 to 99), 40 to 47 the constellation (@c System, below 256), 48 to 49 the kind plus 1
+ * (Clock 1, CodeBias 2, PhaseBias 3).  Every field fits its bits, so two different identities
+ * never share a value.
+ */
+struct CarryKey {
+    std::uint64_t packed{0};   ///< the packed identity (0 is no identity)
+
+    /// @brief Equality of two keys.
+    /// @param a First key.
+    /// @param b Second key.
+    /// @return True when the packed identities are equal.
+    friend bool operator==(CarryKey a, CarryKey b) { return a.packed == b.packed; }
+    /// @brief Inequality of two keys.
+    /// @param a First key.
+    /// @param b Second key.
+    /// @return @c !(a == b).
+    friend bool operator!=(CarryKey a, CarryKey b) { return a.packed != b.packed; }
+};
+
+/// Hash of a @ref CarryKey (the hash of its packed value), for the unordered key maps.
+struct CarryKeyHash {
+    /// @brief The hash.
+    /// @param k The key.
+    /// @return @c std::hash of @c k.packed.
+    std::size_t operator()(CarryKey k) const noexcept { return std::hash<std::uint64_t>{}(k.packed); }
+};
+
+/**
+ * @brief The key of a dense-carried shared parameter from its typed identity.
+ * @param kind   Clock, CodeBias or PhaseBias.
+ * @param sat    The satellite.
+ * @param signal The observable of a code or phase bias; ignored for a clock (its key carries no
+ *               signal); @c std::nullopt for a bias whose signal is empty.
+ * @return The key; @c std::nullopt for another kind (SH-VTEC never enters the dense block) or
+ *         an invalid satellite.
+ */
+std::optional<CarryKey> carryKeyOf(SharedParamKind kind, const SatId& sat,
+                                   const std::optional<ObservableId>& signal);
+
+/**
+ * @brief The key from the strings @c sharedCarryKey reads, at the boundary where a caller holds
+ *        only strings (@c CarryPrior, @c CoupledShared).
+ *
+ * The satellite is parsed with @c SatId::parse and the signal with @c ObservableId::parse, and
+ * each is taken only when its canonical rendering is the text itself ("G05", "L1C"), so two
+ * different strings never give one key: the strings the network writes are renderings of typed
+ * identities ("G05" from @c SatId, "C1W" and "L1C" from @c SignalId::obsCode).  The signal is
+ * read for a code or phase bias only, as @c sharedCarryKey reads it; an empty signal there is
+ * no observable, as the string "sat|CB|" names it.
+ *
+ * @param kind   Clock, CodeBias or PhaseBias.
+ * @param sat    Satellite id, e.g. "G05".
+ * @param signal Observation code, e.g. "L1C" (read for CodeBias and PhaseBias only).
+ * @return The key; @c std::nullopt for another kind or for a text that is not a canonical
+ *         rendering.
+ */
+std::optional<CarryKey> carryKeyOf(SharedParamKind kind, std::string_view sat, std::string_view signal);
 
 /// Why a stashed border column is outside @c S this epoch (section 9.1 item 5).
 enum class CouplingExactDRoute : int {
@@ -159,9 +241,9 @@ struct CouplingExactEpoch {
     bool   inverse_split{false};         ///< the factor's inverse took the column split (@ref ldltInverseColumns)
     double stash_s{0.0};                 ///< content time (continuous GPS s) of the stash @c P belongs to
     Eigen::MatrixXd P;                   ///< the stashed border posterior (m^2)
-    /// sharedCarryKey identity -> P row.  Looked up only (find, operator[], erase, clear): no reader
-    /// iterates it, so its order is not output.
-    std::unordered_map<std::string, int> p_of_key;
+    /// Carried identity (@ref CarryKey) -> P row.  Looked up only (find, operator[], erase, clear):
+    /// no reader iterates it, so its order is not output.
+    std::unordered_map<CarryKey, int, CarryKeyHash> p_of_key;
     std::vector<int>  s_of_p;            ///< P row -> S index, or -1 (D)
     std::vector<int>  route_p;           ///< P row -> CouplingExactDRoute (as int)
     std::vector<char> clk_p;             ///< P row -> 1 for a satellite-clock key
@@ -184,7 +266,7 @@ struct CouplingExactEpoch {
     /// The fold's inflation of carried keys that have no dense row (they fold through the
     /// diagonal leftovers), keyed like @c p_of_key: the scalar fallback of those terms.
     /// Looked up only, as @c p_of_key.
-    std::unordered_map<std::string, double> q_outside;
+    std::unordered_map<CarryKey, double, CarryKeyHash> q_outside;
     /// Off-diagonal process noise between S columns, (S index, S index, m^2), both orders
     /// listed (the level noise of a switch-on seam, V u u' over a satellite's
     /// clock and phase-bias columns, whose diagonal is in @c q_s).  Empty on every other
@@ -306,7 +388,28 @@ struct CouplingExactRunCounters {
     // clock-pivot handover re-expressed (the S-transform) or retired, on the handover
     // epochs the fold counts.
     CouplingExactCounters cxu{};   ///< the exact update's run totals, summed over the stations
+    /// Carried entries (one per entry and epoch) whose satellite or signal text is not a typed identity
+    /// (@ref carryKeyOf gave no key): left out of @c p_of_key and @c q_outside, so the exact update
+    /// treated them as not stashed.  0 on every run whose carry holds renderings only.
+    long long cxu_keys_no_identity{0};
+    bool cxu_keys_no_identity_warned{false};   ///< the run's one warning was written
 };
+
+/**
+ * @brief The key of a carried entry at a writer of the key maps, counting an entry that has none.
+ *
+ * @ref carryKeyOf of the strings; when it gives no key, @c cxu_keys_no_identity is raised and, the
+ * first time in the run, one warning names the kind, the satellite text and the signal text.
+ *
+ * @param kind   The entry's kind.
+ * @param sat    Its satellite text.
+ * @param signal Its signal text.
+ * @param c      The run's counters (the count and the warning latch are written).
+ * @param log    Logger for the one warning; may be null (no warning, the count still rises).
+ * @return The key, or @c std::nullopt (counted) when the text is not an identity.
+ */
+std::optional<CarryKey> carryKeyCounted(SharedParamKind kind, std::string_view sat, std::string_view signal,
+                                        CouplingExactRunCounters& c, spdlog::logger* log);
 
 struct NetworkRunContext;   // network/state/RunContext.hpp
 struct StationAssembly;     // network/driver/RunTypes.hpp

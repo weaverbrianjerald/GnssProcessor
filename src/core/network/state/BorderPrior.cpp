@@ -379,7 +379,8 @@ bool d2FoldKey(D2FoldEpoch& fe, CarryPrior& cp, bool dense, double& var_eff, boo
         if (!d2StsReleased(fe, cp.sat)) {               // retired-datum key, scoped mode only (RTA-2)
             if (dense && ctx.knobs.carry_cpl_exact && ctx.carry.cxu_epoch.ok) {
                 const CouplingExactEpoch& xe = ctx.carry.cxu_epoch;
-                const auto pk = xe.p_of_key.find(sharedCarryKey(cp.kind, cp.sat, cp.signal));
+                const std::optional<CarryKey> key = carryKeyOf(cp.kind, cp.sat, cp.signal);
+                const auto pk = key ? xe.p_of_key.find(*key) : xe.p_of_key.end();
                 if (pk != xe.p_of_key.end()
                     && xe.s_of_p[static_cast<std::size_t>(pk->second)] >= 0)
                     ++ctx.counters.cxu_fold_retired_in_s;   // the rows carried it in S
@@ -986,9 +987,11 @@ Eigen::Index cxuColumnOf(const NetworkEstimator& est, const CarryPrior& cp) {
  * @param ctx The run context.
  * @param ep The epoch's exact coupling inputs (written: P, p_of_key, s_of_p, route_p, clk_p, cc_p, q_outside).
  * @param pcc The stashed block.
+ * @param log Logger for the one warning of a carried entry without a typed identity.
  * @return The carried entry of each row of the block (null for a row with no carried entry).
  */
-std::vector<const CarryPrior*> cxuIndexCarriedKeys(NetworkRunContext& ctx, CouplingExactEpoch& ep, const SharedCarryCov& pcc) {
+std::vector<const CarryPrior*> cxuIndexCarriedKeys(NetworkRunContext& ctx, CouplingExactEpoch& ep, const SharedCarryCov& pcc,
+                                                   spdlog::logger& log) {
     const int np = static_cast<int>(pcc.P.rows());
     ep.P = pcc.P;
     ep.p_of_key.clear();
@@ -1006,7 +1009,12 @@ std::vector<const CarryPrior*> cxuIndexCarriedKeys(NetworkRunContext& ctx, Coupl
             // of the rows' terms on it.
             CouplingExactDRoute r;
             const double v = cxuRowsVar(ctx, cp, r);
-            if (std::isfinite(v)) ep.q_outside[key] = std::max(0.0, v - cp.var);
+            // A text that is not a typed identity gets no entry: counted and warned once, and the
+            // rows then treat the term as not stashed (its default inflation).
+            if (std::isfinite(v)) {
+                const std::optional<CarryKey> ck = carryKeyCounted(cp.kind, cp.sat, cp.signal, ctx.counters, &log);
+                if (ck) ep.q_outside[*ck] = std::max(0.0, v - cp.var);
+            }
             continue;
         }
         cp_of_p[rit->second] = &cp;
@@ -1024,16 +1032,20 @@ std::vector<const CarryPrior*> cxuIndexCarriedKeys(NetworkRunContext& ctx, Coupl
  * @param cp_of_p The carried entry of each row of the block.
  * @param qs Out: the variance increment of each S key.
  * @param sh Out: the carried value of each S key.
+ * @param log Logger for the one warning of a carried entry without a typed identity.
  */
 void cxuSelectS(NetworkRunContext& ctx, const NetworkEstimator& est, CouplingExactEpoch& ep, const SharedCarryCov& pcc,
-               const std::vector<const CarryPrior*>& cp_of_p, std::vector<double>& qs, std::vector<double>& sh) {
+               const std::vector<const CarryPrior*>& cp_of_p, std::vector<double>& qs, std::vector<double>& sh,
+               spdlog::logger& log) {
     const int np = static_cast<int>(pcc.P.rows());
 
     for (int p = 0; p < np; ++p) {
         const CarryPrior* cp = cp_of_p[static_cast<std::size_t>(p)];
         if (!cp) continue;                   // a dense row with no carried entry: D (Skipped)
-        const std::string key = sharedCarryKey(cp->kind, cp->sat, cp->signal);
-        ep.p_of_key[key] = p;
+        // A text that is not a typed identity gets no entry: counted and warned once, and the rows
+        // and the readers then treat the key as not stashed.
+        const std::optional<CarryKey> key = carryKeyCounted(cp->kind, cp->sat, cp->signal, ctx.counters, &log);
+        if (key) ep.p_of_key[*key] = p;
         ep.clk_p[static_cast<std::size_t>(p)] = (cp->kind == SharedParamKind::Clock) ? 1 : 0;
         // The constellation letter is read for clock rows only (their sat is a satellite).
         ep.cc_p[static_cast<std::size_t>(p)]  =
@@ -1249,9 +1261,9 @@ void networkCouplingExactPrepare(NetworkRun& run, const NetworkEpoch& nep) {
         ++ctx.counters.cxu_epochs_nostash;
         return;
     }
-    const std::vector<const CarryPrior*> cp_of_p = cxuIndexCarriedKeys(ctx, ep, pcc);
+    const std::vector<const CarryPrior*> cp_of_p = cxuIndexCarriedKeys(ctx, ep, pcc, *log);
     std::vector<double> qs, sh;
-    cxuSelectS(ctx, est, ep, pcc, cp_of_p, qs, sh);
+    cxuSelectS(ctx, est, ep, pcc, cp_of_p, qs, sh, *log);
     cxuFinishS(ctx, ep, pcc, qs, sh);
     cxuSeamNoise(ctx, ep, cp_of_p);
     cxuPivotFrameNoise(ctx, ep, cp_of_p);

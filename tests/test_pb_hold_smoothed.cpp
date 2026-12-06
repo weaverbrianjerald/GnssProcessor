@@ -50,6 +50,7 @@
 #include <string>
 #include <vector>
 #include "support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "support/CarryKeyIds.hpp"   // testCarryKey: a key of the exact update's maps
 
 namespace fs = std::filesystem;
 
@@ -165,7 +166,7 @@ CouplingExactEpoch exactEpoch(const Eigen::VectorXd& x, const Eigen::MatrixXd& P
     std::vector<double> qs, sh;
     for (int p = 0; p < np; ++p) {
         const auto& k = keys[static_cast<std::size_t>(p)];
-        ep.p_of_key[keyOf(k)] = p;
+        ep.p_of_key[gnss_test::testCarryKey(k.kind, k.sat, k.signal)] = p;
         ep.clk_p[static_cast<std::size_t>(p)] = (k.kind == SharedParamKind::Clock) ? 1 : 0;
         if (p == reinit) {
             ep.route_p[static_cast<std::size_t>(p)] = static_cast<int>(CouplingExactDRoute::Reinit);
@@ -411,7 +412,7 @@ TEST(PbHoldSmoothedTest, AFrameStepOfThePriorMeansDoesNotStepTheClone) {
     cp.value = 2.0;
     cp.c_ref = 2.0;
     CouplingExactEpoch ep2 = ep;
-    ep2.p_of_key.erase(keyOf(pin));   // the pinned clock is not in the stash
+    ep2.p_of_key.erase(gnss_test::testCarryKey(pin.kind, pin.sat, pin.signal));   // the pinned clock is not in the stash
     const PbHoldCloneStep d = pbHoldCloneAdvance(cloneInputs(ep2, post + shift, x), cp);
     ASSERT_TRUE(d.ok);
     EXPECT_DOUBLE_EQ(d.value, 2.0);
@@ -442,7 +443,7 @@ TEST(PbHoldSmoothedTest, ACloneDiesRatherThanTakeTheShrink) {
     EXPECT_EQ(st.death, PbHoldCloneDeath::Stale);
 
     CouplingExactEpoch outside = ep;
-    outside.p_of_key.erase("G01|CLK");
+    outside.p_of_key.erase(gnss_test::testCarryKey(SharedParamKind::Clock, "G01"));
     st = pbHoldCloneAdvance(cloneInputs(outside, x, x), c);
     EXPECT_FALSE(st.ok);
     EXPECT_EQ(st.death, PbHoldCloneDeath::ParentOutside)

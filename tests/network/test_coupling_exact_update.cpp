@@ -58,6 +58,7 @@
 #include <tuple>
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "../support/CarryKeyIds.hpp"   // testCarryKey: a key of the exact update's maps
 
 namespace fs = std::filesystem;
 using namespace GnssProcessor;
@@ -438,7 +439,8 @@ CouplingExactEpoch ctuEpoch(const std::vector<BKey>& bprev, const Eigen::VectorX
     std::vector<double> qs, sh;
     for (int p = 0; p < np; ++p) {
         ep.clk_p[p] = bprev[p].clk ? 1 : 0;
-        ep.p_of_key[keyOf(bprev[p])] = p;
+        const PbHoldCloneTerm t = termOf(bprev[p]);
+        ep.p_of_key[gnss_test::testCarryKey(t.kind, t.sat, t.signal)] = p;
         const auto it = bcol.find(bprev[p]);
         if (it == bcol.end()) continue;
         ep.route_p[p] = static_cast<int>(CouplingExactDRoute::Present);

@@ -57,6 +57,7 @@
 #include <tuple>
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "../support/CarryKeyIds.hpp"   // testCarryKey: a key of the exact update's maps
 
 namespace fs = std::filesystem;
 using namespace GnssProcessor;
@@ -526,9 +527,9 @@ struct RowFixture {
         R.A_r = Eigen::MatrixXd::Zero(0, 10);
         R.w.resize(0);
         R.y.resize(0);
-        const std::vector<std::string> keys = {sharedCarryKey(SharedParamKind::Clock, "G01", ""),
-                                               sharedCarryKey(SharedParamKind::PhaseBias, "G01", "L1C"),
-                                               sharedCarryKey(SharedParamKind::Clock, "G02", "")};
+        const std::vector<CarryKey> keys = {gnss_test::testCarryKey(SharedParamKind::Clock, "G01"),
+                                            gnss_test::testCarryKey(SharedParamKind::PhaseBias, "G01", "L1C"),
+                                            gnss_test::testCarryKey(SharedParamKind::Clock, "G02")};
         ep.stash_s = kStash;
         ep.P.resize(3, 3);
         ep.P << 0.20, 0.15, 0.05,

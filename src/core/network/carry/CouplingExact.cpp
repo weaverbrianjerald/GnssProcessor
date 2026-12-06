@@ -5,6 +5,7 @@
  */
 
 #include "network/carry/CouplingExact.hpp"
+#include "network/solve/Estimator.hpp"   // SharedParamKind (the typed key)
 
 #include <algorithm>
 #include <cmath>
@@ -145,6 +146,60 @@ bool couplingExactFactor(CouplingExactEpoch& ep, int solve_threads) {
     return true;
 }
 
+namespace {
+
+// The packing of CarryKey: every field fits its bits (the header's layout).
+static_assert(static_cast<int>(SharedParamKind::Clock) == 0 && static_cast<int>(SharedParamKind::CodeBias) == 1
+                  && static_cast<int>(SharedParamKind::PhaseBias) == 2,
+              "CarryKey packs the kind plus 1 into two bits");
+static_assert(static_cast<unsigned>(System::Unknown) < 256u, "CarryKey packs the constellation into eight bits");
+static_assert(sizeof(char) == 1 && sizeof(ObsType) == 1, "CarryKey packs each observable character into eight bits");
+
+}  // namespace
+
+std::optional<CarryKey> carryKeyOf(SharedParamKind kind, const SatId& sat,
+                                   const std::optional<ObservableId>& signal) {
+    if (kind != SharedParamKind::Clock && kind != SharedParamKind::CodeBias && kind != SharedParamKind::PhaseBias)
+        return std::nullopt;
+    if (!sat.valid()) return std::nullopt;   // PRN 1 to 99: eight bits
+    std::uint64_t k = (static_cast<std::uint64_t>(static_cast<int>(kind) + 1) << 48)
+                    | (static_cast<std::uint64_t>(static_cast<unsigned>(sat.sys)) << 40)
+                    | (static_cast<std::uint64_t>(sat.prn) << 32);
+    if (kind != SharedParamKind::Clock && signal) {
+        k |= (std::uint64_t{1} << 24)
+           | (static_cast<std::uint64_t>(static_cast<unsigned char>(signal->type)) << 16)
+           | (static_cast<std::uint64_t>(static_cast<unsigned char>(signal->signal.digit)) << 8)
+           |  static_cast<std::uint64_t>(static_cast<unsigned char>(signal->signal.attribute));
+    }
+    return CarryKey{k};
+}
+
+std::optional<CarryKey> carryKeyOf(SharedParamKind kind, std::string_view sat, std::string_view signal) {
+    const std::optional<SatId> s = SatId::parse(sat);
+    if (!s || s->str() != sat) return std::nullopt;   // canonical renderings only: one text, one key
+    std::optional<ObservableId> o;
+    if (kind != SharedParamKind::Clock && !signal.empty()) {
+        o = ObservableId::parse(s->sys, signal);
+        if (!o || o->str() != signal) return std::nullopt;
+    }
+    return carryKeyOf(kind, *s, o);
+}
+
+std::optional<CarryKey> carryKeyCounted(SharedParamKind kind, std::string_view sat, std::string_view signal,
+                                        CouplingExactRunCounters& c, spdlog::logger* log) {
+    const std::optional<CarryKey> k = carryKeyOf(kind, sat, signal);
+    if (k) return k;
+    ++c.cxu_keys_no_identity;
+    if (log && !c.cxu_keys_no_identity_warned) {
+        c.cxu_keys_no_identity_warned = true;
+        log->warn("Network (exact coupling update): a carried entry has no typed identity (kind {}, satellite "
+                  "'{}', signal '{}'); the exact update treats it as not stashed. Further ones are counted "
+                  "in the run-end report.",
+                  static_cast<int>(kind), sat, signal);
+    }
+    return std::nullopt;
+}
+
 CouplingExactRow couplingExactRow(const CouplingExactEpoch& ep,
                                   const std::vector<std::pair<int, double>>& terms) {
     CouplingExactRow r;
@@ -255,6 +310,11 @@ int networkCouplingExactRunEnd(const NetworkRunEndView& v) {
     using Rt = CouplingExactDRoute;
     const auto d = [&](Rt r) { return X.terms_d[static_cast<int>(r)]; };
     const auto kd = [&](Rt r) { return c.cxu_keys_d[static_cast<int>(r)]; };
+    if (c.cxu_keys_no_identity > 0)
+        log->warn("Network (exact coupling time update): {} carried entr(ies), counted once per epoch, had "
+                  "no typed identity (satellite or signal text not a canonical rendering); the exact update "
+                  "treated them as not stashed.",
+                  c.cxu_keys_no_identity);
     log->info("Network (exact coupling time update): {} epoch(s), {} built, "
               "{} unfactored, {} without a valid stash; keys {} in S, D {} departed / {} "
               "reinit / {} reref / {} skipped; {} negative inflation(s) clamped.",
