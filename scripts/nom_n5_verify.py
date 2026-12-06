@@ -301,7 +301,10 @@ def main():
     report('E2 hand clears', f2, c2, f'{len(listed)} clears in the base, of {len(by)} members; none at HEAD')
     for m in sorted(by):
         print(f'        {m}: {", ".join(by[m])}')
-    c3 = e3(mutated(tree, RUN_CPP, lambda s: s.replace('Persist::Latch', 'Persist::Pending', 1)))
+    # The control mutates the persistence of one retained member's own row (the first Persist::Latch of the file
+    # is a ring-fix row E3 does not check, so a bare first-occurrence replace left E3 passing).
+    row = '{"carry.carry_innov_pending", "carry_innov_pending", Persist::Latch,'
+    c3 = e3(mutated(tree, RUN_CPP, lambda s: s.replace(row, row.replace('Persist::Latch', 'Persist::Pending'), 1)))
     report('E3 retained members', e3(tree), c3, f'{len(RETAINED)} members')
     sp = 'src/core/network/carry/InstallCarry.cpp'
     c4 = body_spellings(mutated(tree, sp, lambda s: s.replace('    // ---- End of the bindings ----\n',
