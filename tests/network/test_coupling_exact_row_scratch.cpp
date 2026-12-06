@@ -11,6 +11,10 @@
  *   - a row updated after an epoch that is not factored, and an epoch of another size before and
  *     after, gives the new row's update, sizes included.
  *
+ * What this suite does not check: the reused storage is compared with new storage of the same
+ * function, not with couplingExactRow as it was before the reuse.  The old function against the new
+ * is checked at run level only (the round's identity arms: products and traces over the exact rows).
+ *
  * Suite name @c CouplingExactRowScratch is owned solely by this file.
  */
 
