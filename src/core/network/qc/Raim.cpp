@@ -22,6 +22,7 @@
 #include "network/assembly/RowClassify.hpp"      // raimPoolAdmitsKind, rowTagAt (the pool's admission rule)
 #include "network/qc/RaimPriorChannel.hpp" // the prior channel (network.raim_prior_channel)
 #include "network/qc/RobustStats.hpp"      // medianPolish2Way / robustProminence / medianCopy / MedianPolish
+#include "network/qc/StationResidualTraceRow.hpp"   // the station-residual trace row (L13)
 #include "network/diag/AmbStateTrace.hpp"    // ambStateNoteErase (RF-1 §7.4 D3 erase inventory)
 #include "network/ar/AmbFloat.hpp"          // ambFloatDrop (RF-1 step 4: the bounded drop)
 #include "network/ar/ArSuspect.hpp"         // arSuspectNote (the search's suspect-corner mask)
@@ -33,10 +34,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ios>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -560,6 +564,13 @@ void networkPostFitRaim(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitH
     struct RaimDetail { std::string sat; int sta; double s_raw, s_norm; bool spiked; };
     std::vector<RaimDetail> raim_details;           // per (station, sat); built only when tracing
     std::map<std::string, int> sat_cell_stations;  // per-sat cell count for R4 (unconditional)
+    // The station-residual trace (L13): the epoch's constant cells formatted once, each row built
+    // in one buffer reused across the cells and written whole.
+    const bool res_trace_on = station_res_trace.is_open();
+    const StationResidualTraceEpoch res_epoch =
+        res_trace_on ? stationResidualTraceEpoch(se.time.week, se.time.tow, sigma0)
+                     : StationResidualTraceEpoch{};
+    std::string res_row;
     for (const auto& a : amb_stats) {
         const double s_norm = a.r_max / sigma0;
         const bool   spiked = (s_norm > raim_k);
@@ -572,12 +583,12 @@ void networkPostFitRaim(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitH
             else ++fr_raim_cell.opp;
             if (spiked) ++fr_raim_cell.flag;
         }
-        if (station_res_trace.is_open())   // L13: every cell (not just spikes)
-            station_res_trace << se.time.week << ',' << fmt::format("{:.3f}", se.time.tow)
-                              << ',' << stations[a.sta].name << ',' << a.sat << ','
-                              << fmt::format("{:.3f}", a.r_max) << ','
-                              << fmt::format("{:.3f}", s_norm) << ','
-                              << fmt::format("{:.3f}", sigma0) << '\n';
+        if (res_trace_on) {   // L13: every cell (not just spikes)
+            res_row.clear();
+            stationResidualTraceRowAppend(res_row, res_epoch, stations[a.sta].name, a.sat,
+                                          a.r_max, s_norm);
+            station_res_trace.write(res_row.data(), static_cast<std::streamsize>(res_row.size()));
+        }
         if (spiked) ++sat_flag_stations[a.sat];
         if (raim_trace.is_open())
             raim_details.push_back({a.sat, a.sta, a.r_max, s_norm, spiked});
@@ -1374,6 +1385,27 @@ void networkPostFitRaim(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitH
         }
     }
     (void)attrib_acted;
+}
+
+// --- The station-residual trace row (declared in StationResidualTraceRow.hpp) ---
+
+StationResidualTraceEpoch stationResidualTraceEpoch(int week, double tow, double sigma0) {
+    StationResidualTraceEpoch e;
+    e.prefix = fmt::format("{},{:.3f},", week, tow);
+    e.suffix = fmt::format(",{:.3f}\n", sigma0);
+    return e;
+}
+
+void stationResidualTraceRowAppend(std::string& buf, const StationResidualTraceEpoch& e,
+                                   std::string_view station, std::string_view sat, double r_max,
+                                   double s_norm) {
+    buf += e.prefix;
+    buf += station;
+    buf += ',';
+    buf += sat;
+    buf += ',';
+    fmt::format_to(std::back_inserter(buf), "{:.3f},{:.3f}", r_max, s_norm);
+    buf += e.suffix;
 }
 
 // --- The pools' admission tally (declared in Raim.hpp) ---

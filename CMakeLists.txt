@@ -1040,6 +1040,7 @@ add_executable(gnss_tests
     tests/network/test_network_row_classify.cpp
     tests/network/test_raim_pool_data_rows_only.cpp
     tests/network/test_raim_prior_channel.cpp
+    tests/network/test_station_residual_trace_row.cpp
     tests/network/test_network_rhs_attrib.cpp
     tests/network/test_network_rhs_attrib_refill.cpp
     tests/network/test_network_chord_float_reuse.cpp
