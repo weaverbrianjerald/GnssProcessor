@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 #include <type_traits>   // the plain-value check of CarriedId
 #include <vector>
 #ifdef _OPENMP
@@ -247,17 +248,52 @@ CarriedId carriedIdCounted(SharedParamKind kind, std::string_view sat, std::stri
 CouplingExactRow couplingExactRow(const CouplingExactEpoch& ep,
                                   const std::vector<std::pair<int, double>>& terms) {
     CouplingExactRow r;
+    couplingExactRow(ep, terms, r);
+    return r;
+}
+
+namespace {
+
+/// The per-row temporaries of couplingExactRow, one set per thread, reused row to row: each is
+/// cleared or assigned whole at the row's start before it is read.
+struct ExactRowTemps {
+    /// The D terms in the order met, with that order (the stable order of the sort by P row).
+    std::vector<std::tuple<int, int, double>> md;
+    /// Clock-family sums per constellation letter, ascending by letter (a handful of letters).
+    std::vector<std::pair<char, double>> clk_old;
+    Eigen::VectorXd gd;   ///< Q_S M_S
+};
+
+}  // namespace
+
+void couplingExactRow(const CouplingExactEpoch& ep, const std::vector<std::pair<int, double>>& terms,
+                      CouplingExactRow& r) {
+    // Every field from its default first: nothing of the row this storage held before is read.
     const Eigen::Index nS = ep.nS();
-    r.m_s = Eigen::VectorXd::Zero(nS);
-    r.u_d = Eigen::VectorXd::Zero(nS);
-    r.z   = Eigen::VectorXd::Zero(nS);
-    if (!ep.ok) return r;
+    r.ok = false;
+    r.m_s.setZero(nS);
+    r.u_d.setZero(nS);
+    r.z.setZero(nS);
+    r.g.clear();
+    r.m_d.clear();
+    r.var_add = 0.0;
+    r.var_raw = 0.0;
+    r.clk_deficit.clear();
+    r.n_s = 0;
+    for (int& n : r.n_d_route) n = 0;
+    if (!ep.ok) {
+        r.m_new.resize(0);   // as a new row holds it
+        return;
+    }
+    thread_local ExactRowTemps w;
     // The D terms in the order met; a repeated P row is summed below, from 0.0 in that order,
     // and the rows come out ascending (what a std::map<int, double> would hold).
-    std::vector<std::pair<int, double>> md;
+    std::vector<std::tuple<int, int, double>>& md = w.md;
+    md.clear();
     // Clock-family sums per constellation letter, ascending by letter, each from 0.0 in the
     // order met (a handful of letters).
-    std::vector<std::pair<char, double>> clk_old;
+    std::vector<std::pair<char, double>>& clk_old = w.clk_old;
+    clk_old.clear();
     for (const auto& [p, c] : terms) {
         if (p < 0 || p >= static_cast<int>(ep.s_of_p.size()) || c == 0.0 || !std::isfinite(c))
             continue;
@@ -273,20 +309,25 @@ CouplingExactRow couplingExactRow(const CouplingExactEpoch& ep,
             r.m_s(s) += c;
             ++r.n_s;
         } else {
-            md.emplace_back(p, c);
+            md.emplace_back(p, static_cast<int>(md.size()), c);   // (P row, order met, coefficient)
             const int route = ep.route_p[static_cast<std::size_t>(p)];
             if (route >= 0 && route < kCouplingExactRoutes) ++r.n_d_route[route];
         }
     }
-    std::stable_sort(md.begin(), md.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
-    for (const auto& [p, c] : md) {
+    // By P row, then by the order met: the order of a stable sort by P row, without its buffer.
+    std::sort(md.begin(), md.end(), [](const auto& x, const auto& y) {
+        return std::get<0>(x) != std::get<0>(y) ? std::get<0>(x) < std::get<0>(y)
+                                                : std::get<1>(x) < std::get<1>(y);
+    });
+    for (const auto& [p, seq, c] : md) {
         if (r.m_d.empty() || r.m_d.back().first != p) r.m_d.emplace_back(p, 0.0);
         r.m_d.back().second += c;
     }
     // g = Q_S M_S; Q_S is diagonal except on a switch-on seam's epoch (q_off), where the
     // level noise couples a satellite's clock and phase-bias columns.  Every formula below
     // holds for a general symmetric Q_S.
-    Eigen::VectorXd gd = ep.q_s.cwiseProduct(r.m_s);
+    Eigen::VectorXd& gd = w.gd;
+    gd = ep.q_s.cwiseProduct(r.m_s);
     for (const auto& [a, b, v] : ep.q_off)
         if (a >= 0 && b >= 0 && a < nS && b < nS) gd(a) += v * r.m_s(b);
     for (Eigen::Index s = 0; s < nS; ++s) {
@@ -320,7 +361,6 @@ CouplingExactRow couplingExactRow(const CouplingExactEpoch& ep,
             r.clk_deficit[ep.cc_p[static_cast<std::size_t>(p)]] -= r.m_new(s);
     }
     r.ok = r.m_new.allFinite() && r.z.allFinite() && std::isfinite(r.var_raw);
-    return r;
 }
 
 double couplingExactCross(const CouplingExactEpoch& ep, const CouplingExactRow& a,
