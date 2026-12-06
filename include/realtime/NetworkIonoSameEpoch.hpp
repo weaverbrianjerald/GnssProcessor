@@ -25,6 +25,12 @@
  *  reference's integers (ReferenceNotInteger). The plane reference's correction is zero with zero sigma: its error
  *  is common to every other correction and cancels in the between-satellite rows.
  *
+ * Nearest (@c network.closed_loop.iono_file_combine "nearest"): the plane form above over only the
+ *  @c IonoFileSettings::nearest_sites sites nearest the user (default 6, nu = 3); every other rule unchanged, the
+ *  hull test on the kept sites. Leave-one-out at 45 Oregon receivers (2026 days 316 and 318, 35 to 75 km from the
+ *  nearest three, 30 deg or more): 16.2 mm rms against 24.6 for the plane over every receiver, the stated sigma
+ *  honest (rms z 0.95 against 0.94), and the error decorrelated within about 5 min where the full plane's stands.
+ *
  * Pair (a user at a network site, two receivers):
  *  d_s = I_A - I_B over the satellites both receivers hold, aligned by the epoch's median (three or more satellites).
  *  The pool: the aligned d of this epoch less satellite s, and of the previous epochs within kIonoPairPoolSeconds

@@ -943,6 +943,7 @@ add_executable(gnss_tests
     tests/test_network_zwd_prior.cpp
     tests/test_network_iono_wire.cpp
     tests/test_network_iono_same_epoch.cpp
+    tests/test_network_iono_nearest.cpp
     tests/test_network_iono_row_error.cpp
     tests/test_network_iono_local.cpp
     tests/test_iono_row_error_wiring.cpp

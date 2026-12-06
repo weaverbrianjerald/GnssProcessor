@@ -432,8 +432,13 @@ namespace GnssProcessor {
         /// default "pair"): @c pair (two receivers at the user's site: their mean aligned by the median of their
         /// difference; a satellite they disagree on beyond @ref iono_file_test_k sigma is not used), @c plane (a plane
         /// in east and north over the receivers' between-satellite differences, evaluated at the consumer's a
-        /// priori position) or @c single (one receiver).
+        /// priori position) or @c single (one receiver); @c nearest is the plane over only the
+        /// @ref iono_file_nearest_sites sites nearest that position (same-epoch form only).
         std::string   iono_file_combine{ "pair" };
+        /// The sites the @c nearest combination fits its plane over (@c network.closed_loop.iono_file_nearest_sites,
+        /// default 6, the fewest whose same-epoch weight is finite): the sites nearest the consumer's a priori
+        /// position.  Read with @ref iono_file_combine "nearest" only, where below 6 is refused.
+        int           iono_file_nearest_sites{ 6 };
         /// Lower edges (degrees, increasing) of the elevation bins of the correction's sigma
         /// (@c network.closed_loop.iono_file_sigma_elev_deg); a satellite below the first edge gets no correction.
         std::vector<double> iono_file_sigma_elev_deg;

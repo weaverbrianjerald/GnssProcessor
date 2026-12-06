@@ -75,8 +75,9 @@
 
 namespace GnssProcessor {
 
-/// How the receivers' values become one correction per satellite.
-enum class IonoFileCombine { Pair, Plane, Single };
+/// How the receivers' values become one correction per satellite (Nearest: the plane over only the sites nearest
+/// the user, same-epoch form only).
+enum class IonoFileCombine { Pair, Plane, Single, Nearest };
 
 /// Where a correction's sigma comes from (@c network.closed_loop.iono_file_sigma_form).
 enum class IonoFileSigmaForm {
@@ -102,7 +103,7 @@ enum class IonoFileCause : std::size_t {
 /// Short name of a cause, for the log and the run-end line.
 const char* ionoFileCauseName(IonoFileCause cause);
 
-/// Parse a combination name ("pair", "plane", "single"); false for anything else.
+/// Parse a combination name ("pair", "plane", "single", "nearest"); false for anything else.
 bool parseIonoFileCombine(const std::string& name, IonoFileCombine& combine);
 
 /// Parse a sigma form name ("table", "epoch"); false for anything else.
@@ -111,6 +112,7 @@ bool parseIonoFileSigmaForm(const std::string& name, IonoFileSigmaForm& form);
 /// Settings of the corrections and the events.
 struct IonoFileSettings {
     IonoFileCombine combine{ IonoFileCombine::Pair };  ///< How the receivers' values combine.
+    std::size_t nearest_sites{ 6 };                     ///< Nearest: the sites the plane is fitted over (network.closed_loop.iono_file_nearest_sites).
     IonoFileSigmaForm sigma_form{ IonoFileSigmaForm::Table };   ///< Where the sigma comes from.
     std::vector<std::string> stations;                  ///< Network receivers read (two, one, or four or more).
     double min_elev_deg{ 30.0 };                        ///< Elevation cut at the network receiver, degrees.

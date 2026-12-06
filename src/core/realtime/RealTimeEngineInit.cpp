@@ -351,6 +351,7 @@ void RealTimeEngine::initNetworkIonoFile_() {
         throw std::runtime_error("network.closed_loop.iono_file: " + error);
     IonoFileSettings settings;
     parseIonoFileCombine(cl.iono_file_combine, settings.combine);   // the loader refused any other name
+    settings.nearest_sites  = static_cast<std::size_t>(cl.iono_file_nearest_sites);   // read with "nearest" only
     parseIonoFileSigmaForm(cl.iono_file_sigma_form, settings.sigma_form);   // likewise
     settings.stations       = cl.iono_file_stations;
     settings.sigma_elev_deg = cl.iono_file_sigma_elev_deg;
@@ -393,7 +394,10 @@ void RealTimeEngine::initNetworkIonoFile_() {
                           settings.sigma_elev_deg.front(), settings.sigma_m.back(), settings.sigma_elev_deg.back());
     log->info("Network iono file armed{}: combine {}, cut {:g} deg at the network receiver, test_k {:g}, return after "
               "{} epochs, {}; receivers from the user: {}",
-              cl.iono_file_measure_only ? " (MEASURE ONLY: nothing applied)" : "", cl.iono_file_combine,
+              cl.iono_file_measure_only ? " (MEASURE ONLY: nothing applied)" : "",
+              settings.combine == IonoFileCombine::Nearest
+                  ? fmt::format("nearest (the plane over the {} sites nearest the user)", settings.nearest_sites)
+                  : cl.iono_file_combine,
               settings.min_elev_deg, settings.test_k, settings.return_ep, sigma_text, offsets);
     if (settings.error_state)
         log->info("Network iono file error state armed: each plane correction's error at the user is a first-order "

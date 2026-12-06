@@ -50,7 +50,21 @@ void fillScale(IonoFileCorrection& c, double spread, double factor, double q75, 
     c.t_crit = StudentT::twoSidedQuantile(kIonoEpochAlpha, nu);
 }
 
-/// The plane form of one constellation: the per-satellite prediction interval.
+/// Keep in @p sites only the @p k sites nearest the user (the offsets are about the user), ties broken by the site
+/// name; every site when there are @p k or fewer.
+void keepNearestSites(std::map<std::string, std::vector<double>>& sites, const IonoFileOffsets& offsets,
+                      std::size_t k) {
+    if (sites.size() <= k) return;
+    std::vector<std::pair<double, std::string>> by_distance;
+    for (const auto& [site, vals] : sites) {
+        const auto& en = offsets.at(site);
+        by_distance.emplace_back(std::hypot(en[0], en[1]), site);
+    }
+    std::sort(by_distance.begin(), by_distance.end());
+    for (std::size_t j = k; j < by_distance.size(); ++j) sites.erase(by_distance[j].second);
+}
+
+/// The plane form of one constellation: the per-satellite prediction interval (Nearest: over the nearest sites).
 void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, const std::vector<std::size_t>& idx,
                     const std::vector<IonoFileUserSat>& sats, const IonoFileOffsets& offsets,
                     std::vector<IonoFileCorrection>& out, std::vector<IonoSiteResidual>* residuals,
@@ -115,6 +129,8 @@ void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, c
             el_sum += ls->elevation_deg;
             ++el_n;
         }
+        // Nearest: only the sites nearest the user enter the plane; the hull test below reads the kept sites.
+        if (st.combine == IonoFileCombine::Nearest) keepNearestSites(sites, offsets, st.nearest_sites);
         c.n_sites = static_cast<int>(sites.size());
         for (const auto& [site, vals] : sites) c.sites += (c.sites.empty() ? "" : ",") + site;
         if (sites.size() < kIonoMinSites) {
@@ -285,6 +301,7 @@ void ionoSameEpochCorrections(const IonoFileSettings& settings, const NetworkIon
     const char cons = sats[idx.front()].sat[0];
     switch (settings.combine) {
     case IonoFileCombine::Plane:
+    case IonoFileCombine::Nearest:   // the same plane over the sites nearest the user
         planeSameEpoch(settings, links, idx, sats, offsets, out, residuals,
                        settings.error_state ? &pools.plane_ref[cons] : nullptr);
         break;

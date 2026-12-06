@@ -486,7 +486,8 @@ def selftest():
         chk(is_read(k), "read in this checkout: " + k)
     # The closed-loop ionosphere keys, read by the helper loadClosedLoopIonoFile below the
     # section object; a misspelling of one stays refused.
-    for leaf in ("iono_file", "iono_file_logs", "iono_file_combine", "iono_source", "iono_file_test_k",
+    for leaf in ("iono_file", "iono_file_logs", "iono_file_combine", "iono_file_nearest_sites", "iono_source",
+                 "iono_file_test_k",
                  "iono_file_return_ep", "iono_file_min_elev_deg", "iono_file_measure_only",
                  "iono_file_sigma_form", "iono_file_pivot_anchor", "iono_file_error_state",
                  "iono_file_stations", "iono_file_sigma_elev_deg", "iono_file_sigma_m",
