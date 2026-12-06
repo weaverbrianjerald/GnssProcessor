@@ -459,9 +459,11 @@ target_include_directories(gnss_core PUBLIC include)
 # under the section limit.  ApplicationNetworkAssembly.cpp keeps it (the PASS-B
 # per-station Eigen assembly still crosses the limit).  src/core/network/qc/RhsAttrib.cpp joined them when the
 # attribution frame came to keep each station's LDLT factor and to take the epoch's station blocks by swap
-# (C1128 in Debug, merge round 20 of int/2026-12-01).
+# (C1128 in Debug, merge round 20 of int/2026-12-01).  src/core/filter/AmbiguityResolver.cpp joined them when the
+# narrow-lane pair conditions took the covariance of the call (C1128 in Debug).
 if(MSVC)
     set_source_files_properties(src/core/filter/KalmanFilter.cpp
+        src/core/filter/AmbiguityResolver.cpp
         src/core/network/driver/ApplicationNetworkAssembly.cpp
         src/core/network/qc/RhsAttrib.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
@@ -936,6 +938,7 @@ add_executable(gnss_tests
     tests/test_ewl_first.cpp
     tests/test_pair_conditions.cpp
     tests/test_pair_pivot_groups.cpp
+    tests/test_small_call_scope.cpp
     tests/test_innovation_identification.cpp
     tests/test_innovation_pivot_handover.cpp
     tests/test_innovation_iterate.cpp

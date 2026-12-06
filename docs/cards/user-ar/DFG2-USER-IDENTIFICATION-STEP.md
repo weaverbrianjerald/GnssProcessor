@@ -492,3 +492,35 @@ the resolver at its old size) and waits for the merge round's build, with the fu
 
 **Not changed.** `decideExtraWideLaneCall` (the extra-wide lanes decided first) still pools the rows of every reference
 in its common-fraction test. It has no row on two signals; a three-signal call of two constellations needs the same form.
+
+## 2026-12-06: the scope of the small-call rule (key, code and unit cases; no run)
+
+**Why.** Per pivot group the small-call rule refused right integers on the GPS and Galileo rows: 208 groups on 16 field
+starts of row 4w, at a cost of 1 to 33.5 min to the first lasting hold (`gates/ge_port_2026-12-06/WL_CODE_ADMISSION.md`,
+"The small-call condition"). It reads each arc's own sigma (median 0.49 cycle), most of which the new arcs of the other
+constellation settle in the same call.
+
+**Form.** `estimation.ambiguity_resolution.nl_pair_small_call_scope`, read with `nl_pair_small_call_odds`; the level stays
+ln 1e6 per arc (`testSmallCallOdds`, `filter/FixingGateForms.hpp`).
+
+- `group` (default): the rule of the section above, unchanged.
+- `call`: the new arcs of the whole call, the rule before that section. The common-fraction test stays per group.
+- `conditional`: as `group`, but a small group beside new arcs of other groups is read given the integers the search chose
+  for those: fraction f_g - Q_go Q_oo^-1 f_o and variance Q_gg - Q_go Q_oo^-1 Q_og, with Q the covariance the search ran
+  on, error floor included. For a lone arc the variance is 1 / W_kk, W the inverse of the new arcs' covariance.
+
+In `conditional` the second arc of a two-arc group is not conditioned on. An offset of their reference satellite is in
+both, so given the one the other looks settled however wrong the two are, and that offset is what the rule is there to
+catch (unit case `OneArcOfASmallGroupIsNotTakenAsKnownForTheOther`).
+
+A call of one pivot group is the same in all three, so a one-system run does not move. On calls of more than one group
+the run-end line `Pair-test conditions` gives the verdict of every scope, whichever is in force. A refused call writes one
+`PAIRREFUSED` debug line per pair: float, integer, fraction, sigma, and the conditional fraction and sigma where they apply.
+
+**Limit of `conditional`, by the algebra.** For a lone new arc in a call without held pairs, its odds are half the rise of
+the search's own cost when that arc alone moves to its next integer, so never under (s2 - s1) / 2. A call past the ratio
+test with s2 - s1 of 27.6 or more cannot be refused by it. At a conditional sigma of 0.03 cycle it refuses only a fraction
+over 0.488.
+
+**Unit cases.** `tests/test_small_call_scope.cpp`, suites `SmallCallScopes` (12) and `SmallCallScopesResolver` (4); loader
+cases in `AmbiguityResolverSetupTest`.

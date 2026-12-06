@@ -74,6 +74,7 @@ TEST(AmbiguityResolverSetupTest, CopiesEveryFieldOfTheResolverConfiguration) {
         "no_ratio_upper_bound": true, "nl_pair_sigma_test": true, "wl_admit_sigma_test": true,
         "third_signal_float": true, "ewl_decided_first": true, "extra_signals": true,
         "nl_pair_settle_test": true, "nl_pair_common_test": true, "nl_pair_small_call_odds": true, "search_includes_pivot": true,
+        "nl_pair_small_call_scope": "conditional",
         "gate_alpha": 0.02, "log_search_spectrum": true, "success_rate_replaces_sigma_gate": true,
         "log_search_candidates": true, "third_signal_restart_scope": true, "log_search_covariance": true,
         "active_systems": ["GPS", "Galileo"])", "\"state_ambiguity_basis\": \"nl_wl\", "),
@@ -113,6 +114,8 @@ TEST(AmbiguityResolverSetupTest, CopiesEveryFieldOfTheResolverConfiguration) {
     EXPECT_TRUE(c.nl_pair_settle_test);                 EXPECT_NE(c.nl_pair_settle_test, def.nl_pair_settle_test);
     EXPECT_TRUE(c.nl_pair_common_test);                 EXPECT_NE(c.nl_pair_common_test, def.nl_pair_common_test);
     EXPECT_TRUE(c.nl_pair_small_call_odds);             EXPECT_NE(c.nl_pair_small_call_odds, def.nl_pair_small_call_odds);
+    EXPECT_EQ(c.nl_pair_small_call_scope, SmallCallScope::Conditional);
+    EXPECT_NE(c.nl_pair_small_call_scope, def.nl_pair_small_call_scope);
     EXPECT_TRUE(c.search_includes_pivot);               EXPECT_NE(c.search_includes_pivot, def.search_includes_pivot);
     EXPECT_DOUBLE_EQ(c.gate_alpha, 0.02);               EXPECT_NE(c.gate_alpha, def.gate_alpha);
     EXPECT_TRUE(c.log_search_spectrum);                 EXPECT_NE(c.log_search_spectrum, def.log_search_spectrum);
@@ -139,6 +142,32 @@ TEST(AmbiguityResolverSetupTest, TheTwoFieldsTheOtherBuildersDroppedDefaultToThe
     EXPECT_FALSE(c.enable_partial_ar);
     EXPECT_DOUBLE_EQ(c.min_arc_info, def.min_arc_info);
     EXPECT_DOUBLE_EQ(c.min_arc_info, 0.0);
+}
+
+TEST(AmbiguityResolverSetupTest, TheSmallCallScopeIsReadWithItsRule) {
+    const auto scopeOf = [](const std::string& body, const std::string& tag) {
+        LogManager log;
+        GnssConfig cfg;
+        EXPECT_TRUE(loadJson(json("\"mode\": 1, " + body), cfg, log, tag));
+        return makeAmbiguityResolverConfig(cfg).nl_pair_small_call_scope;
+    };
+    const std::string rule = "\"nl_pair_sigma_test\": true, \"nl_pair_small_call_odds\": true";
+    EXPECT_EQ(scopeOf(rule, "scope_unset"), SmallCallScope::Group);
+    EXPECT_EQ(scopeOf(rule + ", \"nl_pair_small_call_scope\": \"group\"", "scope_group"), SmallCallScope::Group);
+    EXPECT_EQ(scopeOf(rule + ", \"nl_pair_small_call_scope\": \"call\"", "scope_call"), SmallCallScope::Call);
+    EXPECT_EQ(scopeOf(rule + ", \"nl_pair_small_call_scope\": \"conditional\"", "scope_cond"), SmallCallScope::Conditional);
+    // Without the rule, or without the pair test the rule itself needs, the scope is inert.
+    EXPECT_EQ(scopeOf("\"nl_pair_sigma_test\": true, \"nl_pair_small_call_scope\": \"call\"", "scope_no_rule"),
+              SmallCallScope::Group);
+    EXPECT_EQ(scopeOf("\"nl_pair_small_call_odds\": true, \"nl_pair_small_call_scope\": \"call\"", "scope_no_pair"),
+              SmallCallScope::Group);
+}
+
+TEST(AmbiguityResolverSetupTest, AnUnknownSmallCallScopeIsRefused) {
+    LogManager log;
+    GnssConfig cfg;
+    EXPECT_FALSE(loadJson(json("\"mode\": 1, \"nl_pair_sigma_test\": true, \"nl_pair_small_call_odds\": true, "
+                               "\"nl_pair_small_call_scope\": \"pooled\""), cfg, log, "scope_unknown"));
 }
 
 /// Initialize an engine's resolver with @p ar_body and return what the rt_engine logger said.

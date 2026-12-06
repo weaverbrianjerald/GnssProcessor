@@ -2368,10 +2368,51 @@ void AmbiguityResolver::notePivotGroups_(const std::vector<PairGroup>& groups, c
     }
 }
 
-bool AmbiguityResolver::pairConditionsRefuse_(const Eigen::VectorXd& y, const Eigen::VectorXd& afix,
-                                              const Eigen::VectorXd& q, const std::vector<PairPivot>& pivot,
-                                              const std::vector<double>& y0, const std::vector<double>& q0,
-                                              const std::vector<bool>& has_run, double tow) {
+GroupsSmallCallTest AmbiguityResolver::smallCallRule_(const std::vector<PairGroup>& groups, const Eigen::MatrixXd& Q,
+                                                      std::vector<ArcGivenOthers>& given) {
+    const SmallCallScope in_force = config_.nl_pair_small_call_scope;
+    if (groups.size() < 2) return testSmallCallOdds(in_force, groups, Q);   // one group: every scope reads the same
+    FixingGateCounters& c = fixing_gate_counters_;
+    GroupsSmallCallTest out;
+    bool group_refuses = false;
+    for (std::size_t s = 0; s < kSmallCallScopes.size(); ++s) {
+        const GroupsSmallCallTest t = testSmallCallOdds(kSmallCallScopes[s], groups, Q);
+        if (t.tested > 0) ++c.small_by_scope[s].tested;
+        if (t.refuse) ++c.small_by_scope[s].refused;
+        if (kSmallCallScopes[s] == SmallCallScope::Group) group_refuses = t.refuse;
+        if (kSmallCallScopes[s] == SmallCallScope::Conditional) given = t.given;
+        if (kSmallCallScopes[s] == in_force) out = t;
+    }
+    if (group_refuses && !out.refuse) ++c.small_scope_admits;
+    if (!group_refuses && out.refuse) ++c.small_scope_refuses;
+    return out;
+}
+
+void AmbiguityResolver::logRefusedPairs_(const PairCall& call, const std::vector<ArcGivenOthers>& given) const {
+    auto log = log_manager_.getLogger("ambiguity_resolver");
+    if (!log->should_log(spdlog::level::debug)) return;
+    for (std::size_t k = 0; k < call.candidates.size(); ++k) {
+        const Eigen::Index i     = static_cast<Eigen::Index>(k);
+        const DdPair&      hi    = call.pairs[call.candidates[k].dd_idx_1];
+        const DdPair&      lo    = call.pairs[call.candidates[k].dd_idx_2];
+        const double       sigma = call.q(i) > 0.0 ? std::sqrt(call.q(i)) : 0.0;
+        std::string        read;
+        for (const ArcGivenOthers& g : given)
+            if (g.place == k)
+                read = fmt::format(" given_frac={:.4f} given_sigma={:.4f} given_log_odds={:.2f}", g.frac, g.sigma,
+                                   g.log_odds);
+        log->debug("PAIRREFUSED tow={:.1f} pair={}-{} signals={}/{} float={:.4f} integer={} frac={:.4f} sigma={:.4f} "
+                   "new={}{}",
+                   call.tow, hi.sat_i, hi.sat_ref, hi.signal, lo.signal, call.y(i), std::lround(call.afix(i)),
+                   call.y(i) - call.afix(i), sigma, sigma > kPairNewArcSigmaCyc ? 1 : 0, read);
+    }
+}
+
+bool AmbiguityResolver::pairConditionsRefuse_(const PairCall& call, const std::vector<double>& y0,
+                                              const std::vector<double>& q0, const std::vector<bool>& has_run) {
+    const Eigen::VectorXd& y    = call.y;
+    const Eigen::VectorXd& afix = call.afix;
+    const Eigen::VectorXd& q    = call.q;
     const int n = static_cast<int>(y.size());
     std::vector<double> yv(n), qv(n), frac(n), sigma(n);
     double cap_frac = 0.0;
@@ -2399,7 +2440,7 @@ bool AmbiguityResolver::pairConditionsRefuse_(const Eigen::VectorXd& y, const Ei
         }
     }
     // The two conditions on the pairs of one pivot: a pivot's offset reaches its own group only.
-    const std::vector<PairGroup> groups = groupPairsByPivot(frac, sigma, pivot);
+    const std::vector<PairGroup> groups = groupPairsByPivot(frac, sigma, pivotsOf_(call.candidates, call.pairs));
     GroupsCommonTest ct;
     if (config_.nl_pair_common_test) {
         ct = testGroupsCommonFraction(groups, kPairConditionAlpha);
@@ -2413,8 +2454,9 @@ bool AmbiguityResolver::pairConditionsRefuse_(const Eigen::VectorXd& y, const Ei
         }
     }
     GroupsSmallCallTest sc;
+    std::vector<ArcGivenOthers> given;   // the small-call rule's conditional reading, for the lines of a refused call
     if (config_.nl_pair_small_call_odds) {
-        sc = testGroupsSmallCallOdds(groups);
+        sc = smallCallRule_(groups, call.Q, given);
         if (sc.tested > 0) {
             ++c.small_tests;
             if (sc.refuse) {
@@ -2428,9 +2470,10 @@ bool AmbiguityResolver::pairConditionsRefuse_(const Eigen::VectorXd& y, const Ei
         "PAIRCOND tow={:.1f} n={} settle_measured={} settle_no_run={} settle_max={:.3f} settle_threshold={:.3f} "
         "common_n={} common_t={:.3f} common_threshold={:.3f} small_n={} small_min_log_odds={:.2f} cap_frac={:.3f} "
         "refuse={}",
-        tow, n, st.measured, st.unmeasured, st.max_stat, st.threshold, ct.worst.n, ct.worst.stat,
+        call.tow, n, st.measured, st.unmeasured, st.max_stat, st.threshold, ct.worst.n, ct.worst.stat,
         ct.worst.threshold, sc.worst.n, sc.worst.min_log_odds, cap_frac, refuse ? 1 : 0);
-    notePivotGroups_(groups, ct, sc, tow);
+    notePivotGroups_(groups, ct, sc, call.tow);
+    if (refuse) logRefusedPairs_(call, given);
     return refuse;
 }
 
@@ -2451,7 +2494,25 @@ std::string AmbiguityResolver::pairConditionsRunEndLine() const {
                               "refused; small-call odds {} groups tested, {} refused)",
                               c.group_calls, c.group_common_tests, c.group_common_refused, c.group_small_tests,
                               c.group_small_refused)
-                : std::string());
+                : std::string())
+         + smallCallScopesClause_();
+}
+
+std::string AmbiguityResolver::smallCallScopesClause_() const {
+    const FixingGateCounters& c = fixing_gate_counters_;
+    std::string by_scope;
+    long long   tested = 0;
+    for (std::size_t s = 0; s < kSmallCallScopes.size(); ++s) {
+        tested += c.small_by_scope[s].tested;
+        by_scope += fmt::format("{}{} {} calls tested, {} refused", s > 0 ? "; " : "",
+                                smallCallScopeName(kSmallCallScopes[s]), c.small_by_scope[s].tested,
+                                c.small_by_scope[s].refused);
+    }
+    if (tested == 0) return {};
+    return fmt::format("; small-call scope in force: {} (over the calls of more than one pivot group: {}; the scope in "
+                       "force admits {} calls that group refuses and refuses {} that group admits)",
+                       smallCallScopeName(config_.nl_pair_small_call_scope), by_scope, c.small_scope_admits,
+                       c.small_scope_refuses);
 }
 
 bool AmbiguityResolver::decideExtraWideLanesFirst_(const std::vector<DdPair>& pairs,
@@ -3359,9 +3420,9 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                 full_ok = false;
                 refused_by = ArEnding::PairFrac;
             } else if (pairConditionsActive()
-                       && pairConditionsRefuse_(y_for_mlambda, afix_n1, q_formal_diag,
-                                                pivotsOf_(nl_candidates, pairs), settle_y0, settle_q0,
-                                                settle_has_run, ep.tow)) {
+                       && pairConditionsRefuse_({ nl_candidates, pairs, y_for_mlambda, afix_n1, q_formal_diag,
+                                                  Q_reduced, ep.tow },
+                                                settle_y0, settle_q0, settle_has_run)) {
                 log->info("WL-constrained AR rejecting fix despite passing ratio ({:.2f}), P_s={:.5f} "
                           "and the pair test: the settle or common-fraction condition refuses it",
                           result.ratio, p_s);

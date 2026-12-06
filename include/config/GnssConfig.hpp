@@ -10508,6 +10508,24 @@ namespace GnssProcessor {
         bool getArNlPairSmallCallOdds() const { return ar_nl_pair_small_call_odds_; }
 
         /**
+         * @brief Which new arcs the small-call rule counts, and what it reads their odds from
+         *        (@c estimation.ambiguity_resolution.nl_pair_small_call_scope).
+         *
+         * Read only with @ref getArNlPairSmallCallOdds.
+         *  - "group" (default): the one or two new arcs of a pivot group, each on its own fraction
+         *    and sigma, however many new arcs the other groups bring.
+         *  - "call": the new arcs of the whole call; three or more are not tested.
+         *  - "conditional": as "group", but beside new arcs of other groups each arc's fraction and
+         *    sigma are those given the integers the search chose for them.
+         *
+         * A call of one pivot group (every call of a one-system run) is the same in all three.  Any
+         * other value is refused at load.
+         *
+         * @return The scope of the small-call rule.
+         */
+        SmallCallScope getArNlPairSmallCallScope() const { return ar_nl_pair_small_call_scope_; }
+
+        /**
          * @brief The search includes the pivot's own pair
          *        (@c estimation.ambiguity_resolution.search_includes_pivot).
          *
@@ -11770,6 +11788,7 @@ namespace GnssProcessor {
         bool   ar_nl_pair_common_test_{ false };   ///< With the pair test: refuse a call in which the new arcs of a pivot group share a common fraction.
         bool   ar_nl_pair_odds_gate_{ false };  ///< With the pair test: each pair of an admitted fix needs odds of 1 / (1 - min_success_rate).
         bool   ar_nl_pair_small_call_odds_{ false };  ///< With the pair test: a pivot group of one or two new arcs needs each arc's odds at ln 1e6.
+        SmallCallScope ar_nl_pair_small_call_scope_{ SmallCallScope::Group };  ///< Which new arcs the small-call rule counts and reads together.
         bool   ar_search_includes_pivot_{ false };   ///< The frozen BSSD pivot is the group's search reference: one more searched pair per group.
         bool   ar_detached_hold_{ false };   ///< The detached hold: the float is never touched by a fix (card HRT).
         int    ar_hold_test_{ 0 };           ///< The detached hold's test: 0 off, 1 measure, 2 act.

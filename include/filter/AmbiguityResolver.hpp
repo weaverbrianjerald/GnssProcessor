@@ -244,6 +244,7 @@ struct AmbiguityResolverConfig {
     /// 1 / (1 - min_success_rate).  Off (default): byte-identical (the per-pair PAIRODDS lines are logged either way).
     bool   nl_pair_odds_gate{ false };
     bool   nl_pair_small_call_odds{ false };  ///< With nl_pair_sigma_test: a pivot group with fewer new arcs than the common test needs requires each arc's odds of its integer against the next (testGroupsSmallCallOdds).
+    SmallCallScope nl_pair_small_call_scope{ SmallCallScope::Group };  ///< With nl_pair_small_call_odds: which new arcs that rule counts and what it reads their odds from (testSmallCallOdds).
     /// The search includes the pivot's own pair (@c estimation.ambiguity_resolution.search_includes_pivot): a group's
     /// frozen BSSD pivot that passes the AR elevation mask, the unresolvable flag and ar_active_systems is the group's
     /// search reference, so the pairs are the single-difference states themselves (one more integer per group).  At a
@@ -1302,6 +1303,8 @@ public:
      * A call counts once per condition, however many pivot groups it has.  A run in which the common-fraction or the
      * small-call condition tested calls of more than one pivot group (two constellations) ends the line with the number
      * of those calls and, over them, the groups each of the two tested and refused; any other run has no such clause.
+     * A last clause then gives the small-call rule's verdict on those calls in each of its scopes
+     * (nl_pair_small_call_scope), the one in force and the two that are not.
      *
      * @return One line; written only when @ref pairConditionsActive.
      */
@@ -2214,27 +2217,56 @@ private:
     static std::vector<PairPivot> pivotsOf_(const std::vector<NlCandidate>& candidates,
                                             const std::vector<DdPair>& pairs);
 
+    /// One narrow-lane search as the pair form's conditions read it; every entry per candidate, in their order.
+    struct PairCall {
+        const std::vector<NlCandidate>& candidates;   ///< The call's narrow-lane candidates.
+        const std::vector<DdPair>&      pairs;        ///< The epoch's DD pairs.
+        const Eigen::VectorXd&          y;            ///< The searched floats (N_1-aligned) [cycles].
+        const Eigen::VectorXd&          afix;         ///< The best integer candidate [cycles].
+        const Eigen::VectorXd&          q;            ///< The formal variances before the floor [cycles^2].
+        const Eigen::MatrixXd&          Q;            ///< The covariance the search ran on, with the floor [cycles^2].
+        double                          tow;          ///< Epoch time of week [s], for the log lines.
+    };
+
     /**
      * @brief The pair form's settle, common-fraction and small-call conditions on a call the fit
-     *        admitted, with their counters and a PAIRCOND debug line.
+     *        admitted, with their counters, a PAIRCOND debug line and, on a refused call, its pairs.
      *
-     * The settle condition reads each candidate alone; the common-fraction and small-call
-     * conditions read the candidates of one pivot at a time (@ref testGroupsCommonFraction,
-     * @ref testGroupsSmallCallOdds).
+     * The settle condition reads each candidate alone; the common-fraction condition reads the
+     * candidates of one pivot at a time (@ref testGroupsCommonFraction), and so does the small-call
+     * rule unless its scope says otherwise (@ref testSmallCallOdds).
      *
-     * @param y        The searched floats (N_1-aligned) [cycles].
-     * @param afix     The best integer candidate [cycles].
-     * @param q        The formal variances before the floor [cycles^2].
-     * @param pivot    Per candidate, its pivot (@ref pivotsOf_).
+     * @param call     The call.
      * @param y0       Per candidate, the float at its run's first call (pairRuns_).
      * @param q0       The formal variance then.
      * @param has_run  Whether an earlier call of the run exists.
-     * @param tow      Epoch time of week [s], for the line.
      * @return True when an armed condition refuses the call.
      */
-    bool pairConditionsRefuse_(const Eigen::VectorXd& y, const Eigen::VectorXd& afix, const Eigen::VectorXd& q,
-                               const std::vector<PairPivot>& pivot, const std::vector<double>& y0,
-                               const std::vector<double>& q0, const std::vector<bool>& has_run, double tow);
+    bool pairConditionsRefuse_(const PairCall& call, const std::vector<double>& y0, const std::vector<double>& q0,
+                               const std::vector<bool>& has_run);
+
+    /**
+     * @brief The small-call rule on one call in the scope in force; on a call of more than one pivot group, the
+     *        counters of every scope (they are equal on any other).
+     *
+     * @param groups The call's pivot groups.
+     * @param Q      The covariance the search ran on [cycles^2].
+     * @param given  Written: the arcs the conditional scope reads given the other groups' integers, whichever scope
+     *               is in force.
+     * @return The outcome in the scope in force.
+     */
+    GroupsSmallCallTest smallCallRule_(const std::vector<PairGroup>& groups, const Eigen::MatrixXd& Q,
+                                       std::vector<ArcGivenOthers>& given);
+
+    /**
+     * @brief The PAIRREFUSED debug lines of a call the pair conditions refused, one per candidate: its float, the
+     *        integer the search chose, its fraction and sigma, whether it is a new arc, and what the conditional
+     *        scope of the small-call rule reads of it.
+     *
+     * @param call  The call.
+     * @param given The arcs read given the other groups' integers (@ref smallCallRule_).
+     */
+    void logRefusedPairs_(const PairCall& call, const std::vector<ArcGivenOthers>& given) const;
 
     /**
      * @brief Count a call of more than one pivot group that the common-fraction or the small-call condition
@@ -2249,6 +2281,10 @@ private:
      */
     void notePivotGroups_(const std::vector<PairGroup>& groups, const GroupsCommonTest& common,
                           const GroupsSmallCallTest& odds, double tow);
+
+    /// The run-end line's clause on the small-call rule's scopes; empty when no call of more than one pivot group met
+    /// the rule.
+    std::string smallCallScopesClause_() const;
 
     /// Count one wide-lane row of the admission form against the fixed rule's verdict.
     void countWlForm_(bool form_admits, bool cap_admits);

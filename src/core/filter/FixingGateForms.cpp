@@ -5,6 +5,8 @@
 
 #include "filter/FixingGateForms.hpp"
 
+#include <Eigen/Cholesky>
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -166,9 +168,10 @@ std::vector<PairGroup> groupPairsByPivot(const std::vector<double>& frac, const 
     for (std::size_t k = 0; k < n; ++k) {
         auto g = std::find_if(groups.begin(), groups.end(),
                               [&](const PairGroup& known) { return known.pivot == pivot[k]; });
-        if (g == groups.end()) g = groups.insert(groups.end(), PairGroup{ pivot[k], {}, {} });
+        if (g == groups.end()) g = groups.insert(groups.end(), PairGroup{ pivot[k], {}, {}, {} });
         g->frac.push_back(frac[k]);
         g->sigma.push_back(sigma[k]);
+        g->place.push_back(k);
     }
     return groups;
 }
@@ -188,18 +191,116 @@ GroupsCommonTest testGroupsCommonFraction(const std::vector<PairGroup>& groups, 
     return out;
 }
 
+namespace {
+
+/// Take one group's outcome of the small-call rule into the call's.
+void addGroup(const PairSmallCallTest& t, GroupsSmallCallTest& out) {
+    if (t.applies) ++out.tested;
+    if (t.refuse) ++out.refused;
+    const bool worse = t.applies && (!out.worst.applies || t.min_log_odds < out.worst.min_log_odds);
+    if (out.by_group.empty() || worse) out.worst = t;
+    out.by_group.push_back(t);
+    out.refuse = out.refused > 0;
+}
+
+/// The small-call rule over the new arcs of the whole call.
+GroupsSmallCallTest testWholeCallOdds(const std::vector<PairGroup>& groups) {
+    std::vector<double> frac, sigma;
+    for (const PairGroup& g : groups) {
+        frac.insert(frac.end(), g.frac.begin(), g.frac.end());
+        sigma.insert(sigma.end(), g.sigma.begin(), g.sigma.end());
+    }
+    GroupsSmallCallTest out;
+    out.worst   = testPairsSmallCallOdds(frac, sigma);
+    out.refuse  = out.worst.refuse;
+    out.tested  = out.worst.applies ? 1 : 0;
+    out.refused = out.worst.refuse ? 1 : 0;
+    return out;
+}
+
+/// The new arcs of group @p own given the integers of the new arcs of every other group; empty when there are no
+/// such arcs, or when @p Q does not cover the call or leaves no positive variance.
+std::vector<ArcGivenOthers> arcsGivenOthers(const std::vector<PairGroup>& groups, std::size_t own,
+                                            const Eigen::MatrixXd& Q) {
+    std::vector<Eigen::Index> a, o;          // places of the group's new arcs and of the others'
+    std::vector<double>       f_a, f_o;
+    for (std::size_t g = 0; g < groups.size(); ++g)
+        for (std::size_t k = 0; k < groups[g].frac.size(); ++k) {
+            if (!isNewArc(groups[g].frac[k], groups[g].sigma[k])) continue;
+            const auto at = static_cast<Eigen::Index>(groups[g].place[k]);
+            if (at >= Q.rows() || at >= Q.cols()) return {};
+            (g == own ? a : o).push_back(at);
+            (g == own ? f_a : f_o).push_back(groups[g].frac[k]);
+        }
+    if (a.empty() || o.empty()) return {};
+    const auto na = static_cast<Eigen::Index>(a.size()), no = static_cast<Eigen::Index>(o.size());
+    Eigen::MatrixXd Q_oo(no, no), Q_oa(no, na);
+    for (Eigen::Index r = 0; r < no; ++r) {
+        for (Eigen::Index c = 0; c < no; ++c) Q_oo(r, c) = Q(o[r], o[c]);
+        for (Eigen::Index c = 0; c < na; ++c) Q_oa(r, c) = Q(o[r], a[c]);
+    }
+    const Eigen::LLT<Eigen::MatrixXd> llt(Q_oo);
+    if (llt.info() != Eigen::Success) return {};
+    const Eigen::MatrixXd gain = llt.solve(Q_oa);   // Q_oo^-1 Q_oa, one column per arc of the group
+    const Eigen::Map<const Eigen::VectorXd> fo(f_o.data(), no);
+    std::vector<ArcGivenOthers> out;
+    for (Eigen::Index c = 0; c < na; ++c) {
+        const double var = Q(a[c], a[c]) - gain.col(c).dot(Q_oa.col(c));
+        ArcGivenOthers arc;
+        arc.place    = static_cast<std::size_t>(a[c]);
+        arc.frac     = f_a[c] - gain.col(c).dot(fo);
+        arc.sigma    = std::sqrt(var);
+        arc.log_odds = (1.0 - 2.0 * std::abs(arc.frac)) / (2.0 * var);
+        if (!(var > 0.0) || !std::isfinite(arc.frac) || !std::isfinite(arc.log_odds)) return {};
+        out.push_back(arc);
+    }
+    return out;
+}
+
+/// The small-call rule per pivot group, a small group beside new arcs of other groups read given their integers.
+GroupsSmallCallTest testGroupsGivenOthers(const std::vector<PairGroup>& groups, const Eigen::MatrixXd& Q) {
+    GroupsSmallCallTest out;
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+        PairSmallCallTest t = testPairsSmallCallOdds(groups[g].frac, groups[g].sigma);
+        if (t.applies) {
+            const std::vector<ArcGivenOthers> given = arcsGivenOthers(groups, g, Q);
+            if (!given.empty()) {
+                t.min_log_odds = std::numeric_limits<double>::infinity();
+                for (const ArcGivenOthers& arc : given) t.min_log_odds = std::min(t.min_log_odds, arc.log_odds);
+                t.refuse = t.min_log_odds < kPairSmallCallMinLogOdds;
+                out.given.insert(out.given.end(), given.begin(), given.end());
+            }
+        }
+        addGroup(t, out);
+    }
+    return out;
+}
+
+} // namespace
+
 GroupsSmallCallTest testGroupsSmallCallOdds(const std::vector<PairGroup>& groups) {
     GroupsSmallCallTest out;
-    for (const PairGroup& g : groups) {
-        const PairSmallCallTest t = testPairsSmallCallOdds(g.frac, g.sigma);
-        if (t.applies) ++out.tested;
-        if (t.refuse) ++out.refused;
-        const bool worse = t.applies && (!out.worst.applies || t.min_log_odds < out.worst.min_log_odds);
-        if (out.by_group.empty() || worse) out.worst = t;
-        out.by_group.push_back(t);
-    }
-    out.refuse = out.refused > 0;
+    for (const PairGroup& g : groups) addGroup(testPairsSmallCallOdds(g.frac, g.sigma), out);
     return out;
+}
+
+GroupsSmallCallTest testSmallCallOdds(SmallCallScope scope, const std::vector<PairGroup>& groups,
+                                      const Eigen::MatrixXd& Q) {
+    switch (scope) {
+        case SmallCallScope::Call:        return testWholeCallOdds(groups);
+        case SmallCallScope::Conditional: return testGroupsGivenOthers(groups, Q);
+        case SmallCallScope::Group:       break;
+    }
+    return testGroupsSmallCallOdds(groups);
+}
+
+const char* smallCallScopeName(SmallCallScope scope) {
+    switch (scope) {
+        case SmallCallScope::Call:        return "call";
+        case SmallCallScope::Conditional: return "conditional";
+        case SmallCallScope::Group:       break;
+    }
+    return "group";
 }
 
 double searchLogOdds(double s1, double s2) {

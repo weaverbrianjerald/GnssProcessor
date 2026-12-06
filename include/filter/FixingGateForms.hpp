@@ -23,6 +23,12 @@
  * false-refusal rate per call (@c gate_alpha), not fixed fractions.
  */
 
+#include "config/GnssConfigTypes.hpp"   // SmallCallScope
+
+#include <Eigen/Core>
+
+#include <array>
+#include <cstddef>
 #include <map>
 #include <string>
 #include <vector>
@@ -323,6 +329,7 @@ struct PairGroup {
     PairPivot           pivot;   ///< What the group's pairs share.
     std::vector<double> frac;    ///< Per pair, the signed fraction [cycles].
     std::vector<double> sigma;   ///< Per pair, the formal sigma before any floor [cycles].
+    std::vector<std::size_t> place;   ///< Per pair, its place in the call.
 };
 
 /**
@@ -370,13 +377,22 @@ struct GroupsCommonTest {
  */
 GroupsCommonTest testGroupsCommonFraction(const std::vector<PairGroup>& groups, double alpha);
 
-/// The outcome of the small-call rule over a call's pivot groups (@ref testGroupsSmallCallOdds).
+/// A new arc of a small group as the conditional scope reads it: given the integers of the other groups' new arcs.
+struct ArcGivenOthers {
+    std::size_t place{ 0 };       ///< The pair's place in the call.
+    double      frac{ 0.0 };      ///< Its signed fraction, given those integers [cycles].
+    double      sigma{ 0.0 };     ///< Its sigma, given those integers [cycles].
+    double      log_odds{ 0.0 };  ///< (1 - 2|frac|) / (2 sigma^2).
+};
+
+/// The outcome of the small-call rule on one call (@ref testGroupsSmallCallOdds, @ref testSmallCallOdds).
 struct GroupsSmallCallTest {
     bool              refuse{ false };         ///< A group refuses, so the call is refused.
-    int               tested{ 0 };             ///< Groups the rule applies to: 1 to kPairCommonMinArcs - 1 new arcs.
+    int               tested{ 0 };             ///< Groups the rule applies to: 1 to kPairCommonMinArcs - 1 new arcs (the call scope: the call, as one group).
     int               refused{ 0 };            ///< ... with a new arc under the level.
     PairSmallCallTest worst;                   ///< The group with the smallest log-odds among those the rule applies to; the group itself on a one-group call.
-    std::vector<PairSmallCallTest> by_group;   ///< Per group, in the order of the groups.
+    std::vector<PairSmallCallTest> by_group;   ///< Per group, in the order of the groups; empty in the call scope.
+    std::vector<ArcGivenOthers>    given;      ///< The arcs read given the other groups' integers (the conditional scope only).
 };
 
 /**
@@ -390,6 +406,49 @@ struct GroupsSmallCallTest {
  * @return The verdict, the group counts and each group's outcome.
  */
 GroupsSmallCallTest testGroupsSmallCallOdds(const std::vector<PairGroup>& groups);
+
+/**
+ * @brief The small-call rule of a call in one of its three scopes
+ *        (@c estimation.ambiguity_resolution.nl_pair_small_call_scope).
+ *
+ * The level is ln 1e6 per arc in all three; they differ in which arcs make a small set and in what an arc's odds are
+ * read from.
+ *
+ *  - @c Group: each pivot group by itself (@ref testGroupsSmallCallOdds).
+ *  - @c Call: the new arcs of the whole call together (@ref testPairsSmallCallOdds), so a call of three new arcs or more
+ *    is not tested, whichever groups they are in.
+ *  - @c Conditional: each pivot group by itself, but a small group in a call that also has new arcs in other groups is
+ *    read given the integers of those.
+ *
+ * What is conditioned on what.  A narrow-lane float is uncertain mostly through the receiver's position and wet delay,
+ * which every arc of the call shares: its own sigma is wide although the arcs agree closely with one another.  When the
+ * search decides a call, it decides all of its arcs at once.  So the new arcs of the other groups are taken as known, at
+ * the integers the search chose for them, and for an arc of the small group the question is what is left: its fraction
+ * less the part that follows from the others' fractions, f_g - Q_go Q_oo^-1 f_o, and its variance less the part they
+ * explain, Q_gg - Q_go Q_oo^-1 Q_og.  Q is the covariance the search ran on, with its error floor.
+ *
+ * Two kinds of arc are not conditioned on.  The held ones: what they say is already in the floats and in Q.  And the
+ * other arc of the same small group: an offset of the group's reference satellite is in both, so given the one the other
+ * would look settled however wrong the two are, and that offset is what the rule is there to catch.
+ *
+ * A one-group call, and a small group whose call has no new arc in another group, read the same in @c Group and in
+ * @c Conditional; a one-group call reads the same in all three.  Where Q does not cover the call, or leaves no positive
+ * variance, the group is read as in @c Group.
+ *
+ * @param scope  The scope.
+ * @param groups The call's pivot groups (@ref groupPairsByPivot).
+ * @param Q      The covariance the search ran on, in the order of the call [cycles^2] (read in @c Conditional only).
+ * @return The verdict, the counts and, in @c Conditional, the arcs read given the others.
+ */
+GroupsSmallCallTest testSmallCallOdds(SmallCallScope scope, const std::vector<PairGroup>& groups,
+                                      const Eigen::MatrixXd& Q);
+
+/**
+ * @brief The configuration's name of a scope of the small-call rule.
+ * @param scope The scope.
+ * @return "group", "call" or "conditional".
+ */
+const char* smallCallScopeName(SmallCallScope scope);
 
 /**
  * @brief The log-odds of a search's best integer candidate against its second, (s2 - s1) / 2.
@@ -490,6 +549,14 @@ struct FixingGateCounters {
     long long group_common_refused{ 0 };   ///< ... of which refused (pivot events).
     long long group_small_tests{ 0 };      ///< ... their groups the small-call rule tested.
     long long group_small_refused{ 0 };    ///< ... of which refused.
+    /// The small-call rule's verdict on every call of more than one pivot group in one scope, whichever is in force.
+    struct SmallCallScopeCount {
+        long long tested{ 0 };             ///< Calls the rule applies to in this scope.
+        long long refused{ 0 };            ///< ... of which refused.
+    };
+    std::array<SmallCallScopeCount, kSmallCallScopes.size()> small_by_scope{};   ///< In the order of kSmallCallScopes.
+    long long small_scope_admits{ 0 };     ///< ... calls the scope in force admits and the group scope refuses.
+    long long small_scope_refuses{ 0 };    ///< ... calls the scope in force refuses and the group scope admits.
 };
 
 } // namespace GnssProcessor

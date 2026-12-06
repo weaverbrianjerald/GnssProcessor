@@ -1376,6 +1376,16 @@ namespace GnssProcessor {
                                            "ar_nl_pair_odds_gate", false);
         ar_nl_pair_small_call_odds_ = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_small_call_odds",
                                                  "ar_nl_pair_small_call_odds", false);
+        {
+            const std::string scope = jval<std::string>(json, "estimation.ambiguity_resolution.nl_pair_small_call_scope",
+                                                        "ar_nl_pair_small_call_scope", "group");
+            if (scope == "group") ar_nl_pair_small_call_scope_ = SmallCallScope::Group;
+            else if (scope == "call") ar_nl_pair_small_call_scope_ = SmallCallScope::Call;
+            else if (scope == "conditional") ar_nl_pair_small_call_scope_ = SmallCallScope::Conditional;
+            else
+                throw std::runtime_error("estimation.ambiguity_resolution.nl_pair_small_call_scope must be \"group\", "
+                                         "\"call\" or \"conditional\" (got \"" + scope + "\").");
+        }
         ar_search_includes_pivot_ = jval<bool>(json, "estimation.ambiguity_resolution.search_includes_pivot",
                                                "ar_search_includes_pivot", false);
         // The detached hold and its release and entry test (card HRT, design (b)).
@@ -1459,6 +1469,11 @@ namespace GnssProcessor {
             ar_nl_pair_common_test_ = false;
             ar_nl_pair_small_call_odds_ = false;
         }
+        if (ar_nl_pair_small_call_scope_ != SmallCallScope::Group && !ar_nl_pair_small_call_odds_) {
+            log->warn("estimation.ambiguity_resolution.nl_pair_small_call_scope is INERT without "
+                      "estimation.ambiguity_resolution.nl_pair_small_call_odds; set to group.");
+            ar_nl_pair_small_call_scope_ = SmallCallScope::Group;
+        }
         if (ar_nl_pair_odds_gate_ && !ar_nl_pair_sigma_test_) {
             log->warn("AR: nl_pair_odds_gate is read only with nl_pair_sigma_test; off for this run");
             ar_nl_pair_odds_gate_ = false;
@@ -1470,6 +1485,12 @@ namespace GnssProcessor {
             log->info("AR: the pair test's small-call rule: a call of one or two new arcs needs each arc's log-odds "
                       "of its integer against the next at ln 1e6 (nl_pair_small_call_odds)");
         }
+        if (ar_nl_pair_small_call_scope_ == SmallCallScope::Call)
+            log->info("AR: the small-call rule counts the new arcs of the whole call, not of one pivot group "
+                      "(nl_pair_small_call_scope call)");
+        else if (ar_nl_pair_small_call_scope_ == SmallCallScope::Conditional)
+            log->info("AR: the small-call rule reads a small pivot group beside new arcs of other groups given their "
+                      "integers (nl_pair_small_call_scope conditional)");
         if (ar_search_includes_pivot_) {
             log->info("AR: the frozen BSSD pivot is the search reference when it passes the mask and the filters; "
                       "one more searched pair per group (search_includes_pivot)");
