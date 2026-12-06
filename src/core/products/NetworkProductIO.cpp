@@ -192,10 +192,27 @@ struct LineAssembler {
         const auto it = sat_index.find(sat);
         if (it != sat_index.end()) return cur.epoch.sats[it->second];
         sat_index[sat] = cur.epoch.sats.size();
-        NetworkSatSolution s;
-        s.sat = sat;
-        cur.epoch.sats.push_back(std::move(s));
+        cur.epoch.sats.emplace_back().sat = sat;
         return cur.epoch.sats.back();
+    }
+
+    /// Satellites of the last completed epoch: the next epoch's vector is reserved at this count.
+    std::size_t sats_reserve{ 0 };
+
+    /// Complete the epoch under assembly into @p completed and start a fresh one.  The fresh epoch's satellite
+    /// vector is reserved at the completed one's count: NetworkSatSolution's maps make its move constructor
+    /// throwing, so a growing vector copies every satellite with all its maps.
+    void completeEpoch(std::optional<NetworkProductRecord>& completed) {
+        sats_reserve = cur.epoch.sats.size();
+        completed = std::move(cur);
+        startEpoch();
+    }
+
+    /// A fresh epoch record, its satellite vector reserved.
+    void startEpoch() {
+        cur = NetworkProductRecord{};
+        cur.epoch.sats.reserve(sats_reserve);
+        sat_index.clear();
     }
 
     /// The fields of the line being consumed (see splitCsv: its size is the line's field count).
@@ -221,9 +238,8 @@ struct LineAssembler {
         try {
             if (tag == "E") {
                 if (f.size() < 6) { ok = false; return completed; }
-                if (have_cur) completed = std::move(cur);
-                cur = NetworkProductRecord{};
-                sat_index.clear();
+                if (have_cur) completeEpoch(completed);
+                else startEpoch();
                 have_cur = false;
                 cur.epoch.epoch_time.week = parseIntField(f[1]);
                 cur.epoch.epoch_time.tow  = parseDoubleField(f[2]);
@@ -392,9 +408,7 @@ struct LineAssembler {
                 // latency across withheld stretches: the withheld epoch's H both
                 // flushes the previous emitted epoch and surfaces the status.
                 if (have_cur) {
-                    completed = std::move(cur);
-                    cur       = NetworkProductRecord{};
-                    sat_index.clear();
+                    completeEpoch(completed);
                     have_cur = false;
                 }
                 NetworkProducerStatus st;
@@ -535,9 +549,7 @@ struct LineAssembler {
         std::optional<NetworkProductRecord> completed;
         closeDeclBlock();   // a trailing N block still becomes the reader's current one
         if (have_cur) {
-            completed = std::move(cur);
-            cur = NetworkProductRecord{};
-            sat_index.clear();
+            completeEpoch(completed);
             have_cur = false;
         }
         return completed;
@@ -1011,6 +1023,18 @@ std::vector<NetworkProductRecord> NetworkProductReader::read(const std::string& 
     const std::string text = readRest(in);
     BlockLines lines{ text };
     std::string_view line;
+    // Every record begins with an E line of six fields or more, so those lines bound the record count.  Reserving
+    // it keeps the vector from growing: NetworkProductRecord's move constructor can throw (std::map, std::set), so
+    // growth would copy every record read so far.
+    {
+        std::size_t e_lines = 0;
+        BlockLines count{ text };
+        while (count.next(line))
+            if (line.size() > 1 && line[0] == 'E' && line[1] == ',' &&
+                std::count(line.begin(), line.end(), ',') >= 5)
+                ++e_lines;
+        out.reserve(e_lines);
+    }
     while (lines.next(line))
         if (auto rec = assembler.consume(line)) out.push_back(std::move(*rec));
     if (auto rec = assembler.finish()) out.push_back(std::move(*rec));
