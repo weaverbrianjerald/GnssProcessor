@@ -248,6 +248,11 @@ bool carryMechanismMoves(CarryMechanism m, CarrySite s, bool complete);
  * where the site has none.  The typed pointers give a visitor the owning object when a
  * shift rule needs more than the double (an oscillator's @c init flag, a term's
  * coefficient, a prior's park stamp).
+ *
+ * Lifetime: @c sat and @c signal are valid during the visitor's call only.  Several sites
+ * render them into temporaries for the one call (a pin bridge, a phase-bias hold, an
+ * ambiguity's value, a coupling term's identity), so a visitor copies a text it keeps and
+ * never holds a reference, pointer or view to it past its return.
  */
 struct CarriedRef {
     CarrySite          site;      ///< the site the reference was read from
