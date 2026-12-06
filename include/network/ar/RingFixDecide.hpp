@@ -231,6 +231,44 @@ void networkRingFixDecideTrace(NetworkRun& run, const NetworkEpoch& ep, const Ri
                                const RingFixDecideCascades& cascades);
 
 /**
+ * @brief One pair link's row of network_ring_fix.csv, appended to @p buf (the trace writes the
+ *        buffer whole, one write per row).
+ *
+ * Every cell keeps its formatter: the integers in decimal ("{}", as the stream's default), the time
+ * of week and the doubles in fixed notation at their digits ("{:.3f}", "{:.4f}", "{:.5f}"), a
+ * double that is not finite as an empty cell, the texts as they are.
+ *
+ * @param buf        The row is appended here (not cleared).
+ * @param week       The epoch's GPS week.
+ * @param tow        The epoch's time of week (s).
+ * @param station    The link's station name.
+ * @param o          The link's reading this epoch.
+ * @param order      The ring fix's order of decisions (the candidate cell's rule).
+ * @param state      The link's state ("held", "decided", "would_hold" or "refused").
+ * @param cause      A refusal's cause, or empty.
+ * @param gr         The link's gate reading (invalid when it has no float).
+ * @param L          The link's record (held integers, streak).
+ * @param audit_cell The audit's cell, or empty.
+ */
+void ringFixTraceLinkRowAppend(std::string& buf, int week, double tow, const std::string& station,
+                               const RingFixDecideObs& o, RingFixOrder order, const char* state,
+                               const std::string& cause, const RingFixGate& gr, const RingFixLink& L,
+                               const std::string& audit_cell);
+
+/**
+ * @brief One cascade link's row of network_ring_fix.csv, appended to @p buf, with the formatters of
+ *        @ref ringFixTraceLinkRowAppend.
+ *
+ * @param buf     The row is appended here (not cleared).
+ * @param week    The epoch's GPS week.
+ * @param tow     The epoch's time of week (s).
+ * @param station The link's station name.
+ * @param tr      The cascade link's trace row.
+ */
+void ringFixTraceCascadeRowAppend(std::string& buf, int week, double tow, const std::string& station,
+                                  const RingFixCascadeTraceRow& tr);
+
+/**
  * @brief The settled flags (network.ring_fix.settled_flags), after this epoch's decisions: per held
  *        family, the satellites reached from their datum receiver through held links and tree edges
  *        that entered as held links, by the settled rule and its wait; then the cascade families'.
