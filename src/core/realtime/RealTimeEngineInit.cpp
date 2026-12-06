@@ -178,6 +178,11 @@ void RealTimeEngine::initStateManagerAndApriori() {
                   systems, config_.getInitialStd().rx_sat_code_bias, config_.getProcessNoise().rx_sat_code_bias);
     }
 
+    // Which phase-colour column this user carries (none, the network key's constant column, or the user's state).
+    if (config_.getNetworkConfig().phase_colour_state || config_.userPhaseColourState())
+        log->info("[RT] Phase-colour column at this user: {} (network.closed_loop.user_colour_own_key_only {})",
+                  config_.phaseColourColumnText(), config_.userColourOwnKeyOnly() ? "true" : "false");
+
     // Seed initial position.
     initial_position_ = Eigen::Vector3d(0.0, 0.0, Constants::EARTH_RADIUS);
     auto approx_pos = rinex_parser_->getHeader().approx_position;

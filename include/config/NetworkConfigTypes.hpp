@@ -338,6 +338,22 @@ namespace GnssProcessor {
          */
         bool          code_latch_bias_coverage{ false };
         /**
+         * @brief At a user, only @c estimation.phase_colour_state arms a phase-colour column (key
+         *        @c network.closed_loop.user_colour_own_key_only, default false and byte-identical).
+         *
+         * Off (default): a user (the built-in user of a network run and the replay user) carries a
+         * phase-colour column when @c network.phase_colour_state is true, even with
+         * @c estimation.phase_colour_state off: one constant column per satellite on every phase
+         * row, born at (@c network.phase_colour_sigma_zen_m)^2 with no decay and no process noise.
+         * On: the user carries a column only under @c estimation.phase_colour_state (the user's
+         * Gauss-Markov state); the network key then acts on the producer's own stations only.
+         * @c deriveClosedLoopConsumerConfig sets the consumer-only mark read by
+         * @c GnssConfig::phaseColourColumnArmed; both users take their configuration from that
+         * call (@c ApplicationNetworkSetup and @c Application::runConsumerReplay).  Never read by
+         * the producer's solve or its resume fingerprint.
+         */
+        bool          user_colour_own_key_only{ false };
+        /**
          * @brief The receiver-satellite code-bias family (card RSCB) in the built-in user (key
          *        @c network.closed_loop.rx_sat_code_bias, default false and byte-identical).
          *

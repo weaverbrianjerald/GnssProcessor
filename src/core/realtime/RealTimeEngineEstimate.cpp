@@ -952,6 +952,10 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
     if (ambiguity_resolver_->searchPivotActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   ambiguity_resolver_->searchPivotRunEndLine());
+    if (config_.getNetworkConfig().phase_colour_state || config_.userPhaseColourState())   // silent unless a colour key is set
+        log_manager_.getLogger("rt_engine")->info(
+            "[{}] Phase-colour column carried by this user: {}; {} born, {} pruned with their satellite", tag,
+            config_.phaseColourColumnText(), state_manager_->phaseColourBirths(), state_manager_->phaseColourPrunes());
     if (config_.userPhaseColourState())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info(
             "[{}] User phase-colour state: {} born, {} pruned with their satellite; sigma_zen {:.4f} m, tau {:.0f} s, "

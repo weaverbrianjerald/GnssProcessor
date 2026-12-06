@@ -14090,6 +14090,10 @@ namespace GnssProcessor {
             // consumer engine from this struct).  Same contract: default false, byte-identical,
             // never in the producer's solve.
             clc.code_latch_bias_coverage    = cl.value("code_latch_bias_coverage", false);
+            // At a user, only estimation.phase_colour_state arms a phase-colour column (derived
+            // into the consumer engine's config only).  Same contract: default false,
+            // byte-identical, never in the producer's solve or its resume fingerprint.
+            clc.user_colour_own_key_only    = cl.value("user_colour_own_key_only", false);
             // The receiver-satellite code-bias family in the built-in user (derived into the
             // consumer engine's config only).  Same contract: default false, byte-identical,
             // never in the producer's solve or its resume fingerprint.
@@ -14146,6 +14150,12 @@ namespace GnssProcessor {
                               "(AR mode {}, wl_only {})", clc.station.name, clc.ar_mode,
                               clc.ar_wl_only ? "on" : "off");
                 }
+                if (clc.enable && clc.user_colour_own_key_only)
+                    log->info("Network closed-loop: user_colour_own_key_only ON: the user carries a phase-colour "
+                              "column only under estimation.phase_colour_state (now {}); network.phase_colour_state "
+                              "({}) acts on the producer's stations only",
+                              estimation_phase_colour_state_ ? "true" : "false",
+                              network_config_->phase_colour_state ? "true" : "false");
             }
         }
         // Sink dependency of the per-satellite consumer trace (deferred from the observability helper, which runs
@@ -14408,6 +14418,20 @@ namespace GnssProcessor {
         }
     }
 
+    std::string GnssConfig::phaseColourColumnText() const {
+        const NetworkConfig& n = getNetworkConfig();
+        if (user_phase_colour_armed_)
+            return fmt::format("the user's Gauss-Markov state (estimation.phase_colour_state): sigma {:.1f} mm / "
+                               "sin(max(e, {:.0f} deg)), tau {:.0f} s", 1000.0 * n.phase_colour_sigma_zen_m,
+                               n.phase_colour_elev_floor_deg, n.phase_colour_tau_s);
+        if (n.phase_colour_state && !user_colour_own_key_only_armed_)
+            return fmt::format("the network key's constant column (network.phase_colour_state): sigma {:.1f} mm at "
+                               "birth, no decay, no process noise", 1000.0 * n.phase_colour_sigma_zen_m);
+        if (n.phase_colour_state)
+            return "none (network.phase_colour_state true, left out by network.closed_loop.user_colour_own_key_only)";
+        return "none";
+    }
+
     GnssConfig GnssConfig::deriveClosedLoopConsumerConfig() const {
         GnssConfig c = *this;
         const ClosedLoopConfig& cl = network_config_->closed_loop;
@@ -14443,6 +14467,9 @@ namespace GnssProcessor {
             c.ssr_drop_unrecorded_ = true;
         // The user's phase-colour state (estimation.phase_colour_state) lives on the consumer only.
         c.user_phase_colour_armed_ = estimation_phase_colour_state_;
+        // With network.closed_loop.user_colour_own_key_only the network's colour key stops arming a
+        // column at the user (phaseColourColumnArmed); the producer's configuration never has the mark.
+        c.user_colour_own_key_only_armed_ = cl.user_colour_own_key_only;
         // The receiver-satellite code-bias family (card RSCB) lives on the consumer only: the
         // family's flag and the consumer-only mark that opens its network-mode gates.  Never set
         // on the producer's configuration.

@@ -114,7 +114,7 @@ namespace GnssProcessor {
         RequiredStates need;
         need.is_uncombined = config_.isUncombinedEnabled();
         need.nlwl = (config_.getStateAmbiguityBasis() == StateAmbiguityBasis::NlWl);
-        need.pc_on = config_.getNetworkConfig().phase_colour_state || config_.userPhaseColourState();
+        need.pc_on = config_.phaseColourColumnArmed();
         need.bssd_active = config_.enableBetweenSatelliteSd();
 
         collectRequiredStates(observations, need);
