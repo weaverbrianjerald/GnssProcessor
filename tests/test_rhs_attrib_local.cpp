@@ -365,7 +365,7 @@ void checkClosure(const Fixture& f, const NetworkAttribFrame& frame,
         ASSERT_LT(k, frame.sta_name.size());
         // The shares account for the solve's increment, to the rounding of the station's
         // normals.
-        const double tol = solveRounding(frame.Nrr[k]) * std::max(1.0, t.scale);
+        const double tol = solveRounding(frame.Nrr(k)) * std::max(1.0, t.scale);
         EXPECT_LE(t.closure_abs, tol);
         EXPECT_LE(std::abs(t.unattributed), tol) << "every channel of u_r is attributed";
         // The solved value is the estimator's own reconstruction.
@@ -517,7 +517,7 @@ TEST(RhsAttribLocalTest, SharesCloseOnTheSolvedIncrementAndMatchADenseSolve) {
         const auto& p = frame.local_parts[k];
         const Eigen::VectorXd sum = p.free + p.feedback + p.sumzero + p.ddprior;
         EXPECT_LE((sum - p.x_r).cwiseAbs().maxCoeff(),
-                  solveRounding(frame.Nrr[k]) * partsScale(p)) << k;
+                  solveRounding(frame.Nrr(k)) * partsScale(p)) << k;
         EXPECT_EQ(p.x_r, f.est.reconstructStation(frame.slot[k], f.x_s));
         EXPECT_EQ(p.sumzero.cwiseAbs().maxCoeff(), 0.0) << "no gauge on the pin datum";
     }
@@ -651,7 +651,7 @@ TEST(RhsAttribLocalTest, GaugeCorrectionIsItsOwnShareAndTheSharesStillClose) {
         sz = std::max(sz, p.sumzero.cwiseAbs().maxCoeff());
         const Eigen::VectorXd sum = p.free + p.feedback + p.sumzero + p.ddprior;
         EXPECT_LE((sum - p.x_r).cwiseAbs().maxCoeff(),
-                  solveRounding(frame.Nrr[k]) * partsScale(p)) << k;
+                  solveRounding(frame.Nrr(k)) * partsScale(p)) << k;
     }
     EXPECT_GT(sz, 1e-6) << "the ensemble gauges correct the reconstruction";
 
@@ -738,7 +738,7 @@ TEST(RhsAttribLocalTest, DdPriorFoldIsAttributedWholeAndTheSharesClose) {
         const auto& p = frame.local_parts[k];
         const Eigen::VectorXd sum = p.free + p.feedback + p.sumzero + p.ddprior;
         EXPECT_LE((sum - p.x_r).cwiseAbs().maxCoeff(),
-                  solveRounding(frame.Nrr[k]) * partsScale(p)) << k;
+                  solveRounding(frame.Nrr(k)) * partsScale(p)) << k;
         EXPECT_EQ(p.x_r, f.est.reconstructStation(frame.slot[k], f.x_s)) << k;
         if (frame.sta_name[k] == "STA0")
             EXPECT_EQ(p.ddprior.cwiseAbs().maxCoeff(), 0.0) << "STA0 is in no DD term";

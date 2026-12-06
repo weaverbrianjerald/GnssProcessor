@@ -21,6 +21,7 @@
 
 #include <Eigen/Dense>
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -136,7 +137,7 @@ void expectSameFrame(const NetworkAttribFrame& got, const NetworkAttribFrame& wa
     ASSERT_EQ(got.Nsr.size(), want.Nsr.size());
     for (std::size_t k = 0; k < got.Nsr.size(); ++k) {
         EXPECT_TRUE(sameMat(got.Nsr[k], want.Nsr[k])) << k;
-        EXPECT_TRUE(sameMat(got.Nrr[k], want.Nrr[k])) << k;
+        EXPECT_TRUE(sameMat(got.Nrr(k), want.Nrr(k))) << k;
         EXPECT_TRUE(sameVec(got.ur[k], want.ur[k])) << k;
     }
     ASSERT_EQ(got.captures.size(), want.captures.size());
@@ -230,4 +231,32 @@ TEST(NetworkRhsAttribRefillTest, ACaptureWithoutOwnedAssembliesIsUnchanged) {
     ASSERT_EQ(b.asm_ptr.size(), f.asm_res.size());
     for (std::size_t k = 0; k < b.asm_ptr.size(); ++k) EXPECT_EQ(b.asm_ptr[k], &f.asm_res[k]);
     expectSameFrame(b, a);
+}
+
+// The frame keeps each station's LDLT factor and rebuilds N_rr at each read: every read gives,
+// bit for bit, the matrix the kernel's stationLocalNormals returns (what the frame stored before),
+// on the retention path and on the live path, and after the kernel it was captured from is gone.
+TEST(NetworkRhsAttribRefillTest, TheFrameRebuildsTheKernelsLocalNormalsBitForBit) {
+    SyncedEpoch se;
+    for (const bool own : {true, false}) {
+        auto f = std::make_unique<RefillFixture>();
+        solveRefillFixture(*f, 1.0);
+        NetworkAttribFrame frame;
+        networkAttribCaptureFrame(frame, se, f->stations, f->est, f->datum, f->asm_res, f->est_index_of, own);
+        ASSERT_TRUE(frame.valid);
+        ASSERT_EQ(frame.slot.size(), f->asm_res.size());
+        std::vector<Eigen::MatrixXd> want;
+        for (std::size_t k = 0; k < frame.slot.size(); ++k) {
+            want.push_back(f->est.normals().stationLocalNormals(frame.slot[k]));
+            EXPECT_EQ(frame.nrrSize(k), f->est.normals().numLocal(frame.slot[k])) << k;
+            EXPECT_GT(frame.nrrSize(k), 0) << k;
+            EXPECT_TRUE(sameMat(frame.Nrr(k), want[k])) << "own " << own << " item " << k;
+            EXPECT_TRUE(sameMat(frame.Nrr(k), frame.Nrr(k))) << k;   // no state between reads
+        }
+        // The factor is the frame's own copy: the matrices outlive the kernel.
+        f.reset();
+        for (std::size_t k = 0; k < frame.slot.size(); ++k) {
+            EXPECT_TRUE(sameMat(frame.Nrr(k), want[k])) << "own " << own << " item " << k;
+        }
+    }
 }

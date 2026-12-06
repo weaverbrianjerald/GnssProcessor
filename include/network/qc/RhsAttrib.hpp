@@ -136,8 +136,9 @@ struct NetworkRunTraces;    // network/diag/RunTraces.hpp, included in the .cpp 
  * Assembly ownership is optional.  On the live path @ref asm_ptr points into
  * the caller's `asm_res` (no copy); on the retention path @ref asm_own holds
  * deep copies and @ref asm_ptr points into it.  Kernel blocks are always owned:
- * @c stationLocalNormals returns by value (rebuilt from the cached LDLᵀ), and
- * the rest are caches the next epoch overwrites.
+ * @f$N_{rr}@f$ is kept as a copy of the kernel's cached LDLᵀ factor and rebuilt
+ * by @ref Nrr at each read (the readers run on a trip), and the rest are copies of
+ * caches the next epoch overwrites.
  *
  * Size at 63 stations / ~250 shared columns / ~200 local columns is of order
  * 100 MB, so @c network.rhs_attrib_prev_max_stations (default 128) turns
@@ -160,7 +161,10 @@ struct NetworkAttribFrame {
     std::vector<StationAssembly>  asm_own;   ///< deep copies (retention path only).
     std::vector<const StationAssembly*> asm_ptr;  ///< the block each item reads.
     std::vector<Eigen::MatrixXd>  Nsr;       ///< @f$N_{sr}@f$ per item.
-    std::vector<Eigen::MatrixXd>  Nrr;       ///< @f$N_{rr}@f$ per item (rebuilt from LDLᵀ).
+    /// Per item, a copy of the kernel's LDLᵀ factor of @f$N_{rr}@f$
+    /// (@c NetworkNormalEquations::stationLocalFactor); an empty factor for a station
+    /// without locals.  Read through @ref Nrr and @ref nrrSize.
+    std::vector<Eigen::LDLT<Eigen::MatrixXd>> Nrr_ldlt;
     std::vector<Eigen::VectorXd>  ur;        ///< @f$u_r@f$ per item.
 
     // --- epoch-level ---------------------------------------------------------
@@ -190,6 +194,25 @@ struct NetworkAttribFrame {
     /// Per item, the kernel's reconstruction of the station's locals at @ref x_s with its
     /// terms apart (@c NetworkNormalEquations::reconstructStationParts).
     std::vector<NetworkNormalEquations::StationReconstructionParts> local_parts;
+
+    /**
+     * @brief Item @p k's local normals @f$N_{rr}@f$, rebuilt from its stored factor at
+     *        each call (no cache).
+     *
+     * The same computation @c NetworkNormalEquations::stationLocalNormals performs on the
+     * kernel's factor at the capture (@c reconstructedMatrix of an identical copy), so every
+     * reader receives the matrix the capture used to store.
+     * @param k Item index (below @c sta_name.size()).
+     * @return The symmetric @ref nrrSize × @ref nrrSize matrix; empty for a station without locals.
+     */
+    Eigen::MatrixXd Nrr(std::size_t k) const;
+    /**
+     * @brief Dimension of item @p k's @f$N_{rr}@f$ (rows and columns of @ref Nrr), without
+     *        rebuilding it.
+     * @param k Item index (below @c sta_name.size()).
+     * @return The station's local column count; 0 for a station without locals.
+     */
+    Eigen::Index nrrSize(std::size_t k) const;
 
     /// @brief Approximate retained heap footprint in bytes (run-end telemetry).
     /// @return Estimated bytes held by the frame's matrices, vectors and owned assemblies;

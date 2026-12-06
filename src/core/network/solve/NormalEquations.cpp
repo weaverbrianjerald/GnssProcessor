@@ -2828,6 +2828,14 @@ Eigen::MatrixXd NetworkNormalEquations::stationLocalNormals(std::size_t station)
     return st.Nrr_ldlt.reconstructedMatrix();
 }
 
+const Eigen::LDLT<Eigen::MatrixXd>& NetworkNormalEquations::stationLocalFactor(std::size_t station) const {
+    if (station >= n_active_) {
+        throw std::out_of_range("NetworkNormalEquations::stationLocalFactor: "
+                                "station index out of range");
+    }
+    return stations_[station].Nrr_ldlt;
+}
+
 Eigen::VectorXd NetworkNormalEquations::stationLocalPivots(std::size_t station) const {
     if (station >= n_active_) {
         throw std::out_of_range("NetworkNormalEquations::stationLocalPivots: "

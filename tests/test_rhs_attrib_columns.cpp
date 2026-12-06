@@ -314,7 +314,7 @@ TEST(RhsAttribColumnsTest, SolutionSharesSumToTheSolveAtTheNamedColumns) {
             acc(contributionKindName(R.carry_tags[e].kind)).second(R.carry_cols[e]) +=
                 R.carry_dur(static_cast<Eigen::Index>(e));
         for (auto& [kn, uu] : per) {
-            Eigen::VectorXd v = uu.first - frame.Nsr[k] * frame.Nrr[k].ldlt().solve(uu.second);
+            Eigen::VectorXd v = uu.first - frame.Nsr[k] * frame.Nrr(k).ldlt().solve(uu.second);
             const Eigen::VectorXd rhs_at = v;
             for (std::size_t q = 0; q < pinned.size(); ++q)
                 if (pinned[q]) v(static_cast<Eigen::Index>(q)) = 0.0;
