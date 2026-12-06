@@ -103,13 +103,31 @@ PairSettleTest testPairsSettled(const std::vector<double>& y, const std::vector<
     return out;
 }
 
+namespace {
+
+/// A new arc of a call: not yet held under the pseudo-observation, with a finite fraction.
+bool isNewArc(double frac, double sigma) { return sigma > kPairNewArcSigmaCyc && std::isfinite(frac); }
+
+/// The new arcs of one pivot group.
+int newArcCount(const PairGroup& g) {
+    int n = 0;
+    for (std::size_t k = 0; k < g.frac.size() && k < g.sigma.size(); ++k)
+        if (isNewArc(g.frac[k], g.sigma[k])) ++n;
+    return n;
+}
+
+/// A common-fraction statistic over its threshold; 0 where no test was made.
+double shareOfThreshold(const PairCommonTest& t) { return t.threshold > 0.0 ? t.stat / t.threshold : 0.0; }
+
+} // namespace
+
 PairCommonTest testPairsCommonFraction(const std::vector<double>& frac, const std::vector<double>& sigma,
                                        double alpha) {
     PairCommonTest out;
     std::vector<double> f;
     const std::size_t n = std::min(frac.size(), sigma.size());
     for (std::size_t k = 0; k < n; ++k)
-        if (sigma[k] > kPairNewArcSigmaCyc && std::isfinite(frac[k])) f.push_back(frac[k]);
+        if (isNewArc(frac[k], sigma[k])) f.push_back(frac[k]);
     out.n = static_cast<int>(f.size());
     if (out.n < kPairCommonMinArcs) return out;
     double mean = 0.0;
@@ -130,7 +148,7 @@ PairSmallCallTest testPairsSmallCallOdds(const std::vector<double>& frac, const 
     const std::size_t n = std::min(frac.size(), sigma.size());
     out.min_log_odds = std::numeric_limits<double>::infinity();
     for (std::size_t k = 0; k < n; ++k) {
-        if (!(sigma[k] > kPairNewArcSigmaCyc) || !std::isfinite(frac[k])) continue;
+        if (!isNewArc(frac[k], sigma[k])) continue;
         ++out.n;
         const double lo = (1.0 - 2.0 * std::abs(frac[k])) / (2.0 * sigma[k] * sigma[k]);
         out.min_log_odds = std::min(out.min_log_odds, lo);
@@ -138,6 +156,49 @@ PairSmallCallTest testPairsSmallCallOdds(const std::vector<double>& frac, const 
     out.applies = out.n > 0 && out.n < kPairCommonMinArcs;
     out.refuse  = out.applies && out.min_log_odds < kPairSmallCallMinLogOdds;
     if (out.n == 0) out.min_log_odds = 0.0;
+    return out;
+}
+
+std::vector<PairGroup> groupPairsByPivot(const std::vector<double>& frac, const std::vector<double>& sigma,
+                                         const std::vector<PairPivot>& pivot) {
+    std::vector<PairGroup> groups;
+    const std::size_t n = std::min({ frac.size(), sigma.size(), pivot.size() });
+    for (std::size_t k = 0; k < n; ++k) {
+        auto g = std::find_if(groups.begin(), groups.end(),
+                              [&](const PairGroup& known) { return known.pivot == pivot[k]; });
+        if (g == groups.end()) g = groups.insert(groups.end(), PairGroup{ pivot[k], {}, {} });
+        g->frac.push_back(frac[k]);
+        g->sigma.push_back(sigma[k]);
+    }
+    return groups;
+}
+
+GroupsCommonTest testGroupsCommonFraction(const std::vector<PairGroup>& groups, double alpha) {
+    GroupsCommonTest out;
+    for (const PairGroup& g : groups)
+        if (newArcCount(g) >= kPairCommonMinArcs) ++out.tested;
+    const double alpha_group = alpha / std::max(out.tested, 1);
+    for (const PairGroup& g : groups) {
+        const PairCommonTest t = testPairsCommonFraction(g.frac, g.sigma, alpha_group);
+        if (t.refuse) ++out.refused;
+        if (out.by_group.empty() || shareOfThreshold(t) > shareOfThreshold(out.worst)) out.worst = t;
+        out.by_group.push_back(t);
+    }
+    out.refuse = out.refused > 0;
+    return out;
+}
+
+GroupsSmallCallTest testGroupsSmallCallOdds(const std::vector<PairGroup>& groups) {
+    GroupsSmallCallTest out;
+    for (const PairGroup& g : groups) {
+        const PairSmallCallTest t = testPairsSmallCallOdds(g.frac, g.sigma);
+        if (t.applies) ++out.tested;
+        if (t.refuse) ++out.refused;
+        const bool worse = t.applies && (!out.worst.applies || t.min_log_odds < out.worst.min_log_odds);
+        if (out.by_group.empty() || worse) out.worst = t;
+        out.by_group.push_back(t);
+    }
+    out.refuse = out.refused > 0;
     return out;
 }
 

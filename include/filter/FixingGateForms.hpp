@@ -259,10 +259,11 @@ struct PairSmallCallTest {
  * @brief The small-call rule: where a call has too few new arcs for the common-fraction test, each new arc must tell
  *        its nearest integer from the next one.
  *
- * Over the call's new arcs (formal sigma above kPairNewArcSigmaCyc): when there are 1 to kPairCommonMinArcs - 1 of
- * them, the call is refused if any arc's log-odds of the nearest integer against the next one,
- * (1 - 2|f|) / (2 sigma^2) (the ring fix's reading, ringFixCascadeGate), is under kPairSmallCallMinLogOdds.
- * Calls with more new arcs, or none, are not tested.
+ * Over the new arcs (formal sigma above kPairNewArcSigmaCyc) of the pairs given: when there are 1 to
+ * kPairCommonMinArcs - 1 of them, the call is refused if any arc's log-odds of the nearest integer against the next
+ * one, (1 - 2|f|) / (2 sigma^2) (the ring fix's reading, ringFixCascadeGate), is under kPairSmallCallMinLogOdds.
+ * More new arcs, or none, are not tested.  The pairs are those of one pivot: a call of several pivot groups goes
+ * through @ref testGroupsSmallCallOdds.
  *
  * @param frac  Per pair, the signed fraction [cycles].
  * @param sigma Per pair, the formal sigma before any floor [cycles].
@@ -279,12 +280,13 @@ struct PairCommonTest {
 };
 
 /**
- * @brief The common-fraction condition: a part common to every pair of a call is the pivot's own
+ * @brief The common-fraction condition: a part common to every pair of one pivot is the pivot's own
  *        ambiguity off, not the pairs'.
  *
- * Over the call's new arcs (formal sigma above kPairNewArcSigmaCyc), the signed fractions f_k
+ * Over the new arcs (formal sigma above kPairNewArcSigmaCyc) of the pairs given, the signed fractions f_k
  * (float minus candidate integer) give t = |mean| / (sd / sqrt(n)); the call is refused when
- * t > studentUpperQuantile(alpha / 2, n - 1).  Fewer than 3 new arcs: not tested.
+ * t > studentUpperQuantile(alpha / 2, n - 1).  Fewer than 3 new arcs: not tested.  The pairs are those of one
+ * pivot: a call of several pivot groups goes through @ref testGroupsCommonFraction.
  *
  * @param frac  Per pair, the signed fraction [cycles].
  * @param sigma Per pair, the formal sigma before any floor [cycles] (selects the new arcs).
@@ -293,6 +295,101 @@ struct PairCommonTest {
  */
 PairCommonTest testPairsCommonFraction(const std::vector<double>& frac, const std::vector<double>& sigma,
                                        double alpha);
+
+/**
+ * @brief The pivot of a narrow-lane pair: the satellite it is differenced against, on the pair's two signals.
+ *
+ * Each constellation and signal pair has its own reference satellite, so an error of the reference's ambiguity is
+ * common to the pairs with this identity and to no other pair of the call.
+ */
+struct PairPivot {
+    std::string sat_ref;   ///< The reference satellite.
+    std::string sig_hi;    ///< The higher-frequency signal.
+    std::string sig_lo;    ///< The lower-frequency signal.
+};
+
+/**
+ * @brief Equality of two pivots.
+ * @param a First pivot.
+ * @param b Second pivot.
+ * @return True when the reference satellite and both signals are equal.
+ */
+inline bool operator==(const PairPivot& a, const PairPivot& b) {
+    return a.sat_ref == b.sat_ref && a.sig_hi == b.sig_hi && a.sig_lo == b.sig_lo;
+}
+
+/// One pivot group of a call: the pairs that share a pivot, in the call's order (@ref groupPairsByPivot).
+struct PairGroup {
+    PairPivot           pivot;   ///< What the group's pairs share.
+    std::vector<double> frac;    ///< Per pair, the signed fraction [cycles].
+    std::vector<double> sigma;   ///< Per pair, the formal sigma before any floor [cycles].
+};
+
+/**
+ * @brief The pivot groups of a call, in the order of their first pair; each group keeps its pairs in the call's order.
+ *
+ * A call of one pivot gives one group that holds the input unchanged.
+ *
+ * @param frac  Per pair, the signed fraction [cycles].
+ * @param sigma Per pair, the formal sigma before any floor [cycles].
+ * @param pivot Per pair, its pivot (as long as the two others; a surplus entry of any of the three is ignored).
+ * @return The groups; empty for an empty call.
+ */
+std::vector<PairGroup> groupPairsByPivot(const std::vector<double>& frac, const std::vector<double>& sigma,
+                                         const std::vector<PairPivot>& pivot);
+
+/// The outcome of the common-fraction condition over a call's pivot groups (@ref testGroupsCommonFraction).
+struct GroupsCommonTest {
+    bool           refuse{ false };         ///< A group refuses, so the call is refused.
+    int            tested{ 0 };             ///< G: groups with kPairCommonMinArcs new arcs or more.
+    int            refused{ 0 };            ///< Tested groups above their threshold (pivot events).
+    PairCommonTest worst;                   ///< The group with the largest statistic over its threshold; the group itself on a one-group call.
+    std::vector<PairCommonTest> by_group;   ///< Per group, in the order of the groups.
+};
+
+/**
+ * @brief The common-fraction condition of a call, one test per pivot group (@ref testPairsCommonFraction).
+ *
+ * A pivot's offset reaches its own group only.  Pooled with the pairs of another pivot it is diluted: the other
+ * group's fractions pull the mean towards zero and widen the spread, and two opposite offsets cancel.
+ *
+ *  - Statistic: t_g = |mean| / (sd / sqrt(n_g)) over the signed fractions of the n_g new arcs of group g, for each
+ *    group with n_g >= kPairCommonMinArcs.
+ *  - Null distribution: no pivot offset, the group's fractions independent with mean zero and one variance; t_g is then
+ *    |T|, T Student's t with n_g - 1 degrees of freedom.  An error that the reference's float shares with every pair of
+ *    its group is an offset in this sense.
+ *  - Level: with G groups tested, each at alpha / G, so its threshold is studentUpperQuantile(alpha / (2 G), n_g - 1).
+ *    The call is refused when any group is; under the null that has probability at most alpha, whatever the dependence
+ *    between the groups.
+ *
+ * With one group this is testPairsCommonFraction on the whole call at @p alpha.
+ *
+ * @param groups The call's pivot groups (@ref groupPairsByPivot).
+ * @param alpha  False-refusal rate per call, in (0, 1).
+ * @return The verdict, the group counts and each group's outcome.
+ */
+GroupsCommonTest testGroupsCommonFraction(const std::vector<PairGroup>& groups, double alpha);
+
+/// The outcome of the small-call rule over a call's pivot groups (@ref testGroupsSmallCallOdds).
+struct GroupsSmallCallTest {
+    bool              refuse{ false };         ///< A group refuses, so the call is refused.
+    int               tested{ 0 };             ///< Groups the rule applies to: 1 to kPairCommonMinArcs - 1 new arcs.
+    int               refused{ 0 };            ///< ... with a new arc under the level.
+    PairSmallCallTest worst;                   ///< The group with the smallest log-odds among those the rule applies to; the group itself on a one-group call.
+    std::vector<PairSmallCallTest> by_group;   ///< Per group, in the order of the groups.
+};
+
+/**
+ * @brief The small-call rule of a call, one test per pivot group (@ref testPairsSmallCallOdds).
+ *
+ * The rule stands in where the common-fraction test has too few new arcs, and that count is a group's: a group of one
+ * or two new arcs is tested here however many new arcs the other groups bring.  The level is the log-odds of each arc
+ * (kPairSmallCallMinLogOdds), so it does not depend on the number of groups.
+ *
+ * @param groups The call's pivot groups (@ref groupPairsByPivot).
+ * @return The verdict, the group counts and each group's outcome.
+ */
+GroupsSmallCallTest testGroupsSmallCallOdds(const std::vector<PairGroup>& groups);
 
 /**
  * @brief The log-odds of a search's best integer candidate against its second, (s2 - s1) / 2.
@@ -388,6 +485,11 @@ struct FixingGateCounters {
     long long small_refused_cap_admits{ 0 };  ///< Small-call refusals of calls the fixed cap would have admitted.
     long long odds_tests{ 0 };             ///< Fixes the per-pair odds gate tested (nl_pair_odds_gate).
     long long odds_refused{ 0 };           ///< ... refused: a pair under 1 / (1 - min_success_rate).
+    long long group_calls{ 0 };            ///< Calls with more than one pivot group that the common-fraction or small-call condition tested; the four counts below are over these calls.
+    long long group_common_tests{ 0 };     ///< ... their groups the common-fraction condition tested.
+    long long group_common_refused{ 0 };   ///< ... of which refused (pivot events).
+    long long group_small_tests{ 0 };      ///< ... their groups the small-call rule tested.
+    long long group_small_refused{ 0 };    ///< ... of which refused.
 };
 
 } // namespace GnssProcessor

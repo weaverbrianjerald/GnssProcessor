@@ -238,12 +238,12 @@ struct AmbiguityResolverConfig {
     bool   no_ratio_upper_bound{ false };  ///< No upper bound on the ratio: a ratio above ratio_upper_bound refuses nothing (counted). The unheld search keeps its own degeneracy test.
     bool   nl_pair_sigma_test{ false };    ///< The pair test as |frac| over nl_sigma_scale times the unfloored formal sigma (testPairsBySigma) in place of nl_max_per_pair_frac.
     bool   nl_pair_settle_test{ false };   ///< With nl_pair_sigma_test: a call the fit admits waits while a new arc's float moves more than its nested variance allows, or has no run yet (testPairsSettled).
-    bool   nl_pair_common_test{ false };   ///< With nl_pair_sigma_test: a call whose new arcs share a common fraction (the pivot's own ambiguity off) is refused (testPairsCommonFraction).
+    bool   nl_pair_common_test{ false };   ///< With nl_pair_sigma_test: a call in which the new arcs of one pivot group share a common fraction (the pivot's own ambiguity off) is refused (testGroupsCommonFraction).
     /// The per-pair odds gate (@c estimation.ambiguity_resolution.nl_pair_odds_gate, testPairsByOdds): with
     /// nl_pair_sigma_test, an admitted fix is refused when a pair's odds of its integer against the next fall below
     /// 1 / (1 - min_success_rate).  Off (default): byte-identical (the per-pair PAIRODDS lines are logged either way).
     bool   nl_pair_odds_gate{ false };
-    bool   nl_pair_small_call_odds{ false };  ///< With nl_pair_sigma_test: a call with fewer new arcs than the common test needs requires each arc's odds of its integer against the next (testPairsSmallCallOdds).
+    bool   nl_pair_small_call_odds{ false };  ///< With nl_pair_sigma_test: a pivot group with fewer new arcs than the common test needs requires each arc's odds of its integer against the next (testGroupsSmallCallOdds).
     /// The search includes the pivot's own pair (@c estimation.ambiguity_resolution.search_includes_pivot): a group's
     /// frozen BSSD pivot that passes the AR elevation mask, the unresolvable flag and ar_active_systems is the group's
     /// search reference, so the pairs are the single-difference states themselves (one more integer per group).  At a
@@ -1296,8 +1296,13 @@ public:
     }
 
     /**
-     * @brief The run-end line of the pair form's settle and common-fraction conditions: calls
+     * @brief The run-end line of the pair form's settle, common-fraction and small-call conditions: calls
      *        tested and refused by each, and the refusals of calls the fixed cap would have admitted.
+     *
+     * A call counts once per condition, however many pivot groups it has.  A run in which the common-fraction or the
+     * small-call condition tested calls of more than one pivot group (two constellations) ends the line with the number
+     * of those calls and, over them, the groups each of the two tested and refused; any other run has no such clause.
+     *
      * @return One line; written only when @ref pairConditionsActive.
      */
     std::string pairConditionsRunEndLine() const;
@@ -2200,21 +2205,50 @@ private:
                                     Eigen::MatrixXd& P_out, std::vector<std::string>& release);
 
     /**
-     * @brief The pair form's settle and common-fraction conditions on a call the fit admitted,
-     *        with their counters and a PAIRCOND debug line.
+     * @brief The pivot of each narrow-lane candidate: its reference satellite and its two signals.
+     *
+     * @param candidates The call's narrow-lane candidates.
+     * @param pairs      The epoch's DD pairs.
+     * @return One pivot per candidate, in their order.
+     */
+    static std::vector<PairPivot> pivotsOf_(const std::vector<NlCandidate>& candidates,
+                                            const std::vector<DdPair>& pairs);
+
+    /**
+     * @brief The pair form's settle, common-fraction and small-call conditions on a call the fit
+     *        admitted, with their counters and a PAIRCOND debug line.
+     *
+     * The settle condition reads each candidate alone; the common-fraction and small-call
+     * conditions read the candidates of one pivot at a time (@ref testGroupsCommonFraction,
+     * @ref testGroupsSmallCallOdds).
      *
      * @param y        The searched floats (N_1-aligned) [cycles].
      * @param afix     The best integer candidate [cycles].
      * @param q        The formal variances before the floor [cycles^2].
+     * @param pivot    Per candidate, its pivot (@ref pivotsOf_).
      * @param y0       Per candidate, the float at its run's first call (pairRuns_).
      * @param q0       The formal variance then.
      * @param has_run  Whether an earlier call of the run exists.
      * @param tow      Epoch time of week [s], for the line.
-     * @return True when either armed condition refuses the call.
+     * @return True when an armed condition refuses the call.
      */
     bool pairConditionsRefuse_(const Eigen::VectorXd& y, const Eigen::VectorXd& afix, const Eigen::VectorXd& q,
-                               const std::vector<double>& y0, const std::vector<double>& q0,
-                               const std::vector<bool>& has_run, double tow);
+                               const std::vector<PairPivot>& pivot, const std::vector<double>& y0,
+                               const std::vector<double>& q0, const std::vector<bool>& has_run, double tow);
+
+    /**
+     * @brief Count a call of more than one pivot group that the common-fraction or the small-call condition
+     *        tested, and write one PAIRGROUP debug line per group.
+     *
+     * Any other call leaves no trace here: its PAIRCOND line says it all.
+     *
+     * @param groups The call's pivot groups.
+     * @param common Their common-fraction outcome (empty when that condition is off).
+     * @param odds   Their small-call outcome (empty when that rule is off).
+     * @param tow    Epoch time of week [s], for the lines.
+     */
+    void notePivotGroups_(const std::vector<PairGroup>& groups, const GroupsCommonTest& common,
+                          const GroupsSmallCallTest& odds, double tow);
 
     /// Count one wide-lane row of the admission form against the fixed rule's verdict.
     void countWlForm_(bool form_admits, bool cap_admits);
