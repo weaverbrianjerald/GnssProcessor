@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -452,6 +453,60 @@ namespace {
         ScannedRecord cur_;
     };
 
+    /// What the scan of one file's text found: everything load() reads, so that a repeated load needs no scan.
+    struct ScannedFile {
+        std::shared_ptr<const std::string> text;   ///< The file as read in text mode.
+        bool failed{ false };                      ///< The syntax check failed.
+        std::string error;                         ///< The parser's message.
+        double meta_epoch{ 2020.0 };               ///< METADATA REFERENCE_EPOCH (2020.0 when absent).
+        std::string meta_frame;                    ///< METADATA REFERENCE_FRAME (empty when absent).
+        bool stations_array{ false };              ///< The last STATIONS value is an array.
+        std::vector<ScannedRecord> records;        ///< Its object elements, in order.
+    };
+
+    /// The syntax check and record scan of a file's text, with the METADATA values its records take.
+    std::shared_ptr<const ScannedFile> scanText(std::string text) {
+        auto out = std::make_shared<ScannedFile>();
+        auto kept = std::make_shared<const std::string>(std::move(text));
+        const std::string& t = *kept;
+        out->text = kept;
+        SifScan scan(t.data());
+        const char* const b = t.data();
+        const CursorIterator first{ b, scan.cursor() };
+        const CursorIterator last{ b + t.size(), scan.cursor() };
+        nlohmann::json::sax_parse(first, last, &scan, nlohmann::json::input_format_t::json, /*strict=*/false);
+        out->failed = scan.failed;
+        out->error = std::move(scan.error);
+        if (out->failed) return out;
+        if (scan.meta_object) {
+            const nlohmann::json meta = nlohmann::json::parse(b + scan.meta_begin, b + scan.meta_end);
+            out->meta_epoch = jnum(meta, "REFERENCE_EPOCH", 2020.0);
+            out->meta_frame = jstr(meta, "REFERENCE_FRAME");
+        }
+        out->stations_array = scan.stations_array;
+        out->records = std::move(scan.records);
+        return out;
+    }
+
+    /**
+     * The scan of @p text, the file at @p path as just read: the process's kept scan of that path when its text is
+     * this text byte for byte, else a new scan, which is kept in its place.  The engine loads each SIF file once; the
+     * unit tests load the same files many times, and a repeated scan of the NCN file is most of a load's time.
+     */
+    std::shared_ptr<const ScannedFile> keptScan(const std::filesystem::path& path, std::string text) {
+        static std::mutex kept_mutex;
+        static std::map<std::filesystem::path, std::shared_ptr<const ScannedFile>> kept;
+        {
+            std::lock_guard<std::mutex> lock(kept_mutex);
+            const auto it = kept.find(path);
+            if (it != kept.end() && *it->second->text == text) return it->second;
+        }
+        std::shared_ptr<const ScannedFile> scanned = scanText(std::move(text));
+        std::lock_guard<std::mutex> lock(kept_mutex);
+        kept[path] = scanned;
+        return scanned;
+    }
+
 } // namespace
 
 StationInfoFile::StationInfoFile(LogManager& log_manager)
@@ -465,36 +520,26 @@ std::size_t StationInfoFile::load(const std::filesystem::path& sif_json) {
         log->error("SIF: cannot open '{}'", sif_json.string());
         return 0;
     }
-    auto file = std::make_unique<LoadedFile>();
-    file->text = readText(f);
-
-    // The whole file passes the syntax check here, as the whole-document parse did; the records are only located.
-    SifScan scan(file->text.data());
-    const char* const b = file->text.data();
-    const CursorIterator first{ b, scan.cursor() };
-    const CursorIterator last{ b + file->text.size(), scan.cursor() };
-    nlohmann::json::sax_parse(first, last, &scan, nlohmann::json::input_format_t::json, /*strict=*/false);
-    if (scan.failed) {
-        log->error("SIF: JSON parse error in '{}': {}", sif_json.string(), scan.error);
+    // The whole file passes the syntax check, as the whole-document parse did; the records are only located.  A
+    // text this process has scanned before (the same path, the same bytes) takes the kept scan.
+    const std::shared_ptr<const ScannedFile> scan = keptScan(sif_json, readText(f));
+    if (scan->failed) {
+        log->error("SIF: JSON parse error in '{}': {}", sif_json.string(), scan->error);
         return 0;
     }
-
-    if (scan.meta_object) {
-        const nlohmann::json meta =
-            nlohmann::json::parse(b + scan.meta_begin, b + scan.meta_end);
-        file->meta_epoch = jnum(meta, "REFERENCE_EPOCH", 2020.0);
-        file->meta_frame = jstr(meta, "REFERENCE_FRAME");
-    }
-
-    if (!scan.stations_array) {
+    if (!scan->stations_array) {
         log->error("SIF: '{}' has no STATIONS array", sif_json.string());
         return 0;
     }
+    auto file = std::make_unique<LoadedFile>();
+    file->text = scan->text;
+    file->meta_epoch = scan->meta_epoch;
+    file->meta_frame = scan->meta_frame;
 
     // Index every record now (the same keys, the same order, first wins); build each at its first lookup.
     const std::size_t file_index = files_.size();
     std::size_t added = 0;
-    for (const ScannedRecord& r : scan.records) {
+    for (const ScannedRecord& r : scan->records) {
         if (r.id.empty()) continue;  // a station with no ID is unusable
         const std::size_t idx = stations_.size();
         const std::string id_u = upperTrim(r.id);
@@ -520,7 +565,7 @@ const StationInfo& StationInfoFile::record_(std::size_t idx) const {
     if (!slot) {
         const PendingRecord& p = pending_[idx];
         const LoadedFile& f = *files_[p.file];
-        const nlohmann::json sj = nlohmann::json::parse(f.text.data() + p.begin, f.text.data() + p.end);
+        const nlohmann::json sj = nlohmann::json::parse(f.text->data() + p.begin, f.text->data() + p.end);
         StationInfo st;
         st.id = jstr(sj, "ID");
         fillStation(sj, f.meta_epoch, f.meta_frame, st);
