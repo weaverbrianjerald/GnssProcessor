@@ -370,7 +370,7 @@ namespace GnssProcessor {
         // gains sigma(e)^2 (1 - rho^2) with rho = exp(-dt / tau), at this epoch's elevation.  The network carries its
         // own estimate and never reads this block (the user flag is off there).
         if (!config_.userPhaseColourState()) return;
-        const double tau = config_.getNetworkConfig().phase_colour_tau_s;
+        const double tau = config_.userColourTauS();   // the user's dose, else network.phase_colour_tau_s
         const double rho = std::exp(-dt / tau);
         for (const auto& [sat, idx] : phase_colour_indices_) {
             const double sd = phaseColourStationaryStd(getPhaseColourElevation(sat));
@@ -384,7 +384,7 @@ namespace GnssProcessor {
 
         // The user's Gauss-Markov phase term decays by exp(-dt / tau) (estimation.phase_colour_state).
         if (config_.userPhaseColourState()) {
-            const double rho = std::exp(-dt / config_.getNetworkConfig().phase_colour_tau_s);
+            const double rho = std::exp(-dt / config_.userColourTauS());
             for (const auto& [sat, idx] : phase_colour_indices_) F(idx, idx) = rho;
         }
 

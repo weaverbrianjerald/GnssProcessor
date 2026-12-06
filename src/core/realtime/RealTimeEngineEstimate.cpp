@@ -960,8 +960,10 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
         log_manager_.getLogger("rt_engine")->info(
             "[{}] User phase-colour state: {} born, {} pruned with their satellite; sigma_zen {:.4f} m, tau {:.0f} s, "
             "floor {:.0f} deg (estimation.phase_colour_state)", tag, state_manager_->phaseColourBirths(),
-            state_manager_->phaseColourPrunes(), config_.getNetworkConfig().phase_colour_sigma_zen_m,
-            config_.getNetworkConfig().phase_colour_tau_s, config_.getNetworkConfig().phase_colour_elev_floor_deg);
+            state_manager_->phaseColourPrunes(), config_.userColourSigmaZenM(), config_.userColourTauS(),
+            config_.userColourElevFloorDeg());
+    if (config_.userPhaseColourState())   // silent unless armed: the state's value per satellite over the run
+        logUserColourStateSummary_(tag);
     if (ambiguity_resolver_->thirdSignalRestartScopeActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info(
             "[{}] Third-signal restart scope: {} restarts of the third signal alone refloated it only; pivots kept {} "
@@ -997,6 +999,33 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
  * Relocated verbatim from the pre-cut RealTimeEngine::processEpoch
  * (frozen lines 2196-2243); see scripts/rt_seam_verify.py.
  */
+void RealTimeEngine::accumulateUserColourState_() {
+    const Eigen::VectorXd& x = state_manager_->getStateVector();
+    for (const auto& [sat, raw_idx] : state_manager_->getPhaseColourStates()) {
+        const auto idx = static_cast<Eigen::Index>(raw_idx);
+        if (idx >= x.size()) continue;
+        UserColourStat& s = user_colour_stats_[sat];
+        const double v = x(idx);
+        ++s.n;
+        s.sum += v;
+        s.sumsq += v * v;
+        s.last = v;
+    }
+}
+
+void RealTimeEngine::logUserColourStateSummary_(const char* tag) const {
+    auto log = log_manager_.getLogger("rt_engine");
+    log->info("[{}] User phase-colour state per satellite ({} satellites): mean and sd over the epochs it was carried, "
+              "last value", tag, user_colour_stats_.size());
+    for (const auto& [sat, s] : user_colour_stats_) {
+        if (s.n <= 0) continue;
+        const double mean = s.sum / static_cast<double>(s.n);
+        const double var  = std::max(0.0, s.sumsq / static_cast<double>(s.n) - mean * mean);
+        log->info("PCOL state {}: epochs {}, mean {:+.2f} mm, sd {:.2f} mm, last {:+.2f} mm", sat, s.n, 1000.0 * mean,
+                  1000.0 * std::sqrt(var), 1000.0 * s.last);
+    }
+}
+
 void RealTimeEngine::writeEpochTraces(RtEpochContext& ctx) {
     auto log = log_manager_.getLogger("rt_engine");
     const std::string& epoch_prefix = ctx.epoch_prefix;
@@ -1009,6 +1038,7 @@ void RealTimeEngine::writeEpochTraces(RtEpochContext& ctx) {
 
     state_manager_->updatePppStateFromVector(
         state_manager_->getStateVector(), ppp_state_, *state_manager_);
+    if (config_.userPhaseColourState()) accumulateUserColourState_();   // read-only; silent unless armed
 
     ++epoch_count_;
 

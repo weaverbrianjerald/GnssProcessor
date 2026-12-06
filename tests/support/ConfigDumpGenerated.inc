@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 634 public const getters without arguments; 1514 dump statements.
+// 638 public const getters without arguments; 1521 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -27,6 +27,9 @@
 //
 // NOT PRINTED (private members of GnssConfig that no getter above reads):
 //   enable_ssr_bias_max_age_explicit_ (bool)
+//   user_colour_sigma_zen_m_ (double)
+//   user_colour_tau_s_ (double)
+//   user_colour_elev_floor_deg_ (double)
 //   has_reference_velocity_ (bool)
 
 add("getZhdPressure", cfg.getZhdPressure());
@@ -716,6 +719,10 @@ add("getEstimationPhaseColourState", cfg.getEstimationPhaseColourState());
 add("userPhaseColourState", cfg.userPhaseColourState());
 add("phaseColourColumnArmed", cfg.phaseColourColumnArmed());
 add("userColourOwnKeyOnly", cfg.userColourOwnKeyOnly());
+add("userColourSigmaZenM", cfg.userColourSigmaZenM());
+add("userColourTauS", cfg.userColourTauS());
+add("userColourElevFloorDeg", cfg.userColourElevFloorDeg());
+add("userColourDoseSource", cfg.userColourDoseSource());
 add("phaseColourColumnText", cfg.phaseColourColumnText());
 add("userRxSatCodeBiasArmed", cfg.userRxSatCodeBiasArmed());
 add("codeBiasReinflateStd", cfg.codeBiasReinflateStd());
@@ -1007,6 +1014,9 @@ add("getNetworkConfig.closed_loop.code_bias_gap_revalidate_ep", cfg.getNetworkCo
 add("getNetworkConfig.closed_loop.code_bias_gap_window_ep", cfg.getNetworkConfig().closed_loop.code_bias_gap_window_ep);
 add("getNetworkConfig.closed_loop.code_latch_bias_coverage", cfg.getNetworkConfig().closed_loop.code_latch_bias_coverage);
 add("getNetworkConfig.closed_loop.user_colour_own_key_only", cfg.getNetworkConfig().closed_loop.user_colour_own_key_only);
+add("getNetworkConfig.closed_loop.user_colour_sigma_zen_m", cfg.getNetworkConfig().closed_loop.user_colour_sigma_zen_m);
+add("getNetworkConfig.closed_loop.user_colour_tau_s", cfg.getNetworkConfig().closed_loop.user_colour_tau_s);
+add("getNetworkConfig.closed_loop.user_colour_elev_floor_deg", cfg.getNetworkConfig().closed_loop.user_colour_elev_floor_deg);
 add("getNetworkConfig.closed_loop.rx_sat_code_bias", cfg.getNetworkConfig().closed_loop.rx_sat_code_bias);
 add("getNetworkConfig.closed_loop.state_snapshot", cfg.getNetworkConfig().closed_loop.state_snapshot);
 add("getNetworkConfig.closed_loop.replay_products_path", cfg.getNetworkConfig().closed_loop.replay_products_path);

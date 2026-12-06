@@ -929,6 +929,23 @@ public:
      */
     void logRxSatCodeBiasSummary(const char* tag) const;
 
+    /**
+     * @brief Add this epoch's posterior of the user's phase-colour state to the per-satellite run statistics
+     *        (estimation.phase_colour_state).  Read-only on the filter: the state vector is not touched.  Called
+     *        from @c writeEpochTraces when the user's state is armed; never otherwise.
+     */
+    void accumulateUserColourState_();
+
+    /**
+     * @brief The user's phase-colour state per satellite over the run: one INFO line per satellite
+     *        ("PCOL state <sat>: epochs <n>, mean <mm>, sd <mm>, last <mm>"), the mean and sd taken over the
+     *        epochs the satellite carried the state.  Called from @c logArFixQualitySummary when the user's state
+     *        is armed (estimation.phase_colour_state); silent otherwise.
+     *
+     * @param tag Where the lines come from (for example "end of replay").
+     */
+    void logUserColourStateSummary_(const char* tag) const;
+
     /// @brief The built-in user's returns of receiver-satellite code-bias states to the prior, by kind.
     struct RxSatCodeBiasResets {
         long long wide_lane = 0;   ///< States returned by the wide-lane contradiction (ar_result.bias_reset_satellites).
@@ -2094,6 +2111,11 @@ private:
     /// The built-in user's receiver-satellite code-bias returns to the prior, by kind (run state; reset with the
     /// state manager).  Untouched unless network.closed_loop.rx_sat_code_bias is armed on the derived consumer.
     RxSatCodeBiasResets rx_sat_cb_resets_{};
+    /// The user's phase-colour state per satellite over the run (estimation.phase_colour_state): epochs, sum and sum
+    /// of squares of the posterior value (m), and its last value.  Run state, read only by the run-end readout;
+    /// untouched unless the user's state is armed.
+    struct UserColourStat { long long n{ 0 }; double sum{ 0.0 }, sumsq{ 0.0 }, last{ 0.0 }; };
+    std::map<std::string, UserColourStat> user_colour_stats_;
     /// The pre-update gross-error test: the exclusion episodes (run state, so the edges and the
     /// closure are per run; not part of the RT snapshot), the run counters and the lazily opened
     /// trace.  Untouched with processing.gross_row_test off.

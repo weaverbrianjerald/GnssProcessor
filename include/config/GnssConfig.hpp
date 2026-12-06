@@ -9612,6 +9612,42 @@ namespace GnssProcessor {
         bool userColourOwnKeyOnly() const { return user_colour_own_key_only_armed_; }
 
         /**
+         * @brief Zenith sigma of the user's phase-colour state in force in this filter, m.
+         *
+         * @c network.closed_loop.user_colour_sigma_zen_m when the closed-loop consumer was derived with it set
+         * (@ref deriveClosedLoopConsumerConfig), otherwise @c network.phase_colour_sigma_zen_m.  Read by the
+         * user's Gauss-Markov state only (@c estimation.phase_colour_state): its stationary sigma
+         * sigma(e) = sigma_zen / sin(max(e, floor)).  Defined out of line (it reads the network section).
+         * @return sigma_zen in metres, > 0.
+         */
+        double userColourSigmaZenM() const;
+
+        /**
+         * @brief Correlation time of the user's phase-colour state in force in this filter, s.
+         *
+         * @c network.closed_loop.user_colour_tau_s when set on the derived consumer, otherwise
+         * @c network.phase_colour_tau_s.  Read by the user's state transition and process noise only.
+         * @return tau in seconds, > 0.
+         */
+        double userColourTauS() const;
+
+        /**
+         * @brief Elevation floor of the user's phase-colour sigma(e) in force in this filter, deg.
+         *
+         * @c network.closed_loop.user_colour_elev_floor_deg when set on the derived consumer, otherwise
+         * @c network.phase_colour_elev_floor_deg.
+         * @return the floor in degrees, in [0, 90).
+         */
+        double userColourElevFloorDeg() const;
+
+        /**
+         * @brief Which of the user's dose keys are set, for the start and run-end lines.
+         * @return empty when none is set (the dose is the network keys', the text unchanged); otherwise
+         *         " (network.closed_loop.<keys> set; the rest from the network keys)".
+         */
+        std::string userColourDoseSource() const;
+
+        /**
          * @brief One line naming the phase-colour column this filter carries, for the user's toggle-log and run-end
          *        lines: none; the network key's constant column with its birth sigma (no decay, no process noise); or
          *        the user's Gauss-Markov state with its law (sigma_zen, elevation floor, tau).
@@ -11648,6 +11684,9 @@ namespace GnssProcessor {
         bool user_rx_sat_code_bias_armed_{ false };            ///< The receiver-satellite code-bias family armed on the derived closed-loop consumer (network.closed_loop.rx_sat_code_bias).
         bool user_phase_colour_armed_{ false };                ///< The user's phase-colour state armed in this filter (single receiver or derived consumer).
         bool user_colour_own_key_only_armed_{ false };         ///< Derived consumer with network.closed_loop.user_colour_own_key_only: the network's colour key arms no column here.
+        double user_colour_sigma_zen_m_{ -1.0 };               ///< Derived consumer: network.closed_loop.user_colour_sigma_zen_m (m); negative = unset, the network key's value.
+        double user_colour_tau_s_{ -1.0 };                     ///< Derived consumer: network.closed_loop.user_colour_tau_s (s); negative = unset.
+        double user_colour_elev_floor_deg_{ -1.0 };            ///< Derived consumer: network.closed_loop.user_colour_elev_floor_deg (deg); negative = unset.
         bool lock_signals_to_clock_ref_;                        ///< Restrict uncombined PPP-RTK to clock-reference frequency bands only.
         bool require_bia_for_signals_;                           ///< Only use signals with BIA product coverage.
         bool estimate_sat_biases_;                               ///< Estimate per-satellite bias for signals without BIA coverage.
