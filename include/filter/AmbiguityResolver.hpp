@@ -238,6 +238,7 @@ struct AmbiguityResolverConfig {
     bool   no_ratio_upper_bound{ false };  ///< No upper bound on the ratio: a ratio above ratio_upper_bound refuses nothing (counted). The unheld search keeps its own degeneracy test.
     bool   nl_pair_sigma_test{ false };    ///< The pair test as |frac| over nl_sigma_scale times the unfloored formal sigma (testPairsBySigma) in place of nl_max_per_pair_frac.
     bool   nl_pair_settle_test{ false };   ///< With nl_pair_sigma_test: a call the fit admits waits while a new arc's float moves more than its nested variance allows, or has no run yet (testPairsSettled).
+    bool   nl_pair_held_through_reference{ false };  ///< With a condition of the pair form: a pair the resolver holds is no new arc to the conditions, also where a change of reference satellite has carried its sigma above their bound (AmbiguityResolver::candidateHeld_).
     bool   nl_pair_common_test{ false };   ///< With nl_pair_sigma_test: a call in which the new arcs of one pivot group share a common fraction (the pivot's own ambiguity off) is refused (testGroupsCommonFraction).
     CommonFractionScope nl_pair_common_scope{ CommonFractionScope::Group };  ///< With nl_pair_common_test: which new arcs that condition reads together (testCommonFraction).
     /// The per-pair odds gate (@c estimation.ambiguity_resolution.nl_pair_odds_gate, testPairsByOdds): with
@@ -1306,6 +1307,8 @@ public:
      * of those calls and, over them, the groups each of the two tested and refused; any other run has no such clause.
      * Two more clauses then give the verdict of the common-fraction condition and of the small-call rule on those calls
      * in each of their scopes (nl_pair_common_scope, nl_pair_small_call_scope), the one in force and the two that are not.
+     * With nl_pair_held_through_reference, a run in which a hold was carried through a change of reference satellite
+     * (@ref candidateHeld_) says how often.
      *
      * @return One line; written only when @ref pairConditionsActive.
      */
@@ -2172,6 +2175,30 @@ private:
                                  double& max_frac, int& worst);
 
     /**
+     * @brief True when the resolver holds a narrow-lane candidate, whichever satellite it is now expressed against:
+     *        both of its DD pairs are at the hold's own scale (@ref ddPairHeld_).  Asked with
+     *        nl_pair_held_through_reference.
+     *
+     * For the pair conditions a sigma of at most kPairNewArcSigmaCyc (0.01 cycle) means held.  That is so of a pair the
+     * search has just written: at the reference user's hold variance of 1e-7 m^2 its row reads 0.0088 cycle on GPS
+     * L1/L2.  When its reference satellite is then reset, the pairs that are left are expressed against another
+     * satellite, each as the difference of two holds, and read 0.0123 cycle.  As new arcs they would lock the settle
+     * condition: it waits for a variance to fall that nothing lowers any more, and it refuses the fix that would.
+     *
+     * The covariance is asked, not the memory of held pairs: that forgets every pair of a satellite at its reset, so all
+     * of a reset reference's, while the covariance still ties the satellites that were held through it.
+     *
+     * Never true where hold_variance on both signals itself reads above kPairNewArcSigmaCyc (so loose a hold does not
+     * tell a held pair from a float), nor with the detached hold (@ref setHeldMemory).
+     *
+     * @param candidate The candidate.
+     * @param pairs     The epoch's DD pairs.
+     * @param P         The covariance the search's problem is formed from.
+     * @return True when the candidate is held.
+     */
+    bool candidateHeld_(const NlCandidate& candidate, const std::vector<DdPair>& pairs, const Eigen::MatrixXd& P) const;
+
+    /**
      * @brief Each candidate's run for the settle condition: its float and formal variance at the
      *        run's first call, read before this call is appended (nl_pair_settle_test).
      *
@@ -2182,7 +2209,8 @@ private:
      * @param keys    Per candidate, its key "sat_i-sat_ref/sig_hi/sig_lo".
      * @param dd_wl   Per candidate, its wide-lane integer.
      * @param y       The floats N_1 [cycles].
-     * @param q       The formal variances before the floor [cycles^2].
+     * @param q       The formal variances before the floor [cycles^2]; with nl_pair_held_through_reference, 0 for a held
+     *                candidate (@ref candidateHeld_).
      * @param y0      Written: per candidate, the float at its run's first call.
      * @param q0      Written: the formal variance then.
      * @param has_run Written: whether an earlier call of its run exists.
@@ -2224,7 +2252,7 @@ private:
         const std::vector<DdPair>&      pairs;        ///< The epoch's DD pairs.
         const Eigen::VectorXd&          y;            ///< The searched floats (N_1-aligned) [cycles].
         const Eigen::VectorXd&          afix;         ///< The best integer candidate [cycles].
-        const Eigen::VectorXd&          q;            ///< The formal variances before the floor [cycles^2].
+        const Eigen::VectorXd&          q;            ///< The formal variances before the floor [cycles^2]; with nl_pair_held_through_reference, 0 for a held candidate (@ref candidateHeld_).
         const Eigen::MatrixXd&          Q;            ///< The covariance the search ran on, with the floor [cycles^2].
         double                          tow;          ///< Epoch time of week [s], for the log lines.
     };

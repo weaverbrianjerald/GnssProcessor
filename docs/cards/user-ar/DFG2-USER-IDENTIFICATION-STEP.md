@@ -22,7 +22,8 @@
   top. Measurement only; for the author.
 - **dates in the text:** 2026-12-02 (short checks; moved here from card DFG; the managing session's ruling on the
   simulator bar; gates 4 and 5, four follow-ups; the discrimination replay; the settle and common-fraction conditions; the small-call rule and the class table off);
-  2026-12-06 (the two conditions per pivot group)
+  2026-12-06 (the two conditions per pivot group; the scope of the small-call rule; holds carried through a change of
+  reference satellite)
 - **knobs / posture:** `estimation.innovation_identification` (ledger UNVALIDATED, default off); measure-only
   `estimation.log_innovation_test`.
 - **code:** branch `user/fixing-gates-2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/dfg`), commits
@@ -575,3 +576,36 @@ should not rest on one guard.
 
 **Unit cases.** `tests/test_common_fraction_scope.cpp`, suites `CommonFractionScopes` (11) and
 `CommonFractionScopesResolver` (4), s31's fractions among them; loader cases in `AmbiguityResolverSetupTest`.
+
+## 2026-12-06: holds carried through a change of reference satellite (key, code and unit cases; no run)
+
+**Defect.** The pair conditions take a pair as held when its narrow-lane sigma is at most 0.01 cycle. A pair held once at
+the variance 1e-7 m^2 reads 0.0088 cycle on GPS L1/L2 and 0.0075 on Galileo L1/L5. When its reference satellite is lost,
+the pairs left are expressed against another satellite, each as the difference of two holds: 0.0123 and 0.0107 cycle. They
+become new arcs. The settle condition then waits for their variance to fall, which only the fix it refuses would do. BAKE,
+2026 day 143, row GS4wc (row GS4w without the colour state): eight satellites held at 03:15:30, G31 reset at 03:16:00, no
+later call accepted (`gates/ge_port_2026-12-06/BAKE143_SETTLE_LOCK.md`). It takes a change of reference after one accepted
+call only; a second one brings the differences under the bound. Row GS4w's own start there does not lock.
+
+**Form.** `estimation.ambiguity_resolution.nl_pair_held_through_reference`, default off, read with any of the three
+conditions. With it a pair is held, for the conditions, when both of its signals' pairs stand at the hold's own scale in
+the covariance (ten hold variances, the test the held census uses), whichever satellite it is expressed against
+(`AmbiguityResolver::candidateHeld_`). The memory of held pairs is not asked: the reset of a satellite forgets all of its
+pairs, so the reset of a reference forgets its whole group. Never with the detached hold, nor where the hold variance
+itself reads over 0.01 cycle. In the logs read, every pair that was held and over the bound followed a change of reference
+satellite. The run-end line `Pair-test conditions` counts such pair-epochs.
+
+**Where it would move a run.** Resolver logs of finished runs, calls refused while such a pair stood:
+
+| row | start | refused calls | of those, this alone |
+|---|---|---|---|
+| GPS + Galileo, GS4wc | 143_bake | 323 | 278 |
+| GPS + Galileo, GS4wc and GS3w | 143_wuh2 | 31 | 9 |
+| GPS only, BA20_e26 | 146_ascg | 262 | 220 |
+| GPS only, B17R | 147_bake | 4 | 4 |
+
+The last column counts calls whose other conditions, as logged, would have passed. It is a reading, not a run. The other
+83 or 84 starts of each row have no such refused call. Two GPS-only starts would therefore move with the key on.
+
+**Unit cases.** `tests/test_pair_held_through_reference.cpp`, suite `PairHeldThroughReference` (6), on BAKE's logged
+variances; a loader case in `AmbiguityResolverSetupTest`.

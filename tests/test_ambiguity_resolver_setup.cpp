@@ -75,6 +75,7 @@ TEST(AmbiguityResolverSetupTest, CopiesEveryFieldOfTheResolverConfiguration) {
         "third_signal_float": true, "ewl_decided_first": true, "extra_signals": true,
         "nl_pair_settle_test": true, "nl_pair_common_test": true, "nl_pair_small_call_odds": true, "search_includes_pivot": true,
         "nl_pair_small_call_scope": "conditional", "nl_pair_common_scope": "fisher",
+        "nl_pair_held_through_reference": true,
         "gate_alpha": 0.02, "log_search_spectrum": true, "success_rate_replaces_sigma_gate": true,
         "log_search_candidates": true, "third_signal_restart_scope": true, "log_search_covariance": true,
         "active_systems": ["GPS", "Galileo"])", "\"state_ambiguity_basis\": \"nl_wl\", "),
@@ -112,6 +113,8 @@ TEST(AmbiguityResolverSetupTest, CopiesEveryFieldOfTheResolverConfiguration) {
     EXPECT_TRUE(c.third_signal_float);                  EXPECT_NE(c.third_signal_float, def.third_signal_float);
     EXPECT_TRUE(c.ewl_decided_first);                   EXPECT_NE(c.ewl_decided_first, def.ewl_decided_first);
     EXPECT_TRUE(c.nl_pair_settle_test);                 EXPECT_NE(c.nl_pair_settle_test, def.nl_pair_settle_test);
+    EXPECT_TRUE(c.nl_pair_held_through_reference);
+    EXPECT_NE(c.nl_pair_held_through_reference, def.nl_pair_held_through_reference);
     EXPECT_TRUE(c.nl_pair_common_test);                 EXPECT_NE(c.nl_pair_common_test, def.nl_pair_common_test);
     EXPECT_EQ(c.nl_pair_common_scope, CommonFractionScope::Fisher);
     EXPECT_NE(c.nl_pair_common_scope, def.nl_pair_common_scope);
@@ -196,6 +199,23 @@ TEST(AmbiguityResolverSetupTest, AnUnknownCommonFractionScopeIsRefused) {
     GnssConfig cfg;
     EXPECT_FALSE(loadJson(json("\"mode\": 1, \"nl_pair_sigma_test\": true, \"nl_pair_common_test\": true, "
                                "\"nl_pair_common_scope\": \"conditional\""), cfg, log, "cscope_unknown"));
+}
+
+TEST(AmbiguityResolverSetupTest, AHoldThroughAChangeOfReferenceIsReadWithAnyOfThePairConditions) {
+    const auto heldWith = [](const std::string& body, const std::string& tag) {
+        LogManager log;
+        GnssConfig cfg;
+        EXPECT_TRUE(loadJson(json("\"mode\": 1, " + body), cfg, log, tag));
+        return makeAmbiguityResolverConfig(cfg).nl_pair_held_through_reference;
+    };
+    const std::string pair = "\"nl_pair_sigma_test\": true", key = ", \"nl_pair_held_through_reference\": true";
+    EXPECT_FALSE(heldWith(pair + ", \"nl_pair_settle_test\": true", "held_unset"));
+    EXPECT_TRUE(heldWith(pair + ", \"nl_pair_settle_test\": true" + key, "held_settle"));
+    EXPECT_TRUE(heldWith(pair + ", \"nl_pair_common_test\": true" + key, "held_common"));
+    EXPECT_TRUE(heldWith(pair + ", \"nl_pair_small_call_odds\": true" + key, "held_small"));
+    // Without a condition, or without the pair test the conditions themselves need, it is inert.
+    EXPECT_FALSE(heldWith(pair + key, "held_no_condition"));
+    EXPECT_FALSE(heldWith("\"nl_pair_settle_test\": true" + key, "held_no_pair"));
 }
 
 /// Initialize an engine's resolver with @p ar_body and return what the rt_engine logger said.

@@ -1370,6 +1370,9 @@ namespace GnssProcessor {
         }
         ar_nl_pair_settle_test_  = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_settle_test",
                                               "ar_nl_pair_settle_test", false);
+        ar_nl_pair_held_through_reference_ =
+            jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_held_through_reference",
+                       "ar_nl_pair_held_through_reference", false);
         ar_nl_pair_common_test_  = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_common_test",
                                               "ar_nl_pair_common_test", false);
         {
@@ -1479,6 +1482,12 @@ namespace GnssProcessor {
             ar_nl_pair_common_test_ = false;
             ar_nl_pair_small_call_odds_ = false;
         }
+        if (ar_nl_pair_held_through_reference_
+            && !(ar_nl_pair_settle_test_ || ar_nl_pair_common_test_ || ar_nl_pair_small_call_odds_)) {
+            log->warn("estimation.ambiguity_resolution.nl_pair_held_through_reference is INERT without "
+                      "nl_pair_settle_test, nl_pair_common_test or nl_pair_small_call_odds; set to off.");
+            ar_nl_pair_held_through_reference_ = false;
+        }
         if (ar_nl_pair_common_scope_ != CommonFractionScope::Group && !ar_nl_pair_common_test_) {
             log->warn("estimation.ambiguity_resolution.nl_pair_common_scope is INERT without "
                       "estimation.ambiguity_resolution.nl_pair_common_test; set to group.");
@@ -1521,6 +1530,9 @@ namespace GnssProcessor {
                       "more than two nested estimates of a constant allow, or has no run yet, at alpha 0.01 "
                       "(nl_pair_settle_test)");
         }
+        if (ar_nl_pair_held_through_reference_)
+            log->info("AR: a pair held through a change of reference satellite is no new arc to the pair test's "
+                      "conditions (nl_pair_held_through_reference)");
         if (ar_nl_pair_common_test_) {
             log->info("AR: the pair test's common-fraction condition: a call whose new arcs share a common "
                       "fraction (the pivot's ambiguity off) is refused, at alpha 0.01 (nl_pair_common_test)");

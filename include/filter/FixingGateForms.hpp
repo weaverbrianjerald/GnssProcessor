@@ -218,7 +218,8 @@ double fisherCombinedProbability(const std::vector<double>& p);
 
 /// A pair whose formal narrow-lane sigma is at most this is already held under the
 /// pseudo-observation [cycles]: the settle and common-fraction conditions test only the
-/// call's new arcs, above it.
+/// call's new arcs, above it.  With nl_pair_held_through_reference the resolver hands a pair it holds
+/// over as variance 0, also where a change of reference satellite has carried its sigma above this bound.
 inline constexpr double kPairNewArcSigmaCyc = 0.01;
 
 /// The settle condition looks back at most this many consecutive calls of a pair's run
@@ -620,6 +621,7 @@ struct FixingGateCounters {
     long long group_common_refused{ 0 };   ///< ... of which refused (pivot events).
     long long group_small_tests{ 0 };      ///< ... their groups the small-call rule tested.
     long long group_small_refused{ 0 };    ///< ... of which refused.
+    long long held_over_bound{ 0 };        ///< Pair-epochs the pair conditions read as held above kPairNewArcSigmaCyc: holds carried through a change of reference satellite (nl_pair_held_through_reference).
     PairScopeCounts common_scopes;         ///< The common-fraction condition's scopes (kCommonFractionScopes).
     PairScopeCounts small_scopes;          ///< The small-call rule's scopes (kSmallCallScopes).
 };

@@ -2311,6 +2311,15 @@ std::string AmbiguityResolver::fixingGatesRunEndLine() const {
                 : std::string());
 }
 
+bool AmbiguityResolver::candidateHeld_(const NlCandidate& candidate, const std::vector<DdPair>& pairs,
+                                       const Eigen::MatrixXd& P) const {
+    if (held_memory_) return false;   // the detached hold keeps its own record
+    const double hold_q = config_.hold_variance * (candidate.t_coef_1 * candidate.t_coef_1
+                                                   + candidate.t_coef_2 * candidate.t_coef_2);
+    if (hold_q > kPairNewArcSigmaCyc * kPairNewArcSigmaCyc) return false;   // too loose a hold to tell
+    return ddPairHeld_(pairs[candidate.dd_idx_1], P) && ddPairHeld_(pairs[candidate.dd_idx_2], P);
+}
+
 void AmbiguityResolver::pairRuns_(const std::vector<std::string>& keys, const std::vector<int>& dd_wl,
                                   const Eigen::VectorXd& y, const Eigen::VectorXd& q, std::vector<double>& y0,
                                   std::vector<double>& q0, std::vector<bool>& has_run) {
@@ -2536,7 +2545,10 @@ std::string AmbiguityResolver::pairConditionsRunEndLine() const {
                               c.group_calls, c.group_common_tests, c.group_common_refused, c.group_small_tests,
                               c.group_small_refused)
                 : std::string())
-         + pairScopesClauses_();
+         + pairScopesClauses_()
+         + (c.held_over_bound > 0
+                ? fmt::format("; {} pair-epochs read as held through a change of reference satellite", c.held_over_bound)
+                : std::string());
 }
 
 std::string AmbiguityResolver::pairScopesClauses_() const {
@@ -3239,6 +3251,16 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     }
     const Eigen::VectorXd y_for_mlambda = y_reduced + nl_shift;
 
+    // What the pair conditions read as a pair's variance: a pair already held is no new arc, also where a change of
+    // reference satellite has carried its sigma above their bound (nl_pair_held_through_reference).
+    Eigen::VectorXd q_conditions = q_formal_diag;
+    if (config_.nl_pair_held_through_reference && pairConditionsActive())
+        for (int k = 0; k < n_nl; ++k) {
+            if (!candidateHeld_(nl_candidates[k], pairs, P)) continue;
+            if (q_formal_diag(k) > kPairNewArcSigmaCyc * kPairNewArcSigmaCyc) ++fixing_gate_counters_.held_over_bound;
+            q_conditions(k) = 0.0;
+        }
+
     // The settle condition's runs (nl_pair_settle_test): each candidate's float and formal variance
     // at its run's first call, read before this call is appended.
     std::vector<double> settle_y0, settle_q0;
@@ -3252,7 +3274,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                     + pairs[nlc.dd_idx_1].signal + "/" + pairs[nlc.dd_idx_2].signal;
             wl[k] = nlc.dd_wl;
         }
-        pairRuns_(keys, wl, y_for_mlambda, q_formal_diag, settle_y0, settle_q0, settle_has_run);
+        pairRuns_(keys, wl, y_for_mlambda, q_conditions, settle_y0, settle_q0, settle_has_run);
     }
 
     // Stage S8 for a kept subset of the candidates (partial fixing, or the free
@@ -3456,7 +3478,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                 full_ok = false;
                 refused_by = ArEnding::PairFrac;
             } else if (pairConditionsActive()
-                       && pairConditionsRefuse_({ nl_candidates, pairs, y_for_mlambda, afix_n1, q_formal_diag,
+                       && pairConditionsRefuse_({ nl_candidates, pairs, y_for_mlambda, afix_n1, q_conditions,
                                                   Q_reduced, ep.tow },
                                                 settle_y0, settle_q0, settle_has_run)) {
                 log->info("WL-constrained AR rejecting fix despite passing ratio ({:.2f}), P_s={:.5f} "

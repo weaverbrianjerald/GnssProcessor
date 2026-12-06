@@ -940,6 +940,7 @@ add_executable(gnss_tests
     tests/test_pair_pivot_groups.cpp
     tests/test_small_call_scope.cpp
     tests/test_common_fraction_scope.cpp
+    tests/test_pair_held_through_reference.cpp
     tests/test_innovation_identification.cpp
     tests/test_innovation_pivot_handover.cpp
     tests/test_innovation_iterate.cpp

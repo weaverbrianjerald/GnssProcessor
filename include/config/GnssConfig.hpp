@@ -10480,6 +10480,23 @@ namespace GnssProcessor {
         bool getArNlPairSettleTest() const { return ar_nl_pair_settle_test_; }
 
         /**
+         * @brief A pair the resolver holds stays held for the pair form's conditions through a change
+         *        of reference satellite (@c estimation.ambiguity_resolution.nl_pair_held_through_reference).
+         *
+         * Read only with a condition of the pair form (@ref getArNlPairSettleTest,
+         * @ref getArNlPairCommonTest, @ref getArNlPairSmallCallOdds).  The conditions test the new
+         * arcs of a call, those with a narrow-lane sigma above 0.01 cycle.  When the reference
+         * satellite of held pairs is lost, each pair left is the difference of two holds and can read
+         * above that bound (0.0123 cycle at a hold variance of 1e-7 m^2 on GPS L1/L2), where it is a
+         * new arc whose variance no data lowers, and the settle condition then refuses every call.
+         * With this key a pair both of whose signals are at the hold's own scale in the covariance is
+         * no new arc, whichever satellite it is expressed against.  Off (default): byte-identical.
+         *
+         * @return true when a hold is carried through a change of reference satellite.
+         */
+        bool getArNlPairHeldThroughReference() const { return ar_nl_pair_held_through_reference_; }
+
+        /**
          * @brief The pair form's common-fraction condition
          *        (@c estimation.ambiguity_resolution.nl_pair_common_test).
          *
@@ -11802,6 +11819,7 @@ namespace GnssProcessor {
         bool   ar_success_rate_replaces_sigma_gate_{ false };  ///< The success-rate test in place of the position-sigma gate; false = byte-identical.
         bool   ar_nl_pair_sigma_test_{ false };    ///< Narrow-lane pair test as |frac| over its scaled sigma; false = the fixed cap.
         bool   ar_nl_pair_settle_test_{ false };   ///< With the pair test: wait while a new arc's float moves (settle condition).
+        bool   ar_nl_pair_held_through_reference_{ false };  ///< With a pair condition: a hold stays held through a change of reference satellite.
         bool   ar_nl_pair_common_test_{ false };   ///< With the pair test: refuse a call in which the new arcs of a pivot group share a common fraction.
         CommonFractionScope ar_nl_pair_common_scope_{ CommonFractionScope::Group };  ///< Which new arcs the common-fraction condition reads together.
         bool   ar_nl_pair_odds_gate_{ false };  ///< With the pair test: each pair of an admitted fix needs odds of 1 / (1 - min_success_rate).
