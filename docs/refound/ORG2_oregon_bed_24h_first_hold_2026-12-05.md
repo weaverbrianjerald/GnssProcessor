@@ -719,3 +719,7 @@ settled value and times not worse). Nothing armed.
 ## 2026-12-05 night: the colour dose per receiver, continued in card PCD
 
 The colour-dose results (the dose rule, the own-dose check and row cmbD) are in card [PCD](../cards/user-ar/PCD-USER-PHASE-COLOUR-DOSE.md).
+
+## 2026-12-05 night: the regional pair at the bar 0.99, continued in card ORG3
+
+The regional-pair results (rows RLn, RLn20, RQ99, RQc99, the gate census and the float table) are in card [ORG3](ORG3_oregon_regional_pair_2026-12-05.md).
