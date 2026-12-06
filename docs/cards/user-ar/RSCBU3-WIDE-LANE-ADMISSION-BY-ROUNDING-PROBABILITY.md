@@ -475,3 +475,8 @@ set (engine `wlrt1205`; `sr_bar/mai.py`, `mai_read.py`, `read_mai_five.txt`, `re
 
 **The subset rule** (item 7): design text in card [NLS](NLS-USER-NARROW-LANE-SUBSET-DETACHED.md), written after
 reading (a). No code.
+
+## 2026-12-05: SCRZ G08-G10, a steady wide-lane offset (the managing session's ruling on the success-rate rows, item 4)
+
+At SCRZ (LEICA GR10 4.12, LEIAR10, the receiver of 145_scrz) the float wide lane of G08-G10 sits 0.75 to 0.84 cycle from the integer `cmbA` later holds on days 143, 146 and 147 (w 142.247, -21.757, -26.844 against 143, -21, -26) at a stated sigma of 0.20 to 0.23, and the looser levels of `srA99` and `srA995` admitted it one cycle off at p_wrong 1.8e-3 to 3.3e-3 (`sr_bar/wl_loose.txt`).
+The level 1e-3 only keeps that pair out; the cause is a steady wide-lane bias at that receiver, not the level, and it is recorded here as a separate finding, not worked now.
