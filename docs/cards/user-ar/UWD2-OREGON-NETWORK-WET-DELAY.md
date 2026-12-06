@@ -122,3 +122,172 @@ and the network's prediction differ by more than 8 mm.
 Up follows the user's wet delay error in minutes 5 to 45 (correlation -0.70, slope -2.6). The room for a gain is the
 first 45 minutes; the build design for vetting is `DESIGN_user_zwd_prior.md` (a seed row first, an error-state stream
 only on data), nothing built.
+
+## 2026-12-05 evening: the seed on the clean controls, its error by geometry, and the wire form
+
+Readers and outputs in `D:/GnssProcessorSupport/gates/user_wet_delay/row_seed/`: `grade_seed_ctl.py`,
+`grade_seed_sym.py` (the five bars), `seed_answer.py`, `fit_height.py`, `make_S1h.py`, each with its `_out.txt`. No new
+run for this section beyond rows S1x and S1c.
+
+**Rows S1x and S1c** (engine m1205r13, 98 starts each). Each start is its control plus `network.closed_loop.zwd_prior`
+"seed" and `zwd_prior_logs` = the logs of the network the control replays (`_rap_orgG_n<day>_24`), sigma at the
+loader's 0.009 m (`keydiff_S1xc.txt`). The controls: pcXk (AK0 with `network.phase_colour_state` false, Oregon's control
+from 2026-12-05) and pcCo (the tuned colour state, 2.2 mm, 129 s, floor 0). The five bars pass on both. S1x against
+pcXk: first lasting hold -0.5 min (48 sooner, 7 later), minutes to 10 cm -1.0 (59 and 5), to 5 cm -0.5, hold share
+from minute 60 89.5 to 91.2 %, starts settling above 5 cm 10 to 8. S1c against pcCo: first lasting hold -1.5 min (58
+and 1), to 5 cm -1.25, hold share 92.0 to 93.8 %, above 5 cm 5 to 3 (316_18_mcso 14.7 to 1.7 cm, 318_18_mcso 10.7 to
+1.2 cm). No added wrong-looking hold; covariance scan 0 of 98 on every side; the users outside the bound (CABL, P381)
+byte-identical. The float Up bias at minutes 10 to 60 falls from +42 to +45 mm to +21 to +38 mm. The wet delay's
+median z moves positive by about 0.15 to 0.3 from minute 10 with its rms unchanged after minute 30.
+
+**Hour 18: why MCSO and not TDLS or OAKR.** The seed is recomputed in the engine's form (the engine logs only a run-end
+line). After the seed the user's wet delay stays within about 2 mm of the seed's error for the hour, so the seed's own
+error decides the start.
+
+| start | nearest network stations (distance, height above the user) | seed minus truth | user's wet-delay error at minute 60 without / with | settled without / with |
+|---|---|---|---|---|
+| 316_18_mcso | STAY 19 km +58 m, WDBN 23 km -13 m, P375 49 km +46 m | -1.5 mm | -16 / 0 mm | 14.7 / 1.7 cm |
+| 318_18_mcso | the same | -3.7 mm | 0 / -9 mm | 10.7 / 1.2 cm |
+| 316_18_tdls | PKDL 35 km +485 m, GOBS 36 km +595 m, GRAS 38 km +651 m | -8.0 mm | -51 / -15 mm | 11.0 / 9.9 cm |
+| 318_18_tdls | the same | -13.3 mm | -56 / -26 mm | 17.0 / 13.7 cm |
+| 316_18_oakr | YONC 70 km -289 m, LAPN 76 km +903 m, LCS2 77 km -231 m | -8.3 mm | -63 / -6 mm | 2.7 / 2.5 cm |
+| 318_18_oakr | the same | -14.0 mm | -45 / -19 mm | 22.9 / 16.8 cm |
+
+(The without / with columns are pcCo and S1c.) At TDLS and OAKR the seed starts 8 to 14 mm low, the 9 mm sigma holds
+it, and the error grows to -15 to -26 mm by minute 60, worth +80 to +120 mm of Up at the measured slope of about -4.
+
+**The seed's error by geometry** (the engine's form, leave-one-out at every network station with a sigma under 20 mm,
+hourly from 01:00 to 23:00, days 316 and 318, 2,055 residuals). By the distance of the nearest neighbour:
+
+| nearest neighbour | count | mean mm | rms mm | 95th percentile of the absolute value, mm |
+|---|---|---|---|---|
+| 25 to 50 km | 870 | -0.6 | 6.8 | 13.1 |
+| 50 to 75 km | 1,002 | +1.1 | 8.5 | 15.1 |
+| 75 to 110 km | 179 | +3.4 | 12.1 | 24.3 |
+
+No network station has a neighbour inside 25 km. The seed against the truth of record at the 70 seeded user starts:
+mean +0.8 mm, rms 7.8 mm, 95th percentile 14.6 mm (MCSO, 19 km: 5.5; UKIA, 74 km: 6.2; COND, 50 km: 8.2 with mean
++3.6; TDLS, 35 km with neighbours 485 to 651 m higher: 8.5; OAKR, 70 km: 10.0). An honest sigma by the nearest
+distance is about 7 mm inside 50 km, 9 mm at 50 to 75 km and 12 to 13 mm beyond.
+
+Open, the height term: the network's own leave-one-out shows no excess for reductions downward to the station (weighted
+height difference of the neighbours over +300 m: 184 residuals, rms 8.6 mm; fitted coefficient 0.0 mm per km of height
+for every downward reduction, 0.7 over 300 m), because its stations seldom sit far below their neighbours. The user
+starts do show it (TDLS 8.5 mm rms where the distance gives 7; a coefficient of 6.8 mm per km fitted on the 70 starts),
+but a coefficient fitted on the starts it is graded on is not a measurement. It stays a coefficient to be fitted on
+independent data, not chosen.
+
+**The starts that settle worse with the seed** (17 for S1c, 18 for S1x at the trace's 0.01 cm): none by more than
+0.2 cm, medians +0.04 and +0.02 cm. The largest, 316_12_cond (+0.18 cm) and 318_21_tdls (+0.16 cm), had seeds off by
++14.0 and -10.1 mm (1.6 and 1.1 sigma): the sigma was too tight there, at a cost under 2 mm.
+
+**Row S1h, prepared, not run** (`make_S1h.py`; arms `runs_orgn/_rap_S1h_*`, `keydiff_S1h.txt`). S1h = S1c with
+`network.closed_loop.zwd_prior_sigma_m` set per start from the table by the nearest network station's distance: MCSO
+(19.1 km), TDLS (35.3 km) and COND (49.6 km) at 0.007 m; OAKR (69.8 km) and UKIA (74.5 km) keep 0.009; CABL and P381
+are outside the 75 km bound and keep no seed. No height term, by the fit above. The engine takes the sigma from the
+key, one value per run, and every arm is one user at a fixed position, so the row needs no code. It runs on m1205r14
+against a same-engine rerun of S1c (`_rap_S1c14_*`, the same arms). The bar, set before the run: the three hour-18
+starts above 5 cm in S1c (318_18_oakr, 318_18_tdls, 316_18_tdls) settle lower, and no start of the 98 settles worse
+by more than 0.5 cm or loses a lasting hold. Expected from the table: the bar fails at TDLS, whose sigma tightens from
+9 to 7 mm on a seed that is low by 8 to 13 mm, and OAKR is unchanged; the table without the height term does not
+reach those starts.
+
+**The wire form (sketch for the regional message).** The seed is one part of a regional message whose other part is
+the ionosphere (read by gps-user); the two share the station table, the epoch stamp and the issue number.
+
+- Station table, sent once and on change, shared by both parts: issue number, station id, ECEF position (or latitude,
+  longitude and ellipsoidal height), tracking flag.
+- Per epoch (every 30 s, or every 300 s: the seed reads one epoch at the user's birth and the ten before it for the
+  neighbour test): epoch stamp (GPS week and second), issue number of the station table, the troposphere posture
+  (a priori model, mapping function, gradients on or off; the user refuses a mismatch), the epoch's fitted height
+  slope d (per km, from ln zwd = a + bE + cN + dh over the stations present), and per station: station id, zenith wet
+  delay, its sigma.
+- The user computes itself: the tangent plane at the stations' centroid, the leave-one-out residual of each candidate
+  neighbour at the epoch and the ten before (dropped over 20 mm), the three nearest that pass, each reduced to its own
+  height with exp(d (h_user - h_k)), the inverse-squared-distance mean, and the seed's sigma from its nearest
+  distance (the table above). No seed when the nearest station is beyond 75 km.
+- A user outside the network (CABL, 107.5 km) receives the message and applies nothing, as the engine does today.
+
+## 2026-12-05 evening, addendum: the seed's height term as error propagation, and row S1h redefined
+
+Reader `row_seed/height_prop.py` (output `height_prop_out.txt`); no new run. The previous section's row S1h (sigma by the
+nearest distance, no height term) is withdrawn before any run: its failure at TDLS was predicted from the table.
+
+**The slope.** The seed reduces each neighbour with exp(d (h_user - h_k)), d from the epoch's weighted fit of
+ln zwd = a + bE + cN + dh. On the hourly fits from 01:00 to 23:00, d is -0.655 per km on day 316 (hour-to-hour standard
+deviation 0.084) and -0.552 on day 318 (0.164); between the days at the same hour one day's standard deviation is 0.157.
+The fit's own standard error of d is 0.045 formal and 0.074 to 0.082 scaled by its residual scatter (chi-square per degree
+of freedom 2 to 3). The slope moves about twice as much as one epoch's fit states.
+
+**Propagation.** One d serves the three neighbours, so the height term is |sum_k w_k red_k (h_user - h_k)| sigma_d (w_k
+the normalized inverse-squared-distance weights, red_k the reduced values, heights in km), combined with the distance
+table as sqrt(s^2 + term^2). The seed's error over that sigma at the 70 seeded starts:
+
+| set | starts | rms z, distance only | with the fit's standard error | with the spread of d (0.157) |
+|---|---|---|---|---|
+| all | 70 | 1.02 | 0.98 | 0.91 |
+| MCSO | 14 | 0.78 | 0.78 | 0.78 |
+| TDLS | 14 | 1.21 | 1.09 | 0.86 |
+| COND | 14 | 1.17 | 1.14 | 1.07 |
+| UKIA | 14 | 0.68 | 0.68 | 0.68 |
+| OAKR | 14 | 1.12 | 1.11 | 1.11 |
+
+At the named starts (z with distance only, the fit, the spread): 316_18_tdls -1.14, -1.00, -0.88; 318_18_tdls -1.90,
+-1.79, -1.33; 318_21_tdls -1.44, -1.36, -0.95; 318_18_oakr -1.55 in all three; 316_12_cond +2.00, +1.97, +1.81. The
+fit's standard error does not explain TDLS; the measured spread of d brings it to about one sigma and inflates no other
+user. OAKR is a distance case, not a height case: its neighbours lie 289 m below, 903 m above and 231 m below it, the
+reductions cancel in the weighted sum (term 0.1 to 0.4 mm), and its error belongs to its 70 to 77 km neighbours.
+316_12_cond (+14.0 mm, two sigma) is explained by neither term and stays open.
+
+**A limit on the neighbour's height difference instead** (neighbours within 75 km and within the limit, two at the
+least): at 300 m, 42 of the 70 starts lose the seed (all of TDLS, OAKR and UKIA); there the unseeded control pcCo settles
+at medians of 2.16, 1.73 and 1.33 cm with first holds of 52.5, 52.8 and 50.0 min against 2.01, 1.68 and 1.30 cm and 45.2,
+47.8 and 48.0 min seeded. At 500 m, 28 lose it (OAKR, UKIA); TDLS keeps a seed from re-chosen neighbours, still -11.8 mm
+at 318_18_tdls. A limit gives back 2 to 7 minutes of first hold where it removes the seed and does not mend 318_18_tdls.
+
+**Row S1h, redefined (prepared, not run; `make_S1h.py`, `keydiff_S1h.txt`, tickets `rows_S1h.txt` and `rows_S1c15.txt`).**
+Per seeded start, `network.closed_loop.zwd_prior_sigma_m` = sqrt(s(D)^2 + (lever 0.157)^2), both terms measured on the
+network alone: s from the distance table at D, the inverse-squared-distance weighted mean distance of the seed's three
+neighbours at the birth epoch; lever as above. Resulting sigmas: MCSO 7.0 mm (D 23.0 km), TDLS 9.1 to 11.1 mm (D 36.2 km,
+height term 5.8 to 8.6 mm; 316_18 9.1, 318_18 10.0, 318_21 10.7), COND 9.2 to 9.8 mm (D 52.3 km), OAKR 9.0 to 11.1 mm
+(D 73.9 to 74.3 km, so in the 50 to 75 km bin; 318_18_oakr 9.0), UKIA 12.5 to 12.6 mm (D 81.4 km). CABL and P381 stay
+outside the 75 km bound with no key. Engine m1205r15, against S1c15 (S1c's arms on the same engine), submitted only after
+m1205r15 is declared. The bar, set before the run: no start of the 98 settles worse than its S1c15 control by more than
+0.5 cm or loses a lasting hold, and the medians of first lasting hold and settled are not worse than S1c15's; stated, not
+required, how far 318_18_oakr and the three TDLS starts move. S1h measures whether the honest sigma costs anything; it
+is the sigma the wire sketch carries, and it does not claim hour 18 at TDLS.
+
+### Addendum 2026-12-05 (night): the unseeded user's wet-delay drift at hour 18, a candidate mechanism
+
+Source: the traces of the control pcCo (no seed); scripts `row_seed/drift.py` and `row_seed/drift2.py`, output
+`row_seed/drift_out.txt`. Errors are against the truth of record.
+
+The drift. At 316_18_tdls the user's wet delay is +176 mm at 10 min, +229 mm at 20 min and -52 mm at 50 min; at
+318_18_tdls it goes from +203 to -56 mm; at OAKR at hour 18 from +146 to -63 mm (316) and from +115 to -45 mm (318). The
+float Up moves the other way (slope of the Up error on the wet-delay error -1.9 to -6.1, correlation -0.51 to -0.95), and
+68 to 92 % of the wet-delay movement over minutes 10 to 60 falls within 10 minutes after a satellite rises or sets. The
+error stays negative until the first lasting hold (130 to 150 min). Hour 15 differs (316_15 one excursion of -240 mm at
+10 min, recovered by 25 min; 318_15 within 12 mm; holds at 46 to 48 min). Hour 21 has the same sign, smaller (318_21 -40
+to -58 mm over minutes 10 to 35, held at 52 min; 316_21 +36 to -17 to -4 mm).
+
+Two checks, from the same traces, at 316_18_tdls and 318_18_oakr:
+
+1. Restarted or carried. Every satellite that rises in the window (G27, G30, G21, G08) has its L1C ambiguity at the user
+   reset at every epoch (consumer event `reset_disc`, the phase-bias discontinuity counter one step per epoch) for 25 to
+   33 minutes after it rises: 51 to 67 reset epochs per satellite, post-update ambiguity sd 0.4 to 0.9 m while resetting
+   against 0.11 to 0.16 m once carried. The setting satellites (G06, G26, G03) and the high ones (G04, G07, G09, G16) are
+   carried. From about minute 20 to minute 80 the low satellites give code only. This agrees with the reading of
+   `gates/orgn_iono_user/READ_hour18.md`: under `network.ring_fix.unsettled_steps` the network steps a new riser's
+   phase counter at every emission until it settles.
+2. The size of the mapping. The mapping in use (NMF) against VMF3 with the GPT3 coefficients of the site and day (the same
+   height term on both): slant difference +1.0 to +1.2 mm at 15 degrees, +2.1 to +2.4 mm at 11 degrees, +4.8 to +5.6 mm
+   at 7 degrees; by weighted least squares on the user's elevations at minutes 30 and 60, 0.7 to 1.4 mm in Up and 0.5 to
+   0.7 mm in the wet delay. The choice between these two mapping functions accounts for about 1 mm of the 11 to 16 cm Up
+   and the 4 to 6 cm wet delay. This compares two climatological functions; the error of either against the actual
+   atmosphere at these elevations is not bounded here.
+
+Reading. The drift follows the low-elevation rise and set sequence, and with it the risers' restarted ambiguities; the
+mapping function is not of the size. The mechanism (the risers' phase withheld at the user while the float height and wet
+delay trade along the low-elevation direction) is a candidate, not shown. The test, ordered by the managing session on
+2026-12-05: the orgG network re-run with `network.ring_fix.unsettled_steps` off and the hour-18 users replayed on it.
+Row S1h's bar is read at the hour-18 starts after that test, and at the other hours as stated.
