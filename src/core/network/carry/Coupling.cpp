@@ -80,10 +80,11 @@ char letterOfTerm(const CoupledShared& cs) { return cs.id.sat ? cs.id.sat->lette
 
 Eigen::Index CouplingRowBuilder::resolveSharedCol(const CoupledShared& cs) const {
     try {
+        // The estimator's lookups take the texts: the renderings of the term's identity.
         switch (cs.kind) {
-            case SharedParamKind::Clock:     return est.clockColumn(cs.sat);
-            case SharedParamKind::PhaseBias: return est.phaseBiasColumn(cs.sat, cs.signal);
-            case SharedParamKind::CodeBias:  return est.codeBiasColumn(cs.sat, cs.signal);
+            case SharedParamKind::Clock:     return est.clockColumn(cs.id.satText());
+            case SharedParamKind::PhaseBias: return est.phaseBiasColumn(cs.id.satText(), cs.id.signalText());
+            case SharedParamKind::CodeBias:  return est.codeBiasColumn(cs.id.satText(), cs.id.signalText());
             case SharedParamKind::VtecSh:
                 return est.vtecCoeffColumn(cs.n, cs.m, cs.trig, cs.sh_layer);
         }
@@ -97,7 +98,7 @@ double CouplingRowBuilder::couplingQ(const CoupledShared& cs) const {
         case SharedParamKind::CodeBias:  return q_cb;
         case SharedParamKind::PhaseBias:
             return (pb_q_classes != nullptr && pb_q_sats != nullptr)
-                       ? networkPhaseBiasQ(*pb_q_classes, *pb_q_sats, cs.sat, cs.signal, q_pb)
+                       ? networkPhaseBiasQ(*pb_q_classes, *pb_q_sats, cs.id.satText(), cs.id.signalText(), q_pb)
                        : q_pb;   // both set when a class or the band-5 drift estimate is armed
         case SharedParamKind::VtecSh: {
             // Per-layer q ladder.  It must stay consistent with the injector's
@@ -896,8 +897,8 @@ void foldAndDumpCouplingRows(bool carry_cpl_cond,
                 std::map<char, double> gsum;
                 for (const auto& [col, d] : cpl_col2desc_dbg)
                     if (d.kind != SharedParamKind::VtecSh && col < Rc.A_s.cols()
-                        && !d.sat.empty())
-                        gsum[letterOfSat(d.sat)] += Rc.A_s(row, col);
+                        && d.id.sat)
+                        gsum[letterOfTerm(d)] += Rc.A_s(row, col);
                 std::string gs;
                 for (const auto& [cch, v] : gsum) gs += fmt::format("{}:{:+.3e} ", cch, v);
                 log->info("Network (coupling-carry debug): TOW {:.1f} sta {} cplrow {} local_col {}: "

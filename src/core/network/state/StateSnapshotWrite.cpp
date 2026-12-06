@@ -59,6 +59,7 @@
 #include "network/state/ChainMemory.hpp"     // the chain memory section (network.state_snapshot_chain_capture)
 #include "network/state/StationMemory.hpp"   // the station memory section (network.state_snapshot_station_memory_capture)
 #include "network/state/StationParams.hpp"   // the stations' parameter sets: the code-bias linearization points
+#include "network/state/CouplingSnapshotTerm.hpp"   // a coupling term's QS record
 #include "math/TimeUtils.hpp"                // GnssTime
 #include "products/NetworkProductEmitter.hpp"
 #include "products/NetworkStateSnapshot.hpp"
@@ -279,7 +280,7 @@ void captureCouplingRows(const SnapshotScope& scope) {
     using CplKey = std::tuple<int, std::string, std::string, int, int, int, int,
                               double, double>;
     const auto keyOf = [](const CoupledShared& cs) {
-        return CplKey{static_cast<int>(cs.kind), cs.sat, cs.signal, cs.n, cs.m,
+        return CplKey{static_cast<int>(cs.kind), cs.id.satText(), cs.id.signalText(), cs.n, cs.m,
                       static_cast<int>(cs.trig), cs.sh_layer, cs.s_prev, cs.p_prev};
     };
     std::map<CplKey, int> dict_id;          // scratch; ordered => deterministic
@@ -304,16 +305,8 @@ void captureCouplingRows(const SnapshotScope& scope) {
             const CplKey k = keyOf(cs);
             auto it = dict_id.find(k);
             if (it == dict_id.end()) {
-                NetworkStateSnapshot::CouplingCol q;
-                q.kind     = static_cast<int>(cs.kind);
-                q.sat      = cs.sat;
-                q.signal   = cs.signal;
-                q.sh_n     = cs.n;
-                q.sh_m     = cs.m;
-                q.sh_trig  = static_cast<int>(cs.trig);
-                q.sh_layer = cs.sh_layer;   // own field, not the D-record "L1" tag
-                q.s_prev   = cs.s_prev;
-                q.p_prev   = cs.p_prev;
+                // The record renders the term's identity: the texts, byte for byte.
+                NetworkStateSnapshot::CouplingCol q = couplingSnapshotCol(cs);
                 it = dict_id.emplace(
                          k, static_cast<int>(snap.coupling_dict.size())).first;
                 snap.coupling_dict.push_back(std::move(q));

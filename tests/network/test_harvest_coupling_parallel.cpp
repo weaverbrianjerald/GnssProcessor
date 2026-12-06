@@ -193,8 +193,7 @@ void expectSameCoupling(const std::vector<CoupledShared>& a, const std::vector<C
     ASSERT_EQ(a.size(), b.size());
     for (std::size_t k = 0; k < a.size(); ++k) {
         EXPECT_EQ(static_cast<int>(a[k].kind), static_cast<int>(b[k].kind));
-        EXPECT_EQ(a[k].sat, b[k].sat);
-        EXPECT_EQ(a[k].signal, b[k].signal);
+        EXPECT_EQ(a[k].id, b[k].id);   // the typed satellite and signal
         EXPECT_EQ(a[k].n, b[k].n);
         EXPECT_EQ(a[k].m, b[k].m);
         EXPECT_EQ(a[k].trig, b[k].trig);

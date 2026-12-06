@@ -178,6 +178,7 @@ add_library(gnss_core STATIC
     src/core/network/state/Entities.cpp
     src/core/network/state/RunFields.cpp
     src/core/network/state/StateSnapshotWrite.cpp
+    src/core/network/state/CouplingSnapshotTerm.cpp
     src/core/network/state/ChainMemory.cpp
     src/core/network/state/StationMemory.cpp
     src/core/network/state/BorderPrior.cpp

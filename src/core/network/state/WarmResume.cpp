@@ -2052,8 +2052,8 @@ void networkResumeCouplingCensusRow(NetworkRun& run, const LocalCarry& restored,
     NetworkRunContext& ctx = run.ctx;
     // ---- End of the bindings ----
     const auto idOf = [](const CoupledShared& c) {
-        return std::make_tuple(static_cast<int>(c.kind), c.sat,
-                               c.signal, c.n, c.m,
+        return std::make_tuple(static_cast<int>(c.kind), c.id.satText(),
+                               c.id.signalText(), c.n, c.m,
                                static_cast<int>(c.trig), c.sh_layer);
     };
     std::map<decltype(idOf(coupling.front())), double> now;

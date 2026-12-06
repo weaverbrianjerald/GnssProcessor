@@ -1085,8 +1085,8 @@ ClockCloneHarvest networkClockCloneHarvestBegin(NetworkRunContext& ctx,
     // clone, and each constellation's datum-pinned clock.
     h.col_cc.assign(static_cast<std::size_t>(h.n0), '\0');
     for (const auto& [col, d] : col2desc)
-        if (d.kind == SharedParamKind::Clock && !d.sat.empty() && col >= 0 && col < h.n0)
-            h.col_cc[static_cast<std::size_t>(col)] = letterOfSat(d.sat);
+        if (d.kind == SharedParamKind::Clock && d.id.sat && col >= 0 && col < h.n0)
+            h.col_cc[static_cast<std::size_t>(col)] = d.id.sat->letter();
     h.clone_cc.assign(static_cast<std::size_t>(h.n_shared - h.n0), '\0');
     const ClockCloneEpoch& E = ctx.carry.ccl;
     for (const auto& [sat, col] : E.col) {
