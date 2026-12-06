@@ -9591,6 +9591,39 @@ namespace GnssProcessor {
         bool userPhaseColourState() const { return user_phase_colour_armed_; }
 
         /**
+         * @brief The one predicate for "this filter carries a phase-colour column" (one per satellite, +1 on every
+         *        phase row), read by the three gates: the family's birth gate (@c StateManager), the required-state
+         *        census (@c MeasurementModel::ensureRequiredStates) and the observation equation's term.
+         *
+         * True when the user's state is armed here (@ref userPhaseColourState), or when @c network.phase_colour_state
+         * is true and this is not a closed-loop consumer derived with @c network.closed_loop.user_colour_own_key_only.
+         * Without that key (default) the value equals the former inline test
+         * <tt>network.phase_colour_state || userPhaseColourState()</tt> on every configuration; the producer never
+         * carries the mark, so its stations are unchanged by the key.
+         * @return true when a phase-colour column is armed in this filter.
+         */
+        bool phaseColourColumnArmed() const {
+            return user_phase_colour_armed_
+                || (getNetworkConfig().phase_colour_state && !user_colour_own_key_only_armed_);
+        }
+
+        /**
+         * @brief True when this configuration is the closed-loop consumer derived with
+         *        @c network.closed_loop.user_colour_own_key_only (@ref deriveClosedLoopConsumerConfig).
+         * @return true when the network's colour key arms no column in this filter.
+         */
+        bool userColourOwnKeyOnly() const { return user_colour_own_key_only_armed_; }
+
+        /**
+         * @brief One line naming the phase-colour column this filter carries, for the user's toggle-log and run-end
+         *        lines: none; the network key's constant column with its birth sigma (no decay, no process noise); or
+         *        the user's Gauss-Markov state with its law (sigma_zen, elevation floor, tau).
+         * @return the text, e.g. "none (network.phase_colour_state true, left out by
+         *         network.closed_loop.user_colour_own_key_only)".
+         */
+        std::string phaseColourColumnText() const;
+
+        /**
          * @brief True when this configuration is the closed-loop consumer derived with
          *        @c network.closed_loop.rx_sat_code_bias (@ref deriveClosedLoopConsumerConfig): the
          *        receiver-satellite code-bias family is armed on the built-in user although the
@@ -11590,6 +11623,7 @@ namespace GnssProcessor {
         bool estimation_phase_colour_state_{ false };          ///< estimation.phase_colour_state as read (the user's Gauss-Markov phase term).
         bool user_rx_sat_code_bias_armed_{ false };            ///< The receiver-satellite code-bias family armed on the derived closed-loop consumer (network.closed_loop.rx_sat_code_bias).
         bool user_phase_colour_armed_{ false };                ///< The user's phase-colour state armed in this filter (single receiver or derived consumer).
+        bool user_colour_own_key_only_armed_{ false };         ///< Derived consumer with network.closed_loop.user_colour_own_key_only: the network's colour key arms no column here.
         bool lock_signals_to_clock_ref_;                        ///< Restrict uncombined PPP-RTK to clock-reference frequency bands only.
         bool require_bia_for_signals_;                           ///< Only use signals with BIA product coverage.
         bool estimate_sat_biases_;                               ///< Estimate per-satellite bias for signals without BIA coverage.

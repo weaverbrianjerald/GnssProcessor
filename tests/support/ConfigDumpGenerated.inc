@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 629 public const getters without arguments; 1508 dump statements.
+// 632 public const getters without arguments; 1512 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -714,6 +714,9 @@ add("enableSubcycleSlipSuppression", cfg.enableSubcycleSlipSuppression());
 add("estimateIfb", cfg.estimateIfb());
 add("getEstimationPhaseColourState", cfg.getEstimationPhaseColourState());
 add("userPhaseColourState", cfg.userPhaseColourState());
+add("phaseColourColumnArmed", cfg.phaseColourColumnArmed());
+add("userColourOwnKeyOnly", cfg.userColourOwnKeyOnly());
+add("phaseColourColumnText", cfg.phaseColourColumnText());
 add("userRxSatCodeBiasArmed", cfg.userRxSatCodeBiasArmed());
 add("codeBiasReinflateStd", cfg.codeBiasReinflateStd());
 add("clockDiscIsbReinflateStd", cfg.clockDiscIsbReinflateStd());
@@ -1003,6 +1006,7 @@ add("getNetworkConfig.closed_loop.code_bias_gap_response", cfg.getNetworkConfig(
 add("getNetworkConfig.closed_loop.code_bias_gap_revalidate_ep", cfg.getNetworkConfig().closed_loop.code_bias_gap_revalidate_ep);
 add("getNetworkConfig.closed_loop.code_bias_gap_window_ep", cfg.getNetworkConfig().closed_loop.code_bias_gap_window_ep);
 add("getNetworkConfig.closed_loop.code_latch_bias_coverage", cfg.getNetworkConfig().closed_loop.code_latch_bias_coverage);
+add("getNetworkConfig.closed_loop.user_colour_own_key_only", cfg.getNetworkConfig().closed_loop.user_colour_own_key_only);
 add("getNetworkConfig.closed_loop.rx_sat_code_bias", cfg.getNetworkConfig().closed_loop.rx_sat_code_bias);
 add("getNetworkConfig.closed_loop.state_snapshot", cfg.getNetworkConfig().closed_loop.state_snapshot);
 add("getNetworkConfig.closed_loop.replay_products_path", cfg.getNetworkConfig().closed_loop.replay_products_path);
