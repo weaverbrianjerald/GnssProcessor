@@ -4,6 +4,7 @@
  */
 
 #include "products/StationInfoFile.hpp"
+#include "products/StationInfoScanProbe.hpp"
 #include "math/Coordinates.hpp"
 
 #include <fmt/format.h>
@@ -14,6 +15,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstddef>
+#include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -453,6 +456,205 @@ namespace {
         ScannedRecord cur_;
     };
 
+    /**
+     * The fast path of the scan: a strict tokenizer that reads a subset of JSON and drives SifScan with the events
+     * nlohmann::json::sax_parse would send, in the same order, with the parser's cursor where SifScan reads it (one
+     * past each '{' and '}', the only positions SifScan records).  The subset is chosen so that every text it accepts
+     * is a text the nlohmann parser accepts with the same events:
+     *  - the root value is an object, and nothing after it is read (the scan's parse is non-strict);
+     *  - whitespace is space, tab, line feed and carriage return;
+     *  - a string holds bytes 0x20 to 0x7F only, without a backslash: no escape, no control character and no byte
+     *    of 0x80 or above (no UTF-8 is accepted, so none needs checking);
+     *  - a number follows the JSON grammar, with at most 18 integer digits, at most 300 fraction digits and an
+     *    exponent of at most three digits and at most 280, so its value is finite and an integer form cannot overflow:
+     *    nlohmann sends an unsigned integer for a form without '-', '.' or exponent, a signed integer for such a form
+     *    with '-', and a float otherwise, and so does this path (SifScan reads no number value: every number
+     *    callback is the same scalar);
+     *  - true, false and null; nesting at most 64 deep.
+     * Anything else returns false at once, and the caller discards this path's work and runs the nlohmann pass on
+     * the same text from its first byte (see scanText).  The real SIF files are inside the subset.
+     */
+    class FastSifTokenizer {
+    public:
+        FastSifTokenizer(const std::string& text, SifScan& scan)
+            : p_(text.data()), end_(text.data() + text.size()), scan_(scan) {}
+
+        /// Read the root object.  False: the text is outside the subset (the scan's state is then of no use).
+        bool run() {
+            skipWhitespace();
+            return p_ != end_ && *p_ == '{' && value(0);
+        }
+
+    private:
+        static constexpr int kMaxDepth = 64;
+
+        void skipWhitespace() {
+            while (p_ != end_ && (*p_ == ' ' || *p_ == '\n' || *p_ == '\r' || *p_ == '\t')) ++p_;
+        }
+
+        /// The parser's cursor as SifScan reads it at a '{' or '}' event: one past that character.
+        void publishCursor() { *scan_.cursor() = p_; }
+
+        bool value(int depth) {
+            if (p_ == end_) return false;
+            switch (*p_) {
+            case '{': return object(depth);
+            case '[': return array(depth);
+            case '"': return string() && scan_.string(token_);
+            case 't': return literal("true", 4) && scan_.boolean(true);
+            case 'f': return literal("false", 5) && scan_.boolean(false);
+            case 'n': return literal("null", 4) && scan_.null();
+            default: return number();
+            }
+        }
+
+        bool object(int depth) {
+            if (depth >= kMaxDepth) return false;
+            ++p_;   // '{'
+            publishCursor();
+            if (!scan_.start_object(static_cast<std::size_t>(-1))) return false;
+            skipWhitespace();
+            if (p_ != end_ && *p_ == '}') return closeObject();
+            for (;;) {
+                if (p_ == end_ || *p_ != '"' || !string() || !scan_.key(token_)) return false;
+                skipWhitespace();
+                if (p_ == end_ || *p_ != ':') return false;
+                ++p_;
+                skipWhitespace();
+                if (!value(depth + 1)) return false;
+                skipWhitespace();
+                if (p_ == end_) return false;
+                if (*p_ == '}') return closeObject();
+                if (*p_ != ',') return false;
+                ++p_;
+                skipWhitespace();
+            }
+        }
+
+        bool closeObject() {
+            ++p_;   // '}'
+            publishCursor();
+            return scan_.end_object();
+        }
+
+        bool array(int depth) {
+            if (depth >= kMaxDepth) return false;
+            ++p_;   // '['
+            if (!scan_.start_array(static_cast<std::size_t>(-1))) return false;
+            skipWhitespace();
+            if (p_ != end_ && *p_ == ']') {
+                ++p_;
+                return scan_.end_array();
+            }
+            for (;;) {
+                if (!value(depth + 1)) return false;
+                skipWhitespace();
+                if (p_ == end_) return false;
+                if (*p_ == ']') {
+                    ++p_;
+                    return scan_.end_array();
+                }
+                if (*p_ != ',') return false;
+                ++p_;
+                skipWhitespace();
+            }
+        }
+
+        /// A string of bytes 0x20 to 0x7F without a backslash, into token_.
+        bool string() {
+            const char* const first = ++p_;   // after the opening quote
+            while (p_ != end_) {
+                const unsigned char c = static_cast<unsigned char>(*p_);
+                if (c == '"') {
+                    token_.assign(first, static_cast<std::size_t>(p_ - first));
+                    ++p_;
+                    return true;
+                }
+                if (c < 0x20 || c >= 0x80 || c == '\\') return false;
+                ++p_;
+            }
+            return false;
+        }
+
+        bool literal(const char* word, std::size_t n) {
+            if (static_cast<std::size_t>(end_ - p_) < n || std::memcmp(p_, word, n) != 0) return false;
+            p_ += n;
+            return true;
+        }
+
+        /// The digits at p_, at most @p max of them; false when there are none or more than @p max.
+        bool digits(std::size_t max, std::size_t& n) {
+            n = 0;
+            while (p_ != end_ && *p_ >= '0' && *p_ <= '9') {
+                if (++n > max) return false;
+                ++p_;
+            }
+            return n > 0;
+        }
+
+        bool number() {
+            const bool negative = (*p_ == '-');
+            if (negative) ++p_;
+            if (p_ == end_) return false;
+            std::size_t n = 0;
+            if (*p_ == '0') {
+                ++p_;   // a leading zero stands alone; a digit after it ends the number (and fails the container)
+            } else if (!digits(18, n)) {
+                return false;
+            }
+            bool is_float = false;
+            if (p_ != end_ && *p_ == '.') {
+                ++p_;
+                if (!digits(300, n)) return false;
+                is_float = true;
+            }
+            if (p_ != end_ && (*p_ == 'e' || *p_ == 'E')) {
+                ++p_;
+                if (p_ != end_ && (*p_ == '+' || *p_ == '-')) ++p_;
+                const char* const exponent = p_;
+                if (!digits(3, n) || std::atoi(std::string(exponent, n).c_str()) > 280) return false;
+                is_float = true;
+            }
+            // The event of the kind nlohmann sends; SifScan reads no number value.
+            if (is_float) return scan_.number_float(0.0, empty_);
+            if (negative) return scan_.number_integer(0);
+            return scan_.number_unsigned(0);
+        }
+
+        const char* p_;
+        const char* const end_;
+        SifScan& scan_;
+        std::string token_;         ///< The last key or string value read (reused).
+        const std::string empty_;   ///< The number text a float event carries (SifScan does not read it).
+    };
+
+    /// Today's pass: the nlohmann parser over the whole text, non-strict as `f >> doc` is.
+    void nlohmannPass(const std::string& t, SifScan& scan) {
+        const char* const b = t.data();
+        const CursorIterator first{ b, scan.cursor() };
+        const CursorIterator last{ b + t.size(), scan.cursor() };
+        nlohmann::json::sax_parse(first, last, &scan, nlohmann::json::input_format_t::json, /*strict=*/false);
+    }
+
+    /**
+     * The scan of @p t: the fast path when the text is inside its subset, else today's nlohmann pass on a fresh scan
+     * from the first byte (nothing of the fast path survives).  @p force_nlohmann skips the fast path (for the test
+     * that compares the two); @p fast_taken, when given, says which path produced the scan.
+     */
+    SifScan scanEither(const std::string& t, bool force_nlohmann, bool* fast_taken) {
+        if (!force_nlohmann) {
+            SifScan fast(t.data());
+            if (FastSifTokenizer(t, fast).run()) {
+                if (fast_taken) *fast_taken = true;
+                return fast;
+            }
+        }
+        if (fast_taken) *fast_taken = false;
+        SifScan scan(t.data());
+        nlohmannPass(t, scan);
+        return scan;
+    }
+
     /// What the scan of one file's text found: everything load() reads, so that a repeated load needs no scan.
     struct ScannedFile {
         std::shared_ptr<const std::string> text;   ///< The file as read in text mode.
@@ -465,16 +667,15 @@ namespace {
     };
 
     /// The syntax check and record scan of a file's text, with the METADATA values its records take.
-    std::shared_ptr<const ScannedFile> scanText(std::string text) {
+    /// @p force_nlohmann and @p fast_taken: see scanEither.
+    std::shared_ptr<const ScannedFile> scanText(std::string text, bool force_nlohmann = false,
+                                                bool* fast_taken = nullptr) {
         auto out = std::make_shared<ScannedFile>();
         auto kept = std::make_shared<const std::string>(std::move(text));
         const std::string& t = *kept;
         out->text = kept;
-        SifScan scan(t.data());
+        SifScan scan = scanEither(t, force_nlohmann, fast_taken);
         const char* const b = t.data();
-        const CursorIterator first{ b, scan.cursor() };
-        const CursorIterator last{ b + t.size(), scan.cursor() };
-        nlohmann::json::sax_parse(first, last, &scan, nlohmann::json::input_format_t::json, /*strict=*/false);
         out->failed = scan.failed;
         out->error = std::move(scan.error);
         if (out->failed) return out;
@@ -508,6 +709,26 @@ namespace {
     }
 
 } // namespace
+
+namespace sif_scan_probe {
+
+    // Declared in products/StationInfoScanProbe.hpp (the seam of the suite StationInfoFastScan).
+    std::string scanOutcome(const std::string& text, bool force_nlohmann, bool* fast_taken) {
+        const std::shared_ptr<const ScannedFile> s = scanText(text, force_nlohmann, fast_taken);
+        std::string o = fmt::format("failed {}\nerror {}\n", s->failed, s->error);
+        if (s->failed) return o;
+        // ScannedFile keeps the values parsed from the METADATA span, not the span, so the same path runs again
+        // for it.
+        const SifScan span = scanEither(text, force_nlohmann, nullptr);
+        o += fmt::format("meta_span {} {} {}\n", span.meta_object, span.meta_begin, span.meta_end);
+        o += fmt::format("meta_epoch {:a}\nmeta_frame {}\nstations_array {}\nrecords {}\n", s->meta_epoch,
+                         s->meta_frame, s->stations_array, s->records.size());
+        for (const ScannedRecord& r : s->records)
+            o += fmt::format("{} {} [{}] [{}]\n", r.begin, r.end, r.id, r.domes);
+        return o;
+    }
+
+} // namespace sif_scan_probe
 
 StationInfoFile::StationInfoFile(LogManager& log_manager)
     : log_manager_(log_manager) {}
