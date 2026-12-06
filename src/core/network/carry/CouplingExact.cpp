@@ -185,6 +185,21 @@ std::optional<CarryKey> carryKeyOf(SharedParamKind kind, std::string_view sat, s
     return carryKeyOf(kind, *s, o);
 }
 
+std::optional<CarryKey> carryKeyCounted(SharedParamKind kind, std::string_view sat, std::string_view signal,
+                                        CouplingExactRunCounters& c, spdlog::logger* log) {
+    const std::optional<CarryKey> k = carryKeyOf(kind, sat, signal);
+    if (k) return k;
+    ++c.cxu_keys_no_identity;
+    if (log && !c.cxu_keys_no_identity_warned) {
+        c.cxu_keys_no_identity_warned = true;
+        log->warn("Network (exact coupling update): a carried entry has no typed identity (kind {}, satellite "
+                  "'{}', signal '{}'); the exact update treats it as not stashed. Further ones are counted "
+                  "in the run-end report.",
+                  static_cast<int>(kind), sat, signal);
+    }
+    return std::nullopt;
+}
+
 CouplingExactRow couplingExactRow(const CouplingExactEpoch& ep,
                                   const std::vector<std::pair<int, double>>& terms) {
     CouplingExactRow r;
@@ -295,6 +310,11 @@ int networkCouplingExactRunEnd(const NetworkRunEndView& v) {
     using Rt = CouplingExactDRoute;
     const auto d = [&](Rt r) { return X.terms_d[static_cast<int>(r)]; };
     const auto kd = [&](Rt r) { return c.cxu_keys_d[static_cast<int>(r)]; };
+    if (c.cxu_keys_no_identity > 0)
+        log->warn("Network (exact coupling time update): {} carried entr(ies), counted once per epoch, had "
+                  "no typed identity (satellite or signal text not a canonical rendering); the exact update "
+                  "treated them as not stashed.",
+                  c.cxu_keys_no_identity);
     log->info("Network (exact coupling time update): {} epoch(s), {} built, "
               "{} unfactored, {} without a valid stash; keys {} in S, D {} departed / {} "
               "reinit / {} reref / {} skipped; {} negative inflation(s) clamped.",

@@ -11,6 +11,7 @@
  *     the typed overload equals the string overload;
  *   - a clock's key ignores the signal, as its string does; a bias with an empty signal is its own
  *     key, apart from the clock and from every signal;
+ *   - a writer counts an entry whose text is not an identity and leaves it out of the map;
  *   - no key for a text that is not a canonical rendering ("G1", "G 1", "g01", "G100", "L1",
  *     "l1c", "L1C_L2W") or for SH-VTEC, so no two different strings can share a key.
  *
@@ -25,6 +26,8 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
+#include <unordered_map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -109,4 +112,24 @@ TEST(CarryKeyIdentity, NoKeyForATextThatIsNotACanonicalRendering) {
     EXPECT_FALSE(carryKeyOf(SharedParamKind::CodeBias, "G01", "C1C_C2W").has_value());
     EXPECT_FALSE(carryKeyOf(SharedParamKind::VtecSh, "G01", "").has_value());
     EXPECT_TRUE(carryKeyOf(SharedParamKind::Clock, "G01", "anything").has_value());   // a clock reads no signal
+}
+
+TEST(CarryKeyIdentity, AWriterCountsAnEntryWithoutAnIdentityAndLeavesItOut) {
+    // The writers of the key maps (state/BorderPrior.cpp) write an entry through carryKeyCounted.
+    CouplingExactRunCounters c;
+    std::unordered_map<CarryKey, int, CarryKeyHash> p_of_key;
+    const auto write = [&](SharedParamKind kind, const char* sat, const char* sig, int p) {
+        if (const std::optional<CarryKey> k = carryKeyCounted(kind, sat, sig, c, nullptr)) p_of_key[*k] = p;
+    };
+    write(SharedParamKind::Clock, "G01", "", 0);
+    write(SharedParamKind::PhaseBias, "G01", "L1C", 1);
+    EXPECT_EQ(c.cxu_keys_no_identity, 0);
+    EXPECT_EQ(p_of_key.size(), 2u);
+
+    write(SharedParamKind::PhaseBias, "G01", "L1", 2);   // a two-character placeholder: not an identity
+    write(SharedParamKind::Clock, "G1", "", 3);          // a non-canonical satellite
+    EXPECT_EQ(c.cxu_keys_no_identity, 2);
+    EXPECT_EQ(p_of_key.size(), 2u);                      // neither written
+    EXPECT_FALSE(c.cxu_keys_no_identity_warned);         // no logger: counted, not warned
+    EXPECT_EQ(p_of_key.at(*carryKeyOf(SharedParamKind::PhaseBias, "G01", "L1C")), 1);
 }

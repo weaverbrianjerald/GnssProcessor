@@ -42,6 +42,8 @@
 
 #include "common/GnssIdentity.hpp"   // SatId, ObservableId: the typed key
 
+namespace spdlog { class logger; }
+
 #include <Eigen/Dense>
 
 #include <cstddef>
@@ -59,6 +61,7 @@
 namespace GnssProcessor {
 
 enum class SharedParamKind;   // network/solve/Estimator.hpp (Clock, CodeBias, PhaseBias, VtecSh)
+struct CouplingExactRunCounters;   // below
 
 /**
  * @brief Typed identity of a dense-carried shared parameter: the key of
@@ -385,7 +388,28 @@ struct CouplingExactRunCounters {
     // clock-pivot handover re-expressed (the S-transform) or retired, on the handover
     // epochs the fold counts.
     CouplingExactCounters cxu{};   ///< the exact update's run totals, summed over the stations
+    /// Carried entries (one per entry and epoch) whose satellite or signal text is not a typed identity
+    /// (@ref carryKeyOf gave no key): left out of @c p_of_key and @c q_outside, so the exact update
+    /// treated them as not stashed.  0 on every run whose carry holds renderings only.
+    long long cxu_keys_no_identity{0};
+    bool cxu_keys_no_identity_warned{false};   ///< the run's one warning was written
 };
+
+/**
+ * @brief The key of a carried entry at a writer of the key maps, counting an entry that has none.
+ *
+ * @ref carryKeyOf of the strings; when it gives no key, @c cxu_keys_no_identity is raised and, the
+ * first time in the run, one warning names the kind, the satellite text and the signal text.
+ *
+ * @param kind   The entry's kind.
+ * @param sat    Its satellite text.
+ * @param signal Its signal text.
+ * @param c      The run's counters (the count and the warning latch are written).
+ * @param log    Logger for the one warning; may be null (no warning, the count still rises).
+ * @return The key, or @c std::nullopt (counted) when the text is not an identity.
+ */
+std::optional<CarryKey> carryKeyCounted(SharedParamKind kind, std::string_view sat, std::string_view signal,
+                                        CouplingExactRunCounters& c, spdlog::logger* log);
 
 struct NetworkRunContext;   // network/state/RunContext.hpp
 struct StationAssembly;     // network/driver/RunTypes.hpp
