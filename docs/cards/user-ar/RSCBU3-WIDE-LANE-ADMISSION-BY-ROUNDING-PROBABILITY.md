@@ -1,0 +1,497 @@
+# RSCBU3: the built-in user's wide-lane admission as a test with a level (the rounding failure probability)
+
+**STATUS**
+
+- **id:** RSCBU3
+- **topic:** user-ar
+- **status:** open
+- **summary:** Pre-registered 2026-12-05 on the order of the managing session (`local_e7e6ffa0`, 08:07 and its
+  ruling of 08:10), the to-do of card [RSCBU2](RSCBU2-CODE-BIAS-AND-SEARCH-PAIR-ON-THE-REFERENCE-POSTURE.md) and of the
+  arming note of merge round 11. The wide-lane code admission |d| + 3 sigma_w <= 0.40 forces the built-in user's
+  code-bias prior down to 0.05 m (at the measured 0.12 m nothing is admitted). It is replaced, behind a new key, by the
+  probability that rounding the float is wrong, from its stated sigma, at the level 1 - min_success_rate, held 120 s
+  with one integer. Built on a branch from round 11's tip, default off; bed first, then three rows of 85 once
+  `agu3_r11` is named the reference row.
+- **dates in the text:** 2026-12-05 (specification, boundary table, rows and bar pre-registered before any run).
+- **knobs / posture:** new `estimation.ambiguity_resolution.wl_admit_rounding_test` (bool, default false; ledger row
+  UNVALIDATED). Reads the existing `min_success_rate` (0.999) and `wl_branch_persist_s` (120 s). Rows: copies of
+  `agu3_r11` (field, 85 E26 starts) and `agu3_r11b` (bed, 61 receivers) with only the key and
+  `filter.initial_std.rx_sat_code_bias` changed.
+- **code:** branch `user/wl-rounding-test-2026-12-05` from `int/2026-12-01` `e7ccb60` (worktree
+  `D:\GnssProcessorSupport\worktrees\wlrt`); engine `gnss_processor_wlrt1205.exe` (Unity Release) in
+  `D:\GnssProcessorSupport\gates\exe\x64-Release-wlrt\`.
+- **run dirs:** `D:\GnssProcessorSupport\runs_gps\_rap_wlr*`; readers and records in
+  `D:\GnssProcessorSupport\gates\user_float_cal\wl_rounding\`.
+- **source:** the managing session (`local_e7e6ffa0`), order of 2026-12-05 08:07 and ruling 08:10; the author's
+  agreement of 2026-12-05 (this is the first of two float items, one at a time beside the Oregon ionosphere step).
+
+**Outcome.** Bed and field read 2026-12-05. Bed: 0 held epochs wrong reference-free in every row, S28 clean, cost
++0.0. Field (85 E26 starts against `agu3_r11`): no new wrong-looking hold, medians of settled, t10 and t5 unchanged,
+146_wuh2 clean, 1 phase contradiction in about 2,100 arcs per row and in `wlr05` one wrong wide lane admitted (145_scrz,
+never held), against a stated expectation of 0.011; the pooled held share after minute 60 falls to
+86.4 % (0.05 m) and 86.8 % (0.12 m) against 89.3 %, past the 2-point bar, lost in five starts where the earlier
+wide lanes make the all-at-once narrow-lane set fail its ratio and pair tests. At 0.12 m the test holds as at
+0.05 m with honest code rows (arc t over 3.29: 2.6 % against 3.9 %). Bar not met; nothing armed. The managing session then ordered the arming at 0.12 m for merge round 13 (commit `30ff90f`, on the author's word only). The 146_cibg contradiction is the phase's: the iono-free float of a low arc, with no slip in the raw data. The narrow-lane float is honest at no arc age before it is held.
+
+> Results are appended TO THIS FILE, below the text, under dated headings.
+
+---
+
+## 2026-12-05: specification and pre-registration (before any run)
+
+### What the present admission compares
+
+In the armed posture the built-in user decides each float wide lane with `wl_branch_check` and `wl_from_float`
+(`decideWlBranch`, `src/core/filter/AmbiguityResolver.cpp`). Row 3 of that table admits the nearest integer W0 by the
+code alone when |d| + 3 sigma_w <= `wl_max_frac` (0.40 cycle), d = w - W0, sigma_w the float wide lane's sigma from the
+full covariance. With `network.closed_loop.rx_sat_code_bias` on, the code-bias states' variance reaches sigma_w: about
+1.168 cycle per metre of prior (card RSCBU), 0.14 cycle at 0.12 m, so 3 sigma_w alone exceeds 0.40 and the code never
+admits. Merge round 11 armed the key at 0.05 m for that reason. The existing `wl_admit_sigma_test` needs a
+receiver-class scale measured on past days and is not used.
+
+### The test
+
+- **Statistic:** P_wrong(d, sigma_w) = 1 - phi(d/sigma_w) / sum_k phi((k - d)/sigma_w), k over the integers relative
+  to W0: the posterior probability that rounding is wrong for a Gaussian float with its stated sigma under a flat prior
+  over the integers. Computed as S / (1 + S), S = sum_{k != 0} exp(-(k^2 - 2kd) / (2 sigma_w^2)), which keeps the tiny
+  values exact; the neighbours to |k| = max(4, ceil(6 sigma_w) + 2) are kept (`wlRoundingFailureProbability`,
+  `src/core/filter/FixingGateForms.cpp`). The neighbours' mass is inside the sum, so no second condition on W1 is
+  needed.
+- **Null:** W0 is the right integer.
+- **Level:** alpha = 1 - `min_success_rate`, 1e-3 at 0.999: the failure budget the resolver already states for its
+  integer search. No new number and nothing taken from past days.
+- **Persistence:** the code admits alone only when P_wrong <= alpha has held at every evaluated epoch of the last
+  `wl_branch_persist_s` (120 s) with one nearest integer (the run convention of the phase's persistence,
+  `stepWlBranchPersistence`: a failing epoch, a change of integer or a gap over 120 s restarts it). At 30 s these are
+  4 or 5 epochs of floats correlated in time: the window is a guard against a single-epoch excursion, not a
+  multiplication of evidence. The level's claim is per decision.
+- **Cold start:** the run starts at the pair's first passing epoch. With a code-dominated sigma (0.30 cycle: P_wrong
+  7.7e-3 at d = 0) nothing passes; nothing is admitted until the float has narrowed and held one integer for 120 s.
+- **What stays:** the phase rows of the table (a decision by the phase after 120 s, the persisted contradiction that
+  blocks admission and, with the code-bias key on, returns that satellite's states to the prior), the integer
+  search's success-rate test, the armed hold and gross-row tests. The fixed rule's verdict is still computed for
+  every tested pair and counted.
+- **Over-confident sigma:** the test trusts the stated sigma and does not repair it; no scale is learned. The known
+  field tail (single lines at P_wrong 1e-4 to 1e-2 wrong 5 to 10 % of the time against a later integer, card RSCBU
+  section "the wide-lane admission as a test with a level") is the risk this card measures, through the count below.
+
+### Boundary table (computed; the k = -1 and k = 2 terms kept)
+
+|d| at which P_wrong reaches the level, by sigma_w; the fixed rule's largest admitted |d| for comparison:
+
+| sigma_w | 1e-2 | 1e-3 | 1e-4 | fixed rule (0.40 - 3 sigma_w) |
+|---|---|---|---|---|
+| 0.06 | 0.4835 | 0.4751 | 0.4668 | 0.22 |
+| 0.10 | 0.4540 | 0.4309 | 0.4079 | 0.10 |
+| 0.14 | 0.4099 | 0.3646 | 0.3195 | none |
+| 0.18 | 0.3511 | 0.2762 | 0.2016 | none |
+| 0.25 | 0.2127 | 0.0597 | none (P_wrong 6.7e-4 at d = 0) | none |
+
+The k = 2 and k = -2 terms change no boundary at six digits for these sigmas; the unit test
+`ArWlRoundingProbabilityTest.TheBoundaryTableOfTheCard` checks every cell and
+`KeepsTheFarNeighboursWhereTheyMatter` a sigma (0.6) where they do. At the small sigmas the test admits far larger
+fractions than the fixed rule (0.475 against 0.22 at 0.06): there an over-confident sigma matters most.
+
+### Rows
+
+Bed first, on the armed bed posture (`agu3_r11b`, 61 receivers), then the field (`agu3_r11`, 85 E26 starts, batch
+tickets at priority 05, at most 3 at once) once the managing session names `agu3_r11` the reference row:
+
+- `wlr05`: the test, prior 0.05 m (does the test alone move anything);
+- `wlr12`: the test, prior 0.12 m (the aim);
+- `wlc12`: prior 0.12 m without the test (control; expected to stop the code's wide-lane admissions, as 0.15 m did).
+
+Bed rows `wlr05b`, `wlr12b`, `wlc12b` the same on `agu3_r11b`. The bed row of record's own count (held epochs wrong
+against truth) is not yet vetted by a managing session; this card reports its count by the reader here beside the
+rows'.
+
+### Readings, each row against the reference row
+
+Settled, time to 10 cm and to 5 cm, first lasting hold, held share after minute 60 (the trace's n_held > 0, the
+reference-free count; median of starts and pooled), wrong-looking holds by identity (over 20 cm for more than 5
+minutes while held; new when no span of the reference overlaps it), spikes after minute 60, arc t of the post-fit SD
+code rows over 3.29, the code-bias key's run-end counters, and the run-end line of the test. Bed: held epochs wrong
+against truth on epochs with n_held > 0.
+
+Per start, the count the author's question rests on: the pairs the new form admits that the fixed rule refuses
+(WLROUND lines with `ripe=1`, `decision=w0`, `cap=refuse`; counted once per arc of admission) and how many of those
+are later contradicted by the phase branch (a persisted contradiction on the same pair) or released (a hold release
+of either satellite while the pair is held). Also: the observed wrong first decisions against the level, on the bed
+against truth.
+
+### Bar for a question to the author (the managing session's, 08:07)
+
+1. no new wrong-looking hold in any start against `agu3_r11`;
+2. 0 held epochs wrong on the bed;
+3. pooled held share after minute 60 within 2 points of `agu3_r11`;
+4. settled, time to 10 cm and time to 5 cm not worse (median of the per-start differences);
+5. 146_wuh2 still without its wrong first fix.
+
+### Expected, written now
+
+- `wlc12`: no wide lane admitted by the code; the user holds only through the phase rows, far later, if at all
+  (as 0.15 m in card RSCBU).
+- `wlr05`: more and earlier code admissions than `agu3_r11` (the test admits larger fractions at the small sigmas
+  0.05 m leaves); first lasting hold and t5 earlier by minutes; a risk of new wrong-looking holds where sigma_w is
+  over-confident.
+- `wlr12`: admissions resume at a 0.12 m prior, later than `wlr05` (sigma_w floors near 0.14); cost against
+  `agu3_r11` within the bar if the stated sigma is honest at that prior; field arc t over 3.29 at or below
+  `agu3_r11`'s (the state at its measured spread).
+- Bed: 0 held epochs wrong in every row (the bed's sigma is calibrated, card RSCBU).
+These are expectations, not predictions from a measured row on this posture.
+
+## 2026-12-05: amendment of the bed reading (the managing session, 08:53, before the bed was read)
+
+Bar item 2 ("0 held epochs wrong on the bed") is read reference-free: the managing session's
+`manager_tools/bed_pairs_truth.py <prefix> all`, which differences the held group's residuals against truth with its
+own first member, so a floating pivot's error cancels. The pivot-relative count (`dh_read.bed_right_epochs` on epochs
+with n_held > 0) is reported beside it and named as such: after a jump-test reset it reads the floating pivot's error
+on every held satellite. The bed rows are compared with `agu3_r11b` only. Round 11 closed at `ecdcaa3` (engine of
+record m1205r10, b825ff6b) with `agu3_r11` the user reference row and `agu3_r11b` the bed reference row; the field
+rows were released on a clean bed reading.
+
+## 2026-12-05: bed results (`wlr05b`, `wlr12b`, `wlc12b` against `agu3_r11b`)
+
+183 runs, every exit 0, engine `gnss_processor_wlrt1205.exe` (sha256[:16] a100119bd8d95080). Each arm is
+`rapid_arm.py make --base` of the `agu3_r11b` arm of the same receiver, checked to differ only in the named keys and
+the output path. Identity with the key off: 6 of 6 starts (five `agu3_r11` starts, bed s05) identical as text to
+`agu3_r11` / `agu3_r11b` except wall-clock lines. Reader `wlr_read.py bed`, record `read_bed.txt` (folder
+`D:\GnssProcessorSupport\gates\user_float_cal\wl_rounding\`).
+
+Held epochs wrong against truth (61 receivers):
+
+| row | held epochs | wrong, reference-free (the bar) | wrong, pivot-relative | S28 held / wrong reference-free |
+|---|---|---|---|---|
+| `agu3_r11b` | 34,978 | 0 (largest residual 0.001 cycle) | 19 (all s35) | 559 / 0 |
+| `wlr05b` | 34,507 | 0 (0.001) | 19 (all s35) | 559 / 0 |
+| `wlr12b` | 34,854 | 0 (0.001) | 19 (all s35) | 559 / 0 |
+| `wlc12b` | 7,648 | 0 (0.001) | 0 | 0 / 0 |
+
+For S28: `agu3_r9b` holds G03 one cycle low there, 251 of 467 held epochs wrong reference-free; every row of this card
+holds S28 clean or not at all.
+
+Cost, median of the per-start differences against `agu3_r11b` (control medians: first lasting hold 65.0 min, t10
+50.5 min, t5 73.5 min, settled 2.52 cm, held share after minute 60 98.3 %):
+
+| row | first lasting hold | t10 | t5 | settled | held share after 60, pooled (control 93.8 %) |
+|---|---|---|---|---|---|
+| `wlr05b` | +0.0 min | +0.0 | +0.0 | -0.00 cm | 92.5 % |
+| `wlr12b` | +0.0 min | +0.0 | +0.0 | +0.00 cm | 93.6 % |
+| `wlc12b` | +237.0 min | +0.5 | +24.0 | +0.77 cm | 20.9 % |
+
+Wrong-looking holds (over 20 cm for more than 5 minutes while held) 0 in every row, new spans 0, spikes after minute
+60 0. Arc t of the post-fit SD code rows over 3.29: 0.0 % (`agu3_r11b`, `wlr05b`, `wlc12b`), 0.1 % (`wlr12b`), RMS t
+0.99 in every row. Code-bias key: born 2,426, returns 0 in every row.
+
+The test's run-end line:
+
+| row | tested | passed | waiting | admitted | of them refused by the fixed rule | refused that the fixed rule admits |
+|---|---|---|---|---|---|---|
+| `wlr05b` | 262,737 | 261,698 | 9,934 | 251,764 | 8,947 | 0 |
+| `wlr12b` | 262,737 | 261,174 | 9,969 | 251,205 | 49,378 | 0 |
+
+Arcs of admission (WLROUND lines with `ripe=1`, `decision=w0`, one per arc):
+
+- `wlr05b`: 2,433 arcs in 61 starts; the first admitted line is refused by the fixed rule in 902 (every start, 7 to
+  23 per start); later contradicted 0, released 0; first integer wrong against truth 0 of 2,433.
+- `wlr12b`: 2,429 arcs; refused by the fixed rule 1,250 (15 to 41 per start); contradicted 0, released 0; first
+  integer wrong against truth 0 of 2,429.
+
+Reading. On the bed the test admits what the fixed rule admits and more, never less, and every first integer it
+admits is right; at the 0.12 m prior the user holds as at 0.05 m (pooled held share 93.6 % against 93.8 %). The
+control `wlc12b` stops the code's admissions as expected (held share 20.9 %). The pivot-relative 19 at s35 are the
+reference row's own and the same in the key-on rows. The bed's stated sigma is calibrated (card RSCBU), so the bed
+does not test an over-confident sigma: that is the field rows' question.
+
+The unrestricted `dh_read` count (all epochs, not only held ones) reads 281, 281, 552 and 633 in the four rows; those
+are equal-variance floats outside a hold, not held epochs, and are not the bar's reading.
+
+## 2026-12-05: field results (`wlr05`, `wlr12`, `wlc12` against `agu3_r11`, 85 E26 starts)
+
+255 runs, every exit 0 (three batch tickets at priority 05), engine `gnss_processor_wlrt1205.exe`. Reader
+`wlr_read.py field`, records `read_field.txt`, `adm_field.csv` and, for the managing session's item of 2026-12-05
+(the test at 0.12 m against the test at 0.05 m start by start, the reference row beside them), `side_by_side_field.txt`
+and `.csv`, all in `D:\GnssProcessorSupport\gates\user_float_cal\wl_rounding\`.
+
+| row | first lasting hold | t10 | t5 | settled | held share after 60, pooled (`agu3_r11` 89.3 %) | wrong-looking holds (new) |
+|---|---|---|---|---|---|---|
+| `wlr05` | +0.0 min | +0.0 | +0.0 | +0.00 cm | 86.4 % | 1 (0 new) |
+| `wlr12` | -0.5 min | +0.0 | +0.0 | -0.00 cm | 86.8 % | 1 (0 new) |
+| `wlc12` | +128.0 min | +0.0 | +8.0 | +0.75 cm | 1.9 % | 0 |
+
+Medians of the per-start differences against `agu3_r11`. The medians of the rows themselves (`agu3_r11`, `wlr05`,
+`wlr12`): first lasting hold 49.5, 46.0, 45.0 min; t10 38.0, 38.0, 37.0 min; t5 47.8, 44.5, 46.0 min; settled 2.22,
+2.25, 2.37 cm. Spikes after minute 60: 0 in every row. The one wrong-looking hold of `wlr05` and `wlr12` overlaps the
+reference's own span; `wlc12` loses the reference's span at 144_wuh2 (minute 72, 7 min, 23 cm). 146_wuh2: no
+wrong-looking hold in any row.
+
+The test's run-end line: `wlr05` 184,676 pair-epochs tested, 173,674 admitted (19,964 of them refused by the fixed
+rule); `wlr12` 172,270 admitted (56,204 refused by the fixed rule); neither refuses anything the fixed rule admits.
+Code-bias key: born 2,619 in every row; returns 48 in `agu3_r11` and `wlc12` (all stream discontinuities), 60 in
+`wlr05` and `wlr12` (12 wide-lane contradictions, all at 146_cibg). Arc t of the post-fit SD code rows over 3.29:
+`agu3_r11` 3.6 % (RMS t 1.42), `wlr05` 3.9 % (1.46), `wlr12` 2.6 % (1.26), `wlc12` 2.5 % (1.26).
+
+Arcs of admission by the test: `wlr05` 2,098 arcs, 1,026 with the first line refused by the fixed rule (every start);
+`wlr12` 2,099 arcs, 1,344 refused by the fixed rule. Contradicted by the phase: 1 in each row, the same pair
+(146_cibg G24-G20: the code's -87 at w = -86.79, sigma_w 0.12; the phase holds -86 from tow 193680, a persisted
+contradiction every 120 s, 12 returns of the code-bias states; the start's cost 0.0 min and -0.02 cm). Released: 0.
+Correction to the reader: its first window for a contradiction ended 30 s after the arc, and a contradiction ripens
+120 s after the phase first disagrees; the window now runs to the arc's end + 120 + 60 s, plus a count at any later
+time (both 1, the same pair). The bed was re-read with the corrected window: 0 contradicted in either test row, at any later time too, the rest of its reading unchanged. On the field the admitted
+integers were compared with the integer `agu3_r11` admits for the same pair at any time: at 143_wtzz, 143_utqi,
+145_utqi, 147_wtzz and 143_cibg none differs; at 145_scrz two differ in `wlr05` (G02-G27 -26 against -23, apparently
+another arc; G32-G10 0 against -1 at w = -0.329, sigma_w 0.151, P_wrong 5.3e-4) and one in `wlr12` (G02-G27). Not
+resolved without truth.
+
+### Bar (the managing session's, 08:07)
+
+1. No new wrong-looking hold: met in both test rows.
+2. 0 held epochs wrong on the bed, reference-free: met (section above).
+3. Pooled held share after minute 60 within 2 points of `agu3_r11` (89.3 %): **not met**, `wlr05` 86.4 % (-2.9),
+   `wlr12` 86.8 % (-2.5).
+4. Settled, t10, t5 not worse (median of the per-start differences): met (+0.00 cm, +0.0, +0.0 in both rows).
+5. 146_wuh2 without its wrong first fix: met.
+
+### Where the held share goes
+
+The median start does not move; the pooled loss sits in a few starts that hold far less or never:
+
+| start | `agu3_r11` | `wlr05` | `wlr12` | first lasting hold min (r11 / 05 / 12) |
+|---|---|---|---|---|
+| 143_wtzz | 95.4 % | 0.0 % | 0.0 % | 65.5 / never / never (settled 1.73 / 4.08 / 4.03 cm) |
+| 143_utqi | 60.0 % | 0.0 % | 0.0 % | 108.0 / never / never |
+| 145_scrz | 53.3 % | 10.0 % | 10.0 % | 103.0 / 168.0 / 168.0 |
+| 145_utqi | 28.8 % | 0.0 % | 70.8 % | 110.5 / never / 44.0 |
+| 147_wtzz | 95.8 % | 84.2 % | 49.6 % | 65.0 / 79.0 / 120.5 |
+
+against gains elsewhere (145_badg 81.7 to 100 %, 146_badg 88.8 to 100 %, 147_bake 88.3 to 100 %, first lasting hold
+16 to 32 min earlier). The mechanism, read from the resolver's log of these starts: with the key on, the code admits
+4 to 7 wide lanes at minute 7 (the first epoch after the 10-epoch guard and the 120 s run), where the fixed rule
+admits none before minute 10 to 12 and then one. The narrow-lane search takes every admitted pair at once. At
+143_wtzz the test rows search 5 to 7 narrow lanes from minute 7, fail the ratio 229 times and the pair test about 100
+times (the worst pair's fraction 0.25 to 0.41 cycle) and never fix; the reference searches 1 to 3, fixes 3 pairs at
+04:05 and grows the held set (184 successes). 143_utqi: 4 to 6 against 1, ratio failed 319 to 328 times, no fix
+against one. The admitted wide-lane integers there equal the reference's. The loss is the all-at-once narrow-lane
+set the earlier admissions feed, not a wrong wide lane.
+
+### The test at 0.12 m against the test at 0.05 m
+
+Median of the per-start differences (`wlr12` minus `wlr05`): first lasting hold +0.0 min, t10 +0.0, t5 +0.0, settled
+-0.00 cm, held share after 60 +0.0 points; pooled 86.8 % against 86.4 %. Starts with a difference over 5 minutes:
+first lasting hold later in 2, earlier in 4; t10 later 2, earlier 9; t5 later 4, earlier 2. Settled worse by over
+0.5 cm in 1 start, better in 3; held share after 60 lower by over 5 points in 2 (145_arht 100 to 93.8 %, 147_wtzz
+84.2 to 49.6 %), higher in 2 (145_utqi 0 to 70.8 %, 146_chti 71.2 to 77.5 %). Arc t over 3.29: 2.6 % against 3.9 %
+(the code-bias state at its measured spread; the reference row 3.6 %). The per-start table is
+`side_by_side_field.txt`. On the bed the same pair reads 34,854 against 34,507 held epochs (93.6 % against 92.5 %).
+
+Reading. The test admits only what it should on both beds as far as the bed's truth and the field's phase can tell
+(0 wrong first integers on the bed, 1 contradiction in 2,098 field arcs), and at 0.12 m it holds as at 0.05 m with
+honest code rows. The field bar fails on item 3 through the narrow-lane step: more wide lanes admitted earlier make
+the all-at-once narrow-lane set too large to pass in a few starts. No question goes to the author on this result;
+nothing armed.
+
+## 2026-12-05: two loose ends of the field rows (the managing session's order 1)
+
+**145_scrz G32-G10 in `wlr05`: a wrong wide lane admitted by the test.** One continuous arc (resolver log, WLBRANCH
+lines): the float reads -0.22 (sigma_w 0.20) at tow 97500, the test admits W0 = 0 at tow 97770 (w -0.329, sigma_w
+0.151, P_wrong 5.3e-4, the fixed rule refuses), and the same float then walks to -0.40 (97950), -0.51 (98070), -0.70
+(98280, where W0 = -1 is admitted) and -0.83 (sigma_w 0.074, tow 100440, where `agu3_r11` admits -1). The phase never
+decides on this pair (phase none throughout). The 0 is admitted for a few epochs and never held: no narrow-lane fix
+of the pair in either row. `wlr12` does not admit it (sigma_w larger at 0.12 m). The float moved 0.5 cycle in 40
+minutes against a stated sigma of 0.15: the admission rested on an over-confident sigma.
+
+**146_cibg G24-G20, the one phase contradiction of each row: not settled.** The code float stays at -86.77 to -86.79
+from tow 192930 to the end of the start (tow 194370, sigma_w 0.10 to 0.07); the test admits -87 at tow 193050; from
+tow 193560 the phase holds -86 (r1 against r0) and the persisted contradiction returns the code-bias states 12 times.
+No fix of the pair in any row, and no later integer to read: either the phase branch or the code float is wrong by
+0.78 cycle (0.67 m on the Melbourne-Wubbena combination).
+
+**The test in its own scale.** The stated wrong-admission probabilities (P_wrong at each arc's first admitted line)
+sum to 0.011 over the 2,098 arcs of `wlr05` (30 arcs over 1e-4, largest 7.8e-4) and to 0.060 over the 2,099 arcs of
+`wlr12` (172 over 1e-4, largest 9.4e-4). Observed: in `wlr05` one wrong by its own later float (145_scrz, stated
+5.3e-4) and the unsettled contradiction (stated 2.0e-13); in `wlr12` the unsettled contradiction alone (stated
+1.1e-7). One event against an expectation of 0.011 has a probability of about 1.1 %. The rule's stated level does not
+hold in the field's tail: the stated sigma is optimistic there by one to two orders of magnitude, as card RSCBU's
+field tail said. The bed (truth, calibrated sigma) shows no such event in 4,862 arcs.
+
+## 2026-12-05: the managing session's ruling of 11:30 (scope of the tail claim, 146_cibg, the float against arc age, standing fractions, the two log keys)
+
+**Scope of the tail claim (the ruling's item 2, appended as worded there).** The statement above that the stated sigma
+is optimistic by one to two orders of magnitude is measured for 0.05 m (one wrong admission, 145_scrz, against a
+stated sum of 0.011). For 0.12 m the stated sum 0.060 stands against 0 confirmed wrong and one arc, 146_cibg G24-G20,
+read below. 145_scrz is closed as read (the ruling's item 1, the managing session's own read of `adm_field.csv`
+agreeing); the 0.05 m prior is closed as an arming candidate. The arming at 0.12 m in the GPS-only lineage is commit
+`30ff90f` of branch `user/wl-rounding-test-r13-2026-12-05` (rebased from `8b5bd77`, same content), merged only on the
+author's word.
+
+**146_cibg G24-G20: the odd side on day 146 is the phase, not a slip and not the admission.** Read in `wlr12`
+(resolver log, WLBRANCH and CLFRAC lines) and in the station's RINEX (`data/2026-14{5,6,7}/obs/cibg00idn`, script
+`gates/user_float_cal/sr_bar/cibg_phase.py`, record `cibg_phase.txt`):
+
+- The same pass on all three days: G24 rising at 10 to 22 degrees, its arc 187 to 189 epochs old at the admission
+  (information 12 zenith-epochs), G20 the reference at 32 to 82 degrees. The admission comes at the same point of the
+  pass each day (tow 106920, 193050, 279210).
+- The code side is the same on all three days: the filter's wide-lane float N1 - N2 reads 141.189, -86.780 and
+  71.208 at the admission (sigma 0.12 to 0.13), +0.19 to +0.22 cycle from the nearest integer, and on day 146 it stays
+  at -86.76 to -86.80 for the remaining 22 minutes with no step.
+- The iono-free phase differs. On days 145 and 147 its residual for the code's integer is -0.05 and -0.09 before the
+  admission, and the narrow-lane fix follows within 2 minutes (N1, N2 to 235, 94 and 183, 112), after which the pair is
+  held. On day 146 it prefers the other integer from the first logged epoch: r1 (for -86) from -0.08 to +0.03 against
+  r0 (for -87) from 0.44 to 0.50 (sigma_n 0.07), with no step; no narrow-lane fix comes, and the start ends at
+  minute 179.5.
+- No slip in the raw data. G24 carries one loss-of-lock flag on L1 at 05:00:30 (second of day 18030), 37 minutes
+  before the admission. The geometry-free step there is -0.018 m, within its neighbours' -0.011 to -0.019 m of
+  ionosphere slew. A one-cycle slip on L1 moves it by 0.19 m, on L2 by 0.24 m, and on both by 0.054 m. The raw
+  Melbourne-Wubbena combination has no step: its 10-minute means stay within 0.3 cycle. G20 has no flag and no step.
+  The arc was not reset (its age runs on).
+
+So the admission (-87) agrees with the code's standing value of the four clean days; the contradiction comes from the
+iono-free float of a low, information-poor arc that had not settled on day 146. Without a truth or a later fix the
+integer of day 146 is not established; the arc counts as unsettled, not as a wrong admission.
+
+**The narrow-lane float against the age of its younger arc (the ruling's item 6).** Script
+`gates/user_float_cal/sr_bar/age_read.py`, record `read_age.txt`; z = error over sig_k (the searched marginal sigma,
+the 0.04 floor included); bed against truth, field against the start's first fix (within 60 minutes, same wide lane).
+The float does not become honest with age before it is held. On the bed, epochs before each receiver's first fix,
+pivot-relative: RMS z 0.99 at 5 to 10 minutes, 1.25 to 1.40 at 10 to 25, 1.57 at 25 to 30, 1.83 at 30 to 40, 1.97 at
+40 to 50, 2.33 at 50 to 60, 2.36 at 60 to 90 and 2.85 beyond 90 minutes (|z| > 3: 0.0, 1.9 to 3.7, 6.8, 11.2, 10.5,
+16.0, 19.6 and 30.0 %). The field rows show the same rise (`agu3_r11`: 0.75 at 5 to 10 minutes to 1.74 beyond 90; the
+Oregon rows of days 316 and 318 likewise). The young float is honest because its sigma is large (sig_k about 1
+cycle); as the sigma shrinks to 0.1 to 0.3 cycle the error does not shrink with it. The old bins are weighted towards
+the starts that stay unfixed, so the rise is in part selection, but no bin from any age onward meets RMS z <= 1.1 and
+|z| > 3 <= 1 %. By the younger arc's information (sin^2 of elevation, zenith-epochs), on the bed only above 160 for
+all epochs and above 80 at success-rate refusals.
+
+At the failing epochs of the five losing starts, the pairs the test added (in the row's set, absent from
+`agu3_r11`'s set at the same epoch) are younger and carry less information than the reference's pairs: median age 25
+to 48 minutes against 31 to 77, information 8 to 25 against 18 to 66, sig_k 0.17 to 0.58 against 0.12 to 0.46 (`wlr12`;
+`wlr05` alike). Against the reference's later fix they read RMS z 1.8 to 3.7 with |z| > 3 in 0 to 57 % (145_scrz 57 %,
+143_utqi 46 %). The fixed wide-lane rule acted as a filter on low-information pairs, but not as an age filter in the
+sense asked: there is no age past which the float is honest, so no age condition separates good pairs from bad ones.
+The existing key that conditions entry to the narrow-lane set while the wide lane stands is
+`estimation.ambiguity_resolution.min_arc_info` (both arcs of a candidate, both signals, accumulated sin^2 of
+elevation; 0 = off, off in the reference; it has no ledger row). A value of about 30 would sit between the added
+pairs' median information and the reference pairs'. It acts as a composition filter like the fixed rule, not as an
+honesty bar, and its cost to early fixing is unmeasured.
+
+**Standing wide-lane fractions (the ruling's item 3).** Script `gates/user_float_cal/sr_bar/standing_read.py`, records
+`read_standing.txt`, `standing_groups.csv`, `standing_sat.csv`; `wlr12`, first admission per pair and day. Of 364
+(station, pair) groups seen on three or more days, 29 stand (|mean| > 0.12 cycle, day-to-day spread < 0.06) against
+1.3 by chance (most 5 in 200 draws) for a zero-mean float at the stated sigma. The managing session's census reads 34
+against 2.2; the definitions differ slightly (stpm G04-G28, -0.310 with a spread of 0.066, falls just outside the
+spread bar here).
+
+- Per satellite: a least-squares split per station (f = s(i) - s(ref), minimum norm; each of the five stations
+  examined uses two to four references, so the satellites are separable up to one common constant). The large terms
+  are single-station: G09 -0.28 at STPM (median over 10 stations +0.002), G29 +0.25 at BADG (median 0.000), G27
+  +0.21 at STPM, G30 -0.13 at ARHT (median -0.006). No satellite is large at more than three of its stations
+  (G24 +0.11 to +0.18 at three of seven; G06 -0.13 at two of seven, median -0.088). So the standing part belongs to the
+  receiver-satellite pair, not to the product. At ARHT the offset of every pair against G30 is shared: about -0.13
+  from G30 and +0.07 to +0.10 from the other satellites.
+- Hardware constant or the same pass's multipath: not separable from these rows. Each day's first admission falls at
+  the same geometry (the pass repeats four minutes earlier), and the float is an arc average. A hardware receiver-
+  satellite bias would be shared by stations of the same receiver type for the same satellite, and none is seen.
+  A site-specific term that repeats each day is the pattern of multipath. Either way it is what the receiver-satellite
+  code-bias state cannot remove: a constant code bias is inseparable from the wide-lane ambiguity, and the prior only
+  widens the stated sigma (0.31 cycle is 0.27 m of narrow-lane code against the 0.12 m prior).
+- Beyond 0.25 cycle: 5 of 364 groups (STPM G04-G28 -0.310, STPM G09-G26 -0.283, ARHT G23-G30 +0.280, BADG G29-G11
+  +0.275, ARHT G20-G30 +0.252). A wrong admission needs the float within the test's boundary of the wrong integer, i.e.
+  a fraction of at least 1 - b(sigma) = 0.615 to 0.714 from the right one: a margin of 0.31 to 0.46 cycle. With each
+  group's own day-to-day spread (0.024 to 0.066) the chance per day is 1.6e-6 for STPM G04-G28 and below 1e-26 for
+  the others. If the day-to-day value moved as the stated sigma allows (0.13 to 0.18), it would be 4e-3 to 9e-3 per
+  day. Only admitted days are seen (a day the test refused is absent), so the spreads are lower bounds.
+- Carrying the value: a station with history could carry each satellite's standing term from the day before as a
+  prior, with the day-to-day spread measured here as its sigma (no proposal).
+
+**The two log keys.** The logging arm on the engines of record (the existing keys `log_search_candidates` and
+`log_search_spectrum`; bed first) is under way; its readings are appended when graded. The new key
+`estimation.ambiguity_resolution.log_search_covariance` (one NLCOV line per narrow-lane search: the pairs, their floats
+and the upper triangle of the searched covariance, floored and formal; default off, log only) is commit `808eaa5` on
+branch `user/wl-rounding-test-r13-2026-12-05`, for the round-13 engine. It is not compiled on this branch; the
+integration build compiles it and runs its unit file.
+
+## 2026-12-05: the logging arm and the min_arc_info rows (items 4 and 3 of the ruling of 11:30)
+
+**The logging arm.** 83 runs, each a copy of a run of record with only `log_search_candidates` and
+`log_search_spectrum` set, on that run's own engine (`m1205r10` for `agu3_r11b`, `agu3_r11` and `oiR0`; `wlrt1205` for
+`wlr05` and `wlr12`). Identity: every output file equal to the record's, apart from the run folder's name, the
+config path's separator and wall times; the resolver logs equal once the NLCAND and SEARCHSPECTRUM lines are removed.
+Bed 61 of 61, the rest 22 of 22 (`sr_bar/identity_bed.jsonl`, `identity_rest.jsonl`; readers `sr_bar/lg.py`,
+`lgread.py`; outputs `read_lg_bed.txt`, `lg_bed_samples.csv`, `read_lg_rest.txt`, `read_lg_rest_anytime.txt`).
+
+(a) Bed, the search's own candidate at success-rate refusals, reference-free against truth (one sample per receiver
+and set of searched pairs; wrong when any of its epochs' candidates is wrong):
+
+| P_s band | samples (receivers) | epochs | wrong samples | stated failures |
+|---|---|---|---|---|
+| 0.99 to 0.995 | 35 (27) | 136 | 0 | 0.249 |
+| 0.995 to 0.998 | 37 (25) | 200 | 0 | 0.118 |
+| 0.998 to 0.999 | 33 (28) | 164 | 0 | 0.047 |
+| below 0.99 | 172 (60) | 711 | 61 (155 epochs) | 92.5 |
+
+The pre-stated condition for lowering the bar to 0.998 (0 wrong in that band) is met. The band holds 33 samples, so
+0 wrong bounds the true rate only below about 9 % (95 %); the stated failures expected there are 0.05. Below 0.99
+the stated failures (92.5) exceed the wrong count (61): the success rate is pessimistic on the simulator.
+
+(b) The seven Oregon starts (day 316), success-rate refusals at P_s 0.99 or more (56 to 105 a start): one
+decorrelated direction carries the shortfall. Its share of the summed failure 1 - erf(1 / (2 sqrt(2 d))) has a
+median of 0.96, 0.83, 0.98, 1.00, 0.99, 0.98 and 0.97 by start, over 0.8 in 72 to 95 % of the epochs; the searched set
+is four or five pairs. The pair whose marginal variance is nearest that direction's (within 25 % at 0 to 76 % of the
+epochs) is about 70 min old (median 68 to 81 min): the weak direction is a combination, not a young pair.
+
+(c) The five losing starts, at the failing epochs before each row's first fix, the full set's candidate against
+`agu3_r11`'s fixed integers with the same wide lane (here at any time; with a later fix only, the same verdicts and
+more epochs ungraded):
+
+| start | lg05: right (ratio, pair) / wrong | lg12: right (ratio, pair) / wrong | ungraded (lg05, lg12) |
+|---|---|---|---|
+| 143_wtzz | 114, 109 / 0 | 114, 109 / 0 | 115, 115 |
+| 143_utqi | 92, 0 / 0 | 92, 0 / 0 | 242, 242 |
+| 145_scrz | 96, 57 / 0 | 95, 58 / 0 | 162, 162 |
+| 145_utqi | 112, 0 / 23 (reference pairs only, G31-G04) | 0, 0 / 0 | 194, 54 |
+| 147_wtzz | 109, 15 / 19 (9 added only, 10 both) | 126, 75 / 25 (10 added only, 15 both) | 0, 0 |
+
+At four starts the full set's candidate is right in every graded epoch and is refused only by the ratio or the pair
+test; the test's added pairs are not wrong there. At 147_wtzz the wrong candidates are all pairs against G25 (G28,
+G11, G12 against G25), in added and reference pairs alike: a G25 difference, not the added pairs as such.
+
+**min_arc_info: a composition filter, not an honesty bar.** The key holds a pair out of the narrow-lane set while
+either arc carries less than the stated sin^2-weighted information. It chooses which pairs are searched. It does not
+make the float's stated sigma honest. Rows: copies of `wlr12` with only `estimation.ambiguity_resolution.min_arc_info`
+set (engine `wlrt1205`; `sr_bar/mai.py`, `mai_read.py`, `read_mai_five.txt`, `read_mai_all_45.txt`).
+
+- Five losing starts, values 20, 30 and 45: 20 and 30 recover none (145_utqi loses its hold, as in `wlr05`), 45
+  recovers 145_scrz (first hold 70.0 min against 168.0 in `wlr12` and 103.0 in `agu3_r11`) and keeps a hold at
+  145_utqi (100.5 min against 44.0 in `wlr12`) and 147_wtzz (79.0 against 120.5); 143_wtzz and 143_utqi get no hold under any value. The gate acted in 5 of 5 runs at every value; the
+  covariance scan finds no signature.
+- 45 on the 85 starts against `wlr12`: first lasting hold +9.5 min (median of starts; later at 65, earlier at 12),
+  t5 +6.0 min (later at 45, earlier at 10), settled +0.14 cm, pooled held share after minute 60 86.0 % against
+  86.8 % (`agu3_r11` 89.3 %). Two new wrong-looking holds, both at 146_utqi (from minute 101 for 7 min and from
+  minute 113 for 36 min, 24 and 25 cm), where neither control holds. 146_utqi and 146_pohn (also held only under 45,
+  clean) are two of the record's three damaged starts of partial fixing. The gate acted in 85 of 85 runs.
+- Verdict against the pre-stated condition (an earlier first hold without the five lost starts): not met at any value.
+  The filter delays first holds broadly and admits a wrong-looking hold at a damaged start. Nothing goes to the author
+  from these rows; the ledger row stays UNVALIDATED with this measurement.
+
+**The subset rule** (item 7): design text in card [NLS](NLS-USER-NARROW-LANE-SUBSET-DETACHED.md), written after
+reading (a). No code.
+
+## 2026-12-05: SCRZ G08-G10, a steady wide-lane offset (the managing session's ruling on the success-rate rows, item 4)
+
+At SCRZ (LEICA GR10 4.12, LEIAR10, the receiver of 145_scrz) the float wide lane of G08-G10 sits 0.75 to 0.84 cycle from the integer `cmbA` later holds on days 143, 146 and 147 (w 142.247, -21.757, -26.844 against 143, -21, -26) at a stated sigma of 0.20 to 0.23, and the looser levels of `srA99` and `srA995` admitted it one cycle off at p_wrong 1.8e-3 to 3.3e-3 (`sr_bar/wl_loose.txt`).
+The level 1e-3 only keeps that pair out; the cause is a steady wide-lane bias at that receiver, not the level, and it is recorded here as a separate finding, not worked now.
+
+## 2026-12-05: the rounding test admits a low, setting pair after a re-seed (bed row `hqS`, receiver s14)
+
+On the bed row `hqS` (`agu3_r13b` plus the user colour state at 4.9 mm, 300 s, floor 20 deg; engine m1205r13), receiver
+S14000SIM re-seeds every ambiguity at tow 267720, when the unrecorded-satellite rule prunes the states over a
+correction gap (tow 267570 to 267690). The pair G11-G05 (G11 setting, elevation 38.7 deg at the re-seed, 20.3 deg at
+its narrow-lane fix at tow 271470) has its float wide lane at -113.98 with a stated sigma that falls to 0.140 cycle
+and never below 0.1398. The rounding test admits its nearest integer, -114, from tow 268050 (5.5 minutes after the
+re-seed) and keeps it at every epoch up to the fix (115 of 128 pair-epochs ripe). The earlier rule
+(|d| + 3 sigma_w <= 0.40) refuses it at all 128 pair-epochs, since 3 x 0.14 = 0.42. The wide lane is right, and the
+narrow-lane fix of the set that contains G11 is right under the corrected wind-up truth key (all 974 hold decisions of
+`hqS` right, reference-free). Under the earlier rule G11 would not have entered the narrow-lane set at this time:
+the test brings in a low pair the fixed cap never admitted, and here that admission was right and used.
+(`gates/user_float_cal/sr_bar/s14_wl.py`, `s14_wl_hqS_s14.txt`. The reading first called this fix wrong; that was the
+old truth key, which re-took the wind-up at the 180 s gap where the engine's accumulation runs through.)
