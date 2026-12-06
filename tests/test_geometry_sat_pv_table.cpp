@@ -64,34 +64,34 @@
 namespace GnssProcessor {
 namespace Model {
 
-/// Befriended in ModelGeometry.hpp: replaces the Geometry's orbit records and rebuilds its tables
-/// through loadData(), and reads one satellite's table back.
+/// Befriended in ModelGeometry.hpp: replaces the Geometry's orbit records and re-points its orbit table
+/// through loadData() (a new build for records no other Geometry holds), and reads one satellite's table back.
 struct GeometrySatPvTestAccess {
     static void setOrbits(Geometry& g, std::shared_ptr<const std::vector<OrbitData>> records) {
         g.orbits_ = std::move(records);
         g.loadData();
     }
     static const std::unordered_map<std::string, std::vector<const OrbitData*>>& index(const Geometry& g) {
-        return g.orbit_index_;
+        return g.orbit_table_->index;
     }
     static bool hasTable(const Geometry& g, const std::string& sat) {
-        return g.orbit_nodes_.count(sat) != 0;
+        return g.orbit_table_->nodes.count(sat) != 0;
     }
     static size_t validCount(const Geometry& g, const std::string& sat) {
-        return g.orbit_nodes_.at(sat).valid.size();
+        return g.orbit_table_->nodes.at(sat).valid.size();
     }
     static double interval(const Geometry& g, const std::string& sat) {
-        return g.orbit_nodes_.at(sat).sp3_interval;
+        return g.orbit_table_->nodes.at(sat).sp3_interval;
     }
     static double maxSpan(const Geometry& g, const std::string& sat) {
-        return g.orbit_nodes_.at(sat).max_span;
+        return g.orbit_table_->nodes.at(sat).max_span;
     }
     static bool iodeAllUnknown(const Geometry& g, const std::string& sat) {
-        return g.orbit_nodes_.at(sat).iode_all_unknown;
+        return g.orbit_table_->nodes.at(sat).iode_all_unknown;
     }
     static std::vector<double> validTimes(const Geometry& g, const std::string& sat) {
         std::vector<double> out;
-        for (const auto& n : g.orbit_nodes_.at(sat).valid) out.push_back(n.t);
+        for (const auto& n : g.orbit_table_->nodes.at(sat).valid) out.push_back(n.t);
         return out;
     }
 };
