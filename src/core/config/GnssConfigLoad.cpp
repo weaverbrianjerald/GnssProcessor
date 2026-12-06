@@ -26,6 +26,7 @@
 #include "config/GnssConfigJsonHelpers.hpp"
 #include "config/BaselineFixtures.hpp"
 #include "common/GnssIdentity.hpp"                // systemFromName (the receiver-satellite code-bias systems)
+#include "filter/FixingGateForms.hpp"             // wlPhaseHalfGap (the run-start line of wl_rounding_scope)
 #include "common/Constants.hpp"                   // GPS_Lx_WAVELENGTH (H3); unused in this file
 #include "math/Symmetrize.hpp"                 // math::setExactSymmetrize (processing.enable_exact_symmetrize)
 #include "math/TimeUtils.hpp"
@@ -1320,6 +1321,32 @@ namespace GnssProcessor {
     // =================================================================
     //  Section: estimation
     // =================================================================
+    void GnssConfig::logWlRoundingScope_(LogManager& log_manager) const {
+        if (ar_wl_rounding_scope_ != WlRoundingScope::PhaseDecidable) return;
+        auto log = log_manager.getLogger("gnss_config");
+        const char* const other = ar_wl_admit_sigma_test_ ? "sigma rule" : "fixed rule";
+        std::string pairs;
+        for (const auto& system : active_systems_) {
+            const bool fixed = ar_active_systems_.empty()
+                || std::find(ar_active_systems_.begin(), ar_active_systems_.end(), system) != ar_active_systems_.end();
+            const auto bands = ar_primary_bands_.find(system);
+            if (!fixed || bands == ar_primary_bands_.end()) continue;
+            const System sys = systemFromName(system);
+            const double f_a = nominalCarrierFrequencyOfDigitHz(sys, bands->second[0]);
+            const double f_b = nominalCarrierFrequencyOfDigitHz(sys, bands->second[1]);
+            pairs += fmt::format("{}{} bands {} and {}: half gap {:.3f}, {}", pairs.empty() ? "" : "; ", system,
+                                 bands->second[0], bands->second[1], wlPhaseHalfGap(f_a, f_b),
+                                 wlPhaseDecidable(f_a, f_b, ar_nl_sigma_floor_cyc_) ? "rounding test" : other);
+        }
+        log->info("AR: the wide-lane rounding test applies to a signal pair whose half gap between the narrow-lane "
+                  "fractions of neighbouring wide lanes exceeds 3 x nl_sigma_floor_cyc = {:.3f} cycle "
+                  "(wl_rounding_scope phase_decidable): {}",
+                  3.0 * ar_nl_sigma_floor_cyc_, pairs.empty() ? "no constellation with primary bands" : pairs);
+        if (!(ar_nl_sigma_floor_cyc_ > 0.0))
+            log->warn("AR: wl_rounding_scope phase_decidable without nl_sigma_floor_cyc has no bound to compare a half "
+                      "gap with; the rounding test applies to every signal pair, as with all");
+    }
+
     void GnssConfig::loadArFixingGateForms_(const nlohmann::json& json, LogManager& log_manager) {
         auto log = log_manager.getLogger("gnss_config");
         ar_no_ratio_upper_bound_ = jval<bool>(json, "estimation.ambiguity_resolution.no_ratio_upper_bound",
@@ -1353,6 +1380,20 @@ namespace GnssProcessor {
         if (ar_wl_rounding_alpha_set_ && !ar_wl_admit_rounding_test_)
             log->info("AR: wl_rounding_alpha = {:.1e} is read only with wl_admit_rounding_test, which is off; "
                       "no effect", ar_wl_rounding_alpha_);
+        {
+            const std::string scope = jval<std::string>(json, "estimation.ambiguity_resolution.wl_rounding_scope",
+                                                        "ar_wl_rounding_scope", "all");
+            if (scope == "all") ar_wl_rounding_scope_ = WlRoundingScope::All;
+            else if (scope == "phase_decidable") ar_wl_rounding_scope_ = WlRoundingScope::PhaseDecidable;
+            else
+                throw std::runtime_error("estimation.ambiguity_resolution.wl_rounding_scope must be \"all\" or "
+                                         "\"phase_decidable\" (got \"" + scope + "\").");
+        }
+        if (ar_wl_rounding_scope_ != WlRoundingScope::All && !ar_wl_admit_rounding_test_) {
+            log->warn("estimation.ambiguity_resolution.wl_rounding_scope is INERT without "
+                      "estimation.ambiguity_resolution.wl_admit_rounding_test; set to all.");
+            ar_wl_rounding_scope_ = WlRoundingScope::All;
+        }
         // min_success_rate and wl_branch_persist_s are parsed before this helper runs.
         if (ar_wl_admit_rounding_test_) {
             const double level = getArWlRoundingAlpha();
@@ -2602,6 +2643,7 @@ namespace GnssProcessor {
         if (!ar_active_systems_.empty()) {
             log->info("AR restricted to constellations: {}", joinStrings(ar_active_systems_));
         }
+        logWlRoundingScope_(log_manager);
 
         // State-vector ambiguity parameterization.  PerBand is the
         // historical layout (one state per (sat, signal/IF combo));

@@ -165,6 +165,32 @@ double wlRoundingFailureProbability(double w, double sigma_w);
 bool wlCodeAdmitsByRounding(double w, double sigma_w, double alpha);
 
 /**
+ * @brief Half the gap between the narrow-lane fractions that two neighbouring wide lanes of a signal pair leave.
+ *
+ * On the ionosphere-free row one cycle of wide lane moves the float N_1 by s = f2 / (f1 - f2) cycles, f1 > f2, so its
+ * fraction moves by |s - round(s)|, the gap.  A phase within half of it of an integer speaks for one of the two wide
+ * lanes; a small gap leaves the phase the same on both.  GPS L1/L2 0.235, Galileo E1/E5a 0.026, BeiDou B1I/B3I 0.168.
+ *
+ * @param f_a One carrier frequency of the pair, in any unit.
+ * @param f_b The other, in the same unit; the order does not matter.
+ * @return Half the gap [cycles], in [0, 0.25]; 0 for equal or non-positive frequencies.
+ */
+double wlPhaseHalfGap(double f_a, double f_b);
+
+/**
+ * @brief Whether the narrow-lane phase of a signal pair can contradict a wrong wide lane at all.
+ *
+ * The wide-lane decision (@c decideWlBranch) calls the phase decisive at |r| + 3 sigma_n <= half the gap, and sigma_n is
+ * never under the error floor of the N_1 search, so half a gap of 3 floors or less is never decisive, however long the
+ * arc.  On such a pair a wide lane the code admitted wrongly stands until the code itself says otherwise.
+ *
+ * @param f_a, f_b           The pair's carrier frequencies (@ref wlPhaseHalfGap).
+ * @param nl_sigma_floor_cyc The error floor [cycles] (@c estimation.ambiguity_resolution.nl_sigma_floor_cyc).
+ * @return true when half the gap exceeds 3 floors.
+ */
+bool wlPhaseDecidable(double f_a, double f_b, double nl_sigma_floor_cyc);
+
+/**
  * @brief The error scale of a receiver from a table keyed by receiver class.
  *
  * The class is the first word of the receiver type of the RINEX header (or the station

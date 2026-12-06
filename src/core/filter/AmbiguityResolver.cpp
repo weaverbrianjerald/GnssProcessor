@@ -1715,7 +1715,8 @@ bool AmbiguityResolver::decideWlBranchOfPair_(
     }
 
     WlCodeForm form{ config_.wl_admit_sigma_test, config_.wl_sigma_scale, config_.gate_alpha };
-    form.by_rounding    = config_.wl_admit_rounding_test;
+    WlSignalPairRule* const rule = wlSignalPairRule_(p_hi.sat_i, p_hi.signal, p_lo.signal, f1, f2);
+    form.by_rounding    = config_.wl_admit_rounding_test && (!rule || rule->by_rounding);
     form.rounding_alpha = config_.wl_rounding_alpha;
     WlBranchDecision dec = decideWlBranch(fw.w, fw.sigma, r0, r1, sigma_n, gap,
                                           config_.wl_max_frac, form);
@@ -1745,6 +1746,7 @@ bool AmbiguityResolver::decideWlBranchOfPair_(
             }
         }
     }
+    if (rule && dec.reason == WlBranchReason::Code) ++rule->admitted;
     std::optional<WlBranchRun> run;
     if (const auto it = wl_branch_runs_.find(run_key); it != wl_branch_runs_.end())
         run = it->second;
@@ -1821,14 +1823,31 @@ std::pair<bool, bool> AmbiguityResolver::roundingVerdict_(const std::string& run
     return { passes, passes && step.ripe };
 }
 
+WlSignalPairRule* AmbiguityResolver::wlSignalPairRule_(const std::string& sat, const std::string& sig_hi,
+                                                       const std::string& sig_lo, double f1, double f2) {
+    if (!config_.wl_admit_rounding_test || config_.wl_rounding_scope == WlRoundingScope::All) return nullptr;
+    WlSignalPairRule& rule = wl_signal_pairs_[fmt::format("{} {}/{}", letterOfSat(sat), sig_hi, sig_lo)];
+    rule.half_gap    = wlPhaseHalfGap(f1, f2);
+    rule.by_rounding = wlPhaseDecidable(f1, f2, config_.nl_sigma_floor_cyc);
+    ++rule.tested;
+    return &rule;
+}
+
 std::string AmbiguityResolver::wlRoundingRunEndLine() const {
     const WlRoundingCounters& c = wl_rounding_counters_;
+    std::string pairs;
+    for (const auto& [name, rule] : wl_signal_pairs_)
+        pairs += fmt::format("{}{} half gap {:.3f}, {}, {} of {} pair-epochs admitted by the code",
+                             pairs.empty() ? "; by signal pair (wl_rounding_scope phase_decidable): " : "; ", name,
+                             rule.half_gap,
+                             rule.by_rounding ? "rounding test" : config_.wl_admit_sigma_test ? "sigma rule" : "fixed rule",
+                             rule.admitted, rule.tested);
     return fmt::format("Wide-lane admission by the rounding failure probability (level {:.1e}, "
                        "held {:.0f} s): {} pair-epochs tested, {} passed, {} waiting for the run to hold, {} admitted "
                        "({} of them refused by the fixed rule), {} refused that the fixed rule admits "
                        "(wl_admit_rounding_test)",
                        config_.wl_rounding_alpha, config_.wl_branch_persist_s, c.tested, c.passed, c.waiting,
-                       c.admitted, c.admitted_cap_refuses, c.refused_cap_admits);
+                       c.admitted, c.admitted_cap_refuses, c.refused_cap_admits) + pairs;
 }
 
 void AmbiguityResolver::pruneWlBranchRuns_(double tow) {
@@ -2902,8 +2921,10 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
             const double frac = fw.w - std::round(fw.w);
             const bool   cap  = std::isfinite(fw.w) && std::isfinite(fw.sigma)
                              && std::abs(frac) + 3.0 * fw.sigma <= config_.wl_max_frac;
+            WlSignalPairRule* const rule = wlSignalPairRule_(p_a.sat_i, hi.signal, lo.signal, hi.freq, lo.freq);
+            const bool by_rounding = config_.wl_admit_rounding_test && (!rule || rule->by_rounding);
             bool ok = cap;
-            if (config_.wl_admit_rounding_test && std::isfinite(fw.w) && std::isfinite(fw.sigma)) {
+            if (by_rounding && std::isfinite(fw.w) && std::isfinite(fw.sigma)) {
                 // The rounding form, held over the persistence time with one integer.
                 const std::string run_key = p_a.sat_i + "|" + p_a.sat_ref + "|" + hi.signal + "|" + lo.signal;
                 double p_wrong = 0.0, run_s = 0.0;
@@ -2926,6 +2947,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                 ok = wlCodeAdmitsBySigma(fw.w, fw.sigma, config_.wl_sigma_scale, config_.gate_alpha);
                 countWlForm_(ok, cap);
             }
+            if (rule && ok) ++rule->admitted;
             if (!observations.empty()) {
                 log->info("WLFLOAT tow={:.1f} sat_i={} sat_ref={} sig_hi={} sig_lo={} "
                           "w={:.4f} sigma={:.4f} dd_wl={} admitted={}",

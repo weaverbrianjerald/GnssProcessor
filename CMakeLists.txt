@@ -926,6 +926,7 @@ add_executable(gnss_tests
     tests/test_ar_wl_branch.cpp
     tests/test_ar_wl_rounding.cpp
     tests/test_ar_wl_rounding_alpha.cpp
+    tests/test_ar_wl_rounding_scope.cpp
     tests/test_ar_search_covariance_log.cpp
     tests/test_fixing_gate_forms.cpp
     tests/test_third_signal.cpp

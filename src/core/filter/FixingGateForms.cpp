@@ -445,6 +445,17 @@ bool wlCodeAdmitsByRounding(double w, double sigma_w, double alpha) {
     return wlRoundingFailureProbability(w, sigma_w) <= alpha;
 }
 
+double wlPhaseHalfGap(double f_a, double f_b) {
+    const double f1 = std::max(f_a, f_b), f2 = std::min(f_a, f_b);
+    if (!(f2 > 0.0) || !(f1 > f2)) return 0.0;
+    const double s = f2 / (f1 - f2);
+    return 0.5 * std::abs(s - std::round(s));
+}
+
+bool wlPhaseDecidable(double f_a, double f_b, double nl_sigma_floor_cyc) {
+    return wlPhaseHalfGap(f_a, f_b) > 3.0 * nl_sigma_floor_cyc;
+}
+
 std::string receiverClassWord(const std::string& receiver_type) {
     const auto b = std::find_if_not(receiver_type.begin(), receiver_type.end(),
                                     [](unsigned char c) { return std::isspace(c); });

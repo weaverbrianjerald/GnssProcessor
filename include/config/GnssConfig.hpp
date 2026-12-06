@@ -10678,6 +10678,22 @@ namespace GnssProcessor {
         bool isArWlRoundingAlphaSet() const { return ar_wl_rounding_alpha_set_; }
 
         /**
+         * @brief The signal pairs the wide-lane rounding test applies to
+         *        (@c estimation.ambiguity_resolution.wl_rounding_scope).
+         *
+         * Read only with @ref getArWlAdmitRoundingTest.
+         *  - "all" (default): every signal pair.
+         *  - "phase_decidable": the pairs whose narrow-lane phase can later contradict a wrong wide lane
+         *    (@c wlPhaseDecidable, from the two frequencies and @ref getArNlSigmaFloorCyc).  The others keep
+         *    the rule that stands without the rounding test, by default |d| + 3 sigma_w <= wl_max_frac.
+         *
+         * Any other value is refused at load.
+         *
+         * @return The scope of the wide-lane rounding test.
+         */
+        WlRoundingScope getArWlRoundingScope() const { return ar_wl_rounding_scope_; }
+
+        /**
          * @brief False-refusal rate of the sigma forms
          *        (@c estimation.ambiguity_resolution.gate_alpha).
          *
@@ -11025,6 +11041,9 @@ namespace GnssProcessor {
         /// loadEstimationSection_): no_ratio_upper_bound, nl_pair_sigma_test,
         /// wl_admit_sigma_test, wl_admit_rounding_test, gate_alpha and the two receiver-class scale tables.
         void loadArFixingGateForms_(const nlohmann::json& json, LogManager& log_manager);
+        /// The run-start line of wl_rounding_scope (called by loadEstimationSection_ once the error floor, the primary
+        /// bands and the constellations are read): the rule each constellation's primary signal pair gets, and why.
+        void logWlRoundingScope_(LogManager& log_manager) const;
         void loadFilterSection_(const nlohmann::json& json, LogManager& log_manager);
         void loadModelCorrectionsSection_(const nlohmann::json& json, LogManager& log_manager);
         void loadReceiverSection_(const nlohmann::json& json, LogManager& log_manager);
@@ -11832,6 +11851,7 @@ namespace GnssProcessor {
         bool   ar_wl_admit_rounding_test_{ false };   ///< Wide-lane code admission by the rounding failure probability at the level getArWlRoundingAlpha(), held wl_branch_persist_s.
         bool   ar_wl_rounding_alpha_set_{ false };    ///< estimation.ambiguity_resolution.wl_rounding_alpha given (in (0, 1)); false: the level is 1 - min_success_rate.
         double ar_wl_rounding_alpha_{ 1e-3 };         ///< The key's value; read only when ar_wl_rounding_alpha_set_ (getArWlRoundingAlpha resolves the level).
+        WlRoundingScope ar_wl_rounding_scope_{ WlRoundingScope::All };  ///< The signal pairs the wide-lane rounding test applies to.
         double ar_gate_alpha_{ 0.01 };             ///< False-refusal rate of the sigma forms (per call / per row), in (0, 1).
         bool   ar_log_search_spectrum_{ false };   ///< Log only: the SEARCHSPECTRUM line per narrow-lane search.
         bool   ar_log_search_candidates_{ false }; ///< Log only: the NLCAND line per narrow-lane search.

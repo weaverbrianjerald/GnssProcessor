@@ -277,6 +277,10 @@ struct AmbiguityResolverConfig {
      * another min_success_rate and wants the coupled level sets this field to match.
      */
     double wl_rounding_alpha{ 1e-3 };
+    /// The signal pairs the rounding form applies to (@c estimation.ambiguity_resolution.wl_rounding_scope): all of them
+    /// (default, byte-identical), or those whose narrow-lane phase can contradict a wrong wide lane (@ref wlPhaseDecidable
+    /// at @ref nl_sigma_floor_cyc); the others keep the rule that stands without @ref wl_admit_rounding_test.
+    WlRoundingScope wl_rounding_scope{ WlRoundingScope::All };
     double nl_sigma_scale{ 1.0 };          ///< The receiver class's narrow-lane error scale (>= 1), set by the engine from the receiver type.
     double wl_sigma_scale{ 1.0 };          ///< The receiver class's wide-lane error scale (>= 1), set by the engine from the receiver type.
     bool   log_search_spectrum{ false };   ///< Log-only: one SEARCHSPECTRUM line per narrow-lane search (the conditional variances with and without the floor).
@@ -843,6 +847,14 @@ struct WlRoundingCounters {
     long long refused_cap_admits{ 0 };   ///< Pair-epochs the fixed rule would have admitted and the test refused.
 };
 
+/// The wide-lane rule of one signal pair, and what it did (@ref AmbiguityResolverConfig::wl_rounding_scope).
+struct WlSignalPairRule {
+    double    half_gap{ 0.0 };           ///< @ref wlPhaseHalfGap of its frequencies [cycles].
+    bool      by_rounding{ false };      ///< It gets the rounding test.
+    long long tested{ 0 };               ///< Satellite-pair epochs.
+    long long admitted{ 0 };             ///< Of them, those whose wide lane the code admitted.
+};
+
 /// The outcome of the admission of one extra-wide lane (@ref admitExtraWideLane).
 struct ExtraWideLaneAdmission {
     bool admitted{ false };   ///< The extra-wide lane is close enough to an integer.
@@ -1224,7 +1236,8 @@ public:
     /// (@ref AmbiguityResolverConfig::wl_admit_rounding_test with @c wl_from_float).
     bool wlRoundingActive() const { return config_.wl_admit_rounding_test && config_.wl_from_float; }
 
-    /// The run-end line of the wide-lane admission by the rounding failure probability.
+    /// The run-end line of the wide-lane admission by the rounding failure probability; with
+    /// @ref AmbiguityResolverConfig::wl_rounding_scope phase_decidable, also the rule of each signal pair and what it did.
     std::string wlRoundingRunEndLine() const;
 
     /**
@@ -1732,6 +1745,19 @@ private:
                                            double tow, double& p_wrong, double& run_s);
 
     /**
+     * @brief The wide-lane rule of a signal pair under wl_rounding_scope phase_decidable, with this test counted.
+     *
+     * @param sat    A satellite of the pair: its constellation is part of the signal pair's name.
+     * @param sig_hi The signal on the higher frequency.
+     * @param sig_lo The signal on the lower frequency.
+     * @param f1     The higher frequency [Hz].
+     * @param f2     The lower frequency [Hz].
+     * @return The entry of @c wl_signal_pairs_; null when every signal pair has one rule (scope all, or no rounding test).
+     */
+    WlSignalPairRule* wlSignalPairRule_(const std::string& sat, const std::string& sig_hi, const std::string& sig_lo,
+                                        double f1, double f2);
+
+    /**
      * @brief Add the error floor of @ref AmbiguityResolverConfig::nl_sigma_floor_cyc
      *        to a search covariance.
      *
@@ -1823,6 +1849,8 @@ private:
     int n_third_only_restarts_{ 0 }; ///< Satellite-epochs with a third-signal restart alone (third_signal_restart_scope).
     WlBranchCounters wl_branch_counters_;   ///< Run counters of the wide-lane decision.
     WlRoundingCounters wl_rounding_counters_;   ///< Run counters of the rounding form (wl_admit_rounding_test).
+    /// Per signal pair "G L1C/L2W": its wide-lane rule (wl_rounding_scope phase_decidable only).
+    std::map<std::string, WlSignalPairRule> wl_signal_pairs_;
     FixingGateCounters fixing_gate_counters_;   ///< Run counters of the fixing-gate forms.
     /// One narrow-lane candidate's float and formal variance at one call (the settle condition).
     struct PairRunSample {

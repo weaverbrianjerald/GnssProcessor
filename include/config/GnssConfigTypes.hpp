@@ -905,6 +905,15 @@ namespace GnssProcessor {
                                                                                CommonFractionScope::Fisher };
 
     /**
+     * @brief The signal pairs whose wide lane the user's rounding test admits
+     *        (@c estimation.ambiguity_resolution.wl_rounding_scope; the test: @c wlCodeAdmitsByRounding).
+     */
+    enum class WlRoundingScope {
+        All,            ///< Every signal pair (default).
+        PhaseDecidable  ///< The pairs whose narrow-lane phase can contradict a wrong wide lane (@c wlPhaseDecidable).
+    };
+
+    /**
      * @brief The default primary bands of ambiguity resolution, per constellation
      *        (@c estimation.ambiguity_resolution.primary_bands).
      *
