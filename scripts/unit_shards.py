@@ -34,9 +34,24 @@ Cases that cannot share a run go in SERIAL_TAIL with the reason; they are left o
 shards and run afterwards in one process of their own.  The table is empty: no case was found
 that needs it (proof runs of 2026-11-23 on main 33c5fef, with the short temp directories).
 
+The split.  Without ``--times`` the shards are GoogleTest's own (round-robin over the cases), as
+before.  With ``--times FILE`` and a FILE that exists, the split is planned from the recorded case
+times (``plan_balanced``): suites are the units, so a suite's fixtures are set up in one shard,
+except that a suite whose recorded time exceeds a quarter of one shard's share is split into its
+cases; the units are dealt longest first, each to the shard with the least planned time; a case
+without a recorded time counts the median recorded case time and is dealt on its own, so the
+new cases of a suite spread.  Each shard then runs exactly its cases (a filter of full case
+names in a GoogleTest flag file, shard_<k>.filter.txt).  After every run with ``--times``, FILE is
+rewritten with the times just measured (cases not run this time keep their old time), so the
+next run plans from them; a FILE that does not exist yet is written by a round-robin run.  The
+file is tab-separated with a header naming the columns ``case`` and ``seconds`` (cases.tsv of an
+earlier run serves as a first FILE).  Round 17's suite took 815, 699 and 537 s in round-robin
+shards; planned from its own times, about 682 s.
+
 Usage:
   python scripts/unit_shards.py run [--shards 6] [--exe build/x64-Debug/gnss_tests.exe]
                                     [--filter PATTERN] [--out DIR] [--cwd DIR] [--keep-tmp]
+                                    [--times FILE]
   python scripts/unit_shards.py compare DIR_A DIR_B     # two result folders of `run`
   python scripts/unit_shards.py selftest
 
@@ -58,6 +73,7 @@ import json
 import os
 import re
 import shutil
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -147,6 +163,76 @@ def short_temp_dir(base):
     raise RuntimeError(f"no free u<n> directory under {base}")
 
 
+# ---------------------------------------------------------------------------------------------
+# The balanced split: recorded case times, the plan, the times file
+# ---------------------------------------------------------------------------------------------
+
+def read_times(path):
+    """{case: seconds} from a tab-separated file whose header names the columns 'case' and 'seconds'."""
+    times = {}
+    with open(path, encoding="utf-8") as fh:
+        header = fh.readline().rstrip("\r\n").split("\t")
+        if "case" not in header or "seconds" not in header:
+            raise ValueError(f"{path}: the header names no 'case' and 'seconds' columns")
+        ic, isec = header.index("case"), header.index("seconds")
+        for line in fh:
+            cols = line.rstrip("\r\n").split("\t")
+            if len(cols) > max(ic, isec) and cols[ic]:
+                try:
+                    times[cols[ic]] = float(cols[isec])
+                except ValueError:
+                    continue
+    return times
+
+
+def write_times(path, times):
+    """The times file: header 'case<TAB>seconds', one case a line, sorted by name."""
+    tmp = Path(str(path) + ".tmp")
+    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("case\tseconds\n")
+        for name in sorted(times):
+            fh.write(f"{name}\t{times[name]:.3f}\n")
+    os.replace(tmp, path)
+
+
+def plan_balanced(cases, times, shards):
+    """(per-shard case lists, per-shard planned seconds, timed count) for @p cases over @p shards.
+
+    Units are suites (the text before the first '.'), so a suite's fixtures are set up once;
+    a suite whose recorded time exceeds a quarter of one shard's share is split into its cases.
+    Units are dealt longest first to the shard with the least planned time (ties to the lower
+    index).  A case without a recorded time counts the median recorded case time and is dealt
+    on its own after the timed units.  Within a shard the cases keep the listing order.
+    """
+    timed = [c for c in cases if c in times]
+    untimed = [c for c in cases if c not in times]
+    known = sorted(times[c] for c in timed)
+    median = statistics.median(known) if known else 0.0
+    total = sum(known)
+    split_above = total / shards / 4.0 if shards else 0.0
+    by_suite = {}
+    for c in timed:
+        by_suite.setdefault(c.split(".", 1)[0], []).append(c)
+    units = []
+    for suite, members in by_suite.items():
+        t = sum(times[c] for c in members)
+        if t > split_above and len(members) > 1:
+            units += [([c], times[c]) for c in members]
+        else:
+            units.append((members, t))
+    units.sort(key=lambda u: (-u[1], u[0][0]))
+    loads = [0.0] * shards
+    plan = [[] for _ in range(shards)]
+    for members, t in units + [([c], median) for c in untimed]:
+        k = min(range(shards), key=lambda i: (loads[i], i))
+        plan[k] += members
+        loads[k] += t
+    order = {c: i for i, c in enumerate(cases)}
+    for p in plan:
+        p.sort(key=order.__getitem__)
+    return plan, loads, len(timed)
+
+
 def list_cases(exe, gtest_filter, cwd):
     """The cases the filter selects, as the binary lists them."""
     r = subprocess.run([str(exe), "--gtest_list_tests", "--gtest_filter=" + gtest_filter], cwd=cwd,
@@ -222,9 +308,11 @@ def checkout_of(exe):
     return guess if (guess / "CMakeLists.txt").is_file() else ROOT
 
 
-def start_process(exe, gtest_filter, cwd, log_path, xml_path, env):
+def start_process(exe, gtest_filter, cwd, log_path, xml_path, env, flagfile=None):
+    """Start one process; with @p flagfile its filter is read from that GoogleTest flag file."""
     log = open(log_path, "wb")
-    args = [str(exe), "--gtest_filter=" + gtest_filter, "--gtest_output=xml:" + str(xml_path)]
+    sel = "--gtest_flagfile=" + str(flagfile) if flagfile else "--gtest_filter=" + gtest_filter
+    args = [str(exe), sel, "--gtest_output=xml:" + str(xml_path)]
     return subprocess.Popen(args, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT), log
 
 
@@ -267,18 +355,40 @@ def cmd_run(a):
     tail_cases = [n for n in expected if tail_match(n)]
     shard_filter = add_negatives(a.filter, tail_patterns)
 
+    # The split: GoogleTest's round-robin, or planned from the recorded case times (--times).
+    times_path = Path(a.times).resolve() if a.times else None
+    plan = None
+    split_line = "split: GoogleTest round-robin" + (" (no shards)" if a.shards == 1 else "")
+    if times_path is not None and a.shards > 1:
+        if times_path.is_file():
+            shard_cases = [n for n in expected if not tail_match(n)]
+            plan, loads, n_timed = plan_balanced(shard_cases, read_times(times_path), a.shards)
+            split_line = (f"split: balanced by recorded case time ({times_path}: {n_timed} of {len(shard_cases)} "
+                          f"cases timed; planned " + ", ".join(f"{s:.0f}" for s in loads) + " s)")
+        else:
+            split_line += f" (times file {times_path} not found yet: written after this run)"
+
     tmp_dirs = []
     procs = []
     for k in range(a.shards):
         tag = f"shard_{k}"
+        flagfile = None
         if a.shards == 1:
             env = clean_env()
+        elif plan is not None:
+            if not plan[k]:
+                continue
+            flagfile = out / f"{tag}.filter.txt"
+            flagfile.write_text("--gtest_filter=" + ":".join(plan[k]) + "\n", encoding="utf-8")
+            tmp = short_temp_dir(Path(tempfile.gettempdir()))
+            tmp_dirs.append(tmp)
+            env = clean_env({"TMP": str(tmp), "TEMP": str(tmp)})
         else:
             tmp = short_temp_dir(Path(tempfile.gettempdir()))
             tmp_dirs.append(tmp)
             env = clean_env({"GTEST_TOTAL_SHARDS": str(a.shards), "GTEST_SHARD_INDEX": str(k),
                              "TMP": str(tmp), "TEMP": str(tmp)})
-        p, log = start_process(exe, shard_filter, cwd, out / f"{tag}.log", out / f"{tag}.xml", env)
+        p, log = start_process(exe, shard_filter, cwd, out / f"{tag}.log", out / f"{tag}.xml", env, flagfile)
         procs.append((tag, p, log, time.time()))
     shard_seconds, rcs = {}, {}
     pending = list(procs)
@@ -332,10 +442,12 @@ def cmd_run(a):
         f"binary {exe}",
         f"working directory {cwd}",
         f"filter {a.filter}",
-        f"shards {a.shards}" + (" (unsharded: one process, caller's environment)" if a.shards == 1 else
-                                " (GoogleTest sharding, a temp directory per shard: "
+        f"shards {a.shards}" + (" (unsharded: one process, caller's environment)" if a.shards == 1 or not tmp_dirs
+                                else (" (GoogleTest sharding" if plan is None else " (a case list per shard")
+                                + ", a temp directory per shard: "
                                 + ", ".join(t.name for t in tmp_dirs) + f" under {tmp_dirs[0].parent}, at most "
                                 f"{max(len(t.name) for t in tmp_dirs) + 1} characters added to a temp path)"),
+        split_line,
         f"cases {len(merged)} in {len(suites)} suites: {counts[PASSED]} passed, {counts[SKIPPED]} skipped, "
         f"{counts[FAILED]} failed (selected by the listing: {len(expected)})",
         f"wall time {t_end - t_start:.0f} s (listing {t_listed - t_start:.0f} s, shards {t_shards - t_listed:.0f} s"
@@ -354,6 +466,11 @@ def cmd_run(a):
         lines.append("serial tail: none (no case needs a run of its own)")
     lines += [f"FAILED {n}" for n in failed]
     lines += [f"PROBLEM {p}" for p in problems]
+    if times_path is not None:
+        recorded = read_times(times_path) if times_path.is_file() else {}
+        recorded.update({n: secs for n, (_r, secs) in merged.items()})
+        write_times(times_path, recorded)
+        lines.append(f"times file {times_path} rewritten ({len(merged)} cases measured, {len(recorded)} recorded)")
     lines.append(f"results {out}")
     text = "\n".join(lines) + "\n"
 
@@ -365,7 +482,7 @@ def cmd_run(a):
         for n in sorted(merged):
             fh.write(f"{n}\t{merged[n][0]}\t{merged[n][1]:.3f}\t{seen[n]}\n")
     (out / "summary.json").write_text(json.dumps({
-        "ok": ok, "binary": str(exe), "cwd": str(cwd), "filter": a.filter, "shards": a.shards,
+        "ok": ok, "binary": str(exe), "cwd": str(cwd), "filter": a.filter, "shards": a.shards, "split": split_line,
         "cases": len(merged), "suites": len(suites), "listed": len(expected), **counts,
         "failed_cases": failed, "problems": problems, "wall_s": round(t_end - t_start, 1),
         "shard_s": {t: round(s, 1) for t, s in shard_seconds.items()}, "exit": rcs,
@@ -451,6 +568,19 @@ def cmd_selftest(_a):
         cases, crashed = parse_log(lg)
         assert cases == {"S.a": (PASSED, 0.0), "S.b": (SKIPPED, 0.0), "S.c": (FAILED, 0.0),
                          "S.d": (FAILED, 0.0)} and crashed == "S.d", (cases, crashed)
+        tf = Path(d) / "times.tsv"
+        write_times(tf, {"B.y": 2.0, "A.x": 1.5})
+        assert read_times(tf) == {"A.x": 1.5, "B.y": 2.0}, read_times(tf)
+    # The plan: a big suite is split into its cases, small suites stay whole, untimed cases spread.
+    cases = ["Big.a", "Big.b", "Big.c", "S1.a", "S1.b", "S2.a", "New.a", "New.b", "New.c"]
+    times = {"Big.a": 10.0, "Big.b": 9.0, "Big.c": 8.0, "S1.a": 1.0, "S1.b": 1.0, "S2.a": 3.0}
+    plan, loads, n_timed = plan_balanced(cases, times, 3)
+    assert n_timed == 6 and sorted(c for p in plan for c in p) == sorted(cases), plan
+    assert [sum(1 for c in p if c.startswith("Big.")) for p in plan] == [1, 1, 1], plan
+    assert any(set(p) >= {"S1.a", "S1.b"} for p in plan), plan          # a small suite stays whole
+    assert sorted(sum(1 for c in p if c.startswith("New.")) for p in plan) == [1, 1, 1], plan
+    assert abs(sum(loads) - (32.0 + 3 * 5.5)) < 1e-9, loads              # untimed count the median (5.5)
+    assert all(p == sorted(p, key=cases.index) for p in plan), plan       # listing order kept
     print("selftest passed")
     return 0
 
@@ -468,6 +598,10 @@ def main(argv=None):
     r.add_argument("--serial", action="append", metavar="PATTERN",
                    help="also run the cases of PATTERN in the serial tail (repeatable)")
     r.add_argument("--keep-tmp", action="store_true", help="keep the per-shard temp directories")
+    r.add_argument("--times", metavar="FILE",
+                   help="recorded case times (tab-separated, columns 'case' and 'seconds'): plan the shards from "
+                        "them when FILE exists, and rewrite FILE with this run's times (default: GoogleTest's "
+                        "round-robin split, no file)")
     c = sub.add_parser("compare", help="compare two result folders case by case")
     c.add_argument("a")
     c.add_argument("b")
