@@ -153,24 +153,37 @@ CouplingExactRow couplingExactRow(const CouplingExactEpoch& ep,
     r.u_d = Eigen::VectorXd::Zero(nS);
     r.z   = Eigen::VectorXd::Zero(nS);
     if (!ep.ok) return r;
-    std::map<int, double> md;                        // D terms, a repeated P row summed
-    std::map<char, double> clk_old;
+    // The D terms in the order met; a repeated P row is summed below, from 0.0 in that order,
+    // and the rows come out ascending (what a std::map<int, double> would hold).
+    std::vector<std::pair<int, double>> md;
+    // Clock-family sums per constellation letter, ascending by letter, each from 0.0 in the
+    // order met (a handful of letters).
+    std::vector<std::pair<char, double>> clk_old;
     for (const auto& [p, c] : terms) {
         if (p < 0 || p >= static_cast<int>(ep.s_of_p.size()) || c == 0.0 || !std::isfinite(c))
             continue;
-        if (ep.clk_p[static_cast<std::size_t>(p)])
-            clk_old[ep.cc_p[static_cast<std::size_t>(p)]] += c;
+        if (ep.clk_p[static_cast<std::size_t>(p)]) {
+            const char cc = ep.cc_p[static_cast<std::size_t>(p)];
+            auto it = std::lower_bound(clk_old.begin(), clk_old.end(), cc,
+                                       [](const auto& e, char k) { return e.first < k; });
+            if (it == clk_old.end() || it->first != cc) it = clk_old.insert(it, {cc, 0.0});
+            it->second += c;
+        }
         const int s = ep.s_of_p[static_cast<std::size_t>(p)];
         if (s >= 0) {
             r.m_s(s) += c;
             ++r.n_s;
         } else {
-            md[p] += c;
+            md.emplace_back(p, c);
             const int route = ep.route_p[static_cast<std::size_t>(p)];
             if (route >= 0 && route < kCouplingExactRoutes) ++r.n_d_route[route];
         }
     }
-    r.m_d.assign(md.begin(), md.end());
+    std::stable_sort(md.begin(), md.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
+    for (const auto& [p, c] : md) {
+        if (r.m_d.empty() || r.m_d.back().first != p) r.m_d.emplace_back(p, 0.0);
+        r.m_d.back().second += c;
+    }
     // g = Q_S M_S; Q_S is diagonal except on a switch-on seam's epoch (q_off), where the
     // level noise couples a satellite's clock and phase-bias columns.  Every formula below
     // holds for a general symmetric Q_S.
