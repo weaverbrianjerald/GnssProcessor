@@ -715,3 +715,7 @@ step test 3; day 318 57, 30 (gross line of sight in its several forms), 12 and 6
 Next, by the managing session's order: gps-user's row R0 on `_rap_orgG_n316_24` and `_rap_orgG_n318_24` against the
 same users on orgF, with the managing session's declared bars (returns to the prior fall to the real re-seeds, no added wrong-looking hold,
 settled value and times not worse). Nothing armed.
+
+## 2026-12-05 night: the colour dose per receiver, continued in card PCD
+
+The colour-dose results (the dose rule, the own-dose check and row cmbD) are in card [PCD](../cards/user-ar/PCD-USER-PHASE-COLOUR-DOSE.md).
