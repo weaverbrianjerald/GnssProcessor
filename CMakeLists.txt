@@ -178,6 +178,7 @@ add_library(gnss_core STATIC
     src/core/network/state/Entities.cpp
     src/core/network/state/RunFields.cpp
     src/core/network/state/StateSnapshotWrite.cpp
+    src/core/network/state/CouplingSnapshotTerm.cpp
     src/core/network/state/ChainMemory.cpp
     src/core/network/state/StationMemory.cpp
     src/core/network/state/BorderPrior.cpp
@@ -1197,6 +1198,9 @@ add_executable(gnss_tests
     tests/network/test_coupling_exact_update.cpp
     tests/network/test_coupling_row_flat_sums.cpp
     tests/network/test_carry_key.cpp
+    tests/network/test_carried_id.cpp
+    tests/network/test_coupling_snapshot_term.cpp
+    tests/network/test_estimator_typed_column.cpp
     tests/network/test_coupling_long_horizon.cpp
     tests/network/test_carry_recursion_oracle.cpp
     tests/network/test_network_clock_clone.cpp

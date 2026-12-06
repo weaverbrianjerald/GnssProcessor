@@ -133,6 +133,67 @@ std::optional<CarryKey> carryKeyOf(SharedParamKind kind, const SatId& sat,
  */
 std::optional<CarryKey> carryKeyOf(SharedParamKind kind, std::string_view sat, std::string_view signal);
 
+/**
+ * @brief The typed satellite and signal of a carried regression term (@c CoupledShared), in
+ *        place of the two strings the term held.
+ *
+ * Each part is either present, the typed identity whose canonical rendering is the text the
+ * network writes ("G05" from @c SatId, "L1C" or "C1W" from @c ObservableId), or absent, which
+ * is the empty text: no satellite (an SH-VTEC term) or no signal (a clock, a bias whose signal
+ * is empty, an SH-VTEC term).  The renderings give back the texts byte for byte, so every file
+ * that writes them (the warm-resume snapshot, the log-only row dump) is unchanged.  A plain
+ * value: trivially copyable and destructible, so a vector of terms is freed in one step.
+ */
+struct CarriedId {
+    std::optional<SatId>        sat;      ///< the satellite; absent for no satellite
+    std::optional<ObservableId> signal;   ///< the observable; absent for no signal
+
+    /// @brief The satellite's text: its canonical rendering ("G05"), or "" when absent.
+    /// @return The text.
+    std::string satText() const;
+    /// @brief The signal's text: its canonical rendering ("L1C"), or "" when absent.
+    /// @return The text.
+    std::string signalText() const;
+
+    /// @brief Equality of the two parts.
+    /// @param a First identity.
+    /// @param b Second identity.
+    /// @return True when both parts are equal (absent equals absent).
+    friend bool operator==(const CarriedId& a, const CarriedId& b) {
+        return a.sat == b.sat && a.signal == b.signal;
+    }
+    /// @brief Inequality of the two parts.
+    /// @param a First identity.
+    /// @param b Second identity.
+    /// @return @c !(a == b).
+    friend bool operator!=(const CarriedId& a, const CarriedId& b) { return !(a == b); }
+};
+
+/**
+ * @brief The typed identity of a term's two texts, by the rule of the string @ref carryKeyOf.
+ *
+ * An empty text is an absent part.  A non-empty satellite is parsed with @c SatId::parse and a
+ * non-empty signal with @c ObservableId::parse (in the satellite's constellation), each taken
+ * only when its canonical rendering is the text itself, so @ref CarriedId::satText and
+ * @ref CarriedId::signalText give the texts back byte for byte.
+ *
+ * @param sat    Satellite text, e.g. "G05", or "".
+ * @param signal Signal text, e.g. "L1C", or "".
+ * @return The identity; @c std::nullopt when a non-empty text is not a canonical rendering, or
+ *         a signal is given without a satellite.
+ */
+std::optional<CarriedId> carriedIdOf(std::string_view sat, std::string_view signal);
+
+/**
+ * @brief The key of a dense-carried shared parameter from a term's typed identity: the typed
+ *        @ref carryKeyOf, with no parse.
+ * @param kind Clock, CodeBias or PhaseBias.
+ * @param id   The term's identity.
+ * @return The key; @c std::nullopt for another kind or an absent satellite.  For an identity
+ *         built by @ref carriedIdOf it equals the string @ref carryKeyOf of the same texts.
+ */
+std::optional<CarryKey> carryKeyOf(SharedParamKind kind, const CarriedId& id);
+
 /// Why a stashed border column is outside @c S this epoch (section 9.1 item 5).
 enum class CouplingExactDRoute : int {
     Present   = 0,   ///< in S: present and folded with a finite inflation
@@ -393,6 +454,12 @@ struct CouplingExactRunCounters {
     /// treated them as not stashed.  0 on every run whose carry holds renderings only.
     long long cxu_keys_no_identity{0};
     bool cxu_keys_no_identity_warned{false};   ///< the run's one warning was written
+    /// Coupling terms built from texts (@ref carriedIdCounted: the harvest's shared-column descriptors,
+    /// one per descriptor and epoch, and the warm-resume restore, one per restored term) whose satellite
+    /// or signal text is not a canonical rendering: kept with no identity (no key, no column: a departed
+    /// term).  0 on every run whose texts are renderings only.
+    long long cpl_terms_no_identity{0};
+    bool cpl_terms_no_identity_warned{false};   ///< the run's one warning of the term builders was written
 };
 
 /**
@@ -410,6 +477,25 @@ struct CouplingExactRunCounters {
  */
 std::optional<CarryKey> carryKeyCounted(SharedParamKind kind, std::string_view sat, std::string_view signal,
                                         CouplingExactRunCounters& c, spdlog::logger* log);
+
+/**
+ * @brief A term's typed identity from its texts, counting texts that have none: @ref carriedIdOf,
+ *        and on failure the count @c cpl_terms_no_identity and its one warning.
+ *
+ * Used where a term is built from texts (the harvest's shared-column descriptors, the warm-resume
+ * restore of the snapshot's coupling dictionary).  A text that is not a canonical rendering
+ * raises @c cpl_terms_no_identity and, the first time in the run, writes the warning; the term
+ * then has no identity (both parts absent): no key, no estimator column, a departed term.
+ *
+ * @param kind   The term's kind (for the warning).
+ * @param sat    Satellite text.
+ * @param signal Signal text.
+ * @param c      The run's counters (the count and the warning latch are written).
+ * @param log    Logger for the one warning; may be null (no warning, the count still rises).
+ * @return The identity, or an identity with both parts absent (counted).
+ */
+CarriedId carriedIdCounted(SharedParamKind kind, std::string_view sat, std::string_view signal,
+                           CouplingExactRunCounters& c, spdlog::logger* log);
 
 struct NetworkRunContext;   // network/state/RunContext.hpp
 struct StationAssembly;     // network/driver/RunTypes.hpp

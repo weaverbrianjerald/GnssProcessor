@@ -24,6 +24,7 @@
 #include "network/carry/CouplingExact.hpp"
 #include "network/driver/RunTypes.hpp"
 #include "../support/CarryKeyIds.hpp"   // testCarryKey: a key of the exact update's maps
+#include "../support/CarriedTerms.hpp"   // setCarriedText: a carried term with its identity
 
 #include <Eigen/Dense>
 
@@ -242,7 +243,7 @@ TEST(CtuLevelGuardTest, DropDecouplesAnArcAtBirthStrength) {
         lc.var_birth = 9.5;
         CoupledShared cs;
         cs.kind = SharedParamKind::Clock;
-        cs.sat = "G07";
+        gnss_test::setCarriedText(cs, "G07");
         cs.coeff = 0.7;
         lc.coupling.push_back(cs);
         lc.blk = std::make_shared<PlHarvestBlock>();

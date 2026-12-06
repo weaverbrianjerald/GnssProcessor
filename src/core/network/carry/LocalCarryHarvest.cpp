@@ -109,6 +109,7 @@ HarvestBorder networkHarvestBorderBegin(NetworkRun& run, const NetworkEpoch& ep)
     const std::set<std::string>& shared_phase_keys = ep.pass_a.shared_phase_keys;
     const std::vector<std::pair<std::string, std::string>>& registered_code_keys = ep.columns.registered_code_keys;
     const bool   carry_cpl_cond = ctx.knobs.carry_cpl_cond;
+    spdlog::logger* const log = run.log.get();   // the one warning of a descriptor without an identity
     // ---- End of the bindings ----
     HarvestBorder border;
     // Build, once per epoch, the shared column → identity descriptor map and the
@@ -125,20 +126,21 @@ HarvestBorder networkHarvestBorderBegin(NetworkRun& run, const NetworkEpoch& ep)
             if (col >= 0 && col < est.numShared()) col2desc.emplace(col, std::move(d));
         };
         for (const std::string& sat : registered_clock_sats) {
-            try { CoupledShared d; d.kind = SharedParamKind::Clock; d.sat = sat;
+            try { CoupledShared d; d.kind = SharedParamKind::Clock;
+                  d.id = carriedIdCounted(d.kind, sat, {}, ctx.counters, log);
                   regcol(std::move(d), est.clockColumn(sat)); } catch (...) {}
         }
         for (const auto& pk : shared_phase_keys) {
             const auto parts = StateKeys::parseSatPhaseBiasKey(pk);
             if (!parts) continue;
             try { CoupledShared d; d.kind = SharedParamKind::PhaseBias;
-                  d.sat = parts->satellite; d.signal = parts->signal;
+                  d.id = carriedIdCounted(d.kind, parts->satellite, parts->signal, ctx.counters, log);
                   regcol(std::move(d),
                          est.phaseBiasColumn(parts->satellite, parts->signal)); } catch (...) {}
         }
         for (const auto& kv : registered_code_keys) {
             try { CoupledShared d; d.kind = SharedParamKind::CodeBias;
-                  d.sat = kv.first; d.signal = kv.second;
+                  d.id = carriedIdCounted(d.kind, kv.first, kv.second, ctx.counters, log);
                   regcol(std::move(d), est.codeBiasColumn(kv.first, kv.second)); } catch (...) {}
         }
         if (config_.estimateNetworkIonoSh() && sh_model)

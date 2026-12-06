@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <type_traits>   // the plain-value check of CarriedId
 #include <vector>
 #ifdef _OPENMP
 #include <omp.h>
@@ -185,6 +186,34 @@ std::optional<CarryKey> carryKeyOf(SharedParamKind kind, std::string_view sat, s
     return carryKeyOf(kind, *s, o);
 }
 
+static_assert(std::is_trivially_copyable_v<CarriedId> && std::is_trivially_destructible_v<CarriedId>,
+              "a carried term's identity is a plain value");
+
+std::string CarriedId::satText() const { return sat ? sat->str() : std::string(); }
+
+std::string CarriedId::signalText() const { return signal ? signal->str() : std::string(); }
+
+std::optional<CarriedId> carriedIdOf(std::string_view sat, std::string_view signal) {
+    CarriedId id;
+    if (!sat.empty()) {
+        const std::optional<SatId> s = SatId::parse(sat);
+        if (!s || s->str() != sat) return std::nullopt;   // canonical renderings only
+        id.sat = *s;
+    }
+    if (!signal.empty()) {
+        if (!id.sat) return std::nullopt;                  // a signal names a satellite's observable
+        const std::optional<ObservableId> o = ObservableId::parse(id.sat->sys, signal);
+        if (!o || o->str() != signal) return std::nullopt;
+        id.signal = *o;
+    }
+    return id;
+}
+
+std::optional<CarryKey> carryKeyOf(SharedParamKind kind, const CarriedId& id) {
+    if (!id.sat) return std::nullopt;
+    return carryKeyOf(kind, *id.sat, id.signal);
+}
+
 std::optional<CarryKey> carryKeyCounted(SharedParamKind kind, std::string_view sat, std::string_view signal,
                                         CouplingExactRunCounters& c, spdlog::logger* log) {
     const std::optional<CarryKey> k = carryKeyOf(kind, sat, signal);
@@ -198,6 +227,21 @@ std::optional<CarryKey> carryKeyCounted(SharedParamKind kind, std::string_view s
                   static_cast<int>(kind), sat, signal);
     }
     return std::nullopt;
+}
+
+CarriedId carriedIdCounted(SharedParamKind kind, std::string_view sat, std::string_view signal,
+                           CouplingExactRunCounters& c, spdlog::logger* log) {
+    const std::optional<CarriedId> id = carriedIdOf(sat, signal);
+    if (id) return *id;
+    ++c.cpl_terms_no_identity;
+    if (log && !c.cpl_terms_no_identity_warned) {
+        c.cpl_terms_no_identity_warned = true;
+        log->warn("Network (carried terms): a coupling term built from texts has no typed identity (kind {}, "
+                  "satellite '{}', signal '{}'); it is kept without one (no key, no column: a departed "
+                  "term). Further ones are counted in the run-end report.",
+                  static_cast<int>(kind), sat, signal);
+    }
+    return CarriedId{};
 }
 
 CouplingExactRow couplingExactRow(const CouplingExactEpoch& ep,
@@ -300,6 +344,14 @@ int networkCouplingExactRunEnd(const NetworkRunEndView& v) {
     const NetworkRunContext& ctx = v.ctx;
     const std::shared_ptr<spdlog::logger>& log = v.log;
 
+    // Printed only when the count is not zero, and before the exact update's gate: the harvest and
+    // the warm-resume restore build terms with the exact update off too.
+    if (ctx.counters.cpl_terms_no_identity > 0)
+        log->warn("Network (carried terms): {} coupling term(s) built from texts had no typed identity (a "
+                  "satellite or signal text that is not a canonical rendering), counted once per descriptor "
+                  "and epoch at the harvest and once per term at the warm-resume restore; each was kept "
+                  "without one (no key, no column).",
+                  ctx.counters.cpl_terms_no_identity);
     if (!ctx.knobs.carry_cpl_exact) return 0;
     // Run-end telemetry (invariant 4).  `rows exact = 0` means the rule never
     // ran and every row took the scalar kappa, however clean the rest reads.  The rows

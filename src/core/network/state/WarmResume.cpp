@@ -96,6 +96,7 @@
  */
 
 #include "network/state/RunContext.hpp"
+#include "network/state/CouplingSnapshotTerm.hpp"   // a coupling term from its QS record
 #include "network/state/StationMemory.hpp"   // networkStationMemoryResumeRefusal
 
 #include "config/GnssConfig.hpp"
@@ -1287,18 +1288,9 @@ void resumeCouplingRegressors(const ResumeSeam& in) {
                 for (const auto& [id, mj] : ents) {
                     const auto& q = snap.coupling_dict[
                         static_cast<std::size_t>(id)];
-                    CoupledShared cs;
-                    cs.kind     = static_cast<SharedParamKind>(q.kind);
-                    cs.sat      = q.sat;
-                    cs.signal   = q.signal;
-                    cs.n        = q.sh_n;
-                    cs.m        = q.sh_m;
-                    cs.trig     = static_cast<char>(q.sh_trig);
-                    cs.sh_layer = q.sh_layer;   // a layer-1 SH coeff
-                    cs.coeff    = mj;           // must not resolve to
-                    cs.s_prev   = q.s_prev;     // the layer-0 column
-                    cs.p_prev   = q.p_prev;
-                    cpl.push_back(std::move(cs));
+                    // A text that is not a canonical rendering is counted and warned here,
+                    // at the resume (the term is kept without an identity: a departed term).
+                    cpl.push_back(coupledSharedFromSnapshot(q, mj, ctx.counters, log.get()));
                 }
                 lc.coupling = std::move(cpl);
             };
@@ -2051,8 +2043,8 @@ void networkResumeCouplingCensusRow(NetworkRun& run, const LocalCarry& restored,
     NetworkRunContext& ctx = run.ctx;
     // ---- End of the bindings ----
     const auto idOf = [](const CoupledShared& c) {
-        return std::make_tuple(static_cast<int>(c.kind), c.sat,
-                               c.signal, c.n, c.m,
+        return std::make_tuple(static_cast<int>(c.kind), c.id.satText(),
+                               c.id.signalText(), c.n, c.m,
                                static_cast<int>(c.trig), c.sh_layer);
     };
     std::map<decltype(idOf(coupling.front())), double> now;

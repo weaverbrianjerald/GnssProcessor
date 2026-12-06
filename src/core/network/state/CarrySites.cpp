@@ -373,9 +373,11 @@ long long forEachCarriedReference(NetworkCarryState& carry, net::NetworkEntities
     // A local carry map: its value in a border frame (when the site exists) and its
     // regression terms.
     const auto terms = [&](S site, int station, LocalCarry& lc) {
-        for (CoupledShared& cs : lc.coupling)
-            hand(CarriedRef{site, cs.kind, cs.sat, cs.signal, station, &cs.s_prev, &cs.p_prev,
+        for (CoupledShared& cs : lc.coupling) {
+            const std::string sat = cs.id.satText(), sig = cs.id.signalText();   // the term's texts
+            hand(CarriedRef{site, cs.kind, sat, sig, station, &cs.s_prev, &cs.p_prev,
                             false, nullptr, &cs, &lc, nullptr});
+        }
     };
     if (on(S::AmbiguityValue))
         net::forEach(entities.arcs, &net::ArcState::amb, [&](const ArcId& id, LocalCarry& lc) {

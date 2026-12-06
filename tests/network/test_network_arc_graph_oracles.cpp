@@ -91,6 +91,7 @@
 #include <utility>
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "../support/CarriedTerms.hpp"   // coupledShared: a carried term with its identity
 
 namespace GnssProcessor {
 namespace {
@@ -6885,8 +6886,8 @@ TEST(NetworkArcGraphOracle, RootRowPinsANewRootAtTheCarriedBiasOfTheBlockRouteAn
             lc.value_abs   = 12.375;   // a bias in the chain's frame: metres, not a fraction of a cycle
             lc.var         = 4.0;      // the block's own variance, not the collapsed one of the time link
             lc.last_seen_s = 0.0;
-            lc.coupling    = {CoupledShared{SharedParamKind::PhaseBias, "G02", "L1C", 0, 0, 'C',
-                                            /*sh_layer=*/0, /*coeff=*/-1.0, /*s_prev=*/0.25, /*p_prev=*/0.01}};
+            lc.coupling    = {gnss_test::coupledShared(SharedParamKind::PhaseBias, "G02", "L1C", 0, 0, 'C',
+                                            /*sh_layer=*/0, /*coeff=*/-1.0, /*s_prev=*/0.25, /*p_prev=*/0.01)};
             lc.blk     = blk;
             lc.blk_idx = 1;
             net::put(bed.ctx->entities.stations, StationId{1}, &net::StationState::signals, gpsRpbKey(),

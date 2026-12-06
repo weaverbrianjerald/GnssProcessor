@@ -31,6 +31,7 @@
 #include "network/assembly/ParamRegistry.hpp"
 #include "network/driver/RunTypes.hpp"     // StationAssembly, CplRowRaw
 #include "filter/StateKeySchema.hpp"
+#include "../support/CarriedTerms.hpp"   // coupledShared: a carried term with its identity
 
 #include <Eigen/Dense>
 
@@ -107,9 +108,9 @@ struct BuilderFixture {
         LocalCarry lc;
         lc.value_abs = 2.0;
         lc.last_seen_s = 0.0;
-        lc.coupling = {CoupledShared{SharedParamKind::Clock, "G01", "", 0, 0, 'C',
+        lc.coupling = {gnss_test::coupledShared(SharedParamKind::Clock, "G01", "", 0, 0, 'C',
                                      /*sh_layer=*/0, /*coeff=*/0.8, /*s_prev=*/1.5,
-                                     /*p_prev=*/0.2}};
+                                     /*p_prev=*/0.2)};
         return lc;
     }
 };

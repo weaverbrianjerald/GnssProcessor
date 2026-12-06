@@ -58,6 +58,7 @@
 #include <tuple>
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "../support/CarriedTerms.hpp"   // coupledShared: a carried term with its identity
 
 namespace fs = std::filesystem;
 using namespace GnssProcessor;
@@ -115,9 +116,9 @@ LocalCarry makeCarry(double value_abs, double var,
     lc.value_abs   = value_abs;
     lc.var         = var;
     lc.last_seen_s = 0.0;
-    lc.coupling    = { CoupledShared{SharedParamKind::Clock, "G01", "", 0, 0, 'C',
+    lc.coupling    = { gnss_test::coupledShared(SharedParamKind::Clock, "G01", "", 0, 0, 'C',
                                      /*sh_layer=*/0, /*coeff=*/0.8, /*s_prev=*/1.5,
-                                     /*p_prev=*/0.2} };
+                                     /*p_prev=*/0.2) };
     lc.blk     = blk;
     lc.blk_idx = idx;
     return lc;

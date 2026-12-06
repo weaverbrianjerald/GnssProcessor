@@ -56,6 +56,7 @@
 #include <string>
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "../support/CarriedTerms.hpp"   // coupledShared: a carried term with its identity
 
 using GnssProcessor::AmbFoldRoute;
 using GnssProcessor::AmbStateRow;
@@ -644,8 +645,8 @@ TEST(AmbFloatVehicleTest, DropRestoresTheBirthVarianceAndClearsTheOldRegression)
     lc.birth_s   = 100.0;
     lc.relevel_s = 100.0;
     lc.n_folds   = 40;
-    lc.coupling  = {GnssProcessor::CoupledShared{GnssProcessor::SharedParamKind::Clock,
-                                                 "G01", "", 0, 0, 'C', 0, 0.8, 1.5, 0.2}};
+    lc.coupling  = {gnss_test::coupledShared(GnssProcessor::SharedParamKind::Clock,
+                                                 "G01", "", 0, 0, 'C', 0, 0.8, 1.5, 0.2)};
     auto blk = std::make_shared<GnssProcessor::PlHarvestBlock>();
     blk->C = Eigen::MatrixXd::Identity(2, 2);
     lc.blk = blk;
@@ -924,9 +925,9 @@ TEST(AmbFloatVehicleTest, AnchorStransformMovesTheCouplingSprevOnTheSamePhaseBia
     GnssProcessor::NetworkCarryState carry; GnssProcessor::net::NetworkEntities carry_ent;
     GnssProcessor::LocalCarry lc{0.0, 1e-4, 100.0};
     lc.coupling = {
-        CoupledShared{SharedParamKind::PhaseBias, "G07", "L1C", 0, 0, 'C', 0, 1.0, 20.0, 0.1},
-        CoupledShared{SharedParamKind::PhaseBias, "G07", "L2W", 0, 0, 'C', 0, 1.0, 30.0, 0.1},
-        CoupledShared{SharedParamKind::Clock,     "G07", "",    0, 0, 'C', 0, 0.8,  5.0, 0.1},
+        gnss_test::coupledShared(SharedParamKind::PhaseBias, "G07", "L1C", 0, 0, 'C', 0, 1.0, 20.0, 0.1),
+        gnss_test::coupledShared(SharedParamKind::PhaseBias, "G07", "L2W", 0, 0, 'C', 0, 1.0, 30.0, 0.1),
+        gnss_test::coupledShared(SharedParamKind::Clock,     "G07", "",    0, 0, 'C', 0, 0.8,  5.0, 0.1),
     };
     const std::tuple<int, std::string, std::string> other{4, "G09", "L1C"};   // another family
     net::putArc(carry_ent, other, &net::ArcState::amb) = lc;

@@ -44,10 +44,12 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -203,6 +205,20 @@ public:
     /// @param signal Observation code of the biased signal.
     /// @return The phase-bias column for (@p sat, @p signal). @throws if absent.
     Eigen::Index phaseBiasColumn(const std::string& sat, const std::string& signal) const;
+    /**
+     * @brief Look up a satellite clock, code-bias or phase-bias column by its typed key, without
+     *        building a key text and without a throw.
+     *
+     * The key is @c CarryKey::packed of @c carryKeyOf (network/carry/CouplingExact.hpp).  The
+     * typed index holds exactly the columns registered through @ref registerClock,
+     * @ref registerCodeBias and @ref registerPhaseBias whose texts are canonical renderings, so
+     * it gives the column that @ref clockColumn / @ref codeBiasColumn / @ref phaseBiasColumn
+     * give for the renderings of the key, and -1 where they throw.  Clones, history columns and
+     * SH-VTEC columns are never in it.
+     * @param packed_key The packed typed key.
+     * @return The column, or -1 when no such column is registered this epoch.
+     */
+    Eigen::Index sharedColumnOf(std::uint64_t packed_key) const;
     /// @brief Look up the shared column of an SH-VTEC coefficient.
     /// @param n     Spherical-harmonic degree.
     /// @param m     Spherical-harmonic order.
@@ -1839,6 +1855,9 @@ private:
     const Eigen::MatrixXd& datumFrame_(const Datum& datum, Eigen::MatrixXd& scratch) const;
 
     std::map<std::string, Eigen::Index> index_;  ///< layout key → column
+    /// Typed key (@c CarryKey::packed) → column of the satellite clocks and biases registered through
+    /// registerColumn_ with canonical texts; filled there beside @c index_, cleared by reset().
+    std::unordered_map<std::uint64_t, Eigen::Index> index_key_;
     std::vector<ColumnDesc> columns_;             ///< column → descriptor
     Eigen::Index n_clones_{0};                    ///< clock clone columns registered this epoch; cleared by reset()
     Eigen::Index n_hist_{0};                      ///< shared-history columns registered this epoch; cleared by reset()

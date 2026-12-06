@@ -59,6 +59,7 @@
 #include <spdlog/sinks/null_sink.h>
 #include <spdlog/spdlog.h>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "../support/CarriedTerms.hpp"   // coupledShared: a carried term with its identity
 
 using namespace GnssProcessor;
 namespace fs = std::filesystem;
@@ -468,8 +469,8 @@ struct PreviewBed {
         ctx->carry.prev_carry[3].t_park_s = 1000.0;
         net::put(ctx->entities.constellations, System::GPS, &net::ConstellationState::cxu_pivot) = {"G01", 0.0};
         LocalCarry lc{3.0, 1e-4, 100.0};
-        lc.coupling = {CoupledShared{SharedParamKind::Clock, "G05", "", 0, 0, 'C', 0, 0.5, -0.75, 0.5},
-                       CoupledShared{SharedParamKind::Clock, "G01", "", 0, 0, 'C', 0, -0.5, 0.0, 0.0}};
+        lc.coupling = {gnss_test::coupledShared(SharedParamKind::Clock, "G05", "", 0, 0, 'C', 0, 0.5, -0.75, 0.5),
+                       gnss_test::coupledShared(SharedParamKind::Clock, "G01", "", 0, 0, 'C', 0, -0.5, 0.0, 0.0)};
         net::putArc(ctx->entities, std::make_tuple(0, std::string("G05"), std::string("L1C")), &net::ArcState::amb) = lc;
         layout({"G02", "G05", "G32"});
     }
