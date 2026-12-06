@@ -354,6 +354,33 @@ namespace GnssProcessor {
          */
         bool          user_colour_own_key_only{ false };
         /**
+         * @brief The user's phase-colour dose: zenith sigma of the user's Gauss-Markov state, m (key
+         *        @c network.closed_loop.user_colour_sigma_zen_m; unset = @c network.phase_colour_sigma_zen_m).
+         *
+         * The user's state (@c estimation.phase_colour_state) has the stationary sigma
+         * sigma(e) = sigma_zen / sin(max(e, floor)) and the correlation time tau.  Without these three
+         * keys a user reads them from the network's own colour keys, so a reference file cannot give
+         * its built-in user a dose of its own without changing the network's products.  Each key,
+         * when set, replaces the network key's value at the users only (the built-in user of a network
+         * run and the replay user, both through @c GnssConfig::deriveClosedLoopConsumerConfig); unset
+         * (the stored value is negative, the default) the user reads the network key, byte-identical.
+         * The network key's constant column at a user (@c network.phase_colour_state without
+         * @c estimation.phase_colour_state) keeps the network key's birth sigma.  Never read by the
+         * producer's solve or its resume fingerprint.  Set: finite and > 0.
+         */
+        double        user_colour_sigma_zen_m{ -1.0 };
+        /**
+         * @brief The user's phase-colour correlation time, s (key @c network.closed_loop.user_colour_tau_s;
+         *        unset = @c network.phase_colour_tau_s).  Set: finite and > 0.  See @ref user_colour_sigma_zen_m.
+         */
+        double        user_colour_tau_s{ -1.0 };
+        /**
+         * @brief The user's phase-colour elevation floor of sigma(e), deg (key
+         *        @c network.closed_loop.user_colour_elev_floor_deg; unset = @c network.phase_colour_elev_floor_deg).
+         *        Set: in [0, 90).  See @ref user_colour_sigma_zen_m.
+         */
+        double        user_colour_elev_floor_deg{ -1.0 };
+        /**
          * @brief The receiver-satellite code-bias family (card RSCB) in the built-in user (key
          *        @c network.closed_loop.rx_sat_code_bias, default false and byte-identical).
          *

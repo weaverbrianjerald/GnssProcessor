@@ -1572,10 +1572,11 @@ namespace GnssProcessor {
     }
 
     double StateManager::phaseColourStationaryStd(double elevation_deg) const {
-        const auto& nc = config_.getNetworkConfig();
-        if (!std::isfinite(elevation_deg)) return nc.phase_colour_sigma_zen_m;
-        const double e = std::max(elevation_deg, nc.phase_colour_elev_floor_deg);
-        return nc.phase_colour_sigma_zen_m / std::sin(e * Constants::PI / 180.0);
+        // The user's dose (network.closed_loop.user_colour_*, else the network keys): only the user's state reads this.
+        const double sigma_zen = config_.userColourSigmaZenM();
+        if (!std::isfinite(elevation_deg)) return sigma_zen;
+        const double e = std::max(elevation_deg, config_.userColourElevFloorDeg());
+        return sigma_zen / std::sin(e * Constants::PI / 180.0);
     }
 
     void StateManager::setPhaseColourElevation(const std::string& satellite, double elevation_deg) {

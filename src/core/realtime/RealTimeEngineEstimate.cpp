@@ -956,12 +956,14 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
         log_manager_.getLogger("rt_engine")->info(
             "[{}] Phase-colour column carried by this user: {}; {} born, {} pruned with their satellite", tag,
             config_.phaseColourColumnText(), state_manager_->phaseColourBirths(), state_manager_->phaseColourPrunes());
+    if (config_.phaseColourColumnArmed())   // silent unless a colour column is armed at this user
+        logUserColourStateSummary_(tag);
     if (config_.userPhaseColourState())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info(
             "[{}] User phase-colour state: {} born, {} pruned with their satellite; sigma_zen {:.4f} m, tau {:.0f} s, "
             "floor {:.0f} deg (estimation.phase_colour_state)", tag, state_manager_->phaseColourBirths(),
-            state_manager_->phaseColourPrunes(), config_.getNetworkConfig().phase_colour_sigma_zen_m,
-            config_.getNetworkConfig().phase_colour_tau_s, config_.getNetworkConfig().phase_colour_elev_floor_deg);
+            state_manager_->phaseColourPrunes(), config_.userColourSigmaZenM(), config_.userColourTauS(),
+            config_.userColourElevFloorDeg());
     if (ambiguity_resolver_->thirdSignalRestartScopeActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info(
             "[{}] Third-signal restart scope: {} restarts of the third signal alone refloated it only; pivots kept {} "
@@ -991,6 +993,65 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
             "(processing.ssr_drop_unrecorded_third_signal)", tag, third_signal_removed_, third_signal_sat_epochs_);
 }
 
+// The phase-colour column's per-satellite run statistics (documented in RealTimeEngine.hpp).
+void RealTimeEngine::accumulateUserColourState_(bool held) {
+    const Eigen::VectorXd& x = state_manager_->getStateVector();
+    for (const auto& [sat, raw_idx] : state_manager_->getPhaseColourStates()) {
+        const auto idx = static_cast<Eigen::Index>(raw_idx);
+        if (idx >= x.size()) continue;
+        UserColourStat& s = user_colour_stats_[sat];
+        const double v = x(idx);
+        ++s.n;
+        s.sum += v;
+        s.sumsq += v * v;
+        s.last = v;
+        if (held) {
+            ++s.n_held;
+            s.sum_held += v;
+            s.sumsq_held += v * v;
+        }
+    }
+}
+
+// The phase-colour column per satellite at run end (documented in RealTimeEngine.hpp).
+void RealTimeEngine::logUserColourStateSummary_(const char* tag) const {
+    auto log = log_manager_.getLogger("rt_engine");
+    // Either form of the column: the user's Gauss-Markov state or the network key's constant column.  Per satellite:
+    // the value's mean and sd over the epochs it was carried and its last value; the same over the epochs whose
+    // solution was held (before the first hold the column sits at its prior, so the two regimes are kept apart);
+    // then, for a satellite that still carries the column at the end, its final value and stated sd from the filter.
+    const Eigen::VectorXd& x = state_manager_->getStateVector();
+    const Eigen::MatrixXd& P = state_manager_->getCovariance();
+    const auto& live = state_manager_->getPhaseColourStates();
+    log->info("[{}] Phase-colour column per satellite ({}; {} satellites): mean and sd of the value over the epochs it "
+              "was carried, last value; mean and sd over the held epochs; final value and stated sd where the "
+              "satellite still carries it", tag,
+              config_.userPhaseColourState() ? "the user's state" : "the network key's constant column",
+              user_colour_stats_.size());
+    for (const auto& [sat, s] : user_colour_stats_) {
+        if (s.n <= 0) continue;
+        const double mean = s.sum / static_cast<double>(s.n);
+        const double var  = std::max(0.0, s.sumsq / static_cast<double>(s.n) - mean * mean);
+        std::string fin = "not carried at the end";
+        const auto it = live.find(sat);
+        if (it != live.end()) {
+            const auto idx = static_cast<Eigen::Index>(it->second);
+            if (idx < x.size() && idx < P.rows())
+                fin = fmt::format("final {:+.2f} mm, sd {:.2f} mm", 1000.0 * x(idx),
+                                  1000.0 * std::sqrt(std::max(P(idx, idx), 0.0)));
+        }
+        std::string held = "held epochs 0";
+        if (s.n_held > 0) {
+            const double hm = s.sum_held / static_cast<double>(s.n_held);
+            const double hv = std::max(0.0, s.sumsq_held / static_cast<double>(s.n_held) - hm * hm);
+            held = fmt::format("held epochs {}, mean {:+.2f} mm, sd {:.2f} mm", s.n_held, 1000.0 * hm,
+                               1000.0 * std::sqrt(hv));
+        }
+        log->info("PCOL state {}: epochs {}, mean {:+.2f} mm, sd {:.2f} mm, last {:+.2f} mm; {}; {}", sat, s.n,
+                  1000.0 * mean, 1000.0 * std::sqrt(var), 1000.0 * s.last, held, fin);
+    }
+}
+
 /**
  * @brief Posterior state extract, per-epoch summary line and the trace-logger sweep.
  *
@@ -1009,6 +1070,8 @@ void RealTimeEngine::writeEpochTraces(RtEpochContext& ctx) {
 
     state_manager_->updatePppStateFromVector(
         state_manager_->getStateVector(), ppp_state_, *state_manager_);
+    if (config_.phaseColourColumnArmed())   // read-only; silent unless a colour column is armed
+        accumulateUserColourState_(last_ar_ran_ && last_ar_result_.success);   // this epoch's fix (resolveAmbiguities ran)
 
     ++epoch_count_;
 

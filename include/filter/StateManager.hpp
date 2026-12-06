@@ -1270,8 +1270,10 @@ namespace GnssProcessor {
         size_t addPhaseColourState(const std::string& satellite, double initial_var_m2);
 
         /// @brief The stationary standard deviation of the user's phase-colour state at @p elevation_deg:
-        ///        network.phase_colour_sigma_zen_m / sin(max(e, network.phase_colour_elev_floor_deg)); the zenith
-        ///        value when the elevation is not finite.
+        ///        sigma_zen / sin(max(e, floor)), from the user's dose keys
+        ///        (network.closed_loop.user_colour_sigma_zen_m / _elev_floor_deg) where set, else the network keys
+        ///        (network.phase_colour_sigma_zen_m / _elev_floor_deg); the zenith value when the elevation is not
+        ///        finite.
         /// @param elevation_deg Elevation (deg).
         /// @return The standard deviation (m).
         double phaseColourStationaryStd(double elevation_deg) const;

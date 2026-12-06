@@ -157,6 +157,36 @@ namespace GnssProcessor {
         }
 
         /**
+         * @brief Parse the user's phase-colour dose (@c network.closed_loop.user_colour_sigma_zen_m,
+         *        @c user_colour_tau_s, @c user_colour_elev_floor_deg) into @p clc.
+         *
+         * An absent key stays negative (the default), which means "the network key's value" at the user
+         * (@c GnssConfig::userColourSigmaZenM and its two siblings).  A present key is refused (thrown) when
+         * it is not a number, a sigma or tau not finite and positive, or a floor outside [0, 90) degrees, so a
+         * set dose is never replaced silently by the network's.
+         *
+         * @param cl   The @c network.closed_loop object.
+         * @param clc  The closed-loop settings being filled.
+         */
+        void loadClosedLoopUserColourDose(const nlohmann::json& cl, ClosedLoopConfig& clc) {
+            const auto read = [&cl](const char* key, double& out, bool floor) {
+                if (!cl.contains(key)) return;
+                if (!cl[key].is_number())
+                    throw std::runtime_error(std::string("network.closed_loop.") + key + " must be a number");
+                const double v = cl[key].get<double>();
+                const bool ok = std::isfinite(v) && (floor ? (v >= 0.0 && v < 90.0) : v > 0.0);
+                if (!ok)
+                    throw std::runtime_error(std::string("network.closed_loop.") + key
+                                             + (floor ? " must be in [0, 90) degrees, got " : " must be positive, got ")
+                                             + std::to_string(v));
+                out = v;
+            };
+            read("user_colour_sigma_zen_m", clc.user_colour_sigma_zen_m, false);
+            read("user_colour_tau_s", clc.user_colour_tau_s, false);
+            read("user_colour_elev_floor_deg", clc.user_colour_elev_floor_deg, true);
+        }
+
+        /**
          * @brief Parse the consumer's file ionosphere keys (@c network.closed_loop.iono_file*) into @p clc.
          *
          * Read always; checked only when @c iono_file is on, and then refused (thrown) when incomplete: an empty
@@ -14094,6 +14124,10 @@ namespace GnssProcessor {
             // into the consumer engine's config only).  Same contract: default false,
             // byte-identical, never in the producer's solve or its resume fingerprint.
             clc.user_colour_own_key_only    = cl.value("user_colour_own_key_only", false);
+            // The user's phase-colour dose (derived into the consumer engine's config only).  Absent = the
+            // network key's value (stored negative), byte-identical; never in the producer's solve or its
+            // resume fingerprint.  A present value out of range is refused here.
+            loadClosedLoopUserColourDose(cl, clc);
             // The receiver-satellite code-bias family in the built-in user (derived into the
             // consumer engine's config only).  Same contract: default false, byte-identical,
             // never in the producer's solve or its resume fingerprint.
@@ -14156,6 +14190,18 @@ namespace GnssProcessor {
                               "({}) acts on the producer's stations only",
                               estimation_phase_colour_state_ ? "true" : "false",
                               network_config_->phase_colour_state ? "true" : "false");
+                if (clc.enable && (clc.user_colour_sigma_zen_m > 0.0 || clc.user_colour_tau_s > 0.0
+                                   || clc.user_colour_elev_floor_deg >= 0.0))
+                    log->info("Network closed-loop: the user's phase-colour dose set (sigma_zen {}, tau {}, floor {}; "
+                              "\"network\" = the network key's value); read only by estimation.phase_colour_state "
+                              "(now {})",
+                              clc.user_colour_sigma_zen_m > 0.0 ? fmt::format("{:.4f} m", clc.user_colour_sigma_zen_m)
+                                                                : std::string("network"),
+                              clc.user_colour_tau_s > 0.0 ? fmt::format("{:.0f} s", clc.user_colour_tau_s)
+                                                          : std::string("network"),
+                              clc.user_colour_elev_floor_deg >= 0.0
+                                  ? fmt::format("{:.1f} deg", clc.user_colour_elev_floor_deg) : std::string("network"),
+                              estimation_phase_colour_state_ ? "true" : "false");
             }
         }
         // Sink dependency of the per-satellite consumer trace (deferred from the observability helper, which runs
@@ -14422,8 +14468,8 @@ namespace GnssProcessor {
         const NetworkConfig& n = getNetworkConfig();
         if (user_phase_colour_armed_)
             return fmt::format("the user's Gauss-Markov state (estimation.phase_colour_state): sigma {:.1f} mm / "
-                               "sin(max(e, {:.0f} deg)), tau {:.0f} s", 1000.0 * n.phase_colour_sigma_zen_m,
-                               n.phase_colour_elev_floor_deg, n.phase_colour_tau_s);
+                               "sin(max(e, {:.0f} deg)), tau {:.0f} s{}", 1000.0 * userColourSigmaZenM(),
+                               userColourElevFloorDeg(), userColourTauS(), userColourDoseSource());
         if (n.phase_colour_state && !user_colour_own_key_only_armed_)
             return fmt::format("the network key's constant column (network.phase_colour_state): sigma {:.1f} mm at "
                                "birth, no decay, no process noise", 1000.0 * n.phase_colour_sigma_zen_m);
@@ -14470,6 +14516,11 @@ namespace GnssProcessor {
         // With network.closed_loop.user_colour_own_key_only the network's colour key stops arming a
         // column at the user (phaseColourColumnArmed); the producer's configuration never has the mark.
         c.user_colour_own_key_only_armed_ = cl.user_colour_own_key_only;
+        // The user's phase-colour dose: a set key replaces the network key's value at the user only
+        // (GnssConfig::userColourSigmaZenM and siblings); negative = unset, the network key's value.
+        c.user_colour_sigma_zen_m_    = cl.user_colour_sigma_zen_m;
+        c.user_colour_tau_s_          = cl.user_colour_tau_s;
+        c.user_colour_elev_floor_deg_ = cl.user_colour_elev_floor_deg;
         // The receiver-satellite code-bias family (card RSCB) lives on the consumer only: the
         // family's flag and the consumer-only mark that opens its network-mode gates.  Never set
         // on the producer's configuration.

@@ -40,6 +40,33 @@ namespace GnssProcessor {
             || (getNetworkConfig().phase_colour_state && !user_colour_own_key_only_armed_);
     }
 
+    // Out of line for the same reason: the user's phase-colour dose falls back to the network keys.
+    double GnssConfig::userColourSigmaZenM() const {
+        return user_colour_sigma_zen_m_ > 0.0 ? user_colour_sigma_zen_m_ : getNetworkConfig().phase_colour_sigma_zen_m;
+    }
+
+    double GnssConfig::userColourTauS() const {
+        return user_colour_tau_s_ > 0.0 ? user_colour_tau_s_ : getNetworkConfig().phase_colour_tau_s;
+    }
+
+    double GnssConfig::userColourElevFloorDeg() const {
+        return user_colour_elev_floor_deg_ >= 0.0 ? user_colour_elev_floor_deg_
+                                                  : getNetworkConfig().phase_colour_elev_floor_deg;
+    }
+
+    std::string GnssConfig::userColourDoseSource() const {
+        std::string set;
+        const auto add = [&set](bool on, const char* key) {
+            if (!on) return;
+            set += set.empty() ? "" : ", ";
+            set += key;
+        };
+        add(user_colour_sigma_zen_m_ > 0.0, "user_colour_sigma_zen_m");
+        add(user_colour_tau_s_ > 0.0, "user_colour_tau_s");
+        add(user_colour_elev_floor_deg_ >= 0.0, "user_colour_elev_floor_deg");
+        return set.empty() ? std::string() : " (network.closed_loop." + set + " set; the rest from the network keys)";
+    }
+
     // =================================================================
     //  Posture readout: what the field record recommends versus what is armed
     // =================================================================
