@@ -714,3 +714,20 @@ proxy as here. With it, it gives:
 - on the bed, the ambiguity class's error over its scaled sd.
 
 That reading goes to a continuation card: this file is at the 60 KB bar.
+
+## 2026-12-05 addendum: the field question of row P is open again at fitted values
+
+The managing session's ruling (2026-12-05), recorded here; nothing above is changed. Row P's doses (2.5, 5 and 10 mm,
+each at 300 s, floor 20 degrees) were not the field's values. Card ORG2's reading of the field's colour on today's
+posture, with card SFR's instrument (`scripts/clock_level/phase_acf.py`, the network's post-fit ionosphere-free phase
+residual) against the simulator network on the same engine family, gives about 2.9 mm (2026 day 146) and 3.1 mm
+(Oregon, 2026 day 316) at zenith, a post-fit correlation time of 47 s and 24 s against the simulator's 112 s (so an
+injected-equivalent 126 s and 64 s by card SFR's ratio rule), and the 1/sin(e) law with no floor at 20 degrees.
+Files: `D:/GnssProcessorSupport/gates/orgn_step1/DESIGN_user_phase_colour_2026-12-05.md`, section 3, and
+`gates/orgn_step1/pcol/`. So "closed as the field's remedy for this lineage" stands for the doses read, not for the
+state: the field rows at the fitted values (`pcPCf`, 85 starts; `pcPCfo`, 98 Oregon starts) and the bed rows at the
+fixture's exact law (`pcPC`, `pcPCw` with the white part at 1 mm) are ordered on `gnss_processor_m1205r12.exe`; their
+results go to card ORG2. The managing session's own reading of `ufb` against `ufbp` (3D error over stated 3D sigma, by
+10 minutes, float epochs): 0.88, 1.28, 1.41, 1.65, 1.81, 2.05 without the state; 0.83, 0.97, 0.93, 0.95, 1.04, 1.12
+with it, time to 10 cm 56.5 to 48.0 minutes, first hold 74.0 to 86.5 minutes: the float is honest, the gates fire
+later.

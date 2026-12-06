@@ -9,7 +9,7 @@
 - **dates in the text:** 2026-12-05
 - **knobs / posture:** none changed; no key added; nothing armed; no build. The 24 h network is arm A's file with the station list, the window and the product path changed (section 3).
 - **code:** none. Engine `D:/GnssProcessorSupport/gates/exe/x64-Release/gnss_processor_m1205r10.exe`, sha256[:16] b825ff6b4028621e (as card ORG).
-- **run dirs:** `D:/GnssProcessorSupport/runs_orgn/_rap_orgN_n316_24`, `_rap_orgF_n316_24`, `_rap_orgF_n318_24` (the bed of record), `_rap_orgAtf_n316_6`, `_rap_orgAtc_n316_6` (card TET's flag and cut on arm A); read only: `runs_orgn/_rap_orgA2_n316_6`, `runs_gps/_rap_sfc_n146_6`. Scripts and tables: `D:/GnssProcessorSupport/gates/orgn_step1/` (`make_arm24.py`, `user_dist.py` and this card's readers).
+- **run dirs:** `D:/GnssProcessorSupport/runs_orgn/_rap_orgN_n316_24`, `_rap_orgF_n316_24`, `_rap_orgF_n318_24` (the bed of record), `_rap_orgAtf_n316_6`, `_rap_orgAtc_n316_6` (card TET's flag and cut on arm A); read only: `runs_orgn/_rap_orgA2_n316_6`, `runs_gps/_rap_sfc_n146_6`. Code set-change skip (section of 11:40), engine m1205r12: `runs_orgn/_rap_orgFc_n316_24`, `_rap_orgG_n316_24`, `_rap_orgG_n318_24`, `runs_gps/_rap_sfcG_n146_6`. Scripts and tables: `D:/GnssProcessorSupport/gates/orgn_step1/` (`make_arm24.py`, `user_dist.py` and this card's readers).
 - **source:** [ORG](ORG_oregon_regional_network_2026-12-05.md) and [ORG part 2](ORG_oregon_regional_network_2026-12-05_part2.md); the managing session's ruling received after card ORG part 2 (A1 to A3 and the cause tables accepted; items 1 to 5: the bed, the users, the 24 h network, the first hold, this card).
 
 **Outcome.** The bed of record is 45 stations with UKIA00USA as the fourth clean user (hull rule, 74.5 km). Its 24 h networks of days 316 and 318 are healthy: every epoch emitted, no withhold, every pass held, 95 to 99 % held past a satellite's first hour, nine pivot handovers a day (75 of about 127 marks). Day 318's files remove no station. A first hold waits for the 600 s window, then the formal sigma under the odds gate, then 300 s of persistence: 23 to 25 minutes. A common fraction is the model error of the satellite's tree link. Card TET's flag is measure only; its cut follows LFLO00USA from edge to edge and reaches G12 after 230 min.
@@ -678,3 +678,44 @@ re-references carries an R mark.
 certificate release G06 and its flag for 16.5 min, the window and the persistence of a fresh hold. The rest are single
 station events (gross LOS, 5 epochs with marks), two re-realizations of a satellite's phase level and the departure of
 G31. Day 316 has no class (a) event. Nothing run; nothing armed.
+
+## 2026-12-05 11:40: the code set-change skip on the bed (computed)
+
+The managing session's order on the code-bias counters (section of 09:58): the default-off key
+`network.code_disc_skip_set_change` (branch `net/code-disc-skip-set-change`, c2971d9, merged in round 12 at 86776ff;
+refused without `network.code_datum_time_linked`). Engine `gates/exe/x64-Release/gnss_processor_m1205r12.exe`,
+sha256[:16] 3f3ccc13401a666d. Four runs, each exit 0 (`make_orgG.py`, `arm_orgG_keydiff.txt`: only the key and the
+product path changed). Read with `cdss_compare.py` (`cdss_identity__rap_orgFc_n316_24.txt`, `cdss_key__rap_orgG_*.txt`).
+
+- **Round 12, keys off (`_rap_orgFc_n316_24` against `_rap_orgF_n316_24`):** `products.txt` byte-identical; 58 of the
+  64 files in `logs/` byte-identical; the other six differ only in wall-clock fields, the build stamp and paths
+  (`network_datum_graph.csv` last column, `network_service_health.csv` ms_per_epoch_window, `network_run_summary.csv`
+  loop_ms and ms_per_epoch, `network_live.jsonl` wall_ms, the manifest's start record and loop_ms, `main_log.log` no
+  line left once timing lines and the run name are set aside).
+- **The key (`_rap_orgG` against the same-engine run without it; day 318 against `_rap_orgF_n318_24`, round 12 being
+  identical when off):** every product line is identical except B records that differ in the counter alone (69,885 and
+  70,007 lines), the S line (the token `cbsetskip=1`) and its legend line.
+
+| | day 316 without / with | day 318 without / with |
+|---|---|---|
+| code-counter steps (key-epochs, consecutive emissions) | 2,362 / 157 | 2,353 / 174 |
+| set change alone | 2,205 / 0 | 2,179 / 0 |
+| forced mark (satellite in the R record) | 87 / 87 | 105 / 105 |
+| value jump over 0.25 wavelength | 70 / 70 | 69 / 69 |
+| run-end: channel set changes seen, steps not declared | 276, 2,205 | 273, 2,179 |
+
+Forced marks with the key, by the satellite's events: day 316 the second epoch of a re-seed landing 57, gross line of
+sight with its retro bump 21, a datum change on every channel (the purity check's refusal at a handover) 6, the clock
+step test 3; day 318 57, 30 (gross line of sight in its several forms), 12 and 6. No step is left without a cause.
+
+- **E26 day 146 (`_rap_sfcG_n146_6`, 6 h, the wire behind agu3_r11 plus the key):** run-end "code channel set changes
+  seen 0; counter steps not declared 0". The managing session's bar (stated before the run) is met: on a global network
+  the trigger never fires, and the key changes nothing there.
+
+Next, by the managing session's order: gps-user's row R0 on `_rap_orgG_n316_24` and `_rap_orgG_n318_24` against the
+same users on orgF, with the managing session's declared bars (returns to the prior fall to the real re-seeds, no added wrong-looking hold,
+settled value and times not worse). Nothing armed.
+
+## 2026-12-05 night: the colour dose per receiver, continued in card PCD
+
+The colour-dose results (the dose rule, the own-dose check and row cmbD) are in card [PCD](../cards/user-ar/PCD-USER-PHASE-COLOUR-DOSE.md).
