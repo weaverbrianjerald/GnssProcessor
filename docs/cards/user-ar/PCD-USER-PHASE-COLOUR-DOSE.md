@@ -86,3 +86,36 @@ posture with a receiver's own dose goes to the author; the colour state stays at
 The likely cause is recorded as untested. Two rows go to the later list, neither prepared nor run: the separating row
 (own sigma with tau at 171 s) and a one-sided rule (own dose only where lower than the network's; the under-3.3 mm
 group gained 5.5 min at 21 of 25 starts). The close-out opens no new thread.
+
+## 2026-12-06: Oregon's own dose in the armed form, decision D1 as the author ruled it
+
+Decision D1 of `D:/GnssProcessorSupport/gates/baseline_armed_2026-12-06/ROW.md` asked which phase-colour dose the
+Oregon bed's users take in the GPS-only reference as armed (int 91ec203: the field files arm 0.0041 m / 171 s / floor 0
+in `network.closed_loop.user_colour_*`). The author's words, about 09:44 on 2026-12-06, relayed by the managing session:
+"Yes, Oregon's own". The Oregon bed's user arms carry Oregon's own dose, 0.0022 m / 129 s / floor 0 (from pcCo, the
+residual-scale rule of the 2026-12-05 section above), in the user keys; every other key is the field file's as armed.
+The generated reference files and `config/` are unchanged.
+
+Four rows of the same 98 starts (7 receivers, 24 h networks `runs_orgn/_rap_b17n_n<day>_24` replayed, m1205r17
+products), each with the latch key `network.closed_loop.code_latch_bias_coverage`; B17Pko, BC20_orgo and BA20_org
+also carry the rest of the float package, B17Rko does not:
+
+| row | dose and key family | engine | first lasting hold, median (min) | against B17Rko, paired | settled (cm) |
+|---|---|---|---|---|---|
+| B17Rko | the reference as it stood plus the latch key (no colour state) | m1205r17 | 66.25 | | 1.72 |
+| B17Pko | 0.0022 / 129 / 0 in `network.phase_colour_*` | m1205r17 | 41.50 | -24.00 (97 sooner, 0 later; 1 hold lost, 318_18_mcso) | 1.51 |
+| BC20_orgo | 0.0022 / 129 / 0 in `network.closed_loop.user_colour_*` (as decided) | m1206r20 | 41.50 | -24.00 (97 sooner, 0 later; 1 hold lost, 318_18_mcso) | 1.51 |
+| BA20_org | 0.0041 / 171 / 0, the field file's, in the user keys | m1206r20 | 55.00 | -9.00 (78 sooner) | 1.51 |
+
+Paired, BC20_orgo against B17Pko: 0.00 min, 97 equal, the one start without a lasting hold the same in both; the
+closed-loop traces (`logs/closed_loop_trace.csv`, `logs/closed_loop_sat_trace.csv`) byte-equal at 98 of 98 starts; held
+integers free of frames 0 different in 304,975 satellite-epoch-signals. BC20_orgo against BA20_org: -12.00 min (85
+sooner, 10 later, 2 equal; 1 hold lost), settled -0.30 mm paired, hold share 92.1 to 92.9 %. Per receiver against
+B17Rko: cabl -27.25, cond -19.25, mcso -20.50, oakr -30.00, p381 -24.75, tdls -20.25, ukia -28.25 min, every
+paired start sooner (mcso 13 paired: the start 318_18_mcso has no lasting hold). The move of the dose from the network
+keys to the user keys and the engine change (m1205r17 to m1206r20) change nothing on the Oregon users; both rows carry
+the latch key; the field file's dose costs them 12 minutes to the first lasting hold.
+
+Source: `D:/GnssProcessorSupport/gates/baseline_armed_2026-12-06/`: arms `make_armed.py` (families `orgo_` and `org_`,
+`verify_armed.txt`), list `armed_batchC_arms.txt`, `bytecmp_orgo.txt`, `grade_armed_orgo.txt`, `grade_armed_org.txt`,
+ROW.md sections 9 and 10; the managing session's re-count `gates/handover_2026-12-06/oregon_recount.py`.
