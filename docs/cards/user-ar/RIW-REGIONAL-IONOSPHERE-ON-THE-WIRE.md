@@ -14,7 +14,7 @@
   (section 4) and recommends (section 5). It builds on card [NIW](NIW-NETWORK-IONOSPHERE-ON-THE-WIRE.md), whose option A
   (the `K` and `L` records, `network.emit_link_iono` and `network.closed_loop.iono_source`) is built and on
   `int/2026-12-01`.
-- **dates:** 2026-12-05 (pre-registered, read and computed).
+- **dates:** 2026-12-05 (pre-registered, read and computed); 2026-12-06 (the reader's code to 39d3899 checked: the reading stands).
 - **knobs / posture:** none armed, none built. Read: RL0's keys (`network.closed_loop.iono_file`, `iono_file_logs`,
   `iono_file_combine` plane, `iono_file_sigma_form` epoch, `iono_file_stations` (45 orgG stations),
   `iono_file_error_state`, `iono_file_pivot_anchor`) and card NIW's two keys.
@@ -295,3 +295,18 @@ the user's "no records" apart from "no epoch yet", which the live tail's heartbe
      row and tau counted.
 3. **Form (ii)** is not proposed now: a producer seam, run state for the reference and tau, two records, a reader,
    and a row of its own against RL0.
+
+## 2026-12-06: the reader's code on the integration branch since the reading
+
+The card reads `int/2026-12-01` at 9ceea02. To 39d3899 (merge round 19) the files of section 1 changed in eight
+commits, none of which changes what RL0's user takes from the network:
+
+- 43212b0, 2298acb, a9e5f52: the ionosphere file and the product reader read in blocks and parse numbers with
+  `std::from_chars` (optimization items C1 and C8, class 1: the same doubles, gated by their own identity tests).
+- 429957e, ebee674: a third combination, `network.closed_loop.iono_file_combine` "nearest" with
+  `iono_file_nearest_sites`, default unchanged; RL0 runs "plane".
+- 47c8d99, 4d23f2e: the wet-delay seed's sigma rule (`network.closed_loop.zwd_prior_sigma_rule`, default "fixed"),
+  outside the ionosphere path.
+- 05df98b: one predicate for the phase-colour column (`network.closed_loop.user_colour_own_key_only`, default off).
+
+The values, counts, bytes and recommendation of sections 2 to 5 stand. File and line references stay those of 9ceea02.
