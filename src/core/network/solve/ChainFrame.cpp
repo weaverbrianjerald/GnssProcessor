@@ -924,6 +924,60 @@ void networkChainFrameEventRows(NetworkRun& run, const NetworkEpoch& ep, const C
     chainFrameComponentEvents(event, obs, cls, knobs);
 }
 
+namespace {
+
+// ---- The chord table's lookup of a chord's fundamental cycle ------------------------------------
+
+/// One chord cycle of the epoch in the chord table's lookup: its key (station, satellite, signal), read in place
+/// from the cycle, and its position in ChainEpochObs::chords.
+struct ChordCycleRef {
+    int                station{-1};
+    const std::string* sat{nullptr};
+    const std::string* signal{nullptr};
+    std::size_t        index{0};
+};
+
+/// The order of std::tuple<int, std::string, std::string> on (station, sat, signal): negative, zero or positive.
+int chordKeyCompare(int station_a, const std::string& sat_a, const std::string& signal_a, int station_b,
+                    const std::string& sat_b, const std::string& signal_b) {
+    if (station_a != station_b) return station_a < station_b ? -1 : 1;
+    if (const int c = sat_a.compare(sat_b); c != 0) return c;
+    return signal_a.compare(signal_b);
+}
+
+/**
+ * @brief Fill @p refs (cleared first) with the epoch's chord cycles, sorted by key and, within one key, by position.
+ *
+ * The sort is std::sort on a total order (the key, then the position): no buffer of its own, and the entries of one
+ * key end with the last cycle of that key in @p chords, the one a std::map filled by assignment in the order of
+ * @p chords keeps.
+ */
+void chordCycleRefsFill(const std::vector<ChainChordCycle>& chords, std::vector<ChordCycleRef>& refs) {
+    refs.clear();
+    for (std::size_t k = 0; k < chords.size(); ++k)
+        refs.push_back({chords[k].station, &chords[k].sat, &chords[k].signal, k});
+    std::sort(refs.begin(), refs.end(), [](const ChordCycleRef& a, const ChordCycleRef& b) {
+        const int c = chordKeyCompare(a.station, *a.sat, *a.signal, b.station, *b.sat, *b.signal);
+        return c != 0 ? c < 0 : a.index < b.index;
+    });
+}
+
+/// The last chord cycle of key (station, sat, signal) in @p chords, through @p refs (@ref chordCycleRefsFill);
+/// null when the epoch has none.
+const ChainChordCycle* chordCycleFind(const std::vector<ChainChordCycle>& chords,
+                                      const std::vector<ChordCycleRef>& refs, int station, const std::string& sat,
+                                      const std::string& signal) {
+    const auto hi = std::upper_bound(refs.begin(), refs.end(), 0, [&](int, const ChordCycleRef& e) {
+        return chordKeyCompare(station, sat, signal, e.station, *e.sat, *e.signal) < 0;
+    });
+    if (hi == refs.begin()) return nullptr;
+    const ChordCycleRef& last = *(hi - 1);
+    if (chordKeyCompare(station, sat, signal, last.station, *last.sat, *last.signal) != 0) return nullptr;
+    return &chords[last.index];
+}
+
+}  // namespace
+
 std::map<std::tuple<int, std::string, std::string>, std::pair<ChainChordRow, int>>
 networkChainFrameChordTable(NetworkRun& run, const NetworkEpoch& ep, const ChainEpochObs& obs,
                             const ChainEpochClass& cls) {
@@ -950,18 +1004,23 @@ networkChainFrameChordTable(NetworkRun& run, const NetworkEpoch& ep, const Chain
         tree_arcs.insert({e.station, e.sat, e.signal});
         chain_signals.insert(e.sys + "|" + e.signal);
     }
-    std::map<std::tuple<int, std::string, std::string>, const ChainChordCycle*> cyc_of;
-    for (const ChainChordCycle& c : obs.chords) cyc_of[{c.station, c.sat, c.signal}] = &c;
+    // The epoch's chord cycles by key, in a buffer reused from call to call: refilled here from this epoch's
+    // cycles before any lookup (nothing of an earlier epoch is read).
+    thread_local std::vector<ChordCycleRef> chord_cycles;
+    chordCycleRefsFill(obs.chords, chord_cycles);
     auto latticeChord = [&](int station, const std::string& sat, const std::string& sig,
                             long long& out) -> bool {
-        const auto c = cyc_of.find({station, sat, sig});
-        if (c == cyc_of.end()) return false;
-        return chainLatticeChordInteger(lattice, *c->second, out);
+        const ChainChordCycle* const c = chordCycleFind(obs.chords, chord_cycles, station, sat, sig);
+        if (c == nullptr) return false;
+        return chainLatticeChordInteger(lattice, *c, out);
     };
     std::map<std::tuple<int, std::string, std::string>, std::pair<ChainChordRow, int>> new_chords;
     // One row of network_chain_frame.csv at a time, formatted here and written in one call (the buffer is kept
     // across the rows).
     fmt::memory_buffer row_text;
+    // The fill flags of one station's rows, in a buffer reused from station to station and call to call: cleared
+    // at each station's start, then written whole by the recall or by chainChordFloats before any read.
+    thread_local std::vector<char> filled;
     for (std::size_t i = 0; i < stations.size() && i < asm_res.size() && i < est_index_of.size(); ++i) {
         if (est_index_of[i] < 0) continue;
         const ChainAmbColumns cols = chainAmbColumns(asm_res[i]);
@@ -969,7 +1028,7 @@ networkChainFrameChordTable(NetworkRun& run, const NetworkEpoch& ep, const Chain
             static_cast<int>(i), stations[i].name, cols, tree_arcs, chain_signals);
         if (rows.empty()) continue;
         const std::size_t est_idx = static_cast<std::size_t>(est_index_of[i]);
-        std::vector<char> filled;
+        filled.clear();
         // The ring fix's readings asked the same estimator, shared estimate, datum and assembly for the floats of
         // this epoch (nothing between sol-prep and this stash-tail observer writes them): a station whose request
         // is the same list takes that result, which is the same call on the same inputs.

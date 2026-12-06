@@ -23,6 +23,7 @@
 #include "config/NetworkConfigTypes.hpp"
 #include "math/TimeUtils.hpp"           // continuousGpsSeconds (the MW re-flag's epoch clock)
 #include "network/qc/RobustStats.hpp"   // medianPolish2Way (the IF-TD two-way centring)
+#include "network/slip/IfSlipTraceRow.hpp"   // ifSlipTraceRowAppend (network_if_slip.csv)
 #include "network/state/StationParams.hpp"   // the station's parameter set: the ambiguities the drains free
 #include "rinex/MultiRinexSync.hpp"     // SyncedEpoch (se.time in log/event rows)
 
@@ -31,8 +32,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <optional>
 #include <string>
+#include <string_view>
 #include "network/driver/Run.hpp"
 #include "network/state/RunContext.hpp"
 #include "network/driver/SetupResult.hpp"
@@ -945,7 +948,61 @@ double ifTdMedianInPlace(std::vector<double>& v) {
     return (n % 2 == 1) ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]);
 }
 
+/// A text cell appended as it is.
+void ifSlipAppendText(std::string& b, std::string_view s) { b.append(s.data(), s.size()); }
+
+/// Fixed-notation cells at two, three and six decimals, appended with the format strings the trace's
+/// fmt::format calls had: the same bytes, into the buffer instead of a new string.
+void ifSlipFixed2(std::string& b, double v) { fmt::format_to(std::back_inserter(b), "{:.2f}", v); }
+void ifSlipFixed3(std::string& b, double v) { fmt::format_to(std::back_inserter(b), "{:.3f}", v); }
+void ifSlipFixed6(std::string& b, double v) { fmt::format_to(std::back_inserter(b), "{:.6f}", v); }
+
 }  // namespace
+
+void ifSlipTraceRowAppend(std::string& b, const IfSlipTraceRow& r) {
+    fmt::format_to(std::back_inserter(b), "{}", r.week);
+    b += ',';
+    ifSlipFixed3(b, r.tow);
+    b += ',';
+    ifSlipAppendText(b, r.station);
+    b += ',';
+    ifSlipAppendText(b, r.sat);
+    b += ',';
+    ifSlipAppendText(b, r.sig1);
+    b += ',';
+    ifSlipAppendText(b, r.sig2);
+    b += ',';
+    ifSlipFixed2(b, r.el);
+    b += ',';
+    ifSlipFixed6(b, r.sat_centre ? r.dd_raw : r.dd);
+    b += ',';
+    ifSlipFixed6(b, r.sat_centre ? (r.dd_raw - r.dd + r.med) : r.med);
+    b += ',';
+    ifSlipFixed6(b, r.s_pool);
+    b += ',';
+    ifSlipFixed6(b, r.ewma_scale);
+    b += ',';
+    fmt::format_to(std::back_inserter(b), "{}", r.count);
+    b += ',';
+    ifSlipFixed3(b, r.w);
+    b += ',';
+    ifSlipFixed6(b, r.s_eff);
+    b += ',';
+    ifSlipFixed3(b, r.emap);
+    b += ',';
+    ifSlipFixed6(b, r.thr);
+    b += ',';
+    ifSlipFixed6(b, r.floor_m);
+    b += ',';
+    ifSlipFixed6(b, r.abs_dev);
+    b += ',';
+    b += r.flagged ? '1' : '0';
+    b += ',';
+    b += r.carry_warm ? '1' : '0';
+    b += ',';
+    b += r.is_ref ? '1' : '0';
+    b += '\n';
+}
 
 IfTdSatClockVerdict ifTdSatClockClassify(const std::vector<IfTdSatClockSample>& samples,
                                          int min_stations, double min_fraction,
@@ -1042,6 +1099,9 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
     // Alias block (INC-6 migration mechanic).
     const auto& sta_if_resets   = pa.sta_if_resets;
     auto&       if_slip_trace   = traces.if_slip_trace;
+    // The trace's row buffer: kept across rows and epochs so that a row allocates nothing once it has
+    // grown, cleared at each row's start.  The driver runs on the main thread.
+    thread_local std::string if_slip_row;
     // Thin event forwarder, a textual copy of the run-TU lambda (see above).
     auto emitEvent = [&](const char* tier, const char* event,
                          const std::string& sat, const std::string& station,
@@ -1667,26 +1727,43 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                     // Trace row with the full decision context for this (station,
                     // sat, pair) sample.  sc.ewma_scale and sc.count are the
                     // decision-time (pre-update) values that s_eff is formed from.
-                    if (if_slip_trace.is_open())
-                        if_slip_trace
-                            << se.time.week << ',' << fmt::format("{:.3f}", se.time.tow) << ','
-                            << stations[sp->sta].name << ',' << sp->sat << ','
-                            << sp->sig1 << ',' << sp->sig2 << ','
-                            << fmt::format("{:.2f}", sp->el) << ','
-                            << fmt::format("{:.6f}", sat_centre ? sp->dd_raw : sp->dd) << ','
-                            << fmt::format("{:.6f}", sat_centre ? (sp->dd_raw - sp->dd + med) : med) << ','
-                            << fmt::format("{:.6f}", s_pool) << ',' << fmt::format("{:.6f}", sc.ewma_scale) << ','
-                            << sc.count << ',' << fmt::format("{:.3f}", w) << ','
-                            << fmt::format("{:.6f}", s_eff) << ',' << fmt::format("{:.3f}", emap) << ','
-                            << fmt::format("{:.6f}", thr) << ',' << fmt::format("{:.6f}", floor_m) << ','
-                            << fmt::format("{:.6f}", abs_dev) << ',' << (flagged ? 1 : 0) << ','
-                            << (carry_warm ? 1 : 0) << ','
-                            // The detector's own reference flag (§22 column).  On a
-                            // reference arc dd is identically 0, so `flagged` above
-                            // is structurally false and the pooled test carries no
-                            // information; the common-band scope's reference-arc
-                            // clause reacts to that.  Trace-only.
-                            << (sp->is_ref ? 1 : 0) << '\n';
+                    // The row is formatted into the trace's buffer and written whole: the stream
+                    // receives the same bytes in the same order as cell by cell.
+                    if (if_slip_trace.is_open()) {
+                        IfSlipTraceRow row;
+                        row.week       = se.time.week;
+                        row.tow        = se.time.tow;
+                        row.station    = stations[sp->sta].name;
+                        row.sat        = sp->sat;
+                        row.sig1       = sp->sig1;
+                        row.sig2       = sp->sig2;
+                        row.el         = sp->el;
+                        row.sat_centre = sat_centre != nullptr;
+                        row.dd         = sp->dd;
+                        row.dd_raw     = sp->dd_raw;
+                        row.med        = med;
+                        row.s_pool     = s_pool;
+                        row.ewma_scale = sc.ewma_scale;
+                        row.count      = sc.count;
+                        row.w          = w;
+                        row.s_eff      = s_eff;
+                        row.emap       = emap;
+                        row.thr        = thr;
+                        row.floor_m    = floor_m;
+                        row.abs_dev    = abs_dev;
+                        row.flagged    = flagged;
+                        row.carry_warm = carry_warm;
+                        // The detector's own reference flag (§22 column).  On a
+                        // reference arc dd is identically 0, so `flagged` above
+                        // is structurally false and the pooled test carries no
+                        // information; the common-band scope's reference-arc
+                        // clause reacts to that.  Trace-only.
+                        row.is_ref     = sp->is_ref;
+                        if_slip_row.clear();
+                        ifSlipTraceRowAppend(if_slip_row, row);
+                        if_slip_trace.write(if_slip_row.data(),
+                                            static_cast<std::streamsize>(if_slip_row.size()));
+                    }
                 }
 
                 // (4) Fold clean survivors into the station-pair EWMA (slips excluded).
