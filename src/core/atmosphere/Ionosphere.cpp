@@ -65,16 +65,14 @@ namespace GnssProcessor {
         }
 
         std::string line;
-        bool in_header = true;
         size_t line_count = 0;
 
         while (std::getline(file, line)) {
             ++line_count;
-            if (in_header && line.find("END OF HEADER") != std::string::npos) {
-                in_header = false;
-                continue;
-            }
-            if (in_header && line.find("IONOSPHERIC CORR") != std::string::npos) {
+            // The header ends here, and nothing after it is read: every test below is of a header line.
+            // (A RINEX 4 file has no IONOSPHERIC CORR header line; its ION body records were never read.)
+            if (line.find("END OF HEADER") != std::string::npos) break;
+            if (line.find("IONOSPHERIC CORR") != std::string::npos) {
                 // RINEX inherits Fortran's 'D' exponent marker, and IGS BRDC files use
                 // either 'E' ("2.5146E-08") or 'D' ("3.4459D-08").  operator>>(double)
                 // accepts only 'E', so 'D' is normalised to 'E' here; otherwise a valid

@@ -899,6 +899,7 @@ add_executable(gnss_tests
     tests/test_rtcm_ssr_phase_bias.cpp
     tests/test_ssr_reference_time.cpp
     tests/test_ssr_clock_orbit_pairing.cpp
+    tests/test_ssr_orbit_clock_parts.cpp
     tests/test_ssr_bias_coverage.cpp
     tests/test_rtcm_stream_dating.cpp
     tests/test_epoch_cadence.cpp
@@ -1010,6 +1011,7 @@ add_executable(gnss_tests
     tests/test_sp3_duplicate_epochs.cpp
     tests/test_sp3_header_end.cpp
     tests/test_clk_header_end.cpp
+    tests/test_klobuchar_header_only.cpp
     tests/test_antenna_satellite_index.cpp
     tests/test_path_resolver_bias_file.cpp
     tests/test_windup_census_config.cpp
