@@ -19,6 +19,9 @@
  *     (trailing text, a leading space or '+', hexadecimal, inf, nan, out of range, subnormal, negative zero,
  *     empty, a negative value through stoul): the same records, contract, statuses and ok flag.
  *  3. A long line followed by a shorter line of the same tag reads none of the long line's fields.
+ *  4. The reserved record and satellite vectors (the record vector at the count of E lines of six fields or more,
+ *     each epoch's satellites at the previous epoch's count) give the same records when satellite counts rise and
+ *     fall, epochs close by H or E, and E lines start no record (too short, malformed, a longer tag).
  */
 #include <gtest/gtest.h>
 
@@ -877,4 +880,45 @@ TEST(NetworkProductReaderFields, AShortLineReadsNoFieldOfALongerLineBefore) {
     EXPECT_EQ(recs[0].serialized_disc.code.count("G06|C2W"), 0u);
     ASSERT_TRUE(recs[1].declaration_refresh.has_value());
     EXPECT_TRUE(recs[1].declaration_refresh->bands.at("G").at('2').phase.empty());
+}
+
+TEST(NetworkProductReaderFields, ReservedVectorsGiveTheSameRecords) {
+    // The reader reserves its record vector at the count of E lines of six fields or more and each epoch's
+    // satellite vector at the previous epoch's count.  Epochs here rise and fall in satellite count (so a reserve
+    // is exceeded and over-provisioned), close by H or E, and are mixed with E lines that start no record: too
+    // short, a malformed number, and a tag that only starts with 'E'.
+    std::string text = "S,REF00XXX,-1,wu93,1,2,1,0,0.25,1,igs_final\n";
+    const int counts[] = { 3, 7, 1, 0, 12, 12, 2, 40, 5, 33 };
+    int tow = 345600;
+    std::size_t expected_records = 0;
+    for (int e = 0; e < 10; ++e, tow += 30) {
+        if (e % 3 == 1) text += "H,2400," + std::to_string(tow) + ",ok,1.0,30,-\n";
+        text += "E,2400," + std::to_string(tow) + ",12,1,2\n";
+        ++expected_records;
+        for (int s = counts[e]; s > 0; --s) {   // satellites in descending order, so the sat index is exercised
+            const std::string sat = (s < 10 ? "G0" : "G") + std::to_string(s);
+            text += "C," + sat + ",0." + std::to_string(s) + ",0," + std::to_string(e) + "\n";
+            text += "B," + sat + ",C1C,1.25," + std::to_string(s) + "\n";
+            text += "P," + sat + ",L1C,2.5,0,1," + std::to_string(e) + "\n";
+        }
+        if (e == 4) text += "E,2400,1,2\n";              // too short: no record
+        if (e == 6) text += "E,2400,x,12,1,2\n";         // a malformed number: the epoch closes, no record starts
+        if (e == 7) text += "EX,2400,1,2,3,4,5\n";       // an unknown tag
+    }
+    const std::string path = writeFile("reserved_vectors.txt", text);
+    expectSameAsReference(path, "reserved vectors");
+
+    bool ok = true;
+    const auto recs = NetworkProductReader::read(path, &ok);
+    EXPECT_FALSE(ok);
+    ASSERT_EQ(recs.size(), expected_records);
+    for (std::size_t e = 0; e < recs.size(); ++e) {
+        // The malformed E line completes epoch 6 and starts no record, so the next E line completes nothing and
+        // every record keeps its own satellites.
+        EXPECT_EQ(recs[e].epoch.sats.size(), static_cast<std::size_t>(counts[e])) << e;
+        for (const auto& s : recs[e].epoch.sats) {
+            EXPECT_EQ(s.code_bias_m.size(), 1u);
+            EXPECT_EQ(s.phase_bias.size(), 1u);
+        }
+    }
 }

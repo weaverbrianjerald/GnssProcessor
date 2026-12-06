@@ -6,6 +6,11 @@
  *        std::from_chars does not take whole (a leading '+' or space, trailing text, hex, inf, out of range,
  *        empty), which go to std::stod as before.
  *
+ * The traces are read in 4 MB blocks, one block held at a time, the unfinished last line carried into the next
+ * block.  A second case reads traces longer than a block: a line whose newline is a block's last byte, a line that
+ * crosses a block's end, a CRLF pair whose CR and LF fall on the two sides of a block's end, a last line without a
+ * newline that ends exactly at a block's end, and two empty traces (a header with and without its newline).
+ *
  * The expected values follow the std::stod reader: a field is a number when std::stod parses a non-empty prefix to
  * a finite value (so "+1.5", " 2.25", "1.75abc" and "0x1p-2" are numbers; "inf", "1e400" and "" are not).
  */
@@ -103,5 +108,98 @@ TEST(NetworkIonoFileReadEdges, LinesFieldsAndNumbersAsTheStodReader) {
     EXPECT_TRUE(f.position("AAAA00XXX", p));
     EXPECT_DOUBLE_EQ(p[2], 4801568.0);
     EXPECT_FALSE(f.position("AAAA00XXXB", p));
+    fs::remove_all(dir);
+}
+
+namespace {
+
+/// The reader's block (NetworkIonoFile.cpp, TraceLines): 4 MB of the trace after its header.
+constexpr std::size_t kTraceBlock = std::size_t{1} << 22;
+
+/// An ionosphere trace whose rows are numbered: row i is satellite G(i % 32 + 1) at epoch i / 32 (30 s apart),
+/// with iono_total_m = i.  The unused azimuth field pads a row to a chosen length.
+struct NumberedIonoTrace {
+    std::string data;      ///< Everything after the header line.
+    std::size_t rows{ 0 };
+
+    static std::string sat(std::size_t i) {
+        const std::size_t n = i % 32 + 1;
+        return (n < 10 ? "G0" : "G") + std::to_string(n);
+    }
+    static double gpsSeconds(std::size_t i) { return kT0 + 30.0 * static_cast<double>(i / 32); }
+
+    std::string row(std::size_t pad, const char* eol) const {
+        const std::size_t i = rows;
+        return "2420," + std::to_string(97200 + 30 * (i / 32)) + ".000,AAAA00XXX," + sat(i) + ",0.1,40.0,90.0"
+             + std::string(pad, '0') + ",1.0," + std::to_string(i) + eol;
+    }
+    std::size_t add(std::size_t pad = 0, const char* eol = "\n") {
+        data += row(pad, eol);
+        return rows++;
+    }
+    /// Rows until the data ends exactly at @p end; the last row ends with @p eol.  Returns that row's number.
+    std::size_t addUntil(std::size_t end, const char* eol = "\n") {
+        while (data.size() + 3 * row(0, eol).size() < end) add();   // leaves room for one row and its padding
+        const std::size_t base = row(0, eol).size();
+        return add(end - data.size() - base, eol);
+    }
+};
+
+}  // namespace
+
+TEST(NetworkIonoFileReadEdges, TracesLongerThanABlockReadLineByLine) {
+    // The trace is read in 4 MB blocks with the unfinished last line carried into the next block.  Offsets below
+    // count from the first byte after the header line, where the first block starts.
+    const fs::path dir = fs::temp_directory_path() / "iono_file_edges_blocks";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+
+    NumberedIonoTrace t;
+    const std::size_t at_end_1 = t.addUntil(kTraceBlock);                 // its '\n' is the block's last byte
+    const std::size_t after_1 = t.add();
+    t.addUntil(2 * kTraceBlock - 10);
+    const std::size_t straddling = t.add();                               // crosses the second block's end
+    const std::size_t crlf = t.addUntil(3 * kTraceBlock + 1, "\r\n");     // CR at 3 blocks - 1, LF at 3 blocks
+    const std::size_t after_3 = t.add();
+    const std::size_t last = t.add();
+    ASSERT_GT(t.data.size(), 3 * kTraceBlock);
+    writeBinary(dir / "network_ionosphere.csv",
+                "week,tow,station,sat,iono_m,elevation_deg,azimuth_deg,x_lin_m,iono_total_m\n" + t.data);
+
+    // The receivers: 4 MB of rows of unlisted receivers, then the listed one, its line without a newline ending
+    // exactly at the block's end (its ecef_z padded with zeros).
+    std::string stations;
+    for (std::size_t k = 0; stations.size() + 200 < kTraceBlock; ++k)
+        stations += "Z" + std::to_string(k) + "00XXX,network,1.0,2.0,3.0,G:L1C L2W\n";
+    const std::string head = "AAAA00XXX,network,4075580.0,931854.0,4801568.0";
+    const std::string tail = ",G:L1C L2W";
+    stations += head + std::string(kTraceBlock - stations.size() - head.size() - tail.size(), '0') + tail;
+    ASSERT_EQ(stations.size(), kTraceBlock);
+    writeBinary(dir / "network_stations.csv", "station,role,ecef_x,ecef_y,ecef_z,phase_tracking\n" + stations);
+
+    // Two empty traces: a header with its newline and nothing after it, and a header without a newline.
+    writeBinary(dir / "network_ring_fix.csv", "week,tow,station,sat,sig1,sig2,ring,candidate,state,refused\n");
+    writeBinary(dir / "network_chain_edges.csv",
+                "week,tow,system,family,band,comp,r1,edge_sta,edge_sat,child,parent,depth,target_m,target_cyc");
+
+    std::string error;
+    const NetworkIonoFile f = NetworkIonoFile::read(dir.string(), { "AAAA00XXX" }, error);
+    ASSERT_TRUE(error.empty()) << error;
+    EXPECT_EQ(f.counts().rows, t.rows);   // every row once: none lost or split at a block's end
+    EXPECT_EQ(f.counts().epochs, (t.rows + 31) / 32);
+    EXPECT_EQ(f.counts().ring_fix_rows, 0u);
+    EXPECT_EQ(f.counts().pin_rows, 0u);
+    EXPECT_EQ(f.counts().rows_integer, 0u);
+    for (const std::size_t i : { std::size_t{ 0 }, at_end_1, after_1, straddling, crlf, after_3, last }) {
+        const NetworkIonoEpoch* e = f.epochAt(NumberedIonoTrace::gpsSeconds(i));
+        ASSERT_NE(e, nullptr) << i;
+        const auto& links = e->at("AAAA00XXX");
+        ASSERT_EQ(links.count(NumberedIonoTrace::sat(i)), 1u) << i;
+        EXPECT_EQ(links.at(NumberedIonoTrace::sat(i)).iono_m, static_cast<double>(i)) << i;
+        EXPECT_EQ(links.at(NumberedIonoTrace::sat(i)).elevation_deg, 40.0) << i;
+    }
+    std::array<double, 3> p{};
+    ASSERT_TRUE(f.position("AAAA00XXX", p));
+    EXPECT_EQ(p[2], 4801568.0);
     fs::remove_all(dir);
 }
