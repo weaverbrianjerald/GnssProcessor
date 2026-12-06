@@ -456,17 +456,14 @@ target_include_directories(gnss_core PUBLIC include)
 # decomposition (INC-0..12) relocated the template-heavy epoch-loop body into the
 # filter/Network* seams, shrinking the driver TU from ~14.7k to ~1.6k lines, back
 # under the section limit.  ApplicationNetworkAssembly.cpp keeps it (the PASS-B
-# per-station Eigen assembly still crosses the limit).
+# per-station Eigen assembly still crosses the limit).  src/core/network/qc/RhsAttrib.cpp joined them when the
+# attribution frame came to keep each station's LDLT factor and to take the epoch's station blocks by swap
+# (C1128 in Debug, merge round 20 of int/2026-12-01).
 if(MSVC)
     set_source_files_properties(src/core/filter/KalmanFilter.cpp
         src/core/network/driver/ApplicationNetworkAssembly.cpp
+        src/core/network/qc/RhsAttrib.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
-    # src/core/network/qc/RhsAttrib.cpp: the attribution frame's kept LDLT factors and its hand-over of the
-    # epoch's station blocks by swap (merge round 20 of int/2026-12-01) took it over the Debug section limit
-    # (C1128).  Debug only for that round, because its Release engine was already built without the flag: the
-    # generator expression leaves the Release compile command of this file as it was.
-    set_source_files_properties(src/core/network/qc/RhsAttrib.cpp
-        PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:/bigobj>")
     # tests/network/test_block_baarda.cpp sits at the Debug section limit through the network
     # run-context headers it includes (card CTU section 14 added a few template members
     # there and tipped it over, C1128).
