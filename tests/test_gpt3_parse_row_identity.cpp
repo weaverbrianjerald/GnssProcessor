@@ -5,8 +5,10 @@
  *
  * The reference is that loop, carried verbatim (an std::istringstream over the line, up to 64 extractions,
  * stopping at the first that fails).  Two beds:
- *  - every data row of the shipped gpt3_5.grd, where the model finds it by default
- *    (<project root>/data/static/gpt3/gpt3_5.grd; skipped when the file is not on disk);
+ *  - every data row of the shipped gpt3_5.grd: the file named by the environment variable GNSS_GPT3_GRID when
+ *    it is set, else where the model finds it by default (<project root>/data/static/gpt3/gpt3_5.grd).  The
+ *    case skips when neither file is on disk, and a skip means this case DID NOT RUN: a build tree without
+ *    data/ (a worktree) sets GNSS_GPT3_GRID to run it;
  *  - synthetic rows, each with one odd token or separator: a sign '+', nan, inf, hex, a bare exponent,
  *    trailing characters, a comma, out-of-range and subnormal values, negative zero, the smallest normal, a
  *    long token, tab / VT / FF / CR separators, a non-ASCII byte, a short row, a row with extra tokens.
@@ -22,6 +24,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -98,9 +101,12 @@ std::string join(const std::vector<std::string>& t, const std::string& sep = "  
 }  // namespace
 
 TEST(Gpt3ParseRowIdentity, EveryRowOfTheShippedGridReadsBitForBitAsBefore) {
+    const char* env = std::getenv("GNSS_GPT3_GRID");
     const std::filesystem::path grid =
-        std::filesystem::path(GNSS_PROJECT_ROOT) / "data" / "static" / "gpt3" / "gpt3_5.grd";
-    if (!std::filesystem::exists(grid)) GTEST_SKIP() << "no grid at " << grid.string();
+        (env && *env) ? std::filesystem::path(env)
+                      : std::filesystem::path(GNSS_PROJECT_ROOT) / "data" / "static" / "gpt3" / "gpt3_5.grd";
+    if (!std::filesystem::exists(grid))
+        GTEST_SKIP() << "NOT RUN: no grid at " << grid.string() << " (set GNSS_GPT3_GRID to the grid file)";
     std::ifstream f(grid);
     ASSERT_TRUE(f.is_open());
     std::string line;
