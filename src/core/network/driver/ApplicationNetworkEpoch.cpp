@@ -92,6 +92,7 @@
 #include "network/carry/InstallCarry.hpp" // installPosterior and the WL zone-4 fold / inject
 #include "network/carry/DdPriorBuild.hpp" // networkBuildCarryDdPriors
 #include "network/solve/SolveGlue.hpp" // datum, solve and within-epoch RAIM
+#include "network/solve/HeldStationSolutions.hpp" // every station's local solution, held once after the solve
 #include "network/diag/IonoDiag.hpp"    // iono / ZWD / anchor-info viz traces
 #include "network/diag/DdFrac.hpp"    // cross-station DD fractional-residual trace
 #include "network/ar/SdEwlAr.hpp"   // SD EWL Route B integer decision
@@ -481,6 +482,9 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     networkSubBegin(run, SB_SOLVEGLUE);  // pre-solve prep + clock predict + solve + within-epoch re-solve
     ep.solve = networkSolveGlue(run, ep, ep.ws, ep.assembly.est_index_of, ep.dd_build, ep.events);
     if (ep.solve.action == EpochAction::SkipEpoch) return LoopSignal::Next;
+    // Every station's local solution for ep.solve.x_s, computed once: the stages below ask the
+    // estimator for it with these bytes and get the held vector (the same arithmetic's result).
+    networkHoldStationSolutions(run, ep);
     networkSubEnd(run, SB_SOLVEGLUE);   // close solve glue; net excludes the internal solve/reduce
     networkSubBegin(run, SB_INSTALL);   // carry_driver.installPosterior, DD posterior mean/cov readback
     // Installs the DD posterior (mean and covariance) back into the carry from the

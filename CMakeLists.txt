@@ -396,6 +396,7 @@ add_library(gnss_core STATIC
     src/core/network/carry/InstallCarry.cpp
     src/core/network/carry/DdPriorBuild.cpp
     src/core/network/solve/SolveGlue.cpp
+    src/core/network/solve/HeldStationSolutions.cpp
     src/core/network/solve/CodeBiasDatum.cpp
     src/core/network/solve/ClockDatum.cpp
     src/core/network/solve/RankGate.cpp
@@ -726,6 +727,7 @@ add_executable(gnss_tests
     tests/test_rinex3_phase_shift.cpp
     tests/test_rinex_header_seed_window.cpp
     tests/network/test_network_normal_equations.cpp
+    tests/network/test_held_station_solutions.cpp
     tests/network/test_network_detached_fold.cpp
     tests/network/test_neq_station_prior_before_pd.cpp
     tests/network/test_neq_sparse_station_normals.cpp
