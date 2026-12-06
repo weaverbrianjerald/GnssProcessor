@@ -13,7 +13,12 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstddef>
 #include <fstream>
+#include <iterator>
+#include <memory>
+#include <mutex>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -100,44 +105,13 @@ namespace {
 
 } // namespace
 
-StationInfoFile::StationInfoFile(LogManager& log_manager)
-    : log_manager_(log_manager) {}
+namespace {
 
-std::size_t StationInfoFile::load(const std::filesystem::path& sif_json) {
-    auto log = log_manager_.getLogger("station_info");
-
-    std::ifstream f(sif_json);
-    if (!f.is_open()) {
-        log->error("SIF: cannot open '{}'", sif_json.string());
-        return 0;
-    }
-
-    nlohmann::json doc;
-    try {
-        f >> doc;
-    } catch (const std::exception& e) {
-        log->error("SIF: JSON parse error in '{}': {}", sif_json.string(), e.what());
-        return 0;
-    }
-
-    double meta_epoch = 2020.0;
-    std::string meta_frame;
-    if (auto mit = doc.find("METADATA"); mit != doc.end() && mit->is_object()) {
-        meta_epoch = jnum(*mit, "REFERENCE_EPOCH", 2020.0);
-        meta_frame = jstr(*mit, "REFERENCE_FRAME");
-    }
-
-    auto sit = doc.find("STATIONS");
-    if (sit == doc.end() || !sit->is_array()) {
-        log->error("SIF: '{}' has no STATIONS array", sif_json.string());
-        return 0;
-    }
-
-    std::size_t added = 0;
-    for (const auto& sj : *sit) {
-        StationInfo st;
-        st.id = jstr(sj, "ID");
-        if (st.id.empty()) continue;  // a station with no ID is unusable
+    /**
+     * Fill one station record from its JSON object: everything below the ID, which the caller has read.
+     * Shared by the whole-file load and the build at first lookup, so a record is the same either way.
+     */
+    void fillStation(const nlohmann::json& sj, double meta_epoch, const std::string& meta_frame, StationInfo& st) {
         st.domes = jstr(sj, "DOMES");
         st.description = jstr(sj, "DESCRIPTION");
         st.reference_frame = meta_frame;
@@ -302,12 +276,302 @@ std::size_t StationInfoFile::load(const std::filesystem::path& sif_json) {
                 }
             }
         }
+    }
+
+    /// The rest of a stream read in large blocks: in text mode, the characters `f >> doc` read.
+    std::string readText(std::ifstream& f) {
+        constexpr std::size_t kBlock = std::size_t{1} << 22;
+        std::string text;
+        std::vector<char> block(kBlock);
+        while (f.read(block.data(), static_cast<std::streamsize>(kBlock)) || f.gcount() > 0)
+            text.append(block.data(), static_cast<std::size_t>(f.gcount()));
+        return text;
+    }
+
+    /// Input iterator over a text that publishes how far the JSON parser has read.
+    struct CursorIterator {
+        using iterator_category = std::input_iterator_tag;
+        using value_type = char;
+        using difference_type = std::ptrdiff_t;
+        using pointer = const char*;
+        using reference = const char&;
+
+        const char* p{ nullptr };
+        const char** cursor{ nullptr };   ///< Set to the position after each character read.
+
+        reference operator*() const { return *p; }
+        CursorIterator& operator++() {
+            ++p;
+            *cursor = p;
+            return *this;
+        }
+        CursorIterator operator++(int) {
+            CursorIterator old = *this;
+            ++*this;
+            return old;
+        }
+        bool operator==(const CursorIterator& o) const { return p == o.p; }
+        bool operator!=(const CursorIterator& o) const { return p != o.p; }
+    };
+
+    /// One element of the STATIONS array as the scan saw it: its text and the two keys the index needs.
+    struct ScannedRecord {
+        std::size_t begin{ 0 };   ///< Offset of the record's '{' in the file text.
+        std::size_t end{ 0 };     ///< One past its '}'.
+        std::string id;           ///< As jstr(record, "ID") reads it: the last ID key's string value, else empty.
+        std::string domes;        ///< As jstr(record, "DOMES") reads it.
+    };
+
+    /**
+     * The SAX pass over a SIF file: the whole JSON syntax check (the parser the whole-document parse uses, non-strict
+     * as `f >> doc` is, so its error text is the same), and what the DOM reads would find: the last METADATA value and
+     * its text, the last STATIONS value, and for each object element of that array its text span with its ID and
+     * DOMES.  A repeated key keeps its last value, as the DOM does.
+     */
+    class SifScan {
+    public:
+        using json = nlohmann::json;
+
+        explicit SifScan(const char* base) : base_(base), cursor_(base) {}
+
+        const char** cursor() { return &cursor_; }
+
+        bool failed{ false };                 ///< The syntax check failed.
+        std::string error;                    ///< The parser's message (the whole-document parse's e.what()).
+        bool meta_object{ false };            ///< The last METADATA value is an object.
+        std::size_t meta_begin{ 0 }, meta_end{ 0 };   ///< Its text span.
+        bool stations_array{ false };         ///< The last STATIONS value is an array.
+        std::vector<ScannedRecord> records;   ///< Its object elements, in order.
+
+        bool null() { return scalar(nullptr); }
+        bool boolean(bool) { return scalar(nullptr); }
+        bool number_integer(json::number_integer_t) { return scalar(nullptr); }
+        bool number_unsigned(json::number_unsigned_t) { return scalar(nullptr); }
+        bool number_float(json::number_float_t, const json::string_t&) { return scalar(nullptr); }
+        bool string(json::string_t& v) { return scalar(&v); }
+        bool binary(json::binary_t&) { return scalar(nullptr); }
+
+        bool start_object(std::size_t) { return start(true); }
+        bool start_array(std::size_t) { return start(false); }
+
+        bool key(json::string_t& k) {
+            if (depth_ == 1 && root_object_)
+                pending_ = (k == "METADATA") ? Root::Meta : (k == "STATIONS") ? Root::Stations : Root::Other;
+            else if (depth_ == 3 && in_record_)
+                field_ = (k == "ID") ? Field::Id : (k == "DOMES") ? Field::Domes : Field::None;
+            return true;
+        }
+
+        bool end_object() {
+            if (depth_ == 3 && in_record_) {
+                cur_.end = offset();
+                records.push_back(std::move(cur_));
+                in_record_ = false;
+            } else if (depth_ == 2 && in_meta_) {
+                meta_end = offset();
+                in_meta_ = false;
+            }
+            --depth_;
+            return true;
+        }
+
+        bool end_array() {
+            if (depth_ == 2 && in_stations_) in_stations_ = false;
+            --depth_;
+            return true;
+        }
+
+        bool parse_error(std::size_t, const std::string&, const nlohmann::detail::exception& ex) {
+            failed = true;
+            error = ex.what();
+            return false;
+        }
+
+    private:
+        enum class Root { None, Meta, Stations, Other };
+        enum class Field { None, Id, Domes };
+
+        std::size_t offset() const { return static_cast<std::size_t>(cursor_ - base_); }
+
+        /// A value whose parent is the root object.
+        void rootValue(bool object, bool array) {
+            const Root r = pending_;
+            pending_ = Root::None;
+            if (r == Root::Meta) {
+                meta_object = object;
+                in_meta_ = object;
+                if (object) meta_begin = offset() - 1;
+            } else if (r == Root::Stations) {
+                records.clear();
+                stations_array = array;
+                in_stations_ = array;
+            }
+        }
+
+        /// A value whose parent is a record: ID and DOMES keep a string value, any other value reads as empty.
+        void recordValue(const std::string* v) {
+            if (field_ == Field::Id) cur_.id = v ? *v : std::string();
+            else if (field_ == Field::Domes) cur_.domes = v ? *v : std::string();
+            field_ = Field::None;
+        }
+
+        bool scalar(const std::string* v) {
+            if (depth_ == 1 && root_object_) rootValue(false, false);
+            else if (depth_ == 3 && in_record_) recordValue(v);
+            return true;
+        }
+
+        bool start(bool object) {
+            if (depth_ == 0) {
+                root_object_ = object;
+            } else if (depth_ == 1 && root_object_) {
+                rootValue(object, !object);
+            } else if (depth_ == 2 && in_stations_) {
+                if (object) {
+                    in_record_ = true;
+                    cur_ = ScannedRecord{};
+                    cur_.begin = offset() - 1;
+                    field_ = Field::None;
+                }
+            } else if (depth_ == 3 && in_record_) {
+                recordValue(nullptr);
+            }
+            ++depth_;
+            return true;
+        }
+
+        const char* base_;
+        const char* cursor_;
+        int depth_{ 0 };
+        bool root_object_{ false };
+        Root pending_{ Root::None };
+        bool in_meta_{ false };
+        bool in_stations_{ false };
+        bool in_record_{ false };
+        Field field_{ Field::None };
+        ScannedRecord cur_;
+    };
+
+} // namespace
+
+StationInfoFile::StationInfoFile(LogManager& log_manager)
+    : log_manager_(log_manager) {}
+
+std::size_t StationInfoFile::load(const std::filesystem::path& sif_json) {
+    auto log = log_manager_.getLogger("station_info");
+
+    std::ifstream f(sif_json);
+    if (!f.is_open()) {
+        log->error("SIF: cannot open '{}'", sif_json.string());
+        return 0;
+    }
+    auto file = std::make_unique<LoadedFile>();
+    file->text = readText(f);
+
+    // The whole file passes the syntax check here, as the whole-document parse did; the records are only located.
+    SifScan scan(file->text.data());
+    const char* const b = file->text.data();
+    const CursorIterator first{ b, scan.cursor() };
+    const CursorIterator last{ b + file->text.size(), scan.cursor() };
+    nlohmann::json::sax_parse(first, last, &scan, nlohmann::json::input_format_t::json, /*strict=*/false);
+    if (scan.failed) {
+        log->error("SIF: JSON parse error in '{}': {}", sif_json.string(), scan.error);
+        return 0;
+    }
+
+    if (scan.meta_object) {
+        const nlohmann::json meta =
+            nlohmann::json::parse(b + scan.meta_begin, b + scan.meta_end);
+        file->meta_epoch = jnum(meta, "REFERENCE_EPOCH", 2020.0);
+        file->meta_frame = jstr(meta, "REFERENCE_FRAME");
+    }
+
+    if (!scan.stations_array) {
+        log->error("SIF: '{}' has no STATIONS array", sif_json.string());
+        return 0;
+    }
+
+    // Index every record now (the same keys, the same order, first wins); build each at its first lookup.
+    const std::size_t file_index = files_.size();
+    std::size_t added = 0;
+    for (const ScannedRecord& r : scan.records) {
+        if (r.id.empty()) continue;  // a station with no ID is unusable
+        const std::size_t idx = stations_.size();
+        const std::string id_u = upperTrim(r.id);
+        const std::string dm   = upperTrim(r.domes);
+        stations_.emplace_back();
+        pending_.push_back(PendingRecord{ file_index, r.begin, r.end });
+        if (!id_u.empty()) {
+            by_id_.emplace(id_u, idx);
+            if (id_u.size() >= 4) by_id4_.emplace(id_u.substr(0, 4), idx);  // first wins
+        }
+        if (!dm.empty()) by_domes_.emplace(dm, idx);
+        ++added;
+    }
+    if (added > 0) files_.push_back(std::move(file));
+
+    log->info("SIF: ingested {} stations from '{}'", added, sif_json.string());
+    return added;
+}
+
+const StationInfo& StationInfoFile::record_(std::size_t idx) const {
+    std::lock_guard<std::mutex> lock(build_mutex_);
+    std::optional<StationInfo>& slot = stations_[idx];
+    if (!slot) {
+        const PendingRecord& p = pending_[idx];
+        const LoadedFile& f = *files_[p.file];
+        const nlohmann::json sj = nlohmann::json::parse(f.text.data() + p.begin, f.text.data() + p.end);
+        StationInfo st;
+        st.id = jstr(sj, "ID");
+        fillStation(sj, f.meta_epoch, f.meta_frame, st);
+        slot = std::move(st);
+    }
+    return *slot;
+}
+
+std::size_t StationInfoFile::loadWhole_(const std::filesystem::path& sif_json) {
+    auto log = log_manager_.getLogger("station_info");
+
+    std::ifstream f(sif_json);
+    if (!f.is_open()) {
+        log->error("SIF: cannot open '{}'", sif_json.string());
+        return 0;
+    }
+
+    nlohmann::json doc;
+    try {
+        f >> doc;
+    } catch (const std::exception& e) {
+        log->error("SIF: JSON parse error in '{}': {}", sif_json.string(), e.what());
+        return 0;
+    }
+
+    double meta_epoch = 2020.0;
+    std::string meta_frame;
+    if (auto mit = doc.find("METADATA"); mit != doc.end() && mit->is_object()) {
+        meta_epoch = jnum(*mit, "REFERENCE_EPOCH", 2020.0);
+        meta_frame = jstr(*mit, "REFERENCE_FRAME");
+    }
+
+    auto sit = doc.find("STATIONS");
+    if (sit == doc.end() || !sit->is_array()) {
+        log->error("SIF: '{}' has no STATIONS array", sif_json.string());
+        return 0;
+    }
+
+    std::size_t added = 0;
+    for (const auto& sj : *sit) {
+        StationInfo st;
+        st.id = jstr(sj, "ID");
+        if (st.id.empty()) continue;  // a station with no ID is unusable
+        fillStation(sj, meta_epoch, meta_frame, st);
 
         // --- Index and store ---
         const std::size_t idx = stations_.size();
         const std::string id_u = upperTrim(st.id);
         const std::string dm   = upperTrim(st.domes);
-        stations_.push_back(std::move(st));
+        stations_.emplace_back(std::move(st));
+        pending_.push_back(PendingRecord{});   // built: nothing pending
         if (!id_u.empty()) {
             by_id_.emplace(id_u, idx);
             if (id_u.size() >= 4) by_id4_.emplace(id_u.substr(0, 4), idx);  // first wins
@@ -352,8 +616,8 @@ const StationInfo* StationInfoFile::find(const std::string& station_key,
     const std::string k = upperTrim(station_key);
     if (k.empty()) return nullptr;
     // Exact matches are authoritative: no position test.
-    if (auto it = by_id_.find(k); it != by_id_.end()) return &stations_[it->second];
-    if (auto it = by_domes_.find(k); it != by_domes_.end()) return &stations_[it->second];
+    if (auto it = by_id_.find(k); it != by_id_.end()) return &record_(it->second);
+    if (auto it = by_domes_.find(k); it != by_domes_.end()) return &record_(it->second);
     if (k.size() < 4) return nullptr;
     const auto it4 = by_id4_.find(k.substr(0, 4));
     if (it4 == by_id4_.end()) return nullptr;
@@ -362,7 +626,7 @@ const StationInfo* StationInfoFile::find(const std::string& station_key,
     // registry can share its code with an unrelated station (GAMB00PYF vs
     // GAMB00USA, 7,688 km apart).  Confirm it by position when the caller has
     // one, else accept only a bare 4-char key.
-    const StationInfo& cand = stations_[it4->second];
+    const StationInfo& cand = record_(it4->second);
     if (approx_ecef != nullptr && usableEcef(*approx_ecef)) {
         const std::optional<Eigen::Vector3d> ref = prefixReferencePosition(cand);
         if (!ref) {

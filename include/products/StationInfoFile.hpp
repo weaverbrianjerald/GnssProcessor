@@ -70,15 +70,21 @@
  *
  * ## Memory
  *
- * The full SIF JSON document (tens of MB for the NCN file) is parsed
- * transiently and discarded; only the compact @c StationInfo structs are
- * retained.  Multiple @c load() calls accumulate (for example the IGS and NCN
- * SIFs together).
+ * @c load() reads a SIF file whole and checks all of it for JSON syntax (the
+ * same parser and error text as a whole-document parse), but builds no
+ * document: one pass locates each station record's text and reads its ID and
+ * DOMES for the index.  A record is built from its own text, by the same code,
+ * at its first @c find(); the file text (tens of MB for the NCN file) is kept
+ * for that.  Building every record at load cost about four times the syntax
+ * pass (a JSON document of the whole file, then the records).  Multiple
+ * @c load() calls accumulate (for example the IGS and NCN SIFs together).
  */
 
 #include "common/StationInfo.hpp"
 #include "logging/LogManager.hpp"
 #include <filesystem>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -277,7 +283,9 @@ namespace GnssProcessor {
          * amplitudes, mm/y->m/y for velocities and velocity sigmas, mm^2->m^2
          * for the off-diagonal covariance terms; coordinate sigmas are already
          * in metres).  If the file cannot be opened or parsed, or has no
-         * STATIONS array, it is skipped and an error is logged.
+         * STATIONS array, it is skipped and an error is logged.  The whole file
+         * is checked here; each record is built at its first lookup (see the
+         * file banner, "Memory").
          *
          * @param sif_json Path to a SIF JSON file.
          * @return Number of stations successfully ingested (0 on failure).
@@ -339,8 +347,45 @@ namespace GnssProcessor {
         bool empty() const { return stations_.empty(); }
 
     private:
+        /// Where a record not yet built lives: a span of one loaded file's text.
+        struct PendingRecord {
+            std::size_t file{ 0 };    ///< Index into @c files_.
+            std::size_t begin{ 0 };   ///< Offset of the record's '{' in the file text.
+            std::size_t end{ 0 };     ///< One past its '}'.
+        };
+
+        /// One loaded file: its text and the METADATA values its records take.
+        struct LoadedFile {
+            std::string text;               ///< The file as read in text mode.
+            double meta_epoch{ 2020.0 };    ///< METADATA REFERENCE_EPOCH (2020.0 when absent).
+            std::string meta_frame;         ///< METADATA REFERENCE_FRAME (empty when absent).
+        };
+
+        /**
+         * @brief The record at @p idx, built from its text at the first call (thread-safe).
+         * @param idx Index into @c stations_.
+         * @return The record; the reference stays valid until the next @c load().
+         */
+        const StationInfo& record_(std::size_t idx) const;
+
+        /**
+         * @brief Load a file by parsing the whole document and building every record at once.
+         *
+         * The earlier form of @c load(), kept as the reference that the comparison test
+         * (tests/test_station_info_lazy.cpp) holds every record of @c load() against.
+         *
+         * @param sif_json Path to a SIF JSON file.
+         * @return Number of stations ingested (0 on failure).
+         */
+        std::size_t loadWhole_(const std::filesystem::path& sif_json);
+
+        friend struct StationInfoFileLazyProbe;   ///< The comparison test's access (tests/test_station_info_lazy.cpp).
+
         LogManager& log_manager_;
-        std::vector<StationInfo> stations_;                 ///< Owning store; pointers from find() index into this.
+        mutable std::vector<std::optional<StationInfo>> stations_; ///< Owning store, a slot per indexed record (empty until built); pointers from find() index into this.
+        std::vector<PendingRecord> pending_;                    ///< Parallel to @c stations_: where each record's text is.
+        std::vector<std::unique_ptr<LoadedFile>> files_;        ///< The loaded files' text, kept for the records built at first lookup.
+        mutable std::mutex build_mutex_;                        ///< Serializes the build at first lookup.
         std::unordered_map<std::string, std::size_t> by_id_;    ///< Full 9-char ID (upper-case) -> index.
         std::unordered_map<std::string, std::size_t> by_id4_;   ///< 4-char prefix (upper-case) -> index (first wins); a match here is only a candidate (see find()).
         std::unordered_map<std::string, std::size_t> by_domes_; ///< DOMES number -> index.
