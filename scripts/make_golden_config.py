@@ -230,6 +230,15 @@ def selftest():
     ledger["knobs"].pop()
     fails = verify(entry, ledger)
     assert len(fails) == 1 and "STALE" in fails[0], fails
+    # the ledger's own row of the user's phase-colour state: a success-rate bar below 0.999 without the state must FAIL
+    state, rate = "estimation.phase_colour_state", "estimation.ambiguity_resolution.min_success_rate"
+    colour = {"knobs": [k for k in json.load(io.open(LEDGER, encoding="utf-8"))["knobs"] if k["knob"] == state]}
+    for pins, want in (({rate: 0.99}, 1), ({rate: 0.99, state: False}, 1), ({rate: 0.99, state: True}, 0),
+                       ({}, 0), ({rate: 0.999}, 0), ({state: True}, 0)):
+        arm = {**entry, "pins": pins, "exceptions": {}}
+        generate(arm, lp, "selftest")
+        fails = verify(arm, colour)
+        assert len(fails) == want and all("UNARMED" in f and state in f for f in fails), (pins, fails)
     # an entry takes another's pins and exceptions, its own on top; an unknown name or a loop stops
     by_name = {"day": {"name": "day", "pins": {"a.x": 1, "a.y": 2}, "exceptions": {"k": "why"}},
                "user": {"name": "user", "pins_from": "day", "exceptions_from": "day", "pins": {"a.y": 3}},
