@@ -16,6 +16,7 @@
 #include <fmt/format.h>
 
 #ifdef _WIN32
+#include <io.h>        // _filelengthi64
 #include <process.h>   // _getpid
 #include <share.h>     // _SH_DENYNO
 #else
@@ -282,9 +283,16 @@ namespace GnssProcessor {
         bool readFile(const std::filesystem::path& file, std::string& bytes) {
             InputFile in(file);
             if (!in.f) return false;
-            std::error_code ec;
-            const auto n = std::filesystem::file_size(file, ec);
-            if (ec) return false;
+            // The size of the open file, not of the path: another process may replace the file at
+            // the path after the open.
+#ifdef _WIN32
+            const long long n = _filelengthi64(_fileno(in.f));
+#else
+            if (fseeko(in.f, 0, SEEK_END) != 0) return false;
+            const off_t n = ftello(in.f);
+            if (n < 0 || fseeko(in.f, 0, SEEK_SET) != 0) return false;
+#endif
+            if (n < 0) return false;
             bytes.resize(static_cast<std::size_t>(n));
             return n == 0 || std::fread(bytes.data(), 1, bytes.size(), in.f) == bytes.size();
         }
