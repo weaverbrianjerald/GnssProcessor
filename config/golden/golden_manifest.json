@@ -877,10 +877,10 @@
    }
   },
   {
-   "name": "golden_field_gps_n143_refound",
-   "out": "config/golden/golden_field_gps_n143_refound.json",
-   "base": "config/golden/golden_field_gps_refound.json",
-   "description": "FIELD bed, GPS ONLY, 2026 day 143 (card GOR step 14, 2026-12-01; the evaluation standard E26): exactly the generated golden_field_gps_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef), their values those of the E26 network base runs_gps/_tools/e26/base_gps_n143.json, taken from the poster's day network (55 stations, the 17 test receivers held out; built-in user WTZZ00DEU). A field arm of the GPS-only line on this day is a copy of this file. Exceptions: those of the base, verbatim.",
+   "name": "golden_field_n143_refound",
+   "out": "config/golden/golden_field_n143_refound.json",
+   "base": "config/golden/golden_field_refound.json",
+   "description": "FIELD bed, GPS + Galileo, 2026 day 143 (2026-12-06, the GPS + Galileo phase; the evaluation standard E26): exactly the generated golden_field_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef): the poster's day network, 55 stations, the 17 test receivers held out, built-in user WTZZ00DEU. This entry owns the day's keys; the GPS-only day file golden_field_gps_n143_refound takes them from here (pins_from). A field arm of the GPS + Galileo line on this day is a copy of this file. Exceptions: those of golden_field_refound.",
    "pins": {
     "data_download.year": 2026,
     "data_download.doy": 143,
@@ -1390,16 +1390,22 @@
     ]
    },
    "unset": [],
-   "exceptions": {
-    "network.trace_dd_fractional_ref": "CONTINUITY, not doubt: the A/B PASSES the structural half and 'oldest' measurably improves the as-traced grade at a returned-reference hour (SPEC_amb_iono §6.13.3, E h5 0.334 -> 0.195 cyc), but the goldens ARE the comparison baseline and changing which satellite their dd-frac trace references would break continuity with the entire existing record of dd-frac grades.  The golden lineages are graded ref-free (simnet_dd_reref.py / --ref-free), which is strictly better than any reference policy, so they gain nothing and lose comparability.  Arm 'oldest' on a standalone/archival trace, not here.",
-    "processing.active_systems": "THE AUTHOR'S RULING (2026-11-30, depth-first roadmap, card GOR): 'We should switch to GPS-only runs for now, for the network and user. We can even squeeze efficiency and rapid development by using only L1 and L2. This way, we control variables isolate errors and build up from known working conditions.'  This lineage exists to leave Galileo out: the ledger's verdict (GPS + Galileo better at the census) stands and is armed in the GPS + Galileo reference files, which stay the primary posture; here the one changed key is the systems.  Galileo returns by the author's word on the roadmap."
-   }
+   "exceptions_from": "golden_field_refound"
   },
   {
-   "name": "golden_field_gps_n144_refound",
-   "out": "config/golden/golden_field_gps_n144_refound.json",
+   "name": "golden_field_gps_n143_refound",
+   "out": "config/golden/golden_field_gps_n143_refound.json",
    "base": "config/golden/golden_field_gps_refound.json",
-   "description": "FIELD bed, GPS ONLY, 2026 day 144 (card GOR step 14, 2026-12-01; the evaluation standard E26): exactly the generated golden_field_gps_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef), their values those of the E26 network base runs_gps/_tools/e26/base_gps_n144.json, taken from the poster's day network (55 stations, the 17 test receivers held out; built-in user WTZZ00DEU). A field arm of the GPS-only line on this day is a copy of this file. Exceptions: those of the base, verbatim.",
+   "description": "FIELD bed, GPS ONLY, 2026 day 143 (card GOR step 14, 2026-12-01; the evaluation standard E26): exactly the generated golden_field_gps_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef), their values those of the E26 network base runs_gps/_tools/e26/base_gps_n143.json, taken from the poster's day network (55 stations, the 17 test receivers held out; built-in user WTZZ00DEU). A field arm of the GPS-only line on this day is a copy of this file. Exceptions: those of the base, verbatim.",
+   "pins_from": "golden_field_n143_refound",
+   "unset": [],
+   "exceptions_from": "golden_field_gps_refound"
+  },
+  {
+   "name": "golden_field_n144_refound",
+   "out": "config/golden/golden_field_n144_refound.json",
+   "base": "config/golden/golden_field_refound.json",
+   "description": "FIELD bed, GPS + Galileo, 2026 day 144 (2026-12-06, the GPS + Galileo phase; the evaluation standard E26): exactly the generated golden_field_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef): the poster's day network, 55 stations, the 17 test receivers held out, built-in user WTZZ00DEU. This entry owns the day's keys; the GPS-only day file golden_field_gps_n144_refound takes them from here (pins_from). A field arm of the GPS + Galileo line on this day is a copy of this file. Exceptions: those of golden_field_refound.",
    "pins": {
     "data_download.year": 2026,
     "data_download.doy": 144,
@@ -1909,16 +1915,22 @@
     ]
    },
    "unset": [],
-   "exceptions": {
-    "network.trace_dd_fractional_ref": "CONTINUITY, not doubt: the A/B PASSES the structural half and 'oldest' measurably improves the as-traced grade at a returned-reference hour (SPEC_amb_iono §6.13.3, E h5 0.334 -> 0.195 cyc), but the goldens ARE the comparison baseline and changing which satellite their dd-frac trace references would break continuity with the entire existing record of dd-frac grades.  The golden lineages are graded ref-free (simnet_dd_reref.py / --ref-free), which is strictly better than any reference policy, so they gain nothing and lose comparability.  Arm 'oldest' on a standalone/archival trace, not here.",
-    "processing.active_systems": "THE AUTHOR'S RULING (2026-11-30, depth-first roadmap, card GOR): 'We should switch to GPS-only runs for now, for the network and user. We can even squeeze efficiency and rapid development by using only L1 and L2. This way, we control variables isolate errors and build up from known working conditions.'  This lineage exists to leave Galileo out: the ledger's verdict (GPS + Galileo better at the census) stands and is armed in the GPS + Galileo reference files, which stay the primary posture; here the one changed key is the systems.  Galileo returns by the author's word on the roadmap."
-   }
+   "exceptions_from": "golden_field_refound"
   },
   {
-   "name": "golden_field_gps_n145_refound",
-   "out": "config/golden/golden_field_gps_n145_refound.json",
+   "name": "golden_field_gps_n144_refound",
+   "out": "config/golden/golden_field_gps_n144_refound.json",
    "base": "config/golden/golden_field_gps_refound.json",
-   "description": "FIELD bed, GPS ONLY, 2026 day 145 (card GOR step 14, 2026-12-01; the evaluation standard E26): exactly the generated golden_field_gps_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef), their values those of the E26 network base runs_gps/_tools/e26/base_gps_n145.json, taken from the poster's day network (55 stations, the 17 test receivers held out; built-in user WTZZ00DEU). A field arm of the GPS-only line on this day is a copy of this file. Exceptions: those of the base, verbatim.",
+   "description": "FIELD bed, GPS ONLY, 2026 day 144 (card GOR step 14, 2026-12-01; the evaluation standard E26): exactly the generated golden_field_gps_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef), their values those of the E26 network base runs_gps/_tools/e26/base_gps_n144.json, taken from the poster's day network (55 stations, the 17 test receivers held out; built-in user WTZZ00DEU). A field arm of the GPS-only line on this day is a copy of this file. Exceptions: those of the base, verbatim.",
+   "pins_from": "golden_field_n144_refound",
+   "unset": [],
+   "exceptions_from": "golden_field_gps_refound"
+  },
+  {
+   "name": "golden_field_n145_refound",
+   "out": "config/golden/golden_field_n145_refound.json",
+   "base": "config/golden/golden_field_refound.json",
+   "description": "FIELD bed, GPS + Galileo, 2026 day 145 (2026-12-06, the GPS + Galileo phase; the evaluation standard E26): exactly the generated golden_field_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef): the poster's day network, 55 stations, the 17 test receivers held out, built-in user WTZZ00DEU. This entry owns the day's keys; the GPS-only day file golden_field_gps_n145_refound takes them from here (pins_from). A field arm of the GPS + Galileo line on this day is a copy of this file. Exceptions: those of golden_field_refound.",
    "pins": {
     "data_download.year": 2026,
     "data_download.doy": 145,
@@ -2428,16 +2440,22 @@
     ]
    },
    "unset": [],
-   "exceptions": {
-    "network.trace_dd_fractional_ref": "CONTINUITY, not doubt: the A/B PASSES the structural half and 'oldest' measurably improves the as-traced grade at a returned-reference hour (SPEC_amb_iono §6.13.3, E h5 0.334 -> 0.195 cyc), but the goldens ARE the comparison baseline and changing which satellite their dd-frac trace references would break continuity with the entire existing record of dd-frac grades.  The golden lineages are graded ref-free (simnet_dd_reref.py / --ref-free), which is strictly better than any reference policy, so they gain nothing and lose comparability.  Arm 'oldest' on a standalone/archival trace, not here.",
-    "processing.active_systems": "THE AUTHOR'S RULING (2026-11-30, depth-first roadmap, card GOR): 'We should switch to GPS-only runs for now, for the network and user. We can even squeeze efficiency and rapid development by using only L1 and L2. This way, we control variables isolate errors and build up from known working conditions.'  This lineage exists to leave Galileo out: the ledger's verdict (GPS + Galileo better at the census) stands and is armed in the GPS + Galileo reference files, which stay the primary posture; here the one changed key is the systems.  Galileo returns by the author's word on the roadmap."
-   }
+   "exceptions_from": "golden_field_refound"
   },
   {
-   "name": "golden_field_gps_n146_refound",
-   "out": "config/golden/golden_field_gps_n146_refound.json",
+   "name": "golden_field_gps_n145_refound",
+   "out": "config/golden/golden_field_gps_n145_refound.json",
    "base": "config/golden/golden_field_gps_refound.json",
-   "description": "FIELD bed, GPS ONLY, 2026 day 146 (card GOR step 14, 2026-12-01; the evaluation standard E26): exactly the generated golden_field_gps_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef), their values those of the E26 network base runs_gps/_tools/e26/base_gps_n146.json, taken from the poster's day network (55 stations, the 17 test receivers held out; built-in user WTZZ00DEU). A field arm of the GPS-only line on this day is a copy of this file. Exceptions: those of the base, verbatim.",
+   "description": "FIELD bed, GPS ONLY, 2026 day 145 (card GOR step 14, 2026-12-01; the evaluation standard E26): exactly the generated golden_field_gps_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef), their values those of the E26 network base runs_gps/_tools/e26/base_gps_n145.json, taken from the poster's day network (55 stations, the 17 test receivers held out; built-in user WTZZ00DEU). A field arm of the GPS-only line on this day is a copy of this file. Exceptions: those of the base, verbatim.",
+   "pins_from": "golden_field_n145_refound",
+   "unset": [],
+   "exceptions_from": "golden_field_gps_refound"
+  },
+  {
+   "name": "golden_field_n146_refound",
+   "out": "config/golden/golden_field_n146_refound.json",
+   "base": "config/golden/golden_field_refound.json",
+   "description": "FIELD bed, GPS + Galileo, 2026 day 146 (2026-12-06, the GPS + Galileo phase; the evaluation standard E26): exactly the generated golden_field_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef): the poster's day network, 55 stations, the 17 test receivers held out, built-in user WTZZ00DEU. This entry owns the day's keys; the GPS-only day file golden_field_gps_n146_refound takes them from here (pins_from). A field arm of the GPS + Galileo line on this day is a copy of this file. Exceptions: those of golden_field_refound.",
    "pins": {
     "data_download.year": 2026,
     "data_download.doy": 146,
@@ -2947,16 +2965,22 @@
     ]
    },
    "unset": [],
-   "exceptions": {
-    "network.trace_dd_fractional_ref": "CONTINUITY, not doubt: the A/B PASSES the structural half and 'oldest' measurably improves the as-traced grade at a returned-reference hour (SPEC_amb_iono §6.13.3, E h5 0.334 -> 0.195 cyc), but the goldens ARE the comparison baseline and changing which satellite their dd-frac trace references would break continuity with the entire existing record of dd-frac grades.  The golden lineages are graded ref-free (simnet_dd_reref.py / --ref-free), which is strictly better than any reference policy, so they gain nothing and lose comparability.  Arm 'oldest' on a standalone/archival trace, not here.",
-    "processing.active_systems": "THE AUTHOR'S RULING (2026-11-30, depth-first roadmap, card GOR): 'We should switch to GPS-only runs for now, for the network and user. We can even squeeze efficiency and rapid development by using only L1 and L2. This way, we control variables isolate errors and build up from known working conditions.'  This lineage exists to leave Galileo out: the ledger's verdict (GPS + Galileo better at the census) stands and is armed in the GPS + Galileo reference files, which stay the primary posture; here the one changed key is the systems.  Galileo returns by the author's word on the roadmap."
-   }
+   "exceptions_from": "golden_field_refound"
   },
   {
-   "name": "golden_field_gps_n147_refound",
-   "out": "config/golden/golden_field_gps_n147_refound.json",
+   "name": "golden_field_gps_n146_refound",
+   "out": "config/golden/golden_field_gps_n146_refound.json",
    "base": "config/golden/golden_field_gps_refound.json",
-   "description": "FIELD bed, GPS ONLY, 2026 day 147 (card GOR step 14, 2026-12-01; the evaluation standard E26): exactly the generated golden_field_gps_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef), their values those of the E26 network base runs_gps/_tools/e26/base_gps_n147.json, taken from the poster's day network (55 stations, the 17 test receivers held out; built-in user WTZZ00DEU). A field arm of the GPS-only line on this day is a copy of this file. Exceptions: those of the base, verbatim.",
+   "description": "FIELD bed, GPS ONLY, 2026 day 146 (card GOR step 14, 2026-12-01; the evaluation standard E26): exactly the generated golden_field_gps_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef), their values those of the E26 network base runs_gps/_tools/e26/base_gps_n146.json, taken from the poster's day network (55 stations, the 17 test receivers held out; built-in user WTZZ00DEU). A field arm of the GPS-only line on this day is a copy of this file. Exceptions: those of the base, verbatim.",
+   "pins_from": "golden_field_n146_refound",
+   "unset": [],
+   "exceptions_from": "golden_field_gps_refound"
+  },
+  {
+   "name": "golden_field_n147_refound",
+   "out": "config/golden/golden_field_n147_refound.json",
+   "base": "config/golden/golden_field_refound.json",
+   "description": "FIELD bed, GPS + Galileo, 2026 day 147 (2026-12-06, the GPS + Galileo phase; the evaluation standard E26): exactly the generated golden_field_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef): the poster's day network, 55 stations, the 17 test receivers held out, built-in user WTZZ00DEU. This entry owns the day's keys; the GPS-only day file golden_field_gps_n147_refound takes them from here (pins_from). A field arm of the GPS + Galileo line on this day is a copy of this file. Exceptions: those of golden_field_refound.",
    "pins": {
     "data_download.year": 2026,
     "data_download.doy": 147,
@@ -3466,10 +3490,16 @@
     ]
    },
    "unset": [],
-   "exceptions": {
-    "network.trace_dd_fractional_ref": "CONTINUITY, not doubt: the A/B PASSES the structural half and 'oldest' measurably improves the as-traced grade at a returned-reference hour (SPEC_amb_iono §6.13.3, E h5 0.334 -> 0.195 cyc), but the goldens ARE the comparison baseline and changing which satellite their dd-frac trace references would break continuity with the entire existing record of dd-frac grades.  The golden lineages are graded ref-free (simnet_dd_reref.py / --ref-free), which is strictly better than any reference policy, so they gain nothing and lose comparability.  Arm 'oldest' on a standalone/archival trace, not here.",
-    "processing.active_systems": "THE AUTHOR'S RULING (2026-11-30, depth-first roadmap, card GOR): 'We should switch to GPS-only runs for now, for the network and user. We can even squeeze efficiency and rapid development by using only L1 and L2. This way, we control variables isolate errors and build up from known working conditions.'  This lineage exists to leave Galileo out: the ledger's verdict (GPS + Galileo better at the census) stands and is armed in the GPS + Galileo reference files, which stay the primary posture; here the one changed key is the systems.  Galileo returns by the author's word on the roadmap."
-   }
+   "exceptions_from": "golden_field_refound"
+  },
+  {
+   "name": "golden_field_gps_n147_refound",
+   "out": "config/golden/golden_field_gps_n147_refound.json",
+   "base": "config/golden/golden_field_gps_refound.json",
+   "description": "FIELD bed, GPS ONLY, 2026 day 147 (card GOR step 14, 2026-12-01; the evaluation standard E26): exactly the generated golden_field_gps_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef), their values those of the E26 network base runs_gps/_tools/e26/base_gps_n147.json, taken from the poster's day network (55 stations, the 17 test receivers held out; built-in user WTZZ00DEU). A field arm of the GPS-only line on this day is a copy of this file. Exceptions: those of the base, verbatim.",
+   "pins_from": "golden_field_n147_refound",
+   "unset": [],
+   "exceptions_from": "golden_field_gps_refound"
   }
  ],
  "retired": [
