@@ -1,9 +1,12 @@
 #include "realtime/NetworkIonoFile.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <fstream>
 #include <set>
+#include <string_view>
+#include <system_error>
 #include <tuple>
 
 #include <fmt/format.h>
@@ -61,11 +64,46 @@ struct CsvTrace {
     }
 };
 
-/// True when the line mentions one of the receivers: a cheap filter before the split.
-bool mentionsAny(const std::string& line, const std::vector<std::string>& stations) {
-    for (const auto& s : stations)
-        if (line.find(s) != std::string::npos) return true;
-    return false;
+/// The rest of an opened trace, read in large blocks.  Text mode, as std::getline read it (CRLF arrives as LF).
+std::string readRest(std::ifstream& in) {
+    constexpr std::size_t kBlock = std::size_t{1} << 22;
+    std::string buf;
+    std::vector<char> block(kBlock);
+    while (in.read(block.data(), static_cast<std::streamsize>(kBlock)) || in.gcount() > 0)
+        buf.append(block.data(), static_cast<std::size_t>(in.gcount()));
+    return buf;
+}
+
+/// The lines of a block as std::getline gives them: split at '\n', a last line without one still counts, and a
+/// final '\n' adds no line.
+struct BlockLines {
+    const std::string& buf;
+    std::size_t pos{ 0 };
+
+    bool next(std::string_view& line) {
+        if (pos >= buf.size()) return false;
+        const std::size_t nl = buf.find('\n', pos);
+        const std::size_t end = (nl == std::string::npos) ? buf.size() : nl;
+        line = std::string_view(buf).substr(pos, end - pos);
+        pos = (nl == std::string::npos) ? buf.size() : nl + 1;
+        return true;
+    }
+};
+
+/// splitCsv on a view: the same fields, the trailing carriage return dropped from the last one.
+void splitCsv(std::string_view line, std::vector<std::string_view>& out) {
+    out.clear();
+    std::size_t start = 0;
+    while (true) {
+        const std::size_t pos = line.find(',', start);
+        if (pos == std::string_view::npos) {
+            out.emplace_back(line.substr(start));
+            break;
+        }
+        out.emplace_back(line.substr(start, pos - start));
+        start = pos + 1;
+    }
+    if (!out.back().empty() && out.back().back() == '\r') out.back().remove_suffix(1);
 }
 
 /// Parse a number; @p ok is false for an empty or malformed field.
@@ -82,8 +120,23 @@ double toDouble(const std::string& s, bool& ok) {
     }
 }
 
+/// toDouble on a view.  std::from_chars takes the plain decimal fields (the whole field consumed, a normal or zero
+/// result): it and std::stod both round correctly, so the double and the verdict are the same.  Any other field (a
+/// leading space or '+', trailing text, hex, inf, nan, a subnormal or out-of-range value) goes to toDouble itself.
+double toDouble(std::string_view s, bool& ok) {
+    ok = false;
+    if (s.empty()) return 0.0;
+    double v = 0.0;
+    const auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
+    if (ec == std::errc{} && ptr == s.data() + s.size() && (v == 0.0 || std::isnormal(v))) {
+        ok = true;
+        return v;
+    }
+    return toDouble(std::string(s), ok);
+}
+
 /// Continuous GPS seconds of a row's week and time-of-week fields.
-bool rowSeconds(const std::vector<std::string>& f, std::size_t iw, std::size_t it, double& seconds) {
+bool rowSeconds(const std::vector<std::string_view>& f, std::size_t iw, std::size_t it, double& seconds) {
     bool ok_w = false, ok_t = false;
     const double week = toDouble(f[iw], ok_w);
     const double tow = toDouble(f[it], ok_t);
@@ -102,13 +155,17 @@ NetworkIonoFile NetworkIonoFile::read(const std::string& logs_dir, const std::ve
     NetworkIonoFile t;
     error.clear();
     t.stations_ = stations;
-    const std::set<std::string> listed(stations.begin(), stations.end());
+    // A row is kept when its receiver column names a listed receiver.  (The earlier substring search for any
+    // listed name in the whole line was a pre-filter only: a row whose receiver column is a listed name always
+    // contains that name, so the exact test alone keeps the same rows.)
+    const std::set<std::string, std::less<>> listed(stations.begin(), stations.end());
     using LinkKey = std::tuple<std::int64_t, std::string, std::string>;   // (epoch, receiver, satellite)
     std::set<LinkKey> integer;
     std::map<LinkKey, std::set<std::string>> pinned_bands;
-    std::vector<std::string> f;
-    std::string line;
+    std::vector<std::string_view> f;
+    std::string_view line;
     double seconds = 0.0;
+    const auto isListed = [&](std::string_view name) { return listed.find(name) != listed.end(); };
 
     // 1. The ring fix: a held or decided row holds the link's pair at that epoch.
     {
@@ -117,13 +174,15 @@ NetworkIonoFile NetworkIonoFile::read(const std::string& logs_dir, const std::ve
             return {};
         const std::size_t iw = c.col["week"], it = c.col["tow"], ista = c.col["station"], isat = c.col["sat"],
                           istate = c.col["state"];
-        while (std::getline(c.in, line)) {
-            if (line.empty() || line[0] == '#' || !mentionsAny(line, stations)) continue;
+        const std::string buf = readRest(c.in);
+        BlockLines lines{ buf };
+        while (lines.next(line)) {
+            if (line.empty() || line[0] == '#') continue;
             splitCsv(line, f);
-            if (f.size() < c.need_width || !listed.count(f[ista])) continue;
+            if (f.size() < c.need_width || !isListed(f[ista])) continue;
             if (f[istate] != "held" && f[istate] != "decided") continue;
             if (!rowSeconds(f, iw, it, seconds)) continue;
-            integer.emplace(keyOf(seconds), f[ista], f[isat]);
+            integer.emplace(keyOf(seconds), std::string(f[ista]), std::string(f[isat]));
             ++t.counts_.ring_fix_rows;
         }
     }
@@ -135,12 +194,14 @@ NetworkIonoFile NetworkIonoFile::read(const std::string& logs_dir, const std::ve
             return {};
         const std::size_t iw = c.col["week"], it = c.col["tow"], iband = c.col["band"], ista = c.col["edge_sta"],
                           isat = c.col["edge_sat"], itarget = c.col["target_cyc"];
-        while (std::getline(c.in, line)) {
-            if (line.empty() || line[0] == '#' || !mentionsAny(line, stations)) continue;
+        const std::string buf = readRest(c.in);
+        BlockLines lines{ buf };
+        while (lines.next(line)) {
+            if (line.empty() || line[0] == '#') continue;
             splitCsv(line, f);
-            if (f.size() < c.need_width || !listed.count(f[ista]) || f[itarget].empty()) continue;
+            if (f.size() < c.need_width || !isListed(f[ista]) || f[itarget].empty()) continue;
             if (!rowSeconds(f, iw, it, seconds)) continue;
-            pinned_bands[{ keyOf(seconds), f[ista], f[isat] }].insert(f[iband]);
+            pinned_bands[{ keyOf(seconds), std::string(f[ista]), std::string(f[isat]) }].insert(std::string(f[iband]));
             ++t.counts_.pin_rows;
         }
     }
@@ -154,19 +215,22 @@ NetworkIonoFile NetworkIonoFile::read(const std::string& logs_dir, const std::ve
             return {};
         const std::size_t iw = c.col["week"], it = c.col["tow"], ista = c.col["station"], isat = c.col["sat"],
                           iel = c.col["elevation_deg"], iiono = c.col["iono_total_m"];
-        while (std::getline(c.in, line)) {
-            if (line.empty() || line[0] == '#' || !mentionsAny(line, stations)) continue;
+        const std::string buf = readRest(c.in);
+        BlockLines lines{ buf };
+        while (lines.next(line)) {
+            if (line.empty() || line[0] == '#') continue;
             splitCsv(line, f);
-            if (f.size() < c.need_width || !listed.count(f[ista])) continue;
+            if (f.size() < c.need_width || !isListed(f[ista])) continue;
             bool ok_el = false, ok_iono = false;
             const double el = toDouble(f[iel], ok_el);
             const double iono = toDouble(f[iiono], ok_iono);
             if (!ok_el || !ok_iono || !rowSeconds(f, iw, it, seconds)) continue;
+            const std::string sta(f[ista]), sat(f[isat]);
             NetworkIonoLink link;
             link.iono_m = iono;
             link.elevation_deg = el;
-            link.integer = integer.count({ keyOf(seconds), f[ista], f[isat] }) > 0;
-            t.addLink(seconds, f[ista], f[isat], link);
+            link.integer = integer.count({ keyOf(seconds), sta, sat }) > 0;
+            t.addLink(seconds, sta, sat, link);
             ++t.counts_.rows;
             if (link.integer) ++t.counts_.rows_integer;
         }
@@ -177,13 +241,15 @@ NetworkIonoFile NetworkIonoFile::read(const std::string& logs_dir, const std::ve
         if (!c.open(logs_dir + "/network_stations.csv", { "station", "ecef_x", "ecef_y", "ecef_z" }, error))
             return {};
         const std::size_t ista = c.col["station"], ix = c.col["ecef_x"], iy = c.col["ecef_y"], iz = c.col["ecef_z"];
-        while (std::getline(c.in, line)) {
+        const std::string buf = readRest(c.in);
+        BlockLines lines{ buf };
+        while (lines.next(line)) {
             if (line.empty() || line[0] == '#') continue;
             splitCsv(line, f);
-            if (f.size() < c.need_width || !listed.count(f[ista])) continue;
+            if (f.size() < c.need_width || !isListed(f[ista])) continue;
             bool okx = false, oky = false, okz = false;
             const std::array<double, 3> p{ toDouble(f[ix], okx), toDouble(f[iy], oky), toDouble(f[iz], okz) };
-            if (okx && oky && okz) t.setPosition(f[ista], p);
+            if (okx && oky && okz) t.setPosition(std::string(f[ista]), p);
         }
     }
     for (const auto& s : stations) {
