@@ -161,6 +161,13 @@ double gfHybOneSided(double x, double nu) {
     return x >= 0.0 ? half : 1.0 - half;
 }
 
+/// gfHybOneSided with the tail's log normalizer given (StudentT::tailLogNorm(nu), computed once per nu by the
+/// caller): the same double.
+double gfHybOneSided(double x, double nu, double log_norm) {
+    const double half = 0.5 * StudentT::twoSidedTail(x, nu, log_norm);
+    return x >= 0.0 ? half : 1.0 - half;
+}
+
 }  // namespace
 
 double gfArcJumpHybridPValue(const double y[3], const double s[3], const double nu[3], double* t_out) {
@@ -187,6 +194,12 @@ double gfArcJumpHybridPValue(const double y[3], const double s[3], const double 
     }
     const std::size_t K = std::min(kGfArcJumpHybridNear, d2.size());
     std::nth_element(d2.begin(), d2.begin() + static_cast<std::ptrdiff_t>(K) - 1, d2.end());
+    // Each term's degrees of freedom and tail normalizer are the same for every pair: computed once here.
+    double nu_bj[3], norm_bj[3];
+    for (int k = 0; k < 3; ++k) {
+        nu_bj[k]   = use[k] ? std::max(nu[k], 1.0) : 0.0;
+        norm_bj[k] = use[k] ? StudentT::tailLogNorm(nu_bj[k]) : 0.0;
+    }
     double p = 0.0;
     for (std::size_t q = 0; q < K; ++q) {
         const double dn2 = std::max(d2[q].first, 1e-300);
@@ -206,7 +219,7 @@ double gfArcJumpHybridPValue(const double y[3], const double s[3], const double 
         for (int k = 0; k < 3; ++k) {
             if (!use[k] || !(ak2[k] > 0.0)) continue;
             const double a = std::sqrt(ak2[k] / dn2);
-            p_bj += z > 0.0 ? gfHybOneSided(z / a, std::max(nu[k], 1.0)) : 1.0;
+            p_bj += z > 0.0 ? gfHybOneSided(z / a, nu_bj[k], norm_bj[k]) : 1.0;
         }
         p += std::max(p_ws, p_bj);
     }
@@ -215,20 +228,26 @@ double gfArcJumpHybridPValue(const double y[3], const double s[3], const double 
 
 namespace {
 
-/// Student's t density (the normal density above kStudentTNormalNu).
-double gfExactDensity(double x, double nu) {
+/// The log normalizer of Student's t density, lgamma((nu + 1) / 2) - lgamma(nu / 2) - log(nu pi) / 2: it depends on
+/// nu only, so the quadrature computes it once per call.
+double gfExactDensityLogNorm(double nu) {
+    return std::lgamma(0.5 * (nu + 1.0)) - std::lgamma(0.5 * nu) - 0.5 * std::log(nu * 3.14159265358979323846);
+}
+
+/// Student's t density (the normal density above kStudentTNormalNu), given lc = gfExactDensityLogNorm(nu).
+double gfExactDensity(double x, double nu, double lc) {
     if (nu >= StudentT::kStudentTNormalNu) return std::exp(-0.5 * x * x) / std::sqrt(2.0 * 3.14159265358979323846);
-    const double lc = std::lgamma(0.5 * (nu + 1.0)) - std::lgamma(0.5 * nu) - 0.5 * std::log(nu * 3.14159265358979323846);
     return std::exp(lc - 0.5 * (nu + 1.0) * std::log1p(x * x / nu));
 }
 
-/// P(Z > x) and P(Z < x) for Z ~ t(nu); infinite x handled.
-double gfExactUpper(double x, double nu) {
+/// P(Z > x) and P(Z < x) for Z ~ t(nu), given the tail's log normalizer StudentT::tailLogNorm(nu); infinite x
+/// handled.
+double gfExactUpper(double x, double nu, double log_norm) {
     if (x == std::numeric_limits<double>::infinity()) return 0.0;
     if (x == -std::numeric_limits<double>::infinity()) return 1.0;
-    return gfHybOneSided(x, nu);
+    return gfHybOneSided(x, nu, log_norm);
 }
-double gfExactLower(double x, double nu) { return gfExactUpper(-x, nu); }
+double gfExactLower(double x, double nu, double log_norm) { return gfExactUpper(-x, nu, log_norm); }
 
 }  // namespace
 
@@ -264,10 +283,14 @@ double gfArcJumpExactPValue(const double y[3], const double s[3], const double n
             else if (!(b > 0.0)) return 1.0;
         }
         if (!(hi > lo)) return 1.0;
-        return std::min(1.0, gfExactUpper(hi, nu[k]) + gfExactLower(lo, nu[k]));
+        const double norm_k = StudentT::tailLogNorm(nu[k]);
+        return std::min(1.0, gfExactUpper(hi, nu[k], norm_k) + gfExactLower(lo, nu[k], norm_k));
     }
     // Two terms: z0 = tan(theta) on a midpoint rule over (-pi/2, pi/2); for each z0 the region is an interval of z1.
     const double pi = 3.14159265358979323846;
+    // The normalizers depend on nu only: computed once for the kGfArcJumpExactNodes nodes.
+    const double dens_norm0 = gfExactDensityLogNorm(nu[0]);
+    const double tail_norm1 = StudentT::tailLogNorm(nu[1]);
     double p = 0.0;
     for (int i = 0; i < kGfArcJumpExactNodes; ++i) {
         const double th = -0.5 * pi + (i + 0.5) * pi / kGfArcJumpExactNodes;
@@ -280,8 +303,9 @@ double gfArcJumpExactPValue(const double y[3], const double s[3], const double n
             else if (q[1] < 0.0) lo = std::max(lo, b / (2.0 * q[1]));
             else if (!(b > 0.0)) { open = false; break; }
         }
-        const double outside = open && hi > lo ? gfExactUpper(hi, nu[1]) + gfExactLower(lo, nu[1]) : 1.0;
-        p += gfExactDensity(z0, nu[0]) * sec * sec * outside;
+        const double outside =
+            open && hi > lo ? gfExactUpper(hi, nu[1], tail_norm1) + gfExactLower(lo, nu[1], tail_norm1) : 1.0;
+        p += gfExactDensity(z0, nu[0], dens_norm0) * sec * sec * outside;
     }
     p *= pi / kGfArcJumpExactNodes;
     return std::clamp(p, 0.0, 1.0);
