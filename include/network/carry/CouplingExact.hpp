@@ -45,6 +45,7 @@
 #include <map>
 #include <string>
 #include <tuple>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -158,7 +159,9 @@ struct CouplingExactEpoch {
     bool   inverse_split{false};         ///< the factor's inverse took the column split (@ref ldltInverseColumns)
     double stash_s{0.0};                 ///< content time (continuous GPS s) of the stash @c P belongs to
     Eigen::MatrixXd P;                   ///< the stashed border posterior (m^2)
-    std::map<std::string, int> p_of_key; ///< sharedCarryKey identity -> P row
+    /// sharedCarryKey identity -> P row.  Looked up only (find, operator[], erase, clear): no reader
+    /// iterates it, so its order is not output.
+    std::unordered_map<std::string, int> p_of_key;
     std::vector<int>  s_of_p;            ///< P row -> S index, or -1 (D)
     std::vector<int>  route_p;           ///< P row -> CouplingExactDRoute (as int)
     std::vector<char> clk_p;             ///< P row -> 1 for a satellite-clock key
@@ -180,7 +183,8 @@ struct CouplingExactEpoch {
     std::map<char, std::pair<Eigen::Index, double>> pivot;
     /// The fold's inflation of carried keys that have no dense row (they fold through the
     /// diagonal leftovers), keyed like @c p_of_key: the scalar fallback of those terms.
-    std::map<std::string, double> q_outside;
+    /// Looked up only, as @c p_of_key.
+    std::unordered_map<std::string, double> q_outside;
     /// Off-diagonal process noise between S columns, (S index, S index, m^2), both orders
     /// listed (the level noise of a switch-on seam, V u u' over a satellite's
     /// clock and phase-bias columns, whose diagonal is in @c q_s).  Empty on every other
