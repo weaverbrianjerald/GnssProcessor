@@ -76,14 +76,14 @@ std::optional<SatSignalId> sigRowOf(const CarriedId& id, bool sat_wide) {
 /// @return The letter.
 char letterOfTerm(const CoupledShared& cs) { return cs.id.sat ? cs.id.sat->letter() : '\0'; }
 
-}  // namespace
-
-Eigen::Index CouplingRowBuilder::resolveSharedCol(const CoupledShared& cs) const {
+/// The column of a term whose key is already built (@p key: carryKeyOf(cs.kind, cs.id), or none), as
+/// CouplingRowBuilder::resolveSharedCol gives it: a satellite term with a key through the estimator's
+/// typed index; SH-VTEC and a term without a key by text; -1 when the column is not registered.
+Eigen::Index sharedColOfKeyed(const NetworkEstimator& est, const CoupledShared& cs,
+                              const std::optional<CarryKey>& key) {
     // A satellite term with a typed key: the estimator's typed index, no key text and no throw
     // (-1 exactly where the text lookup below throws).
-    if (cs.kind != SharedParamKind::VtecSh)
-        if (const std::optional<CarryKey> k = carryKeyOf(cs.kind, cs.id))
-            return est.sharedColumnOf(k->packed);
+    if (cs.kind != SharedParamKind::VtecSh && key) return est.sharedColumnOf(key->packed);
     try {
         // SH-VTEC, and a term without a key (no identity): the lookups by text, as before.
         switch (cs.kind) {
@@ -95,6 +95,15 @@ Eigen::Index CouplingRowBuilder::resolveSharedCol(const CoupledShared& cs) const
         }
     } catch (...) {}
     return -1;  // departed (unregistered this epoch)
+}
+
+}  // namespace
+
+Eigen::Index CouplingRowBuilder::resolveSharedCol(const CoupledShared& cs) const {
+    // SH-VTEC never takes a key: it is looked up by its coefficient (n, m, trig, layer).
+    const std::optional<CarryKey> key =
+        cs.kind != SharedParamKind::VtecSh ? carryKeyOf(cs.kind, cs.id) : std::optional<CarryKey>{};
+    return sharedColOfKeyed(est, cs, key);
 }
 
 double CouplingRowBuilder::couplingQ(const CoupledShared& cs) const {
@@ -469,7 +478,7 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
         }
         const char cc      = letterOfTerm(cs);
         const bool is_clk  = (cs.kind == SharedParamKind::Clock);
-        const Eigen::Index c = resolveSharedCol(cs);
+        const Eigen::Index c = sharedColOfKeyed(est, cs, key);   // the key built above (never SH-VTEC here)
         if (!(cs.p_prev > 0.0)) {
             // Datum-pinned: exactly known, kept as harvested.
             if (c < 0) {
