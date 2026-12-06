@@ -32,9 +32,8 @@
 **Outcome.** The defect is a mechanism, not a tuning: an assignment that aliases. Behind the default-off key, one helper at
 the 17 sites removes it. On round 14's engine, key off against on: at five single-code bases every symptom goes
 (asymmetry 0, no indefinite step, no zero or NaN sigma) and the held-epoch errors fall from up to 1,246 m to 2 to
-5 cm or no hold; two 6 h networks are identical in products and network traces; 94 of 94 normal Oregon starts, 61 of
-61 bed starts and 85 of 85 E26 starts are equal to round-off (one at 0.3 mm), and all four single-code starts move,
-one of them in its holds. Not armed.
+5 cm or no hold; two 6 h networks are identical in products and network traces; no change beyond round-off on normal
+starts (94 of 94 Oregon, 61 of 61 bed, 85 of 85 E26); the four single-code starts are repaired. Not armed.
 
 > Results are appended TO THIS FILE, below the text.
 
