@@ -480,3 +480,18 @@ reading (a). No code.
 
 At SCRZ (LEICA GR10 4.12, LEIAR10, the receiver of 145_scrz) the float wide lane of G08-G10 sits 0.75 to 0.84 cycle from the integer `cmbA` later holds on days 143, 146 and 147 (w 142.247, -21.757, -26.844 against 143, -21, -26) at a stated sigma of 0.20 to 0.23, and the looser levels of `srA99` and `srA995` admitted it one cycle off at p_wrong 1.8e-3 to 3.3e-3 (`sr_bar/wl_loose.txt`).
 The level 1e-3 only keeps that pair out; the cause is a steady wide-lane bias at that receiver, not the level, and it is recorded here as a separate finding, not worked now.
+
+## 2026-12-05: the rounding test admits a low, setting pair after a re-seed (bed row `hqS`, receiver s14)
+
+On the bed row `hqS` (`agu3_r13b` plus the user colour state at 4.9 mm, 300 s, floor 20 deg; engine m1205r13), receiver
+S14000SIM re-seeds every ambiguity at tow 267720, when the unrecorded-satellite rule prunes the states over a
+correction gap (tow 267570 to 267690). The pair G11-G05 (G11 setting, elevation 38.7 deg at the re-seed, 20.3 deg at
+its narrow-lane fix at tow 271470) has its float wide lane at -113.98 with a stated sigma that falls to 0.140 cycle
+and never below 0.1398. The rounding test admits its nearest integer, -114, from tow 268050 (5.5 minutes after the
+re-seed) and keeps it at every epoch up to the fix (115 of 128 pair-epochs ripe). The earlier rule
+(|d| + 3 sigma_w <= 0.40) refuses it at all 128 pair-epochs, since 3 x 0.14 = 0.42. The wide lane is right, and the
+narrow-lane fix of the set that contains G11 is right under the corrected wind-up truth key (all 974 hold decisions of
+`hqS` right, reference-free). Under the earlier rule G11 would not have entered the narrow-lane set at this time:
+the test brings in a low pair the fixed cap never admitted, and here that admission was right and used.
+(`gates/user_float_cal/sr_bar/s14_wl.py`, `s14_wl_hqS_s14.txt`. The reading first called this fix wrong; that was the
+old truth key, which re-took the wind-up at the 180 s gap where the engine's accumulation runs through.)
