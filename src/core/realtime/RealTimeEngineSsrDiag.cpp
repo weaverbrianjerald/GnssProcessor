@@ -199,6 +199,10 @@ void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
     // satellite: (pivot, innovation, residual, root of the row's variance).
     struct SdRow { std::string pivot; double innov{ 0.0 }, res{ 0.0 }, sigma{ 0.0 }; };
     std::map<std::string, SdRow> sd_of;
+    // A pair's label repeats on its code and phase rows of every signal, which the update writes next to each
+    // other: the label is split once per run of equal labels, and a row with the same label reuses that split.
+    std::string split_label;
+    SatPairId split_pair;
     if (ctx.update_applied) {
         const auto& mu = ctx.meas_update;
         const auto n_lbl = static_cast<Eigen::Index>(
@@ -215,7 +219,11 @@ void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
                 if (sig.empty() || (sig[0] != 'C' && sig[0] != 'L') || i >= mu.innovations.size() ||
                     i >= mu.residuals.size())
                     continue;
-                const SatPairId pair = SatPairId::splitAtFirstDash(sat);
+                if (sat != split_label) {   // a label with a separator is never empty, so the first row splits
+                    split_pair = SatPairId::splitAtFirstDash(sat);
+                    split_label = sat;
+                }
+                const SatPairId& pair = split_pair;
                 double var = 0.0;
                 if (mu.R_full.rows() > i && mu.R_full.cols() > i) var = mu.R_full(i, i);
                 else if (mu.R_v.size() > i) var = mu.R_v(i);

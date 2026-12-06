@@ -875,6 +875,7 @@ add_executable(gnss_tests
     tests/test_continuity_guard.cpp
     tests/test_exact_epoch_time.cpp
     tests/test_consumer_sat_trace.cpp
+    tests/test_consumer_sat_trace_one_buffer.cpp
     tests/test_ar_observe_search.cpp
     tests/test_ar_observe_trace.cpp
     tests/test_ar_observe_engine.cpp
