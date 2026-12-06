@@ -34,7 +34,6 @@
 #include <cstdint>
 #include <cstring>
 #include <functional>
-#include <limits>
 #include <random>
 #include <string>
 #include <vector>
@@ -152,16 +151,14 @@ NetworkNormalEquations reducedUnfoldedSystem(Eigen::VectorXd& x_s) {
     return neq;
 }
 
-/// Every active slot of @p neq and @p twin below @p slots returns the same bytes for @p x_s; the slots
-/// compared.  A writer case passes the station count from before its call: a slot added after the folds has
-/// no entry in the fold lists until the next reduce and fold (its reconstruction would read past the end of
-/// the sum-to-zero list), and the network engine never reconstructs a station before those.
+/// Every active slot of @p neq and @p twin returns the same bytes for @p x_s; the slots compared.  A slot added
+/// after the folds (the writer cases addStationObservations and commitStation) is compared too: it has no entry in
+/// the fold lists until the next reduce and fold, and reconstructs without their corrections.
 std::size_t expectSlotsEqual(const NetworkNormalEquations& neq, const NetworkNormalEquations& twin,
-                             const Eigen::VectorXd& x_s, const std::string& what,
-                             std::size_t slots = std::numeric_limits<std::size_t>::max()) {
+                             const Eigen::VectorXd& x_s, const std::string& what) {
     EXPECT_EQ(neq.numStations(), twin.numStations()) << what;
     std::size_t compared = 0;
-    for (std::size_t i = 0; i < slots && i < neq.numStations() && i < twin.numStations(); ++i) {
+    for (std::size_t i = 0; i < neq.numStations() && i < twin.numStations(); ++i) {
         EXPECT_TRUE(sameBits(neq.reconstructStation(i, x_s), twin.reconstructStation(i, x_s)))
             << what << ": slot " << i;
         ++compared;
@@ -300,12 +297,11 @@ TEST(HeldStationSolutions, EveryWriterOfTheInputsDropsTheHold) {
         NetworkNormalEquations twin = neq;
         neq.holdStationSolutions(x_s);
         ASSERT_TRUE(neq.stationSolutionsHeld()) << c.name;
-        const std::size_t slots_before = neq.numStations();   // a slot added by the call is not folded
         c.call(neq);
         c.call(twin);
         EXPECT_FALSE(neq.stationSolutionsHeld()) << c.name;
         dropped += neq.stationSolutionsHeld() ? 0 : 1;
-        expectSlotsEqual(neq, twin, x_s, c.name, slots_before);
+        expectSlotsEqual(neq, twin, x_s, c.name);
     }
     EXPECT_EQ(dropped, cases.size());
 }
