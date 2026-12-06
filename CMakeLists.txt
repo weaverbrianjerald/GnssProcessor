@@ -716,6 +716,9 @@ add_executable(gnss_tests
     tests/test_rinex_zero_sentinel.cpp
     tests/test_rinex_field_parse_identity.cpp
     tests/test_multi_rinex_sync_move.cpp
+    tests/test_antenna_logger_once.cpp
+    tests/test_antenna_coverage_index_identity.cpp
+    tests/test_gpt3_parse_row_identity.cpp
     tests/test_rinex3_blank_prn.cpp
     tests/test_rinex3_phase_shift.cpp
     tests/test_rinex_header_seed_window.cpp

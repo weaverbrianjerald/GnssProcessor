@@ -369,6 +369,28 @@ namespace GnssProcessor {
         return sat_entry;
     }
 
+
+        /// The first entry of @p antennas whose type starts with "<satellite>_" or holds "_<satellite>_" (the
+        /// coverage queries' rule: the first match, validity windows not read), found through @p index, the
+        /// model's index of the same list.  The index lists each entry under the text before its first '_' and
+        /// under each text between two '_', in list order, which is that rule for an id without '_': its first
+        /// entry under @p satellite is the scan's first match.  An id the index cannot answer (empty, or
+        /// holding a '_') is scanned.
+        const AntennaData* firstSatelliteEntry(const Antenna::SatelliteEntryIndex& index,
+                                               const std::vector<AntennaData>& antennas,
+                                               const std::string& satellite) {
+            if (satellite.empty() || satellite.find('_') != std::string::npos) {
+                for (const auto& a : antennas) {
+                    if (a.type.find(satellite + "_") == 0 ||
+                        a.type.find("_" + satellite + "_") != std::string::npos) {
+                        return &a;
+                    }
+                }
+                return nullptr;
+            }
+            const auto it = index.find(satellite);
+            return (it != index.end() && !it->second.empty()) ? it->second.front() : nullptr;
+        }
     } // namespace
 
     /**
@@ -604,9 +626,13 @@ namespace GnssProcessor {
         double correction = 0.0;
         bool is_phase = obsTypeOf(freq_type) == ObsType::Phase;
         double wavelength = is_phase ? ppp_utils_.getWavelength(system, freq_type, satellite) : 0.0;
+        // The "antenna" logger, resolved once per call: every exit below writes at least one line through it, so
+        // the call fetches it as before, once instead of at each line. Held as a shared_ptr for the call only (no
+        // static and no member: a re-initialized LogManager replaces its loggers).
+        const std::shared_ptr<spdlog::logger> antenna_log = log_manager_.getLogger("antenna");
 
         if (!rx_pos.allFinite() || !sat_pos.allFinite() || !sat_vel.allFinite() || !std::isfinite(elevation) || !std::isfinite(azimuth)) {
-            log_manager_.getLogger("antenna")->warn("Invalid inputs for antenna correction: satellite={}, freq_type={}, "
+            antenna_log->warn("Invalid inputs for antenna correction: satellite={}, freq_type={}, "
                 "rx_pos=({}, {}, {}), sat_pos=({}, {}, {}), sat_vel=({}, {}, {}), elevation={:.3f}, azimuth={:.3f}",
                 satellite, freq_type, rx_pos.x(), rx_pos.y(), rx_pos.z(),
                 sat_pos.x(), sat_pos.y(), sat_pos.z(),
@@ -615,7 +641,7 @@ namespace GnssProcessor {
             return 0.0;
         }
         if (elevation < 0.0 || elevation > 90.0 || azimuth < 0.0 || azimuth >= 360.0) {
-            log_manager_.getLogger("antenna")->warn("Out-of-range elevation ({:.3f}) or azimuth ({:.3f}) for satellite {}, freq_type={}",
+            antenna_log->warn("Out-of-range elevation ({:.3f}) or azimuth ({:.3f}) for satellite {}, freq_type={}",
                 elevation, azimuth, satellite, freq_type);
             return 0.0;
         }
@@ -626,7 +652,7 @@ namespace GnssProcessor {
         const std::string atx_freq = signalToAtxFrequencyKey(freq_type, system);
 
         if (atx_freq.empty()) {
-            log_manager_.getLogger("antenna")->warn("No ATX frequency mapping for satellite {}, freq_type={}, system={}",
+            antenna_log->warn("No ATX frequency mapping for satellite {}, freq_type={}, system={}",
                 satellite, freq_type, static_cast<int>(system));
             return 0.0;
         }
@@ -635,7 +661,7 @@ namespace GnssProcessor {
         Eigen::Vector3d los_sat2rx = (rx_pos - sat_pos);
         double los_norm = los_sat2rx.norm();
         if (los_norm < 1e-3) {
-            log_manager_.getLogger("antenna")->warn("Invalid LOS for satellite {}, freq_type={} at TOW {:.3f}", satellite, freq_type, time.tow);
+            antenna_log->warn("Invalid LOS for satellite {}, freq_type={} at TOW {:.3f}", satellite, freq_type, time.tow);
             return 0.0;
         }
         Eigen::Vector3d los = los_sat2rx / los_norm;  // Unit vector from sat to receiver
@@ -652,7 +678,7 @@ namespace GnssProcessor {
             planetary_.computeSunMoonPosition(time, empty_erps, sun_pos, moon_dummy);
         }
         if (sun_pos.norm() < 1e6) {
-            log_manager_.getLogger("antenna")->warn("Antenna: invalid Sun position at TOW {:.3f}, norm={:.3e}", time.tow, sun_pos.norm());
+            antenna_log->warn("Antenna: invalid Sun position at TOW {:.3f}, norm={:.3e}", time.tow, sun_pos.norm());
             // Continue anyway; the attitude helper uses a velocity-based frame when the
             // Sun direction is degenerate (e.g. a zero Sun position).
         }
@@ -688,10 +714,10 @@ namespace GnssProcessor {
         if (legacy_geo) {
             const Eigen::Vector3d on_check = sat_pos.cross(sat_vel);
             if (on_check.norm() < 1e-8) {
-                log_manager_.getLogger("antenna")->warn(
+                antenna_log->warn(
                     "BeiDou GEO {}: degenerate orbit normal, using fallback", satellite);
             }
-            log_manager_.getLogger("antenna")->trace(
+            antenna_log->trace(
                 "BeiDou GEO {} using orbit-normal attitude", satellite);
         }
 
@@ -710,7 +736,7 @@ namespace GnssProcessor {
         // flag-off trace stream stays byte-identical; GEO PRNs are traced above.
         if (config_.enableOrbitNormalAttitude() &&
             att.mode != SatAttitude::Mode::YawSteering && !legacy_geo) {
-            log_manager_.getLogger("antenna")->trace(
+            antenna_log->trace(
                 "{} attitude mode={} beta={:.2f} deg", satellite,
                 static_cast<int>(att.mode), att.beta);
         }
@@ -736,13 +762,13 @@ namespace GnssProcessor {
         if (!sat_entry)
             selectSatelliteEntry(sat_index_, antennas_, satellite, time, &id_matches, &id_match_summary);
         if (sat_entry && sat_entry->valid_from.week > 0) {
-            log_manager_.getLogger("antenna")->debug(
+            antenna_log->debug(
                 "Matched satellite antenna for {}: type='{}' valid [{:d}:{:.0f}, {:d}:{:.0f})",
                 satellite, sat_entry->type,
                 sat_entry->valid_from.week, sat_entry->valid_from.tow,
                 sat_entry->valid_until.week, sat_entry->valid_until.tow);
         } else if (sat_entry) {
-            log_manager_.getLogger("antenna")->debug(
+            antenna_log->debug(
                 "Matched satellite antenna for {} (no validity): type='{}'",
                 satellite, sat_entry->type);
         }
@@ -758,13 +784,13 @@ namespace GnssProcessor {
             sat_frame.row(0) = i_s.transpose();
             sat_frame.row(1) = j_s.transpose();
             if (att.mode == SatAttitude::Mode::NoonTurn) {
-                log_manager_.getLogger("antenna")->trace(
+                antenna_log->trace(
                     "{} noon turn: beta={:.2f} deg, yaw {:+.1f} deg from nominal",
                     satellite, att.beta, att.yaw_offset_deg);
             } else if (att.mode == SatAttitude::Mode::MidnightTurn
                        || att.mode == SatAttitude::Mode::ShadowCrossing
                        || att.mode == SatAttitude::Mode::SmoothTurn) {
-                log_manager_.getLogger("antenna")->trace(
+                antenna_log->trace(
                     "{} {}: beta={:.2f} deg, yaw {:+.1f} deg from nominal", satellite,
                     att.mode == SatAttitude::Mode::MidnightTurn ? "midnight turn"
                     : att.mode == SatAttitude::Mode::ShadowCrossing ? "shadow crossing" : "smooth turn",
@@ -777,7 +803,7 @@ namespace GnssProcessor {
                 // No type string matched the PRN: most likely the ATX was not
                 // loaded or its type strings do not carry the PRN.  The warning
                 // says where to look.
-                log_manager_.getLogger("antenna")->warn(
+                antenna_log->warn(
                     "No satellite antenna entry found for {} at {:d}:{:.3f}: "
                     "0 ATX entries had a type string starting with '{}_' (out of {} loaded). "
                     "Check that the ATX file was parsed (product_parser logger at debug) and "
@@ -786,7 +812,7 @@ namespace GnssProcessor {
             } else {
                 // The ATX has entries for this PRN but none covers the epoch,
                 // most likely a date or validity-parse mismatch.
-                log_manager_.getLogger("antenna")->warn(
+                antenna_log->warn(
                     "No satellite antenna entry found for {} at {:d}:{:.3f}: "
                     "{} ATX entries matched the PRN but none had a covering validity window. "
                     "First {} considered: {}",
@@ -836,11 +862,11 @@ namespace GnssProcessor {
                 correction -= sat_pco_corr;
 
                 if (sat_pco_freq != atx_freq) {
-                    log_manager_.getLogger("antenna")->debug(
+                    antenna_log->debug(
                         "SAT PCO fallback for {} {}: requested freq={} missing, using {}",
                         satellite, sat_entry->type, atx_freq, sat_pco_freq);
                 }
-                log_manager_.getLogger("antenna")->trace(
+                antenna_log->trace(
                     "SAT PCO {} {} freq={}: body_mm=({:.4f},{:.4f},{:.4f}) body_m=({:.6f},{:.6f},{:.6f}) "
                     "ecef_m=({:.6f},{:.6f},{:.6f}) dot(pco_ecef,los)={:.6f} m",
                     satellite, sat_entry->type, sat_pco_freq,
@@ -849,7 +875,7 @@ namespace GnssProcessor {
                     pco_ecef.x(), pco_ecef.y(), pco_ecef.z(),
                     sat_pco_corr);
             } else {
-                log_manager_.getLogger("antenna")->warn("Invalid satellite PCO for {} {} atx_freq={} at TOW {:.3f}",
+                antenna_log->warn("Invalid satellite PCO for {} {} atx_freq={} at TOW {:.3f}",
                     satellite, sat_entry->type, sat_pco_freq, time.tow);
             }
             } // enable_satellite_pco
@@ -859,7 +885,7 @@ namespace GnssProcessor {
                 && !sat_pcv_freq.empty()) {
                 const auto& pcv_table = sat_entry->pcv.at(sat_pcv_freq);
                 if (sat_pcv_freq != atx_freq) {
-                    log_manager_.getLogger("antenna")->debug(
+                    antenna_log->debug(
                         "SAT PCV fallback for {} {}: requested freq={} missing, using {}",
                         satellite, sat_entry->type, atx_freq, sat_pcv_freq);
                 }
@@ -883,7 +909,7 @@ namespace GnssProcessor {
                     sat_pcv_corr = pcv;
                     correction += sat_pcv_corr;
 
-                    log_manager_.getLogger("antenna")->trace(
+                    antenna_log->trace(
                         "SAT PCV {} {} freq={}: nadir={:.4f} deg, az_body={:.4f} deg, "
                         "zen1={:.1f}, dzen={:.1f}, dazi={:.1f}, grid={}x{}, "
                         "interp_arg={:.4f}, pcv_raw_mm={:.4f}, pcv_m={:.6f}",
@@ -892,13 +918,13 @@ namespace GnssProcessor {
                         pcv_table.size(), pcv_table[0].size(),
                         nadir - zen1, pcv_raw, pcv);
                 } else {
-                    log_manager_.getLogger("antenna")->warn("Invalid satellite PCV for {} {} atx_freq={} at TOW {:.3f}",
+                    antenna_log->warn("Invalid satellite PCV for {} {} atx_freq={} at TOW {:.3f}",
                         satellite, sat_entry->type, sat_pcv_freq, time.tow);
                 }
             }
 
             if (sat_entry->valid_from.week > 0) {
-                log_manager_.getLogger("antenna")->trace(
+                antenna_log->trace(
                     "Satellite antenna {} valid [{:d}:{:.3f},{:d}:{:.3f}) used for {} at {:d}:{:.3f}",
                     sat_entry->type,
                     sat_entry->valid_from.week, sat_entry->valid_from.tow,
@@ -967,12 +993,12 @@ namespace GnssProcessor {
                     if (rx_pco_freq != atx_freq) {
                         const bool xsys = !atx_freq.empty() && atx_freq[0] != 'G'
                                           && !rx_pco_freq.empty() && rx_pco_freq[0] == 'G';
-                        log_manager_.getLogger("antenna")->debug(
+                        antenna_log->debug(
                             "RX PCO fallback for {} '{}': requested freq={} missing, using {}{}",
                             satellite, rx_entry->type, atx_freq, rx_pco_freq,
                             xsys ? " [cross-system]" : "");
                     }
-                    log_manager_.getLogger("antenna")->trace(
+                    antenna_log->trace(
                         "RX PCO {} freq={} type='{}': neu_mm=({:.4f},{:.4f},{:.4f}) neu_m=({:.6f},{:.6f},{:.6f}) "
                         "enu_m=({:.6f},{:.6f},{:.6f}) ecef_m=({:.6f},{:.6f},{:.6f}) dot(pco_ecef,los)={:.6f} m",
                         satellite, rx_pco_freq, rx_entry->type,
@@ -984,7 +1010,7 @@ namespace GnssProcessor {
                 }
             }
             else {
-                log_manager_.getLogger("antenna")->warn("Invalid receiver PCO for {} {} atx_freq={} at TOW {:.3f}",
+                antenna_log->warn("Invalid receiver PCO for {} {} atx_freq={} at TOW {:.3f}",
                     satellite, rx_type_sanitized, rx_pco_freq, time.tow);
             }
             } // enable_receiver_pco
@@ -996,7 +1022,7 @@ namespace GnssProcessor {
                 if (rx_pcv_freq != atx_freq) {
                     const bool xsys = !atx_freq.empty() && atx_freq[0] != 'G'
                                       && !rx_pcv_freq.empty() && rx_pcv_freq[0] == 'G';
-                    log_manager_.getLogger("antenna")->debug(
+                    antenna_log->debug(
                         "RX PCV fallback for {} '{}': requested freq={} missing, using {}{}",
                         satellite, rx_entry->type, atx_freq, rx_pcv_freq,
                         xsys ? " [cross-system]" : "");
@@ -1016,7 +1042,7 @@ namespace GnssProcessor {
                 if (config_.enableRxAntennaOrientation()) {
                     const double ori_az = config_.getReceiverAntennaOrientation().azimuth_deg;
                     pcv_azimuth = correctAzimuth(azimuth, ori_az);
-                    log_manager_.getLogger("antenna")->trace(
+                    antenna_log->trace(
                         "RX PCV orientation for {} freq={}: az_meas={:.4f} - ori={:.4f} -> az_pcv={:.4f} deg",
                         satellite, rx_pcv_freq, azimuth, ori_az, pcv_azimuth);
                 }
@@ -1026,7 +1052,7 @@ namespace GnssProcessor {
                     rx_pcv_corr = pcv;
                     correction += rx_pcv_corr;
 
-                    log_manager_.getLogger("antenna")->trace(
+                    antenna_log->trace(
                         "RX PCV {} freq={} type='{}': elev={:.4f} zen={:.4f} az={:.4f} "
                         "zen1={:.1f} dzen={:.1f} dazi={:.1f} grid={}x{} "
                         "interp_arg={:.4f} pcv_raw_mm={:.4f} pcv_m={:.6f}",
@@ -1036,18 +1062,18 @@ namespace GnssProcessor {
                         pcv_table.size(), pcv_table[0].size(),
                         zenith - zen1, pcv_raw, pcv);
                 } else {
-                    log_manager_.getLogger("antenna")->warn("Invalid receiver PCV for {} {} atx_freq={} at TOW {:.3f}",
+                    antenna_log->warn("Invalid receiver PCV for {} {} atx_freq={} at TOW {:.3f}",
                         satellite, rx_type_sanitized, rx_pcv_freq, time.tow);
                 }
             }
         }
         else if (!rx_entry) {
-            log_manager_.getLogger("antenna")->trace(
+            antenna_log->trace(
                 "RX no antenna model match for '{}' (normalized='{}'), satellite={} freq={}",
                 rx_type_sanitized, rx_type_underscore, satellite, atx_freq);
         }
         else {
-            log_manager_.getLogger("antenna")->trace(
+            antenna_log->trace(
                 "RX antenna '{}' has no PCO for freq={}, satellite={}",
                 rx_entry->type, atx_freq, satellite);
         }
@@ -1069,18 +1095,18 @@ namespace GnssProcessor {
                 wind_up_corr = wind_up;
                 correction += wind_up_corr;
             } else {
-                log_manager_.getLogger("antenna")->warn("Invalid phase wind-up for {} {} at TOW {:.3f}", satellite, freq_type, time.tow);
+                antenna_log->warn("Invalid phase wind-up for {} {} at TOW {:.3f}", satellite, freq_type, time.tow);
             }
         }
 
         if (std::isfinite(correction) && correction != 0.0) {
-            log_manager_.getLogger("antenna")->trace("Antenna correction for {} {}: total={:.6f} m (sat_pco={:.6f}, sat_pcv={:.6f}, "
+            antenna_log->trace("Antenna correction for {} {}: total={:.6f} m (sat_pco={:.6f}, sat_pcv={:.6f}, "
                 "rx_pco={:.6f}, rx_pcv={:.6f}, wind_up={:.6f}) at TOW {:.3f}, dazi={:.3f}, dzen={:.3f}",
                 satellite, freq_type, correction, sat_pco_corr, sat_pcv_corr,
                 rx_pco_corr, rx_pcv_corr, wind_up_corr, time.tow,
                 sat_entry ? sat_entry->dazi : 5.0, sat_entry ? sat_entry->dzen : 5.0);
         } else {
-            log_manager_.getLogger("antenna")->trace("No antenna correction for {} {} at TOW {:.3f}", satellite, freq_type, time.tow);
+            antenna_log->trace("No antenna correction for {} {} at TOW {:.3f}", satellite, freq_type, time.tow);
         }
         return correction;
     }
@@ -1154,14 +1180,7 @@ namespace GnssProcessor {
 
         // Locate satellite entry (same matching logic as hasFullAtxCoverage:
         // first PRN match, validity window not checked).
-        const AntennaData* sat_entry = nullptr;
-        for (const auto& a : antennas_) {
-            if (a.type.find(satellite + "_") == 0 ||
-                a.type.find("_" + satellite + "_") != std::string::npos) {
-                sat_entry = &a;
-                break;
-            }
-        }
+        const AntennaData* sat_entry = firstSatelliteEntry(sat_index_, antennas_, satellite);
 
         // Locate receiver entry (shared matching logic).
         const AntennaData* rx_entry = findReceiverAntennaEntry(
@@ -1225,14 +1244,7 @@ namespace GnssProcessor {
         // form "<PRN>_BLOCK..._<SVN>", so a substring match on the
         // PRN works for both leading and middle positions.  The first match
         // is used; its validity window is not checked.
-        const AntennaData* sat_entry = nullptr;
-        for (const auto& a : antennas_) {
-            if (a.type.find(satellite + "_") == 0 ||
-                a.type.find("_" + satellite + "_") != std::string::npos) {
-                sat_entry = &a;
-                break;
-            }
-        }
+        const AntennaData* sat_entry = firstSatelliteEntry(sat_index_, antennas_, satellite);
         if (!sat_entry || !entryHasPcoAndPcv(*sat_entry)) return false;
 
         // --- Receiver entry (shared matching logic) ---

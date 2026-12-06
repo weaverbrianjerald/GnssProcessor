@@ -19,6 +19,7 @@
 #include "logging/LogManager.hpp"
 #include <filesystem>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace GnssProcessor {
@@ -148,6 +149,30 @@ namespace GnssProcessor {
          */
         bool query(double lat_deg, double lon_deg, double h_ellipsoidal_m, double doy,
                    Result& out) const;
+
+        /**
+         * @brief Read the first 64 values of one grid data row; the one row reader of @c load().
+         *
+         * Two paths, one result.  When the row holds at least 64 tokens (split at the whitespace
+         * of the classic locale: space, tab, LF, VT, FF, CR) and each of the first 64 is at most
+         * 32 characters, read whole by @c std::from_chars, and zero or normal in value, those 64
+         * values are taken from @c std::from_chars.  Any other row (fewer than 64 tokens, a token
+         * @c std::from_chars does not read whole, a sign '+', "nan", "inf", hex, an out-of-range
+         * or subnormal value, a longer token) is read for that row by the stream code @c load()
+         * has always used: an @c std::istringstream over the line, up to 64 extractions, stopping
+         * at the first that fails.  Tokens after the 64th are read by neither path.
+         *
+         * @param line         One data row of @c gpt3_5.grd (not the header, not empty).
+         * @param[out] v       The row's values in file order and units; on @c true all 64 are
+         *                     set, on @c false the first @p *columns_read are, the rest are
+         *                     unspecified.
+         * @param[out] columns_read  Optional: the number of values read (64 on @c true).
+         * @return @c true when 64 values were read (by either path); @c false when the stream
+         *         path read fewer.  @c load() refuses the file on a @c false row, as it always
+         *         has: it logs the row number and the column count, leaves the instance empty
+         *         and unloaded and returns @c false.
+         */
+        static bool parseRow(const std::string& line, double (&v)[64], int* columns_read = nullptr);
 
     private:
         static constexpr int N_LAT = 36;        /**< Latitude grid count (5° × 36 = 180°). */
