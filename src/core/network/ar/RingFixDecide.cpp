@@ -1232,8 +1232,7 @@ void ringFixTraceLinkRowAppend(std::string& b, int week, double tow, const std::
     if (o.have_resid) appendFixed(b, o.resid_if_m, 5);
     b += ',';
     appendInt(b, L.streak);     b += ',';
-    appendText(b, audit_cell);  b += '
-';
+    appendText(b, audit_cell);  b += '\n';
 }
 
 void ringFixTraceCascadeRowAppend(std::string& b, int week, double tow, const std::string& station,
@@ -1261,8 +1260,7 @@ void ringFixTraceCascadeRowAppend(std::string& b, int week, double tow, const st
     if (tr.have_resid) appendFixed(b, tr.resid_m, 5);
     b += ',';
     appendInt(b, tr.streak);    b += ',';
-    appendText(b, tr.audit);    b += '
-';
+    appendText(b, tr.audit);    b += '\n';
 }
 
 void networkRingFixDecideTrace(NetworkRun& run, const NetworkEpoch& ep, const RingFixDecideReadings& readings,
