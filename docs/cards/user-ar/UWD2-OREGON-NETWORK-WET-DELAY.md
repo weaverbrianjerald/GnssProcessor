@@ -18,13 +18,19 @@
   and OAKR is a directional effect of the ionosphere-free code, removed when the user applies the network's
   ionosphere; Up is shared between the free wet delay and the free ionosphere; no antenna-file gap; the pattern by
   start hour is noise.
+  The seed's distance and height sigma rule (`network.closed_loop.zwd_prior_sigma_rule` "distance_height", default
+  "fixed") drives end to end on m1205r17 (row S1r, 2026-12-06): it decides at 70 of 70 seeded starts and changes no
+  hold and no integer against the keyed sigma of row S1h; accepted as built, not armed.
 - **dates in the text:** 2026-12-05 (truth of record at mask 3; record reading on orgF; neighbour combination; first
-  user starts; the float offsets by site, closed as per-site, night of 2026-12-05)
-- **knobs / posture:** no new key. Truth runs: card UWD W.c3's configuration plus `estimation.cycle_slip.lli_slip_mask`
+  user starts; the float offsets by site, closed as per-site, night of 2026-12-05); 2026-12-06 (row S1r, the sigma rule)
+- **knobs / posture:** one key family since 2026-12-06: `network.closed_loop.zwd_prior_sigma_rule` (default "fixed")
+  with `zwd_prior_sigma_bins_km`, `zwd_prior_sigma_bins_m`, `zwd_prior_slope_sd_per_km`, read only under
+  "distance_height"; not armed. Truth runs: card UWD W.c3's configuration plus `estimation.cycle_slip.lli_slip_mask`
   3 for the RINEX 2.11 stations. The user starts are gps-user's rows on card ORG's bed.
-- **code:** none. Build design for vetting (text only): `D:/GnssProcessorSupport/gates/user_wet_delay/DESIGN_user_zwd_prior.md`.
+- **code:** the sigma rule, commits 47c8d99 and 773530f (test value), branch `feat/zwd-seed-sigma-rule-2026-12-05`,
+  in round 17 (int 42e7742, engine m1205r17). Build design for vetting (text only): `D:/GnssProcessorSupport/gates/user_wet_delay/DESIGN_user_zwd_prior.md`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_orgn/_zwdL316_*`, `_zwdT316_*`, `_rap_orgF_n316_24`, `_rap_orgN_n316_24`,
-  `_rap_oismk*_316_*`, `_rap_oihov_316_*`; readers and outputs in `D:/GnssProcessorSupport/gates/user_wet_delay/`.
+  `_rap_oismk*_316_*`, `_rap_oihov_316_*`, `_rap_S1h_*`, `_rap_S1r_*`; readers and outputs in `D:/GnssProcessorSupport/gates/user_wet_delay/`.
 - **source:** the managing session (`local_e7e6ffa0`), orders of 2026-12-05 on card UWD section W.
 
 **Outcome.** On the Oregon bed the network's wet delay, height-reduced from the three nearest stations, is good to 7 to
@@ -401,3 +407,49 @@ managing session as: Oregon's float offsets are per site; East at COND, MCSO and
 ionosphere-free code, removed by the network's ionosphere; Up is shared between the free wet delay (the seed removes a
 third to a half) and the free ionosphere; no antenna-file gap; the pattern by start hour is noise. No remedy is ordered
 beyond the two regional pieces already going forward; a per-site code term belongs to the noise table by identity.
+
+## 2026-12-06: row S1r, the seed's sigma rule on the engine
+
+Row S1r = row S1h with the per-start keyed sigma (`zwd_prior_sigma_m`) replaced by the rule of the engine,
+`network.closed_loop.zwd_prior_sigma_rule` "distance_height" with Oregon's table (edges 50 and 75 km, s(D) 0.007, 0.009
+and 0.0125 m, slope spread 0.157 per km); every other key as S1h (`row_seed/make_S1r.py`, key differences
+`keydiff_S1r.txt`: the keyed sigma out at the 70 seeded starts, the four rule keys in at all 98, nothing else). Engine
+m1205r17 (round 17, int 42e7742), 98 starts on `runs_orgn/_rap_S1r_*`, exit 0 at 98. Readers `row_seed/grade_S1r_rule.py`,
+`grade_S1r_pair.py`, `grade_seed_ctl.py S1h S1r` and `manager_tools/user_int_pairs.py S1r S1h`, each with its output.
+
+**The rule's own record.** The run-start line names the rule and its table at 98 of 98 starts. At the 70 seeded starts
+the rule decides at 70 (one rule line each, the run-end count by bin summing to it); at 68 the sigma equals S1h's key to
+the 5 decimals the log carries (largest gap 0). The two remaining starts, 316_15_oakr and 318_06_oakr, keep two
+neighbours (YONC00USA, LAPN00USA; the third fails the return test) and use 0.00918 and 0.00950 m, the two-neighbour
+values computed beforehand (0.009175 and 0.009500 m), where S1h's key was the three-neighbour figure of its helper
+(0.00998 and 0.01107 m). Bins at the seeded starts: below 50 km 28 (MCSO, TDLS), 50 to 75 km 28 (COND, OAKR), beyond
+75 km 14 (UKIA, counted as extrapolation). Seed value and neighbours equal S1h's seed line at 70 of 70. The 28 starts
+without a seed (CABL, P381, outside the bound) carry no seed line, no rule line and a count of 0 in every bin.
+
+**S1r against S1h, paired.** At the 68 starts with equal sigma: first lasting hold, time to 10 cm and to 5 cm, settled
+3D and hold share equal at 68; no lasting hold lost or gained; the largest change of `up_m` and `pos_err_3d_m` is 0.1 mm,
+the last digit of the trace (58 starts, 409 epochs), from the 5-decimal rounding of S1h's key. The two oakr starts:
+
+| start | first lasting hold, min | t10 / t5, min | settled 3D, cm | largest change of Up | from minute 60 |
+|---|---|---|---|---|---|
+| 316_15_oakr | 31.0 / 31.0 | 16.0 / 30.5 (equal) | 1.35 / 1.36 | 1.3 mm (minute 30) | 0.2 mm |
+| 318_06_oakr | 48.0 / 48.0 | 47.5 / 54.5 (equal) | 1.37 / 1.37 | 6.4 mm (minute 47; 3D 9.4 mm) | 0.8 mm |
+
+Held integers, free of frames: 0 different in 299,197 satellite-epoch-signals over 98 starts (largest departure from an
+integer 0.0000 cycle); wrong integers 0 in both rows. The 28 starts without a seed have `closed_loop_trace.csv`
+identical byte for byte to S1h and to S1c15 (engine m1205r15), so the engine change from m1205r15 to m1205r17 leaves
+these arms unchanged. The first attempt of the second batch ticket shared a log file with the first and failed at the
+shell's redirection (file lock) before any engine started; it was run again with a log of its own.
+
+**The managing session's re-count, with its own tools.** First lasting hold equal at 98 of 98 (median 47.8 min in both
+rows), none lost or gained; integers 0 different in 299,197 satellite-epoch-signals; every compared file identical byte
+for byte at the 28 starts without a seed (`manager_tools/row_identity.py S1h S1r`), the 70 seeded starts differing in the
+traces as stated; the engine's line at 316_15_oakr: sigma 0.00918 m = hypot(s(D) 0.00900 m at 72.65 km (bin 1), lever x
+slope spread 0.00178 m).
+
+**Reading.** The rule drives end to end and reproduces the keyed form wherever the helper and the engine kept the same
+neighbours; where the engine keeps two, the rule follows the engine's own neighbours, as it should. Accepted as built by
+the managing session (default off). It belongs to the regional pair (plane ionosphere and wet-delay seed), which is not
+an arming question before a regional wire message exists. On the later list: the height slope is fitted with the
+stations the neighbour test rejects; refitting without them would be the consistent choice for the value and the sigma
+alike (the unit test's case: one 22.5 mm outlier moves the slope from -0.339 to -0.442 per km; without the outlier -0.346).
