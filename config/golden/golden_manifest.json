@@ -813,7 +813,8 @@
     "estimation.ambiguity_resolution.nl_pair_common_test": true,
     "estimation.ambiguity_resolution.nl_pair_small_call_odds": true,
     "processing.enable_eclipse_attitude": true,
-    "estimation.enable_sun_frame_correction": true
+    "estimation.enable_sun_frame_correction": true,
+    "network.closed_loop.code_latch_bias_coverage": true
    },
    "unset": [],
    "exceptions": {
@@ -850,7 +851,8 @@
     "estimation.ambiguity_resolution.nl_pair_sigma_test": true,
     "estimation.ambiguity_resolution.nl_pair_settle_test": true,
     "estimation.ambiguity_resolution.nl_pair_common_test": true,
-    "estimation.ambiguity_resolution.nl_pair_small_call_odds": true
+    "estimation.ambiguity_resolution.nl_pair_small_call_odds": true,
+    "network.closed_loop.code_latch_bias_coverage": true
    },
    "unset": [],
    "exceptions": {
