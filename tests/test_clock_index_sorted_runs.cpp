@@ -12,7 +12,12 @@
  *    product.  Where equal times reach std::sort, both builds hand it the same input;
  *  - through GnssCorrections itself (Linear mode, no configuration): one set of records in the parser's order, in
  *    time-major order and with each satellite reversed (the skip and the sort path of the real build) gives the
- *    same interpolated clock at every query time.
+ *    same interpolated clock at every query time;
+ *  - through GnssCorrections itself, samples at one time: a satellite whose samples are non-decreasing but not
+ *    strictly increasing (n samples at one time, then one later sample, n from 2 to 200) must reach std::sort as in
+ *    the build at 39d3899.  A query on that time returns the first of them in the index's order (Linear mode's exact
+ *    match takes the lower bound), which is compared with the first of them in @c referenceIndex.  Where std::sort
+ *    moves another sample to the front, a build that skipped the sort for a non-decreasing vector would differ.
  *
  * Suite ClockIndexSortedRuns is owned solely by this file.
  */
@@ -228,4 +233,29 @@ TEST(ClockIndexSortedRuns, InterpolatedClocksAreTheSameForEveryRecordOrder) {
         }
     }
     EXPECT_EQ(queries, sats.size() * 304u);
+}
+
+TEST(ClockIndexSortedRuns, SamplesAtOneTimeReachTheSortThroughGnssCorrections) {
+    LogManager log;
+    const int week = 2420;
+    const double t0 = 1000.0;
+    int witnesses = 0;   // sizes at which the build at 39d3899 puts another sample first
+    for (int n = 2; n <= 200; ++n) {
+        // n samples at t0 with distinct biases, in the product's order, then one sample 30 s later: non-decreasing,
+        // not strictly increasing.
+        std::vector<ClockData> product;
+        for (int i = 0; i < n; ++i) product.push_back(record("G01", week, t0, 1.0e-6 * (i + 1)));
+        product.push_back(record("G01", week, t0 + 30.0, 5.0e-4));
+        const BySat want_index = referenceIndex(product);
+        const double want = want_index.at("G01").front()->clock_bias;
+        if (want != product.front().clock_bias) ++witnesses;
+        const GnssCorrections corrections(log, product, std::vector<ErpData>{});
+        EXPECT_EQ(corrections.interpolateClock("G01", GnssTime{ week, t0 }, product), want) << "n " << n;
+    }
+    // Where std::sort keeps every equal-time run in the product's order, the case passes for a build that skips the
+    // sort too and proves nothing about it; it says so instead of passing silently.
+    RecordProperty("witness_sizes", witnesses);
+    if (witnesses == 0)
+        GTEST_SKIP() << "std::sort kept the product's order at every size from 2 to 200: no size can tell a build "
+                        "that skips the sort for a non-decreasing vector from the build at 39d3899";
 }
