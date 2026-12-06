@@ -15,7 +15,7 @@
   (`math::symmetrize`) now owns the operation; key `processing.enable_exact_symmetrize` (default off, byte-identical)
   evaluates the average into a temporary. Built in round 14 (engine m1205r14); the evidence of section 6 read on
   2026-12-05 evening (results at the end): the defect is gone at five bases, both networks are identical, normal user
-  starts move at round-off only. Not armed.
+  starts are equal to round-off and the four single-code starts move (one in its holds). Not armed.
 - **dates:** 2026-12-05 (finding on engine m1205r13, pre-registration, build; evidence on m1205r14, evening).
 - **knobs / posture:** `processing.enable_exact_symmetrize` (default false). Off, every site runs the earlier line
   unchanged. Not armed anywhere.
@@ -32,8 +32,9 @@
 **Outcome.** The defect is a mechanism, not a tuning: an assignment that aliases. Behind the default-off key, one helper at
 the 17 sites removes it. On round 14's engine, key off against on: at five single-code bases every symptom goes
 (asymmetry 0, no indefinite step, no zero or NaN sigma) and the held-epoch errors fall from up to 1,246 m to 2 to
-5 cm or no hold; two 6 h networks are identical in products and network traces; 94 of 98 Oregon starts, 61 of 61 bed
-starts and 84 of 85 E26 starts are equal to round-off, the others moving only before any hold. Not armed.
+5 cm or no hold; two 6 h networks are identical in products and network traces; 94 of 94 normal Oregon starts, 61 of
+61 bed starts and 85 of 85 E26 starts are equal to round-off (one at 0.3 mm), and all four single-code starts move,
+one of them in its holds. Not armed.
 
 > Results are appended TO THIS FILE, below the text.
 
@@ -295,3 +296,19 @@ code-only ignition of an Oregon start the float is ill-conditioned enough that a
 for the first minutes (3 of 97 normal starts), and it decays before the first hold. Items a and b pass as section 6
 set them. The key stays off and unarmed; arming it, and the seed's return as an arming candidate, are the author's
 decision.
+
+## 2026-12-05 evening, addendum: correction to the reading of item b (the managing session's review)
+
+The managing session accepted items b, c and d and recounted them on the same runs with the same result. One reading of
+the previous section is corrected. The three Oregon starts it calls normal (316_06_cond, 316_06_mcso, 318_06_cond) are,
+with the defect start 318_06_mcso, exactly the four single-code starts of the bed: hour 06 at MCSO and COND on both
+days. Their C2L code-bias gaps open at 06:00 (19 to 21 gap lines in each start's log, against 3 at 316_09_cond), and
+row S1 carries no latch key. They are the defect's own domain, where the asymmetry is large from the first minute;
+their movement is not round-off growing on normal starts, and the qualifier of the previous section's reading is
+withdrawn.
+
+The claim of section 6 holds without a qualifier: 94 of 94 normal Oregon starts, 61 of 61 bed starts and 85 of 85
+E26 starts are equal to round-off (one E26 start, 147_utqi, at 0.3 mm). All four single-code starts move, one of them
+(318_06_mcso) in its holds. The largest held-epoch 3D errors of the off runs of item a were 0.28 m (S1), 1.9 m
+(hqC2), 2.2 m (pcX0o), 205 m (pcPCfo) and 1,246 m (hqQ2); with the key on, the single-code starts hold late at 2 to
+5 cm or not at all.
