@@ -15,10 +15,11 @@
   (`math::symmetrize`) now owns the operation; key `processing.enable_exact_symmetrize` (default off, byte-identical)
   evaluates the average into a temporary. Built in round 14 (engine m1205r14); the evidence of section 6 read on
   2026-12-05 evening (results at the end): the defect is gone at five bases, both networks are identical, normal user
-  starts are equal to round-off and the four single-code starts move (one in its holds). Not armed.
+  starts are equal to round-off and the four single-code starts move (one in its holds). Armed 2026-12-05 in the reference files of both kinds.
 - **dates:** 2026-12-05 (finding on engine m1205r13, pre-registration, build; evidence on m1205r14, evening).
 - **knobs / posture:** `processing.enable_exact_symmetrize` (default false). Off, every site runs the earlier line
-  unchanged. Not armed anywhere.
+  unchanged. Armed 2026-12-05 on the author's word in the GPS + Galileo reference files and the GPS-only
+  lineage; off in the frozen and BeiDou lineages.
 - **code:** `include/math/Symmetrize.hpp` (the helper and the process-wide switch), the 17 sites of section 3,
   `src/core/config/GnssConfigLoad.cpp` (the key sets the switch), `tests/test_symmetrize.cpp` (suite Symmetrize);
   branch `fix/symmetrize-alias-2026-12-05` from `int/2026-12-01` at 5d8cd38.
@@ -33,7 +34,8 @@
 the 17 sites removes it. On round 14's engine, key off against on: at five single-code bases every symptom goes
 (asymmetry 0, no indefinite step, no zero or NaN sigma) and the held-epoch errors fall from up to 1,246 m to 2 to
 5 cm or no hold; two 6 h networks are identical in products and network traces; no change beyond round-off on normal
-starts (94 of 94 Oregon, 61 of 61 bed, 85 of 85 E26); the four single-code starts are repaired. Not armed.
+starts (94 of 94 Oregon, 61 of 61 bed, 85 of 85 E26); the four single-code starts are repaired. Armed 2026-12-05 in the GPS + Galileo reference files and the GPS-only lineage on
+the author's word.
 
 > Results are appended TO THIS FILE, below the text.
 
@@ -311,3 +313,15 @@ E26 starts are equal to round-off (one E26 start, 147_utqi, at 0.3 mm). All four
 (318_06_mcso) in its holds. The largest held-epoch 3D errors of the off runs of item a were 0.28 m (S1), 1.9 m
 (hqC2), 2.2 m (pcX0o), 205 m (pcPCfo) and 1,246 m (hqQ2); with the key on, the single-code starts hold late at 2 to
 5 cm or not at all.
+
+## Armed, 2026-12-05
+
+To the managing session's question "Arm the exact symmetrization fix in the reference files?" the author answered "Yes,
+arm it" (2026-12-05, about 17:30). `processing.enable_exact_symmetrize` is true in the GPS + Galileo reference files
+(`golden_field_refound`, `golden_sim_refound`) and through them the GPS-only lineage (`golden_field_gps_refound`,
+`golden_field_gps_n143..n147_refound`, `golden_sim_gps_refound`); the frozen lineages `golden_{field,sim}_rf0hv18` and
+the BeiDou lineage `golden_field_bds_refound` keep it off (a documented manifest exception each), and the loader default
+stays false (ledger verdict RECOMMEND_ON). To do: on the GPS + Galileo reference files the check is 1 h, and the
+network's own sites did not reach the exact branch in that hour (the 6 h witness of those sites is GPS-only); the
+reference baselines `_arm_h` predate the key; after a period the key is retired, the 32 statements that are already
+right route through the helper, and this card closes.
