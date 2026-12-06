@@ -1372,6 +1372,16 @@ namespace GnssProcessor {
                                               "ar_nl_pair_settle_test", false);
         ar_nl_pair_common_test_  = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_common_test",
                                               "ar_nl_pair_common_test", false);
+        {
+            const std::string scope = jval<std::string>(json, "estimation.ambiguity_resolution.nl_pair_common_scope",
+                                                        "ar_nl_pair_common_scope", "group");
+            if (scope == "group") ar_nl_pair_common_scope_ = CommonFractionScope::Group;
+            else if (scope == "call") ar_nl_pair_common_scope_ = CommonFractionScope::Call;
+            else if (scope == "fisher") ar_nl_pair_common_scope_ = CommonFractionScope::Fisher;
+            else
+                throw std::runtime_error("estimation.ambiguity_resolution.nl_pair_common_scope must be \"group\", "
+                                         "\"call\" or \"fisher\" (got \"" + scope + "\").");
+        }
         ar_nl_pair_odds_gate_ = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_odds_gate",
                                            "ar_nl_pair_odds_gate", false);
         ar_nl_pair_small_call_odds_ = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_small_call_odds",
@@ -1469,6 +1479,11 @@ namespace GnssProcessor {
             ar_nl_pair_common_test_ = false;
             ar_nl_pair_small_call_odds_ = false;
         }
+        if (ar_nl_pair_common_scope_ != CommonFractionScope::Group && !ar_nl_pair_common_test_) {
+            log->warn("estimation.ambiguity_resolution.nl_pair_common_scope is INERT without "
+                      "estimation.ambiguity_resolution.nl_pair_common_test; set to group.");
+            ar_nl_pair_common_scope_ = CommonFractionScope::Group;
+        }
         if (ar_nl_pair_small_call_scope_ != SmallCallScope::Group && !ar_nl_pair_small_call_odds_) {
             log->warn("estimation.ambiguity_resolution.nl_pair_small_call_scope is INERT without "
                       "estimation.ambiguity_resolution.nl_pair_small_call_odds; set to group.");
@@ -1485,6 +1500,12 @@ namespace GnssProcessor {
             log->info("AR: the pair test's small-call rule: a call of one or two new arcs needs each arc's log-odds "
                       "of its integer against the next at ln 1e6 (nl_pair_small_call_odds)");
         }
+        if (ar_nl_pair_common_scope_ == CommonFractionScope::Call)
+            log->info("AR: the common-fraction condition reads the new arcs of the whole call, not of one pivot group "
+                      "(nl_pair_common_scope call)");
+        else if (ar_nl_pair_common_scope_ == CommonFractionScope::Fisher)
+            log->info("AR: the common-fraction condition reads each pivot group and, besides, the groups' probabilities "
+                      "combined by Fisher's rule (nl_pair_common_scope fisher)");
         if (ar_nl_pair_small_call_scope_ == SmallCallScope::Call)
             log->info("AR: the small-call rule counts the new arcs of the whole call, not of one pivot group "
                       "(nl_pair_small_call_scope call)");

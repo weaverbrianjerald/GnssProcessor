@@ -890,6 +890,21 @@ namespace GnssProcessor {
                                                                      SmallCallScope::Conditional };
 
     /**
+     * @brief Which new arcs the common-fraction condition of the user's pair form reads together
+     *        (@c estimation.ambiguity_resolution.nl_pair_common_scope; the condition: @c testCommonFraction).
+     */
+    enum class CommonFractionScope {
+        Group,   ///< The new arcs of one pivot group (default).
+        Call,    ///< The new arcs of the whole call.
+        Fisher   ///< As Group, and the groups' probabilities combined by Fisher's rule.
+    };
+
+    /// Every scope of the common-fraction condition, in the order of the enum.
+    inline constexpr std::array<CommonFractionScope, 3> kCommonFractionScopes{ CommonFractionScope::Group,
+                                                                               CommonFractionScope::Call,
+                                                                               CommonFractionScope::Fisher };
+
+    /**
      * @brief The default primary bands of ambiguity resolution, per constellation
      *        (@c estimation.ambiguity_resolution.primary_bands).
      *

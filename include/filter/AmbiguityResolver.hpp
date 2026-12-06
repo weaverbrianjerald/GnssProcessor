@@ -239,6 +239,7 @@ struct AmbiguityResolverConfig {
     bool   nl_pair_sigma_test{ false };    ///< The pair test as |frac| over nl_sigma_scale times the unfloored formal sigma (testPairsBySigma) in place of nl_max_per_pair_frac.
     bool   nl_pair_settle_test{ false };   ///< With nl_pair_sigma_test: a call the fit admits waits while a new arc's float moves more than its nested variance allows, or has no run yet (testPairsSettled).
     bool   nl_pair_common_test{ false };   ///< With nl_pair_sigma_test: a call in which the new arcs of one pivot group share a common fraction (the pivot's own ambiguity off) is refused (testGroupsCommonFraction).
+    CommonFractionScope nl_pair_common_scope{ CommonFractionScope::Group };  ///< With nl_pair_common_test: which new arcs that condition reads together (testCommonFraction).
     /// The per-pair odds gate (@c estimation.ambiguity_resolution.nl_pair_odds_gate, testPairsByOdds): with
     /// nl_pair_sigma_test, an admitted fix is refused when a pair's odds of its integer against the next fall below
     /// 1 / (1 - min_success_rate).  Off (default): byte-identical (the per-pair PAIRODDS lines are logged either way).
@@ -1303,8 +1304,8 @@ public:
      * A call counts once per condition, however many pivot groups it has.  A run in which the common-fraction or the
      * small-call condition tested calls of more than one pivot group (two constellations) ends the line with the number
      * of those calls and, over them, the groups each of the two tested and refused; any other run has no such clause.
-     * A last clause then gives the small-call rule's verdict on those calls in each of its scopes
-     * (nl_pair_small_call_scope), the one in force and the two that are not.
+     * Two more clauses then give the verdict of the common-fraction condition and of the small-call rule on those calls
+     * in each of their scopes (nl_pair_common_scope, nl_pair_small_call_scope), the one in force and the two that are not.
      *
      * @return One line; written only when @ref pairConditionsActive.
      */
@@ -2232,9 +2233,9 @@ private:
      * @brief The pair form's settle, common-fraction and small-call conditions on a call the fit
      *        admitted, with their counters, a PAIRCOND debug line and, on a refused call, its pairs.
      *
-     * The settle condition reads each candidate alone; the common-fraction condition reads the
-     * candidates of one pivot at a time (@ref testGroupsCommonFraction), and so does the small-call
-     * rule unless its scope says otherwise (@ref testSmallCallOdds).
+     * The settle condition reads each candidate alone; the common-fraction condition and the
+     * small-call rule read the candidates of one pivot at a time, unless their scopes say otherwise
+     * (@ref testCommonFraction, @ref testSmallCallOdds).
      *
      * @param call     The call.
      * @param y0       Per candidate, the float at its run's first call (pairRuns_).
@@ -2244,6 +2245,16 @@ private:
      */
     bool pairConditionsRefuse_(const PairCall& call, const std::vector<double>& y0, const std::vector<double>& q0,
                                const std::vector<bool>& has_run);
+
+    /**
+     * @brief The common-fraction condition on one call in the scope in force; on a call of more than one pivot group,
+     *        the counters of every scope and a PAIRCOMMON debug line with what each reads.
+     *
+     * @param groups The call's pivot groups.
+     * @param tow    Epoch time of week [s], for the line.
+     * @return The outcome in the scope in force.
+     */
+    GroupsCommonTest commonFractionRule_(const std::vector<PairGroup>& groups, double tow);
 
     /**
      * @brief The small-call rule on one call in the scope in force; on a call of more than one pivot group, the
@@ -2282,9 +2293,9 @@ private:
     void notePivotGroups_(const std::vector<PairGroup>& groups, const GroupsCommonTest& common,
                           const GroupsSmallCallTest& odds, double tow);
 
-    /// The run-end line's clause on the small-call rule's scopes; empty when no call of more than one pivot group met
-    /// the rule.
-    std::string smallCallScopesClause_() const;
+    /// The run-end line's clauses on the scopes of the common-fraction condition and of the small-call rule, one for
+    /// each that met a call of more than one pivot group.
+    std::string pairScopesClauses_() const;
 
     /// Count one wide-lane row of the admission form against the fixed rule's verdict.
     void countWlForm_(bool form_admits, bool cap_admits);

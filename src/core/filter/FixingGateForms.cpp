@@ -65,19 +65,36 @@ double incompleteBeta(double a, double b, double x) {
 
 } // namespace
 
+double studentUpperTail(double t, int nu) {
+    const double v = static_cast<double>(nu);
+    return 0.5 * incompleteBeta(0.5 * v, 0.5, v / (v + t * t));
+}
+
 double studentUpperQuantile(double p, int nu) {
     if (!(p > 0.0) || nu < 1) return std::numeric_limits<double>::infinity();
     if (p >= 0.5) return 0.0;
-    const double v = static_cast<double>(nu);
-    const auto tail = [&](double t) { return 0.5 * incompleteBeta(0.5 * v, 0.5, v / (v + t * t)); };
     double lo = 0.0, hi = 1.0;
-    while (tail(hi) > p && hi < 1e12) hi *= 2.0;
+    while (studentUpperTail(hi, nu) > p && hi < 1e12) hi *= 2.0;
     while (hi - lo > 1e-10 * std::max(1.0, hi)) {
         const double mid = 0.5 * (lo + hi);
-        if (tail(mid) > p) lo = mid;
-        else               hi = mid;
+        if (studentUpperTail(mid, nu) > p) lo = mid;
+        else                               hi = mid;
     }
     return 0.5 * (lo + hi);
+}
+
+double fisherCombinedProbability(const std::vector<double>& p) {
+    double half = 0.0;   // X / 2
+    for (const double v : p) {
+        if (!(v > 0.0)) return 0.0;
+        half -= std::log(std::min(v, 1.0));
+    }
+    double term = 1.0, sum = 1.0;   // (X / 2)^i / i! and its sum, from i = 0
+    for (std::size_t i = 1; i < p.size(); ++i) {
+        term *= half / static_cast<double>(i);
+        sum += term;
+    }
+    return std::exp(-half) * sum;
 }
 
 PairSettleTest testPairsSettled(const std::vector<double>& y, const std::vector<double>& q,
@@ -189,6 +206,54 @@ GroupsCommonTest testGroupsCommonFraction(const std::vector<PairGroup>& groups, 
     }
     out.refuse = out.refused > 0;
     return out;
+}
+
+namespace {
+
+/// The pairs of every group as one group, in the call's order.
+PairGroup wholeCall(const std::vector<PairGroup>& groups) {
+    std::vector<std::pair<std::size_t, std::pair<double, double>>> at;   // place, then fraction and sigma
+    for (const PairGroup& g : groups)
+        for (std::size_t k = 0; k < g.place.size(); ++k) at.push_back({ g.place[k], { g.frac[k], g.sigma[k] } });
+    std::sort(at.begin(), at.end());
+    PairGroup out;
+    for (const auto& [place, pair] : at) {
+        out.place.push_back(place);
+        out.frac.push_back(pair.first);
+        out.sigma.push_back(pair.second);
+    }
+    return out;
+}
+
+} // namespace
+
+GroupsCommonTest testCommonFraction(CommonFractionScope scope, const std::vector<PairGroup>& groups, double alpha) {
+    GroupsCommonTest out = testGroupsCommonFraction(groups, alpha);
+    if (groups.size() < 2) return out;   // one group reads the same in every scope
+    if (scope == CommonFractionScope::Call) {
+        const PairGroup call = wholeCall(groups);
+        out.worst   = testPairsCommonFraction(call.frac, call.sigma, alpha);
+        out.tested  = out.worst.n >= kPairCommonMinArcs ? 1 : 0;
+        out.refused = out.worst.refuse ? 1 : 0;
+        out.refuse  = out.worst.refuse;
+    } else if (scope == CommonFractionScope::Fisher && out.tested > 1) {
+        std::vector<double> p;
+        for (const PairCommonTest& t : out.by_group)
+            if (t.n >= kPairCommonMinArcs) p.push_back(2.0 * studentUpperTail(t.stat, t.n - 1));
+        out.joint_p     = fisherCombinedProbability(p);
+        out.joint_level = alpha / out.tested;
+        out.refuse      = out.refuse || out.joint_p < out.joint_level;
+    }
+    return out;
+}
+
+const char* commonFractionScopeName(CommonFractionScope scope) {
+    switch (scope) {
+        case CommonFractionScope::Call:   return "call";
+        case CommonFractionScope::Fisher: return "fisher";
+        case CommonFractionScope::Group:  break;
+    }
+    return "group";
 }
 
 namespace {

@@ -23,7 +23,7 @@
  * false-refusal rate per call (@c gate_alpha), not fixed fractions.
  */
 
-#include "config/GnssConfigTypes.hpp"   // SmallCallScope
+#include "config/GnssConfigTypes.hpp"   // CommonFractionScope, SmallCallScope
 
 #include <Eigen/Core>
 
@@ -194,6 +194,28 @@ std::string receiverClassWord(const std::string& receiver_type);
  */
 double studentUpperQuantile(double p, int nu);
 
+/**
+ * @brief The upper tail of Student's t distribution, P(T > t) for @p nu degrees of freedom: what
+ *        @ref studentUpperQuantile inverts.
+ *
+ * @param t  The statistic, >= 0.
+ * @param nu Degrees of freedom, >= 1.
+ * @return The probability: 0.5 at @p t = 0, 0 at an infinite one.
+ */
+double studentUpperTail(double t, int nu);
+
+/**
+ * @brief Fisher's rule: how likely independent tests are to come out as extreme together as they did, when the null of
+ *        every one of them holds.
+ *
+ * With G probabilities p_g, X = -2 sum ln p_g is then chi-square with 2 G degrees of freedom; the result is its upper
+ * tail, e^(-X/2) sum_{i < G} (X/2)^i / i!.  One probability is returned as it is.
+ *
+ * @param p The probabilities of the tests.
+ * @return The combined probability; 1 without a test, 0 when one of them is 0.
+ */
+double fisherCombinedProbability(const std::vector<double>& p);
+
 /// A pair whose formal narrow-lane sigma is at most this is already held under the
 /// pseudo-observation [cycles]: the settle and common-fraction conditions test only the
 /// call's new arcs, above it.
@@ -345,13 +367,15 @@ struct PairGroup {
 std::vector<PairGroup> groupPairsByPivot(const std::vector<double>& frac, const std::vector<double>& sigma,
                                          const std::vector<PairPivot>& pivot);
 
-/// The outcome of the common-fraction condition over a call's pivot groups (@ref testGroupsCommonFraction).
+/// The outcome of the common-fraction condition on one call (@ref testGroupsCommonFraction, @ref testCommonFraction).
 struct GroupsCommonTest {
-    bool           refuse{ false };         ///< A group refuses, so the call is refused.
-    int            tested{ 0 };             ///< G: groups with kPairCommonMinArcs new arcs or more.
+    bool           refuse{ false };         ///< The call is refused: by a group, or by the groups together (the Fisher scope).
+    int            tested{ 0 };             ///< G: groups with kPairCommonMinArcs new arcs or more (the call scope: the call, as one group).
     int            refused{ 0 };            ///< Tested groups above their threshold (pivot events).
-    PairCommonTest worst;                   ///< The group with the largest statistic over its threshold; the group itself on a one-group call.
-    std::vector<PairCommonTest> by_group;   ///< Per group, in the order of the groups.
+    PairCommonTest worst;                   ///< The group with the largest statistic over its threshold; the group itself on a one-group call; the whole call in the call scope.
+    std::vector<PairCommonTest> by_group;   ///< Per group, in the order of the groups (in every scope).
+    double         joint_p{ 1.0 };          ///< The tested groups' probabilities combined (the Fisher scope, two tested groups or more; else 1).
+    double         joint_level{ 0.0 };      ///< What @c joint_p is refused under; 0 where it was not formed.
 };
 
 /**
@@ -376,6 +400,41 @@ struct GroupsCommonTest {
  * @return The verdict, the group counts and each group's outcome.
  */
 GroupsCommonTest testGroupsCommonFraction(const std::vector<PairGroup>& groups, double alpha);
+
+/**
+ * @brief The common-fraction condition of a call in one of its three scopes
+ *        (@c estimation.ambiguity_resolution.nl_pair_common_scope).
+ *
+ *  - @c Group: each pivot group by itself (@ref testGroupsCommonFraction).
+ *    Null: this group has no offset.  It answers to a wrong pivot, which shifts its own group and no other.
+ *    Level: alpha over the call's G tested groups, alpha / G each.
+ *  - @c Call: the new arcs of the whole call as one group (@ref testPairsCommonFraction).
+ *    Null: the call has no offset common to all of its arcs.  It answers to a shift of one sign and about one size in
+ *    every group; two groups shifted apart cancel, and one shifted group is diluted by the others.
+ *    Level: alpha.
+ *  - @c Fisher: two parts, either of which refuses.  The first is @c Group, unchanged.  The second is read with two
+ *    tested groups or more: p_g = P(|T| > t_g) of each, combined (@ref fisherCombinedProbability), refused under
+ *    alpha / G, the level of one group.
+ *    Null of the second part: no group has an offset.  It answers to a bias of the float itself (position, wet delay),
+ *    which shifts every group at once and each perhaps too little to convict it alone.  The p_g are two-sided, so the
+ *    groups may be shifted in different directions.
+ *    Level of the two together: at most alpha (1 + 1 / G), 0.015 on two groups at alpha = 0.01.  For independent groups it
+ *    is 0.0113 there, because a call the second part refuses is often one the first refuses too.  The second part's share
+ *    rests on that independence; the groups of one call share the receiver's position and wet delay, so a float wrong
+ *    within its own sigma reaches both, and the share is larger than that then.
+ *
+ * A call of one group reads the same in all three, and so does a call with no group of kPairCommonMinArcs new arcs in
+ * @c Group and in @c Fisher.
+ *
+ * @param scope  The scope.
+ * @param groups The call's pivot groups (@ref groupPairsByPivot).
+ * @param alpha  The level above, in (0, 1).
+ * @return The verdict, the counts and each group's outcome.
+ */
+GroupsCommonTest testCommonFraction(CommonFractionScope scope, const std::vector<PairGroup>& groups, double alpha);
+
+/// The name of a scope of the common-fraction condition, as the configuration spells it.
+const char* commonFractionScopeName(CommonFractionScope scope);
 
 /// A new arc of a small group as the conditional scope reads it: given the integers of the other groups' new arcs.
 struct ArcGivenOthers {
@@ -520,6 +579,18 @@ struct HeldLane {
  */
 std::vector<HeldLane> rekeyExtraWideLanes(const std::vector<HeldLane>& held, const std::vector<HeldLane>& wanted);
 
+/// What a condition with scopes says, in each of them, of the calls of more than one pivot group; whichever is in force.
+struct PairScopeCounts {
+    /// The counts of one scope.
+    struct InScope {
+        long long tested{ 0 };             ///< Calls the condition applies to in this scope.
+        long long refused{ 0 };            ///< ... of which refused.
+    };
+    std::array<InScope, 3> by_scope{};     ///< In the order of the scopes; the first is "group".
+    long long admits{ 0 };                 ///< Calls the scope in force admits and the group scope refuses.
+    long long refuses{ 0 };                ///< Calls the scope in force refuses and the group scope admits.
+};
+
 /// Run counters of the fixing-gate forms (one line at run end when any form is armed).
 struct FixingGateCounters {
     long long sigma_gate_passed{ 0 };      ///< Calls whose 3D position sigma exceeded max_position_sigma_m and went on to the search (success_rate_replaces_sigma_gate).
@@ -549,14 +620,8 @@ struct FixingGateCounters {
     long long group_common_refused{ 0 };   ///< ... of which refused (pivot events).
     long long group_small_tests{ 0 };      ///< ... their groups the small-call rule tested.
     long long group_small_refused{ 0 };    ///< ... of which refused.
-    /// The small-call rule's verdict on every call of more than one pivot group in one scope, whichever is in force.
-    struct SmallCallScopeCount {
-        long long tested{ 0 };             ///< Calls the rule applies to in this scope.
-        long long refused{ 0 };            ///< ... of which refused.
-    };
-    std::array<SmallCallScopeCount, kSmallCallScopes.size()> small_by_scope{};   ///< In the order of kSmallCallScopes.
-    long long small_scope_admits{ 0 };     ///< ... calls the scope in force admits and the group scope refuses.
-    long long small_scope_refuses{ 0 };    ///< ... calls the scope in force refuses and the group scope admits.
+    PairScopeCounts common_scopes;         ///< The common-fraction condition's scopes (kCommonFractionScopes).
+    PairScopeCounts small_scopes;          ///< The small-call rule's scopes (kSmallCallScopes).
 };
 
 } // namespace GnssProcessor

@@ -2368,24 +2368,65 @@ void AmbiguityResolver::notePivotGroups_(const std::vector<PairGroup>& groups, c
     }
 }
 
+namespace {
+
+/// A condition's outcome in each of its scopes on one call of more than one pivot group, in the order of @p scopes ("group"
+/// first), counted in @p n.
+template <typename Scope, typename Read>
+auto readEveryScope(const std::array<Scope, 3>& scopes, Scope in_force, PairScopeCounts& n, const Read& read) {
+    std::array<decltype(read(in_force)), 3> out;
+    for (std::size_t s = 0; s < scopes.size(); ++s) {
+        out[s] = read(scopes[s]);
+        if (out[s].tested > 0) ++n.by_scope[s].tested;
+        if (out[s].refuse) ++n.by_scope[s].refused;
+    }
+    const bool group = out[0].refuse, now = out[static_cast<std::size_t>(in_force)].refuse;
+    if (group && !now) ++n.admits;
+    if (!group && now) ++n.refuses;
+    return out;
+}
+
+/// The run-end clause of a condition with scopes; empty when no call of more than one pivot group met it.
+std::string scopesClause(const char* condition, const std::array<const char*, 3>& names, std::size_t in_force,
+                         const PairScopeCounts& n) {
+    std::string by_scope;
+    long long   tested = 0;
+    for (std::size_t s = 0; s < names.size(); ++s) {
+        tested += n.by_scope[s].tested;
+        by_scope += fmt::format("{}{} {} calls tested, {} refused", s > 0 ? "; " : "", names[s], n.by_scope[s].tested,
+                                n.by_scope[s].refused);
+    }
+    if (tested == 0) return {};
+    return fmt::format("; {} scope in force: {} (over the calls of more than one pivot group: {}; the scope in force "
+                       "admits {} calls that group refuses and refuses {} that group admits)",
+                       condition, names[in_force], by_scope, n.admits, n.refuses);
+}
+
+} // namespace
+
+GroupsCommonTest AmbiguityResolver::commonFractionRule_(const std::vector<PairGroup>& groups, double tow) {
+    const CommonFractionScope in_force = config_.nl_pair_common_scope;
+    const auto read = [&](CommonFractionScope scope) { return testCommonFraction(scope, groups, kPairConditionAlpha); };
+    if (groups.size() < 2) return read(in_force);   // one group: every scope reads the same
+    const auto by_scope = readEveryScope(kCommonFractionScopes, in_force, fixing_gate_counters_.common_scopes, read);
+    const auto& [group, call, fisher] = by_scope;
+    if (group.tested + call.tested > 0)
+        log_manager_.getLogger("ambiguity_resolver")->debug(
+            "PAIRCOMMON tow={:.1f} scope={} groups={} group_refuses={} call_n={} call_t={:.3f} call_threshold={:.3f} "
+            "call_refuses={} joint_p={:.3e} joint_level={:.4f} fisher_refuses={}",
+            tow, commonFractionScopeName(in_force), group.tested, group.refuse ? 1 : 0, call.worst.n, call.worst.stat,
+            call.worst.threshold, call.refuse ? 1 : 0, fisher.joint_p, fisher.joint_level, fisher.refuse ? 1 : 0);
+    return by_scope[static_cast<std::size_t>(in_force)];
+}
+
 GroupsSmallCallTest AmbiguityResolver::smallCallRule_(const std::vector<PairGroup>& groups, const Eigen::MatrixXd& Q,
                                                       std::vector<ArcGivenOthers>& given) {
     const SmallCallScope in_force = config_.nl_pair_small_call_scope;
-    if (groups.size() < 2) return testSmallCallOdds(in_force, groups, Q);   // one group: every scope reads the same
-    FixingGateCounters& c = fixing_gate_counters_;
-    GroupsSmallCallTest out;
-    bool group_refuses = false;
-    for (std::size_t s = 0; s < kSmallCallScopes.size(); ++s) {
-        const GroupsSmallCallTest t = testSmallCallOdds(kSmallCallScopes[s], groups, Q);
-        if (t.tested > 0) ++c.small_by_scope[s].tested;
-        if (t.refuse) ++c.small_by_scope[s].refused;
-        if (kSmallCallScopes[s] == SmallCallScope::Group) group_refuses = t.refuse;
-        if (kSmallCallScopes[s] == SmallCallScope::Conditional) given = t.given;
-        if (kSmallCallScopes[s] == in_force) out = t;
-    }
-    if (group_refuses && !out.refuse) ++c.small_scope_admits;
-    if (!group_refuses && out.refuse) ++c.small_scope_refuses;
-    return out;
+    const auto read = [&](SmallCallScope scope) { return testSmallCallOdds(scope, groups, Q); };
+    if (groups.size() < 2) return read(in_force);   // one group: every scope reads the same
+    const auto by_scope = readEveryScope(kSmallCallScopes, in_force, fixing_gate_counters_.small_scopes, read);
+    given = by_scope[static_cast<std::size_t>(SmallCallScope::Conditional)].given;
+    return by_scope[static_cast<std::size_t>(in_force)];
 }
 
 void AmbiguityResolver::logRefusedPairs_(const PairCall& call, const std::vector<ArcGivenOthers>& given) const {
@@ -2439,11 +2480,11 @@ bool AmbiguityResolver::pairConditionsRefuse_(const PairCall& call, const std::v
             }
         }
     }
-    // The two conditions on the pairs of one pivot: a pivot's offset reaches its own group only.
+    // The two conditions on the pairs of one pivot (a pivot's offset reaches its own group only), each in its scope.
     const std::vector<PairGroup> groups = groupPairsByPivot(frac, sigma, pivotsOf_(call.candidates, call.pairs));
     GroupsCommonTest ct;
     if (config_.nl_pair_common_test) {
-        ct = testGroupsCommonFraction(groups, kPairConditionAlpha);
+        ct = commonFractionRule_(groups, call.tow);
         if (ct.tested > 0) {
             ++c.common_tests;
             if (ct.refuse) {
@@ -2495,24 +2536,19 @@ std::string AmbiguityResolver::pairConditionsRunEndLine() const {
                               c.group_calls, c.group_common_tests, c.group_common_refused, c.group_small_tests,
                               c.group_small_refused)
                 : std::string())
-         + smallCallScopesClause_();
+         + pairScopesClauses_();
 }
 
-std::string AmbiguityResolver::smallCallScopesClause_() const {
-    const FixingGateCounters& c = fixing_gate_counters_;
-    std::string by_scope;
-    long long   tested = 0;
-    for (std::size_t s = 0; s < kSmallCallScopes.size(); ++s) {
-        tested += c.small_by_scope[s].tested;
-        by_scope += fmt::format("{}{} {} calls tested, {} refused", s > 0 ? "; " : "",
-                                smallCallScopeName(kSmallCallScopes[s]), c.small_by_scope[s].tested,
-                                c.small_by_scope[s].refused);
+std::string AmbiguityResolver::pairScopesClauses_() const {
+    std::array<const char*, 3> common{}, small{};
+    for (std::size_t s = 0; s < 3; ++s) {
+        common[s] = commonFractionScopeName(kCommonFractionScopes[s]);
+        small[s]  = smallCallScopeName(kSmallCallScopes[s]);
     }
-    if (tested == 0) return {};
-    return fmt::format("; small-call scope in force: {} (over the calls of more than one pivot group: {}; the scope in "
-                       "force admits {} calls that group refuses and refuses {} that group admits)",
-                       smallCallScopeName(config_.nl_pair_small_call_scope), by_scope, c.small_scope_admits,
-                       c.small_scope_refuses);
+    return scopesClause("common-fraction", common, static_cast<std::size_t>(config_.nl_pair_common_scope),
+                        fixing_gate_counters_.common_scopes)
+         + scopesClause("small-call", small, static_cast<std::size_t>(config_.nl_pair_small_call_scope),
+                        fixing_gate_counters_.small_scopes);
 }
 
 bool AmbiguityResolver::decideExtraWideLanesFirst_(const std::vector<DdPair>& pairs,

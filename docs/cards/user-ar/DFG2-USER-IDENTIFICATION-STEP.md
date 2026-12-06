@@ -504,7 +504,7 @@ constellation settle in the same call.
 ln 1e6 per arc (`testSmallCallOdds`, `filter/FixingGateForms.hpp`).
 
 - `group` (default): the rule of the section above, unchanged.
-- `call`: the new arcs of the whole call, the rule before that section. The common-fraction test stays per group.
+- `call`: the new arcs of the whole call, the rule before that section.
 - `conditional`: as `group`, but a small group beside new arcs of other groups is read given the integers the search chose
   for those: fraction f_g - Q_go Q_oo^-1 f_o and variance Q_gg - Q_go Q_oo^-1 Q_og, with Q the covariance the search ran
   on, error floor included. For a lone arc the variance is 1 / W_kk, W the inverse of the new arcs' covariance.
@@ -524,3 +524,54 @@ over 0.488.
 
 **Unit cases.** `tests/test_small_call_scope.cpp`, suites `SmallCallScopes` (12) and `SmallCallScopesResolver` (4); loader
 cases in `AmbiguityResolverSetupTest`.
+
+## 2026-12-06: the scope of the common-fraction test (key, code and unit cases; no run)
+
+**Why.** The two-system simulator rows have one wrong narrow-lane call, at receiver s31 in rows GS4wcs (03:21:00) and GS3wms
+(03:23:30): four of the same seven integers wrong, from a float 29 and 34 cm off at a stated 9 and 8 cm. Every fraction of
+both groups had one sign. Alone, GPS gave p 0.0053 and 0.0064 and Galileo 0.0076 and 0.0102 against a level of 0.005, so
+the per-group test admitted it; combined, 4.5e-4 and 7.0e-4 (`gates/small_call_scope_2026-12-06/s31_call*.txt`;
+`gates/ge_port_2026-12-06/ROW.md`, section 15, addendum).
+
+**Form.** `estimation.ambiguity_resolution.nl_pair_common_scope`, read with `nl_pair_common_test`
+(`testCommonFraction`, `filter/FixingGateForms.hpp`).
+
+| value | null | answers to | level on two groups |
+|---|---|---|---|
+| `group` (default) | this group has no offset | a wrong pivot: one group shifted | 0.01 / 2 per group |
+| `call` | the call has no offset common to all its arcs | one shift in every group, of one sign | 0.01 |
+| `fisher` | `group`, and besides it: no group has an offset | a wrong pivot, and a biased float that shifts every group | 0.01 and 0.005 |
+
+`fisher` combines the tested groups' two-sided probabilities by Fisher's rule and refuses under 0.01 / G, so at least two
+groups of three new arcs are needed. The two parts together refuse a clean call at most 0.01 (1 + 1 / G) = 0.015 of the
+time, 0.0113 for independent groups. The groups of one call share the position and the wet delay, so the second part
+refuses more often than that in a run.
+
+A call of one pivot group is the same in all three, so a one-system run does not move. On calls of more than one group the
+run-end line `Pair-test conditions` gives the verdict of every scope, whichever is in force, and a `PAIRCOMMON` debug line
+gives each call's probabilities.
+
+**Replay on the calls the rows accepted, two tested groups** (`gates/small_call_scope_2026-12-06/common_scopes.py`).
+
+| row | calls | refused by `call` | refused by `fisher` |
+|---|---|---|---|
+| GS3ws, simulator | 60 | 13 | 4 |
+| GS3w, field | 76 | 8 | 1 |
+| GS4s, simulator | 60 | 9 | 2 |
+| GS4, field | 82 | 20 | 6 |
+| GS4w, field (the reference user with the colour state) | 85 | 10 | 1 |
+| GS4ws, simulator (the same) | 61 | 10 | 2 |
+| GS3wms, simulator (holds the wrong call) | 61 | 11 | 3 (the wrong one among them) |
+| GS4wcs, simulator (holds the wrong call) | 60 | 18 | 5 (the wrong one among them) |
+
+Nearly all of these calls are a start's first lasting fix, so a refusal costs a later first hold. The replay does not say
+how much later.
+
+**Which rows judge it.** With the phase-colour state in the reference user the wrong call does not arise: in row GS4ws s31
+first holds at minute 51.0, right. So GS4w and GS4ws (85 and 61 starts) can only show what `fisher` costs: on the simulator,
+where that row has no wrong integer, both refusals of the replay are of right calls. What it protects is shown by the rows
+without the colour state, GS4wcs and GS3wms, whose wrong call it must refuse. The reason to carry it is that the armed user
+should not rest on one guard.
+
+**Unit cases.** `tests/test_common_fraction_scope.cpp`, suites `CommonFractionScopes` (11) and
+`CommonFractionScopesResolver` (4), s31's fractions among them; loader cases in `AmbiguityResolverSetupTest`.

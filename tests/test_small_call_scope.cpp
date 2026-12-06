@@ -379,7 +379,7 @@ TEST(SmallCallScopesResolver, TheScopeWithoutTheRuleIsInert) {
         EXPECT_TRUE(r.success) << rig.logText();
         const std::string line = rig.resolver->pairConditionsRunEndLine();
         EXPECT_TRUE(contains(line, "small-call odds off (0 calls tested")) << line;
-        EXPECT_FALSE(contains(line, "scope")) << line;
+        EXPECT_FALSE(contains(line, "small-call scope")) << line;
         if (first_line.empty()) first_line = line;
         EXPECT_EQ(line, first_line);
     }

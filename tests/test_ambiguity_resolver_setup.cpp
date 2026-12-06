@@ -74,7 +74,7 @@ TEST(AmbiguityResolverSetupTest, CopiesEveryFieldOfTheResolverConfiguration) {
         "no_ratio_upper_bound": true, "nl_pair_sigma_test": true, "wl_admit_sigma_test": true,
         "third_signal_float": true, "ewl_decided_first": true, "extra_signals": true,
         "nl_pair_settle_test": true, "nl_pair_common_test": true, "nl_pair_small_call_odds": true, "search_includes_pivot": true,
-        "nl_pair_small_call_scope": "conditional",
+        "nl_pair_small_call_scope": "conditional", "nl_pair_common_scope": "fisher",
         "gate_alpha": 0.02, "log_search_spectrum": true, "success_rate_replaces_sigma_gate": true,
         "log_search_candidates": true, "third_signal_restart_scope": true, "log_search_covariance": true,
         "active_systems": ["GPS", "Galileo"])", "\"state_ambiguity_basis\": \"nl_wl\", "),
@@ -113,6 +113,8 @@ TEST(AmbiguityResolverSetupTest, CopiesEveryFieldOfTheResolverConfiguration) {
     EXPECT_TRUE(c.ewl_decided_first);                   EXPECT_NE(c.ewl_decided_first, def.ewl_decided_first);
     EXPECT_TRUE(c.nl_pair_settle_test);                 EXPECT_NE(c.nl_pair_settle_test, def.nl_pair_settle_test);
     EXPECT_TRUE(c.nl_pair_common_test);                 EXPECT_NE(c.nl_pair_common_test, def.nl_pair_common_test);
+    EXPECT_EQ(c.nl_pair_common_scope, CommonFractionScope::Fisher);
+    EXPECT_NE(c.nl_pair_common_scope, def.nl_pair_common_scope);
     EXPECT_TRUE(c.nl_pair_small_call_odds);             EXPECT_NE(c.nl_pair_small_call_odds, def.nl_pair_small_call_odds);
     EXPECT_EQ(c.nl_pair_small_call_scope, SmallCallScope::Conditional);
     EXPECT_NE(c.nl_pair_small_call_scope, def.nl_pair_small_call_scope);
@@ -168,6 +170,32 @@ TEST(AmbiguityResolverSetupTest, AnUnknownSmallCallScopeIsRefused) {
     GnssConfig cfg;
     EXPECT_FALSE(loadJson(json("\"mode\": 1, \"nl_pair_sigma_test\": true, \"nl_pair_small_call_odds\": true, "
                                "\"nl_pair_small_call_scope\": \"pooled\""), cfg, log, "scope_unknown"));
+}
+
+TEST(AmbiguityResolverSetupTest, TheCommonFractionScopeIsReadWithItsCondition) {
+    const auto scopeOf = [](const std::string& body, const std::string& tag) {
+        LogManager log;
+        GnssConfig cfg;
+        EXPECT_TRUE(loadJson(json("\"mode\": 1, " + body), cfg, log, tag));
+        return makeAmbiguityResolverConfig(cfg).nl_pair_common_scope;
+    };
+    const std::string test = "\"nl_pair_sigma_test\": true, \"nl_pair_common_test\": true";
+    EXPECT_EQ(scopeOf(test, "cscope_unset"), CommonFractionScope::Group);
+    EXPECT_EQ(scopeOf(test + ", \"nl_pair_common_scope\": \"group\"", "cscope_group"), CommonFractionScope::Group);
+    EXPECT_EQ(scopeOf(test + ", \"nl_pair_common_scope\": \"call\"", "cscope_call"), CommonFractionScope::Call);
+    EXPECT_EQ(scopeOf(test + ", \"nl_pair_common_scope\": \"fisher\"", "cscope_fisher"), CommonFractionScope::Fisher);
+    // Without the condition, or without the pair test the condition itself needs, the scope is inert.
+    EXPECT_EQ(scopeOf("\"nl_pair_sigma_test\": true, \"nl_pair_common_scope\": \"fisher\"", "cscope_no_test"),
+              CommonFractionScope::Group);
+    EXPECT_EQ(scopeOf("\"nl_pair_common_test\": true, \"nl_pair_common_scope\": \"fisher\"", "cscope_no_pair"),
+              CommonFractionScope::Group);
+}
+
+TEST(AmbiguityResolverSetupTest, AnUnknownCommonFractionScopeIsRefused) {
+    LogManager log;
+    GnssConfig cfg;
+    EXPECT_FALSE(loadJson(json("\"mode\": 1, \"nl_pair_sigma_test\": true, \"nl_pair_common_test\": true, "
+                               "\"nl_pair_common_scope\": \"conditional\""), cfg, log, "cscope_unknown"));
 }
 
 /// Initialize an engine's resolver with @p ar_body and return what the rt_engine logger said.

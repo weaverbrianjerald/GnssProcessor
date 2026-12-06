@@ -10494,6 +10494,23 @@ namespace GnssProcessor {
         bool getArNlPairCommonTest() const { return ar_nl_pair_common_test_; }
 
         /**
+         * @brief Which new arcs the common-fraction condition reads together
+         *        (@c estimation.ambiguity_resolution.nl_pair_common_scope).
+         *
+         * Read only with @ref getArNlPairCommonTest.
+         *  - "group" (default): each pivot group by itself, at 0.01 / G over the call's G tested groups.
+         *  - "call": the new arcs of the whole call, at 0.01.
+         *  - "fisher": as "group", and besides it the tested groups' probabilities combined by Fisher's
+         *    rule, refused under 0.01 / G: groups that each come close to refusing count together.
+         *
+         * A call of one pivot group (every call of a one-system run) is the same in all three.  Any
+         * other value is refused at load.
+         *
+         * @return The scope of the common-fraction condition.
+         */
+        CommonFractionScope getArNlPairCommonScope() const { return ar_nl_pair_common_scope_; }
+
+        /**
          * @brief The pair form's small-call rule
          *        (@c estimation.ambiguity_resolution.nl_pair_small_call_odds).
          *
@@ -11786,6 +11803,7 @@ namespace GnssProcessor {
         bool   ar_nl_pair_sigma_test_{ false };    ///< Narrow-lane pair test as |frac| over its scaled sigma; false = the fixed cap.
         bool   ar_nl_pair_settle_test_{ false };   ///< With the pair test: wait while a new arc's float moves (settle condition).
         bool   ar_nl_pair_common_test_{ false };   ///< With the pair test: refuse a call in which the new arcs of a pivot group share a common fraction.
+        CommonFractionScope ar_nl_pair_common_scope_{ CommonFractionScope::Group };  ///< Which new arcs the common-fraction condition reads together.
         bool   ar_nl_pair_odds_gate_{ false };  ///< With the pair test: each pair of an admitted fix needs odds of 1 / (1 - min_success_rate).
         bool   ar_nl_pair_small_call_odds_{ false };  ///< With the pair test: a pivot group of one or two new arcs needs each arc's odds at ln 1e6.
         SmallCallScope ar_nl_pair_small_call_scope_{ SmallCallScope::Group };  ///< Which new arcs the small-call rule counts and reads together.
