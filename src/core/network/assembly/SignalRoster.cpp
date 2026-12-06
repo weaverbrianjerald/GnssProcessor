@@ -69,6 +69,77 @@ namespace GnssProcessor {
             return sat + "|" + signal;
         }
 
+        /// @brief Does the old key of @p id (net::arcTuple) convert back to @p id (net::arcKey)?
+        ///
+        /// The converters' rules, read off satKey / satIdKey and signalKey / arcSignalOf
+        /// (Entities.cpp): the satellite comes back when it is the no-satellite id or a valid
+        /// one (a known system and a PRN of 1 to 99 render as "G05", which parses to itself);
+        /// the signal comes back when it is the satellite-wide id, or has a digit other than
+        /// '\0' (its text is "L" and the digit, then the attribute when there is one) and the
+        /// satellite's system (arcSignalOf takes the system from the satellite).  Any other id
+        /// converts to nothing or to another arc.
+        bool roundTripsAsText(const ArcId& id) {
+            const bool sat_ok = id.sat == SatId{} || id.sat.valid();
+            const bool sig_ok = id.signal == SignalId{}
+                || (id.signal.digit != '\0' && id.signal.sys == id.sat.sys);
+            return sat_ok && sig_ok;
+        }
+
+        /// @brief The ledger record of arc @p id, as ArcLedger::find of its old key returns it.
+        ///
+        /// An id whose old key converts back to itself is read from the ledger's table
+        /// directly (the row find reaches); any other id goes through find with its old key,
+        /// as before.  find counts no converter failure, so neither path counts one.
+        const ArcRecord* ledgerRecordOf(const ArcLedger& ledger, const ArcId& id) {
+            if (roundTripsAsText(id)) return net::get(ledger.arcs(), id, &net::ArcState::ledger);
+            return ledger.find(net::arcTuple(id));
+        }
+
+        /// @brief The constellations the build loop groups a station's observations by, in the
+        ///        order of their names (systemName): "BeiDou" < "GLONASS" < "GPS" < "Galileo" <
+        ///        "QZSS" < "SBAS", the order a std::map keyed by the name visits them in.
+        ///
+        /// The order decides content, not only order: ArcLedger::eventAllowed lets the first
+        /// event of each (station, transition) holdoff window through, the first in the loop's
+        /// order.  The two static_asserts below hold the order and the coverage.
+        constexpr std::array<System, 6> kSystemsByName{ { System::BeiDou, System::GLONASS, System::GPS,
+                                                          System::Galileo, System::QZSS, System::SBAS } };
+
+        /// @brief std::string's order of two names (bytes compared as unsigned char).
+        constexpr bool nameBefore(const char* a, const char* b) {
+            while (*a != '\0' && *a == *b) { ++a; ++b; }
+            return static_cast<unsigned char>(*a) < static_cast<unsigned char>(*b);
+        }
+
+        /// @brief Each name of kSystemsByName orders strictly before the next.
+        constexpr bool systemsSortedByName() {
+            for (std::size_t k = 1; k < kSystemsByName.size(); ++k)
+                if (!nameBefore(systemName(kSystemsByName[k - 1]), systemName(kSystemsByName[k])))
+                    return false;
+            return true;
+        }
+
+        /// @brief Every System but Unknown is in kSystemsByName exactly once, and nothing else is.
+        constexpr bool systemsCoverTheEnum() {
+            for (int s = 0; s < static_cast<int>(System::Unknown); ++s) {
+                int n = 0;
+                for (std::size_t k = 0; k < kSystemsByName.size(); ++k)
+                    if (static_cast<int>(kSystemsByName[k]) == s) ++n;
+                if (n != 1) return false;
+            }
+            return kSystemsByName.size() == static_cast<std::size_t>(System::Unknown);
+        }
+
+        static_assert(systemsSortedByName(), "kSystemsByName must follow systemName's text order");
+        static_assert(systemsCoverTheEnum(), "kSystemsByName must hold every System but Unknown once");
+
+        /// @brief The position of @p sys in kSystemsByName; -1 for System::Unknown.
+        constexpr int systemSlotByName(System sys) {
+            for (std::size_t k = 0; k < kSystemsByName.size(); ++k)
+                if (kSystemsByName[k] == sys) return static_cast<int>(k);
+            return -1;
+        }
+
     }  // namespace
 
     // =====================================================================
@@ -1036,6 +1107,13 @@ namespace GnssProcessor {
 
         std::set<int> present_stations;
 
+        // The constellations with a priority list, by position in kSystemsByName (the
+        // configuration does not change inside the call): one lookup each, not one per
+        // observation.
+        std::array<bool, kSystemsByName.size()> prioritized{};
+        for (std::size_t k = 0; k < kSystemsByName.size(); ++k)
+            prioritized[k] = prio.count(systemName(kSystemsByName[k])) > 0;
+
         for (std::size_t i = 0; i < stations.size() && i < rs.by_station.size(); ++i) {
             StationRoster& sr = rs.by_station[i];
             sr.clear();
@@ -1051,22 +1129,28 @@ namespace GnssProcessor {
             // constellation the receiver tracked, so without this skip a GPS-only
             // posture would get cells (and arcs) for GLONASS, Galileo and BeiDou,
             // which is wrong and is the dominant cost.
-            std::map<std::string, std::vector<std::string>> tracked_by_cons;
-            std::map<std::string, std::vector<const RinexObservation*>> obs_by_cons;
+            // The groups are indexed by the constellation's position in kSystemsByName, so
+            // the visit below runs in the name order the map keyed by name gave.
+            std::array<std::vector<std::string>, kSystemsByName.size()> tracked_by_cons;
+            std::array<std::vector<const RinexObservation*>, kSystemsByName.size()> obs_by_cons;
             for (const RinexObservation& o : sit->second) {
-                if (o.system == System::Unknown) continue;
-                const std::string cons = systemName(o.system);
-                if (!prio.count(cons)) continue;
-                auto& tr = tracked_by_cons[cons];
+                const int slot = systemSlotByName(o.system);   // -1: System::Unknown
+                if (slot < 0 || !prioritized[static_cast<std::size_t>(slot)]) continue;
+                auto& tr = tracked_by_cons[static_cast<std::size_t>(slot)];
                 for (const auto& [key, val] : o.measurements) {
                     (void)val;
                     if (isObsKey(key, ObsType::Phase) || isObsKey(key, ObsType::Code))
                         tr.push_back(key);
                 }
-                obs_by_cons[cons].push_back(&o);
+                obs_by_cons[static_cast<std::size_t>(slot)].push_back(&o);
             }
 
-            for (auto& [cons, tracked] : tracked_by_cons) {
+            for (std::size_t slot = 0; slot < kSystemsByName.size(); ++slot) {
+                // A constellation is visited when one of its observations was grouped
+                // above (its list of tracked keys may be empty), as a key of the map was.
+                if (obs_by_cons[slot].empty()) continue;
+                const std::string cons = systemName(kSystemsByName[slot]);
+                std::vector<std::string>& tracked = tracked_by_cons[slot];
                 // The latch is decided once per constellation and never revised, so
                 // the cache is filled only while it is still empty.  The latch for a
                 // constellation's first epoch is decided inside computeModels,
@@ -1193,10 +1277,11 @@ namespace GnssProcessor {
 
                 // The ledger: every (satellite, signal) this station reported.  The
                 // arc is keyed on the signal as well as the satellite.
-                const auto obs_it = obs_by_cons.find(cons);
-                if (obs_it != obs_by_cons.end()) {
-                    for (const RinexObservation* o : obs_it->second) {
+                {
+                    for (const RinexObservation* o : obs_by_cons[slot]) {
                         if (o->satellite.empty()) continue;
+                        // The satellite is parsed once per observation, not once per code.
+                        const std::optional<SatId> sat_id = net::satIdKey(o->satellite);
                         for (const auto& [key, val] : o->measurements) {
                             (void)val;
                             if (!isObsKey(key, ObsType::Phase)) continue;
@@ -1214,8 +1299,16 @@ namespace GnssProcessor {
                                     || std::find(cell->second.modelled_extra.begin(),
                                                  cell->second.modelled_extra.end(), key)
                                            != cell->second.modelled_extra.end());
-                            const ArcLedger::Key ak{ static_cast<int>(i), o->satellite, key };
-                            const ArcStep step = ctx.arc_ledger.observe(ak, modelled);
+                            // A key that converts to an arc is observed by its identity; any
+                            // other key goes through the text call, which counts it under
+                            // Converter::Arc once per call, as before.
+                            const std::optional<ArcId> arc_id =
+                                sat_id ? ArcLedger::arcOfKey(static_cast<int>(i), *sat_id, key)
+                                       : std::nullopt;
+                            const ArcStep step = arc_id
+                                ? ctx.arc_ledger.observe(*arc_id, modelled)
+                                : ctx.arc_ledger.observe(
+                                      ArcLedger::Key{ static_cast<int>(i), o->satellite, key }, modelled);
                             if (step.transition == ArcTransition::Birth) {
                                 ++ctr.arc_birth;
                                 if (step.gap_len_ep >= 2 && step.gap_len_ep <= 30)
@@ -1615,8 +1708,7 @@ namespace GnssProcessor {
         // gap phase 2 addresses.
         net::forEach(ctx.entities.arcs, &net::ArcState::amb, [&](const ArcId& id, const LocalCarry&) {
             ++ctr.lc_entries;
-            const ArcLedger::Key ak = net::arcTuple(id);
-            const ArcRecord* a = ctx.arc_ledger.find(ak);
+            const ArcRecord* a = ledgerRecordOf(ctx.arc_ledger, id);
             if (a == nullptr) {
                 ++ctr.lc_arc_unknown;
                 ++ctr.lc_adm_arc_unknown;
@@ -1653,8 +1745,8 @@ namespace GnssProcessor {
                     (void)slot;
                     live.insert(arc);
                     ++ctr.amb_states;
-                    const ArcLedger::Key ak{ si, net::satKey(arc.sat), net::signalKey(arc.signal) };
-                    const ArcRecord* a = ctx.arc_ledger.find(ak);
+                    const ArcRecord* a =
+                        ledgerRecordOf(ctx.arc_ledger, ArcId{ StationId{ si }, arc.sat, arc.signal });
                     if (a == nullptr) {
                         ++ctr.amb_arc_unknown;
                         ++ctr.amb_adm_arc_unknown;
