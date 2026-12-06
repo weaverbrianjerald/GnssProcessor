@@ -10483,9 +10483,11 @@ namespace GnssProcessor {
          * @brief The pair form's common-fraction condition
          *        (@c estimation.ambiguity_resolution.nl_pair_common_test).
          *
-         * Read only with @ref getArNlPairSigmaTest.  A call whose new arcs' signed fractions share
-         * a common part, |mean| / (sd / sqrt(n)) above Student's t(n - 1) at alpha 0.01 with 3 arcs
-         * or more, is refused and counted as a pivot event.  Off (default): byte-identical.
+         * Read only with @ref getArNlPairSigmaTest.  The new arcs of a call are tested per pivot
+         * group (one reference satellite and one pair of signals, so two constellations are never
+         * pooled).  A group of n >= 3 new arcs whose signed fractions share a common part,
+         * |mean| / (sd / sqrt(n)) above Student's t(n - 1) at alpha 0.01 / G over the call's G such
+         * groups, refuses the whole call, counted as a pivot event.  Off (default): byte-identical.
          *
          * @return true when the common-fraction condition is in force.
          */
@@ -10495,10 +10497,11 @@ namespace GnssProcessor {
          * @brief The pair form's small-call rule
          *        (@c estimation.ambiguity_resolution.nl_pair_small_call_odds).
          *
-         * Read only with @ref getArNlPairSigmaTest.  A call with fewer new arcs than the
-         * common-fraction test needs (3) is refused when any new arc's log-odds of its nearest
-         * integer against the next one, (1 - 2|f|) / (2 sigma^2), is under ln 1e6 (the ring fix's
-         * level).  Off (default): byte-identical.
+         * Read only with @ref getArNlPairSigmaTest.  A pivot group (@ref getArNlPairCommonTest) with
+         * fewer new arcs than the common-fraction test needs (one or two) refuses the whole call when
+         * any of them has log-odds of its nearest integer against the next one,
+         * (1 - 2|f|) / (2 sigma^2), under ln 1e6 (the ring fix's level), however many new arcs the
+         * other groups bring.  Off (default): byte-identical.
          *
          * @return true when the small-call rule is in force.
          */
@@ -11764,9 +11767,9 @@ namespace GnssProcessor {
         bool   ar_success_rate_replaces_sigma_gate_{ false };  ///< The success-rate test in place of the position-sigma gate; false = byte-identical.
         bool   ar_nl_pair_sigma_test_{ false };    ///< Narrow-lane pair test as |frac| over its scaled sigma; false = the fixed cap.
         bool   ar_nl_pair_settle_test_{ false };   ///< With the pair test: wait while a new arc's float moves (settle condition).
-        bool   ar_nl_pair_common_test_{ false };   ///< With the pair test: refuse a call whose new arcs share a common fraction.
+        bool   ar_nl_pair_common_test_{ false };   ///< With the pair test: refuse a call in which the new arcs of a pivot group share a common fraction.
         bool   ar_nl_pair_odds_gate_{ false };  ///< With the pair test: each pair of an admitted fix needs odds of 1 / (1 - min_success_rate).
-        bool   ar_nl_pair_small_call_odds_{ false };  ///< With the pair test: a call of one or two new arcs needs each arc's odds at ln 1e6.
+        bool   ar_nl_pair_small_call_odds_{ false };  ///< With the pair test: a pivot group of one or two new arcs needs each arc's odds at ln 1e6.
         bool   ar_search_includes_pivot_{ false };   ///< The frozen BSSD pivot is the group's search reference: one more searched pair per group.
         bool   ar_detached_hold_{ false };   ///< The detached hold: the float is never touched by a fix (card HRT).
         int    ar_hold_test_{ 0 };           ///< The detached hold's test: 0 off, 1 measure, 2 act.
