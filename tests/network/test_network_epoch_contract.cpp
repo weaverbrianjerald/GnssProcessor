@@ -56,6 +56,7 @@
 #include "network/diag/FrameDiag.hpp"
 #include "network/qc/GrossLos.hpp"
 #include "network/solve/HandoverStransform.hpp"
+#include "network/solve/HeldStationSolutions.hpp"
 #include "network/carry/InstallCarry.hpp"
 #include "network/diag/IonoDiag.hpp"
 #include "network/emit/LedgerEmit.hpp"
@@ -177,6 +178,8 @@ using SigBuildCarryDdPriors = void (*)(NetworkRun&, const NetworkEpoch&, EpochDd
 static_assert(std::is_same_v<decltype(static_cast<SigBuildCarryDdPriors>(&networkBuildCarryDdPriors)), SigBuildCarryDdPriors>);
 using SigSolveGlue = NetworkSolveGlueResult (*)(NetworkRun&, const NetworkEpoch&, EpochWorkspace&, std::vector<int>&, EpochDdBuild&, EpochEvents&);   // W2 direct; EP1c: no funnel output
 static_assert(std::is_same_v<decltype(static_cast<SigSolveGlue>(&networkSolveGlue)), SigSolveGlue>);
+using SigHoldStationSolutions = void (*)(NetworkRun&, const NetworkEpoch&);   // direct; writes the estimator's held station solutions, no epoch group
+static_assert(std::is_same_v<decltype(static_cast<SigHoldStationSolutions>(&networkHoldStationSolutions)), SigHoldStationSolutions>);
 using SigInstallCarry = void (*)(NetworkRun&, const NetworkEpoch&, EpochEvents&);   // W2 direct
 static_assert(std::is_same_v<decltype(static_cast<SigInstallCarry>(&networkInstallCarry)), SigInstallCarry>);
 using SigProducerAr = ArEpochFixes (*)(NetworkRun&, const NetworkEpoch&);   // W3 direct

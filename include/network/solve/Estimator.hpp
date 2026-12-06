@@ -715,6 +715,15 @@ public:
                                        const Eigen::VectorXd& x_s) const;
 
     /**
+     * @brief Hold every station's @ref reconstructStation result for @p x_s
+     *        (NetworkNormalEquations::holdStationSolutions): a later call with the same bytes of
+     *        @p x_s returns the held vector, until the next write of the normals drops the hold.
+     * @param x_s The shared estimate (length @ref numShared).
+     * @throws std::invalid_argument on a size mismatch.
+     */
+    void holdStationSolutions(const Eigen::VectorXd& x_s) { neq_.holdStationSolutions(x_s); }
+
+    /**
      * @brief Conditional covariance of a station's nuisance block in the
      *        datum-as-known frame (producer-side network AR, Phase 1).
      *

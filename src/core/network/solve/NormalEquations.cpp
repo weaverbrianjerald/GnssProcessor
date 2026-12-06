@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>         // std::memcmp: the held shared estimate compared byte for byte
 #include <limits>          // NaN for an out-of-range column in the stationRegression cross gather (F3)
 #include <map>
 #include <sstream>
@@ -600,6 +601,7 @@ void NetworkNormalEquations::reset(Eigen::Index n_shared) {
     if (n_shared < 0) {
         fail("reset: n_shared must be non-negative");
     }
+    dropHeldStationSolutions_();   // every station, both folds' lists and n_shared_ change
     n_shared_ = n_shared;
     // setZero(r,c) reuses the existing buffer when the size is unchanged and
     // reallocates only on a size change.  The shared-block size drifts slowly as
@@ -689,6 +691,7 @@ std::size_t NetworkNormalEquations::addStationImpl_(const Eigen::MatrixXd* N_ss_
     // A station that throws below leaves n_active_ unadvanced and N_ss_/u_s_
     // untouched, so its partially written slot is overwritten by the next addStation
     // and the singular station leaves no trace.
+    dropHeldStationSolutions_();   // stations_ (a new slot) and n_active_ change below
     if (n_active_ >= stations_.size()) {
         stations_.emplace_back();
     }
@@ -1117,6 +1120,7 @@ std::size_t NetworkNormalEquations::commitStation(std::size_t k) {
         }
         std::rethrow_exception(f.error);
     }
+    dropHeldStationSolutions_();   // stations_ (a new active slot) and n_active_ change below
     if (n_active_ >= stations_.size()) {
         stations_.emplace_back();
     }
@@ -1319,6 +1323,7 @@ void NetworkNormalEquations::addStationPrior(
     // needed; a zero Λ_c is skipped (a no-op column).  The loop follows the
     // caller's (deterministic, ascending) order, so the update sequence, and with
     // it the ULP-level result, is reproducible.
+    dropHeldStationSolutions_();   // the station's u_r (always) and Nrr_ldlt (a positive increment) change below
     Eigen::VectorXd e_c = Eigen::VectorXd::Zero(st.n_local);
     bool any = false;
     for (Eigen::Index i = 0; i < k; ++i) {
@@ -1479,6 +1484,7 @@ void NetworkNormalEquations::reduce(int n_threads) {
     // normals and the constrained reconstruction.  The gauges are cleared here and
     // the driver re-folds them after the reduce, as it re-applies the code-bias and
     // clock constraints on the within-epoch RAIM re-solve.
+    dropHeldStationSolutions_();   // both folds' lists are cleared below
     sumzero_gauges_.clear();
     station_sumzero_.clear();
     sumzero_folded_ = false;
@@ -1600,6 +1606,7 @@ void NetworkNormalEquations::foldReducedSumZeroGauges(
     if (sumzero_folded_) {
         return;
     }
+    dropHeldStationSolutions_();   // the gauge lists are rebuilt below
     sumzero_gauges_.clear();
     station_sumzero_.assign(n_active_, {});
     sumzero_folded_ = true;
@@ -1668,6 +1675,7 @@ void NetworkNormalEquations::foldReducedDdPriors(
     if (ddprior_folded_) {
         return;
     }
+    dropHeldStationSolutions_();   // the DD-prior lists are rebuilt below
     dd_priors_.clear();
     station_ddprior_.assign(n_active_, {});
     ddprior_folded_ = true;
@@ -2176,6 +2184,32 @@ Eigen::VectorXd NetworkNormalEquations::reconstructStation(
     if (x_s.size() != n_shared_) {
         fail("reconstructStation: x_s size mismatch");
     }
+    // The held vector when a hold stands and x_s is the held estimate byte for byte (the
+    // arithmetic below is a function of those bytes and of the inputs every drop guards).
+    if (held_ && held_x_s_.size() == x_s.size()
+        && (x_s.size() == 0
+            || std::memcmp(held_x_s_.data(), x_s.data(),
+                           static_cast<std::size_t>(x_s.size()) * sizeof(double)) == 0)) {
+        return held_x_r_[station];
+    }
+    return reconstructStationKernel_(station, x_s);
+}
+
+void NetworkNormalEquations::holdStationSolutions(const Eigen::VectorXd& x_s) {
+    dropHeldStationSolutions_();
+    if (x_s.size() != n_shared_) {
+        fail("holdStationSolutions: x_s size mismatch");
+    }
+    // Into the held buffers directly: held_ is false until every station has its
+    // vector, so a throw below leaves nothing held.
+    held_x_r_.resize(n_active_);
+    for (std::size_t i = 0; i < n_active_; ++i) held_x_r_[i] = reconstructStationKernel_(i, x_s);
+    held_x_s_ = x_s;
+    held_ = true;
+}
+
+Eigen::VectorXd NetworkNormalEquations::reconstructStationKernel_(
+    std::size_t station, const Eigen::VectorXd& x_s) const {
     const Station& st = stations_[station];
     if (st.n_local == 0) {
         return Eigen::VectorXd();

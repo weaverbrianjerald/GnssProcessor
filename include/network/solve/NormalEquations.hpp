@@ -1178,11 +1178,43 @@ public:
      * @param station Index returned by @ref addStation / @ref addStationObservations.
      * @param x_s     The shared estimate from @ref solveShared or
      *                @ref solveSharedConstrained (length @c n_shared).
+     * While a hold of @ref holdStationSolutions stands and @p x_s has the held copy's size
+     * and bytes, the held vector of the station is returned: the value this function's own
+     * arithmetic gave on the same inputs when the hold was taken.  Any other @p x_s is
+     * computed as without a hold.
+     *
      * @return The station's nuisance estimate (length @c n_local; empty if 0).
      * @throws std::out_of_range / std::invalid_argument on a bad index or size.
      */
     Eigen::VectorXd reconstructStation(std::size_t station,
                                        const Eigen::VectorXd& x_s) const;
+
+    /**
+     * @brief Compute and hold every active station's @ref reconstructStation result for
+     *        @p x_s, with a copy of @p x_s, so that later calls with the same bytes return
+     *        the held vectors.
+     *
+     * The vectors come from the same function @ref reconstructStation computes with
+     * (one implementation, serial over the stations), so a held vector is that call's
+     * result bit for bit.  The hold is dropped by every member function that writes an
+     * input of that computation: @ref reset, @ref addStation, @ref addStationObservations,
+     * @ref commitStation, @ref addStationPrior (when it changes a station), a
+     * @ref reduce that recomputes, and @ref foldReducedSumZeroGauges /
+     * @ref foldReducedDdPriors when they fold.  Read by const functions only; written
+     * only here and at those drops, so a parallel stage that reconstructs reads it and
+     * never fills it.
+     *
+     * @param x_s The shared estimate (length @c n_shared).
+     * @throws std::invalid_argument on a size mismatch; nothing is held when a station's
+     *         computation throws.
+     */
+    void holdStationSolutions(const Eigen::VectorXd& x_s);
+
+    /**
+     * @brief Whether a hold of @ref holdStationSolutions stands.
+     * @return True between a hold and the next member function that drops it.
+     */
+    bool stationSolutionsHeld() const { return held_; }
 
     /**
      * @brief The terms of @ref reconstructStation, held apart (the station-local
@@ -1944,6 +1976,22 @@ private:
      * @param x_s     The shared estimate (size checked by the caller).
      * @param x_r     [in,out] length @c n_local of the station.
      */
+    /// @brief The arithmetic of @ref reconstructStation for an active station and an
+    ///        @p x_s of size @c n_shared (checked by the callers): the one implementation
+    ///        that the direct path and @ref holdStationSolutions both call.
+    /// @param station Active station index.
+    /// @param x_s     The shared estimate.
+    /// @return The station's nuisance estimate (empty when it has no locals).
+    Eigen::VectorXd reconstructStationKernel_(std::size_t station,
+                                              const Eigen::VectorXd& x_s) const;
+    /// @brief Drop the hold of @ref holdStationSolutions (called inside every branch that
+    ///        writes an input of @ref reconstructStationKernel_).
+    void dropHeldStationSolutions_() noexcept { held_ = false; }
+
+    bool held_{false};                       ///< a hold of @ref holdStationSolutions stands
+    Eigen::VectorXd held_x_s_;               ///< the held shared estimate (compared byte for byte)
+    std::vector<Eigen::VectorXd> held_x_r_;  ///< per active station: the held nuisance estimate
+
     void applySumZeroCorrection(std::size_t station, const Eigen::VectorXd& x_s,
                                 Eigen::VectorXd& x_r) const;
     /**
