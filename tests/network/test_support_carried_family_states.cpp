@@ -21,6 +21,7 @@
 #include "network/carry/Coupling.hpp"
 #include "network/solve/Estimator.hpp"
 #include "network/state/CarrySites.hpp"
+#include "../support/CarriedTerms.hpp"   // coupledShared: a carried term with its identity
 
 #include <Eigen/Dense>
 
@@ -38,13 +39,13 @@ namespace {
 
 /// A regression term on the satellite clock G01, the border column the block fixture registers.
 CoupledShared clockTerm() {
-    return CoupledShared{SharedParamKind::Clock, "G01", "", 0, 0, 'C', /*sh_layer=*/0,
-                         /*coeff=*/0.8, /*s_prev=*/1.5, /*p_prev=*/0.2};
+    return gnss_test::coupledShared(SharedParamKind::Clock, "G01", "", 0, 0, 'C', /*sh_layer=*/0,
+                         /*coeff=*/0.8, /*s_prev=*/1.5, /*p_prev=*/0.2);
 }
 
 /// A regression term on a satellite's phase bias.
 CoupledShared phaseBiasTerm(const std::string& sat, const std::string& sig, double s_prev) {
-    return CoupledShared{SharedParamKind::PhaseBias, sat, sig, 0, 0, 'C', 0, 1.0, s_prev, 1e-4};
+    return gnss_test::coupledShared(SharedParamKind::PhaseBias, sat, sig, 0, 0, 'C', 0, 1.0, s_prev, 1e-4);
 }
 
 /// Station @p station with every family: two GPS ambiguities, the clock with a converged drift,

@@ -827,6 +827,7 @@ void foldAndDumpCouplingRows(bool carry_cpl_cond,
     if (carry_cpl_cond && n_cpl_row_dump > 0) {
         for (const std::string& sat : registered_clock_sats) {
             try { CoupledShared d; d.kind = SharedParamKind::Clock; d.sat = sat;
+                  d.id = carriedIdOf(sat, {}).value_or(CarriedId{});
                   cpl_col2desc_dbg.emplace(est.clockColumn(sat), std::move(d)); } catch (...) {}
         }
         for (const auto& pk : shared_phase_keys) {
@@ -834,12 +835,14 @@ void foldAndDumpCouplingRows(bool carry_cpl_cond,
             if (!parts) continue;
             try { CoupledShared d; d.kind = SharedParamKind::PhaseBias;
                   d.sat = parts->satellite; d.signal = parts->signal;
+                  d.id = carriedIdOf(d.sat, d.signal).value_or(CarriedId{});
                   cpl_col2desc_dbg.emplace(
                       est.phaseBiasColumn(parts->satellite, parts->signal), std::move(d)); } catch (...) {}
         }
         for (const auto& kv : registered_code_keys) {
             try { CoupledShared d; d.kind = SharedParamKind::CodeBias;
                   d.sat = kv.first; d.signal = kv.second;
+                  d.id = carriedIdOf(d.sat, d.signal).value_or(CarriedId{});
                   cpl_col2desc_dbg.emplace(
                       est.codeBiasColumn(kv.first, kv.second), std::move(d)); } catch (...) {}
         }

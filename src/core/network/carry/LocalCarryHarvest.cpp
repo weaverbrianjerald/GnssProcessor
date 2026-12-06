@@ -126,6 +126,7 @@ HarvestBorder networkHarvestBorderBegin(NetworkRun& run, const NetworkEpoch& ep)
         };
         for (const std::string& sat : registered_clock_sats) {
             try { CoupledShared d; d.kind = SharedParamKind::Clock; d.sat = sat;
+                  d.id = carriedIdOf(sat, {}).value_or(CarriedId{});
                   regcol(std::move(d), est.clockColumn(sat)); } catch (...) {}
         }
         for (const auto& pk : shared_phase_keys) {
@@ -133,12 +134,14 @@ HarvestBorder networkHarvestBorderBegin(NetworkRun& run, const NetworkEpoch& ep)
             if (!parts) continue;
             try { CoupledShared d; d.kind = SharedParamKind::PhaseBias;
                   d.sat = parts->satellite; d.signal = parts->signal;
+                  d.id = carriedIdOf(d.sat, d.signal).value_or(CarriedId{});
                   regcol(std::move(d),
                          est.phaseBiasColumn(parts->satellite, parts->signal)); } catch (...) {}
         }
         for (const auto& kv : registered_code_keys) {
             try { CoupledShared d; d.kind = SharedParamKind::CodeBias;
                   d.sat = kv.first; d.signal = kv.second;
+                  d.id = carriedIdOf(d.sat, d.signal).value_or(CarriedId{});
                   regcol(std::move(d), est.codeBiasColumn(kv.first, kv.second)); } catch (...) {}
         }
         if (config_.estimateNetworkIonoSh() && sh_model)

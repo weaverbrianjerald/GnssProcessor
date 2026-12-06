@@ -1291,6 +1291,7 @@ void resumeCouplingRegressors(const ResumeSeam& in) {
                     cs.kind     = static_cast<SharedParamKind>(q.kind);
                     cs.sat      = q.sat;
                     cs.signal   = q.signal;
+                    cs.id       = carriedIdOf(q.sat, q.signal).value_or(CarriedId{});
                     cs.n        = q.sh_n;
                     cs.m        = q.sh_m;
                     cs.trig     = static_cast<char>(q.sh_trig);

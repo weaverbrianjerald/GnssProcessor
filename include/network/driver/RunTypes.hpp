@@ -595,6 +595,10 @@ struct CoupledShared {
     double coeff{0.0};    ///< @f$M_{rj}@f$ (regression coeff of the local on this shared col)
     double s_prev{0.0};   ///< @f$\hat s_{\text{prev},j}=x_s(j)@f$ last epoch (correction frame)
     double p_prev{0.0};   ///< @f$P_{\text{prev},jj}@f$ last-epoch datum-frame variance (departed-col marginalization)
+    /// The typed satellite and signal (@ref CarriedId), written beside @c sat and @c signal by
+    /// every writer: the renderings of its parts are those texts, and an absent part is the empty
+    /// text (a text that is not a canonical rendering leaves both parts absent).
+    CarriedId id{};
 };
 
 /// Relative sparsification threshold for a carried column's regression row: an

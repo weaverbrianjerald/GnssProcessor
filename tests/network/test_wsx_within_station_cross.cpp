@@ -37,6 +37,7 @@
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
 #include "../support/CarryKeyIds.hpp"   // testCarryKey: a key of the exact update's maps
+#include "../support/CarriedTerms.hpp"   // coupledShared: a carried term with its identity
 
 namespace fs = std::filesystem;
 using namespace GnssProcessor;
@@ -119,9 +120,9 @@ LocalCarry carry(const WsxFixture& f, const std::vector<double>& m, double seen_
     const char* sats[3] = {"G01", "G01", "G02"};
     const char* sigs[3] = {"", "L1C", ""};
     for (int p = 0; p < 3; ++p)
-        lc.coupling.push_back(CoupledShared{kinds[p], sats[p], sigs[p], 0, 0, 'C', 0,
+        lc.coupling.push_back(gnss_test::coupledShared(kinds[p], sats[p], sigs[p], 0, 0, 'C', 0,
                                             m[static_cast<std::size_t>(p)], f.ep.shat_s(p),
-                                            f.ep.P(p, p)});
+                                            f.ep.P(p, p)));
     lc.blk     = blk;
     lc.blk_idx = idx;
     return lc;

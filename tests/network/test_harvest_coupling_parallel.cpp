@@ -33,6 +33,7 @@
 #include "network/carry/CouplingExact.hpp"
 #include "network/carry/LocalCarryHarvest.hpp"
 #include "network/solve/NormalEquations.hpp"
+#include "../support/CarriedTerms.hpp"   // setCarriedText: a carried term with its identity
 
 namespace GnssProcessor {
 namespace {
@@ -215,8 +216,9 @@ HarvestBorder randomBorder(std::mt19937_64& rng, Eigen::Index ns) {
         if (j % 3 == 2) continue;
         CoupledShared d;
         d.kind = (j % 3 == 0) ? SharedParamKind::Clock : SharedParamKind::PhaseBias;
-        d.sat = "G" + std::to_string(j % 32 + 1);
-        d.signal = (j % 3 == 0) ? std::string{} : "L1C";
+        const int prn = static_cast<int>(j % 32 + 1);   // a canonical id, "G01" to "G32"
+        gnss_test::setCarriedText(d, (prn < 10 ? "G0" : "G") + std::to_string(prn),
+                                  (j % 3 == 0) ? std::string{} : "L1C");
         border.col2desc.emplace(j, std::move(d));
     }
     border.desc_of_col.assign(static_cast<std::size_t>(ns), nullptr);

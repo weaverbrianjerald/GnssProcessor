@@ -43,6 +43,7 @@
 #include <string>
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "../support/CarriedTerms.hpp"   // coupledShared: a carried term with its identity
 
 using namespace GnssProcessor;
 
@@ -609,8 +610,8 @@ TEST(NetworkGrossLosRf3b, BoundHoldsTheFreedStatesInsteadOfErasingThem) {
     const auto lk = std::make_tuple(0, std::string("G13"), std::string("L1C"));
     const std::pair<int, std::string> ik{ 0, "G13" };
     LocalCarry lc{ 42.5, 1.0e-6, 100.0 };
-    lc.coupling = { CoupledShared{ SharedParamKind::Clock, "G13", "", 0, 0, 'C',
-                                   0, 0.8, 1.5, 0.2 } };
+    lc.coupling = { gnss_test::coupledShared( SharedParamKind::Clock, "G13", "", 0, 0, 'C',
+                                   0, 0.8, 1.5, 0.2 ) };
     net::putArc(ctx.entities, lk, &net::ArcState::amb) = lc;
     net::putLos(ctx.entities, ik.first, ik.second, &net::LosState::iono_blk) = LocalCarry{ 3.25, 1.0e-4, 100.0 };
 
