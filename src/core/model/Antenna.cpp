@@ -369,6 +369,28 @@ namespace GnssProcessor {
         return sat_entry;
     }
 
+
+        /// The first entry of @p antennas whose type starts with "<satellite>_" or holds "_<satellite>_" (the
+        /// coverage queries' rule: the first match, validity windows not read), found through @p index, the
+        /// model's index of the same list.  The index lists each entry under the text before its first '_' and
+        /// under each text between two '_', in list order, which is that rule for an id without '_': its first
+        /// entry under @p satellite is the scan's first match.  An id the index cannot answer (empty, or
+        /// holding a '_') is scanned.
+        const AntennaData* firstSatelliteEntry(const Antenna::SatelliteEntryIndex& index,
+                                               const std::vector<AntennaData>& antennas,
+                                               const std::string& satellite) {
+            if (satellite.empty() || satellite.find('_') != std::string::npos) {
+                for (const auto& a : antennas) {
+                    if (a.type.find(satellite + "_") == 0 ||
+                        a.type.find("_" + satellite + "_") != std::string::npos) {
+                        return &a;
+                    }
+                }
+                return nullptr;
+            }
+            const auto it = index.find(satellite);
+            return (it != index.end() && !it->second.empty()) ? it->second.front() : nullptr;
+        }
     } // namespace
 
     /**
@@ -1158,14 +1180,7 @@ namespace GnssProcessor {
 
         // Locate satellite entry (same matching logic as hasFullAtxCoverage:
         // first PRN match, validity window not checked).
-        const AntennaData* sat_entry = nullptr;
-        for (const auto& a : antennas_) {
-            if (a.type.find(satellite + "_") == 0 ||
-                a.type.find("_" + satellite + "_") != std::string::npos) {
-                sat_entry = &a;
-                break;
-            }
-        }
+        const AntennaData* sat_entry = firstSatelliteEntry(sat_index_, antennas_, satellite);
 
         // Locate receiver entry (shared matching logic).
         const AntennaData* rx_entry = findReceiverAntennaEntry(
@@ -1229,14 +1244,7 @@ namespace GnssProcessor {
         // form "<PRN>_BLOCK..._<SVN>", so a substring match on the
         // PRN works for both leading and middle positions.  The first match
         // is used; its validity window is not checked.
-        const AntennaData* sat_entry = nullptr;
-        for (const auto& a : antennas_) {
-            if (a.type.find(satellite + "_") == 0 ||
-                a.type.find("_" + satellite + "_") != std::string::npos) {
-                sat_entry = &a;
-                break;
-            }
-        }
+        const AntennaData* sat_entry = firstSatelliteEntry(sat_index_, antennas_, satellite);
         if (!sat_entry || !entryHasPcoAndPcv(*sat_entry)) return false;
 
         // --- Receiver entry (shared matching logic) ---
