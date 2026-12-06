@@ -934,14 +934,19 @@ public:
      *        form (the user's Gauss-Markov state, estimation.phase_colour_state, or the network key's constant
      *        column).  Read-only on the filter: the state vector is not touched.  Called from @c writeEpochTraces
      *        when a colour column is armed at this user (@c GnssConfig::phaseColourColumnArmed); never otherwise.
+     *
+     * @param held True when this epoch's solution was held (the epoch's fix flag: the resolver ran and its fix was
+     *             accepted, the replay's @c ar_success); such epochs are also counted apart.
      */
-    void accumulateUserColourState_();
+    void accumulateUserColourState_(bool held);
 
     /**
      * @brief The phase-colour column per satellite over the run, in either form: one INFO line per satellite
-     *        ("PCOL state <sat>: epochs <n>, mean <mm>, sd <mm>, last <mm>; final <mm>, sd <mm>"), the mean and sd
-     *        taken over the epochs the satellite carried the column, the final value and stated sd from the filter
-     *        when the satellite still carries it at the end.  Called from @c logArFixQualitySummary when a colour
+     *        ("PCOL state <sat>: epochs <n>, mean <mm>, sd <mm>, last <mm>; held epochs <n>, mean <mm>, sd <mm>;
+     *        final <mm>, sd <mm>"), the mean and sd taken over the epochs the satellite carried the column and,
+     *        apart, over those whose solution was held (before the first hold the column sits at its prior), the
+     *        final value and stated sd from the filter when the satellite still carries it at the end.
+     *        Called from @c logArFixQualitySummary when a colour
      *        column is armed at this user (@c GnssConfig::phaseColourColumnArmed); silent otherwise.
      *
      * @param tag Where the lines come from (for example "end of replay").
@@ -2116,7 +2121,12 @@ private:
     /// The phase-colour column per satellite over the run (either form): epochs, sum and sum of squares of the
     /// posterior value (m), and its last value.  Run state, read only by the run-end readout; untouched unless a
     /// colour column is armed at this user.
-    struct UserColourStat { long long n{ 0 }; double sum{ 0.0 }, sumsq{ 0.0 }, last{ 0.0 }; };
+    struct UserColourStat {
+        long long n{ 0 };                                   ///< Epochs carried.
+        double sum{ 0.0 }, sumsq{ 0.0 }, last{ 0.0 };       ///< Over the epochs carried (m).
+        long long n_held{ 0 };                              ///< Of those, epochs whose solution was held.
+        double sum_held{ 0.0 }, sumsq_held{ 0.0 };          ///< Over the held epochs (m).
+    };
     std::map<std::string, UserColourStat> user_colour_stats_;
     /// The pre-update gross-error test: the exclusion episodes (run state, so the edges and the
     /// closure are per run; not part of the RT snapshot), the run counters and the lazily opened

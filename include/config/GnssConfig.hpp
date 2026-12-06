@@ -9573,8 +9573,10 @@ namespace GnssProcessor {
          * @brief The user's time-correlated phase state as configured (@c estimation.phase_colour_state).
          *
          * One band-common, phase-only Gauss-Markov term per satellite at the user (the network's phase-colour family,
-         * card GL5U2), with sigma(e) = network.phase_colour_sigma_zen_m / sin(max(e, network.phase_colour_elev_floor_deg))
-         * and tau = network.phase_colour_tau_s.  The configured values are an instrument for the simulator's truth bed
+         * card GL5U2), with sigma(e) = sigma_zen / sin(max(e, floor)) and tau from the user's dose keys
+         * (network.closed_loop.user_colour_sigma_zen_m / _tau_s / _elev_floor_deg) where set, else from the network keys
+         * (network.phase_colour_sigma_zen_m / _tau_s / _elev_floor_deg).
+         * The configured values are an instrument for the simulator's truth bed
          * only; the field waits for a same-run fit.  Read through @ref userPhaseColourState.  Off (default):
          * byte-identical.
          *

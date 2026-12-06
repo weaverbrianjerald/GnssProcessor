@@ -993,13 +993,8 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
             "(processing.ssr_drop_unrecorded_third_signal)", tag, third_signal_removed_, third_signal_sat_epochs_);
 }
 
-/**
- * @brief Posterior state extract, per-epoch summary line and the trace-logger sweep.
- *
- * Relocated verbatim from the pre-cut RealTimeEngine::processEpoch
- * (frozen lines 2196-2243); see scripts/rt_seam_verify.py.
- */
-void RealTimeEngine::accumulateUserColourState_() {
+// The phase-colour column's per-satellite run statistics (documented in RealTimeEngine.hpp).
+void RealTimeEngine::accumulateUserColourState_(bool held) {
     const Eigen::VectorXd& x = state_manager_->getStateVector();
     for (const auto& [sat, raw_idx] : state_manager_->getPhaseColourStates()) {
         const auto idx = static_cast<Eigen::Index>(raw_idx);
@@ -1010,19 +1005,27 @@ void RealTimeEngine::accumulateUserColourState_() {
         s.sum += v;
         s.sumsq += v * v;
         s.last = v;
+        if (held) {
+            ++s.n_held;
+            s.sum_held += v;
+            s.sumsq_held += v * v;
+        }
     }
 }
 
+// The phase-colour column per satellite at run end (documented in RealTimeEngine.hpp).
 void RealTimeEngine::logUserColourStateSummary_(const char* tag) const {
     auto log = log_manager_.getLogger("rt_engine");
     // Either form of the column: the user's Gauss-Markov state or the network key's constant column.  Per satellite:
-    // the value's mean and sd over the epochs it was carried and its last value, then, for a satellite that still
-    // carries the column at the end, its final value and stated sd from the filter.
+    // the value's mean and sd over the epochs it was carried and its last value; the same over the epochs whose
+    // solution was held (before the first hold the column sits at its prior, so the two regimes are kept apart);
+    // then, for a satellite that still carries the column at the end, its final value and stated sd from the filter.
     const Eigen::VectorXd& x = state_manager_->getStateVector();
     const Eigen::MatrixXd& P = state_manager_->getCovariance();
     const auto& live = state_manager_->getPhaseColourStates();
     log->info("[{}] Phase-colour column per satellite ({}; {} satellites): mean and sd of the value over the epochs it "
-              "was carried, last value; final value and stated sd where the satellite still carries it", tag,
+              "was carried, last value; mean and sd over the held epochs; final value and stated sd where the "
+              "satellite still carries it", tag,
               config_.userPhaseColourState() ? "the user's state" : "the network key's constant column",
               user_colour_stats_.size());
     for (const auto& [sat, s] : user_colour_stats_) {
@@ -1037,11 +1040,24 @@ void RealTimeEngine::logUserColourStateSummary_(const char* tag) const {
                 fin = fmt::format("final {:+.2f} mm, sd {:.2f} mm", 1000.0 * x(idx),
                                   1000.0 * std::sqrt(std::max(P(idx, idx), 0.0)));
         }
-        log->info("PCOL state {}: epochs {}, mean {:+.2f} mm, sd {:.2f} mm, last {:+.2f} mm; {}", sat, s.n,
-                  1000.0 * mean, 1000.0 * std::sqrt(var), 1000.0 * s.last, fin);
+        std::string held = "held epochs 0";
+        if (s.n_held > 0) {
+            const double hm = s.sum_held / static_cast<double>(s.n_held);
+            const double hv = std::max(0.0, s.sumsq_held / static_cast<double>(s.n_held) - hm * hm);
+            held = fmt::format("held epochs {}, mean {:+.2f} mm, sd {:.2f} mm", s.n_held, 1000.0 * hm,
+                               1000.0 * std::sqrt(hv));
+        }
+        log->info("PCOL state {}: epochs {}, mean {:+.2f} mm, sd {:.2f} mm, last {:+.2f} mm; {}; {}", sat, s.n,
+                  1000.0 * mean, 1000.0 * std::sqrt(var), 1000.0 * s.last, held, fin);
     }
 }
 
+/**
+ * @brief Posterior state extract, per-epoch summary line and the trace-logger sweep.
+ *
+ * Relocated verbatim from the pre-cut RealTimeEngine::processEpoch
+ * (frozen lines 2196-2243); see scripts/rt_seam_verify.py.
+ */
 void RealTimeEngine::writeEpochTraces(RtEpochContext& ctx) {
     auto log = log_manager_.getLogger("rt_engine");
     const std::string& epoch_prefix = ctx.epoch_prefix;
@@ -1054,7 +1070,8 @@ void RealTimeEngine::writeEpochTraces(RtEpochContext& ctx) {
 
     state_manager_->updatePppStateFromVector(
         state_manager_->getStateVector(), ppp_state_, *state_manager_);
-    if (config_.phaseColourColumnArmed()) accumulateUserColourState_();   // read-only; silent unless a colour column is armed
+    if (config_.phaseColourColumnArmed())   // read-only; silent unless a colour column is armed
+        accumulateUserColourState_(last_ar_ran_ && last_ar_result_.success);   // this epoch's fix (resolveAmbiguities ran)
 
     ++epoch_count_;
 
