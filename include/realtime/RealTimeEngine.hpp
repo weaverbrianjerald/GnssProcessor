@@ -930,17 +930,19 @@ public:
     void logRxSatCodeBiasSummary(const char* tag) const;
 
     /**
-     * @brief Add this epoch's posterior of the user's phase-colour state to the per-satellite run statistics
-     *        (estimation.phase_colour_state).  Read-only on the filter: the state vector is not touched.  Called
-     *        from @c writeEpochTraces when the user's state is armed; never otherwise.
+     * @brief Add this epoch's posterior of the phase-colour column to the per-satellite run statistics, in either
+     *        form (the user's Gauss-Markov state, estimation.phase_colour_state, or the network key's constant
+     *        column).  Read-only on the filter: the state vector is not touched.  Called from @c writeEpochTraces
+     *        when a colour column is armed at this user (@c GnssConfig::phaseColourColumnArmed); never otherwise.
      */
     void accumulateUserColourState_();
 
     /**
-     * @brief The user's phase-colour state per satellite over the run: one INFO line per satellite
-     *        ("PCOL state <sat>: epochs <n>, mean <mm>, sd <mm>, last <mm>"), the mean and sd taken over the
-     *        epochs the satellite carried the state.  Called from @c logArFixQualitySummary when the user's state
-     *        is armed (estimation.phase_colour_state); silent otherwise.
+     * @brief The phase-colour column per satellite over the run, in either form: one INFO line per satellite
+     *        ("PCOL state <sat>: epochs <n>, mean <mm>, sd <mm>, last <mm>; final <mm>, sd <mm>"), the mean and sd
+     *        taken over the epochs the satellite carried the column, the final value and stated sd from the filter
+     *        when the satellite still carries it at the end.  Called from @c logArFixQualitySummary when a colour
+     *        column is armed at this user (@c GnssConfig::phaseColourColumnArmed); silent otherwise.
      *
      * @param tag Where the lines come from (for example "end of replay").
      */
@@ -2111,9 +2113,9 @@ private:
     /// The built-in user's receiver-satellite code-bias returns to the prior, by kind (run state; reset with the
     /// state manager).  Untouched unless network.closed_loop.rx_sat_code_bias is armed on the derived consumer.
     RxSatCodeBiasResets rx_sat_cb_resets_{};
-    /// The user's phase-colour state per satellite over the run (estimation.phase_colour_state): epochs, sum and sum
-    /// of squares of the posterior value (m), and its last value.  Run state, read only by the run-end readout;
-    /// untouched unless the user's state is armed.
+    /// The phase-colour column per satellite over the run (either form): epochs, sum and sum of squares of the
+    /// posterior value (m), and its last value.  Run state, read only by the run-end readout; untouched unless a
+    /// colour column is armed at this user.
     struct UserColourStat { long long n{ 0 }; double sum{ 0.0 }, sumsq{ 0.0 }, last{ 0.0 }; };
     std::map<std::string, UserColourStat> user_colour_stats_;
     /// The pre-update gross-error test: the exclusion episodes (run state, so the edges and the
