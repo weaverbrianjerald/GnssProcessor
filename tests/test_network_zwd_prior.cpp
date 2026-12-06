@@ -16,9 +16,17 @@
  *   - outside: a user beyond the bound from every station gets no seed for the run, counted once;
  *   - the troposphere posture: read from gnss_config.log, equal postures pass, a difference names both;
  *   - the loader: defaults off (0.009 m, 75 km, 0.020 m), "seed" with its logs folder loads, an unknown mode, "seed"
- *     without logs and a bound not positive are refused.
+ *     without logs and a bound not positive are refused;
+ *   - the distance and height sigma rule (zwdSeedSigma): D, the height lever, the bin and the sigma equal the form of
+ *     row S1h of card UWD2 (make_S1h.py) computed by a Python copy on the same ten stations; the bin is the number of
+ *     edges at or below D; the seed applies the rule's sigma and the run lines name the rule, the seeds per bin (the
+ *     last bin as extrapolation) and the minimum, median and maximum sigma; under rule "fixed" nothing changes;
+ *   - the rule's loader: "fixed" by default and reads none of the three rule keys; "distance_height" loads with all
+ *     three and is refused when one is missing, the lists do not fit (lengths, ascending, positive) or the slope
+ *     spread is not positive.
  *
- * Suite names @c NetworkZwdPrior and @c NetworkZwdPriorConfig are owned solely by this file.
+ * Suite names @c NetworkZwdPrior, @c NetworkZwdPriorConfig, @c NetworkZwdSigmaRule and @c NetworkZwdSigmaRuleConfig
+ * are owned solely by this file.
  */
 
 #include <gtest/gtest.h>
@@ -403,4 +411,180 @@ TEST(NetworkZwdPriorConfig, RefusesAnUnknownModeSeedWithoutLogsAndABoundNotPosit
     EXPECT_FALSE(loadsZwdPrior(R"("zwd_prior": "seed", "zwd_prior_logs": "L", "zwd_prior_max_km": -1)", got));
     EXPECT_FALSE(loadsZwdPrior(R"("zwd_prior": "seed", "zwd_prior_logs": "L", "zwd_prior_neighbour_m": 0)", got));
     EXPECT_TRUE(loadsZwdPrior(R"("zwd_prior": "off", "zwd_prior_sigma_m": 0)", got));   // checked only when armed
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The distance and height sigma rule (expected numbers: a Python copy of row S1h's form, make_S1h.py)
+// ---------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+/// The rule with Oregon's s(D) and slope spread (the S1h arms' numbers) and the given edges.
+ZwdSigmaRule oregonRule(std::vector<double> edges = { 50.0, 75.0 }) {
+    ZwdSigmaRule r;
+    r.distance_height = true;
+    r.bins_km = std::move(edges);
+    r.bins_m = { 0.007, 0.009, 0.0125 };
+    r.slope_sd_per_km = 0.157;
+    return r;
+}
+
+ZwdPriorSettings ruleSettings(std::vector<double> edges = { 50.0, 75.0 }) {
+    ZwdPriorSettings s;
+    s.rule = oregonRule(std::move(edges));
+    return s;
+}
+
+}  // namespace
+
+TEST(NetworkZwdSigmaRule, TheTermsEqualTheS1hForm) {
+    const NetworkZwdFile file = twelveEpochs();
+    const auto* values = file.epoch(kT0);
+    ASSERT_NE(values, nullptr);
+    double d = 0.0;
+    ASSERT_TRUE(zwdHeightSlope(file, *values, kNone, d));
+    const NetworkZwdStation user = file.project(kUser);
+    const auto near = zwdNearestThree(file, *values, user, kNone);
+
+    const ZwdSeedSigma t = zwdSeedSigma(file, *values, near, user, d, oregonRule());
+    EXPECT_NEAR(t.d_km, 16.681267609342, 1e-8);
+    EXPECT_NEAR(t.lever_m_km, 0.003082711187, 1e-10);
+    EXPECT_EQ(t.bin, 0u);
+    EXPECT_DOUBLE_EQ(t.s_d_m, 0.007);
+    EXPECT_NEAR(t.s_h_m, 0.000483985656, 1e-11);
+    EXPECT_NEAR(t.sigma_m, 0.007016711631, 1e-11);
+
+    const ZwdSeedSigma mid = zwdSeedSigma(file, *values, near, user, d, oregonRule({ 10.0, 20.0 }));
+    EXPECT_EQ(mid.bin, 1u);
+    EXPECT_DOUBLE_EQ(mid.s_d_m, 0.009);
+
+    const ZwdSeedSigma beyond = zwdSeedSigma(file, *values, near, user, d, oregonRule({ 5.0, 10.0 }));
+    EXPECT_EQ(beyond.bin, 2u);
+    EXPECT_NEAR(beyond.sigma_m, 0.012509366176, 1e-11);
+
+    // Two neighbours (S02 dropped by the test): the weights renormalize over the two.
+    std::vector<std::size_t> two = { near[0], near[2] };
+    const ZwdSeedSigma t2 = zwdSeedSigma(file, *values, two, user, d, oregonRule());
+    EXPECT_NEAR(t2.d_km, 16.053937428427, 1e-8);
+    EXPECT_NEAR(t2.lever_m_km, 0.008457103288, 1e-10);
+    EXPECT_NEAR(t2.sigma_m, 0.007124813013, 1e-11);
+}
+
+TEST(NetworkZwdSigmaRule, TheBinIsTheNumberOfEdgesAtOrBelowD) {
+    const NetworkZwdFile file = twelveEpochs();
+    const auto* values = file.epoch(kT0);
+    double d = 0.0;
+    ASSERT_TRUE(zwdHeightSlope(file, *values, kNone, d));
+    const NetworkZwdStation user = file.project(kUser);
+    const auto near = zwdNearestThree(file, *values, user, kNone);
+    const double dk = zwdSeedSigma(file, *values, near, user, d, oregonRule()).d_km;
+    EXPECT_EQ(zwdSeedSigma(file, *values, near, user, d, oregonRule({ dk, dk + 10.0 })).bin, 1u);   // D on an edge
+    EXPECT_EQ(zwdSeedSigma(file, *values, near, user, d, oregonRule({ dk + 1e-9, dk + 10.0 })).bin, 0u);
+}
+
+TEST(NetworkZwdSigmaRule, TheSeedAppliesTheRulesSigmaAndTheRunLinesNameIt) {
+    NetworkZwdPrior prior;
+    prior.setup(twelveEpochs(), kUser, ruleSettings());
+    const double birth = 0.5;
+    const ZwdSeedDecision first = prior.decide(kT0, birth, birth);
+    ASSERT_TRUE(first.apply);
+    EXPECT_TRUE(first.rule_applied);
+    EXPECT_NEAR(first.value_m, 0.105662993364, 1e-9);   // the value is the rule's business no more than before
+    EXPECT_NEAR(first.sigma_m, 0.007016711631, 1e-11);
+    EXPECT_DOUBLE_EQ(first.sigma_m, first.terms.sigma_m);
+    ASSERT_TRUE(prior.decide(kT0, 0.25, birth).apply);   // a re-seed, the same epoch and sigma
+    ASSERT_EQ(prior.counters().seeds_by_bin.size(), 3u);
+    EXPECT_EQ(prior.counters().seeds_by_bin[0], 2);
+    EXPECT_EQ(prior.counters().sigmas_applied_m.size(), 2u);
+
+    const std::string start = prior.runStartLine();
+    EXPECT_NE(start.find("sigma rule distance_height (bins [50.0, 75.0] km, s(D) [0.0070, 0.0090, 0.0125] m, "
+                         "slope sd 0.1570 per km)"),
+              std::string::npos)
+        << start;
+    const std::string end = prior.runEndLine();
+    EXPECT_NE(end.find("first_use 1, reseed 1, rebirths 1"), std::string::npos) << end;
+    EXPECT_NE(end.find("seeds by bin of D: <50.0 km 2, 50.0-75.0 km 0, >=75.0 km (beyond the last edge: "
+                       "extrapolation) 0; sigma applied min 0.00702 median 0.00702 max 0.00702 m"),
+              std::string::npos)
+        << end;
+}
+
+TEST(NetworkZwdSigmaRule, AUserBeyondTheLastEdgeIsCountedAsExtrapolation) {
+    NetworkZwdPrior prior;
+    prior.setup(twelveEpochs({ { 0, epochWith("S02", 0.0225) } }), kUser, ruleSettings({ 5.0, 10.0 }));
+    const ZwdSeedDecision d = prior.decide(kT0, 0.5, 0.5);   // S02 dropped: S01 and S10
+    ASSERT_TRUE(d.apply);
+    EXPECT_EQ(d.terms.bin, 2u);
+    EXPECT_NEAR(d.sigma_m, 0.012570320619, 1e-11);
+    EXPECT_NE(prior.runEndLine().find(">=10.0 km (beyond the last edge: extrapolation) 1; sigma applied min 0.01257 "
+                                      "median 0.01257 max 0.01257 m"),
+              std::string::npos)
+        << prior.runEndLine();
+}
+
+TEST(NetworkZwdSigmaRule, UnderRuleFixedNothingChanges) {
+    NetworkZwdPrior prior;
+    prior.setup(twelveEpochs(), kUser, defaults());
+    const ZwdSeedDecision d = prior.decide(kT0, 0.5, 0.5);
+    ASSERT_TRUE(d.apply);
+    EXPECT_FALSE(d.rule_applied);
+    EXPECT_DOUBLE_EQ(d.sigma_m, 0.009);
+    EXPECT_TRUE(prior.counters().seeds_by_bin.empty());
+    EXPECT_TRUE(prior.counters().sigmas_applied_m.empty());
+    EXPECT_EQ(prior.runEndLine().find("sigma rule"), std::string::npos) << prior.runEndLine();
+    EXPECT_EQ(prior.runStartLine().find("sigma rule"), std::string::npos) << prior.runStartLine();
+    EXPECT_NE(prior.runStartLine().find("sigma 0.0090 m"), std::string::npos) << prior.runStartLine();
+}
+
+TEST(NetworkZwdSigmaRuleConfig, FixedByDefaultAndReadsNoneOfTheRuleKeys) {
+    UserZwdPriorConfig got;
+    ASSERT_TRUE(loadsZwdPrior(R"("zwd_prior": "seed", "zwd_prior_logs": "L")", got));
+    EXPECT_EQ(got.sigma_rule, "fixed");
+    EXPECT_FALSE(got.distanceHeightRule());
+    EXPECT_TRUE(got.sigma_bins_km.empty());
+    EXPECT_TRUE(got.sigma_bins_m.empty());
+    EXPECT_FALSE(got.slope_sd_per_km.has_value());
+    // "fixed" reads none of them, even ill-formed ones.
+    ASSERT_TRUE(loadsZwdPrior(R"("zwd_prior": "seed", "zwd_prior_logs": "L", "zwd_prior_sigma_bins_km": [75, 50],
+                                 "zwd_prior_sigma_bins_m": 0)",
+                              got));
+    EXPECT_TRUE(got.sigma_bins_km.empty());
+}
+
+TEST(NetworkZwdSigmaRuleConfig, DistanceHeightLoadsWithAllThreeKeys) {
+    UserZwdPriorConfig got;
+    ASSERT_TRUE(loadsZwdPrior(R"("zwd_prior": "seed", "zwd_prior_logs": "L", "zwd_prior_sigma_rule": "distance_height",
+                                 "zwd_prior_sigma_bins_km": [50, 75], "zwd_prior_sigma_bins_m": [0.007, 0.009, 0.0125],
+                                 "zwd_prior_slope_sd_per_km": 0.157)",
+                              got));
+    EXPECT_TRUE(got.distanceHeightRule());
+    EXPECT_EQ(got.sigma_bins_km, (std::vector<double>{ 50.0, 75.0 }));
+    EXPECT_EQ(got.sigma_bins_m, (std::vector<double>{ 0.007, 0.009, 0.0125 }));
+    ASSERT_TRUE(got.slope_sd_per_km.has_value());
+    EXPECT_DOUBLE_EQ(*got.slope_sd_per_km, 0.157);
+}
+
+TEST(NetworkZwdSigmaRuleConfig, DistanceHeightIsRefusedWhenAKeyIsMissingOrTheListsDoNotFit) {
+    UserZwdPriorConfig got;
+    const std::string head = R"("zwd_prior": "seed", "zwd_prior_logs": "L", "zwd_prior_sigma_rule": "distance_height", )";
+    const std::string km = R"("zwd_prior_sigma_bins_km": [50, 75], )";
+    const std::string m = R"("zwd_prior_sigma_bins_m": [0.007, 0.009, 0.0125], )";
+    const std::string sd = R"("zwd_prior_slope_sd_per_km": 0.157)";
+    ASSERT_TRUE(loadsZwdPrior(head + km + m + sd, got));
+    EXPECT_FALSE(loadsZwdPrior(head + m + sd, got));                 // no edges
+    EXPECT_FALSE(loadsZwdPrior(head + km + sd, got));                // no sigmas
+    EXPECT_FALSE(loadsZwdPrior(head + km + R"("zwd_prior_sigma_bins_m": [0.007, 0.009, 0.0125])", got));   // no spread
+    EXPECT_FALSE(loadsZwdPrior(head + R"("zwd_prior_sigma_bins_km": [50], )" + m + sd, got));          // lengths
+    EXPECT_FALSE(loadsZwdPrior(head + R"("zwd_prior_sigma_bins_km": [50, 75, 100], )" + m + sd, got));  // lengths
+    EXPECT_FALSE(loadsZwdPrior(head + R"("zwd_prior_sigma_bins_km": [75, 50], )" + m + sd, got));      // ascending
+    EXPECT_FALSE(loadsZwdPrior(head + R"("zwd_prior_sigma_bins_km": [50, 50], )" + m + sd, got));      // strictly
+    EXPECT_FALSE(loadsZwdPrior(head + R"("zwd_prior_sigma_bins_km": [0, 75], )" + m + sd, got));       // positive
+    EXPECT_FALSE(loadsZwdPrior(head + R"("zwd_prior_sigma_bins_km": [], )" + m + sd, got));            // empty
+    EXPECT_FALSE(loadsZwdPrior(head + km + R"("zwd_prior_sigma_bins_m": [0.007, 0, 0.0125], )" + sd, got));
+    EXPECT_FALSE(loadsZwdPrior(head + km + R"("zwd_prior_sigma_bins_m": [0.007, "a", 0.0125], )" + sd, got));
+    EXPECT_FALSE(loadsZwdPrior(head + km + m + R"("zwd_prior_slope_sd_per_km": 0)", got));
+    EXPECT_FALSE(loadsZwdPrior(head + km + m + R"("zwd_prior_slope_sd_per_km": "0.157")", got));
+    EXPECT_FALSE(loadsZwdPrior(R"("zwd_prior": "seed", "zwd_prior_logs": "L", "zwd_prior_sigma_rule": "distance")",
+                               got));   // an unknown rule
 }

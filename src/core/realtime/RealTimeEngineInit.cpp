@@ -582,6 +582,12 @@ void RealTimeEngine::initNetworkZwdPrior_() {
     settings.sigma_m     = z.sigma_m;
     settings.max_km      = z.max_km;
     settings.neighbour_m = z.neighbour_m;
+    if (z.distanceHeightRule()) {   // the loader refused the rule unless all three keys are present and fit
+        settings.rule.distance_height = true;
+        settings.rule.bins_km         = z.sigma_bins_km;
+        settings.rule.bins_m          = z.sigma_bins_m;
+        settings.rule.slope_sd_per_km = z.slope_sd_per_km.value();
+    }
     zwd_prior_ = std::make_unique<NetworkZwdPrior>();
     const auto& p = cl.station.position_ecef;
     zwd_prior_->setup(std::move(file), Eigen::Vector3d(p[0], p[1], p[2]), settings);

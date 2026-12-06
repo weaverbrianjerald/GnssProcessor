@@ -24,7 +24,7 @@
  * is no seed at that epoch.
  *
  * The seed (form A): one pseudo-observation row on the user's wet-delay state, value the interpolation at the user's a
- * priori position, sigma the configured one, applied at the first epoch the state is unseeded and a value exists.  The
+ * priori position, sigma the configured one (rule "fixed") or the distance and height rule (zwdSeedSigma), applied at the first epoch the state is unseeded and a value exists.  The
  * state is unseeded at birth and again whenever its standard deviation is back at half its birth value or more (a
  * re-birth: resume refloat, snapshot restore).  Events, each counted (standing invariant 7): first use, re-seed, no
  * network epoch, too few stations for the slope, too few neighbours, neighbour dropped or not returned, user outside
@@ -160,6 +160,49 @@ std::vector<std::size_t> zwdNearestThree(const NetworkZwdFile& file, const std::
 double zwdInterpolate(const NetworkZwdFile& file, const std::vector<NetworkZwdValue>& values,
                       const std::vector<std::size_t>& chosen, const NetworkZwdStation& point, double d);
 
+/// The seed's sigma rule (from UserZwdPriorConfig; every number is the network's own, none is built in).
+struct ZwdSigmaRule {
+    bool distance_height{ false };   ///< False: rule "fixed" (ZwdPriorSettings::sigma_m); true: zwdSeedSigma.
+    std::vector<double> bins_km;     ///< Ascending edges of the weighted neighbour distance D (km).
+    std::vector<double> bins_m;      ///< s(D) per bin (m), one more than the edges; the last at and beyond the last edge.
+    double slope_sd_per_km{ 0.0 };   ///< Spread of the height slope d over hours and days (per km).
+};
+
+/// The terms of one seed's sigma under the distance and height rule.
+struct ZwdSeedSigma {
+    double d_km{ 0.0 };         ///< D: the inverse squared distance weighted mean distance of the neighbours (km).
+    double lever_m_km{ 0.0 };   ///< The height lever |sum_k w_k zwd_k exp(d (h - h_k)) (h - h_k)| (m km).
+    double s_d_m{ 0.0 };        ///< The distance term s(D) (m).
+    double s_h_m{ 0.0 };        ///< The height term lever * slope_sd_per_km (m).
+    double sigma_m{ 0.0 };      ///< sqrt(s_d_m^2 + s_h_m^2) (m).
+    std::size_t bin{ 0 };       ///< The bin of D: the number of edges at or below it (bins_km.size() = beyond the last).
+};
+
+/**
+ * @brief The seed's sigma under the distance and height rule, from the same neighbours, weights and slope as
+ *        zwdInterpolate.
+ *
+ * The weights are those of zwdInterpolate, normalized: w_k = (1 / dist_k^2) / sum_j (1 / dist_j^2), dist_k the plane
+ * distance from the point to neighbour k with the same 1 km floor.  Then
+ *  - D = sum_k w_k dist_k, and s(D) = rule.bins_m[b], b the number of rule.bins_km edges at or below D;
+ *  - lever = |sum_k w_k zwd_k exp(d (h - h_k)) (h - h_k)| (m km), the derivative of the interpolated value with
+ *    respect to the slope d, so that the slope's spread over hours and days, rule.slope_sd_per_km, maps to the value
+ *    as s_h = lever * rule.slope_sd_per_km;
+ *  - sigma = sqrt(s(D)^2 + s_h^2).
+ * On the Oregon bed (card UWD2, row S1h) the arms carry s(D) 7 mm below 50 km, 9 mm at 50 to 75 km, 12.5 mm beyond,
+ * and a slope spread of 0.157 per km; those numbers are the arms', never this function's.
+ * @param file     The table (positions).
+ * @param values   The epoch's values.
+ * @param chosen   Indices into @p values (the neighbours kept by the test; not empty).
+ * @param point    The point (the user).
+ * @param d        The epoch's height slope (per km).
+ * @param rule     The rule's bins and slope spread (distance_height true; bins_m one longer than bins_km).
+ * @return The terms and the sigma.
+ */
+ZwdSeedSigma zwdSeedSigma(const NetworkZwdFile& file, const std::vector<NetworkZwdValue>& values,
+                          const std::vector<std::size_t>& chosen, const NetworkZwdStation& point, double d,
+                          const ZwdSigmaRule& rule);
+
 /**
  * @brief A station's own leave-one-out residual at one epoch (its value minus the interpolation from the others).
  * @param file      The table.
@@ -197,6 +240,7 @@ struct ZwdPriorSettings {
     double neighbour_m{ 0.020 };   ///< The neighbour test's bound (m).
     int return_epochs{ 10 };       ///< Network epochs before the seed epoch a neighbour must also pass.
     double rebirth_fraction{ 0.5 };///< Unseeded again when the state sd >= this times its birth sd.
+    ZwdSigmaRule rule;             ///< The sigma rule ("fixed" by default: sigma_m).
 };
 
 /// The seed's run counters (printed by NetworkZwdPrior::runEndLine).
@@ -211,6 +255,8 @@ struct ZwdPriorCounters {
     int neighbour_not_returned{ 0 };///< Neighbours dropped because they failed within the return window.
     bool outside{ false };         ///< The user is beyond max_km from every network station (no seed for the run).
     std::map<std::string, int> dropped_by_station;   ///< Drops and non-returns by station.
+    std::vector<int> seeds_by_bin;          ///< Distance and height rule: seeds per bin of D (bins_km.size() + 1).
+    std::vector<double> sigmas_applied_m;   ///< Distance and height rule: each applied seed's sigma (m), in order.
 };
 
 /// What the engine does at this epoch.
@@ -220,6 +266,8 @@ struct ZwdSeedDecision {
     double sigma_m{ 0.0 };         ///< Its sigma (m).
     bool reseed{ false };          ///< True for a re-seed after a re-birth.
     std::array<std::string, 3> neighbours{};   ///< Names of the neighbours used ("" for a dropped one).
+    bool rule_applied{ false };    ///< True when the sigma came from the distance and height rule (terms below).
+    ZwdSeedSigma terms;            ///< The rule's terms (rule_applied only).
 };
 
 /**
@@ -246,12 +294,17 @@ public:
 
     /// The run-start line (table size, user distance, settings).
     std::string runStartLine() const;
-    /// The run-end line (every counter; "0 first_use" on an armed run means inert wiring).
+    /// The run-end line (every counter; "0 first_use" on an armed run means inert wiring).  Under the distance and
+    /// height rule it adds the rule, its bins, the seeds per bin (the bin at and beyond the last edge is named
+    /// extrapolation) and the minimum, median and maximum sigma applied.
     std::string runEndLine() const;
     /// The counters (tests).
     const ZwdPriorCounters& counters() const { return counters_; }
 
 private:
+    /// The distance and height rule's part of the run-end line (empty under rule "fixed").
+    std::string runEndRuleText() const;
+
     NetworkZwdFile file_;
     NetworkZwdStation user_;
     ZwdPriorSettings settings_;

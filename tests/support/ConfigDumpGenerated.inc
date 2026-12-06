@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 638 public const getters without arguments; 1522 dump statements.
+// 638 public const getters without arguments; 1526 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1052,6 +1052,10 @@ if (cfg.getNetworkConfig().closed_loop.zwd_prior != nullptr) {
     add("getNetworkConfig.closed_loop.zwd_prior.sigma_m", (*cfg.getNetworkConfig().closed_loop.zwd_prior).sigma_m);
     add("getNetworkConfig.closed_loop.zwd_prior.max_km", (*cfg.getNetworkConfig().closed_loop.zwd_prior).max_km);
     add("getNetworkConfig.closed_loop.zwd_prior.neighbour_m", (*cfg.getNetworkConfig().closed_loop.zwd_prior).neighbour_m);
+    add("getNetworkConfig.closed_loop.zwd_prior.sigma_rule", (*cfg.getNetworkConfig().closed_loop.zwd_prior).sigma_rule);
+    add("getNetworkConfig.closed_loop.zwd_prior.sigma_bins_km", (*cfg.getNetworkConfig().closed_loop.zwd_prior).sigma_bins_km);
+    add("getNetworkConfig.closed_loop.zwd_prior.sigma_bins_m", (*cfg.getNetworkConfig().closed_loop.zwd_prior).sigma_bins_m);
+    add("getNetworkConfig.closed_loop.zwd_prior.slope_sd_per_km", (*cfg.getNetworkConfig().closed_loop.zwd_prior).slope_sd_per_km);
 }
 add("getNetworkConfig.closed_loop.ar_observe", cfg.getNetworkConfig().closed_loop.ar_observe);
 add("getNetworkConfig.closed_loop.ar_search", cfg.getNetworkConfig().closed_loop.ar_search);

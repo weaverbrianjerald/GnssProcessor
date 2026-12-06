@@ -123,6 +123,46 @@ namespace GnssProcessor {
         }
 
         /**
+         * @brief Parse the three keys of the seed's "distance_height" sigma rule into @p z, refusing (thrown) any gap.
+         *
+         * The keys carry a network's own numbers and have no built-in values: each must be present;
+         * @c zwd_prior_sigma_bins_km a non-empty list of positive, finite, strictly ascending edges (km);
+         * @c zwd_prior_sigma_bins_m a list of positive, finite sigmas (m) with one more entry than the edges;
+         * @c zwd_prior_slope_sd_per_km a positive, finite number.
+         *
+         * @param cl  The @c network.closed_loop object.
+         * @param z   The seed settings being filled (its rule is "distance_height").
+         */
+        void loadClosedLoopZwdSigmaRule(const nlohmann::json& cl, UserZwdPriorConfig& z) {
+            const auto refuse = [](const std::string& why) {
+                throw std::runtime_error("network.closed_loop.zwd_prior_sigma_rule \"distance_height\": " + why);
+            };
+            const auto positive = [](double v) { return v > 0.0 && std::isfinite(v); };
+            const auto list = [&](const char* key, std::vector<double>& out) {
+                if (!cl.contains(key)) refuse(std::string("needs ") + key + " (no built-in value)");
+                const auto& j = cl[key];
+                if (!j.is_array() || j.empty()) refuse(std::string(key) + " must be a non-empty list of numbers");
+                for (const auto& v : j) {
+                    if (!v.is_number()) refuse(std::string(key) + " must be a list of numbers");
+                    out.push_back(v.get<double>());
+                    if (!positive(out.back())) refuse(std::string(key) + " entries must be positive");
+                }
+            };
+            list("zwd_prior_sigma_bins_km", z.sigma_bins_km);
+            list("zwd_prior_sigma_bins_m", z.sigma_bins_m);
+            for (std::size_t i = 1; i < z.sigma_bins_km.size(); ++i)
+                if (!(z.sigma_bins_km[i] > z.sigma_bins_km[i - 1]))
+                    refuse("zwd_prior_sigma_bins_km must be strictly ascending");
+            if (z.sigma_bins_m.size() != z.sigma_bins_km.size() + 1)
+                refuse("zwd_prior_sigma_bins_m needs one more entry than zwd_prior_sigma_bins_km (got "
+                       + std::to_string(z.sigma_bins_m.size()) + " and " + std::to_string(z.sigma_bins_km.size()) + ")");
+            if (!cl.contains("zwd_prior_slope_sd_per_km")) refuse("needs zwd_prior_slope_sd_per_km (no built-in value)");
+            if (!cl["zwd_prior_slope_sd_per_km"].is_number()) refuse("zwd_prior_slope_sd_per_km must be a number");
+            z.slope_sd_per_km = cl["zwd_prior_slope_sd_per_km"].get<double>();
+            if (!positive(*z.slope_sd_per_km)) refuse("zwd_prior_slope_sd_per_km must be positive");
+        }
+
+        /**
          * @brief Parse the user's wet-delay seed keys (@c network.closed_loop.zwd_prior*) into @p clc.
          *
          * Always stores the settings (mode "off" by default, nothing else reads them then).  With @c zwd_prior
@@ -141,6 +181,7 @@ namespace GnssProcessor {
             z->sigma_m     = cl.value("zwd_prior_sigma_m", 0.009);
             z->max_km      = cl.value("zwd_prior_max_km", 75.0);
             z->neighbour_m = cl.value("zwd_prior_neighbour_m", 0.020);
+            z->sigma_rule  = cl.value("zwd_prior_sigma_rule", std::string("fixed"));
             const auto refuse = [](const std::string& why) {
                 throw std::runtime_error("network.closed_loop.zwd_prior: " + why);
             };
@@ -153,6 +194,9 @@ namespace GnssProcessor {
                 if (!positive(z->max_km)) refuse("zwd_prior_max_km must be positive");
                 if (!positive(z->neighbour_m)) refuse("zwd_prior_neighbour_m must be positive");
             }
+            if (z->sigma_rule != "fixed" && z->sigma_rule != "distance_height")
+                refuse("zwd_prior_sigma_rule must be \"fixed\" or \"distance_height\", got \"" + z->sigma_rule + "\"");
+            if (z->distanceHeightRule()) loadClosedLoopZwdSigmaRule(cl, *z);
             clc.zwd_prior = std::move(z);
         }
 

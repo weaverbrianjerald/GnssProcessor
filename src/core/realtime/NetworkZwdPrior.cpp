@@ -251,6 +251,33 @@ double zwdInterpolate(const NetworkZwdFile& file, const std::vector<NetworkZwdVa
     return swz / sw;
 }
 
+ZwdSeedSigma zwdSeedSigma(const NetworkZwdFile& file, const std::vector<NetworkZwdValue>& values,
+                          const std::vector<std::size_t>& chosen, const NetworkZwdStation& point, double d,
+                          const ZwdSigmaRule& rule) {
+    double sw = 0.0;
+    for (const std::size_t i : chosen) {
+        const double dist = std::max(planeDistanceKm(file.stations()[values[i].station], point), 1.0);
+        sw += 1.0 / (dist * dist);
+    }
+    ZwdSeedSigma out;
+    double lever = 0.0;
+    for (const std::size_t i : chosen) {
+        const auto& s = file.stations()[values[i].station];
+        const double dist = std::max(planeDistanceKm(s, point), 1.0);
+        const double w = (1.0 / (dist * dist)) / sw;
+        const double dh = point.h_km - s.h_km;
+        out.d_km += w * dist;
+        lever += w * values[i].zwd_m * std::exp(d * dh) * dh;
+    }
+    out.lever_m_km = std::abs(lever);
+    out.bin = static_cast<std::size_t>(
+        std::upper_bound(rule.bins_km.begin(), rule.bins_km.end(), out.d_km) - rule.bins_km.begin());
+    out.s_d_m = rule.bins_m.at(out.bin);
+    out.s_h_m = out.lever_m_km * rule.slope_sd_per_km;
+    out.sigma_m = std::hypot(out.s_d_m, out.s_h_m);
+    return out;
+}
+
 bool zwdOwnResidual(const NetworkZwdFile& file, const std::vector<NetworkZwdValue>& values, std::size_t k,
                     double& residual) {
     double d = 0.0;
@@ -322,6 +349,7 @@ void NetworkZwdPrior::setup(NetworkZwdFile file, const Eigen::Vector3d& user_ece
         }
     }
     counters_.outside = !(nearest_km_ <= settings_.max_km);
+    if (settings_.rule.distance_height) counters_.seeds_by_bin.assign(settings_.rule.bins_km.size() + 1, 0);
 }
 
 ZwdSeedDecision NetworkZwdPrior::decide(double gps_seconds, double state_sd, double birth_sd) {
@@ -380,6 +408,13 @@ ZwdSeedDecision NetworkZwdPrior::decide(double gps_seconds, double state_sd, dou
     out.apply = true;
     out.value_m = zwdInterpolate(file_, *values, kept, user_, d);
     out.sigma_m = settings_.sigma_m;
+    if (settings_.rule.distance_height) {
+        out.rule_applied = true;
+        out.terms = zwdSeedSigma(file_, *values, kept, user_, d, settings_.rule);
+        out.sigma_m = out.terms.sigma_m;
+        ++counters_.seeds_by_bin[out.terms.bin];
+        counters_.sigmas_applied_m.push_back(out.sigma_m);
+    }
     out.reseed = ever_seeded_;
     if (ever_seeded_)
         ++counters_.reseed;
@@ -390,7 +425,31 @@ ZwdSeedDecision NetworkZwdPrior::decide(double gps_seconds, double state_sd, dou
     return out;
 }
 
+namespace {
+
+/// "[50, 75]": a list of numbers as the run lines print it.
+std::string zwdList(const std::vector<double>& v, int digits) {
+    std::string out = "[";
+    for (std::size_t i = 0; i < v.size(); ++i) out += fmt::format("{}{:.{}f}", i ? ", " : "", v[i], digits);
+    return out + "]";
+}
+
+/// The rule's settings as the run lines print them.
+std::string zwdRuleText(const ZwdSigmaRule& rule) {
+    return fmt::format("sigma rule distance_height (bins {} km, s(D) {} m, slope sd {:.4f} per km)",
+                       zwdList(rule.bins_km, 1), zwdList(rule.bins_m, 4), rule.slope_sd_per_km);
+}
+
+}  // namespace
+
 std::string NetworkZwdPrior::runStartLine() const {
+    if (settings_.rule.distance_height)
+        return fmt::format(
+            "zwd_prior seed: {} network stations, {} epochs, {} rows; nearest to the user {} at {:.1f} km ({}); {}, "
+            "bound {:.0f} km, neighbour bound {:.3f} m over the seed epoch and the {} network epochs before it",
+            file_.stations().size(), file_.epochCount(), file_.rowCount(), nearest_name_, nearest_km_,
+            counters_.outside ? "OUTSIDE: no seed for the run" : "inside", zwdRuleText(settings_.rule),
+            settings_.max_km, settings_.neighbour_m, settings_.return_epochs);
     return fmt::format(
         "zwd_prior seed: {} network stations, {} epochs, {} rows; nearest to the user {} at {:.1f} km ({}); sigma {:.4f} "
         "m, bound {:.0f} km, neighbour bound {:.3f} m over the seed epoch and the {} network epochs before it",
@@ -408,7 +467,29 @@ std::string NetworkZwdPrior::runEndLine() const {
         "neighbour_drop {}, neighbour_not_returned {}{}",
         counters_.first_use, counters_.reseed, counters_.rebirths, counters_.outside ? 1 : 0, counters_.no_epoch,
         counters_.no_slope, counters_.too_few_neighbours, counters_.neighbour_drop, counters_.neighbour_not_returned,
-        by.empty() ? "" : " (" + by + ")");
+        by.empty() ? "" : " (" + by + ")") + runEndRuleText();
+}
+
+std::string NetworkZwdPrior::runEndRuleText() const {
+    if (!settings_.rule.distance_height) return {};
+    const auto& edges = settings_.rule.bins_km;
+    std::string bins;
+    for (std::size_t b = 0; b < counters_.seeds_by_bin.size(); ++b) {
+        const std::string range = b == 0 ? fmt::format("<{:.1f} km", edges.front())
+                                : b == edges.size() ? fmt::format(">={:.1f} km (beyond the last edge: extrapolation)",
+                                                                  edges.back())
+                                : fmt::format("{:.1f}-{:.1f} km", edges[b - 1], edges[b]);
+        bins += fmt::format("{}{} {}", b ? ", " : "", range, counters_.seeds_by_bin[b]);
+    }
+    std::string spread = "no seed applied";
+    if (!counters_.sigmas_applied_m.empty()) {
+        std::vector<double> v = counters_.sigmas_applied_m;
+        std::sort(v.begin(), v.end());
+        const std::size_t n = v.size();
+        const double median = n % 2 ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]);
+        spread = fmt::format("sigma applied min {:.5f} median {:.5f} max {:.5f} m", v.front(), median, v.back());
+    }
+    return fmt::format("; {}; seeds by bin of D: {}; {}", zwdRuleText(settings_.rule), bins, spread);
 }
 
 }  // namespace GnssProcessor
