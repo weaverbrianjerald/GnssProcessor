@@ -298,7 +298,7 @@ AmbiguityResolverConfig roundingConfig(bool rounding, bool branch_check = true) 
     c.wl_branch_persist_s    = 120.0;
     c.wl_max_frac            = kWlMax;
     c.ratio_upper_bound      = 1e30;
-    c.min_success_rate       = 0.999;   // the level 1e-3
+    c.min_success_rate       = 0.999;   // wl_rounding_alpha keeps its default, the level 1e-3
     c.hold_release_cyc       = 1.0;
     c.wl_admit_rounding_test = rounding;
     return c;
