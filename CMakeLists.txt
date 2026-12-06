@@ -890,6 +890,7 @@ add_executable(gnss_tests
     tests/test_rtcm_ssr_phase_bias.cpp
     tests/test_ssr_reference_time.cpp
     tests/test_ssr_clock_orbit_pairing.cpp
+    tests/test_ssr_orbit_clock_parts.cpp
     tests/test_ssr_bias_coverage.cpp
     tests/test_rtcm_stream_dating.cpp
     tests/test_epoch_cadence.cpp

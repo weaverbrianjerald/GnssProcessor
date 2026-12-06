@@ -171,12 +171,23 @@ std::optional<SsrCorrectionStore::OrbitClockCorrection>
 SsrCorrectionStore::getOrbitClock(const std::string& sat,
                                   const GnssTime&    query_time,
                                   double             max_age_s) const {
-    SatRecord rec_copy;
+    // A snapshot, taken under the lock, of the four parts of the satellite's record that this function reads.
+    // The rest of the record (the code and phase biases with their maps, the URA, the slant ionosphere and the
+    // header) is not read here, so it is not copied.
+    struct OrbitClockParts {
+        std::optional<SsrOrbitCorrection>    orbit;
+        std::optional<SsrClockCorrection>    clock;
+        std::optional<SsrCombinedCorrection> combined;
+        std::optional<SsrHighRateClock>      hrclock;
+    } rec_copy;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         const auto it = by_sat_.find(sat);
         if (it == by_sat_.end()) return std::nullopt;
-        rec_copy = it->second;
+        rec_copy.orbit    = it->second.orbit;
+        rec_copy.clock    = it->second.clock;
+        rec_copy.combined = it->second.combined;
+        rec_copy.hrclock  = it->second.hrclock;
     }
 
     OrbitClockCorrection out;
