@@ -991,7 +991,8 @@ LocalGains localGains(const NetworkAttribFrame& f, const ConstrainedOperator& op
                       std::size_t k, const Eigen::LDLT<Eigen::MatrixXd>& ldlt,
                       const Eigen::VectorXd& p, bool refine) {
     LocalGains G;
-    const Eigen::MatrixXd Nrr = f.Nrr(k);
+    // N_rr is read only by the two refinement residuals: rebuilt once, and only when they run.
+    const Eigen::MatrixXd Nrr = refine ? f.Nrr(k) : Eigen::MatrixXd();
     G.g = ldlt.solve(p);
     if (refine) G.g += ldlt.solve(p - Nrr * G.g);
     G.h = -(f.Nsr[k] * G.g);
