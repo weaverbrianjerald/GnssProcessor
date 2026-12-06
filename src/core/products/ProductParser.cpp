@@ -1357,7 +1357,6 @@ namespace GnssProcessor {
             auto logger = log_manager_.getLogger("product_parser");
             std::string line;
             size_t line_count = 0;
-            bool in_header = true;
 
             auto parse_coeffs = [&](const std::string& label, std::istringstream& iss) {
                 double c0, c1, c2, c3;
@@ -1377,8 +1376,10 @@ namespace GnssProcessor {
 
             while (std::getline(file, line)) {
                 ++line_count;
-                if (in_header && line.find("END OF HEADER") != std::string::npos) { in_header = false; continue; }
-                if (in_header && line.find("IONOSPHERIC CORR") != std::string::npos) {
+                // The header ends here, and nothing after it is read: every test below is of a header line.
+                // (A RINEX 4 file has no IONOSPHERIC CORR header line; its ION body records were never read.)
+                if (line.find("END OF HEADER") != std::string::npos) break;
+                if (line.find("IONOSPHERIC CORR") != std::string::npos) {
                     // Normalise Fortran 'D' exponents to 'E' (see the matching note in
                     // Ionosphere.cpp).  IGS BRDC files use either form (e.g. 'E' on 2024
                     // DOY 129, 'D' on DOY 131), and operator>>(double) accepts only 'E',
