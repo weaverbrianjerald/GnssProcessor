@@ -1103,6 +1103,7 @@ add_executable(gnss_tests
     tests/network/test_ring_fix_reattach.cpp
     tests/network/test_ring_fix_nn_guard.cpp
     tests/network/test_ring_fix_entry_revalidate.cpp
+    tests/network/test_ring_fix_windup_parse.cpp
     tests/network/test_chain_memory.cpp
     tests/network/test_resume_station_memory_gate.cpp
     tests/network/test_station_entry.cpp

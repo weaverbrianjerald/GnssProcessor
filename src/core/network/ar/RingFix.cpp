@@ -19,12 +19,15 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <fstream>
 #include <ostream>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
+#include <vector>
 
 namespace GnssProcessor {
 
@@ -1537,31 +1540,79 @@ bool ringFixTruthFrameInteger(const RingFixTruth& T,
     return true;
 }
 
+namespace {
+
+// One field of a truth row as std::stod reads it.  std::from_chars takes the plain decimal fields (the whole
+// field consumed, a normal or zero result): both round correctly, so the double is the same.  Anything else
+// (a leading space or '+', trailing text, hex, inf, nan, a subnormal or out-of-range value, an empty field)
+// goes to std::stod itself, so its value or its exception is the one the stod reader gave.
+double windupField(std::string_view f) {
+    double v = 0.0;
+    const auto [ptr, ec] = std::from_chars(f.data(), f.data() + f.size(), v);
+    if (ec == std::errc{} && ptr == f.data() + f.size() && (v == 0.0 || std::isnormal(v))) return v;
+    return std::stod(std::string(f));
+}
+
+}  // namespace
+
 std::map<std::string, std::map<double, double>> ringFixParseWindupCsv(const std::string& path) {
+    // Text mode, as the getline reader had it (CRLF arrives as LF), read in large blocks.
     std::ifstream in(path);
     if (!in) throw std::runtime_error("ring fix truth: cannot open '" + path + "'");
-    std::string line;
-    if (!std::getline(in, line)) throw std::runtime_error("ring fix truth: '" + path + "' is empty");
-    if (!line.empty() && line.back() == '\r') line.pop_back();
+    std::string buf;
+    {
+        constexpr std::size_t kBlock = std::size_t{1} << 20;
+        std::vector<char> block(kBlock);
+        while (in.read(block.data(), static_cast<std::streamsize>(kBlock)) || in.gcount() > 0)
+            buf.append(block.data(), static_cast<std::size_t>(in.gcount()));
+    }
+    if (buf.empty()) throw std::runtime_error("ring fix truth: '" + path + "' is empty");
+
+    // The lines as std::getline gives them: split at '\n', a last line without one still counts, and a
+    // final '\n' adds no line.
+    std::size_t pos = 0;
+    const auto nextLine = [&](std::string_view& line) {
+        if (pos >= buf.size()) return false;
+        const std::size_t nl = buf.find('\n', pos);
+        const std::size_t end = (nl == std::string::npos) ? buf.size() : nl;
+        line = std::string_view(buf).substr(pos, end - pos);
+        pos = (nl == std::string::npos) ? buf.size() : nl + 1;
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        return true;
+    };
+    std::string_view line;
+    nextLine(line);
     if (line.rfind("week,tow_s,satellite,windup_cycles", 0) != 0)
         throw std::runtime_error("ring fix truth: '" + path
                                  + "': the header must begin week,tow_s,satellite,windup_cycles");
     std::map<std::string, std::map<double, double>> out;
     long long row = 1;
-    while (std::getline(in, line)) {
+    while (nextLine(line)) {
         ++row;
-        if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty()) continue;
-        std::stringstream ss(line);
-        std::string week, tow, sat, wu;
-        if (!std::getline(ss, week, ',') || !std::getline(ss, tow, ',') || !std::getline(ss, sat, ',')
-            || !std::getline(ss, wu, ','))
+        // Four fields as four getline(ss, x, ',') calls read them: the third comma must exist and be followed
+        // by at least one character; the fourth field ends at the next comma or at the end of the line.
+        const std::size_t c1 = line.find(',');
+        const std::size_t c2 = (c1 == std::string_view::npos) ? c1 : line.find(',', c1 + 1);
+        const std::size_t c3 = (c2 == std::string_view::npos) ? c2 : line.find(',', c2 + 1);
+        if (c3 == std::string_view::npos || c3 + 1 >= line.size())
             throw std::runtime_error("ring fix truth: '" + path + "': malformed row " + std::to_string(row));
+        const std::size_t c4 = line.find(',', c3 + 1);
+        const std::string_view tow = line.substr(c1 + 1, c2 - c1 - 1);
+        const std::string_view sat = line.substr(c2 + 1, c3 - c2 - 1);
+        const std::string_view wu =
+            line.substr(c3 + 1, (c4 == std::string_view::npos ? line.size() : c4) - c3 - 1);
+        double t = 0.0, w = 0.0;
         try {
-            out[sat][std::stod(tow)] = std::stod(wu);
+            t = windupField(tow);
+            w = windupField(wu);
         } catch (...) {
             throw std::runtime_error("ring fix truth: '" + path + "': bad number in row " + std::to_string(row));
         }
+        // out[sat][t] = w; the rows come in time order, so a later epoch goes in at the end of the series.
+        std::map<double, double>& series = out[std::string(sat)];
+        if (series.empty() || series.rbegin()->first < t) series.emplace_hint(series.end(), t, w);
+        else series[t] = w;
     }
     return out;
 }
