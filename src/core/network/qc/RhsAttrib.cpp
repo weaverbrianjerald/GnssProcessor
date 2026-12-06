@@ -86,6 +86,50 @@ double famNorm(const NetworkAttribFrame& f, const std::vector<NetColFam>& fam,
     return std::sqrt(s);
 }
 
+/// Write @p x at position @p k of @p v: assigned into the element already there (whose
+/// matrices and vectors keep their storage when the size is the same), appended past the end.
+/// Filled for k = 0, 1, 2, ... in order, the vector holds what push_back would have given it.
+template <class T, class U>
+void putAt(std::vector<T>& v, std::size_t k, U&& x) {
+    if (k < v.size()) v[k] = std::forward<U>(x);
+    else              v.push_back(std::forward<U>(x));
+}
+
+/// Drop the elements of @p v from position @p k on (the tail an earlier, larger capture left).
+template <class T>
+void cutTo(std::vector<T>& v, std::size_t k) {
+    if (v.size() > k) v.erase(v.begin() + static_cast<std::ptrdiff_t>(k), v.end());
+}
+
+/// The heavy buffers of a retained frame, taken out before the frame is reset and put back
+/// for the refill, so the retention path (one capture per epoch) does not free and allocate
+/// every station's assembly and kernel blocks again at every epoch.  Only storage is kept:
+/// every element is overwritten or dropped, so the refilled frame holds the same values, in
+/// the same order and with the same sizes, as a capture into an empty frame.
+struct RetainedBuffers {
+    std::vector<StationAssembly>                       asm_own;
+    std::vector<Eigen::MatrixXd>                       Nsr;
+    std::vector<Eigen::MatrixXd>                       Nrr;
+    std::vector<Eigen::VectorXd>                       ur;
+    std::vector<NetworkEstimator::AttribCapture>       captures;
+    std::vector<NetworkNormalEquations::DdPriorBlock>  dd_blocks;
+    Eigen::VectorXd                                    b_red;
+    Eigen::MatrixXd                                    N_red;
+};
+
+RetainedBuffers takeRetainedBuffers(NetworkAttribFrame& f) {
+    RetainedBuffers b;
+    b.asm_own   = std::move(f.asm_own);
+    b.Nsr       = std::move(f.Nsr);
+    b.Nrr       = std::move(f.Nrr);
+    b.ur        = std::move(f.ur);
+    b.captures  = std::move(f.captures);
+    b.dd_blocks = std::move(f.dd_blocks);
+    b.b_red     = std::move(f.b_red);
+    b.N_red     = std::move(f.N_red);
+    return b;
+}
+
 } // namespace
 
 std::size_t NetworkAttribFrame::bytes() const {
@@ -126,6 +170,11 @@ void networkAttribCaptureFrame(NetworkAttribFrame& out, const SyncedEpoch& se,
                                bool own_assemblies,
                                const Eigen::VectorXd* x_s,
                                bool local_readout) {
+    // The retention path refills the frame of the previous epoch: its heavy buffers are kept
+    // for the refill (storage only, every element is overwritten or dropped below).  Any other
+    // capture starts from an empty frame, as before.
+    RetainedBuffers keep;
+    if (own_assemblies) keep = takeRetainedBuffers(out);
     out.clear();
     out.week = se.time.week;
     out.tow  = se.time.tow;
@@ -154,6 +203,11 @@ void networkAttribCaptureFrame(NetworkAttribFrame& out, const SyncedEpoch& se,
     // means none reallocates while it is filled: a reallocation of asm_own copies every
     // assembly already held, and the retained frame is captured at every epoch.
     const std::size_t max_items = std::min(stations.size(), asm_res.size());
+    // On the retention path the kept buffers come back first; on any other path they are empty.
+    out.Nsr     = std::move(keep.Nsr);
+    out.Nrr     = std::move(keep.Nrr);
+    out.ur      = std::move(keep.ur);
+    out.asm_own = std::move(keep.asm_own);
     roster.reserve(max_items);
     out.sta_name.reserve(max_items);
     out.slot.reserve(max_items);
@@ -166,14 +220,20 @@ void networkAttribCaptureFrame(NetworkAttribFrame& out, const SyncedEpoch& se,
         const StationAssembly& R = asm_res[i];
         if (!R.ok || R.A_s.cols() != n || R.y.size() == 0) continue;
         const std::size_t slot = static_cast<std::size_t>(est_index_of[i]);
+        const std::size_t k = roster.size();   // this item's position in every per-item vector
         roster.push_back(i);
         out.sta_name.push_back(stations[i].name);
         out.slot.push_back(slot);
-        out.Nsr.push_back(kernel.stationCrossBlock(slot));
-        out.Nrr.push_back(kernel.stationLocalNormals(slot));
-        out.ur.push_back(kernel.stationLocalRhs(slot));
-        if (own_assemblies) out.asm_own.push_back(R);
+        putAt(out.Nsr, k, kernel.stationCrossBlock(slot));
+        putAt(out.Nrr, k, kernel.stationLocalNormals(slot));
+        putAt(out.ur, k, kernel.stationLocalRhs(slot));
+        if (own_assemblies) putAt(out.asm_own, k, R);
     }
+    // The tail a previous, larger capture left in the kept buffers.
+    cutTo(out.Nsr, roster.size());
+    cutTo(out.Nrr, roster.size());
+    cutTo(out.ur, roster.size());
+    cutTo(out.asm_own, own_assemblies ? roster.size() : 0);
     // Pointers are taken last because asm_own may reallocate while it is filled.
     out.asm_ptr.reserve(out.sta_name.size());
     if (own_assemblies) {
@@ -187,6 +247,12 @@ void networkAttribCaptureFrame(NetworkAttribFrame& out, const SyncedEpoch& se,
         }
     }
 
+    // Copy-assigned into the kept buffers (empty off the retention path): the same values,
+    // into storage of the right size where the previous epoch left it.
+    out.captures  = std::move(keep.captures);
+    out.dd_blocks = std::move(keep.dd_blocks);
+    out.b_red     = std::move(keep.b_red);
+    out.N_red     = std::move(keep.N_red);
     out.captures  = est.attribCaptures();
     out.dd_blocks = est.ddPriorInputs();
     out.b_red     = kernel.reducedSharedRhs();

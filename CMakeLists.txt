@@ -1028,6 +1028,7 @@ add_executable(gnss_tests
     tests/network/test_raim_pool_data_rows_only.cpp
     tests/network/test_raim_prior_channel.cpp
     tests/network/test_network_rhs_attrib.cpp
+    tests/network/test_network_rhs_attrib_refill.cpp
     tests/test_rhs_attrib_columns.cpp
     tests/test_rhs_attrib_local.cpp
     tests/test_phase_colour_state.cpp
