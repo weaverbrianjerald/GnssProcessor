@@ -31,7 +31,7 @@
 never held), against a stated expectation of 0.011; the pooled held share after minute 60 falls to
 86.4 % (0.05 m) and 86.8 % (0.12 m) against 89.3 %, past the 2-point bar, lost in five starts where the earlier
 wide lanes make the all-at-once narrow-lane set fail its ratio and pair tests. At 0.12 m the test holds as at
-0.05 m with honest code rows (arc t over 3.29: 2.6 % against 3.9 %). Bar not met; nothing armed. The managing session then ordered the arming at 0.12 m for merge round 13 (commit `30ff90f`, on the author's word only). The 146_cibg contradiction is the phase's: the iono-free float of a low arc, with no slip in the raw data. The narrow-lane float is honest at no arc age before it is held. The armed test's early tail (read 2026-12-05 evening): in the first 15 minutes after a re-seed its stated probability is too small by about 70 times on the field, every wrong pass is one cycle, two wrong runs ripened in 244 starts and both were refused at the narrow-lane step; no remedy key, the test stays as armed.
+0.05 m with honest code rows (arc t over 3.29: 2.6 % against 3.9 %). Bar not met; nothing armed. The managing session then ordered the arming at 0.12 m for merge round 13 (commit `30ff90f`, on the author's word only). The 146_cibg contradiction is the phase's: the iono-free float of a low arc, with no slip in the raw data. The narrow-lane float is honest at no arc age before it is held. The armed test's early tail (read 2026-12-05 evening): in the first 15 minutes after a re-seed its stated probability is too small by about 70 times on the field, every wrong pass is one cycle, two wrong runs ripened in 244 starts and both were refused at the narrow-lane step; no remedy key, the test stays as armed. The package as armed (read 2026-12-05 night, rows `pkF99`, `pkB99`, `pkO99`): `min_success_rate` 0.99 with `wl_rounding_alpha` 0.001 brings the first lasting hold 6.5 to 12 minutes sooner on three beds with 0 integers different; `troposphere_q` 2e-8 adds nothing to it and costs settled position at WTZZ on four of five days, so the package splits and only the bar pair goes to the author as the arming question.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -560,3 +560,87 @@ loss of lock, an MW detector flag) shows only as a rise of the float sigma; coun
 pair-epochs in `cmbC15` (12) covers four runs, not five, and "none after minute 10" held for `cmbC15` only: that row
 never holds the UTQI segment, so the run had no reference there; read in `fb99` the last wrong passing epoch is at 13.5
 minutes since the re-seed.
+
+## 2026-12-05: the package as armed (rows `pkF99`, `pkB99`, `pkO99`) and the split ruling
+
+The managing session's order of the night of 2026-12-05: one row per bed with everything the colour-state question
+would arm, read against that bed's control. Each arm is the control's `arm.json` with exactly three keys set:
+`filter.process_noise.troposphere_q` 1e-9 to 2e-8, `estimation.ambiguity_resolution.wl_rounding_alpha` 0.001 and
+`estimation.ambiguity_resolution.min_success_rate` 0.99, the value named by the managing session after the Oregon bar
+rows. The key differences were checked on every arm (`pkg_keydiff.txt`). Rows: field `pkF99` against `cmbC15` (85 E26
+starts), bed `pkB99` against `hqS15` (61 receivers), Oregon `pkO99` against `pcCo` (98 starts). Engine m1205r15, 244
+of 244 runs exit 0; the `pk*995` arms were made and stay unrun. Makers, readers and logs in
+`D:\GnssProcessorSupport\gates\user_float_cal\sr_bar\`: `pkg_rows.py`, `pkg_read.sh`, `pkg_read_*.log`,
+`wtzz_q_table.py` (`wtzz_q_table.txt`).
+
+**Before the package: the success-rate bar rows.** On Oregon (`pcCo995`, `pcCo99` against `pcCo`, 98 starts), 0
+integers differ frame-free in 47,286 epoch-signals, and `pcCoA` equals `pcCo` byte for byte at the 14 starts of hour
+18. The first lasting hold comes 4.5 and 6.75 minutes sooner (75 starts sooner, 0 later), with no start settled worse
+by 0.5 cm. With the field rows (0 integers different) and the bed rows (0 held epochs wrong reference-free), no bed
+separates 0.995 from 0.99 on integers, and 0.99 gains more on each.
+
+**The package against the controls** (this session's read; integers frame-free where both rows hold):
+
+| | field `pkF99` | bed `pkB99` | Oregon `pkO99` |
+|---|---|---|---|
+| integers different | 0 in 37,970 epoch-signals | 0 wrong reference-free in 36,612 held epochs | 0 in 47,090 epoch-signals |
+| first lasting hold, paired median | -6.5 min (67 sooner, 5 later) | -12.0 min (58 sooner, 0 later) | -6.5 min (80 sooner, 10 later) |
+| settled, paired median | +0.02 cm | -0.22 cm | +0.06 cm |
+| starts worse / better by 0.5 cm | 9 / 12 | 0 / 14 | 7 / 8 |
+| hold share from minute 60, mean | 87.5 to 89.6 % | 93.3 to 97.9 % | 92.0 to 93.4 % |
+| rejoin after a re-seed, run start | -6.0 min (12 later, 334 sooner) | -10.0 min (0 later, 265 sooner) | -5.0 min (28 later, 362 sooner) |
+| rejoin after a re-seed, mid-run | 0.0 min | 0.0 min | 0.0 min |
+
+Starts worse by 0.5 cm or more. Field: 143_cibg 2.88 to 3.79, 143_wtzz 3.93 to 5.41, 144_scrz 7.21 to 8.33, 144_wtzz
+5.62 to 6.19, 145_wtzz 3.91 to 5.74, 146_pohn 10.16 to 10.98, 146_wtzz 3.15 to 6.17, 147_cedu 1.95 to 2.58, 147_pohn
+9.53 to 11.80 cm. Oregon: 316_09_mcso 1.32 to 1.88, 316_15_ukia 0.96 to 1.51, 316_21_oakr 1.54 to 2.06, 318_06_tdls
+1.58 to 2.25, 318_09_oakr 2.56 to 5.58, 318_12_mcso 1.84 to 2.38, 318_18_ukia 1.39 to 12.50 cm (first lasting hold 96.5
+to 123.0 min). Bed: none; the largest are s36 3.22 to 3.61, s29 2.82 to 3.05, s42 2.71 to 2.93 cm. No start loses a
+lasting hold; one Oregon start gains one (318_18_mcso, 174.0 to 86.0 min, 10.73 to 1.67 cm). The bed's wet delay
+against truth at 110 to 120 minutes: rms z 1.26 (`hqS15` 2.43, `hqSq2` 1.24), share over 2 0.12, error 8.8 mm, stated
+sd 6.8 mm.
+
+**The package against its parts** (does the wet-delay noise key add to the bar pair?):
+
+- `pkF99` against `fb99`: 0 integers different in 41,138; first lasting hold 0.0 min (5 sooner, 37 later); settled
+  +0.04 cm, 10 starts worse by 0.5 cm (the nine above and 146_dav1 1.47 to 2.00 cm).
+- `pkO99` against `pcCo99`: 0 in 49,828; first lasting hold 0.0 min (6 sooner, 35 later); settled +0.07 cm, 7 worse
+  by 0.5 cm.
+- `pkB99` against `bb99`: first lasting hold 0.0 min (5 sooner, 27 later); settled -0.12 cm, 1 worse by 0.5 cm (s36
+  2.98 to 3.61 cm). Against `hqSq2`: first lasting hold -13.5 min (57 sooner, 0 later), settled -0.03 cm.
+
+The bar pair's gain survives in the package unchanged; the wet-delay noise key adds nothing to the first hold and
+carries the position losses of the observed beds, where every integer is the same.
+
+**Where the wet-delay noise key loses on the field** (fb99 to pkF99, 85 starts, by two properties of the start in
+fb99 after minute 60):
+
+| class | starts | settled change, median | worse by 0.5 cm | better by 0.5 cm |
+|---|---|---|---|---|
+| median held satellites 0 to 4 | 13 | +0.14 cm | 2 | 0 |
+| median held satellites 5 to 6 | 58 | +0.09 cm | 7 | 9 |
+| median held satellites 7 to 8 | 14 | -0.10 cm | 1 | 1 |
+| hold share under 80 % | 16 | +0.15 cm (mean +0.56) | 6 | 2 |
+| hold share 80 to under 100 % | 6 | +0.05 cm | 0 | 1 |
+| hold share 100 % | 63 | +0.01 cm | 4 | 7 |
+
+The loss gathers in starts that hold only part of the time after minute 60 (6 of the 16 under 80 %, among them WTZZ on
+days 143 to 146 at a share of 62 to 70 % with a median of 5 held satellites), but it is not confined to them: four
+starts held throughout (143_cibg, 144_scrz, 146_dav1, 147_cedu) are worse by 0.5 to 1.1 cm. The count of held
+satellites separates less (Spearman -0.11; hold share -0.16). No rule is built from this table.
+
+**The managing session's re-count** (its own tools, marked as such): field first lasting hold 55.0 to 46.5 min, paired
+-6.5, integers 0 different in 253,087 satellite-epoch-signals, settled pooled 2.12 to 2.00 cm, 9 worse and 12 better at
+the 0.5 cm bar; WTZZ settled 3.93 to 5.41, 5.62 to 6.19, 3.91 to 5.74, 3.15 to 6.17, 5.88 to 5.18 cm on days 143 to 147,
+hold share from minute 60 67.9 to 49.6 % (145) and 62.1 to 52.9 % (146), Up scatter after minute 60 from 3.1 to 3.6 cm
+up to 4.5 to 5.1 cm on days 143, 145 and 146. Bed: settled 2.51 to 2.27 cm, paired -0.22 (45 smaller, 16 larger),
+integers 0 different in 469,750; wet-delay rms z at 110 to 120 min `hqS15` 2.41, `bb99` 2.47, `hqSq2` 1.23, `pkB99`
+1.25. Oregon: first lasting hold 50.5 to 42.2 min, paired -6.5 (79 sooner, 10 later), integers 0 different in 286,832.
+Where the figures differ: Oregon 79 against 80 starts sooner (98 finite pairs in this read); the bed's median settled
+2.26 against 2.27 cm; the wet-delay rms z 2.43 and 1.26 here over 60 receivers without SZZ, 2.41 and 1.25 there.
+
+**The managing session's ruling:** "the package splits. The bar pair (`min_success_rate` 0.99 with
+`wl_rounding_alpha` 0.001, on the colour state as it is armed) goes to the author as the arming question: three beds,
+6.5 to 12 min, 0 integers different, 0 wrong on the bed. `troposphere_q` 2e-8 does NOT go with it: it makes the bed's
+wet-delay sigma honest and moves no median, but WTZZ is worse on four of five days and loses hold share on two. It stays
+a test key; the author hears both halves." Nothing is armed.
