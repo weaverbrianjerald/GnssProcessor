@@ -9,15 +9,19 @@
  *
  *  1. Every JSON file under config/golden/, and a fixed sample of the files directly under
  *     config/ (one PPP, one baseline and one network configuration, kDefaultSample), is loaded
- *     and dumped.  With the environment variable GNSS_CONFIG_DUMP_ALL set to a non-empty value,
- *     every JSON file directly under config/ is covered instead of the sample (cases 1 and 2).
- *     When GNSS_CONFIG_DUMP_DIR is set, one text file per configuration is written there (two
- *     builds are then compared with a text diff); otherwise the files go to the test's
- *     temporary folder.  The files that do not load are recorded in _not_loaded.txt and
- *     printed, not failed: only the three reference configurations must load.  Each dump has
- *     one "name=value" line per member, sorted, with no name twice.
+ *     and dumped, one parametrized case per file (ConfigMemberDumpFile, instantiated as Files,
+ *     so the shards of a sharded run spread the files).  With the environment variable
+ *     GNSS_CONFIG_DUMP_ALL set to a non-empty value, every JSON file directly under config/ is
+ *     covered instead of the sample.  When GNSS_CONFIG_DUMP_DIR is set, one text file per
+ *     configuration is written there (two builds are then compared with a text diff); otherwise
+ *     the files go to the case's temporary folder.  A file that does not load writes
+ *     <dump name>.not_loaded.txt with the reason in place of its dump and is printed, not
+ *     failed: only the three reference configurations must load (and they must be among the
+ *     files: ConfigMemberDump.TheReferenceConfigurationsAreAmongTheFiles).  Each dump has one
+ *     "name=value" line per member, sorted, with no name twice.
  *  2. Two loads of one file give the same text, so a difference between two dumps is a
- *     difference of the loaded objects and never noise of the loader or of the dump.
+ *     difference of the loaded objects and never noise of the loader or of the dump (in the
+ *     same per-file case as 1: the case loads its file twice).
  *  3. The reference configuration's dump is large (more than 500 lines) and lists every
  *     station, so the generated member list is in use.
  *  4. Changing one plain key in a copy of the reference configuration changes exactly the line
@@ -27,15 +31,17 @@
  * variables set, for example
  *     set GNSS_CONFIG_DUMP_ALL=1
  *     set GNSS_CONFIG_DUMP_DIR=D:\dumps\before      (then D:\dumps\after for the other build)
- *     gnss_tests.exe --gtest_filter=ConfigMemberDump.EveryConfigurationFileIsLoadedAndDumped
+ *     gnss_tests.exe --gtest_filter=Files/ConfigMemberDumpFile.*
  * and diff the two folders.
  *
- * Runtime.  A load of the field reference configuration or its BeiDou lineage parses the whole
- * station registry (about 28 MB of JSON under data/static/sif, ocean tide loading from the
- * registry), about 13 s in Debug; the other files load in a fraction of a second.  Cases 1 to 3
- * load the committed files as they are on disk, and share one first load per file per process
- * (case 2 compares it with a second, fresh load; case 3 reads it); so a run of the suite parses
- * the registry four times, twice for each of those two files.  Case 4 loads its base and its
+ * Runtime.  A load of a field configuration (the field reference, its BeiDou and GPS-only
+ * lineages and their day files) parses the whole station registry (about 28 MB of JSON under
+ * data/static/sif, ocean tide loading from the registry), about 13 s in Debug; the other files
+ * load in a fraction of a second.  Cases 1 to 3 load the committed files as they are on disk:
+ * the per-file case loads its file twice (its dump, then a second, fresh load to compare), and
+ * case 3 reads the process's first load of the two reference files.  The per-file cases were one
+ * case each over all files until 2026-12-06 (270 s and 137 s in Debug, the longest cases of the
+ * suite); one case per file lets the shards spread them.  Case 4 loads its base and its
  * edited copies with the registry cut to the roster (tests/support/ReferenceConfigCache.hpp),
  * the same for all of them, so the cut moves no line between them.
  */
@@ -120,6 +126,9 @@ std::vector<ConfigFile> configFiles() {
               [](const ConfigFile& a, const ConfigFile& b) { return a.label < b.label; });
     return out;
 }
+
+/// A file is printed by its label (GoogleTest's listing and failure messages).
+void PrintTo(const ConfigFile& f, std::ostream* os) { *os << f.label; }
 
 /// Load @p path into @p cfg; on failure @p why says how it failed (false return or exception).
 bool loadQuiet(const fs::path& path, GnssConfig& cfg, std::string& why) {
@@ -253,69 +262,81 @@ std::string dumpOfJson(const nlohmann::json& j, const fs::path& path) {
 }  // namespace
 
 // ---------------------------------------------------------------------------
-//  1. Every configuration file is loaded and dumped
+//  1 and 2. Each configuration file is loaded and dumped, then loaded again to the same text
 // ---------------------------------------------------------------------------
 
-TEST(ConfigMemberDump, EveryConfigurationFileIsLoadedAndDumped) {
-    const std::vector<ConfigFile> files = configFiles();
-    ASSERT_FALSE(files.empty()) << "no configuration file found under " << GNSS_PROJECT_ROOT;
+/// One configuration file per case (the files of configFiles(), listed when the cases register).
+class ConfigMemberDumpFile : public ::testing::TestWithParam<ConfigFile> {};
+
+TEST_P(ConfigMemberDumpFile, IsLoadedDumpedAndLoadedAgainToTheSameText) {
+    const ConfigFile& f = GetParam();
+    const bool reference =
+        std::find(kReferenceConfigs.begin(), kReferenceConfigs.end(), f.label) != kReferenceConfigs.end();
     const fs::path out_dir = dumpDir();
 
-    std::set<std::string> loaded;
-    std::string not_loaded;
-    for (const ConfigFile& f : files) {
-        const FirstLoad& first = firstLoad(f.path);
-        const std::string& dump = first.dump;
-        if (dump.empty()) {
-            not_loaded += f.label + ": " + first.why + "\n";
-            continue;
-        }
-        loaded.insert(f.label);
-        writeText(out_dir / dumpFileName(f.label), dump);
-
-        // One "name=value" line per member, sorted, no name twice.
-        const std::vector<std::string> lines = linesOf(dump);
-        EXPECT_TRUE(std::is_sorted(lines.begin(), lines.end())) << f.label;
-        std::set<std::string> names;
-        for (const std::string& l : lines) {
-            const std::size_t eq = l.find('=');
-            ASSERT_NE(eq, std::string::npos) << f.label << ": line without '=': " << l;
-            ASSERT_GT(eq, 0u) << f.label << ": line without a name: " << l;
-            EXPECT_TRUE(names.insert(l.substr(0, eq)).second)
-                << f.label << ": member printed twice: " << l.substr(0, eq);
-        }
+    // 1. Loaded and dumped; a file that does not load is recorded and printed, and fails only when
+    //    it is one of the three reference configurations.
+    const FirstLoad& first = firstLoad(f.path);
+    const std::string& dump = first.dump;
+    if (dump.empty()) {
+        writeText(out_dir / (dumpFileName(f.label) + ".not_loaded.txt"), f.label + ": " + first.why + "\n");
+        std::cout << "[ConfigMemberDump] not loaded: " << f.label << ": " << first.why << "\n";
+        RecordProperty("loaded", 0);
+        EXPECT_FALSE(reference) << f.label << " did not load: " << first.why;
+        return;
     }
-    writeText(out_dir / "_not_loaded.txt", not_loaded);
-    std::cout << "[ConfigMemberDump] " << loaded.size() << " of " << files.size()
-              << " configuration files loaded; dumps in " << out_dir.string() << "\n";
-    if (!not_loaded.empty()) std::cout << "[ConfigMemberDump] not loaded:\n" << not_loaded;
-    RecordProperty("loaded", static_cast<int>(loaded.size()));
-    RecordProperty("not_loaded", static_cast<int>(files.size() - loaded.size()));
+    writeText(out_dir / dumpFileName(f.label), dump);
+    RecordProperty("loaded", 1);
 
-    for (const std::string& ref : kReferenceConfigs)
-        EXPECT_EQ(loaded.count(ref), 1u) << ref << " did not load:\n" << not_loaded;
+    // One "name=value" line per member, sorted, no name twice.
+    const std::vector<std::string> lines = linesOf(dump);
+    EXPECT_TRUE(std::is_sorted(lines.begin(), lines.end())) << f.label;
+    std::set<std::string> names;
+    for (const std::string& l : lines) {
+        const std::size_t eq = l.find('=');
+        ASSERT_NE(eq, std::string::npos) << f.label << ": line without '=': " << l;
+        ASSERT_GT(eq, 0u) << f.label << ": line without a name: " << l;
+        EXPECT_TRUE(names.insert(l.substr(0, eq)).second)
+            << f.label << ": member printed twice: " << l.substr(0, eq);
+    }
+
+    // 2. A second, fresh load gives the same text.
+    std::string why2;
+    const std::string second = dumpOf(f.path, why2);
+    ASSERT_FALSE(second.empty()) << f.label << " loaded once and then failed: " << why2;
+    if (dump == second) return;
+    std::string diff;
+    for (const auto& [name, value] : changedMembers(dump, second))
+        diff += "  " + name + " -> " + value + "\n";
+    ADD_FAILURE() << f.label << ": two loads differ in\n" << diff;
 }
 
-// ---------------------------------------------------------------------------
-//  2. Two loads of one file give the same text
-// ---------------------------------------------------------------------------
-
-TEST(ConfigMemberDump, TwoLoadsOfOneFileGiveIdenticalText) {
-    std::size_t compared = 0;
-    for (const ConfigFile& f : configFiles()) {
-        std::string why2;
-        const std::string& first = firstLoad(f.path).dump;   // the process's first load
-        if (first.empty()) continue;   // recorded by the case above
-        const std::string second = dumpOf(f.path, why2);
-        ASSERT_FALSE(second.empty()) << f.label << " loaded once and then failed: " << why2;
-        ++compared;
-        if (first == second) continue;
-        std::string diff;
-        for (const auto& [name, value] : changedMembers(first, second))
-            diff += "  " + name + " -> " + value + "\n";
-        ADD_FAILURE() << f.label << ": two loads differ in\n" << diff;
+/// The case name of a file: its label with every character outside [A-Za-z0-9] replaced by '_'
+/// ("golden/golden_sim_refound.json" becomes "golden_golden_sim_refound_json").
+static std::string configFileCaseName(const ::testing::TestParamInfo<ConfigFile>& info) {
+    std::string out = info.param.label;
+    for (char& c : out) {
+        const bool keep = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+        if (!keep) c = '_';
     }
-    EXPECT_GE(compared, kReferenceConfigs.size());
+    return out;
+}
+
+INSTANTIATE_TEST_SUITE_P(Files, ConfigMemberDumpFile, ::testing::ValuesIn(configFiles()), configFileCaseName);
+// No file found leaves the suite without cases; the case below then fails, so gtest's own
+// "uninstantiated" report is not needed as well.
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(ConfigMemberDumpFile);
+
+/// The three reference configurations are among the files the per-file cases cover (the per-file
+/// case then requires each to load).
+TEST(ConfigMemberDump, TheReferenceConfigurationsAreAmongTheFiles) {
+    const std::vector<ConfigFile> files = configFiles();
+    ASSERT_FALSE(files.empty()) << "no configuration file found under " << GNSS_PROJECT_ROOT;
+    for (const std::string& ref : kReferenceConfigs) {
+        const bool found = std::any_of(files.begin(), files.end(),
+                                       [&](const ConfigFile& f) { return f.label == ref; });
+        EXPECT_TRUE(found) << ref << " is not among the configuration files";
+    }
 }
 
 // ---------------------------------------------------------------------------
