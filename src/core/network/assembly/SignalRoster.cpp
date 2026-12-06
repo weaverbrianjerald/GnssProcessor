@@ -1678,8 +1678,8 @@ namespace GnssProcessor {
                     (void)slot;
                     live.insert(arc);
                     ++ctr.amb_states;
-                    const ArcLedger::Key ak{ si, net::satKey(arc.sat), net::signalKey(arc.signal) };
-                    const ArcRecord* a = ctx.arc_ledger.find(ak);
+                    const ArcRecord* a =
+                        ledgerRecordOf(ctx.arc_ledger, ArcId{ StationId{ si }, arc.sat, arc.signal });
                     if (a == nullptr) {
                         ++ctr.amb_arc_unknown;
                         ++ctr.amb_adm_arc_unknown;
