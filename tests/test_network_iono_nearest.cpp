@@ -7,7 +7,8 @@
  * The cases:
  *   - ten sites, six near the user on a plane with noise and four far ones off it: the nearest form equals an
  *     independent least-squares plane through the six near sites (prediction, leverage, scale, nu = 3, the kept sites
- *     named), and lies closer to the near plane's value than the plane over all ten;
+ *     named, the mean network elevation over the kept sites only), and lies closer to the near plane's value than
+ *     the plane over all ten;
  *   - the hull test reads the kept sites: six nearest all east of the user give OutsideHull where the plane over all
  *     sites (far ones west) is inside;
  *   - with no more sites than the count, the nearest form equals the plane form exactly;
@@ -49,17 +50,18 @@ const IonoFileCorrection& corrOf(const std::vector<IonoFileCorrection>& c, const
     throw std::runtime_error("no correction for " + sat);
 }
 
-NetworkIonoLink link(double iono) {
+NetworkIonoLink link(double iono, double elevation = 45.0) {
     NetworkIonoLink l;
     l.iono_m = iono;
-    l.elevation_deg = 45.0;
+    l.elevation_deg = elevation;
     l.integer = true;
     return l;
 }
 
 /// Six sites near the user (N1 to N6, about it on every side) and four far ones (F1 to F4, 300 km out). G01 is the
 /// plane reference (highest at the user, linear); G02 to G04 carry a curvature that is small at the near sites and
-/// large at the far ones, plus a deterministic noise.
+/// large at the far ones, plus a deterministic noise. The near sites see every satellite at 45 deg, the far ones at
+/// 60 deg (the mean network elevation tells the kept sites from all).
 struct Field {
     std::vector<std::string> rx = { "N1", "N2", "N3", "N4", "N5", "N6", "F1", "F2", "F3", "F4" };
     IonoFileOffsets off = { { "N1", { 30.0, 10.0 } },  { "N2", { -20.0, 25.0 } }, { "N3", { -35.0, -15.0 } },
@@ -82,7 +84,8 @@ struct Field {
             for (const auto& [sat, c] : f) {
                 const double noise = sat == "G01" ? 0.0 : 0.003 * std::sin(1.3 * static_cast<double>(k) + sat[2]);
                 epoch[rx[k]][sat] = link(0.4 * static_cast<double>(k) + c[0] + c[1] * e + c[2] * n
-                                         + c[3] * (e * e + n * n) + noise);
+                                             + c[3] * (e * e + n * n) + noise,
+                                         rx[k][0] == 'N' ? 45.0 : 60.0);
             }
         }
     }
@@ -148,6 +151,8 @@ TEST(NetworkIonoNearest, FitsOnlyTheNearestSites) {
         EXPECT_EQ(c.n_sites, 6) << sat;
         EXPECT_EQ(c.sites, "N1,N2,N3,N4,N5,N6") << sat;
         EXPECT_TRUE(c.inside) << sat;
+        EXPECT_DOUBLE_EQ(c.elevation_net_deg, 45.0) << sat;                 // the kept six only
+        EXPECT_DOUBLE_EQ(corrOf(all, sat).elevation_net_deg, 51.0) << sat;  // (6 x 45 + 4 x 60) / 10
         // The far sites' curvature pulls the plane over all ten away from the near plane's value.
         EXPECT_EQ(corrOf(all, sat).n_sites, 10) << sat;
         EXPECT_GT(std::abs(corrOf(all, sat).value_m - ex[0]), 10.0 * std::abs(c.value_m - ex[0]) + 1e-3) << sat;

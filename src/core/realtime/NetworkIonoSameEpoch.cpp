@@ -129,8 +129,20 @@ void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, c
             el_sum += ls->elevation_deg;
             ++el_n;
         }
-        // Nearest: only the sites nearest the user enter the plane; the hull test below reads the kept sites.
-        if (st.combine == IonoFileCombine::Nearest) keepNearestSites(sites, offsets, st.nearest_sites);
+        // Nearest: only the sites nearest the user enter the plane; the hull test below reads the kept sites, and
+        // the mean elevation at the network is taken again over the kept sites' receivers (same order as above).
+        if (st.combine == IonoFileCombine::Nearest) {
+            keepNearestSites(sites, offsets, st.nearest_sites);
+            el_sum = 0.0;
+            el_n = 0;
+            for (const auto& r : rx) {
+                const NetworkIonoLink* ls = networkIonoLinkOf(links, r, sats[i].sat);
+                const NetworkIonoLink* lr = networkIonoLinkOf(links, r, sats[ref].sat);
+                if (!usable(ls) || !usable(lr) || !sites.count(site_of.at(r))) continue;
+                el_sum += ls->elevation_deg;
+                ++el_n;
+            }
+        }
         c.n_sites = static_cast<int>(sites.size());
         for (const auto& [site, vals] : sites) c.sites += (c.sites.empty() ? "" : ",") + site;
         if (sites.size() < kIonoMinSites) {
