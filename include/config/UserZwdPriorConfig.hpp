@@ -8,7 +8,9 @@
  * loader, the prior and its test, not every reader of the network section.  Read by
  * @c realtime/NetworkZwdPrior and @c RealTimeEngine (initNetworkZwdPrior_, applyNetworkZwdPrior_).
  */
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace GnssProcessor {
 
@@ -37,9 +39,25 @@ namespace GnssProcessor {
         /// residual exceeds this, at the seed epoch or at any of the ten network epochs before it, is not used
         /// (0.020 m is about 2.7 robust standard deviations of the leave-one-out residual, 7.4 mm).
         double neighbour_m{ 0.020 };
+        /// @c network.closed_loop.zwd_prior_sigma_rule: how the seed's standard deviation is set.  @c "fixed"
+        /// (default) applies @c sigma_m and reads none of the three keys below; @c "distance_height" applies
+        /// sqrt(s(D)^2 + (lever * slope_sd_per_km)^2) per seed (NetworkZwdPrior.hpp, zwdSeedSigma), and is refused
+        /// at load unless the three keys below are all present and fit.
+        std::string sigma_rule{ "fixed" };
+        /// @c network.closed_loop.zwd_prior_sigma_bins_km: the ascending, positive bin edges (km) of the weighted
+        /// neighbour distance D.  No built-in value: a network's own leave-one-out table supplies it.
+        std::vector<double> sigma_bins_km;
+        /// @c network.closed_loop.zwd_prior_sigma_bins_m: the distance term s(D) of each bin (m), one more entry than
+        /// @c sigma_bins_km (the last one applies at and beyond the last edge).  No built-in value.
+        std::vector<double> sigma_bins_m;
+        /// @c network.closed_loop.zwd_prior_slope_sd_per_km: the spread of the network's height slope d over hours
+        /// and days (per km), which multiplies the height lever (m km).  No built-in value.
+        std::optional<double> slope_sd_per_km;
 
         /// True when the seed is armed.
         bool seed() const { return mode == "seed"; }
+        /// True when the seed's sigma follows the distance and height rule.
+        bool distanceHeightRule() const { return sigma_rule == "distance_height"; }
     };
 
 }  // namespace GnssProcessor

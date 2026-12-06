@@ -303,6 +303,12 @@ void RealTimeEngine::applyNetworkZwdPrior_(RtEpochContext& ctx) {
         d.reseed ? "reseed" : "first_use", d.value_m, d.sigma_m, x(i), sd,
         d.neighbours[0].empty() ? "-" : d.neighbours[0], d.neighbours[1].empty() ? "-" : d.neighbours[1],
         d.neighbours[2].empty() ? "-" : d.neighbours[2]);
+    if (d.rule_applied)
+        log_manager_.getLogger("rt_engine")->info(
+            "zwd_prior {}: sigma rule distance_height, sigma {:.5f} m = hypot(s(D) {:.5f} m at D {:.2f} km (bin {}), "
+            "lever {:.3f} m km x slope sd = {:.5f} m)",
+            d.reseed ? "reseed" : "first_use", d.sigma_m, d.terms.s_d_m, d.terms.d_km, d.terms.bin,
+            d.terms.lever_m_km, d.terms.s_h_m);
 }
 
 /**
