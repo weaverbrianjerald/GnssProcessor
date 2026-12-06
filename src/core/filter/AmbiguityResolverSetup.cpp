@@ -30,6 +30,7 @@ AmbiguityResolverConfig makeAmbiguityResolverConfig(const GnssConfig& config) {
     ar_config.nl_pair_odds_gate = config.getArNlPairOddsGate();
     ar_config.wl_admit_sigma_test   = config.getArWlAdmitSigmaTest();
     ar_config.wl_admit_rounding_test = config.getArWlAdmitRoundingTest();
+    ar_config.wl_rounding_alpha     = config.getArWlRoundingAlpha();
     ar_config.gate_alpha            = config.getArGateAlpha();
     ar_config.log_search_spectrum   = config.getArLogSearchSpectrum();
     ar_config.log_search_candidates = config.getArLogSearchCandidates();

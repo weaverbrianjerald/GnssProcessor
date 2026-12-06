@@ -1337,13 +1337,32 @@ namespace GnssProcessor {
                                               "ar_wl_admit_sigma_test", false);
         ar_wl_admit_rounding_test_ = jval<bool>(json, "estimation.ambiguity_resolution.wl_admit_rounding_test",
                                                 "ar_wl_admit_rounding_test", false);
+        // The rounding level apart from min_success_rate (unset: 1 - min_success_rate).
+        ar_wl_rounding_alpha_set_ = false;
+        if (detail::jhas(json, "estimation.ambiguity_resolution.wl_rounding_alpha", "ar_wl_rounding_alpha")) {
+            const double a = jval<double>(json, "estimation.ambiguity_resolution.wl_rounding_alpha",
+                                          "ar_wl_rounding_alpha", 0.0);
+            if (a > 0.0 && a < 1.0) {
+                ar_wl_rounding_alpha_     = a;
+                ar_wl_rounding_alpha_set_ = true;
+            } else {
+                log->warn("AR: wl_rounding_alpha = {} is outside (0, 1); ignored, the wide-lane rounding level "
+                          "stays 1 - min_success_rate", a);
+            }
+        }
+        if (ar_wl_rounding_alpha_set_ && !ar_wl_admit_rounding_test_)
+            log->info("AR: wl_rounding_alpha = {:.1e} is read only with wl_admit_rounding_test, which is off; "
+                      "no effect", ar_wl_rounding_alpha_);
         // min_success_rate and wl_branch_persist_s are parsed before this helper runs.
         if (ar_wl_admit_rounding_test_) {
-            const double level = 1.0 - ar_min_success_rate_;
+            const double level = getArWlRoundingAlpha();
             if (level > 0.0 && level < 1.0)
                 log->info("AR: the wide-lane code admission is the rounding failure probability at the level "
-                          "{:.1e} (1 - min_success_rate), held {} s with one integer (wl_admit_rounding_test); "
-                          "{} not applied to the code's verdict", level, ar_wl_branch_persist_s_,
+                          "{:.1e} ({}), held {} s with one integer (wl_admit_rounding_test); "
+                          "{} not applied to the code's verdict", level,
+                          ar_wl_rounding_alpha_set_ ? "wl_rounding_alpha, apart from min_success_rate"
+                                                    : "1 - min_success_rate",
+                          ar_wl_branch_persist_s_,
                           ar_wl_admit_sigma_test_ ? "wl_max_frac and wl_admit_sigma_test are" : "wl_max_frac is");
             else
                 log->warn("AR: wl_admit_rounding_test with min_success_rate = {}: the level 1 - min_success_rate "

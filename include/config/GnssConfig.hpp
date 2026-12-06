@@ -10518,14 +10518,41 @@ namespace GnssProcessor {
          * Replaces |d| + 3 sigma_w <= wl_max_frac (and overrides @ref getArWlAdmitSigmaTest):
          * the code admits the nearest integer when the probability that rounding the float is
          * wrong, from its stated sigma under a flat prior over the integers, does not exceed
-         * 1 - @ref getArMinSuccessRate at every epoch of the last @ref getArWlBranchPersistS
-         * with one integer.  No scale and no constant learned from past data.  Applies to the
+         * @ref getArWlRoundingAlpha (unset: 1 - @ref getArMinSuccessRate) at every epoch of the
+         * last @ref getArWlBranchPersistS with one integer.  No scale and no constant learned from past data.  Applies to the
          * wide-lane decision (wl_branch_check) and to the plain float wide-lane test.  Off
          * (default): byte-identical.
          *
          * @return true when the rounding form is in force; false (default).
          */
         bool getArWlAdmitRoundingTest() const { return ar_wl_admit_rounding_test_; }
+
+        /**
+         * @brief The level of the wide-lane rounding test, resolved
+         *        (@c estimation.ambiguity_resolution.wl_rounding_alpha).
+         *
+         * The one owner of the level @ref getArWlAdmitRoundingTest tests against: the largest
+         * probability that rounding the wide-lane float to its nearest integer is wrong at which
+         * the code still admits that integer.  Without the key the level is
+         * 1 - @ref getArMinSuccessRate, so one key set two levels at once: the narrow-lane
+         * search's bootstrap success-rate bar and the wide-lane rounding level, and lowering
+         * the narrow-lane bar also loosened the wide-lane admission.  With the key set, the
+         * value is used as given and min_success_rate no longer moves the wide-lane level.
+         * Unset (default): 1 - min_success_rate, byte-identical to the coupled form.  A value
+         * outside (0, 1) is refused at load with a warning and the key counts as unset.
+         * Read only with wl_admit_rounding_test; inert otherwise.
+         *
+         * @return The rounding level (probability, dimensionless): the key's value when set,
+         *         else 1 - min_success_rate (1e-3 at the default 0.999).
+         */
+        double getArWlRoundingAlpha() const {
+            return ar_wl_rounding_alpha_set_ ? ar_wl_rounding_alpha_ : 1.0 - ar_min_success_rate_;
+        }
+
+        /// @brief Whether @c estimation.ambiguity_resolution.wl_rounding_alpha was given (in (0, 1)).
+        /// @return true when the rounding level is the key's value, independent of min_success_rate;
+        ///         false (default) when it is 1 - min_success_rate.
+        bool isArWlRoundingAlphaSet() const { return ar_wl_rounding_alpha_set_; }
 
         /**
          * @brief False-refusal rate of the sigma forms
@@ -11672,7 +11699,9 @@ namespace GnssProcessor {
         bool   ar_detached_hold_{ false };   ///< The detached hold: the float is never touched by a fix (card HRT).
         int    ar_hold_test_{ 0 };           ///< The detached hold's test: 0 off, 1 measure, 2 act.
         bool   ar_wl_admit_sigma_test_{ false };   ///< Wide-lane code admission as |d| over its scaled sigma; false = the fixed rule.
-        bool   ar_wl_admit_rounding_test_{ false };   ///< Wide-lane code admission by the rounding failure probability at 1 - min_success_rate, held wl_branch_persist_s.
+        bool   ar_wl_admit_rounding_test_{ false };   ///< Wide-lane code admission by the rounding failure probability at the level getArWlRoundingAlpha(), held wl_branch_persist_s.
+        bool   ar_wl_rounding_alpha_set_{ false };    ///< estimation.ambiguity_resolution.wl_rounding_alpha given (in (0, 1)); false: the level is 1 - min_success_rate.
+        double ar_wl_rounding_alpha_{ 1e-3 };         ///< The key's value; read only when ar_wl_rounding_alpha_set_ (getArWlRoundingAlpha resolves the level).
         double ar_gate_alpha_{ 0.01 };             ///< False-refusal rate of the sigma forms (per call / per row), in (0, 1).
         bool   ar_log_search_spectrum_{ false };   ///< Log only: the SEARCHSPECTRUM line per narrow-lane search.
         bool   ar_log_search_candidates_{ false }; ///< Log only: the NLCAND line per narrow-lane search.

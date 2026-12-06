@@ -259,12 +259,21 @@ struct AmbiguityResolverConfig {
      * In place of |d| + 3 sigma_w <= wl_max_frac (and of @ref wl_admit_sigma_test, which it
      * overrides), the code admits the nearest integer W0 when the probability that rounding
      * is wrong (@ref wlRoundingFailureProbability, from the float's stated sigma) does not
-     * exceed 1 - @ref min_success_rate, the failure budget the search already states, at every
-     * epoch of the last @ref wl_branch_persist_s with one integer.  Applies to the wide-lane
+     * exceed @ref wl_rounding_alpha (by default 1 - @ref min_success_rate, the failure budget the
+     * search already states), at every epoch of the last @ref wl_branch_persist_s with one integer.  Applies to the wide-lane
      * decision (wl_branch_check) and to the plain float wide-lane test (wl_from_float).  The
      * fixed rule's verdict is still computed and counted.  Off (default): byte-identical.
      */
     bool   wl_admit_rounding_test{ false };
+    /**
+     * @brief The level of the rounding form (@ref wl_admit_rounding_test), as resolved by
+     *        GnssConfig::getArWlRoundingAlpha (@c estimation.ambiguity_resolution.wl_rounding_alpha).
+     *
+     * Read as given: the resolver never derives it from @ref min_success_rate.  The default 1e-3
+     * is 1 - 0.999, the level of the default min_success_rate; a config built by hand that sets
+     * another min_success_rate and wants the coupled level sets this field to match.
+     */
+    double wl_rounding_alpha{ 1e-3 };
     double nl_sigma_scale{ 1.0 };          ///< The receiver class's narrow-lane error scale (>= 1), set by the engine from the receiver type.
     double wl_sigma_scale{ 1.0 };          ///< The receiver class's wide-lane error scale (>= 1), set by the engine from the receiver type.
     bool   log_search_spectrum{ false };   ///< Log-only: one SEARCHSPECTRUM line per narrow-lane search (the conditional variances with and without the floor).
@@ -723,7 +732,7 @@ struct WlCodeForm {
     double scale{ 1.0 };        ///< The receiver class's wide-lane error scale, >= 1.
     double alpha{ 0.01 };       ///< False-refusal rate per row.
     bool   by_rounding{ false };    ///< The rounding failure probability against @c rounding_alpha (overrides @c by_sigma).
-    double rounding_alpha{ 1e-3 };  ///< The level of the rounding form, 1 - min_success_rate.
+    double rounding_alpha{ 1e-3 };  ///< The level of the rounding form (AmbiguityResolverConfig::wl_rounding_alpha).
 };
 
 /**
@@ -1692,7 +1701,8 @@ private:
      * @brief The rounding form's verdict for one pair, with its persistence
      *        (@ref AmbiguityResolverConfig::wl_admit_rounding_test).
      *
-     * Tests the pair's float with @ref wlCodeAdmitsByRounding at 1 - min_success_rate and
+     * Tests the pair's float with @ref wlCodeAdmitsByRounding at the level
+     * @ref AmbiguityResolverConfig::wl_rounding_alpha and
      * steps the pair's run in @c wl_code_runs_ (@ref stepWlBranchPersistence: the run of
      * epochs passing with one integer; a failing epoch, a change of integer or a gap over
      * the persistence time restarts it).  Counts the test against the fixed rule.

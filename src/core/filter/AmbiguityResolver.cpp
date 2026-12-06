@@ -1716,7 +1716,7 @@ bool AmbiguityResolver::decideWlBranchOfPair_(
 
     WlCodeForm form{ config_.wl_admit_sigma_test, config_.wl_sigma_scale, config_.gate_alpha };
     form.by_rounding    = config_.wl_admit_rounding_test;
-    form.rounding_alpha = 1.0 - config_.min_success_rate;
+    form.rounding_alpha = config_.wl_rounding_alpha;
     WlBranchDecision dec = decideWlBranch(fw.w, fw.sigma, r0, r1, sigma_n, gap,
                                           config_.wl_max_frac, form);
     if (form.by_sigma && !form.by_rounding && std::isfinite(fw.w) && std::isfinite(fw.sigma))
@@ -1803,7 +1803,7 @@ bool AmbiguityResolver::decideWlBranchOfPair_(
 
 std::pair<bool, bool> AmbiguityResolver::roundingVerdict_(const std::string& run_key, double w, double sigma_w,
                                                           bool cap, double tow, double& p_wrong, double& run_s) {
-    const double alpha = 1.0 - config_.min_success_rate;
+    const double alpha = config_.wl_rounding_alpha;
     p_wrong = wlRoundingFailureProbability(w, sigma_w);
     const bool passes = wlCodeAdmitsByRounding(w, sigma_w, alpha);
     WlRoundingCounters& c = wl_rounding_counters_;
@@ -1823,11 +1823,11 @@ std::pair<bool, bool> AmbiguityResolver::roundingVerdict_(const std::string& run
 
 std::string AmbiguityResolver::wlRoundingRunEndLine() const {
     const WlRoundingCounters& c = wl_rounding_counters_;
-    return fmt::format("Wide-lane admission by the rounding failure probability (level {:.1e} = 1 - min_success_rate, "
+    return fmt::format("Wide-lane admission by the rounding failure probability (level {:.1e}, "
                        "held {:.0f} s): {} pair-epochs tested, {} passed, {} waiting for the run to hold, {} admitted "
                        "({} of them refused by the fixed rule), {} refused that the fixed rule admits "
                        "(wl_admit_rounding_test)",
-                       1.0 - config_.min_success_rate, config_.wl_branch_persist_s, c.tested, c.passed, c.waiting,
+                       config_.wl_rounding_alpha, config_.wl_branch_persist_s, c.tested, c.passed, c.waiting,
                        c.admitted, c.admitted_cap_refuses, c.refused_cap_admits);
 }
 
@@ -2772,7 +2772,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                     log->info("WLROUND tow={:.1f} sat_i={} sat_ref={} sig_hi={} sig_lo={} w={:.4f} sigma_w={:.4f} "
                               "p_wrong={:.3e} alpha={:.1e} code={} cap={} run={:.1f} ripe={} decision={} reason=plain",
                               observations.front().time.tow, p_a.sat_i, p_a.sat_ref, hi.signal, lo.signal, fw.w,
-                              fw.sigma, p_wrong, 1.0 - config_.min_success_rate, passes ? "admit" : "refuse",
+                              fw.sigma, p_wrong, config_.wl_rounding_alpha, passes ? "admit" : "refuse",
                               cap ? "admit" : "refuse", run_s, ripe ? 1 : 0, ripe ? "w0" : "none");
             } else if (config_.wl_admit_sigma_test && std::isfinite(fw.w) && std::isfinite(fw.sigma)) {
                 ok = wlCodeAdmitsBySigma(fw.w, fw.sigma, config_.wl_sigma_scale, config_.gate_alpha);
