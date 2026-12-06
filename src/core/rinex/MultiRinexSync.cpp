@@ -322,7 +322,10 @@ namespace GnssProcessor {
                        ref_name);
             return false;
         }
-        const auto& ref_epochs = ref_it->second;
+        // Each epoch's observations are moved into the schedule, not copied: per_station is local to this
+        // call, every reference epoch is read once, and a rover epoch is taken at most once (its cursor moves
+        // past a matched index, and the search reads only the epoch times behind it).
+        auto& ref_epochs = ref_it->second;
 
         const double tol = baseline_config_.epoch_sync_tolerance_s;
 
@@ -339,10 +342,10 @@ namespace GnssProcessor {
             if (name != ref_name) { rover_hits[name] = 0; rover_misses[name] = 0; }
         }
 
-        for (const auto& [t, ref_obs] : ref_epochs) {
+        for (auto& [t, ref_obs] : ref_epochs) {
             SyncedEpoch se;
             se.time = t;
-            se.by_station[ref_name] = ref_obs;
+            se.by_station[ref_name] = std::move(ref_obs);
 
             for (auto& [name, epochs] : per_station) {
                 if (name == ref_name) continue;
@@ -356,7 +359,7 @@ namespace GnssProcessor {
                 }
                 const size_t idx = findEpochWithin(epochs, cur, t, tol);
                 if (idx < epochs.size()) {
-                    se.by_station[name] = epochs[idx].second;
+                    se.by_station[name] = std::move(epochs[idx].second);
                     cur = idx + 1;
                     ++rover_hits[name];
                 } else {
