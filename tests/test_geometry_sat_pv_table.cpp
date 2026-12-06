@@ -18,7 +18,9 @@
  *    repeated epoch) among the first ten records; one whose records carry IODEs, with an SSR orbit
  *    correction the IODE gate admits at some queries and refuses at others;
  *  - on a real SP3 day when one is on disk: the path(s) in the environment variable
- *    GNSS_SATPV_SP3 (separated by ';'), every satellite on a grid of query epochs over its span.
+ *    GNSS_SATPV_SP3 (separated by ';'), every satellite on a grid of query epochs over each run of
+ *    its records (records more than a day apart start a new run), a few epochs inside each hole
+ *    between runs, and every record epoch.
  *
  * Counts and intervals expected of the table come from the test's own record tables, never from
  * the code under test.  GeometrySatPvTestAccess (befriended in ModelGeometry.hpp) points the
@@ -766,32 +768,60 @@ TEST_F(GeometrySatPvTable, RealSp3DayMatchesReference) {
     }
     load(std::move(recs));
 
+    // The walk.  A satellite's sorted record epochs are cut into runs of consecutive records wherever
+    // two neighbours lie more than kRunSplitS apart.  The bound is one day: a daily file's records
+    // span less than a day, so no hole inside one file reaches it and one file is one run, walked
+    // exactly as the earlier whole-span walk walked it; files days apart (two days of a year in
+    // GNSS_SATPV_SP3) become separate runs and the empty days between them are not walked.
+    //   - each run: every kStepS from kMarginS before its first record to kMarginS after its last;
+    //   - each hole between two runs: kHoleQueries epochs spaced evenly between the earlier run's
+    //     last record and the later run's first;
+    //   - every record epoch.
+    constexpr double kRunSplitS = 86400.0;
+    constexpr double kMarginS = 450.0;
+    constexpr double kStepS = 97.0;
+    constexpr int kHoleQueries = 5;
+
     size_t queries = 0;
+    size_t runs = 0;
+    size_t holes = 0;
+    size_t whole_span_walk = 0;   // the earlier walk's count over the same table, its loop without queries
+    const auto compare = [&](const std::string& sat, double t) {
+        // Continuous GPS seconds back to week and time of week.
+        const int week = static_cast<int>(std::floor(t / 604800.0));
+        const GnssTime q{ week, t - 604800.0 * week };
+        const PV got = geom_->getSatellitePV(sat, q);
+        const PV ref = reference(sat, q, empty_store_);
+        EXPECT_TRUE(bitEqual(got, ref)) << sat << " at week " << q.week << " tow " << q.tow;
+        ++queries;
+    };
     for (auto& [sat, ts] : epochs) {
         ASSERT_TRUE(GeometrySatPvTestAccess::hasTable(*geom_, sat)) << sat;
         EXPECT_EQ(GeometrySatPvTestAccess::validCount(*geom_, sat), valid[sat]) << sat;
         std::sort(ts.begin(), ts.end());
-        const double t0 = ts.front();
-        const double t1 = ts.back();
-        // Every 97 s across the span and a little beyond it, plus every record epoch.
-        for (double t = t0 - 450.0; t <= t1 + 450.0; t += 97.0) {
-            // Continuous GPS seconds back to week and time of week.
-            const int week = static_cast<int>(std::floor(t / 604800.0));
-            const GnssTime q{ week, t - 604800.0 * week };
-            const PV got = geom_->getSatellitePV(sat, q);
-            const PV ref = reference(sat, q, empty_store_);
-            EXPECT_TRUE(bitEqual(got, ref)) << sat << " at week " << q.week << " tow " << q.tow;
-            ++queries;
+        for (double t = ts.front() - kMarginS; t <= ts.back() + kMarginS; t += kStepS) ++whole_span_walk;
+        whole_span_walk += ts.size();
+
+        size_t first = 0;   // index of the current run's first record
+        for (size_t k = 0; k < ts.size(); ++k) {
+            const bool run_ends = (k + 1 == ts.size()) || (ts[k + 1] - ts[k] > kRunSplitS);
+            if (!run_ends) continue;
+            for (double t = ts[first] - kMarginS; t <= ts[k] + kMarginS; t += kStepS) compare(sat, t);
+            ++runs;
+            if (k + 1 < ts.size()) {
+                const double a = ts[k];
+                const double b = ts[k + 1];
+                for (int h = 1; h <= kHoleQueries; ++h) compare(sat, a + (b - a) * h / (kHoleQueries + 1));
+                ++holes;
+            }
+            first = k + 1;
         }
-        for (double t : ts) {
-            const int week = static_cast<int>(std::floor(t / 604800.0));
-            const GnssTime q{ week, t - 604800.0 * week };
-            EXPECT_TRUE(bitEqual(geom_->getSatellitePV(sat, q), reference(sat, q, empty_store_))) << sat;
-            ++queries;
-        }
+        for (double t : ts) compare(sat, t);
     }
     EXPECT_GT(queries, 0u);
-    std::printf("[ real SP3 ] %zu satellites, %zu queries compared bit for bit\n", epochs.size(), queries);
+    std::printf("[ real SP3 ] %zu satellites, %zu runs, %zu holes, %zu queries compared bit for bit "
+                "(the whole-span walk: %zu)\n",
+                epochs.size(), runs, holes, queries, whole_span_walk);
 }
 
 }  // namespace
