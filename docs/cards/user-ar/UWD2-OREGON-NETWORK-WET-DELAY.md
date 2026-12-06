@@ -256,3 +256,38 @@ m1205r15 is declared. The bar, set before the run: no start of the 98 settles wo
 0.5 cm or loses a lasting hold, and the medians of first lasting hold and settled are not worse than S1c15's; stated, not
 required, how far 318_18_oakr and the three TDLS starts move. S1h measures whether the honest sigma costs anything; it
 is the sigma the wire sketch carries, and it does not claim hour 18 at TDLS.
+
+### Addendum 2026-12-05 (night): the unseeded user's wet-delay drift at hour 18, a candidate mechanism
+
+Source: the traces of the control pcCo (no seed); scripts `row_seed/drift.py` and `row_seed/drift2.py`, output
+`row_seed/drift_out.txt`. Errors are against the truth of record.
+
+The drift. At 316_18_tdls the user's wet delay is +176 mm at 10 min, +229 mm at 20 min and -52 mm at 50 min; at
+318_18_tdls it goes from +203 to -56 mm; at OAKR at hour 18 from +146 to -63 mm (316) and from +115 to -45 mm (318). The
+float Up moves the other way (slope of the Up error on the wet-delay error -1.9 to -6.1, correlation -0.51 to -0.95), and
+68 to 92 % of the wet-delay movement over minutes 10 to 60 falls within 10 minutes after a satellite rises or sets. The
+error stays negative until the first lasting hold (130 to 150 min). Hour 15 differs (316_15 one excursion of -240 mm at
+10 min, recovered by 25 min; 318_15 within 12 mm; holds at 46 to 48 min). Hour 21 has the same sign, smaller (318_21 -40
+to -58 mm over minutes 10 to 35, held at 52 min; 316_21 +36 to -17 to -4 mm).
+
+Two checks, from the same traces, at 316_18_tdls and 318_18_oakr:
+
+1. Restarted or carried. Every satellite that rises in the window (G27, G30, G21, G08) has its L1C ambiguity at the user
+   reset at every epoch (consumer event `reset_disc`, the phase-bias discontinuity counter one step per epoch) for 25 to
+   33 minutes after it rises: 51 to 67 reset epochs per satellite, post-update ambiguity sd 0.4 to 0.9 m while resetting
+   against 0.11 to 0.16 m once carried. The setting satellites (G06, G26, G03) and the high ones (G04, G07, G09, G16) are
+   carried. From about minute 20 to minute 80 the low satellites give code only. This agrees with the reading of
+   `gates/orgn_iono_user/READ_hour18.md`: under `network.ring_fix.unsettled_steps` the network steps a new riser's
+   phase counter at every emission until it settles.
+2. The size of the mapping. The mapping in use (NMF) against VMF3 with the GPT3 coefficients of the site and day (the same
+   height term on both): slant difference +1.0 to +1.2 mm at 15 degrees, +2.1 to +2.4 mm at 11 degrees, +4.8 to +5.6 mm
+   at 7 degrees; by weighted least squares on the user's elevations at minutes 30 and 60, 0.7 to 1.4 mm in Up and 0.5 to
+   0.7 mm in the wet delay. The choice between these two mapping functions accounts for about 1 mm of the 11 to 16 cm Up
+   and the 4 to 6 cm wet delay. This compares two climatological functions; the error of either against the actual
+   atmosphere at these elevations is not bounded here.
+
+Reading. The drift follows the low-elevation rise and set sequence, and with it the risers' restarted ambiguities; the
+mapping function is not of the size. The mechanism (the risers' phase withheld at the user while the float height and wet
+delay trade along the low-elevation direction) is a candidate, not shown. The test, ordered by the managing session on
+2026-12-05: the orgG network re-run with `network.ring_fix.unsettled_steps` off and the hour-18 users replayed on it.
+Row S1h's bar is read at the hour-18 starts after that test, and at the other hours as stated.
