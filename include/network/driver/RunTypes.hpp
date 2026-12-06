@@ -39,6 +39,7 @@
 #include <set>
 #include <string>
 #include <tuple>
+#include <type_traits>    // the plain-value checks of CoupledShared
 #include <utility>
 #include <vector>
 
@@ -586,8 +587,13 @@ struct SharedCarryCov {
 /// and the W5 null-space gate withholds the rows every epoch.
 struct CoupledShared {
     SharedParamKind kind{SharedParamKind::Clock};  ///< shared parameter kind
-    std::string sat;      ///< satellite id (Clock/PhaseBias/CodeBias)
-    std::string signal;   ///< signal id (PhaseBias/CodeBias)
+    /// The satellite (Clock/PhaseBias/CodeBias) and signal (PhaseBias/CodeBias) as a typed identity
+    /// (@ref CarriedId): its renderings are the texts the snapshot and the row dump write, and an
+    /// absent part is the empty text (SH-VTEC; a clock's signal; a bias whose signal is empty).  A
+    /// text that is not a canonical rendering (a registered column at the harvest, a snapshot's
+    /// record at the warm resume) leaves both parts absent: a departed term, counted and warned
+    /// where it is built (@ref carriedIdCounted).
+    CarriedId id{};
     int  n{0};            ///< SH degree (VtecSh)
     int  m{0};            ///< SH order  (VtecSh)
     char trig{'C'};       ///< SH cos/sin (VtecSh)
@@ -595,11 +601,11 @@ struct CoupledShared {
     double coeff{0.0};    ///< @f$M_{rj}@f$ (regression coeff of the local on this shared col)
     double s_prev{0.0};   ///< @f$\hat s_{\text{prev},j}=x_s(j)@f$ last epoch (correction frame)
     double p_prev{0.0};   ///< @f$P_{\text{prev},jj}@f$ last-epoch datum-frame variance (departed-col marginalization)
-    /// The typed satellite and signal (@ref CarriedId), written beside @c sat and @c signal by
-    /// every writer: the renderings of its parts are those texts, and an absent part is the empty
-    /// text (a text that is not a canonical rendering leaves both parts absent).
-    CarriedId id{};
 };
+// Every member a plain value: a vector of terms (one per stashed coupling entry, copied and freed
+// at every harvest) is freed in one step, with no destructor per element.
+static_assert(std::is_trivially_destructible_v<CoupledShared>, "a carried regression term is a plain value");
+static_assert(std::is_trivially_copyable_v<CoupledShared>, "a carried regression term is a plain value");
 
 /// Relative sparsification threshold for a carried column's regression row: an
 /// entry @f$M_{rj}@f$ is stashed only when @f$|M_{rj}| > @f$ @c kCouplingSparsifyRelThresh

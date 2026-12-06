@@ -11,7 +11,7 @@
  * and signal).
  *
  * The snapshot write builds its dictionary and each carried row's @c QL / @c QZ entries through
- * @ref couplingSnapshotPack.
+ * @ref couplingSnapshotPack; the warm resume restores a term through @ref coupledSharedFromSnapshot.
  */
 
 #include "products/NetworkStateSnapshot.hpp"   // NetworkStateSnapshot::CouplingCol
@@ -22,9 +22,12 @@
 #include <utility>
 #include <vector>
 
+namespace spdlog { class logger; }
+
 namespace GnssProcessor {
 
-struct CoupledShared;   // network/driver/RunTypes.hpp
+struct CoupledShared;              // network/driver/RunTypes.hpp
+struct CouplingExactRunCounters;   // network/carry/CouplingExact.hpp
 
 /**
  * @brief The snapshot record of a term: its kind, the renderings of its identity, its SH
@@ -33,6 +36,24 @@ struct CoupledShared;   // network/driver/RunTypes.hpp
  * @return The record.
  */
 NetworkStateSnapshot::CouplingCol couplingSnapshotCol(const CoupledShared& cs);
+
+/**
+ * @brief The term of a snapshot record (the warm-resume restore of a coupling row's entry).
+ *
+ * The texts become the typed identity through @ref carriedIdCounted: a text that is not a
+ * canonical rendering (an older or edited snapshot; never one this producer wrote) raises
+ * @c cpl_terms_no_identity and, the first time in the run, writes the warning, so the snapshot
+ * announces itself at the resume; the term is then kept with no identity (no key, no column: a
+ * departed term, marginalized by its @c p_prev as any departed term).
+ *
+ * @param q     The record.
+ * @param coeff The entry's coefficient (from the row's @c QL / @c QZ line).
+ * @param c     The run's counters (the count and the warning latch are written).
+ * @param log   Logger for the one warning; may be null.
+ * @return The term.
+ */
+CoupledShared coupledSharedFromSnapshot(const NetworkStateSnapshot::CouplingCol& q, double coeff,
+                                        CouplingExactRunCounters& c, spdlog::logger* log);
 
 /**
  * @brief The key of the snapshot's coupling dictionary: kind, satellite text, signal text, SH

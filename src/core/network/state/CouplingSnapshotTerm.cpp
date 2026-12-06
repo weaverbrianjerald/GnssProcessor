@@ -6,7 +6,8 @@
 
 #include "network/state/CouplingSnapshotTerm.hpp"
 
-#include "network/driver/RunTypes.hpp"   // CoupledShared
+#include "network/carry/CouplingExact.hpp"   // carriedIdCounted
+#include "network/driver/RunTypes.hpp"         // CoupledShared
 
 #include <cmath>
 
@@ -24,6 +25,21 @@ NetworkStateSnapshot::CouplingCol couplingSnapshotCol(const CoupledShared& cs) {
     q.s_prev   = cs.s_prev;
     q.p_prev   = cs.p_prev;
     return q;
+}
+
+CoupledShared coupledSharedFromSnapshot(const NetworkStateSnapshot::CouplingCol& q, double coeff,
+                                        CouplingExactRunCounters& c, spdlog::logger* log) {
+    CoupledShared cs;
+    cs.kind     = static_cast<SharedParamKind>(q.kind);
+    cs.id       = carriedIdCounted(cs.kind, q.sat, q.signal, c, log);
+    cs.n        = q.sh_n;
+    cs.m        = q.sh_m;
+    cs.trig     = static_cast<char>(q.sh_trig);
+    cs.sh_layer = q.sh_layer;   // a layer-1 SH coeff must not resolve to the layer-0 column
+    cs.coeff    = coeff;
+    cs.s_prev   = q.s_prev;
+    cs.p_prev   = q.p_prev;
+    return cs;
 }
 
 bool couplingSnapshotPack(const std::vector<CoupledShared>& cpl, CouplingSnapshotDict& dict,

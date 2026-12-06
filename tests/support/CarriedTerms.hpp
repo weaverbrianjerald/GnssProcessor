@@ -46,9 +46,7 @@ inline GnssProcessor::CarriedId testCarriedId(std::string_view sat, std::string_
  */
 inline void setCarriedText(GnssProcessor::CoupledShared& cs, std::string_view sat,
                            std::string_view signal = {}) {
-    cs.id     = testCarriedId(sat, signal);
-    cs.sat    = std::string(sat);
-    cs.signal = std::string(signal);
+    cs.id = testCarriedId(sat, signal);
 }
 
 /**

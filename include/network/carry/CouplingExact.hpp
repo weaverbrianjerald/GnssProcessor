@@ -454,6 +454,12 @@ struct CouplingExactRunCounters {
     /// treated them as not stashed.  0 on every run whose carry holds renderings only.
     long long cxu_keys_no_identity{0};
     bool cxu_keys_no_identity_warned{false};   ///< the run's one warning was written
+    /// Coupling terms built from texts (@ref carriedIdCounted: the harvest's shared-column descriptors,
+    /// one per descriptor and epoch, and the warm-resume restore, one per restored term) whose satellite
+    /// or signal text is not a canonical rendering: kept with no identity (no key, no column: a departed
+    /// term).  0 on every run whose texts are renderings only.
+    long long cpl_terms_no_identity{0};
+    bool cpl_terms_no_identity_warned{false};   ///< the run's one warning of the term builders was written
 };
 
 /**
@@ -471,6 +477,25 @@ struct CouplingExactRunCounters {
  */
 std::optional<CarryKey> carryKeyCounted(SharedParamKind kind, std::string_view sat, std::string_view signal,
                                         CouplingExactRunCounters& c, spdlog::logger* log);
+
+/**
+ * @brief A term's typed identity from its texts, counting texts that have none: @ref carriedIdOf,
+ *        and on failure the count @c cpl_terms_no_identity and its one warning.
+ *
+ * Used where a term is built from texts (the harvest's shared-column descriptors, the warm-resume
+ * restore of the snapshot's coupling dictionary).  A text that is not a canonical rendering
+ * raises @c cpl_terms_no_identity and, the first time in the run, writes the warning; the term
+ * then has no identity (both parts absent): no key, no estimator column, a departed term.
+ *
+ * @param kind   The term's kind (for the warning).
+ * @param sat    Satellite text.
+ * @param signal Signal text.
+ * @param c      The run's counters (the count and the warning latch are written).
+ * @param log    Logger for the one warning; may be null (no warning, the count still rises).
+ * @return The identity, or an identity with both parts absent (counted).
+ */
+CarriedId carriedIdCounted(SharedParamKind kind, std::string_view sat, std::string_view signal,
+                           CouplingExactRunCounters& c, spdlog::logger* log);
 
 struct NetworkRunContext;   // network/state/RunContext.hpp
 struct StationAssembly;     // network/driver/RunTypes.hpp

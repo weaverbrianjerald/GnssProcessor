@@ -229,6 +229,21 @@ std::optional<CarryKey> carryKeyCounted(SharedParamKind kind, std::string_view s
     return std::nullopt;
 }
 
+CarriedId carriedIdCounted(SharedParamKind kind, std::string_view sat, std::string_view signal,
+                           CouplingExactRunCounters& c, spdlog::logger* log) {
+    const std::optional<CarriedId> id = carriedIdOf(sat, signal);
+    if (id) return *id;
+    ++c.cpl_terms_no_identity;
+    if (log && !c.cpl_terms_no_identity_warned) {
+        c.cpl_terms_no_identity_warned = true;
+        log->warn("Network (carried terms): a coupling term built from texts has no typed identity (kind {}, "
+                  "satellite '{}', signal '{}'); it is kept without one (no key, no column: a departed "
+                  "term). Further ones are counted in the run-end report.",
+                  static_cast<int>(kind), sat, signal);
+    }
+    return CarriedId{};
+}
+
 CouplingExactRow couplingExactRow(const CouplingExactEpoch& ep,
                                   const std::vector<std::pair<int, double>>& terms) {
     CouplingExactRow r;
@@ -329,6 +344,14 @@ int networkCouplingExactRunEnd(const NetworkRunEndView& v) {
     const NetworkRunContext& ctx = v.ctx;
     const std::shared_ptr<spdlog::logger>& log = v.log;
 
+    // Printed only when the count is not zero, and before the exact update's gate: the harvest and
+    // the warm-resume restore build terms with the exact update off too.
+    if (ctx.counters.cpl_terms_no_identity > 0)
+        log->warn("Network (carried terms): {} coupling term(s) built from texts had no typed identity (a "
+                  "satellite or signal text that is not a canonical rendering), counted once per descriptor "
+                  "and epoch at the harvest and once per term at the warm-resume restore; each was kept "
+                  "without one (no key, no column).",
+                  ctx.counters.cpl_terms_no_identity);
     if (!ctx.knobs.carry_cpl_exact) return 0;
     // Run-end telemetry (invariant 4).  `rows exact = 0` means the rule never
     // ran and every row took the scalar kappa, however clean the rest reads.  The rows
