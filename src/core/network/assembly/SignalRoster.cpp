@@ -69,6 +69,32 @@ namespace GnssProcessor {
             return sat + "|" + signal;
         }
 
+        /// @brief Does the old key of @p id (net::arcTuple) convert back to @p id (net::arcKey)?
+        ///
+        /// The converters' rules, read off satKey / satIdKey and signalKey / arcSignalOf
+        /// (Entities.cpp): the satellite comes back when it is the no-satellite id or a valid
+        /// one (a known system and a PRN of 1 to 99 render as "G05", which parses to itself);
+        /// the signal comes back when it is the satellite-wide id, or has a digit other than
+        /// '\0' (its text is "L" and the digit, then the attribute when there is one) and the
+        /// satellite's system (arcSignalOf takes the system from the satellite).  Any other id
+        /// converts to nothing or to another arc.
+        bool roundTripsAsText(const ArcId& id) {
+            const bool sat_ok = id.sat == SatId{} || id.sat.valid();
+            const bool sig_ok = id.signal == SignalId{}
+                || (id.signal.digit != '\0' && id.signal.sys == id.sat.sys);
+            return sat_ok && sig_ok;
+        }
+
+        /// @brief The ledger record of arc @p id, as ArcLedger::find of its old key returns it.
+        ///
+        /// An id whose old key converts back to itself is read from the ledger's table
+        /// directly (the row find reaches); any other id goes through find with its old key,
+        /// as before.  find counts no converter failure, so neither path counts one.
+        const ArcRecord* ledgerRecordOf(const ArcLedger& ledger, const ArcId& id) {
+            if (roundTripsAsText(id)) return net::get(ledger.arcs(), id, &net::ArcState::ledger);
+            return ledger.find(net::arcTuple(id));
+        }
+
     }  // namespace
 
     // =====================================================================
@@ -1615,8 +1641,7 @@ namespace GnssProcessor {
         // gap phase 2 addresses.
         net::forEach(ctx.entities.arcs, &net::ArcState::amb, [&](const ArcId& id, const LocalCarry&) {
             ++ctr.lc_entries;
-            const ArcLedger::Key ak = net::arcTuple(id);
-            const ArcRecord* a = ctx.arc_ledger.find(ak);
+            const ArcRecord* a = ledgerRecordOf(ctx.arc_ledger, id);
             if (a == nullptr) {
                 ++ctr.lc_arc_unknown;
                 ++ctr.lc_adm_arc_unknown;
