@@ -34,6 +34,7 @@
 #include <optional>
 #include <string_view>
 #include <tuple>
+#include <unordered_map>
 
 namespace GnssProcessor {
 
@@ -417,6 +418,57 @@ RingFixDecideChain networkRingFixDecideChain(NetworkRun& run, const NetworkEpoch
     return chain;
 }
 
+namespace {
+
+/// The keys and values of one chord triple (satellite, band-1 signal, band-2 signal) that do not depend on the
+/// station: built at the triple's first row in the epoch and read by every station's row of it, in place of
+/// rebuilding them row by row.  Each is the value the row computed before: the same function of the same texts.
+struct RingFixRowKeys {
+    std::string sys_key;               ///< constellationKey(systemOfSat(sat)) ("G").
+    std::string family;                ///< The pair family "G:L1C/L2W", the key of the pair counters.
+    bool        considered{false};     ///< rf.pairConsidered(sys_key, sig1, sig2).
+    long long*  pair_count{nullptr};   ///< Its pair_link_epochs counter, fetched (and created) at its first
+                                       ///< considered row, as the row's operator[] did.
+    double      lambda1{0.0};          ///< chainWavelengthM(sat, sig1).
+    double      lambda2{0.0};          ///< chainWavelengthM(sat, sig2).
+    std::string sat_vertex;            ///< chainVertexKey(sat).
+    /// rings.find(ringFixGroupOf(sat, sig1)).
+    decltype(RingFixDecideChain::rings)::const_iterator ring_group;
+    /// root_of.find(ringFixGroupOf(sat, sig1)).
+    decltype(RingFixDecideChain::root_of)::const_iterator root_group;
+};
+
+/// The epoch's keys of a chord row's triple, built at the triple's first row.
+/// @param keys    The epoch's keys by triple (filled here).
+/// @param scratch Storage for the lookup text (overwritten).
+/// @param r       The chord row.
+/// @param rf      The ring fix (its pair list).
+/// @param chain   The chain this epoch (its rings and roots, unchanged while the readings run).
+/// @return The triple's keys.
+RingFixRowKeys& ringFixRowKeysOf(std::unordered_map<std::string, RingFixRowKeys>& keys, std::string& scratch,
+                                 const ChainChordRow& r, const NetworkRingFix& rf, const RingFixDecideChain& chain) {
+    scratch.assign(r.sat);
+    scratch += '|';
+    scratch += r.sig1;
+    scratch += '|';
+    scratch += r.sig2;
+    const auto found = keys.find(scratch);
+    if (found != keys.end()) return found->second;
+    RingFixRowKeys k;
+    k.sys_key = constellationKey(systemOfSat(r.sat));
+    k.family = k.sys_key + ":" + r.sig1 + "/" + r.sig2;
+    k.considered = rf.pairConsidered(k.sys_key, r.sig1, r.sig2);
+    k.lambda1 = chainWavelengthM(r.sat, r.sig1);
+    k.lambda2 = chainWavelengthM(r.sat, r.sig2);
+    k.sat_vertex = chainVertexKey(r.sat);
+    const std::string g = ringFixGroupOf(r.sat, r.sig1);
+    k.ring_group = chain.rings.find(g);
+    k.root_group = chain.root_of.find(g);
+    return keys.emplace(scratch, std::move(k)).first->second;
+}
+
+}  // namespace
+
 RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const NetworkEpoch& ep,
                                                    const RingFixDecideChain& chain) {
     // ---- From the run and the epoch ----
@@ -446,9 +498,13 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
     // Each station's chord floats are recorded for the chain frame's chord table of this epoch, which asks the
     // same of the same estimator after the solve (network/ar/RingFix.hpp, RingFixChordFloats).
     ringFixChordFloatsOpen(rf.chord_floats, t.week, t.tow);
+    // The keys of each chord triple, built once in the epoch (at its first row) and read by every station.
+    std::unordered_map<std::string, RingFixRowKeys> row_keys;
+    std::string row_key_text;
     for (std::size_t i = 0; i < stations.size() && i < asm_res.size() && i < est_index_of.size(); ++i) {
         if (est_index_of[i] < 0) continue;
         const int ii = static_cast<int>(i);
+        const std::string station_vertex = chainVertexKey(ii);
         const StationAssembly& R = asm_res[i];
         const ChainAmbColumns cols = chainAmbColumns(R);
         std::vector<ChainChordRow> rows = chainStationChordRows(ii, stations[i].name, cols, tree_arcs, chain_signals,
@@ -467,17 +523,20 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
         bool code_formed = false;
         for (std::size_t r_i = 0; r_i < rows.size(); ++r_i) {
             const ChainChordRow& r = rows[r_i];
-            const std::string sys_key = constellationKey(systemOfSat(r.sat));
-            if (!rf.pairConsidered(sys_key, r.sig1, r.sig2)) {
+            RingFixRowKeys& k = ringFixRowKeysOf(row_keys, row_key_text, r, rf, chain);
+            if (!k.considered) {
                 ++rf.counters.excluded_link_epochs;   // never decided, held or traced
-                rf.counters.excluded_families.add(sys_key + ":" + r.sig1 + "/" + r.sig2);
+                rf.counters.excluded_families.add(k.family);
                 continue;
             }
-            if (!rf.pairs.empty()) ++rf.counters.pair_link_epochs[sys_key + ":" + r.sig1 + "/" + r.sig2];
+            if (!rf.pairs.empty()) {
+                if (k.pair_count == nullptr) k.pair_count = &rf.counters.pair_link_epochs[k.family];
+                ++*k.pair_count;
+            }
             RingFixDecideObs o;
             o.id = {ii, r.sat, r.sig1, r.sig2};
-            o.lambda1 = chainWavelengthM(r.sat, r.sig1);
-            o.lambda2 = chainWavelengthM(r.sat, r.sig2);
+            o.lambda1 = k.lambda1;
+            o.lambda2 = k.lambda2;
             o.have_float = station_ok && filled[r_i] != 0;
             if (o.have_float) {
                 o.f1 = r.float_cyc_1; o.f2 = r.float_cyc_2;
@@ -485,16 +544,13 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
                 gate_of[o.id] = ringFixGate(o.f1, o.f2, o.q11, o.q12, o.q22, o.lambda1, o.lambda2,
                                             rf.sigma_scale, rf.max_frac_cyc);
             }
-            const std::string g = ringFixGroupOf(r.sat, r.sig1);
-            const auto rg = rings.find(g);
-            if (rg != rings.end()) {
-                const auto ri = rg->second.find({chainVertexKey(ii), chainVertexKey(r.sat)});
-                if (ri != rg->second.end()) { o.ring = ri->second.ring; o.candidate = ri->second.candidate; }
+            if (k.ring_group != rings.end()) {
+                const auto ri = k.ring_group->second.find({station_vertex, k.sat_vertex});
+                if (ri != k.ring_group->second.end()) { o.ring = ri->second.ring; o.candidate = ri->second.candidate; }
             }
-            const auto rt = root_of.find(g);
-            if (rt != root_of.end()) {
-                const auto v = rt->second.find(chainVertexKey(ii));
-                if (v != rt->second.end()) o.root = v->second;
+            if (k.root_group != root_of.end()) {
+                const auto v = k.root_group->second.find(station_vertex);
+                if (v != k.root_group->second.end()) o.root = v->second;
             }
             const auto cy1 = cyc_of.find({ii, r.sat, r.sig1});
             if (cy1 != cyc_of.end()) o.have_lat1 = chainLatticeChordInteger(lattice, *cy1->second, o.lat1);
