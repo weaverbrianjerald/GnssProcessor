@@ -713,6 +713,7 @@ add_executable(gnss_tests
     tests/test_brdc_apriori_galileo.cpp
     tests/test_support_synthetic_nav.cpp
     tests/test_rinex_zero_sentinel.cpp
+    tests/test_rinex_field_parse_identity.cpp
     tests/test_rinex3_blank_prn.cpp
     tests/test_rinex3_phase_shift.cpp
     tests/test_rinex_header_seed_window.cpp
