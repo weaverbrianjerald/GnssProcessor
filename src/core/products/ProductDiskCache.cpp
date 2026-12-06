@@ -5,6 +5,7 @@
 
 #include "products/ProductDiskCache.hpp"
 
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <regex>
@@ -16,6 +17,7 @@
 
 #ifdef _WIN32
 #include <process.h>   // _getpid
+#include <share.h>     // _SH_DENYNO
 #else
 #include <unistd.h>    // getpid
 #endif
@@ -252,16 +254,39 @@ namespace GnssProcessor {
             return r.ok;
         }
 
+        /**
+         * @brief A file opened for binary reading through the C runtime, closed when this leaves scope.
+         *
+         * The cache reads its files with @c std::fread rather than @c std::ifstream::read: the MSVC
+         * library serves a large @c ifstream read in 4095-byte pieces (one system read per 4 KB),
+         * while one large @c fread goes to the system in large reads.  The bytes are the same.
+         * The file is shared for reading and writing, as @c std::ifstream opens it.
+         */
+        struct InputFile {
+            std::FILE* f{ nullptr };
+            explicit InputFile(const std::filesystem::path& file) {
+#ifdef _WIN32
+                f = _wfsopen(file.c_str(), L"rb", _SH_DENYNO);
+#else
+                f = std::fopen(file.c_str(), "rb");
+#endif
+            }
+            ~InputFile() {
+                if (f) std::fclose(f);
+            }
+            InputFile(const InputFile&) = delete;
+            InputFile& operator=(const InputFile&) = delete;
+        };
+
         /** @brief The whole file as bytes; false when it cannot be read. */
         bool readFile(const std::filesystem::path& file, std::string& bytes) {
-            std::ifstream in(file, std::ios::binary);
-            if (!in) return false;
-            in.seekg(0, std::ios::end);
-            const std::streamoff n = in.tellg();
-            if (n < 0) return false;
+            InputFile in(file);
+            if (!in.f) return false;
+            std::error_code ec;
+            const auto n = std::filesystem::file_size(file, ec);
+            if (ec) return false;
             bytes.resize(static_cast<std::size_t>(n));
-            in.seekg(0, std::ios::beg);
-            return n == 0 || static_cast<bool>(in.read(bytes.data(), n));
+            return n == 0 || std::fread(bytes.data(), 1, bytes.size(), in.f) == bytes.size();
         }
 
     } // namespace
@@ -301,16 +326,16 @@ namespace GnssProcessor {
         out.size_bytes = static_cast<std::uint64_t>(size);
         out.write_time = static_cast<std::int64_t>(time.time_since_epoch().count());
 
-        std::ifstream in(source, std::ios::binary);
-        if (!in) return false;
+        InputFile in(source);
+        if (!in.f) return false;
         std::vector<char> chunk(1 << 20);
         std::uint64_t h = kFnvOffset;
         std::uint64_t read_total = 0;
-        while (in) {
-            in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
-            const auto got = static_cast<std::size_t>(in.gcount());
+        for (;;) {   // to the end of the file, or the first short read (an error)
+            const std::size_t got = std::fread(chunk.data(), 1, chunk.size(), in.f);
             h = fnv1a(chunk.data(), got, h);
             read_total += got;
+            if (got < chunk.size()) break;
         }
         out.content_hash = h;
         return read_total == out.size_bytes;
