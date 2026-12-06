@@ -99,7 +99,7 @@ TEST_F(UserColourDose, UnsetEveryUserReadsTheNetworkKeys) {
     GnssConfig producer;
     ASSERT_TRUE(load("", producer));
     const GnssConfig consumer = producer.deriveClosedLoopConsumerConfig();
-    for (const GnssConfig* c : {&producer, &consumer}) {
+    for (const GnssConfig* c : std::initializer_list<const GnssConfig*>{&producer, &consumer}) {
         EXPECT_DOUBLE_EQ(c->userColourSigmaZenM(), c->getNetworkConfig().phase_colour_sigma_zen_m);
         EXPECT_DOUBLE_EQ(c->userColourTauS(), c->getNetworkConfig().phase_colour_tau_s);
         EXPECT_DOUBLE_EQ(c->userColourElevFloorDeg(), c->getNetworkConfig().phase_colour_elev_floor_deg);
