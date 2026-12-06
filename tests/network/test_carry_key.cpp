@@ -89,7 +89,12 @@ TEST(CarryKeyIdentity, DistinctStringsGiveDistinctKeysOverTheRealIdentities) {
         }
     }
     EXPECT_EQ(by_string.size(), by_key.size());
-    EXPECT_GT(by_key.size(), 5000u);
+    // The count from the table: per constellation, one clock key per satellite (a clock ignores the
+    // signal) and, for each of the two bias kinds, one key per code and one for the empty signal.
+    std::size_t expected = 0;
+    for (const Constellation& c : constellations())
+        expected += static_cast<std::size_t>(c.prn_max) * (1 + 2 * (c.codes.size() + 1));
+    EXPECT_EQ(by_key.size(), expected);
 }
 
 TEST(CarryKeyIdentity, AClockIgnoresTheSignalAndAnEmptyBiasSignalIsItsOwnKey) {
