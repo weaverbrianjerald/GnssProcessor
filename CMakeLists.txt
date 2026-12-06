@@ -1188,6 +1188,7 @@ add_executable(gnss_tests
     tests/network/test_carry_key.cpp
     tests/network/test_carried_id.cpp
     tests/network/test_coupling_snapshot_term.cpp
+    tests/network/test_estimator_typed_column.cpp
     tests/network/test_coupling_long_horizon.cpp
     tests/network/test_carry_recursion_oracle.cpp
     tests/network/test_network_clock_clone.cpp

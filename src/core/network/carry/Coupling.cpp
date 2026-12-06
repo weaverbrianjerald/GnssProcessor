@@ -79,8 +79,13 @@ char letterOfTerm(const CoupledShared& cs) { return cs.id.sat ? cs.id.sat->lette
 }  // namespace
 
 Eigen::Index CouplingRowBuilder::resolveSharedCol(const CoupledShared& cs) const {
+    // A satellite term with a typed key: the estimator's typed index, no key text and no throw
+    // (-1 exactly where the text lookup below throws).
+    if (cs.kind != SharedParamKind::VtecSh)
+        if (const std::optional<CarryKey> k = carryKeyOf(cs.kind, cs.id))
+            return est.sharedColumnOf(k->packed);
     try {
-        // The estimator's lookups take the texts: the renderings of the term's identity.
+        // SH-VTEC, and a term without a key (no identity): the lookups by text, as before.
         switch (cs.kind) {
             case SharedParamKind::Clock:     return est.clockColumn(cs.id.satText());
             case SharedParamKind::PhaseBias: return est.phaseBiasColumn(cs.id.satText(), cs.id.signalText());

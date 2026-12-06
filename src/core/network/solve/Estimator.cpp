@@ -11,6 +11,7 @@
 #include "network/solve/Estimator.hpp"
 
 #include "common/GnssIdentity.hpp"
+#include "network/carry/CouplingExact.hpp"   // carryKeyOf: the typed column index
 #include "filter/StateKeySchema.hpp"
 
 #include <algorithm>
@@ -112,6 +113,10 @@ Eigen::Index NetworkEstimator::registerColumn_(const std::string& sat,
     }
     const Eigen::Index col = static_cast<Eigen::Index>(columns_.size());
     index_.emplace(k, col);
+    // The typed index: canonical texts only (carryKeyOf is one to one on them), and only here,
+    // so a clone or a history column never takes the key of its original.
+    if (const std::optional<CarryKey> ck = carryKeyOf(kind, sat, signal))
+        index_key_.emplace(ck->packed, col);
     columns_.push_back(ColumnDesc{sat, kind, signal});
     return col;
 }
@@ -262,6 +267,11 @@ Eigen::Index NetworkEstimator::phaseBiasColumn(const std::string& sat,
     return index_.at(key_(sat, SharedParamKind::PhaseBias, signal));
 }
 
+Eigen::Index NetworkEstimator::sharedColumnOf(std::uint64_t packed_key) const {
+    const auto it = index_key_.find(packed_key);
+    return it == index_key_.end() ? Eigen::Index{-1} : it->second;
+}
+
 Eigen::Index NetworkEstimator::vtecCoeffColumn(int n, int m, char trig, int layer) const {
     return index_.at(StateKeys::makeVtecShKey(n, m, trig, layer));
 }
@@ -296,6 +306,7 @@ void NetworkEstimator::reset() {
     // neq_ is not reconstructed here; beginEpoch resets it.  The flags are cleared
     // so a fresh register → beginEpoch sequence is valid.
     index_.clear();
+    index_key_.clear();
     columns_.clear();
     n_clones_ = 0;              // the clones are per-epoch columns too
     n_hist_   = 0;              // and so are the history columns
