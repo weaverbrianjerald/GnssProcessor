@@ -14,8 +14,12 @@
   delay to 7.4 mm robust, 8.9 rms (stated sds too small by 1.7), about half of it constant per station over the day,
   the rest decorrelating in 45 to 85 minutes. Mean and median of the three neighbours compared. First ten user starts:
   the user's own wet delay is 50 to 250 mm off in its first 45 minutes, the network 4 to 5 mm.
+  The Oregon float offsets (minute 10 to the first hold) are per site, closed on 2026-12-05: East at COND, MCSO
+  and OAKR is a directional effect of the ionosphere-free code, removed when the user applies the network's
+  ionosphere; Up is shared between the free wet delay and the free ionosphere; no antenna-file gap; the pattern by
+  start hour is noise.
 - **dates in the text:** 2026-12-05 (truth of record at mask 3; record reading on orgF; neighbour combination; first
-  user starts)
+  user starts; the float offsets by site, closed as per-site, night of 2026-12-05)
 - **knobs / posture:** no new key. Truth runs: card UWD W.c3's configuration plus `estimation.cycle_slip.lli_slip_mask`
   3 for the RINEX 2.11 stations. The user starts are gps-user's rows on card ORG's bed.
 - **code:** none. Build design for vetting (text only): `D:/GnssProcessorSupport/gates/user_wet_delay/DESIGN_user_zwd_prior.md`.
@@ -291,3 +295,109 @@ mapping function is not of the size. The mechanism (the risers' phase withheld a
 delay trade along the low-elevation direction) is a candidate, not shown. The test, ordered by the managing session on
 2026-12-05: the orgG network re-run with `network.ring_fix.unsettled_steps` off and the hour-18 users replayed on it.
 Row S1h's bar is read at the hour-18 starts after that test, and at the other hours as stated.
+
+## 2026-12-05 (night): the Oregon float offsets by site, closed as per-site code effects
+
+Source: the managing session's orders of 2026-12-05 night (test arm pcCw, the site table, the closure). Readers and
+outputs in `D:/GnssProcessorSupport/gates/user_wet_delay/row_seed/`: `fork_pcCw.py`, `site_table.py`,
+`code_implied.py`, `code_implied_if.py`, each with its `*_out.txt`, all appended to `drift_out.txt`. The managing
+session's table by site: `D:/GnssProcessorSupport/gates/manager_tools/out/orgn_float_by_site_2026-12-05.txt`
+(tool `orgn_float_by_site.py`). Test arms only, no adoption reading. The float window is minute 10 to the first lasting
+hold (at most 120 minutes), epochs without a hold; Up and East are against the truth of record.
+
+The hour-18 thread in short. The candidate mechanism of the addendum above (the risers' restarted ambiguities) was tested
+with the network's restart rule off (row N18) and is not the cause of the hour-18 drift. Across the 98 pcCo starts the
+mean float Up is +6.3 cm, at hours 06, 09 and 21 as well as at 18. The user's per-satellite code levels on held epochs are
+real but do not predict the float Up, and the pooled code profile by elevation predicts the wrong sign; its lowest band
+alone gives +0.2 cm (`drift_out.txt`, sections 3 to 4c, 1a and B).
+
+**The fork, pcCw.** pcCw = pcCo with only `filter.measurement_noise.code_std_m` 1.0 (pcCo 0.3), the 98 starts, engine
+m1205r15. Licence: 7 pcCo starts rerun on m1205r15 (pcCo15, hour 18 of day 316) are byte-identical to pcCo in both
+closed-loop traces, 14 of 14. The criteria set before the run: carried by the code if the mean float Up falls below +3 cm
+and the hour means flatten; not carried if it stays within 1 cm of +6.3 cm.
+
+| start hour | pcCo float Up, cm | pcCw float Up, cm |
+|---|---|---|
+| all (98) | +6.3 | +4.0 |
+| 03 | +2.2 | +1.6 |
+| 06 | +8.3 | +3.0 |
+| 09 | +11.0 | +7.8 |
+| 12 | -0.3 | -3.6 |
+| 15 | +2.1 | +1.9 |
+| 18 | +9.2 | +8.4 |
+| 21 | +11.6 | +9.0 |
+
+Neither branch: the mean falls by 2.3 cm, the spread of the seven hour means stays 11.9 to 12.6 cm. On minutes 10 to 40
+(every epoch) the mean goes from +6.1 to +3.3 cm. The first lasting hold comes later, median 58.5 against 50.5 minutes
+(paired +7.0 minutes, later at 90 of 97 starts).
+
+**Withdrawn.** The pattern by start hour is not a finding: a mean over the seven users of one hour and one day has a
+standard error of 3 to 5 cm, and hours 03 and 09 do not repeat between days 316 and 318 (the managing session's count;
+section 2 of the hour reading in `drift_out.txt` had said the pattern mostly repeats). The managing session also
+withdrew its statement that the float Up has one sign at all seven sites: by site the float means differ in size and in
+the share of starts with Up above zero (table below).
+
+**By site** (the managing session's table, East / Up cm, float window, 14 starts per site):
+
+| site | pcCo | pcCw | S1h | RLc | RL20 |
+|---|---|---|---|---|---|
+| COND | -16.4 / +9.5 | -8.2 / +4.6 | -12.6 / +5.1 | -5.2 / +4.7 | -3.5 / +3.0 |
+| MCSO | -13.1 / +9.2 | -7.7 / +6.5 | -12.7 / +6.4 | -4.1 / +5.7 | -3.6 / +5.1 |
+| OAKR | -7.2 / +7.0 | -6.8 / +2.7 | -7.8 / +4.4 | -2.2 / +3.1 | -2.7 / +3.2 |
+| TDLS | +0.9 / +8.2 | +2.1 / +4.2 | +4.0 / +4.8 | +2.9 / +6.5 | +2.1 / +6.8 |
+| UKIA | +5.2 / +3.6 | +1.2 / +4.1 | +4.9 / -0.3 | +3.8 / +4.3 | +3.5 / +4.8 |
+| CABL | -2.4 / +5.3 | -1.5 / +4.4 | -2.4 / +5.3 | -2.4 / +5.3 | -2.4 / +5.3 |
+| P381 | +1.7 / +1.2 | +1.0 / +1.7 | +1.7 / +1.2 | +1.3 / +0.8 | +1.2 / +0.8 |
+| all 98 | -4.5 / +6.3 | -2.8 / +4.0 | -3.5 / +3.9 | -0.8 / +4.4 | -0.8 / +4.1 |
+
+RLc and RL20 are the managing session's rows in which the user applies the network's ionosphere. CABL and P381 get no
+seed (outside the 75 km bound), and CABL no network ionosphere. The same quantity elsewhere: the simulator bed +1.1 cm
+(se 0.9), the field -1.1 cm (se 0.8, receiver means from -9.9 to +9.4 cm): the estimator has no upward pull of its own.
+
+**The seven users** (RINEX headers, identical on days 316 and 318; antenna entries in `data/static/atx/igs20.atx`):
+
+| user | receiver | antenna, radome | antenna file | nearest three network receivers, km |
+|---|---|---|---|---|
+| CABL | SEPT POLARX5 5.7.0 | TRM59800.99 SCIT | exact entry (ROBOT; GPS G01 G02) | 107.5, 113.0, 119.7 |
+| COND | SEPT POLARX5 5.6.0 | SEPCHOKE_B3E6 SPKE | exact entry (ROBOT) | 49.6, 52.2, 55.8 |
+| MCSO | SEPT POLARX5 5.6.0 | SEPCHOKE_B3E6 SPKE | exact entry (ROBOT) | 19.1, 22.9, 48.9 |
+| OAKR | TRIMBLE ALLOY 5.44 | TRM115000.00 NONE | exact entry (ROBOT) | 69.8, 76.1, 76.7 |
+| P381 | SEPT POLARX5 5.7.0 | TRM59800.80 SCIT | exact entry (COPIED) | 91.7, 97.7, 122.6 |
+| TDLS | SEPT POLARX5 5.6.0 | LEIAR25.R4 LEIT | exact entry (ROBOT) | 35.3, 35.5, 38.0 |
+| UKIA | SEPT POLARX5 5.6.0 | SEPCHOKE_B3E6 SPKE | exact entry (ROBOT) | 74.5, 81.2, 92.4 |
+
+No fallback can apply. Neither the antenna type (UKIA carries the choke ring of COND and MCSO) nor the distance to the
+network (MCSO has the closest neighbours) separates the two sites with the largest offsets.
+
+**The code by sky sector and the shift it implies.** The user's between-satellite post-fit code residual
+(`closed_loop_sat_trace.csv`), each epoch's mean removed, by azimuth sector and elevation band (azimuth from the nearest
+network station's `network_ionosphere.csv`). In the float window the cells are within 4 cm except three low cells; the
+instrument is weak there, since what the float position absorbs never shows in its residual. On held epochs from minute
+60 (position within 1 cm) every cell is within 4 cm; at MCSO the east sector reads +1 to +3 cm and the west -2 cm, at COND
+the same signs, weaker. Fitted to the range partials (one constant per epoch, weights sin^2 el), the held residuals give
+the shift the code alone would pull the position to:
+
+| user | per signal, E / N / U cm | ionosphere-free, E / N / U cm | float East, pcCo, cm |
+|---|---|---|---|
+| CABL | -0.1 / +0.5 / -4.7 | -2.1 / -0.1 / -0.4 | -2.4 |
+| COND | -0.9 / +1.6 / -0.9 | -6.5 / +2.8 / -18.3 | -16.4 |
+| MCSO | -1.7 / -1.0 / -1.6 | -8.7 / -3.2 / -22.0 | -13.1 |
+| OAKR | -0.2 / +0.5 / -8.7 | -3.1 / -9.2 / -29.4 | -7.2 |
+| P381 | +0.6 / +0.6 / -1.7 | -2.3 / -2.0 / +5.5 | +1.7 |
+| TDLS | +0.0 / -0.4 / -1.8 | -7.0 / -6.5 / +8.1 | +0.9 |
+| UKIA | -0.0 / +0.9 / +2.2 | +0.1 / +8.3 / -4.8 | +5.2 |
+
+The ionosphere-free combination (2.546 C1 - 1.546 C2 of one satellite) is the one a float with free slant ionosphere
+rests on; it amplifies the difference of the two codes about three times. Formal standard errors are 0.4 to 0.9 cm in
+East and understate the real uncertainty (multipath is correlated over minutes). East does not change when a wet-delay
+column is added; Up cannot be read (with that column the fit is ill-conditioned, -133 cm at OAKR).
+
+**Reading and closure.** At COND, MCSO and OAKR the ionosphere-free code implies an East shift of the float's sign, about
+half of it, matching pcCw's halving of the float East at COND and MCSO; the East offset leaves when the network's
+ionosphere is applied (RLc), so it is the code's directional effect acting through the user's free slant ionosphere.
+TDLS and P381 do not follow this pattern. Up falls by a third to a half with the seed (S1h) and by about as much with the
+network's ionosphere: it is carried by the free wet delay and the free ionosphere resting on the same code. Closed by the
+managing session as: Oregon's float offsets are per site; East at COND, MCSO and OAKR is a directional effect in the
+ionosphere-free code, removed by the network's ionosphere; Up is shared between the free wet delay (the seed removes a
+third to a half) and the free ionosphere; no antenna-file gap; the pattern by start hour is noise. No remedy is ordered
+beyond the two regional pieces already going forward; a per-site code term belongs to the noise table by identity.
