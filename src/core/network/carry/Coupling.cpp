@@ -297,6 +297,59 @@ bool CouplingRowBuilder::scalarRowIngredients(Eigen::Index col, double x_lin_val
     return true;
 }
 
+namespace {
+
+/// Per-column sums of one coupling row, kept as the additions in the order they are made.
+///
+/// @ref sorted returns one (column, sum) per column in ascending column order, each sum formed
+/// from 0.0 in the order its additions were made: the values and the order a
+/// std::map<Eigen::Index, double> filled with operator[] += would give, without a tree node
+/// per column.
+struct RowColumnSums {
+    std::vector<std::pair<Eigen::Index, double>> adds;   ///< (column, addend), in the order added
+
+    /// @brief Add @p m to column @p c.
+    /// @param c The shared column.
+    /// @param m The addend.
+    void add(Eigen::Index c, double m) { adds.emplace_back(c, m); }
+
+    /**
+     * @brief The sums by column.
+     * @return One (column, sum) per column, ascending; a stable sort keeps each column's
+     *         additions in the order they were made.
+     */
+    std::vector<std::pair<Eigen::Index, double>> sorted() const {
+        std::vector<std::pair<Eigen::Index, double>> a = adds;
+        std::stable_sort(a.begin(), a.end(),
+                         [](const auto& x, const auto& y) { return x.first < y.first; });
+        std::vector<std::pair<Eigen::Index, double>> out;
+        for (const auto& [c, m] : a) {
+            if (out.empty() || out.back().first != c) out.emplace_back(c, 0.0);
+            out.back().second += m;
+        }
+        return out;
+    }
+};
+
+/// Per-constellation sums of one coupling row (a handful of letters), ascending by letter;
+/// each sum is formed from 0.0 in the order its additions were made, as a std::map<char, double>
+/// filled with operator[] += would hold it.
+struct RowLetterSums {
+    std::vector<std::pair<char, double>> sums;   ///< (letter, sum), ascending by letter
+
+    /// @brief Add @p d to letter @p cc.
+    /// @param cc The constellation letter ('\0' for none).
+    /// @param d  The addend.
+    void add(char cc, double d) {
+        auto it = std::lower_bound(sums.begin(), sums.end(), cc,
+                                   [](const auto& e, char k) { return e.first < k; });
+        if (it == sums.end() || it->first != cc) it = sums.insert(it, {cc, 0.0});
+        it->second += d;
+    }
+};
+
+}  // namespace
+
 bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
                                              const LocalCarry& lc, double var_eff,
                                              double gap, PendCplRow& row, double& sigma2,
@@ -309,8 +362,8 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
     double tu_var  = 0.0;                    // Σ M²·κ·q over the scalar terms (no dense row; SH)
     // Every coefficient is accumulated per column: the dense spread over S, a pinned term
     // and the pivot's deficit can land on one column, and the append assigns (does not add).
-    std::map<Eigen::Index, double> emit;
-    std::map<char, double> out_clk_def;      // clock-family deficit of the terms outside the block
+    RowColumnSums emit;
+    RowLetterSums out_clk_def;               // clock-family deficit of the terms outside the block
     std::vector<std::pair<int, double>> pterms;
     for (const CoupledShared& cs : lc.coupling) {
         if (cs.kind == SharedParamKind::VtecSh) {
@@ -331,7 +384,7 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
                 m = kap * cs.coeff;
                 ++R.cpl_terms_shrunk;
             }
-            emit[c] += m;
+            emit.add(c, m);
             rhs += m * cs.s_prev;
             continue;
         }
@@ -358,21 +411,21 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
         if (!(cs.p_prev > 0.0)) {
             // Datum-pinned: exactly known, kept as harvested.
             if (c < 0) {
-                if (is_clk) out_clk_def[cc] += cs.coeff;
+                if (is_clk) out_clk_def.add(cc, cs.coeff);
                 ++X.terms_out_departed;
                 ++R.cpl_terms_departed;
                 continue;
             }
             ++X.terms_pinned;
             ++R.cpl_terms_present;
-            emit[c] += cs.coeff;
+            emit.add(c, cs.coeff);
             rhs += cs.coeff * cs.s_prev;
             continue;
         }
         if (c < 0 || tuReinitSince(cs, lc.last_seen_s) || readmitDiverted(cs)) {
             // No dense row and not carried into this epoch: marginalized, as the scalar path does.
             dep_var += cs.coeff * cs.coeff * cs.p_prev;
-            if (is_clk) out_clk_def[cc] += cs.coeff;
+            if (is_clk) out_clk_def.add(cc, cs.coeff);
             ++X.terms_out_departed;
             ++R.cpl_terms_departed;
             continue;
@@ -388,10 +441,10 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
             m = kap * cs.coeff;
             ++R.cpl_terms_shrunk;
         }
-        if (is_clk) out_clk_def[cc] += cs.coeff - m;
+        if (is_clk) out_clk_def.add(cc, cs.coeff - m);
         ++X.terms_out_scalar;
         ++R.cpl_terms_present;
-        emit[c] += m;
+        emit.add(c, m);
         rhs += m * cs.s_prev;
     }
     CouplingExactRow xr = couplingExactRow(xe, pterms);
@@ -402,7 +455,7 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
     for (Eigen::Index s = 0; s < xe.nS(); ++s) {
         const double m = xr.m_new(s);
         if (m == 0.0) continue;
-        emit[xe.col_of_s[static_cast<std::size_t>(s)]] += m;
+        emit.add(xe.col_of_s[static_cast<std::size_t>(s)], m);
         rhs += m * xe.shat_s(s);
         X.shrink_abs_sum += std::abs(xr.m_s(s) - m);
     }
@@ -418,9 +471,10 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
     // The clock-family deficit onto the constellation's pinned pivot: the row keeps its
     // harvest identity along the declared clock gauge (the only null direction the rank
     // gate declares here), so the gate sees the same null space as without the projection.
-    std::map<char, double> def = xr.clk_deficit;
-    for (const auto& [cc, d] : out_clk_def) def[cc] += d;
-    for (const auto& [cc, d] : def) {
+    RowLetterSums def;
+    for (const auto& [cc, d] : xr.clk_deficit) def.add(cc, d);
+    for (const auto& [cc, d] : out_clk_def.sums) def.add(cc, d);
+    for (const auto& [cc, d] : def.sums) {
         if (d == 0.0) continue;
         const auto pv = xe.pivot.find(cc);
         if (pv == xe.pivot.end()) {
@@ -441,26 +495,33 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
             }
             const double share = d / static_cast<double>(cs.size());
             for (Eigen::Index s : cs) {
-                emit[xe.col_of_s[static_cast<std::size_t>(s)]] += share;
+                emit.add(xe.col_of_s[static_cast<std::size_t>(s)], share);
                 rhs += share * xe.shat_s(s);
             }
             ++X.gauge_spread;
             continue;
         }
-        emit[pv->second.first] += d;
+        emit.add(pv->second.first, d);
         rhs += d * pv->second.second;
         ++X.gauge_held;
     }
     // The row's terms on the shared-history columns (constant, no walk, prior
     // mean 0, so the right-hand side does not move; no gauge member, so no deficit); a stale
     // generation or a column not registered marginalizes them.  No-op off.
-    if (shx) sharedHistoryRowTerms(*shx, lc, &emit, dep_var, X);
+    // The history adds come after every other addition, as they always did; it takes the
+    // map form of the sums.
+    std::vector<std::pair<Eigen::Index, double>> sums = emit.sorted();
+    if (shx) {
+        std::map<Eigen::Index, double> emit_map(sums.begin(), sums.end());
+        sharedHistoryRowTerms(*shx, lc, &emit_map, dep_var, X);
+        sums.assign(emit_map.begin(), emit_map.end());
+    }
     if (xr.var_raw < 0.0) ++X.var_negative;
     X.var_add_sum += xr.var_add;
     ++X.rows_exact;
     row.shared.clear();
-    row.shared.reserve(emit.size());
-    for (const auto& [c, m] : emit)
+    row.shared.reserve(sums.size());
+    for (const auto& [c, m] : sums)
         if (m != 0.0) row.shared.emplace_back(c, m);
     X.terms_emitted += static_cast<long long>(row.shared.size());
     sigma2 = var_eff + dep_var + tu_var + xr.var_add;
