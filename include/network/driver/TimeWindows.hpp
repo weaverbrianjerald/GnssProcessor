@@ -150,7 +150,7 @@ inline constexpr std::array<NetworkTimeWindowRow, kNetworkTimeWindowCount> kNetw
      NetworkWindowUnit::Seconds, NetworkWindowClock::Decision, 120.0, 120.0,
      "src/core/config/GnssConfigLoadNetwork.cpp loader default"},
     {NetworkTimeWindow::RingFixMaxDecisions, "ring fix decisions per epoch", "network.ring_fix.max_decisions_per_epoch",
-     NetworkWindowUnit::PerEpoch, NetworkWindowClock::Decision, 0.1, 0.4,
+     NetworkWindowUnit::PerEpoch, NetworkWindowClock::Decision, 0.1, 0.0,   // reference 0: no cap
      "src/core/config/GnssConfigLoadNetwork.cpp loader default"},
     {NetworkTimeWindow::RingFixPersist, "ring fix persistence", "network.ring_fix.persist_epochs",
      NetworkWindowUnit::Epochs, NetworkWindowClock::Decision, 300.0, 300.0,
