@@ -387,9 +387,18 @@ namespace GnssProcessor {
             return it != live_orbit_used_.end() && it->second;
         }
 
-        /// Orbit index built by @c loadData: satellite id to its orbit records
-        /// (pointers into the shared orbit vector), sorted by ascending epoch.
-        std::unordered_map<std::string, std::vector<const OrbitData*>> orbit_index_;
+        /**
+         * @brief The orbit index: satellite id to its orbit records, sorted by ascending epoch.
+         *
+         * The pointers point into the orbit record vector this Geometry reads (@c orbits_).  The index belongs to
+         * the shared orbit table of that vector (see @c SatOrbitTable): every Geometry on the same records reads
+         * the same index object.
+         *
+         * @return The index; valid while this Geometry lives.
+         */
+        const std::unordered_map<std::string, std::vector<const OrbitData*>>& orbitIndex() const {
+            return orbit_table_->index;
+        }
 
     private:
         GnssCorrections corrections_;                     /**< GNSS correction models. */
@@ -418,9 +427,9 @@ namespace GnssProcessor {
         /**
          * @brief What getSatellitePV reads of one satellite's orbit records that depends on those records alone.
          *
-         * Built by loadData() beside @c orbit_index_, from the same records and with the same expressions the
-         * query used to evaluate at every call; never written after loadData().  The records cannot change after
-         * it: @c orbits_ is a shared handle to a const vector, set once by the constructor.
+         * Built with the orbit index (buildOrbitTable()), from the same records and with the same expressions the
+         * query used to evaluate at every call; never written after the build.  The records cannot change after
+         * it: the table holds a shared handle to a const vector.
          */
         struct SatOrbitNodes {
             std::vector<SatOrbitNode> valid;    ///< Records passing the node filter, in ascending epoch order.
@@ -430,12 +439,63 @@ namespace GnssProcessor {
                                                 ///< IODE is then -1 for every query.
         };
 
-        /// Per satellite (the keys of @c orbit_index_): the table above.  Filled and cleared only by loadData().
-        std::unordered_map<std::string, SatOrbitNodes> orbit_nodes_;
+        /**
+         * @brief The orbit index and the node tables of one orbit record vector: everything Geometry derives from
+         *        the orbit records alone.
+         *
+         * It depends on the records and on nothing of the Geometry (no configuration, station or logger), so one
+         * table serves every Geometry that reads the same vector: a network run's station models all read the
+         * product cache's single vector and hold one table between them (sharedOrbitTable()).  Immutable once
+         * built; held through @c std::shared_ptr<const SatOrbitTable>.
+         */
+        struct SatOrbitTable {
+            /// The records the table was built from.  Holding them keeps every pointer below valid and keeps the
+            /// vector's address from being reused while the table lives (the registry's key).
+            std::shared_ptr<const std::vector<OrbitData>> records;
+            /// Satellite id to its records (pointers into @c records), sorted by ascending epoch.
+            std::unordered_map<std::string, std::vector<const OrbitData*>> index;
+            /// Per satellite (the keys of @c index): the node table getSatellitePV reads.
+            std::unordered_map<std::string, SatOrbitNodes> nodes;
+        };
+
+        /// The orbit table of @c orbits_, set by loadData(): the shared one when another Geometry already holds
+        /// it, else a new build (then shared with the next Geometry on the same records).
+        std::shared_ptr<const SatOrbitTable> orbit_table_;
+
+        /**
+         * @brief Builds the orbit table of one record vector.
+         *
+         * The index skips records with an empty satellite id and sorts each satellite's records by
+         * TimeUtils::continuousGpsSeconds(); the node table per satellite holds the SP3 interval (the median of
+         * the first ten positive spacings, 300 s fallback), the gap bound, the records passing the node filter
+         * (valid, finite position with its norm inside the orbit shell) with their epochs, and whether every
+         * record's IODE is unknown.
+         *
+         * @param records The orbit records (not null).
+         * @return A new table holding @p records.
+         */
+        static std::shared_ptr<const SatOrbitTable> buildOrbitTable(std::shared_ptr<const std::vector<OrbitData>> records);
+
+        /**
+         * @brief The orbit table of a record vector: the one a living Geometry already holds, else a new build.
+         *
+         * A process-wide registry maps a vector's address to a weak handle of its table.  The lookup, the build
+         * and the registration run under one mutex, so concurrent constructors on the same records build the
+         * table once and every caller receives the same object; a published table is never written again, so
+         * readers need no lock.  A registered address cannot name a different vector while its table lives,
+         * because the table holds the vector; an expired entry is rebuilt (and expired entries are pruned).
+         *
+         * @param records The orbit records (not null).
+         * @return The shared table of @p records.
+         */
+        static std::shared_ptr<const SatOrbitTable> sharedOrbitTable(const std::shared_ptr<const std::vector<OrbitData>>& records);
 
         /// The unit suite of the table (tests/test_geometry_sat_pv_table.cpp) sets @c orbits_ to synthetic
-        /// records and re-runs loadData(), then reads @c orbit_nodes_ against its own tables.
+        /// records and re-runs loadData(), then reads the orbit table against its own tables.
         friend struct GeometrySatPvTestAccess;
+        /// The unit suite of the shared table (tests/test_geometry_orbit_table_shared.cpp) compares table
+        /// addresses across Geometry objects and a shared table with a direct buildOrbitTable().
+        friend struct GeometryOrbitTableTestAccess;
 
         std::vector<double> klobuchar_coeffs_;            /**< Klobuchar ionospheric coefficients. */
         const std::map<std::string, std::vector<std::string>> signal_priorities_; /**< Signal priorities per GNSS system. */

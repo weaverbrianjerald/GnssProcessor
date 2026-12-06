@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <mutex>
 #include <numeric>
 #include <unordered_map>
 
@@ -85,22 +86,21 @@ namespace GnssProcessor {
                                        : SsrCorrectionStore::getInstance();
         }
 
-        void Geometry::loadData() {
-            log_manager_.getLogger("geometry")->debug("Begin satellite orbit index");
-
-            orbit_index_.clear();
-            orbit_nodes_.clear();
+        std::shared_ptr<const Geometry::SatOrbitTable>
+        Geometry::buildOrbitTable(std::shared_ptr<const std::vector<OrbitData>> records) {
+            auto t = std::make_shared<SatOrbitTable>();
+            t->records = std::move(records);
 
             // Build orbit index: satellite -> vector of pointers to OrbitData.
-            // The index stores raw pointers into the shared orbits_ vector, which
-            // stays alive because this Geometry holds a shared_ptr<const> to it.
-            for (const OrbitData& od : *orbits_) {
+            // The index stores raw pointers into the records, which stay alive
+            // because the table holds a shared_ptr<const> to them.
+            for (const OrbitData& od : *t->records) {
                 if (od.satellite.empty()) continue;
-                orbit_index_[od.satellite].push_back(&od);
+                t->index[od.satellite].push_back(&od);
             }
 
             // Sort per-satellite entries by time (ascending) to make interpolation/search predictable
-            for (auto& kv : orbit_index_) {
+            for (auto& kv : t->index) {
                 auto& vec = kv.second;
                 std::sort(vec.begin(), vec.end(), [](const OrbitData* a, const OrbitData* b) {
                     return TimeUtils::continuousGpsSeconds(a->time) < TimeUtils::continuousGpsSeconds(b->time);
@@ -111,9 +111,9 @@ namespace GnssProcessor {
             // interval and the gap bound, the records passing the node filter with their epochs, and
             // whether every record's IODE is unknown.  Built here once, never inside the const query
             // (worker threads call it concurrently), from the sorted index above.
-            for (const auto& kv : orbit_index_) {
+            for (const auto& kv : t->index) {
                 const auto& sat_orbits = kv.second;
-                SatOrbitNodes& table = orbit_nodes_[kv.first];
+                SatOrbitNodes& table = t->nodes[kv.first];
 
                 // The epoch interval: the median of the first ten positive spacings between
                 // consecutive records, 300 s when there is none.
@@ -147,7 +147,40 @@ namespace GnssProcessor {
                     [](const OrbitData* o) { return o->iode == -1; });
             }
 
-            log_manager_.getLogger("geometry")->info("Built orbit index for {} satellites", orbit_index_.size());
+            return t;
+        }
+
+        std::shared_ptr<const Geometry::SatOrbitTable>
+        Geometry::sharedOrbitTable(const std::shared_ptr<const std::vector<OrbitData>>& records) {
+            // Keyed by the vector's address.  A live entry's table holds that vector, so the address
+            // cannot be reused by another vector while the entry can be locked.
+            static std::mutex registry_mutex;
+            static std::unordered_map<const std::vector<OrbitData>*, std::weak_ptr<const SatOrbitTable>> registry;
+
+            const std::lock_guard<std::mutex> lock(registry_mutex);
+            auto& entry = registry[records.get()];
+            if (auto live = entry.lock()) {
+                return live;
+            }
+            auto built = buildOrbitTable(records);
+            entry = built;
+            // Drop the entries whose tables every Geometry has released.
+            for (auto it = registry.begin(); it != registry.end();) {
+                if (it->second.expired()) it = registry.erase(it);
+                else ++it;
+            }
+            return built;
+        }
+
+        void Geometry::loadData() {
+            log_manager_.getLogger("geometry")->debug("Begin satellite orbit index");
+
+            // The index and node tables depend on the orbit records alone: every Geometry on the
+            // same records (a network run's station models on the product cache's vector) shares
+            // one table; the first one builds it.
+            orbit_table_ = sharedOrbitTable(orbits_);
+
+            log_manager_.getLogger("geometry")->info("Built orbit index for {} satellites", orbit_table_->index.size());
 
             // Ocean tidal loading source precedence: SIF → BLQ → EOT20 grid → zero.
             //   1. If station info is enabled (or model_corrections.otl_from_sif is
@@ -1120,9 +1153,9 @@ namespace GnssProcessor {
                 return std::make_pair(pos, vel);
             };
 
-            // O(1) lookup of the satellite's table (its keys are those of orbit_index_)
-            auto it = orbit_nodes_.find(satellite);
-            if (it == orbit_nodes_.end()) {
+            // O(1) lookup of the satellite's table (its keys are those of the orbit index)
+            auto it = orbit_table_->nodes.find(satellite);
+            if (it == orbit_table_->nodes.end()) {
                 if (auto r = liveFallback()) return *r;
                 log_manager_.getLogger("geometry")->warn("getSatellitePV: no orbit data for {}", satellite);
                 return zero_result;
@@ -1394,8 +1427,8 @@ namespace GnssProcessor {
             // below is skipped; the satellite has records here (it has valid nodes).
             int brdc_iode = -1;
             if (!sat_table.iode_all_unknown) {
-                const auto it_idx = orbit_index_.find(satellite);
-                if (it_idx != orbit_index_.end() && !it_idx->second.empty()) {
+                const auto it_idx = orbit_table_->index.find(satellite);
+                if (it_idx != orbit_table_->index.end() && !it_idx->second.empty()) {
                     const double t_query = TimeUtils::continuousGpsSeconds(time);
                     const OrbitData* closest = nullptr;
                     double best_dt = std::numeric_limits<double>::max();
