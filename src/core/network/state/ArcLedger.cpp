@@ -190,6 +190,75 @@ namespace GnssProcessor {
             if (!row.ledger) row.ledger.emplace();
             return *row.ledger;
         }
+
+        /// The raw-side step of one sighting of the arc of @p row at epoch @p epoch_idx (time
+        /// @p t_s): the machine of ArcLedger::observe, whichever way the row was found.
+        ArcStep stepOnSighting(net::ArcState& row, bool modelled, long long epoch_idx, double t_s) {
+            ArcRecord& a = recordOf(row);
+
+            ArcStep s;
+            s.from = a.state;
+            switch (a.state) {
+            case ArcState::Absent:
+            case ArcState::Dead:
+                // A birth.  The previous generation is returned on the step so a caller can
+                // tell a true first sighting (0) from a return after a death, a distinction
+                // the anchor election does not make.
+                s.transition     = ArcTransition::Birth;
+                s.prev_generation = a.generation;
+                s.gap_len_ep     = (a.ep_last_seen < 0)
+                                     ? 0
+                                     : static_cast<int>(epoch_idx - a.ep_last_seen - 1);
+                ++a.generation;
+                if (a.ep_first_seen < 0) a.ep_first_seen = epoch_idx;
+                a.state          = ArcState::Tracking;
+                a.ep_state_changed = epoch_idx;
+                a.gap_len_ep     = 0;
+                a.reason_mask    = kArcReasonNone;
+                break;
+            case ArcState::Gap:
+                // A re-entry inside the horizon.  The gap length is the number of epochs
+                // missed, the unit every existing re-entry instrument reports.
+                s.transition = ArcTransition::Reentry;
+                s.gap_len_ep = static_cast<int>(epoch_idx - a.ep_last_seen - 1);
+                a.gap_len_ep = s.gap_len_ep;
+                a.state      = ArcState::Reentered;
+                a.ep_state_changed = epoch_idx;
+                break;
+            case ArcState::Reentered:
+                // The epoch after a re-entry: back to the steady state, silently.
+                a.state      = ArcState::Tracking;
+                a.ep_state_changed = epoch_idx;
+                a.gap_len_ep = 0;
+                break;
+            case ArcState::Tracking:
+                break;
+            }
+            a.ep_last_seen  = epoch_idx;
+            a.t_last_seen_s = t_s;
+            a.modelled      = modelled;
+            // The row's lifecycle (decision D4): a first sighting, or a return after a
+            // departure.  It survives the forget sweep (D8), so it is never a second birth.
+            net::Lifecycle& seen = row.seen;
+            if (seen.life == net::Life::Absent) {
+                seen.life     = net::Life::Present;
+                seen.ep_first = epoch_idx;
+            } else if (seen.life == net::Life::Departed) {
+                seen.life = net::Life::Returned;
+            }
+            seen.ep_last = epoch_idx;
+            s.to            = a.state;
+            s.generation    = a.generation;
+            s.reason_mask   = a.reason_mask;
+            // The admitted side as it stands at this epoch, so a raw
+            // re-entry event states both gap lengths.  This epoch's admitted pass runs
+            // later (downstream), so the number is the admitted gap that is open as the
+            // raw arc returns, which is the quantity a reader of the raw edge needs.
+            s.adm_state      = a.adm_state;
+            s.adm_gap_len_ep = a.admittedGapEp(epoch_idx);
+            s.adm_generation = a.adm_generation;
+            return s;
+        }
     }  // namespace
 
     const ArcLedger::Table& ArcLedger::arcs() const { return ents_->arcs; }
@@ -217,71 +286,22 @@ namespace GnssProcessor {
     }
 
     ArcStep ArcLedger::observe(const Key& key, bool modelled) {
-        net::ArcState& row = rowOf(*ents_, key);
-        ArcRecord& a = recordOf(row);
+        return stepOnSighting(rowOf(*ents_, key), modelled, epoch_idx_, t_s_);
+    }
 
-        ArcStep s;
-        s.from = a.state;
-        switch (a.state) {
-        case ArcState::Absent:
-        case ArcState::Dead:
-            // A birth.  The previous generation is returned on the step so a caller can
-            // tell a true first sighting (0) from a return after a death, a distinction
-            // the anchor election does not make.
-            s.transition     = ArcTransition::Birth;
-            s.prev_generation = a.generation;
-            s.gap_len_ep     = (a.ep_last_seen < 0)
-                                 ? 0
-                                 : static_cast<int>(epoch_idx_ - a.ep_last_seen - 1);
-            ++a.generation;
-            if (a.ep_first_seen < 0) a.ep_first_seen = epoch_idx_;
-            a.state          = ArcState::Tracking;
-            a.ep_state_changed = epoch_idx_;
-            a.gap_len_ep     = 0;
-            a.reason_mask    = kArcReasonNone;
-            break;
-        case ArcState::Gap:
-            // A re-entry inside the horizon.  The gap length is the number of epochs
-            // missed, the unit every existing re-entry instrument reports.
-            s.transition = ArcTransition::Reentry;
-            s.gap_len_ep = static_cast<int>(epoch_idx_ - a.ep_last_seen - 1);
-            a.gap_len_ep = s.gap_len_ep;
-            a.state      = ArcState::Reentered;
-            a.ep_state_changed = epoch_idx_;
-            break;
-        case ArcState::Reentered:
-            // The epoch after a re-entry: back to the steady state, silently.
-            a.state      = ArcState::Tracking;
-            a.ep_state_changed = epoch_idx_;
-            a.gap_len_ep = 0;
-            break;
-        case ArcState::Tracking:
-            break;
-        }
-        a.ep_last_seen  = epoch_idx_;
-        a.t_last_seen_s = t_s_;
-        a.modelled      = modelled;
-        // The row's lifecycle (decision D4): a first sighting, or a return after a
-        // departure.  It survives the forget sweep (D8), so it is never a second birth.
-        net::Lifecycle& seen = row.seen;
-        if (seen.life == net::Life::Absent) {
-            seen.life     = net::Life::Present;
-            seen.ep_first = epoch_idx_;
-        } else if (seen.life == net::Life::Departed) {
-            seen.life = net::Life::Returned;
-        }
-        seen.ep_last = epoch_idx_;
-        s.to            = a.state;
-        s.generation    = a.generation;
-        s.reason_mask   = a.reason_mask;
-        // The admitted side as it stands at this epoch, so a raw
-        // re-entry event states both gap lengths.  This epoch's admitted pass runs
-        // later (downstream), so the number is the admitted gap that is open as the
-        // raw arc returns, which is the quantity a reader of the raw edge needs.
-        s.adm_state      = a.adm_state;
-        s.adm_gap_len_ep = a.admittedGapEp(epoch_idx_);
-        s.adm_generation = a.adm_generation;
-        return s;
+    ArcStep ArcLedger::observe(const ArcId& id, bool modelled) {
+        return stepOnSighting(ents_->arcs[id], modelled, epoch_idx_, t_s_);
+    }
+
+    std::optional<ArcId> ArcLedger::arcOfKey(int station, const SatId& sat, const std::string& signal) {
+        // net::arcKey reads the satellite only for its system when it converts the signal
+        // (arcSignalOf), and the empty signal is the satellite-wide id whatever the system.
+        // So the signal goes through net::arcKey with the no-satellite id, and the result
+        // takes sat's system: the same conditions and the same value, by construction.
+        if (signal.empty()) return ArcId{ StationId{ station }, sat, SignalId{} };
+        const std::optional<ArcId> g = net::arcKey(net::ArcTuple{ station, std::string(), signal });
+        if (!g) return std::nullopt;
+        return ArcId{ StationId{ station }, sat, SignalId{ sat.sys, g->signal.digit, g->signal.attribute } };
     }
 
     void ArcLedger::endEpoch(const std::set<int>& present_stations,

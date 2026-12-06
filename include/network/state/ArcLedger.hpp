@@ -77,6 +77,7 @@
 
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <tuple>
@@ -413,6 +414,35 @@ namespace GnssProcessor {
          * @return The step taken: @c Birth, @c Reentry, or @c None.
          */
         ArcStep observe(const Key& key, bool modelled);
+
+        /**
+         * @brief @c observe of an arc already held as its identity: the same step on the
+         *        same row, with no text key built or parsed.
+         *
+         * For an @p id that @ref arcOfKey returned for a key, the call is @c observe of
+         * that key (the row is the one the key converts to).  A key that does not convert
+         * has no identity and goes through @c observe(const Key&, bool), which counts it.
+         *
+         * @param id       The arc.
+         * @param modelled The roster's @c Modelled role for this signal this epoch.
+         * @return The step taken: @c Birth, @c Reentry, or @c None.
+         */
+        ArcStep observe(const ArcId& id, bool modelled);
+
+        /**
+         * @brief The arc of the key (@p station, @p sat as text, @p signal), as net::arcKey
+         *        converts it, from a satellite the caller parsed once.
+         *
+         * net::arcKey reads the satellite text through net::satIdKey and uses the
+         * satellite's system for the signal, so the signal is converted here by the same
+         * rule and given @p sat's system.  Counts nothing.
+         *
+         * @param station The station index.
+         * @param sat     net::satIdKey of the key's satellite text (a value it returned).
+         * @param signal  The key's signal text, e.g. "L1C".
+         * @return The arc, or @c std::nullopt where net::arcKey refuses the signal.
+         */
+        static std::optional<ArcId> arcOfKey(int station, const SatId& sat, const std::string& signal);
 
         /**
          * @brief Close the open epoch: gap and kill the arcs that were not observed.

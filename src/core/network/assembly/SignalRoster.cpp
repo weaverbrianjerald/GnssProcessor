@@ -1280,6 +1280,8 @@ namespace GnssProcessor {
                 {
                     for (const RinexObservation* o : obs_by_cons[slot]) {
                         if (o->satellite.empty()) continue;
+                        // The satellite is parsed once per observation, not once per code.
+                        const std::optional<SatId> sat_id = net::satIdKey(o->satellite);
                         for (const auto& [key, val] : o->measurements) {
                             (void)val;
                             if (!isObsKey(key, ObsType::Phase)) continue;
@@ -1297,8 +1299,16 @@ namespace GnssProcessor {
                                     || std::find(cell->second.modelled_extra.begin(),
                                                  cell->second.modelled_extra.end(), key)
                                            != cell->second.modelled_extra.end());
-                            const ArcLedger::Key ak{ static_cast<int>(i), o->satellite, key };
-                            const ArcStep step = ctx.arc_ledger.observe(ak, modelled);
+                            // A key that converts to an arc is observed by its identity; any
+                            // other key goes through the text call, which counts it under
+                            // Converter::Arc once per call, as before.
+                            const std::optional<ArcId> arc_id =
+                                sat_id ? ArcLedger::arcOfKey(static_cast<int>(i), *sat_id, key)
+                                       : std::nullopt;
+                            const ArcStep step = arc_id
+                                ? ctx.arc_ledger.observe(*arc_id, modelled)
+                                : ctx.arc_ledger.observe(
+                                      ArcLedger::Key{ static_cast<int>(i), o->satellite, key }, modelled);
                             if (step.transition == ArcTransition::Birth) {
                                 ++ctr.arc_birth;
                                 if (step.gap_len_ep >= 2 && step.gap_len_ep <= 30)

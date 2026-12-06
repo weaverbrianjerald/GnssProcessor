@@ -763,6 +763,7 @@ add_executable(gnss_tests
     tests/network/test_net_small_defects.cpp
     tests/network/test_signal_roster_sites.cpp
     tests/network/test_arc_ledger.cpp
+    tests/network/test_arc_ledger_typed_observe.cpp
     tests/network/test_ledger_anchor.cpp
     tests/test_ledger_reentry.cpp
     tests/test_ledger_emit.cpp
