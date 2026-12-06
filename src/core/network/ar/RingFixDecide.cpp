@@ -29,9 +29,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <limits>
 #include <optional>
+#include <string_view>
 #include <tuple>
+#include <unordered_map>
 
 namespace GnssProcessor {
 
@@ -107,11 +110,6 @@ const char* auditName(RingFixAudit a) {
         case RingFixAudit::Unlisted: return "unlisted";
     }
     return "?";
-}
-
-std::string cellOf(double v, int digits) {
-    if (!std::isfinite(v)) return std::string();
-    return fmt::format("{:.{}f}", v, digits);
 }
 
 // ---- The re-attachment of untied satellites (network.ring_fix.reattach) ----
@@ -420,6 +418,57 @@ RingFixDecideChain networkRingFixDecideChain(NetworkRun& run, const NetworkEpoch
     return chain;
 }
 
+namespace {
+
+/// The keys and values of one chord triple (satellite, band-1 signal, band-2 signal) that do not depend on the
+/// station: built at the triple's first row in the epoch and read by every station's row of it, in place of
+/// rebuilding them row by row.  Each is the value the row computed before: the same function of the same texts.
+struct RingFixRowKeys {
+    std::string sys_key;               ///< constellationKey(systemOfSat(sat)) ("G").
+    std::string family;                ///< The pair family "G:L1C/L2W", the key of the pair counters.
+    bool        considered{false};     ///< rf.pairConsidered(sys_key, sig1, sig2).
+    long long*  pair_count{nullptr};   ///< Its pair_link_epochs counter, fetched (and created) at its first
+                                       ///< considered row, as the row's operator[] did.
+    double      lambda1{0.0};          ///< chainWavelengthM(sat, sig1).
+    double      lambda2{0.0};          ///< chainWavelengthM(sat, sig2).
+    std::string sat_vertex;            ///< chainVertexKey(sat).
+    /// rings.find(ringFixGroupOf(sat, sig1)).
+    decltype(RingFixDecideChain::rings)::const_iterator ring_group;
+    /// root_of.find(ringFixGroupOf(sat, sig1)).
+    decltype(RingFixDecideChain::root_of)::const_iterator root_group;
+};
+
+/// The epoch's keys of a chord row's triple, built at the triple's first row.
+/// @param keys    The epoch's keys by triple (filled here).
+/// @param scratch Storage for the lookup text (overwritten).
+/// @param r       The chord row.
+/// @param rf      The ring fix (its pair list).
+/// @param chain   The chain this epoch (its rings and roots, unchanged while the readings run).
+/// @return The triple's keys.
+RingFixRowKeys& ringFixRowKeysOf(std::unordered_map<std::string, RingFixRowKeys>& keys, std::string& scratch,
+                                 const ChainChordRow& r, const NetworkRingFix& rf, const RingFixDecideChain& chain) {
+    scratch.assign(r.sat);
+    scratch += '|';
+    scratch += r.sig1;
+    scratch += '|';
+    scratch += r.sig2;
+    const auto found = keys.find(scratch);
+    if (found != keys.end()) return found->second;
+    RingFixRowKeys k;
+    k.sys_key = constellationKey(systemOfSat(r.sat));
+    k.family = k.sys_key + ":" + r.sig1 + "/" + r.sig2;
+    k.considered = rf.pairConsidered(k.sys_key, r.sig1, r.sig2);
+    k.lambda1 = chainWavelengthM(r.sat, r.sig1);
+    k.lambda2 = chainWavelengthM(r.sat, r.sig2);
+    k.sat_vertex = chainVertexKey(r.sat);
+    const std::string g = ringFixGroupOf(r.sat, r.sig1);
+    k.ring_group = chain.rings.find(g);
+    k.root_group = chain.root_of.find(g);
+    return keys.emplace(scratch, std::move(k)).first->second;
+}
+
+}  // namespace
+
 RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const NetworkEpoch& ep,
                                                    const RingFixDecideChain& chain) {
     // ---- From the run and the epoch ----
@@ -449,9 +498,13 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
     // Each station's chord floats are recorded for the chain frame's chord table of this epoch, which asks the
     // same of the same estimator after the solve (network/ar/RingFix.hpp, RingFixChordFloats).
     ringFixChordFloatsOpen(rf.chord_floats, t.week, t.tow);
+    // The keys of each chord triple, built once in the epoch (at its first row) and read by every station.
+    std::unordered_map<std::string, RingFixRowKeys> row_keys;
+    std::string row_key_text;
     for (std::size_t i = 0; i < stations.size() && i < asm_res.size() && i < est_index_of.size(); ++i) {
         if (est_index_of[i] < 0) continue;
         const int ii = static_cast<int>(i);
+        const std::string station_vertex = chainVertexKey(ii);
         const StationAssembly& R = asm_res[i];
         const ChainAmbColumns cols = chainAmbColumns(R);
         std::vector<ChainChordRow> rows = chainStationChordRows(ii, stations[i].name, cols, tree_arcs, chain_signals,
@@ -470,17 +523,20 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
         bool code_formed = false;
         for (std::size_t r_i = 0; r_i < rows.size(); ++r_i) {
             const ChainChordRow& r = rows[r_i];
-            const std::string sys_key = constellationKey(systemOfSat(r.sat));
-            if (!rf.pairConsidered(sys_key, r.sig1, r.sig2)) {
+            RingFixRowKeys& k = ringFixRowKeysOf(row_keys, row_key_text, r, rf, chain);
+            if (!k.considered) {
                 ++rf.counters.excluded_link_epochs;   // never decided, held or traced
-                rf.counters.excluded_families.add(sys_key + ":" + r.sig1 + "/" + r.sig2);
+                rf.counters.excluded_families.add(k.family);
                 continue;
             }
-            if (!rf.pairs.empty()) ++rf.counters.pair_link_epochs[sys_key + ":" + r.sig1 + "/" + r.sig2];
+            if (!rf.pairs.empty()) {
+                if (k.pair_count == nullptr) k.pair_count = &rf.counters.pair_link_epochs[k.family];
+                ++*k.pair_count;
+            }
             RingFixDecideObs o;
             o.id = {ii, r.sat, r.sig1, r.sig2};
-            o.lambda1 = chainWavelengthM(r.sat, r.sig1);
-            o.lambda2 = chainWavelengthM(r.sat, r.sig2);
+            o.lambda1 = k.lambda1;
+            o.lambda2 = k.lambda2;
             o.have_float = station_ok && filled[r_i] != 0;
             if (o.have_float) {
                 o.f1 = r.float_cyc_1; o.f2 = r.float_cyc_2;
@@ -488,16 +544,13 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
                 gate_of[o.id] = ringFixGate(o.f1, o.f2, o.q11, o.q12, o.q22, o.lambda1, o.lambda2,
                                             rf.sigma_scale, rf.max_frac_cyc);
             }
-            const std::string g = ringFixGroupOf(r.sat, r.sig1);
-            const auto rg = rings.find(g);
-            if (rg != rings.end()) {
-                const auto ri = rg->second.find({chainVertexKey(ii), chainVertexKey(r.sat)});
-                if (ri != rg->second.end()) { o.ring = ri->second.ring; o.candidate = ri->second.candidate; }
+            if (k.ring_group != rings.end()) {
+                const auto ri = k.ring_group->second.find({station_vertex, k.sat_vertex});
+                if (ri != k.ring_group->second.end()) { o.ring = ri->second.ring; o.candidate = ri->second.candidate; }
             }
-            const auto rt = root_of.find(g);
-            if (rt != root_of.end()) {
-                const auto v = rt->second.find(chainVertexKey(ii));
-                if (v != rt->second.end()) o.root = v->second;
+            if (k.root_group != root_of.end()) {
+                const auto v = k.root_group->second.find(station_vertex);
+                if (v != k.root_group->second.end()) o.root = v->second;
             }
             const auto cy1 = cyc_of.find({ii, r.sat, r.sig1});
             if (cy1 != cyc_of.end()) o.have_lat1 = chainLatticeChordInteger(lattice, *cy1->second, o.lat1);
@@ -1114,6 +1167,102 @@ static const char* ringFixLinkState(bool held_before, const RingFixEvent* ev) {
 /// A state the user's ionosphere reads as the network holding the link's integers.
 static bool ringFixStateInteger(const std::string& state) { return state == "held" || state == "decided"; }
 
+namespace {
+
+/// A text cell appended as it is.
+void appendText(std::string& b, std::string_view s) { b.append(s.data(), s.size()); }
+
+/// An integer cell appended in decimal: the bytes of the stream's default (operator<< on an int) and of
+/// std::to_string.
+void appendInt(std::string& b, long long v) { fmt::format_to(std::back_inserter(b), "{}", v); }
+
+/// A double cell appended in fixed notation at @p digits, nothing when it is not finite: the formatter of
+/// the trace's cells since they were written cell by cell (fmt::format into a new string, then the stream).
+void appendFixed(std::string& b, double v, int digits) {
+    if (std::isfinite(v)) fmt::format_to(std::back_inserter(b), "{:.{}f}", v, digits);
+}
+
+/// The week and the time of week, the first two cells of every row, each followed by its comma.
+void appendTime(std::string& b, int week, double tow) {
+    appendInt(b, week);
+    b += ',';
+    fmt::format_to(std::back_inserter(b), "{:.3f}", tow);
+    b += ',';
+}
+
+}  // namespace
+
+void ringFixTraceLinkRowAppend(std::string& b, int week, double tow, const std::string& station,
+                               const RingFixDecideObs& o, RingFixOrder order, const char* state,
+                               const std::string& cause, const RingFixGate& gr, const RingFixLink& L,
+                               const std::string& audit_cell) {
+    const bool integers = L.held || gr.valid;
+    appendTime(b, week, tow);
+    appendText(b, station);     b += ',';
+    appendText(b, o.id.sat);    b += ',';
+    appendText(b, o.id.sig1);   b += ',';
+    appendText(b, o.id.sig2);   b += ',';
+    appendInt(b, o.ring);       b += ',';
+    appendInt(b, (order == RingFixOrder::Certain ? o.have_float : o.candidate) ? 1 : 0);
+    b += ',';
+    appendText(b, state);       b += ',';
+    appendText(b, cause);       b += ',';
+    if (o.have_float) appendFixed(b, o.f1, 4);
+    b += ',';
+    if (o.have_float) appendFixed(b, o.f2, 4);
+    b += ',';
+    if (gr.valid) appendFixed(b, gr.n_if, 4);
+    b += ',';
+    if (gr.valid) appendFixed(b, gr.sigma_if, 4);
+    b += ',';
+    if (gr.valid) appendFixed(b, gr.frac_if, 4);
+    b += ',';
+    if (gr.valid) appendInt(b, gr.wl);
+    b += ',';
+    if (gr.valid) appendFixed(b, gr.frac_wl, 4);
+    b += ',';
+    if (integers) appendInt(b, L.held ? L.n1 : gr.n1);
+    b += ',';
+    if (integers) appendInt(b, L.held ? L.n2 : gr.n2);
+    b += ',';
+    if (o.have_lat1) appendInt(b, o.lat1);
+    b += ',';
+    if (o.have_lat2) appendInt(b, o.lat2);
+    b += ',';
+    if (o.have_resid) appendFixed(b, o.resid_if_m, 5);
+    b += ',';
+    appendInt(b, L.streak);     b += ',';
+    appendText(b, audit_cell);  b += '\n';
+}
+
+void ringFixTraceCascadeRowAppend(std::string& b, int week, double tow, const std::string& station,
+                                  const RingFixCascadeTraceRow& tr) {
+    appendTime(b, week, tow);
+    appendText(b, station);     b += ',';
+    appendText(b, tr.id.sat);   b += ',';
+    appendText(b, tr.id.sig1);  b += ',';
+    appendText(b, tr.id.sig2);  appendText(b, ",-1,1,");
+    appendText(b, tr.state);    b += ',';
+    appendText(b, tr.cause);    b += ',';
+    if (tr.have_float) appendFixed(b, tr.f_ref, 4);
+    b += ',';
+    if (tr.have_float) appendFixed(b, tr.f3, 4);
+    appendText(b, ",,");
+    if (tr.gate.valid) appendFixed(b, tr.gate.sigma, 4);
+    appendText(b, ",,");
+    if (tr.gate.valid) appendInt(b, tr.gate.d);
+    b += ',';
+    if (tr.gate.valid) appendFixed(b, tr.gate.frac, 4);
+    b += ',';
+    appendInt(b, tr.n_ref);     b += ',';
+    if (tr.have_n3) appendInt(b, tr.n3);
+    appendText(b, ",,,");
+    if (tr.have_resid) appendFixed(b, tr.resid_m, 5);
+    b += ',';
+    appendInt(b, tr.streak);    b += ',';
+    appendText(b, tr.audit);    b += '\n';
+}
+
 void networkRingFixDecideTrace(NetworkRun& run, const NetworkEpoch& ep, const RingFixDecideReadings& readings,
                                const RingFixDecideAudit& audit, const std::vector<RingFixEvent>& decisions,
                                const RingFixDecideCascades& cascades) {
@@ -1147,6 +1296,9 @@ void networkRingFixDecideTrace(NetworkRun& run, const NetworkEpoch& ep, const Ri
             if (ringFixStateInteger(tr.state)) link_iono.ring_integer.emplace(tr.id.station, tr.id.sat);
     }
     if (!traces.ring_fix_trace.is_open()) return;
+    // The trace's row buffer: kept across rows and epochs so a row allocates nothing once it has grown, and
+    // cleared at each row's start.
+    thread_local std::string ring_fix_row;
     for (const RingFixDecideObs& o : links) {
         const RingFixLink& L = rf.links.at(o.id);
         const RingFixEvent* ev = eventOf(o.id);
@@ -1164,39 +1316,18 @@ void networkRingFixDecideTrace(NetworkRun& run, const NetworkEpoch& ep, const Ri
         else if (state[0] == 'd' && !rf.audit.empty())
             audit_cell = auditName(ringFixAuditLink(rf.audit, stations[static_cast<std::size_t>(o.id.station)].name,
                                                     o.id, L.n1, L.n2));
-        traces.ring_fix_trace
-            << t.week << ',' << fmt::format("{:.3f}", t.tow) << ','
-            << stations[static_cast<std::size_t>(o.id.station)].name << ',' << o.id.sat << ',' << o.id.sig1
-            << ',' << o.id.sig2 << ',' << o.ring << ','
-            << ((rf.order == RingFixOrder::Certain ? o.have_float : o.candidate) ? 1 : 0) << ',' << state << ','
-            << cause << ',' << (o.have_float ? cellOf(o.f1, 4) : std::string()) << ','
-            << (o.have_float ? cellOf(o.f2, 4) : std::string()) << ','
-            << (gr.valid ? cellOf(gr.n_if, 4) : std::string()) << ','
-            << (gr.valid ? cellOf(gr.sigma_if, 4) : std::string()) << ','
-            << (gr.valid ? cellOf(gr.frac_if, 4) : std::string()) << ','
-            << (gr.valid ? std::to_string(gr.wl) : std::string()) << ','
-            << (gr.valid ? cellOf(gr.frac_wl, 4) : std::string()) << ','
-            << ((L.held || gr.valid) ? std::to_string(L.held ? L.n1 : gr.n1) : std::string()) << ','
-            << ((L.held || gr.valid) ? std::to_string(L.held ? L.n2 : gr.n2) : std::string()) << ','
-            << (o.have_lat1 ? std::to_string(o.lat1) : std::string()) << ','
-            << (o.have_lat2 ? std::to_string(o.lat2) : std::string()) << ','
-            << (o.have_resid ? cellOf(o.resid_if_m, 5) : std::string()) << ',' << L.streak << ','
-            << audit_cell << '\n';
+        // The row is formatted into the trace's buffer and written whole: the stream receives the same bytes
+        // in the same order as cell by cell.
+        ring_fix_row.clear();
+        ringFixTraceLinkRowAppend(ring_fix_row, t.week, t.tow, stations[static_cast<std::size_t>(o.id.station)].name,
+                                  o, rf.order, state, cause, gr, L, audit_cell);
+        traces.ring_fix_trace.write(ring_fix_row.data(), static_cast<std::streamsize>(ring_fix_row.size()));
     }
     for (const RingFixCascadeTraceRow& tr : cascade_trace) {
-        traces.ring_fix_trace
-            << t.week << ',' << fmt::format("{:.3f}", t.tow) << ','
-            << stations[static_cast<std::size_t>(tr.id.station)].name << ',' << tr.id.sat << ',' << tr.id.sig1
-            << ',' << tr.id.sig2 << ",-1,1," << tr.state << ',' << tr.cause << ','
-            << (tr.have_float ? cellOf(tr.f_ref, 4) : std::string()) << ','
-            << (tr.have_float ? cellOf(tr.f3, 4) : std::string()) << ",,"
-            << (tr.gate.valid ? cellOf(tr.gate.sigma, 4) : std::string()) << ",,"
-            << (tr.gate.valid ? std::to_string(tr.gate.d) : std::string()) << ','
-            << (tr.gate.valid ? cellOf(tr.gate.frac, 4) : std::string()) << ','
-            << std::to_string(tr.n_ref) << ','
-            << (tr.have_n3 ? std::to_string(tr.n3) : std::string()) << ",,,"
-            << (tr.have_resid ? cellOf(tr.resid_m, 5) : std::string()) << ',' << tr.streak << ','
-            << tr.audit << '\n';
+        ring_fix_row.clear();
+        ringFixTraceCascadeRowAppend(ring_fix_row, t.week, t.tow,
+                                     stations[static_cast<std::size_t>(tr.id.station)].name, tr);
+        traces.ring_fix_trace.write(ring_fix_row.data(), static_cast<std::streamsize>(ring_fix_row.size()));
     }
 }
 
