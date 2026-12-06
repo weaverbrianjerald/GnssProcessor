@@ -26,7 +26,9 @@
  *                                                                networkSignalIntegrity, networkMeasurementAdmission, networkPhaseAnchorEpoch
  *                                                                (shared_phase_keys), networkPassB_ (present; modeled is read only)
  *   columns       EpochColumns         networkAssemblyRegisterColumns_   that seam only
- *   assembly      EpochAssembly        networkPassB_             networkPassB_; est_index_of also networkSolveGlue (each T2 replay rebuilds it)
+ *   assembly      EpochAssembly        networkPassB_             networkPassB_; est_index_of also networkSolveGlue (each T2 replay rebuilds it);
+ *                                                                asm_res also networkRhsAttribHandOver (the epoch's last statement: the retained
+ *                                                                frame takes the blocks by swap)
  *   dd_build      EpochDdBuild         the DD build              networkBuildCarryDdPriors (the driver's primary call), networkSolveGlue
  *                                                                (each replay's DD rebuild)
  *   ws            EpochWorkspace       construction (empty)      networkSolveGlue (the primary DD build reads it empty)

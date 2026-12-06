@@ -638,6 +638,11 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // It stays after the prev_week/prev_tow advance, so the snapshot
     // captures this epoch.
     networkWriteStateSnapshot(run, ep);
+
+    // The flight recorder's retained frame takes this epoch's station blocks by swap, in place
+    // of a copy at its capture (FrameDiag).  Last, after every reader of the assemblies (the
+    // clock-level monitor and the StashTail observers); no-op unless a frame is pending.
+    networkRhsAttribHandOver(run, ep, ep.assembly);
     return LoopSignal::Next;
 }
 

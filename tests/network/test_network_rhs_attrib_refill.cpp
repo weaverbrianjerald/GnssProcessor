@@ -217,6 +217,59 @@ TEST(NetworkRhsAttribRefillTest, RefillAfterASmallerCaptureGrowsToTheFreshCaptur
     expectSameFrame(retained, fresh);
 }
 
+// The retention path with the hand-over: a capture that takes the assemblies later, then the
+// swap, gives the frame a copying capture gives (same values, sizes, pointers into its own
+// blocks, same byte figure), from a larger and from a smaller previous frame.
+TEST(NetworkRhsAttribRefillTest, HandOverBySwapEqualsACopyingCapture) {
+    RefillFixture first, second;
+    solveRefillFixture(first, 1.0);
+    solveRefillFixture(second, 1.7);
+    SyncedEpoch se1, se2;
+    se1.time.week = 2313;
+    se1.time.tow = 259200.0;
+    se2.time.week = 2313;
+    se2.time.tow = 259230.0;
+
+    std::vector<int> two = second.est_index_of;   // the second epoch admits stations 0 and 2
+    two[1] = -1;
+    std::vector<int> one = first.est_index_of;    // a smaller previous frame: station 1 only
+    one[0] = -1;
+    one[2] = -1;
+    struct Case { const std::vector<int>* prev_map; const std::vector<int>* next_map; std::size_t items; };
+    for (const Case& c : { Case{&first.est_index_of, &two, 2u}, Case{&one, &second.est_index_of, 3u} }) {
+        NetworkAttribFrame retained;
+        networkAttribCaptureFrame(retained, se1, first.stations, first.est, first.datum, first.asm_res,
+                                  *c.prev_map, /*own_assemblies=*/true);
+        ASSERT_TRUE(retained.valid);
+
+        std::vector<StationAssembly> epoch = second.asm_res;   // the epoch's own vector
+        networkAttribCaptureFrame(retained, se2, second.stations, second.est, second.datum, epoch,
+                                  *c.next_map, /*own_assemblies=*/true, nullptr, false, /*hand_over=*/true);
+        ASSERT_TRUE(retained.valid);
+        EXPECT_TRUE(retained.assemblies_pending);
+        ASSERT_EQ(retained.sta_index.size(), c.items);
+        for (std::size_t k = 0; k < c.items; ++k)
+            EXPECT_EQ(retained.asm_ptr[k], &epoch[retained.sta_index[k]]) << "pending: points into the epoch";
+
+        networkAttribTakeAssemblies(retained, epoch);
+        EXPECT_FALSE(retained.assemblies_pending);
+
+        NetworkAttribFrame fresh;
+        networkAttribCaptureFrame(fresh, se2, second.stations, second.est, second.datum, second.asm_res,
+                                  *c.next_map, /*own_assemblies=*/true);
+        ASSERT_EQ(fresh.asm_own.size(), c.items);
+        EXPECT_FALSE(fresh.assemblies_pending);
+        EXPECT_EQ(retained.sta_index, fresh.sta_index);
+        expectSameFrame(retained, fresh);
+
+        // A frame that is not pending is left as it is.
+        const StationAssembly* p0 = retained.asm_ptr.empty() ? nullptr : retained.asm_ptr[0];
+        networkAttribTakeAssemblies(retained, epoch);
+        EXPECT_EQ(retained.asm_ptr.empty() ? nullptr : retained.asm_ptr[0], p0);
+        expectSameFrame(retained, fresh);
+    }
+}
+
 TEST(NetworkRhsAttribRefillTest, ACaptureWithoutOwnedAssembliesIsUnchanged) {
     RefillFixture f;
     solveRefillFixture(f, 1.0);
