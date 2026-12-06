@@ -136,6 +136,10 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.ring_fix.keep_evidence", "", Persist::EngineEpoch, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.untied_outcomes", "", Persist::EngineEpoch, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.keep_refusals", "", Persist::EngineEpoch, "", "", nullptr, nullptr, nullptr},
+    // The chord floats of the ring fix's readings: opened at each epoch's readings (the earlier epoch's stations
+    // dropped), read by the chain frame's chord table after the same epoch's solve, its two reuse counts kept for the
+    // run end; never in the snapshot, so a resumed leg starts it empty.  Measure-only.
+    {"carry.ring_fix.chord_floats", "", Persist::EngineEpoch, "", "", nullptr, nullptr, nullptr},
     {"carry.zwd_seam_ep_left", "zwd_seam_ep_left", Persist::ResumeSeeded, "", "", nullptr, nullptr, nullptr},
     {"carry.resume_slip_warmup_left", "resume_slip_warmup_left", Persist::ResumeSeeded, "", "", nullptr, nullptr, nullptr},
     {"carry.resume_d5_warmup_left", "resume_d5_warmup_left", Persist::ResumeSeeded, "", "", nullptr, nullptr, nullptr},

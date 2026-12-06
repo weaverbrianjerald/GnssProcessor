@@ -408,6 +408,35 @@ namespace GnssProcessor {
         std::shared_ptr<const std::vector<AntennaData>> antennas_;  /**< Antenna correction models (shared). */
         std::shared_ptr<const std::vector<BiasData>>    biases_;     /**< Receiver/satellite bias entries (shared). */
         std::shared_ptr<const std::vector<ErpData>>     erps_;       /**< Earth rotation parameter samples (shared). */
+
+        /// One orbit record that passes getSatellitePV's node filter, with its epoch as continuous GPS seconds.
+        struct SatOrbitNode {
+            const OrbitData* ptr;   ///< The record (a pointer into @c orbits_).
+            double t;               ///< TimeUtils::continuousGpsSeconds(ptr->time).
+        };
+
+        /**
+         * @brief What getSatellitePV reads of one satellite's orbit records that depends on those records alone.
+         *
+         * Built by loadData() beside @c orbit_index_, from the same records and with the same expressions the
+         * query used to evaluate at every call; never written after loadData().  The records cannot change after
+         * it: @c orbits_ is a shared handle to a const vector, set once by the constructor.
+         */
+        struct SatOrbitNodes {
+            std::vector<SatOrbitNode> valid;    ///< Records passing the node filter, in ascending epoch order.
+            double sp3_interval{300.0};         ///< Median of the first ten positive record spacings (300 s fallback).
+            double max_span{0.0};               ///< sp3_interval * (window points - 1) + 1: the gap bound.
+            bool   iode_all_unknown{true};      ///< Every record's iode is -1 (the SP3 case): the closest record's
+                                                ///< IODE is then -1 for every query.
+        };
+
+        /// Per satellite (the keys of @c orbit_index_): the table above.  Filled and cleared only by loadData().
+        std::unordered_map<std::string, SatOrbitNodes> orbit_nodes_;
+
+        /// The unit suite of the table (tests/test_geometry_sat_pv_table.cpp) sets @c orbits_ to synthetic
+        /// records and re-runs loadData(), then reads @c orbit_nodes_ against its own tables.
+        friend struct GeometrySatPvTestAccess;
+
         std::vector<double> klobuchar_coeffs_;            /**< Klobuchar ionospheric coefficients. */
         const std::map<std::string, std::vector<std::string>> signal_priorities_; /**< Signal priorities per GNSS system. */
 

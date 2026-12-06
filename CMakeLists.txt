@@ -961,6 +961,7 @@ add_executable(gnss_tests
     tests/test_fix_and_hold.cpp
     tests/test_signal_math.cpp
     tests/test_geometry.cpp
+    tests/test_geometry_sat_pv_table.cpp
     tests/test_stochastic_model.cpp
     tests/test_dd_innovation_state.cpp
     tests/test_turbo_edit_resolver.cpp

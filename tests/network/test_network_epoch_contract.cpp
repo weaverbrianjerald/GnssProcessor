@@ -278,6 +278,8 @@ using SigAmbStateTrace = void (*)(NetworkRun&, const NetworkEpoch&);   // W4 dir
 static_assert(std::is_same_v<decltype(static_cast<SigAmbStateTrace>(&networkAmbStateTrace)), SigAmbStateTrace>);
 using SigWriteStateSnapshot = void (*)(NetworkRun&, const NetworkEpoch&);   // W1 direct
 static_assert(std::is_same_v<decltype(static_cast<SigWriteStateSnapshot>(&networkWriteStateSnapshot)), SigWriteStateSnapshot>);
+using SigRhsAttribHandOver = void (*)(NetworkRun&, const NetworkEpoch&, EpochAssembly&);   // the epoch's last statement, writes assembly
+static_assert(std::is_same_v<decltype(static_cast<SigRhsAttribHandOver>(&networkRhsAttribHandOver)), SigRhsAttribHandOver>);
 
 // The seams the driver's inline blocks became, and the admission.
 using SigAdmitEpoch = EpochAdmission (*)(NetworkRun&, const NetworkEpoch&);   // EP2 direct

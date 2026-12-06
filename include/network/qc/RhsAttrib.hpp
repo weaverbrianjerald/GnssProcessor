@@ -136,8 +136,9 @@ struct NetworkRunTraces;    // network/diag/RunTraces.hpp, included in the .cpp 
  * Assembly ownership is optional.  On the live path @ref asm_ptr points into
  * the caller's `asm_res` (no copy); on the retention path @ref asm_own holds
  * deep copies and @ref asm_ptr points into it.  Kernel blocks are always owned:
- * @c stationLocalNormals returns by value (rebuilt from the cached LDLᵀ), and
- * the rest are caches the next epoch overwrites.
+ * @f$N_{rr}@f$ is kept as a copy of the kernel's cached LDLᵀ factor and rebuilt
+ * by @ref Nrr at each read (the readers run on a trip), and the rest are copies of
+ * caches the next epoch overwrites.
  *
  * Size at 63 stations / ~250 shared columns / ~200 local columns is of order
  * 100 MB, so @c network.rhs_attrib_prev_max_stations (default 128) turns
@@ -157,10 +158,18 @@ struct NetworkAttribFrame {
     // --- per work item (one entry per station folded into the kernel) -------
     std::vector<std::string>      sta_name;  ///< station name.
     std::vector<std::size_t>      slot;      ///< kernel slot (@c est.addStation index).
+    std::vector<std::size_t>      sta_index; ///< the station's index in the epoch's assemblies (@c asm_res).
+    /// The retained frame waits for its assemblies (a capture with @c hand_over):
+    /// @c asm_ptr points into the epoch's @c asm_res until @ref networkRhsAttribHandOver swaps
+    /// them in.  A pending frame is not read.
+    bool                          assemblies_pending{false};
     std::vector<StationAssembly>  asm_own;   ///< deep copies (retention path only).
     std::vector<const StationAssembly*> asm_ptr;  ///< the block each item reads.
     std::vector<Eigen::MatrixXd>  Nsr;       ///< @f$N_{sr}@f$ per item.
-    std::vector<Eigen::MatrixXd>  Nrr;       ///< @f$N_{rr}@f$ per item (rebuilt from LDLᵀ).
+    /// Per item, a copy of the kernel's LDLᵀ factor of @f$N_{rr}@f$
+    /// (@c NetworkNormalEquations::stationLocalFactor); an empty factor for a station
+    /// without locals.  Read through @ref Nrr and @ref nrrSize.
+    std::vector<Eigen::LDLT<Eigen::MatrixXd>> Nrr_ldlt;
     std::vector<Eigen::VectorXd>  ur;        ///< @f$u_r@f$ per item.
 
     // --- epoch-level ---------------------------------------------------------
@@ -190,6 +199,25 @@ struct NetworkAttribFrame {
     /// Per item, the kernel's reconstruction of the station's locals at @ref x_s with its
     /// terms apart (@c NetworkNormalEquations::reconstructStationParts).
     std::vector<NetworkNormalEquations::StationReconstructionParts> local_parts;
+
+    /**
+     * @brief Item @p k's local normals @f$N_{rr}@f$, rebuilt from its stored factor at
+     *        each call (no cache).
+     *
+     * The same computation @c NetworkNormalEquations::stationLocalNormals performs on the
+     * kernel's factor at the capture (@c reconstructedMatrix of an identical copy), so every
+     * reader receives the matrix the capture used to store.
+     * @param k Item index (below @c sta_name.size()).
+     * @return The symmetric @ref nrrSize × @ref nrrSize matrix; empty for a station without locals.
+     */
+    Eigen::MatrixXd Nrr(std::size_t k) const;
+    /**
+     * @brief Dimension of item @p k's @f$N_{rr}@f$ (rows and columns of @ref Nrr), without
+     *        rebuilding it.
+     * @param k Item index (below @c sta_name.size()).
+     * @return The station's local column count; 0 for a station without locals.
+     */
+    Eigen::Index nrrSize(std::size_t k) const;
 
     /// @brief Approximate retained heap footprint in bytes (run-end telemetry).
     /// @return Estimated bytes held by the frame's matrices, vectors and owned assemblies;
@@ -222,6 +250,12 @@ struct NetworkAttribFrame {
  *                       readout reads.  The callers pass
  *                       @ref GnssProcessor::rhsAttribNamesLocalColumns "rhsAttribNamesLocalColumns" of @c network.rhs_attrib_columns;
  *                       false (the default) records nothing for it.
+ * @param hand_over      with @p own_assemblies: the frame takes the assemblies LATER, by swap,
+ *                       instead of copying them now (@ref GnssProcessor::networkRhsAttribHandOver "networkRhsAttribHandOver" at the
+ *                       epoch's end).  Until then @c asm_ptr points into @p asm_res,
+ *                       @c asm_own keeps the previous epoch's blocks as storage and
+ *                       @c assemblies_pending is set; every other member is captured as
+ *                       with @p own_assemblies alone.  false (the default): copy now.
  */
 void networkAttribCaptureFrame(NetworkAttribFrame& out, const SyncedEpoch& se,
                                const std::vector<NetStation>& stations,
@@ -231,7 +265,21 @@ void networkAttribCaptureFrame(NetworkAttribFrame& out, const SyncedEpoch& se,
                                const std::vector<int>& est_index_of,
                                bool own_assemblies,
                                const Eigen::VectorXd* x_s = nullptr,
-                               bool local_readout = false);
+                               bool local_readout = false,
+                               bool hand_over = false);
+
+
+/**
+ * @brief Give a pending frame (a capture with @c hand_over) its assemblies: item @c k's block is
+ *        swapped with @p asm_res[sta_index[k]], and @c asm_ptr is pointed into @c asm_own.
+ *
+ * The frame then holds the values a copying capture holds; @p asm_res holds the frame's
+ * previous blocks (or empty ones) in those positions and must not be read afterwards.  A frame
+ * that is not pending is left as it is.
+ * @param f       [in,out] the frame.
+ * @param asm_res [in,out] the epoch's assemblies the frame was captured from.
+ */
+void networkAttribTakeAssemblies(NetworkAttribFrame& f, std::vector<StationAssembly>& asm_res);
 
 /**
  * @brief The attribution class of a shared fold: the one map from a contribution kind
@@ -740,6 +788,7 @@ void networkRhsAttribDump(const NetworkAttribFrame& f,
 
 struct NetworkRun;              // network/driver/Run.hpp
 struct NetworkEpoch;            // network/driver/Epoch.hpp
+struct EpochAssembly;           // network/driver/Epoch.hpp
 
 /**
  * @brief Post-solve reduced-RHS class attribution at the armed target epochs.
@@ -817,11 +866,17 @@ void networkRhsAttribution(NetworkRun& run, const NetworkEpoch& ep);
  *                     by the current-epoch dump only (the `cols_` @c SOLVE line and the
  *                     station-local readout); the retained previous frame never holds one.
  *                     nullptr (the A4 withhold path) = neither.
+ * @param hand_over    The retained frame takes this epoch's assemblies at the epoch's end, by
+ *                     swap (networkRhsAttribHandOver), instead of a copy now.  Only for an
+ *                     epoch that reaches the driver's last statement: the epoch form passes
+ *                     true; the withhold path, whose epoch ends early, keeps the default
+ *                     false (copy).
  */
 void networkRhsAttribTripAt(NetworkRun& run, const NetworkEpoch& ep,
                             const NetworkEstimator::Datum& plan_datum,
                             const std::vector<int>& est_index_of,
-                            const Eigen::VectorXd* x_s = nullptr);
+                            const Eigen::VectorXd* x_s = nullptr,
+                            bool hand_over = false);
 
 /**
  * @brief Epoch form of networkRhsAttribTrip (generated by
@@ -847,8 +902,28 @@ void networkRhsAttribTripAt(NetworkRun& run, const NetworkEpoch& ep,
  *   - @p asm_res = ep.assembly.asm_res.
  *   - @p est_index_of = ep.assembly.est_index_of.
  *   - @p x_s = &ep.solve.x_s.
+ *   - @p hand_over = true (this epoch reaches the driver's last statement, networkRhsAttribHandOver).
  */
 void networkRhsAttribTrip(NetworkRun& run, const NetworkEpoch& ep);
+
+/**
+ * @brief The epoch's last step for the flight recorder's retained frame: it takes this epoch's
+ *        station assemblies by swap, in place of the copy a capture with
+ *        @c own_assemblies alone would have made.
+ *
+ * Runs after every reader of the epoch's assemblies (the driver calls it as the epoch's last
+ * statement); the frame's previous blocks go to the epoch's @c asm_res in exchange and die
+ * with the epoch.  Afterwards the frame holds the values the copy held, @c asm_ptr points into its own
+ * @c asm_own, @c assemblies_pending is cleared and the run-end byte figure is taken.  A no-op
+ * unless the retained frame of this epoch is pending (retention off, oversized, or an invalid
+ * capture: nothing to take).
+ *
+ * @param run     The run. Written: run.ctx (ctx.carry.rhs_prev_frame, ctx.counters.pc).
+ * @param ep      The epoch, read only (nothing is read through it).
+ * @param assembly [written] ep.assembly: each item's block of @c asm_res is swapped with the
+ *                 frame's kept block; nothing reads the assemblies after this call.
+ */
+void networkRhsAttribHandOver(NetworkRun& run, const NetworkEpoch& ep, EpochAssembly& assembly);
 
 /**
  * @brief INC-5 trigger-site helper: record a QC condition and report its

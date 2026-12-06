@@ -1604,6 +1604,21 @@ public:
     Eigen::MatrixXd stationLocalNormals(std::size_t station) const;
 
     /**
+     * @brief Read-only access to station @p station's cached LDLᵀ factor of @f$N_{rr}@f$,
+     *        the factor @ref stationLocalNormals rebuilds the block from.
+     *
+     * Meaningful only when @ref numLocal is positive: for a station without locals the pool
+     * entry may hold an earlier occupant's factor, and @ref stationLocalNormals returns an
+     * empty block without reading it.  A copy taken here and rebuilt with
+     * @c reconstructedMatrix() gives the same matrix as @ref stationLocalNormals.
+     * @param station Index returned by @ref addStation.
+     * @return The factor (a reference into the station pool: not to be held across an add or
+     *         a @ref reset).
+     * @throws std::out_of_range if @p station ≥ @ref numStations.
+     */
+    const Eigen::LDLT<Eigen::MatrixXd>& stationLocalFactor(std::size_t station) const;
+
+    /**
      * @brief Station @p station's cached LDLᵀ pivots @f$D@f$, permuted back into
      *        the original local-column order.
      *

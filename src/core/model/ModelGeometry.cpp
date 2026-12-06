@@ -38,6 +38,15 @@ namespace GnssProcessor {
 
         // All interpolation goes through the Interpolate:: class methods.
 
+        namespace {
+            // The SP3 node filter and window of getSatellitePV, shared with the per-satellite
+            // table that loadData() builds for it, so the two cannot drift apart.
+            constexpr size_t kSp3WindowPoints = 11;     // nodes in the interpolation window
+            constexpr size_t kSp3MinPoints    = 9;      // fewest valid nodes for an SP3 fit
+            constexpr double kSp3MinPosNorm   = 1.9e7;  // ~19,000 km (lowest MEO orbit)
+            constexpr double kSp3MaxPosNorm   = 4.5e7;  // ~45,000 km (above BeiDou GEO ~42,164 km)
+        }  // namespace
+
         // =================================================================
         // Construction / product loading
         // =================================================================
@@ -80,6 +89,7 @@ namespace GnssProcessor {
             log_manager_.getLogger("geometry")->debug("Begin satellite orbit index");
 
             orbit_index_.clear();
+            orbit_nodes_.clear();
 
             // Build orbit index: satellite -> vector of pointers to OrbitData.
             // The index stores raw pointers into the shared orbits_ vector, which
@@ -95,6 +105,46 @@ namespace GnssProcessor {
                 std::sort(vec.begin(), vec.end(), [](const OrbitData* a, const OrbitData* b) {
                     return TimeUtils::continuousGpsSeconds(a->time) < TimeUtils::continuousGpsSeconds(b->time);
                     });
+            }
+
+            // Per satellite, what getSatellitePV reads that depends on the records alone: the SP3
+            // interval and the gap bound, the records passing the node filter with their epochs, and
+            // whether every record's IODE is unknown.  Built here once, never inside the const query
+            // (worker threads call it concurrently), from the sorted index above.
+            for (const auto& kv : orbit_index_) {
+                const auto& sat_orbits = kv.second;
+                SatOrbitNodes& table = orbit_nodes_[kv.first];
+
+                // The epoch interval: the median of the first ten positive spacings between
+                // consecutive records, 300 s when there is none.
+                double sp3_interval = 300.0; // fallback = 5-minutes
+                if (sat_orbits.size() >= 2) {
+                    std::vector<double> spacings;
+                    spacings.reserve(std::min<size_t>(sat_orbits.size() - 1, 10));
+                    for (size_t i = 0; i + 1 < sat_orbits.size() && spacings.size() < 10; ++i) {
+                        double dt = TimeUtils::continuousGpsSeconds(sat_orbits[i + 1]->time)
+                                  - TimeUtils::continuousGpsSeconds(sat_orbits[i]->time);
+                        if (dt > 0.0) spacings.push_back(dt);
+                    }
+                    if (!spacings.empty()) {
+                        std::sort(spacings.begin(), spacings.end());
+                        sp3_interval = spacings[spacings.size() / 2]; // median
+                    }
+                }
+                table.sp3_interval = sp3_interval;
+                table.max_span = sp3_interval * (kSp3WindowPoints - 1) + 1.0;
+
+                // The node filter: a valid, finite position with its norm inside the orbit shell.
+                table.valid.reserve(sat_orbits.size());
+                for (const OrbitData* o : sat_orbits) {
+                    if (!o->position_valid || !o->position.allFinite()) continue;
+                    double norm = o->position.norm();
+                    if (norm <= kSp3MinPosNorm || norm >= kSp3MaxPosNorm) continue;
+                    table.valid.push_back({ o, TimeUtils::continuousGpsSeconds(o->time) });
+                }
+
+                table.iode_all_unknown = std::all_of(sat_orbits.begin(), sat_orbits.end(),
+                    [](const OrbitData* o) { return o->iode == -1; });
             }
 
             log_manager_.getLogger("geometry")->info("Built orbit index for {} satellites", orbit_index_.size());
@@ -1006,10 +1056,10 @@ namespace GnssProcessor {
         std::pair<Eigen::Vector3d, Eigen::Vector3d> Geometry::getSatellitePV(
             const std::string& satellite, const GnssTime& time) const
         {
-            constexpr size_t IGS_POINTS = 11;
-            constexpr size_t MIN_POINTS = 9;
-            constexpr double MIN_POS_NORM = 1.9e7;   // ~19,000 km (lowest MEO orbit)
-            constexpr double MAX_POS_NORM = 4.5e7;   // ~45,000 km (above BeiDou GEO ~42,164 km)
+            constexpr size_t IGS_POINTS = kSp3WindowPoints;
+            constexpr size_t MIN_POINTS = kSp3MinPoints;
+            constexpr double MIN_POS_NORM = kSp3MinPosNorm;
+            constexpr double MAX_POS_NORM = kSp3MaxPosNorm;
             constexpr double MAX_VEL_NORM = 5.0e3;    // ~5 km/s (GNSS satellites: ~3-4 km/s)
 
             const auto zero_result = std::make_pair(Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero());
@@ -1070,53 +1120,29 @@ namespace GnssProcessor {
                 return std::make_pair(pos, vel);
             };
 
-            // O(1) index lookup
-            auto it = orbit_index_.find(satellite);
-            if (it == orbit_index_.end()) {
+            // O(1) lookup of the satellite's table (its keys are those of orbit_index_)
+            auto it = orbit_nodes_.find(satellite);
+            if (it == orbit_nodes_.end()) {
                 if (auto r = liveFallback()) return *r;
                 log_manager_.getLogger("geometry")->warn("getSatellitePV: no orbit data for {}", satellite);
                 return zero_result;
             }
 
-            const auto& sat_orbits = it->second;  // Already sorted chronologically in loadData()
+            const SatOrbitNodes& sat_table = it->second;  // Built by loadData() from the sorted records
             const double t_query = TimeUtils::continuousGpsSeconds(time);
 
-            // Detect the SP3 epoch interval from the actual orbit data rather than
-            // assuming a fixed 900 s (15 min) or 300 s (5 min) spacing. Use the
-            // median of the first few consecutive-node spacings for robustness
-            // against occasional gaps.
-            double sp3_interval = 300.0; // fallback = 5-minutes
-            if (sat_orbits.size() >= 2) {
-                std::vector<double> spacings;
-                spacings.reserve(std::min<size_t>(sat_orbits.size() - 1, 10));
-                for (size_t i = 0; i + 1 < sat_orbits.size() && spacings.size() < 10; ++i) {
-                    double dt = TimeUtils::continuousGpsSeconds(sat_orbits[i + 1]->time)
-                              - TimeUtils::continuousGpsSeconds(sat_orbits[i]->time);
-                    if (dt > 0.0) spacings.push_back(dt);
-                }
-                if (!spacings.empty()) {
-                    std::sort(spacings.begin(), spacings.end());
-                    sp3_interval = spacings[spacings.size() / 2]; // median
-                }
-            }
-            const double MAX_SPAN = sp3_interval * (IGS_POINTS - 1) + 1.0;
+            // The SP3 epoch interval, detected from the orbit data rather than
+            // assuming a fixed 900 s (15 min) or 300 s (5 min) spacing: the median
+            // of the first few consecutive-node spacings, robust against
+            // occasional gaps (loadData() computes it once per satellite).
+            const double sp3_interval = sat_table.sp3_interval;
+            const double MAX_SPAN = sat_table.max_span;
 
-            // === Step 1: collect all valid nodes for this satellite ===
-            // Precompute continuous GPS seconds for each orbit node to avoid
-            // redundant recomputation inside sort comparators.
-            struct NodeEntry {
-                const OrbitData* ptr;
-                double t;   // precomputed continuousGpsSeconds
-            };
-            std::vector<NodeEntry> valid_nodes;
-            valid_nodes.reserve(sat_orbits.size());
-
-            for (const OrbitData* o : sat_orbits) {
-                if (!o->position_valid || !o->position.allFinite()) continue;
-                double norm = o->position.norm();
-                if (norm <= MIN_POS_NORM || norm >= MAX_POS_NORM) continue;
-                valid_nodes.push_back({ o, TimeUtils::continuousGpsSeconds(o->time) });
-            }
+            // === Step 1: all valid nodes for this satellite ===
+            // The records passing the node filter, in ascending epoch order, each
+            // with its continuous GPS seconds precomputed (loadData()).
+            using NodeEntry = SatOrbitNode;
+            const std::vector<NodeEntry>& valid_nodes = sat_table.valid;
 
             if (valid_nodes.size() < MIN_POINTS) {
                 if (auto r = liveFallback()) return *r;
@@ -1363,8 +1389,11 @@ namespace GnssProcessor {
             // post-processing behaviour is unchanged.  When OrbitData carries
             // an iode from a broadcast-nav source, the gate rejects
             // corrections referenced to a different ephemeris.
+            // When every record's IODE is unknown (SP3 records: loadData() keeps the
+            // flag), the closest record's IODE is -1 for every query and the scan
+            // below is skipped; the satellite has records here (it has valid nodes).
             int brdc_iode = -1;
-            {
+            if (!sat_table.iode_all_unknown) {
                 const auto it_idx = orbit_index_.find(satellite);
                 if (it_idx != orbit_index_.end() && !it_idx->second.empty()) {
                     const double t_query = TimeUtils::continuousGpsSeconds(time);
