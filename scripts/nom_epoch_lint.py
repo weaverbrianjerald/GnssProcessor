@@ -44,7 +44,8 @@ What it proves (spec sections 2.3, 3.1 and 5.5 of the EP1 specification):
       once; `ep.emitted` after the networkEmitStore call) and the output arguments
       (`ep.solve.handoff` to networkPostFitRaim and networkClockQc, `ep.prep.sol` to
       networkEmitStore, `ep.events` to the post-solve writers of the epoch's events listed
-      in POST_SOLVE_OUTPUTS).  A write is an assignment, an increment, a member call outside the
+      in POST_SOLVE_OUTPUTS, `ep.assembly` to networkRhsAttribHandOver, the epoch's last
+      statement).  A write is an assignment, an increment, a member call outside the
       read-only method list, or an argument passed to a non-const reference or pointer
       parameter; a name bound by reference to an epoch member is followed to the member, so a
       write through an alias counts.  `ep.clock` is assigned exactly once, before any read of
@@ -119,6 +120,9 @@ PREAMBLE_CLOSE = re.compile(r"//\s*-{2,}\s*End of the bindings")
 DRIVER_STORES = ("ep.ar_fixes", "ep.fixed_cycles", "ep.prep", "ep.emitted")
 POST_SOLVE_OUTPUTS = {"ep.solve.handoff": ("networkPostFitRaim", "networkClockQc"),
                       "ep.prep.sol": ("networkEmitStore",),
+                      # the retained attribution frame takes the station blocks by swap, as the
+                      # epoch's last statement (nothing reads ep.assembly after it)
+                      "ep.assembly": ("networkRhsAttribHandOver",),
                       # the epoch's events: each writer its own group (network/driver/Epoch.hpp)
                       "ep.events": ("networkInstallCarry", "networkGrossLosScreen", "networkSolPrep",
                                     "networkShHealth", "networkLeveling", "networkClockQc",
