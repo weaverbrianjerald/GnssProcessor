@@ -884,6 +884,7 @@ add_executable(gnss_tests
     tests/test_continuity_guard.cpp
     tests/test_exact_epoch_time.cpp
     tests/test_consumer_sat_trace.cpp
+    tests/test_consumer_sat_trace_one_buffer.cpp
     tests/test_ar_observe_search.cpp
     tests/test_ar_observe_trace.cpp
     tests/test_ar_observe_engine.cpp
@@ -958,6 +959,7 @@ add_executable(gnss_tests
     tests/test_network_iono_file_read_edges.cpp
     tests/test_network_iono_file_typed_links.cpp
     tests/test_network_zwd_prior.cpp
+    tests/test_network_zwd_file_block_read.cpp
     tests/test_network_iono_wire.cpp
     tests/test_network_iono_same_epoch.cpp
     tests/test_network_iono_nearest.cpp
@@ -1213,6 +1215,7 @@ add_executable(gnss_tests
     tests/network/test_network_code_pin_single_leg.cpp
     tests/network/test_code_disc_skip_set_change.cpp
     tests/test_clock_level_carry.cpp
+    tests/test_clock_index_sorted_runs.cpp
     tests/network/test_coupling_exact_update.cpp
     tests/network/test_coupling_row_flat_sums.cpp
     tests/network/test_carry_key.cpp

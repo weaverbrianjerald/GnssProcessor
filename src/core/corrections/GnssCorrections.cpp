@@ -121,14 +121,29 @@ namespace GnssProcessor {
         auto index = std::make_shared<ClockIndex>();
         index->clocks = clocks;
         index->by_sat.reserve(300);
-        for (const auto& c : *clocks)
-            index->by_sat[c.satellite].push_back(&c);
+        // A parsed product lists each satellite's samples together (ProductParser::parseClk writes them satellite by
+        // satellite), so the satellite is looked up once per run of equal satellites.  Each sample still joins its
+        // satellite's vector in the product's order; the map's elements keep their addresses when it grows.
+        std::vector<const ClockData*>* run = nullptr;
+        const std::string* run_sat = nullptr;
+        for (const auto& c : *clocks) {
+            if (run == nullptr || c.satellite != *run_sat) {
+                run = &index->by_sat[c.satellite];
+                run_sat = &c.satellite;
+            }
+            run->push_back(&c);
+        }
+        const auto earlier = [](const ClockData* a, const ClockData* b) {
+            return (a->time.week * TimeUtils::SECONDS_IN_WEEK + a->time.tow) <
+                (b->time.week * TimeUtils::SECONDS_IN_WEEK + b->time.tow);
+        };
         for (auto& [sat, vec] : index->by_sat) {
-            std::sort(vec.begin(), vec.end(),
-                [](const ClockData* a, const ClockData* b) {
-                    return (a->time.week * TimeUtils::SECONDS_IN_WEEK + a->time.tow) <
-                        (b->time.week * TimeUtils::SECONDS_IN_WEEK + b->time.tow);
-                });
+            // A vector strictly increasing under the comparator has one sorted order, itself, so the sort is skipped;
+            // any other (two samples at one time included) goes through the same std::sort on the same input.
+            bool strictly_increasing = true;
+            for (std::size_t i = 1; i < vec.size() && strictly_increasing; ++i)
+                strictly_increasing = earlier(vec[i - 1], vec[i]);
+            if (!strictly_increasing) std::sort(vec.begin(), vec.end(), earlier);
         }
         cache[clocks.get()] = index;
         built = true;
