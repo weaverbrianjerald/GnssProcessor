@@ -1011,6 +1011,7 @@ add_executable(gnss_tests
     tests/test_product_disk_cache.cpp
     tests/test_product_disk_cache_bulk_read.cpp
     tests/test_product_disk_cache_loads.cpp
+    tests/test_product_cache_parse_options.cpp
     tests/test_sp3_duplicate_epochs.cpp
     tests/test_sp3_header_end.cpp
     tests/test_clk_header_end.cpp

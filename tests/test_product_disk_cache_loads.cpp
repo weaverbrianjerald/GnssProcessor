@@ -10,8 +10,8 @@
  * bit.
  *
  * Locked here:
- *  1. A real cache folder (GNSS_TEST_PARSED_CACHE_DIR, skipped when unset): every kind is a hit on both paths,
- *     with the same outcome.
+ *  1. A real cache folder (GNSS_TEST_PARSED_CACHE_DIR, skipped when unset or without the three kinds under one
+ *     set of parse options): every kind is a hit on both paths, with the same outcome.
  *  2. One changed source: its kind is refused on both paths with the same stale reason and line; the other kinds
  *     are hits with the same outcome.
  *  3. One corrupt body: its kind is refused on both paths with the same checksum line and no header; the other
@@ -25,22 +25,22 @@
 #include "logging/LogManager.hpp"
 #include "products/ProductDiskCache.hpp"
 #include "products/ProductDiskCacheProbe.hpp"
-#include "support/SameBits.hpp"      // gnss_test::sameBits
-#include "support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "support/SameProductRecords.hpp"   // gnss_test::sameRecord
+#include "support/TestTempDir.hpp"          // per-process, per-test scratch directory
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
 using namespace GnssProcessor;
-using gnss_test::sameBits;
+using gnss_test::sameRecord;
 using Paths = std::vector<fs::path>;
 using Timing = ProductDiskCache::StampTiming;
 
@@ -50,42 +50,6 @@ void writeText(const fs::path& p, const std::string& text) {
     fs::create_directories(p.parent_path());
     std::ofstream out(p, std::ios::binary | std::ios::trunc);
     out << text;
-}
-
-bool sameTime(const GnssTime& a, const GnssTime& b) { return a.week == b.week && sameBits(a.tow, b.tow); }
-
-bool sameVec(const Eigen::Vector3d& a, const Eigen::Vector3d& b) {
-    return sameBits(a.x(), b.x()) && sameBits(a.y(), b.y()) && sameBits(a.z(), b.z());
-}
-
-bool same(const OrbitData& a, const OrbitData& b) {
-    return a.satellite == b.satellite && sameTime(a.time, b.time) && sameVec(a.position, b.position) &&
-           sameVec(a.velocity, b.velocity) && a.position_valid == b.position_valid &&
-           a.velocity_valid == b.velocity_valid && a.iode == b.iode &&
-           std::memcmp(&a.accuracy_sigma_m, &b.accuracy_sigma_m, sizeof(float)) == 0;
-}
-
-bool same(const ClockData& a, const ClockData& b) {
-    return a.satellite == b.satellite && sameTime(a.time, b.time) && sameTime(a.start_time, b.start_time) &&
-           sameTime(a.end_time, b.end_time) && sameBits(a.clock_bias, b.clock_bias) &&
-           sameBits(a.clock_bias_sigma, b.clock_bias_sigma) && sameBits(a.clock_rate, b.clock_rate) &&
-           sameBits(a.clock_rate_sigma, b.clock_rate_sigma) && a.has_rate == b.has_rate && a.iode == b.iode;
-}
-
-bool same(const AntennaData& a, const AntennaData& b) {
-    if (a.type != b.type || a.pco.size() != b.pco.size() || a.pcv.size() != b.pcv.size()) return false;
-    for (auto i = a.pco.begin(), j = b.pco.begin(); i != a.pco.end(); ++i, ++j)
-        if (i->first != j->first || !sameVec(i->second, j->second)) return false;
-    for (auto i = a.pcv.begin(), j = b.pcv.begin(); i != a.pcv.end(); ++i, ++j) {
-        if (i->first != j->first || i->second.size() != j->second.size()) return false;
-        for (std::size_t r = 0; r < i->second.size(); ++r) {
-            if (i->second[r].size() != j->second[r].size()) return false;
-            for (std::size_t c = 0; c < i->second[r].size(); ++c)
-                if (!sameBits(i->second[r][c], j->second[r][c])) return false;
-        }
-    }
-    return sameBits(a.dazi, b.dazi) && sameBits(a.dzen, b.dzen) && sameBits(a.zen1, b.zen1) &&
-           sameTime(a.valid_from, b.valid_from) && sameTime(a.valid_until, b.valid_until);
 }
 
 /// Two outcomes are the same in every part load() and the caller see.
@@ -109,7 +73,7 @@ void expectSameOutcome(const ProductDiskCache::Outcome<R>& a, const ProductDiskC
     ASSERT_EQ(a.records.size(), b.records.size()) << tag;
     std::size_t differ = 0;
     for (std::size_t i = 0; i < a.records.size(); ++i)
-        if (!same(a.records[i], b.records[i])) ++differ;
+        if (!sameRecord(a.records[i], b.records[i])) ++differ;
     EXPECT_EQ(differ, 0u) << tag;
 }
 
@@ -177,27 +141,44 @@ TEST(ProductDiskCacheLoads, ARealCacheFolderGivesTheSerialOutcomes) {
     const fs::path folder = env;
     if (!fs::is_directory(folder)) GTEST_SKIP() << folder << " is not a folder";
 
-    // One file per kind, the first by name; its sources come from its own header.
-    Paths orbits, clocks, antennas;
+    // Every file's kind and sources, from its own header, in name order.
     std::vector<fs::path> files;
     for (const auto& e : fs::directory_iterator(folder))
         if (e.path().extension() == ".bin") files.push_back(e.path());
     std::sort(files.begin(), files.end());
+    std::vector<std::pair<ProductDiskCache::Kind, Paths>> contents;
     for (const fs::path& f : files) {
-        const std::string name = f.filename().string();
-        Paths* target = name.rfind("orbits_", 0) == 0 ? &orbits
-                      : name.rfind("clocks_", 0) == 0 ? &clocks
-                      : name.rfind("antennas_", 0) == 0 ? &antennas : nullptr;
-        if (target == nullptr || !target->empty()) continue;
         ProductDiskCache::Header h;
         ASSERT_TRUE(disk_cache_probe::headerOf(f, h)) << f;
-        for (const ProductSourceStamp& s : h.sources) target->push_back(s.path);
+        Paths sources;
+        for (const ProductSourceStamp& s : h.sources) sources.push_back(s.path);
+        contents.emplace_back(h.kind, sources);
+    }
+
+    // The first file of each kind that carries the name of one set of parse options, the exact calendar time first
+    // (the reference files' value).  A file of another name (another set's, or an engine's before the options
+    // entered the name) is no file of that cache.
+    LogManager log;
+    Paths orbits, clocks, antennas;
+    ProductParseOptions options;
+    for (const bool exact : { true, false }) {
+        options.exact_calendar_time = exact;
+        const ProductDiskCache named(folder, log, options);
+        orbits.clear();
+        clocks.clear();
+        antennas.clear();
+        for (std::size_t i = 0; i < files.size(); ++i) {
+            const auto& [kind, sources] = contents[i];
+            Paths& target = kind == ProductDiskCache::Kind::Orbits ? orbits
+                          : kind == ProductDiskCache::Kind::Clocks ? clocks : antennas;
+            if (target.empty() && named.fileFor(kind, sources).filename() == files[i].filename()) target = sources;
+        }
+        if (!orbits.empty() && !clocks.empty() && !antennas.empty()) break;
     }
     if (orbits.empty() || clocks.empty() || antennas.empty())
-        GTEST_SKIP() << folder << " lacks an orbit, clock or antenna file";
+        GTEST_SKIP() << folder << " lacks an orbit, clock or antenna file named for one set of parse options";
 
-    LogManager log;
-    ProductDiskCache cache(folder, log);
+    ProductDiskCache cache(folder, log, options);
     const BothPaths b = readBoth(cache, orbits, clocks, antennas);
     EXPECT_TRUE(b.serial_orbits.hit) << b.serial_orbits.line.text;
     EXPECT_TRUE(b.serial_clocks.hit) << b.serial_clocks.line.text;
@@ -266,5 +247,5 @@ TEST(ProductDiskCacheLoads, OtherSourcesOrASecondTakeReadSerially) {
     EXPECT_TRUE(loads.take(c.antennas, taken));
     EXPECT_TRUE(c.cache.load(c.antennas, loaded));
     ASSERT_EQ(taken.size(), loaded.size());
-    EXPECT_TRUE(same(taken[0], loaded[0]));
+    EXPECT_TRUE(sameRecord(taken[0], loaded[0]));
 }

@@ -17,10 +17,16 @@
  * file's, when it sits in @c \<root\>/\<YYYY-DOY\>/obs/ (the date-first layout of
  * @c PathResolver); otherwise the day of the first product file in @c \<root\>/\<YYYY-DOY\>/products/.
  * The observation day comes first because a run's product list also holds the neighbouring days'
- * orbit and clock files, and the first of them is the day before.  One file per product kind and
- * set of source files: @c orbits_\<h\>.bin, @c clocks_\<h\>.bin, @c antennas_\<h\>.bin, with
- * @c \<h\> 16 hexadecimal digits of a hash of the kind and the source paths.  A run with neither
- * file in the layout is not cached (one log line says so).
+ * orbit and clock files, and the first of them is the day before.  One file per product kind, set
+ * of source files and set of parse options: @c orbits_\<h\>.bin, @c clocks_\<h\>.bin,
+ * @c antennas_\<h\>.bin, with @c \<h\> 16 hexadecimal digits of a hash of the kind, the source
+ * paths and the parse options.  A run with neither file in the layout is not cached (one log line
+ * says so).
+ *
+ * **The parse options (@c ProductParseOptions).** The readers return other records for the same
+ * file under another option, so the options are part of the name: runs of different options read
+ * and write different files and neither sees the other's.  A file named without them (written by
+ * an engine before 2026-12-06) is neither read nor replaced.
  *
  * **When a file is used (the validity rule, owned by @c staleReason).** A cache file is used
  * only when its format version is this build's @c kFormatVersion, its kind is the kind asked
@@ -72,10 +78,32 @@ namespace GnssProcessor {
     };
 
     /**
+     * @brief The options, beside the source files, that change the records the cached readers return.
+     *
+     * The one list of them, for @c ProductParser::parseSp3, @c parseClk and @c parseAtx together.  A
+     * reader that comes to depend on another option (a configuration key, a process-wide switch)
+     * gains its field here and its text in @c nameText in the same commit; otherwise two runs that
+     * differ in that option read each other's records.  Each value is read where the readers read
+     * it, not from the configuration, so the name says what the parse did.
+     */
+    struct ProductParseOptions {
+        /// @c TimeUtils::exactCalendarTime (the key @c processing.exact_epoch_time): how the three readers
+        /// turn a calendar date into GPS time, up to 20 microseconds apart on every orbit and clock epoch
+        /// and antenna validity time.
+        bool exact_calendar_time{ false };
+
+        /** @brief The options this process parses with now. @return The values in effect. */
+        static ProductParseOptions inEffect();
+
+        /** @brief The options as the cache file's name hashes them. @return One line of text, never empty. */
+        std::string nameText() const;
+    };
+
+    /**
      * @brief The on-disk cache of parsed orbit, clock and antenna records (see the file comment).
      *
      * One instance serves one call of @c ProductParser::loadProducts.  The class holds only its
-     * folder and logger; the files are the state.
+     * folder, its parse options and its logger; the files are the state.
      */
     class ProductDiskCache {
     public:
@@ -148,8 +176,10 @@ namespace GnssProcessor {
          * @brief A cache on one folder.  Nothing is read or created until @c load or @c store.
          * @param folder      The cache folder (@c folderFor).
          * @param log_manager Logging facility (logger @c product_cache); held by reference.
+         * @param options     The options the records are parsed with; by default those in effect now.
          */
-        ProductDiskCache(std::filesystem::path folder, LogManager& log_manager);
+        ProductDiskCache(std::filesystem::path folder, LogManager& log_manager,
+                         ProductParseOptions options = ProductParseOptions::inEffect());
 
         /** @brief The cache folder. @return The folder given at construction. */
         const std::filesystem::path& folder() const { return folder_; }
@@ -180,7 +210,7 @@ namespace GnssProcessor {
                                        const std::vector<ProductSourceStamp>& current);
 
         /**
-         * @brief The cache file for a kind and a list of source files.
+         * @brief The cache file for a kind and a list of source files, under this cache's parse options.
          * @param kind    The product kind.
          * @param sources The source files, in parse order.
          * @return @c folder() / @c "\<kind\>_\<h\>.bin".
@@ -252,6 +282,7 @@ namespace GnssProcessor {
                        const std::vector<Record>& records);
 
         std::filesystem::path folder_;   ///< The cache folder.
+        ProductParseOptions options_;    ///< The options the records are parsed with; part of every file's name.
         LogManager& log_manager_;        ///< Logging facility (not owned).
     };
 

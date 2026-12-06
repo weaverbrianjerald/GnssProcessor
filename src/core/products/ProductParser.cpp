@@ -183,6 +183,11 @@ namespace GnssProcessor {
     // =================================================================
     // SP3 orbit parsing
     // =================================================================
+    //
+    // parseSp3, parseClk and parseAtx are the readers whose records ProductDiskCache keeps.  They read no
+    // configuration; the one option that changes their records is the calendar conversion of
+    // TimeUtils::gregorianGpsToGpsTime.  An option added to one of them is added to ProductParseOptions
+    // (ProductDiskCache.hpp) in the same commit, which puts it into the cache files' names.
 
     bool ProductParser::parseSp3(const std::vector<std::filesystem::path>& sp3_paths, std::vector<OrbitData>& orbits) {
         try {

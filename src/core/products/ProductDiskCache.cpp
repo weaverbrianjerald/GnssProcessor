@@ -4,6 +4,7 @@
  */
 
 #include "products/ProductDiskCache.hpp"
+#include "math/TimeUtils.hpp"
 #include "products/ProductDiskCacheProbe.hpp"
 
 #include <cstdio>
@@ -323,8 +324,18 @@ namespace GnssProcessor {
 
     } // namespace
 
-    ProductDiskCache::ProductDiskCache(std::filesystem::path folder, LogManager& log_manager)
-        : folder_(std::move(folder)), log_manager_(log_manager) {}
+    ProductParseOptions ProductParseOptions::inEffect() {
+        ProductParseOptions options;
+        options.exact_calendar_time = TimeUtils::exactCalendarTime();
+        return options;
+    }
+
+    std::string ProductParseOptions::nameText() const {
+        return fmt::format("parse options: exact_calendar_time={}", exact_calendar_time ? 1 : 0);
+    }
+
+    ProductDiskCache::ProductDiskCache(std::filesystem::path folder, LogManager& log_manager, ProductParseOptions options)
+        : folder_(std::move(folder)), options_(options), log_manager_(log_manager) {}
 
     std::filesystem::path ProductDiskCache::folderFor(const std::filesystem::path& observation_path,
                                                       const std::vector<std::filesystem::path>& product_paths) {
@@ -402,6 +413,8 @@ namespace GnssProcessor {
             key += '\n';
             key += s.generic_string();
         }
+        key += '\n';
+        key += options_.nameText();
         return folder_ / fmt::format("{}_{:016x}.bin", kindName(kind), fnv1a(key.data(), key.size()));
     }
 
