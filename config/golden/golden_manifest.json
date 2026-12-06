@@ -814,7 +814,13 @@
     "estimation.ambiguity_resolution.nl_pair_small_call_odds": true,
     "processing.enable_eclipse_attitude": true,
     "estimation.enable_sun_frame_correction": true,
-    "network.closed_loop.code_latch_bias_coverage": true
+    "network.closed_loop.code_latch_bias_coverage": true,
+    "estimation.phase_colour_state": true,
+    "network.closed_loop.user_colour_sigma_zen_m": 0.0041,
+    "network.closed_loop.user_colour_tau_s": 171,
+    "network.closed_loop.user_colour_elev_floor_deg": 0,
+    "estimation.ambiguity_resolution.min_success_rate": 0.99,
+    "estimation.ambiguity_resolution.wl_rounding_alpha": 0.001
    },
    "unset": [],
    "exceptions": {
@@ -852,7 +858,13 @@
     "estimation.ambiguity_resolution.nl_pair_settle_test": true,
     "estimation.ambiguity_resolution.nl_pair_common_test": true,
     "estimation.ambiguity_resolution.nl_pair_small_call_odds": true,
-    "network.closed_loop.code_latch_bias_coverage": true
+    "network.closed_loop.code_latch_bias_coverage": true,
+    "estimation.phase_colour_state": true,
+    "network.closed_loop.user_colour_sigma_zen_m": 0.0049,
+    "network.closed_loop.user_colour_tau_s": 300,
+    "network.closed_loop.user_colour_elev_floor_deg": 20,
+    "estimation.ambiguity_resolution.min_success_rate": 0.99,
+    "estimation.ambiguity_resolution.wl_rounding_alpha": 0.001
    },
    "unset": [],
    "exceptions": {
