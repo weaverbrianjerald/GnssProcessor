@@ -26,6 +26,26 @@ inline constexpr double kStudentTMinNu = 1.0;
 double twoSidedTail(double x, double nu);
 
 /**
+ * @brief The logarithm of the incomplete beta function's normalizer that twoSidedTail uses at @p nu:
+ *        lgamma(a + b) - lgamma(a) - lgamma(b) with a = nu / 2 and b = 1 / 2, the same expression in the same order.
+ *        A caller that evaluates many tails at one @p nu computes it once and passes it to the three-argument
+ *        twoSidedTail; the probabilities are the same doubles as the two-argument form's.
+ * @param nu Degrees of freedom (> 0).
+ * @return The log normalizer (unused at or above kStudentTNormalNu).
+ */
+double tailLogNorm(double nu);
+
+/**
+ * @brief twoSidedTail(@p x, @p nu) with the log normalizer given: the same double as the two-argument form when
+ *        @p log_norm is tailLogNorm(@p nu).
+ * @param x        The value (its absolute value is used).
+ * @param nu       Degrees of freedom (> 0; at or above kStudentTNormalNu the normal distribution).
+ * @param log_norm tailLogNorm(@p nu).
+ * @return The probability, in [0, 1].
+ */
+double twoSidedTail(double x, double nu, double log_norm);
+
+/**
  * @brief The two-sided quantile: the x >= 0 with P(|T| > x) = @p p2.
  * @param p2 The two-sided tail probability, in (0, 1).
  * @param nu Degrees of freedom.

@@ -7,7 +7,9 @@
 #include <stdexcept>
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <set>
+#include <string_view>
 #include "logging/SafeLogger.hpp"
 #include "common/Constants.hpp"
 #include "common/PppTypes.hpp"
@@ -117,6 +119,43 @@ namespace GnssProcessor {
             if (first == std::string::npos) { s.clear(); return; }
             const auto last = s.find_last_not_of(" \t\r\n");
             s = s.substr(first, last - first + 1);
+        }
+
+        /**
+         * @brief Convert an observation field (already trimmed) to a double: the value std::stod gives.
+         *
+         * The fields of an observation record are F14.3: a sign only when negative (Doppler, some phases), digits
+         * and one decimal point, blank when the observation is missing (the callers skip blanks before this). No
+         * exponent is written in an observation record (the D exponent of the navigation records is parsed by
+         * ProductParser, not here). A field made only of the characters "-0123456789." that std::from_chars reads
+         * to its end is converted by std::from_chars: both it and std::stod (strtod) round a decimal string
+         * correctly, so the double is the same. Anything else (a '+', an exponent, inner blanks, "nan", a hex
+         * form, trailing characters, an out-of-range value) goes through std::stod exactly as before, with its
+         * exceptions.
+         * @param s The trimmed field.
+         * @return The value.
+         * @throws std::invalid_argument, std::out_of_range As std::stod.
+         */
+        double obsFieldToDouble(std::string_view s) {
+            const bool plain = !s.empty() && s.find_first_not_of("-0123456789.") == std::string_view::npos;
+            if (plain) {
+                double v = 0.0;
+                const char* const end = s.data() + s.size();
+                const auto r = std::from_chars(s.data(), end, v);
+                if (r.ec == std::errc() && r.ptr == end) return v;
+            }
+            return std::stod(std::string(s));
+        }
+
+        /**
+         * @brief The field with leading and trailing characters of @p ws removed (empty when the field is all
+         *        @p ws): the same characters trimInPlace and the v3 erase pair removed.
+         */
+        std::string_view trimmedView(std::string_view s, const char* ws) {
+            const auto first = s.find_first_not_of(ws);
+            if (first == std::string_view::npos) return {};
+            const auto last = s.find_last_not_of(ws);
+            return s.substr(first, last - first + 1);
         }
 
         /**
@@ -256,6 +295,8 @@ namespace GnssProcessor {
             std::vector<std::string> current_obs_types;
 
             std::string line;
+            std::string obs_buf;   // RINEX 2: one satellite's observation block (reused)
+            std::string oline;     // RINEX 2: one line of that block (reused)
             bool in_header = true;
             bool first_epoch = true;
 
@@ -736,12 +777,11 @@ namespace GnssProcessor {
                             obs.time = epoch_time;
                             obs.receiver_id = header_.marker_name;
 
-                            auto obs_types = header_.obs_types[system];
+                            const auto& obs_types = header_.obs_types[system];
                             // Share one obs-code layout across every observation of this
                             // system (codes stored once); pre-size the flat value stores so
                             // the operator[] writes below hit existing indices.
                             obs.attachLayout(getObsLayout(system, obs_types));
-                            std::istringstream data_iss(line.substr(3));
                             for (size_t j = 0; j < obs_types.size(); ++j) {
                                 // Apply the processing.rinex_types filter: skip any
                                 // observation whose RINEX-3 type letter (C/L/D/S)
@@ -756,19 +796,16 @@ namespace GnssProcessor {
                                 if (start_pos + 16 > line.length()) {
                                     continue; // Incomplete observation data
                                 }
-                                std::string field = line.substr(start_pos, 16);
-                                std::string value_str = field.substr(0, 14);
-                                std::string lli_str = field.substr(14, 1);
-                                std::string snr_str = field.substr(15, 1);
-
-                                // Trim whitespace from value_str
-                                value_str.erase(0, value_str.find_first_not_of(" \t"));
-                                value_str.erase(value_str.find_last_not_of(" \t") + 1);
+                                // Views into the line: the 14-character value (trimmed of blanks and
+                                // tabs) and the LLI character; the SNR character is not consumed.
+                                const std::string_view field(line.data() + start_pos, 16);
+                                const std::string_view value_str = trimmedView(field.substr(0, 14), " \t");
+                                const char lli_c = field[14];
                                 if (value_str.empty()) {
                                     continue; // Empty observation
                                 }
                                 try {
-                                    double value = std::stod(value_str);
+                                    double value = obsFieldToDouble(value_str);
                                     // RINEX 3 zero-sentinel guard, armed by
                                     // processing.rinex_skip_zero_values (off by
                                     // default; docs/record/SPEC_rinex_zero_sentinel.md): the
@@ -838,19 +875,15 @@ namespace GnssProcessor {
                                     }
 
                                     obs.variances[obs_types[j]] = variance;
-                                    if (!lli_str.empty() && lli_str.find_first_of("0123456789") != std::string::npos) {
-                                        obs.lli_flags[obs_types[j]] = std::stoi(lli_str);
-                                    }
-                                    else {
-                                        obs.lli_flags[obs_types[j]] = 0;
-                                    }
+                                    // A digit is the flag (std::stoi of the one character); anything else is 0.
+                                    obs.lli_flags[obs_types[j]] = (lli_c >= '0' && lli_c <= '9') ? lli_c - '0' : 0;
                                 }
                                 catch (const std::exception& e) {
                                     log_manager_.getLogger("rinex_parser")->debug("Invalid observation value for {} {}: {}", sat_id, obs_types[j], e.what());
                                 }
                             }
                             if (!obs.measurements.empty()) {
-                                observations_.push_back(obs);
+                                observations_.push_back(std::move(obs));
                             }
                         }
                     }
@@ -1017,12 +1050,12 @@ namespace GnssProcessor {
                         for (const auto& sat_id : sat_ids) {
                             // Read the per-satellite obs block into a single buffer, each line
                             // padded to 80 chars, so obs[j] sits at a fixed offset even when
-                            // the source file strips trailing whitespace.
-                            std::string obs_buf;
+                            // the source file strips trailing whitespace.  The buffer and the
+                            // line string are reused across satellites and epochs.
+                            obs_buf.clear();
                             obs_buf.reserve(80 * lines_per_sat);
                             bool short_block = false;
                             for (size_t k = 0; k < lines_per_sat; ++k) {
-                                std::string oline;
                                 if (!std::getline(file, oline)) {
                                     short_block = true;
                                     break;
@@ -1086,15 +1119,15 @@ namespace GnssProcessor {
                                 const size_t base = line_idx * 80 + slot_idx * 16;
                                 if (base + 16 > obs_buf.size()) break;
 
-                                std::string value_str = obs_buf.substr(base, 14);
+                                const std::string_view value_str =
+                                    trimmedView(std::string_view(obs_buf).substr(base, 14), " \t\r\n");
                                 const char lli_c = obs_buf[base + 14];
                                 // (SNR strength indicator is at base+15; not currently consumed.)
 
-                                trimInPlace(value_str);
                                 if (value_str.empty()) continue;
 
                                 double value = 0.0;
-                                try { value = std::stod(value_str); }
+                                try { value = obsFieldToDouble(value_str); }
                                 catch (const std::exception&) {
                                     log_manager_.getLogger("rinex_parser")->debug(
                                         "Invalid v2 obs value '{}' for {} {}",
@@ -1127,7 +1160,7 @@ namespace GnssProcessor {
                             }
 
                             if (!obs.measurements.empty()) {
-                                observations_.push_back(obs);
+                                observations_.push_back(std::move(obs));
                             }
                         }
                     }

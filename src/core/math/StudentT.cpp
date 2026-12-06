@@ -44,14 +44,24 @@ double betaContinuedFraction(double a, double b, double x) {
     return h;
 }
 
+/// The log normalizer lgamma(a + b) - lgamma(a) - lgamma(b) of the incomplete beta function.
+double betaLogNorm(double a, double b) { return std::lgamma(a + b) - std::lgamma(a) - std::lgamma(b); }
+
+/// The regularized incomplete beta function I_x(a, b) given its log normalizer betaLogNorm(a, b). The exponent is
+/// evaluated left to right, ((log_norm + a log x) + b log(1 - x)), as the single expression it replaces was.
+double incompleteBetaNormed(double a, double b, double x, double log_norm) {
+    if (x <= 0.0) return 0.0;
+    if (x >= 1.0) return 1.0;
+    const double bt = std::exp(log_norm + a * std::log(x) + b * std::log(1.0 - x));
+    if (x < (a + 1.0) / (a + b + 2.0)) return bt * betaContinuedFraction(a, b, x) / a;
+    return 1.0 - bt * betaContinuedFraction(b, a, 1.0 - x) / b;
+}
+
 /// The regularized incomplete beta function I_x(a, b).
 double incompleteBeta(double a, double b, double x) {
     if (x <= 0.0) return 0.0;
     if (x >= 1.0) return 1.0;
-    const double bt = std::exp(std::lgamma(a + b) - std::lgamma(a) - std::lgamma(b) + a * std::log(x) +
-                               b * std::log(1.0 - x));
-    if (x < (a + 1.0) / (a + b + 2.0)) return bt * betaContinuedFraction(a, b, x) / a;
-    return 1.0 - bt * betaContinuedFraction(b, a, 1.0 - x) / b;
+    return incompleteBetaNormed(a, b, x, betaLogNorm(a, b));
 }
 
 }  // namespace
@@ -60,6 +70,14 @@ double twoSidedTail(double x, double nu) {
     x = std::abs(x);
     if (nu >= kStudentTNormalNu) return std::erfc(x / std::sqrt(2.0));
     return incompleteBeta(0.5 * nu, 0.5, nu / (nu + x * x));
+}
+
+double tailLogNorm(double nu) { return betaLogNorm(0.5 * nu, 0.5); }
+
+double twoSidedTail(double x, double nu, double log_norm) {
+    x = std::abs(x);
+    if (nu >= kStudentTNormalNu) return std::erfc(x / std::sqrt(2.0));
+    return incompleteBetaNormed(0.5 * nu, 0.5, nu / (nu + x * x), log_norm);
 }
 
 double twoSidedQuantile(double p2, double nu) {

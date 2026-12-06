@@ -713,6 +713,8 @@ add_executable(gnss_tests
     tests/test_brdc_apriori_galileo.cpp
     tests/test_support_synthetic_nav.cpp
     tests/test_rinex_zero_sentinel.cpp
+    tests/test_rinex_field_parse_identity.cpp
+    tests/test_multi_rinex_sync_move.cpp
     tests/test_rinex3_blank_prn.cpp
     tests/test_rinex3_phase_shift.cpp
     tests/test_rinex_header_seed_window.cpp
@@ -1149,6 +1151,7 @@ add_executable(gnss_tests
     tests/network/test_network_gf_arc_jump_joint.cpp
     tests/network/test_network_gf_arc_jump_hybrid.cpp
     tests/network/test_network_gf_arc_jump_exact.cpp
+    tests/network/test_gf_exact_norm_identity.cpp
     tests/network/test_network_three_carrier.cpp
     tests/network/test_network_postfit_slip.cpp
     tests/network/test_ring_fix_postfit_monitor.cpp
