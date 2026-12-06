@@ -935,6 +935,7 @@ add_executable(gnss_tests
     tests/test_receiver_bias_stand_in.cpp
     tests/test_ewl_first.cpp
     tests/test_pair_conditions.cpp
+    tests/test_pair_pivot_groups.cpp
     tests/test_innovation_identification.cpp
     tests/test_innovation_pivot_handover.cpp
     tests/test_innovation_iterate.cpp

@@ -21,7 +21,8 @@
   table off (arm b): settled 2.40 cm, hold share 65.0 %, no differing integer, no start worse by 1 cm; the table at the
   top. Measurement only; for the author.
 - **dates in the text:** 2026-12-02 (short checks; moved here from card DFG; the managing session's ruling on the
-  simulator bar; gates 4 and 5, four follow-ups; the discrimination replay; the settle and common-fraction conditions; the small-call rule and the class table off)
+  simulator bar; gates 4 and 5, four follow-ups; the discrimination replay; the settle and common-fraction conditions; the small-call rule and the class table off);
+  2026-12-06 (the two conditions per pivot group)
 - **knobs / posture:** `estimation.innovation_identification` (ledger UNVALIDATED, default off); measure-only
   `estimation.log_innovation_test`.
 - **code:** branch `user/fixing-gates-2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/dfg`), commits
@@ -444,3 +445,50 @@ Arm (b) sent to the integration session as an unarmed row on the managing sessio
 start with arm (b)'s keys in the arm configs only, against `agu3_ridx`.
 
 Correction (2026-12-06): the bound "each under 6.2 points" of the twelve starts named without figures above is "each 6.2 points or less". CIBG 143 holds 57.1 against 63.3 %, 6.2 points less (`_user/dfg/g8_witness_dfg8b.txt`); the other eleven hold 0.4 to 5.4 points less.
+
+## 2026-12-06: the common-fraction and small-call conditions per pivot group (code and unit cases; no run)
+
+**Defect.** `AmbiguityResolver::pairConditionsRefuse_` handed the fractions of every pair of the call to
+`testPairsCommonFraction` and `testPairsSmallCallOdds`, whatever pivot the pairs are differenced against. The
+common-fraction test detects an offset that one reference satellite gives to all of its pairs, and each constellation
+has its own reference. On a GPS and Galileo call the other constellation's pairs pull the mean towards zero and widen
+the spread, and two opposite offsets cancel: the five fractions of BAKE day 147 (0.176 to 0.179) beside six clean
+Galileo fractions give t 2.6 against 3.17, and the call passes. The small-call rule read the same pooled count: one or
+two new arcs of one constellation beside three of the other were not a small call. Found by reading for the GPS and
+Galileo port. The GPS-only rows above are not affected: every call there has one pivot.
+
+**Form.** The pairs are grouped by their pivot: the reference satellite and the two signals of the narrow-lane
+candidate (`PairPivot`, `groupPairsByPivot`). The resolver's satellite-pair groups (`ep.groups`) hold one candidate each
+and do not serve.
+
+- Common fraction (`testGroupsCommonFraction`). Statistic: t = |mean| / (sd / sqrt(n)) of the signed fractions of a
+  group's n new arcs, for each group with at least 3. Null distribution: Student's t with n - 1 degrees of freedom.
+  Level: with G groups tested, each at 0.01 / G (threshold t at 0.01 / (2 G)), so the call's false-refusal rate stays at
+  most 0.01.
+- Small-call odds (`testGroupsSmallCallOdds`). Each group of one or two new arcs is tested as a small call was; the
+  level ln 1e6 is per arc and does not change.
+- A call is refused when any group refuses. A one-group call does the earlier arithmetic in the earlier order. No key is
+  added: this is the form of `nl_pair_common_test` and `nl_pair_small_call_odds` on a call of more than one pivot.
+- A call still counts once per condition on the run-end line `Pair-test conditions`. A run with tested calls of more
+  than one pivot group ends that line with their number and the groups tested and refused; a `PAIRGROUP` debug line names
+  each group of such a call.
+
+Reading check, resolver logs of finished runs (`gates/pair_groups_2026-12-06/pivot_groups_in_logs.txt`): the 104,187
+epochs with an admitted wide lane of 244 GPS-only users (85 field starts, 61 simulator, 98 Oregon) have one pivot group
+each. Nine simulator users of the GPS and Galileo port have two, one per constellation, at 6,150 of 6,350 epochs.
+
+**Unit cases.** `tests/test_pair_pivot_groups.cpp`, suites `PairPivotGroups` (13) and `PairPivotGroupsResolver` (5): a
+common offset on one group beside a clean one, and two opposite offsets, pass the pooled test and are refused; two clean
+groups pass; a group of one or two new arcs meets the odds beside a large group; a one-group call returns the pooled
+results bit for bit on 20 inputs; the threshold of a two-group call is the quantile at 0.01 / 2 per group, a group too
+small to test takes no share of the level, and 2,000 null calls keep it; the resolver refuses a GPS pivot event beside
+clean Galileo pairs through its own search.
+
+**Checks.** Headers and sources compile (syntax check). The two changed sources in front of the library of `600637a`,
+with eleven test files that reach them: 96 of 96 cases in Release and 96 of 96 in Debug with checked iterators; eight
+hand-made defects of the two sources each fail the new suites (`gates/pair_groups_2026-12-06/check.py`,
+`check_out.txt`). `AmbiguityResolverSetupTest` cannot run in that harness (it makes the library's engine, which allocates
+the resolver at its old size) and waits for the merge round's build, with the full suite and the GPS-only identity arms.
+
+**Not changed.** `decideExtraWideLaneCall` (the extra-wide lanes decided first) still pools the rows of every reference
+in its common-fraction test. It has no row on two signals; a three-signal call of two constellations needs the same form.
