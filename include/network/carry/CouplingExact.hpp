@@ -94,12 +94,27 @@ struct CarryKey {
     friend bool operator!=(CarryKey a, CarryKey b) { return a.packed != b.packed; }
 };
 
-/// Hash of a @ref CarryKey (the hash of its packed value), for the unordered key maps.
+/**
+ * @brief Hash of a @ref CarryKey, for the unordered key maps: one multiply in place of the
+ *        byte-wise @c std::hash of the packed value.
+ *
+ * The packed value is folded (its high half, kind, constellation and PRN, onto its low half,
+ * the observable), multiplied by an odd constant and folded again, so the low bits a bucket
+ * index reads depend on every field; a clock key, whose low half is zero, would otherwise land
+ * in one bucket with every other clock.  Each of the three steps is invertible on 64 bits, so two
+ * different keys never share a hash value.  The maps that take this hash are looked up only
+ * (@ref CouplingExactEpoch::p_of_key, @ref CouplingExactEpoch::q_outside): their bucket order is
+ * never read, so the hash changes no output.
+ */
 struct CarryKeyHash {
     /// @brief The hash.
     /// @param k The key.
-    /// @return @c std::hash of @c k.packed.
-    std::size_t operator()(CarryKey k) const noexcept { return std::hash<std::uint64_t>{}(k.packed); }
+    /// @return The mixed packed value (a bijection of @c k.packed on 64-bit @c std::size_t).
+    std::size_t operator()(CarryKey k) const noexcept {
+        std::uint64_t x = k.packed ^ (k.packed >> 32);
+        x *= 0x9E3779B97F4A7C15ull;
+        return static_cast<std::size_t>(x ^ (x >> 32));
+    }
 };
 
 /**
