@@ -31,7 +31,7 @@
 never held), against a stated expectation of 0.011; the pooled held share after minute 60 falls to
 86.4 % (0.05 m) and 86.8 % (0.12 m) against 89.3 %, past the 2-point bar, lost in five starts where the earlier
 wide lanes make the all-at-once narrow-lane set fail its ratio and pair tests. At 0.12 m the test holds as at
-0.05 m with honest code rows (arc t over 3.29: 2.6 % against 3.9 %). Bar not met; nothing armed. The managing session then ordered the arming at 0.12 m for merge round 13 (commit `30ff90f`, on the author's word only). The 146_cibg contradiction is the phase's: the iono-free float of a low arc, with no slip in the raw data. The narrow-lane float is honest at no arc age before it is held. The armed test's early tail (read 2026-12-05 evening): in the first 15 minutes after a re-seed its stated probability is too small by about 70 times on the field, every wrong pass is one cycle, two wrong runs ripened in 244 starts and both were refused at the narrow-lane step; no remedy key, the test stays as armed. The package rows (read 2026-12-05 night, rows `pkF99`, `pkB99`, `pkO99`; nothing of the package is armed): `min_success_rate` 0.99 with `wl_rounding_alpha` 0.001 brings the first lasting hold 6.5 to 12 minutes sooner on three beds with 0 integers different; `troposphere_q` 2e-8 adds nothing to it and costs settled position at WTZZ on four of five days, so the package splits and only the bar pair goes to the author as the arming question.
+0.05 m with honest code rows (arc t over 3.29: 2.6 % against 3.9 %). Bar not met; nothing armed. The managing session then ordered the arming at 0.12 m for merge round 13 (commit `30ff90f`, on the author's word only). The 146_cibg contradiction is the phase's: the iono-free float of a low arc, with no slip in the raw data. The narrow-lane float is honest at no arc age before it is held. The armed test's early tail (read 2026-12-05 evening): in the first 15 minutes after a re-seed its stated probability is too small by about 70 times on the field, every wrong pass is one cycle, two wrong runs ripened in 244 starts and both were refused at the narrow-lane step; no remedy key, the test stays as armed. The package rows (read 2026-12-05 night, rows `pkF99`, `pkB99`, `pkO99`; nothing of the package is armed): `min_success_rate` 0.99 with `wl_rounding_alpha` 0.001 brings the first lasting hold 6.5 to 12 minutes sooner on three beds with 0 integers different; `troposphere_q` 2e-8 adds nothing to it and costs settled position at WTZZ on four of five days, so the package splits and only the bar pair goes to the author as the arming question. Correction 2026-12-05 late night: the controls of those rows carry the user's colour state, which no reference file arms; against the reference as armed the bar pair only buys back the colour state's cost in first hold (field paired 0.0 min, bed -3.0 min, placing figures across engines), so the arming question is the package of the colour state with the bar pair, decided by the same-engine rows B17R and B17P.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -644,3 +644,41 @@ Where the figures differ: Oregon 79 against 80 starts sooner (98 finite pairs in
 6.5 to 12 min, 0 integers different, 0 wrong on the bed. `troposphere_q` 2e-8 does NOT go with it: it makes the bed's
 wet-delay sigma honest and moves no median, but WTZZ is worse on four of five days and loses hold share on two. It stays
 a test key; the author hears both halves." Nothing is armed.
+
+## 2026-12-05 late night: correction of the ruling (the managing session), the controls carry the user's colour state
+
+The managing session's correction of its own ruling quoted in the package section above. That ruling sends the bar
+pair to the author "on the colour state as it is armed". The user's colour state is NOT armed in any reference file:
+`estimation.phase_colour_state` is absent from every generated golden file of `int/2026-12-01` (only
+`network.phase_colour_state`, the producer's key, is true there) and from the reference-made arm
+`_rap_sy1_agu3_r13_143_arht` (checked by this session). The controls of the bar and package rows are colour-state rows:
+`cmbC15` (field) and `hqS15` (bed) are the reference-made arms `agu3_r13` and `agu3_r13b` with
+`estimation.phase_colour_state` true, `network.phase_colour_sigma_zen_m`, `network.phase_colour_tau_s`,
+`network.phase_colour_elev_floor_deg` and two logging keys added (their `rapid.json`), and `pcCo` (Oregon) is a
+colour-state row by the managing session's account. The gains of the bar rows (6.5 to 13 minutes of first lasting hold)
+are therefore measured against a control that is itself behind the reference as armed.
+
+**The managing session's re-count against the reference-made rows** (its own tools, marked as such). The rows' engines
+differ by merge rounds 13 to 15, so these figures place the package and do not decide it.
+
+| | reference as armed | colour state alone | colour state with the bar pair |
+|---|---|---|---|
+| field, row | `sy1_agu3_r13` | `cmbC15` | `fb99` |
+| field, first lasting hold, median | 45.0 min | 55.0 min (paired +8.5; 63 later, 14 sooner) | 46.0 min (paired 0.0; 38 sooner, 37 later) |
+| bed, row | `sy1_agu3_r13b` | `hqS15` | `bb99` |
+| bed, first lasting hold, median | 65.0 min | 71.0 min (paired +8.5) | 56.0 min (paired -3.0; 44 sooner, 14 later) |
+
+- Field, the colour state with the bar pair against the reference as armed: settled 2.37 cm in the reference, paired
+  -0.36 cm (59 starts smaller, 26 larger); four lasting holds gained (143_utqi, 143_wtzz, 145_scrz, 146_utqi), one lost
+  (144_utqi); integers 0 different in 250,191 satellite-epoch-signals.
+- Bed, the same comparison: the reference holds 34,854 epochs with 0 wrong reference-free; settled paired -0.28 cm (48
+  smaller, 13 larger); integers 0 different in 469,912.
+- Oregon: no clean reference-made row was identified. The rows without a user colour state (`pcXk`, `pcX0o`) read a
+  first lasting hold of 43.2 min, `pcCo` 50.5 min, `pcCo99` 41.8 min.
+
+**The ruling as corrected** (the managing session): the arming question for the author is the PACKAGE: the user's
+colour state at the bed's dose with `min_success_rate` 0.99 and `wl_rounding_alpha` 0.001, against the reference as it
+stands. The bar pair is what buys back the colour state's cost in first lasting hold; the package's own gain is the
+honest float and the settled error. `troposphere_q` 2e-8 stays out, as ruled above. The clean same-engine pair (rows
+`B17R` and `B17P` on m1205r17, three beds) is being run by the gps-reference worker and decides the figures; the figures
+of this section are placing figures only. Nothing is armed.
