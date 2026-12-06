@@ -14,6 +14,8 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <map>
@@ -21,6 +23,7 @@
 #include <optional>
 #include <regex>
 #include <stdexcept>
+#include <string_view>
 
 namespace GnssProcessor {
 
@@ -32,18 +35,87 @@ std::string windUpModeOf(const GnssConfig& config) {
 namespace {
 
 /// Split @p line on ',' into raw fields (no trimming; RINEX obs codes and sat
-/// IDs never contain commas, so this is lossless for this format).
-std::vector<std::string> splitCsv(const std::string& line) {
-    std::vector<std::string> out;
+/// IDs never contain commas, so this is lossless for this format).  The fields
+/// are written into @p out, which is reused from line to line so that a field's
+/// string keeps its storage: after every split, out.size() is this line's field
+/// count, so no field of an earlier, longer line remains readable.
+void splitCsv(std::string_view line, std::vector<std::string>& out) {
+    std::size_t n = 0;
     std::size_t start = 0;
     while (true) {
         const std::size_t comma = line.find(',', start);
-        if (comma == std::string::npos) { out.push_back(line.substr(start)); break; }
-        out.push_back(line.substr(start, comma - start));
+        const std::size_t end = (comma == std::string_view::npos) ? line.size() : comma;
+        if (n == out.size()) out.emplace_back();
+        out[n++].assign(line.data() + start, end - start);
+        if (comma == std::string_view::npos) break;
         start = comma + 1;
     }
-    return out;
+    out.resize(n);
 }
+
+// The numeric fields of a record.  std::from_chars reads a field only when it
+// consumes the whole field (and, for a double, gives a normal number or zero);
+// any other field goes to std::stod / std::stoi / std::stoul with the same
+// argument, as before.  A leading space or '+', a hexadecimal or infinite value,
+// trailing text, a subnormal or an out-of-range value therefore keeps its old
+// value or exception.  from_chars and the library's strtod both round correctly,
+// so a field read either way is the same double.
+
+/// std::stod(@p s), read by std::from_chars when the field is a plain number.
+double parseDoubleField(const std::string& s) {
+    double v = 0.0;
+    const char* const first = s.data();
+    const char* const last = first + s.size();
+    const auto r = std::from_chars(first, last, v);
+    if (r.ec == std::errc() && r.ptr == last && (v == 0.0 || std::isnormal(v))) return v;
+    return std::stod(s);
+}
+
+/// std::stoi(@p s), read by std::from_chars when the field is a plain integer.
+int parseIntField(const std::string& s) {
+    int v = 0;
+    const char* const first = s.data();
+    const char* const last = first + s.size();
+    const auto r = std::from_chars(first, last, v);
+    if (r.ec == std::errc() && r.ptr == last) return v;
+    return std::stoi(s);
+}
+
+/// std::stoul(@p s), read by std::from_chars when the field is a plain unsigned integer.
+unsigned long parseULongField(const std::string& s) {
+    unsigned long v = 0;
+    const char* const first = s.data();
+    const char* const last = first + s.size();
+    const auto r = std::from_chars(first, last, v);
+    if (r.ec == std::errc() && r.ptr == last) return v;
+    return std::stoul(s);
+}
+
+/// The rest of an opened file, read in large blocks.  Text mode, as std::getline read it (CRLF arrives as LF).
+std::string readRest(std::ifstream& in) {
+    constexpr std::size_t kBlock = std::size_t{1} << 22;
+    std::string buf;
+    std::vector<char> block(kBlock);
+    while (in.read(block.data(), static_cast<std::streamsize>(kBlock)) || in.gcount() > 0)
+        buf.append(block.data(), static_cast<std::size_t>(in.gcount()));
+    return buf;
+}
+
+/// The lines of a block as std::getline gives them: split at '\n', a last line without one still counts, and a
+/// final '\n' adds no line.
+struct BlockLines {
+    const std::string& buf;
+    std::size_t pos{ 0 };
+
+    bool next(std::string_view& line) {
+        if (pos >= buf.size()) return false;
+        const std::size_t nl = buf.find('\n', pos);
+        const std::size_t end = (nl == std::string::npos) ? buf.size() : nl;
+        line = std::string_view(buf).substr(pos, end - pos);
+        pos = (nl == std::string::npos) ? buf.size() : nl + 1;
+        return true;
+    }
+};
 
 /**
  * @brief Line-at-a-time epoch assembler shared by the batch reader and the tail.
@@ -126,16 +198,20 @@ struct LineAssembler {
         return cur.epoch.sats.back();
     }
 
+    /// The fields of the line being consumed (see splitCsv: its size is the line's field count).
+    std::vector<std::string> fields;
+
     /// Consume one raw line (with or without a trailing '\r'; never a '\n').
     /// Returns the epoch that was under assembly when this line completes it (an
     /// E or H line flushes its predecessor); nullopt otherwise.
-    std::optional<NetworkProductRecord> consume(const std::string& raw) {
+    std::optional<NetworkProductRecord> consume(std::string_view raw) {
         std::optional<NetworkProductRecord> completed;
-        std::string line = raw;
-        if (!line.empty() && line.back() == '\r') line.pop_back();  // tolerate CRLF
+        std::string_view line = raw;
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);  // tolerate CRLF
         if (line.empty() || line[0] == '#') return completed;
 
-        const std::vector<std::string> f = splitCsv(line);
+        splitCsv(line, fields);
+        const std::vector<std::string>& f = fields;
         if (f.empty() || f[0].empty()) return completed;
         const std::string& tag = f[0];
 
@@ -149,12 +225,12 @@ struct LineAssembler {
                 cur = NetworkProductRecord{};
                 sat_index.clear();
                 have_cur = false;
-                cur.epoch.epoch_time.week = std::stoi(f[1]);
-                cur.epoch.epoch_time.tow  = std::stod(f[2]);
-                cur.epoch.iod_ssr         = std::stoi(f[3]);
-                cur.epoch.provider_id     = std::stoi(f[4]);
-                cur.epoch.solution_id     = std::stoi(f[5]);
-                cur.datum_changed         = (f.size() > 6) && (std::stoi(f[6]) != 0);
+                cur.epoch.epoch_time.week = parseIntField(f[1]);
+                cur.epoch.epoch_time.tow  = parseDoubleField(f[2]);
+                cur.epoch.iod_ssr         = parseIntField(f[3]);
+                cur.epoch.provider_id     = parseIntField(f[4]);
+                cur.epoch.solution_id     = parseIntField(f[5]);
+                cur.datum_changed         = (f.size() > 6) && (parseIntField(f[6]) != 0);
                 // Optional affected-constellation set, field 8 (A2).  A field holding '=' is a
                 // key=value token, which the legend lets a reader ignore, never the set.
                 if (f.size() > 7 && f[7].find('=') == std::string::npos)
@@ -191,7 +267,7 @@ struct LineAssembler {
                 if (!have_cur || f.size() < 3) { ok = false; return completed; }
                 NetworkSatSolution& s = satSolution(f[1]);
                 s.has_clock  = true;
-                s.clock_c0_m = std::stod(f[2]);
+                s.clock_c0_m = parseDoubleField(f[2]);
                 // Optional positional fields: c1 (field 4, B3b), then the post-emit
                 // clock disc counter (field 5, RTA-4).  Self-describing key=value
                 // tokens (iode=, oiod=, oepoch=, ...) follow them (RTF-2).  A
@@ -200,33 +276,33 @@ struct LineAssembler {
                 // file without key=value tokens parses as c1 plus clock disc only.
                 std::size_t k = 3;
                 if (k < f.size() && f[k].find('=') == std::string::npos)
-                    s.clock_c1_m_s = std::stod(f[k++]);                    // drift c1 (B3b)
+                    s.clock_c1_m_s = parseDoubleField(f[k++]);                    // drift c1 (B3b)
                 if (k < f.size() && f[k].find('=') == std::string::npos)   // clock disc (RTA-4)
-                    cur.serialized_disc.clock[f[1]] = std::stoi(f[k++]);
+                    cur.serialized_disc.clock[f[1]] = parseIntField(f[k++]);
                 for (; k < f.size(); ++k) {   // brdc_rts anchor and orbit echo
                     if (f[k].rfind("iode=", 0) == 0) {
-                        s.clock_iode = std::stoi(f[k].substr(5));
+                        s.clock_iode = parseIntField(f[k].substr(5));
                     } else if (f[k].rfind("oiod=", 0) == 0) {
-                        s.orbit_iod_ssr = std::stoi(f[k].substr(5));
+                        s.orbit_iod_ssr = parseIntField(f[k].substr(5));
                     } else if (f[k].rfind("oepoch=", 0) == 0) {
                         const std::string v = f[k].substr(7);
                         const auto colon = v.find(':');
                         if (colon != std::string::npos) {
-                            s.orbit_epoch.week = std::stoi(v.substr(0, colon));
-                            s.orbit_epoch.tow  = std::stod(v.substr(colon + 1));
+                            s.orbit_epoch.week = parseIntField(v.substr(0, colon));
+                            s.orbit_epoch.tow  = parseDoubleField(v.substr(colon + 1));
                         }
                     } else if (f[k].rfind("sigcc=", 0) == 0) {   // combined code-correction σ (M4)
-                        s.sigcc_m = std::stod(f[k].substr(6));
+                        s.sigcc_m = parseDoubleField(f[k].substr(6));
                     } else if (f[k].rfind("rho=", 0) == 0) {     // code/phase correction correlation (M4)
-                        s.rho = std::stod(f[k].substr(4));
+                        s.rho = parseDoubleField(f[k].substr(4));
                     } else if (f[k].rfind("lvl=", 0) == 0) {     // declared level step
-                        s.level_step_m = std::stod(f[k].substr(4));
+                        s.level_step_m = parseDoubleField(f[k].substr(4));
                     }
                     // Unknown key=value tokens are ignored (forward-compatible).
                 }
             } else if (tag == "B") {
                 if (!have_cur || f.size() < 4) { ok = false; return completed; }
-                satSolution(f[1]).code_bias_m[f[2]] = std::stod(f[3]);
+                satSolution(f[1]).code_bias_m[f[2]] = parseDoubleField(f[3]);
                 // Fields >= 5, in any order: the positional post-emit code disc counter
                 // (RTA-4) and the `isc=` key=value token (RF-0f).  A field containing
                 // '=' is never parsed as the counter, as with the C record's iode=/oiod=
@@ -238,19 +314,19 @@ struct LineAssembler {
                         if (f[k].substr(4) == "obs")
                             satSolution(f[1]).isc_observed.insert(f[2]);
                     } else if (f[k].rfind("lvl=", 0) == 0) {   // R-A: declared follow step
-                        satSolution(f[1]).cb_level_step_m[f[2]] = std::stod(f[k].substr(4));
+                        satSolution(f[1]).cb_level_step_m[f[2]] = parseDoubleField(f[k].substr(4));
                     } else if (f[k].find('=') == std::string::npos && !f[k].empty()) {
                         try {
-                            cur.serialized_disc.code[f[1] + "|" + f[2]] = std::stoi(f[k]);
+                            cur.serialized_disc.code[f[1] + "|" + f[2]] = parseIntField(f[k]);
                         } catch (...) { /* malformed counter: ignored */ }
                     }
                 }
             } else if (tag == "P") {
                 if (!have_cur || f.size() < 6) { ok = false; return completed; }
                 NetworkPhaseBias pb;
-                pb.bias_m            = std::stod(f[3]);
-                pb.signal_integer    = (std::stoi(f[4]) != 0);
-                pb.wide_lane_integer = std::stoi(f[5]);
+                pb.bias_m            = parseDoubleField(f[3]);
+                pb.signal_integer    = (parseIntField(f[4]) != 0);
+                pb.wide_lane_integer = parseIntField(f[5]);
                 // Fields >= 7, in any order: the positional post-emit phase disc counter
                 // (a bare int, RTA-4) and key=value tokens such as the σ token
                 // sigma=<val> (T3d), the hold generation gen=<n> and the chain component
@@ -258,17 +334,17 @@ struct LineAssembler {
                 // S line, so the two forms coexist.
                 for (std::size_t k = 6; k < f.size(); ++k) {
                     if (f[k].rfind("sigma=", 0) == 0)
-                        pb.sigma_m = std::stod(f[k].substr(6));
+                        pb.sigma_m = parseDoubleField(f[k].substr(6));
                     else if (f[k].rfind("sigc=", 0) == 0)   // combined phase-correction σ (M4)
-                        pb.sigc_m = std::stod(f[k].substr(5));
+                        pb.sigc_m = parseDoubleField(f[k].substr(5));
                     else if (f[k].rfind("gen=", 0) == 0)    // hold generation
                         pb.hold_generation =
-                            static_cast<std::uint32_t>(std::stoul(f[k].substr(4)));
+                            static_cast<std::uint32_t>(parseULongField(f[k].substr(4)));
                     else if (f[k].rfind("cmp=", 0) == 0)    // chain component of the bias
                         pb.chain_component =
-                            static_cast<std::uint32_t>(std::stoul(f[k].substr(4)));
+                            static_cast<std::uint32_t>(parseULongField(f[k].substr(4)));
                     else if (f[k].find('=') == std::string::npos)
-                        cur.serialized_disc.phase[f[1] + "|" + f[2]] = std::stoi(f[k]);
+                        cur.serialized_disc.phase[f[1] + "|" + f[2]] = parseIntField(f[k]);
                 }
                 satSolution(f[1]).phase_bias[f[2]] = pb;
             } else if (tag == "R") {   // retro-bump satellite set, per-sat disc (B1)
@@ -279,21 +355,21 @@ struct LineAssembler {
             } else if (tag == "U") {   // per-sat URA quality channel (B1)
                 if (!have_cur || f.size() < 3) { ok = false; return completed; }
                 NetworkSatSolution& s = satSolution(f[1]);
-                s.clock_ura_m = std::stod(f[2]);
+                s.clock_ura_m = parseDoubleField(f[2]);
                 s.has_ura     = true;
             } else if (tag == "K") {   // a station of the link-ionosphere records (card NIW)
                 if (!have_cur || f.size() < 5) { ok = false; return completed; }
                 NetworkProductSite site;
                 site.name = f[1];
-                for (std::size_t a = 0; a < 3; ++a) site.ecef[a] = std::stod(f[2 + a]);
+                for (std::size_t a = 0; a < 3; ++a) site.ecef[a] = parseDoubleField(f[2 + a]);
                 cur.link_sites.push_back(std::move(site));
             } else if (tag == "L") {   // one link's slant ionosphere at this epoch (card NIW)
                 if (!have_cur || f.size() < 6) { ok = false; return completed; }
                 NetworkProductLinkIono link;
                 link.station       = f[1];
                 link.sat           = f[2];
-                link.elevation_deg = std::stod(f[3]);
-                link.iono_m        = std::stod(f[4]);
+                link.elevation_deg = parseDoubleField(f[3]);
+                link.iono_m        = parseDoubleField(f[4]);
                 link.integer       = f[5] == "1";
                 cur.link_iono.push_back(std::move(link));
             } else if (tag == "T" || tag == "Y") {
@@ -302,11 +378,11 @@ struct LineAssembler {
                 // that form can be added without a second change of the readers.
             } else if (tag == "G") {   // per-epoch wall-clock time of generation (RT0-4)
                 if (!have_cur || f.size() < 3) { ok = false; return completed; }
-                cur.epoch.generation_time.week = std::stoi(f[1]);
-                cur.epoch.generation_time.tow  = std::stod(f[2]);
+                cur.epoch.generation_time.week = parseIntField(f[1]);
+                cur.epoch.generation_time.tow  = parseDoubleField(f[2]);
             } else if (tag == "I") {   // per-epoch solution-generation id (RTA-3)
                 if (!have_cur || f.size() < 2) { ok = false; return completed; }
-                cur.epoch.generation_id = static_cast<uint32_t>(std::stoul(f[1]));
+                cur.epoch.generation_id = static_cast<uint32_t>(parseULongField(f[1]));
             } else if (tag == "H") {   // epoch-status heartbeat, positional (RTA-10)
                 if (f.size() < 7) { ok = false; return completed; }
                 // An H line always begins a new epoch unit: the producer writes it
@@ -322,11 +398,11 @@ struct LineAssembler {
                     have_cur = false;
                 }
                 NetworkProducerStatus st;
-                st.time.week        = std::stoi(f[1]);
-                st.time.tow         = std::stod(f[2]);
+                st.time.week        = parseIntField(f[1]);
+                st.time.tow         = parseDoubleField(f[2]);
                 st.state            = NetworkProducerStatus::parseState(f[3]);
-                st.sigma0           = std::stod(f[4]);
-                st.n_sats_published = std::stoi(f[5]);
+                st.sigma0           = parseDoubleField(f[4]);
+                st.n_sats_published = parseIntField(f[5]);
                 st.withheld         = f[6];
                 latest_status   = st;
                 pending_h       = st;
@@ -337,14 +413,14 @@ struct LineAssembler {
                     SbasisContract c;
                     c.present = true;
                     c.decl.reference_receiver_id = f[1];
-                    c.decl.bias_sign             = std::stod(f[2]);
+                    c.decl.bias_sign             = parseDoubleField(f[2]);
                     c.decl.windup_yaw_model_id   = f[3];
-                    c.decl.amb_datum       = static_cast<SbasisDeclaration::AmbDatum>(std::stoi(f[4]));
-                    c.decl.isb_datum       = static_cast<SbasisDeclaration::IsbDatum>(std::stoi(f[5]));
-                    c.decl.emit_code_bias  = (std::stoi(f[6]) != 0);
-                    c.decl.code_bias_datum = static_cast<SbasisDeclaration::CodeBiasDatum>(std::stoi(f[7]));
-                    c.disc_threshold_m     = std::stod(f[8]);
-                    c.emit_clock_disc      = (std::stoi(f[9]) != 0);
+                    c.decl.amb_datum       = static_cast<SbasisDeclaration::AmbDatum>(parseIntField(f[4]));
+                    c.decl.isb_datum       = static_cast<SbasisDeclaration::IsbDatum>(parseIntField(f[5]));
+                    c.decl.emit_code_bias  = (parseIntField(f[6]) != 0);
+                    c.decl.code_bias_datum = static_cast<SbasisDeclaration::CodeBiasDatum>(parseIntField(f[7]));
+                    c.disc_threshold_m     = parseDoubleField(f[8]);
+                    c.emit_clock_disc      = (parseIntField(f[9]) != 0);
                     c.apriori_product_id   = f[10];
                     // Trailing fields 12+: '<const>:<pivot_sat>' realized-pivot
                     // entries, plus key=value extensions such as 'gid=' / 'stale='
@@ -352,13 +428,13 @@ struct LineAssembler {
                     // (RTA-12).  Unknown shapes are ignored (forward-compatible).
                     for (std::size_t k = 11; k < f.size(); ++k) {
                         if (f[k].rfind("gid=", 0) == 0) {
-                            c.generation_id = static_cast<uint32_t>(std::stoul(f[k].substr(4)));
+                            c.generation_id = static_cast<uint32_t>(parseULongField(f[k].substr(4)));
                         } else if (f[k].rfind("stale=", 0) == 0) {
-                            c.staleness_horizon_s = std::stod(f[k].substr(6));
+                            c.staleness_horizon_s = parseDoubleField(f[k].substr(6));
                         } else if (f[k].rfind("cbjump=", 0) == 0) {
-                            c.code_bias_jump_test = (std::stoi(f[k].substr(7)) != 0);
+                            c.code_bias_jump_test = (parseIntField(f[k].substr(7)) != 0);
                         } else if (f[k].rfind("clkset=", 0) == 0) {
-                            c.clock_disc_on_set_change = (std::stoi(f[k].substr(7)) != 0);
+                            c.clock_disc_on_set_change = (parseIntField(f[k].substr(7)) != 0);
                         } else if (f[k].rfind("frame=", 0) == 0) {
                             c.frame_id = f[k].substr(6);
                         } else if (f[k].rfind("cepoch=", 0) == 0) {
@@ -370,11 +446,11 @@ struct LineAssembler {
                         } else if (f[k].rfind("pdr=", 0) == 0) {
                             c.decl.eq34_datum_receiver = f[k].substr(4);   // diagnostic
                         } else if (f[k].rfind("agek=", 0) == 0) {
-                            c.age_scale_k = std::stod(f[k].substr(5));      // age-scaling coeff (M4)
+                            c.age_scale_k = parseDoubleField(f[k].substr(5));      // age-scaling coeff (M4)
                         } else if (f[k].rfind("discfrac=", 0) == 0) {
-                            c.disc_threshold_frac_cycles = std::stod(f[k].substr(9));  // per-λ jump gate (H3)
+                            c.disc_threshold_frac_cycles = parseDoubleField(f[k].substr(9));  // per-λ jump gate (H3)
                         } else if (f[k].rfind("discpv=", 0) == 0) {
-                            c.disc_phase_visible_min_sats = std::stoi(f[k].substr(7));  // phase-visible step test
+                            c.disc_phase_visible_min_sats = parseIntField(f[k].substr(7));  // phase-visible step test
                         } else if (f[k].rfind("discscope=", 0) == 0) {
                             c.disc_mark_scope_channel = (f[k].substr(10) == "channel");  // disc mark scope
                         } else if (f[k].rfind("dmscope=", 0) == 0) {
@@ -390,7 +466,7 @@ struct LineAssembler {
                             // key=value tokens.
                             c.windup_mode = f[k].substr(7);
                         } else if (f[k].rfind("pbhold=", 0) == 0) {
-                            const int ph = std::stoi(f[k].substr(7));
+                            const int ph = parseIntField(f[k].substr(7));
                             c.emit_pb_hold = (ph != 0);               // phase-bias hold
                             c.emit_pb_hold_phase_clock = (ph == 2);   // phase-clock mode
                             // pbhold=4 (the removed block member) still reads as a
@@ -931,8 +1007,11 @@ std::vector<NetworkProductRecord> NetworkProductReader::read(const std::string& 
     assembler.track_contract = (contract_out != nullptr);
     assembler.track_statuses = (statuses_out != nullptr);
 
-    std::string line;
-    while (std::getline(in, line))
+    // The file in large blocks, its lines as std::getline gave them.
+    const std::string text = readRest(in);
+    BlockLines lines{ text };
+    std::string_view line;
+    while (lines.next(line))
         if (auto rec = assembler.consume(line)) out.push_back(std::move(*rec));
     if (auto rec = assembler.finish()) out.push_back(std::move(*rec));
 

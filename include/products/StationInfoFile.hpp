@@ -78,6 +78,13 @@
  * for that.  Building every record at load cost about four times the syntax
  * pass (a JSON document of the whole file, then the records).  Multiple
  * @c load() calls accumulate (for example the IGS and NCN SIFs together).
+ *
+ * The process keeps each file's text with what the pass found (one entry per
+ * path, shared by every registry that loaded it).  A later @c load() of the
+ * same path still reads the file whole, and takes the kept pass only when the
+ * text is the kept text, byte for byte; any other text is checked again.  The
+ * result and the log lines are those of a first load.  The engine loads each
+ * file once; the unit tests load the same files many times.
  */
 
 #include "common/StationInfo.hpp"
@@ -356,7 +363,7 @@ namespace GnssProcessor {
 
         /// One loaded file: its text and the METADATA values its records take.
         struct LoadedFile {
-            std::string text;               ///< The file as read in text mode.
+            std::shared_ptr<const std::string> text;   ///< The file as read in text mode (shared with the process's kept scans, see the banner, "Memory").
             double meta_epoch{ 2020.0 };    ///< METADATA REFERENCE_EPOCH (2020.0 when absent).
             std::string meta_frame;         ///< METADATA REFERENCE_FRAME (empty when absent).
         };
