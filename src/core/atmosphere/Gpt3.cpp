@@ -24,12 +24,14 @@
 #include "common/Constants.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <fstream>
 #include <map>
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <system_error>
 
 namespace GnssProcessor {
 
@@ -63,7 +65,58 @@ namespace GnssProcessor {
         constexpr double A_H_STORED_MAX = 1.8;
         constexpr double A_W_STORED_MIN = 0.2;
         constexpr double A_W_STORED_MAX = 1.2;
+
+        // The longest token the fast row reader takes; a longer one sends its row to the stream.  The grid's
+        // tokens are a dozen characters, and a short token keeps the stream's digit-count limit out of play.
+        constexpr std::ptrdiff_t FAST_TOKEN_MAX = 32;
+
+        // The whitespace of the classic locale (the stream's locale here: nothing sets a global locale).
+        bool isClassicSpace(char c) {
+            return c == ' ' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r';
+        }
+
+        // Reads the first N_COLS tokens of a grid row with std::from_chars.  It succeeds only when the row
+        // holds at least N_COLS tokens (split at classic whitespace, as the stream splits them) and each of
+        // the first N_COLS is consumed whole by from_chars into a zero or normal value.  Tokens after the
+        // N_COLS-th are not read, as the stream loop does not read them.  On any other row it returns false
+        // (v may hold partial values) and the caller reads the row with the stream: a short row, a sign
+        // '+', "nan", "inf", hex, a bare exponent, an out-of-range or subnormal value, a token with trailing
+        // characters or a long token all take the stream path, so they read as before.
+        bool fastParseRow(const std::string& line, double (&v)[N_COLS]) {
+            const char* p = line.data();
+            const char* const end = p + line.size();
+            for (int k = 0; k < N_COLS; ++k) {
+                while (p != end && isClassicSpace(*p)) ++p;
+                if (p == end) return false;
+                const char* tok_end = p;
+                while (tok_end != end && !isClassicSpace(*tok_end)) ++tok_end;
+                if (tok_end - p > FAST_TOKEN_MAX) return false;
+                double x = 0.0;
+                const std::from_chars_result r = std::from_chars(p, tok_end, x);
+                if (r.ec != std::errc() || r.ptr != tok_end) return false;
+                const int cls = std::fpclassify(x);
+                if (cls != FP_ZERO && cls != FP_NORMAL) return false;
+                v[k] = x;
+                p = tok_end;
+            }
+            return true;
+        }
     } // namespace
+
+    bool Gpt3::parseRow(const std::string& line, double (&v)[N_COLS], int* columns_read) {
+        int parsed = 0;
+        if (fastParseRow(line, v)) {
+            parsed = N_COLS;
+        } else {
+            // Any row the fast reader declines is read as before.
+            std::istringstream iss(line);
+            while (parsed < N_COLS && (iss >> v[parsed])) {
+                ++parsed;
+            }
+        }
+        if (columns_read) *columns_read = parsed;
+        return parsed == N_COLS;
+    }
 
     double Gpt3::harmonic(const double coeffs[5], double doy) {
         const double omega = 2.0 * Constants::PI * doy / 365.25;
@@ -106,13 +159,9 @@ namespace GnssProcessor {
         size_t row = 0;
         while (std::getline(f, line)) {
             if (line.empty()) continue;
-            std::istringstream iss(line);
             double v[N_COLS];
             int parsed = 0;
-            while (parsed < N_COLS && (iss >> v[parsed])) {
-                ++parsed;
-            }
-            if (parsed < N_COLS) {
+            if (!parseRow(line, v, &parsed)) {
                 logger->error("GPT3: row {} has only {} columns (expected {})",
                               row, parsed, N_COLS);
                 cells_.clear();
