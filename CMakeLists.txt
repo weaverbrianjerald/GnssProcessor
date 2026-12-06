@@ -461,6 +461,12 @@ if(MSVC)
     set_source_files_properties(src/core/filter/KalmanFilter.cpp
         src/core/network/driver/ApplicationNetworkAssembly.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
+    # src/core/network/qc/RhsAttrib.cpp: the attribution frame's kept LDLT factors and its hand-over of the
+    # epoch's station blocks by swap (merge round 20 of int/2026-12-01) took it over the Debug section limit
+    # (C1128).  Debug only for that round, because its Release engine was already built without the flag: the
+    # generator expression leaves the Release compile command of this file as it was.
+    set_source_files_properties(src/core/network/qc/RhsAttrib.cpp
+        PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:/bigobj>")
     # tests/network/test_block_baarda.cpp sits at the Debug section limit through the network
     # run-context headers it includes (card CTU section 14 added a few template members
     # there and tipped it over, C1128).
