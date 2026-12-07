@@ -206,6 +206,9 @@ def compare_arm(a: pathlib.Path, b: pathlib.Path, arm: str):
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
+    # A differing log line can hold characters the Windows code page lacks (the console log's dashes):
+    # with the output in a file or a pipe, printing one stopped the script before its verdict.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     gold, cand = GOLD / sys.argv[1], GOLD / sys.argv[2]
     for d in (gold, cand):
         if not d.is_dir():
