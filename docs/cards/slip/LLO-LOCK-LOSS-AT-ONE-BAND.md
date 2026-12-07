@@ -5,14 +5,14 @@
 - **id:** LLO
 - **topic:** slip
 - **status:** open
-- **summary:** The user's slip detector reads a satellite's loss-of-lock bits only at an epoch where it can form a wide-lane pair. At a one-band epoch the ambiguity goes on across a reported break. The key `estimation.cycle_slip.lli_one_band_reset` (default off) makes such a bit reset the ambiguity. Written 2026-12-06, built in merge round 25 (engine m1207r25), run 2026-12-07: no integer changes, no harm, one pre-set bar missed. Armed nowhere: the author's question (decision S24), prepared on the branch `arm/ge-user-oneband-2026-12-07`.
+- **summary:** The user's slip detector reads a satellite's loss-of-lock bits only at an epoch where it can form a wide-lane pair. At a one-band epoch the ambiguity goes on across a reported break. The key `estimation.cycle_slip.lli_one_band_reset` (default off) makes such a bit reset the ambiguity. Written 2026-12-06, built in merge round 25 (engine m1207r25), run 2026-12-07 on five days and on three held-out ones: no integer changes, no harm, one pre-set bar missed on both. Armed nowhere: the author's question (decision S24), prepared on the branch `arm/ge-user-oneband-2026-12-07`.
 - **dates in the text:** 2026-12-06, 2026-12-07
 - **knobs / posture:** `estimation.cycle_slip.lli_one_band_reset`, default false, in no reference file.
 - **code:** `src/core/slip/MwSlipDetectorEpoch.cpp` (`collectLaneSamples_`, `resetOnOneBandLockLoss_`), `include/slip/MwSlipDetector.hpp` (`applyUserLockLossScope`, `drainOneBandLockLosses`), the owners `src/core/realtime/RealTimeEngineSlipQc.cpp` and `src/core/slip/CycleSlipDetection.cpp`; `tests/test_mw_one_band_lock_loss.cpp`. Branch `slip/one-band-lock-loss-2026-12-06`.
-- **run dirs:** `D:/GnssProcessorSupport/runs_ge/_rap_GL5wlto_*`, `_rap_GS5wlto_*`, `_rap_GL5wos_*` and `D:/GnssProcessorSupport/runs_gps/_rap_BA24slo_*`; the plan `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROUND25_ARMS.md`, the reading `ROW.md` section 35 there. The evidence before them: `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROW.md` section 24 ("Beside the order"), `grade_oneband.txt`; the network counts: `D:/GnssProcessorSupport/gates/merge_1207r25/tools/net_oneband.py` and `net_oneband_rev.py`.
+- **run dirs:** `D:/GnssProcessorSupport/runs_ge/_rap_GL5wlto_*`, `_rap_GS5wlto_*`, `_rap_GL5wos_*` and `D:/GnssProcessorSupport/runs_gps/_rap_BA24slo_*`; the plan `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROUND25_ARMS.md`, the reading `ROW.md` section 35 there. The held-out days: `D:/GnssProcessorSupport/runs_ge/_rap_HLo_*` and `_rap_HSo_*`; plan and reading in `HELD_OUT_DAYS.md` there. The evidence before them: `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROW.md` section 24 ("Beside the order"), `grade_oneband.txt`; the network counts: `D:/GnssProcessorSupport/gates/merge_1207r25/tools/net_oneband.py` and `net_oneband_rev.py`.
 - **source:** found beside the rows of card [LLT](LLT-LOCK-LOSS-ON-TAKEN-SIGNALS.md); the managing session's order AC of 2026-12-06.
 
-**Outcome.** Open. At an epoch with one band the user ignores a satellite's loss-of-lock bit, and the ambiguity goes on across it: 70 times in the 85 long two-system starts, at least 28 of them real slips. With the key the bit resets the ambiguity. Six of the seven readings set before the runs pass: no integer changes, and no start moves by more than 0.015 cm. One misses its bar: the slant ionosphere still steps, by what that epoch's code alone gives. Not armed: the author's question. The network does not have the defect.
+**Outcome.** Open. At an epoch with one band the user ignores a satellite's loss-of-lock bit, and the ambiguity goes on across it: 70 times in the 85 long two-system starts, at least 28 of them real slips. With the key the bit resets the ambiguity. Six of seven readings pass, on five days and on three held-out ones: no integer changes, no start moves by more than 0.015 cm. One misses its bar: the slant ionosphere still steps, by what that epoch's code alone gives. Not armed: the author's question. The network does not have the defect.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -182,3 +182,28 @@ which the key would pass at all but one of the 28 slips (0.22 m); that is writte
 
 **To do.** A false bit on a high, held satellite would cost the most. None occurred in the five days: the highest carried event stands at 29
 degrees, the highest fixed one at 16.
+
+## 7. Result of 2026-12-07: three held-out days
+
+**The same on days 153 to 155, which no choice of keys had used: no stop and no harm, six readings pass, reading 3 misses its bar. The to-do
+of section 6 stays open.**
+
+102 runs on engine m1207r25 (`D:/GnssProcessorSupport/gates/ge_port_2026-12-06/HELD_OUT_DAYS.md`: plan in section 7, written before these
+runs; results, part 5): the key alone on the two-system base of those days, 51 starts of 5 h (HLo) and 51 of 3 h (HSo).
+
+| | 5 h | 3 h |
+|---|---|---|
+| events; carried, as counted from the files before the runs | 136; 36 at 13 starts | 77; 11 at 6 starts |
+| starts identical in every CSV | 38 | 45 |
+| pairs held in common, all equal | 5,758 | 4,091 |
+| first lasting holds that move | 0 | 0 |
+| **true slips: over 1 m without the key, with it** | 2, **1** of 8 | 2, **1** of 3 |
+| their step, median and largest, m | 0.86, 7.06 to 0.49, 1.02 | 3.42, 7.06 to 0.51, 1.02 |
+| false bits: step, median and largest, m | 26: 0.08, 1.9 to 0.26, 2.1 | 7: 0.12, 1.8 to 0.29, 2.1 |
+
+- No start's settled error, or error in hours 3 to 5, moves by over 0.005 cm.
+- **Reading 3 misses its old bar** (over 1 m at two in 28 at most; here one in eight). As on the five days, the step that remains is the
+  epoch's code: 0.33 of its innovation, correlation 0.99.
+- **The price at the false bits is a little higher than on the five days:** 0.26 m in place of 0.08 (there 0.19 in place of 0.05).
+- **The to-do is not answered.** The files hold no false bit on a held satellite above 20 degrees. The three on a held satellite are one setting
+  satellite at 13 degrees (155_ascg G20); its reset moves no position.
