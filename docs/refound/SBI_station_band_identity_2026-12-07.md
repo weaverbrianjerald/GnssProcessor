@@ -38,9 +38,16 @@ At every synchronised epoch, for each station and constellation:
 - **It is not judged** when a Doppler is missing or zero (GOP6 writes zeros), or when the first band's is under `min_doppler_hz` (300 Hz).
 - **The epoch fails** for the constellation when any line of sight of it fails. It is clean when three or more are judged and none fails.
 
-The numbers come from 259 station-days without a fault (`STATION_FAULT.md` section 6). With a floor of 300 Hz the largest departure among
-6.9 million Galileo lines of sight is 0.019; HKSL's fault departs by 0.065 and fails at every epoch. At 200 Hz one line of sight passes 0.03, so
-the floor is 300.
+The defaults come from 259 whole days of stations without a fault, and from HKSL's two days with it (`STATION_FAULT.md` section 6):
+
+| departure of the ratio, Galileo | 300 Hz floor (the default) | 200 Hz floor |
+|---|---|---|
+| sound stations, the largest of 6.9 million satellite-epochs | **0.0191** | 0.0308 (SOLO, day 146, at 225 Hz) |
+| HKSL's E6 measurements | **0.05 to 0.08** | the same |
+
+So the bound 0.03 lies between the two at 300 Hz and not at 200. The large departures of sound stations are all at 201 to 231 Hz. At 300 Hz
+HKSL still has a failing satellite at every epoch after the fault. No sound station has two failing epochs in a row at either floor, so the
+span of 90 s is never reached there.
 
 **The instrument** (`trace`) writes an event where a satellite starts or stops failing, and a table at the run's end: the stations that failed,
 with their longest run of failing epochs, and the count of stations that could not be judged.
@@ -87,7 +94,8 @@ row, and the return comes after 600.
   flag needs the link read in the epoch). But its integer could cross:
   - when the station leaves the tree, `ringFixApplyCuts` marks every held link the cut touches, absent ones too, to take its next stamps as
     its baseline (`rebase_stamps`), and `ringFixReleaseStep` then skips the `refloat` release at the return;
-  - the held-first election could then take the old link as the station's tree edge.
+  - the held-first election could then take the old link as the station's tree edge. It reads the ring fix's links alone (`chainHeldArcs`), so
+    an erased link is not offered to it.
 
   A link of the third signal held on such a link is released by the existing cause `pair`.
 
@@ -114,7 +122,7 @@ station holds.
 | keys off, the fixed identity list | identical to round 26's engine (m1207r26); no log line moved but the two of section 3 |
 | `trace` alone, eight days (143 to 147, 153 to 155) | products and network traces identical but for the figure of section 3; the table names HKSL00HKG alone on 154 and 155, and no station on the other six |
 | `response` park, the six sound days | products identical to off |
-| `response` park, 154 and 155 | HKSL's Galileo parked 90 s into the fault (154) and at the fifth epoch (155), never returned; no Galileo correction 0.25 cycle from the runs without the station; the park releases no hold of any other station |
+| `response` park, 154 and 155 | HKSL's Galileo parked 90 s into the fault (154) and at the fifth epoch (155), never returned; no Galileo correction 0.25 cycle from the runs without the station; on 154 the satellites that hang on HKSL at the park are re-hosted at the next election, and the park releases no hold of any other station |
 | the injected fault, one sound station | below |
 
 **The injected fault.** The event harness gets the kind `doppler_scale`: at a named station and constellation, for a window, the Doppler of one

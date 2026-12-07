@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <map>
 #include <optional>
 #include <string>
@@ -34,6 +35,13 @@ void hold(NetworkRingFix& rf) {
         L.stamp1 = L.stamp2 = 4000.0;
         L.decided_s = 4500.0;
     }
+}
+
+/// The station's held links of the satellite: what the held-first election is offered there.
+long long offered(const NetworkRingFix& rf, const RingFixLinkId& id) {
+    return std::count_if(rf.links.begin(), rf.links.end(), [&id](const auto& kv) {
+        return kv.first.station == id.station && kv.first.sat == id.sat && kv.second.held;
+    });
 }
 
 std::size_t gap(const NetworkRingFix& rf) {
@@ -76,7 +84,8 @@ TEST(RingFixForget, AStationWithoutLinks) {
 
 // Why the release step is not enough.  The station leaves the tree at the park, so the chain's cut marks its held links
 // to take their next re-level stamps as their baseline.  Ten minutes later the link comes back with new carried values,
-// and the step that would read them as a refloat takes them as the baseline: the old integer is held again.
+// and the step that would read them as a refloat takes them as the baseline: the old integer is held again, and the
+// held-first election, which reads the links that are held, would be offered it.
 TEST(RingFixForget, ALinkTheCutMarkedHoldsNoIntegerAfterTheReturn) {
     RingFixCut cut;   // the station and its satellites leave together: the link is inside, kept and marked
     cut.signal = "L1C";
@@ -97,6 +106,7 @@ TEST(RingFixForget, ALinkTheCutMarkedHoldsNoIntegerAfterTheReturn) {
     EXPECT_TRUE(ringFixReleaseStep(without, {}, 5030.0).empty()) << "absent, within the gap horizon";
     EXPECT_TRUE(ringFixReleaseStep(without, {{kGal, back}}, 5600.0).empty());
     EXPECT_TRUE(without.links.at(kGal).held) << "the case this function answers";
+    EXPECT_EQ(offered(without, kGal), 1);
 
     NetworkRingFix with;
     hold(with);
@@ -105,4 +115,6 @@ TEST(RingFixForget, ALinkTheCutMarkedHoldsNoIntegerAfterTheReturn) {
     ringFixReleaseStep(with, {}, 5030.0);
     ringFixReleaseStep(with, {{kGal, back}}, 5600.0);
     EXPECT_EQ(with.links.count(kGal), 0u);
+    EXPECT_EQ(offered(with, kGal), 0);
+    EXPECT_EQ(offered(with, kOther), 1) << "another station's link to the satellite";
 }
