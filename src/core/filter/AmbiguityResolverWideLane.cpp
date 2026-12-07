@@ -4,8 +4,9 @@
  *
  * @c decideWideLane_ gives one satellite pair its wide-lane integer, or none: from the Melbourne-Wubbena detector's map, or
  * from the float states, admitted by the code alone (@c admitFloatWideLane_) or by the code and the ionosphere-free phase
- * together (@c decideWlBranchOfPair_, whose decision table is @c decideWlBranch).  The rest of the file is what these two
- * forms share: the rounding and settle tests, the persistence over time, and the run-end lines.
+ * together (@c decideWlBranchOfPair_, whose decision table is @c decideWlBranch); a newcomer to a held set may have to
+ * settle first (@c admitNewcomer_).  The rest of the file is what these forms share: the rounding and settle tests, the
+ * persistence over time, and the run-end lines.
  */
 
 #include "filter/AmbiguityResolver.hpp"
@@ -166,6 +167,7 @@ std::optional<AmbiguityResolver::WlcWideLane> AmbiguityResolver::decideWideLane_
         admitted = admitFloatWideLane_(p_hi, p_lo, hi.freq, lo.freq, fw, ep);
         if (admitted) out.dd_wl = static_cast<int>(std::lround(fw.w));
     }
+    admitted = admitNewcomer_(p_hi, p_lo, hi.freq, lo.freq, fw, admitted, ep);
     if (ep.log_lines) {
         wlcLog_(ep)->info("WLFLOAT tow={:.1f} sat_i={} sat_ref={} sig_hi={} sig_lo={} "
                           "w={:.4f} sigma={:.4f} dd_wl={} admitted={}",
@@ -206,6 +208,34 @@ bool AmbiguityResolver::admitFloatWideLane_(const DdPair& p_hi, const DdPair& p_
     }
     if (rule && ok) ++rule->admitted;
     return ok;
+}
+
+bool AmbiguityResolver::admitNewcomer_(const DdPair& p_hi, const DdPair& p_lo, double f1, double f2,
+                                       const FloatWidelane& fw, bool admitted, const WlcEpoch& ep) {
+    if (!wlNewcomerActive() || wlPhaseDecidable(f1, f2, config_.nl_sigma_floor_cyc)) return admitted;
+    if (!(std::isfinite(fw.w) && std::isfinite(fw.sigma))) return admitted;
+
+    const std::string run_key = p_hi.sat_i + "|" + p_hi.sat_ref + "|" + p_hi.signal + "|" + p_lo.signal;
+    const std::optional<WlSettleTest> test = wideLaneSettled_(run_key, p_hi, p_lo, fw, ep.tow);
+    if (!admitted) return false;
+
+    WlNewcomerCounters& c = wl_newcomer_counters_;
+    const bool tested  = test && heldSatellites().size() >= 2;   // one satellite is no set
+    const bool refused = tested && test->refuse;
+    if (tested) ++c.tested;
+    const auto seen = c.satellites.find(p_hi.sat_i);
+    const bool at_last = !refused && seen != c.satellites.end() && !seen->second;   // the first admission after a refusal
+    if (at_last) seen->second = true;
+    if (refused) {
+        ++c.refused;
+        c.satellites.emplace(p_hi.sat_i, false);
+    }
+    if (ep.log_lines && (refused || at_last))
+        wlcLog_(ep)->info("WLNEWCOMER tow={:.1f} sat_i={} sat_ref={} sig_hi={} sig_lo={} w={:.4f} sigma_w={:.4f} "
+                          "settle={:.2f} settle_n={} decision={}",
+                          ep.tow, p_hi.sat_i, p_hi.sat_ref, p_hi.signal, p_lo.signal, fw.w, fw.sigma,
+                          test ? test->max_stat : 0.0, test ? test->measured : 0, refused ? "refuse" : "admit");
+    return !refused;
 }
 
 bool AmbiguityResolver::decideWlBranchOfPair_(
@@ -342,7 +372,11 @@ AmbiguityResolver::RoundingVerdict AmbiguityResolver::roundingVerdict_(const DdP
     out.p_wrong = wlRoundingFailureProbability(fw.w, fw.sigma);
     out.odds    = wlCodeAdmitsByRounding(fw.w, fw.sigma, config_.wl_rounding_alpha);
     if (config_.wl_rounding_settle_test) {
-        out.settle = wideLaneSettled_(run_key, p_hi, p_lo, fw, tow);
+        if (const auto test = wideLaneSettled_(run_key, p_hi, p_lo, fw, tow)) {   // none: the pair is held
+            out.settle = *test;
+            ++(test->measured > 0 ? c.settle_tested : c.settle_unmeasured);
+            if (test->refuse) ++c.settle_refused;
+        }
         if (out.settle.refuse && out.odds) ++c.settle_refused_odds;
     }
     out.passes = out.odds && !out.settle.refuse;
@@ -361,11 +395,12 @@ AmbiguityResolver::RoundingVerdict AmbiguityResolver::roundingVerdict_(const DdP
     return out;
 }
 
-WlSettleTest AmbiguityResolver::wideLaneSettled_(const std::string& run_key, const DdPair& p_hi, const DdPair& p_lo,
-                                                 const FloatWidelane& fw, double tow) {
+std::optional<WlSettleTest> AmbiguityResolver::wideLaneSettled_(const std::string& run_key, const DdPair& p_hi,
+                                                                const DdPair& p_lo, const FloatWidelane& fw,
+                                                                double tow) {
     if (!(fw.sigma > kPairNewArcSigmaCyc)) {   // held: what it reads after a release is a new history
         wl_settle_runs_.erase(run_key);
-        return {};
+        return std::nullopt;
     }
     const auto generation = [this](const std::string& sat, const std::string& signal) {
         const auto it = arcs_.find(sat + "|" + signal);
@@ -383,10 +418,6 @@ WlSettleTest AmbiguityResolver::wideLaneSettled_(const std::string& run_key, con
     const WlSettleTest  test = testWideLaneSettled(run.floats, sample, kPairConditionAlpha);
     run.floats.push_back(sample);
     while (run.floats.size() > static_cast<std::size_t>(kPairSettleWindowCalls)) run.floats.pop_front();
-
-    WlRoundingCounters& c = wl_rounding_counters_;
-    ++(test.measured > 0 ? c.settle_tested : c.settle_unmeasured);
-    if (test.refuse) ++c.settle_refused;
     return test;
 }
 
@@ -422,6 +453,21 @@ std::string AmbiguityResolver::wlRoundingRunEndLine() const {
                        c.admitted, c.admitted_cap_refuses, c.refused_cap_admits) + settle + pairs;
 }
 
+std::string AmbiguityResolver::wlNewcomerRunEndLine() const {
+    const WlNewcomerCounters& c = wl_newcomer_counters_;
+    std::string never;
+    std::size_t later = 0;
+    for (const auto& [sat, admitted] : c.satellites) {
+        if (admitted) ++later;
+        else never += " " + sat;
+    }
+    return fmt::format("Settle test for a newcomer's wide lane while a set is held: {} satellite-epochs tested, {} refused; "
+                       "{} satellites refused at least once, {} of them admitted later, {} never{}{} "
+                       "(wl_newcomer_settle_test)",
+                       c.tested, c.refused, c.satellites.size(), later, c.satellites.size() - later,
+                       never.empty() ? "" : ":", never);
+}
+
 void AmbiguityResolver::pruneWlBranchRuns_(double tow) {
     // A run whose last decisive epoch is long past (or lies in the future, as after a
     // week rollover) can never continue; dropping it keeps the map to the pairs in play.
@@ -434,7 +480,7 @@ void AmbiguityResolver::pruneWlBranchRuns_(double tow) {
         const double age = tow - it->second.last_tow;
         it = (age > max_age || age < 0.0) ? wl_code_runs_.erase(it) : std::next(it);
     }
-    for (auto it = wl_settle_runs_.begin(); it != wl_settle_runs_.end();) {   // empty unless wl_rounding_settle_test
+    for (auto it = wl_settle_runs_.begin(); it != wl_settle_runs_.end();) {   // empty without a wide-lane settle test
         const double age = tow - it->second.last_tow;
         it = (age > max_age || age < 0.0) ? wl_settle_runs_.erase(it) : std::next(it);
     }

@@ -1418,6 +1418,26 @@ namespace GnssProcessor {
             log->info("AR: the wide-lane rounding test admits a float only once it has settled: its change since each "
                       "of its last {} epochs within what its falling variance allows at the level {} "
                       "(wl_rounding_settle_test)", kPairSettleWindowCalls, kPairConditionAlpha);
+        // wl_from_float and nl_sigma_floor_cyc are parsed before this helper runs.
+        ar_wl_newcomer_settle_test_ = jval<bool>(json, "estimation.ambiguity_resolution.wl_newcomer_settle_test",
+                                                 "ar_wl_newcomer_settle_test", false);
+        if (ar_wl_newcomer_settle_test_) {
+            const char* const inert =
+                !ar_wl_from_float_                ? "without estimation.ambiguity_resolution.wl_from_float"
+                : !(ar_nl_sigma_floor_cyc_ > 0.0) ? "without estimation.ambiguity_resolution.nl_sigma_floor_cyc, which "
+                                                    "bounds what the narrow lane can tell"
+                : ar_wl_rounding_settle_test_ && ar_wl_rounding_scope_ == WlRoundingScope::All
+                    ? "where estimation.ambiguity_resolution.wl_rounding_settle_test reads every signal pair"
+                    : nullptr;
+            if (inert) {
+                log->warn("estimation.ambiguity_resolution.wl_newcomer_settle_test is INERT {}; set to false.", inert);
+                ar_wl_newcomer_settle_test_ = false;
+            } else {
+                log->info("AR: while a set is held, a wide lane whose narrow lane cannot tell a wrong one (half gap of at "
+                          "most 3 x nl_sigma_floor_cyc = {:.3f} cycle) is admitted only once its float has settled "
+                          "(wl_newcomer_settle_test)", 3.0 * ar_nl_sigma_floor_cyc_);
+            }
+        }
         // min_success_rate and wl_branch_persist_s are parsed before this helper runs.
         if (ar_wl_admit_rounding_test_) {
             const double level = getArWlRoundingAlpha();

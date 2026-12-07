@@ -952,6 +952,9 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
     if (ambiguity_resolver_->wlRoundingActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   ambiguity_resolver_->wlRoundingRunEndLine());
+    if (ambiguity_resolver_->wlNewcomerActive())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
+                                                  ambiguity_resolver_->wlNewcomerRunEndLine());
     if (ambiguity_resolver_->pairConditionsActive() || ambiguity_resolver_->pairTestFloorActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   ambiguity_resolver_->pairConditionsRunEndLine());

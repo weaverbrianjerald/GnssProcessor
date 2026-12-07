@@ -927,6 +927,7 @@ add_executable(gnss_tests
     tests/test_nl_search_row.cpp
     tests/test_ar_float_widelane.cpp
     tests/test_ar_wl_branch.cpp
+    tests/test_ar_wl_newcomer_settle.cpp
     tests/test_ar_wl_rounding.cpp
     tests/test_ar_wl_rounding_alpha.cpp
     tests/test_ar_wl_rounding_scope.cpp

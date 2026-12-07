@@ -297,6 +297,20 @@ struct AmbiguityResolverConfig {
      * with @ref wl_admit_rounding_test.  Off (default): byte-identical.
      */
     bool   wl_rounding_settle_test{ false };
+    /**
+     * @brief The settle test for a newcomer's wide lane (@c estimation.ambiguity_resolution.wl_newcomer_settle_test).
+     *
+     * On a signal pair whose narrow lane cannot tell a wrong wide lane (@ref wlPhaseDecidable is false at
+     * @ref nl_sigma_floor_cyc: today Galileo E1/E5a), a wide lane that code errors carried to a wrong integer is held for
+     * good and nothing sees it.  With the key, while the user holds a set (@ref AmbiguityResolver::heldSatellites), such a
+     * pair that is not held itself is admitted only when its float has settled: the test, its history and what starts the
+     * history anew are those of @ref wl_rounding_settle_test.  A refused pair is asked again at every epoch.
+     *
+     * Before the first set nothing is refused: there every right satellite refused weakens the search, and a smaller
+     * search can pass on wrong integers.  Once a set is held a refused newcomer costs only itself.  Read only with
+     * @ref wl_from_float.  Off (default): byte-identical.
+     */
+    bool   wl_newcomer_settle_test{ false };
     double nl_sigma_scale{ 1.0 };          ///< The receiver class's narrow-lane error scale (>= 1), set by the engine from the receiver type.
     double wl_sigma_scale{ 1.0 };          ///< The receiver class's wide-lane error scale (>= 1), set by the engine from the receiver type.
     bool   log_search_spectrum{ false };   ///< Log-only: one SEARCHSPECTRUM line per narrow-lane search (the conditional variances with and without the floor).
@@ -868,6 +882,15 @@ struct WlRoundingCounters {
     long long settle_refused_odds{ 0 };  ///< Of the refused, those whose odds passed: what the settle test keeps out.
 };
 
+/// What the settle test did to the wide lanes of newcomers (@ref AmbiguityResolverConfig::wl_newcomer_settle_test; empty
+/// with the key off).
+struct WlNewcomerCounters {
+    long long tested{ 0 };               ///< Satellite-epochs tested: the rule admitted the wide lane, a set was held.
+    long long refused{ 0 };              ///< Of them, those refused.
+    /// The satellites refused at least once, each with whether it was admitted later.
+    std::map<std::string, bool> satellites;
+};
+
 /// The wide-lane rule of one signal pair, and what it did (@ref AmbiguityResolverConfig::wl_rounding_scope).
 struct WlSignalPairRule {
     double    half_gap{ 0.0 };           ///< @ref wlPhaseHalfGap of its frequencies [cycles].
@@ -1260,6 +1283,25 @@ public:
     /// The run-end line of the wide-lane admission by the rounding failure probability; with
     /// @ref AmbiguityResolverConfig::wl_rounding_scope phase_decidable, also the rule of each signal pair and what it did.
     std::string wlRoundingRunEndLine() const;
+
+    /// True when the settle test for a newcomer's wide lane is in force (@ref
+    /// AmbiguityResolverConfig::wl_newcomer_settle_test with @c wl_from_float).  Not where
+    /// @ref AmbiguityResolverConfig::wl_rounding_settle_test reads every signal pair already.
+    bool wlNewcomerActive() const {
+        const bool all_read = config_.wl_admit_rounding_test && config_.wl_rounding_settle_test
+                           && config_.wl_rounding_scope == WlRoundingScope::All;
+        return config_.wl_newcomer_settle_test && config_.wl_from_float && !all_read;
+    }
+
+    /// Run counters of the settle test for a newcomer's wide lane (empty with the key off).
+    const WlNewcomerCounters& wlNewcomerCounters() const { return wl_newcomer_counters_; }
+
+    /**
+     * @brief The run-end line of the settle test for a newcomer's wide lane.
+     * @return One line with the satellite-epochs tested and refused, the satellites refused at least once, and how many
+     *         of them were admitted later; the others by name.
+     */
+    std::string wlNewcomerRunEndLine() const;
 
     /**
      * @brief The run-end line of the wide-lane decision.
@@ -1786,17 +1828,18 @@ private:
      * continuity generation of any of the pair's four ambiguities has moved (a slip, a reset), after a gap over
      * @ref kWlSettleMaxGapS, and when time runs back.  A pair whose stated sigma is at most @ref kPairNewArcSigmaCyc is
      * held (held wide lanes state 0.004 cycle or less, free ones over 0.02): it is not tested, and its history is
-     * dropped.  Counts the test.
+     * dropped.  Asked once per pair and epoch: by @ref roundingVerdict_ or by @ref admitNewcomer_, never by both
+     * (@ref wlNewcomerActive).
      *
      * @param run_key The pair "sat_i|sat_ref|sig_hi|sig_lo".
      * @param p_hi    The satellite pair on the higher frequency.
      * @param p_lo    The same pair on the lower frequency.
      * @param fw      Its float wide lane and stated sigma [cycles], both finite.
      * @param tow     Epoch time of week [s].
-     * @return The test; no refusal without a measure.
+     * @return The test, no refusal without a measure; none for a held pair.
      */
-    WlSettleTest wideLaneSettled_(const std::string& run_key, const DdPair& p_hi, const DdPair& p_lo,
-                                  const FloatWidelane& fw, double tow);
+    std::optional<WlSettleTest> wideLaneSettled_(const std::string& run_key, const DdPair& p_hi, const DdPair& p_lo,
+                                                 const FloatWidelane& fw, double tow);
 
     /**
      * @brief The wide-lane rule of a signal pair under wl_rounding_scope phase_decidable, with this test counted.
@@ -1953,8 +1996,9 @@ private:
         std::deque<WlFloatSample> floats;            ///< Oldest first, at most kPairSettleWindowCalls.
     };
     /// Per pair "sat_i|sat_ref|sig_hi|sig_lo": its wide-lane floats since the last discontinuity, gap or hold
-    /// (wl_rounding_settle_test only).
+    /// (wl_rounding_settle_test and wl_newcomer_settle_test only).
     std::map<std::string, WlSettleRun> wl_settle_runs_;
+    WlNewcomerCounters wl_newcomer_counters_;   ///< Run counters of the settle test for newcomers.
 
     // -----------------------------------------------------------------------
     // Held census and endings (measure only)
@@ -2510,13 +2554,13 @@ private:
     }
 
     /**
-     * @brief Stage S3: the DD wide-lane integer of one satellite pair (rules W4, W5a, W5b, W5c).
+     * @brief Stage S3: the DD wide-lane integer of one satellite pair (rules W4, W5a, W5b, W5c, W5d).
      *
      * A pair with a satellite that sits out (@c WlcEpoch::released) has none.  With
      * @ref AmbiguityResolverConfig::wl_from_float the integer comes from the float states, by the code and the
      * ionosphere-free phase together (@ref decideWlBranchOfPair_, when @c WlcEpoch::branch_check is set) or by the code
-     * alone (@ref admitFloatWideLane_), and one @c WLFLOAT line says the outcome; without it, from the Melbourne-Wubbena
-     * detector's map.
+     * alone (@ref admitFloatWideLane_), a newcomer's is then tested for having settled (@ref admitNewcomer_), and one
+     * @c WLFLOAT line says the outcome; without it, from the Melbourne-Wubbena detector's map.
      *
      * Writes of its own: none; those of the form that decides are named there.
      *
@@ -2553,6 +2597,28 @@ private:
      */
     bool admitFloatWideLane_(const DdPair& p_hi, const DdPair& p_lo, double f1, double f2,
                              const FloatWidelane& fw, const WlcEpoch& ep);
+
+    /**
+     * @brief Whether a wide lane keeps its admission: the settle test for a newcomer
+     *        (@ref AmbiguityResolverConfig::wl_newcomer_settle_test).
+     *
+     * Reads the pairs whose narrow lane cannot tell a wrong wide lane (@ref wlPhaseDecidable).  Their history is written at
+     * every epoch, whatever the rule said and with no set held, so that it is there when the first set is.
+     *
+     * Writes of its own: the pair's settle history in @c wl_settle_runs_, @c wl_newcomer_counters_, and the @c WLNEWCOMER
+     * line at each refusal and at a satellite's first admission after one.
+     *
+     * @param p_hi     The satellite pair on the higher frequency; its @c sat_i is the newcomer.
+     * @param p_lo     The same pair on the lower frequency.
+     * @param f1       The higher frequency [Hz].
+     * @param f2       The lower frequency [Hz].
+     * @param fw       Its float wide lane and stated sigma [cycles].
+     * @param admitted Whether the wide-lane rule admitted it.
+     * @param ep       The epoch (time and logger).
+     * @return @p admitted, or false when the test refuses.
+     */
+    bool admitNewcomer_(const DdPair& p_hi, const DdPair& p_lo, double f1, double f2, const FloatWidelane& fw,
+                        bool admitted, const WlcEpoch& ep);
 
     /**
      * @brief Stage S5: answer the epoch's persisted contradictions between the code and the phase (rule W9).

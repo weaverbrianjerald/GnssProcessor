@@ -10748,6 +10748,21 @@ namespace GnssProcessor {
         bool getArWlRoundingSettleTest() const { return ar_wl_rounding_settle_test_; }
 
         /**
+         * @brief Whether a newcomer's wide lane must have settled before it joins a held set
+         *        (@c estimation.ambiguity_resolution.wl_newcomer_settle_test).
+         *
+         * Read for the signal pairs whose narrow lane cannot tell a wrong wide lane (@c wlPhaseDecidable is
+         * false, from the two frequencies and @ref getArNlSigmaFloorCyc: today Galileo E1/E5a), and only
+         * while the user holds a set.  The test is that of @ref getArWlRoundingSettleTest, at the wide
+         * lane's admission by whatever rule; a refused satellite is asked again at every epoch.  The loader
+         * warns and leaves it off without @ref getArWlFromFloat, without @ref getArNlSigmaFloorCyc, and where
+         * @ref getArWlRoundingSettleTest reads every signal pair already.
+         *
+         * @return true when the test is on; false (default).
+         */
+        bool getArWlNewcomerSettleTest() const { return ar_wl_newcomer_settle_test_; }
+
+        /**
          * @brief False-refusal rate of the sigma forms
          *        (@c estimation.ambiguity_resolution.gate_alpha).
          *
@@ -11910,6 +11925,7 @@ namespace GnssProcessor {
         double ar_wl_rounding_alpha_{ 1e-3 };         ///< The key's value; read only when ar_wl_rounding_alpha_set_ (getArWlRoundingAlpha resolves the level).
         WlRoundingScope ar_wl_rounding_scope_{ WlRoundingScope::All };  ///< The signal pairs the wide-lane rounding test applies to.
         bool   ar_wl_rounding_settle_test_{ false };  ///< A wide lane must also have settled before the rounding test admits it.
+        bool   ar_wl_newcomer_settle_test_{ false };  ///< While a set is held: a wide lane the narrow lane cannot check must have settled.
         double ar_gate_alpha_{ 0.01 };             ///< False-refusal rate of the sigma forms (per call / per row), in (0, 1).
         bool   ar_log_search_spectrum_{ false };   ///< Log only: the SEARCHSPECTRUM line per narrow-lane search.
         bool   ar_log_search_candidates_{ false }; ///< Log only: the NLCAND line per narrow-lane search.

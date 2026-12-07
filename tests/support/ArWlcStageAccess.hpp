@@ -63,6 +63,12 @@ struct ArWlcStageTestAccess {
                                           const std::vector<PppObservation>& obs) {
         return r.resolveWlConstrained(pairs, x, P, wl_map, obs);
     }
+    /// The held census, as AmbiguityResolver::resolve runs it ahead of the resolver body.
+    static void census(AmbiguityResolver& r, const std::vector<Pair>& pairs, const Eigen::MatrixXd& P,
+                       const std::vector<PppObservation>& obs) {
+        AmbiguityResolution result;
+        r.censusHeldPairs_(pairs, P, obs, result);
+    }
     /// Let satellites sit out the next search, as AmbiguityResolver::refreshArcAges_ does for a partner refloat.
     static void sitOut(AmbiguityResolver& r, const std::vector<std::string>& sats) { r.partner_release_ = sats; }
     /// Name the frozen pivots, as AmbiguityResolver::resolve reads them from the state manager.

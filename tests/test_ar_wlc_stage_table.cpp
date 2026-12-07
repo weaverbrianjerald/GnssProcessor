@@ -8,7 +8,7 @@
  *   - nine rows, S1 to S9, in call order;
  *   - every row names a function, what it reads and what it writes;
  *   - every function name is distinct;
- *   - every rule of the audit (W1 to W18 with W5 as W5a to W5c, and W3a) is owned by exactly
+ *   - every rule of the audit (W1 to W18 with W5 as W5a to W5d, and W3a) is owned by exactly
  *     one row, and no other W rule appears;
  *   - every outcome of the held-pair test has its own name.
  *
@@ -50,14 +50,14 @@ TEST(ArWlcStageTable, EveryFunctionNameIsDistinct) {
 
 TEST(ArWlcStageTable, EveryRuleOfTheAuditIsOwnedByExactlyOneStage) {
     std::map<std::string, int> owners;
-    const std::regex rule(R"(\bW([0-9]+[a-c]?)\b)");
+    const std::regex rule(R"(\bW([0-9]+[a-d]?)\b)");
     for (const auto& row : kWlcStages) {
         const std::string text = row.rules;
         for (auto it = std::sregex_iterator(text.begin(), text.end(), rule); it != std::sregex_iterator(); ++it)
             ++owners["W" + (*it)[1].str()];
     }
-    // The audit's rows: W1 to W18, with W5 split into W5a, W5b and W5c, and W3a.
-    std::set<std::string> want = { "W3a", "W5a", "W5b", "W5c" };
+    // The audit's rows: W1 to W18, with W5 split into W5a, W5b and W5c, and W3a; W5d came later (wl_newcomer_settle_test).
+    std::set<std::string> want = { "W3a", "W5a", "W5b", "W5c", "W5d" };
     for (int k = 1; k <= 18; ++k)
         if (k != 5) want.insert("W" + std::to_string(k));
     for (const auto& w : want) EXPECT_EQ(owners[w], 1) << w;

@@ -50,7 +50,7 @@ void Application::reportPppRunEnd_(const PppRunEndView& v) {
         { "processing time",            "always",                         &Application::reportProcessingTime_ },
         { "state re-inflations",        "always",                         &Application::reportReinflations_ },
         { "receiver-satellite code bias", "estimation.estimate_rx_sat_code_bias", &Application::reportRxSatCodeBiasRunEnd_ },
-        { "wide-lane branch check",     "estimation.ambiguity_resolution.wl_branch_check", &Application::reportWlBranchRunEnd_ },
+        { "wide-lane decision",         "estimation.ambiguity_resolution.wl_branch_check, wl_newcomer_settle_test", &Application::reportWlBranchRunEnd_ },
         { "extra signals",              "estimation.ambiguity_resolution.extra_signals", &Application::reportExtraSignalsRunEnd_ },
         { "Kalman filter timings",      "always",                        &Application::reportKalmanFilterRunEnd_ },
         { "cycle-slip counters",        "always",                         &Application::reportCycleSlipRunEnd_ },
@@ -319,11 +319,15 @@ void Application::reportRxSatCodeBiasRunEnd_(const PppRunEndView&) {
 }
 
 // ---------------------------------------------------------------------------
-// Report: the wide-lane decision by the iono-free phase (wl_branch_check)
+// Report: the wide-lane decision by the iono-free phase (wl_branch_check), and the
+// settle test for a newcomer's wide lane (wl_newcomer_settle_test)
 // ---------------------------------------------------------------------------
 
 void Application::reportWlBranchRunEnd_(const PppRunEndView&) {
-    if (!ambiguity_resolver_ || !ambiguity_resolver_->wlBranchActive()) return;
+    if (!ambiguity_resolver_) return;
+    if (ambiguity_resolver_->wlNewcomerActive())   // silent unless armed
+        log_manager_.getLogger("main_log")->info("{}", ambiguity_resolver_->wlNewcomerRunEndLine());
+    if (!ambiguity_resolver_->wlBranchActive()) return;
     log_manager_.getLogger("main_log")->info("{}", ambiguity_resolver_->wlBranchRunEndLine());
     if (ambiguity_resolver_->wlRoundingActive())   // silent unless armed
         log_manager_.getLogger("main_log")->info("{}", ambiguity_resolver_->wlRoundingRunEndLine());
