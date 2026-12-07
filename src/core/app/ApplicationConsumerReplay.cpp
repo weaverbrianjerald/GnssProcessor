@@ -766,6 +766,7 @@ int Application::runConsumerReplay() {
     consumer.logRxSatCodeBiasSummary("end of replay");      // receiver-satellite code bias, silent unless armed
     consumer.logThreeCarrierSummary("end of replay");       // three-carrier slip test, silent unless armed
     consumer.logGfJumpSummary("end of replay");             // geometry-free jump test, silent unless armed
+    consumer.logPairStepSummary("end of replay");           // pair-step slip test, silent unless armed
     consumer.logUnrecordedGateSummary("end of replay");     // satellites without a stream record, silent unless armed
     // The phase-visible step test on the replay's own emitter (silent unless the file's S
     // line declares discpv=).  A replay from the file's first epoch reproduces the

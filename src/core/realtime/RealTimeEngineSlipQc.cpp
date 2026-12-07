@@ -18,6 +18,8 @@
 #include "network/qc/CrossSectionTest.hpp"    // the small cross-section (the cold form)
 #include "math/StudentT.hpp"
 #include "realtime/GfJumpUser.hpp"        // the geometry-free jump test's result and counters
+#include "slip/PairStepDetector.hpp"      // the step test on two phases of one frequency
+#include "slip/SlipResetWatch.hpp"        // what a slip test's resets met
 #include <algorithm>
 #include <cmath>
 #include <deque>
@@ -352,16 +354,62 @@ void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
     // The three-carrier response (card L5T2).
     if (tc_armed) threeCarrierRespond_(ctx, tc_link, tc_mw_sats);
 
-    // The geometry-free jump response (card GFU); a satellite with an MW or LLI mandate this epoch is counted.
-    if (gfu_armed) {
-        std::set<std::string> mandate_sats;
+    // The geometry-free jump response (card GFU), then the pair-step test.  Each counts its resets of a satellite that
+    // another test resets at this epoch: one with an MW or LLI mandate; for the pair step also a geometry-free flag.
+    const bool pair_step_armed = PairStepDetector::armed(config_.getCycleSlipConfig());
+    if (gfu_armed || pair_step_armed) {
+        std::set<std::string> reset_sats;
         for (const auto& sr : slip_results)
-            mandate_sats.insert(sr.satellite.empty() ? sr.amb_key.substr(0, sr.amb_key.find('_')) : sr.satellite);
-        gfJumpRespond_(ctx, gfu_link, mandate_sats);
+            reset_sats.insert(sr.satellite.empty() ? sr.amb_key.substr(0, sr.amb_key.find('_')) : sr.satellite);
+        if (gfu_armed) gfJumpRespond_(ctx, gfu_link, reset_sats);
+        for (const auto& [sat, o] : gfu_link)
+            if (o.flag) reset_sats.insert(sat);
+        if (pair_step_armed) testPairSteps_(ctx, reset_sats);
     }
 
     // Advance the soft-LLI measured-spacing marker for the high-rate gate.
     if (soft_lli_) soft_lli_->advanceEpoch(epoch_now_s);
+}
+
+// =====================================================================
+// The response of a slip test that flags a satellite: reset its phases (the geometry-free jump and pair-step tests)
+// =====================================================================
+
+namespace {
+
+/// Log what the held set shows of a test's last resets: the satellites that left it and those held again.
+void logHeldSetEdges(spdlog::logger& log, const std::string& prefix, const char* test,
+                     const SlipResetWatch::Census& census) {
+    for (const std::string& sat : census.left)
+        log.info("{}{}: {} left the held set at the census after the flag of {} (not flagged itself)", prefix, test, sat,
+                 census.reset);
+    for (const auto& [sat, epochs] : census.back)
+        log.info("{}{}: {} held again, {} epoch(s) after its reset", prefix, test, sat, epochs);
+}
+
+}  // namespace
+
+const std::set<std::string>& RealTimeEngine::heldSatellites_() const {
+    static const std::set<std::string> kNoneHeld;
+    return ambiguity_resolver_ ? ambiguity_resolver_->heldSatellites() : kNoneHeld;
+}
+
+SlipReset RealTimeEngine::resetSlippedPhases_(const std::string& sat, const std::array<std::string, 2>& signals,
+                                              const std::set<std::string>& reset_sats) {
+    SlipReset out;
+    out.satellite  = sat;
+    out.held       = heldSatellites_().count(sat) > 0;
+    out.pivot      = state_manager_->getFrozenPivotSatellites().count(sat) > 0;
+    out.with_other = reset_sats.count(sat) > 0;
+    if (last_ar_ran_)
+        for (const auto& h : last_ar_result_.held_pairs) out.reference = out.reference || h.sat_ref == sat;
+    for (const std::string& sig : signals) {
+        const std::string key = StateKeys::makeAmbiguityKey(sat, sig);
+        if (state_manager_->getAmbiguityIndex(key) < 0) continue;
+        state_manager_->resetAmbiguity(key, config_.getAmbiguityStd());
+        ++out.ambiguities;
+    }
+    return out;
 }
 
 // =====================================================================
@@ -804,12 +852,6 @@ struct GfuStep {
     bool   cold{false};                               ///< A present term has no own scale yet.
 };
 
-std::string gfuJoin(const std::set<std::string>& s) {
-    std::string out;
-    for (const std::string& x : s) out += (out.empty() ? "" : " ") + x;
-    return out;
-}
-
 }  // namespace
 
 void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJumpUserLinkEpoch>& out) {
@@ -975,68 +1017,19 @@ void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJu
 void RealTimeEngine::gfJumpRespond_(RtEpochContext& ctx, const std::map<std::string, GfJumpUserLinkEpoch>& gf,
                                     const std::set<std::string>& mw_sats) {
     auto log = log_manager_.getLogger("rt_engine");
-    GfJumpUserCounters& C = gfu_counters_;
-    static const std::set<std::string> kNoneHeld;
-    const std::set<std::string>& held = ambiguity_resolver_ ? ambiguity_resolver_->heldSatellites() : kNoneHeld;
-
-    // (1) The decoupling edge's reach: satellites held at the last flag epoch's census, not flagged, and no longer
-    //     held at the census after it (a reset must not release the holds of others).
-    if (!gfu_flagged_.empty()) {
-        for (const std::string& s : gfu_held_at_flag_) {
-            if (gfu_flagged_.count(s) || held.count(s)) continue;
-            ++(gfu_flagged_any_held_ ? C.others_left_held : C.others_left_float);
-            log->info("{}GF jump: {} left the held set at the census after the flag of {} (not flagged itself)",
-                      ctx.epoch_prefix, s, gfuJoin(gfu_flagged_));
-        }
-        gfu_flagged_.clear();
-        gfu_held_at_flag_.clear();
-        gfu_flagged_any_held_ = false;
-    }
-    // (2) The re-coupling edge: a held satellite the test reset joins the held set again.
-    for (auto it = gfu_released_.begin(); it != gfu_released_.end();) {
-        if (!held.count(it->first)) { ++it; continue; }
-        ++C.reheld;
-        C.reheld_epochs += gfu_epoch_idx_ - it->second;
-        log->info("{}GF jump: {} held again, {} epoch(s) after its reset", ctx.epoch_prefix, it->first,
-                  gfu_epoch_idx_ - it->second);
-        it = gfu_released_.erase(it);
-    }
-    // (3) The flags: reset L1 and L2.
-    std::set<std::string> refs;
-    if (last_ar_ran_)
-        for (const auto& h : last_ar_result_.held_pairs) refs.insert(h.sat_ref);
-    const std::set<std::string>& pivots = state_manager_->getFrozenPivotSatellites();
-    const double reset_std = config_.getAmbiguityStd();
+    const std::set<std::string>& held = heldSatellites_();
+    logHeldSetEdges(*log, ctx.epoch_prefix, "GF jump", gfu_resets_.begin(held));
     for (const auto& [sat, o] : gf) {
         if (!o.flag) continue;
-        const bool was_held = held.count(sat) > 0;
-        const bool is_ref   = refs.count(sat) > 0;
-        const bool is_pivot = pivots.count(sat) > 0;
-        const bool with_mw  = mw_sats.count(sat) > 0;
-        if (was_held) ++C.flags_held;
-        if (is_ref)   ++C.flags_reference;
-        if (is_pivot) ++C.flags_pivot;
-        if (with_mw)  ++C.flags_mw;
-        int n = 0;
-        for (const std::string& sig : {o.sig1, o.sig2}) {
-            const std::string key = StateKeys::makeAmbiguityKey(sat, sig);
-            if (state_manager_->getAmbiguityIndex(key) < 0) continue;
-            state_manager_->resetAmbiguity(key, reset_std);
-            ++n;
-        }
-        C.bands_reset += n;
-        if (n == 0) ++C.responses_no_arc;
-        if (was_held) gfu_released_[sat] = gfu_epoch_idx_;
-        gfu_flagged_.insert(sat);
-        gfu_flagged_any_held_ = gfu_flagged_any_held_ || was_held;
+        const SlipReset reset = resetSlippedPhases_(sat, { o.sig1, o.sig2 }, mw_sats);
+        gfu_resets_.add(reset);
         log->info("{}GF jump {}: {}/{} r {:+.4f} m (scale {:.4f}, {}), MW step {:+.3f} m (scale {:.3f}, {}), p {:.2e}, "
-                  "T {:.1f}, pair ({:+d},{:+d}), el {:.1f}; {}{}{}{}{} ambiguit{} reset",
+                  "T {:.1f}, pair ({:+d},{:+d}), el {:.1f}; {}",
                   ctx.epoch_prefix, sat, o.sig1, o.sig2, o.r_m, o.s[0], o.form[0], o.mw_step_m, o.s[1], o.form[1],
-                  o.p, o.t, o.n1, o.n2, o.el, was_held ? "held, " : "float, ", is_ref ? "reference, " : "",
-                  is_pivot ? "pivot, " : "", with_mw ? "with a mandate, " : "", n, n == 1 ? "y" : "ies");
+                  o.p, o.t, o.n1, o.n2, o.el, reset.text("a mandate"));
         noteConsumerSatEvent_(sat + "|" + o.sig1, "gf_jump");
     }
-    if (!gfu_flagged_.empty()) gfu_held_at_flag_ = held;
+    gfu_resets_.end(held);
 }
 
 void RealTimeEngine::logGfJumpSummary(const char* tag) const {
@@ -1047,21 +1040,48 @@ void RealTimeEngine::logGfJumpSummary(const char* tag) const {
         elev += (elev.empty() ? "" : ", ") + std::to_string(b) + "-" + std::to_string(b + 10) + " "
               + std::to_string(tf[1]) + "/" + std::to_string(tf[0]);
     const double per_k = C.tests > 0 ? 1000.0 * static_cast<double>(C.flags) / static_cast<double>(C.tests) : 0.0;
-    const double mean_rehold = C.reheld > 0 ? static_cast<double>(C.reheld_epochs) / static_cast<double>(C.reheld) : 0.0;
     log_manager_.getLogger("rt_engine")->info(
         "[RT] Geometry-free jump test ({}, m {}, card GFU): {} L1/L2 satellite-epoch(s), {} restart(s), {} for loss "
         "of lock; {} test(s), {} untested; terms GF own {} / cross-section {} / none {}, MW own {} "
-        "(at the floor {}) / cross-section {} / none {}; exact law; {} flag(s) ({:.2f} per 1,000), {} rejected for no pair; flags on held {}, reference {}, pivot {}, "
-        "with an MW or LLI mandate {}; ambiguities reset {}, none live {}; others leaving the held set after a flag "
-        "of a float satellite {}, of a held one {}; held again {} (mean {:.1f} epochs), not yet {}; flags/tests by "
-        "elevation {}; smallest p {:.2e} at {}",
+        "(at the floor {}) / cross-section {} / none {}; exact law; {} flag(s) ({:.2f} per 1,000), {} rejected for no "
+        "pair; {}; flags/tests by elevation {}; smallest p {:.2e} at {}",
         tag, config_.getCycleSlipConfig().gf_jump_m, C.sats_seen, C.restarts, C.lli_restarts, C.tests, C.untested,
         C.terms_warm[0], C.terms_cold[0], C.terms_none[0], C.terms_warm[1], C.terms_floored[1], C.terms_cold[1],
         C.terms_none[1],
-        C.flags, per_k, C.rejects_no_pair, C.flags_held, C.flags_reference, C.flags_pivot, C.flags_mw,
-        C.bands_reset, C.responses_no_arc, C.others_left_float, C.others_left_held, C.reheld, mean_rehold,
-        gfu_released_.size(), elev.empty() ? std::string("none") : elev, C.min_p,
-        C.min_p_id.empty() ? std::string("none") : C.min_p_id);
+        C.flags, per_k, C.rejects_no_pair, gfu_resets_.counts().text("an MW or LLI mandate"),
+        elev.empty() ? std::string("none") : elev, C.min_p, C.min_p_id.empty() ? std::string("none") : C.min_p_id);
+}
+
+// =====================================================================
+// The step test on two phases of one frequency (estimation.cycle_slip.pair_step_cyc)
+// =====================================================================
+
+void RealTimeEngine::testPairSteps_(const RtEpochContext& ctx, const std::set<std::string>& reset_sats) {
+    auto log = log_manager_.getLogger("rt_engine");
+    const std::set<std::string>& held = heldSatellites_();
+    logHeldSetEdges(*log, ctx.epoch_prefix, "Pair step", pair_step_resets_.begin(held));
+    const std::vector<PairStep> steps = pair_steps_.detect(
+        ctx.modeled_obs, TimeUtils::continuousGpsSeconds(ctx.current_time), ctx.dt, ctx.gap_detected,
+        config_.getCycleSlipConfig());
+    for (const PairStep& s : steps) {
+        const SlipReset reset = resetSlippedPhases_(s.satellite, { s.row->taken[0], s.row->taken[1] }, reset_sats);
+        pair_step_resets_.add(reset);
+        log->info("{}Pair step {} tow {:.1f}: {} less {} {:+.3f} cycle, bound {:.2f}, el {:.1f}; {}", ctx.epoch_prefix,
+                  s.satellite, ctx.current_time.tow, s.row->phase, s.partner, s.step_cyc, s.bound_cyc, s.elevation,
+                  reset.text("another test"));
+        noteConsumerSatEvent_(s.satellite + "|" + s.row->phase, "pair_step");
+    }
+    pair_step_resets_.end(held);
+}
+
+void RealTimeEngine::logPairStepSummary(const char* tag) const {
+    const CycleSlipConfig& config = config_.getCycleSlipConfig();
+    if (!PairStepDetector::armed(config)) return;   // silent unless armed (byte-identical)
+    auto log = log_manager_.getLogger("rt_engine");
+    log->info("[RT] Pair-step test ({}): {}; {}", tag, pair_steps_.summary(config),
+              pair_step_resets_.counts().text("another test"));
+    if (pair_steps_.neverTested(config))
+        log->warn("[RT] Pair-step test ({}): a pair is armed and was never tested.", tag);
 }
 
 } // namespace GnssProcessor

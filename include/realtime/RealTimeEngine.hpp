@@ -54,6 +54,8 @@
 #include "network/qc/CrossSectionTest.hpp"     // The small cross-section pool of the three-carrier test's cold form
 #include "network/slip/GfArcJump.hpp"          // The geometry-free jump test's arc state (one owner with the network)
 #include "realtime/GfJumpUser.hpp"             // The user's geometry-free jump test: per-satellite result and counters
+#include "slip/PairStepDetector.hpp"           // The user's step test on two phases of one frequency
+#include "slip/SlipResetWatch.hpp"             // What a slip test's resets met
 #include "realtime/PbStepTranslateLedger.hpp"  // Every-step ambiguity translation ledger
 #include "realtime/DatumHold.hpp"              // The keep-holds check of a datum change (card DHH)
 #include "realtime/MarkKeep.hpp"               // The keep check of a single-satellite mark (card SMK)
@@ -989,6 +991,14 @@ public:
     /// @return The test's run counters.
     const GfJumpUserCounters& gfJumpCounters() const { return gfu_counters_; }
 
+    /**
+     * @brief The run-end line of the user's pair-step test (estimation.cycle_slip.pair_step_cyc).  Silent unless armed;
+     *        a warning when armed and never tested.  Called at the same tails as @c logGfJumpSummary.
+     *
+     * @param tag Where the line comes from (for example "closed loop", "end of replay").
+     */
+    void logPairStepSummary(const char* tag) const;
+
     /// @brief The counters of the code-bias gap response (tests, reports).
     /// @return The response's run counters.
     const CodeBiasGap::Counters& codeBiasGapCounters() const { return code_bias_gap_.counters(); }
@@ -1086,6 +1096,7 @@ private:
     friend struct RxSatCodeBiasUserTestAccess;  ///< Drives the code-bias discontinuity reaction over the built-in user's receiver-satellite code-bias states.
     friend struct ThreeCarrierUserTestAccess;  ///< Drives the user's three-carrier test and response on hand-built observations.
     friend struct GfJumpUserTestAccess;  ///< Drives the user's geometry-free jump test and response on hand-built observations.
+    friend struct PairStepTestAccess;  ///< Drives the slip seam with the pair-step test on hand-built observations.
     /// Convert GPS-scale time to UTC-scale time.
     static GnssTime gpsToUtcTime(const GnssTime& gps_time);
 
@@ -1380,6 +1391,25 @@ private:
      */
     void gfJumpRespond_(RtEpochContext& ctx, const std::map<std::string, GfJumpUserLinkEpoch>& gf,
                         const std::set<std::string>& mw_sats);
+    /**
+     * @brief The pair-step test and its response (RealTimeEngineSlipQc.cpp): where the difference of two phases of one
+     *        frequency steps, the satellite's taken phases are reset, as the geometry-free jump test resets them.
+     *        Every satellite is tested before the first reset.
+     * @param ctx        The epoch context (modeled observations, the epoch time, the gap flag).
+     * @param reset_sats Satellites another test resets this epoch (a coincident reset is counted).
+     */
+    void testPairSteps_(const RtEpochContext& ctx, const std::set<std::string>& reset_sats);
+    /// @brief The satellites held at the last census. @return The set, empty without integer resolution.
+    const std::set<std::string>& heldSatellites_() const;
+    /**
+     * @brief Reset a satellite's phases for a slip test (reset, not repair).
+     * @param sat        The satellite.
+     * @param signals    The phases.
+     * @param reset_sats Satellites another test resets this epoch.
+     * @return What the reset met.
+     */
+    SlipReset resetSlippedPhases_(const std::string& sat, const std::array<std::string, 2>& signals,
+                                  const std::set<std::string>& reset_sats);
     /**
      * @brief After the update and before the integer search: test the holds of every
      *        satellite in its re-validation window against the returned code, re-float a
@@ -2143,18 +2173,16 @@ private:
     ThreeCarrierCounters tc_counters_;
     long long tc_epoch_idx_{ 0 };
     /// The user's geometry-free jump test (card GFU): satellite -> arc state (the network's type); the small
-    /// cross-section pools of its two terms' cold form; its run counters and processed-epoch index; the held set at
-    /// the last epoch with a flag and that epoch's flagged satellites (the next epoch's census is compared with
-    /// them); held satellites the test reset, with the epoch index, until they are held again.  Untouched with
-    /// estimation.cycle_slip.gf_jump_m off.
+    /// cross-section pools of its two terms' cold form; its run counters and processed-epoch index; its resets.
+    /// Untouched with estimation.cycle_slip.gf_jump_m off.
     std::map<std::string, GfArcJumpArc> gfu_arcs_;
     CrossSectionSmallPool gfu_pool_[kGfJumpUserTerms];
     GfJumpUserCounters gfu_counters_;
     long long gfu_epoch_idx_{ 0 };
-    std::set<std::string> gfu_held_at_flag_;
-    std::set<std::string> gfu_flagged_;
-    bool gfu_flagged_any_held_{ false };
-    std::map<std::string, long long> gfu_released_;
+    SlipResetWatch gfu_resets_;
+    /// The user's pair-step test: the test, and its resets.  Untouched with estimation.cycle_slip.pair_step_cyc at 0.
+    PairStepDetector pair_steps_;
+    SlipResetWatch pair_step_resets_;
     bool        code_bias_gap_configured_{ false };   ///< The knobs have been resolved onto code_bias_gap_.
     bool             innovation_screen_configured_{ false };   ///< The knobs have been resolved onto innovation_screen_ (@c GnssProcessor::RealTimeEngine::innovation_screen_).
     /// Generations of the two selected ambiguity signals at the last ALC sample.

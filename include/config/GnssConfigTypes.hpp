@@ -1398,6 +1398,13 @@ namespace GnssProcessor {
         /// compared in one unit); a flag (where a slip explains the step better than no slip) resets the satellite's L1 and
         /// L2 ambiguities (reset, not repair: the step cannot say which carrier slipped).  In [0, 1000].
         int gf_jump_m = 0;
+        /// The step test on GPS L2W against L2C at the user (@c estimation.cycle_slip.pair_step_cyc, cycles;
+        /// slip/PairStepDetector.hpp).  0 (the default): off, byte-identical.  Over 0: when L2W less L2C (L2S, L2L or
+        /// L2X) of a satellite steps by that much or more from one epoch to the next, one of the two phases broke,
+        /// and the satellite's L1C and L2W ambiguities are reset (reset, not repair).  No code, model or ionosphere
+        /// enters, so it sees a half or a whole cycle where the ionosphere is too rough for the other tests.  In
+        /// [0, 100].
+        double pair_step_cyc = 0.0;
         /// Gap-spanning GF bridge (effective only with @c turbo_edit): when a GF
         /// arc's chain breaks for at most this many seconds (per-signal dropout or
         /// full receiver gap), the pre-gap GF level is stashed, and the across-gap

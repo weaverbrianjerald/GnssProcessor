@@ -1846,6 +1846,15 @@ namespace GnssProcessor {
                       "Melbourne-Wubbena steps in each satellite's own variance (the receiver's cross-section before "
                       "it has m values), alpha 1e-3; a flag resets L1 and L2.  SOLVE-AFFECTING.",
                       cycle_slip_.gf_jump_m);
+        // The step test on GPS L2W against L2C at the user; 0 is off.
+        cycle_slip_.pair_step_cyc =
+            jval<double>(json, "estimation.cycle_slip.pair_step_cyc", "cycle_slip_pair_step_cyc", 0.0);
+        if (!(cycle_slip_.pair_step_cyc >= 0.0 && cycle_slip_.pair_step_cyc <= 100.0))
+            throw std::runtime_error("estimation.cycle_slip.pair_step_cyc must be in [0, 100] cycles "
+                                     "(0: the user's pair-step test off).");
+        if (cycle_slip_.pair_step_cyc > 0.0)
+            log->warn("User pair-step slip test ARMED, bound {:.2f} cycle: where GPS L2W less L2C steps by that much from "
+                      "one epoch to the next, L1C and L2W are reset.  SOLVE-AFFECTING.", cycle_slip_.pair_step_cyc);
         // Gap-spanning GF bridge cap (s); 0 disables.  Negative values are
         // clamped to 0 with a warning (a negative coherence bound is
         // meaningless).  See CycleSlipConfig doc.
