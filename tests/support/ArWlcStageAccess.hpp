@@ -85,6 +85,9 @@ struct ArWlcStageTestAccess {
     static void startArc(AmbiguityResolver& r, const std::string& sat, const std::string& signal, double start_s) {
         r.arcs_[sat + "|" + signal].start_s = start_s;
     }
+    /// How often the settle condition's history was stepped: of every lane let in, and of the lanes of the rule in force.
+    static long long historyCalls(const AmbiguityResolver& r) { return r.pair_runs_.calls; }
+    static long long ruleHistoryCalls(const AmbiguityResolver& r) { return r.pair_runs_by_rule_.calls; }
     static std::size_t heldCount(const AmbiguityResolver& r) { return r.held_pairs_.size(); }
     static bool isHeld(const AmbiguityResolver& r, const std::string& key) {
         return r.held_pairs_.count(key) > 0;

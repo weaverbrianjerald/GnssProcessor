@@ -2071,26 +2071,29 @@ bool AmbiguityResolver::candidateHeld_(const NlCandidate& candidate, const std::
     return ddPairHeld_(pairs[candidate.dd_idx_1], P) && ddPairHeld_(pairs[candidate.dd_idx_2], P);
 }
 
-void AmbiguityResolver::pairRuns_(const std::vector<std::string>& keys, const std::vector<int>& dd_wl,
-                                  const Eigen::VectorXd& y, const Eigen::VectorXd& q, std::vector<double>& y0,
-                                  std::vector<double>& q0, std::vector<bool>& has_run) {
-    const long long call = ++pair_run_call_;
-    const std::size_t n = keys.size();
-    y0.assign(n, 0.0);
-    q0.assign(n, 0.0);
-    has_run.assign(n, false);
+void AmbiguityResolver::stepPairRuns_(PairRuns& history, NlSearchProblem& problem,
+                                      const std::vector<DdPair>& pairs) const {
+    if (!config_.nl_pair_sigma_test || !config_.nl_pair_settle_test) return;
+    const long long call = ++history.calls;
+    const std::size_t n = problem.candidates.size();
+    problem.y0.assign(n, 0.0);
+    problem.q0.assign(n, 0.0);
+    problem.has_run.assign(n, false);
     for (std::size_t k = 0; k < n; ++k) {
-        const Eigen::Index i = static_cast<Eigen::Index>(k);
-        auto& run = pair_runs_[keys[k]];
+        const Eigen::Index i  = static_cast<Eigen::Index>(k);
+        const NlCandidate& c  = problem.candidates[k];
+        const DdPair&    p_hi = pairs[c.dd_idx_1];
+        const double     y = problem.y(i), q = problem.q_conditions(i);
+        auto& run = history.runs[p_hi.sat_i + "-" + p_hi.sat_ref + "/" + p_hi.signal + "/" + pairs[c.dd_idx_2].signal];
         // The run continues only from the previous call, as a new arc, with the same wide-lane integer.
-        if (!run.empty() && (run.back().call != call - 1 || run.back().dd_wl != dd_wl[k])) run.clear();
+        if (!run.empty() && (run.back().call != call - 1 || run.back().dd_wl != c.dd_wl)) run.clear();
         if (!run.empty()) {
-            y0[k] = run.front().y;
-            q0[k] = run.front().q;
-            has_run[k] = true;
+            problem.y0[k] = run.front().y;
+            problem.q0[k] = run.front().q;
+            problem.has_run[k] = true;
         }
-        if (q(i) > kPairNewArcSigmaCyc * kPairNewArcSigmaCyc) {
-            run.push_back({ call, dd_wl[k], y(i), q(i) });
+        if (q > kPairNewArcSigmaCyc * kPairNewArcSigmaCyc) {
+            run.push_back({ call, c.dd_wl, y, q });
             while (static_cast<int>(run.size()) > kPairSettleWindowCalls + 1) run.pop_front();
         } else {
             run.clear();   // held: a later new arc starts its own run
@@ -2575,7 +2578,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
 
         const std::optional<WlcWideLane> wide_lane = decideWideLane_(g, pairs, x, P, wl_ambiguities, ep);
         if (!wide_lane) continue;
-        const auto [dd_wl, wl_int_i, wl_int_ref] = *wide_lane;
+        const auto [dd_wl, wl_int_i, wl_int_ref, by_rule] = *wide_lane;
 
         // Maturity gate: the constituent arcs (sat_i and sat_ref, on both
         // frequencies) must have accumulated enough elevation-weighted code
@@ -2665,7 +2668,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
             f1, f2, hi.wavelength, lo.wavelength,
             dd_wl, lambda_nl,
             row.t_1, row.t_2, row.shift, row.bt_2,
-            std::move(extras)
+            std::move(extras), by_rule
         });
         consumed_dd.insert(hi.pair_idx);
         consumed_dd.insert(lo.pair_idx);
@@ -2686,6 +2689,51 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         return result;  // empty; the caller stays float (no unconstrained fallback)
     }
 
+    // S6 to S9 over every lane let in.
+    NlSearchProblem all = buildSearchProblem_(std::move(nl_candidates), pairs, x, P);
+    stepPairRuns_(pair_runs_, all, pairs);
+
+    // Candidates held through a change of reference that the pair conditions would have read as new arcs: counted here,
+    // once an epoch, since the lanes may be searched twice.
+    if (config_.nl_pair_held_through_reference && pairConditionsActive())
+        for (Eigen::Index k = 0; k < all.q_formal.size(); ++k)
+            if (all.q_conditions(k) == 0.0 && all.q_formal(k) > kPairNewArcSigmaCyc * kPairNewArcSigmaCyc)
+                ++fixing_gate_counters_.held_over_bound;
+
+    // The lanes the rule in force lets in without the rounding form (wl_rounding_adds).  Their set has a history of its
+    // own, stepped at every epoch whether or not the set is searched, so that the settle condition reads them as it would
+    // if the rounding form let in nothing.
+    std::optional<NlSearchProblem> by_rule;
+    if (config_.wl_admit_rounding_test && config_.wl_rounding_adds) {
+        std::vector<NlCandidate> lanes;
+        for (const NlCandidate& c : all.candidates)
+            if (c.by_rule) lanes.push_back(c);
+        if (!lanes.empty()) {
+            by_rule = buildSearchProblem_(std::move(lanes), pairs, x, P);
+            stepPairRuns_(pair_runs_by_rule_, *by_rule, pairs);
+        }
+    }
+
+    WlcSearch search = searchAndAccept_(ep, all, pairs, x, P, observations);
+    if (!search.result.success && by_rule && by_rule->candidates.size() < all.candidates.size()) {
+        // Refused, and the rounding form let lanes in: the rule's own lanes, at the same epoch.
+        WlcSearch second = searchAndAccept_(ep, *by_rule, pairs, x, P, observations);
+        noteSecondSearch_(ep, all, search, *by_rule, second, pairs);
+        search = std::move(second);
+    }
+    search.result.release_satellites    = std::move(result.release_satellites);
+    search.result.bias_reset_satellites = std::move(result.bias_reset_satellites);
+    return std::move(search.result);
+}
+
+AmbiguityResolver::NlSearchProblem AmbiguityResolver::buildSearchProblem_(std::vector<NlCandidate> candidates,
+                                                                          const std::vector<DdPair>& pairs,
+                                                                          const Eigen::VectorXd& x,
+                                                                          const Eigen::MatrixXd& P) const {
+    NlSearchProblem problem;
+    problem.candidates = std::move(candidates);
+    const std::vector<NlCandidate>& nl_candidates = problem.candidates;
+
     // Build the reduced NL ambiguity vector and covariance.
     //
     // For each NL candidate on the default narrowlane row, the float DD NL
@@ -2701,16 +2749,11 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     // framework and would contaminate the ratio test.
     const int n_nl  = static_cast<int>(nl_candidates.size());
 
-    if (n_nl <= 0) {
-        log->debug("WL-constrained AR: no NL candidates");
-        result.ending = ArEnding::NoNlCandidate;
-        return result;
-    }
-
     // Build transformation matrix T (n_nl x pairs.size()) that maps original
     // DD vector to the NL vector.
     const int n_orig = static_cast<int>(pairs.size());
-    Eigen::MatrixXd T = Eigen::MatrixXd::Zero(n_nl, n_orig);
+    Eigen::MatrixXd& T = problem.T;
+    T = Eigen::MatrixXd::Zero(n_nl, n_orig);
 
     for (int k = 0; k < n_nl; ++k) {
         const auto& nlc = nl_candidates[k];
@@ -2740,15 +2783,15 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
 
     // Transform to reduced NL space (cycles)
     Eigen::VectorXd y_reduced = T * y_dd;           // [n_NL cycles]
-    Eigen::MatrixXd Q_reduced = T * Qdd * T.transpose();
+    Eigen::MatrixXd& Q_reduced = problem.Q;
+    Q_reduced = T * Qdd * T.transpose();
     math::symmetrize(Q_reduced);
 
     // The pair test in the fraction's own scale (nl_pair_sigma_test) reads the formal
     // sigma before the floor: its receiver-class scale is measured against that sigma.
-    const Eigen::VectorXd q_formal_diag = Q_reduced.diagonal();
+    problem.q_formal = Q_reduced.diagonal();
     // The whole formal matrix, kept only for the search-spectrum and search-covariance lines.
-    const Eigen::MatrixXd Q_formal = (config_.log_search_spectrum || config_.log_search_covariance)
-                                         ? Q_reduced : Eigen::MatrixXd();
+    if (config_.log_search_spectrum || config_.log_search_covariance) problem.Q_formal = Q_reduced;
 
     // Error floor on the searched covariance (nl_sigma_floor_cyc): the formal
     // sigma omits the time-correlated phase errors, so the search, the ratio,
@@ -2758,6 +2801,56 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         for (int k = 0; k < n_nl; ++k) ref_of[k] = pairs[nl_candidates[k].dd_idx_1].sat_ref;
         addSharedReferenceFloor_(Q_reduced, ref_of, config_.nl_sigma_floor_cyc);
     }
+
+    // Shift y_reduced so MLAMBDA's integer search aligns with integer N_1.
+    //
+    // Neither reduced combination is integer-valued on its own; each is N_1
+    // displaced by a known multiple of the fixed widelane:
+    //
+    //   narrowlane   y_reduced(k) = N_1 − [f2/(f1+f2)]·WL   (−0.438·WL, L1/L2)
+    //   iono-free    y_reduced(k) = N_1 + [f2/(f1−f2)]·WL   (+3.529·WL, L1/L2)
+    //
+    // Left unshifted, the narrowlane form with WL=1 sits at N_1 − 0.438, where
+    // neither integer is meaningfully closer and the ratio test sees s2/s1 ≈ 1.6
+    // regardless of float quality.  Adding the known-WL offset back gives a
+    // search variable that is integer in expectation, in both forms:
+    //
+    //   y(k) = y_reduced(k) + shift_coef·WL_int  =  N_1 + noise
+    //
+    // The search's integers are then shifted back to the reduced form so its
+    // back-transform expressions keep one form.  Q_reduced is unchanged: a
+    // constant per-row shift moves the mean, not the covariance.
+    problem.shift.resize(n_nl);
+    for (int k = 0; k < n_nl; ++k) {
+        const auto& nlc = nl_candidates[k];
+        problem.shift(k) = nlc.shift_coef * static_cast<double>(nlc.dd_wl);
+    }
+    problem.y = y_reduced + problem.shift;
+
+    // What the pair conditions read as a pair's variance: a pair already held is no new arc, also where a change of
+    // reference satellite has carried its sigma above their bound (nl_pair_held_through_reference).
+    problem.q_conditions = problem.q_formal;
+    if (config_.nl_pair_held_through_reference && pairConditionsActive())
+        for (int k = 0; k < n_nl; ++k)
+            if (candidateHeld_(nl_candidates[k], pairs, P)) problem.q_conditions(k) = 0.0;
+    return problem;
+}
+
+AmbiguityResolver::WlcSearch AmbiguityResolver::searchAndAccept_(const WlcEpoch& ep, const NlSearchProblem& problem,
+                                                                 const std::vector<DdPair>& pairs,
+                                                                 const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
+                                                                 const std::vector<PppObservation>& observations) {
+    WlcSearch out;
+    AmbiguityResolution& result = out.result;
+    const auto& log = ep.log;
+    const std::vector<NlCandidate>& nl_candidates = problem.candidates;
+    const Eigen::MatrixXd& T             = problem.T;
+    const Eigen::VectorXd& y_for_mlambda = problem.y;       // N_1 + noise
+    const Eigen::VectorXd& nl_shift      = problem.shift;
+    const Eigen::MatrixXd& Q_reduced     = problem.Q;
+    const Eigen::VectorXd& q_formal_diag = problem.q_formal;
+    const int n_nl   = static_cast<int>(nl_candidates.size());
+    const int n_orig = static_cast<int>(pairs.size());
 
     // Diagnostic: pre-fix conditioning of the NL-space matrix MLAMBDA searches.
     // Compared with the post-fix rebuild at each fix site below, it shows
@@ -2843,58 +2936,6 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         }
     };
 
-    // Run MLAMBDA on the NL-only set
-    // Shift y_reduced so MLAMBDA's integer search aligns with integer N_1.
-    //
-    // Neither reduced combination is integer-valued on its own; each is N_1
-    // displaced by a known multiple of the fixed widelane:
-    //
-    //   narrowlane   y_reduced(k) = N_1 − [f2/(f1+f2)]·WL   (−0.438·WL, L1/L2)
-    //   iono-free    y_reduced(k) = N_1 + [f2/(f1−f2)]·WL   (+3.529·WL, L1/L2)
-    //
-    // Left unshifted, the narrowlane form with WL=1 sits at N_1 − 0.438, where
-    // neither integer is meaningfully closer and the ratio test sees s2/s1 ≈ 1.6
-    // regardless of float quality.  Adding the known-WL offset back gives a
-    // search variable that is integer in expectation, in both forms:
-    //
-    //   y_for_mlambda(k) = y_reduced(k) + shift_coef·WL_int  =  N_1 + noise
-    //
-    // afix_n1 is then shifted back to the reduced form so the back-transform
-    // expressions below keep one form.  Q_reduced is unchanged: a constant
-    // per-row shift moves the mean, not the covariance.
-    Eigen::VectorXd nl_shift(n_nl);
-    for (int k = 0; k < n_nl; ++k) {
-        const auto& nlc = nl_candidates[k];
-        nl_shift(k) = nlc.shift_coef * static_cast<double>(nlc.dd_wl);
-    }
-    const Eigen::VectorXd y_for_mlambda = y_reduced + nl_shift;
-
-    // What the pair conditions read as a pair's variance: a pair already held is no new arc, also where a change of
-    // reference satellite has carried its sigma above their bound (nl_pair_held_through_reference).
-    Eigen::VectorXd q_conditions = q_formal_diag;
-    if (config_.nl_pair_held_through_reference && pairConditionsActive())
-        for (int k = 0; k < n_nl; ++k) {
-            if (!candidateHeld_(nl_candidates[k], pairs, P)) continue;
-            if (q_formal_diag(k) > kPairNewArcSigmaCyc * kPairNewArcSigmaCyc) ++fixing_gate_counters_.held_over_bound;
-            q_conditions(k) = 0.0;
-        }
-
-    // The settle condition's runs (nl_pair_settle_test): each candidate's float and formal variance
-    // at its run's first call, read before this call is appended.
-    std::vector<double> settle_y0, settle_q0;
-    std::vector<bool>   settle_has_run;
-    if (config_.nl_pair_sigma_test && config_.nl_pair_settle_test) {
-        std::vector<std::string> keys(n_nl);
-        std::vector<int>         wl(n_nl);
-        for (int k = 0; k < n_nl; ++k) {
-            const auto& nlc = nl_candidates[k];
-            keys[k] = pairs[nlc.dd_idx_1].sat_i + "-" + pairs[nlc.dd_idx_1].sat_ref + "/"
-                    + pairs[nlc.dd_idx_1].signal + "/" + pairs[nlc.dd_idx_2].signal;
-            wl[k] = nlc.dd_wl;
-        }
-        pairRuns_(keys, wl, y_for_mlambda, q_conditions, settle_y0, settle_q0, settle_has_run);
-    }
-
     // How long each candidate's arcs have stood: the pair test's floor is for settled ones (nl_pair_test_floor_cyc).
     const std::vector<double> candidate_age_s =
         pairTestFloorActive() ? candidateAges_(nl_candidates, pairs, observations) : std::vector<double>();
@@ -2969,7 +3010,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                        ep.tow, us.free.size(), us.held.size(), us.ratio, us.p_s, us.max_frac,
                        us.min_eig, us.hold_scale, us.bound_would_fire ? 1 : 0, arEndingName(us.ending));
         }
-        if (us.ending != ArEnding::Fixed) return result;   // nothing searched, or refused: nothing written
+        if (us.ending != ArEnding::Fixed) return out;   // nothing searched, or refused: nothing written
         const int m = static_cast<int>(us.free.size());
         for (int a = 0; a < m; ++a) {
             const auto&  nlc        = nl_candidates[us.free[a]];
@@ -2993,7 +3034,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         result.ending    = ArEnding::Fixed;
         reportFix_(ep, WlcFixPath::Unheld, n_nl, m, us.ratio, us.p_s, us.max_frac,             // S9
                    qb_pre, qbCondition(rebuildQnl(result.fixed_covariance)));
-        return result;
+        return out;
     }
 
     Eigen::VectorXd afix_n1;       // integer N_1 candidates (cycles)
@@ -3002,7 +3043,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     if (!mlambda(y_for_mlambda, Q_reduced, afix_n1, s, &d_lambda)) {
         log->debug("WL-constrained AR: MLAMBDA failed on NL problem");
         result.ending = ArEnding::SearchFailed;
-        return result;
+        return out;
     }
     // Convert back to the reduced representation expected by the back-transform
     // code below: afix_reduced = N_1 − shift_coef · WL_int, which is
@@ -3012,12 +3053,12 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     if (s(0) <= 0.0 || s(1) <= 0.0) {
         log->debug("WL-constrained AR: invalid distances s1={:.6f} s2={:.6f}", s(0), s(1));
         result.ending = ArEnding::SearchFailed;
-        return result;
+        return out;
     }
 
     result.ratio = s(1) / s(0);
     result.search_ratio = result.ratio;
-    if (config_.log_search_spectrum) logSearchSpectrum_(ep.tow, y_for_mlambda, Q_formal, s, d_lambda);
+    if (config_.log_search_spectrum) logSearchSpectrum_(ep.tow, y_for_mlambda, problem.Q_formal, s, d_lambda);
     if (config_.log_search_candidates) {   // log only: the searched pairs, their floats and the best integers
         std::string body;
         for (int k = 0; k < n_nl; ++k) {
@@ -3032,7 +3073,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         labels.reserve(static_cast<std::size_t>(n_nl));
         for (int k = 0; k < n_nl; ++k)
             labels.push_back(pairs[nl_candidates[k].dd_idx_1].sat_i + "-" + pairs[nl_candidates[k].dd_idx_1].sat_ref);
-        log->info("{}", formatSearchCovarianceLine(ep.tow, labels, y_for_mlambda, Q_reduced, Q_formal));
+        log->info("{}", formatSearchCovarianceLine(ep.tow, labels, y_for_mlambda, Q_reduced, problem.Q_formal));
     }
     log->info("WL-constrained AR: {} NL ambs, ratio={:.2f} (threshold={:.1f})",
               n_nl, result.ratio, config_.ratio_threshold);
@@ -3101,15 +3142,17 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                           max_pair_frac);
                 full_ok = false;
                 refused_by = ArEnding::PairFrac;
+                out.pair_rule = "pair_test";
             } else if (pairConditionsActive()
-                       && pairConditionsRefuse_({ nl_candidates, pairs, y_for_mlambda, afix_n1, q_conditions,
+                       && pairConditionsRefuse_({ nl_candidates, pairs, y_for_mlambda, afix_n1, problem.q_conditions,
                                                   Q_reduced, ep.tow },
-                                                settle_y0, settle_q0, settle_has_run)) {
+                                                problem.y0, problem.q0, problem.has_run)) {
                 log->info("WL-constrained AR rejecting fix despite passing ratio ({:.2f}), P_s={:.5f} "
                           "and the pair test: the settle or common-fraction condition refuses it",
                           result.ratio, p_s);
                 full_ok = false;
                 refused_by = ArEnding::PairFrac;
+                out.pair_rule = "pair_conditions";
             } else {
                 // Each pair's odds of its integer against the next from its own stated sd, logged at every fix the
                 // tests above admit; nl_pair_odds_gate: a pair under 1 / (1 - min_success_rate) refuses the fix.
@@ -3137,6 +3180,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                                   std::exp(std::min(og.min_log_odds, 700.0)), std::exp(og.log_level));
                         full_ok = false;
                         refused_by = ArEnding::PairFrac;
+                        out.pair_rule = "pair_odds";
                     }
                 }
             }
@@ -3176,7 +3220,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
 
     if (!full_ok) {
         result.ending = refused_by;
-        if (!config_.enable_partial_ar) return result;
+        if (!config_.enable_partial_ar) return out;
 
         // Partial AR: retry on the first subset of NL candidates, in greedy
         // backward elimination, that clears the battery.  The search runs in
@@ -3186,7 +3230,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         PartialFix pf = selectFixableSubset_(y_for_mlambda, Q_reduced);
         if (!pf.success) {
             reportFix_(ep, WlcFixPath::Reject, n_nl, 0, result.ratio, 0.0, 0.0, qb_pre, QbCond{});   // S9
-            return result;
+            return out;
         }
 
         writeBackKept(pf.kept, pf.afix_cycles, true);   // S8
@@ -3198,7 +3242,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         result.ending    = ArEnding::FixedPartial;
         reportFix_(ep, WlcFixPath::Partial, n_nl, m, pf.ratio, pf.p_s, pf.max_frac,          // S9
                    qb_pre, qbCondition(rebuildQnl(result.fixed_covariance)));
-        return result;
+        return out;
     }
 
     // Back-transform: recover fixed DD ambiguities in meters.  By construction
@@ -3297,7 +3341,30 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
 
     reportFix_(ep, WlcFixPath::Full, n_nl, n_nl, result.ratio, p_s, max_pair_frac,            // S9
                qb_pre, qbCondition(rebuildQnl(result.fixed_covariance)));
-    return result;
+    return out;
+}
+
+void AmbiguityResolver::noteSecondSearch_(const WlcEpoch& ep, const NlSearchProblem& all, const WlcSearch& first,
+                                          const NlSearchProblem& by_rule, const WlcSearch& second,
+                                          const std::vector<DdPair>& pairs) {
+    WlSecondSearchCounters& c = wl_rounding_counters_.second;
+    ++c.searches;
+    ++c.refused_by[first.word()];
+    if (second.result.success) {
+        ++c.passed;
+        const std::set<std::string>& held = heldSatellites();
+        const auto newSatellite = [&](const AmbiguityResolution::FixedDdRow& row) {
+            return std::any_of(pairs.begin(), pairs.end(), [&](const DdPair& p) {
+                return p.state_idx_i == row.state_idx_i && (held.count(p.sat_i) == 0 || held.count(p.sat_ref) == 0);
+            });
+        };
+        const auto& rows = second.result.fixed_dd_rows;
+        if (held.empty()) ++c.first_set;
+        else if (std::any_of(rows.begin(), rows.end(), newSatellite)) ++c.added;
+    }
+    wlcLog_(ep)->info("WLFALLBACK tow={:.1f} n_all={} n_rule={} refused_by={} ratio_all={:.2f} ending={} ratio_rule={:.2f}",
+                      ep.tow, all.candidates.size(), by_rule.candidates.size(), first.word(), first.result.search_ratio,
+                      second.word(), second.result.search_ratio);
 }
 
 // ===========================================================================
