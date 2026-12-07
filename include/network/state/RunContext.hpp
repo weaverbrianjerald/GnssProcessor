@@ -67,6 +67,7 @@
 #include "network/carry/Inject.hpp"        // NetworkInjectState: the event-harness fault schedule and ledger
 #include "network/assembly/CanonicalPairAdmission.hpp" // canonical-pair admission state and counters
 #include "network/assembly/SecondBandAdmission.hpp"    // SecondBandAdmissionCounters
+#include "network/assembly/BandIdentity.hpp"           // BandIdentityCounters
 #include "network/assembly/SignalRoster.hpp"            // SignalRoster and its counters
 #include "network/assembly/ChannelAll.hpp"  // the all-channel census
 #include "network/assembly/MultiGnss.hpp"   // the second-constellation telemetry
@@ -2524,6 +2525,7 @@ namespace GnssProcessor {
     ///   FixedCyclesCounters                network/ar/FixedCycles.hpp
     ///   CanonicalPairAdmissionCounters     network/assembly/CanonicalPairAdmission.hpp
     ///   SecondBandAdmissionCounters        network/assembly/SecondBandAdmission.hpp
+    ///   BandIdentityCounters               network/assembly/BandIdentity.hpp
     ///   SignalRosterCounters               network/assembly/SignalRoster.hpp
     ///   LedgerEmitCounters                 network/emit/LedgerEmit.hpp
     ///   DdPriorBuildCounters               network/carry/DdPriorBuild.hpp
@@ -2616,6 +2618,7 @@ namespace GnssProcessor {
           FixedCyclesCounters,
           CanonicalPairAdmissionCounters,
           SecondBandAdmissionCounters,
+          BandIdentityCounters,
           SignalRosterCounters,
           LedgerEmitCounters,
           DdPriorBuildCounters,

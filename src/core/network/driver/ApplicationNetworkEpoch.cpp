@@ -217,7 +217,13 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // It follows the canonical-pair admission so a record that one rule has removed is not
     // counted by the other.  Disarmed, it returns se_cpa itself (no copy, no walk).
     SyncedEpoch se_sba_scratch;
-    const SyncedEpoch& se = networkSecondBandAdmission(run, se_cpa, se_sba_scratch);
+    const SyncedEpoch& se_sba = networkSecondBandAdmission(run, se_cpa, se_sba_scratch);
+    // Band identity seam (network/assembly/BandIdentity.cpp).  The last of the admissions, on
+    // the same contract: a constellation parked at a station is absent from the record
+    // everything downstream derives from, and this seam alone goes on reading it, so that it
+    // can come back.  Disarmed, it returns se_sba itself (no copy, no walk).
+    SyncedEpoch se_bid_scratch;
+    const SyncedEpoch& se = networkBandIdentity(run, se_sba, se_bid_scratch);
     // The epoch: everything the stages below hand each other (network/driver/Epoch.hpp).
     NetworkEpoch ep(se);
 

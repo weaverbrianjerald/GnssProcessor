@@ -449,7 +449,7 @@ replaces the whole run (\texttt{runConsumerReplay}) before validation.}
 \fitwidth{%
 \begin{tikzpicture}[node distance=3.2mm and 6mm]
   \node[io, text width=10.2cm] (a1)
-        {Admission\\{\footnotesize \texttt{networkFastForward} $\cdot$ injector $\cdot$ canonical-pair and second-band admission $\cdot$ \texttt{networkBuildSignalRoster} $\cdot$ \texttt{networkAdmitEpoch} (Process, Skip, Stop)}};
+        {Admission\\{\footnotesize \texttt{networkFastForward} $\cdot$ injector $\cdot$ canonical-pair and second-band admission $\cdot$ band identity $\cdot$ \texttt{networkBuildSignalRoster} $\cdot$ \texttt{networkAdmitEpoch} (Process, Skip, Stop)}};
   \node[proc, text width=10.2cm, below=of a1] (a2)
         {PASS A: geometry and layout, slip scans\\{\footnotesize \texttt{networkSlipFunnelOpen} $\cdot$ \texttt{networkPassAHead\_} $\cdot$ \texttt{networkPassASlipScan\_} $\cdot$ \texttt{networkSlipFunnelUnionRaw}}};
   \node[proc, text width=10.2cm, below=of a2] (a3)

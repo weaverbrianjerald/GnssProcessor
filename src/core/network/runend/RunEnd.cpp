@@ -41,6 +41,7 @@
 #include "network/emit/PhaseFrameHold.hpp"
 #include "network/assembly/CanonicalPairAdmission.hpp"
 #include "network/assembly/SecondBandAdmission.hpp"
+#include "network/assembly/BandIdentity.hpp"
 #include "network/state/CarryDisposition.hpp"
 #include "network/state/CarrySites.hpp"
 #include "network/carry/CarryVceRunEnd.hpp"
@@ -164,6 +165,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/assembly/MeasurementAdmission.cpp", networkMeasurementAdmissionRunEnd},
     {"the second-band admission",
      "network/assembly/SecondBandAdmission.cpp", networkSecondBandAdmissionRunEnd},
+    {"the band identity check",
+     "network/assembly/BandIdentity.cpp", networkBandIdentityRunEnd},
     {"the invariant carry driver: the PD-safe DD fold, the invariant carry, the D5 gate and its map misses",
      "network/carry/InvariantCarryDriver.cpp", networkInvariantCarryDriverRunEnd},
     {"the producer ambiguity-resolution search",

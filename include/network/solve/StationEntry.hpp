@@ -28,6 +28,7 @@
 #include "common/GnssIdentity.hpp"
 
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -135,15 +136,24 @@ struct StationColdDrop {
 
 /**
  * @brief Drop one station's carried states and forget its chain memory (the cold entry's work on
- *        one station).
+ *        one station), of every constellation or of one.
+ *
+ * Of one constellation: its inter-system offset, receiver code and phase biases, slant
+ * ionospheres, phase colours, leveling ambiguities and chain memory.  The wet delay and the
+ * receiver clock are the station's and stay, so the time reference's constellation is never
+ * dropped alone (the caller drops the station).
  *
  * @param entities The entities.  // written
  * @param station  The station's roster index.
- * @param name     Its name (the satellites' incumbent parent edges name it).
+ * @param name     Its name: the satellites' incumbent parent edges that name it are forgotten.
+ *                 Empty leaves them to the next election, which re-hosts a satellite whose parent
+ *                 station has no record of it, as at any gap.
+ * @param only     The constellation; none drops every one, with the wet delay and the clock.
  * @return What was dropped and forgotten.
  */
 StationColdDrop networkStationColdDrop(net::NetworkEntities& entities, int station,
-                                       const std::string& name);
+                                       const std::string& name,
+                                       const std::optional<System>& only = std::nullopt);
 
 /// The edges one epoch's track found for one station.
 struct StationEntryEdges {
