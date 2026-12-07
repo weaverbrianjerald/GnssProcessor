@@ -5,14 +5,14 @@
 - **id:** LLO
 - **topic:** slip
 - **status:** open
-- **summary:** The user's slip detector reads a satellite's loss-of-lock bits only at an epoch where it can form a wide-lane pair. At a one-band epoch the ambiguity goes on across a reported break. The key `estimation.cycle_slip.lli_one_band_reset` (default off) makes such a bit reset the ambiguity. Written 2026-12-06, armed nowhere; not built, not run.
-- **dates in the text:** 2026-12-06
+- **summary:** The user's slip detector reads a satellite's loss-of-lock bits only at an epoch where it can form a wide-lane pair. At a one-band epoch the ambiguity goes on across a reported break. The key `estimation.cycle_slip.lli_one_band_reset` (default off) makes such a bit reset the ambiguity. Written 2026-12-06, built in merge round 25 (engine m1207r25), armed nowhere; the key has not been run.
+- **dates in the text:** 2026-12-06, 2026-12-07
 - **knobs / posture:** `estimation.cycle_slip.lli_one_band_reset`, default false, in no reference file.
 - **code:** `src/core/slip/MwSlipDetectorEpoch.cpp` (`collectLaneSamples_`, `resetOnOneBandLockLoss_`), `include/slip/MwSlipDetector.hpp` (`applyUserLockLossScope`, `drainOneBandLockLosses`), the owners `src/core/realtime/RealTimeEngineSlipQc.cpp` and `src/core/slip/CycleSlipDetection.cpp`; `tests/test_mw_one_band_lock_loss.cpp`. Branch `slip/one-band-lock-loss-2026-12-06`.
-- **run dirs:** none of this card. The evidence: `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROW.md` section 24 ("Beside the order"), `grade_oneband.txt`; the network counts: `D:/GnssProcessorSupport/gates/merge_1207r25/tools/net_oneband.py` and `net_oneband_rev.py`.
+- **run dirs:** none of this card. The arms, written and not run: `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROUND25_ARMS.md`. The evidence: `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROW.md` section 24 ("Beside the order"), `grade_oneband.txt`; the network counts: `D:/GnssProcessorSupport/gates/merge_1207r25/tools/net_oneband.py` and `net_oneband_rev.py`.
 - **source:** found beside the rows of card [LLT](LLT-LOCK-LOSS-ON-TAKEN-SIGNALS.md); the managing session's order AC of 2026-12-06.
 
-**Outcome.** Open. Over the 85 long two-system starts, 209 satellite-epochs carry a loss-of-lock bit on a taken signal where the satellite has one band. In 70 of them the ambiguity goes on from the epoch before, 10 times as a fixed integer; at BADG on day 143 a real slip of G14 goes into the slant ionosphere. With the key on, the bit resets the ambiguity. The network does not have the defect. Code and unit cases are written; nothing is built or run.
+**Outcome.** Open. Over the 85 long two-system starts, 209 satellite-epochs carry a loss-of-lock bit on a taken signal where the satellite has one band. In 70 of them the ambiguity goes on from the epoch before, and at least 28 of those are real slips: 12 put more than 1 m into the slant ionosphere. 31 are no slip. The position hardly sees it. With the key on, the bit resets the ambiguity. The network does not have the defect. The code is in merge round 25, default off; the arms are written and not run.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -97,3 +97,44 @@ and the detector's own loss-of-lock results are skipped (`PassASlipScan.cpp:246`
 
 None of the 38 without an event had an ambiguity of that signal at the epoch before. One trace is left: the detector's one-epoch memory of
 the flagged bands, which the common-band scope reads, is not set at a one-band epoch. No narrowed verdict followed within three epochs.
+
+## 5. Result of 2026-12-07: what the 70 carried epochs are
+
+Counted on the base runs, before any run of the key, by a second reader of the observation files and the users' traces
+(`D:/GnssProcessorSupport/gates/ge_port_2026-12-06/next_tools/oneband.py`; `ROUND25_ARMS.md` section 1 there). The base is the long
+two-system starts of the files armed at d12d4e3 (row GL5wlt: the combined row of section 3 plus `lli_taken_signals_only`).
+
+The 209 satellite-epochs, the 70 carried ones and the 24 starts of section 1 are confirmed. Two of its figures are replaced.
+
+**At least 28 of the 70 are real slips; section 1 knew of one.** The measure is the carried ambiguity's phase innovation at the epoch
+(`next_tools/oneband_cases.py`):
+
+| the 70 carried epochs | count |
+|---|---|
+| **a slip:** over half a cycle of L1 (9.5 cm) and at least three times the largest of the ten epochs before | **28** |
+| of those, more than 1 m into the slant ionosphere at that epoch | 12 |
+| no slip: under half a cycle of L1 | 31 |
+| not to be told | 11 |
+
+The 28 jump by 0.17 to 26.8 m; their median step in the slant ionosphere is 0.62 m. The largest are 147_arht G08 (26.8 m), 145_arht G08
+and 146_quin G08 (8.8 m each).
+
+**On this base 12 of the 70 carry a fixed integer, not ten.** 143_scrz G28 is added, at two epochs: with `lli_taken_signals_only` it stays
+held until then. The 12 are seven episodes:
+
+| start | satellite | epochs | a slip? |
+|---|---|---|---|
+| 143_ascg | G20 | 02:46:30 | no |
+| 144_ascg | G20 | 02:42:30 | no |
+| 145_ascg | G20 | 02:38:00, 02:38:30, 02:39:00 | no |
+| 146_ascg | G20 | 02:33:30, 02:34:00, 02:34:30 | no |
+| 143_badg | G14 | 02:27:30 | yes, 0.54 m |
+| 143_scrz | G28 | 02:32:30, 02:33:00 | yes, 0.23 and 2.15 m |
+| 145_arht | G08 | 05:37:30 | yes, 8.80 m |
+
+The bit is right about as often as it is wrong, and the defect is larger than section 1 says. The position still hardly sees it: the slant
+ionosphere takes the slip up, and 63 of the 70 are under 20 degrees. The search takes no satellite under 20 degrees, so none of the seven
+can be fixed again, with the key or without it: the key can cost nine epochs of a right integer on one low L1 row (the eight above, and one
+more at 144_ascg), and can spare four of a wrong one.
+
+Section 3's readings stand, with 12 fixed epochs for ten. `ROUND25_ARMS.md` section 3 adds what each reading must give on this base.
