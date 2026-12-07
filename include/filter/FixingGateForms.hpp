@@ -23,6 +23,13 @@
  * false-refusal rate per call (@c gate_alpha), not fixed fractions.
  */
 
+#include "config/GnssConfigTypes.hpp"   // CommonFractionScope, SmallCallScope
+
+#include <Eigen/Core>
+
+#include <array>
+#include <cmath>
+#include <cstddef>
 #include <map>
 #include <string>
 #include <vector>
@@ -159,6 +166,32 @@ double wlRoundingFailureProbability(double w, double sigma_w);
 bool wlCodeAdmitsByRounding(double w, double sigma_w, double alpha);
 
 /**
+ * @brief Half the gap between the narrow-lane fractions that two neighbouring wide lanes of a signal pair leave.
+ *
+ * On the ionosphere-free row one cycle of wide lane moves the float N_1 by s = f2 / (f1 - f2) cycles, f1 > f2, so its
+ * fraction moves by |s - round(s)|, the gap.  A phase within half of it of an integer speaks for one of the two wide
+ * lanes; a small gap leaves the phase the same on both.  GPS L1/L2 0.235, Galileo E1/E5a 0.026, BeiDou B1I/B3I 0.168.
+ *
+ * @param f_a One carrier frequency of the pair, in any unit.
+ * @param f_b The other, in the same unit; the order does not matter.
+ * @return Half the gap [cycles], in [0, 0.25]; 0 for equal or non-positive frequencies.
+ */
+double wlPhaseHalfGap(double f_a, double f_b);
+
+/**
+ * @brief Whether the narrow-lane phase of a signal pair can contradict a wrong wide lane at all.
+ *
+ * The wide-lane decision (@c decideWlBranch) calls the phase decisive at |r| + 3 sigma_n <= half the gap, and sigma_n is
+ * never under the error floor of the N_1 search, so half a gap of 3 floors or less is never decisive, however long the
+ * arc.  On such a pair a wide lane the code admitted wrongly stands until the code itself says otherwise.
+ *
+ * @param f_a, f_b           The pair's carrier frequencies (@ref wlPhaseHalfGap).
+ * @param nl_sigma_floor_cyc The error floor [cycles] (@c estimation.ambiguity_resolution.nl_sigma_floor_cyc).
+ * @return true when half the gap exceeds 3 floors.
+ */
+bool wlPhaseDecidable(double f_a, double f_b, double nl_sigma_floor_cyc);
+
+/**
  * @brief The error scale of a receiver from a table keyed by receiver class.
  *
  * The class is the first word of the receiver type of the RINEX header (or the station
@@ -188,9 +221,32 @@ std::string receiverClassWord(const std::string& receiver_type);
  */
 double studentUpperQuantile(double p, int nu);
 
+/**
+ * @brief The upper tail of Student's t distribution, P(T > t) for @p nu degrees of freedom: what
+ *        @ref studentUpperQuantile inverts.
+ *
+ * @param t  The statistic, >= 0.
+ * @param nu Degrees of freedom, >= 1.
+ * @return The probability: 0.5 at @p t = 0, 0 at an infinite one.
+ */
+double studentUpperTail(double t, int nu);
+
+/**
+ * @brief Fisher's rule: how likely independent tests are to come out as extreme together as they did, when the null of
+ *        every one of them holds.
+ *
+ * With G probabilities p_g, X = -2 sum ln p_g is then chi-square with 2 G degrees of freedom; the result is its upper
+ * tail, e^(-X/2) sum_{i < G} (X/2)^i / i!.  One probability is returned as it is.
+ *
+ * @param p The probabilities of the tests.
+ * @return The combined probability; 1 without a test, 0 when one of them is 0.
+ */
+double fisherCombinedProbability(const std::vector<double>& p);
+
 /// A pair whose formal narrow-lane sigma is at most this is already held under the
 /// pseudo-observation [cycles]: the settle and common-fraction conditions test only the
-/// call's new arcs, above it.
+/// call's new arcs, above it.  With nl_pair_held_through_reference the resolver hands a pair it holds
+/// over as variance 0, also where a change of reference satellite has carried its sigma above this bound.
 inline constexpr double kPairNewArcSigmaCyc = 0.01;
 
 /// The settle condition looks back at most this many consecutive calls of a pair's run
@@ -323,6 +379,7 @@ struct PairGroup {
     PairPivot           pivot;   ///< What the group's pairs share.
     std::vector<double> frac;    ///< Per pair, the signed fraction [cycles].
     std::vector<double> sigma;   ///< Per pair, the formal sigma before any floor [cycles].
+    std::vector<std::size_t> place;   ///< Per pair, its place in the call.
 };
 
 /**
@@ -338,13 +395,15 @@ struct PairGroup {
 std::vector<PairGroup> groupPairsByPivot(const std::vector<double>& frac, const std::vector<double>& sigma,
                                          const std::vector<PairPivot>& pivot);
 
-/// The outcome of the common-fraction condition over a call's pivot groups (@ref testGroupsCommonFraction).
+/// The outcome of the common-fraction condition on one call (@ref testGroupsCommonFraction, @ref testCommonFraction).
 struct GroupsCommonTest {
-    bool           refuse{ false };         ///< A group refuses, so the call is refused.
-    int            tested{ 0 };             ///< G: groups with kPairCommonMinArcs new arcs or more.
+    bool           refuse{ false };         ///< The call is refused: by a group, or by the groups together (the Fisher scope).
+    int            tested{ 0 };             ///< G: groups with kPairCommonMinArcs new arcs or more (the call scope: the call, as one group).
     int            refused{ 0 };            ///< Tested groups above their threshold (pivot events).
-    PairCommonTest worst;                   ///< The group with the largest statistic over its threshold; the group itself on a one-group call.
-    std::vector<PairCommonTest> by_group;   ///< Per group, in the order of the groups.
+    PairCommonTest worst;                   ///< The group with the largest statistic over its threshold; the group itself on a one-group call; the whole call in the call scope.
+    std::vector<PairCommonTest> by_group;   ///< Per group, in the order of the groups (in every scope).
+    double         joint_p{ 1.0 };          ///< The tested groups' probabilities combined (the Fisher scope, two tested groups or more; else 1).
+    double         joint_level{ 0.0 };      ///< What @c joint_p is refused under; 0 where it was not formed.
 };
 
 /**
@@ -370,13 +429,65 @@ struct GroupsCommonTest {
  */
 GroupsCommonTest testGroupsCommonFraction(const std::vector<PairGroup>& groups, double alpha);
 
-/// The outcome of the small-call rule over a call's pivot groups (@ref testGroupsSmallCallOdds).
+/**
+ * @brief The common-fraction condition of a call in one of its three scopes
+ *        (@c estimation.ambiguity_resolution.nl_pair_common_scope).
+ *
+ *  - @c Group: each pivot group by itself (@ref testGroupsCommonFraction).
+ *    Null: this group has no offset.  It answers to a wrong pivot, which shifts its own group and no other.
+ *    Level: alpha over the call's G tested groups, alpha / G each.
+ *  - @c Call: the new arcs of the whole call as one group (@ref testPairsCommonFraction).
+ *    Null: the call has no offset common to all of its arcs.  It answers to a shift of one sign and about one size in
+ *    every group; two groups shifted apart cancel, and one shifted group is diluted by the others.
+ *    Level: alpha.
+ *  - @c Fisher: two parts, either of which refuses.  The first is @c Group, unchanged.  The second is read with two
+ *    tested groups or more: p_g = P(|T| > t_g) of each, combined (@ref fisherCombinedProbability), refused under
+ *    alpha / G, the level of one group.
+ *    Null of the second part: no group has an offset.  It answers to a bias of the float itself (position, wet delay),
+ *    which shifts every group at once and each perhaps too little to convict it alone.  The p_g are two-sided, so the
+ *    groups may be shifted in different directions.
+ *    Level of the two together: at most alpha (1 + 1 / G), 0.015 on two groups at alpha = 0.01.  For independent groups it
+ *    is 0.0113 there, because a call the second part refuses is often one the first refuses too.  The second part's share
+ *    rests on that independence; the groups of one call share the receiver's position and wet delay, so a float wrong
+ *    within its own sigma reaches both, and the share is larger than that then.
+ *
+ * A call of one group reads the same in all three, and so does a call with no group of kPairCommonMinArcs new arcs in
+ * @c Group and in @c Fisher.
+ *
+ * @param scope  The scope.
+ * @param groups The call's pivot groups (@ref groupPairsByPivot).
+ * @param alpha  The level above, in (0, 1).
+ * @return The verdict, the counts and each group's outcome.
+ */
+GroupsCommonTest testCommonFraction(CommonFractionScope scope, const std::vector<PairGroup>& groups, double alpha);
+
+/// The name of a scope of the common-fraction condition, as the configuration spells it.
+const char* commonFractionScopeName(CommonFractionScope scope);
+
+/// A new arc of a small group as the conditional scope reads it: given the integers of the other groups' new arcs.
+struct ArcGivenOthers {
+    std::size_t place{ 0 };       ///< The pair's place in the call.
+    double      frac{ 0.0 };      ///< Its signed fraction, given those integers [cycles].
+    double      sigma{ 0.0 };     ///< Its sigma, given those integers [cycles].
+    double      log_odds{ 0.0 };  ///< (1 - 2|frac|) / (2 sigma^2).
+
+    /// |frac| over sigma: how well the fraction fits, which the odds do not say.
+    double overSigma() const { return std::abs(frac) / sigma; }
+};
+
+/// The run-end line counts the arcs of admitted calls whose fraction given the others' integers is over this many of its
+/// sigmas (two-sided probability 1e-3).  A count only: it refuses nothing.
+inline constexpr double kGivenArcFarSigma = 3.3;
+
+/// The outcome of the small-call rule on one call (@ref testGroupsSmallCallOdds, @ref testSmallCallOdds).
 struct GroupsSmallCallTest {
     bool              refuse{ false };         ///< A group refuses, so the call is refused.
-    int               tested{ 0 };             ///< Groups the rule applies to: 1 to kPairCommonMinArcs - 1 new arcs.
-    int               refused{ 0 };            ///< ... with a new arc under the level.
+    int               tested{ 0 };             ///< Groups the rule applies to: 1 to kPairCommonMinArcs - 1 new arcs (the call scope: the call, as one group).
+    int               refused{ 0 };            ///< ... with a new arc under the level, or over the bound on its fit.
+    int               refused_fit{ 0 };        ///< ... of which by the bound alone: every arc's odds are at the level.
     PairSmallCallTest worst;                   ///< The group with the smallest log-odds among those the rule applies to; the group itself on a one-group call.
-    std::vector<PairSmallCallTest> by_group;   ///< Per group, in the order of the groups.
+    std::vector<PairSmallCallTest> by_group;   ///< Per group, in the order of the groups; empty in the call scope.
+    std::vector<ArcGivenOthers>    given;      ///< The arcs read given the other groups' integers (the conditional scope only).
 };
 
 /**
@@ -390,6 +501,55 @@ struct GroupsSmallCallTest {
  * @return The verdict, the group counts and each group's outcome.
  */
 GroupsSmallCallTest testGroupsSmallCallOdds(const std::vector<PairGroup>& groups);
+
+/**
+ * @brief The small-call rule of a call in one of its three scopes
+ *        (@c estimation.ambiguity_resolution.nl_pair_small_call_scope).
+ *
+ * The level is ln 1e6 per arc in all three; they differ in which arcs make a small set and in what an arc's odds are
+ * read from.
+ *
+ *  - @c Group: each pivot group by itself (@ref testGroupsSmallCallOdds).
+ *  - @c Call: the new arcs of the whole call together (@ref testPairsSmallCallOdds), so a call of three new arcs or more
+ *    is not tested, whichever groups they are in.
+ *  - @c Conditional: each pivot group by itself, but a small group in a call that also has new arcs in other groups is
+ *    read given the integers of those.
+ *
+ * What is conditioned on what.  A narrow-lane float is uncertain mostly through the receiver's position and wet delay,
+ * which every arc of the call shares: its own sigma is wide although the arcs agree closely with one another.  When the
+ * search decides a call, it decides all of its arcs at once.  So the new arcs of the other groups are taken as known, at
+ * the integers the search chose for them, and for an arc of the small group the question is what is left: its fraction
+ * less the part that follows from the others' fractions, f_g - Q_go Q_oo^-1 f_o, and its variance less the part they
+ * explain, Q_gg - Q_go Q_oo^-1 Q_og.  Q is the covariance the search ran on, with its error floor.
+ *
+ * Two kinds of arc are not conditioned on.  The held ones: what they say is already in the floats and in Q.  And the
+ * other arc of the same small group: an offset of the group's reference satellite is in both, so given the one the other
+ * would look settled however wrong the two are, and that offset is what the rule is there to catch.
+ *
+ * Odds and fit.  The odds say which of two integers is the nearer, not whether the fraction fits its sigma: at a sigma of
+ * 0.02 cycle given the others they reach the level up to a fraction of 0.494, which is 25 sigmas.  With @p given_max_sigma
+ * above 0 the conditional scope refuses besides an arc, read given the others, whose |frac| / sigma is over it.
+ *
+ * A one-group call, and a small group whose call has no new arc in another group, read the same in @c Group and in
+ * @c Conditional; a one-group call reads the same in all three.  Where Q does not cover the call, or leaves no positive
+ * variance, the group is read as in @c Group.
+ *
+ * @param scope  The scope.
+ * @param groups The call's pivot groups (@ref groupPairsByPivot).
+ * @param Q      The covariance the search ran on, in the order of the call [cycles^2] (read in @c Conditional only).
+ * @param given_max_sigma The bound on |frac| / sigma of an arc read given the others (@c Conditional only); 0: no bound
+ *        (@c estimation.ambiguity_resolution.nl_pair_small_call_given_max_sigma).
+ * @return The verdict, the counts and, in @c Conditional, the arcs read given the others.
+ */
+GroupsSmallCallTest testSmallCallOdds(SmallCallScope scope, const std::vector<PairGroup>& groups,
+                                      const Eigen::MatrixXd& Q, double given_max_sigma = 0.0);
+
+/**
+ * @brief The configuration's name of a scope of the small-call rule.
+ * @param scope The scope.
+ * @return "group", "call" or "conditional".
+ */
+const char* smallCallScopeName(SmallCallScope scope);
 
 /**
  * @brief The log-odds of a search's best integer candidate against its second, (s2 - s1) / 2.
@@ -461,6 +621,18 @@ struct HeldLane {
  */
 std::vector<HeldLane> rekeyExtraWideLanes(const std::vector<HeldLane>& held, const std::vector<HeldLane>& wanted);
 
+/// What a condition with scopes says, in each of them, of the calls of more than one pivot group; whichever is in force.
+struct PairScopeCounts {
+    /// The counts of one scope.
+    struct InScope {
+        long long tested{ 0 };             ///< Calls the condition applies to in this scope.
+        long long refused{ 0 };            ///< ... of which refused.
+    };
+    std::array<InScope, 3> by_scope{};     ///< In the order of the scopes; the first is "group".
+    long long admits{ 0 };                 ///< Calls the scope in force admits and the group scope refuses.
+    long long refuses{ 0 };                ///< Calls the scope in force refuses and the group scope admits.
+};
+
 /// Run counters of the fixing-gate forms (one line at run end when any form is armed).
 struct FixingGateCounters {
     long long sigma_gate_passed{ 0 };      ///< Calls whose 3D position sigma exceeded max_position_sigma_m and went on to the search (success_rate_replaces_sigma_gate).
@@ -490,6 +662,12 @@ struct FixingGateCounters {
     long long group_common_refused{ 0 };   ///< ... of which refused (pivot events).
     long long group_small_tests{ 0 };      ///< ... their groups the small-call rule tested.
     long long group_small_refused{ 0 };    ///< ... of which refused.
+    long long held_over_bound{ 0 };        ///< Pair-epochs the pair conditions read as held above kPairNewArcSigmaCyc: holds carried through a change of reference satellite (nl_pair_held_through_reference).
+    PairScopeCounts common_scopes;         ///< The common-fraction condition's scopes (kCommonFractionScopes).
+    PairScopeCounts small_scopes;          ///< The small-call rule's scopes (kSmallCallScopes).
+    long long given_arcs{ 0 };             ///< Arcs the conditional scope reads given the others' integers, in calls the pair conditions admit; whichever scope is in force.
+    long long given_arcs_far{ 0 };         ///< ... of which over kGivenArcFarSigma of their sigmas.
+    long long given_fit_refused{ 0 };      ///< Calls the bound on that fit refuses whose odds the small-call rule admits (nl_pair_small_call_given_max_sigma).
 };
 
 } // namespace GnssProcessor

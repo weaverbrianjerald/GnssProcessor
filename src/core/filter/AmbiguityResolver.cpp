@@ -1715,7 +1715,8 @@ bool AmbiguityResolver::decideWlBranchOfPair_(
     }
 
     WlCodeForm form{ config_.wl_admit_sigma_test, config_.wl_sigma_scale, config_.gate_alpha };
-    form.by_rounding    = config_.wl_admit_rounding_test;
+    WlSignalPairRule* const rule = wlSignalPairRule_(p_hi.sat_i, p_hi.signal, p_lo.signal, f1, f2);
+    form.by_rounding    = config_.wl_admit_rounding_test && (!rule || rule->by_rounding);
     form.rounding_alpha = config_.wl_rounding_alpha;
     WlBranchDecision dec = decideWlBranch(fw.w, fw.sigma, r0, r1, sigma_n, gap,
                                           config_.wl_max_frac, form);
@@ -1745,6 +1746,7 @@ bool AmbiguityResolver::decideWlBranchOfPair_(
             }
         }
     }
+    if (rule && dec.reason == WlBranchReason::Code) ++rule->admitted;
     std::optional<WlBranchRun> run;
     if (const auto it = wl_branch_runs_.find(run_key); it != wl_branch_runs_.end())
         run = it->second;
@@ -1821,14 +1823,31 @@ std::pair<bool, bool> AmbiguityResolver::roundingVerdict_(const std::string& run
     return { passes, passes && step.ripe };
 }
 
+WlSignalPairRule* AmbiguityResolver::wlSignalPairRule_(const std::string& sat, const std::string& sig_hi,
+                                                       const std::string& sig_lo, double f1, double f2) {
+    if (!config_.wl_admit_rounding_test || config_.wl_rounding_scope == WlRoundingScope::All) return nullptr;
+    WlSignalPairRule& rule = wl_signal_pairs_[fmt::format("{} {}/{}", letterOfSat(sat), sig_hi, sig_lo)];
+    rule.half_gap    = wlPhaseHalfGap(f1, f2);
+    rule.by_rounding = wlPhaseDecidable(f1, f2, config_.nl_sigma_floor_cyc);
+    ++rule.tested;
+    return &rule;
+}
+
 std::string AmbiguityResolver::wlRoundingRunEndLine() const {
     const WlRoundingCounters& c = wl_rounding_counters_;
+    std::string pairs;
+    for (const auto& [name, rule] : wl_signal_pairs_)
+        pairs += fmt::format("{}{} half gap {:.3f}, {}, {} of {} pair-epochs admitted by the code",
+                             pairs.empty() ? "; by signal pair (wl_rounding_scope phase_decidable): " : "; ", name,
+                             rule.half_gap,
+                             rule.by_rounding ? "rounding test" : config_.wl_admit_sigma_test ? "sigma rule" : "fixed rule",
+                             rule.admitted, rule.tested);
     return fmt::format("Wide-lane admission by the rounding failure probability (level {:.1e}, "
                        "held {:.0f} s): {} pair-epochs tested, {} passed, {} waiting for the run to hold, {} admitted "
                        "({} of them refused by the fixed rule), {} refused that the fixed rule admits "
                        "(wl_admit_rounding_test)",
                        config_.wl_rounding_alpha, config_.wl_branch_persist_s, c.tested, c.passed, c.waiting,
-                       c.admitted, c.admitted_cap_refuses, c.refused_cap_admits);
+                       c.admitted, c.admitted_cap_refuses, c.refused_cap_admits) + pairs;
 }
 
 void AmbiguityResolver::pruneWlBranchRuns_(double tow) {
@@ -2311,6 +2330,15 @@ std::string AmbiguityResolver::fixingGatesRunEndLine() const {
                 : std::string());
 }
 
+bool AmbiguityResolver::candidateHeld_(const NlCandidate& candidate, const std::vector<DdPair>& pairs,
+                                       const Eigen::MatrixXd& P) const {
+    if (held_memory_) return false;   // the detached hold keeps its own record
+    const double hold_q = config_.hold_variance * (candidate.t_coef_1 * candidate.t_coef_1
+                                                   + candidate.t_coef_2 * candidate.t_coef_2);
+    if (hold_q > kPairNewArcSigmaCyc * kPairNewArcSigmaCyc) return false;   // too loose a hold to tell
+    return ddPairHeld_(pairs[candidate.dd_idx_1], P) && ddPairHeld_(pairs[candidate.dd_idx_2], P);
+}
+
 void AmbiguityResolver::pairRuns_(const std::vector<std::string>& keys, const std::vector<int>& dd_wl,
                                   const Eigen::VectorXd& y, const Eigen::VectorXd& q, std::vector<double>& y0,
                                   std::vector<double>& q0, std::vector<bool>& has_run) {
@@ -2368,10 +2396,113 @@ void AmbiguityResolver::notePivotGroups_(const std::vector<PairGroup>& groups, c
     }
 }
 
-bool AmbiguityResolver::pairConditionsRefuse_(const Eigen::VectorXd& y, const Eigen::VectorXd& afix,
-                                              const Eigen::VectorXd& q, const std::vector<PairPivot>& pivot,
-                                              const std::vector<double>& y0, const std::vector<double>& q0,
-                                              const std::vector<bool>& has_run, double tow) {
+namespace {
+
+/// A condition's outcome in each of its scopes on one call of more than one pivot group, in the order of @p scopes ("group"
+/// first), counted in @p n.
+template <typename Scope, typename Read>
+auto readEveryScope(const std::array<Scope, 3>& scopes, Scope in_force, PairScopeCounts& n, const Read& read) {
+    std::array<decltype(read(in_force)), 3> out;
+    for (std::size_t s = 0; s < scopes.size(); ++s) {
+        out[s] = read(scopes[s]);
+        if (out[s].tested > 0) ++n.by_scope[s].tested;
+        if (out[s].refuse) ++n.by_scope[s].refused;
+    }
+    const bool group = out[0].refuse, now = out[static_cast<std::size_t>(in_force)].refuse;
+    if (group && !now) ++n.admits;
+    if (!group && now) ++n.refuses;
+    return out;
+}
+
+/// The run-end clause of a condition with scopes; empty when no call of more than one pivot group met it.
+std::string scopesClause(const char* condition, const std::array<const char*, 3>& names, std::size_t in_force,
+                         const PairScopeCounts& n) {
+    std::string by_scope;
+    long long   tested = 0;
+    for (std::size_t s = 0; s < names.size(); ++s) {
+        tested += n.by_scope[s].tested;
+        by_scope += fmt::format("{}{} {} calls tested, {} refused", s > 0 ? "; " : "", names[s], n.by_scope[s].tested,
+                                n.by_scope[s].refused);
+    }
+    if (tested == 0) return {};
+    return fmt::format("; {} scope in force: {} (over the calls of more than one pivot group: {}; the scope in force "
+                       "admits {} calls that group refuses and refuses {} that group admits)",
+                       condition, names[in_force], by_scope, n.admits, n.refuses);
+}
+
+} // namespace
+
+GroupsCommonTest AmbiguityResolver::commonFractionRule_(const std::vector<PairGroup>& groups, double tow) {
+    const CommonFractionScope in_force = config_.nl_pair_common_scope;
+    const auto read = [&](CommonFractionScope scope) { return testCommonFraction(scope, groups, kPairConditionAlpha); };
+    if (groups.size() < 2) return read(in_force);   // one group: every scope reads the same
+    const auto by_scope = readEveryScope(kCommonFractionScopes, in_force, fixing_gate_counters_.common_scopes, read);
+    const auto& [group, call, fisher] = by_scope;
+    if (group.tested + call.tested > 0)
+        log_manager_.getLogger("ambiguity_resolver")->debug(
+            "PAIRCOMMON tow={:.1f} scope={} groups={} group_refuses={} call_n={} call_t={:.3f} call_threshold={:.3f} "
+            "call_refuses={} joint_p={:.3e} joint_level={:.4f} fisher_refuses={}",
+            tow, commonFractionScopeName(in_force), group.tested, group.refuse ? 1 : 0, call.worst.n, call.worst.stat,
+            call.worst.threshold, call.refuse ? 1 : 0, fisher.joint_p, fisher.joint_level, fisher.refuse ? 1 : 0);
+    return by_scope[static_cast<std::size_t>(in_force)];
+}
+
+GroupsSmallCallTest AmbiguityResolver::smallCallRule_(const std::vector<PairGroup>& groups, const Eigen::MatrixXd& Q,
+                                                      std::vector<ArcGivenOthers>& given) {
+    const SmallCallScope in_force = config_.nl_pair_small_call_scope;
+    const auto read = [&](SmallCallScope scope) {
+        return testSmallCallOdds(scope, groups, Q, config_.nl_pair_small_call_given_max_sigma);
+    };
+    if (groups.size() < 2) return read(in_force);   // one group: every scope reads the same
+    const auto by_scope = readEveryScope(kSmallCallScopes, in_force, fixing_gate_counters_.small_scopes, read);
+    given = by_scope[static_cast<std::size_t>(SmallCallScope::Conditional)].given;
+    const GroupsSmallCallTest& out = by_scope[static_cast<std::size_t>(in_force)];
+    if (out.refuse && out.refused == out.refused_fit) ++fixing_gate_counters_.given_fit_refused;
+    return out;
+}
+
+void AmbiguityResolver::logRefusedPairs_(const PairCall& call, const std::vector<ArcGivenOthers>& given) const {
+    auto log = log_manager_.getLogger("ambiguity_resolver");
+    if (!log->should_log(spdlog::level::debug)) return;
+    for (std::size_t k = 0; k < call.candidates.size(); ++k) {
+        const Eigen::Index i     = static_cast<Eigen::Index>(k);
+        const DdPair&      hi    = call.pairs[call.candidates[k].dd_idx_1];
+        const DdPair&      lo    = call.pairs[call.candidates[k].dd_idx_2];
+        const double       sigma = call.q(i) > 0.0 ? std::sqrt(call.q(i)) : 0.0;
+        std::string        read;
+        for (const ArcGivenOthers& g : given)
+            if (g.place == k)
+                read = fmt::format(" given_frac={:.4f} given_sigma={:.4f} given_log_odds={:.2f}", g.frac, g.sigma,
+                                   g.log_odds);
+        log->debug("PAIRREFUSED tow={:.1f} pair={}-{} signals={}/{} float={:.4f} integer={} frac={:.4f} sigma={:.4f} "
+                   "new={}{}",
+                   call.tow, hi.sat_i, hi.sat_ref, hi.signal, lo.signal, call.y(i), std::lround(call.afix(i)),
+                   call.y(i) - call.afix(i), sigma, sigma > kPairNewArcSigmaCyc ? 1 : 0, read);
+    }
+}
+
+void AmbiguityResolver::noteGivenArcs_(const PairCall& call, const std::vector<ArcGivenOthers>& given, bool refused) {
+    auto log = log_manager_.getLogger("ambiguity_resolver");
+    for (const ArcGivenOthers& g : given) {
+        if (!refused) {
+            ++fixing_gate_counters_.given_arcs;
+            if (g.overSigma() > kGivenArcFarSigma) ++fixing_gate_counters_.given_arcs_far;
+        }
+        const DdPair& hi = call.pairs[call.candidates[g.place].dd_idx_1];
+        const DdPair& lo = call.pairs[call.candidates[g.place].dd_idx_2];
+        log->debug("PAIRGIVEN tow={:.1f} pair={}-{} signals={}/{} integer={} given_frac={:.4f} given_sigma={:.4f} "
+                   "over_sigma={:.2f} log_odds={:.2f} refuse={}",
+                   call.tow, hi.sat_i, hi.sat_ref, hi.signal, lo.signal,
+                   std::lround(call.afix(static_cast<Eigen::Index>(g.place))), g.frac, g.sigma, g.overSigma(),
+                   g.log_odds, refused ? 1 : 0);
+    }
+}
+
+bool AmbiguityResolver::pairConditionsRefuse_(const PairCall& call, const std::vector<double>& y0,
+                                              const std::vector<double>& q0, const std::vector<bool>& has_run) {
+    const Eigen::VectorXd& y    = call.y;
+    const Eigen::VectorXd& afix = call.afix;
+    const Eigen::VectorXd& q    = call.q;
     const int n = static_cast<int>(y.size());
     std::vector<double> yv(n), qv(n), frac(n), sigma(n);
     double cap_frac = 0.0;
@@ -2398,11 +2529,11 @@ bool AmbiguityResolver::pairConditionsRefuse_(const Eigen::VectorXd& y, const Ei
             }
         }
     }
-    // The two conditions on the pairs of one pivot: a pivot's offset reaches its own group only.
-    const std::vector<PairGroup> groups = groupPairsByPivot(frac, sigma, pivot);
+    // The two conditions on the pairs of one pivot (a pivot's offset reaches its own group only), each in its scope.
+    const std::vector<PairGroup> groups = groupPairsByPivot(frac, sigma, pivotsOf_(call.candidates, call.pairs));
     GroupsCommonTest ct;
     if (config_.nl_pair_common_test) {
-        ct = testGroupsCommonFraction(groups, kPairConditionAlpha);
+        ct = commonFractionRule_(groups, call.tow);
         if (ct.tested > 0) {
             ++c.common_tests;
             if (ct.refuse) {
@@ -2413,8 +2544,9 @@ bool AmbiguityResolver::pairConditionsRefuse_(const Eigen::VectorXd& y, const Ei
         }
     }
     GroupsSmallCallTest sc;
+    std::vector<ArcGivenOthers> given;   // the small-call rule's conditional reading, for the log lines and the counts
     if (config_.nl_pair_small_call_odds) {
-        sc = testGroupsSmallCallOdds(groups);
+        sc = smallCallRule_(groups, call.Q, given);
         if (sc.tested > 0) {
             ++c.small_tests;
             if (sc.refuse) {
@@ -2428,9 +2560,11 @@ bool AmbiguityResolver::pairConditionsRefuse_(const Eigen::VectorXd& y, const Ei
         "PAIRCOND tow={:.1f} n={} settle_measured={} settle_no_run={} settle_max={:.3f} settle_threshold={:.3f} "
         "common_n={} common_t={:.3f} common_threshold={:.3f} small_n={} small_min_log_odds={:.2f} cap_frac={:.3f} "
         "refuse={}",
-        tow, n, st.measured, st.unmeasured, st.max_stat, st.threshold, ct.worst.n, ct.worst.stat,
+        call.tow, n, st.measured, st.unmeasured, st.max_stat, st.threshold, ct.worst.n, ct.worst.stat,
         ct.worst.threshold, sc.worst.n, sc.worst.min_log_odds, cap_frac, refuse ? 1 : 0);
-    notePivotGroups_(groups, ct, sc, tow);
+    notePivotGroups_(groups, ct, sc, call.tow);
+    noteGivenArcs_(call, given, refuse);
+    if (refuse) logRefusedPairs_(call, given);
     return refuse;
 }
 
@@ -2451,7 +2585,31 @@ std::string AmbiguityResolver::pairConditionsRunEndLine() const {
                               "refused; small-call odds {} groups tested, {} refused)",
                               c.group_calls, c.group_common_tests, c.group_common_refused, c.group_small_tests,
                               c.group_small_refused)
+                : std::string())
+         + pairScopesClauses_()
+         + (c.held_over_bound > 0
+                ? fmt::format("; {} pair-epochs read as held through a change of reference satellite", c.held_over_bound)
                 : std::string());
+}
+
+std::string AmbiguityResolver::pairScopesClauses_() const {
+    const FixingGateCounters& c = fixing_gate_counters_;
+    std::array<const char*, 3> common{}, small{};
+    for (std::size_t s = 0; s < 3; ++s) {
+        common[s] = commonFractionScopeName(kCommonFractionScopes[s]);
+        small[s]  = smallCallScopeName(kSmallCallScopes[s]);
+    }
+    const double bound = config_.nl_pair_small_call_given_max_sigma;
+    return scopesClause("common-fraction", common, static_cast<std::size_t>(config_.nl_pair_common_scope),
+                        c.common_scopes)
+         + scopesClause("small-call", small, static_cast<std::size_t>(config_.nl_pair_small_call_scope), c.small_scopes)
+         + (c.given_arcs > 0
+                ? fmt::format("; {} small-group arcs of admitted calls read given the other groups' integers, {} of them "
+                              "over {} sigma", c.given_arcs, c.given_arcs_far, kGivenArcFarSigma)
+                : std::string())
+         + (bound > 0.0 ? fmt::format("; the bound of {} sigma on those refused {} calls that their odds admit", bound,
+                                      c.given_fit_refused)
+                        : std::string());
 }
 
 bool AmbiguityResolver::decideExtraWideLanesFirst_(const std::vector<DdPair>& pairs,
@@ -2793,8 +2951,10 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
             const double frac = fw.w - std::round(fw.w);
             const bool   cap  = std::isfinite(fw.w) && std::isfinite(fw.sigma)
                              && std::abs(frac) + 3.0 * fw.sigma <= config_.wl_max_frac;
+            WlSignalPairRule* const rule = wlSignalPairRule_(p_a.sat_i, hi.signal, lo.signal, hi.freq, lo.freq);
+            const bool by_rounding = config_.wl_admit_rounding_test && (!rule || rule->by_rounding);
             bool ok = cap;
-            if (config_.wl_admit_rounding_test && std::isfinite(fw.w) && std::isfinite(fw.sigma)) {
+            if (by_rounding && std::isfinite(fw.w) && std::isfinite(fw.sigma)) {
                 // The rounding form, held over the persistence time with one integer.
                 const std::string run_key = p_a.sat_i + "|" + p_a.sat_ref + "|" + hi.signal + "|" + lo.signal;
                 double p_wrong = 0.0, run_s = 0.0;
@@ -2817,6 +2977,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                 ok = wlCodeAdmitsBySigma(fw.w, fw.sigma, config_.wl_sigma_scale, config_.gate_alpha);
                 countWlForm_(ok, cap);
             }
+            if (rule && ok) ++rule->admitted;
             if (!observations.empty()) {
                 log->info("WLFLOAT tow={:.1f} sat_i={} sat_ref={} sig_hi={} sig_lo={} "
                           "w={:.4f} sigma={:.4f} dd_wl={} admitted={}",
@@ -3142,6 +3303,16 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     }
     const Eigen::VectorXd y_for_mlambda = y_reduced + nl_shift;
 
+    // What the pair conditions read as a pair's variance: a pair already held is no new arc, also where a change of
+    // reference satellite has carried its sigma above their bound (nl_pair_held_through_reference).
+    Eigen::VectorXd q_conditions = q_formal_diag;
+    if (config_.nl_pair_held_through_reference && pairConditionsActive())
+        for (int k = 0; k < n_nl; ++k) {
+            if (!candidateHeld_(nl_candidates[k], pairs, P)) continue;
+            if (q_formal_diag(k) > kPairNewArcSigmaCyc * kPairNewArcSigmaCyc) ++fixing_gate_counters_.held_over_bound;
+            q_conditions(k) = 0.0;
+        }
+
     // The settle condition's runs (nl_pair_settle_test): each candidate's float and formal variance
     // at its run's first call, read before this call is appended.
     std::vector<double> settle_y0, settle_q0;
@@ -3155,7 +3326,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                     + pairs[nlc.dd_idx_1].signal + "/" + pairs[nlc.dd_idx_2].signal;
             wl[k] = nlc.dd_wl;
         }
-        pairRuns_(keys, wl, y_for_mlambda, q_formal_diag, settle_y0, settle_q0, settle_has_run);
+        pairRuns_(keys, wl, y_for_mlambda, q_conditions, settle_y0, settle_q0, settle_has_run);
     }
 
     // Stage S8 for a kept subset of the candidates (partial fixing, or the free
@@ -3359,9 +3530,9 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                 full_ok = false;
                 refused_by = ArEnding::PairFrac;
             } else if (pairConditionsActive()
-                       && pairConditionsRefuse_(y_for_mlambda, afix_n1, q_formal_diag,
-                                                pivotsOf_(nl_candidates, pairs), settle_y0, settle_q0,
-                                                settle_has_run, ep.tow)) {
+                       && pairConditionsRefuse_({ nl_candidates, pairs, y_for_mlambda, afix_n1, q_conditions,
+                                                  Q_reduced, ep.tow },
+                                                settle_y0, settle_q0, settle_has_run)) {
                 log->info("WL-constrained AR rejecting fix despite passing ratio ({:.2f}), P_s={:.5f} "
                           "and the pair test: the settle or common-fraction condition refuses it",
                           result.ratio, p_s);

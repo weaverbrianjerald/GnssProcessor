@@ -26,6 +26,7 @@
 #include "config/GnssConfigJsonHelpers.hpp"
 #include "config/BaselineFixtures.hpp"
 #include "common/GnssIdentity.hpp"                // systemFromName (the receiver-satellite code-bias systems)
+#include "filter/FixingGateForms.hpp"             // wlPhaseHalfGap (the run-start line of wl_rounding_scope)
 #include "common/Constants.hpp"                   // GPS_Lx_WAVELENGTH (H3); unused in this file
 #include "math/Symmetrize.hpp"                 // math::setExactSymmetrize (processing.enable_exact_symmetrize)
 #include "math/TimeUtils.hpp"
@@ -1320,6 +1321,32 @@ namespace GnssProcessor {
     // =================================================================
     //  Section: estimation
     // =================================================================
+    void GnssConfig::logWlRoundingScope_(LogManager& log_manager) const {
+        if (ar_wl_rounding_scope_ != WlRoundingScope::PhaseDecidable) return;
+        auto log = log_manager.getLogger("gnss_config");
+        const char* const other = ar_wl_admit_sigma_test_ ? "sigma rule" : "fixed rule";
+        std::string pairs;
+        for (const auto& system : active_systems_) {
+            const bool fixed = ar_active_systems_.empty()
+                || std::find(ar_active_systems_.begin(), ar_active_systems_.end(), system) != ar_active_systems_.end();
+            const auto bands = ar_primary_bands_.find(system);
+            if (!fixed || bands == ar_primary_bands_.end()) continue;
+            const System sys = systemFromName(system);
+            const double f_a = nominalCarrierFrequencyOfDigitHz(sys, bands->second[0]);
+            const double f_b = nominalCarrierFrequencyOfDigitHz(sys, bands->second[1]);
+            pairs += fmt::format("{}{} bands {} and {}: half gap {:.3f}, {}", pairs.empty() ? "" : "; ", system,
+                                 bands->second[0], bands->second[1], wlPhaseHalfGap(f_a, f_b),
+                                 wlPhaseDecidable(f_a, f_b, ar_nl_sigma_floor_cyc_) ? "rounding test" : other);
+        }
+        log->info("AR: the wide-lane rounding test applies to a signal pair whose half gap between the narrow-lane "
+                  "fractions of neighbouring wide lanes exceeds 3 x nl_sigma_floor_cyc = {:.3f} cycle "
+                  "(wl_rounding_scope phase_decidable): {}",
+                  3.0 * ar_nl_sigma_floor_cyc_, pairs.empty() ? "no constellation with primary bands" : pairs);
+        if (!(ar_nl_sigma_floor_cyc_ > 0.0))
+            log->warn("AR: wl_rounding_scope phase_decidable without nl_sigma_floor_cyc has no bound to compare a half "
+                      "gap with; the rounding test applies to every signal pair, as with all");
+    }
+
     void GnssConfig::loadArFixingGateForms_(const nlohmann::json& json, LogManager& log_manager) {
         auto log = log_manager.getLogger("gnss_config");
         ar_no_ratio_upper_bound_ = jval<bool>(json, "estimation.ambiguity_resolution.no_ratio_upper_bound",
@@ -1353,6 +1380,20 @@ namespace GnssProcessor {
         if (ar_wl_rounding_alpha_set_ && !ar_wl_admit_rounding_test_)
             log->info("AR: wl_rounding_alpha = {:.1e} is read only with wl_admit_rounding_test, which is off; "
                       "no effect", ar_wl_rounding_alpha_);
+        {
+            const std::string scope = jval<std::string>(json, "estimation.ambiguity_resolution.wl_rounding_scope",
+                                                        "ar_wl_rounding_scope", "all");
+            if (scope == "all") ar_wl_rounding_scope_ = WlRoundingScope::All;
+            else if (scope == "phase_decidable") ar_wl_rounding_scope_ = WlRoundingScope::PhaseDecidable;
+            else
+                throw std::runtime_error("estimation.ambiguity_resolution.wl_rounding_scope must be \"all\" or "
+                                         "\"phase_decidable\" (got \"" + scope + "\").");
+        }
+        if (ar_wl_rounding_scope_ != WlRoundingScope::All && !ar_wl_admit_rounding_test_) {
+            log->warn("estimation.ambiguity_resolution.wl_rounding_scope is INERT without "
+                      "estimation.ambiguity_resolution.wl_admit_rounding_test; set to all.");
+            ar_wl_rounding_scope_ = WlRoundingScope::All;
+        }
         // min_success_rate and wl_branch_persist_s are parsed before this helper runs.
         if (ar_wl_admit_rounding_test_) {
             const double level = getArWlRoundingAlpha();
@@ -1370,12 +1411,43 @@ namespace GnssProcessor {
         }
         ar_nl_pair_settle_test_  = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_settle_test",
                                               "ar_nl_pair_settle_test", false);
+        ar_nl_pair_held_through_reference_ =
+            jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_held_through_reference",
+                       "ar_nl_pair_held_through_reference", false);
         ar_nl_pair_common_test_  = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_common_test",
                                               "ar_nl_pair_common_test", false);
+        {
+            const std::string scope = jval<std::string>(json, "estimation.ambiguity_resolution.nl_pair_common_scope",
+                                                        "ar_nl_pair_common_scope", "group");
+            if (scope == "group") ar_nl_pair_common_scope_ = CommonFractionScope::Group;
+            else if (scope == "call") ar_nl_pair_common_scope_ = CommonFractionScope::Call;
+            else if (scope == "fisher") ar_nl_pair_common_scope_ = CommonFractionScope::Fisher;
+            else
+                throw std::runtime_error("estimation.ambiguity_resolution.nl_pair_common_scope must be \"group\", "
+                                         "\"call\" or \"fisher\" (got \"" + scope + "\").");
+        }
         ar_nl_pair_odds_gate_ = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_odds_gate",
                                            "ar_nl_pair_odds_gate", false);
         ar_nl_pair_small_call_odds_ = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_small_call_odds",
                                                  "ar_nl_pair_small_call_odds", false);
+        {
+            const std::string scope = jval<std::string>(json, "estimation.ambiguity_resolution.nl_pair_small_call_scope",
+                                                        "ar_nl_pair_small_call_scope", "group");
+            if (scope == "group") ar_nl_pair_small_call_scope_ = SmallCallScope::Group;
+            else if (scope == "call") ar_nl_pair_small_call_scope_ = SmallCallScope::Call;
+            else if (scope == "conditional") ar_nl_pair_small_call_scope_ = SmallCallScope::Conditional;
+            else
+                throw std::runtime_error("estimation.ambiguity_resolution.nl_pair_small_call_scope must be \"group\", "
+                                         "\"call\" or \"conditional\" (got \"" + scope + "\").");
+        }
+        ar_nl_pair_small_call_given_max_sigma_ =
+            jval<double>(json, "estimation.ambiguity_resolution.nl_pair_small_call_given_max_sigma",
+                         "ar_nl_pair_small_call_given_max_sigma", 0.0);
+        if (!(ar_nl_pair_small_call_given_max_sigma_ >= 0.0 && std::isfinite(ar_nl_pair_small_call_given_max_sigma_))) {
+            log->warn("AR: nl_pair_small_call_given_max_sigma = {} is not a number of sigmas; no bound",
+                      ar_nl_pair_small_call_given_max_sigma_);
+            ar_nl_pair_small_call_given_max_sigma_ = 0.0;
+        }
         ar_search_includes_pivot_ = jval<bool>(json, "estimation.ambiguity_resolution.search_includes_pivot",
                                                "ar_search_includes_pivot", false);
         // The detached hold and its release and entry test (card HRT, design (b)).
@@ -1459,6 +1531,27 @@ namespace GnssProcessor {
             ar_nl_pair_common_test_ = false;
             ar_nl_pair_small_call_odds_ = false;
         }
+        if (ar_nl_pair_held_through_reference_
+            && !(ar_nl_pair_settle_test_ || ar_nl_pair_common_test_ || ar_nl_pair_small_call_odds_)) {
+            log->warn("estimation.ambiguity_resolution.nl_pair_held_through_reference is INERT without "
+                      "nl_pair_settle_test, nl_pair_common_test or nl_pair_small_call_odds; set to off.");
+            ar_nl_pair_held_through_reference_ = false;
+        }
+        if (ar_nl_pair_common_scope_ != CommonFractionScope::Group && !ar_nl_pair_common_test_) {
+            log->warn("estimation.ambiguity_resolution.nl_pair_common_scope is INERT without "
+                      "estimation.ambiguity_resolution.nl_pair_common_test; set to group.");
+            ar_nl_pair_common_scope_ = CommonFractionScope::Group;
+        }
+        if (ar_nl_pair_small_call_scope_ != SmallCallScope::Group && !ar_nl_pair_small_call_odds_) {
+            log->warn("estimation.ambiguity_resolution.nl_pair_small_call_scope is INERT without "
+                      "estimation.ambiguity_resolution.nl_pair_small_call_odds; set to group.");
+            ar_nl_pair_small_call_scope_ = SmallCallScope::Group;
+        }
+        if (ar_nl_pair_small_call_given_max_sigma_ > 0.0 && ar_nl_pair_small_call_scope_ != SmallCallScope::Conditional) {
+            log->warn("estimation.ambiguity_resolution.nl_pair_small_call_given_max_sigma is INERT unless "
+                      "nl_pair_small_call_scope is conditional; no bound.");
+            ar_nl_pair_small_call_given_max_sigma_ = 0.0;
+        }
         if (ar_nl_pair_odds_gate_ && !ar_nl_pair_sigma_test_) {
             log->warn("AR: nl_pair_odds_gate is read only with nl_pair_sigma_test; off for this run");
             ar_nl_pair_odds_gate_ = false;
@@ -1470,6 +1563,21 @@ namespace GnssProcessor {
             log->info("AR: the pair test's small-call rule: a call of one or two new arcs needs each arc's log-odds "
                       "of its integer against the next at ln 1e6 (nl_pair_small_call_odds)");
         }
+        if (ar_nl_pair_common_scope_ == CommonFractionScope::Call)
+            log->info("AR: the common-fraction condition reads the new arcs of the whole call, not of one pivot group "
+                      "(nl_pair_common_scope call)");
+        else if (ar_nl_pair_common_scope_ == CommonFractionScope::Fisher)
+            log->info("AR: the common-fraction condition reads each pivot group and, besides, the groups' probabilities "
+                      "combined by Fisher's rule (nl_pair_common_scope fisher)");
+        if (ar_nl_pair_small_call_scope_ == SmallCallScope::Call)
+            log->info("AR: the small-call rule counts the new arcs of the whole call, not of one pivot group "
+                      "(nl_pair_small_call_scope call)");
+        else if (ar_nl_pair_small_call_scope_ == SmallCallScope::Conditional)
+            log->info("AR: the small-call rule reads a small pivot group beside new arcs of other groups given their "
+                      "integers (nl_pair_small_call_scope conditional)");
+        if (ar_nl_pair_small_call_given_max_sigma_ > 0.0)
+            log->info("AR: an arc read given those integers whose fraction exceeds {} of its sigmas refuses the call "
+                      "(nl_pair_small_call_given_max_sigma)", ar_nl_pair_small_call_given_max_sigma_);
         if (ar_search_includes_pivot_) {
             log->info("AR: the frozen BSSD pivot is the search reference when it passes the mask and the filters; "
                       "one more searched pair per group (search_includes_pivot)");
@@ -1479,6 +1587,9 @@ namespace GnssProcessor {
                       "more than two nested estimates of a constant allow, or has no run yet, at alpha 0.01 "
                       "(nl_pair_settle_test)");
         }
+        if (ar_nl_pair_held_through_reference_)
+            log->info("AR: a pair held through a change of reference satellite is no new arc to the pair test's "
+                      "conditions (nl_pair_held_through_reference)");
         if (ar_nl_pair_common_test_) {
             log->info("AR: the pair test's common-fraction condition: a call whose new arcs share a common "
                       "fraction (the pivot's ambiguity off) is refused, at alpha 0.01 (nl_pair_common_test)");
@@ -2548,6 +2659,7 @@ namespace GnssProcessor {
         if (!ar_active_systems_.empty()) {
             log->info("AR restricted to constellations: {}", joinStrings(ar_active_systems_));
         }
+        logWlRoundingScope_(log_manager);
 
         // State-vector ambiguity parameterization.  PerBand is the
         // historical layout (one state per (sat, signal/IF combo));

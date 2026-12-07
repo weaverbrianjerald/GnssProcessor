@@ -876,6 +876,44 @@ namespace GnssProcessor {
     };
 
     /**
+     * @brief Which new arcs the small-call rule of the user's pair form counts, and what it reads their odds from
+     *        (@c estimation.ambiguity_resolution.nl_pair_small_call_scope; the rule: @c testSmallCallOdds).
+     */
+    enum class SmallCallScope {
+        Group,       ///< The new arcs of one pivot group, each on its own fraction and sigma (default).
+        Call,        ///< The new arcs of the whole call, each on its own fraction and sigma.
+        Conditional  ///< As Group; beside new arcs of other groups, each arc given the integers of those arcs.
+    };
+
+    /// Every scope of the small-call rule, in the order of the enum.
+    inline constexpr std::array<SmallCallScope, 3> kSmallCallScopes{ SmallCallScope::Group, SmallCallScope::Call,
+                                                                     SmallCallScope::Conditional };
+
+    /**
+     * @brief Which new arcs the common-fraction condition of the user's pair form reads together
+     *        (@c estimation.ambiguity_resolution.nl_pair_common_scope; the condition: @c testCommonFraction).
+     */
+    enum class CommonFractionScope {
+        Group,   ///< The new arcs of one pivot group (default).
+        Call,    ///< The new arcs of the whole call.
+        Fisher   ///< As Group, and the groups' probabilities combined by Fisher's rule.
+    };
+
+    /// Every scope of the common-fraction condition, in the order of the enum.
+    inline constexpr std::array<CommonFractionScope, 3> kCommonFractionScopes{ CommonFractionScope::Group,
+                                                                               CommonFractionScope::Call,
+                                                                               CommonFractionScope::Fisher };
+
+    /**
+     * @brief The signal pairs whose wide lane the user's rounding test admits
+     *        (@c estimation.ambiguity_resolution.wl_rounding_scope; the test: @c wlCodeAdmitsByRounding).
+     */
+    enum class WlRoundingScope {
+        All,            ///< Every signal pair (default).
+        PhaseDecidable  ///< The pairs whose narrow-lane phase can contradict a wrong wide lane (@c wlPhaseDecidable).
+    };
+
+    /**
      * @brief The default primary bands of ambiguity resolution, per constellation
      *        (@c estimation.ambiguity_resolution.primary_bands).
      *

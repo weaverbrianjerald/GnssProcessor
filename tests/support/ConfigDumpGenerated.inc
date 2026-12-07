@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 638 public const getters without arguments; 1526 dump statements.
+// 643 public const getters without arguments; 1531 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1500,8 +1500,12 @@ add("getArNoRatioUpperBound", cfg.getArNoRatioUpperBound());
 add("getArSuccessRateReplacesSigmaGate", cfg.getArSuccessRateReplacesSigmaGate());
 add("getArNlPairSigmaTest", cfg.getArNlPairSigmaTest());
 add("getArNlPairSettleTest", cfg.getArNlPairSettleTest());
+add("getArNlPairHeldThroughReference", cfg.getArNlPairHeldThroughReference());
 add("getArNlPairCommonTest", cfg.getArNlPairCommonTest());
+add("getArNlPairCommonScope", cfg.getArNlPairCommonScope());
 add("getArNlPairSmallCallOdds", cfg.getArNlPairSmallCallOdds());
+add("getArNlPairSmallCallScope", cfg.getArNlPairSmallCallScope());
+add("getArNlPairSmallCallGivenMaxSigma", cfg.getArNlPairSmallCallGivenMaxSigma());
 add("getArSearchIncludesPivot", cfg.getArSearchIncludesPivot());
 add("getArDetachedHold", cfg.getArDetachedHold());
 add("getArHoldTest", cfg.getArHoldTest());
@@ -1510,6 +1514,7 @@ add("getArWlAdmitSigmaTest", cfg.getArWlAdmitSigmaTest());
 add("getArWlAdmitRoundingTest", cfg.getArWlAdmitRoundingTest());
 add("getArWlRoundingAlpha", cfg.getArWlRoundingAlpha());
 add("isArWlRoundingAlphaSet", cfg.isArWlRoundingAlphaSet());
+add("getArWlRoundingScope", cfg.getArWlRoundingScope());
 add("getArGateAlpha", cfg.getArGateAlpha());
 add("getArLogSearchSpectrum", cfg.getArLogSearchSpectrum());
 add("getArLogSearchCandidates", cfg.getArLogSearchCandidates());

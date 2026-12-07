@@ -682,3 +682,19 @@ stands. The bar pair is what buys back the colour state's cost in first lasting 
 honest float and the settled error. `troposphere_q` 2e-8 stays out, as ruled above. The clean same-engine pair (rows
 `B17R` and `B17P` on m1205r17, three beds) is being run by the gps-reference worker and decides the figures; the figures
 of this section are placing figures only. Nothing is armed.
+
+## 2026-12-06: the signal pairs the test applies to (key, code and unit cases; no run)
+
+**Why.** On the GPS and Galileo rows the test held five Galileo satellites on a wrong wide lane (row GS4), the fixed rule
+none (GS3w). The Galileo E1/E5a phase cannot undo such a hold: neighbouring wide lanes leave nearly the same fraction.
+
+**Form.** `estimation.ambiguity_resolution.wl_rounding_scope`: `all` (default) or `phase_decidable`, the test only where
+half the gap between those fractions, 0.5 |s - round(s)| with s = f2 / (f1 - f2), exceeds 3 x `nl_sigma_floor_cyc`
+(`wlPhaseDecidable`). At the floor of 0.04: GPS L1/L2 0.235 in, Galileo E1/E5a 0.026 out. The other pairs keep the fixed
+rule.
+
+**The 0.12 m prior and Galileo: nothing.** The code-bias state is GPS only. Never-fixing rows at 0.12 and 0.05 m (GS4nf,
+GS4wnf, 85 starts): Galileo's stated sigma ratio 1.0000 (largest 1.0063), GPS 1.95, where the fixed rule then admits 547
+of 184,678 GPS pair-epochs against 142,051 (`gates/small_call_scope_2026-12-06/rscb_prior.txt`).
+
+**Unit cases.** `tests/test_ar_wl_rounding_scope.cpp`, suites `ArWlRoundingScope*` (19).

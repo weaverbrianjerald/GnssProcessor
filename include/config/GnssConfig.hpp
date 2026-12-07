@@ -10480,6 +10480,23 @@ namespace GnssProcessor {
         bool getArNlPairSettleTest() const { return ar_nl_pair_settle_test_; }
 
         /**
+         * @brief A pair the resolver holds stays held for the pair form's conditions through a change
+         *        of reference satellite (@c estimation.ambiguity_resolution.nl_pair_held_through_reference).
+         *
+         * Read only with a condition of the pair form (@ref getArNlPairSettleTest,
+         * @ref getArNlPairCommonTest, @ref getArNlPairSmallCallOdds).  The conditions test the new
+         * arcs of a call, those with a narrow-lane sigma above 0.01 cycle.  When the reference
+         * satellite of held pairs is lost, each pair left is the difference of two holds and can read
+         * above that bound (0.0123 cycle at a hold variance of 1e-7 m^2 on GPS L1/L2), where it is a
+         * new arc whose variance no data lowers, and the settle condition then refuses every call.
+         * With this key a pair both of whose signals are at the hold's own scale in the covariance is
+         * no new arc, whichever satellite it is expressed against.  Off (default): byte-identical.
+         *
+         * @return true when a hold is carried through a change of reference satellite.
+         */
+        bool getArNlPairHeldThroughReference() const { return ar_nl_pair_held_through_reference_; }
+
+        /**
          * @brief The pair form's common-fraction condition
          *        (@c estimation.ambiguity_resolution.nl_pair_common_test).
          *
@@ -10494,6 +10511,23 @@ namespace GnssProcessor {
         bool getArNlPairCommonTest() const { return ar_nl_pair_common_test_; }
 
         /**
+         * @brief Which new arcs the common-fraction condition reads together
+         *        (@c estimation.ambiguity_resolution.nl_pair_common_scope).
+         *
+         * Read only with @ref getArNlPairCommonTest.
+         *  - "group" (default): each pivot group by itself, at 0.01 / G over the call's G tested groups.
+         *  - "call": the new arcs of the whole call, at 0.01.
+         *  - "fisher": as "group", and besides it the tested groups' probabilities combined by Fisher's
+         *    rule, refused under 0.01 / G: groups that each come close to refusing count together.
+         *
+         * A call of one pivot group (every call of a one-system run) is the same in all three.  Any
+         * other value is refused at load.
+         *
+         * @return The scope of the common-fraction condition.
+         */
+        CommonFractionScope getArNlPairCommonScope() const { return ar_nl_pair_common_scope_; }
+
+        /**
          * @brief The pair form's small-call rule
          *        (@c estimation.ambiguity_resolution.nl_pair_small_call_odds).
          *
@@ -10506,6 +10540,37 @@ namespace GnssProcessor {
          * @return true when the small-call rule is in force.
          */
         bool getArNlPairSmallCallOdds() const { return ar_nl_pair_small_call_odds_; }
+
+        /**
+         * @brief Which new arcs the small-call rule counts, and what it reads their odds from
+         *        (@c estimation.ambiguity_resolution.nl_pair_small_call_scope).
+         *
+         * Read only with @ref getArNlPairSmallCallOdds.
+         *  - "group" (default): the one or two new arcs of a pivot group, each on its own fraction
+         *    and sigma, however many new arcs the other groups bring.
+         *  - "call": the new arcs of the whole call; three or more are not tested.
+         *  - "conditional": as "group", but beside new arcs of other groups each arc's fraction and
+         *    sigma are those given the integers the search chose for them.
+         *
+         * A call of one pivot group (every call of a one-system run) is the same in all three.  Any
+         * other value is refused at load.
+         *
+         * @return The scope of the small-call rule.
+         */
+        SmallCallScope getArNlPairSmallCallScope() const { return ar_nl_pair_small_call_scope_; }
+
+        /**
+         * @brief The bound on the fit of an arc the small-call rule reads given the other groups' integers
+         *        (@c estimation.ambiguity_resolution.nl_pair_small_call_given_max_sigma).
+         *
+         * Read only with @ref getArNlPairSmallCallScope "conditional", whose odds say which integer is the
+         * nearer and not whether the fraction fits its sigma.  Above 0, an arc whose fraction exceeds this
+         * many of its sigmas, both given those integers, refuses the call too.  0 (default): no bound,
+         * byte-identical.  A negative value is read as 0 with a warning.
+         *
+         * @return The bound [sigmas]; 0 for none.
+         */
+        double getArNlPairSmallCallGivenMaxSigma() const { return ar_nl_pair_small_call_given_max_sigma_; }
 
         /**
          * @brief The search includes the pivot's own pair
@@ -10624,6 +10689,22 @@ namespace GnssProcessor {
         /// @return true when the rounding level is the key's value, independent of min_success_rate;
         ///         false (default) when it is 1 - min_success_rate.
         bool isArWlRoundingAlphaSet() const { return ar_wl_rounding_alpha_set_; }
+
+        /**
+         * @brief The signal pairs the wide-lane rounding test applies to
+         *        (@c estimation.ambiguity_resolution.wl_rounding_scope).
+         *
+         * Read only with @ref getArWlAdmitRoundingTest.
+         *  - "all" (default): every signal pair.
+         *  - "phase_decidable": the pairs whose narrow-lane phase can later contradict a wrong wide lane
+         *    (@c wlPhaseDecidable, from the two frequencies and @ref getArNlSigmaFloorCyc).  The others keep
+         *    the rule that stands without the rounding test, by default |d| + 3 sigma_w <= wl_max_frac.
+         *
+         * Any other value is refused at load.
+         *
+         * @return The scope of the wide-lane rounding test.
+         */
+        WlRoundingScope getArWlRoundingScope() const { return ar_wl_rounding_scope_; }
 
         /**
          * @brief False-refusal rate of the sigma forms
@@ -10973,6 +11054,9 @@ namespace GnssProcessor {
         /// loadEstimationSection_): no_ratio_upper_bound, nl_pair_sigma_test,
         /// wl_admit_sigma_test, wl_admit_rounding_test, gate_alpha and the two receiver-class scale tables.
         void loadArFixingGateForms_(const nlohmann::json& json, LogManager& log_manager);
+        /// The run-start line of wl_rounding_scope (called by loadEstimationSection_ once the error floor, the primary
+        /// bands and the constellations are read): the rule each constellation's primary signal pair gets, and why.
+        void logWlRoundingScope_(LogManager& log_manager) const;
         void loadFilterSection_(const nlohmann::json& json, LogManager& log_manager);
         void loadModelCorrectionsSection_(const nlohmann::json& json, LogManager& log_manager);
         void loadReceiverSection_(const nlohmann::json& json, LogManager& log_manager);
@@ -11767,9 +11851,13 @@ namespace GnssProcessor {
         bool   ar_success_rate_replaces_sigma_gate_{ false };  ///< The success-rate test in place of the position-sigma gate; false = byte-identical.
         bool   ar_nl_pair_sigma_test_{ false };    ///< Narrow-lane pair test as |frac| over its scaled sigma; false = the fixed cap.
         bool   ar_nl_pair_settle_test_{ false };   ///< With the pair test: wait while a new arc's float moves (settle condition).
+        bool   ar_nl_pair_held_through_reference_{ false };  ///< With a pair condition: a hold stays held through a change of reference satellite.
         bool   ar_nl_pair_common_test_{ false };   ///< With the pair test: refuse a call in which the new arcs of a pivot group share a common fraction.
+        CommonFractionScope ar_nl_pair_common_scope_{ CommonFractionScope::Group };  ///< Which new arcs the common-fraction condition reads together.
         bool   ar_nl_pair_odds_gate_{ false };  ///< With the pair test: each pair of an admitted fix needs odds of 1 / (1 - min_success_rate).
         bool   ar_nl_pair_small_call_odds_{ false };  ///< With the pair test: a pivot group of one or two new arcs needs each arc's odds at ln 1e6.
+        SmallCallScope ar_nl_pair_small_call_scope_{ SmallCallScope::Group };  ///< Which new arcs the small-call rule counts and reads together.
+        double ar_nl_pair_small_call_given_max_sigma_{ 0.0 };  ///< In the conditional scope: the bound on |frac| / sigma of an arc read given the others; 0 = none.
         bool   ar_search_includes_pivot_{ false };   ///< The frozen BSSD pivot is the group's search reference: one more searched pair per group.
         bool   ar_detached_hold_{ false };   ///< The detached hold: the float is never touched by a fix (card HRT).
         int    ar_hold_test_{ 0 };           ///< The detached hold's test: 0 off, 1 measure, 2 act.
@@ -11777,6 +11865,7 @@ namespace GnssProcessor {
         bool   ar_wl_admit_rounding_test_{ false };   ///< Wide-lane code admission by the rounding failure probability at the level getArWlRoundingAlpha(), held wl_branch_persist_s.
         bool   ar_wl_rounding_alpha_set_{ false };    ///< estimation.ambiguity_resolution.wl_rounding_alpha given (in (0, 1)); false: the level is 1 - min_success_rate.
         double ar_wl_rounding_alpha_{ 1e-3 };         ///< The key's value; read only when ar_wl_rounding_alpha_set_ (getArWlRoundingAlpha resolves the level).
+        WlRoundingScope ar_wl_rounding_scope_{ WlRoundingScope::All };  ///< The signal pairs the wide-lane rounding test applies to.
         double ar_gate_alpha_{ 0.01 };             ///< False-refusal rate of the sigma forms (per call / per row), in (0, 1).
         bool   ar_log_search_spectrum_{ false };   ///< Log only: the SEARCHSPECTRUM line per narrow-lane search.
         bool   ar_log_search_candidates_{ false }; ///< Log only: the NLCAND line per narrow-lane search.

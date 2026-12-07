@@ -238,12 +238,16 @@ struct AmbiguityResolverConfig {
     bool   no_ratio_upper_bound{ false };  ///< No upper bound on the ratio: a ratio above ratio_upper_bound refuses nothing (counted). The unheld search keeps its own degeneracy test.
     bool   nl_pair_sigma_test{ false };    ///< The pair test as |frac| over nl_sigma_scale times the unfloored formal sigma (testPairsBySigma) in place of nl_max_per_pair_frac.
     bool   nl_pair_settle_test{ false };   ///< With nl_pair_sigma_test: a call the fit admits waits while a new arc's float moves more than its nested variance allows, or has no run yet (testPairsSettled).
+    bool   nl_pair_held_through_reference{ false };  ///< With a condition of the pair form: a pair the resolver holds is no new arc to the conditions, also where a change of reference satellite has carried its sigma above their bound (AmbiguityResolver::candidateHeld_).
     bool   nl_pair_common_test{ false };   ///< With nl_pair_sigma_test: a call in which the new arcs of one pivot group share a common fraction (the pivot's own ambiguity off) is refused (testGroupsCommonFraction).
+    CommonFractionScope nl_pair_common_scope{ CommonFractionScope::Group };  ///< With nl_pair_common_test: which new arcs that condition reads together (testCommonFraction).
     /// The per-pair odds gate (@c estimation.ambiguity_resolution.nl_pair_odds_gate, testPairsByOdds): with
     /// nl_pair_sigma_test, an admitted fix is refused when a pair's odds of its integer against the next fall below
     /// 1 / (1 - min_success_rate).  Off (default): byte-identical (the per-pair PAIRODDS lines are logged either way).
     bool   nl_pair_odds_gate{ false };
     bool   nl_pair_small_call_odds{ false };  ///< With nl_pair_sigma_test: a pivot group with fewer new arcs than the common test needs requires each arc's odds of its integer against the next (testGroupsSmallCallOdds).
+    SmallCallScope nl_pair_small_call_scope{ SmallCallScope::Group };  ///< With nl_pair_small_call_odds: which new arcs that rule counts and what it reads their odds from (testSmallCallOdds).
+    double nl_pair_small_call_given_max_sigma{ 0.0 };  ///< With that scope conditional: an arc read given the other groups' integers whose |frac| / sigma is over this refuses the call; 0: no bound.
     /// The search includes the pivot's own pair (@c estimation.ambiguity_resolution.search_includes_pivot): a group's
     /// frozen BSSD pivot that passes the AR elevation mask, the unresolvable flag and ar_active_systems is the group's
     /// search reference, so the pairs are the single-difference states themselves (one more integer per group).  At a
@@ -274,6 +278,10 @@ struct AmbiguityResolverConfig {
      * another min_success_rate and wants the coupled level sets this field to match.
      */
     double wl_rounding_alpha{ 1e-3 };
+    /// The signal pairs the rounding form applies to (@c estimation.ambiguity_resolution.wl_rounding_scope): all of them
+    /// (default, byte-identical), or those whose narrow-lane phase can contradict a wrong wide lane (@ref wlPhaseDecidable
+    /// at @ref nl_sigma_floor_cyc); the others keep the rule that stands without @ref wl_admit_rounding_test.
+    WlRoundingScope wl_rounding_scope{ WlRoundingScope::All };
     double nl_sigma_scale{ 1.0 };          ///< The receiver class's narrow-lane error scale (>= 1), set by the engine from the receiver type.
     double wl_sigma_scale{ 1.0 };          ///< The receiver class's wide-lane error scale (>= 1), set by the engine from the receiver type.
     bool   log_search_spectrum{ false };   ///< Log-only: one SEARCHSPECTRUM line per narrow-lane search (the conditional variances with and without the floor).
@@ -840,6 +848,14 @@ struct WlRoundingCounters {
     long long refused_cap_admits{ 0 };   ///< Pair-epochs the fixed rule would have admitted and the test refused.
 };
 
+/// The wide-lane rule of one signal pair, and what it did (@ref AmbiguityResolverConfig::wl_rounding_scope).
+struct WlSignalPairRule {
+    double    half_gap{ 0.0 };           ///< @ref wlPhaseHalfGap of its frequencies [cycles].
+    bool      by_rounding{ false };      ///< It gets the rounding test.
+    long long tested{ 0 };               ///< Satellite-pair epochs.
+    long long admitted{ 0 };             ///< Of them, those whose wide lane the code admitted.
+};
+
 /// The outcome of the admission of one extra-wide lane (@ref admitExtraWideLane).
 struct ExtraWideLaneAdmission {
     bool admitted{ false };   ///< The extra-wide lane is close enough to an integer.
@@ -1221,7 +1237,8 @@ public:
     /// (@ref AmbiguityResolverConfig::wl_admit_rounding_test with @c wl_from_float).
     bool wlRoundingActive() const { return config_.wl_admit_rounding_test && config_.wl_from_float; }
 
-    /// The run-end line of the wide-lane admission by the rounding failure probability.
+    /// The run-end line of the wide-lane admission by the rounding failure probability; with
+    /// @ref AmbiguityResolverConfig::wl_rounding_scope phase_decidable, also the rule of each signal pair and what it did.
     std::string wlRoundingRunEndLine() const;
 
     /**
@@ -1302,6 +1319,13 @@ public:
      * A call counts once per condition, however many pivot groups it has.  A run in which the common-fraction or the
      * small-call condition tested calls of more than one pivot group (two constellations) ends the line with the number
      * of those calls and, over them, the groups each of the two tested and refused; any other run has no such clause.
+     * Two more clauses then give the verdict of the common-fraction condition and of the small-call rule on those calls
+     * in each of their scopes (nl_pair_common_scope, nl_pair_small_call_scope), the one in force and the two that are not.
+     * A run that admitted arcs which the conditional scope reads given the others' integers says how many, and how many of
+     * them are over kGivenArcFarSigma of their sigmas; with a bound on that fit, how many calls it refused that the odds
+     * admit.
+     * With nl_pair_held_through_reference, a run in which a hold was carried through a change of reference satellite
+     * (@ref candidateHeld_) says how often.
      *
      * @return One line; written only when @ref pairConditionsActive.
      */
@@ -1725,6 +1749,19 @@ private:
                                            double tow, double& p_wrong, double& run_s);
 
     /**
+     * @brief The wide-lane rule of a signal pair under wl_rounding_scope phase_decidable, with this test counted.
+     *
+     * @param sat    A satellite of the pair: its constellation is part of the signal pair's name.
+     * @param sig_hi The signal on the higher frequency.
+     * @param sig_lo The signal on the lower frequency.
+     * @param f1     The higher frequency [Hz].
+     * @param f2     The lower frequency [Hz].
+     * @return The entry of @c wl_signal_pairs_; null when every signal pair has one rule (scope all, or no rounding test).
+     */
+    WlSignalPairRule* wlSignalPairRule_(const std::string& sat, const std::string& sig_hi, const std::string& sig_lo,
+                                        double f1, double f2);
+
+    /**
      * @brief Add the error floor of @ref AmbiguityResolverConfig::nl_sigma_floor_cyc
      *        to a search covariance.
      *
@@ -1816,6 +1853,8 @@ private:
     int n_third_only_restarts_{ 0 }; ///< Satellite-epochs with a third-signal restart alone (third_signal_restart_scope).
     WlBranchCounters wl_branch_counters_;   ///< Run counters of the wide-lane decision.
     WlRoundingCounters wl_rounding_counters_;   ///< Run counters of the rounding form (wl_admit_rounding_test).
+    /// Per signal pair "G L1C/L2W": its wide-lane rule (wl_rounding_scope phase_decidable only).
+    std::map<std::string, WlSignalPairRule> wl_signal_pairs_;
     FixingGateCounters fixing_gate_counters_;   ///< Run counters of the fixing-gate forms.
     /// One narrow-lane candidate's float and formal variance at one call (the settle condition).
     struct PairRunSample {
@@ -2168,6 +2207,30 @@ private:
                                  double& max_frac, int& worst);
 
     /**
+     * @brief True when the resolver holds a narrow-lane candidate, whichever satellite it is now expressed against:
+     *        both of its DD pairs are at the hold's own scale (@ref ddPairHeld_).  Asked with
+     *        nl_pair_held_through_reference.
+     *
+     * For the pair conditions a sigma of at most kPairNewArcSigmaCyc (0.01 cycle) means held.  That is so of a pair the
+     * search has just written: at the reference user's hold variance of 1e-7 m^2 its row reads 0.0088 cycle on GPS
+     * L1/L2.  When its reference satellite is then reset, the pairs that are left are expressed against another
+     * satellite, each as the difference of two holds, and read 0.0123 cycle.  As new arcs they would lock the settle
+     * condition: it waits for a variance to fall that nothing lowers any more, and it refuses the fix that would.
+     *
+     * The covariance is asked, not the memory of held pairs: that forgets every pair of a satellite at its reset, so all
+     * of a reset reference's, while the covariance still ties the satellites that were held through it.
+     *
+     * Never true where hold_variance on both signals itself reads above kPairNewArcSigmaCyc (so loose a hold does not
+     * tell a held pair from a float), nor with the detached hold (@ref setHeldMemory).
+     *
+     * @param candidate The candidate.
+     * @param pairs     The epoch's DD pairs.
+     * @param P         The covariance the search's problem is formed from.
+     * @return True when the candidate is held.
+     */
+    bool candidateHeld_(const NlCandidate& candidate, const std::vector<DdPair>& pairs, const Eigen::MatrixXd& P) const;
+
+    /**
      * @brief Each candidate's run for the settle condition: its float and formal variance at the
      *        run's first call, read before this call is appended (nl_pair_settle_test).
      *
@@ -2178,7 +2241,8 @@ private:
      * @param keys    Per candidate, its key "sat_i-sat_ref/sig_hi/sig_lo".
      * @param dd_wl   Per candidate, its wide-lane integer.
      * @param y       The floats N_1 [cycles].
-     * @param q       The formal variances before the floor [cycles^2].
+     * @param q       The formal variances before the floor [cycles^2]; with nl_pair_held_through_reference, 0 for a held
+     *                candidate (@ref candidateHeld_).
      * @param y0      Written: per candidate, the float at its run's first call.
      * @param q0      Written: the formal variance then.
      * @param has_run Written: whether an earlier call of its run exists.
@@ -2214,27 +2278,76 @@ private:
     static std::vector<PairPivot> pivotsOf_(const std::vector<NlCandidate>& candidates,
                                             const std::vector<DdPair>& pairs);
 
+    /// One narrow-lane search as the pair form's conditions read it; every entry per candidate, in their order.
+    struct PairCall {
+        const std::vector<NlCandidate>& candidates;   ///< The call's narrow-lane candidates.
+        const std::vector<DdPair>&      pairs;        ///< The epoch's DD pairs.
+        const Eigen::VectorXd&          y;            ///< The searched floats (N_1-aligned) [cycles].
+        const Eigen::VectorXd&          afix;         ///< The best integer candidate [cycles].
+        const Eigen::VectorXd&          q;            ///< The formal variances before the floor [cycles^2]; with nl_pair_held_through_reference, 0 for a held candidate (@ref candidateHeld_).
+        const Eigen::MatrixXd&          Q;            ///< The covariance the search ran on, with the floor [cycles^2].
+        double                          tow;          ///< Epoch time of week [s], for the log lines.
+    };
+
     /**
      * @brief The pair form's settle, common-fraction and small-call conditions on a call the fit
-     *        admitted, with their counters and a PAIRCOND debug line.
+     *        admitted, with their counters, a PAIRCOND debug line and, on a refused call, its pairs.
      *
-     * The settle condition reads each candidate alone; the common-fraction and small-call
-     * conditions read the candidates of one pivot at a time (@ref testGroupsCommonFraction,
-     * @ref testGroupsSmallCallOdds).
+     * The settle condition reads each candidate alone; the common-fraction condition and the
+     * small-call rule read the candidates of one pivot at a time, unless their scopes say otherwise
+     * (@ref testCommonFraction, @ref testSmallCallOdds).
      *
-     * @param y        The searched floats (N_1-aligned) [cycles].
-     * @param afix     The best integer candidate [cycles].
-     * @param q        The formal variances before the floor [cycles^2].
-     * @param pivot    Per candidate, its pivot (@ref pivotsOf_).
+     * @param call     The call.
      * @param y0       Per candidate, the float at its run's first call (pairRuns_).
      * @param q0       The formal variance then.
      * @param has_run  Whether an earlier call of the run exists.
-     * @param tow      Epoch time of week [s], for the line.
      * @return True when an armed condition refuses the call.
      */
-    bool pairConditionsRefuse_(const Eigen::VectorXd& y, const Eigen::VectorXd& afix, const Eigen::VectorXd& q,
-                               const std::vector<PairPivot>& pivot, const std::vector<double>& y0,
-                               const std::vector<double>& q0, const std::vector<bool>& has_run, double tow);
+    bool pairConditionsRefuse_(const PairCall& call, const std::vector<double>& y0, const std::vector<double>& q0,
+                               const std::vector<bool>& has_run);
+
+    /**
+     * @brief The common-fraction condition on one call in the scope in force; on a call of more than one pivot group,
+     *        the counters of every scope and a PAIRCOMMON debug line with what each reads.
+     *
+     * @param groups The call's pivot groups.
+     * @param tow    Epoch time of week [s], for the line.
+     * @return The outcome in the scope in force.
+     */
+    GroupsCommonTest commonFractionRule_(const std::vector<PairGroup>& groups, double tow);
+
+    /**
+     * @brief The small-call rule on one call in the scope in force; on a call of more than one pivot group, the
+     *        counters of every scope (they are equal on any other).
+     *
+     * @param groups The call's pivot groups.
+     * @param Q      The covariance the search ran on [cycles^2].
+     * @param given  Written: the arcs the conditional scope reads given the other groups' integers, whichever scope
+     *               is in force.
+     * @return The outcome in the scope in force.
+     */
+    GroupsSmallCallTest smallCallRule_(const std::vector<PairGroup>& groups, const Eigen::MatrixXd& Q,
+                                       std::vector<ArcGivenOthers>& given);
+
+    /**
+     * @brief The PAIRREFUSED debug lines of a call the pair conditions refused, one per candidate: its float, the
+     *        integer the search chose, its fraction and sigma, whether it is a new arc, and what the conditional
+     *        scope of the small-call rule reads of it.
+     *
+     * @param call  The call.
+     * @param given The arcs read given the other groups' integers (@ref smallCallRule_).
+     */
+    void logRefusedPairs_(const PairCall& call, const std::vector<ArcGivenOthers>& given) const;
+
+    /**
+     * @brief The arcs of a call that the conditional scope of the small-call rule reads given the other groups' integers:
+     *        one PAIRGIVEN debug line each, and the run-end counts of those in an admitted call.
+     *
+     * @param call    The call.
+     * @param given   Those arcs (@ref smallCallRule_).
+     * @param refused Whether the pair conditions refuse the call.
+     */
+    void noteGivenArcs_(const PairCall& call, const std::vector<ArcGivenOthers>& given, bool refused);
 
     /**
      * @brief Count a call of more than one pivot group that the common-fraction or the small-call condition
@@ -2249,6 +2362,10 @@ private:
      */
     void notePivotGroups_(const std::vector<PairGroup>& groups, const GroupsCommonTest& common,
                           const GroupsSmallCallTest& odds, double tow);
+
+    /// The run-end line's clauses on the scopes of the common-fraction condition and of the small-call rule, one for
+    /// each that met a call of more than one pivot group.
+    std::string pairScopesClauses_() const;
 
     /// Count one wide-lane row of the admission form against the fixed rule's verdict.
     void countWlForm_(bool form_admits, bool cap_admits);
