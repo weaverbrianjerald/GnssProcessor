@@ -104,7 +104,8 @@
   "2026-12-06 (the GPS + Galileo port, the float package; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROW.md section 15): estimation.phase_colour_state with the bed's own dose and min_success_rate 0.99 move from the GPS-only entries to golden_field_refound and golden_sim_refound, together: the success rate is computed from the sigma that the state makes honest. The GPS-only files do not change.",
   "2026-12-06 (the GPS + Galileo port, the built-in user; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROW.md sections 20 and 21): nl_pair_small_call_scope conditional and estimation.estimate_tropo_gradients in golden_field_refound and golden_sim_refound. The GPS-only entries unset both, so their files do not change.",
   "2026-12-06 (the GPS + Galileo port, the built-in user; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROW.md section 24): estimation.cycle_slip.lli_taken_signals_only in golden_field_refound and golden_sim_refound. The GPS-only entries unset it, so their files do not change.",
-  "2026-12-07 (the check of a station's band identity, card SBI; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/CHECK_ARMED_USERS.md): network.band_identity.response park, network.band_identity.third_band and network.band_identity.trace in golden_field_refound and golden_sim_refound. The GPS-only entries unset the block, so their files do not change."
+  "2026-12-07 (the check of a station's band identity, card SBI; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/CHECK_ARMED_USERS.md): network.band_identity.response park, network.band_identity.third_band and network.band_identity.trace in golden_field_refound and golden_sim_refound. The GPS-only entries unset the block, so their files do not change.",
+  "2026-12-07 (the author's answer to \"Arm the settle test in the GPS-only files?\": \"Yes, with lock key\"; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROW.md sections 25, 28 and 30): estimation.ambiguity_resolution.wl_rounding_settle_test pinned and estimation.cycle_slip.lli_taken_signals_only no longer unset in golden_field_gps_refound and golden_sim_gps_refound, and through the field file in the GPS-only day files. The lock key alone is refused on this lineage (section 28). The GPS + Galileo files do not change."
  ],
  "goldens": [
   {
@@ -854,12 +855,12 @@
     ],
     "filter.initial_std.rx_sat_code_bias": 0.12,
     "estimation.ambiguity_resolution.wl_admit_rounding_test": true,
+    "estimation.ambiguity_resolution.wl_rounding_settle_test": true,
     "estimation.ambiguity_resolution.wl_rounding_alpha": 0.001
    },
    "unset": [
     "estimation.ambiguity_resolution.nl_pair_small_call_scope",
     "estimation.ambiguity_resolution.nl_pair_small_call_given_max_sigma",
-    "estimation.cycle_slip.lli_taken_signals_only",
     "estimation.estimate_tropo_gradients",
     "network.band_identity"
    ],
@@ -879,12 +880,12 @@
     ],
     "filter.initial_std.rx_sat_code_bias": 0.12,
     "estimation.ambiguity_resolution.wl_admit_rounding_test": true,
+    "estimation.ambiguity_resolution.wl_rounding_settle_test": true,
     "estimation.ambiguity_resolution.wl_rounding_alpha": 0.001
    },
    "unset": [
     "estimation.ambiguity_resolution.nl_pair_small_call_scope",
     "estimation.ambiguity_resolution.nl_pair_small_call_given_max_sigma",
-    "estimation.cycle_slip.lli_taken_signals_only",
     "estimation.estimate_tropo_gradients",
     "network.band_identity"
    ],
