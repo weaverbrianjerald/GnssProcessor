@@ -291,6 +291,13 @@ namespace GnssProcessor {
               Tier::ON, false, "network.station_pd_pin_aware",
               "305-sta 3h: 884 spurious pin-driven station rejections -> 0; clock common-mode "
               "0.524 -> 0.376" },
+            // --- ON tier: the covariance arithmetic -----------------------------------
+            { true,
+              enable_exact_symmetrize_,
+              Tier::ON, false, "processing.enable_exact_symmetrize",
+              "a covariance averaged with its transpose comes out exactly symmetric (the in-place "
+              "line keeps a quarter of the asymmetry and made the update indefinite at single-code "
+              "user starts)" },
         };
         out.insert(out.end(), rows.begin(), rows.end());
     }
