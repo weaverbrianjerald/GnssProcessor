@@ -1440,6 +1440,16 @@ namespace GnssProcessor {
         /// code sets bit 2 (RTCM MSM, SBF and the lock-time derivations set bits 0 and 1 only); RINEX passes the
         /// file's digit through.  The network's slip scan reads bit 0 only.
         int lli_slip_mask = 3;
+        /// @c estimation.cycle_slip.lli_taken_signals_only: a loss-of-lock bit counts only on a phase the user takes.
+        /// Without it the Melbourne-Wubbena detector resets every phase ambiguity of a satellite when any phase in
+        /// the observation file carries a bit of @c lli_slip_mask, a signal the filter never sees among them
+        /// (Galileo E6 at a user of E1 and E5a).  With it a phase is taken when the filter has observed it on that
+        /// satellite at some epoch so far, this one included, or when one of the epoch's wide-lane pairs uses it; a
+        /// bit on any other phase is passed over, logged and counted (run-end line).  A phase stays taken once it
+        /// has been: a bit raised while it is left out for some epochs still resets the ambiguity the filter keeps
+        /// for it.  Read by the user's detectors only (@c MwSlipDetector::applyUserLockLossScope): the network's
+        /// station detectors count a bit on any phase.  False (default): byte-identical.
+        bool lli_taken_signals_only = false;
         /// WL-settle deferral cap (s) for the gap-bridge joint solve (effective only
         /// with @c turbo_edit, @c turbo_edit_bridge_lli and a non-zero
         /// @c turbo_edit_max_gap_s): when the across-gap GF jump is solid but the MW

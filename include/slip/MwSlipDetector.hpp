@@ -966,14 +966,46 @@ namespace GnssProcessor {
         /**
           * @brief Check whether the observation reports any loss-of-phase-lock indicators.
           *
-          * Returns true when any of the observables in @p obs have non-zero LLI
-          * flags indicating potential cycle slips or loss of lock.
+          * Returns true when any indicator of @p obs counts as a loss of lock
+          * (@ref phaseLockLossCounts_).
           *
           * @param obs Observation to inspect.
           * @return true If any phase loss-of-lock indicators are present.
           * @return false Otherwise.
          */
         bool hasAnyPhaseLockLoss(const PppObservation& obs) const;
+
+        /**
+         * @brief Whether one loss-of-lock indicator counts as a loss of lock.
+         *
+         * It does when @p code is a phase and @p lli carries a bit of @c estimation.cycle_slip.lli_slip_mask.  Under
+         * @c estimation.cycle_slip.lli_taken_signals_only (@ref applyUserLockLossScope) the phase must also be one
+         * the user takes on this satellite (@ref taken_phases_).
+         *
+         * @param obs  Observation the indicator belongs to (its satellite).
+         * @param code Observable the indicator belongs to (e.g. "L1C").
+         * @param lli  The indicator.
+         * @return True when the indicator counts.
+         */
+        bool phaseLockLossCounts_(const PppObservation& obs, const std::string& code, int lli) const;
+
+        /**
+         * @brief Adds the phases the user takes this epoch to @ref taken_phases_.
+         *
+         * The phases the filter observes (both members of an ionosphere-free label) and those of the epoch's
+         * wide-lane pairs, which can come from signals the filter does not observe (@c processing.mw_frequency_mode).
+         *
+         * @param obs Observation of one satellite.
+         */
+        void noteTakenPhases_(const PppObservation& obs);
+
+        /**
+         * @brief Counts one satellite-epoch with a loss of lock under @c estimation.cycle_slip.lli_taken_signals_only
+         *        and records one whose bits were all passed over.  Nothing without the key.
+         * @param obs     Observation of one satellite.
+         * @param counted The loss-of-lock test's answer for it (@ref hasAnyPhaseLockLoss).
+         */
+        void noteLockLossScope_(const PppObservation& obs, bool counted);
 
         /**
          * @brief Write a single MW observation record to the trace CSV.
@@ -1400,6 +1432,9 @@ namespace GnssProcessor {
         /// Unit-test seam (tests/test_mw_lli_slip_mask.cpp): the loss-of-lock test and the
         /// two LLI band memories under @c estimation.cycle_slip.lli_slip_mask.
         friend struct MwLliSlipMaskTestAccess;
+        /// Unit-test seam (tests/test_mw_taken_lock_loss.cpp): the two LLI band memories under
+        /// @c estimation.cycle_slip.lli_taken_signals_only.
+        friend struct MwTakenLockLossTestAccess;
         /// Unit-test seam (tests/test_mw_zero_slip.cpp): one sample through processMwSample under
         /// @c estimation.cycle_slip.mw_zero_slip_is_outlier.
         friend struct MwZeroSlipTestAccess;
@@ -1465,6 +1500,34 @@ namespace GnssProcessor {
         std::vector<LaneEvent> drainLaneEvents() { std::vector<LaneEvent> out; out.swap(lane_events_); return out; }
         /// The run-end line: per lane (sig1/sig2), slips and outliers with no slip; always printed.
         std::string laneEventRunEndLine() const;
+
+        /// One satellite-epoch whose loss-of-lock bits were all on phases the user does not take.
+        struct PassedOverLockLoss {
+            std::string satellite;   ///< The satellite.
+            std::string signals;     ///< The flagged phases, joined by '+' (e.g. "L6X").
+        };
+        /**
+         * @brief Applies @c estimation.cycle_slip.lli_taken_signals_only to this detector.
+         *
+         * The owners that serve a user call it once, at construction (the real-time engine, the closed-loop consumer
+         * with it, and @c CycleSlipManager).  The network's station detectors are not asked, so the key never
+         * reaches them.  Nothing changes when the key is false.
+         */
+        void applyUserLockLossScope() { lli_taken_only_ = config_.getCycleSlipConfig().lli_taken_signals_only; }
+        /// Whether the key applies to this detector (@ref applyUserLockLossScope).
+        bool lockLossScopeActive() const { return lli_taken_only_; }
+        /**
+         * @brief The satellite-epochs passed over since the last call, oldest first; the store is emptied.  The owner
+         *        writes one log line for each.  Always empty without the key.
+         * @return The satellite-epochs.
+         */
+        std::vector<PassedOverLockLoss> drainPassedOverLockLosses() {
+            std::vector<PassedOverLockLoss> out;
+            out.swap(passed_over_);
+            return out;
+        }
+        /// The run-end line under the key: the satellite-epochs reset and those passed over, the latter by signal.
+        std::string lockLossScopeRunEndLine() const;
 
         /**
          * @brief Per-epoch record of every arc the detector processed a sample for.
@@ -1568,6 +1631,14 @@ namespace GnssProcessor {
         bool record_lane_events_{ false };     ///< An owner drains the list (@ref recordLaneEvents).
         std::vector<LaneEvent> lane_events_;   ///< Flagged samples since the last drain (only when recorded).
         std::map<std::string, std::array<long long, 2>> lane_event_counts_;   ///< "sig1/sig2" -> {slips, outliers with no slip}.
+        bool lli_taken_only_{ false };         ///< estimation.cycle_slip.lli_taken_signals_only (@ref applyUserLockLossScope).
+        /// Satellite -> the phases the user has taken on it so far (@ref noteTakenPhases_).  Never shortened: the filter
+        /// can keep the ambiguity of a phase it leaves out for some epochs.  Empty without the key.
+        std::map<std::string, std::set<std::string>> taken_phases_;
+        std::vector<PassedOverLockLoss> passed_over_;   ///< Satellite-epochs passed over since the last drain.
+        long long lock_loss_counted_{ 0 };      ///< Satellite-epochs with a bit on a taken phase (reset).
+        long long lock_loss_passed_over_{ 0 };  ///< Satellite-epochs with bits on phases not taken only.
+        std::map<std::string, long long> passed_over_by_signal_;   ///< "E:L6X" -> satellite-epochs passed over.
         /// Records one flagged sample (a slip with the verdict's estimate, or an outlier with no slip).
         void noteLaneEvent_(const MwSampleWork& w, bool slip, double dev_m, double thresh_m);
         };

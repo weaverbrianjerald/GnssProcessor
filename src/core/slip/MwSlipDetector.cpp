@@ -217,4 +217,14 @@ namespace GnssProcessor {
                                : "every flag is a slip", lanes.empty() ? "none" : lanes);
     }
 
+    std::string MwSlipDetector::lockLossScopeRunEndLine() const {
+        std::string signals;
+        for (const auto& [signal, n] : passed_over_by_signal_)
+            signals += fmt::format("{}{} {}", signals.empty() ? "" : ", ", signal, n);
+        return fmt::format("Lock loss on taken signals only: {} satellite-epochs with a bit on a signal taken (reset), {} "
+                           "with bits on signals not taken only (passed over), by signal: {} "
+                           "(estimation.cycle_slip.lli_taken_signals_only)",
+                           lock_loss_counted_, lock_loss_passed_over_, signals.empty() ? "none" : signals);
+    }
+
 } // namespace GnssProcessor

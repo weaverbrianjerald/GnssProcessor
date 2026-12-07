@@ -79,6 +79,11 @@ void CycleSlipManager::detectMwSlips(SlipEpochWork& w) {
     slip_results =
         mw_ ? mw_->detectLargeMwResets(modeled_obs)
             : std::vector<MwSlipResult>{};
+    // Under estimation.cycle_slip.lli_taken_signals_only: each satellite whose loss-of-lock bits reset nothing.
+    if (mw_)
+        for (const auto& e : mw_->drainPassedOverLockLosses())
+            w.log->info("{}Loss of lock on a signal not taken: {} {}, no reset", w.epoch_prefix, e.satellite,
+                        e.signals);
 }
 
 // ===========================================================================
