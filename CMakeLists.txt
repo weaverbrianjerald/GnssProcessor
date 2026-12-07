@@ -113,6 +113,7 @@ add_library(gnss_core STATIC
     src/core/filter/RxSatCodeBiasLearning.cpp
     src/core/filter/ImuIntegrator.cpp
     src/core/filter/AmbiguityResolver.cpp
+    src/core/filter/AmbiguityResolverWideLane.cpp
     src/core/filter/AmbiguityResolverSetup.cpp
     src/core/filter/HeldMemory.cpp
     src/core/filter/FixingGateForms.cpp
@@ -961,6 +962,7 @@ add_executable(gnss_tests
     tests/test_ar_wlc_stage_table.cpp
     tests/test_ar_stage_group_pairs.cpp
     tests/test_ar_stage_report_fix.cpp
+    tests/test_ar_stage_held_pairs_wide_lane.cpp
     tests/test_ar_fix_quality.cpp
     tests/test_ar_unheld_search.cpp
     tests/test_float_phase_scale.cpp

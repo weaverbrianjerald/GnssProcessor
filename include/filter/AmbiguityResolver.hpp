@@ -2138,14 +2138,6 @@ private:
         PrimaryExtraSplit      split;     ///< Its two primary signals and its extras (@ref splitPrimaryAndExtra).
     };
 
-    /// The outcome of the held-pair test for one remembered hold (stage S2).
-    struct HoldCheckRecord {
-        std::string key;                              ///< The hold's key "sat_i|sat_ref|sig_hi|sig_lo".
-        HoldCheck   outcome{ HoldCheck::KeyMiss };    ///< What the test did with it.
-        double      d_wl{ 0.0 };   ///< Float minus held wide lane [WL cycles]; tested holds only.
-        double      d_if{ 0.0 };   ///< Float minus held iono-free combination [NL cycles]; tested holds only.
-    };
-
     /// The DD wide-lane integer of one satellite pair (stage S3).
     struct WlcWideLane {
         int dd_wl{ 0 };        ///< DD wide-lane integer N_1 - N_2 [cycles].
@@ -2181,7 +2173,6 @@ private:
         bool   log_lines{ false };   ///< Observations are present: the per-pair info lines are written.
         std::vector<WlcGroup> groups;               ///< S1: the satellite pairs, in key order.
         std::set<std::string> released;             ///< S2: satellites that sit out this epoch's search.
-        std::vector<HoldCheckRecord> hold_checks;   ///< S2: one record per remembered hold.
         bool branch_check{ false };                 ///< The wide-lane branch check is active this epoch.
         WlBranchEpoch branch;                       ///< S3: code-admitted pairs and persisted contradictions.
         std::vector<NlCandidate> candidates;        ///< S4: the narrow-lane candidates, in key order.
@@ -2477,6 +2468,101 @@ private:
     void groupSatellitePairs_(const std::vector<DdPair>& pairs,
                               const std::vector<PppObservation>& observations,
                               WlcEpoch& ep) const;
+
+    /**
+     * @brief Stage S2: test the remembered holds against the float state (rules W3, W3a;
+     *        @ref AmbiguityResolverConfig::hold_release_cyc).
+     *
+     * A hold is tested when this epoch has its satellites, its reference and its two primary signals; any other stays as
+     * it is.  The satellites to refloat for the contradicted ones are chosen by @ref chooseReleaseSatellites_, never a
+     * frozen pivot under search_includes_pivot (@ref redirectPivotRelease).  Nothing is tested with the key at 0.
+     *
+     * Writes of its own: @c held_pairs_ (the holds of the returned satellites are forgotten), @c n_hold_releases_,
+     * @c search_pivot_counters_, the counter of @ref holdContradicted_, and the @c HOLDREL lines.
+     *
+     * @param ep     The epoch: its groups, and in @c released the satellites the partner rule already took out.
+     * @param pairs  The epoch's DD pairs.
+     * @param x      Filter state.
+     * @return The satellites to refloat, sorted; they sit out this epoch's search.
+     */
+    std::vector<std::string> testHeldPairs_(const WlcEpoch& ep, const std::vector<DdPair>& pairs,
+                                            const Eigen::VectorXd& x);
+
+    /**
+     * @brief Does the float contradict one hold: its wide lane, its ionosphere-free combination (@ref holdMisfit_) or a
+     *        held extra-wide lane off by more than @ref AmbiguityResolverConfig::hold_release_cyc?
+     *
+     * Writes of its own: @c extra_counters_.releases_caused and one @c HOLDREL line for each thing that is off.
+     *
+     * @param hold   The hold.
+     * @param g      Its satellite pair in this epoch, with a usable split.
+     * @param pairs  The epoch's DD pairs; the pair's two primary ones lie inside @p x.
+     * @param x      Filter state.
+     * @param ep     The epoch (time and logger).
+     * @return True when the hold is contradicted.
+     */
+    bool holdContradicted_(const AmbiguityResolution::HeldPairFix& hold, const WlcGroup& g,
+                           const std::vector<DdPair>& pairs, const Eigen::VectorXd& x, const WlcEpoch& ep);
+
+    /// True when both ambiguities of a DD pair lie inside a state of @p nx entries.
+    static bool pairInState_(const DdPair& p, int nx) {
+        return p.state_idx_i >= 0 && p.state_idx_i < nx && p.state_idx_ref >= 0 && p.state_idx_ref < nx;
+    }
+
+    /**
+     * @brief Stage S3: the DD wide-lane integer of one satellite pair (rules W4, W5a, W5b, W5c).
+     *
+     * A pair with a satellite that sits out (@c WlcEpoch::released) has none.  With
+     * @ref AmbiguityResolverConfig::wl_from_float the integer comes from the float states, by the code and the
+     * ionosphere-free phase together (@ref decideWlBranchOfPair_, when @c WlcEpoch::branch_check is set) or by the code
+     * alone (@ref admitFloatWideLane_), and one @c WLFLOAT line says the outcome; without it, from the Melbourne-Wubbena
+     * detector's map.
+     *
+     * Writes of its own: none; those of the form that decides are named there.
+     *
+     * @param g               The satellite pair, with a usable split.
+     * @param pairs           The epoch's DD pairs.
+     * @param x               Filter state.
+     * @param P               Filter covariance.
+     * @param wl_ambiguities  The detector's integers by "SAT_SIGHI_SIGLO" (read without wl_from_float only).
+     * @param[in,out] ep      The epoch; the branch check adds to its @c branch.
+     * @return The wide lane, or nothing when the pair has none this epoch.
+     */
+    std::optional<WlcWideLane> decideWideLane_(const WlcGroup& g, const std::vector<DdPair>& pairs,
+                                               const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
+                                               const std::map<std::string, int>& wl_ambiguities, WlcEpoch& ep);
+
+    /**
+     * @brief Does the code admit the float wide lane of one pair, without the branch check?
+     *
+     * By the rounding test (@ref roundingVerdict_, where @ref AmbiguityResolverConfig::wl_admit_rounding_test covers the
+     * signal pair), else by the sigma rule (@ref AmbiguityResolverConfig::wl_admit_sigma_test), else by the fixed rule
+     * |d| + 3 sigma_w <= wl_max_frac.
+     *
+     * Writes of its own: @c wl_rounding_counters_ and the pair's run in @c wl_code_runs_ (with its settle history in
+     * @c wl_settle_runs_) under the rounding test, @c fixing_gate_counters_ under the sigma rule, the signal pair's entry
+     * of @c wl_signal_pairs_ under wl_rounding_scope, and the @c WLROUND line.
+     *
+     * @param p_hi  DD pair on the higher frequency.
+     * @param p_lo  DD pair on the lower frequency (same satellites).
+     * @param f1    Higher frequency [Hz].
+     * @param f2    Lower frequency [Hz].
+     * @param fw    Float wide lane of the pair (@ref floatWidelane_).
+     * @param ep    The epoch (time and logger).
+     * @return True when round(w) is admitted.
+     */
+    bool admitFloatWideLane_(const DdPair& p_hi, const DdPair& p_lo, double f1, double f2,
+                             const FloatWidelane& fw, const WlcEpoch& ep);
+
+    /**
+     * @brief Stage S5: answer the epoch's persisted contradictions between the code and the phase (rule W9).
+     *
+     * Writes of its own: @c wl_branch_counters_.satellites_returned and one @c WLBRANCH line a satellite.
+     *
+     * @param ep  The epoch, after S3 has seen every pair.
+     * @return The satellites whose receiver-satellite code-bias states the caller returns to their prior, sorted.
+     */
+    std::vector<std::string> settleContradictions_(const WlcEpoch& ep);
 
     /**
      * @brief Stage S9: write the summary line and the QBCOND line of a search outcome.
