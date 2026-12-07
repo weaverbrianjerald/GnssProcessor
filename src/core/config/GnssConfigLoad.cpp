@@ -3781,7 +3781,14 @@ namespace GnssProcessor {
             std::string atx_str = dl.value("atx_path", "");
             if (!atx_str.empty()) download_config_.atx_path = atx_str;
             std::string nc_str = dl.value("nc_path", "");
-            if (!nc_str.empty()) download_config_.nc_path = nc_str;
+            if (!nc_str.empty()) {
+                download_config_.nc_path = nc_str;
+                // Internal mode: a relative path is read under the data root, like the other
+                // static files, so the same JSON works on any machine and from any folder.
+                // An empty path stays empty: the grid is taken only where a configuration names it.
+                if (data_source_ == DataSource::Internal && download_config_.nc_path.is_relative())
+                    download_config_.nc_path = internal_data_root_ / download_config_.nc_path;
+            }
             std::string crx_str = dl.value("crx2rnx_path", "");
             if (!crx_str.empty()) download_config_.crx2rnx_path = crx_str;
             download_config_.keep_zip_after_unzip = dl.value("keep_zip_after_unzip", false);

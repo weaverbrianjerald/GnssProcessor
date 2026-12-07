@@ -14,7 +14,7 @@ repository root.
 | `bin\*.dll` from the build tree (`spdlog`, `fmt`, `netcdf`, `hdf5`, `hdf5_hl`, `szip`, `libcurl`, `zlib1`) | vcpkg, copied next to the exe by the build | The exe links them dynamically (`dumpbin /dependents`). `gtest*.dll` is left out. |
 | `bin\msvcp140*.dll`, `vcruntime140*.dll`, `concrt140.dll`, `vccorlib140.dll`, `vcomp140.dll` | `VC\Redist\MSVC\14.51.*\x64\Microsoft.VC145.CRT` and `...OpenMP` of Visual Studio 2026 | The C++ runtime and OpenMP of the pinned compiler. Shipped next to the exe, so no Visual C++ Redistributable is installed on the target. |
 | `data\static\atx\igs20.atx` | `data\static\` | Satellite and receiver antenna calibrations. |
-| `data\static\nc\EOT20_load.nc` (273 MiB) | `data\static\` | Ocean tide loading, read when `model_corrections.enable_ocean_tide_loading` is true. Left out with `-NoEot20`, which also switches that key off in the shipped config. |
+| `data\static\nc\EOT20_load.nc` (273 MiB) | `data\static\` | Ocean tide loading, read when `model_corrections.enable_ocean_tide_loading` is true: the shipped configs name it under the data root (`data_download.nc_path`: `static/nc/EOT20_load.nc`). Left out with `-NoEot20`, which also switches that key off in the shipped config. |
 | `data\static\gpt3\gpt3_5.grd` | `data\static\` | Troposphere grid, used when `receiver.troposphere_apriori_source` is `gpt3`. |
 | `data\<YYYY-DOY>\` (optional) | `-SampleDate`, `-SampleStation` | One day's products (with SP3 and CLK of the neighbour days) and one station, for a first run before the contributor's own products are in place. |
 | `config\ppp_start_dual.json` | `config\ppp_start_dual.json`, the same two lines changed | The first config to run: GPS + Galileo, dual frequency, only signals the CODE bias file covers ([own_rinex.md](own_rinex.md), step 5). |
@@ -149,6 +149,7 @@ another location works the same way.
 | "Windows protected your PC", or an antivirus block | Files from a download or a cloud folder carry the mark of a download | `Get-ChildItem -Recurse \| Unblock-File`, run in the folder, then the run again. |
 | An illegal-instruction error at once | The CPU has no AVX2 (step 2 says so first) | An SSE2 bundle. |
 | `Internal data root` in `logs\gnss_config.log` names another folder | Step 3 not done, or done in another folder | Step 3 in the folder that holds `bin\`. |
+| A folder assembled before 2026-12-07: no ocean tide loading, and no message | Its configs name the grid in a folder of the build machine | `data_download.nc_path` of the three files set to the absolute path of `data\static\nc\EOT20_load.nc` (forward slashes); its exe reads a relative path from the folder the run starts from. |
 
 The contributor's own files and products are placed and configured as on
 [own_rinex.md](own_rinex.md), with the bundle's `data\` as the data root. The three shipped configs

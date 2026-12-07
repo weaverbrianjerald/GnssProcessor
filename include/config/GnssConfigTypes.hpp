@@ -2439,7 +2439,7 @@ namespace GnssProcessor {
         bool download_products{ true };              ///< Download SP3/CLK/BIA/ERP/BRDC.
         bool download_gim{ false };                  ///< Download the IONEX GIM (global ionosphere map).
         std::filesystem::path atx_path;              ///< Path to local ATX file (not downloaded).
-        std::filesystem::path nc_path;               ///< Path to local ocean-loading NC file.
+        std::filesystem::path nc_path;               ///< Path to local ocean-loading NC file (internal mode: a relative path in the JSON is read under the data root). Empty: no grid.
         std::filesystem::path crx2rnx_path;          ///< Path to crx2rnx executable for Hatanaka decompression.
         bool keep_zip_after_unzip{ false };          ///< If true, keep the .gz after decompression. Default false (delete to save disk).
         bool atx_auto_refresh{ false };              ///< Opt-in: refresh igs20.atx from IGS at run start (shells out to scripts/refresh_atx.py). Default off for reproducibility.
