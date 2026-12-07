@@ -1086,6 +1086,24 @@ std::vector<RingFixResumeEdge> ringFixEndCrossingsAtCuts(NetworkRingFix& rf, con
     return edges;
 }
 
+std::vector<RingFixForgottenLink> ringFixForgetStation(NetworkRingFix& rf, int station,
+                                                       const std::optional<System>& only) {
+    std::vector<RingFixForgottenLink> released;
+    for (auto it = rf.links.begin(); it != rf.links.end();) {
+        const RingFixLinkId& id = it->first;
+        RingFixLink& L = it->second;
+        if (id.station != station || (only && systemOfSat(id.sat) != *only)) { ++it; continue; }
+        if (L.crossing.active) ringFixGiveUpCrossing(rf, id, L, "ended:park", rf.counters.resume_ended);
+        if (rf.sign_release && L.sign_physical) ++rf.window.sign.physical_ended;   // the arc ended
+        if (L.held) {
+            ++rf.counters.released[static_cast<std::size_t>(RingFixRelease::Gap)];
+            released.push_back({id, L});
+        }
+        it = rf.links.erase(it);
+    }
+    return released;
+}
+
 // ---- End of the response to a tracking break ----
 
 std::map<std::tuple<std::string, std::string, std::string>, long long>

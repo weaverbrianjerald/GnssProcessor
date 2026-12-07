@@ -895,6 +895,8 @@ const std::vector<FieldDecl> kStationFields = {
      nullptr, nullptr, &stationCells<&S::adm_event_last>},
     {"sba_since", "", Persist::ColdStart, "", "",   // no former member: new with the second-band admission
      nullptr, nullptr, &stationCells<&S::sba_since>},
+    {"band_identity", "", Persist::ColdStart, "", "",   // no former member: new with network.band_identity
+     nullptr, nullptr, &stationCells<&S::band_identity>},
     {"level_hold", "", Persist::ColdStart, "", "",   // no former member: new with the anchor-level hold (card ALD)
      nullptr, nullptr, &stationCells<&S::level_hold>},
     {"rx_gf", "", Persist::ColdStart, "", "",   // no former member: new with network.rx_gf_datum (record XBD)
@@ -1498,6 +1500,7 @@ const std::vector<EntityWriterRow> kEntityWriters = {
     {"networkPhaseBiasDriftEpoch", "network/carry/PhaseBiasDrift.cpp", "los sats"},
     {"networkMeasurementAdmission", "network/assembly/MeasurementAdmission.cpp", "stations"},
     {"networkSecondBandAdmission", "network/assembly/SecondBandAdmission.cpp", "stations"},
+    {"networkBandIdentity", "network/assembly/BandIdentity.cpp", "all"},
     {"networkSignalIntegrity", "network/assembly/SignalIntegrity.cpp", "los"},
     {"networkAnchorLevelHoldTally", "network/solve/AnchorLevelHold.cpp", "stations"},
     {"networkCouplingReinitHistory", "network/carry/Coupling.cpp", "sat_signals"},

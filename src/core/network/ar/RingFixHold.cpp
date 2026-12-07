@@ -9,6 +9,7 @@
 #include "config/GnssConfig.hpp"                // getCodeElevationPower (the release floor's mapping)
 #include "common/GnssIdentity.hpp"              // SatId, SignalId, ArcId (the plant's crossing count)
 #include "filter/StateKeySchema.hpp"            // StateKeys::makeAmbiguityKey
+#include "math/TimeUtils.hpp"                   // TimeUtils::continuousGpsSeconds (the park's release)
 #include "network/ar/AmbFloat.hpp"              // ambFloatDropFloored, ambFloatBirthFloor, ambFloatDropFloorNow
 #include "network/ar/ArcGraph.hpp"              // arcgraph::crossingScores (the chords that cross an entering edge)
 #include "network/carry/Inject.hpp"             // NetworkInjectState, InjectRingFixPlant (the planted wrong hold)
@@ -739,6 +740,23 @@ void networkRingFixHoldTable(NetworkRun& run) {
     }
     for (const auto& [id, CL] : rf.cascade_links)
         if (CL.held) rf.table[{id.station, id.sat, id.sig2}] = CL.lambda3 * static_cast<double>(CL.n3);
+}
+
+long long networkRingFixForgetStation(NetworkRun& run, const GnssTime& t, int station, const std::optional<System>& only) {
+    if (!run.ctx.carry.ring_fix) return 0;   // the gate, before the bindings read the ring fix's state
+    // ---- From the run ----
+    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the links, the release counters
+    NetworkRunTraces& traces = run.traces;          // written: the RINGFIX release events
+    const std::vector<NetStation>& stations = run.setup.stations;
+    const double now_s = TimeUtils::continuousGpsSeconds(t);
+    // ---- End of the bindings ----
+    const std::vector<RingFixForgottenLink> released = ringFixForgetStation(rf, station, only);
+    for (const RingFixForgottenLink& f : released)
+        traces.emitEvent(t, "RINGFIX", "release", f.id.sat, ringFixStationName(stations, station), std::nullopt,
+                         std::nullopt, ringFixReleaseName(RingFixRelease::Gap),
+                         fmt::format("sig1={} sig2={} n1={} n2={} ring={} held_s={:.0f} park=1", f.id.sig1, f.id.sig2,
+                                     f.link.n1, f.link.n2, f.link.ring, now_s - f.link.decided_s));
+    return static_cast<long long>(released.size());
 }
 
 void networkRingFixTraceResumeEdges(NetworkRun& run, const NetworkEpoch& ep, const std::vector<RingFixResumeEdge>& edges) {

@@ -284,6 +284,26 @@ namespace GnssProcessor {
             return n;
         }
 
+        /**
+         * @brief Multiply the Doppler observables of one band by @p factor.
+         *
+         * The code and the phase are left alone, so nothing an estimate reads moves (the @c doppler_scale kind).
+         *
+         * @param o      The observation.
+         * @param prefix "D" and the RINEX band digit ("D5").
+         * @param factor The factor.
+         * @return Doppler observables moved.
+         */
+        long long scaleDoppler(RinexObservation& o, const std::string& prefix, double factor) {
+            long long n = 0;
+            for (auto& kv : o.measurements)
+                if (kv.first.compare(0, prefix.size(), prefix) == 0) {
+                    kv.second *= factor;
+                    ++n;
+                }
+            return n;
+        }
+
     } // namespace
 
     void networkInjectArm(NetworkRunContext& ctx, const GnssConfig& config_,
@@ -384,6 +404,8 @@ namespace GnssProcessor {
                 list += fmt::format(" step={:.3f}m", e.step_m);
             if (e.kind == "code_step")
                 list += fmt::format(" code_step={:.3f}m dur={:.0f}s", e.step_m, e.duration_s);
+            if (e.kind == "doppler_scale")
+                list += fmt::format(" signal={} factor={:.5f} dur={:.0f}s", e.signal, e.factor, e.duration_s);
             // Oracle ambiguity pin (simulation only): the scope defines the event, so
             // it is printed in the arming line; otherwise a leg whose scope differed
             // from the one the operator wrote would be graded as the intended arm.
@@ -429,6 +451,7 @@ namespace GnssProcessor {
                 (e.kind == "slip"            && started(e, tow))
              || (e.kind == "sat_clock_step"  && started(e, tow))
              || (e.kind == "code_step"       && inWindow(e, tow))
+             || (e.kind == "doppler_scale"   && inWindow(e, tow))
              || (e.kind == "rx_clock_step"   && started(e, tow))
              || (e.kind == "outage"          && inWindow(e, tow))
              || (e.kind == "outage"          && actsOnReturn(e) && ended(e, tow)
@@ -556,6 +579,22 @@ namespace GnssProcessor {
                 if (touched && onset)
                     row(e, "injected", e.step_m,
                         fmt::format("code_step_onset;rows={};dur_s={:.0f}", touched, e.duration_s));
+            } else if (e.kind == "doppler_scale") {
+                // A band whose columns hold another band's measurements, as the band identity check sees it: the
+                // band's Doppler times the ratio of the two frequencies, for one constellation at one station while
+                // the window is open.  The code and the phase stay, so only the check can see it.
+                const System sys = systemFromName(e.sat);
+                auto sit = scratch.by_station.find(e.station);
+                if (sit != scratch.by_station.end())
+                    for (auto& o : sit->second) {
+                        if (o.system != sys) continue;
+                        touched += scaleDoppler(o, e.signal, e.factor);
+                    }
+                if (touched) ++st.n_window[idx];
+                if (touched && onset)
+                    row(e, "injected", e.factor,
+                        fmt::format("doppler_scale_onset;signal={};rows={};dur_s={:.0f}", e.signal, touched,
+                                    e.duration_s));
             } else if (e.kind == "sat_clock_step") {
                 // y = L~ - (rho - c.dt^s + ...).  Adding step_m to every code
                 // observable and step_m/lambda cycles to every phase observable of
@@ -664,6 +703,9 @@ namespace GnssProcessor {
             } else if (e.kind == "code_step") {
                 row(e, "released", e.duration_s,
                     fmt::format("code_step_end;epochs_stepped={}", st.n_window[i]));
+            } else if (e.kind == "doppler_scale") {
+                row(e, "released", e.duration_s,
+                    fmt::format("doppler_scale_end;epochs_scaled={}", st.n_window[i]));
             } else if (e.kind == "station_step") {
                 const int k = st.station_index[i];
                 if (k >= 0 && st.setup
@@ -761,7 +803,7 @@ namespace GnssProcessor {
         bool any_scenario = false;
         for (const auto& e : st.events)
             any_scenario = any_scenario || e.kind == "sat_health" || e.kind == "station_step"
-                           || e.kind == "code_step"
+                           || e.kind == "code_step" || e.kind == "doppler_scale"
                            || (e.kind == "outage"
                                && (e.sat == "all" || !e.signal.empty() || actsOnReturn(e)));
         if (any_scenario) {

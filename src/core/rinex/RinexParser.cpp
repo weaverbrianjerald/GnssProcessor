@@ -1,4 +1,6 @@
 #include "rinex/RinexParser.hpp"
+#include "config/BandIdentityConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "products/ProductParser.hpp"
 #include "math/Coordinates.hpp"
 #include "math/TimeUtils.hpp"
@@ -196,6 +198,21 @@ namespace GnssProcessor {
             default:  return System::Unknown;
             }
         }
+
+        /**
+         * @brief Whether a record holds Doppler alone.
+         *
+         * The band identity check has the parser keep the Doppler.  A satellite with no code and no phase was dropped
+         * before, and is dropped still, so that the check changes nothing in the epoch's satellites.
+         *
+         * @param obs The record.
+         * @return True when every observation of it is a Doppler.
+         */
+        bool dopplerOnly(const RinexObservation& obs) {
+            for (const auto& kv : obs.measurements)
+                if (kv.first.empty() || kv.first[0] != 'D') return false;
+            return true;
+        }
     } // anonymous namespace
 
 
@@ -255,6 +272,7 @@ namespace GnssProcessor {
      *         false on any error or when no observations were produced.
      */
     bool RinexParser::parse() {
+        const bool drop_doppler_only = bandIdentityConfig(config_.getNetworkConfig().band_identity).readsDoppler();
         std::filesystem::path rinex_path = config_.getObservationPath();
         if (rinex_path.empty() || !std::filesystem::exists(rinex_path)) {
             log_manager_.getLogger("rinex_parser")->error("Observation RINEX file path invalid or does not exist: {}", rinex_path.string());
@@ -882,7 +900,7 @@ namespace GnssProcessor {
                                     log_manager_.getLogger("rinex_parser")->debug("Invalid observation value for {} {}: {}", sat_id, obs_types[j], e.what());
                                 }
                             }
-                            if (!obs.measurements.empty()) {
+                            if (!obs.measurements.empty() && !(drop_doppler_only && dopplerOnly(obs))) {
                                 observations_.push_back(std::move(obs));
                             }
                         }
@@ -1159,7 +1177,7 @@ namespace GnssProcessor {
                                 obs.lli_flags[v3_code] = lli;
                             }
 
-                            if (!obs.measurements.empty()) {
+                            if (!obs.measurements.empty() && !(drop_doppler_only && dopplerOnly(obs))) {
                                 observations_.push_back(std::move(obs));
                             }
                         }

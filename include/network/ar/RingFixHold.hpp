@@ -56,6 +56,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -347,5 +348,20 @@ void networkRingFixTraceResumeEdges(NetworkRun& run, const NetworkEpoch& ep, con
 
 void networkRingFixReopenCarry(NetworkRun& run, const NetworkEpoch& ep, const RingFixLinkId& id,
                                const std::string& sig, double stamp);
+
+/**
+ * @brief A parked station's links are forgotten (@ref ringFixForgetStation), with a RINGFIX @c release row of cause
+ *        @c gap and @c park=1 for each held one.  Nothing without the ring fix.
+ *
+ * Called by the band identity check before the epoch is formed, hence the time in place of the epoch.  The station's
+ * carried entries are the caller's to erase.
+ *
+ * @param run     The run. Written: the ring fix's links and release counters, the traces. Read: the station names.
+ * @param t       The epoch.
+ * @param station The station's roster index.
+ * @param only    The constellation; none forgets every one.
+ * @return The held links released.
+ */
+long long networkRingFixForgetStation(NetworkRun& run, const GnssTime& t, int station, const std::optional<System>& only);
 
 } // namespace GnssProcessor

@@ -74,6 +74,7 @@
 #include "network/assembly/MeasurementAdmission.hpp"   // MeasurementAdmissionArc
 #include "network/carry/PhaseBiasDrift.hpp"   // PbDriftArc, PbDriftSat
 #include "network/assembly/SignalIntegrity.hpp"   // SignalIntegrityArc
+#include "network/assembly/BandIdentityThird.hpp"   // ThirdBandStore
 #include "network/slip/RawObservables.hpp"   // IonoCsState
 #include "network/driver/RunTypes.hpp"   // LocalCarry, SdEwlFix
 #include "network/carry/ZwdEdge.hpp"   // ZwdCoupleEdge (the wet delay's edge record)
@@ -756,6 +757,18 @@ struct RxGfDatumMemo {
     double    target{0.0};       ///< The last hard row's target (m, absolute).
 };
 
+/// The band identity check's memory of one constellation at a station (network/assembly/BandIdentity.hpp).
+/// Written by networkBandIdentity only.  The times are continuous GPS seconds; -1 is none.
+struct BandIdentityMemo {
+    double    fail_from_s{-1.0};     ///< The first epoch of the unbroken run of failing epochs.
+    long long fail_epochs{0};        ///< The failing epochs of that run.
+    double    clean_from_s{-1.0};    ///< The first epoch of the unbroken run of clean epochs.
+    double    parked_from_s{-1.0};   ///< The epoch the constellation was parked (-1: it is not).
+    std::set<std::string> failing;   ///< The satellites that failed when last judged (kept while not parked).
+    ThirdBandStore third;            ///< The third-band trigger's stretches (empty unless it is on).
+    bool third_firing{false};        ///< The third-band trigger fired, and has not passed since.
+};
+
 /// The SD EWL integer fixes of one station: constellation letter -> satellite -> fix.
 using SdEwlFixes = std::map<char, std::map<std::string, SdEwlFix>>;
 
@@ -893,6 +906,11 @@ struct StationState {
     /// serialized: a warm resume raises a placement again at its first epoch.  New with the key.
     /// ColdStart.
     std::map<System, RxGfDatumMemo, ByLetter> rx_gf;
+    /// Per constellation, the band identity check's memory (network.band_identity.*): its runs of failing and clean
+    /// epochs, and whether the constellation is parked.  Read by networkBandIdentity only.  Not serialized: after a
+    /// warm resume no constellation is parked, and one that still fails is parked again after the span.  New with
+    /// the keys.  ColdStart.
+    std::map<System, BandIdentityMemo, ByLetter> band_identity;
     /// The members keyed below the station.
     std::map<std::string, StationSignalState> signals;
 };
