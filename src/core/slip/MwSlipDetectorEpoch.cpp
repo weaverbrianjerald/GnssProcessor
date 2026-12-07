@@ -106,7 +106,10 @@ namespace GnssProcessor {
         } else {
             // ---- Uncombined (PPP-RTK) path ----
             const auto uc_pairs = collectUncombinedPairs(obs);
-            if (uc_pairs.empty()) return;
+            if (uc_pairs.empty()) {
+                if (lli_one_band_ && has_lli) resetOnOneBandLockLoss_(w, obs);
+                return;
+            }
 
             noteLockLossScope_(obs, has_lli);
             if (has_lli) {
@@ -121,18 +124,24 @@ namespace GnssProcessor {
     // E1   estimation.cycle_slip.lli_taken_signals_only: the phases taken, the bits passed over
     // ===================================================================================
 
-    void MwSlipDetector::noteTakenPhases_(const PppObservation& obs) {
-        std::set<std::string>& taken = taken_phases_[obs.satellite];
+    std::set<std::string> MwSlipDetector::observedPhases_(const PppObservation& obs) const {
+        std::set<std::string> phases;
         for (const auto& [key, value] : obs.observed) {
             if (obsTypeOf(key) != ObsType::Phase) continue;
             std::string s1, s2;
             if (splitIfLabel(key, s1, s2)) {
-                taken.insert(s1);
-                taken.insert(s2);
+                phases.insert(s1);
+                phases.insert(s2);
             } else {
-                taken.insert(key);
+                phases.insert(key);
             }
         }
+        return phases;
+    }
+
+    void MwSlipDetector::noteTakenPhases_(const PppObservation& obs) {
+        std::set<std::string>& taken = taken_phases_[obs.satellite];
+        taken.merge(observedPhases_(obs));
         for (const auto& pair : collectUncombinedPairs(obs)) {
             taken.insert(pair.phase1);
             taken.insert(pair.phase2);
@@ -156,6 +165,32 @@ namespace GnssProcessor {
         if (signals.empty()) return;
         ++lock_loss_passed_over_;
         passed_over_.push_back(PassedOverLockLoss{ obs.satellite, std::move(signals) });
+    }
+
+    // ===================================================================================
+    // E1   estimation.cycle_slip.lli_one_band_reset: a loss of lock without a wide-lane pair
+    // ===================================================================================
+
+    void MwSlipDetector::resetOnOneBandLockLoss_(MwEpochWork& w, const PppObservation& obs) {
+        // Only a phase observed now: the filter drops the ambiguity of any other at this epoch.
+        OneBandLockLoss event;
+        event.satellite = obs.satellite;
+        for (const std::string& phase : observedPhases_(obs)) {
+            const auto it = obs.lli_flags.find(phase);
+            if (it == obs.lli_flags.end() || !phaseLockLossCounts_(obs, phase, it->second)) continue;
+            event.signals += (event.signals.empty() ? "" : "+") + phase;
+            cur_lli_bands_[obs.satellite].insert(phase);
+            ++one_band_by_signal_[std::string(1, letterOfSat(obs.satellite)) + ":" + phase];
+        }
+        if (event.signals.empty()) return;
+
+        for (const auto& [key, value] : obs.observed)
+            if (obsTypeOf(key) == ObsType::Phase)
+                event.amb_keys.push_back(StateKeys::makeAmbiguityKey(obs.satellite, key));
+        for (const std::string& amb_key : event.amb_keys)
+            w.results.push_back(MwSlipResult{ amb_key });
+        ++one_band_events_;
+        one_band_.push_back(std::move(event));
     }
 
     // ===================================================================================

@@ -979,6 +979,8 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
     log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, mw_slip_detector_->laneEventRunEndLine());
     if (mw_slip_detector_->lockLossScopeActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, mw_slip_detector_->lockLossScopeRunEndLine());
+    if (mw_slip_detector_->oneBandLockLossActive())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, mw_slip_detector_->oneBandLockLossRunEndLine());
     if (ambiguity_resolver_->ratioOddsActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, ambiguity_resolver_->ratioOddsRunEndLine());
     if (ambiguity_resolver_->ewlFirstActive())   // silent unless armed

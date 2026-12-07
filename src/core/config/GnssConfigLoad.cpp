@@ -1833,6 +1833,14 @@ namespace GnssProcessor {
         if (cycle_slip_.lli_taken_signals_only)
             log->info("Lock loss on taken signals only ON: a loss-of-lock bit on a phase the user does not take resets "
                       "nothing (estimation.cycle_slip.lli_taken_signals_only)");
+        // A loss-of-lock bit counts at an epoch without a wide-lane pair too (the user's detectors only).  See
+        // CycleSlipConfig.
+        cycle_slip_.lli_one_band_reset =
+            jval<bool>(json, "estimation.cycle_slip.lli_one_band_reset",
+                       "cycle_slip_lli_one_band_reset", false);
+        if (cycle_slip_.lli_one_band_reset)
+            log->info("Lock loss at one-band epochs ON: a loss-of-lock bit on an observed phase resets its ambiguity also "
+                      "where the satellite has no wide-lane pair (estimation.cycle_slip.lli_one_band_reset)");
         // WL-settle deferral cap (s) for ambiguous bridged solves; 0
         // disables (an ambiguous solve resets immediately).  Negative
         // clamps to 0 with a warning.  See CycleSlipConfig doc.
