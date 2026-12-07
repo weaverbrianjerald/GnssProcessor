@@ -2138,14 +2138,6 @@ private:
         PrimaryExtraSplit      split;     ///< Its two primary signals and its extras (@ref splitPrimaryAndExtra).
     };
 
-    /// The outcome of the held-pair test for one remembered hold (stage S2).
-    struct HoldCheckRecord {
-        std::string key;                              ///< The hold's key "sat_i|sat_ref|sig_hi|sig_lo".
-        HoldCheck   outcome{ HoldCheck::KeyMiss };    ///< What the test did with it.
-        double      d_wl{ 0.0 };   ///< Float minus held wide lane [WL cycles]; tested holds only.
-        double      d_if{ 0.0 };   ///< Float minus held iono-free combination [NL cycles]; tested holds only.
-    };
-
     /// The DD wide-lane integer of one satellite pair (stage S3).
     struct WlcWideLane {
         int dd_wl{ 0 };        ///< DD wide-lane integer N_1 - N_2 [cycles].
@@ -2181,7 +2173,6 @@ private:
         bool   log_lines{ false };   ///< Observations are present: the per-pair info lines are written.
         std::vector<WlcGroup> groups;               ///< S1: the satellite pairs, in key order.
         std::set<std::string> released;             ///< S2: satellites that sit out this epoch's search.
-        std::vector<HoldCheckRecord> hold_checks;   ///< S2: one record per remembered hold.
         bool branch_check{ false };                 ///< The wide-lane branch check is active this epoch.
         WlBranchEpoch branch;                       ///< S3: code-admitted pairs and persisted contradictions.
         std::vector<NlCandidate> candidates;        ///< S4: the narrow-lane candidates, in key order.
