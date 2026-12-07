@@ -2693,6 +2693,13 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     NlSearchProblem all = buildSearchProblem_(std::move(nl_candidates), pairs, x, P);
     stepPairRuns_(pair_runs_, all, pairs);
 
+    // Candidates held through a change of reference that the pair conditions would have read as new arcs: counted here,
+    // once an epoch, since the lanes may be searched twice.
+    if (config_.nl_pair_held_through_reference && pairConditionsActive())
+        for (Eigen::Index k = 0; k < all.q_formal.size(); ++k)
+            if (all.q_conditions(k) == 0.0 && all.q_formal(k) > kPairNewArcSigmaCyc * kPairNewArcSigmaCyc)
+                ++fixing_gate_counters_.held_over_bound;
+
     // The lanes the rule in force lets in without the rounding form (wl_rounding_adds).  Their set has a history of its
     // own, stepped at every epoch whether or not the set is searched, so that the settle condition reads them as it would
     // if the rounding form let in nothing.
@@ -2844,12 +2851,6 @@ AmbiguityResolver::WlcSearch AmbiguityResolver::searchAndAccept_(const WlcEpoch&
     const Eigen::VectorXd& q_formal_diag = problem.q_formal;
     const int n_nl   = static_cast<int>(nl_candidates.size());
     const int n_orig = static_cast<int>(pairs.size());
-
-    // Candidates held through a change of reference that the pair conditions would have read as new arcs.
-    if (config_.nl_pair_held_through_reference && pairConditionsActive())
-        for (int k = 0; k < n_nl; ++k)
-            if (problem.q_conditions(k) == 0.0 && q_formal_diag(k) > kPairNewArcSigmaCyc * kPairNewArcSigmaCyc)
-                ++fixing_gate_counters_.held_over_bound;
 
     // Diagnostic: pre-fix conditioning of the NL-space matrix MLAMBDA searches.
     // Compared with the post-fix rebuild at each fix site below, it shows

@@ -441,6 +441,23 @@ TEST(ArWlFallback, TheRunEndSaysWhatTheSecondSearchesBrought) {
         << rig.resolver->wlRoundingRunEndLine();
 }
 
+TEST(ArWlFallback, AHoldThroughAChangeOfReferenceIsCountedOnceAnEpoch) {
+    // G02 and G05 are held, through a reference that is gone: each is two holds from G10, 0.0123 cycle.  The fifth epoch is
+    // searched twice.
+    AmbiguityResolverConfig c = settleConfig();
+    c.nl_pair_held_through_reference = true;
+    ArStageRig rig(c);
+    for (int k = 0; k < 5; ++k) {
+        ArScene s = scene({ { "G02", 0.0, 0.0 }, { "G05", 0.0, 0.0 }, ruleLanesAt(k)[2], { "G20", kOffRule, 0.45, 0.15 } },
+                          1000.0 + 30.0 * k);
+        for (const int at : { 2, 4 }) s.P.block<2, 2>(at, at) << 1.97e-7, 1.9e-9, 1.9e-9, 1.989e-7;
+        EXPECT_EQ(gnss_test::resolve(rig, s).success, k > 0) << k;   // at the first G07 has no run yet
+    }
+    EXPECT_EQ(rig.resolver->wlRoundingCounters().second.searches, 1);
+    EXPECT_TRUE(contains(rig.resolver->pairConditionsRunEndLine(), "; 10 pair-epochs read as held through a change of reference"))
+        << rig.resolver->pairConditionsRunEndLine();
+}
+
 TEST(ArWlFallback, ALaneOfTheRoundingTestThatThePhaseLaterContradictsIsCounted) {
     // The phase is silent to 1180, then says the neighbour (its N_1 lies on an integer with the wide lane one higher).
     const Lane silent{ "G20", kOffRule, 0.01, 0.10 }, against{ "G20", kOffRule, -0.471, 0.02 };
