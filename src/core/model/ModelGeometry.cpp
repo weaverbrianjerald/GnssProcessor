@@ -250,8 +250,8 @@ namespace GnssProcessor {
             if (nodal)
                 log->info("OTL: nodal corrections and UTC Greenwich argument on");
 
-            bool loaded = false;
-            const char* source = "SIF";   // names the source of the run-start line under otl_from_sif
+            // The source that serves this station: none until one of the three below does.
+            ocean_tide_source_ = OceanTideSource::None;
 
             // Highest fidelity: per-station FES2014b coefficients from a SIF.
             // Unlike the EOT20 grid (radial only), the SIF carries all three
@@ -289,7 +289,7 @@ namespace GnssProcessor {
                             "Ocean tide loading source: SIF 3-component FES2014b{} (marker '{}' -> {})",
                             otl_from_sif ? (drop_translation ? ", BLQ rows, diurnal translation removed" : ", BLQ rows") : "",
                             otl_from_sif ? marker_trim : station_name, si->id);
-                        loaded = true;
+                        ocean_tide_source_ = OceanTideSource::Registry;
                     } else if (otl_from_sif) {
                         log->warn("OTL: SIF has no ocean tide loading block for marker '{}'{}; "
                                   "trying BLQ, then EOT20", station_name,
@@ -301,11 +301,10 @@ namespace GnssProcessor {
                 }
             }
 
-            if (!loaded && !otl_blq_path.empty() && !station_name.empty()) {
+            if (ocean_tide_source_ == OceanTideSource::None && !otl_blq_path.empty() && !station_name.empty()) {
                 if (corrections_.loadOceanTideFromBLQ(otl_blq_path.string(), station_name)) {
                     log->info("OTL: loaded BLQ coefficients for station '{}'", station_name);
-                    source = "BLQ";
-                    loaded = true;
+                    ocean_tide_source_ = OceanTideSource::BlqFile;
                 } else {
                     log->warn("OTL: BLQ '{}' had no entry for station '{}'; trying EOT20 fallback",
                               otl_blq_path.string(), station_name);
@@ -314,28 +313,32 @@ namespace GnssProcessor {
                 log->warn("OTL: BLQ path configured but RINEX marker name is empty; trying EOT20 fallback");
             }
 
-            if (!loaded && !eot20_path.empty() && std::filesystem::exists(eot20_path)
+            if (ocean_tide_source_ == OceanTideSource::None && !eot20_path.empty()
+                && std::filesystem::exists(eot20_path)
                 && station_ecef.allFinite() && station_ecef.norm() > 1e6) {
-                if (corrections_.loadOceanTideFromEot20(eot20_path.string(), station_ecef)) {
-                    log->info("OTL: synthesized coefficients from EOT20 grid '{}'", eot20_path.string());
-                    source = "EOT20 grid (radial only)";
-                    loaded = true;
+                // Loading in the frame of the products, as for the registry above (default off).
+                const bool drop_translation = config_.getModelCorrections().otl_grid_remove_diurnal_translation;
+                if (corrections_.loadOceanTideFromEot20(eot20_path.string(), station_ecef, drop_translation)) {
+                    log->info("OTL: synthesized coefficients from EOT20 grid '{}'{}", eot20_path.string(),
+                              drop_translation ? ", diurnal translation removed" : "");
+                    ocean_tide_source_ = drop_translation ? OceanTideSource::GridWithoutTranslation
+                                                          : OceanTideSource::Grid;
                 } else {
                     log->warn("OTL: EOT20 synthesis failed for '{}'; OTL displacement will be zero",
                               eot20_path.string());
                 }
             }
 
-            if (!loaded) {
+            if (ocean_tide_source_ == OceanTideSource::None) {
                 log->info("OTL: no BLQ or EOT20 source available; ocean tidal loading disabled (zero displacement)");
             }
 
             // Under otl_from_sif the run start lists every station's source, so a station
             // the SIF does not serve is visible in the main log as well.
-            if (otl_from_sif && !(loaded && std::string(source) == "SIF")) {
+            if (otl_from_sif && ocean_tide_source_ != OceanTideSource::Registry) {
                 log_manager_.getLogger("main_log")->info(
                     "Ocean tide loading source: {} (marker '{}')",
-                    loaded ? source : "none, zero displacement", marker_trim);
+                    oceanTideSourceText(ocean_tide_source_), marker_trim);
             }
         }
 

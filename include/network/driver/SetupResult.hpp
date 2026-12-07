@@ -213,18 +213,19 @@ namespace GnssProcessor {
 struct NetworkRunEndView;
 
 /**
- * @brief Run-end report: the marker to ARP roster reduction.
+ * @brief Run-end report: the stations as set up, in two sections.
  *
- * The marker to antenna-reference-point roster reduction, in both knob
- * states.
- *
- * Gate: returns 0 at once unless `ctx.counters.n_marker_arp_ecc > 0 ||
- * ctx.counters.n_marker_arp_no_record > 0`.
+ * - The marker to antenna-reference-point roster reduction, in both knob
+ *   states.  Gate: silent unless `ctx.counters.n_marker_arp_ecc > 0 ||
+ *   ctx.counters.n_marker_arp_no_record > 0`.
+ * - The sources of the stations' ocean tide loading (the line of the run
+ *   start, logOceanTideSources): a warning when a station has none, silent
+ *   with model_corrections.enable_ocean_tide_loading off.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).
  */
-int networkMarkerArpRunEnd(const NetworkRunEndView& v);
+int networkStationSetupRunEnd(const NetworkRunEndView& v);
 
 // ---- End of the run-end reports ----
 

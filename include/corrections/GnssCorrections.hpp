@@ -586,11 +586,14 @@ namespace GnssProcessor {
          *
          * @param nc_path       Path to EOT20_load.nc.
          * @param station_ecef  Receiver ECEF position (meters).
+         * @param remove_diurnal_translation Take the net translation of the diurnal
+         *         loading out of the height (removeOtlDiurnalTranslation, up row alone).
          * @return True if synthesis succeeded; on failure, the model retains
          *         whatever coefficients (or absence thereof) were set previously.
          */
         bool loadOceanTideFromEot20(const std::string& nc_path,
-                                    const Eigen::Vector3d& station_ecef);
+                                    const Eigen::Vector3d& station_ecef,
+                                    bool remove_diurnal_translation = false);
 
         /**
          * @brief Check whether station-specific OTL coefficients are available.

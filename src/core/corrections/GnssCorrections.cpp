@@ -1194,9 +1194,12 @@ namespace GnssProcessor {
     }
 
     bool GnssCorrections::loadOceanTideFromEot20(const std::string& nc_path,
-                                                 const Eigen::Vector3d& station_ecef) {
+                                                 const Eigen::Vector3d& station_ecef,
+                                                 bool remove_diurnal_translation) {
         OtlStationCoefficients coeffs;
         if (ocean_tide_model_.parseEot20Load(nc_path, station_ecef, coeffs)) {
+            if (remove_diurnal_translation)
+                removeOtlDiurnalTranslation(coeffs, station_ecef, OtlTranslationRows::UpOnly);
             ocean_tide_model_.setStationCoefficients(coeffs);
             return true;
         }

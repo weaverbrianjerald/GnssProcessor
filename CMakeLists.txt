@@ -96,6 +96,7 @@ add_library(gnss_core STATIC
 	src/core/logging/TraceLogger.cpp
     src/core/corrections/GnssCorrections.cpp
     src/core/corrections/OceanTideModel.cpp
+    src/core/corrections/OceanTideSource.cpp
     src/core/corrections/WindUpGapBridge.cpp
     src/core/filter/KalmanFilter.cpp
     src/core/filter/CovarianceAudit.cpp
@@ -1012,6 +1013,7 @@ add_executable(gnss_tests
     tests/test_station_info_fast_scan.cpp
     tests/test_otl_sif_source.cpp
     tests/test_otl_translation.cpp
+    tests/test_otl_grid_translation.cpp
     tests/test_eot20_phase_convention.cpp
     tests/test_corrections_pole_tide.cpp
     tests/test_antenna_radome_fallback.cpp

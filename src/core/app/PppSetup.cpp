@@ -218,6 +218,7 @@ void Application::buildPppComponents_() {
     kalman_filter_   = std::make_unique<KalmanFilter>(*state_manager_, config_, log_manager_, *ppp_model_);
     wls_estimator_   = std::make_unique<WlsEstimator>(config_, *state_manager_, log_manager_);
     cycle_slip_manager_  = std::make_unique<CycleSlipManager>(config_, log_manager_);
+    logOceanTideSource(log_manager_.getLogger("main_log"), "", ppp_model_->getGeometry().oceanTideSource());
 }
 
 // ---------------------------------------------------------------------------

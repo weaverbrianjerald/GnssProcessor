@@ -114,7 +114,8 @@ namespace GnssProcessor {
     } // namespace
 
     void removeOtlDiurnalTranslation(OtlStationCoefficients& coeffs,
-                                     const Eigen::Vector3d& station_ecef) {
+                                     const Eigen::Vector3d& station_ecef,
+                                     OtlTranslationRows rows) {
         if (!coeffs.valid || !station_ecef.allFinite() || station_ecef.norm() < 1e3) return;
         using Phasor = std::complex<double>;
         constexpr double D2R = Constants::PI / 180.0;
@@ -136,9 +137,10 @@ namespace GnssProcessor {
             // (-west, -south, up). Removing a translation g takes its component from
             // the up phasor and adds it to the west and south phasors.
             Phasor z_up    = std::polar(c.amp_up,    -c.phase_up    * D2R) - project(e_up);
+            c.amp_up    = std::abs(z_up);    c.phase_up    = -std::arg(z_up)    / D2R;
+            if (rows == OtlTranslationRows::UpOnly) continue;
             Phasor z_west  = std::polar(c.amp_west,  -c.phase_west  * D2R) + project(e_east);
             Phasor z_south = std::polar(c.amp_south, -c.phase_south * D2R) + project(e_north);
-            c.amp_up    = std::abs(z_up);    c.phase_up    = -std::arg(z_up)    / D2R;
             c.amp_west  = std::abs(z_west);  c.phase_west  = -std::arg(z_west)  / D2R;
             c.amp_south = std::abs(z_south); c.phase_south = -std::arg(z_south) / D2R;
         }

@@ -48,6 +48,7 @@ void Application::reportPppRunEnd_(const PppRunEndView& v) {
         { "RTS smoother and its trace", "processing.run_smoother",        &Application::runSmootherPass_ },
         { "normal-equation export",     "processing.enable_neq_export",   &Application::exportNormalEquations_ },
         { "processing time",            "always",                         &Application::reportProcessingTime_ },
+        { "ocean tide loading source",  "model_corrections.enable_ocean_tide_loading", &Application::reportOceanTideRunEnd_ },
         { "state re-inflations",        "always",                         &Application::reportReinflations_ },
         { "receiver-satellite code bias", "estimation.estimate_rx_sat_code_bias", &Application::reportRxSatCodeBiasRunEnd_ },
         { "wide-lane branch check",     "estimation.ambiguity_resolution.wl_branch_check", &Application::reportWlBranchRunEnd_ },
@@ -327,6 +328,15 @@ void Application::reportWlBranchRunEnd_(const PppRunEndView&) {
     log_manager_.getLogger("main_log")->info("{}", ambiguity_resolver_->wlBranchRunEndLine());
     if (ambiguity_resolver_->wlRoundingActive())   // silent unless armed
         log_manager_.getLogger("main_log")->info("{}", ambiguity_resolver_->wlRoundingRunEndLine());
+}
+
+// ---------------------------------------------------------------------------
+// Report: the source of the receiver's ocean tide loading, as at the run start
+// ---------------------------------------------------------------------------
+
+void Application::reportOceanTideRunEnd_(const PppRunEndView&) {
+    if (!ppp_model_) return;
+    logOceanTideSource(log_manager_.getLogger("main_log"), "", ppp_model_->getGeometry().oceanTideSource());
 }
 
 // ---------------------------------------------------------------------------

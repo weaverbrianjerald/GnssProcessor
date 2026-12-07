@@ -105,6 +105,12 @@ namespace GnssProcessor {
     OtlStationCoefficients otlCoefficientsFromSif(const StationInfo& station,
                                                   SifOtlHorizontal horizontal);
 
+    /// The rows of one station's coefficients that removeOtlDiurnalTranslation changes.
+    enum class OtlTranslationRows {
+        All,     ///< Up, west and south: coefficients that carry all three (the SIF registry).
+        UpOnly   ///< Up alone: coefficients without horizontal loading (the EOT20 grid).
+    };
+
     /**
      * @brief Remove the net translation of the SIF diurnal loading field from one station's
      *        coefficients (K1, O1, P1, Q1).
@@ -126,17 +132,22 @@ namespace GnssProcessor {
      * north and up phasors, that is added to the west and south rows (east = -west,
      * north = -south). The semidiurnal and long-period constituents are not changed.
      *
-     * The table holds for the SIF it was fitted to; the function is meant for the
-     * coefficients @ref GnssProcessor::otlCoefficientsFromSif "otlCoefficientsFromSif" returns from that registry, not for BLQ files
-     * or the EOT20 grid.
+     * The table is fitted to the SIF registry and serves two callers: the coefficients
+     * @ref GnssProcessor::otlCoefficientsFromSif "otlCoefficientsFromSif" returns from that registry (all rows), and those the EOT20
+     * grid gives a station without a record (the up row alone). The grid is relative to the same
+     * origin: at the 597 stations its up phasors differ from the registry's by 0.45 mm (K1) and
+     * 0.26 mm (O1) in the median. It holds no horizontal loading, and taking the translation out
+     * of rows that never had it would apply it with the sign reversed. Not for BLQ files.
      *
      * @param[in,out] coeffs       Coefficients of one station (Up / West / South convention).
      * @param[in]     station_ecef Station position, ECEF [m]; only its geodetic latitude and
      *                             longitude are used. A non-finite or sub-kilometre vector
      *                             leaves @p coeffs unchanged.
+     * @param[in]     rows         The rows to change.
      */
     void removeOtlDiurnalTranslation(OtlStationCoefficients& coeffs,
-                                     const Eigen::Vector3d& station_ecef);
+                                     const Eigen::Vector3d& station_ecef,
+                                     OtlTranslationRows rows = OtlTranslationRows::All);
 
     /**
      * @brief Nodal amplitude factor and phase correction of one constituent.
