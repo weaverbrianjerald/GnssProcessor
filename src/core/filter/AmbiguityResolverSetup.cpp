@@ -39,6 +39,8 @@ AmbiguityResolverConfig makeAmbiguityResolverConfig(const GnssConfig& config) {
     ar_config.wl_rounding_scope     = config.getArWlRoundingScope();
     ar_config.wl_rounding_settle_test = config.getArWlRoundingSettleTest();
     ar_config.wl_newcomer_settle_test = config.getArWlNewcomerSettleTest();
+    ar_config.wl_rounding_receiver_scale = config.getArWlRoundingReceiverScale();
+    ar_config.wl_rounding_adds      = config.getArWlRoundingAdds();
     ar_config.gate_alpha            = config.getArGateAlpha();
     ar_config.log_search_spectrum   = config.getArLogSearchSpectrum();
     ar_config.log_search_candidates = config.getArLogSearchCandidates();

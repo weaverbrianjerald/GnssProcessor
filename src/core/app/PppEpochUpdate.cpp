@@ -606,6 +606,7 @@ void Application::resolveEpochAmbiguities_(const PppEpochWork& w) {
 
     // 4i2. Integer ambiguity resolution (MLAMBDA).
     if (!ambiguity_resolver_ || !have_applied) return;
+    ambiguity_resolver_->readPostFitRows(w.applied_meas);   // no-op without wl_rounding_receiver_scale
     auto wl_ambs  = cycle_slip_manager_->getResolvedWlAmbiguities();
     auto wl_fracs = cycle_slip_manager_->getResolvedWlFractions();
 

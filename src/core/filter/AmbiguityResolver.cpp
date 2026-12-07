@@ -2558,6 +2558,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
 
     ep.branch_check = wlBranchActive();
     if (ep.branch_check || config_.wl_admit_rounding_test || wlNewcomerActive()) pruneWlBranchRuns_(ep.tow);
+    stepReceiverScale_(ep, pairs, observations);
 
     // S3 and S4, pair by pair: the pair's wide lane, then whether it is a narrow-lane candidate.
     for (const WlcGroup& g : ep.groups) {

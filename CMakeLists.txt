@@ -115,6 +115,7 @@ add_library(gnss_core STATIC
     src/core/filter/AmbiguityResolver.cpp
     src/core/filter/AmbiguityResolverWideLane.cpp
     src/core/filter/AmbiguityResolverSetup.cpp
+    src/core/filter/WlReceiverScale.cpp
     src/core/filter/HeldMemory.cpp
     src/core/filter/FixingGateForms.cpp
     src/core/filter/InnovationIdentification.cpp
@@ -928,7 +929,9 @@ add_executable(gnss_tests
     tests/test_ar_float_widelane.cpp
     tests/test_ar_wl_branch.cpp
     tests/test_ar_wl_newcomer_settle.cpp
+    tests/test_ar_wl_receiver_scale.cpp
     tests/test_ar_wl_rounding.cpp
+    tests/test_ar_wl_rounding_adds.cpp
     tests/test_ar_wl_rounding_alpha.cpp
     tests/test_ar_wl_rounding_scope.cpp
     tests/test_ar_wl_rounding_settle.cpp

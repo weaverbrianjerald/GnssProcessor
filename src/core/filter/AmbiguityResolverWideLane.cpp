@@ -6,11 +6,13 @@
  * from the float states, admitted by the code alone (@c admitFloatWideLane_) or by the code and the ionosphere-free phase
  * together (@c decideWlBranchOfPair_, whose decision table is @c decideWlBranch); a newcomer to a held set may have to
  * settle first (@c admitNewcomer_).  The rest of the file is what these forms share: the rounding and settle tests, the
- * persistence over time, and the run-end lines.
+ * receiver's scale, the persistence over time, and the run-end lines.
  */
 
 #include "filter/AmbiguityResolver.hpp"
+#include "common/EpochMeasurement.hpp"
 #include "common/GnssIdentity.hpp"
+#include "math/TimeUtils.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -38,12 +40,13 @@ WlBranchDecision decideWlBranch(double w, double sigma_w, double r0, double r1,
     const double d = w - std::round(w);
     out.cap_admits  = std::abs(d) + 3.0 * sigma_w <= wl_max_frac;
     if (form.by_rounding) {
-        out.p_wrong     = wlRoundingFailureProbability(w, sigma_w);
-        out.code_admits = wlCodeAdmitsByRounding(w, sigma_w, form.rounding_alpha);
+        out.p_wrong     = wlRoundingFailureProbability(w, sigma_w * form.rounding_scale);
+        out.rule_admits = wlCodeAdmitsByRounding(w, sigma_w * form.rounding_scale, form.rounding_alpha);
     } else {
-        out.code_admits = form.by_sigma ? wlCodeAdmitsBySigma(w, sigma_w, form.scale, form.alpha)
+        out.rule_admits = form.by_sigma ? wlCodeAdmitsBySigma(w, sigma_w, form.scale, form.alpha)
                                         : out.cap_admits;
     }
+    out.code_admits = out.rule_admits || form.added;
 
     // Three integers within reach: the code cannot tell the neighbours apart.
     if (1.0 + std::abs(d) <= 3.0 * sigma_w) {
@@ -134,6 +137,14 @@ std::string settleWords(bool armed, const WlSettleTest& t) {
     return armed ? fmt::format(" settle={:.2f} settle_n={} settled={}", t.max_stat, t.measured, t.refuse ? 0 : 1)
                  : std::string{};
 }
+
+/// The receiver's scale for the @c WLROUND line; nothing with wl_rounding_receiver_scale off.
+std::string scaleWords(bool armed, const WlReceiverScale& s) {
+    return armed ? fmt::format(" scale={:.4f}", s.scale) : std::string{};
+}
+
+/// A count of wide lanes for the run-end line: "satellite-epochs (satellites)".
+std::string laneWords(const WlLaneCount& c) { return fmt::format("{} ({})", c.epochs, c.satellites.size()); }
 } // namespace
 
 std::optional<AmbiguityResolver::WlcWideLane> AmbiguityResolver::decideWideLane_(
@@ -185,26 +196,33 @@ bool AmbiguityResolver::admitFloatWideLane_(const DdPair& p_hi, const DdPair& p_
     const bool   cap    = finite && std::abs(frac) + 3.0 * fw.sigma <= config_.wl_max_frac;
     WlSignalPairRule* const rule = wlSignalPairRule_(p_hi.sat_i, p_hi.signal, p_lo.signal, f1, f2);
     const bool by_rounding = config_.wl_admit_rounding_test && (!rule || rule->by_rounding);
+    const bool adds        = by_rounding && config_.wl_rounding_adds;   // else the rounding form replaces the rule
     bool ok = cap;
+    if (config_.wl_admit_sigma_test && finite && (!by_rounding || adds)) {
+        ok = wlCodeAdmitsBySigma(fw.w, fw.sigma, config_.wl_sigma_scale, config_.gate_alpha);
+        countWlForm_(ok, cap);
+    }
     if (by_rounding && finite) {
         // The rounding form, held over the persistence time with one integer.
         const RoundingVerdict v = roundingVerdict_(p_hi, p_lo, fw, cap, ep.tow);
-        ok = v.ripe;
-        if (v.passes && !v.ripe) ++wl_rounding_counters_.waiting;
-        if (v.ripe) {
-            ++wl_rounding_counters_.admitted;
-            if (!cap) ++wl_rounding_counters_.admitted_cap_refuses;
+        if (adds) {
+            countRoundingBesideRule_(p_hi.sat_i, v, ok, false);
+        } else {
+            if (v.passes && !v.ripe) ++wl_rounding_counters_.waiting;
+            if (v.ripe) {
+                ++wl_rounding_counters_.admitted;
+                if (!cap) ++wl_rounding_counters_.admitted_cap_refuses;
+            }
         }
+        ok = v.ripe || (adds && ok);
         if (ep.log_lines)
             wlcLog_(ep)->info("WLROUND tow={:.1f} sat_i={} sat_ref={} sig_hi={} sig_lo={} w={:.4f} sigma_w={:.4f} "
-                              "p_wrong={:.3e} alpha={:.1e} code={} cap={} run={:.1f} ripe={}{} decision={} reason=plain",
+                              "p_wrong={:.3e} alpha={:.1e} code={} cap={} run={:.1f} ripe={}{}{} decision={} reason=plain",
                               ep.tow, p_hi.sat_i, p_hi.sat_ref, p_hi.signal, p_lo.signal, fw.w,
                               fw.sigma, v.p_wrong, config_.wl_rounding_alpha, v.odds ? "admit" : "refuse",
                               cap ? "admit" : "refuse", v.run_s, v.ripe ? 1 : 0,
-                              settleWords(config_.wl_rounding_settle_test, v.settle), v.ripe ? "w0" : "none");
-    } else if (config_.wl_admit_sigma_test && finite) {
-        ok = wlCodeAdmitsBySigma(fw.w, fw.sigma, config_.wl_sigma_scale, config_.gate_alpha);
-        countWlForm_(ok, cap);
+                              settleWords(config_.wl_rounding_settle_test, v.settle),
+                              scaleWords(wlReceiverScaleActive(), wl_receiver_scale_), ok ? "w0" : "none");
     }
     if (rule && ok) ++rule->admitted;
     return ok;
@@ -272,23 +290,34 @@ bool AmbiguityResolver::decideWlBranchOfPair_(
 
     WlCodeForm form{ config_.wl_admit_sigma_test, config_.wl_sigma_scale, config_.gate_alpha };
     WlSignalPairRule* const rule = wlSignalPairRule_(p_hi.sat_i, p_hi.signal, p_lo.signal, f1, f2);
-    form.by_rounding    = config_.wl_admit_rounding_test && (!rule || rule->by_rounding);
+    const bool by_rounding = config_.wl_admit_rounding_test && (!rule || rule->by_rounding);
+    const bool adds        = by_rounding && config_.wl_rounding_adds;   // else the rounding form replaces the rule
+    const bool finite      = std::isfinite(fw.w) && std::isfinite(fw.sigma);
+
+    // The rounding form: its verdict must have held for the persistence time with one integer.
+    RoundingVerdict rounding;
+    if (by_rounding && finite) {
+        const bool cap = std::abs(fw.w - std::round(fw.w)) + 3.0 * fw.sigma <= config_.wl_max_frac;
+        rounding = roundingVerdict_(p_hi, p_lo, fw, cap, tow);
+    }
+    form.by_rounding    = by_rounding && !adds;
     form.rounding_alpha = config_.wl_rounding_alpha;
+    form.rounding_scale = wl_receiver_scale_.factor();
+    form.added          = adds && rounding.ripe;
     WlBranchDecision dec = decideWlBranch(fw.w, fw.sigma, r0, r1, sigma_n, gap,
                                           config_.wl_max_frac, form);
-    if (form.by_sigma && !form.by_rounding && std::isfinite(fw.w) && std::isfinite(fw.sigma))
-        countWlForm_(dec.code_admits, dec.cap_admits);
+    if (form.by_sigma && !form.by_rounding && finite)
+        countWlForm_(dec.rule_admits, dec.cap_admits);
+    if (adds && finite)
+        countRoundingBesideRule_(p_hi.sat_i, rounding, dec.rule_admits, dec.reason == WlBranchReason::Contradiction);
 
     // The phase's integer must have been decisive for the persistence time before a
     // decision by the phase, or a contradiction, takes effect.
     const std::string run_key = p_hi.sat_i + "|" + p_hi.sat_ref + "|" + p_hi.signal + "|"
                               + p_lo.signal;
 
-    // The rounding form: the code's own verdict must have held for the persistence time
-    // with one integer before the code admits alone (row Code).
-    RoundingVerdict rounding;
-    if (form.by_rounding && std::isfinite(fw.w) && std::isfinite(fw.sigma)) {
-        rounding = roundingVerdict_(p_hi, p_lo, fw, dec.cap_admits, tow);
+    // In the rule's place, the rounding form's verdict must have held before the code admits alone (row Code).
+    if (form.by_rounding && finite) {
         if (dec.reason == WlBranchReason::Code) {
             if (rounding.ripe) {
                 ++wl_rounding_counters_.admitted;
@@ -350,14 +379,15 @@ bool AmbiguityResolver::decideWlBranchOfPair_(
         wlBranchChoiceWord(dec.phase), persisted_s, wlBranchChoiceWord(dec.integer),
         wlBranchReasonWord(dec.reason));
 
-    if (form.by_rounding)
+    if (by_rounding)   // code= is the rounding form's word at this epoch, cap= the fixed rule's
         log_manager_.getLogger("ambiguity_resolver")->info(
             "WLROUND tow={:.1f} sat_i={} sat_ref={} sig_hi={} sig_lo={} w={:.4f} sigma_w={:.4f} "
-            "p_wrong={:.3e} alpha={:.1e} code={} cap={} run={:.1f} ripe={}{} decision={} reason={}",
-            tow, p_hi.sat_i, p_hi.sat_ref, p_hi.signal, p_lo.signal, fw.w, fw.sigma, dec.p_wrong,
-            form.rounding_alpha, dec.code_admits ? "admit" : "refuse", dec.cap_admits ? "admit" : "refuse",
+            "p_wrong={:.3e} alpha={:.1e} code={} cap={} run={:.1f} ripe={}{}{} decision={} reason={}",
+            tow, p_hi.sat_i, p_hi.sat_ref, p_hi.signal, p_lo.signal, fw.w, fw.sigma, finite ? rounding.p_wrong : nan,
+            form.rounding_alpha, rounding.odds ? "admit" : "refuse", dec.cap_admits ? "admit" : "refuse",
             rounding.run_s, rounding.ripe ? 1 : 0, settleWords(config_.wl_rounding_settle_test, rounding.settle),
-            wlBranchChoiceWord(dec.integer), wlBranchReasonWord(dec.reason));
+            scaleWords(wlReceiverScaleActive(), wl_receiver_scale_), wlBranchChoiceWord(dec.integer),
+            wlBranchReasonWord(dec.reason));
 
     if (dec.integer == WlBranchChoice::None) return false;
     dd_wl = static_cast<int>(dec.integer == WlBranchChoice::W1 ? w1 : w0);
@@ -369,8 +399,11 @@ AmbiguityResolver::RoundingVerdict AmbiguityResolver::roundingVerdict_(const DdP
     const std::string run_key = p_hi.sat_i + "|" + p_hi.sat_ref + "|" + p_hi.signal + "|" + p_lo.signal;
     WlRoundingCounters& c = wl_rounding_counters_;
     RoundingVerdict out;
-    out.p_wrong = wlRoundingFailureProbability(fw.w, fw.sigma);
-    out.odds    = wlCodeAdmitsByRounding(fw.w, fw.sigma, config_.wl_rounding_alpha);
+    const double sigma = fw.sigma * wl_receiver_scale_.factor();
+    out.p_wrong = wlRoundingFailureProbability(fw.w, sigma);
+    out.odds    = wlCodeAdmitsByRounding(fw.w, sigma, config_.wl_rounding_alpha);
+    if (!out.odds && wlReceiverScaleActive() && wlCodeAdmitsByRounding(fw.w, fw.sigma, config_.wl_rounding_alpha))
+        c.refused_by_scale.add(p_hi.sat_i);
     if (config_.wl_rounding_settle_test) {
         if (const auto test = wideLaneSettled_(run_key, p_hi, p_lo, fw, tow)) {   // none: the pair is held
             out.settle = *test;
@@ -395,6 +428,72 @@ AmbiguityResolver::RoundingVerdict AmbiguityResolver::roundingVerdict_(const DdP
     return out;
 }
 
+void AmbiguityResolver::countRoundingBesideRule_(const std::string& sat, const RoundingVerdict& rounding,
+                                                 bool rule_admits, bool contradicted) {
+    WlRoundingCounters& c = wl_rounding_counters_;
+    if (rounding.passes && !rounding.ripe) c.unripe.add(sat);
+    if (contradicted) {
+        if (rounding.ripe) c.contradicted.add(sat);
+        return;
+    }
+    if (rounding.ripe) (rule_admits ? c.by_both : c.by_rounding).add(sat);
+    else if (rule_admits) c.by_rule.add(sat);
+}
+
+void AmbiguityResolver::readPostFitRows(const EpochMeasurement& update) {
+    if (!wlReceiverScaleActive()) return;
+    postfit_rows_.clear();
+    const std::size_t n = std::min({ update.satellite_ids.size(), update.signal_types.size(),
+                                     static_cast<std::size_t>(update.residuals.size()) });
+    for (std::size_t k = 0; k < n; ++k) {
+        const std::string& signal = update.signal_types[k];
+        if (!hasSatPairSeparator(update.satellite_ids[k]) || signal.empty() || (signal[0] != 'C' && signal[0] != 'L'))
+            continue;
+        const auto i = static_cast<Eigen::Index>(k);
+        double var = 0.0;
+        if (update.R_full.rows() > i && update.R_full.cols() > i) var = update.R_full(i, i);
+        else if (update.R_v.size() > i) var = update.R_v(i);
+        const SatPairId pair = SatPairId::splitAtFirstDash(update.satellite_ids[k]);
+        postfit_rows_[pair.primary + "|" + signal] =
+            PostFitRow{ pair.reference, update.residuals(i), std::sqrt(std::max(var, 0.0)) };
+    }
+}
+
+void AmbiguityResolver::stepReceiverScale_(const WlcEpoch& ep, const std::vector<DdPair>& pairs,
+                                           const std::vector<PppObservation>& observations) {
+    if (!wlReceiverScaleActive() || observations.empty()) return;
+    std::map<std::string, double> values;
+    for (const WlcGroup& g : ep.groups) {
+        if (!g.split.usable) continue;
+        const WlcSignal& hi = g.signals[g.split.hi];
+        const WlcSignal& lo = g.signals[g.split.lo];
+        const DdPair&    p  = pairs[hi.pair_idx];
+        if (ep.released.count(p.sat_i) || ep.released.count(p.sat_ref)) continue;
+
+        // The row of one kind ('C' code, 'L' phase) of a phase signal; a code signal is the phase's with C for L.
+        const auto rowOf = [&](char kind, std::string signal) -> const PostFitRow* {
+            signal[0] = kind;
+            const auto it = postfit_rows_.find(p.sat_i + "|" + signal);
+            return it != postfit_rows_.end() && it->second.pivot == p.sat_ref ? &it->second : nullptr;
+        };
+        const PostFitRow* const c_hi = rowOf('C', hi.signal);
+        const PostFitRow* const c_lo = rowOf('C', lo.signal);
+        const PostFitRow* const l_hi = rowOf('L', hi.signal);
+        const PostFitRow* const l_lo = rowOf('L', lo.signal);
+        if (!c_hi || !c_lo || !l_hi || !l_lo) continue;
+        if (const auto value = wlScaleValue(hi.freq, lo.freq, { c_hi->residual, c_lo->residual, l_hi->residual,
+                                                                l_lo->residual, c_hi->sigma, c_lo->sigma }))
+            values[g.key] = *value;
+    }
+    postfit_rows_.clear();
+
+    wl_receiver_scale_ = wl_scale_window_.step(TimeUtils::continuousGpsSeconds(observations.front().time), values);
+    const WlReceiverScale& s = wl_receiver_scale_;
+    wl_rounding_counters_.scale.add(s.scale);
+    wlcLog_(ep)->info("WLSCALE tow={:.1f} scale={:.4f} rms={:.4f} rho={:.4f} values={} pairs={}", ep.tow, s.scale, s.rms,
+                      s.rho, s.values, s.pairs);
+}
+
 std::optional<WlSettleTest> AmbiguityResolver::wideLaneSettled_(const std::string& run_key, const DdPair& p_hi,
                                                                 const DdPair& p_lo, const FloatWidelane& fw,
                                                                 double tow) {
@@ -410,15 +509,16 @@ std::optional<WlSettleTest> AmbiguityResolver::wideLaneSettled_(const std::strin
                                        generation(p_lo.sat_i, p_lo.signal), generation(p_lo.sat_ref, p_lo.signal) };
     WlSettleRun& run = wl_settle_runs_[run_key];
     const double gap = tow - run.last_tow;
+    if (run.generations == now && gap == 0.0 && !run.floats.empty()) return run.test;   // asked already at this epoch
     if (run.generations != now || gap < 0.0 || gap > kWlSettleMaxGapS) run.floats.clear();
     run.generations = now;
     run.last_tow    = tow;
 
     const WlFloatSample sample{ fw.w, fw.sigma * fw.sigma };
-    const WlSettleTest  test = testWideLaneSettled(run.floats, sample, kPairConditionAlpha);
+    run.test = testWideLaneSettled(run.floats, sample, kPairConditionAlpha);
     run.floats.push_back(sample);
     while (run.floats.size() > static_cast<std::size_t>(kPairSettleWindowCalls)) run.floats.pop_front();
-    return test;
+    return run.test;
 }
 
 WlSignalPairRule* AmbiguityResolver::wlSignalPairRule_(const std::string& sat, const std::string& sig_hi,
@@ -433,24 +533,39 @@ WlSignalPairRule* AmbiguityResolver::wlSignalPairRule_(const std::string& sat, c
 
 std::string AmbiguityResolver::wlRoundingRunEndLine() const {
     const WlRoundingCounters& c = wl_rounding_counters_;
+    const std::string rule_name = config_.wl_admit_sigma_test ? "sigma rule" : "fixed rule";
+    const std::string test_name = config_.wl_rounding_adds ? rule_name + " or rounding test" : "rounding test";
     std::string pairs;
     for (const auto& [name, rule] : wl_signal_pairs_)
         pairs += fmt::format("{}{} half gap {:.3f}, {}, {} of {} pair-epochs admitted by the code",
                              pairs.empty() ? "; by signal pair (wl_rounding_scope phase_decidable): " : "; ", name,
-                             rule.half_gap,
-                             rule.by_rounding ? "rounding test" : config_.wl_admit_sigma_test ? "sigma rule" : "fixed rule",
-                             rule.admitted, rule.tested);
+                             rule.half_gap, rule.by_rounding ? test_name : rule_name, rule.admitted, rule.tested);
     std::string settle;
     if (config_.wl_rounding_settle_test)
         settle = fmt::format("; settle test (wl_rounding_settle_test): {} pair-epochs tested, {} refused, {} of them "
                              "passed by the odds, {} without an earlier epoch to compare with",
                              c.settle_tested, c.settle_refused, c.settle_refused_odds, c.settle_unmeasured);
+    std::string scale;
+    if (wlReceiverScaleActive())
+        scale = fmt::format("; the receiver's scale (wl_rounding_receiver_scale): {} epochs, {} of them over 1, smallest "
+                            "{:.2f}, median {:.2f}, largest {:.2f}; satellite-epochs (satellites) whose odds pass without it "
+                            "and fail with it {}",
+                            c.scale.epochs, c.scale.over_one, c.scale.at(0.0), c.scale.at(0.5), c.scale.at(1.0),
+                            laneWords(c.refused_by_scale));
+    if (config_.wl_rounding_adds)
+        return fmt::format("Wide-lane admission by the {} or the rounding failure probability (level {:.1e}, held {:.0f} s), "
+                           "in satellite-epochs (satellites): admitted by the rule alone {}, by the odds alone {}, by both "
+                           "{}; the odds pass and have not yet held {}, have held and are contradicted by the phase {}; "
+                           "{} pair-epochs tested, {} passed (wl_rounding_adds)",
+                           rule_name, config_.wl_rounding_alpha, config_.wl_branch_persist_s, laneWords(c.by_rule),
+                           laneWords(c.by_rounding), laneWords(c.by_both), laneWords(c.unripe), laneWords(c.contradicted),
+                           c.tested, c.passed) + scale + settle + pairs;
     return fmt::format("Wide-lane admission by the rounding failure probability (level {:.1e}, "
                        "held {:.0f} s): {} pair-epochs tested, {} passed, {} waiting for the run to hold, {} admitted "
                        "({} of them refused by the fixed rule), {} refused that the fixed rule admits "
                        "(wl_admit_rounding_test)",
                        config_.wl_rounding_alpha, config_.wl_branch_persist_s, c.tested, c.passed, c.waiting,
-                       c.admitted, c.admitted_cap_refuses, c.refused_cap_admits) + settle + pairs;
+                       c.admitted, c.admitted_cap_refuses, c.refused_cap_admits) + scale + settle + pairs;
 }
 
 std::string AmbiguityResolver::wlNewcomerRunEndLine() const {
