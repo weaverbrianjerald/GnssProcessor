@@ -120,3 +120,15 @@ Script: `otl_gridguard.py` in the study's folder (`D:/GnssProcessorSupport/gates
 
 Owed on the round's engine, besides section 5: with the bound at 2, two user starts and one network start-up equal to the
 runs without it to the byte, apart from the start-up lines; no reference station is refused.
+
+### 2 mm or 5 (2026-12-07)
+
+Over the same 3,237 records, with a refused station's error being the loading it goes without:
+
+- **5 mm refuses** 183 records, and at every one no loading is better than the grid.
+- **5 mm keeps** 366 records that 2 mm refuses, and at 334 of those the grid is worse than no loading.
+- **The error left,** rms: 9.3 mm at 2, 11.2 at 5, 46.0 without a check. At 1.5 it is 9.3 too, at 1 and at 3 it is 9.9.
+- **South America goes the other way:** of its 10 records between 2 and 5 mm the grid is better than no loading at 9, by up
+  to 14 mm (BRAZ00BRA), six of them in the data tree's folders.
+
+So the bound stays 2. Script: `otl_gridbound.py`, same folder.
