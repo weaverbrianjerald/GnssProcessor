@@ -5,14 +5,14 @@
 - **id:** LLO
 - **topic:** slip
 - **status:** open
-- **summary:** The user's slip detector reads a satellite's loss-of-lock bits only at an epoch where it can form a wide-lane pair. At a one-band epoch the ambiguity goes on across a reported break. The key `estimation.cycle_slip.lli_one_band_reset` (default off) makes such a bit reset the ambiguity. Written 2026-12-06, built in merge round 25 (engine m1207r25), armed nowhere; the key has not been run.
+- **summary:** The user's slip detector reads a satellite's loss-of-lock bits only at an epoch where it can form a wide-lane pair. At a one-band epoch the ambiguity goes on across a reported break. The key `estimation.cycle_slip.lli_one_band_reset` (default off) makes such a bit reset the ambiguity. Written 2026-12-06, built in merge round 25 (engine m1207r25), run 2026-12-07: no integer changes, no harm, one pre-set bar missed. Armed nowhere: the author's question (decision S24), prepared on the branch `arm/ge-user-oneband-2026-12-07`.
 - **dates in the text:** 2026-12-06, 2026-12-07
 - **knobs / posture:** `estimation.cycle_slip.lli_one_band_reset`, default false, in no reference file.
 - **code:** `src/core/slip/MwSlipDetectorEpoch.cpp` (`collectLaneSamples_`, `resetOnOneBandLockLoss_`), `include/slip/MwSlipDetector.hpp` (`applyUserLockLossScope`, `drainOneBandLockLosses`), the owners `src/core/realtime/RealTimeEngineSlipQc.cpp` and `src/core/slip/CycleSlipDetection.cpp`; `tests/test_mw_one_band_lock_loss.cpp`. Branch `slip/one-band-lock-loss-2026-12-06`.
-- **run dirs:** none of this card. The arms, written and not run: `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROUND25_ARMS.md`. The evidence: `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROW.md` section 24 ("Beside the order"), `grade_oneband.txt`; the network counts: `D:/GnssProcessorSupport/gates/merge_1207r25/tools/net_oneband.py` and `net_oneband_rev.py`.
+- **run dirs:** `D:/GnssProcessorSupport/runs_ge/_rap_GL5wlto_*`, `_rap_GS5wlto_*`, `_rap_GL5wos_*` and `D:/GnssProcessorSupport/runs_gps/_rap_BA24slo_*`; the plan `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROUND25_ARMS.md`, the reading `ROW.md` section 35 there. The evidence before them: `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROW.md` section 24 ("Beside the order"), `grade_oneband.txt`; the network counts: `D:/GnssProcessorSupport/gates/merge_1207r25/tools/net_oneband.py` and `net_oneband_rev.py`.
 - **source:** found beside the rows of card [LLT](LLT-LOCK-LOSS-ON-TAKEN-SIGNALS.md); the managing session's order AC of 2026-12-06.
 
-**Outcome.** Open. Over the 85 long two-system starts, 209 satellite-epochs carry a loss-of-lock bit on a taken signal where the satellite has one band. In 70 of them the ambiguity goes on from the epoch before, and at least 28 of those are real slips: 12 put more than 1 m into the slant ionosphere. 31 are no slip. The position hardly sees it. With the key on, the bit resets the ambiguity. The network does not have the defect. The code is in merge round 25, default off; the arms are written and not run.
+**Outcome.** Open. At an epoch with one band the user ignores a satellite's loss-of-lock bit, and the ambiguity goes on across it: 70 times in the 85 long two-system starts, at least 28 of them real slips. With the key the bit resets the ambiguity. Six of the seven readings set before the runs pass: no integer changes, and no start moves by more than 0.015 cm. One misses its bar: the slant ionosphere still steps, by what that epoch's code alone gives. Not armed: the author's question. The network does not have the defect.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -138,3 +138,47 @@ can be fixed again, with the key or without it: the key can cost nine epochs of 
 more at 144_ascg), and can spare four of a wrong one.
 
 Section 3's readings stand, with 12 fixed epochs for ten. `ROUND25_ARMS.md` section 3 adds what each reading must give on this base.
+
+## 6. Result of 2026-12-07: the key on
+
+**No stop and no harm. Six of the seven readings pass, one misses its bar. Not armed (decision S24 of the managing session): the author's
+question.** Prepared on the branch `arm/ge-user-oneband-2026-12-07`.
+
+259 runs on engine m1207r25 (`D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROW.md` section 35): the key alone on the two-system base
+(GL5wlto, GS5wlto: 85 field starts of 5 h and 85 of 3 h) and on the GPS-only row (BA24slo, 85 starts), with two simulator starts each. The
+seven readings were written before the runs (`ROUND25_ARMS.md` section 3); the figures below are the two-system rows'.
+
+| reading | verdict | read |
+|---|---|---|
+| 1. the key acts | passes | 5 h: 209 events, 70 carried; 3 h: 127 and 44; event by event those of the observation files |
+| 2. nothing else moves | passes | 61, 68 and both simulator starts identical in every CSV; the others up to their first event |
+| **3. the slip stays out of the ionosphere** | **misses** | below |
+| 4. the fixed cases | passes | 12 of 12 reset; no other satellite leaves the held set |
+| 5. integers | passes | 10,616 and 7,134 pairs held in common, all equal |
+| 6. no harm | passes | no first lasting hold moves; settled 1.52 cm, unmoved; the largest change at any start 0.015 cm |
+| 7. right holds | passes | the two satellites that are ever held again come back at the same epoch |
+
+The GPS-only row passes the same six.
+
+**Reading 3, the missed bar.** Asked: a step of the slant ionosphere under 0.2 m at three fixed slips, and at most two of the 28 slips over
+1 m.
+
+| | without the key | with it |
+|---|---|---|
+| the three fixed slips (143_badg G14, 143_scrz G28, 145_arht G08), m | 0.54, 2.14, 8.80 | 0.02, 0.74, 2.24 |
+| of the 28 slips, over 1 m | 12 | 6 |
+| the 28 slips: median, largest, m | 0.62, 26.8 | 0.49, 3.7 |
+| **the 31 false bits: median, largest, m** | 0.05, 0.5 | **0.19, 0.8** |
+
+- **The step that remains is the epoch's own code, not the slip** (correlation 0.97). The reset frees the one phase, so the one code row moves
+  the ionosphere, by about a third of its innovation. These satellites stand at 10 to 29 degrees, where the code is off by 1 to 3 m; at the
+  two largest it is off by over 9 m.
+- **The price is at the false bits:** 0.19 m in place of 0.05, for that epoch.
+- Three minutes after a slip the ionosphere is equally far off with the key and without it.
+
+The variant that leaves the satellite's rows out at such an epoch is not built: by the traces it only moves the step to the next epoch
+(`ONE_BAND_VARIANT.md` in the same folder, a desk opinion). The bar should have read 0.2 m after taking off what the epoch's code alone does,
+which the key would pass at all but one of the 28 slips (0.22 m); that is written after the result, so the miss stands.
+
+**To do.** A false bit on a high, held satellite would cost the most. None occurred in the five days: the highest carried event stands at 29
+degrees, the highest fixed one at 16.
