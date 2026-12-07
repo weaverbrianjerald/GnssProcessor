@@ -73,6 +73,50 @@ struct PairSigmaTest {
 PairSigmaTest testPairsBySigma(const std::vector<double>& frac, const std::vector<double>& sigma,
                                double scale, double alpha_call);
 
+/// The floor of the pair test for settled arcs (@c nl_pair_test_floor_cyc, @c nl_pair_test_floor_min_age_s).
+struct PairTestFloor {
+    double cyc{ 0.0 };         ///< The floor [cycles]; 0: none.
+    double min_age_s{ 600.0 }; ///< How long every arc of a pair must have stood for the pair to get it [s].
+};
+
+/// The narrow-lane pair test of one call with the floor for settled arcs (@ref testPairsWithFloor).
+struct PairFloorTest {
+    PairSigmaTest    plain;              ///< The test without the floor.
+    PairSigmaTest    test;               ///< The test with it: the verdict in force.
+    int              floored{ 0 };       ///< Pairs the floor applies to.
+    std::vector<int> over;               ///< The pairs over the bound without the floor, by index.
+    double           youngest_s{ 0.0 };  ///< The age of the youngest arc among those pairs [s].
+    bool             young_over{ false };///< One of those pairs is under the age limit.
+
+    /// The floor lets the call through: refused without it, not refused with it.
+    bool admits() const { return plain.refuse && !test.refuse; }
+};
+
+/**
+ * @brief The narrow-lane pair test with a floor on the sigma of the pairs whose arcs are settled.
+ *
+ * The formal sigma of an arc falls as if the phase errors of its epochs were independent.  Over an hour they are not
+ * (multipath, troposphere): the float stays some hundredths of a cycle from its right integer while the sigma goes on
+ * falling, and @ref testPairsBySigma refuses the pair for as long as it is up.  The floor is the part of the error that
+ * does not average.  It is added to the variance a pair is tested on, (scale * sigma)^2 + floor^2: the class scale corrects
+ * the formal sigma and does not multiply the floor.
+ *
+ * A pair under the age limit is tested exactly as without the floor.  Just after a slip the fraction may be that of a
+ * wrong integer, still moving, and the sigma is wide enough for a floor to hide it.  Nor does the floor give a scale to a
+ * pair that has none.
+ *
+ * @param frac       Per pair, the distance of the float from the fixed integer [cycles].
+ * @param sigma      Per pair, the formal sigma of the float without any error floor [cycles].
+ * @param age_s      Per pair, how long the youngest of its arcs has stood [s].
+ * @param floor      The floor and its age limit; with a floor of 0 the two tests are one.
+ * @param scale      The receiver class's error scale, >= 1.
+ * @param alpha_call False-refusal rate per call, in (0, 1).
+ * @return The test with the floor and without it.
+ */
+PairFloorTest testPairsWithFloor(const std::vector<double>& frac, const std::vector<double>& sigma,
+                                 const std::vector<double>& age_s, const PairTestFloor& floor, double scale,
+                                 double alpha_call);
+
 /**
  * @brief The log-odds of a pair's nearest integer against the next one, given where its float sits:
  *        (1 - 2|f|) / (2 sigma^2), the log of exp((1 - 2|f|) / (2 sigma^2)) (a Gaussian float of sd sigma at
@@ -633,6 +677,22 @@ struct PairScopeCounts {
     long long refuses{ 0 };                ///< Calls the scope in force refuses and the group scope admits.
 };
 
+/// The upper ends [s] of the age bands in which PairFloorCounts::admitted counts the calls; the last band has none.
+inline constexpr std::array<double, 4> kPairFloorAgeBandsS{ 600.0, 1800.0, 3600.0, 7200.0 };
+
+/// What the floor of the pair test did (@ref testPairsWithFloor), over the calls the test refuses without it.
+struct PairFloorCounts {
+    std::array<long long, kPairFloorAgeBandsS.size() + 1> admitted{};  ///< Let through, by PairFloorTest::youngest_s.
+    long long passed{ 0 };         ///< ... of which every later gate admitted too.
+    long long refused_young{ 0 };  ///< Still refused: a pair over the bound is under the age limit.
+    long long refused_old{ 0 };    ///< Still refused, by pairs that have the floor.
+
+    /// Counts one call.
+    void note(const PairFloorTest& t);
+    /// The run-end clause; empty without a floor.
+    std::string clause(const PairTestFloor& floor) const;
+};
+
 /// Run counters of the fixing-gate forms (one line at run end when any form is armed).
 struct FixingGateCounters {
     long long sigma_gate_passed{ 0 };      ///< Calls whose 3D position sigma exceeded max_position_sigma_m and went on to the search (success_rate_replaces_sigma_gate).
@@ -642,6 +702,7 @@ struct FixingGateCounters {
     long long pair_refused_cap_admits{ 0 };   ///< ... of which the fixed cap would have admitted.
     long long pair_admitted_cap_refuses{ 0 }; ///< Calls the pair form admitted that the fixed cap would have refused.
     long long pair_no_scale{ 0 };          ///< Pairs without a scale (not tested).
+    PairFloorCounts pair_floor;            ///< The pair test's floor for settled arcs (nl_pair_test_floor_cyc).
     long long wl_tests{ 0 };               ///< Wide-lane rows tested by the admission form.
     long long wl_admitted_cap_refuses{ 0 };   ///< Rows the form admitted that the fixed rule would have refused.
     long long wl_refused_cap_admits{ 0 };     ///< Rows the form refused that the fixed rule would have admitted.

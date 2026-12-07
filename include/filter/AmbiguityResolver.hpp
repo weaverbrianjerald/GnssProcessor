@@ -237,6 +237,7 @@ struct AmbiguityResolverConfig {
     bool   success_rate_replaces_sigma_gate{ false };  ///< The fixed position-sigma gate (max_position_sigma_m) refuses nothing; the search's success-rate test decides (counted). Main search path only.
     bool   no_ratio_upper_bound{ false };  ///< No upper bound on the ratio: a ratio above ratio_upper_bound refuses nothing (counted). The unheld search keeps its own degeneracy test.
     bool   nl_pair_sigma_test{ false };    ///< The pair test as |frac| over nl_sigma_scale times the unfloored formal sigma (testPairsBySigma) in place of nl_max_per_pair_frac.
+    PairTestFloor nl_pair_test_floor;      ///< With nl_pair_sigma_test: the floor of that test for pairs whose arcs are settled, and the age that takes (testPairsWithFloor).
     bool   nl_pair_settle_test{ false };   ///< With nl_pair_sigma_test: a call the fit admits waits while a new arc's float moves more than its nested variance allows, or has no run yet (testPairsSettled).
     bool   nl_pair_held_through_reference{ false };  ///< With a condition of the pair form: a pair the resolver holds is no new arc to the conditions, also where a change of reference satellite has carried its sigma above their bound (AmbiguityResolver::candidateHeld_).
     bool   nl_pair_common_test{ false };   ///< With nl_pair_sigma_test: a call in which the new arcs of one pivot group share a common fraction (the pivot's own ambiguity off) is refused (testGroupsCommonFraction).
@@ -1305,6 +1306,9 @@ public:
             || config_.success_rate_replaces_sigma_gate;
     }
 
+    /// True when the pair test has its floor for settled arcs (nl_pair_test_floor_cyc, with nl_pair_sigma_test).
+    bool pairTestFloorActive() const { return config_.nl_pair_sigma_test && config_.nl_pair_test_floor.cyc > 0.0; }
+
     /// True when the pair form's settle or common-fraction condition is in force (each needs
     /// nl_pair_sigma_test).
     bool pairConditionsActive() const {
@@ -1325,9 +1329,9 @@ public:
      * them are over kGivenArcFarSigma of their sigmas; with a bound on that fit, how many calls it refused that the odds
      * admit.
      * With nl_pair_held_through_reference, a run in which a hold was carried through a change of reference satellite
-     * (@ref candidateHeld_) says how often.
+     * (@ref candidateHeld_) says how often.  With the pair test's floor, the last clause says what it did.
      *
-     * @return One line; written only when @ref pairConditionsActive.
+     * @return One line; written only when @ref pairConditionsActive or @ref pairTestFloorActive.
      */
     std::string pairConditionsRunEndLine() const;
 
@@ -2014,6 +2018,7 @@ private:
         int      epochs{ 0 };       ///< Consecutive epochs since arc birth / last refloat.
         double   info{ 0.0 };       ///< Sum of sin^2(elevation) over those epochs.
         uint64_t generation{ 0 };   ///< The key's continuity generation the arc started at (StateManager::getAmbiguityGeneration).
+        double   start_s{ -1.0 };   ///< The time of its first epoch [continuous GPS seconds]; negative while no epoch had one.
     };
 
     /// Per-ambiguity-key arc maturity, maintained by refreshArcAges_ (@c GnssProcessor::AmbiguityResolver::refreshArcAges_).
@@ -2042,6 +2047,10 @@ private:
 
     /// Arc age (epochs) of @c "SAT|SIGNAL"; 0 if unknown.
     int arcAgeOf_(const std::string& sat, const std::string& signal) const;
+
+    /// How long the arc of @c "SAT|SIGNAL" has stood at @p now_s [s, continuous GPS seconds in]; 0 if unknown.  The time
+    /// since its first epoch, so it means the same at any data rate.
+    double arcAgeSecondsOf_(const std::string& sat, const std::string& signal, double now_s) const;
 
     /// Accumulated sin^2(el) information of @c "SAT|SIGNAL"; 0 if unknown.
     double arcInfoOf_(const std::string& sat, const std::string& signal) const;
@@ -2191,20 +2200,32 @@ private:
     bool ratioBoundRejects_(const AmbiguityResolution& accepted) const;
 
     /**
+     * @brief How long the youngest of each candidate's four arcs has stood: both satellites, both primary signals.
+     * @param candidates   The narrow-lane candidates.
+     * @param pairs        The epoch's DD pairs.
+     * @param observations The epoch's observations (its time); without one every age is 0.
+     * @return Per candidate, the age [s].
+     */
+    std::vector<double> candidateAges_(const std::vector<NlCandidate>& candidates, const std::vector<DdPair>& pairs,
+                                       const std::vector<PppObservation>& observations) const;
+
+    /**
      * @brief The narrow-lane pair test in the fraction's own scale on the full set
-     *        (@ref AmbiguityResolverConfig::nl_pair_sigma_test), with its counters.
+     *        (@ref AmbiguityResolverConfig::nl_pair_sigma_test), with its counters and with its floor for
+     *        settled arcs (@ref AmbiguityResolverConfig::nl_pair_test_floor).
      *
      * @param y             The searched floats (N_1-aligned) [cycles].
      * @param afix          The best integer candidate [cycles].
      * @param q_formal_diag The diagonal of the searched covariance before the error floor [cycles^2].
      * @param n             Number of candidates.
+     * @param age_s         Per candidate, how long its youngest arc has stood [s]; read only with the floor.
      * @param max_frac      Written: the refused pair's |frac| when refused, else the largest |frac|.
      * @param worst         Written: the index of the pair with the largest statistic.
-     * @return True when the call is refused.
+     * @return The test; PairFloorTest::test holds the verdict.
      */
-    bool pairTestBySigmaRefuses_(const Eigen::VectorXd& y, const Eigen::VectorXd& afix,
-                                 const Eigen::VectorXd& q_formal_diag, int n,
-                                 double& max_frac, int& worst);
+    PairFloorTest pairTestBySigma_(const Eigen::VectorXd& y, const Eigen::VectorXd& afix,
+                                   const Eigen::VectorXd& q_formal_diag, int n, const std::vector<double>& age_s,
+                                   double& max_frac, int& worst);
 
     /**
      * @brief True when the resolver holds a narrow-lane candidate, whichever satellite it is now expressed against:

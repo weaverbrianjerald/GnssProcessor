@@ -15,6 +15,7 @@
 #include "common/Constants.hpp"
 #include "common/GnssIdentity.hpp"
 #include "math/Symmetrize.hpp"
+#include "math/TimeUtils.hpp"
 #include "realtime/ThirdSignal.hpp"
 #include <cmath>
 #include <algorithm>
@@ -167,6 +168,7 @@ QbCond qbCondition(const Eigen::MatrixXd& Qb_cycles) {
 
 void AmbiguityResolver::refreshArcAges_(const StateManager& state_manager,
                                         const std::vector<PppObservation>& observations) {
+    const double now_s = observations.empty() ? -1.0 : TimeUtils::continuousGpsSeconds(observations.front().time);
     // satellite -> elevation in degrees (the same field the AR elevation mask uses).
     std::map<std::string, double> sat_elev;
     for (const auto& obs : observations) sat_elev[obs.satellite] = obs.elevation;
@@ -196,6 +198,7 @@ void AmbiguityResolver::refreshArcAges_(const StateManager& state_manager,
         }
 
         ++a.epochs;
+        if (a.start_s < 0.0) a.start_s = now_s;
         const auto it = sat_elev.find(parts->satellite);
         if (it != sat_elev.end() && it->second > 0.0) {
             // Same sin(el) form as the elevation stochastic model
@@ -295,6 +298,27 @@ int AmbiguityResolver::arcAgeOf_(const std::string& sat,
                                  const std::string& signal) const {
     const auto it = arcs_.find(sat + "|" + signal);
     return (it == arcs_.end()) ? 0 : it->second.epochs;
+}
+
+double AmbiguityResolver::arcAgeSecondsOf_(const std::string& sat, const std::string& signal, double now_s) const {
+    const auto it = arcs_.find(sat + "|" + signal);
+    if (it == arcs_.end() || it->second.start_s < 0.0) return 0.0;
+    return 1e-3 * static_cast<double>(TimeUtils::elapsedMs(now_s, it->second.start_s));
+}
+
+std::vector<double> AmbiguityResolver::candidateAges_(const std::vector<NlCandidate>& candidates,
+                                                      const std::vector<DdPair>& pairs,
+                                                      const std::vector<PppObservation>& observations) const {
+    std::vector<double> ages(candidates.size(), 0.0);
+    if (observations.empty()) return ages;
+    const double now_s = TimeUtils::continuousGpsSeconds(observations.front().time);
+    for (std::size_t k = 0; k < candidates.size(); ++k) {
+        const DdPair& hi = pairs[candidates[k].dd_idx_1];
+        const DdPair& lo = pairs[candidates[k].dd_idx_2];
+        ages[k] = std::min({ arcAgeSecondsOf_(hi.sat_i, hi.signal, now_s), arcAgeSecondsOf_(hi.sat_ref, hi.signal, now_s),
+                             arcAgeSecondsOf_(lo.sat_i, lo.signal, now_s), arcAgeSecondsOf_(lo.sat_ref, lo.signal, now_s) });
+    }
+    return ages;
 }
 
 double AmbiguityResolver::arcInfoOf_(const std::string& sat,
@@ -2233,9 +2257,9 @@ bool AmbiguityResolver::ratioBoundRejects_(const AmbiguityResolution& accepted) 
     return accepted.ratio > config_.ratio_upper_bound;
 }
 
-bool AmbiguityResolver::pairTestBySigmaRefuses_(const Eigen::VectorXd& y, const Eigen::VectorXd& afix,
-                                                const Eigen::VectorXd& q_formal_diag, int n,
-                                                double& max_frac, int& worst) {
+PairFloorTest AmbiguityResolver::pairTestBySigma_(const Eigen::VectorXd& y, const Eigen::VectorXd& afix,
+                                                  const Eigen::VectorXd& q_formal_diag, int n,
+                                                  const std::vector<double>& age_s, double& max_frac, int& worst) {
     std::vector<double> frac(n), sigma(n);
     max_frac = 0.0;
     for (int k = 0; k < n; ++k) {
@@ -2243,13 +2267,16 @@ bool AmbiguityResolver::pairTestBySigmaRefuses_(const Eigen::VectorXd& y, const 
         sigma[k] = q_formal_diag(k) > 0.0 ? std::sqrt(q_formal_diag(k)) : 0.0;
         max_frac = std::max(max_frac, std::abs(frac[k]));
     }
-    const PairSigmaTest t = testPairsBySigma(frac, sigma, config_.nl_sigma_scale, config_.gate_alpha);
+    const PairFloorTest call = testPairsWithFloor(frac, sigma, age_s, config_.nl_pair_test_floor,
+                                                  config_.nl_sigma_scale, config_.gate_alpha);
+    const PairSigmaTest& t = call.test;
     worst = t.worst >= 0 ? t.worst : 0;
     if (t.refuse) max_frac = std::abs(frac[t.worst]);   // the refused pair's own fraction
 
     FixingGateCounters& c = fixing_gate_counters_;
     ++c.pair_tests;
     c.pair_no_scale += t.no_scale;
+    if (pairTestFloorActive()) c.pair_floor.note(call);
     double cap_frac = 0.0;
     for (double f : frac) cap_frac = std::max(cap_frac, std::abs(f));
     const bool cap_refuses = cap_frac > config_.nl_max_per_pair_frac;
@@ -2261,10 +2288,13 @@ bool AmbiguityResolver::pairTestBySigmaRefuses_(const Eigen::VectorXd& y, const 
     }
     log_manager_.getLogger("ambiguity_resolver")->debug(
         "PAIRSIGMA n={} max_stat={:.3f} threshold={:.3f} worst={} scale={:.2f} no_scale={} "
-        "cap_frac={:.3f} refuse={} cap_refuses={}",
+        "cap_frac={:.3f} refuse={} cap_refuses={}{}",
         n, t.max_stat, t.threshold, t.worst, config_.nl_sigma_scale, t.no_scale, cap_frac,
-        t.refuse ? 1 : 0, cap_refuses ? 1 : 0);
-    return t.refuse;
+        t.refuse ? 1 : 0, cap_refuses ? 1 : 0,
+        pairTestFloorActive() ? fmt::format(" plain_stat={:.3f} plain_worst={} plain_refuse={} floored={}",
+                                            call.plain.max_stat, call.plain.worst, call.plain.refuse ? 1 : 0, call.floored)
+                              : std::string());
+    return call;
 }
 
 std::string formatSearchCovarianceLine(double tow, const std::vector<std::string>& labels, const Eigen::VectorXd& y,
@@ -2589,7 +2619,8 @@ std::string AmbiguityResolver::pairConditionsRunEndLine() const {
          + pairScopesClauses_()
          + (c.held_over_bound > 0
                 ? fmt::format("; {} pair-epochs read as held through a change of reference satellite", c.held_over_bound)
-                : std::string());
+                : std::string())
+         + (pairTestFloorActive() ? c.pair_floor.clause(config_.nl_pair_test_floor) : std::string());
 }
 
 std::string AmbiguityResolver::pairScopesClauses_() const {
@@ -3329,6 +3360,10 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         pairRuns_(keys, wl, y_for_mlambda, q_conditions, settle_y0, settle_q0, settle_has_run);
     }
 
+    // How long each candidate's arcs have stood: the pair test's floor is for settled ones (nl_pair_test_floor_cyc).
+    const std::vector<double> candidate_age_s =
+        pairTestFloorActive() ? candidateAges_(nl_candidates, pairs, observations) : std::vector<double>();
+
     // Stage S8 for a kept subset of the candidates (partial fixing, or the free
     // candidates of search_unheld_only): two pseudo-observation rows per kept candidate
     // (both primary signals) and one per fixed extra signal, at the hold variance, from
@@ -3479,6 +3514,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     int    worst_pair_k  = -1;
     bool   full_ok       = true;
     ArEnding refused_by  = ArEnding::None;   // the battery's first refusal of the full set
+    PairFloorTest pair_test;                 // the pair test of the full set, when the battery comes to it
 
     const double log_odds = searchLogOdds(s(0), s(1));
     const bool ratio_refuses = config_.ratio_odds_form ? !(log_odds >= kPairSmallCallMinLogOdds)
@@ -3519,8 +3555,9 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
             full_ok = false;
             refused_by = ArEnding::SuccessRate;
         } else if (config_.nl_pair_sigma_test) {
-            if (pairTestBySigmaRefuses_(y_for_mlambda, afix_n1, q_formal_diag, n_nl,
-                                        max_pair_frac, worst_pair_k)) {
+            pair_test = pairTestBySigma_(y_for_mlambda, afix_n1, q_formal_diag, n_nl, candidate_age_s,
+                                         max_pair_frac, worst_pair_k);
+            if (pair_test.test.refuse) {
                 const auto& nlc = nl_candidates[worst_pair_k];
                 log->info("WL-constrained AR rejecting fix despite passing ratio ({:.2f}) and "
                           "P_s={:.5f}: pair {}-{} |frac|={:.3f} cyc over its scaled sigma "
@@ -3588,6 +3625,18 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                 refused_by = ArEnding::PairFrac;
             }
         }
+    }
+
+    if (pair_test.admits()) {   // the floor let the call through: an event, with its pairs
+        if (full_ok) ++fixing_gate_counters_.pair_floor.passed;
+        std::string body;
+        for (const int k : pair_test.over) {
+            const DdPair& p = pairs[nl_candidates[k].dd_idx_1];
+            body += fmt::format(" {}-{}:{:.4f}:{:.4f}:{:.0f}", p.sat_i, p.sat_ref, y_for_mlambda(k) - afix_n1(k),
+                                std::sqrt(q_formal_diag(k)), candidate_age_s[k]);
+        }
+        log->info("PAIRFLOOR tow={:.1f} n={} plain_stat={:.3f} stat={:.3f} threshold={:.3f} passed={}{}", ep.tow, n_nl,
+                  pair_test.plain.max_stat, pair_test.test.max_stat, pair_test.test.threshold, full_ok ? 1 : 0, body);
     }
 
     if (!full_ok) {

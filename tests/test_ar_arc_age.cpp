@@ -23,6 +23,7 @@
 #include "filter/StateKeySchema.hpp"
 #include "filter/StateManager.hpp"
 #include "logging/LogManager.hpp"
+#include "math/TimeUtils.hpp"
 
 #include <string>
 #include <vector>
@@ -36,6 +37,9 @@ struct ArArcAgeTestAccess {
     }
     static double info(const AmbiguityResolver& r, const std::string& sat, const std::string& sig) {
         return r.arcInfoOf_(sat, sig);
+    }
+    static double seconds(const AmbiguityResolver& r, const std::string& sat, const std::string& sig, double now_s) {
+        return r.arcAgeSecondsOf_(sat, sig, now_s);
     }
 };
 
@@ -87,6 +91,34 @@ struct Bed {
 };
 
 } // namespace
+
+TEST(ArArcAgeTest, TheAgeInSecondsIsTheTimeSinceTheArcsFirstEpoch) {
+    for (const double step : { 1.0, 30.0 }) {
+        SCOPED_TRACE(step);
+        Bed b;
+        // Ten epochs across the end of a week, then a refloat of G01, then three more.
+        GnssTime t{ 2300, 604800.0 - 5.0 * step };
+        double now = 0.0;
+        const auto epoch = [&] {
+            std::vector<PppObservation> obs = b.obs;
+            for (PppObservation& o : obs) o.time = t;
+            b.resolver.resolve(b.sm, obs);
+            now = TimeUtils::continuousGpsSeconds(t);
+            t.tow += step;
+            if (t.tow >= 604800.0) { t.tow -= 604800.0; ++t.week; }
+        };
+        const auto seconds = [&](const char* sat) { return Access::seconds(b.resolver, sat, "L1C", now); };
+        epoch();
+        EXPECT_DOUBLE_EQ(seconds("G01"), 0.0);
+        for (int i = 0; i < 9; ++i) epoch();
+        EXPECT_DOUBLE_EQ(seconds("G01"), 9.0 * step);
+        ASSERT_TRUE(b.sm.resetAmbiguity(b.k1, 10.0));
+        for (int i = 0; i < 3; ++i) epoch();
+        EXPECT_DOUBLE_EQ(seconds("G01"), 2.0 * step);
+        EXPECT_DOUBLE_EQ(seconds("G02"), 12.0 * step);
+        EXPECT_DOUBLE_EQ(seconds("G03"), 0.0);   // unknown
+    }
+}
 
 TEST(ArArcAgeTest, AgeCountsEpochsAndInformationSumsSinSquared) {
     Bed b;

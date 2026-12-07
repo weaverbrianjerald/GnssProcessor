@@ -76,6 +76,7 @@ TEST(AmbiguityResolverSetupTest, CopiesEveryFieldOfTheResolverConfiguration) {
         "nl_pair_settle_test": true, "nl_pair_common_test": true, "nl_pair_small_call_odds": true, "search_includes_pivot": true,
         "nl_pair_small_call_scope": "conditional", "nl_pair_common_scope": "fisher",
         "nl_pair_held_through_reference": true, "nl_pair_small_call_given_max_sigma": 3.5,
+        "nl_pair_test_floor_cyc": 0.045, "nl_pair_test_floor_min_age_s": 480.0,
         "wl_admit_rounding_test": true, "wl_rounding_scope": "phase_decidable",
         "gate_alpha": 0.02, "log_search_spectrum": true, "success_rate_replaces_sigma_gate": true,
         "log_search_candidates": true, "third_signal_restart_scope": true, "log_search_covariance": true,
@@ -113,6 +114,9 @@ TEST(AmbiguityResolverSetupTest, CopiesEveryFieldOfTheResolverConfiguration) {
     EXPECT_TRUE(c.wl_admit_sigma_test);                 EXPECT_NE(c.wl_admit_sigma_test, def.wl_admit_sigma_test);
     EXPECT_TRUE(c.third_signal_float);                  EXPECT_NE(c.third_signal_float, def.third_signal_float);
     EXPECT_TRUE(c.ewl_decided_first);                   EXPECT_NE(c.ewl_decided_first, def.ewl_decided_first);
+    EXPECT_DOUBLE_EQ(c.nl_pair_test_floor.cyc, 0.045);  EXPECT_NE(c.nl_pair_test_floor.cyc, def.nl_pair_test_floor.cyc);
+    EXPECT_DOUBLE_EQ(c.nl_pair_test_floor.min_age_s, 480.0);
+    EXPECT_NE(c.nl_pair_test_floor.min_age_s, def.nl_pair_test_floor.min_age_s);
     EXPECT_TRUE(c.nl_pair_settle_test);                 EXPECT_NE(c.nl_pair_settle_test, def.nl_pair_settle_test);
     EXPECT_TRUE(c.nl_pair_held_through_reference);
     EXPECT_NE(c.nl_pair_held_through_reference, def.nl_pair_held_through_reference);
@@ -179,6 +183,24 @@ TEST(AmbiguityResolverSetupTest, AnUnknownSmallCallScopeIsRefused) {
     GnssConfig cfg;
     EXPECT_FALSE(loadJson(json("\"mode\": 1, \"nl_pair_sigma_test\": true, \"nl_pair_small_call_odds\": true, "
                                "\"nl_pair_small_call_scope\": \"pooled\""), cfg, log, "scope_unknown"));
+}
+
+TEST(AmbiguityResolverSetupTest, ThePairTestFloorIsReadWithItsTest) {
+    const auto floorOf = [](const std::string& body, const std::string& tag) {
+        LogManager log;
+        GnssConfig cfg;
+        EXPECT_TRUE(loadJson(json("\"mode\": 1" + body), cfg, log, tag));
+        return makeAmbiguityResolverConfig(cfg).nl_pair_test_floor;
+    };
+    const std::string test = ", \"nl_pair_sigma_test\": true", floor = ", \"nl_pair_test_floor_cyc\": 0.04";
+    EXPECT_EQ(floorOf(test, "floor_unset").cyc, 0.0);
+    EXPECT_EQ(floorOf(test, "floor_unset_age").min_age_s, 600.0);
+    EXPECT_EQ(floorOf(test + floor, "floor_set").cyc, 0.04);
+    EXPECT_EQ(floorOf(test + floor, "floor_set_age").min_age_s, 600.0);
+    EXPECT_EQ(floorOf(floor, "floor_no_test").cyc, 0.0);
+    EXPECT_EQ(floorOf(test + ", \"nl_pair_test_floor_cyc\": -0.04", "floor_negative").cyc, 0.0);
+    EXPECT_EQ(floorOf(test + floor + ", \"nl_pair_test_floor_min_age_s\": 0", "floor_any_age").min_age_s, 0.0);
+    EXPECT_EQ(floorOf(test + floor + ", \"nl_pair_test_floor_min_age_s\": -1", "floor_bad_age").min_age_s, 600.0);
 }
 
 TEST(AmbiguityResolverSetupTest, TheBoundOnTheFitIsReadInTheConditionalScopeOnly) {
