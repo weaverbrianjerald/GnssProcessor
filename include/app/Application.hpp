@@ -815,8 +815,9 @@ private:
      * @brief Report: the wide-lane decision by the iono-free phase.
      *
      * Prints the resolver's one run-end line (pairs evaluated, decided by the phase,
-     * contradictions, refused for reach, satellites returned for a reset).  Does
-     * nothing unless @c estimation.ambiguity_resolution.wl_branch_check is in force.
+     * contradictions, refused for reach, satellites returned for a reset) when
+     * @c estimation.ambiguity_resolution.wl_branch_check is in force, and that of the
+     * settle test for a newcomer's wide lane when @c wl_newcomer_settle_test is.
      *
      * @param v The run-end view (unused).
      */

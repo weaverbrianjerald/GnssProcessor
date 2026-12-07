@@ -587,6 +587,7 @@ void RealTimeEngine::resolveAmbiguities(RtEpochContext& ctx) {
         if (update_applied) heldTestAndRelease_(ctx);
     }
     if (ambiguity_resolver_ && update_applied) {
+        ambiguity_resolver_->readPostFitRows(ctx.meas_update);   // no-op without wl_rounding_receiver_scale
         // Default: feed the MW-resolved WL integers (halves the LAMBDA search).
         // Closed-loop network-bias validation: suppress them so AR runs pure
         // MLAMBDA on the KF float, which carries the consumed network phase bias;
@@ -952,6 +953,9 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
     if (ambiguity_resolver_->wlRoundingActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   ambiguity_resolver_->wlRoundingRunEndLine());
+    if (ambiguity_resolver_->wlNewcomerActive())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
+                                                  ambiguity_resolver_->wlNewcomerRunEndLine());
     if (ambiguity_resolver_->pairConditionsActive() || ambiguity_resolver_->pairTestFloorActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   ambiguity_resolver_->pairConditionsRunEndLine());

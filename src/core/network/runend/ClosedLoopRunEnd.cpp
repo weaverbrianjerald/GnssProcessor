@@ -439,6 +439,7 @@ int networkClosedLoopRunEnd(const NetworkRunEndView& v) {
     consumer->logRxSatCodeBiasSummary("closed loop");      // receiver-satellite code bias, silent unless armed
     consumer->logThreeCarrierSummary("closed loop");       // three-carrier slip test, silent unless armed
     consumer->logGfJumpSummary("closed loop");             // geometry-free jump test, silent unless armed
+    consumer->logPairStepSummary("closed loop");           // pair-step slip test, silent unless armed
     consumer->logUnrecordedGateSummary("closed loop");     // satellites without a stream record, silent unless armed
     consumer->logArObserveSummary("closed loop");   // observe-mode integer search totals, silent unless armed
     consumer->logArFixQualitySummary("closed loop");   // resolver endings and held integers, silent without AR

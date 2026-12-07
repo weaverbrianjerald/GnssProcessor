@@ -27,6 +27,7 @@
 #include "config/BaselineFixtures.hpp"
 #include "common/GnssIdentity.hpp"                // systemFromName (the receiver-satellite code-bias systems)
 #include "filter/FixingGateForms.hpp"             // wlPhaseHalfGap (the run-start line of wl_rounding_scope)
+#include "filter/WlReceiverScale.hpp"             // kWlScaleWindowS (the run-start line of wl_rounding_receiver_scale)
 #include "common/Constants.hpp"                   // GPS_Lx_WAVELENGTH (H3); unused in this file
 #include "math/Symmetrize.hpp"                 // math::setExactSymmetrize (processing.enable_exact_symmetrize)
 #include "math/TimeUtils.hpp"
@@ -1324,7 +1325,8 @@ namespace GnssProcessor {
     void GnssConfig::logWlRoundingScope_(LogManager& log_manager) const {
         if (ar_wl_rounding_scope_ != WlRoundingScope::PhaseDecidable) return;
         auto log = log_manager.getLogger("gnss_config");
-        const char* const other = ar_wl_admit_sigma_test_ ? "sigma rule" : "fixed rule";
+        const std::string other = ar_wl_admit_sigma_test_ ? "sigma rule" : "fixed rule";
+        const std::string inside = ar_wl_rounding_adds_ ? other + " or rounding test" : "rounding test";
         std::string pairs;
         for (const auto& system : active_systems_) {
             const bool fixed = ar_active_systems_.empty()
@@ -1336,7 +1338,7 @@ namespace GnssProcessor {
             const double f_b = nominalCarrierFrequencyOfDigitHz(sys, bands->second[1]);
             pairs += fmt::format("{}{} bands {} and {}: half gap {:.3f}, {}", pairs.empty() ? "" : "; ", system,
                                  bands->second[0], bands->second[1], wlPhaseHalfGap(f_a, f_b),
-                                 wlPhaseDecidable(f_a, f_b, ar_nl_sigma_floor_cyc_) ? "rounding test" : other);
+                                 wlPhaseDecidable(f_a, f_b, ar_nl_sigma_floor_cyc_) ? inside : other);
         }
         log->info("AR: the wide-lane rounding test applies to a signal pair whose half gap between the narrow-lane "
                   "fractions of neighbouring wide lanes exceeds 3 x nl_sigma_floor_cyc = {:.3f} cycle "
@@ -1418,17 +1420,62 @@ namespace GnssProcessor {
             log->info("AR: the wide-lane rounding test admits a float only once it has settled: its change since each "
                       "of its last {} epochs within what its falling variance allows at the level {} "
                       "(wl_rounding_settle_test)", kPairSettleWindowCalls, kPairConditionAlpha);
+        ar_wl_rounding_receiver_scale_ = jval<bool>(json, "estimation.ambiguity_resolution.wl_rounding_receiver_scale",
+                                                    "ar_wl_rounding_receiver_scale", false);
+        if (ar_wl_rounding_receiver_scale_ && !ar_wl_admit_rounding_test_) {
+            log->warn("estimation.ambiguity_resolution.wl_rounding_receiver_scale is INERT without "
+                      "estimation.ambiguity_resolution.wl_admit_rounding_test; set to false.");
+            ar_wl_rounding_receiver_scale_ = false;
+        }
+        if (ar_wl_rounding_receiver_scale_)
+            log->info("AR: the wide-lane rounding test multiplies the stated sigma by the receiver's own scale, from its "
+                      "post-fit residuals of the last {:.0f} s, and never by less than 1 (wl_rounding_receiver_scale)",
+                      kWlScaleWindowS);
+        ar_wl_rounding_adds_ = jval<bool>(json, "estimation.ambiguity_resolution.wl_rounding_adds",
+                                          "ar_wl_rounding_adds", false);
+        if (ar_wl_rounding_adds_ && !ar_wl_admit_rounding_test_) {
+            log->warn("estimation.ambiguity_resolution.wl_rounding_adds is INERT without "
+                      "estimation.ambiguity_resolution.wl_admit_rounding_test; set to false.");
+            ar_wl_rounding_adds_ = false;
+        }
+        // wl_from_float and nl_sigma_floor_cyc are parsed before this helper runs.
+        ar_wl_newcomer_settle_test_ = jval<bool>(json, "estimation.ambiguity_resolution.wl_newcomer_settle_test",
+                                                 "ar_wl_newcomer_settle_test", false);
+        if (ar_wl_newcomer_settle_test_) {
+            const char* const inert =
+                !ar_wl_from_float_                ? "without estimation.ambiguity_resolution.wl_from_float"
+                : !(ar_nl_sigma_floor_cyc_ > 0.0) ? "without estimation.ambiguity_resolution.nl_sigma_floor_cyc, which "
+                                                    "bounds what the narrow lane can tell"
+                : ar_wl_rounding_settle_test_ && ar_wl_rounding_scope_ == WlRoundingScope::All && !ar_wl_rounding_adds_
+                    ? "where estimation.ambiguity_resolution.wl_rounding_settle_test reads every signal pair"
+                    : nullptr;
+            if (inert) {
+                log->warn("estimation.ambiguity_resolution.wl_newcomer_settle_test is INERT {}; set to false.", inert);
+                ar_wl_newcomer_settle_test_ = false;
+            } else {
+                log->info("AR: while a set is held, a wide lane whose narrow lane cannot tell a wrong one (half gap of at "
+                          "most 3 x nl_sigma_floor_cyc = {:.3f} cycle) is admitted only once its float has settled "
+                          "(wl_newcomer_settle_test)", 3.0 * ar_nl_sigma_floor_cyc_);
+            }
+        }
         // min_success_rate and wl_branch_persist_s are parsed before this helper runs.
         if (ar_wl_admit_rounding_test_) {
             const double level = getArWlRoundingAlpha();
-            if (level > 0.0 && level < 1.0)
+            const char* const level_from = ar_wl_rounding_alpha_set_ ? "wl_rounding_alpha, apart from min_success_rate"
+                                                                     : "1 - min_success_rate";
+            if (level > 0.0 && level < 1.0 && ar_wl_rounding_adds_)
+                log->info("AR: the wide-lane code admission is {}, or the rounding failure probability at the level "
+                          "{:.1e} ({}), held {} s with one integer (wl_admit_rounding_test, wl_rounding_adds)",
+                          ar_wl_admit_sigma_test_ ? "wl_admit_sigma_test" : "wl_max_frac", level, level_from,
+                          ar_wl_branch_persist_s_);
+            else if (level > 0.0 && level < 1.0)
                 log->info("AR: the wide-lane code admission is the rounding failure probability at the level "
                           "{:.1e} ({}), held {} s with one integer (wl_admit_rounding_test); "
-                          "{} not applied to the code's verdict", level,
-                          ar_wl_rounding_alpha_set_ ? "wl_rounding_alpha, apart from min_success_rate"
-                                                    : "1 - min_success_rate",
-                          ar_wl_branch_persist_s_,
+                          "{} not applied to the code's verdict", level, level_from, ar_wl_branch_persist_s_,
                           ar_wl_admit_sigma_test_ ? "wl_max_frac and wl_admit_sigma_test are" : "wl_max_frac is");
+            else if (ar_wl_rounding_adds_)
+                log->warn("AR: wl_rounding_adds with min_success_rate = {}: the level 1 - min_success_rate is outside "
+                          "(0, 1), so the rounding test adds no wide lane", ar_min_success_rate_);
             else
                 log->warn("AR: wl_admit_rounding_test with min_success_rate = {}: the level 1 - min_success_rate "
                           "is outside (0, 1), so the code admits no wide lane alone", ar_min_success_rate_);
@@ -1799,6 +1846,15 @@ namespace GnssProcessor {
                       "Melbourne-Wubbena steps in each satellite's own variance (the receiver's cross-section before "
                       "it has m values), alpha 1e-3; a flag resets L1 and L2.  SOLVE-AFFECTING.",
                       cycle_slip_.gf_jump_m);
+        // The step test on GPS L2W against L2C at the user; 0 is off.
+        cycle_slip_.pair_step_cyc =
+            jval<double>(json, "estimation.cycle_slip.pair_step_cyc", "cycle_slip_pair_step_cyc", 0.0);
+        if (!(cycle_slip_.pair_step_cyc >= 0.0 && cycle_slip_.pair_step_cyc <= 100.0))
+            throw std::runtime_error("estimation.cycle_slip.pair_step_cyc must be in [0, 100] cycles "
+                                     "(0: the user's pair-step test off).");
+        if (cycle_slip_.pair_step_cyc > 0.0)
+            log->warn("User pair-step slip test ARMED, bound {:.2f} cycle: where GPS L2W less L2C steps by that much from "
+                      "one epoch to the next, L1C and L2W are reset.  SOLVE-AFFECTING.", cycle_slip_.pair_step_cyc);
         // Gap-spanning GF bridge cap (s); 0 disables.  Negative values are
         // clamped to 0 with a warning (a negative coherence bound is
         // meaningless).  See CycleSlipConfig doc.

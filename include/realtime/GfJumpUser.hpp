@@ -58,7 +58,8 @@ struct GfJumpUserLinkEpoch {
     int    n2{0};                     ///< L2 cycles of that pair.
 };
 
-/// Run counters of the test and its response (standing invariant 4: armed with @ref tests at 0 is dead wiring).
+/// Run counters of the test (standing invariant 4: armed with @ref tests at 0 is dead wiring).  Those of its resets are a
+/// @ref GnssProcessor::SlipResetWatch.
 struct GfJumpUserCounters {
     long long sats_seen{0};      ///< GPS satellite-epochs with phase on L1 and L2.
     long long restarts{0};       ///< Arc restarts (gap, pair change, span change, a non-finite sample).
@@ -71,18 +72,6 @@ struct GfJumpUserCounters {
     long long terms_none[kGfJumpUserTerms]{0, 0};  ///< Terms absent in a test (no value, or neither scale formed).
     long long flags{0};          ///< Tests flagged.
     long long rejects_no_pair{0};///< p < alpha with no integer pair better than no slip (not flagged).
-    long long flags_held{0};     ///< Flags on a satellite held at the previous census (its holds leave).
-    long long flags_reference{0};///< Flags on a reference satellite of a held pair of the last accepted fix.
-    long long flags_pivot{0};    ///< Flags on the between-satellite pivot.
-    long long flags_mw{0};       ///< Flags on a satellite with an MW or LLI mandate this epoch (reset twice, counted once here).
-    long long bands_reset{0};    ///< Ambiguities reset by a flag.
-    long long responses_no_arc{0};  ///< Flags that found no live ambiguity of the pair.
-    /// Satellites that were held at a flag epoch's census, were not flagged and were no longer held at the next
-    /// census: after flags on satellites that were not held (@c others_left_float) or that were (@c others_left_held).
-    long long others_left_float{0};
-    long long others_left_held{0};
-    long long reheld{0};         ///< Held satellites reset by the test that joined the held set again.
-    long long reheld_epochs{0};  ///< Epochs those took, summed (their mean at the run end).
     /// Per 10-degree elevation band (its lower edge in degrees): {tests, flags}.
     std::map<int, std::array<long long, 2>> by_elevation;
     double      min_p{1.0};      ///< Smallest p over the tests.

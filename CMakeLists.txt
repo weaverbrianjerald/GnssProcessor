@@ -115,6 +115,7 @@ add_library(gnss_core STATIC
     src/core/filter/AmbiguityResolver.cpp
     src/core/filter/AmbiguityResolverWideLane.cpp
     src/core/filter/AmbiguityResolverSetup.cpp
+    src/core/filter/WlReceiverScale.cpp
     src/core/filter/HeldMemory.cpp
     src/core/filter/FixingGateForms.cpp
     src/core/filter/InnovationIdentification.cpp
@@ -225,6 +226,8 @@ add_library(gnss_core STATIC
 	src/core/slip/TurboEditBridge.cpp
 	src/core/slip/SoftLliBridge.cpp
 	src/core/slip/JumpGapFitter.cpp
+	src/core/slip/PairStepDetector.cpp
+	src/core/slip/SlipResetWatch.cpp
 	src/core/slip/SlipBridgeKernel.cpp
 	src/core/network/slip/RawObservables.cpp
 	src/core/network/slip/SlipQc.cpp
@@ -879,6 +882,9 @@ add_executable(gnss_tests
     tests/test_innovation_screen_engine.cpp
     tests/test_three_carrier_user_engine.cpp
     tests/test_gf_jump_user_engine.cpp
+    tests/test_pair_step_detector.cpp
+    tests/test_pair_step_engine.cpp
+    tests/test_slip_reset_watch.cpp
     tests/test_unrecorded_sat_gate.cpp
     tests/test_unrecorded_sat_gate_edges.cpp
     tests/test_code_bias_gap.cpp
@@ -927,7 +933,10 @@ add_executable(gnss_tests
     tests/test_nl_search_row.cpp
     tests/test_ar_float_widelane.cpp
     tests/test_ar_wl_branch.cpp
+    tests/test_ar_wl_newcomer_settle.cpp
+    tests/test_ar_wl_receiver_scale.cpp
     tests/test_ar_wl_rounding.cpp
+    tests/test_ar_wl_rounding_adds.cpp
     tests/test_ar_wl_rounding_alpha.cpp
     tests/test_ar_wl_rounding_scope.cpp
     tests/test_ar_wl_rounding_settle.cpp

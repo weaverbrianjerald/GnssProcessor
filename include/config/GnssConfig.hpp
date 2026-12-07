@@ -10748,6 +10748,46 @@ namespace GnssProcessor {
         bool getArWlRoundingSettleTest() const { return ar_wl_rounding_settle_test_; }
 
         /**
+         * @brief Whether a newcomer's wide lane must have settled before it joins a held set
+         *        (@c estimation.ambiguity_resolution.wl_newcomer_settle_test).
+         *
+         * Read for the signal pairs whose narrow lane cannot tell a wrong wide lane (@c wlPhaseDecidable is
+         * false, from the two frequencies and @ref getArNlSigmaFloorCyc: today Galileo E1/E5a), and only
+         * while the user holds a set.  The test is that of @ref getArWlRoundingSettleTest, at the wide
+         * lane's admission by whatever rule; a refused satellite is asked again at every epoch.  The loader
+         * warns and leaves it off without @ref getArWlFromFloat, without @ref getArNlSigmaFloorCyc, and where
+         * @ref getArWlRoundingSettleTest reads every admission already.
+         *
+         * @return true when the test is on; false (default).
+         */
+        bool getArWlNewcomerSettleTest() const { return ar_wl_newcomer_settle_test_; }
+
+        /**
+         * @brief Whether the wide-lane rounding test reads the stated sigma enlarged by the receiver's own scale
+         *        (@c estimation.ambiguity_resolution.wl_rounding_receiver_scale).
+         *
+         * The scale says how much larger a wide lane's error is than stated, from the size and the persistence of the
+         * post-fit code and phase residuals of the receiver's last 20 minutes (filter/WlReceiverScale.hpp); it never
+         * makes the sigma smaller.  Read only with @ref getArWlAdmitRoundingTest: the loader warns and leaves it off
+         * otherwise.
+         *
+         * @return true when the scale is on; false (default).
+         */
+        bool getArWlRoundingReceiverScale() const { return ar_wl_rounding_receiver_scale_; }
+
+        /**
+         * @brief Whether the wide-lane rounding test adds to the rule in force instead of replacing it
+         *        (@c estimation.ambiguity_resolution.wl_rounding_adds).
+         *
+         * With the key the code admits a wide lane when the rule does (@c wl_max_frac, or @ref getArWlAdmitSigmaTest) or
+         * when the rounding test has passed for @c wl_branch_persist_s.  Read only with @ref getArWlAdmitRoundingTest:
+         * the loader warns and leaves it off otherwise.
+         *
+         * @return true when the test adds; false (default): it replaces.
+         */
+        bool getArWlRoundingAdds() const { return ar_wl_rounding_adds_; }
+
+        /**
          * @brief False-refusal rate of the sigma forms
          *        (@c estimation.ambiguity_resolution.gate_alpha).
          *
@@ -11910,6 +11950,9 @@ namespace GnssProcessor {
         double ar_wl_rounding_alpha_{ 1e-3 };         ///< The key's value; read only when ar_wl_rounding_alpha_set_ (getArWlRoundingAlpha resolves the level).
         WlRoundingScope ar_wl_rounding_scope_{ WlRoundingScope::All };  ///< The signal pairs the wide-lane rounding test applies to.
         bool   ar_wl_rounding_settle_test_{ false };  ///< A wide lane must also have settled before the rounding test admits it.
+        bool   ar_wl_newcomer_settle_test_{ false };  ///< While a set is held: a wide lane the narrow lane cannot check must have settled.
+        bool   ar_wl_rounding_receiver_scale_{ false };  ///< The rounding test reads the stated sigma times the receiver's own scale (at least 1).
+        bool   ar_wl_rounding_adds_{ false };         ///< The rounding test adds to the rule in force; false = replaces it.
         double ar_gate_alpha_{ 0.01 };             ///< False-refusal rate of the sigma forms (per call / per row), in (0, 1).
         bool   ar_log_search_spectrum_{ false };   ///< Log only: the SEARCHSPECTRUM line per narrow-lane search.
         bool   ar_log_search_candidates_{ false }; ///< Log only: the NLCAND line per narrow-lane search.

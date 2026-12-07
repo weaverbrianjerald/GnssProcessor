@@ -52,6 +52,7 @@ struct GfJumpUserTestAccess {
         e.gfJumpRespond_(ctx, out, {});
     }
     static const GfJumpUserCounters& counters(const RealTimeEngine& e) { return e.gfu_counters_; }
+    static SlipResetCounts resets(const RealTimeEngine& e) { return e.gfu_resets_.counts(); }
 };
 
 namespace {
@@ -202,7 +203,7 @@ TEST_F(GfJumpUserEngineTest, AnL1SlipIsFlaggedAndResetsBothCarriersOfThatSatelli
     EXPECT_TRUE(wasReset("G24", "L1C"));
     EXPECT_TRUE(wasReset("G24", "L2W"));
     EXPECT_EQ(resetCount() - before, 2);
-    EXPECT_EQ(counters().bands_reset, 2 * counters().flags);
+    EXPECT_EQ(GfJumpUserTestAccess::resets(*engine).ambiguities, 2 * counters().flags);
     epoch();                                         // the next step matches the last clean step again
     EXPECT_FALSE(last["G24"].flag);
 }

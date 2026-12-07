@@ -51,7 +51,7 @@ inline constexpr WlcStageRow kWlcStages[] = {
     { "S3", "decideWideLane_",
       "one group, x, P, released, branch epoch time; wide-lane map",
       "the pair's DD wide-lane integer or a skip; WlcEpoch::branch",
-      "W4 released, W5a branch check, W5b float wide lane, W5c MW wide lane" },
+      "W4 released, W5a branch check, W5b float wide lane, W5c MW wide lane, W5d newcomer settled, W5e receiver scale" },
     { "S4", "gateCandidate_",
       "one group and its wide lane, x, P",
       "one entry of WlcEpoch::candidates or a skip; WlcEpoch::n_skipped_immature",
