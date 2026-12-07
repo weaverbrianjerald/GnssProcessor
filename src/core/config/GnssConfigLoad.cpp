@@ -1814,6 +1814,14 @@ namespace GnssProcessor {
         // 7 reads any bit.  See CycleSlipConfig.
         cycle_slip_.lli_slip_mask =
             jval<int>(json, "estimation.cycle_slip.lli_slip_mask", "cycle_slip_lli_slip_mask", 3);
+        // A loss-of-lock bit counts only on a phase the user takes (the user's detectors only).  See
+        // CycleSlipConfig.
+        cycle_slip_.lli_taken_signals_only =
+            jval<bool>(json, "estimation.cycle_slip.lli_taken_signals_only",
+                       "cycle_slip_lli_taken_signals_only", false);
+        if (cycle_slip_.lli_taken_signals_only)
+            log->info("Lock loss on taken signals only ON: a loss-of-lock bit on a phase the user does not take resets "
+                      "nothing (estimation.cycle_slip.lli_taken_signals_only)");
         // WL-settle deferral cap (s) for ambiguous bridged solves; 0
         // disables (an ambiguous solve resets immediately).  Negative
         // clamps to 0 with a warning.  See CycleSlipConfig doc.

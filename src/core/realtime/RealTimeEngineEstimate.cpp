@@ -977,6 +977,8 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
             ambiguity_resolver_->thirdSignalOnlyRestartCount(), meas_model_->getPivotManager().thirdSignalPivotResponses(),
             meas_model_->getPivotManager().thirdSignalSdRefloats());
     log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, mw_slip_detector_->laneEventRunEndLine());
+    if (mw_slip_detector_->lockLossScopeActive())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, mw_slip_detector_->lockLossScopeRunEndLine());
     if (ambiguity_resolver_->ratioOddsActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, ambiguity_resolver_->ratioOddsRunEndLine());
     if (ambiguity_resolver_->ewlFirstActive())   // silent unless armed

@@ -239,6 +239,7 @@ void RealTimeEngine::initProcessingComponents() {
     wls_estimator_   = std::make_unique<WlsEstimator>(config_, *state_manager_, log_manager_);
     mw_slip_detector_  = std::make_unique<MwSlipDetector>(config_, log_manager_);
     mw_slip_detector_->recordLaneEvents();   // drained each epoch for the default log (RealTimeEngineSlipQc)
+    mw_slip_detector_->applyUserLockLossScope();   // estimation.cycle_slip.lli_taken_signals_only: users only
 
     // TurboEdit MW+GF joint slip repair (high-rate only).  The real-time path
     // streams at the receiver's native rate (typically 1 Hz), so the geometry-

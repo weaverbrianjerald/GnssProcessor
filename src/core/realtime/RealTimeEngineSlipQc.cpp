@@ -49,6 +49,9 @@ void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
         log->info("{}MW {} {} {}/{}: |dev| {:.3f} m, threshold {:.3f} m, lane {:.3f} m, estimate {}", epoch_prefix,
                   e.slip ? "slip" : "outlier, no slip", e.satellite, e.sig1, e.sig2, std::abs(e.dev_m), e.thresh_m,
                   e.lambda_m, e.estimate_known ? std::to_string(e.estimate) + " cycles" : std::string("unknown"));
+    // Under estimation.cycle_slip.lli_taken_signals_only: each satellite whose loss-of-lock bits reset nothing.
+    for (const auto& e : mw_slip_detector_->drainPassedOverLockLosses())
+        log->info("{}Loss of lock on a signal not taken: {} {}, no reset", epoch_prefix, e.satellite, e.signals);
     const double reset_std = config_.getAmbiguityStd();
     const double epoch_now_s = TimeUtils::continuousGpsSeconds(current_time);
 

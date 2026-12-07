@@ -5,8 +5,9 @@
  * Which (phase, code) pairs an observation offers (the ionosphere-free labels of the
  * combined path, the band pairs of the uncombined path, under the two MW scope
  * knobs), the wide-lane wavelength, the loss-of-lock test, the MW observable itself
- * and the satellite MW bias from the BIA product.  No state: every function here
- * reads the observation and the configuration only.
+ * and the satellite MW bias from the BIA product.  Every function here reads the
+ * observation and the configuration only, except that the loss-of-lock test reads the
+ * phases the user has taken under estimation.cycle_slip.lli_taken_signals_only.
  *
  * Part of MwSlipDetector (slip/MwSlipDetector.hpp lists every file of the class).
  */
@@ -88,11 +89,17 @@ namespace GnssProcessor {
     }
 
     bool MwSlipDetector::hasAnyPhaseLockLoss(const PppObservation& obs) const {
-        // Only the bits of estimation.cycle_slip.lli_slip_mask count (3 by default: bits 0 and 1; 7: any bit).
-        const int mask = config_.getCycleSlipConfig().lli_slip_mask;
-        for (const auto& [type, lli] : obs.lli_flags)
-            if (obsTypeOf(type) == ObsType::Phase && (lli & mask) != 0) return true;
+        for (const auto& [code, lli] : obs.lli_flags)
+            if (phaseLockLossCounts_(obs, code, lli)) return true;
         return false;
+    }
+
+    bool MwSlipDetector::phaseLockLossCounts_(const PppObservation& obs, const std::string& code, int lli) const {
+        // Only the bits of estimation.cycle_slip.lli_slip_mask count (3 by default: bits 0 and 1; 7: any bit).
+        if (obsTypeOf(code) != ObsType::Phase || (lli & config_.getCycleSlipConfig().lli_slip_mask) == 0) return false;
+        if (!lli_taken_only_) return true;
+        const auto it = taken_phases_.find(obs.satellite);
+        return it != taken_phases_.end() && it->second.count(code) > 0;
     }
 
     std::vector<MwSlipDetector::UncombinedPair>
