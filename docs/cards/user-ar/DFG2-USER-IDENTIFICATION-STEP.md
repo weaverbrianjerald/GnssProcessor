@@ -523,7 +523,21 @@ the search's own cost when that arc alone moves to its next integer, so never un
 test with s2 - s1 of 27.6 or more cannot be refused by it. At a conditional sigma of 0.03 cycle it refuses only a fraction
 over 0.488.
 
-**Unit cases.** `tests/test_small_call_scope.cpp`, suites `SmallCallScopes` (12) and `SmallCallScopesResolver` (4); loader
+**Odds and fit.** The odds say which integer is the nearer, not whether the fraction fits its sigma: at a conditional sigma
+of 0.02 cycle they pass up to 0.494 cycle, 25 sigmas. Two additions, neither of which moves a run by itself:
+
+- On every call with such arcs, admitted or refused and in any scope, one `PAIRGIVEN` debug line per arc (integer,
+  conditional fraction and sigma, their ratio, log-odds, verdict). The run-end line counts the arcs of admitted calls, and
+  those of them over 3.3 sigma.
+- `estimation.ambiguity_resolution.nl_pair_small_call_given_max_sigma` (0, the default: no bound). Read in `conditional`
+  only: an arc whose ratio is over it refuses the call. The run-end line counts the calls it refuses and
+  the odds admit.
+
+**To be read from the rows.** `call` and `conditional`, each alone and each with `nl_pair_common_scope` `fisher`, on all 146
+starts: integers wrong against truth first, then the arcs of admitted calls over 3.3 sigma, right and wrong. Whether the
+bound is ever set is decided on those; a sharper test of a fraction against its sigma is also the kind that stalls WTZZ.
+
+**Unit cases.** `tests/test_small_call_scope.cpp`, suites `SmallCallScopes` (15) and `SmallCallScopesResolver` (6); loader
 cases in `AmbiguityResolverSetupTest`.
 
 ## 2026-12-06: the scope of the common-fraction test (key, code and unit cases; no run)

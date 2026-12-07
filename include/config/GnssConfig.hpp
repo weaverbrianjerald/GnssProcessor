@@ -10560,6 +10560,19 @@ namespace GnssProcessor {
         SmallCallScope getArNlPairSmallCallScope() const { return ar_nl_pair_small_call_scope_; }
 
         /**
+         * @brief The bound on the fit of an arc the small-call rule reads given the other groups' integers
+         *        (@c estimation.ambiguity_resolution.nl_pair_small_call_given_max_sigma).
+         *
+         * Read only with @ref getArNlPairSmallCallScope "conditional", whose odds say which integer is the
+         * nearer and not whether the fraction fits its sigma.  Above 0, an arc whose fraction exceeds this
+         * many of its sigmas, both given those integers, refuses the call too.  0 (default): no bound,
+         * byte-identical.  A negative value is read as 0 with a warning.
+         *
+         * @return The bound [sigmas]; 0 for none.
+         */
+        double getArNlPairSmallCallGivenMaxSigma() const { return ar_nl_pair_small_call_given_max_sigma_; }
+
+        /**
          * @brief The search includes the pivot's own pair
          *        (@c estimation.ambiguity_resolution.search_includes_pivot).
          *
@@ -11844,6 +11857,7 @@ namespace GnssProcessor {
         bool   ar_nl_pair_odds_gate_{ false };  ///< With the pair test: each pair of an admitted fix needs odds of 1 / (1 - min_success_rate).
         bool   ar_nl_pair_small_call_odds_{ false };  ///< With the pair test: a pivot group of one or two new arcs needs each arc's odds at ln 1e6.
         SmallCallScope ar_nl_pair_small_call_scope_{ SmallCallScope::Group };  ///< Which new arcs the small-call rule counts and reads together.
+        double ar_nl_pair_small_call_given_max_sigma_{ 0.0 };  ///< In the conditional scope: the bound on |frac| / sigma of an arc read given the others; 0 = none.
         bool   ar_search_includes_pivot_{ false };   ///< The frozen BSSD pivot is the group's search reference: one more searched pair per group.
         bool   ar_detached_hold_{ false };   ///< The detached hold: the float is never touched by a fix (card HRT).
         int    ar_hold_test_{ 0 };           ///< The detached hold's test: 0 off, 1 measure, 2 act.

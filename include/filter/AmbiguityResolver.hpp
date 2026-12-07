@@ -247,6 +247,7 @@ struct AmbiguityResolverConfig {
     bool   nl_pair_odds_gate{ false };
     bool   nl_pair_small_call_odds{ false };  ///< With nl_pair_sigma_test: a pivot group with fewer new arcs than the common test needs requires each arc's odds of its integer against the next (testGroupsSmallCallOdds).
     SmallCallScope nl_pair_small_call_scope{ SmallCallScope::Group };  ///< With nl_pair_small_call_odds: which new arcs that rule counts and what it reads their odds from (testSmallCallOdds).
+    double nl_pair_small_call_given_max_sigma{ 0.0 };  ///< With that scope conditional: an arc read given the other groups' integers whose |frac| / sigma is over this refuses the call; 0: no bound.
     /// The search includes the pivot's own pair (@c estimation.ambiguity_resolution.search_includes_pivot): a group's
     /// frozen BSSD pivot that passes the AR elevation mask, the unresolvable flag and ar_active_systems is the group's
     /// search reference, so the pairs are the single-difference states themselves (one more integer per group).  At a
@@ -1320,6 +1321,9 @@ public:
      * of those calls and, over them, the groups each of the two tested and refused; any other run has no such clause.
      * Two more clauses then give the verdict of the common-fraction condition and of the small-call rule on those calls
      * in each of their scopes (nl_pair_common_scope, nl_pair_small_call_scope), the one in force and the two that are not.
+     * A run that admitted arcs which the conditional scope reads given the others' integers says how many, and how many of
+     * them are over kGivenArcFarSigma of their sigmas; with a bound on that fit, how many calls it refused that the odds
+     * admit.
      * With nl_pair_held_through_reference, a run in which a hold was carried through a change of reference satellite
      * (@ref candidateHeld_) says how often.
      *
@@ -2334,6 +2338,16 @@ private:
      * @param given The arcs read given the other groups' integers (@ref smallCallRule_).
      */
     void logRefusedPairs_(const PairCall& call, const std::vector<ArcGivenOthers>& given) const;
+
+    /**
+     * @brief The arcs of a call that the conditional scope of the small-call rule reads given the other groups' integers:
+     *        one PAIRGIVEN debug line each, and the run-end counts of those in an admitted call.
+     *
+     * @param call    The call.
+     * @param given   Those arcs (@ref smallCallRule_).
+     * @param refused Whether the pair conditions refuse the call.
+     */
+    void noteGivenArcs_(const PairCall& call, const std::vector<ArcGivenOthers>& given, bool refused);
 
     /**
      * @brief Count a call of more than one pivot group that the common-fraction or the small-call condition

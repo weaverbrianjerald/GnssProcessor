@@ -29,6 +29,7 @@ AmbiguityResolverConfig makeAmbiguityResolverConfig(const GnssConfig& config) {
     ar_config.nl_pair_common_scope  = config.getArNlPairCommonScope();
     ar_config.nl_pair_small_call_odds = config.getArNlPairSmallCallOdds();
     ar_config.nl_pair_small_call_scope = config.getArNlPairSmallCallScope();
+    ar_config.nl_pair_small_call_given_max_sigma = config.getArNlPairSmallCallGivenMaxSigma();
     ar_config.search_includes_pivot = config.getArSearchIncludesPivot();
     ar_config.nl_pair_odds_gate = config.getArNlPairOddsGate();
     ar_config.wl_admit_sigma_test   = config.getArWlAdmitSigmaTest();

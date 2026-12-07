@@ -322,8 +322,10 @@ std::vector<ArcGivenOthers> arcsGivenOthers(const std::vector<PairGroup>& groups
     return out;
 }
 
-/// The small-call rule per pivot group, a small group beside new arcs of other groups read given their integers.
-GroupsSmallCallTest testGroupsGivenOthers(const std::vector<PairGroup>& groups, const Eigen::MatrixXd& Q) {
+/// The small-call rule per pivot group, a small group beside new arcs of other groups read given their integers;
+/// @p max_sigma above 0 bounds those arcs' fractions too, in their sigmas.
+GroupsSmallCallTest testGroupsGivenOthers(const std::vector<PairGroup>& groups, const Eigen::MatrixXd& Q,
+                                          double max_sigma) {
     GroupsSmallCallTest out;
     for (std::size_t g = 0; g < groups.size(); ++g) {
         PairSmallCallTest t = testPairsSmallCallOdds(groups[g].frac, groups[g].sigma);
@@ -331,8 +333,16 @@ GroupsSmallCallTest testGroupsGivenOthers(const std::vector<PairGroup>& groups, 
             const std::vector<ArcGivenOthers> given = arcsGivenOthers(groups, g, Q);
             if (!given.empty()) {
                 t.min_log_odds = std::numeric_limits<double>::infinity();
-                for (const ArcGivenOthers& arc : given) t.min_log_odds = std::min(t.min_log_odds, arc.log_odds);
+                bool misfit = false;
+                for (const ArcGivenOthers& arc : given) {
+                    t.min_log_odds = std::min(t.min_log_odds, arc.log_odds);
+                    misfit = misfit || (max_sigma > 0.0 && arc.overSigma() > max_sigma);
+                }
                 t.refuse = t.min_log_odds < kPairSmallCallMinLogOdds;
+                if (misfit && !t.refuse) {
+                    t.refuse = true;
+                    ++out.refused_fit;
+                }
                 out.given.insert(out.given.end(), given.begin(), given.end());
             }
         }
@@ -350,10 +360,10 @@ GroupsSmallCallTest testGroupsSmallCallOdds(const std::vector<PairGroup>& groups
 }
 
 GroupsSmallCallTest testSmallCallOdds(SmallCallScope scope, const std::vector<PairGroup>& groups,
-                                      const Eigen::MatrixXd& Q) {
+                                      const Eigen::MatrixXd& Q, double given_max_sigma) {
     switch (scope) {
         case SmallCallScope::Call:        return testWholeCallOdds(groups);
-        case SmallCallScope::Conditional: return testGroupsGivenOthers(groups, Q);
+        case SmallCallScope::Conditional: return testGroupsGivenOthers(groups, Q, given_max_sigma);
         case SmallCallScope::Group:       break;
     }
     return testGroupsSmallCallOdds(groups);

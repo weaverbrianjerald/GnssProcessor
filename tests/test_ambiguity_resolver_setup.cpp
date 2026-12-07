@@ -75,7 +75,7 @@ TEST(AmbiguityResolverSetupTest, CopiesEveryFieldOfTheResolverConfiguration) {
         "third_signal_float": true, "ewl_decided_first": true, "extra_signals": true,
         "nl_pair_settle_test": true, "nl_pair_common_test": true, "nl_pair_small_call_odds": true, "search_includes_pivot": true,
         "nl_pair_small_call_scope": "conditional", "nl_pair_common_scope": "fisher",
-        "nl_pair_held_through_reference": true,
+        "nl_pair_held_through_reference": true, "nl_pair_small_call_given_max_sigma": 3.5,
         "wl_admit_rounding_test": true, "wl_rounding_scope": "phase_decidable",
         "gate_alpha": 0.02, "log_search_spectrum": true, "success_rate_replaces_sigma_gate": true,
         "log_search_candidates": true, "third_signal_restart_scope": true, "log_search_covariance": true,
@@ -125,6 +125,8 @@ TEST(AmbiguityResolverSetupTest, CopiesEveryFieldOfTheResolverConfiguration) {
     EXPECT_TRUE(c.nl_pair_small_call_odds);             EXPECT_NE(c.nl_pair_small_call_odds, def.nl_pair_small_call_odds);
     EXPECT_EQ(c.nl_pair_small_call_scope, SmallCallScope::Conditional);
     EXPECT_NE(c.nl_pair_small_call_scope, def.nl_pair_small_call_scope);
+    EXPECT_DOUBLE_EQ(c.nl_pair_small_call_given_max_sigma, 3.5);
+    EXPECT_NE(c.nl_pair_small_call_given_max_sigma, def.nl_pair_small_call_given_max_sigma);
     EXPECT_TRUE(c.search_includes_pivot);               EXPECT_NE(c.search_includes_pivot, def.search_includes_pivot);
     EXPECT_DOUBLE_EQ(c.gate_alpha, 0.02);               EXPECT_NE(c.gate_alpha, def.gate_alpha);
     EXPECT_TRUE(c.log_search_spectrum);                 EXPECT_NE(c.log_search_spectrum, def.log_search_spectrum);
@@ -177,6 +179,23 @@ TEST(AmbiguityResolverSetupTest, AnUnknownSmallCallScopeIsRefused) {
     GnssConfig cfg;
     EXPECT_FALSE(loadJson(json("\"mode\": 1, \"nl_pair_sigma_test\": true, \"nl_pair_small_call_odds\": true, "
                                "\"nl_pair_small_call_scope\": \"pooled\""), cfg, log, "scope_unknown"));
+}
+
+TEST(AmbiguityResolverSetupTest, TheBoundOnTheFitIsReadInTheConditionalScopeOnly) {
+    const auto boundOf = [](const std::string& body, const std::string& tag) {
+        LogManager log;
+        GnssConfig cfg;
+        EXPECT_TRUE(loadJson(json("\"mode\": 1, \"nl_pair_sigma_test\": true, " + body), cfg, log, tag));
+        return makeAmbiguityResolverConfig(cfg).nl_pair_small_call_given_max_sigma;
+    };
+    const std::string rule = "\"nl_pair_small_call_odds\": true", bound = ", \"nl_pair_small_call_given_max_sigma\": 3.3";
+    const std::string conditional = rule + ", \"nl_pair_small_call_scope\": \"conditional\"";
+    EXPECT_EQ(boundOf(conditional, "fit_unset"), 0.0);
+    EXPECT_EQ(boundOf(conditional + bound, "fit_set"), 3.3);
+    EXPECT_EQ(boundOf(rule + bound, "fit_group"), 0.0);
+    EXPECT_EQ(boundOf(rule + ", \"nl_pair_small_call_scope\": \"call\"" + bound, "fit_call"), 0.0);
+    EXPECT_EQ(boundOf("\"nl_pair_small_call_scope\": \"conditional\"" + bound, "fit_no_rule"), 0.0);
+    EXPECT_EQ(boundOf(conditional + ", \"nl_pair_small_call_given_max_sigma\": -1.0", "fit_negative"), 0.0);
 }
 
 TEST(AmbiguityResolverSetupTest, TheCommonFractionScopeIsReadWithItsCondition) {

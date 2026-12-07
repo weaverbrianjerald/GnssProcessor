@@ -6,7 +6,8 @@
  * The function first: the group scope is the rule per pivot group, the call scope the pooled rule, a one-group call is
  * the same in all three, and the conditional scope reads a small group given the integers of the other groups' new arcs:
  * it admits a right integer that the group scope refuses, refuses a fraction near the half cycle, and does not take one
- * arc of a small group as known for the other.  Then the resolver, driven through resolveWlConstrained on a GPS and
+ * arc of a small group as known for the other.  Its odds do not ask whether the fraction fits its sigma; the bound that
+ * does (nl_pair_small_call_given_max_sigma) is read in that scope only.  Then the resolver, driven through resolveWlConstrained on a GPS and
  * Galileo state with one error common to both, with the lines of a refused call and the run-end counters.
  *
  * Suite names @c SmallCallScopes and @c SmallCallScopesResolver are owned solely by this file.
@@ -45,7 +46,9 @@ struct Call {
         return *this;
     }
     std::vector<PairGroup> groups() const { return groupPairsByPivot(frac, sigma, pivot); }
-    GroupsSmallCallTest rule(SmallCallScope s) const { return testSmallCallOdds(s, groups(), Q); }
+    GroupsSmallCallTest rule(SmallCallScope s, double given_max_sigma = 0.0) const {
+        return testSmallCallOdds(s, groups(), Q, given_max_sigma);
+    }
     /// The sigmas from Q's diagonal.
     Call& sigmasFromQ() {
         for (std::size_t k = 0; k < sigma.size(); ++k)
@@ -274,6 +277,41 @@ TEST(SmallCallScopes, ACovarianceThatCannotBeReadLeavesTheGroupScope) {
     }
 }
 
+TEST(SmallCallScopes, TheOddsAdmitAFractionThatDoesNotFitItsSigmaAndTheBoundRefusesIt) {
+    // 0.30 cycle at a sigma of 0.030 given the others: nearer to its integer than to the next, and ten sigmas off it.
+    const Call c = geometryCall(0.30);
+    const GroupsSmallCallTest odds = c.rule(SmallCallScope::Conditional);
+    ASSERT_EQ(odds.given.size(), 1u);
+    EXPECT_NEAR(odds.given[0].overSigma(), 10.0, 0.2);
+    EXPECT_FALSE(odds.refuse);
+    EXPECT_EQ(odds.refused_fit, 0);
+    const GroupsSmallCallTest bound = c.rule(SmallCallScope::Conditional, 3.3);
+    EXPECT_TRUE(bound.refuse);
+    EXPECT_EQ(bound.refused, 1);
+    EXPECT_EQ(bound.refused_fit, 1);
+    EXPECT_EQ(bound.worst.min_log_odds, odds.worst.min_log_odds);
+    EXPECT_FALSE(c.rule(SmallCallScope::Conditional, 12.0).refuse);
+    EXPECT_FALSE(geometryCall(0.0).rule(SmallCallScope::Conditional, 3.3).refuse);   // the right integer fits
+}
+
+TEST(SmallCallScopes, AnArcTheOddsRefuseIsNotTheBoundsRefusal) {
+    const GroupsSmallCallTest t = geometryCall(0.49).rule(SmallCallScope::Conditional, 3.3);
+    EXPECT_EQ(t.refused, 1);
+    EXPECT_EQ(t.refused_fit, 0);
+}
+
+TEST(SmallCallScopes, TheBoundReadsOnlyArcsReadGivenTheOthers) {
+    for (const Call& c : twoGroupCalls())
+        for (const SmallCallScope scope : { SmallCallScope::Group, SmallCallScope::Call })
+            expectSame(c.rule(scope, 0.01), c.rule(scope));
+    Call one;   // one group: nothing to condition on
+    one.add(kGps, 0.10, 0.02).add(kGps, -0.10, 0.02);
+    one.Q = 4e-4 * Eigen::MatrixXd::Identity(2, 2);
+    EXPECT_EQ(one.rule(SmallCallScope::Conditional).tested, 1);
+    expectSame(one.rule(SmallCallScope::Conditional, 3.3), one.rule(SmallCallScope::Conditional));
+    EXPECT_FALSE(one.rule(SmallCallScope::Conditional, 3.3).refuse);
+}
+
 // ---------------------------------------------------------------------------
 // Through the resolver
 // ---------------------------------------------------------------------------
@@ -291,12 +329,13 @@ double frequencyOf(const std::string& signal) {
 }
 
 /// One GPS pair 0.3 cycle off at a sigma of 0.49 and six Galileo pairs, all moved by one error: a right integer set.
-ArScene commonErrorScene() {
+/// @p own_frac cycles more on the GPS pair alone.
+ArScene commonErrorScene(double own_frac = 0.0) {
     const std::vector<double> gal{ 0.3, -0.3, 0.3, -0.3, 0.3, -0.3 };   // shares of the common error [cycles]
     std::vector<double> gal_frac;
     for (const double b : gal) gal_frac.push_back(b * kCommon);
     const double own = gnss_test::kVarTenthCycle * (kOwnNoise / 0.10) * (kOwnNoise / 0.10);
-    ArScene s = gnss_test::joined(gnss_test::constellation(System::GPS, { kGpsShare * kCommon }, own),
+    ArScene s = gnss_test::joined(gnss_test::constellation(System::GPS, { kGpsShare * kCommon + own_frac }, own),
                                   gnss_test::constellation(System::Galileo, gal_frac, own));
     // The same cycles on both signals: the narrow lane moves by them and the wide lane does not.
     Eigen::VectorXd v = Eigen::VectorXd::Zero(s.x.size());
@@ -382,5 +421,36 @@ TEST(SmallCallScopesResolver, TheScopeWithoutTheRuleIsInert) {
         EXPECT_FALSE(contains(line, "small-call scope")) << line;
         if (first_line.empty()) first_line = line;
         EXPECT_EQ(line, first_line);
+    }
+}
+
+TEST(SmallCallScopesResolver, AnArcFarOverItsSigmaIsLoggedCountedAndRefusedByTheBoundOnly) {
+    // The GPS pair 0.15 cycle further off: five of the sigmas it has given the Galileo integers.
+    for (const double bound : { 0.0, 3.3 }) {
+        SCOPED_TRACE(bound);
+        AmbiguityResolverConfig c = scopeConfig(SmallCallScope::Conditional);
+        c.nl_pair_small_call_given_max_sigma = bound;
+        ArStageRig rig(c);
+        const AmbiguityResolution r = resolve(rig, commonErrorScene(0.15));
+        const std::string log = rig.logText(), line = rig.resolver->pairConditionsRunEndLine();
+        EXPECT_EQ(r.success, bound == 0.0) << log;
+        EXPECT_TRUE(contains(log, "pair=G20-G12 signals=L1C/L2W integer=7 given_frac=0.1")) << log;
+        EXPECT_TRUE(contains(log, bound == 0.0 ? " refuse=0" : " refuse=1")) << log;
+        EXPECT_EQ(contains(line, "; 1 small-group arcs of admitted calls read given the other groups' integers, 1 of them "
+                                 "over 3.3 sigma"), bound == 0.0) << line;
+        EXPECT_EQ(contains(line, "; the bound of 3.3 sigma on those refused 1 calls that their odds admit"), bound > 0.0) << line;
+    }
+}
+
+TEST(SmallCallScopesResolver, AnArcThatFitsIsCountedInEveryScopeThatAdmitsIt) {
+    for (const SmallCallScope scope : { SmallCallScope::Call, SmallCallScope::Conditional }) {
+        SCOPED_TRACE(smallCallScopeName(scope));
+        ArStageRig rig(scopeConfig(scope));
+        EXPECT_TRUE(resolve(rig, commonErrorScene()).success);
+        EXPECT_TRUE(contains(rig.logText(), "PAIRGIVEN ")) << rig.logText();
+        const std::string line = rig.resolver->pairConditionsRunEndLine();
+        EXPECT_TRUE(contains(line, "; 1 small-group arcs of admitted calls read given the other groups' integers, 0 of them "
+                                   "over 3.3 sigma")) << line;
+        EXPECT_FALSE(contains(line, "the bound of")) << line;
     }
 }

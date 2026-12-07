@@ -1440,6 +1440,14 @@ namespace GnssProcessor {
                 throw std::runtime_error("estimation.ambiguity_resolution.nl_pair_small_call_scope must be \"group\", "
                                          "\"call\" or \"conditional\" (got \"" + scope + "\").");
         }
+        ar_nl_pair_small_call_given_max_sigma_ =
+            jval<double>(json, "estimation.ambiguity_resolution.nl_pair_small_call_given_max_sigma",
+                         "ar_nl_pair_small_call_given_max_sigma", 0.0);
+        if (!(ar_nl_pair_small_call_given_max_sigma_ >= 0.0 && std::isfinite(ar_nl_pair_small_call_given_max_sigma_))) {
+            log->warn("AR: nl_pair_small_call_given_max_sigma = {} is not a number of sigmas; no bound",
+                      ar_nl_pair_small_call_given_max_sigma_);
+            ar_nl_pair_small_call_given_max_sigma_ = 0.0;
+        }
         ar_search_includes_pivot_ = jval<bool>(json, "estimation.ambiguity_resolution.search_includes_pivot",
                                                "ar_search_includes_pivot", false);
         // The detached hold and its release and entry test (card HRT, design (b)).
@@ -1539,6 +1547,11 @@ namespace GnssProcessor {
                       "estimation.ambiguity_resolution.nl_pair_small_call_odds; set to group.");
             ar_nl_pair_small_call_scope_ = SmallCallScope::Group;
         }
+        if (ar_nl_pair_small_call_given_max_sigma_ > 0.0 && ar_nl_pair_small_call_scope_ != SmallCallScope::Conditional) {
+            log->warn("estimation.ambiguity_resolution.nl_pair_small_call_given_max_sigma is INERT unless "
+                      "nl_pair_small_call_scope is conditional; no bound.");
+            ar_nl_pair_small_call_given_max_sigma_ = 0.0;
+        }
         if (ar_nl_pair_odds_gate_ && !ar_nl_pair_sigma_test_) {
             log->warn("AR: nl_pair_odds_gate is read only with nl_pair_sigma_test; off for this run");
             ar_nl_pair_odds_gate_ = false;
@@ -1562,6 +1575,9 @@ namespace GnssProcessor {
         else if (ar_nl_pair_small_call_scope_ == SmallCallScope::Conditional)
             log->info("AR: the small-call rule reads a small pivot group beside new arcs of other groups given their "
                       "integers (nl_pair_small_call_scope conditional)");
+        if (ar_nl_pair_small_call_given_max_sigma_ > 0.0)
+            log->info("AR: an arc read given those integers whose fraction exceeds {} of its sigmas refuses the call "
+                      "(nl_pair_small_call_given_max_sigma)", ar_nl_pair_small_call_given_max_sigma_);
         if (ar_search_includes_pivot_) {
             log->info("AR: the frozen BSSD pivot is the search reference when it passes the mask and the filters; "
                       "one more searched pair per group (search_includes_pivot)");
