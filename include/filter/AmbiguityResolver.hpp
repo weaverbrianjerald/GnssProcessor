@@ -24,6 +24,8 @@
 #include "filter/AmbiguityResolverStages.hpp"
 #include "filter/FixingGateForms.hpp"
 #include <Eigen/Dense>
+#include <array>
+#include <cstdint>
 #include <deque>
 #include <limits>
 #include <utility>
@@ -282,6 +284,18 @@ struct AmbiguityResolverConfig {
     /// (default, byte-identical), or those whose narrow-lane phase can contradict a wrong wide lane (@ref wlPhaseDecidable
     /// at @ref nl_sigma_floor_cyc); the others keep the rule that stands without @ref wl_admit_rounding_test.
     WlRoundingScope wl_rounding_scope{ WlRoundingScope::All };
+    /**
+     * @brief A settle test beside the rounding form's odds (@c estimation.ambiguity_resolution.wl_rounding_settle_test).
+     *
+     * The rounding form reads the float's stated sigma at one epoch, so a float that is far off and still drifting is
+     * admitted on whatever integer it passes.  With the key, a pair's verdict also needs the float not to have moved,
+     * over its last @ref kPairSettleWindowCalls epochs, by more than its falling variance allows
+     * (@ref testWideLaneSettled at @ref kPairConditionAlpha).  The history is written at every epoch, whatever the odds
+     * said, and starts anew at a discontinuity of any of the pair's four ambiguities, after a gap over
+     * @ref kWlSettleMaxGapS and at a hold; a held pair is not tested and a pair without a measure passes.  Read only
+     * with @ref wl_admit_rounding_test.  Off (default): byte-identical.
+     */
+    bool   wl_rounding_settle_test{ false };
     double nl_sigma_scale{ 1.0 };          ///< The receiver class's narrow-lane error scale (>= 1), set by the engine from the receiver type.
     double wl_sigma_scale{ 1.0 };          ///< The receiver class's wide-lane error scale (>= 1), set by the engine from the receiver type.
     bool   log_search_spectrum{ false };   ///< Log-only: one SEARCHSPECTRUM line per narrow-lane search (the conditional variances with and without the floor).
@@ -841,11 +855,16 @@ struct WlBranchCounters {
 /// (@ref AmbiguityResolverConfig::wl_admit_rounding_test; all zero with the key off).
 struct WlRoundingCounters {
     long long tested{ 0 };               ///< Pair-epochs tested (finite float and sigma).
-    long long passed{ 0 };               ///< Pair-epochs with P_wrong <= alpha (the verdict of one epoch).
+    long long passed{ 0 };               ///< Pair-epochs with P_wrong <= alpha, and settled under wl_rounding_settle_test (the verdict of one epoch).
     long long waiting{ 0 };              ///< Pair-epochs that passed but had not yet held for wl_branch_persist_s.
     long long admitted{ 0 };             ///< Pair-epochs admitted by the code after the run had held.
     long long admitted_cap_refuses{ 0 }; ///< Of them, pair-epochs the fixed rule would have refused.
     long long refused_cap_admits{ 0 };   ///< Pair-epochs the fixed rule would have admitted and the test refused.
+    // wl_rounding_settle_test (zero with that key off); a held pair is in none of them
+    long long settle_tested{ 0 };        ///< Pair-epochs with an earlier epoch to compare with.
+    long long settle_unmeasured{ 0 };    ///< Pair-epochs without one, which pass.
+    long long settle_refused{ 0 };       ///< Of the tested, those whose float had not settled.
+    long long settle_refused_odds{ 0 };  ///< Of the refused, those whose odds passed: what the settle test keeps out.
 };
 
 /// The wide-lane rule of one signal pair, and what it did (@ref AmbiguityResolverConfig::wl_rounding_scope).
@@ -1726,27 +1745,54 @@ private:
      */
     void pruneWlBranchRuns_(double tow);
 
+    /// The rounding form's verdict for one pair at one epoch (@ref roundingVerdict_).
+    struct RoundingVerdict {
+        double       p_wrong{ 1.0 };    ///< The rounding failure probability.
+        bool         odds{ false };     ///< It is within the level.
+        bool         passes{ false };   ///< And the float has settled: the verdict of this epoch.
+        bool         ripe{ false };     ///< The run of passing epochs has held for wl_branch_persist_s.
+        double       run_s{ 0.0 };      ///< How long that run has lasted [s].
+        WlSettleTest settle;            ///< The settle test; never a refusal with wl_rounding_settle_test off.
+    };
+
     /**
      * @brief The rounding form's verdict for one pair, with its persistence
      *        (@ref AmbiguityResolverConfig::wl_admit_rounding_test).
      *
      * Tests the pair's float with @ref wlCodeAdmitsByRounding at the level
-     * @ref AmbiguityResolverConfig::wl_rounding_alpha and
+     * @ref AmbiguityResolverConfig::wl_rounding_alpha (and, with
+     * @ref AmbiguityResolverConfig::wl_rounding_settle_test, with @ref wideLaneSettled_) and
      * steps the pair's run in @c wl_code_runs_ (@ref stepWlBranchPersistence: the run of
      * epochs passing with one integer; a failing epoch, a change of integer or a gap over
      * the persistence time restarts it).  Counts the test against the fixed rule.
      *
-     * @param run_key  The pair "sat_i|sat_ref|sig_hi|sig_lo".
-     * @param w        Float wide lane [cycles].
-     * @param sigma_w  Its stated sigma [cycles].
-     * @param cap      The fixed rule's verdict for the same float.
-     * @param tow      Epoch time of week [s].
-     * @param[out] p_wrong  The rounding failure probability.
-     * @param[out] run_s    How long the passing run has lasted [s].
-     * @return {passes this epoch, the run has held for wl_branch_persist_s}.
+     * @param p_hi The satellite pair on the higher frequency.
+     * @param p_lo The same pair on the lower frequency.
+     * @param fw   Its float wide lane and stated sigma [cycles], both finite.
+     * @param cap  The fixed rule's verdict for the same float.
+     * @param tow  Epoch time of week [s].
+     * @return The verdict.
      */
-    std::pair<bool, bool> roundingVerdict_(const std::string& run_key, double w, double sigma_w, bool cap,
-                                           double tow, double& p_wrong, double& run_s);
+    RoundingVerdict roundingVerdict_(const DdPair& p_hi, const DdPair& p_lo, const FloatWidelane& fw, bool cap, double tow);
+
+    /**
+     * @brief The settle test of one pair, with its history (@ref AmbiguityResolverConfig::wl_rounding_settle_test).
+     *
+     * Reads the pair's earlier floats in @c wl_settle_runs_ and adds this one.  The history starts anew when the
+     * continuity generation of any of the pair's four ambiguities has moved (a slip, a reset), after a gap over
+     * @ref kWlSettleMaxGapS, and when time runs back.  A pair whose stated sigma is at most @ref kPairNewArcSigmaCyc is
+     * held (held wide lanes state 0.004 cycle or less, free ones over 0.02): it is not tested, and its history is
+     * dropped.  Counts the test.
+     *
+     * @param run_key The pair "sat_i|sat_ref|sig_hi|sig_lo".
+     * @param p_hi    The satellite pair on the higher frequency.
+     * @param p_lo    The same pair on the lower frequency.
+     * @param fw      Its float wide lane and stated sigma [cycles], both finite.
+     * @param tow     Epoch time of week [s].
+     * @return The test; no refusal without a measure.
+     */
+    WlSettleTest wideLaneSettled_(const std::string& run_key, const DdPair& p_hi, const DdPair& p_lo,
+                                  const FloatWidelane& fw, double tow);
 
     /**
      * @brief The wide-lane rule of a signal pair under wl_rounding_scope phase_decidable, with this test counted.
@@ -1896,6 +1942,15 @@ private:
     /// Per pair "sat_i|sat_ref|sig_hi|sig_lo": the run of epochs the rounding form passed with one integer
     /// (wl_admit_rounding_test only).
     std::map<std::string, WlBranchRun> wl_code_runs_;
+    /// The last floats of one pair's wide lane (the settle test of the rounding form).
+    struct WlSettleRun {
+        std::array<uint64_t, 4>   generations{};     ///< Of sat_i and sat_ref on sig_hi, then on sig_lo.
+        double                    last_tow{ 0.0 };   ///< Time of week of the newest float [s].
+        std::deque<WlFloatSample> floats;            ///< Oldest first, at most kPairSettleWindowCalls.
+    };
+    /// Per pair "sat_i|sat_ref|sig_hi|sig_lo": its wide-lane floats since the last discontinuity, gap or hold
+    /// (wl_rounding_settle_test only).
+    std::map<std::string, WlSettleRun> wl_settle_runs_;
 
     // -----------------------------------------------------------------------
     // Held census and endings (measure only)

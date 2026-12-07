@@ -122,6 +122,19 @@ PairSettleTest testPairsSettled(const std::vector<double>& y, const std::vector<
     return out;
 }
 
+WlSettleTest testWideLaneSettled(const std::deque<WlFloatSample>& earlier, const WlFloatSample& now, double alpha) {
+    WlSettleTest out;
+    if (!std::isfinite(now.w) || !(now.var > 0.0)) return out;
+    for (const WlFloatSample& then : earlier) {
+        if (!std::isfinite(then.w) || !std::isfinite(then.var)) continue;
+        if (!(then.var >= kWlSettleVarianceRatio * now.var)) continue;
+        ++out.measured;
+        out.max_stat = std::max(out.max_stat, std::abs(now.w - then.w) / std::sqrt(then.var - now.var));
+    }
+    out.refuse = out.measured > 0 && out.max_stat > normalUpperQuantile(alpha / 2.0);
+    return out;
+}
+
 namespace {
 
 /// A new arc of a call: not yet held under the pseudo-observation, with a finite fraction.

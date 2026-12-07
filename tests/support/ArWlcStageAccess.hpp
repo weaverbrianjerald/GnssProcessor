@@ -54,6 +54,10 @@ struct ArWlcStageTestAccess {
                                    const std::vector<PppObservation>& obs) {
         return r.resolveWlConstrained(pairs, x, P, {}, obs);
     }
+    /// Restart one ambiguity's arc, as AmbiguityResolver::resolve sees a slip or a reset.
+    static void restartArc(AmbiguityResolver& r, const std::string& sat, const std::string& signal) {
+        ++r.arcs_[sat + "|" + signal].generation;
+    }
     /// Put one hold in the resolver's memory, as AmbiguityResolver::resolve does after a fix.
     static void hold(AmbiguityResolver& r, const AmbiguityResolution::HeldPairFix& h) {
         r.held_pairs_[h.sat_i + "|" + h.sat_ref + "|" + h.sig_hi + "|" + h.sig_lo] = h;
