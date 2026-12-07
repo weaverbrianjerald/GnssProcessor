@@ -72,6 +72,9 @@ def render(led):
     stray = sorted(set(by) - known)
     if stray:
         raise SystemExit(f"unknown verdict(s) in the ledger: {stray}")
+    text = [r["knob"] for r in rows if not isinstance(r.get("fingerprinted", False), bool)]
+    if text:                            # the text "False" reads as true in config_posture_check.py
+        raise SystemExit(f"\"fingerprinted\" must be JSON true or false; {len(text)} ledger row(s) are not: {text}")
     out = [MARKER, "", f"## Counts ({len(rows)} keys)", "", "| verdict | keys |", "| --- | --- |"]
     for t, _ in TIERS + LISTS:
         out.append(f"| {t} | {len(by.get(t, []))} |")
