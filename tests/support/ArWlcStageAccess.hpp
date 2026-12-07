@@ -58,6 +58,10 @@ struct ArWlcStageTestAccess {
     static void hold(AmbiguityResolver& r, const AmbiguityResolution::HeldPairFix& h) {
         r.held_pairs_[h.sat_i + "|" + h.sat_ref + "|" + h.sig_hi + "|" + h.sig_lo] = h;
     }
+    /// Let the arc of one ambiguity stand since @p start_s [continuous GPS seconds].
+    static void startArc(AmbiguityResolver& r, const std::string& sat, const std::string& signal, double start_s) {
+        r.arcs_[sat + "|" + signal].start_s = start_s;
+    }
     static std::size_t heldCount(const AmbiguityResolver& r) { return r.held_pairs_.size(); }
     static bool isHeld(const AmbiguityResolver& r, const std::string& key) {
         return r.held_pairs_.count(key) > 0;

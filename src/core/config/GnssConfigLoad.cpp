@@ -1360,6 +1360,19 @@ namespace GnssProcessor {
         }
         ar_nl_pair_sigma_test_   = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_sigma_test",
                                               "ar_nl_pair_sigma_test", false);
+        ar_nl_pair_test_floor_cyc_ = jval<double>(json, "estimation.ambiguity_resolution.nl_pair_test_floor_cyc",
+                                                  "ar_nl_pair_test_floor_cyc", 0.0);
+        if (!(ar_nl_pair_test_floor_cyc_ >= 0.0 && std::isfinite(ar_nl_pair_test_floor_cyc_))) {
+            log->warn("AR: nl_pair_test_floor_cyc = {} is not a number of cycles; no floor", ar_nl_pair_test_floor_cyc_);
+            ar_nl_pair_test_floor_cyc_ = 0.0;
+        }
+        ar_nl_pair_test_floor_min_age_s_ =
+            jval<double>(json, "estimation.ambiguity_resolution.nl_pair_test_floor_min_age_s",
+                         "ar_nl_pair_test_floor_min_age_s", 600.0);
+        if (!(ar_nl_pair_test_floor_min_age_s_ >= 0.0 && std::isfinite(ar_nl_pair_test_floor_min_age_s_))) {
+            log->warn("AR: nl_pair_test_floor_min_age_s = {} is not a time; 600 s kept", ar_nl_pair_test_floor_min_age_s_);
+            ar_nl_pair_test_floor_min_age_s_ = 600.0;
+        }
         ar_wl_admit_sigma_test_  = jval<bool>(json, "estimation.ambiguity_resolution.wl_admit_sigma_test",
                                               "ar_wl_admit_sigma_test", false);
         ar_wl_admit_rounding_test_ = jval<bool>(json, "estimation.ambiguity_resolution.wl_admit_rounding_test",
@@ -1523,6 +1536,14 @@ namespace GnssProcessor {
                       "false-refusal rate of {} per call (nl_pair_sigma_test); the cap "
                       "nl_max_per_pair_frac is not applied", ar_gate_alpha_);
         }
+        if (ar_nl_pair_test_floor_cyc_ > 0.0 && !ar_nl_pair_sigma_test_) {
+            log->warn("estimation.ambiguity_resolution.nl_pair_test_floor_cyc is INERT without "
+                      "estimation.ambiguity_resolution.nl_pair_sigma_test; no floor.");
+            ar_nl_pair_test_floor_cyc_ = 0.0;
+        }
+        if (ar_nl_pair_test_floor_cyc_ > 0.0)
+            log->info("AR: the pair test has a floor of {} cycle for pairs whose arcs have stood for {} s "
+                      "(nl_pair_test_floor_cyc)", ar_nl_pair_test_floor_cyc_, ar_nl_pair_test_floor_min_age_s_);
         if ((ar_nl_pair_settle_test_ || ar_nl_pair_common_test_ || ar_nl_pair_small_call_odds_)
             && !ar_nl_pair_sigma_test_) {
             log->warn("AR: nl_pair_settle_test / nl_pair_common_test / nl_pair_small_call_odds are read only with "

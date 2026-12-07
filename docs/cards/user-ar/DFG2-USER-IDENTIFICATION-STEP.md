@@ -23,7 +23,7 @@
 - **dates in the text:** 2026-12-02 (short checks; moved here from card DFG; the managing session's ruling on the
   simulator bar; gates 4 and 5, four follow-ups; the discrimination replay; the settle and common-fraction conditions; the small-call rule and the class table off);
   2026-12-06 (the two conditions per pivot group; the scope of the small-call rule; holds carried through a change of
-  reference satellite)
+  reference satellite; the pair test's floor for settled arcs)
 - **knobs / posture:** `estimation.innovation_identification` (ledger UNVALIDATED, default off); measure-only
   `estimation.log_innovation_test`.
 - **code:** branch `user/fixing-gates-2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/dfg`), commits
@@ -623,3 +623,31 @@ The last column counts calls whose other conditions, as logged, would have passe
 
 **Unit cases.** `tests/test_pair_held_through_reference.cpp`, suite `PairHeldThroughReference` (6), on BAKE's logged
 variances; a loader case in `AmbiguityResolverSetupTest`.
+
+## 2026-12-06: the pair test's floor for settled arcs (keys, code and unit cases; no run)
+
+**Why.** In the 5 h starts of the GPS and Galileo reference user the pair sigma test refuses 6, 15, 22, 27 and 23 % of its
+calls by hour, set to refuse 1 %, and the held set decays. Nearly all are right integers: the stated sigma falls to 2 or 3 mm
+while the site's slow phase errors stay at 15 (`gates/ge_port_2026-12-06/PAIR_TEST_STUDY.md`).
+
+**Form.** `estimation.ambiguity_resolution.nl_pair_test_floor_cyc` (0, the default: off), read with `nl_pair_sigma_test`: a
+pair whose arcs have all stood for `nl_pair_test_floor_min_age_s` (600) is tested on (scale sigma)^2 + floor^2
+(`testPairsWithFloor`, `filter/FixingGateForms.hpp`). A pair's arcs are its two satellites' on both primary signals. Their age
+is the time since the arc's first epoch or last reset, in seconds, so the key means the same at any data rate. A younger pair
+reads as without the floor. The class scale does not multiply the floor.
+
+**The event.** A call the plain test refuses and the floored one does not is logged with its pairs (`PAIRFLOOR`: fraction,
+sigma, age, and whether every later gate passed it). `PAIRSIGMA` then carries both statistics. The run-end line `Pair-test
+conditions` counts those calls by the age of their youngest arc, and the refusals that stay.
+
+**To be read from the rows.** 0.04 and 0.05 on the 3 h and 5 h field starts: the refusals by hour; the starts under 4 held at
+the end of hour 5; the settled position, WTZZ apart. A wrong hold at BAKE day 145 (E19, slip at 03:37:30) stops it.
+
+**What the simulator can show: the cost only.** Its troposphere has no horizontal gradient (a hydrostatic and a wet zenith
+delay through mapping functions of elevation, `src/sim/main.cpp`). Its only lasting phase error per satellite is a
+Gauss-Markov process of 300 s (`sim/PhaseColour.hpp`; phase multipath is off in `simnet60_quiet_col_24h`), so its ten-minute
+errors correlate 0.33 at 10 min and 0.04 at 20 against the field's 0.59 and 0.50. Its rows are read for wrong integers; no
+gain there says nothing against this key or against estimating the gradients.
+
+**Unit cases.** `tests/test_pair_test_floor.cpp`, suites `PairTestFloor` (10) and `PairTestFloorResolver` (6), the calls of BAKE
+day 145 among them; the age in seconds in `ArArcAgeTest`; a loader case in `AmbiguityResolverSetupTest`.

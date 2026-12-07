@@ -10467,6 +10467,33 @@ namespace GnssProcessor {
         bool getArNlPairSigmaTest() const { return ar_nl_pair_sigma_test_; }
 
         /**
+         * @brief The floor of the pair test for settled arcs
+         *        (@c estimation.ambiguity_resolution.nl_pair_test_floor_cyc).
+         *
+         * Read only with @ref getArNlPairSigmaTest.  Above 0, a pair whose arcs have all stood for
+         * @ref getArNlPairTestFloorMinAgeS is tested on the variance (scale * sigma)^2 + floor^2: the formal
+         * sigma of an old arc leaves out the phase errors that do not average over an hour.  A younger pair
+         * is tested as without the floor.  Not the floor of the search (@c nl_sigma_floor_cyc), which every
+         * pair has and which this test does not read.  0 (default): no floor, byte-identical.  A negative
+         * value is read as 0 with a warning.
+         *
+         * @return The floor [narrow-lane cycles]; 0 for none.
+         */
+        double getArNlPairTestFloorCyc() const { return ar_nl_pair_test_floor_cyc_; }
+
+        /**
+         * @brief How long every arc of a pair must have stood for the pair test's floor
+         *        (@c estimation.ambiguity_resolution.nl_pair_test_floor_min_age_s).
+         *
+         * Counted from the arc's first epoch, or from its last reset; a pair's arcs are those of its two
+         * satellites on both primary signals.  0: every pair has the floor.  A negative value is read as
+         * the default with a warning.
+         *
+         * @return The age [s]; 600 by default.
+         */
+        double getArNlPairTestFloorMinAgeS() const { return ar_nl_pair_test_floor_min_age_s_; }
+
+        /**
          * @brief The pair form's settle condition
          *        (@c estimation.ambiguity_resolution.nl_pair_settle_test).
          *
@@ -11051,7 +11078,7 @@ namespace GnssProcessor {
         /// a run that cannot carry it (not uncombined, baseline, network producer).
         void loadRxSatCodeBiasKeys_(const nlohmann::json& json, LogManager& log_manager);
         /// The fixing-gate forms of estimation.ambiguity_resolution (called by
-        /// loadEstimationSection_): no_ratio_upper_bound, nl_pair_sigma_test,
+        /// loadEstimationSection_): no_ratio_upper_bound, nl_pair_sigma_test with its floor and conditions,
         /// wl_admit_sigma_test, wl_admit_rounding_test, gate_alpha and the two receiver-class scale tables.
         void loadArFixingGateForms_(const nlohmann::json& json, LogManager& log_manager);
         /// The run-start line of wl_rounding_scope (called by loadEstimationSection_ once the error floor, the primary
@@ -11850,6 +11877,8 @@ namespace GnssProcessor {
         bool   ar_no_ratio_upper_bound_{ false };  ///< No upper bound on the search ratio; false = byte-identical.
         bool   ar_success_rate_replaces_sigma_gate_{ false };  ///< The success-rate test in place of the position-sigma gate; false = byte-identical.
         bool   ar_nl_pair_sigma_test_{ false };    ///< Narrow-lane pair test as |frac| over its scaled sigma; false = the fixed cap.
+        double ar_nl_pair_test_floor_cyc_{ 0.0 };  ///< With the pair test: its floor for settled arcs [cycles]; 0 = none.
+        double ar_nl_pair_test_floor_min_age_s_{ 600.0 };  ///< How long every arc of a pair must have stood for that floor [s].
         bool   ar_nl_pair_settle_test_{ false };   ///< With the pair test: wait while a new arc's float moves (settle condition).
         bool   ar_nl_pair_held_through_reference_{ false };  ///< With a pair condition: a hold stays held through a change of reference satellite.
         bool   ar_nl_pair_common_test_{ false };   ///< With the pair test: refuse a call in which the new arcs of a pivot group share a common fraction.

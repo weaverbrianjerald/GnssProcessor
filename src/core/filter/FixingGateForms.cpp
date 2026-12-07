@@ -7,6 +7,8 @@
 
 #include <Eigen/Cholesky>
 
+#include <fmt/format.h>
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -427,6 +429,60 @@ PairSigmaTest testPairsBySigma(const std::vector<double>& frac, const std::vecto
     }
     out.refuse = out.worst >= 0 && out.max_stat > out.threshold;
     return out;
+}
+
+PairFloorTest testPairsWithFloor(const std::vector<double>& frac, const std::vector<double>& sigma,
+                                 const std::vector<double>& age_s, const PairTestFloor& floor, double scale,
+                                 double alpha_call) {
+    PairFloorTest out;
+    out.plain = testPairsBySigma(frac, sigma, scale, alpha_call);
+    out.test  = out.plain;
+    if (!(floor.cyc > 0.0)) return out;
+
+    const std::size_t n = std::min({ frac.size(), sigma.size(), age_s.size() });
+    std::vector<double> floored = sigma;
+    for (std::size_t k = 0; k < n; ++k) {
+        if (!(sigma[k] > 0.0) || !std::isfinite(sigma[k])) continue;   // no scale: not tested
+        const bool old = age_s[k] >= floor.min_age_s;
+        if (old) {
+            floored[k] = std::hypot(sigma[k], floor.cyc / scale);      // times scale: hypot(scale * sigma, floor)
+            ++out.floored;
+        }
+        if (std::abs(frac[k]) / (scale * sigma[k]) > out.plain.threshold) {
+            out.youngest_s = out.over.empty() ? age_s[k] : std::min(out.youngest_s, age_s[k]);
+            out.young_over = out.young_over || !old;
+            out.over.push_back(static_cast<int>(k));
+        }
+    }
+    out.test = testPairsBySigma(frac, floored, scale, alpha_call);
+    return out;
+}
+
+void PairFloorCounts::note(const PairFloorTest& t) {
+    if (!t.plain.refuse) return;
+    if (!t.admits()) {
+        ++(t.young_over ? refused_young : refused_old);
+        return;
+    }
+    std::size_t band = 0;
+    while (band < kPairFloorAgeBandsS.size() && t.youngest_s >= kPairFloorAgeBandsS[band]) ++band;
+    ++admitted[band];
+}
+
+std::string PairFloorCounts::clause(const PairTestFloor& floor) const {
+    if (!(floor.cyc > 0.0)) return {};
+    long long n = 0;
+    std::string bands;
+    for (std::size_t b = 0; b < admitted.size(); ++b) {
+        n += admitted[b];
+        bands += fmt::format("{}{}", b ? ", " : "", b ? kPairFloorAgeBandsS[b - 1] / 60.0 : 0.0);
+        bands += b < kPairFloorAgeBandsS.size() ? fmt::format("-{}", kPairFloorAgeBandsS[b] / 60.0) : std::string("+");
+        bands += fmt::format(": {}", admitted[b]);
+    }
+    return fmt::format("; pair-test floor {} cycle from {} s: {} calls the plain test refuses let through (minutes of "
+                       "the youngest arc {}), {} of them past every later gate; {} still refused, {} of them by a pair "
+                       "under that age",
+                       floor.cyc, floor.min_age_s, n, bands, passed, refused_young + refused_old, refused_young);
 }
 
 bool wlCodeAdmitsBySigma(double w, double sigma_w, double scale, double alpha) {
