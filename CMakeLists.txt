@@ -1035,6 +1035,7 @@ add_executable(gnss_tests
     tests/test_klobuchar_header_only.cpp
     tests/test_antenna_satellite_index.cpp
     tests/test_path_resolver_bias_file.cpp
+    tests/test_ocean_grid_path.cpp
     tests/test_windup_census_config.cpp
     tests/test_windup_gap_bridge.cpp
     tests/test_windup_restart_response_config.cpp

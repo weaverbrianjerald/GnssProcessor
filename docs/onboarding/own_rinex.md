@@ -35,7 +35,7 @@ observation file under one data root (`data\` of the repository by default):
 | Signal biases (OSB, `.BIA`) | `products\` of the day | `COD0MGXFIN_20241290000_01D_01D_OSB.BIA` | code and phase biases |
 | Earth rotation (ERP) | `products\` of the day | `COD0MGXFIN_20241290000_01D_12H_ERP.ERP` | frame rotation |
 | Antenna calibrations | `data\static\atx\` | `igs20.atx` | satellite and receiver antenna offsets and patterns |
-| Ocean tide loading grid | `data\static\nc\` | `EOT20_load.nc` | `model_corrections.enable_ocean_tide_loading` |
+| Ocean tide loading grid | `data\static\nc\`, named by `data_download.nc_path` (under the data root when relative) | `EOT20_load.nc` | `model_corrections.enable_ocean_tide_loading` |
 
 The products of a date are named by analysis centre, campaign and type: `COD0MGXFIN` is
 the CODE multi-GNSS final product (2024 day 129 in the trial), `COD0OPSRAP` the CODE rapid
@@ -176,7 +176,8 @@ and the broadcast navigation file, for the day and its neighbours
    | File | Line | Meaning |
    | --- | --- | --- |
    | `logs\gnss_config.log` | `Internal data root: ...` | the data root actually searched |
-   | `logs\main_log.log` | `Resolved 10 product files into config` | SP3 and CLK of three days (6), BIA, ERP, ATX, EOT20; fewer means a missing product |
+   | `logs\main_log.log` | `Resolved 10 product files into config` | SP3 and CLK of three days (6), BIA, ERP, ATX, EOT20; fewer means a missing product. The count says that the EOT20 file is there, not that it is read |
+   | `logs\main_log.log` | `Ocean tide loading by source: registry 0, BLQ file 0, grid 1 (...)` | the receiver's ocean tide loading comes from the grid; `none 1` is a warning: no grid was found and none is applied |
    | `logs\main_log.log` | `Resolved navigation: ...` | the broadcast navigation file used |
    | `logs\main_log.log` | `Parsed 142080 observations from RINEX file: ...` | the observation file was read |
    | `logs\main_log.log` | `Initialized position from RINEX marker (...)` | the header position seeded the filter |
@@ -250,6 +251,7 @@ hydrostatic part is modelled, not estimated.
 | --- | --- | --- |
 | `Internal data root does not exist` | The data root is relative and the exe was built elsewhere (binaries), or `data\` is empty | An absolute `files.internal_data_root` ([binaries](binaries_handoff.md#two-properties-of-the-exe-that-shape-the-folder)) |
 | `Resolved` count below 10 | A product or a neighbour day is missing | Step 2 |
+| `Ocean tide loading by source: ... none 1` | No file where `data_download.nc_path` points: a relative path is read under the data root | `EOT20_load.nc` placed in `static\nc\` of the data root |
 | `Internal mode: no observation RINEX under ...` | `observation_path` empty and the automatic search of `obs\<station>\` found no file | `observation_path` set to the file (step 5) |
 | Height off by centimetres, horizontal fine; `main_log.log` warns about the receiver antenna | Receiver antenna type not in `igs20.atx` | [The antenna](#the-antenna) |
 | Position wanders by centimetres every epoch on a fixed station | `position_q` left at `1e2` (kinematic) | Step 6 |

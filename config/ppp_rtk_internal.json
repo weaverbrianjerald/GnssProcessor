@@ -132,7 +132,7 @@
     "download_rinex": true,
     "download_products": true,
     "atx_path": "C:/GnssProcessorSupport/products/atx/igs20.atx",
-    "nc_path": "C:/GnssProcessorSupport/products/nc/EOT20_load.nc",
+    "nc_path": "static/nc/EOT20_load.nc",   // ocean tide loading grid, under internal_data_root
     "crx2rnx_path": "C:/GnssProcessorSupport/exe/crx2rnx.exe",
     "keep_zip_after_unzip": false
   },
