@@ -22,8 +22,10 @@
 #include <spdlog/spdlog.h>
 
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -54,6 +56,17 @@ struct ArWlcStageTestAccess {
                                    const std::vector<PppObservation>& obs) {
         return r.resolveWlConstrained(pairs, x, P, {}, obs);
     }
+    /// The whole resolver body with the wide-lane map of the Melbourne-Wubbena detector ("SAT_SIGHI_SIGLO" to integer).
+    static AmbiguityResolution runWithMap(AmbiguityResolver& r, const std::vector<Pair>& pairs,
+                                          const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
+                                          const std::map<std::string, int>& wl_map,
+                                          const std::vector<PppObservation>& obs) {
+        return r.resolveWlConstrained(pairs, x, P, wl_map, obs);
+    }
+    /// Let satellites sit out the next search, as AmbiguityResolver::refreshArcAges_ does for a partner refloat.
+    static void sitOut(AmbiguityResolver& r, const std::vector<std::string>& sats) { r.partner_release_ = sats; }
+    /// Name the frozen pivots, as AmbiguityResolver::resolve reads them from the state manager.
+    static void freezePivots(AmbiguityResolver& r, const std::set<std::string>& sats) { r.frozen_pivots_ = sats; }
     /// Restart one ambiguity's arc, as AmbiguityResolver::resolve sees a slip or a reset.
     static void restartArc(AmbiguityResolver& r, const std::string& sat, const std::string& signal) {
         ++r.arcs_[sat + "|" + signal].generation;
