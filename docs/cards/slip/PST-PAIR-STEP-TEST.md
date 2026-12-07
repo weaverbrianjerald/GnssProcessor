@@ -7,14 +7,14 @@
 - **status:** open
 - **summary:** GPS L2W and L2C are phases of one carrier, so their difference does not move while both are tracked. When it
   steps by the bound or more from one epoch to the next, the user resets the satellite's L1C and L2W. Key
-  `estimation.cycle_slip.pair_step_cyc` (cycles, default 0: off).
+  `estimation.cycle_slip.pair_step_cyc` (cycles; 0.35 in the field reference files, loader default 0: off).
 - **source:** the managing session's order of 2026-12-07; the specification
   `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/PAIR_SLIP_SPEC.md`, the study `PAIR_SLIP.md` beside it.
 
-**Outcome.** Code and unit cases 2026-12-07, no run yet. The compiled test gives the specification's epochs on the raw data of
-three starts: 44 resets at 145_bake, 9 at 146_wuh2, none at 145_harb. It is written for one event, 145_bake at 03:37:00, where
-four satellites, the held pivot among them, break by 0.4 to 1.0 cycle unseen by the slip tests, and the error reaches 27 cm; elsewhere no gain is expected, so any harm there
-refutes it. Armed nowhere. The confirming run at 0.35 cycle decides, by the specification's section 5.
+**Outcome.** Run at 0.35 cycle and armed in the field reference files of both lineages, 2026-12-07. It closes the one event it is
+written for, 145_bake at 03:37:00, where four satellites break by 0.4 to 1.0 cycle unseen by the slip tests: the largest error
+goes from 27 to 3 cm. Elsewhere it does no harm. A GPS-only user converges anew there, with a larger error that is stated.
+The simulator has no L2C. Open: 1 s data, where the noise of the difference was not read.
 
 ## 2026-12-07: the key, the code and the unit cases
 
@@ -56,3 +56,33 @@ where the noise of the difference was not read. An RTCM stream carries the loss-
 
 **Reading rule.** Section 5 of the specification, written before any run. Section 4 has the three starts to check the engine
 against before anything is read.
+
+## 2026-12-07: the runs
+
+The key at 0.35 alone against the reference files as armed (worker engine at d11226f), read by sections 5 and 8 of the
+specification. Full result: `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROUND28_RESULTS.md`, sections "c", "c, GPS-only" and "a and c together".
+
+| | GPS + Galileo, 312 starts | GPS-only, 105 starts |
+|---|---|---|
+| resets at the predicted epoch | 404 of 404 in the four rows; 20 receivers never used: as predicted | 114 of 114 |
+| wrong integers | none in 2,255 arcs | none in 220 arcs |
+| first lasting hold | none later by over 5 min | one 1 min later |
+| settled error | worst +0.21 cm, best -0.61 (145_bake apart) | worst +0.21, best -0.37 |
+| starts under 4 held at the end | as the base | as the base |
+
+**145_bake**, base to key:
+
+| | largest error, cm | epochs over 3 stated sigmas, 03:37 to 04:37 |
+|---|---|---|
+| GPS + Galileo, 3 h | 26.7 to 3.1 | 58.3 to 0 % |
+| GPS + Galileo, 5 h | 27.1 to 3.6 | 60.8 to 0 % |
+| GPS-only, 3 h | 79 to 124 | 5.0 to 0 % |
+| GPS-only, 5 h | 108 to 120 | 52.5 to 1.7 % |
+
+With GPS alone most satellites start anew, so the error grows for some minutes, but it is stated: 67 cm at the peak, where the
+base states 12 (5 h).
+
+**Together with the other key of round 28** (the newcomer settle test of card WLN and the pair step of card PST; engine m1207r28,
+394 starts): no wrong integer, no first hold later than the base's, settled error worse by at most 0.18 cm. At the 17 starts
+where both act, all 560 arcs are on the integers each key holds alone. No satellite the pair step resets is refused by the
+newcomer test: the one reads GPS, the other Galileo.
