@@ -145,6 +145,15 @@ std::string scaleWords(bool armed, const WlReceiverScale& s) {
 
 /// A count of wide lanes for the run-end line: "satellite-epochs (satellites)".
 std::string laneWords(const WlLaneCount& c) { return fmt::format("{} ({})", c.epochs, c.satellites.size()); }
+
+/// The run-end clause on the refused searches repeated over the lanes of the rule in force.
+std::string secondSearchWords(const WlSecondSearchCounters& c) {
+    std::string tests;
+    for (const auto& [test, n] : c.refused_by) tests += fmt::format("{}{} {}", tests.empty() ? " (the larger set refused by " : ", ", test, n);
+    return fmt::format("; refused searches repeated over the lanes of the rule alone {}{}{}, {} passed: {} the first set, {} "
+                       "with a satellite not yet held",
+                       c.searches, tests, tests.empty() ? "" : ")", c.passed, c.first_set, c.added);
+}
 } // namespace
 
 std::optional<AmbiguityResolver::WlcWideLane> AmbiguityResolver::decideWideLane_(
@@ -173,12 +182,13 @@ std::optional<AmbiguityResolver::WlcWideLane> AmbiguityResolver::decideWideLane_
         // The code and the ionosphere-free phase decide together; the decision
         // table is decideWlBranch.
         admitted = decideWlBranchOfPair_(p_hi, p_lo, hi.wavelength, lo.wavelength, hi.freq, lo.freq,
-                                         fw, x, P, ep.tow, ep.branch, out.dd_wl);
+                                         fw, x, P, ep.tow, ep.branch, out.dd_wl, out.by_rule);
     } else {
-        admitted = admitFloatWideLane_(p_hi, p_lo, hi.freq, lo.freq, fw, ep);
+        admitted = admitFloatWideLane_(p_hi, p_lo, hi.freq, lo.freq, fw, ep, out.by_rule);
         if (admitted) out.dd_wl = static_cast<int>(std::lround(fw.w));
     }
     admitted = admitNewcomer_(p_hi, p_lo, hi.freq, lo.freq, fw, admitted, ep);
+    if (admitted && !out.by_rule && ep.branch_check) noteRoundingLane_(p_hi, p_lo, out.dd_wl, ep.tow);
     if (ep.log_lines) {
         wlcLog_(ep)->info("WLFLOAT tow={:.1f} sat_i={} sat_ref={} sig_hi={} sig_lo={} "
                           "w={:.4f} sigma={:.4f} dd_wl={} admitted={}",
@@ -190,7 +200,7 @@ std::optional<AmbiguityResolver::WlcWideLane> AmbiguityResolver::decideWideLane_
 }
 
 bool AmbiguityResolver::admitFloatWideLane_(const DdPair& p_hi, const DdPair& p_lo, double f1, double f2,
-                                            const FloatWidelane& fw, const WlcEpoch& ep) {
+                                            const FloatWidelane& fw, const WlcEpoch& ep, bool& by_rule) {
     const bool   finite = std::isfinite(fw.w) && std::isfinite(fw.sigma);
     const double frac   = fw.w - std::round(fw.w);
     const bool   cap    = finite && std::abs(frac) + 3.0 * fw.sigma <= config_.wl_max_frac;
@@ -202,6 +212,7 @@ bool AmbiguityResolver::admitFloatWideLane_(const DdPair& p_hi, const DdPair& p_
         ok = wlCodeAdmitsBySigma(fw.w, fw.sigma, config_.wl_sigma_scale, config_.gate_alpha);
         countWlForm_(ok, cap);
     }
+    by_rule = ok || !adds;
     if (by_rounding && finite) {
         // The rounding form, held over the persistence time with one integer.
         const RoundingVerdict v = roundingVerdict_(p_hi, p_lo, fw, cap, ep.tow);
@@ -259,7 +270,7 @@ bool AmbiguityResolver::admitNewcomer_(const DdPair& p_hi, const DdPair& p_lo, d
 bool AmbiguityResolver::decideWlBranchOfPair_(
     const DdPair& p_hi, const DdPair& p_lo, double lam1, double lam2, double f1, double f2,
     const FloatWidelane& fw, const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
-    double tow, WlBranchEpoch& epoch, int& dd_wl) {
+    double tow, WlBranchEpoch& epoch, int& dd_wl, bool& by_rule) {
 
     const double nan = std::numeric_limits<double>::quiet_NaN();
     const long   w0  = std::isfinite(fw.w) ? std::lround(fw.w) : 0L;
@@ -344,6 +355,8 @@ bool AmbiguityResolver::decideWlBranchOfPair_(
     WlBranchPersistStep step = stepWlBranchPersistence(
         run, decisive_phase, phase_integer, tow, config_.wl_branch_persist_s);
 
+    checkRoundingLane_(p_hi, p_lo, decisive_phase && step.ripe ? std::optional<long>(phase_integer) : std::nullopt, tow);
+
     bool contradiction_event = false;
     if (dec.reason == WlBranchReason::PhaseW0 || dec.reason == WlBranchReason::PhaseW1) {
         if (step.ripe) {
@@ -391,6 +404,9 @@ bool AmbiguityResolver::decideWlBranchOfPair_(
 
     if (dec.integer == WlBranchChoice::None) return false;
     dd_wl = static_cast<int>(dec.integer == WlBranchChoice::W1 ? w1 : w0);
+    // Without the added verdict the code would not admit, and the phase decides: for W0, once it has held.
+    const bool added_alone = dec.reason == WlBranchReason::Code && !dec.rule_admits;
+    by_rule = !added_alone || (dec.phase == WlBranchChoice::W0 && step.ripe);
     return true;
 }
 
@@ -501,12 +517,7 @@ std::optional<WlSettleTest> AmbiguityResolver::wideLaneSettled_(const std::strin
         wl_settle_runs_.erase(run_key);
         return std::nullopt;
     }
-    const auto generation = [this](const std::string& sat, const std::string& signal) {
-        const auto it = arcs_.find(sat + "|" + signal);
-        return it != arcs_.end() ? it->second.generation : uint64_t{ 0 };
-    };
-    const std::array<uint64_t, 4> now{ generation(p_hi.sat_i, p_hi.signal), generation(p_hi.sat_ref, p_hi.signal),
-                                       generation(p_lo.sat_i, p_lo.signal), generation(p_lo.sat_ref, p_lo.signal) };
+    const std::array<uint64_t, 4> now = arcGenerations_(p_hi, p_lo);
     WlSettleRun& run = wl_settle_runs_[run_key];
     const double gap = tow - run.last_tow;
     if (run.generations == now && gap == 0.0 && !run.floats.empty()) return run.test;   // asked already at this epoch
@@ -519,6 +530,38 @@ std::optional<WlSettleTest> AmbiguityResolver::wideLaneSettled_(const std::strin
     run.floats.push_back(sample);
     while (run.floats.size() > static_cast<std::size_t>(kPairSettleWindowCalls)) run.floats.pop_front();
     return run.test;
+}
+
+std::array<uint64_t, 4> AmbiguityResolver::arcGenerations_(const DdPair& p_hi, const DdPair& p_lo) const {
+    const auto generation = [this](const std::string& sat, const std::string& signal) {
+        const auto it = arcs_.find(sat + "|" + signal);
+        return it != arcs_.end() ? it->second.generation : uint64_t{ 0 };
+    };
+    return { generation(p_hi.sat_i, p_hi.signal), generation(p_hi.sat_ref, p_hi.signal),
+             generation(p_lo.sat_i, p_lo.signal), generation(p_lo.sat_ref, p_lo.signal) };
+}
+
+void AmbiguityResolver::noteRoundingLane_(const DdPair& p_hi, const DdPair& p_lo, int dd_wl, double tow) {
+    RoundingLane& lane = rounding_lanes_[p_hi.sat_i + "|" + p_hi.sat_ref + "|" + p_hi.signal + "|" + p_lo.signal];
+    const std::array<uint64_t, 4> now = arcGenerations_(p_hi, p_lo);
+    if (lane.dd_wl != dd_wl || lane.generations != now) lane = RoundingLane{ dd_wl, 0, now, tow };
+    ++lane.epochs;
+    lane.last_tow = tow;
+}
+
+void AmbiguityResolver::checkRoundingLane_(const DdPair& p_hi, const DdPair& p_lo, std::optional<long> phase, double tow) {
+    if (rounding_lanes_.empty()) return;
+    const auto it = rounding_lanes_.find(p_hi.sat_i + "|" + p_hi.sat_ref + "|" + p_hi.signal + "|" + p_lo.signal);
+    if (it == rounding_lanes_.end()) return;
+    RoundingLane& lane = it->second;
+    lane.last_tow = tow;
+    const bool same_arcs = lane.generations == arcGenerations_(p_hi, p_lo);
+    const bool overruled = same_arcs && phase && *phase != lane.dd_wl;
+    if (overruled) {
+        wl_rounding_counters_.overruled.epochs += lane.epochs;
+        wl_rounding_counters_.overruled.satellites.insert(p_hi.sat_i);
+    }
+    if (overruled || !same_arcs) rounding_lanes_.erase(it);
 }
 
 WlSignalPairRule* AmbiguityResolver::wlSignalPairRule_(const std::string& sat, const std::string& sig_hi,
@@ -559,7 +602,9 @@ std::string AmbiguityResolver::wlRoundingRunEndLine() const {
                            "{} pair-epochs tested, {} passed (wl_rounding_adds)",
                            rule_name, config_.wl_rounding_alpha, config_.wl_branch_persist_s, laneWords(c.by_rule),
                            laneWords(c.by_rounding), laneWords(c.by_both), laneWords(c.unripe), laneWords(c.contradicted),
-                           c.tested, c.passed) + scale + settle + pairs;
+                           c.tested, c.passed)
+             + fmt::format("; let in by the odds alone and later contradicted by the phase {}", laneWords(c.overruled))
+             + secondSearchWords(c.second) + scale + settle + pairs;
     return fmt::format("Wide-lane admission by the rounding failure probability (level {:.1e}, "
                        "held {:.0f} s): {} pair-epochs tested, {} passed, {} waiting for the run to hold, {} admitted "
                        "({} of them refused by the fixed rule), {} refused that the fixed rule admits "
@@ -598,6 +643,10 @@ void AmbiguityResolver::pruneWlBranchRuns_(double tow) {
     for (auto it = wl_settle_runs_.begin(); it != wl_settle_runs_.end();) {   // empty without a wide-lane settle test
         const double age = tow - it->second.last_tow;
         it = (age > max_age || age < 0.0) ? wl_settle_runs_.erase(it) : std::next(it);
+    }
+    for (auto it = rounding_lanes_.begin(); it != rounding_lanes_.end();) {   // empty without wl_rounding_adds
+        const double age = tow - it->second.last_tow;
+        it = (age > max_age || age < 0.0) ? rounding_lanes_.erase(it) : std::next(it);
     }
 }
 

@@ -56,9 +56,9 @@ TEST(ArWlcStageTable, EveryRuleOfTheAuditIsOwnedByExactlyOneStage) {
         for (auto it = std::sregex_iterator(text.begin(), text.end(), rule); it != std::sregex_iterator(); ++it)
             ++owners["W" + (*it)[1].str()];
     }
-    // The audit's rows: W1 to W18, with W5 split into W5a, W5b and W5c, and W3a; W5d (wl_newcomer_settle_test) and W5e
-    // (wl_rounding_receiver_scale) came later.
-    std::set<std::string> want = { "W3a", "W5a", "W5b", "W5c", "W5d", "W5e" };
+    // The audit's rows: W1 to W18, with W5 split into W5a, W5b and W5c, and W3a; W5d (wl_newcomer_settle_test), W5e
+    // (wl_rounding_receiver_scale) and W12a (the second search of wl_rounding_adds) came later.
+    std::set<std::string> want = { "W3a", "W5a", "W5b", "W5c", "W5d", "W5e", "W12a" };
     for (int k = 1; k <= 18; ++k)
         if (k != 5) want.insert("W" + std::to_string(k));
     for (const auto& w : want) EXPECT_EQ(owners[w], 1) << w;
