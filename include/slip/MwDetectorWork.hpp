@@ -16,6 +16,8 @@
  *           collectSupplementaryLanes_  combined path: band pairs the IF labels miss
  *           preserveArcsOnLli_          uncombined path under LLI: resets, keep the arcs
  *           collectUncombinedLanes_     uncombined path: the band-pair lanes
+ *           resetOnOneBandLockLoss_     no pair at all, under LLI: resets, keep the arcs
+ *                                       (estimation.cycle_slip.lli_one_band_reset)
  *         A BIA-corrected lane joins its SD group; any other lane is processed
  *         undifferenced at once.
  *     E2  per SD group: electPivot_, reReferenceGroup_ (a changed pivot), processPivot_

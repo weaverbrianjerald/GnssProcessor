@@ -1450,6 +1450,16 @@ namespace GnssProcessor {
         /// for it.  Read by the user's detectors only (@c MwSlipDetector::applyUserLockLossScope): the network's
         /// station detectors count a bit on any phase.  False (default): byte-identical.
         bool lli_taken_signals_only = false;
+        /// @c estimation.cycle_slip.lli_one_band_reset: a loss-of-lock bit counts at an epoch without a wide-lane pair
+        /// too.  The Melbourne-Wubbena detector needs two bands with code and phase; at an epoch where a satellite has
+        /// one, it leaves the satellite before it reads the bits, and the ambiguity goes on across the break: with one
+        /// band the slant ionosphere takes up the slip.  With the key, a bit of @c lli_slip_mask on a phase the filter
+        /// observes at that epoch resets the ambiguity of every phase it observes on the satellite, as at an epoch with
+        /// a pair (a reset, never a repair); each event is logged and counted (run-end line).  A bit on a phase not
+        /// observed at that epoch resets nothing: the filter drops that ambiguity there and starts a new one when the
+        /// phase returns.  Read by the user's detectors only (@c MwSlipDetector::applyUserLockLossScope); the network
+        /// refloats each flagged signal at any number of bands.  False (default): byte-identical.
+        bool lli_one_band_reset = false;
         /// WL-settle deferral cap (s) for the gap-bridge joint solve (effective only
         /// with @c turbo_edit, @c turbo_edit_bridge_lli and a non-zero
         /// @c turbo_edit_max_gap_s): when the across-gap GF jump is solid but the MW

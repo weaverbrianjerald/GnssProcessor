@@ -52,6 +52,15 @@ void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
     // Under estimation.cycle_slip.lli_taken_signals_only: each satellite whose loss-of-lock bits reset nothing.
     for (const auto& e : mw_slip_detector_->drainPassedOverLockLosses())
         log->info("{}Loss of lock on a signal not taken: {} {}, no reset", epoch_prefix, e.satellite, e.signals);
+    // Under estimation.cycle_slip.lli_one_band_reset: each satellite reset without a wide-lane pair, with the sigma its
+    // ambiguity had (read here, before any reset).
+    const auto sigma_of = [this](const std::string& amb_key) {
+        const int idx = state_manager_->getAmbiguityIndex(amb_key);
+        return idx < 0 ? std::numeric_limits<double>::quiet_NaN()
+                       : std::sqrt(std::max(0.0, state_manager_->getStateVariance(idx)));
+    };
+    for (const auto& e : mw_slip_detector_->drainOneBandLockLosses(sigma_of))
+        log->info("{}{}", epoch_prefix, MwSlipDetector::oneBandLockLossText(e));
     const double reset_std = config_.getAmbiguityStd();
     const double epoch_now_s = TimeUtils::continuousGpsSeconds(current_time);
 

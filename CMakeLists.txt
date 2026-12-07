@@ -1215,6 +1215,7 @@ add_executable(gnss_tests
     tests/test_mw_detector_steps.cpp
     tests/test_mw_lli_slip_mask.cpp
     tests/test_mw_taken_lock_loss.cpp
+    tests/test_mw_one_band_lock_loss.cpp
     tests/test_mw_zero_slip.cpp
     tests/test_pair_odds_gate.cpp
     tests/network/test_extra_band_code_sigma.cpp

@@ -41,6 +41,7 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <limits>
 #include <map>
 #include <optional>
@@ -990,6 +991,14 @@ namespace GnssProcessor {
         bool phaseLockLossCounts_(const PppObservation& obs, const std::string& code, int lli) const;
 
         /**
+         * @brief The phases the filter observes on this satellite at this epoch, by raw code ("L1C"): both members of
+         *        an ionosphere-free label.
+         * @param obs Observation of one satellite.
+         * @return The phases.
+         */
+        std::set<std::string> observedPhases_(const PppObservation& obs) const;
+
+        /**
          * @brief Adds the phases the user takes this epoch to @ref taken_phases_.
          *
          * The phases the filter observes (both members of an ionosphere-free label) and those of the epoch's
@@ -1330,6 +1339,23 @@ namespace GnssProcessor {
                                 const std::vector<UncombinedPair>& uc_pairs);
 
         /**
+         * @brief The loss-of-lock response at an epoch where the satellite has no wide-lane pair
+         *        (@c estimation.cycle_slip.lli_one_band_reset).
+         *
+         * Acts on an indicator that counts (@ref phaseLockLossCounts_) on a phase the filter observes at this epoch:
+         * asks for the reset of every phase ambiguity the filter observes on the satellite, remembers the flagged
+         * phases for the next epoch's samples, keeps the MW arcs, and records the event
+         * (@ref drainOneBandLockLosses).  The response of @ref preserveArcsOnLli_ without a pair.
+         *
+         * When the second band returns, its ambiguity starts new (the filter drops one at the first epoch its phase is
+         * not observed) and the kept arc tests its first sample.
+         *
+         * @param w   The epoch's working value; receives the resets.
+         * @param obs Observation of one satellite without a wide-lane pair.
+         */
+        void resetOnOneBandLockLoss_(MwEpochWork& w, const PppObservation& obs);
+
+        /**
          * @brief The combined path's IF lanes: form each lane's MW; a BIA-corrected lane joins
          *        its SD group, another is processed undifferenced at once.
          * @param w         The epoch's working value.
@@ -1506,16 +1532,42 @@ namespace GnssProcessor {
             std::string satellite;   ///< The satellite.
             std::string signals;     ///< The flagged phases, joined by '+' (e.g. "L6X").
         };
+        /// One satellite-epoch whose loss-of-lock bit reset its ambiguities although it has no wide-lane pair.
+        struct OneBandLockLoss {
+            std::string satellite;               ///< The satellite.
+            std::string signals;                 ///< The flagged phases the filter observes, joined by '+' (e.g. "L1C").
+            std::vector<std::string> amb_keys;   ///< The ambiguities asked to be reset.
+            /// The smallest sigma (m) the filter gave one of them before the reset; NaN when it carried none.
+            double sigma_m{ std::numeric_limits<double>::quiet_NaN() };
+        };
         /**
-         * @brief Applies @c estimation.cycle_slip.lli_taken_signals_only to this detector.
+         * @brief Applies @c estimation.cycle_slip.lli_taken_signals_only and @c lli_one_band_reset to this detector.
          *
          * The owners that serve a user call it once, at construction (the real-time engine, the closed-loop consumer
-         * with it, and @c CycleSlipManager).  The network's station detectors are not asked, so the key never
-         * reaches them.  Nothing changes when the key is false.
+         * with it, and @c CycleSlipManager).  The network's station detectors are not asked, so the keys never
+         * reach them.  Nothing changes when both are false.
          */
-        void applyUserLockLossScope() { lli_taken_only_ = config_.getCycleSlipConfig().lli_taken_signals_only; }
-        /// Whether the key applies to this detector (@ref applyUserLockLossScope).
+        void applyUserLockLossScope() {
+            lli_taken_only_ = config_.getCycleSlipConfig().lli_taken_signals_only;
+            lli_one_band_ = config_.getCycleSlipConfig().lli_one_band_reset;
+        }
+        /// Whether @c estimation.cycle_slip.lli_taken_signals_only applies to this detector (@ref applyUserLockLossScope).
         bool lockLossScopeActive() const { return lli_taken_only_; }
+        /// Whether @c estimation.cycle_slip.lli_one_band_reset applies to this detector (@ref applyUserLockLossScope).
+        bool oneBandLockLossActive() const { return lli_one_band_; }
+        /**
+         * @brief The loss-of-lock resets at epochs without a wide-lane pair since the last call, oldest first; the
+         *        store is emptied.  The owner calls it before it resets anything and writes one log line for each
+         *        (@ref oneBandLockLossText).  Always empty without @c estimation.cycle_slip.lli_one_band_reset.
+         * @param sigma_of The filter's sigma (m) of an ambiguity by its key, NaN when it carries none.
+         * @return The events.
+         */
+        std::vector<OneBandLockLoss> drainOneBandLockLosses(
+            const std::function<double(const std::string& amb_key)>& sigma_of);
+        /// The log line of one event, without the epoch prefix.
+        static std::string oneBandLockLossText(const OneBandLockLoss& event);
+        /// The run-end line under the key: the events, those with an ambiguity the filter carried, and the signals.
+        std::string oneBandLockLossRunEndLine() const;
         /**
          * @brief The satellite-epochs passed over since the last call, oldest first; the store is emptied.  The owner
          *        writes one log line for each.  Always empty without the key.
@@ -1639,6 +1691,11 @@ namespace GnssProcessor {
         long long lock_loss_counted_{ 0 };      ///< Satellite-epochs with a bit on a taken phase (reset).
         long long lock_loss_passed_over_{ 0 };  ///< Satellite-epochs with bits on phases not taken only.
         std::map<std::string, long long> passed_over_by_signal_;   ///< "E:L6X" -> satellite-epochs passed over.
+        bool lli_one_band_{ false };            ///< estimation.cycle_slip.lli_one_band_reset (@ref applyUserLockLossScope).
+        std::vector<OneBandLockLoss> one_band_; ///< Loss-of-lock resets without a wide-lane pair since the last drain.
+        long long one_band_events_{ 0 };        ///< Those resets over the run, in satellite-epochs.
+        long long one_band_carried_{ 0 };       ///< Those with an ambiguity the filter carried (counted at the drain).
+        std::map<std::string, long long> one_band_by_signal_;      ///< "G:L1C" -> satellite-epochs reset.
         /// Records one flagged sample (a slip with the verdict's estimate, or an outlier with no slip).
         void noteLaneEvent_(const MwSampleWork& w, bool slip, double dev_m, double thresh_m);
         };

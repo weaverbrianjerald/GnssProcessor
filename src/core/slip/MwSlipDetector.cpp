@@ -227,4 +227,33 @@ namespace GnssProcessor {
                            lock_loss_counted_, lock_loss_passed_over_, signals.empty() ? "none" : signals);
     }
 
+    std::vector<MwSlipDetector::OneBandLockLoss> MwSlipDetector::drainOneBandLockLosses(
+        const std::function<double(const std::string& amb_key)>& sigma_of) {
+        std::vector<OneBandLockLoss> out;
+        out.swap(one_band_);
+        for (OneBandLockLoss& event : out) {
+            for (const std::string& amb_key : event.amb_keys)
+                event.sigma_m = std::fmin(event.sigma_m, sigma_of(amb_key));   // fmin passes over a NaN
+            if (std::isfinite(event.sigma_m)) ++one_band_carried_;
+        }
+        return out;
+    }
+
+    std::string MwSlipDetector::oneBandLockLossText(const OneBandLockLoss& event) {
+        const std::string head =
+            fmt::format("Loss of lock at a one-band epoch: {} {}, ", event.satellite, event.signals);
+        return std::isfinite(event.sigma_m) ? head + fmt::format("ambiguity reset (sigma before {:.5f} m)", event.sigma_m)
+                                            : head + "no ambiguity in the filter";
+    }
+
+    std::string MwSlipDetector::oneBandLockLossRunEndLine() const {
+        std::string signals;
+        for (const auto& [signal, n] : one_band_by_signal_)
+            signals += fmt::format("{}{} {}", signals.empty() ? "" : ", ", signal, n);
+        return fmt::format("Lock loss at one-band epochs: {} satellite-epochs with a bit on an observed phase and no "
+                           "wide-lane pair, {} with an ambiguity the filter carried (reset), by signal: {} "
+                           "(estimation.cycle_slip.lli_one_band_reset)",
+                           one_band_events_, one_band_carried_, signals.empty() ? "none" : signals);
+    }
+
 } // namespace GnssProcessor
