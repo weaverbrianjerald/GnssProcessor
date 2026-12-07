@@ -1712,6 +1712,79 @@ std::string settleWords(bool armed, const WlSettleTest& t) {
 }
 } // namespace
 
+std::optional<AmbiguityResolver::WlcWideLane> AmbiguityResolver::decideWideLane_(
+    const WlcGroup& g, const std::vector<DdPair>& pairs, const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
+    const std::map<std::string, int>& wl_ambiguities, WlcEpoch& ep) {
+
+    const WlcSignal& hi   = g.signals[g.split.hi];
+    const WlcSignal& lo   = g.signals[g.split.lo];
+    const DdPair&    p_hi = pairs[hi.pair_idx];
+    const DdPair&    p_lo = pairs[lo.pair_idx];
+    if (ep.released.count(p_hi.sat_i) || ep.released.count(p_hi.sat_ref)) return std::nullopt;
+
+    if (!config_.wl_from_float) {
+        // WL key format is "SAT_SIG1_SIG2" where SIG1 is on the higher freq.
+        // DD_WL = SD_WL(sat_i) - SD_WL(sat_ref)
+        const auto it_i   = wl_ambiguities.find(p_hi.sat_i   + "_" + hi.signal + "_" + lo.signal);
+        const auto it_ref = wl_ambiguities.find(p_hi.sat_ref + "_" + hi.signal + "_" + lo.signal);
+        if (it_i == wl_ambiguities.end() || it_ref == wl_ambiguities.end()) return std::nullopt;
+        return WlcWideLane{ it_i->second - it_ref->second, it_i->second, it_ref->second };
+    }
+
+    const FloatWidelane fw = floatWidelane_(p_hi, p_lo, hi.wavelength, lo.wavelength, x, P);
+    WlcWideLane out;
+    bool admitted = false;
+    if (ep.branch_check) {
+        // The code and the ionosphere-free phase decide together; the decision
+        // table is decideWlBranch.
+        admitted = decideWlBranchOfPair_(p_hi, p_lo, hi.wavelength, lo.wavelength, hi.freq, lo.freq,
+                                         fw, x, P, ep.tow, ep.branch, out.dd_wl);
+    } else {
+        admitted = admitFloatWideLane_(p_hi, p_lo, hi.freq, lo.freq, fw, ep);
+        if (admitted) out.dd_wl = static_cast<int>(std::lround(fw.w));
+    }
+    if (ep.log_lines) {
+        wlcLog_(ep)->info("WLFLOAT tow={:.1f} sat_i={} sat_ref={} sig_hi={} sig_lo={} "
+                          "w={:.4f} sigma={:.4f} dd_wl={} admitted={}",
+                          ep.tow, p_hi.sat_i, p_hi.sat_ref, hi.signal, lo.signal, fw.w, fw.sigma,
+                          admitted ? static_cast<long>(out.dd_wl) : std::lround(fw.w), admitted ? 1 : 0);
+    }
+    if (!admitted) return std::nullopt;
+    return out;
+}
+
+bool AmbiguityResolver::admitFloatWideLane_(const DdPair& p_hi, const DdPair& p_lo, double f1, double f2,
+                                            const FloatWidelane& fw, const WlcEpoch& ep) {
+    const bool   finite = std::isfinite(fw.w) && std::isfinite(fw.sigma);
+    const double frac   = fw.w - std::round(fw.w);
+    const bool   cap    = finite && std::abs(frac) + 3.0 * fw.sigma <= config_.wl_max_frac;
+    WlSignalPairRule* const rule = wlSignalPairRule_(p_hi.sat_i, p_hi.signal, p_lo.signal, f1, f2);
+    const bool by_rounding = config_.wl_admit_rounding_test && (!rule || rule->by_rounding);
+    bool ok = cap;
+    if (by_rounding && finite) {
+        // The rounding form, held over the persistence time with one integer.
+        const RoundingVerdict v = roundingVerdict_(p_hi, p_lo, fw, cap, ep.tow);
+        ok = v.ripe;
+        if (v.passes && !v.ripe) ++wl_rounding_counters_.waiting;
+        if (v.ripe) {
+            ++wl_rounding_counters_.admitted;
+            if (!cap) ++wl_rounding_counters_.admitted_cap_refuses;
+        }
+        if (ep.log_lines)
+            wlcLog_(ep)->info("WLROUND tow={:.1f} sat_i={} sat_ref={} sig_hi={} sig_lo={} w={:.4f} sigma_w={:.4f} "
+                              "p_wrong={:.3e} alpha={:.1e} code={} cap={} run={:.1f} ripe={}{} decision={} reason=plain",
+                              ep.tow, p_hi.sat_i, p_hi.sat_ref, p_hi.signal, p_lo.signal, fw.w,
+                              fw.sigma, v.p_wrong, config_.wl_rounding_alpha, v.odds ? "admit" : "refuse",
+                              cap ? "admit" : "refuse", v.run_s, v.ripe ? 1 : 0,
+                              settleWords(config_.wl_rounding_settle_test, v.settle), v.ripe ? "w0" : "none");
+    } else if (config_.wl_admit_sigma_test && finite) {
+        ok = wlCodeAdmitsBySigma(fw.w, fw.sigma, config_.wl_sigma_scale, config_.gate_alpha);
+        countWlForm_(ok, cap);
+    }
+    if (rule && ok) ++rule->admitted;
+    return ok;
+}
+
 bool AmbiguityResolver::decideWlBranchOfPair_(
     const DdPair& p_hi, const DdPair& p_lo, double lam1, double lam2, double f1, double f2,
     const FloatWidelane& fw, const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
@@ -2904,99 +2977,16 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     std::set<int> consumed_dd;
     int n_skipped_immature = 0;   ///< candidates dropped by the min_arc_info gate
 
-    // Satellites that sit out this epoch's search: refloated by the partner rule in
-    // refreshArcAges_, or released below for contradicting a held pair.
-    std::set<std::string> released(partner_release_.begin(), partner_release_.end());
+    // S2: the satellites that sit out this epoch's search, refloated by the partner rule in refreshArcAges_ or here for
+    // contradicting a hold.
+    ep.released.insert(partner_release_.begin(), partner_release_.end());
+    result.release_satellites = testHeldPairs_(ep, pairs, x);
+    ep.released.insert(result.release_satellites.begin(), result.release_satellites.end());
 
-    // Held-pair release: compare each remembered hold with the float state.
-    if (config_.hold_release_cyc > 0.0 && !held_pairs_.empty()) {
-        std::vector<std::pair<std::string, std::string>> held_seen, contradicted;
-        const double tow = observations.empty() ? 0.0 : observations.front().time.tow;
-        const int nx = static_cast<int>(x.size());
-        for (const WlcGroup& g : ep.groups) {
-            const auto& infos = g.signals;
-            const PrimaryExtraSplit& sp = g.split;
-            if (!sp.usable) continue;
-            const auto& hi = infos[sp.hi];
-            const auto& lo = infos[sp.lo];
-            const auto& p1 = pairs[hi.pair_idx];
-            const auto& p2 = pairs[lo.pair_idx];
-            const auto it = held_pairs_.find(p1.sat_i + "|" + p1.sat_ref + "|" + hi.signal
-                                             + "|" + lo.signal);
-            if (it == held_pairs_.end()) continue;
-            if (p1.state_idx_i < 0 || p1.state_idx_i >= nx || p1.state_idx_ref < 0
-                || p1.state_idx_ref >= nx || p2.state_idx_i < 0 || p2.state_idx_i >= nx
-                || p2.state_idx_ref < 0 || p2.state_idx_ref >= nx) continue;
-            const double dd1 = x(p1.state_idx_i) - x(p1.state_idx_ref);
-            const double dd2 = x(p2.state_idx_i) - x(p2.state_idx_ref);
-            const HoldMisfit m = holdMisfit_(it->second, dd1, dd2);
-            held_seen.emplace_back(p1.sat_i, p1.sat_ref);
-            const bool primary_bad = std::abs(m.d_wl) > config_.hold_release_cyc
-                                  || std::abs(m.d_if) > config_.hold_release_cyc;
-            if (primary_bad) {
-                log->info("HOLDREL tow={:.1f} pair={}-{} {}/{} held_n1={} held_wl={} "
-                          "d_wl={:+.3f} d_if={:+.3f} threshold={:.3f}",
-                          tow, p1.sat_i, p1.sat_ref, hi.signal, lo.signal,
-                          it->second.n1, it->second.wl, m.d_wl, m.d_if,
-                          config_.hold_release_cyc);
-            }
+    ep.branch_check = wlBranchActive();
+    if (ep.branch_check || config_.wl_admit_rounding_test) pruneWlBranchRuns_(ep.tow);
 
-            // Each held extra-wide lane against the float (extra signals only): the float
-            // n_lo - n_x must stay within the threshold of the held integer.
-            bool extra_bad = false;
-            for (const auto& he : it->second.extras) {
-                for (const int xi : sp.extras) {
-                    if (infos[xi].signal != he.signal) continue;
-                    const auto& px = pairs[infos[xi].pair_idx];
-                    if (px.state_idx_i < 0 || px.state_idx_i >= nx || px.state_idx_ref < 0
-                        || px.state_idx_ref >= nx) break;
-                    const double dd_x = x(px.state_idx_i) - x(px.state_idx_ref);
-                    const double d_ewl = (dd2 / it->second.lam2 - dd_x / he.lam) - he.ewl;
-                    if (std::abs(d_ewl) > config_.hold_release_cyc) {
-                        extra_bad = true;
-                        log->info("HOLDREL tow={:.1f} pair={}-{} {}/{} held_ewl={} d_ewl={:+.3f} "
-                                  "threshold={:.3f}",
-                                  tow, p1.sat_i, p1.sat_ref, lo.signal, he.signal, he.ewl, d_ewl,
-                                  config_.hold_release_cyc);
-                    }
-                    break;
-                }
-            }
-            if (extra_bad) ++extra_counters_.releases_caused;
-            if (primary_bad || extra_bad) contradicted.emplace_back(p1.sat_i, p1.sat_ref);
-        }
-        if (!contradicted.empty()) {
-            auto sats = chooseReleaseSatellites_(held_seen, contradicted);
-            if (config_.search_includes_pivot) {   // a frozen pivot is never refloated: its pairs' satellites are
-                const bool had_pivot = std::any_of(sats.begin(), sats.end(),
-                                                   [this](const std::string& v) { return frozen_pivots_.count(v) > 0; });
-                if (had_pivot) {
-                    ++search_pivot_counters_.pivot_releases_redirected;
-                    sats = redirectPivotRelease(sats, contradicted, frozen_pivots_);
-                }
-            }
-            for (const auto& sat : sats) {
-                released.insert(sat);
-                result.release_satellites.push_back(sat);
-                ++n_hold_releases_;
-                log->info("HOLDREL tow={:.1f} refloat sat={} (total {})", tow, sat,
-                          n_hold_releases_);
-            }
-            for (auto it = held_pairs_.begin(); it != held_pairs_.end();) {
-                const bool gone = released.count(it->second.sat_i)
-                               || released.count(it->second.sat_ref);
-                it = gone ? held_pairs_.erase(it) : std::next(it);
-            }
-        }
-    }
-
-    // The wide-lane decision by the iono-free phase (wl_branch_check), with what it
-    // collects over this epoch's pairs.
-    const bool   branch_check = wlBranchActive();
-    const double branch_tow   = observations.empty() ? 0.0 : observations.front().time.tow;
-    WlBranchEpoch branch_epoch;
-    if (branch_check || config_.wl_admit_rounding_test) pruneWlBranchRuns_(branch_tow);
-
+    // S3 and S4, pair by pair: the pair's wide lane, then whether it is a narrow-lane candidate.
     for (const WlcGroup& g : ep.groups) {
         // Two primary frequencies are needed: exactly two signals, or with the extra
         // signals on, the two signals on the constellation's primary bands.
@@ -3008,82 +2998,10 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         const auto& hi = infos[sp.hi];
         const auto& lo = infos[sp.lo];
         const auto& p_a = pairs[hi.pair_idx];   // the satellite pair (both signals share it)
-        if (!released.empty() && (released.count(p_a.sat_i) || released.count(p_a.sat_ref)))
-            continue;
 
-        // The DD widelane integer: from the float states (wl_from_float) or from
-        // the MW detector's resolved WL map.
-        int wl_int_i = 0, wl_int_ref = 0;   // MW per-satellite integers (MW source only)
-        int dd_wl    = 0;
-        if (config_.wl_from_float && branch_check) {
-            // The code and the ionosphere-free phase decide together; the decision
-            // table is decideWlBranch.
-            const FloatWidelane fw = floatWidelane_(pairs[hi.pair_idx], pairs[lo.pair_idx],
-                                                    hi.wavelength, lo.wavelength, x, P);
-            const bool ok = decideWlBranchOfPair_(
-                pairs[hi.pair_idx], pairs[lo.pair_idx], hi.wavelength, lo.wavelength,
-                hi.freq, lo.freq, fw, x, P, branch_tow, branch_epoch, dd_wl);
-            if (!observations.empty()) {
-                log->info("WLFLOAT tow={:.1f} sat_i={} sat_ref={} sig_hi={} sig_lo={} "
-                          "w={:.4f} sigma={:.4f} dd_wl={} admitted={}",
-                          observations.front().time.tow, p_a.sat_i, p_a.sat_ref,
-                          hi.signal, lo.signal, fw.w, fw.sigma,
-                          ok ? static_cast<long>(dd_wl) : static_cast<long>(std::lround(fw.w)),
-                          ok ? 1 : 0);
-            }
-            if (!ok) continue;
-        } else if (config_.wl_from_float) {
-            const FloatWidelane fw = floatWidelane_(pairs[hi.pair_idx], pairs[lo.pair_idx],
-                                                    hi.wavelength, lo.wavelength, x, P);
-            const double frac = fw.w - std::round(fw.w);
-            const bool   cap  = std::isfinite(fw.w) && std::isfinite(fw.sigma)
-                             && std::abs(frac) + 3.0 * fw.sigma <= config_.wl_max_frac;
-            WlSignalPairRule* const rule = wlSignalPairRule_(p_a.sat_i, hi.signal, lo.signal, hi.freq, lo.freq);
-            const bool by_rounding = config_.wl_admit_rounding_test && (!rule || rule->by_rounding);
-            bool ok = cap;
-            if (by_rounding && std::isfinite(fw.w) && std::isfinite(fw.sigma)) {
-                // The rounding form, held over the persistence time with one integer.
-                const RoundingVerdict v = roundingVerdict_(pairs[hi.pair_idx], pairs[lo.pair_idx], fw, cap, branch_tow);
-                ok = v.ripe;
-                if (v.passes && !v.ripe) ++wl_rounding_counters_.waiting;
-                if (v.ripe) {
-                    ++wl_rounding_counters_.admitted;
-                    if (!cap) ++wl_rounding_counters_.admitted_cap_refuses;
-                }
-                if (!observations.empty())
-                    log->info("WLROUND tow={:.1f} sat_i={} sat_ref={} sig_hi={} sig_lo={} w={:.4f} sigma_w={:.4f} "
-                              "p_wrong={:.3e} alpha={:.1e} code={} cap={} run={:.1f} ripe={}{} decision={} reason=plain",
-                              observations.front().time.tow, p_a.sat_i, p_a.sat_ref, hi.signal, lo.signal, fw.w,
-                              fw.sigma, v.p_wrong, config_.wl_rounding_alpha, v.odds ? "admit" : "refuse",
-                              cap ? "admit" : "refuse", v.run_s, v.ripe ? 1 : 0,
-                              settleWords(config_.wl_rounding_settle_test, v.settle), v.ripe ? "w0" : "none");
-            } else if (config_.wl_admit_sigma_test && std::isfinite(fw.w) && std::isfinite(fw.sigma)) {
-                ok = wlCodeAdmitsBySigma(fw.w, fw.sigma, config_.wl_sigma_scale, config_.gate_alpha);
-                countWlForm_(ok, cap);
-            }
-            if (rule && ok) ++rule->admitted;
-            if (!observations.empty()) {
-                log->info("WLFLOAT tow={:.1f} sat_i={} sat_ref={} sig_hi={} sig_lo={} "
-                          "w={:.4f} sigma={:.4f} dd_wl={} admitted={}",
-                          observations.front().time.tow, p_a.sat_i, p_a.sat_ref,
-                          hi.signal, lo.signal, fw.w, fw.sigma,
-                          static_cast<long>(std::lround(fw.w)), ok ? 1 : 0);
-            }
-            if (!ok) continue;
-            dd_wl = static_cast<int>(std::lround(fw.w));
-        } else {
-            // WL key format is "SAT_SIG1_SIG2" where SIG1 is on the higher freq.
-            // DD_WL = SD_WL(sat_i) - SD_WL(sat_ref)
-            const std::string wl_key_i   = p_a.sat_i   + "_" + hi.signal + "_" + lo.signal;
-            const std::string wl_key_ref = p_a.sat_ref  + "_" + hi.signal + "_" + lo.signal;
-
-            auto it_i   = wl_ambiguities.find(wl_key_i);
-            auto it_ref = wl_ambiguities.find(wl_key_ref);
-            if (it_i == wl_ambiguities.end() || it_ref == wl_ambiguities.end()) continue;
-            wl_int_i   = it_i->second;
-            wl_int_ref = it_ref->second;
-            dd_wl      = wl_int_i - wl_int_ref;
-        }
+        const std::optional<WlcWideLane> wide_lane = decideWideLane_(g, pairs, x, P, wl_ambiguities, ep);
+        if (!wide_lane) continue;
+        const auto [dd_wl, wl_int_i, wl_int_ref] = *wide_lane;
 
         // Maturity gate: the constituent arcs (sat_i and sat_ref, on both
         // frequencies) must have accumulated enough elevation-weighted code
@@ -3165,7 +3083,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
             for (const int xi : sp.extras)
                 to_evaluate.push_back({ infos[xi].pair_idx, infos[xi].signal, infos[xi].wavelength });
             extras = evaluateExtraWideLanes_(pairs, lo.pair_idx, lo.wavelength, to_evaluate, x, P,
-                                             branch_tow, !observations.empty());
+                                             ep.tow, !observations.empty());
         }
 
         nl_candidates.push_back({
@@ -3179,17 +3097,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         consumed_dd.insert(lo.pair_idx);
     }
 
-    // A persisted contradiction between the code and the phase names satellites whose
-    // receiver-satellite code-bias states the caller returns to their prior.
-    if (!branch_epoch.contradicted.empty()) {
-        result.bias_reset_satellites =
-            chooseReleaseSatellites_(branch_epoch.code_admitted, branch_epoch.contradicted);
-        wl_branch_counters_.satellites_returned +=
-            static_cast<long long>(result.bias_reset_satellites.size());
-        for (const auto& sat : result.bias_reset_satellites)
-            log->info("WLBRANCH tow={:.1f} contradiction: code-bias reset requested for sat={}",
-                      branch_tow, sat);
-    }
+    result.bias_reset_satellites = settleContradictions_(ep);   // S5
 
     if (n_skipped_immature > 0) {
         // An active gate logs what it removed (invariant #4); otherwise a
@@ -3873,6 +3781,104 @@ void AmbiguityResolver::groupSatellitePairs_(const std::vector<DdPair>& pairs,
         g.signals = std::move(signals);
         ep.groups.push_back(std::move(g));
     }
+}
+
+std::vector<std::string> AmbiguityResolver::testHeldPairs_(const WlcEpoch& ep, const std::vector<DdPair>& pairs,
+                                                           const Eigen::VectorXd& x) {
+    if (!(config_.hold_release_cyc > 0.0) || held_pairs_.empty()) return {};
+
+    // Each hold whose satellites, reference and signals are in this epoch, against the float state.
+    std::vector<std::pair<std::string, std::string>> tested, contradicted;   // (sat_i, sat_ref)
+    const int nx = static_cast<int>(x.size());
+    for (const WlcGroup& g : ep.groups) {
+        if (!g.split.usable) continue;
+        const WlcSignal& hi   = g.signals[g.split.hi];
+        const WlcSignal& lo   = g.signals[g.split.lo];
+        const DdPair&    p_hi = pairs[hi.pair_idx];
+        const auto hold = held_pairs_.find(g.key + "|" + hi.signal + "|" + lo.signal);
+        if (hold == held_pairs_.end()) continue;
+        if (!pairInState_(p_hi, nx) || !pairInState_(pairs[lo.pair_idx], nx)) continue;
+        tested.emplace_back(p_hi.sat_i, p_hi.sat_ref);
+        if (holdContradicted_(hold->second, g, pairs, x, ep)) contradicted.emplace_back(p_hi.sat_i, p_hi.sat_ref);
+    }
+    if (contradicted.empty()) return {};
+
+    std::vector<std::string> refloat = chooseReleaseSatellites_(tested, contradicted);
+    if (config_.search_includes_pivot) {   // a frozen pivot is never refloated: its pairs' satellites are
+        const bool has_pivot = std::any_of(refloat.begin(), refloat.end(),
+                                           [this](const std::string& sat) { return frozen_pivots_.count(sat) > 0; });
+        if (has_pivot) {
+            ++search_pivot_counters_.pivot_releases_redirected;
+            refloat = redirectPivotRelease(refloat, contradicted, frozen_pivots_);
+        }
+    }
+    const auto& log = wlcLog_(ep);
+    for (const std::string& sat : refloat) {
+        ++n_hold_releases_;
+        log->info("HOLDREL tow={:.1f} refloat sat={} (total {})", ep.tow, sat, n_hold_releases_);
+    }
+
+    // Their holds are forgotten.  Those of a satellite the partner rule already took out go too, though only here, beside
+    // a contradicted hold: an accident of the loop this comes from, kept.  refreshArcAges_ has forgotten them by now.
+    const auto sitsOut = [&](const std::string& sat) {
+        return ep.released.count(sat) > 0 || std::find(refloat.begin(), refloat.end(), sat) != refloat.end();
+    };
+    for (auto it = held_pairs_.begin(); it != held_pairs_.end();) {
+        const bool gone = sitsOut(it->second.sat_i) || sitsOut(it->second.sat_ref);
+        it = gone ? held_pairs_.erase(it) : std::next(it);
+    }
+    return refloat;
+}
+
+bool AmbiguityResolver::holdContradicted_(const AmbiguityResolution::HeldPairFix& hold, const WlcGroup& g,
+                                          const std::vector<DdPair>& pairs, const Eigen::VectorXd& x,
+                                          const WlcEpoch& ep) {
+    const auto& log = wlcLog_(ep);
+    const DdPair& p_hi = pairs[g.signals[g.split.hi].pair_idx];
+    const DdPair& p_lo = pairs[g.signals[g.split.lo].pair_idx];
+    const double dd1 = x(p_hi.state_idx_i) - x(p_hi.state_idx_ref);
+    const double dd2 = x(p_lo.state_idx_i) - x(p_lo.state_idx_ref);
+    const HoldMisfit m = holdMisfit_(hold, dd1, dd2);
+    const bool primary_bad = std::abs(m.d_wl) > config_.hold_release_cyc
+                          || std::abs(m.d_if) > config_.hold_release_cyc;
+    if (primary_bad) {
+        log->info("HOLDREL tow={:.1f} pair={}-{} {}/{} held_n1={} held_wl={} "
+                  "d_wl={:+.3f} d_if={:+.3f} threshold={:.3f}",
+                  ep.tow, p_hi.sat_i, p_hi.sat_ref, p_hi.signal, p_lo.signal,
+                  hold.n1, hold.wl, m.d_wl, m.d_if, config_.hold_release_cyc);
+    }
+
+    // Each held extra-wide lane against the float (extra signals only): the float
+    // n_lo - n_x must stay within the threshold of the held integer.
+    bool extra_bad = false;
+    for (const auto& he : hold.extras) {
+        const auto xi = std::find_if(g.split.extras.begin(), g.split.extras.end(),
+                                     [&](int k) { return g.signals[k].signal == he.signal; });
+        if (xi == g.split.extras.end()) continue;
+        const DdPair& px = pairs[g.signals[*xi].pair_idx];
+        if (!pairInState_(px, static_cast<int>(x.size()))) continue;
+        const double dd_x  = x(px.state_idx_i) - x(px.state_idx_ref);
+        const double d_ewl = (dd2 / hold.lam2 - dd_x / he.lam) - he.ewl;
+        if (std::abs(d_ewl) > config_.hold_release_cyc) {
+            extra_bad = true;
+            log->info("HOLDREL tow={:.1f} pair={}-{} {}/{} held_ewl={} d_ewl={:+.3f} "
+                      "threshold={:.3f}",
+                      ep.tow, p_hi.sat_i, p_hi.sat_ref, p_lo.signal, he.signal, he.ewl, d_ewl,
+                      config_.hold_release_cyc);
+        }
+    }
+    if (extra_bad) ++extra_counters_.releases_caused;
+    return primary_bad || extra_bad;
+}
+
+std::vector<std::string> AmbiguityResolver::settleContradictions_(const WlcEpoch& ep) {
+    if (ep.branch.contradicted.empty()) return {};
+    const auto sats = chooseReleaseSatellites_(ep.branch.code_admitted, ep.branch.contradicted);
+    wl_branch_counters_.satellites_returned += static_cast<long long>(sats.size());
+    const auto& log = wlcLog_(ep);
+    for (const auto& sat : sats)
+        log->info("WLBRANCH tow={:.1f} contradiction: code-bias reset requested for sat={}", ep.tow, sat);
+    return sats;
 }
 
 void AmbiguityResolver::reportFix_(const WlcEpoch& ep, WlcFixPath path, int n_nl, int n_fixed, double ratio,
