@@ -217,3 +217,46 @@ Replaced on 2026-11-23, when the simulator reference file took its start (order 
 Replaced on 2026-11-23 by the measurement of the round of that day (six shards). Text as it stood:
 
 Debug `gnss_tests.exe`: 5,080 cases in 683 suites, 4,986 passed, 94 skipped, 0 failed (measured 2026-11-20 on 5207fdc, 3046 s; `D:/GnssProcessorSupport/gates/run_queue/int_5207fdc_suite.txt`); `gnss_simulator_selftest` 99 of 99 (measured 2026-11-02, card BDG gate G5); re-measure with the Debug build.
+
+## Posture paragraph of CLAUDE.md, 2026-11-23 to 2026-12-07
+
+Replaced on 2026-12-07 (the author's "Yes, refresh it") by the posture as armed on that day: the keys of
+2026-12-06 and 2026-12-07 (the GPS + Galileo port of the user keys, the network keys of the GPS-only close-out,
+the check of a station's band identity, the floor of the pair test), the 2026 day files and the GPS-only
+lineage. Text as it stood:
+
+Posture, one on two beds, since 2026-11-19 (card IRM: the author's ruling that the integer-fixing
+configuration is the main reference): GPS L1/L2 + Galileo E1/E5a, dual frequency; self-contained
+(satellite GF code bias pinned at broadcast T_GD, no GIM, no Kaula prior); free per-LOS slant
+ionosphere (no SH); float vehicle (`ambiguity_vehicle: float_kf`) on the phase-leveling carry with
+gauge projection and the exact coupling update, with the eq34 chain as the phase datum (pair family,
+event rows, carry shift, receiver phase bias in the block) and network integer fixing ring by ring
+(`network.ring_fix.*`, card NRF: odds gate, certain order, held-first, pairs E:L1C/L5Q and G:L1C/L2W,
+settled flags, entry re-validation, near-null monitor); the single Galileo network
+(`network.phase_families`); the bad-epoch response (card BER); exact epoch time; GPS band 1 on L1C
+first; Q3 clock anchor and clock step test; gross-LOS screen with its 12 m cold bound; accumulated
+wind-up with restart refloat. Since 2026-11-20 also armed in both reference files (not in the frozen
+or BeiDou lineages): the tracking-break response (`network.ring_fix.resume_response` = release, card NRF
+sections 130 to 132) and the single-station code pin (`network.code_pin_single_leg_hold`, card CPW). Since 2026-11-22 (the author's "Adopt all improvements") also armed there, and only there: the built-in user's code-bias gap response (`network.closed_loop.code_bias_gap_response` = full, card CBG), which leaves out a code signal whose stream code bias is missing, bars a new fix of that satellite and re-tests its holds after the bias returns. Since 2026-11-23 also there, and only there: no CODE bias file reaches the run (`files.use_bias_file` false: PathResolver returns no `.bia` or `.bsx`) and the built-in fixing user counts the network's phase biases as coverage (`model_corrections.bias_coverage_requires_apply` true), card NBF, the author's "Yes, drop the CODE bias file from the reference"; and, by the author's "Yes, arm all four": the built-in user's out-of-date corrections rule (`network.closed_loop.drop_unrecorded` and `drop_unrecorded_phase_bias`, card USC), station-entry switch A (`network.station_single_band_park`, card SEN; switch B `network.station_entry_cold` off), the 300 m admission bound (`network.adm_bound_m` 300, card SCE) and the emit-mark fix (`network.gross_los_emit_edges`, card GLM). Off with the chain: the held basis, the prioritized datum and the
+phase-bias hold (card IRDU stage B: the hold freezes the cold estimate). Field golden only: ocean
+tide loading from the SIF registry and the GPS IIF / IIR noon-turn attitude (the sim fixture carries
+neither). Sim golden only: the ring fix's truth audit (`network.ring_fix.truth_root`). The held-out
+consumer is the fixing, differenced user in both reference files since 2026-11-19 (card IRM: the author's
+"Yes, fixing user"); it stays float and undifferenced in the frozen and BeiDou lineages. No lanes, F3, SH constraint or seams. The float-vehicle
+posture before that date (held basis, prioritized datum, phase-bias hold; the paragraph:
+`docs/onboarding/claude_md_history.md`) is kept generated and verified as the frozen lineages
+`golden_{field,sim}_rf0hv18`; the tools whose arms are defined on it read those (`scenario_matrix.py`,
+`prm_ab.py`, `clock_level/scb_arms.py`, `clock_level/sfr_calib.py`).
+
+## List of reference files of CLAUDE.md, to 2026-12-07
+
+Three lines were added on 2026-12-07 (the 2026 day files, the GPS-only lineage and its day files). Text as it
+stood:
+
+```
+config/golden/golden_field_refound.json   # field DOY-129, 58 sta, WTZZ00DEU held-out consumer
+config/golden/golden_sim_refound.json     # sim truth bed, 60 sta (runs/simnet60_quiet_col_24h), SZZ000SIM
+config/golden/golden_field_bds_refound.json # third lineage: the frozen field file + BeiDou B1I/B3I (card BDG)
+config/golden/golden_{field,sim}_rf0hv18.json # FROZEN lineages: the float-vehicle posture before 2026-11-19
+python scripts/make_golden_config.py --verify   # at session start and after ANY ledger change
+```
