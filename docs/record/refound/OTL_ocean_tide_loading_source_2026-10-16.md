@@ -593,3 +593,7 @@ The arming, the whole-tidal-day arm on the current golden and the off-path ident
 | The legacy `enable_station_info` mapping reverses the horizontal vector (section 3); the fix is `SifOtlHorizontal::BlqRows` in place of `LegacyShifted` at one call site | Field-inert. The call site still reads `otl_from_sif ? BlqRows : LegacyShifted` (`src/core/model/ModelGeometry.cpp`, line 192). The only config that arms `processing.enable_station_info` with ocean tide loading on and without `otl_from_sif` is `config/ppp_rtk_internal_AR.json` (lines 39 and 150); neither golden carries the first key. Left byte-identical on purpose, to be taken with the first run that arms it | register: the existing line (unchanged) |
 
 The register lines for the first and third items and the removal of the "Build 2" line (the "SIF ocean tide loading under `processing.enable_station_info`" line stays) are returned with the close.
+
+## 13. 2026-12-07: section 8.4 was read with the grid's phases reversed
+
+The EOT20 reader returned every phase with the opposite sign until 2026-11-13 (`4d4dd3a`). Section 8.4's reading of the grid as a fallback, and the second line of section 12's table that rests on it, were made with that reader and no longer count. The grid is taken up again in card [OTLG](../../cards/network-vehicle/OTLG-OCEAN-LOADING-GRID-FALLBACK.md).

@@ -20,6 +20,7 @@
 #include "products/ProductCache.hpp"
 #include "rinex/RinexParser.hpp"
 #include "corrections/GnssCorrections.hpp"
+#include "corrections/OceanTideSource.hpp"
 #include "model/Planetary.hpp"
 #include "atmosphere/Troposphere.hpp"
 #include <map>
@@ -223,6 +224,13 @@ namespace GnssProcessor {
         const GnssCorrections& getCorrections() const { return corrections_; }
 
         /**
+         * @brief The source of this receiver's ocean tide loading, set once by loadData().
+         * @return The source. OceanTideSource::None (the loading is on and no source serves the
+         *         receiver) and OceanTideSource::GridRefused mean a displacement of zero.
+         */
+        OceanTideSource oceanTideSource() const { return ocean_tide_source_; }
+
+        /**
          * @brief Get the cached precise Sun position (ECEF, meters).
          *
          * Returns the most recently computed rigorous Sun position from the
@@ -402,6 +410,7 @@ namespace GnssProcessor {
 
     private:
         GnssCorrections corrections_;                     /**< GNSS correction models. */
+        OceanTideSource ocean_tide_source_{ OceanTideSource::Off };  /**< Source of the ocean tide loading coefficients in @c corrections_. */
         const GnssConfig& config_;                        /**< Processing configuration. */
         Planetary planetary_;                             /**< Planetary (sun and moon) models. */
         Troposphere troposphere_;                         /**< Troposphere model instance. */

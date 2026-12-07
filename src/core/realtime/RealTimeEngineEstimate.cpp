@@ -917,6 +917,9 @@ std::string RealTimeEngine::detachedHoldRunEndLine() const {
 }
 
 void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
+    if (ppp_model_)   // silent with the ocean tide loading off
+        logOceanTideSource(log_manager_.getLogger("rt_engine"), fmt::format("[{}] ", tag),
+                           ppp_model_->getGeometry().oceanTideSource());
     if (config_.getPhaseScaleMeasure())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, float_phase_scale_.runEndLine());
     if (iono_file_)   // silent unless network.closed_loop.iono_file

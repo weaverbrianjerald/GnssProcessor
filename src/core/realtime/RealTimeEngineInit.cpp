@@ -223,6 +223,7 @@ void RealTimeEngine::initProcessingComponents() {
 
     // Processing components.
     ppp_model_       = std::make_unique<PppModel>(config_, *product_parser_, log_manager_, *rinex_parser_);
+    logOceanTideSource(log, "", ppp_model_->getGeometry().oceanTideSource());
     meas_model_      = std::make_unique<MeasurementModel>(*state_manager_, *ppp_model_, config_, log_manager_);
     kalman_filter_   = std::make_unique<KalmanFilter>(*state_manager_, config_, log_manager_, *ppp_model_);
 

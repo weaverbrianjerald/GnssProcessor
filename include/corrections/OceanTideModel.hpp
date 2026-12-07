@@ -105,6 +105,12 @@ namespace GnssProcessor {
     OtlStationCoefficients otlCoefficientsFromSif(const StationInfo& station,
                                                   SifOtlHorizontal horizontal);
 
+    /// The rows of one station's coefficients that removeOtlDiurnalTranslation changes.
+    enum class OtlTranslationRows {
+        All,     ///< Up, west and south: coefficients that carry all three (the SIF registry).
+        UpOnly   ///< Up alone: coefficients without horizontal loading (the EOT20 grid).
+    };
+
     /**
      * @brief Remove the net translation of the SIF diurnal loading field from one station's
      *        coefficients (K1, O1, P1, Q1).
@@ -126,17 +132,51 @@ namespace GnssProcessor {
      * north and up phasors, that is added to the west and south rows (east = -west,
      * north = -south). The semidiurnal and long-period constituents are not changed.
      *
-     * The table holds for the SIF it was fitted to; the function is meant for the
-     * coefficients @ref GnssProcessor::otlCoefficientsFromSif "otlCoefficientsFromSif" returns from that registry, not for BLQ files
-     * or the EOT20 grid.
+     * The table is fitted to the SIF registry and serves two callers: the coefficients
+     * @ref GnssProcessor::otlCoefficientsFromSif "otlCoefficientsFromSif" returns from that registry (all rows), and those the EOT20
+     * grid gives a station without a record (the up row alone). The grid is relative to the same
+     * origin: at the 597 stations its up phasors differ from the registry's by 0.45 mm (K1) and
+     * 0.26 mm (O1) in the median. It holds no horizontal loading, and taking the translation out
+     * of rows that never had it would apply it with the sign reversed. Not for BLQ files.
      *
      * @param[in,out] coeffs       Coefficients of one station (Up / West / South convention).
      * @param[in]     station_ecef Station position, ECEF [m]; only its geodetic latitude and
      *                             longitude are used. A non-finite or sub-kilometre vector
      *                             leaves @p coeffs unchanged.
+     * @param[in]     rows         The rows to change.
      */
     void removeOtlDiurnalTranslation(OtlStationCoefficients& coeffs,
-                                     const Eigen::Vector3d& station_ecef);
+                                     const Eigen::Vector3d& station_ecef,
+                                     OtlTranslationRows rows = OtlTranslationRows::All);
+
+    static constexpr double OTL_RATIO_K2_S2 = 0.272;   ///< K2 to S2 in the tide-generating potential (otlGridDeparture()).
+    static constexpr double OTL_RATIO_P1_K1 = 0.331;   ///< P1 to K1.
+
+    /// How far one station's height loading is from that of a tide, in two pairs of constituents (otlGridDeparture()).
+    struct OtlGridDeparture {
+        double k2_mm{ 0.0 };   ///< K2 from 0.272 of S2: the length of the difference of the height phasors [mm].
+        double p1_mm{ 0.0 };   ///< P1 from 0.331 of K1 [mm].
+
+        /// Whether neither exceeds @p bound_mm; false when one of them is not a number.
+        bool within(double bound_mm) const { return k2_mm <= bound_mm && p1_mm <= bound_mm; }
+    };
+
+    /**
+     * @brief How far the height loading of a station departs from that of a tide: a check of the
+     *        EOT20 grid that needs nothing but the grid.
+     *
+     * The ocean answers alike to forces of nearly the same period. K2 (11.97 h) therefore loads a
+     * station like S2 (12.00 h) and P1 (24.07 h) like K1 (23.93 h), with the same phase lag and an
+     * amplitude in the ratio of the tide-generating potential. At the 3,237 records of the SIF
+     * registry the larger of the two departures is 0.72 mm at most. The EOT20 grid departs by
+     * decimetres in parts of eastern North America and near the mouth of the Amazon, where its
+     * loading is false. A false loading with the right ratios is not found.
+     *
+     * @param coeffs Coefficients of one station as the grid gives them, with the diurnal
+     *               translation still in.
+     * @return The two departures.
+     */
+    OtlGridDeparture otlGridDeparture(const OtlStationCoefficients& coeffs);
 
     /**
      * @brief Nodal amplitude factor and phase correction of one constituent.

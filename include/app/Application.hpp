@@ -795,6 +795,14 @@ private:
     void reportProcessingTime_(const PppRunEndView& v);
 
     /**
+     * @brief Report: the source of the receiver's ocean tide loading, the line of the run
+     *        start (logOceanTideSource): a warning when no source serves the receiver.
+     *        Silent with model_corrections.enable_ocean_tide_loading off.
+     * @param v The run-end view (unused).
+     */
+    void reportOceanTideRunEnd_(const PppRunEndView& v);
+
+    /**
      * @brief Report: the state manager's re-inflation counters.
      * @param v Reads is_ppp_rtk.
      */

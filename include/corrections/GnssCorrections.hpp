@@ -593,6 +593,18 @@ namespace GnssProcessor {
                                     const Eigen::Vector3d& station_ecef);
 
         /**
+         * @brief Read what loadOceanTideFromEot20() would load, without loading it, for a
+         *        caller that checks or changes it first (setOceanTideCoefficients()).
+         * @param nc_path       Path to EOT20_load.nc.
+         * @param station_ecef  Receiver ECEF position (meters).
+         * @param[out] coeffs   The grid's coefficients at the station.
+         * @return True if synthesis succeeded.
+         */
+        bool readOceanTideFromEot20(const std::string& nc_path,
+                                    const Eigen::Vector3d& station_ecef,
+                                    OtlStationCoefficients& coeffs) const;
+
+        /**
          * @brief Check whether station-specific OTL coefficients are available.
          * @return True if OTL coefficients have been loaded.
          */

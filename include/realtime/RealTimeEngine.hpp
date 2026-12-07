@@ -547,11 +547,12 @@ public:
     void logArObserveSummary(const char* tag) const;
 
     /**
-     * @brief Log the resolver's endings and its held census as one line on the
-     *        @c rt_engine logger (AmbiguityResolver::fixQualityRunEndLine).
+     * @brief Log the user's run-end lines on the @c rt_engine logger: the source of its ocean
+     *        tide loading, the lines of the parts that are armed, then the resolver's endings
+     *        and its held census (AmbiguityResolver::fixQualityRunEndLine).
      *
-     * Printed at the end of a closed-loop run, of a replay and of a live session.  Silent
-     * when the engine has no resolver (ar_mode 0).
+     * Printed at the end of a closed-loop run, of a replay and of a live session.  The
+     * resolver's lines are silent when the engine has no resolver (ar_mode 0).
      *
      * @param tag Where the line comes from ("closed loop", "end of replay", "end of run").
      */
