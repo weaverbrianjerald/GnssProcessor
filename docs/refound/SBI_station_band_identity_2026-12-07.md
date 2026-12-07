@@ -5,14 +5,14 @@
 - **id:** SBI
 - **topic:** network producer
 - **status:** open
-- **summary:** A network station can write another band's measurements in a band's columns. One did on 2026 days 154 and 155, and it corrupted the stream without a mark. The check compares each satellite's Doppler on two bands with the two frequencies; for Galileo, a second trigger compares the phases of three bands (part C). It is an instrument (`network.band_identity.trace`) and a response (`network.band_identity.response` park: the station's constellation leaves the network until it reads sound again). All default off. Written 2026-12-07; the unit cases pass, no run yet.
+- **summary:** A network station can write another band's measurements in a band's columns. One did on 2026 days 154 and 155, and it corrupted the stream without a mark. The check compares each satellite's Doppler on two bands with the two frequencies; for Galileo, a second trigger compares the phases of three bands (part C). It is an instrument (`network.band_identity.trace`) and a response (`network.band_identity.response` park: the station's constellation leaves the network until it reads sound again). All default off. Written and run 2026-12-07 (merge round 27): the bar passes; armed nowhere.
 - **dates in the text:** 2026-12-07
 - **knobs / posture:** `network.band_identity.trace`, `response`, `doppler_bound`, `min_doppler_hz`, `fail_span_s`, `return_span_s`, `doppler`, `third_band`, `third_band_bound`; in no reference file.
 - **code:** `src/core/network/assembly/BandIdentity.cpp` and `BandIdentityThird.cpp` (headers in `include/network/assembly/`), `include/config/BandIdentityConfig.hpp`; the constellation form of `networkStationColdDrop` (`src/core/network/solve/StationEntry.cpp`); `ringFixForgetStation` (`src/core/network/ar/RingFix.cpp`); the injector's `doppler_scale` (`src/core/network/carry/Inject.cpp`); tests `test_network_band_identity.cpp`, `test_band_identity_third.cpp`, `test_band_identity_config.cpp`, `test_ring_fix_forget.cpp`, `test_inject_doppler_scale.cpp` (`tests/network/`). Branch `net/station-band-identity-2026-12-07`.
-- **run dirs:** none yet.
+- **run dirs:** `D:/GnssProcessorSupport/runs_ge/_rap_{BIT,BID,BIP,BI3,BIJ}_*_6`, against `_rap_GED_*_6_e27` and `_rap_GEH_*_6_e27`; record `D:/GnssProcessorSupport/gates/merge_1207r27/record.md`.
 - **source:** the managing session's order of 2026-12-07; the studies `STATION_FAULT.md` and `THIRD_BAND_CHECK.md` in `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/`.
 
-**Outcome.** Open, nothing run. From 02:39 on 2026 day 154 the station HKSL00HKG delivers E6 measurements as E5a. It moved Galileo phase corrections by up to 0.9 cycle, and users lost their fixes or took wrong ones. The station's own file shows the fault: its Doppler ratio is 0.8117 where E5a gives 0.7468. With the response armed, such a station's Galileo is taken out 90 seconds after the fault and returns after ten minutes without one. 22 of the 55 stations write no second-band Doppler; for 21 of them a third Galileo band does the same work, at least ten minutes into the fault.
+**Outcome.** Open: built, run and passed on 2026-12-07 (engine m1207r27), armed in no reference file. From 02:39 on 2026 day 154 the station HKSL00HKG delivers E6 measurements as E5a, and Galileo phase corrections moved by up to 0.9 cycle. The check names that station alone, on 154 and 155, and none on six sound days, whose products stay identical. With the response its Galileo leaves 90 seconds into the fault, and no correction then stands a quarter of a cycle off for five minutes. For Galileo only PALM00ATA is covered by neither trigger.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -230,3 +230,69 @@ Nothing run on data, no Release build.
 - Added to the run-end report at the managing session's word: one line per constellation that names the stations the Doppler does not judge and
   those no trigger does (judged: at half of the station's epochs or more). Two cases more.
 - `nom_epoch_lint.py`, `nom_n4_verify.py --whole` and `docs_record.py verify` pass.
+
+## Results, 2026-12-07: the runs
+
+Merge round 27. Engine m1207r27 (sha256[:16] 02326f7568382ffd), built at d78754f, against m1207r26; the arms run 6 h. The record, with the pairs and
+the arms by name: `D:/GnssProcessorSupport/gates/merge_1207r27/record.md`.
+
+| arm of the bar | result |
+|---|---|
+| keys off | 197 user starts, 9 networks, 17 pairs of round 25's list and the snapshot pair: no byte differs but timing, no log line moved but the two of section 3 |
+| `trace`, both triggers, eight days and the simulator (`_rap_BIT_*`) | products identical to off; HKSL00HKG alone, on 154 and 155; the figure of section 3 did not move |
+| `trace`, the Doppler alone, 154 and 155 (`_rap_BID_*`) | the same Doppler table, products identical to off |
+| park, both triggers, six sound days and the simulator (`_rap_BIP_*`) | products and traces identical to off, no park |
+| park, both triggers, 154 and 155 (`_rap_BIP_*`) | below |
+| park, the third band alone, 154 and 155 (`_rap_BI3_*`) | below |
+| the injected fault (`_rap_BIJ_n145_6`) | its five points pass, below |
+| file checks, seam gate, snapshot pair, suite | pass; 6,120 cases in 884 suites, 6,018 passed, 102 skipped, 0 failed. The seam gate's own tool says FAIL: its network arm shows the two log lines of section 3 and nothing else. The managing session ruled that it passes under the log rule |
+
+### What the two triggers read
+
+| day | largest departure of the Doppler ratio, Galileo (bound 0.03) | largest d of three satellites (bound 0.12) |
+|---|---|---|
+| 143 to 147, 153 | 0.0086 to 0.0153 | 0.028 to 0.046 |
+| **154** | **0.0664**, HKSL, failing from 02:39:30 | **0.296**, HKSL, firing from 02:52:00 |
+| **155** | **0.0665**, HKSL, failing from 00:00:30 | **0.290**, HKSL, firing from 00:10:00 |
+| simulator | no Doppler | 0.013; all 60 stations judged, by E5b |
+
+For Galileo only PALM00ATA is covered by neither trigger: the third band judges it at 0 to 17 % of these runs' epochs. For GPS the 22 stations
+without a second-band Doppler are covered by nothing.
+
+### The park on 154 and 155
+
+| | both triggers, 154 | both triggers, 155 | third band alone, 154 | third band alone, 155 |
+|---|---|---|---|---|
+| parked at | 02:41:00, 90 s into the fault | 00:02:00, the fifth epoch | 02:52:00 | 00:10:00 |
+| returned | never | never | never | never |
+| other stations' releases changed by the park, in the next ten minutes | none | none | none | none |
+| satellites 0.25 cycle off for five minutes in a row, from 00:20 | 0 | 0 | 0 | 0 |
+| satellite-epochs 0.25 cycle off or more, after the park | 0 | **7** | 0 | **4** |
+| the same, after 01:00 | 0 | 0 | 0 | 0 |
+| the same, after 01:00, keys off | 232 | 707 | 232 | 707 |
+
+A correction's distance is to the run without the station (`_rap_GEJ_n154_6`, `_rap_GEJ_n155_6`), in narrow-lane cycles. Every run emits all its 720
+epochs.
+
+- **The 0.25 cycle line of the bar.** "For five minutes in a row, from 00:20" is the measure written before the build, and it holds in all four runs.
+  Read for every single epoch, the line is broken on 155. With both triggers: E10 at 00:02:30 and 00:03:00; E18 at 00:24:00, 00:24:30, 00:25:00,
+  00:28:00 and 00:28:30; 0.35 at most. With the third band alone: E18 at four epochs from 00:23:30 to 00:28:30, 0.27 at most. All lie in
+  the first half hour of the cold start. With the keys off E18 reaches 0.16 in those minutes, so there the parked runs are further from the
+  reference. The cause was not traced.
+- **What the third band's 13 minutes of waiting left on 154:** at most 0.019 cycle (E15 at 02:52:00), 0.001 twenty minutes later.
+- **The re-hosting line of the bar has nothing to show on 154.** HKSL has no data in the network from 02:33:00, and the fault comes with its return. Its
+  links were released in that gap, and no satellite hung on it at the park. The injected fault shows the re-hosting.
+
+### The injected fault
+
+DJIG00DJI on day 145: its Galileo D5 times 1.08696, from 03:00:00 for 300 s.
+
+1. Parked at 03:01:30, 90 s after the start.
+2. Returned at 03:15:00, 600 s after the first clean epoch.
+3. Nothing crossed. The park released 7 held links and erased 34 carried values. At the return all 16 ambiguities are new; the first new holds come at
+   03:29:30. The six links held both before and after differ by one common shift (-3 and +2 cycles), the receiver's own bias, so the new integers
+   agree with the old.
+4. No hold of another station was released, at the park or in the next ten minutes.
+5. The corrections of the other satellites move by at most 1.8 mm.
+
+The two satellites that hung on DJIG were re-hosted at the park's own epoch (E08 to SYOG, E32 to YKRO), and neither counted as returning.
