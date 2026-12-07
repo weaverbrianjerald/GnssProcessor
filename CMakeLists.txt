@@ -113,6 +113,7 @@ add_library(gnss_core STATIC
     src/core/filter/RxSatCodeBiasLearning.cpp
     src/core/filter/ImuIntegrator.cpp
     src/core/filter/AmbiguityResolver.cpp
+    src/core/filter/AmbiguityResolverWideLane.cpp
     src/core/filter/AmbiguityResolverSetup.cpp
     src/core/filter/HeldMemory.cpp
     src/core/filter/FixingGateForms.cpp

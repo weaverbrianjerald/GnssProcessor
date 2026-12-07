@@ -9,7 +9,7 @@
  * decision rules it owns.  The rule names (W1 to W18, with W3a) are those of the rule
  * table of the user fixing audit (docs/refound/UFA_user_fixing_audit_2026-11-18.md,
  * section 2), so a rule in the audit maps to one stage here and to one function in
- * src/core/filter/AmbiguityResolver.cpp.
+ * src/core/filter/AmbiguityResolver.cpp (S3 in AmbiguityResolverWideLane.cpp).
  *
  * The table is declaration only: no code walks it, and changing a row changes no
  * output.  The order of the rows is the order of the calls.
