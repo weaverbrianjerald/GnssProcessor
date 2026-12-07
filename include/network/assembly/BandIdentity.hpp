@@ -129,6 +129,7 @@ namespace GnssProcessor {
     /// One constellation at one station, over the run: the report's row.
     struct BandIdentityTally {
         long long epochs{ 0 };           ///< Epochs with records of the constellation.
+        long long epochs_judged{ 0 };    ///< Of them, those at which the Doppler trigger judged a satellite.
         long long los_judged{ 0 };       ///< Lines of sight judged, summed over the epochs.
         long long los_failed{ 0 };       ///< Of them, those that failed.
         std::set<std::string> sats_failed;   ///< The satellites that failed at least once.
@@ -168,8 +169,9 @@ namespace GnssProcessor {
      *
      * Gate: silent unless @c network.band_identity.trace or @c response is on.  For each trigger that is on, one line
      * per constellation (the stations judged, the largest difference, the count of stations that could not be judged;
-     * for the third band also each station's share of judged epochs), and lines for each constellation at a station
-     * that failed, with its edges and the trigger that made them.
+     * for the third band also each station's share of judged epochs); one line per constellation that names the stations
+     * the Doppler does not judge and those no trigger does; and lines for each constellation at a station that failed,
+     * with its edges and the trigger that made them.
      *
      * @param v The run at its end (network/runend/RunEnd.hpp).
      * @return 0 (this report does not set the exit code).

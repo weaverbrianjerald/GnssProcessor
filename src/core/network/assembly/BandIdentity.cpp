@@ -108,7 +108,6 @@ bool firing(const EpochJudgement& j) {
 void tallyThird(ThirdBandTally& y, const EpochJudgement& j, double tow) {
     const ThirdBandReading& r = j.bands.main;
     if (r.digit != 0) y.digit = r.digit;
-    y.epochs_up += r.up >= NetworkBandIdentityConfig::kThirdSats ? 1 : 0;
     y.epochs_judged += r.judged >= NetworkBandIdentityConfig::kThirdSats ? 1 : 0;
     if (r.d3 > y.d3_max) {
         y.d3_max = r.d3;
@@ -125,6 +124,7 @@ void tallyThird(ThirdBandTally& y, const EpochJudgement& j, double tow) {
 void tallyEpoch(BandIdentityTally& y, const EpochReading& r, const net::BandIdentityMemo* memo, double bound,
                 double now_s, double tow) {
     ++y.epochs;
+    y.epochs_judged += r.judged > 0 ? 1 : 0;
     y.los_judged += r.judged;
     y.los_failed += r.failed;
     if (std::abs(r.worst) > y.max_abs) {
@@ -397,6 +397,11 @@ const SyncedEpoch& networkBandIdentity(NetworkRun& run, const SyncedEpoch& se_in
 
 namespace {
 
+/// A part of a station's epochs, in percent.
+double percentOf(long long part, long long epochs) {
+    return epochs > 0 ? 100.0 * static_cast<double>(part) / static_cast<double>(epochs) : 0.0;
+}
+
 /// The third-band trigger's lines: the run's totals, and each station's share of judged epochs.
 template <class StationName>
 void reportThirdBand(const NetworkRunEndView& v, const NetworkBandIdentityConfig& cfg, const char* mode,
@@ -415,11 +420,9 @@ void reportThirdBand(const NetworkRunEndView& v, const NetworkBandIdentityConfig
             at = stationName(key.first);
         }
         list += fmt::format("{}{} {}", list.empty() ? "" : ", ", stationName(key.first),
-                            b.epochs_up == 0 ? std::string("none")
-                                             : fmt::format("{} {:.0f}% {:.3f}", thirdBandName(b.digit),
-                                                           100.0 * static_cast<double>(b.epochs_judged)
-                                                               / static_cast<double>(b.epochs_up),
-                                                           b.d3_max));
+                            b.digit == 0 ? std::string("none")
+                                         : fmt::format("{} {:.0f}% {:.3f}", thirdBandName(b.digit),
+                                                       percentOf(b.epochs_judged, y.epochs), b.d3_max));
     }
     v.log->info("Network (BAND IDENTITY, third band, {}): {}: {} of {} station(s) judged, {} fired (bound {}); largest departure "
                 "of three satellites {}.",
@@ -429,6 +432,35 @@ void reportThirdBand(const NetworkRunEndView& v, const NetworkBandIdentityConfig
         v.log->info("Network (BAND IDENTITY, third band): by station its band, its share of judged epochs and its largest "
                     "departure: {}.",
                     list);
+}
+
+/// What the check does not cover, by name: for each constellation the stations the Doppler trigger does not judge, and
+/// those of them no trigger does.  A station is judged by a trigger that judges it at half of its epochs or more.
+template <class StationName>
+void reportCoverage(const NetworkRunEndView& v, const NetworkBandIdentityConfig& cfg, const StationName& stationName) {
+    struct Row { int stations{ 0 }, not_by_doppler{ 0 }; std::string names, uncovered; };
+    const auto add = [](std::string& list, const std::string& name, double percent) {
+        list += (list.empty() ? "" : ", ") + name + (percent > 0.0 ? fmt::format(" {:.0f}%", percent) : std::string());
+    };
+    const auto readsThird = [&cfg](System sys) { return cfg.third_band && sys == kThirdBandSystem; };
+    std::map<System, Row> rows;
+    for (const auto& [key, y] : v.ctx.counters.bid) {
+        Row& o = rows[key.second];
+        ++o.stations;
+        const double by_doppler = percentOf(y.epochs_judged, y.epochs);
+        if (by_doppler >= 50.0) continue;
+        ++o.not_by_doppler;
+        add(o.names, stationName(key.first), by_doppler);
+        const double by_third = readsThird(key.second) ? percentOf(y.third.epochs_judged, y.epochs) : 0.0;
+        if (by_third < 50.0) add(o.uncovered, stationName(key.first), by_third);
+    }
+    for (const auto& [sys, o] : rows)
+        v.log->info("Network (BAND IDENTITY, coverage): {}: the Doppler{} does not judge {} of {} station(s){}{}; NOT COVERED{}: "
+                    "{}.  (Not judged: at under half of its epochs; a percentage is the share that is.)",
+                    systemName(sys), cfg.doppler ? "" : " (off)", o.not_by_doppler, o.stations,
+                    o.names.empty() ? "" : ": ", o.names,
+                    readsThird(sys) ? " by the third band either" : "",
+                    o.uncovered.empty() ? std::string("none") : o.uncovered);
 }
 
 }  // namespace
@@ -466,6 +498,7 @@ int networkBandIdentityRunEnd(const NetworkRunEndView& v) {
                         mode, systemName(sys), o.judged, o.stations, o.los, o.failed, cfg.doppler_bound,
                         o.at.empty() ? std::string("none") : fmt::format("{:.4f} ({})", o.max_abs, o.at), o.stations - o.judged);
     if (cfg.third_band) reportThirdBand(v, cfg, mode, stationName);
+    reportCoverage(v, cfg, stationName);
     for (const auto& [key, y] : v.ctx.counters.bid) {
         const std::string who = fmt::format("{} {}", stationName(key.first), systemName(key.second));
         if (y.los_failed > 0)

@@ -227,4 +227,6 @@ its third band, the share of epochs judged and the largest d of three satellites
 Nothing run on data, no Release build.
 
 - The full Debug suite passes: 6,118 cases in 884 suites, 6,016 passed, 102 skipped, 0 failed. 23 cases are new with part C.
+- Added to the run-end report at the managing session's word: one line per constellation that names the stations the Doppler does not judge and
+  those no trigger does (judged: at half of the station's epochs or more). Two cases more.
 - `nom_epoch_lint.py`, `nom_n4_verify.py --whole` and `docs_record.py verify` pass.

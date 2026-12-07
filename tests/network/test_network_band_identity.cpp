@@ -419,6 +419,27 @@ TEST(BandIdentitySeam, AModelThatHasNotChosenItsSignalsIsNotJudged) {
     EXPECT_FALSE(TestSupport::contains(text, "FAILED")) << text;
 }
 
+TEST(BandIdentitySeam, TheRunEndReportNamesTheStationsTheDopplerDoesNotJudge) {
+    Rig r("coverage", kTrace);
+    for (int k = 0; k < 10; ++k) {   // BBBB: Galileo without Doppler at eight epochs of ten, GPS at five
+        r.in = SyncedEpoch{};
+        r.in.time = GnssTime{2313, r.tow};
+        r.tow += 30.0;
+        for (const char* station : {"AAAA", "BBBB"}) {
+            RinexObservation g = gps("G11"), e = galileo("E11");
+            if (station[0] == 'B' && k < 5) g.measurements["D2W"] = 0.0;
+            if (station[0] == 'B' && k < 8) e.measurements["D5Q"] = 0.0;
+            r.in.by_station[station] = {g, e};
+        }
+        networkBandIdentity(r.fx->run(), r.in, r.scratch);
+    }
+    EXPECT_EQ(r.tally(System::Galileo, 1).epochs_judged, 2);
+    const std::string text = r.runEnd();
+    EXPECT_TRUE(TestSupport::contains(text, "Galileo: the Doppler does not judge 1 of 2 station(s): BBBB 20%; NOT COVERED: BBBB."))
+        << text;
+    EXPECT_TRUE(TestSupport::contains(text, "GPS: the Doppler does not judge 0 of 2 station(s); NOT COVERED: none.")) << text;
+}
+
 TEST(BandIdentitySeam, TheRunEndReportNamesTheStationsThatFailedAlone) {
     Rig r("report", kPark);
     for (int k = 0; k < 10; ++k) r.step(1);

@@ -474,9 +474,25 @@ TEST(ThirdBandSeam, ASoundStationPassesAndIsNotNamed) {
     EXPECT_EQ(r.tally().epochs_fired, 0);
     const std::string text = r.runEnd();
     EXPECT_TRUE(TestSupport::contains(text, "1 of 1 station(s) judged, 0 fired")) << text;
+    EXPECT_TRUE(TestSupport::contains(text, "Galileo: the Doppler does not judge 1 of 1 station(s): AAAA; NOT COVERED by the "
+                                            "third band either: none.")) << text;
+    EXPECT_TRUE(TestSupport::contains(text, "GPS: the Doppler does not judge 1 of 1 station(s): AAAA; NOT COVERED: AAAA.")) << text;
     EXPECT_FALSE(TestSupport::contains(text, "FIRED")) << text;
     EXPECT_FALSE(TestSupport::contains(text, "EDGES")) << text;
     EXPECT_EQ(r.events({"band_identity"}), 0);
+}
+
+TEST(ThirdBandSeam, AStationTheThirdBandHardlyJudgesIsNamedAsNotCovered) {
+    Rig r("blind", keys("\"trace\": true"));
+    for (int k = 0; k < 24; ++k) r.step(0, e6());   // judged from the twentieth epoch
+    EXPECT_EQ(r.tally().epochs_judged, 5);
+    EXPECT_TRUE(TestSupport::contains(r.runEnd(), "NOT COVERED by the third band either: AAAA 21%.")) << r.text.str();
+    Rig off("blind_off", keys("\"trace\": true, \"doppler\": false"));
+    Columns none;   // no third band
+    none.e5 = 0.0;
+    for (int k = 0; k < 24; ++k) off.step(0, e6(), none);
+    EXPECT_TRUE(TestSupport::contains(off.runEnd(), "Galileo: the Doppler (off) does not judge 1 of 1 station(s): AAAA; NOT "
+                                                    "COVERED by the third band either: AAAA.")) << off.text.str();
 }
 
 TEST(ThirdBandSeam, AWrongThirdColumnIsReportedAndNothingIsWithheld) {
@@ -529,6 +545,6 @@ TEST(ThirdBandSeam, OffItKeepsNoStretch) {
     Rig r("off", "    \"trace_events\": true,\n    \"band_identity\": { \"response\": \"park\" },\n");
     for (int k = 0; k < 30; ++k) EXPECT_EQ(&r.step(8, e6()), &r.in);
     EXPECT_TRUE(r.fx->ctx().entities.stations.empty());
-    EXPECT_EQ(r.tally().epochs_up, 0);
+    EXPECT_EQ(r.tally().digit, 0);
     EXPECT_FALSE(TestSupport::contains(r.runEnd(), "third band,")) << r.text.str();
 }

@@ -186,7 +186,6 @@ namespace GnssProcessor {
     /// One station's third band over the run: part of the report's row.
     struct ThirdBandTally {
         char      digit{ 0 };             ///< The third band last read.
-        long long epochs_up{ 0 };         ///< Epochs with three satellites or more on the three bands.
         long long epochs_judged{ 0 };     ///< Epochs with three or more judged.
         double    d3_max{ 0.0 };          ///< The largest third-largest |d|.
         double    d3_max_tow{ -1.0 };     ///< Its epoch (GPS time of week, s; -1: none).
