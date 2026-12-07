@@ -1854,6 +1854,29 @@ std::vector<RingFixEvent> ringFixReleaseStep(NetworkRingFix& rf,
                                              const std::map<RingFixLinkId, RingFixHoldObs>& obs,
                                              double now_s);
 
+/// A held link that @ref ringFixForgetStation released: its identity and its state when it was held.
+struct RingFixForgottenLink {
+    RingFixLinkId id;     ///< The link.
+    RingFixLink   link;   ///< Its state, as it was held.
+};
+
+/**
+ * @brief Forget a station's links, of every constellation or of one: a held one is released, and every record of them
+ *        is erased.
+ *
+ * For a station whose measurements were not what its file says: no integer decided from them may be used again.  The
+ * release step does not see to it.  While the station is out its links have no row and no ring, but the chain's cut
+ * marks a held link it touches to take its next re-level stamps as its baseline (@ref ringFixApplyCuts), so the link
+ * would come back held, and the held-first election could make it the station's tree edge.
+ *
+ * @param rf      The run state (links and the release counters, cause gap, written).
+ * @param station The station's roster index.
+ * @param only    The constellation; none forgets every one.
+ * @return The held links released, for the events.
+ */
+std::vector<RingFixForgottenLink> ringFixForgetStation(NetworkRingFix& rf, int station,
+                                                       const std::optional<System>& only);
+
 // ---- The response to a tracking break of the link's own (network.ring_fix.resume_response) ----
 
 /**
