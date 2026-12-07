@@ -5,13 +5,13 @@
 - **id:** OTLG
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Seven of the 55 network stations and four of the 17 user receivers have no ocean loading record in the registry and run without loading, up to 61 mm of height. The EOT20 grid (`data_download.nc_path`) serves them; its runs of 2026-12-07 pass on integers and height. It keeps the daily shift that `otl_remove_diurnal_translation` takes out of the registry's loading, 10 to 18 mm on a day like 2026 day 153, so it is armed only together with the new key `model_corrections.otl_grid_remove_diurnal_translation`. The grid is wrong by up to 0.5 m in eastern North America; `model_corrections.otl_grid_max_departure_mm` refuses it there. Both keys built 2026-12-07, default off, not yet run.
+- **summary:** Seven of the 55 network stations and four of the 17 user receivers have no ocean loading record in the registry and run without loading, up to 61 mm of height. The EOT20 grid (`data_download.nc_path`) serves them; its runs of 2026-12-07 pass on integers and height. It keeps the daily shift that `otl_remove_diurnal_translation` takes out of the registry's loading, 10 to 18 mm on a day like 2026 day 153, so it is armed only together with the new key `model_corrections.otl_grid_remove_diurnal_translation`. The grid is wrong by up to 0.5 m in eastern North America; `model_corrections.otl_grid_max_departure_mm` refuses it there. Both keys built 2026-12-07, default off. Run together the same day (section 7): every line passes but two, both CIBG00IDN on day 145.
 - **dates in the text:** 2026-12-07
 - **knobs / posture:** `model_corrections.otl_grid_remove_diurnal_translation` and `model_corrections.otl_grid_max_departure_mm` (ledger rows UNVALIDATED), `data_download.nc_path`; in no reference file.
 - **code:** `removeOtlDiurnalTranslation` with `OtlTranslationRows::UpOnly` (`src/core/corrections/OceanTideModel.cpp`), the source chain (`Geometry::loadData`, `src/core/model/ModelGeometry.cpp`), the check (`otlGridDeparture`, same file as the removal), its refusal and the line that counts the sources (`src/core/corrections/OceanTideSource.cpp`); tests `tests/test_otl_grid_translation.cpp`, `tests/test_otl_grid_check.cpp`. Branch `corr/otl-grid-shift-2026-12-07`.
 - **source:** the managing session's order of 2026-12-07; the study `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/OCEAN_LOADING.md`; card [OTL](../../record/refound/OTL_ocean_tide_loading_source_2026-10-16.md).
 
-**Outcome.** Open: the two keys are built, default off, and not yet run. Without a registry record a station has no ocean loading; at two network stations that is about 5 cm of height, and the station's wet delay takes up a third of it. The grid alone moved no held integer on the two-system and GPS-only networks of 2026 day 145 or in 104 user starts, and improved the users' height by 0.5 to 0.7 mm (median). It is to be armed once, with the daily shift taken out of it and refused where it fails its check, after the runs of section 5.
+**Outcome.** Open: run, not armed. Without a registry record a station has no ocean loading; at two network stations that is about 5 cm of height, and the station's wet delay takes up a third of it. The grid with the daily shift out and the check at 2 mm moves no held integer on three networks or in 104 user starts; ARHT00ATA's height error goes from 20.7 to 6.4 mm rms over eight days. Two lines set before the runs are missed, both through CIBG00IDN on day 145 (section 7).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -132,3 +132,40 @@ Over the same 3,237 records, with a refused station's error being the loading it
   to 14 mm (BRAZ00BRA), six of them in the data tree's folders.
 
 So the bound stays 2. Script: `otl_gridbound.py`, same folder.
+
+## 7. The complete form, run (2026-12-07, engine m1207r28)
+
+The grid, its daily shift out, the check at 2 mm, against the reference files as armed. The reading rule was written before
+the runs; full result: `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/OCEAN_LOADING.md`, "The complete form".
+
+| | base to complete form | |
+|---|---|---|
+| networks: integers held in both runs | all the same: 386,540 link-epochs (two-system, day 145), 393,920 (day 153), 199,650 (GPS-only, day 145) | passes |
+| held share, % | 77.91 to 77.86, 78.60 to 78.59, 75.85 to 75.85 | passes |
+| sign and residual releases | 27 to 29 (bar 37), 16 to 17 (bar 22), 13 to 12 (bar 17) | passes |
+| the 17 users on the day-145 network, integers and first holds | all 3,822 pairs the same; none later by over 0.5 min | passes |
+| **their 3 h settled median** | **1.42 to 1.58 cm, where 1.47 is the most allowed** (5 h: 1.47 to 1.43, passes) | **missed** |
+| **no start of them worse by over 0.5 cm** | **CIBG00IDN +0.60 (3 h) and +0.54 (5 h)** | **missed** |
+| the four users without a record, eight days, 64 starts | all 8,290 pairs the same; no first hold moves; height error -0.37 mm (paired median), -2.7 (mean) | passes |
+| the same four, GPS-only, five days, 40 starts | all 2,337 pairs the same; no first hold moves; -0.57 mm, -0.9 | passes |
+| no receiver worse by over 3 mm on four of its five days | at most two (CIBG00IDN, GPS-only, 3 h) | passes |
+| the check | refuses nobody; without it two starts and a network start-up are equal, apart from the options line and timing figures | passes |
+
+Both misses are CIBG00IDN on one day. The rule made before the runs counts them as harm only if the line over five days is
+missed too, and it is not.
+
+**The shift is worth taking out.** At the five small network stations on day 153 the error left in the wet delay falls to 0.07
+to 0.34 mm rms, from 0.66 to 1.32 with the grid alone and 0.70 to 2.14 with no loading. The rms over the eight 5 h starts of
+each start's mean height error, mm:
+
+| | no loading | grid alone | complete |
+|---|---|---|---|
+| ARHT00ATA | 20.7 | 9.3 | 6.4 |
+| CIBG00IDN | 16.4 | 12.5 | 12.2 |
+| UTQI00USA | 25.9 | 22.4 | 25.4 |
+| WUH200CHN | 20.7 | 22.1 | 22.4 |
+
+**Two more sign releases at WARK00NZL on day 153.** G22's is false: the base holds the same integer to the end. G20's is not
+settled: only the complete form (and the grid alone) holds it.
+
+Not run: the field files themselves (2024 day 129); a third network day.
