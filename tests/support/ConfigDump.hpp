@@ -28,6 +28,7 @@
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "config/UserZwdPriorConfig.hpp"
+#include "config/BandIdentityConfig.hpp"
 
 #include <algorithm>
 #include <array>

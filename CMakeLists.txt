@@ -1136,6 +1136,7 @@ add_executable(gnss_tests
     tests/network/test_network_within_epoch_culprits.cpp
     tests/network/test_canonical_pair_admission.cpp
     tests/network/test_second_band_admission.cpp
+    tests/network/test_band_identity_config.cpp
     tests/network/test_oracle_pin.cpp
     tests/network/test_oracle_pin_frame.cpp
     tests/network/test_chain_arc_families.cpp

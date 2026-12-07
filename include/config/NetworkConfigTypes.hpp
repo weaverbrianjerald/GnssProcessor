@@ -21,6 +21,7 @@
 namespace GnssProcessor {
 
     struct UserZwdPriorConfig;   // config/UserZwdPriorConfig.hpp (network.closed_loop.zwd_prior*)
+    struct NetworkBandIdentityConfig;   // config/BandIdentityConfig.hpp (network.band_identity.*)
 
     /**
      * @brief Closed-loop integer-recovery harness configuration (held-out consumer).
@@ -1894,7 +1895,10 @@ namespace GnssProcessor {
         /// release)
         /// | @c code_step (@ref step_m metres added to every code observable of @ref sat at
         /// @ref station from @ref tow for @ref duration_s, phase untouched: a gross code error on
-        /// one line of sight, the gross line-of-sight screen's input; card GLM).
+        /// one line of sight, the gross line-of-sight screen's input; card GLM)
+        /// | @c doppler_scale (the Doppler of the band @ref signal ("D5") of the constellation @ref sat
+        /// (its letter, "E") at @ref station multiplied by @ref factor from @ref tow for @ref duration_s:
+        /// a band that holds another band's measurements, the band identity check's input).
         std::string kind;
         /// GPS seconds-of-week at which the event starts.  The run's week is implied
         /// (a leg never spans a rollover); matched with a +/-0.25 s half-epoch guard.
@@ -1942,6 +1946,9 @@ namespace GnssProcessor {
         /// exact dual.  In both cases the step persists from @ref tow on.  @c code_step adds it
         /// to the code observables only of @ref sat at @ref station, inside its window.
         double      step_m{ 0.0 };
+        /// @c doppler_scale only: what the band's Doppler is multiplied by (the other band's frequency over
+        /// this one's: Galileo E6 in the E5a columns, 1.08696).
+        double      factor{ 1.0 };
         /// @c station_step only: the step of the held coordinate in metres, along the local
         /// East, North and Up at the station (the observations are unchanged, so a step of
         /// +d in the held coordinate is the antenna moving by -d).  At least one is non-zero.
@@ -3976,6 +3983,10 @@ namespace GnssProcessor {
          * counters.  Default off: byte-identical.
          */
         bool station_entry_cold{ false };
+        /// The check of a station's band identity at the network's input (@c network.band_identity.*; the fields
+        /// and their defaults are in config/BandIdentityConfig.hpp, held apart so that a change to them does not
+        /// recompile every reader of this header).  Null outside the network mode: the check is off.
+        std::shared_ptr<const NetworkBandIdentityConfig> band_identity;
         bool trace_section_timers{ false };  ///< Per-epoch section-timer breakdown of the network solve (D0): @c NetworkEstimator wall-clock accumulators around assembly / Schur reduce / constrained point-solve / the explicit shared-covariance full inverse / the per-station covariance consumers.  Arms @c NetworkNormalEquations::setPerfTiming so those primitives record their milliseconds; the driver logs a @c "Network (D0)" line per emitted epoch and an end-of-run "RUN TOTALS" line, so a profiling run shows which term dominates and therefore which Tier-D scaling option (D1 selected inverse / D2 rate split / D3-D4 channel and ordering) is worth pursuing.  Diagnostic only: no product bytes, no decision change; when off, every instrumented primitive skips the clock read entirely (no measurable overhead, numerically byte-identical).
         bool write_run_manifest{ false }; ///< Write @c network_run_manifest.json (JSONL, two records) (L15): a run-provenance snapshot at startup (config path and FNV-1a-64 hash of the config bytes, build stamp, and the full network.* toggle/knob dump), plus an end-of-run record with the epoch counts and loop wall time.  Makes an archived @c logs/ folder self-describing (which toggle set produced it) even when the code is uncommitted.  Does not read git state.  Off by default.
         double health_interval_s{ 0.0 };  ///< Operator health-record cadence in seconds of processed (content) time (RTB-6).  When > 0, the producer appends a machine-readable @c network_service_health.csv row every @c health_interval_s of data: cumulative epochs emitted / skipped / gate-withheld / σ̂0-withheld / runaway, the σ̂0 EWMA (−1 sentinel = unavailable when its feeding tiers @c emit_ura, @c raim and @c phase_leveling are not all armed; the value would otherwise stay at its 1.0 initial value), stations present, clock satellites, mean ms per epoch over the health window just ended, last-emit age, and the realized per-constellation clock pivots ("G:G05;E:E11"; empty before the first emit).  A service run is thereby observable without waiting for the exit-time summary (every other health output assumes a finite run).  Distinct from the RTA-10 per-epoch product @c H status record (this is an aggregate operator heartbeat, not product content) and from the pyviz @c network_health viewer (which reads @c network_trace.csv, a different output, hence this file's @c service name).  Column semantics: @c docs/rt_service_operations.md.  Negative values clamp to 0 with a warning.  Default 0 = off: no file, byte-identical.

@@ -52,7 +52,8 @@ GNSS_CONFIG_HPP = ROOT / "include" / "config" / "GnssConfig.hpp"
 TYPES_HPP = ROOT / "include" / "config" / "GnssConfigTypes.hpp"
 NETWORK_TYPES_HPP = ROOT / "include" / "config" / "NetworkConfigTypes.hpp"  # the network section
 # Sections held behind a pointer in the network header, each in its own header (parsed for their structs).
-POINTED_HPPS = [ROOT / "include" / "config" / "UserZwdPriorConfig.hpp"]
+POINTED_HPPS = [ROOT / "include" / "config" / "UserZwdPriorConfig.hpp",
+                ROOT / "include" / "config" / "BandIdentityConfig.hpp"]
 LOG_MANAGER_HPP = ROOT / "include" / "logging" / "LogManager.hpp"
 OUT_INC = ROOT / "tests" / "support" / "ConfigDumpGenerated.inc"
 

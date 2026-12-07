@@ -48,6 +48,7 @@
 
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "config/BandIdentityConfig.hpp"
 #include "config/UserZwdPriorConfig.hpp"
 #include "common/GnssIdentity.hpp"   // systemName, timeReferenceSystem (second-band admission)
 #include "network/qc/PrefitCensus.hpp"   // parseFuseClassMask / fuseClassMaskName (SPEC_prefit_census_observability INC-2)
@@ -160,6 +161,43 @@ namespace GnssProcessor {
             if (!cl["zwd_prior_slope_sd_per_km"].is_number()) refuse("zwd_prior_slope_sd_per_km must be a number");
             z.slope_sd_per_km = cl["zwd_prior_slope_sd_per_km"].get<double>();
             if (!positive(*z.slope_sd_per_km)) refuse("zwd_prior_slope_sd_per_km must be positive");
+        }
+
+        /**
+         * @brief Parse the band identity check's keys (@c network.band_identity.*).
+         *
+         * A value outside its range is refused (thrown), so that an armed run never judges with a bound or a span that
+         * means something else.
+         *
+         * @param json The whole configuration.
+         * @return The settings (the defaults, off, without the keys).
+         */
+        std::shared_ptr<const NetworkBandIdentityConfig> loadBandIdentity(const nlohmann::json& json) {
+            auto b = std::make_shared<NetworkBandIdentityConfig>();
+            b->trace = jval<bool>(json, "network.band_identity.trace", "network_band_identity_trace", false);
+            const std::string response = jval<std::string>(json, "network.band_identity.response",
+                                                           "network_band_identity_response", std::string("off"));
+            b->doppler_bound = jval<double>(json, "network.band_identity.doppler_bound",
+                                            "network_band_identity_doppler_bound", b->doppler_bound);
+            b->min_doppler_hz = jval<double>(json, "network.band_identity.min_doppler_hz",
+                                             "network_band_identity_min_doppler_hz", b->min_doppler_hz);
+            b->fail_span_s = jval<double>(json, "network.band_identity.fail_span_s",
+                                          "network_band_identity_fail_span_s", b->fail_span_s);
+            b->return_span_s = jval<double>(json, "network.band_identity.return_span_s",
+                                            "network_band_identity_return_span_s", b->return_span_s);
+            if (response == "park") b->response = BandIdentityResponse::Park;
+            else if (response != "off")
+                throw std::runtime_error("network.band_identity.response ('" + response
+                                         + "') must be \"off\" or \"park\".");
+            const auto need = [](bool ok, const char* key, const char* what) {
+                if (!ok) throw std::runtime_error(std::string("network.band_identity.") + key + " must be " + what + ".");
+            };
+            need(std::isfinite(b->doppler_bound) && b->doppler_bound > 0.0, "doppler_bound", "a positive number");
+            need(std::isfinite(b->min_doppler_hz) && b->min_doppler_hz > 0.0, "min_doppler_hz", "a positive number of Hz");
+            need(std::isfinite(b->fail_span_s) && b->fail_span_s >= 0.0, "fail_span_s", "0 or a positive number of seconds");
+            need(std::isfinite(b->return_span_s) && b->return_span_s >= 0.0, "return_span_s",
+                 "0 or a positive number of seconds");
+            return b;
         }
 
         /**
@@ -3465,6 +3503,22 @@ namespace GnssProcessor {
                       "is out and at its return, and its carried states are dropped at its "
                       "return (a cold entry).  Both edges are events with counters.  "
                       "Solve-affecting only for a station that was out of the solve.");
+        // The check of a station's band identity.  It reads the Doppler of two bands, which the default observation
+        // types leave in the file, so arming it adds that type to what the parser keeps.
+        network_config_->band_identity = loadBandIdentity(json);
+        if (network_config_->band_identity->armed()) {
+            const NetworkBandIdentityConfig& b = *network_config_->band_identity;
+            const bool add_doppler = rinex_types_.find('D') == std::string::npos;
+            if (add_doppler) rinex_types_ += 'D';
+            log->info("Network: network.band_identity ON ({}): a station's constellation fails at an epoch where a "
+                      "satellite's Doppler ratio of two bands is more than {} off the frequencies' ratio (first-band "
+                      "Doppler of {:.0f} Hz or more){}.  {}",
+                      b.parks() ? "response park" : "measure only", b.doppler_bound, b.min_doppler_hz,
+                      b.parks() ? fmt::format("; parked after {:.0f} s of failing epochs, back after {:.0f} s of clean ones",
+                                              b.fail_span_s, b.return_span_s)
+                                : std::string(),
+                      add_doppler ? "The Doppler columns are read for it." : "processing.rinex_types reads the Doppler already.");
+        }
         // The trace_events cross-check is not here: network.trace_events is parsed
         // further down (see the sink check right after it), so testing it here would
         // read a default and warn on a run that has the sink armed.
@@ -14861,11 +14915,12 @@ namespace GnssProcessor {
                     && ev.kind != "oracle_pin" && ev.kind != "fixed_cycle_plant"
                     && ev.kind != "ring_fix_plant"
                     && ev.kind != "sat_health" && ev.kind != "station_step"
-                    && ev.kind != "code_step") {
+                    && ev.kind != "code_step" && ev.kind != "doppler_scale") {
                     log->error("Config: {}.kind '{}' is not one of slip | outage | "
                                "anchor_handover | arc_erase | sat_clock_step | "
                                "rx_clock_step | oracle_pin | fixed_cycle_plant | "
-                               "ring_fix_plant | sat_health | station_step | code_step.",
+                               "ring_fix_plant | sat_health | station_step | code_step | "
+                               "doppler_scale.",
                                where, ev.kind);
                     return false;
                 }
@@ -14888,6 +14943,7 @@ namespace GnssProcessor {
                 ev.flag_lli     = el.value("flag_lli", false);
                 ev.duration_s   = el.value("duration_s", 0.0);
                 ev.step_m       = el.value("step_m", 0.0);
+                ev.factor       = el.value("factor", 1.0);
                 ev.scope        = el.value("scope", std::string{});
                 ev.sigma_m      = el.value("sigma_m", 1.0e-4);
                 ev.east_m       = el.value("east_m", 0.0);
@@ -14995,6 +15051,17 @@ namespace GnssProcessor {
                     if (!need(!ev.station.empty(), "a station")) return false;
                     if (!need(!ev.sat.empty() && ev.sat != "all", "one sat")) return false;
                     if (!need(ev.step_m != 0.0, "a non-zero step_m")) return false;
+                    if (!need(ev.duration_s > 0.0, "a positive duration_s")) return false;
+                } else if (ev.kind == "doppler_scale") {
+                    // A band that holds another band's measurements, in its Doppler alone.
+                    if (!need(!ev.station.empty(), "a station")) return false;
+                    if (!need(ev.sat.size() == 1 && systemFromName(ev.sat) != System::Unknown,
+                              "a constellation's letter as its sat (\"E\")")) return false;
+                    if (!need(ev.signal.size() == 2 && ev.signal[0] == 'D' && ev.signal[1] >= '1'
+                                  && ev.signal[1] <= '9',
+                              "a band's Doppler as its signal (\"D5\")")) return false;
+                    if (!need(std::isfinite(ev.factor) && ev.factor > 0.0 && ev.factor != 1.0,
+                              "a positive factor other than 1")) return false;
                     if (!need(ev.duration_s > 0.0, "a positive duration_s")) return false;
                 } else if (ev.kind == "fixed_cycle_plant") {
                     // A wrong integer planted in the ledger of fixed

@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 646 public const getters without arguments; 1536 dump statements.
+// 646 public const getters without arguments; 1544 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -950,6 +950,7 @@ add("getNetworkConfig.inject.enable", cfg.getNetworkConfig().inject.enable);
         add(p2_ + ".duration_s", v2_[i2_].duration_s);
         add(p2_ + ".mode", v2_[i2_].mode);
         add(p2_ + ".step_m", v2_[i2_].step_m);
+        add(p2_ + ".factor", v2_[i2_].factor);
         add(p2_ + ".east_m", v2_[i2_].east_m);
         add(p2_ + ".north_m", v2_[i2_].north_m);
         add(p2_ + ".up_m", v2_[i2_].up_m);
@@ -1433,6 +1434,15 @@ add("getNetworkConfig.emit_pb_hold_smoothed", cfg.getNetworkConfig().emit_pb_hol
 add("getNetworkConfig.station_prior_before_pd", cfg.getNetworkConfig().station_prior_before_pd);
 add("getNetworkConfig.station_single_band_park", cfg.getNetworkConfig().station_single_band_park);
 add("getNetworkConfig.station_entry_cold", cfg.getNetworkConfig().station_entry_cold);
+add("getNetworkConfig.band_identity.set", cfg.getNetworkConfig().band_identity != nullptr);
+if (cfg.getNetworkConfig().band_identity != nullptr) {
+    add("getNetworkConfig.band_identity.trace", (*cfg.getNetworkConfig().band_identity).trace);
+    add("getNetworkConfig.band_identity.response", (*cfg.getNetworkConfig().band_identity).response);
+    add("getNetworkConfig.band_identity.doppler_bound", (*cfg.getNetworkConfig().band_identity).doppler_bound);
+    add("getNetworkConfig.band_identity.min_doppler_hz", (*cfg.getNetworkConfig().band_identity).min_doppler_hz);
+    add("getNetworkConfig.band_identity.fail_span_s", (*cfg.getNetworkConfig().band_identity).fail_span_s);
+    add("getNetworkConfig.band_identity.return_span_s", (*cfg.getNetworkConfig().band_identity).return_span_s);
+}
 add("getNetworkConfig.trace_section_timers", cfg.getNetworkConfig().trace_section_timers);
 add("getNetworkConfig.write_run_manifest", cfg.getNetworkConfig().write_run_manifest);
 add("getNetworkConfig.health_interval_s", cfg.getNetworkConfig().health_interval_s);
