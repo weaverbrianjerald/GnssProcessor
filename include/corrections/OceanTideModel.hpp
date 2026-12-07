@@ -149,6 +149,35 @@ namespace GnssProcessor {
                                      const Eigen::Vector3d& station_ecef,
                                      OtlTranslationRows rows = OtlTranslationRows::All);
 
+    static constexpr double OTL_RATIO_K2_S2 = 0.272;   ///< K2 to S2 in the tide-generating potential (otlGridDeparture()).
+    static constexpr double OTL_RATIO_P1_K1 = 0.331;   ///< P1 to K1.
+
+    /// How far one station's height loading is from that of a tide, in two pairs of constituents (otlGridDeparture()).
+    struct OtlGridDeparture {
+        double k2_mm{ 0.0 };   ///< K2 from 0.272 of S2: the length of the difference of the height phasors [mm].
+        double p1_mm{ 0.0 };   ///< P1 from 0.331 of K1 [mm].
+
+        /// Whether neither exceeds @p bound_mm; false when one of them is not a number.
+        bool within(double bound_mm) const { return k2_mm <= bound_mm && p1_mm <= bound_mm; }
+    };
+
+    /**
+     * @brief How far the height loading of a station departs from that of a tide: a check of the
+     *        EOT20 grid that needs nothing but the grid.
+     *
+     * The ocean answers alike to forces of nearly the same period. K2 (11.97 h) therefore loads a
+     * station like S2 (12.00 h) and P1 (24.07 h) like K1 (23.93 h), with the same phase lag and an
+     * amplitude in the ratio of the tide-generating potential. At the 3,237 records of the SIF
+     * registry the larger of the two departures is 0.72 mm at most. The EOT20 grid departs by
+     * decimetres in parts of eastern North America and near the mouth of the Amazon, where its
+     * loading is false. A false loading with the right ratios is not found.
+     *
+     * @param coeffs Coefficients of one station as the grid gives them, with the diurnal
+     *               translation still in.
+     * @return The two departures.
+     */
+    OtlGridDeparture otlGridDeparture(const OtlStationCoefficients& coeffs);
+
     /**
      * @brief Nodal amplitude factor and phase correction of one constituent.
      *

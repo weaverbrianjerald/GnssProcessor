@@ -5,13 +5,13 @@
 - **id:** OTLG
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Seven of the 55 network stations and four of the 17 user receivers have no ocean loading record in the registry and run without loading, up to 61 mm of height. The EOT20 grid (`data_download.nc_path`) serves them; its runs of 2026-12-07 pass on integers and height. It keeps the daily shift that `otl_remove_diurnal_translation` takes out of the registry's loading, 10 to 18 mm on a day like 2026 day 153, so it is armed only together with the new key `model_corrections.otl_grid_remove_diurnal_translation` (built 2026-12-07, default off, not yet run). The grid is wrong by up to 0.5 m in eastern North America; a check is proposed, not built.
+- **summary:** Seven of the 55 network stations and four of the 17 user receivers have no ocean loading record in the registry and run without loading, up to 61 mm of height. The EOT20 grid (`data_download.nc_path`) serves them; its runs of 2026-12-07 pass on integers and height. It keeps the daily shift that `otl_remove_diurnal_translation` takes out of the registry's loading, 10 to 18 mm on a day like 2026 day 153, so it is armed only together with the new key `model_corrections.otl_grid_remove_diurnal_translation`. The grid is wrong by up to 0.5 m in eastern North America; `model_corrections.otl_grid_max_departure_mm` refuses it there. Both keys built 2026-12-07, default off, not yet run.
 - **dates in the text:** 2026-12-07
-- **knobs / posture:** `model_corrections.otl_grid_remove_diurnal_translation` (ledger row UNVALIDATED), `data_download.nc_path`; in no reference file.
-- **code:** `removeOtlDiurnalTranslation` with `OtlTranslationRows::UpOnly` (`src/core/corrections/OceanTideModel.cpp`), the source chain (`Geometry::loadData`, `src/core/model/ModelGeometry.cpp`), the line that counts the sources (`src/core/corrections/OceanTideSource.cpp`); tests `tests/test_otl_grid_translation.cpp`. Branch `corr/otl-grid-shift-2026-12-07`.
+- **knobs / posture:** `model_corrections.otl_grid_remove_diurnal_translation` and `model_corrections.otl_grid_max_departure_mm` (ledger rows UNVALIDATED), `data_download.nc_path`; in no reference file.
+- **code:** `removeOtlDiurnalTranslation` with `OtlTranslationRows::UpOnly` (`src/core/corrections/OceanTideModel.cpp`), the source chain (`Geometry::loadData`, `src/core/model/ModelGeometry.cpp`), the check (`otlGridDeparture`, same file as the removal), its refusal and the line that counts the sources (`src/core/corrections/OceanTideSource.cpp`); tests `tests/test_otl_grid_translation.cpp`, `tests/test_otl_grid_check.cpp`. Branch `corr/otl-grid-shift-2026-12-07`.
 - **source:** the managing session's order of 2026-12-07; the study `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/OCEAN_LOADING.md`; card [OTL](../../record/refound/OTL_ocean_tide_loading_source_2026-10-16.md).
 
-**Outcome.** Open: the key is built, default off, and not yet run. Without a registry record a station has no ocean loading; at two network stations that is about 5 cm of height, and the station's wet delay takes up a third of it. The grid alone moved no held integer on the two-system and GPS-only networks of 2026 day 145 or in 104 user starts, and improved the users' height by 0.5 to 0.7 mm (median). It is to be armed once, with the daily shift taken out of it, after the runs of section 5.
+**Outcome.** Open: the two keys are built, default off, and not yet run. Without a registry record a station has no ocean loading; at two network stations that is about 5 cm of height, and the station's wet delay takes up a third of it. The grid alone moved no held integer on the two-system and GPS-only networks of 2026 day 145 or in 104 user starts, and improved the users' height by 0.5 to 0.7 mm (median). It is to be armed once, with the daily shift taken out of it and refused where it fails its check, after the runs of section 5.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -93,3 +93,30 @@ After the engine of the next merge round: the two-system network on days 145 and
 GPS-only network of day 145 and its 40 starts; what counts as better at the five small stations on day 153 is fixed before
 those runs. Then the arming of both keys in the field files. Horizontal loading for a station without a record is not
 planned.
+
+## 6. The check of section 4, built (2026-12-07)
+
+**`model_corrections.otl_grid_max_departure_mm`**, in mm of height, default 0 = off. Where a station takes the grid, K2 is
+compared with 0.272 of S2 and P1 with 0.331 of K1, as phasors, before the daily shift is taken out. If either is off by
+more than the bound, the grid is refused: the station has no loading, as without a record. One warning names the station,
+the two departures and the bound, and the count of sources has a number of its own for refused stations.
+
+The bound to be armed is **2 mm**. What each bound would do at the 3,237 registry records, if all took the grid:
+
+| bound, mm | refused | of the 491 clearly wrong | where the grid helps | largest error left, mm |
+|---|---|---|---|---|
+| 1.0 | 943 | 484 | 36 | 27 |
+| 1.5 | 660 | 476 | 4 | 42 |
+| **2.0** | **549** | **473** | **2** | **58** |
+| 3.0 | 367 | 360 | 0 | 76 |
+| 5.0 | 183 | 182 | 0 | 76 |
+
+- Clearly wrong: the grid's error over 24 h is larger than the loading itself and than 15 mm. It helps: its error is under
+  half the loading.
+- The registry's own values reach 0.72 mm, the eleven stations of section 1 reach 0.38.
+- It misses the Salish Sea (Seattle to Vancouver), where the tide itself is off, by up to 58 mm, in the right ratios.
+
+Script: `otl_gridguard.py` in the study's folder (`D:/GnssProcessorSupport/gates/ge_port_2026-12-06`).
+
+Owed on the round's engine, besides section 5: with the bound at 2, two user starts and one network start-up equal to the
+runs without it to the byte, apart from the start-up lines; no reference station is refused.

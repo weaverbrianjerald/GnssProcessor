@@ -192,7 +192,8 @@ namespace GnssProcessor {
             //      (includes horizontal components).
             //   3. Else, if EOT20_load.nc is available, synthesize per-station
             //      radial coefficients from the global load grid by bilinear
-            //      interpolation at the receiver's a priori ECEF position.
+            //      interpolation at the receiver's a priori ECEF position, unless
+            //      the grid fails its check there (otl_grid_max_departure_mm).
             //   4. Else OceanTideModel applies zero displacement.  A
             //      latitude-scaled approximation is not used: it is phase-blind
             //      and can inject a biased oscillation into the up component.
@@ -316,16 +317,26 @@ namespace GnssProcessor {
             if (ocean_tide_source_ == OceanTideSource::None && !eot20_path.empty()
                 && std::filesystem::exists(eot20_path)
                 && station_ecef.allFinite() && station_ecef.norm() > 1e6) {
-                // Loading in the frame of the products, as for the registry above (default off).
-                const bool drop_translation = config_.getModelCorrections().otl_grid_remove_diurnal_translation;
-                if (corrections_.loadOceanTideFromEot20(eot20_path.string(), station_ecef, drop_translation)) {
+                OtlStationCoefficients coeffs;
+                const double max_departure_mm = config_.getModelCorrections().otl_grid_max_departure_mm;
+                if (!corrections_.readOceanTideFromEot20(eot20_path.string(), station_ecef, coeffs)) {
+                    log->warn("OTL: EOT20 synthesis failed for '{}'; OTL displacement will be zero",
+                              eot20_path.string());
+                } else if (const std::string refusal = oceanTideGridRefusal(coeffs, max_departure_mm, marker_trim);
+                           !refusal.empty()) {
+                    // Where the grid does not hold a tide, no loading is the smaller error (default off).
+                    log_manager_.getLogger("main_log")->warn("{}", refusal);
+                    ocean_tide_source_ = OceanTideSource::GridRefused;
+                } else {
+                    // Loading in the frame of the products, as for the registry above (default off).
+                    const bool drop_translation = config_.getModelCorrections().otl_grid_remove_diurnal_translation;
+                    if (drop_translation)
+                        removeOtlDiurnalTranslation(coeffs, station_ecef, OtlTranslationRows::UpOnly);
+                    corrections_.setOceanTideCoefficients(coeffs);
                     log->info("OTL: synthesized coefficients from EOT20 grid '{}'{}", eot20_path.string(),
                               drop_translation ? ", diurnal translation removed" : "");
                     ocean_tide_source_ = drop_translation ? OceanTideSource::GridWithoutTranslation
                                                           : OceanTideSource::Grid;
-                } else {
-                    log->warn("OTL: EOT20 synthesis failed for '{}'; OTL displacement will be zero",
-                              eot20_path.string());
                 }
             }
 

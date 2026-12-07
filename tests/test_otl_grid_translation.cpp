@@ -22,28 +22,19 @@
 
 #include <gtest/gtest.h>
 
-#include "common/StationInfo.hpp"
-#include "config/GnssConfig.hpp"
+#include "support/OtlGridBed.hpp"   // the source chain on synthetic files
+
 #include "corrections/OceanTideModel.hpp"
 #include "corrections/OceanTideSource.hpp"
 #include "logging/LogManager.hpp"
 #include "math/Coordinates.hpp"
-#include "math/TimeUtils.hpp"
-#include "model/ModelGeometry.hpp"
-#include "products/ProductCache.hpp"
-#include "products/ProductParser.hpp"
-#include "rinex/RinexParser.hpp"
-#include "support/TestTempDir.hpp"   // per-process, per-test scratch directory
 
-#include <netcdf.h>
-#include <nlohmann/json.hpp>
 #include <spdlog/sinks/ostream_sink.h>
 
 #include <Eigen/Dense>
 
 #include <array>
 #include <cmath>
-#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -54,18 +45,9 @@
 namespace GnssProcessor {
 namespace {
 
-namespace fs = std::filesystem;
-using nlohmann::json;
+using namespace OtlGridBed;
 
-constexpr double kPi  = 3.14159265358979323846;
-constexpr double kD2R = kPi / 180.0;
-
-/// The station of the source chain (Onsala), ECEF [m], and its marker.
-const Eigen::Vector3d kSite(3370658.5, 711877.0, 5349786.9);
-constexpr const char* kMarker = "SYNT00XXX";
-
-/// 2026 day 145 at 06:00 and day 153 at 03:00, GPS time.
-const GnssTime kDay145{ 2420, 1 * 86400.0 + 6 * 3600.0 };
+/// 2026 day 153 at 03:00, GPS time.
 const GnssTime kDay153{ 2421, 2 * 86400.0 + 3 * 3600.0 };
 
 // ---------------------------------------------------------------------------
@@ -128,125 +110,6 @@ Eigen::Vector3d enuOf(const OtlStationCoefficients& coeffs, const Eigen::Vector3
     model.setNodalCorrections(true);
     model.setStationCoefficients(coeffs);
     return Coordinates::ecefToEnu(model.computeDisplacement(site, t), Coordinates::ecefToLlh(site));
-}
-
-// ---------------------------------------------------------------------------
-// The files of the source chain
-// ---------------------------------------------------------------------------
-
-std::string fwd(const fs::path& p) {
-    std::string s = p.string();
-    for (char& c : s) if (c == '\\') c = '/';
-    return s;
-}
-
-/// A 17-constituent grid of two longitudes by two latitudes around kSite, every corner the same value per constituent.
-bool writeGrid(const fs::path& path) {
-    int ncid = -1;
-    if (nc_create(path.string().c_str(), NC_CLOBBER, &ncid) != NC_NOERR) return false;
-    int d_const = -1, d_lat = -1, d_lon = -1;
-    int v_lon = -1, v_lat = -1, v_re = -1, v_im = -1;
-    bool ok = nc_def_dim(ncid, "constituents", 17, &d_const) == NC_NOERR &&
-              nc_def_dim(ncid, "lat", 2, &d_lat) == NC_NOERR &&
-              nc_def_dim(ncid, "lon", 2, &d_lon) == NC_NOERR;
-    const int dims3[3] = { d_const, d_lat, d_lon };
-    ok = ok && nc_def_var(ncid, "lon", NC_DOUBLE, 1, &d_lon, &v_lon) == NC_NOERR &&
-               nc_def_var(ncid, "lat", NC_DOUBLE, 1, &d_lat, &v_lat) == NC_NOERR &&
-               nc_def_var(ncid, "hRe", NC_DOUBLE, 3, dims3, &v_re) == NC_NOERR &&
-               nc_def_var(ncid, "hIm", NC_DOUBLE, 3, dims3, &v_im) == NC_NOERR &&
-               nc_enddef(ncid) == NC_NOERR;
-    const double lon[2] = { 11.0, 13.0 };
-    const double lat[2] = { 58.0, 57.0 };   // descending, as in EOT20
-    std::vector<double> re(17 * 4), im(17 * 4);
-    for (int e = 0; e < 17; ++e)
-        for (int c = 0; c < 4; ++c) {
-            re[e * 4 + c] = 0.001 * (e + 1) * std::cos((-170.0 + 21.0 * e) * kD2R);
-            im[e * 4 + c] = 0.001 * (e + 1) * std::sin((-170.0 + 21.0 * e) * kD2R);
-        }
-    ok = ok && nc_put_var_double(ncid, v_lon, lon) == NC_NOERR &&
-               nc_put_var_double(ncid, v_lat, lat) == NC_NOERR &&
-               nc_put_var_double(ncid, v_re, re.data()) == NC_NOERR &&
-               nc_put_var_double(ncid, v_im, im.data()) == NC_NOERR;
-    return nc_close(ncid) == NC_NOERR && ok;
-}
-
-/// A one-station registry file whose station is kMarker at kSite.
-fs::path writeRegistry() {
-    json st = { { "ID", kMarker }, { "DOMES", "00000M000" }, { "DESCRIPTION", "synthetic" },
-                { "APPROXIMATE_COORDINATES", json::array({ kSite.x(), kSite.y(), kSite.z() }) },
-                { "ANTENNA", json::array() }, { "RECEIVER", json::array() },
-                { "OCCUPATION", json::array() }, { "NONLINEAR_TERMS", json::object() } };
-    json otl = { { "COMMENT", json::array({ "synthetic" }) } };
-    for (const char* n : SIF_OTL_CONSTITUENTS)
-        otl[n] = { { "UP_AMPLITUDE", 0.01 }, { "EAST_AMPLITUDE", 0.002 }, { "NORTH_AMPLITUDE", 0.003 },
-                   { "UP_PHASE", -90.0 }, { "EAST_PHASE", 120.0 }, { "NORTH_PHASE", 100.0 } };
-    st["OCEAN_TIDE_LOADING"] = otl;
-    const json doc = { { "METADATA", { { "REFERENCE_FRAME", "ITRF2020" }, { "REFERENCE_EPOCH", 2020.0 },
-                                       { "COORDINATE_UNITS", "m" }, { "VELOCITY_UNITS", "mm/y" } } },
-                       { "STATIONS", json::array({ st }) } };
-    const fs::path p = gnss_test::tempPath("otl_grid_SIF.json");
-    std::ofstream(p) << doc.dump(2);
-    return p;
-}
-
-/// A RINEX 3 observation file of one epoch from kMarker at kSite.
-fs::path writeObservations() {
-    const fs::path p = gnss_test::tempPath("otl_grid_site.rnx");
-    char pos[64];
-    std::snprintf(pos, sizeof pos, "%14.4f%14.4f%14.4f", kSite.x(), kSite.y(), kSite.z());
-    std::ofstream f(p);
-    f << "     3.04           OBSERVATION DATA    M                   RINEX VERSION / TYPE\n"
-         "SYNT00XXX                                                   MARKER NAME\n"
-         "unit test           unit test                               OBSERVER / AGENCY\n"
-         "00000               TESTRX              0.0                 REC # / TYPE / VERS\n"
-         "00000               TESTANT     NONE                        ANT # / TYPE\n"
-      << pos << "                  APPROX POSITION XYZ\n"
-         "        0.0000        0.0000        0.0000                  ANTENNA: DELTA H/E/N\n"
-         "G    2 C1C L1C                                              SYS / # / OBS TYPES\n"
-         "    30.000                                                  INTERVAL\n"
-         "  2026     5    25     6     0    0.0000000     GPS         TIME OF FIRST OBS\n"
-         "                                                            END OF HEADER\n"
-         "> 2026 05 25  6  0  0.0000000  0  1\n"
-         "G05  20917532.875   109921234.567  \n";
-    return p;
-}
-
-// ---------------------------------------------------------------------------
-// The source chain
-// ---------------------------------------------------------------------------
-
-/// What Model::Geometry made of the station: the source and the displacement at kDay145, east, north, up [m].
-struct Served {
-    OceanTideSource source{ OceanTideSource::Off };
-    Eigen::Vector3d enu{ Eigen::Vector3d::Zero() };
-};
-
-/// Loads the configuration @p extra through the loader, reads the observation file and builds the Geometry.
-Served serve(const std::string& tag, const json& extra) {
-    LogManager lm;
-    GnssConfig cfg;
-    json doc = { { "processing", { { "mode", "ppp" } } }, { "files", { { "observation_path", fwd(writeObservations()) } } } };
-    doc.merge_patch(extra);
-    const fs::path p = gnss_test::tempPath(tag + ".json");
-    std::ofstream(p) << doc.dump(2);
-    EXPECT_TRUE(cfg.loadFromJson(p, lm));
-    ProductCache::getInstance().clearCache();
-    ProductParser products(cfg, lm);
-    RinexParser rinex(cfg, lm, products);
-    EXPECT_TRUE(rinex.parse());
-    const Model::Geometry geometry(cfg, ProductCache::getInstance(), rinex, lm);
-    Served s;
-    s.source = geometry.oceanTideSource();
-    s.enu = Coordinates::ecefToEnu(geometry.getCorrections().computeOceanTideCorrection(kSite, kDay145),
-                                   Coordinates::ecefToLlh(kSite));
-    return s;
-}
-
-json grid(const fs::path& nc) { return { { "data_download", { { "nc_path", fwd(nc) } } } }; }
-
-json with(json base, const json& model_corrections) {
-    base["model_corrections"] = model_corrections;
-    return base;
 }
 
 /// The loading the synthetic grid gives kSite, its translation removed or not, as the model evaluates it.
@@ -346,12 +209,12 @@ TEST(OtlGridTranslationTest, TheGridIsReadAsItIsWithTheKeyOffAndWithoutTheTransl
     const fs::path nc = gnss_test::tempPath("otl_grid.nc");
     ASSERT_TRUE(writeGrid(nc));
 
-    const Served off = serve("otl_grid_off", grid(nc));
+    const Served off = serve("otl_grid_off", gridConfig(nc));
     EXPECT_EQ(off.source, OceanTideSource::Grid);
     const Served registry_key = serve("otl_grid_registry_key",
-                                      with(grid(nc), { { "otl_remove_diurnal_translation", true } }));
+                                      with(gridConfig(nc), { { "otl_remove_diurnal_translation", true } }));
     EXPECT_EQ(registry_key.source, OceanTideSource::Grid);   // the registry's key does not reach the grid
-    const Served on = serve("otl_grid_on", with(grid(nc), { { "otl_grid_remove_diurnal_translation", true } }));
+    const Served on = serve("otl_grid_on", with(gridConfig(nc), { { "otl_grid_remove_diurnal_translation", true } }));
     EXPECT_EQ(on.source, OceanTideSource::GridWithoutTranslation);
 
     const Eigen::Vector3d as_read = gridEnu(nc, false), without = gridEnu(nc, true);
@@ -368,7 +231,7 @@ TEST(OtlGridTranslationTest, TheGridIsReadAsItIsWithTheKeyOffAndWithoutTheTransl
 TEST(OtlGridTranslationTest, AStationWithARegistryRecordDoesNotReadTheKey) {
     const fs::path nc = gnss_test::tempPath("otl_grid.nc");
     ASSERT_TRUE(writeGrid(nc));
-    json base = grid(nc);
+    json base = gridConfig(nc);
     base["files"] = { { "station_info_path", fwd(writeRegistry()) } };
     for (const bool removed : { false, true }) {
         SCOPED_TRACE(removed ? "registry translation removed" : "registry as it is");
@@ -392,12 +255,12 @@ TEST(OtlGridTranslationTest, AStationWithoutASourceAndARunWithoutLoadingAreRecor
     EXPECT_EQ(none.source, OceanTideSource::None);
     EXPECT_EQ(none.enu.norm(), 0.0);
 
-    const Served missing = serve("otl_missing_file", with(grid(gnss_test::tempPath("no_such_grid.nc")), key));
+    const Served missing = serve("otl_missing_file", with(gridConfig(gnss_test::tempPath("no_such_grid.nc")), key));
     EXPECT_EQ(missing.source, OceanTideSource::None);
 
     json off = key;
     off["enable_ocean_tide_loading"] = false;
-    EXPECT_EQ(serve("otl_off", with(grid(nc), off)).source, OceanTideSource::Off);
+    EXPECT_EQ(serve("otl_off", with(gridConfig(nc), off)).source, OceanTideSource::Off);
 }
 
 // ---------------------------------------------------------------------------
@@ -407,11 +270,11 @@ TEST(OtlGridTranslationTest, AStationWithoutASourceAndARunWithoutLoadingAreRecor
 TEST(OtlGridTranslationTest, TheLineCountsTheSourcesAndNamesTheGridAndTheNone) {
     using S = OceanTideSource;
     EXPECT_EQ(oceanTideSourceLine({ { "A", S::Registry }, { "B", S::Registry }, { "C", S::BlqFile } }),
-              "Ocean tide loading by source: registry 2, BLQ file 1, grid 0, none 0");
+              "Ocean tide loading by source: registry 2, BLQ file 1, grid 0, grid refused 0, none 0");
     EXPECT_EQ(oceanTideSourceLine({ { "A", S::Grid }, { "B", S::Registry }, { "C", S::None }, { "D", S::Grid }, { "E", S::None } }),
-              "Ocean tide loading by source: registry 1, BLQ file 0, grid 2 (height only: A, D), none 2 (no displacement applied: C, E)");
+              "Ocean tide loading by source: registry 1, BLQ file 0, grid 2 (height only: A, D), grid refused 0, none 2 (no displacement applied: C, E)");
     EXPECT_EQ(oceanTideSourceLine({ { "A", S::GridWithoutTranslation }, { "B", S::GridWithoutTranslation } }),
-              "Ocean tide loading by source: registry 0, BLQ file 0, grid 2 (height only, diurnal translation removed at 2: A, B), none 0");
+              "Ocean tide loading by source: registry 0, BLQ file 0, grid 2 (height only, diurnal translation removed at 2: A, B), grid refused 0, none 0");
 }
 
 TEST(OtlGridTranslationTest, TheLineIsAWarningOnlyWhenAStationHasNoSource) {
@@ -431,7 +294,7 @@ TEST(OtlGridTranslationTest, TheLineIsAWarningOnlyWhenAStationHasNoSource) {
 
     out.str("");
     logOceanTideSource(log, "[end of replay] ", S::None);
-    EXPECT_EQ(out.str().rfind("warning|[end of replay] Ocean tide loading by source: registry 0, BLQ file 0, grid 0, none 1 (no displacement applied: this receiver)", 0), 0u);
+    EXPECT_EQ(out.str().rfind("warning|[end of replay] Ocean tide loading by source: registry 0, BLQ file 0, grid 0, grid refused 0, none 1 (no displacement applied: this receiver)", 0), 0u);
     logOceanTideSources(nullptr, "", { { "A", S::None } });   // a null logger prints nothing
 }
 

@@ -225,8 +225,8 @@ namespace GnssProcessor {
 
         /**
          * @brief The source of this receiver's ocean tide loading, set once by loadData().
-         * @return The source; OceanTideSource::None when the loading is on and no source
-         *         serves the receiver, so that its displacement is zero.
+         * @return The source. OceanTideSource::None (the loading is on and no source serves the
+         *         receiver) and OceanTideSource::GridRefused mean a displacement of zero.
          */
         OceanTideSource oceanTideSource() const { return ocean_tide_source_; }
 

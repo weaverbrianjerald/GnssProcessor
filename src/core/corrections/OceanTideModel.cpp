@@ -146,6 +146,18 @@ namespace GnssProcessor {
         }
     }
 
+    OtlGridDeparture otlGridDeparture(const OtlStationCoefficients& coeffs) {
+        constexpr std::size_t S2 = 1, K2 = 3, K1 = 4, P1 = 6;   // indices in OTL_CONSTITUENT_NAMES
+        auto departure_mm = [&coeffs](std::size_t line, double ratio, std::size_t main_line) {
+            auto phasor = [&coeffs](std::size_t k) {
+                const OtlConstituentCoeffs& c = coeffs.constituents[k];
+                return std::polar(c.amp_up, -c.phase_up * Constants::PI / 180.0);
+            };
+            return 1000.0 * std::abs(phasor(line) - ratio * phasor(main_line));
+        };
+        return { departure_mm(K2, OTL_RATIO_K2_S2, S2), departure_mm(P1, OTL_RATIO_P1_K1, K1) };
+    }
+
     OtlStationCoefficients otlCoefficientsFromSif(const StationInfo& station,
                                                   SifOtlHorizontal horizontal) {
         // The legacy mapping adds 180 degrees to the horizontal phases; the BLQ-row
