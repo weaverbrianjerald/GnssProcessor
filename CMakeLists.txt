@@ -1140,6 +1140,7 @@ add_executable(gnss_tests
     tests/network/test_band_identity_config.cpp
     tests/network/test_network_band_identity.cpp
     tests/network/test_ring_fix_forget.cpp
+    tests/network/test_inject_doppler_scale.cpp
     tests/network/test_oracle_pin.cpp
     tests/network/test_oracle_pin_frame.cpp
     tests/network/test_chain_arc_families.cpp

@@ -16,7 +16,7 @@
  *
  * ### Where each kind acts
  *
- * Eleven kinds exist; @c sat_health, @c station_step, @c code_step and the
+ * Twelve kinds exist; @c sat_health, @c station_step, @c code_step, @c doppler_scale and the
  * outage scopes are described in the section "Scenario kinds" below.  Of the first
  * eight, four are corruptions of the producer's input (@c slip,
  * @c outage, @c sat_clock_step, @c rx_clock_step) and are applied to a per-epoch
@@ -101,8 +101,14 @@
  *   * @c code_step (card GLM) adds @c step_m metres to every code observable of one
  *     satellite at one station inside its window, phase untouched: a gross code error on one
  *     line of sight, the input of the gross line-of-sight screen.  It acts on the same site.
+ *   * @c doppler_scale multiplies the Doppler of one band (@c signal "D5") of one constellation
+ *     (@c sat "E") at one station by @c factor inside its window: a band whose columns hold another
+ *     band's measurements, as the band identity check sees it (Galileo E6 in the E5a columns:
+ *     1.08696).  The code and the phase are untouched, so the arm shows the check's response and
+ *     its two edges, not the damage.  The Doppler is read only with the check armed: without it the
+ *     event never fires.
  *
- * Each of the four is an event at both edges: an @c INJECT row at onset and a
+ * Each of the five is an event at both edges: an @c INJECT row at onset and a
  * @c released row at the closing edge (the outage's return, the flag's clear,
  * the coordinate's return), and the run-end clause counts both.
  *
