@@ -275,3 +275,10 @@ counts it among all warning lines. No grader reads it.
 
 **If a limit is wanted**, one that cannot flip by chance is the mean cost per link over the run, at about 10 microseconds (1.5 to 1.7
 measured). It would show a census that walks the wrong thing, which is what section 7 meant.
+
+## Appended 2026-12-06: the warning is out, a mean cost per support edge is in
+
+Built on branch `slip/untaken-lock-loss-2026-12-06` for merge round 24, by the managing session's order U. The run-end line of the
+census now ends its cost with the run's mean per support edge (a station-satellite link of the table above) and says whether it is
+within 0.0100 ms (10 microseconds). The warning at 2.0 ms for the worst epoch is gone: it reported timing noise. No product, trace or
+state changes; the round's identity comparison sees this line changed and the warning missing.

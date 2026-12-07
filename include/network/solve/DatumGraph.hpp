@@ -471,7 +471,7 @@ struct NetworkDatumGraphTallies {
     long long events_held = 0;       ///< events suppressed by the per-identity holdoff.
     long long edges = 0;             ///< admitted support edges walked (cost and wiring evidence).
     double    ms = 0.0;              ///< cumulative census cost (ms).
-    double    ms_max = 0.0;          ///< worst single pass (ms), checked against the 0.5 ms budget.
+    double    ms_max = 0.0;          ///< worst single pass (ms), reported only: the run end tests the mean cost per support edge.
 };
 
 // ---------------------------------------------------------------------------
