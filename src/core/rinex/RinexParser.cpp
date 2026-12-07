@@ -272,7 +272,7 @@ namespace GnssProcessor {
      *         false on any error or when no observations were produced.
      */
     bool RinexParser::parse() {
-        const bool drop_doppler_only = bandIdentityConfig(config_.getNetworkConfig().band_identity).armed();
+        const bool drop_doppler_only = bandIdentityConfig(config_.getNetworkConfig().band_identity).readsDoppler();
         std::filesystem::path rinex_path = config_.getObservationPath();
         if (rinex_path.empty() || !std::filesystem::exists(rinex_path)) {
             log_manager_.getLogger("rinex_parser")->error("Observation RINEX file path invalid or does not exist: {}", rinex_path.string());

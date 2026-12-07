@@ -185,6 +185,11 @@ namespace GnssProcessor {
                                           "network_band_identity_fail_span_s", b->fail_span_s);
             b->return_span_s = jval<double>(json, "network.band_identity.return_span_s",
                                             "network_band_identity_return_span_s", b->return_span_s);
+            b->doppler = jval<bool>(json, "network.band_identity.doppler", "network_band_identity_doppler", b->doppler);
+            b->third_band = jval<bool>(json, "network.band_identity.third_band", "network_band_identity_third_band",
+                                       b->third_band);
+            b->third_band_bound = jval<double>(json, "network.band_identity.third_band_bound",
+                                               "network_band_identity_third_band_bound", b->third_band_bound);
             if (response == "park") b->response = BandIdentityResponse::Park;
             else if (response != "off")
                 throw std::runtime_error("network.band_identity.response ('" + response
@@ -197,6 +202,9 @@ namespace GnssProcessor {
             need(std::isfinite(b->fail_span_s) && b->fail_span_s >= 0.0, "fail_span_s", "0 or a positive number of seconds");
             need(std::isfinite(b->return_span_s) && b->return_span_s >= 0.0, "return_span_s",
                  "0 or a positive number of seconds");
+            need(std::isfinite(b->third_band_bound) && b->third_band_bound > 0.0, "third_band_bound", "a positive number");
+            need(!b->armed() || b->doppler || b->third_band, "doppler",
+                 "true, or network.band_identity.third_band, in an armed check: nothing else judges");
             return b;
         }
 
@@ -3503,21 +3511,30 @@ namespace GnssProcessor {
                       "is out and at its return, and its carried states are dropped at its "
                       "return (a cold entry).  Both edges are events with counters.  "
                       "Solve-affecting only for a station that was out of the solve.");
-        // The check of a station's band identity.  It reads the Doppler of two bands, which the default observation
-        // types leave in the file, so arming it adds that type to what the parser keeps.
+        // The check of a station's band identity.  Its first trigger reads the Doppler of two bands, which the default
+        // observation types leave in the file, so arming it adds that type to what the parser keeps.
         network_config_->band_identity = loadBandIdentity(json);
         if (network_config_->band_identity->armed()) {
             const NetworkBandIdentityConfig& b = *network_config_->band_identity;
-            const bool add_doppler = rinex_types_.find('D') == std::string::npos;
+            const bool add_doppler = b.readsDoppler() && rinex_types_.find('D') == std::string::npos;
             if (add_doppler) rinex_types_ += 'D';
-            log->info("Network: network.band_identity ON ({}): a station's constellation fails at an epoch where a "
-                      "satellite's Doppler ratio of two bands is more than {} off the frequencies' ratio (first-band "
-                      "Doppler of {:.0f} Hz or more){}.  {}",
-                      b.parks() ? "response park" : "measure only", b.doppler_bound, b.min_doppler_hz,
-                      b.parks() ? fmt::format("; parked after {:.0f} s of failing epochs, back after {:.0f} s of clean ones",
-                                              b.fail_span_s, b.return_span_s)
-                                : std::string(),
-                      add_doppler ? "The Doppler columns are read for it." : "processing.rinex_types reads the Doppler already.");
+            std::string triggers;
+            if (b.doppler)
+                triggers += fmt::format("  Doppler: a station's constellation fails at an epoch where a satellite's Doppler "
+                                        "ratio of two bands is more than {} off the frequencies' ratio (first-band "
+                                        "Doppler of {:.0f} Hz or more){}.  {}",
+                                        b.doppler_bound, b.min_doppler_hz,
+                                        b.parks() ? fmt::format("; parked after {:.0f} s of failing epochs", b.fail_span_s)
+                                                  : std::string(),
+                                        add_doppler ? "The Doppler columns are read for it."
+                                                    : "processing.rinex_types reads the Doppler already.");
+            if (b.third_band)
+                triggers += fmt::format("  Third band: a station's Galileo fires at an epoch where three satellites' second "
+                                        "band follows the ionosphere by more than {} off its factor.",
+                                        b.third_band_bound);
+            log->info("Network: network.band_identity ON ({}{}).{}", b.parks() ? "response park" : "measure only",
+                      b.parks() ? fmt::format(": back after {:.0f} s of clean epochs", b.return_span_s) : std::string(),
+                      triggers);
         }
         // The trace_events cross-check is not here: network.trace_events is parsed
         // further down (see the sink check right after it), so testing it here would

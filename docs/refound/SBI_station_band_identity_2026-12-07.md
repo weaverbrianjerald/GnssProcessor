@@ -5,14 +5,14 @@
 - **id:** SBI
 - **topic:** network producer
 - **status:** open
-- **summary:** A network station can write another band's measurements in a band's columns. One did on 2026 days 154 and 155, and it corrupted the stream without a mark. The check compares each satellite's Doppler on two bands with the two frequencies. It is an instrument (`network.band_identity.trace`) and a response (`network.band_identity.response` park: the station's constellation leaves the network until it reads sound again). Both default off. Written 2026-12-07; the unit cases pass, no run yet.
+- **summary:** A network station can write another band's measurements in a band's columns. One did on 2026 days 154 and 155, and it corrupted the stream without a mark. The check compares each satellite's Doppler on two bands with the two frequencies; for Galileo, a second trigger compares the phases of three bands (part C). It is an instrument (`network.band_identity.trace`) and a response (`network.band_identity.response` park: the station's constellation leaves the network until it reads sound again). All default off. Written 2026-12-07; the unit cases pass, no run yet.
 - **dates in the text:** 2026-12-07
-- **knobs / posture:** `network.band_identity.trace`, `response`, `doppler_bound`, `min_doppler_hz`, `fail_span_s`, `return_span_s`; in no reference file.
-- **code:** `src/core/network/assembly/BandIdentity.cpp`, `include/network/assembly/BandIdentity.hpp`, `include/config/BandIdentityConfig.hpp`; the constellation form of `networkStationColdDrop` (`src/core/network/solve/StationEntry.cpp`); `ringFixForgetStation` (`src/core/network/ar/RingFix.cpp`); the injector's `doppler_scale` (`src/core/network/carry/Inject.cpp`); tests `test_network_band_identity.cpp`, `test_band_identity_config.cpp`, `test_ring_fix_forget.cpp`, `test_inject_doppler_scale.cpp` (`tests/network/`). Branch `net/station-band-identity-2026-12-07`.
+- **knobs / posture:** `network.band_identity.trace`, `response`, `doppler_bound`, `min_doppler_hz`, `fail_span_s`, `return_span_s`, `doppler`, `third_band`, `third_band_bound`; in no reference file.
+- **code:** `src/core/network/assembly/BandIdentity.cpp` and `BandIdentityThird.cpp` (headers in `include/network/assembly/`), `include/config/BandIdentityConfig.hpp`; the constellation form of `networkStationColdDrop` (`src/core/network/solve/StationEntry.cpp`); `ringFixForgetStation` (`src/core/network/ar/RingFix.cpp`); the injector's `doppler_scale` (`src/core/network/carry/Inject.cpp`); tests `test_network_band_identity.cpp`, `test_band_identity_third.cpp`, `test_band_identity_config.cpp`, `test_ring_fix_forget.cpp`, `test_inject_doppler_scale.cpp` (`tests/network/`). Branch `net/station-band-identity-2026-12-07`.
 - **run dirs:** none yet.
-- **source:** the managing session's order of 2026-12-07; the study `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/STATION_FAULT.md`.
+- **source:** the managing session's order of 2026-12-07; the studies `STATION_FAULT.md` and `THIRD_BAND_CHECK.md` in `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/`.
 
-**Outcome.** Open, nothing run. From 02:39 on 2026 day 154 the station HKSL00HKG delivers E6 measurements as E5a. It moved Galileo phase corrections by up to 0.9 cycle, and users lost their fixes or took wrong ones. The station's own file shows the fault: its Doppler ratio is 0.8117 where E5a gives 0.7468. With the response armed, such a station's Galileo is taken out 90 seconds after the fault and returns after ten minutes without one. 22 of the 55 stations write no second-band Doppler and are not covered.
+**Outcome.** Open, nothing run. From 02:39 on 2026 day 154 the station HKSL00HKG delivers E6 measurements as E5a. It moved Galileo phase corrections by up to 0.9 cycle, and users lost their fixes or took wrong ones. The station's own file shows the fault: its Doppler ratio is 0.8117 where E5a gives 0.7468. With the response armed, such a station's Galileo is taken out 90 seconds after the fault and returns after ten minutes without one. 22 of the 55 stations write no second-band Doppler; for 21 of them a third Galileo band does the same work, at least ten minutes into the fault.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -144,3 +144,80 @@ Written on bddd205 (round 26). Nothing run on data, no Release build.
 
 - The full Debug suite passes: 6,095 cases in 879 suites, 5,993 passed, 102 skipped, 0 failed. 37 cases are new.
 - `nom_epoch_lint.py`, `nom_n4_verify.py --whole` and `docs_record.py verify` pass.
+
+## Part C, 2026-12-07: the third-band trigger
+
+A second trigger of the same park, ordered the same day for the stations whose files carry no second-band Doppler. It lifts two limits of
+section 5: 21 of those 22 stations are covered, and so is the simulator. The study, on 436 sound station-days and HKSL's two:
+`D:/GnssProcessorSupport/gates/ge_port_2026-12-06/THIRD_BAND_CHECK.md`.
+
+**Keys.** `third_band` (default off) and `doppler` (default on) switch the two triggers; `trace` and `response` act on those that are on. An armed
+check with neither is refused. `third_band_bound` is 0.12. The other numbers below are constants of the key's struct.
+
+### The figure
+
+Galileo only. Band 3 is E5 where the station has it, else E5b. With the phases in metres and g = (f1 / f)^2, per satellite:
+
+    I = (L1 - L3) / (g3 - 1)        the ionosphere, from bands 1 and 3
+    e = (L2 - L1) + (g2 - 1) I      band 2 less what the other two say it should be
+
+A sound column gives a constant e. A column with another signal gives an e that follows the ionosphere: the slope d of -e on I is that signal's g
+less the column's.
+
+| E5a column carries | E5a | E5 | E5b | E6 | E1 |
+|---|---|---|---|---|---|
+| d | 0 | -0.046 | -0.090 | **-0.275** | -0.793 |
+
+| rule | value |
+|---|---|
+| a stretch ends | at a missing epoch or phase, at a step of e over 0.05 m or of I over 0.15 m, when a signal changes |
+| the window | the last 1800 s of the stretch, at least 600 s; one pair every 30 s at most, so 60 pairs at any data rate |
+| a satellite is judged | when the standard deviation of d is at most 0.03 (with a residual of at least 0.005 m) |
+| the station fires | at an epoch where three judged satellites have a d over the bound |
+| the station passes | at an epoch where three or more are judged and none is over |
+
+At a sound station the third largest d never passes 0.049. At HKSL it stands at 0.28.
+
+### What a fire does
+
+A fire says that one of three columns is wrong. The network does not use the third, so a witness is asked:
+
+| at that epoch | the station |
+|---|---|
+| the Doppler judges three or more satellites and none fails | reports a wrong third column, parks nothing |
+| E5 fires and the station's E5b passes | the same |
+| otherwise (E5b fires too, or no witness can speak) | parks its Galileo at once, and the event says whether the band could be told |
+
+There is no span of epochs: the window is the waiting time.
+
+**The return** is the 600 s of section 2. An epoch is clean when no Doppler fails, no fire stands, and at least one of these holds: the Doppler
+judges three or more, the third band passes, or a fire is cleared. So either trigger's pass can bring a constellation back, and a failure of
+either keeps it out.
+
+### Where it acts
+
+In the same seam and before the same withholding. The third phase is read from the epoch's records (the parser keeps it already). Nothing is
+written into them, so no model and no roster sees it. The stretches live in `station.band_identity`, outside the snapshot, so the declared fields
+and the log rule of section 3 are unchanged.
+
+**Report.** Events `band_identity_third_fire` and `band_identity_third_pass`; the park's event names its trigger. At the run's end: per station
+its third band, the share of epochs judged and the largest d of three satellites; the epochs fired; the parks by trigger.
+
+### Stated limits of part C
+
+- **The first epoch of a constellation is not read**, as in section 5. A run that starts at 00:00 on day 155 fires at 00:10:00, where the study's
+  file reading gives 00:09:30.
+- **Blind for the first 600 s**, of a station and of a resumed run.
+- **PALM is judged 22 % of the time:** its ionosphere hardly changes. For the same reason the fault hardly acts there.
+- **GPS is left to the Doppler.** The L5 of its older satellites drifts by up to 17 cm a day, and a failing GPS parks the whole station.
+- **Not seen:** a fault in the code alone; E5 or E5b in the E5a column (under the bound); a column in another band's cycles (its e steps at every
+  epoch, so no stretch is long enough).
+- **Data slower than 30 s is never judged:** a gap over 45 s ends a stretch. At a faster rate a loss of under 45 s ends it only if e or I steps.
+
+### The bar's additions
+
+| arm | passes when |
+|---|---|
+| `trace` with `third_band`, eight days | products identical; the table names HKSL00HKG alone, from 02:52 on 154 and 00:10:00 on 155 |
+| the same, the simulator | judged (by E5b), never fires |
+| `doppler` off, `third_band` on, `response` park, 154 and 155 | HKSL's Galileo parked at those times, never returned; no Galileo correction 0.25 cycle from the runs without the station |

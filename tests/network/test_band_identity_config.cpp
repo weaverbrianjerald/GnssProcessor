@@ -1,6 +1,7 @@
 /**
  * @file test_band_identity_config.cpp
- * @brief The keys of the band identity check (network.band_identity.*) and what arming them has the parser read.
+ * @brief The keys of the band identity check (network.band_identity.*), what arming them has the parser read, and the
+ *        third band's phase, which it reads already.
  *
  * Suites: BandIdentityConfig, BandIdentityParser (one file owns both).
  */
@@ -47,6 +48,10 @@ TEST(BandIdentityConfig, WithoutTheKeysItIsOffAndNoDopplerIsRead) {
     EXPECT_DOUBLE_EQ(b.min_doppler_hz, 300.0);
     EXPECT_DOUBLE_EQ(b.fail_span_s, 90.0);
     EXPECT_DOUBLE_EQ(b.return_span_s, 600.0);
+    EXPECT_TRUE(b.doppler);
+    EXPECT_FALSE(b.third_band);
+    EXPECT_DOUBLE_EQ(b.third_band_bound, 0.12);
+    EXPECT_FALSE(b.readsDoppler());
     EXPECT_EQ(c.config.getRinexTypes(), "CL");
     EXPECT_FALSE(contains(c.text, "band_identity")) << c.text;
 }
@@ -60,6 +65,24 @@ TEST(BandIdentityConfig, EitherKeyArmsItAndHasTheDopplerRead) {
         EXPECT_EQ(c.config.getRinexTypes(), "CLD") << body;
         EXPECT_TRUE(contains(c.text, "The Doppler columns are read for it.")) << c.text;
     }
+}
+
+TEST(BandIdentityConfig, TheThirdBandAloneLeavesTheDopplerInTheFile) {
+    const auto c = loadNetworkConfigCapturing(
+        "bidc_third", block("\"trace\": true, \"doppler\": false, \"third_band\": true, \"third_band_bound\": 0.1"));
+    ASSERT_TRUE(c.ok) << c.text;
+    EXPECT_FALSE(settings(c).doppler);
+    EXPECT_TRUE(settings(c).third_band);
+    EXPECT_DOUBLE_EQ(settings(c).third_band_bound, 0.1);
+    EXPECT_EQ(c.config.getRinexTypes(), "CL");
+    EXPECT_TRUE(contains(c.text, "Third band:")) << c.text;
+    EXPECT_FALSE(contains(c.text, "Doppler")) << c.text;
+}
+
+TEST(BandIdentityConfig, AnArmedCheckWithoutATriggerIsRefused) {
+    EXPECT_FALSE(loadNetworkConfigCapturing("bidc_none", block("\"trace\": true, \"doppler\": false")).ok);
+    EXPECT_FALSE(loadNetworkConfigCapturing("bidc_none", block("\"response\": \"park\", \"doppler\": false")).ok);
+    EXPECT_TRUE(loadNetworkConfigCapturing("bidc_none", block("\"doppler\": false")).ok) << "off anyway";
 }
 
 TEST(BandIdentityConfig, TheSettingsAlone) {
@@ -78,7 +101,7 @@ TEST(BandIdentityConfig, TheSettingsAlone) {
 
 TEST(BandIdentityConfig, AValueOutsideItsRangeIsRefused) {
     for (const char* body : {"\"response\": \"drop\"", "\"doppler_bound\": 0", "\"doppler_bound\": -0.03",
-                             "\"min_doppler_hz\": 0", "\"fail_span_s\": -1", "\"return_span_s\": -30"}) {
+                             "\"min_doppler_hz\": 0", "\"fail_span_s\": -1", "\"return_span_s\": -30", "\"third_band_bound\": 0"}) {
         const auto c = loadNetworkConfigCapturing("bidc_bad", block(body));
         EXPECT_FALSE(c.ok) << body;
         EXPECT_TRUE(contains(c.text, "network.band_identity.")) << body << "\n" << c.text;
@@ -113,14 +136,14 @@ fs::path writeRinex(const fs::path& dir) {
          "00000               TESTANT     NONE                        ANT # / TYPE\n"
          "  3967283.1000   996406.2000  4970111.4000                  APPROX POSITION XYZ\n"
          "        0.0000        0.0000        0.0000                  ANTENNA: DELTA H/E/N\n"
-         "E    6 C1C L1C D1C C5Q L5Q D5Q                              SYS / # / OBS TYPES\n"
+         "E    7 C1C L1C D1C C5Q L5Q D5Q L8Q                          SYS / # / OBS TYPES\n"
          "    30.000                                                  INTERVAL\n"
          "  2026     1     1     0     0    0.0000000     GPS         TIME OF FIRST OBS\n"
          "                                                            END OF HEADER\n"
          "> 2026 01 01 00 00  0.0000000  0  3\n"
-      << line("E11", {23000000.0, 120000000.0, -1500.0, 23000001.0, 89600000.0, -1120.13})
-      << line("E12", {24000000.0, 126000000.0, 0.0, 24000001.0, 94000000.0, 0.0})
-      << line("E13", {0.0, 0.0, 900.0, 0.0, 0.0, 672.08});
+      << line("E11", {23000000.0, 120000000.0, -1500.0, 23000001.0, 89600000.0, -1120.13, 90800000.0})
+      << line("E12", {24000000.0, 126000000.0, 0.0, 24000001.0, 94000000.0, 0.0, 0.0})
+      << line("E13", {0.0, 0.0, 900.0, 0.0, 0.0, 672.08, 0.0});
     return path;
 }
 
@@ -149,6 +172,12 @@ using Sats = std::set<std::string>;
 TEST(BandIdentityParser, OffTheDopplerStaysInTheFile) {
     EXPECT_EQ(satellites("off", "", ""), (Sats{"E11", "E12"}));
     EXPECT_EQ(satellites("off", "", "D1C"), Sats{});
+}
+
+TEST(BandIdentityParser, TheThirdBandsPhaseIsInTheRecordAlready) {
+    EXPECT_EQ(satellites("third_off", "", "L8Q"), Sats{"E11"});
+    EXPECT_EQ(satellites("third_on", block("\"trace\": true, \"doppler\": false, \"third_band\": true"), "L8Q"), Sats{"E11"});
+    EXPECT_EQ(satellites("third_on", block("\"trace\": true, \"doppler\": false, \"third_band\": true"), "D1C"), Sats{});
 }
 
 TEST(BandIdentityParser, ArmedTheDopplerIsReadAndNoSatelliteEntersByItAlone) {

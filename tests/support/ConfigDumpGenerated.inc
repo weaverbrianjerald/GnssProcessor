@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 646 public const getters without arguments; 1544 dump statements.
+// 646 public const getters without arguments; 1547 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1442,6 +1442,9 @@ if (cfg.getNetworkConfig().band_identity != nullptr) {
     add("getNetworkConfig.band_identity.min_doppler_hz", (*cfg.getNetworkConfig().band_identity).min_doppler_hz);
     add("getNetworkConfig.band_identity.fail_span_s", (*cfg.getNetworkConfig().band_identity).fail_span_s);
     add("getNetworkConfig.band_identity.return_span_s", (*cfg.getNetworkConfig().band_identity).return_span_s);
+    add("getNetworkConfig.band_identity.doppler", (*cfg.getNetworkConfig().band_identity).doppler);
+    add("getNetworkConfig.band_identity.third_band", (*cfg.getNetworkConfig().band_identity).third_band);
+    add("getNetworkConfig.band_identity.third_band_bound", (*cfg.getNetworkConfig().band_identity).third_band_bound);
 }
 add("getNetworkConfig.trace_section_timers", cfg.getNetworkConfig().trace_section_timers);
 add("getNetworkConfig.write_run_manifest", cfg.getNetworkConfig().write_run_manifest);
