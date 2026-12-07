@@ -109,7 +109,8 @@
   "2026-12-07 (the author's answer to \"Arm the pair floor 0.04 in the two-system reference files?\": \"Yes, arm it\"; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROW.md sections 26 and 27 and HELD_OUT_DAYS.md): estimation.ambiguity_resolution.nl_pair_test_floor_cyc 0.04 and nl_pair_test_floor_min_age_s 600 in golden_field_refound and golden_sim_refound. The GPS-only entries unset both, so their files do not change.",
   "2026-12-07 (the managing session's decision in the author's absence; card OTLG section 7, D:/GnssProcessorSupport/gates/ge_port_2026-12-06/OCEAN_LOADING.md): the ocean-loading fallback in golden_field_refound, and through it in the GPS-only field file and in the 2026 day files of both lineages: data_download.nc_path (the EOT20 grid), model_corrections.otl_grid_remove_diurnal_translation true, model_corrections.otl_grid_max_departure_mm 2. Two lines set before its runs were missed, both through CIBG00IDN on day 145. The simulator, frozen and BeiDou files do not change.",
   "2026-12-07 (the managing session's decision in the author's absence; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROUND28_RESULTS.md, sections 'a' and 'a and c together'): estimation.ambiguity_resolution.wl_newcomer_settle_test in golden_field_refound and golden_sim_refound, and through the field file in the 2026 day files. The GPS-only entries unset it (the test reads Galileo E1/E5a only), so their files do not change.",
-  "2026-12-07 (the managing session's decision in the author's absence; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROUND28_RESULTS.md, sections 'c', 'c, GPS-only' and 'a and c together'): estimation.cycle_slip.pair_step_cyc 0.35 in golden_field_refound, and through it in the GPS-only field file and in the 2026 day files of both lineages. The simulator's fixture has no L2C: golden_sim_refound names it as an exception (its two files change in their comment only)."
+  "2026-12-07 (the managing session's decision in the author's absence; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROUND28_RESULTS.md, sections 'c', 'c, GPS-only' and 'a and c together'): estimation.cycle_slip.pair_step_cyc 0.35 in golden_field_refound, and through it in the GPS-only field file and in the 2026 day files of both lineages. The simulator's fixture has no L2C: golden_sim_refound names it as an exception (its two files change in their comment only).",
+  "2026-12-07 (the managing session's order): data_download.nc_path of golden_field_refound, and through it of the GPS-only field file and of the 2026 day files of both lineages, is static/nc/EOT20_load.nc, read under the data root (a66d9f5, engines from m1207r29 on), in place of the absolute path of one machine. The same file; no other key moves."
  ],
  "goldens": [
   {
@@ -778,7 +779,7 @@
     "estimation.cycle_slip.lli_slip_mask": 3,
     "estimation.cycle_slip.lli_taken_signals_only": true,
     "network.closed_loop.code_bias_gap_response": "full",
-    "data_download.nc_path": "C:/GnssProcessor/data/static/nc/EOT20_load.nc",
+    "data_download.nc_path": "static/nc/EOT20_load.nc",
     "model_corrections.otl_grid_remove_diurnal_translation": true,
     "model_corrections.otl_grid_max_departure_mm": 2.0,
     "files.use_bias_file": false,
