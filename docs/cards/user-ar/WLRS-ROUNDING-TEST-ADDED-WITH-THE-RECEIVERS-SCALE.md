@@ -7,16 +7,15 @@
 - **status:** open
 - **summary:** A wide lane is admitted by the rule in force, or when the odds that rounding it is wrong have stayed at one in
   a million or less for two minutes, its sigma first enlarged by what the receiver's own residuals show. Keys
-  `estimation.ambiguity_resolution.wl_rounding_adds` and `wl_rounding_receiver_scale`, default off, on the rounding test of
-  card [RSCBU3](RSCBU3-WIDE-LANE-ADMISSION-BY-ROUNDING-PROBABILITY.md).
+  `estimation.ambiguity_resolution.wl_rounding_adds` and `wl_rounding_receiver_scale`, on in the GPS + Galileo reference
+  files, on the rounding test of card [RSCBU3](RSCBU3-WIDE-LANE-ADMISSION-BY-ROUNDING-PROBABILITY.md).
 - **source:** the managing session's order of 2026-12-07; the specification
   `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/RULE3_SPEC.md` ("rule 3").
 
-**Outcome.** Run on 394 starts on 2026-12-07: in the field the first hold comes 4.5 to 7.5 min sooner with no wrong integer,
-but nine field starts fix later, one of them (WUH2, day 143) never, because the search refuses the larger set where the
-rule's own would pass. So it is not armed as it stood. The fallback is coded since: a refused search is repeated over the
-rule's own lanes. By the logs of those runs no first hold then comes later than without the keys, and no first set is wrong.
-Armed nowhere. Next: the same starts with the fallback, then receivers never used.
+**Outcome.** Run and armed in the GPS + Galileo reference files, 2026-12-07. With the fallback the user's first hold comes 4.5
+to 7.5 min sooner in the field and 4 min sooner at 20 receivers never used. No start fixes later and no integer is wrong.
+Without the fallback nine field starts fixed later. The judge failed one hold of seven epochs; the reading over its whole arc
+clears it. Receivers with poor code gain less and rest on the scale. Open: 1 s data, and the 2024 day.
 
 ## 2026-12-07: the two keys, the code and the unit cases
 
@@ -86,3 +85,38 @@ settles, for two minutes, on another integer. Every search line of such an epoch
 gives, to the bit, what a resolver without the rounding test gives.
 
 **Reading rule.** The specification's sections 8.4 (every start to the epoch, before anything is read) and 8.5.
+
+## 2026-12-07: the runs with the fallback, and the arming
+
+Three runs on worker engine w1207fb (b68d8fd), each read by rules written before it. Full result:
+`D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROUND28_RESULTS.md`, sections "Rule 3 with the fallback", "Set B" and
+"Rule 3 with a and c".
+
+**1. The 17 receivers and the simulator, 394 starts, against the files without the keys**
+
+| row | first lasting hold, median, min | sooner, later |
+|---|---|---|
+| days 143 to 147, 3 h | 18.0 to 13.5 | 64, 0 |
+| days 143 to 147, 5 h | 19.0 to 13.0 | 63, 0 |
+| days 153 to 155, 3 h | 20.0 to 12.5 | 43, 0 |
+| days 153 to 155, 5 h | 16.5 to 12.0 | 42, 0 |
+| simulator, 3 h | 25.5 to 24.5 | 30, 0 |
+| simulator, 5 h | 26.5 to 26.5 | 32, 0 |
+
+No first set is wrong, the settled error is worse by at most 0.28 cm, and the simulator has no wrong hold in 622,338
+satellite-epochs. The judge fails one line, wrong lanes held: G24 at 144_cibg, held for the last seven epochs of a 3 h run, at
+-0.43 +- 0.20 narrow-lane cycle (limit 0.35). Over its whole arc it reads -0.03 +- 0.12, so the integer is right.
+
+**2. Set B, 20 receivers never used, one day, read once:** 4.1 min sooner, 19 receivers sooner, none later, no wrong integer in
+1,036 arcs. At four receivers, all Leicas, the code is worse than stated. At two of them the scale kept out wrong lanes that
+the odds alone would have passed.
+
+**3. With the newcomer settle test and the pair step on** (cards WLN and PST, armed before), 394 starts against those two keys
+alone: the medians and counts of run 1, none later, no wrong first set, settled error worse by at most 0.29 cm, G24 as in run 1.
+Eight newcomers in the field that the settle test refused now come in sooner, six of them with the first set, which it never
+tests. All eight are right.
+
+**The judge's blind spot.** The known position cannot see a wrong Galileo wide lane (0.05 cycle). The 74 Galileo holds of run 3
+and the 12 of set B that the judge read there alone were read again by the float's wide lane: 0.30 cycle at most, none wrong.
+
+**Not run:** 1 s data, 2024 day 129, and the ocean loading keys armed on the same day.
