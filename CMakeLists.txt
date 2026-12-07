@@ -1045,6 +1045,7 @@ add_executable(gnss_tests
     tests/network/test_network_contributions.cpp
     tests/network/test_service_mode_clock_refusals.cpp
     tests/network/test_loader_message_conditions.cpp
+    tests/network/test_posture_user_colour_state.cpp
     tests/network/test_config_asked_vs_in_effect_network.cpp
     tests/network/test_config_asked_vs_in_effect_derived.cpp
     tests/network/test_run_manifest_toggles.cpp

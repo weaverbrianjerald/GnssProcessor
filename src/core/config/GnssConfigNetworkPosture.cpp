@@ -291,6 +291,13 @@ namespace GnssProcessor {
               Tier::ON, false, "network.station_pd_pin_aware",
               "305-sta 3h: 884 spurious pin-driven station rejections -> 0; clock common-mode "
               "0.524 -> 0.376" },
+            // --- ON tier: the covariance arithmetic -----------------------------------
+            { true,
+              enable_exact_symmetrize_,
+              Tier::ON, false, "processing.enable_exact_symmetrize",
+              "a covariance averaged with its transpose comes out exactly symmetric (the in-place "
+              "line keeps a quarter of the asymmetry and made the update indefinite at single-code "
+              "user starts)" },
         };
         out.insert(out.end(), rows.begin(), rows.end());
     }
@@ -911,6 +918,13 @@ namespace GnssProcessor {
               Tier::ON, false, "network.cycle_slip.unpinned_station_detectors",
               "the clock-datum station has the MW and IF-TD slip detectors under the chain (simulator ladder "
               "slips at S30000SIM and the 16.35 m step at MBAR00UGA on 2026 day 147 flagged)" },
+            // The user's phase-colour state where the user's success-rate bar is lowered: the rate is computed from the
+            // float's stated sigma, which is too small without the state.  Regime: a bar below the default 0.999.
+            { ar_min_success_rate_ < 0.999,
+              estimation_phase_colour_state_,
+              Tier::SCOPED, false, "estimation.phase_colour_state",
+              "a success-rate bar below 0.999 needs the user's phase-colour state: with 0.99 on the float "
+              "without it, simulator start s31 holds 546 wrong satellite-epochs" },
             { nc.closed_loop.enable && nc.closed_loop.consume_network_products &&
                   !nc.closed_loop.consume_network_clock && n_sta <= 100,
               network_emit_combined_sigma_ && nc.closed_loop.consume_combined_sigma,

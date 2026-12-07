@@ -4,7 +4,8 @@
  *
  * Loader refusals and warnings are log text, so the tests that pin them need the text.
  * loadNetworkConfigCapturing() writes a loadable two-station network config with the
- * caller's lines spliced into the "network" block, loads it with a private LogManager, and
+ * caller's lines spliced into the "network" block (and, for the tests that need another
+ * section, beside it), loads it with a private LogManager, and
  * returns the success flag together with everything the loader logged (the "gnss_config"
  * logger and the default logger, where a refusal is reported).
  */
@@ -26,14 +27,16 @@
 namespace GnssProcessor {
 namespace TestSupport {
 
-/// A minimal loadable PPP-RTK network config; @p network_extra is spliced into "network".
-inline std::string networkConfig(const std::string& network_extra) {
+/// A minimal loadable PPP-RTK network config; @p network_extra is spliced into "network", @p top_extra (whole sections,
+/// each with its trailing comma) ahead of it.
+inline std::string networkConfig(const std::string& network_extra, const std::string& top_extra = "") {
     return std::string("{\n") +
         "  \"processing\": {\n"
         "    \"mode\": \"ppp-rtk-network\",\n"
         "    \"active_systems\": [ \"GPS\", \"Galileo\" ],\n"
         "    \"signal_priorities\": { \"GPS\": \"WC\", \"Galileo\": \"CB\" }\n"
         "  },\n"
+        + top_extra +
         "  \"network\": {\n"
         "    \"clock_datum_station\": \"AAAA\",\n"
         + network_extra +
@@ -51,8 +54,9 @@ struct LoadedConfig {
     std::string text;   ///< everything the loader logged
 };
 
-/// Load @p network_extra as a network config and capture the loader's log output.
-inline LoadedConfig loadNetworkConfigCapturing(const std::string& tag, const std::string& network_extra) {
+/// Load @p network_extra (and @p top_extra, see networkConfig) as a network config and capture the loader's log output.
+inline LoadedConfig loadNetworkConfigCapturing(const std::string& tag, const std::string& network_extra,
+                                               const std::string& top_extra = "") {
     LoadedConfig out;
     const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("config_load_capture_" + tag);
     std::error_code ec;
@@ -61,7 +65,7 @@ inline LoadedConfig loadNetworkConfigCapturing(const std::string& tag, const std
     const std::filesystem::path cfg_path = dir / "config.json";
     {
         std::ofstream f(cfg_path);
-        f << networkConfig(network_extra);
+        f << networkConfig(network_extra, top_extra);
     }
 
     // Only the names this helper creates are dropped (never drop_all()): another live
