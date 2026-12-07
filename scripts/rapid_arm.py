@@ -34,11 +34,11 @@ start_offset_cleared_for_replay, allow_early_sim_start).
 made before card DHH's fix was armed): a replay arm's base network run (the folder of
 network.closed_loop.replay_products_path) is compared, through its recorded arm.json, with the current reference file
 of its lineage (bed and active systems, GOLDEN_OF_LINEAGE) on the ledger-armed keys of the network and processing
-sections (verdict RECOMMEND_ON or SCOPED, a reference value other than the ledger default; the built-in user's
-closed-loop keys, the thread counts, the duration and the start are not compared).  A base that lacks such a key or
-holds another value is refused with the keys printed, and so is a base without a recorded config or of no known
-lineage, unless --allow-base-departure says it is meant.  rapid.json records `replay_base` (the run, the reference
-file, the departures, whether allowed).
+sections (verdict RECOMMEND_ON, RECOMMEND_SCOPED or ARMED, a reference value other than the ledger default; the
+built-in user's closed-loop keys, the keys of identical output (threads, network.parallel_*), the duration and the
+start are not compared).  A base that lacks such a key or holds another value is refused with the keys printed, and so
+is a base without a recorded config or of no known lineage, unless --allow-base-departure says it is meant.  rapid.json
+records `replay_base` (the run, the reference file, the departures, whether allowed).
 
 `make --roster` replaces `network.stations[].position_ecef` by the `positions` map of a roster
 file (scripts/roster_from_sinex.py writes one): a name to [x, y, z] marker coordinate, one entry
@@ -791,12 +791,15 @@ GOLDEN_OF_LINEAGE = {
     ("field", ("GPS", "Galileo")): "golden_field_refound.json",
     ("field", ("GPS", "Galileo", "BeiDou")): "golden_field_bds_refound.json",
 }
+# The ledger verdicts of an armed key (the tiers of scripts/ledger_render.py).  The selftest checks that the ledger
+# carries each of them: a name it does not carry would match no row.
+BASE_GUARD_VERDICTS = ("RECOMMEND_ON", "RECOMMEND_SCOPED", "ARMED")
 # Keys of the base network run the replay-base guard compares: the network's own (not the built-in user's
-# closed-loop keys, which the products do not depend on) and the processing section.  Run-shape keys are left out:
-# the thread counts (identical output), the duration and the start.
+# closed-loop keys, which the products do not depend on) and the processing section.  Left out: the keys of identical
+# output (the thread counts, the parallel stages and sbasis_values_first) and the run's shape (duration and start).
 BASE_GUARD_PREFIXES = ("network.", "processing.")
-BASE_GUARD_SKIP_PREFIXES = ("network.closed_loop.",)
-BASE_GUARD_SKIP_KEYS = {"processing.eigen_threads", "network.parallel_max_threads", "processing.max_duration_s",
+BASE_GUARD_SKIP_PREFIXES = ("network.closed_loop.", "network.parallel_")
+BASE_GUARD_SKIP_KEYS = {"processing.eigen_threads", "network.sbasis_values_first", "processing.max_duration_s",
                         "network.max_duration_s", "network.start_offset_hours"}
 _MISSING = object()
 
@@ -827,7 +830,7 @@ def lineage_golden(cfg):
 def replay_base_departures(base_cfg, golden_cfg, knobs):
     """The ledger-armed keys on which a base network run departs from its lineage's reference file.
 
-    A key is armed in the lineage when its ledger verdict is RECOMMEND_ON or SCOPED and the reference file gives it a
+    A key is armed in the lineage when its ledger verdict is one of BASE_GUARD_VERDICTS and the reference file gives it a
     value other than the ledger's default.  The base departs when it lacks the key (it then runs the default) or holds
     another value.  Returns (key, base value or None when missing, reference value) in ledger order."""
     out = []
@@ -835,7 +838,7 @@ def replay_base_departures(base_cfg, golden_cfg, knobs):
         key = row.get("knob", "")
         if not key.startswith(BASE_GUARD_PREFIXES) or key.startswith(BASE_GUARD_SKIP_PREFIXES):
             continue
-        if key in BASE_GUARD_SKIP_KEYS or row.get("verdict") not in ("RECOMMEND_ON", "SCOPED"):
+        if key in BASE_GUARD_SKIP_KEYS or row.get("verdict") not in BASE_GUARD_VERDICTS:
             continue
         ref = _cfg_get(golden_cfg, key)
         default = _ledger_default(row.get("default", ""))
@@ -1641,7 +1644,15 @@ def cmd_selftest(_):
                 del cfg["network"]["datum_change_mark_scope"]
             json.dump(cfg, open(nd + "/arm.json", "w"))
         knobs = json.load(open(ROOT + "/docs/CONFIG_promotion_ledger.json"))["knobs"]
+        chk(set(BASE_GUARD_VERDICTS) <= {r["verdict"] for r in knobs}, "the ledger carries every verdict the guard reads")
         chk(replay_base_departures(gsim, gsim, knobs) == [], "the reference file departs from itself on nothing")
+        for key, seen in (("network.raim_withhold_sigma0", True),        # RECOMMEND_SCOPED
+                          ("network.ring_fix.enable", True),             # ARMED
+                          ("network.parallel_station_normals", False)):  # ARMED, identical output
+            cfg, leaf = copy.deepcopy(gsim), key.split(".")[-1]
+            del _cfg_get(cfg, key[:-len(leaf) - 1])[leaf]
+            dep = [k for k, _, _ in replay_base_departures(cfg, gsim, knobs)]
+            chk(dep == ([key] if seen else []), f"a base without {key} departs on {'it alone' if seen else 'nothing'}: {dep}")
         dep = replay_base_departures(json.load(open(stale_net + "/arm.json")), gsim, knobs)
         chk([k for k, _, _ in dep] == ["network.datum_change_mark_scope"] and dep[0][1] is None
             and dep[0][2] == "clock", f"the stale base departs on the scope key alone, missing: {dep}")
