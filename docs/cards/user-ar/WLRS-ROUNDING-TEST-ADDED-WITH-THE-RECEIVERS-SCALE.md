@@ -52,3 +52,8 @@ out, as the specification's text says. The scale there differs by 8 % at most fr
 
 **Reading rule.** Sections 6 and 7 of the specification, written before any run. Section 4 has three starts to check the
 engine against, epoch by epoch, before anything is read.
+
+## 2026-12-07: the scale at 1 s
+
+Unvalidated at 1 s: the scale's constants (20 minutes, 45 s, 21 pairs of values, 0.98) were read at 30 s only. At 1 s the 21
+pairs are there within seconds, and rho is expected to sit at its cut of 0.98, where the scale is 9.9 times the rms.
