@@ -30,6 +30,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <deque>
 #include <map>
 #include <string>
 #include <vector>
@@ -337,6 +338,44 @@ struct PairSettleTest {
 PairSettleTest testPairsSettled(const std::vector<double>& y, const std::vector<double>& q,
                                 const std::vector<double>& y0, const std::vector<double>& q0,
                                 const std::vector<bool>& has_run, double alpha);
+
+/// The wide-lane settle test compares with an earlier epoch only when that epoch's variance was at least this many
+/// times the present one: between two nearly equal variances the change allowed is near zero and the comparison no
+/// measure.  Measured on the rounding test's pair-epochs of 2026-12-06: the test keeps 92 % of them at 1.05, 97 % at
+/// 1.25 and 99 % at 1.5, and at 1.5 one of the two wrong holds it was built for passes at one epoch.
+inline constexpr double kWlSettleVarianceRatio = 1.25;
+
+/// A wide lane unseen for longer than this starts a new history in the settle test [s].
+inline constexpr double kWlSettleMaxGapS = 120.0;
+
+/// One epoch of a wide lane's float.
+struct WlFloatSample {
+    double w{ 0.0 };     ///< The float [cycles].
+    double var{ 0.0 };   ///< Its stated variance [cycles^2].
+};
+
+/// The outcome of the wide-lane settle test at one epoch (@ref testWideLaneSettled).
+struct WlSettleTest {
+    bool   refuse{ false };      ///< The float moved more than its falling variance allows.
+    double max_stat{ 0.0 };      ///< The largest statistic over the comparable earlier epochs; 0 without one.
+    int    measured{ 0 };        ///< Earlier epochs it could be compared with; without one the pair passes.
+};
+
+/**
+ * @brief Whether a wide lane's float has settled: its change since each earlier epoch against what two nested
+ *        estimates of one constant allow.
+ *
+ * Against every earlier epoch whose variance was at least @ref kWlSettleVarianceRatio times the present one,
+ * s = |w - w_then| / sqrt(var_then - var).  The pair is refused when one s exceeds normalUpperQuantile(alpha / 2).
+ * Every earlier epoch is read, where @ref testPairsSettled reads the oldest alone: a float that drifts out and back
+ * shows no change against the oldest.
+ *
+ * @param earlier The pair's earlier floats, in any order.
+ * @param now     Its float at this epoch.
+ * @param alpha   The level of one comparison, in (0, 1).
+ * @return The verdict and its statistic.
+ */
+WlSettleTest testWideLaneSettled(const std::deque<WlFloatSample>& earlier, const WlFloatSample& now, double alpha);
 
 /// New arcs the common-fraction condition needs: with two, the spread has one degree of freedom and Student's
 /// critical value at 0.01 is 63.7, so the test could refuse nothing a call brings.

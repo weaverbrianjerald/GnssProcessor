@@ -1407,6 +1407,17 @@ namespace GnssProcessor {
                       "estimation.ambiguity_resolution.wl_admit_rounding_test; set to all.");
             ar_wl_rounding_scope_ = WlRoundingScope::All;
         }
+        ar_wl_rounding_settle_test_ = jval<bool>(json, "estimation.ambiguity_resolution.wl_rounding_settle_test",
+                                                 "ar_wl_rounding_settle_test", false);
+        if (ar_wl_rounding_settle_test_ && !ar_wl_admit_rounding_test_) {
+            log->warn("estimation.ambiguity_resolution.wl_rounding_settle_test is INERT without "
+                      "estimation.ambiguity_resolution.wl_admit_rounding_test; set to false.");
+            ar_wl_rounding_settle_test_ = false;
+        }
+        if (ar_wl_rounding_settle_test_)
+            log->info("AR: the wide-lane rounding test admits a float only once it has settled: its change since each "
+                      "of its last {} epochs within what its falling variance allows at the level {} "
+                      "(wl_rounding_settle_test)", kPairSettleWindowCalls, kPairConditionAlpha);
         // min_success_rate and wl_branch_persist_s are parsed before this helper runs.
         if (ar_wl_admit_rounding_test_) {
             const double level = getArWlRoundingAlpha();

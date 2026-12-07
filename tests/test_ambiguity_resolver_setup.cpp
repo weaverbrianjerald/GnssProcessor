@@ -77,7 +77,7 @@ TEST(AmbiguityResolverSetupTest, CopiesEveryFieldOfTheResolverConfiguration) {
         "nl_pair_small_call_scope": "conditional", "nl_pair_common_scope": "fisher",
         "nl_pair_held_through_reference": true, "nl_pair_small_call_given_max_sigma": 3.5,
         "nl_pair_test_floor_cyc": 0.045, "nl_pair_test_floor_min_age_s": 480.0,
-        "wl_admit_rounding_test": true, "wl_rounding_scope": "phase_decidable",
+        "wl_admit_rounding_test": true, "wl_rounding_scope": "phase_decidable", "wl_rounding_settle_test": true,
         "gate_alpha": 0.02, "log_search_spectrum": true, "success_rate_replaces_sigma_gate": true,
         "log_search_candidates": true, "third_signal_restart_scope": true, "log_search_covariance": true,
         "active_systems": ["GPS", "Galileo"])", "\"state_ambiguity_basis\": \"nl_wl\", "),
@@ -126,6 +126,7 @@ TEST(AmbiguityResolverSetupTest, CopiesEveryFieldOfTheResolverConfiguration) {
     EXPECT_TRUE(c.wl_admit_rounding_test);              EXPECT_NE(c.wl_admit_rounding_test, def.wl_admit_rounding_test);
     EXPECT_EQ(c.wl_rounding_scope, WlRoundingScope::PhaseDecidable);
     EXPECT_NE(c.wl_rounding_scope, def.wl_rounding_scope);
+    EXPECT_TRUE(c.wl_rounding_settle_test);             EXPECT_NE(c.wl_rounding_settle_test, def.wl_rounding_settle_test);
     EXPECT_TRUE(c.nl_pair_small_call_odds);             EXPECT_NE(c.nl_pair_small_call_odds, def.nl_pair_small_call_odds);
     EXPECT_EQ(c.nl_pair_small_call_scope, SmallCallScope::Conditional);
     EXPECT_NE(c.nl_pair_small_call_scope, def.nl_pair_small_call_scope);
