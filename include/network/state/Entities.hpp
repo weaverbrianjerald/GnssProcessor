@@ -74,6 +74,7 @@
 #include "network/assembly/MeasurementAdmission.hpp"   // MeasurementAdmissionArc
 #include "network/carry/PhaseBiasDrift.hpp"   // PbDriftArc, PbDriftSat
 #include "network/assembly/SignalIntegrity.hpp"   // SignalIntegrityArc
+#include "network/assembly/BandIdentityThird.hpp"   // ThirdBandStore
 #include "network/slip/RawObservables.hpp"   // IonoCsState
 #include "network/driver/RunTypes.hpp"   // LocalCarry, SdEwlFix
 #include "network/carry/ZwdEdge.hpp"   // ZwdCoupleEdge (the wet delay's edge record)
@@ -764,6 +765,8 @@ struct BandIdentityMemo {
     double    clean_from_s{-1.0};    ///< The first epoch of the unbroken run of clean epochs.
     double    parked_from_s{-1.0};   ///< The epoch the constellation was parked (-1: it is not).
     std::set<std::string> failing;   ///< The satellites that failed when last judged (kept while not parked).
+    ThirdBandStore third;            ///< The third-band trigger's stretches (empty unless it is on).
+    bool third_firing{false};        ///< The third-band trigger fired, and has not passed since.
 };
 
 /// The SD EWL integer fixes of one station: constellation letter -> satellite -> fix.

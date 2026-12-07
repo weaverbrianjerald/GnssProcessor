@@ -81,6 +81,46 @@ EpochReading readEpoch(const std::vector<const RinexObservation*>& recs, const s
     return r;
 }
 
+/// What one epoch says of one constellation at a station, by the triggers that are on.
+struct EpochJudgement {
+    EpochReading     doppler;   ///< The Doppler trigger's reading.
+    ThirdBandStation bands;     ///< The third-band trigger's.
+    ThirdBandVerdict third;     ///< What that one says of the two modelled bands.
+};
+
+/// Judges a constellation's records of one epoch.  @p store is null where the third-band trigger does not judge.
+EpochJudgement judgeEpoch(const std::vector<const RinexObservation*>& recs, const std::vector<std::string>& phases,
+                          double now_s, const NetworkBandIdentityConfig& cfg, ThirdBandStore* store) {
+    EpochJudgement j;
+    if (cfg.doppler) j.doppler = readEpoch(recs, phases, cfg);
+    if (store == nullptr) return j;
+    j.bands = thirdBandStation(*store, recs, phases, now_s, cfg);
+    j.third = thirdBandVerdict(j.bands, j.doppler.judged, j.doppler.failed);
+    return j;
+}
+
+/// True when the third-band trigger fires at the station, whatever the witnesses say.
+bool firing(const EpochJudgement& j) {
+    return j.third.says == BandIdentityThird::Fire || j.third.says == BandIdentityThird::Cleared;
+}
+
+/// Adds one epoch's third-band reading to the report's row.
+void tallyThird(ThirdBandTally& y, const EpochJudgement& j, double tow) {
+    const ThirdBandReading& r = j.bands.main;
+    if (r.digit != 0) y.digit = r.digit;
+    y.epochs_up += r.up >= NetworkBandIdentityConfig::kThirdSats ? 1 : 0;
+    y.epochs_judged += r.judged >= NetworkBandIdentityConfig::kThirdSats ? 1 : 0;
+    if (r.d3 > y.d3_max) {
+        y.d3_max = r.d3;
+        y.d3_max_tow = tow;
+    }
+    if (!firing(j)) return;
+    ++y.epochs_fired;
+    y.epochs_cleared += j.third.says == BandIdentityThird::Cleared ? 1 : 0;
+    if (y.first_fire_tow < 0.0) y.first_fire_tow = tow;
+    y.last_fire_tow = tow;
+}
+
 /// Adds one epoch's reading to the report's row.  The memory is read after its step; a failing epoch has one.
 void tallyEpoch(BandIdentityTally& y, const EpochReading& r, const net::BandIdentityMemo* memo, double bound,
                 double now_s, double tow) {
@@ -114,6 +154,32 @@ void traceSatellites(NetworkRunTraces& traces, const GnssTime& t, const std::str
     }
 }
 
+/// What the witnesses say of a fire, in the events: which band is wrong, and by whom.
+std::string bandsWord(const ThirdBandVerdict& v) {
+    if (v.says == BandIdentityThird::Cleared) return fmt::format("cleared_by_{}", v.witness);
+    return std::string(v.witness) == "not_told" ? std::string("not_told") : fmt::format("wrong_by_{}", v.witness);
+}
+
+/// Writes an event where the third-band trigger starts or stops firing at a station.  None while the constellation is
+/// parked: the park and the return are the record then.
+void traceThird(NetworkRun& run, const GnssTime& t, const std::string& station, System sys, const EpochJudgement& j,
+                double bound, bool was_parked, bool& was_firing) {
+    const ThirdBandReading& r = j.bands.main;
+    const bool starts = firing(j) && !was_firing;
+    const bool stops = was_firing && j.third.says == BandIdentityThird::Pass;
+    if (!starts && !stops) return;
+    was_firing = starts;
+    if (was_parked) return;
+    run.traces.emitEvent(t, "ADMISSION", starts ? "band_identity_third_fire" : "band_identity_third_pass", std::string(),
+                         station, r.d3, bound, "noted",
+                         fmt::format("cons={};band3={};judged={};over={};bands={}", systemName(sys),
+                                     thirdBandName(r.digit), r.judged, r.over, starts ? bandsWord(j.third) : "sound"));
+    if (starts && j.third.says == BandIdentityThird::Cleared && run.log)
+        run.log->warn("Network (band identity): TOW {:.1f}: station '{}': its {} column is not {} (third largest departure "
+                      "{:.3f}); the two modelled bands are sound ({}), so nothing is withheld.",
+                      t.tow, station, thirdBandName(r.digit), thirdBandName(r.digit), r.d3, j.third.witness);
+}
+
 /// The active constellations of the run, the time reference first.
 std::vector<System> screenedSystems(const GnssConfig& config) {
     std::vector<System> out;
@@ -127,7 +193,7 @@ std::vector<System> screenedSystems(const GnssConfig& config) {
 }
 
 /// A constellation's memory at a station.  It is made at the first failing epoch, so a constellation that never fails
-/// owns none (null).
+/// owns none (null); the third-band trigger makes it at the first epoch, for its stretches.
 net::BandIdentityMemo* memoOf(net::StationTable& rows, int station, System sys, bool make) {
     if (make) return &rows[StationId{ station }].band_identity[sys];
     const auto it = rows.find(StationId{ station });
@@ -140,9 +206,10 @@ net::BandIdentityMemo* memoOf(net::StationTable& rows, int station, System sys, 
 std::string leaves(System sys) { return isTimeReference(sys) ? std::string("the whole station") : std::string(systemName(sys)); }
 
 /// The parking edge: erases what the station carries for the constellation, so that nothing crosses the park, and
-/// records the edge.
+/// records the edge with the trigger that made it.
 void parkEdge(NetworkRun& run, net::NetworkEntities& entities, const GnssTime& t, double now_s, int station, System sys,
-              const EpochReading& r, double bound, net::BandIdentityMemo& memo, BandIdentityTally& y) {
+              const EpochJudgement& j, const NetworkBandIdentityConfig& cfg, net::BandIdentityMemo& memo,
+              BandIdentityTally& y) {
     const std::string& name = run.setup.stations[static_cast<std::size_t>(station)].name;
     const std::optional<System> only = isTimeReference(sys) ? std::nullopt : std::optional<System>(sys);
     const StationColdDrop dropped = networkStationColdDrop(entities, station, "", only);
@@ -152,31 +219,52 @@ void parkEdge(NetworkRun& run, net::NetworkEntities& entities, const GnssTime& t
     ++y.parks;
     y.carries_erased += erased;
     y.links_released += links;
-    run.traces.emitEvent(t, "ADMISSION", "band_identity_park", std::string(), name, std::abs(r.worst), bound, "withhold",
-                         fmt::format("cons={};whole_station={};judged={};failed={};worst={};fail_s={:.0f};fail_epochs={};"
-                                     "erased={};links={}",
-                                     systemName(sys), only ? 0 : 1, r.judged, r.failed, r.worst_sat,
-                                     now_s - memo.fail_from_s, memo.fail_epochs, erased, links));
-    if (run.log)
-        run.log->warn("Network (band identity): TOW {:.1f}: station '{}' PARK {}: the Doppler ratio of two {} bands is not "
-                      "the frequencies' for {} of {} satellite(s) (worst {} by {:+.4f}), for {:.0f} s; {} carried "
-                      "value(s) erased, {} held integer(s) released.",
-                      t.tow, name, leaves(sys), systemName(sys), r.failed, r.judged, r.worst_sat, r.worst,
-                      now_s - memo.fail_from_s, erased, links);
+    const EpochReading& r = j.doppler;
+    const ThirdBandReading& b = j.bands.main;
+    const bool by_doppler = r.failed > 0 && now_s - memo.fail_from_s >= cfg.fail_span_s - kSpanTolS;
+    if (!by_doppler) ++y.third.parks;
+    const std::string detail =
+        by_doppler ? fmt::format("trigger=doppler;judged={};failed={};worst={};fail_s={:.0f};fail_epochs={}", r.judged,
+                                 r.failed, r.worst_sat, now_s - memo.fail_from_s, memo.fail_epochs)
+                   : fmt::format("trigger=third_band;band3={};judged={};over={};bands={}", thirdBandName(b.digit), b.judged,
+                                 b.over, bandsWord(j.third));
+    run.traces.emitEvent(t, "ADMISSION", "band_identity_park", std::string(), name, by_doppler ? std::abs(r.worst) : b.d3,
+                         by_doppler ? cfg.doppler_bound : cfg.third_band_bound, "withhold",
+                         fmt::format("cons={};whole_station={};{};erased={};links={}", systemName(sys), only ? 0 : 1, detail,
+                                     erased, links));
+    if (!run.log) return;
+    const std::string why =
+        by_doppler ? fmt::format("the Doppler ratio of two {} bands is not the frequencies' for {} of {} satellite(s) (worst {} "
+                                 "by {:+.4f}), for {:.0f} s",
+                                 systemName(sys), r.failed, r.judged, r.worst_sat, r.worst, now_s - memo.fail_from_s)
+                   : fmt::format("its third band ({}) contradicts the two modelled ones for {} of {} satellite(s) (third "
+                                 "largest departure {:.3f}; which band is wrong: {})",
+                                 thirdBandName(b.digit), b.over, b.judged, b.d3,
+                                 std::string(j.third.witness) == "not_told"
+                                     ? std::string("not told")
+                                     : fmt::format("a modelled one, by {}", j.third.witness));
+    run.log->warn("Network (band identity): TOW {:.1f}: station '{}' PARK {}: {}; {} carried value(s) erased, {} held "
+                  "integer(s) released.",
+                  t.tow, name, leaves(sys), why, erased, links);
 }
 
 /// The returning edge: records it.
-void returnEdge(NetworkRun& run, const GnssTime& t, double now_s, int station, System sys, const EpochReading& r,
-                double bound, const net::BandIdentityMemo& memo, BandIdentityTally& y) {
+void returnEdge(NetworkRun& run, const GnssTime& t, double now_s, int station, System sys, const EpochJudgement& j,
+                const NetworkBandIdentityConfig& cfg, const net::BandIdentityMemo& memo, BandIdentityTally& y) {
     const std::string& name = run.setup.stations[static_cast<std::size_t>(station)].name;
     ++y.returns;
-    run.traces.emitEvent(t, "ADMISSION", "band_identity_return", std::string(), name, std::abs(r.worst), bound, "readmit",
-                         fmt::format("cons={};whole_station={};judged={};clean_s={:.0f}", systemName(sys),
-                                     isTimeReference(sys) ? 1 : 0, r.judged, now_s - memo.clean_from_s));
+    const EpochReading& r = j.doppler;
+    const int third_judged = j.bands.main.judged;
+    const bool by_doppler = r.judged > 0;   // the figure in the event is the Doppler's where it judges
+    run.traces.emitEvent(t, "ADMISSION", "band_identity_return", std::string(), name,
+                         by_doppler ? std::abs(r.worst) : j.bands.main.d3,
+                         by_doppler ? cfg.doppler_bound : cfg.third_band_bound, "readmit",
+                         fmt::format("cons={};whole_station={};judged={};third_judged={};clean_s={:.0f}", systemName(sys),
+                                     isTimeReference(sys) ? 1 : 0, r.judged, third_judged, now_s - memo.clean_from_s));
     if (run.log)
-        run.log->info("Network (band identity): TOW {:.1f}: station '{}' RETURN {}: {} {} satellite(s) judged, none failing "
-                      "for {:.0f} s.",
-                      t.tow, name, leaves(sys), r.judged, systemName(sys), now_s - memo.clean_from_s);
+        run.log->info("Network (band identity): TOW {:.1f}: station '{}' RETURN {}: clean for {:.0f} s ({} {} satellite(s) "
+                      "judged by the Doppler, {} by the third band).",
+                      t.tow, name, leaves(sys), now_s - memo.clean_from_s, r.judged, systemName(sys), third_judged);
 }
 
 }  // namespace
@@ -198,22 +286,26 @@ std::optional<double> bandIdentityResidual(const RinexObservation& obs, const st
 }
 
 BandIdentityEdge bandIdentityStep(net::BandIdentityMemo& memo, int judged, int failed, double now_s,
-                                  const NetworkBandIdentityConfig& cfg) {
+                                  const NetworkBandIdentityConfig& cfg, BandIdentityThird third) {
     const bool parked = memo.parked_from_s >= 0.0;
+    const bool fires = third == BandIdentityThird::Fire;
     if (failed > 0) {
         if (memo.fail_from_s < 0.0) memo.fail_from_s = now_s;
         ++memo.fail_epochs;
-        memo.clean_from_s = -1.0;
-        if (!cfg.parks() || parked || now_s - memo.fail_from_s < cfg.fail_span_s - kSpanTolS)
-            return BandIdentityEdge::None;
-        memo.parked_from_s = now_s;
-        return BandIdentityEdge::Park;
-    }
-    if (judged > 0) {
+    } else if (judged > 0) {
         memo.fail_from_s = -1.0;
         memo.fail_epochs = 0;
     }
-    if (judged < kBandIdentityCleanSats) {
+    if (failed > 0 || fires) {
+        memo.clean_from_s = -1.0;
+        const bool due = fires || now_s - memo.fail_from_s >= cfg.fail_span_s - kSpanTolS;
+        if (!cfg.parks() || parked || !due) return BandIdentityEdge::None;
+        memo.parked_from_s = now_s;
+        return BandIdentityEdge::Park;
+    }
+    const bool clean = judged >= kBandIdentityCleanSats || third == BandIdentityThird::Pass
+                       || third == BandIdentityThird::Cleared;
+    if (!clean) {
         memo.clean_from_s = -1.0;
         return BandIdentityEdge::None;
     }
@@ -251,16 +343,24 @@ const SyncedEpoch& networkBandIdentity(NetworkRun& run, const SyncedEpoch& se_in
             net::BandIdentityMemo* memo = memoOf(entities.stations, i, sys, false);
             const bool was_parked = memo != nullptr && memo->parked_from_s >= 0.0;
             if (const auto rit = by_cons.find(sys); rit != by_cons.end()) {
-                const EpochReading r = readEpoch(rit->second, modelledPhases(stations[k], sys), cfg);
+                const bool third_on = cfg.third_band && sys == kThirdBandSystem;
+                if (memo == nullptr && third_on) memo = memoOf(entities.stations, i, sys, true);   // its stretches
+                const EpochJudgement j = judgeEpoch(rit->second, modelledPhases(stations[k], sys), now_s, cfg,
+                                                    third_on ? &memo->third : nullptr);
+                const EpochReading& r = j.doppler;
                 if (memo == nullptr && r.failed > 0) memo = memoOf(entities.stations, i, sys, true);
                 BandIdentityTally& y = tallies[{ i, sys }];
                 const BandIdentityEdge edge = memo == nullptr ? BandIdentityEdge::None
-                                                              : bandIdentityStep(*memo, r.judged, r.failed, now_s, cfg);
+                                                              : bandIdentityStep(*memo, r.judged, r.failed, now_s, cfg, j.third.says);
                 tallyEpoch(y, r, memo, bound, now_s, t.tow);
+                if (third_on) tallyThird(y.third, j, t.tow);
                 if (cfg.trace && memo != nullptr && !was_parked && !station_out)
                     traceSatellites(run.traces, t, stations[k].name, sys, r, bound, memo->failing);
-                if (edge == BandIdentityEdge::Park) parkEdge(run, entities, t, now_s, i, sys, r, bound, *memo, y);
-                if (edge == BandIdentityEdge::Return) returnEdge(run, t, now_s, i, sys, r, bound, *memo, y);
+                if (third_on)
+                    traceThird(run, t, stations[k].name, sys, j, cfg.third_band_bound, was_parked || station_out,
+                               memo->third_firing);
+                if (edge == BandIdentityEdge::Park) parkEdge(run, entities, t, now_s, i, sys, j, cfg, *memo, y);
+                if (edge == BandIdentityEdge::Return) returnEdge(run, t, now_s, i, sys, j, cfg, *memo, y);
             }
             if (memo == nullptr || memo->parked_from_s < 0.0) continue;
             if (isTimeReference(sys)) station_out = true;
@@ -295,6 +395,44 @@ const SyncedEpoch& networkBandIdentity(NetworkRun& run, const SyncedEpoch& se_in
 
 // ---- Run-end report: one row of kNetworkRunEndReports ----
 
+namespace {
+
+/// The third-band trigger's lines: the run's totals, and each station's share of judged epochs.
+template <class StationName>
+void reportThirdBand(const NetworkRunEndView& v, const NetworkBandIdentityConfig& cfg, const char* mode,
+                     const StationName& stationName) {
+    int stations = 0, judged = 0, fired = 0;
+    const ThirdBandTally* largest = nullptr;
+    std::string at, list;
+    for (const auto& [key, y] : v.ctx.counters.bid) {
+        if (key.second != kThirdBandSystem) continue;
+        const ThirdBandTally& b = y.third;
+        ++stations;
+        judged += b.epochs_judged > 0 ? 1 : 0;
+        fired += b.epochs_fired > 0 ? 1 : 0;
+        if (b.d3_max > 0.0 && (largest == nullptr || b.d3_max > largest->d3_max)) {
+            largest = &b;
+            at = stationName(key.first);
+        }
+        list += fmt::format("{}{} {}", list.empty() ? "" : ", ", stationName(key.first),
+                            b.epochs_up == 0 ? std::string("none")
+                                             : fmt::format("{} {:.0f}% {:.3f}", thirdBandName(b.digit),
+                                                           100.0 * static_cast<double>(b.epochs_judged)
+                                                               / static_cast<double>(b.epochs_up),
+                                                           b.d3_max));
+    }
+    v.log->info("Network (BAND IDENTITY, third band, {}): {}: {} of {} station(s) judged, {} fired (bound {}); largest departure "
+                "of three satellites {}.",
+                mode, systemName(kThirdBandSystem), judged, stations, fired, cfg.third_band_bound,
+                largest == nullptr ? std::string("none") : fmt::format("{:.3f} ({}, TOW {:.0f})", largest->d3_max, at, largest->d3_max_tow));
+    if (!list.empty())
+        v.log->info("Network (BAND IDENTITY, third band): by station its band, its share of judged epochs and its largest "
+                    "departure: {}.",
+                    list);
+}
+
+}  // namespace
+
 int networkBandIdentityRunEnd(const NetworkRunEndView& v) {
     const NetworkBandIdentityConfig& cfg = bandIdentityConfig(v.config.getNetworkConfig().band_identity);
     if (!cfg.armed() || !v.log) return 0;
@@ -319,22 +457,34 @@ int networkBandIdentityRunEnd(const NetworkRunEndView& v) {
     }
     if (totals.empty())
         v.log->warn("Network (BAND IDENTITY): ARMED AND INERT: no record of an active constellation reached the check.");
-    for (const auto& [sys, o] : totals)
-        v.log->info("Network (BAND IDENTITY, {}): {}: {} of {} station(s) judged on {} line(s) of sight, {} failed "
-                    "(bound {}); largest departure of the Doppler ratio {}; {} station(s) not judged (no Doppler on two "
-                    "modelled bands).",
-                    cfg.parks() ? "response park" : "measure only", systemName(sys), o.judged, o.stations, o.los,
-                    o.failed, cfg.doppler_bound, o.at.empty() ? std::string("none") : fmt::format("{:.4f} ({})", o.max_abs, o.at),
-                    o.stations - o.judged);
+    const char* mode = cfg.parks() ? "response park" : "measure only";
+    if (cfg.doppler)
+        for (const auto& [sys, o] : totals)
+            v.log->info("Network (BAND IDENTITY, {}): {}: {} of {} station(s) judged on {} line(s) of sight, {} failed "
+                        "(bound {}); largest departure of the Doppler ratio {}; {} station(s) not judged (no Doppler on "
+                        "two modelled bands).",
+                        mode, systemName(sys), o.judged, o.stations, o.los, o.failed, cfg.doppler_bound,
+                        o.at.empty() ? std::string("none") : fmt::format("{:.4f} ({})", o.max_abs, o.at), o.stations - o.judged);
+    if (cfg.third_band) reportThirdBand(v, cfg, mode, stationName);
     for (const auto& [key, y] : v.ctx.counters.bid) {
-        if (y.los_failed == 0 && y.parks == 0) continue;
-        v.log->warn("Network (BAND IDENTITY): {} {} FAILED on {} of {} line(s) of sight judged, {} satellite(s), TOW "
-                    "{:.0f} to {:.0f}; longest run of failing epochs {:.0f} s ({} epoch(s)); largest departure {:.4f} "
-                    "({}). EDGES: {} park, {} return; {} epoch(s) withheld ({} record(s)), {} carried value(s) erased, "
-                    "{} held integer(s) released.",
-                    stationName(key.first), systemName(key.second), y.los_failed, y.los_judged, y.sats_failed.size(),
-                    y.first_fail_tow, y.last_fail_tow, y.longest_fail_s, y.longest_fail_epochs, y.max_abs, y.max_sat,
-                    y.parks, y.returns, y.epochs_parked, y.records_withheld, y.carries_erased, y.links_released);
+        const std::string who = fmt::format("{} {}", stationName(key.first), systemName(key.second));
+        if (y.los_failed > 0)
+            v.log->warn("Network (BAND IDENTITY): {} FAILED on {} of {} line(s) of sight judged, {} satellite(s), TOW {:.0f} "
+                        "to {:.0f}; longest run of failing epochs {:.0f} s ({} epoch(s)); largest departure {:.4f} ({}).",
+                        who, y.los_failed, y.los_judged, y.sats_failed.size(), y.first_fail_tow, y.last_fail_tow,
+                        y.longest_fail_s, y.longest_fail_epochs, y.max_abs, y.max_sat);
+        if (y.third.epochs_fired > 0)
+            v.log->warn("Network (BAND IDENTITY): {} FIRED by its third band ({}) at {} of {} judged epoch(s), TOW {:.0f} to "
+                        "{:.0f}; largest departure of three satellites {:.3f}; at {} of them the two modelled bands were "
+                        "cleared (the third column is wrong: reported only).",
+                        who, thirdBandName(y.third.digit), y.third.epochs_fired, y.third.epochs_judged, y.third.first_fire_tow,
+                        y.third.last_fire_tow, y.third.d3_max, y.third.epochs_cleared);
+        if (y.parks > 0)
+            v.log->warn("Network (BAND IDENTITY): {} EDGES: {} park, {} return (parked by the Doppler {}, by the third band "
+                        "{}); {} epoch(s) withheld ({} record(s)), {} carried value(s) erased, {} held link(s) released at "
+                        "the park.",
+                        who, y.parks, y.returns, y.parks - y.third.parks, y.third.parks, y.epochs_parked,
+                        y.records_withheld, y.carries_erased, y.links_released);
     }
     return 0;
 }

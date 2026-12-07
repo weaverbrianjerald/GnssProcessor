@@ -425,7 +425,9 @@ TEST(BandIdentitySeam, TheRunEndReportNamesTheStationsThatFailedAlone) {
     const std::string text = r.runEnd();
     EXPECT_TRUE(TestSupport::contains(text, "AAAA Galileo FAILED on 10 of 40")) << text;
     EXPECT_TRUE(TestSupport::contains(text, "longest run of failing epochs 270 s (10 epoch(s))")) << text;
-    EXPECT_TRUE(TestSupport::contains(text, "1 park, 0 return")) << text;
+    EXPECT_TRUE(TestSupport::contains(text, "AAAA Galileo EDGES: 1 park, 0 return (parked by the Doppler 1, by the third band 0)"))
+        << text;
+    EXPECT_FALSE(TestSupport::contains(text, "third band,")) << text;
     EXPECT_FALSE(TestSupport::contains(text, "BBBB Galileo FAILED")) << text;
     EXPECT_FALSE(TestSupport::contains(text, "AAAA GPS FAILED")) << text;
 }

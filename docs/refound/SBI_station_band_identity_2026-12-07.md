@@ -221,3 +221,10 @@ its third band, the share of epochs judged and the largest d of three satellites
 | `trace` with `third_band`, eight days | products identical; the table names HKSL00HKG alone, from 02:52 on 154 and 00:10:00 on 155 |
 | the same, the simulator | judged (by E5b), never fires |
 | `doppler` off, `third_band` on, `response` park, 154 and 155 | HKSL's Galileo parked at those times, never returned; no Galileo correction 0.25 cycle from the runs without the station |
+
+### Results, 2026-12-07: part C's code and its unit cases
+
+Nothing run on data, no Release build.
+
+- The full Debug suite passes: 6,118 cases in 884 suites, 6,016 passed, 102 skipped, 0 failed. 23 cases are new with part C.
+- `nom_epoch_lint.py`, `nom_n4_verify.py --whole` and `docs_record.py verify` pass.

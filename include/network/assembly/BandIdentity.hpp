@@ -18,6 +18,10 @@
  * @ref bandIdentityResidual is the difference of the two ratios.  The bands are those the station's model has chosen
  * (@c PppModel::latchedCanonicalPhaseOnBandDigit): the lowest is the reference, each other one is judged against it.
  *
+ * This is the Doppler trigger (@c network.band_identity.doppler, on by default).  A second trigger reads a third
+ * carrier, for the many stations without a second-band Doppler (network/assembly/BandIdentityThird.hpp;
+ * @c third_band, off by default).
+ *
  * A line of sight fails above @c network.band_identity.doppler_bound.  It is not judged when a Doppler is missing or
  * zero, or when the reference's is under @c min_doppler_hz.  An epoch fails for the constellation when any line of
  * sight fails; it is clean when @ref kBandIdentityCleanSats or more are judged and none fails.
@@ -25,7 +29,8 @@
  * ### The response
  *
  * Under @c response @c park the constellation leaves the network at that station once its run of failing epochs is
- * @c fail_span_s old, and returns once its run of clean epochs is @c return_span_s old (@ref bandIdentityStep).  At the
+ * @c fail_span_s old, or at once when the third-band trigger fires, and returns once its run of clean epochs is
+ * @c return_span_s old (@ref bandIdentityStep).  At the
  * parking edge everything the station carries for the constellation is erased, its held integers included, so that
  * nothing crosses the park.  The time reference (GPS) is never parked alone: without it the station's clock and its
  * other constellations' offsets are one unknown, so a failing time reference parks the whole station.
@@ -39,7 +44,9 @@
  * ### Both edges are events
  *
  * @c ADMISSION rows: @c band_identity_fail and @c band_identity_pass where a satellite starts and stops failing (with
- * @c trace, while its constellation is not parked), @c band_identity_park and @c band_identity_return.  The run-end
+ * @c trace, while its constellation is not parked), @c band_identity_third_fire and @c band_identity_third_pass where
+ * the third-band trigger starts and stops firing at a station (while its constellation is not parked),
+ * @c band_identity_park and @c band_identity_return.  The run-end
  * report names the stations that failed, and counts those that could not be judged.
  *
  * ### Byte-identity when off
@@ -55,6 +62,7 @@
 #include <utility>
 
 #include "common/GnssTypes.hpp"      // System
+#include "network/assembly/BandIdentityThird.hpp"   // BandIdentityThird, ThirdBandTally
 
 namespace GnssProcessor {
 
@@ -103,16 +111,20 @@ namespace GnssProcessor {
      *   extends the clean run (or begins it), and a parked constellation returns when that run began
      *   @c return_span_s ago or longer; with fewer the clean run ends.
      * - An epoch with nothing judged leaves the failing run and ends the clean one.
+     * - The third-band trigger: a fire ends the clean run and parks at once; a pass, or a fire that another witness
+     *   cleared, makes an epoch without a failure a clean one.
      *
      * @param memo   The constellation's memory at the station.  // written
      * @param judged The satellites judged at this epoch.
      * @param failed The satellites of them that failed.
      * @param now_s  The epoch (continuous GPS seconds).
      * @param cfg    The settings.
+     * @param third  What the third-band trigger says of the epoch.
      * @return The edge crossed.
      */
     BandIdentityEdge bandIdentityStep(net::BandIdentityMemo& memo, int judged, int failed, double now_s,
-                                      const NetworkBandIdentityConfig& cfg);
+                                      const NetworkBandIdentityConfig& cfg,
+                                      BandIdentityThird third = BandIdentityThird::Silent);
 
     /// One constellation at one station, over the run: the report's row.
     struct BandIdentityTally {
@@ -132,6 +144,7 @@ namespace GnssProcessor {
         long long records_withheld{ 0 }; ///< Records withheld.
         long long carries_erased{ 0 };   ///< Carried entries and chain memory cells erased at its parking edges.
         long long links_released{ 0 };   ///< Held integers released at its parking edges.
+        ThirdBandTally third;            ///< The third-band trigger's part.
     };
 
     /**
@@ -153,9 +166,10 @@ namespace GnssProcessor {
     /**
      * @brief Run-end report: the band identity check.
      *
-     * Gate: silent unless @c network.band_identity.trace or @c response is on.  One line per constellation (the
-     * stations judged, the largest difference, the count of stations that could not be judged) and one per
-     * constellation at a station that failed.
+     * Gate: silent unless @c network.band_identity.trace or @c response is on.  For each trigger that is on, one line
+     * per constellation (the stations judged, the largest difference, the count of stations that could not be judged;
+     * for the third band also each station's share of judged epochs), and lines for each constellation at a station
+     * that failed, with its edges and the trigger that made them.
      *
      * @param v The run at its end (network/runend/RunEnd.hpp).
      * @return 0 (this report does not set the exit code).

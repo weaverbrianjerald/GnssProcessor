@@ -427,6 +427,7 @@ add_library(gnss_core STATIC
     src/core/network/assembly/CanonicalPairAdmission.cpp
     src/core/network/assembly/SecondBandAdmission.cpp
     src/core/network/assembly/BandIdentity.cpp
+    src/core/network/assembly/BandIdentityThird.cpp
     src/core/network/state/ArcLedger.cpp
     src/core/network/state/StationParams.cpp
     src/core/network/solve/AnchorReentry.cpp
@@ -1139,6 +1140,7 @@ add_executable(gnss_tests
     tests/network/test_second_band_admission.cpp
     tests/network/test_band_identity_config.cpp
     tests/network/test_network_band_identity.cpp
+    tests/network/test_band_identity_third.cpp
     tests/network/test_ring_fix_forget.cpp
     tests/network/test_inject_doppler_scale.cpp
     tests/network/test_oracle_pin.cpp
