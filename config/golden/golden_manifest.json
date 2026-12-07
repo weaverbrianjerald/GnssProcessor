@@ -569,6 +569,7 @@
     "estimation.ambiguity_resolution.nl_pair_common_test": true,
     "estimation.ambiguity_resolution.nl_pair_small_call_odds": true,
     "estimation.ambiguity_resolution.nl_pair_small_call_scope": "conditional",
+    "estimation.ambiguity_resolution.nl_pair_small_call_given_max_sigma": 3.3,
     "network.closed_loop.code_latch_bias_coverage": true,
     "estimation.phase_colour_state": true,
     "network.closed_loop.user_colour_sigma_zen_m": 0.0049,
@@ -790,6 +791,7 @@
     "estimation.ambiguity_resolution.nl_pair_common_test": true,
     "estimation.ambiguity_resolution.nl_pair_small_call_odds": true,
     "estimation.ambiguity_resolution.nl_pair_small_call_scope": "conditional",
+    "estimation.ambiguity_resolution.nl_pair_small_call_given_max_sigma": 3.3,
     "network.closed_loop.code_latch_bias_coverage": true,
     "estimation.phase_colour_state": true,
     "network.closed_loop.user_colour_sigma_zen_m": 0.0041,
@@ -846,6 +848,7 @@
    },
    "unset": [
     "estimation.ambiguity_resolution.nl_pair_small_call_scope",
+    "estimation.ambiguity_resolution.nl_pair_small_call_given_max_sigma",
     "estimation.estimate_tropo_gradients"
    ],
    "exceptions_from": "golden_field_refound",
@@ -868,6 +871,7 @@
    },
    "unset": [
     "estimation.ambiguity_resolution.nl_pair_small_call_scope",
+    "estimation.ambiguity_resolution.nl_pair_small_call_given_max_sigma",
     "estimation.estimate_tropo_gradients"
    ],
    "exceptions_from": "golden_sim_refound",
