@@ -5,14 +5,14 @@
 - **id:** HFT
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-12-08 on the author's order, after the desk study of how the chain's tree chooses its links (card TET, `TREE_CHOICE.md`). One new key, `network.phase_datum_eq34_highest_first`, default off: a new tree link is the one with the highest satellite on offer from the whole hung part, where the walk as built goes breadth first by satellite slot and station order. Question: does the GPS-only network settle sooner without a wrong integer. Beds: the simulator with its truth audit, then 2026 days 143 to 147 and 153 to 155. Run the same day: the simulator is clean and day 146 is mended (2 satellites unsettled at minute 60, 15 before), but by the lines it is not sooner (six of nine beds) and one wrong integer is the rule's own (MAJU00MHL to G30 on day 147, 43 minutes). The carry's cross key, run the same day with either tree, settles all nine beds sooner and is stopped by wrong integers at SGOC00LKA on day 154. The first floats are poor mainly by each station's wet delay, which starts with no value (no build). The network's elevation mask at 10 degrees is stopped by wrong integers at COCO00AUS on days 153 and 155 and stays at 15. Without the station BOR100POL, whose GPS phase is a quarter of a cycle off on a third of its passes, nothing stops the network and by the lines it is not sooner. Nothing armed.
+- **summary:** Pre-registered 2026-12-08 on the author's order, after the desk study of how the chain's tree chooses its links (card TET, `TREE_CHOICE.md`). One new key, `network.phase_datum_eq34_highest_first`, default off: a new tree link is the one with the highest satellite on offer from the whole hung part, where the walk as built goes breadth first by satellite slot and station order. Question: does the GPS-only network settle sooner without a wrong integer. Beds: the simulator with its truth audit, then 2026 days 143 to 147 and 153 to 155. Run the same day: the simulator is clean and day 146 is mended (2 satellites unsettled at minute 60, 15 before), but by the lines it is not sooner (six of nine beds) and one wrong integer is the rule's own (MAJU00MHL to G30 on day 147, 43 minutes). The carry's cross key, run the same day with either tree, settles all nine beds sooner and is stopped by wrong integers at SGOC00LKA on day 154. The first floats are poor mainly by each station's wet delay, which starts with no value (no build). The network's elevation mask at 10 degrees is stopped by wrong integers at COCO00AUS on days 153 and 155 and stays at 15. Without the station BOR100POL, whose GPS phase is a quarter of a cycle off on a third of its passes, nothing stops the GPS-only network and by the lines it is not sooner; the two-system network is stopped by the letter, by one epoch of a wrong hold that both runs make, with no integer different and no cost to Galileo. Nothing armed.
 - **dates:** 2026-12-08
-- **knobs / posture:** new key `network.phase_datum_eq34_highest_first` (ledger UNVALIDATED); read beside it, `network.carry_coupling_exact_cross` (section 7), `processing.elevation_mask_deg` (section 9), and `network.stations` and `network.phase_datum_eq34_receiver` (section 10); nothing armed.
+- **knobs / posture:** new key `network.phase_datum_eq34_highest_first` (ledger UNVALIDATED); read beside it, `network.carry_coupling_exact_cross` (section 7), `processing.elevation_mask_deg` (section 9), and `network.stations` and `network.phase_datum_eq34_receiver` (sections 10 and 11); nothing armed.
 - **code:** branch `chain/highest-link-tree-2026-12-08` from `int/2026-12-01` (`3024eb3`): `arcgraph::growChainForest` (`src/core/network/ar/ArcGraph.cpp`), `src/core/network/solve/ChainDatum.cpp`; unit cases `tests/network/test_chain_forest_highest.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_hft`; tools, lines and outputs `D:/GnssProcessorSupport/gates/treehigh_2026-12-08/`.
 - **source:** the managing session's order of 2026-12-08 on the author's word.
 
-**Outcome.** Built, default off, armed nowhere; the lines stop it. The simulator is clean. The rule mends day 146 (2 satellites unsettled at minute 60 instead of 15), brings nothing on good days, and holds one wrong integer (MAJU00MHL to G30, day 147). The tree matters because the carry loosens every link but the pinned ones (section 6). Stopped too, by wrong integers: the carry's cross key (section 7) and a mask of 10 degrees (section 9). The first floats are poor mainly by the wet delays' start (section 8). Without BOR100POL: not stopped, not sooner (section 10).
+**Outcome.** Built, default off, armed nowhere; the lines stop it. The rule mends day 146 (2 satellites unsettled at minute 60 instead of 15), brings nothing on good days, and holds one wrong integer (MAJU00MHL to G30, day 147). The tree matters because the carry loosens every link but the pinned ones (section 6). Stopped too, by wrong integers: the carry's cross key (section 7) and a mask of 10 degrees (section 9). The first floats are poor mainly by the wet delays' start (section 8). Without BOR100POL: GPS-only not stopped, not sooner; two systems stopped by one epoch (sections 10, 11).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -304,3 +304,50 @@ tree, so 11 satellites hang from it at 00:00, two or three of them on such a pas
 - **What this does not say.** The root's link to G10, at about 20 degrees, still carries nearly half the network on days 143 to 147, so
   another day can draw a bad one again. The five days have nearly the same first tree and are not five trials. The simulator has no
   BOR100POL and was not run. Two systems and the user starts were not run.
+
+## 11. The two-system network without BOR100POL, 2026-12-08
+
+Page: `D:/GnssProcessorSupport/gates/treehigh_2026-12-08/NO_BOR1_GE.md`; lines written first, `NO_BOR1_GE_SPEC.md` there. One arm,
+**B**, against GE8 (GPS and Galileo, 6 h, `C:/GnssProcessorSupport/runs_b8/_rap_GE8_<bed>_6`): the station's entry deleted from
+`network.stations` and nothing else, the eight days of section 10, `D:/GnssProcessorSupport/runs_hft/_rap_geb_<bed>_6`, all exit 0
+with 720 epochs. Engine of both `gnss_processor_m1207r29.exe` (95dd2a2659ea9919), which gives GE8's products again to the byte over
+one hour of day 146. Every line is read for each system. The station's fault itself is card
+[RPF](../raim-qc/RPF-RECEIVER-PHASE-FAULTS.md). **By the letter B is stopped, by one epoch of one hold; nothing else stops it; nothing
+is armed. The station list is the author's.**
+
+**The miss is (c2) on day 154, GPS.** The phase contradicts a hold for 110.5 minutes where the line allows GE8's 110, a value set
+before the first run. The hold is URUM00CHN to G11, wrong in both runs on the same integers: both decide it at minute 53.5, and the
+sign test releases it at 163 in GE8 and at 163.5 in B. The line had no allowance, so it counts as missed. It is not read as harm, and
+goes to the author as it is.
+
+| what stops | asked | GPS | Galileo |
+|---|---|---|---|
+| (c1) integers different, tree links included | 0 | 0 | 0 |
+| (c2) minutes of holds the phase contradicts | not above GE8, any day | **missed on 154: 110.5 for 110** | 0 on every day |
+| (s2) holds the phase tests release, eight days | at most 141 GPS, 128 Galileo | 126 (GE8 118) | 107 (GE8 107) |
+| (s2) any one day | at most 7 above GE8 | at most 3 | at most 2 |
+| evidence where the runs differ | none against | none | none |
+
+| B against GE8 | 143 | 144 | 145 | 146 | 147 | 153 | 154 | 155 |
+|---|---|---|---|---|---|---|---|---|
+| GPS, unsettled at minute 60 | 0, 0 | 0, 0 | 0, 0 | 3, 2 | 1, 1 | 1, 1 | 0, 0 | 0, 0 |
+| GPS, unsettled satellite-minutes of 3 h | **+4.4 %** | -3.6 % | -10.5 % | -25.5 % | -2.2 % | -0.3 % | +0.4 % | -0.2 % |
+| GPS, held share of hours 3 to 6, points, without BOR100POL's links | -0.15 | -0.19 | -0.06 | 0.00 | **-0.32** | -0.09 | +0.01 | +0.08 |
+| Galileo, unsettled at minute 60 | 2, 1 | 0, 0 | 3, 3 | 4, 4 | 1, 1 | 2, 2 | 1, 1 | 0, 0 |
+| Galileo, unsettled satellite-minutes of 3 h | +1.3 % | -0.3 % | +0.2 % | +0.1 % | -0.4 % | +0.1 % | +0.3 % | -0.6 % |
+| Galileo, held share, the same | -0.12 | -0.05 | +0.21 | -0.02 | -0.11 | 0.00 | +0.02 | +0.04 |
+| built-in user, worst of hours 3 to 6, mm | +1.6 | +0.3 | +1.0 | +0.2 | -0.3 | +0.2 | +0.4 | +0.5 |
+
+- **The lines that only ask:** the GPS held share is missed on day 147, by 0.32 point where 0.2 is allowed (0.12 with the tree's links
+  counted as held). The built-in user's line, 5 mm, is met on every day.
+- **Galileo, "no cost": met.** BOR100POL is never the root of the Galileo tree and carries no Galileo satellite at 00:00, so roots and
+  first trees are GE8's. Unsettled satellite-minutes change by +0.1 % in all. The line reads minute 60, and so does not see that on day
+  146 E27, E29 and E30 settle at 69.5 and not at 62.5.
+- **GPS, with the one epoch set aside: "sooner on most days", thinly.** Six days of eight and 5 % in all were asked; B has six and
+  5.7 % (1.8 % without day 146). Two of the six, 153 and 155, are ties: their tree is the same in both runs.
+- **The quarter cycle's delay is confirmed.** The 12 satellites of section 10 on such a pass settle at minute 27.5 (median), 37.25 in
+  GE8; the 26 right ones at 29.25, 32.5 in GE8.
+- **Day 143 is later by the new root.** FFMJ00DEU loses G14 at minute 15.5, and BOR100POL kept it to 31. The link that takes its place
+  is poorer, and G07 and G09 hang below G14.
+- **What this does not say.** The first GPS trees are those of section 10's arm N on days 143 to 147, with the same link to G10 under
+  nearly half the network; the five days are not five trials. The user starts on these networks follow.

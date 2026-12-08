@@ -190,3 +190,11 @@ Run by the session of card HFT on all eight days, 6 h, against the GPS-only netw
 | A correction of the phase by receiver identity (BOR1, the JAVAD pattern)? | the author's |
 | A noise floor by receiver identity? | the author's |
 | The two-system networks without BOR1, and the users' starts on them | being run, 2026-12-08 |
+
+## 6. The two-system network without BOR1, 2026-12-08
+
+The networks of section 5's last row are in: eight days, 6 h, against the two-system networks with BOR1 (card
+[HFT](../network-vehicle/HFT-HIGHEST-LINK-TREE.md) section 11). The users' starts on them follow. No integer differs in either system.
+By the letter of its lines the form is stopped, by one epoch: on day 154 URUM to G11, held wrong in both runs on the same integers, is
+released 30 seconds later without BOR1. Galileo, clean at BOR1, loses nothing by its line. The 12 satellites on a quarter pass settle
+at minute 27.5 (median), 37.25 with BOR1, and GPS has 5.7 % fewer unsettled satellite-minutes, 1.8 % without day 146. Nothing is armed.
