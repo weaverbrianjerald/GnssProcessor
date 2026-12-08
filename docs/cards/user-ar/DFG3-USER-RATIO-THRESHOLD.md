@@ -168,3 +168,18 @@ place of 20, since E29's error is 2 cm at 29 degrees and gone at 37. The forecas
 - **At 25,** 2,966 joins come later, by 12 minutes or more in the middle, or not at all (537). E29's float is still nearer to the wrong
   integer there, up to about 28 degrees. G30's wrong sets at 155_pohn, at 21 to 24 degrees, would be out of the search.
 - **At 30,** 3,357 joins come later, by 25 minutes or more in the middle, or not at all (1,019). E29's nearer integer is the right one.
+
+## 2026-12-08, 13:12: the holds at 4 and at 5 judged again, and the turns from geometry
+
+**"No held set reads wrong" stands, at 4 and at 5** (`RATIO_ROWS.md` section 9). E29's wrong hold had shown that the reading used for it
+can hide part of a wrong cycle, because the user's slow phase term (`estimation.phase_colour_state`) takes it up.
+
+- **The check added:** the 3 h against the 5 h start of the same receiver and day. Every two satellites both hold must have the same
+  integers, or differ by a whole turn of the wind-up, which is the same number on both bands. At 4, of 14,069 pairs 12,950 are the same
+  and 1,119 are such turns; none differs otherwise.
+- **The turns are confirmed from geometry alone,** from the orbits, the Sun, the receiver, the epochs at which each run saw the satellite
+  and the engine's own wind-up rule: no float, no hold, no phase. 1,117 of the 1,119 turns are as the geometry says. The other two, and
+  nine pairs with the same integers, are G19 at 153_pohn 3 h, whose angle began 0.0003 of a turn from the half turn, so the geometry
+  cannot tell its side; there the phase shows the turn. E29's seven wrong pairs at 15 degrees fail the same check, as they should.
+- **What it does not show:** an error both starts share, in the network's products for example; and the holds of a 5 h start before the
+  3 h start has its own. By arcs, the two starts together cover 90.4 % of the held satellite-minutes at 4.
