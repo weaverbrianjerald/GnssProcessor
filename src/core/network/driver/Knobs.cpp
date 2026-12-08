@@ -393,6 +393,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.rpb_blk_on = k.rpb_blk && k.pl_blk_on && k.eq34_rpb_q > 0.0;
     k.eq34_shift_on = k.phase_datum_eq34 && config_.networkPhaseDatumEq34CarryShift() && !k.carry_invariant;
     k.eq34_longevity = k.phase_datum_eq34 && config_.networkPhaseDatumEq34LongevityElection();
+    k.eq34_highest_first = k.phase_datum_eq34 && config_.networkPhaseDatumEq34HighestFirst();
     k.eq34_extend_only = k.phase_datum_eq34 && config_.networkPhaseDatumEq34ExtendOnly();
     k.eq34_slip_aware = k.phase_datum_eq34 && config_.networkPhaseDatumEq34SlipAwareElection();
     k.eq34_pair_family = k.phase_datum_eq34 && config_.networkPhaseDatumEq34PairFamily();

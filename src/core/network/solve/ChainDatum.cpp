@@ -229,6 +229,7 @@ struct ChainElection {
           eq34_reref(events_.phase_datum.eq34_reref), chain_obs(chain_obs_),
           shift_on(ctx_.knobs.eq34_shift_on), longevity(ctx_.knobs.eq34_longevity),
           held_by_life(ctx_.carry.ring_fix != nullptr && ctx_.carry.ring_fix->held_first_by_life),
+          highest_first(ctx_.knobs.eq34_highest_first),
           extend_only(ctx_.knobs.eq34_extend_only), slip_aware(ctx_.knobs.eq34_slip_aware),
           seed_round(ctx_.knobs.eq34_seed_round), seed_rehost(ctx_.knobs.eq34_seed_round_rehost),
           pair_family(ctx_.knobs.eq34_pair_family),
@@ -266,6 +267,7 @@ struct ChainElection {
     /// The held-first walk tries the held arcs by remaining life (network.ring_fix.held_first_by_life): the arcs'
     /// lives are scored, and the elevations snapshotted for the next epoch's rising test, as under longevity.
     const bool        held_by_life;
+    const bool        highest_first;   ///< New tree edges are taken highest first (network.phase_datum_eq34_highest_first).
     const bool        extend_only;
     const bool        slip_aware;
     const bool        seed_round;
@@ -458,6 +460,12 @@ bool chainArcCut(const ChainElection& el, const ChainFamily& fam, std::size_t ri
             if (band.text == req.group) return true;
     }
     return false;
+}
+
+/// The elevation of satellite @p sat at station @p ri (degrees); -1e9 without one (unreachable for a live arc).
+double chainArcElevation(const ChainElection& el, std::size_t ri, const std::string& sat) {
+    const auto it = el.cnd.sat_el[ri].find(sat);
+    return it == el.cnd.sat_el[ri].end() ? -1e9 : it->second;
 }
 
 /// Longevity score of arc (station ri, sat) (I4): higher means a longer expected life and so a
@@ -681,8 +689,8 @@ struct ChainGraph {
 /// graph this replaced.  The rows follow band by band, each band's arcs station-major in
 /// usable-key order, the order the components are united in; an arc both bands carry merges into
 /// its first band's row.  Each row carries what the walk reads: the band's presence bit, its slip
-/// bit (the slip-aware election), its longevity score (read only under the longevity election)
-/// and the hygiene's host verdict.  A satellite name without a canonical SatId is left out of the
+/// bit (the slip-aware election), its longevity score (read only under the longevity election), its
+/// elevation (read only under highest first) and the hygiene's host verdict.  A satellite name without a canonical SatId is left out of the
 /// graph and warned about; none is expected, because the keys are built from canonical names.
 ChainGraph buildChainGraph(ChainElection& el, const ChainGroups& groups, const ChainFamily& fam) {
     std::set<std::string> sats;
@@ -724,6 +732,7 @@ ChainGraph buildChainGraph(ChainElection& el, const ChainGroups& groups, const C
                 // A cut of the tree-edge test marks the arc on every band of the family, as a slip would.
                 row.slipped       = (chainArcSlipped(el, i, s, k.arc_signal) || chainArcCut(el, fam, i, s)) ? bit : 0;
                 row.durability    = (el.longevity || el.held_by_life) ? chainArcLife(el, i, s, k.arc_signal) : 0.0;
+                row.elevation_deg = el.highest_first ? chainArcElevation(el, i, s) : 0.0;
                 row.eligible_host = el.hyg.eligibleHost(i, k.arc);
                 rows.push_back(row);
             }
@@ -977,6 +986,8 @@ struct ChainFamilyPlan {
 /// and a satellite its most durable tracker (highest per-constellation coverage, the robust
 /// receiver of spec D2 step 3, then the arc's own longevity); off, the legacy satellite-name and
 /// station-index orders.
+/// Highest first: a new edge is the highest link on offer from the whole hung part, under the same
+/// refusals and after the incumbent and held arcs.
 arcgraph::ForestRules chainForestRules(const ChainElection& el, std::uint8_t band_mask) {
     arcgraph::ForestRules rules;
     rules.band_mask               = band_mask;
@@ -984,6 +995,7 @@ arcgraph::ForestRules chainForestRules(const ChainElection& el, std::uint8_t ban
     rules.refuse_slipped_first    = el.slip_aware || el.slip_row;
     rules.by_durability           = el.longevity;
     rules.held_by_life            = el.held_by_life;
+    rules.highest_first           = el.highest_first;
     return rules;
 }
 
@@ -2612,6 +2624,27 @@ void noteDeseats(ChainElection& el, const ChainFamily& fam, const ChainGraph& cg
     }
 }
 
+/// How the highest-first growth hung a family's trees at this election (network.phase_datum_eq34_highest_first), into
+/// the run counters: the new edges it took, those a held link took before it, the edges kept, and the deepest vertex.
+void tallyHighestFirst(ChainElection& el, const ChainGraph& cg, const ChainFamilyPlan& plan) {
+    auto& c = el.ctx.counters.eq34_highest;
+    for (const ChainComponentPlan& cp : plan.comps) {
+        ++c.elections;
+        std::vector<int> depth(cg.nVertices(), 0);   // edges from the root; every parent comes before its children
+        for (const arcgraph::TreeEdge& e : cp.forest.edges) {
+            if (e.highest_first)       ++c.edges;
+            else if (e.held_first)     ++c.held;
+            else if (e.from_incumbent) ++c.kept;
+            const auto arc = static_cast<std::size_t>(e.arc);
+            const int sv = arcgraph::stationVertex(cg.graph, cg.graph.row_station[arc]);
+            const int kv = arcgraph::satVertex(cg.graph, cg.graph.row_sat[arc]);
+            const int d = depth[static_cast<std::size_t>(e.attaches_sat ? sv : kv)] + 1;
+            depth[static_cast<std::size_t>(e.attaches_sat ? kv : sv)] = d;
+            c.max_depth = std::max(c.max_depth, d);
+        }
+    }
+}
+
 /// One move of the re-attachment the walk is asked to take on one band (network.ring_fix.reattach).
 struct UntiedLead {
     std::string       signal;   ///< The band's signal.
@@ -2697,6 +2730,7 @@ void electFamily(ChainElection& el, const ChainGroups& groups, const ChainFamily
         tallyCascadeTree(el, *lead.cascade, plan, untied_arcs);
     }
     if (!untied.empty()) tallyUntiedMoves(el, cg, plan, untied);
+    if (el.highest_first) tallyHighestFirst(el, cg, plan);
     for (std::size_t b = 0; b < fam.bands.size(); ++b) {
         BandWalk walk(cg);
         if (el.root_row) buildRootKeepers(el, fam.bands[b], plan.comps);
@@ -3727,6 +3761,26 @@ static int networkEq34SeedRoundRunEnd(const NetworkRunEndView& v) {
 }
 
 /**
+ * @brief Run-end section: the highest-first growth of the chain's tree: the new edges it took, those held links took
+ *        before it, the edges kept and the deepest tree.
+ *
+ * Gate: returns 0 at once unless `ctx.knobs.eq34_highest_first`.
+ *
+ * @param v The run at its end (network/runend/RunEnd.hpp).
+ * @return 0 (this report does not set the exit code).
+ */
+static int networkEq34HighestFirstRunEnd(const NetworkRunEndView& v) {
+    if (!v.ctx.knobs.eq34_highest_first) return 0;
+    const auto& c = v.ctx.counters.eq34_highest;
+    v.log->info("Network (eq34 highest first): {} tree(s) grown; new edges: {} taken as the highest link on offer, {} "
+                "taken before it by a held link; {} edge(s) kept from the election before; the deepest tree {} edges "
+                "from its root.", c.elections, c.edges, c.held, c.kept, c.max_depth);
+    if (c.edges == 0)
+        v.log->warn("Network (eq34 highest first): ARMED but it took no edge - the key was INERT this run.");
+    return 0;
+}
+
+/**
  * @brief Run-end section: the slip-aware election: the slipped incumbents de-seeded, the demotions and the
  *        slipped arcs that became tree edges anyway.
  *
@@ -3782,6 +3836,7 @@ int networkChainDatumRunEnd(const NetworkRunEndView& v) {
         networkEq34MergeSplitRowRunEnd,
         networkEq34PinAuditRunEnd,
         networkEq34SeedRoundRunEnd,
+        networkEq34HighestFirstRunEnd,
         networkEq34SlipAwareRunEnd
     });
 }
