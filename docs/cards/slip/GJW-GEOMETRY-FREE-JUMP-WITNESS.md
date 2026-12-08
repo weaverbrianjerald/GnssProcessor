@@ -17,7 +17,8 @@
 which reads the flagged step alone, took 145_bake from 120 to 24 cm but 146_ascg from 20 to 77; two systems gained nothing. The
 second reads the compared step too: 145_bake goes from 120 to 27 cm and 153_utqi holds, but at 146_ascg and 145_bake it states too
 small an error. The ionosphere states are not why: at 145_bake it is the receiver's L2W tracking, and at 146_ascg the base has the
-same error. No third form is proposed; the full arm and two systems are not run.
+same error, from a network not yet settled and a rough ionosphere. No third form is proposed; the full arm and two systems are not
+run.
 
 ## 2026-12-07: the key, the code and the unit cases
 
@@ -200,4 +201,38 @@ ionosphere state cannot follow, and the rest goes into the position. At 145_bake
 **Open:**
 
 - **BAKE's L2W:** evidence for carrying on with L2C, which is the author's to order.
-- **The first hour at 146_ascg,** whose error both runs share: being read at the desk.
+- **The first hour at 146_ascg,** whose error both runs share: being read at the desk. *(Read since: the next section.)*
+
+### 2026-12-07, 22:59: the first hour at 146_ascg
+
+Report: `ASCG_FIRST_HOUR.md` beside the others, a desk study without runs. Its test (`ASCG_FIRST_HOUR_SPEC.md`) was written first. The run
+it reads is the GPS-only baseline's without the named reset, `C:/GnssProcessorSupport/runs_b8/_rap_BL8_146_ascg`.
+
+**Two causes at once: the network had not settled when this user started, and the ionosphere broke up the northern sky.**
+
+- **The network's marks are the larger cause.** The stream marks a satellite at every epoch until its integers are settled, and the user
+  restarts its phase each time. At 01:00 on day 146, 17 of 32 satellites were settled; on the other seven days 28 to 32. Five of ASCG's
+  eleven restart every 30 s until 01:06:30, one of them until 01:11:30.
+- **What they cost:** in a desk copy of the float the height error of minutes 5 to 60 falls from 210 to 62 cm (rms) without those
+  restarts. *That is the desk copy's figure, and the managing session has not recomputed it.*
+- **The ionosphere:** G12, G13, G24 and G25, all to the north, lose lock or break again and again until about 02:00, so the phases do
+  not recover when the marks stop.
+- **Breaks left in are a smaller part (24 %):** twelve, of 14 to 38 cm.
+
+**Counted in the logs of `runs_b8`,** starts of 5 h, the first 15 minutes: at 146_ascg the marks reset L1C 76 times, and L2W as often. 15
+of the 17 starts of day 146 have such resets. So have 14 on day 153 and 7 on day 147, all but one of those 21 at one or two
+satellites; the other five days have none.
+
+**The verdict stands:** the witness is refuted by the lines written before the runs.
+
+**Decided by the managing session in the author's absence (S78):** nothing is built, run or armed from the study.
+
+**Open:**
+
+- **The author's:** whether day 146 at 5 h belongs in the GPS-only rows. By the author's standard users start after the network has
+  converged, and 12 of the 17 starts there have three or more marked satellites.
+- **Ordered at the desk, without runs:** what the user does at an unsettled mark (`UNSETTLED_MARK_SPEC.md`), and the wet delay's start
+  (`ZWD_START.md`).
+- **Not known:** why the network settled late that day; when the user would have held without the marks; the marks in the two-system
+  rows.
+- **BAKE's L2W,** as above.
