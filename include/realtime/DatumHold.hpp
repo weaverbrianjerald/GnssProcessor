@@ -17,9 +17,11 @@
  * gathers one @ref DatumHoldSample per (satellite, phase signal) of the stepped satellites,
  * calls @ref decideDatumHold and resets the ambiguities of a satellite the decision refuses.
  *
- * The quantity checked is the drift-corrected step of the applied correction of each
+ * The quantity checked is the drift-corrected step of the correction of each
  * phase signal, (clock c0 plus phase bias) at this epoch less the previous one, less the
- * same step one epoch earlier.  Its median over the stepped satellites of a
+ * same step one epoch earlier.  The phase row applies the bias less the clock: with
+ * @c network.closed_loop.keep_tests_applied_correction that difference is checked in place of
+ * the sum (AppliedCorrection.hpp).  Its median over the stepped satellites of a
  * (constellation, signal) is the common step; a satellite is kept when every one of its
  * signals lies within @ref kDatumHoldBoundM of that median.
  */
@@ -47,7 +49,7 @@ struct DatumHoldSample {
     char        constellation{'G'};///< RINEX constellation letter.
     std::string signal;            ///< RINEX phase signal, e.g. "L1C".
     bool        has_step{false};   ///< False: no two consecutive earlier corrections for this key.
-    double      step_m{0.0};       ///< Drift-corrected step of clock c0 plus phase bias (m); read when @c has_step.
+    double      step_m{0.0};       ///< Drift-corrected step of the correction (@c keepTestCorrectionM) (m); read when @c has_step.
 };
 
 /// Why a satellite was refused (its ambiguities are reset, as today).

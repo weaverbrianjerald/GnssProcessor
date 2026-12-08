@@ -4,6 +4,8 @@
  */
 #include "realtime/UnsettledFloat.hpp"
 
+#include "filter/AmbiguityResolverStages.hpp"   // isHeldByAnyPair
+
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -75,8 +77,13 @@ const char* unsettledFloatActionName(UnsettledFloatAction a) {
         case UnsettledFloatAction::ResetOverBound: return "reset_over_bound";
         case UnsettledFloatAction::ResetNoHistory: return "reset_no_history";
         case UnsettledFloatAction::ResetReference: return "reset_reference";
+        case UnsettledFloatAction::ResetHeld:      return "reset_held";
     }
     return "none";
+}
+
+bool unsettledFloatDecides(const UnsettledFloatSample& s) {
+    return s.stepped && !(s.flagged_now && s.flagged_before);
 }
 
 bool unsettledFloatLacksReference(const std::vector<UnsettledFloatSample>& samples, char constellation) {
@@ -92,9 +99,8 @@ std::vector<UnsettledFloatVerdict> decideUnsettledFloat(const std::vector<Unsett
     if (mode == UnsettledFloatMode::Off) return out;
     const auto ref = usfReferences(samples);
     for (const auto& s : samples) {
-        const bool unsettled = !s.flagged_now;
-        const bool settling  = s.flagged_now && !s.flagged_before;
-        if (!s.stepped || !(unsettled || settling)) continue;   // not this seam's
+        if (!unsettledFloatDecides(s)) continue;   // not this seam's
+        const bool settling = s.flagged_now;       // the flags rose this epoch
         UnsettledFloatVerdict v;
         v.sat = s.sat;
         const auto it = ref.find(s.constellation);
@@ -104,6 +110,8 @@ std::vector<UnsettledFloatVerdict> decideUnsettledFloat(const std::vector<Unsett
         v.step_m = s.has_step ? (referenced ? s.step_m - it->second.median_m : s.step_m) : 0.0;
         if (s.is_reference) {
             v.action = UnsettledFloatAction::ResetReference;
+        } else if (s.is_held) {
+            v.action = UnsettledFloatAction::ResetHeld;
         } else if (!s.has_step) {
             v.action = UnsettledFloatAction::ResetNoHistory;
         } else {
@@ -146,6 +154,20 @@ std::pair<double, double> ionoFreeCoefficients(double f1_hz, double f2_hz) {
 
 double unsettledFloatResetScale(double a1, double a2, double code_sigma_m) {
     return std::sqrt(a1 * a1 + a2 * a2) * code_sigma_m;
+}
+
+bool unsettledFloatPairHeld(const Eigen::MatrixXd& P, int i1, const std::vector<int>& partners1, int i2,
+                            const std::vector<int>& partners2, double hold_variance_m2) {
+    const Eigen::Index n = P.rows();
+    if (P.cols() != n || i1 < 0 || i2 < 0 || i1 >= n || i2 >= n) return false;
+    const auto held = [&](int i, const std::vector<int>& partners) {
+        std::vector<std::pair<double, double>> others;   // each partner's variance and its covariance with i
+        others.reserve(partners.size());
+        for (const int j : partners)
+            if (j >= 0 && j < n && j != i) others.emplace_back(P(j, j), P(i, j));
+        return isHeldByAnyPair(P(i, i), others, hold_variance_m2);
+    };
+    return held(i1, partners1) || held(i2, partners2);
 }
 
 bool unsettledFloatCovarianceEdit(Eigen::MatrixXd& P, int i1, int i2, double a1, double a2, double sigma_r,

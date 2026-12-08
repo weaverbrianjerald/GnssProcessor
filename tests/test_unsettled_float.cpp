@@ -20,6 +20,8 @@
  *  - the settle epoch (flags rise with a step) is a Settle, a leave of the kept state;
  *  - a pair without a step resets (no history);
  *  - the user's reference satellite resets, even with a step that would keep;
+ *  - a held pair resets, and only that one: the held test reads the differences with the same
+ *    signal's other ambiguities, so a float with a small variance of its own is not held;
  *  - with fewer than four settled satellites the step is used unreferenced and counted;
  *  - an unstepped or settled pair gives no verdict, and the "off" mode gives none at all;
  *  - an undifferenced user, a user without the integer row gate and a user with the carry or the
@@ -137,6 +139,7 @@ TEST(UnsettledFloatDecision, TheKeysThreeValuesParse) {
     EXPECT_STREQ(unsettledFloatActionName(UnsettledFloatAction::ResetOverBound), "reset_over_bound");
     EXPECT_STREQ(unsettledFloatActionName(UnsettledFloatAction::ResetNoHistory), "reset_no_history");
     EXPECT_STREQ(unsettledFloatActionName(UnsettledFloatAction::ResetReference), "reset_reference");
+    EXPECT_STREQ(unsettledFloatActionName(UnsettledFloatAction::ResetHeld), "reset_held");
 }
 
 TEST(UnsettledFloatDecision, AnUnsettledPairWithASmallStepIsKeptWithTheStepsVariance) {
@@ -250,6 +253,50 @@ TEST(UnsettledFloatDecision, TheUsersReferenceSatelliteResets) {
         EXPECT_EQ(out[0].action, UnsettledFloatAction::ResetReference);
         EXPECT_DOUBLE_EQ(out[0].q_m2, 0.0);
     }
+}
+
+TEST(UnsettledFloatDecision, AHeldPairResetsAndTheOthersAreKept) {
+    auto v = settledSet();
+    UnsettledFloatSample held = unsettled("G27", 0.1e-3);
+    held.is_held = true;
+    v.push_back(held);
+    UnsettledFloatSample settling = unsettled("G29", 0.1e-3);   // held at its settle epoch: reset too
+    settling.flagged_now = true;
+    settling.is_held = true;
+    v.push_back(settling);
+    UnsettledFloatSample young = unsettled("G30", 0.0, /*has_step=*/false);   // held comes before no history
+    young.is_held = true;
+    v.push_back(young);
+    v.push_back(unsettled("G31", 0.1e-3));   // not held
+    for (auto mode : { UnsettledFloatMode::StepVariance, UnsettledFloatMode::FixedVariance }) {
+        const auto out = decideUnsettledFloat(v, mode);
+        ASSERT_EQ(out.size(), 4u);
+        for (const char* sat : { "G27", "G29", "G30" }) {
+            EXPECT_EQ(find(out, sat)->action, UnsettledFloatAction::ResetHeld) << sat;
+            EXPECT_DOUBLE_EQ(find(out, sat)->q_m2, 0.0) << sat;
+        }
+        EXPECT_EQ(find(out, "G31")->action, UnsettledFloatAction::Keep);
+    }
+    // The reference satellite's reason comes first; a settled pair gets no verdict, held or not.
+    held.is_reference = true;
+    UnsettledFloatSample quiet = settled("G02", 0.0);
+    quiet.is_held = true;
+    const auto out = decideUnsettledFloat({ held, quiet }, UnsettledFloatMode::StepVariance);
+    ASSERT_EQ(out.size(), 1u);
+    EXPECT_EQ(out[0].action, UnsettledFloatAction::ResetReference);
+}
+
+TEST(UnsettledFloatDecision, TheSeamsOwnPairs) {
+    UnsettledFloatSample s = unsettled("G27", 0.0);
+    EXPECT_TRUE(unsettledFloatDecides(s)) << "stepped, the flags down";
+    s.flagged_now = true;
+    EXPECT_TRUE(unsettledFloatDecides(s)) << "stepped, the flags rose this epoch";
+    s.flagged_before = true;
+    EXPECT_FALSE(unsettledFloatDecides(s)) << "stepped, settled: the mark keep's";
+    s.flagged_now = false;
+    EXPECT_TRUE(unsettledFloatDecides(s)) << "stepped, the flags fell this epoch";
+    s.stepped = false;
+    EXPECT_FALSE(unsettledFloatDecides(s)) << "no step";
 }
 
 TEST(UnsettledFloatDecision, TooFewSettledSatellitesUseTheStepUnreferenced) {
@@ -393,6 +440,43 @@ TEST(UnsettledFloatCovariance, BadIndicesLeaveTheMatrixUntouched) {
     }
     Eigen::MatrixXd R = Eigen::MatrixXd::Identity(3, 4);
     EXPECT_FALSE(unsettledFloatCovarianceEdit(R, 0, 1, 2.546, -1.546, 1000.0, 1e-6, true));
+}
+
+TEST(UnsettledFloatCovariance, AHeldAmbiguityIsFoundByItsDifferences) {
+    // Three satellites A, B, C with two signals each: states A1 A2 B1 B2 C1 C2.  The own variance of a
+    // held ambiguity keeps the receiver-wide part; its difference with its pair's other end is small.
+    constexpr double kHold = 1.0e-7, kOwn = 3.6e-4;
+    const std::vector<int> a1{ 2, 4 }, a2{ 3, 5 };   // A's partners, per signal
+    const Eigen::MatrixXd P0 = Eigen::MatrixXd::Identity(6, 6) * kOwn;
+    EXPECT_FALSE(unsettledFloatPairHeld(P0, 0, a1, 1, a2, kHold)) << "a float, small as its variance is";
+
+    auto hold = [](Eigen::MatrixXd& P, int i, int j) {   // var(i - j) becomes 1e-7
+        P(i, j) = P(j, i) = kOwn - 0.5e-7;
+    };
+    Eigen::MatrixXd both = P0;
+    hold(both, 0, 2);
+    hold(both, 1, 3);
+    EXPECT_TRUE(unsettledFloatPairHeld(both, 0, a1, 1, a2, kHold));
+    EXPECT_TRUE(unsettledFloatPairHeld(both, 2, { 0, 4 }, 3, { 1, 5 }, kHold)) << "its pair's other end is held too";
+    EXPECT_FALSE(unsettledFloatPairHeld(both, 4, { 0, 2 }, 5, { 1, 3 }, kHold)) << "the third satellite is not";
+
+    Eigen::MatrixXd one = P0;
+    hold(one, 1, 5);   // the second signal only
+    EXPECT_TRUE(unsettledFloatPairHeld(one, 0, a1, 1, a2, kHold)) << "one held ambiguity of the two is enough";
+
+    // The rule's edge, ten times the hold's variance, and a user without a hold variance.
+    Eigen::MatrixXd edge = P0;
+    edge(0, 2) = edge(2, 0) = kOwn - 0.5 * 0.99e-6;
+    EXPECT_TRUE(unsettledFloatPairHeld(edge, 0, a1, 1, a2, kHold));
+    edge(0, 2) = edge(2, 0) = kOwn - 0.5 * 1.01e-6;
+    EXPECT_FALSE(unsettledFloatPairHeld(edge, 0, a1, 1, a2, kHold));
+    EXPECT_FALSE(unsettledFloatPairHeld(both, 0, a1, 1, a2, 0.0));
+
+    // Bad indices: never held, and a partner outside the matrix is passed over.
+    EXPECT_FALSE(unsettledFloatPairHeld(both, -1, a1, 1, a2, kHold));
+    EXPECT_FALSE(unsettledFloatPairHeld(both, 0, a1, 6, a2, kHold));
+    EXPECT_TRUE(unsettledFloatPairHeld(both, 0, { 9, -1, 0, 2 }, 1, {}, kHold));
+    EXPECT_FALSE(unsettledFloatPairHeld(both, 0, {}, 1, {}, kHold));
 }
 
 TEST(UnsettledFloatKey, TheLoaderReadsTheKeyAndTheConsumerSeesIt) {

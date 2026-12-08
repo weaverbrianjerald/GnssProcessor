@@ -19,9 +19,11 @@
  * @ref decideMarkKeep, and for a kept satellite consumes its phase counter steps so the reset
  * path does not see them; a refused satellite is reset by the reset path, as without the key.
  *
- * The quantity checked is the drift-corrected step of the applied correction of each phase
+ * The quantity checked is the drift-corrected step of the correction of each phase
  * signal: (clock c0 plus phase bias) at this epoch less the previous one, less the same step
- * one epoch earlier.  The datum is removed with the median of that step over the unmarked
+ * one epoch earlier.  The phase row applies the bias less the clock: with
+ * @c network.closed_loop.keep_tests_applied_correction that difference is checked in place of the
+ * sum (AppliedCorrection.hpp).  The datum is removed with the median of that step over the unmarked
  * satellites of the same (constellation, signal).  A satellite is kept when each of its
  * signals lies within the group's own scatter of that median: k times the robust sigma of the
  * unmarked steps (1.4826 times their median absolute deviation), with k computed from the stated
@@ -60,7 +62,7 @@ struct MarkKeepSample {
     bool        marked{false};      ///< Its phase counter stepped this epoch.
     bool        settled{false};     ///< Its integer flag was set at this epoch and at the previous one.
     bool        has_step{false};    ///< False: no two consecutive earlier corrections for this key.
-    double      step_m{0.0};        ///< Drift-corrected step of clock c0 plus phase bias (m); read when @c has_step.
+    double      step_m{0.0};        ///< Drift-corrected step of the correction (@c keepTestCorrectionM) (m); read when @c has_step.
 };
 
 /// Why a marked satellite was refused (its ambiguities are reset, as without the key).

@@ -14201,6 +14201,10 @@ namespace GnssProcessor {
             // step (card SMK), derived into the consumer engine; default false, never read by
             // the producer.
             clc.mark_keep_unstepped      = cl.value("mark_keep_unstepped", false);
+            // Those two tests read the correction the phase row applies (bias less clock) in place
+            // of the sum they were built on; read by the consumer engine, default false, never read
+            // by the producer.
+            clc.keep_tests_applied_correction = cl.value("keep_tests_applied_correction", false);
             // The user keeps a float through a satellite's unsettled time; read by the consumer
             // engine, default "off", never read by the producer.  An unknown value is refused.
             clc.unsettled_float          = cl.value("unsettled_float", std::string("off"));

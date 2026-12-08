@@ -198,6 +198,19 @@ namespace GnssProcessor {
          */
         bool          mark_keep_unstepped{ false };
         /**
+         * @brief The two keep tests above read the correction the phase row applies
+         *        (@c network.closed_loop.keep_tests_applied_correction, default false,
+         *        byte-identical).
+         *
+         * The row applies the phase bias less the clock correction c0; @ref datum_change_keep_holds
+         * and @ref mark_keep_unstepped were built on their sum, so they refuse a harmless move of
+         * clock and bias together and can pass a step in which the two move oppositely.  True reads
+         * the bias less the clock in both (realtime/AppliedCorrection.hpp).  Read by the consumer
+         * engine through @c getNetworkConfig().closed_loop, never by the producer; without effect
+         * unless one of the two keys is armed.
+         */
+        bool          keep_tests_applied_correction{ false };
+        /**
          * @brief The user keeps a float through a satellite's unsettled time
          *        (@c network.closed_loop.unsettled_float: "off" (default, byte-identical),
          *        "step_variance" or "fixed_variance").
@@ -211,7 +224,8 @@ namespace GnssProcessor {
          * the variance of each step ("step_variance") or a fixed 1.1 mm an epoch with a 10 mm bound
          * ("fixed_variance"); see realtime/UnsettledFloat.hpp.  An undifferenced user, one without
          * @c network.require_signal_integer_for_ar, or one with the phase-bias carry or step
-         * translation armed logs that it is inert.  Any other value is refused by the loader.
+         * translation armed logs that it is inert.  A pair with a held ambiguity is reset, as with
+         * the key off.  Any other value is refused by the loader.
          */
         std::string   unsettled_float{ "off" };
         /**

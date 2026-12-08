@@ -19,7 +19,8 @@
  */
 
 #include "realtime/RealTimeEngine.hpp"
-#include "config/NetworkConfigTypes.hpp"   // network.closed_loop.unsettled_float
+#include "realtime/AppliedCorrection.hpp"  // what a phase row applies of clock and bias
+#include "config/NetworkConfigTypes.hpp"   // network.closed_loop.unsettled_float and keep_tests_applied_correction
 #include "common/GnssIdentity.hpp"
 #include "math/TimeUtils.hpp"
 #include "common/PppUtils.hpp"
@@ -229,9 +230,10 @@ void RealTimeEngine::reactToGenerationChange(RtEpochContext& ctx) {
  * Under @c network.datum_change_mark_scope "clock" a datum change steps only the clock
  * counters of its constellation; a satellite whose phase counter stepped too is handled by
  * the phase reactions below as before.  For the others the drift-corrected step of the
- * applied correction (clock c0 plus phase bias, per phase signal) is compared with the
- * median of the stepped satellites (@ref decideDatumHold); a kept satellite keeps its
- * states, the receiver clock takes the common step (reinflateOnClockDisc), a refused one has
+ * satellite's correction per phase signal (@ref keepTestCorrectionM: clock c0 plus phase bias
+ * as built, what the row applies with @c network.closed_loop.keep_tests_applied_correction) is
+ * compared with the median of the stepped satellites (@ref decideDatumHold); a kept satellite
+ * keeps its states, the receiver clock takes the common step (reinflateOnClockDisc), a refused one has
  * its ambiguities reset as on a phase discontinuity.  The re-coupling edge is the hold
  * release rule, whose releases are counted for kDatumHoldWindowEpochs epochs.
  */
@@ -256,9 +258,10 @@ void RealTimeEngine::reactToDatumChange_(RtEpochContext& ctx) {
         return;
     }
 
-    // Gather: for every observed satellite with a clock, its counters and the applied
+    // Gather: for every observed satellite with a clock, its counters and the
     // correction of each raw phase signal; a satellite of a datum change is one whose clock
     // counter stepped (after a first sighting) while none of its phase counters did.
+    const bool applied = config_.getNetworkConfig().closed_loop.keep_tests_applied_correction;
     std::vector<DatumHoldSample> samples;
     std::map<std::string, std::vector<std::string>> codes_of;   // stepped sat -> its phase signals
     struct Update { std::string key; double t_s; double value_m; };
@@ -272,7 +275,7 @@ void RealTimeEngine::reactToDatumChange_(RtEpochContext& ctx) {
         const bool clk_stepped = last_clk != dhh_last_clk_ctr_.end() && last_clk->second != *clk_ctr;
         dhh_last_clk_ctr_[obs.satellite] = *clk_ctr;
         bool pb_stepped = false;
-        std::vector<std::pair<std::string, double>> corr;   // signal -> c0 + phase bias
+        std::vector<std::pair<std::string, double>> corr;   // signal -> its correction (keepTestCorrectionM)
         for (const auto& kv : obs.modeled) {
             const std::string& code = kv.first;
             if (obsTypeOf(code) != ObsType::Phase || isIonoFreePairLabel(code)) continue;
@@ -283,7 +286,7 @@ void RealTimeEngine::reactToDatumChange_(RtEpochContext& ctx) {
             if (last_pb != dhh_last_pb_ctr_.end() && last_pb->second != pb->discontinuity_counter)
                 pb_stepped = true;
             dhh_last_pb_ctr_[key] = pb->discontinuity_counter;
-            corr.emplace_back(code, oc->c0 + pb->bias_m);
+            corr.emplace_back(code, keepTestCorrectionM(oc->c0, pb->bias_m, applied));
         }
         for (const auto& [code, value] : corr) {
             const std::string key = obs.satellite + "|" + code;
@@ -372,8 +375,9 @@ void RealTimeEngine::logDatumHoldSummary(const char* tag) const {
  * The network marks one satellite (its phase counters step) for reasons of its own, such as
  * the gross line-of-sight screen's emit mark.  When the products did not move at the mark, the
  * reset of the satellite's ambiguities discards phase information the mark does not concern.
- * Here, ahead of resetOnPhaseBiasDisc, every observed satellite's applied correction (clock c0
- * plus phase bias, per phase signal) is followed; at an epoch with marked satellites
+ * Here, ahead of resetOnPhaseBiasDisc, every observed satellite's correction per phase signal
+ * (@ref keepTestCorrectionM: clock c0 plus phase bias as built, what the row applies with
+ * @c network.closed_loop.keep_tests_applied_correction) is followed; at an epoch with marked satellites
  * @ref decideMarkKeep compares each marked satellite's drift-corrected step with the median of
  * the unmarked satellites.  A kept satellite's counter steps are consumed (noteSsrDiscontinuity),
  * so the reset path leaves it alone; a refused one is reset by the reset path, as without the
@@ -405,6 +409,7 @@ void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
     // Gather one sample per (observed satellite, raw phase signal with a bias); a key whose
     // entry carries a hold generation belongs to the phase-bias hold reaction and is left out.
     const PppUtils& utils = ppp_model_->pppUtils();
+    const bool applied = config_.getNetworkConfig().closed_loop.keep_tests_applied_correction;
     std::vector<MarkKeepSample> samples;
     std::map<std::string, std::vector<std::pair<std::string, int>>> marks_of;   // sat -> (signal, counter)
     struct Update { std::string key; double t_s; double value_m; };
@@ -430,7 +435,7 @@ void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
             const auto last_flag = smk_last_flag_.find(key);
             s.settled = pb->signal_integer && last_flag != smk_last_flag_.end() && last_flag->second;
             smk_last_flag_[key] = pb->signal_integer;
-            const double value = oc->c0 + pb->bias_m;
+            const double value = keepTestCorrectionM(oc->c0, pb->bias_m, applied);
             const auto h = smk_hist_.find(key);
             const auto n = smk_hist_n_.find(key);
             if (h != smk_hist_.end() && n != smk_hist_n_.end() && n->second >= 2) {
@@ -458,6 +463,9 @@ void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
     if (marks_of.empty()) return;
 
     // Decoupling edge: keep or refuse each marked satellite.
+    const char* left_to = config_.getNetworkConfig().closed_loop.unsettled_float == "off"
+                              ? "the phase-bias reset"
+                              : "the unsettled float, else to the phase-bias reset";
     const auto verdicts = decideMarkKeep(samples);
     ++smk_counters_.epochs_marked;
     bool any_kept = false;
@@ -474,8 +482,8 @@ void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
                 case MarkKeepRefusal::None:          break;
             }
             log->info("{}Single-satellite mark: {} refused ({}, residual {:.3f} cycle, bound {:.3f} = {:.2f} "
-                      "robust sigmas of {} steps): left to the phase-bias reset", epoch_prefix, v.sat,
-                      markKeepRefusalName(v.why), v.residual_cyc, v.bound_cyc, v.multiplier, v.n_ref);
+                      "robust sigmas of {} steps): left to {}", epoch_prefix, v.sat,
+                      markKeepRefusalName(v.why), v.residual_cyc, v.bound_cyc, v.multiplier, v.n_ref, left_to);
             continue;
         }
         any_kept = true;
@@ -514,10 +522,11 @@ void RealTimeEngine::logMarkKeepSummary(const char* tag) const {
  *
  * Ahead of resetOnPhaseBiasDisc and after keepUnsteppedMarks_, every observed satellite's integer
  * pair (its two raw phase signals with a phase bias, none held by the pb-hold reaction) is followed:
- * the counters, the integer flags and the applied ionosphere-free correction c0 - b_IF.  A pair
- * whose counter stepped while its flags are not both up, or rose this epoch, is decided by
- * @ref decideUnsettledFloat.  A kept pair has its counter steps consumed (noteSsrDiscontinuity),
- * so the reset path leaves it alone, its null direction re-floated and q added on its IF
+ * the counters, the integer flags and the applied ionosphere-free correction b_IF - c0
+ * (@ref appliedCorrectionM).  A pair whose counter stepped while its flags are not both up, or
+ * rose this epoch, is decided by @ref decideUnsettledFloat; one with a held ambiguity
+ * (@ref unsettledFloatPairHeld) is reset.  A kept pair has its counter steps consumed
+ * (noteSsrDiscontinuity), so the reset path leaves it alone, its null direction re-floated and q added on its IF
  * functional (@ref unsettledFloatCovarianceEdit), and its continuity generations advanced, so no
  * hold memory bridges the unsettled time; a pair the decision resets is left to the reset path.
  * Both edges are counted (entering the kept state, settling with the kept float's age, a reset
@@ -567,6 +576,22 @@ void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
         std::vector<std::pair<std::string, int>> counters;   // (signal, counter) of this epoch
     };
     std::map<std::string, Pair> pairs;
+    // The covariance, loaded at the epoch's first pair of this seam: the held test reads it and a
+    // kept pair's edit writes it.
+    Eigen::MatrixXd P;
+    bool p_loaded = false, p_dirty = false;
+    const double hold_variance = config_.getArHoldVariance();
+    // The states of the same signal's ambiguities at the constellation's other satellites.
+    auto partnersOf = [&](const std::string& sat, const std::string& code) {
+        std::vector<int> out;
+        for (const auto& [key, idx] : state_manager_->getAmbiguities()) {
+            const auto parts = StateKeys::parseAmbiguityKey(key);
+            if (!parts || parts->signal != code || parts->satellite == sat) continue;
+            if (systemOfSat(parts->satellite) != systemOfSat(sat)) continue;
+            out.push_back(static_cast<int>(idx));
+        }
+        return out;
+    };
     std::vector<UnsettledFloatSample> samples;
     std::set<std::string> seen;
     struct Update { std::string sat; double t_s; double value_m; };
@@ -611,8 +636,9 @@ void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
         s.flagged_before = lf != usf_last_flag_.end() && lf->second;
         usf_last_flag_[obs.satellite] = s.flagged_now;
 
-        // The applied ionosphere-free correction in the store's sign (c0 + bias), and its drift-corrected step.
-        const double value = p.a1 * (oc->c0 + sigs[0].bias_m) + p.a2 * (oc->c0 + sigs[1].bias_m);
+        // The applied ionosphere-free correction (b_IF - c0), and its drift-corrected step.
+        const double value = p.a1 * appliedCorrectionM(oc->c0, sigs[0].bias_m)
+                           + p.a2 * appliedCorrectionM(oc->c0, sigs[1].bias_m);
         const double t_s = oc->epoch_time.week * 604800.0 + oc->epoch_time.tow;
         const auto h = usf_hist_.find(obs.satellite);
         const auto n = usf_hist_n_.find(obs.satellite);
@@ -632,6 +658,15 @@ void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
         s.is_reference = live_pivots.count(obs.satellite) > 0;
         for (const auto& kv : pivots)
             if (kv.second == obs.satellite) s.is_reference = true;
+        if (unsettledFloatDecides(s)) {
+            const int i1 = state_manager_->getAmbiguityIndex(StateKeys::makeAmbiguityKey(obs.satellite, p.code1));
+            const int i2 = state_manager_->getAmbiguityIndex(StateKeys::makeAmbiguityKey(obs.satellite, p.code2));
+            if (i1 >= 0 && i2 >= 0) {
+                if (!p_loaded) { P = state_manager_->getCovariance(); p_loaded = true; }
+                s.is_held = unsettledFloatPairHeld(P, i1, partnersOf(obs.satellite, p.code1), i2,
+                                                   partnersOf(obs.satellite, p.code2), hold_variance);
+            }
+        }
         samples.push_back(s);
         pairs[obs.satellite] = p;
     }
@@ -659,8 +694,6 @@ void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
     const auto verdicts = decideUnsettledFloat(samples, mode);
     if (verdicts.empty()) return;
     const double sigma_r = config_.getAmbiguityStd();
-    Eigen::MatrixXd P;
-    bool p_loaded = false, p_dirty = false;
     for (const auto& v : verdicts) {
         const Pair& p = pairs.at(v.sat);
         const char cons = v.sat.empty() ? 'G' : v.sat[0];
@@ -679,6 +712,7 @@ void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
                 case UnsettledFloatAction::ResetOverBound: ++usf_counters_.reset_over_bound; break;
                 case UnsettledFloatAction::ResetNoHistory: ++usf_counters_.reset_no_history; break;
                 case UnsettledFloatAction::ResetReference: ++usf_counters_.reset_reference;  break;
+                case UnsettledFloatAction::ResetHeld:      ++usf_counters_.reset_held;       break;
                 default: break;
             }
             for (const auto& [code, ctr] : p.counters)
@@ -687,6 +721,9 @@ void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
                 log->info("{}Unsettled float: {} reset (step {:.1f} mm over the bound {:.1f} mm, {}): left to the "
                           "phase-bias reset", epoch_prefix, v.sat, v.step_m * 1e3, v.bound_m * 1e3,
                           v.referenced ? "referenced" : "unreferenced");
+            else if (v.action == UnsettledFloatAction::ResetHeld)
+                log->info("{}Unsettled float: {} reset (an ambiguity of the pair is held): left to the phase-bias "
+                          "reset", epoch_prefix, v.sat);
             usf_age_.erase(v.sat);   // the reset path re-floats it; a later keep enters anew
             continue;
         }
@@ -735,12 +772,13 @@ void RealTimeEngine::logUnsettledFloatSummary(const char* tag) const {
     const auto& c = usf_counters_;
     log_manager_.getLogger("rt_engine")->info(
         "Unsettled float ({}, {}): entered {}; kept {} epochs; settled {} (age at settle mean {:.1f}, max {} "
-        "epochs); resets over bound {} / no history {} / reference {}; no reference {}; lost while unsettled {}; "
+        "epochs); resets over bound {} / no history {} / reference {} / held {}; no reference {}; "
+        "lost while unsettled {}; "
         "max step kept {:.1f} mm; q summed {:.3e} m2; in the window: searched {}, held {}, released {}",
         tag, config_.getNetworkConfig().closed_loop.unsettled_float, c.entered, c.epochs_kept, c.settled,
         c.settled > 0 ? static_cast<double>(c.age_at_settle_sum) / static_cast<double>(c.settled) : 0.0,
-        c.age_at_settle_max, c.reset_over_bound, c.reset_no_history, c.reset_reference, c.no_reference,
-        c.lost_unsettled, c.max_abs_step_kept_m * 1e3, c.q_sum_m2, c.searched_in_window, c.held_in_window,
+        c.age_at_settle_max, c.reset_over_bound, c.reset_no_history, c.reset_reference, c.reset_held,
+        c.no_reference, c.lost_unsettled, c.max_abs_step_kept_m * 1e3, c.q_sum_m2, c.searched_in_window, c.held_in_window,
         c.released_in_window);
 }
 
