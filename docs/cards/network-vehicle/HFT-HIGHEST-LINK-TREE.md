@@ -5,14 +5,14 @@
 - **id:** HFT
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-12-08 on the author's order, after the desk study of how the chain's tree chooses its links (card TET, `TREE_CHOICE.md`). One new key, `network.phase_datum_eq34_highest_first`, default off: a new tree link is the one with the highest satellite on offer from the whole hung part, where the walk as built goes breadth first by satellite slot and station order. Question: does the GPS-only network settle sooner without a wrong integer. Beds: the simulator with its truth audit, then 2026 days 143 to 147 and 153 to 155. Run the same day: the simulator is clean and day 146 is mended (2 satellites unsettled at minute 60, 15 before), but by the lines it is not sooner (six of nine beds) and one wrong integer is the rule's own (MAJU00MHL to G30 on day 147, 43 minutes). Nothing armed.
+- **summary:** Pre-registered 2026-12-08 on the author's order, after the desk study of how the chain's tree chooses its links (card TET, `TREE_CHOICE.md`). One new key, `network.phase_datum_eq34_highest_first`, default off: a new tree link is the one with the highest satellite on offer from the whole hung part, where the walk as built goes breadth first by satellite slot and station order. Question: does the GPS-only network settle sooner without a wrong integer. Beds: the simulator with its truth audit, then 2026 days 143 to 147 and 153 to 155. Run the same day: the simulator is clean and day 146 is mended (2 satellites unsettled at minute 60, 15 before), but by the lines it is not sooner (six of nine beds) and one wrong integer is the rule's own (MAJU00MHL to G30 on day 147, 43 minutes). The carry's cross key, run the same day with either tree, settles all nine beds sooner and is stopped by wrong integers at SGOC00LKA on day 154. Nothing armed.
 - **dates:** 2026-12-08
 - **knobs / posture:** new key `network.phase_datum_eq34_highest_first` (ledger UNVALIDATED); nothing armed.
 - **code:** branch `chain/highest-link-tree-2026-12-08` from `int/2026-12-01` (`3024eb3`): `arcgraph::growChainForest` (`src/core/network/ar/ArcGraph.cpp`), `src/core/network/solve/ChainDatum.cpp`; unit cases `tests/network/test_chain_forest_highest.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_hft`; tools, lines and outputs `D:/GnssProcessorSupport/gates/treehigh_2026-12-08/`.
 - **source:** the managing session's order of 2026-12-08 on the author's word.
 
-**Outcome.** Built, default off, armed nowhere; the lines stop it. The simulator is clean (0 wrong of 226,360 held link-epochs). The rule mends the bad starts: day 146 has 2 satellites unsettled at minute 60 instead of 15, the simulator 0 instead of 8. On good days it brings nothing, and 144 and 155 are 2 and 6 % worse. It holds one wrong integer of its own, MAJU00MHL to G30 on day 147, for 43 minutes; the tree as built holds a wrong one at that station too. The floats depend on the tree because the carry loosens every link but the pinned ones (section 6).
+**Outcome.** Built, default off, armed nowhere; the lines stop it. The simulator is clean. The rule mends the bad starts (day 146: 2 satellites unsettled at minute 60 instead of 15), brings nothing on good days, and holds one wrong integer of its own (MAJU00MHL to G30, day 147). The floats depend on the tree because the carry loosens every link but the pinned ones (section 6). The key that keeps what a station's links share, `network.carry_coupling_exact_cross`, settles all nine beds sooner, 41 % with this tree, and is stopped too: wrong integers at SGOC00LKA on day 154 (section 7).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -166,3 +166,32 @@ decision:
   Unsettled satellites at minute 50: day 146 from 19 to 2 (tree as built) and from 4 to 0 (highest links); the simulator
   from 15 to 3 and from 1 to 1. Simulator truth: 0 wrong of 14,828 and of 24,719 held link-epochs. One hour on two beds;
   nothing armed, and a 6 h test of the nine beds is proposed.
+
+## 7. The carry's cross key on the nine beds, 2026-12-08
+
+Page: `D:/GnssProcessorSupport/gates/treehigh_2026-12-08/CROSS_KEY.md`; lines written first, `CROSS_KEY_SPEC.md` there. Two
+arms against BA8N, GPS-only, 6 h, engine `gnss_processor_hft1.exe` (7807e5d6cb8ce9cd), runs
+`D:/GnssProcessorSupport/runs_hft/_rap_{x,xh}_<bed>_6`: X is `network.carry_coupling_exact_cross` with the tree as built, XH the
+same key with the highest links. **Both are stopped; nothing is armed.**
+
+| | BA8N | X | XH |
+|---|---|---|---|
+| satellites unsettled at minute 60, day 146 | 15 | 1 | 0 |
+| unsettled satellite-minutes of 3 h, nine beds | 12,689 | 9,894 (-22 %) | 7,525 (-41 %) |
+| simulator: wrong held link-epochs | 0 of 216,000 | 0 of 229,284 | 0 of 241,116 |
+| eight days: holds released by the engine's phase tests | 100 | 121 | 112 |
+| eight days: decisions whose float stood over 3 sigmas from the integer | 0.6 % | 3.8 % | 1.6 % |
+| eight days, hours 2 to 6: link-epochs over 4 sigmas off every integer | 9,434 | 44,254 | 19,055 |
+| held share of hours 3 to 6, days lower by over 0.2 point | | 6 of 8 | 5 of 8 |
+
+- **What stops them.** On day 154 both arms hold wrong integers at SGOC00LKA, minutes 20 to 183. The first is G22, decided at
+  minute 19.5 with the float 0.8 cycle off and a stated sigma of 0.14. The two runs without the key agree on every integer of
+  that station, and the engine's phase tests drop six of the station's holds in X and eight in XH by minute 190. X also misses
+  the count of releases (day 146: 22 for 9), and it repeats MAJU00MHL to G30 on day 147.
+- **Why.** The loosening that the key takes away is wrong in theory, but it lets a float move when its first value was poor.
+  Without it the float keeps its early error at a sigma half of today's or less. The simulator has no such error: no link
+  there stands over 4 sigmas off every integer, so it cannot show the harm.
+- **The tree still matters with the key:** a poor link in the tree sets a whole group off. On day 146 with X most links to G20
+  stand 0.2 to 0.4 cycle off an integer for four hours. Section 6's reading, that the key leaves the tree a mere reference,
+  holds for the first minutes and the simulator and not for the observed days.
+- **Beside.** No cost in wall time (191 and 190 ms an epoch, 190 without the key). With X the built-in user of day 147 never fixes.
