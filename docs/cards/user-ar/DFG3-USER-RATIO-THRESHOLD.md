@@ -6,26 +6,27 @@
 - **topic:** user-ar
 - **status:** open
 - **summary:** Continuation of card [DFG](DFG-USER-FIXING-GATES-DATA-DRIVEN.md), gate 3. The ratio threshold of the user's integer search,
-  `estimation.ambiguity_resolution.ratio_threshold`, is 4 in place of 5 in the GPS + Galileo reference files since 2026-12-08. The value 3
-  was run and is not armed. Open finding: two wrong sets that no ratio threshold would have kept out, E29 at 143_wuh2 and G30 at 155_pohn.
+  `estimation.ambiguity_resolution.ratio_threshold`, is 4 in place of 5 in the GPS + Galileo and the GPS-only reference files since
+  2026-12-08; GPS-only misses one of its lines narrowly. The value 3 was run with two systems only, and is not armed. Open finding, two
+  systems: two wrong sets that no ratio threshold would have kept out, E29 at 143_wuh2 and G30 at 155_pohn.
   E29's is explained: WUH2's own phase error on E29's path, and a ratio that only rounds one float. The fixing mask at 25 and at 30 degrees
   was run and is stopped; it stays at 20. Open also: Galileo wide lanes that only the plain cap on the fraction lets in, at SCRZ and UTQI.
 - **dates in the text:** 2026-12-08
-- **knobs / posture:** `estimation.ambiguity_resolution.ratio_threshold`: loader default 3; 4 in the GPS + Galileo reference files; 5 in the
-  GPS-only ones. The frozen and BeiDou lineages do not set it.
+- **knobs / posture:** `estimation.ambiguity_resolution.ratio_threshold`: loader default 3; 4 in the GPS + Galileo and the GPS-only
+  reference files. The frozen and BeiDou lineages do not set it.
 - **code:** none.
-- **run dirs:** `D:/GnssProcessorSupport/runs_ratio`, engine m1207r30 (sha256[:16] 543da1e28c7057d3); read also:
-  `D:/GnssProcessorSupport/runs_mask` (the user's elevation mask at 15 degrees) and `D:/GnssProcessorSupport/runs_fixmask` (the fixing mask
-  at 25 and 30 degrees).
+- **run dirs:** `D:/GnssProcessorSupport/runs_ratio` (two systems) and `D:/GnssProcessorSupport/runs_ratio_gps` (GPS-only), engine m1207r30
+  (sha256[:16] 543da1e28c7057d3); read also: `D:/GnssProcessorSupport/runs_mask` (the user's elevation mask at 15 degrees) and
+  `D:/GnssProcessorSupport/runs_fixmask` (the fixing mask at 25 and 30 degrees).
 - **source:** the managing session's orders of 2026-12-08. The lines, written before the runs, are in `RATIO_STAGE1_SPEC.md`,
-  `RATIO_ROWS_SPEC.md` and `FIX_MASK_SPEC.md`, the results in `RATIO_STAGE1.md`, `RATIO_ROWS.md`, `E29_WUH2.md` and `FIX_MASK.md`, all in
-  `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/`.
+  `RATIO_ROWS_SPEC.md`, `FIX_MASK_SPEC.md` and `RATIO_GPS_SPEC.md`, the results in `RATIO_STAGE1.md`, `RATIO_ROWS.md`, `E29_WUH2.md`,
+  `FIX_MASK.md` and `RATIO_GPS.md`, all in `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/`.
 
-**Outcome.** The user accepts a set of integers at a ratio of 4, in place of 5, in the GPS + Galileo reference files; the GPS-only files
-keep 5. Over 256 starts no held set reads wrong, 68 hold sooner and none later, and the starts that hold late or never fall from 30 to 26.
-At 3 the gain is larger, but wrong sets come up to a ratio of 3.00. Open: at two starts a wrong set passed even a ratio of 5, and only the
-pair tests kept it out. At one of them, E29 at WUH2, the cause is an error of the receiver's own phase by direction. A fixing mask of 25
-or 30 degrees is no remedy: first holds come later, and at 25 one wide lane was held wrong.
+**Outcome.** The user accepts a set of integers at a ratio of 4, in place of 5, in the GPS + Galileo reference files and in the GPS-only
+ones. No held set reads newly wrong and no start holds later; of 256 starts each, 68 hold sooner with two systems and 74 with GPS alone.
+GPS-only misses one of its lines narrowly: more minutes over three stated sigmas, at two starts. At 3, run with two systems only, wrong
+sets come up to a ratio of 3.00. Open: wrong sets that only the pair tests kept out, so none of those may be loosened. A fixing mask of 25
+or 30 degrees is no remedy.
 
 ## 2026-12-08, 10:24: 4 in place of 5
 
@@ -233,3 +234,102 @@ first given for 143_wuh2 5 h are 32.0; in the rest, nothing that would pass alon
 - 161.0 and 112.0 minutes of hold, at 25 and 30, have a satellite that could not be judged. None reads over 0.5 cycle.
 - Found beside, not the mask's doing: a float user of the simulator (s27, at 30) is thrown 26 m when E25 returns to the network's products
   (`FIX_MASK.md` section 7).
+
+## 2026-12-08, 14:57: GPS-only, 4 in place of 5
+
+**Decided by the managing session in the author's absence, under the author's arm rule. One line is missed, narrowly.** By the author's word
+of 2026-12-05 a narrow miss of a line set beforehand is not harm; the author can turn it back, with a pin of 5 in the two GPS-only entries
+of the manifest. 2 x 394 starts on engine m1207r30; lines in `RATIO_GPS_SPEC.md`, result in `RATIO_GPS.md`.
+
+### The lines
+
+256 starts, the 16 of WTZZ00DEU apart. The control, all 394 starts at 5, equals the baseline to the byte.
+
+| | at 5 | at 4 | |
+|---|---|---|---|
+| a new wrong hold, all 272 | | none | passes |
+| wrong in the simulator, against its truth file | 0 | 0 | passes |
+| a start over 2 cm worse settled | | worst 144_pohn 3 h, 2.94 to 3.95 cm | passes |
+| first hold sooner, later | | 74, 0 | passes |
+| a receiver over 1 cm worse in the middle | | none; the middle change is 0.00 at all 16 | passes |
+| G1: later than 60 minutes or never (of these never) | 59 (10) | **49** (7) | met |
+| - first hold at 50, 75, 90 %, min | 45.5, 58.0, 86.5 | 43.5, 56.0, 80.0 | |
+| G2: settled error at 50, 75, 90 %, cm | 1.96, 2.91, 4.97 | 1.96, 2.91, 4.36 | met |
+| **G3: minutes over three stated sigmas after minute 60** | 1,195.5 | **1,230.5** | **MISSED** |
+| **- a start over 5 minutes more** | | **147_pohn 3 h +27.5, 144_cibg 3 h +12.0** | **MISSED** |
+
+**The gain is small and uneven.** Three starts that never held now hold (144_cibg 3 h at minute 36.0, 155_utqi 3 h at 81.0, 144_utqi 3 h at
+97.0) and nine more gain over 10 minutes; the other 62 gain 2 in the middle. Of the ten no longer late, eight were within 8 minutes of the
+mark.
+
+### Why G3 is missed
+
+**The two starts hold right integers sooner, and the stated error falls faster than the real one.** *Likely* the cause is a slope of the air,
+which the GPS-only user does not estimate and which goes into the height.
+
+- **Partly it is a real loss.** 147_pohn 3 h is 11 to 15 cm off at minutes 85 to 110 with 3 cm stated, and from about minute 95 to 130 that is
+  worse than at 5. Over all starts 54.0 minutes are newly over three sigmas, 43.0 of them with a larger error; 19.0 are no longer over.
+- **On the whole the error is smaller.** Minutes after minute 60 with an error over 5, 10 and 20 cm: 6,562.0, 2,060.0 and 216.0 at 5; 6,328.5,
+  1,986.0 and 199.5 at 4.
+
+### The judges
+
+**Nothing new reads wrong.** 8,014.5 satellite-minutes are held at 4 and not at 5. The first judge that reads each as right:
+
+| judge | satellite-minutes |
+|---|---|
+| 1, the control's integers | 3,584.0 |
+| 2, the two-system start's integers | 4,267.0 |
+| 3, the 3 h against the 5 h start | 43.0 |
+| 4, the left-out reading | 71.5 |
+| none at that moment; judge 2 reads them right a few minutes later, without a break | 49.0 |
+
+The one wrong set the judges name is the control's own, at 154_utqi 5 h: the same satellites, integers and epochs at 4. Judge 2 covers 97.8 %
+of the held satellite-minutes. The simulator: 0 wrong of 284,657 satellite-epochs at 5, and 0 of 288,919 at 4.
+
+The five starts named beforehand:
+
+| start | at 4 |
+|---|---|
+| 146_pohn 5 h | not held, as at 5: the pair tests refuse all 51 sets that pass the ratio and the rate. They cannot be judged |
+| 146_pohn 3 h | not held, as at 5: the pair tests refuse all 41. Judge 2 reads all of them as right |
+| 144_cibg 3 h | held from minute 36.0 to the end (never at 5); all nine satellites of the first set as in the two-system start |
+| 155_pohn 5 h | the same hold as at 5, right by all four judges |
+| 145_utqi 5 h | the same hold as at 5 (G03, G04), right by judge 3; judges 2 and 4 have nothing to read |
+
+### A near miss: no pair test may be loosened with 4 armed
+
+**145_utqi 5 h, 02:43:00:** a set with G06 wrong, at a ratio of 4.33 and a success rate of 0.9904. At 5 the ratio refuses it. At 4 only
+`nl_pair_settle_test` (no run yet) and `nl_pair_small_call_odds` (-0.42) do; `nl_pair_sigma_test` would pass it (1.81 against 3.02). Of the
+float sets that pass the rate at a ratio of 4 to 5, 814 read right and this one wrong.
+
+### The GPS-only baseline from now on
+
+**Runs:** `D:/GnssProcessorSupport/runs_ratio_gps/_rap_<row>_<start>`, with the search logs on, which change no output. Columns as in the
+two-system table above. "Before" is the same row at 5: `C:/GnssProcessorSupport/runs_b8`, with the 40 starts of the named reset in `runs_nr2`.
+
+| row | starts | never | first lasting hold | *before* | settled | *before* |
+|---|---|---|---|---|---|---|
+| **BS8r4**, days 143 to 147, 3 h | 85 | 1 (*3*) | 44.0, 56.0, 87.5 | *46.5, 57.5, 102.5* | 2.09, 3.10, 4.33, 5.99, 10.17 | *2.09, 3.07, 4.98, 5.95, 10.17* |
+| without WTZZ | 80 | 1 (*3*) | 43.0, 52.0, 81.0 | *45.5, 56.0, 98.0* | 2.05, 2.91, 4.33, 5.99, 10.17 | *2.05, 2.91, 4.97, 6.57, 10.17* |
+| **BL8r4**, the same, 5 h | 85 | 4 (*4*) | 46.0, 60.5, 75.5 | *46.5, 62.0, 78.5* | 2.07, 3.11, 5.08, 9.49, 12.37 | *the same* |
+| without WTZZ | 80 | 4 (*4*) | 45.5, 59.0, 78.0 | *45.8, 61.5, 80.0* | 2.01, 3.03, 5.41, 9.79, 12.37 | *the same* |
+| **BS8hr4**, days 153 to 155, 3 h | 51 | 0 (*1*) | 41.5, 60.0, 81.0 | *43.0, 61.5, 84.0* | 2.00, 2.76, 3.65, 4.71, 7.88 | *2.00, 2.76, 3.67, 6.94, 8.11* |
+| without WTZZ | 48 | 0 (*1*) | 43.5, 61.5, 83.5 | *45.5, 62.5, 92.5* | 1.83, 2.76, 3.65, 4.71, 7.88 | *1.83, 2.76, 3.67, 6.94, 8.11* |
+| **BL8hr4**, the same, 5 h | 51 | 2 (*2*) | 40.0, 56.0, 100.5 | *40.0, 58.0, 126.5* | 1.90, 3.01, 5.71, 9.18, 17.70 | *1.90, 2.84, 5.71, 9.18, 17.70* |
+| without WTZZ | 48 | 2 (*2*) | 39.5, 50.5, 63.5 | *39.8, 51.0, 63.5* | 1.81, 2.75, 6.61, 9.18, 17.70 | *the same* |
+| **BS8sr4**, simulator, 3 h | 61 | 0 (*0*) | 55.0, 63.5, 75.0 | *58.5, 65.5, 75.0* | 2.40, 2.72, 3.21, 3.35, 5.14 | *2.42, 2.71, 3.21, 3.53, 5.17* |
+| **BL8sr4**, simulator, 5 h | 61 | 0 (*0*) | 65.0, 90.5, 99.0 | *69.5, 91.5, 101.0* | 2.44, 2.82, 3.32, 3.65, 4.10 | *the same* |
+
+What stays as it was: the GPS-only networks, and set A (RGS8 and RGL8, 20 receivers on day 145), which is not run at 4.
+
+### What it does not show
+
+- Judge 2 cannot see an integer that the two-system start has wrong as well.
+- The value 3: not run for GPS-only.
+
+### To do
+
+1. The slope of the air at POHN and CIBG, the cause of G3's miss.
+2. The GPS-only networks' built-in users at 4: not rerun.
+3. Set A at 4: not run, 40 starts.
