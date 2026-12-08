@@ -5,8 +5,8 @@
 - **id:** CBG
 - **topic:** user-ar
 - **status:** open
-- **summary:** Pre-registered 2026-11-21 by the author's order of that evening. While the network sends no code bias for a satellite's second signal (a code-bias column needs two stations; card CPW's hold keeps the value inside the network and sends none), the user applies that signal's code with a bias of zero; a fix made while the satellite's ambiguities are loose takes the neighbouring Galileo wide lane with the matching narrow lane, the step (3, 4), and nothing tests it again. Observed at ARHT00ATA: E18 on 26 May 2026 held (91, 99) where (94, 103) is right, E32 on 27 May held wide lane -3 where -4 is right. Response under test: key `network.closed_loop.code_bias_gap_response` (off, revalidate, full), default off. Result 2026-11-22 (section 6): with the key off the user takes the wrong hold on the simulator (with the network's phase-bias reset inside the gap) and in both observed cases; "revalidate" releases it after 20 epochs and refixes right; "full" never takes it; no right hold released, off byte-identical, position within 5 mm. Question 5 (section 7): 2 wrong Galileo holds in the day-long users (607 of 1.57 million held satellite-epochs), both from this defect, where the twin check counts none. Armed 2026-11-22 at `full` in the two reference files (the author's "Adopt all improvements"; ledger ARMED).
-- **dates:** 2026-11-21 (pre-registered, before any run of the response); 2026-11-22 (results, sections 6 and 7).
+- **summary:** Pre-registered 2026-11-21 by the author's order of that evening. While the network sends no code bias for a satellite's second signal (a code-bias column needs two stations; card CPW's hold keeps the value inside the network and sends none), the user applies that signal's code with a bias of zero; a fix made while the satellite's ambiguities are loose takes the neighbouring Galileo wide lane with the matching narrow lane, the step (3, 4), and nothing tests it again. Observed at ARHT00ATA: E18 on 26 May 2026 held (91, 99) where (94, 103) is right, E32 on 27 May held wide lane -3 where -4 is right. Response under test: key `network.closed_loop.code_bias_gap_response` (off, revalidate, full), default off. Result 2026-11-22 (section 6): with the key off the user takes the wrong hold on the simulator (with the network's phase-bias reset inside the gap) and in both observed cases; "revalidate" releases it after 20 epochs and refixes right; "full" never takes it; no right hold released, off byte-identical, position within 5 mm. Question 5 (section 7): 2 wrong Galileo holds in the day-long users (607 of 1.57 million held satellite-epochs), both from this defect, where the twin check counts none. Armed 2026-11-22 at `full` in the two reference files (the author's "Adopt all improvements"; ledger ARMED). Open since 2026-12-08: the test of a held wide lane leaves the antenna offsets out (last heading).
+- **dates:** 2026-11-21 (pre-registered, before any run of the response); 2026-11-22 (results, sections 6 and 7); 2026-12-08 (the antenna offsets).
 - **knobs / posture:** `network.closed_loop.code_bias_gap_response` with `code_bias_gap_revalidate_ep` (20) and `code_bias_gap_window_ep` (120), derived into the consumer as `processing.ssr_code_bias_gap_response` and its two lengths; default "off", byte-identical. User replays only: the 24 h simulator network `runs_irm/_rap_irm_day24_s` with the SZZ000SIM user of `runs_nom/_rap_ufq_s129_f0`, and the poster's day-long ARHT users (`runs_nom/_rap_agu3_d10x_{146,147}_arht`) on their network products.
 - **code:** `include/realtime/CodeBiasGap.hpp`, `src/core/realtime/CodeBiasGap.cpp` (pure, unit-tested), `src/core/realtime/RealTimeEngineCodeBiasGap.cpp` (the engine seams), `AmbiguityResolver::forgetHeldPairs`; branch `user/code-bias-gap-2026-11-21`.
 - **run dirs:** `D:\GnssProcessorSupport\gates\e18_wide_lane\runs\cbg_*`; tools and reports in `D:\GnssProcessorSupport\gates\e18_wide_lane\` (`REPORT_1.md`, `REPORT_2.md`, `tools\`).
@@ -155,3 +155,33 @@ all from a missing code bias (ARHT E18 day 146, ARHT E32 day 147). Between 0.5 a
 epochs, mostly E11 and E19 at -0.5 to -0.6 at many receivers (a satellite-wide half-cycle code-phase disagreement of
 the network's biases, which the code cannot decide), not counted. GPS not graded (Report 1: a +2 wide-lane frame on
 ten satellites and tails that need their own look). The poster's 85 starts: no wrong Galileo hold from a gap.
+
+## 2026-12-08, 15:45: the test of a held wide lane leaves the antenna offsets out
+
+**The re-validation would release right holds of GPS III satellites, and some of E11 and E19. It has not been seen to.** The test compares the
+held wide lane with the receiver's raw code and phase. The filter corrects the antenna offsets band by band, and the test does not. Account:
+`D:/GnssProcessorSupport/gates/ge_port_2026-12-06/HELD_MW_REREAD.md`. Nothing is changed or built.
+
+- **Shown on three logged tests,** the mean over 20 epochs in cycles: 143_arht E14 logged -0.008, worked out again without the offsets -0.008
+  and with them -0.053; 146_arht E18 +0.048, +0.048 and -0.019; 153_arht E18 +0.082, +0.083 and +0.008.
+- **How often a hold would fail,** over 0.5 cycle, in 95,989 stretches of 20 held epochs (2026 days 143 to 147 and 153 to 155):
+
+| | as the engine reads it | with the offsets |
+|---|---|---|
+| GPS III (G01 G04 G11 G13 G14 G18 G20 G21 G23 G28) | **99.0 %** | 0.3 % |
+| other GPS | 6.2 % | 0.2 % |
+| E11 and E19 | **12.2 %** | 1.0 % |
+| other Galileo | 0.8 % | 0.5 % |
+
+- **A release opens a new window,** so the next right hold is tested and released as well.
+- **In the rows of record it did no harm:** of 272 starts with two systems only E14 and E18 had gaps, and all six holds tested were kept. The
+  GPS-only rows and the simulator had no gap.
+
+**Two sentences of section 7 have another reason,** *likely*: the judge there, `wl_truth.py`, forms the same value; its runs were not read again.
+
+- "a satellite-wide half-cycle code-phase disagreement of the network's biases", E11 and E19: it is their antenna offsets. With them in, E11 goes
+  from 0.41 to 0.03 cycle and E19 from 0.36 to 0.04, in other runs, of days 143 to 147 and 153 to 155.
+- "a +2 wide-lane frame on ten satellites": the ten are the GPS III satellites, and their offsets make 2.2 cycles (card ARU found this on
+  2026-11-10, its section 4). With them in, GPS can be graded: 3,872 readings, none over 0.42.
+
+The five segments called wrong there (E18, E32) stand: the offsets move those two satellites by under 0.1 cycle.
