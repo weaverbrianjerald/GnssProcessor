@@ -11,6 +11,7 @@
 #include "filter/PostFitEventLog.hpp"
 #include "filter/PostFitScreenTrace.hpp"
 #include "filter/CovarianceAudit.hpp"
+#include "realtime/EpochCadence.hpp"
 #include "aiding/AidingTypes.hpp"
 #include "common/Constants.hpp"
 #include "common/SignalBand.hpp"     // ObsType
@@ -405,6 +406,9 @@ namespace GnssProcessor {
          *        clear, post-fit actions on the named satellite and those left to the worst-row
          *        rule, by reason.
          *
+         * With @c estimation.innovation_identification_unprompted_slip_m on, both of these hold that key's calls too
+         * (@ref InnovationIdentificationCounters); the line's last part gives them apart.
+         *
          * RealTimeEngine prints it at the end of the replay (it calls neither
          * @ref logKalmanFilterTimings nor @ref logQcCounters).
          * @return The line; the counters are not reset.
@@ -641,6 +645,13 @@ namespace GnssProcessor {
         GnssTime innov_ident_time_{ -1, -1.0 };
         bool innov_ident_used_{ false };
         InnovationIdentificationCounters innov_ident_counters_;   ///< Printed and reset by logQcCounters.
+        /// Of estimation.innovation_identification_unprompted_slip_m (untouched when off): the post-fit phase residuals
+        /// of the last committed update (its last pass), its epoch, the spacing of those epochs, and what the decision
+        /// on the named satellite reads (takeUnpromptedEvidence_).
+        PhaseResiduals     phase_residuals_;
+        GnssTime           phase_residuals_time_{ -1, -1.0 };
+        EpochCadence       phase_residuals_cadence_;
+        UnpromptedEvidence unprompted_evidence_;
         CovarianceAudit cov_audit_;   ///< processing.cov_audit (measure-only; off: nothing computed or written).
         /// The forced handover the identity requested for a named pivot (pivot-handover key): its epoch, the old
         /// pivot and its constellation, and whether the next pass's edge (noteNamedPivotHandover_) was read.
@@ -1164,6 +1175,36 @@ namespace GnssProcessor {
          * @return true when the identification's response should run on this pass.
          */
         bool iterationActsUnprompted_(const PostFitQcWork& w) const;
+
+        /**
+         * @brief Reset the satellite the epoch's innovations name though no post-fit row is over its limit
+         *        (estimation.innovation_identification_unprompted_slip_m).
+         *
+         * Asked by the dispatch of a pass without a row over the limit, with the identity of the epoch's first pass,
+         * unused so far, and what was read of the named satellite then (@ref takeUnpromptedEvidence_).  The decision is
+         * @ref decideUnpromptedReset, the reset @ref resetInnovationNamedSatellite_.  One default-log line and one count
+         * per named satellite, reset or left in.  With the key off: nothing.
+         *
+         * @param w The post-fit pass's work.
+         * @return true when the satellite was reset.
+         */
+        bool resetNamedUnprompted_(PostFitQcWork& w);
+
+        /**
+         * @brief Read what @ref resetNamedUnprompted_ decides on, at the identification of the epoch's first pass,
+         *        before its update (estimation.innovation_identification_unprompted_slip_m).
+         *
+         * What stood before comes from the post-fit phase residuals of the epoch before.  That is the last epoch with a
+         * committed update, at most 1.5 nominal intervals back (@ref EpochCadence).  There is none after a gap, after an
+         * epoch without an update, or at the first two epochs, which give no interval yet.  A phase has none if it was
+         * not in the last pass then (absent, excluded or reset), or if its ambiguity restarts at this epoch.
+         *
+         * @param measurement The first pass's measurement.
+         * @param P           The covariance before the update.
+         * @param S_inv       The inverse of the innovations' covariance.
+         */
+        void takeUnpromptedEvidence_(const EpochMeasurement& measurement, const Eigen::MatrixXd& P,
+                                     const Eigen::MatrixXd& S_inv);
 
         /**
          * @brief Whether the worst-row rule leaves a held ambiguity's row out instead of re-seeding it from code:

@@ -42,6 +42,7 @@ struct GfJumpUserLinkEpoch {
     bool   flag{false};               ///< p < alpha and T > 0.
     bool   reject_no_pair{false};     ///< p < alpha but no integer pair explains the step better than no slip.
     double r_m{std::numeric_limits<double>::quiet_NaN()};        ///< The geometry-free step against the last clean step (m).
+    int    clean_back{1};             ///< How many epochs before this one that clean step ends (2 at the second flag in a row).
     double mw_step_m{std::numeric_limits<double>::quiet_NaN()};  ///< The one-epoch Melbourne-Wubbena step (m).
     /// Per term: the value about its centre (m), its scale (m) and degrees of freedom; NaN where absent.
     double y[kGfJumpUserTerms]{std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::quiet_NaN()};

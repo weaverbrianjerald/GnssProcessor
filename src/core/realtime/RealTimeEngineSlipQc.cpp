@@ -18,6 +18,7 @@
 #include "network/qc/CrossSectionTest.hpp"    // the small cross-section (the cold form)
 #include "math/StudentT.hpp"
 #include "realtime/GfJumpUser.hpp"        // the geometry-free jump test's result and counters
+#include "slip/GfJumpWitness.hpp"         // what the other phases say to a geometry-free flag
 #include "slip/PairStepDetector.hpp"      // the step test on two phases of one frequency
 #include "slip/SlipResetWatch.hpp"        // what a slip test's resets met
 #include <algorithm>
@@ -78,6 +79,9 @@ void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
     const bool gfu_armed = config_.getCycleSlipConfig().gf_jump_m > 0;
     std::map<std::string, GfJumpUserLinkEpoch> gfu_link;
     if (gfu_armed) gfJumpTest_(ctx, gfu_link);
+    // The satellites' other phases, which its response asks (estimation.cycle_slip.gf_jump_witness).
+    if (GfJumpWitness::armed(config_.getCycleSlipConfig()))
+        gfu_witness_.advance(modeled_obs, epoch_now_s, dt, ctx.gap_detected, config_.getCycleSlipConfig().lli_slip_mask);
 
     // Whether a satellite is the BSSD pivot for its constellation.  The
     // pivot's SD ambiguity is fixed at 0, so an in-frame integer shift has no
@@ -355,15 +359,14 @@ void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
     if (tc_armed) threeCarrierRespond_(ctx, tc_link, tc_mw_sats);
 
     // The geometry-free jump response (card GFU), then the pair-step test.  Each counts its resets of a satellite that
-    // another test resets at this epoch: one with an MW or LLI mandate; for the pair step also a geometry-free flag.
+    // another test resets at this epoch: one with an MW or LLI mandate; for the pair step also one the geometry-free
+    // test resets.
     const bool pair_step_armed = PairStepDetector::armed(config_.getCycleSlipConfig());
     if (gfu_armed || pair_step_armed) {
         std::set<std::string> reset_sats;
         for (const auto& sr : slip_results)
             reset_sats.insert(sr.satellite.empty() ? sr.amb_key.substr(0, sr.amb_key.find('_')) : sr.satellite);
-        if (gfu_armed) gfJumpRespond_(ctx, gfu_link, reset_sats);
-        for (const auto& [sat, o] : gfu_link)
-            if (o.flag) reset_sats.insert(sat);
+        if (gfu_armed) reset_sats.merge(gfJumpRespond_(ctx, gfu_link, reset_sats));
         if (pair_step_armed) testPairSteps_(ctx, reset_sats);
     }
 
@@ -394,8 +397,7 @@ const std::set<std::string>& RealTimeEngine::heldSatellites_() const {
     return ambiguity_resolver_ ? ambiguity_resolver_->heldSatellites() : kNoneHeld;
 }
 
-SlipReset RealTimeEngine::resetSlippedPhases_(const std::string& sat, const std::array<std::string, 2>& signals,
-                                              const std::set<std::string>& reset_sats) {
+SlipReset RealTimeEngine::slipResetMeets_(const std::string& sat, const std::set<std::string>& reset_sats) const {
     SlipReset out;
     out.satellite  = sat;
     out.held       = heldSatellites_().count(sat) > 0;
@@ -403,6 +405,12 @@ SlipReset RealTimeEngine::resetSlippedPhases_(const std::string& sat, const std:
     out.with_other = reset_sats.count(sat) > 0;
     if (last_ar_ran_)
         for (const auto& h : last_ar_result_.held_pairs) out.reference = out.reference || h.sat_ref == sat;
+    return out;
+}
+
+SlipReset RealTimeEngine::resetSlippedPhases_(const std::string& sat, const std::array<std::string, 2>& signals,
+                                              const std::set<std::string>& reset_sats) {
+    SlipReset out = slipResetMeets_(sat, reset_sats);
     for (const std::string& sig : signals) {
         const std::string key = StateKeys::makeAmbiguityKey(sat, sig);
         if (state_manager_->getAmbiguityIndex(key) < 0) continue;
@@ -760,7 +768,10 @@ void RealTimeEngine::logThreeCarrierSummary(const char* tag) const {
 // better than no slip.  The ionosphere-free term of the network's test is absent: the user has no ionosphere-free
 // time-difference detector.  The response resets the satellite's L1 and L2 ambiguities (reset, not repair: the
 // geometry-free change cannot say which carrier slipped); the held set's edges around each flag are counted with
-// identity (standing invariant 7).
+// identity (standing invariant 7).  With estimation.cycle_slip.gf_jump_witness the response first asks the satellite's
+// other phases (slip/GfJumpWitness.hpp): where they show that nothing broke, neither in the flagged step nor in the one
+// the test compares it with, the reset is withheld, and the next epoch looks again.  The test itself does not know of it:
+// its flags, arcs and scales stay the same.
 
 namespace {
 
@@ -898,8 +909,9 @@ void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJu
         st.o   = o;
         if (st.v.restarted) ++C.restarts;
         if (!st.v.tested) { out[obs.satellite] = o; continue; }
-        st.o.r_m       = st.v.r_m;
-        st.o.mw_step_m = st.v.mw_step_m;
+        st.o.r_m        = st.v.r_m;
+        st.o.clean_back = 1 + st.arc->flag_run;        // the flagged steps since the clean one
+        st.o.mw_step_m  = st.v.mw_step_m;
         st.unit[0] = gfArcJumpSlantFactor(obs.elevation);
         st.unit[1] = gfuMwUnit(obs, l1, l2, c1, c2);
         st.val[0]  = st.v.r_m / st.unit[0];
@@ -1014,22 +1026,69 @@ void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJu
     }
 }
 
-void RealTimeEngine::gfJumpRespond_(RtEpochContext& ctx, const std::map<std::string, GfJumpUserLinkEpoch>& gf,
-                                    const std::set<std::string>& mw_sats) {
+std::set<std::string> RealTimeEngine::gfJumpRespond_(RtEpochContext& ctx,
+                                                     const std::map<std::string, GfJumpUserLinkEpoch>& gf,
+                                                     const std::set<std::string>& mw_sats) {
     auto log = log_manager_.getLogger("rt_engine");
     const std::set<std::string>& held = heldSatellites_();
     logHeldSetEdges(*log, ctx.epoch_prefix, "GF jump", gfu_resets_.begin(held));
+    const bool witness = GfJumpWitness::armed(config_.getCycleSlipConfig());
+    std::set<std::string> reset_sats;
     for (const auto& [sat, o] : gf) {
         if (!o.flag) continue;
+        std::string other_phases;   // what they said, at the end of the line
+        if (witness) {
+            const SlipReset     met     = slipResetMeets_(sat, mw_sats);
+            const GfJumpVerdict verdict = gfu_witness_.judge(sat, o.sig1, o.sig2, o.clean_back, met);
+            if (verdict.withheld) {
+                log->info("{}GF jump withheld {} tow {:.1f}: {}; r {:+.4f} m (scale {:.4f}, {}), p {:.2e}, pair "
+                          "({:+d},{:+d}), el {:.1f}; {}{}", ctx.epoch_prefix, sat, ctx.current_time.tow,
+                          verdict.reading.text(), o.r_m, o.s[0], o.form[0], o.p, o.n1, o.n2, o.el, met.text("a mandate"),
+                          verdict.comparedText());
+                noteConsumerSatEvent_(sat + "|" + o.sig1, "gf_jump_withheld");
+                continue;
+            }
+            other_phases = "; other phases: " + verdict.reading.text() + verdict.comparedText();
+        }
         const SlipReset reset = resetSlippedPhases_(sat, { o.sig1, o.sig2 }, mw_sats);
         gfu_resets_.add(reset);
+        reset_sats.insert(sat);
         log->info("{}GF jump {}: {}/{} r {:+.4f} m (scale {:.4f}, {}), MW step {:+.3f} m (scale {:.3f}, {}), p {:.2e}, "
-                  "T {:.1f}, pair ({:+d},{:+d}), el {:.1f}; {}",
+                  "T {:.1f}, pair ({:+d},{:+d}), el {:.1f}; {}{}",
                   ctx.epoch_prefix, sat, o.sig1, o.sig2, o.r_m, o.s[0], o.form[0], o.mw_step_m, o.s[1], o.form[1],
-                  o.p, o.t, o.n1, o.n2, o.el, reset.text("a mandate"));
+                  o.p, o.t, o.n1, o.n2, o.el, reset.text("a mandate"), other_phases);
         noteConsumerSatEvent_(sat + "|" + o.sig1, "gf_jump");
     }
+    if (witness) gfJumpLateResets_(ctx, gf, mw_sats, reset_sats);
     gfu_resets_.end(held);
+    return reset_sats;
+}
+
+void RealTimeEngine::gfJumpLateResets_(const RtEpochContext& ctx, const std::map<std::string, GfJumpUserLinkEpoch>& gf,
+                                       const std::set<std::string>& mw_sats, std::set<std::string>& reset_sats) {
+    auto log = log_manager_.getLogger("rt_engine");
+    for (const GfJumpSecondLook& look : gfu_witness_.secondLooks()) {
+        if (look.reading.quiet()) continue;
+        const std::string& sat = look.satellite;
+        if (!look.reading.read()) {
+            const auto it = gf.find(sat);
+            log->info("{}GF jump withheld before, not read now {} tow {:.1f}: {}; the test {} now", ctx.epoch_prefix, sat,
+                      ctx.current_time.tow, look.reading.text(),
+                      it == gf.end() || !it->second.tested ? "does not test it"
+                      : it->second.flag                    ? "flags it again"
+                                                           : "does not flag it");
+            continue;
+        }
+        std::string met = "reset with the test's new flag";
+        if (reset_sats.insert(sat).second) {
+            const SlipReset reset = resetSlippedPhases_(sat, { kGfJumpWitnessTaken[0], kGfJumpWitnessTaken[1] }, mw_sats);
+            gfu_resets_.add(reset);
+            met = reset.text("a mandate");
+        }
+        log->info("{}GF jump late {} tow {:.1f}: {}; {}", ctx.epoch_prefix, sat, ctx.current_time.tow, look.reading.text(),
+                  met);
+        noteConsumerSatEvent_(sat + "|" + kGfJumpWitnessTaken[0], "gf_jump_late");
+    }
 }
 
 void RealTimeEngine::logGfJumpSummary(const char* tag) const {
@@ -1040,7 +1099,8 @@ void RealTimeEngine::logGfJumpSummary(const char* tag) const {
         elev += (elev.empty() ? "" : ", ") + std::to_string(b) + "-" + std::to_string(b + 10) + " "
               + std::to_string(tf[1]) + "/" + std::to_string(tf[0]);
     const double per_k = C.tests > 0 ? 1000.0 * static_cast<double>(C.flags) / static_cast<double>(C.tests) : 0.0;
-    log_manager_.getLogger("rt_engine")->info(
+    auto log = log_manager_.getLogger("rt_engine");
+    log->info(
         "[RT] Geometry-free jump test ({}, m {}, card GFU): {} L1/L2 satellite-epoch(s), {} restart(s), {} for loss "
         "of lock; {} test(s), {} untested; terms GF own {} / cross-section {} / none {}, MW own {} "
         "(at the floor {}) / cross-section {} / none {}; exact law; {} flag(s) ({:.2f} per 1,000), {} rejected for no "
@@ -1050,6 +1110,11 @@ void RealTimeEngine::logGfJumpSummary(const char* tag) const {
         C.terms_none[1],
         C.flags, per_k, C.rejects_no_pair, gfu_resets_.counts().text("an MW or LLI mandate"),
         elev.empty() ? std::string("none") : elev, C.min_p, C.min_p_id.empty() ? std::string("none") : C.min_p_id);
+    if (!GfJumpWitness::armed(config_.getCycleSlipConfig())) return;
+    log->info("[RT] Geometry-free jump test asks the other phases ({}): {}", tag, gfu_witness_.summary());
+    if (gfu_witness_.neverRead())
+        log->warn("[RT] Geometry-free jump test ({}): it is to ask the other phases and never read them, though flagged "
+                  "satellites have L2C and L5.", tag);
 }
 
 // =====================================================================

@@ -227,6 +227,7 @@ add_library(gnss_core STATIC
 	src/core/slip/TurboEditBridge.cpp
 	src/core/slip/SoftLliBridge.cpp
 	src/core/slip/JumpGapFitter.cpp
+	src/core/slip/GfJumpWitness.cpp
 	src/core/slip/PairStepDetector.cpp
 	src/core/slip/SlipResetWatch.cpp
 	src/core/slip/SlipBridgeKernel.cpp
@@ -883,6 +884,8 @@ add_executable(gnss_tests
     tests/test_innovation_screen_engine.cpp
     tests/test_three_carrier_user_engine.cpp
     tests/test_gf_jump_user_engine.cpp
+    tests/test_gf_jump_witness.cpp
+    tests/test_gf_jump_witness_engine.cpp
     tests/test_pair_step_detector.cpp
     tests/test_pair_step_engine.cpp
     tests/test_slip_reset_watch.cpp
@@ -961,6 +964,7 @@ add_executable(gnss_tests
     tests/test_innovation_identification.cpp
     tests/test_innovation_pivot_handover.cpp
     tests/test_innovation_iterate.cpp
+    tests/test_innovation_unprompted.cpp
     tests/test_post_fit_event_log.cpp
     tests/test_postfit_screen_trace.cpp
     tests/test_ar_wl_branch_reasons.cpp
