@@ -10,22 +10,24 @@
   such a pass. (2) Three JAVAD TRE_3 DELTA receivers with old firmware (WTZZ00DEU, BADG00RUS, SVTL00RUS) share a pattern of
   steady offsets, about 1 cm on G25 and G29; holding G25 costs WTZZ about 3 cm of height in one hour of day 145.
   (3) Other steady offsets are rare: 7 of 709 GPS links over 1 cm. The GPS-only network without BOR1 was then run: no
-  integer differs, and by its lines it does not settle sooner on the whole. No code; nothing armed.
+  integer differs, and by its lines it does not settle sooner on the whole. The two-system networks without BOR1 hold no
+  different integer either, and the users' 272 starts on them show neither harm nor gain. No code; nothing armed.
 - **dates:** 2026-12-08
 - **knobs / posture:** none changed.
 - **code:** none.
 - **run dirs:** read: `C:/GnssProcessorSupport/runs_b8` (networks BA8N, GPS only, and GE8, two systems) and
-  `D:/GnssProcessorSupport/runs_hft` (the networks without BOR1). Pages and scripts:
+  `D:/GnssProcessorSupport/runs_hft` (the networks without BOR1: `_rap_nob_*` GPS only, `_rap_geb_*` two systems); run:
+  `D:/GnssProcessorSupport/runs_nobor1` (the users' starts on `_rap_geb_*`), engine m1207r30. Pages and scripts:
   `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/` (`RX_SAT_PHASE_OFFSETS.md`, `BOR1_QUARTER_CYCLE.md`,
-  `WTZZ_145_FULL_HOLD.md`; scripts `rso_*`, `bq_*` and `wz_*` in `gjw_build/`) and
-  `D:/GnssProcessorSupport/gates/treehigh_2026-12-08/NO_BOR1.md`.
+  `WTZZ_145_FULL_HOLD.md`, `NO_BOR1_ROWS.md`; scripts `rso_*`, `bq_*` and `wz_*` in `gjw_build/`, and `nbr_*`) and
+  `D:/GnssProcessorSupport/gates/treehigh_2026-12-08/` (`NO_BOR1.md`, `NO_BOR1_GE.md`).
 - **source:** the managing session's orders of 2026-12-08 (decisions S101, S105, S106 and S108).
 
-**Outcome.** Open; no code, nothing armed. BOR1's GPS phase is a quarter of a cycle off on about a third of its passes in
-2026. The fault is BOR1's own, and nothing in its file marks a pass. Three JAVAD TRE_3 DELTA receivers with old firmware
-share offsets of about 1 cm on G25 and G29, which costs WTZZ height whenever G25 is held. Other steady offsets are rare.
-Without BOR1 the GPS-only network holds no different integer and is not sooner by its lines. Whether BOR1 stays in the
-reference files, and any correction or noise floor by receiver, are the author's.
+**Outcome.** Open; no code, nothing armed. BOR1's GPS phase is a quarter of a cycle off on about a third of its passes in 2026.
+The fault is BOR1's own, and nothing in its file marks a pass. Three JAVAD TRE_3 DELTA receivers with old firmware share offsets
+of about 1 cm on G25 and G29, which costs WTZZ height. Other steady offsets are rare. Without BOR1 no network holds a different
+integer, and the two-system users show neither harm nor gain. Whether BOR1 stays in the reference files, and any correction or
+noise floor by receiver, are the author's.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -205,3 +207,51 @@ at minute 27.5 (median), 37.25 with BOR1, and GPS has 5.7 % fewer unsettled sate
   receiver's side that goes with the direction and is not steady by satellite. The cause is not found (card
   [DFG3](../user-ar/DFG3-USER-RATIO-THRESHOLD.md)).
 - **Correction to section 2:** "the 05:00 start" is the five-hour start, which begins at 01:00.
+
+## 2026-12-08, 13:23: the users' starts on the two-system networks without BOR1
+
+The last row of section 5: the 17 receivers on the eight days, 3 h and 5 h (272 starts), on the networks of section 6 and against the
+same starts with BOR1, at a ratio of 4 (`NO_BOR1_ROWS.md`; the lines, written before the runs, in `NO_BOR1_ROWS_SPEC.md`). WTZZ is
+apart, so the lines are read on 256 starts.
+
+**No harm, and no gain by the lines.** The users' starts give no reason to keep BOR1 in the network. Nothing is armed.
+
+| line | with BOR1 | without | |
+|---|---|---|---|
+| S1: held sets that read wrong (272 starts) | 0 | 0 | met |
+| S2: settled over 2 cm worse | | none (worst +0.29) | met |
+| S3: first lasting hold sooner, later (the same epoch at 214) | | 22, 20 | met, as chance gives (0.88) |
+| G1: late (over 30 min) or never | 26 | 27 | not met |
+| first lasting hold at 50, 75, 90 %, min | 12.5, 16.0, 31.0 | 12.5, 17.0, 31.5 | |
+| G2: settled error at 50, 75, 90 %, cm | 1.47, 2.01, 3.10 | 1.48, 2.00, 3.10 | met |
+| G3: minutes over three stated sigmas | 702.0 | 673.5 | met, by one start (147_utqi 5 h), likely by chance |
+
+- **One effect is BOR1's own: day 146 at 01:00.** G15 hangs from BOR1 on a quarter pass and has not settled, so the users' phase on it
+  restarts at every epoch. Without BOR1 it has settled: ASCG holds at 16.5 minutes for 41.5, HARB at 9.0 for 14.5.
+- **Galileo pays a little there.** Over the network's first three hours it is level, as section 6 has it (1,268.5 unsettled
+  satellite-minutes to 1,270.0 on day 146). But the 5 h users start at minute 60, and E27, E29 and E30 settle at 69.5 minutes for 62.5.
+  After minute 60 Galileo rises from 36.5 to 57.5 satellite-minutes, and GPS falls from 149.0 to 101.0.
+- **WTZZ,** 457 km from BOR1, does not change: 14 of its 16 starts hold at the same epoch, two an epoch later.
+
+### How the held sets were judged
+
+None of the 8,199 arcs is wrong: 913,494.5 satellite-minutes are right, 685.0 not judged (low, or under 10 minutes).
+
+- **Against the baseline's integers,** with the shift between the two networks taken out, all are right but 19 arcs. These are the
+  check's own fault: it takes one shift for each half hour, but a network may count a satellite's cycles anew within one (G01 and G03 on
+  day 143, G21 on 146). Read epoch by epoch, the shift is the same at every receiver, at all 15,931 pairs and epochs with two or more.
+- **Where the baseline does not hold the arc,** the reading against the other held satellites is at most 0.20 cycle.
+- **The 3 h against the 5 h start:** of 14,176 pairs of satellites that both hold, 13,060 have the same integers and 1,116 differ by
+  a turn of the wind-up that the phase shows. None disagrees.
+
+### The candidate, if the author takes BOR1 out
+
+Whether BOR1 leaves the reference files is the author's. The runs without it, all on days 143 to 147 and 153 to 155:
+
+| | in |
+|---|---|
+| the GPS-only networks | `D:/GnssProcessorSupport/runs_hft/_rap_nob_n<day>_6` |
+| the two-system networks | `D:/GnssProcessorSupport/runs_hft/_rap_geb_n<day>_6` |
+| the two-system users' starts | `D:/GnssProcessorSupport/runs_nobor1` |
+
+Not run: the GPS-only users' starts.
