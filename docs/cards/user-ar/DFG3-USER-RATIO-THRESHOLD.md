@@ -10,7 +10,8 @@
   2026-12-08; GPS-only misses one of its lines narrowly. The value 3 was run with two systems only, and is not armed. Open finding, two
   systems: two wrong sets that no ratio threshold would have kept out, E29 at 143_wuh2 and G30 at 155_pohn.
   E29's is explained: WUH2's own phase error on E29's path, and a ratio that only rounds one float. The fixing mask at 25 and at 30 degrees
-  was run and is stopped; it stays at 20. Open also: Galileo wide lanes that only the plain cap on the fraction lets in, at SCRZ and UTQI.
+  was run and is stopped; it stays at 20. The wide lanes that only the plain cap on the fraction lets in, at SCRZ and UTQI, were read one
+  by one: none is wrong, and the cap stays.
 - **dates in the text:** 2026-12-08
 - **knobs / posture:** `estimation.ambiguity_resolution.ratio_threshold`: loader default 3; 4 in the GPS + Galileo and the GPS-only
   reference files. The frozen and BeiDou lineages do not set it.
@@ -20,7 +21,7 @@
   `D:/GnssProcessorSupport/runs_fixmask` (the fixing mask at 25 and 30 degrees).
 - **source:** the managing session's orders of 2026-12-08. The lines, written before the runs, are in `RATIO_STAGE1_SPEC.md`,
   `RATIO_ROWS_SPEC.md`, `FIX_MASK_SPEC.md` and `RATIO_GPS_SPEC.md`, the results in `RATIO_STAGE1.md`, `RATIO_ROWS.md`, `E29_WUH2.md`,
-  `FIX_MASK.md` and `RATIO_GPS.md`, all in `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/`.
+  `FIX_MASK.md`, `RATIO_GPS.md` and `WL_CAP.md`, all in `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/`.
 
 **Outcome.** The user accepts a set of integers at a ratio of 4, in place of 5, in the GPS + Galileo reference files and in the GPS-only
 ones. No held set reads newly wrong and no start holds later; of 256 starts each, 68 hold sooner with two systems and 74 with GPS alone.
@@ -333,3 +334,59 @@ What stays as it was: the GPS-only networks, and set A (RGS8 and RGL8, 20 receiv
 1. The slope of the air at POHN and CIBG, the cause of G3's miss.
 2. The GPS-only networks' built-in users at 4: not rerun.
 3. Set A at 4: not run, 40 starts.
+
+## 2026-12-08, 15:45: the wide lanes that come in through the plain cap
+
+**None of the 591 is wrong by either judge. The cap and `wl_rounding_adds` stay as they are, and no run is made** (the managing session's
+decision, in the author's absence). A desk study of the entries at the armed fixing mask of 20 degrees, with two systems; full account in
+`WL_CAP.md`, where the forecast and the bars were written before the first was judged.
+
+### The keys
+
+All under `estimation.ambiguity_resolution`, as in the GPS + Galileo reference files.
+
+| | key | rule |
+|---|---|---|
+| the cap | `wl_max_frac`, not set: the loader's 0.40 | the fraction plus three stated sigmas is at most 0.40 cycle |
+| the rounding test | `wl_admit_rounding_test` true, `wl_rounding_alpha` 1e-6, `wl_rounding_receiver_scale` true | the odds of a wrong integer are at most one in a million for 120 s, with the sigma times the receiver's own scale |
+| how the two join | `wl_rounding_adds` true | either one lets the lane in |
+| the newcomer test | `wl_newcomer_settle_test` true | Galileo only, while a set is held: the float has not drifted over the last 20 searches |
+
+- **Only SCRZ and UTQI have such entries,** because the receiver's scale is about 3.9 and 2.3 there. At the other 14 receivers its median is
+  under 1, where it does nothing.
+- **What would make the rounding test bind:** `wl_rounding_adds` false, or `wl_max_frac` 0.
+
+### The 591, of 7,217 entries
+
+| | entries | other runs agree | the code's own mean reads right | read by neither |
+|---|---|---|---|---|
+| SCRZ, GPS | 146 | 125 | 137 | 5 |
+| SCRZ, Galileo | 160 | 153 | 140 | 2 |
+| UTQI, GPS | 188 | 175 | 90 | 10 |
+| UTQI, Galileo | 97 | 95 | 85 | 2 |
+| **all** | **591** | **548** | **452** | **19** |
+
+- **474 read right on evidence of their own, 98 more only by runs that share most of their code, 19 by neither.** The 19 read within 0.28
+  cycle too, but with a sigma over the bar.
+- **The second judge** is the Melbourne-Wubbena mean of the whole arc, 00:00 to 10:00, against the search's reference satellite. It calls the
+  one known wrong lane wrong: E23 at 155_scrz 5 h, held at a mask of 25, reads -0.95 +- 0.17. On 5,634 entries at the other 14 receivers it
+  reads 0.22 cycle at the 95th percentile and 0.53 at most; wrong begins at 0.65.
+- **The odds overstate the danger.** Added up, the rounding test's own odds say that 16 of the 591 should be wrong.
+
+### The cost, if the rounding test bound
+
+| | SCRZ | UTQI | the other 14 |
+|---|---|---|---|
+| entries refused at their time | 306 of 399 | 285 of 503 | 0 |
+| held satellite-minutes that rest on such lanes | 73 % | 53 % | 0 |
+| first lasting sets with such a lane | 16 of 16 | 12 of 15 | 0 |
+
+- **SCRZ would lose hours.** All its first sets are made of cap lanes alone, at 16 to 45 minutes. In the runs that never fix (days 143 to 147),
+  the rounding test has four lanes ready after 64 to 279 minutes. So a hold sooner than that is unlikely.
+- **UTQI:** of the 12 sets, nine keep 4 to 11 other lanes and might hold near their present time; three keep one lane and would be later.
+
+### What it does not show
+
+- A third receiver with code as poor as SCRZ's or UTQI's.
+- The simulator's entries, which were not counted.
+- What becomes of a held pair when the search's reference changes, if the rounding test bound.
