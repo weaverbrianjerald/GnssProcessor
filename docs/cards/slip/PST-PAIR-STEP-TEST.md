@@ -86,3 +86,19 @@ base states 12 (5 h).
 394 starts): no wrong integer, no first hold later than the base's, settled error worse by at most 0.18 cm. At the 17 starts
 where both act, all 560 arcs are on the integers each key holds alone. No satellite the pair step resets is refused by the
 newcomer test: the one reads GPS, the other Galileo.
+
+## 2026-12-07, after the arming: the GPS-only cost at 145_bake, corrected
+
+**The 79 cm in the table above is not the base's worst.** It is the largest from 03:37:00 on, the window section 5a of the
+specification set for the storm. The GPS-only 3 h start reads 93 cm without the key at 03:33:30, stated as 19:
+
+| GPS-only | largest error, cm: without the key, with it | stated there |
+|---|---|---|
+| 3 h | **93** to 124 | **19** to 69 |
+| 5 h | 108 to 120 | 12 to 67 |
+
+- **The pair step was right at all 44 resets.** At each L2W broke, and L1C, L2C and L5 did not.
+- **The jump at 03:37:00 is that large because of the geometry-free test** (`gf_jump_m`). It wrongly resets a fifth satellite,
+  G28, at the same epoch. Three are left, too few for a position. This is read from the files, not yet tested by a run.
+
+Full reading: `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/PAIR_STEP_GPS_ONLY.md`.
