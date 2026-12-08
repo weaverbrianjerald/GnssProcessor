@@ -121,5 +121,8 @@ integration line with the named reset (card [NSR](../user-ar/NSR-NAMED-SATELLITE
 - **Unit cases:** they pass (Debug, commit c2660f0).
 - **Key off:** 6 of 6 starts are the baseline's to the byte (`D:/GnssProcessorSupport/gates/ge_port_2026-12-06/gjw_build/nsr2_off.txt`).
 
-**Open:** arm B of amendment A4, with the named reset as its base. In GPS-only that reset is now in the reference files; in two
-systems it stays off.
+**Open:** arm B of amendment A4.
+
+- **GPS-only:** its base has the named reset, which is now in the reference files. With it 146_ascg stands at 65 cm after minute 60,
+  not at 20, so the first form's "20 to 77" is not what arm B is read against.
+- **Two systems:** the named reset is off there, so arm B would be the witness alone against the baseline.

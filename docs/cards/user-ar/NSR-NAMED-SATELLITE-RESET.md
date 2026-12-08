@@ -5,18 +5,18 @@
 - **id:** NSR
 - **topic:** user-ar
 - **status:** open
-- **summary:** The user resets a satellite only when a post-fit residual is over its limit, and a break that the update takes
-  in leaves none. With this key the satellite the innovations name is reset then too, if it broke at this epoch by 8 cm or
-  more in the ionosphere-free combination. Key `estimation.innovation_identification_unprompted_slip_m`, default 0 (off); 0.08 m
+- **summary:** The identification resets the satellite it names only when a post-fit residual is over its limit, and a break that
+  the update takes in leaves none. With this key that satellite is reset then too, if it broke at this epoch by 8 cm or more in
+  the ionosphere-free combination. Key `estimation.innovation_identification_unprompted_slip_m`, default 0 (off); 0.08 m
   in the GPS-only reference files since 2026-12-07.
 - **source:** the managing session's order of 2026-12-07; the specification
   `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/NAMED_RESET_SPEC.md`, with its amendments.
 
-**Outcome.** Armed at 0.08 m in the GPS-only reference files on 2026-12-07; off in two systems, which gain nothing. The first form, by
-size alone, reset held and wandering satellites and was not armed. The narrower form also asks that the satellite is not held,
-that the size is a step of this epoch, and that one other satellite is to spare. Of 64 GPS-only starts it makes 9 better and 1
-worse; six of the nine are one receiver, WUH2. It resets no held satellite, and no wrong integer was found. The cost is the first
-hour at 146_ascg.
+**Outcome.** Armed at 0.08 m in the GPS-only reference files on 2026-12-07; off in two systems, where no start of 40 is better. The
+first form, by size alone, reset held and wandering satellites and was not armed. The narrower form also asks that the satellite is
+not held, that the size is a step of this epoch, and that one other satellite is to spare. Of the 64 GPS-only starts it can change,
+9 are better and 1 worse; six of the nine are WUH2. It resets no held satellite, and there is no wrong integer that the base does
+not hold. The chief cost is 146_ascg, worse from minute 30 to 72.
 
 ## 2026-12-07: the key, the code and the unit cases
 
@@ -174,13 +174,16 @@ and worse if either rises by as much.
 | starts | better | worse |
 |---|---|---|
 | the development set, which chose the rule: 15 of 5 h | 6: wuh2 143, 144, 146, 153; 144_utqi; 145_tong | 1: 146_ascg |
-| step 2: the other 26 of 5 h | 0 | 0 |
-| **never run before: 23 of 3 h** | **3:** 145_bake (32.7 to 16.2 cm), 146_wuh2 (35.5 to 15.9), 153_wuh2 (59.3 to 9.7) | **0** |
+| step 2: the other 26 of 5 h, never run with the key before | 0 | 0 |
+| **23 of 3 h, never run with it before either** | **3:** 145_bake (32.7 to 16.2 cm), 146_wuh2 (35.5 to 15.9), 153_wuh2 (59.3 to 9.7) | **0** |
 
+- **These are the 64 starts that the rule can change,** of 312 in the field; 24 of them have no reset. The 9 to 1 is 8 to 1 without
+  145_tong, which is also listed as a cost.
 - **The three conditions of [N8] hold:** no stop line is met; over all starts the better are at least three times the worse (9 to
   1); on the new ones the worse are no more than the better (3 to 0).
 - **On the 23:** 34 resets in 15 starts, none of a held satellite; all 147 arcs on the base's integers; the first lasting hold
-  unchanged but at 153_utqi (83.5 to 84.0 min). The three starts that the forecast left out are the base's to the byte.
+  unchanged but at 153_utqi (83.5 to 84.0 min). Three of the starts that the forecast left out were run too, and are the base's to
+  the byte.
 
 **The GPS-only baseline with the key** (`BASELINE_GPS_NAMED_RESET.md`): 40 of its 312 field starts have a reset, 96 in all. They are
 read in `runs_nr2`, the other 272 in `runs_b8`; the map is `gjw_build/nsb_map.csv`.
@@ -191,7 +194,11 @@ read in `runs_nr2`, the other 272 in `runs_b8`; the map is `gjw_build/nsb_map.cs
 - **The networks stand:** the built-in users of the nine GPS-only networks name no satellite at any epoch, and the key acts on users
   only.
 
-**Two systems: off.** Of 40 starts none is better or worse, and 145_tong settles 0.53 cm worse, where 0.5 was allowed.
+**Two systems: off.** By the tally none of 40 starts is better or worse. 145_tong, not one of the 40, settles 0.53 cm worse, where 0.5
+was allowed.
+
+- Eight of the 40, and 145_tong, ran on the old wet delay walk of 1e-9; the reference files have 3e-9.
+- One first lasting hold is sooner, which the tally does not read: 144_utqi's, 80.5 to 61.5 min.
 
 **Step 2 is a reading for harm only.** The tally of [N7] could hardly show a gain on its 58 starts, both lineages, because their
 bases had almost nothing over 10 cm to lose. That was a design error of the managing session.
@@ -206,6 +213,25 @@ bases had almost nothing over 10 cm to lose. That was a design error of the mana
 - **145_tong, 5 h:** it holds sooner (118.0 min for 186.5), but the hold does not last: 33 % of the time after the first hour, for
   47.
 
+**No line by the filter's state is added** (`NAMED_RESET_TIMING.md`, a desk study; its bands and test were written first). A rule
+that waits for the hold, or for a small stated error, is not supported:
+
+| first resets, GPS-only | help | cost | do nothing |
+|---|---|---|---|
+| 15 before the first lasting hold | 8 | 1 | 6 |
+| 24 readable ones after it | 6 | 1 | 17 |
+
+*Help and cost: the mean error of the next ten minutes moves by over 1 cm.*
+
+- **Either line would turn the 9 to 1 into 6 to 0,** by the stated error perhaps 7 to 0. It stops the one cost and three gains, and
+  the six that are left are all WUH2.
+- **146_ascg's early resets help.** Its cost builds up after the sixth of the eight, at minute 36.5.
+- **145_bake's cost is not one of convergence.** The 5 h start, which has held since minute 45.5, pays it too, at the same clock time.
+- The numbers are small, so a dependence is not excluded. Any line read from these starts is fitted to them.
+
+**How a sentence above should read.** "A quiet receiver names steps of a few centimetres that are no break" (first section, "Why the
+size and not the statistic"): a receiver whose phase wanders does. 145_tong's wanders by 10 cm over minutes.
+
 **Not shown:**
 
 - Six of the nine better starts are WUH2. One count per receiver gives 4 to 1.
@@ -213,6 +239,9 @@ bases had almost nothing over 10 cm to lose. That was a design error of the mana
   a reset.
 - The simulator names no satellite in 122 starts. The key is inert there, and nothing is read against the truth.
 
-**Open:** the one break of a held satellite that is left in (G06 at 154_utqi, 05:25:00; the pair step resets it 30 s later); the
-first hour at 146_ascg; receivers with breaks other than WUH2; the witness's second form (card
-[GJW](../slip/GJW-GEOMETRY-FREE-JUMP-WITNESS.md)) on top of this rule, unrun.
+**Open:**
+
+- The one break of a held satellite that is left in (G06 at 154_utqi, 05:25:00; the pair step resets it 30 s later).
+- Whether the key helps at receivers other than WUH2. They have 51 of the 96 resets, in 26 of the 40 starts: 3 better and 1 worse, or
+  2 and 1 without 145_tong.
+- The witness's second form (card [GJW](../slip/GJW-GEOMETRY-FREE-JUMP-WITNESS.md)) on top of this rule, unrun.
