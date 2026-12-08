@@ -1846,6 +1846,17 @@ namespace GnssProcessor {
                       "Melbourne-Wubbena steps in each satellite's own variance (the receiver's cross-section before "
                       "it has m values), alpha 1e-3; a flag resets L1 and L2.  SOLVE-AFFECTING.",
                       cycle_slip_.gf_jump_m);
+        // Whether that test asks the satellite's other phases before it resets.
+        cycle_slip_.gf_jump_witness =
+            jval<bool>(json, "estimation.cycle_slip.gf_jump_witness", "cycle_slip_gf_jump_witness", false);
+        if (cycle_slip_.gf_jump_witness && cycle_slip_.gf_jump_m <= 0) {
+            log->warn("estimation.cycle_slip.gf_jump_witness is INERT without estimation.cycle_slip.gf_jump_m; set to "
+                      "false.");
+            cycle_slip_.gf_jump_witness = false;
+        }
+        if (cycle_slip_.gf_jump_witness)
+            log->warn("User geometry-free jump test asks L2C, L5 and L1W first: a flag at which they show that nothing "
+                      "broke resets nothing.  SOLVE-AFFECTING.");
         // The step test on GPS L2W against L2C at the user; 0 is off.
         cycle_slip_.pair_step_cyc =
             jval<double>(json, "estimation.cycle_slip.pair_step_cyc", "cycle_slip_pair_step_cyc", 0.0);

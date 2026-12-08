@@ -54,6 +54,7 @@
 #include "network/qc/CrossSectionTest.hpp"     // The small cross-section pool of the three-carrier test's cold form
 #include "network/slip/GfArcJump.hpp"          // The geometry-free jump test's arc state (one owner with the network)
 #include "realtime/GfJumpUser.hpp"             // The user's geometry-free jump test: per-satellite result and counters
+#include "slip/GfJumpWitness.hpp"              // What the satellite's other phases say to a geometry-free flag
 #include "slip/PairStepDetector.hpp"           // The user's step test on two phases of one frequency
 #include "slip/SlipResetWatch.hpp"             // What a slip test's resets met
 #include "realtime/PbStepTranslateLedger.hpp"  // Every-step ambiguity translation ledger
@@ -982,7 +983,8 @@ public:
     /**
      * @brief One INFO line with the counters of the user's two-carrier geometry-free jump test
      *        (estimation.cycle_slip.gf_jump_m; card GFU). Silent unless armed. Called at the same tails as
-     *        @c logThreeCarrierSummary.
+     *        @c logThreeCarrierSummary.  With estimation.cycle_slip.gf_jump_witness a second line: what the other
+     *        phases said to each flag.
      *
      * @param tag Where the line comes from (for example "closed loop", "end of replay").
      */
@@ -1097,6 +1099,7 @@ private:
     friend struct RxSatCodeBiasUserTestAccess;  ///< Drives the code-bias discontinuity reaction over the built-in user's receiver-satellite code-bias states.
     friend struct ThreeCarrierUserTestAccess;  ///< Drives the user's three-carrier test and response on hand-built observations.
     friend struct GfJumpUserTestAccess;  ///< Drives the user's geometry-free jump test and response on hand-built observations.
+    friend struct GfJumpWitnessTestAccess;  ///< Drives the slip seam with the geometry-free test asking the other phases.
     friend struct PairStepTestAccess;  ///< Drives the slip seam with the pair-step test on hand-built observations.
     /// Convert GPS-scale time to UTC-scale time.
     static GnssTime gpsToUtcTime(const GnssTime& gps_time);
@@ -1385,13 +1388,24 @@ private:
     void gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJumpUserLinkEpoch>& out);
     /**
      * @brief The geometry-free jump test's response stage: a flag resets the satellite's L1 and L2 ambiguities
-     *        (reset, not repair); the held set's edges around each flag are counted with identity.
+     *        (reset, not repair); the held set's edges around each flag are counted with identity.  With
+     *        estimation.cycle_slip.gf_jump_witness the satellite's other phases are asked first (slip/GfJumpWitness.hpp).
      * @param ctx       The epoch context (epoch prefix).
      * @param gf        The test stage's results.
      * @param mw_sats   Satellites with an MW or LLI mandate this epoch (a coincident flag is counted).
+     * @return The satellites reset.
      */
-    void gfJumpRespond_(RtEpochContext& ctx, const std::map<std::string, GfJumpUserLinkEpoch>& gf,
-                        const std::set<std::string>& mw_sats);
+    std::set<std::string> gfJumpRespond_(RtEpochContext& ctx, const std::map<std::string, GfJumpUserLinkEpoch>& gf,
+                                         const std::set<std::string>& mw_sats);
+    /**
+     * @brief One epoch after a reset was withheld: reset the satellites of which a phase broke after all.
+     * @param ctx        The epoch context (epoch prefix, the epoch time).
+     * @param gf         The test stage's results.
+     * @param mw_sats    Satellites with an MW or LLI mandate this epoch (a coincident reset is counted).
+     * @param reset_sats The satellites the test resets this epoch (added to; one in it is not reset twice).
+     */
+    void gfJumpLateResets_(const RtEpochContext& ctx, const std::map<std::string, GfJumpUserLinkEpoch>& gf,
+                           const std::set<std::string>& mw_sats, std::set<std::string>& reset_sats);
     /**
      * @brief The pair-step test and its response (RealTimeEngineSlipQc.cpp): where the difference of two phases of one
      *        frequency steps, the satellite's taken phases are reset, as the geometry-free jump test resets them.
@@ -1402,6 +1416,13 @@ private:
     void testPairSteps_(const RtEpochContext& ctx, const std::set<std::string>& reset_sats);
     /// @brief The satellites held at the last census. @return The set, empty without integer resolution.
     const std::set<std::string>& heldSatellites_() const;
+    /**
+     * @brief What a slip test's reset of a satellite meets.  Resets nothing.
+     * @param sat        The satellite.
+     * @param reset_sats Satellites another test resets this epoch.
+     * @return What it meets, with no ambiguity reset.
+     */
+    SlipReset slipResetMeets_(const std::string& sat, const std::set<std::string>& reset_sats) const;
     /**
      * @brief Reset a satellite's phases for a slip test (reset, not repair).
      * @param sat        The satellite.
@@ -2181,6 +2202,8 @@ private:
     GfJumpUserCounters gfu_counters_;
     long long gfu_epoch_idx_{ 0 };
     SlipResetWatch gfu_resets_;
+    /// What the satellite's other phases say to a flag.  Untouched with estimation.cycle_slip.gf_jump_witness off.
+    GfJumpWitness gfu_witness_;
     /// The user's pair-step test: the test, and its resets.  Untouched with estimation.cycle_slip.pair_step_cyc at 0.
     PairStepDetector pair_steps_;
     SlipResetWatch pair_step_resets_;

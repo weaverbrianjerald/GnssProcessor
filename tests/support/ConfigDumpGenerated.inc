@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 649 public const getters without arguments; 1553 dump statements.
+// 649 public const getters without arguments; 1554 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -691,6 +691,7 @@ add("getCycleSlipConfig.turbo_edit_mw_only_veto", cfg.getCycleSlipConfig().turbo
 add("getCycleSlipConfig.three_carrier_m", cfg.getCycleSlipConfig().three_carrier_m);
 add("getCycleSlipConfig.three_carrier_code_outlier", cfg.getCycleSlipConfig().three_carrier_code_outlier);
 add("getCycleSlipConfig.gf_jump_m", cfg.getCycleSlipConfig().gf_jump_m);
+add("getCycleSlipConfig.gf_jump_witness", cfg.getCycleSlipConfig().gf_jump_witness);
 add("getCycleSlipConfig.pair_step_cyc", cfg.getCycleSlipConfig().pair_step_cyc);
 add("getCycleSlipConfig.turbo_edit_max_gap_s", cfg.getCycleSlipConfig().turbo_edit_max_gap_s);
 add("getCycleSlipConfig.turbo_edit_bridge_lli", cfg.getCycleSlipConfig().turbo_edit_bridge_lli);
