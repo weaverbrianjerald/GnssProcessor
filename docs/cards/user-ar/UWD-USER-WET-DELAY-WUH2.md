@@ -16,9 +16,10 @@
   WUH2 days seen, a false 3 se at HARB; no ranking over the 85 starts); no in-run test is ordered. Section W
   pre-registers the network's station wet delays as outside information on the Oregon network. Continued in card
   [UWD2](UWD2-OREGON-NETWORK-WET-DELAY.md) (2026-12-05): the truth of record, the record leave-one-out reading and the
-  first user starts on the Oregon bed.
-- **dates in the text:** 2026-12-04 (items A, A2, A3), 2026-12-05 (A3b, A3c, rows section R; section V, the visibility reading; section W, pre-registration; continued in card UWD2)
-- **knobs / posture:** no new key. Rows change only `filter.process_noise.troposphere_q` on copies of `agu3_r9`.
+  first user starts on the Oregon bed. 2026-12-07: the walk at 3e-9 m^2/s in the GPS + Galileo reference files.
+- **dates in the text:** 2026-12-04 (items A, A2, A3), 2026-12-05 (A3b, A3c, rows section R; section V, the visibility reading; section W, pre-registration; continued in card UWD2), 2026-12-07 (the walk at 3e-9)
+- **knobs / posture:** no new key. Rows change only `filter.process_noise.troposphere_q` on copies of `agu3_r9`. Since
+  2026-12-07 that key is 3e-9 in the GPS + Galileo reference files and 1e-9 in the GPS-only ones.
 - **code:** none.
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_agu3_r9_*`, `_rap_a3{i,t,e}_*`, `_rap_a3c3_*`,
   `_rap_a3s_*`, `_rap_a3g_*`, `_rap_r9t6_*`, `_rap_r9t10_*`; readers in `D:/GnssProcessorSupport/runs_gps/_user/dfg/`
@@ -28,13 +29,12 @@
   A3c; rows ordered 2026-12-05 00:52. Side cards from the same reading: [USL](USL-USER-SINGLE-BAND-L1-SLIP.md),
   [UTQ](UTQ-UTQI-NARROW-LANE-REFUSALS.md).
 
-**Outcome.** The reference user's low height at WUH2 (3 to 11 cm, every day) is its zenith wet delay state: the grading coordinate
-and the model chain are sound (a static 24 h run within 4 mm Up), and minus 3.9 times the state's error against that
-run reproduces the Up by half hour. The state is 15 to 40 mm wrong at a stated 3 mm, from a wrong first-hour
-convergence (day 144) and a random walk too stiff to follow a 30 mm fall (days 146, 147). Rows at 6 and 10 mm per root
-hour improve WUH2 on 5 of 5 days but fail the bar (CEDU +0.87 cm, SCRZ +1.91 cm); not brought to the author. The user's own residuals see
-one of three wrong days and flag a clean site, so no in-run test can find the wrong state (section V); the outside
-information of a dense network is pre-registered on Oregon (section W) and measured there in card UWD2. Open.
+**Outcome.** The reference user's low height at WUH2 (3 to 11 cm, every day) is its zenith wet delay state, 15 to 40 mm
+wrong at a stated 3 mm: a wrong first-hour convergence (day 144) and a random walk too stiff to follow a 30 mm fall (days 146,
+147). The grading coordinate and the model chain are sound. GPS-only, freer walks (6 and 10 mm per root hour) help WUH2 and fail
+the bar at CEDU and SCRZ; the user's own residuals cannot find the wrong state (section V). In the GPS + Galileo reference files
+the walk is 3e-9 (3.3 mm per root hour) since 2026-12-07: starts whose wet delay moves gain, the others hardly change. Open; a
+dense network's wet delay for the user is card UWD2.
 
 ## Withdrawn steps (kept as the record of the diagnosis)
 
@@ -704,3 +704,32 @@ built before the managing session's go):
    key `network.emit_station_zwd` (writer in `network/emit/`, about 100 and 120 lines by analogy with `LinkIono`), the
    same standing condition as `network.emit_link_iono` (every reader of the stream knows the record), a ledger row, and
    the CMake source list.
+
+## 2026-12-07: the user's walk at 3e-9 in the GPS + Galileo reference files
+
+`filter.process_noise.troposphere_q` goes from 1e-9 (1.9 mm per root hour) to 3e-9 (3.3). Decided by the managing session in
+the author's absence, under the author's arm rule; the dose is the author's answer, "3e-9", to "Which dose goes to the
+simulator?". The GPS-only files stay at 1e-9. Results: `TAIL_RUNS_RESULTS.md` in
+`D:/GnssProcessorSupport/gates/ge_port_2026-12-06/`; runs `C:/GnssProcessorSupport/runs_tail`, engine m1207r29.
+
+**Why.** At about one 5 h start in seven the wet delay moves by 2 to 6 cm. The user's follows up to 3 cm late while it states
+0.2 to 0.3, and the height takes the error. No run chose 1e-9; the GPS-only rows against 1e-8 and 2.8e-8 (section R) and 5e-8
+(card [UTR](../../record/cards/user-ar/UTR-USER-TROPOSPHERE-RATE.md)) kept it.
+
+**3e-9 against 1e-9,** settled error:
+
+| starts | result |
+|---|---|
+| set A, blind: 19 receivers, day 145 | by the rule written before it confirmed, no harm: the 7 starts with moving air -0.36 cm in the middle, the 21 steady -0.02 in the mean; by over 0.3 cm 8 better, 0 worse; no integer differs, no first hold moves |
+| simulator, 61 starts of 3 h | 0 wrong of 224,784 against the truth; -0.09 cm in the mean |
+| 153_bake, 153_chti, the largest lags | -1.41 cm in the mean, all height; the lag falls 14 to 26 %, a third asked: neither confirmed nor refuted |
+| older rows, 8 days, 16 receivers | moving air -0.37 cm (5 h) and -0.15 (3 h) in the middle, steady +0.01 and 0.00 |
+| held-out days, by their own rule | **not confirmed:** the middle start +0.04 cm in hours 3 to 5, 20 better, 31 worse (+0.01 without the faulty station) |
+
+**Not more:** 1e-8 gains more on set A (-0.53) and harms in steady air (153_stpm +0.51, where 0.3 is harm).
+
+**Costs.** 144_cibg +0.34 and +0.40 cm; four steady starts of day 153 +0.10 in the mean; WTZZ, listed apart, worse at 13 of 16
+starts.
+
+**Open.** The row on the 17 receivers on today's base (to be read before the merge). IISC, whose lag grows with the dose. The
+GPS-only files at 3e-9. The simulator's 5 h starts. The config log does not print the key.
