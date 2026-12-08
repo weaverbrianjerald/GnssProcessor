@@ -13,13 +13,16 @@
  *
  * What moves on the wire inside such a run is mostly the split of the satellite's bias between its
  * two signals: the first difference of b_L1 - b_L2 has a median of 5.8 mm an epoch and a p90 of
- * 41 mm, while the drift-corrected step of the ionosphere-free correction c0 - b_IF has a median of
+ * 41 mm, while the drift-corrected step of the ionosphere-free correction b_IF - c0 has a median of
  * 1.1 mm.  At the settle epoch the correction is continuous (no settle step rounds to a whole cycle
  * on four wires, 193 settle epochs).  So the user keeps the ionosphere-free combination of the
  * pair's two ambiguities as a float and re-floats only its null direction, the
  * ionosphere-like direction of the pair, at each unsettled epoch.  The integer barrier is the
  * existing row gate of @c network.require_signal_integer_for_ar: an unflagged bias is never
- * AR-eligible, so the kept float is never searched or held before its flags rise.
+ * AR-eligible, so the kept float is never searched or held before its flags rise.  A pair that is
+ * already held when its satellite turns unsettled is reset instead, as without the key: kept, its
+ * ionosphere-free float would stand at the hold's variance, a fraction of a millimetre, while the
+ * level it was fixed to is no longer tied.
  *
  * This file holds the decision and the covariance edit, as plain value functions tested without
  * an engine.  The engine seam (@c RealTimeEngine::keepUnsettledFloat_, RealTimeEngineSsrBreaks.cpp)
@@ -96,10 +99,16 @@ struct UnsettledFloatSample {
     bool        flagged_now{false};   ///< Both signals carry the integer flag now.
     bool        flagged_before{false};///< Both signals carried it at the previous epoch.
     bool        has_step{false};      ///< Two earlier corrections at the same spacing exist.
-    double      step_m{0.0};          ///< Drift-corrected step of c0 - b_IF (m).
+    double      step_m{0.0};          ///< Drift-corrected step of the applied correction b_IF - c0 (m).
     double      reset_scale_m{0.0};   ///< The step form's reset scale: a fresh float's first-epoch IF sigma (m).
     bool        is_reference{false};  ///< The user's between-satellite reference of its constellation.
+    bool        is_held{false};       ///< One of its two ambiguities is held (@ref unsettledFloatPairHeld).
 };
+
+/// @brief Whether a pair is this seam's: its counter stepped while its flags are not both up, or rose.
+/// @param s The pair at this epoch.
+/// @return true when @ref decideUnsettledFloat gives it a verdict.
+bool unsettledFloatDecides(const UnsettledFloatSample& s);
 
 /// The decision for one pair.
 enum class UnsettledFloatAction {
@@ -109,11 +118,12 @@ enum class UnsettledFloatAction {
     ResetOverBound,  ///< The step exceeds the form's bound: reset, as today.
     ResetNoHistory,  ///< No drift-corrected step yet: reset, as today.
     ResetReference,  ///< The pair is the user's reference satellite: reset, as today.
+    ResetHeld,       ///< One of the pair's ambiguities is held: reset, as today.
 };
 
 /// @brief Name of an action for log lines and trace events.
 /// @param a The action.
-/// @return "none", "keep", "settle", "reset_over_bound", "reset_no_history" or "reset_reference".
+/// @return "none", "keep", "settle", "reset_over_bound", "reset_no_history", "reset_reference" or "reset_held".
 const char* unsettledFloatActionName(UnsettledFloatAction a);
 
 /// The verdict for one pair.
@@ -138,7 +148,8 @@ struct UnsettledFloatVerdict {
  * unreferenced and the scale is the floor.
  *
  * Then, in order: the user's reference satellite resets (its ambiguity enters every differenced
- * row, so a wandering level would reach every satellite); a pair without a step resets; the step
+ * row, so a wandering level would reach every satellite); a held pair resets (its variance is that
+ * of a fixed integer, which the unsettled level no longer supports); a pair without a step resets; the step
  * form keeps while |s| <= the pair's reset scale and adds q = max(@ref kUnsettledQFloorM^2,
  * s^2 - sigma_settled^2); the fixed form keeps while |s| <= @ref kUnsettledFixedBoundM and adds
  * q = @ref kUnsettledFixedQM^2; a larger step resets.  A kept pair at the settle epoch is a
@@ -196,6 +207,24 @@ std::pair<double, double> ionoFreeCoefficients(double f1_hz, double f2_hz);
 double unsettledFloatResetScale(double a1, double a2, double code_sigma_m);
 
 /**
+ * @brief Whether one of a pair's two ambiguities is held.
+ *
+ * An ambiguity is held when its difference with the same signal's ambiguity of some other satellite
+ * of its constellation stands at the hold's variance (@c isHeldByAnyPair).  One held ambiguity of the
+ * two is enough: the reset is today's answer, and it is the safe one.
+ *
+ * @param P          Full covariance (n x n).
+ * @param i1         Index of the first signal's ambiguity state.
+ * @param partners1  Indices of the first signal's ambiguities at the constellation's other satellites.
+ * @param i2         Index of the second signal's ambiguity state.
+ * @param partners2  The same for the second signal.
+ * @param hold_variance_m2 The hold's variance (m^2), @c GnssConfig::getArHoldVariance().
+ * @return true when either ambiguity is held; false otherwise, and for an index outside @p P.
+ */
+bool unsettledFloatPairHeld(const Eigen::MatrixXd& P, int i1, const std::vector<int>& partners1, int i2,
+                            const std::vector<int>& partners2, double hold_variance_m2);
+
+/**
  * @brief The covariance edit of a kept pair: re-float the null direction, add q on the IF functional.
  *
  * With f = (a1, a2) the IF functional of the pair's two ambiguity states (metres) and d = (-a2, a1)
@@ -233,6 +262,7 @@ struct UnsettledFloatCounters {
     long long reset_over_bound{0};   ///< Unsettled pair-epochs reset: the step exceeds the bound.
     long long reset_no_history{0};   ///< ...: no drift-corrected step yet.
     long long reset_reference{0};    ///< ...: the pair is the user's reference satellite.
+    long long reset_held{0};         ///< ...: one of the pair's ambiguities is held.
     long long no_reference{0};       ///< Decided pair-epochs with too few settled satellites (step unreferenced).
     long long lost_unsettled{0};     ///< Kept pairs whose satellite left view before settling.
     double    max_abs_step_kept_m{0.0}; ///< Largest |step| of a kept pair-epoch (m).

@@ -1101,6 +1101,7 @@ private:
     friend struct GfJumpUserTestAccess;  ///< Drives the user's geometry-free jump test and response on hand-built observations.
     friend struct GfJumpWitnessTestAccess;  ///< Drives the slip seam with the geometry-free test asking the other phases.
     friend struct PairStepTestAccess;  ///< Drives the slip seam with the pair-step test on hand-built observations.
+    friend struct StepTestsTestAccess;  ///< Drives the step tests of a datum change, a mark and an unsettled satellite.
     /// Convert GPS-scale time to UTC-scale time.
     static GnssTime gpsToUtcTime(const GnssTime& gps_time);
 
@@ -1942,7 +1943,7 @@ private:
     DatumHoldCounters dhh_counters_{};                ///< Run-end counters.
     std::map<std::string, int> dhh_last_clk_ctr_;     ///< "sat" -> last clock discontinuity counter seen.
     std::map<std::string, int> dhh_last_pb_ctr_;      ///< "sat|signal" -> last phase discontinuity counter seen.
-    /// "sat|signal" -> the last two applied corrections (product time s, clock c0 + phase bias m), newest first.
+    /// "sat|signal" -> the last two corrections (product time s, keepTestCorrectionM), newest first.
     std::map<std::string, std::array<std::pair<double, double>, 2>> dhh_hist_;
     std::map<std::string, int> dhh_hist_n_;           ///< "sat|signal" -> records in dhh_hist_ (0 to 2).
     int  dhh_window_left_{ 0 };                       ///< Epochs left in the re-validation window.
@@ -1952,7 +1953,7 @@ private:
     MarkKeepCounters smk_counters_{};                 ///< Run-end counters.
     std::map<std::string, int>  smk_last_pb_ctr_;     ///< "sat|signal" -> last phase discontinuity counter seen.
     std::map<std::string, bool> smk_last_flag_;       ///< "sat|signal" -> integer flag at the last epoch seen.
-    /// "sat|signal" -> the last two applied corrections (product time s, clock c0 + phase bias m), newest first.
+    /// "sat|signal" -> the last two corrections (product time s, keepTestCorrectionM), newest first.
     std::map<std::string, std::array<std::pair<double, double>, 2>> smk_hist_;
     std::map<std::string, int> smk_hist_n_;           ///< "sat|signal" -> records in smk_hist_ (0 to 2).
     int  smk_window_left_{ 0 };                       ///< Epochs left in the re-validation window.
