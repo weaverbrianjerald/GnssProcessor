@@ -610,3 +610,5 @@ bar. Further results of card DFG's items go there.
 
 The ratio threshold is 4 in place of 5 in the GPS + Galileo reference files (card [DFG3](DFG3-USER-RATIO-THRESHOLD.md)).
 The floor of 0.04 cycle stays.
+
+Later the same day 4 also went into the GPS-only reference files (card DFG3, its last section).
