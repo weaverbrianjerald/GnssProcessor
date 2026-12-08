@@ -480,6 +480,16 @@ struct ChainDatumCounters {
     long long eq34_slip_deseeded   = 0;   ///< slipped incumbents denied their sticky tree seat
     long long eq34_slip_demoted    = 0;   ///< slipped arcs whose arcLife ranking was pushed below the clean band (once per arc per epoch)
     long long eq34_slip_readmitted = 0;   ///< slipped arcs that became tree edges anyway, the component having no other route to the vertex
+    // Highest first (network.phase_datum_eq34_highest_first): how its trees grew, read once per component and election.
+    /// @brief Run tallies of the highest-first growth: the new edges the rule took and how deep its trees stood.
+    struct Eq34HighestFirst {
+        long long elections{0};   ///< Components grown under the rule.
+        long long edges{0};       ///< New edges taken as the highest on offer.
+        long long held{0};        ///< New edges a held link took before the rule (network.ring_fix.held_first).
+        long long kept{0};        ///< Edges kept from the last election.
+        int       max_depth{0};   ///< The deepest tree of the run (edges from the root to the farthest vertex).
+    };
+    Eq34HighestFirst eq34_highest;
     // Run tallies of the chain-pin audit, keyed "<cons>|<signal>" (the election's dr_key).
     // A pin can leak silently from a three-stage pipeline: declared (the election's
     // per-group Σ (n_c + m_c) gauge dimension), folded (foldAmb/foldRpb built the 1e10

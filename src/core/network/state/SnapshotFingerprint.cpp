@@ -745,7 +745,7 @@ void networkSnapshotFingerprint(NetworkRunContext& ctx, const GnssConfig& config
     //                           eq34_fresh_pin_sigma_scale
     //   eq34 election family    phase_datum_eq34_family and phase_datum_eq34_family_pairs, like the
     //                           other election knobs
-    //                           (phase_datum_eq34_{longevity_election,extend_only,
+    //                           (phase_datum_eq34_{longevity_election,highest_first,extend_only,
     //                           slip_aware_election}), none of which is fingerprinted: they
     //                           choose which tree the next election grows, and a frame step
     //                           the new tree puts on a carry goes through the same re-reference

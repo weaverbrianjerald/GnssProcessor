@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 650 public const getters without arguments; 1555 dump statements.
+// 651 public const getters without arguments; 1557 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -460,6 +460,7 @@ add("networkPhaseDatumEq34RpbQ", cfg.networkPhaseDatumEq34RpbQ());
 add("networkPhaseDatumEq34RpbInBlock", cfg.networkPhaseDatumEq34RpbInBlock());
 add("networkPhaseDatumEq34CarryShift", cfg.networkPhaseDatumEq34CarryShift());
 add("networkPhaseDatumEq34LongevityElection", cfg.networkPhaseDatumEq34LongevityElection());
+add("networkPhaseDatumEq34HighestFirst", cfg.networkPhaseDatumEq34HighestFirst());
 add("networkPhaseDatumEq34ExtendOnly", cfg.networkPhaseDatumEq34ExtendOnly());
 add("networkCarryInvariant", cfg.networkCarryInvariant());
 add("networkCarryInvariantQz", cfg.networkCarryInvariantQz());
@@ -1242,6 +1243,7 @@ add("getNetworkConfig.emit_link_iono", cfg.getNetworkConfig().emit_link_iono);
 add("getNetworkConfig.parallel_stations", cfg.getNetworkConfig().parallel_stations);
 add("getNetworkConfig.parallel_min_stations", cfg.getNetworkConfig().parallel_min_stations);
 add("getNetworkConfig.parallel_max_threads", cfg.getNetworkConfig().parallel_max_threads);
+add("getNetworkConfig.phase_datum_eq34_highest_first", cfg.getNetworkConfig().phase_datum_eq34_highest_first);
 add("getNetworkConfig.eq34_anchor_min_arc_ep", cfg.getNetworkConfig().eq34_anchor_min_arc_ep);
 add("getNetworkConfig.eq34_prior_realization_max_gap_s", cfg.getNetworkConfig().eq34_prior_realization_max_gap_s);
 add("getNetworkConfig.phase_datum_time_linked", cfg.getNetworkConfig().phase_datum_time_linked);

@@ -6113,6 +6113,23 @@ namespace GnssProcessor {
         }
 
         /**
+         * @brief The eq34 spanning tree grown from the highest links
+         *        (@c network.phase_datum_eq34_highest_first).
+         *
+         * When on, every new tree edge is the link of the highest satellite elevation among all
+         * that join the part of the tree already hung to a vertex outside it, one edge at a time.
+         * Unlike @ref networkPhaseDatumEq34LongevityElection, which orders each vertex's own links
+         * and keeps the tree as shallow as the breadth-first one, it looks at the whole hung part
+         * and may grow long chains.  Edges kept from the last election and held links keep their
+         * precedence, and the tests a new edge must pass are unchanged.  Inert unless
+         * @ref networkPhaseDatumEq34.  Defined out of line: this header only declares NetworkConfig.
+         *
+         * @return True when new tree edges are taken highest first; false (default) grows the tree
+         *         breadth first.
+         */
+        bool networkPhaseDatumEq34HighestFirst() const;
+
+        /**
          * @brief Extend-only sticky-tree membership across momentary row gaps
          *        (@c network.phase_datum_eq34_extend_only, sibling of
          *        @c network.phase_datum_eq34_longevity_election).
