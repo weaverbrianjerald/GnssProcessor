@@ -450,7 +450,7 @@ TEST(UnsettledFloatCovariance, AHeldAmbiguityIsFoundByItsDifferences) {
     const Eigen::MatrixXd P0 = Eigen::MatrixXd::Identity(6, 6) * kOwn;
     EXPECT_FALSE(unsettledFloatPairHeld(P0, 0, a1, 1, a2, kHold)) << "a float, small as its variance is";
 
-    auto hold = [](Eigen::MatrixXd& P, int i, int j) {   // var(i - j) becomes 1e-7
+    auto hold = [&](Eigen::MatrixXd& P, int i, int j) {   // var(i - j) becomes 1e-7
         P(i, j) = P(j, i) = kOwn - 0.5e-7;
     };
     Eigen::MatrixXd both = P0;
