@@ -709,7 +709,7 @@ built before the managing session's go):
 
 `filter.process_noise.troposphere_q` goes from 1e-9 (1.9 mm per root hour) to 3e-9 (3.3). Decided by the managing session in
 the author's absence, under the author's arm rule; the dose is the author's answer, "3e-9", to "Which dose goes to the
-simulator?". The GPS-only files stay at 1e-9. Results: `TAIL_RUNS_RESULTS.md` in
+simulator?". The GPS-only files stay at 1e-9. Results: `TAIL_RUNS_RESULTS.md` and `ROW17_3E9_RESULTS.md` in
 `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/`; runs `C:/GnssProcessorSupport/runs_tail`, engine m1207r29.
 
 **Why.** At about one 5 h start in seven the wet delay moves by 2 to 6 cm. The user's follows up to 3 cm late while it states
@@ -721,15 +721,23 @@ simulator?". The GPS-only files stay at 1e-9. Results: `TAIL_RUNS_RESULTS.md` in
 | starts | result |
 |---|---|
 | set A, blind: 19 receivers, day 145 | by the rule written before it confirmed, no harm: the 7 starts with moving air -0.36 cm in the middle, the 21 steady -0.02 in the mean; by over 0.3 cm 8 better, 0 worse; no integer differs, no first hold moves |
-| simulator, 61 starts of 3 h | 0 wrong of 224,784 against the truth; -0.09 cm in the mean |
+| the 17, 256 starts without WTZZ, read for harm (`t17_f.out`, `read_t8_held.out` in `b8_out`) | no harm: the 159 steady starts -0.007 cm in the mean, the 30 with moving air -0.26 in the middle; by over 0.3 cm 23 better, 3 worse; the middle first hold unchanged; all pairs held in common on the same integers |
+| simulator, 61 starts each of 3 h and 5 h (`read_ts5_truth.out`, `t17_s.out`) | 0 wrong of 224,784 and 397,424 against the truth; -0.09 and -0.11 cm in the mean |
 | 153_bake, 153_chti, the largest lags | -1.41 cm in the mean, all height; the lag falls 14 to 26 %, a third asked: neither confirmed nor refuted |
 | older rows, 8 days, 16 receivers | moving air -0.37 cm (5 h) and -0.15 (3 h) in the middle, steady +0.01 and 0.00 |
 | held-out days, by their own rule | **not confirmed:** the middle start +0.04 cm in hours 3 to 5, 20 better, 31 worse (+0.01 without the faulty station) |
 
 **Not more:** 1e-8 gains more on set A (-0.53) and harms in steady air (153_stpm +0.51, where 0.3 is harm).
 
-**Costs.** 144_cibg +0.34 and +0.40 cm; four steady starts of day 153 +0.10 in the mean; WTZZ, listed apart, worse at 13 of 16
-starts.
+**One line tripped by the letter** (`read_t8_judge.out`): 144_cibg (5 h) takes new satellites in its last 90 seconds, G24 at
+-0.48 cycle where 0.35 is the limit. Read by hand by the managing session and cleared: the baseline holds them on the same
+integers 30 s later, its 3 h start two minutes before that (`tail_g24.out`; `TAIL_RUNS_RESULTS.md`, section 6b).
 
-**Open.** The row on the 17 receivers on today's base (to be read before the merge). IISC, whose lag grows with the dose. The
-GPS-only files at 3e-9. The simulator's 5 h starts. The config log does not print the key.
+**Costs.** 144_cibg +0.34 and +0.40 cm; 143_utqi (5 h) +0.46; four steady starts of day 153 +0.10 in the mean; WTZZ, listed
+apart, worse at 13 of 16 starts, +0.22 in the middle, its integers unchanged.
+
+**The two-system baseline at 3e-9:** rows GS8q0, GL8q0, GS8hq0, GL8hq0, RS8q0, RL8q0, GS8sq0 and GL8sq0 in
+`C:/GnssProcessorSupport/runs_tail`; figures in `TAIL_RUNS_RESULTS.md`, section 6c.
+
+**Open.** IISC, whose lag grows with the dose. The GPS-only files at 3e-9, never run. The networks' built-in users at 3e-9, not
+rerun. The config log does not print the key.
