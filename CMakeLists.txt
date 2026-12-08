@@ -1200,6 +1200,7 @@ add_executable(gnss_tests
     tests/network/test_ring_fix_trace_row.cpp
     tests/network/test_ring_fix_cascade_tests.cpp
     tests/network/test_chain_forest_lead.cpp
+    tests/network/test_chain_forest_highest.cpp
     tests/test_warm_resume_require.cpp
     tests/test_anchor_slip_handover.cpp
     tests/network/test_phase_gate_drop_edge.cpp

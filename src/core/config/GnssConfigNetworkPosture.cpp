@@ -40,6 +40,11 @@ namespace GnssProcessor {
             || (getNetworkConfig().phase_colour_state && !user_colour_own_key_only_armed_);
     }
 
+    // Out of line for the same reason.
+    bool GnssConfig::networkPhaseDatumEq34HighestFirst() const {
+        return getNetworkConfig().phase_datum_eq34_highest_first;
+    }
+
     // Out of line for the same reason: the user's phase-colour dose falls back to the network keys.
     double GnssConfig::userColourSigmaZenM() const {
         return user_colour_sigma_zen_m_ > 0.0 ? user_colour_sigma_zen_m_ : getNetworkConfig().phase_colour_sigma_zen_m;

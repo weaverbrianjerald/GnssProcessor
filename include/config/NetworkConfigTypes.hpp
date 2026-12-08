@@ -2415,6 +2415,13 @@ namespace GnssProcessor {
         int  parallel_min_stations{ 10 }; ///< Parallelize only when the network has strictly more than this many stations.
         int  parallel_max_threads{ 0 };   ///< Optional worker-thread cap (0 => omp_get_max_threads()).
 
+        /// @c network.phase_datum_eq34_highest_first: the eq34 chain's tree grows from the highest links.  Each new tree
+        /// edge is the link of the highest satellite elevation among all that join the part already hung to the rest
+        /// (Prim's rule, so long chains are allowed); edges kept from the last election and held links keep their
+        /// precedence.  Off (default): breadth first by satellite and station order.  Inert unless
+        /// @c network.phase_datum_eq34.  Read through @c GnssConfig::networkPhaseDatumEq34HighestFirst.
+        bool phase_datum_eq34_highest_first{ false };
+
         // --- eq34 reattach hygiene ---------
         // The phase datum may be re-hosted only onto an arc whose ambiguity has
         // converged.  A one-epoch-old arc's float is code-seeded (± metres), so

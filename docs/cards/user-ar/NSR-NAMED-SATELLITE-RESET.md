@@ -270,4 +270,13 @@ A desk study without runs (`D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ASC
 - **Ordered at the desk, without runs:** what the user does at an unsettled mark (`UNSETTLED_MARK_SPEC.md`), and the wet delay's start
   (`ZWD_START.md`).
 - **Not known:** why the network settled late that day; when the user would have held without the marks; the marks in the two-system
-  rows.
+  rows. *(The first is answered at the end of this section.)*
+
+**Added 2026-12-07, 23:53:**
+
+- **Why the network settled late that day:** one link of its tree, BOR1 to G10, was a third of a cycle off, with nearly half the network
+  below it (card [TET](../network-vehicle/TET-TREE-EDGE-TEST.md), its last section).
+- **Corrected, which days have resets at the marks** (first 15 minutes, starts of 5 h): 4 of 17 starts on day 144 as well, with 15 on
+  day 146, 14 on 153 and 7 on 147. Card GJW and the merge message of 46ef35a had none for day 144, the managing session's count.
+- **Without day 146's starts at 5 h** the named reset would read 8 better and 0 worse of 59 starts, where it is 9 and 1 of 64
+  (`E26_DAY146_ROWS.md`: a what-if, no new verdict).

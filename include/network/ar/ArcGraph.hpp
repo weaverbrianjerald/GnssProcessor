@@ -247,6 +247,7 @@ struct ArcRow {
     std::uint8_t slipped{0};          ///< Bit b: band b's integer may have changed since the caller's incumbent (chain: carry_slipped_ambs; search: free_ambs or a life-stamp change).
     double       durability{0.0};     ///< Caller's expected-life score; higher lives longer (chain: longevity rank; search: epochs of unbroken life).
     bool         eligible_host{true}; ///< May become a new tree edge in the first pass (chain: reattach hygiene).
+    double       elevation_deg{0.0};  ///< Chain, highest first (ForestRules::highest_first): the satellite's elevation at the station (degrees); 0 and unread otherwise.
 };
 
 /**
@@ -269,7 +270,8 @@ struct ArcGraph {
  * Slots follow the declared orders (a repeated declaration keeps its first slot).  Rows keep
  * their order.  Two rows of one (station, satellite) merge into the first one's position: the
  * present and slipped bits are OR-ed, the durability is the lower of the two and the host is
- * eligible only when both are (a merged arc is as durable and as eligible as its weaker band).
+ * eligible only when both are (a merged arc is as durable and as eligible as its weaker band);
+ * the elevation is the first row's (one satellite at one station has one).
  * A row naming an undeclared station or satellite is refused and counted.
  *
  * @param family        Constellation and bands.
@@ -408,6 +410,11 @@ struct ForestRules {
     /// the walk's own order on a tie) over every attached vertex, instead of the first held arc in the walk's order
     /// (network.ring_fix.held_first_by_life).  False: the walk as built.
     bool held_by_life{false};
+    /// Chain: each new edge is the arc of the highest elevation (ArcRow::elevation_deg; the lowest arc index on a tie)
+    /// among all that join an attached vertex to an unattached one and pass the new-edge test, one edge at a time, so
+    /// the tree grows from the highest links and may be deep (network.phase_datum_eq34_highest_first).  Lead, held and
+    /// incumbent arcs keep their precedence.  False: the walk as built, breadth first.
+    bool highest_first{false};
     /// Chain: per arc, its lead rank (0: none).  Whenever an attached vertex has an arc of rank 1
     /// or more to an unattached vertex, the arc of the lowest such rank is taken before any
     /// incumbent, held or new edge: rank 1 breadth first, a higher rank one arc at a time (the
@@ -449,6 +456,7 @@ struct TreeEdge {
     bool slipped{false};          ///< Its arc slipped (the topology left no other route).
     int  pass{1};                 ///< 2 when admitted only in the second pass.
     bool held_first{false};       ///< Chain: a new edge taken because its integer is held (ForestRules::held_arcs).
+    bool highest_first{false};    ///< Chain: a new edge taken as the highest on offer (ForestRules::highest_first).
     int  lead{0};                 ///< Chain: the lead rank it was taken at (ForestRules::lead_rank; 0: not as a lead arc).
 };
 
@@ -494,12 +502,16 @@ struct SpanningForest {
  * With @ref GnssProcessor::arcgraph::ForestRules::lead_rank "ForestRules::lead_rank", lead arcs
  * come before all of these, rank by rank, and every other edge is taken one at a time; an edge
  * taken as a lead arc reads as from the incumbent when its arc is one of @p incumbent_arcs.
+ * With @ref GnssProcessor::arcgraph::ForestRules::highest_first "ForestRules::highest_first", a new edge is not the
+ * popped vertex's but the highest of all that join an attached vertex to an unattached one (Prim's rule on the
+ * elevation), one at a time.
  *
  * @param g              The graph.
  * @param c              The component to span.
  * @param roots          Root vertices in order (an already-attached root is skipped).
  * @param incumbent_arcs Last epoch's tree arcs still live, in seed order (their adjacency order).
- * @param rules          band_mask, refuse_slipped_first, refuse_ineligible_first, by_durability.
+ * @param rules          band_mask, refuse_slipped_first, refuse_ineligible_first, by_durability,
+ *                       held_arcs, held_by_life, highest_first, lead_rank.
  * @param frontier_rank  Per vertex: the pass-2 frontier order (empty: vertex id).
  * @param station_rank   Per station slot: the longevity tie-break (the chain's coverage count;
  *                       empty: all equal).

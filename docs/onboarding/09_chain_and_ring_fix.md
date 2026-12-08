@@ -97,7 +97,8 @@ step that applies:
    `network.ring_fix.held_first_by_life`.
 3. `chainIncumbentStep`: the front vertex's unattached neighbours through its incumbent arcs.
 4. `chainNewEdgeStep`: the front vertex's new edges that pass the test, one at a time when held or
-   lead arcs are given.
+   lead arcs are given. Under `network.phase_datum_eq34_highest_first` (default off, card HFT): one new
+   edge, the link of the highest elevation on offer from every attached vertex.
 
 The test (`chainNewEdgeOk`) refuses a slipped arc and an ineligible host while those refusals are
 armed (`chainForestRules`). A second pass, run only when a refusal is armed and a vertex is

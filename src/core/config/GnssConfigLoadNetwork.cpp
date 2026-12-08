@@ -9198,6 +9198,12 @@ namespace GnssProcessor {
         network_phase_datum_eq34_longevity_election_ =
             jval<bool>(json, "network.phase_datum_eq34_longevity_election",
                        "network_phase_datum_eq34_longevity_election", false);
+        network_config_->phase_datum_eq34_highest_first =
+            jval<bool>(json, "network.phase_datum_eq34_highest_first",
+                       "network_phase_datum_eq34_highest_first", false);
+        if (network_config_->phase_datum_eq34_highest_first && !network_phase_datum_eq34_)
+            log->warn("Network: network.phase_datum_eq34_highest_first is set but .phase_datum_eq34 is OFF - there is "
+                      "no chain tree to grow, so it is INERT this run.");
         network_phase_datum_eq34_extend_only_ =
             jval<bool>(json, "network.phase_datum_eq34_extend_only",
                        "network_phase_datum_eq34_extend_only", false);
@@ -11861,6 +11867,12 @@ namespace GnssProcessor {
                           "first, then high elevation; high-coverage receivers first) instead of "
                           "lexical order, so tree edges outlive the epoch and b_s re-references "
                           "fewer times (spec D2 step 3).  Incumbent-edge seed unchanged.");
+            if (network_config_->phase_datum_eq34_highest_first)
+                log->info("Network producer: eq34 tree grown HIGHEST FIRST - each new tree edge is the link of the highest "
+                          "satellite elevation among all that join the hung part to the rest (long chains allowed); "
+                          "incumbent edges and held links keep their precedence{}.",
+                          network_phase_datum_eq34_longevity_election_
+                              ? ".  The longevity election then orders the held and lead links only" : "");
             if (network_phase_datum_eq34_extend_only_)
                 log->info("Network producer: eq34 EXTEND-ONLY membership ON (I2, de Jonge §3.5) — "
                           "a tree edge's sticky identity is retained across a momentary row gap "
