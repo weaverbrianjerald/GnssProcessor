@@ -5,14 +5,14 @@
 - **id:** HFT
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-12-08 on the author's order, after the desk study of how the chain's tree chooses its links (card TET, `TREE_CHOICE.md`). One new key, `network.phase_datum_eq34_highest_first`, default off: a new tree link is the one with the highest satellite on offer from the whole hung part, where the walk as built goes breadth first by satellite slot and station order. Question: does the GPS-only network settle sooner without a wrong integer. Beds: the simulator with its truth audit, then 2026 days 143 to 147 and 153 to 155. Run the same day: the simulator is clean and day 146 is mended (2 satellites unsettled at minute 60, 15 before), but by the lines it is not sooner (six of nine beds) and one wrong integer is the rule's own (MAJU00MHL to G30 on day 147, 43 minutes). The carry's cross key, run the same day with either tree, settles all nine beds sooner and is stopped by wrong integers at SGOC00LKA on day 154. Nothing armed.
+- **summary:** Pre-registered 2026-12-08 on the author's order, after the desk study of how the chain's tree chooses its links (card TET, `TREE_CHOICE.md`). One new key, `network.phase_datum_eq34_highest_first`, default off: a new tree link is the one with the highest satellite on offer from the whole hung part, where the walk as built goes breadth first by satellite slot and station order. Question: does the GPS-only network settle sooner without a wrong integer. Beds: the simulator with its truth audit, then 2026 days 143 to 147 and 153 to 155. Run the same day: the simulator is clean and day 146 is mended (2 satellites unsettled at minute 60, 15 before), but by the lines it is not sooner (six of nine beds) and one wrong integer is the rule's own (MAJU00MHL to G30 on day 147, 43 minutes). The carry's cross key, run the same day with either tree, settles all nine beds sooner and is stopped by wrong integers at SGOC00LKA on day 154. The first floats are poor mainly by each station's wet delay, which starts with no value (no build). The network's elevation mask at 10 degrees is stopped by wrong integers at COCO00AUS on days 153 and 155 and stays at 15. Nothing armed.
 - **dates:** 2026-12-08
-- **knobs / posture:** new key `network.phase_datum_eq34_highest_first` (ledger UNVALIDATED); nothing armed.
+- **knobs / posture:** new key `network.phase_datum_eq34_highest_first` (ledger UNVALIDATED); read beside it, `network.carry_coupling_exact_cross` (section 7) and `processing.elevation_mask_deg` (section 9); nothing armed.
 - **code:** branch `chain/highest-link-tree-2026-12-08` from `int/2026-12-01` (`3024eb3`): `arcgraph::growChainForest` (`src/core/network/ar/ArcGraph.cpp`), `src/core/network/solve/ChainDatum.cpp`; unit cases `tests/network/test_chain_forest_highest.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_hft`; tools, lines and outputs `D:/GnssProcessorSupport/gates/treehigh_2026-12-08/`.
 - **source:** the managing session's order of 2026-12-08 on the author's word.
 
-**Outcome.** Built, default off, armed nowhere; the lines stop it. The simulator is clean. The rule mends the bad starts (day 146: 2 satellites unsettled at minute 60 instead of 15), brings nothing on good days, and holds one wrong integer of its own (MAJU00MHL to G30, day 147). The floats depend on the tree because the carry loosens every link but the pinned ones (section 6). The key that keeps what a station's links share, `network.carry_coupling_exact_cross`, settles all nine beds sooner, 41 % with this tree, and is stopped too: wrong integers at SGOC00LKA on day 154 (section 7).
+**Outcome.** Built, default off, armed nowhere; the lines stop it. The simulator is clean. The rule mends day 146 (2 satellites unsettled at minute 60 instead of 15), brings nothing on good days, and holds one wrong integer (MAJU00MHL to G30, day 147). The tree matters because the carry loosens every link but the pinned ones (section 6). Stopped too, by wrong integers: the carry's cross key (section 7) and an elevation mask of 10 degrees (section 9). The first floats are poor mainly because the wet delays start with no value (section 8).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -195,3 +195,70 @@ same key with the highest links. **Both are stopped; nothing is armed.**
   stand 0.2 to 0.4 cycle off an integer for four hours. Section 6's reading, that the key leaves the tree a mere reference,
   holds for the first minutes and the simulator and not for the observed days.
 - **Beside.** No cost in wall time (191 and 190 ms an epoch, 190 without the key). With X the built-in user of day 147 never fixes.
+
+## 8. Why the first hour's floats are poor, 2026-12-08
+
+Page: `D:/GnssProcessorSupport/gates/treehigh_2026-12-08/FIRST_FLOATS.md`; lines of its runs written first,
+`FIRST_FLOATS_SPEC.md` there. BA8N on the eight days and the simulator, and six 1 h runs with existing keys
+(`D:/GnssProcessorSupport/runs_hft/_rap_ff{C,W,M}_{n143,n154}_1`). **No build is advised; nothing is armed.**
+
+**The main cause is each station's wet delay, which starts with no value:** it is known to about 1 m after one epoch, to 6 cm at
+minute 10 and to 3 cm at minute 20. Its error goes into the floats and the tree passes it on. The floats against the integers
+held later, median error in cycles, eight days:
+
+| minute | 5 | 10 | 15 | 20 | 30 | 45 |
+|---|---|---|---|---|---|---|
+| as they are | 0.39 | 0.25 | 0.18 | 0.14 | 0.13 | 0.10 |
+| each station's wet delay put right (its own value at minutes 75 to 120) | 0.10 | 0.09 | 0.08 | 0.09 | 0.10 | 0.08 |
+| the same corrections given to other stations | 0.60 | 0.27 | 0.21 | 0.17 | 0.17 | 0.14 |
+| forecast: started from the GPT3 climatology at 5 cm | 0.19 | 0.15 | 0.13 | 0.13 | 0.12 | 0.10 |
+
+- **Why no build:** a first value would help mostly before minute 15, and no link is held before minute 18.
+- **The stated sigmas are honest on the whole,** in the field as in the simulator. Too sure: GAMB00PYF on four days of eight,
+  LMMF00MTQ on three, SYOG00ATA on two.
+- **SGOC00LKA, day 154, is not the wet delay:** between minutes 12 and 15 the phase of G17 and G22 moves 6 to 7 cm, both bands
+  together. **BOR100POL, day 146:** cause not found; its G15 is a quarter of a cycle off at minute 10 on each of days 143 to 147.
+- **The runs:** code sigma 0.6 m not decided, and the links held at minute 55 fall from 243 and 241 to 65 and 114; the wet delay's
+  walk at 1e-9 not the cause; a mask of 10 degrees not decided, with 322 and 268 links held (section 9).
+- **What this does not say.** Links never held later are not judged (89 to 166 a bed), and they are probably the worst. The later wet
+  delay stands in for the truth and moves by about 1 cm. Two days and one start each cannot prove a key good; wrong integers, the user
+  and the 17 receivers were not read.
+
+## 9. The network's elevation mask at 10 degrees, 2026-12-08
+
+Page: `D:/GnssProcessorSupport/gates/treehigh_2026-12-08/MASK_10.md`; lines written first, `MASK_10_SPEC.md` there.
+`processing.elevation_mask_deg` 10 in place of 15 and nothing else, against BA8N, GPS-only, 6 h, engine
+`gnss_processor_hft1.exe` (7807e5d6cb8ce9cd), runs `D:/GnssProcessorSupport/runs_hft/_rap_m10_<bed>_6`. **Stopped, and not
+sooner; nothing is armed.**
+
+The value stays at 15, the author's directive of 2026-08-05 (`docs/record/cards/ionosphere/LV-EXTCB-DEFECT2.md`, section 20.3). The
+reason recorded then was the spherical-harmonic ionosphere, which the network no longer has; no 6 h run of the network at 10 is on
+record since that day.
+
+| | BA8N | at 10 degrees |
+|---|---|---|
+| simulator: wrong held link-epochs | 0 of 216,000 | 0 of 247,247 |
+| eight days: held link-epochs | 1,592,989 | 1,793,414 (+13 %) |
+| satellites unsettled at minute 60, day 146 | 15 | 2 |
+| the same, the other seven days together | 6 | 14 |
+| unsettled satellite-minutes of 3 h, nine beds | 12,689 | 12,252 (-3 %; without day 146 +0.3 %) |
+| eight days: holds released by the engine's phase tests | 100 | 166 (line: 120) |
+| eight days: a satellite's clock and biases marked as interrupted | 4 times | 12 times |
+
+- **What stops it: three wrong holds at COCO00AUS,** one cycle off on both bands. Day 153: G24 from minute 153.5 to 216.5 and G15
+  from 186 to 220; day 155: G15 from 182 to 216. The float was still falling when it was decided, at 15 to 18 degrees: it had
+  started at 10 degrees and was called surer than BA8N's. The engine's phase test released all three and both runs then hold the
+  integer one lower. The integer comparison cannot see them, since BA8N held none of the three yet.
+- **The releases below 15 degrees are mostly false alarms.** There are 7.9 per 100 held link-hours, where the line was 3.8; 58 of the
+  65 come from the fixed limit of 30 mm for 4 epochs, which at 12 degrees is one sigma of the assumed noise. In the simulator the
+  same limit released 11 right holds.
+- **The marks:** on one link at 10 to 14 degrees the code stands 13 to 44 m off for an epoch or two, and the network marks the
+  satellite for every user. Six of the eight new ones are in the first hour, four of the eight at SYOG00ATA.
+- **The corrections hardly move:** 0.6 to 0.7 mm rms in hours 3 to 6 on six days.
+- **⚠ Comparing the integers of two runs with different masks:** the wind-up is counted from each link's first epoch, so a lower mask
+  can put the count, and with it both integers, a whole turn off without any fault; put both runs on one count first, with
+  `D:/GnssProcessorSupport/gates/treehigh_2026-12-08/m10_norm.py` (here 52 passes, among them all 49 links the comparison named as
+  different; none is left after it).
+- **What this does not say.** The built-in user took the same mask, since no key keeps the two apart, so its rows are no evidence. Not
+  run: 11 to 14 degrees, the 17 receivers, two systems, Oregon. 584 of the 3,230 holds that reach below 15
+  degrees have no hold of BA8N to confirm them. Why COCO00AUS's floats fall for so long was not studied.
