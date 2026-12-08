@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_hft`; tools, lines and outputs `D:/GnssProcessorSupport/gates/treehigh_2026-12-08/`.
 - **source:** the managing session's order of 2026-12-08 on the author's word.
 
-**Outcome.** Built, default off, armed nowhere; the lines stop it. The simulator is clean (0 wrong of 226,360 held link-epochs). The rule mends the bad starts: day 146 has 2 satellites unsettled at minute 60 instead of 15, the simulator 0 instead of 8. On good days it brings nothing, and 144 and 155 are 2 and 6 % worse. It holds one wrong integer of its own, MAJU00MHL to G30 on day 147, for 43 minutes; the tree as built holds a wrong one at that station too. The floats depend on the tree, which the desk study did not expect; the cause is open.
+**Outcome.** Built, default off, armed nowhere; the lines stop it. The simulator is clean (0 wrong of 226,360 held link-epochs). The rule mends the bad starts: day 146 has 2 satellites unsettled at minute 60 instead of 15, the simulator 0 instead of 8. On good days it brings nothing, and 144 and 155 are 2 and 6 % worse. It holds one wrong integer of its own, MAJU00MHL to G30 on day 147, for 43 minutes; the tree as built holds a wrong one at that station too. The floats depend on the tree because the carry loosens every link but the pinned ones (section 6).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -138,3 +138,31 @@ the sum is 10.6 % lower.
 
 **Limits.** The first tree is nearly the same each day (78 to 84 of its links are day 146's on the four days around it, 59 to
 68 on days 153 to 155), so the eight days are fewer than eight trials. The 17 receivers, two systems and Oregon were not run.
+
+## 6. Why the floats depend on the tree, 2026-12-08
+
+Page: `D:/GnssProcessorSupport/gates/treehigh_2026-12-08/TREE_NOT_A_REFERENCE.md`. Pairs of 1 h runs of the same engine on day
+146 and the simulator (the tree as built, the highest-link tree), one thing changed in both; runs
+`D:/GnssProcessorSupport/runs_hft/_rap_why_*`.
+
+**The cause is the carry's time update.** When the satellite clocks move between epochs, every carried ambiguity is loosened
+for it separately and the covariance between a station's rows is dropped (the exact coupling update's per-row form). A tree
+link is pinned and is not loosened, so the tree decides which links stay tight.
+
+What the two trees' ambiguities differ by after the best offset per station and satellite, in cycles (median), before any
+decision:
+
+| changed in both trees | 146, minute 5 | 146, minute 14 | simulator, minute 5 | simulator, minute 14 |
+|---|---|---|---|---|
+| nothing | 0.224 | 0.134 | 0.347 | 0.200 |
+| `network.carry_coupling_exact_cross` on | 0.088 | 0.021 | 0.141 | 0.046 |
+| `network.clock_anchor_q` 1e-14 and `network.clock_anchor_var_floor_m2` 0 | 0.096 | 0.018 | 0.147 | 0.057 |
+
+- Two smaller causes: the leveling warm-up (for six epochs only the pinned links tie the epochs together) and the re-hung
+  links' releases (652 ambiguities restarted by minute 20 of day 146 in the tree as built, 280 in the new one).
+- The check: with the clock step, the warm-up and the slip detectors off, the two trees agree to 0.003 cycle at the second
+  epoch.
+- The key `network.carry_coupling_exact_cross` (KEEP_OFF, card WSX) also settles both trees sooner in the first hour.
+  Unsettled satellites at minute 50: day 146 from 19 to 2 (tree as built) and from 4 to 0 (highest links); the simulator
+  from 15 to 3 and from 1 to 1. Simulator truth: 0 wrong of 14,828 and of 24,719 held link-epochs. One hour on two beds;
+  nothing armed, and a 6 h test of the nine beds is proposed.
