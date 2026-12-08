@@ -158,8 +158,8 @@ was written before the code.
 
 Engine `gnss_processor_nsr2.exe` (sha256[:16] 543da1e28c7057d3, commit c2660f0), key at 0.08, runs
 `C:/GnssProcessorSupport/runs_nr2`. Reports, in `D:/GnssProcessorSupport/gates/ge_port_2026-12-06`: `NAMED_RESET_NARROW_RESULTS.md`,
-`NAMED_RESET_STEP2.md`, `NAMED_RESET_GPS_ADOPTION.md`; the rules [N6] to [N8] are in `NAMED_RESET_SPEC.md`, each written before its
-runs.
+`NAMED_RESET_STEP2.md`, `NAMED_RESET_GPS_ADOPTION.md`, `BASELINE_GPS_NAMED_RESET.md`; the rules [N6] to [N8] are in
+`NAMED_RESET_SPEC.md`, each written before its runs.
 
 **Armed** at 0.08 in `golden_field_gps_refound`, `golden_sim_gps_refound` and the GPS-only day files. The GPS + Galileo, frozen and
 BeiDou files keep it off; the loader default stays 0. Decided by the managing session in the author's absence, under the author's
@@ -182,6 +182,15 @@ and worse if either rises by as much.
 - **On the 23:** 34 resets in 15 starts, none of a held satellite; all 147 arcs on the base's integers; the first lasting hold
   unchanged but at 153_utqi (83.5 to 84.0 min). The three starts that the forecast left out are the base's to the byte.
 
+**The GPS-only baseline with the key** (`BASELINE_GPS_NAMED_RESET.md`): 40 of its 312 field starts have a reset, 96 in all. They are
+read in `runs_nr2`, the other 272 in `runs_b8`; the map is `gjw_build/nsb_map.csv`.
+
+- **No row's first lasting hold or settled error moves.** The largest change is BL8 without WTZZ00DEU, 2.02 to 2.01 cm.
+- **The large errors after the first hour do:** 20 starts over 20 cm for 29, and 246.0 minutes for 283.5. One start is newly over
+  50 cm, 146_ascg.
+- **The networks stand:** the built-in users of the nine GPS-only networks name no satellite at any epoch, and the key acts on users
+  only.
+
 **Two systems: off.** Of 40 starts none is better or worse, and 145_tong settles 0.53 cm worse, where 0.5 was allowed.
 
 **Step 2 is a reading for harm only.** The tally of [N7] could hardly show a gain on its 58 starts, both lineages, because their
@@ -189,9 +198,9 @@ bases had almost nothing over 10 cm to lose. That was a design error of the mana
 
 **Costs, GPS-only:**
 
-- **146_ascg, 5 h:** eight resets between minutes 10 and 45. The largest error early on falls from 634 to 238 cm. From minute 32 to
-  72 it is up to 89 cm larger: the base is at 19 cm by minute 44, and the run stays at 50 to 117. The first lasting hold goes from
-  68.5 to 72.0 min; afterwards they are equal.
+- **146_ascg, 5 h:** eight resets between minutes 10 and 45. They help until minute 30 (at most 246 cm between minutes 12 and 16, for
+  634) and cost from then until the hold, by up to 89 cm: at most 108 cm between minutes 44 and 48, for 26, and 65 between 60 and
+  68, for 20. The first lasting hold goes from 68.5 to 72.0 min; afterwards they are equal.
 - **145_bake, 3 h:** up to 20 cm larger from minute 28 to 50, in a disturbance where the base reaches 124 cm; up to 20 cm smaller
   from 52 to 90.
 - **145_tong, 5 h:** it holds sooner (118.0 min for 186.5), but the hold does not last: 33 % of the time after the first hour, for
@@ -203,7 +212,6 @@ bases had almost nothing over 10 cm to lose. That was a design error of the mana
 - The 3 h starts repeat the breaks of the 5 h ones, so there is no second sample of breaks. Set A gives no other place: only TONG has
   a reset.
 - The simulator names no satellite in 122 starts. The key is inert there, and nothing is read against the truth.
-- The networks' built-in users are not rerun with the key.
 
 **Open:** the one break of a held satellite that is left in (G06 at 154_utqi, 05:25:00; the pair step resets it 30 s later); the
 first hour at 146_ascg; receivers with breaks other than WUH2; the witness's second form (card
