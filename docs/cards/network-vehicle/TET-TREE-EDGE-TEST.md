@@ -6,7 +6,7 @@
 - **topic:** network-vehicle
 - **status:** open
 - **summary:** Pre-registered 2026-11-23 on the managing session's order (`gates/tree_edge_test/manager_ORDER.md`) after card GCB part 3 traced 2024 day 130 with GPS + BDS-3: one hold (DARW00AUS G03) became a tree edge of the chain and split the network's GPS links into two frames for 3.6 h, and nothing tests a tree edge. Measurement from existing traces only: a statistic of a tree edge against its crossing chords with its null, the known cases, a simulator run with truth, an audit of the reference days and the 2026 networks, an emulated response and a design note. Then built, default off: `network.ring_fix.tree_edge_test`.
-- **dates:** 2026-11-23; 2026-12-07 (2026 day 146; where the results of T1 to T3 are).
+- **dates:** 2026-11-23; 2026-12-07 (2026 day 146; where the results of T1 to T3 are); 2026-12-08 (how the tree chooses its links).
 - **code:** `src/core/network/ar/RingFixTreeEdge.cpp` on the integration line, default off. The measurement: branch `qc/tree-edge-test-2026-11-23` from `int/2026-11-23` (`bfbb172`), worktree `D:/GnssProcessorSupport/worktrees/tree_edge`.
 - **run dirs (read only):** `runs_bds/_rap_gcb6_f130_{gc3,gc}_6`, `runs_nom/_rap_sen_s3_a`, `runs_nom/_rap_brp_f129_a3_2`, `runs_varrate/_rap_vre1b_s_base_6`, `runs_irm/_rap_{a22h,nbf_h}_s_6`, `runs_irm/_rap_a22h_f{129,130,132}_6`, the five 24 h networks of 2026. Tools and outputs: `D:/GnssProcessorSupport/gates/tree_edge_test/` (`tools/`, `out/`, `REPORT_0.md`).
 - **source:** the managing session's order of 2026-11-23 (13:43) on the author's words of that morning ("Continue working, prioritize the most meaningful improvements first"); card GCB part 3 (`docs/cards/network-vehicle/GCB-GPS-BEIDOU-REFERENCE-part3.md` on branch `net/gps-beidou-2026-11-22`, `bd08ea8`).
@@ -337,3 +337,27 @@ were cleared on 2026-11-30.
 **On the Oregon bed** (card [ORG2](../../refound/ORG2_oregon_bed_24h_first_hold_2026-12-05.md), 2026-12-05, sections of 09:52 and 10:05) "cut" made 17
 cuts in 160 minutes, following LFLO00USA from link to link. The cut links came back to the integers they had, so those were not wrong.
 The managing session closed the test for that step.
+
+**Added 2026-12-08, 00:52: how the tree came to hang from that link, and whether a plain rule would choose better.** A desk study without runs,
+`TREE_CHOICE.md` in the same folder. Its lines were written first (`TREE_CHOICE_SPEC.md`).
+
+- **How it chooses:** neither the elevation nor the sigma enters. The root is the station with the most satellites, a tie going by name.
+  It takes all its satellites, and each of them, by number, all the stations that see it, in the order of the list. BOR1 is the root by
+  the alphabet, and G10 is its lowest number.
+- **A rule for the one link is not supported.** The highest link and the one with the smallest sigma both leave 5 satellites unsettled after
+  minute 60 on day 146, not 15. But 204 of the 221 links across would leave 7 or fewer: the one in place was bad luck.
+- **The whole tree from the highest links is supported at minute 10, and thinly at minute 20.** Read by the share of the other links that lie
+  within 0.20 cycle of an integer, days 143 to 147 and 153 to 155:
+
+| | minute 10 | minute 20 |
+|---|---|---|
+| the run's tree | 36 to 53 % | 40 to 68 % |
+| today's rule in the desk copy | 38 to 52 % | 40 to 72 % |
+| highest first | 46 to 63 %, better on all eight days | 62 to 75 %, better on seven; day 155 is 2 points lower than the run's, 6 than the copy's (5 allowed) |
+
+- **Its price:** a loop runs through 7 to 11 tree links instead of 4, and 8 to 19 tree links have 100 or more links across instead of 2 or 3. The
+  desk copy cannot say when the satellites would be flagged, nor whether the holds would be right.
+- **It needs a new key and a build.** `network.phase_datum_eq34_longevity_election` (off) is not it: that key only sorts the links each node
+  offers, the tree stays shallow, and the copy finds it no better than today's on seven of the eight days.
+
+Nothing is built or run. The other cure, a shorter wait after a change of the tree, is in card [RFT](RFT-RING-FIX-TIME-KEYS.md).

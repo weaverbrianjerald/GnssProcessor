@@ -5,14 +5,14 @@
 - **id:** RFT
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-12-01 on the GPS-only base of card GOR (E26 standard). The ring fix's event window (600 s) and persistence count (10 epochs) were constants; in hours 3 to 6 they refuse about ten times as many link-epochs as the gate's own tests (card GOR section 8a). Built as two keys with today's values as defaults (`ecb2ed2`, engine `gnss_processor_rft1201.exe`); bar (a) met. Read 2026-12-01: on the simulator every value tested is truth-clean (window 450, 300, 150 s; persistence 7, 5, 3: 0 wrong decisions, 0 wrong held link-epochs), so the candidates are window 150 s and persistence 3. On 2026 days 143 to 147 no arm meets every bar (c): window 150 misses (c2) and (c4) on day 146 and (c1) on day 147; persistence 3 and both together miss (c4) on four days and (c1), (c2) on day 147. No user starts. Nothing armed.
-- **dates in the text:** 2026-12-01
+- **summary:** Pre-registered 2026-12-01 on the GPS-only base of card GOR (E26 standard). The ring fix's event window (600 s) and persistence count (10 epochs) were constants; in hours 3 to 6 they refuse about ten times as many link-epochs as the gate's own tests (card GOR section 8a). Built as two keys with today's values as defaults (`ecb2ed2`, engine `gnss_processor_rft1201.exe`); bar (a) met. Read 2026-12-01: on the simulator every value tested is truth-clean (window 450, 300, 150 s; persistence 7, 5, 3: 0 wrong decisions, 0 wrong held link-epochs), so the candidates are window 150 s and persistence 3. On 2026 days 143 to 147 no arm meets every bar (c): window 150 misses (c2) and (c4) on day 146 and (c1) on day 147; persistence 3 and both together miss (c4) on four days and (c1), (c2) on day 147. No user starts. Nothing armed. Read 2026-12-08: when these runs flag their satellites as settled. With a count of 3, day 146 has 1 satellite unsettled at minute 60 where the control has 15.
+- **dates in the text:** 2026-12-01; 2026-12-08
 - **knobs / posture:** new keys `network.ring_fix.event_window_s` (default 600) and `network.ring_fix.persist_epochs` (default 10), ledger UNVALIDATED; nothing armed by this card.
 - **code:** branch `chain/ringfix-time-keys-2026-12-01` from `int/2026-11-30` (`ec84d24`), worktree `D:/GnssProcessorSupport/worktrees/rft`; engine `gnss_processor_rft1201.exe`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_rft_*` and `_rap_agu3_rrft*`; tools and outputs `D:/GnssProcessorSupport/gates/rft/`.
 - **source:** the managing session's order of 2026-12-01 (`local_b007c645`), from card GOR section 8a (branch `ref/gps-only-lineage-2026-11-30`) and the owner's request that every fixed constant be justified or removed.
 
-**Outcome.** The simulator's truth does not justify either constant: shortening the event window to 150 s or the persistence count to 3 epochs leaves the truth audit clean and raises the held share over hours 3 to 6 by 0.2 and 2.1 points. The 2026 days do not confirm the candidates: window 150 s gains 0.6 to 1.1 points with every integer of four days unchanged, but on day 147 two MAJU00MHL links take other integers, one after a residual-monitor release. Persistence 3 gains 2.2 to 2.8 points, raises the built-in user's hour 3 by 12 to 21 mm on days 143 to 145, and on day 147 decides KIT300UZB G21 at the fraction bound (0.198) after three epochs, a hold the phase contradicts. Nothing armed.
+**Outcome.** Nothing armed. The simulator's truth justifies neither constant: a window of 150 s or a count of 3 leaves its audit clean. The 2026 days do not confirm these values: both change integers on day 147, and the count costs the built-in user 12 to 21 mm in hour 3 of days 143 to 145, for 2.2 to 2.8 points of held share (the window 0.6 to 1.1). The count also settles satellites sooner: on day 146, 1 is unsettled at minute 60 instead of 15. Counts of 7 and 5 were never run on a day.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -164,3 +164,48 @@ Readings over the five days (`curve_days.txt`): median minutes from an arc's fir
 - Persistence 3 and both together: the same two MAJU00MHL links, and GUAM00GUM G01, G06 and G08 by (1, 1) between 01:01 and 03:16 (GUAM00GUM is a station of two to four links, partly not attributable; the contradiction rule lists the arm's GUAM00GUM G01 and G06 holds), and both together add KIT300UZB G21, decided at 03:57 at a fraction of 0.198 (the bound is 0.20) after three epochs, where the control decides other integers at 04:08 at a fraction of 0.042; the frame tool puts them (3, 4) apart and the contradiction rule lists the arm's hold (122 minutes). No chain re-host, clock-anchor event or release of the satellite precedes it: a short persistence count admits a float at the fraction bound before it settles.
 
 **Decision.** No arm meets every bar (c) on every day, so section 3's user starts (bar (c5)) are not run. The constants stay at today's values by default; the keys stay default and byte-identical. Nothing adopted or armed.
+
+## 2026-12-08, 00:52: when these runs settle their satellites, and why a count of 3 mends 2026 day 146
+
+A desk reading of the runs above, with no new run: `TREE_CHOICE.md`, part c, in `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/`. The case is
+2026 day 146: one tree link kept half the network apart, and its satellites were flagged as settled only at minute 66.5, after the 5 h users
+had started (card [TET](TET-TREE-EDGE-TEST.md), section of 2026-12-07). A change of the tree costs 19.5 minutes until the next flag: 10 for the
+window, 4.5 for the count and 5 for the wait before a flag.
+
+### The flags
+
+Satellites unsettled at minute 60; unsettled satellite-minutes in the first three hours:
+
+| | 143 | 144 | 145 | **146** | 147 |
+|---|---|---|---|---|---|
+| control | 0; 1,254 | 1; 1,265 | 0; 1,314 | **15; 1,978** | 1; 1,446 |
+| window 150 s | 0; 1,242 | 1; 1,261 | 0; 1,294 | **7; 1,863** | 1; 1,443 |
+| count 3 | 0; 1,012 | 0; 959 | 0; 1,016 | **1; 1,312** | 2; 1,208 |
+| both | 0; 979 | 0; 946 | 0; 1,022 | **1; 1,280** | 1; 1,150 |
+
+- **The window matters only after a change of the tree.** On day 146 the late group is flagged at 59.0 instead of 66.5. The other days gain 3 to
+  20 satellite-minutes.
+- **The count matters every day:** 238 to 306 satellite-minutes on the other days and 666 on day 146, where the late group is flagged at 23.5 to
+  36.5.
+
+### Why the count mends day 146
+
+1. **Links are held sooner elsewhere** (YKRO to G13 at minute 14.0 instead of 17.5, then POVE, MRC1, STHL and others), and that sharpens the
+   other floats.
+2. **At minute 18.5 one link across that tree link is held, MRC1 to G23,** at a fraction of 0.19 where 0.20 is allowed. When the tree link ended
+   there were 94.
+3. **In the control no link across is ever held.** MRC1 to G23 had passed once, at minute 19.0, when a change of the tree shut it out for
+   the window.
+
+**Whether that hold was right cannot be told.** Bar (c1) found no different integer on day 146, but it takes a whole-cycle shift between the two
+halves for a change of frame.
+
+### What is not known
+
+- **The counts 7 and 5 and the windows 450 and 300 s ran only in the simulator.** The wait before a flag
+  (`network.ring_fix.settled_wait_emissions`, 10) was never run on a day at 5. The 17 receivers never ran with any of them.
+- **A desk copy of the ring fix cannot stand in for a run.** It gives the window's result on day 146 (7 unsettled), but for a count of 3 it has
+  15 where the run has 1: it cannot tell what an earlier hold does to the other floats.
+
+**Nothing is run or armed.** The next question, if the author wants one, is the count at 7 and 5 on days 143 to 147 and 153, and in the simulator
+again on today's base.
