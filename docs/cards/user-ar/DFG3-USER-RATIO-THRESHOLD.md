@@ -214,8 +214,9 @@ had included an epoch at which the floats were already fixed.
 settled), and the left-out reading cannot see it.
 
 - **How it got in:** the plain cap on the fraction admits the lane, although the rounding test gives it a 31 % chance of being wrong. At 20
-  the settle test for newcomers, `wl_newcomer_settle_test`, then refuses it, because its float drifts. That test reads only the floats since
-  the satellite passed the mask: 15 minutes at 20, but 4.5 at 25. A higher mask weakens the one test that guards Galileo's wide lane.
+  the settle test for newcomers, `wl_newcomer_settle_test`, then refuses it, because its float drifts. That test reads the last 20 searches
+  (10 minutes), and a satellite is searched only above the mask. At 20 the window is full and reads 3.82 (limit 2.58); at 25 E23 had been
+  searched for 4.5 minutes, and it reads 2.36. A higher mask weakens the one test that guards Galileo's wide lane.
 - **At 20 the cap is armed too.** 591 of 7,217 entries into a held set come through it against the rounding test, all at SCRZ and UTQI, 257
   of them Galileo. None is known to be wrong. But the reading is blind to such a lane, so where only one start holds the satellite, "likely
   right" (`RATIO_ROWS.md` section 9) is too strong for Galileo at these two receivers. A desk study is ordered (`WL_CAP.md`).
