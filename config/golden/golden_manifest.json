@@ -112,7 +112,8 @@
   "2026-12-07 (the managing session's decision in the author's absence; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROUND28_RESULTS.md, sections 'c', 'c, GPS-only' and 'a and c together'): estimation.cycle_slip.pair_step_cyc 0.35 in golden_field_refound, and through it in the GPS-only field file and in the 2026 day files of both lineages. The simulator's fixture has no L2C: golden_sim_refound names it as an exception (its two files change in their comment only).",
   "2026-12-07 (the managing session's order): data_download.nc_path of golden_field_refound, and through it of the GPS-only field file and of the 2026 day files of both lineages, is static/nc/EOT20_load.nc, read under the data root (a66d9f5, engines from m1207r29 on), in place of the absolute path of one machine. The same file; no other key moves.",
   "2026-12-07 (the managing session's decision in the author's absence; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROUND28_RESULTS.md, sections 'Rule 3 with the fallback', 'Set B' and 'Rule 3 with a and c'): estimation.ambiguity_resolution.wl_admit_rounding_test true, wl_rounding_alpha 1e-6, wl_rounding_adds true and wl_rounding_receiver_scale true in golden_field_refound and golden_sim_refound, and through the field file in the 2026 day files. The GPS-only entries unset the last two and keep their own values of the first two, so their files do not change.",
-  "2026-12-07 (the managing session's decision in the author's absence; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/, TAIL_RUNS_RESULTS.md and ROW17_3E9_RESULTS.md): filter.process_noise.troposphere_q 3e-9 in golden_field_refound and golden_sim_refound, and through the field file in the 2026 day files. The GPS-only entries, whose files are generated from these, pin it at the 1e-9 they had, so their files do not change."
+  "2026-12-07 (the managing session's decision in the author's absence; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/, TAIL_RUNS_RESULTS.md and ROW17_3E9_RESULTS.md): filter.process_noise.troposphere_q 3e-9 in golden_field_refound and golden_sim_refound, and through the field file in the 2026 day files. The GPS-only entries, whose files are generated from these, pin it at the 1e-9 they had, so their files do not change.",
+  "2026-12-07 (the managing session's decision in the author's absence; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/NAMED_RESET_GPS_ADOPTION.md): estimation.innovation_identification_unprompted_slip_m 0.08 in golden_field_gps_refound and golden_sim_gps_refound, and through the field file in the GPS-only day files (the simulator's user never reaches the rule). The GPS + Galileo files leave it off, as it gained nothing there, and do not change."
  ],
  "goldens": [
   {
@@ -885,7 +886,8 @@
     "filter.process_noise.troposphere_q": 1e-09,
     "estimation.ambiguity_resolution.wl_admit_rounding_test": true,
     "estimation.ambiguity_resolution.wl_rounding_settle_test": true,
-    "estimation.ambiguity_resolution.wl_rounding_alpha": 0.001
+    "estimation.ambiguity_resolution.wl_rounding_alpha": 0.001,
+    "estimation.innovation_identification_unprompted_slip_m": 0.08
    },
    "unset": [
     "estimation.ambiguity_resolution.nl_pair_small_call_scope",
@@ -916,7 +918,8 @@
     "filter.process_noise.troposphere_q": 1e-09,
     "estimation.ambiguity_resolution.wl_admit_rounding_test": true,
     "estimation.ambiguity_resolution.wl_rounding_settle_test": true,
-    "estimation.ambiguity_resolution.wl_rounding_alpha": 0.001
+    "estimation.ambiguity_resolution.wl_rounding_alpha": 0.001,
+    "estimation.innovation_identification_unprompted_slip_m": 0.08
    },
    "unset": [
     "estimation.ambiguity_resolution.nl_pair_small_call_scope",

@@ -13,10 +13,10 @@
   `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/GF_L5_SPEC.md`, with its amendments, and the evidence
   `PAIR_STEP_GPS_ONLY.md` beside it.
 
-**Outcome.** The first form, which reads the flagged step alone, ran on 2026-12-07 and is not armed. GPS-only it was refuted:
-145_bake falls from 120 to 24 cm and the first lasting hold is sooner in 31 starts and later in 5, but 146_ascg rises from 20
-to 77 cm. Two systems gain nothing. The second form reads the compared step too. It is written, default off, not built and not
-run. By the count from the logs it takes back 66 of 1,073 withheld resets.
+**Outcome.** Default off and armed nowhere; merged into the integration line on 2026-12-07. The first form, which reads the flagged step
+alone, was refuted in GPS-only: 145_bake falls from 120 to 24 cm and the first lasting hold is sooner in 31 starts and later in 5,
+but 146_ascg rises from 20 to 77 cm. Two systems gain nothing. The second form reads the compared step too; by the count from the
+logs it takes back 66 of 1,073 withheld resets. Its unit cases pass. It has not been run on data with the key on.
 
 ## 2026-12-07: the key, the code and the unit cases
 
@@ -112,3 +112,14 @@ epoch sooner. Written, not yet run.
 
 **Reading rule.** Amendment A4 of the specification, written before this code: arm B, with the named reset alone (arm A) as its
 base.
+
+## 2026-12-07, evening: merged, default off
+
+The first form is refuted in GPS-only, and the second is unrun, so the key stays off everywhere and UNVALIDATED. It comes into the
+integration line with the named reset (card [NSR](../user-ar/NSR-NAMED-SATELLITE-RESET.md)), which is cut from it.
+
+- **Unit cases:** they pass (Debug, commit c2660f0).
+- **Key off:** 6 of 6 starts are the baseline's to the byte (`D:/GnssProcessorSupport/gates/ge_port_2026-12-06/gjw_build/nsr2_off.txt`).
+
+**Open:** arm B of amendment A4, with the named reset as its base. In GPS-only that reset is now in the reference files; in two
+systems it stays off.

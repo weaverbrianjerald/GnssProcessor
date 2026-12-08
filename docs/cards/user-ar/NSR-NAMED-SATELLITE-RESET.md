@@ -7,15 +7,16 @@
 - **status:** open
 - **summary:** The user resets a satellite only when a post-fit residual is over its limit, and a break that the update takes
   in leaves none. With this key the satellite the innovations name is reset then too, if it broke at this epoch by 8 cm or
-  more in the ionosphere-free combination. Key `estimation.innovation_identification_unprompted_slip_m`, default 0 (off).
+  more in the ionosphere-free combination. Key `estimation.innovation_identification_unprompted_slip_m`, default 0 (off); 0.08 m
+  in the GPS-only reference files since 2026-12-07.
 - **source:** the managing session's order of 2026-12-07; the specification
   `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/NAMED_RESET_SPEC.md`, with its amendments.
 
-**Outcome.** Not armed. The first form, by size alone, passed every reading line written in advance, but did harm the lines do not
-show: it resets held and wandering satellites, and a first lasting hold comes 27 to 39 minutes later at two receivers. Of its 133
-resets, 58 were breaks and 53 were not. The narrower form asks three more things: the satellite is not held, the size is a step of
-this epoch, and one other satellite is to spare. On that table it keeps all 58 and 14 of the 53. Its code is written, not built
-and not run.
+**Outcome.** Armed at 0.08 m in the GPS-only reference files on 2026-12-07; off in two systems, which gain nothing. The first form, by
+size alone, reset held and wandering satellites and was not armed. The narrower form also asks that the satellite is not held,
+that the size is a step of this epoch, and that one other satellite is to spare. Of 64 GPS-only starts it makes 9 better and 1
+worse; six of the nine are one receiver, WUH2. It resets no held satellite, and no wrong integer was found. The cost is the first
+hour at 146_ascg.
 
 ## 2026-12-07: the key, the code and the unit cases
 
@@ -152,3 +153,58 @@ top of a wander, a changed pivot, a gap, the floor, and the counts. Written, not
 
 **Next.** One build; six starts with the key off; the fast set with TONG, NAIN and SEY2, read by [N6] of the specification, which
 was written before the code.
+
+## 2026-12-07, evening: the narrower rule, run and armed in the GPS-only reference files
+
+Engine `gnss_processor_nsr2.exe` (sha256[:16] 543da1e28c7057d3, commit c2660f0), key at 0.08, runs
+`C:/GnssProcessorSupport/runs_nr2`. Reports, in `D:/GnssProcessorSupport/gates/ge_port_2026-12-06`: `NAMED_RESET_NARROW_RESULTS.md`,
+`NAMED_RESET_STEP2.md`, `NAMED_RESET_GPS_ADOPTION.md`; the rules [N6] to [N8] are in `NAMED_RESET_SPEC.md`, each written before its
+runs.
+
+**Armed** at 0.08 in `golden_field_gps_refound`, `golden_sim_gps_refound` and the GPS-only day files. The GPS + Galileo, frozen and
+BeiDou files keep it off; the loader default stays 0. Decided by the managing session in the author's absence, under the author's
+arm rule.
+
+**The code.** The named unit suites: 254 passed, 0 failed, 13 standing skips. Key off: 6 of 6 starts the baseline's to the byte. Key
+on: each run is its base's to the byte up to its first reset, and each reset is as the rule says.
+
+**GPS-only.** A start is better if its largest error after minute 60 falls by over 10 cm or its time over 20 cm by over 5 minutes,
+and worse if either rises by as much.
+
+| starts | better | worse |
+|---|---|---|
+| the development set, which chose the rule: 15 of 5 h | 6: wuh2 143, 144, 146, 153; 144_utqi; 145_tong | 1: 146_ascg |
+| step 2: the other 26 of 5 h | 0 | 0 |
+| **never run before: 23 of 3 h** | **3:** 145_bake (32.7 to 16.2 cm), 146_wuh2 (35.5 to 15.9), 153_wuh2 (59.3 to 9.7) | **0** |
+
+- **The three conditions of [N8] hold:** no stop line is met; over all starts the better are at least three times the worse (9 to
+  1); on the new ones the worse are no more than the better (3 to 0).
+- **On the 23:** 34 resets in 15 starts, none of a held satellite; all 147 arcs on the base's integers; the first lasting hold
+  unchanged but at 153_utqi (83.5 to 84.0 min). The three starts that the forecast left out are the base's to the byte.
+
+**Two systems: off.** Of 40 starts none is better or worse, and 145_tong settles 0.53 cm worse, where 0.5 was allowed.
+
+**Step 2 is a reading for harm only.** The tally of [N7] could hardly show a gain on its 58 starts, both lineages, because their
+bases had almost nothing over 10 cm to lose. That was a design error of the managing session.
+
+**Costs, GPS-only:**
+
+- **146_ascg, 5 h:** eight resets between minutes 10 and 45. The largest error early on falls from 634 to 238 cm. From minute 32 to
+  72 it is up to 89 cm larger: the base is at 19 cm by minute 44, and the run stays at 50 to 117. The first lasting hold goes from
+  68.5 to 72.0 min; afterwards they are equal.
+- **145_bake, 3 h:** up to 20 cm larger from minute 28 to 50, in a disturbance where the base reaches 124 cm; up to 20 cm smaller
+  from 52 to 90.
+- **145_tong, 5 h:** it holds sooner (118.0 min for 186.5), but the hold does not last: 33 % of the time after the first hour, for
+  47.
+
+**Not shown:**
+
+- Six of the nine better starts are WUH2. One count per receiver gives 4 to 1.
+- The 3 h starts repeat the breaks of the 5 h ones, so there is no second sample of breaks. Set A gives no other place: only TONG has
+  a reset.
+- The simulator names no satellite in 122 starts. The key is inert there, and nothing is read against the truth.
+- The networks' built-in users are not rerun with the key.
+
+**Open:** the one break of a held satellite that is left in (G06 at 154_utqi, 05:25:00; the pair step resets it 30 s later); the
+first hour at 146_ascg; receivers with breaks other than WUH2; the witness's second form (card
+[GJW](../slip/GJW-GEOMETRY-FREE-JUMP-WITNESS.md)) on top of this rule, unrun.
