@@ -5,14 +5,14 @@
 - **id:** HFT
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-12-08 on the author's order, after the desk study of how the chain's tree chooses its links (card TET, `TREE_CHOICE.md`). One new key, `network.phase_datum_eq34_highest_first`, default off: a new tree link is the one with the highest satellite on offer from the whole hung part, where the walk as built goes breadth first by satellite slot and station order. Question: does the GPS-only network settle sooner without a wrong integer. Beds: the simulator with its truth audit, then 2026 days 143 to 147 and 153 to 155.
+- **summary:** Pre-registered 2026-12-08 on the author's order, after the desk study of how the chain's tree chooses its links (card TET, `TREE_CHOICE.md`). One new key, `network.phase_datum_eq34_highest_first`, default off: a new tree link is the one with the highest satellite on offer from the whole hung part, where the walk as built goes breadth first by satellite slot and station order. Question: does the GPS-only network settle sooner without a wrong integer. Beds: the simulator with its truth audit, then 2026 days 143 to 147 and 153 to 155. Run the same day: the simulator is clean and day 146 is mended (2 satellites unsettled at minute 60, 15 before), but by the lines it is not sooner (six of nine beds) and one wrong integer is the rule's own (MAJU00MHL to G30 on day 147, 43 minutes). Nothing armed.
 - **dates:** 2026-12-08
 - **knobs / posture:** new key `network.phase_datum_eq34_highest_first` (ledger UNVALIDATED); nothing armed.
 - **code:** branch `chain/highest-link-tree-2026-12-08` from `int/2026-12-01` (`3024eb3`): `arcgraph::growChainForest` (`src/core/network/ar/ArcGraph.cpp`), `src/core/network/solve/ChainDatum.cpp`; unit cases `tests/network/test_chain_forest_highest.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_hft`; tools, lines and outputs `D:/GnssProcessorSupport/gates/treehigh_2026-12-08/`.
 - **source:** the managing session's order of 2026-12-08 on the author's word.
 
-**Outcome.** Pre-registered, no run yet. The key is built, default off and armed nowhere. The desk study could not say when satellites are flagged as settled in such a tree, nor whether the holds made in it are right; both need runs. The lines that stop the rule and the lines for a gain were written before any run (section 4).
+**Outcome.** Built, default off, armed nowhere; the lines stop it. The simulator is clean (0 wrong of 226,360 held link-epochs). The rule mends the bad starts: day 146 has 2 satellites unsettled at minute 60 instead of 15, the simulator 0 instead of 8. On good days it brings nothing, and 144 and 155 are 2 and 6 % worse. It holds one wrong integer of its own, MAJU00MHL to G30 on day 147, for 43 minutes; the tree as built holds a wrong one at that station too. The floats depend on the tree, which the desk study did not expect; the cause is open.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -76,3 +76,65 @@ Lines for a gain:
 - g2: no bed has more at minute 60.
 - g3: fewer unsettled satellite-minutes in the first 3 h, on every bed.
 - g4: on day 153, G19 settles before minute 84.5.
+
+## 5. Results, 2026-12-08
+
+Engine `gnss_processor_hft1.exe` (sha256[:16] 7807e5d6cb8ce9cd, commit `71b0c05`). Nine networks, all exit 0 with 720 epochs.
+Report: `D:/GnssProcessorSupport/gates/treehigh_2026-12-08/HIGHEST_LINK_TREE.md`.
+
+**Key off.** 1 h of the simulator and of day 146: the products are the baseline's first hour to the byte, and so are the
+traces but for timing columns and run totals. Debug unit suite on the same sources: 6,376 cases, 6,270 passed, 106
+skipped, 0 failed.
+
+**The lines that stop.** (b) is met: 0 wrong decisions, 0 wrong of 226,360 held link-epochs.
+
+| day | (c1) links different | (c2) minutes contradicted, baseline to arm | (c3) held share, points | (c4) built-in user, worst of hours 3 to 6 |
+|---|---|---|---|---|
+| 143 | 0 | 0 to 0 | -0.01 | +1 mm |
+| 144 | 0 | 34 to 34 | **-0.47, missed** | +1 mm |
+| 145 | 0 | 0 to 0 | -0.12 | +1 mm |
+| 146 | 0 | not readable | +0.11 | **+52 mm, missed** |
+| 147 | 0 (3 link-epochs not attributable) | not readable; 29.5 to 72.5 | -0.01 | +2 mm |
+| 153 | 0 | 106 to 0 | +0.27 | **+10 mm, missed** |
+| 154 | 0 | 111.5 to 0 | **-0.25, missed** | +1 mm |
+| 155 | 0 | 107.5 to 104 | +0.03 | +3 mm |
+
+- **MAJU00MHL to G30, day 147, stops the rule** by the evidence lines C and D: one cycle off from minute 237.5 to 280.5,
+  when the engine's sign test dropped it (13 times the scale), then held on the baseline's integer. An older run of that day
+  that kept the wrong integer reaches 29 times. The baseline has a wrong hold at the same station and hours by the same kind
+  of evidence: G06, from 236.5 to the end, most of it as a tree link, which the phase test does not read. A third link, G02,
+  is not decided.
+- With the tree's links put in, the comparison names only MAJU00MHL on the eight days and nothing in the simulator.
+- (c2)'s changes on 153 and 154 are no gain: both runs hold the same integers there, and on 154 the link went into the
+  tree. Day 146's 34 minutes (GUAM00GUM to G09) are held wrong in both runs.
+- (c4) is missed where the user fixes and the baseline's does not (146) or does so 69 minutes later (153), as in card RFT's
+  runs of counts 7 and 5.
+
+**The lines for a gain.** g1 met (2) and g4 met (G19 at 38.0). g2 missed on 145 and 155 (one satellite each, G27). g3 missed
+on 143 (equal), 144 and 155. Six of nine beds have fewer satellite-minutes where seven were asked for "sooner on most beds";
+the sum is 10.6 % lower.
+
+| bed | unsettled at minute 60, baseline to arm | satellite-minutes of 3 h | |
+|---|---|---|---|
+| simulator | 8 to 0 | 1,627 to 1,216 | -25 % |
+| 143 | 0 to 0 | 1,200 to 1,200 | 0 |
+| 144 | 1 to 0 | 1,232 to 1,253 | +2 % |
+| 145 | 0 to 1 | 1,275 to 1,244 | -2 % |
+| 146 | 15 to 2 | 1,915 to 1,266 | -34 % |
+| 147 | 1 to 0 | 1,407 to 1,196 | -15 % |
+| 153 | 4 to 3 | 1,511 to 1,432 | -5 % |
+| 154 | 0 to 0 | 1,357 to 1,302 | -4 % |
+| 155 | 0 to 1 | 1,165 to 1,237 | +6 % |
+
+**Why less than the desk study forecast.**
+- **The floats depend on the tree.** The desk study moved the baseline's floats to the new tree as a change of reference.
+  The engine's first tree is the desk's, link for link, on the three days checked (143, 146, 155). But after the best offset
+  per station and satellite is removed, the two runs' ambiguities differ at minute 10, with nothing held, by 0.11 to 0.20
+  cycle (median) and 0.6 to 1.2 (90 % point). A minimal datum would leave nothing. The cause was not looked for.
+- **The ends of long chains settle late.** G27 hangs 3 links from the root in the tree as built and 13 to 29 in the new one,
+  and settles 11 to 31 minutes later on six days of eight.
+- **The rule acts almost only at 00:00.** Held links come first after that: 3 to 24 later links were the rule's. By hour 3
+  the tree is as shallow as the one as built.
+
+**Limits.** The first tree is nearly the same each day (78 to 84 of its links are day 146's on the four days around it, 59 to
+68 on days 153 to 155), so the eight days are fewer than eight trials. The 17 receivers, two systems and Oregon were not run.
