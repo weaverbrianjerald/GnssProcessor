@@ -8,18 +8,23 @@
 - **summary:** Continuation of card [DFG](DFG-USER-FIXING-GATES-DATA-DRIVEN.md), gate 3. The ratio threshold of the user's integer search,
   `estimation.ambiguity_resolution.ratio_threshold`, is 4 in place of 5 in the GPS + Galileo reference files since 2026-12-08. The value 3
   was run and is not armed. Open finding: two wrong sets that no ratio threshold would have kept out, E29 at 143_wuh2 and G30 at 155_pohn.
+  E29's is explained: WUH2's own phase error on E29's path, and a ratio that only rounds one float. No test is built; the rows with the
+  fixing mask at 25 and 30 degrees are ordered.
 - **dates in the text:** 2026-12-08
 - **knobs / posture:** `estimation.ambiguity_resolution.ratio_threshold`: loader default 3; 4 in the GPS + Galileo reference files; 5 in the
   GPS-only ones. The frozen and BeiDou lineages do not set it.
 - **code:** none.
-- **run dirs:** `D:/GnssProcessorSupport/runs_ratio`, engine m1207r30 (sha256[:16] 543da1e28c7057d3).
+- **run dirs:** `D:/GnssProcessorSupport/runs_ratio`, engine m1207r30 (sha256[:16] 543da1e28c7057d3); read also:
+  `D:/GnssProcessorSupport/runs_mask` (the user's elevation mask at 15 degrees).
 - **source:** the managing session's orders of 2026-12-08. The lines, written before the runs, are in `RATIO_STAGE1_SPEC.md` and
-  `RATIO_ROWS_SPEC.md`, the results in `RATIO_STAGE1.md` and `RATIO_ROWS.md`, all in `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/`.
+  `RATIO_ROWS_SPEC.md`, the results in `RATIO_STAGE1.md`, `RATIO_ROWS.md` and `E29_WUH2.md`, all in
+  `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/`.
 
 **Outcome.** The user accepts a set of integers at a ratio of 4, in place of 5, in the GPS + Galileo reference files; the GPS-only files
 keep 5. Over 256 starts no held set reads wrong, 68 hold sooner and none later, and the starts that hold late or never fall from 30 to 26.
-At 3 the gain is larger, but wrong sets come up to a ratio of 3.00 and leave it no margin. Open: at two starts a wrong set passed even a
-ratio of 5, and only the pair tests kept it out, at one of them narrowly.
+At 3 the gain is larger, but wrong sets come up to a ratio of 3.00. Open: at two starts a wrong set passed even a ratio of 5, and only the
+pair tests kept it out. At one of them, E29 at WUH2, the cause is an error of the receiver's own phase by direction; a fixing mask of 25
+or 30 degrees is being tested.
 
 ## 2026-12-08, 10:24: 4 in place of 5
 
@@ -103,3 +108,63 @@ What stays as it was: the GPS-only rows, all networks, and set A (RS8q0 and RL8q
 2. The two-system networks' built-in users at 4: not rerun.
 3. Set A at 4: not run, 40 starts.
 4. Why the fuller hold of 145_wtzz at 3 is the worse one (a desk study, ordered).
+
+## 2026-12-08, 13:03: E29 at WUH2, why a wrong integer passes at a ratio above 8
+
+A desk reading of existing runs, `E29_WUH2.md` in the same folder. **No test is built from it, and no pair test is changed.**
+
+**E29 has been held wrong once since, in a form that is not adopted.** With the user's elevation mask at 15 degrees in place of the rows'
+10 (`USER_MASK_15.md`), the 3 h start of 143_wuh2 took it one cycle off on both bands at 04:05:00, at a ratio of 8.6, and held it for 115
+minutes, to the end. The managing session checked it against three other runs; the horizontal error in the last hour is 4.2 cm, where
+theirs is 1.4 to 1.6. At 10 degrees no held set reads wrong.
+
+### Shown
+
+- **E29's phase at WUH2 is up to 9 cm long while it rises from 21 to 36 degrees,** on days 143 and 153 alike, to 0.6 cm. It draws the float
+  toward the wrong integer, and the float comes back as the satellite rises.
+- **It is WUH2's own.** A position fit from the RINEX files with CODE's orbits and clocks, without this engine or network, shows it at WUH2
+  and not at HKSL, 900 km away, at the same minutes. Five other users read E29 within 1.4 cm then.
+- **It is not the air,** which differs between the two days: the north slope is -4.7 mm on one and +1.0 mm on the other.
+- **The ratio is high because only E29 is free.** Nine of the ten pairs are held, so the search only rounds E29's float: 0.254 cycle from
+  the wrong integer, 0.746 from the right one, and the squared quotient is 8.6. The right set is the second candidate. With one free
+  satellite, a threshold of 4 means a float within a third of a cycle.
+- **The success rate is 1.00 because it reads the stated error alone,** 0.07 cycle. The float is ten times as far from the right integer.
+- **Why this run:** at the same epoch the 5 h starts' floats are within 0.02 cycle of it, but they state a smaller error, so the sigma test
+  refuses them (3.42 against 3.291) and passes this one (3.129).
+- **At the decision nothing separates it without a cost.** Of the 4,264 satellites that join a standing set in the 272 starts at 4, 30 read
+  as high in the sigma test and 41 have as large a fraction.
+- **About 20 minutes later the post-fit phase does,** on L1, over its own stated error, averaged while the satellite is held:
+
+| | mean over 10 min | over 20 min |
+|---|---|---|
+| **E29, at its largest** | **2.82** | **2.67** |
+| the largest hold of the 272 starts at 4 | 1.62 | 1.35 |
+| the largest hold of the 122 simulator starts | 0.66 | 0.51 |
+
+E29 passes 1.62 at 04:23:00 and 1.35 at 04:24:30, 18 and 19.5 minutes into its hold. In centimetres the two do not separate.
+
+### Likely, or not known
+
+- **The cause at WUH2 is not found.** Other satellites within 10 degrees of E29's path read within about 2 cm, its strength is ordinary from
+  22 degrees up, and its five phases agree. *Likely* something at the site that E29 meets on this path only.
+- **WUHN, next to WUH2, could not be asked:** its file is on disk for day 145 only.
+
+### Limits
+
+- **One wrong hold, and the measure was chosen after seeing it.** It does not say how another wrong hold would read.
+- E29 would still have been held wrong for 18 minutes.
+
+### What follows
+
+A test on the rows is ordered: the mask of the user's fixing, `estimation.ambiguity_resolution.elevation_mask`, at 25 and at 30 degrees in
+place of 20, since E29's error is 2 cm at 29 degrees and gone at 37. The forecast, from the same 4,264 joins:
+
+| elevation at the join | joins | fraction at 50, 95, 99 %, cycles | fraction of 0.20 or more |
+|---|---|---|---|
+| 20 to 25 | 2,966 | 0.052, 0.193, 0.263 | 4.4 % |
+| 25 to 30 | 391 | 0.046, 0.157, 0.253 | 2.6 % |
+| 30 and over | 907 | 0.027, 0.119, 0.153 | 0.2 % |
+
+- **At 25,** 2,966 joins come later, by 12 minutes or more in the middle, or not at all (537). E29's float is still nearer to the wrong
+  integer there, up to about 28 degrees. G30's wrong sets at 155_pohn, at 21 to 24 degrees, would be out of the search.
+- **At 30,** 3,357 joins come later, by 25 minutes or more in the middle, or not at all (1,019). E29's nearer integer is the right one.
