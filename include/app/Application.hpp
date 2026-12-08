@@ -820,6 +820,14 @@ private:
     void reportRxSatCodeBiasRunEnd_(const PppRunEndView& v);
 
     /**
+     * @brief Report: the handovers to a reference satellite without states of its own, made and
+     *        refused (@c estimation.between_satellite_sd.pivot_needs_state).  Silent without
+     *        between-satellite differences.
+     * @param v The run-end view (unused).
+     */
+    void reportStatelessPivotsRunEnd_(const PppRunEndView& v);
+
+    /**
      * @brief Report: the wide-lane decision by the iono-free phase.
      *
      * Prints the resolver's one run-end line (pairs evaluated, decided by the phase,

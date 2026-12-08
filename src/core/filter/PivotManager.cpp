@@ -13,8 +13,16 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <fmt/format.h>
 
 namespace GnssProcessor {
+
+namespace {
+
+/// Ephemeris-freshness guardrail for pivot election (s): see @c PivotManager::selectPivotCandidates.
+constexpr double kPivotToeSpreadMaxS = 1200.0;   // 20 min
+
+}  // namespace
 
 // ===========================================================================
 // Construction
@@ -254,58 +262,8 @@ std::map<std::string, std::string> PivotManager::selectPivotCandidates(
     // freshest, ranking is unchanged and only an outlier-stale candidate is
     // displaced.  That satellite is still used as a non-pivot.  The freshest
     // peer always passes (difference 0), so the gate never empties the
-    // candidate set.  Applies to both the sticky check and the new election.
-    constexpr double kPivotToeSpreadMaxS = 1200.0;   // 20 min
-    auto freshestToeAgeAbs = [&](const std::string& cons) -> double {
-        double best = std::numeric_limits<double>::max();
-        for (const auto& [sat, si] : sat_info) {
-            if (si.constellation != cons) continue;
-            if (exclude_sats.count(sat)) continue;
-            if (si.elevation < pivot_min_el) continue;
-            best = std::min(best, std::abs(si.eph_toe_age_s));
-        }
-        return best;
-    };
-
-    // Helper: pick the best (coverage, score) satellite in @p cons that is
-    // not in @p exclude_sats, meets the elevation threshold and passes the
-    // ephemeris-freshness gate.  Uses the same ranking as the
-    // buildEpochMaps pass that populates ci.best_sat, applied with these
-    // filters so that an excluded satellite (for example one with a known
-    // current-epoch MW slip) cannot be selected.  Returns empty when
-    // nothing qualifies (the caller falls back).
-    auto pickExclusionAwareBest = [&](const std::string& cons) -> std::string {
-        std::string picked;
-        size_t      best_coverage = 0;
-        double      best_score    = -1e9;
-        double      highest_el    = -1.0;
-        std::string fallback_el_pick;
-        const double fresh_abs = freshestToeAgeAbs(cons);   // constellation's freshest |toe age|
-        for (const auto& [sat, si] : sat_info) {
-            if (si.constellation != cons) continue;
-            if (exclude_sats.count(sat)) continue;
-            if (si.elevation < pivot_min_el) continue;
-            // Bar an outlier-stale-ephemeris candidate from pivot election (still
-            // usable as a non-pivot); the freshest peer always passes (diff 0).
-            if (std::abs(si.eph_toe_age_s) > fresh_abs + kPivotToeSpreadMaxS) continue;
-
-            const double score = scorePivotCandidate(sat, si);
-            const bool higher_cov  = si.phase_sig_count > best_coverage;
-            const bool same_cov_higher_score =
-                (si.phase_sig_count == best_coverage) && (score > best_score);
-            if (picked.empty() || higher_cov || same_cov_higher_score) {
-                picked        = sat;
-                best_coverage = si.phase_sig_count;
-                best_score    = score;
-            }
-            if (si.elevation > highest_el) {
-                fallback_el_pick = sat;
-                highest_el       = si.elevation;
-            }
-        }
-        return picked.empty() ? fallback_el_pick : picked;
-    };
-
+    // candidate set.  Applies to both the sticky check and the new election
+    // (bestCandidate, which also keeps an excluded satellite from selection).
     for (const auto& [cons, ci] : cons_info) {
         auto prev_it = pivot_sat_.find(cons);
         if (prev_it != pivot_sat_.end()) {
@@ -320,13 +278,13 @@ std::map<std::string, std::string> PivotManager::selectPivotCandidates(
                 && si->second.elevation >= pivot_min_el
                 && !exclude_sats.count(old_pivot)
                 && std::abs(si->second.eph_toe_age_s)
-                       <= freshestToeAgeAbs(cons) + kPivotToeSpreadMaxS) {
+                       <= freshestEphemerisAge(cons, sat_info, exclude_sats) + kPivotToeSpreadMaxS) {
                 candidates[cons] = old_pivot;
                 continue;
             }
         }
         // A new pivot always comes from the filtered pick.
-        // pickExclusionAwareBest filters on pivot_min_el and ranks by
+        // bestCandidate filters on pivot_min_el and ranks by
         // phase_sig_count, so a cm-grade (phase-carrying) satellite always
         // beats a broadcast-grade (phaseless, coverage 0) one in any
         // constellation that has both.  The precomputed best_sat/highest_sat
@@ -337,12 +295,173 @@ std::map<std::string, std::string> PivotManager::selectPivotCandidates(
         // code-only float constellation, where a code-only pivot is correct).  When
         // drop_broadcast_grade is set, broadcast-grade satellites are also
         // removed upstream, so this ranking is redundant there.
-        const std::string picked = pickExclusionAwareBest(cons);
+        const std::string picked = bestCandidate(cons, sat_info, exclude_sats, true, false);
         candidates[cons] = !picked.empty()
                          ? picked
                          : (ci.best_sat.empty() ? ci.highest_sat : ci.best_sat);
     }
     return candidates;
+}
+
+double PivotManager::freshestEphemerisAge(
+    const std::string& cons,
+    const std::map<std::string, SatInfo>& sat_info,
+    const std::set<std::string>& exclude_sats) const {
+
+    const double pivot_min_el = config_.getBssdPivotMinElevation();
+    double best = std::numeric_limits<double>::max();
+    for (const auto& [sat, si] : sat_info) {
+        if (si.constellation != cons || exclude_sats.count(sat)) continue;
+        if (si.elevation < pivot_min_el) continue;
+        best = std::min(best, std::abs(si.eph_toe_age_s));
+    }
+    return best;
+}
+
+std::string PivotManager::bestCandidate(
+    const std::string& cons,
+    const std::map<std::string, SatInfo>& sat_info,
+    const std::set<std::string>& exclude_sats,
+    bool above_threshold,
+    bool states_only) const {
+
+    const double pivot_min_el = config_.getBssdPivotMinElevation();
+    const double max_age = above_threshold
+        ? freshestEphemerisAge(cons, sat_info, exclude_sats) + kPivotToeSpreadMaxS : 0.0;
+
+    std::string best;
+    size_t best_coverage = 0;
+    double best_score    = -1e9;
+    for (const auto& [sat, si] : sat_info) {
+        if (si.constellation != cons || exclude_sats.count(sat)) continue;
+        if (states_only && !si.has_states) continue;
+        if (above_threshold
+            && (si.elevation < pivot_min_el || std::abs(si.eph_toe_age_s) > max_age)) continue;
+
+        // Any satellite with more phase signals beats one with fewer; the score decides among equals.
+        const double score = scorePivotCandidate(sat, si);
+        const bool higher_cov  = si.phase_sig_count > best_coverage;
+        const bool same_cov_higher_score =
+            (si.phase_sig_count == best_coverage) && (score > best_score);
+        if (best.empty() || higher_cov || same_cov_higher_score) {
+            best          = sat;
+            best_coverage = si.phase_sig_count;
+            best_score    = score;
+        }
+    }
+    return best;
+}
+
+// ===========================================================================
+// A pivot needs states of its own (pivot_needs_state)
+// ===========================================================================
+
+void PivotManager::markStateHolders(
+    const std::vector<PppObservation>& observations,
+    const StateManager& state_manager,
+    std::map<std::string, SatInfo>& sat_info) const {
+
+    const bool nlwl = config_.getStateAmbiguityBasis() == StateAmbiguityBasis::NlWl;
+
+    // What the filter keeps relative to each constellation's pivot.
+    std::map<std::string, std::set<std::string>> ambiguity_kinds;   // constellation -> phase signals (or NL/WL kinds)
+    std::set<std::string> with_ionosphere;                          // constellations
+    for (const auto& [key, index] : state_manager.getAmbiguities())
+        if (const auto parts = StateKeys::parseAmbiguityKey(key))
+            ambiguity_kinds[systemName(systemOfSat(parts->satellite))].insert(parts->signal);
+    for (const auto& [sat, index] : state_manager.getIonosphereStates())
+        with_ionosphere.insert(systemName(systemOfSat(sat)));
+
+    for (const auto& obs : observations) {
+        const auto it = sat_info.find(obs.satellite);
+        if (it == sat_info.end()) continue;
+        SatInfo& si = it->second;
+
+        const auto& kinds = ambiguity_kinds[si.constellation];
+        if (nlwl) {
+            si.has_states = kinds.empty() || si.phase_sig_count == 0
+                         || !satelliteAmbiguityColumns(state_manager, obs.satellite).empty();
+        } else {
+            for (const auto& [sig, val] : obs.observed)
+                if (obsTypeOf(sig) == ObsType::Phase && kinds.count(sig)
+                    && state_manager.getAmbiguityIndex(StateKeys::makeAmbiguityKey(obs.satellite, sig)) < 0)
+                    si.has_states = false;
+        }
+        if (with_ionosphere.count(si.constellation) && state_manager.getIonosphereIndex(obs.satellite) < 0)
+            si.has_states = false;
+    }
+}
+
+std::string PivotManager::pivotHoldingStates(
+    const std::string& cons,
+    const std::string& present,
+    const std::string& choice,
+    const std::string& alternative,
+    const std::map<std::string, SatInfo>& sat_info,
+    const std::set<std::string>& exclude_sats,
+    const std::string& epoch_prefix) {
+
+    const auto chosen = sat_info.find(choice);
+    if (choice == present || chosen == sat_info.end() || chosen->second.has_states) return choice;
+
+    std::string taken = alternative;
+    const char* which = "taken, the best with states";
+    if (taken.empty() && sat_info.count(present) && !exclude_sats.count(present)) {
+        taken = present;
+        which = "kept, the present reference";
+    }
+    if (taken.empty()) {
+        taken = bestCandidate(cons, sat_info, exclude_sats, false, true);
+        which = "taken, the best with states at any elevation";
+    }
+    if (taken.empty()) return choice;   // no satellite has states
+
+    ++n_stateless_refusals_;
+    log_manager_.getLogger("pivot_manager")->info(
+        "{}BSSD reference of {}, {} until now: {} (elev={:.1f}) refused, it has no states yet; {} (elev={:.1f}) {}",
+        epoch_prefix, cons, present, choice, chosen->second.elevation, taken, sat_info.at(taken).elevation, which);
+    return taken;
+}
+
+void PivotManager::keepPivotsWithStates(
+    std::map<std::string, std::string>& chosen,
+    const std::map<std::string, SatInfo>& sat_info,
+    const std::set<std::string>& exclude_sats,
+    const std::string& epoch_prefix) {
+
+    for (auto& [cons, pivot] : chosen) {
+        const auto present = pivot_sat_.find(cons);
+        if (present == pivot_sat_.end()) continue;   // a first pivot: no state is relative to another
+        pivot = pivotHoldingStates(cons, present->second, pivot,
+                                   bestCandidate(cons, sat_info, exclude_sats, true, true),
+                                   sat_info, exclude_sats, epoch_prefix);
+    }
+}
+
+void PivotManager::noteStatelessHandover(
+    const std::string& cons,
+    const std::string& old_pivot,
+    const std::string& pivot,
+    const std::map<std::string, SatInfo>& sat_info,
+    const std::string& epoch_prefix) {
+
+    const auto si_new = sat_info.find(pivot);
+    if (si_new == sat_info.end() || si_new->second.has_states) return;
+
+    ++n_stateless_handovers_;
+    const auto si_old = sat_info.find(old_pivot);
+    log_manager_.getLogger("pivot_manager")->warn(
+        "{}BSSD reference of {} handed from {} ({}) to {} (elev={:.1f}), which has no states yet: its "
+        "constellation's states are not converted ({})",
+        epoch_prefix, cons, old_pivot,
+        si_old == sat_info.end() ? "not observed" : fmt::format("elev={:.1f}", si_old->second.elevation),
+        pivot, si_new->second.elevation,
+        config_.bssdPivotNeedsState() ? "no satellite has states" : "pivot_needs_state off");
+}
+
+std::string PivotManager::statelessPivotRunEndLine() const {
+    return fmt::format("BSSD reference satellites without states: {} handover(s), {} refused (pivot_needs_state {})",
+                       n_stateless_handovers_, n_stateless_refusals_, config_.bssdPivotNeedsState() ? "on" : "off");
 }
 
 // ===========================================================================
@@ -440,36 +559,29 @@ bool PivotManager::handleDisturbedPivot(
     // signal whose ambiguity reset triggered this handover) from becoming
     // the replacement, which would propagate the slip into the new SD
     // frame.  No elevation or ephemeris-age filter is applied here.
-    std::string best_replacement;
-    double best_score      = -1e9;
-    size_t best_coverage   = 0;
-    for (const auto& [sat, si] : sat_info) {
-        if (si.constellation != cons || sat == pivot) continue;
-        if (exclude_sats.count(sat)) continue;
-        const double score = scorePivotCandidate(sat, si);
-
-        const bool higher_cov  = si.phase_sig_count > best_coverage;
-        const bool same_cov_higher_score =
-            (si.phase_sig_count == best_coverage) && (score > best_score);
-        if (best_replacement.empty() || higher_cov || same_cov_higher_score) {
-            best_replacement = sat;
-            best_score       = score;
-            best_coverage    = si.phase_sig_count;
-        }
+    std::set<std::string> left_out = exclude_sats;
+    left_out.insert(pivot);
+    std::string best_replacement = bestCandidate(cons, sat_info, left_out, false, false);
+    if (config_.bssdPivotNeedsState() && !best_replacement.empty()) {
+        best_replacement = pivotHoldingStates(cons, pivot, best_replacement,
+                                              bestCandidate(cons, sat_info, left_out, false, true),
+                                              sat_info, exclude_sats, epoch_prefix);
+        if (best_replacement == pivot) best_replacement.clear();   // kept: re-zeroed in place below
     }
 
     if (!best_replacement.empty()) {
-        auto si_it = sat_info.find(best_replacement);
-        const double repl_el = (si_it != sat_info.end()) ? si_it->second.elevation : -1.0;
+        const SatInfo& si = sat_info.at(best_replacement);
         log->info("{}BSSD pivot disturbance recovery for {}: {} -> {} "
                   "(elev={:.1f}, score={:.2f}). Using lossless handover.",
-                  epoch_prefix, cons, pivot, best_replacement, repl_el, best_score);
+                  epoch_prefix, cons, pivot, best_replacement, si.elevation,
+                  scorePivotCandidate(best_replacement, si));
         pivot = best_replacement;
         return true;
     }
 
-    // No replacement (single-satellite constellation, or every other satellite
-    // excluded): re-zero the disturbed pivot's ambiguities in place.
+    // No replacement (single-satellite constellation, every other satellite
+    // excluded, or none with states under pivot_needs_state): re-zero the
+    // disturbed pivot's ambiguities in place.
     log->warn("{}BSSD pivot disturbance in {}: no replacement found. "
               "Re-zeroing disturbed pivot {} in place.",
               epoch_prefix, cons, pivot);
@@ -692,6 +804,7 @@ void PivotManager::handlePivotHandover(
     std::map<std::string, SatInfo> sat_info;
     std::map<std::string, ConstellationInfo> cons_info;
     buildEpochMaps(observations, state_manager, sat_info, cons_info);
+    markStateHolders(observations, state_manager, sat_info);
 
     // Reset the per-epoch retired-pivot guard on each epoch's first-pass
     // handover (forced_only == false).  Within the epoch's rebuild loop the
@@ -722,6 +835,8 @@ void PivotManager::handlePivotHandover(
     // skips the disturbed pivot, the detector's co-disturbed outliers, and
     // any satellite already retired this epoch.
     auto new_pivot_sat = selectPivotCandidates(cons_info, sat_info, effective_exclude);
+    if (config_.bssdPivotNeedsState())
+        keepPivotsWithStates(new_pivot_sat, sat_info, effective_exclude, epoch_prefix);
 
     // First BSSD epoch: just record pivots, no handover needed.
     if (pivot_sat_.empty()) {
@@ -848,6 +963,7 @@ void PivotManager::handlePivotHandover(
         // The outgoing pivot is retired for the remainder of this epoch so a
         // later rebuild pass cannot bounce the SD-frame anchor back to it.
         retired_pivots_this_epoch_[cons].insert(old_pivot);
+        noteStatelessHandover(cons, old_pivot, pivot, sat_info, epoch_prefix);
 
         // --- Lossless handover ---
         const bool was_disturbed = isPivotDisturbed(old_pivot, phase_sigs,
