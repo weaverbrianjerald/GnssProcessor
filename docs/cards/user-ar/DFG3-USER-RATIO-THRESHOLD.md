@@ -8,23 +8,24 @@
 - **summary:** Continuation of card [DFG](DFG-USER-FIXING-GATES-DATA-DRIVEN.md), gate 3. The ratio threshold of the user's integer search,
   `estimation.ambiguity_resolution.ratio_threshold`, is 4 in place of 5 in the GPS + Galileo reference files since 2026-12-08. The value 3
   was run and is not armed. Open finding: two wrong sets that no ratio threshold would have kept out, E29 at 143_wuh2 and G30 at 155_pohn.
-  E29's is explained: WUH2's own phase error on E29's path, and a ratio that only rounds one float. No test is built; the rows with the
-  fixing mask at 25 and 30 degrees are ordered.
+  E29's is explained: WUH2's own phase error on E29's path, and a ratio that only rounds one float. The fixing mask at 25 and at 30 degrees
+  was run and is stopped; it stays at 20. Open also: Galileo wide lanes that only the plain cap on the fraction lets in, at SCRZ and UTQI.
 - **dates in the text:** 2026-12-08
 - **knobs / posture:** `estimation.ambiguity_resolution.ratio_threshold`: loader default 3; 4 in the GPS + Galileo reference files; 5 in the
   GPS-only ones. The frozen and BeiDou lineages do not set it.
 - **code:** none.
 - **run dirs:** `D:/GnssProcessorSupport/runs_ratio`, engine m1207r30 (sha256[:16] 543da1e28c7057d3); read also:
-  `D:/GnssProcessorSupport/runs_mask` (the user's elevation mask at 15 degrees).
-- **source:** the managing session's orders of 2026-12-08. The lines, written before the runs, are in `RATIO_STAGE1_SPEC.md` and
-  `RATIO_ROWS_SPEC.md`, the results in `RATIO_STAGE1.md`, `RATIO_ROWS.md` and `E29_WUH2.md`, all in
+  `D:/GnssProcessorSupport/runs_mask` (the user's elevation mask at 15 degrees) and `D:/GnssProcessorSupport/runs_fixmask` (the fixing mask
+  at 25 and 30 degrees).
+- **source:** the managing session's orders of 2026-12-08. The lines, written before the runs, are in `RATIO_STAGE1_SPEC.md`,
+  `RATIO_ROWS_SPEC.md` and `FIX_MASK_SPEC.md`, the results in `RATIO_STAGE1.md`, `RATIO_ROWS.md`, `E29_WUH2.md` and `FIX_MASK.md`, all in
   `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/`.
 
 **Outcome.** The user accepts a set of integers at a ratio of 4, in place of 5, in the GPS + Galileo reference files; the GPS-only files
 keep 5. Over 256 starts no held set reads wrong, 68 hold sooner and none later, and the starts that hold late or never fall from 30 to 26.
 At 3 the gain is larger, but wrong sets come up to a ratio of 3.00. Open: at two starts a wrong set passed even a ratio of 5, and only the
-pair tests kept it out. At one of them, E29 at WUH2, the cause is an error of the receiver's own phase by direction; a fixing mask of 25
-or 30 degrees is being tested.
+pair tests kept it out. At one of them, E29 at WUH2, the cause is an error of the receiver's own phase by direction. A fixing mask of 25
+or 30 degrees is no remedy: first holds come later, and at 25 one wide lane was held wrong.
 
 ## 2026-12-08, 10:24: 4 in place of 5
 
@@ -183,3 +184,51 @@ can hide part of a wrong cycle, because the user's slow phase term (`estimation.
   cannot tell its side; there the phase shows the turn. E29's seven wrong pairs at 15 degrees fail the same check, as they should.
 - **What it does not show:** an error both starts share, in the network's products for example; and the holds of a 5 h start before the
   3 h start has its own. By arcs, the two starts together cover 90.4 % of the held satellite-minutes at 4.
+
+## 2026-12-08, 14:33: the fixing mask at 25 and at 30 degrees, stopped
+
+**The mask of the user's fixing, `estimation.ambiguity_resolution.elevation_mask`, stays at 20 degrees.** 2 x 394 starts in
+`D:/GnssProcessorSupport/runs_fixmask`, engine m1207r30; lines in `FIX_MASK_SPEC.md`, result in `FIX_MASK.md`.
+
+| 256 starts | at 20 | at 25 | at 30 |
+|---|---|---|---|
+| a wrong hold that is not in the baseline | | **E23 at 155_scrz 5 h: stops** | none |
+| a wrong integer in the simulator, against its truth file | none | none | none |
+| a start over 2 cm worse settled | | **146_pohn 3 h, 3.30 to 5.63 cm: stops** | **146_pohn 3 h, 3.30 to 5.70 cm: stops** |
+| first hold sooner, later, the same (chance) | | **26, 87, 143 (7e-9): stops** | **31, 168, 57 (6e-24): stops** |
+| a receiver over 1 cm worse | | none | none |
+| late or never | 26 | 27 | 29 |
+| first hold at 50, 75, 90 %, min | 12.5, 16.0, 31.0 | 13.0, 18.5, 31.5 | 15.5, 22.0, 33.0 |
+| settled error at 50, 75, 90 %, cm | 1.47, 2.01, 3.10 | 1.52, 2.04, 3.13 | 1.50, 2.07, 3.03 |
+
+### Why the first hold is later
+
+The floats are the same, but the search has fewer of them. At the starts that hold later, 10.7 pairs become 8.8 at 25, and 10.5 become 7.3
+at 30. The success rate, and at 25 also the ratio, then take longer to pass. The forecast that the first hold would not move was wrong: it
+had included an epoch at which the floats were already fixed.
+
+### The wrong wide lane at 25, and what it says about 20
+
+**E23 at 155_scrz 5 h is held on wide lane 12 from 01:39:30 to the end; the right one is 11.** The 5 h runs at 20 and 30 and the 3 h run at
+25 all hold 11. The error, 3 cycles on E1 and 4 on E5a, moves the ionosphere-free phase by only 0.6 cm. So it costs little (1.44 to 1.66 cm
+settled), and the left-out reading cannot see it.
+
+- **How it got in:** the plain cap on the fraction admits the lane, although the rounding test gives it a 31 % chance of being wrong. At 20
+  the settle test for newcomers, `wl_newcomer_settle_test`, then refuses it, because its float drifts. That test reads only the floats since
+  the satellite passed the mask: 15 minutes at 20, but 4.5 at 25. A higher mask weakens the one test that guards Galileo's wide lane.
+- **At 20 the cap is armed too.** 591 of 7,217 entries into a held set come through it against the rounding test, all at SCRZ and UTQI, 257
+  of them Galileo. None is known to be wrong. But the reading is blind to such a lane, so where only one start holds the satellite, "likely
+  right" (`RATIO_ROWS.md` section 9) is too strong for Galileo at these two receivers. A desk study is ordered (`WL_CAP.md`).
+
+### Satellites kept out because the whole set is refused
+
+A refused set keeps out satellites that would pass alone for **808.0 minutes at 20, 672.0 at 25 and 1,003.5 at 30** (1.4, 1.2 and 1.8 % of the
+time held). A higher mask does not mend it: at 20, one that does not fit stands above 30 degrees in 520.5 of the 808 minutes. The 78 minutes
+first given for 143_wuh2 5 h are 32.0; in the rest, nothing that would pass alone was waiting.
+
+### What it does not show
+
+- The GPS-only user, and any change of the whole-set rule. The minutes kept out are a count from the logs.
+- 161.0 and 112.0 minutes of hold, at 25 and 30, have a satellite that could not be judged. None reads over 0.5 cycle.
+- Found beside, not the mask's doing: a float user of the simulator (s27, at 30) is thrown 26 m when E25 returns to the network's products
+  (`FIX_MASK.md` section 7).
