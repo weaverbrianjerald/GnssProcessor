@@ -15,7 +15,8 @@
 **Outcome.** Run and armed in the GPS + Galileo reference files, 2026-12-07. With the fallback the user's first hold comes 4.5
 to 7.5 min sooner in the field and 4 min sooner at 20 receivers never used. No start fixes later and no integer is wrong.
 Without the fallback nine field starts fixed later. The judge failed one hold of seven epochs; the reading over its whole arc
-clears it. Receivers with poor code gain less and rest on the scale. Open: 1 s data, and the 2024 day.
+clears it. One start of 394 pays: 145_wuh2 (5 h), 2 to 3 cm of height for an hour and a half. Receivers with poor code gain
+less and rest on the scale. Open: 1 s data, and the 2024 day.
 
 ## 2026-12-07: the two keys, the code and the unit cases
 
@@ -120,3 +121,27 @@ tests. All eight are right.
 and the 12 of set B that the judge read there alone were read again by the float's wide lane: 0.30 cycle at most, none wrong.
 
 **Not run:** 1 s data, 2024 day 129, and the ocean loading keys armed on the same day.
+
+## 2026-12-07, after the arming: one start pays, 145_wuh2 (5 h)
+
+**"Settled error worse by at most 0.28 and 0.29 cm", above and in the message of e5d6546, understates the cost.** It holds for
+the judge's settled window: every epoch after the first hour at a 3 h start, but hours 3 to 5 at a 5 h start. Read over every
+epoch after the first hour, 145_wuh2 (5 h) is worse by 0.92 cm and the next of the 394 starts by 0.27; the median change is 0.
+
+| 145_wuh2, 5 h: median 3D error, cm | hour 1 | hour 2 | hour 3 | hour 4 | hour 5 | after hour 1 |
+|---|---|---|---|---|---|---|
+| without rule 3 (run 3's base) | 2.9 | 1.6 | 2.1 | 3.6 | 1.3 | 2.0 |
+| with rule 3 | 5.0 | 3.9 | 3.2 | 3.1 | 1.6 | 2.9 |
+
+- **The cause is E12, 22 degrees up,** in the first set from 01:32:30 to 01:39:00. The odds alone let in its wide lane. The
+  height jumps by 2 cm at that epoch, and is off by 2 to 3 cm for an hour and a half.
+- **The pair floor let its pair through** (`nl_pair_test_floor_cyc` 0.04): 3.21 with the floor against 3.74 without, limit 3.32.
+  The larger set passed, so the fallback had nothing to do.
+- **E12's integers are not shown wrong:** wide lane 0.26 cycle by the base's float, narrow lane 0.16 +- 0.15 at the known
+  position. No other run holds it; every other integer of the start is the base's.
+- **It is so in run 1 as well,** without the newcomer settle test and the pair step (2.0 to 2.9 cm).
+
+The arming stands (the managing session's decision of the same day): no line fixed before the runs fails. **A candidate, not
+built:** to keep out of the first set a newcomer under some elevation, or with a wide lane that far off.
+
+Full reading: `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROUND28_RESULTS.md`, "The start that pays".
