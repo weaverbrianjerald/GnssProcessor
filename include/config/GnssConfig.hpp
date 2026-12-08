@@ -1670,8 +1670,9 @@ namespace GnssProcessor {
          * Read only with @ref innovationIdentification, and not with @ref innovationIdentificationIterate.  The
          * post-fit test acts only on a row over its limit, and a slip that the update takes in leaves none.  With this
          * key, a satellite that the epoch's innovations name clear of the others is reset then too, if its slip is on
-         * two phases and reaches this size in their ionosphere-free combination.  The pivot is left in.  0 (default):
-         * off, byte-identical.
+         * two phases and reaches this size in their ionosphere-free combination.  The pivot is left in, and so is a
+         * satellite with one phase or with three, which have no one such combination.  0 (default): off,
+         * byte-identical.
          *
          * @return The size (m); 0 is off.
          */

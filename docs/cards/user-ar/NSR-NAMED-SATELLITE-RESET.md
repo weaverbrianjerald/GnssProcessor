@@ -32,6 +32,9 @@ checks it.
 | ionosphere-free slip under the key | left in |
 | ionosphere-free slip at the key or over | **reset**, as by the identification today |
 
+**Dual frequency only:** a satellite with three phases counts as "not on two frequencies" and is never reset by this rule. The
+reference users take two.
+
 The quarter-cycle floor of the identification's own reset stands. 0.08 m is proposed: one cycle on both phases is 10.7 cm for GPS
 and 10.9 cm for Galileo, and a step of the ionosphere is 0.
 
@@ -41,6 +44,10 @@ and 10.9 cm for Galileo, and a step of the ionosphere is 0.
 **Both edges.** The reset is one line of the default log, with the size, beside the lines every reset has ("Post-fit phase row
 back" marks the return). A named satellite left in is one line too, with the reason. The run-end line of the identification counts
 them.
+
+**How to read that line.** Its "post-fit actions on the named satellite" hold the resets by this rule too. The resets after a row
+over the limit are that number less the rule's own "reset". In the same way "left to the worst-row rule" holds those that the
+quarter-cycle floor refused, where no worst row was acted on.
 
 **Where.** The size and the decision are `identityIonosphereFreeSlip` and `decideUnpromptedReset` in
 `filter/InnovationIdentification`. The response is `KalmanFilter::resetNamedUnprompted_`, called from `dispatchWorstRow_`. The reset

@@ -171,6 +171,10 @@ std::string identityDefaultLogLine(const InnovationIdentity& id, int step);
 double largestCanonicalCorrelation(const Eigen::MatrixXd& CA, const Eigen::MatrixXd& CB, const Eigen::MatrixXd& S_inv);
 
 /// Run counters of the identification (one line at run end when the key is on).
+///
+/// The reset of the named satellite counts whoever calls it.  So @c acted_named holds the resets with no post-fit row over
+/// the limit too (@c unprompted_reset; those after a row over it are the difference), and @c today_floor and
+/// @c today_no_rows hold those that it refused (@c unprompted_refused), where no worst row was acted on.
 struct InnovationIdentificationCounters {
     long long epochs_tested{ 0 };        ///< Epochs whose first update computed an identity.
     long long epochs_clear{ 0 };         ///< ... of which a satellite stood clear.

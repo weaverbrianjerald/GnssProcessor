@@ -405,6 +405,9 @@ namespace GnssProcessor {
          *        clear, post-fit actions on the named satellite and those left to the worst-row
          *        rule, by reason.
          *
+         * With @c estimation.innovation_identification_unprompted_slip_m on, both of these hold that key's calls too
+         * (@ref InnovationIdentificationCounters); the line's last part gives them apart.
+         *
          * RealTimeEngine prints it at the end of the replay (it calls neither
          * @ref logKalmanFilterTimings nor @ref logQcCounters).
          * @return The line; the counters are not reset.
