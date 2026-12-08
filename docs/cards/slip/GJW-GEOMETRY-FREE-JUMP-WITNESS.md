@@ -15,9 +15,9 @@
 
 **Outcome.** Default off and armed nowhere; in the integration line since 2026-12-07. Both forms are refuted in GPS-only. The first,
 which reads the flagged step alone, took 145_bake from 120 to 24 cm but 146_ascg from 20 to 77; two systems gained nothing. The
-second reads the compared step too. On nine starts with the named reset it takes 145_bake from 120 to 27 cm, and 153_utqi holds.
-But at 146_ascg and 145_bake it has a larger error than its base and states a smaller one: 53.0 and 17.5 minutes more over three
-stated sigmas, where 15 are allowed. The full arm and two systems are not run.
+second reads the compared step too: 145_bake goes from 120 to 27 cm and 153_utqi holds, but at 146_ascg and 145_bake it states too
+small an error. The ionosphere states are not why: at 145_bake it is the receiver's L2W tracking, and at 146_ascg the base has the
+same error. No third form is proposed; the full arm and two systems are not run.
 
 ## 2026-12-07: the key, the code and the unit cases
 
@@ -172,3 +172,32 @@ Against that, 145_utqi loses its hold (A from 111.5 min), which trips no line. T
 
 **Open:** why B states a smaller error than it has. That is being read at the desk (`GF_L5_WHY_OVERCONFIDENT.md` beside the report, not
 yet written). A third form would be the author's to order.
+
+### 2026-12-07, 22:39: why B states too small an error
+
+Report: `GF_L5_WHY_OVERCONFIDENT.md` beside the other, a desk reading. Its test (`GF_L5_WHY_SPEC.md`) was written first.
+
+**The hypothesis is not supported, so no third form is proposed.** It was that a withheld reset leaves an ionospheric jump which the
+ionosphere state cannot follow, and the rest goes into the position. At 145_bake the states do follow: of the 97.5 cm asked of them at
+03:32:00 they take 96.7, and they stand within 0.8 cm of A's. Freeing them would change neither start.
+
+**The witness judged those steps rightly:** they are ionospheric, with L2W less L2C at 0.03 and 0.01 cycle.
+
+"Both fail in the same way", above, holds for what is seen. **There are two causes:**
+
+- **145_bake: the receiver's L2W tracking.** L2W steps on satellite after satellite while L1C and L2C stay whole. At 03:32:30 G31's moves
+  by 0.19 cycle, under the pair step's limit of 0.35, and lifts B by 15 cm. With L2C the same steps would move the height by 0.1 cm.
+- **146_ascg: A has the same error.** Its height is off by 2.6 stated sigmas and B's by 3.5, and the limit of three lies between. What
+  the witness keeps there is sound. What makes the error that both have is not shown.
+
+**L2W steps alone nearly only at BAKE.** Of the steps of 8 cm or more in all 136 starts:
+
+| | steps | L2W's alone |
+|---|---|---|
+| BAKE | 97 | 93 |
+| the other receivers | 1,458 | 111 (8 %) |
+
+**Open:**
+
+- **BAKE's L2W:** evidence for carrying on with L2C, which is the author's to order.
+- **The first hour at 146_ascg,** whose error both runs share: being read at the desk.
