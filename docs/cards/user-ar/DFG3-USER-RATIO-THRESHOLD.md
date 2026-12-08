@@ -1,0 +1,105 @@
+# DFG3: the ratio threshold of the user's integer search (continuation of card DFG, gate 3)
+
+**STATUS**
+
+- **id:** DFG3
+- **topic:** user-ar
+- **status:** open
+- **summary:** Continuation of card [DFG](DFG-USER-FIXING-GATES-DATA-DRIVEN.md), gate 3. The ratio threshold of the user's integer search,
+  `estimation.ambiguity_resolution.ratio_threshold`, is 4 in place of 5 in the GPS + Galileo reference files since 2026-12-08. The value 3
+  was run and is not armed. Open finding: two wrong sets that no ratio threshold would have kept out, E29 at 143_wuh2 and G30 at 155_pohn.
+- **dates in the text:** 2026-12-08
+- **knobs / posture:** `estimation.ambiguity_resolution.ratio_threshold`: loader default 3; 4 in the GPS + Galileo reference files; 5 in the
+  GPS-only ones. The frozen and BeiDou lineages do not set it.
+- **code:** none.
+- **run dirs:** `D:/GnssProcessorSupport/runs_ratio`, engine m1207r30 (sha256[:16] 543da1e28c7057d3).
+- **source:** the managing session's orders of 2026-12-08. The lines, written before the runs, are in `RATIO_STAGE1_SPEC.md` and
+  `RATIO_ROWS_SPEC.md`, the results in `RATIO_STAGE1.md` and `RATIO_ROWS.md`, all in `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/`.
+
+**Outcome.** The user accepts a set of integers at a ratio of 4, in place of 5, in the GPS + Galileo reference files; the GPS-only files
+keep 5. Over 256 starts no held set reads wrong, 68 hold sooner and none later, and the starts that hold late or never fall from 30 to 26.
+At 3 the gain is larger, but wrong sets come up to a ratio of 3.00 and leave it no margin. Open: at two starts a wrong set passed even a
+ratio of 5, and only the pair tests kept it out, at one of them narrowly.
+
+## 2026-12-08, 10:24: 4 in place of 5
+
+### What the key does
+
+- A searched set of integers is accepted only if the next best set fits at least this many times worse.
+- The other tests stay as they are: the success rate (0.99) and the four pair tests, with their floor.
+- Only the user reads it. The network's own search has a key of its own.
+
+### The rows
+
+The 17 receivers on 2026 days 143 to 147 and 153 to 155, 3 h and 5 h: 272 starts at each value. The 16 of WTZZ00DEU are listed apart,
+so the table has 256.
+
+| | at 5 | at 4 | at 3 |
+|---|---|---|---|
+| held sets that read wrong (all 272) | 0 | **0** | **0** |
+| first lasting hold: sooner, later | | 68, **0** | 77, **0** |
+| later than 30 minutes or never (of these never) | 30 (3) | **26** (2) | **23** (1) |
+| first lasting hold at 50, 75, 90 %, min | 13.0, 18.5, 32.0 | 12.5, 16.0, 31.0 | 12.0, 16.0, 29.5 |
+| settled error at 50, 75, 90 %, cm | 1.47, 2.03, 3.10 | 1.47, 2.01, 3.10 | 1.47, 2.00, 3.10 |
+| the worst change of a settled error, cm | | +0.37 | +0.37 |
+| minutes over three stated sigmas after the first hour | 754.5 | 702.0 | 667.0 |
+
+- **The control:** the row at 5, run again on this engine, equals the baseline's to the byte at 272 of 272 starts.
+- **The gain is small and uneven.** Two of the four fewer late starts pass 30 minutes by a minute. UTQI, WUH2 and POHN have 299 of the 379
+  minutes gained at 4.
+- **Not judged:** 410.5 minutes of hold at 4, beside 38,047.0 that read right, at the 179 starts whose run changes. Nearly always it is one
+  satellite under 25 degrees.
+- **The simulator:** 122 starts at 4, 0 wrong of 630,855 satellite-epochs; first lasting hold sooner at 60, later at none.
+- **A second reading, the managing session's, of the positions alone (all 272):** no start holds later, none settles over 0.5 cm worse, and
+  the largest ten-minute median above the row at 5 after minute 20 is 1.3 cm (147_wuh2, 5 h).
+
+### Why not 3
+
+- **No margin.** Wrong sets whose success rate passes come up to a ratio of 2.71 (146_pohn 5 h), 2.95 (143_wuh2 3 h) and 3.00 (153_wuh2 5 h).
+- **One start is worse:** 145_wtzz 3 h settles at 2.40 cm in place of 0.78, with every held integer right. Why is not known.
+
+### Open finding: two wrong sets that no ratio threshold would have kept out
+
+| | E29 at 143_wuh2, 5 h | G30 at 155_pohn, 5 h |
+|---|---|---|
+| the wrong integer | one cycle off on both bands | one cycle off on both bands |
+| shown by | the same run, which holds the right one from 04:54:30 | the 3 h start, which holds the right one from 04:59:00 |
+| its largest ratio; success rate | **8.44**; 1.00 | **6.26**; 1.00 |
+| calls that only the pair tests refused: at 5, 4, 3 | 6, 8, 13 | 9, 14, 23 |
+
+- **E29 was a near miss.** At its first call (04:04:30, the ratio of 8.44) `nl_pair_sigma_test` read 3.256 against a bound of 3.291, so it
+  would have passed the set. Only `nl_pair_settle_test` refused it. From the next epoch on the sigma test refused it too (3.42 and rising).
+- **G30 was not as close:** 3.77 and more against a bound of 3.42, by the sigma test alone.
+- **The threshold does not decide these cases.** The reference at 5 meets them too; a lower one only asks the pair tests more often.
+- **So no pair test may be loosened,** although nearly every set they refuse is right. `PAIR_TEST_COST.md`, in the same folder: a floor of
+  0.05 cycle in place of 0.04 would have let E29 through, and 0.056 G30.
+- **E29's error comes back ten days later,** on day 153, when the Galileo geometry repeats. On both days its phase reads 0.8 cycle off at 22
+  degrees, 0.5 at 25, 0.2 at 30, and nothing from 35. *Likely* WUH2's surroundings or its antenna, not the air.
+
+### The two-system baseline from now on
+
+**Runs:** `D:/GnssProcessorSupport/runs_ratio/_rap_<row>_<start>`. The field rows have the search logs on (`log_search_candidates`,
+`log_search_covariance`), which change no output, as the control shows. First lasting hold in minutes at 50, 75 and 90 %; settled error in
+cm at 50, 75, 90 and 95 %, and the largest. "Before" is the same row at 5 (GS8q0 and so on, in `C:/GnssProcessorSupport/runs_tail`).
+
+| row | starts | never | first lasting hold | *before* | settled | *before* |
+|---|---|---|---|---|---|---|
+| **GS8q0l4**, days 143 to 147, 3 h | 85 | 0 (*1*) | 12.5, 18.5, 28.5 | *13.5, 18.5, 31.0* | 1.54, 2.04, 3.10, 3.62, 5.12 | *1.54, 2.04, 3.10, 4.01, 7.84* |
+| without WTZZ | 80 | 0 (*1*) | 12.5, 18.5, 28.5 | *13.2, 18.5, 31.0* | 1.44, 1.99, 3.11, 3.72, 5.12 | *1.44, 1.99, 3.10, 4.09, 7.84* |
+| **GL8q0l4**, the same, 5 h | 85 | 2 (*2*) | 13.0, 17.5, 34.5 | *13.0, 18.5, 34.5* | 1.51, 2.19, 3.02, 3.80, 6.65 | *the same* |
+| without WTZZ | 80 | 2 (*2*) | 12.8, 18.0, 41.5 | *13.0, 18.5, 48.5* | 1.45, 2.03, 3.14, 3.90, 6.65 | *the same* |
+| **GS8hq0l4**, days 153 to 155, 3 h | 51 | 0 (*0*) | 12.0, 18.0, 37.5 | *12.5, 20.0, 37.5* | 1.55, 1.95, 2.47, 3.51, 4.73 | *1.55, 1.98, 2.41, 3.51, 4.73* |
+| without WTZZ | 48 | 0 (*0*) | 12.2, 18.0, 40.5 | *12.5, 20.0, 45.0* | 1.48, 1.96, 2.61, 3.51, 4.73 | *1.48, 2.04, 2.57, 3.51, 4.73* |
+| **GL8hq0l4**, the same, 5 h | 51 | 0 (*0*) | 12.0, 15.5, 24.0 | *12.0, 16.0, 25.0* | 1.55, 1.96, 2.59, 3.49, 4.38 | *the same* |
+| without WTZZ | 48 | 0 (*0*) | 12.0, 15.0, 27.0 | *12.0, 16.0, 27.0* | 1.51, 1.94, 2.68, 3.57, 4.38 | *the same* |
+| **GS8sq0r4**, simulator, 3 h | 61 | 0 (*0*) | 21.5, 25.5, 35.5 | *24.5, 29.0, 38.0* | 1.82, 2.24, 2.83, 3.64, 3.96 | *the same* |
+| **GL8sq0r4**, simulator, 5 h | 61 | 0 (*0*) | 24.5, 29.5, 36.5 | *26.5, 33.5, 44.5* | 1.87, 2.50, 3.00, 3.30, 3.77 | *the same* |
+
+What stays as it was: the GPS-only rows, all networks, and set A (RS8q0 and RL8q0, 20 receivers on day 145), which is not run at 4.
+
+### To do
+
+1. GPS-only at 4: not run.
+2. The two-system networks' built-in users at 4: not rerun.
+3. Set A at 4: not run, 40 starts.
+4. Why the fuller hold of 145_wtzz at 3 is the worse one (a desk study, ordered).
