@@ -247,3 +247,27 @@ size and not the statistic"): a receiver whose phase wanders does. 145_tong's wa
 - The witness's second form (card [GJW](../slip/GJW-GEOMETRY-FREE-JUMP-WITNESS.md)) on top of this rule, unrun.
 
 *2026-12-07, night:* the witness's second form has now run on top of this rule, and is refuted in GPS-only (card GJW).
+
+### 2026-12-07, 22:59: the start that is the chief cost began in a network that had not settled
+
+A desk study without runs (`D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ASCG_FIRST_HOUR.md`; card
+[GJW](../slip/GJW-GEOMETRY-FREE-JUMP-WITNESS.md) has more of it) asked why the first hour of 146_ascg is so poor, in the baseline already.
+
+- **The larger cause:** at 01:00 on day 146 the GPS-only network had settled 17 of 32 satellites. The stream marks the others at every
+  epoch, and the user restarts their phases each time: five of ASCG's eleven until 01:06:30, one of them until 01:11:30.
+- **The second:** the ionosphere, with lock losses on the northern satellites until about 02:00.
+- **The size:** without the restarts at the marks the height error of minutes 5 to 60 falls from 210 to 62 cm (rms). *That is a desk
+  copy of the float, and the managing session has not recomputed it.*
+
+**The verdict and the cost stand:** the key stays armed in the GPS-only files, and 146_ascg stays in the rows as it is.
+
+**Decided by the managing session in the author's absence (S78):** nothing is built, run or armed from the study.
+
+**Open:**
+
+- **The author's:** whether day 146 at 5 h belongs in the GPS-only rows. By the author's standard users start after the network has
+  converged, and 12 of the 17 starts there have three or more marked satellites.
+- **Ordered at the desk, without runs:** what the user does at an unsettled mark (`UNSETTLED_MARK_SPEC.md`), and the wet delay's start
+  (`ZWD_START.md`).
+- **Not known:** why the network settled late that day; when the user would have held without the marks; the marks in the two-system
+  rows.
