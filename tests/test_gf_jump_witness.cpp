@@ -314,9 +314,14 @@ TEST_F(GfJumpWitnessTest, TheSummaryAddsUp) {
     EXPECT_TRUE(witness.judge(sat, "L1C", "L2W", met).withheld);
     epoch();
     EXPECT_TRUE(flag().withheld);
+    met            = SlipReset{};
+    met.with_other = true;
+    epoch();
+    EXPECT_TRUE(witness.judge(sat, "L1C", "L2W", met).withheld);
     EXPECT_EQ(witness.summary(),
-              "4 flag(s): 1 reset, another phase stepped; 1 reset, nothing could tell (no epoch before 1); 2 reset(s) "
-              "withheld (held 1, pivot 1); of these one epoch later 1 quiet, 0 reset late, 0 not read, 1 not reached");
+              "5 flag(s): 1 reset, another phase stepped; 1 reset, nothing could tell (no epoch before 1); 3 reset(s) "
+              "withheld (held 1, pivot 1, reset by another test at the epoch 1); of these one epoch later 2 quiet, "
+              "0 reset late, 0 not read, 1 not reached");
     EXPECT_FALSE(witness.neverRead());
 }
 

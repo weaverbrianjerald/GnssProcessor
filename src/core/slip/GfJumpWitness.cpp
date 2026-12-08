@@ -154,8 +154,9 @@ GfJumpVerdict GfJumpWitness::judge(const std::string& satellite, const std::stri
     } else {
         v.withheld = true;
         ++counters_.withheld;
-        counters_.withheld_held  += met.held;
-        counters_.withheld_pivot += met.pivot;
+        counters_.withheld_held       += met.held;
+        counters_.withheld_pivot      += met.pivot;
+        counters_.withheld_with_other += met.with_other;
         due_[satellite] = *before;
     }
     return v;
@@ -166,10 +167,11 @@ std::string GfJumpWitness::summary() const {
     const auto [unread, unread_list]             = totalAndList(c.unread);
     const auto [later_unread, later_unread_list] = totalAndList(c.later_unread);
     return fmt::format("{} flag(s): {} reset, another phase stepped; {} reset, nothing could tell{}; {} reset(s) "
-                       "withheld (held {}, pivot {}); of these one epoch later {} quiet, {} reset late, {} not read{}, "
-                       "{} not reached",
+                       "withheld (held {}, pivot {}, reset by another test at the epoch {}); of these one epoch later {} "
+                       "quiet, {} reset late, {} not read{}, {} not reached",
                        c.stepped + unread + c.withheld, c.stepped, unread, unread_list, c.withheld, c.withheld_held,
-                       c.withheld_pivot, c.later_quiet, c.later_stepped, later_unread, later_unread_list, due_.size());
+                       c.withheld_pivot, c.withheld_with_other, c.later_quiet, c.later_stepped, later_unread,
+                       later_unread_list, due_.size());
 }
 
 bool GfJumpWitness::neverRead() const {

@@ -261,6 +261,20 @@ TEST_F(GfJumpWitnessEngineTest, AWideLaneOrLockBitResetStillStands) {
     EXPECT_EQ(resetKeys(), both);
 }
 
+TEST_F(GfJumpWitnessEngineTest, AWithheldResetThatAnotherTestMakesIsCountedApart) {
+    warm();
+    flagWithoutASlip(+0.5);
+    EXPECT_EQ(resetKeys(), Keys{});
+    EXPECT_EQ(counters().withheld, 1);
+    EXPECT_EQ(counters().withheld_with_other, 0);
+    lock_lost = "L1L";                                               // a phase that is neither taken nor read
+    flagWithoutASlip(-0.5);
+    EXPECT_EQ(resetKeys(), both);                                    // by the lock bit
+    EXPECT_EQ(counters().withheld, 2);
+    EXPECT_EQ(counters().withheld_with_other, 1);
+    EXPECT_EQ(GfJumpWitnessTestAccess::resets(*engine).ambiguities, 0);
+}
+
 TEST_F(GfJumpWitnessEngineTest, AWithheldSatelliteIsNotCountedAsResetByAnotherTest) {
     for (const bool witness : { true, false }) {
         SCOPED_TRACE(witness);

@@ -95,6 +95,7 @@ struct GfJumpWitnessCounters {
     long long                        withheld{ 0 };         ///< Flags: the reset withheld.
     long long                        withheld_held{ 0 };    ///< ... of a held satellite.
     long long                        withheld_pivot{ 0 };   ///< ... of the pivot.
+    long long                        withheld_with_other{ 0 };   ///< ... of a satellite another test resets at that epoch.
     long long                        later_quiet{ 0 };      ///< Second looks: nothing broke.
     long long                        later_stepped{ 0 };    ///< Second looks: a phase broke, reset late.
     std::map<std::string, long long> later_unread;          ///< Second looks: not read; by the reason.
@@ -116,8 +117,8 @@ public:
      *
      * @param observations The epoch's observations, as the user takes them.
      * @param t_s          The epoch's time (s, continuous).
-     * @param dt_s         The time since the receiver's epoch before (s): an epoch that did not come here breaks the row
-     *                     of epochs like a gap.
+     * @param dt_s         The measured time since the receiver's epoch before (s): an epoch that did not come here breaks
+     *                     the row of epochs like a gap.
      * @param gap          A data gap lies before this epoch.
      * @param lli_mask     The loss-of-lock bits that count (@c lli_slip_mask).
      */

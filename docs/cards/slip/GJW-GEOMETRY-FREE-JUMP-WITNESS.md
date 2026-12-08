@@ -58,3 +58,23 @@ reset.
 
 **Reading rule.** Section 7 of the specification as amended, written before the code: GPS alone and the two systems are judged
 apart, on the 272 starts of 5 h, 145_bake first.
+
+## 2026-12-07, 16:47: one count more, and two questions of the review answered
+
+**The count.** The satellite of a withheld reset may be reset by another test at the same epoch (a wide-lane slip or a lock bit).
+The run-end line now says how many: `withheld (held h, pivot p, reset by another test at the epoch w)`. What is reset is the
+same as before. In the logs of the base's 136 starts of 5 h, w is 1 of 1,081.
+
+**Where L2C, L5 and L1W come from.** No signal priority and no frequency mode can leave them out.
+
+- The reader (`RinexParser`) keeps every signal of the receiver's file; its filter, `processing.rinex_types`, goes by the type
+  (code, phase), not by the signal.
+- `PppModel::computeModels` copies all of them into `raw_observed`, and only then strips what the user does not take from
+  `observed`.
+- Counted in the files of the 17 receivers on the 8 days: none of 2.7 million L5 and 1.7 million L1W phases is lost in reading.
+  L5 is on 56 to 67 % of the GPS lines, so "no L5" on every flag would be a fault.
+
+**The interval is the measured one:** this epoch's time less that of the receiver's epoch before
+(`RealTimeEngine::stepTimeAndDetectGap`). A missing epoch therefore shows in the gap flag alone, which is set over 1.5 times the
+usual interval, 45 s here. The witness's own test that this epoch follows the one before is not idle: it fails after an epoch
+that the engine ended before the slip tests (no models, or corrections not ready).
