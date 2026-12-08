@@ -1216,6 +1216,10 @@ namespace GnssProcessor {
             ++innov_ident_counters_.iter_acted_unprompted;
             is_outlier_found = true;
             measurement.bad_residual_count++;
+        } else if (resetNamedUnprompted_(w)) {
+            // The update took a large slip in without leaving a row over the threshold.
+            is_outlier_found = true;
+            measurement.bad_residual_count++;
         } else {
             klogger->debug("{}No outliers: max_sres={:.3f} <= threshold={:.3f}",
                 epoch_prefix, max_sres, threshold);
@@ -1228,6 +1232,44 @@ namespace GnssProcessor {
         if (pair_old_pivot_time_ == t && !pair_old_pivot_sat_.empty()) return true;   // the pending old pivot
         return iter_running_ && iter_step_ >= 2 && innov_ident_time_ == t && !innov_ident_used_
             && decideIdentityStep(innov_ident_) != IdentityStep::Quiet;
+    }
+
+    bool KalmanFilter::resetNamedUnprompted_(PostFitQcWork& w) {
+        const double limit = config_.innovationIdentificationUnpromptedSlipM();
+        if (!(limit > 0.0) || !(innov_ident_time_ == w.measurement.time) || innov_ident_used_) return false;
+        InnovationIdentificationCounters& c = innov_ident_counters_;
+        const std::string sat = innov_ident_.sat;
+        std::map<std::string, double> lambda;
+        for (const auto& [sig, est] : innov_ident_.slip_m) lambda[sig] = bandWavelengthForSat(sat, sig.substr(0, 2));
+        const double slip  = identityIonosphereFreeSlip(innov_ident_, lambda);
+        const bool   pivot = !sat.empty() && livePivotOf_(systemName(systemOfSat(sat))) == sat;
+
+        std::string what;   // for the default log
+        bool reset = false;
+        switch (decideUnpromptedReset(innov_ident_, pivot, slip, limit)) {
+        case UnpromptedReset::No:
+            return false;
+        case UnpromptedReset::Pivot:
+            ++c.unprompted_pivot;
+            what = "left in, the pivot";
+            break;
+        case UnpromptedReset::NoSize:
+            ++c.unprompted_no_size;
+            what = "left in, not on two frequencies";
+            break;
+        case UnpromptedReset::Small:
+            ++c.unprompted_small;
+            what = fmt::format("left in, ionosphere-free slip {:+.3f} m under {:.3f}", slip, limit);
+            break;
+        case UnpromptedReset::Reset:
+            reset = resetInnovationNamedSatellite_(w);
+            ++(reset ? c.unprompted_reset : c.unprompted_refused);
+            what = fmt::format("{}, ionosphere-free slip {:+.3f} m", reset ? "reset"
+                               : "left in under the sub-cycle floor or without a row", slip);
+            break;
+        }
+        post_fit_events_.line(fmt::format("Innovation identification, no row over the limit: {} {}", sat, what));
+        return reset;
     }
 
     // ===================================================================

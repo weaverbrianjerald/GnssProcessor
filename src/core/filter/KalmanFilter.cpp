@@ -1081,6 +1081,14 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
                                 c.iter_end_quiet, c.iter_end_not_separable, c.iter_pair_resets, c.iter_pair_pivot,
                                 c.iter_end_bound,
                                 c.iter_held_left_out);
+        if (config_.innovationIdentificationUnpromptedSlipM() > 0.0)
+            line += fmt::format("; named with no post-fit row over the limit: reset {}, left in {} (ionosphere-free slip "
+                                "under {:.3f} m {}, not on two frequencies {}, the pivot {}, under the sub-cycle floor or "
+                                "without a row {})",
+                                c.unprompted_reset,
+                                c.unprompted_small + c.unprompted_no_size + c.unprompted_pivot + c.unprompted_refused,
+                                config_.innovationIdentificationUnpromptedSlipM(), c.unprompted_small,
+                                c.unprompted_no_size, c.unprompted_pivot, c.unprompted_refused);
         return line;
     }
 

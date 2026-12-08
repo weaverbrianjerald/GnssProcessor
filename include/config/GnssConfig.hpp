@@ -1664,6 +1664,20 @@ namespace GnssProcessor {
         bool innovationIdentificationIterate() const { return innovation_identification_iterate_; }
 
         /**
+         * @brief The size of a slip from which the identification resets the satellite it names though no post-fit row
+         *        is over its limit (@c estimation.innovation_identification_unprompted_slip_m, metres).
+         *
+         * Read only with @ref innovationIdentification, and not with @ref innovationIdentificationIterate.  The
+         * post-fit test acts only on a row over its limit, and a slip that the update takes in leaves none.  With this
+         * key, a satellite that the epoch's innovations name clear of the others is reset then too, if its slip is on
+         * two phases and reaches this size in their ionosphere-free combination.  The pivot is left in.  0 (default):
+         * off, byte-identical.
+         *
+         * @return The size (m); 0 is off.
+         */
+        double innovationIdentificationUnpromptedSlipM() const { return innovation_identification_unprompted_slip_m_; }
+
+        /**
          * @brief Gets the post-fit screen's complete-reset share.
          *
          * When the rows the screen has removed in an epoch exceed this share of the rows the epoch started
@@ -11434,6 +11448,7 @@ namespace GnssProcessor {
         bool   innovation_identification_{ false }; ///< The post-fit reset goes to the satellite the innovations name; false = byte-identical.
         bool   innovation_identification_pivot_handover_{ false }; ///< A named pivot gets a forced handover; false = byte-identical.
         bool   innovation_identification_iterate_{ false };        ///< Act on the first of two candidates, test again; false = byte-identical.
+        double innovation_identification_unprompted_slip_m_{ 0.0 };///< Reset the named satellite with no row over the limit from this slip on (m); 0 = byte-identical.
         double bad_meas_percent_;        ///< Post-fit screen complete-reset share (filter.postfit_bad_share).
         double code_noise_amplify_;      ///< Code noise amplification factor.
 

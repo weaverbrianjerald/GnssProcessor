@@ -1166,6 +1166,21 @@ namespace GnssProcessor {
         bool iterationActsUnprompted_(const PostFitQcWork& w) const;
 
         /**
+         * @brief Reset the satellite the epoch's innovations name though no post-fit row is over its limit
+         *        (estimation.innovation_identification_unprompted_slip_m).
+         *
+         * Asked by the dispatch of a pass without a row over the limit, with the identity of the epoch's first pass,
+         * unused so far: a clearly named satellite that is not the pivot, with a slip on two phases whose
+         * ionosphere-free size is at least the key (@ref decideUnpromptedReset).  The reset is
+         * @ref resetInnovationNamedSatellite_.  One default-log line and one count per named satellite, reset or left
+         * in.  With the key off: nothing.
+         *
+         * @param w The post-fit pass's work.
+         * @return true when the satellite was reset.
+         */
+        bool resetNamedUnprompted_(PostFitQcWork& w);
+
+        /**
          * @brief Whether the worst-row rule leaves a held ambiguity's row out instead of re-seeding it from code:
          *        the iteration key is on and at epoch @p t the identification acted or ended not separable.
          *

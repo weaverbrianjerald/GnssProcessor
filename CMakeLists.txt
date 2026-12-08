@@ -964,6 +964,7 @@ add_executable(gnss_tests
     tests/test_innovation_identification.cpp
     tests/test_innovation_pivot_handover.cpp
     tests/test_innovation_iterate.cpp
+    tests/test_innovation_unprompted.cpp
     tests/test_post_fit_event_log.cpp
     tests/test_postfit_screen_trace.cpp
     tests/test_ar_wl_branch_reasons.cpp

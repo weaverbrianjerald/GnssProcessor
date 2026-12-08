@@ -2183,6 +2183,24 @@ namespace GnssProcessor {
         if (innovation_identification_iterate_)
             log->info("Innovation identification: acts on the first of two separable candidates and tests again "
                       "within the epoch (estimation.innovation_identification_iterate)");
+        innovation_identification_unprompted_slip_m_ =
+            jval<double>(json, "estimation.innovation_identification_unprompted_slip_m",
+                         "innovation_identification_unprompted_slip_m", 0.0);
+        if (!std::isfinite(innovation_identification_unprompted_slip_m_)
+            || innovation_identification_unprompted_slip_m_ < 0.0)
+            throw std::runtime_error("estimation.innovation_identification_unprompted_slip_m must be 0 (off) or a "
+                                     "positive size in metres.");
+        if (innovation_identification_unprompted_slip_m_ > 0.0
+            && (!innovation_identification_ || innovation_identification_iterate_)) {
+            log->warn("innovation_identification_unprompted_slip_m is read only with innovation_identification and "
+                      "without innovation_identification_iterate; off for this run");
+            innovation_identification_unprompted_slip_m_ = 0.0;
+        }
+        if (innovation_identification_unprompted_slip_m_ > 0.0)
+            log->info("Innovation identification: a clearly named satellite is reset with no post-fit row over the limit "
+                      "too, from an ionosphere-free slip of {:.3f} m on "
+                      "(estimation.innovation_identification_unprompted_slip_m)",
+                      innovation_identification_unprompted_slip_m_);
         enable_full_r_kernel_   = jval<bool>(json, "estimation.enable_full_r_kernel",
                                              "enable_full_r_kernel", false);
         bssd_pivot_min_elevation_deg_ = jval<double>(json, "estimation.between_satellite_sd.pivot_min_elevation",

@@ -87,6 +87,43 @@ IdentityStep decideIdentityStep(const InnovationIdentity& id, double alpha = kIn
  */
 bool iterationBoundAllows(int acted_columns, int q, int phase_rows);
 
+/// What becomes of a satellite that the innovations name while no post-fit row is over its limit (key
+/// @c estimation.innovation_identification_unprompted_slip_m).
+enum class UnpromptedReset {
+    No,      ///< Nothing to decide: no satellite stands clear, or the key is off.
+    Pivot,   ///< Left in: it is the pivot, which has no ambiguity to reset.
+    NoSize,  ///< Left in: its slip has no ionosphere-free size (@ref identityIonosphereFreeSlip).
+    Small,   ///< Left in: the size is under the limit.
+    Reset,   ///< Reset.
+};
+
+/**
+ * @brief What becomes of the named satellite when no post-fit row is over its limit.
+ *
+ * The update may take a slip in: the position, the wet delay and the satellite's own ambiguity move, and no residual is
+ * left to be over the limit.  The size decides, not the statistic: at a quiet receiver a step of a few centimetres is
+ * significant too, and resetting the satellite costs more than it.
+ *
+ * @param id      The identity.
+ * @param pivot   The named satellite is the pivot.
+ * @param slip_m  The size of its slip (m), as @ref identityIonosphereFreeSlip gives it.
+ * @param limit_m The key (m); 0 is off.
+ * @return The decision.
+ */
+UnpromptedReset decideUnpromptedReset(const InnovationIdentity& id, bool pivot, double slip_m, double limit_m);
+
+/**
+ * @brief The size of the named slip: its two phases' estimates in the ionosphere-free combination.
+ *
+ * It is what the slip does to the position.  One cycle on both phases gives 10.7 cm for GPS L1/L2 and 10.9 cm for
+ * Galileo E1/E5a; a step of the ionosphere gives 0.
+ *
+ * @param id       The identity (its @c slip_m).
+ * @param lambda_m Wavelength [m] per phase signal of the named satellite (keys as in @c id.slip_m).
+ * @return The size (m, signed); NaN unless the slip is on two phases of two wavelengths.
+ */
+double identityIonosphereFreeSlip(const InnovationIdentity& id, const std::map<std::string, double>& lambda_m);
+
 /**
  * @brief The upper quantile of the chi-square distribution: the x with P(X > x) = @p p.
  * @param p   Upper-tail probability, in (0, 1).
@@ -161,6 +198,11 @@ struct InnovationIdentificationCounters {
     long long iter_pair_resets{ 0 };     ///< Ambiguity resets of the two candidates of a not-separable ending (per row).
     long long iter_pair_pivot{ 0 };      ///< Not-separable endings with the pivot among the candidates (handover).
     long long iter_held_left_out{ 0 };   ///< Held rows the worst-row rule left out instead of a code re-seed.
+    long long unprompted_reset{ 0 };     ///< Clearly named with no post-fit row over the limit (unprompted key): reset.
+    long long unprompted_small{ 0 };     ///< ... left in: the slip's ionosphere-free size is under the key.
+    long long unprompted_no_size{ 0 };   ///< ... left in: not on two phases of two wavelengths.
+    long long unprompted_pivot{ 0 };     ///< ... left in: the pivot.
+    long long unprompted_refused{ 0 };   ///< ... left in by the reset itself: under the sub-cycle floor, or no row.
 };
 
 /**

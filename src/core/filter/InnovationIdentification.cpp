@@ -207,6 +207,29 @@ bool iterationBoundAllows(int acted_columns, int q, int phase_rows) {
     return 2 * (acted_columns + q) <= phase_rows;
 }
 
+UnpromptedReset decideUnpromptedReset(const InnovationIdentity& id, bool pivot, double slip_m, double limit_m) {
+    if (!(limit_m > 0.0) || !id.valid || !id.clear) return UnpromptedReset::No;
+    if (pivot) return UnpromptedReset::Pivot;
+    if (!std::isfinite(slip_m)) return UnpromptedReset::NoSize;
+    return std::abs(slip_m) >= limit_m ? UnpromptedReset::Reset : UnpromptedReset::Small;
+}
+
+double identityIonosphereFreeSlip(const InnovationIdentity& id, const std::map<std::string, double>& lambda_m) {
+    const double none = std::numeric_limits<double>::quiet_NaN();
+    if (id.slip_m.size() != 2) return none;
+    double slip[2], lambda2[2];   // the estimate and the squared wavelength of each phase
+    int k = 0;
+    for (const auto& [sig, est] : id.slip_m) {
+        const auto it = lambda_m.find(sig);
+        if (it == lambda_m.end() || !(it->second > 0.0)) return none;
+        slip[k]    = est;
+        lambda2[k] = it->second * it->second;
+        ++k;
+    }
+    if (lambda2[0] == lambda2[1]) return none;
+    return (lambda2[1] * slip[0] - lambda2[0] * slip[1]) / (lambda2[1] - lambda2[0]);
+}
+
 bool identitySlipReachesFloor(const InnovationIdentity& id, const std::map<std::string, double>& lambda_m,
                               double floor_frac) {
     if (!(floor_frac > 0.0)) return true;
