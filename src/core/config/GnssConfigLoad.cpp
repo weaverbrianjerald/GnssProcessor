@@ -2205,6 +2205,8 @@ namespace GnssProcessor {
                                              "enable_full_r_kernel", false);
         bssd_pivot_min_elevation_deg_ = jval<double>(json, "estimation.between_satellite_sd.pivot_min_elevation",
                                                       "bssd_pivot_min_elevation", 45.0);
+        bssd_pivot_needs_state_ = jval<bool>(json, "estimation.between_satellite_sd.pivot_needs_state",
+                                             "bssd_pivot_needs_state", false);
 
         // Pivot-slip detector wavelength floor.  Suppresses false-positive
         // handovers from sub-cycle coherent SD residuals (multipath, PCV
@@ -4505,7 +4507,7 @@ namespace GnssProcessor {
         const char* basis_label =
             state_ambiguity_basis_ == StateAmbiguityBasis::NlWl ? "nl_wl" : "per_band";
 
-        log_manager.getLogger("gnss_config")->info("Toggles: tropo_grad={}, relin_geom={}, smoother={}, phase_clk={}, if_slip={}, accum_windup={}, wu_gap={:.0f}s, wu_census={}, bssd={}, velocity={}, iono_rate={}, ifb={}, glonass_ifb={}, lock_clkref={}, req_bia={}, sat_bias={}, no_bia_dw={:.0f}, imu={}, amb_basis={}, adaptive_iono_q={}, eclipse_excl={}, cio_frame={}, sun_frame_fix={}, auto_report={}, nc_bridge={}, var_factor={}, data_snoop={}, full_r={}, neq_export={}, trig_sp3={}, orbit_normal_att={}, noon_turn_att={}, eclipse_att={}, wu_bridge={}, seed_full={}, rx_sat_cb={}",
+        log_manager.getLogger("gnss_config")->info("Toggles: tropo_grad={}, relin_geom={}, smoother={}, phase_clk={}, if_slip={}, accum_windup={}, wu_gap={:.0f}s, wu_census={}, bssd={}, pivot_needs_state={}, velocity={}, iono_rate={}, ifb={}, glonass_ifb={}, lock_clkref={}, req_bia={}, sat_bias={}, no_bia_dw={:.0f}, imu={}, amb_basis={}, adaptive_iono_q={}, eclipse_excl={}, cio_frame={}, sun_frame_fix={}, auto_report={}, nc_bridge={}, var_factor={}, data_snoop={}, full_r={}, neq_export={}, trig_sp3={}, orbit_normal_att={}, noon_turn_att={}, eclipse_att={}, wu_bridge={}, seed_full={}, rx_sat_cb={}",
             estimate_tropo_gradients_ ? "on" : "off",
             relinearize_geometry_     ? "on" : "off",
             run_smoother_             ? "on" : "off",
@@ -4514,6 +4516,7 @@ namespace GnssProcessor {
             accumulate_phase_windup_  ? "on" : "off",
             phase_windup_max_gap_s_, trace_windup_census_ ? "on" : "off",
             enable_between_satellite_sd_ ? "on" : "off",
+            bssd_pivot_needs_state_   ? "on" : "off",
             estimate_velocity_        ? "on" : "off",
             enable_iono_rate_         ? "on" : "off",
             estimate_ifb_             ? "on" : "off",

@@ -51,6 +51,7 @@ void Application::reportPppRunEnd_(const PppRunEndView& v) {
         { "ocean tide loading source",  "model_corrections.enable_ocean_tide_loading", &Application::reportOceanTideRunEnd_ },
         { "state re-inflations",        "always",                         &Application::reportReinflations_ },
         { "receiver-satellite code bias", "estimation.estimate_rx_sat_code_bias", &Application::reportRxSatCodeBiasRunEnd_ },
+        { "reference satellites",       "estimation.between_satellite_sd.enabled", &Application::reportStatelessPivotsRunEnd_ },
         { "wide-lane decision",         "estimation.ambiguity_resolution.wl_branch_check, wl_newcomer_settle_test", &Application::reportWlBranchRunEnd_ },
         { "extra signals",              "estimation.ambiguity_resolution.extra_signals", &Application::reportExtraSignalsRunEnd_ },
         { "Kalman filter timings",      "always",                        &Application::reportKalmanFilterRunEnd_ },
@@ -317,6 +318,15 @@ void Application::reportRxSatCodeBiasRunEnd_(const PppRunEndView&) {
 
     log->info("{}", rxSatCodeBiasRunEndLine(counters, family.size(),
                                             learnedKeys(P, family, prior_sigma).size()));
+}
+
+// ---------------------------------------------------------------------------
+// Report: the handovers to a reference satellite without states (pivot_needs_state)
+// ---------------------------------------------------------------------------
+
+void Application::reportStatelessPivotsRunEnd_(const PppRunEndView&) {
+    if (!config_.enableBetweenSatelliteSd() || !meas_model_) return;
+    log_manager_.getLogger("main_log")->info("{}", meas_model_->getPivotManager().statelessPivotRunEndLine());
 }
 
 // ---------------------------------------------------------------------------

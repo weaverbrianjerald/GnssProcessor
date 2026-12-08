@@ -942,6 +942,9 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
     if (config_.innovationIdentification() && kalman_filter_)   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   kalman_filter_->innovationIdentificationRunEndLine());
+    if (config_.enableBetweenSatelliteSd() && meas_model_)   // silent on an undifferenced user
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
+                                                  meas_model_->getPivotManager().statelessPivotRunEndLine());
     if (!ambiguity_resolver_) return;   // ar_mode 0: no resolver, no line
     log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                               ambiguity_resolver_->fixQualityRunEndLine());
