@@ -110,19 +110,26 @@ GfJumpReading GfJumpWitness::between(const Phases* from, const Phases* to) {
     return r;
 }
 
+GfJumpReading GfJumpWitness::stepBack(const std::string& satellite, int back) const {
+    const std::size_t to = static_cast<std::size_t>(back);
+    if (back < 0 || to + 1 >= epochs_.size()) return between(nullptr, nullptr);
+    return between(find(epochs_[to + 1], satellite), find(epochs_[to], satellite));
+}
+
 void GfJumpWitness::advance(const std::vector<PppObservation>& observations, double t_s, double dt_s, bool gap,
                             int lli_mask) {
     const bool in_a_row = !gap && std::abs(t_s - t_s_ - dt_s) < 1e-3;   // false at the first epoch (NaN)
-    t_s_    = t_s;
-    before_ = in_a_row ? std::move(now_) : Epoch{};
-    now_.clear();
+    t_s_ = t_s;
+    for (std::size_t i = epochs_.size() - 1; i > 0; --i) epochs_[i] = in_a_row ? std::move(epochs_[i - 1]) : Epoch{};
+    Epoch& now = epochs_[0];
+    now.clear();
     for (const PppObservation& obs : observations)
-        if (takesPhases(obs)) now_[obs.satellite] = phasesOf(obs, lli_mask);
+        if (takesPhases(obs)) now[obs.satellite] = phasesOf(obs, lli_mask);
 
     second_looks_.clear();
     for (const auto& [satellite, before_flag] : due_) {
         GfJumpSecondLook look{ satellite, {} };
-        if (in_a_row) look.reading = between(&before_flag, find(now_, satellite));
+        if (in_a_row) look.reading = between(&before_flag, find(now, satellite));
         else          look.reading.unread = "a gap";
         if (!look.reading.read())     ++counters_.later_unread[look.reading.unread];
         else if (look.reading.quiet()) ++counters_.later_quiet;
@@ -133,13 +140,12 @@ void GfJumpWitness::advance(const std::vector<PppObservation>& observations, dou
 }
 
 GfJumpVerdict GfJumpWitness::judge(const std::string& satellite, const std::string& sig1, const std::string& sig2,
-                                   const SlipReset& met) {
-    const Phases* const now    = find(now_, satellite);
-    const Phases* const before = find(before_, satellite);
+                                   int compared_back, const SlipReset& met) {
+    const Phases* const now = find(epochs_[0], satellite);
     if (now && !now->l2c_signal.empty() && !now->l5_signal.empty()) ++counters_.readable;
 
     GfJumpVerdict v;
-    v.reading = between(before, now);
+    v.reading = stepBack(satellite, 0);
     for (const GfJumpSecondLook& look : second_looks_)
         if (look.satellite == satellite && look.reading.stepped()) v.reading = look.reading;
     if (sig1 != kGfJumpWitnessTaken[0] || sig2 != kGfJumpWitnessTaken[1]) {
@@ -147,35 +153,46 @@ GfJumpVerdict GfJumpWitness::judge(const std::string& satellite, const std::stri
         v.reading.unread = "the test is on " + sig1 + "/" + sig2;
     }
 
+    if (v.reading.quiet()) v.compared = stepBack(satellite, compared_back);
+
     if (!v.reading.read()) {
         ++counters_.unread[v.reading.unread];
     } else if (v.reading.stepped()) {
         ++counters_.stepped;
+    } else if (!v.compared->read()) {
+        ++counters_.compared_unread[v.compared->unread];
+    } else if (v.compared->stepped()) {
+        ++counters_.compared_stepped;
     } else {
         v.withheld = true;
         ++counters_.withheld;
         counters_.withheld_held       += met.held;
         counters_.withheld_pivot      += met.pivot;
         counters_.withheld_with_other += met.with_other;
-        due_[satellite] = *before;
+        due_[satellite] = *find(epochs_[1], satellite);   // it is there: the flagged step was read
     }
     return v;
 }
 
 std::string GfJumpWitness::summary() const {
     const GfJumpWitnessCounters& c = counters_;
-    const auto [unread, unread_list]             = totalAndList(c.unread);
-    const auto [later_unread, later_unread_list] = totalAndList(c.later_unread);
-    return fmt::format("{} flag(s): {} reset, another phase stepped; {} reset, nothing could tell{}; {} reset(s) "
-                       "withheld (held {}, pivot {}, reset by another test at the epoch {}); of these one epoch later {} "
-                       "quiet, {} reset late, {} not read{}, {} not reached",
-                       c.stepped + unread + c.withheld, c.stepped, unread, unread_list, c.withheld, c.withheld_held,
-                       c.withheld_pivot, c.withheld_with_other, c.later_quiet, c.later_stepped, later_unread,
-                       later_unread_list, due_.size());
+    const auto [unread, unread_list]                   = totalAndList(c.unread);
+    const auto [compared_unread, compared_unread_list] = totalAndList(c.compared_unread);
+    const auto [later_unread, later_unread_list]       = totalAndList(c.later_unread);
+    return fmt::format("{} flag(s): {} reset, another phase stepped; {} reset, nothing could tell{}; {} reset, the compared "
+                       "step moved; {} reset, the compared step not read{}; {} reset(s) withheld (held {}, pivot {}, reset "
+                       "by another test at the epoch {}); of these one epoch later {} quiet, {} reset late, {} not read{}, "
+                       "{} not reached",
+                       c.stepped + unread + c.compared_stepped + compared_unread + c.withheld, c.stepped, unread,
+                       unread_list, c.compared_stepped, compared_unread, compared_unread_list, c.withheld,
+                       c.withheld_held, c.withheld_pivot, c.withheld_with_other, c.later_quiet, c.later_stepped,
+                       later_unread, later_unread_list, due_.size());
 }
 
 bool GfJumpWitness::neverRead() const {
-    return counters_.readable > 0 && counters_.stepped + counters_.withheld == 0;
+    const GfJumpWitnessCounters& c = counters_;
+    const long long read = c.stepped + c.compared_stepped + totalAndList(c.compared_unread).first + c.withheld;
+    return c.readable > 0 && read == 0;
 }
 
 } // namespace GnssProcessor

@@ -12,18 +12,21 @@
  *     b = IF(L1C, L2C) - IF(L1C, L5)    metres
  *     c = L1C - L1W                     cycles; only where the receiver gives L1W
  *
- * When the test flags a satellite, their steps from the epoch before decide on the reset:
+ * The test flags a step that differs from the satellite's last unflagged one, which ends one epoch before it, or two at the
+ * second flag in a row.  That one may be the break, and the flag then only its echo.  So a, b and c are read over both, the
+ * flagged step and the compared one:
  *
- * | the steps                                                                  | what happens            |
+ * | a, b and c                                                                 | what happens            |
  * |----------------------------------------------------------------------------|-------------------------|
- * | all quiet: a under 0.35 cycle, b under 27 mm and, if read, c under 0.35    | the reset is withheld   |
- * | one at its bound or over                                                   | reset, as without this  |
- * | not readable: no L2C or no L5, or another signal than at the epoch before  | the same                |
- * | not readable: L1W at one of the two epochs only                            | the same                |
- * | not readable: a loss-of-lock bit at this epoch on a phase that is read     | the same                |
+ * | quiet over both: a under 0.35 cycle, b under 27 mm, c, if read, under 0.35 | the reset is withheld   |
+ * | one at its bound or over, over either                                      | reset, as without this  |
+ * | one of the two not readable                                                | the same                |
  *
- * A withheld satellite gets a second look at the next epoch: the same steps, taken from the epoch before its flag.  One at
- * its bound resets the satellite then, one epoch late.  If they cannot be read there, the matter ends unread.
+ * A step is not readable without L2C or L5, with another signal of them or L1W at one of its two epochs only, or with a
+ * loss-of-lock bit at its end on a phase that is read.
+ *
+ * A withheld satellite gets a second look at the next epoch: a, b and c from the epoch before its flag.  One at its bound
+ * resets the satellite then, one epoch late.  If they cannot be read there, the matter ends unread.
  *
  * What the steps do not see:
  *  - an equal slip on every carrier (b moves by 2 mm a cycle);
@@ -41,6 +44,7 @@
 #include <array>
 #include <limits>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -77,8 +81,12 @@ struct GfJumpReading {
 
 /// What becomes of a flag of the geometry-free test.
 struct GfJumpVerdict {
-    bool          withheld{ false };   ///< The reset is withheld.
-    GfJumpReading reading;             ///< The reading that decided.
+    bool          withheld{ false };         ///< The reset is withheld.
+    GfJumpReading reading;                   ///< The flagged step; or the second look, where that shows a break.
+    std::optional<GfJumpReading> compared;   ///< The step the test compares it with; read only if the flagged one is quiet.
+
+    /// @brief What was said of the compared step. @return "; compared step: ..."; empty when it was not read.
+    std::string comparedText() const { return compared ? "; compared step: " + compared->text() : std::string(); }
 };
 
 /// The second look at a satellite, one epoch after its reset was withheld.
@@ -87,11 +95,13 @@ struct GfJumpSecondLook {
     GfJumpReading reading;     ///< The steps from the epoch before its flag.
 };
 
-/// What became of the flags.  Every flag is in one of the first three, every withheld reset in one of the last three or,
-/// at the run's last epoch, still to be looked at.
+/// What became of the flags.  Every flag is in one of the first five, every withheld reset in one of the last three or, at
+/// the run's last epoch, still to be looked at.
 struct GfJumpWitnessCounters {
     long long                        stepped{ 0 };          ///< Flags: reset, another phase stepped too.
     std::map<std::string, long long> unread;                ///< Flags: reset, nothing could tell; by the reason.
+    long long                        compared_stepped{ 0 }; ///< Flags: reset, a phase stepped in the compared step.
+    std::map<std::string, long long> compared_unread;       ///< Flags: reset, the compared step not read; by the reason.
     long long                        withheld{ 0 };         ///< Flags: the reset withheld.
     long long                        withheld_held{ 0 };    ///< ... of a held satellite.
     long long                        withheld_pivot{ 0 };   ///< ... of the pivot.
@@ -102,7 +112,7 @@ struct GfJumpWitnessCounters {
     long long                        readable{ 0 };         ///< Flags of a satellite with L2C and L5 at that epoch.
 };
 
-/// The witness, with the phases of this epoch and the one before.
+/// The witness, with the phases of this epoch and the three before.
 class GfJumpWitness {
 public:
     /**
@@ -129,13 +139,14 @@ public:
      *
      * A satellite whose second look at this epoch shows a break is not withheld again.
      *
-     * @param satellite The satellite.
-     * @param sig1      The L1 phase the test read.
-     * @param sig2      The L2 phase it read.
-     * @param met       What a reset meets (counted with a withheld one).
-     * @return Whether the reset is withheld, and the reading.
+     * @param satellite     The satellite.
+     * @param sig1          The L1 phase the test read.
+     * @param sig2          The L2 phase it read.
+     * @param compared_back How many epochs before this one the step ends that the test compares the flagged one with.
+     * @param met           What a reset meets (counted with a withheld one).
+     * @return Whether the reset is withheld, and the readings.
      */
-    GfJumpVerdict judge(const std::string& satellite, const std::string& sig1, const std::string& sig2,
+    GfJumpVerdict judge(const std::string& satellite, const std::string& sig1, const std::string& sig2, int compared_back,
                         const SlipReset& met);
 
     /// @brief This epoch's second looks. @return One for every satellite withheld at the epoch before.
@@ -167,11 +178,11 @@ private:
     static Phases        phasesOf(const PppObservation& obs, int lli_mask);
     static const Phases* find(const Epoch& epoch, const std::string& satellite);
     static GfJumpReading between(const Phases* from, const Phases* to);
+    GfJumpReading        stepBack(const std::string& satellite, int back) const;   ///< The step that ends @p back epochs ago.
 
-    Epoch  now_;      ///< This epoch.
-    Epoch  before_;   ///< The epoch before; empty after a gap.
-    Epoch  due_;      ///< The satellites to look at again, with their phases of the epoch before the flag.
-    double t_s_{ std::numeric_limits<double>::quiet_NaN() };   ///< The time of this epoch (s).
+    std::array<Epoch, 4> epochs_;   ///< This epoch, the one before it, and so on; empty beyond a gap.
+    Epoch                due_;      ///< The satellites to look at again, with their phases of the epoch before the flag.
+    double               t_s_{ std::numeric_limits<double>::quiet_NaN() };   ///< The time of this epoch (s).
     std::vector<GfJumpSecondLook> second_looks_;
     GfJumpWitnessCounters         counters_;
 };

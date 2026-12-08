@@ -1,8 +1,8 @@
 /**
  * @file test_gf_jump_witness.cpp
  * @brief What a GPS satellite's other phases say to a flag of the user's geometry-free jump test
- *        (slip/GfJumpWitness.hpp): what moves the three readings and what does not, when nothing can tell, the second
- *        look, the counters, and the key.
+ *        (slip/GfJumpWitness.hpp): what moves the three readings and what does not, when nothing can tell, the step the
+ *        test compares the flagged one with, the second look, the counters, and the key.
  */
 
 #include <gtest/gtest.h>
@@ -64,21 +64,25 @@ protected:
     void slip(const Cycles& cycles) {
         for (const auto& [signal, n] : cycles) phase[signal] += n;
     }
-    /// The test flags the satellite at this epoch.
-    GfJumpVerdict flag(const std::string& sig1 = "L1C", const std::string& sig2 = "L2W") {
-        return witness.judge(sat, sig1, sig2, SlipReset{});
-    }
-    /// Two epochs with a slip between them, flagged.
-    GfJumpReading readingOf(const Cycles& cycles) {
+    /// The first two epochs: a quiet step, with which the test compares the next one.
+    void start() {
         epoch();
+        epoch();
+    }
+    /// The test flags the satellite at this epoch, against the step that ends @p back epochs before.
+    GfJumpVerdict flag(int back = 1) { return witness.judge(sat, "L1C", "L2W", back, SlipReset{}); }
+    /// What the other phases say to a step with a slip in it, flagged.
+    GfJumpReading readingOf(const Cycles& cycles) {
+        start();
         slip(cycles);
         epoch();
         return flag().reading;
     }
-    /// Why nothing can tell at this epoch; empty when the phases are read.
+    /// Why nothing can tell at this epoch; empty when the flagged step is read.
     std::string unread() {
         const GfJumpVerdict v = flag();
-        EXPECT_EQ(v.withheld, v.reading.quiet());
+        EXPECT_EQ(v.withheld, v.reading.quiet() && v.compared->quiet());
+        EXPECT_EQ(v.compared.has_value(), v.reading.quiet());
         return v.reading.unread;
     }
 };
@@ -86,7 +90,7 @@ protected:
 // ---- What moves the readings ------------------------------------------------------------------------------------------
 
 TEST_F(GfJumpWitnessTest, NothingMovesAndAllIsQuiet) {
-    epoch();
+    start();
     moveRange(19500.0);
     epoch();
     const GfJumpVerdict v = flag();
@@ -98,14 +102,14 @@ TEST_F(GfJumpWitnessTest, NothingMovesAndAllIsQuiet) {
 }
 
 TEST_F(GfJumpWitnessTest, AnIonosphericStepOfHalfAMetreIsQuiet) {
-    epoch();
+    start();
     moveIonosphere(0.5);                                      // to the test six cycles on each carrier
     epoch();
     EXPECT_TRUE(flag().withheld);
 }
 
 TEST_F(GfJumpWitnessTest, AReceiverClockStepOfAMillisecondIsQuiet) {
-    epoch();
+    start();
     moveRange(299792.458);                                    // UTQI, day 144, 04:06:00
     epoch();
     EXPECT_TRUE(flag().withheld);
@@ -255,17 +259,82 @@ TEST_F(GfJumpWitnessTest, OnlyGpsIsRead) {
 }
 
 TEST_F(GfJumpWitnessTest, TheTestOnOtherPhasesNothingCanTell) {
+    start();
     epoch();
-    epoch();
-    EXPECT_EQ(flag("L1C", "L2X").reading.unread, "the test is on L1C/L2X");
-    EXPECT_EQ(flag("L1W", "L2W").reading.unread, "the test is on L1W/L2W");
+    EXPECT_EQ(witness.judge(sat, "L1C", "L2X", 1, SlipReset{}).reading.unread, "the test is on L1C/L2X");
+    EXPECT_EQ(witness.judge(sat, "L1W", "L2W", 1, SlipReset{}).reading.unread, "the test is on L1W/L2W");
     EXPECT_EQ(witness.counters().withheld, 0);
+}
+
+// ---- The step the test compares the flagged one with --------------------------------------------------------------------
+
+TEST_F(GfJumpWitnessTest, AFlagAgainstABrokenStepResets) {
+    start();
+    slip({ { "L1C", 1.0 } });                                 // a break that the test did not flag
+    epoch();
+    epoch();                                                  // nothing more moves: to the test, a cycle back
+    const GfJumpVerdict v = flag();
+    EXPECT_FALSE(v.withheld);
+    EXPECT_TRUE(v.reading.quiet());
+    ASSERT_TRUE(v.compared.has_value());
+    EXPECT_TRUE(v.compared->stepped());
+    EXPECT_NEAR(v.compared->carriers_m, 0.0543, 1e-4);
+    EXPECT_EQ(v.comparedText(), "; compared step: L2W less L2C +0.000 cycle, three carriers +54.3 mm");
+    EXPECT_EQ(witness.counters().compared_stepped, 1);
+    epoch();
+    EXPECT_TRUE(witness.secondLooks().empty());               // a reset that was made is not looked at again
+    EXPECT_TRUE(flag().withheld);
+}
+
+TEST_F(GfJumpWitnessTest, AFlagAgainstAnUnreadStepResets) {
+    start();
+    bits["L5Q"] = 1;
+    epoch();
+    epoch();
+    const GfJumpVerdict v = flag();
+    EXPECT_FALSE(v.withheld);
+    EXPECT_TRUE(v.reading.quiet());
+    ASSERT_TRUE(v.compared.has_value());
+    EXPECT_EQ(v.compared->unread, "loss-of-lock bit on L5Q");
+    EXPECT_EQ(witness.counters().compared_unread.at("loss-of-lock bit on L5Q"), 1);
+}
+
+TEST_F(GfJumpWitnessTest, TheComparedStepIsOneOrTwoEpochsBack) {
+    start();
+    slip({ { "L1C", 1.0 } });
+    epoch();
+    for (const int broken : { 1, 2, 3 }) {                    // how many epochs back the broken step now ends
+        SCOPED_TRACE(broken);
+        epoch();
+        EXPECT_EQ(flag(1).withheld, broken != 1);
+        EXPECT_EQ(flag(2).withheld, broken != 2);
+    }
+}
+
+TEST_F(GfJumpWitnessTest, AGapForgetsTheComparedStep) {
+    start();
+    epoch(300.0, true);
+    epoch();
+    const GfJumpVerdict gap = flag();
+    EXPECT_FALSE(gap.withheld);
+    ASSERT_TRUE(gap.compared.has_value());
+    EXPECT_EQ(gap.compared->unread, "no epoch before");
+    epoch();
+    EXPECT_TRUE(flag(1).withheld);
+    EXPECT_FALSE(flag(2).withheld);                           // that step ends at the gap
+}
+
+TEST_F(GfJumpWitnessTest, AFlaggedStepThatMovedIsNotComparedFurther) {
+    const GfJumpReading r = readingOf({ { "L1C", 1.0 } });
+    EXPECT_TRUE(r.stepped());
+    EXPECT_FALSE(flag().compared.has_value());
+    EXPECT_EQ(flag().comparedText(), "");
 }
 
 // ---- The second look --------------------------------------------------------------------------------------------------
 
 TEST_F(GfJumpWitnessTest, TheSecondLookIsFromTheEpochBeforeTheFlag) {
-    epoch();
+    start();
     slip({ { "L1C", 0.26 } });                                // 14 mm, as G25 at WUH2, day 147, 05:29:00
     epoch();
     EXPECT_TRUE(flag().withheld);
@@ -288,7 +357,7 @@ TEST_F(GfJumpWitnessTest, ASecondLookThatCannotBeReadSaysWhy) {
         SCOPED_TRACE(reason);
         const Cycles all = phase;
         epoch(300.0, true);
-        epoch();
+        start();
         EXPECT_TRUE(flag().withheld);
         if (reason == "no L1C or L2W") phase.erase("L2W");
         if (reason == "no L5") phase.erase("L5Q");
@@ -309,19 +378,29 @@ TEST_F(GfJumpWitnessTest, TheSummaryAddsUp) {
     epoch();
     EXPECT_TRUE(flag().reading.stepped());
     epoch();
+    EXPECT_FALSE(flag().withheld);                            // the compared step moved
+    epoch();
     SlipReset met;
     met.held = met.pivot = true;
-    EXPECT_TRUE(witness.judge(sat, "L1C", "L2W", met).withheld);
+    EXPECT_TRUE(witness.judge(sat, "L1C", "L2W", 1, met).withheld);
     epoch();
     EXPECT_TRUE(flag().withheld);
     met            = SlipReset{};
     met.with_other = true;
     epoch();
-    EXPECT_TRUE(witness.judge(sat, "L1C", "L2W", met).withheld);
+    EXPECT_TRUE(witness.judge(sat, "L1C", "L2W", 1, met).withheld);
+    bits["L5Q"] = 1;
+    epoch();
+    EXPECT_EQ(unread(), "loss-of-lock bit on L5Q");
+    epoch();
+    EXPECT_FALSE(flag().withheld);                            // the compared step cannot be read
+    epoch();
+    EXPECT_TRUE(flag().withheld);
     EXPECT_EQ(witness.summary(),
-              "5 flag(s): 1 reset, another phase stepped; 1 reset, nothing could tell (no epoch before 1); 3 reset(s) "
-              "withheld (held 1, pivot 1, reset by another test at the epoch 1); of these one epoch later 2 quiet, "
-              "0 reset late, 0 not read, 1 not reached");
+              "9 flag(s): 1 reset, another phase stepped; 2 reset, nothing could tell (loss-of-lock bit on L5Q 1, no epoch "
+              "before 1); 1 reset, the compared step moved; 1 reset, the compared step not read (loss-of-lock bit on L5Q "
+              "1); 4 reset(s) withheld (held 1, pivot 1, reset by another test at the epoch 1); of these one epoch later 2 "
+              "quiet, 0 reset late, 1 not read (loss-of-lock bit on L5Q 1), 1 not reached");
     EXPECT_FALSE(witness.neverRead());
 }
 
@@ -335,6 +414,10 @@ TEST_F(GfJumpWitnessTest, NothingEverReadIsToldOnlyIfItCouldHaveBeen) {
     epoch();
     EXPECT_EQ(unread(), "L5 not at both epochs");
     EXPECT_TRUE(witness.neverRead());
+    epoch();
+    EXPECT_EQ(unread(), "");
+    EXPECT_FALSE(witness.neverRead());                        // the flagged step was read, the compared one not
+    EXPECT_EQ(witness.counters().compared_unread.at("L5 not at both epochs"), 1);
 }
 
 // ---- The key ----------------------------------------------------------------------------------------------------------

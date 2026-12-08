@@ -1400,8 +1400,9 @@ namespace GnssProcessor {
         int gf_jump_m = 0;
         /// The geometry-free jump test asks the satellite's other phases first (@c estimation.cycle_slip.gf_jump_witness;
         /// slip/GfJumpWitness.hpp).  False (the default): off, byte-identical.  True: where L2W against L2C, the three
-        /// carriers L1C, L2C and L5 and, if the receiver gives it, L1W against L1C show that nothing broke, a flag resets
-        /// nothing; the satellite is looked at once more at the next epoch.  Read only with @ref gf_jump_m.
+        /// carriers L1C, L2C and L5 and, if the receiver gives it, L1W against L1C show that nothing broke, neither in the
+        /// flagged step nor in the one it is compared with, a flag resets nothing; the satellite is looked at once more at
+        /// the next epoch.  Read only with @ref gf_jump_m.
         bool gf_jump_witness = false;
         /// The step test on GPS L2W against L2C at the user (@c estimation.cycle_slip.pair_step_cyc, cycles;
         /// slip/PairStepDetector.hpp).  0 (the default): off, byte-identical.  Over 0: when L2W less L2C (L2S, L2L or

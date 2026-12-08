@@ -769,8 +769,9 @@ void RealTimeEngine::logThreeCarrierSummary(const char* tag) const {
 // time-difference detector.  The response resets the satellite's L1 and L2 ambiguities (reset, not repair: the
 // geometry-free change cannot say which carrier slipped); the held set's edges around each flag are counted with
 // identity (standing invariant 7).  With estimation.cycle_slip.gf_jump_witness the response first asks the satellite's
-// other phases (slip/GfJumpWitness.hpp): where they show that nothing broke, the reset is withheld, and the next epoch
-// looks again.  The test itself does not know of it: its flags, arcs and scales stay the same.
+// other phases (slip/GfJumpWitness.hpp): where they show that nothing broke, neither in the flagged step nor in the one
+// the test compares it with, the reset is withheld, and the next epoch looks again.  The test itself does not know of it:
+// its flags, arcs and scales stay the same.
 
 namespace {
 
@@ -908,8 +909,9 @@ void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJu
         st.o   = o;
         if (st.v.restarted) ++C.restarts;
         if (!st.v.tested) { out[obs.satellite] = o; continue; }
-        st.o.r_m       = st.v.r_m;
-        st.o.mw_step_m = st.v.mw_step_m;
+        st.o.r_m        = st.v.r_m;
+        st.o.clean_back = 1 + st.arc->flag_run;        // the flagged steps since the clean one
+        st.o.mw_step_m  = st.v.mw_step_m;
         st.unit[0] = gfArcJumpSlantFactor(obs.elevation);
         st.unit[1] = gfuMwUnit(obs, l1, l2, c1, c2);
         st.val[0]  = st.v.r_m / st.unit[0];
@@ -1037,15 +1039,16 @@ std::set<std::string> RealTimeEngine::gfJumpRespond_(RtEpochContext& ctx,
         std::string other_phases;   // what they said, at the end of the line
         if (witness) {
             const SlipReset     met     = slipResetMeets_(sat, mw_sats);
-            const GfJumpVerdict verdict = gfu_witness_.judge(sat, o.sig1, o.sig2, met);
+            const GfJumpVerdict verdict = gfu_witness_.judge(sat, o.sig1, o.sig2, o.clean_back, met);
             if (verdict.withheld) {
                 log->info("{}GF jump withheld {} tow {:.1f}: {}; r {:+.4f} m (scale {:.4f}, {}), p {:.2e}, pair "
-                          "({:+d},{:+d}), el {:.1f}; {}", ctx.epoch_prefix, sat, ctx.current_time.tow,
-                          verdict.reading.text(), o.r_m, o.s[0], o.form[0], o.p, o.n1, o.n2, o.el, met.text("a mandate"));
+                          "({:+d},{:+d}), el {:.1f}; {}{}", ctx.epoch_prefix, sat, ctx.current_time.tow,
+                          verdict.reading.text(), o.r_m, o.s[0], o.form[0], o.p, o.n1, o.n2, o.el, met.text("a mandate"),
+                          verdict.comparedText());
                 noteConsumerSatEvent_(sat + "|" + o.sig1, "gf_jump_withheld");
                 continue;
             }
-            other_phases = "; other phases: " + verdict.reading.text();
+            other_phases = "; other phases: " + verdict.reading.text() + verdict.comparedText();
         }
         const SlipReset reset = resetSlippedPhases_(sat, { o.sig1, o.sig2 }, mw_sats);
         gfu_resets_.add(reset);

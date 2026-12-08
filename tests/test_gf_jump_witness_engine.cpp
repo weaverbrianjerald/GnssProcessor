@@ -1,8 +1,9 @@
 /**
  * @file test_gf_jump_witness_engine.cpp
  * @brief The user's geometry-free jump test asking the satellite's other phases, in the real-time engine's slip seam
- *        (estimation.cycle_slip.gf_jump_witness): a flag at which nothing broke resets nothing, every other flag and every
- *        other test resets as before, a break that shows one epoch later is reset then, and off it changes nothing.
+ *        (estimation.cycle_slip.gf_jump_witness): a flag at which nothing broke, nor in the step it is compared with, resets
+ *        nothing; every other flag and every other test resets as before; a break that shows one epoch later is reset then;
+ *        and off it changes nothing.
  *
  * The receiver has eight GPS satellites with L1C, L2W, L2X and L5Q at 30 s, under a slow ionosphere.  The phases have no
  * noise, so the test flags nothing by chance.  A flag without a slip is a step of the slant ionosphere of G24 by half a
@@ -244,6 +245,46 @@ TEST_F(GfJumpWitnessEngineTest, AFlagWithoutL5Resets) {
     EXPECT_EQ(counters().unread.at("no L5"), 1);
 }
 
+// ---- The step the test compares the flagged one with --------------------------------------------------------------------
+
+TEST_F(GfJumpWitnessEngineTest, TheFirstStepOfAnArcIsRead) {
+    warm();
+    lock_lost = "L1C";
+    epoch();                                                         // the bit ends the test's arc of G24
+    epoch();                                                         // where the new one starts
+    slip({ { "L1C", 1.0 } });                                        // its first step, which the test takes untested
+    EXPECT_EQ(flags(), 0);
+    epoch();
+    EXPECT_EQ(flags(), 1);                                           // the break's echo
+    EXPECT_EQ(counters().withheld, 0);
+    EXPECT_EQ(counters().compared_stepped, 1);
+    EXPECT_EQ(GfJumpWitnessTestAccess::resets(*engine).ambiguities, 2);
+}
+
+TEST_F(GfJumpWitnessEngineTest, TheSecondFlagInARowIsAskedTwoEpochsBack) {
+    warm();
+    slip({ { "L5Q", 1.0 } });                                        // the test, on L1C and L2W, does not see it
+    EXPECT_EQ(resetKeys(), Keys{});
+    flagWithoutASlip(+0.5);                                          // against the step with the slip
+    EXPECT_EQ(resetKeys(), both);
+    EXPECT_EQ(counters().compared_stepped, 1);
+    flagWithoutASlip(-0.5);                                          // still against that step
+    EXPECT_EQ(counters().compared_stepped, 2);
+    EXPECT_EQ(counters().withheld, 0);
+}
+
+TEST_F(GfJumpWitnessEngineTest, TheEchoOfABreakAfterTwoFlagsResets) {
+    warm();
+    flagWithoutASlip(+0.5);
+    flagWithoutASlip(-0.5);
+    slip({ { "L1C", 1.0 } });                                        // the test's new reference, untested
+    EXPECT_EQ(counters().withheld, 2);
+    epoch();
+    EXPECT_EQ(flags(), 3);
+    EXPECT_EQ(counters().withheld, 2);
+    EXPECT_EQ(counters().compared_stepped, 1);
+}
+
 // ---- The other tests --------------------------------------------------------------------------------------------------
 
 TEST_F(GfJumpWitnessEngineTest, AWideLaneOrLockBitResetStillStands) {
@@ -384,13 +425,15 @@ TEST_F(GfJumpWitnessEngineTest, TheRunEndLineAddsUp) {
     }
     for (int i = 0; i < 6; ++i) epoch();                             // quiet, so that nothing is left to look at
     const GfJumpWitnessCounters& c = counters();
-    long long unread = 0, later_unread = 0;
+    long long unread = 0, compared_unread = 0, later_unread = 0;
     for (const auto& [reason, n] : c.unread) unread += n;
+    for (const auto& [reason, n] : c.compared_unread) compared_unread += n;
     for (const auto& [reason, n] : c.later_unread) later_unread += n;
     EXPECT_GT(c.stepped, 0);
     EXPECT_GT(unread, 0);
+    EXPECT_GT(c.compared_stepped, 0);
     EXPECT_GT(c.withheld, 0);
-    EXPECT_EQ(c.stepped + unread + c.withheld, flags());
+    EXPECT_EQ(c.stepped + unread + c.compared_stepped + compared_unread + c.withheld, flags());
     EXPECT_EQ(c.later_quiet + c.later_stepped + later_unread, c.withheld);
     const std::string line = GfJumpWitnessTestAccess::witness(*engine).summary();
     EXPECT_EQ(line.find(std::to_string(flags()) + " flag(s): "), 0u) << line;
