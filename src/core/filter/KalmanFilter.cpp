@@ -547,9 +547,11 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
             // The identity of the epoch's first update pass, before the post-fit test softens or
             // resets anything; the later passes of the epoch use it at most once.
             const Eigen::Index mi = measurement.innovations.size();
+            const Eigen::MatrixXd S_inv = ldlt.solve(Eigen::MatrixXd::Identity(mi, mi));
             innov_ident_ = identifySlippedSatellite(measurement.satellite_ids, measurement.signal_types,
-                                                    measurement.innovations,
-                                                    ldlt.solve(Eigen::MatrixXd::Identity(mi, mi)));
+                                                    measurement.innovations, S_inv);
+            if (config_.innovationIdentificationUnpromptedSlipM() > 0.0)
+                takeUnpromptedEvidence_(measurement, P, S_inv);
             innov_ident_time_ = measurement.time;
             innov_ident_used_ = false;
             if (innov_ident_.valid) {
@@ -767,6 +769,11 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         if (cov_audit_.armed())
             cov_audit_.checkUpdate("kf_update", P, measurement.H, R_, measurement.innovations, P_new,
                                    state_manager_.getStateLabels());
+        // For the next epoch's takeUnpromptedEvidence_.
+        if (config_.innovationIdentificationUnpromptedSlipM() > 0.0) {
+            phase_residuals_ = phaseResiduals(measurement.satellite_ids, measurement.signal_types, measurement.residuals);
+            phase_residuals_time_ = measurement.time;
+        }
 
         // --- Apply pending stuck-code-bias resets -------------------------
         // Queued by validatePostFitResiduals's clean-commit branch and applied
@@ -1082,13 +1089,16 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
                                 c.iter_end_bound,
                                 c.iter_held_left_out);
         if (config_.innovationIdentificationUnpromptedSlipM() > 0.0)
-            line += fmt::format("; named with no post-fit row over the limit: reset {}, left in {} (ionosphere-free slip "
-                                "under {:.3f} m {}, not on two frequencies {}, the pivot {}, under the sub-cycle floor or "
-                                "without a row {})",
+            line += fmt::format("; named with no post-fit row over the limit: reset {}, left in {} (the pivot {}, not on "
+                                "two frequencies {}, held {}, no residual before {}, step under {:.3f} m {}, slip under "
+                                "it {}, none to spare {}, under the sub-cycle floor or without a row {})",
                                 c.unprompted_reset,
-                                c.unprompted_small + c.unprompted_no_size + c.unprompted_pivot + c.unprompted_refused,
-                                config_.innovationIdentificationUnpromptedSlipM(), c.unprompted_small,
-                                c.unprompted_no_size, c.unprompted_pivot, c.unprompted_refused);
+                                c.unprompted_pivot + c.unprompted_no_size + c.unprompted_held + c.unprompted_no_step
+                                    + c.unprompted_small_step + c.unprompted_small + c.unprompted_no_spare
+                                    + c.unprompted_refused,
+                                c.unprompted_pivot, c.unprompted_no_size, c.unprompted_held, c.unprompted_no_step,
+                                config_.innovationIdentificationUnpromptedSlipM(), c.unprompted_small_step,
+                                c.unprompted_small, c.unprompted_no_spare, c.unprompted_refused);
         return line;
     }
 

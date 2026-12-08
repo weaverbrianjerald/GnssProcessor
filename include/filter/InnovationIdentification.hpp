@@ -26,6 +26,7 @@
  */
 
 #include <Eigen/Dense>
+#include <limits>
 #include <map>
 #include <string>
 #include <vector>
@@ -88,13 +89,43 @@ IdentityStep decideIdentityStep(const InnovationIdentity& id, double alpha = kIn
 bool iterationBoundAllows(int acted_columns, int q, int phase_rows);
 
 /// What becomes of a satellite that the innovations name while no post-fit row is over its limit (key
-/// @c estimation.innovation_identification_unprompted_slip_m).
+/// @c estimation.innovation_identification_unprompted_slip_m).  Where several reasons to leave it in hold, the first in
+/// this order is the one that is logged and counted.
 enum class UnpromptedReset {
-    No,      ///< Nothing to decide: no satellite stands clear, or the key is off.
-    Pivot,   ///< Left in: it is the pivot, which has no ambiguity to reset.
-    NoSize,  ///< Left in: its slip has no ionosphere-free size (@ref identityIonosphereFreeSlip).
-    Small,   ///< Left in: the size is under the limit.
-    Reset,   ///< Reset.
+    No,         ///< Nothing to decide: no satellite stands clear, or the key is off.
+    Pivot,      ///< Left in: it is the pivot, which has no ambiguity to reset.
+    NoSize,     ///< Left in: its slip has no ionosphere-free size (@ref ionosphereFreeSlip).
+    Held,       ///< Left in: its ambiguities are held.
+    NoStep,     ///< Left in: it has no residuals at the epoch before, so its step is not known.
+    SmallStep,  ///< Left in: the step is under the limit.
+    Small,      ///< Left in: the size is under the limit.
+    NoSpare,    ///< Left in: too few other satellites (@ref kUnpromptedOthers).
+    Reset,      ///< Reset.
+};
+
+/// The other satellites that a reset asks for (@ref otherSatellites).  Three measure the displacement of the receiver.
+/// With those three alone, each of the four satellites explains the misfit as well as the named one does.  The fourth is
+/// to spare: it tells which.
+inline constexpr int kUnpromptedOthers = 4;
+
+/// What the decision on a named satellite reads.
+struct UnpromptedEvidence {
+    /// It is the pivot.
+    bool pivot{ false };
+    /// The ambiguities of all its phases are held, before the update.
+    bool held{ false };
+    /// The size of its slip (m, @ref ionosphereFreeSlip); NaN: none.
+    double slip_m{ std::numeric_limits<double>::quiet_NaN() };
+    /// What the residuals of the epoch before already hold of that size (m); NaN: it had none.
+    double before_m{ std::numeric_limits<double>::quiet_NaN() };
+    /// The other satellites that measure the displacement (@ref otherSatellites).
+    int others{ 0 };
+
+    /**
+     * @brief The step: the part of the size that came at this epoch.
+     * @return The step (m, signed); NaN without a size, or without residuals at the epoch before.
+     */
+    double stepM() const { return slip_m - before_m; }
 };
 
 /**
@@ -104,25 +135,99 @@ enum class UnpromptedReset {
  * left to be over the limit.  The size decides, not the statistic: at a quiet receiver a step of a few centimetres is
  * significant too, and resetting the satellite costs more than it.
  *
- * @param id      The identity.
- * @param pivot   The named satellite is the pivot.
- * @param slip_m  The size of its slip (m), as @ref identityIonosphereFreeSlip gives it.
- * @param limit_m The key (m); 0 is off.
+ * - The step must reach the limit as the size does.  A break comes in one epoch.  A phase that has drifted from a
+ *   settled ambiguity over minutes is as large, but it stood in the residuals of the epoch before.
+ * - A held satellite is left in: where it really breaks, the other tests reset it.
+ * - One other satellite must be to spare (@ref kUnpromptedOthers).
+ *
+ * @param id       The identity.
+ * @param evidence What is known of the named satellite.
+ * @param limit_m  The key (m); 0 is off.
  * @return The decision.
  */
-UnpromptedReset decideUnpromptedReset(const InnovationIdentity& id, bool pivot, double slip_m, double limit_m);
+UnpromptedReset decideUnpromptedReset(const InnovationIdentity& id, const UnpromptedEvidence& evidence, double limit_m);
 
 /**
- * @brief The size of the named slip: its two phases' estimates in the ionosphere-free combination.
+ * @brief The evidence as text, for the default log.
+ *
+ * @param evidence What is known of the named satellite.
+ * @return "ionosphere-free slip +0.107 m, before +0.012, step +0.095; 5 others, 2 to spare"; "none" for what is not
+ *         known.
+ */
+std::string unpromptedEvidenceText(const UnpromptedEvidence& evidence);
+
+/**
+ * @brief The size of a slip: its two phases' estimates in the ionosphere-free combination.
  *
  * It is what the slip does to the position.  One cycle on both phases gives 10.7 cm for GPS L1/L2 and 10.9 cm for
  * Galileo E1/E5a; a step of the ionosphere gives 0.
  *
- * @param id       The identity (its @c slip_m).
- * @param lambda_m Wavelength [m] per phase signal of the named satellite (keys as in @c id.slip_m).
+ * @param slip_m   The estimate (m) per phase signal of one satellite.
+ * @param lambda_m Wavelength [m] per phase signal (keys as in @p slip_m).
  * @return The size (m, signed); NaN unless the slip is on two phases of two wavelengths.
  */
-double identityIonosphereFreeSlip(const InnovationIdentity& id, const std::map<std::string, double>& lambda_m);
+double ionosphereFreeSlip(const std::map<std::string, double>& slip_m, const std::map<std::string, double>& lambda_m);
+
+/// Post-fit phase residuals of one epoch (m), by satellite and signal.
+using PhaseResiduals = std::map<std::string, std::map<std::string, double>>;
+
+/**
+ * @brief The post-fit phase residuals of an update, by satellite.
+ *
+ * A between-satellite row is a difference, so the pivot stands at 0.  The difference of two satellites is then the same
+ * whichever satellite was the pivot.
+ *
+ * @param row_ids     Per row, the row id ("G24-G12" between satellites, "G24" undifferenced).
+ * @param row_signals Per row, the signal; only phases are taken.
+ * @param residuals   The post-fit residuals [m].
+ * @return The residuals.
+ */
+PhaseResiduals phaseResiduals(const std::vector<std::string>& row_ids, const std::vector<std::string>& row_signals,
+                              const Eigen::VectorXd& residuals);
+
+/**
+ * @brief The residuals of one epoch on the rows of another.
+ *
+ * @param before      The residuals (@ref phaseResiduals).
+ * @param row_ids     Per row of the other epoch, the row id; its pivot may be another one.
+ * @param row_signals Per row, the signal.
+ * @return Per row, the residual of its satellite less that of its pivot [m]; NaN on a code row, and where one of the two
+ *         has none on that signal.
+ */
+Eigen::VectorXd residualsOnRows(const PhaseResiduals& before, const std::vector<std::string>& row_ids,
+                                const std::vector<std::string>& row_signals);
+
+/**
+ * @brief The slip of one satellite that a vector on the rows shows: the estimate that @ref identifySlippedSatellite
+ *        makes of the innovations.
+ *
+ * It is linear in the vector.  So with the residuals of the epoch before in place of the innovations, it is the part of
+ * the estimate that stood already.
+ *
+ * @param sat         The satellite.
+ * @param row_ids     Per row, the row id.
+ * @param row_signals Per row, the signal.
+ * @param v           The vector [m]; NaN counts as 0.
+ * @param S_inv       The inverse of the innovations' covariance.
+ * @return The estimate [m] per phase signal of the satellite; empty when one of its signals has only NaN, or when the
+ *         estimate is singular.
+ */
+std::map<std::string, double> satelliteSlip(const std::string& sat, const std::vector<std::string>& row_ids,
+                                            const std::vector<std::string>& row_signals, const Eigen::VectorXd& v,
+                                            const Eigen::MatrixXd& S_inv);
+
+/**
+ * @brief How many other satellites measure the displacement of the receiver over the epoch: those with a residual at the
+ *        epoch before on two phases.
+ *
+ * The pivots are not counted: they have no row of their own.
+ *
+ * @param sat     The named satellite.
+ * @param row_ids Per row, the row id.
+ * @param before  The residuals of the epoch before on the rows (@ref residualsOnRows); NaN: none.
+ * @return The count.
+ */
+int otherSatellites(const std::string& sat, const std::vector<std::string>& row_ids, const Eigen::VectorXd& before);
 
 /**
  * @brief The upper quantile of the chi-square distribution: the x with P(X > x) = @p p.
@@ -203,9 +308,13 @@ struct InnovationIdentificationCounters {
     long long iter_pair_pivot{ 0 };      ///< Not-separable endings with the pivot among the candidates (handover).
     long long iter_held_left_out{ 0 };   ///< Held rows the worst-row rule left out instead of a code re-seed.
     long long unprompted_reset{ 0 };     ///< Clearly named with no post-fit row over the limit (unprompted key): reset.
-    long long unprompted_small{ 0 };     ///< ... left in: the slip's ionosphere-free size is under the key.
+    long long unprompted_pivot{ 0 };     ///< ... left in (the first reason of @ref UnpromptedReset): the pivot.
     long long unprompted_no_size{ 0 };   ///< ... left in: not on two phases of two wavelengths.
-    long long unprompted_pivot{ 0 };     ///< ... left in: the pivot.
+    long long unprompted_held{ 0 };      ///< ... left in: held.
+    long long unprompted_no_step{ 0 };   ///< ... left in: no residuals at the epoch before.
+    long long unprompted_small_step{ 0 };///< ... left in: the step is under the key.
+    long long unprompted_small{ 0 };     ///< ... left in: the slip's ionosphere-free size is under the key.
+    long long unprompted_no_spare{ 0 };  ///< ... left in: no other satellite to spare.
     long long unprompted_refused{ 0 };   ///< ... left in by the reset itself: under the sub-cycle floor, or no row.
 };
 

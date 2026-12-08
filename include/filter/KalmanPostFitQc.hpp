@@ -26,8 +26,8 @@
  *   S6   dispatchWorstRow_          reset (phase) or exclude (code) the gated row, with
  *        chooseOutlierRow_          the MW tiebreak and
  *        respondToPhaseOutlier_     the phase response (floor, reset, correlated rows);
- *        resetNamedUnprompted_      no row gated: the satellite the innovations name, if its slip is
- *                                   large (key estimation.innovation_identification_unprompted_slip_m)
+ *        resetNamedUnprompted_      no row gated: the satellite the innovations name, if it broke at
+ *                                   this epoch (key estimation.innovation_identification_unprompted_slip_m)
  *   S7   completeResetBackstop_     too many outliers this epoch: complete reset
  *   S8   logPostFitResult_          the pass's verdict line
  *   S9   recordCleanCommit_         residual history, the stuck-code-bias scan

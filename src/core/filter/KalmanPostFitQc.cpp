@@ -25,6 +25,7 @@
 #include "filter/KalmanRowIdentity.hpp"   // splitBssdSatId, bandWavelengthForSat
 #include "common/GnssIdentity.hpp"     // systemOfSat, systemName
 #include "common/PppUtils.hpp"
+#include "math/TimeUtils.hpp"             // continuousGpsSeconds
 #include "slip/CycleSlipManager.hpp"      // MW tiebreak
 #include "filter/AmbiguityResolverStages.hpp"   // isHeldDdVariance
 #include <spdlog/spdlog.h>
@@ -1239,14 +1240,12 @@ namespace GnssProcessor {
         if (!(limit > 0.0) || !(innov_ident_time_ == w.measurement.time) || innov_ident_used_) return false;
         InnovationIdentificationCounters& c = innov_ident_counters_;
         const std::string sat = innov_ident_.sat;
-        std::map<std::string, double> lambda;
-        for (const auto& [sig, est] : innov_ident_.slip_m) lambda[sig] = bandWavelengthForSat(sat, sig.substr(0, 2));
-        const double slip  = identityIonosphereFreeSlip(innov_ident_, lambda);
-        const bool   pivot = !sat.empty() && livePivotOf_(systemName(systemOfSat(sat))) == sat;
+        UnpromptedEvidence evidence = unprompted_evidence_;
+        evidence.pivot = !sat.empty() && livePivotOf_(systemName(systemOfSat(sat))) == sat;
 
         std::string what;   // for the default log
         bool reset = false;
-        switch (decideUnpromptedReset(innov_ident_, pivot, slip, limit)) {
+        switch (decideUnpromptedReset(innov_ident_, evidence, limit)) {
         case UnpromptedReset::No:
             return false;
         case UnpromptedReset::Pivot:
@@ -1257,19 +1256,73 @@ namespace GnssProcessor {
             ++c.unprompted_no_size;
             what = "left in, not on two frequencies";
             break;
+        case UnpromptedReset::Held:
+            ++c.unprompted_held;
+            what = "left in, held";
+            break;
+        case UnpromptedReset::NoStep:
+            ++c.unprompted_no_step;
+            what = "left in, no residual before";
+            break;
+        case UnpromptedReset::SmallStep:
+            ++c.unprompted_small_step;
+            what = fmt::format("left in, step under {:.3f} m", limit);
+            break;
         case UnpromptedReset::Small:
             ++c.unprompted_small;
-            what = fmt::format("left in, ionosphere-free slip {:+.3f} m under {:.3f}", slip, limit);
+            what = fmt::format("left in, slip under {:.3f} m", limit);
+            break;
+        case UnpromptedReset::NoSpare:
+            ++c.unprompted_no_spare;
+            what = "left in, none to spare";
             break;
         case UnpromptedReset::Reset:
             reset = resetInnovationNamedSatellite_(w);
             ++(reset ? c.unprompted_reset : c.unprompted_refused);
-            what = fmt::format("{}, ionosphere-free slip {:+.3f} m", reset ? "reset"
-                               : "left in under the sub-cycle floor or without a row", slip);
+            what = reset ? "reset" : "left in, under the sub-cycle floor or without a row";
             break;
         }
-        post_fit_events_.line(fmt::format("Innovation identification, no row over the limit: {} {}", sat, what));
+        post_fit_events_.line(fmt::format("Innovation identification, no row over the limit: {} {}: {}", sat, what,
+                                          unpromptedEvidenceText(evidence)));
         return reset;
+    }
+
+    void KalmanFilter::takeUnpromptedEvidence_(const EpochMeasurement& measurement, const Eigen::MatrixXd& P,
+                                               const Eigen::MatrixXd& S_inv) {
+        unprompted_evidence_ = UnpromptedEvidence{};
+        if (!phase_residuals_.empty()) {
+            const double back_s = TimeUtils::continuousGpsSeconds(measurement.time)
+                                - TimeUtils::continuousGpsSeconds(phase_residuals_time_);
+            if (back_s > phase_residuals_cadence_.gapToleranceS(0.0)) phase_residuals_.clear();   // not the epoch before
+            phase_residuals_cadence_.observe(back_s);
+        }
+        if (!innov_ident_.clear) return;
+
+        const std::string& sat = innov_ident_.sat;
+        const std::vector<std::string>& ids  = measurement.satellite_ids;
+        const std::vector<std::string>& sigs = measurement.signal_types;
+        std::map<std::string, double> lambda;
+        bool held = true;
+        for (const auto& [sig, est] : innov_ident_.slip_m) {
+            lambda[sig] = bandWavelengthForSat(sat, sig.substr(0, 2));
+            held = held && ambiguityHeld_(sat, sig, P);
+        }
+        unprompted_evidence_.held   = held;
+        unprompted_evidence_.slip_m = ionosphereFreeSlip(innov_ident_.slip_m, lambda);
+
+        // The residuals of the epoch before, on this epoch's rows; none where the ambiguity restarts at this epoch,
+        // which shows by its standard deviation: it has not left the initial one.
+        Eigen::VectorXd before = residualsOnRows(phase_residuals_, ids, sigs);
+        const double started_std = 0.5 * config_.getAmbiguityStd();
+        for (Eigen::Index i = 0; i < before.size(); ++i) {
+            if (!std::isfinite(before(i))) continue;
+            const auto row = static_cast<size_t>(i);
+            const int amb = state_manager_.getAmbiguityIndex(splitBssdSatId(ids[row]).first + "_" + sigs[row]);
+            if (amb < 0 || P(amb, amb) >= started_std * started_std)
+                before(i) = std::numeric_limits<double>::quiet_NaN();
+        }
+        unprompted_evidence_.before_m = ionosphereFreeSlip(satelliteSlip(sat, ids, sigs, before, S_inv), lambda);
+        unprompted_evidence_.others   = otherSatellites(sat, ids, before);
     }
 
     // ===================================================================

@@ -2198,7 +2198,7 @@ namespace GnssProcessor {
         }
         if (innovation_identification_unprompted_slip_m_ > 0.0)
             log->info("Innovation identification: a clearly named satellite is reset with no post-fit row over the limit "
-                      "too, from an ionosphere-free slip of {:.3f} m on "
+                      "too, from an ionosphere-free slip and step of {:.3f} m on "
                       "(estimation.innovation_identification_unprompted_slip_m)",
                       innovation_identification_unprompted_slip_m_);
         enable_full_r_kernel_   = jval<bool>(json, "estimation.enable_full_r_kernel",

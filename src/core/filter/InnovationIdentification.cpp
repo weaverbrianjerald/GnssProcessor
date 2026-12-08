@@ -56,6 +56,41 @@ bool hypothesis(const Eigen::MatrixXd& C, const Eigen::VectorXd& Siv, const Eige
     return true;
 }
 
+/// The slip columns of the satellites.
+struct SlipRows {
+    /// Per satellite and phase signal, the rows of the column and their signs.
+    std::map<std::string, std::map<std::string, std::vector<std::pair<Eigen::Index, double>>>> by_satellite;
+    int phase_rows{ 0 };   ///< Rows that are phases.
+};
+
+/// The slip columns on @p m rows.
+SlipRows slipRows(const std::vector<std::string>& row_ids, const std::vector<std::string>& row_signals, Eigen::Index m) {
+    SlipRows out;
+    for (Eigen::Index i = 0; i < m; ++i) {
+        const auto ui = static_cast<size_t>(i);
+        if (ui >= row_ids.size() || ui >= row_signals.size()) break;
+        const std::string& sig = row_signals[ui];
+        if (sig.empty() || sig[0] != 'L') continue;
+        ++out.phase_rows;
+        const SatPairId pid = SatPairId::parse(row_ids[ui]);
+        out.by_satellite[pid.primary][sig].emplace_back(i, 1.0);
+        if (!pid.reference.empty()) out.by_satellite[pid.reference][sig].emplace_back(i, -1.0);
+    }
+    return out;
+}
+
+/// The columns of one satellite as a matrix of @p m rows, a column per signal.
+Eigen::MatrixXd slipColumns(const std::map<std::string, std::vector<std::pair<Eigen::Index, double>>>& by_signal,
+                            Eigen::Index m) {
+    Eigen::MatrixXd C = Eigen::MatrixXd::Zero(m, static_cast<Eigen::Index>(by_signal.size()));
+    Eigen::Index j = 0;
+    for (const auto& [sig, entries] : by_signal) {
+        for (const auto& [row, sign] : entries) C(row, j) = sign;
+        ++j;
+    }
+    return C;
+}
+
 } // namespace
 
 double chiSquareUpperQuantile(double p, int dof) {
@@ -77,33 +112,16 @@ InnovationIdentity identifySlippedSatellite(const std::vector<std::string>& row_
     const Eigen::Index m = v.size();
     if (m == 0 || S_inv.rows() != m || S_inv.cols() != m) return out;
 
-    // Per satellite and phase signal, the rows of its slip column and their signs.
-    int phase_rows = 0;
-    std::map<std::string, std::map<std::string, std::vector<std::pair<Eigen::Index, double>>>> cols;
-    for (Eigen::Index i = 0; i < m; ++i) {
-        const auto ui = static_cast<size_t>(i);
-        if (ui >= row_ids.size() || ui >= row_signals.size()) break;
-        const std::string& sig = row_signals[ui];
-        if (sig.empty() || sig[0] != 'L') continue;
-        ++phase_rows;
-        const SatPairId pid = SatPairId::parse(row_ids[ui]);
-        cols[pid.primary][sig].emplace_back(i, 1.0);
-        if (!pid.reference.empty()) cols[pid.reference][sig].emplace_back(i, -1.0);
-    }
-    if (cols.empty()) return out;
+    const SlipRows slip_rows = slipRows(row_ids, row_signals, m);
+    if (slip_rows.by_satellite.empty()) return out;
 
     struct Hyp { std::string sat; std::vector<std::string> sigs; Eigen::MatrixXd C; double T{ 0.0 }; Eigen::VectorXd est; bool ok{ false }; };
     std::vector<Hyp> hyps;
-    for (const auto& [sat, by_sig] : cols) {
+    for (const auto& [sat, by_sig] : slip_rows.by_satellite) {
         Hyp h;
         h.sat = sat;
-        h.C = Eigen::MatrixXd::Zero(m, static_cast<Eigen::Index>(by_sig.size()));
-        Eigen::Index j = 0;
-        for (const auto& [sig, entries] : by_sig) {
-            for (const auto& [row, sign] : entries) h.C(row, j) = sign;
-            h.sigs.push_back(sig);
-            ++j;
-        }
+        h.C = slipColumns(by_sig, m);
+        for (const auto& [sig, entries] : by_sig) h.sigs.push_back(sig);
         hyps.push_back(std::move(h));
     }
     const Eigen::VectorXd Siv = S_inv * v;
@@ -157,7 +175,7 @@ InnovationIdentity identifySlippedSatellite(const std::vector<std::string>& row_
         }
     }
     out.clear = out.stat > out.crit && all_under;
-    out.phase_rows = phase_rows;
+    out.phase_rows = slip_rows.phase_rows;
 
     // Separability of the named satellite and its runner-up: the largest canonical correlation of their columns
     // and the probability that the runner-up's statistic exceeds the named one's under "the named one slipped".
@@ -207,19 +225,100 @@ bool iterationBoundAllows(int acted_columns, int q, int phase_rows) {
     return 2 * (acted_columns + q) <= phase_rows;
 }
 
-UnpromptedReset decideUnpromptedReset(const InnovationIdentity& id, bool pivot, double slip_m, double limit_m) {
+UnpromptedReset decideUnpromptedReset(const InnovationIdentity& id, const UnpromptedEvidence& evidence, double limit_m) {
     if (!(limit_m > 0.0) || !id.valid || !id.clear) return UnpromptedReset::No;
-    if (pivot) return UnpromptedReset::Pivot;
-    if (!std::isfinite(slip_m)) return UnpromptedReset::NoSize;
-    return std::abs(slip_m) >= limit_m ? UnpromptedReset::Reset : UnpromptedReset::Small;
+    if (evidence.pivot) return UnpromptedReset::Pivot;
+    if (!std::isfinite(evidence.slip_m)) return UnpromptedReset::NoSize;
+    if (evidence.held) return UnpromptedReset::Held;
+    if (!std::isfinite(evidence.before_m)) return UnpromptedReset::NoStep;
+    if (std::abs(evidence.stepM()) < limit_m) return UnpromptedReset::SmallStep;
+    if (std::abs(evidence.slip_m) < limit_m) return UnpromptedReset::Small;
+    return evidence.others < kUnpromptedOthers ? UnpromptedReset::NoSpare : UnpromptedReset::Reset;
 }
 
-double identityIonosphereFreeSlip(const InnovationIdentity& id, const std::map<std::string, double>& lambda_m) {
+std::string unpromptedEvidenceText(const UnpromptedEvidence& evidence) {
+    // To the millimetre; the added 0 takes the sign off a zero.
+    const auto metres = [](double value, const char* unit) {
+        return std::isfinite(value) ? fmt::format("{:+.3f}{}", std::round(1000.0 * value) / 1000.0 + 0.0, unit)
+                                    : std::string("none");
+    };
+    const int needed = kUnpromptedOthers - 1;   // those that measure the displacement
+    return fmt::format("ionosphere-free slip {}, before {}, step {}; {} others, {} to spare",
+                       metres(evidence.slip_m, " m"), metres(evidence.before_m, ""), metres(evidence.stepM(), ""),
+                       evidence.others, std::max(evidence.others - needed, 0));
+}
+
+PhaseResiduals phaseResiduals(const std::vector<std::string>& row_ids, const std::vector<std::string>& row_signals,
+                              const Eigen::VectorXd& residuals) {
+    PhaseResiduals out;
+    const size_t rows = std::min({ row_ids.size(), row_signals.size(), static_cast<size_t>(residuals.size()) });
+    for (size_t i = 0; i < rows; ++i) {
+        const std::string& sig = row_signals[i];
+        const double value = residuals(static_cast<Eigen::Index>(i));
+        if (sig.empty() || sig[0] != 'L' || !std::isfinite(value)) continue;
+        const SatPairId pid = SatPairId::parse(row_ids[i]);
+        out[pid.primary][sig] = value;
+        if (!pid.reference.empty()) out[pid.reference][sig] = 0.0;
+    }
+    return out;
+}
+
+Eigen::VectorXd residualsOnRows(const PhaseResiduals& before, const std::vector<std::string>& row_ids,
+                                const std::vector<std::string>& row_signals) {
     const double none = std::numeric_limits<double>::quiet_NaN();
-    if (id.slip_m.size() != 2) return none;
+    const auto at = [&](const std::string& sat, const std::string& sig) {
+        const auto own = before.find(sat);
+        if (own == before.end()) return none;
+        const auto value = own->second.find(sig);
+        return value == own->second.end() ? none : value->second;
+    };
+    Eigen::VectorXd out = Eigen::VectorXd::Constant(static_cast<Eigen::Index>(row_ids.size()), none);
+    for (size_t i = 0; i < row_ids.size() && i < row_signals.size(); ++i) {
+        const SatPairId pid = SatPairId::parse(row_ids[i]);
+        out(static_cast<Eigen::Index>(i)) =
+            at(pid.primary, row_signals[i]) - (pid.reference.empty() ? 0.0 : at(pid.reference, row_signals[i]));
+    }
+    return out;
+}
+
+std::map<std::string, double> satelliteSlip(const std::string& sat, const std::vector<std::string>& row_ids,
+                                            const std::vector<std::string>& row_signals, const Eigen::VectorXd& v,
+                                            const Eigen::MatrixXd& S_inv) {
+    const Eigen::Index m = v.size();
+    if (m == 0 || S_inv.rows() != m || S_inv.cols() != m) return {};
+    const SlipRows slip_rows = slipRows(row_ids, row_signals, m);
+    const auto own = slip_rows.by_satellite.find(sat);
+    if (own == slip_rows.by_satellite.end()) return {};
+    for (const auto& [sig, entries] : own->second)
+        if (std::none_of(entries.begin(), entries.end(), [&](const auto& e) { return std::isfinite(v(e.first)); }))
+            return {};
+
+    Eigen::VectorXd known = v;
+    for (Eigen::Index i = 0; i < m; ++i)
+        if (!std::isfinite(known(i))) known(i) = 0.0;
+    double T = 0.0;
+    Eigen::VectorXd est;
+    if (!hypothesis(slipColumns(own->second, m), S_inv * known, S_inv, T, est)) return {};
+    std::map<std::string, double> out;
+    Eigen::Index j = 0;
+    for (const auto& [sig, entries] : own->second) out[sig] = est(j++);
+    return out;
+}
+
+int otherSatellites(const std::string& sat, const std::vector<std::string>& row_ids, const Eigen::VectorXd& before) {
+    std::map<std::string, int> phases;   // with a residual at the epoch before
+    for (size_t i = 0; i < row_ids.size() && static_cast<Eigen::Index>(i) < before.size(); ++i)
+        if (std::isfinite(before(static_cast<Eigen::Index>(i)))) ++phases[SatPairId::parse(row_ids[i]).primary];
+    phases.erase(sat);
+    return static_cast<int>(std::count_if(phases.begin(), phases.end(), [](const auto& p) { return p.second >= 2; }));
+}
+
+double ionosphereFreeSlip(const std::map<std::string, double>& slip_m, const std::map<std::string, double>& lambda_m) {
+    const double none = std::numeric_limits<double>::quiet_NaN();
+    if (slip_m.size() != 2) return none;
     double slip[2], lambda2[2];   // the estimate and the squared wavelength of each phase
     int k = 0;
-    for (const auto& [sig, est] : id.slip_m) {
+    for (const auto& [sig, est] : slip_m) {
         const auto it = lambda_m.find(sig);
         if (it == lambda_m.end() || !(it->second > 0.0)) return none;
         slip[k]    = est;
