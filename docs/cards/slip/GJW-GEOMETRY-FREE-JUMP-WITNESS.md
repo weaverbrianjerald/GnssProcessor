@@ -8,15 +8,16 @@
 - **summary:** The user's geometry-free jump test takes a rough ionosphere for a slip. Before it resets a GPS satellite, the
   satellite's other phases (L2C, L5, and L1W where the receiver gives it) are asked whether anything broke, in the flagged
   step or in the one the test compares it with. If nothing did, the reset is withheld. Key
-  `estimation.cycle_slip.gf_jump_witness`, default off.
+  `estimation.cycle_slip.gf_jump_witness`, default off; refuted in GPS-only in both its forms.
 - **source:** the managing session's order of 2026-12-07; the specification
   `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/GF_L5_SPEC.md`, with its amendments, and the evidence
   `PAIR_STEP_GPS_ONLY.md` beside it.
 
-**Outcome.** Default off and armed nowhere; merged into the integration line on 2026-12-07. The first form, which reads the flagged step
-alone, was refuted in GPS-only: 145_bake falls from 120 to 24 cm and the first lasting hold is sooner in 31 starts and later in 5,
-but 146_ascg rises from 20 to 77 cm. Two systems gain nothing. The second form reads the compared step too; by the count from the
-logs it takes back 66 of 1,073 withheld resets. Its unit cases pass. It has not been run on data with the key on.
+**Outcome.** Default off and armed nowhere; in the integration line since 2026-12-07. Both forms are refuted in GPS-only. The first,
+which reads the flagged step alone, took 145_bake from 120 to 24 cm but 146_ascg from 20 to 77; two systems gained nothing. The
+second reads the compared step too. On nine starts with the named reset it takes 145_bake from 120 to 27 cm, and 153_utqi holds.
+But at 146_ascg and 145_bake it has a larger error than its base and states a smaller one: 53.0 and 17.5 minutes more over three
+stated sigmas, where 15 are allowed. The full arm and two systems are not run.
 
 ## 2026-12-07: the key, the code and the unit cases
 
@@ -126,3 +127,48 @@ integration line with the named reset (card [NSR](../user-ar/NSR-NAMED-SATELLITE
 - **GPS-only:** its base has the named reset, which is now in the reference files. With it 146_ascg stands at 65 cm after minute 60,
   not at 20, so the first form's "20 to 77" is not what arm B is read against.
 - **Two systems:** the named reset is off there, so arm B would be the witness alone against the baseline.
+
+## 2026-12-07, night: the second form, run in GPS-only and refuted
+
+Report: `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/GF_L5_ARM_B_STAGE1.md`. The rule is amendment A6 of the specification, written
+before the runs: nine starts that test the likely refuters first. Engine `gnss_processor_m1207r30.exe` (sha256[:16]
+543da1e28c7057d3), runs `C:/GnssProcessorSupport/runs_gjwb`.
+
+**A** is the GPS-only baseline with the named reset. **B** is the generated GPS-only files of 564d0ac, which have that reset, with the
+witness.
+
+**Refuted by three lines at two starts:**
+
+| start | line | allowed | found |
+|---|---|---|---|
+| 146_ascg | more minutes over three stated sigmas | 15 | **53.0** |
+| 145_bake, 5 h | the same | 15 | **17.5** |
+| 145_bake, 5 h | minutes over 10 cm and four stated errors, from 03:37 on | 2 | **3.0** |
+
+**Both fail in the same way: B's error is larger than A's, and B states a smaller one.**
+
+- **146_ascg:** over those minutes the error is 10.8 cm larger and the stated error 0.75 of A's. The first lasting hold comes at 85.5
+  min, for 72.0, and the largest error after minute 60 is 83.9 cm, for 64.6.
+- **145_bake, 5 h:** 2.9 cm larger, and 0.26 of A's. From 03:35:00 to 04:03:30 B is at 16.5 cm (median) and states 5.2; A is at 6.5
+  and states 15.0. It comes in at 03:32:30, just after B withheld two resets of the held G28. The other phases were quiet over both
+  steps.
+- **The second form hardly reaches either.** At 146_ascg it takes back 9 of the 62 resets that the first form withheld; at 145_bake
+  it takes back its first one when the error has already jumped.
+
+**What it gains:**
+
+| | A | B |
+|---|---|---|
+| 145_bake, 3 h: largest error from 03:37 on, cm | 133.1 | 19.4 |
+| 145_bake, 5 h: the same | 119.8 | 26.9 |
+| 153_utqi: first lasting hold, min; settled error, cm | none; 9.18 | 41.5; 2.56 |
+| 154_utqi | holds a wrong set | without it |
+
+Against that, 145_utqi loses its hold (A from 111.5 min), which trips no line. The other three are as A.
+
+**The code does what amendment A4 asks** at all nine starts, and no first set, lane or integer of B's is wrong.
+
+**Decided by the managing session:** the key stays off everywhere, and the full arm and two systems are not run.
+
+**Open:** why B states a smaller error than it has. That is being read at the desk (`GF_L5_WHY_OVERCONFIDENT.md` beside the report, not
+yet written). A third form would be the author's to order.

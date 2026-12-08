@@ -245,3 +245,5 @@ size and not the statistic"): a receiver whose phase wanders does. 145_tong's wa
 - Whether the key helps at receivers other than WUH2. They have 51 of the 96 resets, in 26 of the 40 starts: 3 better and 1 worse, or
   2 and 1 without 145_tong.
 - The witness's second form (card [GJW](../slip/GJW-GEOMETRY-FREE-JUMP-WITNESS.md)) on top of this rule, unrun.
+
+*2026-12-07, night:* the witness's second form has now run on top of this rule, and is refuted in GPS-only (card GJW).
