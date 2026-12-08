@@ -221,7 +221,7 @@ it reads is the GPS-only baseline's without the named reset, `C:/GnssProcessorSu
 
 **Counted in the logs of `runs_b8`,** starts of 5 h, the first 15 minutes: at 146_ascg the marks reset L1C 76 times, and L2W as often. 15
 of the 17 starts of day 146 have such resets. So have 14 on day 153 and 7 on day 147, all but one of those 21 at one or two
-satellites; the other five days have none.
+satellites; the other five days have none. *(Corrected at the end of this section: day 144 has four.)*
 
 **The verdict stands:** the witness is refuted by the lines written before the runs.
 
@@ -234,5 +234,15 @@ satellites; the other five days have none.
 - **Ordered at the desk, without runs:** what the user does at an unsettled mark (`UNSETTLED_MARK_SPEC.md`), and the wet delay's start
   (`ZWD_START.md`).
 - **Not known:** why the network settled late that day; when the user would have held without the marks; the marks in the two-system
-  rows.
+  rows. *(The first is answered at the end of this section.)*
 - **BAKE's L2W,** as above.
+
+**Added 2026-12-07, 23:53:**
+
+- **Corrected, the count:** day 144 has such resets too, at 4 of its 17 starts (ARHT, CHTI, DAV1 and SCRZ; seven epochs each, G26 alone).
+  Days 143, 145, 154 and 155 have none. The merge message of 46ef35a carries the same wrong line: it is the managing session's count,
+  whose script did not read that day's padded time.
+- **Why the network settled late that day:** one link of its tree, BOR1 to G10, was a third of a cycle off, with nearly half the network
+  below it (card [TET](../network-vehicle/TET-TREE-EDGE-TEST.md), its last section).
+- **Without day 146's starts at 5 h** the witness's second form would still be refuted, by 145_bake alone (`E26_DAY146_ROWS.md`: a
+  what-if, no new verdict).
