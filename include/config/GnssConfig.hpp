@@ -1164,6 +1164,20 @@ namespace GnssProcessor {
         int getSsrCodeBiasGapWindowEp() const { return ssr_code_bias_gap_window_ep_; }
 
         /**
+         * @brief Whether the test of a hold after a missing code bias returns takes the model's
+         *        antenna corrections of each band (@c processing.ssr_code_bias_gap_antenna, derived
+         *        from @c network.closed_loop.code_bias_gap_antenna; default false, byte-identical).
+         *
+         * As built, the test compares the held wide lane with the receiver's uncorrected code and
+         * phase; a satellite whose antenna offsets differ between the bands then reads up to 2.4
+         * wide-lane cycles off (GPS III).  Without effect while the response is "off"
+         * (realtime/CodeBiasGap.hpp).
+         *
+         * @return True when the corrections are in the test.
+         */
+        bool ssrCodeBiasGapAntenna() const { return ssr_code_bias_gap_antenna_; }
+
+        /**
          * @brief obs↔SSR sync master toggle (real-time, live-SSR source only).
          *
          * When true the engine holds observation epochs newer than the
@@ -11442,6 +11456,7 @@ namespace GnssProcessor {
         std::string ssr_code_bias_gap_response_{ "off" }; ///< Consumer response to a code signal without its stream code bias: off | revalidate | full.  processing.ssr_code_bias_gap_response / network.closed_loop.code_bias_gap_response.
         int    ssr_code_bias_gap_revalidate_ep_{ 20 };    ///< Clean held epochs behind a re-validation verdict (and the bar after the return in full).  processing.ssr_code_bias_gap_revalidate_ep.
         int    ssr_code_bias_gap_window_ep_{ 120 };       ///< Epochs after the return in which a hold of the satellite is tested.  processing.ssr_code_bias_gap_window_ep.
+        bool   ssr_code_bias_gap_antenna_{ false };       ///< The test of a hold after the return takes the model's antenna corrections of each band.  processing.ssr_code_bias_gap_antenna / network.closed_loop.code_bias_gap_antenna.
         double ssr_clock_stale_hold_factor_{ 0.0 };       ///< Clock stale-hold rung (RTA-9(b)): a clock aged in (ssr_max_age, factor × ssr_max_age] is still applied with URA-staleness R inflation; 0 (default) = off (byte-identical two-state gate); (0,1] clamps to 1.
         bool   ssr_bias_band_fallback_{ false };          ///< Code-domain band-wise bias fallback (RTA-13, opt-in): an exact-attribute miss consumes the same-band sibling code bias; phase never falls back.  Default off = store lookups byte-identical.
         bool   enable_obs_ssr_sync_{ false };             ///< RT-only: hold obs ahead of the SSR coverage horizon (obs↔SSR sync) instead of processing against absent SSR.
