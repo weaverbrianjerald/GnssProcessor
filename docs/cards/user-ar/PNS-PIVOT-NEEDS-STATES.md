@@ -8,15 +8,15 @@
 - **summary:** The differenced user keeps a constellation's ambiguities and ionospheres relative to one reference satellite. When
   the reference is handed to a satellite that has just entered, nothing is converted, because that satellite has no states yet. On
   the simulator this threw one user with nothing held by 26 m at a stated error of 6 cm. With the key
-  `estimation.between_satellite_sd.pivot_needs_state` (default off) such a satellite is refused. Built 2026-12-08; not run.
+  `estimation.between_satellite_sd.pivot_needs_state` such a satellite is refused, and the jump is gone. Armed 2026-12-08, by the
+  author's word, in the GPS + Galileo and the GPS-only reference files; the loader default stays off.
 - **source:** the managing session's orders of 2026-12-08 (decision S118); the desk study
   `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/RETURN_JUMP.md`.
 
-**Outcome.** Open: built 2026-12-08, default off, not run on data. The cause of the 26 m is shown: Galileo's reference went to E25,
-back from the Earth's shadow without states, while no satellite with states stood above the 45 degree threshold. It is rare: 20 of
-3,334 user runs, at 3 simulator starts of 197 and at no field start. Nineteen held a set and moved by 2 cm or less; the one that
-held nothing was thrown. That the key removes the jump is expected, not yet shown. Open for the author: nothing restarts a user that
-moves 26 m in one epoch.
+**Outcome.** Armed 2026-12-08 in the GPS + Galileo and the GPS-only reference files, by the author's word. The 26 m came when Galileo's
+reference went to E25, back from the Earth's shadow without states. With the key the same start reads 0.107 m, and holds from minute 72.
+Of the 788 baseline rows 784 are equal to the byte; 4 simulator rows move by 0.5 cm or less, with the same integers. It has never acted on
+observed data or in GPS-only: inert there, not shown harmless. Open for the author: nothing restarts a user that moves 26 m in one epoch.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -128,3 +128,62 @@ The Release build, then, fixed before any run:
 **Nothing restarts a user that moves 26 m in one epoch** with 29 rows corrected, and the stated
 error never shows it. This card closes one way into that state. Whether a user in it should be restarted, and on what sign, is not
 studied.
+
+## 2026-12-08, 17:35: build round 31, and armed
+
+**Armed by the author's word: "Yes, arm it"** (2026-12-08, about 17:30), in answer to the managing session's question "Arm the
+reference-satellite mend in the reference files?".
+
+- **Armed in** the 14 reference files whose user is differenced and fixing: `golden_field_refound`, `golden_sim_refound`,
+  `golden_field_gps_refound`, `golden_sim_gps_refound` and the day files n143 to n147 of both lineages.
+- **Not in** the frozen and BeiDou lineages: their user is undifferenced and has no reference satellite.
+
+**What was run.** Engine m1208r31 (commit 29bcae4, sha256[:16] d0062dbe12cf9616); runs `D:/GnssProcessorSupport/runs_r31`. The lines, the
+forecast and the result are in `ROUND31_SPEC.md` and `ROUND31_RESULTS.md`, in `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/`. The
+managing session's own comparison gives the same counts.
+
+| | runs | result |
+|---|---|---|
+| A, every new key off | 46 | 46 equal their controls (3 networks of 6 h, 43 user starts) |
+| B, key on, the simulator runs of section 1 | 20 | 1 refusal in each; no held integer differs; 0 wrong by the truth |
+| C, key on, the baseline rows | 788 | 784 equal to the byte, 4 with a refusal |
+
+**The jump, s27 5 h at a fixing mask of 30:**
+
+| | key off | key on |
+|---|---|---|
+| error at 02:32:00 | 26.417 m | 0.107 m |
+| first lasting hold | never | minute 72.0 |
+| settled error | 955 cm | 3.76 cm |
+
+E25 became the reference 30 s later, by a converted handover. One epoch of data had brought its ambiguities from 1,000 m to 0.18 and
+0.33 m by then.
+
+**The four rows of C with a refusal,** all on the two-system simulator:
+
+| | refused | at | position apart, at most |
+|---|---|---|---|
+| 5 h s27 | E25 | 02:32:00 | 0.02 cm |
+| 5 h s32 | E02 | 04:16:30 | 0.2 cm |
+| 3 h s32 | E02 | 04:16:30 | 0.2 cm |
+| 5 h s37 | E30 | 06:03:30 | 0.5 cm |
+
+None differs before its refusal, no first lasting hold or settled error moves, no held integer differs, and the truth finds 0 wrong.
+
+**The four lines of section 5 all pass.** s27's largest one-epoch move after minute 20 is 0.05 m, where 0.2 was allowed. The field rows,
+544 of both lineages, are equal to the byte.
+
+**Where the armed baseline rows are.** The four rows: `D:/GnssProcessorSupport/runs_r31/_rap_c_GL8sq0r4_{s27,s32,s37}` and
+`_rap_c_GS8sq0r4_s32`. The other 784, in `D:/GnssProcessorSupport/runs_ratio` and `runs_ratio_gps`, stand.
+
+**Not shown, and to do:**
+
+- **The key has never acted on observed data or in GPS-only.** It is inert there, not shown harmless. At the baseline settings it brings
+  no gain either.
+- **Every refusal kept the present reference.** The rule's two other answers, and a handover at 1,000 m, are covered by unit tests only.
+- **The networks' built-in users** are not run with it.
+- **After such a return the reference changes at nearly every epoch for about 20 minutes,** with the key on or off. The cause is not
+  looked into.
+- **The full Debug suite** has not run on 29bcae4.
+
+**A correction to section 1:** the run with `pivot_min_elevation` 10 holds from minute 72.0, not from about minute 79.
