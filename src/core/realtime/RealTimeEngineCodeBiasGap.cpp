@@ -25,6 +25,7 @@
 #include "common/GnssIdentity.hpp"
 #include "config/NetworkConfigTypes.hpp"   // NetworkConfig (getNetworkConfig().closed_loop)
 #include "filter/StateKeySchema.hpp"
+#include <fmt/format.h>
 #include <cmath>
 #include <iterator>
 #include <optional>
@@ -88,6 +89,10 @@ void RealTimeEngine::observeCodeBiasGaps_(RtEpochContext& ctx) {
                 : "stays in the update (revalidate: the open edge writes nothing)",
             code_bias_gap_.config().window_ep, code_bias_gap_.config().revalidate_ep,
             CodeBiasGap::kReleaseCycles);
+        if (config_.ssrCodeBiasGapAntenna())
+            log_manager_.getLogger("rt_engine")->info(
+                "[RT] Code-bias gap response: the test's code and phase carry the model's antenna "
+                "corrections of each band (processing.ssr_code_bias_gap_antenna).");
     }
 
     const SsrCorrectionStore& ssr = ssrStore();
@@ -162,8 +167,10 @@ void RealTimeEngine::revalidateCodeBiasGaps_(RtEpochContext& ctx) {
     if (!window_sats.empty()) {
         // d = held wide lane - corrected Melbourne-Wubbena, for every held satellite with clean
         // code this epoch; the per-system median then removes the receiver's wide-lane bias and
-        // the frame's pivot.
-        std::map<std::string, double> d;
+        // the frame's pivot.  With the antenna corrections in d, d_raw is the same without them, for
+        // the counters and the log.
+        const bool antenna = config_.ssrCodeBiasGapAntenna();
+        std::map<std::string, double> d, d_raw;
         for (const auto& obs : ctx.modeled_obs) {
             const std::string& sat = obs.satellite;
             // One phase signal per band (the lexically smallest with its code), two lowest bands.
@@ -210,18 +217,35 @@ void RealTimeEngine::revalidateCodeBiasGaps_(RtEpochContext& ctx) {
             const double f1 = Constants::SPEED_OF_LIGHT / lam1;
             const double f2 = Constants::SPEED_OF_LIGHT / lam2;
             if (!(std::abs(f1 - f2) > 1.0)) continue;
-            const double mw = CodeBiasGap::correctedMelbourneWubbena(
-                f1, f2, obs.observed.at(s1), obs.observed.at(s2), obs.observed.at(c1),
-                obs.observed.at(c2), pb1->bias_m, pb2->bias_m, cb1, cb2);
-            d[sat] = (std::round(n1) - std::round(n2)) - mw;
+            CodeBiasGap::HeldLane lane;
+            lane.f1 = f1;  lane.f2 = f2;
+            lane.n1 = std::round(n1);  lane.n2 = std::round(n2);
+            lane.phi1_m = obs.observed.at(s1);  lane.phi2_m = obs.observed.at(s2);
+            lane.p1_m = obs.observed.at(c1);  lane.p2_m = obs.observed.at(c2);
+            lane.pb1_m = pb1->bias_m;  lane.pb2_m = pb2->bias_m;
+            lane.cb1_m = cb1;  lane.cb2_m = cb2;
+            if (antenna) {
+                // The model's value of the same four observations; without all four no test.
+                const auto m1 = obs.modeled.find(s1), m2 = obs.modeled.find(s2);
+                const auto k1 = obs.modeled.find(c1), k2 = obs.modeled.find(c2);
+                const auto none = obs.modeled.end();
+                if (m1 == none || m2 == none || k1 == none || k2 == none) continue;
+                lane.mod_phi1_m = m1->second;  lane.mod_phi2_m = m2->second;
+                lane.mod_p1_m = k1->second;  lane.mod_p2_m = k2->second;
+                d_raw[sat] = CodeBiasGap::laneMinusCode(lane, false);
+            }
+            d[sat] = CodeBiasGap::laneMinusCode(lane, antenna);
         }
         const std::map<std::string, double> off = CodeBiasGap::medianRemoved(d);
+        const std::map<std::string, double> off_raw = CodeBiasGap::medianRemoved(d_raw);
+        auto offsetOf = [](const std::map<std::string, double>& m, const std::string& sat) {
+            const auto it = m.find(sat);
+            return it == m.end() ? std::nullopt : std::optional<double>(it->second);
+        };
 
         std::vector<std::string> release;
         for (const auto& sat : window_sats) {
-            const auto it = off.find(sat);
-            const auto verdict = code_bias_gap_.sample(
-                sat, it == off.end() ? std::nullopt : std::optional<double>(it->second));
+            const auto verdict = code_bias_gap_.sample(sat, offsetOf(off, sat), offsetOf(off_raw, sat));
             if (verdict && *verdict == CodeBiasGap::EventKind::Released) release.push_back(sat);
         }
         if (!release.empty()) {
@@ -274,6 +298,11 @@ void RealTimeEngine::flushCodeBiasGapEvents_() {
     const auto& events = code_bias_gap_.events();
     if (events.empty()) return;
     auto log = log_manager_.getLogger("rt_engine");
+    // A verdict's mean without the antenna corrections, when they are in the test; else nothing.
+    auto rawMean = [](const CodeBiasGap::Event& e) {
+        return e.raw_mean_cyc
+            ? fmt::format("; {:+.3f} without the antenna corrections", *e.raw_mean_cyc) : std::string();
+    };
     for (const auto& e : events) {
         const char* name = codeBiasGapEventName(e.kind);
         switch (e.kind) {
@@ -289,11 +318,12 @@ void RealTimeEngine::flushCodeBiasGapEvents_() {
             break;
         case CodeBiasGap::EventKind::Validated:
             log->info("[RT] Code-bias gap: hold of {} VALIDATED (mean offset {:+.3f} cycle over {} "
-                      "epochs)", e.sat, e.mean_cyc, e.n);
+                      "epochs{})", e.sat, e.mean_cyc, e.n, rawMean(e));
             break;
         case CodeBiasGap::EventKind::Released:
             log->info("[RT] Code-bias gap: hold of {} RELEASED (mean offset {:+.3f} cycle over {} "
-                      "epochs, beyond {:.1f})", e.sat, e.mean_cyc, e.n, CodeBiasGap::kReleaseCycles);
+                      "epochs, beyond {:.1f}{})", e.sat, e.mean_cyc, e.n, CodeBiasGap::kReleaseCycles,
+                      rawMean(e));
             break;
         case CodeBiasGap::EventKind::Expired:
             log->info("[RT] Code-bias gap: window of {} ended without a verdict", e.sat);
@@ -327,6 +357,14 @@ void RealTimeEngine::logCodeBiasGapSummary(const char* tag) const {
         tag, codeBiasGapModeName(code_bias_gap_.config().mode), c.opened, c.closed, c.gap_epochs,
         c.rows_excluded, c.pivot_kept, c.barred_epochs, c.windows, c.validated, c.released,
         c.expired, c.tested_epochs, code_bias_gap_.closureHolds() ? "HOLDS" : "BROKEN");
+    if (!config_.ssrCodeBiasGapAntenna()) return;
+    log_manager_.getLogger("rt_engine")->info(
+        "[RT] Code-bias gap response ({}), antenna corrections in the test: {} held epochs; largest "
+        "move of a tested offset {:+.3f} cycle ({}); holds kept that the test without them would "
+        "release {}, holds released that it would keep {}{}",
+        tag, c.antenna_epochs, c.antenna_max_cyc,
+        c.antenna_max_sat.empty() ? std::string("none") : c.antenna_max_sat, c.antenna_kept,
+        c.antenna_released, c.antenna_epochs == 0 ? "; INERT: no hold was tested" : "");
 }
 
 }  // namespace GnssProcessor

@@ -42,6 +42,24 @@
  * Half a cycle is the rounding boundary of the tested quantity, not a tuned threshold: the hold is
  * released exactly when the code rounds to a different wide lane.
  *
+ * ## The antenna corrections in the test
+ *
+ * Key processing.ssr_code_bias_gap_antenna (network.closed_loop.code_bias_gap_antenna), default off.
+ * The held integers and the stream's biases come from rows corrected for the antennas band by
+ * band; as built, the test's code and phase are not.  A satellite whose two offsets differ by g
+ * metres along the line of sight then reads 2 f1 f2 / (f1^2 - f2^2) g metres off, and the median
+ * over the other satellites does not take that out: 2.2 to 2.4 wide-lane cycles on the GPS III
+ * satellites, up to 0.7 between two Galileo satellites.  A right hold of a GPS III satellite is
+ * released, and one two cycles off is kept.  With the key the model's own value of each of the four
+ * observations is taken off them first (@c PppObservation::modeled, the value their rows have), so
+ * there is no second antenna formula:
+ *
+ *  - left in the difference: the satellite's and the receiver's antenna offset and pattern of each
+ *    band, and where they are armed the bias file and the higher-order ionosphere, which the rows
+ *    carry as well;
+ *  - cancelled in the combination: what is equal on the four observations (range, clocks,
+ *    troposphere, tides) and the phase wind-up, which is the same number of cycles on both phases.
+ *
  * This header holds the decisions, the arithmetic and the counters only; it is pure and unit-tested
  * on hand-built epochs (tests/test_code_bias_gap.cpp).  The engine side is
  * RealTimeEngineCodeBiasGap.cpp.
@@ -91,6 +109,7 @@ public:
         std::string signal;                   ///< The code signal for Open and Close ("C5X"); empty otherwise.
         double      mean_cyc{ 0.0 };          ///< Validated / Released: mean offset of the held wide lane from the code (cycles).
         int         n{ 0 };                   ///< Validated / Released: epochs behind the mean; Close: epochs the gap lasted.
+        std::optional<double> raw_mean_cyc{}; ///< Validated / Released with the antenna corrections in: the mean without them (cycles).
     };
 
     /// @brief Run counters; they only increase.
@@ -106,6 +125,23 @@ public:
         uint64_t validated{ 0 };         ///< Holds validated.
         uint64_t released{ 0 };          ///< Holds released.
         uint64_t expired{ 0 };           ///< Windows ended without a verdict.
+        uint64_t antenna_epochs{ 0 };    ///< Held epochs tested with the antenna corrections in.
+        uint64_t antenna_kept{ 0 };      ///< Holds validated that the test without the corrections would have released.
+        uint64_t antenna_released{ 0 };  ///< Holds released that the test without the corrections would have kept.
+        double   antenna_max_cyc{ 0.0 }; ///< The largest move of a tested offset by the corrections (cycles, signed).
+        std::string antenna_max_sat;     ///< Its satellite; empty before the first.
+    };
+
+    /// @brief One held satellite of an epoch, as the re-validation reads it (bands 1 and 2 of the pair).
+    struct HeldLane {
+        double f1{ 0.0 }, f2{ 0.0 };                 ///< Carrier frequencies (Hz).
+        double n1{ 0.0 }, n2{ 0.0 };                 ///< The held integers (cycles).
+        double phi1_m{ 0.0 }, phi2_m{ 0.0 };         ///< Carrier phases (m).
+        double p1_m{ 0.0 }, p2_m{ 0.0 };             ///< Codes (m).
+        double pb1_m{ 0.0 }, pb2_m{ 0.0 };           ///< The stream's phase biases (m).
+        double cb1_m{ 0.0 }, cb2_m{ 0.0 };           ///< The stream's code biases (m).
+        double mod_phi1_m{ 0.0 }, mod_phi2_m{ 0.0 }; ///< The model's value of the two phases (m); read only with the antenna corrections.
+        double mod_p1_m{ 0.0 }, mod_p2_m{ 0.0 };     ///< The model's value of the two codes (m); read only with the antenna corrections.
     };
 
     /// @brief Half a wide-lane cycle: the rounding boundary of the tested quantity.
@@ -174,6 +210,8 @@ public:
      * @param sat        Satellite id with an open window.
      * @param offset_cyc The held wide lane minus the code's (median-removed), cycles; nullopt when
      *                   the satellite is not held this epoch or its code is not clean.
+     * @param raw_cyc    With the antenna corrections in @p offset_cyc: the same offset without them,
+     *                   for the counters and the event only; nullopt without the corrections.
      * @return @c Released when the test failed (the engine re-floats the satellite), @c Validated
      *         when it passed, @c Expired when the window ended without a verdict; nullopt while
      *         the window is still running.  The event is also appended to @c events().
@@ -182,7 +220,8 @@ public:
      * next sample.  A verdict closes the window; a release opens a new window at once, so the
      * re-floated satellite is barred (in @c full) and tested again.
      */
-    std::optional<EventKind> sample(const std::string& sat, std::optional<double> offset_cyc);
+    std::optional<EventKind> sample(const std::string& sat, std::optional<double> offset_cyc,
+                                    std::optional<double> raw_cyc = std::nullopt);
 
     /// @brief Record that @p n code rows were left out this epoch.  @param n Rows left out.
     void noteRowsExcluded(uint64_t n) { ctr_.rows_excluded += n; }
@@ -227,11 +266,22 @@ public:
                                             double p1_m, double p2_m, double pb1_m, double pb2_m,
                                             double cb1_m, double cb2_m);
 
+    /**
+     * @brief The held wide lane of a satellite minus the one its code gives, in cycles.
+     *
+     * @param lane    The satellite's observations, biases and held integers.
+     * @param antenna True: the model's values are taken off the observations first, so the antenna
+     *                corrections of each band are in (the file's introduction).  False: as built.
+     * @return The offset, with the receiver's wide-lane bias and the frame's pivot still in it.
+     */
+    static double laneMinusCode(const HeldLane& lane, bool antenna);
+
 private:
     struct Window {
         int    age{ 0 };       ///< Epochs since the window opened.
         int    run{ 0 };       ///< Consecutive held samples.
         double sum{ 0.0 };     ///< Their sum (cycles).
+        double raw_sum{ 0.0 }; ///< The sum of the same samples without the antenna corrections (cycles).
     };
 
     Config cfg_;

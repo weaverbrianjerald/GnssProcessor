@@ -893,6 +893,7 @@ add_executable(gnss_tests
     tests/test_unrecorded_sat_gate.cpp
     tests/test_unrecorded_sat_gate_edges.cpp
     tests/test_code_bias_gap.cpp
+    tests/test_code_bias_gap_antenna.cpp
     tests/test_disc_mark_scope.cpp
     tests/test_phase_visible_step_test.cpp
     tests/test_phase_step_class_test.cpp

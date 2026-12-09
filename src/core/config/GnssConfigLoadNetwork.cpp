@@ -14260,6 +14260,7 @@ namespace GnssProcessor {
             clc.code_bias_gap_response      = cl.value("code_bias_gap_response", std::string("off"));
             clc.code_bias_gap_revalidate_ep = cl.value("code_bias_gap_revalidate_ep", 20);
             clc.code_bias_gap_window_ep     = cl.value("code_bias_gap_window_ep", 120);
+            clc.code_bias_gap_antenna       = cl.value("code_bias_gap_antenna", false);
             // The consumer's code latch counted on the stream's code biases (read by the
             // consumer engine from this struct).  Same contract: default false, byte-identical,
             // never in the producer's solve.
@@ -14778,6 +14779,9 @@ namespace GnssProcessor {
             c.ssr_code_bias_gap_window_ep_ =
                 (cl.code_bias_gap_window_ep >= 1) ? cl.code_bias_gap_window_ep : 120;
         }
+        // Its test's antenna corrections, the same way: an explicit
+        // processing.ssr_code_bias_gap_antenna on the base config is kept.
+        if (cl.code_bias_gap_antenna) c.ssr_code_bias_gap_antenna_ = true;
         // The canonical-signal rule is a network-side lever.  The derived
         // consumer is a full copy of the producer config and runs its own PppModel, so
         // without this line processing.canonical_signal_rule would silently re-decide

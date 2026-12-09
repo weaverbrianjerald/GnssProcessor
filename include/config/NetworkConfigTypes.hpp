@@ -338,6 +338,10 @@ namespace GnssProcessor {
         /// Epochs after the return in which a hold of the satellite is tested
         /// (@c code_bias_gap_window_ep, default 120).
         int           code_bias_gap_window_ep{ 120 };
+        /// The test of a hold after the return takes the model's antenna corrections of each band
+        /// (@c network.closed_loop.code_bias_gap_antenna, default false and byte-identical), derived
+        /// into the consumer engine as @c processing.ssr_code_bias_gap_antenna.
+        bool          code_bias_gap_antenna{ false };
         /**
          * @brief The consumer's code latch counted on the stream's code biases (key
          *        @c network.closed_loop.code_latch_bias_coverage, default false and byte-identical).

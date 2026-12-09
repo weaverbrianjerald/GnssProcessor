@@ -913,6 +913,8 @@ namespace GnssProcessor {
             "processing.ssr_code_bias_gap_revalidate_ep", "ssr_code_bias_gap_revalidate_ep", 20);
         ssr_code_bias_gap_window_ep_ = jval<int>(json,
             "processing.ssr_code_bias_gap_window_ep", "ssr_code_bias_gap_window_ep", 120);
+        ssr_code_bias_gap_antenna_ = jval<bool>(json,
+            "processing.ssr_code_bias_gap_antenna", "ssr_code_bias_gap_antenna", false);
         if (ssr_code_bias_gap_response_ != "off" && ssr_code_bias_gap_response_ != "revalidate"
             && ssr_code_bias_gap_response_ != "full") {
             log->warn("Unknown ssr_code_bias_gap_response '{}' (expected \"off\", \"revalidate\" "

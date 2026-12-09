@@ -5,7 +5,7 @@
 - **id:** CBG
 - **topic:** user-ar
 - **status:** open
-- **summary:** Pre-registered 2026-11-21 by the author's order of that evening. While the network sends no code bias for a satellite's second signal (a code-bias column needs two stations; card CPW's hold keeps the value inside the network and sends none), the user applies that signal's code with a bias of zero; a fix made while the satellite's ambiguities are loose takes the neighbouring Galileo wide lane with the matching narrow lane, the step (3, 4), and nothing tests it again. Observed at ARHT00ATA: E18 on 26 May 2026 held (91, 99) where (94, 103) is right, E32 on 27 May held wide lane -3 where -4 is right. Response under test: key `network.closed_loop.code_bias_gap_response` (off, revalidate, full), default off. Result 2026-11-22 (section 6): with the key off the user takes the wrong hold on the simulator (with the network's phase-bias reset inside the gap) and in both observed cases; "revalidate" releases it after 20 epochs and refixes right; "full" never takes it; no right hold released, off byte-identical, position within 5 mm. Question 5 (section 7, read again 2026-12-08): 5 wrong Galileo holds in the day-long users (901 of 1.71 million held satellite-epochs), 2 of them from this defect, where the twin check counts none; no GPS hold shown wrong. Armed 2026-11-22 at `full` in the two reference files (the author's "Adopt all improvements"; ledger ARMED). Open since 2026-12-08: the test of a held wide lane leaves the antenna offsets out (last heading).
+- **summary:** Pre-registered 2026-11-21 by the author's order of that evening. While the network sends no code bias for a satellite's second signal (a code-bias column needs two stations; card CPW's hold keeps the value inside the network and sends none), the user applies that signal's code with a bias of zero; a fix made while the satellite's ambiguities are loose takes the neighbouring Galileo wide lane with the matching narrow lane, the step (3, 4), and nothing tests it again. Observed at ARHT00ATA: E18 on 26 May 2026 held (91, 99) where (94, 103) is right, E32 on 27 May held wide lane -3 where -4 is right. Response under test: key `network.closed_loop.code_bias_gap_response` (off, revalidate, full), default off. Result 2026-11-22 (section 6): with the key off the user takes the wrong hold on the simulator (with the network's phase-bias reset inside the gap) and in both observed cases; "revalidate" releases it after 20 epochs and refixes right; "full" never takes it; no right hold released, off byte-identical, position within 5 mm. Question 5 (section 7, read again 2026-12-08): 5 wrong Galileo holds in the day-long users (901 of 1.71 million held satellite-epochs), 2 of them from this defect, where the twin check counts none; no GPS hold shown wrong. Armed 2026-11-22 at `full` in the two reference files (the author's "Adopt all improvements"; ledger ARMED). Open since 2026-12-08: the test of a held wide lane leaves the antenna offsets out (heading of 15:45); the mend, key `network.closed_loop.code_bias_gap_antenna`, is written, default off and not yet run (last heading).
 - **dates:** 2026-11-21 (pre-registered, before any run of the response); 2026-11-22 (results, sections 6 and 7); 2026-12-08 (the antenna offsets).
 - **knobs / posture:** `network.closed_loop.code_bias_gap_response` with `code_bias_gap_revalidate_ep` (20) and `code_bias_gap_window_ep` (120), derived into the consumer as `processing.ssr_code_bias_gap_response` and its two lengths; default "off", byte-identical. User replays only: the 24 h simulator network `runs_irm/_rap_irm_day24_s` with the SZZ000SIM user of `runs_nom/_rap_ufq_s129_f0`, and the poster's day-long ARHT users (`runs_nom/_rap_agu3_d10x_{146,147}_arht`) on their network products.
 - **code:** `include/realtime/CodeBiasGap.hpp`, `src/core/realtime/CodeBiasGap.cpp` (pure, unit-tested), `src/core/realtime/RealTimeEngineCodeBiasGap.cpp` (the engine seams), `AmbiguityResolver::forgetHeldPairs`; branch `user/code-bias-gap-2026-11-21`.
@@ -216,3 +216,30 @@ What becomes of section 7:
 
 **What it does not show:** an error that leaves the wide lane alone (both bands wrong by the same number of cycles), and 280 GPS holds (2.2 %
 of the epochs), nearly all with too few satellites to grade.
+
+## 2026-12-08, 16:08: the antenna corrections in the test, default off
+
+**The mend of the fault found at 15:45 is the key `network.closed_loop.code_bias_gap_antenna`, default off and not yet run.** It is on branch
+`user/code-bias-gap-offsets-2026-12-08`. A user without a network section sets `processing.ssr_code_bias_gap_antenna`.
+
+**What it does.** The test first takes the model's own value off the four observations (two codes, two phases). These are the values that
+the rows of the update use, so there is no second antenna formula.
+
+- *Stays in:* the satellite's and the receiver's antenna offset and pattern of each band.
+- *Cancels:* range, clocks, troposphere and tides, equal on the four; and the wind-up, the same number of cycles on both phases.
+
+**What a run shows.** The log gives each verdict with the mean that the test as built would have had. A line at the run's end gives the held
+epochs tested, the largest move of a reading with its satellite, and the verdicts that differ, each way.
+
+**Unit tests:** `tests/test_code_bias_gap_antenna.cpp`, 13 cases. With the antenna offsets of G01:
+
+| the hold of G01 | as built | with the key |
+|---|---|---|
+| right | released | kept |
+| two wide lanes off | kept | released |
+| one wide lane off | not tested | released |
+
+The three logged tests of 15:45 come out as logged, on those runs' own observations.
+
+**Left to do:** the Release build; identity with the key off; the starts with gaps, where equal verdicts are expected; and a planted gap at a
+GPS III satellite.
