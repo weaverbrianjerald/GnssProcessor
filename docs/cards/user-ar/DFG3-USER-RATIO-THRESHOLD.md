@@ -390,3 +390,7 @@ All under `estimation.ambiguity_resolution`, as in the GPS + Galileo reference f
 - A third receiver with code as poor as SCRZ's or UTQI's.
 - The simulator's entries, which were not counted.
 - What becomes of a held pair when the search's reference changes, if the rounding test bound.
+
+**Added 2026-12-08, 16:00: the older readings of held wide lanes stand.** The judge above has the antenna offsets in. Two older tools lack them,
+and `WL_CAP.md` first called what they had named "not safe". That was too strong: read again with the offsets, every verdict stands
+(`HELD_MW_REREAD.md`).
