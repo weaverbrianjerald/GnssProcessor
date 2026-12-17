@@ -145,8 +145,8 @@ TEST(ClosedLoopLiveUser, TheSettingsLineNamesTheTenSettings) {
     ASSERT_TRUE(loaded.ok) << loaded.text;
     const std::string line = closedLoopUserSettingsLine(closedLoopUserConfig(loaded.config));
     for (const char* item : { "(1) ionosphere off", "(2) wet-delay seed off", "(3) keep tests: datum", "(4) ratio",
-                              "(5) station check off", "(6) cadence: the network's epochs", "(7) wait 30 s",
-                              "(8) outage: none", "(9) elevation mask", "(10) fixing mask" })
+                              "(5) station check off", "(6) cadence: every_epoch (an epoch off the network's grid",
+                              "(7) wait 30 s", "(8) outage after 120 s", "(9) elevation mask", "(10) fixing mask" })
         EXPECT_NE(line.find(item), std::string::npos) << item << " in: " << line;
 }
 
@@ -180,6 +180,21 @@ TEST(ClosedLoopLiveUser, LossOfLockFlagsOfSkippedEpochsReachTheNextEpochThatRuns
     EXPECT_TRUE(carry.empty());
     EXPECT_EQ(closedLoopLliApply(carry, later), 0u);   // nothing carried: unchanged
     EXPECT_EQ(later[0].lli_flags.at("L5Q"), 3);
+}
+
+// A skipped epoch's loss-of-lock flags have one owner for each cadence: the shared user under "every_epoch", the
+// engine's 1 s buffer under "network_epochs" (its own cases: ObsEpochBuffer, tests/test_user_carry.cpp), never both.
+TEST(ClosedLoopLiveUser, ASkippedEpochsFlagsHaveOneOwnerForEachCadence) {
+    const GnssTime t{ 2444, 345600.0 };
+    const std::vector<RinexObservation> skipped = { obsOf("G01", t, { { "L1C", 1.0e8 } }, { { "L1C", 1 } }) };
+    ClosedLoopLliCarry every_epoch, network_epochs;
+    EXPECT_EQ(closedLoopSkippedFlags(every_epoch, skipped, /*cadence_at_network_epochs=*/false), 1u);
+    EXPECT_EQ((every_epoch[{ "G01", "L1C" }]), 1);
+    EXPECT_EQ(closedLoopSkippedFlags(network_epochs, skipped, /*cadence_at_network_epochs=*/true), 0u);
+    EXPECT_TRUE(network_epochs.empty());
+    std::vector<RinexObservation> next = { obsOf("G01", t, { { "L1C", 1.0e8 } }) };
+    EXPECT_EQ(closedLoopLliApply(network_epochs, next), 0u);   // nothing to give: the buffer gives it
+    EXPECT_EQ(next[0].lli_flags.count("L1C"), 0u);
 }
 
 // A receiver's blocks of one time are one epoch: the first value kept, the observables a later block adds joined, the

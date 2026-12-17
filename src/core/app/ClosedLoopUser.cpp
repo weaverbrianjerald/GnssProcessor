@@ -9,6 +9,7 @@
 #include "app/ClosedLoopUser.hpp"
 
 #include "config/NetworkConfigTypes.hpp"
+#include "config/UserCarryConfig.hpp"        // the cadence, the outage bound and the network interval (card U1S)
 #include "config/UserZwdPriorConfig.hpp"     // zwd_prior_source (card RGW)
 #include "config/BandIdentityConfig.hpp"     // the station check (network.band_identity)
 #include "filter/HeldMemory.hpp"             // the detached hold's test trace
@@ -84,6 +85,12 @@ std::size_t closedLoopLliApply(ClosedLoopLliCarry& carry, std::vector<RinexObser
     return given;
 }
 
+std::size_t closedLoopSkippedFlags(ClosedLoopLliCarry& carry, const std::vector<RinexObservation>& obs,
+                                   bool cadence_at_network_epochs) {
+    if (cadence_at_network_epochs) return 0;   // the engine's buffer owns them
+    return closedLoopLliCarry(carry, obs);
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The configuration, the settings line and the S line
 // ---------------------------------------------------------------------------------------------------------------------
@@ -113,16 +120,22 @@ std::string closedLoopUserSettingsLine(const GnssConfig& user_config) {
                                            : fmt::format("{} ({})", cl.iono_source, cl.iono_file_combine);
     const std::string zwd = !(cl.zwd_prior && cl.zwd_prior->seed()) ? std::string("off") : cl.zwd_prior->source;
     const bool station_check = n.band_identity && n.band_identity->armed();
-    const std::string cadence = cl.epoch_wait_s > 0.0
-        ? std::string("the network's epochs (an epoch off its grid is skipped, its loss-of-lock flags carried)")
-        : std::string("every observation epoch");
+    const UserCarryConfig carry_defaults;
+    const UserCarryConfig& carry = cl.carry ? *cl.carry : carry_defaults;
+    const std::string cadence =
+        carry.atNetworkEpochs()
+            ? fmt::format("network_epochs (the filter at the network's epochs, every {:g} s; the seconds between "
+                          "carried)", carry.network_interval_s)
+        : cl.epoch_wait_s > 0.0
+            ? std::string("every_epoch (an epoch off the network's grid is skipped, its loss-of-lock flags carried)")
+            : std::string("every_epoch (every observation epoch)");
     return fmt::format("(1) ionosphere {}; (2) wet-delay seed {}; (3) keep tests: datum {}, mark {}, form {}; "
                        "(4) ratio {:g}; (5) station check {}; (6) cadence: {}; (7) wait {:g} s; "
-                       "(8) outage: none (no outage bound); (9) elevation mask {:g} deg; (10) fixing mask {:g} deg",
+                       "(8) outage after {:g} s; (9) elevation mask {:g} deg; (10) fixing mask {:g} deg",
                        iono, zwd, cl.datum_change_keep_holds ? "on" : "off", cl.mark_keep_unstepped ? "on" : "off",
                        cl.keep_test_form, user_config.getArRatioThreshold(),
                        station_check ? "on (network.band_identity)" : "off", cadence, cl.epoch_wait_s,
-                       user_config.getElevationMaskDeg(), user_config.getArElevationMask());
+                       carry.outage_after_s, user_config.getElevationMaskDeg(), user_config.getArElevationMask());
 }
 
 bool closedLoopUserCheckContract(const GnssConfig& file, const SbasisContract& file_contract,
@@ -373,12 +386,14 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
     // is handed over at once, as before; above 0 an observation epoch of the user's receiver waits in `pending` until
     // its network epoch is complete, withheld, missed or found between network epochs (replay_latency_s delays each
     // record's visibility), and the queue decides whether it runs, is skipped, or runs without the pair (an outage).
-    // The outage bound is the carry's longest span (network.closed_loop.outage_after_s) and the grid before two
-    // records are known is the network interval the user is told (network.closed_loop.network_interval_s): keys of
-    // the carry's settings, read here once the carry is merged; until then no outage, and no grid before the records
-    // set it (an epoch off the grid never runs; nothing runs before the first complete epoch).
-    const double outage_after_s = std::numeric_limits<double>::infinity();
-    const double network_interval_s = 0.0;
+    // The outage bound is the carry's longest span (network.closed_loop.outage_after_s, 120 s) and the grid before
+    // two records are known is the network interval the user is told (network.closed_loop.network_interval_s,
+    // 30 s): one constant each, owned by the carry's settings (config/UserCarryConfig.hpp), read by the carry and
+    // by this queue alike.  Their defaults apply when the closed_loop object holds none.
+    const UserCarryConfig carry_defaults;
+    const UserCarryConfig& carry_cfg = cl.carry ? *cl.carry : carry_defaults;
+    const double outage_after_s = carry_cfg.outage_after_s;
+    const double network_interval_s = carry_cfg.network_interval_s;
     u.handover = std::make_unique<NetworkEpochQueue>(cl.epoch_wait_s, cl.replay_latency_s, u.sync_tol, outage_after_s,
                                                      network_interval_s);
     if (!live) {
@@ -441,7 +456,15 @@ void processOne(ClosedLoopUser& u, ClosedLoopUserEpoch se) {
     u.n_lli_given += closedLoopLliApply(u.lli_carry, se.obs);
 
     if (u.observe_on) consumer.setWireChainContext(u.wire_chain);
-    consumer.processEpoch(se.obs);
+    // Under "every_epoch" (the default) this is processEpoch.  Under "network_epochs" a second between two network
+    // epochs is carried (closed_loop_carry.csv) and leaves this trace and the hour bands alone, so they hold the
+    // network epochs only (card U1S).  A network epoch the carry gave at its arrival (its records came later) is
+    // updated late: taken out of the buffer by its own time, its anchor with the satellites unbroken since it.
+    if (se.carried_on_arrival) {
+        (void)consumer.updateNetworkEpoch(se.time);
+    } else if (consumer.submitObservationEpoch(se.obs) == RealTimeEngine::CadenceStep::Carried) {
+        return;
+    }
     ++u.n_processed;
 
     const Eigen::Vector3d pos = consumer.getPosition();
@@ -530,10 +553,26 @@ void processOne(ClosedLoopUser& u, ClosedLoopUserEpoch se) {
                     enu.z(), u.handover->recordsHandedOver(), u.records_total);
 }
 
+/// Under the cadence "network_epochs" (card U1S) an epoch the queue skips still reaches the user: a second between
+/// network epochs is carried, and a withheld or missed network epoch folds its flags into the buffer for the next
+/// update while the carry goes on.  An epoch the carry gave at its arrival has only its network epoch left to skip.
+void carrySkipped(ClosedLoopUser& u, const ClosedLoopUserEpoch& e, NetworkEpochState why) {
+    RealTimeEngine& consumer = *u.engine;
+    if (e.obs.empty()) return;
+    LogManager::setCurrentEpochTime(e.time);
+    if (e.carried_on_arrival) {
+        if (why != NetworkEpochState::Between) consumer.skipNetworkEpochAt(e.time);
+        return;
+    }
+    if (why == NetworkEpochState::Between) (void)consumer.submitObservationEpoch(e.obs);
+    else (void)consumer.skipNetworkEpoch(e.obs);
+}
+
 /// The waiting observation epochs whose network epoch is decided, in order: a complete one through the filter with
 /// the network's rows; one off the network's grid never (the carry's); a missed or withheld network epoch skipped
 /// (the update of t_n never runs without the network's rows), or, past the outage bound, run without the pair as
-/// before version 2.  The queue counts each at both edges; a skipped epoch's loss-of-lock flags are carried.
+/// before version 2.  The queue counts each at both edges.  A skipped epoch's loss-of-lock flags reach the next
+/// epoch that runs: under "every_epoch" through this file's carry, under "network_epochs" through the engine's buffer.
 void drain(ClosedLoopUser& u, double newest_s) {
     while (!u.pending.empty()) {
         const double t_n = TimeUtils::continuousGpsSeconds(u.pending.front().time);
@@ -541,11 +580,25 @@ void drain(ClosedLoopUser& u, double newest_s) {
         if (state == NetworkEpochState::Waiting) return;
         ClosedLoopUserEpoch head = std::move(u.pending.front());
         u.pending.pop_front();
-        if (u.handover->decide(t_n, state, newest_s) != NetworkEpochAction::Skip)
-            processOne(u, std::move(head));
-        else
-            u.n_lli_kept += closedLoopLliCarry(u.lli_carry, head.obs);
+        const NetworkEpochAction action = u.handover->decide(t_n, state, newest_s);
+        if (action == NetworkEpochAction::Skip) {
+            const bool at_network_epochs = u.engine->cadenceAtNetworkEpochs();
+            u.n_lli_kept += closedLoopSkippedFlags(u.lli_carry, head.obs, at_network_epochs);
+            if (at_network_epochs) carrySkipped(u, head, state);
+            continue;
+        }
+        // An update in an outage runs without the network's rows: its anchor and every second carried from it are
+        // marked no_network (card U1S).
+        u.engine->setNetworkEpochWithoutPair(action == NetworkEpochAction::RunWithoutPair);
+        processOne(u, std::move(head));
     }
+}
+
+/// Under the cadence "network_epochs" (card U1S) an epoch the window leaves out still enters the user's buffer, so its
+/// loss-of-lock flags reach the next network epoch as the 30 s decimation carries them.
+void outsideWindow(ClosedLoopUser& u, const ClosedLoopUserEpoch& e) {
+    if (!u.engine->cadenceAtNetworkEpochs() || e.obs.empty()) return;
+    u.engine->bufferOutsideWindow(e.obs);
 }
 
 } // namespace
@@ -566,13 +619,19 @@ bool closedLoopUserEpoch(ClosedLoopUser& u, ClosedLoopUserEpoch se) {
 
     // Nothing to consume before the product stream starts: a consumer with consume_network_clock=true would run
     // broadcast-grade (every satellite dropped) and only pollute the grading.  Fast-forward instead.
-    if (now_s + u.sync_tol < u.first_record_s) return true;
+    if (now_s + u.sync_tol < u.first_record_s) {
+        outsideWindow(u, se);
+        return true;
+    }
 
     // Window semantics identical to the producer: start_offset anchors on the first eligible epoch, max_duration on
     // the first epoch past the start offset.
     if (u.start_offset_s > 0.0) {
         if (u.start_anchor_s < 0.0) u.start_anchor_s = now_s;
-        if (!TimeUtils::offsetReached(now_s, u.start_anchor_s, u.start_offset_s)) return true;
+        if (!TimeUtils::offsetReached(now_s, u.start_anchor_s, u.start_offset_s)) {
+            outsideWindow(u, se);
+            return true;
+        }
     }
     if (u.max_duration_s > 0.0) {
         if (!u.dur_anchored) {
@@ -590,10 +649,20 @@ bool closedLoopUserEpoch(ClosedLoopUser& u, ClosedLoopUserEpoch se) {
     }
     // An epoch without the user's receiver is not the user's t_n: never queued, so never skipped or run; the network
     // records of its time go into the store at the next handover, in order.
-    if (se.obs.empty()) ++u.n_rx_missing;
+    const bool queued = !se.obs.empty();
+    if (!queued) ++u.n_rx_missing;
     else u.pending.push_back(std::move(se));
     u.newest_obs_s = now_s;
     drain(u, now_s);
+    // Under the cadence "network_epochs": an epoch still waiting after the drain of its own arrival (the drain pops in
+    // order, so it is the back of the queue) is carried now, as the live path gives every second at once; its network
+    // epoch's update or skip follows when decided.
+    if (queued && !u.pending.empty() && u.engine->cadenceAtNetworkEpochs()) {
+        ClosedLoopUserEpoch& waiting = u.pending.back();
+        LogManager::setCurrentEpochTime(waiting.time);
+        (void)u.engine->carryObservationEpoch(waiting.obs);
+        waiting.carried_on_arrival = true;
+    }
     return true;
 }
 
@@ -685,6 +754,7 @@ int closedLoopUserEnd(ClosedLoopUser& u) {
     consumer.logInnovationScreenSummary(tag);   // pre-update innovation screen, silent unless armed
     consumer.logGrossRowTestSummary(tag);       // pre-update gross-error test, silent unless armed
     consumer.logCodeBiasGapSummary(tag);        // code-bias gap response, silent unless armed
+    consumer.logCarrySummary(tag);              // the cadence and the 1 s carry, silent under every_epoch
     consumer.logCovAuditSummary(tag);           // covariance audit, silent unless armed
     consumer.logRxSatCodeBiasSummary(tag);      // receiver-satellite code bias, silent unless armed
     consumer.logThreeCarrierSummary(tag);       // three-carrier slip test, silent unless armed

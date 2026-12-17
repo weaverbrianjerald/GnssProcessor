@@ -21,11 +21,13 @@
  *   the regional pair | every record at the start (wait 0), or the | the first record at the start, then each
  *                     | first record and then each handover        | handover (epoch_wait_s above 0)
  *
- * An epoch the handover skips (off the network's grid, missed or withheld) never reaches the filter.  The loss-of-lock
- * flags of its observations are carried, OR-ed, into the same satellite's same observable at the next epoch that runs
- * where that observable holds a value (@ref closedLoopLliCarry, @ref closedLoopLliApply): the rule of the 30 s files
- * decimated from 1 s ones (os_decimate.py), so a slip between two network epochs reaches the filter.  With a wait of 0
- * no epoch is skipped and nothing is carried.
+ * An epoch the handover skips (off the network's grid, missed or withheld) never reaches the filter.  Its loss-of-lock
+ * flags reach the next epoch that runs, by one owner for each cadence (network.closed_loop.cadence): under
+ * "every_epoch" this file carries them, OR-ed, into the same satellite's same observable at the next epoch that runs
+ * where that observable holds a value (@ref closedLoopLliCarry, @ref closedLoopLliApply), the rule of the 30 s files
+ * decimated from 1 s ones (os_decimate.py); under "network_epochs" the skipped epoch goes to the engine, whose buffer
+ * folds its flags into the next update while the carry gives the seconds between (card U1S).  With a wait of 0 no
+ * epoch is skipped.
  */
 
 #include "config/GnssConfig.hpp"
@@ -63,6 +65,9 @@ namespace GnssProcessor {
 struct ClosedLoopUserEpoch {
     GnssTime time;                         ///< The epoch.
     std::vector<RinexObservation> obs;     ///< The receiver's observations; empty when the epoch has none of them.
+    /// Under the cadence "network_epochs" with a wait: the carry already gave this epoch at its arrival, and its
+    /// network epoch's update or skip follows when the handover decides it.
+    bool carried_on_arrival{ false };
 };
 
 /// What the user is given of the network's product file at its start.
@@ -110,6 +115,19 @@ std::size_t closedLoopLliCarry(ClosedLoopLliCarry& carry, const std::vector<Rine
  * @return The number of observables that took carried flags.
  */
 std::size_t closedLoopLliApply(ClosedLoopLliCarry& carry, std::vector<RinexObservation>& obs);
+
+/**
+ * @brief The loss-of-lock flags of an epoch the handover skips, by their one owner for each cadence
+ *        (network.closed_loop.cadence).  Under "every_epoch" they are kept in @p carry for the next epoch that runs
+ *        (@ref closedLoopLliCarry).  Under "network_epochs" the skipped epoch goes to the engine, whose buffer ORs its
+ *        flags into the next update (card U1S), and @p carry is left alone: the flags are never OR-ed by both.
+ * @param carry                      The flags carried by the shared user.
+ * @param obs                        The skipped epoch's observations.
+ * @param cadence_at_network_epochs  The engine runs the cadence "network_epochs".
+ * @return The number of flags kept by the shared user (0 under "network_epochs").
+ */
+std::size_t closedLoopSkippedFlags(ClosedLoopLliCarry& carry, const std::vector<RinexObservation>& obs,
+                                   bool cadence_at_network_epochs);
 
 /**
  * @brief The user (see the file comment).  Built by @ref closedLoopUserOpen and held by pointer: the engine holds a

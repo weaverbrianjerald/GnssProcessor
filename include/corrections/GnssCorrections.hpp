@@ -521,6 +521,67 @@ namespace GnssProcessor {
          */
         void setSatStateProvider(SatStateProvider provider) { sat_state_provider_ = std::move(provider); }
 
+        /**
+         * @brief The raw (wrapped) wind-up angle of one geometry, touching no accumulator, counter or trace.
+         *
+         * The angle computePhaseWindUp starts from, with the same sign rule and satellite frame, for callers that
+         * difference two epochs themselves and keep their own continuity (the user's 1 s carry, card U1S).  The
+         * accumulated state the filter reads is left exactly as it was.
+         *
+         * @param[in]  satellite              Satellite identifier.
+         * @param[in]  system                 Satellite system.
+         * @param[in]  rx_pos                 Receiver ECEF position (meters).
+         * @param[in]  sat_pos                Satellite ECEF position (meters).
+         * @param[in]  sun_pos                Sun ECEF position (meters).
+         * @param[in]  sat_vel                Satellite ECEF velocity (m/s).
+         * @param[in]  correct_velocity_frame See computePhaseWindUp.
+         * @param[in]  noon_turn_law          See computePhaseWindUp; null for the nominal attitude.
+         * @param[out] angle_rad              The angle in (-pi, pi] when true is returned.
+         * @return False for a degenerate line of sight, receiver or dipole.
+         */
+        bool rawWindUpAngle(const std::string& satellite, System system, const Eigen::Vector3d& rx_pos,
+            const Eigen::Vector3d& sat_pos, const Eigen::Vector3d& sun_pos, const Eigen::Vector3d& sat_vel,
+            bool correct_velocity_frame, const SatAttitude::NoonTurnLaw* noon_turn_law, double& angle_rad) const;
+
+        /**
+         * @brief The least age window (s) of this instance's SSR lookups; 0 (the default) leaves every lookup as
+         *        configured.  Above 0, the satellite clock overlay (@ref getSatelliteClockCorrection) and the SSR
+         *        orbit of the geometry that owns this instance are applied up to this age, in both directions,
+         *        where the configured window (processing.ssr_max_age_s and the stale-hold factor) is smaller.
+         *
+         * Set only inside @ref ScopedSsrAgeWindowFloor, by the user's 1 s carry (network.closed_loop.cadence
+         * "network_epochs"): the carry differences its model between the anchor and the current second, and both
+         * ends must use one correction record however old, or the difference is wrong by the correction itself
+         * (past 30 s the current end lost its clock overlay while the anchor end kept it: 0.36 m on COVL).  The
+         * filter never runs inside the scope.
+         *
+         * @return The floor in seconds (0 when no carry scope is open).
+         */
+        double ssrAgeWindowFloor() const { return ssr_age_window_floor_s_; }
+
+        /**
+         * @brief Opens a scope in which @ref ssrAgeWindowFloor is @p floor_s, restoring the earlier value at its end.
+         *        Not copyable; one thread (the engine's).
+         */
+        class ScopedSsrAgeWindowFloor {
+        public:
+            /**
+             * @param corrections The instance whose lookups the scope widens (the geometry's own).
+             * @param floor_s     The floor in seconds.
+             */
+            ScopedSsrAgeWindowFloor(const GnssCorrections& corrections, double floor_s)
+                : corrections_(corrections), previous_s_(corrections.ssr_age_window_floor_s_) {
+                corrections_.ssr_age_window_floor_s_ = floor_s;
+            }
+            ~ScopedSsrAgeWindowFloor() { corrections_.ssr_age_window_floor_s_ = previous_s_; }
+            ScopedSsrAgeWindowFloor(const ScopedSsrAgeWindowFloor&) = delete;
+            ScopedSsrAgeWindowFloor& operator=(const ScopedSsrAgeWindowFloor&) = delete;
+
+        private:
+            const GnssCorrections& corrections_;
+            double previous_s_;
+        };
+
         /// @brief Counters of the gap bridge (all zero unless computePhaseWindUp ran with a bridge).
         /// @return Reference to this instance's (per-receiver) bridge counters; valid for its lifetime.
         const WindUpBridge::Counters& windUpBridgeCounters() const { return wu_bridge_counters_; }
@@ -713,6 +774,9 @@ namespace GnssProcessor {
         // simulator's shared-provider fan-out runs one process per station for
         // this reason.  Re-key to (station, satellite) before sharing an instance.
         mutable std::unordered_map<std::string, WindUpState> prev_windup_;
+
+        /// The least SSR age window (s) while a ScopedSsrAgeWindowFloor is open, else 0 (@ref ssrAgeWindowFloor).
+        mutable double ssr_age_window_floor_s_{ 0.0 };
 
         /// Satellite-state source of the gap bridge (see @ref setSatStateProvider); empty by default.
         SatStateProvider sat_state_provider_;

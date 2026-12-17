@@ -15,7 +15,7 @@
   honest. The 17 global receivers on held-out days: neither dose passes its bars; neither goes into the reference
   files. With the regional pair on Oregon (392 starts) the dose gains 1.5 minutes on two systems and 5 on GPS only, and
   fails the bar of honesty in every row. Open: where a live user's dose comes from.
-- **dates in the text:** 2026-12-05, 2026-12-06, 2026-12-16
+- **dates in the text:** 2026-12-05, 2026-12-06, 2026-12-16, 2026-12-17
 - **knobs / posture:** none changed; no key added; nothing armed; no build. The keys read are
   `network.phase_colour_sigma_zen_m` and `network.phase_colour_tau_s` (2026-12-05), the user keys
   `network.closed_loop.user_colour_sigma_zen_m`, `user_colour_tau_s` and `user_colour_elev_floor_deg` (2026-12-06 on).
@@ -255,3 +255,13 @@ runs) and 12.1 (results). 392 starts, every exit 0; doses measured on the other 
   rule of the order (rest the subject if (c-b) gains under a minute and stays at 0.0; a record of 10 bytes a station if
   GPS-only with the pair gains 7 minutes again) meets neither branch: (c-b) gains 1.5 minutes but loses honesty, and
   GPS-only with the pair gains 5, not 7. Nothing is armed; the decision is the managing session's.
+
+## 2026-12-17: why an honest float holds sooner (from card USF)
+
+Card [USF](USF-USER-UNSETTLED-FLOAT.md)'s Oregon runs of 2026-12-17 measured the user's float against the integer it is
+later held at: in the reference case the float states 1.45 to 1.6 times its error in its first minutes (z 0.62 to 0.69,
+GPS only and two systems with the regional pair), and the fixing tests (ratio 4, success rate 0.99, pair test) were set
+on floats of that kind. A float whose stated sigma is honest passes those tests sooner and nearer their margin. Likely,
+the minutes the dose gains come from the same source, and so does the honesty bar the two-system dose rows fail (a
+stated 3D sigma 15 to 25 % smaller after the hold for about the same error, section 2026-12-16 late). Not measured: the
+dosed float's offset against its later integer before the hold.

@@ -21,6 +21,7 @@
 namespace GnssProcessor {
 
     struct UserZwdPriorConfig;   // config/UserZwdPriorConfig.hpp (network.closed_loop.zwd_prior*)
+    struct UserCarryConfig;      // config/UserCarryConfig.hpp (network.closed_loop.cadence, carry.*)
     struct NetworkBandIdentityConfig;   // config/BandIdentityConfig.hpp (network.band_identity.*)
     struct NetworkPaceConfig;   // config/PaceConfig.hpp (network.pace.*)
 
@@ -609,6 +610,10 @@ namespace GnssProcessor {
         /// the fields and their defaults are in config/UserZwdPriorConfig.hpp, held apart so that a change to them
         /// recompiles only their readers).  Null when the closed_loop object is absent; mode "off" by default.
         std::shared_ptr<const UserZwdPriorConfig> zwd_prior;
+        /// The user's cadence and its 1 s carry (@c network.closed_loop.cadence, @c network_interval_s,
+        /// @c outage_after_s, @c carry.*; the fields and their defaults are in config/UserCarryConfig.hpp, held apart
+        /// like @ref zwd_prior).  Null when the closed_loop object is absent; cadence "every_epoch" by default.
+        std::shared_ptr<const UserCarryConfig> carry;
         /**
          * @brief Run the observe-mode integer search on the consumer's float
          *        (@c network.closed_loop.ar_observe, default false, byte-identical).

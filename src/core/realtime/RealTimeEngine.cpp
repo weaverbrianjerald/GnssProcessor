@@ -221,7 +221,7 @@ void RealTimeEngine::feedRtcmFrame(const std::vector<uint8_t>& frame,
             processing_epoch_receipt_       = pending_epoch_receipt_;
             processing_epoch_receipt_valid_ = pending_epoch_receipt_valid_;
             // New epoch: process the buffered one.
-            processEpoch(pending_obs_);
+            (void)submitObservationEpoch(pending_obs_);
             processing_epoch_receipt_valid_ = false;
             pending_obs_.clear();
             pending_epoch_time_          = obs.time;
@@ -296,7 +296,7 @@ void RealTimeEngine::feedSbfFrame(const std::vector<uint8_t>& block) {
     // directly (no multi-message assembly as in the RTCM/MSM path).
     const auto& obs = parser.getObservations();
     if (!obs.empty()) {
-        processEpoch(obs);
+        (void)submitObservationEpoch(obs);
     }
 }
 
@@ -341,7 +341,7 @@ void RealTimeEngine::ingestSbfNavigation_(const SbfParser& parser) {
 }
 
 void RealTimeEngine::feedObservations(const std::vector<RinexObservation>& observations) {
-    processEpoch(observations);
+    (void)submitObservationEpoch(observations);
 }
 
 void RealTimeEngine::feedImuSample(const AidingSample& sample) {
@@ -364,7 +364,7 @@ void RealTimeEngine::flush() {
         // The final buffered epoch still carries its receipt stamp (RTB-1(b)).
         processing_epoch_receipt_       = pending_epoch_receipt_;
         processing_epoch_receipt_valid_ = pending_epoch_receipt_valid_;
-        processEpoch(pending_obs_);
+        (void)submitObservationEpoch(pending_obs_);
         processing_epoch_receipt_valid_ = false;
         pending_obs_.clear();
         pending_epoch_receipt_valid_ = false;
@@ -412,6 +412,8 @@ void RealTimeEngine::flush() {
     // own tails.
     logRosterConsumerSummary("end of run");
     logReinflateSummary("end of run");
+    // The cadence and the 1 s carry, silent under "every_epoch".
+    logCarrySummary("end of run");
     // The age of the output rows, silent unless the live path armed it (a live rehearsal).
     logOutputAgeSummary();
 }
