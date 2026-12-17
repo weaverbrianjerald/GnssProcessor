@@ -225,3 +225,7 @@ After RQ99:
 Nothing armed. The row package RPn / RPn20 (`make_pkg.py`) was written and is not run (ruling b). Later list: the
 six-nearest fit, with the note "its stated sigma needs a scale". Arming the pair needs a regional wire message that
 carries the ionosphere plane and the wet delay; neither piece is on the wire today.
+
+## 2026-12-16: continued in card ORG4
+
+The regional pair on the Oregon network with Galileo, on the reference files of int `b68534f` with one loading source, is in card [ORG4](ORG4_oregon_two_systems_regional_pair_2026-12-16.md) (cases (a), (c-a), (b), (c-bi), (c-b), 98 starts each). The figures of this card stand as written: they were read on engine m1205r16 with other settings and no loading at 26 stations, and are not comparable with ORG4's rows.
