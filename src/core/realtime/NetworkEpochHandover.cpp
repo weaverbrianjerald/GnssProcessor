@@ -6,7 +6,6 @@
 #include "realtime/NetworkEpochHandover.hpp"
 
 #include "math/TimeUtils.hpp"
-#include "products/NetworkProductIO.hpp"
 
 #include <fmt/format.h>
 
@@ -36,8 +35,8 @@ const char* networkEpochStateName(NetworkEpochState state) {
     return "?";
 }
 
-NetworkEpochQueue::NetworkEpochQueue(double wait_s, double latency_s, double sync_tol_s)
-    : wait_s_(wait_s), latency_s_(latency_s), tol_s_(sync_tol_s) {}
+NetworkEpochQueue::NetworkEpochQueue(double wait_s, double latency_s, double sync_tol_s, double outage_after_s)
+    : wait_s_(wait_s), latency_s_(latency_s), tol_s_(sync_tol_s), outage_after_s_(outage_after_s) {}
 
 double NetworkEpochQueue::recordSeconds(const NetworkProductRecord& rec) {
     return TimeUtils::continuousGpsSeconds(rec.epoch.epoch_time);
@@ -118,7 +117,43 @@ NetworkEpochState NetworkEpochQueue::state(double t_n_s, double newest_obs_s) co
     return NetworkEpochState::Waiting;
 }
 
-std::size_t NetworkEpochQueue::handOver(double t_n_s, double newest_obs_s,
+NetworkEpochAction NetworkEpochQueue::decide(double t_n_s, NetworkEpochState state, double newest_obs_s) {
+    if (!waits()) return NetworkEpochAction::Run;   // no wait: no decision, nothing counted (before version 2)
+    NetworkHandoverCounters& c = counters_;
+    if (state == NetworkEpochState::Complete) {
+        ++c.complete;
+        c.waits_s.push_back(std::max(0.0, newest_obs_s - t_n_s));
+        if (outage_) {
+            ++c.outage_ends;
+            if (have_complete_) c.longest_outage_s = std::max(c.longest_outage_s, t_n_s - last_complete_s_);
+        } else if (skipped_since_complete_ > 0) {
+            ++c.resumes;
+            c.longest_skip_s = std::max(c.longest_skip_s, t_n_s - last_complete_s_);
+        }
+        have_complete_ = true;
+        last_complete_s_ = t_n_s;
+        skipped_since_complete_ = 0;
+        outage_ = false;
+        return NetworkEpochAction::Run;
+    }
+    if (state == NetworkEpochState::Missed) missed_.insert(keyOf(t_n_s));
+    const bool past_bound = !have_complete_ || t_n_s - last_complete_s_ > outage_after_s_;
+    if (past_bound) {
+        if (!outage_) ++c.outages;
+        outage_ = true;
+        if (state == NetworkEpochState::Withheld) ++c.outage_withheld;
+        else if (state == NetworkEpochState::Between) ++c.outage_between;
+        else ++c.outage_missed;
+        return NetworkEpochAction::RunWithoutPair;
+    }
+    ++skipped_since_complete_;
+    if (state == NetworkEpochState::Withheld) ++c.skipped_withheld;
+    else if (state == NetworkEpochState::Between) ++c.skipped_between;
+    else ++c.skipped_missed;
+    return NetworkEpochAction::Skip;
+}
+
+std::size_t NetworkEpochQueue::handOver(double t_n_s,
                                         const std::function<void(const NetworkProductRecord&)>& on_record,
                                         const std::function<void(const NetworkProducerStatus&)>& on_status) {
     std::size_t n = 0;
@@ -135,22 +170,7 @@ std::size_t NetworkEpochQueue::handOver(double t_n_s, double newest_obs_s,
         ++counters_.statuses;
     }
     counters_.records += static_cast<long long>(n);
-    if (waits()) {
-        ++counters_.complete;
-        counters_.waits_s.push_back(std::max(0.0, newest_obs_s - t_n_s));
-    }
     return n;
-}
-
-void NetworkEpochQueue::skip(double t_n_s, NetworkEpochState why) {
-    if (why == NetworkEpochState::Withheld) {
-        ++counters_.withheld;
-    } else if (why == NetworkEpochState::Between) {
-        ++counters_.between;
-    } else {
-        ++counters_.missed;
-        missed_.insert(keyOf(t_n_s));
-    }
 }
 
 std::string NetworkEpochQueue::runEndLine() const {
@@ -162,13 +182,16 @@ std::string NetworkEpochQueue::runEndLine() const {
         median = w[w.size() / 2];
         largest = w.back();
     }
-    return fmt::format("Network epoch handover (network.closed_loop.epoch_wait_s {:g} s, replay_latency_s {:g} s, "
-                       "card RGW version 2): {} user epochs handed over complete, {} skipped as withheld, {} skipped "
-                       "as missed, {} between network epochs (network spacing {:g} s); {} records handed over after "
-                       "their epoch was missed (late, never read); wait at handover median {:.1f} s, largest {:.1f} s "
-                       "(receiver clock); {} records, {} heartbeats.",
-                       wait_s_, latency_s_, c.complete, c.withheld, c.missed, c.between, interval_s_, c.late, median,
-                       largest, c.records, c.statuses);
+    return fmt::format(
+        "Network epoch handover (network.closed_loop.epoch_wait_s {:g} s, replay_latency_s {:g} s, outage after {:g} s, "
+        "card RGW version 2): {} user epochs run complete; skipped within the outage bound: {} withheld, {} missed, {} "
+        "between network epochs (spacing {:g} s), {} resumes after a skip (longest step {:.0f} s); {} outages, run "
+        "without the pair: {} withheld, {} missed, {} between, {} ended by a complete epoch (longest {:.0f} s); {} "
+        "records handed over after their epoch was missed (late, never read); wait at handover median {:.1f} s, "
+        "largest {:.1f} s (receiver clock); {} records, {} heartbeats.",
+        wait_s_, latency_s_, outage_after_s_, c.complete, c.skipped_withheld, c.skipped_missed, c.skipped_between,
+        interval_s_, c.resumes, c.longest_skip_s, c.outages, c.outage_withheld, c.outage_missed, c.outage_between,
+        c.outage_ends, c.longest_outage_s, c.late, median, largest, c.records, c.statuses);
 }
 
 }  // namespace GnssProcessor
