@@ -2626,6 +2626,42 @@ namespace GnssProcessor {
         NetworkBrdcSelect networkBrdcSelect() const { return network_brdc_select_; }
 
         /**
+         * @brief Whether the broadcast orbit and clock a priori takes the Galileo F/NAV records only
+         *        (@c network.brdc_galileo_source "fnav"; read only under @c brdc_rts).
+         *
+         * The IGS merged navigation files carry an F/NAV record (the (E1, E5a) clock) and an I/NAV record (the
+         * (E1, E5b) clock) per Galileo upload.  Default "any": every record is fed and of two records of one toc
+         * the later in file order stays (I/NAV in the IGS files).  "fnav": the network's ephemeris store accepts
+         * the F/NAV records only, and the product's S line names the source (@c galsrc=fnav) for its users.
+         *
+         * @return True for "fnav".
+         */
+        bool networkBrdcGalileoFnav() const { return network_brdc_galileo_fnav_; }
+        /**
+         * @brief Whether the broadcast orbit and clock a priori feeds each record at its transmission time
+         *        (@c network.brdc_feed "transmission"; read only under @c brdc_rts).
+         *
+         * Default "toc": each record of the navigation file enters the network's ephemeris store at its toc, so a GPS
+         * record enters about two hours after a receiver could hold it and a Galileo record about eleven minutes
+         * before.  "transmission": each record enters at its transmission time plus @ref networkBrdcSwitchDelayS, as
+         * a live network holds the records of its stream, and the product's S line names the rule and the delay
+         * (@c brdcfeed=transmission,brdcswitch=\<s\>) for its users.
+         *
+         * @return True for "transmission".
+         */
+        bool networkBrdcFeedTransmission() const { return network_brdc_feed_transmission_; }
+        /**
+         * @brief The switch delay of the transmission feed in seconds (@c network.brdc_switch_delay_s, default 0).
+         *
+         * The network keeps evaluating and stamping the records it holds until a new record is this many seconds old
+         * since its transmission, so a user whose own lag is below it holds every record the network stamps.  Read
+         * only with @c network.brdc_feed "transmission"; 0 to 3600 s.
+         *
+         * @return The delay in seconds.
+         */
+        double networkBrdcSwitchDelayS() const { return network_brdc_switch_delay_s_; }
+
+        /**
          * @brief The broadcast a priori clock follows the network's own phase
          *        (@c network.apriori_clock_track).
          *
@@ -11563,6 +11599,9 @@ namespace GnssProcessor {
         bool network_apriori_clock_track_{false};  ///< The broadcast a priori tracked by the IF-TD columns (network.apriori_clock_track).
         bool network_apriori_clock_track_phase_clock_hold_{false};  ///< The phase-clock hold admitted on the tracked a priori (network.apriori_clock_track_phase_clock_hold).
         NetworkBrdcSelect network_brdc_select_{NetworkBrdcSelect::Ttom};  ///< Ephemeris selection rule of the native broadcast clock a priori (network.brdc_select); read only under apriori_source sp3_brdc_clock.
+        bool network_brdc_galileo_fnav_{false};  ///< The broadcast a priori takes Galileo F/NAV only (network.brdc_galileo_source "fnav"); brdc_rts only.
+        bool network_brdc_feed_transmission_{false};  ///< The broadcast records enter the store at their transmission time (network.brdc_feed "transmission"); brdc_rts only.
+        double network_brdc_switch_delay_s_{0.0};     ///< The transmission feed's switch delay, s (network.brdc_switch_delay_s); with the transmission feed only.
         double network_apriori_clock_anchor_sigma_m_{0.0};  ///< A-priori satellite-clock anchor pseudo-obs σ (m; RTF-1/D6); 0 (default) = auto (mode-resolved at the producer), explicit positive wins.  Read through resolveNetworkAprioriClockAnchorSigmaM().
         bool   network_phase_leveling_{false};            ///< Carry per-station carrier-phase ambiguities across epochs (phase-leveling, Increment 1); off = byte-identical absolute solve.
         double network_phase_leveling_q_amb_{0.0};        ///< Carried-ambiguity process noise (m²/s) inflating var over the inter-epoch gap; 0 (default) = pure zero-process-noise accumulation (random-constant model).

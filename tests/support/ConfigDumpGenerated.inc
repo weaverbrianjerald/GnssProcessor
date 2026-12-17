@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 653 public const getters without arguments; 1623 dump statements.
+// 656 public const getters without arguments; 1627 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -304,6 +304,9 @@ add("networkColdClockSeed", cfg.networkColdClockSeed());
 add("networkAprioriSource", cfg.networkAprioriSource());
 add("networkAprioriBrdcClock", cfg.networkAprioriBrdcClock());
 add("networkBrdcSelect", cfg.networkBrdcSelect());
+add("networkBrdcGalileoFnav", cfg.networkBrdcGalileoFnav());
+add("networkBrdcFeedTransmission", cfg.networkBrdcFeedTransmission());
+add("networkBrdcSwitchDelayS", cfg.networkBrdcSwitchDelayS());
 add("networkAprioriClockTrack", cfg.networkAprioriClockTrack());
 add("networkAprioriClockTrackPhaseClockHold", cfg.networkAprioriClockTrackPhaseClockHold());
 add("networkAprioriClockAnchorSigmaM", cfg.networkAprioriClockAnchorSigmaM());
@@ -1065,6 +1068,7 @@ add("getNetworkConfig.closed_loop.replay_products_path", cfg.getNetworkConfig().
 add("getNetworkConfig.closed_loop.epoch_wait_s", cfg.getNetworkConfig().closed_loop.epoch_wait_s);
 add("getNetworkConfig.closed_loop.replay_latency_s", cfg.getNetworkConfig().closed_loop.replay_latency_s);
 add("getNetworkConfig.closed_loop.live", cfg.getNetworkConfig().closed_loop.live);
+add("getNetworkConfig.closed_loop.brdc_receiver_lag_s", cfg.getNetworkConfig().closed_loop.brdc_receiver_lag_s);
 add("getNetworkConfig.closed_loop.iono_file", cfg.getNetworkConfig().closed_loop.iono_file);
 add("getNetworkConfig.closed_loop.iono_file_logs", cfg.getNetworkConfig().closed_loop.iono_file_logs);
 add("getNetworkConfig.closed_loop.iono_file_stations", cfg.getNetworkConfig().closed_loop.iono_file_stations);

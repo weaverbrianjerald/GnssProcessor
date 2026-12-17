@@ -572,6 +572,19 @@ int Application::runRealTime() {
         const std::string fp = contractFp(file_contract);
         if (fp == last_contract_fp) return;   // once per contract change
         last_contract_fp = fp;
+        // A broadcast-referenced wire ("brdc:<nav>", a network on the broadcast orbit and clock): every correction
+        // refers to the network's own broadcast records, which this live path does not receive (its records come
+        // from the receiver or a caster, in another order and possibly another Galileo message).  It is refused
+        // rather than run on records the corrections do not refer to.
+        if (file_contract.apriori_product_id.rfind(kBrdcAprioriPrefix, 0) == 0) {
+            log->error("Network products: the S line declares a broadcast orbit and clock a priori ('{}'{}); the live "
+                       "path has no feed of the network's broadcast records, so the corrections cannot be applied. "
+                       "Stopping.", file_contract.apriori_product_id,
+                       file_contract.galileo_source.empty() ? std::string()
+                                                            : ", Galileo " + file_contract.galileo_source);
+            g_stop_requested.store(true, std::memory_order_relaxed);
+            return;
+        }
         if (!have_contract_expectation) {
             contract_expectation = file_contract;              // adopt the first receipt...
             contract_expectation.decl.clock_pivot_sat.clear(); // ...pivot-less (pivots evolve)

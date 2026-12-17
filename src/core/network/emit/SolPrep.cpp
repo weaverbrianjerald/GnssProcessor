@@ -175,6 +175,15 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
             if (!s.has_clock || s.sat.empty() || systemOfSat(s.sat) == System::GLONASS) continue;
             if (auto bc = eph_store.computeSatelliteClock(s.sat, se.time))
                 s.clock_iode = bc->iode;
+            // A record change since the satellite's last emission: the re-level moved the clock by the old
+            // record's clock less the new one's, and the solve's clock took up the new orbit's radial change
+            // (this producer applies no orbit stream).  The emitter's continuity tests re-base their clock
+            // baselines by that step, so they compare the level a user reads.  Unknown (a record no longer
+            // held): left 0, and the tests read the clock as before.
+            const int prev_iode = emitter.lastStampedIode(s.sat);
+            if (s.clock_iode >= 0 && prev_iode >= 0 && prev_iode != s.clock_iode)
+                if (const auto step = eph_store.recordStepMetres(s.sat, se.time, prev_iode, s.clock_iode))
+                    s.record_step_m = *step;
         }
     }
     // --- Band-2 companion inter-signal correction on the wire (RF-0f) ---------------

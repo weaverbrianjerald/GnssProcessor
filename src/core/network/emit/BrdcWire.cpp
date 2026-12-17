@@ -69,6 +69,7 @@ void networkBrdcWire(NetworkRunContext& ctx,
             ++c.nbp_stamped;
             if (r.held) ++c.nbp_held; else ++c.nbp_not_held;
             if (r.switched) ++c.nbp_switches;
+            if (r.step_unknown) ++c.nbp_step_unknown;
             c.nbp_records.emplace(r.sat, r.iode);
             c.nbp_offset_min_m = first ? r.offset_m : std::min(c.nbp_offset_min_m, r.offset_m);
             c.nbp_offset_max_m = first ? r.offset_m : std::max(c.nbp_offset_max_m, r.offset_m);
@@ -104,11 +105,12 @@ int networkBrdcWireRunEnd(const NetworkRunEndView& v) {
     log->info("Network (native broadcast clock a priori): {} emitted epoch(s) "
               "stamped; {} clock record(s) stamped, {} unstamped (no selectable record); "
               "{} distinct broadcast records selected on the wire; {} stamp switch(es) "
-              "between emissions ({} cut-overs in the table); O on the wire [{:.4f}, "
+              "between emissions ({} cut-overs in the table, {} with no earlier segment of the old "
+              "record, read by the continuity tests without a re-base); O on the wire [{:.4f}, "
               "{:.4f}] m; stamped IODE held by the store at consume {} / {} ({} not held); "
               "{} record(s) fed to the store by transmission time.",
               c.nbp_epochs, c.nbp_stamped, c.nbp_unstamped, c.nbp_records.size(),
-              c.nbp_switches, table_sw, c.nbp_offset_min_m, c.nbp_offset_max_m,
+              c.nbp_switches, table_sw, c.nbp_step_unknown, c.nbp_offset_min_m, c.nbp_offset_max_m,
               c.nbp_held, c.nbp_stamped, c.nbp_not_held, fed);
     if (ctx.knobs.apriori_track_on) {
         const auto& h = c.brd_track_inc_hist;

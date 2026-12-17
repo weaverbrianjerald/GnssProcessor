@@ -171,6 +171,20 @@ namespace GnssProcessor {
     // Clock interpolation
     // =================================================================
 
+    int GnssCorrections::broadcastWireStampedIode(const std::string& satellite, const GnssTime& time) const {
+        const SsrCorrectionStore& store = ssrStore();
+        if (!store.broadcastReferencedWire()) return -1;
+        // The window of the clock application below (getSatelliteClockCorrection), so the record whose orbit is
+        // pinned is the record whose clock correction is applied.
+        const double ssr_max_age = config_ ? config_->getSsrMaxAge() : 60.0;
+        const double clk_hold    = config_ ? config_->getSsrClockStaleHoldFactor() : 0.0;
+        const double apply_window =
+            std::max(SsrCorrectionStore::clockHoldWindow(ssr_max_age, clk_hold), ssr_age_window_floor_s_);
+        const auto ssr = store.getOrbitClock(satellite, time, apply_window);
+        if (!ssr || !ssr->has_clock || ssr->has_orbit) return -1;
+        return ssr->clock_iode;
+    }
+
     double GnssCorrections::getSatelliteClockCorrection(const std::string& satellite, const GnssTime& time,
         bool* broadcast_grade) const {
         auto log = log_manager_.getLogger("ppp_model");

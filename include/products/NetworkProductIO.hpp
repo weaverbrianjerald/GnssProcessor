@@ -76,6 +76,11 @@
  *     [,wumode=<mode>]                      #   wind-up mode the producer ran:
  *                                           #   off | fractional | accumulated
  *                                           #   (a wire without it is undeclared)
+ *     [,galsrc=<source>]                    #   Galileo message of a broadcast a priori
+ *                                           #   (brdc: wire): fnav; absent = every record
+ *     [,brdcfeed=<rule>,brdcswitch=<s>]     #   feed rule of a brdc: wire's records:
+ *                                           #   transmission, with the network's switch
+ *                                           #   delay; absent = by toc
  *     [,cbpin=<const>:<s1>-<s2>...]         #   §1.5 code-bias IF pin pair per
  *                                           #   constellation (the pair the OSB
  *                                           #   stream is internally consistent in)
@@ -419,6 +424,22 @@ struct SbasisContract {
     /// refused, so a product written before the declaration keeps replaying.
     /// Not a replay-emitter parameter: @c makeReplayEmitter ignores it.
     std::string       windup_mode;
+    /// The Galileo navigation message of a broadcast orbit and clock a priori (S line "brdc:<nav>"):
+    /// "fnav" when the network's ephemeris store accepted the F/NAV records only (@c network.brdc_galileo_source),
+    /// empty otherwise (every record, the later of one toc kept).  Serialized as a trailing @c galsrc=\<source\>
+    /// S-line field only when non-empty, so a product without it writes the S line as before.  A user of the wire
+    /// sets its ephemeris store to the named source and refuses a source it does not know; a reader that predates
+    /// the token skips it.  Not a replay-emitter parameter.
+    std::string       galileo_source;
+    /// The rule by which the network of a broadcast orbit and clock a priori fed its ephemeris store
+    /// (@c network.brdc_feed): "transmission" when each record entered at its transmission time plus the switch delay,
+    /// empty when by toc (the default).  Serialized with @ref brdc_switch_delay_s as trailing
+    /// @c brdcfeed=\<rule\>,brdcswitch=\<s\> S-line fields only when non-empty, so a product without it writes the
+    /// S line as before.  A user of the wire then feeds its store at the transmission time (plus its own lag only) and
+    /// refuses a rule it does not know; a reader that predates the tokens skips them.  Not a replay-emitter parameter.
+    std::string       brdc_feed;
+    /// The network's switch delay in seconds (@c network.brdc_switch_delay_s), written with @ref brdc_feed.
+    double            brdc_switch_delay_s{0.0};
     /// The product carries the network's slant ionosphere: the stations' @c K records and each emitted epoch's
     /// @c L records (@c network.emit_link_iono, card NIW).  Serialized as a trailing @c liono=1 S-line field, and
     /// the legend declares @c K and @c L, only when armed, so a producer without it writes the header
@@ -992,6 +1013,13 @@ std::string aprioriIdentityForWindow(const std::vector<std::filesystem::path>& p
 /// Under it every C record's clock refers to the stamped broadcast ephemeris (@c iode=),
 /// so a consumer must hold that record and must not load a CLK product.
 inline constexpr const char* kNbpAprioriPrefix = "sp3+brdc:";
+
+/// Prefix of the S line's a priori identity under the broadcast orbit and clock a priori
+/// (@c network.apriori_source @c brdc_rts with no orbit stream): "brdc:<nav>".  Under it
+/// every C record's clock refers to the stamped broadcast ephemeris (@c iode=) and the
+/// network evaluated the broadcast orbit, so a consumer must hold the records of that
+/// navigation file as the network fed them (@c BrdcRecordFeed) and must load no SP3 or CLK.
+inline constexpr const char* kBrdcAprioriPrefix = "brdc:";
 
 /**
  * @brief Whether an S line's a priori identity declares the native broadcast clock.

@@ -36,6 +36,7 @@
 #include "math/Coordinates.hpp"
 #include "math/TimeUtils.hpp"
 #include "products/BrdcClockApriori.hpp"
+#include "products/BrdcRecordFeed.hpp"
 #include "products/NetworkProductEmitter.hpp"
 #include "products/NetworkProductIO.hpp"
 #include "products/SsrCorrectionStore.hpp"
@@ -77,6 +78,7 @@ struct ClosedLoopUserWire {
     const std::vector<NetworkProducerStatus>* statuses{ nullptr };   ///< The replay: every heartbeat (outlives it).
     std::vector<NetworkProductRecord> head;                          ///< The live user: the first record.
     std::unique_ptr<BrdcClockApriori> nbp_feed;                      ///< The replay of a native broadcast-clock wire.
+    std::unique_ptr<BrdcRecordFeed> brdc_feed;                       ///< The replay of a broadcast orbit and clock wire.
 };
 
 /// One hour's position errors, reported as level bands (a slope fitted over the series is not a valid summary).
@@ -149,6 +151,8 @@ struct ClosedLoopUser {
     SsrCorrectionStore store;                  ///< The owned correction store the engine reads.
     NetworkProductEmitter emitter;             ///< The replay emitter of the file's contract (fills the store).
     std::unique_ptr<BrdcClockApriori> nbp_feed;   ///< The native broadcast-clock wire's feed (the replay only).
+    std::unique_ptr<BrdcRecordFeed> brdc_feed;    ///< The broadcast orbit and clock wire's feed (brdc_rts, the replay only).
+    bool brdc_wire{ false };                      ///< The file's S line declares the broadcast orbit and clock ("brdc:").
     std::unique_ptr<RealTimeEngine> engine;    ///< The user's engine.
     bool observe_on{ false };                  ///< The observe-mode integer search is armed.
     WireChainContext wire_chain;               ///< The wire's integer-frame declarations for that search.

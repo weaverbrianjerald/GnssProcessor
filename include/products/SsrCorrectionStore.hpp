@@ -981,6 +981,26 @@ public:
     double orbitEchoMaxSkew() const;
 
     /**
+     * @brief Declare that this store holds a broadcast-referenced network wire (S line "brdc:<nav>",
+     *        written by a network whose a priori orbit and clock are the broadcast ones, @c brdc_rts).
+     *
+     * On such a wire every clock record is a correction to the broadcast clock of the record it is stamped
+     * with (@c clock_iode) and carries no orbit, because the network evaluated the broadcast orbit of that
+     * same record.  A consumer reading the store then evaluates the orbit of the stamped record
+     * (Geometry's broadcast path, through @c GnssCorrections::broadcastWireStampedIode) and leaves out a
+     * satellite whose stamped record its ephemeris store does not hold (@c RealTimeEngine::dropUnheldStamped),
+     * instead of using another record's orbit or the bare broadcast clock.  Set by the consumer that reads
+     * the S line.  Survives @ref clear (configuration, not data).  Default false: nothing changes.
+     *
+     * @param on True to declare the wire.
+     */
+    void setBroadcastReferencedWire(bool on);
+
+    /// @brief Whether this store holds a broadcast-referenced network wire (see @ref setBroadcastReferencedWire).
+    /// @return The flag last set; false when never set.
+    bool broadcastReferencedWire() const;
+
+    /**
      * @brief Per-satellite orbit-echo mismatch counters.
      *
      * Keys @c "sat|reason" (reason ∈ { @c noorbit, @c iod, @c skew }); see
@@ -1053,6 +1073,8 @@ private:
     /// Orbit/clock age-skew budget (s); 0 = epoch-skew check and withhold off
     /// (see setOrbitEchoMaxSkew).  Configuration: survives clear().
     double orbit_echo_max_skew_s_{0.0};
+    /// A broadcast-referenced network wire (see setBroadcastReferencedWire).  Configuration: survives clear().
+    bool broadcast_referenced_wire_{false};
 
     /// Combined-correction age-scaling coefficient (see setCombinedSigmaAgeCoeff);
     /// 0 = no age inflation.  Configuration: survives clear().  (M4, contract v2)
