@@ -6,12 +6,17 @@
 
 #include <gtest/gtest.h>
 
+#include "common/Constants.hpp"
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "config/UserCarryConfig.hpp"
+#include "corrections/GnssCorrections.hpp"
 #include "logging/LogManager.hpp"
+#include "products/LiveEphemerisStore.hpp"
+#include "products/SsrCorrectionStore.hpp"
 #include "realtime/ObsEpochBuffer.hpp"
 #include "realtime/PhaseCarry.hpp"
+#include "rtcm/RtcmTypes.hpp"
 #include "support/TestTempDir.hpp"
 
 #include <algorithm>
@@ -269,4 +274,52 @@ TEST(UserCarryConfig, RefusesSettingsOutOfRange) {
     EXPECT_FALSE(loadsCarry(R"("carry": {"min_sats_mark": 3})", got));
     EXPECT_FALSE(loadsCarry(R"("carry": {"max_iterations": 0})", got));
     EXPECT_TRUE(loadsCarry(R"("cadence": "network_epochs", "outage_after_s": 60)", got));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The carry's SSR window: both ends of a carried second use one record however old
+// ---------------------------------------------------------------------------------------------------------------
+
+// Outside a carry scope a clock record older than the configured window (60 s without a config) is not applied;
+// inside one it is, at either sign of the age (the anchor end reads a record newer than itself); the scope's end, and
+// a nested scope's end, restore the earlier window.  Fails if getSatelliteClockCorrection stops reading the floor, or
+// if the scope leaks its floor past its end (the filter would then apply stale clocks).
+TEST(CarrySsrWindow, AScopeAppliesOneRecordAtBothEndsAndEndsCleanly) {
+    LiveEphemerisStore::getInstance().clear();   // no broadcast clock: an unapplied record reads 0
+    LogManager log;
+    GnssCorrections corr(log);
+    SsrCorrectionStore store;
+    const GnssTime t0{ 2400, 345600.0 };
+    SsrClockCorrection c;
+    c.sat = "G01";
+    c.c0 = 12.5;
+    c.received_time = t0;
+    c.epoch_time = t0;
+    c.iod_ssr = 1;
+    SsrHeader h;
+    h.epoch_time = t0;
+    h.iod_ssr = 1;
+    h.system = System::GPS;
+    store.pushClock(c, h);
+    corr.setSsrStore(&store);
+    const double applied = 12.5 / Constants::SPEED_OF_LIGHT;
+    const GnssTime later{ 2400, 345690.0 }, earlier{ 2400, 345510.0 };
+
+    EXPECT_DOUBLE_EQ(corr.ssrAgeWindowFloor(), 0.0);
+    EXPECT_NEAR(corr.getSatelliteClockCorrection("G01", t0), applied, 1e-12);
+    EXPECT_NEAR(corr.getSatelliteClockCorrection("G01", later), 0.0, 1e-15);
+    EXPECT_NEAR(corr.getSatelliteClockCorrection("G01", earlier), 0.0, 1e-15);
+    {
+        const GnssCorrections::ScopedSsrAgeWindowFloor one_record(corr, 150.0);
+        EXPECT_DOUBLE_EQ(corr.ssrAgeWindowFloor(), 150.0);
+        EXPECT_NEAR(corr.getSatelliteClockCorrection("G01", later), applied, 1e-12);
+        EXPECT_NEAR(corr.getSatelliteClockCorrection("G01", earlier), applied, 1e-12);
+        {
+            const GnssCorrections::ScopedSsrAgeWindowFloor inner(corr, 30.0);
+            EXPECT_NEAR(corr.getSatelliteClockCorrection("G01", later), 0.0, 1e-15);
+        }
+        EXPECT_DOUBLE_EQ(corr.ssrAgeWindowFloor(), 150.0);
+    }
+    EXPECT_DOUBLE_EQ(corr.ssrAgeWindowFloor(), 0.0);
+    EXPECT_NEAR(corr.getSatelliteClockCorrection("G01", later), 0.0, 1e-15);
 }
