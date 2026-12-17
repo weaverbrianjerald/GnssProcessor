@@ -108,6 +108,20 @@ bool RealTimeEngine::initProducts() {
         }
     }
 
+    // A receiver without an observation file (the live user of a stream, network.closed_loop.station with an empty
+    // rinex_path): the header from its station entry (RealTimeEngine::setStationHeader).
+    if (station_header_ && obs_path.empty()) {
+        const StationConfig& s = *station_header_;
+        const std::string radome = s.radome.empty() ? std::string("NONE") : s.radome;
+        const std::string type = s.antenna.size() < 16 ? fmt::format("{:<16}{}", s.antenna, radome)
+                                                       : s.antenna + " " + radome;
+        rinex_parser_->setStationHeader(type, s.antenna_delta_hen, s.approx_position_ecef, s.receiver_type);
+        log->info("Station header from the station entry of '{}' (no observation file): antenna '{}', delta H/E/N "
+                  "({:.4f}, {:.4f}, {:.4f}) m, a priori ({:.3f}, {:.3f}, {:.3f}) m, receiver '{}'", s.name, type,
+                  s.antenna_delta_hen[0], s.antenna_delta_hen[1], s.antenna_delta_hen[2], s.approx_position_ecef[0],
+                  s.approx_position_ecef[1], s.approx_position_ecef[2], s.receiver_type);
+    }
+
     // Live SBF/RTCM streams carry no RINEX ANT # / TYPE record.  Seed the
     // receiver antenna type from config when the header is empty so the
     // receiver ATX entry can be matched (PCO/PCV + the require_atx_coverage

@@ -311,6 +311,7 @@ add_library(gnss_core STATIC
     src/core/realtime/PacedFrames.cpp
     src/core/realtime/OutputAge.cpp
     src/core/realtime/ObsEpochAssembly.cpp
+    src/core/realtime/RtcmLiveInput.cpp
     src/core/realtime/NetworkIonoSameEpoch.cpp
     src/core/realtime/NetworkIonoRowError.cpp
     src/core/realtime/NetworkIonoLocal.cpp
@@ -1018,6 +1019,7 @@ add_executable(gnss_tests
     tests/test_live_rehearsal_pace.cpp
     tests/test_closed_loop_live_user.cpp
     tests/test_obs_epoch_close.cpp
+    tests/test_rtcm_live_user.cpp
     tests/test_network_iono_same_epoch.cpp
     tests/test_network_iono_nearest.cpp
     tests/test_network_iono_row_error.cpp

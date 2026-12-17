@@ -36,7 +36,13 @@ int sbfBlockNumber(const std::vector<uint8_t>& block) {
 
 void pacedHold(PacedFrames& p, std::vector<uint8_t> block) {
     double t = 0.0;
-    if (sbfBlockSeconds(block, t)) {
+    const bool timed = sbfBlockSeconds(block, t);
+    pacedHoldAt(p, std::move(block), timed, t);
+}
+
+void pacedHoldAt(PacedFrames& p, std::vector<uint8_t> frame, bool timed, double t_s) {
+    double t = t_s;
+    if (timed) {
         p.have_time = true;
         p.last_time_s = t;
     } else {
@@ -44,7 +50,7 @@ void pacedHold(PacedFrames& p, std::vector<uint8_t> block) {
         t = p.have_time ? p.last_time_s : -1.0;   // before any time: passed on at once (no data is lost to it)
     }
     ++p.counts.held;
-    p.held.emplace_back(t, std::move(block));
+    p.held.emplace_back(t, std::move(frame));
 }
 
 bool pacedWantsMore(const PacedFrames& p, double clock_s, double lookahead_s) {
@@ -55,9 +61,9 @@ std::string pacedRunEndLine(const PacedFrames& p, double speed) {
     const PacedFrameCounts& c = p.counts;
     const long week = static_cast<long>(std::floor(c.start_s / kWeekSeconds));
     return fmt::format(
-        "Pace (network.pace, a live rehearsal; speed {:g}): the input's SBF blocks passed on at the clock: {} read, {} "
+        "Pace (network.pace, a live rehearsal; speed {:g}): the input's {} passed on at the clock: {} read, {} "
         "passed on, {} older than the start (week {} tow {:.1f}) passed over, {} without a time, {} held at the end.",
-        speed, c.held, c.released, c.passed_over, week, c.start_s - static_cast<double>(week) * kWeekSeconds,
+        speed, p.unit, c.held, c.released, c.passed_over, week, c.start_s - static_cast<double>(week) * kWeekSeconds,
         c.without_time, p.held.size());
 }
 

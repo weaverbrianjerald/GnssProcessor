@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 653 public const getters without arguments; 1595 dump statements.
+// 653 public const getters without arguments; 1623 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -876,6 +876,13 @@ add("getBaselineConfig.reference.position_ecef", cfg.getBaselineConfig().referen
 add("getBaselineConfig.reference.has_position", cfg.getBaselineConfig().reference.has_position);
 add("getBaselineConfig.reference.fixed", cfg.getBaselineConfig().reference.fixed);
 add("getBaselineConfig.reference.position_from_sif", cfg.getBaselineConfig().reference.position_from_sif);
+add("getBaselineConfig.reference.antenna", cfg.getBaselineConfig().reference.antenna);
+add("getBaselineConfig.reference.radome", cfg.getBaselineConfig().reference.radome);
+add("getBaselineConfig.reference.antenna_delta_hen", cfg.getBaselineConfig().reference.antenna_delta_hen);
+add("getBaselineConfig.reference.approx_position_ecef", cfg.getBaselineConfig().reference.approx_position_ecef);
+add("getBaselineConfig.reference.has_approx_position", cfg.getBaselineConfig().reference.has_approx_position);
+add("getBaselineConfig.reference.receiver_type", cfg.getBaselineConfig().reference.receiver_type);
+add("getBaselineConfig.reference.has_header", cfg.getBaselineConfig().reference.has_header);
 add("getBaselineConfig.reference.transport.input_type", cfg.getBaselineConfig().reference.transport.input_type);
 add("getBaselineConfig.reference.transport.host", cfg.getBaselineConfig().reference.transport.host);
 add("getBaselineConfig.reference.transport.port", cfg.getBaselineConfig().reference.transport.port);
@@ -897,6 +904,13 @@ add("getBaselineConfig.reference.transport.reconnect_delay_s", cfg.getBaselineCo
         add(p1_ + ".has_position", v1_[i1_].has_position);
         add(p1_ + ".fixed", v1_[i1_].fixed);
         add(p1_ + ".position_from_sif", v1_[i1_].position_from_sif);
+        add(p1_ + ".antenna", v1_[i1_].antenna);
+        add(p1_ + ".radome", v1_[i1_].radome);
+        add(p1_ + ".antenna_delta_hen", v1_[i1_].antenna_delta_hen);
+        add(p1_ + ".approx_position_ecef", v1_[i1_].approx_position_ecef);
+        add(p1_ + ".has_approx_position", v1_[i1_].has_approx_position);
+        add(p1_ + ".receiver_type", v1_[i1_].receiver_type);
+        add(p1_ + ".has_header", v1_[i1_].has_header);
         add(p1_ + ".transport.input_type", v1_[i1_].transport.input_type);
         add(p1_ + ".transport.host", v1_[i1_].transport.host);
         add(p1_ + ".transport.port", v1_[i1_].transport.port);
@@ -931,6 +945,13 @@ add("isBaselineMode", cfg.isBaselineMode());
         add(p1_ + ".has_position", v1_[i1_].has_position);
         add(p1_ + ".fixed", v1_[i1_].fixed);
         add(p1_ + ".position_from_sif", v1_[i1_].position_from_sif);
+        add(p1_ + ".antenna", v1_[i1_].antenna);
+        add(p1_ + ".radome", v1_[i1_].radome);
+        add(p1_ + ".antenna_delta_hen", v1_[i1_].antenna_delta_hen);
+        add(p1_ + ".approx_position_ecef", v1_[i1_].approx_position_ecef);
+        add(p1_ + ".has_approx_position", v1_[i1_].has_approx_position);
+        add(p1_ + ".receiver_type", v1_[i1_].receiver_type);
+        add(p1_ + ".has_header", v1_[i1_].has_header);
         add(p1_ + ".transport.input_type", v1_[i1_].transport.input_type);
         add(p1_ + ".transport.host", v1_[i1_].transport.host);
         add(p1_ + ".transport.port", v1_[i1_].transport.port);
@@ -977,6 +998,13 @@ add("getNetworkConfig.closed_loop.station.position_ecef", cfg.getNetworkConfig()
 add("getNetworkConfig.closed_loop.station.has_position", cfg.getNetworkConfig().closed_loop.station.has_position);
 add("getNetworkConfig.closed_loop.station.fixed", cfg.getNetworkConfig().closed_loop.station.fixed);
 add("getNetworkConfig.closed_loop.station.position_from_sif", cfg.getNetworkConfig().closed_loop.station.position_from_sif);
+add("getNetworkConfig.closed_loop.station.antenna", cfg.getNetworkConfig().closed_loop.station.antenna);
+add("getNetworkConfig.closed_loop.station.radome", cfg.getNetworkConfig().closed_loop.station.radome);
+add("getNetworkConfig.closed_loop.station.antenna_delta_hen", cfg.getNetworkConfig().closed_loop.station.antenna_delta_hen);
+add("getNetworkConfig.closed_loop.station.approx_position_ecef", cfg.getNetworkConfig().closed_loop.station.approx_position_ecef);
+add("getNetworkConfig.closed_loop.station.has_approx_position", cfg.getNetworkConfig().closed_loop.station.has_approx_position);
+add("getNetworkConfig.closed_loop.station.receiver_type", cfg.getNetworkConfig().closed_loop.station.receiver_type);
+add("getNetworkConfig.closed_loop.station.has_header", cfg.getNetworkConfig().closed_loop.station.has_header);
 add("getNetworkConfig.closed_loop.station.transport.input_type", cfg.getNetworkConfig().closed_loop.station.transport.input_type);
 add("getNetworkConfig.closed_loop.station.transport.host", cfg.getNetworkConfig().closed_loop.station.transport.host);
 add("getNetworkConfig.closed_loop.station.transport.port", cfg.getNetworkConfig().closed_loop.station.transport.port);

@@ -40,7 +40,8 @@
 #include "realtime/PacedFrames.hpp"   // the SBF file's blocks passed on at the clock
 #include "app/ClosedLoopUser.hpp"     // the live user of a network-mode file (network.closed_loop.live)
 #include "common/PppUtils.hpp"        // system names (the admission by processing.active_systems)
-#include "realtime/ObsEpochAssembly.hpp"   // the SBF blocks of one epoch joined
+#include "realtime/ObsEpochAssembly.hpp"   // the SBF blocks (RTCM messages) of one epoch joined
+#include "realtime/RtcmLiveInput.hpp"      // the live user's lock times and station messages of an RTCM stream
 #include <algorithm>
 #include <set>
 #include <atomic>
@@ -816,15 +817,16 @@ int Application::runClosedLoopLive() {
               "producer writes them ===", cl.station.name, rt.input_format, rt.input_type, where,
               cl.replay_products_path);
 
-    if (const std::string why = closedLoopUserStationProblem(cl); !why.empty()) {
+    if (const std::string why = closedLoopUserStationProblem(cl, /*live=*/true); !why.empty()) {
         log->error("Live user: {}", why);
         return 1;
     }
-    if (rt.input_format != "sbf") {
-        log->error("Live user: realtime.input_format \"{}\": the live user reads an SBF stream (the epochs of an RTCM "
-                   "stream are assembled inside the engine, not split out yet).", rt.input_format);
+    if (rt.input_format != "sbf" && rt.input_format != "rtcm") {
+        log->error("Live user: realtime.input_format \"{}\": the live user reads an SBF or an RTCM stream (\"sbf\", "
+                   "\"rtcm\").", rt.input_format);
         return 1;
     }
+    const bool rtcm = (rt.input_format == "rtcm");
     if (rt.corrections.enabled || rt.ephemeris.enabled)
         log->warn("Live user: the corrections and ephemeris streams of the realtime section are not read (the "
                   "user's corrections are the network's records, its broadcast ephemeris the receiver's).");
@@ -835,7 +837,7 @@ int Application::runClosedLoopLive() {
     // A live rehearsal (network.pace.*): the SBF file's blocks are passed on when the shared clock reaches their time.
     const PaceClock pace = paceClockOf(nc.pace.get());
     if (pace.armed() && rt.input_type != "file") {
-        log->error("Live user: network.pace paces an SBF file input only (realtime.input_type \"file\").");
+        log->error("Live user: network.pace paces a file input only (realtime.input_type \"file\").");
         return 1;
     }
 
@@ -890,6 +892,8 @@ int Application::runClosedLoopLive() {
     }
     closedLoopUserAppend(*user, std::move(first), first_statuses);
     if (pace.armed()) user->engine->armOutputAge(pace);
+    // An RTCM stream's epochs carry the time of week only: the first record's time gives the parser its week.
+    if (rtcm) user->engine->seedRtcmTimeAnchor(user->first_record_s);
 
     const std::filesystem::path& netrc_path = config_.getDownloadConfig().netrc_path;
     auto primary = openPrimary(rt, netrc_path, log_manager_);
@@ -909,6 +913,7 @@ int Application::runClosedLoopLive() {
     // unpaced file are not timed and have none.
     ObsEpochAssembly assembly;
     assembly.timeout_s = (pace.armed() || rt.input_type != "file") ? kObsEpochCloseTimeoutS : 0.0;
+    if (rtcm) assembly.end_block_name = "end-of-epoch mark (an MSM with the multiple-message bit, DF393, clear)";
     const auto close_wall0 = std::chrono::steady_clock::now();
     const auto close_clock = [&]() -> double {
         if (pace.armed()) return pace.dataAt(paceWallNow());
@@ -942,6 +947,48 @@ int Application::runClosedLoopLive() {
         for (ObsEpoch& done : obsEpochAdd(assembly, std::move(obs), kind, close_clock()))
             if (window_open) to_user(std::move(done));
     };
+    // An RTCM stream: the loss-of-lock bits from the lock times (always), the receiver's station messages compared
+    // with the header (never applied), MSM6 refused aloud, the inactive systems' observations removed before the
+    // epochs are joined (a system on another time base would split an epoch) while their end-of-epoch mark counts.
+    LockTimeTracker lock_tracker;
+    LockLossCounts lock_counts;
+    StationStreamCheck station_check;
+    station_check.antenna = antennaTypeWords(user->engine->receiverAntennaType());
+    station_check.arp = user->engine->headerArpPosition();
+    station_check.height_m = user->engine->headerAntennaDeltaHen().x();
+    long long n_msm6 = 0, n_navigation = 0;
+    const auto on_rtcm = [&](const std::vector<uint8_t>& f) {
+        if (!window_open) return;
+        RtcmLiveFrame fr = user->engine->decodeRtcmFrame(f);
+        n_navigation += static_cast<long long>(fr.navigation);
+        for (const RtcmReceiverAntennaDescriptor& d : fr.descriptors)
+            if (auto line = stationCheck1033(station_check, d)) log->warn("Live user: {}.", *line);
+        for (const RtcmStationCoords& s : fr.station_coords)
+            if (auto line = stationCheck1006(station_check, s)) log->warn("Live user: {}.", *line);
+        if (isRtcmMsm6Type(fr.msg_type)) {
+            if (n_msm6++ == 0)
+                log->error("Live user: RTCM {} is an MSM6, which this user does not decode: its observations are "
+                           "refused (set the receiver to send MSM7, or MSM5).", fr.msg_type);
+            return;
+        }
+        if (!fr.msm) return;
+        const auto keep_end = std::remove_if(fr.obs.begin(), fr.obs.end(), [&](const RinexObservation& o) {
+            return active.count(PppUtils::getSystemString(o.system)) == 0;
+        });
+        n_inactive += static_cast<std::size_t>(fr.obs.end() - keep_end);
+        fr.obs.erase(keep_end, fr.obs.end());
+        markLockTimeLosses(lock_tracker, fr.obs, lock_counts);
+        if (!fr.obs.empty())
+            for (ObsEpoch& done : obsEpochAdd(assembly, std::move(fr.obs), fr.msg_type, close_clock()))
+                if (window_open) to_user(std::move(done));
+        if (!fr.msm->multi_message && window_open)
+            if (auto done = obsEpochEndBlock(assembly, TimeUtils::continuousGpsSeconds(fr.msm->epoch_time)))
+                to_user(std::move(*done));
+    };
+    const auto on_frame = [&](const std::vector<uint8_t>& f) {
+        if (rtcm) on_rtcm(f);
+        else on_block(f);
+    };
     const auto poll_tail = [&]() -> std::size_t {
         std::vector<NetworkProductRecord> recs = tail.poll();
         const std::vector<NetworkProducerStatus> sts = tail.takeStatuses();
@@ -950,9 +997,24 @@ int Application::runClosedLoopLive() {
         return n;
     };
 
-    SbfStreamReader framer;
+    SbfStreamReader sbf_framer;
+    RtcmStreamReader rtcm_framer;
     std::vector<uint8_t> scratch;
     PacedFrames paced;
+    if (rtcm) paced.unit = "RTCM messages";
+    const auto pump = [&](auto&& feed, int timeout_ms) -> std::size_t {
+        return rtcm ? pumpFrames(*primary, rtcm_framer, feed, scratch, timeout_ms)
+                    : pumpFrames(*primary, sbf_framer, feed, scratch, timeout_ms);
+    };
+    const auto hold_frame = [&](const std::vector<uint8_t>& f) {
+        if (!rtcm) {
+            pacedHold(paced, f);
+            return;
+        }
+        double t = 0.0;   // an MSM's epoch; the week nearest the clock
+        const bool timed = rtcmMsmEpochSeconds(f, pace.dataAt(paceWallNow()), t);
+        pacedHoldAt(paced, f, timed, t);
+    };
     auto last_tail_poll = std::chrono::steady_clock::now();
     const auto wall_start = std::chrono::steady_clock::now();
     log->info("Live user: running; Ctrl+C stops it.");
@@ -962,12 +1024,11 @@ int Application::runClosedLoopLive() {
         if (pace.armed()) {
             // Read ahead only a little beyond the clock; pass on what the clock has reached.
             if (primary->active() && pacedWantsMore(paced, pace.dataAt(paceWallNow())))
-                produced += pumpFrames(*primary, framer,
-                    [&](const std::vector<uint8_t>& f) { pacedHold(paced, f); }, scratch, 0);
-            produced += pacedRelease(paced, pace.dataAt(paceWallNow()), on_block);
+                produced += pump(hold_frame, 0);
+            produced += pacedRelease(paced, pace.dataAt(paceWallNow()), on_frame);
         } else {
             const int timeout_ms = (rt.input_type == "file") ? 0 : 50;
-            produced += pumpFrames(*primary, framer, on_block, scratch, timeout_ms);
+            produced += pump(on_frame, timeout_ms);
         }
         // An epoch whose last block was lost closes at the time-out: one late epoch, not a stuck one.
         if (window_open)
@@ -991,15 +1052,22 @@ int Application::runClosedLoopLive() {
     poll_tail();   // the records written meanwhile
     primary->stop();
 
-    log->info("Live user: {} SBF block(s) with observations joined into {} epoch(s): {} block(s) of an epoch already "
+    log->info("Live user: {} {} with observations joined into {} epoch(s): {} block(s) of an epoch already "
               "open adding {} observable(s), {} observable(s) held by two blocks (the first value kept, the flags "
               "OR-ed), {} late block(s) dropped; observations of inactive systems removed: {}; {} ms wall, primary "
-              "frames {}, bytes discarded {}.", assembly.blocks, assembly.epochs, assembly.joined_blocks,
+              "frames {}, bytes discarded {}.", assembly.blocks, rtcm ? "RTCM MSM message(s)" : "SBF block(s)",
+              assembly.epochs, assembly.joined_blocks,
               assembly.joined_values, assembly.repeated_values, assembly.late_blocks, n_inactive,
               std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - wall_start)
                   .count(),
-              framer.framesExtracted(), framer.bytesDiscarded());
+              rtcm ? rtcm_framer.framesExtracted() : sbf_framer.framesExtracted(),
+              rtcm ? rtcm_framer.bytesDiscarded() : sbf_framer.bytesDiscarded());
     log->info("Live user: {}.", obsEpochClosingLine(assembly));
+    if (rtcm) {
+        log->info("Live user: {}.", lockLossLine(lock_counts));
+        log->info("Live user: {}; {} broadcast record(s) put into the live store; {} MSM6 message(s) refused.",
+                  stationCheckLine(station_check), n_navigation, n_msm6);
+    }
     const int rc = closedLoopUserEnd(*user);
     user->engine->logOutputAgeSummary();
     if (pace.armed()) log->info("{}", pacedRunEndLine(paced, pace.speed));

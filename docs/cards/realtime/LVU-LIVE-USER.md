@@ -1,0 +1,204 @@
+# LVU: the live user (the shared clock, the epoch close, RTCM)
+
+**STATUS**
+
+- **id:** LVU
+- **topic:** realtime
+- **status:** open
+- **summary:** Pre-registered 2026-12-17 at the managing session's order ("Card for the live user: RTCM, the
+  rehearsal's table, the epoch close"). The live user of a network-mode file (`network.closed_loop.live`, default off;
+  the key, the shared module `app/ClosedLoopUser` and proofs 1 and 2 are in card RGW, entry of 2026-12-17) carried on:
+  the plain rehearsal at speed 10 against its forecast; the epoch closed on the receiver's last block (67e0f3c); the
+  RTCM input with the station's header from keys (b22e977, d0ba252, 0d4e32c; int 957b193). Open: speed 1 for one hour
+  on the RTCM stream, the events at speed 10, a live a priori.
+- **source:** the managing session's orders of 2026-12-17: the rehearsal (`LIVE_REHEARSAL_SPEC.md`), the epoch-close
+  mend, the RTCM desk (`RTCM_LIVE_DESK.md`) and this card; gate folder `D:/GnssProcessorSupport/gates/live_rehearsal`.
+
+**Outcome.** The live user gives the replay's results from a receiver's own formats. On COVL day 316, 03:00 to 06:00,
+an RTCM stream written by RTKLIB's encoder from the receiver's 1 s file gives the RINEX replay's holds at every epoch
+and its integers at 346 of 346 epochs (arc constants and reference satellite taken out), positions within 0.42 mm on
+MSM7. The plain rehearsal (two processes on one clock, speed 10, six hours) met its forecast: no epoch missed, the
+product and the filter equal to their unpaced runs. Closing an epoch on the receiver's last block cut a 1 s row's age
+from 1.1 to 0.11 s of data. Open: speed 1, the events, a live a priori.
+
+> Results are appended TO THIS FILE, below the text, under dated headings.
+
+---
+
+## 1. Scope
+
+The live user ([card RGW](../user-ar/RGW-REGIONAL-PAIR-ON-THE-WIRE.md), entry "2026-12-17: the live user is the
+replay's user"): the held-out station's user of a network-mode file reads its observations from a receiver stream and
+its network records from the product file as the producer writes it; every other part is the replay's user, through
+one module both drivers call. Card RGW holds the key, the module, proof 1 (the resolved configuration of both paths
+equal key by key but the input) and proof 2 (COVL's SBF file against the RINEX replay). This card holds what followed:
+the rehearsal on one clock, the epoch close and the RTCM input; then speed 1, the events and a live a priori as they
+land. The 1 s cadence and its carry are card [U1S](../user-ar/U1S-USER-AT-ONE-SECOND-CADENCE-AND-CARRY.md)'s.
+
+Keys (all default off; ledger rows UNVALIDATED or PARAM): `network.closed_loop.live`; the shared clock
+`network.pace.speed`, `anchor_wall_unix_s`, `anchor_data_gps_s`, `stall_at_gps_s`, `stall_s` (a test key for
+rehearsals, never for a field arm); `realtime.input_format` "rtcm" on the live user, with the station's header from
+`network.closed_loop.station.antenna`, `radome`, `antenna_delta_hen`, `approx_position_ecef` and `receiver_type` when
+the receiver has no observation file. The epoch close has no key: it is the live user's rule.
+
+## 2. 2026-12-17: the plain rehearsal, forecast and measurement
+
+**In one line:** two processes on one clock at speed 10 for six hours missed no epoch; the network wrote the same
+product as its engine unpaced, and the user's filter equalled its unpaced replay at every epoch.
+
+Forecast written and accepted before the run (`FORECAST_plain10.md`), result `REHEARSAL_plain10.md`, launcher and
+checker `rehearse.py`, all in `D:/GnssProcessorSupport/gates/live_rehearsal`; run folder
+`D:/GnssProcessorSupport/runs_reh/reh_plain10` (`net`, `user`, `replay`, `net_unpaced`, `rinex`). Producer: the
+two-system Oregon network of day 316 at 4 threads (the arm of round 34a's stage x2,
+`runs_r34/_rap_x2t4_n316_24/arm.json`, 45 stations), its product flushed and ended by `Z` at each epoch, from 00:00
+(the 360 epochs before the window unpaced). User: COVL's SBF file read as it is written, the regional pair from the
+wire, the 1 s rows carried, wait 60 s. Engine m1217r34c (sha256[:16] b6326c77ebdcae9e). Window 2444:356400 (03:00)
+plus 6 h. Started 05:53:51, ended 06:35:54; network exit 0 (2,522 s), user exit 0 (2,252 s). The stop rule (more than
+10 epochs behind for a minute inside the window) never fired; the watch read 0.2 to 1.1 epochs from the clock.
+
+| quantity | forecast | measured |
+|---|---|---|
+| producer's lateness (written after the epoch) | median 2.3 s, largest 4.2 s of data | median 2.19 s, largest 3.88 s of data (751 paced epochs, every one waited for the clock) |
+| network epochs behind the clock | 0 | 0 (largest 0.00 s) |
+| age of a carried 1 s row | 1.0 to 1.1 s of data, 0.10 to 0.11 s of wall; bar 0.5 s | median 1.107 s of data (0.111 s wall), 99th 0.121 s wall, largest 0.384 s wall; 0 of 21,588 over the bar |
+| age of an update row | median about 3.5 s, largest about 7 s of data | median 2.74 s, largest 5.81 s of data (0.27 and 0.58 s wall) |
+| user epochs missed, withheld, late, out of order, outages, decided at the end | 0 | 0 of each; 720 network epochs run complete, wait at the decision median 1.0 s, largest 3.0 s |
+| measure 1: paced product against an unpaced product | equal to the byte (data lines, less `Z`, `zend`) | equal against the same arm unpaced on the same engine (`net_unpaced`): 949,694 of 949,694 data lines, 1,110 epochs. Against x2t4 (engine m1216r34a): different from line 4 at the 13th digit |
+| measure 2: the user against its unpaced replay | trace equal at every epoch; update positions equal; carried rows of the same anchor equal at about 97 % | `closed_loop_trace.csv` 720 of 720 rows equal; update positions 720 of 720 equal; carried rows of the same anchor 19,856 of 20,193 equal (98.3 %), positions 19,871; the others up to 16.0 mm apart |
+| the user against the RINEX replay of the same product | the same holds and integers at every epoch; positions after the first hold median 0.22 mm, largest 3.0 mm | first hold 356850 in both; ar_gate equal at 720 of 720; num_fixed and n_held differ at 5 epochs (G26 at 369180 to 369270 and G16 at 374190 held by the replay only); every integer held by both equal with the reference satellite taken out (707 epochs); positions after the first hold median 0.20 to 0.44 mm by hour, largest 9.43 mm |
+| the user's accuracy | first hold about 7.5 min; 3D median about 26 mm after the first hour | first hold 6.5 min after the start; 3D median 16.8 mm after the first hour, 95th percentile 34.1 mm; 706 of 720 epochs with holds |
+
+The departures:
+
+1. **Measure 1 against x2t4.** The paced product equals its own engine's unpaced product line for line, so the pace
+   changes nothing the network writes. x2t4 was made by m1216r34a; the two engines' products differ from the first
+   epoch at the 13th digit (`B,E04,C1C,-1.535619161224148` against `...225522`). The forecast's premise that round 34c's
+   networks equal 34a's holds to the digits that matter here, not to the byte (section 5, item 3).
+2. **The RINEX row.** The live user hands its reference satellites over 14 times in the six hours, the RINEX replay 4
+   times: the live user's ephemerides are the receiver's as they arrive, the replay's navigation file holds each record
+   from the start (proof 2, card RGW). At 369150 the live user hands GPS over from G29 to G18 (the replay at 375810);
+   G26's wide-lane rounding restarts against the new reference and G26 is held four epochs later than in the replay.
+   All 62 epochs with positions more than 1 mm apart after the first hold fall within 30 minutes after a handover that
+   only one of the two runs makes; the largest, 9.43 mm, is 30 s after the live user's Galileo handover E10 to E12.
+3. The update row's age is better than forecast: the product tail is read every 200 ms, not up to every 2 s.
+
+Not proved by this run: speed 1 (a carried row's age at speed 1 was 1 s of wall by construction before the epoch
+close of section 3); a stall, a restart and a late user; the RTCM input (section 4); a live a priori (the producer
+runs on CODE's final orbits and clocks); the producer's inputs (station files read whole, every station present);
+the transport (the product is a file on one disk, the receiver a file).
+
+## 3. 2026-12-17: the epoch close (67e0f3c, engine m1217ec1)
+
+**The defect:** the live user joined a receiver's blocks of one time into one epoch and handed it on only when a
+block of a later time arrived. COVL's SBF file has Meas3Ranges every second, MeasEpoch every fifth second and no
+EndOfMeas, so every 1 s epoch reached the user at least one second late.
+
+**The mend** (`realtime/ObsEpochAssembly`): an epoch closes on the receiver's last block, known in one of three ways:
+the end-of-epoch block (SBF EndOfMeas, 5922) when the receiver sends one (from then on it alone closes an epoch); else
+the block kind that ended three epochs and was never followed by a block of the same time (Meas3Ranges, 4109, on
+COVL); else a block of a later time or a time-out of 0.3 s on the input's clock (the shared clock's data time when
+paced, the wall on a live stream, none on an unpaced file). A lost block costs one late epoch, not a stuck one. A
+block of an epoch already closed is dropped and counted, and its kind no longer closes an epoch. A run-end line counts
+the epochs by the way they closed and asks for EndOfMeas when the receiver sent none. Tests: suite `ObsEpochClose`.
+
+**Results** (`D:/GnssProcessorSupport/gates/live_rehearsal/epoch_close/READINGS.md`; plain Debug suite of 67e0f3c:
+6,525 cases in 929 suites, 6,419 passed, 106 skipped, 0 failed):
+
+- **Unpaced, unchanged.** The rehearsal's user on COVL's SBF file, 03:00 to 06:00, on m1217ec1 against m1217r34c:
+  `closed_loop_trace.csv`, `closed_loop_carry.csv` and `closed_loop_sat_trace.csv` equal byte for byte. 20,264 epochs
+  closed on Meas3Ranges, 3 by a block of a later time (before the kind is learnt), 0 by the time-out. The last epoch
+  closes on its own last block, so the reader stops one block earlier (24,322 blocks against 24,323).
+- **Paced at speed 10, one hour of data, old and new engines side by side on one clock** (120 update epochs, 356070 to
+  359640, `start_offset_hours` 0):
+
+| age of a row, data seconds | old: median | p95 | largest | new: median | p95 | largest |
+|---|---|---|---|---|---|---|
+| carried 1 s rows | 1.109 | 1.181 | 6.769 | 0.110 | 0.183 | 16.887 |
+| update rows | 1.225 | 1.313 | 7.735 | 0.231 | 0.328 | 17.852 |
+
+  After the first 30 s: old carried rows all over 0.5 s (3,441 of 3,441, largest 1.430 s), new 0 of 3,451 over 0.5 s
+  (largest 0.431 s; update rows largest 0.461 s). The largest ages of both are the window's first epoch (the filter's
+  start) and the carried rows queued behind it; on the new engine that first epoch took 1.79 s of wall against 0.77 s
+  on the old one, in the same second on the same machine. A start transient, not repeated in the hour.
+
+## 4. 2026-12-17: RTCM on the live path (b22e977, d0ba252, 0d4e32c; int 957b193; engine m1217rt2)
+
+**What is built** (b22e977; the desk study `RTCM_LIVE_DESK.md`):
+
+- `realtime.input_format` "rtcm" beside "sbf" on the live user, on the SBF user's epoch-close rule: the MSM with the
+  multiple-message bit clear is the end-of-epoch mark, also when its system is not used. A block of an epoch the mark
+  closed means the receiver marks something else: the marks are ignored from then on (counted) and epochs close on the
+  learnt message type, else on the next time. MSM6 is refused aloud (one error line, a run-end count).
+- **Loss of lock from the lock times** (`LockTimeTracker::updateTimed`): RTKLIB's two cases (the lock time decreased;
+  zero twice) and one more, a lock time shorter than the time since the signal's previous epoch (lost and regained in
+  a gap). Always on in the live user, counted by rule at the run end; the older paths are unchanged.
+- The stream's week is taken from the network's first record (`seedTimeAnchor`), not from the host clock.
+- RTCM 1045 (Galileo F/NAV) decoded; the Galileo data source marked as RINEX writes it (F/NAV 258, I/NAV 517).
+- **The station's header without a RINEX file:** `network.closed_loop.station.antenna`, `radome`,
+  `antenna_delta_hen`, `approx_position_ecef`, `receiver_type`, read only by the live user with `rinex_path` empty and
+  refused beside a `rinex_path`. An antenna the ANTEX file does not hold stops the start; a wrong a priori does not.
+  RTCM 1033 and 1005 / 1006 are compared with the header and a difference is logged at its first sight, never applied.
+- The shared clock paces an RTCM file: an MSM at its epoch, a navigation message at the time of the message before it.
+- d0ba252: a test asserted that 1045 has no decoder; it now decodes one. 0d4e32c: the loader kept a live user without
+  `rinex_path` disabled ("consumer station is incomplete"); it now takes the header keys in its place on the live path
+  only. Plain Debug suite of 0d4e32c: 6,536 cases in 930 suites, 6,430 passed, 106 skipped, 0 failed.
+
+**The streams** (`D:/GnssProcessorSupport/gates/live_rehearsal/rtcm_live/conv`): RTKLIB 2.4.2 p13's encoder
+(`rtcm3e.c`, a copy with `MAXPRNGAL` 36, else E31 and above are dropped) writes COVL's 1 s RINEX file of day 316
+(sbf2rin 13.2.0, 00:00 to 06:05, 20,567 epochs) as MSM7 or MSM5 with 1006 and 1033 every 60 s. C0: the IGS
+navigation file, every record at the start; C1: the receiver's own navigation, each record at its transmission time.
+RTKLIB's own decoder reads every observable back (0 missing on either side); the differences are the MSM steps (code
+0.161 mm rms on MSM7, 5.16 mm on MSM5; phase 0.040 and 0.161 mm). The encoder takes a whole number of cycles off each
+arc's phase (230 arcs, listed), so an RTCM user's integers are compared with that number taken out.
+
+**The user against the replay** (window 03:00 to 06:00, the product of `runs_r33/_rap_B47x_n316_24`; fc: the
+rehearsal's user, p1: the 1 s user without the pair; r: the RINEX replay, l: the SBF live user; record
+`rtcm_live/RTCM_RESULTS.md`):
+
+| arm against | holds by epoch (num_fixed, n_held, ar_gate) | first hold | integers equal (arc constants out) | 3D after the first hold: median / largest / epochs over 1 mm |
+|---|---|---|---|---|
+| fc C0 MSM7 vs r | 0 / 0 / 0 differ of 360 | 356850 both | 346 of 346 | 0.10 / 0.42 mm / 0 |
+| fc C0 MSM7 vs l | 0 / 0 / 0 | 356850 both | 346 of 346 | 0.25 / 2.86 mm / 3 |
+| fc C0 MSM5 vs r | 0 / 0 / 0 | 356850 both | 346 of 346 | 0.41 / 1.40 mm / 18 |
+| fc C1 MSM7 vs l | 0 / 0 / 0 | 356850 both | 346 of 346 | 0.22 / 0.74 mm / 0 |
+| fc C1 MSM7 vs r | 0 / 0 / 0 | 356850 both | 346 of 346 | 0.14 / 2.65 mm / 3 |
+| p1 C0 MSM7 vs r | 0 / 0 / 0 | 357090 both | 338 of 338 | 0.20 / 1.01 mm / 2 |
+| reference: fc l vs r | 0 / 0 / 0 | 356850 both | 346 of 346 (raw) | 0.22 / 3.01 mm / 3 |
+
+C0 sides with the RINEX replay (the same navigation file), C1 with the SBF live user (the receiver's navigation).
+Without the arc constants taken out no epoch has equal integers (the sign check). The RINEX and SBF users are
+unchanged by the branch (16 trace files equal to m1217r34c's runs byte for byte). CPU of one fc arm: RTCM 31.8 s user,
+SBF 44.4 s, RINEX 42.2 s. Station messages: 339 RTCM 1033 and 339 RTCM 1006 read, none differing from the keys.
+
+**Loss of lock.** On every C0 MSM7 arm: 1,379,116 lock times read, the bit set 476 times: 81 decreased, 164 zero twice
+(together RTKLIB's own decoder count, 245), 231 shorter than the interval. The MSM lock indicator is the lower end of
+a doubling range, so the third rule also fires on a signal locked longer than the interval; the managing session kept
+the rule (it errs on the safe side) and asked how often it cuts an arc older than 10 s
+(`rtcm_live/LOCK_C1.md`, `conv/lock_census.py`, whose totals equal the engine's line): on C1 MSM7, never (0 of 231
+over six hours, 0 of 54 in the window); every flag falls on an arc's second second, one after each arc start. On MSM5,
+5 in six hours (1 in the window), each after a gap of 19 to 26 minutes with the 4-bit indicator at its top value
+(8.7 min). Per system in the window, the stream's arc starts are GPS 38 and Galileo 16 against the receiver's own
+loss-of-lock bits (sbf2rin of the SBF file) GPS 40 and Galileo 16; Galileo equal signal by signal, GPS L1C 13 against
+9 and L2W 12 against 18. The filter sees the same in every arm: 1 satellite-epoch reset on a taken signal, 0 carry
+exits on loss of lock.
+
+**Paced at speed 10, one hour** (`_rap_lv_rt3_pace_c0m7`, as the SBF reading of section 3): carried 1 s rows median
+0.101 s of data, p95 0.173 s, after the first 30 s largest 0.296 s (0 of 3,447 over 0.5 s); update rows median
+0.228 s; 3,601 of 3,601 epochs closed on their end mark, 0 by the time-out, 0 dropped.
+
+## 5. Open
+
+1. **Speed 1, one hour**, on an engine of int: the RTCM stream C1 MSM7 as the user's input, the two-system Oregon
+   network beside it. Bars: carried rows under 0.5 s of wall, no missed epoch, the filter's trace equal to the replay.
+2. **The events at speed 10**: the producer stalled 3 and 10 minutes, the producer restarted, a user started two hours
+   late; after the queue's long skip (`user/queue-long-skip-2026-12-17`) is on int.
+3. **The 13th digit** of measure 1: x2t4's product (m1216r34a) against the rehearsal's (m1217r34c). Ten epochs of each
+   arm on both engines decide between an arm key (`emit_epoch_end`, `product_flush_per_epoch`, the duration), the
+   engines and the threaded algebra (queued).
+4. **Reference satellite handovers**: 14 in the live user against 4 in the replay over six hours (later list).
+5. **A live a priori**: the producer here runs on CODE's final orbits and clocks; on broadcast clocks the same day's
+   first hold moves from 8.5 to 46 min (`gates/live_apriori_2026-12-17`). Not tested by a rehearsal.
+6. **The transport**: TCP and NTRIP inputs are coded but not run in a rehearsal; the product is a file on one disk.
+7. **GPS loss-of-lock counts** on L1C and L2W differ from the receiver's (section 4); not traced.
+8. **The start transient** of the epoch-close engine (1.79 s of wall for the window's first epoch against 0.77 s, one
+   pair); not measured on an idle machine.

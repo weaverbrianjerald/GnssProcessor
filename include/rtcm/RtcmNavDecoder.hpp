@@ -9,7 +9,8 @@
  *   - 1020  GLONASS ephemeris (PZ-90 state)
  *   - 1042  BeiDou D1 ephemeris
  *   - 1044  QZSS ephemeris
- *   - 1046  Galileo I/NAV ephemeris
+ *   - 1045  Galileo F/NAV ephemeris (data source marked F/NAV: kGalileoSourceFnav)
+ *   - 1046  Galileo I/NAV ephemeris (data source marked I/NAV: kGalileoSourceInav)
  *
  * Mirrors @c RtcmSsr: each decoder assumes DF002 (the 12-bit message type)
  * was already consumed by @c RtcmParser::parseHeader, so it skips the first
@@ -44,8 +45,8 @@ struct DecodeResult {
 
 /// @brief True for the broadcast-ephemeris message types this decoder handles.
 /// @param msg_type The 12-bit DF002 message-type value.
-/// @return True for 1019 (GPS), 1020 (GLONASS), 1042 (BeiDou), 1044 (QZSS) and 1046 (Galileo
-///         I/NAV); false for every other type.
+/// @return True for 1019 (GPS), 1020 (GLONASS), 1042 (BeiDou), 1044 (QZSS), 1045 (Galileo F/NAV)
+///         and 1046 (Galileo I/NAV); false for every other type.
 bool isBroadcastEphemerisType(uint16_t msg_type);
 
 /**

@@ -95,6 +95,16 @@ struct RegionalWireUser;       // realtime/NetworkRegionalWire.hpp (the regional
 class SbfParser;               // sbf/SbfParser.hpp (one decoded SBF block)
 class NetworkZwdPrior;         // realtime/NetworkZwdPrior.hpp (the user's wet-delay seed, network.closed_loop.zwd_prior)
 
+/// One RTCM frame decoded for the live user (@ref RealTimeEngine::decodeRtcmFrame).
+struct RtcmLiveFrame {
+    int msg_type{ -1 };                                      ///< DF002, or -1 when the frame did not parse.
+    std::optional<RtcmMsmFrameHeader> msm;                   ///< The MSM header, when an MSM4, MSM5 or MSM7.
+    std::vector<RinexObservation> obs;                       ///< Its observations (an MSM's).
+    std::vector<RtcmStationCoords> station_coords;           ///< A 1005 or 1006.
+    std::vector<RtcmReceiverAntennaDescriptor> descriptors;  ///< A 1033.
+    std::size_t navigation{ 0 };                             ///< Broadcast records put into the live store.
+};
+
 /**
  * @brief Self-contained real-time PPP processing engine.
  *
@@ -273,6 +283,55 @@ public:
      * @return Up, east, north (m).
      */
     Eigen::Vector3d headerAntennaDeltaHen() const;
+
+    /**
+     * @brief Decode one RTCM frame for the live user without processing an epoch: its broadcast ephemeris goes into
+     *        the live ephemeris store (as the receiver's, never over an IGS-stream record), and its observations, MSM
+     *        header and station messages are returned.
+     *
+     * The live user (@c network.closed_loop.live) joins the messages of one epoch itself
+     * (realtime/ObsEpochAssembly.hpp).  The frame goes through the engine's persistent parser, so the stream time
+     * continues from frame to frame; @ref seedRtcmTimeAnchor gives it its first value.  The loss-of-lock bits from
+     * the lock times are the caller's (realtime/RtcmLiveInput.hpp).
+     *
+     * @param frame One complete RTCM 3 frame.
+     * @return What the frame held.
+     */
+    RtcmLiveFrame decodeRtcmFrame(const std::vector<uint8_t>& frame);
+
+    /**
+     * @brief Give the RTCM parser's stream time its first value (a file of another day replayed now would otherwise
+     *        take its weeks from the host clock).
+     * @param gps_s Continuous GPS seconds near the stream's first epoch.
+     */
+    void seedRtcmTimeAnchor(double gps_s) { rtcm_parser_.seedTimeAnchor(gps_s); }
+
+    /**
+     * @brief The header of a receiver without an observation file, from its station entry; read by
+     *        @c initialize when no observation file is configured.  Call before @c initialize.
+     * @param station The station entry (antenna, radome, antenna_delta_hen, approx_position_ecef, receiver_type).
+     */
+    void setStationHeader(const StationConfig& station) { station_header_ = station; }
+
+    /**
+     * @brief Whether the receiver's antenna (the header's, or the station entry's) has an ANTEX entry, with its
+     *        radome or radome NONE.  Valid after @c initialize.
+     * @return True when an entry matched.
+     */
+    bool receiverAntennaMatched() const;
+
+    /**
+     * @brief The receiver antenna type the engine uses (ANT # / TYPE).  Valid after @c initialize.
+     * @return The type, empty when none.
+     */
+    std::string receiverAntennaType() const;
+
+    /**
+     * @brief The a priori of the header (or the station entry) reduced to the antenna reference point.
+     *        Valid after @c initialize.
+     * @return ECEF (m); zero without one.
+     */
+    Eigen::Vector3d headerArpPosition() const;
 
     /**
      * @brief Feed a set of observations directly (e.g. from RTCM replay file).
@@ -2125,6 +2184,7 @@ private:
     // Processing components (same as Application, but owned here).
     std::unique_ptr<ProductParser>       product_parser_;
     std::unique_ptr<RinexParser>         rinex_parser_;
+    std::optional<StationConfig>         station_header_;   ///< The header of a receiver without a file (setStationHeader).
     std::unique_ptr<StateManager>        state_manager_;
     std::unique_ptr<PppModel>            ppp_model_;
     std::unique_ptr<MeasurementModel>    meas_model_;

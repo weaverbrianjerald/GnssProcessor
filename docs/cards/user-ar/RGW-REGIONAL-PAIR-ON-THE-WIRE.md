@@ -449,3 +449,8 @@ block arrives, so every 1 s output is at least one second old (mend ordered 2026
 **The plain rehearsal** (two systems, speed 10, six hours): forecast pre-registered and accepted,
 `D:/GnssProcessorSupport/gates/live_rehearsal/FORECAST_plain10.md`; launcher `rehearse.py` in the same folder; run
 `D:/GnssProcessorSupport/runs_reh/reh_plain10`, started 05:53. Results follow in a later entry.
+
+## 2026-12-17: the live user continues in card LVU
+
+The plain rehearsal's results against its forecast, the epoch close (67e0f3c) and the RTCM input (b22e977, d0ba252,
+0d4e32c; int 957b193) are in card [LVU](../realtime/LVU-LIVE-USER.md), with the live user's later results.

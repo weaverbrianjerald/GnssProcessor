@@ -72,6 +72,7 @@ ObsEpoch closeEpoch(ObsEpochAssembly& a, long long& how) {
     ++how;
     a.open = false;
     a.closed_any = true;
+    a.closed_by_end_block_last = false;
     a.closed_s = TimeUtils::continuousGpsSeconds(a.time);
     a.closed_last_kind = a.last_kind;
     return ObsEpoch{ a.time, std::move(a.obs) };
@@ -80,7 +81,7 @@ ObsEpoch closeEpoch(ObsEpochAssembly& a, long long& how) {
 } // namespace
 
 bool obsBlockKindEndsEpochs(const ObsEpochAssembly& a, int kind) {
-    if (a.end_block_seen || kind == 0) return false;
+    if ((a.end_block_seen && !a.end_block_distrusted) || kind == 0) return false;
     const auto it = a.kinds.find(kind);
     return it != a.kinds.end() && it->second.followed == 0 && it->second.ended >= a.learn_epochs;
 }
@@ -103,9 +104,11 @@ std::vector<ObsEpoch> obsEpochAdd(ObsEpochAssembly& a, std::vector<RinexObservat
         done.push_back(closeEpoch(a, a.closed_by_next));   // a later block completes the epoch
     } else if (a.closed_any && t <= a.closed_s + kSameEpochS) {
         if (std::abs(t - a.closed_s) <= kSameEpochS) {
-            // The epoch handed on last had another block: the kind that closed it does not end epochs after all.
+            // The epoch handed on last had another block: the kind that closed it does not end epochs after all,
+            // and an end block that closed it does not mark the receiver's last block.
             ++a.after_close;
             if (a.closed_last_kind != 0) ++a.kinds[a.closed_last_kind].followed;
+            if (a.closed_by_end_block_last) a.end_block_distrusted = true;
         } else {
             ++a.late_blocks;
         }
@@ -118,8 +121,14 @@ std::vector<ObsEpoch> obsEpochAdd(ObsEpochAssembly& a, std::vector<RinexObservat
 
 std::optional<ObsEpoch> obsEpochEndBlock(ObsEpochAssembly& a, double time_s) {
     a.end_block_seen = true;
+    if (a.end_block_distrusted) {
+        ++a.end_blocks_ignored;
+        return std::nullopt;
+    }
     if (!a.open || std::abs(time_s - TimeUtils::continuousGpsSeconds(a.time)) > kSameEpochS) return std::nullopt;
-    return closeEpoch(a, a.closed_by_end_block);
+    ObsEpoch done = closeEpoch(a, a.closed_by_end_block);
+    a.closed_by_end_block_last = true;
+    return done;
 }
 
 std::optional<ObsEpoch> obsEpochDue(ObsEpochAssembly& a, double now_s) {
@@ -145,8 +154,12 @@ std::string obsEpochClosingLine(const ObsEpochAssembly& a) {
         a.closed_by_end_block, a.closed_by_last_kind, a.closed_by_next, a.closed_by_timeout, a.timeout_s,
         a.closed_at_end, a.after_close, kinds.empty() ? "none" : kinds);
     if (!a.end_block_seen)
-        line += fmt::format("; the receiver sent no end-of-epoch block (SBF EndOfMeas, {}): a field receiver should "
-                            "be set to send it, so that each epoch closes on its own last block", kSbfEndOfMeas);
+        line += fmt::format("; the receiver sent no {}: a field receiver should be set to send it, so that each "
+                            "epoch closes on its own last block", a.end_block_name);
+    if (a.end_block_distrusted)
+        line += fmt::format("; a block came after an epoch the {} closed, so {} later one(s) were ignored: the "
+                            "receiver does not send it after its last block of an epoch", a.end_block_name,
+                            a.end_blocks_ignored);
     return line;
 }
 
