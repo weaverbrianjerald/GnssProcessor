@@ -499,6 +499,16 @@ const FingerprintToken kFingerprintTokens[] = {
     // is unchanged.
     {"network.brdc_select", [](Scope s) { return s.config.networkAprioriBrdcClock(); },
      [](Scope s) { return Tokens{fmt::format("nbp:sel={}", static_cast<int>(s.config.networkBrdcSelect()))}; }},
+    // Under brdc_rts the Galileo message, the feed rule and the switch delay decide which broadcast record each
+    // carried clock refers to at each epoch, so they are part of the frame.  Appended only when one is not the
+    // default, so every other fingerprint is unchanged.
+    {"network.brdc_galileo_source, network.brdc_feed, network.brdc_switch_delay_s",
+     [](Scope s) { return s.config.networkBrdcGalileoFnav() || s.config.networkBrdcFeedTransmission(); },
+     [](Scope s) {
+         return Tokens{fmt::format("brdcfeed:gal={},tx={},sw={}", s.config.networkBrdcGalileoFnav() ? "fnav" : "any",
+                                   s.config.networkBrdcFeedTransmission() ? 1 : 0,
+                                   s.config.networkBrdcSwitchDelayS())};
+     }},
     // The tracked a priori puts the carried clock on the frame a + U: a resume across the
     // knob would fold a clock carry in the other frame.  Appended only when armed.
     {"network.apriori_clock_track",

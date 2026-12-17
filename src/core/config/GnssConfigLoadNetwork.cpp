@@ -5081,6 +5081,43 @@ namespace GnssProcessor {
                 log->info("Network: network.brdc_galileo_source = fnav: the broadcast a priori takes the Galileo F/NAV "
                           "records only (the (E1, E5a) clock); the product's S line names it (galsrc=fnav).");
         }
+        // The feed rule of the broadcast records (brdc_rts only).  "toc" (the default) feeds each record at its toc;
+        // "transmission" at its transmission time plus network.brdc_switch_delay_s, as a live network holds the
+        // records of its stream: the network keeps evaluating and stamping the records it holds until a new one is
+        // the switch delay old.  The S line names both (brdcfeed=, brdcswitch=) for the users.
+        {
+            std::string fr = jval<std::string>(json, "network.brdc_feed", "brdc_feed", std::string{"toc"});
+            std::transform(fr.begin(), fr.end(), fr.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (fr != "toc" && fr != "transmission") {
+                log->error("Network: network.brdc_feed '{}' is not a rule; 'toc' (each record at its clock reference "
+                           "time, the default) or 'transmission' (at its transmission time plus "
+                           "network.brdc_switch_delay_s).", fr);
+                return false;
+            }
+            network_brdc_feed_transmission_ = (fr == "transmission");
+            if (network_brdc_feed_transmission_ && network_apriori_source_ != NetworkAprioriSource::BrdcRts) {
+                log->error("Network: network.brdc_feed 'transmission' is read only under network.apriori_source "
+                           "brdc_rts (sp3_brdc_clock already feeds its records by transmission time).");
+                return false;
+            }
+            network_brdc_switch_delay_s_ = jval<double>(json, "network.brdc_switch_delay_s", "brdc_switch_delay_s", 0.0);
+            if (!std::isfinite(network_brdc_switch_delay_s_) || network_brdc_switch_delay_s_ < 0.0
+                || network_brdc_switch_delay_s_ > 3600.0) {
+                log->error("Network: network.brdc_switch_delay_s {} is out of range (0 to 3600 s).",
+                           network_brdc_switch_delay_s_);
+                return false;
+            }
+            if (network_brdc_switch_delay_s_ > 0.0 && !network_brdc_feed_transmission_) {
+                log->error("Network: network.brdc_switch_delay_s {} is read only with network.brdc_feed "
+                           "'transmission'.", network_brdc_switch_delay_s_);
+                return false;
+            }
+            if (network_brdc_feed_transmission_)
+                log->info("Network: network.brdc_feed = transmission: each broadcast record enters the network's "
+                          "store at its transmission time plus {:g} s (network.brdc_switch_delay_s); the product's "
+                          "S line names both.", network_brdc_switch_delay_s_);
+        }
         // The broadcast a priori tracked by the IF-TD columns (card BRD): read only under
         // sp3_brdc_clock; its requirements are refused at the end of the section, on the
         // resolved values.  Changes the solve; fingerprinted.
@@ -14439,6 +14476,11 @@ namespace GnssProcessor {
             // replay's test delay.  Consumer side only, default 0, byte-identical.
             clc.epoch_wait_s             = cl.value("epoch_wait_s", 0.0);
             clc.replay_latency_s         = cl.value("replay_latency_s", 0.0);
+            // The receiver's lag behind the transmission of its broadcast records, a test key of the replay of a
+            // broadcast-referenced wire fed by transmission time (read and checked against the product in the replay).
+            clc.brdc_receiver_lag_s      = cl.value("brdc_receiver_lag_s", 0.0);
+            if (!std::isfinite(clc.brdc_receiver_lag_s) || clc.brdc_receiver_lag_s < 0.0)
+                throw std::runtime_error("network.closed_loop.brdc_receiver_lag_s must not be negative");
             if (!(clc.epoch_wait_s >= 0.0) || !(clc.replay_latency_s >= 0.0))
                 throw std::runtime_error("network.closed_loop.epoch_wait_s and replay_latency_s must not be negative");
             if (clc.replay_latency_s > 0.0 && clc.epoch_wait_s < clc.replay_latency_s)

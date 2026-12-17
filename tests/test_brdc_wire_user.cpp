@@ -10,13 +10,18 @@
  * orbit must be pinned to it too, or the orbit is the next record's.  Behind, the store does not hold it: the clock
  * gate fails and the satellite would keep the bare broadcast clock, so the rule leaves it out until the record arrives.
  *
+ * The network of such a wire may feed its store at each record's transmission time plus a switch delay; its user then
+ * feeds at the transmission time plus its own lag and keeps a third record, so below the switch delay it holds every
+ * record the network stamps and above it the leave-out rule acts (the cut-over cases at the end).
+ *
  * The stores are process-wide singletons (the ephemeris store) or owned here (the SSR store); every case clears the
- * ephemeris store and resets its Galileo source before and after use.
+ * ephemeris store and resets its Galileo source and its third-record setting before and after use.
  */
 #include <gtest/gtest.h>
 
 #include "corrections/GnssCorrections.hpp"
 #include "logging/LogManager.hpp"
+#include "products/BrdcRecordFeed.hpp"
 #include "products/LiveEphemerisStore.hpp"
 #include "products/NetworkProductIO.hpp"
 #include "products/ProductTypes.hpp"
@@ -27,6 +32,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -97,6 +103,7 @@ protected:
         auto& s = LiveEphemerisStore::getInstance();
         s.clear();
         s.setGalileoSource(LiveEphemerisStore::GalileoNavSource::Any);
+        s.setKeepEarlierRecord(false);
     }
     LiveEphemerisStore& eph() { return LiveEphemerisStore::getInstance(); }
 };
@@ -195,6 +202,28 @@ TEST(BrdcWireSLine, TheGalileoSourceRoundTripsAndIsAbsentWhenUnset) {
     EXPECT_NE(legend.find("[,galsrc=<source>]"), std::string::npos) << legend;
 }
 
+TEST(BrdcWireSLine, TheFeedRuleAndSwitchDelayRoundTripAndAreAbsentWhenUnset) {
+    SbasisContract c;
+    c.decl.reference_receiver_id = "REF00XXX";
+    c.apriori_product_id         = std::string(kBrdcAprioriPrefix) + "BRDC00IGS_R_20263160000_01D_MN.rnx";
+    c.present                    = true;
+    std::string s_line, legend;
+    const SbasisContract plain = roundTrip(c, "brdc_wire_feed_plain.txt", &s_line, &legend);
+    EXPECT_TRUE(plain.brdc_feed.empty());
+    EXPECT_DOUBLE_EQ(plain.brdc_switch_delay_s, 0.0);
+    EXPECT_EQ(s_line.find("brdcfeed"), std::string::npos) << s_line;
+    EXPECT_EQ(s_line.find("brdcswitch"), std::string::npos) << s_line;
+    EXPECT_EQ(legend.find("brdcfeed"), std::string::npos) << legend;
+
+    c.brdc_feed           = "transmission";
+    c.brdc_switch_delay_s = 120.0;
+    const SbasisContract tx = roundTrip(c, "brdc_wire_feed_tx.txt", &s_line, &legend);
+    EXPECT_EQ(tx.brdc_feed, "transmission");
+    EXPECT_DOUBLE_EQ(tx.brdc_switch_delay_s, 120.0);
+    EXPECT_NE(s_line.find(",brdcfeed=transmission,brdcswitch=120"), std::string::npos) << s_line;
+    EXPECT_NE(legend.find("[,brdcfeed=<rule>,brdcswitch=<s>]"), std::string::npos) << legend;
+}
+
 // ---------------------------------------------------------------------------
 // The orbit pinned to the clock's stamped record (item 2), the receiver ahead and behind.
 // ---------------------------------------------------------------------------
@@ -278,6 +307,38 @@ TEST_F(BrdcWireOrbitPin, TwoRecordsAheadTheStampedRecordIsNoLongerHeld) {
     EXPECT_FALSE(SsrCorrectionStore::iodeMatches(clk->iode, 40));
 }
 
+// With the third record kept (the user of a wire fed by transmission time), two records ahead the stamped record is
+// still found by its IODE; the closest-toe pick is unchanged (current or previous only).
+TEST_F(BrdcWireOrbitPin, TwoRecordsAheadWithTheThirdRecordKeptTheStampIsHeld) {
+    const GnssTime t{kWeek, 14460.0};
+    eph().setKeepEarlierRecord(true);
+    eph().insert(gpsRecord(40, 7200.0, 1.0e-4));
+    eph().insert(gpsRecord(41, 14400.0, 1.0e-4 + 2.0e-9));
+    eph().insert(gpsRecord(42, 21600.0, 1.0e-4 + 4.0e-9));
+    const auto clk = eph().computeSatelliteClock("G12", t, 40);
+    ASSERT_TRUE(clk.has_value());
+    EXPECT_EQ(clk->iode, 40);
+    EXPECT_NEAR(clk->bias, 1.0e-4, 1.0e-15);
+    const auto pv = eph().computeSatellitePV("G12", t, 40);
+    ASSERT_TRUE(pv.has_value());
+    EXPECT_EQ(pv->iode, 40);
+    const auto closest = eph().computeSatelliteClock("G12", t, -1);
+    ASSERT_TRUE(closest.has_value());
+    EXPECT_EQ(closest->iode, 41);                       // as without the setting
+    const auto sel = eph().selectedRecord("G12", t, 40);
+    ASSERT_TRUE(sel.has_value());
+    EXPECT_EQ(sel->eph.iode, 40);
+    EXPECT_TRUE(sel->from_igs);
+    // A fourth record pushes 40 out.
+    eph().insert(gpsRecord(43, 28800.0, 1.0e-4 + 6.0e-9));
+    const auto gone = eph().computeSatelliteClock("G12", t, 40);
+    ASSERT_TRUE(gone.has_value());
+    EXPECT_NE(gone->iode, 40);
+    EXPECT_TRUE(eph().keepEarlierRecord());
+    eph().clear();
+    EXPECT_TRUE(eph().keepEarlierRecord()) << "configuration survives clear()";
+}
+
 // ---------------------------------------------------------------------------
 // The satellite whose stamped record is not held is left out (item 3).
 // ---------------------------------------------------------------------------
@@ -348,6 +409,145 @@ TEST(BrdcWireStampedRecord, OutOfViewWhileLeftOutStaysOpenAndADuplicateIsDecided
     EXPECT_EQ(ev[0].kind, StampedRecordGate::EventKind::Back);
     EXPECT_DOUBLE_EQ(ev[0].gap_s, 90.0);              // includes the time out of view
     EXPECT_EQ(gate.counts().at("G12").epochs_out, 1u);
+}
+
+// ---------------------------------------------------------------------------
+// The cut-over with a network that switches a delay after transmission (network.brdc_feed transmission,
+// network.brdc_switch_delay_s 120) and a user fed at the transmission time plus its own lag.
+// ---------------------------------------------------------------------------
+
+/// A Galileo record of E04 (IODnav @p iode, toc = toe = @p toc_tow) transmitted at @p ttom_tow.
+BroadcastEphemeris sentGal(int iode, double toc_tow, double ttom_tow) {
+    BroadcastEphemeris e = galRecord(kFnav, toc_tow, 1.0e-4 + 1.0e-10 * iode);
+    e.iode                  = iode;
+    e.transmission_time     = GnssTime{kWeek, ttom_tow};
+    e.has_transmission_time = true;
+    return e;
+}
+
+/// Records every 600 s transmitted 660 s after their toc (as Galileo in 2026), except record 14, transmitted 60 s
+/// after record 13: record 13 is superseded before the switch delay is over.
+std::vector<BroadcastEphemeris> cutOverRecords() {
+    std::vector<BroadcastEphemeris> nav;
+    for (int k = 0; k < 8; ++k) {
+        const double toc  = 3600.0 + 600.0 * k;
+        const double ttom = (k == 4) ? (3600.0 + 600.0 * 3 + 660.0 + 60.0) : toc + 660.0;
+        nav.push_back(sentGal(10 + k, toc, ttom));
+    }
+    return nav;
+}
+
+constexpr double kGridStart = 4260.0;   // the first record's transmission
+constexpr double kGridEnd   = 9600.0;
+constexpr double kStep      = 30.0;
+
+/// The network's stamp at each epoch: the IODE of the record its store picks (closest toe), fed by transmission plus
+/// @p switch_s.  Epochs before the first record enters carry no stamp.
+std::map<double, int> networkStamps(double switch_s) {
+    auto& store = LiveEphemerisStore::getInstance();
+    store.clear();
+    store.setKeepEarlierRecord(false);   // the network's store is as before
+    BrdcRecordFeed net = BrdcRecordFeed::fromRecords(cutOverRecords(),
+                                                     BrdcFeedTiming{BrdcFeedRule::Transmission, switch_s});
+    std::map<double, int> stamps;
+    for (double t = kGridStart; t <= kGridEnd; t += kStep) {
+        net.feed(store, kWeek * 604800.0 + t);
+        if (const auto c = store.computeSatelliteClock("E04", GnssTime{kWeek, t})) stamps[t] = c->iode;
+    }
+    return stamps;
+}
+
+/// The user's epochs whose stamped record it does not hold, fed by transmission plus @p lag_s; the stamped-record
+/// rule's events go to @p gate.
+std::vector<double> notHeld(const std::map<double, int>& stamps, double lag_s, bool keep_third,
+                            StampedRecordGate& gate) {
+    auto& store = LiveEphemerisStore::getInstance();
+    store.clear();
+    store.setKeepEarlierRecord(keep_third);
+    BrdcRecordFeed user = BrdcRecordFeed::fromRecords(cutOverRecords(),
+                                                      BrdcFeedTiming{BrdcFeedRule::Transmission, lag_s});
+    std::vector<double> out_epochs;
+    std::set<std::string> out;
+    for (const auto& [t, stamped] : stamps) {
+        user.feed(store, kWeek * 604800.0 + t);
+        const auto c = store.computeSatelliteClock("E04", GnssTime{kWeek, t}, stamped);
+        const bool held = c && SsrCorrectionStore::iodeMatches(c->iode, stamped);
+        StampedRecordGate::SatState st;
+        st.sat = "E04"; st.stamped_iode = stamped; st.held_iode = c ? c->iode : -1; st.held = held;
+        gate.step({st}, t, out);
+        if (!held) out_epochs.push_back(t);
+    }
+    return out_epochs;
+}
+
+using BrdcWireCutOver = BrdcWireStores;
+
+// A record superseded before the switch delay is over still enters the network's store at its own instant and is
+// stamped until the next one enters: record 13 (transmitted at 6060) enters at 6180, record 14 (6120) at 6240.
+TEST_F(BrdcWireCutOver, ARecordSupersededBeforeItsDelayIsStillStampedUntilTheNextEnters) {
+    const auto stamps = networkStamps(120.0);
+    EXPECT_EQ(stamps.at(6150.0), 12);
+    EXPECT_EQ(stamps.at(6180.0), 13);
+    EXPECT_EQ(stamps.at(6210.0), 13);
+    EXPECT_EQ(stamps.at(6240.0), 14);
+    EXPECT_EQ(stamps.begin()->first, kGridStart + 120.0) << "nothing is stamped before the first record enters";
+}
+
+// At lag 0 and 60 s (below the switch delay) the user holds every stamped record; at lag 0 without the third record
+// it does not, while records 13 and 14 have both arrived and the network still stamps 12.
+TEST_F(BrdcWireCutOver, BelowTheSwitchDelayEveryStampIsHeldWithTheThirdRecord) {
+    const auto stamps = networkStamps(120.0);
+    ASSERT_FALSE(stamps.empty());
+    for (double lag : {0.0, 60.0}) {
+        StampedRecordGate gate;
+        EXPECT_TRUE(notHeld(stamps, lag, /*keep_third=*/true, gate).empty()) << "lag " << lag;
+        EXPECT_TRUE(gate.counts().empty()) << "lag " << lag;
+    }
+    StampedRecordGate gate;
+    const auto out = notHeld(stamps, 0.0, /*keep_third=*/false, gate);
+    EXPECT_EQ(out, (std::vector<double>{6120.0, 6150.0}));
+}
+
+// At lag 180 s (60 s above the switch delay) the user is behind at every switch: the leave-out rule acts for 60 s at
+// each one (120 s where record 13 is superseded within the delay), with one event at each edge.
+TEST_F(BrdcWireCutOver, AboveTheSwitchDelayTheLeaveOutRuleActsAtEachSwitch) {
+    const auto stamps = networkStamps(120.0);
+    StampedRecordGate gate;
+    const auto out = notHeld(stamps, 180.0, /*keep_third=*/true, gate);
+    ASSERT_FALSE(out.empty());
+    const auto& c = gate.counts().at("E04");
+    EXPECT_EQ(c.spells, 7u);                      // records 10, 11, 12, 13 with 14 (one spell), 15, 16, 17
+    EXPECT_EQ(c.epochs_out, 7u * 2u + 2u);        // 2 epochs at each switch, 2 more at record 13
+    EXPECT_DOUBLE_EQ(c.seconds_out, 7.0 * 60.0 + 60.0);
+    EXPECT_TRUE(gate.open().empty());
+}
+
+// The fit interval: under the delay the network keeps the record it holds until the new one is the delay old.  When
+// that record passes its fit interval first (GPS 4 h), the store gives no clock and no orbit: the network has no a
+// priori for the satellite at that epoch (it is not modelled and gets no clock record), and the user's rule sees no
+// stamp.  The new record restores it when it enters.
+TEST_F(BrdcWireCutOver, ThePreviousRecordPastItsFitIntervalGivesNoClockAndNoOrbit) {
+    BroadcastEphemeris r40 = gpsRecord(40, 7200.0, 1.0e-4);
+    r40.transmission_time = GnssTime{kWeek, 0.0};
+    r40.has_transmission_time = true;
+    BroadcastEphemeris r41 = gpsRecord(41, 21600.0, 1.0e-4 + 2.0e-9);
+    r41.transmission_time = GnssTime{kWeek, 21540.0};      // a late upload, 60 s before its toc
+    r41.has_transmission_time = true;
+    BrdcRecordFeed net = BrdcRecordFeed::fromRecords({r40, r41}, BrdcFeedTiming{BrdcFeedRule::Transmission, 120.0});
+    const auto at = [&](double tow) {
+        net.feed(eph(), kWeek * 604800.0 + tow);
+        return std::make_pair(eph().computeSatelliteClock("G12", GnssTime{kWeek, tow}),
+                              eph().computeSatellitePV("G12", GnssTime{kWeek, tow}));
+    };
+    const auto before = at(21600.0);                       // 40 is 4 h old: inside its fit interval
+    ASSERT_TRUE(before.first.has_value());
+    EXPECT_EQ(before.first->iode, 40);
+    const auto gap = at(21630.0);                          // 40 is past it, 41 is not yet 120 s old
+    EXPECT_FALSE(gap.first.has_value());
+    EXPECT_FALSE(gap.second.has_value());
+    const auto after = at(21660.0);                        // 41 enters
+    ASSERT_TRUE(after.first.has_value());
+    EXPECT_EQ(after.first->iode, 41);
 }
 
 } // namespace

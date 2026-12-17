@@ -1208,6 +1208,52 @@ TEST(NetworkAprioriSourceConfig, BrdcGalileoSourceFnavUnderBrdcRtsOnly) {
     }
 }
 
+// network.brdc_feed and network.brdc_switch_delay_s: "transmission" is read under brdc_rts only, the delay only with
+// it and only from 0 to 3600 s; the defaults are "toc" and 0.
+TEST(NetworkAprioriSourceConfig, BrdcFeedTransmissionAndSwitchDelayUnderBrdcRtsOnly) {
+    LogManager log;
+    const std::string brdc = "    \"apriori_source\": \"brdc_rts\",\n"
+                             "    \"estimate_sat_code_bias\": true,\n"
+                             "    \"w6_iono_constraint\": \"none\",\n"
+                             "    \"sat_gf_datum\": \"broadcast_tgd\",\n";
+    const auto load = [&](const char* name, const std::string& body, GnssConfig& cfg) {
+        const fs::path p = writeTempConfig(name, networkConfig(kGpsGal, kPriosGps, body));
+        const bool ok = cfg.loadFromJson(p, log);
+        std::error_code ec; fs::remove(p, ec);
+        return ok;
+    };
+    {
+        GnssConfig cfg;
+        ASSERT_TRUE(load("apri_brdc_feed_default", brdc, cfg));
+        EXPECT_FALSE(cfg.networkBrdcFeedTransmission());
+        EXPECT_DOUBLE_EQ(cfg.networkBrdcSwitchDelayS(), 0.0);
+    }
+    {
+        GnssConfig cfg;
+        ASSERT_TRUE(load("apri_brdc_feed_tx", brdc + "    \"brdc_feed\": \"transmission\",\n"
+                                                     "    \"brdc_switch_delay_s\": 120,\n", cfg));
+        EXPECT_TRUE(cfg.networkBrdcFeedTransmission());
+        EXPECT_DOUBLE_EQ(cfg.networkBrdcSwitchDelayS(), 120.0);
+    }
+    {
+        GnssConfig cfg;
+        EXPECT_FALSE(load("apri_brdc_feed_bad", brdc + "    \"brdc_feed\": \"ttom\",\n", cfg));
+    }
+    {
+        GnssConfig cfg;   // a delay without the transmission feed
+        EXPECT_FALSE(load("apri_brdc_feed_delay_toc", brdc + "    \"brdc_switch_delay_s\": 120,\n", cfg));
+    }
+    {
+        GnssConfig cfg;   // out of range
+        EXPECT_FALSE(load("apri_brdc_feed_delay_big", brdc + "    \"brdc_feed\": \"transmission\",\n"
+                                                             "    \"brdc_switch_delay_s\": 4000,\n", cfg));
+    }
+    {
+        GnssConfig cfg;   // the transmission feed under the precise a priori
+        EXPECT_FALSE(load("apri_sp3_feed_tx", "    \"brdc_feed\": \"transmission\",\n", cfg));
+    }
+}
+
 // service_mode does not arm apriori_source (an input-source selection, orthogonal
 // to the toggle bundle): a service run left at the default stays Sp3, and an
 // explicit brdc_rts is preserved through the bundle.

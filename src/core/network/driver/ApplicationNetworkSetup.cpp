@@ -532,10 +532,19 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                        nav_path.string());
             return 1;
         }
-        std::stable_sort(nav.begin(), nav.end(),
-                         [&](const BroadcastEphemeris& a, const BroadcastEphemeris& b) {
-                             return navAvailabilityGpsSeconds(a) < navAvailabilityGpsSeconds(b);
-                         });
+        // The feed rule (network.brdc_feed, network.brdc_switch_delay_s): by toc (the default, as above), or at the
+        // transmission time plus the switch delay, as a live network holds the records of its stream: the network then
+        // keeps evaluating and stamping the records it holds until a new record is the switch delay old since its
+        // transmission.  BrdcRecordFeed::stage is the one definition the replay's feed also calls; under the
+        // transmission rule a record without a transmission time is dropped (counted below).
+        setup.brdc_feed_timing.rule    = config_.networkBrdcFeedTransmission() ? BrdcFeedRule::Transmission
+                                                                               : BrdcFeedRule::Toc;
+        setup.brdc_feed_timing.delay_s = config_.networkBrdcSwitchDelayS();
+        const std::size_t n_no_transmission = BrdcRecordFeed::stage(nav, setup.brdc_feed_timing);
+        if (setup.brdc_feed_timing.rule == BrdcFeedRule::Transmission)
+            log->info("Network (brdc_rts): records are fed at their transmission time plus a switch delay of {:.0f} s "
+                      "(network.brdc_feed transmission); {} records without a transmission time are dropped.",
+                      setup.brdc_feed_timing.delay_s, n_no_transmission);
         brdc_nav_staged = std::move(nav);
         // One Galileo message (network.brdc_galileo_source fnav): the store accepts the F/NAV records only, so the
         // a priori clock is the (E1, E5a) one; the S line names the source for the users of the product.
@@ -556,9 +565,10 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                                        kv.first, kv.second.size());
             }
             log->info("Network (brdc_rts): broadcast a-priori staged from '{}' — {} records, "
-                      "{} satellites [{}]; fed to LiveEphemerisStore progressively by toc "
+                      "{} satellites [{}]; fed to LiveEphemerisStore progressively by {} "
                       "(live-arrival replay).", nav_path.filename().string(),
-                      brdc_nav_staged.size(), n_sats, summary);
+                      brdc_nav_staged.size(), n_sats, summary,
+                      brdcFeedRuleName(setup.brdc_feed_timing.rule));
         }
         // Any precise product loaded in brdc_rts is an unsupported combination and is
         // refused rather than masked (to revisit when the RTS-orbit seam, plan D9, lands).
@@ -1781,6 +1791,13 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
             // The Galileo message of a broadcast orbit and clock a priori, named on the S line when it is F/NAV
             // (galsrc=fnav) so the users set their ephemeris store the same way; absent otherwise (byte-identical).
             if (brdc_rts && config_.networkBrdcGalileoFnav()) pending_contract.galileo_source = "fnav";
+            // The feed rule, named only when it is not the default (toc), so every other S line is unchanged: the
+            // users of the product feed their stores at the transmission time (with their own lag, never the switch
+            // delay) and follow the stamps.
+            if (brdc_rts && config_.networkBrdcFeedTransmission()) {
+                pending_contract.brdc_feed           = brdcFeedRuleName(BrdcFeedRule::Transmission);
+                pending_contract.brdc_switch_delay_s = config_.networkBrdcSwitchDelayS();
+            }
             // Contract identity fields, each serialized as an optional key=value S-line
             // field only when non-empty (RTA-12):
             //  - frame_id / coord_epoch are config declarations (network.frame_id /

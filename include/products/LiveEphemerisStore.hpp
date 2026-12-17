@@ -355,6 +355,24 @@ public:
      */
     static const char* galileoSourceName(GalileoNavSource source);
 
+    /**
+     * @brief Keep a third, earlier record per satellite, which only an IODE match selects.
+     *
+     * On an IODE change the store demotes the current record to "previous"; with this setting on, the previous
+     * record it replaces is kept as the earlier one instead of being dropped.  The closest-toe pick still chooses
+     * between current and previous only; @c pickForSsr (the clock and orbit queries with an IODE) also finds the
+     * earlier record.  For the user of a broadcast-referenced network wire whose store runs ahead of the network:
+     * when two records arrive within the network's switch delay, the record the network stamps is the store's third
+     * newest.  Configuration: survives @ref clear.  Off (the default) leaves the store as it was.
+     *
+     * @param keep True to keep the earlier record.
+     */
+    void setKeepEarlierRecord(bool keep);
+
+    /// @brief Whether the store keeps a third, earlier record (see @ref setKeepEarlierRecord).
+    /// @return The setting.
+    bool keepEarlierRecord() const;
+
 private:
     /// True when @p eph is a Galileo record the source setting excludes (counted).  Caller holds the mutex.
     bool rejectForSource_(const BroadcastEphemeris& eph);
@@ -373,7 +391,16 @@ private:
         /// The source of @c previous, carried over from @c current_from_igs when the
         /// current record is demoted.
         bool                              previous_from_igs{true};
+        /// The record @c previous replaced, kept only while @ref setKeepEarlierRecord is on; found only by an IODE
+        /// match (@c pickForSsr), never by the closest-toe pick.
+        std::optional<BroadcastEphemeris> earlier;
+        /// The source of @c earlier, carried over from @c previous_from_igs.
+        bool                              earlier_from_igs{true};
     };
+
+    /// Demote the current record of @p rec to previous (and, when kept, the previous to earlier).  Caller holds the
+    /// mutex.
+    void demote_(SatRecord& rec) const;
 
     /// Broadcast SV clock bias of a Keplerian or GLONASS record at @p time [s].
     static double clockBias(const BroadcastEphemeris& eph, const GnssTime& time);
@@ -399,6 +426,7 @@ private:
     std::unordered_map<std::string, SatRecord>  by_sat_;
     GalileoNavSource                            galileo_source_{GalileoNavSource::Any};  ///< Configuration: survives clear().
     std::size_t                                 galileo_source_rejected_{0};             ///< Records ignored for their source.
+    bool                                        keep_earlier_{false};                    ///< Configuration: survives clear().
 };
 
 } // namespace GnssProcessor

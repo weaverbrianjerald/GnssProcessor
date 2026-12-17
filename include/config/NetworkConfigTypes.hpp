@@ -473,6 +473,17 @@ namespace GnssProcessor {
          */
         double        replay_latency_s{ 0.0 };
         /**
+         * @brief A test lag of the receiver's broadcast records on the replay of a broadcast-referenced wire
+         *        (@c network.closed_loop.brdc_receiver_lag_s, default 0).
+         *
+         * Read only when the product's S line names the transmission feed (@c brdcfeed=transmission): the replay then
+         * feeds each broadcast record into the user's store this many seconds after its transmission time, as a
+         * receiver that hears its records late.  Below the network's switch delay (@c brdcswitch=) the user holds every
+         * record the network stamps; above it the stamped-record rule leaves a satellite out until its record arrives.
+         * Refused when negative, or above 0 on a product fed by toc.  A test key, never for a live user.
+         */
+        double        brdc_receiver_lag_s{ 0.0 };
+        /**
          * @brief Apply the network's slant ionosphere, read from a network run's traces, to the consumer
          *        (@c network.closed_loop.iono_file, default false, byte-identical when off).
          *
