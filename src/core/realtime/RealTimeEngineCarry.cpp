@@ -20,6 +20,7 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <iterator>
@@ -38,8 +39,7 @@ namespace {
     /// carried second are modelled with the store as it stands now, so they read the same newest record, and the
     /// difference cancels that record's error at any age.  A bounded window drops the record at the current end and
     /// keeps it at the anchor end once its age passes the bound between them: past processing.ssr_max_age_s (30 s)
-    /// within a span, and past any fixed bound in an outage, where the anchor is an update run without the network's
-    /// rows and the newest record is older than the outage bound.  The span itself stays bounded by outage_after_s.
+    /// within a span.  The span itself stays bounded by outage_after_s.
     double carrySsrWindow() { return std::numeric_limits<double>::infinity(); }
 
     /// The code twin of a phase code ("L2W" -> "C2W"): same band, so the same antenna offsets and variations, and
@@ -398,6 +398,10 @@ CarrySolution RealTimeEngine::carryFrom_(CarryAnchor& a, const std::vector<Rinex
 // Anchors, spans and the trace
 // ---------------------------------------------------------------------------
 
+// The anchors the span trace carries from, in updates back: 30 s to 2 min one by one, then 3, 5 and 10 minutes at the
+// network's 30 s.
+constexpr std::array<std::size_t, 7> kSpanAnchorsBack{ 1, 2, 3, 4, 6, 10, 20 };
+
 void RealTimeEngine::carryAnchor_(const std::vector<RinexObservation>& obs) {
     CarryAnchor a;
     a.time = obs.front().time;
@@ -408,9 +412,7 @@ void RealTimeEngine::carryAnchor_(const std::vector<RinexObservation>& obs) {
     a.x = getPosition();
     a.P = getPositionCovariance();
     a.zwd_m = getTroposphereZwd();
-    a.without_pair = carry_next_without_pair_;
     a.held = last_ar_ran_ && last_ar_result_.success;
-    if (a.without_pair) ++carry_counters_.no_network_updates;
     // The output's step is measured only from a position: the old anchor's last row gave one.
     carry_step_old_.reset();
     if (!carry_anchors_.empty() && carry_last_had_position_ && !carry_refused_)
@@ -444,7 +446,7 @@ void RealTimeEngine::carryAnchor_(const std::vector<RinexObservation>& obs) {
         a.alive.insert(o.satellite);
     }
     carry_anchors_.push_front(std::move(a));
-    const std::size_t keep = carry_cfg_->trace_spans ? 5 : 1;
+    const std::size_t keep = carry_cfg_->trace_spans ? kSpanAnchorsBack.back() + 1 : 1;
     while (carry_anchors_.size() > keep) carry_anchors_.pop_back();
 }
 
@@ -452,8 +454,9 @@ void RealTimeEngine::carrySpans_(const std::vector<RinexObservation>& obs) {
     if (!carry_span_trace_.is_open()) return;
     const Eigen::Vector3d x_up = getPosition();
     const Eigen::Matrix3d P_up = getPositionCovariance();
-    for (std::size_t k = 0; k < carry_anchors_.size() && k < 4; ++k) {
-        CarryAnchor a = carry_anchors_[k];   // a copy: the span never moves the live anchor
+    for (const std::size_t back : kSpanAnchorsBack) {
+        if (back > carry_anchors_.size()) break;
+        CarryAnchor a = carry_anchors_[back - 1];   // a copy: the span never moves the live anchor
         a.has_last = false;
         Eigen::Vector3d x;
         int failed = 0;
@@ -462,7 +465,7 @@ void RealTimeEngine::carrySpans_(const std::vector<RinexObservation>& obs) {
         CarrySpanRow r;
         r.week = obs.front().time.week;
         r.tow = obs.front().time.tow;
-        r.anchors_back = static_cast<int>(k) + 1;
+        r.anchors_back = static_cast<int>(back);
         r.anchor_tow = a.time.tow;
         r.span_s = TimeUtils::continuousGpsSeconds(obs.front().time) - a.t_s;
         r.n_used = sol.n_used;
@@ -502,7 +505,6 @@ void RealTimeEngine::carryWrite_(const std::vector<RinexObservation>& obs, Caden
         row.sig_3d_m = row.sig_anchor_3d_m;
         row.dominant = "anchor";
         if (late_s >= 0.0) edge_marks.push_back(fmt::format("late:{:.0f}", late_s));
-        if (a.without_pair) edge_marks.push_back("no_network");
         row.marks = joined(edge_marks, "|");
         // On time, the update is the first position from the new anchor; late, the next carried second is.
         if (late_s < 0.0 && carry_step_old_) carryStep_(obs, a.x);
@@ -570,7 +572,6 @@ void RealTimeEngine::carryWrite_(const std::vector<RinexObservation>& obs, Caden
                     marks.push_back("no_redundancy");
                     ++carry_counters_.mark_no_redundancy;
                 }
-                if (a.without_pair) { marks.push_back("no_network"); ++carry_counters_.no_network_seconds; }
                 row.marks = joined(marks, "|");
                 if (carry_step_old_) carryStep_(obs, x);
             }
@@ -638,9 +639,6 @@ void RealTimeEngine::logCarrySummary(const char* tag) const {
               "held {} steps, median {:.1f} mm, largest {:.1f} mm; {} not measured",
               tag, c.step_float_m.size(), 1e3 * f_med, 1e3 * f_max, c.step_held_m.size(), 1e3 * h_med, 1e3 * h_max,
               c.step_unmeasured);
-    log->info("[{}] user anchors without the network's rows (updates run in an outage): {}; seconds carried from "
-              "them (marked no_network): {}",
-              tag, c.no_network_updates, c.no_network_seconds);
     if (c.late_updates > 0 || c.anchor_broken_after > 0)
         log->info("[{}] user late updates: {} (the network epoch run after later seconds); satellites left out of a "
                   "late anchor for a break after its time: {}",

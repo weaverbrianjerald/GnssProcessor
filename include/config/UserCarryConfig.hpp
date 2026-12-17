@@ -102,7 +102,8 @@ namespace GnssProcessor {
         /// the step is below 0.1 mm.
         int max_iterations{ 6 };
         /// @c network.closed_loop.carry.trace_spans (default false): at each update, also carry from the anchors one
-        /// to four updates back to this epoch and write the carried position beside the update's
+        /// to four, six, ten and twenty updates back (30 s to 10 min at 30 s) to this epoch and write the carried
+        /// position beside the update's
         /// (closed_loop_carry_spans.csv).  Measure-only.
         bool trace_spans{ false };
 

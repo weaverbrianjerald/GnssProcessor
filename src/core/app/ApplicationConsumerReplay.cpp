@@ -532,16 +532,14 @@ int Application::runConsumerReplay() {
     // regional pair's growing tables.  With network.closed_loop.epoch_wait_s 0 (the default) each observation epoch
     // is handed over at once, as before; above 0 an observation epoch of the user's receiver waits in `pending` until
     // its network epoch is complete, withheld, missed or found between network epochs (replay_latency_s delays each
-    // record's visibility), and the queue decides whether it runs, is skipped, or runs without the pair (an outage).
-    // The outage bound is the carry's longest span (network.closed_loop.outage_after_s, 120 s) and the grid before
-    // two records are known is the network interval the user is told (network.closed_loop.network_interval_s,
-    // 30 s): one constant each, owned by the carry's settings (config/UserCarryConfig.hpp), read by the carry and
-    // by this queue alike.  Their defaults apply when the closed_loop object holds none.
+    // record's visibility), and the queue decides whether it runs or is skipped (never run without the network's
+    // rows, however long the network stays away: an outage is a long skip).  The grid before two records are known is
+    // the network interval the user is told (network.closed_loop.network_interval_s, 30 s), owned by the carry's
+    // settings (config/UserCarryConfig.hpp); its default applies when the closed_loop object holds none.
     const UserCarryConfig carry_defaults;
     const UserCarryConfig& carry_cfg = cl.carry ? *cl.carry : carry_defaults;
-    const double outage_after_s = carry_cfg.outage_after_s;
     const double network_interval_s = carry_cfg.network_interval_s;
-    NetworkEpochQueue handover(cl.epoch_wait_s, cl.replay_latency_s, sync_tol, outage_after_s, network_interval_s);
+    NetworkEpochQueue handover(cl.epoch_wait_s, cl.replay_latency_s, sync_tol, network_interval_s);
     std::size_t n_rx_missing = 0;   // observation epochs without the user's receiver (never queued, never decided)
     handover.stage(records, statuses);
     const bool regional_growing = consumer.regionalWireGrowing();
@@ -723,9 +721,9 @@ int Application::runConsumerReplay() {
     };
 
     // The waiting observation epochs whose network epoch is decided, in order: a complete one through the filter with
-    // the network's rows; one off the network's grid never (the carry's); a missed or withheld network epoch skipped
-    // (the update of t_n never runs without the network's rows), or, past the outage bound, run without the pair as
-    // before version 2.  The queue counts each at both edges.
+    // the network's rows; one off the network's grid never (the carry's); a missed or withheld network epoch skipped,
+    // however long the network stays away (the update of t_n never runs without the network's rows; the next complete
+    // epoch steps the filter over the whole gap).  The queue counts each at both edges.
     const auto drain = [&](double newest_s) {
         while (!pending.empty()) {
             const SyncedEpoch& head = *pending.front();
@@ -738,9 +736,6 @@ int Application::runConsumerReplay() {
                 carry_skipped(head, state);
                 continue;
             }
-            // An update in an outage runs without the network's rows: its anchor and every second carried from it
-            // are marked no_network (card U1S).
-            consumer.setNetworkEpochWithoutPair(action == NetworkEpochAction::RunWithoutPair);
             process_one(head);
         }
     };

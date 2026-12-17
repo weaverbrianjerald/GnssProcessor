@@ -374,16 +374,6 @@ public:
      */
     void skipNetworkEpochAt(const GnssTime& t_n);
 
-    /**
-     * @brief Under "network_epochs": whether the next network epoch the filter runs runs without the network's
-     *        rows (the handover's outage: past the outage bound the user runs t_n with what the store holds).
-     *        The anchor of that update, its update row and every second carried from it are marked
-     *        @c no_network in closed_loop_carry.csv and counted.  The caller sets it before each epoch it runs;
-     *        false by default.  Under "every_epoch" nothing reads it.
-     * @param without True: the next update runs without the pair.
-     */
-    void setNetworkEpochWithoutPair(bool without) { carry_next_without_pair_ = without; }
-
     /// @return True under the cadence "network_epochs" (network.closed_loop.cadence).
     bool cadenceAtNetworkEpochs() const;
 
@@ -2192,8 +2182,6 @@ private:
     /// The whole-solve test refused a second since the last anchor: every second until the next update is refused
     /// (an edge counter on both sides).
     bool carry_refused_{ false };
-    /// The next update runs without the network's rows (setNetworkEpochWithoutPair).
-    bool carry_next_without_pair_{ false };
     /// The last row written gave a position (an update or a carried second).
     bool carry_last_had_position_{ false };
     /// At a change of anchor: a copy of the old anchor, kept until the first position from the new one, whose

@@ -35,16 +35,17 @@
  *    test, the managing session's order of 2026-12-16); the carry takes the epoch;
  *  - Missed or Withheld before the first complete epoch: @c Skip.  A user that never had a network epoch has nothing
  *    to carry and nothing to fix;
- *  - Missed or Withheld while the last complete epoch is at most the outage bound older than t_n: @c Skip.  The user
- *    does not run t_n: nothing is released and nothing decays but time (the next complete epoch propagates the filter
- *    and the error state over the whole step, and a pass of the plane goes on if its sites and reference do); the
- *    carry goes on;
- *  - Missed or Withheld past the bound (an outage): @c RunWithoutPair, the user runs t_n with what the store holds, as
- *    before version 2 (the store's age rule; the plane, without rows, releases its satellites, which return after its
- *    return count of network epochs).  So in an outage the user runs at the network's interval, never faster.
- * Both edges are counted: a skip and the complete epoch that resumes after it; the start of an outage and the complete
- * epoch that ends it.  The next handover passes the records in file order, a late one included (counted; in file
- * order it comes before the record of the epoch being run, which replaces it in the store).  A record or heartbeat
+ *  - Missed or Withheld after it: @c Skip, however long the network stays away.  An outage is a long skip (the
+ *    managing session's ruling of 2026-12-17, card U1S section 7): without the network's rows the user has no
+ *    corrected solution, so an update run without them only predicts, loses the fix and needs minutes after the
+ *    network's return to get it back.  The user does not run t_n: nothing is released and nothing decays but time;
+ *    the filter keeps its states and its held integers, the observation buffer keeps the loss-of-lock flags of every
+ *    epoch it folds, and the next complete epoch propagates the filter and the error state over the whole step (a
+ *    pass of the plane goes on if its sites and reference do).  The carry goes on, and its own bound
+ *    (@c network.closed_loop.outage_after_s) ends its output; nothing in this queue reads that bound.
+ * Both edges are counted: a skip and the complete epoch that resumes after it (with the longest step).  The next
+ * handover passes the records in file order, a late one included (counted; in file order it comes before the record
+ * of the epoch being run, which replaces it in the store).  A record or heartbeat
  * older than one already handed over (an out-of-order source: a producer writes in order) is dropped and counted:
  * the store keeps the last record pushed, so it would replace the newer one and the user would read an older epoch.
  *
@@ -73,22 +74,17 @@ enum class NetworkEpochState { Complete, Withheld, Between, Waiting, Missed };
 const char* networkEpochStateName(NetworkEpochState state);
 
 /// What the user does with a decided epoch t_n (see the file comment).
-enum class NetworkEpochAction { Run, Skip, RunWithoutPair };
+enum class NetworkEpochAction { Run, Skip };
 
 /// What the handover did over the run (its run-end line).
 struct NetworkHandoverCounters {
     long long complete{ 0 };          ///< User epochs run with their network epoch.
-    long long skipped_withheld{ 0 };  ///< Not run: the producer withheld the network epoch (within the outage bound).
-    long long skipped_missed{ 0 };    ///< Not run: the network epoch did not come within the wait (within the bound).
+    long long skipped_withheld{ 0 };  ///< Not run: the producer withheld the network epoch.
+    long long skipped_missed{ 0 };    ///< Not run: the network epoch did not come within the wait.
     long long skipped_between{ 0 };   ///< Never run: off the network's grid, or no grid known (the carry's).
     long long skipped_before_first{ 0 };   ///< Not run: missed or withheld before the first complete epoch.
-    long long outage_withheld{ 0 };   ///< Run without the pair in an outage: a withheld network epoch.
-    long long outage_missed{ 0 };     ///< Run without the pair in an outage: a missed network epoch.
     long long resumes{ 0 };           ///< Complete epochs after one or more skipped epochs (the re-coupling edge).
     double longest_skip_s{ 0.0 };     ///< Longest step from a complete epoch to the complete epoch that resumed after it.
-    long long outages{ 0 };           ///< Outages begun (the decoupling edge).
-    long long outage_ends{ 0 };       ///< Complete epochs that ended an outage (the re-coupling edge).
-    double longest_outage_s{ 0.0 };   ///< Longest step from the last complete epoch before an outage to its end.
     long long late{ 0 };              ///< Records handed over after their epoch was missed (in file order, before the
                                       ///< record of the epoch being run).
     long long out_of_order{ 0 };      ///< Records older than one already handed over: dropped, never read.
@@ -116,15 +112,10 @@ public:
      * @param latency_s       The replay's test delay (@c network.closed_loop.replay_latency_s): a staged record is
      *                        visible at its epoch + this; 0 on a live path (an appended record is visible).
      * @param sync_tol_s      The epoch matching tolerance (s): a record within it of t_n is the record of t_n.
-     * @param outage_after_s  The outage bound: the longest step, on the receiver's clock, from the last complete epoch
-     *                        to a network epoch the user skips (the carry's longest span); past it the user runs the
-     *                        network's epochs without the pair.  Infinite: never an outage.
      * @param network_interval_s  The network interval the user is told (s), the grid before two records are known; 0:
      *                        none (no epoch is on the grid until two records are known).
      */
-    NetworkEpochQueue(double wait_s, double latency_s, double sync_tol_s,
-                      double outage_after_s = std::numeric_limits<double>::infinity(),
-                      double network_interval_s = 0.0);
+    NetworkEpochQueue(double wait_s, double latency_s, double sync_tol_s, double network_interval_s = 0.0);
 
     /// Stage a whole file (the replay path).  The vectors must outlive the queue.
     void stage(const std::vector<NetworkProductRecord>& records, const std::vector<NetworkProducerStatus>& statuses);
@@ -148,8 +139,7 @@ public:
      * @param state         Its state (not Waiting).
      * @param newest_obs_s  The newest observation epoch (for the wait's figure; infinite at the end of the
      *                      observations, which gives no figure and is counted apart).
-     * @return Run (Complete), Skip (Between at any time; Missed or Withheld before the first complete epoch or within
-     *         the bound), or RunWithoutPair (Missed or Withheld in an outage).
+     * @return Run (Complete), or Skip (Between, Missed or Withheld, however long the network stays away).
      */
     NetworkEpochAction decide(double t_n_s, NetworkEpochState state, double newest_obs_s);
 
@@ -167,8 +157,6 @@ public:
 
     /// True when the wait is armed (the handover decides; 0: every epoch at once).
     bool waits() const { return wait_s_ > 0.0; }
-    /// True when the user is in an outage (from its first epoch run without the pair to the next complete epoch).
-    bool inOutage() const { return outage_; }
     /// Records handed over so far (the replay's progress figure).
     std::size_t recordsHandedOver() const { return cursor_; }
     /// Records known (staged or appended).
@@ -195,7 +183,6 @@ private:
     double wait_s_;
     double latency_s_;
     double tol_s_;
-    double outage_after_s_;
     double told_interval_s_;                               ///< The network interval the user is told (0: none).
     std::vector<const NetworkProductRecord*> records_;     ///< In file order.
     std::vector<const NetworkProducerStatus*> statuses_;   ///< In file order.
@@ -211,7 +198,6 @@ private:
     bool have_complete_{ false };                          ///< A complete epoch was run.
     double last_complete_s_{ 0.0 };                        ///< The last complete epoch run.
     long long skipped_since_complete_{ 0 };                ///< Network epochs skipped since it (not Between).
-    bool outage_{ false };                                 ///< In an outage.
     std::set<std::int64_t> missed_;                        ///< Epochs decided missed (0.1 s keys), for "late".
     NetworkHandoverCounters counters_;
 };
