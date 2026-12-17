@@ -31,6 +31,14 @@ namespace {
     /// Seconds within which an observation time is a network epoch.
     constexpr double kEpochTol = 0.25;
 
+    /// The SSR age window of the carry's model (GnssCorrections::ScopedSsrAgeWindowFloor): the longest span the
+    /// carry or its span trace reads (the outage bound, or four anchors back), plus one interval for a record newer
+    /// than the anchor.  Both ends of a carried second then use one record: past processing.ssr_max_age_s (30 s)
+    /// the current end would otherwise lose the clock overlay that the anchor end keeps.
+    double carrySsrWindow(const UserCarryConfig& cfg) {
+        return std::max(cfg.outage_after_s, 4.0 * cfg.network_interval_s) + cfg.network_interval_s;
+    }
+
     /// The code twin of a phase code ("L2W" -> "C2W"): same band, so the same antenna offsets and variations, and
     /// no wind-up in the antenna model.
     std::string codeTwin(const std::string& phase) {
@@ -292,6 +300,8 @@ bool RealTimeEngine::carryModel_(const RinexObservation& o, const CarryPair& p, 
 CarrySolution RealTimeEngine::carryFrom_(CarryAnchor& a, const std::vector<RinexObservation>& obs, Eigen::Vector3d& x,
                                          int& model_failed, std::vector<std::string>* exited) {
     const UserCarryConfig& cfg = *carry_cfg_;
+    const GnssCorrections::ScopedSsrAgeWindowFloor one_record(ppp_model_->getGeometry().getCorrections(),
+                                                              carrySsrWindow(cfg));
     const double t_s = TimeUtils::continuousGpsSeconds(obs.front().time);
     const double dt = t_s - a.t_s;
     std::map<std::string, const RinexObservation*> now;
@@ -375,6 +385,8 @@ void RealTimeEngine::carryAnchor_(const std::vector<RinexObservation>& obs) {
     a.x = getPosition();
     a.P = getPositionCovariance();
     a.zwd_m = getTroposphereZwd();
+    const GnssCorrections::ScopedSsrAgeWindowFloor one_record(ppp_model_->getGeometry().getCorrections(),
+                                                              carrySsrWindow(*carry_cfg_));
     PppState st = ppp_state_;
     st.position = a.x;
     const PppUtils& u = ppp_model_->pppUtils();

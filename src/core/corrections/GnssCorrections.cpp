@@ -236,8 +236,10 @@ namespace GnssProcessor {
         // ssr_max_age, and the output is byte-identical.
         const double ssr_max_age = config_ ? config_->getSsrMaxAge() : 60.0;
         const double clk_hold    = config_ ? config_->getSsrClockStaleHoldFactor() : 0.0;
+        // A carry scope (ScopedSsrAgeWindowFloor, card U1S) widens the window so the carry's two ends share one
+        // record; outside one the floor is 0 and the window is as configured.
         const double apply_window =
-            SsrCorrectionStore::clockHoldWindow(ssr_max_age, clk_hold);
+            std::max(SsrCorrectionStore::clockHoldWindow(ssr_max_age, clk_hold), ssr_age_window_floor_s_);
         const auto ssr = ssrStore().getOrbitClock(satellite, time, apply_window);
         if (!ssr) {
             if (auto se = ssrStore().getSsrEpoch(satellite)) {

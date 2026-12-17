@@ -1138,7 +1138,9 @@ namespace GnssProcessor {
                 // an ephemeris cutover the receiver can be one version ahead of
                 // the SSR stream; the store then uses the retained previous
                 // record instead of dropping the satellite to broadcast grade.
-                const auto ssr = ssrStore().getOrbitClock(satellite, time, config_.getSsrMaxAge());
+                // A carry scope widens the window (GnssCorrections::ssrAgeWindowFloor, 0 outside one).
+                const double max_age = std::max(config_.getSsrMaxAge(), corrections_.ssrAgeWindowFloor());
+                const auto ssr = ssrStore().getOrbitClock(satellite, time, max_age);
                 const int ssr_iode = (ssr && ssr->has_orbit) ? ssr->iode : -1;
                 auto bc = LiveEphemerisStore::getInstance()
                               .computeSatellitePV(satellite, time, ssr_iode);
@@ -1457,7 +1459,9 @@ namespace GnssProcessor {
 
             {
                 bool applied_apc = false;
-                if (auto ssr = ssrStore().getOrbitClock(satellite, time, config_.getSsrMaxAge());
+                // A carry scope widens the window (GnssCorrections::ssrAgeWindowFloor, 0 outside one).
+                const double max_age = std::max(config_.getSsrMaxAge(), corrections_.ssrAgeWindowFloor());
+                if (auto ssr = ssrStore().getOrbitClock(satellite, time, max_age);
                     ssr && ssr->has_orbit
                     && SsrCorrectionStore::iodeMatches(brdc_iode, ssr->iode)) {
                     const double dt = TimeUtils::continuousGpsSeconds(time)
