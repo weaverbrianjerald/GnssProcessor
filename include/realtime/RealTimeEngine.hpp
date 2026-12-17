@@ -479,6 +479,28 @@ public:
     }
 
     /**
+     * @brief True when the regional pair's tables grow at each handover (card RGW version 2): a wire source armed
+     *        with @c network.closed_loop.epoch_wait_s above 0.  Then the start takes only the product's head (its S
+     *        line and first K block) and @ref regionalWireAdd fills the rows.
+     */
+    bool regionalWireGrowing() const;
+
+    /**
+     * @brief Add one handed-over product record to the regional pair's growing tables (card RGW version 2).  No-op
+     *        unless @ref regionalWireGrowing.  Called by the handover only (realtime/NetworkEpochHandover.hpp), in
+     *        file order, before the filter runs the epoch.
+     * @param rec  The record.
+     */
+    void regionalWireAdd(const NetworkProductRecord& rec);
+
+    /**
+     * @brief Add one handed-over producer heartbeat to the regional pair's events (card RGW version 2).  No-op
+     *        unless @ref regionalWireGrowing.
+     * @param status  The heartbeat.
+     */
+    void regionalWireAddStatus(const NetworkProducerStatus& status);
+
+    /**
      * @brief The rows harvested by the most recent @c processEpoch call.
      *
      * Cleared at the top of every @c processEpoch, so an epoch that ends before

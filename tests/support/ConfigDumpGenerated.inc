@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 653 public const getters without arguments; 1563 dump statements.
+// 653 public const getters without arguments; 1566 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1033,6 +1033,8 @@ add("getNetworkConfig.closed_loop.user_colour_elev_floor_deg", cfg.getNetworkCon
 add("getNetworkConfig.closed_loop.rx_sat_code_bias", cfg.getNetworkConfig().closed_loop.rx_sat_code_bias);
 add("getNetworkConfig.closed_loop.state_snapshot", cfg.getNetworkConfig().closed_loop.state_snapshot);
 add("getNetworkConfig.closed_loop.replay_products_path", cfg.getNetworkConfig().closed_loop.replay_products_path);
+add("getNetworkConfig.closed_loop.epoch_wait_s", cfg.getNetworkConfig().closed_loop.epoch_wait_s);
+add("getNetworkConfig.closed_loop.replay_latency_s", cfg.getNetworkConfig().closed_loop.replay_latency_s);
 add("getNetworkConfig.closed_loop.iono_file", cfg.getNetworkConfig().closed_loop.iono_file);
 add("getNetworkConfig.closed_loop.iono_file_logs", cfg.getNetworkConfig().closed_loop.iono_file_logs);
 add("getNetworkConfig.closed_loop.iono_file_stations", cfg.getNetworkConfig().closed_loop.iono_file_stations);
@@ -1246,6 +1248,7 @@ add("getNetworkConfig.product_output_path", cfg.getNetworkConfig().product_outpu
 add("getNetworkConfig.product_flush_per_epoch", cfg.getNetworkConfig().product_flush_per_epoch);
 add("getNetworkConfig.emit_link_iono", cfg.getNetworkConfig().emit_link_iono);
 add("getNetworkConfig.emit_zwd", cfg.getNetworkConfig().emit_zwd);
+add("getNetworkConfig.emit_epoch_end", cfg.getNetworkConfig().emit_epoch_end);
 add("getNetworkConfig.parallel_stations", cfg.getNetworkConfig().parallel_stations);
 add("getNetworkConfig.parallel_min_stations", cfg.getNetworkConfig().parallel_min_stations);
 add("getNetworkConfig.parallel_max_threads", cfg.getNetworkConfig().parallel_max_threads);

@@ -225,6 +225,13 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
     const ClosedLoopConfig& cl = nc.closed_loop;
     setup.closed_loop_on = cl.enable && !cl.station.name.empty();
     const bool closed_loop_on = setup.closed_loop_on;
+    // The handover of network epochs (network.closed_loop.epoch_wait_s, card RGW version 2) belongs to a user that
+    // reads a product file; the built-in user takes each epoch in the run itself, so a wait there would be inert.
+    if (closed_loop_on && cl.epoch_wait_s > 0.0) {
+        log->error("Network: network.closed_loop.epoch_wait_s is for a user that reads the product file (the replay "
+                   "path, replay_products_path); the built-in user takes each epoch in the run itself");
+        return 1;
+    }
 
     // A-priori orbit/clock source (network.apriori_source).  sp3 (default): the
     // precise SP3/CLK cache is the a-priori, byte-identical to the producer before
@@ -1813,6 +1820,8 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
             // gradients are the stations' own columns (network.estimate_tropo_gradients), not the single receiver's
             // key, which sets only the consumer's layout.
             pending_contract.zwd = nc.emit_zwd;
+            // The product ends each emitted epoch with a Z record (zend=1; card RGW version 2).
+            pending_contract.epoch_end = nc.emit_epoch_end;
             if (nc.emit_zwd)
                 pending_contract.tropo = std::string(troposphereAprioriSourceLabel(config_.getTroposphereAprioriSource()))
                                          + "/" + troposphereMappingFunctionLabel(config_.getTroposphereMappingFunction())

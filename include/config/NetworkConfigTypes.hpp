@@ -451,6 +451,27 @@ namespace GnssProcessor {
          */
         std::string   replay_products_path;
         /**
+         * @brief The longest wait for a network epoch, on the receiver's own clock
+         *        (@c network.closed_loop.epoch_wait_s, default 0, card RGW version 2).
+         *
+         * Above 0 the user's epoch t_n reaches the filter only through the handover of
+         * realtime/NetworkEpochHandover.hpp: when network epoch t_n is complete, it is handed over with every network
+         * record at or before it; when the producer withheld it, or when the newest observation is more than this
+         * many seconds past t_n without it, the update of t_n is skipped and counted.  The network rows therefore
+         * always enter at age 0.  0 (default): every epoch is handed over at once, as before (byte-identical).
+         */
+        double        epoch_wait_s{ 0.0 };
+        /**
+         * @brief A test delay of the network product on the replay path
+         *        (@c network.closed_loop.replay_latency_s, default 0, card RGW version 2).
+         *
+         * Above 0 a network epoch t_n becomes visible to the user only when its newest observation reaches
+         * t_n + this many seconds, as a live user would see a product arriving late; needs @ref epoch_wait_s at least
+         * as large.  With the handover the result at the network's epochs equals latency 0 to the byte: the test of
+         * card RGW version 2.  0 (default): no delay.
+         */
+        double        replay_latency_s{ 0.0 };
+        /**
          * @brief Apply the network's slant ionosphere, read from a network run's traces, to the consumer
          *        (@c network.closed_loop.iono_file, default false, byte-identical when off).
          *
@@ -2418,6 +2439,14 @@ namespace GnssProcessor {
         /// @ref emit_link_iono: a live tail of a build before this key flags @c W and turns unhealthy.  False: no
         /// record, no token, the product file byte-identical.
         bool emit_zwd{false};
+        /// The live wire (@c network.emit_epoch_end, default false, card RGW version 2): a @c Z record
+        /// (@c Z,week,tow) after each emitted epoch's last record, so a live tail completes the epoch at once rather
+        /// than when the next epoch begins; and, with @c network.contract_rebroadcast_s, the @c K records of the stations
+        /// after each periodic contract re-broadcast (with @ref emit_link_iono or @ref emit_zwd), so a tail joined
+        /// mid-file learns the stations.  The S line carries @c zend=1 and the legend declares @c Z.  Wants
+        /// @c product_flush_per_epoch (warned without it).  A live tail of a build before this key flags @c Z and
+        /// turns unhealthy, as with @ref emit_zwd.  False: no record, no token, the product file byte-identical.
+        bool emit_epoch_end{false};
 
         // --- Per-station compute parallelism (PASS A geometry + PASS B assembly) ---
         // The per-station geometry/measurement-model work is embarrassingly

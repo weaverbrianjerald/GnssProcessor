@@ -585,6 +585,9 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
             }
             product_writer->writeContract(pending_contract);
             last_contract_emit_s = pl_now_s;
+            // A periodic re-broadcast takes the stations' K records with it (network.emit_epoch_end, card RGW v2):
+            // the link stage writes them in this epoch's block.
+            if (due && nc.emit_epoch_end) setup.link_iono.sites_again = true;
         }
     }
     if (product_writer) {
@@ -655,6 +658,12 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
                               // above, so the emitter's counters are this epoch's
                               // store-record values.
                               ser_disc_ctrs ? &emitter : nullptr);
+        // The epoch's last record when no link stage follows (network.emit_epoch_end, card RGW version 2); with
+        // network.emit_link_iono or emit_zwd the link stage writes it after its records.
+        if (nc.emit_epoch_end && !nc.emit_link_iono && !nc.emit_zwd) {
+            product_writer->writeEpochEnd(sol.epoch_time.week, sol.epoch_time.tow);
+            ++setup.link_iono.epoch_ends;
+        }
         // Per-epoch flush (RTA-6) so a live tail consumer (NetworkProductTail)
         // sees this epoch block now, not at an ofstream-buffer boundary.  It also
         // covers the S re-broadcast written above (same stream).  Changes no bytes;
