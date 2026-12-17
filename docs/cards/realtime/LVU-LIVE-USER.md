@@ -9,8 +9,9 @@
   rehearsal's table, the epoch close"). The live user of a network-mode file (`network.closed_loop.live`, default off;
   the key, the shared module `app/ClosedLoopUser` and proofs 1 and 2 are in card RGW, entry of 2026-12-17) carried on:
   the plain rehearsal at speed 10 against its forecast; the epoch closed on the receiver's last block (67e0f3c); the
-  RTCM input with the station's header from keys (b22e977, d0ba252, 0d4e32c; int 957b193). Open: speed 1 for one hour
-  on the RTCM stream, the events at speed 10, a live a priori.
+  RTCM input with the station's header from keys (b22e977, d0ba252, 0d4e32c; int 957b193); speed 1 for one hour on
+  the RTCM stream (section 6). Open: the events at speed 10, the field producer's list (section 6), the live
+  start latch of the group delays, a live a priori.
 - **source:** the managing session's orders of 2026-12-17: the rehearsal (`LIVE_REHEARSAL_SPEC.md`), the epoch-close
   mend, the RTCM desk (`RTCM_LIVE_DESK.md`) and this card; gate folder `D:/GnssProcessorSupport/gates/live_rehearsal`.
 
@@ -19,7 +20,9 @@ an RTCM stream written by RTKLIB's encoder from the receiver's 1 s file gives th
 and its integers at 346 of 346 epochs (arc constants and reference satellite taken out), positions within 0.42 mm on
 MSM7. The plain rehearsal (two processes on one clock, speed 10, six hours) met its forecast: no epoch missed, the
 product and the filter equal to their unpaced runs. Closing an epoch on the receiver's last block cut a 1 s row's age
-from 1.1 to 0.11 s of data. Open: speed 1, the events, a live a priori.
+from 1.1 to 0.11 s of data. At speed 1 for one hour no epoch was missed, carried rows stayed under 0.5 s of wall
+except while the CPU was saturated, and the filter sat 0.1 mm (median) from the replay. Open: the events, the
+field producer's list, a live a priori.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -202,3 +205,66 @@ exits on loss of lock.
 7. **GPS loss-of-lock counts** on L1C and L2W differ from the receiver's (section 4); not traced.
 8. **The start transient** of the epoch-close engine (1.79 s of wall for the window's first epoch against 0.77 s, one
    pair); not measured on an idle machine.
+
+## 6. 2026-12-17: speed 1, the 13th digit, the warm restart, and the field producer's list
+
+**Speed 1 for one hour, the RTCM user** (item 1 of section 5; `runs_reh/reh_speed1_rtcm`, engine m1217rt2, 08:55 to
+10:03, queued with needs 2 beside other tickets; page `gates/live_rehearsal/REHEARSAL_speed1_rtcm.md`).
+
+| bar | result |
+|---|---|
+| carried rows under 0.5 s of wall | 3,571 rows: median 0.011 s, 99th percentile 0.124 s, largest 1.056 s; 8 over 0.5 s, all between 09:13:34 and 09:19:34 at 100 % CPU (two other tickets ran: users and a Debug suite); at 50 to 90 % CPU the largest is 0.140 s, under 50 % 0.094 s |
+| no missed epoch | 120 of 120 user epochs complete, 0 missed, 0 withheld; the producer waited for the clock at all 123 epochs (written after its epoch by median 0.22 s, largest 1.66 s) and its wire equals the unpaced control (413,167 data lines) |
+| the filter's trace equal to the replay | not met: 3 of 120 rows equal; the same satellites and the same fixed count at every epoch, positions apart by median 0.10 mm, 90th percentile 0.22 mm, largest 2.49 mm |
+
+The managing session's ruling: no run alone, since the bar holds under 90 % CPU and the misses are the saturated
+minutes. The field rule that follows: **the field machine runs no other load, and the live user's line at its start
+states the CPU share.** The trace: the RTCM user at speed 10 over the same hour separates the ephemeris from the speed
+(queued after the events). If the difference is the ephemeris a receiver already holds when the live user decides,
+the live user is right to use it, and this bar becomes **equal integers and 1 mm at the 90th percentile**.
+
+**The 13th digit** (item 3 of section 5; desk `gates/live_rehearsal/DESK_first_epoch_future.md`). The one choice at
+the first epoch that depends on how many hours follow is the group-delay latch (`sat_gf_datum` `broadcast_tgd`): each
+satellite's value is the low median of its healthy broadcast records whose clock epoch lies in the run's window (the
+start plus `max_duration`). At the first epoch, x2t4 with a 24 h window against the same arm with the rehearsal's 9.25 h
+window (engine m1217r34c): four Galileo satellites differ (E06, E21, E23, E28), 16 of 63 code-bias keys and 16 of 54 phase-bias keys by more than
+1 mm, largest 0.376 m, code and phase by the same constant; every other key agrees to the 13th to 16th digit (clocks
+within 1 µm). Ordered, after the events: a latch from the records already transmitted when the producer starts, a
+satellite seen later latched at its first sighting, held for the producer's life and carried in the snapshot, under a
+key whose default stays the window. It belongs to the live posture, beside `network.clock_temporal_anchor` false.
+Proof: the reference network on both latches, the products differing in code and phase bias by one constant per
+satellite and in nothing else, and a user's positions and integers (the products' frame) equal.
+
+**The warm restart** (forecast `gates/live_rehearsal/FORECAST_warm_restart.md`, smoke `runs_reh/smoke_warm1`). No key
+of x2t4 refuses a resume. The product file is truncated at a restart, cold or warm, and the user's tail reopens it.
+The smoke (m1217r34c: 10 epochs, then a resume from a snapshot 30 s old with `state_snapshot_require` true) was
+admitted. The phase-bias seam mark is a test: a constellation is marked when more than 10 % of its phase biases jump
+past the threshold at the first emit; it marked GPS (7 of 22). Against the uninterrupted run over the four resumed
+epochs: clocks between satellites apart by median 0.3 to 9 mm, phase biases by median 9 to 26 mm (largest 0.43 m), in
+a network ten epochs old. The 03:10 event of the rehearsal decides for a converged network. Ruling: the events run
+with the seam mark, and with require true on the resume (a refused resume fails loudly).
+
+**Open, the field producer**, in the managing session's order of need; no code for any of them before the
+warm-restart event has been seen:
+
+1. **A state snapshot at every epoch, as part of the live posture.** x2t4 writes none (`network.state_snapshot_path`
+   unset). Needed: the path, `state_snapshot_interval_s` 30 with one file replaced by an atomic rename, and the
+   capture keys of `scripts/event_leg.py write-seed`. The coupling capture, which the resume needs under
+   `carry_conditional_coupling` and `carry_coupling_gauge_project`, makes the file about 37 times larger (about
+   10 MB at 63 stations).
+2. **A mark on the wire that a new producer run began, checked by the live user while it runs**, not only at its
+   start: the generation id (`network.emit_generation_id`, off in x2t4), or the S line compared at every
+   re-broadcast. Today the live user checks the contract once (`runClosedLoopLive`); a new S line after a restart is
+   parsed and not checked.
+3. **The receiver code-bias linearization restore** (`resume_rxcb_lin_restore`) is refused under
+   `network.rx_code_bias_datum` (on): every station's point is seeded again at its first epoch after a resume (RS-9:
+   withheld share 26 % at the seam against 10 % with the restore).
+4. **What the snapshot does not carry** (`docs/onboarding/warm_start.md`): the wide-lane detector's arc statistics,
+   the IF triple-difference chains, the per-station covariance block and its column order, the receiver phase-bias
+   carry, the phase colour, the admission records, the arc ledger, the run counters and the near-null monitor.
+5. **The group-delay latch crosses a restart only in the chain-memory section** (lines GW and GD, with
+   `resume_chain_restore`); without it, a resumed or cold producer latches over its own window, and Galileo code and
+   phase biases can step at the edge. The latch ordered above holds it for the producer's life and carries it in the
+   snapshot; the cold-restart event shows which satellites step.
+
+The forecast's four design points for a producer that restarts without a snapshot stay on the forecast page.
