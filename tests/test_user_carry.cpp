@@ -257,7 +257,9 @@ namespace {
 std::vector<CarryRow> synthetic(const Eigen::Vector3d& dx, double clk_g, double clk_e, double noise_m,
                                 unsigned seed) {
     std::mt19937 rng(seed);
-    std::normal_distribution<double> n(0.0, noise_m);
+    // A standard deviation of 0 is refused by the distribution (an assertion in a Debug build): no draw then.
+    std::normal_distribution<double> n(0.0, noise_m > 0.0 ? noise_m : 1.0);
+    const auto noise = [&]() { return noise_m > 0.0 ? n(rng) : 0.0; };
     std::vector<CarryRow> rows;
     const double az0[] = { 10, 55, 100, 150, 200, 250, 300, 340, 30, 130, 230, 320 };
     const double el0[] = { 70, 25, 40, 15, 55, 30, 20, 45, 35, 60, 12, 50 };
@@ -270,7 +272,7 @@ std::vector<CarryRow> synthetic(const Eigen::Vector3d& dx, double clk_g, double 
         r.los = Eigen::Vector3d(std::cos(el) * std::sin(az), std::cos(el) * std::cos(az), std::sin(el));
         r.var_m2 = 0.01 * 0.01;
         r.elevation_deg = el0[i];
-        r.y_m = -r.los.dot(dx) + (r.system_letter == 'G' ? clk_g : clk_e) + n(rng);
+        r.y_m = -r.los.dot(dx) + (r.system_letter == 'G' ? clk_g : clk_e) + noise();
         rows.push_back(r);
     }
     return rows;
