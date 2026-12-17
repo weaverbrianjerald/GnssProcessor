@@ -92,11 +92,12 @@ namespace GnssProcessor {
         double clock_interp_mid_gps_m{ 0.00739 };
         double clock_interp_mid_gal_m{ 0.00191 };
         double clock_interp_interval_s{ 30.0 };
-        /// @c network.closed_loop.carry.sigma0_max (default 3; 0 = off): the whole-solve test.  A second whose
+        /// @c network.closed_loop.carry.sigma0_max (default 3.5; 0 = off): the whole-solve test.  A second whose
         /// sigma0 exceeds it, or whose residual test removed more than a third of the rows, gives no position
         /// ("refused"); the carry stays refused until the next update re-anchors.  Set from the healthy seconds of
-        /// COVL with the variances above.
-        double sigma0_max{ 3.0 };
+        /// COVL with the variances above (run 2 of card U1S, 146,160 carried seconds of days 316 and 318: sigma0
+        /// median 0.77, 99.99th percentile 1.78, largest 2.27): 1.5 times the largest, rounded up to 0.5.
+        double sigma0_max{ 3.5 };
         /// @c network.closed_loop.carry.max_iterations (default 6): Gauss-Newton iterations a second, stopping when
         /// the step is below 0.1 mm.
         int max_iterations{ 6 };

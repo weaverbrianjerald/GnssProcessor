@@ -480,7 +480,9 @@ TEST(UserCarryConfig, DefaultsAreEveryEpochAndNetworkEpochsLoads) {
     ASSERT_TRUE(loadsCarry(R"("cadence": "network_epochs", "outage_after_s": 150,
                               "carry": {"residual_k": 5, "trace_spans": true, "gap_bridge_max_s": 0,
                                         "gf_bridge_factor": 1.5,
-                                        "gf_elev_deg": [0, 20], "gf_max_m": [0.04, 0.02]})",
+                                        "gf_elev_deg": [0, 20], "gf_max_m": [0.04, 0.02],
+                                        "white_gps_m": [0.002, 0.001], "white_gal_m": [0.004, 0.002],
+                                        "growth_m2_per_s": 1e-7, "sigma0_max": 0})",
                            got));
     EXPECT_DOUBLE_EQ(got.gap_bridge_max_s, 0.0);
     EXPECT_DOUBLE_EQ(got.gf_bridge_factor, 1.5);
@@ -490,6 +492,10 @@ TEST(UserCarryConfig, DefaultsAreEveryEpochAndNetworkEpochsLoads) {
     EXPECT_TRUE(got.trace_spans);
     ASSERT_EQ(got.gf_max_m.size(), 2u);
     EXPECT_DOUBLE_EQ(got.gf_max_m[1], 0.02);
+    ASSERT_EQ(got.white_gal_m.size(), 2u);                          // one per bin: set with the bins
+    EXPECT_DOUBLE_EQ(got.white_gal_m[1], 0.002);
+    EXPECT_DOUBLE_EQ(got.growth_m2_per_s, 1e-7);
+    EXPECT_DOUBLE_EQ(got.sigma0_max, 0.0);
 }
 
 TEST(UserCarryConfig, RefusesSettingsOutOfRange) {
