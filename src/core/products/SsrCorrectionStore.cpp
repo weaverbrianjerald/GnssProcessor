@@ -563,6 +563,16 @@ bool SsrCorrectionStore::broadcastReferencedWire() const {
     return broadcast_referenced_wire_;
 }
 
+void SsrCorrectionStore::setStampedClockWire(bool on) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    stamped_clock_wire_ = on;
+}
+
+bool SsrCorrectionStore::stampedClockWire() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return stamped_clock_wire_ || broadcast_referenced_wire_;
+}
+
 void SsrCorrectionStore::setCombinedSigmaAgeCoeff(double agek) {
     std::lock_guard<std::mutex> lock(mutex_);
     combined_sigma_age_coeff_ = agek;

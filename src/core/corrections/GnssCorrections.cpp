@@ -172,10 +172,17 @@ namespace GnssProcessor {
     // =================================================================
 
     int GnssCorrections::broadcastWireStampedIode(const std::string& satellite, const GnssTime& time) const {
+        // The orbit is pinned only on a "brdc:" wire; that wire also declares the stamped clock, so the stamp is
+        // stampedClockIode's.
+        if (!ssrStore().broadcastReferencedWire()) return -1;
+        return stampedClockIode(satellite, time);
+    }
+
+    int GnssCorrections::stampedClockIode(const std::string& satellite, const GnssTime& time) const {
         const SsrCorrectionStore& store = ssrStore();
-        if (!store.broadcastReferencedWire()) return -1;
-        // The window of the clock application below (getSatelliteClockCorrection), so the record whose orbit is
-        // pinned is the record whose clock correction is applied.
+        if (!store.stampedClockWire()) return -1;
+        // The window of the clock application below (getSatelliteClockCorrection), so the record tested (and on a
+        // "brdc:" wire the record whose orbit is pinned) is the record whose clock correction is applied.
         const double ssr_max_age = config_ ? config_->getSsrMaxAge() : 60.0;
         const double clk_hold    = config_ ? config_->getSsrClockStaleHoldFactor() : 0.0;
         const double apply_window =

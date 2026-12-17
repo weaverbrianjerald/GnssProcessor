@@ -1062,4 +1062,13 @@ inline bool isNbpAprioriId(const std::string& apriori_product_id) {
     return apriori_product_id.rfind(kNbpAprioriPrefix, 0) == 0;
 }
 
+/**
+ * @brief The navigation file a native broadcast-clock S line names: the second '|' field of
+ *        "sp3+brdc:<SP3>|<nav>|ttom".
+ * @param apriori_product_id The S line's a priori identity.
+ * @return The navigation file's name; empty when the identity is not a native broadcast-clock one or has no
+ *         second field.
+ */
+std::string nbpNavigationName(const std::string& apriori_product_id);
+
 } // namespace GnssProcessor

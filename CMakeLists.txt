@@ -1028,6 +1028,7 @@ add_executable(gnss_tests
     tests/test_user_carry.cpp
     tests/test_wander_term.cpp
     tests/test_contract_running_check.cpp
+    tests/test_brdc_records_wire.cpp
     tests/test_network_zwd_file_block_read.cpp
     tests/test_network_iono_wire.cpp
     tests/test_network_regional_wire.cpp

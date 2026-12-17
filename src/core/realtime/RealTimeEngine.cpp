@@ -585,7 +585,7 @@ bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs
     // --- Measurement-set conditioning --------------------------------------
     // seedClockFromWls and regaugeBssd are mutually exclusive (hasClock() vs
     // not); each self-gates, so both are called unconditionally here.
-    dropUnheldStamped(ctx);   // inert unless the clock store declares a broadcast-referenced wire ("brdc:")
+    dropUnheldStamped(ctx);   // inert unless the clock store declares a stamped-clock wire ("brdc:", "sp3+brdc:")
     dropBroadcastGrade(ctx);
     dropUnrecorded(ctx);   // silent and inert unless processing.ssr_drop_unrecorded
     testGrossRows_(ctx);   // silent and inert unless processing.gross_row_test

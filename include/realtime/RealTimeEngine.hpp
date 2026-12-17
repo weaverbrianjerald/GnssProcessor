@@ -1747,7 +1747,8 @@ private:
     void dropUnrecorded(RtEpochContext& ctx);     ///< Leave out sats without their stream records (processing.ssr_drop_unrecorded, ssr_drop_unrecorded_phase_bias).
     /**
      * @brief Leave out every satellite whose stamped broadcast record the ephemeris store does not hold, on a
-     *        broadcast-referenced network wire (@c SsrCorrectionStore::broadcastReferencedWire, S line "brdc:<nav>").
+     *        network wire whose clock refers to it (@c SsrCorrectionStore::stampedClockWire, S line "brdc:<nav>" or
+     *        "sp3+brdc:<SP3>|<nav>|ttom").
      *
      * Inert unless the clock store declares the wire.  The decisions, edges and counters are
      * @c StampedRecordGate's (realtime/StampedRecordGate.hpp); this seam asks the stores, erases the satellites left
@@ -2553,7 +2554,7 @@ private:
     /// The rule for satellites without their stream records: which satellites are left out, across
     /// epochs; decided only when processing.ssr_drop_unrecorded or ssr_drop_unrecorded_phase_bias is armed.
     UnrecordedSatGate unrecorded_gate_;
-    /// The rule for satellites whose stamped broadcast record is not held (broadcast-referenced wire only): which
+    /// The rule for satellites whose stamped broadcast record is not held (stamped-clock wire only): which
     /// satellites are left out across epochs, with their edges and counters (dropUnheldStamped).
     StampedRecordGate stamped_gate_;
     /// The last epoch the rule decided had no corrected solution (below the solvable floor); written
