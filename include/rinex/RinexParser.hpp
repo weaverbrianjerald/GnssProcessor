@@ -196,10 +196,11 @@ namespace GnssProcessor {
          * @brief Observation codes to read under another name, per system (the network's phase-family intake,
          *        network.phase_families; card NRF section 109.1).
          *
-         * Applied to each "SYS / # / OBS TYPES" list (RINEX 3) as it is read, before the per-system layout is built,
-         * so every observation of the file carries the new name: a code whose new name the file already declares for
-         * that system is kept as it is (the receiver tracks both; counted and logged).  Must be set before @c parse().
-         * Empty (default): every code keeps its name.
+         * Applied to each "SYS / # / OBS TYPES" list (RINEX 3) as it is read, and to a RINEX 2 file's shared
+         * "# / TYPES OF OBSERV" list after its translation to three characters, at the first satellite of each system
+         * (@ref v2EngineCodes_), before the per-system layout is built, so every observation of the file carries the
+         * new name: a code whose new name the file already declares for that system is kept as it is (the receiver
+         * tracks both; counted and logged).  Must be set before @c parse().  Empty (default): every code keeps its name.
          * @param renames System -> (declared code -> the name it is read under).
          */
         void setObsCodeRenames(std::map<System, std::map<std::string, std::string>> renames) {
@@ -217,6 +218,17 @@ namespace GnssProcessor {
          * @return Const reference to the stored @c RinexHeader.
          */
         const RinexHeader& getHeader() const { return header_; }
+
+        /**
+         * @brief The codes the engine reads a system's observations under, in the last parsed file.
+         *
+         * A RINEX 3 file: the header's list for the system as read (the phase-family intake's renames applied).  A
+         * RINEX 2 file: the shared list translated to three characters and renamed (@ref v2EngineCodes_), for a
+         * system the file observed; the header keeps the file's two-character codes.
+         * @param system The system.
+         * @return The codes in declaration order; empty when the file declares, or observed, none for the system.
+         */
+        std::vector<std::string> engineObsCodes(System system) const;
 
         /**
          * @brief Get the parsed observation epochs.
@@ -415,6 +427,34 @@ namespace GnssProcessor {
         RinexHeader header_;             /**< Parsed header metadata. */
         std::map<System, std::map<std::string, std::string>> obs_code_renames_; /**< Codes read under another name (@ref setObsCodeRenames). */
         std::map<System, std::vector<std::pair<std::string, std::string>>> applied_obs_code_renames_; /**< What the last parse renamed (@ref appliedObsCodeRenames). */
+        std::map<System, std::vector<std::string>> v2_engine_codes_; /**< A RINEX 2 file's columns by their engine names, per system observed (@ref v2EngineCodes_); cleared at each parse. */
+
+        /**
+         * @brief Reads one system's declared codes under the phase-family intake's names (@ref setObsCodeRenames), in
+         *        place: the one rule for both RINEX versions.
+         *
+         * A code with a new name is renamed unless the list also holds that name (the receiver tracks both: kept, and
+         * logged).  What it renames is recorded in @ref applied_obs_code_renames_ as (declared code, new name), and one
+         * line is logged when anything was renamed or kept.  Without a table for the system the list is untouched.
+         * @param system The system of the list.
+         * @param label  The system as the log line names it (the RINEX letter).
+         * @param codes  The declared codes in their three-character form; renamed in place.
+         */
+        void applyObsCodeRenames_(System system, const std::string& label, std::vector<std::string>& codes);
+
+        /**
+         * @brief The names a RINEX 2 file's columns are read under for one system: the one place a version 2 code
+         *        becomes its name in the engine.
+         *
+         * Each two-character code of the shared "# / TYPES OF OBSERV" list is translated to three characters
+         * (translateV2ObsCodeToV3), then renamed by the intake (@ref applyObsCodeRenames_).  The layout, the values,
+         * the variances and the loss-of-lock flags of every observation of the system key on these names.  Built at
+         * the first satellite of the system, once per parse, so a rename is recorded only for a system the file
+         * observes.
+         * @param system The system of the satellite being read.
+         * @return The names, one per column of the shared list.
+         */
+        const std::vector<std::string>& v2EngineCodes_(System system);
         std::vector<RinexObservation> observations_; /**< Parsed observation epochs. */
         long long zero_sentinels_skipped_{0}; /**< RINEX 3 written-0.0 values skipped this parse (guard armed via processing.rinex_skip_zero_values; logged at parse end as the counter invariant #4 asks for). */
 

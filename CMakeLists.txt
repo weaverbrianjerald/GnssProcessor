@@ -1193,6 +1193,7 @@ add_executable(gnss_tests
     tests/network/test_ring_fix_time_keys.cpp
     tests/network/test_held_first_by_life.cpp
     tests/network/test_phase_family_codes.cpp
+    tests/network/test_phase_family_v2.cpp
     tests/network/test_rx_extra_band_delay_q.cpp
     tests/network/test_rx_gf_datum.cpp
     tests/network/test_rx_code_bias_stand_in_network.cpp

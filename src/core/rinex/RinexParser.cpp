@@ -14,6 +14,7 @@
 #include <string_view>
 #include "logging/SafeLogger.hpp"
 #include "common/Constants.hpp"
+#include "common/GnssIdentity.hpp"   // rinexLetter (the system in the intake's log line)
 #include "common/PppTypes.hpp"
 
 namespace GnssProcessor {
@@ -306,6 +307,7 @@ namespace GnssProcessor {
             zero_sentinels_skipped_ = 0;
             header_ = RinexHeader(); // Reset header
             applied_obs_code_renames_.clear();
+            v2_engine_codes_.clear();
             time_of_first_obs_ = GnssTime{ 0, 0.0 };
             glonass_freq_slots_.clear();
             bool is_rinex_3x = false;
@@ -439,26 +441,7 @@ namespace GnssProcessor {
                         }
                         // The network's phase-family intake (setObsCodeRenames): declared codes read under their
                         // family's name, unless the file declares that name too.
-                        if (const auto rn = obs_code_renames_.find(current_system); rn != obs_code_renames_.end()) {
-                            const std::vector<std::string> declared = current_obs_types;
-                            std::string renamed, kept;
-                            for (std::string& code : current_obs_types) {
-                                const auto to = rn->second.find(code);
-                                if (to == rn->second.end()) continue;
-                                if (std::find(declared.begin(), declared.end(), to->second) != declared.end()) {
-                                    kept += (kept.empty() ? "" : " ") + code;
-                                    continue;
-                                }
-                                renamed += (renamed.empty() ? "" : " ") + code + ">" + to->second;
-                                applied_obs_code_renames_[current_system].emplace_back(code, to->second);
-                                code = to->second;
-                            }
-                            if (!renamed.empty() || !kept.empty())
-                                log_manager_.getLogger("rinex_parser")->info(
-                                    "Phase-family intake for system {}: read as {}{}{}", sys,
-                                    renamed.empty() ? "(none)" : renamed, kept.empty() ? "" : "; kept (both declared): ",
-                                    kept);
-                        }
+                        applyObsCodeRenames_(current_system, sys, current_obs_types);
                         if (!current_obs_types.empty()) {
                             header_.obs_types[current_system] = current_obs_types;
                             std::string obs_types_str;
@@ -1102,20 +1085,17 @@ namespace GnssProcessor {
                             obs.receiver_id = header_.marker_name;
 
                             // Share one obs-code layout per system.  RINEX 2 codes are
-                            // stored in their translated v3 form (see translateV2ObsCodeToV3
-                            // below), so the layout is built from the translated declared
-                            // list, once per system, then cached.
+                            // stored under their engine names (v2EngineCodes_: translated
+                            // to three characters, then the phase-family intake's renames),
+                            // so the layout is built from those names, once per system,
+                            // then cached.
+                            const std::vector<std::string>& engine_codes = v2EngineCodes_(system);
                             {
                                 auto cached = obs_layouts_.find(system);
                                 if (cached != obs_layouts_.end()) {
                                     obs.attachLayout(cached->second);
                                 } else {
-                                    std::vector<std::string> v3_codes;
-                                    v3_codes.reserve(n_obs_types);
-                                    for (size_t j = 0; j < n_obs_types; ++j)
-                                        v3_codes.push_back(
-                                            translateV2ObsCodeToV3(shared_obs_types[j], system));
-                                    obs.attachLayout(getObsLayout(system, v3_codes));
+                                    obs.attachLayout(getObsLayout(system, engine_codes));
                                 }
                             }
 
@@ -1155,10 +1135,10 @@ namespace GnssProcessor {
                                 // Per RINEX 2.x: 0.0 indicates "observation not made".
                                 if (value == 0.0) continue;
 
-                                // Translate the v2 2-char code into the v3 3-char form the
-                                // downstream pipeline (PppModel, MeasurementModel, etc.) expects.
-                                const std::string v3_code =
-                                    translateV2ObsCodeToV3(shared_obs_types[j], system);
+                                // The v2 2-char code under its engine name: the v3 3-char form
+                                // the downstream pipeline (PppModel, MeasurementModel, etc.)
+                                // expects, renamed by the phase-family intake (v2EngineCodes_).
+                                const std::string& v3_code = engine_codes[j];
 
                                 obs.measurements[v3_code] = value;
 
@@ -1206,6 +1186,49 @@ namespace GnssProcessor {
             file.close();
             return false;
         }
+    }
+
+    void RinexParser::applyObsCodeRenames_(System system, const std::string& label, std::vector<std::string>& codes) {
+        const auto rn = obs_code_renames_.find(system);
+        if (rn == obs_code_renames_.end()) return;
+        const std::vector<std::string> declared = codes;
+        std::string renamed, kept;
+        for (std::string& code : codes) {
+            const auto to = rn->second.find(code);
+            if (to == rn->second.end()) continue;
+            if (std::find(declared.begin(), declared.end(), to->second) != declared.end()) {
+                kept += (kept.empty() ? "" : " ") + code;
+                continue;
+            }
+            renamed += (renamed.empty() ? "" : " ") + code + ">" + to->second;
+            applied_obs_code_renames_[system].emplace_back(code, to->second);
+            code = to->second;
+        }
+        if (!renamed.empty() || !kept.empty())
+            log_manager_.getLogger("rinex_parser")->info(
+                "Phase-family intake for system {}: read as {}{}{}", label,
+                renamed.empty() ? "(none)" : renamed, kept.empty() ? "" : "; kept (both declared): ",
+                kept);
+    }
+
+    const std::vector<std::string>& RinexParser::v2EngineCodes_(System system) {
+        if (const auto it = v2_engine_codes_.find(system); it != v2_engine_codes_.end()) return it->second;
+        // RINEX 2.x shares one type list across systems; the header parse stores it under every system.
+        const auto& shared = header_.obs_types[System::GPS];
+        std::vector<std::string> codes;
+        codes.reserve(shared.size());
+        for (const std::string& v2_code : shared) codes.push_back(translateV2ObsCodeToV3(v2_code, system));
+        applyObsCodeRenames_(system, std::string(1, rinexLetter(system)), codes);
+        return v2_engine_codes_.emplace(system, std::move(codes)).first->second;
+    }
+
+    std::vector<std::string> RinexParser::engineObsCodes(System system) const {
+        if (header_.version < 3.0) {
+            const auto it = v2_engine_codes_.find(system);
+            return it == v2_engine_codes_.end() ? std::vector<std::string>{} : it->second;
+        }
+        const auto it = header_.obs_types.find(system);
+        return it == header_.obs_types.end() ? std::vector<std::string>{} : it->second;
     }
 
     Eigen::Vector3d RinexParser::getArpPositionXyz() const {
