@@ -21,6 +21,7 @@
 #include "network/state/RunContext.hpp"
 
 #include <gtest/gtest.h>
+#include <spdlog/sinks/null_sink.h>
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
@@ -399,7 +400,9 @@ std::set<std::pair<int, std::string>> electTwoByTwo(const GnssConfig& cfg, Chain
     std::set<std::string> shared;
     EpochEvents ev;
     const std::set<std::pair<int, std::string>> no_slips;
-    networkElectChainDatum(ctx, cfg, spdlog::default_logger(), stations, {true, true}, cnd, AnchorHygiene{}, no_slips,
+    // Its own logger: LogManager re-initialisation empties the registry, so the default logger may be null here.
+    const auto logger = std::make_shared<spdlog::logger>("chain_highest", std::make_shared<spdlog::sinks::null_sink_mt>());
+    networkElectChainDatum(ctx, cfg, logger, stations, {true, true}, cnd, AnchorHygiene{}, no_slips,
                            shared, ev);
     tally = ctx.counters.eq34_highest;
     std::set<std::pair<int, std::string>> pins;
