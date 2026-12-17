@@ -218,8 +218,6 @@ namespace GnssProcessor {
         std::set<std::string>                   alive;          ///< Satellites still continuous since the anchor.
         Eigen::Vector3d last_x{ Eigen::Vector3d::Zero() };      ///< The last carried position (the next linearization).
         bool            has_last{ false };
-        bool            without_pair{ false };                  ///< The update ran without the network's rows (an
-                                                                ///< outage): every row from it is marked no_network.
         bool            held{ false };                          ///< The update's integer fix succeeded.
     };
 
@@ -254,7 +252,7 @@ namespace GnssProcessor {
     struct CarrySpanRow {
         int             week{ 0 };
         double          tow{ 0.0 };
-        int             anchors_back{ 0 };                      ///< 1 = the previous update, up to 4.
+        int             anchors_back{ 0 };                      ///< 1 = the previous update; 1 to 4, 6, 10, 20.
         double          anchor_tow{ 0.0 };
         double          span_s{ 0.0 };
         int             n_used{ 0 };
@@ -292,8 +290,6 @@ namespace GnssProcessor {
         long long refused_by_rows{ 0 };    ///< ... and by the rows the residual test removed.
         long long refused_exits{ 0 };      ///< Edges out of one (the update that re-anchors).
         long long anchor_broken_after{ 0 };///< Satellites of a late anchor left out: a break after its time.
-        long long no_network_updates{ 0 }; ///< Anchors from an update run without the network's rows (an outage).
-        long long no_network_seconds{ 0 }; ///< Seconds carried from such an anchor (marked no_network).
         /// The output's step at each change of anchor (m, 3D): the first position from the new anchor less the
         /// old anchor's carry of the same second.  Split by the new anchor's update: float, or held (fixed).
         std::vector<double> step_float_m, step_held_m;

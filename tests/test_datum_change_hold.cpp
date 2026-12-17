@@ -26,7 +26,11 @@
  *    user key, derived into the consumer configuration;
  *  - the user's decision (decideDatumHold): a common step keeps every satellite; a satellite
  *    with its own step is refused alone (the unit case of bar 5); no history and too few
- *    satellites refuse; the largest residual is reported.
+ *    satellites refuse; the largest residual is reported;
+ *  - a step over unequal intervals (after a skip): its extra uncertainty is 0 over two intervals
+ *    of the bound's 30 s and after a long interval, grows with a long one, and passes the line
+ *    near 350 s; within the line it is tested with a grown bound; past it the satellite is
+ *    refused under its own name (drift_over_line), alone when only its steps are past the line.
  */
 
 #include <gtest/gtest.h>
@@ -415,6 +419,70 @@ TEST(DatumHoldDecision, NoHistoryAndTooFewSatellitesRefuse) {
         EXPECT_EQ(d.why, DatumHoldRefusal::FewSatellites) << d.sat;
     }
     EXPECT_STREQ(datumHoldRefusalName(DatumHoldRefusal::OverBound), "over_bound");
+}
+
+TEST(DatumHoldDecision, TheExtraUncertaintyIsZeroAtTheBoundsIntervalAndGrowsWithALongOne) {
+    EXPECT_EQ(datumHoldExtraSigmaM(30.0, 30.0), 0.0);
+    EXPECT_EQ(datumHoldExtraSigmaM(30.0, 270.0), 0.0);   // a short interval after a long one
+    EXPECT_EQ(datumHoldExtraSigmaM(30.0, 630.0), 0.0);
+    EXPECT_EQ(datumHoldExtraSigmaM(0.0, 30.0), 0.0);
+    EXPECT_EQ(datumHoldExtraSigmaM(30.0, 0.0), 0.0);
+    EXPECT_NEAR(datumHoldExtraSigmaM(270.0, 30.0), 0.00769, 0.0001);   // R8
+    EXPECT_NEAR(datumHoldExtraSigmaM(630.0, 30.0), 0.01812, 0.0001);   // R20
+    // The line (three times the extra uncertainty reaches the bound) between 330 and 360 s.
+    EXPECT_LT(kDatumHoldDriftSigmas * datumHoldExtraSigmaM(330.0, 30.0), kDatumHoldBoundM);
+    EXPECT_GT(kDatumHoldDriftSigmas * datumHoldExtraSigmaM(360.0, 30.0), kDatumHoldBoundM);
+}
+
+TEST(DatumHoldDecision, AStepOverUnequalIntervalsIsTestedWithItsGrownBound) {
+    const double extra = datumHoldExtraSigmaM(270.0, 30.0);
+    const double grown = std::hypot(kDatumHoldBoundM, kDatumHoldDriftSigmas * extra);   // 0.0378 m
+    ASSERT_GT(grown, 0.036);
+    ASSERT_LT(grown, 0.039);
+    const auto withExtra = [&](std::vector<DatumHoldSample> s) {
+        for (auto& d : s) { d.extra_sigma_m = extra; d.dt1_s = 270.0; d.dt2_s = 30.0; }
+        return s;
+    };
+    // G23's own step, 34 mm from the median: over the bound of equal intervals, within the grown one.
+    auto v = decideDatumHold(commonStep(1.9, { { "G23", 0.033 } }));
+    for (const auto& d : v)
+        if (d.sat == "G23") EXPECT_EQ(d.why, DatumHoldRefusal::OverBound);
+    v = decideDatumHold(withExtra(commonStep(1.9, { { "G23", 0.033 } })));
+    for (const auto& d : v) {
+        EXPECT_TRUE(d.keep) << d.sat;
+        EXPECT_NEAR(d.extra_sigma_m, extra, 1e-12) << d.sat;
+    }
+    // 41 mm: over the grown bound too.
+    v = decideDatumHold(withExtra(commonStep(1.9, { { "G23", 0.040 } })));
+    for (const auto& d : v) {
+        if (d.sat == "G23") { EXPECT_FALSE(d.keep); EXPECT_EQ(d.why, DatumHoldRefusal::OverBound); }
+        else                EXPECT_TRUE(d.keep) << d.sat;
+    }
+}
+
+TEST(DatumHoldDecision, PastTheLineAStepIsNotTestedAndTheRefusalNamesIt) {
+    const double extra = datumHoldExtraSigmaM(630.0, 30.0);
+    auto s = commonStep(1.9);
+    for (auto& d : s) { d.extra_sigma_m = extra; d.dt1_s = 630.0; d.dt2_s = 30.0; }
+    auto v = decideDatumHold(s);
+    ASSERT_EQ(v.size(), kSats.size());
+    for (const auto& d : v) {
+        EXPECT_FALSE(d.keep) << d.sat;
+        EXPECT_EQ(d.why, DatumHoldRefusal::DriftOverLine) << d.sat;
+        EXPECT_DOUBLE_EQ(d.dt1_s, 630.0) << d.sat;
+        EXPECT_DOUBLE_EQ(d.dt2_s, 30.0) << d.sat;
+    }
+    EXPECT_STREQ(datumHoldRefusalName(DatumHoldRefusal::DriftOverLine), "drift_over_line");
+
+    // Only G23's steps past the line: G23 alone is refused, the others' median stands without it.
+    s = commonStep(1.9);
+    for (auto& d : s)
+        if (d.sat == "G23") { d.extra_sigma_m = extra; d.dt1_s = 630.0; d.dt2_s = 30.0; }
+    v = decideDatumHold(s);
+    for (const auto& d : v) {
+        if (d.sat == "G23") { EXPECT_FALSE(d.keep); EXPECT_EQ(d.why, DatumHoldRefusal::DriftOverLine); }
+        else                EXPECT_TRUE(d.keep) << d.sat;
+    }
 }
 
 }  // namespace GnssProcessor

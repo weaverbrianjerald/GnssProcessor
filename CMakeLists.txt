@@ -282,6 +282,7 @@ add_library(gnss_core STATIC
     src/core/realtime/PbDiscCarryLedger.cpp
     src/core/realtime/PbStepTranslateLedger.cpp
     src/core/realtime/DatumHold.cpp
+    src/core/realtime/WindUpRestartResponse.cpp
     src/core/realtime/MarkKeep.cpp
     src/core/realtime/UnsettledFloat.cpp
     src/core/realtime/EphemerisJumpLedger.cpp
@@ -877,6 +878,7 @@ add_executable(gnss_tests
     tests/test_consumer_disc_carry.cpp
     tests/test_pb_step_translate.cpp
     tests/test_datum_change_hold.cpp
+    tests/test_windup_restart_response.cpp
     tests/test_mark_keep.cpp
     tests/test_mark_keep_iono_free.cpp
     tests/test_unsettled_float.cpp
@@ -1013,6 +1015,7 @@ add_executable(gnss_tests
     tests/test_network_iono_wire.cpp
     tests/test_network_regional_wire.cpp
     tests/test_network_epoch_handover.cpp
+    tests/test_long_skip_reaction.cpp
     tests/test_live_rehearsal_pace.cpp
     tests/test_closed_loop_live_user.cpp
     tests/test_obs_epoch_close.cpp

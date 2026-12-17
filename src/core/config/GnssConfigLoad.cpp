@@ -1925,6 +1925,13 @@ namespace GnssProcessor {
         if (cycle_slip_.lli_one_band_reset)
             log->info("Lock loss at one-band epochs ON: a loss-of-lock bit on an observed phase resets its ambiguity also "
                       "where the satellite has no wide-lane pair (estimation.cycle_slip.lli_one_band_reset)");
+        // The response to a restart of the wind-up accumulator (the user's engine only).  See CycleSlipConfig.
+        cycle_slip_.windup_restart_refloat =
+            jval<bool>(json, "estimation.cycle_slip.windup_restart_refloat",
+                       "cycle_slip_windup_restart_refloat", false);
+        if (cycle_slip_.windup_restart_refloat)
+            log->info("Wind-up restart response ON: a restart of a satellite's wind-up accumulator re-floats its "
+                      "ambiguities, of a reference satellite its system (estimation.cycle_slip.windup_restart_refloat)");
         // WL-settle deferral cap (s) for ambiguous bridged solves; 0
         // disables (an ambiguous solve resets immediately).  Negative
         // clamps to 0 with a warning.  See CycleSlipConfig doc.

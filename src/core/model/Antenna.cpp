@@ -1082,13 +1082,7 @@ namespace GnssProcessor {
         if (config_.getModelCorrections().enable_phase_windup && is_phase && wavelength > 0.0) {
             // Gap bridge (default off): a null pointer leaves the accumulator exactly as it was.
             WindUpBridge::Options bridge_opt;
-            const WindUpBridge::Options* bridge = nullptr;
-            if (config_.phaseWindUpGapBridge()) {
-                bridge_opt.max_gap_s = config_.phaseWindUpBridgeMaxGapS();
-                bridge_opt.step_s = config_.phaseWindUpBridgeStepS();
-                bridge_opt.shadow_scale = config_.getEclipseShadowScale();
-                bridge = &bridge_opt;
-            }
+            const WindUpBridge::Options* bridge = windUpBridgeOptions(bridge_opt);
             double wind_up = gnss_corrections_.computePhaseWindUp(satellite, system, rx_pos, sat_pos, wavelength, time, sun_pos, sat_vel, config_.accumulatePhaseWindUp(), config_.phaseWindUpMaxGapS(), config_.enableSunFrameCorrection(),
                 noon_law ? &*noon_law : nullptr, bridge);
             if (std::isfinite(wind_up)) {
@@ -1468,6 +1462,29 @@ namespace GnssProcessor {
 
     void Antenna::clearWuRestarts() {
         gnss_corrections_.clearWuRestarts();
+    }
+
+    const WindUpBridge::Options* Antenna::windUpBridgeOptions(WindUpBridge::Options& opt) const {
+        if (!config_.phaseWindUpGapBridge()) return nullptr;
+        opt.max_gap_s = config_.phaseWindUpBridgeMaxGapS();
+        opt.step_s = config_.phaseWindUpBridgeStepS();
+        opt.shadow_scale = config_.getEclipseShadowScale();
+        return &opt;
+    }
+
+    bool Antenna::walkWindUp(const std::string& satellite, System system, const GnssTime& time,
+        const Eigen::Vector3d& rx_pos, const Eigen::Vector3d& sat_pos, const Eigen::Vector3d& sat_vel,
+        const Eigen::Vector3d& sun_pos) {
+        if (!config_.getModelCorrections().enable_phase_windup || !config_.accumulatePhaseWindUp()) return false;
+        WindUpBridge::Options bridge_opt;
+        const WindUpBridge::Options* bridge = windUpBridgeOptions(bridge_opt);
+        // The turn law the antenna correction would take at this epoch (the same ATX selection), so that the
+        // walked angle is the angle a modelled epoch would have given.
+        const std::optional<SatAttitude::NoonTurnLaw> law = satelliteTurnLaw(system, satellite, time);
+        // Wavelength 0: no signal; only the accumulator moves (the value returned is not a correction).
+        (void)gnss_corrections_.computePhaseWindUp(satellite, system, rx_pos, sat_pos, 0.0, time, sun_pos, sat_vel,
+            true, config_.phaseWindUpMaxGapS(), config_.enableSunFrameCorrection(), law ? &*law : nullptr, bridge);
+        return true;
     }
 
     bool Antenna::enableWindUpTracing(const std::filesystem::path& log_dir) {
