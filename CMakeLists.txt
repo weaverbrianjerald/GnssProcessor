@@ -570,6 +570,10 @@ if(MSVC)
     # records in products/NetworkProductIO.hpp) tipped it over (C1128).
     set_source_files_properties(tests/network/test_station_params.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
+    # tests/network/test_rx_gf_datum.cpp includes the run, the epoch, the run-context and the run-end headers and
+    # was tipped over by the same merges (C1128).
+    set_source_files_properties(tests/network/test_rx_gf_datum.cpp
+        PROPERTIES COMPILE_FLAGS "/bigobj")
 endif()
 target_link_libraries(gnss_core PUBLIC Eigen3::Eigen spdlog::spdlog netCDF::netcdf CURL::libcurl ZLIB::ZLIB)
 if(WIN32)
