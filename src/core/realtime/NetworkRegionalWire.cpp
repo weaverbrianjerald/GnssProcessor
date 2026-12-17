@@ -29,12 +29,30 @@ double recordSeconds(const NetworkProductRecord& rec) {
     return static_cast<double>(rec.epoch.epoch_time.week) * kWireWeekSeconds + rec.epoch.epoch_time.tow;
 }
 
-/// The S refresh of a record: zwd=1 declared, the posture kept, a change counted and the W records stopped.
+/// The end of the pair (once): no L or W row is used from the record at @p seconds on.
+void endPair(RegionalWireFill& fill, double seconds, std::string what) {
+    RegionalWireEvents& ev = fill.events;
+    if (ev.pair_ended) return;
+    ev.pair_ended = true;
+    ev.pair_ended_s = seconds;
+    ev.pair_end_what = std::move(what);
+}
+
+/// The S refresh of a record: zwd=1 declared, the posture kept, a change counted and the W records stopped; an S
+/// posture (liono, zwd, tropo) that differs from the first ends the pair.
 void addContract(const NetworkProductRecord& rec, double seconds, RegionalWireFill& fill) {
     const SbasisContract& c = rec.contract_refresh;
     if (!c.present) return;
     if (c.zwd) fill.zwd_declared = true;
     if (c.link_iono) fill.iono_declared = true;
+    const std::string posture = fmt::format("liono={} zwd={} tropo={}", c.link_iono ? 1 : 0, c.zwd ? 1 : 0,
+                                            c.tropo.empty() ? "-" : c.tropo);
+    if (!fill.s_posture_set) {
+        fill.s_posture = posture;
+        fill.s_posture_set = true;
+    } else if (posture != fill.s_posture) {
+        endPair(fill, seconds, "S posture " + fill.s_posture + " became " + posture);
+    }
     if (c.tropo.empty()) return;
     RegionalWireEvents& ev = fill.events;
     if (ev.tropo.empty()) {
@@ -44,6 +62,33 @@ void addContract(const NetworkProductRecord& rec, double seconds, RegionalWireFi
         ++ev.posture_changes;
         fill.posture_frozen = true;
     }
+}
+
+/// The first K block is kept; a later one that differs from it (a station gone, new, or moved by more than
+/// kRegionalSiteMoveM) ends the pair.
+void compareSites(const NetworkProductRecord& rec, double seconds, RegionalWireFill& fill) {
+    if (rec.link_sites.empty()) return;
+    if (!fill.k_first_set) {
+        for (const NetworkProductSite& s : rec.link_sites) fill.k_first[s.name] = s.ecef;
+        fill.k_first_set = true;
+        return;
+    }
+    std::string what;
+    std::set<std::string> named;
+    for (const NetworkProductSite& s : rec.link_sites) {
+        named.insert(s.name);
+        const auto it = fill.k_first.find(s.name);
+        if (it == fill.k_first.end()) {
+            what += fmt::format("{}{} new", what.empty() ? "" : "; ", s.name);
+            continue;
+        }
+        const double d = std::sqrt(std::pow(s.ecef[0] - it->second[0], 2) + std::pow(s.ecef[1] - it->second[1], 2)
+                                   + std::pow(s.ecef[2] - it->second[2], 2));
+        if (d > kRegionalSiteMoveM) what += fmt::format("{}{} moved {:.2f} m", what.empty() ? "" : "; ", s.name, d);
+    }
+    for (const auto& [name, p] : fill.k_first)
+        if (!named.count(name)) what += fmt::format("{}{} gone", what.empty() ? "" : "; ", name);
+    if (!what.empty()) endPair(fill, seconds, "K: " + what);
 }
 
 /// The K records: the plane's listed receivers' positions; the seed's stations from the first K block.
@@ -70,6 +115,10 @@ void addLinks(const NetworkProductRecord& rec, double seconds, RegionalWireFill&
     ++fill.iono_counts.records_linked;
     for (const NetworkProductLinkIono& l : rec.link_iono) {
         if (!fill.iono_stations.count(l.station)) continue;
+        if (fill.events.pair_ended) {   // the pair ended: no row from that record on
+            ++fill.iono_counts.rows_after_end;
+            continue;
+        }
         NetworkIonoLink link;
         link.iono_m = l.iono_m;
         link.elevation_deg = l.elevation_deg;
@@ -89,6 +138,10 @@ void addWetDelays(const NetworkProductRecord& rec, double seconds, RegionalWireF
     for (const NetworkProductZwd& w : rec.zwd) {
         if (fill.posture_frozen) {
             ++fill.zwd_counts.rows_after_posture;
+            continue;
+        }
+        if (fill.events.pair_ended) {   // the pair ended: no row from that record on
+            ++fill.zwd_counts.rows_after_end;
             continue;
         }
         if (fill.zwd_stations_set && fill.zwd->addRow(seconds, w.station, w.zwd_m, w.std_m))
@@ -157,6 +210,7 @@ void regionalAddEpoch(const NetworkProductRecord& rec, RegionalWireFill& fill) {
     ++fill.iono_counts.records;
     ++fill.zwd_counts.records;
     addContract(rec, seconds, fill);
+    compareSites(rec, seconds, fill);
     addSites(rec, fill);
     addLinks(rec, seconds, fill);
     addWetDelays(rec, seconds, fill);
@@ -165,6 +219,7 @@ void regionalAddEpoch(const NetworkProductRecord& rec, RegionalWireFill& fill) {
 
 void regionalAddHead(const NetworkProductRecord& rec, RegionalWireFill& fill) {
     addContract(rec, recordSeconds(rec), fill);
+    compareSites(rec, recordSeconds(rec), fill);
     addSites(rec, fill, /*count=*/false);
 }
 
@@ -207,6 +262,10 @@ std::string regionalGrowingRunEndLine(const RegionalWireFill& fill) {
                            fill.zwd_counts.records, fill.zwd_counts.records_with_w, fill.zwd_counts.rows,
                            fill.zwd_counts.rows_dropped, fill.zwd_counts.rows_after_posture,
                            fill.zwd_counts.k_blocks);
+    if (fill.events.pair_ended)
+        out += fmt::format(" The pair ended ({}): {} L rows and {} W rows after it not used.",
+                           regionalPairEndLine(fill.events), fill.iono_counts.rows_after_end,
+                           fill.zwd_counts.rows_after_end);
     return out;
 }
 
@@ -351,7 +410,17 @@ std::string regionalWireRunEndLine(const RegionalWireEvents& events, const Regio
                        "change(s))",
                        events.withheld.size(), events.reanchor.size(), events.tropo.empty() ? "-" : events.tropo,
                        events.posture_changes);
+    if (events.pair_ended)   // only then: a run without the event keeps its line
+        out += fmt::format("; the pair ended ({}): plane epochs after it without a network epoch {}, seed {}",
+                           regionalPairEndLine(events), counts.plane_after_end, counts.seed_after_end);
     return out;
+}
+
+std::string regionalPairEndLine(const RegionalWireEvents& events) {
+    const double s = events.pair_ended_s;
+    const long week = static_cast<long>(std::floor(s / kWireWeekSeconds));
+    return fmt::format("card RGW: the regional pair ends at week {} tow {:.1f}, the user goes on without it; {}", week,
+                       s - static_cast<double>(week) * kWireWeekSeconds, events.pair_end_what);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -23,7 +23,14 @@
  *  - the producer's re-anchor marks of a satellite: an @c R record, a step of one of its code-bias discontinuity
  *    counters (@c B records), an @c E line's @c datum_changed (for the constellations it names, or all), counted
  *    against the plane's active corrections (measure only);
- *  - a change of the posture token @c tropo= in a re-broadcast S line: no @c W record is used from that epoch on.
+ *  - a change of the posture token @c tropo= in a re-broadcast S line: no @c W record is used from that epoch on;
+ *  - the end of the pair: a @c K block that differs from the first (a station gone, new, or moved by more than
+ *    @ref kRegionalSiteMoveM), or an S line whose posture differs from the first (@c liono=, @c zwd=, @c tropo=: the
+ *    fields that fix what the pair's numbers mean; the other S fields change in normal running and are not read
+ *    here).  No @c L or @c W record is used from that record on, for the rest of the run: the plane, without rows,
+ *    releases its satellites and the seed has no epoch, so the user goes on without the pair.  One event, named in
+ *    one log line.  The full response (the station events of a changed @c K) is open, field-blocking only once a
+ *    producer can change its station list without a restart.
  *
  * Differences by design: a withheld epoch has no product, so no @c L or @c W records, where the traces still have
  * rows; and the seed's file source keeps a @c held_out row of @c network_stations.csv in its frame (and as a station
@@ -55,6 +62,7 @@ struct NetworkIonoWireCounts {
     std::size_t rows_integer{ 0 };   ///< ...with the integer flag set.
     std::size_t epochs{ 0 };         ///< Distinct epochs with a row of a listed receiver.
     std::size_t sites{ 0 };          ///< Listed receivers with a K record (a position).
+    std::size_t rows_after_end{ 0 }; ///< L records of the listed receivers not used: the pair had ended.
 };
 
 /// What the wire source of the seed kept, for its run-start line.
@@ -65,8 +73,12 @@ struct NetworkZwdWireCounts {
     std::size_t rows{ 0 };             ///< W records kept.
     std::size_t rows_dropped{ 0 };     ///< W records not kept: the user's own station, a station without a K record or a sigma not above 0.
     std::size_t rows_after_posture{ 0 };///< W records not used because the posture changed before them.
-    std::size_t k_blocks{ 0 };         ///< Records carrying K records (the first is read; a later one is only counted).
+    std::size_t k_blocks{ 0 };         ///< Records carrying K records (the first is read; a later one is compared).
+    std::size_t rows_after_end{ 0 };   ///< W records not used: the pair had ended.
 };
+
+/// The distance (m) by which a station of a later K block may differ from the first block before the pair ends.
+constexpr double kRegionalSiteMoveM = 1.0;
 
 /// Causes of a re-anchor mark (bits of RegionalWireEvents::reanchor).
 enum RegionalReanchorCause : unsigned {
@@ -83,6 +95,9 @@ struct RegionalWireEvents {
     std::string tropo;                 ///< The posture of the first tropo= token (empty before one).
     int posture_changes{ 0 };          ///< tropo= tokens that differ from the first.
     double posture_changed_s{ 0.0 };   ///< Continuous GPS seconds of the first epoch after the first change.
+    bool pair_ended{ false };          ///< A K block or an S posture differed from the first: the pair ended.
+    double pair_ended_s{ 0.0 };        ///< Continuous GPS seconds of the record that ended it.
+    std::string pair_end_what;         ///< What differed ("K: MTCL00USA moved 10.00 m; ARLN00USA gone").
 
     /// The key of an epoch: continuous GPS seconds to 0.1 s, as the seed's table keys it.
     static std::int64_t keyOf(double gps_seconds);
@@ -109,6 +124,10 @@ struct RegionalWireFill {
     std::set<double> iono_epochs;              ///< Epochs with an L record of a listed receiver.
     bool zwd_stations_set{ false };            ///< The seed's table has its stations (the first K block).
     bool posture_frozen{ false };              ///< A posture change was seen: no W record is used after it.
+    bool k_first_set{ false };                 ///< The first K block is known.
+    std::map<std::string, std::array<double, 3>> k_first;   ///< The first K block's stations and positions.
+    bool s_posture_set{ false };               ///< The first S posture is known.
+    std::string s_posture;                     ///< The first S posture ("liono=1 zwd=1 tropo=gpt3/nmf/off").
     std::map<std::string, int> code_disc_last; ///< "sat|signal" -> its last code-bias discontinuity counter.
 };
 
@@ -116,10 +135,11 @@ struct RegionalWireFill {
  * @brief Add one product record to the tables of @p fill and to its events (the one filler of card RGW).
  *
  * In order: the S refresh the record carries (zwd=1; the first tropo= is the posture, a later different one is a
- * change that stops the W records from this record on); the K records (the plane: the listed receivers' positions;
- * the seed: the first K block sets its stations, the user's own left out); the L records of the listed receivers (the
- * epoch is the E line's week x 604800 + tow); the W records; the re-anchor marks (R, a code-bias counter step against
- * its value in an earlier record, E datum_changed).
+ * change that stops the W records from this record on; an S posture or a K block that differs from the first ends the
+ * pair, file comment); the K records (the plane: the listed receivers' positions; the seed: the first K block sets
+ * its stations, the user's own left out); the L records of the listed receivers (the epoch is the E line's week x
+ * 604800 + tow); the W records; the re-anchor marks (R, a code-bias counter step against its value in an earlier
+ * record, E datum_changed).
  * @param rec   One product record (NetworkProductReader::read).
  * @param fill  The tables, their counts and the events (written).
  */
@@ -240,6 +260,8 @@ struct RegionalWireUserCounts {
     long plane_missing_withheld{ 0 };   ///< ...of them withheld by the producer.
     long seed_missing{ 0 };             ///< Seed: unseeded epochs without a network epoch.
     long seed_missing_withheld{ 0 };    ///< ...of them withheld by the producer.
+    long plane_after_end{ 0 };          ///< Plane: user epochs without a network epoch after the pair ended.
+    long seed_after_end{ 0 };           ///< Seed: unseeded epochs without a network epoch after the pair ended.
     std::array<long, 3> marks{};        ///< Re-anchor marks at the user's plane epochs (satellite-epochs) by cause: R, B, E.
     std::array<long, 3> active{};       ///< ...at a satellite whose plane correction was active at the previous epoch.
     std::array<long, 3> left_active{};  ///< ...of them, the correction still active after this epoch's decision.
@@ -269,6 +291,13 @@ void regionalCountReanchor(const RegionalWireEvents& events, double gps_seconds,
  */
 std::string regionalWireRunEndLine(const RegionalWireEvents& events, const RegionalWireUserCounts& counts,
                                    bool plane_wire, bool seed_wire);
+
+/**
+ * @brief The one log line of the pair's end (card RGW): when, and what differed.
+ * @param events  The wire's events (pair_ended set).
+ * @return The line.
+ */
+std::string regionalPairEndLine(const RegionalWireEvents& events);
 
 /// The stations' presence events of one regional table over the user's span (counted from the table, both sources).
 struct RegionalStationEvents {
@@ -304,6 +333,7 @@ struct RegionalWireUser {
     RegionalWireFill fill;           ///< The fill (its pointers aim at the two tables above; growing: at the engine's).
     bool growing{ false };           ///< The tables grow at each handover (network.closed_loop.epoch_wait_s > 0).
     RegionalWireUserCounts counts;   ///< The user's counts of the wire's events.
+    bool pair_end_logged{ false };   ///< The pair's end was logged (once).
 };
 
 }  // namespace GnssProcessor

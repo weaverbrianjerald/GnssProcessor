@@ -12,7 +12,15 @@
  *  - the queue's states: complete at a visible record of t_n, waiting before, withheld at a visible withheld heartbeat,
  *    between off the network's grid, missed past the wait or when a later epoch is visible;
  *  - the handover passes every record and heartbeat at or before t_n in file order and none after, even when a later
- *    one is visible; a record of a missed epoch handed over later is counted late;
+ *    one is visible; a record of a missed epoch handed over later is counted late; one older than one already handed
+ *    over (an out-of-order file) is dropped and counted, never passed; the end of the observations gives no wait;
+ *  - the decision: a missed or withheld epoch within the outage bound is skipped and the complete epoch after it is a
+ *    resume; past the bound the epoch runs without the pair, one outage per run of such epochs, ended by the next
+ *    complete epoch; one epoch removed and four in a row, at 30 s and 1 s;
+ *  - an epoch off the network's grid never runs, in an outage neither: a 1 s user through a 5 minute outage runs the
+ *    10 network epochs past the bound, not 300 seconds; nothing runs before the first complete epoch, so a 1 s user
+ *    that starts before the product runs none; before two records are known the grid is the interval the user is
+ *    told, and without one no epoch is on it;
  *  - a product delayed by 30 s or 60 s gives the same handovers, epoch for epoch and record for record, as no delay
  *    (the unit form of test 8.2), and the drain at the end of the observations decides every epoch;
  *  - with no wait every epoch is complete at once and no counter moves (the path before version 2);
@@ -115,44 +123,45 @@ NetworkProducerStatus statusAt(double tow, NetworkProducerStatus::State state) {
     return st;
 }
 
-/// One handover of the drain: the user's epoch and the times of the records handed over with it.
+/// One epoch the user ran: its time, whether with the network's rows, and the times of the records handed over.
 struct Handed {
     double t_n;
+    bool with_pair;
     std::vector<double> records;
-    bool operator==(const Handed& o) const { return t_n == o.t_n && records == o.records; }
+    bool operator==(const Handed& o) const {
+        return t_n == o.t_n && with_pair == o.with_pair && records == o.records;
+    }
 };
 
 /// The replay's drain over observation epochs every @p obs_step seconds from @p first to @p last (times of week):
-/// what each complete epoch handed over, and the queue's counters.
+/// what each epoch run handed over, and the queue's counters.
 std::vector<Handed> drainAll(const std::vector<NetworkProductRecord>& recs,
                              const std::vector<NetworkProducerStatus>& sts, double wait, double latency,
-                             double first, double last, double obs_step, NetworkHandoverCounters* counters = nullptr) {
-    NetworkEpochQueue q(wait, latency, kTol);
+                             double first, double last, double obs_step, NetworkHandoverCounters* counters = nullptr,
+                             double outage_after = std::numeric_limits<double>::infinity()) {
+    NetworkEpochQueue q(wait, latency, kTol, outage_after);
     q.stage(recs, sts);
     std::vector<Handed> out;
     std::deque<double> pending;
+    const auto run = [&](double t_n, bool with_pair) {
+        Handed h{ t_n, with_pair, {} };
+        q.handOver(t_n, [&](const NetworkProductRecord& r) { h.records.push_back(r.epoch.epoch_time.tow); },
+                   [](const NetworkProducerStatus&) {});
+        out.push_back(h);
+    };
     const auto drain = [&](double newest) {
         while (!pending.empty()) {
             const double t_n = pending.front();
             const NetworkEpochState s = q.state(t_n, newest);
             if (s == NetworkEpochState::Waiting) return;
             pending.pop_front();
-            if (s == NetworkEpochState::Complete) {
-                Handed h{ t_n, {} };
-                q.handOver(t_n, newest, [&](const NetworkProductRecord& r) { h.records.push_back(r.epoch.epoch_time.tow); },
-                           [](const NetworkProducerStatus&) {});
-                out.push_back(h);
-            } else {
-                q.skip(t_n, s);
-            }
+            const NetworkEpochAction a = q.decide(t_n, s, newest);
+            if (a != NetworkEpochAction::Skip) run(t_n, a == NetworkEpochAction::Run);
         }
     };
     for (double t = first; t <= last + 1e-9; t += obs_step) {
         if (!q.waits()) {
-            Handed h{ sec(t), {} };
-            q.handOver(sec(t), sec(t), [&](const NetworkProductRecord& r) { h.records.push_back(r.epoch.epoch_time.tow); },
-                       [](const NetworkProducerStatus&) {});
-            out.push_back(h);
+            run(sec(t), true);
             continue;
         }
         pending.push_back(sec(t));
@@ -282,18 +291,22 @@ TEST(NetworkEpochHandover, TheHandoverPassesNothingAfterTheEpochAndCountsALateRe
     std::vector<double> seen, seen_h;
     const auto on_rec = [&](const NetworkProductRecord& r) { seen.push_back(r.epoch.epoch_time.tow); };
     const auto on_st = [&](const NetworkProducerStatus& s) { seen_h.push_back(s.time.tow); };
-    EXPECT_EQ(q.handOver(sec(kTow0), sec(kTow0 + 60), on_rec, on_st), 1u);   // 30 and 60 are visible, not passed
+    EXPECT_EQ(q.decide(sec(kTow0), NetworkEpochState::Complete, sec(kTow0 + 60)), NetworkEpochAction::Run);
+    EXPECT_EQ(q.handOver(sec(kTow0), on_rec, on_st), 1u);   // 30 and 60 are visible, not passed
     EXPECT_EQ(seen, (std::vector<double>{ kTow0 }));
     EXPECT_EQ(seen_h, (std::vector<double>{ kTow0 }));
-    q.skip(sec(kTow0 + 30), NetworkEpochState::Missed);
-    EXPECT_EQ(q.handOver(sec(kTow0 + 60), sec(kTow0 + 60), on_rec, on_st), 2u);   // 30 (late) then 60, in order
+    EXPECT_EQ(q.decide(sec(kTow0 + 30), NetworkEpochState::Missed, sec(kTow0 + 60)), NetworkEpochAction::Skip);
+    EXPECT_EQ(q.decide(sec(kTow0 + 60), NetworkEpochState::Complete, sec(kTow0 + 60)), NetworkEpochAction::Run);
+    EXPECT_EQ(q.handOver(sec(kTow0 + 60), on_rec, on_st), 2u);   // 30 (late) then 60, in order
     EXPECT_EQ(seen, (std::vector<double>{ kTow0, kTow0 + 30, kTow0 + 60 }));
     EXPECT_EQ(seen_h, (std::vector<double>{ kTow0, kTow0 + 60 }));
     EXPECT_EQ(q.counters().late, 1);
-    EXPECT_EQ(q.counters().missed, 1);
+    EXPECT_EQ(q.counters().skipped_missed, 1);
     EXPECT_EQ(q.counters().complete, 2);
+    EXPECT_EQ(q.counters().resumes, 1);
+    EXPECT_EQ(q.counters().longest_skip_s, 60.0);
     EXPECT_EQ(q.recordsHandedOver(), 3u);
-    EXPECT_NE(q.runEndLine().find("1 skipped as missed"), std::string::npos);
+    EXPECT_NE(q.runEndLine().find("0 withheld, 1 missed"), std::string::npos);
 }
 
 TEST(NetworkEpochHandover, ADelayedProductGivesTheSameHandoversAsNoDelay) {
@@ -312,9 +325,20 @@ TEST(NetworkEpochHandover, ADelayedProductGivesTheSameHandoversAsNoDelay) {
     EXPECT_TRUE(h0 == h60);
     for (const auto* c : { &c0, &c30, &c60 }) {
         EXPECT_EQ(c->complete, 119);
-        EXPECT_EQ(c->missed, 1);
-        EXPECT_EQ(c->withheld, 1);
+        EXPECT_EQ(c->skipped_missed, 1);
+        EXPECT_EQ(c->skipped_withheld, 1);
+        EXPECT_EQ(c->resumes, 2);
+        EXPECT_EQ(c->outages, 0);
         EXPECT_EQ(c->late, 0);
+        EXPECT_EQ(c->out_of_order, 0);
+    }
+    // The waits are the latency; the epochs still waiting when the observations end give none.
+    EXPECT_EQ(c0.decided_at_end, 0);
+    EXPECT_EQ(c30.decided_at_end, 1);
+    EXPECT_EQ(c60.decided_at_end, 2);
+    for (const auto& [c, lat] : { std::pair{ &c0, 0.0 }, std::pair{ &c30, 30.0 }, std::pair{ &c60, 60.0 } }) {
+        EXPECT_EQ(static_cast<long long>(c->waits_s.size()) + c->decided_at_end, c->complete);
+        for (double w : c->waits_s) EXPECT_EQ(w, lat);
     }
     // Each complete epoch hands over exactly its own record, never a later one.
     for (const Handed& h : h30) {
@@ -325,7 +349,29 @@ TEST(NetworkEpochHandover, ADelayedProductGivesTheSameHandoversAsNoDelay) {
     NetworkHandoverCounters c1;
     const auto h1 = drainAll(recs, sts, 90.0, 30.0, kTow0, kTow0 + 3600, 1.0, &c1);
     EXPECT_TRUE(h1 == h0);
-    EXPECT_EQ(c1.between, 3600 - 120);
+    EXPECT_EQ(c1.skipped_between, 3600 - 120);
+}
+
+TEST(NetworkEpochHandover, ARecordOlderThanOneHandedOverIsDroppedNeverRead) {
+    // An out-of-order file: the record of 30 s written after the record of 60 s (a producer writes in order).
+    const auto recs = recordsAt({ kTow0, kTow0 + 60, kTow0 + 30, kTow0 + 90 });
+    const std::vector<NetworkProducerStatus> sts = { statusAt(kTow0, NetworkProducerStatus::State::Ok),
+                                                     statusAt(kTow0 + 60, NetworkProducerStatus::State::Ok),
+                                                     statusAt(kTow0 + 30, NetworkProducerStatus::State::Ok),
+                                                     statusAt(kTow0 + 90, NetworkProducerStatus::State::Ok) };
+    NetworkHandoverCounters c;
+    const auto h = drainAll(recs, sts, 90.0, 0.0, kTow0, kTow0 + 90, kStep, &c);
+    // 30 s is missed (a later epoch is visible and 30 s has none before it); 60 s hands over its own record only.
+    ASSERT_EQ(h.size(), 3u);
+    EXPECT_EQ(h[1].t_n, sec(kTow0 + 60));
+    EXPECT_EQ(h[1].records, (std::vector<double>{ kTow0 + 60 }));
+    EXPECT_EQ(h[2].records, (std::vector<double>{ kTow0 + 90 }));
+    EXPECT_EQ(c.skipped_missed, 1);
+    EXPECT_EQ(c.out_of_order, 1);
+    EXPECT_EQ(c.statuses_out_of_order, 1);
+    EXPECT_EQ(c.late, 0);   // dropped, so never handed over late
+    EXPECT_EQ(c.records, 3);
+    EXPECT_NE(std::string(NetworkEpochQueue(90.0, 0.0, kTol).runEndLine()).find("out of order"), std::string::npos);
 }
 
 TEST(NetworkEpochHandover, WithoutAWaitEveryEpochIsCompleteAtOnce) {
@@ -339,8 +385,145 @@ TEST(NetworkEpochHandover, WithoutAWaitEveryEpochIsCompleteAtOnce) {
     ASSERT_EQ(h.size(), 5u);
     EXPECT_TRUE(h[2].records.empty());   // 60: nothing new, as the loop before version 2
     EXPECT_EQ(c.complete, 0);
-    EXPECT_EQ(c.missed, 0);
+    EXPECT_EQ(c.skipped_missed, 0);
     EXPECT_TRUE(c.waits_s.empty());
+}
+
+TEST(NetworkEpochHandover, OneMissedEpochIsSkippedAndFourInARowBecomeAnOutage) {
+    // Half an hour of 30 s records: 300 s removed (one epoch), 600 to 690 s removed (four in a row), 900 s withheld
+    // and 930 to 990 s removed (an outage that begins on a withheld epoch).
+    std::vector<double> tows;
+    for (int k = 0; k <= 60; ++k)
+        if (k != 10 && !(k >= 20 && k <= 23) && !(k >= 30 && k <= 33)) tows.push_back(kTow0 + k * kStep);
+    const auto recs = recordsAt(tows);
+    const std::vector<NetworkProducerStatus> sts = { statusAt(kTow0 + 900, NetworkProducerStatus::State::WithheldGate) };
+    NetworkHandoverCounters c;
+    const auto h = drainAll(recs, sts, 45.0, 0.0, kTow0, kTow0 + 1800, kStep, &c, 60.0);
+    EXPECT_EQ(c.complete, 61 - 9);
+    EXPECT_EQ(c.skipped_missed, 1 + 2 + 1);       // 300; 600 and 630; 930
+    EXPECT_EQ(c.skipped_withheld, 1);             // 900
+    EXPECT_EQ(c.outage_missed, 2 + 2);            // 660 and 690; 960 and 990
+    EXPECT_EQ(c.outage_withheld, 0);
+    EXPECT_EQ(c.outages, 2);
+    EXPECT_EQ(c.outage_ends, 2);                  // at 720 and 1020
+    EXPECT_EQ(c.longest_outage_s, 150.0);
+    EXPECT_EQ(c.resumes, 1);                      // at 330
+    EXPECT_EQ(c.longest_skip_s, 60.0);
+    // The epochs run without the pair are 660, 690, 960 and 990 s; each hands over nothing of its own.
+    std::vector<double> without;
+    for (const Handed& e : h)
+        if (!e.with_pair) {
+            without.push_back(e.t_n - sec(kTow0));
+            EXPECT_TRUE(e.records.empty());
+        }
+    EXPECT_EQ(without, (std::vector<double>{ 660.0, 690.0, 960.0, 990.0 }));
+    // A withheld epoch past the bound runs without the pair too; an epoch off the grid there does not.
+    NetworkEpochQueue q(45.0, 0.0, kTol, 60.0);
+    q.stage(recs, sts);
+    EXPECT_EQ(q.decide(sec(kTow0 + 840), NetworkEpochState::Complete, sec(kTow0 + 840)), NetworkEpochAction::Run);
+    EXPECT_EQ(q.decide(sec(kTow0 + 929), NetworkEpochState::Between, sec(kTow0 + 929)), NetworkEpochAction::Skip);
+    EXPECT_FALSE(q.inOutage());
+    EXPECT_EQ(q.decide(sec(kTow0 + 930), NetworkEpochState::Withheld, sec(kTow0 + 930)),
+              NetworkEpochAction::RunWithoutPair);
+    EXPECT_EQ(q.counters().outage_withheld, 1);
+    EXPECT_TRUE(q.inOutage());
+    EXPECT_EQ(q.decide(sec(kTow0 + 931), NetworkEpochState::Between, sec(kTow0 + 931)), NetworkEpochAction::Skip);
+    EXPECT_EQ(q.counters().skipped_between, 2);
+    // Before the first complete epoch there is nothing to carry and nothing to fix: skipped, no outage.
+    NetworkEpochQueue fresh(45.0, 0.0, kTol, 60.0);
+    fresh.stage(recs, sts);
+    EXPECT_EQ(fresh.decide(sec(kTow0), NetworkEpochState::Missed, sec(kTow0 + 60)), NetworkEpochAction::Skip);
+    EXPECT_EQ(fresh.decide(sec(kTow0 + 30), NetworkEpochState::Complete, sec(kTow0 + 30)), NetworkEpochAction::Run);
+    EXPECT_EQ(fresh.counters().skipped_before_first, 1);
+    EXPECT_EQ(fresh.counters().outages, 0);
+    EXPECT_EQ(fresh.counters().resumes, 0);
+    // At 1 s the same network epochs run, with and without the pair; every second off the grid is skipped.
+    NetworkHandoverCounters c1;
+    const auto h1 = drainAll(recs, sts, 45.0, 0.0, kTow0, kTow0 + 1800, 1.0, &c1, 60.0);
+    EXPECT_TRUE(h1 == h);
+    EXPECT_EQ(c1.complete, c.complete);
+    EXPECT_EQ(c1.outages, 2);
+    EXPECT_EQ(c1.outage_missed, c.outage_missed);
+    EXPECT_EQ(c1.skipped_missed, c.skipped_missed);
+    EXPECT_EQ(c1.resumes, c.resumes);
+    EXPECT_EQ(c1.skipped_between, 1801 - 61);
+}
+
+TEST(NetworkEpochHandover, AOneSecondUserThroughAFiveMinuteOutageRunsTenNetworkEpochs) {
+    // 30 s records to 900 s; 270 to 600 s missing (12 epochs).  Bound 60 s: 270 and 300 are skipped, 330 to 600 run
+    // without the pair (10 epochs), 630 ends the outage.  The user observes every second.
+    std::vector<double> tows;
+    for (int k = 0; k <= 30; ++k)
+        if (k < 9 || k > 20) tows.push_back(kTow0 + k * kStep);
+    const auto recs = recordsAt(tows);
+    NetworkHandoverCounters c;
+    const auto h = drainAll(recs, {}, 45.0, 0.0, kTow0, kTow0 + 900, 1.0, &c, 60.0);
+    std::vector<double> without;
+    for (const Handed& e : h) {
+        const double t = e.t_n - sec(kTow0);
+        EXPECT_EQ(std::fmod(t, kStep), 0.0) << "an epoch off the grid ran at " << t;
+        if (!e.with_pair) without.push_back(t);
+    }
+    EXPECT_EQ(without, (std::vector<double>{ 330, 360, 390, 420, 450, 480, 510, 540, 570, 600 }));
+    EXPECT_EQ(h.size(), 19u + 10u);
+    EXPECT_EQ(c.complete, 19);
+    EXPECT_EQ(c.skipped_missed, 2);
+    EXPECT_EQ(c.outage_missed, 10);
+    EXPECT_EQ(c.outages, 1);
+    EXPECT_EQ(c.outage_ends, 1);
+    EXPECT_EQ(c.longest_outage_s, 630.0 - 240.0);
+    EXPECT_EQ(c.skipped_between, 901 - 31);
+    EXPECT_NE(NetworkEpochQueue(45.0, 0.0, kTol, 60.0).runEndLine().find("never run: 0 between network epochs"),
+              std::string::npos);
+}
+
+TEST(NetworkEpochHandover, AOneSecondUserThatStartsBeforeTheProductRunsNone) {
+    // The product starts at 300 s; the user observes every second from 0 s.  Nothing runs before 300 s.
+    std::vector<double> tows;
+    for (int k = 10; k <= 30; ++k) tows.push_back(kTow0 + k * kStep);
+    const auto recs = recordsAt(tows);
+    NetworkHandoverCounters c;
+    const auto h = drainAll(recs, {}, 45.0, 0.0, kTow0, kTow0 + 900, 1.0, &c, 60.0);
+    ASSERT_FALSE(h.empty());
+    EXPECT_EQ(h.front().t_n, sec(kTow0 + 300));
+    EXPECT_TRUE(h.front().with_pair);
+    EXPECT_EQ(h.size(), 21u);
+    EXPECT_EQ(c.complete, 21);
+    EXPECT_EQ(c.skipped_before_first, 10);   // 0 to 270 s, on the records' grid before the first record
+    EXPECT_EQ(c.outages, 0);
+    EXPECT_EQ(c.skipped_between, 901 - 31);
+}
+
+TEST(NetworkEpochHandover, BeforeTwoRecordsTheGridIsTheIntervalTheUserIsTold) {
+    using S = NetworkEpochState;
+    // No record yet (a live tail before the product): without a told interval no epoch is on the grid.
+    NetworkEpochQueue none(45.0, 0.0, kTol, 60.0);
+    EXPECT_EQ(none.networkInterval(), 0.0);
+    EXPECT_EQ(none.state(sec(kTow0), sec(kTow0 + 100)), S::Between);
+    EXPECT_EQ(none.state(sec(kTow0 + 15), sec(kTow0 + 100)), S::Between);
+    // Told 30 s: the grid from the start of GPS time; an epoch on it past the wait is missed, then skipped.
+    NetworkEpochQueue told(45.0, 0.0, kTol, 60.0, 30.0);
+    EXPECT_EQ(told.networkInterval(), 30.0);
+    EXPECT_EQ(told.state(sec(kTow0), sec(kTow0 + 100)), S::Missed);
+    EXPECT_EQ(told.state(sec(kTow0 + 15), sec(kTow0 + 100)), S::Between);
+    EXPECT_EQ(told.decide(sec(kTow0), S::Missed, sec(kTow0 + 100)), NetworkEpochAction::Skip);
+    EXPECT_EQ(told.counters().skipped_before_first, 1);
+    // One record known: the told grid from that record; without a told interval only the record's own epoch runs.
+    const auto one = recordsAt({ kTow0 + 10 });
+    NetworkEpochQueue told1(45.0, 0.0, kTol, 60.0, 30.0);
+    told1.append(one.front());
+    EXPECT_EQ(told1.state(sec(kTow0 + 10), sec(kTow0 + 10)), S::Complete);
+    EXPECT_EQ(told1.state(sec(kTow0 + 40), sec(kTow0 + 100)), S::Missed);
+    EXPECT_EQ(told1.state(sec(kTow0 + 30), sec(kTow0 + 100)), S::Between);
+    NetworkEpochQueue none1(45.0, 0.0, kTol, 60.0);
+    none1.append(one.front());
+    EXPECT_EQ(none1.state(sec(kTow0 + 10), sec(kTow0 + 10)), S::Complete);
+    EXPECT_EQ(none1.state(sec(kTow0 + 40), sec(kTow0 + 100)), S::Between);
+    // Two records: their spacing rules, the told interval aside.
+    none1.append(recordsAt({ kTow0 + 70 }).front());
+    EXPECT_EQ(none1.networkInterval(), 60.0);
+    EXPECT_EQ(none1.state(sec(kTow0 + 40), sec(kTow0 + 100)), S::Between);
+    EXPECT_EQ(none1.state(sec(kTow0 + 130), sec(kTow0 + 200)), S::Missed);
 }
 
 TEST(NetworkEpochHandover, TheGrowingTablesTakeTheHeadThenEqualTheWholeFill) {
