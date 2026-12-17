@@ -1409,9 +1409,12 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
         const PhaseFamilyTable families = signalRosterPhaseFamilies(config_);
         if (!families.empty()) {
             std::map<std::size_t, std::array<std::vector<std::string>, 3>> by_row;   // row -> identity, member, both
+            std::array<std::vector<std::string>, 2> renamed_by_version;   // RINEX 2, RINEX 3: stations with a code renamed
             for (auto& st : stations) {
                 const RinexParser* rp = sync.parserOf(st.name);
                 if (rp == nullptr) continue;
+                if (!rp->appliedObsCodeRenames().empty())
+                    renamed_by_version[rp->getHeader().version < 3.0 ? 0 : 1].push_back(st.name);
                 std::map<char, std::string> per_sys;
                 for (std::size_t k = 0; k < families.size(); ++k) {
                     const PhaseFamilyRow& r = families[k];
@@ -1421,12 +1424,10 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                     if (const auto a = rp->appliedObsCodeRenames().find(r.member.sys);
                         a != rp->appliedObsCodeRenames().end())
                         for (const auto& [from, to] : a->second) renamed = renamed || (from == mem && to == ide);
-                    bool has_ide = false, has_mem = false;
-                    if (const auto h = rp->getHeader().obs_types.find(r.member.sys);
-                        h != rp->getHeader().obs_types.end()) {
-                        has_ide = std::find(h->second.begin(), h->second.end(), ide) != h->second.end();
-                        has_mem = std::find(h->second.begin(), h->second.end(), mem) != h->second.end();
-                    }
+                    // The names the engine reads the file under (a RINEX 2 file's codes translated and renamed).
+                    const std::vector<std::string> codes = rp->engineObsCodes(r.member.sys);
+                    const bool has_ide = std::find(codes.begin(), codes.end(), ide) != codes.end();
+                    const bool has_mem = std::find(codes.begin(), codes.end(), mem) != codes.end();
                     std::string token;
                     if (renamed) {
                         token = mem + ">" + ide;
@@ -1447,6 +1448,10 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                 for (const auto& [letter, s] : per_sys)
                     st.phase_tracking += (st.phase_tracking.empty() ? "" : ";") + std::string(1, letter) + ":" + s;
             }
+            log->warn("Network (phase-family intake): {} station(s) had a code renamed: {} from RINEX 2 files [{}], {} from "
+                      "RINEX 3 files [{}].", renamed_by_version[0].size() + renamed_by_version[1].size(),
+                      renamed_by_version[0].size(), joinNames(renamed_by_version[0]), renamed_by_version[1].size(),
+                      joinNames(renamed_by_version[1]));
             for (std::size_t k = 0; k < families.size(); ++k) {
                 const auto& g = by_row[k];
                 log->warn("Network (phase families as armed): {} {} with member {}: {} receiver(s) track {} [{}]; {} track "
