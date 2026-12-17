@@ -112,6 +112,13 @@
  *     [,tropo=<apriori>/<mapping>/<grad>]   #   K and W and their posture (RGW)
  *     [,zend=1]                             #   the Z record (RGW version 2)
  *     [,wnd=1]                              #   the C records' wnd= token (the wander term)
+ *     [,brdcrec=1]                          #   the A records (the stamped broadcast records)
+ *   A,<sat>,<iode>,<iodc>,<health>,<src>,   # a broadcast record the C records stamp, before
+ *     <toe>,<toc>,<ttom>,<sqrt_a>,<e>,<i0>, #   the epoch whose C records first stamp it and
+ *     <idot>,<omega0>,<omega_dot>,<omega>,  #   again after each periodic re-broadcast; times
+ *     <m0>,<delta_n>,<crs>,<crc>,<cus>,     #   as <week>:<tow> on the record's own scale
+ *     <cuc>,<cis>,<cic>,<af0>,<af1>,<af2>,  #   (ttom "-" when absent); every number exact
+ *     <tgd0>,<tgd1>,<fit>                   #   (network.emit_brdc_records)
  *   K,<station>,<x>,<y>,<z>                 # a station, first emitted epoch only
  *   L,<station>,<sat>,<elev>,<iono>,<int>   # a link's slant ionosphere (NIW)
  *   W,<station>,<zwd_m>,<std_m>             # a station's wet delay (RGW)
@@ -144,6 +151,7 @@
  * the store result is identical).
  */
 
+#include "products/BroadcastEphemerisTypes.hpp" // BroadcastEphemeris (the A records)
 #include "products/NetworkProductEmitter.hpp"   // NetworkSolutionEpoch, NetworkProductEmitter
 #include "products/SsrCorrectionStore.hpp"      // SsrCorrectionStore, NetworkProducerStatus (RTA-10)
 #include "products/SignalDeclaration.hpp"       // NetworkSignalDeclaration
@@ -487,6 +495,13 @@ struct SbasisContract {
     /// token reaches the store whether or not the S line declares it; the user reads the declaration only to state
     /// at its start that its carry's term (@c network.closed_loop.carry.wander_term) has no token to read.
     bool              wander_term{false};
+    /// The product carries the broadcast records its C records are stamped with, the @c A records
+    /// (@c network.emit_brdc_records): each record before the first epoch whose C records stamp it, every record in
+    /// force again after each periodic re-broadcast, and every record in force at the first emitted epoch of a
+    /// producer's run.  Serialized as a trailing @c brdcrec=1 S-line field, and the legend declares @c A, only when
+    /// armed.  A declaration, not a replay-emitter parameter: the live user of a "sp3+brdc:" wire runs only on a wire
+    /// that declares it (its store then holds the network's records, not the receiver's).
+    bool              brdc_records{false};
     bool              present{false};         ///< True when parsed from (or written to) a v2 header.
 };
 
@@ -572,6 +587,10 @@ struct NetworkProductRecord {
     /// This epoch's station wet delays (@c W records in this epoch's block; card RGW).  Empty on a product without
     /// them.  Never fed to @c replay: the user's wet-delay seed reads them (@c realtime/NetworkRegionalWire).
     std::vector<NetworkProductZwd>      zwd;
+    /// The broadcast records written before this epoch's block (@c A records; @c network.emit_brdc_records), in file
+    /// order.  Empty on a product without them and on most epochs of one with them.  Never fed to @c replay: the user
+    /// of a "sp3+brdc:" wire inserts them into its ephemeris store at the record's handover.
+    std::vector<BroadcastEphemeris>     brdc_records;
 };
 
 /**
@@ -710,6 +729,15 @@ public:
     /// @param week  The epoch's GPS week.
     /// @param tow   The epoch's time of week (s), written as the @c E line writes it.
     void writeEpochEnd(int week, double tow);
+
+    /// @brief Append one broadcast record the next epoch's C records stamp (@c network.emit_brdc_records): an @c A
+    /// line (@ref brdcRecordToWire).  The caller writes the records before the epoch block they precede, after its
+    /// @c H line, so a reader attaches them to that epoch (@c NetworkProductRecord::brdc_records).  No-op if the
+    /// stream is not @c good().
+    ///
+    /// @param eph The record (GPS, Galileo, BeiDou or QZSS; the Keplerian fields).
+    /// @return The number of bytes written, the newline included (0 when the stream is not good).
+    std::size_t writeBrdcRecord(const BroadcastEphemeris& eph);
 
     /// @brief Flush the output stream to disk (RTA-6).  The producer driver calls this once
     /// per epoch under @c network.product_flush_per_epoch so a live tail consumer
@@ -1070,5 +1098,28 @@ inline bool isNbpAprioriId(const std::string& apriori_product_id) {
  *         second field.
  */
 std::string nbpNavigationName(const std::string& apriori_product_id);
+
+/**
+ * @brief One broadcast record as an @c A line of the product (without the newline).
+ *
+ * Fields: satellite, IODE, IODC, health, data-source word, toe, toc and transmission time (each
+ * <week>:<tow> on the record's own scale; the transmission time "-" when the record has none), the 15
+ * orbital elements (sqrt_a to cic), af0, af1, af2, the two group delays and the fit interval.  Every number with the
+ * shortest decimal that parses back to the same double, so @ref brdcRecordFromWire returns the record
+ * exactly.
+ * @param eph The record (a Keplerian one: GPS, Galileo, BeiDou or QZSS).
+ * @return The line, starting "A,".
+ */
+std::string brdcRecordToWire(const BroadcastEphemeris& eph);
+
+/**
+ * @brief Parse an @c A line's fields (as split by the reader: field 0 is "A").
+ * @param f   The fields.
+ * @param out The record; its system from the satellite's letter (G, E, C, J).
+ * @return False when the field count is wrong, the satellite's letter is not a Keplerian constellation or a time
+ *         has no colon (@p out is then unspecified).
+ * @throws std::invalid_argument or std::out_of_range when a number does not parse (the reader flags the line).
+ */
+bool brdcRecordFromWire(const std::vector<std::string>& f, BroadcastEphemeris& out);
 
 } // namespace GnssProcessor

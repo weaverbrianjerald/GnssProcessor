@@ -17,6 +17,8 @@
 
 #include <memory>
 #include <array>
+#include <cstddef>
+#include <map>
 #include <set>
 #include <string>
 #include <utility>
@@ -31,6 +33,38 @@ struct NetworkRunTraces;
 struct NetworkSetupResult;
 struct SyncedEpoch;
 struct NetworkSolutionEpoch;
+class  NetworkProductWriter;
+
+/**
+ * @brief The stamped broadcast records on their way to the product file (@c network.emit_brdc_records): the
+ *        epoch's stamps, the records already in the file and the run counters.
+ *
+ * Writer-life state: a producer that restarts opens a new file with all of it empty, so its first emitted epoch
+ * writes every record it stamps.  Untouched with the key off.
+ */
+struct NetworkBrdcRecordWire {
+    std::map<std::string, int> stamped;   ///< This epoch's stamps: satellite to record index (the stamp seam's).
+    std::set<int> written;                ///< Record indices already written to this product file.
+    bool again{false};                    ///< A periodic contract re-broadcast was written this epoch.
+    long long records_new{0};             ///< A records written for a record's first epoch.
+    long long records_again{0};           ///< A records written again after a re-broadcast.
+    long long rebroadcasts{0};            ///< Re-broadcasts the epoch's records followed.
+    double bytes{0.0};                    ///< Bytes of A records, newlines included.
+};
+
+/**
+ * @brief Write the A records of the epoch about to be written (@c network.emit_brdc_records).
+ *
+ * Each stamped record not yet in the file, in satellite order; after a periodic re-broadcast every stamped record of
+ * the epoch.  Called immediately before the epoch block, after its H line, so a reader attaches the records to that
+ * epoch.  Clears @c again.
+ *
+ * @param setup  The setup: the selector's records, the record wire (written).
+ * @param writer The product file.
+ * @return The number of records written.
+ * @note Writes nothing unless the key is armed and the selector exists (the caller checks the key).
+ */
+std::size_t networkBrdcRecordsWrite(NetworkSetupResult& setup, NetworkProductWriter& writer);
 
 /**
  * @brief Stamp this epoch's clock records with the selected ephemeris and add its offset.
@@ -39,14 +73,15 @@ struct NetworkSolutionEpoch;
  * native selector chose at the epoch, @c clock_c0_m += O_s,k (m); the store's holding of
  * that record is checked (the in-process consumer reads the same store this epoch); one
  * O-trace row is written; the run-end counters advance.  A satellite with no selectable
- * record keeps its value and @c clock_iode -1 (counted as unstamped).
+ * record keeps its value and @c clock_iode -1 (counted as unstamped).  Under
+ * @c network.emit_brdc_records the epoch's stamps (satellite to record) are noted for the A
+ * records (@ref networkBrdcRecordsWrite).
  *
  * @param ctx     Run context (counters, the per-satellite previous stamp, knobs).
- * @param config_ Configuration (unused beyond the knob already in @p ctx; kept for the
- *                seam contract).
+ * @param config_ Configuration (@c network.emit_brdc_records).
  * @param log     Logger.
  * @param traces  Trace streams (the O trace).
- * @param setup   Setup handoff (the selector).
+ * @param setup   Setup handoff (the selector; the A records' stamps, written).
  * @param se      This epoch.
  * @param sol     This epoch's emission, modified in place.
  *

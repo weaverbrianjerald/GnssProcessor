@@ -1662,6 +1662,24 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
             log->warn("Network: network.emit_wander_term is set but network.product_output_path is empty: the token "
                       "reaches only the in-process store.");
     }
+    if (nc.emit_brdc_records) {
+        if (!setup.brdc_apriori)
+            log->warn("Network: network.emit_brdc_records is set, but the a priori is not the native broadcast clock "
+                      "(network.apriori_source sp3_brdc_clock): there is no stamped record to write; the key is "
+                      "inert.");
+        else if (nc.product_output_path.empty())
+            log->warn("Network: network.emit_brdc_records is set but network.product_output_path is empty: no "
+                      "product file, no A record.");
+        else
+            log->warn("Network: STAMPED BROADCAST RECORDS on the wire (network.emit_brdc_records): each record a C "
+                      "record is stamped with is written as an A record before the first epoch that stamps it, the "
+                      "epoch's records again after each periodic contract re-broadcast (every {:g} s of product "
+                      "time{}), and all of them at the first emitted epoch; the solve unchanged.",
+                      config_.networkContractRebroadcastS(),
+                      config_.networkContractRebroadcastS() > 0.0 ? "" : ": none, network.contract_rebroadcast_s is "
+                                                                         "0, so a user joining late waits for the next "
+                                                                         "new record");
+    }
     if (!nc.disc_step_class_pairs.empty()) {
         emitter.setStepClassTest(nc.disc_step_class_pairs, nc.disc_step_class_tol_cyc);
         std::string fams;
@@ -1893,6 +1911,9 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
             pending_contract.epoch_end = nc.emit_epoch_end;
             // The C records carry the satellites' wander term (wnd=1, the wnd= token).
             pending_contract.wander_term = nc.emit_wander_term;
+            // The product carries the stamped broadcast records (brdcrec=1, the A records), only where there are
+            // records to stamp (the native broadcast clock a priori).
+            pending_contract.brdc_records = nc.emit_brdc_records && setup.brdc_apriori != nullptr;
             if (nc.emit_zwd)
                 pending_contract.tropo = std::string(troposphereAprioriSourceLabel(config_.getTroposphereAprioriSource()))
                                          + "/" + troposphereMappingFunctionLabel(config_.getTroposphereMappingFunction())

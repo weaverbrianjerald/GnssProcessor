@@ -223,6 +223,7 @@ BrdcClockApriori::stampWire(NetworkSolutionEpoch& sol, const GnssTime& t,
         r.c_est_m = s.clock_c0_m;
         if (const auto ev = evaluate(s.sat, t)) {
             r.iode     = ev->iode;
+            r.record   = ev->record;
             r.offset_m = ev->offset_s * Constants::SPEED_OF_LIGHT;
             r.brdc_m   = ev->brdc_s * Constants::SPEED_OF_LIGHT;
             s.clock_iode = ev->iode;

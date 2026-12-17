@@ -32,6 +32,7 @@
 #include "products/NetworkProductEmitter.hpp"
 #include "products/NetworkProductIO.hpp"            // NetworkProductWriter, SbasisContract
 #include "network/emit/LinkIono.hpp"                // NetworkLinkIonoWire (card NIW)
+#include "network/emit/BrdcWire.hpp"                // NetworkBrdcRecordWire (the A records)
 #include "realtime/RealTimeEngine.hpp"
 
 #include <Eigen/Dense>
@@ -164,6 +165,10 @@ namespace GnssProcessor {
         /// and ionosphere stages and written by networkEmitLinkIono, and the run counters.  Untouched with both keys
         /// off.
         NetworkLinkIonoWire link_iono;
+        /// The stamped broadcast records on their way to the product file (network.emit_brdc_records): the
+        /// epoch's stamps, noted by networkBrdcWire, and the records already written, by networkBrdcRecordsWrite.
+        /// Untouched with the key off.
+        NetworkBrdcRecordWire brdc_records;
         /// H heartbeats for withheld epochs that precede the deferred writer's open.
         /// Without them, a leg that opens inside a withhold era
         /// writes nothing for the whole era, which leaves "withheld" and "producer
