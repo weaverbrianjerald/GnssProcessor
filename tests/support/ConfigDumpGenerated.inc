@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 653 public const getters without arguments; 1566 dump statements.
+// 653 public const getters without arguments; 1572 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1461,6 +1461,14 @@ if (cfg.getNetworkConfig().band_identity != nullptr) {
     add("getNetworkConfig.band_identity.doppler", (*cfg.getNetworkConfig().band_identity).doppler);
     add("getNetworkConfig.band_identity.third_band", (*cfg.getNetworkConfig().band_identity).third_band);
     add("getNetworkConfig.band_identity.third_band_bound", (*cfg.getNetworkConfig().band_identity).third_band_bound);
+}
+add("getNetworkConfig.pace.set", cfg.getNetworkConfig().pace != nullptr);
+if (cfg.getNetworkConfig().pace != nullptr) {
+    add("getNetworkConfig.pace.speed", (*cfg.getNetworkConfig().pace).speed);
+    add("getNetworkConfig.pace.anchor_wall_unix_s", (*cfg.getNetworkConfig().pace).anchor_wall_unix_s);
+    add("getNetworkConfig.pace.anchor_data_gps_s", (*cfg.getNetworkConfig().pace).anchor_data_gps_s);
+    add("getNetworkConfig.pace.stall_at_gps_s", (*cfg.getNetworkConfig().pace).stall_at_gps_s);
+    add("getNetworkConfig.pace.stall_s", (*cfg.getNetworkConfig().pace).stall_s);
 }
 add("getNetworkConfig.trace_section_timers", cfg.getNetworkConfig().trace_section_timers);
 add("getNetworkConfig.write_run_manifest", cfg.getNetworkConfig().write_run_manifest);
