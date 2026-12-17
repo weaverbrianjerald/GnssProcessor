@@ -23,7 +23,8 @@ fault; the filter equal at a latency of 30 and 60 s. Section 6 (u1s8): the waiti
 outage bound, the mark `no_network` (seen in an outage of 270 s), the output's step at a change of anchor (held
 median 2.0 to 2.7 mm on COVL), the carry's SSR window unbounded. Found: an outage run without the pair costs the
 user its fix (card RGW's rule). All for the post-processed a priori. Open: a variance set for a live a priori; the
-live path. Arming is the author's.
+live path. Arming is the author's. Continued in card U1S2 (2026-12-17: an outage is a long skip; the carry to 10
+minutes; the excursion key).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
