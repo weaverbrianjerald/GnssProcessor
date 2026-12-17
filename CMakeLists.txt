@@ -303,6 +303,7 @@ add_library(gnss_core STATIC
     src/core/realtime/NetworkIonoFile.cpp
     src/core/realtime/NetworkZwdPrior.cpp
     src/core/realtime/NetworkRegionalWire.cpp
+    src/core/realtime/NetworkEpochHandover.cpp
     src/core/realtime/NetworkIonoSameEpoch.cpp
     src/core/realtime/NetworkIonoRowError.cpp
     src/core/realtime/NetworkIonoLocal.cpp
@@ -1004,6 +1005,7 @@ add_executable(gnss_tests
     tests/test_network_zwd_file_block_read.cpp
     tests/test_network_iono_wire.cpp
     tests/test_network_regional_wire.cpp
+    tests/test_network_epoch_handover.cpp
     tests/test_network_iono_same_epoch.cpp
     tests/test_network_iono_nearest.cpp
     tests/test_network_iono_row_error.cpp

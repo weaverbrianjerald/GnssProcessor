@@ -345,10 +345,20 @@ void RealTimeEngine::initNetworkIonoFile_() {
                                      "consumer (the replay path passes them; the live paths do not yet)");
         buildRegionalWire_();   // one filler for both wire sources (card RGW)
         RegionalWireUser& wire = *regional_wire_;
-        regionalFinishIono(wire.fill, error);
-        iono_file_ = std::make_unique<NetworkIonoFile>(error.empty() ? std::move(wire.iono) : NetworkIonoFile{});
-        source_line = networkIonoWireRunStartLine(cl.iono_file_stations,
-                                                  error.empty() ? wire.fill.iono_counts : NetworkIonoWireCounts{});
+        if (wire.growing) {
+            // The head only: the rows come at each handover, into the engine's own table (card RGW version 2).
+            regionalCheckIonoHead(wire.fill, error);
+            iono_file_ = std::make_unique<NetworkIonoFile>(error.empty() ? std::move(wire.iono) : NetworkIonoFile{});
+            wire.fill.iono = iono_file_.get();
+            source_line = fmt::format("Network iono from the product file (iono_source wire, card NIW), filled at "
+                                      "each handover (card RGW version 2): {} receivers with a K position",
+                                      wire.fill.iono_with_site.size());
+        } else {
+            regionalFinishIono(wire.fill, error);
+            iono_file_ = std::make_unique<NetworkIonoFile>(error.empty() ? std::move(wire.iono) : NetworkIonoFile{});
+            source_line = networkIonoWireRunStartLine(cl.iono_file_stations,
+                                                      error.empty() ? wire.fill.iono_counts : NetworkIonoWireCounts{});
+        }
     } else {
         iono_file_ = std::make_unique<NetworkIonoFile>(
             NetworkIonoFile::read(cl.iono_file_logs, cl.iono_file_stations, error));
@@ -590,7 +600,8 @@ void RealTimeEngine::initNetworkZwdPrior_() {
                                      "consumer (the replay path passes them; the live paths do not yet)");
         buildRegionalWire_();   // one filler for both wire sources
         RegionalWireUser& wire = *regional_wire_;
-        regionalFinishZwd(wire.fill, error);
+        if (wire.growing) regionalCheckZwdHead(wire.fill, error);   // the head only (card RGW version 2)
+        else regionalFinishZwd(wire.fill, error);
         if (!error.empty()) throw std::runtime_error("network.closed_loop.zwd_prior: " + error);
         ZwdTroposphere net;
         if (!regionalParseTropo(wire.fill.events.tropo, net))
@@ -599,7 +610,11 @@ void RealTimeEngine::initNetworkZwdPrior_() {
         posture = zwdPostureCheck(net, user, "the product file's tropo= token");
         if (!posture.refusal.empty()) throw std::runtime_error(posture.refusal);
         file = std::move(wire.zwd);
-        source_line = networkZwdWireRunStartLine(wire.fill.zwd_counts, wire.fill.events);
+        source_line = wire.growing
+            ? fmt::format("zwd_prior from the product file (zwd_prior_source wire, card RGW), filled at each handover "
+                          "(card RGW version 2): {} stations (K, the user's own left out); posture tropo={}",
+                          wire.fill.zwd_counts.stations, wire.fill.events.tropo)
+            : networkZwdWireRunStartLine(wire.fill.zwd_counts, wire.fill.events);
         if (cl.iono_file && cl.iono_source != "wire")
             log_manager_.getLogger("rt_engine")->warn(
                 "network.closed_loop: the seed reads the product file and the plane the network run's traces "
@@ -629,6 +644,8 @@ void RealTimeEngine::initNetworkZwdPrior_() {
     zwd_prior_ = std::make_unique<NetworkZwdPrior>();
     const auto& p = cl.station.position_ecef;
     zwd_prior_->setup(std::move(file), Eigen::Vector3d(p[0], p[1], p[2]), settings);
+    // The growing table (card RGW version 2): the handover's filler now writes the seed's own table.
+    if (z.fromWire() && regional_wire_ && regional_wire_->growing) regional_wire_->fill.zwd = &zwd_prior_->growingFile();
     if (!source_line.empty()) log_manager_.getLogger("rt_engine")->info("{}", source_line);
     log_manager_.getLogger("rt_engine")->info("{}; {}", zwd_prior_->runStartLine(), posture.line);
 }
@@ -653,10 +670,30 @@ void RealTimeEngine::buildRegionalWire_() {
         wire.fill.zwd = &wire.zwd;
         wire.fill.zwd_exclude = cl.station.name;
     }
+    // Growing tables (card RGW version 2, network.closed_loop.epoch_wait_s above 0): the start takes the product's
+    // head only; the handover adds each record, in file order, before the filter runs its epoch.
+    wire.growing = cl.epoch_wait_s > 0.0;
+    if (wire.growing) {
+        if (regional_records_ != nullptr && !regional_records_->empty())
+            regionalAddHead(regional_records_->front(), wire.fill);
+        return;
+    }
     if (regional_records_ != nullptr)
         for (const NetworkProductRecord& rec : *regional_records_) regionalAddEpoch(rec, wire.fill);
     if (regional_statuses_ != nullptr)
         for (const NetworkProducerStatus& st : *regional_statuses_) regionalAddStatus(st, wire.fill);
+}
+
+bool RealTimeEngine::regionalWireGrowing() const {
+    return regional_wire_ != nullptr && regional_wire_->growing;
+}
+
+void RealTimeEngine::regionalWireAdd(const NetworkProductRecord& rec) {
+    if (regionalWireGrowing()) regionalAddEpoch(rec, regional_wire_->fill);
+}
+
+void RealTimeEngine::regionalWireAddStatus(const NetworkProducerStatus& status) {
+    if (regionalWireGrowing()) regionalAddStatus(status, regional_wire_->fill);
 }
 
 } // namespace GnssProcessor

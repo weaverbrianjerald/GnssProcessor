@@ -355,6 +355,8 @@ void RealTimeEngine::logRegionalWireRunEnd_(const char* tag) const {
         log->info("[{}] {}", tag,
                   regionalWireRunEndLine(regional_wire_->fill.events, regional_wire_->counts,
                                          regional_wire_->fill.iono != nullptr, regional_wire_->fill.zwd != nullptr));
+    if (regional_wire_ && regional_wire_->growing)   // card RGW version 2
+        log->info("[{}] {}", tag, regionalGrowingRunEndLine(regional_wire_->fill));
     const auto presence_between = [](const auto& epochs, const auto& names_of) {
         std::vector<std::vector<std::string>> presence;
         presence.reserve(epochs.size());

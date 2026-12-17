@@ -160,6 +160,21 @@ RealTimeEngine::CadenceStep RealTimeEngine::submitObservationEpoch(const std::ve
     return step;
 }
 
+RealTimeEngine::CadenceStep RealTimeEngine::skipNetworkEpoch(const std::vector<RinexObservation>& obs) {
+    if (!cadenceAtNetworkEpochs()) return CadenceStep::UpdateRefused;
+    if (obs.empty()) return CadenceStep::Carried;
+    ++carry_counters_.seconds;
+    cadence_buffer_.push(obs);
+    CarryOutputRow exits;
+    carryContinuity_(obs, exits);
+    cadence_buffer_.skipNetworkEpoch(obs.front().time, kEpochTol);
+    carry_counters_.exit_lli += exits.out_lli;
+    carry_counters_.exit_gap += exits.out_gap;
+    carry_counters_.exit_gf += exits.out_gf;
+    carryWrite_(obs, CadenceStep::Carried, exits);
+    return CadenceStep::Carried;
+}
+
 void RealTimeEngine::bufferOutsideWindow(const std::vector<RinexObservation>& obs) {
     if (!cadenceAtNetworkEpochs() || obs.empty()) return;
     cadence_buffer_.push(obs);

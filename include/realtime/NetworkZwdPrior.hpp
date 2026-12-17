@@ -369,6 +369,8 @@ public:
 
     /// The table (the station events of card RGW read it at the run end).
     const NetworkZwdFile& file() const { return file_; }
+    /// The table, for the handover's filler to grow it (card RGW version 2: rows at or before the user's epoch).
+    NetworkZwdFile& growingFile() { return file_; }
 
     /// The run-start line (table size, user distance, settings).
     std::string runStartLine() const;

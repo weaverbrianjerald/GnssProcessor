@@ -2542,6 +2542,11 @@ namespace GnssProcessor {
         // The stations' wet delays on the wire (card RGW): the K and W records and the troposphere posture on the S
         // line.  Off: byte-identical.
         network_config_->emit_zwd = jval<bool>(json, "network.emit_zwd", "emit_zwd", false);
+        // The live wire (card RGW version 2): the Z record after each emitted epoch, K with each periodic re-broadcast.
+        network_config_->emit_epoch_end = jval<bool>(json, "network.emit_epoch_end", "emit_epoch_end", false);
+        if (network_config_->emit_epoch_end && !network_config_->product_flush_per_epoch)
+            log->warn("Network: network.emit_epoch_end is set without network.product_flush_per_epoch: the Z record "
+                      "reaches the disk at the stream buffer's pace, and a live tail waits for it");
         if (network_config_->emit_zwd) {
             if (network_config_->product_output_path.empty())
                 log->warn("Network: network.emit_zwd is set but network.product_output_path is empty: no product "
@@ -14362,6 +14367,19 @@ namespace GnssProcessor {
             // still gates the station validation below), so a config that sets it is
             // a consumer-only run.
             clc.replay_products_path     = cl.value("replay_products_path", std::string{});
+            // The handover of the user's epochs (card RGW version 2): the wait on the receiver's clock and the
+            // replay's test delay.  Consumer side only, default 0, byte-identical.
+            clc.epoch_wait_s             = cl.value("epoch_wait_s", 0.0);
+            clc.replay_latency_s         = cl.value("replay_latency_s", 0.0);
+            if (!(clc.epoch_wait_s >= 0.0) || !(clc.replay_latency_s >= 0.0))
+                throw std::runtime_error("network.closed_loop.epoch_wait_s and replay_latency_s must not be negative");
+            if (clc.replay_latency_s > 0.0 && clc.epoch_wait_s < clc.replay_latency_s)
+                throw std::runtime_error("network.closed_loop.replay_latency_s is above epoch_wait_s: every network "
+                                         "epoch would be skipped as missed (the wait must be at least the delay)");
+            if (clc.epoch_wait_s > 0.0 && enableObsSsrSync())
+                throw std::runtime_error("network.closed_loop.epoch_wait_s with processing.enable_obs_ssr_sync: the "
+                                         "keep-latest hold drops a held epoch when a newer one comes; the handover "
+                                         "keeps every epoch (use one or the other)");
             // The network's slant ionosphere read from a network run's traces (stage 1 of the
             // user's network ionosphere).  Consumer side only, default false, byte-identical, and it
             // never reaches the producer's solve or its resume fingerprint.  An incomplete setting

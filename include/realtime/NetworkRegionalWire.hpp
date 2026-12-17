@@ -101,6 +101,7 @@ struct RegionalWireFill {
     std::string zwd_exclude;                   ///< The user's own station, left out of the seed's table.
     NetworkZwdWireCounts zwd_counts;           ///< What the seed's table kept.
     bool zwd_declared{ false };                ///< An S line declared zwd=1.
+    bool iono_declared{ false };               ///< An S line declared liono=1.
     RegionalWireEvents events;                 ///< The producer's events.
     // The filler's own state across records.
     std::set<std::string> iono_with_rows;      ///< Listed receivers with an L record.
@@ -123,6 +124,41 @@ struct RegionalWireFill {
  * @param fill  The tables, their counts and the events (written).
  */
 void regionalAddEpoch(const NetworkProductRecord& rec, RegionalWireFill& fill);
+
+/**
+ * @brief Take the head of the product, its S line and the stations of its first K block, before any epoch's rows
+ *        (card RGW version 2: the tables grow at each handover, and the engine's start needs the stations and the
+ *        posture).  Counts nothing: the record's own @ref regionalAddEpoch at its handover counts it, and takes its
+ *        S line and K block again as nothing new.
+ * @param rec   The product's first record (the one carrying the header's S line and the first K block).
+ * @param fill  The tables and the events (written).
+ */
+void regionalAddHead(const NetworkProductRecord& rec, RegionalWireFill& fill);
+
+/**
+ * @brief Check the head of the plane's growing table (card RGW version 2): the S line declares @c liono=1 and every
+ *        listed receiver has a K position.  A listed receiver without an L record is counted at run end
+ *        (@ref regionalGrowingRunEndLine), since the rows are not known at the start.
+ * @param fill   The fill after @ref regionalAddHead.
+ * @param error  Set to the reason on failure; empty on success.
+ */
+void regionalCheckIonoHead(const RegionalWireFill& fill, std::string& error);
+
+/**
+ * @brief Check the head of the seed's growing table (card RGW version 2): the S line declares @c zwd=1 and the first
+ *        K block names a station other than the user's own.  The W rows are counted at run end.
+ * @param fill   The fill after @ref regionalAddHead.
+ * @param error  Set to the reason on failure; empty on success.
+ */
+void regionalCheckZwdHead(const RegionalWireFill& fill, std::string& error);
+
+/**
+ * @brief The growing tables' run-end line (card RGW version 2): what the handovers put in each armed table, and the
+ *        listed receivers of the plane that never had an L record.
+ * @param fill  The fill at run end.
+ * @return The line.
+ */
+std::string regionalGrowingRunEndLine(const RegionalWireFill& fill);
 
 /**
  * @brief Note one producer heartbeat: a withheld epoch is kept in the events.
@@ -265,7 +301,8 @@ std::string regionalStationEventsLine(const char* table, const RegionalStationEv
 struct RegionalWireUser {
     NetworkIonoFile iono;            ///< The plane's table until initNetworkIonoFile_ takes it.
     NetworkZwdFile zwd;              ///< The seed's table until initNetworkZwdPrior_ takes it.
-    RegionalWireFill fill;           ///< The fill (its pointers aim at the two tables above).
+    RegionalWireFill fill;           ///< The fill (its pointers aim at the two tables above; growing: at the engine's).
+    bool growing{ false };           ///< The tables grow at each handover (network.closed_loop.epoch_wait_s > 0).
     RegionalWireUserCounts counts;   ///< The user's counts of the wire's events.
 };
 

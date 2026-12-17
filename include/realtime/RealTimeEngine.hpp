@@ -326,6 +326,16 @@ public:
      */
     void bufferOutsideWindow(const std::vector<RinexObservation>& obs);
 
+    /**
+     * @brief Under "network_epochs": the network epoch of @p obs was withheld by the producer or missed (the
+     *        handover's skip, network.closed_loop.epoch_wait_s above 0).  Its observations enter the buffer and fold
+     *        (their loss-of-lock flags wait for the next update), the filter does not run, and the carry goes on
+     *        from the last update, its span past one interval.  Under "every_epoch" nothing is done.
+     * @param obs The epoch's observations (one time, at a network epoch).
+     * @return Carried under "network_epochs", else UpdateRefused (the filter did not run).
+     */
+    CadenceStep skipNetworkEpoch(const std::vector<RinexObservation>& obs);
+
     /// @return True under the cadence "network_epochs" (network.closed_loop.cadence).
     bool cadenceAtNetworkEpochs() const;
 
@@ -521,6 +531,28 @@ public:
         regional_records_ = records;
         regional_statuses_ = statuses;
     }
+
+    /**
+     * @brief True when the regional pair's tables grow at each handover (card RGW version 2): a wire source armed
+     *        with @c network.closed_loop.epoch_wait_s above 0.  Then the start takes only the product's head (its S
+     *        line and first K block) and @ref regionalWireAdd fills the rows.
+     */
+    bool regionalWireGrowing() const;
+
+    /**
+     * @brief Add one handed-over product record to the regional pair's growing tables (card RGW version 2).  No-op
+     *        unless @ref regionalWireGrowing.  Called by the handover only (realtime/NetworkEpochHandover.hpp), in
+     *        file order, before the filter runs the epoch.
+     * @param rec  The record.
+     */
+    void regionalWireAdd(const NetworkProductRecord& rec);
+
+    /**
+     * @brief Add one handed-over producer heartbeat to the regional pair's events (card RGW version 2).  No-op
+     *        unless @ref regionalWireGrowing.
+     * @param status  The heartbeat.
+     */
+    void regionalWireAddStatus(const NetworkProducerStatus& status);
 
     /**
      * @brief The rows harvested by the most recent @c processEpoch call.

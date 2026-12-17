@@ -1,0 +1,174 @@
+/**
+ * @file NetworkEpochHandover.cpp
+ * @brief The handover of network epochs to the user (card RGW version 2).
+ */
+
+#include "realtime/NetworkEpochHandover.hpp"
+
+#include "math/TimeUtils.hpp"
+#include "products/NetworkProductIO.hpp"
+
+#include <fmt/format.h>
+
+#include <algorithm>
+#include <cmath>
+
+namespace GnssProcessor {
+
+namespace {
+
+/// True for the heartbeat states that declare the epoch withheld.
+bool declaresWithheld(const NetworkProducerStatus& st) {
+    using State = NetworkProducerStatus::State;
+    return st.state == State::WithheldSigma0 || st.state == State::WithheldGate || st.state == State::WithheldShGate;
+}
+
+}  // namespace
+
+const char* networkEpochStateName(NetworkEpochState state) {
+    switch (state) {
+        case NetworkEpochState::Complete: return "complete";
+        case NetworkEpochState::Withheld: return "withheld";
+        case NetworkEpochState::Between:  return "between";
+        case NetworkEpochState::Waiting:  return "waiting";
+        case NetworkEpochState::Missed:   return "missed";
+    }
+    return "?";
+}
+
+NetworkEpochQueue::NetworkEpochQueue(double wait_s, double latency_s, double sync_tol_s)
+    : wait_s_(wait_s), latency_s_(latency_s), tol_s_(sync_tol_s) {}
+
+double NetworkEpochQueue::recordSeconds(const NetworkProductRecord& rec) {
+    return TimeUtils::continuousGpsSeconds(rec.epoch.epoch_time);
+}
+
+double NetworkEpochQueue::statusSeconds(const NetworkProducerStatus& st) {
+    return TimeUtils::continuousGpsSeconds(st.time);
+}
+
+std::int64_t NetworkEpochQueue::keyOf(double seconds) {
+    return static_cast<std::int64_t>(std::llround(seconds * 10.0));
+}
+
+void NetworkEpochQueue::noteEpoch(double epoch_s) {
+    if (records_.empty()) {
+        first_s_ = epoch_s;
+    } else {
+        const double gap = epoch_s - last_s_;
+        if (gap > tol_s_ && (interval_s_ <= 0.0 || gap < interval_s_)) interval_s_ = gap;
+    }
+    last_s_ = epoch_s;
+}
+
+bool NetworkEpochQueue::onGrid(double t_n_s) const {
+    if (interval_s_ <= 0.0 || t_n_s < first_s_ - tol_s_) return true;
+    const double r = std::fmod(t_n_s - first_s_, interval_s_);
+    return r <= tol_s_ || interval_s_ - r <= tol_s_;
+}
+
+void NetworkEpochQueue::stage(const std::vector<NetworkProductRecord>& records,
+                              const std::vector<NetworkProducerStatus>& statuses) {
+    records_.reserve(records_.size() + records.size());
+    for (const NetworkProductRecord& r : records) {
+        noteEpoch(recordSeconds(r));
+        records_.push_back(&r);
+    }
+    statuses_.reserve(statuses_.size() + statuses.size());
+    for (const NetworkProducerStatus& s : statuses) statuses_.push_back(&s);
+}
+
+void NetworkEpochQueue::append(NetworkProductRecord record) {
+    noteEpoch(recordSeconds(record));
+    owned_records_.push_back(std::move(record));
+    records_.push_back(&owned_records_.back());
+}
+
+void NetworkEpochQueue::appendStatus(const NetworkProducerStatus& status) {
+    owned_statuses_.push_back(status);
+    statuses_.push_back(&owned_statuses_.back());
+}
+
+bool NetworkEpochQueue::visible(double epoch_s, double newest_obs_s) const {
+    return epoch_s + latency_s_ <= newest_obs_s + 1e-6;
+}
+
+NetworkEpochState NetworkEpochQueue::state(double t_n_s, double newest_obs_s) const {
+    if (wait_s_ <= 0.0) return NetworkEpochState::Complete;   // no wait: every epoch at once (before version 2)
+    bool later_visible = false;
+    for (std::size_t i = cursor_; i < records_.size(); ++i) {
+        const double e = recordSeconds(*records_[i]);
+        if (e > t_n_s + tol_s_) {
+            later_visible = visible(e, newest_obs_s);
+            break;
+        }
+        if (std::abs(e - t_n_s) <= tol_s_ && visible(e, newest_obs_s)) return NetworkEpochState::Complete;
+    }
+    for (std::size_t j = status_cursor_; j < statuses_.size(); ++j) {
+        const double e = statusSeconds(*statuses_[j]);
+        if (e > t_n_s + tol_s_) {
+            later_visible = later_visible || visible(e, newest_obs_s);
+            break;
+        }
+        if (std::abs(e - t_n_s) <= tol_s_ && visible(e, newest_obs_s) && declaresWithheld(*statuses_[j]))
+            return NetworkEpochState::Withheld;
+    }
+    if (!onGrid(t_n_s)) return NetworkEpochState::Between;
+    if (newest_obs_s - t_n_s > wait_s_ || later_visible) return NetworkEpochState::Missed;
+    return NetworkEpochState::Waiting;
+}
+
+std::size_t NetworkEpochQueue::handOver(double t_n_s, double newest_obs_s,
+                                        const std::function<void(const NetworkProductRecord&)>& on_record,
+                                        const std::function<void(const NetworkProducerStatus&)>& on_status) {
+    std::size_t n = 0;
+    while (cursor_ < records_.size() && recordSeconds(*records_[cursor_]) <= t_n_s + tol_s_) {
+        const NetworkProductRecord& rec = *records_[cursor_];
+        if (!missed_.empty() && missed_.count(keyOf(recordSeconds(rec)))) ++counters_.late;
+        on_record(rec);
+        ++cursor_;
+        ++n;
+    }
+    while (status_cursor_ < statuses_.size() && statusSeconds(*statuses_[status_cursor_]) <= t_n_s + tol_s_) {
+        on_status(*statuses_[status_cursor_]);
+        ++status_cursor_;
+        ++counters_.statuses;
+    }
+    counters_.records += static_cast<long long>(n);
+    if (waits()) {
+        ++counters_.complete;
+        counters_.waits_s.push_back(std::max(0.0, newest_obs_s - t_n_s));
+    }
+    return n;
+}
+
+void NetworkEpochQueue::skip(double t_n_s, NetworkEpochState why) {
+    if (why == NetworkEpochState::Withheld) {
+        ++counters_.withheld;
+    } else if (why == NetworkEpochState::Between) {
+        ++counters_.between;
+    } else {
+        ++counters_.missed;
+        missed_.insert(keyOf(t_n_s));
+    }
+}
+
+std::string NetworkEpochQueue::runEndLine() const {
+    const NetworkHandoverCounters& c = counters_;
+    std::vector<double> w = c.waits_s;
+    double median = 0.0, largest = 0.0;
+    if (!w.empty()) {
+        std::sort(w.begin(), w.end());
+        median = w[w.size() / 2];
+        largest = w.back();
+    }
+    return fmt::format("Network epoch handover (network.closed_loop.epoch_wait_s {:g} s, replay_latency_s {:g} s, "
+                       "card RGW version 2): {} user epochs handed over complete, {} skipped as withheld, {} skipped "
+                       "as missed, {} between network epochs (network spacing {:g} s); {} records handed over after "
+                       "their epoch was missed (late, never read); wait at handover median {:.1f} s, largest {:.1f} s "
+                       "(receiver clock); {} records, {} heartbeats.",
+                       wait_s_, latency_s_, c.complete, c.withheld, c.missed, c.between, interval_s_, c.late, median,
+                       largest, c.records, c.statuses);
+}
+
+}  // namespace GnssProcessor

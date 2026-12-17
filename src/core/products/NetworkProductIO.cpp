@@ -184,6 +184,8 @@ struct LineAssembler {
     /// Sticky parse-status flag with read()'s *ok semantics: false after any
     /// malformed line or unknown tag; parsing continues past it.
     bool ok{true};
+    /// Epochs completed by their Z record (card RGW version 2).
+    std::size_t epoch_ends{0};
 
     /// Find-or-create the per-satellite solution within the current epoch.  The
     /// returned reference is used immediately by the caller before any further
@@ -406,6 +408,19 @@ struct LineAssembler {
             } else if (tag == "I") {   // per-epoch solution-generation id (RTA-3)
                 if (!have_cur || f.size() < 2) { ok = false; return completed; }
                 cur.epoch.generation_id = static_cast<uint32_t>(parseULongField(f[1]));
+            } else if (tag == "Z") {   // the end of an emitted epoch (card RGW version 2)
+                // Completes the epoch under assembly at once, so a live tail delivers it without waiting for the
+                // next epoch's H or E line.  A Z that names another epoch than the one under assembly (or comes
+                // with none) completes nothing and flags the stream.
+                if (f.size() < 3) { ok = false; return completed; }
+                if (!have_cur || cur.epoch.epoch_time.week != parseIntField(f[1])
+                    || std::abs(cur.epoch.epoch_time.tow - parseDoubleField(f[2])) > 1e-6) {
+                    ok = false;
+                    return completed;
+                }
+                completeEpoch(completed);
+                have_cur = false;
+                ++epoch_ends;
             } else if (tag == "H") {   // epoch-status heartbeat, positional (RTA-10)
                 if (f.size() < 7) { ok = false; return completed; }
                 // An H line always begins a new epoch unit: the producer writes it
@@ -484,6 +499,8 @@ struct LineAssembler {
                             c.zwd = (f[k].substr(4) == "1");        // the K and W records (card RGW)
                         } else if (f[k].rfind("tropo=", 0) == 0) {
                             c.tropo = f[k].substr(6);               // the wet delays' posture, verbatim (card RGW)
+                        } else if (f[k].rfind("zend=", 0) == 0) {
+                            c.epoch_end = (f[k].substr(5) == "1");  // the Z record (card RGW version 2)
                         } else if (f[k].rfind("wumode=", 0) == 0) {
                             // Wind-up mode the producer ran, stored verbatim so a mode a
                             // later build adds survives a round trip.  Dispatched here,
@@ -759,6 +776,10 @@ void NetworkProductWriter::writeSLine_(const SbasisContract& contract) {
         out_ << ",zwd=1";
     if (!contract.tropo.empty())
         out_ << ",tropo=" << contract.tropo;
+    // The product ends each emitted epoch with a Z record (network.emit_epoch_end, card RGW version 2); written
+    // only when armed.
+    if (contract.epoch_end)
+        out_ << ",zend=1";
     out_ << '\n';
 }
 
@@ -779,6 +800,11 @@ void NetworkProductWriter::writeZwd(const std::vector<NetworkProductZwd>& rows) 
     // The text of network_zwd.csv's two columns (card RGW), so the wire and the trace hold the same doubles.
     for (const NetworkProductZwd& r : rows)
         out_ << fmt::format("W,{},{:.6f},{:.6e}\n", r.station, r.zwd_m, r.std_m);
+}
+
+void NetworkProductWriter::writeEpochEnd(int week, double tow) {
+    if (!out_) return;
+    out_ << "Z," << week << ',' << fmt::format("{}", tow) << '\n';   // the E line's own format for the epoch
 }
 
 void NetworkProductWriter::writeContract(const SbasisContract& contract) {
@@ -849,6 +875,7 @@ void NetworkProductWriter::writeHeader_(const SbasisContract* contract) {
          << "[,pbhold=<1|2|3>][,wumode=<off|fractional|accumulated>]"
          << ((contract && contract->link_iono) ? "[,liono=1]" : "")
          << ((contract && contract->zwd) ? "[,zwd=1][,tropo=<a priori>/<mapping>/<gradients>]" : "")
+         << ((contract && contract->epoch_end) ? "[,zend=1]" : "")
          << "   (B6 S-basis contract)\n"
             "# N,constellation,band_digit[,ph=<sig>[+<sig>...]][,co=<sig>[+<sig>...]]"
             "[,comp=<sig>[+<sig>...]][,dph=<sig>][,dco=<sig>]"
@@ -868,6 +895,9 @@ void NetworkProductWriter::writeHeader_(const SbasisContract* contract) {
                 " epoch; integer 1 when the network holds the link's integers)\n";
     if (zwd)
         out_ << "# W,station,zwd_m,std_m   (a station's zenith wet delay and its formal sigma at this epoch)\n";
+    // The epoch-end record (network.emit_epoch_end, card RGW version 2), declared only when armed.
+    if (contract && contract->epoch_end)
+        out_ << "# Z,week,tow   (the end of an emitted epoch: a live reader completes the epoch here)\n";
 }
 
 std::size_t NetworkProductWriter::writeSignalDeclaration(

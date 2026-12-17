@@ -13,7 +13,8 @@
   (1/e lag) is superseded by the variance and low-frequency power read at the known position on rows without a
   column, calibrated on the simulator bed. Oregon (98 starts): 7 minutes sooner in and out of sample, own doses
   honest. The 17 global receivers on held-out days: neither dose passes its bars; neither goes into the reference
-  files. Open: where a live user's dose comes from, and two Oregon rows with the regional pair.
+  files. With the regional pair on Oregon (392 starts) the dose gains 1.5 minutes on two systems and 5 on GPS only, and
+  fails the bar of honesty in every row. Open: where a live user's dose comes from.
 - **dates in the text:** 2026-12-05, 2026-12-06, 2026-12-16
 - **knobs / posture:** none changed; no key added; nothing armed; no build. The keys read are
   `network.phase_colour_sigma_zen_m` and `network.phase_colour_tau_s` (2026-12-05), the user keys
@@ -231,3 +232,26 @@ Three sources, in the order a user has them (`DOSE_GLOBAL_SPEC.md` section 6):
 
 Two rows with the regional pair on Oregon decide whether a dose belongs in the stream (the managing session's order
 of 2026-12-16); their results go below.
+
+## 2026-12-16 (late): the regional pair and the matched dose together, Oregon
+
+Source: `D:/GnssProcessorSupport/gates/oregon_ge_2026-12-16/DOSE_SPEC.md` section 12 (forecast written 21:12 before the
+runs) and 12.1 (results). 392 starts, every exit 0; doses measured on the other day; each row on its base's engine
+(m1216r32 for the GPS-only rows, m1216r33 for the two-system rows). The two-system dose is one value for both systems
+(the user has one key): GPS and Galileo arcs in one autocovariance, each system weighted by its held arc-epochs
+(2.35 mm / 995 s from day 318, 2.08 mm / 960 s from day 316). Marks: shown.
+
+| row, against its base with the full pair | paired median (min); sooner / later | minutes over three sigmas: row / base | holds lost | integers different |
+|---|---|---|---|---|
+| GPS only, pooled dose | -5.00; 91 / 5 | 28.5 / 14.5 | 0 | 0 of 324,993 |
+| GPS only, each receiver's own | -4.75; 87 / 9 | 21.5 / 14.5 | 0 | 0 of 324,945 |
+| two systems, pooled dose | -1.50; 69 / 4 | 4.0 / 0.0 | 0 | 0 of 736,651 |
+| two systems, each receiver's own | -1.50; 70 / 4 | 5.5 / 0.0 | 0 | 0 of 737,055 |
+
+- The two-system minutes over three sigmas are all held, at 4.4 to 6.4 cm with right integers: the dose states a 3D
+  sigma 15 to 25 % smaller after the hold for about the same error. The GPS-only ones are mostly the float of the
+  slow 18:00 hour of day 318 (TDLS and OAKR).
+- Every row fails the bar of honesty (minutes over three sigmas at most the base's plus 1 %). The managing session's
+  rule of the order (rest the subject if (c-b) gains under a minute and stays at 0.0; a record of 10 bytes a station if
+  GPS-only with the pair gains 7 minutes again) meets neither branch: (c-b) gains 1.5 minutes but loses honesty, and
+  GPS-only with the pair gains 5, not 7. Nothing is armed; the decision is the managing session's.

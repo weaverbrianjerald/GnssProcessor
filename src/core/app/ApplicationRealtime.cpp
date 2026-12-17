@@ -383,6 +383,12 @@ int Application::runRealTime() {
     }
 
     if (!net_products_path.empty()) {
+        // The handover of network epochs (network.closed_loop.epoch_wait_s, card RGW version 2) runs on the replay
+        // path; the live path needs the user's observation buffer first, so a wait is refused here.
+        if (config_.getNetworkConfig().closed_loop.epoch_wait_s > 0.0)
+            throw std::runtime_error("network.closed_loop.epoch_wait_s on the live path: the handover of network "
+                                     "epochs needs the user's observation buffer, not yet built (the replay path "
+                                     "runs it)");
         network_store = std::make_unique<SsrCorrectionStore>();
         // Opt-in: arm the code-domain band-wise bias fallback on the owned store
         // (RealTimeEngine::initialize arms it on the singleton).  (RTA-13)
