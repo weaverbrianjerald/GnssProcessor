@@ -16,8 +16,8 @@
  *     at 2^-32 s (Galileo OS SIS ICD, word type 5);
  *   - the cross-reader case: one pair of delays through RINEX navigation (broadcast orbit 6,
  *     fields 3 and 4), RTCM 1046 (DF312, DF313), SBF GALNav and the I/NAV word 5 gives the
- *     same two slots on all four.  RTCM 1045 (F/NAV) is not decoded by this project, so it has
- *     no reader to compare.
+ *     same two slots on all four; RTCM 1045 (F/NAV, DF312 only) gives the same E1/E5a slot
+ *     and an absent E1/E5b delay (0), as the GALNav block of an F/NAV source does.
  *
  * The delays are integer multiples of 2^-32 s, exact in the f4 field, in the 10-bit field and
  * in the RTCM fields; the RINEX text carries 13 significant digits, so the RINEX comparison
@@ -209,10 +209,9 @@ private:
     std::size_t          bit_count_{0};
 };
 
-/// The payload of an RTCM 1046 message of E11 (DF002 included) with the two delays.
-std::vector<uint8_t> rtcm1046Payload(int bgd_e5a_counts, int bgd_e5b_counts) {
-    BitWriter pw;
-    pw.put(12, 1046);                                    // DF002
+/// The fields of RTCM 1045 and 1046 of E11 from DF002 to DF312 (the E1/E5a delay), on @p pw.
+void putGalileoEphemeris(BitWriter& pw, int msg_type, int bgd_e5a_counts) {
+    pw.put(12, static_cast<uint64_t>(msg_type));         // DF002
     pw.put(6, 11);                                       // DF252 satellite -> E11
     pw.put(12, kWnc - 1024);                             // DF289 GST week
     pw.put(10, kIodNav);                                 // DF290 IODnav
@@ -238,11 +237,28 @@ std::vector<uint8_t> rtcm1046Payload(int bgd_e5a_counts, int bgd_e5b_counts) {
     pw.putSigned(32, 0);                                 // DF310 omega
     pw.putSigned(24, 0);                                 // DF311 Omega dot
     pw.putSigned(10, bgd_e5a_counts);                    // DF312 BGD E1/E5a
+}
+
+/// The payload of an RTCM 1046 message of E11 (DF002 included) with the two delays.
+std::vector<uint8_t> rtcm1046Payload(int bgd_e5a_counts, int bgd_e5b_counts) {
+    BitWriter pw;
+    putGalileoEphemeris(pw, 1046, bgd_e5a_counts);
     pw.putSigned(10, bgd_e5b_counts);                    // DF313 BGD E1/E5b
     pw.put(2, 0);                                        // DF314 E5b signal health
     pw.put(1, 0);                                        // DF315 E5b data validity
     pw.put(2, 0);                                        // DF316 E1-B signal health
     pw.put(1, 0);                                        // DF317 E1-B data validity
+    while (pw.bitCount() % 8) pw.put(1, 0);
+    return pw.bytes();
+}
+
+/// The payload of an RTCM 1045 message (Galileo F/NAV) of E11 with its one delay, BGD(E1, E5a).
+std::vector<uint8_t> rtcm1045Payload(int bgd_e5a_counts) {
+    BitWriter pw;
+    putGalileoEphemeris(pw, 1045, bgd_e5a_counts);
+    pw.put(2, 0);                                        // DF314 E5a signal health
+    pw.put(1, 0);                                        // DF315 E5a data validity
+    pw.put(7, 0);                                        // reserved
     while (pw.bitCount() % 8) pw.put(1, 0);
     return pw.bytes();
 }
@@ -347,8 +363,15 @@ TEST(SbfGalileoBgd, EveryReaderStoresTheDelaysInTheSameSlots) {
     ASSERT_TRUE(RtcmNav::decodeBroadcast(payload.data(), payload.size(), 1046, anchor_s, rtcm).ok);
     ASSERT_EQ(rtcm.size(), 1u);
     ASSERT_EQ(rtcm.front().satellite, "E11");
-    // RTCM 1045 (Galileo F/NAV) has no decoder here, so it has no slot to compare.
-    EXPECT_FALSE(RtcmNav::isBroadcastEphemerisType(1045));
+    // RTCM 1045 (Galileo F/NAV, DF312 only): the same E1/E5a slot, no E1/E5b delay.
+    std::vector<BroadcastEphemeris> fnav;
+    const std::vector<uint8_t> payload_fnav = rtcm1045Payload(kBgdE5aCounts);
+    ASSERT_TRUE(RtcmNav::isBroadcastEphemerisType(1045));
+    ASSERT_TRUE(RtcmNav::decodeBroadcast(payload_fnav.data(), payload_fnav.size(), 1045, anchor_s, fnav).ok);
+    ASSERT_EQ(fnav.size(), 1u);
+    EXPECT_EQ(fnav.front().satellite, "E11");
+    EXPECT_EQ(fnav.front().kepler.tgd0, kBgdE5a) << "tgd0 is BGD(E1, E5a)";
+    EXPECT_EQ(fnav.front().kepler.tgd1, 0.0) << "F/NAV carries no BGD(E1, E5b)";
 
     // SBF GALNav and the SBF I/NAV word 5.
     SbfParser parser;
