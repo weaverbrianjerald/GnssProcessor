@@ -13,7 +13,7 @@
   pair), four rows on the user's phase-colour dose, the count of Galileo in the files, the stop lines and forecasts
   written before the runs, the integers between rows read in the products' frame, the code-bias gaps of this network
   and the one start the plane makes later.
-- **dates in the text:** 2026-12-16
+- **dates in the text:** 2026-12-16, 2026-12-17
 - **knobs / posture:** none changed in any reference file; no key added; nothing armed. Keys set in the cases (case
   files only): the network and user forms of section 3, `files.otl_blq_path` (the loading file of section 2), and
   for the pair `network.closed_loop.iono_file*` and `network.closed_loop.zwd_prior*` (the form of ORG3's row RQc99).
@@ -26,13 +26,15 @@
 - **source:** the pages and readers of `D:/GnssProcessorSupport/gates/oregon_ge_2026-12-16/`: `OREGON_GE_SPEC.md`
   (the spec before any run), `OREGON_LOADING.md`, `OTL_FILE_CHECKS.md`, `STEP0_RESULTS.md`, `STEP0B_RESULTS.md`,
   `STEP1_RESULTS.md`, `STEP1GE_RESULTS.md`, `BISECT_SPEC.md`, `DOSE_SPEC.md`, `USERS_GE_RESULTS.md`; the managing
-  session's orders and re-counts of 2026-12-16.
+  session's orders and re-counts of 2026-12-16; `MOVING_USER_1216.md` and `STILL_USER_SPEC.md` (2026-12-17).
 
 **Outcome.** Nothing is armed. On 98 paired starts the second system takes the first lasting hold from 52.75 min (GPS
 only) to 14.0 min, the regional pair takes GPS only from 52.75 to 37.75 min and two systems from 14.0 to 8.5 min (83
 sooner, 1 later; settled 3D 0.96 cm, no minute over three stated sigmas). No row holds an integer different from the
 row it is paired with, but Oregon has no integer truth: agreement between rows is not proof. The pair reads the network's log folder, so a live
 user cannot have it until it is on the wire (card [RGW](../cards/user-ar/RGW-REGIONAL-PAIR-ON-THE-WIRE.md)).
+Every user here is processed as a moving receiver (2026-12-17). Kept still until its first hold, the GPS-only user
+holds at 22.0 min instead of 37.75, and the two-system user at 8.0 instead of 8.5, settled at 0.57 cm.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -298,3 +300,55 @@ integers different). The count binds at none of 984 starts read and stays at 10
   loading witness `_rap_OGW_*` (12).
 - **The stage folder** `D:/GnssProcessorSupport/gates/oregon_ge_2026-12-16/` (pages, readers, `out/`, the loading file
   `otl/oregon_otl_step1.blq`) and the four engines named in the STATUS block.
+
+## 2026-12-17: the user moving, and the user keeping still (shown unless marked)
+
+Sources: `D:/GnssProcessorSupport/gates/oregon_ge_2026-12-16/MOVING_USER_1216.md` (2026-12-16 23:50) and
+`STILL_USER_SPEC.md` (forecast written 2026-12-17 00:02, before the runs; results in its section 7, 00:28). Runs of the
+still user: `D:/GnssProcessorSupport/runs_oge/_rap_OGcaS_*` and `_rap_OGcbS_*` (98 starts each).
+
+**Every Oregon user is already processed as a moving receiver.** Each start has `filter.process_noise.position_q` 100
+m^2/s, `estimation.estimate_velocity` false and `filter.initial_std.position` 100 m. With no velocity state the user adds
+3,000 m^2 an axis at each 30 s prediction (`StateManager::addMotionQ_`), so nothing of the position carries from one
+epoch to the next. The rows of section 5 are therefore moving-user rows, and a lower bound for a real walker (the
+antennas stand still: no loss of sky, no extra multipath, no slips from blockage).
+
+| row | systems | regional pair | first lasting hold, min | horizontal median / 95th, cm | up median / 95th, cm | over three sigmas, min | falls back to float |
+|---|---|---|---|---|---|---|---|
+| OGa | GPS | no | 52.75 | 0.49 / 1.28 | 1.05 / 3.62 | 0.5 | 0 |
+| OGca | GPS | yes | 37.75 | 0.50 / 1.26 | 1.01 / 3.20 | 14.5 | 0 |
+| OGb | GPS + Galileo | no | 14.00 | 0.40 / 1.03 | 0.81 / 2.75 | 0.5 | 0 |
+| OGcb | GPS + Galileo | yes | 8.50 | 0.42 / 1.04 | 0.80 / 2.49 | 0.0 | 0 |
+
+Errors are every epoch from the first lasting hold to the end of each start. After the hold none of the 392 starts has an
+epoch with no pair held. The fewest pairs held at any epoch is 2 GPS only and 3 with two systems. When a held pair
+leaves, the position moves no more than at other epochs (horizontal step medians 1.7 to 2.6 mm in both groups).
+
+**The user keeping still:** the same starts with `position_q` 0 and nothing else changed (an existing setting, no new
+code), engine m1216r33, 196 starts, every exit 0.
+
+| | OGcaK (moving) | OGcaS (still) | OGcb (moving) | OGcbS (still) |
+|---|---|---|---|---|
+| first lasting hold, median of 98, min | 37.75 | **22.00** (paired -12.75, 98 sooner, 0 later) | 8.50 | **8.00** (paired -1.00, 51 sooner, 4 later) |
+| the 18:00 starts, days 316 and 318 | 85.0, 78.0 | 48.0, 44.0 | 8.5, 12.5 | 9.5, 11.0 |
+| settled 3D median (from minute 60) | 1.27 cm | **0.67 cm** | 0.96 cm | **0.57 cm** |
+| time to 10 cm, median | 19.8 min | 9.2 min | 7.0 min | 6.0 min |
+| integers different, free of frames | | 0 of 326,199 | | 0 of 399,679 GPS and 337,930 Galileo |
+| holds lost | | 0 | | 0 |
+| minutes over three sigmas | 14.5 | 77.0, all at CABL (316_03 and 318_09, at most 3.5 sigmas) | 0.0 | 0.0 |
+| error over stated after the hold, median / 95th | 0.45 / 1.20 | 0.75 / 2.11 | 0.48 / 1.25 | 0.71 / 1.96 |
+| horizontal epochs over three stated sigmas after the hold | 0.0 % | **1.5 %** | 0.0 % | **1.7 %** |
+
+Keeping still until the first hold pays with GPS only (12.75 minutes at the paired median, 98 of 98 sooner) and hardly
+with two systems: the two-system gain (1.00 minute at the paired median) sits on the 1-minute line set before the runs,
+not under it, and buys accuracy instead (settled 0.57 against 0.96 cm). No start of either row holds before minute 6.0.
+The still position states 2.3 to 2.5 mm in the horizontal and passes three stated sigmas there at 1.5 to 1.7 % of the
+epochs after the hold. Its stated 3D sigma falls from 14 to 16 mm in the first half hour after the hold to 6 to 7 mm after
+two hours, with height and troposphere still loose. Not run: a switch from still to moving at the hold within one start
+(no setting does it).
+
+**Advice (the managing session, 2026-12-17):** for a receiver on a point, keeping it still is the setting to use with GPS
+alone. With Galileo it buys accuracy, not time. No design follows.
+
+**For the later list (likely, not shown):** what the still user gains is knowledge of the displacement that the phase does
+not hold, so an IMU would give a moving GPS-only user some of these 12 minutes.
