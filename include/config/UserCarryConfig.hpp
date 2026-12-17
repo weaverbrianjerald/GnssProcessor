@@ -22,10 +22,12 @@ namespace GnssProcessor {
         /// @c network.closed_loop.network_interval_s (default 30 s): the network's product interval; an epoch whose
         /// time of week is a multiple of it, within the sync tolerance, is a network epoch.
         double network_interval_s{ 30.0 };
-        /// @c network.closed_loop.outage_after_s (default 90 s): the age of the last update past which the carry
+        /// @c network.closed_loop.outage_after_s (default 120 s): the age of the last update past which the carry
         /// gives no position (the network is lost).  One constant, read also by the live tail.  At least two network
-        /// intervals, so that one missed network epoch is carried.
-        double outage_after_s{ 90.0 };
+        /// intervals, so that one missed network epoch is carried.  The default is the longest span measured: on COVL
+        /// (14 starts, about 5,000 updates) the carry's error from an anchor 120 s back is 7.7 mm rms (p95 13.6 mm)
+        /// against 4.7 mm from 30 s back, with as many satellites in the solve.
+        double outage_after_s{ 120.0 };
         /// @c network.closed_loop.carry.residual_k (default 4): a satellite whose normalized residual is the
         /// largest and exceeds this leaves the carry until the next update; the solve repeats.
         double residual_k{ 4.0 };

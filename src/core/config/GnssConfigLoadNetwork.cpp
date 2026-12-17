@@ -271,7 +271,7 @@ namespace GnssProcessor {
             auto u = std::make_shared<UserCarryConfig>();
             u->cadence            = cl.value("cadence", std::string("every_epoch"));
             u->network_interval_s = cl.value("network_interval_s", 30.0);
-            u->outage_after_s     = cl.value("outage_after_s", 90.0);
+            u->outage_after_s     = cl.value("outage_after_s", 120.0);
             const nlohmann::json c = cl.contains("carry") && cl["carry"].is_object() ? cl["carry"]
                                                                                      : nlohmann::json::object();
             u->residual_k          = c.value("residual_k", u->residual_k);

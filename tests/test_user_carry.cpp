@@ -250,15 +250,15 @@ TEST(UserCarryConfig, DefaultsAreEveryEpochAndNetworkEpochsLoads) {
     ASSERT_TRUE(loadsCarry("", got));
     EXPECT_EQ(got.cadence, "every_epoch");
     EXPECT_FALSE(got.atNetworkEpochs());
-    EXPECT_DOUBLE_EQ(got.outage_after_s, 90.0);
+    EXPECT_DOUBLE_EQ(got.outage_after_s, 120.0);
     EXPECT_FALSE(got.trace_spans);
 
-    ASSERT_TRUE(loadsCarry(R"("cadence": "network_epochs", "outage_after_s": 120,
+    ASSERT_TRUE(loadsCarry(R"("cadence": "network_epochs", "outage_after_s": 150,
                               "carry": {"residual_k": 5, "trace_spans": true,
                                         "gf_elev_deg": [0, 20], "gf_max_m": [0.04, 0.02]})",
                            got));
     EXPECT_TRUE(got.atNetworkEpochs());
-    EXPECT_DOUBLE_EQ(got.outage_after_s, 120.0);
+    EXPECT_DOUBLE_EQ(got.outage_after_s, 150.0);
     EXPECT_DOUBLE_EQ(got.residual_k, 5.0);
     EXPECT_TRUE(got.trace_spans);
     ASSERT_EQ(got.gf_max_m.size(), 2u);
