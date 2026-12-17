@@ -118,3 +118,9 @@ Unit cases, plain Debug build of 2f39d5b (no compiler warning): the 11 new cases
 the 69 cases of the plane, seed, product and tail suites pass; the full suite in six shards, 6,435 cases in 916
 suites: 6,329 passed, 106 skipped, 0 failed (219 s wall). `nom_epoch_lint.py` and `docs_record.py verify` pass.
 Records: `D:/GnssProcessorSupport/gates/regional_wire_1216/` (`build_dbg_*.out`, `new_cases.out`, `suite.out`).
+
+## 2026-12-16: rebased on int bf1f9ba
+
+The branch was rebased from b68534f onto int bf1f9ba (two card files of other cards since b68534f). The commits of the
+previous heading are now 1b76f47 (was 29ba5b1), 4b9c638 (c3b5788), 8e20d23 (2f39d5b) and 60682c9 (02f845d). The
+sources are byte-identical to 2f39d5b, so its Debug build and suite stand for 8e20d23.
