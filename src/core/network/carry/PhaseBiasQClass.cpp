@@ -18,23 +18,34 @@
 #include <cctype>
 #include <cmath>
 #include <map>
+#include <optional>
 #include <utility>
 #include <fmt/format.h>
 #include <spdlog/spdlog.h>
 
 namespace GnssProcessor {
 
-namespace {
-
-/// A block name as compared: spaces removed, upper case ("BLOCK IIF" and the antenna label "BLOCKIIF" match).
-std::string blockKey(const std::string& b) {
+std::string networkBlockKey(const std::string& b) {
     std::string out;
     for (char ch : b)
         if (ch != ' ') out += static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
     return out;
 }
 
-}  // namespace
+void networkResolveSatelliteBlocks(net::SatTable& sats, char system, double window_t0_s) {
+    const std::vector<AntennaData>& antennas = ProductCache::getInstance().getAntennas();
+    const int week = static_cast<int>(std::floor(window_t0_s / 604800.0));
+    const GnssTime t0{week, window_t0_s - 604800.0 * week};
+    for (int prn = 1; prn <= 63; ++prn) {
+        const std::string sat = fmt::format("{}{:02d}", system, prn);
+        const AntennaData* e = Antenna::selectSatelliteEntry(antennas, sat, t0, nullptr, nullptr);
+        // The entry's block label ("BLOCKIIF" from "G08_BLOCKIIF_G048"), as the attitude law reads it.
+        if (e == nullptr || e->type.empty()) continue;
+        const std::string label = SatAttitude::blockAttitudeLaw(systemFromLetter(system), e->type).block;
+        const std::optional<SatId> id = net::satIdKey(sat);
+        if (!label.empty() && id) net::put(sats, *id, &net::SatelliteState::block) = label;
+    }
+}
 
 double networkPhaseBiasQ(const std::vector<NetworkPbQClass>& classes, const net::SatTable& sats,
                          const std::string& sat, const std::string& signal, double q_default) {
@@ -48,7 +59,8 @@ double networkPhaseBiasQ(const std::vector<NetworkPbQClass>& classes, const net:
     const std::string* block = net::getSat(sats, sat, &net::SatelliteState::block);
     if (block == nullptr) return q_default;
     for (const NetworkPbQClass& c : classes)
-        if (c.system == sat[0] && c.band == signal[1] && blockKey(c.block) == blockKey(*block)) return c.q_m2ps;
+        if (c.system == sat[0] && c.band == signal[1] && networkBlockKey(c.block) == networkBlockKey(*block))
+            return c.q_m2ps;
     return q_default;
 }
 
@@ -60,21 +72,11 @@ void networkPhaseBiasQClassArm(NetworkRun& run) {
     net::NetworkEntities& entities = ctx.entities;   // written: sats
     // ---- End of the bindings ----
     if (classes.empty()) return;
-    const std::vector<AntennaData>& antennas = ProductCache::getInstance().getAntennas();
-    const int week = static_cast<int>(std::floor(window_t0_s / 604800.0));
-    const GnssTime t0{week, window_t0_s - 604800.0 * week};
     std::map<char, bool> done;
     for (const NetworkPbQClass& c : classes) {
         if (done[c.system]) continue;
         done[c.system] = true;
-        for (int prn = 1; prn <= 63; ++prn) {
-            const std::string sat = fmt::format("{}{:02d}", c.system, prn);
-            const AntennaData* e = Antenna::selectSatelliteEntry(antennas, sat, t0, nullptr, nullptr);
-            // The entry's block label ("BLOCKIIF" from "G08_BLOCKIIF_G048"), as the attitude law reads it.
-            if (e == nullptr || e->type.empty()) continue;
-            const std::string label = SatAttitude::blockAttitudeLaw(systemFromLetter(c.system), e->type).block;
-            if (!label.empty()) net::putSat(entities, sat, &net::SatelliteState::block) = label;
-        }
+        networkResolveSatelliteBlocks(entities.sats, c.system, window_t0_s);
     }
     for (const NetworkPbQClass& c : classes) {
         std::string members;
@@ -82,7 +84,7 @@ void networkPhaseBiasQClassArm(NetworkRun& run) {
         for (int prn = 1; prn <= 63; ++prn) {
             const std::string sat = fmt::format("{}{:02d}", c.system, prn);
             const std::string* b = net::getSat(std::as_const(entities.sats), sat, &net::SatelliteState::block);
-            if (b != nullptr && blockKey(*b) == blockKey(c.block)) {
+            if (b != nullptr && networkBlockKey(*b) == networkBlockKey(c.block)) {
                 members += (members.empty() ? "" : " ") + sat;
                 ++n;
             }

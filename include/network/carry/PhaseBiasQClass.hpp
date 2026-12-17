@@ -45,6 +45,29 @@ double networkPhaseBiasQ(const std::vector<NetworkPbQClass>& classes, const net:
                          const std::string& sat, const std::string& signal, double q_default);
 
 /**
+ * @brief A block name as compared: spaces removed, upper case ("BLOCK IIF" and the antenna label "BLOCKIIF" match).
+ *
+ * @param b A block name, from a class or from the satellite entity's @c block field.
+ * @return The comparison key.
+ */
+std::string networkBlockKey(const std::string& b);
+
+/**
+ * @brief Resolve the block of every satellite of one constellation into the satellite entity's @c block field.
+ *
+ * PRN 1 to 63 of @p system: the antenna file's entry valid at @p window_t0_s (Antenna::selectSatelliteEntry, the
+ * same selection as the satellite PCO), its block label read as the attitude law reads it
+ * (SatAttitude::blockAttitudeLaw).  A satellite without an entry gets no block.  Shared by the phase-bias classes
+ * and the clock anchor's classes (network/solve/ClockAnchorQClass.hpp); resolving a constellation twice writes the
+ * same labels.
+ *
+ * @param sats        The satellite table (written: its @c block field).
+ * @param system      The constellation letter ('G').
+ * @param window_t0_s The processing window's start (continuous GPS seconds).
+ */
+void networkResolveSatelliteBlocks(net::SatTable& sats, char system, double window_t0_s);
+
+/**
  * @brief Setup builder: resolve each satellite's block once, for the armed classes, and log the classes as armed.
  *
  * For every constellation a class names, PRN 1 to 63: the antenna file's entry valid at the processing window's
