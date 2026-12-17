@@ -352,3 +352,54 @@ alone. With Galileo it buys accuracy, not time. No design follows.
 
 **For the later list (likely, not shown):** what the still user gains is knowledge of the displacement that the phase does
 not hold, so an IMU would give a moving GPS-only user some of these 12 minutes.
+
+## 2026-12-17, 02:50: two systems with the pair, every fixing test opened (shown)
+
+Source: `D:/GnssProcessorSupport/gates/oregon_ge_2026-12-16/CALIB_WRONG_SPEC.md` (sections 2, 5, 7 and 8, forecast
+written before the runs). Engine m1216r33 (sha256[:16] 2b1777d92b3f5f59). Runs `D:/GnssProcessorSupport/runs_oge/_rap_OGcbx_*`,
+98 starts, every exit 0, "ratio>=1.2" in every log.
+
+**The row OGcbx** is the 98 starts of (c-b) OGcb with these settings changed, in the case files only:
+
+| setting (`estimation.ambiguity_resolution.`) | OGcb | OGcbx |
+|---|---|---|
+| `ratio_threshold` | 4.0 | 1.2 |
+| `min_success_rate` | 0.99 | 0.5 |
+| `nl_pair_sigma_test`, `nl_pair_settle_test`, `nl_pair_common_test`, `nl_pair_small_call_odds` | true | false |
+| `nl_max_per_pair_frac` (applies once `nl_pair_sigma_test` is off) | absent (loader 0.15) | 0.5 |
+| `wl_admit_rounding_test` (off: the wide lane is admitted by `wl_max_frac`, loader 0.40) | true | false |
+| `max_position_sigma_m` | 0.05 | 0.15 |
+
+Also set: `logging.enable_state_trace` true. Unchanged: `min_epochs` 10, `elevation_mask` 20, `hold_release_cyc` 0.25,
+`hold_variance` 1e-7, `wl_branch_check`, `wl_from_float`. No reference file changed, nothing armed.
+
+**Result.** 0 wrong holds at 98 starts. Graded against OGcb with the frame from the pivot (the user's ambiguities are
+differenced against a pivot satellite): 680,991 held satellite-signal-epochs, 679,869 graded (99.8 %). First lasting hold
+median 8.5 min against 8.5 (sooner at 57 starts, later at 40). How the fixing call ended, over all epochs, OGcbx against
+OGcb: fixed 32,089 against 33,248, `pair_frac` 2,093 against 125, `min_epochs` 980 against 980, `success_rate` 100
+against 705, `ratio_low` 11 against 215, `no_nl_candidate` 7 against 7. The 2,093 `pair_frac` endings are calls whose
+chosen integer lies more than 0.5 cycle from the float in some pair: that bound and `wl_max_frac` stayed in force.
+
+The same opening elsewhere, same engine:
+
+| case | wrong holds (starts) | over 10 cm | released by the user's tests |
+|---|---|---|---|
+| Oregon GPS only with the pair (OGcaKx against OGcaK) | 12 of 98 | 12 (0.27 to 1.90 m) | 0 |
+| Oregon two systems with the pair (OGcbx against OGcb) | 0 of 98 | | |
+| global GPS only (kBLhy against kBLh, wide-lane rounding test kept at 0.5) | 10 of 49 | 9 | 0 |
+| global two systems (pGLhx against pGLh) | 14 of 50 | 14 | 0 |
+
+An earlier opened row, OGcbw, left `nl_max_per_pair_frac` at its loader value 0.15 and so did not open the pair test:
+0 wrong holds as well, but its first lasting hold comes later (median 58.5 min against 9.0 at the 78 starts where both
+hold) and 20 of its starts never hold.
+
+**What it says.** With every fixing test it was given opened (two bounds stayed), the two-system user with the regional
+pair holds no wrong integer at 98 starts and holds as soon as before. On this network its integers are right because
+of the geometry and the corrections, not because the tests are strict. GPS only, under the same opening, holds 12 wrong
+sets.
+
+**The integer counts of this record in the pivot frame.** The counts "integers different" of section 5 and of the
+section of 2026-12-17 (the user keeping still) were read with a frame taken as the median over satellites, which can
+hide a wrong integer shared by every compared satellite. Read again with the frame from the pivot
+(`og_int_pairs_pivot.py`, and `og_int_pairs_pivot_if.py` for (b) against (a), whose products differ): every count stays
+0, and both rows used the same pivot at every compared epoch-signal (`CALIB_WRONG_SPEC.md` section 9.3).

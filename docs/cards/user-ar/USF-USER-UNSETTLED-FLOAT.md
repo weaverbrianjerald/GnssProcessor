@@ -8,7 +8,8 @@
 - **summary:** Until the network has settled a satellite, its stream marks that satellite at every epoch, and the user restarts both of
   its ambiguities each time. The key `network.closed_loop.unsettled_float` keeps their ionosphere-free part instead. Default off, armed
   nowhere; its runs on the global network (2026-12-07) and on the dense Oregon network (2026-12-17) were each stopped
-  by a line set beforehand.
+  by a line set beforehand. A float run beside the fix, read as an alarm for a wrong set (2026-12-17), was stopped by
+  its two bars.
 - **source:** the design `D:/GnssProcessorSupport/gates/unsettled_float/DESIGN.md` (2026-12-05); the specification and the results of
   the first runs, `UNSETTLED_MARK_SPEC.md`, `MARK_FORECAST.md` and `UNSETTLED_MARK_STAGE1.md` in
   `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/`. The Oregon runs: `USF_OREGON_SPEC.md` (forecast and results) and
@@ -18,7 +19,8 @@
 74 GPS-only starts) a kept float that stated less error was refused at one satellite and held the others back. On the Oregon network
 (2026-12-17, 294 starts) the kept float is nearer its integer and states its error honestly (z 0.99 against the control's 0.69), and the
 GPS-only first hold comes 4 minutes sooner, but one start holds a wrong set for 121 minutes at 0.20 to 0.40 m. With two systems the key
-gains nothing. The key stays off and no larger stated sigma is built.
+gains nothing. The key stays off and no larger stated sigma is built. A float run beside the fix, read as an alarm
+(position test over 1.2 times its line and 5 cm apart), meets neither bar in every case and is not built.
 
 ## 2026-12-08, 00:44: the key and its first runs
 
@@ -167,3 +169,56 @@ Decided by the managing session on 2026-12-17: the bar holds, one wrong hold, an
 stated sigma: in the stage's case (two systems with the pair) the key gains 0.0 minutes, so a mend would serve GPS only
 alone. Of the open items of 2026-12-08, the third (the regional case) is answered. The first (the stated error of a kept
 float) is measured above and not mended. The second (a whole set refused for one satellite) is not read here.
+
+## 2026-12-17, 02:50: a float run beside the fix as an alarm (stopped by its bars)
+
+Sources: `D:/GnssProcessorSupport/gates/oregon_ge_2026-12-16/SEPARATION_SPEC.md` (sections 1 to 6) and
+`CALIB_WRONG_SPEC.md` (sections 1 to 9), each with its forecast and bars written before its runs and readings. Engine
+m1216r33 (sha256[:16] 2b1777d92b3f5f59). Runs: `D:/GnssProcessorSupport/runs_oge/` and `D:/GnssProcessorSupport/runs_dose/`,
+the rows named below. Shown unless marked.
+
+**The question.** Could the user have seen the wrong set of 318_18_oakr (section of 2026-12-17, 00:00) by running the
+same start as a float beside it? The float twin is the same case with `network.closed_loop.ar_mode` 0 (the key
+`estimation.ambiguity_resolution.mode` does not reach the built-in user, ledger row of `network.closed_loop.ar_mode`).
+At each held epoch: d = held position minus the twin's, D = the twin's covariance minus the held one's, T3 = d'D^-1 d on
+the positive eigenvalues of D, against the chi-square line of 3 degrees at 0.999 (16.27).
+
+**What was found, in order.**
+
+1. At the chi-square line the three known wrong sets speak 11.5 to 47.5 minutes after their hold (318_18_oakr Oregon
+   GPS, 154_utqi global GPS only, 154_wuh2 global two systems), but right starts speak too: 13 of 97 and 11 of 98 on
+   Oregon GPS, 15 of 47 (956.5 minutes) on global GPS only, 7 of 50 on global two systems.
+2. One factor on D per case, fitted on the right starts of half the days and judged on the other half: Oregon 1.01 to
+   1.24, global GPS only 5.04 and 5.85, global two systems 1.27 and 3.71. On Oregon the stated covariances are close to
+   honest, on the global network they are not, and no single factor serves every case.
+3. WTZZ (global, three days): the two positions differ by 1 to 3 cm in a direction of north with up that the fix states
+   to 3 to 4 mm, and the difference repeats from day to day at the same hour. A line on T3 alone raises that alarm on a
+   harmless difference.
+4. Wrong holds made on purpose, with the fixing tests opened in case files (ratio 1.2, success rate 0.5, the four pair
+   tests off, the per-pair bound `nl_max_per_pair_frac` 0.5, `max_position_sigma_m` 0.15, the wide-lane rounding test
+   off, on global GPS only kept at a level of 0.5 because its fallback bound held the wide lane back): Oregon GPS with
+   the pair 12 of 98 starts, Oregon two systems with the pair 0 of 98, global GPS only 10 of 49, global two systems 14
+   of 50. 35 of these 36 are over 10 cm (the other 0.062 m), and the user's own tests released none of them.
+5. The grade of a held integer: the user's ambiguities are differenced against a pivot satellite, so the frame is taken
+   from the pivot. The median over satellites, used until then, missed a wrong integer shared by every compared
+   satellite (316_09_oakr of the opened GPS row: 0.32 m off, graded right). Every integer count of 2026-12-16 and 17
+   (35 readings) was read again in the pivot frame: every 0 stays 0, and the three counts that were not 0 stay at the
+   starts already named.
+
+**The last reading.** Set by the managing session before step 2 was read: the alarm speaks when (a) T3 is over 1.2
+times its line (Oregon's factor, every case) and (b) |d| is over 5 cm, the bound the float's own sigma must reach before
+the user may fix. Bar 1: no right start over the alarm for more than 5 minutes (all days). Bar 2: of the wrong holds
+over 10 cm, at least 9 of 10 found within 30 minutes.
+
+| case | bar 1: right starts over more than 5 min | bar 2: opened row, over 10 cm found within 30 min | both |
+|---|---|---|---|
+| Oregon GPS with the pair | 0 of 97 and 0 of 98 | 9 of 12 (the others at 32.0, 33.0, 34.0 min) | no |
+| Oregon two systems with the pair | 1 of 98 (318_03_oakr, 13.0 min) | no wrong hold made | no |
+| global GPS only | 3 of 47 (WTZZ on two days, 154_pohn) | 4 of 9 | no |
+| global two systems | 1 of 50 (155_utqi, 9.5 min) | 14 of 14 | no |
+
+The known wrong sets at this alarm: 318_18_oakr 27.5 minutes after the hold, 154_utqi 13.5, 154_wuh2 50.0. No wrong
+hold stays under 5 cm.
+
+**The decision.** By the managing session's rule, set before the last reading: no case meets both bars, so the alarm
+stops here. No key and no build.
