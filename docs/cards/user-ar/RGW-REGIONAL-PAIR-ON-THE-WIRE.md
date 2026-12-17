@@ -10,16 +10,18 @@
   plane has a wire form (card NIW: `K` and `L`, served on the replay path); the seed has none. Version 1 adds the
   stations' wet delays to the product file (`network.emit_zwd`: a `W` record per station and epoch, the `zwd=1` and
   `tropo=` tokens) and the seed's wire source (`network.closed_loop.zwd_prior_source` "wire"), on the replay path only,
-  with the events of the wire counted. Both keys default off; code and unit cases, no run yet.
+  with the events of the wire counted. Both keys default off. Build round 33 (engine m1216r33, 2026-12-16): the wire
+  equals the log folder to the byte on Oregon (GPS: 14 and 98 starts; GPS + Galileo: 14 starts); the re-anchor
+  condition is replaced by the managing session's ruling of the same day.
 - **source:** the managing session's order and rulings of 2026-12-16 on the desk study
   `D:/GnssProcessorSupport/gates/oregon_ge_2026-12-16/REGIONAL_WIRE_SPEC.md` ("accepted, with a smaller version 1").
 
-**Outcome.** Coded on 2026-12-16 (the replay path only; the gradient posture mended the same day), the Debug suite
-clean; no Release build and no run yet (build round 33). The test is the byte: a user fed by the wire must equal the same
-user fed by the log folder on 14 named Oregon starts (row RQc99, days 316 and 318), and the build with both keys off
-must equal engine m1216r32 on round 31's part A. The new event counter that matters before any arming is the
-re-anchor counter: a satellite's correction active at the user when the product marks the satellite (`R`, a code
-discontinuity step on `B`, or `E` datum_changed); it must read 0 on the runs of record.
+**Outcome.** Coded and merged into int on 2026-12-16 (fa9d826); engine m1216r33 (build round 33). With both keys off
+it equals m1216r32 on 46 runs. With them on, the network's products and traces equal its base apart from the records,
+and the wire-fed user equals the log-fed user to the byte on 14 and 98 GPS starts and 14 GPS + Galileo starts; the
+pair costs 23.8 KB per 30 s epoch on two systems. The re-anchor counter does not read 0: code-bias steps that leave the
+plane sound. By the managing session's ruling no release is keyed on them; two counts replace the condition before
+arming. The live tail is version 2.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -168,3 +170,112 @@ Plain Debug build of fbda35a: no error; 3 warnings, all C4828 (a character in a 
 six shards, 6,458 cases in 917 suites: 6,352 passed, 106 skipped, 0 failed (223 s wall). Records:
 `D:/GnssProcessorSupport/gates/regional_wire_1216/` (`build_dbg_*.out`, `new_cases.out`, `suite.out`). The plan of
 build round 33: `D:/GnssProcessorSupport/gates/merge_1216r33/PLAN.md`.
+
+## 2026-12-16: round 33, engine m1216r33, the tests of version 1 (4.1 to 4.3, 4.5, 4.7)
+
+Engine `gnss_processor_m1216r33.exe`, sha256[:16] 2b1777d92b3f5f59, Release of int `fa9d826` (this branch merged onto
+790a0b3, which holds the RINEX 2 intake fix). Records: `D:/GnssProcessorSupport/gates/merge_1216r33/` (`ROUND33.md`,
+the comparers' logs and JSON, the run and check scripts `r33_run.py`, `r33_compare.py`, `r33b_run.py`,
+`r33b_check.py`, `r33b_marks*.py`); runs in `D:/GnssProcessorSupport/runs_r33`.
+
+**4.1, the keys off.** Round 32's 46 runs (3 networks, 43 users) on m1216r33 against m1216r32: 46 of 46 equal, every
+exit 0; 4,575,997 log lines and 317 other files compared (9 differ in timing columns only). The only moves are two
+run-start lines of the 3 networks, each allowed once a file: the stations' gradient line of the mend
+(`Network stations: tropo_grad=off (...)`, in `gnss_config.log` and `stdout.txt`) and the RINEX 2 intake's line
+(`... 28 station(s) had a code renamed: 0 from RINEX 2 files [], 28 from RINEX 3 files`, 0 stations on the sim). No
+user moved a line. The plain Debug suite at fa9d826: 6,464 cases in 918 suites, 6,358 passed, 106 skipped, 0 failed;
+`gnss_simulator_selftest` 99 of 99.
+
+**4.2, the producer** (orgG, GPS only, 24 h, days 316 and 318; bases `runs_oge/_rap_OGP_n<day>_24`). X (m1216r33,
+`emit_link_iono` and `emit_zwd` on), Y (m1216r33, both off), Z (m1216r32, `emit_link_iono` on); every exit 0.
+
+- (a) X's product less its K, L and W lines and the S line's `liono=1`, `zwd=1` and `tropo=` tokens equals Y's: 0 data
+  lines differ on either day; every other file of X equals Y's. The network does not move with the records on.
+- (b) X's K and L lines equal Z's (1,033,952 lines on day 316, 1,032,838 on day 318); X less W and its two new tokens
+  equals Z's product.
+- (c) Every W line equals its `network_zwd.csv` row as text (129,324 and 129,181 rows, 2,880 epochs a day, 0
+  unequal), and each emitted epoch carries exactly the trace's stations.
+- (d) K equals `network_stations.csv` without role held_out (45 stations, none held out).
+- The token reads `tropo=gpt3/nmf/off`.
+
+**4.3, the user, file against wire** (case (c-a), row RQc99, on X of each day). F: every source "file" (X's logs);
+W: `iono_source` and `zwd_prior_source` "wire" (X's product). On the 14 named starts every file of W equals F's to
+the byte and every log line is equal apart from the source lines (the run-start lines that name the source, the
+wire's run-end line, and the posture line's source). The seed line, the rule line and every run-end counter are
+equal; the refusals are equal on both paths (316_09_p381 at 91.7 km and 316_03_cabl at 107.5 km: "OUTSIDE: no seed
+for the run"). 14 of 14. The row does not write `state_trace.csv` (`logging.enable_state_trace` off); the 14 pairs
+again with only that key added on both sides: `state_trace.csv` equal to the byte, 14 of 14, and the key moves no
+other file. Then the 98 starts: 98 of 98 equal. The file-fed row on m1216r33 also equals the case (c-a) row of record
+on m1216r32 to the byte (five trace files on each of the 98 starts), so every grade of case (c-a) holds for the wire.
+
+**4.5, the readers.** (a) m1216r32 replays X316's product: it completes with "had malformed line(s); parsing
+continued past them (2880 epochs recovered)", and every output equals its run on the same product without the W lines.
+(b) `zwd_prior_source` "wire" on Y's product is refused at init: "the product carries no wet delays (no zwd=1 on its S
+line: network.emit_zwd off at the producer)". (c) The token changed to `gpt3/vmf3/off` or
+`standard_atmosphere/nmf/off`: refused, the file path's text with the source named; `gpt3/nmf/on`: accepted, the
+posture line stating "gradients: network on, user off: accepted, the seed is the zenith value".
+
+**4.7, two systems** (the Oregon GPS + Galileo network of day 316, 45 stations, 24 h; the managing session's order
+after the 98). X2: the file of `runs_oge/_rap_OGE_n316_24` (m1216r32b, records off) with both producer keys on, on
+m1216r33. (a) X2's product less K, L, W and the three tokens equals the base's: 0 data lines differ in 2880 epochs;
+every trace equal apart from the run summary's thread columns (X2 ran with one OpenMP thread under the round's
+launcher, as every network of rounds 32 and 33 did, the base with 4; the per-station stages are thread-count-invariant
+by design and the products agree to the line). (c) W equals `network_zwd.csv`: 129,324 rows, 0 unequal. (d) K = the
+45 stations. Links: GPS 1,033,907 (908,024 with the integer flag), Galileo 825,412 (723,513). The users: case (c-b)
+(the full pair) on 14 starts of day 316 (the 7 named starts of that day and the 7 of day 318 at the same site and
+hour on day 316, a duplicate moved to the next hour of its site), file against wire with the state trace on: **14 of
+14 equal to the byte**, every file and every log line apart from the source lines; the file form also equals case
+(c-b)'s user on the base network in its five traces on all 14. Sizes per 30 s epoch, measured (median, largest):
+`L` GPS 12,426 B (15,919; 359 links), Galileo 9,693 B (14,930; 283 links), both 22,214 B (29,095); `W` 1,575 B; the
+pair 23,765 B (30,670), within 10 % of the desk study's 26,160 B (fewer Galileo links: 283 against 358); `K` 2,430 B
+once; today's two-system wire 4,686 B. The pair adds about 790 B/s (6.3 kbit/s) to about 156 B/s; the day's product
+82.0 MB against 13.5 MB. Re-anchor reading, two systems: 3,262 marks, 1,108 at an active correction, 1,102 left
+active. Records: `ROUND33.md` section 4.7, `check_b47n.log`, `check_b47.log`.
+
+**The re-anchor reading.** The wire's run-end line counts the satellite-epochs at which a producer re-anchor mark (an
+`R` record, a code-bias counter step in a `B` record, `E` datum_changed) meets a plane correction active at the
+previous epoch. The condition of this card read 0. It reads: over the 14 named starts 2,022 marks, 596 at an active
+correction, 594 of them left active (0 to 61 a start); over the 98, 3,794 at an active correction, 3,781 left active,
+at 84 starts. Every one carries a code-bias counter step; 80 also an R record and 80 an E datum change (420 and 420 over the
+98). Recomputed from X's product and the users' `iono_file_trace.csv` (`r33b_marks.py`,
+`r33b_marks_all.py`): equal to the counter on all 14 starts.
+
+What the plane does at them (`marks_named.txt`, `marks7.txt`):
+
+- At 589 of the 596 no link of the satellite loses its integer flag at the mark.
+- The correction's 30 s step at a mark is of the size of its step without one: by start, a median of 1.8 to 17.1 mm
+  at a mark against 2.6 to 15.3 mm without; maxima 10 to 48 mm against 14 to 66 mm.
+- The step's departure from the pass's trend (the backward second difference of the correction, one pass being the
+  satellite active with one plane reference) against the plane's error state (its 30 s step sigma, the square root of
+  `err_q_m2`): at the 511 marks with a measurable pass, median 0.13, largest 2.91, none above 3; at the 14,495 epochs
+  of the same passes without a mark, median 0.14, 27 above 3 (0.2 %), 1 above 5. Against the pass's own scatter of the
+  same quantity (robust sigma): 17 of 511 marks above 5 (3.3 %) against 318 of 14,495 unmarked epochs (2.2 %). The
+  marks are indistinguishable from ordinary epochs.
+- The seven marks where a link lost its flag: two are at the plane's reference satellite (`plane_ref`; 316_03_ukia
+  G12, 318_06_oakr G25), whose correction is 0 by construction and stays so. The other five (318_21_tdls G07 and G22 at
+  595290, G22 at 596880; 318_21_ukia G22 at 595290 and 596880) lose one station's link (P02300USA at 595290,
+  ONAB00USA at 596880): the plane drops that site (45 to 44, or 44 to 43 sites), stays active, and the correction
+  continues its trend (for example 318_21_tdls G22: steps of -21, -18, -20, -14, -21 mm across the mark, its sigma
+  falling smoothly from 0.041 to 0.035 m).
+- How the five bear on the condition below: at each, one link of the satellite's 44 or 45 lost its flag, and the
+  plane already treats that as a site leaving (the satellite keeps a plane on the remaining sites). In card NIW's case
+  the re-anchor takes the flags from the satellite's links at every station, and the plane cannot be formed. The count
+  of the ruling has to say which it counts; read here as "the satellite's links lose their flags" at the plane's sites
+  as a whole (the plane losing the satellite, or its site count falling below the plane's minimum of 6), the five are
+  site changes and meet the condition. Read as "any link", they are five active corrections across such a mark, and
+  the count would need a site-change class beside it.
+
+**Ruling of the managing session (2026-12-16).** The condition "0" was set on card NIW's case, a re-anchor that takes
+the integer flags from a satellite's links. The marks on orgG are another kind: code-bias counter steps that leave the
+slant ionosphere and its flags in place, with corrections that move at a mark as they move without one. A release
+keyed on them would remove sound corrections, so there is none. What replaces the condition, measure only, in the
+same run-end line at the next build that touches this file: the marks at an active correction counted by whether the
+satellite's links lost their flag, and by whether the correction stepped beyond its own scatter (against the
+correction's own steps in that pass, at the level of the plane's error state), with the plain code-bias count beside
+them. The condition before arming then reads: no correction active across a mark at which the links lose their flags
+or the correction steps beyond its own scatter. First evidence that it holds: the seven above, and none of the 511
+marks departs from its pass's trend by more than 3 of the error state's step sigma.
+
+To do at that build: the two counts in `regionalCountReanchor` (`NetworkRegionalWire.cpp`), with the definition
+measured here (the backward second difference against the square root of `err_q_m2`, the threshold set from the
+unmarked epochs' distribution) and a unit case at each edge.
