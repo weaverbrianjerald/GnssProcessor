@@ -75,6 +75,9 @@ struct NetworkLinkIonoCounters {
 /// beside the product writer).
 struct NetworkLinkIonoWire {
     bool   sites_written{false};                                    ///< The K records are in the file.
+    bool   sites_again{false};                                      ///< A periodic contract re-broadcast was written this epoch: K follows it (network.emit_epoch_end).
+    long long epoch_ends{0};                                        ///< Z records written (network.emit_epoch_end, card RGW version 2).
+    long long k_rebroadcasts{0};                                    ///< K blocks repeated after a periodic re-broadcast.
     double epoch_s{std::numeric_limits<double>::quiet_NaN()};       ///< Continuous GPS seconds of the facts below.
     std::set<std::pair<int, std::string>> ring_integer;             ///< (station, satellite) the ring fix holds or decides this epoch.
     std::vector<std::pair<int, NetworkLinkIonoValue>> values;       ///< (station, value) in the trace's order.
@@ -100,6 +103,9 @@ double linkIonoEpochSeconds(int week, double tow);
 
 /**
  * @brief Write this epoch's link-ionosphere and wet-delay records (file banner) and drop the epoch's facts.
+ *
+ * With @c network.emit_epoch_end the epoch ends with its @c Z record, and the stations' @c K records follow a periodic
+ * contract re-broadcast of this epoch (card RGW version 2).
  *
  * Self-gated on @c network.emit_link_iono or @c network.emit_zwd.  Runs after the ionosphere trace stage.  On an
  * emitted epoch with an open product file: the @c K records of every station at the first such epoch, then one @c L

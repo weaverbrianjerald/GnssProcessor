@@ -59,6 +59,7 @@ void networkEmitLinkIono(NetworkRun& run, const NetworkEpoch& ep) {
     const bool armed = run.ctx.knobs.emit_link_iono;
     const bool zwd_armed = run.ctx.knobs.emit_zwd;   // the W records (card RGW)
     const bool flush_per_epoch = run.config.getNetworkConfig().product_flush_per_epoch;
+    const bool epoch_end = run.config.getNetworkConfig().emit_epoch_end;   // the Z record, K again (card RGW v2)
     NetworkSetupResult& setup = run.setup;                       // written: link_iono, the product file
     NetworkLinkIonoWire& wire = setup.link_iono;                 // written
     const std::vector<NetStation>& stations = setup.stations;
@@ -85,7 +86,12 @@ void networkEmitLinkIono(NetworkRun& run, const NetworkEpoch& ep) {
         wire.sites_written = true;
         wire.counters.sites += static_cast<long long>(sites.size());
         wire.zwd_counters.sites += static_cast<long long>(sites.size());
+    } else if (epoch_end && wire.sites_again) {   // after a periodic re-broadcast, for a tail joined mid-file
+        for (const NetStation& st : stations)
+            sites.push_back({ st.name, { st.ecef.x(), st.ecef.y(), st.ecef.z() } });
+        ++wire.k_rebroadcasts;
     }
+    wire.sites_again = false;
     const auto pinned = chainPinnedBands(chain);
     std::vector<NetworkProductLinkIono> links;
     links.reserve(wire.values.size());
@@ -108,6 +114,10 @@ void networkEmitLinkIono(NetworkRun& run, const NetworkEpoch& ep) {
         if (!rows.empty()) ++wire.zwd_counters.epochs;
         wire.zwd_counters.rows += static_cast<long long>(rows.size());
     }
+    if (epoch_end) {   // the epoch's last record (card RGW version 2)
+        setup.product_writer->writeEpochEnd(t.week, t.tow);
+        ++wire.epoch_ends;
+    }
     if (flush_per_epoch) setup.product_writer->flush();
     if (armed) {
         ++wire.counters.epochs;
@@ -122,6 +132,10 @@ int networkLinkIonoRunEnd(const NetworkRunEndView& v) {
     const std::shared_ptr<spdlog::logger>& log = v.log;
     const NetworkLinkIonoCounters& c = v.setup.link_iono.counters;
     const NetworkZwdWireCounters& z = v.setup.link_iono.zwd_counters;
+    if (v.config.getNetworkConfig().emit_epoch_end)   // card RGW version 2
+        log->info("Network live wire (network.emit_epoch_end, card RGW version 2): {} epochs ended by a Z record, {} "
+                  "K blocks repeated after a periodic contract re-broadcast.",
+                  v.setup.link_iono.epoch_ends, v.setup.link_iono.k_rebroadcasts);
     if (v.ctx.knobs.emit_zwd) {   // card RGW
         if (z.rows == 0)
             log->warn("Network wet delays on the wire (network.emit_zwd, card RGW): ARMED but no W record written ({} "

@@ -56,6 +56,7 @@
 #include "realtime/ArObserve.hpp"
 #include "realtime/ConsumerSatTrace.hpp"
 #include "realtime/ConsumerTrace.hpp"
+#include "realtime/NetworkEpochHandover.hpp"   // the handover of network epochs (card RGW version 2)
 #include "realtime/RealTimeEngine.hpp"
 #include "rinex/MultiRinexSync.hpp"
 
@@ -512,8 +513,7 @@ int Application::runConsumerReplay() {
     const double start_offset_s = config_.networkStartOffsetHours() * 3600.0;
     const double max_duration_s = config_.getMaxDuration();
 
-    std::size_t rec_cursor = 0;
-    std::size_t h_cursor = 0, n_h_pushed = 0;   // heartbeat stream cursor + forwarded count
+    std::size_t n_h_pushed = 0;                // heartbeats forwarded to the store
     double      last_status_pushed_s = -1.0;   // content-epoch dedup key (mirrors ApplicationRealtime)
     std::size_t n_processed = 0, n_no_products = 0, n_ar_ran = 0, n_ar_fixed = 0;
     long long   sum_fixed = 0;
@@ -525,64 +525,43 @@ int Application::runConsumerReplay() {
     constexpr std::size_t kRecentWindow = 30;
     double hour0_s = -1.0;
 
-    for (const auto& se : synced) {
+    // The network records reach the user only through the handover (card RGW version 2): every record and heartbeat
+    // at or before the processed epoch, in file order, into the store and its emitter, the wire chain and the
+    // regional pair's growing tables.  With network.closed_loop.epoch_wait_s 0 (the default) each observation epoch
+    // is handed over at once, as before; above 0 an observation epoch waits in `pending` until its network epoch is
+    // complete, withheld, missed or found between network epochs (replay_latency_s delays each record's visibility).
+    NetworkEpochQueue handover(cl.epoch_wait_s, cl.replay_latency_s, sync_tol);
+    handover.stage(records, statuses);
+    const bool regional_growing = consumer.regionalWireGrowing();
+    const auto hand_over_record = [&](const NetworkProductRecord& rec) {
+        NetworkProductReader::replay(rec, store, emitter);
+        if (observe_on) absorbWireChain(wire_chain, rec.epoch);
+        if (regional_growing) consumer.regionalWireAdd(rec);
+    };
+    // Each H into the owned store, the batch analogue of the live tail wiring in ApplicationRealtime: keyed on the
+    // content epoch, pushed once.  This includes the standalone H records of fully withheld epochs, which complete no
+    // product record and are the epochs where the consumer most needs the producer's status.  The engine reads the
+    // store surface per processed epoch (logProducerStatus logs one-shot transitions).  The solve's replay
+    // determinism is unaffected: the status channel is observability, not a correction.
+    const auto hand_over_status = [&](const NetworkProducerStatus& st) {
+        const double hkey = st.time.week * 604800.0 + st.time.tow;
+        if (hkey != last_status_pushed_s) {
+            last_status_pushed_s = hkey;
+            store.setProducerStatus(st);
+            ++n_h_pushed;
+        }
+        if (regional_growing) consumer.regionalWireAddStatus(st);
+    };
+    std::deque<const SyncedEpoch*> pending;   // observation epochs waiting for their network epoch
+
+    // One observation epoch through the filter, after the handover of its network epoch.  `newest_s` is the newest
+    // observation epoch read (the receiver's clock); it equals the epoch's own time without a wait.
+    const auto process_one = [&](const SyncedEpoch& se, double newest_s) {
         const double now_s = TimeUtils::continuousGpsSeconds(se.time);
-
-        // Nothing to consume before the product stream starts: a consumer with
-        // consume_network_clock=true would run broadcast-grade (every satellite
-        // dropped) and only pollute the grading.  Fast-forward instead.
-        if (now_s + sync_tol
-            < TimeUtils::continuousGpsSeconds(records.front().epoch.epoch_time))
-            continue;
-
-        // Window semantics identical to the producer: start_offset anchors on the
-        // first eligible epoch, max_duration on the first epoch past the start
-        // offset.
-        if (start_offset_s > 0.0) {
-            if (start_anchor_s < 0.0) start_anchor_s = now_s;
-            if (!TimeUtils::offsetReached(now_s, start_anchor_s, start_offset_s)) continue;
-        }
-        if (max_duration_s > 0.0) {
-            if (!dur_anchored) { dur_anchor_s = now_s; dur_anchored = true; }
-            else if (now_s - dur_anchor_s >= max_duration_s) {
-                log->info("Consumer replay: reached max processing duration ({:.1f} s of "
-                          "data); stopping.", max_duration_s);
-                break;
-            }
-        }
         LogManager::setCurrentEpochTime(se.time);
 
-        // Advance the product stream to this observation epoch.
-        std::size_t replayed_here = 0;
-        while (rec_cursor < records.size()
-               && TimeUtils::continuousGpsSeconds(records[rec_cursor].epoch.epoch_time)
-                      <= now_s + sync_tol) {
-            NetworkProductReader::replay(records[rec_cursor], store, emitter);
-            if (observe_on) absorbWireChain(wire_chain, records[rec_cursor].epoch);
-            ++rec_cursor;
-            ++replayed_here;
-        }
-        // Advance the heartbeat stream in step and forward each H into the owned
-        // store, the batch analogue of the live tail wiring in
-        // ApplicationRealtime: keyed on the content epoch, pushed once.  This
-        // includes the standalone H records of fully withheld epochs, which
-        // complete no product record and are the epochs where the consumer most
-        // needs the producer's status.  The engine reads the store surface per
-        // processed epoch (logProducerStatus logs one-shot transitions).  The
-        // solve's replay determinism is unaffected: the status channel is
-        // observability, not a correction.
-        while (h_cursor < statuses.size()
-               && TimeUtils::continuousGpsSeconds(statuses[h_cursor].time)
-                      <= now_s + sync_tol) {
-            const double hkey = statuses[h_cursor].time.week * 604800.0
-                              + statuses[h_cursor].time.tow;
-            if (hkey != last_status_pushed_s) {
-                last_status_pushed_s = hkey;
-                store.setProducerStatus(statuses[h_cursor]);
-                ++n_h_pushed;
-            }
-            ++h_cursor;
-        }
+        // Hand over the network records of this epoch.
+        const std::size_t replayed_here = handover.handOver(now_s, newest_s, hand_over_record, hand_over_status);
         if (replayed_here == 0) ++n_no_products;
         // The broadcast records transmitted by this epoch, so the stamped record
         // of every replayed C record is held (the producer fed the store the same way).
@@ -593,7 +572,7 @@ int Application::runConsumerReplay() {
         consumer.notifyProductsAdvanced();
 
         auto obs_it = se.by_station.find(cl.station.name);
-        if (obs_it == se.by_station.end() || obs_it->second.empty()) continue;
+        if (obs_it == se.by_station.end() || obs_it->second.empty()) return;
 
         if (observe_on) consumer.setWireChainContext(wire_chain);
         consumer.processEpoch(obs_it->second);
@@ -689,7 +668,60 @@ int Application::runConsumerReplay() {
             log->info("Consumer replay: ep {} (tow {:.1f}) — {} sats, 3D err {:.3f} m "
                       "(E {:.3f} N {:.3f} U {:.3f}), products replayed {}/{}.",
                       n_processed, se.time.tow, obs_it->second.size(), err3d,
-                      enu.x(), enu.y(), enu.z(), rec_cursor, records.size());
+                      enu.x(), enu.y(), enu.z(), handover.recordsHandedOver(), records.size());
+    };
+
+    // The waiting observation epochs whose network epoch is decided, in order: complete ones through the filter, the
+    // others skipped and counted (the update of t_n never runs without the network's rows).
+    const auto drain = [&](double newest_s) {
+        while (!pending.empty()) {
+            const SyncedEpoch& head = *pending.front();
+            const double t_n = TimeUtils::continuousGpsSeconds(head.time);
+            const NetworkEpochState state = handover.state(t_n, newest_s);
+            if (state == NetworkEpochState::Waiting) return;
+            pending.pop_front();
+            if (state == NetworkEpochState::Complete) process_one(head, newest_s);
+            else handover.skip(t_n, state);
+        }
+    };
+
+    for (const auto& se : synced) {
+        const double now_s = TimeUtils::continuousGpsSeconds(se.time);
+
+        // Nothing to consume before the product stream starts: a consumer with
+        // consume_network_clock=true would run broadcast-grade (every satellite
+        // dropped) and only pollute the grading.  Fast-forward instead.
+        if (now_s + sync_tol
+            < TimeUtils::continuousGpsSeconds(records.front().epoch.epoch_time))
+            continue;
+
+        // Window semantics identical to the producer: start_offset anchors on the
+        // first eligible epoch, max_duration on the first epoch past the start
+        // offset.
+        if (start_offset_s > 0.0) {
+            if (start_anchor_s < 0.0) start_anchor_s = now_s;
+            if (!TimeUtils::offsetReached(now_s, start_anchor_s, start_offset_s)) continue;
+        }
+        if (max_duration_s > 0.0) {
+            if (!dur_anchored) { dur_anchor_s = now_s; dur_anchored = true; }
+            else if (now_s - dur_anchor_s >= max_duration_s) {
+                log->info("Consumer replay: reached max processing duration ({:.1f} s of "
+                          "data); stopping.", max_duration_s);
+                break;
+            }
+        }
+        if (!handover.waits()) {   // no wait: the epoch's network records at once (before version 2)
+            process_one(se, now_s);
+            continue;
+        }
+        pending.push_back(&se);
+        drain(now_s);
+    }
+    // The end of the observations: every record is visible; the epochs still waiting are decided on what the file
+    // holds (an epoch whose network record exists is complete, as at latency 0).
+    if (handover.waits()) {
+        drain(std::numeric_limits<double>::infinity());
+        log->info("Consumer replay: {}", handover.runEndLine());
     }
     cl_trace.flush();
     if (cl_pfs_trace.is_open()) {
@@ -736,6 +768,7 @@ int Application::runConsumerReplay() {
     log->info("Consumer replay: H heartbeats — {} on the wire, {} forwarded to the "
               "consumer store (batch analogue of the RTA-6 tail surface).",
               statuses.size(), n_h_pushed);
+    const std::size_t rec_cursor = handover.recordsHandedOver();
     if (rec_cursor == 0) {
         log->error("Consumer replay: 0 product records replayed over {} processed epochs — "
                    "the store was never filled, so this run graded plain PPP, not the "

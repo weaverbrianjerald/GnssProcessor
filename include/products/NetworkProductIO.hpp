@@ -103,9 +103,11 @@
  *                                           #   phase-visible clock, 3 smoothed
  *     [,liono=1][,zwd=1]                    #   the regional records: K and L (NIW),
  *     [,tropo=<apriori>/<mapping>/<grad>]   #   K and W and their posture (RGW)
+ *     [,zend=1]                             #   the Z record (RGW version 2)
  *   K,<station>,<x>,<y>,<z>                 # a station, first emitted epoch only
  *   L,<station>,<sat>,<elev>,<iono>,<int>   # a link's slant ionosphere (NIW)
  *   W,<station>,<zwd_m>,<std_m>             # a station's wet delay (RGW)
+ *   Z,<week>,<tow>                          # the end of an emitted epoch (RGW v2)
  *   N,<const>,<band_digit>[,ph=<sig>...]    # declared signal roster; a contiguous N
  *     [,co=<sig>...][,comp=<sig>...]        #   block replaces the previous declaration
  *     [,dph=<sig>][,dco=<sig>]
@@ -435,6 +437,11 @@ struct SbasisContract {
     /// @c tropo= S-line field when non-empty; the producer sets it with @c zwd.  The separator is '/', not ':': a
     /// reader of a build before the token sends any S field holding ':' to @c decl.clock_pivot_sat.  Stored verbatim.
     std::string       tropo;
+    /// The product ends each emitted epoch with a @c Z record and repeats the stations' @c K records after each
+    /// periodic re-broadcast (@c network.emit_epoch_end, card RGW version 2).  Serialized as a trailing @c zend=1
+    /// S-line field, and the legend declares @c Z, only when armed.  A declaration, not a replay-emitter parameter:
+    /// @c makeReplayEmitter and @c checkContract ignore it.
+    bool              epoch_end{false};
     bool              present{false};         ///< True when parsed from (or written to) a v2 header.
 };
 
@@ -650,6 +657,14 @@ public:
     ///
     /// @param rows  The epoch's rows, in the order the trace writes them.
     void writeZwd(const std::vector<NetworkProductZwd>& rows);
+
+    /// @brief End the epoch just written (card RGW version 2, @c network.emit_epoch_end): one @c Z record with the
+    /// epoch's week and time of week, after its last record, so a live tail completes the epoch without waiting for
+    /// the next one.  No-op if the stream is not @c good().
+    ///
+    /// @param week  The epoch's GPS week.
+    /// @param tow   The epoch's time of week (s), written as the @c E line writes it.
+    void writeEpochEnd(int week, double tow);
 
     /// @brief Flush the output stream to disk (RTA-6).  The producer driver calls this once
     /// per epoch under @c network.product_flush_per_epoch so a live tail consumer

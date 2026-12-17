@@ -34,6 +34,7 @@ void addContract(const NetworkProductRecord& rec, double seconds, RegionalWireFi
     const SbasisContract& c = rec.contract_refresh;
     if (!c.present) return;
     if (c.zwd) fill.zwd_declared = true;
+    if (c.link_iono) fill.iono_declared = true;
     if (c.tropo.empty()) return;
     RegionalWireEvents& ev = fill.events;
     if (ev.tropo.empty()) {
@@ -46,14 +47,14 @@ void addContract(const NetworkProductRecord& rec, double seconds, RegionalWireFi
 }
 
 /// The K records: the plane's listed receivers' positions; the seed's stations from the first K block.
-void addSites(const NetworkProductRecord& rec, RegionalWireFill& fill) {
+void addSites(const NetworkProductRecord& rec, RegionalWireFill& fill, bool count = true) {
     if (rec.link_sites.empty()) return;
     if (fill.iono != nullptr)
         for (const NetworkProductSite& s : rec.link_sites)
             if (fill.iono_stations.count(s.name) && fill.iono_with_site.insert(s.name).second)
                 fill.iono->setPosition(s.name, s.ecef);
     if (fill.zwd == nullptr) return;
-    ++fill.zwd_counts.k_blocks;
+    if (count) ++fill.zwd_counts.k_blocks;
     if (fill.zwd_stations_set) return;   // version 1 reads the first block (the producer writes one)
     std::vector<std::pair<std::string, Eigen::Vector3d>> ecef;
     for (const NetworkProductSite& s : rec.link_sites)
@@ -160,6 +161,53 @@ void regionalAddEpoch(const NetworkProductRecord& rec, RegionalWireFill& fill) {
     addLinks(rec, seconds, fill);
     addWetDelays(rec, seconds, fill);
     addMarks(rec, seconds, fill);
+}
+
+void regionalAddHead(const NetworkProductRecord& rec, RegionalWireFill& fill) {
+    addContract(rec, recordSeconds(rec), fill);
+    addSites(rec, fill, /*count=*/false);
+}
+
+void regionalCheckIonoHead(const RegionalWireFill& fill, std::string& error) {
+    error.clear();
+    if (!fill.iono_declared) {
+        error = "the product declares no L records (no liono=1 on its S line: network.emit_link_iono off at the "
+                "producer)";
+        return;
+    }
+    for (const auto& s : fill.iono_stations)
+        if (!fill.iono_with_site.count(s)) {
+            error = "receiver " + s + " has no K record in the product's first block (not in the network)";
+            return;
+        }
+}
+
+void regionalCheckZwdHead(const RegionalWireFill& fill, std::string& error) {
+    error.clear();
+    if (!fill.zwd_declared)
+        error = "the product carries no wet delays (no zwd=1 on its S line: network.emit_zwd off at the producer)";
+    else if (!fill.zwd_stations_set || fill.zwd_counts.stations == 0)
+        error = "the product carries no K record of a station other than the user's own";
+}
+
+std::string regionalGrowingRunEndLine(const RegionalWireFill& fill) {
+    std::string out = "Regional pair from the product, filled at each handover (card RGW version 2):";
+    if (fill.iono != nullptr) {
+        std::vector<std::string> without;
+        for (const auto& s : fill.iono_stations)
+            if (!fill.iono_with_rows.count(s)) without.push_back(s);
+        out += fmt::format(" plane: {} records ({} with link records), {} epochs, {} links ({} with network "
+                           "integers); listed receivers without an L record: {}.",
+                           fill.iono_counts.records, fill.iono_counts.records_linked, fill.iono_epochs.size(),
+                           fill.iono_counts.rows, fill.iono_counts.rows_integer, joined(without));
+    }
+    if (fill.zwd != nullptr)
+        out += fmt::format(" seed: {} records ({} with W records), {} rows kept, {} dropped, {} after a posture "
+                           "change; {} K blocks.",
+                           fill.zwd_counts.records, fill.zwd_counts.records_with_w, fill.zwd_counts.rows,
+                           fill.zwd_counts.rows_dropped, fill.zwd_counts.rows_after_posture,
+                           fill.zwd_counts.k_blocks);
+    return out;
 }
 
 void regionalAddStatus(const NetworkProducerStatus& status, RegionalWireFill& fill) {
