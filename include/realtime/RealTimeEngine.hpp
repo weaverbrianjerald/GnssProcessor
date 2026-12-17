@@ -1021,6 +1021,14 @@ public:
     void logUnrecordedGateSummary(const char* tag) const;
 
     /**
+     * @brief One INFO line with the stamped-record rule's counters (satellites, spells, epochs, seconds left out, the
+     *        satellites still left out).  Silent unless the rule left a satellite out.  The replay driver never calls
+     *        @c flush(), so it calls this at its own tail.
+     * @param tag Where the line comes from ("end of run", "end of replay").
+     */
+    void logStampedRecordSummary(const char* tag) const;
+
+    /**
      * @brief One INFO block with the counters of the pre-update gross-error test
      *        (processing.gross_row_test) and its episode closure. Silent unless armed. Called at
      *        the same tails as @c logInnovationScreenSummary.
@@ -1589,13 +1597,6 @@ private:
      * out (an absence like any other: their states are pruned by the update, they return new) and logs each edge.
      */
     void dropUnheldStamped(RtEpochContext& ctx);
-    /**
-     * @brief One INFO line with the stamped-record rule's counters (satellites, spells, epochs, seconds left out, the
-     *        satellites still left out).  Silent unless the rule left a satellite out.  The replay driver never calls
-     *        @c flush(), so it calls this at its own tail.
-     * @param tag Where the line comes from ("end of run", "end of replay").
-     */
-    void logStampedRecordSummary(const char* tag) const;
     /**
      * @brief The pre-update gross-error test of each satellite's code (processing.gross_row_test;
      *        realtime/GrossRowTest.hpp), right after dropUnrecorded and before the seed, the slip
