@@ -35,6 +35,30 @@
 
 namespace GnssProcessor {
 
+namespace {
+
+/// The run manifest's member for the clock anchor's rate classes (network.clock_anchor_q_classes), as JSON with its
+/// trailing comma: [{"system":"G","block":"BLOCK IIR","q":6e-05},{"sats":["G27"],"q":2e-05}].  Empty with
+/// no class, so an unlisted run's manifest bytes are unchanged.
+std::string clockAnchorQClassesManifest(const std::vector<NetworkClockQClass>& classes) {
+    if (classes.empty()) return std::string();
+    std::string out = "\"clock_anchor_q_classes\":[";
+    for (std::size_t i = 0; i < classes.size(); ++i) {
+        const NetworkClockQClass& c = classes[i];
+        if (i > 0) out += ',';
+        if (c.sats.empty()) {
+            out += fmt::format("{{\"system\":\"{}\",\"block\":\"{}\",\"q\":{}}}", c.system, c.block, c.q_m2ps);
+        } else {
+            std::string sats;
+            for (const std::string& s : c.sats) sats += (sats.empty() ? "\"" : ",\"") + s + "\"";
+            out += fmt::format("{{\"sats\":[{}],\"q\":{}}}", sats, c.q_m2ps);
+        }
+    }
+    return out + "],";
+}
+
+}  // namespace
+
 NetworkRunTraces::NetworkRunTraces(std::filesystem::path log_dir)
     : log_dir_(std::move(log_dir)),
       trace_path(log_dir_ / "network_trace.csv"),
@@ -2405,6 +2429,8 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                << (config_.networkClockTemporalAnchor()
                        ? fmt::format("\"clock_anchor_q\":{},", config_.networkClockAnchorQ())
                        : std::string())
+               // The anchor's rate classes, present only when listed (an unlisted run's bytes are unchanged).
+               << clockAnchorQClassesManifest(knobs.cta_q_classes)
                << "\"clock_model\":" << (clk_model_on ? "true" : "false") << ','
                << fmt::format("\"clock_model_q1\":{},", clk_model_q1)
                << fmt::format("\"clock_model_q2\":{},", clk_model_q2)

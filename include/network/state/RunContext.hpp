@@ -846,6 +846,10 @@ namespace GnssProcessor {
         // per-sat state and never diverges from the legacy fold.
         bool   cta_on{};             ///< network.clock_temporal_anchor, resolved (off under network.clock_model)
         double cta_q{};              ///< network.clock_anchor_q (m²/s): the anchor's RW rate; emitted walk = √(q·Δt)
+        /// network.clock_anchor_q_classes: the anchor's rate classes by block or by satellite; empty when unarmed or
+        /// with the anchor off (one rate, @ref cta_q, for every satellite).  Read through networkClockAnchorQ
+        /// (network/solve/ClockAnchorQClass.hpp), never directly.
+        std::vector<NetworkClockQClass> cta_q_classes{};
         double cta_var_floor{};      ///< network.clock_anchor_var_floor_m2: deviation-#1 consistency floor (clock analogue of the B4 pb/cb floors); 0 = off
         double cta_max_gap_s{};      ///< network.clock_anchor_max_gap_s: per-sat staleness bound; beyond it the satellite decouples instead of folding a stale value
         double cta_k{};              ///< network.clock_anchor_k: |w| trip threshold on the standardized predicted residual (empirical, §3)

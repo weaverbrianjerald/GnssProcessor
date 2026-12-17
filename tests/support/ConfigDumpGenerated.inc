@@ -4,13 +4,14 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 653 public const getters without arguments; 1623 dump statements.
+// 656 public const getters without arguments; 1636 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
 //   getNetworkConfig.stations (std::vector<StationConfig>: size, then each element)
 //   getNetworkConfig.inject.events (std::vector<NetworkInjectEvent>: size, then each element)
 //   getNetworkConfig.sat_phase_bias_q_classes (std::vector<NetworkPbQClass>: size, then each element)
+//   getNetworkConfig.clock_anchor_q_classes (std::vector<NetworkClockQClass>: size, then each element)
 //
 // Credentials (printed as <set> or <empty>, never as their text):
 //   getRealTimeConfig.ntrip_password
@@ -304,6 +305,9 @@ add("networkColdClockSeed", cfg.networkColdClockSeed());
 add("networkAprioriSource", cfg.networkAprioriSource());
 add("networkAprioriBrdcClock", cfg.networkAprioriBrdcClock());
 add("networkBrdcSelect", cfg.networkBrdcSelect());
+add("networkBrdcGalileoFnav", cfg.networkBrdcGalileoFnav());
+add("networkBrdcFeedTransmission", cfg.networkBrdcFeedTransmission());
+add("networkBrdcSwitchDelayS", cfg.networkBrdcSwitchDelayS());
 add("networkAprioriClockTrack", cfg.networkAprioriClockTrack());
 add("networkAprioriClockTrackPhaseClockHold", cfg.networkAprioriClockTrackPhaseClockHold());
 add("networkAprioriClockAnchorSigmaM", cfg.networkAprioriClockAnchorSigmaM());
@@ -1065,6 +1069,7 @@ add("getNetworkConfig.closed_loop.replay_products_path", cfg.getNetworkConfig().
 add("getNetworkConfig.closed_loop.epoch_wait_s", cfg.getNetworkConfig().closed_loop.epoch_wait_s);
 add("getNetworkConfig.closed_loop.replay_latency_s", cfg.getNetworkConfig().closed_loop.replay_latency_s);
 add("getNetworkConfig.closed_loop.live", cfg.getNetworkConfig().closed_loop.live);
+add("getNetworkConfig.closed_loop.brdc_receiver_lag_s", cfg.getNetworkConfig().closed_loop.brdc_receiver_lag_s);
 add("getNetworkConfig.closed_loop.iono_file", cfg.getNetworkConfig().closed_loop.iono_file);
 add("getNetworkConfig.closed_loop.iono_file_logs", cfg.getNetworkConfig().closed_loop.iono_file_logs);
 add("getNetworkConfig.closed_loop.iono_file_stations", cfg.getNetworkConfig().closed_loop.iono_file_stations);
@@ -1125,6 +1130,8 @@ if (cfg.getNetworkConfig().closed_loop.carry != nullptr) {
     add("getNetworkConfig.closed_loop.carry.sigma0_max", (*cfg.getNetworkConfig().closed_loop.carry).sigma0_max);
     add("getNetworkConfig.closed_loop.carry.max_iterations", (*cfg.getNetworkConfig().closed_loop.carry).max_iterations);
     add("getNetworkConfig.closed_loop.carry.trace_spans", (*cfg.getNetworkConfig().closed_loop.carry).trace_spans);
+    add("getNetworkConfig.closed_loop.carry.wander_term", (*cfg.getNetworkConfig().closed_loop.carry).wander_term);
+    add("getNetworkConfig.closed_loop.carry.wander_floor_m", (*cfg.getNetworkConfig().closed_loop.carry).wander_floor_m);
 }
 add("getNetworkConfig.closed_loop.ar_observe", cfg.getNetworkConfig().closed_loop.ar_observe);
 add("getNetworkConfig.closed_loop.ar_search", cfg.getNetworkConfig().closed_loop.ar_search);
@@ -1302,6 +1309,7 @@ add("getNetworkConfig.product_flush_per_epoch", cfg.getNetworkConfig().product_f
 add("getNetworkConfig.emit_link_iono", cfg.getNetworkConfig().emit_link_iono);
 add("getNetworkConfig.emit_zwd", cfg.getNetworkConfig().emit_zwd);
 add("getNetworkConfig.emit_epoch_end", cfg.getNetworkConfig().emit_epoch_end);
+add("getNetworkConfig.emit_wander_term", cfg.getNetworkConfig().emit_wander_term);
 add("getNetworkConfig.parallel_stations", cfg.getNetworkConfig().parallel_stations);
 add("getNetworkConfig.parallel_min_stations", cfg.getNetworkConfig().parallel_min_stations);
 add("getNetworkConfig.parallel_max_threads", cfg.getNetworkConfig().parallel_max_threads);
@@ -1337,6 +1345,7 @@ add("getNetworkConfig.trace_dd_fractional_max_pairs", cfg.getNetworkConfig().tra
 add("getNetworkConfig.trace_dd_fractional_ref", cfg.getNetworkConfig().trace_dd_fractional_ref);
 add("getNetworkConfig.w6_iono_constraint", cfg.getNetworkConfig().w6_iono_constraint);
 add("getNetworkConfig.sat_gf_datum", cfg.getNetworkConfig().sat_gf_datum);
+add("getNetworkConfig.sat_gf_latch", cfg.getNetworkConfig().sat_gf_latch);
 add("getNetworkConfig.sat_gf_datum_time_linked", cfg.getNetworkConfig().sat_gf_datum_time_linked);
 add("getNetworkConfig.sat_isc_state", cfg.getNetworkConfig().sat_isc_state);
 add("getNetworkConfig.sat_gf_extra_band_free", cfg.getNetworkConfig().sat_gf_extra_band_free);
@@ -1355,6 +1364,17 @@ add("getNetworkConfig.estimate_rx_extra_band_code_delay", cfg.getNetworkConfig()
 add("getNetworkConfig.sat_phase_bias_drift.enable", cfg.getNetworkConfig().sat_phase_bias_drift.enable);
 add("getNetworkConfig.sat_phase_bias_drift.window_s", cfg.getNetworkConfig().sat_phase_bias_drift.window_s);
 add("getNetworkConfig.sat_phase_bias_drift.level", cfg.getNetworkConfig().sat_phase_bias_drift.level);
+{
+    const auto& v1_ = cfg.getNetworkConfig().clock_anchor_q_classes;
+    add("getNetworkConfig.clock_anchor_q_classes.size", v1_.size());
+    for (std::size_t i1_ = 0; i1_ < v1_.size(); ++i1_) {
+        const std::string p1_ = std::string("getNetworkConfig.clock_anchor_q_classes") + "[" + std::to_string(i1_) + "]";
+        add(p1_ + ".system", v1_[i1_].system);
+        add(p1_ + ".block", v1_[i1_].block);
+        add(p1_ + ".sats", v1_[i1_].sats);
+        add(p1_ + ".q_m2ps", v1_[i1_].q_m2ps);
+    }
+}
 add("getNetworkConfig.second_code_channel", cfg.getNetworkConfig().second_code_channel);
 add("getNetworkConfig.second_code_signals", cfg.getNetworkConfig().second_code_signals);
 add("getNetworkConfig.second_code_sigma_scale", cfg.getNetworkConfig().second_code_sigma_scale);

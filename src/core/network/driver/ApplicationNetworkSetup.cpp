@@ -532,11 +532,30 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                        nav_path.string());
             return 1;
         }
-        std::stable_sort(nav.begin(), nav.end(),
-                         [&](const BroadcastEphemeris& a, const BroadcastEphemeris& b) {
-                             return navAvailabilityGpsSeconds(a) < navAvailabilityGpsSeconds(b);
-                         });
+        // The feed rule (network.brdc_feed, network.brdc_switch_delay_s): by toc (the default, as above), or at the
+        // transmission time plus the switch delay, as a live network holds the records of its stream: the network then
+        // keeps evaluating and stamping the records it holds until a new record is the switch delay old since its
+        // transmission.  BrdcRecordFeed::stage is the one definition the replay's feed also calls; under the
+        // transmission rule a record without a transmission time is dropped (counted below).
+        setup.brdc_feed_timing.rule    = config_.networkBrdcFeedTransmission() ? BrdcFeedRule::Transmission
+                                                                               : BrdcFeedRule::Toc;
+        setup.brdc_feed_timing.delay_s = config_.networkBrdcSwitchDelayS();
+        const std::size_t n_no_transmission = BrdcRecordFeed::stage(nav, setup.brdc_feed_timing);
+        if (setup.brdc_feed_timing.rule == BrdcFeedRule::Transmission)
+            log->info("Network (brdc_rts): records are fed at their transmission time plus a switch delay of {:.0f} s "
+                      "(network.brdc_feed transmission); {} records without a transmission time are dropped.",
+                      setup.brdc_feed_timing.delay_s, n_no_transmission);
         brdc_nav_staged = std::move(nav);
+        // One Galileo message (network.brdc_galileo_source fnav): the store accepts the F/NAV records only, so the
+        // a priori clock is the (E1, E5a) one; the S line names the source for the users of the product.
+        if (config_.networkBrdcGalileoFnav()) {
+            LiveEphemerisStore::getInstance().setGalileoSource(LiveEphemerisStore::GalileoNavSource::FNav);
+            std::size_t n_fnav = 0, n_gal = 0;
+            for (const auto& e : brdc_nav_staged)
+                if (e.system == System::Galileo) { ++n_gal; if (LiveEphemerisStore::isGalileoFnav(e)) ++n_fnav; }
+            log->info("Network (brdc_rts): Galileo source F/NAV: {} of the {} Galileo records are F/NAV and are fed; "
+                      "the store ignores the rest.", n_fnav, n_gal);
+        }
         {
             std::size_t n_sats = 0;
             std::string summary;
@@ -546,9 +565,10 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                                        kv.first, kv.second.size());
             }
             log->info("Network (brdc_rts): broadcast a-priori staged from '{}' — {} records, "
-                      "{} satellites [{}]; fed to LiveEphemerisStore progressively by toc "
+                      "{} satellites [{}]; fed to LiveEphemerisStore progressively by {} "
                       "(live-arrival replay).", nav_path.filename().string(),
-                      brdc_nav_staged.size(), n_sats, summary);
+                      brdc_nav_staged.size(), n_sats, summary,
+                      brdcFeedRuleName(setup.brdc_feed_timing.rule));
         }
         // Any precise product loaded in brdc_rts is an unsupported combination and is
         // refused rather than masked (to revisit when the RTS-orbit seam, plan D9, lands).
@@ -723,9 +743,16 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
             // Latch the value in force during the processing window, not the file's first
             // record: the first record is the value in force when the file starts, which is
             // right only for a run that starts there.  The rule and its reasons are in
-            // NetworkSbasis::latchBroadcastGroupDelays, beside the pair rule it feeds.
-            const NetworkSbasis::GroupDelayLatch latch = NetworkSbasis::latchBroadcastGroupDelays(
-                nav, setup.window_t0_s, setup.window_t1_s);
+            // NetworkSbasis::latchBroadcastGroupDelays, beside the pair rule it feeds.  Under
+            // network.sat_gf_latch = start, the records a producer started live holds at its
+            // start (NetworkSbasis::latchBroadcastGroupDelaysAtStart): the latch then does not
+            // depend on how long the run is.
+            const bool latch_at_start =
+                config_.getNetworkConfig().sat_gf_latch == NetworkSatGfLatch::Start;
+            const NetworkSbasis::GroupDelayLatch latch =
+                latch_at_start ? NetworkSbasis::latchBroadcastGroupDelaysAtStart(nav, setup.window_t0_s)
+                               : NetworkSbasis::latchBroadcastGroupDelays(nav, setup.window_t0_s,
+                                                                          setup.window_t1_s);
             if (latch.sats.empty()) {
                 log->error("Network (RF-0c): parsed 0 usable broadcast ephemerides from "
                            "'{}' — no group delays, so every satellite's geometry-free "
@@ -752,31 +779,52 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                                            Constants::SPEED_OF_LIGHT * (g.value_s - g.first_s));
                 }
                 if (g.reason == NetworkSbasis::GroupDelayLatchReason::AllUnhealthy
-                    || g.reason == NetworkSbasis::GroupDelayLatchReason::AllUnhealthyInForceAtStart)
+                    || g.reason == NetworkSbasis::GroupDelayLatchReason::AllUnhealthyInForceAtStart
+                    || g.reason == NetworkSbasis::GroupDelayLatchReason::AllUnhealthyAtStart
+                    || g.reason == NetworkSbasis::GroupDelayLatchReason::AllUnhealthyFirstSighting)
                     all_unhealthy += (all_unhealthy.empty() ? "" : " ") + sat;
             }
-            log->info("Network (RF-0c): latched broadcast group delays for {} "
-                      "satellite(s) from '{}' ({} record(s) scanned) over the processing window "
-                      "[TOW {:.1f}, TOW {:.1f}): the low median of each satellite's healthy "
-                      "records whose clock epoch lies in the window, Galileo's F/NAV (E1, E5a) "
-                      "records preferred.  Satellites: {} on the window rule, {} on the healthy "
-                      "record in force at the window start, {} with no healthy record at all "
-                      "(latched by the same rule over all their records: {}).  Records set "
-                      "aside: {} unhealthy, {} Galileo I/NAV, {} outside the window.  {} "
-                      "satellite(s) latched at exactly 0 ({}; a real value, one broadcast step "
-                      "is 0.233 ns).  {} satellite(s) differ from the file's first record, the "
-                      "pre-OWD latch{}{}.  Largest within-day |c*dT_GD| {:.4f} m{}; one value "
-                      "per run, so the datum cannot churn.",
-                      setup.sat_gf_target_m.size(), nav_path.filename().string(), nav.size(),
-                      std::fmod(setup.window_t0_s, 604800.0),
-                      std::fmod(setup.window_t1_s, 604800.0),
-                      latch.n_window, latch.n_in_force, latch.n_all_unhealthy,
-                      all_unhealthy.empty() ? "none" : all_unhealthy,
-                      latch.dropped_unhealthy, latch.dropped_inav, latch.outside_window,
-                      n_zero, zeros.empty() ? "none" : zeros, n_changed,
-                      changed.empty() ? "" : ": ", changed, worst_spread_m,
-                      worst_sat.empty() ? std::string{}
-                                        : fmt::format(" (on {})", worst_sat));
+            if (latch_at_start) {
+                log->info("Network (RF-0c): latched broadcast group delays for {} satellite(s) from '{}' ({} "
+                          "record(s) scanned) at the producer's start, TOW {:.1f} (network.sat_gf_latch = start): "
+                          "each satellite's record in force among those transmitted by then (the transmission "
+                          "time, else the clock epoch), the healthy ones first, Galileo's F/NAV (E1, E5a) "
+                          "records preferred; no later record and no window end enter.  Satellites: {} at the "
+                          "start, {} at their first sighting after it, {} with no healthy record when latched "
+                          "({}).  Records set aside: {} transmitted after the latch, {} unhealthy, {} Galileo "
+                          "I/NAV.  {} satellite(s) latched at exactly 0 ({}).  {} satellite(s) differ from the "
+                          "file's first record{}{}.  Largest within-day |c*dT_GD| {:.4f} m{}; one value for "
+                          "the producer's life, carried across a resume by the chain-memory restore.",
+                          setup.sat_gf_target_m.size(), nav_path.filename().string(), nav.size(),
+                          std::fmod(setup.window_t0_s, 604800.0), latch.n_in_force, latch.n_first_sighting,
+                          latch.n_all_unhealthy, all_unhealthy.empty() ? "none" : all_unhealthy,
+                          latch.not_yet_transmitted, latch.dropped_unhealthy, latch.dropped_inav, n_zero,
+                          zeros.empty() ? "none" : zeros, n_changed, changed.empty() ? "" : ": ", changed,
+                          worst_spread_m, worst_sat.empty() ? std::string{} : fmt::format(" (on {})", worst_sat));
+            } else {
+                log->info("Network (RF-0c): latched broadcast group delays for {} "
+                          "satellite(s) from '{}' ({} record(s) scanned) over the processing window "
+                          "[TOW {:.1f}, TOW {:.1f}): the low median of each satellite's healthy "
+                          "records whose clock epoch lies in the window, Galileo's F/NAV (E1, E5a) "
+                          "records preferred.  Satellites: {} on the window rule, {} on the healthy "
+                          "record in force at the window start, {} with no healthy record at all "
+                          "(latched by the same rule over all their records: {}).  Records set "
+                          "aside: {} unhealthy, {} Galileo I/NAV, {} outside the window.  {} "
+                          "satellite(s) latched at exactly 0 ({}; a real value, one broadcast step "
+                          "is 0.233 ns).  {} satellite(s) differ from the file's first record, the "
+                          "pre-OWD latch{}{}.  Largest within-day |c*dT_GD| {:.4f} m{}; one value "
+                          "per run, so the datum cannot churn.",
+                          setup.sat_gf_target_m.size(), nav_path.filename().string(), nav.size(),
+                          std::fmod(setup.window_t0_s, 604800.0),
+                          std::fmod(setup.window_t1_s, 604800.0),
+                          latch.n_window, latch.n_in_force, latch.n_all_unhealthy,
+                          all_unhealthy.empty() ? "none" : all_unhealthy,
+                          latch.dropped_unhealthy, latch.dropped_inav, latch.outside_window,
+                          n_zero, zeros.empty() ? "none" : zeros, n_changed,
+                          changed.empty() ? "" : ": ", changed, worst_spread_m,
+                          worst_sat.empty() ? std::string{}
+                                            : fmt::format(" (on {})", worst_sat));
+            }
         }
     } else if (config_.estimateNetworkSatCodeBias()) {
         // A second guard: the external-GIM code-bias path is post-processing-only
@@ -1603,6 +1651,17 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
     NetworkProductEmitter& emitter = *setup.emitter;
     emitter.setDatumMarkClockScope(nc.datum_change_mark_scope == "clock");   // card DHH, dmscope=
     emitter.setCodeDiscSkipSetChange(config_.networkCodeDiscSkipSetChange());  // cbsetskip=
+    if (nc.emit_wander_term) {
+        emitter.armWanderTerm();
+        log->warn("Network: WANDER TERM on the wire (network.emit_wander_term): each C record carries wnd=, the rms of "
+                  "the satellite's 30 s level step (clock less the ionosphere-free combination of the phase biases of "
+                  "GPS L1C/L2W, Galileo L1C or L1X with L5Q or L5X) over the trailing {:g} minutes, the "
+                  "constellation's median taken out, from {} steps; computed after the emission, the solve unchanged.",
+                  kWanderWindowS / 60.0, kWanderMinSteps);
+        if (nc.product_output_path.empty())
+            log->warn("Network: network.emit_wander_term is set but network.product_output_path is empty: the token "
+                      "reaches only the in-process store.");
+    }
     if (!nc.disc_step_class_pairs.empty()) {
         emitter.setStepClassTest(nc.disc_step_class_pairs, nc.disc_step_class_tol_cyc);
         std::string fams;
@@ -1751,7 +1810,7 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                 // basename ("brdc:<file>").  Once an RTS-orbit source is attached (plan D9
                 // seam / RTF-3), this becomes "brdc+rts:<mount>".
                 const std::string nav = config_.getNavigationPath().filename().string();
-                apriori_id = "brdc:" + (nav.empty() ? std::string("?") : nav);
+                apriori_id = std::string(kBrdcAprioriPrefix) + (nav.empty() ? std::string("?") : nav);
             } else {
                 // Name the files in force during the processing window.  The resolver merges
                 // the previous, the observation and the next day's products, and the first
@@ -1768,6 +1827,16 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                               "kind: '{}'.", apriori_id);
             }
             pending_contract.apriori_product_id = apriori_id;
+            // The Galileo message of a broadcast orbit and clock a priori, named on the S line when it is F/NAV
+            // (galsrc=fnav) so the users set their ephemeris store the same way; absent otherwise (byte-identical).
+            if (brdc_rts && config_.networkBrdcGalileoFnav()) pending_contract.galileo_source = "fnav";
+            // The feed rule, named only when it is not the default (toc), so every other S line is unchanged: the
+            // users of the product feed their stores at the transmission time (with their own lag, never the switch
+            // delay) and follow the stamps.
+            if (brdc_rts && config_.networkBrdcFeedTransmission()) {
+                pending_contract.brdc_feed           = brdcFeedRuleName(BrdcFeedRule::Transmission);
+                pending_contract.brdc_switch_delay_s = config_.networkBrdcSwitchDelayS();
+            }
             // Contract identity fields, each serialized as an optional key=value S-line
             // field only when non-empty (RTA-12):
             //  - frame_id / coord_epoch are config declarations (network.frame_id /
@@ -1822,6 +1891,8 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
             pending_contract.zwd = nc.emit_zwd;
             // The product ends each emitted epoch with a Z record (zend=1; card RGW version 2).
             pending_contract.epoch_end = nc.emit_epoch_end;
+            // The C records carry the satellites' wander term (wnd=1, the wnd= token).
+            pending_contract.wander_term = nc.emit_wander_term;
             if (nc.emit_zwd)
                 pending_contract.tropo = std::string(troposphereAprioriSourceLabel(config_.getTroposphereAprioriSource()))
                                          + "/" + troposphereMappingFunctionLabel(config_.getTroposphereMappingFunction())

@@ -236,6 +236,14 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
                    wire.contract.apriori_product_id);
         return nullptr;
     }
+    const bool brdc_wire = wire.contract.present
+        && wire.contract.apriori_product_id.rfind(kBrdcAprioriPrefix, 0) == 0;
+    if (live && brdc_wire) {
+        log->error("{}: the product's S line declares the broadcast orbit and clock ('{}'); the live user does not "
+                   "stage its broadcast records (the replay feeds them from the navigation file).", who,
+                   wire.contract.apriori_product_id);
+        return nullptr;
+    }
     if (live && wire.head.empty()) {
         log->error("{}: no product record to start from.", who);
         return nullptr;
@@ -252,6 +260,8 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
     u.log_dir = log_dir;
     u.log = log;
     u.nbp_feed = std::move(wire.nbp_feed);
+    u.brdc_feed = std::move(wire.brdc_feed);
+    u.brdc_wire = brdc_wire;
     const GnssConfig& consumer_config = u.config;
     log->info("{}: user settings: {}", who, closedLoopUserSettingsLine(consumer_config));
 
@@ -264,6 +274,11 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
                    "file at the start, which a live user does not have).", who);
         return nullptr;
     }
+    // The carry's wander term reads the C records' wnd= token; a wire that does not declare it gives none.
+    if (ccl.carry && ccl.carry->wander_term && !wire.contract.wander_term)
+        log->warn("{}: network.closed_loop.carry.wander_term is on, but the product's S line does not declare the C "
+                  "records' wander term (wnd=1, network.emit_wander_term): no record carries a token, so the carry "
+                  "adds nothing.", who);
     if (live && ccl.replay_latency_s > 0.0) {
         log->error("{}: network.closed_loop.replay_latency_s is a test delay of the replay; the live user's records "
                    "arrive when the producer writes them.", who);
@@ -307,6 +322,15 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
                    ProductCache::getInstance().getClockCount());
         return nullptr;
     }
+    if (brdc_wire && (ProductCache::getInstance().getOrbitCount() > 0
+                      || ProductCache::getInstance().getClockCount() > 0)) {
+        log->error("{}: the product's S line declares the broadcast orbit and clock ('{}'), but {} SP3 orbit node(s) "
+                   "and {} CLK sample(s) were loaded from the data root; a precise orbit or clock would shadow the "
+                   "broadcast records the wire refers to.  Use a data root without SP3 and CLK files.", who,
+                   wire.contract.apriori_product_id, ProductCache::getInstance().getOrbitCount(),
+                   ProductCache::getInstance().getClockCount());
+        return nullptr;
+    }
     // The per-satellite readout, armed before the product-routing branch as the harness does
     // (ApplicationNetworkSetup), so the baseline arm has it too.  Measure-only: the consumer's solve is unchanged.
     consumer.setConsumerSatTrace(nc.trace_consumer_sat);
@@ -316,6 +340,16 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
     u.observe_on = consumer_config.arObserve();
     u.wire_chain.amb_datum = wire.contract.present ? static_cast<int>(wire.contract.decl.amb_datum) : -1;
     if (u.observe_on) consumer.setWireChainContext(u.wire_chain);
+    if (brdc_wire && !(cl.consume_network_products && cl.consume_network_clock)) {
+        log->error("{}: the product's S line declares the broadcast orbit and clock ('{}'); its clock records are the "
+                   "whole correction of the broadcast clock, so the user must consume them "
+                   "(network.closed_loop.consume_network_products and consume_network_clock).", who,
+                   wire.contract.apriori_product_id);
+        return nullptr;
+    }
+    // On a broadcast-referenced wire the orbit is pinned to the clock's stamped record and a satellite whose stamped
+    // record is not held is left out (RealTimeEngine::dropUnheldStamped); the store carries the declaration.
+    if (brdc_wire) u.store.setBroadcastReferencedWire(true);
     if (cl.consume_network_products) {
         consumer.setSsrStore(&u.store, cl.consume_network_clock, /*bias=*/true);
         log->info("{}: consumer '{}' reading the OWNED replay store ({}), AR mode {}, wl_only {}, model {}.", who,
@@ -479,6 +513,8 @@ void processOne(ClosedLoopUser& u, ClosedLoopUserEpoch se) {
     // The broadcast records transmitted by this epoch, so the stamped record of every replayed C record is held (the
     // producer fed the store the same way).
     if (u.nbp_feed) u.nbp_feed->feedStore(LiveEphemerisStore::getInstance(), now_s);
+    // The broadcast records whose toc this epoch has reached, as the network fed its store.
+    if (u.brdc_feed) u.brdc_feed->feed(LiveEphemerisStore::getInstance(), now_s);
     // The engine buffers observations that arrived ahead of their corrections; a fresh product epoch must wake that
     // buffer exactly as the live tail path does.
     consumer.notifyProductsAdvanced();
@@ -784,6 +820,11 @@ int closedLoopUserEnd(ClosedLoopUser& u) {
     consumer.logRosterConsumerSummary(tag);
     consumer.logPbHoldPresenceSummary(tag);     // held-key presence edges, silent unless armed
     consumer.logInnovationScreenSummary(tag);   // pre-update innovation screen, silent unless armed
+    consumer.logStampedRecordSummary(tag);      // stamped-record rule, silent unless it left a satellite out
+    if (u.brdc_wire && LiveEphemerisStore::getInstance().galileoSourceRejected() > 0)
+        log->info("{}: Galileo source {}: {} Galileo record(s) of another message ignored by the store.", who,
+                  LiveEphemerisStore::galileoSourceName(LiveEphemerisStore::getInstance().galileoSource()),
+                  LiveEphemerisStore::getInstance().galileoSourceRejected());
     consumer.logGrossRowTestSummary(tag);       // pre-update gross-error test, silent unless armed
     consumer.logCodeBiasGapSummary(tag);        // code-bias gap response, silent unless armed
     consumer.logCarrySummary(tag);              // the cadence and the 1 s carry, silent under every_epoch

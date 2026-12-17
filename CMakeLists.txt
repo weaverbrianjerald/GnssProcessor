@@ -255,6 +255,7 @@ add_library(gnss_core STATIC
     src/core/products/NetworkProductEmitter.cpp
     src/core/products/PhaseVisibleStepTest.cpp
     src/core/products/PhaseStepClassTest.cpp
+    src/core/products/WanderTerm.cpp
     src/core/network/emit/EmitRebase.cpp
     src/core/network/emit/ClockEmitRebase.cpp
     src/core/products/NetworkProductIO.cpp
@@ -285,6 +286,7 @@ add_library(gnss_core STATIC
     src/core/realtime/WindUpRestartResponse.cpp
     src/core/realtime/MarkKeep.cpp
     src/core/realtime/UnsettledFloat.cpp
+    src/core/realtime/UserReadClock.cpp
     src/core/realtime/EphemerisJumpLedger.cpp
     src/core/realtime/AmbLevelCheck.cpp
     src/core/realtime/InnovationScreen.cpp
@@ -344,6 +346,7 @@ add_library(gnss_core STATIC
     src/core/network/qc/RaimPriorChannel.cpp
     src/core/network/qc/ClockQc.cpp
     src/core/network/solve/ClockAnchor.cpp
+    src/core/network/solve/ClockAnchorQClass.cpp
     src/core/network/state/CarryDisposition.cpp
     src/core/network/state/CarrySites.cpp
     src/core/network/assembly/Responses.cpp
@@ -553,6 +556,11 @@ if(MSVC)
     # over (C1128).
     set_source_files_properties(tests/network/test_ncq_code_bias_response.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
+    # tests/network/test_network_layout_flags.cpp sat at the Debug section limit through the run fixture
+    # (tests/support/NetworkTestRun.hpp) and the run-context headers; round 36's merges (the emitter's wander
+    # history, products/WanderTerm.hpp, and the clock tie's classes) tipped it over (C1128).
+    set_source_files_properties(tests/network/test_network_layout_flags.cpp
+        PROPERTIES COMPILE_FLAGS "/bigobj")
 endif()
 target_link_libraries(gnss_core PUBLIC Eigen3::Eigen spdlog::spdlog netCDF::netcdf CURL::libcurl ZLIB::ZLIB)
 if(WIN32)
@@ -743,6 +751,8 @@ add_executable(gnss_tests
     tests/network/test_network_combined_sigma.cpp
     tests/test_rinex_nav_parser.cpp
     tests/test_brdc_clock_apriori.cpp
+    tests/test_brdc_record_feed.cpp
+    tests/test_brdc_wire_user.cpp
     tests/test_brdc_apriori_galileo.cpp
     tests/test_support_synthetic_nav.cpp
     tests/test_rinex_zero_sentinel.cpp
@@ -844,6 +854,7 @@ add_executable(gnss_tests
     tests/test_card4_emit_rebase.cpp
     tests/network/test_clock_emit_rebase.cpp
     tests/network/test_clock_anchor.cpp
+    tests/network/test_clock_anchor_q_class.cpp
     tests/network/test_clock_anchor_slip_clk.cpp
     tests/network/test_clock_anchor_clock_share.cpp
     tests/network/test_clock_anchor_coupled_resolve.cpp
@@ -883,6 +894,7 @@ add_executable(gnss_tests
     tests/test_mark_keep_iono_free.cpp
     tests/test_unsettled_float.cpp
     tests/test_applied_correction.cpp
+    tests/test_user_read_clock.cpp
     tests/test_ephemeris_jump.cpp
     tests/test_realtime_reaction_level_ephemeris.cpp
     tests/test_pb_emit_hold.cpp
@@ -1011,6 +1023,7 @@ add_executable(gnss_tests
     tests/test_network_iono_file_typed_links.cpp
     tests/test_network_zwd_prior.cpp
     tests/test_user_carry.cpp
+    tests/test_wander_term.cpp
     tests/test_network_zwd_file_block_read.cpp
     tests/test_network_iono_wire.cpp
     tests/test_network_regional_wire.cpp
@@ -1310,6 +1323,7 @@ add_executable(gnss_tests
     tests/test_reinflate_never_shrinks.cpp
     tests/test_active_system_admission.cpp
     tests/test_group_delay_latch.cpp
+    tests/test_group_delay_latch_start.cpp
     tests/test_residual_history_tracker.cpp
     tests/test_sat_health.cpp
     tests/test_clock_level_batch2.cpp

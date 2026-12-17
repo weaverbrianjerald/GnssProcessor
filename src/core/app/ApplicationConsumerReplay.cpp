@@ -52,6 +52,8 @@
 #include "math/TimeUtils.hpp"
 #include "products/NetworkProductIO.hpp"
 #include "products/BrdcClockApriori.hpp"     // the native wire's broadcast feed
+#include "products/BrdcRecordFeed.hpp"       // the broadcast orbit and clock wire's feed (brdc_rts)
+#include "products/LiveEphemerisStore.hpp"
 #include "products/ProductParser.hpp"
 #include "products/RinexNavParser.hpp"
 #include "rinex/MultiRinexSync.hpp"
@@ -177,6 +179,87 @@ int Application::runConsumerReplay() {
                   nav_path.filename().string());
     }
 
+    // --- A broadcast orbit and clock wire --------------------------------------
+    // Under an S line "brdc:<nav>" (network.apriori_source brdc_rts) every C record is a
+    // correction to the broadcast clock of the stamped record (iode=k), and the network
+    // evaluated the broadcast orbit of the record its store selected.  The consumer must hold
+    // the records the network stamps, so the navigation file the S line names is staged here
+    // with the network's own rule (BrdcRecordFeed) and fed in the loop: by toc, as the network,
+    // or, when the S line names the transmission feed (brdcfeed=transmission), at each record's
+    // transmission time plus the receiver's own lag (network.closed_loop.brdc_receiver_lag_s, a
+    // test key, 0 by default), never the network's switch delay, so the user runs ahead of the
+    // network or level with it and the stamps pin its records.  A precise SP3 or
+    // CLK would shadow the broadcast orbit and clock, so a data root that loads one is refused
+    // below, after the engine's product load.
+    const bool brdc_wire = file_contract.present
+        && file_contract.apriori_product_id.rfind(kBrdcAprioriPrefix, 0) == 0;
+    std::unique_ptr<BrdcRecordFeed> brdc_feed;
+    if (brdc_wire) {
+        const std::filesystem::path nav_path = config_.getNavigationPath();
+        const std::string named =
+            file_contract.apriori_product_id.substr(std::string(kBrdcAprioriPrefix).size());
+        if (nav_path.empty() || nav_path.filename().string() != named) {
+            log->error("Consumer replay: the product's S line declares the broadcast orbit and "
+                       "clock of '{}', but the consumer's navigation file is '{}'.  The corrections "
+                       "refer to that file's records; resolve the same file.", named,
+                       nav_path.empty() ? std::string("(none)") : nav_path.filename().string());
+            return 1;
+        }
+        // The Galileo message the network's store accepted (S line galsrc=, network.brdc_galileo_source): the
+        // user's store is set the same way before any record is fed, so both evaluate one message.
+        if (file_contract.galileo_source == "fnav") {
+            LiveEphemerisStore::getInstance().setGalileoSource(LiveEphemerisStore::GalileoNavSource::FNav);
+        } else if (!file_contract.galileo_source.empty()) {
+            log->error("Consumer replay: the product's S line names the Galileo source '{}', which this user cannot "
+                       "follow (known: fnav, or none for every record).", file_contract.galileo_source);
+            return 1;
+        }
+        // The feed rule the network's store followed (S line brdcfeed=, network.brdc_feed): absent is by toc.
+        BrdcFeedTiming timing;
+        if (!file_contract.brdc_feed.empty()) {
+            const auto rule = parseBrdcFeedRule(file_contract.brdc_feed);
+            if (!rule) {
+                log->error("Consumer replay: the product's S line names the broadcast feed rule '{}', which this user "
+                           "cannot follow (known: transmission, or none for toc).", file_contract.brdc_feed);
+                return 1;
+            }
+            timing.rule = *rule;
+        }
+        if (timing.rule == BrdcFeedRule::Toc && cl.brdc_receiver_lag_s > 0.0) {
+            log->error("Consumer replay: network.closed_loop.brdc_receiver_lag_s {} is read only on a product fed by "
+                       "transmission time; this one ('{}') is fed by toc.", cl.brdc_receiver_lag_s,
+                       file_contract.apriori_product_id);
+            return 1;
+        }
+        if (timing.rule == BrdcFeedRule::Transmission) {
+            timing.delay_s = cl.brdc_receiver_lag_s;
+            // A user ahead of the network: when two records arrive within the network's switch delay, the record the
+            // network stamps is the store's third newest, so the store keeps a third record that only a stamp selects.
+            LiveEphemerisStore::getInstance().setKeepEarlierRecord(true);
+        }
+        brdc_feed = std::make_unique<BrdcRecordFeed>(
+            BrdcRecordFeed::fromRecords(RinexNavParser::parse(nav_path.string()), timing));
+        if (brdc_feed->staged.empty()) {
+            log->error("Consumer replay: no broadcast record was read from the navigation file "
+                       "'{}' that the product's S line names.", nav_path.string());
+            return 1;
+        }
+        if (timing.rule == BrdcFeedRule::Toc)
+            log->info("Consumer replay: broadcast orbit and clock wire '{}': {} records staged from "
+                      "'{}', fed to the store by toc (the network's rule); Galileo source {}.",
+                      file_contract.apriori_product_id, brdc_feed->staged.size(),
+                      nav_path.filename().string(),
+                      LiveEphemerisStore::galileoSourceName(LiveEphemerisStore::getInstance().galileoSource()));
+        else
+            log->info("Consumer replay: broadcast orbit and clock wire '{}': {} records staged from '{}' ({} without "
+                      "a transmission time dropped), fed to the store at their transmission time plus the receiver's "
+                      "lag of {:g} s (the network switches {:g} s after transmission); the store keeps a third record "
+                      "for the stamps; Galileo source {}.",
+                      file_contract.apriori_product_id, brdc_feed->staged.size(), nav_path.filename().string(),
+                      brdc_feed->dropped_no_transmission, timing.delay_s, file_contract.brdc_switch_delay_s,
+                      LiveEphemerisStore::galileoSourceName(LiveEphemerisStore::getInstance().galileoSource()));
+    }
+
     // --- Phase 3: the consumer's observations --------------------------------
     // MultiRinexSync with a one-station roster: the consumer is the reference, so
     // synchronize() walks its own epoch schedule and by_station carries its
@@ -242,6 +325,7 @@ int Application::runConsumerReplay() {
     wire.records  = &records;
     wire.statuses = &statuses;
     wire.nbp_feed = std::move(nbp_feed);
+    wire.brdc_feed = std::move(brdc_feed);
     const std::unique_ptr<ClosedLoopUser> user =
         closedLoopUserOpen(config_, wire, log_dir_, log_manager_, "Consumer replay", "end of replay");
     if (!user) return 1;

@@ -236,6 +236,60 @@ TEST(PhaseStepClassEmitter, AReleaseWithAWholeStepRaisesOneIncrementAndUnarmedAM
     EXPECT_EQ(off.stepClassReleaseMarks(), 0);
 }
 
+// --- A broadcast record change (NetworkSatSolution::record_step_m) -------------------------------------------
+// The emitted clock of one satellite moves by the record step while the level a user reads (the new record's
+// clock plus the correction) does not.  0.30 m is 1.58 cycles on E1 and 1.18 on E5a, a fraction step on both.
+
+constexpr double kRecordStepM = 0.30;
+
+NetworkSolutionEpoch withClock(NetworkSolutionEpoch sol, const std::string& id, double clock_m, double record_step_m) {
+    for (auto& s : sol.sats)
+        if (s.sat == id) { s.clock_c0_m = clock_m; s.record_step_m = record_step_m; }
+    return sol;
+}
+
+TEST(PhaseStepClassEmitter, ARecordSwitchAloneRaisesNothing) {
+    NetworkProductEmitter em = makeEmitter();
+    em.setStepClassTest({ "E:L1X/L5X" }, 0.15);
+    SsrCorrectionStore store;
+    em.emitToStore(epochOf(0.0, five()), store);
+    em.emitToStore(withClock(epochOf(30.0, five()), "E01", kRecordStepM, kRecordStepM), store);
+    EXPECT_EQ(ctr(em, "E01", "L1X"), 0);
+    EXPECT_EQ(ctr(em, "E01", "L5X"), 0);
+    EXPECT_EQ(em.stepClassKeysStepped(), 0);
+    EXPECT_EQ(em.recordStepRebases(), 1);
+    EXPECT_DOUBLE_EQ(em.recordStepMaxAbsM(), kRecordStepM);
+    // The next emission, with no record change, compares against the re-based level: still nothing.
+    em.emitToStore(withClock(epochOf(60.0, five()), "E01", kRecordStepM, 0.0), store);
+    EXPECT_EQ(ctr(em, "E01", "L1X"), 0);
+    EXPECT_EQ(ctr(em, "E01", "L5X"), 0);
+    EXPECT_EQ(em.recordStepRebases(), 1);
+}
+
+TEST(PhaseStepClassEmitter, ARecordSwitchWithAHalfCycleStepOnTopRaisesOne) {
+    NetworkProductEmitter em = makeEmitter();
+    em.setStepClassTest({ "E:L1X/L5X" }, 0.15);
+    SsrCorrectionStore store;
+    em.emitToStore(epochOf(0.0, five()), store);
+    auto m = five();
+    m["E01"] = Biases{ 0.5 * kL1, 0.0 };   // half a cycle on E1 at the switch
+    em.emitToStore(withClock(epochOf(30.0, m), "E01", kRecordStepM, kRecordStepM), store);
+    EXPECT_EQ(ctr(em, "E01", "L1X"), 1);
+    EXPECT_EQ(ctr(em, "E01", "L5X"), 0);
+    EXPECT_EQ(em.stepClassKeysStepped(), 1);
+}
+
+TEST(PhaseStepClassEmitter, TheSameClockStepWithoutARecordChangeIsDeclared) {
+    NetworkProductEmitter em = makeEmitter();
+    em.setStepClassTest({ "E:L1X/L5X" }, 0.15);
+    SsrCorrectionStore store;
+    em.emitToStore(epochOf(0.0, five()), store);
+    em.emitToStore(withClock(epochOf(30.0, five()), "E01", kRecordStepM, 0.0), store);
+    EXPECT_EQ(ctr(em, "E01", "L1X"), 1);
+    EXPECT_EQ(ctr(em, "E01", "L5X"), 1);
+    EXPECT_EQ(em.recordStepRebases(), 0);
+}
+
 TEST(PhaseStepClassEmitter, AMalformedFamilyOrToleranceIsRefused) {
     NetworkProductEmitter em = makeEmitter();
     EXPECT_THROW(em.setStepClassTest({ "E:L1X/L1C" }, 0.15), std::invalid_argument);

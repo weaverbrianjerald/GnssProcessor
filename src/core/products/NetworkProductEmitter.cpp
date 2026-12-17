@@ -175,6 +175,51 @@ void NetworkProductEmitter::applyContinuityGuardFlags(NetworkSolutionEpoch& sol)
             if (cg_lowered_last_.count(s.sat + "|" + signal) != 0) npb.signal_integer = false;
 }
 
+void NetworkProductEmitter::stampWanderTerm(NetworkSolutionEpoch& sol, SsrCorrectionStore& store, bool global_bump,
+                                            const std::set<char>& datum_consts,
+                                            const std::set<std::string>& retro_sats) {
+    if (!wander_armed_) return;
+    std::vector<WanderSample> samples;
+    samples.reserve(sol.sats.size());
+    for (const NetworkSatSolution& s : sol.sats) {
+        if (s.sat.empty() || !s.has_clock) continue;
+        std::set<std::string> held;
+        for (const auto& kv : s.phase_bias) held.insert(kv.first);
+        const char cons = letterOfSat(s.sat);
+        const WanderPairSignals pair = wanderPair(cons, held);
+        if (pair.s1.empty()) continue;
+        const System sys = systemOfSat(s.sat);
+        const auto id1 = SignalId::fromObsCode(sys, pair.s1);
+        const auto id2 = SignalId::fromObsCode(sys, pair.s2);
+        if (!id1 || !id2) continue;
+        const double f1 = id1->frequencyHz(0);
+        const double f2 = id2->frequencyHz(0);
+        if (!(f1 > 0.0 && f2 > 0.0) || f1 == f2) continue;
+        const double a1 = f1 * f1 / (f1 * f1 - f2 * f2);
+        const double a2 = -f2 * f2 / (f1 * f1 - f2 * f2);
+        const NetworkPhaseBias& pb1 = s.phase_bias.at(pair.s1);
+        const NetworkPhaseBias& pb2 = s.phase_bias.at(pair.s2);
+        WanderSample w;
+        w.sat           = s.sat;
+        w.level_m       = s.clock_c0_m - (a1 * pb1.bias_m + a2 * pb2.bias_m);
+        w.record_step_m = s.record_step_m;
+        w.record        = s.clock_iode;
+        w.marks         = fmt::format("{}:{}:{}:{}|{}:{}:{}:{}|{}", pair.s1, pb1.signal_integer ? 1 : 0,
+                                      pb1.wide_lane_integer, discontinuityCounter(s.sat, pair.s1), pair.s2,
+                                      pb2.signal_integer ? 1 : 0, pb2.wide_lane_integer,
+                                      discontinuityCounter(s.sat, pair.s2), clockDiscontinuityCounter(s.sat));
+        w.declared      = global_bump || datum_consts.count(cons) != 0 || retro_sats.count(s.sat) != 0;
+        samples.push_back(std::move(w));
+    }
+    const std::map<std::string, double> tokens = wander_.update(sol.epoch_time.week * 604800.0 + sol.epoch_time.tow,
+                                                                samples);
+    for (NetworkSatSolution& s : sol.sats) {
+        const auto it = tokens.find(s.sat);
+        s.wander_m = it == tokens.end() ? 0.0 : it->second;
+        if (it != tokens.end()) store.setClockWander(s.sat, it->second);
+    }
+}
+
 void NetworkProductEmitter::setContinuityGuard(double thr_cyc, int hold, int min_run) {
     if (us_families_.empty())
         throw std::invalid_argument("the continuity guard needs the unsettled steps (setUnsettledSteps first)");
@@ -361,11 +406,52 @@ void NetworkProductEmitter::takeFiledCounter_(FiledDisagreementClass cls, const 
     own = filed;
 }
 
+void NetworkProductEmitter::rebaseRecordStep_(const std::string& sat, double step_m) {
+    constexpr double kC = 299792458.0;
+    // The step-class levels E_b = (C - P_b + x) / lambda_b: the clock enters each band over its wavelength.
+    for (std::size_t fi = 0; fi < sc_families_.size(); ++fi) {
+        const StepClassFamily& fam = sc_families_[fi];
+        const auto it = last_sc_.find(std::to_string(fi) + "|" + sat);
+        if (it == last_sc_.end()) continue;
+        it->second.e1 += step_m * fam.f1_hz / kC;
+        it->second.e2 += step_m * fam.f2_hz / kC;
+    }
+    // The phase-visible baselines: the clock less the phase bias, one per signal of the satellite.
+    const std::string prefix = sat + "|";
+    for (auto it = last_pv_.lower_bound(prefix); it != last_pv_.end() && it->first.compare(0, prefix.size(), prefix) == 0;
+         ++it)
+        it->second.cmp_m += step_m;
+    // The purity check's two earlier clocks (a constant shift leaves their own difference alone).
+    if (const auto h = dms_clock_hist_.find(sat); h != dms_clock_hist_.end()) {
+        h->second[0].second += step_m;
+        h->second[1].second += step_m;
+    }
+    // The continuity guard's levels (E_1, E_2) at the last emission, on the families' nominal wavelengths.
+    for (const UnsettledFamily& f : us_families_) {
+        const auto it = cg_prev_e_.find(f.name + "|" + sat);
+        if (it == cg_prev_e_.end()) continue;
+        const double l1 = nominalWavelengthM(classifySignalForSat(sat, f.p1).band);
+        const double l2 = nominalWavelengthM(classifySignalForSat(sat, f.p2).band);
+        if (!(l1 > 0.0 && l2 > 0.0)) continue;
+        it->second.first  += step_m / l1;
+        it->second.second += step_m / l2;
+    }
+    ++record_rebases_;
+    record_rebase_max_abs_m_ = std::max(record_rebase_max_abs_m_, std::abs(step_m));
+}
+
 void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
                                         SsrCorrectionStore& store,
                                         const FiledDiscCounters* filed) {
     // The disagreements of the file's counters with this emitter's own rules, for this emission only.
     filed_disagreements_.clear();
+
+    // A broadcast record change moved a satellite's emitted clock while the level a user reads (the stamped
+    // record's clock plus the correction) did not move: every stored clock baseline of the satellite is
+    // re-based by the step first, so the continuity tests below compare that level across the switch and
+    // declare only what remains.  On the precise a priori no record is stamped and nothing here runs.
+    for (const auto& s : sol.sats)
+        if (!s.sat.empty() && s.has_clock && s.record_step_m != 0.0) rebaseRecordStep_(s.sat, s.record_step_m);
 
     // Publish the solution-generation id on the store's epoch surface so an
     // in-process consumer can detect a producer restart: a change of a present id is
@@ -874,6 +960,9 @@ void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
             // store is otherwise byte-identical.
             rec.combined_code_sigma_m = s.sigcc_m;
             rec.code_phase_corr       = s.rho;
+            // The wander token as the wire carries it (a replay); the producer stamps it after this emission
+            // (stampWanderTerm).  0 without the token, so the store is otherwise byte-identical.
+            rec.wander_m              = s.wander_m;
 
             // Clock discontinuity bookkeeping (A2): step the counter on a datum
             // change scoped to this satellite's constellation (a clock-pivot
@@ -911,6 +1000,14 @@ void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
             }
 
             store.pushClock(rec, header);
+            // The stamped record of this clock, for the next emission's record change (brdc_rts), and the
+            // record changes that came without a step (the continuity tests read them without a re-base).
+            if (rec.iode >= 0 && !s.sat.empty()) {
+                const auto li = last_clock_iode_.find(s.sat);
+                if (li != last_clock_iode_.end() && li->second != rec.iode && s.record_step_m == 0.0)
+                    ++record_changes_unstepped_;
+                last_clock_iode_[s.sat] = rec.iode;
+            }
             // Purity check history (clock scope of a datum change only): newest first.
             if (datum_mark_clock_scope_ && !s.sat.empty()) {
                 auto& hist = dms_clock_hist_[s.sat];

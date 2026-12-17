@@ -1141,7 +1141,11 @@ namespace GnssProcessor {
                 // A carry scope widens the window (GnssCorrections::ssrAgeWindowFloor, 0 outside one).
                 const double max_age = std::max(config_.getSsrMaxAge(), corrections_.ssrAgeWindowFloor());
                 const auto ssr = ssrStore().getOrbitClock(satellite, time, max_age);
-                const int ssr_iode = (ssr && ssr->has_orbit) ? ssr->iode : -1;
+                int ssr_iode = (ssr && ssr->has_orbit) ? ssr->iode : -1;
+                // A broadcast-referenced network wire (S line "brdc:<nav>") carries no orbit: the network evaluated
+                // the orbit of the record its clock is stamped with, so the orbit is pinned to that record.  -1 on
+                // every other wire, where the closest-toe pick below is unchanged.
+                if (ssr_iode < 0) ssr_iode = corrections_.broadcastWireStampedIode(satellite, time);
                 auto bc = LiveEphemerisStore::getInstance()
                               .computeSatellitePV(satellite, time, ssr_iode);
                 if (!bc) return std::nullopt;

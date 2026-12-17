@@ -102,6 +102,12 @@ public:
         double      brdc_m{0.0};  ///< c * brdc_k(t) [m].
         bool        held{false};  ///< The store holds the stamped record (current or previous).
         bool        switched{false}; ///< The stamped record differs from this satellite's previous stamp.
+        /// At a switch, O_new - O_old [m]: the old record's clock less the new one's at the
+        /// cut-over, by which the wire moved while the level a user reads (brdc_k + C_wire =
+        /// a_s + C_est) did not.  Copied to NetworkSatSolution::record_step_m.  0 without a
+        /// switch, or when the old record has no segment of the satellite before this one.
+        double      record_step_m{0.0};
+        bool        step_unknown{false}; ///< A switch whose old record has no segment before this one.
     };
 
     /**

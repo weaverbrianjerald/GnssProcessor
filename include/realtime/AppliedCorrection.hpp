@@ -97,4 +97,14 @@ constexpr double keepTestCorrectionM(double clock_c0_m, double bias_m, KeepTestF
     return form == KeepTestForm::ClockPlusBias ? clock_c0_m + bias_m : appliedCorrectionM(clock_c0_m, bias_m);
 }
 
+/**
+ * @brief How the clock correction enters @ref keepTestCorrectionM: a move d of c0 moves the value by
+ *        this times d.
+ * @param form @c network.closed_loop.keep_test_form.
+ * @return +1 under @ref KeepTestForm::ClockPlusBias; @ref kSatClockPartial under the two other forms.
+ */
+constexpr double keepTestClockCoefficient(KeepTestForm form) {
+    return form == KeepTestForm::ClockPlusBias ? 1.0 : kSatClockPartial;
+}
+
 } // namespace GnssProcessor

@@ -26,6 +26,7 @@
 #include "network/solve/PivotElection.hpp"          // NetworkPivotCoverage
 #include "atmosphere/SphericalHarmonicIonosphere.hpp"
 #include "products/BroadcastEphemerisTypes.hpp"     // BroadcastEphemeris (brdc_rts nav staging)
+#include "products/BrdcRecordFeed.hpp"              // the brdc_rts feed rule (network.brdc_feed), shared with the replay
 #include "products/BrdcClockApriori.hpp"            // native broadcast clock a priori
 #include "products/SsrCorrectionStore.hpp"
 #include "products/NetworkProductEmitter.hpp"
@@ -44,15 +45,17 @@
 
 namespace GnssProcessor {
 
-    /// @brief Availability instant of a staged broadcast nav record: toc on the
-    /// GPS-continuous scale (a BDS toc in native BDT is shifted to the GPS scale,
-    /// following LiveEphemerisStore's toe convention).  One shared definition for
-    /// the setup-side staging sort and the epoch-loop feed, so the sort order and
-    /// the feed cannot diverge (replay parity).
-    /// @param e The broadcast navigation record.
-    /// @return The record's time of clock on the GPS-continuous scale (s).
-    inline double navAvailabilityGpsSeconds(const BroadcastEphemeris& e) {
-        return brdcTocGpsSeconds(e);   // one definition, shared with the group-delay latch
+    /// @brief Availability instant of a staged broadcast nav record under the run's feed rule
+    /// (@c network.brdc_feed, @c network.brdc_switch_delay_s): its toc, or its transmission time plus the switch
+    /// delay, on the GPS-continuous scale (a BDS time in native BDT is shifted to the GPS scale, following
+    /// LiveEphemerisStore's toe convention).  One shared definition for the setup-side staging sort and the
+    /// epoch-loop feed, so the sort order and the feed cannot diverge (replay parity); the replay's feed calls the
+    /// same @c brdcFeedGpsSeconds.
+    /// @param e       The broadcast navigation record.
+    /// @param timing  The run's feed rule (@c NetworkSetupResult::brdc_feed_timing).
+    /// @return The record's feed instant on the GPS-continuous scale (s).
+    inline double navAvailabilityGpsSeconds(const BroadcastEphemeris& e, const BrdcFeedTiming& timing) {
+        return brdcFeedGpsSeconds(e, timing);
     }
 
     /// @brief The handoff aggregate of the network setup phases: everything the run loop reads
@@ -83,6 +86,9 @@ namespace GnssProcessor {
         /// advances the cursor.
         std::vector<BroadcastEphemeris> brdc_nav_staged;
         std::size_t brdc_nav_cursor = 0;  ///< Index of the next staged record the epoch loop has yet to feed.
+        /// The rule the staged records were sorted by and are fed by (brdc_rts only): by toc (the default), or at
+        /// the transmission time plus the switch delay (network.brdc_feed transmission, network.brdc_switch_delay_s).
+        BrdcFeedTiming brdc_feed_timing;
         /// Under @c network.apriori_source @c sp3_brdc_clock: the native broadcast
         /// clock a priori (selector, offset table from 00:00 of the observation day,
         /// transmission-time store feed, wire stamp), built in Phase 3 from the navigation

@@ -16,6 +16,7 @@
 #include <cmath>
 #include <functional>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
@@ -196,6 +197,90 @@ NetworkSbasis::GroupDelayLatch NetworkSbasis::latchBroadcastGroupDelays(
         if (all_unhealthy)                                          ++out.n_all_unhealthy;
         else if (g.reason == GroupDelayLatchReason::InForceAtStart) ++out.n_in_force;
         else                                                        ++out.n_window;
+        out.sats.emplace(sat, g);
+    }
+    return out;
+}
+
+namespace {
+
+/// The instant a record is available to a producer running live: its transmission time when the
+/// file gives it, else its clock epoch.
+double groupDelayAvailableGpsSeconds(const BroadcastEphemeris& e) {
+    return e.has_transmission_time ? brdcTransmissionGpsSeconds(e) : brdcTocGpsSeconds(e);
+}
+
+}  // namespace
+
+NetworkSbasis::GroupDelayLatch NetworkSbasis::latchBroadcastGroupDelaysAtStart(
+        const std::vector<BroadcastEphemeris>& nav, double t0_gps_s) {
+    GroupDelayLatch out;
+    std::map<std::string, std::vector<const BroadcastEphemeris*>> by_sat;
+    for (const auto& e : nav) {
+        if (e.satellite.empty() || e.system == System::GLONASS) continue;
+        by_sat[e.satellite].push_back(&e);   // file order within a satellite
+    }
+    for (const auto& [sat, recs] : by_sat) {
+        GroupDelayLatchEntry g;
+        g.n_records = static_cast<int>(recs.size());
+        g.first_s   = recs.front()->kepler.tgd0;
+        for (const auto* e : recs)
+            g.spread_file_s = std::max(g.spread_file_s, std::abs(e->kepler.tgd0 - g.first_s));
+
+        // The latch instant: the start, or the satellite's first record when none was available by then.
+        double first_available_s = std::numeric_limits<double>::infinity();
+        for (const auto* e : recs) first_available_s = std::min(first_available_s, groupDelayAvailableGpsSeconds(*e));
+        const bool first_sighting = first_available_s > t0_gps_s;
+        const double latch_at_s   = first_sighting ? first_available_s : t0_gps_s;
+
+        // The records a live producer holds at that instant (never empty: the first record is among them).
+        std::vector<const BroadcastEphemeris*> held;
+        for (const auto* e : recs)
+            if (groupDelayAvailableGpsSeconds(*e) <= latch_at_s) held.push_back(e);
+        out.not_yet_transmitted += static_cast<long long>(recs.size() - held.size());
+
+        // Health, then Galileo's F/NAV, over the held records only.
+        std::vector<const BroadcastEphemeris*> pool;
+        for (const auto* e : held)
+            if (e->health == 0) pool.push_back(e);
+        const bool all_unhealthy = pool.empty();
+        if (all_unhealthy) pool = held;
+        else out.dropped_unhealthy += static_cast<long long>(held.size() - pool.size());
+        if (recs.front()->system == System::Galileo) {
+            std::vector<const BroadcastEphemeris*> fnav;
+            for (const auto* e : pool)
+                if (e->data_source >= 0 && (e->data_source & 2) && (e->data_source & 256))
+                    fnav.push_back(e);
+            if (!fnav.empty()) {
+                out.dropped_inav += static_cast<long long>(pool.size() - fnav.size());
+                pool = std::move(fnav);
+            }
+        }
+
+        // The record in force: the latest available, then the latest clock epoch, then the last in the file.
+        const BroadcastEphemeris* pick = nullptr;
+        for (const auto* e : pool) {
+            if (pick == nullptr) {
+                pick = e;
+                continue;
+            }
+            const double a = groupDelayAvailableGpsSeconds(*e);
+            const double b = groupDelayAvailableGpsSeconds(*pick);
+            if (a > b || (a == b && brdcTocGpsSeconds(*e) >= brdcTocGpsSeconds(*pick))) pick = e;
+        }
+        g.value_s = pick->kepler.tgd0;
+        g.n_used  = 1;
+        if (first_sighting)
+            g.reason = all_unhealthy ? GroupDelayLatchReason::AllUnhealthyFirstSighting
+                                     : GroupDelayLatchReason::FirstSighting;
+        else
+            g.reason = all_unhealthy ? GroupDelayLatchReason::AllUnhealthyAtStart : GroupDelayLatchReason::AtStart;
+        // The same broadcast value as the file's first record keeps that record's exact bits (see
+        // latchBroadcastGroupDelays).
+        if (std::abs(g.value_s - g.first_s) < kSameBroadcastGroupDelayS) g.value_s = g.first_s;
+        if (all_unhealthy)       ++out.n_all_unhealthy;
+        else if (first_sighting) ++out.n_first_sighting;
+        else                     ++out.n_in_force;
         out.sats.emplace(sat, g);
     }
     return out;

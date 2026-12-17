@@ -7,6 +7,7 @@
  */
 
 #include "network/solve/ClockAnchor.hpp"
+#include "network/solve/ClockAnchorQClass.hpp"   // networkClockAnchorQ (the satellite's own rate)
 
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
@@ -378,9 +379,11 @@ ClockAnchorFold clockAnchorFoldDecide(const NetworkRunContext& ctx, const std::s
         out.slip_clk  = true;
     }
     if (st.anchored && !out.decoupled) {
-        out.inc_m2    = ctx.knobs.cta_q * dt_sat;
+        // The satellite's own anchored rate (network.clock_anchor_q_classes; network.clock_anchor_q without one).
+        const double q_sat = networkClockAnchorQ(ctx.knobs.cta_q_classes, ctx.entities.sats, sat, ctx.knobs.cta_q);
+        out.inc_m2    = q_sat * dt_sat;
         out.dt_s      = dt_sat;
-        out.rate_m2ps = ctx.knobs.cta_q;
+        out.rate_m2ps = q_sat;
         out.anchored  = true;
     }
     return clockAnchorFoldAt(ctx, out, prev_var);

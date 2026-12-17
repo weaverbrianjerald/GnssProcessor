@@ -213,6 +213,13 @@ struct SsrClockCorrection {
     /// diagonal-R consumer does not apply it (it has no off-diagonal slot).
     /// (M4, contract v2)
     double      code_phase_corr{0.0};
+    /// The satellite's wander term (m): the rms of the 30 s step of the level a user reads through the
+    /// ionosphere-free phase (clock less the ionosphere-free combination of the phase biases), over the
+    /// producer's trailing 30 minutes, the constellation's median taken out (products/WanderTerm.hpp).  An
+    /// internal extension populated only by @c NetworkProductEmitter and carried on the C-record @c wnd= token;
+    /// 0 for every RTCM/IGS-SSR-decoded clock and when @c network.emit_wander_term is off.  Read only by the
+    /// 1 s user's carry (@c network.closed_loop.carry.wander_term).
+    double      wander_m{0.0};
 };
 
 /**

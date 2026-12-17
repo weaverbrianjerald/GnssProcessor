@@ -292,6 +292,8 @@ namespace GnssProcessor {
             u->sigma0_max             = c.value("sigma0_max", u->sigma0_max);
             u->max_iterations      = c.value("max_iterations", u->max_iterations);
             u->trace_spans         = c.value("trace_spans", u->trace_spans);
+            u->wander_term         = c.value("wander_term", u->wander_term);
+            u->wander_floor_m      = c.value("wander_floor_m", u->wander_floor_m);
             const auto refuse = [](const std::string& why) {
                 throw std::runtime_error("network.closed_loop: " + why);
             };
@@ -321,6 +323,7 @@ namespace GnssProcessor {
                 || !non_negative(u->clock_interp_mid_gps_m) || !non_negative(u->clock_interp_mid_gal_m)
                 || !non_negative(u->clock_interp_interval_s) || !non_negative(u->sigma0_max))
                 refuse("carry.growth_*, carry.clock_interp_* and carry.sigma0_max must be 0 or positive");
+            if (!non_negative(u->wander_floor_m)) refuse("carry.wander_floor_m must be 0 or positive");
             if (2.0 * u->white_gps_m.front() * u->white_gps_m.front() + u->growth_v0_m2 <= 0.0
                 || 2.0 * u->white_gal_m.front() * u->white_gal_m.front() + u->growth_v0_m2 <= 0.0)
                 refuse("carry: a row's variance must be positive at a span of 0 (carry.white_*_m or growth_v0_m2)");
@@ -2602,6 +2605,8 @@ namespace GnssProcessor {
         if (network_config_->emit_epoch_end && !network_config_->product_flush_per_epoch)
             log->warn("Network: network.emit_epoch_end is set without network.product_flush_per_epoch: the Z record "
                       "reaches the disk at the stream buffer's pace, and a live tail waits for it");
+        // The satellites' wander term on the wire (the C record's wnd= token).  Off: byte-identical.
+        network_config_->emit_wander_term = jval<bool>(json, "network.emit_wander_term", "emit_wander_term", false);
         if (network_config_->emit_zwd) {
             if (network_config_->product_output_path.empty())
                 log->warn("Network: network.emit_zwd is set but network.product_output_path is empty: no product "
@@ -4334,6 +4339,24 @@ namespace GnssProcessor {
                            "ionosphere, so the datum is never selected by a typo.", s);
             }
         }
+        // Which records the broadcast group delays are latched from: the processing window (the
+        // default), or what a producer started live holds at its start.  A typo is an error: the
+        // two rules pin different values.
+        {
+            const std::string s = jval<std::string>(json, "network.sat_gf_latch", "sat_gf_latch",
+                                                    std::string{"window"});
+            if (s == "window")
+                network_config_->sat_gf_latch = NetworkSatGfLatch::Window;
+            else if (s == "start")
+                network_config_->sat_gf_latch = NetworkSatGfLatch::Start;
+            else
+                throw std::runtime_error("network.sat_gf_latch = '" + s + "' is not one of window|start: the two "
+                                         "rules latch different group delays, so the rule is never chosen by a typo");
+            if (network_config_->sat_gf_latch == NetworkSatGfLatch::Start
+                && network_config_->sat_gf_datum != NetworkSatGfDatum::BroadcastTgd)
+                log->warn("Network: network.sat_gf_latch = start is inert without network.sat_gf_datum = "
+                          "broadcast_tgd (no group delay is latched).");
+        }
         const NetworkSatGfDatum sat_gf_mode = network_config_->sat_gf_datum;
         const bool sat_gf_on = sat_gf_mode != NetworkSatGfDatum::NoneMode;
 
@@ -5089,6 +5112,68 @@ namespace GnssProcessor {
                           "wire's clock refers to the stamped ephemeris (C_wire = C_est + O, "
                           "iode=k).  Fingerprinted; fresh convergence only.", sel);
         }
+        // The Galileo navigation message of the broadcast orbit and clock a priori (brdc_rts only).  The IGS merged
+        // files carry an F/NAV (E1, E5a clock) and an I/NAV (E1, E5b clock) record per upload; "any" (the default)
+        // keeps today's rule, where of two records of one toc the later in file order stays (I/NAV in the IGS files);
+        // "fnav" keeps the F/NAV records only, the clock of the (E1, E5a) pair the network models, as sp3_brdc_clock
+        // does.  The product's S line names the source (galsrc=fnav) and its users set their store the same way.
+        {
+            std::string gs = jval<std::string>(json, "network.brdc_galileo_source", "brdc_galileo_source",
+                                               std::string{"any"});
+            std::transform(gs.begin(), gs.end(), gs.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (gs != "any" && gs != "fnav") {
+                log->error("Network: network.brdc_galileo_source '{}' is not a source; 'any' (every Galileo record, "
+                           "the default) or 'fnav' (the F/NAV records only).", gs);
+                return false;
+            }
+            network_brdc_galileo_fnav_ = (gs == "fnav");
+            if (network_brdc_galileo_fnav_ && network_apriori_source_ != NetworkAprioriSource::BrdcRts) {
+                log->error("Network: network.brdc_galileo_source 'fnav' is read only under network.apriori_source "
+                           "brdc_rts (sp3_brdc_clock already selects F/NAV; sp3 reads no broadcast record).");
+                return false;
+            }
+            if (network_brdc_galileo_fnav_)
+                log->info("Network: network.brdc_galileo_source = fnav: the broadcast a priori takes the Galileo F/NAV "
+                          "records only (the (E1, E5a) clock); the product's S line names it (galsrc=fnav).");
+        }
+        // The feed rule of the broadcast records (brdc_rts only).  "toc" (the default) feeds each record at its toc;
+        // "transmission" at its transmission time plus network.brdc_switch_delay_s, as a live network holds the
+        // records of its stream: the network keeps evaluating and stamping the records it holds until a new one is
+        // the switch delay old.  The S line names both (brdcfeed=, brdcswitch=) for the users.
+        {
+            std::string fr = jval<std::string>(json, "network.brdc_feed", "brdc_feed", std::string{"toc"});
+            std::transform(fr.begin(), fr.end(), fr.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (fr != "toc" && fr != "transmission") {
+                log->error("Network: network.brdc_feed '{}' is not a rule; 'toc' (each record at its clock reference "
+                           "time, the default) or 'transmission' (at its transmission time plus "
+                           "network.brdc_switch_delay_s).", fr);
+                return false;
+            }
+            network_brdc_feed_transmission_ = (fr == "transmission");
+            if (network_brdc_feed_transmission_ && network_apriori_source_ != NetworkAprioriSource::BrdcRts) {
+                log->error("Network: network.brdc_feed 'transmission' is read only under network.apriori_source "
+                           "brdc_rts (sp3_brdc_clock already feeds its records by transmission time).");
+                return false;
+            }
+            network_brdc_switch_delay_s_ = jval<double>(json, "network.brdc_switch_delay_s", "brdc_switch_delay_s", 0.0);
+            if (!std::isfinite(network_brdc_switch_delay_s_) || network_brdc_switch_delay_s_ < 0.0
+                || network_brdc_switch_delay_s_ > 3600.0) {
+                log->error("Network: network.brdc_switch_delay_s {} is out of range (0 to 3600 s).",
+                           network_brdc_switch_delay_s_);
+                return false;
+            }
+            if (network_brdc_switch_delay_s_ > 0.0 && !network_brdc_feed_transmission_) {
+                log->error("Network: network.brdc_switch_delay_s {} is read only with network.brdc_feed "
+                           "'transmission'.", network_brdc_switch_delay_s_);
+                return false;
+            }
+            if (network_brdc_feed_transmission_)
+                log->info("Network: network.brdc_feed = transmission: each broadcast record enters the network's "
+                          "store at its transmission time plus {:g} s (network.brdc_switch_delay_s); the product's "
+                          "S line names both.", network_brdc_switch_delay_s_);
+        }
         // The broadcast a priori tracked by the IF-TD columns (card BRD): read only under
         // sp3_brdc_clock; its requirements are refused at the end of the section, on the
         // resolved values.  Changes the solve; fingerprinted.
@@ -5131,15 +5216,36 @@ namespace GnssProcessor {
             // Phase 3b GIM/SH exclusivity in ApplicationNetwork and conventions §1).
             // estimate_iono_sh forces estimate_sat_code_bias on above, so the only
             // illegal combination is sat-code-bias on with iono_sh off (the GIM path).
-            if (estimate_network_sat_code_bias_ && !estimate_network_iono_sh_) {
+            //
+            // One posture has neither constraint and is still live: no ionosphere
+            // constraint at all (w6_iono_constraint = none) with each satellite's
+            // geometry-free code-bias direction pinned at the broadcast group delay
+            // (sat_gf_datum = broadcast_tgd, validated above).  The pin's value is read
+            // from the navigation message, which a real-time producer receives, so the
+            // slice needs no post-processed product and brdc_rts is accepted with it.
+            // Every other combination is refused as before.
+            const bool code_bias_pinned_at_broadcast_tgd =
+                network_config_->sat_gf_datum == NetworkSatGfDatum::BroadcastTgd
+                && network_config_->w6_iono_constraint == NetworkW6IonoConstraint::None;
+            if (estimate_network_sat_code_bias_ && !estimate_network_iono_sh_
+                && !code_bias_pinned_at_broadcast_tgd) {
                 log->error("Network: network.apriori_source = brdc_rts with "
                            "network.estimate_sat_code_bias but NOT network.estimate_iono_sh — "
                            "the external GIM iono constraint that makes the satellite code bias "
                            "observable is post-processing-only, so the real-time producer has no "
                            "iono constraint for the code-bias slice.  Set network.estimate_iono_sh "
-                           "= true (co-estimate the SH-VTEC field) or drop "
+                           "= true (co-estimate the SH-VTEC field), pin the code bias at the "
+                           "broadcast group delay (network.sat_gf_datum = broadcast_tgd with "
+                           "network.w6_iono_constraint = none), or drop "
                            "network.estimate_sat_code_bias.");
                 return false;
+            }
+            if (estimate_network_sat_code_bias_ && !estimate_network_iono_sh_) {
+                log->info("Network: network.apriori_source = brdc_rts with the satellite code "
+                          "bias pinned at the broadcast group delay (sat_gf_datum = "
+                          "broadcast_tgd, w6_iono_constraint = none): no ionosphere constraint "
+                          "and no post-processed product is needed, so the combination is "
+                          "accepted.");
             }
             // Validation 2 (a warning, because no per-mount dialect declaration exists
             // yet; RTF-3): the producer's SSR orbit corrections must be IGS-SSR 4076
@@ -10316,6 +10422,66 @@ namespace GnssProcessor {
         network_clock_anchor_q_ =
             jval<double>(json, "network.clock_anchor_q",
                          "network_clock_anchor_q", 1e-4);
+        // The anchor's rate classes (network/solve/ClockAnchorQClass): a list of {"system", "block", "q"} or
+        // {"sats", "q"}; empty (default) is one rate for every satellite.  A malformed entry is an error, never a
+        // silent default: a class that does not load would leave a noisy clock under the narrow rate.
+        network_config_->clock_anchor_q_classes.clear();
+        if (jhas(json, "network.clock_anchor_q_classes", "")) {
+            const nlohmann::json& arr = jsection(json, "network.clock_anchor_q_classes", "");
+            if (!arr.is_array()) {
+                log->error("Network: network.clock_anchor_q_classes must be an array of objects such as {}.",
+                           R"([{"system": "G", "block": "BLOCK IIR-M", "q": 6e-5}, {"sats": ["G27"], "q": 2e-5}])");
+                return false;
+            }
+            std::set<std::pair<char, std::string>> seen_blocks;
+            std::set<std::string> seen_sats;
+            for (const auto& v : arr) {
+                const bool obj = v.is_object();
+                const std::string sys   = obj && v.contains("system") && v["system"].is_string()
+                                              ? v["system"].get<std::string>() : std::string{};
+                const std::string block = obj && v.contains("block") && v["block"].is_string()
+                                              ? v["block"].get<std::string>() : std::string{};
+                const double q = obj && v.contains("q") && v["q"].is_number() ? v["q"].get<double>() : 0.0;
+                std::vector<std::string> sats;
+                bool sats_ok = obj && v.contains("sats") && v["sats"].is_array() && !v["sats"].empty();
+                if (sats_ok)
+                    for (const auto& s : v["sats"]) {
+                        const std::string id = s.is_string() ? s.get<std::string>() : std::string{};
+                        if (id.size() != 3 || !std::isalpha(static_cast<unsigned char>(id[0]))
+                            || !std::isdigit(static_cast<unsigned char>(id[1]))
+                            || !std::isdigit(static_cast<unsigned char>(id[2]))) {
+                            sats_ok = false;
+                            break;
+                        }
+                        sats.push_back(id);
+                    }
+                const bool is_block = sys.size() == 1 && !block.empty() && !(obj && v.contains("sats"));
+                const bool is_list  = sats_ok && sys.empty() && block.empty();
+                if (!(is_block || is_list) || !(q > 0.0) || !std::isfinite(q)) {
+                    log->error("Network: network.clock_anchor_q_classes: each entry needs either \"system\" (one "
+                               "letter) and \"block\" (the ATX block type), or \"sats\" (a list such as "
+                               "[\"G27\"]), never both, and \"q\" (> 0, m^2/s): {}", v.dump());
+                    return false;
+                }
+                if (is_block && !seen_blocks.insert({sys[0], block}).second) {
+                    log->error("Network: network.clock_anchor_q_classes: the class {} '{}' is listed twice.",
+                               sys, block);
+                    return false;
+                }
+                for (const std::string& s : sats)
+                    if (!seen_sats.insert(s).second) {
+                        log->error("Network: network.clock_anchor_q_classes: the satellite {} is named twice.", s);
+                        return false;
+                    }
+                network_config_->clock_anchor_q_classes.push_back(
+                    NetworkClockQClass{is_block ? sys[0] : 'G', block, sats, q});
+            }
+            if (!network_config_->clock_anchor_q_classes.empty() && !network_clock_temporal_anchor_) {
+                log->error("Network: network.clock_anchor_q_classes needs network.clock_temporal_anchor: the "
+                           "classes are rates of the anchored fold, and without the anchor nothing folds at them.");
+                return false;
+            }
+        }
         network_clock_anchor_var_floor_m2_ =
             jval<double>(json, "network.clock_anchor_var_floor_m2",
                          "network_clock_anchor_var_floor_m2", 0.0);
@@ -14440,6 +14606,11 @@ namespace GnssProcessor {
             // replay's test delay.  Consumer side only, default 0, byte-identical.
             clc.epoch_wait_s             = cl.value("epoch_wait_s", 0.0);
             clc.replay_latency_s         = cl.value("replay_latency_s", 0.0);
+            // The receiver's lag behind the transmission of its broadcast records, a test key of the replay of a
+            // broadcast-referenced wire fed by transmission time (read and checked against the product in the replay).
+            clc.brdc_receiver_lag_s      = cl.value("brdc_receiver_lag_s", 0.0);
+            if (!std::isfinite(clc.brdc_receiver_lag_s) || clc.brdc_receiver_lag_s < 0.0)
+                throw std::runtime_error("network.closed_loop.brdc_receiver_lag_s must not be negative");
             if (!(clc.epoch_wait_s >= 0.0) || !(clc.replay_latency_s >= 0.0))
                 throw std::runtime_error("network.closed_loop.epoch_wait_s and replay_latency_s must not be negative");
             if (clc.replay_latency_s > 0.0 && clc.epoch_wait_s < clc.replay_latency_s)

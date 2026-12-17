@@ -488,6 +488,17 @@ namespace GnssProcessor {
          */
         bool          live{ false };
         /**
+         * @brief A test lag of the receiver's broadcast records on the replay of a broadcast-referenced wire
+         *        (@c network.closed_loop.brdc_receiver_lag_s, default 0).
+         *
+         * Read only when the product's S line names the transmission feed (@c brdcfeed=transmission): the replay then
+         * feeds each broadcast record into the user's store this many seconds after its transmission time, as a
+         * receiver that hears its records late.  Below the network's switch delay (@c brdcswitch=) the user holds every
+         * record the network stamps; above it the stamped-record rule leaves a satellite out until its record arrives.
+         * Refused when negative, or above 0 on a product fed by toc.  A test key, never for a live user.
+         */
+        double        brdc_receiver_lag_s{ 0.0 };
+        /**
          * @brief Apply the network's slant ionosphere, read from a network run's traces, to the consumer
          *        (@c network.closed_loop.iono_file, default false, byte-identical when off).
          *
@@ -1574,6 +1585,26 @@ namespace GnssProcessor {
     };
 
     /**
+     * @brief Which navigation records the broadcast group delay of the geometry-free pin is
+     *        latched from (@c network.sat_gf_latch; read only with
+     *        @c network.sat_gf_datum = broadcast_tgd).
+     *
+     * Either rule gives one value per satellite for the producer's life, so the datum cannot
+     * churn within a run.  @c Window, the default, takes the low median of the satellite's
+     * healthy records whose clock epoch lies in the processing window (the start plus
+     * @c processing.max_duration_s): the pin of a satellite whose broadcast value changes later
+     * in the window then depends on how long the run is.  @c Start takes only what a producer
+     * started live holds at its start: the record in force among those already transmitted
+     * (the transmission time, else the clock epoch), and for a satellite with no record by
+     * then its first record.  A resume with the chain-memory restore keeps the writer's values
+     * under either rule.
+     */
+    enum class NetworkSatGfLatch {
+        Window,   ///< (default) the low median of the healthy records in the processing window
+        Start     ///< the record in force at the start among those transmitted by then, else the first record
+    };
+
+    /**
      * @brief Ionosphere constraint of the W6 satellite code-bias slice
      *        (@c network.w6_iono_constraint) (
      *        docs/record/refound/RF-0_baseline_2026-09-14.md).
@@ -2380,6 +2411,24 @@ namespace GnssProcessor {
     };
 
     /**
+     * @brief One rate class of the satellite clock anchor: the satellites of one block, or the satellites named,
+     *        take their own anchored random-walk rate (@c network.clock_anchor_q_classes).
+     *
+     * A class names either a block (@ref system and @ref block: every satellite of that constellation whose
+     * antenna file's block type at the run's start matches, compared without spaces and in upper case) or a list
+     * of satellites (@ref sats, e.g. "G27"), never both.  A satellite named in a list takes the first list naming
+     * it; else the first block class whose block it has; else @c network.clock_anchor_q.  The rate replaces
+     * @c network.clock_anchor_q wherever the anchor reads it for that satellite: the anchored fold, the pinned
+     * pivot's walk in the pivot frame and the clock-level monitor's contrast.
+     */
+    struct NetworkClockQClass {
+        char                     system{ 'G' };   ///< Constellation letter of a block class ('G'); unused for a list.
+        std::string              block{};         ///< ATX block type of a block class ("BLOCK IIR-M"); empty for a list.
+        std::vector<std::string> sats{};          ///< The satellites of a list class ("G27"); empty for a block class.
+        double                   q_m2ps{ 0.0 };   ///< The class's anchored random-walk rate (m^2/s), > 0.
+    };
+
+    /**
      * @brief The in-run estimate of each satellite's band-5 phase-bias drift (@c network.sat_phase_bias_drift.*;
      *        network/carry/PhaseBiasDrift.hpp).
      *
@@ -2467,6 +2516,16 @@ namespace GnssProcessor {
         /// @c product_flush_per_epoch (warned without it).  A live tail of a build before this key flags @c Z and
         /// turns unhealthy, as with @ref emit_zwd.  False: no record, no token, the product file byte-identical.
         bool emit_epoch_end{false};
+        /// The satellites' wander term on the wire (@c network.emit_wander_term, default false): each C record carries
+        /// @c wnd=<m>, the rms over the trailing 30 minutes of the 30 s step of the satellite's level (the clock less
+        /// the ionosphere-free combination of its pair's phase biases), read across a broadcast record change, without
+        /// the steps the wire declares (datum changes, marks, changes of the integer flags or counters), the
+        /// constellation's median taken out; 10 steps or more, else no token (products/WanderTerm.hpp).  The S line
+        /// carries @c wnd=1 and the legend declares the token.  Computed after the emission from what the wire
+        /// carries: the solve, its integers and every other record are unchanged.  Not carried across a warm resume
+        /// (the term starts again, silently, for 5 minutes).  Read by the 1 s user's carry
+        /// (@c network.closed_loop.carry.wander_term).  False: no token, the product file byte-identical.
+        bool emit_wander_term{false};
 
         // --- Per-station compute parallelism (PASS A geometry + PASS B assembly) ---
         // The per-station geometry/measurement-model work is embarrassingly
@@ -2622,6 +2681,10 @@ namespace GnssProcessor {
         /// @c Plan::declared_dimension is untouched.  Requires
         /// @c w6_iono_constraint = @c None.  Solve-affecting when armed.
         NetworkSatGfDatum sat_gf_datum{ NetworkSatGfDatum::NoneMode };
+        /// Which navigation records the broadcast group delays are latched from
+        /// (@ref NetworkSatGfLatch).  Default @c Window is the rule before the key, unchanged.
+        /// Read only with @ref sat_gf_datum = @c BroadcastTgd.
+        NetworkSatGfLatch sat_gf_latch{ NetworkSatGfLatch::Window };
         /// Time-link the RHS of the geometry-free rows: a change pin on the
         /// geometry-free combination that carries the previous kept epoch's solved
         /// value, with the absolute `c*T_GD` (or 0 under @c Zero) used only at first
@@ -2759,6 +2822,14 @@ namespace GnssProcessor {
         /// @c network.sat_phase_bias_drift.*: the in-run band-5 phase-bias drift estimate (NetworkPbDriftConfig).
         /// Takes precedence over a class for a drifting satellite.  Fingerprinted when enabled.
         NetworkPbDriftConfig sat_phase_bias_drift{};
+        /// @c network.clock_anchor_q_classes: the satellite clock anchor's rate classes, a list of objects
+        /// {"system": "G", "block": "BLOCK IIR-M", "q": 6e-5} or {"sats": ["G27", "E19"], "q": 2e-5}
+        /// (NetworkClockQClass).  An anchored satellite of a class folds at the class's rate instead of
+        /// network.clock_anchor_q; the pinned pivot's walk in the pivot frame (network.clock_pivot_frame_q) and the
+        /// clock-level monitor's contrast take the same rate.  Needs network.clock_temporal_anchor (refused
+        /// without it).  The blocks are resolved once at setup (network/solve/ClockAnchorQClass).  Fingerprinted
+        /// when non-empty.  Empty (default): one rate for every satellite, byte-identical.
+        std::vector<NetworkClockQClass> clock_anchor_q_classes{};
         /// A network station contributes, as code-only rows, every allow-listed band-1
         /// code it reports for a satellite besides the code its canonical latch selected
         /// (docs/record/refound/SCC_second_code_channel_2026-09-21.md, R1).

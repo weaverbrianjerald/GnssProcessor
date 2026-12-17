@@ -979,7 +979,11 @@ public:
         Window,                      ///< its healthy records whose clock epoch lies in the window
         InForceAtStart,              ///< none in the window: the healthy record in force at its start
         AllUnhealthy,                ///< no healthy record at all: the window rule over all records
-        AllUnhealthyInForceAtStart   ///< no healthy record at all, and none in the window
+        AllUnhealthyInForceAtStart,  ///< no healthy record at all, and none in the window
+        AtStart,                     ///< (start rule) the record in force at the start among the healthy ones transmitted by then
+        FirstSighting,               ///< (start rule) none transmitted by the start: the same rule at its first record
+        AllUnhealthyAtStart,         ///< (start rule) records transmitted by the start, none of them healthy
+        AllUnhealthyFirstSighting    ///< (start rule) a first sighting whose records then are all unhealthy
     };
 
     /// One satellite's run-latched broadcast group delay.
@@ -1000,7 +1004,9 @@ public:
         long long outside_window{0};      ///< records outside the window, after those two filters
         int n_window{0};                  ///< healthy satellites on the window rule
         int n_in_force{0};                ///< healthy satellites on the record in force at the start
-        int n_all_unhealthy{0};           ///< satellites with no healthy record at all
+        int n_all_unhealthy{0};           ///< satellites with no healthy record at all (start rule: when latched)
+        int n_first_sighting{0};          ///< (start rule) healthy satellites latched at their first record
+        long long not_yet_transmitted{0}; ///< (start rule) records available only after the latch instant
     };
 
     /**
@@ -1030,6 +1036,38 @@ public:
      */
     static GroupDelayLatch latchBroadcastGroupDelays(const std::vector<BroadcastEphemeris>& nav,
                                                      double t0_gps_s, double t1_gps_s);
+
+    /**
+     * @brief Latch each satellite's broadcast group delay from the records a producer started
+     *        live holds at its start (@c network.sat_gf_latch = start).
+     *
+     * A record is held from the instant it is available: its transmission time when the
+     * navigation file gives one, else its clock epoch.  Each satellite takes the record in force
+     * at @p t0_gps_s among those it holds then: the healthy ones (all of them when none is
+     * healthy), of those Galileo's F/NAV (E1, E5a) ones when present (data-source bits 1 and 8),
+     * and of those the latest available (ties: the latest clock epoch, then the last in the
+     * file).  A satellite with no record available by @p t0_gps_s is latched at its first
+     * sighting: the same rule at the instant of its first record.  No later record and no window
+     * end enter, so the latch does not depend on how long the run is.  A satellite whose held
+     * records are all unhealthy keeps the latest of them for the producer's life, even when a
+     * healthy record follows: on purpose, since an unhealthy satellite's group delay is usually the
+     * same broadcast number, and a value replaced when the healthy record arrived would step the
+     * datum within the run.  The setup's log line names these satellites.  The rule reads a
+     * navigation file up to the transmission times: it stands for what a stream would have given
+     * at the start, not for a stream.  A latched value that is
+     * the same broadcast value as the file's first record (within
+     * @ref kSameBroadcastGroupDelayS) keeps that record's exact bits, as in
+     * @ref latchBroadcastGroupDelays.  GLONASS records are skipped.
+     *
+     * @param nav      The parsed navigation records, file order.
+     * @param t0_gps_s The producer's start (its first processed epoch), continuous GPS seconds.
+     * @return Every satellite's latch (reasons @c AtStart, @c FirstSighting and their
+     *         all-unhealthy forms) and the counts: @c n_in_force (at the start),
+     *         @c n_first_sighting, @c n_all_unhealthy, and the records set aside
+     *         (@c not_yet_transmitted, @c dropped_unhealthy, @c dropped_inav).
+     */
+    static GroupDelayLatch latchBroadcastGroupDelaysAtStart(const std::vector<BroadcastEphemeris>& nav,
+                                                            double t0_gps_s);
 
     /**
      * @brief Map a (constellation, code signal) to its channel family (FAMILY-GF).

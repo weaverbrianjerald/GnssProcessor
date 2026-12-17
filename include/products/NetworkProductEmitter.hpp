@@ -55,6 +55,7 @@
 
 #include "products/PhaseStepClassTest.hpp"     // the step-class declaration (network.disc_step_class_pairs)
 #include "products/PhaseVisibleStepTest.hpp"   // the phase-visible step test (network.disc_phase_visible)
+#include "products/WanderTerm.hpp"             // the wander term (network.emit_wander_term)
 #include "rtcm/RtcmTypes.hpp"   // GnssTime, SSR record structs
 
 #include <array>
@@ -135,6 +136,27 @@ struct NetworkSatSolution {
     /// emitter's code-bias value-jump test, in the producer and in a replay.  Empty unless
     /// the follow moved a column.
     std::map<std::string, double>           cb_level_step_m;
+    /// Change of the stamped broadcast record at this emission (m): the amount by which
+    /// @c clock_c0_m moved only because the broadcast record a user adds it to changed
+    /// since this satellite's previous stamp.  It is the old record's satellite clock less
+    /// the new one's at the switch (under @c network.apriori_source @c sp3_brdc_clock the
+    /// change of the wire offset, O_new - O_old), plus under @c brdc_rts the change of the
+    /// broadcast orbit's radial position, which the clock absorbs there.  The user adds the
+    /// new record's clock (and computes the new record's orbit), so the level a user reads
+    /// did not move by it.  The emitter re-bases this satellite's stored clock baselines by
+    /// it before its continuity tests (the step-class test, the phase-visible test, the
+    /// purity check of a scoped datum change and the continuity guard), so those tests
+    /// compare that level across the switch, and what remains above a test's bar is a real
+    /// step.  Not serialized.  0 when the record did not change or its step is not known;
+    /// always 0 on the precise a priori, where nothing moves.
+    double                                  record_step_m{0.0};
+    /// The satellite's wander term (m): the rms over the trailing 30 minutes of the 30 s step of its level, the clock
+    /// less the ionosphere-free combination of its pair's phase biases, the constellation's median taken out
+    /// (products/WanderTerm.hpp).  Stamped by the producer with @c network.emit_wander_term after the emission
+    /// (NetworkProductEmitter::stampWanderTerm) and serialized as the C-record @c wnd= token, written only when
+    /// positive, so a wire without the key is byte-identical; read back by NetworkProductReader and carried into the
+    /// store's clock record (SsrClockCorrection::wander_m).  0: no token (the key off, or fewer than 10 steps).
+    double                                  wander_m{0.0};
     /// Broadcast ephemeris version (IODE, in the IGS-SSR matching convention) that the
     /// estimable clock @c clock_c0_m is a delta against, threaded from the producer
     /// emission path in @c brdc_rts mode (RTF-2).  -1 means sp3 mode or
@@ -501,6 +523,29 @@ public:
     /// @return Count over emissions.
     long long stepClassClassOnly() const { return sc_class_only_; }
 
+    /// @brief Satellite emissions whose stored clock baselines were re-based by a broadcast record
+    ///        change (@ref NetworkSatSolution::record_step_m nonzero), every emission so far.
+    /// @return Count over the run; 0 on the precise a priori.
+    long long recordStepRebases() const { return record_rebases_; }
+    /// @brief Largest |record step| re-based so far.
+    /// @return Metres; 0 when none.
+    double recordStepMaxAbsM() const { return record_rebase_max_abs_m_; }
+    /// @brief Emitted clocks whose stamped record differs from the satellite's previous stamp and that
+    ///        carried no record step (the step was not known): the continuity tests read them as before.
+    /// @return Count over the run.
+    long long recordChangesUnstepped() const { return record_changes_unstepped_; }
+    /// @brief The broadcast record (IODE) stamped on this satellite's last emitted clock.
+    ///
+    /// Under @c brdc_rts the emit preparation reads it to tell a record change between two
+    /// emissions of the satellite and to form @ref NetworkSatSolution::record_step_m.  Not
+    /// carried across a warm resume: the first emission after a restore has no previous stamp.
+    /// @param sat Satellite id ("G01").
+    /// @return The IODE (IGS-SSR matching convention); -1 when none was stamped.
+    int lastStampedIode(const std::string& sat) const {
+        const auto it = last_clock_iode_.find(sat);
+        return it == last_clock_iode_.end() ? -1 : it->second;
+    }
+
     /**
      * @brief Declare satellite signals the chain released at this epoch (the step declaration's release
      *        increments).
@@ -631,6 +676,34 @@ public:
      * @param sol The epoch's solution as emitted (its P-record flags are lowered in place).
      */
     void applyContinuityGuardFlags(NetworkSolutionEpoch& sol) const;
+
+    /// @brief Arm the wander term (@c network.emit_wander_term): @ref stampWanderTerm then gives the satellites their
+    ///        tokens.  The term's state is not carried across a warm resume (a restored emitter starts it again).
+    void armWanderTerm() { wander_armed_ = true; }
+    /// @brief Whether the wander term is armed.
+    /// @return True after @ref armWanderTerm.
+    bool wanderTermArmed() const { return wander_armed_; }
+    /// @brief The wander term's tallies over the run (products/WanderTerm.hpp).
+    /// @return The counters.
+    const WanderCounters& wanderCounters() const { return wander_.counters(); }
+    /**
+     * @brief Give each satellite of @p sol its wander token and put it on the store's clock record
+     *        (@c network.emit_wander_term; products/WanderTerm.hpp).
+     *
+     * Runs after @ref emitToStore, whose counters of this emission it reads, and after
+     * @ref applyContinuityGuardFlags, whose flags the file carries, and before the file write, so the store and the
+     * file carry the same token.  A satellite enters with a clock and both phase biases of its pair
+     * (@ref wanderPair); what the wire declares at this emission (a datum change of its constellation, a mark of the
+     * satellite) keeps its step out.  Nothing happens when the term is not armed.
+     *
+     * @param sol           The epoch as emitted; each satellite's @c wander_m is written (0 without a token).
+     * @param store         The store @ref emitToStore filled; each clock record with a token takes it.
+     * @param global_bump   The wire declares a datum change of every constellation at this emission.
+     * @param datum_consts  The constellations whose datum change it declares.
+     * @param retro_sats    The satellites it marks (the R record).
+     */
+    void stampWanderTerm(NetworkSolutionEpoch& sol, SsrCorrectionStore& store, bool global_bump,
+                         const std::set<char>& datum_consts, const std::set<std::string>& retro_sats);
 
     /**
      * @brief Both edges of the phase-visible step test (standing invariant 7), counted over
@@ -1110,6 +1183,33 @@ private:
     // All of this state is populated only when the test is armed, so with it off the
     // emitter carries no extra state and its serialized section is unchanged.
     int disc_pv_min_sats_{0};          ///< Minimum voters for the median; 0 = the legacy phase test.
+
+    // --- The wander term (network.emit_wander_term) -----------------------------------------
+    // Fed only when armed; not serialized, so a warm resume starts it again.
+    bool       wander_armed_{false};   ///< See armWanderTerm().
+    WanderTerm wander_;                ///< The satellites' steps and tokens.
+
+    // --- The broadcast record change (NetworkSatSolution::record_step_m) -------------------
+    // The record a satellite's last emitted clock was stamped with, and the re-base tally.  The
+    // map fills only from records stamped with an IODE (the broadcast a priori), so on the
+    // precise a priori it stays empty and nothing below moves.
+    std::map<std::string, int> last_clock_iode_;   ///< "sat" -> IODE of its last emitted clock.
+    long long record_rebases_{0};                  ///< See recordStepRebases().
+    double    record_rebase_max_abs_m_{0.0};       ///< See recordStepMaxAbsM().
+    long long record_changes_unstepped_{0};        ///< See recordChangesUnstepped().
+    /**
+     * @brief Re-base one satellite's stored clock baselines by a broadcast record change.
+     *
+     * Each continuity test keeps a baseline built from the emitted clock at earlier emissions;
+     * a record change moved the emitted clock by @p step_m while the level a user reads did not
+     * move.  Adding @p step_m to every stored clock term of @p sat (the step-class levels, the
+     * phase-visible baselines, the purity check's history and the continuity guard's levels)
+     * expresses them in the new record's terms, so each test compares the level a user reads.
+     *
+     * @param sat    Satellite id.
+     * @param step_m The record step (m), @ref NetworkSatSolution::record_step_m.
+     */
+    void rebaseRecordStep_(const std::string& sat, double step_m);
 
     // --- The step-class declaration (network.disc_step_class_pairs; no family = off) -------
     // Populated only when armed, so with it off the emitter carries no extra state.

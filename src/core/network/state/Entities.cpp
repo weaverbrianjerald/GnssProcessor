@@ -1497,6 +1497,7 @@ const std::vector<EntityWriterRow> kEntityWriters = {
     {"networkSdEwlAr", "network/ar/SdEwlAr.cpp", "constellations los stations"},
     {"networkAprioriClockTrack", "network/assembly/AprioriClockTrack.cpp", "sats"},
     {"networkPhaseBiasQClassArm", "network/carry/PhaseBiasQClass.cpp", "sats"},
+    {"networkClockAnchorQClassArm", "network/solve/ClockAnchorQClass.cpp", "sats"},
     {"networkPhaseBiasDriftEpoch", "network/carry/PhaseBiasDrift.cpp", "los sats"},
     {"networkMeasurementAdmission", "network/assembly/MeasurementAdmission.cpp", "stations"},
     {"networkSecondBandAdmission", "network/assembly/SecondBandAdmission.cpp", "stations"},

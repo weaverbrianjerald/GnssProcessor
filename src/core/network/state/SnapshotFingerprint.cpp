@@ -431,6 +431,19 @@ const FingerprintToken kFingerprintTokens[] = {
                                    s.k.cta_sigma_floor_m, s.k.cta_recouple_ep,
                                    s.k.cta_resolve)};
      }},
+    // The anchor's rate classes: a satellite of a class carried another anchored rate, so a snapshot written
+    // without them (or with others) does not resume.  Appended only when non-empty (the anchor armed).
+    {"network.clock_anchor_q_classes", [](Scope s) { return !s.k.cta_q_classes.empty(); },
+     [](Scope s) {
+         Tokens t;
+         for (const NetworkClockQClass& c : s.k.cta_q_classes) {
+             std::string who;
+             for (const std::string& sat : c.sats) who += (who.empty() ? "" : "+") + sat;
+             t.push_back(c.sats.empty() ? fmt::format("ctaq:{}:{}:{}", c.system, c.block, val(c.q_m2ps))
+                                        : fmt::format("ctaq:{}:{}", who, val(c.q_m2ps)));
+         }
+         return t;
+     }},
     // Gauge-free fold: a snapshot written by a gauge-free run holds a carry whose
     // clock information is in a different subspace, so a resume cannot cross the
     // flip.  Appended only when armed, so a plain-anchor lineage keeps its fingerprint.
@@ -499,6 +512,16 @@ const FingerprintToken kFingerprintTokens[] = {
     // is unchanged.
     {"network.brdc_select", [](Scope s) { return s.config.networkAprioriBrdcClock(); },
      [](Scope s) { return Tokens{fmt::format("nbp:sel={}", static_cast<int>(s.config.networkBrdcSelect()))}; }},
+    // Under brdc_rts the Galileo message, the feed rule and the switch delay decide which broadcast record each
+    // carried clock refers to at each epoch, so they are part of the frame.  Appended only when one is not the
+    // default, so every other fingerprint is unchanged.
+    {"network.brdc_galileo_source, network.brdc_feed, network.brdc_switch_delay_s",
+     [](Scope s) { return s.config.networkBrdcGalileoFnav() || s.config.networkBrdcFeedTransmission(); },
+     [](Scope s) {
+         return Tokens{fmt::format("brdcfeed:gal={},tx={},sw={}", s.config.networkBrdcGalileoFnav() ? "fnav" : "any",
+                                   s.config.networkBrdcFeedTransmission() ? 1 : 0,
+                                   s.config.networkBrdcSwitchDelayS())};
+     }},
     // The tracked a priori puts the carried clock on the frame a + U: a resume across the
     // knob would fold a clock carry in the other frame.  Appended only when armed.
     {"network.apriori_clock_track",
