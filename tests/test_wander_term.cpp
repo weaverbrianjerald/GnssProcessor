@@ -368,15 +368,22 @@ TEST(WanderTermWire, TheTokenRoundTripsAndAWireWithoutTheKeyIsUnchanged) {
 // The user's carry and the keys
 // ---------------------------------------------------------------------------------------------------------------
 
-TEST(WanderTermCarry, TheVarianceIsTheTokenSquaredTimesTheSpanOverThirtySeconds) {
+// The variance is the token's excess over the floor, in quadrature, times the span over 30 s.
+TEST(WanderTermCarry, TheVarianceIsTheTokensExcessOverTheFloorTimesTheSpanOverThirtySeconds) {
     UserCarryConfig cfg;
+    EXPECT_DOUBLE_EQ(cfg.wander_floor_m, 0.002);
     EXPECT_EQ(carryWanderVariance(cfg, 0.01, 30.0), 0.0);       // key off
     cfg.wander_term = true;
     EXPECT_EQ(carryWanderVariance(cfg, 0.0, 30.0), 0.0);        // no token
     EXPECT_EQ(carryWanderVariance(cfg, std::nan(""), 30.0), 0.0);
+    EXPECT_EQ(carryWanderVariance(cfg, 0.0015, 30.0), 0.0);     // under the floor
+    EXPECT_EQ(carryWanderVariance(cfg, 0.002, 30.0), 0.0);      // at the floor
+    const double excess = 0.01 * 0.01 - 0.002 * 0.002;
+    EXPECT_NEAR(carryWanderVariance(cfg, 0.01, 30.0), excess, 1e-15);
+    EXPECT_NEAR(carryWanderVariance(cfg, 0.01, 15.0), 0.5 * excess, 1e-15);
+    EXPECT_NEAR(carryWanderVariance(cfg, 0.01, -5.0), excess / 6.0, 1e-15);   // a span back from a later anchor
+    cfg.wander_floor_m = 0.0;                                    // no floor: the bare token
     EXPECT_NEAR(carryWanderVariance(cfg, 0.01, 30.0), 1.0e-4, 1e-15);
-    EXPECT_NEAR(carryWanderVariance(cfg, 0.01, 15.0), 0.5e-4, 1e-15);
-    EXPECT_NEAR(carryWanderVariance(cfg, 0.01, -5.0), 1.0e-4 / 6.0, 1e-15);   // a span back from a later anchor
 }
 
 TEST(WanderTermConfig, BothKeysAreOffByDefaultAndLoad) {
@@ -386,11 +393,23 @@ TEST(WanderTermConfig, BothKeysAreOffByDefaultAndLoad) {
     EXPECT_FALSE(def.config.getNetworkConfig().emit_wander_term);
     ASSERT_TRUE(def.config.getNetworkConfig().closed_loop.carry);
     EXPECT_FALSE(def.config.getNetworkConfig().closed_loop.carry->wander_term);
+    EXPECT_DOUBLE_EQ(def.config.getNetworkConfig().closed_loop.carry->wander_floor_m, 0.002);
 
     const auto on = loadNetworkConfigCapturing(
-        "wnd_on", "    \"emit_wander_term\": true,\n    \"closed_loop\": { \"carry\": { \"wander_term\": true } },\n");
+        "wnd_on", "    \"emit_wander_term\": true,\n"
+                  "    \"closed_loop\": { \"carry\": { \"wander_term\": true, \"wander_floor_m\": 0.003 } },\n");
     ASSERT_TRUE(on.ok) << on.text;
     EXPECT_TRUE(on.config.getNetworkConfig().emit_wander_term);
     ASSERT_TRUE(on.config.getNetworkConfig().closed_loop.carry);
     EXPECT_TRUE(on.config.getNetworkConfig().closed_loop.carry->wander_term);
+    EXPECT_DOUBLE_EQ(on.config.getNetworkConfig().closed_loop.carry->wander_floor_m, 0.003);
+
+    bool refused = false;
+    try {
+        refused = !loadNetworkConfigCapturing(
+                       "wnd_neg", "    \"closed_loop\": { \"carry\": { \"wander_floor_m\": -0.001 } },\n").ok;
+    } catch (const std::exception&) {
+        refused = true;
+    }
+    EXPECT_TRUE(refused);
 }

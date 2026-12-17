@@ -108,9 +108,15 @@ namespace GnssProcessor {
         bool trace_spans{ false };
         /// @c network.closed_loop.carry.wander_term (default false): a carry row of a satellite whose clock record
         /// carries the wire's wander term (the C record's @c wnd=, @c network.emit_wander_term) takes the variance
-        /// wnd^2 * span / 30 s on top of the model above, a random walk of the satellite's level from the anchor.
-        /// A record without the token adds nothing.  Only the carry reads it; the filter never does.
+        /// max(0, wnd^2 - wander_floor_m^2) * span / 30 s on top of the model above, a random walk of the
+        /// satellite's level from the anchor.  A record without the token adds nothing.  Only the carry reads it;
+        /// the filter never does.
         bool wander_term{ false };
+        /// @c network.closed_loop.carry.wander_floor_m (default 0.002 m): the part of the wire's token the model
+        /// above already holds, taken out in quadrature.  The wire's token on quiet satellites is about 2 mm, the
+        /// network's own step noise, which the white terms and the growth already carry.  The network writes the
+        /// bare rms, so this floor changes without a new product.  0 or positive.
+        double wander_floor_m{ 0.002 };
 
         /// @brief True under the cadence "network_epochs".
         bool atNetworkEpochs() const { return cadence == "network_epochs"; }

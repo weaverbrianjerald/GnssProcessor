@@ -92,12 +92,13 @@ namespace GnssProcessor {
                             double tow_anchor, double tow);
 
     /**
-     * @brief The variance the wire's wander term adds to a carry row (m^2): wnd^2 * span / 30 s, the satellite's level
-     *        as a random walk from the anchor (@c network.closed_loop.carry.wander_term; products/WanderTerm.hpp).
+     * @brief The variance the wire's wander term adds to a carry row (m^2): max(0, wnd^2 - floor^2) * span / 30 s,
+     *        the satellite's level as a random walk from the anchor, less the part the row's model already holds
+     *        (@c network.closed_loop.carry.wander_term and @c wander_floor_m; products/WanderTerm.hpp).
      * @param cfg       The carry settings.
-     * @param wander_m  The satellite's token (SsrClockCorrection::wander_m); 0 without one.
+     * @param wander_m  The satellite's token (SsrClockCorrection::wander_m, the bare rms); 0 without one.
      * @param span_s    Seconds from the anchor to t.
-     * @return The variance; 0 with the key off or without a token.
+     * @return The variance; 0 with the key off, without a token or with a token at or under the floor.
      */
     double carryWanderVariance(const UserCarryConfig& cfg, double wander_m, double span_s);
 
@@ -305,10 +306,11 @@ namespace GnssProcessor {
         std::vector<double> step_float_m, step_held_m;
         long long step_unmeasured{ 0 };    ///< Changes of anchor whose old carry of that second did not solve.
         /// The wire's wander term (network.closed_loop.carry.wander_term), over every carry solve (the carry, the span
-        /// trace and the step at a change of anchor): rows that took a token, rows whose record carried none, and the
-        /// largest token taken (m).
-        long long wander_rows{ 0 }, wander_rows_none{ 0 };
+        /// trace and the step at a change of anchor): rows that took a token, those of them above the floor (widened),
+        /// rows whose record carried none, the largest token taken (m) and each satellite's last token (m, bare rms).
+        long long wander_rows{ 0 }, wander_rows_above{ 0 }, wander_rows_none{ 0 };
         double    wander_max_m{ 0.0 };
+        std::map<std::string, double> wander_last_m;
     };
 
 }  // namespace GnssProcessor

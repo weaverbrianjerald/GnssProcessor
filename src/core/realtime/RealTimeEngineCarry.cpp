@@ -387,8 +387,13 @@ CarrySolution RealTimeEngine::carryFrom_(CarryAnchor& a, const std::vector<Rinex
                 const double wnd = w == wander.end() ? 0.0 : w->second;
                 r.var_m2 += carryWanderVariance(cfg, wnd, dt);
                 if (it == 0) {
-                    if (wnd > 0.0) ++carry_counters_.wander_rows;
-                    else ++carry_counters_.wander_rows_none;
+                    if (wnd > 0.0) {
+                        ++carry_counters_.wander_rows;
+                        if (wnd > cfg.wander_floor_m) ++carry_counters_.wander_rows_above;
+                        carry_counters_.wander_last_m[sat] = wnd;
+                    } else {
+                        ++carry_counters_.wander_rows_none;
+                    }
                     carry_counters_.wander_max_m = std::max(carry_counters_.wander_max_m, wnd);
                 }
             }
@@ -663,10 +668,23 @@ void RealTimeEngine::logCarrySummary(const char* tag) const {
         log->info("[{}] user late updates: {} (the network epoch run after later seconds); satellites left out of a "
                   "late anchor for a break after its time: {}",
                   tag, c.late_updates, c.anchor_broken_after);
-    if (carry_cfg_->wander_term)
-        log->info("[{}] user carry wander term (wnd^2 * span / 30 s, every carry solve): {} rows took a token, {} rows "
-                  "had none; largest token {:.4f} m",
-                  tag, c.wander_rows, c.wander_rows_none, c.wander_max_m);
+    if (carry_cfg_->wander_term) {
+        const double floor_m = carry_cfg_->wander_floor_m;
+        std::vector<double> last;
+        std::size_t above = 0;
+        for (const auto& [sat, w] : c.wander_last_m) {
+            last.push_back(w);
+            if (w > floor_m) ++above;
+        }
+        const auto [last_med, last_max] = median_largest(last);
+        (void)last_max;
+        log->info("[{}] user carry wander term ((wnd^2 - ({:.1f} mm)^2) * span / 30 s, every carry solve): {} rows "
+                  "took a token ({} above the floor, widened), {} rows had none; largest token {:.4f} m",
+                  tag, 1e3 * floor_m, c.wander_rows, c.wander_rows_above, c.wander_rows_none, c.wander_max_m);
+        log->info("[{}] user carry wander term, each satellite's last token (the wire's bare rms): {} satellites, "
+                  "median {:.2f} mm, {} above the floor of {:.1f} mm",
+                  tag, last.size(), 1e3 * last_med, above, 1e3 * floor_m);
+    }
 }
 
 }  // namespace GnssProcessor
