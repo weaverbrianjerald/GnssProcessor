@@ -9,6 +9,7 @@
 #include "realtime/RealTimeEngine.hpp"
 #include "realtime/RtStateSnapshot.hpp"  // complete type for staged_rt_snap_'s destructor
 #include "realtime/NetworkZwdPrior.hpp"  // complete type for zwd_prior_'s destructor
+#include "realtime/NetworkRegionalWire.hpp"  // complete type for regional_wire_'s destructor
 #include "aiding/ImuAidingSource.hpp"   // full type for aiding_manager_->imu() wiring
 #include "app/EpochUpdateSupport.hpp"
 #include "products/ProductCache.hpp"

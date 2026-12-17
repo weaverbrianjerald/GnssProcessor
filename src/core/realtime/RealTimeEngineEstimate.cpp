@@ -22,6 +22,7 @@
 #include "filter/StateKeySchema.hpp"    // makeAmbiguityKey
 #include "config/NetworkConfigTypes.hpp"
 #include "realtime/NetworkZwdPrior.hpp"   // the user's wet-delay seed (network.closed_loop.zwd_prior)
+#include "realtime/NetworkRegionalWire.hpp"   // the regional wire's events and the station events (card RGW)
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -288,7 +289,14 @@ void RealTimeEngine::applyNetworkZwdPrior_(RtEpochContext& ctx) {
     if (ti >= static_cast<std::size_t>(x.size())) return;
     const double sd = std::sqrt(std::max(0.0, state_manager_->getStateVariance(static_cast<int>(ti))));
     const double tow_s = TimeUtils::continuousGpsSeconds(ctx.current_time);
+    if (std::isnan(regional_seed_first_s_)) regional_seed_first_s_ = tow_s;   // the station events' span (card RGW)
+    regional_seed_last_s_ = tow_s;
+    const int no_epoch_before = zwd_prior_->counters().no_epoch;
     const ZwdSeedDecision d = zwd_prior_->decide(tow_s, sd, config_.getInitialStd().troposphere);
+    if (regional_wire_ && regional_wire_->fill.zwd != nullptr && zwd_prior_->counters().no_epoch > no_epoch_before) {
+        ++regional_wire_->counts.seed_missing;   // a missing network epoch on the wire: withheld, or not in the product
+        if (regional_wire_->fill.events.withheldAt(tow_s)) ++regional_wire_->counts.seed_missing_withheld;
+    }
     if (!d.apply) return;
     const auto i = static_cast<Eigen::Index>(ti);
     Eigen::MatrixXd H = Eigen::MatrixXd::Zero(1, x.size());
@@ -299,16 +307,81 @@ void RealTimeEngine::applyNetworkZwdPrior_(RtEpochContext& ctx) {
     R(0, 0) = d.sigma_m * d.sigma_m;
     kalman_filter_->applyPseudoObservation(H, z, R);
     log_manager_.getLogger("rt_engine")->info(
-        "zwd_prior {}: value {:.4f} m sigma {:.4f} m; state before {:.4f} m sd {:.4f} m; neighbours {} {} {}",
+        "zwd_prior {}: value {:.4f} m sigma {:.4f} m; state before {:.4f} m sd {:.4f} m; neighbours {} {} {}"
+        " (network sigma {:.4f} {:.4f} {:.4f} m)",
         d.reseed ? "reseed" : "first_use", d.value_m, d.sigma_m, x(i), sd,
         d.neighbours[0].empty() ? "-" : d.neighbours[0], d.neighbours[1].empty() ? "-" : d.neighbours[1],
-        d.neighbours[2].empty() ? "-" : d.neighbours[2]);
+        d.neighbours[2].empty() ? "-" : d.neighbours[2], d.neighbour_sigma_m[0], d.neighbour_sigma_m[1],
+        d.neighbour_sigma_m[2]);
     if (d.rule_applied)
         log_manager_.getLogger("rt_engine")->info(
             "zwd_prior {}: sigma rule distance_height, sigma {:.5f} m = hypot(s(D) {:.5f} m at D {:.2f} km (bin {}), "
             "lever {:.3f} m km x slope sd = {:.5f} m)",
             d.reseed ? "reseed" : "first_use", d.sigma_m, d.terms.s_d_m, d.terms.d_km, d.terms.bin,
             d.terms.lever_m_km, d.terms.s_h_m);
+}
+
+/**
+ * @brief Count one plane epoch for the regional wire (card RGW, measure only): the user's span, a missing network
+ *        epoch split into withheld and not in the product, and the producer's re-anchor marks at active corrections.
+ * @param gps_seconds  The epoch.
+ * @param has_epoch    The table holds a network epoch for it.
+ * @param dec          This epoch's decision (its active satellites).
+ */
+void RealTimeEngine::countRegionalPlaneEpoch_(double gps_seconds, bool has_epoch, const IonoFileDecision& dec) {
+    if (std::isnan(regional_plane_first_s_)) regional_plane_first_s_ = gps_seconds;   // the station events' span
+    regional_plane_last_s_ = gps_seconds;
+    if (!regional_wire_ || regional_wire_->fill.iono == nullptr) return;   // the counts below: the wire only
+    RegionalWireUser& wire = *regional_wire_;
+    if (!has_epoch) {
+        ++wire.counts.plane_missing;
+        if (wire.fill.events.withheldAt(gps_seconds)) ++wire.counts.plane_missing_withheld;
+    }
+    std::set<std::string> active;
+    for (const auto& r : dec.sats)
+        if (r.active) active.insert(r.sat);
+    regionalCountReanchor(wire.fill.events, gps_seconds, regional_plane_active_, active, wire.counts);
+    regional_plane_active_ = std::move(active);
+}
+
+/**
+ * @brief The regional pair's run-end lines (card RGW): the wire's events and the user's counts of them (a wire source
+ *        armed), and each armed table's station events over the user's span (either source).
+ * @param tag  The summary's tag.
+ */
+void RealTimeEngine::logRegionalWireRunEnd_(const char* tag) const {
+    auto log = log_manager_.getLogger("rt_engine");
+    if (regional_wire_)
+        log->info("[{}] {}", tag,
+                  regionalWireRunEndLine(regional_wire_->fill.events, regional_wire_->counts,
+                                         regional_wire_->fill.iono != nullptr, regional_wire_->fill.zwd != nullptr));
+    const auto presence_between = [](const auto& epochs, const auto& names_of) {
+        std::vector<std::vector<std::string>> presence;
+        presence.reserve(epochs.size());
+        for (const auto& [t, values] : epochs) presence.push_back(names_of(*values));
+        return presence;
+    };
+    if (iono_file_ && !std::isnan(regional_plane_first_s_)) {
+        const auto epochs = iono_file_->epochsBetween(regional_plane_first_s_, regional_plane_last_s_ + 1.0);   // [first, last]
+        const auto presence = presence_between(epochs, [](const NetworkIonoEpoch& e) {
+            std::vector<std::string> names;
+            for (const auto& [station, sats] : e) names.push_back(station);
+            return names;
+        });
+        log->info("[{}] {}", tag,
+                  regionalStationEventsLine("plane", regionalStationEvents(config_.getNetworkConfig().closed_loop
+                                                                               .iono_file_stations, presence)));
+    }
+    if (zwd_prior_ && !std::isnan(regional_seed_first_s_)) {
+        const NetworkZwdFile& table = zwd_prior_->file();
+        const auto epochs = table.epochsBetween(regional_seed_first_s_, regional_seed_last_s_ + 0.1);   // [first, last]
+        const auto presence = presence_between(epochs, [&table](const std::vector<NetworkZwdValue>& values) {
+            std::vector<std::string> names;
+            for (const auto& v : values) names.push_back(table.stations()[v.station].name);
+            return names;
+        });
+        log->info("[{}] {}", tag, regionalStationEventsLine("seed", regionalStationEvents(table.stationNames(), presence)));
+    }
 }
 
 /**
@@ -448,6 +521,7 @@ void RealTimeEngine::applyNetworkIonoFile_(RtEpochContext& ctx) {
     const std::vector<IonoFileCorrection> corr =
         iono_file_constraint_.corrections(links, sats, iono_file_offsets_, gps_seconds);
     const IonoFileDecision dec = iono_file_constraint_.decide(corr, state, elevation);
+    countRegionalPlaneEpoch_(gps_seconds, links != nullptr, dec);   // measure only (card RGW)
     const bool apply = !config_.getNetworkConfig().closed_loop.iono_file_measure_only;
     writeIonoFileTrace_(current_time, corr, state, elevation, dec, apply);
     if (!apply) return;   // measure only: formed, tested, counted and written, nothing applied
@@ -926,6 +1000,7 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, iono_file_constraint_.runEndLine());
     if (zwd_prior_)   // silent unless network.closed_loop.zwd_prior "seed"
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, zwd_prior_->runEndLine());
+    logRegionalWireRunEnd_(tag);   // silent unless the plane or the seed is armed (card RGW)
     if (kalman_filter_)
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, kalman_filter_->codeReseedRunEndLine());
     if (kalman_filter_)

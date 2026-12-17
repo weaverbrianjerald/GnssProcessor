@@ -18,6 +18,7 @@
 #include "products/SsrCorrectionStore.hpp"
 #include "common/Constants.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "products/NetworkProductIO.hpp"     // NetworkProductRecord (the wire sources' records)
 #include "realtime/NetworkRegionalWire.hpp"  // the regional pair from the product records (cards NIW, RGW)
 #include "realtime/NetworkZwdPrior.hpp"      // the user's wet-delay seed (network.closed_loop.zwd_prior)
 #include "config/UserZwdPriorConfig.hpp"
@@ -338,13 +339,15 @@ void RealTimeEngine::initNetworkIonoFile_() {
     const bool from_wire = cl.iono_source == "wire";
     std::string source_line;
     if (from_wire) {
-        if (iono_wire_records_ == nullptr)
+        if (regional_records_ == nullptr)
             throw std::runtime_error("network.closed_loop.iono_source \"wire\": no product records reached the "
                                      "consumer (the replay path passes them; the live paths do not yet)");
-        NetworkIonoWireCounts counts;
-        iono_file_ = std::make_unique<NetworkIonoFile>(
-            networkIonoFileFromProducts(*iono_wire_records_, cl.iono_file_stations, counts, error));
-        source_line = networkIonoWireRunStartLine(cl.iono_file_stations, counts);
+        buildRegionalWire_();   // one filler for both wire sources (card RGW)
+        RegionalWireUser& wire = *regional_wire_;
+        regionalFinishIono(wire.fill, error);
+        iono_file_ = std::make_unique<NetworkIonoFile>(error.empty() ? std::move(wire.iono) : NetworkIonoFile{});
+        source_line = networkIonoWireRunStartLine(cl.iono_file_stations,
+                                                  error.empty() ? wire.fill.iono_counts : NetworkIonoWireCounts{});
     } else {
         iono_file_ = std::make_unique<NetworkIonoFile>(
             NetworkIonoFile::read(cl.iono_file_logs, cl.iono_file_stations, error));
@@ -571,15 +574,45 @@ void RealTimeEngine::initNetworkZwdPrior_() {
     if (!cl.zwd_prior || !cl.zwd_prior->seed()) return;
     const UserZwdPriorConfig& z = *cl.zwd_prior;
     std::string error;
-    const ZwdTroposphere net = readZwdTroposphere(z.logs, error);
-    if (!error.empty()) throw std::runtime_error("network.closed_loop.zwd_prior: " + error);
     const ZwdTroposphere user{ troposphereAprioriSourceLabel(config_.getTroposphereAprioriSource()),
                                troposphereMappingFunctionLabel(config_.getTroposphereMappingFunction()),
                                config_.estimateTropoGradients() ? "on" : "off" };
-    const std::string refusal = zwdPostureRefusal(net, user, z.logs);
-    if (!refusal.empty()) throw std::runtime_error(refusal);
-    NetworkZwdFile file = NetworkZwdFile::read(z.logs, cl.station.name, error);
-    if (!error.empty()) throw std::runtime_error("network.closed_loop.zwd_prior: " + error);
+    // The source (network.closed_loop.zwd_prior_source, card RGW): the network run's traces, or the product records
+    // the consumer replays.  Both fill one table; everything below reads only the table.
+    NetworkZwdFile file;
+    std::string source_line;
+    if (z.fromWire()) {
+        if (regional_records_ == nullptr)
+            throw std::runtime_error("network.closed_loop.zwd_prior_source \"wire\": no product records reached the "
+                                     "consumer (the replay path passes them; the live paths do not yet)");
+        buildRegionalWire_();   // one filler for both wire sources
+        RegionalWireUser& wire = *regional_wire_;
+        regionalFinishZwd(wire.fill, error);
+        if (!error.empty()) throw std::runtime_error("network.closed_loop.zwd_prior: " + error);
+        ZwdTroposphere net;
+        if (!regionalParseTropo(wire.fill.events.tropo, net))
+            throw std::runtime_error("network.closed_loop.zwd_prior: the product states no troposphere posture (no "
+                                     "tropo=<a priori>/<mapping>/<gradients> token on its S line)");
+        const std::string refusal = zwdPostureRefusalAt(net, user, "the product file's tropo= token");
+        if (!refusal.empty()) throw std::runtime_error(refusal);
+        file = std::move(wire.zwd);
+        source_line = networkZwdWireRunStartLine(wire.fill.zwd_counts, wire.fill.events);
+        if (cl.iono_file && cl.iono_source != "wire")
+            log_manager_.getLogger("rt_engine")->warn(
+                "network.closed_loop: the seed reads the product file and the plane the network run's traces "
+                "(zwd_prior_source wire, iono_source {}): the pair comes from two sources", cl.iono_source);
+    } else {
+        const ZwdTroposphere net = readZwdTroposphere(z.logs, error);
+        if (!error.empty()) throw std::runtime_error("network.closed_loop.zwd_prior: " + error);
+        const std::string refusal = zwdPostureRefusal(net, user, z.logs);
+        if (!refusal.empty()) throw std::runtime_error(refusal);
+        file = NetworkZwdFile::read(z.logs, cl.station.name, error);
+        if (!error.empty()) throw std::runtime_error("network.closed_loop.zwd_prior: " + error);
+        if (cl.iono_file && cl.iono_source == "wire")
+            log_manager_.getLogger("rt_engine")->warn(
+                "network.closed_loop: the plane reads the product file and the seed the network run's traces "
+                "(iono_source wire, zwd_prior_source file): the pair comes from two sources");
+    }
     ZwdPriorSettings settings;
     settings.sigma_m     = z.sigma_m;
     settings.max_km      = z.max_km;
@@ -593,8 +626,35 @@ void RealTimeEngine::initNetworkZwdPrior_() {
     zwd_prior_ = std::make_unique<NetworkZwdPrior>();
     const auto& p = cl.station.position_ecef;
     zwd_prior_->setup(std::move(file), Eigen::Vector3d(p[0], p[1], p[2]), settings);
+    if (!source_line.empty()) log_manager_.getLogger("rt_engine")->info("{}", source_line);
     log_manager_.getLogger("rt_engine")->info("{}; troposphere posture a priori {}, mapping {}, gradients {} (equal)",
                                               zwd_prior_->runStartLine(), user.apriori, user.mapping, user.gradients);
+}
+
+/**
+ * @brief Fill the wire sources' tables and the wire's events from the product records, once (cards NIW, RGW).
+ *
+ * The plane's table when network.closed_loop.iono_source is "wire" with iono_file on, the seed's when
+ * zwd_prior_source is "wire" with zwd_prior "seed"; one pass of the one filler over every record, then the producer's
+ * heartbeats (the withheld epochs).  The callers check that records reached the engine.
+ */
+void RealTimeEngine::buildRegionalWire_() {
+    if (regional_wire_) return;
+    const ClosedLoopConfig& cl = config_.getNetworkConfig().closed_loop;
+    regional_wire_ = std::make_unique<RegionalWireUser>();
+    RegionalWireUser& wire = *regional_wire_;
+    if (cl.iono_file && cl.iono_source == "wire") {
+        wire.fill.iono = &wire.iono;
+        wire.fill.iono_stations.insert(cl.iono_file_stations.begin(), cl.iono_file_stations.end());
+    }
+    if (cl.zwd_prior && cl.zwd_prior->seed() && cl.zwd_prior->fromWire()) {
+        wire.fill.zwd = &wire.zwd;
+        wire.fill.zwd_exclude = cl.station.name;
+    }
+    if (regional_records_ != nullptr)
+        for (const NetworkProductRecord& rec : *regional_records_) regionalAddEpoch(rec, wire.fill);
+    if (regional_statuses_ != nullptr)
+        for (const NetworkProducerStatus& st : *regional_statuses_) regionalAddStatus(st, wire.fill);
 }
 
 } // namespace GnssProcessor
