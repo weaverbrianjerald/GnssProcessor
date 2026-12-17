@@ -427,7 +427,8 @@ public:
      *        at the network interval, as an unbroken run does.  Under both cadences.  Counted (run-end line of the
      *        restart response).
      * @param obs The skipped epoch's observations (one time).
-     * @return The satellites walked; 0 without an accumulated wind-up or before the first position.
+     * @return The satellites walked; 0 without an accumulated wind-up or before the first processed epoch (the
+     *         position is then a seed, not the filter's).
      */
     std::size_t walkWindUpThrough(const std::vector<RinexObservation>& obs);
 

@@ -316,10 +316,12 @@ TEST_F(WindUpRestartResponse, ASkipWalkedEveryThirtySecondsKeepsTheArcAndReFloat
 TEST_F(WindUpRestartResponse, BeforeTheFirstPositionTheEnginesWalkDoesNothing) {
     build("");
     if (HasFatalFailure()) return;
+    ASSERT_EQ(engine->epochCount(), 0u);   // no epoch processed: the position is the construction's seed
     RinexObservation o;
     o.satellite = "G05";
     o.system = System::GPS;
     o.time = timeOf(kT0);
+    o.measurements["L1C"] = 1.0e8;          // a phase: only the missing first epoch keeps the walk out
     std::vector<RinexObservation> epoch{ o };
     EXPECT_EQ(engine->walkWindUpThrough(epoch), 0u);
     EXPECT_EQ(engine->windUpRestartCounters().walk_epochs, 0);

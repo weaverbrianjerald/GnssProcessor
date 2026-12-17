@@ -1169,8 +1169,11 @@ void RealTimeEngine::logPairStepSummary(const char* tag) const {
 
 std::size_t RealTimeEngine::walkWindUpThrough(const std::vector<RinexObservation>& obs) {
     if (obs.empty() || !config_.accumulatePhaseWindUp() || !config_.getModelCorrections().enable_phase_windup) return 0;
+    // From the filter's own position only: before the first processed epoch the position is the seed of
+    // seedInitialState (configured, RINEX or the Earth-centred fallback), not one to walk from.
+    if (epoch_count_ == 0) return 0;
     const Eigen::Vector3d rx = ppp_state_.position;
-    if (!rx.allFinite() || rx.norm() < 1.0e6) return 0;   // no position yet: nothing to walk from
+    if (!rx.allFinite() || rx.norm() < 1.0e6) return 0;
     const auto& active = config_.getActiveSystems();
     std::size_t walked = 0;
     for (const RinexObservation& o : obs) {
