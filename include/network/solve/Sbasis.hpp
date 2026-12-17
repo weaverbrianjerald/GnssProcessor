@@ -1048,7 +1048,13 @@ public:
      * and of those the latest available (ties: the latest clock epoch, then the last in the
      * file).  A satellite with no record available by @p t0_gps_s is latched at its first
      * sighting: the same rule at the instant of its first record.  No later record and no window
-     * end enter, so the latch does not depend on how long the run is.  A latched value that is
+     * end enter, so the latch does not depend on how long the run is.  A satellite whose held
+     * records are all unhealthy keeps the latest of them for the producer's life, even when a
+     * healthy record follows: on purpose, since an unhealthy satellite's group delay is usually the
+     * same broadcast number, and a value replaced when the healthy record arrived would step the
+     * datum within the run.  The setup's log line names these satellites.  The rule reads a
+     * navigation file up to the transmission times: it stands for what a stream would have given
+     * at the start, not for a stream.  A latched value that is
      * the same broadcast value as the file's first record (within
      * @ref kSameBroadcastGroupDelayS) keeps that record's exact bits, as in
      * @ref latchBroadcastGroupDelays.  GLONASS records are skipped.
