@@ -1,12 +1,14 @@
 #pragma once
 /**
  * @file StampedRecordGate.hpp
- * @brief The user's rule for a satellite whose stamped broadcast record it does not hold, on a
- *        broadcast-referenced network wire (S line "brdc:<nav>", a network on the broadcast orbit and clock).
+ * @brief The user's rule for a satellite whose stamped broadcast record it does not hold, on a network wire
+ *        whose clock refers to that record (S line "brdc:<nav>", a network on the broadcast orbit and clock; or
+ *        "sp3+brdc:<SP3>|<nav>|ttom", on the precise orbit and the broadcast clock).
  *
- * On such a wire each clock record corrects the broadcast clock of the record it is stamped with, and the
- * network evaluated that record's orbit.  A user whose ephemeris store does not hold the stamped record (the
- * network has cut over to a record the receiver has not yet received) cannot apply the correction: the
+ * On such a wire each clock record corrects the broadcast clock of the record it is stamped with (and on a
+ * "brdc:" wire the network evaluated that record's orbit).  A user whose ephemeris store does not hold the
+ * stamped record (the network has cut over to a record the receiver has not yet received) cannot apply the
+ * correction: the
  * clock gate fails and the satellite would stay in the solution on the bare broadcast clock, metres off,
  * beside corrected satellites.  The rule leaves such a satellite out until the record is held.
  *

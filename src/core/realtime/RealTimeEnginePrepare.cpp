@@ -59,21 +59,22 @@ void RealTimeEngine::dropBroadcastGrade(RtEpochContext& ctx) {
 }
 
 /**
- * @brief Leave out every satellite whose stamped broadcast record is not held, on a broadcast-referenced wire.
+ * @brief Leave out every satellite whose stamped broadcast record is not held, on a wire whose clock refers to it.
  *
- * On a wire whose clock store declares @c broadcastReferencedWire (S line "brdc:<nav>": the network ran on the
- * broadcast orbit and clock) each clock record corrects the broadcast clock of the record it is stamped with.  The
- * stamped IODE is the one the clock application uses (@c GnssCorrections::broadcastWireStampedIode, the same
- * freshness window); the record is held when the ephemeris store returns a record whose IODE matches it, the clock
- * gate's own test (@c SsrCorrectionStore::iodeMatches).  A satellite whose record is not held would otherwise keep
- * the bare broadcast clock, metres off, beside corrected satellites.  It is erased from the epoch before the slip
- * detectors and the update, so its absence is handled as any other (its states pruned by the update, new at its
- * return).  A satellite without a clock record is not this rule's (processing.ssr_drop_unrecorded is).
+ * On a wire whose clock store declares @c stampedClockWire (S line "brdc:<nav>": the network ran on the broadcast
+ * orbit and clock; or "sp3+brdc:<SP3>|<nav>|ttom": the precise orbit and the broadcast clock) each clock record
+ * corrects the broadcast clock of the record it is stamped with.  The stamped IODE is the one the clock application
+ * uses (@c GnssCorrections::stampedClockIode, the same freshness window); the record is held when the ephemeris
+ * store returns a record whose IODE matches it, the clock gate's own test (@c SsrCorrectionStore::iodeMatches).  A
+ * satellite whose record is not held would otherwise keep the bare broadcast clock, metres off, beside corrected
+ * satellites (or, with no record held at all, the correction on a zero clock).  It is erased from the epoch before
+ * the slip detectors and the update, so its absence is handled as any other (its states pruned by the update, new
+ * at its return).  A satellite without a clock record is not this rule's (processing.ssr_drop_unrecorded is).
  */
 void RealTimeEngine::dropUnheldStamped(RtEpochContext& ctx) {
     const SsrCorrectionStore& clock_store =
         clock_store_override_ ? *clock_store_override_ : SsrCorrectionStore::getInstance();
-    if (!ppp_model_ || !clock_store.broadcastReferencedWire()) return;
+    if (!ppp_model_ || !clock_store.stampedClockWire()) return;
     const GnssCorrections& corrections = ppp_model_->getCorrections();
     const LiveEphemerisStore& eph = LiveEphemerisStore::getInstance();
     std::vector<StampedRecordGate::SatState> sats;
@@ -81,7 +82,7 @@ void RealTimeEngine::dropUnheldStamped(RtEpochContext& ctx) {
     for (const auto& obs : ctx.modeled_obs) {
         StampedRecordGate::SatState st;
         st.sat          = obs.satellite;
-        st.stamped_iode = corrections.broadcastWireStampedIode(obs.satellite, obs.time);
+        st.stamped_iode = corrections.stampedClockIode(obs.satellite, obs.time);
         if (st.stamped_iode >= 0) {
             const auto bc = eph.computeSatelliteClock(obs.satellite, obs.time, st.stamped_iode);
             st.held_iode  = bc ? bc->iode : -1;

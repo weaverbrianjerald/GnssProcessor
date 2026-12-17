@@ -585,6 +585,15 @@ int Application::runRealTime() {
             g_stop_requested.store(true, std::memory_order_relaxed);
             return;
         }
+        // A native broadcast clock wire ("sp3+brdc:"): every clock record refers to the stamped broadcast record
+        // (iode=), so a satellite whose stamped record the store does not hold is left out of the epoch
+        // (RealTimeEngine::dropUnheldStamped).
+        if (isNbpAprioriId(file_contract.apriori_product_id)) {
+            network_store->setStampedClockWire(true);
+            log->warn("Network products: native broadcast clock wire '{}': the broadcast records are the "
+                      "receiver's, and a satellite whose stamped record the store does not hold is left out.",
+                      file_contract.apriori_product_id);
+        }
         if (!have_contract_expectation) {
             contract_expectation = file_contract;              // adopt the first receipt...
             contract_expectation.decl.clock_pivot_sat.clear(); // ...pivot-less (pivots evolve)

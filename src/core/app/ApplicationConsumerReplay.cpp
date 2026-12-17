@@ -155,6 +155,16 @@ int Application::runConsumerReplay() {
     std::unique_ptr<BrdcClockApriori> nbp_feed;
     if (nbp_wire) {
         const std::filesystem::path nav_path = config_.getNavigationPath();
+        // The clock records refer to the records of the file the S line names: another file (another day, another
+        // merge) may hold other records under the same IODE.
+        const std::string named = nbpNavigationName(file_contract.apriori_product_id);
+        if (nav_path.empty() || nav_path.filename().string() != named) {
+            log->error("Consumer replay: the product's S line declares a native broadcast clock on the records of "
+                       "'{}', but the consumer's navigation file is '{}'.  The corrections refer to that file's "
+                       "records; resolve the same file.", named.empty() ? std::string("(none)") : named,
+                       nav_path.empty() ? std::string("(none)") : nav_path.filename().string());
+            return 1;
+        }
         std::vector<BroadcastEphemeris> nav =
             nav_path.empty() ? std::vector<BroadcastEphemeris>{} : RinexNavParser::parse(nav_path.string());
         // The producer's own record set (GPS, and Galileo F/NAV), so the store holds every

@@ -596,6 +596,15 @@ struct LineAssembler {
 
 } // namespace
 
+std::string nbpNavigationName(const std::string& apriori_product_id) {
+    if (!isNbpAprioriId(apriori_product_id)) return {};
+    const std::string rest = apriori_product_id.substr(std::strlen(kNbpAprioriPrefix));
+    const auto first = rest.find('|');
+    if (first == std::string::npos) return {};
+    const auto second = rest.find('|', first + 1);
+    return rest.substr(first + 1, second == std::string::npos ? std::string::npos : second - first - 1);
+}
+
 // ===========================================================================
 // NetworkProductWriter
 // ===========================================================================

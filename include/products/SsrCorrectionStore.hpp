@@ -1017,6 +1017,26 @@ public:
     bool broadcastReferencedWire() const;
 
     /**
+     * @brief Declare that this store's clock records correct the broadcast clock of the record they are stamped
+     *        with (S line "sp3+brdc:<SP3>|<nav>|ttom", a network on the precise orbit and the broadcast clock).
+     *
+     * The clock half of @ref setBroadcastReferencedWire, without its orbit: the orbit stays the precise one.  A
+     * consumer reading the store leaves out a satellite whose stamped record its ephemeris store does not hold
+     * (@c RealTimeEngine::dropUnheldStamped), instead of keeping it on the bare broadcast clock (the clock gate
+     * refuses the correction) or on the correction alone (no record held at all).  A "brdc:" wire declares both.
+     * Set by the consumer that reads the S line.  Survives @ref clear (configuration, not data).  Default false:
+     * nothing changes.
+     *
+     * @param on True to declare the wire.
+     */
+    void setStampedClockWire(bool on);
+
+    /// @brief Whether this store's clock records refer to a stamped broadcast record (see @ref setStampedClockWire,
+    ///        and every wire @ref setBroadcastReferencedWire declares).
+    /// @return True when either declaration was made.
+    bool stampedClockWire() const;
+
+    /**
      * @brief Per-satellite orbit-echo mismatch counters.
      *
      * Keys @c "sat|reason" (reason ∈ { @c noorbit, @c iod, @c skew }); see
@@ -1091,6 +1111,9 @@ private:
     double orbit_echo_max_skew_s_{0.0};
     /// A broadcast-referenced network wire (see setBroadcastReferencedWire).  Configuration: survives clear().
     bool broadcast_referenced_wire_{false};
+    /// A wire whose clock records refer to a stamped broadcast record (see setStampedClockWire).  Configuration:
+    /// survives clear().
+    bool stamped_clock_wire_{false};
 
     /// Combined-correction age-scaling coefficient (see setCombinedSigmaAgeCoeff);
     /// 0 = no age inflation.  Configuration: survives clear().  (M4, contract v2)

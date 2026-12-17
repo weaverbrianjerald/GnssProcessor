@@ -350,6 +350,9 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
     // On a broadcast-referenced wire the orbit is pinned to the clock's stamped record and a satellite whose stamped
     // record is not held is left out (RealTimeEngine::dropUnheldStamped); the store carries the declaration.
     if (brdc_wire) u.store.setBroadcastReferencedWire(true);
+    // On the native broadcast clock wire the clock alone follows the stamped record, and a satellite whose stamped
+    // record is not held is left out too (the orbit is the precise one).
+    if (nbp_wire) u.store.setStampedClockWire(true);
     if (cl.consume_network_products) {
         consumer.setSsrStore(&u.store, cl.consume_network_clock, /*bias=*/true);
         log->info("{}: consumer '{}' reading the OWNED replay store ({}), AR mode {}, wl_only {}, model {}.", who,
