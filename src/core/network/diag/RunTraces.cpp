@@ -123,6 +123,7 @@ NetworkRunTraces::NetworkRunTraces(std::filesystem::path log_dir)
       station_block_trace_path(log_dir_ / "network_station_block.csv"),
       amb_state_trace_path(log_dir_ / "network_amb_state.csv"),
       phase_colour_trace_path(log_dir_ / "network_phase_colour.csv"),
+      sat_pb_var_trace_path(log_dir_ / "network_sat_pb_var.csv"),
       amb_if_trace_path(log_dir_ / "network_amb_if.csv"),
       arc_ledger_trace_path(log_dir_ / "network_arc_ledger.csv"),
       phase_anchor_trace_path(log_dir_ / "network_phase_anchor.csv"),
@@ -776,6 +777,13 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         else
             log->warn("Network: failed to open phase-colour trace {}",
                       phase_colour_trace_path.string());
+        // The satellite phase biases' stated variance, beside the colour it competes with.
+        sat_pb_var_trace.open(sat_pb_var_trace_path);
+        if (sat_pb_var_trace)
+            sat_pb_var_trace << "week,tow,sat,signal,bias_m,var_m2,pinned\n";
+        else
+            log->warn("Network: failed to open satellite phase-bias variance trace {}",
+                      sat_pb_var_trace_path.string());
     }
     if (config_.networkSignalRoster()) {
         // One row per arc transition.  The provenance line above
@@ -2764,6 +2772,7 @@ void NetworkRunTraces::closeAll() {
     // instrument that step 2 exists to produce, so its tail must be flushed at teardown.
     if (amb_state_trace.is_open()) amb_state_trace.close();
     if (phase_colour_trace.is_open()) phase_colour_trace.close();   // phase colour
+    if (sat_pb_var_trace.is_open()) sat_pb_var_trace.close();       // satellite phase-bias variance
     if (amb_if_trace.is_open()) amb_if_trace.close();               // ambiguity information
 }
 

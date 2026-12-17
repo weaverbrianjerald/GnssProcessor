@@ -987,6 +987,18 @@ namespace GnssProcessor {
         /// the sim fixture's @c truth_phase_colour.csv.  Off by default (no file).
         std::ofstream phase_colour_trace;
         const std::filesystem::path phase_colour_trace_path;   ///< path of network_phase_colour.csv
+        /// The satellite phase biases' stated variance, opened with the phase-colour trace
+        /// (@c network.trace_phase_colour with @c network.phase_colour_state): one row per
+        /// emitted (satellite, phase signal) per emitted epoch, `week,tow,sat,signal,bias_m,
+        /// var_m2,pinned`, where @c bias_m is the emitted value and @c var_m2 the diagonal
+        /// of the shared covariance after the solve for the bias's column (unscaled, no
+        /// gauge nulled: the variance the border stash carries to the next epoch, to which
+        /// the next fold adds its rate times the epoch gap).  A key's first row after an
+        /// absence is its birth.  A datum-pinned column has an empty @c var_m2 and
+        /// @c pinned 1.  Written by @c networkSolPrep beside the satellite bias-state trace.
+        /// Measure-only; off by default (no file).
+        std::ofstream sat_pb_var_trace;
+        const std::filesystem::path sat_pb_var_trace_path;   ///< path of network_sat_pb_var.csv
         /// The ionosphere-free ambiguity information trace
         /// (@c network.trace_amb_if): `week,tow,station,sat,age_ep,n_los,prior_var_m2,
         /// post_var_m2,prior_var_dm_m2,post_var_dm_m2`, one row per line of sight whose two

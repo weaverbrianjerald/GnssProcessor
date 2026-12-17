@@ -264,6 +264,7 @@ std::map<std::string, std::string> recordedContent(bool we) {
         "week,tow,station,sat,age_ep,n_los,prior_var_m2,post_var_m2,"
         "prior_var_dm_m2,post_var_dm_m2\n";
     t["network_phase_colour.csv"] = "week,tow,station,sat,elev_deg,x_m,sd_m,carried\n";
+    t["network_sat_pb_var.csv"] = "week,tow,sat,signal,bias_m,var_m2,pinned\n";
     t["network_phase_anchor.csv"] = "week,tow,cons,signal,sat,anchor_sta\n";
     t["network_sd_ewl.csv"] =
         "week,tow,station,cons,sat,pivot_sat,status,"
@@ -446,6 +447,7 @@ std::set<std::string> commonArmedFiles() {
              "network_sh_spectrum.csv", "network_sh_spectrum_mode.csv", "network_pf_keyed.csv",
              "network_pf_rows.csv", "network_pb_hold_clone.csv", "network_station_block.csv",
              "network_amb_state.csv", "network_amb_if.csv", "network_phase_colour.csv",
+             "network_sat_pb_var.csv",
              "network_phase_anchor.csv", "network_sd_ewl.csv", "network_sd_ewl_ar.csv",
              "network_service_health.csv", "network_prior_residual.csv",
              "network_block_baarda.csv", "network_congruence.csv", "network_mdb.csv",
