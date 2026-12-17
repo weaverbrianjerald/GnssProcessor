@@ -91,6 +91,14 @@ struct GlonassEphemeris {
     int             freq_channel{0};                   ///< FDMA frequency channel k ∈ [−7, +6].
 };
 
+/// The Galileo data-source word of an F/NAV record, as RINEX writes it (ORBIT-5 field 2): bit 1 F/NAV E5a-I and
+/// bit 8, the clock and group delay for (E5a, E1).  The RTCM 1045 and SBF GALNav decoders mark their records so.
+constexpr int kGalileoSourceFnav = (1 << 1) | (1 << 8);
+
+/// The Galileo data-source word of an I/NAV record: bit 0 I/NAV E1-B, bit 2 I/NAV E5b-I and bit 9, the clock and
+/// group delay for (E5b, E1).  The RTCM 1046 and SBF GALNav decoders mark their records so.
+constexpr int kGalileoSourceInav = (1 << 0) | (1 << 2) | (1 << 9);
+
 /**
  * @brief One decoded broadcast-ephemeris record for a single satellite.
  *
@@ -111,7 +119,8 @@ struct BroadcastEphemeris {
     /// The Galileo "data sources" word (RINEX ORBIT-5 field 2): bit 0 I/NAV E1-B,
     /// bit 1 F/NAV E5a-I, bit 2 I/NAV E5b-I, bit 8 clock and group delay for (E5a, E1),
     /// bit 9 for (E5b, E1).  −1 for every other system and for a record whose source
-    /// carries no such word (the RTCM decoders).
+    /// carries no such word.  The RTCM 1045 and 1046 decoders and the SBF GALNav decoder
+    /// write @ref kGalileoSourceFnav or @ref kGalileoSourceInav.
     int         data_source{-1};
     GnssTime    received_time{0, 0.0};      ///< Receive time on the GPS scale, leap seconds included (host clock for RTCM, receiver time for SBF; file loads leave it unset).
     /// GPS / QZSS issue of data, clock (RINEX ORBIT-6 field 4); −1 for every other

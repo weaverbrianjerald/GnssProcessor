@@ -12,8 +12,11 @@
  *
  * An epoch is handed on as soon as the receiver has sent its last block, so that a 1 s output is not one second old
  * by construction.  The last block is known in one of three ways, the first that applies:
- *  1. **The end-of-epoch block** (SBF EndOfMeas, @ref kSbfEndOfMeas) closes the epoch of its time.  Once one has been
- *     seen, only the end block closes an epoch on its own.  The receiver of a field system should be set to send it.
+ *  1. **The end-of-epoch block** (SBF EndOfMeas, @ref kSbfEndOfMeas; on RTCM, the MSM whose multiple-message bit
+ *     is clear) closes the epoch of its time.  Once one has been seen, only the end block closes an epoch on its own.
+ *     The receiver of a field system should be set to send it.  A block of an epoch the end block closed means the
+ *     receiver marks something else (an RTCM receiver that clears the bit at the end of each system's messages):
+ *     from then on end blocks are counted and ignored, and rules 2 and 3 close the epochs.
  *  2. **The block set of the epochs before it:** a block kind (the SBF block number) that ended at least
  *     @ref ObsEpochAssembly::learn_epochs epochs and was never followed by another block of the same time closes the
  *     epoch it ends.  With MeasEpoch every fifth second before the Meas3Ranges of the same second, Meas3Ranges ends
@@ -51,6 +54,7 @@ struct ObsEpochAssembly {
     double timeout_s{ 0.0 };    ///< An epoch open this long on the caller's clock is closed (0: never, a file read
                                 ///< unpaced, whose blocks are not timed).
     long long learn_epochs{ 3 };   ///< Epochs a block kind must end, never followed, before it closes the epoch.
+    std::string end_block_name{ "end-of-epoch block (SBF EndOfMeas, 5922)" };   ///< For the run-end words.
 
     // The open epoch.
     bool open{ false };                     ///< An epoch is being joined.
@@ -64,6 +68,9 @@ struct ObsEpochAssembly {
     double closed_s{ 0.0 };                 ///< Its time (continuous GPS seconds).
     int closed_last_kind{ 0 };              ///< The kind of its last block.
     bool end_block_seen{ false };           ///< The receiver sends the end-of-epoch block.
+    bool closed_by_end_block_last{ false }; ///< The epoch handed on last was closed by the end block.
+    bool end_block_distrusted{ false };     ///< A block came after an epoch the end block closed: end blocks are
+                                            ///< ignored from then on.
     std::map<int, ObsBlockKind> kinds;      ///< By block kind.
 
     // Counts.
@@ -79,6 +86,7 @@ struct ObsEpochAssembly {
     long long closed_by_next{ 0 };          ///< Epochs completed by a block of a later time.
     long long closed_by_timeout{ 0 };       ///< Epochs closed by the time-out.
     long long closed_at_end{ 0 };           ///< The epoch still open at the end of the stream.
+    long long end_blocks_ignored{ 0 };      ///< End blocks ignored once distrusted.
 };
 
 /// One completed epoch.
@@ -100,10 +108,11 @@ std::vector<ObsEpoch> obsEpochAdd(ObsEpochAssembly& a, std::vector<RinexObservat
                                   double now_s = 0.0);
 
 /**
- * @brief The receiver's end-of-epoch block.
+ * @brief The receiver's end-of-epoch block (on RTCM: an MSM with the multiple-message bit clear, after its
+ *        observations were added, whether or not its system is used).
  * @param a      The assembly.
  * @param time_s The block's time (continuous GPS seconds).
- * @return The open epoch of that time, closed; else nothing.
+ * @return The open epoch of that time, closed; else nothing (none open, another time, or end blocks distrusted).
  */
 std::optional<ObsEpoch> obsEpochEndBlock(ObsEpochAssembly& a, double time_s);
 
@@ -132,7 +141,7 @@ bool obsBlockKindEndsEpochs(const ObsEpochAssembly& a, int kind);
 
 /**
  * @brief The run-end words on how the epochs were closed, with the line for the field system when the receiver sent
- *        no end-of-epoch block.
+ *        no end-of-epoch block or its end blocks were distrusted.
  * @param a The assembly.
  * @return The words.
  */

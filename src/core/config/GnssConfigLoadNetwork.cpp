@@ -14278,6 +14278,20 @@ namespace GnssProcessor {
                     };
                     clc.station.has_position = true;
                 }
+                // The header of a receiver without an observation file (the live user of a stream).
+                const auto vec3 = [&sj](const char* key, std::array<double, 3>& out) {
+                    if (!sj.contains(key) || !sj[key].is_array() || sj[key].size() != 3) return false;
+                    out = { sj[key][0].get<double>(), sj[key][1].get<double>(), sj[key][2].get<double>() };
+                    return true;
+                };
+                clc.station.antenna       = sj.value("antenna", std::string{});
+                clc.station.radome        = sj.value("radome", std::string{});
+                clc.station.receiver_type = sj.value("receiver_type", std::string{});
+                vec3("antenna_delta_hen", clc.station.antenna_delta_hen);
+                clc.station.has_approx_position = vec3("approx_position_ecef", clc.station.approx_position_ecef);
+                clc.station.has_header = sj.contains("antenna") || sj.contains("radome")
+                                         || sj.contains("receiver_type") || sj.contains("antenna_delta_hen")
+                                         || sj.contains("approx_position_ecef");
             }
             clc.ar_mode    = cl.value("ar_mode", 1);
             clc.ar_wl_only = cl.value("ar_wl_only", true);

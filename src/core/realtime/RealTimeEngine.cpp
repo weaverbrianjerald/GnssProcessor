@@ -311,6 +311,35 @@ Eigen::Vector3d RealTimeEngine::headerAntennaDeltaHen() const {
     return rinex_parser_ ? rinex_parser_->getAntennaDeltaHen() : Eigen::Vector3d::Zero();
 }
 
+RtcmLiveFrame RealTimeEngine::decodeRtcmFrame(const std::vector<uint8_t>& frame) {
+    rtcm_parser_.clear();
+    rtcm_parser_.parseFrame(frame);
+    RtcmLiveFrame out;
+    out.msg_type = rtcm_parser_.lastMessageType();
+    out.msm = rtcm_parser_.lastMsmHeader();
+    out.obs = rtcm_parser_.getObservations();
+    out.station_coords = rtcm_parser_.getStationCoords();
+    out.descriptors = rtcm_parser_.getReceiverDescriptors();
+    // The receiver's broadcast records: never over an IGS-stream record (LiveEphemerisStore::insert).
+    auto& eph_store = LiveEphemerisStore::getInstance();
+    for (const auto& eph : rtcm_parser_.getBroadcastEphemeris()) eph_store.insert(eph, /*from_igs=*/false);
+    refreshGlonassSlots(rtcm_parser_.getBroadcastEphemeris(), eph_store, *ppp_model_);
+    out.navigation = rtcm_parser_.getBroadcastEphemeris().size();
+    return out;
+}
+
+bool RealTimeEngine::receiverAntennaMatched() const {
+    return ppp_model_ && ppp_model_->hasReceiverAntennaMatch();
+}
+
+std::string RealTimeEngine::receiverAntennaType() const {
+    return rinex_parser_ ? rinex_parser_->getReceiverAntennaType() : std::string();
+}
+
+Eigen::Vector3d RealTimeEngine::headerArpPosition() const {
+    return rinex_parser_ ? rinex_parser_->getArpPositionXyz() : Eigen::Vector3d::Zero();
+}
+
 void RealTimeEngine::ingestSbfNavigation_(const SbfParser& parser) {
     // Broadcast ephemeris -> live store (the same path RTCM nav uses).  These
     // are the receiver's decoded nav blocks, emitted only on ephemeris change.

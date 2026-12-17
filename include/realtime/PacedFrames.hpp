@@ -50,6 +50,7 @@ namespace GnssProcessor {
         bool have_time{ false };        ///< A block with a time has been seen.
         double last_time_s{ 0.0 };      ///< The time of the last block with one.
         PacedFrameCounts counts;        ///< The counts.
+        std::string unit{ "SBF blocks" };   ///< What the frames are, for the run-end line.
     };
 
     /**
@@ -58,6 +59,16 @@ namespace GnssProcessor {
      * @param block The block.
      */
     void pacedHold(PacedFrames& p, std::vector<uint8_t> block);
+
+    /**
+     * @brief Hold a frame whose time the caller read (an RTCM message: an MSM's epoch, no time for the others).
+     * @param p      The held frames (written).
+     * @param frame  The frame.
+     * @param timed  Whether @p t_s is its time; a frame without one takes the time of the frame before it (before
+     *               any time: passed on at once).
+     * @param t_s    Its time (continuous GPS seconds).
+     */
+    void pacedHoldAt(PacedFrames& p, std::vector<uint8_t> frame, bool timed, double t_s);
 
     /**
      * @brief Whether the file should be read further now: true while fewer than @p lookahead_s of data are held

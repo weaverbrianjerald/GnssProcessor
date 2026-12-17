@@ -319,6 +319,9 @@ bool SbfParser::decodeGalNav(const uint8_t* b, std::size_t len) {
     eph.satellite     = prn;
     eph.system        = sys;
     eph.iode          = u2(b + 128);                // IODnav
+    // Source (byte 15): 2 the I/NAV message, 16 the F/NAV message; marked as RINEX writes it.
+    const int source  = u1(b + 15);
+    eph.data_source   = source == 2 ? kGalileoSourceInav : source == 16 ? kGalileoSourceFnav : -1;
     eph.received_time = GnssTime{wnc > 0 ? wnc : systemGpsWeek(), tow_s};
 
     KeplerianEphemeris& k = eph.kepler;
