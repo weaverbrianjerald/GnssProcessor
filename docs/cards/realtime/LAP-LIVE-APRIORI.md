@@ -1,0 +1,145 @@
+# LAP: the live a priori (broadcast clocks, the path, the common wet delay, the riser's level, the predicted orbit)
+
+**STATUS**
+
+- **id:** LAP
+- **topic:** realtime
+- **status:** open
+- **summary:** Pre-registered 2026-12-17 at the managing session's order ("one card for the live a priori ... status
+  open, with what is proven, what is armed nowhere, and the list that waits"). A live network has no day-later precise
+  clock and no final orbit: it has the broadcast records, a predicted orbit and, later, a real-time correction stream.
+  This card holds what that costs the dense Oregon network (45 stations, GPS plus Galileo, days 316 and 318 of 2026)
+  and which mechanisms carry the cost: the broadcast clock's own values, the a priori path (innocent), the region's
+  common wet delay at the start, the locked phase level of a rising satellite, the slip test's reference-satellite
+  resets on a real clock jump, and the predicted orbit (desk). Every key it names is default off and set in no
+  reference file. Results of rows LE and LG are appended below as they land.
+- **source:** the managing session's orders of 2026-12-17 (03:40 to 14:5x); gate folder
+  `D:/GnssProcessorSupport/gates/live_apriori_2026-12-17`, pages `LIVE_APRIORI_SPEC.md` (sections 1 to 11) and
+  `LIVE_APRIORI_SPEC_2.md` (sections 12.1 to 12.26), `PAGE_zwd_birth_prior_2026-12-17.md`; runs in
+  `D:/GnssProcessorSupport/runs_lap` and `runs_oge`.
+
+**Outcome.** Open. On the precise path the broadcast clock's values cost GPS about 7 points of held share and Galileo
+under 1 (the GPS IIR clocks carry it); the broadcast path itself changes nothing once its a priori starts with the same
+satellites. Two faults remain on broadcast clocks: an early clock tie freezes the region's common wet delay at 0.45 to
+0.77 m when the first holds lock it, and a satellite rising into a settled network without a tie keeps a common
+fractional level of 0.2 to 0.48 cycle for hours. A third, new: the slip test resets reference satellites at each real
+clock jump the broadcast polynomial cannot carry. The predicted orbit is good at the desk.
+
+> Results are appended TO THIS FILE, below the text, under dated headings.
+
+---
+
+## 1. The question
+
+The reference rows of the Oregon network (`runs_oge/_rap_OGE_n316_24`, `_rap_OGE_n318_24`) read CODE's rapid
+clocks and orbit, products of the day after. A live network reads what exists at the second: the broadcast records
+(by transmission time), a predicted (ultra-rapid) orbit, and a real-time stream when one is attached. The bar of every
+row (from section 9 of `LIVE_APRIORI_SPEC.md`): the network's held share of ring-fix rows over hours 3 to 24 within
+5 points of OGE in each system (OGE day 316: GPS 88.12 %, Galileo 87.94 %; day 318: 87.89 %, 88.74 %, the
+`og_health` form); then the 49 user starts (7 sites, 7 start hours) with the regional pair, paired with OGE's users.
+
+## 2. What is shown
+
+1. **The broadcast clock's values on the precise path** (`LIVE_APRIORI_SPEC_2.md` 12.19 and 12.21). The broadcast clock
+   made continuous and written as a CLK file (row E, `_rap_CKE_n316_6`) costs, against OGa6, 6.7 GPS points and 0.3
+   Galileo points in hours 3 to 5. The GPS IIR satellites carry it (IIR held 68.3 % against 84.6 %, the other GPS
+   satellites 88.1 % against 89.2 %). Their broadcast clocks walk 19 to 40 mm in 30 s against 1.5 to 2.5 mm for most
+   others. The parts add: the noisy clocks alone (CKB) cost 6.6 and 0.2 points, the quiet ones alone (CKC) nothing.
+2. **The path is innocent** (12.22). Row E2 (`_rap_CKE2_n316_6`, E's clock file with the broadcast path's coverage at
+   the start) and R1b6 (`_rap_LAq6_n316_6`, the broadcast path, `network.apriori_source` `sp3_brdc_clock`) differ by
+   0 holds over six hours (181,453 link-epochs in hours 3 to 5). The one difference that matters between the two paths
+   is the a priori's coverage at the start: the broadcast records have no healthy record for four Galileo satellites
+   in the first 8 to 10.5 minutes. With a tie of 7.6e-6 m^2/s (15 mm in 30 s) that costs 22 GPS and 20 Galileo
+   points for six hours (E2 against E).
+3. **The region's common wet delay at the start** (12.23, 12.24, 12.26). In a regional network (45 stations within
+   about 300 km) the stations' common wet delay trades against the satellite clocks. Median over the stations at
+   minute 18 of day 316: OGE 0.049 m, R1a (no tie) 0.270 m, R1c (early tie) 0.453 m, E2 (early tie) 0.521 m. Without
+   a tie it comes back within 30 to 45 minutes (R1a: 0.068 m at minute 45); with an early tie it keeps walking (R1c
+   0.771 m at minute 45) and the first holds lock it for the day. Built (branch `net/zwd-birth-prior-2026-12-17`,
+   2a20686): a birth row holding the region's common wet delay at the GPT3 climatology
+   (`network.zwd_birth_prior_sigma_m`, `network.zwd_birth_prior_mean_m`) and an alarm on the common departure
+   (`network.zwd_climatology_alarm_m`). The square root of N makes the common error 5 cm and leaves a single station
+   nearly free.
+4. **The locked level of a rising satellite** (12.16, 12.23, 12.25). A satellite that rises into a settled network
+   with no tie takes a common fractional level at all its float links and stays unheld for hours: LAPa6 (day 316, no
+   tie) G12 +0.41, G13 +0.36, E31 -0.48 cycle from minutes 63 to 94 to the end of the run; R1a day 318 G13 +0.38 from
+   01:26 to 06:16 and E30 +0.48 from 03:08 to 07:08. Over hours 1 to 9 of day 318 the locked G13 lacks 25,170 of
+   R1a's 45,277 missing GPS held rows (held 0.2 % against 91.0 %), E30 19,928 of 21,189 in Galileo. With an early tie
+   in a settled network none locks (OGa6). A tie that starts 30 minutes after a satellite's birth (recouple 60, rows
+   LV6, LV8) leaves the network equal to R1a from hour 3 (within 0.21 point) and the risers locked. The rule that reads
+   a lock (a satellite with at least 8 float links, the circular mean of the signed fraction n_if - n1 at least
+   0.2 cycle, 80 % of the fractions within 0.1 cycle of it and 80 % beyond 3 sigma) is in the engine as
+   `network.ring_fix.lock_alarm` (e80d155): measure only, events at both edges, a run-end line and a field of the live
+   record. The fraction is signed on purpose: unsigned, a spread to both sides of an integer reads as one fraction
+   (E2: 434 epochs flagged unsigned, 1 signed).
+5. **The slip test's reference-satellite resets on broadcast clocks** (12.25, 2026-12-17 14:5x; scripts
+   `refsat_link.py`, `refsat_jump_side.py`). Every broadcast run of day 316 has 1,492 `T1_if_slip refsat_reset`
+   events (R1a, R1c and LV6 alike: the tie does not touch them), day 318 1,291; OGa6 0 and OGE day 318 14. The 1,492
+   fall at 109 satellite-epochs (one event per station using the satellite as reference). At those epochs the 30 s
+   increment of the broadcast clock's error (broadcast less CODE's 30 s clock, the constellation median removed) is
+   53.6 mm (median) against 3.9 mm at all epochs of the same satellites; 86 % of the reset epochs exceed 30 mm against
+   7.9 % of all epochs (day 318: 51.0 against 6.2 mm, 86 % against 10 %; OGE day 318's 14 resets 1.5 against 1.7 mm,
+   no link). At all 109, the clock that jumped is the satellite's real clock: CODE's 30 s increment departs 56.6 mm
+   (median) from its neighbours' while the broadcast polynomial departs 0.0 mm. The cause: the IF-TD detector
+   subtracts the modelled satellite clock (`IfPhaseSlipDetector.hpp`, the model subtraction); a precise clock carries
+   the jump, a broadcast polynomial cannot, so the jump stays in the reference satellite's phase and appears as a
+   common step in every between-satellite difference at every station that uses it as reference, which the reference
+   gate reads as a reference slip and refloats (`SlipQc.cpp`, the reference-satellite loop). The clock-event keep
+   (`network.cycle_slip.if_phase_td_sat_clock_event`, on) kept one of them (G12, 0.111 m at 02:26). The satellites are
+   GPS IIR (G12, G17, G29, G19, G07, G22, G31 most often). On day 316 these resets carry the GPS gap of hours 1 to 9:
+   8.04 points against OGE, G12 55 %, G29 26 %, G19 19 % of it; a reset is followed by the ring fix's window refusal
+   and the holds cycle (G12: 261 holds and 257 releases against 45 and 33).
+6. **The predicted orbit at the desk** (12.24; `gfz_desk.py`). Ten GFZ ultra-rapid files (GPS week 2444, fetched on
+   the author's word, `D:/GnssProcessorSupport/products_ult/gfz_w2444`); a live network with a 3 h delay holds an orbit
+   3 to 9 h old, handed over at 03:00, 09:00, 15:00 and 21:00. The part of the orbit error that differs between
+   stations (what a satellite clock cannot take): median 0.03 cm, p95 0.08 cm on day 316's GPS satellite-hours,
+   against 0.61 and 1.49 cm for the broadcast orbit. Handover steps: 3D median 3.3 to 6.7 cm by handover, largest
+   66.9 cm (E36, day 318, along track); their between-station part at most 0.10 cm. G01, E28, E32 have no orbit in
+   any of the ten files (G12 in one issue). The data roots `data_gfz316`, `data_gfz318` (`make_gfz.py`) carry one
+   30 s orbit a day from the file in use.
+7. **The broadcast orbit** (`brdc_rts`, sections 6 to 8 and 12.14). R2b (the full broadcast a priori) held 72.31 %
+   GPS and 70.97 % Galileo (hours 3 to 24, day 316), R2' (the broadcast orbit written as SP3 on R1a's path) 73.66 % and
+   84.30 %: the GPS loss is the broadcast orbit, most of the Galileo loss the `brdc_rts` path. Under `brdc_rts` the
+   engine adds igs20's satellite antenna offset to a broadcast position that already is the phase centre (GPS) or
+   lies 0.79 m below the centre of mass (Galileo): the offset is counted twice, 0.8 to 2 m along the line of sight.
+   The broadcast orbit is closed for the live posture (the managing session, 12-17).
+8. **The late tie and the classes** (12.25). Rows LV6, LV8 (tie 7.6e-6, `network.clock_anchor_q_classes` with GPS
+   IIR-A, IIR-B, IIR-M at 6e-5 and G27, E19, E09 at 2e-5, recouple 60) equal R1a from hour 3 within 0.21 point. LV6
+   passes the day bar (GPS 3.46, Galileo 0.59 points under OGE); its 49 users equal R1a's (first lasting hold equal at
+   41 starts, median change 0.00 min, 0 integers held differently) and OGE's within 0.5 min (median). LV8 misses
+   (as R1a day 318).
+
+## 3. Set in no reference file
+
+Every key below is default off (or empty) and is in no generated reference file (`config/golden/`); each has its
+ledger row.
+
+| key | commit | what it does |
+|---|---|---|
+| `network.clock_anchor_q_classes` | 76760b1 | the clock tie's rate by block or by satellite |
+| `network.sat_gf_latch` | 14563a7 | the broadcast group delays latched at the network's start |
+| `network.zwd_birth_prior_sigma_m`, `network.zwd_birth_prior_mean_m` | 2a20686 | the region's common wet delay held at the climatology at birth |
+| `network.zwd_climatology_alarm_m` | 2a20686 | alarm on the common wet delay's departure from the climatology |
+| `network.ring_fix.lock_alarm` | e80d155 | the lock count (section 2.4) |
+
+Measured and closed: the broadcast orbit for the live posture (section 2.7). The posture the card points to: a
+predicted orbit, broadcast clocks on the `sp3_brdc_clock` path, the record mend of round 36, the birth row, and a tie
+whose timing is under test (rows LE).
+
+## 4. The list that waits
+
+1. **Design A: the lock test and its release.** A locked satellite (section 2.4) is released and re-levelled when the
+   lock alarm reads it. On the page `PAGE_satellite_phase_level_2026-12-17.md` (gate folder) until a trace shows
+   one lock being born. The
+   tree grown from the highest links (card HFT, `network.phase_datum_eq34_highest_first`) is measured and off.
+2. **The start hold-off** (`LIVE_APRIORI_SPEC_2.md` 12.26, sketch): no tie and no first hold until the common wet delay
+   stands (its median stated sigma under a bound and its median steady over 5 minutes). Only if the birth row is not
+   enough.
+3. **The slip test on a real clock jump** (section 2.5). The two-way centring
+   (`network.cycle_slip.if_phase_td_sat_centre`, off in every Oregon run) is built for this case (a reference whose
+   step lies within the gate's physical floor after the clock part is taken out is kept); not measured on broadcast
+   clocks.
+4. **The double antenna offset and the other faults of `brdc_rts`** (section 2.7, and the refusals listed in
+   `LIVE_APRIORI_SPEC.md` section 2).
+5. **A network that writes its own records and orbit on the wire**: a live network whose product carries the orbit
+   and clock records it used, so that a user needs no broadcast store of its own.
