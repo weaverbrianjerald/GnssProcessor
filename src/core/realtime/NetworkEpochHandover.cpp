@@ -35,8 +35,10 @@ const char* networkEpochStateName(NetworkEpochState state) {
     return "?";
 }
 
-NetworkEpochQueue::NetworkEpochQueue(double wait_s, double latency_s, double sync_tol_s, double outage_after_s)
-    : wait_s_(wait_s), latency_s_(latency_s), tol_s_(sync_tol_s), outage_after_s_(outage_after_s) {}
+NetworkEpochQueue::NetworkEpochQueue(double wait_s, double latency_s, double sync_tol_s, double outage_after_s,
+                                     double network_interval_s)
+    : wait_s_(wait_s), latency_s_(latency_s), tol_s_(sync_tol_s), outage_after_s_(outage_after_s),
+      told_interval_s_(std::max(0.0, network_interval_s)) {}
 
 double NetworkEpochQueue::recordSeconds(const NetworkProductRecord& rec) {
     return TimeUtils::continuousGpsSeconds(rec.epoch.epoch_time);
@@ -61,9 +63,18 @@ void NetworkEpochQueue::noteEpoch(double epoch_s) {
 }
 
 bool NetworkEpochQueue::onGrid(double t_n_s) const {
-    if (interval_s_ <= 0.0 || t_n_s < first_s_ - tol_s_) return true;
-    const double r = std::fmod(t_n_s - first_s_, interval_s_);
-    return r <= tol_s_ || interval_s_ - r <= tol_s_;
+    double step = 0.0, origin = 0.0;
+    if (interval_s_ > 0.0) {   // the records' grid, before and after the first record
+        step = interval_s_;
+        origin = first_s_;
+    } else if (told_interval_s_ > 0.0) {   // fewer than two records: the interval the user is told
+        step = told_interval_s_;
+        origin = records_.empty() ? 0.0 : first_s_;
+    } else {
+        return false;   // no grid known: no epoch is on it
+    }
+    const double k = std::round((t_n_s - origin) / step);
+    return std::abs(t_n_s - origin - k * step) <= tol_s_;
 }
 
 void NetworkEpochQueue::stage(const std::vector<NetworkProductRecord>& records,
@@ -137,19 +148,24 @@ NetworkEpochAction NetworkEpochQueue::decide(double t_n_s, NetworkEpochState sta
         outage_ = false;
         return NetworkEpochAction::Run;
     }
+    if (state == NetworkEpochState::Between) {   // never run, in an outage least of all: the carry's
+        ++c.skipped_between;
+        return NetworkEpochAction::Skip;
+    }
     if (state == NetworkEpochState::Missed) missed_.insert(keyOf(t_n_s));
-    const bool past_bound = !have_complete_ || t_n_s - last_complete_s_ > outage_after_s_;
-    if (past_bound) {
+    if (!have_complete_) {   // nothing to carry and nothing to fix yet
+        ++c.skipped_before_first;
+        return NetworkEpochAction::Skip;
+    }
+    if (t_n_s - last_complete_s_ > outage_after_s_) {   // an outage: the network's epochs run without the pair
         if (!outage_) ++c.outages;
         outage_ = true;
         if (state == NetworkEpochState::Withheld) ++c.outage_withheld;
-        else if (state == NetworkEpochState::Between) ++c.outage_between;
         else ++c.outage_missed;
         return NetworkEpochAction::RunWithoutPair;
     }
     ++skipped_since_complete_;
     if (state == NetworkEpochState::Withheld) ++c.skipped_withheld;
-    else if (state == NetworkEpochState::Between) ++c.skipped_between;
     else ++c.skipped_missed;
     return NetworkEpochAction::Skip;
 }
@@ -198,16 +214,17 @@ std::string NetworkEpochQueue::runEndLine() const {
     }
     return fmt::format(
         "Network epoch handover (network.closed_loop.epoch_wait_s {:g} s, replay_latency_s {:g} s, outage after {:g} s, "
-        "card RGW version 2): {} user epochs run complete; skipped within the outage bound: {} withheld, {} missed, {} "
-        "between network epochs (spacing {:g} s), {} resumes after a skip (longest step {:.0f} s); {} outages, run "
-        "without the pair: {} withheld, {} missed, {} between, {} ended by a complete epoch (longest {:.0f} s); {} "
-        "records handed over after their epoch was missed (late); {} records and {} heartbeats older than one handed "
-        "over (out of order: dropped, never read); wait at the decision median {:.1f} s, largest {:.1f} s (receiver "
-        "clock), {} decided at the end of the observations; {} records, {} heartbeats.",
-        wait_s_, latency_s_, outage_after_s_, c.complete, c.skipped_withheld, c.skipped_missed, c.skipped_between,
-        interval_s_, c.resumes, c.longest_skip_s, c.outages, c.outage_withheld, c.outage_missed, c.outage_between,
-        c.outage_ends, c.longest_outage_s, c.late, c.out_of_order, c.statuses_out_of_order, median, largest,
-        c.decided_at_end, c.records, c.statuses);
+        "network interval told {:g} s, card RGW version 2): {} user epochs run complete; never run: {} between "
+        "network epochs (off the grid, spacing {:g} s), {} network epochs before the first complete one; skipped "
+        "within the outage bound: {} withheld, {} missed, {} resumes after a skip (longest step {:.0f} s); {} outages, "
+        "run without the pair: {} withheld, {} missed, {} ended by a complete epoch (longest {:.0f} s); {} records "
+        "handed over after their epoch was missed (late); {} records and {} heartbeats older than one handed over (out "
+        "of order: dropped, never read); wait at the decision median {:.1f} s, largest {:.1f} s (receiver clock), {} "
+        "decided at the end of the observations; {} records, {} heartbeats.",
+        wait_s_, latency_s_, outage_after_s_, told_interval_s_, c.complete, c.skipped_between, networkInterval(),
+        c.skipped_before_first, c.skipped_withheld, c.skipped_missed, c.resumes, c.longest_skip_s, c.outages,
+        c.outage_withheld, c.outage_missed, c.outage_ends, c.longest_outage_s, c.late, c.out_of_order,
+        c.statuses_out_of_order, median, largest, c.decided_at_end, c.records, c.statuses);
 }
 
 }  // namespace GnssProcessor

@@ -531,10 +531,13 @@ int Application::runConsumerReplay() {
     // is handed over at once, as before; above 0 an observation epoch of the user's receiver waits in `pending` until
     // its network epoch is complete, withheld, missed or found between network epochs (replay_latency_s delays each
     // record's visibility), and the queue decides whether it runs, is skipped, or runs without the pair (an outage).
-    // The outage bound is the carry's longest span (network.closed_loop.outage_after_s, a key of the carry's settings,
-    // read here once the carry is merged); until then there is no outage after the first complete epoch.
+    // The outage bound is the carry's longest span (network.closed_loop.outage_after_s) and the grid before two
+    // records are known is the network interval the user is told (network.closed_loop.network_interval_s): keys of
+    // the carry's settings, read here once the carry is merged; until then no outage, and no grid before the records
+    // set it (an epoch off the grid never runs; nothing runs before the first complete epoch).
     const double outage_after_s = std::numeric_limits<double>::infinity();
-    NetworkEpochQueue handover(cl.epoch_wait_s, cl.replay_latency_s, sync_tol, outage_after_s);
+    const double network_interval_s = 0.0;
+    NetworkEpochQueue handover(cl.epoch_wait_s, cl.replay_latency_s, sync_tol, outage_after_s, network_interval_s);
     std::size_t n_rx_missing = 0;   // observation epochs without the user's receiver (never queued, never decided)
     handover.stage(records, statuses);
     const bool regional_growing = consumer.regionalWireGrowing();
@@ -676,8 +679,9 @@ int Application::runConsumerReplay() {
     };
 
     // The waiting observation epochs whose network epoch is decided, in order: a complete one through the filter with
-    // the network's rows; another skipped (the update of t_n never runs without the network's rows), or, past the
-    // outage bound, run without the pair as before version 2.  The queue counts each at both edges.
+    // the network's rows; one off the network's grid never (the carry's); a missed or withheld network epoch skipped
+    // (the update of t_n never runs without the network's rows), or, past the outage bound, run without the pair as
+    // before version 2.  The queue counts each at both edges.
     const auto drain = [&](double newest_s) {
         while (!pending.empty()) {
             const SyncedEpoch& head = *pending.front();
