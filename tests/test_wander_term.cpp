@@ -388,7 +388,9 @@ TEST(WanderTermCarry, TheVarianceIsTheTokensExcessOverTheFloorTimesTheSpanOverTh
 
 TEST(WanderTermConfig, BothKeysAreOffByDefaultAndLoad) {
     using TestSupport::loadNetworkConfigCapturing;
-    const auto def = loadNetworkConfigCapturing("wnd_default", "");
+    // The carry's settings exist only with a closed_loop object (null without one), so the default case gives an
+    // empty one.
+    const auto def = loadNetworkConfigCapturing("wnd_default", "    \"closed_loop\": {},\n");
     ASSERT_TRUE(def.ok) << def.text;
     EXPECT_FALSE(def.config.getNetworkConfig().emit_wander_term);
     ASSERT_TRUE(def.config.getNetworkConfig().closed_loop.carry);
