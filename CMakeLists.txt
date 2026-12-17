@@ -736,6 +736,7 @@ add_executable(gnss_tests
     tests/test_rinex_nav_parser.cpp
     tests/test_brdc_clock_apriori.cpp
     tests/test_brdc_toc_feed.cpp
+    tests/test_brdc_wire_user.cpp
     tests/test_brdc_apriori_galileo.cpp
     tests/test_support_synthetic_nav.cpp
     tests/test_rinex_zero_sentinel.cpp

@@ -537,6 +537,16 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                              return navAvailabilityGpsSeconds(a) < navAvailabilityGpsSeconds(b);
                          });
         brdc_nav_staged = std::move(nav);
+        // One Galileo message (network.brdc_galileo_source fnav): the store accepts the F/NAV records only, so the
+        // a priori clock is the (E1, E5a) one; the S line names the source for the users of the product.
+        if (config_.networkBrdcGalileoFnav()) {
+            LiveEphemerisStore::getInstance().setGalileoSource(LiveEphemerisStore::GalileoNavSource::FNav);
+            std::size_t n_fnav = 0, n_gal = 0;
+            for (const auto& e : brdc_nav_staged)
+                if (e.system == System::Galileo) { ++n_gal; if (LiveEphemerisStore::isGalileoFnav(e)) ++n_fnav; }
+            log->info("Network (brdc_rts): Galileo source F/NAV: {} of the {} Galileo records are F/NAV and are fed; "
+                      "the store ignores the rest.", n_fnav, n_gal);
+        }
         {
             std::size_t n_sats = 0;
             std::string summary;
@@ -1768,6 +1778,9 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                               "kind: '{}'.", apriori_id);
             }
             pending_contract.apriori_product_id = apriori_id;
+            // The Galileo message of a broadcast orbit and clock a priori, named on the S line when it is F/NAV
+            // (galsrc=fnav) so the users set their ephemeris store the same way; absent otherwise (byte-identical).
+            if (brdc_rts && config_.networkBrdcGalileoFnav()) pending_contract.galileo_source = "fnav";
             // Contract identity fields, each serialized as an optional key=value S-line
             // field only when non-empty (RTA-12):
             //  - frame_id / coord_epoch are config declarations (network.frame_id /

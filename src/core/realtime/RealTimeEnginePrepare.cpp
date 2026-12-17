@@ -17,6 +17,7 @@
 #include "math/TimeUtils.hpp"
 #include "math/WlsEstimator.hpp"
 #include "products/SsrCorrectionStore.hpp"   // getOrbitClock, getPhaseBias (the unrecorded-satellite rule)
+#include "products/LiveEphemerisStore.hpp"   // the stamped-record rule's held test
 #include "realtime/ThirdSignal.hpp"
 #include "filter/StateKeySchema.hpp"      // makeAmbiguityKey (the gross-row test's phase half)
 #include "measurement/ObservationEquation.hpp"   // kSatBiasSign (the gross-row test's prefits)
@@ -55,6 +56,78 @@ void RealTimeEngine::dropBroadcastGrade(RtEpochContext& ctx) {
             log->debug("{}Dropped {} broadcast-grade sat(s) (no SSR clock) from the precise solution",
                        epoch_prefix, dropped);
     }
+}
+
+/**
+ * @brief Leave out every satellite whose stamped broadcast record is not held, on a broadcast-referenced wire.
+ *
+ * On a wire whose clock store declares @c broadcastReferencedWire (S line "brdc:<nav>": the network ran on the
+ * broadcast orbit and clock) each clock record corrects the broadcast clock of the record it is stamped with.  The
+ * stamped IODE is the one the clock application uses (@c GnssCorrections::broadcastWireStampedIode, the same
+ * freshness window); the record is held when the ephemeris store returns a record whose IODE matches it, the clock
+ * gate's own test (@c SsrCorrectionStore::iodeMatches).  A satellite whose record is not held would otherwise keep
+ * the bare broadcast clock, metres off, beside corrected satellites.  It is erased from the epoch before the slip
+ * detectors and the update, so its absence is handled as any other (its states pruned by the update, new at its
+ * return).  A satellite without a clock record is not this rule's (processing.ssr_drop_unrecorded is).
+ */
+void RealTimeEngine::dropUnheldStamped(RtEpochContext& ctx) {
+    const SsrCorrectionStore& clock_store =
+        clock_store_override_ ? *clock_store_override_ : SsrCorrectionStore::getInstance();
+    if (!ppp_model_ || !clock_store.broadcastReferencedWire()) return;
+    const GnssCorrections& corrections = ppp_model_->getCorrections();
+    const LiveEphemerisStore& eph = LiveEphemerisStore::getInstance();
+    std::vector<StampedRecordGate::SatState> sats;
+    sats.reserve(ctx.modeled_obs.size());
+    for (const auto& obs : ctx.modeled_obs) {
+        StampedRecordGate::SatState st;
+        st.sat          = obs.satellite;
+        st.stamped_iode = corrections.broadcastWireStampedIode(obs.satellite, obs.time);
+        if (st.stamped_iode >= 0) {
+            const auto bc = eph.computeSatelliteClock(obs.satellite, obs.time, st.stamped_iode);
+            st.held_iode  = bc ? bc->iode : -1;
+            st.held       = bc.has_value() && SsrCorrectionStore::iodeMatches(bc->iode, st.stamped_iode);
+        }
+        sats.push_back(st);
+    }
+    std::set<std::string> out;
+    const auto events = stamped_gate_.step(sats, TimeUtils::continuousGpsSeconds(ctx.current_time), out);
+    if (!out.empty()) {
+        auto& obs = ctx.modeled_obs;
+        obs.erase(std::remove_if(obs.begin(), obs.end(),
+                                 [&out](const PppObservation& o) { return out.count(o.satellite) > 0; }),
+                  obs.end());
+    }
+    auto log = log_manager_.getLogger("rt_engine");
+    for (const auto& ev : events) {
+        if (ev.kind == StampedRecordGate::EventKind::LeftOut)
+            log->info("{}Stamped-record rule: LEFT OUT {}: the network's clock refers to broadcast record IODE {}, "
+                      "the receiver holds {}; out of the solution until it holds that record",
+                      ctx.epoch_prefix, ev.sat, ev.stamped_iode,
+                      ev.held_iode < 0 ? std::string("none") : std::to_string(ev.held_iode));
+        else
+            log->info("{}Stamped-record rule: BACK {} after {:.0f} s: the receiver holds IODE {}; its states are new",
+                      ctx.epoch_prefix, ev.sat, ev.gap_s, ev.stamped_iode);
+    }
+}
+
+void RealTimeEngine::logStampedRecordSummary(const char* tag) const {
+    const auto& counts = stamped_gate_.counts();
+    if (counts.empty()) return;
+    std::size_t spells = 0, epochs = 0;
+    double seconds = 0.0;
+    std::string per_sat;
+    for (const auto& [sat, c] : counts) {
+        spells  += c.spells;
+        epochs  += c.epochs_out;
+        seconds += c.seconds_out;
+        per_sat += fmt::format("{}{} {}x/{:.0f}s", per_sat.empty() ? "" : ", ", sat, c.spells, c.seconds_out);
+    }
+    std::string open;
+    for (const auto& [sat, t] : stamped_gate_.open()) open += (open.empty() ? "" : " ") + sat;
+    log_manager_.getLogger("rt_engine")->info(
+        "Stamped-record rule ({}): {} satellite(s) left out in {} spell(s), {} satellite-epoch(s), {:.0f} s in all "
+        "(per satellite, spells/seconds: {}); still left out: {}",
+        tag, counts.size(), spells, epochs, seconds, per_sat, open.empty() ? std::string("none") : open);
 }
 
 /**

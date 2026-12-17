@@ -170,6 +170,7 @@ LiveEphemerisStore& LiveEphemerisStore::getInstance() {
 void LiveEphemerisStore::insert(const BroadcastEphemeris& eph, bool from_igs) {
     if (eph.satellite.empty() || eph.system == System::Unknown) return;
     std::lock_guard<std::mutex> lock(mutex_);
+    if (rejectForSource_(eph)) return;
     auto it = by_sat_.find(eph.satellite);
     if (it == by_sat_.end()) {
         SatRecord rec{eph, std::nullopt};
@@ -269,6 +270,7 @@ void LiveEphemerisStore::insert(const BroadcastEphemeris& eph, bool from_igs) {
 void LiveEphemerisStore::insertTransmitted(const BroadcastEphemeris& eph) {
     if (eph.satellite.empty() || eph.system == System::Unknown) return;
     std::lock_guard<std::mutex> lock(mutex_);
+    if (rejectForSource_(eph)) return;
     auto it = by_sat_.find(eph.satellite);
     if (it == by_sat_.end()) {
         by_sat_.emplace(eph.satellite, SatRecord{eph, std::nullopt});
@@ -630,6 +632,42 @@ std::size_t LiveEphemerisStore::size() const {
 void LiveEphemerisStore::clear() {
     std::lock_guard<std::mutex> lock(mutex_);
     by_sat_.clear();
+}
+
+// ---------------------------------------------------------------------------
+// Galileo message source
+// ---------------------------------------------------------------------------
+
+void LiveEphemerisStore::setGalileoSource(GalileoNavSource source) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    galileo_source_          = source;
+    galileo_source_rejected_ = 0;
+}
+
+LiveEphemerisStore::GalileoNavSource LiveEphemerisStore::galileoSource() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return galileo_source_;
+}
+
+std::size_t LiveEphemerisStore::galileoSourceRejected() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return galileo_source_rejected_;
+}
+
+bool LiveEphemerisStore::isGalileoFnav(const BroadcastEphemeris& eph) {
+    constexpr int kFnavBit = 0x2;   // data-source bit 1, F/NAV E5a-I (RINEX ORBIT-5 field 2)
+    return eph.system == System::Galileo && eph.data_source >= 0 && (eph.data_source & kFnavBit) != 0;
+}
+
+const char* LiveEphemerisStore::galileoSourceName(GalileoNavSource source) {
+    return source == GalileoNavSource::FNav ? "fnav" : "any";
+}
+
+bool LiveEphemerisStore::rejectForSource_(const BroadcastEphemeris& eph) {
+    if (galileo_source_ != GalileoNavSource::FNav || eph.system != System::Galileo) return false;
+    if (isGalileoFnav(eph)) return false;
+    ++galileo_source_rejected_;
+    return true;
 }
 
 std::map<std::string, int> LiveEphemerisStore::glonassFreqChannels() const {

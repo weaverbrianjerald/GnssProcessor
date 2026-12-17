@@ -48,6 +48,7 @@
 #include "realtime/AmbLevelCheck.hpp"        // Consumer ambiguity level re-validation
 #include "realtime/InnovationScreen.hpp"     // Consumer pre-update innovation screen
 #include "realtime/UnrecordedSatGate.hpp"    // Consumer rule for satellites without a stream record
+#include "realtime/StampedRecordGate.hpp"    // Consumer rule for satellites without their stamped broadcast record
 #include "realtime/CodeBiasGap.hpp"          // Consumer response to a code signal without its stream code bias
 #include "realtime/GrossRowTest.hpp"         // Consumer pre-update gross-error test of each satellite's code
 #include "network/slip/ThreeCarrier.hpp"       // The three-carrier test's arc state, per-link result and counters (one owner with the network)
@@ -1580,6 +1581,22 @@ private:
     void dropBroadcastGrade(RtEpochContext& ctx); ///< Drop broadcast-grade sats from the precise solution.
     void dropUnrecorded(RtEpochContext& ctx);     ///< Leave out sats without their stream records (processing.ssr_drop_unrecorded, ssr_drop_unrecorded_phase_bias).
     /**
+     * @brief Leave out every satellite whose stamped broadcast record the ephemeris store does not hold, on a
+     *        broadcast-referenced network wire (@c SsrCorrectionStore::broadcastReferencedWire, S line "brdc:<nav>").
+     *
+     * Inert unless the clock store declares the wire.  The decisions, edges and counters are
+     * @c StampedRecordGate's (realtime/StampedRecordGate.hpp); this seam asks the stores, erases the satellites left
+     * out (an absence like any other: their states are pruned by the update, they return new) and logs each edge.
+     */
+    void dropUnheldStamped(RtEpochContext& ctx);
+    /**
+     * @brief One INFO line with the stamped-record rule's counters (satellites, spells, epochs, seconds left out, the
+     *        satellites still left out).  Silent unless the rule left a satellite out.  The replay driver never calls
+     *        @c flush(), so it calls this at its own tail.
+     * @param tag Where the line comes from ("end of run", "end of replay").
+     */
+    void logStampedRecordSummary(const char* tag) const;
+    /**
      * @brief The pre-update gross-error test of each satellite's code (processing.gross_row_test;
      *        realtime/GrossRowTest.hpp), right after dropUnrecorded and before the seed, the slip
      *        detectors and the update.
@@ -2358,6 +2375,9 @@ private:
     /// The rule for satellites without their stream records: which satellites are left out, across
     /// epochs; decided only when processing.ssr_drop_unrecorded or ssr_drop_unrecorded_phase_bias is armed.
     UnrecordedSatGate unrecorded_gate_;
+    /// The rule for satellites whose stamped broadcast record is not held (broadcast-referenced wire only): which
+    /// satellites are left out across epochs, with their edges and counters (dropUnheldStamped).
+    StampedRecordGate stamped_gate_;
     /// The last epoch the rule decided had no corrected solution (below the solvable floor); written
     /// by dropUnrecorded each epoch it runs, read by the closed-loop harnesses after the epoch.
     bool no_corrected_solution_{ false };

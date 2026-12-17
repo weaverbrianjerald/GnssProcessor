@@ -5056,6 +5056,31 @@ namespace GnssProcessor {
                           "wire's clock refers to the stamped ephemeris (C_wire = C_est + O, "
                           "iode=k).  Fingerprinted; fresh convergence only.", sel);
         }
+        // The Galileo navigation message of the broadcast orbit and clock a priori (brdc_rts only).  The IGS merged
+        // files carry an F/NAV (E1, E5a clock) and an I/NAV (E1, E5b clock) record per upload; "any" (the default)
+        // keeps today's rule, where of two records of one toc the later in file order stays (I/NAV in the IGS files);
+        // "fnav" keeps the F/NAV records only, the clock of the (E1, E5a) pair the network models, as sp3_brdc_clock
+        // does.  The product's S line names the source (galsrc=fnav) and its users set their store the same way.
+        {
+            std::string gs = jval<std::string>(json, "network.brdc_galileo_source", "brdc_galileo_source",
+                                               std::string{"any"});
+            std::transform(gs.begin(), gs.end(), gs.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (gs != "any" && gs != "fnav") {
+                log->error("Network: network.brdc_galileo_source '{}' is not a source; 'any' (every Galileo record, "
+                           "the default) or 'fnav' (the F/NAV records only).", gs);
+                return false;
+            }
+            network_brdc_galileo_fnav_ = (gs == "fnav");
+            if (network_brdc_galileo_fnav_ && network_apriori_source_ != NetworkAprioriSource::BrdcRts) {
+                log->error("Network: network.brdc_galileo_source 'fnav' is read only under network.apriori_source "
+                           "brdc_rts (sp3_brdc_clock already selects F/NAV; sp3 reads no broadcast record).");
+                return false;
+            }
+            if (network_brdc_galileo_fnav_)
+                log->info("Network: network.brdc_galileo_source = fnav: the broadcast a priori takes the Galileo F/NAV "
+                          "records only (the (E1, E5a) clock); the product's S line names it (galsrc=fnav).");
+        }
         // The broadcast a priori tracked by the IF-TD columns (card BRD): read only under
         // sp3_brdc_clock; its requirements are refused at the end of the section, on the
         // resolved values.  Changes the solve; fingerprinted.

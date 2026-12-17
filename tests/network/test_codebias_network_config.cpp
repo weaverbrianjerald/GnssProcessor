@@ -1167,6 +1167,47 @@ TEST(NetworkAprioriSourceConfig, BrdcRtsCodeBiasWithoutBroadcastTgdPinIsError) {
     }
 }
 
+// network.brdc_galileo_source: "fnav" is read under brdc_rts only; the default is "any" (every Galileo record);
+// any other value, and "fnav" under another a priori source, is refused.
+TEST(NetworkAprioriSourceConfig, BrdcGalileoSourceFnavUnderBrdcRtsOnly) {
+    LogManager log;
+    const std::string pinned = "    \"estimate_sat_code_bias\": true,\n"
+                               "    \"w6_iono_constraint\": \"none\",\n"
+                               "    \"sat_gf_datum\": \"broadcast_tgd\",\n";
+    {
+        const fs::path p = writeTempConfig("apri_brdc_galsrc_default",
+            networkConfig(kGpsGal, kPriosGps, "    \"apriori_source\": \"brdc_rts\",\n" + pinned));
+        GnssConfig cfg;
+        ASSERT_TRUE(cfg.loadFromJson(p, log));
+        EXPECT_FALSE(cfg.networkBrdcGalileoFnav());
+        std::error_code ec; fs::remove(p, ec);
+    }
+    {
+        const fs::path p = writeTempConfig("apri_brdc_galsrc_fnav",
+            networkConfig(kGpsGal, kPriosGps, "    \"apriori_source\": \"brdc_rts\",\n"
+                                              "    \"brdc_galileo_source\": \"fnav\",\n" + pinned));
+        GnssConfig cfg;
+        ASSERT_TRUE(cfg.loadFromJson(p, log));
+        EXPECT_TRUE(cfg.networkBrdcGalileoFnav());
+        std::error_code ec; fs::remove(p, ec);
+    }
+    {
+        const fs::path p = writeTempConfig("apri_brdc_galsrc_bad",
+            networkConfig(kGpsGal, kPriosGps, "    \"apriori_source\": \"brdc_rts\",\n"
+                                              "    \"brdc_galileo_source\": \"inav\",\n" + pinned));
+        GnssConfig cfg;
+        EXPECT_FALSE(cfg.loadFromJson(p, log));
+        std::error_code ec; fs::remove(p, ec);
+    }
+    {
+        const fs::path p = writeTempConfig("apri_sp3_galsrc_fnav",
+            networkConfig(kGpsGal, kPriosGps, "    \"brdc_galileo_source\": \"fnav\",\n"));
+        GnssConfig cfg;
+        EXPECT_FALSE(cfg.loadFromJson(p, log));
+        std::error_code ec; fs::remove(p, ec);
+    }
+}
+
 // service_mode does not arm apriori_source (an input-source selection, orthogonal
 // to the toggle bundle): a service run left at the default stays Sp3, and an
 // explicit brdc_rts is preserved through the bundle.

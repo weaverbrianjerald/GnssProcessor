@@ -191,6 +191,22 @@ namespace GnssProcessor {
             bool* broadcast_grade = nullptr) const;
 
         /**
+         * @brief The broadcast record a broadcast-referenced network wire's clock refers to.
+         *
+         * On a wire whose store declares @c SsrCorrectionStore::broadcastReferencedWire (S line "brdc:<nav>",
+         * a network on the broadcast orbit and clock), each clock record corrects the broadcast clock of the
+         * record it is stamped with and carries no orbit: the network evaluated that record's orbit too.  The
+         * record is fetched with the clock application's own freshness window (@ref getSatelliteClockCorrection),
+         * so the orbit is pinned to the record whose clock correction is applied.
+         *
+         * @param satellite Satellite identifier ("G01").
+         * @param time      Query epoch.
+         * @return The stamped record's IODE (SSR convention); -1 when the store does not declare the wire, when no
+         *         clock record is fresh, or when the record carries no stamp.
+         */
+        int broadcastWireStampedIode(const std::string& satellite, const GnssTime& time) const;
+
+        /**
          * @brief Interpolate clock values from clock samples.
          * @param satellite Satellite identifier string.
          * @param time Epoch for interpolation.

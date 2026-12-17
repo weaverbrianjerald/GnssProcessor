@@ -324,6 +324,15 @@ int Application::runConsumerReplay() {
                        nav_path.empty() ? std::string("(none)") : nav_path.filename().string());
             return 1;
         }
+        // The Galileo message the network's store accepted (S line galsrc=, network.brdc_galileo_source): the
+        // user's store is set the same way before any record is fed, so both evaluate one message.
+        if (file_contract.galileo_source == "fnav") {
+            LiveEphemerisStore::getInstance().setGalileoSource(LiveEphemerisStore::GalileoNavSource::FNav);
+        } else if (!file_contract.galileo_source.empty()) {
+            log->error("Consumer replay: the product's S line names the Galileo source '{}', which this user cannot "
+                       "follow (known: fnav, or none for every record).", file_contract.galileo_source);
+            return 1;
+        }
         brdc_feed = std::make_unique<BrdcTocFeed>(
             BrdcTocFeed::fromRecords(RinexNavParser::parse(nav_path.string())));
         if (brdc_feed->staged.empty()) {
@@ -332,9 +341,10 @@ int Application::runConsumerReplay() {
             return 1;
         }
         log->info("Consumer replay: broadcast orbit and clock wire '{}': {} records staged from "
-                  "'{}', fed to the store by toc (the network's rule).",
+                  "'{}', fed to the store by toc (the network's rule); Galileo source {}.",
                   file_contract.apriori_product_id, brdc_feed->staged.size(),
-                  nav_path.filename().string());
+                  nav_path.filename().string(),
+                  LiveEphemerisStore::galileoSourceName(LiveEphemerisStore::getInstance().galileoSource()));
     }
 
     // --- Phase 3: the consumer's observations --------------------------------
@@ -447,6 +457,16 @@ int Application::runConsumerReplay() {
     wire_chain.amb_datum = file_contract.present
         ? static_cast<int>(file_contract.decl.amb_datum) : -1;
     if (observe_on) consumer.setWireChainContext(wire_chain);
+    if (brdc_wire && !(cl.consume_network_products && cl.consume_network_clock)) {
+        log->error("Consumer replay: the product's S line declares the broadcast orbit and clock ('{}'); its clock "
+                   "records are the whole correction of the broadcast clock, so the user must consume them "
+                   "(network.closed_loop.consume_network_products and consume_network_clock).",
+                   file_contract.apriori_product_id);
+        return 1;
+    }
+    // On a broadcast-referenced wire the orbit is pinned to the clock's stamped record and a satellite whose stamped
+    // record is not held is left out (RealTimeEngine::dropUnheldStamped); the store carries the declaration.
+    if (brdc_wire) store.setBroadcastReferencedWire(true);
     if (cl.consume_network_products) {
         consumer.setSsrStore(&store, cl.consume_network_clock, /*bias=*/true);
         log->info("Consumer replay: consumer '{}' reading the OWNED replay store ({}), "
@@ -925,6 +945,11 @@ int Application::runConsumerReplay() {
     consumer.logRosterConsumerSummary("end of replay");
     consumer.logPbHoldPresenceSummary("end of replay");   // held-key presence edges, silent unless armed
     consumer.logInnovationScreenSummary("end of replay");   // pre-update innovation screen, silent unless armed
+    consumer.logStampedRecordSummary("end of replay");     // stamped-record rule, silent unless it left a satellite out
+    if (brdc_wire && LiveEphemerisStore::getInstance().galileoSourceRejected() > 0)
+        log->info("Consumer replay: Galileo source {}: {} Galileo record(s) of another message ignored by the store.",
+                  LiveEphemerisStore::galileoSourceName(LiveEphemerisStore::getInstance().galileoSource()),
+                  LiveEphemerisStore::getInstance().galileoSourceRejected());
     consumer.logGrossRowTestSummary("end of replay");       // pre-update gross-error test, silent unless armed
     consumer.logCodeBiasGapSummary("end of replay");        // code-bias gap response, silent unless armed
     consumer.logCarrySummary("end of replay");             // the cadence and the 1 s carry, silent under every_epoch

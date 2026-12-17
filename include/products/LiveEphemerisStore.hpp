@@ -308,7 +308,57 @@ public:
     ///         ephemeris is held.
     std::map<std::string, int> glonassFreqChannels() const;
 
+    /**
+     * @brief Which Galileo navigation message the store accepts.
+     *
+     * The IGS merged navigation files and streams carry two Galileo messages per upload: F/NAV, whose clock
+     * refers to the (E1, E5a) ionosphere-free pair, and I/NAV, whose clock refers to (E1, E5b).  The two share
+     * IODnav and differ in the clock by the group delay difference (0.2 m median, up to 0.6 m, IGS files of
+     * 2026 days 316 and 318).  A network whose a priori is the broadcast orbit and clock (@c brdc_rts) and the
+     * users of its products must evaluate the same message, so both set the store to one source.
+     */
+    enum class GalileoNavSource {
+        Any,   ///< Every Galileo record is accepted (the default: the freshest toe wins, an equal toe overwrites).
+        FNav   ///< Only Galileo records whose data-source word marks F/NAV (bit 1, E5a-I) are accepted.
+    };
+
+    /**
+     * @brief Set which Galileo navigation message @ref insert and @ref insertTransmitted accept.
+     *
+     * With @c FNav a Galileo record whose data-source word is absent (the RTCM decoders carry none) or does
+     * not mark F/NAV is ignored and counted (@ref galileoSourceRejected).  Records already held are kept.
+     * Configuration: survives @ref clear.  The default @c Any leaves the store as it was.
+     *
+     * @param source The accepted source.
+     */
+    void setGalileoSource(GalileoNavSource source);
+
+    /// @brief The accepted Galileo navigation message (see @ref setGalileoSource).
+    /// @return The source.
+    GalileoNavSource galileoSource() const;
+
+    /// @brief Galileo records ignored for their source since the last @ref setGalileoSource.
+    /// @return The count.
+    std::size_t galileoSourceRejected() const;
+
+    /**
+     * @brief Whether a record is a Galileo F/NAV record (data-source bit 1, E5a-I).
+     * @param eph The record.
+     * @return True for a Galileo record whose data-source word is present and marks F/NAV.
+     */
+    static bool isGalileoFnav(const BroadcastEphemeris& eph);
+
+    /**
+     * @brief The name of a source for logs and the network product's S line ("any", "fnav").
+     * @param source The source.
+     * @return A static string.
+     */
+    static const char* galileoSourceName(GalileoNavSource source);
+
 private:
+    /// True when @p eph is a Galileo record the source setting excludes (counted).  Caller holds the mutex.
+    bool rejectForSource_(const BroadcastEphemeris& eph);
+
     LiveEphemerisStore() = default;
     ~LiveEphemerisStore() = default;
 
@@ -347,6 +397,8 @@ private:
 
     mutable std::mutex                          mutex_;
     std::unordered_map<std::string, SatRecord>  by_sat_;
+    GalileoNavSource                            galileo_source_{GalileoNavSource::Any};  ///< Configuration: survives clear().
+    std::size_t                                 galileo_source_rejected_{0};             ///< Records ignored for their source.
 };
 
 } // namespace GnssProcessor

@@ -539,6 +539,16 @@ double SsrCorrectionStore::orbitEchoMaxSkew() const {
     return orbit_echo_max_skew_s_;
 }
 
+void SsrCorrectionStore::setBroadcastReferencedWire(bool on) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    broadcast_referenced_wire_ = on;
+}
+
+bool SsrCorrectionStore::broadcastReferencedWire() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return broadcast_referenced_wire_;
+}
+
 void SsrCorrectionStore::setCombinedSigmaAgeCoeff(double agek) {
     std::lock_guard<std::mutex> lock(mutex_);
     combined_sigma_age_coeff_ = agek;

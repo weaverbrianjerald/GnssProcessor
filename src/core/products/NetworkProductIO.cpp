@@ -507,6 +507,8 @@ struct LineAssembler {
                             // ahead of the ':' pivot fallback, like the other
                             // key=value tokens.
                             c.windup_mode = f[k].substr(7);
+                        } else if (f[k].rfind("galsrc=", 0) == 0) {
+                            c.galileo_source = f[k].substr(7);   // Galileo message of a brdc: wire, verbatim
                         } else if (f[k].rfind("pbhold=", 0) == 0) {
                             const int ph = parseIntField(f[k].substr(7));
                             c.emit_pb_hold = (ph != 0);               // phase-bias hold
@@ -767,6 +769,9 @@ void NetworkProductWriter::writeSLine_(const SbasisContract& contract) {
     // token skips it.
     if (!contract.windup_mode.empty())
         out_ << ",wumode=" << contract.windup_mode;
+    // The Galileo message of a broadcast orbit and clock a priori (network.brdc_galileo_source); written only when set.
+    if (!contract.galileo_source.empty())
+        out_ << ",galsrc=" << contract.galileo_source;
     // The product carries the K and L records (network.emit_link_iono, card NIW); written only when armed.
     if (contract.link_iono)
         out_ << ",liono=1";
@@ -876,6 +881,7 @@ void NetworkProductWriter::writeHeader_(const SbasisContract* contract) {
          << ((contract && contract->link_iono) ? "[,liono=1]" : "")
          << ((contract && contract->zwd) ? "[,zwd=1][,tropo=<a priori>/<mapping>/<gradients>]" : "")
          << ((contract && contract->epoch_end) ? "[,zend=1]" : "")
+         << ((contract && !contract->galileo_source.empty()) ? "[,galsrc=<source>]" : "")
          << "   (B6 S-basis contract)\n"
             "# N,constellation,band_digit[,ph=<sig>[+<sig>...]][,co=<sig>[+<sig>...]]"
             "[,comp=<sig>[+<sig>...]][,dph=<sig>][,dco=<sig>]"
