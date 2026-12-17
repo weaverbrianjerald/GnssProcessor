@@ -521,6 +521,28 @@ namespace GnssProcessor {
          */
         void setSatStateProvider(SatStateProvider provider) { sat_state_provider_ = std::move(provider); }
 
+        /**
+         * @brief The raw (wrapped) wind-up angle of one geometry, touching no accumulator, counter or trace.
+         *
+         * The angle computePhaseWindUp starts from, with the same sign rule and satellite frame, for callers that
+         * difference two epochs themselves and keep their own continuity (the user's 1 s carry, card U1S).  The
+         * accumulated state the filter reads is left exactly as it was.
+         *
+         * @param[in]  satellite              Satellite identifier.
+         * @param[in]  system                 Satellite system.
+         * @param[in]  rx_pos                 Receiver ECEF position (meters).
+         * @param[in]  sat_pos                Satellite ECEF position (meters).
+         * @param[in]  sun_pos                Sun ECEF position (meters).
+         * @param[in]  sat_vel                Satellite ECEF velocity (m/s).
+         * @param[in]  correct_velocity_frame See computePhaseWindUp.
+         * @param[in]  noon_turn_law          See computePhaseWindUp; null for the nominal attitude.
+         * @param[out] angle_rad              The angle in (-pi, pi] when true is returned.
+         * @return False for a degenerate line of sight, receiver or dipole.
+         */
+        bool rawWindUpAngle(const std::string& satellite, System system, const Eigen::Vector3d& rx_pos,
+            const Eigen::Vector3d& sat_pos, const Eigen::Vector3d& sun_pos, const Eigen::Vector3d& sat_vel,
+            bool correct_velocity_frame, const SatAttitude::NoonTurnLaw* noon_turn_law, double& angle_rad) const;
+
         /// @brief Counters of the gap bridge (all zero unless computePhaseWindUp ran with a bridge).
         /// @return Reference to this instance's (per-receiver) bridge counters; valid for its lifetime.
         const WindUpBridge::Counters& windUpBridgeCounters() const { return wu_bridge_counters_; }

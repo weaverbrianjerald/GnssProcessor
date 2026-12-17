@@ -319,6 +319,7 @@ void RealTimeEngine::initProcessingComponents() {
 
     initNetworkIonoFile_();   // no-op unless network.closed_loop.iono_file
     initNetworkZwdPrior_();   // no-op unless network.closed_loop.zwd_prior "seed"
+    initCarry_();             // the cadence; opens the carry traces only under "network_epochs"
 }
 
 /**

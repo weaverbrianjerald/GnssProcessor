@@ -60,6 +60,8 @@
 #include "realtime/PbStepTranslateLedger.hpp"  // Every-step ambiguity translation ledger
 #include "realtime/DatumHold.hpp"              // The keep-holds check of a datum change (card DHH)
 #include "realtime/MarkKeep.hpp"               // The keep check of a single-satellite mark (card SMK)
+#include "realtime/ObsEpochBuffer.hpp"         // The user's buffer between two network epochs (card U1S)
+#include "realtime/PhaseCarry.hpp"             // The user's 1 s carry: anchor, rows, solve, trace rows (card U1S)
 #include "realtime/UnsettledFloat.hpp"         // The float kept through a satellite's unsettled time
 #include "realtime/PbHoldLedger.hpp"         // Held phase-bias generation ledger
 #include "realtime/EphemerisJumpLedger.hpp"  // Last-used broadcast record per satellite, range-jump test
@@ -80,6 +82,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <deque>
 #include <string>
 #include <vector>
 
@@ -290,6 +293,47 @@ public:
      * @return true if the epoch was processed successfully.
      */
     bool processEpoch(const std::vector<RinexObservation>& epoch_obs);
+
+    /// What @ref submitObservationEpoch did with one observation epoch (network.closed_loop.cadence, card U1S).
+    enum class CadenceStep {
+        Update,          ///< The filter ran (processEpoch returned true); under "network_epochs" a new anchor.
+        UpdateRefused,   ///< The filter was called and returned false.
+        Carried          ///< Under "network_epochs": a second between two network epochs, given by the carry.
+    };
+
+    /**
+     * @brief Submit one observation epoch: the one entry of the consumer replay and the live feeds.
+     *
+     * Under the cadence "every_epoch" (the default) this is exactly @ref processEpoch, preceded by a check that
+     * warns once when the observations come faster than the network's interval (the filter's stated accuracy is
+     * not valid there: COVL at 1 s, NEES 14 times that of the 30 s user, USER_AT_ONE_SECOND_SPEC.md section 6).
+     *
+     * Under "network_epochs" the epoch enters the user's buffer.  At a network epoch the filter runs on the epoch
+     * with the loss-of-lock flags of the seconds since the last handed epoch OR-ed in, and a successful update
+     * becomes the carry's anchor; at any other second the carry gives the position (closed_loop_carry.csv) and
+     * the filter does not run.
+     *
+     * @param obs The epoch's observations (one time).
+     * @return What was done.
+     */
+    CadenceStep submitObservationEpoch(const std::vector<RinexObservation>& obs);
+
+    /**
+     * @brief Under "network_epochs": an epoch the consumer replay leaves out (before its window): its flags enter
+     *        the buffer as the 30 s decimation would carry them, and a network epoch is taken and discarded.
+     *        No-op under "every_epoch".
+     * @param obs The epoch's observations.
+     */
+    void bufferOutsideWindow(const std::vector<RinexObservation>& obs);
+
+    /// @return True under the cadence "network_epochs" (network.closed_loop.cadence).
+    bool cadenceAtNetworkEpochs() const;
+
+    /**
+     * @brief The run-end lines of the cadence, its buffer and the carry; silent under "every_epoch".
+     * @param tag Where the lines come from ("end of replay", "end of run").
+     */
+    void logCarrySummary(const char* tag) const;
 
     /**
      * @brief Where the SSR orbit overlay reads from when a store is injected via
@@ -1851,6 +1895,30 @@ private:
     void applyReceiverClassScales(AmbiguityResolverConfig& ar_config) const;
     void initNetworkIonoFile_();        ///< Reads the network run's traces when network.closed_loop.iono_file is on (throws on a failed read).
     void initNetworkZwdPrior_();        ///< Reads the network run's station wet delays when network.closed_loop.zwd_prior is "seed" (throws on a failed read or a troposphere posture unlike the user's).
+    void initCarry_();                  ///< The cadence and the 1 s carry (card U1S): opens the carry traces under "network_epochs" (throws with obs-SSR sync on).
+
+    // =====================================================================
+    // The user's cadence and 1 s carry (RealTimeEngineCarry.cpp, card U1S)
+    // =====================================================================
+    /// The model terms of one satellite at one time and position that the carry differences.
+    struct CarryModelValue {
+        double          m_m{ 0.0 };            ///< The filter's model without wind-up, receiver clock and ambiguity (IF, m).
+        double          wu_angle_rad{ 0.0 };   ///< The raw wind-up angle (0 when wind-up is off).
+        double          var_if_m2{ 0.0 };      ///< The ionosphere-free phase variance at this end (m^2).
+        double          elevation_deg{ 0.0 };
+        Eigen::Vector3d los{ Eigen::Vector3d::Zero() };
+        double          mf_w{ 0.0 };
+    };
+    bool isNetworkEpoch_(const GnssTime& t) const;
+    void cadenceGuard_(const std::vector<RinexObservation>& obs);
+    void carryContinuity_(const std::vector<RinexObservation>& obs, CarryOutputRow& row);
+    bool carryModel_(const RinexObservation& o, const CarryPair& p, const PppState& st,
+                     CarryModelValue& out) const;
+    CarrySolution carryFrom_(CarryAnchor& a, const std::vector<RinexObservation>& obs, Eigen::Vector3d& x,
+                             int& model_failed, std::vector<std::string>* exited);
+    void carryAnchor_(const std::vector<RinexObservation>& obs);
+    void carrySpans_(const std::vector<RinexObservation>& obs);
+    void carryWrite_(const std::vector<RinexObservation>& obs, CadenceStep step, const CarryOutputRow& exits);
     void buildRegionalWire_();          ///< Fills the wire sources' tables and events from the product records, once (cards NIW, RGW).
     void logRegionalWireRunEnd_(const char* tag) const;   ///< The regional wire's and the regional tables' run-end lines (card RGW).
     void seedInitialState();            ///< initializeState + the Earth-centred a-priori fallback.
@@ -2013,6 +2081,29 @@ private:
     /// The product records of the wire sources (network.closed_loop.iono_source and zwd_prior_source "wire", cards
     /// NIW, RGW): not owned, set by setRegionalWireRecords before initialize; null otherwise.
     const std::vector<NetworkProductRecord>* regional_records_{ nullptr };
+    /// The cadence and carry settings (network.closed_loop.cadence, carry.*); null before initialize.
+    std::shared_ptr<const UserCarryConfig> carry_cfg_;
+    /// The observation epochs since the last one handed to the filter, with their pending flags ("network_epochs").
+    ObsEpochBuffer cadence_buffer_;
+    /// The carry's anchors, newest first: one, or five with carry.trace_spans.  Members, not epoch context: an
+    /// anchor lives across the seconds of its span.
+    std::deque<CarryAnchor> carry_anchors_;
+    /// The run-end counters of the cadence and the carry.
+    CarryCounters carry_counters_;
+    /// Per satellite: (continuous seconds, geometry-free phase in m) of its previous second.
+    std::map<std::string, std::pair<double, double>> carry_prev_gf_;
+    /// Per satellite: the elevation of its last model evaluation (degrees), for the geometry-free bound.
+    std::map<std::string, double> carry_elev_;
+    /// The smallest positive spacing of submitted epochs (s) and the previous epoch's time (continuous s).
+    double carry_min_dt_s_{ 0.0 };
+    double carry_prev_t_s_{ -1.0 };
+    /// The cadence is past outage_after_s since its last anchor (an edge counter on both sides).
+    bool carry_in_outage_{ false };
+    /// The every_epoch guard: the previous epoch's time and whether its one warning has gone out.
+    double cadence_guard_prev_s_{ -1.0 };
+    bool cadence_guard_warned_{ false };
+    /// closed_loop_carry.csv and closed_loop_carry_spans.csv ("network_epochs" only).
+    std::ofstream carry_trace_, carry_span_trace_;
     /// The producer's H heartbeats of those records (the withheld epochs): not owned; null otherwise.
     const std::vector<NetworkProducerStatus>* regional_statuses_{ nullptr };
     /// The wire sources' fill, events and the user's counts of them (card RGW); null unless a wire source is armed.

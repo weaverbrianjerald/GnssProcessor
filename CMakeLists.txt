@@ -291,6 +291,9 @@ add_library(gnss_core STATIC
     src/core/realtime/ThirdSignal.cpp
     src/core/realtime/RealTimeEngineCodeBiasGap.cpp
     src/core/realtime/RealTimeEngineScreen.cpp
+    src/core/realtime/RealTimeEngineCarry.cpp
+    src/core/realtime/ObsEpochBuffer.cpp
+    src/core/realtime/PhaseCarry.cpp
     src/core/realtime/RealTimeEngineArObserve.cpp
     src/core/realtime/ArObserve.cpp
     src/core/realtime/ConsumerSatTrace.cpp
@@ -997,6 +1000,7 @@ add_executable(gnss_tests
     tests/test_network_iono_file_read_edges.cpp
     tests/test_network_iono_file_typed_links.cpp
     tests/test_network_zwd_prior.cpp
+    tests/test_user_carry.cpp
     tests/test_network_zwd_file_block_read.cpp
     tests/test_network_iono_wire.cpp
     tests/test_network_regional_wire.cpp

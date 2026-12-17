@@ -1919,6 +1919,18 @@ namespace GnssProcessor {
     // Phase wind-up
     // =================================================================
 
+    bool GnssCorrections::rawWindUpAngle(const std::string& satellite, System system,
+        const Eigen::Vector3d& rx_pos, const Eigen::Vector3d& sat_pos, const Eigen::Vector3d& sun_pos,
+        const Eigen::Vector3d& sat_vel, bool correct_velocity_frame,
+        const SatAttitude::NoonTurnLaw* noon_turn_law, double& angle_rad) const {
+        WindUpGeometry geo;
+        if (!windUpGeometry(satellite, system, rx_pos, sat_pos, sun_pos, sat_vel,
+                            correct_velocity_frame, noon_turn_law, geo))
+            return false;
+        angle_rad = geo.angle_rad;
+        return true;
+    }
+
     bool GnssCorrections::windUpGeometry(const std::string& satellite,
         System system,
         const Eigen::Vector3d& rx_pos,

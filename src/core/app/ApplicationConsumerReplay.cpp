@@ -525,6 +525,14 @@ int Application::runConsumerReplay() {
     constexpr std::size_t kRecentWindow = 30;
     double hour0_s = -1.0;
 
+    // Under the cadence "network_epochs" (card U1S) an epoch the window leaves out still enters the user's buffer,
+    // so its loss-of-lock flags reach the next network epoch as the 30 s decimation carries them.
+    const auto outside_window = [&](const auto& e) {
+        if (!consumer.cadenceAtNetworkEpochs()) return;
+        const auto it = e.by_station.find(cl.station.name);
+        if (it != e.by_station.end() && !it->second.empty()) consumer.bufferOutsideWindow(it->second);
+    };
+
     for (const auto& se : synced) {
         const double now_s = TimeUtils::continuousGpsSeconds(se.time);
 
@@ -532,15 +540,20 @@ int Application::runConsumerReplay() {
         // consume_network_clock=true would run broadcast-grade (every satellite
         // dropped) and only pollute the grading.  Fast-forward instead.
         if (now_s + sync_tol
-            < TimeUtils::continuousGpsSeconds(records.front().epoch.epoch_time))
+            < TimeUtils::continuousGpsSeconds(records.front().epoch.epoch_time)) {
+            outside_window(se);
             continue;
+        }
 
         // Window semantics identical to the producer: start_offset anchors on the
         // first eligible epoch, max_duration on the first epoch past the start
         // offset.
         if (start_offset_s > 0.0) {
             if (start_anchor_s < 0.0) start_anchor_s = now_s;
-            if (!TimeUtils::offsetReached(now_s, start_anchor_s, start_offset_s)) continue;
+            if (!TimeUtils::offsetReached(now_s, start_anchor_s, start_offset_s)) {
+                outside_window(se);
+                continue;
+            }
         }
         if (max_duration_s > 0.0) {
             if (!dur_anchored) { dur_anchor_s = now_s; dur_anchored = true; }
@@ -596,7 +609,10 @@ int Application::runConsumerReplay() {
         if (obs_it == se.by_station.end() || obs_it->second.empty()) continue;
 
         if (observe_on) consumer.setWireChainContext(wire_chain);
-        consumer.processEpoch(obs_it->second);
+        // Under "every_epoch" (the default) this is processEpoch.  Under "network_epochs" a second between two
+        // network epochs is carried (closed_loop_carry.csv) and leaves this trace and the hour bands alone, so
+        // they hold the network epochs only (card U1S).
+        if (consumer.submitObservationEpoch(obs_it->second) == RealTimeEngine::CadenceStep::Carried) continue;
         ++n_processed;
 
         const Eigen::Vector3d pos = consumer.getPosition();
@@ -767,6 +783,7 @@ int Application::runConsumerReplay() {
     consumer.logInnovationScreenSummary("end of replay");   // pre-update innovation screen, silent unless armed
     consumer.logGrossRowTestSummary("end of replay");       // pre-update gross-error test, silent unless armed
     consumer.logCodeBiasGapSummary("end of replay");        // code-bias gap response, silent unless armed
+    consumer.logCarrySummary("end of replay");             // the cadence and the 1 s carry, silent under every_epoch
     consumer.logCovAuditSummary("end of replay");           // covariance audit, silent unless armed
     consumer.logRxSatCodeBiasSummary("end of replay");      // receiver-satellite code bias, silent unless armed
     consumer.logThreeCarrierSummary("end of replay");       // three-carrier slip test, silent unless armed
