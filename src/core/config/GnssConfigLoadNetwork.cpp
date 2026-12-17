@@ -49,6 +49,7 @@
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "config/BandIdentityConfig.hpp"
+#include "config/PaceConfig.hpp"
 #include "config/UserZwdPriorConfig.hpp"
 #include "config/UserCarryConfig.hpp"
 #include "common/GnssIdentity.hpp"   // systemName, timeReferenceSystem (second-band admission)
@@ -598,6 +599,38 @@ namespace GnssProcessor {
         }
 
     } // namespace
+
+    // The shared clock of a live rehearsal (network.pace.*), read in every mode by GnssConfig::loadFromJson; the
+    // refusals are listed in config/PaceConfig.hpp.
+    std::shared_ptr<const NetworkPaceConfig> loadNetworkPaceConfig(const nlohmann::json& json, bool streaming) {
+        auto p = std::make_shared<NetworkPaceConfig>();
+        p->speed = jval<double>(json, "network.pace.speed", "network_pace_speed", 0.0);
+        p->anchor_wall_unix_s = jval<double>(json, "network.pace.anchor_wall_unix_s",
+                                             "network_pace_anchor_wall_unix_s", 0.0);
+        p->anchor_data_gps_s = jval<double>(json, "network.pace.anchor_data_gps_s",
+                                            "network_pace_anchor_data_gps_s", 0.0);
+        p->stall_at_gps_s = jval<double>(json, "network.pace.stall_at_gps_s", "network_pace_stall_at_gps_s", 0.0);
+        p->stall_s = jval<double>(json, "network.pace.stall_s", "network_pace_stall_s", 0.0);
+        const auto need = [](bool ok, const std::string& what) {
+            if (!ok) throw std::runtime_error("network.pace: " + what);
+        };
+        need(std::isfinite(p->speed) && p->speed >= 0.0, "speed must be 0 (off) or a positive number");
+        if (!p->armed()) {
+            need(p->stall_at_gps_s == 0.0 && p->stall_s == 0.0, "a stall needs the clock (speed above 0)");
+            return p;
+        }
+        need(std::isfinite(p->anchor_wall_unix_s) && p->anchor_wall_unix_s > 0.0,
+             "anchor_wall_unix_s (seconds since 1970 UTC) is required with a speed");
+        need(std::isfinite(p->anchor_data_gps_s) && p->anchor_data_gps_s > 0.0,
+             "anchor_data_gps_s (continuous GPS seconds) is required with a speed");
+        need(std::isfinite(p->stall_at_gps_s) && p->stall_at_gps_s >= 0.0 && std::isfinite(p->stall_s)
+                 && p->stall_s >= 0.0,
+             "stall_at_gps_s and stall_s must not be negative");
+        need((p->stall_at_gps_s > 0.0) == (p->stall_s > 0.0),
+             "stall_at_gps_s and stall_s go together (a stall needs both)");
+        need(!streaming, "the streaming epoch source (network.streaming.enable) paces itself; not with the pace");
+        return p;
+    }
 
     // =================================================================
     //  Section: network  (PPP_RTK_Network producer)
@@ -14398,6 +14431,12 @@ namespace GnssProcessor {
             if (clc.replay_latency_s > 0.0 && clc.epoch_wait_s < clc.replay_latency_s)
                 throw std::runtime_error("network.closed_loop.replay_latency_s is above epoch_wait_s: every network "
                                          "epoch would be skipped as missed (the wait must be at least the delay)");
+            // The live user of this file (Application::runClosedLoopLive): the receiver stream of the realtime
+            // section and the product file as the producer writes it; the replay's user otherwise.  Default false.
+            clc.live                     = cl.value("live", false);
+            if (clc.live && clc.replay_products_path.empty())
+                throw std::runtime_error("network.closed_loop.live reads the product file named by "
+                                         "network.closed_loop.replay_products_path as the producer writes it: set it");
             if (clc.epoch_wait_s > 0.0 && enableObsSsrSync())
                 throw std::runtime_error("network.closed_loop.epoch_wait_s with processing.enable_obs_ssr_sync: the "
                                          "keep-latest hold drops a held epoch when a newer one comes; the handover "

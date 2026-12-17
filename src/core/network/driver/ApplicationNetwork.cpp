@@ -78,6 +78,7 @@
 #include "network/driver/Run.hpp"     // NetworkRun, networkEngineSpec
 #include "network/carry/PhaseBiasQClass.hpp"   // networkPhaseBiasQClassArm
 #include "network/driver/TimeWindows.hpp"   // networkTimeWindowsLog (the run-start table of time windows)
+#include "network/driver/Pace.hpp"          // the shared clock of a live rehearsal (network.pace.*)
 
 #include "rinex/MultiRinexSync.hpp"
 #include "products/ProductCache.hpp"
@@ -177,6 +178,7 @@
 #include <algorithm>
 #include <cmath>
 #include <chrono>
+#include <thread>
 #include <ctime>
 #include <deque>
 #include <random>
@@ -207,8 +209,10 @@ int Application::runNetwork() {
     // producer entirely.  The branch comes before input validation and setup, so
     // none of the producer machinery (roster, station build, emitter, snapshot
     // fingerprint) is touched and a replay run cannot perturb a producer artifact.
+    // With network.closed_loop.live the same user runs live, on the receiver
+    // stream and the product file as the producer writes it.
     if (!nc.closed_loop.replay_products_path.empty())
-        return runConsumerReplay();
+        return nc.closed_loop.live ? runClosedLoopLive() : runConsumerReplay();
 
     log->info("PPP-RTK Network producer (V1): {} stations, clock datum station '{}'{}",
               nc.stations.size(), nc.clock_datum_station,
@@ -349,8 +353,19 @@ int Application::runNetwork() {
         frontend->stop();
         frontend->logRunEndSummary(log);
     } else {
-        for (const auto& se : synced)
+        // A live rehearsal (network.pace.*) waits for the shared clock before each epoch; off, nothing is read.
+        // The run's own first epoch: the first synced epoch plus the start offset (a producer restarted in the window).
+        const double run_start_s = synced.empty() ? 0.0
+            : TimeUtils::continuousGpsSeconds(synced.front().time) + config_.networkStartOffsetHours() * 3600.0;
+        NetworkPace pace = networkPaceOf(config_.getNetworkConfig().pace.get(), run_start_s);
+        const auto sleep = [](double s) { std::this_thread::sleep_for(std::chrono::duration<double>(s)); };
+        for (const auto& se : synced) {
+            const double epoch_s = TimeUtils::continuousGpsSeconds(se.time);
+            networkPaceBefore(pace, epoch_s, paceWallNow, sleep);
             if (networkProcessEpoch_(run, se) == LoopSignal::Stop) break;
+            if (pace.clock.armed()) networkPaceAfter(pace, epoch_s, paceWallNow());
+        }
+        if (pace.clock.armed()) log->info("{}", networkPaceRunEndLine(pace));
     }
 
     if (parallel_on) Eigen::setNbThreads(eigen_threads_saved);  // restore Eigen's own threading

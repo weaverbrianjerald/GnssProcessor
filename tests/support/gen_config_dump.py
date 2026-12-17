@@ -54,7 +54,8 @@ NETWORK_TYPES_HPP = ROOT / "include" / "config" / "NetworkConfigTypes.hpp"  # th
 # Sections held behind a pointer in the network header, each in its own header (parsed for their structs).
 POINTED_HPPS = [ROOT / "include" / "config" / "UserZwdPriorConfig.hpp",
                 ROOT / "include" / "config" / "BandIdentityConfig.hpp",
-                ROOT / "include" / "config" / "UserCarryConfig.hpp"]
+                ROOT / "include" / "config" / "UserCarryConfig.hpp",
+                ROOT / "include" / "config" / "PaceConfig.hpp"]
 LOG_MANAGER_HPP = ROOT / "include" / "logging" / "LogManager.hpp"
 OUT_INC = ROOT / "tests" / "support" / "ConfigDumpGenerated.inc"
 

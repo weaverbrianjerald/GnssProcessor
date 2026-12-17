@@ -1196,6 +1196,11 @@ void RealTimeEngine::writeEpochTraces(RtEpochContext& ctx) {
               ppp_state_.position.x(), ppp_state_.position.y(), ppp_state_.position.z(),
               ppp_state_.clock_bias, ppp_state_.troposphere_zwd, zwd_sd,
               modeled_obs.size());
+    // The position is put out: its age on the shared clock of a live rehearsal (nothing unless armed).
+    if (output_age_.clock.armed()) {
+        const double t = TimeUtils::continuousGpsSeconds(current_time);
+        noteOutput(OutputKind::Update, t, t);
+    }
 
     // --- Trace logging ---
     if (trace_logger_ && trace_logger_->isInitialized()) {

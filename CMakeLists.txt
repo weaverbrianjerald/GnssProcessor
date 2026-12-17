@@ -173,6 +173,7 @@ add_library(gnss_core STATIC
     src/core/network/driver/EpochAdmission.cpp
     src/core/network/driver/ApplicationNetworkSetup.cpp
     src/core/app/ApplicationConsumerReplay.cpp
+    src/core/app/ClosedLoopUser.cpp
     src/core/network/driver/ApplicationNetworkAssembly.cpp
     src/core/network/driver/Knobs.cpp
     src/core/network/driver/TimeWindows.cpp
@@ -266,6 +267,7 @@ add_library(gnss_core STATIC
     src/core/realtime/RtcmStreamReader.cpp
     src/core/network/driver/StreamAligner.cpp
     src/core/network/driver/StreamFrontEnd.cpp
+    src/core/network/driver/Pace.cpp
     src/core/realtime/RealTimeEngine.cpp
     src/core/realtime/RealTimeEngineAdmit.cpp
     src/core/realtime/RealTimeEngineSsrDiag.cpp
@@ -304,6 +306,10 @@ add_library(gnss_core STATIC
     src/core/realtime/NetworkZwdPrior.cpp
     src/core/realtime/NetworkRegionalWire.cpp
     src/core/realtime/NetworkEpochHandover.cpp
+    src/core/realtime/PaceClock.cpp
+    src/core/realtime/PacedFrames.cpp
+    src/core/realtime/OutputAge.cpp
+    src/core/realtime/ObsEpochAssembly.cpp
     src/core/realtime/NetworkIonoSameEpoch.cpp
     src/core/realtime/NetworkIonoRowError.cpp
     src/core/realtime/NetworkIonoLocal.cpp
@@ -1006,6 +1012,8 @@ add_executable(gnss_tests
     tests/test_network_iono_wire.cpp
     tests/test_network_regional_wire.cpp
     tests/test_network_epoch_handover.cpp
+    tests/test_live_rehearsal_pace.cpp
+    tests/test_closed_loop_live_user.cpp
     tests/test_network_iono_same_epoch.cpp
     tests/test_network_iono_nearest.cpp
     tests/test_network_iono_row_error.cpp

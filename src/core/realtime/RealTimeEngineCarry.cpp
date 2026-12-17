@@ -572,6 +572,9 @@ void RealTimeEngine::carryWrite_(const std::vector<RinexObservation>& obs, Caden
                 }
                 if (a.without_pair) { marks.push_back("no_network"); ++carry_counters_.no_network_seconds; }
                 row.marks = joined(marks, "|");
+                // The position is put out: its age on the shared clock of a live rehearsal, measured from the data
+                // time of the second, its anchor's time beside it (nothing unless armed).
+                if (output_age_.clock.armed()) noteOutput(OutputKind::Carried, t_s, a.t_s);
                 if (carry_step_old_) carryStep_(obs, x);
             }
         }

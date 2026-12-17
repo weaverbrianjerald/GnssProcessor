@@ -23,6 +23,7 @@ namespace GnssProcessor {
     struct UserZwdPriorConfig;   // config/UserZwdPriorConfig.hpp (network.closed_loop.zwd_prior*)
     struct UserCarryConfig;      // config/UserCarryConfig.hpp (network.closed_loop.cadence, carry.*)
     struct NetworkBandIdentityConfig;   // config/BandIdentityConfig.hpp (network.band_identity.*)
+    struct NetworkPaceConfig;   // config/PaceConfig.hpp (network.pace.*)
 
     /**
      * @brief Closed-loop integer-recovery harness configuration (held-out consumer).
@@ -472,6 +473,20 @@ namespace GnssProcessor {
          * card RGW version 2.  0 (default): no delay.
          */
         double        replay_latency_s{ 0.0 };
+        /**
+         * @brief The held-out station's user runs live (@c network.closed_loop.live, default false).
+         *
+         * The user of this network-mode file reads its observations from the receiver stream of the @c realtime
+         * section (@c realtime.input_type, @c input_format "sbf", @c input_path) and its network records from the
+         * product file named by @ref replay_products_path as the producer writes it, instead of the station's RINEX
+         * file and the finished product file (@c Application::runClosedLoopLive).  Everything else is the replay's
+         * user (app/ClosedLoopUser.hpp): the configuration of @c GnssConfig::deriveClosedLoopConsumerConfig, the
+         * engine and its wiring, the handover of the network records, the window, the trace files and the run end.
+         * The station's RINEX file still gives the header (antenna, eccentricity, approximate position).  Needs
+         * @ref replay_products_path; @c network.pace paces it in a rehearsal.  False (default): the replay,
+         * unchanged.  A user-mode file never reads this key: its live path is unchanged.
+         */
+        bool          live{ false };
         /**
          * @brief Apply the network's slant ionosphere, read from a network run's traces, to the consumer
          *        (@c network.closed_loop.iono_file, default false, byte-identical when off).
@@ -4058,6 +4073,10 @@ namespace GnssProcessor {
         /// and their defaults are in config/BandIdentityConfig.hpp, held apart so that a change to them does not
         /// recompile every reader of this header).  Null outside the network mode: the check is off.
         std::shared_ptr<const NetworkBandIdentityConfig> band_identity;
+        /// The shared clock of a live rehearsal (@c network.pace.*, read by the producer and by the live path; the
+        /// fields and their defaults are in config/PaceConfig.hpp, held apart so that a change to them does not
+        /// recompile every reader of this header).  Off by default (speed 0): nothing waits, byte-identical.
+        std::shared_ptr<const NetworkPaceConfig> pace;
         bool trace_section_timers{ false };  ///< Per-epoch section-timer breakdown of the network solve (D0): @c NetworkEstimator wall-clock accumulators around assembly / Schur reduce / constrained point-solve / the explicit shared-covariance full inverse / the per-station covariance consumers.  Arms @c NetworkNormalEquations::setPerfTiming so those primitives record their milliseconds; the driver logs a @c "Network (D0)" line per emitted epoch and an end-of-run "RUN TOTALS" line, so a profiling run shows which term dominates and therefore which Tier-D scaling option (D1 selected inverse / D2 rate split / D3-D4 channel and ordering) is worth pursuing.  Diagnostic only: no product bytes, no decision change; when off, every instrumented primitive skips the clock read entirely (no measurable overhead, numerically byte-identical).
         bool write_run_manifest{ false }; ///< Write @c network_run_manifest.json (JSONL, two records) (L15): a run-provenance snapshot at startup (config path and FNV-1a-64 hash of the config bytes, build stamp, and the full network.* toggle/knob dump), plus an end-of-run record with the epoch counts and loop wall time.  Makes an archived @c logs/ folder self-describing (which toggle set produced it) even when the code is uncommitted.  Does not read git state.  Off by default.
         double health_interval_s{ 0.0 };  ///< Operator health-record cadence in seconds of processed (content) time (RTB-6).  When > 0, the producer appends a machine-readable @c network_service_health.csv row every @c health_interval_s of data: cumulative epochs emitted / skipped / gate-withheld / σ̂0-withheld / runaway, the σ̂0 EWMA (−1 sentinel = unavailable when its feeding tiers @c emit_ura, @c raim and @c phase_leveling are not all armed; the value would otherwise stay at its 1.0 initial value), stations present, clock satellites, mean ms per epoch over the health window just ended, last-emit age, and the realized per-constellation clock pivots ("G:G05;E:E11"; empty before the first emit).  A service run is thereby observable without waiting for the exit-time summary (every other health output assumes a finite run).  Distinct from the RTA-10 per-epoch product @c H status record (this is an aggregate operator heartbeat, not product content) and from the pyviz @c network_health viewer (which reads @c network_trace.csv, a different output, hence this file's @c service name).  Column semantics: @c docs/rt_service_operations.md.  Negative values clamp to 0 with a warning.  Default 0 = off: no file, byte-identical.
