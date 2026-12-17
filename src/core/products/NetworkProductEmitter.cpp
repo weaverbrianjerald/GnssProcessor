@@ -361,11 +361,52 @@ void NetworkProductEmitter::takeFiledCounter_(FiledDisagreementClass cls, const 
     own = filed;
 }
 
+void NetworkProductEmitter::rebaseRecordStep_(const std::string& sat, double step_m) {
+    constexpr double kC = 299792458.0;
+    // The step-class levels E_b = (C - P_b + x) / lambda_b: the clock enters each band over its wavelength.
+    for (std::size_t fi = 0; fi < sc_families_.size(); ++fi) {
+        const StepClassFamily& fam = sc_families_[fi];
+        const auto it = last_sc_.find(std::to_string(fi) + "|" + sat);
+        if (it == last_sc_.end()) continue;
+        it->second.e1 += step_m * fam.f1_hz / kC;
+        it->second.e2 += step_m * fam.f2_hz / kC;
+    }
+    // The phase-visible baselines: the clock less the phase bias, one per signal of the satellite.
+    const std::string prefix = sat + "|";
+    for (auto it = last_pv_.lower_bound(prefix); it != last_pv_.end() && it->first.compare(0, prefix.size(), prefix) == 0;
+         ++it)
+        it->second.cmp_m += step_m;
+    // The purity check's two earlier clocks (a constant shift leaves their own difference alone).
+    if (const auto h = dms_clock_hist_.find(sat); h != dms_clock_hist_.end()) {
+        h->second[0].second += step_m;
+        h->second[1].second += step_m;
+    }
+    // The continuity guard's levels (E_1, E_2) at the last emission, on the families' nominal wavelengths.
+    for (const UnsettledFamily& f : us_families_) {
+        const auto it = cg_prev_e_.find(f.name + "|" + sat);
+        if (it == cg_prev_e_.end()) continue;
+        const double l1 = nominalWavelengthM(classifySignalForSat(sat, f.p1).band);
+        const double l2 = nominalWavelengthM(classifySignalForSat(sat, f.p2).band);
+        if (!(l1 > 0.0 && l2 > 0.0)) continue;
+        it->second.first  += step_m / l1;
+        it->second.second += step_m / l2;
+    }
+    ++record_rebases_;
+    record_rebase_max_abs_m_ = std::max(record_rebase_max_abs_m_, std::abs(step_m));
+}
+
 void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
                                         SsrCorrectionStore& store,
                                         const FiledDiscCounters* filed) {
     // The disagreements of the file's counters with this emitter's own rules, for this emission only.
     filed_disagreements_.clear();
+
+    // A broadcast record change moved a satellite's emitted clock while the level a user reads (the stamped
+    // record's clock plus the correction) did not move: every stored clock baseline of the satellite is
+    // re-based by the step first, so the continuity tests below compare that level across the switch and
+    // declare only what remains.  On the precise a priori no record is stamped and nothing here runs.
+    for (const auto& s : sol.sats)
+        if (!s.sat.empty() && s.has_clock && s.record_step_m != 0.0) rebaseRecordStep_(s.sat, s.record_step_m);
 
     // Publish the solution-generation id on the store's epoch surface so an
     // in-process consumer can detect a producer restart: a change of a present id is
@@ -911,6 +952,14 @@ void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
             }
 
             store.pushClock(rec, header);
+            // The stamped record of this clock, for the next emission's record change (brdc_rts), and the
+            // record changes that came without a step (the continuity tests read them without a re-base).
+            if (rec.iode >= 0 && !s.sat.empty()) {
+                const auto li = last_clock_iode_.find(s.sat);
+                if (li != last_clock_iode_.end() && li->second != rec.iode && s.record_step_m == 0.0)
+                    ++record_changes_unstepped_;
+                last_clock_iode_[s.sat] = rec.iode;
+            }
             // Purity check history (clock scope of a datum change only): newest first.
             if (datum_mark_clock_scope_ && !s.sat.empty()) {
                 auto& hist = dms_clock_hist_[s.sat];

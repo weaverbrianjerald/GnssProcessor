@@ -135,6 +135,20 @@ struct NetworkSatSolution {
     /// emitter's code-bias value-jump test, in the producer and in a replay.  Empty unless
     /// the follow moved a column.
     std::map<std::string, double>           cb_level_step_m;
+    /// Change of the stamped broadcast record at this emission (m): the amount by which
+    /// @c clock_c0_m moved only because the broadcast record a user adds it to changed
+    /// since this satellite's previous stamp.  It is the old record's satellite clock less
+    /// the new one's at the switch (under @c network.apriori_source @c sp3_brdc_clock the
+    /// change of the wire offset, O_new - O_old), plus under @c brdc_rts the change of the
+    /// broadcast orbit's radial position, which the clock absorbs there.  The user adds the
+    /// new record's clock (and computes the new record's orbit), so the level a user reads
+    /// did not move by it.  The emitter re-bases this satellite's stored clock baselines by
+    /// it before its continuity tests (the step-class test, the phase-visible test, the
+    /// purity check of a scoped datum change and the continuity guard), so those tests
+    /// compare that level across the switch, and what remains above a test's bar is a real
+    /// step.  Not serialized.  0 when the record did not change or its step is not known;
+    /// always 0 on the precise a priori, where nothing moves.
+    double                                  record_step_m{0.0};
     /// Broadcast ephemeris version (IODE, in the IGS-SSR matching convention) that the
     /// estimable clock @c clock_c0_m is a delta against, threaded from the producer
     /// emission path in @c brdc_rts mode (RTF-2).  -1 means sp3 mode or
@@ -500,6 +514,29 @@ public:
     /// @brief Classified keys the class test declared and the value test would not have.
     /// @return Count over emissions.
     long long stepClassClassOnly() const { return sc_class_only_; }
+
+    /// @brief Satellite emissions whose stored clock baselines were re-based by a broadcast record
+    ///        change (@ref NetworkSatSolution::record_step_m nonzero), every emission so far.
+    /// @return Count over the run; 0 on the precise a priori.
+    long long recordStepRebases() const { return record_rebases_; }
+    /// @brief Largest |record step| re-based so far.
+    /// @return Metres; 0 when none.
+    double recordStepMaxAbsM() const { return record_rebase_max_abs_m_; }
+    /// @brief Emitted clocks whose stamped record differs from the satellite's previous stamp and that
+    ///        carried no record step (the step was not known): the continuity tests read them as before.
+    /// @return Count over the run.
+    long long recordChangesUnstepped() const { return record_changes_unstepped_; }
+    /// @brief The broadcast record (IODE) stamped on this satellite's last emitted clock.
+    ///
+    /// Under @c brdc_rts the emit preparation reads it to tell a record change between two
+    /// emissions of the satellite and to form @ref NetworkSatSolution::record_step_m.  Not
+    /// carried across a warm resume: the first emission after a restore has no previous stamp.
+    /// @param sat Satellite id ("G01").
+    /// @return The IODE (IGS-SSR matching convention); -1 when none was stamped.
+    int lastStampedIode(const std::string& sat) const {
+        const auto it = last_clock_iode_.find(sat);
+        return it == last_clock_iode_.end() ? -1 : it->second;
+    }
 
     /**
      * @brief Declare satellite signals the chain released at this epoch (the step declaration's release
@@ -1110,6 +1147,28 @@ private:
     // All of this state is populated only when the test is armed, so with it off the
     // emitter carries no extra state and its serialized section is unchanged.
     int disc_pv_min_sats_{0};          ///< Minimum voters for the median; 0 = the legacy phase test.
+
+    // --- The broadcast record change (NetworkSatSolution::record_step_m) -------------------
+    // The record a satellite's last emitted clock was stamped with, and the re-base tally.  The
+    // map fills only from records stamped with an IODE (the broadcast a priori), so on the
+    // precise a priori it stays empty and nothing below moves.
+    std::map<std::string, int> last_clock_iode_;   ///< "sat" -> IODE of its last emitted clock.
+    long long record_rebases_{0};                  ///< See recordStepRebases().
+    double    record_rebase_max_abs_m_{0.0};       ///< See recordStepMaxAbsM().
+    long long record_changes_unstepped_{0};        ///< See recordChangesUnstepped().
+    /**
+     * @brief Re-base one satellite's stored clock baselines by a broadcast record change.
+     *
+     * Each continuity test keeps a baseline built from the emitted clock at earlier emissions;
+     * a record change moved the emitted clock by @p step_m while the level a user reads did not
+     * move.  Adding @p step_m to every stored clock term of @p sat (the step-class levels, the
+     * phase-visible baselines, the purity check's history and the continuity guard's levels)
+     * expresses them in the new record's terms, so each test compares the level a user reads.
+     *
+     * @param sat    Satellite id.
+     * @param step_m The record step (m), @ref NetworkSatSolution::record_step_m.
+     */
+    void rebaseRecordStep_(const std::string& sat, double step_m);
 
     // --- The step-class declaration (network.disc_step_class_pairs; no family = off) -------
     // Populated only when armed, so with it off the emitter carries no extra state.

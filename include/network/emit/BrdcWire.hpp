@@ -88,6 +88,7 @@ struct BrdcWireCounters {
     long long nbp_held{0};                 ///< stamped records the store held (current or previous) at consume
     long long nbp_not_held{0};             ///< stamped records the store did not hold
     long long nbp_switches{0};             ///< stamp changes of a satellite between its emissions (cut-overs seen on the wire)
+    long long nbp_step_unknown{0};         ///< switches whose old record had no segment before (record step left 0)
     double    nbp_offset_min_m{0.0};       ///< smallest O on the wire (m)
     double    nbp_offset_max_m{0.0};       ///< largest O on the wire (m)
     std::set<std::pair<std::string, int>> nbp_records;   ///< distinct (satellite, IODE) stamped

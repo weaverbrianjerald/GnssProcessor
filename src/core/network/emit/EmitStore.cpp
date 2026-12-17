@@ -1249,7 +1249,17 @@ static int networkPhaseVisibleStepRunEnd(const NetworkRunEndView& v) {
  * @return 0 (this report does not set the exit code).
  */
 static int networkStepClassRunEnd(const NetworkRunEndView& v) {
-    if (!v.setup.emitter || !v.setup.emitter->stepClassArmed()) return 0;
+    if (!v.setup.emitter) return 0;
+    // The broadcast record changes the continuity tests read across (NetworkSatSolution::record_step_m).  Written
+    // only when a record changed, so a run on the precise a priori logs nothing new.
+    if (v.setup.emitter->recordStepRebases() > 0 || v.setup.emitter->recordChangesUnstepped() > 0)
+        v.log->info("Network (broadcast record changes): {} satellite emission(s) re-based the continuity tests' "
+                    "clock baselines by the record step (largest |step| {:.4f} m); each test compared the level "
+                    "a user reads, the stamped record's clock plus the correction.  {} record change(s) "
+                    "without a known step were read as before.",
+                    v.setup.emitter->recordStepRebases(), v.setup.emitter->recordStepMaxAbsM(),
+                    v.setup.emitter->recordChangesUnstepped());
+    if (!v.setup.emitter->stepClassArmed()) return 0;
     const NetworkProductEmitter& em = *v.setup.emitter;
     const StepClassCounters& c = em.stepClassCounters();
     v.log->info("Network (step-class declaration, tolerance {:.3f} cycle): family-epochs {} ({} below "

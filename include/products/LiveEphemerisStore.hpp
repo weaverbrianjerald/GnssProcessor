@@ -205,6 +205,31 @@ public:
     std::optional<double> ephCutoverShiftMetres(const std::string& sat,
                                                 const GnssTime& time, int old_iode) const;
 
+    /**
+     * @brief The step a broadcast record change puts on a network clock estimated against the
+     *        broadcast orbit and clock (@c brdc_rts), in metres: the old record's clock less the
+     *        new one's, plus the new record's orbit less the old one's along the radial direction.
+     *
+     * Under @c brdc_rts the producer re-levels its clock by the clock difference at the cut-over
+     * (@ref ephCutoverShiftMetres), and its geometry moves to the new record's orbit, whose
+     * radial change the clock absorbs (a range longer by the radial change reads as a later
+     * satellite clock).  A user adds the new record's clock and computes the new record's orbit,
+     * so the level it reads did not move by this step.  The emitter's continuity tests re-base
+     * their stored clock baselines by it (NetworkSatSolution::record_step_m).  The radial part
+     * stands for the line of sight of every station (cosine of the off-nadir angle at least 0.97
+     * for GPS and Galileo).  Both records must be held (current or previous) and are evaluated
+     * at @p time.
+     *
+     * @param sat      Satellite id ("G01").
+     * @param time     The emission epoch.
+     * @param old_iode The SSR-convention IODE of the satellite's previous emission.
+     * @param new_iode The SSR-convention IODE stamped at this emission.
+     * @return The step (m); @c std::nullopt when either record is not held or the satellite
+     *         has no usable record.
+     */
+    std::optional<double> recordStepMetres(const std::string& sat, const GnssTime& time, int old_iode,
+                                           int new_iode) const;
+
     /// @brief Signed age (seconds, query − toe) of the closest-toe held
     ///        ephemeris for @p sat, or @c std::nullopt when none is held.
     ///
