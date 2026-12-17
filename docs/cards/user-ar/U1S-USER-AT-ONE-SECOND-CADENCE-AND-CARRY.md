@@ -24,7 +24,9 @@ outage bound, the mark `no_network` (seen in an outage of 270 s), the output's s
 median 2.0 to 2.7 mm on COVL), the carry's SSR window unbounded. Found: an outage run without the pair costs the
 user its fix (card RGW's rule). All for the post-processed a priori. Open: a variance set for a live a priori; the
 live path. Arming is the author's. Continued in card U1S2 (2026-12-17: an outage is a long skip; the carry to 10
-minutes; the excursion key).
+minutes; the excursion key). Section 7: on the broadcast-clock a priori the wander term takes the carry's share beyond three
+stated sigmas at 30 s from 5.4 to 0.2 % with a smaller own error at every span, and adds nothing on precise clocks;
+the stamped-record leave-out and the broadcast records on the wire pass their cases.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -684,3 +686,64 @@ carry's alone and the filter never runs inside it). The span stays bounded by `o
   named tests. The four checks pass on 15e6808 plus this card: `docs_record.py verify` (which runs
   `make_golden_config.py --verify`), `tests/support/gen_config_dump.py --check` and
   `config_posture_check.py --verify-loader` (0 coverage gaps).
+
+## 7. Results of 2026-12-17 (the wander term on COVL; the stamped-record leave-out and the broadcast records by their cases)
+
+Engines: m1217r36 (sha256[:16] 3cbd66868a142dd7, round 36 at 0e49614) for the runs; m1217r38 (87564a655352a89a,
+round 38 at 4f2a8c1) for the cases. Tools in `D:/GnssProcessorSupport/gates/one_second_2026-12-16`: `qs_wnd_arms.py`
+(`out/qs_wnd_grade.txt`), `ENGINE_m1217r38.json`.
+
+### 7.1 The wander term (`network.emit_wander_term`, `network.closed_loop.carry.wander_term`)
+
+Networks of day 316, 24 h, each a copy of its product's arm with the product path and the key changed (asserted):
+LAm_on and LAm_off (broadcast clocks, precise orbit; `runs_lap/_rap_LAm_n316_24`), OGE_on (the precise a priori;
+`runs_oge/_rap_OGE_n316_24`); runs `D:/GnssProcessorSupport/runs_wnd`, all exit 0. Users: the seven COVL starts of day
+316 (hours 3 to 21, 3 h each), copies of `runs_qs10/_rap_qs_sp_316_<hh>`: R1w and R1o on LAm_on (the user's key on
+and off), Pw and Po on OGE_on; all 28 exit 0.
+
+- Keys off: LAm_on equals LAm_off on all 400,259 lines of `products.txt` once the `wnd=` tokens are taken out; R1o
+  equals R1 (the order's reference) in every number of the grade.
+- The tokens: 40,400 of LAm's 47,416 C records carry one. Satellites' median token on the broadcast clocks: GPS 1.61
+  to 15.27 mm (median 2.32; 22 of 32 above the 2 mm floor), Galileo 1.20 to 12.89 mm (median 1.60; 7 of 28 above). On
+  the precise a priori: GPS 0.16 to 0.44 mm, Galileo 0.15 to 0.71 mm, none above.
+- Carry spans from minute 60 (`closed_loop_carry_spans.csv`, 1,680 positions a span): own error (carried less the
+  anchor's update) rms / stated sigma (median) / share beyond 3 stated, mm:
+
+| set | 30 s | 60 s | 120 s | 300 s | 600 s |
+|---|---|---|---|---|---|
+| R1o (equal to R1) | 8.69 / 5.18 / 5.4 % | 10.74 / 6.81 / 3.5 % | 13.88 / 9.09 / 2.9 % | 22.02 / 13.68 / 4.0 % | 34.49 / 19.06 / 6.7 % |
+| R1w | 6.48 / 5.96 / 0.2 % | 8.25 / 7.62 / 0.4 % | 10.94 / 10.07 / 0.2 % | 17.29 / 15.17 / 0.2 % | 28.58 / 21.23 / 1.1 % |
+| P10, Pw and Po (equal) | 4.10 / 4.83 / 0.0 % | 5.00 / 6.17 / 0.0 % | 6.33 / 8.18 / 0.0 % | 7.39 / 12.40 / 0.0 % | 9.38 / 17.31 / 0.0 % |
+
+The bars of the order, each met:
+- R1w beyond 3 stated sigmas at 30 s at or under 1 %: 0.2 % (R1 5.4 %).
+- The own error not larger than R1o's at any span: smaller at every span. The term widens the carry rows of the
+  wandering satellites, so the carry solve weights them less; the filter does not read it.
+- Pw within 0.1 mm of P10 and its stated sigma at 30 s at most 15 % wider: equal to the digit. On the precise a priori
+  no token is above the floor (0 of 1,361,784 rows widened over the seven starts), so the term adds nothing.
+- Integers and updates byte-equal between w and o: `closed_loop_trace.csv` and `closed_loop_sat_trace.csv` equal at 7
+  of 7 starts for both pairs.
+- Keys off: above.
+
+The 1 s output (`closed_loop_carry.csv`, from minute 60): R1w 18.7 to 19.6 mm rms against the site by seconds since
+the update, R1o 18.7 to 20.4 mm; no second beyond 3 stated and none refused in either. Run end of R1w: 75,660 to
+136,332 carry rows widened a start (of 176,863 to 220,619 that took a token); the satellites' last bare token, median
+2.23 to 3.39 mm.
+
+### 7.2 The stamped-record leave-out and the broadcast records on the wire (by their cases)
+
+Branch `user/brdc-records-wire-2026-12-17`: 11867fc (step 1: the stamped-record leave-out on every broadcast-referenced
+wire, "brdc:" and "sp3+brdc:", and the replay's check of the navigation file the S line names), 3e3b153 (step 2:
+`network.emit_brdc_records`, default off), 33d47b0 (a test read the S line with "\n" while the writer's text-mode
+stream ends lines with "\r\n" on Windows; the test now reads line by line, the writer is unchanged). Merged in round
+38.
+
+The Debug suite of round 38 (two shards, the binary of 4f2a8c1): 6,665 cases, 6,556 passed, 107 skipped, 2 failed
+(NetworkRunTracesOpenSet: the trace record's counts after 644cd67, fixed in 170d89e and 11 of 11 there);
+`gnss_simulator_selftest` 99 of 99. Every case of the two steps passed: BrdcRecordsWire 8 (among them
+TheStampedClockWireCoversBothBroadcastWires and TheNavigationFileANativeBroadcastClockNames), BrdcNoHoldWire 5,
+BrdcNoHoldConfig 5, BrdcWireStampedRecord 3 (behind: left out once, then back with the gap; ahead or without a stamp:
+nothing; out of view while left out: stays open), BrdcWireOrbitPin 3, BrdcWireCutOver 1; and of the wander term
+WanderTerm 6, WanderTermCarry, WanderTermConfig, WanderTermEmitter, WanderTermStore and WanderTermWire 1 each. The
+runs of the records on the wire (arms R and W of `LIVE_BRDC_CLOCK_USER.md` section 4) are in card
+[LVU](../realtime/LVU-LIVE-USER.md).
