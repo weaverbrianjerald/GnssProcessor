@@ -11,11 +11,12 @@
  *  - a phase-bias counter that stepped during a gap of eight epochs resets that satellite's ambiguities and no other
  *    satellite's, both when the network was silent and when the gap's records reached the store unread (the user
  *    skipped their epochs);
- *  - the check of a datum change (card DHH, network.closed_loop.datum_change_keep_holds) as built: its step is the
- *    correction's change less the change of the interval before, formed only when the two intervals are equal.  A
- *    datum change met at the first update after a skip, or at the update after that, has no step: every satellite of
- *    the change is refused for want of a history (no_history) and its ambiguities are reset, where at 30 s the same
- *    change keeps them.  Two equal intervals after the gap give the step again.
+ *  - the check of a datum change (card DHH, network.closed_loop.datum_change_keep_holds) over the unequal intervals
+ *    of a skip: the drift of the interval before is scaled by the ratio of the intervals and the bound grows with the
+ *    extrapolation's uncertainty (realtime/DatumHold.hpp).  A datum change met at the first update after a skip of
+ *    270 s, at the update after that, and after two equal intervals keeps every satellite, as the same change at 30 s
+ *    does.  After a skip of 630 s the drift's uncertainty passes the check's line: every satellite of the change is
+ *    refused under that name (drift_over_line, not no_history) and its ambiguities are reset.
  */
 
 #include <gtest/gtest.h>
@@ -239,7 +240,7 @@ TEST_F(LongSkipReaction, TheSameChangeAtThirtySecondsKeepsEverySatellite) {
     for (const auto& sat : kSats) EXPECT_EQ(resets(sat), 0) << sat;
 }
 
-TEST_F(LongSkipReaction, ADatumChangeMetAfterASkipHasNoStepAndEverySatelliteIsRefused) {
+TEST_F(LongSkipReaction, ADatumChangeMetAfterASkipIsTestedOverTheUnequalIntervalsAndKept) {
     build(R"("datum_change_keep_holds": true)");
     if (HasFatalFailure()) return;
     update();
@@ -249,31 +250,54 @@ TEST_F(LongSkipReaction, ADatumChangeMetAfterASkipHasNoStepAndEverySatelliteIsRe
         if (k == 5) datumChange();
         skipped(false);
     }
-    update();   // the change met over a step of 270 s after one of 30 s: no step is formed
+    update();   // the change met over a step of 270 s after one of 30 s: the drift scaled, the bound grown
     const auto& c = engine->datumHoldCounters();
     EXPECT_EQ(c.changes_met, 1);
-    EXPECT_EQ(c.sats_kept, 0);
-    EXPECT_EQ(c.sats_refused, 6);
-    EXPECT_EQ(c.refused_no_history, 6);
-    for (const auto& sat : kSats) EXPECT_EQ(resets(sat), 2) << sat;
+    EXPECT_EQ(c.sats_kept, 6);
+    EXPECT_EQ(c.sats_refused, 0);
+    EXPECT_EQ(c.refused_no_history, 0);
+    EXPECT_EQ(c.refused_drift_over_line, 0);
+    for (const auto& sat : kSats) EXPECT_EQ(resets(sat), 0) << sat;
 
-    // A change at the update after the resume meets 30 s after 270 s: refused again.
+    // A change at the update after the resume meets 30 s after 270 s: kept again.
     converge();
     datumChange();
     update();
     EXPECT_EQ(c.changes_met, 2);
-    EXPECT_EQ(c.refused_no_history, 12);
-    for (const auto& sat : kSats) EXPECT_EQ(resets(sat), 2) << sat;
+    EXPECT_EQ(c.sats_kept, 12);
+    EXPECT_EQ(c.sats_refused, 0);
+    for (const auto& sat : kSats) EXPECT_EQ(resets(sat), 0) << sat;
 
-    // Two equal intervals after the gap give the step again: the change is kept.
+    // Two equal intervals after the gap: kept, as built.
     converge();
     update();
     datumChange();
     update();
     EXPECT_EQ(c.changes_met, 3);
-    EXPECT_EQ(c.sats_kept, 6);
-    EXPECT_EQ(c.refused_no_history, 12);
+    EXPECT_EQ(c.sats_kept, 18);
+    EXPECT_EQ(c.sats_refused, 0);
     for (const auto& sat : kSats) EXPECT_EQ(resets(sat), 0) << sat;
+}
+
+TEST_F(LongSkipReaction, PastTheLineADatumChangeAfterALongSkipIsRefusedUnderThatName) {
+    build(R"("datum_change_keep_holds": true)");
+    if (HasFatalFailure()) return;
+    update();
+    update();
+    converge();
+    constexpr int kLongGap = 20;   // R20: a step of 630 s
+    for (int k = 0; k < kLongGap; ++k) {
+        if (k == 5) datumChange();
+        skipped(false);
+    }
+    update();
+    const auto& c = engine->datumHoldCounters();
+    EXPECT_EQ(c.changes_met, 1);
+    EXPECT_EQ(c.sats_kept, 0);
+    EXPECT_EQ(c.sats_refused, 6);
+    EXPECT_EQ(c.refused_drift_over_line, 6);
+    EXPECT_EQ(c.refused_no_history, 0);
+    for (const auto& sat : kSats) EXPECT_EQ(resets(sat), 2) << sat;
 }
 
 }  // namespace GnssProcessor

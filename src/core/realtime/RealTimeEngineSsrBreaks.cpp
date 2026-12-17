@@ -233,7 +233,9 @@ void RealTimeEngine::reactToGenerationChange(RtEpochContext& ctx) {
  * satellite's correction per phase signal (@ref keepTestCorrectionM: clock c0 plus phase bias
  * as built, what the row applies under @c network.closed_loop.keep_test_form "applied" and
  * "applied_iono_free") is
- * compared with the median of the stepped satellites (@ref decideDatumHold); a kept satellite
+ * compared with the median of the stepped satellites (@ref decideDatumHold).  Over unequal
+ * intervals (after a skip, or a product epoch that did not come) the drift of the interval before is
+ * scaled to this one and the step's bound grows with its extrapolation (DatumHold.hpp).  A kept satellite
  * keeps its states, the receiver clock takes the common step (reinflateOnClockDisc), a refused one has
  * its ambiguities reset as on a phase discontinuity.  The re-coupling edge is the hold
  * release rule, whose releases are counted for kDatumHoldWindowEpochs epochs.
@@ -305,6 +307,17 @@ void RealTimeEngine::reactToDatumChange_(RtEpochContext& ctx) {
                     if (dt1 > 0.0 && std::abs(dt1 - dt2) < 1e-3) {
                         s.has_step = true;
                         s.step_m = (value - h->second[0].second) - (h->second[0].second - h->second[1].second);
+                        s.dt1_s  = dt1;
+                        s.dt2_s  = dt2;
+                    } else if (dt1 > 0.0 && dt2 > 0.0) {
+                        // Unequal intervals: the drift of the interval before, scaled to this one; the
+                        // step carries the extrapolation's extra uncertainty.
+                        s.has_step      = true;
+                        s.step_m        = (value - h->second[0].second)
+                                        - (h->second[0].second - h->second[1].second) * (dt1 / dt2);
+                        s.extra_sigma_m = datumHoldExtraSigmaM(dt1, dt2);
+                        s.dt1_s         = dt1;
+                        s.dt2_s         = dt2;
                     }
                 }
                 samples.push_back(s);
@@ -343,6 +356,7 @@ void RealTimeEngine::reactToDatumChange_(RtEpochContext& ctx) {
             case DatumHoldRefusal::NoHistory:     ++dhh_counters_.refused_no_history; break;
             case DatumHoldRefusal::OverBound:     ++dhh_counters_.refused_over_bound; break;
             case DatumHoldRefusal::FewSatellites: ++dhh_counters_.refused_few;        break;
+            case DatumHoldRefusal::DriftOverLine: ++dhh_counters_.refused_drift_over_line; break;
             case DatumHoldRefusal::None:          break;
         }
         for (const auto& code : codes_of[v.sat]) {
@@ -350,8 +364,13 @@ void RealTimeEngine::reactToDatumChange_(RtEpochContext& ctx) {
             noteConsumerSatEvent_(v.sat + "|" + code, "dhh_refused");   // consumer satellite trace (no-op unarmed)
             noteAmbLevelDisturbed_(v.sat);                               // ambiguity level check (no-op unarmed)
         }
-        log->info("{}Datum change: {} refused ({}, residual {:.4f} m): ambiguities reset",
-                  epoch_prefix, v.sat, datumHoldRefusalName(v.why), v.residual_m);
+        if (v.why == DatumHoldRefusal::DriftOverLine)
+            log->info("{}Datum change: {} refused (drift_over_line: its step over {:.0f} s after {:.0f} s carries "
+                      "{:.0f} x {:.4f} m of extrapolated drift, over the line {:.4f} m): ambiguities reset",
+                      epoch_prefix, v.sat, v.dt1_s, v.dt2_s, kDatumHoldDriftSigmas, v.extra_sigma_m, kDatumHoldBoundM);
+        else
+            log->info("{}Datum change: {} refused ({}, residual {:.4f} m): ambiguities reset",
+                      epoch_prefix, v.sat, datumHoldRefusalName(v.why), v.residual_m);
     }
     log->info("{}Datum change: {} satellite(s) of a clock-only step, {} kept, {} refused; holds "
               "re-validated over the next {} epochs.", epoch_prefix, verdicts.size(), kept,
@@ -363,10 +382,10 @@ void RealTimeEngine::logDatumHoldSummary(const char* tag) const {
     const auto& c = dhh_counters_;
     log_manager_.getLogger("rt_engine")->info(
         "Datum-change keep-holds ({}): changes met {}; satellites kept {} / refused {} "
-        "(no_history {} / over_bound {} / few_satellites {}); max residual kept {:.4f} m; "
+        "(no_history {} / over_bound {} / few_satellites {}), drift_over_line {}; max residual kept {:.4f} m; "
         "holds at change {}; released in the re-validation window {}; held at window end {}",
         tag, c.changes_met, c.sats_kept, c.sats_refused, c.refused_no_history,
-        c.refused_over_bound, c.refused_few, c.max_residual_m, c.holds_at_change,
+        c.refused_over_bound, c.refused_few, c.refused_drift_over_line, c.max_residual_m, c.holds_at_change,
         c.released_in_window, c.held_at_window_end);
 }
 
