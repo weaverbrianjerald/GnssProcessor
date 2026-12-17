@@ -220,15 +220,18 @@ public:
      * for GPS and Galileo).  Both records must be held (current or previous) and are evaluated
      * at @p time.
      *
-     * @param sat      Satellite id ("G01").
-     * @param time     The emission epoch.
-     * @param old_iode The SSR-convention IODE of the satellite's previous emission.
-     * @param new_iode The SSR-convention IODE stamped at this emission.
+     * @param sat          Satellite id ("G01").
+     * @param time         The emission epoch.
+     * @param old_iode     The SSR-convention IODE of the satellite's previous emission.
+     * @param new_iode     The SSR-convention IODE stamped at this emission.
+     * @param orbit_radial Whether the orbit's radial change is part of the step: true where the orbit
+     *                     follows the record (@c brdc_rts, the "brdc:" products), false where only the
+     *                     clock does ("sp3+brdc:" products, whose orbit is the precise one).
      * @return The step (m); @c std::nullopt when either record is not held or the satellite
      *         has no usable record.
      */
     std::optional<double> recordStepMetres(const std::string& sat, const GnssTime& time, int old_iode,
-                                           int new_iode) const;
+                                           int new_iode, bool orbit_radial = true) const;
 
     /// @brief Signed age (seconds, query − toe) of the closest-toe held
     ///        ephemeris for @p sat, or @c std::nullopt when none is held.

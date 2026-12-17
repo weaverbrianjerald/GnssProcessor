@@ -282,6 +282,7 @@ add_library(gnss_core STATIC
     src/core/realtime/DatumHold.cpp
     src/core/realtime/MarkKeep.cpp
     src/core/realtime/UnsettledFloat.cpp
+    src/core/realtime/UserReadClock.cpp
     src/core/realtime/EphemerisJumpLedger.cpp
     src/core/realtime/AmbLevelCheck.cpp
     src/core/realtime/InnovationScreen.cpp
@@ -876,6 +877,7 @@ add_executable(gnss_tests
     tests/test_mark_keep_iono_free.cpp
     tests/test_unsettled_float.cpp
     tests/test_applied_correction.cpp
+    tests/test_user_read_clock.cpp
     tests/test_ephemeris_jump.cpp
     tests/test_realtime_reaction_level_ephemeris.cpp
     tests/test_pb_emit_hold.cpp

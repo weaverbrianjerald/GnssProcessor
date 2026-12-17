@@ -20,6 +20,8 @@
 
 #include "realtime/RealTimeEngine.hpp"
 #include "realtime/AppliedCorrection.hpp"  // what a phase row applies of clock and bias
+#include "realtime/UserReadClock.hpp"      // the step tests' histories across a broadcast record change
+#include "products/LiveEphemerisStore.hpp" // the user's broadcast records
 #include "config/NetworkConfigTypes.hpp"   // network.closed_loop.unsettled_float and keep_test_form
 #include "common/GnssIdentity.hpp"
 #include "math/TimeUtils.hpp"
@@ -290,8 +292,15 @@ void RealTimeEngine::reactToDatumChange_(RtEpochContext& ctx) {
             dhh_last_pb_ctr_[key] = pb->discontinuity_counter;
             corr.emplace_back(code, keepTestCorrectionM(oc->c0, pb->bias_m, form));
         }
+        // The history is read in the broadcast record of this epoch's correction (a no-op without a stamp).
+        const int record = ownClockStamp(oc->iode, oc->clock_iode);
         for (const auto& [code, value] : corr) {
             const std::string key = obs.satellite + "|" + code;
+            if (const auto hk = dhh_hist_.find(key); hk != dhh_hist_.end())
+                rebaseStepHistory_(obs.satellite, hk->second, dhh_hist_n_[key], dhh_hist_rec_[key], record,
+                                   keepTestClockCoefficient(form));
+            else
+                dhh_hist_rec_[key] = record;
             if (clk_stepped && !pb_stepped) {
                 DatumHoldSample s;
                 s.sat           = obs.satellite;
@@ -356,6 +365,24 @@ void RealTimeEngine::reactToDatumChange_(RtEpochContext& ctx) {
     log->info("{}Datum change: {} satellite(s) of a clock-only step, {} kept, {} refused; holds "
               "re-validated over the next {} epochs.", epoch_prefix, verdicts.size(), kept,
               verdicts.size() - kept, kDatumHoldWindowEpochs);
+}
+
+/**
+ * @brief Re-expresses one step-test history in the broadcast record of this epoch's correction.
+ *
+ * The three step tests that follow the correction from epoch to epoch (the keep test of a datum change,
+ * the keep test of a single-satellite mark, the pair step of the unsettled float) call it before they
+ * read a key's history, so a change of the stamped record (the correction steps by the record
+ * difference while the clock the user applies does not move) is no step of the satellite.  On a
+ * "brdc:" product (SsrCorrectionStore::broadcastReferencedWire) the radial change of the orbit is
+ * part of the record difference; on a "sp3+brdc:" product the clock only.
+ */
+void RealTimeEngine::rebaseStepHistory_(const std::string& sat, std::array<std::pair<double, double>, 2>& hist,
+                                        int n, int& hist_record, int record, double clock_coeff) {
+    const auto r = rebaseHistoryToRecord(LiveEphemerisStore::getInstance(), sat, hist, n, hist_record, record,
+                                         clock_coeff, ssrStore().broadcastReferencedWire());
+    if (r == HistoryRebase::Rebased) ++rec_hist_rebased_;
+    else if (r == HistoryRebase::Unknown) ++rec_hist_unknown_;
 }
 
 void RealTimeEngine::logDatumHoldSummary(const char* tag) const {
@@ -445,6 +472,12 @@ void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
             if (const auto var = obs.variances.find(code); var != obs.variances.end() && var->second > 0.0)
                 s.phase_sigma_m = std::sqrt(var->second);   // the row's sigma, read by the ionosphere-free form only
             const double value = keepTestCorrectionM(oc->c0, pb->bias_m, form);
+            // The history is read in the broadcast record of this epoch's correction (a no-op without a stamp).
+            if (const auto hk = smk_hist_.find(key); hk != smk_hist_.end())
+                rebaseStepHistory_(obs.satellite, hk->second, smk_hist_n_[key], smk_hist_rec_[key],
+                                   ownClockStamp(oc->iode, oc->clock_iode), keepTestClockCoefficient(form));
+            else
+                smk_hist_rec_[key] = ownClockStamp(oc->iode, oc->clock_iode);
             const auto h = smk_hist_.find(key);
             const auto n = smk_hist_n_.find(key);
             if (h != smk_hist_.end() && n != smk_hist_n_.end() && n->second >= 2) {
@@ -670,6 +703,13 @@ void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
         const double value = p.a1 * appliedCorrectionM(oc->c0, sigs[0].bias_m)
                            + p.a2 * appliedCorrectionM(oc->c0, sigs[1].bias_m);
         const double t_s = oc->epoch_time.week * 604800.0 + oc->epoch_time.tow;
+        // The history is read in the broadcast record of this epoch's correction (a no-op without a
+        // stamp); the clock enters the pair at (a1 + a2) times its sign in the row.
+        if (const auto hk = usf_hist_.find(obs.satellite); hk != usf_hist_.end())
+            rebaseStepHistory_(obs.satellite, hk->second, usf_hist_n_[obs.satellite], usf_hist_rec_[obs.satellite],
+                               ownClockStamp(oc->iode, oc->clock_iode), (p.a1 + p.a2) * kSatClockPartial);
+        else
+            usf_hist_rec_[obs.satellite] = ownClockStamp(oc->iode, oc->clock_iode);
         const auto h = usf_hist_.find(obs.satellite);
         const auto n = usf_hist_n_.find(obs.satellite);
         if (h != usf_hist_.end() && n != usf_hist_n_.end() && n->second >= 2) {

@@ -111,6 +111,10 @@ void RealTimeEngine::dropUnheldStamped(RtEpochContext& ctx) {
 }
 
 void RealTimeEngine::logStampedRecordSummary(const char* tag) const {
+    if (rec_hist_rebased_ > 0 || rec_hist_unknown_ > 0)
+        log_manager_.getLogger("rt_engine")->info(
+            "Broadcast record changes in the step tests ({}): {} history(ies) re-expressed in the new record, "
+            "{} left as they were (a record not held)", tag, rec_hist_rebased_, rec_hist_unknown_);
     const auto& counts = stamped_gate_.counts();
     if (counts.empty()) return;
     std::size_t spells = 0, epochs = 0;

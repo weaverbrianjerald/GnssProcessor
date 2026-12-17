@@ -1241,6 +1241,7 @@ private:
     friend struct GfJumpWitnessTestAccess;  ///< Drives the slip seam with the geometry-free test asking the other phases.
     friend struct PairStepTestAccess;  ///< Drives the slip seam with the pair-step test on hand-built observations.
     friend struct StepTestsTestAccess;  ///< Drives the step tests of a datum change, a mark and an unsettled satellite.
+    friend struct RecordSwitchTestAccess;  ///< Drives the same step tests across a change of the stamped broadcast record.
     friend struct CodeBiasGapAntennaTestAccess;  ///< Drives the code-bias gap's two seams on hand-built observations and holds.
     /// Convert GPS-scale time to UTC-scale time.
     static GnssTime gpsToUtcTime(const GnssTime& gps_time);
@@ -2135,6 +2136,7 @@ private:
     /// "sat|signal" -> the last two corrections (product time s, keepTestCorrectionM), newest first.
     std::map<std::string, std::array<std::pair<double, double>, 2>> dhh_hist_;
     std::map<std::string, int> dhh_hist_n_;           ///< "sat|signal" -> records in dhh_hist_ (0 to 2).
+    std::map<std::string, int> dhh_hist_rec_;         ///< "sat|signal" -> the broadcast record dhh_hist_ is read in (-1: none).
     int  dhh_window_left_{ 0 };                       ///< Epochs left in the re-validation window.
     bool dhh_inert_logged_{ false };                  ///< The undifferenced-user notice was logged.
 
@@ -2145,6 +2147,7 @@ private:
     /// "sat|signal" -> the last two corrections (product time s, keepTestCorrectionM), newest first.
     std::map<std::string, std::array<std::pair<double, double>, 2>> smk_hist_;
     std::map<std::string, int> smk_hist_n_;           ///< "sat|signal" -> records in smk_hist_ (0 to 2).
+    std::map<std::string, int> smk_hist_rec_;         ///< "sat|signal" -> the broadcast record smk_hist_ is read in (-1: none).
     int  smk_window_left_{ 0 };                       ///< Epochs left in the re-validation window.
     bool smk_inert_logged_{ false };                  ///< The inert notice was logged.
 
@@ -2155,6 +2158,15 @@ private:
     /// sat -> the last two applied ionosphere-free corrections (product time s, value m), newest first.
     std::map<std::string, std::array<std::pair<double, double>, 2>> usf_hist_;
     std::map<std::string, int> usf_hist_n_;           ///< sat -> records in usf_hist_ (0 to 2).
+    std::map<std::string, int> usf_hist_rec_;         ///< sat -> the broadcast record usf_hist_ is read in (-1: none).
+    /// Step-test histories re-expressed in a new broadcast record (realtime/UserReadClock.hpp), and
+    /// record changes whose step was not known (left as they were); logged at run end when nonzero.
+    long long rec_hist_rebased_{ 0 };
+    long long rec_hist_unknown_{ 0 };
+    /// Re-expresses one step-test history in this epoch's broadcast record (see rebaseHistoryToRecord)
+    /// and counts the outcome.  A no-op on a correction without a record stamp of its own.
+    void rebaseStepHistory_(const std::string& sat, std::array<std::pair<double, double>, 2>& hist, int n,
+                            int& hist_record, int record, double clock_coeff);
     std::map<std::string, long long> usf_age_;        ///< sat -> epochs kept in the current unsettled state.
     int  usf_window_left_{ 0 };                       ///< Epochs left in the window after a settle.
     bool usf_inert_logged_{ false };                  ///< The inert notice was logged.

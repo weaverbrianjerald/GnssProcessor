@@ -622,9 +622,13 @@ LiveEphemerisStore::ephCutoverShiftMetres(const std::string& sat, const GnssTime
 
 std::optional<double>
 LiveEphemerisStore::recordStepMetres(const std::string& sat, const GnssTime& time, int old_iode,
-                                     int new_iode) const {
+                                     int new_iode, bool orbit_radial) const {
     const auto c_old = computeSatelliteClock(sat, time, old_iode);
     const auto c_new = computeSatelliteClock(sat, time, new_iode);
+    if (!orbit_radial) {
+        if (!c_old || !c_new || c_old->iode != old_iode || c_new->iode != new_iode) return std::nullopt;
+        return Constants::SPEED_OF_LIGHT * (c_old->bias - c_new->bias);
+    }
     const auto p_old = computeSatellitePV(sat, time, old_iode);
     const auto p_new = computeSatellitePV(sat, time, new_iode);
     // pickForSsr falls back to the default pick when an IODE is no longer held: the reported IODE tells.
