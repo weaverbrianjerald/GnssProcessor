@@ -913,6 +913,16 @@ public:
     /// @return A copy of the latest heartbeat, or @c std::nullopt when none has been consumed.
     std::optional<NetworkProducerStatus> lastStatus() const;
 
+    /// @brief Keep every heartbeat (H record) consumed from now on, for @ref takeStatuses.  A live user's handover
+    /// needs each one in file order (the withheld epochs); @ref lastStatus keeps only the latest, and one poll of a
+    /// file written ahead of the user reads many.  Call before the first poll; kept across a rotation reopen.
+    void keepStatuses();
+
+    /// @brief The heartbeats consumed since the last call, in file order (empty unless @ref keepStatuses was called).
+    ///
+    /// @return The heartbeats, which leave the tail.
+    std::vector<NetworkProducerStatus> takeStatuses();
+
     /// @brief True while every consumed line has parsed cleanly (the incremental
     /// equivalent of @c NetworkProductReader::read's @c ok flag; sticky, reset
     /// on a rotation reopen).  A mid-file join's first torn line does not count:

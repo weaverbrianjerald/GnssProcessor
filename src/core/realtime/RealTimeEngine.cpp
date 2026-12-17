@@ -290,6 +290,28 @@ void RealTimeEngine::feedSbfFrame(const std::vector<uint8_t>& block) {
         }
     }
 
+    ingestSbfNavigation_(parser);
+
+    // A MeasEpoch carries a complete epoch of observations, so it is processed
+    // directly (no multi-message assembly as in the RTCM/MSM path).
+    const auto& obs = parser.getObservations();
+    if (!obs.empty()) {
+        processEpoch(obs);
+    }
+}
+
+std::vector<RinexObservation> RealTimeEngine::decodeSbfFrame(const std::vector<uint8_t>& block) {
+    SbfParser parser;
+    parser.parseFrame(block);
+    ingestSbfNavigation_(parser);
+    return parser.getObservations();
+}
+
+Eigen::Vector3d RealTimeEngine::headerAntennaDeltaHen() const {
+    return rinex_parser_ ? rinex_parser_->getAntennaDeltaHen() : Eigen::Vector3d::Zero();
+}
+
+void RealTimeEngine::ingestSbfNavigation_(const SbfParser& parser) {
     // Broadcast ephemeris -> live store (the same path RTCM nav uses).  These
     // are the receiver's decoded nav blocks, emitted only on ephemeris change.
     // from_igs=false: receiver nav must not overwrite an authoritative
@@ -315,13 +337,6 @@ void RealTimeEngine::feedSbfFrame(const std::vector<uint8_t>& block) {
                 "SBF raw-nav: assembled {} ephemeris (iode {}, {} sats in live store)",
                 eph->satellite, eph->iode, eph_store.size());
         }
-    }
-
-    // A MeasEpoch carries a complete epoch of observations, so it is processed
-    // directly (no multi-message assembly as in the RTCM/MSM path).
-    const auto& obs = parser.getObservations();
-    if (!obs.empty()) {
-        processEpoch(obs);
     }
 }
 
@@ -398,6 +413,10 @@ void RealTimeEngine::flush() {
     logRosterConsumerSummary("end of run");
     logReinflateSummary("end of run");
     // The age of the output rows, silent unless the live path armed it (a live rehearsal).
+    logOutputAgeSummary();
+}
+
+void RealTimeEngine::logOutputAgeSummary() {
     if (output_age_.clock.armed())
         log_manager_.getLogger("rt_engine")->info("{}", outputAgeRunEndLine(output_age_));
 }

@@ -1255,6 +1255,23 @@ private:
     int runConsumerReplay();
 
     /**
+     * @brief The live user of a network-mode file (@c network.closed_loop.live): the replay's user
+     *        (app/ClosedLoopUser.hpp) fed from the receiver stream of the @c realtime section and from the product
+     *        file as the producer writes it.
+     *
+     * Dispatched from @c runNetwork() in place of @c runConsumerReplay when the key is set.  The product file's head
+     * (its S line and first record) is waited for, up to 15 minutes; the SBF blocks are decoded by the user's engine
+     * (their navigation into the live store), joined into epochs by time (realtime/ObsEpochAssembly.hpp), cleared of
+     * the inactive systems and handed to the user, which runs the window, the handover and the filter; the product
+     * file's tail is polled every 200 ms and its records and heartbeats appended.  With @c network.pace armed the
+     * blocks are passed on at the shared clock and the age of each output row is traced.  The user's settings line
+     * is printed at the start.  Implemented in @c ApplicationRealtime.cpp.
+     *
+     * @return 0 on a clean end, non-zero on error.
+     */
+    int runClosedLoopLive();
+
+    /**
      * @brief Check that every @c network.stations[] entry has an explicit
      *        @c rinex_path (network setup phase 0; decomposition INC-5).
      *

@@ -1452,8 +1452,10 @@ struct NetworkProductTail::Impl {
         offset = 0;
         partial.clear();
         skip_to_newline = false;
+        const bool keep_statuses = assembler.track_statuses;
         assembler = LineAssembler{};
         assembler.track_contract = true;
+        assembler.track_statuses = keep_statuses;
         emitter = NetworkProductEmitter{};
         emitter_from_contract  = false;
         warned_default_emitter = false;
@@ -1502,6 +1504,14 @@ bool                  NetworkProductTail::healthy() const  { return impl_->assem
 std::size_t           NetworkProductTail::epochsDelivered() const { return impl_->delivered; }
 std::optional<NetworkProducerStatus> NetworkProductTail::lastStatus() const {
     return impl_->assembler.latest_status;   // reset with the assembler on rotation (RTA-10)
+}
+
+void NetworkProductTail::keepStatuses() { impl_->assembler.track_statuses = true; }
+
+std::vector<NetworkProducerStatus> NetworkProductTail::takeStatuses() {
+    std::vector<NetworkProducerStatus> out;
+    out.swap(impl_->assembler.statuses);
+    return out;
 }
 
 std::vector<NetworkProductRecord> NetworkProductTail::poll() {

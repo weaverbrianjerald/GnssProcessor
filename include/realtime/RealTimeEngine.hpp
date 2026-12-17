@@ -88,6 +88,7 @@ namespace GnssProcessor {
 
 struct NetworkProductRecord;   // products/NetworkProductIO.hpp (the wire source's records, card NIW)
 struct RegionalWireUser;       // realtime/NetworkRegionalWire.hpp (the regional pair from the records, card RGW)
+class SbfParser;               // sbf/SbfParser.hpp (one decoded SBF block)
 class NetworkZwdPrior;         // realtime/NetworkZwdPrior.hpp (the user's wet-delay seed, network.closed_loop.zwd_prior)
 
 /**
@@ -249,6 +250,27 @@ public:
     void feedSbfFrame(const std::vector<uint8_t>& block);
 
     /**
+     * @brief Decode a complete SBF block without processing an epoch: its broadcast ephemeris and navigation
+     *        subframes go into the live ephemeris store as in @ref feedSbfFrame, and its observations are returned.
+     *
+     * The live user of a network-mode file (@c network.closed_loop.live, app/ClosedLoopUser.hpp) joins the blocks of
+     * one epoch itself and hands each epoch to the handover, which decides whether the filter runs it.  The a-priori
+     * is not seeded from the receiver's PVT: that user's a-priori is the station's RINEX header, as for the replay.
+     *
+     * @param block  Complete SBF block (Sync + CRC + ID + Length + body).
+     * @return The block's observations (empty for a block without them).
+     */
+    std::vector<RinexObservation> decodeSbfFrame(const std::vector<uint8_t>& block);
+
+    /**
+     * @brief The antenna eccentricity (ANTENNA: DELTA H/E/N) of the observation file's header the engine read at
+     *        @c initialize (zero without one): the reduction of the closed-loop station's truth to the antenna
+     *        reference point.
+     * @return Up, east, north (m).
+     */
+    Eigen::Vector3d headerAntennaDeltaHen() const;
+
+    /**
      * @brief Feed a set of observations directly (e.g. from RTCM replay file).
      *
      * @param observations  Observations for one epoch.
@@ -296,6 +318,10 @@ public:
      * @param anchor_s The epoch a carried row is carried from (an update row: its own epoch).
      */
     void noteOutput(OutputKind kind, double epoch_s, double anchor_s);
+
+    /// Log the age trace's run-end line (silent unless @ref armOutputAge armed it); @ref flush calls it, and so does
+    /// the live user of a network-mode file, which never calls @ref flush.
+    void logOutputAgeSummary();
 
     /**
      * @brief Process a single epoch of observations through the PPP pipeline.
@@ -1893,6 +1919,7 @@ private:
     void initNetworkIonoFile_();        ///< Reads the network run's traces when network.closed_loop.iono_file is on (throws on a failed read).
     void initNetworkZwdPrior_();        ///< Reads the network run's station wet delays when network.closed_loop.zwd_prior is "seed" (throws on a failed read or a troposphere posture unlike the user's).
     void buildRegionalWire_();          ///< Fills the wire sources' tables and events from the product records, once (cards NIW, RGW).
+    void ingestSbfNavigation_(const SbfParser& parser);   ///< A decoded SBF block's ephemeris and subframes into the live store.
     void logRegionalPairEnd_();         ///< Logs the regional pair's end once (card RGW: a changed K block or S posture).
     void logRegionalWireRunEnd_(const char* tag) const;   ///< The regional wire's and the regional tables' run-end lines (card RGW).
     void seedInitialState();            ///< initializeState + the Earth-centred a-priori fallback.

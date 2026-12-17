@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 653 public const getters without arguments; 1572 dump statements.
+// 653 public const getters without arguments; 1573 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1035,6 +1035,7 @@ add("getNetworkConfig.closed_loop.state_snapshot", cfg.getNetworkConfig().closed
 add("getNetworkConfig.closed_loop.replay_products_path", cfg.getNetworkConfig().closed_loop.replay_products_path);
 add("getNetworkConfig.closed_loop.epoch_wait_s", cfg.getNetworkConfig().closed_loop.epoch_wait_s);
 add("getNetworkConfig.closed_loop.replay_latency_s", cfg.getNetworkConfig().closed_loop.replay_latency_s);
+add("getNetworkConfig.closed_loop.live", cfg.getNetworkConfig().closed_loop.live);
 add("getNetworkConfig.closed_loop.iono_file", cfg.getNetworkConfig().closed_loop.iono_file);
 add("getNetworkConfig.closed_loop.iono_file_logs", cfg.getNetworkConfig().closed_loop.iono_file_logs);
 add("getNetworkConfig.closed_loop.iono_file_stations", cfg.getNetworkConfig().closed_loop.iono_file_stations);

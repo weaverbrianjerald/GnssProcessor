@@ -14352,6 +14352,12 @@ namespace GnssProcessor {
             if (clc.replay_latency_s > 0.0 && clc.epoch_wait_s < clc.replay_latency_s)
                 throw std::runtime_error("network.closed_loop.replay_latency_s is above epoch_wait_s: every network "
                                          "epoch would be skipped as missed (the wait must be at least the delay)");
+            // The live user of this file (Application::runClosedLoopLive): the receiver stream of the realtime
+            // section and the product file as the producer writes it; the replay's user otherwise.  Default false.
+            clc.live                     = cl.value("live", false);
+            if (clc.live && clc.replay_products_path.empty())
+                throw std::runtime_error("network.closed_loop.live reads the product file named by "
+                                         "network.closed_loop.replay_products_path as the producer writes it: set it");
             if (clc.epoch_wait_s > 0.0 && enableObsSsrSync())
                 throw std::runtime_error("network.closed_loop.epoch_wait_s with processing.enable_obs_ssr_sync: the "
                                          "keep-latest hold drops a held epoch when a newer one comes; the handover "

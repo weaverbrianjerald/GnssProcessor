@@ -473,6 +473,20 @@ namespace GnssProcessor {
          */
         double        replay_latency_s{ 0.0 };
         /**
+         * @brief The held-out station's user runs live (@c network.closed_loop.live, default false).
+         *
+         * The user of this network-mode file reads its observations from the receiver stream of the @c realtime
+         * section (@c realtime.input_type, @c input_format "sbf", @c input_path) and its network records from the
+         * product file named by @ref replay_products_path as the producer writes it, instead of the station's RINEX
+         * file and the finished product file (@c Application::runClosedLoopLive).  Everything else is the replay's
+         * user (app/ClosedLoopUser.hpp): the configuration of @c GnssConfig::deriveClosedLoopConsumerConfig, the
+         * engine and its wiring, the handover of the network records, the window, the trace files and the run end.
+         * The station's RINEX file still gives the header (antenna, eccentricity, approximate position).  Needs
+         * @ref replay_products_path; @c network.pace paces it in a rehearsal.  False (default): the replay,
+         * unchanged.  A user-mode file never reads this key: its live path is unchanged.
+         */
+        bool          live{ false };
+        /**
          * @brief Apply the network's slant ionosphere, read from a network run's traces, to the consumer
          *        (@c network.closed_loop.iono_file, default false, byte-identical when off).
          *

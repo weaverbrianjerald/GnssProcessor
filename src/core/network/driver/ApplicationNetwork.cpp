@@ -209,8 +209,10 @@ int Application::runNetwork() {
     // producer entirely.  The branch comes before input validation and setup, so
     // none of the producer machinery (roster, station build, emitter, snapshot
     // fingerprint) is touched and a replay run cannot perturb a producer artifact.
+    // With network.closed_loop.live the same user runs live, on the receiver
+    // stream and the product file as the producer writes it.
     if (!nc.closed_loop.replay_products_path.empty())
-        return runConsumerReplay();
+        return nc.closed_loop.live ? runClosedLoopLive() : runConsumerReplay();
 
     log->info("PPP-RTK Network producer (V1): {} stations, clock datum station '{}'{}",
               nc.stations.size(), nc.clock_datum_station,
