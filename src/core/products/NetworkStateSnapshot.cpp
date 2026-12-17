@@ -139,6 +139,7 @@ void NetworkStateSnapshotIO::serialize(std::ostream& os, const NetworkStateSnaps
                     snap.last_health_write_s));
     put(fmt::format("U,{},{},{},{}", snap.ura_sigma0_ewma, snap.ura_ewma_updates,
                     snap.ramp_lifted ? 1 : 0, snap.first_emit_content_s));
+    if (snap.run_count != 0) put(fmt::format("RUN,{}", snap.run_count));   // the producer run, with the id only
     for (const auto& d : snap.shared_carry)
         put(fmt::format("D,{},{},{},{},{},{},{},{},{}", d.kind, d.sat, d.signal, d.sh_n,
                         d.sh_m, d.sh_trig, d.value, d.var, d.inflate_q ? 1 : 0));
@@ -457,6 +458,9 @@ bool NetworkStateSnapshotIO::parse(std::istream& is, NetworkStateSnapshot& out,
             s.generation_id = static_cast<uint32_t>(u);
             if (!parseHex64(f[5], s.config_fingerprint)) return fail("malformed M fingerprint");
             saw_meta = true;
+        } else if (tag == "RUN") {   // the producer run that wrote the snapshot (network.emit_generation_id)
+            if (f.size() != 2 || !parseU(f[1], u) || u == 0 || u > 0xffffffffULL) return fail("malformed RUN line");
+            s.run_count = static_cast<uint32_t>(u);
         } else if (tag == "N") {
             if (f.size() != 13) return fail("malformed N line");
             unsigned long long uc[7];

@@ -37,6 +37,7 @@
 #include "math/TimeUtils.hpp"
 #include "products/BrdcClockApriori.hpp"
 #include "products/BrdcRecordFeed.hpp"
+#include "products/ContractRunningCheck.hpp"
 #include "products/NetworkProductEmitter.hpp"
 #include "products/NetworkProductIO.hpp"
 #include "products/SsrCorrectionStore.hpp"
@@ -190,6 +191,9 @@ struct ClosedLoopUser {
     double newest_obs_s{ -std::numeric_limits<double>::infinity() };   ///< The newest observation epoch seen.
     ClosedLoopLliCarry lli_carry;                  ///< Loss-of-lock flags of skipped epochs.
     std::size_t n_lli_kept{ 0 }, n_lli_given{ 0 }; ///< Flags kept from skipped epochs; observables that took them.
+    bool contract_check_on{ false };               ///< The running check of the S line (contract_check_running).
+    ContractRunningCheck contract_check;           ///< Its state and counters.
+    double last_record_s{ -1.0 };                  ///< Data time of the last record handed over (with the check).
 };
 
 /**

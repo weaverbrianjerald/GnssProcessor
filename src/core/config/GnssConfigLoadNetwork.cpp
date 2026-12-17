@@ -14606,6 +14606,8 @@ namespace GnssProcessor {
             // replay's test delay.  Consumer side only, default 0, byte-identical.
             clc.epoch_wait_s             = cl.value("epoch_wait_s", 0.0);
             clc.replay_latency_s         = cl.value("replay_latency_s", 0.0);
+            // The running check of the product's S line (products/ContractRunningCheck.hpp).  Default off.
+            clc.contract_check_running   = cl.value("contract_check_running", false);
             // The receiver's lag behind the transmission of its broadcast records, a test key of the replay of a
             // broadcast-referenced wire fed by transmission time (read and checked against the product in the replay).
             clc.brdc_receiver_lag_s      = cl.value("brdc_receiver_lag_s", 0.0);

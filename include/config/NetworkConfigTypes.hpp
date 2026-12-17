@@ -474,6 +474,19 @@ namespace GnssProcessor {
          */
         double        replay_latency_s{ 0.0 };
         /**
+         * @brief The running check of the product's S line (@c network.closed_loop.contract_check_running, default
+         *        false).
+         *
+         * Every S line the user reads after the first (each producer start writes one; @c contract_rebroadcast_s
+         * repeats it) is compared, token by token, with the one it started on (products/ContractRunningCheck.hpp), at
+         * the handover of the record it precedes.  A contract token that differs bars fixing: every hold is released,
+         * no epoch searches, the trace's @c ar_gate reads @c contract_refused and the 1 s rows carry the mark
+         * @c contract, until an S line that matches arrives (fixing resumes from the float).  A new generation id is
+         * counted (the engine resets on it); a new producer run alone is counted, with one information line.  A
+         * run-end line gives the counts.  False (default): the S line is checked once, at the start, as before.
+         */
+        bool          contract_check_running{ false };
+        /**
          * @brief The held-out station's user runs live (@c network.closed_loop.live, default false).
          *
          * The user of this network-mode file reads its observations from the receiver stream of the @c realtime

@@ -663,6 +663,11 @@ void RealTimeEngine::resolveAmbiguities(RtEpochContext& ctx) {
 
     last_ar_ran_ = false;
     last_ar_result_ = AmbiguityResolution{};
+    // A refused product contract: no search; the holds were released at the first epoch under the bar.
+    if (fixingBarredEpoch_(ctx)) {
+        if (detachedHoldActive()) formHeldOutput_();
+        return;
+    }
     // The detached hold: the memory follows the float's continuity, then the held sets are tested
     // against the float before any search (no-op with the key off).
     const bool detached = detachedHoldActive();
@@ -785,6 +790,46 @@ void restoreConstellation(HeldMemory& to, const HeldMemory& from, char c) {
 }
 
 }  // namespace
+
+void RealTimeEngine::setFixingBarred(bool barred) {
+    if (barred == fixing_barred_) return;
+    fixing_barred_ = barred;
+    fixing_bar_released_ = false;
+}
+
+bool RealTimeEngine::fixingBarredEpoch_(RtEpochContext& ctx) {
+    if (!fixing_barred_) return false;
+    ++n_fixing_barred_epochs_;
+    if (fixing_bar_released_) return true;
+    fixing_bar_released_ = true;
+    // Every hold leaves: the held satellites' ambiguities re-floated at the reset sigma (all signals), their held
+    // pairs forgotten, and the detached hold's memory emptied.  The float of the other satellites is left alone.
+    std::set<std::string> sats;
+    if (ambiguity_resolver_) sats = ambiguity_resolver_->heldSatellites();
+    for (const auto& s : held_memory_.satellites()) sats.insert(s);
+    const double reset_std = config_.getAmbiguityStd();
+    int n_keys = 0;
+    for (const auto& sat : sats) {
+        std::vector<std::string> keys;
+        for (const auto& [key, idx] : state_manager_->getAmbiguities()) {
+            (void)idx;
+            const auto parts = StateKeys::parseAmbiguityKey(key);
+            if (parts && parts->satellite == sat) keys.push_back(key);
+        }
+        for (const auto& key : keys)
+            if (state_manager_->resetAmbiguity(key, reset_std)) ++n_keys;
+        noteAmbLevelDisturbed_(sat);
+    }
+    if (ambiguity_resolver_) ambiguity_resolver_->forgetHeldPairs(sats);
+    held_memory_ = HeldMemory{};
+    n_fixing_bar_released_ += static_cast<long long>(sats.size());
+    std::string list;
+    for (const auto& s : sats) list += (list.empty() ? "" : ",") + s;
+    log_manager_.getLogger("rt_engine")->warn(
+        "{}Refused product contract: fixing barred; {} held satellite(s) released ({} ambiguity key(s) re-floated at "
+        "std {:.3f} m): {}", ctx.epoch_prefix, sats.size(), n_keys, reset_std, list.empty() ? "none" : list);
+    return true;
+}
 
 void RealTimeEngine::heldForget_(const std::string& epoch_prefix) {
     const HeldForget f = heldMemoryForget(held_memory_, *state_manager_);

@@ -131,6 +131,7 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
     const double clk_model_max_gap = ctx.knobs.clk_model_max_gap;  // max gap (s) for clock-model reseed, drift reset, C1 ZOH; default pl_max_gap_s (R11)
     auto& iod = ctx.counters.iod;
     auto& generation_id = ctx.counters.generation_id;
+    auto& run_count = ctx.counters.run_count;
     auto& last_contract_emit_s = ctx.counters.last_contract_emit_s;
     auto& n_emitted = ctx.counters.n_emitted;
     auto& n_runaway_epochs = ctx.counters.n_runaway_epochs;
@@ -1213,6 +1214,19 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
         // resume) travels in the contract as an optional gid= field; 0 (unset) writes
         // nothing (RTA-3).
         pending_contract.generation_id = sol.generation_id;
+        // The producer run (run=, runt=): with the generation id only.  The count is the larger of the resumed
+        // snapshot's and the one in the product file this open truncates, plus 1, so that two starts from one
+        // snapshot (a supervisor stepping back) still put a new count on the wire.
+        if (emit_gen_id) {
+            const uint32_t from_snapshot = run_count;
+            const uint32_t from_file     = NetworkProductReader::headRunCount(prod_path.string());
+            run_count = std::max(from_snapshot, from_file) + 1;
+            pending_contract.run_count = run_count;
+            pending_contract.run_start = fmt::format("{}/{:.0f}", se.time.week, se.time.tow);
+            log->info("Network: producer run {} of generation {} begins at {} (the resumed snapshot's run {}, the "
+                      "product file's run {}).", pending_contract.run_count, pending_contract.generation_id,
+                      pending_contract.run_start, from_snapshot, from_file);
+        }
         product_writer = std::make_unique<NetworkProductWriter>(prod_path.string(), pending_contract);
         // The phase-family members' records declared beside the legend (network.phase_families; card NRF section
         // 109.1, amendment 3): each member's P record repeats its identity's, flags and counters included.

@@ -203,6 +203,9 @@ struct SolPrepCounters {
     // time: deterministic under replay (the id is serialized per epoch), and different
     // across live restarts, which make their first emit later.  0 = unset.
     uint32_t generation_id = 0;   ///< per-run solution-generation id of the emitted product (0 = unset)
+    // The producer run within the generation's history (the S line's run=): restored from a resumed snapshot, then at
+    // the writer's open the larger of it and the count in the product file the open truncates, plus 1.  0 = unset.
+    uint32_t run_count = 0;       ///< the producer run of the S line's run= (0 = unset; network.emit_generation_id)
     // Product time (s) of the last written S contract line (the deferred v2 header
     // counts as the first); -1 until the contract writer opens.
     double last_contract_emit_s = -1.0;   ///< product time (s) of the last S contract line written; -1 until the contract writer opens

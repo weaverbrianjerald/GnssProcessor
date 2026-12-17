@@ -527,6 +527,7 @@ void RealTimeEngine::carryWrite_(const std::vector<RinexObservation>& obs, Caden
         row.sig_3d_m = row.sig_anchor_3d_m;
         row.dominant = "anchor";
         if (late_s >= 0.0) edge_marks.push_back(fmt::format("late:{:.0f}", late_s));
+        if (fixing_barred_) edge_marks.push_back("contract");   // float under a refused product contract
         row.marks = joined(edge_marks, "|");
         // On time, the update is the first position from the new anchor; late, the next carried second is.
         if (late_s < 0.0 && carry_step_old_) carryStep_(obs, a.x);
@@ -594,6 +595,7 @@ void RealTimeEngine::carryWrite_(const std::vector<RinexObservation>& obs, Caden
                     marks.push_back("no_redundancy");
                     ++carry_counters_.mark_no_redundancy;
                 }
+                if (fixing_barred_) marks.push_back("contract");   // float under a refused product contract
                 row.marks = joined(marks, "|");
                 // The position is put out: its age on the shared clock of a live rehearsal, measured from the data
                 // time of the second, its anchor's time beside it (nothing unless armed).

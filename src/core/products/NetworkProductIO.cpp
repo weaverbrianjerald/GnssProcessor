@@ -450,6 +450,7 @@ struct LineAssembler {
                 if (f.size() >= 11) {
                     SbasisContract c;
                     c.present = true;
+                    c.s_line  = std::string(line);   // the line as read, for a token-by-token comparison
                     c.decl.reference_receiver_id = f[1];
                     c.decl.bias_sign             = parseDoubleField(f[2]);
                     c.decl.windup_yaw_model_id   = f[3];
@@ -467,6 +468,10 @@ struct LineAssembler {
                     for (std::size_t k = 11; k < f.size(); ++k) {
                         if (f[k].rfind("gid=", 0) == 0) {
                             c.generation_id = static_cast<uint32_t>(parseULongField(f[k].substr(4)));
+                        } else if (f[k].rfind("run=", 0) == 0) {
+                            c.run_count = static_cast<uint32_t>(parseULongField(f[k].substr(4)));
+                        } else if (f[k].rfind("runt=", 0) == 0) {
+                            c.run_start = f[k].substr(5);   // "<week>/<tow>", verbatim
                         } else if (f[k].rfind("stale=", 0) == 0) {
                             c.staleness_horizon_s = parseDoubleField(f[k].substr(6));
                         } else if (f[k].rfind("cbjump=", 0) == 0) {
@@ -655,6 +660,8 @@ void NetworkProductWriter::writeSLine_(const SbasisContract& contract) {
         out_ << ',' << cst << ':' << sat;
     if (contract.generation_id != 0)          // only when armed, for byte-identity (RTA-3)
         out_ << ",gid=" << contract.generation_id;
+    if (contract.run_count != 0)              // the producer run and its first epoch, with the id only
+        out_ << ",run=" << contract.run_count << ",runt=" << contract.run_start;
     if (contract.staleness_horizon_s > 0.0)   // only when armed, for byte-identity (RTA-11)
         out_ << ",stale=" << fmt::format("{}", contract.staleness_horizon_s);
     if (contract.code_bias_jump_test)         // only when armed (byte-identity)
@@ -1384,6 +1391,31 @@ bool NetworkProductReader::checkContract(const SbasisContract& file,
         note(fmt::format("generation_id: file {} vs expected {}",
                          file.generation_id, expected.generation_id));
     return ok;
+}
+
+uint32_t NetworkProductReader::headRunCount(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return 0;
+    constexpr std::size_t kHeadBytes = 1u << 20;   // the header's S line is within the first lines
+    std::size_t read = 0;
+    std::string line;
+    std::vector<std::string> f;
+    while (read < kHeadBytes && std::getline(in, line)) {
+        read += line.size() + 1;
+        if (line.rfind("S,", 0) != 0) continue;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        splitCsv(line, f);
+        for (std::size_t k = 11; k < f.size(); ++k)
+            if (f[k].rfind("run=", 0) == 0) {
+                try {
+                    return static_cast<uint32_t>(parseULongField(f[k].substr(4)));
+                } catch (const std::exception&) {
+                    return 0;
+                }
+            }
+        return 0;
+    }
+    return 0;
 }
 
 NetworkProductEmitter NetworkProductReader::makeReplayEmitter(const SbasisContract& contract) {

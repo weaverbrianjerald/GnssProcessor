@@ -468,6 +468,10 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
         u.statuses_total = wire.statuses->size();
     }
     u.regional_growing = consumer.regionalWireGrowing();
+    u.contract_check_on = cl.contract_check_running;
+    if (u.contract_check_on)
+        log->info("{}: the running check of the product's S line is on (network.closed_loop.contract_check_running): "
+                  "a contract that differs from the first one bars fixing until one that matches it.", who);
     return owned;
 }
 
@@ -477,8 +481,50 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
 
 namespace {
 
+/// The running check of the S line that precedes a record (network.closed_loop.contract_check_running): compared with
+/// the first one at the record's handover, so the response follows the data's order.
+void checkContractRunning(ClosedLoopUser& u, const NetworkProductRecord& rec) {
+    const double t_s = TimeUtils::continuousGpsSeconds(rec.epoch.epoch_time);
+    u.last_record_s = t_s;
+    if (!rec.contract_refresh.present) return;
+    const SbasisContract& c = rec.contract_refresh;
+    const ContractRunningStep step = contractRunningObserve(u.contract_check, c.s_line, t_s);
+    const std::string at = fmt::format("{}:{:.0f}", rec.epoch.epoch_time.week, rec.epoch.epoch_time.tow);
+    const std::string run = c.run_count != 0 ? fmt::format("run {} from {}", c.run_count, c.run_start) : "no run mark";
+    switch (step.event) {
+    case ContractRunningEvent::First:
+    case ContractRunningEvent::Same:
+        return;
+    case ContractRunningEvent::NewRun:
+        u.log->info("{}: the product's S line before {} is a new producer run of the same generation ({}, gid {}): "
+                    "counted.", u.who, at, run, c.generation_id);
+        return;
+    case ContractRunningEvent::NewGeneration:
+        u.log->info("{}: the product's S line before {} is a new generation (gid {}, {}): counted; the engine resets "
+                    "the network-corrected ambiguities on its I record.", u.who, at, c.generation_id, run);
+        return;
+    case ContractRunningEvent::Refused: {
+        std::string fields;
+        for (const auto& f : step.diff.changed) fields += (fields.empty() ? "" : "; ") + f;
+        u.log->warn("{}: the product's S line before {} differs from the contract the user started on ({}; {}): "
+                    "fixing barred, every hold released, the output marked, until an S line that matches it.",
+                    u.who, at, fields, run);
+        u.engine->setFixingBarred(true);
+        return;
+    }
+    case ContractRunningEvent::StillRefused:
+        return;
+    case ContractRunningEvent::Restored:
+        u.log->info("{}: the product's S line before {} matches the contract the user started on again ({}): fixing "
+                    "resumes from the float.", u.who, at, run);
+        u.engine->setFixingBarred(false);
+        return;
+    }
+}
+
 /// The handover of one record: into the store and its emitter, the wire chain and the regional pair's tables.
 void handOverRecord(ClosedLoopUser& u, const NetworkProductRecord& rec) {
+    if (u.contract_check_on) checkContractRunning(u, rec);
     NetworkProductReader::replay(rec, u.store, u.emitter);
     if (u.observe_on) absorbWireChain(u.wire_chain, rec.epoch);
     if (u.regional_growing) u.engine->regionalWireAdd(rec);
@@ -580,6 +626,8 @@ void processOne(ClosedLoopUser& u, ClosedLoopUserEpoch se) {
         // An epoch the rule for satellites without their stream records left without a corrected solution (below
         // the solvable floor) is marked; never set unless that rule is armed.
         if (consumer.lastEpochWithoutCorrectedSolution()) row.ar_gate = "no_corrected_solution";
+        // Float under a refused product contract (the running check); never set unless that check is on.
+        if (consumer.fixingBarred()) row.ar_gate = "contract_refused";
         u.cl_trace << formatConsumerTraceRow(row);
     }
     if (u.cl_pfs_trace.is_open()) {
@@ -780,6 +828,12 @@ int closedLoopUserEnd(ClosedLoopUser& u) {
         log->info("{}: observe-mode AR trace: {} rows over {} searched consumer epoch(s) -> {} and {}", who,
                   u.n_ar_trace_rows, u.n_ar_trace_epochs, (u.log_dir / "closed_loop_ar_fixes.csv").string(),
                   (u.log_dir / "closed_loop_ar_epoch.csv").string());
+    }
+
+    if (u.contract_check_on) {
+        const auto [n_epochs, n_released] = consumer.fixingBarCounts();
+        log->info("{}: running check of the S line: {}; epochs under the bar {}, satellites released {}.", who,
+                  contractRunningRunEndLine(u.contract_check, u.last_record_s), n_epochs, n_released);
     }
 
     // Counters, not the absence of crashes: a run that processed epochs but never advanced the product cursor is

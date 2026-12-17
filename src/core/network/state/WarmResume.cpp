@@ -1705,6 +1705,8 @@ void resumeProducerCounters(const ResumeSeam& in) {
     // datum without a hard reset.  emit_gen_id is in the fingerprint, so an
     // id-less snapshot warm-resumes only an id-less run, where 0 is correct.
     generation_id = snap.generation_id;
+    // The run count of the resumed run: the writer's open takes the next one from it (SolPrep).
+    ctx.counters.run_count = snap.run_count;
     iod           = snap.iod;
     prev_week     = snap.prev_week;
     prev_tow      = snap.prev_tow;

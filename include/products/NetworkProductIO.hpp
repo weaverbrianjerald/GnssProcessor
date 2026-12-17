@@ -70,6 +70,8 @@
  *   C,...[,sigcc=<m>][,rho=<val>]           # M4 per-sat combined code-correction σ
  *                                           #   (sigcc=) and code/phase correlation (rho=)
  *   S,...[,gid=<id>][,stale=<sec>]          # RTA-3/RTA-11 trailing key=value fields;
+ *     [,run=<n>,runt=<week>/<tow>]          #   the producer run within the generation
+ *                                           #   and its first emitted epoch (with gid=)
  *     [,frame=<id>][,cepoch=<epoch>]        #   RTA-12 contract identity fields
  *     [,agek=<val>]                         #   M4 combined-σ age-scaling coefficient
  *     [,atx=<file>][,oref=<CoM|APC>]        #   (each absent when empty);
@@ -313,6 +315,21 @@ struct SbasisContract {
     /// run with it off writes a byte-identical v2 header.  Lets a late joiner recover
     /// the generation from the contract line alone (re-broadcast mid-file, RTA-5).
     uint32_t          generation_id{0};
+    /// The producer run that wrote the line, counted within the run's history: 1 at a cold start, and at every start
+    /// the larger of the resumed snapshot's count and the count in the product file the start truncates, plus 1
+    /// (@c network.emit_generation_id).  Serialized as an optional trailing @c run= field only when non-zero (the id
+    /// unarmed writes none), so a run without it writes the S line byte-for-byte.  The generation id is a datum
+    /// lineage (a warm resume keeps it); this count tells a reader that a new producer run began within it.  Not a
+    /// replay-emitter parameter, and @c checkContract does not compare it.
+    uint32_t          run_count{0};
+    /// The data epoch of the run's first emitted epoch, "<week>/<tow>" with the tow in whole seconds, written beside
+    /// @ref run_count as the trailing @c runt= field (the data epoch, not the wall time: a replay writes the same
+    /// line).  The separator is '/', not ':' (see @ref tropo).  Empty when @ref run_count is 0.
+    std::string       run_start;
+    /// The S line as read, without its line end (the parser fills it; the writer ignores it).  A running check that
+    /// compares two S lines token by token (products/ContractRunningCheck.hpp) reads it, so that a field a later
+    /// producer adds is compared without a reader change.
+    std::string       s_line;
     // --- RTA-12 contract identity fields --------------------------------------
     // Each serializes as an optional trailing key=value S-line field only when
     // non-empty (the gid=/stale= pattern), so a producer that declares none of
@@ -784,6 +801,14 @@ public:
     /// @return true when every compared field agrees; false on any mismatch.
     static bool checkContract(const SbasisContract& file, const SbasisContract& expected,
                               std::vector<std::string>* mismatches = nullptr);
+
+    /// @brief The producer run (@c run=) of the first S line of a product file, read from its head only: every S
+    /// line of one file belongs to the run that opened it (the writer truncates on open), so the first one says it.
+    /// Read by a producer before its writer truncates the file, so that its own count follows the file's.
+    ///
+    /// @param path The product file.
+    /// @return The count, or 0 when the file is absent, holds no S line in its first 1 MiB, or its S line has none.
+    static uint32_t headRunCount(const std::string& path);
 
     /// @brief Replace every ',' with ';' so an arbitrary string is safe to write into a
     /// single CSV field of @c network_contract_check.csv (L14).  Defensive: the
