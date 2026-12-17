@@ -215,7 +215,22 @@ TEST(BrdcRecordsWire, TheRecordsAttachToTheEpochTheyPrecedeAndTheKeyOffFileIsUnc
     EXPECT_EQ(countOf(on, "\nA,"), 2u);
     EXPECT_EQ(countOf(on, "# A,sat,iode,"), 1u);                // the legend's A line
     EXPECT_EQ(countOf(on, "[,brdcrec=1]"), 1u);                 // the legend's S line
-    EXPECT_EQ(countOf(on, ",brdcrec=1\n"), 1u);                 // the S line
+    // The S line ends with the token (written last). The writer's stream is in text mode, so the line may end in
+    // "\r\n": the line is compared without it.
+    std::size_t s_lines = 0;
+    for (std::size_t p = 0; p < on.size();) {
+        const std::size_t e = on.find('\n', p);
+        std::string line = on.substr(p, e == std::string::npos ? std::string::npos : e - p);
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.rfind("S,", 0) == 0) {
+            ++s_lines;
+            const std::string tail = ",brdcrec=1";
+            ASSERT_GE(line.size(), tail.size()) << line;
+            EXPECT_EQ(line.substr(line.size() - tail.size()), tail) << line;
+        }
+        p = e == std::string::npos ? on.size() : e + 1;
+    }
+    EXPECT_EQ(s_lines, 1u);
     const std::string off = readAll(path_off);
     EXPECT_EQ(off.find("brdcrec"), std::string::npos);
     EXPECT_EQ(off.find("\nA,"), std::string::npos);
