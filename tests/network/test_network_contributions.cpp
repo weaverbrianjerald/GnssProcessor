@@ -568,11 +568,12 @@ TEST(NetworkContributionsTest, TablePrintsEveryKindTheUnitsAndTheIntegrityLines)
     run.merge(ep);
     const std::vector<std::string> lines = contributionsTable(ep, run, "first emitted epoch");
     // A header, the column line, one line per printed kind, eight integrity lines.  A kind
-    // printed only when it folded (the ring fix's hold row) has no line on a run that never folded it.
+    // printed only when it folded (the ring fix's hold row, the wet delay's birth row) has no line on a
+    // run that never folded it.
     std::size_t printed = 0;
     for (const ContributionSpec& s : contributionSpecs())
         if (!printedOnlyWhenFolded(s.kind)) ++printed;
-    EXPECT_EQ(printed + 1u, kContributionKinds);
+    EXPECT_EQ(printed + 2u, kContributionKinds);
     ASSERT_EQ(lines.size(), 2u + printed + 8u);
     for (const ContributionSpec& s : contributionSpecs()) {
         if (printedOnlyWhenFolded(s.kind)) {
@@ -609,13 +610,14 @@ TEST(NetworkContributionsTest, TablePrintsEveryKindTheUnitsAndTheIntegrityLines)
     const std::string json = contributionsJson(ep, run, "first_emitted_epoch");
     EXPECT_NE(json.find("\"record\":\"contributions\""), std::string::npos);
     EXPECT_EQ(json.find("prior_ambiguity_ring_hold"), std::string::npos);
+    EXPECT_EQ(json.find("\"zwd_birth\""), std::string::npos);
     // Once the hold row folded, its kind is printed in the table and the record.
     {
         ContributionTally ep2 = ep;
         ep2.kinds[static_cast<std::size_t>(CK::PriorAmbiguityRingHold)] = ContributionCount{4, 1};
         ContributionTally run2 = ep2;
         const std::vector<std::string> lines2 = contributionsTable(ep2, run2, "first emitted epoch");
-        EXPECT_EQ(lines2.size(), 2u + kContributionKinds + 8u);
+        EXPECT_EQ(lines2.size(), 2u + kContributionKinds - 1u + 8u);   // the wet delay's birth row did not fold
         EXPECT_NE(lineStarting(lines2, "prior_ambiguity_ring_hold "), nullptr);
         EXPECT_NE(contributionsJson(ep2, run2, "run").find("prior_ambiguity_ring_hold"), std::string::npos);
     }

@@ -2830,6 +2830,22 @@ namespace GnssProcessor {
         /// without it).  The blocks are resolved once at setup (network/solve/ClockAnchorQClass).  Fingerprinted
         /// when non-empty.  Empty (default): one rate for every satellite, byte-identical.
         std::vector<NetworkClockQClass> clock_anchor_q_classes{};
+        /// @c network.zwd_birth_prior_sigma_m: the error of the wet-delay climatology for the whole network at
+        /// once (m), e.g. 0.05.  When above 0, a station whose wet delay folds no carried value at an epoch (its
+        /// first epochs, an erased carry, a gap past network.phase_leveling_max_gap_s) gets one row on its wet
+        /// delay: mean = the GPT3 climatology at the station and the run's start (network/carry/ZwdBirthPrior),
+        /// sigma = this value times the root of the number of stations, so the network's common wet delay is
+        /// held to this value and each station alone is free.  Fingerprinted when above 0.  0 (default): off,
+        /// byte-identical.
+        double zwd_birth_prior_sigma_m{0.0};
+        /// @c network.zwd_birth_prior_mean_m: the birth row's mean (m) at a station without a GPT3 value (no
+        /// grid loaded).  Read only with network.zwd_birth_prior_sigma_m above 0.  Default 0.10.
+        double zwd_birth_prior_mean_m{0.10};
+        /// @c network.zwd_climatology_alarm_m: the bound (m) of the wet-delay alarm, a measure-only instrument.
+        /// Every epoch it reads the stations' carried wet delay less the GPT3 climatology: its median and its
+        /// largest absolute value, the minutes with the median beyond the bound and the first such epoch, in
+        /// the live record and at run end.  Needs network.carry_zwd (the values it reads).  0 (default): off.
+        double zwd_climatology_alarm_m{0.0};
         /// A network station contributes, as code-only rows, every allow-listed band-1
         /// code it reports for a satellite besides the code its canonical latch selected
         /// (docs/record/refound/SCC_second_code_channel_2026-09-21.md, R1).

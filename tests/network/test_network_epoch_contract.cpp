@@ -89,6 +89,7 @@
 #include "network/diag/StashStatus.hpp"
 #include "network/diag/StationBlock.hpp"
 #include "network/diag/WindupArcs.hpp"
+#include "network/carry/ZwdBirthPrior.hpp"
 #include "network/driver/EpochAdmission.hpp"
 #include "network/ar/AmbFloat.hpp"
 #include "network/diag/AmbStateTrace.hpp"
@@ -336,6 +337,7 @@ static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&network
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkChainFrameObserve)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&net::networkEntitiesReachSample)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkWindupArcsTrace)), NetworkEpochObserver>);
+static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkZwdClimatologyAlarm)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkLiveRecord)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkStationMemoryColdStartEvent)), NetworkEpochObserver>);
 

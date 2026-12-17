@@ -56,6 +56,10 @@ struct NetStation {
     /// The station's phase tracking under network.phase_families, as its file declares it ("E:L1X>L1C L5X>L5Q" for a
     /// member read under its identity, "E:L1C L5Q" for the identity itself); empty when the table is not armed.
     std::string                       phase_tracking;
+    /// The GPT3 climatology of the station's zenith wet delay (m) at the run's start, set once by the setup
+    /// builder networkZwdBirthPriorArm (network/carry/ZwdBirthPrior.hpp) when the birth prior or the
+    /// climatology alarm is armed; NaN otherwise, and at a station without a GPT3 value.
+    double                            zwd_climatology_m{std::numeric_limits<double>::quiet_NaN()};
     std::unique_ptr<PppModel>         model;                        ///< The station's observation model (computeModels builds its modelled observations).
     /// What the station's births and rows read besides its observations and its set
     /// (network/assembly/StationRows.hpp).
@@ -1631,6 +1635,8 @@ struct StationAssembly {
     long long pc_backstop_rows{0};  ///< Birth rows for planned carried columns that did not fold.
     long long pc_block_folds{0};    ///< Carried columns folded through the whitened block.
     long long pc_fallback_folds{0}; ///< Carried columns folded by the per-column fallback.
+    long long zwd_birth_rows{0};    ///< The wet delay's birth row folded this station-epoch (0 or 1; network.zwd_birth_prior_sigma_m).
+    long long zwd_birth_fallback_rows{0};  ///< Of those, rows on the fallback mean (no GPT3 value at the station).
     int pl_cb_datum_rows{0};   ///< Zero-mean DCB prior rows folded this station-epoch (RXCB-DATUM; summed serially).
     /// The receiver geometry-free datum's records, one per DCB column (network.rx_gf_datum
     /// birth_prior or hard; empty under prior_refold).  Summed serially by networkRxGfDatumTally.

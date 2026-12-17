@@ -80,6 +80,7 @@
 #include "network/assembly/ParamInventory.hpp"
 #include "network/assembly/ParamRegistry.hpp"
 #include "network/carry/PhaseColourCarry.hpp"
+#include "network/carry/ZwdBirthPrior.hpp"   // networkZwdBirthPriorRunEnd
 #include "network/solve/PhaseDatum.hpp"
 #include "network/solve/AnchorLevelHold.hpp"
 #include "network/diag/PhaseVisibleDiag.hpp"
@@ -287,6 +288,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/assembly/Responses.cpp", networkResponsesRunEnd},
     {"the phase-colour state (LGM)",
      "network/carry/PhaseColourCarry.cpp", networkPhaseColourRunEnd},
+    {"the wet delay's birth row and its climatology alarm",
+     "network/carry/ZwdBirthPrior.cpp", networkZwdBirthPriorRunEnd},
     {"the run manifest's complete record",
      "network/runend/RunArtifactsRunEnd.cpp", networkRunManifestCompleteRunEnd},
     {"flag rates, the run summary and the shared-product line",

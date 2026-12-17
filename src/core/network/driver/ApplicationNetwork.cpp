@@ -78,6 +78,7 @@
 #include "network/driver/Run.hpp"     // NetworkRun, networkEngineSpec
 #include "network/carry/PhaseBiasQClass.hpp"   // networkPhaseBiasQClassArm
 #include "network/solve/ClockAnchorQClass.hpp"  // networkClockAnchorQClassArm
+#include "network/carry/ZwdBirthPrior.hpp"      // networkZwdBirthPriorArm
 #include "network/driver/TimeWindows.hpp"   // networkTimeWindowsLog (the run-start table of time windows)
 #include "network/driver/Pace.hpp"          // the shared clock of a live rehearsal (network.pace.*)
 
@@ -289,6 +290,7 @@ int Application::runNetwork() {
     networkRingFixArm(run);
     networkPhaseBiasQClassArm(run);   // the phase-bias q classes' blocks (network.sat_phase_bias_q_classes)
     networkClockAnchorQClassArm(run);   // the clock anchor's rate classes' blocks (network.clock_anchor_q_classes)
+    networkZwdBirthPriorArm(run, log_manager_);   // the stations' wet-delay climatology (network.zwd_birth_prior_sigma_m, zwd_climatology_alarm_m)
     traces.openAll(config_, nc, shc, sh_model.get(), closed_loop_on && consumer, log);
     networkLiveRecordOpen(run);   // the live monitor's record and its header (needs the roster)
     networkSlipQcArmWavelengthProvider(run, log_manager_);

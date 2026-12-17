@@ -87,6 +87,7 @@ constexpr const char* kGimIonoRows = "networkAppendGimIonoRows (IonoConstraintRo
 constexpr const char* kSdEwlRows = "networkAppendSdEwlRows (SdEwlAr.cpp), station step sd_ewl";
 constexpr const char* kAmbCarryRow = "networkAmbCarryEmitRow (LevelingCarry.cpp), station step ambiguity";
 constexpr const char* kZwdCarryRow = "networkZwdCarryPrior (ZwdCarry.cpp), station step zwd";
+constexpr const char* kZwdBirthRows = "networkZwdBirthRows (ZwdBirthPrior.cpp), station step zwd_birth_rows";
 constexpr const char* kRxCbRows = "networkRxCbPriors (RxCodeBiasCarry.cpp), station step rx_cb";
 constexpr const char* kOraclePinRows = "networkOraclePinPriors (OraclePin.cpp), station step oracle_pin";
 constexpr const char* kRingHoldRows = "networkRingFixPriors (RingFixSeams.cpp), station step ring_hold";
@@ -213,6 +214,10 @@ constexpr std::array<ContributionSpec, kContributionKinds> kSpecs = {{
      CS::StationLos, CU::Rows, bit(PK::PhaseColour),
      "1/sigma(e)^2, the stationary variance (network.phase_colour_sigma_zen_m, elevation floor)",
      kLgmRows, false, nullptr},
+    // --- Station wet-delay prior row ---
+    {CK::ZwdBirth, "zwd_birth", CC::StationRows, CG::BeforeGate, CS::Station, CU::Rows, bit(PK::Zwd),
+     "1/(network.zwd_birth_prior_sigma_m^2 x stations), mean the GPT3 climatology", kZwdBirthRows, false,
+     "printed only on a run where it folded a row"},
     // --- Station priors ---
     {CK::PriorAmbiguityCarry, "prior_ambiguity_carry", CC::StationPriorPostPd, CG::BeforeGate,
      CS::StationLosSignal, CU::Entries, bit(PK::Ambiguity),
@@ -398,7 +403,7 @@ const std::array<ContributionSpec, kContributionKinds>& contributionSpecs() { re
 bool printedOnlyWhenFolded(ContributionKind k) {
     // Kinds declared after the table's layout was fixed, printed only on a run that folded them,
     // so a run that never arms them prints the table and the manifest record as before.
-    return k == ContributionKind::PriorAmbiguityRingHold;
+    return k == ContributionKind::PriorAmbiguityRingHold || k == ContributionKind::ZwdBirth;
 }
 
 const ContributionSpec& contributionSpec(ContributionKind k) {
@@ -611,6 +616,7 @@ StationTagCheck checkStationTags(const StationAssembly& R) {
     differ(at(CK::AnchorLevelHold), R.level_hold_rows);
     differ(at(CK::PhaseColourBirth), R.pc_birth_rows);
     differ(at(CK::PhaseColourBackstop), R.pc_backstop_rows);
+    differ(at(CK::ZwdBirth), R.zwd_birth_rows);
     differ(at(CK::BlockAmbiguityCarry) + at(CK::BlockZwdCarry) + at(CK::BlockIonoCarry)
                + at(CK::BlockRxClockCarry) + at(CK::BlockRxCbCarry) + at(CK::BlockRxPbCarry)
                + at(CK::BlockPhaseColourCarry),
@@ -837,10 +843,11 @@ std::vector<std::string> contributionsTable(const ContributionTally& epoch,
         "(ambiguity_pin + eq34_rpb_pin = np, phase_colour_birth = pc_birth_rows, "
         "phase_colour_backstop = pc_backstop_rows, the block_*_carry kinds = pl_blk_rows, "
         "sd_ewl = the SD-EWL builder's rows_built, prior_ambiguity_oracle_pin = opin_rows, "
-        "{}prior_rx_cb_datum + prior_rx_cb_datum_pre_pd = pl_cb_datum_rows; per station block)",
+        "{}{}prior_rx_cb_datum + prior_rx_cb_datum_pre_pd = pl_cb_datum_rows; per station block)",
         epoch.counter_mismatches, epoch_scope, run.counter_mismatches,
         // Named only on a run that folded it, as its table row (printedOnlyWhenFolded).
-        run.kinds[idx(CK::PriorAmbiguityRingHold)].count > 0 ? "prior_ambiguity_ring_hold = rfix_rows, " : ""));
+        run.kinds[idx(CK::PriorAmbiguityRingHold)].count > 0 ? "prior_ambiguity_ring_hold = rfix_rows, " : "",
+        run.kinds[idx(CK::ZwdBirth)].count > 0 ? "zwd_birth = zwd_birth_rows, " : ""));
     out.push_back(fmt::format("shared folds without a kind: {} ({}); over the run {}",
                               epoch.folds_without_kind, epoch_scope, run.folds_without_kind));
     out.push_back(fmt::format(

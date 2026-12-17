@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 656 public const getters without arguments; 1636 dump statements.
+// 656 public const getters without arguments; 1639 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1375,6 +1375,9 @@ add("getNetworkConfig.sat_phase_bias_drift.level", cfg.getNetworkConfig().sat_ph
         add(p1_ + ".q_m2ps", v1_[i1_].q_m2ps);
     }
 }
+add("getNetworkConfig.zwd_birth_prior_sigma_m", cfg.getNetworkConfig().zwd_birth_prior_sigma_m);
+add("getNetworkConfig.zwd_birth_prior_mean_m", cfg.getNetworkConfig().zwd_birth_prior_mean_m);
+add("getNetworkConfig.zwd_climatology_alarm_m", cfg.getNetworkConfig().zwd_climatology_alarm_m);
 add("getNetworkConfig.second_code_channel", cfg.getNetworkConfig().second_code_channel);
 add("getNetworkConfig.second_code_signals", cfg.getNetworkConfig().second_code_signals);
 add("getNetworkConfig.second_code_sigma_scale", cfg.getNetworkConfig().second_code_sigma_scale);
