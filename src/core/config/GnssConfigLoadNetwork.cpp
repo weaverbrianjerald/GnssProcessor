@@ -50,6 +50,7 @@
 #include "config/NetworkConfigTypes.hpp"
 #include "config/BandIdentityConfig.hpp"
 #include "config/UserZwdPriorConfig.hpp"
+#include "config/UserCarryConfig.hpp"
 #include "common/GnssIdentity.hpp"   // systemName, timeReferenceSystem (second-band admission)
 #include "network/qc/PrefitCensus.hpp"   // parseFuseClassMask / fuseClassMaskName (SPEC_prefit_census_observability INC-2)
 #include "network/carry/CarryVce.hpp"       // parseComponents (prior-residual census family list)
@@ -250,6 +251,84 @@ namespace GnssProcessor {
                 refuse("zwd_prior_sigma_rule must be \"fixed\" or \"distance_height\", got \"" + z->sigma_rule + "\"");
             if (z->distanceHeightRule()) loadClosedLoopZwdSigmaRule(cl, *z);
             clc.zwd_prior = std::move(z);
+        }
+
+        /**
+         * @brief Parse the user's cadence and its 1 s carry (@c network.closed_loop.cadence,
+         *        @c network_interval_s, @c outage_after_s and the @c carry object) into @p clc.
+         *
+         * Always stores the settings (cadence "every_epoch" by default, nothing else reads them then).  Refused
+         * (thrown) when the cadence is another name, the interval is not positive, the outage bound is shorter than
+         * two network intervals (one missed network epoch must be carried), a test bound is not positive, the
+         * geometry-free table's two lists differ in length, are empty, or have edges not strictly increasing, or a
+         * standard deviation is negative.  The pairing with @c processing.enable_obs_ssr_sync, which keeps only the
+         * latest epoch, is refused at engine start (RealTimeEngine::initCarry_), where both are known.
+         *
+         * @param cl   The @c network.closed_loop object.
+         * @param clc  The closed-loop settings being filled.
+         */
+        void loadClosedLoopCarry(const nlohmann::json& cl, ClosedLoopConfig& clc) {
+            auto u = std::make_shared<UserCarryConfig>();
+            u->cadence            = cl.value("cadence", std::string("every_epoch"));
+            u->network_interval_s = cl.value("network_interval_s", 30.0);
+            u->outage_after_s     = cl.value("outage_after_s", 120.0);
+            const nlohmann::json c = cl.contains("carry") && cl["carry"].is_object() ? cl["carry"]
+                                                                                     : nlohmann::json::object();
+            u->residual_k          = c.value("residual_k", u->residual_k);
+            u->min_sats_mark       = c.value("min_sats_mark", u->min_sats_mark);
+            u->pdop_mark           = c.value("pdop_mark", u->pdop_mark);
+            u->gf_elev_deg         = c.value("gf_elev_deg", u->gf_elev_deg);
+            u->gf_max_m            = c.value("gf_max_m", u->gf_max_m);
+            u->gap_bridge_max_s    = c.value("gap_bridge_max_s", u->gap_bridge_max_s);
+            u->gf_bridge_factor    = c.value("gf_bridge_factor", u->gf_bridge_factor);
+            u->white_gps_m            = c.value("white_gps_m", u->white_gps_m);
+            u->white_gal_m            = c.value("white_gal_m", u->white_gal_m);
+            u->growth_v0_m2           = c.value("growth_v0_m2", u->growth_v0_m2);
+            u->growth_m2_per_s        = c.value("growth_m2_per_s", u->growth_m2_per_s);
+            u->clock_interp_mid_gps_m = c.value("clock_interp_mid_gps_m", u->clock_interp_mid_gps_m);
+            u->clock_interp_mid_gal_m = c.value("clock_interp_mid_gal_m", u->clock_interp_mid_gal_m);
+            u->clock_interp_interval_s = c.value("clock_interp_interval_s", u->clock_interp_interval_s);
+            u->sigma0_max             = c.value("sigma0_max", u->sigma0_max);
+            u->max_iterations      = c.value("max_iterations", u->max_iterations);
+            u->trace_spans         = c.value("trace_spans", u->trace_spans);
+            const auto refuse = [](const std::string& why) {
+                throw std::runtime_error("network.closed_loop: " + why);
+            };
+            const auto positive = [](double v) { return v > 0.0 && std::isfinite(v); };
+            if (u->cadence != "every_epoch" && u->cadence != "network_epochs")
+                refuse("cadence must be \"every_epoch\" or \"network_epochs\", got \"" + u->cadence + "\"");
+            if (!positive(u->network_interval_s)) refuse("network_interval_s must be positive");
+            if (!positive(u->outage_after_s) || u->outage_after_s < 2.0 * u->network_interval_s)
+                refuse("outage_after_s must be at least two network intervals (one missed epoch is carried)");
+            if (!positive(u->residual_k)) refuse("carry.residual_k must be positive");
+            if (u->min_sats_mark < 4) refuse("carry.min_sats_mark must be 4 or more");
+            if (!positive(u->pdop_mark)) refuse("carry.pdop_mark must be positive");
+            if (u->gf_elev_deg.empty() || u->gf_elev_deg.size() != u->gf_max_m.size())
+                refuse("carry.gf_elev_deg and carry.gf_max_m must be non-empty and of one length");
+            for (std::size_t i = 0; i < u->gf_elev_deg.size(); ++i) {
+                if (i > 0 && !(u->gf_elev_deg[i] > u->gf_elev_deg[i - 1]))
+                    refuse("carry.gf_elev_deg must be strictly increasing");
+                if (!positive(u->gf_max_m[i])) refuse("carry.gf_max_m must be positive");
+            }
+            const auto non_negative = [](double v) { return v >= 0.0 && std::isfinite(v); };
+            if (u->white_gps_m.size() != u->gf_elev_deg.size() || u->white_gal_m.size() != u->gf_elev_deg.size())
+                refuse("carry.white_gps_m and carry.white_gal_m must have one value per carry.gf_elev_deg bin");
+            for (std::size_t i = 0; i < u->gf_elev_deg.size(); ++i)
+                if (!non_negative(u->white_gps_m[i]) || !non_negative(u->white_gal_m[i]))
+                    refuse("carry.white_*_m must be 0 or positive");
+            if (!non_negative(u->growth_v0_m2) || !non_negative(u->growth_m2_per_s)
+                || !non_negative(u->clock_interp_mid_gps_m) || !non_negative(u->clock_interp_mid_gal_m)
+                || !non_negative(u->clock_interp_interval_s) || !non_negative(u->sigma0_max))
+                refuse("carry.growth_*, carry.clock_interp_* and carry.sigma0_max must be 0 or positive");
+            if (2.0 * u->white_gps_m.front() * u->white_gps_m.front() + u->growth_v0_m2 <= 0.0
+                || 2.0 * u->white_gal_m.front() * u->white_gal_m.front() + u->growth_v0_m2 <= 0.0)
+                refuse("carry: a row's variance must be positive at a span of 0 (carry.white_*_m or growth_v0_m2)");
+            if (u->max_iterations < 1) refuse("carry.max_iterations must be 1 or more");
+            if (!(u->gap_bridge_max_s >= 0.0) || !std::isfinite(u->gap_bridge_max_s))
+                refuse("carry.gap_bridge_max_s must be 0 or positive");
+            if (!(u->gf_bridge_factor >= 1.0) || !std::isfinite(u->gf_bridge_factor))
+                refuse("carry.gf_bridge_factor must be 1 or more");
+            clc.carry = std::move(u);
         }
 
         /**
@@ -14331,6 +14410,9 @@ namespace GnssProcessor {
             // The user's wet-delay seed from the network run's station wet delays (card UWD2): consumer side
             // only, default off, byte-identical; refused here when armed and incomplete.
             loadClosedLoopZwdPrior(cl, clc);
+            // The user's cadence and its 1 s carry (card U1S): consumer side only, default "every_epoch",
+            // byte-identical; refused here when a setting is out of range.
+            loadClosedLoopCarry(cl, clc);
             // The wire source in a network file (card RGW): the network's own product must carry the wet delays
             // (network.emit_zwd, read above in loadNetworkOutputAndParallel_).  A replay file names its product and
             // is checked at engine start, where the product is read.

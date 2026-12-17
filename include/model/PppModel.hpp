@@ -302,6 +302,23 @@ namespace GnssProcessor {
         const PppUtils& pppUtils() const { return ppp_utils_; }
 
         /**
+         * @brief The antenna model (receiver and satellite offsets and variations), read-only.
+         *
+         * The user's 1 s carry (card U1S) takes each phase signal's offsets and variations from it through the
+         * signal's code twin, which carries no wind-up, so the filter's wind-up accumulator is never touched.
+         *
+         * @return The model's antenna instance.
+         */
+        const Antenna& antenna() const { return antenna_; }
+
+        /**
+         * @brief The stochastic (weighting) model, read-only: the carry weights its rows with the filter's own
+         *        phase variance.
+         * @return The model's stochastic model.
+         */
+        const StochasticModelWeight& stochasticModel() const { return stochastic_model_; }
+
+        /**
          * @brief GLONASS FDMA channel k for a satellite, from the seeded slot map.
          *
          * Reads the map @ref setGlonassSlots populated, so callers holding only a

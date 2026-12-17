@@ -29,6 +29,7 @@
 #include "config/NetworkConfigTypes.hpp"
 #include "config/UserZwdPriorConfig.hpp"
 #include "config/BandIdentityConfig.hpp"
+#include "config/UserCarryConfig.hpp"
 
 #include <algorithm>
 #include <array>

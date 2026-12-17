@@ -236,8 +236,10 @@ namespace GnssProcessor {
         // ssr_max_age, and the output is byte-identical.
         const double ssr_max_age = config_ ? config_->getSsrMaxAge() : 60.0;
         const double clk_hold    = config_ ? config_->getSsrClockStaleHoldFactor() : 0.0;
+        // A carry scope (ScopedSsrAgeWindowFloor, card U1S) widens the window so the carry's two ends share one
+        // record; outside one the floor is 0 and the window is as configured.
         const double apply_window =
-            SsrCorrectionStore::clockHoldWindow(ssr_max_age, clk_hold);
+            std::max(SsrCorrectionStore::clockHoldWindow(ssr_max_age, clk_hold), ssr_age_window_floor_s_);
         const auto ssr = ssrStore().getOrbitClock(satellite, time, apply_window);
         if (!ssr) {
             if (auto se = ssrStore().getSsrEpoch(satellite)) {
@@ -1918,6 +1920,18 @@ namespace GnssProcessor {
     // =================================================================
     // Phase wind-up
     // =================================================================
+
+    bool GnssCorrections::rawWindUpAngle(const std::string& satellite, System system,
+        const Eigen::Vector3d& rx_pos, const Eigen::Vector3d& sat_pos, const Eigen::Vector3d& sun_pos,
+        const Eigen::Vector3d& sat_vel, bool correct_velocity_frame,
+        const SatAttitude::NoonTurnLaw* noon_turn_law, double& angle_rad) const {
+        WindUpGeometry geo;
+        if (!windUpGeometry(satellite, system, rx_pos, sat_pos, sun_pos, sat_vel,
+                            correct_velocity_frame, noon_turn_law, geo))
+            return false;
+        angle_rad = geo.angle_rad;
+        return true;
+    }
 
     bool GnssCorrections::windUpGeometry(const std::string& satellite,
         System system,
