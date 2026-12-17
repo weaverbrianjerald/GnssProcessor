@@ -1874,6 +1874,7 @@ private:
     void initNetworkIonoFile_();        ///< Reads the network run's traces when network.closed_loop.iono_file is on (throws on a failed read).
     void initNetworkZwdPrior_();        ///< Reads the network run's station wet delays when network.closed_loop.zwd_prior is "seed" (throws on a failed read or a troposphere posture unlike the user's).
     void buildRegionalWire_();          ///< Fills the wire sources' tables and events from the product records, once (cards NIW, RGW).
+    void logRegionalPairEnd_();         ///< Logs the regional pair's end once (card RGW: a changed K block or S posture).
     void logRegionalWireRunEnd_(const char* tag) const;   ///< The regional wire's and the regional tables' run-end lines (card RGW).
     void seedInitialState();            ///< initializeState + the Earth-centred a-priori fallback.
     void initTraceLoggers();            ///< TraceLogger, the L10 SSR-consumer trace, slip traces.

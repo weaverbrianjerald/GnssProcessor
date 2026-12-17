@@ -15,6 +15,10 @@
  *  - the filler marks re-anchors by cause (R, a code counter step but not its first value, E datum_changed scoped to
  *    the constellations it names) and keeps the withheld epochs of the heartbeats;
  *  - a posture change stops the W records from its epoch on and is counted;
+ *  - the pair ends at a K block that differs from the first (a station moved by more than 1 m, gone or new) or at an S
+ *    posture that differs (liono, zwd, tropo): no L or W row from that record on, one event naming what differed; a
+ *    repeated K block, a move under 1 m and S re-broadcasts that change only the reference, the pivots or other
+ *    fields keep it;
  *  - the seed's wire source refuses a product without zwd=1, without K, or without W;
  *  - the re-anchor counter counts a mark at an active correction, and whether the correction was left active;
  *  - the station events count absences, returns, entries, departures and stations never present;
@@ -350,6 +354,140 @@ TEST(NetworkRegionalWire, APostureChangeStopsTheWetDelaysAndIsCounted) {
     EXPECT_EQ(fill.zwd_counts.rows, 2u);
     EXPECT_EQ(fill.zwd_counts.rows_after_posture, 1u);
     EXPECT_EQ(t.epoch(secondsOf(2)), nullptr);
+}
+
+namespace {
+
+/// A product of six 30 s epochs with K at the first, L rows of two listed receivers and W rows of three stations at
+/// every epoch; @p at_epoch(e, writer) writes what the case changes before epoch e's E line or after it (K).
+template <typename F>
+std::vector<NetworkProductRecord> pairProduct(const std::string& tag, const SbasisContract& head, F&& at_epoch) {
+    const fs::path path = freshDir(tag) / "products.txt";
+    {
+        NetworkProductWriter w(path.string(), head);
+        EXPECT_TRUE(w.good());
+        for (int e = 0; e < 6; ++e) {
+            std::vector<NetworkProductSite> sites;
+            SbasisContract refresh;
+            at_epoch(e, refresh, sites);
+            if (refresh.present) w.writeContract(refresh);
+            NetworkSolutionEpoch sol;
+            sol.epoch_time = GnssTime{ kWeek, kTows[0] + 30.0 * e };
+            w.write(sol);
+            if (e == 0)
+                for (const auto& [name, p] : tenStations()) sites.push_back({ name, p });
+            std::vector<NetworkProductLinkIono> links;
+            for (int s = 0; s < 2; ++s) links.push_back({ tenStations()[s].first, "G05", 45.0, 2.5 + 0.01 * e, true });
+            w.writeLinkIono(sites, links);
+            std::vector<NetworkProductZwd> rows;
+            for (int s = 0; s < 3; ++s) rows.push_back({ tenStations()[s].first, zwdOf(e, s), sdOf(0, s) });
+            w.writeZwd(rows);
+        }
+    }
+    bool ok = false;
+    auto records = NetworkProductReader::read(path.string(), &ok);
+    EXPECT_TRUE(ok);
+    return records;
+}
+
+double pairSeconds(int e) { return kWeek * 604800.0 + kTows[0] + 30.0 * e; }
+
+/// The fill of both tables over every record.
+struct PairFill {
+    NetworkIonoFile iono;
+    NetworkZwdFile zwd;
+    RegionalWireFill fill;
+    explicit PairFill(const std::vector<NetworkProductRecord>& records) {
+        fill.iono = &iono;
+        fill.iono_stations = { tenStations()[0].first, tenStations()[1].first };
+        fill.zwd = &zwd;
+        for (const auto& r : records) regionalAddEpoch(r, fill);
+    }
+};
+
+std::vector<NetworkProductSite> tenSites(const std::string& moved = "", double by_m = 0.0,
+                                         const std::string& gone = "", const std::string& added = "") {
+    std::vector<NetworkProductSite> sites;
+    for (const auto& [name, p] : tenStations()) {
+        if (name == gone) continue;
+        auto q = p;
+        if (name == moved) q[0] += by_m;
+        sites.push_back({ name, q });
+    }
+    if (!added.empty()) sites.push_back({ added, { -2440000.0, -3840000.0, 4450000.0 } });
+    return sites;
+}
+
+}  // namespace
+
+TEST(NetworkRegionalWire, AChangedKBlockEndsThePairFromItsRecordOn) {
+    // A repeat of the first block at epoch 2 and a 0.5 m move at epoch 3 keep the pair; at epoch 4 S0500 moves 10 m,
+    // S1000 is gone and S1100 is new: the pair ends there.
+    const auto records = pairProduct("kchange", contractOf(true, true), [](int e, SbasisContract&, auto& sites) {
+        if (e == 2) sites = tenSites();
+        if (e == 3) sites = tenSites("S0300XXX0", 0.5);
+        if (e == 4) sites = tenSites("S0500XXX0", 10.0, "S1000XXX0", "S1100XXX0");
+    });
+    PairFill p(records);
+    const RegionalWireEvents& ev = p.fill.events;
+    ASSERT_TRUE(ev.pair_ended);
+    EXPECT_EQ(ev.pair_ended_s, pairSeconds(4));
+    EXPECT_EQ(ev.pair_end_what, "K: S0500XXX0 moved 10.00 m; S1100XXX0 new; S1000XXX0 gone");
+    for (int e = 0; e < 4; ++e) {
+        EXPECT_NE(p.iono.epochAt(pairSeconds(e)), nullptr) << e;
+        EXPECT_NE(p.zwd.epoch(pairSeconds(e)), nullptr) << e;
+    }
+    for (int e = 4; e < 6; ++e) {
+        EXPECT_EQ(p.iono.epochAt(pairSeconds(e)), nullptr) << e;
+        EXPECT_EQ(p.zwd.epoch(pairSeconds(e)), nullptr) << e;
+    }
+    EXPECT_EQ(p.fill.iono_counts.rows_after_end, 2u * 2u);
+    EXPECT_EQ(p.fill.zwd_counts.rows_after_end, 2u * 3u);
+    EXPECT_EQ(p.fill.zwd_counts.k_blocks, 4u);
+    const std::string line = regionalPairEndLine(ev);
+    EXPECT_NE(line.find("S0500XXX0 moved 10.00 m"), std::string::npos) << line;
+    EXPECT_NE(line.find(fmt::format("tow {:.1f}", kTows[0] + 120.0)), std::string::npos) << line;
+    RegionalWireUserCounts counts;
+    counts.plane_after_end = 7;
+    EXPECT_NE(regionalWireRunEndLine(ev, counts, true, true).find("the pair ended"), std::string::npos);
+    EXPECT_NE(regionalGrowingRunEndLine(p.fill).find("4 L rows and 6 W rows after it not used"), std::string::npos);
+    // Without the change the lines keep their text (a run without the event is unchanged).
+    PairFill same(pairProduct("ksame", contractOf(true, true), [](int e, SbasisContract&, auto& sites) {
+        if (e == 2) sites = tenSites();
+    }));
+    EXPECT_FALSE(same.fill.events.pair_ended);
+    EXPECT_EQ(regionalWireRunEndLine(same.fill.events, counts, true, true).find("pair"), std::string::npos);
+    EXPECT_EQ(same.fill.iono_counts.rows_after_end, 0u);
+}
+
+TEST(NetworkRegionalWire, AnSPostureChangeEndsThePairOtherSFieldsDoNot) {
+    // Re-broadcasts at every epoch that change the reference receiver and the GPS pivot (as a datum re-broadcast does
+    // all day) keep the pair.
+    const auto kept = pairProduct("sother", contractOf(true, true), [](int e, SbasisContract& s, auto&) {
+        if (e == 0) return;
+        s = contractOf(true, true);
+        s.decl.reference_receiver_id = e % 2 ? "S0200XXX0" : "S0300XXX0";
+        s.decl.clock_pivot_sat["G"] = e % 2 ? "G06" : "G10";
+    });
+    PairFill k(kept);
+    EXPECT_FALSE(k.fill.events.pair_ended);
+    EXPECT_NE(k.iono.epochAt(pairSeconds(5)), nullptr);
+    // liono gone, zwd gone, or another tropo posture: the pair ends at that record.
+    for (int which = 0; which < 3; ++which) {
+        const auto ended = pairProduct(fmt::format("sposture{}", which), contractOf(true, true),
+                                       [which](int e, SbasisContract& s, auto&) {
+                                           if (e != 3) return;
+                                           s = contractOf(which != 0, which != 1,
+                                                          which == 2 ? "gpt3/vmf3/off" : "gpt3/nmf/off");
+                                       });
+        PairFill p(ended);
+        ASSERT_TRUE(p.fill.events.pair_ended) << which;
+        EXPECT_EQ(p.fill.events.pair_ended_s, pairSeconds(3)) << which;
+        EXPECT_EQ(p.fill.events.pair_end_what.rfind("S posture liono=1 zwd=1 tropo=gpt3/nmf/off became ", 0), 0u)
+            << p.fill.events.pair_end_what;
+        EXPECT_EQ(p.iono.epochAt(pairSeconds(3)), nullptr) << which;
+        EXPECT_NE(p.iono.epochAt(pairSeconds(2)), nullptr) << which;
+    }
 }
 
 TEST(NetworkRegionalWire, TheSeedWireSourceRefusesAProductWithoutItsRecords) {
