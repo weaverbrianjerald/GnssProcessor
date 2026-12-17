@@ -323,12 +323,12 @@ struct SbasisContract {
     /// run with it off writes a byte-identical v2 header.  Lets a late joiner recover
     /// the generation from the contract line alone (re-broadcast mid-file, RTA-5).
     uint32_t          generation_id{0};
-    /// The producer run that wrote the line, counted within the run's history: 1 at a cold start, and at every start
-    /// the larger of the resumed snapshot's count and the count in the product file the start truncates, plus 1
-    /// (@c network.emit_generation_id).  Serialized as an optional trailing @c run= field only when non-zero (the id
-    /// unarmed writes none), so a run without it writes the S line byte-for-byte.  The generation id is a datum
-    /// lineage (a warm resume keeps it); this count tells a reader that a new producer run began within it.  Not a
-    /// replay-emitter parameter, and @c checkContract does not compare it.
+    /// The producer run that wrote the line, counted within the run's history (@c network.emit_generation_id): 1 at
+    /// a cold start, and at a resume the larger of the snapshot's count and the count in the product file the start
+    /// replaces, plus 1 (@ref NetworkProductReader::nextRunCount).  Serialized as an optional trailing @c run= field
+    /// only when non-zero (the id unarmed writes none), so a run without it writes the S line byte-for-byte.  The
+    /// generation id is a datum lineage (a warm resume keeps it); this count tells a reader that a new producer run
+    /// began within it.  Not a replay-emitter parameter, and @c checkContract does not compare it.
     uint32_t          run_count{0};
     /// The data epoch of the run's first emitted epoch, "<week>/<tow>" with the tow in whole seconds, written beside
     /// @ref run_count as the trailing @c runt= field (the data epoch, not the wall time: a replay writes the same
@@ -832,11 +832,24 @@ public:
 
     /// @brief The producer run (@c run=) of the first S line of a product file, read from its head only: every S
     /// line of one file belongs to the run that opened it (the writer truncates on open), so the first one says it.
-    /// Read by a producer before its writer truncates the file, so that its own count follows the file's.
+    /// Read by a producer at setup, before it removes the stale file, so that its own count follows the file's.
     ///
     /// @param path The product file.
     /// @return The count, or 0 when the file is absent, holds no S line in its first 1 MiB, or its S line has none.
     static uint32_t headRunCount(const std::string& path);
+
+    /// @brief The run count a producer start writes on its S line (@c run=; @c network.emit_generation_id).
+    ///
+    /// A start without a counted snapshot (a cold start, or a resume of a snapshot written without the id) is run 1
+    /// of its generation, whatever the replaced file says.  A resume takes the larger of the snapshot's count and
+    /// the replaced file's, plus 1: two starts from one snapshot (a supervisor stepping back to an older snapshot)
+    /// still put a new count on the wire, because the second one reads the first one's count from the file.
+    ///
+    /// @param snapshot_run      The resumed snapshot's count (0: no snapshot, or one without a RUN record).
+    /// @param replaced_file_run The count on the first S line of the product file the start replaces
+    ///                          (@ref headRunCount; 0: none).
+    /// @return The count, at least 1.
+    static uint32_t nextRunCount(uint32_t snapshot_run, uint32_t replaced_file_run);
 
     /// @brief Replace every ',' with ';' so an arbitrary string is safe to write into a
     /// single CSV field of @c network_contract_check.csv (L14).  Defensive: the

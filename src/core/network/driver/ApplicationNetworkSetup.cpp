@@ -1935,7 +1935,10 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
             // The deferred writer opens (and truncates) only at the first emit, so a run
             // that emits no epochs would leave a previous run's complete product file at
             // this path for a downstream consumer to replay unnoticed.  Remove any
-            // existing file now, as a truncate at startup would.
+            // existing file now, as a truncate at startup would.  Its run count is read first: at a resume, the
+            // first emit numbers its run after the larger of it and the snapshot's (network.emit_generation_id).
+            if (config_.networkEmitGenerationId())
+                setup.prior_product_run_count = NetworkProductReader::headRunCount(prod_path.string());
             std::error_code stale_ec;
             std::filesystem::remove(prod_path, stale_ec);
             if (stale_ec && std::filesystem::exists(prod_path))

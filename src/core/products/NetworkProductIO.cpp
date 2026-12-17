@@ -1515,6 +1515,11 @@ uint32_t NetworkProductReader::headRunCount(const std::string& path) {
     return 0;
 }
 
+uint32_t NetworkProductReader::nextRunCount(uint32_t snapshot_run, uint32_t replaced_file_run) {
+    if (snapshot_run == 0) return 1;
+    return std::max(snapshot_run, replaced_file_run) + 1;
+}
+
 NetworkProductEmitter NetworkProductReader::makeReplayEmitter(const SbasisContract& contract) {
     // With present=false (v1 file, no S line) the SbasisContract defaults apply: the
     // emitter's default threshold, no clock-disc channel, no staleness horizon, and
