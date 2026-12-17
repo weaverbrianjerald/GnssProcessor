@@ -983,6 +983,13 @@ std::string aprioriIdentityForWindow(const std::vector<std::filesystem::path>& p
 /// so a consumer must hold that record and must not load a CLK product.
 inline constexpr const char* kNbpAprioriPrefix = "sp3+brdc:";
 
+/// Prefix of the S line's a priori identity under the broadcast orbit and clock a priori
+/// (@c network.apriori_source @c brdc_rts with no orbit stream): "brdc:<nav>".  Under it
+/// every C record's clock refers to the stamped broadcast ephemeris (@c iode=) and the
+/// network evaluated the broadcast orbit, so a consumer must hold the records of that
+/// navigation file as the network fed them (@c BrdcTocFeed) and must load no SP3 or CLK.
+inline constexpr const char* kBrdcAprioriPrefix = "brdc:";
+
 /**
  * @brief Whether an S line's a priori identity declares the native broadcast clock.
  * @param apriori_product_id The S line's a priori identity.

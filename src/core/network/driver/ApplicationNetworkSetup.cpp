@@ -1751,7 +1751,7 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                 // basename ("brdc:<file>").  Once an RTS-orbit source is attached (plan D9
                 // seam / RTF-3), this becomes "brdc+rts:<mount>".
                 const std::string nav = config_.getNavigationPath().filename().string();
-                apriori_id = "brdc:" + (nav.empty() ? std::string("?") : nav);
+                apriori_id = std::string(kBrdcAprioriPrefix) + (nav.empty() ? std::string("?") : nav);
             } else {
                 // Name the files in force during the processing window.  The resolver merges
                 // the previous, the observation and the next day's products, and the first

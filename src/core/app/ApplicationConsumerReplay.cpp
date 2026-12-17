@@ -49,6 +49,7 @@
 #include "products/NetworkProductEmitter.hpp"
 #include "products/NetworkProductIO.hpp"
 #include "products/BrdcClockApriori.hpp"     // the native wire's broadcast feed
+#include "products/BrdcTocFeed.hpp"          // the broadcast orbit and clock wire's feed (brdc_rts)
 #include "products/LiveEphemerisStore.hpp"
 #include "products/ProductCache.hpp"
 #include "products/ProductParser.hpp"
@@ -301,6 +302,41 @@ int Application::runConsumerReplay() {
                   nav_path.filename().string());
     }
 
+    // --- A broadcast orbit and clock wire --------------------------------------
+    // Under an S line "brdc:<nav>" (network.apriori_source brdc_rts) every C record is a
+    // correction to the broadcast clock of the stamped record (iode=k), and the network
+    // evaluated the broadcast orbit of the record its store selected.  The consumer must hold
+    // the same records at the same times, so the navigation file the S line names is staged
+    // here with the network's own rule (BrdcTocFeed) and fed in the loop.  A precise SP3 or
+    // CLK would shadow the broadcast orbit and clock, so a data root that loads one is refused
+    // below, after the engine's product load.
+    const bool brdc_wire = file_contract.present
+        && file_contract.apriori_product_id.rfind(kBrdcAprioriPrefix, 0) == 0;
+    std::unique_ptr<BrdcTocFeed> brdc_feed;
+    if (brdc_wire) {
+        const std::filesystem::path nav_path = config_.getNavigationPath();
+        const std::string named =
+            file_contract.apriori_product_id.substr(std::string(kBrdcAprioriPrefix).size());
+        if (nav_path.empty() || nav_path.filename().string() != named) {
+            log->error("Consumer replay: the product's S line declares the broadcast orbit and "
+                       "clock of '{}', but the consumer's navigation file is '{}'.  The corrections "
+                       "refer to that file's records; resolve the same file.", named,
+                       nav_path.empty() ? std::string("(none)") : nav_path.filename().string());
+            return 1;
+        }
+        brdc_feed = std::make_unique<BrdcTocFeed>(
+            BrdcTocFeed::fromRecords(RinexNavParser::parse(nav_path.string())));
+        if (brdc_feed->staged.empty()) {
+            log->error("Consumer replay: no broadcast record was read from the navigation file "
+                       "'{}' that the product's S line names.", nav_path.string());
+            return 1;
+        }
+        log->info("Consumer replay: broadcast orbit and clock wire '{}': {} records staged from "
+                  "'{}', fed to the store by toc (the network's rule).",
+                  file_contract.apriori_product_id, brdc_feed->staged.size(),
+                  nav_path.filename().string());
+    }
+
     // --- Phase 3: the consumer's observations --------------------------------
     // MultiRinexSync with a one-station roster: the consumer is the reference, so
     // synchronize() walks its own epoch schedule and by_station carries its
@@ -386,6 +422,16 @@ int Application::runConsumerReplay() {
                    "clock ('{}'), but {} CLK sample(s) were loaded from the data root; a CLK "
                    "would shadow the broadcast clock the wire refers to.  Use the native data "
                    "root (no CLK files).", file_contract.apriori_product_id,
+                   ProductCache::getInstance().getClockCount());
+        return 1;
+    }
+    if (brdc_wire && (ProductCache::getInstance().getOrbitCount() > 0
+                      || ProductCache::getInstance().getClockCount() > 0)) {
+        log->error("Consumer replay: the product's S line declares the broadcast orbit and clock "
+                   "('{}'), but {} SP3 orbit node(s) and {} CLK sample(s) were loaded from the data "
+                   "root; a precise orbit or clock would shadow the broadcast records the wire "
+                   "refers to.  Use a data root without SP3 and CLK files.",
+                   file_contract.apriori_product_id, ProductCache::getInstance().getOrbitCount(),
                    ProductCache::getInstance().getClockCount());
         return 1;
     }
@@ -580,6 +626,8 @@ int Application::runConsumerReplay() {
         // The broadcast records transmitted by this epoch, so the stamped record
         // of every replayed C record is held (the producer fed the store the same way).
         if (nbp_feed) nbp_feed->feedStore(LiveEphemerisStore::getInstance(), now_s);
+        // The broadcast records whose toc this epoch has reached, as the network fed its store.
+        if (brdc_feed) brdc_feed->feed(LiveEphemerisStore::getInstance(), now_s);
         // The engine buffers observations that arrived ahead of their corrections;
         // a fresh product epoch must wake that buffer exactly as the live tail
         // path does.
