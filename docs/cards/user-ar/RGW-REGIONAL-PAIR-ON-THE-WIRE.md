@@ -15,7 +15,9 @@
   condition is replaced by the managing session's ruling of the same day. Version 2, the live tail (the `Z` record,
   the user's handover of network epochs; keys `network.emit_epoch_end`, `network.closed_loop.epoch_wait_s` and
   `replay_latency_s`, default off), coded the same day and built in round 34a (engine m1216r34a): keys off it equals
-  round 33; a user waiting 30 or 60 s equals the user at latency 0 on 112 starts.
+  round 33; a user waiting 30 or 60 s equals the user at latency 0 on 112 starts. Mends of 2026-12-17 on the branch
+  (round 34b): out-of-order records dropped, an epoch off the network's grid never run, the pair ended by a changed
+  `K` block or `S` posture.
 - **source:** the managing session's order and rulings of 2026-12-16 on the desk study
   `D:/GnssProcessorSupport/gates/oregon_ge_2026-12-16/REGIONAL_WIRE_SPEC.md` ("accepted, with a smaller version 1").
 
@@ -24,7 +26,8 @@ m1216r32 on 46 runs; with them on, the wire-fed user equals the log-fed user to 
 starts; two systems: 14); the pair costs 23.8 KB per 30 s epoch on two systems. Two counts replace the re-anchor
 condition before arming (the managing session's ruling). Version 2, the live tail (int 6126858, engine m1216r34a): with
 its keys off it equals round 33, and a user waiting 30 or 60 s for each network epoch equals the user at latency 0 to
-the byte on 112 starts. An out-of-order product is read wrong; the fix is on the branch.
+the byte on 112 starts. Round 34a found an out-of-order product read wrong and a changed station list unnoticed;
+the branch mends both (the pair ends at a changed `K` or posture) and never runs an epoch off the network's grid.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -334,3 +337,39 @@ int second wires the key into the replay loop: 354c828 holds an infinite bound t
 **Not built, kept here:** the station events of a changed `K` (a station moved or left out at a re-broadcast); the
 satellites' return after an outage (4 network epochs, the managing session's rule): not in 354c828, its owner to be
 settled with the split above.
+
+## 2026-12-17: the mends after round 34a, the outage split agreed, a rehearsal specified
+
+On branch `user/live-tail-2026-12-16` (after 354c828; not in any Release engine yet; round 34b takes them with
+ge-user-gates' carry, in one engine):
+
+- **c4472bf:** the handover drops a record or heartbeat older than one already handed over (counted `out_of_order`);
+  an epoch decided at the end of the observations gives no wait figure (counted `decided_at_end`).
+- **9cca83a, the grid rule** (the managing session's mend of 354c828): an epoch off the network's grid never runs, at
+  any time; a missed or withheld epoch before the first complete one is skipped (counted); past the outage bound only
+  the epochs on the grid run without the pair. Before two records are known the grid is the interval the user is told
+  (the carry's `network.closed_loop.network_interval_s`), and without one no epoch is on it. A 1 s user through a
+  5 minute outage runs 10 epochs, not 300; a 1 s user that starts before the product runs none.
+- **6826bac, the end of the pair** (the ruling on finding 3, with its correction): a `K` block that differs from the
+  first (a station gone, new, or moved by more than 1 m), or an `S` line whose `liono`, `zwd` or `tropo` differs from
+  the first, ends the pair for the run at that record: no `L` or `W` row is used from there on (counted), one log
+  line names the event, and the user goes on without the pair. Every other `S` field is not compared; repeated equal
+  `K` blocks (Z2 of round 34a) keep the pair. **Open:** the full response, station events (enter, leave) of a
+  changed `K`; field-blocking only once a producer can change its station list without a restart.
+- Plain Debug `gnss_tests` on the tree of 6826bac: 6,480 cases in 919 suites, 6,374 passed, 106 skipped, 0 failed
+  (445 s).
+
+**The outage split, agreed** (ge-user-gates' answer after the entry above): the decision (`NetworkEpochQueue::decide`)
+and its counters are round22-prep's; the key `network.closed_loop.outage_after_s` (now 120 s by default, measured on
+card U1S: the carry's error 4.7, 5.8, 6.8 and 7.7 mm rms at 30, 60, 90 and 120 s), the observation buffer, the
+carry and the live path are ge-user-gates'; the second to merge (the carry) wires the key into the replay path.
+
+**Threads:** a network at 4 threads equals itself (stage a2 of round 34a: `GE8_n153_6` run twice, every file and
+log line equal, `gates/merge_1216r34/ROUND34A.md`). From now on networks run and are compared at 4 threads.
+
+**A live rehearsal specified** (`D:/GnssProcessorSupport/gates/regional_wire_v2/LIVE_REHEARSAL_SPEC.md`, the
+managing session's order): producer and user as two processes on one machine, both paced on one clock (speed 1 or
+10) from stored files, the product file growing; measured: the position's age at output, missed epochs, the updates
+equal to the live path's file replay; events only a live run carries: a producer stall, a truncated and restarted
+file, a user started in the middle. Missing in code: the producer's pace, the paced SBF input, the age column, the
+live path's handover (ge-user-gates').
