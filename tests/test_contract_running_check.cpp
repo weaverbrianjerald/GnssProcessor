@@ -100,6 +100,18 @@ TEST(RunMarkWire, HeadRunCountReadsTheFirstSLine) {
     EXPECT_EQ(NetworkProductReader::headRunCount(p.string()), 0u);
 }
 
+TEST(RunMarkWire, NextRunCountIsOneWithoutACountedSnapshot) {
+    EXPECT_EQ(NetworkProductReader::nextRunCount(0, 0), 1u);
+    EXPECT_EQ(NetworkProductReader::nextRunCount(0, 7), 1u);   // a cold start after a counted file: run 1 of its own
+}
+
+TEST(RunMarkWire, NextRunCountFollowsTheLargerCountAtAResume) {
+    EXPECT_EQ(NetworkProductReader::nextRunCount(1, 0), 2u);   // the first resume
+    EXPECT_EQ(NetworkProductReader::nextRunCount(3, 2), 4u);   // the snapshot is newer than the file's run
+    // A step back: run 3 wrote the file, the start resumes a snapshot of run 1; the count moves on to 4, not to 2.
+    EXPECT_EQ(NetworkProductReader::nextRunCount(1, 3), 4u);
+}
+
 // ---- the snapshot --------------------------------------------------------------------------------------------------
 
 TEST(RunMarkSnapshot, RecordOnlyWithACountAndReadBack) {
