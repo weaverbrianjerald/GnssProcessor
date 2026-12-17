@@ -828,6 +828,7 @@ namespace GnssProcessor {
         int perconst_min_rows{};       ///< network.per_const_withhold_min_rows: minimum standardized-residual rows for a constellation to be judged
         bool emit_epoch_status{};      ///< network.emit_epoch_status_record: write one H heartbeat record per epoch into the product, withheld epochs included
         bool emit_link_iono{};         ///< network.emit_link_iono: the stations (K) and each emitted epoch's slant ionosphere per link (L) in the product (card NIW)
+        bool emit_zwd{};               ///< network.emit_zwd: the stations (K) and each emitted epoch's station wet delays (W) in the product (card RGW)
         /// Emit satellite clocks in the per-constellation held frame
         /// (network.emit_clock_frame_hold).  The engine is a run-TU
         /// local (see the file header), like NetworkEmitRebase.

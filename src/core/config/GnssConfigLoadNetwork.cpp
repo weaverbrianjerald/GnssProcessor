@@ -213,10 +213,11 @@ namespace GnssProcessor {
          * @brief Parse the user's wet-delay seed keys (@c network.closed_loop.zwd_prior*) into @p clc.
          *
          * Always stores the settings (mode "off" by default, nothing else reads them then).  With @c zwd_prior
-         * "seed" the setting is refused (thrown) when the mode is another name, the logs folder is empty, or a sigma,
-         * distance bound or neighbour bound is not positive and finite, so an armed arm never runs without its seed.
-         * The troposphere posture of the network run against the user's is checked when the engine reads the logs
-         * (RealTimeEngine::initNetworkZwdPrior_), where both are known.
+         * "seed" the setting is refused (thrown) when the mode is another name, the logs folder is empty with the
+         * source "file", or a sigma, distance bound or neighbour bound is not positive and finite, so an armed arm
+         * never runs without its seed.  The source (@c zwd_prior_source) is refused unless "file" or "wire".  The
+         * troposphere posture of the network run against the user's is checked when the engine reads the logs or the
+         * product (RealTimeEngine::initNetworkZwdPrior_), where both are known.
          *
          * @param cl   The @c network.closed_loop object.
          * @param clc  The closed-loop settings being filled.
@@ -229,13 +230,17 @@ namespace GnssProcessor {
             z->max_km      = cl.value("zwd_prior_max_km", 75.0);
             z->neighbour_m = cl.value("zwd_prior_neighbour_m", 0.020);
             z->sigma_rule  = cl.value("zwd_prior_sigma_rule", std::string("fixed"));
+            z->source      = cl.value("zwd_prior_source", std::string("file"));
             const auto refuse = [](const std::string& why) {
                 throw std::runtime_error("network.closed_loop.zwd_prior: " + why);
             };
             if (z->mode != "off" && z->mode != "seed")
                 refuse("must be \"off\" or \"seed\", got \"" + z->mode + "\"");
+            if (z->source != "file" && z->source != "wire")
+                refuse("zwd_prior_source must be \"file\" or \"wire\", got \"" + z->source + "\"");
             if (z->seed()) {
-                if (z->logs.empty()) refuse("\"seed\" needs zwd_prior_logs (the network run's logs folder)");
+                if (!z->fromWire() && z->logs.empty())
+                    refuse("\"seed\" needs zwd_prior_logs (the network run's logs folder)");
                 const auto positive = [](double v) { return v > 0.0 && std::isfinite(v); };
                 if (!positive(z->sigma_m)) refuse("zwd_prior_sigma_m must be positive");
                 if (!positive(z->max_km)) refuse("zwd_prior_max_km must be positive");
@@ -2476,6 +2481,19 @@ namespace GnssProcessor {
                 log->warn("Network: network.emit_link_iono ON (card NIW): the product file carries the stations (K) "
                           "and every emitted epoch's slant ionosphere per link with its integer flag (L), at the "
                           "rounding of network_ionosphere.csv; a live tail of an older build turns unhealthy on them.");
+        }
+        // The stations' wet delays on the wire (card RGW): the K and W records and the troposphere posture on the S
+        // line.  Off: byte-identical.
+        network_config_->emit_zwd = jval<bool>(json, "network.emit_zwd", "emit_zwd", false);
+        if (network_config_->emit_zwd) {
+            if (network_config_->product_output_path.empty())
+                log->warn("Network: network.emit_zwd is set but network.product_output_path is empty: no product "
+                          "file is written, so the key is inert.");
+            else
+                log->warn("Network: network.emit_zwd ON (card RGW): the product file carries the stations (K), every "
+                          "emitted epoch's station wet delays with their sigma (W), at the rounding of "
+                          "network_zwd.csv, and the troposphere posture (zwd=1, tropo=); a live tail of an older build "
+                          "turns unhealthy on them.");
         }
         if (network_config_->product_flush_per_epoch) {
             if (network_config_->product_output_path.empty())
@@ -14295,6 +14313,13 @@ namespace GnssProcessor {
             // The user's wet-delay seed from the network run's station wet delays (card UWD2): consumer side
             // only, default off, byte-identical; refused here when armed and incomplete.
             loadClosedLoopZwdPrior(cl, clc);
+            // The wire source in a network file (card RGW): the network's own product must carry the wet delays
+            // (network.emit_zwd, read above in loadNetworkOutputAndParallel_).  A replay file names its product and
+            // is checked at engine start, where the product is read.
+            if (clc.zwd_prior && clc.zwd_prior->seed() && clc.zwd_prior->fromWire() && clc.replay_products_path.empty()
+                && !network_config_->emit_zwd)
+                throw std::runtime_error("network.closed_loop.zwd_prior_source \"wire\" in a network file whose "
+                                         "network.emit_zwd is off: the product carries no wet delays");
             // The observe-mode integer search (derived into the consumer engine as
             // GnssConfig::arObserve): reads the consumer's float and writes nothing back.
             // Default false, byte-identical, and it never reaches the producer's solve or its
@@ -14382,7 +14407,7 @@ namespace GnssProcessor {
     //  network subsection helper: logNetworkSummary_
     // =================================================================
     /**
-     * @brief One-line network roster / datum / parallelism summary.
+     * @brief One-line network roster / datum / parallelism summary, and the stations' troposphere gradient setting.
      *
      * @param log   The "gnss_config" logger.
      */
@@ -14394,6 +14419,14 @@ namespace GnssProcessor {
                       ? std::string{}
                       : (" + datum sat '" + network_config_->clock_datum_satellite + "'"),
                   network_config_->epoch_sync_tolerance_s);
+        // The stations' own troposphere gradient columns (network.estimate_tropo_gradients), under a name of their
+        // own: the Toggles line's tropo_grad is the single receiver's key, which sets only the consumer's layout.  A
+        // user's wet-delay seed reads this line for the posture of the network's wet delays; a replay run has no
+        // stations of its own and prints none.
+        if (network_config_->closed_loop.replay_products_path.empty())
+            log->info("Network stations: tropo_grad={} (network.estimate_tropo_gradients: the stations' gradient "
+                      "columns; the Toggles line's tropo_grad is the single receiver's key)",
+                      network_config_->estimate_tropo_gradients ? "on" : "off");
         if (network_config_->parallel_stations
             && static_cast<int>(network_config_->stations.size()) > network_config_->parallel_min_stations) {
             log->info("Network: per-station compute parallelism ENABLED ({} stations > threshold {}; "

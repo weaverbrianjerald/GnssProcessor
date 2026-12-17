@@ -40,6 +40,7 @@
 
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "config/UserZwdPriorConfig.hpp"     // zwd_prior_source (card RGW)
 #include "network/solve/Sbasis.hpp"   // kWindUpYawModelId (wind-up model revision pin)
 #include "logging/LogManager.hpp"
 #include "math/Coordinates.hpp"
@@ -364,10 +365,14 @@ int Application::runConsumerReplay() {
     NetworkProductEmitter emitter = NetworkProductReader::makeReplayEmitter(file_contract);
 
     RealTimeEngine consumer(consumer_config, log_manager_);
-    // The network ionosphere from these records (network.closed_loop.iono_source "wire", card NIW): the records
-    // outlive the engine (both live to the end of this function).
-    if (consumer_config.getNetworkConfig().closed_loop.iono_source == "wire")
-        consumer.setNetworkIonoWireRecords(&records);
+    // The regional pair from these records (network.closed_loop.iono_source and zwd_prior_source "wire", cards NIW
+    // and RGW), with the producer's heartbeats for the withheld epochs: the records outlive the engine (all live to
+    // the end of this function).
+    {
+        const ClosedLoopConfig& ccl = consumer_config.getNetworkConfig().closed_loop;
+        if (ccl.iono_source == "wire" || (ccl.zwd_prior && ccl.zwd_prior->fromWire()))
+            consumer.setRegionalWireRecords(&records, &statuses);
+    }
     if (!consumer.initialize()) {
         log->error("Consumer replay: consumer engine initialize() failed.");
         return 1;

@@ -7,7 +7,9 @@
  *        events at both edges.
  *
  * The table: a network run's @c logs/network_zwd.csv (each station's zenith wet delay and its formal sigma at each
- * emitted epoch) and @c logs/network_stations.csv (each station's ECEF position), read once at engine construction.
+ * emitted epoch) and @c logs/network_stations.csv (each station's ECEF position), read once at engine construction;
+ * or the same values from the product file's @c K and @c W records (@c network.closed_loop.zwd_prior_source "wire",
+ * card RGW: realtime/NetworkRegionalWire.hpp), through the same insertion functions (setStations, addRow).
  * The user's own station is left out by name.  Positions go to a tangent plane at the centroid of the network's
  * stations (east and north, km) and to ellipsoidal heights (km).
  *
@@ -38,8 +40,10 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -61,11 +65,12 @@ struct NetworkZwdValue {
     double sigma_m{ 0.0 };      ///< Its formal sigma (m).
 };
 
-/// The troposphere posture a run states in its @c gnss_config.log.
+/// The troposphere posture a run states in its @c gnss_config.log (or a product in its tropo= token).
 struct ZwdTroposphere {
-    std::string apriori;     ///< "Troposphere a priori: source=..." (e.g. "gpt3").
-    std::string mapping;     ///< "mapping=..." (e.g. "nmf").
-    std::string gradients;   ///< "Toggles: tropo_grad=..." ("on" or "off").
+    std::string apriori;          ///< "Troposphere a priori: source=..." (e.g. "gpt3").
+    std::string mapping;          ///< "mapping=..." (e.g. "nmf").
+    std::string gradients;        ///< The gradient columns ("on" or "off"): a network's stations', a user's own.
+    std::string gradients_from;   ///< Where a network's gradients were read (named in the seed's run-start line).
 };
 
 /**
@@ -92,8 +97,31 @@ public:
         const std::vector<std::pair<std::string, Eigen::Vector3d>>& stations_ecef,
         const std::map<double, std::vector<std::tuple<std::string, double, double>>>& rows);
 
+    /**
+     * @brief Set the table's stations and its frame (the tangent plane at their centroid), dropping any rows.
+     *
+     * The file reader and the wire source (realtime/NetworkRegionalWire) call it once, with the stations in the order
+     * their source lists them (the frame's centroid is summed in that order).
+     * @param stations_ecef  Station names and ECEF positions (m), the user's own already left out.
+     */
+    void setStations(const std::vector<std::pair<std::string, Eigen::Vector3d>>& stations_ecef);
+
+    /**
+     * @brief Add one station's value at one network epoch (the file reader's rows and the wire's @c W records).
+     * @param gps_seconds  Continuous GPS seconds of the epoch (keyed to 0.1 s).
+     * @param station      The station's name.
+     * @param zwd_m        Its zenith wet delay (m).
+     * @param sigma_m      Its formal sigma (m).
+     * @return False, and nothing added, for a station not in the table (the user's own, or one without a position)
+     *         or a sigma not above zero.
+     */
+    bool addRow(double gps_seconds, std::string_view station, double zwd_m, double sigma_m);
+
     /// The stations of the table.
     const std::vector<NetworkZwdStation>& stations() const { return stations_; }
+
+    /// The name of every station of the table, in its order.
+    std::vector<std::string> stationNames() const;
 
     /**
      * @brief The values at the network epoch @p gps_seconds (continuous GPS seconds, matched to 0.1 s).
@@ -106,6 +134,12 @@ public:
      * @return Pointers into the table (never null).
      */
     std::vector<const std::vector<NetworkZwdValue>*> epochsBefore(double gps_seconds, int n) const;
+
+    /**
+     * @brief The network epochs in [@p from, @p to) (matched to 0.1 s), in time order (the station events of card RGW).
+     * @return (GPS seconds, values) per epoch; the pointers live as long as the table.
+     */
+    std::vector<std::pair<double, const std::vector<NetworkZwdValue>*>> epochsBetween(double from, double to) const;
 
     /**
      * @brief A point's east, north (km) and ellipsoidal height (km) in the table's frame.
@@ -123,6 +157,7 @@ private:
     void setFrame(const std::vector<std::pair<std::string, Eigen::Vector3d>>& stations_ecef);
 
     std::vector<NetworkZwdStation> stations_;
+    std::map<std::string, std::size_t, std::less<>> index_;   ///< Station name -> index into stations_.
     std::map<std::int64_t, std::vector<NetworkZwdValue>> epochs_;
     Eigen::Vector3d centroid_{ Eigen::Vector3d::Zero() };
     double lat0_{ 0.0 };
@@ -215,23 +250,62 @@ bool zwdOwnResidual(const NetworkZwdFile& file, const std::vector<NetworkZwdValu
                     double& residual);
 
 /**
- * @brief Read the troposphere posture a run states in @p logs_dir/gnss_config.log.
- * @param error  Set when the file or one of its two lines is missing.
+ * @brief Read the troposphere posture a network run states in @p logs_dir/gnss_config.log.
+ *
+ * The a priori model and the mapping function come from the "Troposphere a priori: source=..., mapping=..." line.
+ * The gradients come from the "Network stations: tropo_grad=..." line (the stations' own key,
+ * network.estimate_tropo_gradients); a log written before that line existed falls back to the "Toggles:
+ * tropo_grad=..." line, the single receiver's key, and @c gradients_from says which line was read.
+ * @param error  Set when the file, the a priori line or both gradient lines are missing.
  * @return The posture (fields empty on failure).
  */
 ZwdTroposphere readZwdTroposphere(const std::string& logs_dir, std::string& error);
 
 /**
- * @brief The refusal when the network run's troposphere posture differs from the user's.
+ * @brief The refusal when the network run's a priori model or mapping function differs from the user's.
  *
- * The network's wet delay is the residual to its a priori model under its mapping function and gradient posture, so
- * it is comparable with the user's state only when all three are equal.
+ * The network's wet delay is the residual to its a priori model under its mapping function, so it is comparable with
+ * the user's state only when both are equal.  The gradients are no part of it: a gradient has no part at the zenith,
+ * and the seed's sigma comes from stations compared with each other under the network's own setting
+ * (zwdPostureCheck states a gradient difference).
  * @param network  The posture the network run states (readZwdTroposphere).
  * @param user     The user's posture.
  * @param logs_dir The network run's logs folder (named in the message).
- * @return Empty when equal; otherwise the message naming both postures.
+ * @return Empty when the a priori model and the mapping function are equal; otherwise the message naming both
+ *         postures.
  */
 std::string zwdPostureRefusal(const ZwdTroposphere& network, const ZwdTroposphere& user, const std::string& logs_dir);
+
+/**
+ * @brief zwdPostureRefusal, naming where the network states its posture ("<logs>/gnss_config.log"; the wire source
+ *        names the product file's tropo= token).
+ * @param network  The posture the network states.
+ * @param user     The user's posture.
+ * @param where    Where the network states it (named in the message).
+ * @return Empty when the a priori model and the mapping function are equal; otherwise the message naming both
+ *         postures.
+ */
+std::string zwdPostureRefusalAt(const ZwdTroposphere& network, const ZwdTroposphere& user, const std::string& where);
+
+/// The seed's posture check: the refusal, and the posture's part of the seed's run-start line.
+struct ZwdPostureCheck {
+    std::string refusal;            ///< Non-empty when the a priori model or the mapping function differs.
+    bool gradients_differ{ false }; ///< The network's gradient setting differs from the user's (accepted, stated).
+    std::string line;               ///< "troposphere posture ..." (empty with a refusal).
+};
+
+/**
+ * @brief Check the network's troposphere posture against the user's, the same on both sources (card RGW).
+ *
+ * A different a priori model or mapping function refuses (zwdPostureRefusalAt).  A difference in the gradients alone
+ * is accepted and stated ("gradients: network off, user on: accepted, the seed is the zenith value"): the seed is a
+ * zenith wet delay.
+ * @param network  The posture the network states (readZwdTroposphere, or regionalParseTropo on the tropo= token).
+ * @param user     The user's posture.
+ * @param where    Where the network states it (named in a refusal, and in the line when @c gradients_from is empty).
+ * @return The check.
+ */
+ZwdPostureCheck zwdPostureCheck(const ZwdTroposphere& network, const ZwdTroposphere& user, const std::string& where);
 
 /// Settings of the seed (from UserZwdPriorConfig).
 struct ZwdPriorSettings {
@@ -266,6 +340,7 @@ struct ZwdSeedDecision {
     double sigma_m{ 0.0 };         ///< Its sigma (m).
     bool reseed{ false };          ///< True for a re-seed after a re-birth.
     std::array<std::string, 3> neighbours{};   ///< Names of the neighbours used ("" for a dropped one).
+    std::array<double, 3> neighbour_sigma_m{};  ///< Their network formal sigmas at this epoch (m; 0 for a dropped one).
     bool rule_applied{ false };    ///< True when the sigma came from the distance and height rule (terms below).
     ZwdSeedSigma terms;            ///< The rule's terms (rule_applied only).
 };
@@ -291,6 +366,9 @@ public:
      * @return The decision; counters updated.
      */
     ZwdSeedDecision decide(double gps_seconds, double state_sd, double birth_sd);
+
+    /// The table (the station events of card RGW read it at the run end).
+    const NetworkZwdFile& file() const { return file_; }
 
     /// The run-start line (table size, user distance, settings).
     std::string runStartLine() const;

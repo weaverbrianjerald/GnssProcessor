@@ -388,6 +388,13 @@ struct LineAssembler {
                 link.iono_m        = parseDoubleField(f[4]);
                 link.integer       = f[5] == "1";
                 cur.link_iono.push_back(std::move(link));
+            } else if (tag == "W") {   // one station's wet delay at this epoch (card RGW)
+                if (!have_cur || f.size() < 4) { ok = false; return completed; }
+                NetworkProductZwd row;
+                row.station = f[1];
+                row.zwd_m   = parseDoubleField(f[2]);
+                row.std_m   = parseDoubleField(f[3]);
+                cur.zwd.push_back(std::move(row));
             } else if (tag == "T" || tag == "Y") {
                 // Reserved for the producer's tile form of the ionosphere (card NIW, option B: a tile header and a
                 // tile's per-satellite plane).  A reader of this build skips them without flagging the stream, so
@@ -473,6 +480,10 @@ struct LineAssembler {
                             c.code_disc_skip_set_change = (f[k].substr(10) == "1");  // code set-change term dropped
                         } else if (f[k].rfind("liono=", 0) == 0) {
                             c.link_iono = (f[k].substr(6) == "1");  // the K and L records (card NIW)
+                        } else if (f[k].rfind("zwd=", 0) == 0) {
+                            c.zwd = (f[k].substr(4) == "1");        // the K and W records (card RGW)
+                        } else if (f[k].rfind("tropo=", 0) == 0) {
+                            c.tropo = f[k].substr(6);               // the wet delays' posture, verbatim (card RGW)
                         } else if (f[k].rfind("wumode=", 0) == 0) {
                             // Wind-up mode the producer ran, stored verbatim so a mode a
                             // later build adds survives a round trip.  Dispatched here,
@@ -742,6 +753,12 @@ void NetworkProductWriter::writeSLine_(const SbasisContract& contract) {
     // The product carries the K and L records (network.emit_link_iono, card NIW); written only when armed.
     if (contract.link_iono)
         out_ << ",liono=1";
+    // The product carries the K and W records and the posture of the wet delays (network.emit_zwd, card RGW);
+    // written only when armed.
+    if (contract.zwd)
+        out_ << ",zwd=1";
+    if (!contract.tropo.empty())
+        out_ << ",tropo=" << contract.tropo;
     out_ << '\n';
 }
 
@@ -755,6 +772,13 @@ void NetworkProductWriter::writeLinkIono(const std::vector<NetworkProductSite>& 
     for (const NetworkProductLinkIono& l : links)
         out_ << fmt::format("L,{},{},{:.2f},{:.6f},{}\n", l.station, l.sat, l.elevation_deg, l.iono_m,
                             l.integer ? 1 : 0);
+}
+
+void NetworkProductWriter::writeZwd(const std::vector<NetworkProductZwd>& rows) {
+    if (!out_) return;
+    // The text of network_zwd.csv's two columns (card RGW), so the wire and the trace hold the same doubles.
+    for (const NetworkProductZwd& r : rows)
+        out_ << fmt::format("W,{},{:.6f},{:.6e}\n", r.station, r.zwd_m, r.std_m);
 }
 
 void NetworkProductWriter::writeContract(const SbasisContract& contract) {
@@ -824,6 +848,7 @@ void NetworkProductWriter::writeHeader_(const SbasisContract* contract) {
          << ((contract && contract->code_disc_skip_set_change) ? "[,cbsetskip=1]" : "")
          << "[,pbhold=<1|2|3>][,wumode=<off|fractional|accumulated>]"
          << ((contract && contract->link_iono) ? "[,liono=1]" : "")
+         << ((contract && contract->zwd) ? "[,zwd=1][,tropo=<a priori>/<mapping>/<gradients>]" : "")
          << "   (B6 S-basis contract)\n"
             "# N,constellation,band_digit[,ph=<sig>[+<sig>...]][,co=<sig>[+<sig>...]]"
             "[,comp=<sig>[+<sig>...]][,dph=<sig>][,dco=<sig>]"
@@ -831,10 +856,18 @@ void NetworkProductWriter::writeHeader_(const SbasisContract* contract) {
             " REPLACES the previous declaration wholesale)\n";
     // The link-ionosphere records (network.emit_link_iono, card NIW), declared only when armed so a producer without
     // them writes the legend byte-for-byte.
-    if (contract && contract->link_iono)
-        out_ << "# K,station,ecef_x_m,ecef_y_m,ecef_z_m   (a station of the L records; in the first emitted epoch's block)\n"
-                "# L,station,sat,elevation_deg,iono_total_m,integer   (one link's slant ionosphere on GPS L1 at this"
+    // The wet-delay records (network.emit_zwd, card RGW) likewise: K names the stations of either.
+    const bool link_iono = contract && contract->link_iono;
+    const bool zwd = contract && contract->zwd;
+    if (link_iono || zwd)
+        out_ << "# K,station,ecef_x_m,ecef_y_m,ecef_z_m   (a station of the "
+             << (link_iono && zwd ? "L and W" : link_iono ? "L" : "W")
+             << " records; in the first emitted epoch's block)\n";
+    if (link_iono)
+        out_ << "# L,station,sat,elevation_deg,iono_total_m,integer   (one link's slant ionosphere on GPS L1 at this"
                 " epoch; integer 1 when the network holds the link's integers)\n";
+    if (zwd)
+        out_ << "# W,station,zwd_m,std_m   (a station's zenith wet delay and its formal sigma at this epoch)\n";
 }
 
 std::size_t NetworkProductWriter::writeSignalDeclaration(

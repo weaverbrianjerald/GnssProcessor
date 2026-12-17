@@ -58,6 +58,7 @@ struct IonoDiagRead {
     const std::vector<std::vector<PppObservation>>& modeled;
     bool iono_on, zwd_on, tgrad_on, rx_on;   ///< Which of the traces are open.
     bool wire_on;       ///< The link-ionosphere wire takes this epoch's slant values (network.emit_link_iono).
+    bool zwd_wire_on;   ///< The wire takes this epoch's station wet delays (network.emit_zwd, card RGW).
     bool time_calls;    ///< Read the clock around the kernel calls (serially, with the timing on).
 };
 
@@ -67,6 +68,8 @@ struct IonoDiagRead {
 struct IonoDiagStationRows {
     std::string iono, zwd, tgrad, rx;
     std::vector<NetworkLinkIonoValue> links;   ///< The slant values for the wire (filled only when it is on).
+    bool has_zwd{false};                ///< The station's wet delay for the wire is set (filled only when it is on).
+    NetworkZwdWireValue zwd_wire;       ///< ...the value and its sigma, the trace's two numbers.
     std::array<double, 8> consumer_ms{};
     std::size_t n_consumer{0};
     std::exception_ptr error;           ///< What the builder threw; rethrown at the station's write.
@@ -170,9 +173,15 @@ void zwdRows(const IonoDiagRead& in, std::size_t i, IonoDiagStationRows& rows) {
     const double zwd_m = x_lin + x_r(zcol);
     const double var   = (vard.size() > 0) ? vard(0) : -1.0;
     if (!(var > 0.0) || !std::isfinite(var) || !std::isfinite(zwd_m)) return;
-    rows.zwd += fmt::format("{},{:.3f},{},{:.6f},{:.6e},{}\n", in.se.time.week, in.se.time.tow,
-                            in.stations[i].name, zwd_m, std::sqrt(var),
-                            in.asm_res[i].pl_zwd_injected ? 1 : 0);
+    // The wire's W record writes the same two numbers at the same rounding (card RGW).
+    if (in.zwd_on)
+        rows.zwd += fmt::format("{},{:.3f},{},{:.6f},{:.6e},{}\n", in.se.time.week, in.se.time.tow,
+                                in.stations[i].name, zwd_m, std::sqrt(var),
+                                in.asm_res[i].pl_zwd_injected ? 1 : 0);
+    if (in.zwd_wire_on) {
+        rows.has_zwd = true;
+        rows.zwd_wire = { zwd_m, std::sqrt(var) };
+    }
 }
 
 // One row per present station each emitted epoch while the network estimates the
@@ -288,7 +297,7 @@ void ionoDiagStationRows(const IonoDiagRead& in, std::size_t i, IonoDiagStationR
     try {
         if (in.est_index_of[i] < 0) return;   // not added to this epoch's solve
         if (in.iono_on || in.wire_on) ionoRows(in, i, rows);
-        if (in.zwd_on)   zwdRows(in, i, rows);
+        if (in.zwd_on || in.zwd_wire_on) zwdRows(in, i, rows);
         if (in.tgrad_on) tgradRows(in, i, rows);
         if (in.rx_on)    rxStateRows(in, i, rows);
     } catch (...) {
@@ -316,7 +325,7 @@ void networkIonoDiag(NetworkRun& run, const NetworkEpoch& ep) {
     const std::vector<std::vector<PppObservation>>& modeled = ep.pass_a.modeled;
     const std::vector<std::string>& registered_clock_sats = ep.columns.registered_clock_sats;
     const bool emitted = ep.emitted;
-    NetworkLinkIonoWire& link_iono = setup.link_iono;   // written: the epoch's slant values for the wire (card NIW)
+    NetworkLinkIonoWire& link_iono = setup.link_iono;   // written: the epoch's slant values and wet delays for the wire (cards NIW, RGW)
     // ---- End of the bindings ----
     // --- Local aliases ---
     const double clk_anchor_sigma = ctx.knobs.clk_anchor_sigma;
@@ -336,15 +345,17 @@ void networkIonoDiag(NetworkRun& run, const NetworkEpoch& ep) {
     const bool iono_on = iono_trace.is_open(), zwd_on = zwd_trace.is_open(),
                tgrad_on = tgrad_trace.is_open(), rx_on = rx_states_trace.is_open();
     const bool wire_on = ctx.knobs.emit_link_iono && emitted && setup.product_writer != nullptr;
-    if (wire_on) linkIonoOpenEpoch(link_iono, linkIonoEpochSeconds(se.time.week, se.time.tow));
-    if (iono_on || zwd_on || tgrad_on || rx_on || wire_on) {
+    const bool zwd_wire_on = ctx.knobs.emit_zwd && emitted && setup.product_writer != nullptr;   // card RGW
+    if (wire_on || zwd_wire_on) linkIonoOpenEpoch(link_iono, linkIonoEpochSeconds(se.time.week, se.time.tow));
+    if (iono_on || zwd_on || tgrad_on || rx_on || wire_on || zwd_wire_on) {
         const NetworkNormalEquations& kernel = est.normals();
         Eigen::MatrixXd frame_scratch;
         const Eigen::MatrixXd& frame = est.datumFrameShared(plan.shared_datum, frame_scratch);
         const bool in_parallel = config_.getNetworkConfig().parallel_iono_traces && setup.parallel_on
                                  && setup.n_threads > 1 && Eigen::nbThreads() == 1;
         const IonoDiagRead in{kernel, frame, x_s, se, stations, est_index_of, asm_res, modeled,
-                              iono_on, zwd_on, tgrad_on, rx_on, wire_on, kernel.perfTiming() && !in_parallel};
+                              iono_on, zwd_on, tgrad_on, rx_on, wire_on, zwd_wire_on,
+                              kernel.perfTiming() && !in_parallel};
         std::vector<IonoDiagStationRows> rows(stations.size());
         if (in_parallel) {
             ctx.counters.n_iono_rows_parallel += static_cast<long long>(
@@ -366,6 +377,7 @@ void networkIonoDiag(NetworkRun& run, const NetworkEpoch& ep) {
             if (!r.tgrad.empty()) tgrad_trace << r.tgrad;
             if (!r.rx.empty())    rx_states_trace << r.rx;
             for (const NetworkLinkIonoValue& v : r.links) link_iono.values.emplace_back(static_cast<int>(i), v);
+            if (r.has_zwd) link_iono.zwd.emplace_back(static_cast<int>(i), r.zwd_wire);
         }
     }
 

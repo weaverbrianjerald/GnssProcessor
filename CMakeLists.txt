@@ -299,7 +299,7 @@ add_library(gnss_core STATIC
     src/core/realtime/NetworkIonoConstraint.cpp
     src/core/realtime/NetworkIonoFile.cpp
     src/core/realtime/NetworkZwdPrior.cpp
-    src/core/realtime/NetworkIonoWire.cpp
+    src/core/realtime/NetworkRegionalWire.cpp
     src/core/realtime/NetworkIonoSameEpoch.cpp
     src/core/realtime/NetworkIonoRowError.cpp
     src/core/realtime/NetworkIonoLocal.cpp
@@ -534,6 +534,12 @@ if(MSVC)
     # headers it includes; the receiver phase bias's in-block counters and declarations
     # (network/carry/RxPhaseBiasCarry.hpp) tipped it over (C1128).
     set_source_files_properties(tests/test_code_datum_family.cpp
+        PROPERTIES COMPILE_FLAGS "/bigobj")
+    # tests/network/test_ncq_code_bias_response.cpp sat at the Debug section limit through the run fixture
+    # (tests/support/NetworkTestRun.hpp); the product record's wet-delay rows and the wet delays noted for the
+    # wire beside the link values (card RGW: products/NetworkProductIO.hpp, network/emit/LinkIono.hpp) tipped it
+    # over (C1128).
+    set_source_files_properties(tests/network/test_ncq_code_bias_response.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
 endif()
 target_link_libraries(gnss_core PUBLIC Eigen3::Eigen spdlog::spdlog netCDF::netcdf CURL::libcurl ZLIB::ZLIB)
@@ -993,6 +999,7 @@ add_executable(gnss_tests
     tests/test_network_zwd_prior.cpp
     tests/test_network_zwd_file_block_read.cpp
     tests/test_network_iono_wire.cpp
+    tests/test_network_regional_wire.cpp
     tests/test_network_iono_same_epoch.cpp
     tests/test_network_iono_nearest.cpp
     tests/test_network_iono_row_error.cpp

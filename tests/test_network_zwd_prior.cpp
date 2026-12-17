@@ -244,6 +244,9 @@ TEST(NetworkZwdPrior, SeedsOncePerBirthAndAgainAfterARebirth) {
     EXPECT_EQ(first.neighbours[0], "S01");
     EXPECT_EQ(first.neighbours[1], "S02");
     EXPECT_EQ(first.neighbours[2], "S10");
+    EXPECT_DOUBLE_EQ(first.neighbour_sigma_m[0], 0.0020);   // the neighbours' network sigmas (card RGW)
+    EXPECT_DOUBLE_EQ(first.neighbour_sigma_m[1], 0.0021);
+    EXPECT_DOUBLE_EQ(first.neighbour_sigma_m[2], 0.0029);
     EXPECT_EQ(prior.counters().first_use, 1);
 
     EXPECT_FALSE(prior.decide(kT0, 0.009, birth).apply);    // seeded: nothing

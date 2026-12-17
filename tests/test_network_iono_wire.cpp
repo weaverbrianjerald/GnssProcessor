@@ -24,7 +24,7 @@
 #include "logging/LogManager.hpp"
 #include "products/NetworkProductIO.hpp"
 #include "realtime/NetworkIonoFile.hpp"
-#include "realtime/NetworkIonoWire.hpp"
+#include "realtime/NetworkRegionalWire.hpp"
 
 #include <fmt/format.h>
 #include "support/TestTempDir.hpp"

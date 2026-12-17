@@ -251,6 +251,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.perconst_min_rows = config_.networkPerConstWithholdMinRows();
     k.emit_epoch_status = config_.networkEmitEpochStatusRecord();
     k.emit_link_iono = config_.getNetworkConfig().emit_link_iono;
+    k.emit_zwd = config_.getNetworkConfig().emit_zwd;
     // Clock emission re-base knobs.  The engine (NetworkEmitEngines::clk_rebase) holds
     // per-satellite baselines and frame accumulators that outlive the epoch, and the run
     // setup configures it from these knobs (Run.cpp).
