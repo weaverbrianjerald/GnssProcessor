@@ -23,6 +23,7 @@
 #include <cmath>
 #include <filesystem>
 #include <iterator>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -33,13 +34,13 @@ namespace {
     /// Seconds within which an observation time is a network epoch.
     constexpr double kEpochTol = 0.25;
 
-    /// The SSR age window of the carry's model (GnssCorrections::ScopedSsrAgeWindowFloor): the longest span the
-    /// carry or its span trace reads (the outage bound, or four anchors back), plus one interval for a record newer
-    /// than the anchor.  Both ends of a carried second then use one record: past processing.ssr_max_age_s (30 s)
-    /// the current end would otherwise lose the clock overlay that the anchor end keeps.
-    double carrySsrWindow(const UserCarryConfig& cfg) {
-        return std::max(cfg.outage_after_s, 4.0 * cfg.network_interval_s) + cfg.network_interval_s;
-    }
+    /// The SSR age window of the carry's model (GnssCorrections::ScopedSsrAgeWindowFloor): unbounded.  Both ends of a
+    /// carried second are modelled with the store as it stands now, so they read the same newest record, and the
+    /// difference cancels that record's error at any age.  A bounded window drops the record at the current end and
+    /// keeps it at the anchor end once its age passes the bound between them: past processing.ssr_max_age_s (30 s)
+    /// within a span, and past any fixed bound in an outage, where the anchor is an update run without the network's
+    /// rows and the newest record is older than the outage bound.  The span itself stays bounded by outage_after_s.
+    double carrySsrWindow() { return std::numeric_limits<double>::infinity(); }
 
     /// The code twin of a phase code ("L2W" -> "C2W"): same band, so the same antenna offsets and variations, and
     /// no wind-up in the antenna model.
@@ -332,7 +333,7 @@ CarrySolution RealTimeEngine::carryFrom_(CarryAnchor& a, const std::vector<Rinex
                                          int& model_failed, std::vector<std::string>* exited) {
     const UserCarryConfig& cfg = *carry_cfg_;
     const GnssCorrections::ScopedSsrAgeWindowFloor one_record(ppp_model_->getGeometry().getCorrections(),
-                                                              carrySsrWindow(cfg));
+                                                              carrySsrWindow());
     const double t_s = TimeUtils::continuousGpsSeconds(obs.front().time);
     const double dt = t_s - a.t_s;
     std::map<std::string, const RinexObservation*> now;
@@ -415,7 +416,7 @@ void RealTimeEngine::carryAnchor_(const std::vector<RinexObservation>& obs) {
     if (!carry_anchors_.empty() && carry_last_had_position_ && !carry_refused_)
         carry_step_old_ = carry_anchors_.front();
     const GnssCorrections::ScopedSsrAgeWindowFloor one_record(ppp_model_->getGeometry().getCorrections(),
-                                                              carrySsrWindow(*carry_cfg_));
+                                                              carrySsrWindow());
     PppState st = ppp_state_;
     st.position = a.x;
     const PppUtils& u = ppp_model_->pppUtils();
