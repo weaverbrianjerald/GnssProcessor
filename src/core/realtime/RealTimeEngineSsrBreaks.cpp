@@ -20,7 +20,7 @@
 
 #include "realtime/RealTimeEngine.hpp"
 #include "realtime/AppliedCorrection.hpp"  // what a phase row applies of clock and bias
-#include "config/NetworkConfigTypes.hpp"   // network.closed_loop.unsettled_float and keep_tests_applied_correction
+#include "config/NetworkConfigTypes.hpp"   // network.closed_loop.unsettled_float and keep_test_form
 #include "common/GnssIdentity.hpp"
 #include "math/TimeUtils.hpp"
 #include "common/PppUtils.hpp"
@@ -231,7 +231,8 @@ void RealTimeEngine::reactToGenerationChange(RtEpochContext& ctx) {
  * counters of its constellation; a satellite whose phase counter stepped too is handled by
  * the phase reactions below as before.  For the others the drift-corrected step of the
  * satellite's correction per phase signal (@ref keepTestCorrectionM: clock c0 plus phase bias
- * as built, what the row applies with @c network.closed_loop.keep_tests_applied_correction) is
+ * as built, what the row applies under @c network.closed_loop.keep_test_form "applied" and
+ * "applied_iono_free") is
  * compared with the median of the stepped satellites (@ref decideDatumHold); a kept satellite
  * keeps its states, the receiver clock takes the common step (reinflateOnClockDisc), a refused one has
  * its ambiguities reset as on a phase discontinuity.  The re-coupling edge is the hold
@@ -261,7 +262,8 @@ void RealTimeEngine::reactToDatumChange_(RtEpochContext& ctx) {
     // Gather: for every observed satellite with a clock, its counters and the
     // correction of each raw phase signal; a satellite of a datum change is one whose clock
     // counter stepped (after a first sighting) while none of its phase counters did.
-    const bool applied = config_.getNetworkConfig().closed_loop.keep_tests_applied_correction;
+    const KeepTestForm form = parseKeepTestForm(config_.getNetworkConfig().closed_loop.keep_test_form)
+                                  .value_or(KeepTestForm::ClockPlusBias);
     std::vector<DatumHoldSample> samples;
     std::map<std::string, std::vector<std::string>> codes_of;   // stepped sat -> its phase signals
     struct Update { std::string key; double t_s; double value_m; };
@@ -286,7 +288,7 @@ void RealTimeEngine::reactToDatumChange_(RtEpochContext& ctx) {
             if (last_pb != dhh_last_pb_ctr_.end() && last_pb->second != pb->discontinuity_counter)
                 pb_stepped = true;
             dhh_last_pb_ctr_[key] = pb->discontinuity_counter;
-            corr.emplace_back(code, keepTestCorrectionM(oc->c0, pb->bias_m, applied));
+            corr.emplace_back(code, keepTestCorrectionM(oc->c0, pb->bias_m, form));
         }
         for (const auto& [code, value] : corr) {
             const std::string key = obs.satellite + "|" + code;
@@ -376,10 +378,14 @@ void RealTimeEngine::logDatumHoldSummary(const char* tag) const {
  * the gross line-of-sight screen's emit mark.  When the products did not move at the mark, the
  * reset of the satellite's ambiguities discards phase information the mark does not concern.
  * Here, ahead of resetOnPhaseBiasDisc, every observed satellite's correction per phase signal
- * (@ref keepTestCorrectionM: clock c0 plus phase bias as built, what the row applies with
- * @c network.closed_loop.keep_tests_applied_correction) is followed; at an epoch with marked satellites
- * @ref decideMarkKeep compares each marked satellite's drift-corrected step with the median of
- * the unmarked satellites.  A kept satellite's counter steps are consumed (noteSsrDiscontinuity),
+ * (@ref keepTestCorrectionM: clock c0 plus phase bias as built, what the row applies under
+ * @c network.closed_loop.keep_test_form "applied" and "applied_iono_free") is followed; at an epoch
+ * with marked satellites @ref decideMarkKeep compares each marked satellite's drift-corrected step
+ * with the median of the unmarked satellites, per signal; under "applied_iono_free"
+ * @ref decideMarkKeepIonoFree tests the ionosphere-free step of a satellite's signal pair, with a
+ * floor from the row's sigma in the user's stochastic model (the modelled variance of each signal at
+ * this epoch, elevation included), and its wide-lane step.  A kept satellite's counter steps are
+ * consumed (noteSsrDiscontinuity),
  * so the reset path leaves it alone; a refused one is reset by the reset path, as without the
  * key.  The re-coupling edge is the hold release rule, whose releases are counted for
  * kMarkKeepWindowEpochs epochs, and the post-fit phase test, which still sees every row.
@@ -409,7 +415,8 @@ void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
     // Gather one sample per (observed satellite, raw phase signal with a bias); a key whose
     // entry carries a hold generation belongs to the phase-bias hold reaction and is left out.
     const PppUtils& utils = ppp_model_->pppUtils();
-    const bool applied = config_.getNetworkConfig().closed_loop.keep_tests_applied_correction;
+    const KeepTestForm form = parseKeepTestForm(config_.getNetworkConfig().closed_loop.keep_test_form)
+                                  .value_or(KeepTestForm::ClockPlusBias);
     std::vector<MarkKeepSample> samples;
     std::map<std::string, std::vector<std::pair<std::string, int>>> marks_of;   // sat -> (signal, counter)
     struct Update { std::string key; double t_s; double value_m; };
@@ -435,7 +442,9 @@ void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
             const auto last_flag = smk_last_flag_.find(key);
             s.settled = pb->signal_integer && last_flag != smk_last_flag_.end() && last_flag->second;
             smk_last_flag_[key] = pb->signal_integer;
-            const double value = keepTestCorrectionM(oc->c0, pb->bias_m, applied);
+            if (const auto var = obs.variances.find(code); var != obs.variances.end() && var->second > 0.0)
+                s.phase_sigma_m = std::sqrt(var->second);   // the row's sigma, read by the ionosphere-free form only
+            const double value = keepTestCorrectionM(oc->c0, pb->bias_m, form);
             const auto h = smk_hist_.find(key);
             const auto n = smk_hist_n_.find(key);
             if (h != smk_hist_.end() && n != smk_hist_n_.end() && n->second >= 2) {
@@ -466,7 +475,8 @@ void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
     const char* left_to = config_.getNetworkConfig().closed_loop.unsettled_float == "off"
                               ? "the phase-bias reset"
                               : "the unsettled float, else to the phase-bias reset";
-    const auto verdicts = decideMarkKeep(samples);
+    const auto verdicts = form == KeepTestForm::AppliedIonoFree ? decideMarkKeepIonoFree(samples)
+                                                                : decideMarkKeep(samples);
     ++smk_counters_.epochs_marked;
     bool any_kept = false;
     for (const auto& v : verdicts) {
@@ -479,23 +489,38 @@ void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
                 case MarkKeepRefusal::NoScale:       ++smk_counters_.refused_no_scale;   break;
                 case MarkKeepRefusal::NoPower:       ++smk_counters_.refused_no_power;   break;
                 case MarkKeepRefusal::OverBound:     ++smk_counters_.refused_over_bound; break;
+                case MarkKeepRefusal::WideLane:      ++smk_counters_.refused_wide_lane;  break;
                 case MarkKeepRefusal::None:          break;
             }
-            log->info("{}Single-satellite mark: {} refused ({}, residual {:.3f} cycle, bound {:.3f} = {:.2f} "
-                      "robust sigmas of {} steps): left to {}", epoch_prefix, v.sat,
-                      markKeepRefusalName(v.why), v.residual_cyc, v.bound_cyc, v.multiplier, v.n_ref, left_to);
+            if (v.iono_free)
+                log->info("{}Single-satellite mark: {} refused ({}, ionosphere-free step {:.2f} mm, bound {:.2f} mm = "
+                          "{:.2f} robust sigmas of {} steps, floor {:.2f} mm, wide lane {:+.3f} cycle): left to {}",
+                          epoch_prefix, v.sat, markKeepRefusalName(v.why), 1e3 * v.residual_m, 1e3 * v.bound_m,
+                          v.multiplier, v.n_ref, 1e3 * v.floor_m, v.wide_lane_cyc, left_to);
+            else
+                log->info("{}Single-satellite mark: {} refused ({}, residual {:.3f} cycle, bound {:.3f} = {:.2f} "
+                          "robust sigmas of {} steps): left to {}", epoch_prefix, v.sat,
+                          markKeepRefusalName(v.why), v.residual_cyc, v.bound_cyc, v.multiplier, v.n_ref, left_to);
             continue;
         }
         any_kept = true;
         ++smk_counters_.sats_kept;
+        if (v.under_floor) ++smk_counters_.kept_under_floor;
         smk_counters_.max_residual_cyc = std::max(smk_counters_.max_residual_cyc, v.residual_cyc);
         for (const auto& [code, ctr] : marks_of[v.sat]) {
             state_manager_->noteSsrDiscontinuity(v.sat + "|" + code, ctr);   // consumed: no reset
             noteConsumerSatEvent_(v.sat + "|" + code, "mark_kept");          // consumer satellite trace (no-op unarmed)
         }
-        log->info("{}Single-satellite mark: {} kept (residual {:.3f} cycle, bound {:.3f} = {:.2f} robust "
-                  "sigmas of {} steps): its ambiguities and holds are untouched", epoch_prefix, v.sat,
-                  v.residual_cyc, v.bound_cyc, v.multiplier, v.n_ref);
+        if (v.iono_free)
+            log->info("{}Single-satellite mark: {} kept (ionosphere-free step {:.2f} mm, bound {:.2f} mm = {:.2f} "
+                      "robust sigmas of {} steps, floor {:.2f} mm{}, wide lane {:+.3f} cycle): its ambiguities and "
+                      "holds are untouched", epoch_prefix, v.sat, 1e3 * v.residual_m, 1e3 * v.bound_m, v.multiplier,
+                      v.n_ref, 1e3 * v.floor_m, v.under_floor ? ", over the bound and under the floor" : "",
+                      v.wide_lane_cyc);
+        else
+            log->info("{}Single-satellite mark: {} kept (residual {:.3f} cycle, bound {:.3f} = {:.2f} robust "
+                      "sigmas of {} steps): its ambiguities and holds are untouched", epoch_prefix, v.sat,
+                      v.residual_cyc, v.bound_cyc, v.multiplier, v.n_ref);
     }
     if (any_kept) {
         if (last_ar_ran_) smk_counters_.holds_at_keep += last_ar_result_.n_held_pairs;
@@ -514,6 +539,11 @@ void RealTimeEngine::logMarkKeepSummary(const char* tag) const {
         c.refused_unsettled, c.refused_no_history, c.refused_no_scale, c.refused_no_power,
         c.refused_over_bound,
         c.max_residual_cyc, c.holds_at_keep, c.released_in_window);
+    if (parseKeepTestForm(config_.getNetworkConfig().closed_loop.keep_test_form) == KeepTestForm::AppliedIonoFree)
+        log_manager_.getLogger("rt_engine")->info(
+            "Single-satellite mark keep ({}), form applied_iono_free: refused for the wide-lane step {}; kept over "
+            "the bound and under the floor {} (under this form the largest kept residual is in narrow-lane cycles)",
+            tag, c.refused_wide_lane, c.kept_under_floor);
 }
 
 /**

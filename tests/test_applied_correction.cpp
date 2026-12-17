@@ -5,16 +5,20 @@
  *
  * The phase row applies the stream's phase bias less its clock correction.  The keep-holds check of
  * a datum change and the keep check of a single-satellite mark were built on their sum;
- * @c network.closed_loop.keep_tests_applied_correction gives them the difference.  The unsettled
- * float reads the difference always.
+ * @c network.closed_loop.keep_test_form "applied" gives them the difference, and "applied_iono_free"
+ * tests a marked satellite's pair on the ionosphere-free step of the difference and its wide-lane
+ * step.  The unsettled float reads the difference always.
  *
  * The cases lock:
  *  - the function: alike is no step, oppositely is twice the step, and the form as built is the sum,
- *    to the bit;
- *  - the key's default (false), that the loader reads it and that the derived user sees it;
+ *    to the bit; the forms' names;
+ *  - the setting's default ("clock_plus_bias"), that the loader reads the three names, refuses any
+ *    other, and that the derived user sees it;
  *  - at the engine's seams, on a correction store and a state manager: a satellite whose clock and
- *    bias move together is refused as built and kept with the key, one whose clock and bias move
- *    oppositely the other way round, at a datum change and at a single-satellite mark;
+ *    bias move together is refused as built and kept on the applied correction, one whose clock and
+ *    bias move oppositely the other way round, at a datum change and at a single-satellite mark;
+ *    under "applied_iono_free" the same, and a step of the geometry-free part (pure ionosphere) kept
+ *    within the wide-lane line and refused past it;
  *  - the unsettled float: alike is no step, oppositely is twice the step;
  *  - a satellite held when it turns unsettled is reset and counted, the other held satellites stand,
  *    and the same satellite is kept at its next mark.
@@ -211,11 +215,20 @@ protected:
         return P(i, i) + P(j, j) - 2.0 * P(i, j);
     }
 
+    /// The keep_test_form member of network.closed_loop: nothing for the default, so the default is tested as such.
+    static std::string formKey(const std::string& form) {
+        return form == "clock_plus_bias" ? std::string() : R"(, "keep_test_form": ")" + form + "\"";
+    }
+
+    /// Moves one phase bias of a satellite by @p bias_m.
+    void moveBias(const std::string& sat, const std::string& sig, double bias_m) {
+        wire.sats.at(sat).phase.at(sig).bias_m += bias_m;
+    }
+
     /// A datum change (every clock moves by half a metre, every clock counter steps) at which G05's
     /// clock and bias also move together by 0.2 m, and G07's move oppositely by 0.2 m.
-    void datumChange(bool applied) {
-        build(std::string(R"("datum_change_keep_holds": true)")
-                  + (applied ? R"(, "keep_tests_applied_correction": true)" : ""),
+    void datumChange(const std::string& form) {
+        build(std::string(R"("datum_change_keep_holds": true)") + formKey(form),
               { "G02", "G05", "G07", "G12", "G15", "G24" });
         if (HasFatalFailure()) return;
         step();
@@ -235,11 +248,10 @@ protected:
         for (const char* sat : { "G02", "G12", "G15", "G24" }) EXPECT_EQ(resets(sat), 0) << sat;
     }
 
-    /// A mark on G05 and G07 among eight satellites: G05's clock and bias move together by 5 cm,
-    /// G07's oppositely; the others' clocks move by a fraction of a millimetre, the test's scale.
-    void singleMark(bool applied) {
-        build(std::string(R"("mark_keep_unstepped": true)")
-                  + (applied ? R"(, "keep_tests_applied_correction": true)" : ""),
+    /// Eight satellites, two epochs of history, then the others' clocks move by a fraction of a
+    /// millimetre, the test's scale; the caller moves the marked satellites and marks them.
+    void markScene(const std::string& form) {
+        build(std::string(R"("mark_keep_unstepped": true)") + formKey(form),
               { "G02", "G05", "G07", "G12", "G15", "G24", "G27", "G30" });
         if (HasFatalFailure()) return;
         step();
@@ -249,6 +261,13 @@ protected:
         move("G24", 0.1e-3, 0.0);
         move("G27", 0.3e-3, 0.0);
         move("G30", 0.5e-3, 0.0);
+    }
+
+    /// A mark on G05 and G07 among eight satellites: G05's clock and bias move together by 5 cm,
+    /// G07's oppositely.
+    void singleMark(const std::string& form) {
+        markScene(form);
+        if (HasFatalFailure()) return;
         move("G05", 0.05, 0.05);
         move("G07", 0.05, -0.05);
         mark("G05");
@@ -293,51 +312,132 @@ TEST(AppliedCorrection, TheRowAppliesTheBiasLessTheClock) {
 TEST(AppliedCorrection, TheKeepTestsFormAsBuiltIsTheSum) {
     for (const double c0 : { 12.3, -0.1, 1.0 / 3.0 })
         for (const double b : { -0.45, 0.7, 1.0e-4 / 3.0 }) {
-            EXPECT_EQ(keepTestCorrectionM(c0, b, false), c0 + b) << "as built, to the bit";
-            EXPECT_EQ(keepTestCorrectionM(c0, b, true), appliedCorrectionM(c0, b));
+            EXPECT_EQ(keepTestCorrectionM(c0, b, KeepTestForm::ClockPlusBias), c0 + b) << "as built, to the bit";
+            EXPECT_EQ(keepTestCorrectionM(c0, b, KeepTestForm::Applied), appliedCorrectionM(c0, b));
+            EXPECT_EQ(keepTestCorrectionM(c0, b, KeepTestForm::AppliedIonoFree), appliedCorrectionM(c0, b));
         }
 }
 
-TEST(AppliedCorrectionKey, TheLoaderReadsTheKeyAndTheUserSeesIt) {
+TEST(AppliedCorrection, TheFormsHaveTheirNames) {
+    for (const KeepTestForm f : { KeepTestForm::ClockPlusBias, KeepTestForm::Applied, KeepTestForm::AppliedIonoFree })
+        EXPECT_EQ(parseKeepTestForm(keepTestFormName(f)), f) << keepTestFormName(f);
+    EXPECT_STREQ(keepTestFormName(KeepTestForm::ClockPlusBias), "clock_plus_bias");
+    EXPECT_STREQ(keepTestFormName(KeepTestForm::Applied), "applied");
+    EXPECT_STREQ(keepTestFormName(KeepTestForm::AppliedIonoFree), "applied_iono_free");
+    EXPECT_FALSE(parseKeepTestForm("true").has_value());
+    EXPECT_FALSE(parseKeepTestForm("").has_value());
+    EXPECT_FALSE(parseKeepTestForm("Applied").has_value()) << "names are exact";
+}
+
+TEST(AppliedCorrectionKey, TheLoaderReadsTheSettingAndTheUserSeesIt) {
     LogManager log;
     GnssConfig off;
     ASSERT_TRUE(loadNetwork(off, log, ""));
-    EXPECT_FALSE(off.getNetworkConfig().closed_loop.keep_tests_applied_correction);
-    EXPECT_FALSE(off.deriveClosedLoopConsumerConfig().getNetworkConfig().closed_loop.keep_tests_applied_correction);
-    GnssConfig on;
-    ASSERT_TRUE(loadNetwork(on, log, R"("keep_tests_applied_correction": true)"));
-    EXPECT_TRUE(on.getNetworkConfig().closed_loop.keep_tests_applied_correction);
-    EXPECT_TRUE(on.deriveClosedLoopConsumerConfig().getNetworkConfig().closed_loop.keep_tests_applied_correction);
-    EXPECT_FALSE(on.deriveClosedLoopConsumerConfig().ssrMarkKeepUnstepped()) << "it arms neither keep test";
-    EXPECT_FALSE(on.deriveClosedLoopConsumerConfig().ssrDatumChangeKeepHolds());
+    EXPECT_EQ(off.getNetworkConfig().closed_loop.keep_test_form, "clock_plus_bias");
+    EXPECT_EQ(off.deriveClosedLoopConsumerConfig().getNetworkConfig().closed_loop.keep_test_form, "clock_plus_bias");
+    for (const char* name : { "clock_plus_bias", "applied", "applied_iono_free" }) {
+        GnssConfig on;
+        ASSERT_TRUE(loadNetwork(on, log, std::string(R"("keep_test_form": ")") + name + "\"")) << name;
+        EXPECT_EQ(on.getNetworkConfig().closed_loop.keep_test_form, name);
+        EXPECT_EQ(on.deriveClosedLoopConsumerConfig().getNetworkConfig().closed_loop.keep_test_form, name);
+        EXPECT_FALSE(on.deriveClosedLoopConsumerConfig().ssrMarkKeepUnstepped()) << "it arms neither keep test";
+        EXPECT_FALSE(on.deriveClosedLoopConsumerConfig().ssrDatumChangeKeepHolds());
+    }
+}
+
+TEST(AppliedCorrectionKey, TheLoaderRefusesAnyOtherValue) {
+    LogManager log;
+    for (const char* value : { R"("bogus")", R"("Applied")", R"("")", "true" }) {
+        GnssConfig bad;
+        EXPECT_FALSE(loadNetwork(bad, log, std::string(R"("keep_test_form": )") + value)) << value;
+    }
 }
 
 TEST_F(StepTestsEngine, ADatumChangeAsBuilt) {
-    datumChange(false);
+    datumChange("clock_plus_bias");
     if (HasFatalFailure()) return;
     EXPECT_EQ(resets("G05"), 2) << "its clock and bias moved together: the row did not move, yet it is reset";
     EXPECT_EQ(resets("G07"), 0) << "they moved oppositely: the row moved by 0.4 m, and it is kept";
 }
 
 TEST_F(StepTestsEngine, ADatumChangeOnTheAppliedCorrection) {
-    datumChange(true);
+    datumChange("applied");
+    if (HasFatalFailure()) return;
+    EXPECT_EQ(resets("G05"), 0) << "the row did not move";
+    EXPECT_EQ(resets("G07"), 2) << "the row moved by 0.4 m";
+}
+
+TEST_F(StepTestsEngine, ADatumChangeUnderTheIonoFreeFormIsReadAsApplied) {
+    datumChange("applied_iono_free");
     if (HasFatalFailure()) return;
     EXPECT_EQ(resets("G05"), 0) << "the row did not move";
     EXPECT_EQ(resets("G07"), 2) << "the row moved by 0.4 m";
 }
 
 TEST_F(StepTestsEngine, ASingleMarkAsBuilt) {
-    singleMark(false);
+    singleMark("clock_plus_bias");
     if (HasFatalFailure()) return;
     EXPECT_EQ(resets("G05"), 2) << "its clock and bias moved together: the row did not move, yet it is reset";
     EXPECT_EQ(resets("G07"), 0) << "they moved oppositely: the row moved by 10 cm, and it is kept";
 }
 
 TEST_F(StepTestsEngine, ASingleMarkOnTheAppliedCorrection) {
-    singleMark(true);
+    singleMark("applied");
     if (HasFatalFailure()) return;
     EXPECT_EQ(resets("G05"), 0) << "the row did not move";
     EXPECT_EQ(resets("G07"), 2) << "the row moved by 10 cm";
+}
+
+TEST_F(StepTestsEngine, ASingleMarkOnTheIonoFreeStep) {
+    singleMark("applied_iono_free");
+    if (HasFatalFailure()) return;
+    EXPECT_EQ(resets("G05"), 0) << "the row did not move";
+    EXPECT_EQ(resets("G07"), 2) << "the ionosphere-free row moved by 10 cm";
+    EXPECT_EQ(engine->markKeepCounters().refused_wide_lane, 0);
+}
+
+/// A step of the geometry-free part only: G05's applied correction moves by g on L1C and by
+/// (f1 / f2)^2 g on L2W, which leaves the ionosphere-free combination where it was and moves the
+/// wide lane by about -1.49 g per metre (g in metres).
+TEST_F(StepTestsEngine, APureIonosphereStepIsRefusedPerSignalOnTheAppliedCorrection) {
+    markScene("applied");
+    if (HasFatalFailure()) return;
+    const double mu2 = std::pow(1575.42 / 1227.60, 2);
+    moveBias("G05", "L1C", 0.10);         // 0.15 wide-lane cycle
+    moveBias("G05", "L2W", mu2 * 0.10);
+    mark("G05");
+    step();
+    EXPECT_EQ(engine->markKeepCounters().refused_over_bound, 1) << "10 cm per signal against a scale of a fraction of a millimetre";
+    EXPECT_EQ(resets("G05"), 2);
+}
+
+TEST_F(StepTestsEngine, APureIonosphereStepWithinTheWideLaneLineIsKeptOnTheIonoFreeStep) {
+    markScene("applied_iono_free");
+    if (HasFatalFailure()) return;
+    const double mu2 = std::pow(1575.42 / 1227.60, 2);
+    moveBias("G05", "L1C", 0.10);         // 0.15 wide-lane cycle
+    moveBias("G05", "L2W", mu2 * 0.10);
+    mark("G05");
+    step();
+    const auto& c = engine->markKeepCounters();
+    EXPECT_EQ(c.sats_kept, 1) << "the user's ionosphere state takes it";
+    EXPECT_EQ(c.sats_refused, 0);
+    EXPECT_EQ(resets("G05"), 0);
+}
+
+TEST_F(StepTestsEngine, APureIonosphereStepPastTheWideLaneLineIsRefused) {
+    markScene("applied_iono_free");
+    if (HasFatalFailure()) return;
+    const double mu2 = std::pow(1575.42 / 1227.60, 2);
+    moveBias("G05", "L1C", 0.25);             // 0.37 wide-lane cycle
+    moveBias("G05", "L2W", mu2 * 0.25);
+    mark("G05");
+    step();
+    const auto& c = engine->markKeepCounters();
+    EXPECT_EQ(c.sats_refused, 1);
+    EXPECT_EQ(c.refused_wide_lane, 1);
+    EXPECT_EQ(c.refused_over_bound, 0) << "its ionosphere-free step is nil";
+    EXPECT_EQ(resets("G05"), 2);
 }
 
 TEST_F(StepTestsEngine, TheUnsettledFloatTakesAClockAndABiasMovingAlikeForNoStep) {

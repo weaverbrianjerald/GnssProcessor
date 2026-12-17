@@ -861,6 +861,7 @@ add_executable(gnss_tests
     tests/test_pb_step_translate.cpp
     tests/test_datum_change_hold.cpp
     tests/test_mark_keep.cpp
+    tests/test_mark_keep_iono_free.cpp
     tests/test_unsettled_float.cpp
     tests/test_applied_correction.cpp
     tests/test_ephemeris_jump.cpp
