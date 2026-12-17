@@ -22,7 +22,9 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <iterator>
 #include <stdexcept>
+#include <utility>
 
 namespace GnssProcessor {
 
@@ -273,6 +275,9 @@ void RealTimeEngine::carryContinuity_(const std::vector<RinexObservation>& obs, 
             it = a.alive.erase(it);
         }
     }
+    if (carry_step_old_)
+        for (auto it = carry_step_old_->alive.begin(); it != carry_step_old_->alive.end();)
+            it = step.continuing.count(*it) ? std::next(it) : carry_step_old_->alive.erase(it);
 }
 
 // ---------------------------------------------------------------------------
@@ -402,6 +407,13 @@ void RealTimeEngine::carryAnchor_(const std::vector<RinexObservation>& obs) {
     a.x = getPosition();
     a.P = getPositionCovariance();
     a.zwd_m = getTroposphereZwd();
+    a.without_pair = carry_next_without_pair_;
+    a.held = last_ar_ran_ && last_ar_result_.success;
+    if (a.without_pair) ++carry_counters_.no_network_updates;
+    // The output's step is measured only from a position: the old anchor's last row gave one.
+    carry_step_old_.reset();
+    if (!carry_anchors_.empty() && carry_last_had_position_ && !carry_refused_)
+        carry_step_old_ = carry_anchors_.front();
     const GnssCorrections::ScopedSsrAgeWindowFloor one_record(ppp_model_->getGeometry().getCorrections(),
                                                               carrySsrWindow(*carry_cfg_));
     PppState st = ppp_state_;
@@ -489,7 +501,10 @@ void RealTimeEngine::carryWrite_(const std::vector<RinexObservation>& obs, Caden
         row.sig_3d_m = row.sig_anchor_3d_m;
         row.dominant = "anchor";
         if (late_s >= 0.0) edge_marks.push_back(fmt::format("late:{:.0f}", late_s));
+        if (a.without_pair) edge_marks.push_back("no_network");
         row.marks = joined(edge_marks, "|");
+        // On time, the update is the first position from the new anchor; late, the next carried second is.
+        if (late_s < 0.0 && carry_step_old_) carryStep_(obs, a.x);
         ++carry_counters_.dominant_anchor;
     } else if (carry_anchors_.empty()) {
         ++carry_counters_.no_anchor;
@@ -554,11 +569,35 @@ void RealTimeEngine::carryWrite_(const std::vector<RinexObservation>& obs, Caden
                     marks.push_back("no_redundancy");
                     ++carry_counters_.mark_no_redundancy;
                 }
+                if (a.without_pair) { marks.push_back("no_network"); ++carry_counters_.no_network_seconds; }
                 row.marks = joined(marks, "|");
+                if (carry_step_old_) carryStep_(obs, x);
             }
         }
     }
+    // A change of anchor whose first row after it gives no position has no step (no output to step from).
+    const bool position = row.source == "update" || row.source == "carry";
+    if (!position || (step == CadenceStep::Update && late_s < 0.0)) carry_step_old_.reset();
+    carry_last_had_position_ = position;
     if (carry_trace_.is_open()) carry_trace_ << formatCarryRow(row);
+}
+
+void RealTimeEngine::carryStep_(const std::vector<RinexObservation>& obs, const Eigen::Vector3d& x_new) {
+    CarryAnchor old = std::move(*carry_step_old_);
+    carry_step_old_.reset();
+    const bool held = !carry_anchors_.empty() && carry_anchors_.front().held;
+    // The old anchor's carry of this second, as the output would have given it: no lasting effect (the elevations
+    // it writes into the continuity memory are put back).
+    const std::map<std::string, double> elevations = carry_cont_.elevation_deg;
+    Eigen::Vector3d x_old;
+    int failed = 0;
+    const CarrySolution sol = carryFrom_(old, obs, x_old, failed, nullptr);
+    carry_cont_.elevation_deg = elevations;
+    if (!sol.ok || carryRefuses(*carry_cfg_, sol) != CarryRefusal::None) {
+        ++carry_counters_.step_unmeasured;
+        return;
+    }
+    (held ? carry_counters_.step_held_m : carry_counters_.step_float_m).push_back((x_new - x_old).norm());
 }
 
 void RealTimeEngine::logCarrySummary(const char* tag) const {
@@ -583,6 +622,24 @@ void RealTimeEngine::logCarrySummary(const char* tag) const {
     log->info("[{}] user carry whole-solve test (sigma0 over {:.2f}, or over a third of the rows removed): {} seconds "
               "refused in {} refusals by sigma0 and {} by the rows removed, {} ended by an update",
               tag, carry_cfg_->sigma0_max, c.refused_seconds, c.refused_by_sigma0, c.refused_by_rows, c.refused_exits);
+    const auto median_largest = [](std::vector<double> v) {
+        if (v.empty()) return std::pair<double, double>{ 0.0, 0.0 };
+        const std::size_t mid = v.size() / 2;
+        std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(mid), v.end());
+        double med = v[mid];
+        if (v.size() % 2 == 0) med = 0.5 * (med + *std::max_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(mid)));
+        return std::pair<double, double>{ med, *std::max_element(v.begin(), v.end()) };
+    };
+    const auto [f_med, f_max] = median_largest(c.step_float_m);
+    const auto [h_med, h_max] = median_largest(c.step_held_m);
+    log->info("[{}] user output step at a change of anchor (3D, the first position from the new anchor less the "
+              "old anchor's carry of that second; no smoothing): float {} steps, median {:.1f} mm, largest {:.1f} mm; "
+              "held {} steps, median {:.1f} mm, largest {:.1f} mm; {} not measured",
+              tag, c.step_float_m.size(), 1e3 * f_med, 1e3 * f_max, c.step_held_m.size(), 1e3 * h_med, 1e3 * h_max,
+              c.step_unmeasured);
+    log->info("[{}] user anchors without the network's rows (updates run in an outage): {}; seconds carried from "
+              "them (marked no_network): {}",
+              tag, c.no_network_updates, c.no_network_seconds);
     if (c.late_updates > 0 || c.anchor_broken_after > 0)
         log->info("[{}] user late updates: {} (the network epoch run after later seconds); satellites left out of a "
                   "late anchor for a break after its time: {}",

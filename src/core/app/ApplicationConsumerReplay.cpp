@@ -738,6 +738,9 @@ int Application::runConsumerReplay() {
                 carry_skipped(head, state);
                 continue;
             }
+            // An update in an outage runs without the network's rows: its anchor and every second carried from it
+            // are marked no_network (card U1S).
+            consumer.setNetworkEpochWithoutPair(action == NetworkEpochAction::RunWithoutPair);
             process_one(head);
         }
     };
