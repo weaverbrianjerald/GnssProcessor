@@ -117,7 +117,11 @@
   "2026-12-08 (the managing session's decision in the author's absence; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/RATIO_ROWS.md): estimation.ambiguity_resolution.ratio_threshold 4 in golden_field_refound and golden_sim_refound, and through the field file in the 2026 day files. The GPS-only entries, whose files are generated from these, pin it at the 5 they had, so their files do not change.",
   "2026-12-08 (the managing session's decision in the author's absence; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/RATIO_GPS.md): estimation.ambiguity_resolution.ratio_threshold 4 in the GPS-only files too: golden_field_gps_refound and golden_sim_gps_refound no longer pin 5 and take the value of their base, and through the field file so do the GPS-only day files. One of the lines written before the runs is missed, narrowly (card DFG3). A pin of 5 in the two entries turns it back.",
   "2026-12-08 (the author's word, 'Yes, arm it', in answer to the managing session's question 'Arm the reference-satellite mend in the reference files?'; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROUND31_RESULTS.md): estimation.between_satellite_sd.pivot_needs_state true in golden_field_refound and golden_sim_refound, and through them in the GPS-only files and the 2026 day files of both lineages. The frozen and BeiDou lineages, whose user is undifferenced, do not set it.",
-  "2026-12-16 (the author's word, 'Yes, arm it', in answer to the managing session's question 'Arm the code-bias gap mend in the reference files?'; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/CBG_ANTENNA_RESULTS.md): network.closed_loop.code_bias_gap_antenna true in golden_field_refound and golden_sim_refound, beside network.closed_loop.code_bias_gap_response full, and through them in the GPS-only files and the 2026 day files of both lineages (the 14 files that arm the gap response). The frozen and BeiDou lineages, which do not arm the gap response, do not set it; the loader default stays false."
+  "2026-12-16 (the author's word, 'Yes, arm it', in answer to the managing session's question 'Arm the code-bias gap mend in the reference files?'; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/CBG_ANTENNA_RESULTS.md): network.closed_loop.code_bias_gap_antenna true in golden_field_refound and golden_sim_refound, beside network.closed_loop.code_bias_gap_response full, and through them in the GPS-only files and the 2026 day files of both lineages (the 14 files that arm the gap response). The frozen and BeiDou lineages, which do not arm the gap response, do not set it; the loader default stays false.",
+  "2026-12-17 (the author's words 'Yes, all four' (12:51), relayed by the managing session, in answer to D:/GnssProcessorSupport/gates/FOR_THE_AUTHOR_1217.md, decision 1; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/KEEP_TEST_IF_RESULTS.md): network.closed_loop.keep_test_form applied_iono_free in golden_field_refound and golden_sim_refound, beside network.closed_loop.mark_keep_unstepped, and through them in the GPS-only files and the 2026 day files of both lineages (14 files). The frozen and BeiDou lineages, which arm neither keep test, are unchanged.",
+  "2026-12-17 (the author's words 'Yes, all four' (12:51), relayed by the managing session, in answer to D:/GnssProcessorSupport/gates/FOR_THE_AUTHOR_1217.md, decision 2; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/NO_BOR1_GE.md, NO_BOR1_ROWS.md and BOR1_QUARTER_CYCLE.md): station BOR100POL leaves the networks of the integer-fixing posture. golden_field_refound pins network.stations to its base's 2024 list without it (57 of 58), one rule for every station list; the 2026 day files golden_field_n143..n147_refound pin their lists without it (54 of 55); through them the GPS-only field file and the GPS-only day files. BOR100POL is the last entry of every list and is named nowhere else (not the clock datum, the chain root or the built-in user). The frozen and BeiDou lineages keep it.",
+  "2026-12-17 (the author's words 'Yes, all four' (12:51), relayed by the managing session, in answer to D:/GnssProcessorSupport/gates/FOR_THE_AUTHOR_1217.md, decision 3; D:/GnssProcessorSupport/gates/one_second_2026-12-16/QS_KEY_RESULTS.md): processing.ssr_max_age_s 20 in golden_field_refound and golden_sim_refound, beside network.closed_loop.mark_keep_unstepped, and through them in the GPS-only files and the 2026 day files of both lineages (14 files). In a reference file it reaches only the built-in user, whose newest record at an update is always its epoch's own. The frozen and BeiDou lineages and the live configurations are unchanged.",
+  "2026-12-17 (the author's words 'Yes, all four' (12:51), relayed by the managing session, in answer to D:/GnssProcessorSupport/gates/FOR_THE_AUTHOR_1217.md, section 2; D:/GnssProcessorSupport/gates/one_second_2026-12-16/WU_REFLOAT_ARMING.md): estimation.cycle_slip.windup_restart_refloat true in golden_field_refound and golden_sim_refound, beside estimation.cycle_slip.lli_taken_signals_only, and through them in the GPS-only files and the 2026 day files of both lineages (14 files). It acts in the built-in user only (the real-time engine). The frozen and BeiDou lineages are unchanged."
  ],
  "goldens": [
   {
@@ -384,7 +388,7 @@
    "name": "golden_sim_refound",
    "out": "config/golden/golden_sim_refound.json",
    "base": "config/golden/golden_sim_rf0hv18.json",
-   "description": "SIM bed of the INTEGER-FIXING POSTURE, the main reference since 2026-11-19 (card IRM, docs/refound/IRM_integer_reference_main_2026-11-19.md; the author's ruling 'Yes, make it main'): golden_sim_rf0hv18 (the 60-station truth bed runs/simnet60_quiet_col_24h, SZZ000SIM held-out consumer) plus the configuration of the five-day read (runs_nom/_rap_ad_n147/arm.json, run settings set aside) on top of the frozen lineage: the eq34 chain as the phase datum (pair family, the six event rows, carry shift, the receiver phase bias in the station block with its rank floor off, complete re-base, chain trace) in place of the held-basis prioritized datum; network integer fixing ring by ring (card NRF: gated rule, odds gate, certain order, held-first re-attachment, wide-lane bound 0.25 cycle, 12 decisions per epoch, keep-carry re-host, entry re-validation, pairs E:L1C/L5Q and G:L1C/L2W, settled flags of the largest tied set after 10 emissions, unsettled steps declared, the near-null monitor); the single Galileo network (network.phase_families E:L1X>L1C and E:L5X>L5Q with the member codes); the bad-epoch response (card BER: a slipped band's drop covers its measured step, free gap cover, wet-delay inflation 0.02 m); the step-class declaration of four pairs; exact epoch time; GPS band 1 on L1C before L1W; the GF arc-jump detector at k 6; the discontinuity counters on the C/B/P records; the wind-up arc trace and the suspect-epoch window of 10.  Off with the chain: the held basis with its cold release, cold mark and continuous handover, the prioritized datum, the anchor carry re-reference, the gate drop erase (minimum stations back to 1), and the phase-bias hold with its phase-clock transfer and trip generation (card IRDU stage B: the stream keeps an integer frame only with the chain on and the hold off).  The held-out consumer is the FIXING user since the evening of 2026-11-19 (the author's ruling 'Yes, fixing user'; card IRM), configured as the users of the adopted days (runs_nom/_rap_nw_obsadx_146_utqi/arm.json): network.closed_loop.ar_mode 1 with consumer_undifferenced false (the differenced user), ar_wl_only false and the presence flip, network.require_signal_integer_for_ar, the estimation.ambiguity_resolution object of that file (mode 1, elevation mask 20 degrees, ratio 5, no partial fixing, at least 10 epochs, wide lane from the float with the branch check, narrow-lane sigma floor 0.04 cycle, hold release 0.25 cycle, partner-signal refloat) and estimation.cycle_slip.lli_slip_mask 3.  User side only: the network products are byte-identical to the float-user file (runs_irm/_rap_irm_s_6_cx, the 6 h run of this file).  Fresh convergence only (eq34, the vehicle's armed test, rpb_in_block and the phase-family keys are fingerprinted).  First run on this bed: card IRM's health check of 2026-11-19; the baseline is owed (card IRM's night 6 h set).  Sim only: the ring fix's truth audit (network.ring_fix.truth_root, measure-only: every held integer audited against the fixture's truth in the frame of its epoch).  The phase-family table and the GPS order are inert on this fixture (GPS C1C/L1C and Galileo C1C/L1C, C5Q/L5Q only).  The golden starts inside the fixture's start artifact: grade the sim from 00:30:15. Since the evening of 2026-11-23 (the author's 'Yes, do it') the file carries network.start_offset_hours 0.504167 itself: a copy starts at 00:31:00 (second of week 261060). Since 2026-11-23 (the author's ruling 'Yes, drop the CODE bias file from the reference'; card NBF): no bias file reaches the run (files.use_bias_file false) and the built-in fixing user counts the network's phase biases as coverage (model_corrections.bias_coverage_requires_apply true). Since the afternoon of 2026-11-23 (the author's 'Yes, arm all four'): the built-in user's out-of-date corrections rule (network.closed_loop.drop_unrecorded and drop_unrecorded_phase_bias, card USC), station-entry switch A (network.station_single_band_park, card SEN), the 300 m admission bound (network.adm_bound_m, card SCE) and the emit-mark fix (network.gross_los_emit_edges, card GLM). Since 2026-12-06 the network-side keys of the GPS-only close-out: no cap on the ring fix's decisions per epoch (network.ring_fix.max_decisions_per_epoch 0 in place of the 12 above), the sign release on every hold (network.ring_fix.sign_release with sign_release_min_frac 0), the clock scope of a pure datum change (network.datum_change_mark_scope clock), the slip detectors at every station whose arcs are not pinned (network.cycle_slip.unpinned_station_detectors) and the parsed-product cache (files.enable_product_parse_cache). The two attitude keys of the field file stay off here (the fixture's truth flies the nominal yaw with the uncorrected Sun). Since 2026-12-06 the built-in user's keys of the GPS-only lineage up to 2026-12-05, without the wide-lane rounding test: its holds kept through a pure datum change and at a mark whose products did not step (network.closed_loop.datum_change_keep_holds, mark_keep_unstepped), the gross-row test acting (gross_row_test), the receiver-satellite code bias (rx_sat_code_bias, prior 0.05 m; GPS satellites only), the innovation identification (estimation.innovation_identification), the geometry-free jump test (estimation.cycle_slip.gf_jump_m 8; GPS satellites only) and the data-driven fixing gates of estimation.ambiguity_resolution (no_ratio_upper_bound, success_rate_replaces_sigma_gate, search_includes_pivot and the four nl_pair tests), which take the place of the ratio's upper bound, the position-sigma gate and the pair cap. User side only. Since 2026-12-06 also the code choice of the built-in user's first epoch counts the satellites whose code bias is on the stream (network.closed_loop.code_latch_bias_coverage). User side only. Since 2026-12-06 also the float package of the GPS-only lineage: the phase colour of the built-in user is a decaying state (estimation.phase_colour_state, network.closed_loop.user_colour_sigma_zen_m 0.0049, user_colour_tau_s 300, user_colour_elev_floor_deg 20) in place of the constant column that network.phase_colour_state gave it, and the search's success-rate floor is 0.99 (estimation.ambiguity_resolution.min_success_rate). User side only. Since 2026-12-06 also: the small-call rule of the built-in user's fixing reads a small group given the other groups' integers (estimation.ambiguity_resolution.nl_pair_small_call_scope conditional), and the user estimates two troposphere gradients (estimation.estimate_tropo_gradients, with the loader's process noise and initial sigma). User side only. Since 2026-12-06 also: a loss-of-lock bit resets a satellite of the built-in user only when it is on a signal the user takes (estimation.cycle_slip.lli_taken_signals_only). User side only. Since 2026-12-07 also: a station whose bands are not what its file says has the failing constellation (GPS: the whole station) taken out of the network until it reads sound again (network.band_identity, card SBI: response park, the Doppler and the third-band trigger, trace on). Network side; nothing changes at a station that does not fail. Since 2026-12-07 also: the pair test of the built-in user's fixing has a floor of 0.04 narrow-lane cycle for arcs that have stood 600 s (estimation.ambiguity_resolution.nl_pair_test_floor_cyc and nl_pair_test_floor_min_age_s; the author's \"Yes, arm it\"). User side only. Since 2026-12-07 also: while the built-in user holds a set, a newcomer's Galileo wide lane must have settled before it joins (estimation.ambiguity_resolution.wl_newcomer_settle_test, card WLN). User side only. Since 2026-12-07 also: the built-in user takes a wide lane when the rule in force does, or when the odds that rounding it is wrong have stayed at one in a million or less for two minutes, read at the receiver's own noise; a refused search is repeated over the rule's own lanes (estimation.ambiguity_resolution.wl_admit_rounding_test, wl_rounding_alpha 1e-6, wl_rounding_adds, wl_rounding_receiver_scale, card WLRS). User side only; the GPS-only files keep the rounding test in the rule's place. Since 2026-12-07 also: the built-in user's wet delay walks at 3e-9 m2/s, 3.3 mm per root hour, in place of 1e-9 (filter.process_noise.troposphere_q, card UWD). User side only; the GPS-only files keep 1e-9. Since 2026-12-08 also: the built-in user accepts a set of integers at a ratio of 4, in place of 5 (estimation.ambiguity_resolution.ratio_threshold, card DFG3). User side only; the GPS-only files since the same day too. Since 2026-12-08 also: a satellite without states in the filter cannot become the built-in user's reference satellite (estimation.between_satellite_sd.pivot_needs_state, card PNS). User side only; the GPS-only files too. Since 2026-12-16 also: the built-in user's test of a hold after a missing code bias returns takes the antenna corrections of each band (network.closed_loop.code_bias_gap_antenna, card CBG). User side only; the GPS-only files too.",
+   "description": "SIM bed of the INTEGER-FIXING POSTURE, the main reference since 2026-11-19 (card IRM, docs/refound/IRM_integer_reference_main_2026-11-19.md; the author's ruling 'Yes, make it main'): golden_sim_rf0hv18 (the 60-station truth bed runs/simnet60_quiet_col_24h, SZZ000SIM held-out consumer) plus the configuration of the five-day read (runs_nom/_rap_ad_n147/arm.json, run settings set aside) on top of the frozen lineage: the eq34 chain as the phase datum (pair family, the six event rows, carry shift, the receiver phase bias in the station block with its rank floor off, complete re-base, chain trace) in place of the held-basis prioritized datum; network integer fixing ring by ring (card NRF: gated rule, odds gate, certain order, held-first re-attachment, wide-lane bound 0.25 cycle, 12 decisions per epoch, keep-carry re-host, entry re-validation, pairs E:L1C/L5Q and G:L1C/L2W, settled flags of the largest tied set after 10 emissions, unsettled steps declared, the near-null monitor); the single Galileo network (network.phase_families E:L1X>L1C and E:L5X>L5Q with the member codes); the bad-epoch response (card BER: a slipped band's drop covers its measured step, free gap cover, wet-delay inflation 0.02 m); the step-class declaration of four pairs; exact epoch time; GPS band 1 on L1C before L1W; the GF arc-jump detector at k 6; the discontinuity counters on the C/B/P records; the wind-up arc trace and the suspect-epoch window of 10.  Off with the chain: the held basis with its cold release, cold mark and continuous handover, the prioritized datum, the anchor carry re-reference, the gate drop erase (minimum stations back to 1), and the phase-bias hold with its phase-clock transfer and trip generation (card IRDU stage B: the stream keeps an integer frame only with the chain on and the hold off).  The held-out consumer is the FIXING user since the evening of 2026-11-19 (the author's ruling 'Yes, fixing user'; card IRM), configured as the users of the adopted days (runs_nom/_rap_nw_obsadx_146_utqi/arm.json): network.closed_loop.ar_mode 1 with consumer_undifferenced false (the differenced user), ar_wl_only false and the presence flip, network.require_signal_integer_for_ar, the estimation.ambiguity_resolution object of that file (mode 1, elevation mask 20 degrees, ratio 5, no partial fixing, at least 10 epochs, wide lane from the float with the branch check, narrow-lane sigma floor 0.04 cycle, hold release 0.25 cycle, partner-signal refloat) and estimation.cycle_slip.lli_slip_mask 3.  User side only: the network products are byte-identical to the float-user file (runs_irm/_rap_irm_s_6_cx, the 6 h run of this file).  Fresh convergence only (eq34, the vehicle's armed test, rpb_in_block and the phase-family keys are fingerprinted).  First run on this bed: card IRM's health check of 2026-11-19; the baseline is owed (card IRM's night 6 h set).  Sim only: the ring fix's truth audit (network.ring_fix.truth_root, measure-only: every held integer audited against the fixture's truth in the frame of its epoch).  The phase-family table and the GPS order are inert on this fixture (GPS C1C/L1C and Galileo C1C/L1C, C5Q/L5Q only).  The golden starts inside the fixture's start artifact: grade the sim from 00:30:15. Since the evening of 2026-11-23 (the author's 'Yes, do it') the file carries network.start_offset_hours 0.504167 itself: a copy starts at 00:31:00 (second of week 261060). Since 2026-11-23 (the author's ruling 'Yes, drop the CODE bias file from the reference'; card NBF): no bias file reaches the run (files.use_bias_file false) and the built-in fixing user counts the network's phase biases as coverage (model_corrections.bias_coverage_requires_apply true). Since the afternoon of 2026-11-23 (the author's 'Yes, arm all four'): the built-in user's out-of-date corrections rule (network.closed_loop.drop_unrecorded and drop_unrecorded_phase_bias, card USC), station-entry switch A (network.station_single_band_park, card SEN), the 300 m admission bound (network.adm_bound_m, card SCE) and the emit-mark fix (network.gross_los_emit_edges, card GLM). Since 2026-12-06 the network-side keys of the GPS-only close-out: no cap on the ring fix's decisions per epoch (network.ring_fix.max_decisions_per_epoch 0 in place of the 12 above), the sign release on every hold (network.ring_fix.sign_release with sign_release_min_frac 0), the clock scope of a pure datum change (network.datum_change_mark_scope clock), the slip detectors at every station whose arcs are not pinned (network.cycle_slip.unpinned_station_detectors) and the parsed-product cache (files.enable_product_parse_cache). The two attitude keys of the field file stay off here (the fixture's truth flies the nominal yaw with the uncorrected Sun). Since 2026-12-06 the built-in user's keys of the GPS-only lineage up to 2026-12-05, without the wide-lane rounding test: its holds kept through a pure datum change and at a mark whose products did not step (network.closed_loop.datum_change_keep_holds, mark_keep_unstepped), the gross-row test acting (gross_row_test), the receiver-satellite code bias (rx_sat_code_bias, prior 0.05 m; GPS satellites only), the innovation identification (estimation.innovation_identification), the geometry-free jump test (estimation.cycle_slip.gf_jump_m 8; GPS satellites only) and the data-driven fixing gates of estimation.ambiguity_resolution (no_ratio_upper_bound, success_rate_replaces_sigma_gate, search_includes_pivot and the four nl_pair tests), which take the place of the ratio's upper bound, the position-sigma gate and the pair cap. User side only. Since 2026-12-06 also the code choice of the built-in user's first epoch counts the satellites whose code bias is on the stream (network.closed_loop.code_latch_bias_coverage). User side only. Since 2026-12-06 also the float package of the GPS-only lineage: the phase colour of the built-in user is a decaying state (estimation.phase_colour_state, network.closed_loop.user_colour_sigma_zen_m 0.0049, user_colour_tau_s 300, user_colour_elev_floor_deg 20) in place of the constant column that network.phase_colour_state gave it, and the search's success-rate floor is 0.99 (estimation.ambiguity_resolution.min_success_rate). User side only. Since 2026-12-06 also: the small-call rule of the built-in user's fixing reads a small group given the other groups' integers (estimation.ambiguity_resolution.nl_pair_small_call_scope conditional), and the user estimates two troposphere gradients (estimation.estimate_tropo_gradients, with the loader's process noise and initial sigma). User side only. Since 2026-12-06 also: a loss-of-lock bit resets a satellite of the built-in user only when it is on a signal the user takes (estimation.cycle_slip.lli_taken_signals_only). User side only. Since 2026-12-07 also: a station whose bands are not what its file says has the failing constellation (GPS: the whole station) taken out of the network until it reads sound again (network.band_identity, card SBI: response park, the Doppler and the third-band trigger, trace on). Network side; nothing changes at a station that does not fail. Since 2026-12-07 also: the pair test of the built-in user's fixing has a floor of 0.04 narrow-lane cycle for arcs that have stood 600 s (estimation.ambiguity_resolution.nl_pair_test_floor_cyc and nl_pair_test_floor_min_age_s; the author's \"Yes, arm it\"). User side only. Since 2026-12-07 also: while the built-in user holds a set, a newcomer's Galileo wide lane must have settled before it joins (estimation.ambiguity_resolution.wl_newcomer_settle_test, card WLN). User side only. Since 2026-12-07 also: the built-in user takes a wide lane when the rule in force does, or when the odds that rounding it is wrong have stayed at one in a million or less for two minutes, read at the receiver's own noise; a refused search is repeated over the rule's own lanes (estimation.ambiguity_resolution.wl_admit_rounding_test, wl_rounding_alpha 1e-6, wl_rounding_adds, wl_rounding_receiver_scale, card WLRS). User side only; the GPS-only files keep the rounding test in the rule's place. Since 2026-12-07 also: the built-in user's wet delay walks at 3e-9 m2/s, 3.3 mm per root hour, in place of 1e-9 (filter.process_noise.troposphere_q, card UWD). User side only; the GPS-only files keep 1e-9. Since 2026-12-08 also: the built-in user accepts a set of integers at a ratio of 4, in place of 5 (estimation.ambiguity_resolution.ratio_threshold, card DFG3). User side only; the GPS-only files since the same day too. Since 2026-12-08 also: a satellite without states in the filter cannot become the built-in user's reference satellite (estimation.between_satellite_sd.pivot_needs_state, card PNS). User side only; the GPS-only files too. Since 2026-12-16 also: the built-in user's test of a hold after a missing code bias returns takes the antenna corrections of each band (network.closed_loop.code_bias_gap_antenna, card CBG). User side only; the GPS-only files too. Since 2026-12-17 also: the built-in user's two keep tests read the ionosphere-free step of the applied correction (network.closed_loop.keep_test_form applied_iono_free, card KTF); it applies only the records of its own epoch (processing.ssr_max_age_s 20, card U1S2); it re-floats every ambiguity of a satellite whose wind-up accumulator restarted (estimation.cycle_slip.windup_restart_refloat, card U1S2). User side only; the GPS-only files too.",
    "pins": {
     "processing.enable_exact_symmetrize": true,
     "network.phase_datum_eq34": true,
@@ -556,6 +560,7 @@
     "estimation.between_satellite_sd.pivot_needs_state": true,
     "estimation.cycle_slip.lli_slip_mask": 3,
     "estimation.cycle_slip.lli_taken_signals_only": true,
+    "estimation.cycle_slip.windup_restart_refloat": true,
     "network.ring_fix.truth_root": "C:/GnssProcessor/runs/simnet60_quiet_col_24h",
     "network.closed_loop.code_bias_gap_response": "full",
     "network.closed_loop.code_bias_gap_antenna": true,
@@ -577,6 +582,8 @@
     "files.enable_product_parse_cache": true,
     "network.closed_loop.datum_change_keep_holds": true,
     "network.closed_loop.mark_keep_unstepped": true,
+    "network.closed_loop.keep_test_form": "applied_iono_free",
+    "processing.ssr_max_age_s": 20.0,
     "network.closed_loop.gross_row_test": "act",
     "network.closed_loop.rx_sat_code_bias": true,
     "filter.initial_std.rx_sat_code_bias": 0.05,
@@ -621,7 +628,7 @@
    "name": "golden_field_refound",
    "out": "config/golden/golden_field_refound.json",
    "base": "config/golden/golden_field_rf0hv18.json",
-   "description": "FIELD bed of the INTEGER-FIXING POSTURE, the main reference since 2026-11-19 (card IRM, docs/refound/IRM_integer_reference_main_2026-11-19.md; the author's ruling 'Yes, make it main'): golden_field_rf0hv18 (DOY-129, 58 stations, GPS L1/L2 and Galileo E1/E5a, WTZZ00DEU held-out consumer, self-contained, the float vehicle, ocean tide loading and the noon-turn attitude) plus the configuration of the five-day read (runs_nom/_rap_ad_n147/arm.json, run settings set aside) on top of the frozen lineage: the eq34 chain as the phase datum (pair family, the six event rows, carry shift, the receiver phase bias in the station block with its rank floor off, complete re-base, chain trace) in place of the held-basis prioritized datum; network integer fixing ring by ring (card NRF: gated rule, odds gate, certain order, held-first re-attachment, wide-lane bound 0.25 cycle, 12 decisions per epoch, keep-carry re-host, entry re-validation, pairs E:L1C/L5Q and G:L1C/L2W, settled flags of the largest tied set after 10 emissions, unsettled steps declared, the near-null monitor); the single Galileo network (network.phase_families E:L1X>L1C and E:L5X>L5Q with the member codes); the bad-epoch response (card BER: a slipped band's drop covers its measured step, free gap cover, wet-delay inflation 0.02 m); the step-class declaration of four pairs; exact epoch time; GPS band 1 on L1C before L1W; the GF arc-jump detector at k 6; the discontinuity counters on the C/B/P records; the wind-up arc trace and the suspect-epoch window of 10.  Off with the chain: the held basis with its cold release, cold mark and continuous handover, the prioritized datum, the anchor carry re-reference, the gate drop erase (minimum stations back to 1), and the phase-bias hold with its phase-clock transfer and trip generation (card IRDU stage B: the stream keeps an integer frame only with the chain on and the hold off).  The held-out consumer is the FIXING user since the evening of 2026-11-19 (the author's ruling 'Yes, fixing user'; card IRM), configured as the users of the adopted days (runs_nom/_rap_nw_obsadx_146_utqi/arm.json): network.closed_loop.ar_mode 1 with consumer_undifferenced false (the differenced user), ar_wl_only false and the presence flip, network.require_signal_integer_for_ar, the estimation.ambiguity_resolution object of that file (mode 1, elevation mask 20 degrees, ratio 5, no partial fixing, at least 10 epochs, wide lane from the float with the branch check, narrow-lane sigma floor 0.04 cycle, hold release 0.25 cycle, partner-signal refloat) and estimation.cycle_slip.lli_slip_mask 3.  User side only: the network products are byte-identical to the float-user file (runs_irm/_rap_irm_f129_6_cx, the 6 h run of this file).  Fresh convergence only (eq34, the vehicle's armed test, rpb_in_block and the phase-family keys are fingerprinted).  First run on this bed: card IRM's health check of 2026-11-19; the baseline is owed (card IRM's night 6 h set). Since 2026-11-23 (the author's ruling 'Yes, drop the CODE bias file from the reference'; card NBF): no bias file reaches the run (files.use_bias_file false) and the built-in fixing user counts the network's phase biases as coverage (model_corrections.bias_coverage_requires_apply true). Since the afternoon of 2026-11-23 (the author's 'Yes, arm all four'): the built-in user's out-of-date corrections rule (network.closed_loop.drop_unrecorded and drop_unrecorded_phase_bias, card USC), station-entry switch A (network.station_single_band_park, card SEN), the 300 m admission bound (network.adm_bound_m, card SCE) and the emit-mark fix (network.gross_los_emit_edges, card GLM). Since 2026-12-06 the network-side keys of the GPS-only close-out: no cap on the ring fix's decisions per epoch (network.ring_fix.max_decisions_per_epoch 0 in place of the 12 above), the sign release on every hold (network.ring_fix.sign_release with sign_release_min_frac 0), the clock scope of a pure datum change (network.datum_change_mark_scope clock), the slip detectors at every station whose arcs are not pinned (network.cycle_slip.unpinned_station_detectors), the GPS yaw laws with the corrected Sun (processing.enable_eclipse_attitude, estimation.enable_sun_frame_correction) and the parsed-product cache (files.enable_product_parse_cache). Since 2026-12-06 the built-in user's keys of the GPS-only lineage up to 2026-12-05, without the wide-lane rounding test: its holds kept through a pure datum change and at a mark whose products did not step (network.closed_loop.datum_change_keep_holds, mark_keep_unstepped), the gross-row test acting (gross_row_test), the receiver-satellite code bias (rx_sat_code_bias, prior 0.05 m; GPS satellites only), the innovation identification (estimation.innovation_identification), the geometry-free jump test (estimation.cycle_slip.gf_jump_m 8; GPS satellites only) and the data-driven fixing gates of estimation.ambiguity_resolution (no_ratio_upper_bound, success_rate_replaces_sigma_gate, search_includes_pivot and the four nl_pair tests), which take the place of the ratio's upper bound, the position-sigma gate and the pair cap. User side only. Since 2026-12-06 also the code choice of the built-in user's first epoch counts the satellites whose code bias is on the stream (network.closed_loop.code_latch_bias_coverage). User side only. Since 2026-12-06 also the float package of the GPS-only lineage: the phase colour of the built-in user is a decaying state (estimation.phase_colour_state, network.closed_loop.user_colour_sigma_zen_m 0.0041, user_colour_tau_s 171, user_colour_elev_floor_deg 0) in place of the constant column that network.phase_colour_state gave it, and the search's success-rate floor is 0.99 (estimation.ambiguity_resolution.min_success_rate). User side only. Since 2026-12-06 also: the small-call rule of the built-in user's fixing reads a small group given the other groups' integers (estimation.ambiguity_resolution.nl_pair_small_call_scope conditional), and the user estimates two troposphere gradients (estimation.estimate_tropo_gradients, with the loader's process noise and initial sigma). User side only. Since 2026-12-06 also: a loss-of-lock bit resets a satellite of the built-in user only when it is on a signal the user takes (estimation.cycle_slip.lli_taken_signals_only). User side only. Since 2026-12-07 also: a station whose bands are not what its file says has the failing constellation (GPS: the whole station) taken out of the network until it reads sound again (network.band_identity, card SBI: response park, the Doppler and the third-band trigger, trace on). Network side; nothing changes at a station that does not fail. Since 2026-12-07 also: the pair test of the built-in user's fixing has a floor of 0.04 narrow-lane cycle for arcs that have stood 600 s (estimation.ambiguity_resolution.nl_pair_test_floor_cyc and nl_pair_test_floor_min_age_s; the author's \"Yes, arm it\"). User side only. Since 2026-12-07 also: a station that the SIF registry does not serve takes its ocean-loading height from the EOT20 grid (data_download.nc_path), the daily shift out of it (otl_grid_remove_diurnal_translation), unless the grid fails its check there (otl_grid_max_departure_mm 2); a station with a registry record keeps it. Network and user. Since 2026-12-07 also: while the built-in user holds a set, a newcomer's Galileo wide lane must have settled before it joins (estimation.ambiguity_resolution.wl_newcomer_settle_test, card WLN). User side only. Since 2026-12-07 also: the built-in user resets a GPS satellite whose L2W and L2C phases part by 0.35 cycle or more from one epoch to the next (estimation.cycle_slip.pair_step_cyc, card PST). User side only; the GPS-only files carry it too. Since 2026-12-07 also: the built-in user takes a wide lane when the rule in force does, or when the odds that rounding it is wrong have stayed at one in a million or less for two minutes, read at the receiver's own noise; a refused search is repeated over the rule's own lanes (estimation.ambiguity_resolution.wl_admit_rounding_test, wl_rounding_alpha 1e-6, wl_rounding_adds, wl_rounding_receiver_scale, card WLRS). User side only; the GPS-only files keep the rounding test in the rule's place. Since 2026-12-07 also: the built-in user's wet delay walks at 3e-9 m2/s, 3.3 mm per root hour, in place of 1e-9 (filter.process_noise.troposphere_q, card UWD). User side only; the GPS-only files keep 1e-9. Since 2026-12-08 also: the built-in user accepts a set of integers at a ratio of 4, in place of 5 (estimation.ambiguity_resolution.ratio_threshold, card DFG3). User side only; the GPS-only files since the same day too. Since 2026-12-08 also: a satellite without states in the filter cannot become the built-in user's reference satellite (estimation.between_satellite_sd.pivot_needs_state, card PNS). User side only; the GPS-only files too. Since 2026-12-16 also: the built-in user's test of a hold after a missing code bias returns takes the antenna corrections of each band (network.closed_loop.code_bias_gap_antenna, card CBG). User side only; the GPS-only files too.",
+   "description": "FIELD bed of the INTEGER-FIXING POSTURE, the main reference since 2026-11-19 (card IRM, docs/refound/IRM_integer_reference_main_2026-11-19.md; the author's ruling 'Yes, make it main'): golden_field_rf0hv18 (DOY-129, 58 stations, GPS L1/L2 and Galileo E1/E5a, WTZZ00DEU held-out consumer, self-contained, the float vehicle, ocean tide loading and the noon-turn attitude) plus the configuration of the five-day read (runs_nom/_rap_ad_n147/arm.json, run settings set aside) on top of the frozen lineage: the eq34 chain as the phase datum (pair family, the six event rows, carry shift, the receiver phase bias in the station block with its rank floor off, complete re-base, chain trace) in place of the held-basis prioritized datum; network integer fixing ring by ring (card NRF: gated rule, odds gate, certain order, held-first re-attachment, wide-lane bound 0.25 cycle, 12 decisions per epoch, keep-carry re-host, entry re-validation, pairs E:L1C/L5Q and G:L1C/L2W, settled flags of the largest tied set after 10 emissions, unsettled steps declared, the near-null monitor); the single Galileo network (network.phase_families E:L1X>L1C and E:L5X>L5Q with the member codes); the bad-epoch response (card BER: a slipped band's drop covers its measured step, free gap cover, wet-delay inflation 0.02 m); the step-class declaration of four pairs; exact epoch time; GPS band 1 on L1C before L1W; the GF arc-jump detector at k 6; the discontinuity counters on the C/B/P records; the wind-up arc trace and the suspect-epoch window of 10.  Off with the chain: the held basis with its cold release, cold mark and continuous handover, the prioritized datum, the anchor carry re-reference, the gate drop erase (minimum stations back to 1), and the phase-bias hold with its phase-clock transfer and trip generation (card IRDU stage B: the stream keeps an integer frame only with the chain on and the hold off).  The held-out consumer is the FIXING user since the evening of 2026-11-19 (the author's ruling 'Yes, fixing user'; card IRM), configured as the users of the adopted days (runs_nom/_rap_nw_obsadx_146_utqi/arm.json): network.closed_loop.ar_mode 1 with consumer_undifferenced false (the differenced user), ar_wl_only false and the presence flip, network.require_signal_integer_for_ar, the estimation.ambiguity_resolution object of that file (mode 1, elevation mask 20 degrees, ratio 5, no partial fixing, at least 10 epochs, wide lane from the float with the branch check, narrow-lane sigma floor 0.04 cycle, hold release 0.25 cycle, partner-signal refloat) and estimation.cycle_slip.lli_slip_mask 3.  User side only: the network products are byte-identical to the float-user file (runs_irm/_rap_irm_f129_6_cx, the 6 h run of this file).  Fresh convergence only (eq34, the vehicle's armed test, rpb_in_block and the phase-family keys are fingerprinted).  First run on this bed: card IRM's health check of 2026-11-19; the baseline is owed (card IRM's night 6 h set). Since 2026-11-23 (the author's ruling 'Yes, drop the CODE bias file from the reference'; card NBF): no bias file reaches the run (files.use_bias_file false) and the built-in fixing user counts the network's phase biases as coverage (model_corrections.bias_coverage_requires_apply true). Since the afternoon of 2026-11-23 (the author's 'Yes, arm all four'): the built-in user's out-of-date corrections rule (network.closed_loop.drop_unrecorded and drop_unrecorded_phase_bias, card USC), station-entry switch A (network.station_single_band_park, card SEN), the 300 m admission bound (network.adm_bound_m, card SCE) and the emit-mark fix (network.gross_los_emit_edges, card GLM). Since 2026-12-06 the network-side keys of the GPS-only close-out: no cap on the ring fix's decisions per epoch (network.ring_fix.max_decisions_per_epoch 0 in place of the 12 above), the sign release on every hold (network.ring_fix.sign_release with sign_release_min_frac 0), the clock scope of a pure datum change (network.datum_change_mark_scope clock), the slip detectors at every station whose arcs are not pinned (network.cycle_slip.unpinned_station_detectors), the GPS yaw laws with the corrected Sun (processing.enable_eclipse_attitude, estimation.enable_sun_frame_correction) and the parsed-product cache (files.enable_product_parse_cache). Since 2026-12-06 the built-in user's keys of the GPS-only lineage up to 2026-12-05, without the wide-lane rounding test: its holds kept through a pure datum change and at a mark whose products did not step (network.closed_loop.datum_change_keep_holds, mark_keep_unstepped), the gross-row test acting (gross_row_test), the receiver-satellite code bias (rx_sat_code_bias, prior 0.05 m; GPS satellites only), the innovation identification (estimation.innovation_identification), the geometry-free jump test (estimation.cycle_slip.gf_jump_m 8; GPS satellites only) and the data-driven fixing gates of estimation.ambiguity_resolution (no_ratio_upper_bound, success_rate_replaces_sigma_gate, search_includes_pivot and the four nl_pair tests), which take the place of the ratio's upper bound, the position-sigma gate and the pair cap. User side only. Since 2026-12-06 also the code choice of the built-in user's first epoch counts the satellites whose code bias is on the stream (network.closed_loop.code_latch_bias_coverage). User side only. Since 2026-12-06 also the float package of the GPS-only lineage: the phase colour of the built-in user is a decaying state (estimation.phase_colour_state, network.closed_loop.user_colour_sigma_zen_m 0.0041, user_colour_tau_s 171, user_colour_elev_floor_deg 0) in place of the constant column that network.phase_colour_state gave it, and the search's success-rate floor is 0.99 (estimation.ambiguity_resolution.min_success_rate). User side only. Since 2026-12-06 also: the small-call rule of the built-in user's fixing reads a small group given the other groups' integers (estimation.ambiguity_resolution.nl_pair_small_call_scope conditional), and the user estimates two troposphere gradients (estimation.estimate_tropo_gradients, with the loader's process noise and initial sigma). User side only. Since 2026-12-06 also: a loss-of-lock bit resets a satellite of the built-in user only when it is on a signal the user takes (estimation.cycle_slip.lli_taken_signals_only). User side only. Since 2026-12-07 also: a station whose bands are not what its file says has the failing constellation (GPS: the whole station) taken out of the network until it reads sound again (network.band_identity, card SBI: response park, the Doppler and the third-band trigger, trace on). Network side; nothing changes at a station that does not fail. Since 2026-12-07 also: the pair test of the built-in user's fixing has a floor of 0.04 narrow-lane cycle for arcs that have stood 600 s (estimation.ambiguity_resolution.nl_pair_test_floor_cyc and nl_pair_test_floor_min_age_s; the author's \"Yes, arm it\"). User side only. Since 2026-12-07 also: a station that the SIF registry does not serve takes its ocean-loading height from the EOT20 grid (data_download.nc_path), the daily shift out of it (otl_grid_remove_diurnal_translation), unless the grid fails its check there (otl_grid_max_departure_mm 2); a station with a registry record keeps it. Network and user. Since 2026-12-07 also: while the built-in user holds a set, a newcomer's Galileo wide lane must have settled before it joins (estimation.ambiguity_resolution.wl_newcomer_settle_test, card WLN). User side only. Since 2026-12-07 also: the built-in user resets a GPS satellite whose L2W and L2C phases part by 0.35 cycle or more from one epoch to the next (estimation.cycle_slip.pair_step_cyc, card PST). User side only; the GPS-only files carry it too. Since 2026-12-07 also: the built-in user takes a wide lane when the rule in force does, or when the odds that rounding it is wrong have stayed at one in a million or less for two minutes, read at the receiver's own noise; a refused search is repeated over the rule's own lanes (estimation.ambiguity_resolution.wl_admit_rounding_test, wl_rounding_alpha 1e-6, wl_rounding_adds, wl_rounding_receiver_scale, card WLRS). User side only; the GPS-only files keep the rounding test in the rule's place. Since 2026-12-07 also: the built-in user's wet delay walks at 3e-9 m2/s, 3.3 mm per root hour, in place of 1e-9 (filter.process_noise.troposphere_q, card UWD). User side only; the GPS-only files keep 1e-9. Since 2026-12-08 also: the built-in user accepts a set of integers at a ratio of 4, in place of 5 (estimation.ambiguity_resolution.ratio_threshold, card DFG3). User side only; the GPS-only files since the same day too. Since 2026-12-08 also: a satellite without states in the filter cannot become the built-in user's reference satellite (estimation.between_satellite_sd.pivot_needs_state, card PNS). User side only; the GPS-only files too. Since 2026-12-16 also: the built-in user's test of a hold after a missing code bias returns takes the antenna corrections of each band (network.closed_loop.code_bias_gap_antenna, card CBG). User side only; the GPS-only files too. Since 2026-12-17 also: the built-in user's two keep tests read the ionosphere-free step of the applied correction (network.closed_loop.keep_test_form applied_iono_free, card KTF); it applies only the records of its own epoch (processing.ssr_max_age_s 20, card U1S2); it re-floats every ambiguity of a satellite whose wind-up accumulator restarted (estimation.cycle_slip.windup_restart_refloat, card U1S2). User side only; the GPS-only files too. Since 2026-12-17 the networks leave out BOR100POL, whose GPS phase is a quarter cycle off on a third of its 2026 passes (card RPF): network.stations is pinned to the base's 2024 list without it, 57 stations; it was clean in 2024 and leaves this list by the same rule. The 2026 day files and the GPS-only files too.",
    "pins": {
     "processing.enable_exact_symmetrize": true,
     "network.phase_datum_eq34": true,
@@ -793,6 +800,7 @@
     "estimation.between_satellite_sd.pivot_needs_state": true,
     "estimation.cycle_slip.lli_slip_mask": 3,
     "estimation.cycle_slip.lli_taken_signals_only": true,
+    "estimation.cycle_slip.windup_restart_refloat": true,
     "network.closed_loop.code_bias_gap_response": "full",
     "network.closed_loop.code_bias_gap_antenna": true,
     "data_download.nc_path": "static/nc/EOT20_load.nc",
@@ -817,6 +825,8 @@
     "files.enable_product_parse_cache": true,
     "network.closed_loop.datum_change_keep_holds": true,
     "network.closed_loop.mark_keep_unstepped": true,
+    "network.closed_loop.keep_test_form": "applied_iono_free",
+    "processing.ssr_max_age_s": 20.0,
     "network.closed_loop.gross_row_test": "act",
     "network.closed_loop.rx_sat_code_bias": true,
     "filter.initial_std.rx_sat_code_bias": 0.05,
@@ -846,7 +856,522 @@
     "network.closed_loop.user_colour_elev_floor_deg": 0,
     "estimation.ambiguity_resolution.min_success_rate": 0.99,
     "estimation.estimate_tropo_gradients": true,
-    "filter.process_noise.troposphere_q": 3e-09
+    "filter.process_noise.troposphere_q": 3e-09,
+    "network.stations": [
+     {
+      "name": "JPLM00USA",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/jplm00usa/JPLM00USA_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -2493304.9886,
+       -4655214.7866,
+       3565497.6745
+      ]
+     },
+     {
+      "name": "GCGO00USA",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/gcgo00usa/GCGO00USA_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -2281621.7499,
+       -1453585.0819,
+       5756964.8917
+      ]
+     },
+     {
+      "name": "KRGG00ATF",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/krgg00atf/KRGG00ATF_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       1406336.1576,
+       3918154.5954,
+       -4816172.8992
+      ]
+     },
+     {
+      "name": "SAVO00BRA",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/savo00bra/SAVO00BRA_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       4870283.7447,
+       -3864605.3986,
+       -1418872.3211
+      ]
+     },
+     {
+      "name": "SOLO00SLB",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/solo00slb/SOLO00SLB_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -5911340.1223,
+       2156887.9188,
+       -1038663.4273
+      ]
+     },
+     {
+      "name": "BSHM00ISR",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/bshm00isr/BSHM00ISR_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       4395951.0647,
+       3080707.3011,
+       3433498.3539
+      ]
+     },
+     {
+      "name": "CUSV00THA",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/cusv00tha/CUSV00THA_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -1132915.0926,
+       6092528.5166,
+       1504633.1147
+      ]
+     },
+     {
+      "name": "GAMB00PYF",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/gamb00pyf/GAMB00PYF_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -4147127.4937,
+       -4152221.6682,
+       -2490032.7642
+      ]
+     },
+     {
+      "name": "PALM00ATA",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/palm00ata/PALM00ATA_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       1192672.2373,
+       -2450887.7174,
+       -5747096.0437
+      ]
+     },
+     {
+      "name": "STJO00CAN",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/stjo00can/STJO00CAN_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       2612630.7477,
+       -3426807.0566,
+       4686758.0378
+      ]
+     },
+     {
+      "name": "WIND00NAM",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/wind00nam/WIND00NAM_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       5633708.7989,
+       1732018.1244,
+       -2433985.4318
+      ]
+     },
+     {
+      "name": "MAC100AUS",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/mac100aus/MAC100AUS_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -3464039.0224,
+       1334173.3276,
+       -5169223.7734
+      ]
+     },
+     {
+      "name": "MRO100AUS",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/mro100aus/MRO100AUS_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -2556630.2457,
+       5097138.3137,
+       -2848384.5613
+      ]
+     },
+     {
+      "name": "SEYG00SYC",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/seyg00syc/SEYG00SYC_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       3597835.802,
+       5240884.171,
+       -516780.9054
+      ]
+     },
+     {
+      "name": "KOKV00USA",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/kokv00usa/KOKV00USA_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -5543838.3744,
+       -2054585.5359,
+       2387810.5802
+      ]
+     },
+     {
+      "name": "YKRO00CIV",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/ykro00civ/YKRO00CIV_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       6306439.9684,
+       -578380.4475,
+       757956.7769
+      ]
+     },
+     {
+      "name": "NYA200NOR",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/nya200nor/NYA200NOR_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       1202379.2205,
+       252474.7118,
+       6237786.638
+      ]
+     },
+     {
+      "name": "LMMF00MTQ",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/lmmf00mtq/LMMF00MTQ_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       2993387.4355,
+       -5399363.7811,
+       1596748.226
+      ]
+     },
+     {
+      "name": "CEBR00ESP",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/cebr00esp/CEBR00ESP_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       4846664.7903,
+       -370194.9204,
+       4116929.695
+      ]
+     },
+     {
+      "name": "NIUM00NIU",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/nium00niu/NIUM00NIU_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -5937161.0125,
+       -1054674.9348,
+       -2071385.8593
+      ]
+     },
+     {
+      "name": "CAS100ATA",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/cas100ata/CAS100ATA_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -901776.1304,
+       2409383.1971,
+       -5816748.5796
+      ]
+     },
+     {
+      "name": "GUAM00GUM",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/guam00gum/GUAM00GUM_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -5071312.6451,
+       3568363.6556,
+       1488904.4182
+      ]
+     },
+     {
+      "name": "CHUR00CAN",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/chur00can/CHUR00CAN_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -236439.2256,
+       -3307616.9824,
+       5430049.3667
+      ]
+     },
+     {
+      "name": "MBAR00UGA",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/mbar00uga/MBAR00UGA_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       5482951.0692,
+       3260442.9625,
+       -66519.5412
+      ]
+     },
+     {
+      "name": "SYOG00ATA",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/syog00ata/SYOG00ATA_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       1766207.9563,
+       1460290.3084,
+       -5932297.6567
+      ]
+     },
+     {
+      "name": "COCO00AUS",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/coco00aus/COCO00AUS_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -741951.2552,
+       6190961.7394,
+       -1337767.1756
+      ]
+     },
+     {
+      "name": "POVE00BRA",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/pove00bra/POVE00BRA_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       2774265.5701,
+       -5662060.1926,
+       -959415.6986
+      ]
+     },
+     {
+      "name": "PARK00AUS",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/park00aus/PARK00AUS_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -4554255.4412,
+       2816652.4444,
+       -3454059.4849
+      ]
+     },
+     {
+      "name": "LCK400IND",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/lck400ind/LCK400IND_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       894678.0969,
+       5620594.9058,
+       2869567.72
+      ]
+     },
+     {
+      "name": "STHL00GBR",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/sthl00gbr/STHL00GBR_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       6104817.2908,
+       -605827.7103,
+       -1740738.6063
+      ]
+     },
+     {
+      "name": "WARK00NZL",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/wark00nzl/WARK00NZL_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -5115333.5915,
+       477886.8682,
+       -3767146.9767
+      ]
+     },
+     {
+      "name": "MRC100USA",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/mrc100usa/MRC100USA_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       1092811.7187,
+       -4877221.9757,
+       3948968.1232
+      ]
+     },
+     {
+      "name": "MAJU00MHL",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/maju00mhl/MAJU00MHL_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -6257572.0592,
+       950333.7779,
+       785215.7283
+      ]
+     },
+     {
+      "name": "SGOC00LKA",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/sgoc00lka/SGOC00LKA_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       1113279.4836,
+       6233644.3328,
+       760277.3738
+      ]
+     },
+     {
+      "name": "CPVG00CPV",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/cpvg00cpv/CPVG00CPV_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       5626883.4548,
+       -2380932.2625,
+       1824484.0515
+      ]
+     },
+     {
+      "name": "SCTB00ATA",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/sctb00ata/SCTB00ATA_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -1311028.5993,
+       308512.4284,
+       -6213390.8828
+      ]
+     },
+     {
+      "name": "DARW00AUS",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/darw00aus/DARW00AUS_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -4091359.7694,
+       4684606.3629,
+       -1408578.8742
+      ]
+     },
+     {
+      "name": "VOIM00MDG",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/voim00mdg/VOIM00MDG_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       4054014.0479,
+       4316070.4168,
+       -2365223.8732
+      ]
+     },
+     {
+      "name": "REYK00ISL",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/reyk00isl/REYK00ISL_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       2587383.9066,
+       -1043033.5603,
+       5716564.1753
+      ]
+     },
+     {
+      "name": "HOLB00CAN",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/holb00can/HOLB00CAN_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -2503040.8237,
+       -3188233.3421,
+       4908701.3939
+      ]
+     },
+     {
+      "name": "DJIG00DJI",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/djig00dji/DJIG00DJI_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       4583085.8342,
+       4250982.7457,
+       1266243.2749
+      ]
+     },
+     {
+      "name": "KIT300UZB",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/kit300uzb/KIT300UZB_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       1944944.6112,
+       4556652.3836,
+       4004326.0709
+      ]
+     },
+     {
+      "name": "ULAB00MNG",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/ulab00mng/ULAB00MNG_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -1257409.1125,
+       4099404.3184,
+       4707992.5358
+      ]
+     },
+     {
+      "name": "BOGT00COL",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/bogt00col/BOGT00COL_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       1744398.8602,
+       -6116036.9697,
+       512731.9685
+      ]
+     },
+     {
+      "name": "URUM00CHN",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/urum00chn/URUM00CHN_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       193030.0309,
+       4606851.296,
+       4393311.5338
+      ]
+     },
+     {
+      "name": "SVTL00RUS",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/svtl00rus/SVTL00RUS_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       2730154.9956,
+       1562364.9998,
+       5529989.4219
+      ]
+     },
+     {
+      "name": "HKSL00HKG",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/hksl00hkg/HKSL00HKG_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       -2393383.2171,
+       5393860.915,
+       2412592.1345
+      ]
+     },
+     {
+      "name": "WTZR00DEU",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/wtzr00deu/WTZR00DEU_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       4075580.2412,
+       931854.1293,
+       4801568.3234
+      ]
+     },
+     {
+      "name": "WTZS00DEU",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/wtzs00deu/WTZS00DEU_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       4075534.8785,
+       931822.6599,
+       4801609.2045
+      ]
+     },
+     {
+      "name": "GOPE00CZE",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/gope00cze/GOPE00CZE_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       3979315.8185,
+       1050312.8006,
+       4857067.2963
+      ]
+     },
+     {
+      "name": "GOP600CZE",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/gop600cze/GOP600CZE_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       3979319.0162,
+       1050312.4676,
+       4857064.7633
+      ]
+     },
+     {
+      "name": "GRAZ00AUT",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/graz00aut/GRAZ00AUT_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       4194423.492,
+       1162703.0403,
+       4647245.6154
+      ]
+     },
+     {
+      "name": "LEIJ00DEU",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/leij00deu/LEIJ00DEU_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       3898736.0858,
+       855345.5751,
+       4958372.6381
+      ]
+     },
+     {
+      "name": "FFMJ00DEU",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/ffmj00deu/FFMJ00DEU_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       4053455.5969,
+       617729.9873,
+       4869395.9125
+      ]
+     },
+     {
+      "name": "POTS00DEU",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/pots00deu/POTS00DEU_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       3800689.3313,
+       882077.6957,
+       5028791.5052
+      ]
+     },
+     {
+      "name": "PTBB00DEU",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/ptbb00deu/PTBB00DEU_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       3844059.6612,
+       709661.6309,
+       5023129.7392
+      ]
+     },
+     {
+      "name": "WROC00POL",
+      "rinex_path": "C:/GnssProcessor/data/2024-129/obs/wroc00pol/WROC00POL_R_20241290000_01D_30S_MO.rnx",
+      "position_ecef": [
+       3835750.9732,
+       1177250.2665,
+       4941605.4234
+      ]
+     }
+    ]
    },
    "unset": [],
    "exceptions": {
@@ -949,7 +1474,7 @@
    "name": "golden_field_n143_refound",
    "out": "config/golden/golden_field_n143_refound.json",
    "base": "config/golden/golden_field_refound.json",
-   "description": "FIELD bed, GPS + Galileo, 2026 day 143 (2026-12-06, the GPS + Galileo phase; the evaluation standard E26): exactly the generated golden_field_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef): the poster's day network, 55 stations, the 17 test receivers held out, built-in user WTZZ00DEU. This entry owns the day's keys; the GPS-only day file golden_field_gps_n143_refound takes them from here (pins_from). A field arm of the GPS + Galileo line on this day is a copy of this file. Exceptions: those of golden_field_refound.",
+   "description": "FIELD bed, GPS + Galileo, 2026 day 143 (2026-12-06, the GPS + Galileo phase; the evaluation standard E26): exactly the generated golden_field_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef): the poster's day network, 55 stations, the 17 test receivers held out, built-in user WTZZ00DEU. This entry owns the day's keys; the GPS-only day file golden_field_gps_n143_refound takes them from here (pins_from). A field arm of the GPS + Galileo line on this day is a copy of this file. Exceptions: those of golden_field_refound. Since 2026-12-17 without BOR100POL (card RPF): 54 stations.",
    "pins": {
     "data_download.year": 2026,
     "data_download.doy": 143,
@@ -1440,15 +1965,6 @@
        1177250.2986,
        4941605.4411
       ]
-     },
-     {
-      "name": "BOR100POL",
-      "rinex_path": "C:/GnssProcessor/data/2026-143/obs/bor100pol/BOR100POL_R_20261430000_01D_30S_MO.rnx",
-      "position_ecef": [
-       3738358.0965,
-       1148174.0463,
-       5021815.9582
-      ]
      }
     ],
     "network.closed_loop.station.rinex_path": "C:/GnssProcessor/data/2026-143/obs/wtzz00deu/WTZZ00DEU_R_20261430000_01D_30S_MO.rnx",
@@ -1465,7 +1981,7 @@
    "name": "golden_field_gps_n143_refound",
    "out": "config/golden/golden_field_gps_n143_refound.json",
    "base": "config/golden/golden_field_gps_refound.json",
-   "description": "FIELD bed, GPS ONLY, 2026 day 143 (card GOR step 14, 2026-12-01; the evaluation standard E26): exactly the generated golden_field_gps_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef), their values those of the E26 network base runs_gps/_tools/e26/base_gps_n143.json, taken from the poster's day network (55 stations, the 17 test receivers held out; built-in user WTZZ00DEU). A field arm of the GPS-only line on this day is a copy of this file. Exceptions: those of the base, verbatim.",
+   "description": "FIELD bed, GPS ONLY, 2026 day 143 (card GOR step 14, 2026-12-01; the evaluation standard E26): exactly the generated golden_field_gps_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef), their values those of the E26 network base runs_gps/_tools/e26/base_gps_n143.json, taken from the poster's day network (55 stations, the 17 test receivers held out; built-in user WTZZ00DEU). A field arm of the GPS-only line on this day is a copy of this file. Exceptions: those of the base, verbatim. Since 2026-12-17 without BOR100POL, taken from golden_field_n143_refound (card RPF): 54 stations.",
    "pins_from": "golden_field_n143_refound",
    "unset": [],
    "exceptions_from": "golden_field_gps_refound"
@@ -1474,7 +1990,7 @@
    "name": "golden_field_n144_refound",
    "out": "config/golden/golden_field_n144_refound.json",
    "base": "config/golden/golden_field_refound.json",
-   "description": "FIELD bed, GPS + Galileo, 2026 day 144 (2026-12-06, the GPS + Galileo phase; the evaluation standard E26): exactly the generated golden_field_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef): the poster's day network, 55 stations, the 17 test receivers held out, built-in user WTZZ00DEU. This entry owns the day's keys; the GPS-only day file golden_field_gps_n144_refound takes them from here (pins_from). A field arm of the GPS + Galileo line on this day is a copy of this file. Exceptions: those of golden_field_refound.",
+   "description": "FIELD bed, GPS + Galileo, 2026 day 144 (2026-12-06, the GPS + Galileo phase; the evaluation standard E26): exactly the generated golden_field_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef): the poster's day network, 55 stations, the 17 test receivers held out, built-in user WTZZ00DEU. This entry owns the day's keys; the GPS-only day file golden_field_gps_n144_refound takes them from here (pins_from). A field arm of the GPS + Galileo line on this day is a copy of this file. Exceptions: those of golden_field_refound. Since 2026-12-17 without BOR100POL (card RPF): 54 stations.",
    "pins": {
     "data_download.year": 2026,
     "data_download.doy": 144,
@@ -1965,15 +2481,6 @@
        1177250.2986,
        4941605.4411
       ]
-     },
-     {
-      "name": "BOR100POL",
-      "rinex_path": "C:/GnssProcessor/data/2026-144/obs/bor100pol/BOR100POL_R_20261440000_01D_30S_MO.rnx",
-      "position_ecef": [
-       3738358.0965,
-       1148174.0463,
-       5021815.9582
-      ]
      }
     ],
     "network.closed_loop.station.rinex_path": "C:/GnssProcessor/data/2026-144/obs/wtzz00deu/WTZZ00DEU_R_20261440000_01D_30S_MO.rnx",
@@ -1990,7 +2497,7 @@
    "name": "golden_field_gps_n144_refound",
    "out": "config/golden/golden_field_gps_n144_refound.json",
    "base": "config/golden/golden_field_gps_refound.json",
-   "description": "FIELD bed, GPS ONLY, 2026 day 144 (card GOR step 14, 2026-12-01; the evaluation standard E26): exactly the generated golden_field_gps_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef), their values those of the E26 network base runs_gps/_tools/e26/base_gps_n144.json, taken from the poster's day network (55 stations, the 17 test receivers held out; built-in user WTZZ00DEU). A field arm of the GPS-only line on this day is a copy of this file. Exceptions: those of the base, verbatim.",
+   "description": "FIELD bed, GPS ONLY, 2026 day 144 (card GOR step 14, 2026-12-01; the evaluation standard E26): exactly the generated golden_field_gps_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef), their values those of the E26 network base runs_gps/_tools/e26/base_gps_n144.json, taken from the poster's day network (55 stations, the 17 test receivers held out; built-in user WTZZ00DEU). A field arm of the GPS-only line on this day is a copy of this file. Exceptions: those of the base, verbatim. Since 2026-12-17 without BOR100POL, taken from golden_field_n144_refound (card RPF): 54 stations.",
    "pins_from": "golden_field_n144_refound",
    "unset": [],
    "exceptions_from": "golden_field_gps_refound"
@@ -1999,7 +2506,7 @@
    "name": "golden_field_n145_refound",
    "out": "config/golden/golden_field_n145_refound.json",
    "base": "config/golden/golden_field_refound.json",
-   "description": "FIELD bed, GPS + Galileo, 2026 day 145 (2026-12-06, the GPS + Galileo phase; the evaluation standard E26): exactly the generated golden_field_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef): the poster's day network, 55 stations, the 17 test receivers held out, built-in user WTZZ00DEU. This entry owns the day's keys; the GPS-only day file golden_field_gps_n145_refound takes them from here (pins_from). A field arm of the GPS + Galileo line on this day is a copy of this file. Exceptions: those of golden_field_refound.",
+   "description": "FIELD bed, GPS + Galileo, 2026 day 145 (2026-12-06, the GPS + Galileo phase; the evaluation standard E26): exactly the generated golden_field_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef): the poster's day network, 55 stations, the 17 test receivers held out, built-in user WTZZ00DEU. This entry owns the day's keys; the GPS-only day file golden_field_gps_n145_refound takes them from here (pins_from). A field arm of the GPS + Galileo line on this day is a copy of this file. Exceptions: those of golden_field_refound. Since 2026-12-17 without BOR100POL (card RPF): 54 stations.",
    "pins": {
     "data_download.year": 2026,
     "data_download.doy": 145,
@@ -2490,15 +2997,6 @@
        1177250.2986,
        4941605.4411
       ]
-     },
-     {
-      "name": "BOR100POL",
-      "rinex_path": "C:/GnssProcessor/data/2026-145/obs/bor100pol/BOR100POL_R_20261450000_01D_30S_MO.rnx",
-      "position_ecef": [
-       3738358.0965,
-       1148174.0463,
-       5021815.9582
-      ]
      }
     ],
     "network.closed_loop.station.rinex_path": "C:/GnssProcessor/data/2026-145/obs/wtzz00deu/WTZZ00DEU_R_20261450000_01D_30S_MO.rnx",
@@ -2515,7 +3013,7 @@
    "name": "golden_field_gps_n145_refound",
    "out": "config/golden/golden_field_gps_n145_refound.json",
    "base": "config/golden/golden_field_gps_refound.json",
-   "description": "FIELD bed, GPS ONLY, 2026 day 145 (card GOR step 14, 2026-12-01; the evaluation standard E26): exactly the generated golden_field_gps_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef), their values those of the E26 network base runs_gps/_tools/e26/base_gps_n145.json, taken from the poster's day network (55 stations, the 17 test receivers held out; built-in user WTZZ00DEU). A field arm of the GPS-only line on this day is a copy of this file. Exceptions: those of the base, verbatim.",
+   "description": "FIELD bed, GPS ONLY, 2026 day 145 (card GOR step 14, 2026-12-01; the evaluation standard E26): exactly the generated golden_field_gps_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef), their values those of the E26 network base runs_gps/_tools/e26/base_gps_n145.json, taken from the poster's day network (55 stations, the 17 test receivers held out; built-in user WTZZ00DEU). A field arm of the GPS-only line on this day is a copy of this file. Exceptions: those of the base, verbatim. Since 2026-12-17 without BOR100POL, taken from golden_field_n145_refound (card RPF): 54 stations.",
    "pins_from": "golden_field_n145_refound",
    "unset": [],
    "exceptions_from": "golden_field_gps_refound"
@@ -2524,7 +3022,7 @@
    "name": "golden_field_n146_refound",
    "out": "config/golden/golden_field_n146_refound.json",
    "base": "config/golden/golden_field_refound.json",
-   "description": "FIELD bed, GPS + Galileo, 2026 day 146 (2026-12-06, the GPS + Galileo phase; the evaluation standard E26): exactly the generated golden_field_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef): the poster's day network, 55 stations, the 17 test receivers held out, built-in user WTZZ00DEU. This entry owns the day's keys; the GPS-only day file golden_field_gps_n146_refound takes them from here (pins_from). A field arm of the GPS + Galileo line on this day is a copy of this file. Exceptions: those of golden_field_refound.",
+   "description": "FIELD bed, GPS + Galileo, 2026 day 146 (2026-12-06, the GPS + Galileo phase; the evaluation standard E26): exactly the generated golden_field_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef): the poster's day network, 55 stations, the 17 test receivers held out, built-in user WTZZ00DEU. This entry owns the day's keys; the GPS-only day file golden_field_gps_n146_refound takes them from here (pins_from). A field arm of the GPS + Galileo line on this day is a copy of this file. Exceptions: those of golden_field_refound. Since 2026-12-17 without BOR100POL (card RPF): 54 stations.",
    "pins": {
     "data_download.year": 2026,
     "data_download.doy": 146,
@@ -3015,15 +3513,6 @@
        1177250.2986,
        4941605.4411
       ]
-     },
-     {
-      "name": "BOR100POL",
-      "rinex_path": "C:/GnssProcessor/data/2026-146/obs/bor100pol/BOR100POL_R_20261460000_01D_30S_MO.rnx",
-      "position_ecef": [
-       3738358.0965,
-       1148174.0463,
-       5021815.9582
-      ]
      }
     ],
     "network.closed_loop.station.rinex_path": "C:/GnssProcessor/data/2026-146/obs/wtzz00deu/WTZZ00DEU_R_20261460000_01D_30S_MO.rnx",
@@ -3040,7 +3529,7 @@
    "name": "golden_field_gps_n146_refound",
    "out": "config/golden/golden_field_gps_n146_refound.json",
    "base": "config/golden/golden_field_gps_refound.json",
-   "description": "FIELD bed, GPS ONLY, 2026 day 146 (card GOR step 14, 2026-12-01; the evaluation standard E26): exactly the generated golden_field_gps_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef), their values those of the E26 network base runs_gps/_tools/e26/base_gps_n146.json, taken from the poster's day network (55 stations, the 17 test receivers held out; built-in user WTZZ00DEU). A field arm of the GPS-only line on this day is a copy of this file. Exceptions: those of the base, verbatim.",
+   "description": "FIELD bed, GPS ONLY, 2026 day 146 (card GOR step 14, 2026-12-01; the evaluation standard E26): exactly the generated golden_field_gps_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef), their values those of the E26 network base runs_gps/_tools/e26/base_gps_n146.json, taken from the poster's day network (55 stations, the 17 test receivers held out; built-in user WTZZ00DEU). A field arm of the GPS-only line on this day is a copy of this file. Exceptions: those of the base, verbatim. Since 2026-12-17 without BOR100POL, taken from golden_field_n146_refound (card RPF): 54 stations.",
    "pins_from": "golden_field_n146_refound",
    "unset": [],
    "exceptions_from": "golden_field_gps_refound"
@@ -3049,7 +3538,7 @@
    "name": "golden_field_n147_refound",
    "out": "config/golden/golden_field_n147_refound.json",
    "base": "config/golden/golden_field_refound.json",
-   "description": "FIELD bed, GPS + Galileo, 2026 day 147 (2026-12-06, the GPS + Galileo phase; the evaluation standard E26): exactly the generated golden_field_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef): the poster's day network, 55 stations, the 17 test receivers held out, built-in user WTZZ00DEU. This entry owns the day's keys; the GPS-only day file golden_field_gps_n147_refound takes them from here (pins_from). A field arm of the GPS + Galileo line on this day is a copy of this file. Exceptions: those of golden_field_refound.",
+   "description": "FIELD bed, GPS + Galileo, 2026 day 147 (2026-12-06, the GPS + Galileo phase; the evaluation standard E26): exactly the generated golden_field_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef): the poster's day network, 55 stations, the 17 test receivers held out, built-in user WTZZ00DEU. This entry owns the day's keys; the GPS-only day file golden_field_gps_n147_refound takes them from here (pins_from). A field arm of the GPS + Galileo line on this day is a copy of this file. Exceptions: those of golden_field_refound. Since 2026-12-17 without BOR100POL (card RPF): 54 stations.",
    "pins": {
     "data_download.year": 2026,
     "data_download.doy": 147,
@@ -3540,15 +4029,6 @@
        1177250.2986,
        4941605.4411
       ]
-     },
-     {
-      "name": "BOR100POL",
-      "rinex_path": "C:/GnssProcessor/data/2026-147/obs/bor100pol/BOR100POL_R_20261470000_01D_30S_MO.rnx",
-      "position_ecef": [
-       3738358.0965,
-       1148174.0463,
-       5021815.9582
-      ]
      }
     ],
     "network.closed_loop.station.rinex_path": "C:/GnssProcessor/data/2026-147/obs/wtzz00deu/WTZZ00DEU_R_20261470000_01D_30S_MO.rnx",
@@ -3565,7 +4045,7 @@
    "name": "golden_field_gps_n147_refound",
    "out": "config/golden/golden_field_gps_n147_refound.json",
    "base": "config/golden/golden_field_gps_refound.json",
-   "description": "FIELD bed, GPS ONLY, 2026 day 147 (card GOR step 14, 2026-12-01; the evaluation standard E26): exactly the generated golden_field_gps_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef), their values those of the E26 network base runs_gps/_tools/e26/base_gps_n147.json, taken from the poster's day network (55 stations, the 17 test receivers held out; built-in user WTZZ00DEU). A field arm of the GPS-only line on this day is a copy of this file. Exceptions: those of the base, verbatim.",
+   "description": "FIELD bed, GPS ONLY, 2026 day 147 (card GOR step 14, 2026-12-01; the evaluation standard E26): exactly the generated golden_field_gps_refound.json with only the day's keys pinned (data_download.year, data_download.doy, files.observation_path, network.stations, network.closed_loop.station.rinex_path, network.closed_loop.station.position_ecef), their values those of the E26 network base runs_gps/_tools/e26/base_gps_n147.json, taken from the poster's day network (55 stations, the 17 test receivers held out; built-in user WTZZ00DEU). A field arm of the GPS-only line on this day is a copy of this file. Exceptions: those of the base, verbatim. Since 2026-12-17 without BOR100POL, taken from golden_field_n147_refound (card RPF): 54 stations.",
    "pins_from": "golden_field_n147_refound",
    "unset": [],
    "exceptions_from": "golden_field_gps_refound"

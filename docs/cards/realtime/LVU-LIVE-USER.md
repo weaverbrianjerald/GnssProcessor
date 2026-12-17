@@ -10,8 +10,9 @@
   the key, the shared module `app/ClosedLoopUser` and proofs 1 and 2 are in card RGW, entry of 2026-12-17) carried on:
   the plain rehearsal at speed 10 against its forecast; the epoch closed on the receiver's last block (67e0f3c); the
   RTCM input with the station's header from keys (b22e977, d0ba252, 0d4e32c; int 957b193); speed 1 for one hour on
-  the RTCM stream (section 6). Open: the events at speed 10, the field producer's list (section 6), the live
-  start latch of the group delays, a live a priori.
+  the RTCM stream (section 6); the events at speed 10 (section 8). Open: the field producer's list as round 37
+  (sections 6 to 8, with the position stream of section 7), the satellites that rise after a warm seam (section 8),
+  the live start latch of the group delays, a live a priori.
 - **source:** the managing session's orders of 2026-12-17: the rehearsal (`LIVE_REHEARSAL_SPEC.md`), the epoch-close
   mend, the RTCM desk (`RTCM_LIVE_DESK.md`) and this card; gate folder `D:/GnssProcessorSupport/gates/live_rehearsal`.
 
@@ -21,8 +22,10 @@ and its integers at 346 of 346 epochs (arc constants and reference satellite tak
 MSM7. The plain rehearsal (two processes on one clock, speed 10, six hours) met its forecast: no epoch missed, the
 product and the filter equal to their unpaced runs. Closing an epoch on the receiver's last block cut a 1 s row's age
 from 1.1 to 0.11 s of data. At speed 1 for one hour no epoch was missed, carried rows stayed under 0.5 s of wall
-except while the CPU was saturated, and the filter sat 0.1 mm (median) from the replay. Open: the events, the
-field producer's list, a live a priori.
+except while the CPU was saturated, and the filter sat 0.1 mm (median) from the replay. At speed 10, stalls of
+3 and 10 minutes, a warm restart and a user joining five hours late changed no integer; a cold restart released
+every hold for 30 minutes and more (section 8). Open: the field producer's list (round 37, with an NMEA position
+stream, section 7), a live a priori.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -268,3 +271,59 @@ warm-restart event has been seen:
    snapshot; the cold-restart event shows which satellites step.
 
 The forecast's four design points for a producer that restarts without a snapshot stay on the forecast page.
+
+## 7. 2026-12-17: a position stream for the field (an item of the field producer's list)
+
+The managing session's order of 2026-12-17, read from the stalls at speed 10 (`EVENTS10_RESULTS.md` of the gate
+folder). The live user's only position output, second by second, is a log file, `logs/closed_loop_carry.csv`: one
+row a second with the source (`update`, `carry` or `outage`), the update the position is carried from
+(`anchor_tow`), its age (`span_s`), the position in ECEF and its 3D accuracies. A person in the field, a controller or
+a comparison receiver needs a position stream. The list of section 6 takes it after its two items of the restart (1
+and 2) and before its items 3 to 5:
+
+**A position stream: NMEA GGA and GST once a second, on a TCP port or to a file.**
+
+- GGA quality 4 for an update, or for a carried second whose update holds integers; 5 without held integers. No
+  sentence when there is no position (an outage, or a second the carry refuses).
+- The age of the differential data in GGA is `span_s`: the seconds since the update the position is carried from,
+  which is the network's silence as the user sees it.
+- GST from the stated accuracies. The update rows of the trace give them by axis (`sig_e_m`, `sig_n_m`, `sig_u_m` of
+  `closed_loop_trace.csv`); the carried rows print 3D values only (`sig_anchor_3d_m`, `sig_carry_3d_m`, `sig_3d_m`),
+  so GST needs the carried covariance by axis.
+- In the code (int a4b3a41): `realtime.output_type` documents the values `console`, `file` and `nmea`
+  (`include/config/GnssConfigTypes.hpp`); the loader reads it and the real-time configuration line prints it, and
+  no code writes NMEA. The `nmea_gga` key of the NTRIP input is the sentence sent to a caster, not an output.
+
+No code for it before it is ordered.
+
+## 8. 2026-12-17: the events at speed 10, and the next reading
+
+Engine m1217r35 (774e83fabf8716b5, Release of 55979b2). Each event its own run of 40 minutes of data (03:00 to
+03:40 of day 316; the late join 05:00 to 05:40): the producer x2t4 from 00:00, paced at speed 10 from the window's
+start, the user COVL from the roof's 1 s SBF file with a wait of 60 s. Each graded against its own replay and an
+unpaced control. Forecast: `gates/live_rehearsal/FORECAST_events10.md`; results, with the second-by-second view of
+the person in the field: `gates/live_rehearsal/EVENTS10_RESULTS.md`, sections 1 to 5.
+
+| event | producer | user against its replay | what the person in the field sees |
+|---|---|---|---|
+| stall of 3 min at 03:12 | product equal to its unpaced control | 5 network epochs came after the wait and were skipped; integers 0 of 558 different; updates after the stall 0.32 mm median, 3.42 mm largest | the position carried for 120 s, then 101 s without one; the first position back is already fixed |
+| stall of 10 min at 03:12 | product equal to its control | 19 network epochs skipped; integers 0 of 432 different, 9 held before and after; updates after 3.12 mm median, 5.80 mm largest | carried for 120 s (stated 2.49 to 2.76 cm, actual 2.00 to 4.13 cm), then 540 s without a position; the first position back is already fixed |
+| cold restart at 03:10 | one reopen of the product; the start latch moves no GPS or Galileo satellite (QZSS J08 +0.14 m, not on the product) | every hold released, none again to 03:40:59; 0 wrong integers | float positions 11 to 85 cm by minute, stated 1.24 to 1.49 m: 30 minutes and more without a fix |
+| warm restart at 03:10 | resumed from the 03:09:30 snapshot; the seam mark tested 22 keys and marked none | 9 held before, at and after the resume; integers 0 of 594 different; updates after 0.51 mm median, 15.6 mm largest | nothing: the fixed position every second, one carry of up to 79 s |
+| a user joining at 05:00 | 600 records before the join | the same 80 update epochs; integers 0 of 714 different; positions 0.28 mm largest | the first hold at 05:06:00, as a user started with the network would have it from that moment |
+
+The cold restart against the warm restart decides the field producer (the managing session, 2026-12-17): it writes a
+snapshot at every epoch and resumes from it. The list of section 6 is ordered as round 37: (1) the live posture as
+one file, (2) a supervisor that restarts the producer without a person, (3) the new-run mark on the wire, checked by
+the live user while it runs (designs of 1 and 3: `gates/live_rehearsal/ROUND37_DESIGN.md`). Measured for item 1 on
+the warm event's producer (45 stations): one snapshot is 3.5 MB and costs 111 ms of wall per epoch (median over 359
+unpaced epochs); it is written after the epoch's product records and their flush, so it delays the next epoch, never
+the one the user reads.
+
+**The next reading (named, not solved).** After the warm seam, the satellites that rise later (E16 from 03:15; E12 and
+G21 from 03:25; G29 from 03:37) start up to 25 cm apart from the uninterrupted product in phase bias and come within
+6 cm in 15 minutes; G21's C1W code bias stays 63 mm apart to the end. The keys present at the seam drift apart only
+slowly (phase biases between satellites 0.5 to 2.6 mm median over the half hour). The risers bring the user's
+largest step (15.6 mm at 03:24 to 03:26). Candidates: what the snapshot does not carry (section 6, item 4), or the
+fault of the risers of the GPS + Galileo port, a level given at birth by one or two low links (the managing
+session's reading).
