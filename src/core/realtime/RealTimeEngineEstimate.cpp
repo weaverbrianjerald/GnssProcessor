@@ -294,8 +294,13 @@ void RealTimeEngine::applyNetworkZwdPrior_(RtEpochContext& ctx) {
     const int no_epoch_before = zwd_prior_->counters().no_epoch;
     const ZwdSeedDecision d = zwd_prior_->decide(tow_s, sd, config_.getInitialStd().troposphere);
     if (regional_wire_ && regional_wire_->fill.zwd != nullptr && zwd_prior_->counters().no_epoch > no_epoch_before) {
-        ++regional_wire_->counts.seed_missing;   // a missing network epoch on the wire: withheld, or not in the product
-        if (regional_wire_->fill.events.withheldAt(tow_s)) ++regional_wire_->counts.seed_missing_withheld;
+        const RegionalWireEvents& ev = regional_wire_->fill.events;
+        if (ev.pair_ended && tow_s >= ev.pair_ended_s - 0.5) {
+            ++regional_wire_->counts.seed_after_end;   // the pair ended (card RGW): not a missing network epoch
+        } else {
+            ++regional_wire_->counts.seed_missing;   // a missing network epoch on the wire: withheld, or not in it
+            if (ev.withheldAt(tow_s)) ++regional_wire_->counts.seed_missing_withheld;
+        }
     }
     if (!d.apply) return;
     const auto i = static_cast<Eigen::Index>(ti);
@@ -334,8 +339,12 @@ void RealTimeEngine::countRegionalPlaneEpoch_(double gps_seconds, bool has_epoch
     if (!regional_wire_ || regional_wire_->fill.iono == nullptr) return;   // the counts below: the wire only
     RegionalWireUser& wire = *regional_wire_;
     if (!has_epoch) {
-        ++wire.counts.plane_missing;
-        if (wire.fill.events.withheldAt(gps_seconds)) ++wire.counts.plane_missing_withheld;
+        if (wire.fill.events.pair_ended && gps_seconds >= wire.fill.events.pair_ended_s - 0.5) {
+            ++wire.counts.plane_after_end;   // the pair ended (card RGW): not a missing network epoch
+        } else {
+            ++wire.counts.plane_missing;
+            if (wire.fill.events.withheldAt(gps_seconds)) ++wire.counts.plane_missing_withheld;
+        }
     }
     std::set<std::string> active;
     for (const auto& r : dec.sats)

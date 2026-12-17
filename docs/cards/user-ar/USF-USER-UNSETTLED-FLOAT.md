@@ -7,16 +7,18 @@
 - **status:** open
 - **summary:** Until the network has settled a satellite, its stream marks that satellite at every epoch, and the user restarts both of
   its ambiguities each time. The key `network.closed_loop.unsettled_float` keeps their ionosphere-free part instead. Default off, armed
-  nowhere; its first runs (2026-12-07) were stopped by a line set beforehand.
+  nowhere; its runs on the global network (2026-12-07) and on the dense Oregon network (2026-12-17) were each stopped
+  by a line set beforehand.
 - **source:** the design `D:/GnssProcessorSupport/gates/unsettled_float/DESIGN.md` (2026-12-05); the specification and the results of
   the first runs, `UNSETTLED_MARK_SPEC.md`, `MARK_FORECAST.md` and `UNSETTLED_MARK_STAGE1.md` in
-  `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/`.
+  `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/`. The Oregon runs: `USF_OREGON_SPEC.md` (forecast and results) and
+  `WRONG_HOLD_1217.md` (the wrong set read at the desk) in `D:/GnssProcessorSupport/gates/oregon_ge_2026-12-16/`.
 
-**Outcome.** Default off and armed nowhere. The first runs, 74 GPS-only starts, stopped at the line on the stated error: at 146_kokb the
-error is over three stated sigmas for 45 minutes more. No wrong integer was fixed, in the simulator or in the field, and the first hour
-is better: at twelve poor starts of day 146 the middle error goes from 24.6 to 17.0 cm. But at two of them the kept float states less
-error, so one satellite is refused at the fixing, and the others with it. The managing session keeps the key off. A regional network,
-where the key should matter most, is not tested.
+**Outcome.** Default off and armed nowhere. Two stages were stopped by lines set before them. On the global network (2026-12-07,
+74 GPS-only starts) a kept float that stated less error was refused at one satellite and held the others back. On the Oregon network
+(2026-12-17, 294 starts) the kept float is nearer its integer and states its error honestly (z 0.99 against the control's 0.69), and the
+GPS-only first hold comes 4 minutes sooner, but one start holds a wrong set for 121 minutes at 0.20 to 0.40 m. With two systems the key
+gains nothing. The key stays off and no larger stated sigma is built.
 
 ## 2026-12-08, 00:44: the key and its first runs
 
@@ -97,3 +99,71 @@ converged, which the evaluation standard excludes.
 2. A whole set refused for one satellite.
 3. The regional case: on the Oregon network every satellite pass opens unsettled, for 28 minutes in the middle. The simulator's result
    speaks for it.
+
+## 2026-12-17, 00:00: the regional case, the Oregon network (294 starts)
+
+Source: `D:/GnssProcessorSupport/gates/oregon_ge_2026-12-16/USF_OREGON_SPEC.md` (forecast written 2026-12-16 22:18, before
+the runs; results in its section 7) and `WRONG_HOLD_1217.md` (the wrong set, read at the desk on 2026-12-17). Engine
+m1216r33 (sha256[:16] 2b1777d92b3f5f59, the Release of fa9d826), the users MCSO, TDLS, COND, UKIA, CABL, OAKR and P381,
+2026 days 316 and 318, seven start hours, 3 h starts, 98 a row, every exit 0. Runs: `D:/GnssProcessorSupport/runs_oge/`,
+`_rap_OGcaK_*`, `_rap_OGcaU_*`, `_rap_OGcbU_*` (the base `_rap_OGcb_*` is card ORG4's). Marks: shown unless marked.
+
+The rows: OGcaK is GPS only with the regional pair and the key off (the control, equal to the earlier row OGca of
+m1216r32 to the byte at 98 of 98 starts). OGcaU is the same with the key at `step_variance`. OGcbU against OGcb is the
+same pair of rows with two systems.
+
+| line | GPS only with the pair, OGcaU against OGcaK | two systems with the pair, OGcbU against OGcb |
+|---|---|---|
+| the key acts | entered 637, kept 32,779 satellite-epochs, settled 572, lost while unsettled 9 | entered 1,092, kept 56,386, settled 964, lost 15 |
+| integers | **one wrong set: 318_18_oakr, minutes 58.5 to 179.5, 3D 0.20 to 0.40 m with 0.024 to 0.029 m stated. G08 and G30 held 1 to 2 cycles off the control's** | 0 different (GPS 399,911 and Galileo 338,118 satellite-epoch-signals) |
+| holds lost | 0 | 0 |
+| minutes over three stated sigmas | **122.0 against 14.5 (bar 24.5): fails**, all at 318_18_oakr | 0.0 against 0.0 |
+| first lasting hold, median | 37.75 to 33.75 min (71 sooner, 0 later) | 8.50 to 8.50 min (12 sooner, 0 later) |
+| the 18:00 starts, days 316 and 318 | 85.0 and 78.0 to 63.0 and 59.0 min | 8.5 and 12.5, unchanged |
+| settled 3D median (from minute 60) | 1.27 to 1.12 cm | 0.96 to 0.91 cm |
+
+### The two facts, side by side
+
+The kept float against the integer the same pair is later held at in the same start, in narrow-lane cycles, in the first
+5 minutes after the satellite settles (settles 30 minutes or more into a start, reader `og_usf_offset.py`):
+
+| | offset, median | stated sigma, median | z, root mean square |
+|---|---|---|---|
+| GPS only, kept float (415 settles) | 0.059 | 0.087 | 0.99 |
+| the same pairs and epochs in the control | 0.070 | 0.150 | 0.69 |
+| two systems, kept float (647 settles) | 0.047 | 0.081 | 0.94 |
+| the same in the control | 0.053 | 0.125 | 0.62 |
+
+1. **The kept float is nearer its integer and honest:** its stated sigma is about its true error (z 0.94 to 0.99).
+2. **The fixing tests live on the margin of floats that state about 1.5 times their error:** the control's float states
+   1.45 to 1.6 times its error (z 0.62 to 0.69), and the ratio 4, the success rate 0.99 and the pair test were set on
+   floats of that kind. An honest float takes the margin away. At 318_18_oakr the wrong set was taken at a success rate
+   of 0.99003 against 0.99 and a ratio of 4.12 against 4.0, the nearest its bars of all 196 Oregon opening fixes (no
+   right start lower in both). The control at the same epoch had a success rate of 0.821 and was refused. Stage 1's
+   G04 at KOKB is the same mechanism with the opposite outcome (a right set refused by the pair test).
+
+The second fact likely explains the minutes that the user's phase-colour dose gains (card
+[PCD](PCD-USER-PHASE-COLOUR-DOSE.md)): a dose that makes the float state its error honestly passes the same tests sooner
+and nearer their margin. Not measured: the dosed float's offset against its later integer before the hold.
+
+Likely, not built: to keep the control's margin, a kept float's stated sigma would be multiplied by about 1.4 (GPS only)
+to 1.5 (two systems) in its first 5 minutes after it settles. The global network gives no like reading (after minute 30,
+0 of 6 settles of stage 1 are read before their hold).
+
+### What the user's own tests said at the wrong set (desk)
+
+From the fix to the end of the start (121 minutes): the post-fit phase within 2.76 of its stated sigma and the code within
+2.16. The innovation identification named nothing (the named reset is set in the GPS-only Oregon cases). The gross-row
+test declared nothing, the jump tests flagged no held satellite, and the pair test refused joins at 27 epochs (a right
+start of the same receiver on the other day has 28). One pair joined after the first set, and the control took 9. Read
+with two older wrong sets (154_utqi, global GPS only, and 154_wuh2, global two systems with the pooled dose of card PCD),
+no reading of the user's own separates all three from the right starts of their sets while held. The held set's share
+of the searched pairs separates the two GPS-only ones from 10 minutes after the hold, and the regional plane's
+ionosphere test the Oregon one from minute 85.5 (`WRONG_HOLD_1217.md`).
+
+### The decision
+
+Decided by the managing session on 2026-12-17: the bar holds, one wrong hold, and the key stays off. No build for a larger
+stated sigma: in the stage's case (two systems with the pair) the key gains 0.0 minutes, so a mend would serve GPS only
+alone. Of the open items of 2026-12-08, the third (the regional case) is answered. The first (the stated error of a kept
+float) is measured above and not mended. The second (a whole set refused for one satellite) is not read here.

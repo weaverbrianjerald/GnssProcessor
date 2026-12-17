@@ -682,6 +682,17 @@ void RealTimeEngine::buildRegionalWire_() {
         for (const NetworkProductRecord& rec : *regional_records_) regionalAddEpoch(rec, wire.fill);
     if (regional_statuses_ != nullptr)
         for (const NetworkProducerStatus& st : *regional_statuses_) regionalAddStatus(st, wire.fill);
+    logRegionalPairEnd_();
+}
+
+/**
+ * @brief Log the regional pair's end once (card RGW: a K block or an S posture that differs from the first).  The
+ *        whole fill logs it at the start, naming the record's epoch; the growing tables at the handover of that record.
+ */
+void RealTimeEngine::logRegionalPairEnd_() {
+    if (!regional_wire_ || !regional_wire_->fill.events.pair_ended || regional_wire_->pair_end_logged) return;
+    regional_wire_->pair_end_logged = true;
+    log_manager_.getLogger("rt_engine")->warn("{}", regionalPairEndLine(regional_wire_->fill.events));
 }
 
 bool RealTimeEngine::regionalWireGrowing() const {
@@ -689,7 +700,9 @@ bool RealTimeEngine::regionalWireGrowing() const {
 }
 
 void RealTimeEngine::regionalWireAdd(const NetworkProductRecord& rec) {
-    if (regionalWireGrowing()) regionalAddEpoch(rec, regional_wire_->fill);
+    if (!regionalWireGrowing()) return;
+    regionalAddEpoch(rec, regional_wire_->fill);
+    logRegionalPairEnd_();
 }
 
 void RealTimeEngine::regionalWireAddStatus(const NetworkProducerStatus& status) {

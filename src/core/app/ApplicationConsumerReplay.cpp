@@ -40,6 +40,7 @@
 
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "config/UserCarryConfig.hpp"        // the outage bound and the network interval (card U1S)
 #include "config/UserZwdPriorConfig.hpp"     // zwd_prior_source (card RGW)
 #include "network/solve/Sbasis.hpp"   // kWindUpYawModelId (wind-up model revision pin)
 #include "logging/LogManager.hpp"
@@ -529,9 +530,19 @@ int Application::runConsumerReplay() {
     // The network records reach the user only through the handover (card RGW version 2): every record and heartbeat
     // at or before the processed epoch, in file order, into the store and its emitter, the wire chain and the
     // regional pair's growing tables.  With network.closed_loop.epoch_wait_s 0 (the default) each observation epoch
-    // is handed over at once, as before; above 0 an observation epoch waits in `pending` until its network epoch is
-    // complete, withheld, missed or found between network epochs (replay_latency_s delays each record's visibility).
-    NetworkEpochQueue handover(cl.epoch_wait_s, cl.replay_latency_s, sync_tol);
+    // is handed over at once, as before; above 0 an observation epoch of the user's receiver waits in `pending` until
+    // its network epoch is complete, withheld, missed or found between network epochs (replay_latency_s delays each
+    // record's visibility), and the queue decides whether it runs, is skipped, or runs without the pair (an outage).
+    // The outage bound is the carry's longest span (network.closed_loop.outage_after_s, 120 s) and the grid before
+    // two records are known is the network interval the user is told (network.closed_loop.network_interval_s,
+    // 30 s): one constant each, owned by the carry's settings (config/UserCarryConfig.hpp), read by the carry and
+    // by this queue alike.  Their defaults apply when the closed_loop object holds none.
+    const UserCarryConfig carry_defaults;
+    const UserCarryConfig& carry_cfg = cl.carry ? *cl.carry : carry_defaults;
+    const double outage_after_s = carry_cfg.outage_after_s;
+    const double network_interval_s = carry_cfg.network_interval_s;
+    NetworkEpochQueue handover(cl.epoch_wait_s, cl.replay_latency_s, sync_tol, outage_after_s, network_interval_s);
+    std::size_t n_rx_missing = 0;   // observation epochs without the user's receiver (never queued, never decided)
     handover.stage(records, statuses);
     const bool regional_growing = consumer.regionalWireGrowing();
     const auto hand_over_record = [&](const NetworkProductRecord& rec) {
@@ -558,14 +569,13 @@ int Application::runConsumerReplay() {
     // (the live path does not hold a second back for an undecided network epoch before it).
     std::set<const SyncedEpoch*> carried_on_arrival;
 
-    // One observation epoch through the filter, after the handover of its network epoch.  `newest_s` is the newest
-    // observation epoch read (the receiver's clock); it equals the epoch's own time without a wait.
-    const auto process_one = [&](const SyncedEpoch& se, double newest_s) {
+    // One observation epoch through the filter, after the handover of the network records at or before it.
+    const auto process_one = [&](const SyncedEpoch& se) {
         const double now_s = TimeUtils::continuousGpsSeconds(se.time);
         LogManager::setCurrentEpochTime(se.time);
 
         // Hand over the network records of this epoch.
-        const std::size_t replayed_here = handover.handOver(now_s, newest_s, hand_over_record, hand_over_status);
+        const std::size_t replayed_here = handover.handOver(now_s, hand_over_record, hand_over_status);
         if (replayed_here == 0) ++n_no_products;
         // The broadcast records transmitted by this epoch, so the stamped record
         // of every replayed C record is held (the producer fed the store the same way).
@@ -684,9 +694,9 @@ int Application::runConsumerReplay() {
                       enu.x(), enu.y(), enu.z(), handover.recordsHandedOver(), records.size());
     };
 
-    // Under the cadence "network_epochs" (card U1S) an epoch the handover does not give to the filter still reaches
-    // the user: a second between network epochs is carried, and a withheld or missed network epoch folds its flags
-    // into the buffer for the next update while the carry goes on.  Under "every_epoch" it is only counted.
+    // Under the cadence "network_epochs" (card U1S) an epoch the queue skips still reaches the user: a second
+    // between network epochs is carried, and a withheld or missed network epoch folds its flags into the buffer
+    // for the next update while the carry goes on.  Under "every_epoch" the queue's count is all.
     const auto carry_skipped = [&](const SyncedEpoch& e, NetworkEpochState why) {
         if (!consumer.cadenceAtNetworkEpochs()) return;
         const auto it = e.by_station.find(cl.station.name);
@@ -712,8 +722,10 @@ int Application::runConsumerReplay() {
         carried_on_arrival.insert(&e);
     };
 
-    // The waiting observation epochs whose network epoch is decided, in order: complete ones through the filter, the
-    // others skipped and counted (the update of t_n never runs without the network's rows).
+    // The waiting observation epochs whose network epoch is decided, in order: a complete one through the filter with
+    // the network's rows; one off the network's grid never (the carry's); a missed or withheld network epoch skipped
+    // (the update of t_n never runs without the network's rows), or, past the outage bound, run without the pair as
+    // before version 2.  The queue counts each at both edges.
     const auto drain = [&](double newest_s) {
         while (!pending.empty()) {
             const SyncedEpoch& head = *pending.front();
@@ -721,12 +733,12 @@ int Application::runConsumerReplay() {
             const NetworkEpochState state = handover.state(t_n, newest_s);
             if (state == NetworkEpochState::Waiting) return;
             pending.pop_front();
-            if (state == NetworkEpochState::Complete) {
-                process_one(head, newest_s);
-            } else {
-                handover.skip(t_n, state);
+            const NetworkEpochAction action = handover.decide(t_n, state, newest_s);
+            if (action == NetworkEpochAction::Skip) {
                 carry_skipped(head, state);
+                continue;
             }
+            process_one(head);
         }
     };
 
@@ -769,10 +781,14 @@ int Application::runConsumerReplay() {
             }
         }
         if (!handover.waits()) {   // no wait: the epoch's network records at once (before version 2)
-            process_one(se, now_s);
+            process_one(se);
             continue;
         }
-        pending.push_back(&se);
+        // An epoch without the user's receiver is not the user's t_n: never queued, so never skipped or run; the
+        // network records of its time go into the store at the next handover, in order.
+        const auto own = se.by_station.find(cl.station.name);
+        if (own == se.by_station.end() || own->second.empty()) ++n_rx_missing;
+        else pending.push_back(&se);
         drain(now_s);
         carry_on_arrival(se);
     }
@@ -780,7 +796,8 @@ int Application::runConsumerReplay() {
     // holds (an epoch whose network record exists is complete, as at latency 0).
     if (handover.waits()) {
         drain(std::numeric_limits<double>::infinity());
-        log->info("Consumer replay: {}", handover.runEndLine());
+        log->info("Consumer replay: {} Observation epochs without the user's receiver: {}.", handover.runEndLine(),
+                  n_rx_missing);
     }
     cl_trace.flush();
     if (cl_pfs_trace.is_open()) {
