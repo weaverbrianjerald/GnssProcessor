@@ -18,11 +18,47 @@
 #include "rinex/RinexParser.hpp"   // RinexObservation
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <utility>
 #include <vector>
 #include <cstdint>
 
 namespace GnssProcessor {
+
+/**
+ * @brief The header of one decoded MSM frame: what a caller needs to join a receiver's messages into epochs.
+ *
+ * The multiple-message bit (DF393) is the receiver's end-of-epoch mark: it is set on every MSM of an epoch but the
+ * last one (RTCM 10403.3), across all systems of the station.
+ */
+struct RtcmMsmFrameHeader {
+    int      msg_type{ 0 };                   ///< DF002 (for example 1077 GPS MSM7, 1097 Galileo MSM7).
+    System   system{ System::Unknown };       ///< The message's system.
+    int      msm_subtype{ 0 };                ///< 4, 5 or 7.
+    int      station_id{ 0 };                 ///< DF003.
+    GnssTime epoch_time{ 0, 0.0 };            ///< The epoch on the GPS time scale (week from the parser's anchor).
+    bool     multi_message{ false };          ///< DF393: true when more MSM messages of the same epoch follow.
+};
+
+/**
+ * @brief Whether a message type is an MSM6 (1076, 1086, 1096, ...), which this code does not decode.
+ * @param msg_type The DF002 message type.
+ * @return True for the MSM6 type of any system.
+ */
+bool isRtcmMsm6Type(int msg_type);
+
+/**
+ * @brief The epoch of an MSM frame of GPS, Galileo, QZSS or BeiDou, read from its header without decoding it.
+ *
+ * The week is the one that puts the epoch nearest to @p near_gps_s (BeiDou's epoch is moved from BDT by 14 s).
+ * GLONASS MSM (a day and time of day) and every other message return false.
+ *
+ * @param frame       One complete RTCM 3 frame (preamble 0xD3, length, payload, CRC).
+ * @param near_gps_s  A time near the epoch (continuous GPS seconds), for the week.
+ * @param seconds     Written: the epoch (continuous GPS seconds).
+ * @return False when the frame is not an MSM of those systems or is shorter than its epoch field.
+ */
+bool rtcmMsmEpochSeconds(const std::vector<uint8_t>& frame, double near_gps_s, double& seconds);
 
 /**
  * @class RtcmParser
@@ -211,6 +247,22 @@ public:
     ///         not its body decoded; -1 before any frame and after @c clear().
     int lastMessageType() const { return last_msg_type_; }
 
+    /// @brief The header of the frame just decoded when it was an MSM (MSM4, MSM5 or MSM7) that decoded whole.
+    /// @return The header, else nothing (another message, a failed decode, or after @c clear()).
+    const std::optional<RtcmMsmFrameHeader>& lastMsmHeader() const { return last_msm_; }
+
+    /**
+     * @brief Give the stream-time tracker its first value from outside the stream.
+     *
+     * A file of another day replayed now would otherwise take its first week from the host clock.  The live user
+     * passes the time of the network's first record.  Does nothing once the tracker holds a value.
+     *
+     * @param gps_s Continuous GPS seconds near the stream's first epoch.
+     */
+    void seedTimeAnchor(double gps_s) {
+        if (time_anchor_gps_s_ <= 0.0 && gps_s > 0.0) time_anchor_gps_s_ = gps_s;
+    }
+
     /// Most GLONASS 1020 records held before a stream epoch is known (see the class
     /// documentation).  Twice the 24-slot constellation: a navigation-only input
     /// fills it within the first broadcast cycles.
@@ -306,6 +358,7 @@ private:
     std::filesystem::path file_path_;
     int last_msg_type_{-1};
     SsrHeader last_ssr_header_{};
+    std::optional<RtcmMsmFrameHeader> last_msm_;   ///< The header of the frame just decoded, when an MSM.
 
     /// Last decoded stream epoch as continuous GPS seconds (week·604800 + tow);
     /// < 0 until the first time-bearing frame.  Kept across clear() (see the class

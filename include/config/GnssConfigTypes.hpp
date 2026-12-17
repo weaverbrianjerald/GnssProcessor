@@ -109,6 +109,19 @@ namespace GnssProcessor {
         /// JSON coordinates take precedence, so this is false whenever the config
         /// supplies them.  Logged per station at roster build (RTA-12).
         bool position_from_sif{ false };
+        /// @name The header of a receiver without an observation file (read for network.closed_loop.station only)
+        /// A live stream (RTCM, SBF) carries no RINEX header.  The live user (network.closed_loop.live) with an empty
+        /// @c rinex_path takes the antenna, its eccentricity, the a priori and the receiver type from these keys.  The
+        /// receiver's own RTCM 1033 and 1006 are compared with them; a difference is logged, never applied.
+        /// @{
+        std::string antenna;                                          ///< ANT # / TYPE model, its ANTEX name (e.g. "LEIAR25.R3").
+        std::string radome;                                           ///< ANT # / TYPE radome code; empty reads "NONE".
+        std::array<double, 3> antenna_delta_hen{ 0.0, 0.0, 0.0 };     ///< ANTENNA: DELTA H/E/N (m), the marker to the ARP.
+        std::array<double, 3> approx_position_ecef{ 0.0, 0.0, 0.0 };  ///< APPROX POSITION XYZ (m): the marker's a priori.
+        bool has_approx_position{ false };                            ///< True when @c approx_position_ecef was given.
+        std::string receiver_type;                                    ///< REC # / TYPE (the fixing gate's receiver class).
+        bool has_header{ false };                                     ///< True when any of these keys was given.
+        /// @}
         /// Live transport for the streaming front-end (default: none).
         /// Ignored entirely under batch processing (network.streaming off).
         StationTransportConfig transport;

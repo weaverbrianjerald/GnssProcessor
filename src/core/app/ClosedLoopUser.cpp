@@ -95,11 +95,24 @@ std::size_t closedLoopSkippedFlags(ClosedLoopLliCarry& carry, const std::vector<
 // The configuration, the settings line and the S line
 // ---------------------------------------------------------------------------------------------------------------------
 
-std::string closedLoopUserStationProblem(const ClosedLoopConfig& cl) {
+std::string closedLoopUserStationProblem(const ClosedLoopConfig& cl, bool live) {
+    // A receiver without an observation file (the live user of a stream): the header from the station's keys.
+    const bool header_from_keys = live && cl.station.rinex_path.empty() && cl.station.has_header;
     // Without truth there is nothing to grade against, so this is fatal rather than a "disable the harness" degrade.
-    if (cl.station.name.empty() || cl.station.rinex_path.empty() || !cl.station.has_position)
+    if (cl.station.name.empty() || (cl.station.rinex_path.empty() && !header_from_keys) || !cl.station.has_position)
         return "network.closed_loop.station is incomplete — it needs name + rinex_path + position_ecef (the truth "
                "coordinates the position error is graded against).";
+    if (header_from_keys) {
+        if (cl.station.antenna.empty() || !cl.station.has_approx_position)
+            return "network.closed_loop.station without rinex_path (a receiver without an observation file) needs "
+                   "antenna and approx_position_ecef: the header a file would give (with radome, antenna_delta_hen, "
+                   "receiver_type).";
+        return {};
+    }
+    if (cl.station.has_header)
+        return "network.closed_loop.station gives rinex_path and the header keys of a receiver without an observation "
+               "file (antenna, radome, antenna_delta_hen, approx_position_ecef, receiver_type): the header is the "
+               "file's, so give one of the two (the keys only on the live user, network.closed_loop.live).";
     if (!std::filesystem::exists(cl.station.rinex_path))
         return fmt::format("consumer RINEX '{}' does not exist.", cl.station.rinex_path.string());
     return {};
@@ -273,8 +286,17 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
             consumer.setRegionalWireRecords(wire.records, wire.statuses);
         }
     }
+    // A receiver without an observation file (the live user of a stream): its header from the station's keys.
+    const bool header_from_keys = live && cl.station.rinex_path.empty();
+    if (header_from_keys) consumer.setStationHeader(cl.station);
     if (!consumer.initialize()) {
         log->error("{}: consumer engine initialize() failed.", who);
+        return nullptr;
+    }
+    if (header_from_keys && !consumer.receiverAntennaMatched()) {
+        log->error("{}: the station's antenna '{}' (network.closed_loop.station.antenna and radome) is not in the "
+                   "ANTEX file, with its radome or with radome NONE: a wrong antenna name stops the start.", who,
+                   consumer.receiverAntennaType());
         return nullptr;
     }
     consumer.setArIgnoreMwWl(!consumer_config.getArWlOnly());

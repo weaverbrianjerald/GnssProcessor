@@ -274,6 +274,26 @@ namespace GnssProcessor {
         void setReceiverAntennaType(const std::string& type) { header_.antenna_type = type; }
 
         /**
+         * @brief Fill the header of a receiver without an observation file (a live stream) from its station entry.
+         *
+         * The live user of a stream (@c network.closed_loop.live with the station's @c rinex_path empty) has no RINEX
+         * header; its station entry gives what the header would.  The post-processing path does not call it.
+         *
+         * @param antenna_type     ANT # / TYPE, model and radome as a header gives them.
+         * @param delta_hen        ANTENNA: DELTA H/E/N (m); the record counts as present.
+         * @param approx_position  APPROX POSITION XYZ (m).
+         * @param receiver_type    REC # / TYPE (may be empty).
+         */
+        void setStationHeader(const std::string& antenna_type, const std::array<double, 3>& delta_hen,
+                              const std::array<double, 3>& approx_position, const std::string& receiver_type) {
+            header_.antenna_type = antenna_type;
+            header_.antenna_delta_hen = delta_hen;
+            header_.has_antenna_delta_hen = true;
+            header_.approx_position = approx_position;
+            header_.receiver_type = receiver_type;
+        }
+
+        /**
          * @brief Get antenna H/E/N offsets as Eigen vector (meters).
          * @return Antenna eccentricity (x = height, y = east, z = north) in metres from the
          *         `ANTENNA: DELTA H/E/N` record; zero when the record is absent (see

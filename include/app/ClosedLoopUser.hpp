@@ -191,10 +191,13 @@ struct ClosedLoopUser {
 /**
  * @brief Why the closed-loop station cannot serve a user (empty: it can): it needs a name, a RINEX file (the header:
  *        antenna, eccentricity, approximate position) and its coordinates (the truth the position is graded on).
- * @param cl The closed-loop settings.
+ *        The live user of a receiver without a file takes the header from the station's keys instead (antenna,
+ *        radome, antenna_delta_hen, approx_position_ecef, receiver_type), never both.
+ * @param cl   The closed-loop settings.
+ * @param live The live user (network.closed_loop.live), which may have no RINEX file.
  * @return The reason, or an empty string.
  */
-std::string closedLoopUserStationProblem(const ClosedLoopConfig& cl);
+std::string closedLoopUserStationProblem(const ClosedLoopConfig& cl, bool live = false);
 
 /**
  * @brief The note that @c network.closed_loop.consume_network_iono is inert for a user that reads the network's records
