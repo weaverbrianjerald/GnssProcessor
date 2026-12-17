@@ -19,11 +19,13 @@
   starts: hold share 65.0 % against the pair form's 66.9 % and the control's 43.9 %, settled 2.41 cm, no held integer
   differing from the control's (146 link-epochs with the pair form alone). With the small-call rule and the class
   table off (arm b): settled 2.40 cm, hold share 65.0 %, no differing integer, no start worse by 1 cm; the table at the
-  top. Measurement only; for the author.
+  top. Measurement only; for the author. The count of first epochs (`estimation.ambiguity_resolution.min_epochs` 10)
+  acts at no start; run at 1 on 356 starts, it moves the middle first lasting hold by 0.25 min at most and no integer:
+  it stays at 10 (2026-12-16, a closed question).
 - **dates in the text:** 2026-12-02 (short checks; moved here from card DFG; the managing session's ruling on the
   simulator bar; gates 4 and 5, four follow-ups; the discrimination replay; the settle and common-fraction conditions; the small-call rule and the class table off);
   2026-12-06 (the two conditions per pivot group; the scope of the small-call rule; holds carried through a change of
-  reference satellite; the pair test's floor for settled arcs)
+  reference satellite; the pair test's floor for settled arcs); 2026-12-16 (the count of first epochs stays at 10)
 - **knobs / posture:** `estimation.innovation_identification` (ledger UNVALIDATED, default off); measure-only
   `estimation.log_innovation_test`.
 - **code:** branch `user/fixing-gates-2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/dfg`), commits
@@ -651,3 +653,36 @@ gain there says nothing against this key or against estimating the gradients.
 
 **Unit cases.** `tests/test_pair_test_floor.cpp`, suites `PairTestFloor` (10) and `PairTestFloorResolver` (6), the calls of BAKE
 day 145 among them; the age in seconds in `ArArcAgeTest`; a loader case in `AmbiguityResolverSetupTest`.
+
+## 2026-12-16: the count of first epochs stays at 10 (a closed question)
+
+*Measure only, on the managing session's orders of 2026-12-16 (a desk spec, then a reduced run). Spec and results:
+`D:\GnssProcessorSupport\gates\ge_port_2026-12-06\FIRST_EPOCHS_SPEC.md` sections 1 to 6; runs
+`D:/GnssProcessorSupport/runs_fe` (614, exit 0, engine `gnss_processor_m1216r33.exe`, sha256[:16] 2b1777d92b3f5f59, int
+fa9d826). Written here because card DFG sends further results of the user's gates to this card.*
+
+`estimation.ambiguity_resolution.min_epochs` (10) skips the user's first ten calls of the integer search
+(`AmbiguityResolver::resolveCore_`; the counter counts calls from the run's start and is never reset).
+
+**At the desk it binds at no start.** Of 984 starts of round 31 part C, none fixes at the first allowed call or the two
+after: the float's gates refuse every search there (no admitted lane, the success rate, the ratio, the pair settle
+window). Its one effect is that the histories starting at the first allowed call (the rounding test's 120 s, the phase
+decision's 120 s, the pair settle window of 20 calls) start 5 min later.
+
+**At 1**, on the reference files of b68534f with `network.closed_loop.code_bias_gap_antenna`, against a base at 10:
+
+| starts | middle first lasting hold, at 10 and at 1 | sooner (min in all) | later (min in all) | other integers |
+|---|---|---|---|---|
+| simulator GS8sq0r4 + GL8sq0r4, 122 | 22.50, 22.50 min | 5 (5.0) | 3 (5.0) | 0; 0 wrong by truth |
+| field GS8q0l4 + GS8hq0l4, 136 | 12.25, 12.00 min | 4 (11.0) | 0 | 0 |
+| Oregon (c-b), 98, against its case runs | 8.50, 8.50 min | 13 (18.0) | 0 | 0 |
+
+- No start fixes in epochs 1 to 10.
+- Where a start does not fix sooner, the float positions equal the base's to the byte up to the base's first fix.
+- The settled error and the minutes over three sigmas are unchanged.
+- Every lane admitted early carries the integer the base admits for it later.
+- A start is sooner where a riper set passes 0.99 earlier (field 146_stpm by 8 min).
+- A start is later where a fuller set is refused by the pair settle condition (simulator s33 by 3 min).
+
+**The managing session's ruling:** the count stays at 10. At 1 s data the count lasts 10 s.
+The user's counted constants at 1 s are listed in `gates/ge_port_2026-12-06/AT_ONE_SECOND.md`.
