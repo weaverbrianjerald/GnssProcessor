@@ -1314,6 +1314,7 @@ add_executable(gnss_tests
     tests/test_reinflate_never_shrinks.cpp
     tests/test_active_system_admission.cpp
     tests/test_group_delay_latch.cpp
+    tests/test_group_delay_latch_start.cpp
     tests/test_residual_history_tracker.cpp
     tests/test_sat_health.cpp
     tests/test_clock_level_batch2.cpp

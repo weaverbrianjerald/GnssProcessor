@@ -1585,6 +1585,26 @@ namespace GnssProcessor {
     };
 
     /**
+     * @brief Which navigation records the broadcast group delay of the geometry-free pin is
+     *        latched from (@c network.sat_gf_latch; read only with
+     *        @c network.sat_gf_datum = broadcast_tgd).
+     *
+     * Either rule gives one value per satellite for the producer's life, so the datum cannot
+     * churn within a run.  @c Window, the default, takes the low median of the satellite's
+     * healthy records whose clock epoch lies in the processing window (the start plus
+     * @c processing.max_duration_s): the pin of a satellite whose broadcast value changes later
+     * in the window then depends on how long the run is.  @c Start takes only what a producer
+     * started live holds at its start: the record in force among those already transmitted
+     * (the transmission time, else the clock epoch), and for a satellite with no record by
+     * then its first record.  A resume with the chain-memory restore keeps the writer's values
+     * under either rule.
+     */
+    enum class NetworkSatGfLatch {
+        Window,   ///< (default) the low median of the healthy records in the processing window
+        Start     ///< the record in force at the start among those transmitted by then, else the first record
+    };
+
+    /**
      * @brief Ionosphere constraint of the W6 satellite code-bias slice
      *        (@c network.w6_iono_constraint) (
      *        docs/record/refound/RF-0_baseline_2026-09-14.md).
@@ -2633,6 +2653,10 @@ namespace GnssProcessor {
         /// @c Plan::declared_dimension is untouched.  Requires
         /// @c w6_iono_constraint = @c None.  Solve-affecting when armed.
         NetworkSatGfDatum sat_gf_datum{ NetworkSatGfDatum::NoneMode };
+        /// Which navigation records the broadcast group delays are latched from
+        /// (@ref NetworkSatGfLatch).  Default @c Window is the rule before the key, unchanged.
+        /// Read only with @ref sat_gf_datum = @c BroadcastTgd.
+        NetworkSatGfLatch sat_gf_latch{ NetworkSatGfLatch::Window };
         /// Time-link the RHS of the geometry-free rows: a change pin on the
         /// geometry-free combination that carries the previous kept epoch's solved
         /// value, with the absolute `c*T_GD` (or 0 under @c Zero) used only at first

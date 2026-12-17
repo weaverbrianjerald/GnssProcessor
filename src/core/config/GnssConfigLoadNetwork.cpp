@@ -4334,6 +4334,24 @@ namespace GnssProcessor {
                            "ionosphere, so the datum is never selected by a typo.", s);
             }
         }
+        // Which records the broadcast group delays are latched from: the processing window (the
+        // default), or what a producer started live holds at its start.  A typo is an error: the
+        // two rules pin different values.
+        {
+            const std::string s = jval<std::string>(json, "network.sat_gf_latch", "sat_gf_latch",
+                                                    std::string{"window"});
+            if (s == "window")
+                network_config_->sat_gf_latch = NetworkSatGfLatch::Window;
+            else if (s == "start")
+                network_config_->sat_gf_latch = NetworkSatGfLatch::Start;
+            else
+                throw std::runtime_error("network.sat_gf_latch = '" + s + "' is not one of window|start: the two "
+                                         "rules latch different group delays, so the rule is never chosen by a typo");
+            if (network_config_->sat_gf_latch == NetworkSatGfLatch::Start
+                && network_config_->sat_gf_datum != NetworkSatGfDatum::BroadcastTgd)
+                log->warn("Network: network.sat_gf_latch = start is inert without network.sat_gf_datum = "
+                          "broadcast_tgd (no group delay is latched).");
+        }
         const NetworkSatGfDatum sat_gf_mode = network_config_->sat_gf_datum;
         const bool sat_gf_on = sat_gf_mode != NetworkSatGfDatum::NoneMode;
 
