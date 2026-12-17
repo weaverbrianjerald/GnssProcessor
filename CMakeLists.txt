@@ -1017,6 +1017,7 @@ add_executable(gnss_tests
     tests/test_long_skip_reaction.cpp
     tests/test_live_rehearsal_pace.cpp
     tests/test_closed_loop_live_user.cpp
+    tests/test_obs_epoch_close.cpp
     tests/test_network_iono_same_epoch.cpp
     tests/test_network_iono_nearest.cpp
     tests/test_network_iono_row_error.cpp

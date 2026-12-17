@@ -1261,7 +1261,9 @@ private:
      *
      * Dispatched from @c runNetwork() in place of @c runConsumerReplay when the key is set.  The product file's head
      * (its S line and first record) is waited for, up to 15 minutes; the SBF blocks are decoded by the user's engine
-     * (their navigation into the live store), joined into epochs by time (realtime/ObsEpochAssembly.hpp), cleared of
+     * (their navigation into the live store), joined into epochs by time, each closed on the receiver's last block of
+     * its time (the end-of-epoch block, or the block that ends every epoch; a time-out of 0.3 s when one is lost on a
+     * timed input; realtime/ObsEpochAssembly.hpp), cleared of
      * the inactive systems and handed to the user, which runs the window, the handover and the filter; the product
      * file's tail is polled every 200 ms and its records and heartbeats appended.  With @c network.pace armed the
      * blocks are passed on at the shared clock and the age of each output row is traced.  The user's settings line

@@ -28,6 +28,12 @@ bool sbfBlockSeconds(const std::vector<uint8_t>& block, double& seconds) {
     return true;
 }
 
+int sbfBlockNumber(const std::vector<uint8_t>& block) {
+    if (block.size() < 8 || block[0] != 0x24 || block[1] != 0x40) return 0;
+    const uint16_t id = static_cast<uint16_t>(block[4] | (block[5] << 8));
+    return id & 0x1FFF;
+}
+
 void pacedHold(PacedFrames& p, std::vector<uint8_t> block) {
     double t = 0.0;
     if (sbfBlockSeconds(block, t)) {

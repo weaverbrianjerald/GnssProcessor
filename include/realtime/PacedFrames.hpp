@@ -27,6 +27,13 @@ namespace GnssProcessor {
      */
     bool sbfBlockSeconds(const std::vector<uint8_t>& block, double& seconds);
 
+    /**
+     * @brief The block number of an SBF block (its ID less the revision bits).
+     * @param block A complete block from its sync bytes (as @c SbfStreamReader::nextFrame returns it).
+     * @return The number, else 0 (no sync bytes, or shorter than the 8-byte header).
+     */
+    int sbfBlockNumber(const std::vector<uint8_t>& block);
+
     /// What the pace did with the blocks of one run.
     struct PacedFrameCounts {
         long long held{ 0 };           ///< Blocks taken from the file.

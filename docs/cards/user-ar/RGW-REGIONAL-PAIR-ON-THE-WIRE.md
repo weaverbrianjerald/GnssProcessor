@@ -17,7 +17,9 @@
   `replay_latency_s`, default off), coded the same day and built in round 34a (engine m1216r34a): keys off it equals
   round 33; a user waiting 30 or 60 s equals the user at latency 0 on 112 starts. Mends of 2026-12-17 on the branch
   (round 34b): out-of-order records dropped, an epoch off the network's grid never run, the pair ended by a changed
-  `K` block or `S` posture.
+  `K` block or `S` posture. The live user (2026-12-17, `network.closed_loop.live`, default off; int f6f24e3, engine
+  m1217r34c): the replay's user on the live path, entered from the same file through one module; with the rehearsal's
+  shared clock (`network.pace.*`, default off).
 - **source:** the managing session's order and rulings of 2026-12-16 on the desk study
   `D:/GnssProcessorSupport/gates/oregon_ge_2026-12-16/REGIONAL_WIRE_SPEC.md` ("accepted, with a smaller version 1").
 
@@ -28,6 +30,8 @@ condition before arming (the managing session's ruling). Version 2, the live tai
 its keys off it equals round 33, and a user waiting 30 or 60 s for each network epoch equals the user at latency 0 to
 the byte on 112 starts. Round 34a found an out-of-order product read wrong and a changed station list unnoticed;
 the branch mends both (the pair ends at a changed `K` or posture) and never runs an epoch off the network's grid.
+The live user (int f6f24e3, engine m1217r34c) equals the replay on round 33's 46 runs but for its settings line, and on
+COVL's SBF file holds the same integers at the same epochs as the RINEX replay, within 3.0 mm after the first hold.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -373,3 +377,75 @@ managing session's order): producer and user as two processes on one machine, bo
 equal to the live path's file replay; events only a live run carries: a producer stall, a truncated and restarted
 file, a user started in the middle. Missing in code: the producer's pace, the paced SBF input, the age column, the
 live path's handover (ge-user-gates').
+
+## 2026-12-17: the live user is the replay's user (`network.closed_loop.live`), round 34c, proof 2 on COVL
+
+The managing session's order: the live path is entered from the same network-mode file the replay uses and builds its
+user with `deriveClosedLoopConsumerConfig()`; what the replay driver did after the derivation moves into one function
+both drivers call. Branch `user/live-rehearsal-2026-12-17` (5b5cb8f to 1f29231, int 5e81c86 merged in), merged into
+int as f6f24e3; both keys default off.
+
+- **The key `network.closed_loop.live`** (bool, default off, read in network mode only; its ledger row in 0eec5c8):
+  `runNetwork` enters `Application::runClosedLoopLive` in place of the replay. A user-mode file keeps the earlier live
+  path unchanged (`ClosedLoopLiveUser.AUserModeFileNeverReadsTheKey`); the loader refuses the key without
+  `network.closed_loop.replay_products_path`, the product file the live user tails.
+- **One module for both drivers, `app/ClosedLoopUser`:** the user's configuration (the derivation), the contract
+  check, the engine's opening, the window (start offset, duration), the handover queue and its drain (the decision,
+  `carried_on_arrival`, the flags of a skipped epoch, `bufferOutsideWindow`), the run-end lines. The replay driver reads
+  the RINEX file and the finished product; `runClosedLoopLive` reads an SBF stream (file, TCP or NTRIP) block by block,
+  joins the blocks of one time into one epoch and tails the growing product every 200 ms. The 1 s user of card U1S
+  (7137e29) was carried into the module by hand. The loss-of-lock flags of a skipped epoch have one owner under each
+  cadence: the module's carry under `every_epoch`, the engine's 1 s buffer under `network_epochs`
+  (`ASkippedEpochsFlagsHaveOneOwnerForEachCadence`).
+- **What the live user refuses** rather than run on something it cannot do honestly: an RTCM stream (its epochs are
+  assembled inside the engine, not split out yet); `replay_latency_s` (a test delay of the replay); the regional pair
+  from the wire at a wait of 0 (its tables grow at each handover). The realtime section's corrections and ephemeris
+  streams are not read (a warning says so).
+- **The settings line**, printed at the start of both paths: the user's ten settings that matter (ionosphere, wet-delay
+  seed, keep tests, ratio, station check, cadence, wait, outage), so that a field log shows them
+  (`TheSettingsLineNamesTheTenSettings`).
+- **The rehearsal's clock, `network.pace.*`** (speed, anchors, a test-only stall; read in every mode, default off): the
+  producer's batch epoch source waits for the clock before each epoch and reports its lateness (run-end line "Pace");
+  the live user passes each SBF block on when the clock reaches its time (blocks before its start are passed over and
+  counted) and writes `logs/output_age.csv` (kind, anchor, age in data and wall seconds; run-end line "Output age").
+- **Two mends found by the first live runs:** the product tail erased each line as it was read, quadratic in the
+  file's size, so a live user joining a long product stalled (1f29231: one erase per poll;
+  `NetworkProductTailTest.AWholeFinishedFileInOnePollGivesEveryRecordInOrder`); the replay's inert-ionosphere warning
+  was lost in the move and is back, printed by both paths (2fa302c).
+
+**Proof 1, the configuration:** `ClosedLoopLiveUser.TheUserConfigurationOfBothPathsIsOneButTheInput` dumps the resolved
+user configuration of both paths from the field reference file and finds it equal key by key except the input.
+
+**Round 34c** (engine m1217r34c, sha256[:16] b6326c77ebdcae9e, Release of 1f29231, the code of f6f24e3;
+`D:/GnssProcessorSupport/gates/merge_1217r34c/RESULTS_r34c.md`): plain Debug suite on 1f29231, 6,521 cases in 928
+suites, 6,415 passed, 106 skipped, 0 failed; the four checks pass. The 46 runs of round 33: 43 users equal to m1216r33
+but for one new line in `main_log.log` and `stdout.txt` (the settings line), no line gone; the networks equal (GE8 to
+round 34a's 4-thread runs except timing columns, `products.txt` equal). The 1 s user's 18 starts and 2 controls: 20 of
+20 equal to the byte. The events (U, R1, R4, WH, KC, OO, R8 at 7 starts): 49 of 49 traces equal to round 34b's engine.
+Moving the replay into the module changes no output.
+
+**Proof 2, COVL day 316** (`D:/GnssProcessorSupport/gates/live_rehearsal/PROOF2_COVL316.md`): the live user reading
+COVL's SBF file unpaced with the finished two-system product, against the replay of the RINEX file, 03:00 to 06:00,
+360 epochs.
+
+| | 30 s, regional pair, wait 30 s | 1 s, no pair, wait 0 |
+|---|---|---|
+| num_fixed, n_held, gate | equal at every epoch | n_held equal at every epoch; one other fixing decision (357090) |
+| first hold | 356850 in both | 357090 in both |
+| integers, the pivot taken out | equal at 346 of 346 epochs | equal at 337 of 337 common epochs |
+| positions after the first hold | median 0.22 mm, largest 3.0 mm, 3 epochs above 1 mm | median 0.36 to 0.45 mm by hour, largest 1.4 mm, 8 epochs above 1 mm |
+
+Two causes, both shown: the SBF's phase carries more digits than the RINEX (0.001 cycle); and the live user's Galileo
+pivot moves at 357090 because its ephemerides are those the receiver had (E31's newest 2,490 s old, barred by the
+1,200 s toe spread of `PivotManager.cpp`), while the replay's BRDC file holds ephemerides before they were broadcast.
+The managing session accepted the proof: "The live user is the replay's user".
+
+**Open, found on the way:** R8 of the events (an outage run without the pair drops every satellite through the armed
+out-of-date rule; the ruling: an outage becomes a long skip, ge-user-gates' branch `user/queue-long-skip-2026-12-17`);
+a replay that reads the day's BRDC file knows ephemerides before they were sent; RTCM on the live path; an unpaced
+live run against a growing file marks epochs missed; the live user closes an SBF epoch only when the next second's
+block arrives, so every 1 s output is at least one second old (mend ordered 2026-12-17).
+
+**The plain rehearsal** (two systems, speed 10, six hours): forecast pre-registered and accepted,
+`D:/GnssProcessorSupport/gates/live_rehearsal/FORECAST_plain10.md`; launcher `rehearse.py` in the same folder; run
+`D:/GnssProcessorSupport/runs_reh/reh_plain10`, started 05:53. Results follow in a later entry.
