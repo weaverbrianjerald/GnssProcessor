@@ -12,16 +12,19 @@
   `tropo=` tokens) and the seed's wire source (`network.closed_loop.zwd_prior_source` "wire"), on the replay path only,
   with the events of the wire counted. Both keys default off. Build round 33 (engine m1216r33, 2026-12-16): the wire
   equals the log folder to the byte on Oregon (GPS: 14 and 98 starts; GPS + Galileo: 14 starts); the re-anchor
-  condition is replaced by the managing session's ruling of the same day.
+  condition is replaced by the managing session's ruling of the same day. Version 2, the live tail (the `Z` record,
+  the user's handover of network epochs; keys `network.emit_epoch_end`, `network.closed_loop.epoch_wait_s` and
+  `replay_latency_s`, default off), coded the same day and built in round 34a (engine m1216r34a): keys off it equals
+  round 33; a user waiting 30 or 60 s equals the user at latency 0 on 112 starts.
 - **source:** the managing session's order and rulings of 2026-12-16 on the desk study
   `D:/GnssProcessorSupport/gates/oregon_ge_2026-12-16/REGIONAL_WIRE_SPEC.md` ("accepted, with a smaller version 1").
 
-**Outcome.** Coded and merged into int on 2026-12-16 (fa9d826); engine m1216r33 (build round 33). With both keys off
-it equals m1216r32 on 46 runs. With them on, the network's products and traces equal its base apart from the records,
-and the wire-fed user equals the log-fed user to the byte on 14 and 98 GPS starts and 14 GPS + Galileo starts; the
-pair costs 23.8 KB per 30 s epoch on two systems. The re-anchor counter does not read 0: code-bias steps that leave the
-plane sound. By the managing session's ruling no release is keyed on them; two counts replace the condition before
-arming. The live tail is version 2.
+**Outcome.** Version 1 coded and merged into int on 2026-12-16 (fa9d826); engine m1216r33. With both keys off it equals
+m1216r32 on 46 runs; with them on, the wire-fed user equals the log-fed user to the byte on Oregon (GPS: 14 and 98
+starts; two systems: 14); the pair costs 23.8 KB per 30 s epoch on two systems. Two counts replace the re-anchor
+condition before arming (the managing session's ruling). Version 2, the live tail (int 6126858, engine m1216r34a): with
+its keys off it equals round 33, and a user waiting 30 or 60 s for each network epoch equals the user at latency 0 to
+the byte on 112 starts. An out-of-order product is read wrong; the fix is on the branch.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -279,3 +282,55 @@ marks departs from its pass's trend by more than 3 of the error state's step sig
 To do at that build: the two counts in `regionalCountReanchor` (`NetworkRegionalWire.cpp`), with the definition
 measured here (the backward second difference against the square root of `err_q_m2`, the threshold set from the
 unmarked epochs' distribution) and a unit case at each edge.
+
+## 2026-12-16: version 2 (the live tail) coded, and build round 34a (engine m1216r34a)
+
+**Version 2 coded** on branch `user/live-tail-2026-12-16` (commit dfb38ab, merged into int as 6126858), keys off:
+the `Z` record that ends an emitted epoch (`network.emit_epoch_end`; the `zend=1` token; `K` again at a periodic
+contract re-broadcast only under this key), the user's handover of network epochs
+(`realtime/NetworkEpochHandover`: one queue, five states (Complete, Withheld, Between, Waiting, Missed), one
+function that hands over the records and heartbeats at or before the epoch t_n, in file order; the keys
+`network.closed_loop.epoch_wait_s` and `replay_latency_s`), the replay loop of `ApplicationConsumerReplay.cpp`
+rebuilt on it, and the pair's tables filled at each handover. Design and as-built notes:
+`D:/GnssProcessorSupport/gates/regional_wire_v2/LIVE_TAIL_SPEC.md` (section 12). Section 3 item 1 above is this.
+
+**Build round 34a** (`D:/GnssProcessorSupport/gates/merge_1216r34/ROUND34A.md`): engine
+`gnss_processor_m1216r34a.exe`, sha256[:16] b591961a942079a1, the int tip bfa9aef (code of dfb38ab).
+
+- **Keys off:** round 33's 46 runs equal at the same thread count (44 to the byte at 4 threads with the thread
+  condition allowed; the two GE8 networks differ at 4 threads by the threaded algebra in 2 rows of
+  `network_congruence.csv` at the first epoch, and equal round 33 strictly at one thread).
+- **Latency 0 equals version 1:** 112 of 112 wire users (98 GPS starts, 14 two-system starts), every file.
+- **Latency 30 and 60 s equal latency 0** (wait 90 s): 112 of 112 at each, every file that is not a log and every
+  trace to the byte; every epoch complete; waits 30 and 60 s. The logs differ only in the lines that say how the
+  tables were filled.
+- **The producer with `Z`** (X316, 24 h): the product less `Z` and the token equals X316's to the byte; with
+  `contract_rebroadcast_s` 3600, 19 repeated `K` blocks equal to the first. The users on both products equal round
+  33's (one log line counts 20 `K` blocks).
+- **Events** (7 starts, wait 90 s): one epoch removed and an `H` withheld are skipped, counted, and give the same
+  traces to the byte; four removed epochs are four skips (this engine has no outage fallback). The position after a
+  removed epoch: median 0.0 to 0.4 mm over the epochs after, but 0.6 to 3.8 mm 3D at the first epoch after (over 1
+  mm at 4 of 7 starts), where the user's own observations of the skipped epoch are lost and, at two starts, the
+  fixed set moves (up to 8.2 mm). A changed `K` at a re-broadcast is not detected (the first block's stations are
+  kept). **An out-of-order product is read wrong:** the epoch written after the next is counted missed and its
+  record, handed over after the next epoch's records, replaces them in the store (no time test there): at that
+  epoch every satellite's clock is the older one. A late epoch in file order cannot be expressed on the replay path.
+
+**Fixes after round 34a** (branch `user/live-tail-2026-12-16`, after 354c828; not in any engine yet): the handover
+drops a record or heartbeat older than one already handed over (counted `out_of_order`); the end of the
+observations gives no wait figure (counted, in place of an infinite largest wait). Commit 354c828 on the same
+branch adds the outage rule on the replay path: a network epoch missed or withheld is skipped while the last
+complete epoch is within the bound; past it the user runs without the pair, one event "outage", counted at both
+edges.
+
+**Who builds the outage fallback** (proposed by round22-prep to ge-user-gates on 2026-12-16; not yet answered when
+this entry was written): the replay path's decision (`NetworkEpochQueue::decide`: Run, Skip, RunWithoutPair) is
+round22-prep's (354c828). The key `network.closed_loop.outage_after_s` (default 90 s, in ge-user-gates'
+`UserCarryConfig`), the observation buffer (`realtime/ObsEpochBuffer`), what the buffer and the carry do on each
+decision (run, skip, run without the pair, the carry's stop in an outage) and the live path's wiring
+(`RealTimeEngine` with the queue and the buffer) are ge-user-gates'. Whichever of the two branches is merged into
+int second wires the key into the replay loop: 354c828 holds an infinite bound there, marked for that merge.
+
+**Not built, kept here:** the station events of a changed `K` (a station moved or left out at a re-broadcast); the
+satellites' return after an outage (4 network epochs, the managing session's rule): not in 354c828, its owner to be
+settled with the split above.
