@@ -13,11 +13,15 @@
   change. The cause of the three R20 failures (section 2): the wind-up accumulator restarts after 300 s and steps a
   satellite by whole cycles; the network answers that restart, the user does not. Section 3: the reference satellite
   around the gap (one cause), the datum-change check over unequal intervals, the accumulator's walk through a skipped
-  network epoch and the user's response to a restart (built, read at R20, R60 and a receiver gap of 450 s).
-- **dates in the text:** 2026-12-17 (ruling, build, runs, results, section 1; the cause, the pivot frame, the span table's scope, section 2; the reference satellite, the datum-change check over unequal intervals, the walk and the restart response, the proof runs, section 3)
-- **knobs / posture:** `estimation.cycle_slip.windup_restart_refloat` (new in section 3.3, default off, UNVALIDATED in
-  the ledger; on without the key wherever the waiting queue runs); `network.closed_loop.outage_after_s` bounds only the
-  carry's output; nothing armed.
+  network epoch and the user's response to a restart (built, read at R20, R60 and a receiver gap of 450 s). Both keys
+  armed 2026-12-17 in the 14 reference files of the integer-fixing posture, by the author's words "Yes, all four":
+  `processing.ssr_max_age_s` 20 and `estimation.cycle_slip.windup_restart_refloat`, for the built-in user (last heading).
+- **dates in the text:** 2026-12-17 (ruling, build, runs, results, section 1; the cause, the pivot frame, the span table's scope, section 2; the reference satellite, the datum-change check over unequal intervals, the walk and the restart response, the proof runs, section 3); 2026-12-17 (both keys armed in the reference files, last heading)
+- **knobs / posture:** `estimation.cycle_slip.windup_restart_refloat` (new in section 3.3, default off; on without the
+  key wherever the waiting queue runs); `network.closed_loop.outage_after_s` bounds only the carry's output. Armed
+  since 2026-12-17 in the 14 reference files of the integer-fixing posture: `processing.ssr_max_age_s` 20 and
+  `estimation.cycle_slip.windup_restart_refloat` true (ledger ARMED; not the frozen and BeiDou lineages, not the live
+  configurations).
 - **code:** branch `user/queue-long-skip-2026-12-17` from `int/2026-12-01` at 5e81c86
   (f75df2c, 8fece63, 57ad165, 62dc8da, 05eda4d; int f6f24e3 merged at 7337f1e; fec648c; int 93eedba merged at
   578cd37; 6b860ca), worktree
@@ -41,7 +45,7 @@ queue runs). R20 at 12 starts: 0 integers different, at most 18.2 mm from the un
 it all 4 back in 7.5 to 11 min. A datum change met over unequal intervals is tested with a drift scaled to the gap
 (section 3.2). The carry's own error is 11.4 mm rms at 600 s with CODE's clock file
 interpolated (not valid for an outage in the field). The key takes the excursions on a datum change from 40 to 1 with
-0 integers different; arming is the author's.
+0 integers different. Both keys armed 2026-12-17 in the reference files (the author's words).
 
 <!-- The text below is the record; results go under dated headings at its end. -->
 
@@ -443,3 +447,45 @@ queue runs; (c) the gap bridge stays off (the author's decision of 2026-10-31).
   configured or RINEX position, or the Earth-centred fallback of a live stream), which passes that guard too but is
   not a position to walk from. The walk now starts after the first processed epoch (`epochCount()` above 0); the
   proof runs skip only after their first update and do not change.
+
+## 2026-12-17, about 14:00: both keys armed in the reference files
+
+**Armed** in the 14 reference files of the integer-fixing posture: golden_field_refound, golden_sim_refound, golden_field_gps_refound, golden_sim_gps_refound and the day files
+golden_field_n143..n147_refound and golden_field_gps_n143..n147_refound,
+through the manifest and the generator (branch `arm/four-2026-12-17`):
+- `processing.ssr_max_age_s` 20 (a new ledger row, ARMED, with its scope; the loader default stays 30);
+- `estimation.cycle_slip.windup_restart_refloat` true (the ledger row goes from UNVALIDATED to ARMED; the loader default
+  stays false).
+
+Both act in the built-in user only. The frozen and BeiDou lineages and the live configurations
+(`config/realtime_igs_ntrip.json` and `config/realtime_ppp_rtk.json`, which set 60 s and do not take the response) are
+unchanged. No code changes.
+
+By the author's words, "Yes, all four" (2026-12-17, 12:51, relayed by the managing session), in answer to
+`D:/GnssProcessorSupport/gates/FOR_THE_AUTHOR_1217.md`, decision 3 (the age) and section 2 (the response). The same answer armed, on the same branch, `network.closed_loop.keep_test_form` = `applied_iono_free` (card
+[KTF](KTF-KEEP-TEST-FORM.md)) and station BOR100POL out of the networks (card
+[RPF](../raim-qc/RPF-RECEIVER-PHASE-FAULTS.md)).
+
+**Verified by:**
+
+| key | runs | result |
+|---|---|---|
+| `processing.ssr_max_age_s` 20 | 308 in `D:/GnssProcessorSupport/runs_qsk`, each start against its control: 98 OGcb and 98 OGb starts on m1216r33, 14 COVL starts on u1s8 (section 1.5, `QS_KEY_RESULTS.md`) | one-epoch excursions over 20 mm at a datum change 40 to 1 (the one left, 316 12 oakr, equal without the key); 0 of 1,848,825 held satellite-epoch-signals at another integer (free frame), 0 of 1,565,455 (pivot frame); no hold lost; the first lasting hold within one epoch at every start |
+| `estimation.cycle_slip.windup_restart_refloat` | a receiver gap of 450 s without a loss-of-lock bit at 4 starts of day 316, u1s11 against u1s12 (section 3.3, `WU_REFLOAT_ARMING.md`); unit suites WindUpRestartTargets, WindUpRestartResponse and WindupRestartResponseConfig | without the response COVL 18 and 21 stay over 1 cm to the end (up to 92 and 360 mm); with it all four are within 1 cm again after 7.5 to 11 min, two of them paying that for nothing (no held satellite stepped) |
+
+**The scope of the age, as armed.** Only where the newest record at an update is always the epoch's own: the
+post-processed built-in user, or a live user with the waiting queue. Never a user whose filter runs between the
+network's epochs (records up to 29 s old at 1 s), or a live user on a stream without the queue, where a late record
+would leave every satellite out.
+
+**Left to do.** The age: the replays never miss a record for one epoch, so the cost of a missing or late record is not
+measured. The response: counted from the traces of the 788 baseline and 210 Oregon and COVL starts, no restart has a
+live ambiguity, so no row should move; no baseline start was run with the key before the arming (the rerun of
+2026-12-17 shows it in its run-end lines). The post-processed single-receiver path has no response; a narrower response
+(only a satellite whose restart moved its wind-up by a whole cycle) is not built.
+
+The proof that nothing else moved: every file of `config/golden` compared before and after
+(`D:/GnssProcessorSupport/gates/arm_four_2026-12-17/diff20.txt`): the 14 files differ by the three keys and, in
+the 12 field files, by BOR100POL alone (every other station equal); the frozen lineages, the BeiDou lineage and the
+retired files are byte-equal. Verifies: `scripts/docs_record.py verify`, `scripts/make_golden_config.py --verify`,
+`scripts/config_posture_check.py --verify-loader` and `tests/support/gen_config_dump.py --check`.
