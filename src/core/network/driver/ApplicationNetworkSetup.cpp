@@ -723,9 +723,16 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
             // Latch the value in force during the processing window, not the file's first
             // record: the first record is the value in force when the file starts, which is
             // right only for a run that starts there.  The rule and its reasons are in
-            // NetworkSbasis::latchBroadcastGroupDelays, beside the pair rule it feeds.
-            const NetworkSbasis::GroupDelayLatch latch = NetworkSbasis::latchBroadcastGroupDelays(
-                nav, setup.window_t0_s, setup.window_t1_s);
+            // NetworkSbasis::latchBroadcastGroupDelays, beside the pair rule it feeds.  Under
+            // network.sat_gf_latch = start, the records a producer started live holds at its
+            // start (NetworkSbasis::latchBroadcastGroupDelaysAtStart): the latch then does not
+            // depend on how long the run is.
+            const bool latch_at_start =
+                config_.getNetworkConfig().sat_gf_latch == NetworkSatGfLatch::Start;
+            const NetworkSbasis::GroupDelayLatch latch =
+                latch_at_start ? NetworkSbasis::latchBroadcastGroupDelaysAtStart(nav, setup.window_t0_s)
+                               : NetworkSbasis::latchBroadcastGroupDelays(nav, setup.window_t0_s,
+                                                                          setup.window_t1_s);
             if (latch.sats.empty()) {
                 log->error("Network (RF-0c): parsed 0 usable broadcast ephemerides from "
                            "'{}' — no group delays, so every satellite's geometry-free "
@@ -752,31 +759,52 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                                            Constants::SPEED_OF_LIGHT * (g.value_s - g.first_s));
                 }
                 if (g.reason == NetworkSbasis::GroupDelayLatchReason::AllUnhealthy
-                    || g.reason == NetworkSbasis::GroupDelayLatchReason::AllUnhealthyInForceAtStart)
+                    || g.reason == NetworkSbasis::GroupDelayLatchReason::AllUnhealthyInForceAtStart
+                    || g.reason == NetworkSbasis::GroupDelayLatchReason::AllUnhealthyAtStart
+                    || g.reason == NetworkSbasis::GroupDelayLatchReason::AllUnhealthyFirstSighting)
                     all_unhealthy += (all_unhealthy.empty() ? "" : " ") + sat;
             }
-            log->info("Network (RF-0c): latched broadcast group delays for {} "
-                      "satellite(s) from '{}' ({} record(s) scanned) over the processing window "
-                      "[TOW {:.1f}, TOW {:.1f}): the low median of each satellite's healthy "
-                      "records whose clock epoch lies in the window, Galileo's F/NAV (E1, E5a) "
-                      "records preferred.  Satellites: {} on the window rule, {} on the healthy "
-                      "record in force at the window start, {} with no healthy record at all "
-                      "(latched by the same rule over all their records: {}).  Records set "
-                      "aside: {} unhealthy, {} Galileo I/NAV, {} outside the window.  {} "
-                      "satellite(s) latched at exactly 0 ({}; a real value, one broadcast step "
-                      "is 0.233 ns).  {} satellite(s) differ from the file's first record, the "
-                      "pre-OWD latch{}{}.  Largest within-day |c*dT_GD| {:.4f} m{}; one value "
-                      "per run, so the datum cannot churn.",
-                      setup.sat_gf_target_m.size(), nav_path.filename().string(), nav.size(),
-                      std::fmod(setup.window_t0_s, 604800.0),
-                      std::fmod(setup.window_t1_s, 604800.0),
-                      latch.n_window, latch.n_in_force, latch.n_all_unhealthy,
-                      all_unhealthy.empty() ? "none" : all_unhealthy,
-                      latch.dropped_unhealthy, latch.dropped_inav, latch.outside_window,
-                      n_zero, zeros.empty() ? "none" : zeros, n_changed,
-                      changed.empty() ? "" : ": ", changed, worst_spread_m,
-                      worst_sat.empty() ? std::string{}
-                                        : fmt::format(" (on {})", worst_sat));
+            if (latch_at_start) {
+                log->info("Network (RF-0c): latched broadcast group delays for {} satellite(s) from '{}' ({} "
+                          "record(s) scanned) at the producer's start, TOW {:.1f} (network.sat_gf_latch = start): "
+                          "each satellite's record in force among those transmitted by then (the transmission "
+                          "time, else the clock epoch), the healthy ones first, Galileo's F/NAV (E1, E5a) "
+                          "records preferred; no later record and no window end enter.  Satellites: {} at the "
+                          "start, {} at their first sighting after it, {} with no healthy record when latched "
+                          "({}).  Records set aside: {} transmitted after the latch, {} unhealthy, {} Galileo "
+                          "I/NAV.  {} satellite(s) latched at exactly 0 ({}).  {} satellite(s) differ from the "
+                          "file's first record{}{}.  Largest within-day |c*dT_GD| {:.4f} m{}; one value for "
+                          "the producer's life, carried across a resume by the chain-memory restore.",
+                          setup.sat_gf_target_m.size(), nav_path.filename().string(), nav.size(),
+                          std::fmod(setup.window_t0_s, 604800.0), latch.n_in_force, latch.n_first_sighting,
+                          latch.n_all_unhealthy, all_unhealthy.empty() ? "none" : all_unhealthy,
+                          latch.not_yet_transmitted, latch.dropped_unhealthy, latch.dropped_inav, n_zero,
+                          zeros.empty() ? "none" : zeros, n_changed, changed.empty() ? "" : ": ", changed,
+                          worst_spread_m, worst_sat.empty() ? std::string{} : fmt::format(" (on {})", worst_sat));
+            } else {
+                log->info("Network (RF-0c): latched broadcast group delays for {} "
+                          "satellite(s) from '{}' ({} record(s) scanned) over the processing window "
+                          "[TOW {:.1f}, TOW {:.1f}): the low median of each satellite's healthy "
+                          "records whose clock epoch lies in the window, Galileo's F/NAV (E1, E5a) "
+                          "records preferred.  Satellites: {} on the window rule, {} on the healthy "
+                          "record in force at the window start, {} with no healthy record at all "
+                          "(latched by the same rule over all their records: {}).  Records set "
+                          "aside: {} unhealthy, {} Galileo I/NAV, {} outside the window.  {} "
+                          "satellite(s) latched at exactly 0 ({}; a real value, one broadcast step "
+                          "is 0.233 ns).  {} satellite(s) differ from the file's first record, the "
+                          "pre-OWD latch{}{}.  Largest within-day |c*dT_GD| {:.4f} m{}; one value "
+                          "per run, so the datum cannot churn.",
+                          setup.sat_gf_target_m.size(), nav_path.filename().string(), nav.size(),
+                          std::fmod(setup.window_t0_s, 604800.0),
+                          std::fmod(setup.window_t1_s, 604800.0),
+                          latch.n_window, latch.n_in_force, latch.n_all_unhealthy,
+                          all_unhealthy.empty() ? "none" : all_unhealthy,
+                          latch.dropped_unhealthy, latch.dropped_inav, latch.outside_window,
+                          n_zero, zeros.empty() ? "none" : zeros, n_changed,
+                          changed.empty() ? "" : ": ", changed, worst_spread_m,
+                          worst_sat.empty() ? std::string{}
+                                            : fmt::format(" (on {})", worst_sat));
+            }
         }
     } else if (config_.estimateNetworkSatCodeBias()) {
         // A second guard: the external-GIM code-bias path is post-processing-only

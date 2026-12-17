@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 653 public const getters without arguments; 1623 dump statements.
+// 653 public const getters without arguments; 1624 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1337,6 +1337,7 @@ add("getNetworkConfig.trace_dd_fractional_max_pairs", cfg.getNetworkConfig().tra
 add("getNetworkConfig.trace_dd_fractional_ref", cfg.getNetworkConfig().trace_dd_fractional_ref);
 add("getNetworkConfig.w6_iono_constraint", cfg.getNetworkConfig().w6_iono_constraint);
 add("getNetworkConfig.sat_gf_datum", cfg.getNetworkConfig().sat_gf_datum);
+add("getNetworkConfig.sat_gf_latch", cfg.getNetworkConfig().sat_gf_latch);
 add("getNetworkConfig.sat_gf_datum_time_linked", cfg.getNetworkConfig().sat_gf_datum_time_linked);
 add("getNetworkConfig.sat_isc_state", cfg.getNetworkConfig().sat_isc_state);
 add("getNetworkConfig.sat_gf_extra_band_free", cfg.getNetworkConfig().sat_gf_extra_band_free);
