@@ -215,15 +215,16 @@ TEST(ClosedLoopLiveUser, TheBlocksOfOneTimeAreJoinedIntoOneEpoch) {
     const GnssTime t0{ 2444, 345600.0 };
     const GnssTime t1{ 2444, 345601.0 };
     ObsEpochAssembly a;
-    EXPECT_FALSE(obsEpochAdd(a, {}).has_value());   // a block without observations is no block
-    EXPECT_FALSE(obsEpochAdd(a, { obsOf("G01", t0, { { "C1C", 1.0 }, { "L1C", 2.0 } }, { { "L1C", 0 } }),
-                                  obsOf("E01", t0, { { "C1C", 3.0 } }) })
-                     .has_value());
-    EXPECT_FALSE(obsEpochAdd(a, { obsOf("G01", t0, { { "L1C", 99.0 }, { "C2W", 4.0 } }, { { "L1C", 1 } }),
-                                  obsOf("G02", t0, { { "C1C", 5.0 } }) })
-                     .has_value());
-    const auto done = obsEpochAdd(a, { obsOf("G03", t1, { { "C1C", 6.0 } }) });
-    ASSERT_TRUE(done.has_value());
+    EXPECT_TRUE(obsEpochAdd(a, {}).empty());   // a block without observations is no block
+    EXPECT_TRUE(obsEpochAdd(a, { obsOf("G01", t0, { { "C1C", 1.0 }, { "L1C", 2.0 } }, { { "L1C", 0 } }),
+                                 obsOf("E01", t0, { { "C1C", 3.0 } }) })
+                    .empty());
+    EXPECT_TRUE(obsEpochAdd(a, { obsOf("G01", t0, { { "L1C", 99.0 }, { "C2W", 4.0 } }, { { "L1C", 1 } }),
+                                 obsOf("G02", t0, { { "C1C", 5.0 } }) })
+                    .empty());
+    const std::vector<ObsEpoch> completed = obsEpochAdd(a, { obsOf("G03", t1, { { "C1C", 6.0 } }) });
+    ASSERT_EQ(completed.size(), 1u);
+    const ObsEpoch* done = &completed[0];
     EXPECT_DOUBLE_EQ(done->time.tow, t0.tow);
     ASSERT_EQ(done->obs.size(), 3u);
     const RinexObservation& g01 = done->obs[0];
@@ -236,7 +237,7 @@ TEST(ClosedLoopLiveUser, TheBlocksOfOneTimeAreJoinedIntoOneEpoch) {
     EXPECT_EQ(a.joined_blocks, 1);
     EXPECT_EQ(a.joined_values, 1);
     EXPECT_EQ(a.repeated_values, 1);
-    EXPECT_FALSE(obsEpochAdd(a, { obsOf("G04", t0, { { "C1C", 7.0 } }) }).has_value());   // older: dropped
+    EXPECT_TRUE(obsEpochAdd(a, { obsOf("G04", t0, { { "C1C", 7.0 } }) }).empty());   // older: dropped
     EXPECT_EQ(a.late_blocks, 1);
     const auto last = obsEpochFlush(a);
     ASSERT_TRUE(last.has_value());

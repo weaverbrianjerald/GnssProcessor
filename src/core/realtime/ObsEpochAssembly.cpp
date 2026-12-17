@@ -7,6 +7,9 @@
 
 #include "math/TimeUtils.hpp"
 
+#include <fmt/format.h>
+
+#include <cmath>
 #include <string>
 #include <utility>
 
@@ -37,45 +40,114 @@ void joinSatellite(ObsEpochAssembly& a, RinexObservation& into, const RinexObser
     }
 }
 
-} // namespace
-
-std::optional<ObsEpoch> obsEpochAdd(ObsEpochAssembly& a, std::vector<RinexObservation> block) {
-    if (block.empty()) return std::nullopt;
-    const GnssTime t = block.front().time;
-    std::optional<ObsEpoch> done;
-    if (a.open) {
-        const double dt = TimeUtils::continuousGpsSeconds(t) - TimeUtils::continuousGpsSeconds(a.time);
-        if (dt < -kSameEpochS) {   // older than the epoch being joined: dropped
-            ++a.late_blocks;
-            return std::nullopt;
-        }
-        if (dt <= kSameEpochS) {   // the same epoch: joined
-            ++a.blocks;
-            ++a.joined_blocks;
-            for (RinexObservation& o : block) {
-                RinexObservation* same = nullptr;
-                for (RinexObservation& e : a.obs)
-                    if (e.satellite == o.satellite) { same = &e; break; }
-                if (same) joinSatellite(a, *same, o);
-                else a.obs.push_back(std::move(o));
-            }
-            return std::nullopt;
-        }
-        done = ObsEpoch{ a.time, std::move(a.obs) };   // a later block completes the epoch
-        ++a.epochs;
+/// Join a block of the open epoch's time into it; the block before it was followed.
+void joinBlock(ObsEpochAssembly& a, std::vector<RinexObservation> block, int kind) {
+    ++a.blocks;
+    ++a.joined_blocks;
+    if (a.last_kind != 0) ++a.kinds[a.last_kind].followed;
+    for (RinexObservation& o : block) {
+        RinexObservation* same = nullptr;
+        for (RinexObservation& e : a.obs)
+            if (e.satellite == o.satellite) { same = &e; break; }
+        if (same) joinSatellite(a, *same, o);
+        else a.obs.push_back(std::move(o));
     }
+    a.last_kind = kind;
+}
+
+/// Open an epoch with its first block.
+void openEpoch(ObsEpochAssembly& a, std::vector<RinexObservation> block, int kind, double now_s) {
     ++a.blocks;
     a.open = true;
-    a.time = t;
+    a.time = block.front().time;
     a.obs = std::move(block);
+    a.last_kind = kind;
+    a.opened_s = now_s;
+}
+
+/// Hand the open epoch on; its last block's kind ended it.
+ObsEpoch closeEpoch(ObsEpochAssembly& a, long long& how) {
+    if (a.last_kind != 0) ++a.kinds[a.last_kind].ended;
+    ++a.epochs;
+    ++how;
+    a.open = false;
+    a.closed_any = true;
+    a.closed_s = TimeUtils::continuousGpsSeconds(a.time);
+    a.closed_last_kind = a.last_kind;
+    return ObsEpoch{ a.time, std::move(a.obs) };
+}
+
+} // namespace
+
+bool obsBlockKindEndsEpochs(const ObsEpochAssembly& a, int kind) {
+    if (a.end_block_seen || kind == 0) return false;
+    const auto it = a.kinds.find(kind);
+    return it != a.kinds.end() && it->second.followed == 0 && it->second.ended >= a.learn_epochs;
+}
+
+std::vector<ObsEpoch> obsEpochAdd(ObsEpochAssembly& a, std::vector<RinexObservation> block, int kind, double now_s) {
+    std::vector<ObsEpoch> done;
+    if (block.empty()) return done;
+    const double t = TimeUtils::continuousGpsSeconds(block.front().time);
+    if (a.open) {
+        const double dt = t - TimeUtils::continuousGpsSeconds(a.time);
+        if (dt < -kSameEpochS) {   // older than the epoch being joined: dropped
+            ++a.late_blocks;
+            return done;
+        }
+        if (dt <= kSameEpochS) {   // the same epoch: joined, and closed if its kind ends epochs
+            joinBlock(a, std::move(block), kind);
+            if (obsBlockKindEndsEpochs(a, kind)) done.push_back(closeEpoch(a, a.closed_by_last_kind));
+            return done;
+        }
+        done.push_back(closeEpoch(a, a.closed_by_next));   // a later block completes the epoch
+    } else if (a.closed_any && t <= a.closed_s + kSameEpochS) {
+        if (std::abs(t - a.closed_s) <= kSameEpochS) {
+            // The epoch handed on last had another block: the kind that closed it does not end epochs after all.
+            ++a.after_close;
+            if (a.closed_last_kind != 0) ++a.kinds[a.closed_last_kind].followed;
+        } else {
+            ++a.late_blocks;
+        }
+        return done;
+    }
+    openEpoch(a, std::move(block), kind, now_s);
+    if (obsBlockKindEndsEpochs(a, kind)) done.push_back(closeEpoch(a, a.closed_by_last_kind));
     return done;
+}
+
+std::optional<ObsEpoch> obsEpochEndBlock(ObsEpochAssembly& a, double time_s) {
+    a.end_block_seen = true;
+    if (!a.open || std::abs(time_s - TimeUtils::continuousGpsSeconds(a.time)) > kSameEpochS) return std::nullopt;
+    return closeEpoch(a, a.closed_by_end_block);
+}
+
+std::optional<ObsEpoch> obsEpochDue(ObsEpochAssembly& a, double now_s) {
+    if (!a.open || a.timeout_s <= 0.0 || now_s - a.opened_s < a.timeout_s) return std::nullopt;
+    return closeEpoch(a, a.closed_by_timeout);
 }
 
 std::optional<ObsEpoch> obsEpochFlush(ObsEpochAssembly& a) {
     if (!a.open) return std::nullopt;
-    a.open = false;
-    ++a.epochs;
-    return ObsEpoch{ a.time, std::move(a.obs) };
+    return closeEpoch(a, a.closed_at_end);
+}
+
+std::string obsEpochClosingLine(const ObsEpochAssembly& a) {
+    std::string kinds;
+    for (const auto& [kind, k] : a.kinds) {
+        if (!kinds.empty()) kinds += ", ";
+        kinds += fmt::format("{} ended {} and was followed {} time(s)", kind, k.ended, k.followed);
+    }
+    std::string line = fmt::format(
+        "epochs closed: {} by the end-of-epoch block, {} on a block kind that ends epochs, {} by a block of a later "
+        "time, {} by the time-out ({:g} s), {} at the end; {} block(s) of an epoch already closed (dropped); block "
+        "kinds: {}",
+        a.closed_by_end_block, a.closed_by_last_kind, a.closed_by_next, a.closed_by_timeout, a.timeout_s,
+        a.closed_at_end, a.after_close, kinds.empty() ? "none" : kinds);
+    if (!a.end_block_seen)
+        line += fmt::format("; the receiver sent no end-of-epoch block (SBF EndOfMeas, {}): a field receiver should "
+                            "be set to send it, so that each epoch closes on its own last block", kSbfEndOfMeas);
+    return line;
 }
 
 } // namespace GnssProcessor
