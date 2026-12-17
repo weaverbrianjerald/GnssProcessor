@@ -15,13 +15,14 @@
   branch from the int tip, default "every_epoch" byte-identical"), on the gate folder
   `D:/GnssProcessorSupport/gates/one_second_2026-12-16` (`USER_AT_ONE_SECOND_SPEC.md` section 6, `USER_CARRY_SPEC.md`).
 
-**Outcome.** Built on branch `user/carry-1s-2026-12-16` (from the int tip 7188a95, merged with int bfa9aef), default
-`every_epoch` byte-identical. Run 1 passed: 20 of 20 starts equal to the byte at the network's epochs, on four
-engines. A fault past 30 s of span (the carry's two ends read different SSR records) was fixed in e1ecd27; the outage
-constant is 120 s (section 4). Section 5, engine u1s6: the late update; a bridge over gaps up to 6 s; the row variance
-measured on COVL (stated sigma 4 to 8 mm, r 0.78 to 0.96 by span on two days); a whole-solve test that refuses all
-203 seconds of the fault; the filter equal to the byte at a latency of 30 and 60 s. All for the post-processed a
-priori. Open: the full unit suite; a variance set for a live a priori. Arming is the author's.
+**Outcome.** Built on branch `user/carry-1s-2026-12-16` (from the int tip 7188a95; merged with int bfa9aef, then
+da8eebc), default `every_epoch` byte-identical. Run 1 passed: 20 of 20 starts equal to the byte at the network's
+epochs, on five engines. Section 5 (u1s6): the late update; a bridge over gaps up to 6 s; the row variance measured
+on COVL (stated sigma 4 to 8 mm, r 0.78 to 0.96 by span); a whole-solve test that refuses all 203 seconds of a
+fault; the filter equal at a latency of 30 and 60 s. Section 6 (u1s7): the waiting user's queue with the carry's
+outage bound, the mark `no_network`, the output's step at a change of anchor (held median 2.0 to 2.7 mm on COVL,
+the largest at the first fix). All for the post-processed a priori. Open: a variance set for a live a priori; a
+run past the outage bound; the live path. Arming is the author's.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -517,3 +518,104 @@ Named unit tests on commit b8fc072 (Release, `gnss_tests_named.exe` of `test_use
 `test_network_epoch_handover.cpp`, `test_network_zwd_prior.cpp`, `test_config_member_dump.cpp`): 78 of 78. On u1s5's
 sources one failed, the loader case that set two elevation bins without their white terms (the loader refuses that, as
 it should); the case now sets them. The full unit suite is not run (to do).
+
+## 6. Results of 2026-12-17 (the merge with int; the queue's outage bound; the mark no_network; the step at a change of anchor)
+
+Ordered by the managing session on 2026-12-17: int merged in (the waiting user's queue of card RGW, 116526a, and the
+tip after it), the queue's outage bound and network interval wired from the carry's settings, the mark `no_network`
+on every row carried from an anchor made without the network's rows, the output's step at each change of anchor on
+the run-end line, run 1 once more, the plain Debug suite. Engine u1s7 (`exe/ENGINE.txt`: 698431290b04ae57, commit
+44b2364 on the merge 0e45af4). Gate folder files: `u1s7_chain.sh`, `u1s_step.py`, `u1s_step_where.py`,
+`u1s_suite7.cmd`; results `out/u1s_run1_u1s7.txt`, `out/u1s_step_runs_u1s7.txt`, `out/u1s_step_where_runs_u1s7.txt`,
+`out/suite7/`.
+
+### 6.1 The merge
+
+`int/2026-12-01` at da8eebc (which holds 116526a and c9b59cf) merged into `user/carry-1s-2026-12-16`. Two files
+conflicted: the replay driver (`ApplicationConsumerReplay.cpp`, the drain of the waiting epochs) and the ledger (rows
+of both branches kept). The drain now takes the queue's decision (`NetworkEpochQueue::decide`, counted by the queue at
+both edges) and gives each decided epoch to the user:
+
+- `Skip` (an epoch between network epochs at any time; a missed or withheld network epoch within the outage bound or
+  before the first complete epoch): under the cadence `network_epochs` the epoch still reaches the user. A second
+  between network epochs is carried; a skipped network epoch folds its flags into the buffer for the next update while
+  the carry goes on. An epoch the carry already gave at its arrival is not carried twice.
+- `Run`: the filter, with the network's rows (a late update when the carry gave the epoch at its arrival).
+- `RunWithoutPair` (past the outage bound): the filter, with what the store holds, and the mark of 6.3.
+
+### 6.2 The queue's outage bound and network interval
+
+Until the carry's keys were merged the replay built the queue with an outage bound of infinity and no told interval.
+It now reads `network.closed_loop.outage_after_s` (120 s) and `network.closed_loop.network_interval_s` (30 s) from
+the carry's settings (`config/UserCarryConfig.hpp`, their one owner; the defaults when the closed_loop object holds
+none). The queue acts only with `network.closed_loop.epoch_wait_s` above 0 (default 0: every epoch handed over at
+once, byte-identical), under either cadence. Read in the queue (`NetworkEpochQueue::decide`): the bound is strict, so
+a network epoch exactly 120 s after the last complete one is still skipped; four missed epochs in a row (the R4
+event of section 4.4) stay within it, and an outage needs five.
+
+### 6.3 The mark `no_network`
+
+Past the bound the queue runs t_n without the pair, and that update makes a new anchor: the carry comes back during an
+outage with a position from a user without the network. The rule stands; the output says so. The replay tells the
+engine before each epoch it runs (`RealTimeEngine::setNetworkEpochWithoutPair`); the anchor of such an update keeps
+the flag (`CarryAnchor::without_pair`), and its update row and every second carried from it carry the mark
+`no_network` in `closed_loop_carry.csv`. Counted on the run-end line "user anchors without the network's rows
+(updates run in an outage): N; seconds carried from them (marked no_network): M". The next anchor from a complete
+network epoch carries no mark. Run 1 has no outage (0 and 0 at all 20 starts); no run of this section reaches the
+bound.
+
+### 6.4 The output's step at a change of anchor
+
+At a change of anchor the output steps by the filter's own move between its updates. The step is measured, not
+smoothed: the first position from the new anchor less the old anchor's carry of the same second (3D). On time (the
+update at its own second, no wait) the first position is the update row itself; late (a waiting user), it is the
+first carried second after the update. A copy of the old anchor is kept until then, with the continuity breaks of
+the seconds between; its carry has no lasting effect on the live carry (the elevations it writes are put back), and
+run 1's carry files are equal to the byte to u1s6's at the 14 COVL starts. A change of anchor after a row without a
+position (an outage, a refusal) has no step. Split by the new anchor's update: held (its integer fix succeeded) or
+float. Run-end line: "user output step at a change of anchor (3D, ...): float N steps, median, largest; held N steps,
+median, largest; K not measured" (K: the old anchor's carry of that second did not solve or was refused).
+
+Run 1 on u1s7 (the run-end lines, `out/u1s_step_runs_u1s7.txt`; no change of anchor left unmeasured):
+
+| starts | float steps a start | float median (mm) | float largest (mm) | held steps a start | held median (mm) | held largest (mm) |
+|---|---|---|---|---|---|---|
+| COVL, 14 starts of 3 h (days 316, 318) | 20 to 36 | 17.2 to 50.2 | 162 to 653 | 323 to 339 | 2.0 to 2.7 | 48 to 252 |
+| simulator, 4 moving users of 1 h | 30 to 66 | 17.6 to 60.5 | 798 to 1,389 | 53 to 89 | 3.3 to 3.9 | 78 to 138 |
+
+On COVL the float steps lie before the start's first fix (10.0 to 17.5 min after the start), apart from 5 float
+updates after it in 42 h (1 or 2 at 4 starts). Where the held steps over 20 mm fall (`u1s_step_where.py`: the update row less the
+carried second before it, a static receiver; median 3.5 mm on this approximation against 2.0 to 2.7 mm exact):
+
+- The largest held step of each COVL start is its first fix (48 to 252 mm): the carry from the last float anchor
+  against the first held update (at 316 21h the update's error falls from 204 to 53 mm).
+- The other 13 in 42 h: five pairs 30 s apart, where one held update of the 30 s filter is off by 3.6 to 8.5 cm and
+  the next is back (316 12h at 102.0 min: the update's error 6.6, 74.8 and 5.4 mm at three updates; stated sigma
+  28 mm), and three single steps of 21 to 27 mm. The excursion is the filter's own (run 1: equal to the byte to the
+  30 s user); the 1 s output carries it for 30 s and shows it as two steps.
+- All held steps on this approximation: 4,669, median 3.5 mm, 95th percentile 8.5 mm, 99th 13.0 mm.
+
+### 6.5 Run 1 on u1s7
+
+20 of 20 starts equal to the byte at the network's epochs (`closed_loop_trace.csv` and `closed_loop_sat_trace.csv`
+against the 30 s references of m1216r33, `runs_os`), the two controls included (the 30 s arm and the simulator's 1 s
+arm at every epoch with the new engine): the merged int changes nothing at these starts, whose waits are 0. Every run
+exit 0; no refusal, no outage, no late update.
+
+### 6.6 Unit tests
+
+Named tests (Release; the files of the carry, the queue, the regional wire, the wet-delay prior and the config dump):
+98 of 98 on 44b2364. The plain Debug suite on 1e3c59e (`scripts/unit_shards.py run --shards 3`, `out/suite7b/`):
+6,503 cases in 926 suites, 6,396 passed, 106 skipped, 1 failed; `gnss_simulator_selftest` 99 of 99.
+
+- The first run (`out/suite7/`, on 44b2364) ended one shard in `PhaseCarry.RecoversTheDisplacementAndOneClockPerSystem`:
+  the test's synthetic rows built `std::normal_distribution` with a standard deviation of 0, which a Debug build
+  refuses with an assertion (the Release build drew exactly 0). Mended in the test (1e3c59e: no draw at 0); the rows
+  are unchanged.
+- The one failure, `ChainHighestKey.TheElectionGrowsFromTheHighestLinks` (an access violation in the test body;
+  int's test of the chain's tree key, card HFT, unchanged on this branch), depends on the order of the tests. It passes
+  alone and passed in the suites of rounds 32 and 33; on this build it fails whenever
+  `LogManagerInit.ReinitializeDoesNotThrow` runs before it in the same process
+  (`--gtest_filter=LogManagerInit.ReinitializeDoesNotThrow:ChainHighestKey.TheElectionGrowsFromTheHighestLinks`),
+  which the round-robin split of three shards does. The test hands `spdlog::default_logger()` to the election; the
+  mechanism is not read further here. A follow-up for the test's owner, outside this card.
