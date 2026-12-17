@@ -20,11 +20,12 @@ namespace GnssProcessor {
     /// The pace of the producer's epoch source over one run.
     struct NetworkPace {
         PaceClock clock;                  ///< The shared clock (not armed: nothing waits).
+        double start_s{ 0.0 };            ///< The first epoch paced: the later of the clock's anchor and the run's start.
         double stall_at_s{ 0.0 };         ///< The stall's data time (0: none).
         double stall_s{ 0.0 };            ///< The stall's length in data seconds.
         bool stalled{ false };            ///< The stall has happened.
         double stalled_at_s{ 0.0 };       ///< The epoch at which it happened.
-        long long before_start{ 0 };      ///< Epochs before the clock's start (its data anchor): not paced.
+        long long before_start{ 0 };      ///< Epochs before @ref start_s: not paced.
         long long epochs{ 0 };            ///< Epochs paced.
         long long waited{ 0 };            ///< Epochs that waited for the clock.
         long long behind{ 0 };            ///< Epochs the clock had already passed (the producer behind it).
@@ -34,14 +35,17 @@ namespace GnssProcessor {
 
     /**
      * @brief The pace of a run from its keys.
-     * @param cfg The @c network.pace.* keys (null: off).
+     * @param cfg         The @c network.pace.* keys (null: off).
+     * @param run_start_s The run's own first epoch (the first synced epoch plus @c network.start_offset_hours;
+     *                    a producer restarted inside the window starts there); 0: the clock's anchor alone.
      * @return The pace; its clock is not armed when off.
      */
-    NetworkPace networkPaceOf(const NetworkPaceConfig* cfg);
+    NetworkPace networkPaceOf(const NetworkPaceConfig* cfg, double run_start_s = 0.0);
 
     /**
-     * @brief Before an epoch: wait until the clock reaches it (and, once, for the stall).  An epoch before the
-     *        clock's data anchor (the rehearsal's first epoch) is not paced: counted apart, it runs at once.
+     * @brief Before an epoch: wait until the clock reaches it (and, once, for the stall).  An epoch before
+     *        @ref NetworkPace::start_s (the rehearsal's first epoch, or the run's start offset) is not paced: counted
+     *        apart, it runs at once.
      * @param pace     The pace (written).
      * @param epoch_s  The epoch (continuous GPS seconds).
      * @param now      The wall clock (seconds since 1970 UTC).

@@ -16,6 +16,11 @@ namespace GnssProcessor {
 namespace {
 
 constexpr double kWeekSeconds = 604800.0;
+constexpr double kStartTolS = 1e-3;   // the start offset is reached on the millisecond grid
+
+bool beforeStart(const NetworkPace& pace, double epoch_s) {
+    return epoch_s < pace.start_s - kStartTolS;
+}
 
 std::string weekTow(double s) {
     const long week = static_cast<long>(std::floor(s / kWeekSeconds));
@@ -24,9 +29,10 @@ std::string weekTow(double s) {
 
 }  // namespace
 
-NetworkPace networkPaceOf(const NetworkPaceConfig* cfg) {
+NetworkPace networkPaceOf(const NetworkPaceConfig* cfg, double run_start_s) {
     NetworkPace p;
     p.clock = paceClockOf(cfg);
+    p.start_s = std::max(p.clock.anchor_data_s, run_start_s);
     if (cfg != nullptr && cfg->stalls()) {
         p.stall_at_s = cfg->stall_at_gps_s;
         p.stall_s = cfg->stall_s;
@@ -37,7 +43,7 @@ NetworkPace networkPaceOf(const NetworkPaceConfig* cfg) {
 void networkPaceBefore(NetworkPace& pace, double epoch_s, const std::function<double()>& now,
                        const std::function<void(double)>& sleep) {
     if (!pace.clock.armed()) return;
-    if (epoch_s < pace.clock.anchor_data_s - 1e-6) {   // before the rehearsal's window
+    if (beforeStart(pace, epoch_s)) {   // before the rehearsal's window or the run's own start
         ++pace.before_start;
         return;
     }
@@ -58,7 +64,7 @@ void networkPaceBefore(NetworkPace& pace, double epoch_s, const std::function<do
 }
 
 void networkPaceAfter(NetworkPace& pace, double epoch_s, double wall_s) {
-    if (!pace.clock.armed() || epoch_s < pace.clock.anchor_data_s - 1e-6) return;
+    if (!pace.clock.armed() || beforeStart(pace, epoch_s)) return;
     pace.written_after_s.push_back(paceAgeOf(pace.clock, epoch_s, wall_s));
 }
 
@@ -75,9 +81,9 @@ std::string networkPaceRunEndLine(const NetworkPace& pace) {
     return fmt::format(
         "Pace (network.pace, a live rehearsal; speed {:g}, the clock at {} at wall {:.3f} s): {} epochs, {} waited "
         "for the clock, {} already behind it (largest {:.2f} s of data); written after their epoch by median {:.3f} s, "
-        "largest {:.3f} s of data time; stall: {}; {} epochs before the clock's start, not paced.",
+        "largest {:.3f} s of data time; stall: {}; {} epochs before the start ({}), not paced.",
         pace.clock.speed, weekTow(pace.clock.anchor_data_s), pace.clock.anchor_wall_s, pace.epochs, pace.waited,
-        pace.behind, pace.largest_behind_s, median, largest, stall, pace.before_start);
+        pace.behind, pace.largest_behind_s, median, largest, stall, pace.before_start, weekTow(pace.start_s));
 }
 
 }  // namespace GnssProcessor

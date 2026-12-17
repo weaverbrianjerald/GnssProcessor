@@ -136,8 +136,22 @@ TEST(LiveRehearsalPace, TheProducerWaitsForEachEpochStallsOnceAndCatchesUp) {
     EXPECT_EQ(pace.waited, 5);   // 0, 30, 60 (the stall), 270, 300
     const std::string line = networkPaceRunEndLine(pace);
     EXPECT_NE(line.find("11 epochs, 5 waited for the clock, 6 already behind it"), std::string::npos) << line;
-    EXPECT_NE(line.find("stall: 180 s at week 2444 tow 356460.0; 1 epochs before the clock's start"),
+    EXPECT_NE(line.find("stall: 180 s at week 2444 tow 356460.0; 1 epochs before the start (week 2444 tow "
+                        "356400.0)"),
               std::string::npos) << line;
+    // A producer restarted inside the window (its start offset at +120 s): the epochs its offset skips are not
+    // paced and not counted behind; the first one it runs, already passed by the clock, is behind.
+    NetworkPaceConfig no_stall = cfg;
+    no_stall.stall_at_gps_s = 0.0;
+    no_stall.stall_s = 0.0;
+    NetworkPace restarted = networkPaceOf(&no_stall, kData0 + 120.0);
+    FakeWall w2;
+    w2.t = kWall0 + 15.0;   // the clock at +150 s
+    for (int k = 0; k <= 6; ++k) networkPaceBefore(restarted, kData0 + 30.0 * k, w2.now(), w2.sleep());
+    EXPECT_EQ(restarted.before_start, 4);   // 0, 30, 60, 90
+    EXPECT_EQ(restarted.behind, 1);         // 120 (150 is the clock's own epoch, 180 waits)
+    EXPECT_EQ(restarted.waited, 2);
+    EXPECT_EQ(restarted.epochs, 3);
     // Off: nothing waits and the clock is never read.
     NetworkPace off = networkPaceOf(nullptr);
     int reads = 0;

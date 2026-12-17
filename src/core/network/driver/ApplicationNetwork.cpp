@@ -352,7 +352,10 @@ int Application::runNetwork() {
         frontend->logRunEndSummary(log);
     } else {
         // A live rehearsal (network.pace.*) waits for the shared clock before each epoch; off, nothing is read.
-        NetworkPace pace = networkPaceOf(config_.getNetworkConfig().pace.get());
+        // The run's own first epoch: the first synced epoch plus the start offset (a producer restarted in the window).
+        const double run_start_s = synced.empty() ? 0.0
+            : TimeUtils::continuousGpsSeconds(synced.front().time) + config_.networkStartOffsetHours() * 3600.0;
+        NetworkPace pace = networkPaceOf(config_.getNetworkConfig().pace.get(), run_start_s);
         const auto sleep = [](double s) { std::this_thread::sleep_for(std::chrono::duration<double>(s)); };
         for (const auto& se : synced) {
             const double epoch_s = TimeUtils::continuousGpsSeconds(se.time);
