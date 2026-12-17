@@ -12,18 +12,19 @@
   and which mechanisms carry the cost: the broadcast clock's own values, the a priori path (innocent), the region's
   common wet delay at the start, the locked phase level of a rising satellite, the slip test's reference-satellite
   resets on a real clock jump, and the predicted orbit (desk). Every key it names is default off and set in no
-  reference file. Results of rows LE and LG are appended below as they land.
+  reference file. Rows LE (the early tie with the birth row) failed on both days (2026-12-17 15:44); rows LG (the
+  predicted orbit) are appended below as they land.
 - **source:** the managing session's orders of 2026-12-17 (03:40 to 14:5x); gate folder
   `D:/GnssProcessorSupport/gates/live_apriori_2026-12-17`, pages `LIVE_APRIORI_SPEC.md` (sections 1 to 11) and
   `LIVE_APRIORI_SPEC_2.md` (sections 12.1 to 12.26), `PAGE_zwd_birth_prior_2026-12-17.md`; runs in
   `D:/GnssProcessorSupport/runs_lap` and `runs_oge`.
 
 **Outcome.** Open. On the precise path the broadcast clock's values cost GPS about 7 points of held share and Galileo
-under 1 (the GPS IIR clocks carry it); the broadcast path itself changes nothing once its a priori starts with the same
-satellites. Two faults remain on broadcast clocks: an early clock tie freezes the region's common wet delay at 0.45 to
-0.77 m when the first holds lock it, and a satellite rising into a settled network without a tie keeps a common
-fractional level of 0.2 to 0.48 cycle for hours. A third, new: the slip test resets reference satellites at each real
-clock jump the broadcast polynomial cannot carry. The predicted orbit is good at the desk.
+under 1 (the GPS IIR clocks); the broadcast path itself changes nothing once its a priori starts with the same
+satellites. On broadcast clocks a rising satellite can lock at a common fraction of 0.2 to 0.5 cycle with no tie, a
+late tie or an early one, and an early tie lets the region's common wet delay walk (day 316, 0.3 m, despite a 5 cm
+birth row). The slip test resets reference satellites at real clock jumps a broadcast polynomial cannot carry. The
+predicted orbit is good at the desk.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -143,3 +144,34 @@ whose timing is under test (rows LE).
    `LIVE_APRIORI_SPEC.md` section 2).
 5. **A network that writes its own records and orbit on the wire**: a live network whose product carries the orbit
    and clock records it used, so that a user needs no broadcast store of its own.
+
+## 2026-12-17 15:44: rows LE8 and LE6, the early tie with the birth row (failed on both days)
+
+Ordered by the managing session (14:2x): R1a with the tie at 7.6e-6 from recouple 4, the classes,
+`network.zwd_birth_prior_sigma_m` 0.05, the wet-delay alarm at 0.15 m and the lock alarm; day 318 first. Engine
+m1217r38 (sha256[:16] 87564a655352a89a, round 38 at 4f2a8c1). Both runs exit 0, every epoch emitted. Page:
+`LIVE_APRIORI_SPEC_2.md` section 12.27 (forecast in 12.26, written before the runs).
+
+| row | GPS hours 3 to 24 | Galileo hours 3 to 24 | under OGE (GPS / Galileo) | bar |
+|---|---|---|---|---|
+| LE8 (day 318) | 83.83 % | 81.05 % | 4.06 / 7.69 | missed (Galileo) |
+| R1a day 318 | 81.15 % | 81.89 % | 6.74 / 6.85 | missed |
+| LE6 (day 316) | 55.03 % | 62.08 % | 33.09 / 25.86 | missed |
+| R1a day 316 | 84.43 % | 87.39 % | 3.69 / 0.55 | met |
+
+(og_health form; OGE day 318 87.89 / 88.74 %, day 316 88.12 / 87.94 %.)
+
+- Day 318: the birth row holds the region's common wet delay (0.070 m at minute 18 against OGE's 0.047) and leaves
+  it at the GPT3 climatology for the day (0.073 m against 0.048). G13 no longer locks (GPS hours 3 to 6: 84.02 %
+  against R1a's 69.53 %). E30 still locks (minutes 184 to 428, +0.35 cycle), though the tie re-engages four epochs
+  after its rise in LE8 and in OGE alike; E08 locks (minutes 588 to 806, +0.20) and G12 newly locks (minutes 60 to
+  170, +0.49). E30 and E08 carry 86 % of the Galileo held rows LE8 lacks against OGE over hours 3 to 24.
+- Day 316: the birth row does not hold. The common wet delay walks from minute 4 to 5 (0.298 m at minute 18) and
+  stays at 0.31 to 0.34 m; the wet-delay alarm fires at 00:12:30 and stands 1,427.5 min. Up to five satellites lock
+  at once (997 epochs). The four Galileo satellites the broadcast records give late are tied at minutes 10 to 12.5,
+  after the walk began.
+- The engine's lock alarm equals the desk rule on both days (1,142 and 997 epochs). The slip test's resets are
+  unchanged (1,291 and 1,492).
+- Reading: on broadcast clocks no tie timing keeps every rising satellite at its level; an early tie also lets the
+  common wet delay walk on day 316 despite a 5 cm birth row. The list of section 4 (design A, the start hold-off)
+  stands; nothing is built before the pause.
