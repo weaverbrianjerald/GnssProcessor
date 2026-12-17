@@ -5,8 +5,8 @@
 - **id:** OTLG
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Seven of the 55 network stations and four of the 17 user receivers have no ocean loading record in the registry and run without loading, up to 61 mm of height. The EOT20 grid (`data_download.nc_path`) serves them; its runs of 2026-12-07 pass on integers and height. It keeps the daily shift that `otl_remove_diurnal_translation` takes out of the registry's loading, 10 to 18 mm on a day like 2026 day 153, so it is armed only together with the new key `model_corrections.otl_grid_remove_diurnal_translation`. The grid is wrong by up to 0.5 m in eastern North America; `model_corrections.otl_grid_max_departure_mm` refuses it there. Both keys built 2026-12-07; armed with the grid in the field reference files. Run together the same day (section 7): every line passes but two, both CIBG00IDN on day 145.
-- **dates in the text:** 2026-12-07
+- **summary:** Seven of the 55 network stations and four of the 17 user receivers have no ocean loading record in the registry and run without loading, up to 61 mm of height. The EOT20 grid (`data_download.nc_path`) serves them; its runs of 2026-12-07 pass on integers and height. It keeps the daily shift that `otl_remove_diurnal_translation` takes out of the registry's loading, 10 to 18 mm on a day like 2026 day 153, so it is armed only together with the new key `model_corrections.otl_grid_remove_diurnal_translation`. The grid is wrong by up to 0.5 m in eastern North America; `model_corrections.otl_grid_max_departure_mm` refuses it there. Both keys built 2026-12-07; armed with the grid in the field reference files. Run together the same day (section 7): every line passes but two, both CIBG00IDN on day 145. Inland in the western United States the grid's diurnal band is 25 to 30 % larger than the registry's, in phase, 8 to 18 mm of height in Oregon, and the check cannot see it. Single-receiver runs there follow the registry (factor 0.98 +- 0.08), and the grid leaves about half the loading (section 8, 2026-12-16).
+- **dates in the text:** 2026-12-07, 2026-12-16
 - **knobs / posture:** `data_download.nc_path`, `model_corrections.otl_grid_remove_diurnal_translation` and `model_corrections.otl_grid_max_departure_mm` 2 (ledger rows ARMED): the field reference files of both lineages.
 - **code:** `removeOtlDiurnalTranslation` with `OtlTranslationRows::UpOnly` (`src/core/corrections/OceanTideModel.cpp`), the source chain (`Geometry::loadData`, `src/core/model/ModelGeometry.cpp`), the check (`otlGridDeparture`, same file as the removal), its refusal and the line that counts the sources (`src/core/corrections/OceanTideSource.cpp`); tests `tests/test_otl_grid_translation.cpp`, `tests/test_otl_grid_check.cpp`. Branch `corr/otl-grid-shift-2026-12-07`.
 - **source:** the managing session's order of 2026-12-07; the study `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/OCEAN_LOADING.md`; card [OTL](../../record/refound/OTL_ocean_tide_loading_source_2026-10-16.md).
@@ -169,3 +169,61 @@ each start's mean height error, mm:
 settled: only the complete form (and the grid alone) holds it.
 
 Not run: the field files themselves (2024 day 129); a third network day.
+
+## 8. Inland in the western United States the grid's diurnal band is 25 to 30 % too large (2026-12-16)
+
+Found on the dense Oregon network (2026 days 316 and 318). Study: `OREGON_LOADING.md` in
+`D:/GnssProcessorSupport/gates/oregon_ge_2026-12-16`, with its scripts (`og_load.py`, `og_load_d.py`, `og_load_inland.py`,
+`og_witness.py`). The grid is compared with the FES2014b records of the registry (`ncn20_SIF.json`). `igs20_SIF.json` holds
+the same values: 0.0 mm peak to peak apart at the 13 North American stations in both. Height as the engine applies it,
+2026 day 316:
+
+- **Equal on the open coast.** 0.5 to 2.8 mm peak to peak (TFNO, UCLU, HARV, VNDP, SNI1, CAT1), within 0.4 mm per
+  constituent on the Oregon coast.
+- **Larger inland.** K1, O1 and P1 are 25 to 30 % larger in the grid, with the same phase within 2 deg. Over the 73
+  Oregon records the difference grows with the distance from the sea: 4.3 mm peak to peak within 15 km, 8.0 at 15 to
+  50 km, 12.1 at 50 to 150, 14.9 beyond 150, against a loading of 55 to 93 mm. K1, grid over record, by region: Oregon
+  inland 1.27, Idaho and Montana 1.25, Colorado and Kansas 1.07, Missouri and Illinois 0.98, Texas 0.97, Gulf coast 0.89.
+- **Basins.** Los Angeles 5 to 12 mm, Mojave and Owens valley 12 to 18, Puget Sound and the Fraser valley 23 to 58 (the
+  Salish Sea of sections 4 and 6).
+- **The check of section 6 does not see it.** The diurnal band grows as a whole, so P1 stays near 0.331 of K1. The
+  two-system network of day 316 on the reference file (`D:/GnssProcessorSupport/runs_oge/_rap_OGE_n316_6`, 6 h) took
+  the grid at 26 of its 45 stations, "grid refused 0": the departures there are at most 0.32 mm (K2) and 0.43 mm (P1),
+  against the bound of 2.
+- **Not a sign or frame fault.** A reversed phase or a frame term would show at the coast as much as inland. Which
+  source is right inland is not shown by these comparisons. Likely the registry: a convolution with the loading Green's
+  function at each position, held identically by two files made for geodesy, where the grid is an altimetry product.
+- **A first witness.** Old GPS-only user starts at MCSO (84 km from the coast) follow the record: a fitted factor on it
+  of 0.98 +- 0.07, and on the grid's excess -0.07 +- 0.38 (0 when the registry is right, 1 when the grid is). The inland
+  users of that network cannot be read: it ran 26 of its 45 stations without loading, and their unmodelled motion has
+  the same shape as the users' own loading. Single-receiver runs without a network are ordered: P381, P392, P386, BURN,
+  P739 inland and MCSO, days 316 and 318, forecast written first (`WITNESS_FORECAST.md` beside the study). Their result
+  is added below when read.
+- **Exposure.** Since 2026-12-07 every station or receiver without a registry record takes the grid; in the western
+  interior that is an error of 8 to 18 mm peak to peak, in Oregon. For the Oregon network, the next runs of the regional
+  study take the registry's values instead: the 22 own records, and a loading file for the other 30 positions with the
+  mean of the three nearest records (weights 1/distance, diurnal translation removed).
+
+### The witness, read (2026-12-16)
+
+Twelve single-receiver kinematic PPP runs on the global CODE products, loading off, GPS and Galileo, float
+(`D:/GnssProcessorSupport/runs_oge/_rap_OGW_<day>_<site>`, engine m1208r31, 10 s each). The up error is read against
+the GipsyX position of the day from hour 2 and averaged in 30-minute blocks, with one intercept per site and day. It is
+fitted on the registry's height loading R and the grid's G, both as the engine applies them. The rule was fixed in the
+forecast before the runs. Result: `WITNESS_FORECAST.md` and `out/witness_ppp.txt` in the study's folder.
+
+| | kR | kG | b (0: registry right, 1: grid right) |
+|---|---|---|---|
+| five inland sites pooled (errors from the block scatter) | 0.98 +- 0.05 | 0.68 +- 0.03 | -0.18 +- 0.11 |
+| the same, errors from the scatter of the five sites | 0.98 +- 0.08 | 0.69 +- 0.06 | -0.17 +- 0.18 |
+| P381 / P392 / P386 / BURN / P739 | 0.82 / 1.22 / 0.98 / 1.10 / 0.79 | 0.58 / 0.85 / 0.68 / 0.77 / 0.55 | -0.61 / +0.32 / -0.34 / +0.18 / -0.42 |
+| MCSO (84 km from the coast) | 1.05 +- 0.07 | 0.87 +- 0.06 | +0.27 +- 0.33 |
+
+- **The registry is right inland.** b is within 1 sigma of 0 and 6.5 sigma from 1. No single site is closer to the
+  grid: the largest b, at P392, is 2.6 sigma from 1.
+- **The grid is better than nothing at every inland site, but leaves about half the loading.** The residual rms of the
+  30-minute means is 12.0 to 14.2 mm with the grid against 14.5 to 19.6 with nothing. With the noise floor (11.9 mm)
+  taken out: 6.2 mm left by the grid, 12.1 by nothing, about 0 by the registry. The grid's height signal is 1.40 times
+  the registry's here.
+- So where a registry record lies within about 100 km, a record borrowed from the three nearest is the better fallback
+  in this region: 0.3 to 0.5 mm rms of height when each record is left out in turn (73 records, Oregon).
