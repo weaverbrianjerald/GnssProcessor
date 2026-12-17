@@ -1804,12 +1804,14 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
             // The product carries the network's slant ionosphere (liono=1, the K and L records; card NIW).
             pending_contract.link_iono = nc.emit_link_iono;
             // The product carries the station wet delays (zwd=1, the K and W records) and the troposphere posture they
-            // are residuals to (tropo=<a priori>/<mapping>/<gradients>, the labels of gnss_config.log; card RGW).
+            // are residuals to (tropo=<a priori>/<mapping>/<gradients>, the labels of gnss_config.log; card RGW).  The
+            // gradients are the stations' own columns (network.estimate_tropo_gradients), not the single receiver's
+            // key, which sets only the consumer's layout.
             pending_contract.zwd = nc.emit_zwd;
             if (nc.emit_zwd)
                 pending_contract.tropo = std::string(troposphereAprioriSourceLabel(config_.getTroposphereAprioriSource()))
                                          + "/" + troposphereMappingFunctionLabel(config_.getTroposphereMappingFunction())
-                                         + "/" + (config_.estimateTropoGradients() ? "on" : "off");
+                                         + "/" + (nc.estimate_tropo_gradients ? "on" : "off");
             // Advertise the combined-σ age-scaling coefficient on the S line only when the
             // combined-σ channel is on and a coefficient is set, so a run with the channel
             // off (or agek = 0) writes a byte-identical v2 header (no agek= token).

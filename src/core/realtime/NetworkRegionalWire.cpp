@@ -231,6 +231,7 @@ bool regionalParseTropo(const std::string& token, ZwdTroposphere& out) {
     out.apriori = token.substr(0, a);
     out.mapping = token.substr(a + 1, b - a - 1);
     out.gradients = token.substr(b + 1);
+    out.gradients_from = "the product file's tropo= token";
     return !out.apriori.empty() && !out.mapping.empty() && !out.gradients.empty();
 }
 

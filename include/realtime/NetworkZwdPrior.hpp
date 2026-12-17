@@ -65,11 +65,12 @@ struct NetworkZwdValue {
     double sigma_m{ 0.0 };      ///< Its formal sigma (m).
 };
 
-/// The troposphere posture a run states in its @c gnss_config.log.
+/// The troposphere posture a run states in its @c gnss_config.log (or a product in its tropo= token).
 struct ZwdTroposphere {
-    std::string apriori;     ///< "Troposphere a priori: source=..." (e.g. "gpt3").
-    std::string mapping;     ///< "mapping=..." (e.g. "nmf").
-    std::string gradients;   ///< "Toggles: tropo_grad=..." ("on" or "off").
+    std::string apriori;          ///< "Troposphere a priori: source=..." (e.g. "gpt3").
+    std::string mapping;          ///< "mapping=..." (e.g. "nmf").
+    std::string gradients;        ///< The gradient columns ("on" or "off"): a network's stations', a user's own.
+    std::string gradients_from;   ///< Where a network's gradients were read (named in the seed's run-start line).
 };
 
 /**
@@ -249,33 +250,62 @@ bool zwdOwnResidual(const NetworkZwdFile& file, const std::vector<NetworkZwdValu
                     double& residual);
 
 /**
- * @brief Read the troposphere posture a run states in @p logs_dir/gnss_config.log.
- * @param error  Set when the file or one of its two lines is missing.
+ * @brief Read the troposphere posture a network run states in @p logs_dir/gnss_config.log.
+ *
+ * The a priori model and the mapping function come from the "Troposphere a priori: source=..., mapping=..." line.
+ * The gradients come from the "Network stations: tropo_grad=..." line (the stations' own key,
+ * network.estimate_tropo_gradients); a log written before that line existed falls back to the "Toggles:
+ * tropo_grad=..." line, the single receiver's key, and @c gradients_from says which line was read.
+ * @param error  Set when the file, the a priori line or both gradient lines are missing.
  * @return The posture (fields empty on failure).
  */
 ZwdTroposphere readZwdTroposphere(const std::string& logs_dir, std::string& error);
 
 /**
- * @brief The refusal when the network run's troposphere posture differs from the user's.
+ * @brief The refusal when the network run's a priori model or mapping function differs from the user's.
  *
- * The network's wet delay is the residual to its a priori model under its mapping function and gradient posture, so
- * it is comparable with the user's state only when all three are equal.
+ * The network's wet delay is the residual to its a priori model under its mapping function, so it is comparable with
+ * the user's state only when both are equal.  The gradients are no part of it: a gradient has no part at the zenith,
+ * and the seed's sigma comes from stations compared with each other under the network's own setting
+ * (zwdPostureCheck states a gradient difference).
  * @param network  The posture the network run states (readZwdTroposphere).
  * @param user     The user's posture.
  * @param logs_dir The network run's logs folder (named in the message).
- * @return Empty when equal; otherwise the message naming both postures.
+ * @return Empty when the a priori model and the mapping function are equal; otherwise the message naming both
+ *         postures.
  */
 std::string zwdPostureRefusal(const ZwdTroposphere& network, const ZwdTroposphere& user, const std::string& logs_dir);
 
 /**
- * @brief The refusal when the network's troposphere posture differs from the user's, naming where the network states
- *        it (zwdPostureRefusal with "<logs>/gnss_config.log"; the wire source names the product file's tropo= token).
+ * @brief zwdPostureRefusal, naming where the network states its posture ("<logs>/gnss_config.log"; the wire source
+ *        names the product file's tropo= token).
  * @param network  The posture the network states.
  * @param user     The user's posture.
  * @param where    Where the network states it (named in the message).
- * @return Empty when equal; otherwise the message naming both postures.
+ * @return Empty when the a priori model and the mapping function are equal; otherwise the message naming both
+ *         postures.
  */
 std::string zwdPostureRefusalAt(const ZwdTroposphere& network, const ZwdTroposphere& user, const std::string& where);
+
+/// The seed's posture check: the refusal, and the posture's part of the seed's run-start line.
+struct ZwdPostureCheck {
+    std::string refusal;            ///< Non-empty when the a priori model or the mapping function differs.
+    bool gradients_differ{ false }; ///< The network's gradient setting differs from the user's (accepted, stated).
+    std::string line;               ///< "troposphere posture ..." (empty with a refusal).
+};
+
+/**
+ * @brief Check the network's troposphere posture against the user's, the same on both sources (card RGW).
+ *
+ * A different a priori model or mapping function refuses (zwdPostureRefusalAt).  A difference in the gradients alone
+ * is accepted and stated ("gradients: network off, user on: accepted, the seed is the zenith value"): the seed is a
+ * zenith wet delay.
+ * @param network  The posture the network states (readZwdTroposphere, or regionalParseTropo on the tropo= token).
+ * @param user     The user's posture.
+ * @param where    Where the network states it (named in a refusal, and in the line when @c gradients_from is empty).
+ * @return The check.
+ */
+ZwdPostureCheck zwdPostureCheck(const ZwdTroposphere& network, const ZwdTroposphere& user, const std::string& where);
 
 /// Settings of the seed (from UserZwdPriorConfig).
 struct ZwdPriorSettings {

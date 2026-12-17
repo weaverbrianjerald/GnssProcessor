@@ -563,9 +563,10 @@ void RealTimeEngine::initTraceLoggers() {
  * @brief Read the network run's station wet delays for the user's wet-delay seed
  *        (network.closed_loop.zwd_prior "seed", card UWD2).
  *
- * No-op unless armed.  Armed, the troposphere posture the network run states in its gnss_config.log (a priori
- * model, mapping function, gradients) must equal the user's: the "wet delay" is the residual to that a priori and is
- * comparable only then, so a difference throws with both values named.  The table (network_zwd.csv,
+ * No-op unless armed.  Armed, the troposphere posture the network states (its gnss_config.log, or the product's
+ * tropo= token) must equal the user's in the a priori model and the mapping function: the "wet delay" is the residual
+ * to that a priori and is comparable only then, so a difference throws with both values named.  A difference in the
+ * gradients alone is stated in the run-start line and accepted: the seed is a zenith value (zwdPostureCheck).  The table (network_zwd.csv,
  * network_stations.csv) is read once without the user's own station; a failed read throws.  The user's place is its
  * a priori position (network.closed_loop.station.position_ecef, as the file ionosphere uses).
  */
@@ -581,6 +582,7 @@ void RealTimeEngine::initNetworkZwdPrior_() {
     // the consumer replays.  Both fill one table; everything below reads only the table.
     NetworkZwdFile file;
     std::string source_line;
+    ZwdPostureCheck posture;
     if (z.fromWire()) {
         if (regional_records_ == nullptr)
             throw std::runtime_error("network.closed_loop.zwd_prior_source \"wire\": no product records reached the "
@@ -593,8 +595,8 @@ void RealTimeEngine::initNetworkZwdPrior_() {
         if (!regionalParseTropo(wire.fill.events.tropo, net))
             throw std::runtime_error("network.closed_loop.zwd_prior: the product states no troposphere posture (no "
                                      "tropo=<a priori>/<mapping>/<gradients> token on its S line)");
-        const std::string refusal = zwdPostureRefusalAt(net, user, "the product file's tropo= token");
-        if (!refusal.empty()) throw std::runtime_error(refusal);
+        posture = zwdPostureCheck(net, user, "the product file's tropo= token");
+        if (!posture.refusal.empty()) throw std::runtime_error(posture.refusal);
         file = std::move(wire.zwd);
         source_line = networkZwdWireRunStartLine(wire.fill.zwd_counts, wire.fill.events);
         if (cl.iono_file && cl.iono_source != "wire")
@@ -604,8 +606,8 @@ void RealTimeEngine::initNetworkZwdPrior_() {
     } else {
         const ZwdTroposphere net = readZwdTroposphere(z.logs, error);
         if (!error.empty()) throw std::runtime_error("network.closed_loop.zwd_prior: " + error);
-        const std::string refusal = zwdPostureRefusal(net, user, z.logs);
-        if (!refusal.empty()) throw std::runtime_error(refusal);
+        posture = zwdPostureCheck(net, user, z.logs + "/gnss_config.log");
+        if (!posture.refusal.empty()) throw std::runtime_error(posture.refusal);
         file = NetworkZwdFile::read(z.logs, cl.station.name, error);
         if (!error.empty()) throw std::runtime_error("network.closed_loop.zwd_prior: " + error);
         if (cl.iono_file && cl.iono_source == "wire")
@@ -627,8 +629,7 @@ void RealTimeEngine::initNetworkZwdPrior_() {
     const auto& p = cl.station.position_ecef;
     zwd_prior_->setup(std::move(file), Eigen::Vector3d(p[0], p[1], p[2]), settings);
     if (!source_line.empty()) log_manager_.getLogger("rt_engine")->info("{}", source_line);
-    log_manager_.getLogger("rt_engine")->info("{}; troposphere posture a priori {}, mapping {}, gradients {} (equal)",
-                                              zwd_prior_->runStartLine(), user.apriori, user.mapping, user.gradients);
+    log_manager_.getLogger("rt_engine")->info("{}; {}", zwd_prior_->runStartLine(), posture.line);
 }
 
 /**

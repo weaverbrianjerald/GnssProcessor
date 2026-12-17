@@ -14403,7 +14403,7 @@ namespace GnssProcessor {
     //  network subsection helper: logNetworkSummary_
     // =================================================================
     /**
-     * @brief One-line network roster / datum / parallelism summary.
+     * @brief One-line network roster / datum / parallelism summary, and the stations' troposphere gradient setting.
      *
      * @param log   The "gnss_config" logger.
      */
@@ -14415,6 +14415,14 @@ namespace GnssProcessor {
                       ? std::string{}
                       : (" + datum sat '" + network_config_->clock_datum_satellite + "'"),
                   network_config_->epoch_sync_tolerance_s);
+        // The stations' own troposphere gradient columns (network.estimate_tropo_gradients), under a name of their
+        // own: the Toggles line's tropo_grad is the single receiver's key, which sets only the consumer's layout.  A
+        // user's wet-delay seed reads this line for the posture of the network's wet delays; a replay run has no
+        // stations of its own and prints none.
+        if (network_config_->closed_loop.replay_products_path.empty())
+            log->info("Network stations: tropo_grad={} (network.estimate_tropo_gradients: the stations' gradient "
+                      "columns; the Toggles line's tropo_grad is the single receiver's key)",
+                      network_config_->estimate_tropo_gradients ? "on" : "off");
         if (network_config_->parallel_stations
             && static_cast<int>(network_config_->stations.size()) > network_config_->parallel_min_stations) {
             log->info("Network: per-station compute parallelism ENABLED ({} stations > threshold {}; "

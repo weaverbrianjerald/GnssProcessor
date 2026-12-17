@@ -34,6 +34,7 @@
 #include "products/SsrCorrectionStore.hpp"
 #include "realtime/NetworkRegionalWire.hpp"
 #include "realtime/NetworkZwdPrior.hpp"
+#include "network/ConfigLoadCapture.hpp"
 #include "support/TestTempDir.hpp"
 
 #include <fmt/format.h>
@@ -432,6 +433,96 @@ TEST(NetworkRegionalWire, TheTropoTokenParsesIntoItsThreeFields) {
     EXPECT_FALSE(regionalParseTropo("gpt3/nmf/off/x", t));
     EXPECT_FALSE(regionalParseTropo("gpt3//off", t));
     EXPECT_FALSE(regionalParseTropo("", t));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The troposphere posture: a priori and mapping refuse, a gradient difference is stated (both sources)
+// ---------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+/// A network run's gnss_config.log as the two-system reference files write it: the single receiver's key on, the
+/// stations' key off; @p stations_line false writes a log of an engine before the stations' line.
+std::string writePostureLog(const std::string& tag, bool stations_line) {
+    const fs::path dir = gnss_test::tempDir() / ("regional_wire_posture_" + tag);
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    std::ofstream f(dir / "gnss_config.log");
+    f << "[info] Troposphere a priori: source=gpt3, mapping=nmf, gpt3_grid_path=<unset>\n"
+      << "[info] Toggles: tropo_grad=on, relin_geom=off, smoother=off\n";
+    if (stations_line)
+        f << "[info] Network stations: tropo_grad=off (network.estimate_tropo_gradients: the stations' gradient "
+             "columns; the Toggles line's tropo_grad is the single receiver's key)\n";
+    return dir.string();
+}
+
+}  // namespace
+
+TEST(NetworkRegionalWire, ThePostureRefusesAPrioriAndMappingAndStatesGradientsOnBothSources) {
+    std::string error;
+    const ZwdTroposphere from_file = readZwdTroposphere(writePostureLog("new", true), error);
+    ASSERT_TRUE(error.empty()) << error;
+    EXPECT_EQ(from_file.gradients, "off");   // the stations' line, not the Toggles line
+    EXPECT_NE(from_file.gradients_from.find("'Network stations: tropo_grad=' line"), std::string::npos)
+        << from_file.gradients_from;
+    ZwdTroposphere from_wire;
+    ASSERT_TRUE(regionalParseTropo("gpt3/nmf/off", from_wire));
+    EXPECT_EQ(from_wire.gradients_from, "the product file's tropo= token");
+
+    const std::vector<std::pair<std::string, ZwdTroposphere>> sources = { { "file", from_file },
+                                                                          { "wire", from_wire } };
+    for (const auto& [name, net] : sources) {
+        SCOPED_TRACE(name);
+        const ZwdPostureCheck equal = zwdPostureCheck(net, { "gpt3", "nmf", "off" }, "W");
+        EXPECT_TRUE(equal.refusal.empty()) << equal.refusal;
+        EXPECT_FALSE(equal.gradients_differ);
+        EXPECT_NE(equal.line.find("a priori gpt3, mapping nmf, gradients off (equal; the network's gradients from "
+                                  + net.gradients_from + ")"),
+                  std::string::npos)
+            << equal.line;
+
+        const ZwdPostureCheck grad = zwdPostureCheck(net, { "gpt3", "nmf", "on" }, "W");
+        EXPECT_TRUE(grad.refusal.empty()) << grad.refusal;
+        EXPECT_TRUE(grad.gradients_differ);
+        EXPECT_NE(grad.line.find("gradients: network off, user on: accepted, the seed is the zenith value"),
+                  std::string::npos)
+            << grad.line;
+
+        const ZwdPostureCheck apriori = zwdPostureCheck(net, { "saastamoinen", "nmf", "off" }, "W");
+        EXPECT_NE(apriori.refusal.find("a priori saastamoinen"), std::string::npos) << apriori.refusal;
+        EXPECT_TRUE(apriori.line.empty());
+
+        const ZwdPostureCheck mapping = zwdPostureCheck(net, { "gpt3", "vmf3", "on" }, "W");
+        EXPECT_NE(mapping.refusal.find("mapping vmf3"), std::string::npos) << mapping.refusal;
+        EXPECT_NE(mapping.refusal.find("; W)"), std::string::npos) << mapping.refusal;
+        EXPECT_TRUE(mapping.line.empty());
+    }
+
+    // A log of an engine before the stations' line: the Toggles line is read, and the line says so.
+    const ZwdTroposphere older = readZwdTroposphere(writePostureLog("old", false), error);
+    ASSERT_TRUE(error.empty()) << error;
+    EXPECT_EQ(older.gradients, "on");
+    EXPECT_NE(older.gradients_from.find("an older log: the single receiver's key"), std::string::npos)
+        << older.gradients_from;
+    EXPECT_NE(zwdPostureCheck(older, { "gpt3", "nmf", "on" }, "W").line.find("an older log"), std::string::npos);
+}
+
+TEST(NetworkRegionalWire, TheLoaderStatesTheStationsGradientsUnderANameOfTheirOwn) {
+    using TestSupport::contains;
+    const auto on = TestSupport::loadNetworkConfigCapturing("rgw_grad_on", "    \"estimate_tropo_gradients\": true,\n");
+    ASSERT_TRUE(on.ok) << on.text;
+    EXPECT_TRUE(contains(on.text, "Network stations: tropo_grad=on (network.estimate_tropo_gradients")) << on.text;
+    EXPECT_TRUE(contains(on.text, "Toggles: tropo_grad=off")) << on.text;   // the single receiver's key
+
+    const auto off = TestSupport::loadNetworkConfigCapturing("rgw_grad_off", "");
+    ASSERT_TRUE(off.ok) << off.text;
+    EXPECT_TRUE(contains(off.text, "Network stations: tropo_grad=off")) << off.text;
+
+    // A replay run has no stations of its own and prints no such line.
+    const auto replay = TestSupport::loadNetworkConfigCapturing(
+        "rgw_grad_replay", "    \"closed_loop\": {\"replay_products_path\": \"D:/no/such/products.txt\"},\n");
+    ASSERT_TRUE(replay.ok) << replay.text;
+    EXPECT_FALSE(contains(replay.text, "Network stations: tropo_grad=")) << replay.text;
 }
 
 namespace {

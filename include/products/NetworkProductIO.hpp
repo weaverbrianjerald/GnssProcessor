@@ -429,8 +429,9 @@ struct SbasisContract {
     /// and @c checkContract ignore it.
     bool              zwd{false};
     /// The troposphere posture the producer's wet delays belong to, "<a priori>/<mapping>/<gradients>" with the
-    /// labels its @c gnss_config.log prints (e.g. "gpt3/nmf/off"; card RGW).  A user's seed reading the @c W records
-    /// refuses a posture other than its own, as the file source refuses the log's.  Serialized as a trailing
+    /// labels its @c gnss_config.log prints (e.g. "gpt3/nmf/off"; card RGW); the gradients are the stations' own
+    /// columns (network.estimate_tropo_gradients).  A user's seed reading the @c W records refuses another a priori
+    /// model or mapping function and states a gradient difference, as the file source does.  Serialized as a trailing
     /// @c tropo= S-line field when non-empty; the producer sets it with @c zwd.  The separator is '/', not ':': a
     /// reader of a build before the token sends any S field holding ':' to @c decl.clock_pivot_sat.  Stored verbatim.
     std::string       tropo;

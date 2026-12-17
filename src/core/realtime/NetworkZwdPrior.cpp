@@ -399,18 +399,28 @@ ZwdTroposphere readZwdTroposphere(const std::string& logs_dir, std::string& erro
         return line.substr(b, e == std::string::npos ? std::string::npos : e - b);
     };
     std::string line;
+    std::string toggles;   // the older line's value: the single receiver's key
     while (std::getline(in, line)) {
         if (t.apriori.empty() && line.find("Troposphere a priori: source=") != std::string::npos) {
             t.apriori = field(line, "source=");
             t.mapping = field(line, "mapping=");
         }
-        if (t.gradients.empty() && line.find("Toggles: tropo_grad=") != std::string::npos)
+        if (t.gradients.empty() && line.find("Network stations: tropo_grad=") != std::string::npos)
             t.gradients = field(line, "tropo_grad=");
+        if (toggles.empty() && line.find("Toggles: tropo_grad=") != std::string::npos)
+            toggles = field(line, "tropo_grad=");
+    }
+    if (!t.gradients.empty()) {
+        t.gradients_from = "the 'Network stations: tropo_grad=' line of " + path;
+    } else if (!toggles.empty()) {
+        t.gradients = toggles;
+        t.gradients_from = "the 'Toggles: tropo_grad=' line of " + path
+                           + " (an older log: the single receiver's key, not the stations')";
     }
     if (t.apriori.empty() || t.mapping.empty())
         error = path + " has no 'Troposphere a priori: source=..., mapping=...' line";
     else if (t.gradients.empty())
-        error = path + " has no 'Toggles: tropo_grad=...' line";
+        error = path + " has no 'Network stations: tropo_grad=...' line nor 'Toggles: tropo_grad=...' line";
     if (!error.empty()) return {};
     return t;
 }
@@ -420,12 +430,28 @@ std::string zwdPostureRefusal(const ZwdTroposphere& network, const ZwdTropospher
 }
 
 std::string zwdPostureRefusalAt(const ZwdTroposphere& network, const ZwdTroposphere& user, const std::string& where) {
-    if (network.apriori == user.apriori && network.mapping == user.mapping && network.gradients == user.gradients)
-        return {};
+    if (network.apriori == user.apriori && network.mapping == user.mapping) return {};
     return fmt::format(
         "network.closed_loop.zwd_prior: the network run's troposphere posture (a priori {}, mapping {}, gradients {}; "
-        "{}) differs from the user's (a priori {}, mapping {}, gradients {})",
+        "{}) differs from the user's (a priori {}, mapping {}, gradients {}) in its a priori model or mapping function",
         network.apriori, network.mapping, network.gradients, where, user.apriori, user.mapping, user.gradients);
+}
+
+ZwdPostureCheck zwdPostureCheck(const ZwdTroposphere& network, const ZwdTroposphere& user, const std::string& where) {
+    ZwdPostureCheck c;
+    c.refusal = zwdPostureRefusalAt(network, user, where);
+    if (!c.refusal.empty()) return c;
+    const std::string& from = network.gradients_from.empty() ? where : network.gradients_from;
+    c.gradients_differ = network.gradients != user.gradients;
+    if (c.gradients_differ)
+        c.line = fmt::format("troposphere posture a priori {}, mapping {} (equal); gradients: network {}, user {}: "
+                             "accepted, the seed is the zenith value (the network's gradients from {})",
+                             user.apriori, user.mapping, network.gradients, user.gradients, from);
+    else
+        c.line = fmt::format("troposphere posture a priori {}, mapping {}, gradients {} (equal; the network's "
+                             "gradients from {})",
+                             user.apriori, user.mapping, user.gradients, from);
+    return c;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

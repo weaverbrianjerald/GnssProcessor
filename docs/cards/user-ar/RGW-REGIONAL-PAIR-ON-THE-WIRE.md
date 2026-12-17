@@ -14,8 +14,8 @@
 - **source:** the managing session's order and rulings of 2026-12-16 on the desk study
   `D:/GnssProcessorSupport/gates/oregon_ge_2026-12-16/REGIONAL_WIRE_SPEC.md` ("accepted, with a smaller version 1").
 
-**Outcome.** Coded on 2026-12-16 (commits to 2f39d5b, the replay path only), the Debug suite clean; no Release
-build and no run yet (build round 33). The test is the byte: a user fed by the wire must equal the same
+**Outcome.** Coded on 2026-12-16 (the replay path only; the gradient posture mended the same day), the Debug suite
+clean; no Release build and no run yet (build round 33). The test is the byte: a user fed by the wire must equal the same
 user fed by the log folder on 14 named Oregon starts (row RQc99, days 316 and 318), and the build with both keys off
 must equal engine m1216r32 on round 31's part A. The new event counter that matters before any arming is the
 re-anchor counter: a satellite's correction active at the user when the product marks the satellite (`R`, a code
@@ -124,3 +124,33 @@ Records: `D:/GnssProcessorSupport/gates/regional_wire_1216/` (`build_dbg_*.out`,
 The branch was rebased from b68534f onto int bf1f9ba (two card files of other cards since b68534f). The commits of the
 previous heading are now 1b76f47 (was 29ba5b1), 4b9c638 (c3b5788), 8e20d23 (2f39d5b) and 60682c9 (02f845d). The
 sources are byte-identical to 2f39d5b, so its Debug build and suite stand for 8e20d23.
+
+## 2026-12-16: the gradient posture mended (the managing session's reading of 1b76f47 to 60682c9)
+
+Defect, on the file source since card UWD2 and on the wire: the posture compared the single receiver's gradient key.
+The `Toggles: tropo_grad=` line of `gnss_config.log` and the `tropo=` token print `estimation.estimate_tropo_gradients`,
+which in a network run sets only the consumer's layout; the stations read `network.estimate_tropo_gradients`. In the
+two-system reference files the first is true and the second absent (false), so a network with a built-in user stated
+"on" while its stations had no gradient columns, and one without (the Oregon form) stated "off": a two-system user
+with gradients was refused the seed. The check passed or refused by accident.
+
+Mend (no new key):
+
+1. The network loader writes `Network stations: tropo_grad=on|off (network.estimate_tropo_gradients: ...)` to
+   `gnss_config.log` in every producer run (none in a replay run). The file source reads that line and falls back to
+   the `Toggles: tropo_grad=` line for a log of an older engine; the seed's run-start line names the line read. The
+   `tropo=` token carries the stations' key.
+2. A gradient difference alone is accepted and stated ("gradients: network off, user on: accepted, the seed is the
+   zenith value"): the seed is a zenith wet delay, and its sigma comes from stations compared with each other under
+   the network's own setting. A different a priori model or mapping function still refuses. One function
+   (`zwdPostureCheck`) serves both sources; the seed line is unchanged.
+3. Unit cases: equal, gradients differ (accepted, stated), a priori differs and mapping differs (refused), on both
+   sources; the older log's fallback; the loader's line (on, off, none in a replay run).
+
+Output with the new keys off, for round 33's check A: every network run's `gnss_config.log` gains the
+`Network stations: tropo_grad=` line, and a user with the seed armed states its posture as "troposphere posture a
+priori X, mapping Y, gradients Z (equal; the network's gradients from <the line read>)" in place of "... gradients Z
+(equal)". No value moves: the posture decides only whether the seed runs, and every run of record started.
+
+To do (status open; the Oregon stage, case (c-b), `gates/oregon_ge_2026-12-16`): the seed's innovation at the user,
+(seed less the settled value) over the seed's sigma, read for users with and without gradients.

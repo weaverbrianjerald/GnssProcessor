@@ -174,9 +174,10 @@ NetworkZwdFile networkZwdFileFromProducts(const std::vector<NetworkProductRecord
                                           std::string& error);
 
 /**
- * @brief The troposphere posture a product's @c tropo= token states ("<a priori>/<mapping>/<gradients>").
+ * @brief The troposphere posture a product's @c tropo= token states ("<a priori>/<mapping>/<gradients>"; the gradients
+ *        are the network stations' own, network.estimate_tropo_gradients).
  * @param token  The token's value.
- * @param[out] out  The posture.
+ * @param[out] out  The posture (@c gradients_from names the token).
  * @return False when the token does not hold three non-empty fields.
  */
 bool regionalParseTropo(const std::string& token, ZwdTroposphere& out);
