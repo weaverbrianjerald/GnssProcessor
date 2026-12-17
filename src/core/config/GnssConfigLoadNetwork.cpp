@@ -292,6 +292,8 @@ namespace GnssProcessor {
             u->sigma0_max             = c.value("sigma0_max", u->sigma0_max);
             u->max_iterations      = c.value("max_iterations", u->max_iterations);
             u->trace_spans         = c.value("trace_spans", u->trace_spans);
+            u->wander_term         = c.value("wander_term", u->wander_term);
+            u->wander_floor_m      = c.value("wander_floor_m", u->wander_floor_m);
             const auto refuse = [](const std::string& why) {
                 throw std::runtime_error("network.closed_loop: " + why);
             };
@@ -321,6 +323,7 @@ namespace GnssProcessor {
                 || !non_negative(u->clock_interp_mid_gps_m) || !non_negative(u->clock_interp_mid_gal_m)
                 || !non_negative(u->clock_interp_interval_s) || !non_negative(u->sigma0_max))
                 refuse("carry.growth_*, carry.clock_interp_* and carry.sigma0_max must be 0 or positive");
+            if (!non_negative(u->wander_floor_m)) refuse("carry.wander_floor_m must be 0 or positive");
             if (2.0 * u->white_gps_m.front() * u->white_gps_m.front() + u->growth_v0_m2 <= 0.0
                 || 2.0 * u->white_gal_m.front() * u->white_gal_m.front() + u->growth_v0_m2 <= 0.0)
                 refuse("carry: a row's variance must be positive at a span of 0 (carry.white_*_m or growth_v0_m2)");
@@ -2602,6 +2605,8 @@ namespace GnssProcessor {
         if (network_config_->emit_epoch_end && !network_config_->product_flush_per_epoch)
             log->warn("Network: network.emit_epoch_end is set without network.product_flush_per_epoch: the Z record "
                       "reaches the disk at the stream buffer's pace, and a live tail waits for it");
+        // The satellites' wander term on the wire (the C record's wnd= token).  Off: byte-identical.
+        network_config_->emit_wander_term = jval<bool>(json, "network.emit_wander_term", "emit_wander_term", false);
         if (network_config_->emit_zwd) {
             if (network_config_->product_output_path.empty())
                 log->warn("Network: network.emit_zwd is set but network.product_output_path is empty: no product "

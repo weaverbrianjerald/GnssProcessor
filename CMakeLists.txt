@@ -255,6 +255,7 @@ add_library(gnss_core STATIC
     src/core/products/NetworkProductEmitter.cpp
     src/core/products/PhaseVisibleStepTest.cpp
     src/core/products/PhaseStepClassTest.cpp
+    src/core/products/WanderTerm.cpp
     src/core/network/emit/EmitRebase.cpp
     src/core/network/emit/ClockEmitRebase.cpp
     src/core/products/NetworkProductIO.cpp
@@ -1017,6 +1018,7 @@ add_executable(gnss_tests
     tests/test_network_iono_file_typed_links.cpp
     tests/test_network_zwd_prior.cpp
     tests/test_user_carry.cpp
+    tests/test_wander_term.cpp
     tests/test_network_zwd_file_block_read.cpp
     tests/test_network_iono_wire.cpp
     tests/test_network_regional_wire.cpp

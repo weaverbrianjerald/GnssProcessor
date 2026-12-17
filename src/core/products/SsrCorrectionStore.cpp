@@ -349,6 +349,20 @@ SsrCorrectionStore::getClockDiscontinuity(const std::string& sat) const {
     return it->second.clock->disc_counter;   // 0 for RTCM-decoded / toggle-off clocks
 }
 
+double SsrCorrectionStore::getClockWander(const std::string& sat) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto it = by_sat_.find(sat);
+    if (it == by_sat_.end() || !it->second.clock) return 0.0;
+    return it->second.clock->wander_m;   // 0 without the wnd= token
+}
+
+void SsrCorrectionStore::setClockWander(const std::string& sat, double wander_m) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto it = by_sat_.find(sat);
+    if (it == by_sat_.end() || !it->second.clock) return;
+    it->second.clock->wander_m = wander_m;
+}
+
 std::optional<double> SsrCorrectionStore::getUra(const std::string& sat,
                                                  const GnssTime& query_time,
                                                  double max_age_s) const {

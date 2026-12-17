@@ -274,6 +274,11 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
                    "file at the start, which a live user does not have).", who);
         return nullptr;
     }
+    // The carry's wander term reads the C records' wnd= token; a wire that does not declare it gives none.
+    if (ccl.carry && ccl.carry->wander_term && !wire.contract.wander_term)
+        log->warn("{}: network.closed_loop.carry.wander_term is on, but the product's S line does not declare the C "
+                  "records' wander term (wnd=1, network.emit_wander_term): no record carries a token, so the carry "
+                  "adds nothing.", who);
     if (live && ccl.replay_latency_s > 0.0) {
         log->error("{}: network.closed_loop.replay_latency_s is a test delay of the replay; the live user's records "
                    "arrive when the producer writes them.", who);
