@@ -53,9 +53,18 @@ namespace GnssProcessor {
         /// @c network.closed_loop.zwd_prior_slope_sd_per_km: the spread of the network's height slope d over hours
         /// and days (per km), which multiplies the height lever (m km).  No built-in value.
         std::optional<double> slope_sd_per_km;
+        /// @c network.closed_loop.zwd_prior_source (card RGW): where the network's station wet delays come from.
+        /// @c "file" (default) reads @c logs (its @c network_zwd.csv, @c network_stations.csv and
+        /// @c gnss_config.log); @c "wire" reads the same values from the product file the user replays (the @c K and
+        /// @c W records and the @c tropo= token of @c network.emit_zwd), and @c logs is then not needed.  Both fill
+        /// one table, so the seed, its neighbour test and its sigma are the same code either way.  "wire" is served
+        /// on the replay path only (the built-in user and the live tail refuse it at engine start).
+        std::string source{ "file" };
 
         /// True when the seed is armed.
         bool seed() const { return mode == "seed"; }
+        /// True when the table comes from the product file (@c zwd_prior_source "wire").
+        bool fromWire() const { return source == "wire"; }
         /// True when the seed's sigma follows the distance and height rule.
         bool distanceHeightRule() const { return sigma_rule == "distance_height"; }
     };

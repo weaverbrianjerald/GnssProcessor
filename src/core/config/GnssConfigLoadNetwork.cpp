@@ -212,10 +212,11 @@ namespace GnssProcessor {
          * @brief Parse the user's wet-delay seed keys (@c network.closed_loop.zwd_prior*) into @p clc.
          *
          * Always stores the settings (mode "off" by default, nothing else reads them then).  With @c zwd_prior
-         * "seed" the setting is refused (thrown) when the mode is another name, the logs folder is empty, or a sigma,
-         * distance bound or neighbour bound is not positive and finite, so an armed arm never runs without its seed.
-         * The troposphere posture of the network run against the user's is checked when the engine reads the logs
-         * (RealTimeEngine::initNetworkZwdPrior_), where both are known.
+         * "seed" the setting is refused (thrown) when the mode is another name, the logs folder is empty with the
+         * source "file", or a sigma, distance bound or neighbour bound is not positive and finite, so an armed arm
+         * never runs without its seed.  The source (@c zwd_prior_source) is refused unless "file" or "wire".  The
+         * troposphere posture of the network run against the user's is checked when the engine reads the logs or the
+         * product (RealTimeEngine::initNetworkZwdPrior_), where both are known.
          *
          * @param cl   The @c network.closed_loop object.
          * @param clc  The closed-loop settings being filled.
@@ -228,13 +229,17 @@ namespace GnssProcessor {
             z->max_km      = cl.value("zwd_prior_max_km", 75.0);
             z->neighbour_m = cl.value("zwd_prior_neighbour_m", 0.020);
             z->sigma_rule  = cl.value("zwd_prior_sigma_rule", std::string("fixed"));
+            z->source      = cl.value("zwd_prior_source", std::string("file"));
             const auto refuse = [](const std::string& why) {
                 throw std::runtime_error("network.closed_loop.zwd_prior: " + why);
             };
             if (z->mode != "off" && z->mode != "seed")
                 refuse("must be \"off\" or \"seed\", got \"" + z->mode + "\"");
+            if (z->source != "file" && z->source != "wire")
+                refuse("zwd_prior_source must be \"file\" or \"wire\", got \"" + z->source + "\"");
             if (z->seed()) {
-                if (z->logs.empty()) refuse("\"seed\" needs zwd_prior_logs (the network run's logs folder)");
+                if (!z->fromWire() && z->logs.empty())
+                    refuse("\"seed\" needs zwd_prior_logs (the network run's logs folder)");
                 const auto positive = [](double v) { return v > 0.0 && std::isfinite(v); };
                 if (!positive(z->sigma_m)) refuse("zwd_prior_sigma_m must be positive");
                 if (!positive(z->max_km)) refuse("zwd_prior_max_km must be positive");
@@ -2475,6 +2480,19 @@ namespace GnssProcessor {
                 log->warn("Network: network.emit_link_iono ON (card NIW): the product file carries the stations (K) "
                           "and every emitted epoch's slant ionosphere per link with its integer flag (L), at the "
                           "rounding of network_ionosphere.csv; a live tail of an older build turns unhealthy on them.");
+        }
+        // The stations' wet delays on the wire (card RGW): the K and W records and the troposphere posture on the S
+        // line.  Off: byte-identical.
+        network_config_->emit_zwd = jval<bool>(json, "network.emit_zwd", "emit_zwd", false);
+        if (network_config_->emit_zwd) {
+            if (network_config_->product_output_path.empty())
+                log->warn("Network: network.emit_zwd is set but network.product_output_path is empty: no product "
+                          "file is written, so the key is inert.");
+            else
+                log->warn("Network: network.emit_zwd ON (card RGW): the product file carries the stations (K), every "
+                          "emitted epoch's station wet delays with their sigma (W), at the rounding of "
+                          "network_zwd.csv, and the troposphere posture (zwd=1, tropo=); a live tail of an older build "
+                          "turns unhealthy on them.");
         }
         if (network_config_->product_flush_per_epoch) {
             if (network_config_->product_output_path.empty())

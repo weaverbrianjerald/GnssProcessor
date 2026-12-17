@@ -2406,6 +2406,15 @@ namespace GnssProcessor {
         /// before this key flags the unknown records and turns unhealthy: a live stream gets this key only when every
         /// reader is of a build that knows them.  False: no record, no token, the product file byte-identical.
         bool emit_link_iono{false};
+        /// Write the stations' wet delays into the product file (@c network.emit_zwd, default false, card RGW): after
+        /// each emitted epoch's records (and its @c L records), one @c W record per station with a wet-delay row at
+        /// that epoch (the station, @c zwd_m and @c std_m at the rounding of @c network_zwd.csv), and once the @c K
+        /// records of the stations, as with @ref emit_link_iono.  The S line carries @c zwd=1 and
+        /// @c tropo=<a priori>/<mapping>/<gradients> (the troposphere posture the user's seed must equal) and the
+        /// legend declares @c K and @c W.  Needs @c product_output_path.  The same standing condition as
+        /// @ref emit_link_iono: a live tail of a build before this key flags @c W and turns unhealthy.  False: no
+        /// record, no token, the product file byte-identical.
+        bool emit_zwd{false};
 
         // --- Per-station compute parallelism (PASS A geometry + PASS B assembly) ---
         // The per-station geometry/measurement-model work is embarrassingly

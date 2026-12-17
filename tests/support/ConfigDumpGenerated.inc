@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 653 public const getters without arguments; 1561 dump statements.
+// 653 public const getters without arguments; 1563 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1069,6 +1069,7 @@ if (cfg.getNetworkConfig().closed_loop.zwd_prior != nullptr) {
     add("getNetworkConfig.closed_loop.zwd_prior.sigma_bins_km", (*cfg.getNetworkConfig().closed_loop.zwd_prior).sigma_bins_km);
     add("getNetworkConfig.closed_loop.zwd_prior.sigma_bins_m", (*cfg.getNetworkConfig().closed_loop.zwd_prior).sigma_bins_m);
     add("getNetworkConfig.closed_loop.zwd_prior.slope_sd_per_km", (*cfg.getNetworkConfig().closed_loop.zwd_prior).slope_sd_per_km);
+    add("getNetworkConfig.closed_loop.zwd_prior.source", (*cfg.getNetworkConfig().closed_loop.zwd_prior).source);
 }
 add("getNetworkConfig.closed_loop.ar_observe", cfg.getNetworkConfig().closed_loop.ar_observe);
 add("getNetworkConfig.closed_loop.ar_search", cfg.getNetworkConfig().closed_loop.ar_search);
@@ -1244,6 +1245,7 @@ add("getNetworkConfig.process_noise.src", cfg.getNetworkConfig().process_noise.s
 add("getNetworkConfig.product_output_path", cfg.getNetworkConfig().product_output_path);
 add("getNetworkConfig.product_flush_per_epoch", cfg.getNetworkConfig().product_flush_per_epoch);
 add("getNetworkConfig.emit_link_iono", cfg.getNetworkConfig().emit_link_iono);
+add("getNetworkConfig.emit_zwd", cfg.getNetworkConfig().emit_zwd);
 add("getNetworkConfig.parallel_stations", cfg.getNetworkConfig().parallel_stations);
 add("getNetworkConfig.parallel_min_stations", cfg.getNetworkConfig().parallel_min_stations);
 add("getNetworkConfig.parallel_max_threads", cfg.getNetworkConfig().parallel_max_threads);
