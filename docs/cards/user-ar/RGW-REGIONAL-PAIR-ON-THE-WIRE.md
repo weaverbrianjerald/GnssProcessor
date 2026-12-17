@@ -14,7 +14,8 @@
 - **source:** the managing session's order and rulings of 2026-12-16 on the desk study
   `D:/GnssProcessorSupport/gates/oregon_ge_2026-12-16/REGIONAL_WIRE_SPEC.md` ("accepted, with a smaller version 1").
 
-**Outcome.** Pre-registered; nothing built or run yet. The test is the byte: a user fed by the wire must equal the same
+**Outcome.** Coded on 2026-12-16 (commits to 2f39d5b, the replay path only), the Debug suite clean; no Release
+build and no run yet (build round 33). The test is the byte: a user fed by the wire must equal the same
 user fed by the log folder on 14 named Oregon starts (row RQc99, days 316 and 318), and the build with both keys off
 must equal engine m1216r32 on round 31's part A. The new event counter that matters before any arming is the
 re-anchor counter: a satellite's correction active at the user when the product marks the satellite (`R`, a code
@@ -92,3 +93,28 @@ path is not changed. The Oregon networks of the test (orgG days 316 and 318) hav
 5. Unit cases (Debug): the `W` round trip; the legend; the table from records equal to the file read; the station
    events at both edges; the re-anchor counter at both edges; the loader.
 6. Two systems: 2 and 3 on the Oregon GPS + Galileo network when it exists.
+
+## 2026-12-16: version 1 coded (branch `user/regional-wire-2026-12-16`, from int b68534f)
+
+Commits: 29ba5b1 (the two keys, ledger rows, this card), c3b5788 (the `W` record, its tokens, the filler, unit
+cases), 2f39d5b (the producer writes `W`; the replay user reads the seed from the wire; the counters). No Release
+build: the package goes into build round 33.
+
+Differences from section 1, as built:
+
+- The loader also refuses `zwd_prior_source` "wire" in a network file (no `replay_products_path`) whose
+  `network.emit_zwd` is off (the spec's test 5(b)); with the key on, the built-in user is refused at engine start.
+- The producer's count "epochs dropped with no product" counts the armed epochs that reached no product (the trace
+  stage notes wet delays only on an emitted epoch).
+- The `L` seam (`networkEmitLinkIono`) is edited: it is armed on either key and writes `W` after `L`. The `L` text
+  and its order are unchanged, so test 4.2 (b) applies.
+- Output with both new keys off and the file sources: unchanged except in the logs of users with the plane or the
+  seed armed, which gain the seed line's three network sigmas (` (network sigma a b c m)` at the line's end) and the
+  run-end lines "Regional stations (plane table ...)" and "(seed table ...)". Test 4.1 is to read every other log
+  line equal.
+- `tests/network/test_ncq_code_bias_response.cpp` crossed the Debug section limit (C1128) and compiles with `/bigobj`.
+
+Unit cases, plain Debug build of 2f39d5b (no compiler warning): the 11 new cases of suite `NetworkRegionalWire` and
+the 69 cases of the plane, seed, product and tail suites pass; the full suite in six shards, 6,435 cases in 916
+suites: 6,329 passed, 106 skipped, 0 failed (219 s wall). `nom_epoch_lint.py` and `docs_record.py verify` pass.
+Records: `D:/GnssProcessorSupport/gates/regional_wire_1216/` (`build_dbg_*.out`, `new_cases.out`, `suite.out`).
