@@ -564,6 +564,12 @@ if(MSVC)
     # history, products/WanderTerm.hpp, and the clock tie's classes) tipped it over (C1128).
     set_source_files_properties(tests/network/test_network_layout_flags.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
+    # tests/network/test_station_params.cpp sat at the Debug section limit through the run fixture
+    # (tests/support/NetworkTestRun.hpp), the station build and the run-context headers; round 38's merges (the
+    # wet delay's birth row in network/driver/RunTypes.hpp and network/state/RunContext.hpp, the stamped broadcast
+    # records in products/NetworkProductIO.hpp) tipped it over (C1128).
+    set_source_files_properties(tests/network/test_station_params.cpp
+        PROPERTIES COMPILE_FLAGS "/bigobj")
 endif()
 target_link_libraries(gnss_core PUBLIC Eigen3::Eigen spdlog::spdlog netCDF::netcdf CURL::libcurl ZLIB::ZLIB)
 if(WIN32)
