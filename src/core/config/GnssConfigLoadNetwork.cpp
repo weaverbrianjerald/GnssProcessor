@@ -5098,15 +5098,36 @@ namespace GnssProcessor {
             // Phase 3b GIM/SH exclusivity in ApplicationNetwork and conventions §1).
             // estimate_iono_sh forces estimate_sat_code_bias on above, so the only
             // illegal combination is sat-code-bias on with iono_sh off (the GIM path).
-            if (estimate_network_sat_code_bias_ && !estimate_network_iono_sh_) {
+            //
+            // One posture has neither constraint and is still live: no ionosphere
+            // constraint at all (w6_iono_constraint = none) with each satellite's
+            // geometry-free code-bias direction pinned at the broadcast group delay
+            // (sat_gf_datum = broadcast_tgd, validated above).  The pin's value is read
+            // from the navigation message, which a real-time producer receives, so the
+            // slice needs no post-processed product and brdc_rts is accepted with it.
+            // Every other combination is refused as before.
+            const bool code_bias_pinned_at_broadcast_tgd =
+                network_config_->sat_gf_datum == NetworkSatGfDatum::BroadcastTgd
+                && network_config_->w6_iono_constraint == NetworkW6IonoConstraint::None;
+            if (estimate_network_sat_code_bias_ && !estimate_network_iono_sh_
+                && !code_bias_pinned_at_broadcast_tgd) {
                 log->error("Network: network.apriori_source = brdc_rts with "
                            "network.estimate_sat_code_bias but NOT network.estimate_iono_sh — "
                            "the external GIM iono constraint that makes the satellite code bias "
                            "observable is post-processing-only, so the real-time producer has no "
                            "iono constraint for the code-bias slice.  Set network.estimate_iono_sh "
-                           "= true (co-estimate the SH-VTEC field) or drop "
+                           "= true (co-estimate the SH-VTEC field), pin the code bias at the "
+                           "broadcast group delay (network.sat_gf_datum = broadcast_tgd with "
+                           "network.w6_iono_constraint = none), or drop "
                            "network.estimate_sat_code_bias.");
                 return false;
+            }
+            if (estimate_network_sat_code_bias_ && !estimate_network_iono_sh_) {
+                log->info("Network: network.apriori_source = brdc_rts with the satellite code "
+                          "bias pinned at the broadcast group delay (sat_gf_datum = "
+                          "broadcast_tgd, w6_iono_constraint = none): no ionosphere constraint "
+                          "and no post-processed product is needed, so the combination is "
+                          "accepted.");
             }
             // Validation 2 (a warning, because no per-mount dialect declaration exists
             // yet; RTF-3): the producer's SSR orbit corrections must be IGS-SSR 4076

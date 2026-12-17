@@ -1131,6 +1131,42 @@ TEST(NetworkAprioriSourceConfig, BrdcRtsWithIonoShIsLegal) {
     std::error_code ec; fs::remove(p, ec);
 }
 
+// Validation 1, second legal path: the satellite code bias with no ionosphere
+// constraint and its geometry-free direction pinned at the broadcast group delay.
+// The pin is read from the navigation message, so the combination is live and loads.
+TEST(NetworkAprioriSourceConfig, BrdcRtsCodeBiasPinnedAtBroadcastTgdIsLegal) {
+    LogManager log;
+    const fs::path p = writeTempConfig("apri_brdc_tgd",
+        networkConfig(kGpsGal, kPriosGps,
+                      "    \"apriori_source\": \"brdc_rts\",\n"
+                      "    \"estimate_sat_code_bias\": true,\n"
+                      "    \"w6_iono_constraint\": \"none\",\n"
+                      "    \"sat_gf_datum\": \"broadcast_tgd\",\n"));
+    GnssConfig cfg;
+    ASSERT_TRUE(cfg.loadFromJson(p, log));
+    EXPECT_EQ(cfg.networkAprioriSource(), NetworkAprioriSource::BrdcRts);
+    EXPECT_TRUE(cfg.estimateNetworkSatCodeBias());
+    EXPECT_FALSE(cfg.estimateNetworkIonoSh());
+    std::error_code ec; fs::remove(p, ec);
+}
+
+// The same posture with any other geometry-free datum is refused as before: a pin at
+// zero, or no pin at all, leaves the code-bias slice without a live datum value.
+TEST(NetworkAprioriSourceConfig, BrdcRtsCodeBiasWithoutBroadcastTgdPinIsError) {
+    LogManager log;
+    for (const char* datum : { "zero", "none" }) {
+        const fs::path p = writeTempConfig(std::string("apri_brdc_gf_") + datum,
+            networkConfig(kGpsGal, kPriosGps,
+                          std::string("    \"apriori_source\": \"brdc_rts\",\n"
+                                      "    \"estimate_sat_code_bias\": true,\n"
+                                      "    \"w6_iono_constraint\": \"none\",\n"
+                                      "    \"sat_gf_datum\": \"") + datum + "\",\n"));
+        GnssConfig cfg;
+        EXPECT_FALSE(cfg.loadFromJson(p, log)) << "sat_gf_datum = " << datum;
+        std::error_code ec; fs::remove(p, ec);
+    }
+}
+
 // service_mode does not arm apriori_source (an input-source selection, orthogonal
 // to the toggle bundle): a service run left at the default stays Sp3, and an
 // explicit brdc_rts is preserved through the bundle.
