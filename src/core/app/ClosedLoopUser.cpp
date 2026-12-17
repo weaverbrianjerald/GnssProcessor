@@ -230,10 +230,12 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
     const ClosedLoopConfig& cl = nc.closed_loop;
     const bool live = (wire.records == nullptr);
     const bool nbp_wire = wire.contract.present && isNbpAprioriId(wire.contract.apriori_product_id);
-    if (live && nbp_wire) {
-        log->error("{}: the product's S line declares a native broadcast clock ('{}'); the live user does not stage "
-                   "its broadcast records (the replay feeds them from the navigation file).", who,
-                   wire.contract.apriori_product_id);
+    // The live user's broadcast records are the network's own, carried by the wire (A records, brdcrec=1): its
+    // receiver's records may be another upload than the one the network stamps.
+    if (live && nbp_wire && !wire.contract.brdc_records) {
+        log->error("{}: the product's S line declares a native broadcast clock ('{}') without its stamped records "
+                   "(brdcrec=1, network.emit_brdc_records); the live user takes its broadcast records from the wire "
+                   "only (the replay feeds them from the navigation file).", who, wire.contract.apriori_product_id);
         return nullptr;
     }
     const bool brdc_wire = wire.contract.present
@@ -262,6 +264,7 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
     u.nbp_feed = std::move(wire.nbp_feed);
     u.brdc_feed = std::move(wire.brdc_feed);
     u.brdc_wire = brdc_wire;
+    u.brdc_records = nbp_wire && wire.contract.brdc_records;
     const GnssConfig& consumer_config = u.config;
     log->info("{}: user settings: {}", who, closedLoopUserSettingsLine(consumer_config));
 
@@ -353,6 +356,12 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
     // On the native broadcast clock wire the clock alone follows the stamped record, and a satellite whose stamped
     // record is not held is left out too (the orbit is the precise one).
     if (nbp_wire) u.store.setStampedClockWire(true);
+    // The live user's store holds the wire's records only: the receiver's own are ignored (GLONASS aside).
+    if (live && u.brdc_records) {
+        LiveEphemerisStore::getInstance().setReceiverRecords(false);
+        log->info("{}: the broadcast records are the wire's (A records): the receiver's own GPS, Galileo and BeiDou "
+                  "records are not inserted.", who);
+    }
     if (cl.consume_network_products) {
         consumer.setSsrStore(&u.store, cl.consume_network_clock, /*bias=*/true);
         log->info("{}: consumer '{}' reading the OWNED replay store ({}), AR mode {}, wl_only {}, model {}.", who,
@@ -480,8 +489,48 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
 
 namespace {
 
-/// The handover of one record: into the store and its emitter, the wire chain and the regional pair's tables.
+/// The replay's check of one A record against the navigation file's records of its satellite and IODE: equal in every
+/// field the wire carries, different, or missing.
+void compareBrdcRecord(ClosedLoopUser& u, const BroadcastEphemeris& eph) {
+    const BrdcClockApriori& feed = *u.nbp_feed;
+    if (u.nbp_feed_index.empty())
+        for (std::size_t i = 0; i < feed.recordCount(); ++i) {
+            const BroadcastEphemeris& r = feed.record(static_cast<int>(i));
+            u.nbp_feed_index[{ r.satellite, r.iode }].push_back(static_cast<int>(i));
+        }
+    const auto it = u.nbp_feed_index.find({ eph.satellite, eph.iode });
+    if (it == u.nbp_feed_index.end()) {
+        ++u.brdc_records_missing;
+        return;
+    }
+    const std::string wire = brdcRecordToWire(eph);
+    bool same_toc = false;
+    for (const int i : it->second) {
+        const BroadcastEphemeris& r = feed.record(i);
+        if (brdcRecordToWire(r) == wire) {
+            ++u.brdc_records_equal;
+            return;
+        }
+        same_toc = same_toc || (r.kepler.toc.week == eph.kepler.toc.week && r.kepler.toc.tow == eph.kepler.toc.tow);
+    }
+    if (same_toc) ++u.brdc_records_differ;
+    else ++u.brdc_records_missing;
+}
+
+/// The handover of one record: into the store and its emitter, the wire chain and the regional pair's tables.  The
+/// record's stamped broadcast records (A) go first: into the broadcast store for the live user, compared with the
+/// navigation file for the replay.
 void handOverRecord(ClosedLoopUser& u, const NetworkProductRecord& rec) {
+    if (u.brdc_records) {
+        if (u.nbp_feed) {
+            for (const BroadcastEphemeris& eph : rec.brdc_records) compareBrdcRecord(u, eph);
+        } else {
+            for (const BroadcastEphemeris& eph : rec.brdc_records) {
+                LiveEphemerisStore::getInstance().insertTransmitted(eph);
+                ++u.brdc_records_inserted;
+            }
+        }
+    }
     NetworkProductReader::replay(rec, u.store, u.emitter);
     if (u.observe_on) absorbWireChain(u.wire_chain, rec.epoch);
     if (u.regional_growing) u.engine->regionalWireAdd(rec);
@@ -824,6 +873,12 @@ int closedLoopUserEnd(ClosedLoopUser& u) {
     consumer.logPbHoldPresenceSummary(tag);     // held-key presence edges, silent unless armed
     consumer.logInnovationScreenSummary(tag);   // pre-update innovation screen, silent unless armed
     consumer.logStampedRecordSummary(tag);      // stamped-record rule, silent unless it left a satellite out
+    if (u.brdc_records && u.nbp_feed)
+        log->info("{}: the wire's stamped broadcast records against the navigation file: {} equal, {} differ, {} "
+                  "missing.", who, u.brdc_records_equal, u.brdc_records_differ, u.brdc_records_missing);
+    else if (u.brdc_records)
+        log->info("{}: {} broadcast record(s) from the wire inserted into the store; {} receiver record(s) ignored.",
+                  who, u.brdc_records_inserted, LiveEphemerisStore::getInstance().receiverRecordsIgnored());
     if (u.brdc_wire && LiveEphemerisStore::getInstance().galileoSourceRejected() > 0)
         log->info("{}: Galileo source {}: {} Galileo record(s) of another message ignored by the store.", who,
                   LiveEphemerisStore::galileoSourceName(LiveEphemerisStore::getInstance().galileoSource()),

@@ -18,7 +18,10 @@
  *   - the wire seam (networkBrdcWire), with the hold off: brdc(iode) + C_wire = a + C_est, without
  *     and with the tracked a priori (C_wire = C_est + O + U);
  *   - a change of ephemeris between two epochs: the stamp switches, the switch is counted, and the
- *     reconstruction holds on both sides.
+ *     reconstruction holds on both sides;
+ *   - the stamped records on the wire (network.emit_brdc_records): each record before the first
+ *     epoch that stamps it, all of the epoch's again after a re-broadcast, read back exactly, and
+ *     none with the key off.
  */
 
 #include <gtest/gtest.h>
@@ -36,6 +39,7 @@
 #include "products/BrdcClockApriori.hpp"
 #include "products/LiveEphemerisStore.hpp"
 #include "products/NetworkProductEmitter.hpp"
+#include "products/NetworkProductIO.hpp"
 #include "products/RinexNavParser.hpp"
 #include "rinex/MultiRinexSync.hpp"
 
@@ -177,16 +181,17 @@ class BrdcNoHoldWire : public ::testing::Test {
 protected:
     void SetUp() override { LiveEphemerisStore::getInstance().clear(); }
 
-    /// Load the configuration (with the tracked a priori and its two-way centring when @p track)
-    /// and build what the seam reads.
-    void init(bool track) {
-        ASSERT_TRUE(loadGoldenWith(kReference, [track](nlohmann::json& j) {
+    /// Load the configuration (with the tracked a priori and its two-way centring when @p track,
+    /// with the stamped records on the wire when @p records) and build what the seam reads.
+    void init(bool track, bool records = false) {
+        ASSERT_TRUE(loadGoldenWith(kReference, [track, records](nlohmann::json& j) {
             brdc(j);
             if (track) {
                 j["network"]["apriori_clock_track"] = true;
                 j["network"]["cycle_slip"]["if_phase_td_sat_centre"] = true;
             }
-        }, cfg_, track ? "wire_track" : "wire"));
+            if (records) j["network"]["emit_brdc_records"] = true;
+        }, cfg_, track ? "wire_track" : records ? "wire_records" : "wire"));
         ASSERT_EQ(cfg_.networkAprioriClockTrack(), track);
         ASSERT_FALSE(cfg_.getNetworkConfig().emit_pb_hold);
         ctx_ = std::make_unique<NetworkRunContext>(cfg_, cfg_.getNetworkConfig());
@@ -389,4 +394,89 @@ TEST_F(BrdcNoHoldWire, AChangeOfEphemerisBetweenTwoEpochs) {
                                 - (b10->bias - store.computeSatelliteClock(
                                        "G05", fromContinuous(t_sw - 30.0), 10)->bias) * kC;
     EXPECT_NEAR(after.sats[0].clock_c0_m - wire_old_at_sw, (b10->bias - b11->bias) * kC, 1e-9);
+}
+
+TEST_F(BrdcNoHoldWire, TheStampedRecordsReachTheWireOnceAndAgainAfterARebroadcast) {
+    init(false, true);
+    if (HasFatalFailure()) return;
+    ASSERT_TRUE(cfg_.getNetworkConfig().emit_brdc_records);
+    const std::string path = (gnss_test::tempDir() / "bnh_brdc_records.txt").string();
+    std::filesystem::remove(path);
+    SbasisContract contract;
+    contract.present      = true;
+    contract.brdc_records = true;
+    const double t_sw = day129Origin() + 3600.0;   // G05's switch node
+    const std::map<std::string, double> c_est{{"G05", -1.234567}, {"G06", 0.456789}};
+    std::vector<std::size_t> written;
+    {
+        NetworkProductWriter w(path, contract);
+        ASSERT_TRUE(w.good());
+        // The first epoch: both stamped records (G05 IODE 10, G06 IODE 20) go before its block.
+        NetworkSolutionEpoch sol = runEpoch(t_sw - 60.0, c_est);
+        EXPECT_EQ(setup_.brdc_records.stamped.size(), 2u);
+        written.push_back(networkBrdcRecordsWrite(setup_, w));
+        w.write(sol);
+        // The next epoch stamps the same records: nothing.
+        sol = runEpoch(t_sw - 30.0, c_est);
+        written.push_back(networkBrdcRecordsWrite(setup_, w));
+        w.write(sol);
+        // A periodic re-broadcast takes the epoch's records with it again.
+        sol = runEpoch(t_sw - 30.0, c_est);
+        setup_.brdc_records.again = true;
+        written.push_back(networkBrdcRecordsWrite(setup_, w));
+        EXPECT_FALSE(setup_.brdc_records.again);
+        w.write(sol);
+        // G05 switches to IODE 11: that record only.
+        sol = runEpoch(t_sw, c_est);
+        written.push_back(networkBrdcRecordsWrite(setup_, w));
+        w.write(sol);
+    }
+    EXPECT_EQ(written, (std::vector<std::size_t>{2u, 0u, 2u, 1u}));
+    const NetworkBrdcRecordWire& rw = setup_.brdc_records;
+    EXPECT_EQ(rw.records_new, 3);
+    EXPECT_EQ(rw.records_again, 2);
+    EXPECT_EQ(rw.rebroadcasts, 1);
+    EXPECT_GT(rw.bytes, 0.0);
+
+    bool ok = false;
+    SbasisContract parsed;
+    const std::vector<NetworkProductRecord> recs = NetworkProductReader::read(path, &parsed, &ok);
+    ASSERT_TRUE(ok);
+    EXPECT_TRUE(parsed.brdc_records);
+    ASSERT_EQ(recs.size(), 4u);
+    const auto iodes = [](const NetworkProductRecord& r) {
+        std::vector<std::pair<std::string, int>> v;
+        for (const auto& e : r.brdc_records) v.emplace_back(e.satellite, e.iode);
+        return v;
+    };
+    using P = std::vector<std::pair<std::string, int>>;
+    EXPECT_EQ(iodes(recs[0]), (P{{"G05", 10}, {"G06", 20}}));
+    EXPECT_TRUE(recs[1].brdc_records.empty());
+    EXPECT_EQ(iodes(recs[2]), (P{{"G05", 10}, {"G06", 20}}));
+    EXPECT_EQ(iodes(recs[3]), (P{{"G05", 11}}));
+    // Each record read back is the selector's record in every field the wire carries.
+    for (const auto& r : recs)
+        for (const auto& e : r.brdc_records) {
+            bool found = false;
+            for (std::size_t i = 0; i < setup_.brdc_apriori->recordCount(); ++i) {
+                const BroadcastEphemeris& src = setup_.brdc_apriori->record(static_cast<int>(i));
+                if (src.satellite == e.satellite && src.iode == e.iode) {
+                    EXPECT_EQ(brdcRecordToWire(e), brdcRecordToWire(src)) << e.satellite;
+                    EXPECT_EQ(e.kepler.sqrt_a, src.kepler.sqrt_a);
+                    EXPECT_EQ(e.kepler.af0, src.kepler.af0);
+                    EXPECT_EQ(e.kepler.toc.tow, src.kepler.toc.tow);
+                    found = true;
+                }
+            }
+            EXPECT_TRUE(found) << e.satellite << " " << e.iode;
+        }
+}
+
+TEST_F(BrdcNoHoldWire, WithTheRecordsKeyOffTheSeamNotesNoStamp) {
+    init(false);
+    if (HasFatalFailure()) return;
+    ASSERT_FALSE(cfg_.getNetworkConfig().emit_brdc_records);
+    runEpoch(day129Origin() + 1800.0, {{"G05", -1.234567}, {"G06", 0.456789}});
+    EXPECT_TRUE(setup_.brdc_records.stamped.empty());
+    EXPECT_TRUE(setup_.brdc_records.written.empty());
 }

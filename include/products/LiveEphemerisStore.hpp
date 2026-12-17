@@ -401,6 +401,29 @@ public:
     /// @return The setting.
     bool keepEarlierRecord() const;
 
+    /**
+     * @brief Accept or ignore the receiver's own records (@ref insert with @c from_igs false) of every system but
+     *        GLONASS.
+     *
+     * For the live user of a network wire that carries its stamped broadcast records (the A records,
+     * @c network.emit_brdc_records): the store then holds the network's records only, inserted by
+     * @ref insertTransmitted, so a receiver record of a newer upload cannot take a satellite over while the network
+     * still stamps the earlier one.  GLONASS records, which no such wire carries, are still accepted.  An ignored
+     * record is counted (@ref receiverRecordsIgnored).  Configuration: survives @ref clear.  True (the default)
+     * leaves the store as it was.
+     *
+     * @param accept False to ignore the receiver's records.
+     */
+    void setReceiverRecords(bool accept);
+
+    /// @brief Whether the store accepts the receiver's own records (see @ref setReceiverRecords).
+    /// @return The setting.
+    bool receiverRecords() const;
+
+    /// @brief Receiver records ignored under @ref setReceiverRecords (false) since the setting was last made.
+    /// @return The count.
+    std::size_t receiverRecordsIgnored() const;
+
 private:
     /// True when @p eph is a Galileo record the source setting excludes (counted).  Caller holds the mutex.
     bool rejectForSource_(const BroadcastEphemeris& eph);
@@ -455,6 +478,8 @@ private:
     GalileoNavSource                            galileo_source_{GalileoNavSource::Any};  ///< Configuration: survives clear().
     std::size_t                                 galileo_source_rejected_{0};             ///< Records ignored for their source.
     bool                                        keep_earlier_{false};                    ///< Configuration: survives clear().
+    bool                                        receiver_records_{true};                 ///< Configuration: survives clear().
+    std::size_t                                 receiver_records_ignored_{0};            ///< Receiver records ignored by that setting.
 };
 
 } // namespace GnssProcessor

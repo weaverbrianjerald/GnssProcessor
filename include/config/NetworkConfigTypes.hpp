@@ -2526,6 +2526,18 @@ namespace GnssProcessor {
         /// (the term starts again, silently, for 5 minutes).  Read by the 1 s user's carry
         /// (@c network.closed_loop.carry.wander_term).  False: no token, the product file byte-identical.
         bool emit_wander_term{false};
+        /// The stamped broadcast records on the wire (@c network.emit_brdc_records, default false; under
+        /// @c network.apriori_source @c sp3_brdc_clock only): each broadcast record a C record is stamped with
+        /// (@c iode=) is written as an @c A record before the first epoch block that stamps it, every record of the
+        /// epoch again after each periodic contract re-broadcast (@c network.contract_rebroadcast_s), and every
+        /// record of the first emitted epoch of a producer's run, so a user that joins late or after a restart of the
+        /// producer finds the records in force without reading the file from its start.  The S line carries
+        /// @c brdcrec=1 and the legend declares @c A.  The live user of a "sp3+brdc:" wire runs only on a wire that
+        /// declares it: its store then holds the network's records (the receiver's own are not inserted).  The
+        /// solve, the clocks and every other record are unchanged.  Inert under every other a priori (warned at
+        /// setup).  A reader of a build before this key flags @c A and turns unhealthy, as with @ref emit_zwd.
+        /// False: no record, no token, the product file byte-identical.
+        bool emit_brdc_records{false};
 
         // --- Per-station compute parallelism (PASS A geometry + PASS B assembly) ---
         // The per-station geometry/measurement-model work is embarrassingly

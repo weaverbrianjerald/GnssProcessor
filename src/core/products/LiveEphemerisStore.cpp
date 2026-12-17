@@ -171,6 +171,11 @@ void LiveEphemerisStore::insert(const BroadcastEphemeris& eph, bool from_igs) {
     if (eph.satellite.empty() || eph.system == System::Unknown) return;
     std::lock_guard<std::mutex> lock(mutex_);
     if (rejectForSource_(eph)) return;
+    // The store holds a network wire's records only (setReceiverRecords): the receiver's own are ignored.
+    if (!from_igs && !receiver_records_ && eph.system != System::GLONASS) {
+        ++receiver_records_ignored_;
+        return;
+    }
     auto it = by_sat_.find(eph.satellite);
     if (it == by_sat_.end()) {
         SatRecord rec{eph, std::nullopt};
@@ -682,6 +687,22 @@ void LiveEphemerisStore::setKeepEarlierRecord(bool keep) {
 bool LiveEphemerisStore::keepEarlierRecord() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return keep_earlier_;
+}
+
+void LiveEphemerisStore::setReceiverRecords(bool accept) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    receiver_records_ = accept;
+    receiver_records_ignored_ = 0;
+}
+
+bool LiveEphemerisStore::receiverRecords() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return receiver_records_;
+}
+
+std::size_t LiveEphemerisStore::receiverRecordsIgnored() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return receiver_records_ignored_;
 }
 
 LiveEphemerisStore::GalileoNavSource LiveEphemerisStore::galileoSource() const {
