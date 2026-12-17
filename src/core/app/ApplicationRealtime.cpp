@@ -13,6 +13,10 @@
  * The loop exits when every configured stream is inactive (file EOF reached or
  * client stopped), when the engine's maximum duration is reached, or on a stop
  * request (Ctrl+C).
+ *
+ * Also Application::runClosedLoopLive: the live user of a network-mode file
+ * (network.closed_loop.live), which is the replay's user (app/ClosedLoopUser.hpp)
+ * on the primary SBF stream and the product file as the producer writes it.
  */
 
 #include "app/Application.hpp"
@@ -32,6 +36,13 @@
 #include "products/ProductCache.hpp"
 #include "slip/MwSlipDetector.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "realtime/PaceClock.hpp"     // the shared clock of a live rehearsal (network.pace.*)
+#include "realtime/PacedFrames.hpp"   // the SBF file's blocks passed on at the clock
+#include "app/ClosedLoopUser.hpp"     // the live user of a network-mode file (network.closed_loop.live)
+#include "common/PppUtils.hpp"        // system names (the admission by processing.active_systems)
+#include "realtime/ObsEpochAssembly.hpp"   // the SBF blocks of one epoch joined
+#include <algorithm>
+#include <set>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -336,6 +347,14 @@ int Application::runRealTime() {
     auto log = log_manager_.getLogger("main_log");
     log->info("Starting real-time processing mode");
 
+    // The live user of a network-mode file runs from that file as the replay does (network.closed_loop.live,
+    // runClosedLoopLive); app_mode real_time is the live path of a user-mode file.
+    if (config_.isNetworkMode() && config_.getNetworkConfig().closed_loop.live) {
+        log->error("network.closed_loop.live runs from the network-mode file as the replay does (app_mode post); "
+                   "app_mode real_time is the live path of a user-mode file.");
+        return 1;
+    }
+
     if (!resolveData()) return 1;
 
     const auto& rt_config = config_.getRealTimeConfig();
@@ -484,6 +503,16 @@ int Application::runRealTime() {
     const bool primary_sbf = (rt_config.input_format == "sbf");
     log->info("Real-time primary format: {}", primary_sbf ? "SBF" : "RTCM3");
 
+    // A live rehearsal (network.pace.*): the primary SBF file's blocks are passed on when the shared clock reaches
+    // their time, so the observations arrive at the producer's pace.  Off, nothing is held and nothing is read from
+    // the clock.
+    const PaceClock pace = paceClockOf(config_.getNetworkConfig().pace.get());
+    if (pace.armed() && !(primary_sbf && rt_config.input_type == "file"))
+        throw std::runtime_error("network.pace on the live path paces an SBF file input only (realtime.input_type "
+                                 "\"file\", input_format \"sbf\")");
+    PacedFrames paced;
+    if (pace.armed()) engine.armOutputAge(pace);
+
     RtcmStreamReader   primary_rtcm;
     SbfStreamReader    primary_sbf_framer;
     RtcmStreamReader   corr_framer;
@@ -629,10 +658,17 @@ int Application::runRealTime() {
     while (!g_stop_requested.load(std::memory_order_relaxed)
            && !engine.maxDurationReached()
            && (primary->active() || (corrections && corrections->active())
-                                 || (ephemeris   && ephemeris->active()))) {
+                                 || (ephemeris   && ephemeris->active()) || !paced.held.empty())) {
         std::size_t produced = 0;
 
-        if (primary->active()) {
+        if (pace.armed()) {
+            // Read ahead only a little beyond the clock; pass on what the clock has reached.
+            if (primary->active() && pacedWantsMore(paced, pace.dataAt(paceWallNow())))
+                produced += pumpFrames(*primary, primary_sbf_framer,
+                    [&](const std::vector<uint8_t>& f) { pacedHold(paced, f); }, scratch, 0);
+            produced += pacedRelease(paced, pace.dataAt(paceWallNow()),
+                                     [&](const std::vector<uint8_t>& f) { engine.feedSbfFrame(f); });
+        } else if (primary->active()) {
             // File replay polls with no extra delay (read returns
             // immediately on EOF); sockets poll with a short timeout (50 ms)
             // so the other streams get serviced.
@@ -744,6 +780,7 @@ int Application::runRealTime() {
         log->info("Max processing duration reached — flushing and shutting down cleanly");
 
     engine.flush();
+    if (pace.armed()) log->info("{}", pacedRunEndLine(paced, pace.speed));
 
     primary->stop();
     if (corrections) corrections->stop();
@@ -764,6 +801,185 @@ int Application::runRealTime() {
               eph_framer.framesExtracted(),  eph_framer.bytesDiscarded());
 
     return 0;
+}
+
+int Application::runClosedLoopLive() {
+    auto log = log_manager_.getLogger("main_log");
+    const auto& nc = config_.getNetworkConfig();
+    const ClosedLoopConfig& cl = nc.closed_loop;
+    const auto& rt = config_.getRealTimeConfig();
+    const std::string where = rt.input_type == "file" ? rt.input_path
+                            : rt.input_type == "tcp"  ? fmt::format("{}:{}", rt.tcp_host, rt.tcp_port)
+                                                      : fmt::format("{}:{}/{}", rt.ntrip_host, rt.ntrip_port,
+                                                                    rt.ntrip_mountpoint);
+    log->info("=== Live user (network.closed_loop.live): '{}' from the {} {} '{}', network records from '{}' as the "
+              "producer writes them ===", cl.station.name, rt.input_format, rt.input_type, where,
+              cl.replay_products_path);
+
+    if (const std::string why = closedLoopUserStationProblem(cl); !why.empty()) {
+        log->error("Live user: {}", why);
+        return 1;
+    }
+    if (rt.input_format != "sbf") {
+        log->error("Live user: realtime.input_format \"{}\": the live user reads an SBF stream (the epochs of an RTCM "
+                   "stream are assembled inside the engine, not split out yet).", rt.input_format);
+        return 1;
+    }
+    if (rt.corrections.enabled || rt.ephemeris.enabled)
+        log->warn("Live user: the corrections and ephemeris streams of the realtime section are not read (the "
+                  "user's corrections are the network's records, its broadcast ephemeris the receiver's).");
+    if (const std::string note = closedLoopUserInertIonoNote(cl, "the live user"); !note.empty())
+        log->warn("Live user: {}", note);
+    if (!resolveData())
+        log->warn("Live user: resolveData() failed; relying on explicit product / navigation paths in the config.");
+    // A live rehearsal (network.pace.*): the SBF file's blocks are passed on when the shared clock reaches their time.
+    const PaceClock pace = paceClockOf(nc.pace.get());
+    if (pace.armed() && rt.input_type != "file") {
+        log->error("Live user: network.pace paces an SBF file input only (realtime.input_type \"file\").");
+        return 1;
+    }
+
+    g_stop_requested.store(false, std::memory_order_relaxed);
+    installStopHandler();
+
+    // --- The product file's head: its S line and first record ----------------------------------------------------
+    NetworkProductTail tail(cl.replay_products_path);
+    tail.keepStatuses();
+    std::vector<NetworkProductRecord> first;
+    {
+        constexpr double kHeadWaitS = 900.0;
+        const auto t0 = std::chrono::steady_clock::now();
+        auto last_note = t0;
+        for (;;) {
+            first = tail.poll();
+            if (!first.empty()) break;
+            const auto now = std::chrono::steady_clock::now();
+            if (g_stop_requested.load(std::memory_order_relaxed)
+                || std::chrono::duration<double>(now - t0).count() > kHeadWaitS) {
+                removeStopHandler();
+                log->error("Live user: no complete record in '{}' after {:.0f} s.", cl.replay_products_path,
+                           std::chrono::duration<double>(now - t0).count());
+                return 1;
+            }
+            if (std::chrono::duration<double>(now - last_note).count() >= 30.0) {
+                last_note = now;
+                log->info("Live user: waiting for the first record of '{}'.", cl.replay_products_path);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        }
+    }
+    const std::vector<NetworkProducerStatus> first_statuses = tail.takeStatuses();
+    const SbasisContract contract = tail.contract();
+    log->info("Live user: {} record(s) and {} heartbeat(s) in the product file at the start, tow {:.1f} -> {:.1f} "
+              "(week {}).", first.size(), first_statuses.size(), first.front().epoch.epoch_time.tow,
+              first.back().epoch.epoch_time.tow, first.front().epoch.epoch_time.week);
+    if (!closedLoopUserCheckContract(config_, contract, cl.replay_products_path, "Live user", *log)) {
+        removeStopHandler();
+        return 1;
+    }
+
+    // --- The user: the replay's ----------------------------------------------------------------------------------
+    ClosedLoopUserWire wire;
+    wire.contract = contract;
+    wire.head.push_back(first.front());
+    const std::unique_ptr<ClosedLoopUser> user =
+        closedLoopUserOpen(config_, wire, log_dir_, log_manager_, "Live user", "end of the live run");
+    if (!user) {
+        removeStopHandler();
+        return 1;
+    }
+    closedLoopUserAppend(*user, std::move(first), first_statuses);
+    if (pace.armed()) user->engine->armOutputAge(pace);
+
+    const std::filesystem::path& netrc_path = config_.getDownloadConfig().netrc_path;
+    auto primary = openPrimary(rt, netrc_path, log_manager_);
+    if (!primary) {
+        removeStopHandler();
+        return 1;
+    }
+
+    // --- The epochs ----------------------------------------------------------------------------------------------
+    // Each block is decoded by the user's engine (its navigation into the live store), the blocks of one time are
+    // joined into one epoch, the observations of inactive systems leave it (the replay's admission by
+    // processing.active_systems), and the epoch goes to the user, which runs the window, the handover and the filter.
+    const std::vector<std::string>& active_list = config_.getActiveSystems();
+    const std::set<std::string> active(active_list.begin(), active_list.end());
+    ObsEpochAssembly assembly;
+    std::size_t n_inactive = 0;
+    bool window_open = true;
+    const auto to_user = [&](ObsEpoch ep) {
+        std::vector<RinexObservation>& obs = ep.obs;
+        const auto keep_end = std::remove_if(obs.begin(), obs.end(), [&](const RinexObservation& o) {
+            return active.count(PppUtils::getSystemString(o.system)) == 0;
+        });
+        n_inactive += static_cast<std::size_t>(obs.end() - keep_end);
+        obs.erase(keep_end, obs.end());
+        ClosedLoopUserEpoch epoch;
+        epoch.time = ep.time;
+        epoch.obs = std::move(obs);
+        window_open = closedLoopUserEpoch(*user, std::move(epoch));
+    };
+    const auto on_block = [&](const std::vector<uint8_t>& f) {
+        if (!window_open) return;
+        std::vector<RinexObservation> obs = user->engine->decodeSbfFrame(f);
+        if (obs.empty()) return;
+        if (auto done = obsEpochAdd(assembly, std::move(obs))) to_user(std::move(*done));
+    };
+    const auto poll_tail = [&]() -> std::size_t {
+        std::vector<NetworkProductRecord> recs = tail.poll();
+        const std::vector<NetworkProducerStatus> sts = tail.takeStatuses();
+        const std::size_t n = recs.size() + sts.size();
+        if (n > 0) closedLoopUserAppend(*user, std::move(recs), sts);
+        return n;
+    };
+
+    SbfStreamReader framer;
+    std::vector<uint8_t> scratch;
+    PacedFrames paced;
+    auto last_tail_poll = std::chrono::steady_clock::now();
+    const auto wall_start = std::chrono::steady_clock::now();
+    log->info("Live user: running; Ctrl+C stops it.");
+    while (!g_stop_requested.load(std::memory_order_relaxed) && window_open
+           && (primary->active() || !paced.held.empty())) {
+        std::size_t produced = 0;
+        if (pace.armed()) {
+            // Read ahead only a little beyond the clock; pass on what the clock has reached.
+            if (primary->active() && pacedWantsMore(paced, pace.dataAt(paceWallNow())))
+                produced += pumpFrames(*primary, framer,
+                    [&](const std::vector<uint8_t>& f) { pacedHold(paced, f); }, scratch, 0);
+            produced += pacedRelease(paced, pace.dataAt(paceWallNow()), on_block);
+        } else {
+            const int timeout_ms = (rt.input_type == "file") ? 0 : 50;
+            produced += pumpFrames(*primary, framer, on_block, scratch, timeout_ms);
+        }
+        // The product file's tail, about 5 times a second: its records and heartbeats in file order.
+        const auto now = std::chrono::steady_clock::now();
+        if (now - last_tail_poll >= std::chrono::milliseconds(200)) {
+            last_tail_poll = now;
+            produced += poll_tail();
+        }
+        if (produced == 0) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    removeStopHandler();
+    if (g_stop_requested.load(std::memory_order_relaxed))
+        log->info("Live user: stop requested (Ctrl+C); ending cleanly.");
+    if (window_open)
+        if (auto last = obsEpochFlush(assembly)) to_user(std::move(*last));
+    poll_tail();   // the records written meanwhile
+    primary->stop();
+
+    log->info("Live user: {} SBF block(s) with observations joined into {} epoch(s): {} block(s) of an epoch already "
+              "open adding {} observable(s), {} observable(s) held by two blocks (the first value kept, the flags "
+              "OR-ed), {} late block(s) dropped; observations of inactive systems removed: {}; {} ms wall, primary "
+              "frames {}, bytes discarded {}.", assembly.blocks, assembly.epochs, assembly.joined_blocks,
+              assembly.joined_values, assembly.repeated_values, assembly.late_blocks, n_inactive,
+              std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - wall_start)
+                  .count(),
+              framer.framesExtracted(), framer.bytesDiscarded());
+    const int rc = closedLoopUserEnd(*user);
+    user->engine->logOutputAgeSummary();
+    if (pace.armed()) log->info("{}", pacedRunEndLine(paced, pace.speed));
+    return rc;
 }
 
 } // namespace GnssProcessor

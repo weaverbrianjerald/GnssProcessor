@@ -2889,6 +2889,72 @@ TEST(NetworkProductTailTest, HeartbeatSurfacesLatestStatusAcrossWithheldEpochs) 
     std::filesystem::remove(path);
 }
 
+// A live user started after the producer has finished reads the whole file in its first poll: every epoch, in order,
+// the last one held until its terminator, and the same records as a tail that read the file in many polls.
+TEST(NetworkProductTailTest, AWholeFinishedFileInOnePollGivesEveryRecordInOrder) {
+    const std::string path = tempFile("gnss_netprod_whole_file.txt");
+    std::filesystem::remove(path);
+    constexpr int kEpochs = 2000;
+    {
+        NetworkProductWriter w(path);
+        ASSERT_TRUE(w.good());
+        for (int k = 0; k < kEpochs; ++k) {
+            GnssTime t = kT0;
+            t.tow += 30.0 * k;
+            w.write(makeEpoch(t, -0.7));
+        }
+    }
+    NetworkProductTail whole(path);
+    const auto recs = whole.poll();
+    ASSERT_EQ(recs.size(), static_cast<std::size_t>(kEpochs - 1));   // the last epoch awaits its terminator
+    for (int k = 0; k < kEpochs - 1; ++k) EXPECT_DOUBLE_EQ(recs[k].epoch.epoch_time.tow, kT0.tow + 30.0 * k) << k;
+    EXPECT_TRUE(whole.poll().empty());   // nothing new, the partial epoch kept
+
+    std::filesystem::remove(path);
+}
+
+// A live user's handover needs every heartbeat in file order (the withheld epochs), and one poll of a file written
+// ahead of the user reads many: the tail keeps them when asked, and only then.
+TEST(NetworkProductTailTest, KeepsEveryHeartbeatInFileOrderWhenAsked) {
+    const std::string path = tempFile("gnss_netprod_hbeat_keep.txt");
+    std::filesystem::remove(path);
+    GnssTime t2 = kT0; t2.tow += 30.0;   // withheld epoch
+    GnssTime t3 = kT0; t3.tow += 60.0;
+    GnssTime t4 = kT0; t4.tow += 90.0;
+    {
+        NetworkProductWriter w(path);
+        ASSERT_TRUE(w.good());
+        w.writeEpochStatus(makeStatus(kT0, NetworkProducerStatus::State::Ok, 1.0, 2, "-"));
+        w.write(makeEpoch(kT0, -0.7));
+        w.writeEpochStatus(makeStatus(t2, NetworkProducerStatus::State::WithheldSigma0, 12.5, 0, "*"));
+        w.writeEpochStatus(makeStatus(t3, NetworkProducerStatus::State::Partial, 4.2, 2, "C"));
+        w.write(makeEpoch(t3, -0.7));
+        w.writeEpochStatus(makeStatus(t4, NetworkProducerStatus::State::Ok, 1.1, 2, "-"));
+        w.write(makeEpoch(t4, -0.7));
+    }
+    NetworkProductTail kept(path);
+    kept.keepStatuses();
+    const auto recs = kept.poll();
+    ASSERT_EQ(recs.size(), 2u);   // the last epoch awaits its terminator
+    const auto st = kept.takeStatuses();
+    ASSERT_EQ(st.size(), 4u);
+    EXPECT_DOUBLE_EQ(st[0].time.tow, kT0.tow);
+    EXPECT_DOUBLE_EQ(st[1].time.tow, t2.tow);
+    EXPECT_EQ(st[1].state, NetworkProducerStatus::State::WithheldSigma0);
+    EXPECT_DOUBLE_EQ(st[2].time.tow, t3.tow);
+    EXPECT_DOUBLE_EQ(st[3].time.tow, t4.tow);
+    EXPECT_TRUE(kept.takeStatuses().empty());   // taken once
+    ASSERT_TRUE(kept.lastStatus().has_value());
+    EXPECT_DOUBLE_EQ(kept.lastStatus()->time.tow, t4.tow);
+
+    NetworkProductTail plain(path);   // not asked: none kept, the latest still surfaced
+    EXPECT_EQ(plain.poll().size(), 2u);
+    EXPECT_TRUE(plain.takeStatuses().empty());
+    ASSERT_TRUE(plain.lastStatus().has_value());
+    EXPECT_DOUBLE_EQ(plain.lastStatus()->time.tow, t4.tow);
+    std::filesystem::remove(path);
+}
+
 // ===========================================================================
 // Size-based service-CSV rotation (logging/CsvRotator, P1): the helper the
 // network producer's epoch loop applies to network_trace.csv /
