@@ -198,18 +198,21 @@ namespace GnssProcessor {
          */
         bool          mark_keep_unstepped{ false };
         /**
-         * @brief The two keep tests above read the correction the phase row applies
-         *        (@c network.closed_loop.keep_tests_applied_correction, default false,
-         *        byte-identical).
+         * @brief What the two keep tests above read (@c network.closed_loop.keep_test_form:
+         *        "clock_plus_bias" (default, byte-identical), "applied" or "applied_iono_free").
          *
          * The row applies the phase bias less the clock correction c0; @ref datum_change_keep_holds
-         * and @ref mark_keep_unstepped were built on their sum, so they refuse a harmless move of
-         * clock and bias together and can pass a step in which the two move oppositely.  True reads
-         * the bias less the clock in both (realtime/AppliedCorrection.hpp).  Read by the consumer
-         * engine through @c getNetworkConfig().closed_loop, never by the producer; without effect
-         * unless one of the two keys is armed.
+         * and @ref mark_keep_unstepped were built on their sum ("clock_plus_bias"), so they refuse a
+         * harmless move of clock and bias together and can pass a step in which the two move
+         * oppositely.  "applied" reads the bias less the clock in both, per signal.
+         * "applied_iono_free" tests a marked satellite's signal pair on the ionosphere-free step of
+         * the applied correction, with a floor from the row's own sigma, and on its wide-lane step;
+         * the datum test reads it as "applied" (realtime/AppliedCorrection.hpp, realtime/MarkKeep.hpp).
+         * Any other value is refused.  Read by the consumer engine through
+         * @c getNetworkConfig().closed_loop, never by the producer; without effect unless one of the
+         * two keys is armed.
          */
-        bool          keep_tests_applied_correction{ false };
+        std::string   keep_test_form{ "clock_plus_bias" };
         /**
          * @brief The user keeps a float through a satellite's unsettled time
          *        (@c network.closed_loop.unsettled_float: "off" (default, byte-identical),

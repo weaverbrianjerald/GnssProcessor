@@ -19,9 +19,9 @@
  *
  * The quantity checked is the drift-corrected step of the correction of each
  * phase signal, (clock c0 plus phase bias) at this epoch less the previous one, less the
- * same step one epoch earlier.  The phase row applies the bias less the clock: with
- * @c network.closed_loop.keep_tests_applied_correction that difference is checked in place of
- * the sum (AppliedCorrection.hpp).  Its median over the stepped satellites of a
+ * same step one epoch earlier.  The phase row applies the bias less the clock: under
+ * @c network.closed_loop.keep_test_form "applied" or "applied_iono_free" that difference is checked
+ * in place of the sum, per signal under both (AppliedCorrection.hpp).  Its median over the stepped satellites of a
  * (constellation, signal) is the common step; a satellite is kept when every one of its
  * signals lies within @ref kDatumHoldBoundM of that median.
  */
