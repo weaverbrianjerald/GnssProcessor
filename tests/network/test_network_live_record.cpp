@@ -170,6 +170,25 @@ TEST(NetworkLiveRecord, EpochLineCarriesEveryPartAndNullsWhatIsAbsent) {
               "\"ev\":[[\"T1_if_slip\",\"slip\",\"G05\",\"ABMF00GLP\",\"reset\",\"k=4 \\\"q\\\"\",1.234568,null]]}");
 }
 
+TEST(NetworkLiveRecord, EpochLineCarriesTheTwoAlarms) {
+    LiveEpochLine L;
+    L.t = at(345630.0);
+    L.values = sampleValues();
+    L.values->zwd_clim = std::array<double, 3>{0.5312, -0.04, 12.5};
+    L.values->lock = LiveEpochValues::Lock{true, {{"E31", -0.4812}, {"G12", 0.41}}};
+    EXPECT_EQ(formatLiveLine(L, false),
+              "{\"t\":[2419,345630],\"s0\":[0.2881,0.1755],\"zwd\":[0.5312,-0.04,12.5],"
+              "\"lock\":[2,{\"E31\":-0.481,\"G12\":0.41}],"
+              "\"rx\":[[0.2511,0.00102,12,0.291,4.12,0.1432,0.0081],null],"
+              "\"sat\":{\"G05\":[0.231,40,null,null]}}");
+    // Armed, none locked; then armed and not read this epoch.
+    L.values->zwd_clim.reset();
+    L.values->lock = LiveEpochValues::Lock{true, {}};
+    EXPECT_NE(formatLiveLine(L, false).find(",\"lock\":[0,{}],"), std::string::npos);
+    L.values->lock = LiveEpochValues::Lock{false, {}};
+    EXPECT_NE(formatLiveLine(L, false).find(",\"lock\":null,"), std::string::npos);
+}
+
 TEST(NetworkLiveRecord, SkippedLineHasOnlyItsNotes) {
     LiveEpochLine L;
     L.t = at(345660.5);

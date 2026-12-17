@@ -2272,6 +2272,15 @@ namespace GnssProcessor {
         /// window_close events, counters at both edges.  Nothing is released and no product changes.  False
         /// (default): off, byte-identical.
         bool window_monitor{ false };
+        /// @c network.ring_fix.lock_alarm: the lock alarm, measure only (network/ar/RingFixLock.hpp).  Every epoch,
+        /// on the float (not held) links of the pair families: a satellite with at least 8 of them is LOCKED when the
+        /// circular mean of their signed fractions n_if - n1 is 0.2 cycle or more from an integer, 80 % of them lie
+        /// within 0.1 cycle of that mean and 80 % exceed 3 times their stated sigma: every float of the satellite
+        /// off by one common fraction that its sigma calls impossible (a satellite level locked by the first holds of
+        /// the others).  RINGFIX lock_on / lock_off events at both edges, the count and the satellites in the live
+        /// record ("lock"), a run-end line.  Nothing is released and no product changes.  False (default): off,
+        /// byte-identical.
+        bool lock_alarm{ false };
         /// @c network.ring_fix.sign_release: the sign release of held links (card HLA).  The window monitor forms, on
         /// every held link, the narrow-lane projection of its two post-fit phase residuals, its trailing 30-minute
         /// mean within the hold and z against the robust scale of the other held links' means of its elevation band
@@ -2860,8 +2869,10 @@ namespace GnssProcessor {
         /// first epochs, an erased carry, a gap past network.phase_leveling_max_gap_s) gets one row on its wet
         /// delay: mean = the GPT3 climatology at the station and the run's start (network/carry/ZwdBirthPrior),
         /// sigma = this value times the root of the number of stations, so the network's common wet delay is
-        /// held to this value and each station alone is free.  Fingerprinted when above 0.  0 (default): off,
-        /// byte-identical.
+        /// held to this value and each station alone is free.  The root of N makes the region's COMMON error this
+        /// value and leaves a single station nearly free, so a station born again while the others are carried
+        /// is hardly held by its row: on purpose, its neighbours hold it.  Fingerprinted when above 0.  0
+        /// (default): off, byte-identical.
         double zwd_birth_prior_sigma_m{0.0};
         /// @c network.zwd_birth_prior_mean_m: the birth row's mean (m) at a station without a GPT3 value (no
         /// grid loaded).  Read only with network.zwd_birth_prior_sigma_m above 0.  Default 0.10.

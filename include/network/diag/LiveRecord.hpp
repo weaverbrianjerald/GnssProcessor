@@ -78,6 +78,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace spdlog { class logger; }
@@ -173,6 +174,15 @@ struct LiveEpochValues {
     /// departure from the GPT3 climatology (m), the largest departure (m, signed) and the minutes so far
     /// with the median beyond the bound.  Written as "zwd":[median,largest,minutes]; absent when unarmed.
     std::optional<std::array<double, 3>> zwd_clim;
+    /// The lock alarm (network.ring_fix.lock_alarm), only when armed: whether it read this epoch,
+    /// and the satellites it found locked with their mean fractions (cycles), in satellite-id order.
+    /// Written as "lock":[count,{"G12":0.41,...}], "lock":null on an epoch the alarm did not read;
+    /// absent when unarmed.
+    struct Lock {
+        bool read{false};                                      ///< The alarm read this epoch.
+        std::vector<std::pair<std::string, double>> sats;      ///< The locked satellites and their mean fractions.
+    };
+    std::optional<Lock> lock;
 };
 
 /// One event of the epoch, as NetworkRunTraces::emitEvent received it.

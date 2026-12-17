@@ -1384,6 +1384,30 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
         }
     }
 
+    // --- Satellite phase-bias variance trace (opened with network.trace_phase_colour) ------
+    // The variance the border stash carries for each emitted phase bias: the shared covariance's
+    // diagonal after the solve, unscaled and with no gauge nulled, so a reader compares it with
+    // the phase colour's sd at the same epoch.  A datum-pinned column is left blank, as above.
+    if (traces.sat_pb_var_trace.is_open()) {
+        const Eigen::MatrixXd& pcov = est.sharedCovariance();
+        std::set<Eigen::Index> pinned_cols;
+        for (const auto& pin : plan.shared_datum) pinned_cols.insert(pin.column);
+        for (const auto& s : sol.sats) {
+            for (const auto& [signal, npb] : s.phase_bias) {
+                Eigen::Index col = -1;
+                try { col = est.phaseBiasColumn(s.sat, signal); } catch (...) { col = -1; }
+                const bool in_range = col >= 0 && col < pcov.rows() && col < pcov.cols();
+                const bool is_pinned = in_range && pinned_cols.count(col) > 0;
+                traces.sat_pb_var_trace
+                    << se.time.week << ',' << fmt::format("{:.3f}", se.time.tow) << ',' << s.sat << ','
+                    << signal << ',' << fmt::format("{:.6f}", npb.bias_m) << ',';
+                if (in_range && !is_pinned)
+                    traces.sat_pb_var_trace << fmt::format("{:.6e}", pcov(col, col));
+                traces.sat_pb_var_trace << ',' << (is_pinned ? 1 : 0) << '\n';
+            }
+        }
+    }
+
     // --- One bias per modelled signal on the wire (network.n3c_wire_per_signal) ---------
     // Last, so every earlier step (the sigma stamps, the disc landings, the withholds)
     // reads the estimated records only; the filled records are copies for the signals
