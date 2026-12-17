@@ -346,7 +346,8 @@ TEST(RtcmLiveUser, ThePaceHoldsAMessageAtTheTimeTheCallerRead) {
     EXPECT_NE(pacedRunEndLine(p, 10.0).find("the input's RTCM messages passed on"), std::string::npos);
 }
 
-// The station's header keys: required (antenna, a priori) on the live user without a RINEX file, refused beside one.
+// The station's header keys: required (antenna, a priori) on the live user without a RINEX file, refused beside one;
+// the loader keeps such a user enabled on the live path only.
 TEST(RtcmLiveUser, TheStationKeysStandInForARinexHeaderOnTheLiveUserOnly) {
     using TestSupport::contains;
     using TestSupport::loadNetworkConfigCapturing;
@@ -375,6 +376,23 @@ TEST(RtcmLiveUser, TheStationKeysStandInForARinexHeaderOnTheLiveUserOnly) {
     both.station.rinex_path = "COVL.rnx";
     EXPECT_TRUE(contains(closedLoopUserStationProblem(both, true), "give one of the two"));
     EXPECT_TRUE(contains(closedLoopUserStationProblem(both, false), "give one of the two"));
+
+    // Enabled: the loader keeps the live user without rinex_path, and disables the same station off the live path.
+    const std::string station =
+        "\"station\": { \"name\": \"COVL00USA\", \"position_ecef\": [-2463000.0, -3864000.0, 4425000.0], "
+        "\"antenna\": \"LEIAR25.R3\", \"approx_position_ecef\": [-2463000.5, -3864000.5, 4425000.5] } },\n";
+    const auto live_on = loadNetworkConfigCapturing(
+        "rtcm_station_enabled",
+        "    \"closed_loop\": { \"enable\": true, \"live\": true, \"replay_products_path\": \"products.txt\", "
+            + station);
+    ASSERT_TRUE(live_on.ok) << live_on.text;
+    EXPECT_TRUE(live_on.config.getNetworkConfig().closed_loop.enable) << live_on.text;
+    EXPECT_FALSE(contains(live_on.text, "is incomplete")) << live_on.text;
+    const auto live_off = loadNetworkConfigCapturing(
+        "rtcm_station_not_live",
+        "    \"closed_loop\": { \"enable\": true, \"replay_products_path\": \"products.txt\", " + station);
+    EXPECT_FALSE(live_off.config.getNetworkConfig().closed_loop.enable) << live_off.text;
+    EXPECT_TRUE(contains(live_off.text, "is incomplete")) << live_off.text;
 }
 
 // The receiver's 1033 and 1006 are compared with the station entry: a difference is reported at its first sight,

@@ -14495,10 +14495,16 @@ namespace GnssProcessor {
                     if (s.is_string()) clc.ar_active_systems.push_back(s.get<std::string>());
             }
             if (clc.enable) {
-                if (clc.station.name.empty() || clc.station.rinex_path.empty()
+                // A live user's receiver without an observation file gives its header in the station's keys in
+                // place of rinex_path (closedLoopUserStationProblem checks them at the user's start).
+                const bool header_from_keys =
+                    clc.live && clc.station.rinex_path.empty() && clc.station.has_header;
+                if (clc.station.name.empty() || (clc.station.rinex_path.empty() && !header_from_keys)
                     || !clc.station.has_position) {
                     log->error("Network closed_loop.enable=true but the consumer station is "
-                               "incomplete (needs name + rinex_path + position_ecef); disabling.");
+                               "incomplete (needs name + rinex_path + position_ecef; the live user of a "
+                               "receiver without an observation file gives the header keys in place of "
+                               "rinex_path); disabling.");
                     clc.enable = false;
                 } else if (!clc.replay_products_path.empty()) {
                     log->info("Network closed-loop REPLAY (Q5) armed: consumer '{}' vs product "
