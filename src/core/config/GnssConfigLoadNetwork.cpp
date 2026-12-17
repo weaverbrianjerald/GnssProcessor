@@ -14309,6 +14309,13 @@ namespace GnssProcessor {
             // The user's wet-delay seed from the network run's station wet delays (card UWD2): consumer side
             // only, default off, byte-identical; refused here when armed and incomplete.
             loadClosedLoopZwdPrior(cl, clc);
+            // The wire source in a network file (card RGW): the network's own product must carry the wet delays
+            // (network.emit_zwd, read above in loadNetworkOutputAndParallel_).  A replay file names its product and
+            // is checked at engine start, where the product is read.
+            if (clc.zwd_prior && clc.zwd_prior->seed() && clc.zwd_prior->fromWire() && clc.replay_products_path.empty()
+                && !network_config_->emit_zwd)
+                throw std::runtime_error("network.closed_loop.zwd_prior_source \"wire\" in a network file whose "
+                                         "network.emit_zwd is off: the product carries no wet delays");
             // The observe-mode integer search (derived into the consumer engine as
             // GnssConfig::arObserve): reads the consumer's float and writes nothing back.
             // Default false, byte-identical, and it never reaches the producer's solve or its

@@ -147,6 +147,29 @@ std::int64_t NetworkZwdFile::keyOf(double gps_seconds) {
     return static_cast<std::int64_t>(std::llround(gps_seconds * 10.0));
 }
 
+void NetworkZwdFile::setStations(const std::vector<std::pair<std::string, Eigen::Vector3d>>& stations_ecef) {
+    setFrame(stations_ecef);
+    index_.clear();
+    for (std::size_t i = 0; i < stations_.size(); ++i) index_[stations_[i].name] = i;
+    epochs_.clear();
+    rows_ = 0;
+}
+
+std::vector<std::string> NetworkZwdFile::stationNames() const {
+    std::vector<std::string> out;
+    out.reserve(stations_.size());
+    for (const auto& s : stations_) out.push_back(s.name);
+    return out;
+}
+
+bool NetworkZwdFile::addRow(double gps_seconds, std::string_view station, double zwd_m, double sigma_m) {
+    const auto st = index_.find(station);
+    if (st == index_.end() || !(sigma_m > 0.0)) return false;   // the excluded station, one without a position
+    epochs_[keyOf(gps_seconds)].push_back({ st->second, zwd_m, sigma_m });
+    ++rows_;
+    return true;
+}
+
 void NetworkZwdFile::setFrame(const std::vector<std::pair<std::string, Eigen::Vector3d>>& stations_ecef) {
     centroid_.setZero();
     for (const auto& [name, x] : stations_ecef) centroid_ += x;
@@ -199,9 +222,7 @@ NetworkZwdFile NetworkZwdFile::read(const std::string& logs_dir, const std::stri
         error = logs_dir + "/network_stations.csv lists no station";
         return {};
     }
-    t.setFrame(ecef);
-    std::map<std::string, std::size_t, std::less<>> index;
-    for (std::size_t i = 0; i < t.stations_.size(); ++i) index[t.stations_[i].name] = i;
+    t.setStations(ecef);
     {
         std::ifstream in;
         std::map<std::string, std::size_t> col;
@@ -220,14 +241,11 @@ NetworkZwdFile NetworkZwdFile::read(const std::string& logs_dir, const std::stri
             if (row.empty() || row[0] == '#') continue;
             zwdSplitCsv(row, fv);
             if (fv.size() < width) continue;
-            const auto st = index.find(fv[is]);
-            if (st == index.end()) continue;   // the excluded station, or one without a position
             bool ow = false, ot = false, oz = false, os = false;
             const double seconds = zwdToDouble(fv[iw], ow) * kZwdWeekSeconds + zwdToDouble(fv[it], ot);
             const double z = zwdToDouble(fv[iz], oz), s = zwdToDouble(fv[isd], os);
-            if (!(ow && ot && oz && os) || !(s > 0.0)) continue;
-            t.epochs_[keyOf(seconds)].push_back({ st->second, z, s });
-            ++t.rows_;
+            if (!(ow && ot && oz && os)) continue;
+            t.addRow(seconds, fv[is], z, s);   // the excluded station, one without a position, sigma not above 0: no row
         }
     }
     if (t.epochs_.empty()) {
@@ -241,12 +259,10 @@ NetworkZwdFile NetworkZwdFile::fromRows(
     const std::vector<std::pair<std::string, Eigen::Vector3d>>& stations_ecef,
     const std::map<double, std::vector<std::tuple<std::string, double, double>>>& rows) {
     NetworkZwdFile t;
-    t.setFrame(stations_ecef);
-    std::map<std::string, std::size_t> index;
-    for (std::size_t i = 0; i < t.stations_.size(); ++i) index[t.stations_[i].name] = i;
+    t.setStations(stations_ecef);
     for (const auto& [seconds, values] : rows)
         for (const auto& [name, z, s] : values) {
-            t.epochs_[keyOf(seconds)].push_back({ index.at(name), z, s });
+            t.epochs_[keyOf(seconds)].push_back({ t.index_.at(name), z, s });   // as given (tests), no check
             ++t.rows_;
         }
     return t;
@@ -255,6 +271,14 @@ NetworkZwdFile NetworkZwdFile::fromRows(
 const std::vector<NetworkZwdValue>* NetworkZwdFile::epoch(double gps_seconds) const {
     const auto it = epochs_.find(keyOf(gps_seconds));
     return it == epochs_.end() ? nullptr : &it->second;
+}
+
+std::vector<std::pair<double, const std::vector<NetworkZwdValue>*>> NetworkZwdFile::epochsBetween(double from,
+                                                                                               double to) const {
+    std::vector<std::pair<double, const std::vector<NetworkZwdValue>*>> out;
+    for (auto it = epochs_.lower_bound(keyOf(from)); it != epochs_.end() && it->first < keyOf(to); ++it)
+        out.emplace_back(static_cast<double>(it->first) / 10.0, &it->second);
+    return out;
 }
 
 std::vector<const std::vector<NetworkZwdValue>*> NetworkZwdFile::epochsBefore(double gps_seconds, int n) const {
@@ -392,12 +416,16 @@ ZwdTroposphere readZwdTroposphere(const std::string& logs_dir, std::string& erro
 }
 
 std::string zwdPostureRefusal(const ZwdTroposphere& network, const ZwdTroposphere& user, const std::string& logs_dir) {
+    return zwdPostureRefusalAt(network, user, logs_dir + "/gnss_config.log");
+}
+
+std::string zwdPostureRefusalAt(const ZwdTroposphere& network, const ZwdTroposphere& user, const std::string& where) {
     if (network.apriori == user.apriori && network.mapping == user.mapping && network.gradients == user.gradients)
         return {};
     return fmt::format(
         "network.closed_loop.zwd_prior: the network run's troposphere posture (a priori {}, mapping {}, gradients {}; "
-        "{}/gnss_config.log) differs from the user's (a priori {}, mapping {}, gradients {})",
-        network.apriori, network.mapping, network.gradients, logs_dir, user.apriori, user.mapping, user.gradients);
+        "{}) differs from the user's (a priori {}, mapping {}, gradients {})",
+        network.apriori, network.mapping, network.gradients, where, user.apriori, user.mapping, user.gradients);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -468,10 +496,12 @@ ZwdSeedDecision NetworkZwdPrior::decide(double gps_seconds, double state_sd, dou
         }
         kept.push_back(i);
         out.neighbours[j] = name;
+        out.neighbour_sigma_m[j] = (*values)[i].sigma_m;
     }
     if (kept.size() < 2) {
         ++counters_.too_few_neighbours;
         out.neighbours = {};
+        out.neighbour_sigma_m = {};
         return out;
     }
     out.apply = true;

@@ -18,7 +18,7 @@
 #include "products/SsrCorrectionStore.hpp"
 #include "common/Constants.hpp"
 #include "config/NetworkConfigTypes.hpp"
-#include "realtime/NetworkIonoWire.hpp"      // the network ionosphere from the product records (card NIW)
+#include "realtime/NetworkRegionalWire.hpp"  // the regional pair from the product records (cards NIW, RGW)
 #include "realtime/NetworkZwdPrior.hpp"      // the user's wet-delay seed (network.closed_loop.zwd_prior)
 #include "config/UserZwdPriorConfig.hpp"
 #include <filesystem>

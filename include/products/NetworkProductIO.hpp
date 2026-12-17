@@ -101,6 +101,11 @@
  *     [,pdr=<rx>][,hsig=<src>]              #   phase-datum receiver; sigma source
  *     [,pbhold=<1|2|3>]                     #   the phase-bias hold: 1 plain, 2 the
  *                                           #   phase-visible clock, 3 smoothed
+ *     [,liono=1][,zwd=1]                    #   the regional records: K and L (NIW),
+ *     [,tropo=<apriori>/<mapping>/<grad>]   #   K and W and their posture (RGW)
+ *   K,<station>,<x>,<y>,<z>                 # a station, first emitted epoch only
+ *   L,<station>,<sat>,<elev>,<iono>,<int>   # a link's slant ionosphere (NIW)
+ *   W,<station>,<zwd_m>,<std_m>             # a station's wet delay (RGW)
  *   N,<const>,<band_digit>[,ph=<sig>...]    # declared signal roster; a contiguous N
  *     [,co=<sig>...][,comp=<sig>...]        #   block replaces the previous declaration
  *     [,dph=<sig>][,dco=<sig>]
@@ -418,6 +423,17 @@ struct SbasisContract {
     /// byte-for-byte.  A declaration, not a replay-emitter parameter: @c makeReplayEmitter and @c checkContract
     /// ignore it.
     bool              link_iono{false};
+    /// The product carries the stations' wet delays: the stations' @c K records and each emitted epoch's @c W
+    /// records (@c network.emit_zwd, card RGW).  Serialized as a trailing @c zwd=1 S-line field, and the legend
+    /// declares @c K and @c W, only when armed.  A declaration, not a replay-emitter parameter: @c makeReplayEmitter
+    /// and @c checkContract ignore it.
+    bool              zwd{false};
+    /// The troposphere posture the producer's wet delays belong to, "<a priori>/<mapping>/<gradients>" with the
+    /// labels its @c gnss_config.log prints (e.g. "gpt3/nmf/off"; card RGW).  A user's seed reading the @c W records
+    /// refuses a posture other than its own, as the file source refuses the log's.  Serialized as a trailing
+    /// @c tropo= S-line field when non-empty; the producer sets it with @c zwd.  The separator is '/', not ':': a
+    /// reader of a build before the token sends any S field holding ':' to @c decl.clock_pivot_sat.  Stored verbatim.
+    std::string       tropo;
     bool              present{false};         ///< True when parsed from (or written to) a v2 header.
 };
 
@@ -436,6 +452,14 @@ struct NetworkProductLinkIono {
     double      elevation_deg{0.0};   ///< Elevation of the satellite at the station (degrees, 2 decimals).
     double      iono_m{0.0};          ///< Absolute slant delay on GPS L1, x_lin + x_r (m, 6 decimals; the trace's @c iono_total_m).
     bool        integer{false};       ///< The network holds the link's integers at this epoch (ring fix held or decided, or two chain-pinned bands).
+};
+
+/// One station's zenith wet delay at an epoch (the @c W record, @c network.emit_zwd, card RGW).  The numbers are
+/// written as @c network_zwd.csv writes them, so a reader of either holds the same doubles.
+struct NetworkProductZwd {
+    std::string station;       ///< Station name.
+    double      zwd_m{0.0};    ///< The station's zenith wet delay (m, 6 decimals; the trace's @c zwd_m).
+    double      std_m{0.0};    ///< Its datum-conditioned formal sigma (m, @c {:.6e}; the trace's @c std_m).
 };
 
 /// One serialized network-product record: the epoch's solution plus the
@@ -490,8 +514,11 @@ struct NetworkProductRecord {
     /// in the first emitted epoch's block.  Empty on every other epoch and on a product without them.
     std::vector<NetworkProductSite>     link_sites;
     /// This epoch's slant ionosphere per link (@c L records in this epoch's block; card NIW).  Empty on a product
-    /// without them.  Never fed to @c replay: the consumer's ionosphere reads them (@c realtime/NetworkIonoWire).
+    /// without them.  Never fed to @c replay: the consumer's ionosphere reads them (@c realtime/NetworkRegionalWire).
     std::vector<NetworkProductLinkIono> link_iono;
+    /// This epoch's station wet delays (@c W records in this epoch's block; card RGW).  Empty on a product without
+    /// them.  Never fed to @c replay: the user's wet-delay seed reads them (@c realtime/NetworkRegionalWire).
+    std::vector<NetworkProductZwd>      zwd;
 };
 
 /**
@@ -615,6 +642,13 @@ public:
     /// @param sites  Stations to declare (empty after the first epoch).
     /// @param links  The epoch's links, in the order the trace writes them.
     void writeLinkIono(const std::vector<NetworkProductSite>& sites, const std::vector<NetworkProductLinkIono>& links);
+
+    /// @brief Append the stations' wet delays of the epoch just written (card RGW, @c network.emit_zwd): one @c W
+    /// record per row of @p rows, after the epoch's @c K and @c L records.  Numbers as @c network_zwd.csv writes
+    /// them (@c zwd_m 6 decimals, @c std_m @c {:.6e}).  No-op if the stream is not @c good().
+    ///
+    /// @param rows  The epoch's rows, in the order the trace writes them.
+    void writeZwd(const std::vector<NetworkProductZwd>& rows);
 
     /// @brief Flush the output stream to disk (RTA-6).  The producer driver calls this once
     /// per epoch under @c network.product_flush_per_epoch so a live tail consumer

@@ -968,6 +968,8 @@ TEST(NetworkProductIoTest, HeaderLegendDeclaresEveryEmittedField) {
     c.gf_pin_pair["G"]           = "C1C-C2L";
     c.disc_phase_visible_min_sats = 4;   // the phase-visible step test (discpv=)
     c.link_iono                  = true;   // the K and L records (liono=, card NIW)
+    c.zwd                        = true;   // the K and W records (zwd=, card RGW)
+    c.tropo                      = "gpt3/nmf/off";   // the wet delays' posture (tropo=, card RGW)
     c.present                    = true;
 
     // An epoch arming every optional record / field channel.
@@ -1005,6 +1007,7 @@ TEST(NetworkProductIoTest, HeaderLegendDeclaresEveryEmittedField) {
                 /*retro_sats=*/{"G01"}, /*disc_source=*/&emit);       // disc fields on C/B/P
         w.writeLinkIono({{"CIT100USA", {-2493304.0631, -4655215.5487, 3565497.3458}}},   // K and L records (card NIW)
                         {{"CIT100USA", "G01", 45.25, 6.893144, true}});
+        w.writeZwd({{"CIT100USA", 0.123456, 1.234567e-3}});          // W record (card RGW)
         w.writeContract(c);                                           // mid-file S line (RTA-5)
     }
 
@@ -1079,7 +1082,7 @@ TEST(NetworkProductIoTest, HeaderLegendDeclaresEveryEmittedField) {
 
     // The test itself keeps emitting every record type; a channel dropped from
     // the arming set would leave that record type unchecked.
-    for (const char* t : {"E", "C", "B", "P", "G", "I", "R", "U", "S", "H", "K", "L"})
+    for (const char* t : {"E", "C", "B", "P", "G", "I", "R", "U", "S", "H", "K", "L", "W"})
         EXPECT_EQ(tags_seen.count(t), 1u) << "test no longer emits record type " << t;
 
     // The P legend line declares the σ tokens that a producer with
@@ -1102,16 +1105,20 @@ TEST(NetworkProductIoTest, HeaderLegendDeclaresEveryEmittedField) {
     std::filesystem::remove(v1);
     { NetworkProductWriter w(v1); ASSERT_TRUE(w.good()); w.write(makeEpoch(kT0, 0.1)); }
     // The link-ionosphere declarations (the K and L lines and the S line's [,liono=1]) are written only on a
-    // contract that arms them (card NIW), which a v1 header has not, so the parity leaves them out.
+    // contract that arms them (card NIW), which a v1 header has not, so the parity leaves them out; likewise the
+    // wet-delay declarations (the W line and the S line's [,zwd=1][,tropo=...], card RGW).
     auto legendLines = [](const std::string& p) {
         std::vector<std::string> out;
         std::ifstream in(p);
         std::string   line;
         while (std::getline(in, line)) {
             if (line.size() < 4 || line[0] != '#' || line[3] != ',') continue;
-            if (line.rfind("# K,", 0) == 0 || line.rfind("# L,", 0) == 0) continue;
+            if (line.rfind("# K,", 0) == 0 || line.rfind("# L,", 0) == 0 || line.rfind("# W,", 0) == 0) continue;
             const auto at = line.find("[,liono=1]");
             if (at != std::string::npos) line.erase(at, 10);
+            const std::string zwd_tokens = "[,zwd=1][,tropo=<a priori>/<mapping>/<gradients>]";
+            const auto zt = line.find(zwd_tokens);
+            if (zt != std::string::npos) line.erase(zt, zwd_tokens.size());
             out.push_back(line);
         }
         return out;
