@@ -254,6 +254,23 @@ namespace GnssProcessor {
 		const std::map<std::string, GnssCorrections::WuRestart>& wuRestarts() const;
 		/// @brief Clear the restart ledger (called when the response consumes it).
 		void clearWuRestarts();
+		/**
+		 * @brief Advance the wind-up accumulator of @p satellite to @p time without a signal: the angle from the given
+		 *        state, unwrapped (or restarted, or bridged) as at a modelled epoch, with the satellite's turn law.  The
+		 *        waiting user's walk through a skipped network epoch, so that a skip of any length unwraps at the
+		 *        network interval.  A walked epoch is traced with wavelength 0 when the wind-up trace is on.
+		 * @param satellite Satellite identifier.
+		 * @param system    Its constellation.
+		 * @param time      The epoch walked through.
+		 * @param rx_pos    Receiver ECEF position (m).
+		 * @param sat_pos   Satellite ECEF position (m).
+		 * @param sat_vel   Satellite ECEF velocity (m/s).
+		 * @param sun_pos   Sun ECEF position (m).
+		 * @return False, and the accumulator untouched, when the wind-up is off or not accumulated.
+		 */
+		bool walkWindUp(const std::string& satellite, System system, const GnssTime& time,
+			const Eigen::Vector3d& rx_pos, const Eigen::Vector3d& sat_pos, const Eigen::Vector3d& sat_vel,
+			const Eigen::Vector3d& sun_pos);
 		/// @brief The wind-up accumulator of every satellite seen (see GnssCorrections::windUpArcs).
 		/// @return One entry per satellite, sorted by identifier; empty in fractional mode.
 		std::vector<std::pair<std::string, GnssCorrections::WindUpArc>> windUpArcs() const;
@@ -608,6 +625,14 @@ namespace GnssProcessor {
 		 * @return The law, or no value when neither part applies (the nominal frame stands).
 		 */
 		std::optional<SatAttitude::NoonTurnLaw> turnLaw(System system, const AntennaData* sat_entry) const;
+
+		/**
+		 * @brief The wind-up gap bridge's options (@c estimation.phase_windup_gap_bridge and its two settings): one
+		 *        reading for the antenna correction and the walk.
+		 * @param opt Filled when the bridge is on.
+		 * @return @p opt when the bridge is on, else a null pointer (the accumulator restarts past its horizon).
+		 */
+		const WindUpBridge::Options* windUpBridgeOptions(WindUpBridge::Options& opt) const;
 
 	};
 

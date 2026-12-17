@@ -402,6 +402,10 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
     const double network_interval_s = carry_cfg.network_interval_s;
     u.handover = std::make_unique<NetworkEpochQueue>(cl.epoch_wait_s, cl.replay_latency_s, u.sync_tol,
                                                      network_interval_s);
+    // Where the queue waits, a skip longer than the wind-up accumulator's horizon (or a gap of the receiver) restarts
+    // it: the response re-floats what the restart stepped (realtime/WindUpRestartResponse.hpp), armed here without
+    // its key.
+    if (u.handover->waits()) consumer.armWindUpRestartResponse();
     if (!live) {
         u.handover->stage(*wire.records, *wire.statuses);
         u.records_total = wire.records->size();
@@ -579,7 +583,8 @@ void carrySkipped(ClosedLoopUser& u, const ClosedLoopUserEpoch& e, NetworkEpochS
 /// however long the network stays away (the update of t_n never runs without the network's rows; the next complete
 /// epoch steps the filter over the whole gap).  The queue counts each at both edges.  A skipped epoch's loss-of-lock
 /// flags reach the next epoch that runs: under "every_epoch" through this file's carry, under "network_epochs" through
-/// the engine's buffer.
+/// the engine's buffer.  A skipped network epoch also advances the wind-up accumulator (geometry only), under both
+/// cadences, so a skip of any length unwraps at the network interval; a second between network epochs does not.
 void drain(ClosedLoopUser& u, double newest_s) {
     while (!u.pending.empty()) {
         const double t_n = TimeUtils::continuousGpsSeconds(u.pending.front().time);
@@ -591,6 +596,7 @@ void drain(ClosedLoopUser& u, double newest_s) {
         if (action == NetworkEpochAction::Skip) {
             const bool at_network_epochs = u.engine->cadenceAtNetworkEpochs();
             u.n_lli_kept += closedLoopSkippedFlags(u.lli_carry, head.obs, at_network_epochs);
+            if (state != NetworkEpochState::Between) (void)u.engine->walkWindUpThrough(head.obs);
             if (at_network_epochs) carrySkipped(u, head, state);
             continue;
         }
@@ -764,6 +770,7 @@ int closedLoopUserEnd(ClosedLoopUser& u) {
     consumer.logThreeCarrierSummary(tag);       // three-carrier slip test, silent unless armed
     consumer.logGfJumpSummary(tag);             // geometry-free jump test, silent unless armed
     consumer.logPairStepSummary(tag);           // pair-step slip test, silent unless armed
+    consumer.logWindUpRestartSummary(tag);      // wind-up restart response and walk, silent unless armed
     consumer.logUnrecordedGateSummary(tag);     // satellites without a stream record, silent unless armed
     // The phase-visible step test on the user's own emitter (silent unless the file's S line declares discpv=).  A
     // replay from the file's first epoch reproduces the producer's run-end counts of the test.

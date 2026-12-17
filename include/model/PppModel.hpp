@@ -224,6 +224,35 @@ namespace GnssProcessor {
         }
         /// @brief Clear the restart ledger (the drain's consume edge).
         void clearWuRestarts() { antenna_.clearWuRestarts(); }
+        /// @brief Advance the wind-up accumulator of @p satellite to @p time without an observation model (the
+        ///        waiting user's walk through a skipped network epoch): the satellite state from this model's own
+        ///        orbit products (Geometry::getLookBackState), the angle as Antenna::walkWindUp gives it.
+        /// @param satellite Satellite identifier.
+        /// @param system    Its constellation.
+        /// @param time      The skipped epoch.
+        /// @param rx_pos    Receiver ECEF position (m).
+        /// @return False, and the accumulator untouched, when the orbit products cannot describe @p time or the
+        ///         wind-up is off or not accumulated.
+        bool walkWindUp(const std::string& satellite, System system, const GnssTime& time,
+                        const Eigen::Vector3d& rx_pos) {
+            Eigen::Vector3d sat_pos, sat_vel, sun_pos;
+            if (!geometry_.getLookBackState(satellite, time, rx_pos, sat_pos, sat_vel, sun_pos)) return false;
+            return antenna_.walkWindUp(satellite, system, time, rx_pos, sat_pos, sat_vel, sun_pos);
+        }
+        /// @brief The walk of @ref walkWindUp with the satellite state given (Antenna::walkWindUp).
+        /// @param satellite Satellite identifier.
+        /// @param system    Its constellation.
+        /// @param time      The epoch walked through.
+        /// @param rx_pos    Receiver ECEF position (m).
+        /// @param sat_pos   Satellite ECEF position (m).
+        /// @param sat_vel   Satellite ECEF velocity (m/s).
+        /// @param sun_pos   Sun ECEF position (m).
+        /// @return False, and the accumulator untouched, when the wind-up is off or not accumulated.
+        bool walkWindUpWith(const std::string& satellite, System system, const GnssTime& time,
+                            const Eigen::Vector3d& rx_pos, const Eigen::Vector3d& sat_pos,
+                            const Eigen::Vector3d& sat_vel, const Eigen::Vector3d& sun_pos) {
+            return antenna_.walkWindUp(satellite, system, time, rx_pos, sat_pos, sat_vel, sun_pos);
+        }
         /// @brief The wind-up accumulator of every satellite this model's receiver has seen
         ///        (see GnssCorrections::windUpArcs).
         /// @return One entry per satellite, sorted by identifier; empty in fractional mode.

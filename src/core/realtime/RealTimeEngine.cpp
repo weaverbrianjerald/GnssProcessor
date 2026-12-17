@@ -400,6 +400,7 @@ void RealTimeEngine::flush() {
     logThreeCarrierSummary("end of run");
     logGfJumpSummary("end of run");
     logPairStepSummary("end of run");
+    logWindUpRestartSummary("end of run");
     // The resolver's endings and held integers, silent without a resolver.
     logArFixQualitySummary("end of run");
     // The rule for satellites without a stream record, silent unless armed.
@@ -600,6 +601,8 @@ bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs
 
     detectAndRepairSlips(ctx);
     auditCovariance_("detectAndRepairSlips");
+    respondToWindUpRestarts_(ctx);     // no-op unarmed
+    auditCovariance_("respondToWindUpRestarts_");
 
     // --- SSR datum-break reactions -----------------------------------------
     // Reactions to the producer moving its datum.  The order is load-bearing:

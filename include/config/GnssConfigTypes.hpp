@@ -1473,6 +1473,17 @@ namespace GnssProcessor {
         /// phase returns.  Read by the user's detectors only (@c MwSlipDetector::applyUserLockLossScope); the network
         /// refloats each flagged signal at any number of bands.  False (default): byte-identical.
         bool lli_one_band_reset = false;
+        /// @c estimation.cycle_slip.windup_restart_refloat: the user's response to a restart of the phase wind-up
+        /// accumulator (realtime/WindUpRestartResponse.hpp).  In accumulated mode a satellite unseen for more than
+        /// @c estimation.phase_windup_max_gap_s restarts its wind-up from the raw angle: the modelled wind-up steps by
+        /// whole cycles on every band while the phase is continuous (no loss-of-lock bit, no slip test).  With the key
+        /// every ambiguity of a restarted satellite is reset, and a restart of a reference satellite of the
+        /// between-satellite differences resets its system; one line per restart with the satellite named, and a
+        /// run-end line.  Armed without the key wherever the waiting queue runs (@c network.closed_loop.epoch_wait_s
+        /// above 0), where a skip longer than the horizon is a restart.  Inert in fractional mode.  The network's
+        /// response to the same restart is @c network.cycle_slip.windup_restart_refloat.  False (default):
+        /// byte-identical.
+        bool windup_restart_refloat = false;
         /// WL-settle deferral cap (s) for the gap-bridge joint solve (effective only
         /// with @c turbo_edit, @c turbo_edit_bridge_lli and a non-zero
         /// @c turbo_edit_max_gap_s): when the across-gap GF jump is solid but the MW

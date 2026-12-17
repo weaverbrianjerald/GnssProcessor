@@ -59,6 +59,7 @@
 #include "slip/SlipResetWatch.hpp"             // What a slip test's resets met
 #include "realtime/PbStepTranslateLedger.hpp"  // Every-step ambiguity translation ledger
 #include "realtime/DatumHold.hpp"              // The keep-holds check of a datum change (card DHH)
+#include "realtime/WindUpRestartResponse.hpp"  // The response to a wind-up accumulator restart
 #include "realtime/MarkKeep.hpp"               // The keep check of a single-satellite mark (card SMK)
 #include "realtime/OutputAge.hpp"              // The age of every output row in a live rehearsal (network.pace.*)
 #include "realtime/ObsEpochBuffer.hpp"         // The user's buffer between two network epochs (card U1S)
@@ -418,6 +419,17 @@ public:
      * @param t_n The network epoch.
      */
     void skipNetworkEpochAt(const GnssTime& t_n);
+
+    /**
+     * @brief The wind-up accumulator walks through an epoch the filter does not run (a network epoch the waiting
+     *        queue skips; geometry only, no filter change): every satellite of @p obs with a phase is advanced to the
+     *        epoch from this engine's orbit products and its last position, so that a skip of any length unwraps
+     *        at the network interval, as an unbroken run does.  Under both cadences.  Counted (run-end line of the
+     *        restart response).
+     * @param obs The skipped epoch's observations (one time).
+     * @return The satellites walked; 0 without an accumulated wind-up or before the first position.
+     */
+    std::size_t walkWindUpThrough(const std::vector<RinexObservation>& obs);
 
     /// @return True under the cadence "network_epochs" (network.closed_loop.cadence).
     bool cadenceAtNetworkEpochs() const;
@@ -1167,6 +1179,30 @@ public:
      */
     void logPairStepSummary(const char* tag) const;
 
+    // --- The response to a wind-up accumulator restart (realtime/WindUpRestartResponse.hpp) ----------
+    /**
+     * @brief Arm the restart response without its key: the waiting queue does (network.closed_loop.epoch_wait_s
+     *        above 0), where a skip longer than the accumulator's horizon is a restart.
+     */
+    void armWindUpRestartResponse() { wu_restart_by_queue_ = true; }
+    /**
+     * @brief True iff the restart response is armed: by its key (estimation.cycle_slip.windup_restart_refloat) or
+     *        by the waiting queue (@ref armWindUpRestartResponse).
+     * @return True when armed.
+     */
+    bool windUpRestartResponseArmed() const {
+        return wu_restart_by_queue_ || config_.getCycleSlipConfig().windup_restart_refloat;
+    }
+    /// @brief The counters of the restart response and of the accumulator's walk (tests, reports).
+    /// @return The run counters.
+    const WindUpRestartCounters& windUpRestartCounters() const { return wu_restart_counters_; }
+    /**
+     * @brief The run-end line of the restart response and of the accumulator's walk.  Silent unless armed.  Called
+     *        at the same tails as @c logPairStepSummary.
+     * @param tag Where the line comes from (for example "closed loop", "end of replay").
+     */
+    void logWindUpRestartSummary(const char* tag) const;
+
     /// @brief The counters of the code-bias gap response (tests, reports).
     /// @return The response's run counters.
     const CodeBiasGap::Counters& codeBiasGapCounters() const { return code_bias_gap_.counters(); }
@@ -1267,6 +1303,7 @@ private:
     friend struct GfJumpWitnessTestAccess;  ///< Drives the slip seam with the geometry-free test asking the other phases.
     friend struct PairStepTestAccess;  ///< Drives the slip seam with the pair-step test on hand-built observations.
     friend struct StepTestsTestAccess;  ///< Drives the step tests of a datum change, a mark and an unsettled satellite.
+    friend struct WindUpRestartTestAccess;  ///< Drives the wind-up restart response on a hand-filled ledger.
     friend struct CodeBiasGapAntennaTestAccess;  ///< Drives the code-bias gap's two seams on hand-built observations and holds.
     /// Convert GPS-scale time to UTC-scale time.
     static GnssTime gpsToUtcTime(const GnssTime& gps_time);
@@ -1581,6 +1618,15 @@ private:
      * @param reset_sats Satellites another test resets this epoch (a coincident reset is counted).
      */
     void testPairSteps_(const RtEpochContext& ctx, const std::set<std::string>& reset_sats);
+    /**
+     * @brief The response to a restart of the wind-up accumulator (RealTimeEngineSlipQc.cpp): every ambiguity of a
+     *        restarted satellite is reset, every ambiguity of a restarted reference satellite's system
+     *        (@ref windUpRestartTargets); one line per restart with the satellite named, one consumer-trace event per
+     *        ambiguity, and the ledger cleared.  Runs after the slip tests and before the network's step reactions.
+     *        Its arming gate is its first statement: off, the ledger is left as before.
+     * @param ctx The epoch context (the epoch prefix).
+     */
+    void respondToWindUpRestarts_(RtEpochContext& ctx);
     /// @brief The satellites held at the last census. @return The set, empty without integer resolution.
     const std::set<std::string>& heldSatellites_() const;
     /**
@@ -2456,6 +2502,10 @@ private:
     /// The user's pair-step test: the test, and its resets.  Untouched with estimation.cycle_slip.pair_step_cyc at 0.
     PairStepDetector pair_steps_;
     SlipResetWatch pair_step_resets_;
+    /// The wind-up restart response armed by the waiting queue (@ref armWindUpRestartResponse).
+    bool wu_restart_by_queue_{ false };
+    /// The restart response's and the walk's counters.  Untouched unless armed (the walk runs only on a skip).
+    WindUpRestartCounters wu_restart_counters_{};
     bool        code_bias_gap_configured_{ false };   ///< The knobs have been resolved onto code_bias_gap_.
     bool             innovation_screen_configured_{ false };   ///< The knobs have been resolved onto innovation_screen_ (@c GnssProcessor::RealTimeEngine::innovation_screen_).
     /// Generations of the two selected ambiguity signals at the last ALC sample.
