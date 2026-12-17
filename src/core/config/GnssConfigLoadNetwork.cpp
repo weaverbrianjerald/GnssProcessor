@@ -49,6 +49,7 @@
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "config/BandIdentityConfig.hpp"
+#include "config/PaceConfig.hpp"
 #include "config/UserZwdPriorConfig.hpp"
 #include "common/GnssIdentity.hpp"   // systemName, timeReferenceSystem (second-band admission)
 #include "network/qc/PrefitCensus.hpp"   // parseFuseClassMask / fuseClassMaskName (SPEC_prefit_census_observability INC-2)
@@ -519,6 +520,38 @@ namespace GnssProcessor {
         }
 
     } // namespace
+
+    // The shared clock of a live rehearsal (network.pace.*), read in every mode by GnssConfig::loadFromJson; the
+    // refusals are listed in config/PaceConfig.hpp.
+    std::shared_ptr<const NetworkPaceConfig> loadNetworkPaceConfig(const nlohmann::json& json, bool streaming) {
+        auto p = std::make_shared<NetworkPaceConfig>();
+        p->speed = jval<double>(json, "network.pace.speed", "network_pace_speed", 0.0);
+        p->anchor_wall_unix_s = jval<double>(json, "network.pace.anchor_wall_unix_s",
+                                             "network_pace_anchor_wall_unix_s", 0.0);
+        p->anchor_data_gps_s = jval<double>(json, "network.pace.anchor_data_gps_s",
+                                            "network_pace_anchor_data_gps_s", 0.0);
+        p->stall_at_gps_s = jval<double>(json, "network.pace.stall_at_gps_s", "network_pace_stall_at_gps_s", 0.0);
+        p->stall_s = jval<double>(json, "network.pace.stall_s", "network_pace_stall_s", 0.0);
+        const auto need = [](bool ok, const std::string& what) {
+            if (!ok) throw std::runtime_error("network.pace: " + what);
+        };
+        need(std::isfinite(p->speed) && p->speed >= 0.0, "speed must be 0 (off) or a positive number");
+        if (!p->armed()) {
+            need(p->stall_at_gps_s == 0.0 && p->stall_s == 0.0, "a stall needs the clock (speed above 0)");
+            return p;
+        }
+        need(std::isfinite(p->anchor_wall_unix_s) && p->anchor_wall_unix_s > 0.0,
+             "anchor_wall_unix_s (seconds since 1970 UTC) is required with a speed");
+        need(std::isfinite(p->anchor_data_gps_s) && p->anchor_data_gps_s > 0.0,
+             "anchor_data_gps_s (continuous GPS seconds) is required with a speed");
+        need(std::isfinite(p->stall_at_gps_s) && p->stall_at_gps_s >= 0.0 && std::isfinite(p->stall_s)
+                 && p->stall_s >= 0.0,
+             "stall_at_gps_s and stall_s must not be negative");
+        need((p->stall_at_gps_s > 0.0) == (p->stall_s > 0.0),
+             "stall_at_gps_s and stall_s go together (a stall needs both)");
+        need(!streaming, "the streaming epoch source (network.streaming.enable) paces itself; not with the pace");
+        return p;
+    }
 
     // =================================================================
     //  Section: network  (PPP_RTK_Network producer)

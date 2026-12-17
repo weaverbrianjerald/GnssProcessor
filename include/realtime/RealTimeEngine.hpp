@@ -60,6 +60,7 @@
 #include "realtime/PbStepTranslateLedger.hpp"  // Every-step ambiguity translation ledger
 #include "realtime/DatumHold.hpp"              // The keep-holds check of a datum change (card DHH)
 #include "realtime/MarkKeep.hpp"               // The keep check of a single-satellite mark (card SMK)
+#include "realtime/OutputAge.hpp"              // The age of every output row in a live rehearsal (network.pace.*)
 #include "realtime/UnsettledFloat.hpp"         // The float kept through a satellite's unsettled time
 #include "realtime/PbHoldLedger.hpp"         // Held phase-bias generation ledger
 #include "realtime/EphemerisJumpLedger.hpp"  // Last-used broadcast record per satellite, range-jump test
@@ -277,6 +278,24 @@ public:
      * dropped.  Call this once after the stream(s) end to process it.
      */
     void flush();
+
+    /**
+     * @brief Arm the age trace of a live rehearsal (@c logs/output_age.csv): every position put out from now on
+     *        gets a row with its kind and its age on the shared clock.  Called by the live path only, when
+     *        @c network.pace.* is armed; the producer's built-in user and the replay never write it.
+     * @param clock The shared clock (not armed: nothing happens).
+     * @return True when the trace is open.
+     */
+    bool armOutputAge(const PaceClock& clock);
+
+    /**
+     * @brief One output row of the age trace (nothing when it is not armed).
+     * @param kind     An update row (the filter's update of an epoch) or a carried row (a second carried from an
+     *                 anchor).
+     * @param epoch_s  The row's epoch (continuous GPS seconds).
+     * @param anchor_s The epoch a carried row is carried from (an update row: its own epoch).
+     */
+    void noteOutput(OutputKind kind, double epoch_s, double anchor_s);
 
     /**
      * @brief Process a single epoch of observations through the PPP pipeline.
@@ -2053,6 +2072,8 @@ private:
     IonoFileOffsets iono_file_offsets_;
     /// The per-satellite trace of the file corrections (logs/iono_file_trace.csv; open only with the key on).
     std::ofstream iono_file_trace_;
+    /// The age of every output row in a live rehearsal (logs/output_age.csv; armed by the live path only).
+    OutputAgeTrace output_age_;
     /// What the wire declares about its integer frame (@ref setWireChainContext).
     WireChainContext wire_chain_;
     bool ar_observe_logged_{ false };       ///< One-shot echo of the armed search and its gate.

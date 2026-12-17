@@ -25,6 +25,8 @@
 #include "config/GnssConfig.hpp"
 #include "config/GnssConfigJsonHelpers.hpp"
 #include "config/BaselineFixtures.hpp"
+#include "config/NetworkConfigTypes.hpp"          // network_config_->pace (the shared clock of a live rehearsal)
+#include "config/PaceConfig.hpp"                  // loadNetworkPaceConfig
 #include "common/GnssIdentity.hpp"                // systemFromName (the receiver-satellite code-bias systems)
 #include "filter/FixingGateForms.hpp"             // wlPhaseHalfGap (the run-start line of wl_rounding_scope)
 #include "filter/WlReceiverScale.hpp"             // kWlScaleWindowS (the run-start line of wl_rounding_receiver_scale)
@@ -219,6 +221,19 @@ namespace GnssProcessor {
             }
             if (isNetworkMode()) {
                 if (!loadNetworkSection_(json, log_manager)) return false;
+            }
+            // The shared clock of a live rehearsal (network.pace.*), read in every mode: the producer waits for it and
+            // the live user, whose file is a user-mode file, paces its input by it.
+            network_config_->pace = loadNetworkPaceConfig(json, network_config_->streaming.enable);
+            if (network_config_->pace->armed()) {
+                const NetworkPaceConfig& p = *network_config_->pace;
+                log_manager.getLogger("gnss_config")->info(
+                    "Network: network.pace ON (a live rehearsal): speed {:g}, data time {:.1f} s at wall time {:.3f} s "
+                    "(1970 UTC){}.",
+                    p.speed, p.anchor_data_gps_s, p.anchor_wall_unix_s,
+                    p.stalls() ? fmt::format("; the producer stalls {:g} s of data at {:.1f} s", p.stall_s,
+                                             p.stall_at_gps_s)
+                               : std::string());
             }
             loadLoggingSection_(json, log_manager);
 

@@ -32,6 +32,8 @@
 #include "products/ProductCache.hpp"
 #include "slip/MwSlipDetector.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "realtime/PaceClock.hpp"     // the shared clock of a live rehearsal (network.pace.*)
+#include "realtime/PacedFrames.hpp"   // the SBF file's blocks passed on at the clock
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -484,6 +486,16 @@ int Application::runRealTime() {
     const bool primary_sbf = (rt_config.input_format == "sbf");
     log->info("Real-time primary format: {}", primary_sbf ? "SBF" : "RTCM3");
 
+    // A live rehearsal (network.pace.*): the primary SBF file's blocks are passed on when the shared clock reaches
+    // their time, so the observations arrive at the producer's pace.  Off, nothing is held and nothing is read from
+    // the clock.
+    const PaceClock pace = paceClockOf(config_.getNetworkConfig().pace.get());
+    if (pace.armed() && !(primary_sbf && rt_config.input_type == "file"))
+        throw std::runtime_error("network.pace on the live path paces an SBF file input only (realtime.input_type "
+                                 "\"file\", input_format \"sbf\")");
+    PacedFrames paced;
+    if (pace.armed()) engine.armOutputAge(pace);
+
     RtcmStreamReader   primary_rtcm;
     SbfStreamReader    primary_sbf_framer;
     RtcmStreamReader   corr_framer;
@@ -629,10 +641,17 @@ int Application::runRealTime() {
     while (!g_stop_requested.load(std::memory_order_relaxed)
            && !engine.maxDurationReached()
            && (primary->active() || (corrections && corrections->active())
-                                 || (ephemeris   && ephemeris->active()))) {
+                                 || (ephemeris   && ephemeris->active()) || !paced.held.empty())) {
         std::size_t produced = 0;
 
-        if (primary->active()) {
+        if (pace.armed()) {
+            // Read ahead only a little beyond the clock; pass on what the clock has reached.
+            if (primary->active() && pacedWantsMore(paced, pace.dataAt(paceWallNow())))
+                produced += pumpFrames(*primary, primary_sbf_framer,
+                    [&](const std::vector<uint8_t>& f) { pacedHold(paced, f); }, scratch, 0);
+            produced += pacedRelease(paced, pace.dataAt(paceWallNow()),
+                                     [&](const std::vector<uint8_t>& f) { engine.feedSbfFrame(f); });
+        } else if (primary->active()) {
             // File replay polls with no extra delay (read returns
             // immediately on EOF); sockets poll with a short timeout (50 ms)
             // so the other streams get serviced.
@@ -744,6 +763,7 @@ int Application::runRealTime() {
         log->info("Max processing duration reached — flushing and shutting down cleanly");
 
     engine.flush();
+    if (pace.armed()) log->info("{}", pacedRunEndLine(paced, pace.speed));
 
     primary->stop();
     if (corrections) corrections->stop();

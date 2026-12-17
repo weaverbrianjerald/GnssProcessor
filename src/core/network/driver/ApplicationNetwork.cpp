@@ -78,6 +78,7 @@
 #include "network/driver/Run.hpp"     // NetworkRun, networkEngineSpec
 #include "network/carry/PhaseBiasQClass.hpp"   // networkPhaseBiasQClassArm
 #include "network/driver/TimeWindows.hpp"   // networkTimeWindowsLog (the run-start table of time windows)
+#include "network/driver/Pace.hpp"          // the shared clock of a live rehearsal (network.pace.*)
 
 #include "rinex/MultiRinexSync.hpp"
 #include "products/ProductCache.hpp"
@@ -177,6 +178,7 @@
 #include <algorithm>
 #include <cmath>
 #include <chrono>
+#include <thread>
 #include <ctime>
 #include <deque>
 #include <random>
@@ -349,8 +351,16 @@ int Application::runNetwork() {
         frontend->stop();
         frontend->logRunEndSummary(log);
     } else {
-        for (const auto& se : synced)
+        // A live rehearsal (network.pace.*) waits for the shared clock before each epoch; off, nothing is read.
+        NetworkPace pace = networkPaceOf(config_.getNetworkConfig().pace.get());
+        const auto sleep = [](double s) { std::this_thread::sleep_for(std::chrono::duration<double>(s)); };
+        for (const auto& se : synced) {
+            const double epoch_s = TimeUtils::continuousGpsSeconds(se.time);
+            networkPaceBefore(pace, epoch_s, paceWallNow, sleep);
             if (networkProcessEpoch_(run, se) == LoopSignal::Stop) break;
+            if (pace.clock.armed()) networkPaceAfter(pace, epoch_s, paceWallNow());
+        }
+        if (pace.clock.armed()) log->info("{}", networkPaceRunEndLine(pace));
     }
 
     if (parallel_on) Eigen::setNbThreads(eigen_threads_saved);  // restore Eigen's own threading

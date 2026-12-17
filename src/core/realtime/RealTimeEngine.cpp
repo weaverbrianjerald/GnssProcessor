@@ -397,6 +397,24 @@ void RealTimeEngine::flush() {
     // own tails.
     logRosterConsumerSummary("end of run");
     logReinflateSummary("end of run");
+    // The age of the output rows, silent unless the live path armed it (a live rehearsal).
+    if (output_age_.clock.armed())
+        log_manager_.getLogger("rt_engine")->info("{}", outputAgeRunEndLine(output_age_));
+}
+
+bool RealTimeEngine::armOutputAge(const PaceClock& clock) {
+    if (!clock.armed()) return false;
+    std::error_code ec;
+    std::filesystem::create_directories("logs", ec);
+    const bool open = outputAgeOpen(output_age_, clock, std::filesystem::path("logs") / "output_age.csv");
+    if (!open)
+        log_manager_.getLogger("rt_engine")->warn("Output age: cannot open logs/output_age.csv; the ages are counted "
+                                                  "for the run-end line only");
+    return open;
+}
+
+void RealTimeEngine::noteOutput(OutputKind kind, double epoch_s, double anchor_s) {
+    if (output_age_.clock.armed()) outputAgeNote(output_age_, kind, epoch_s, anchor_s, paceWallNow());
 }
 
 void RealTimeEngine::drainHeldObs() {
