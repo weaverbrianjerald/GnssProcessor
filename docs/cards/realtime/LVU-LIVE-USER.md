@@ -10,8 +10,8 @@
   the key, the shared module `app/ClosedLoopUser` and proofs 1 and 2 are in card RGW, entry of 2026-12-17) carried on:
   the plain rehearsal at speed 10 against its forecast; the epoch closed on the receiver's last block (67e0f3c); the
   RTCM input with the station's header from keys (b22e977, d0ba252, 0d4e32c; int 957b193); speed 1 for one hour on
-  the RTCM stream (section 6). Open: the events at speed 10, the field producer's list (section 6), the live
-  start latch of the group delays, a live a priori.
+  the RTCM stream (section 6). Open: the events at speed 10, the field producer's list (section 6, with the
+  position stream of section 7), the live start latch of the group delays, a live a priori.
 - **source:** the managing session's orders of 2026-12-17: the rehearsal (`LIVE_REHEARSAL_SPEC.md`), the epoch-close
   mend, the RTCM desk (`RTCM_LIVE_DESK.md`) and this card; gate folder `D:/GnssProcessorSupport/gates/live_rehearsal`.
 
@@ -22,7 +22,7 @@ MSM7. The plain rehearsal (two processes on one clock, speed 10, six hours) met 
 product and the filter equal to their unpaced runs. Closing an epoch on the receiver's last block cut a 1 s row's age
 from 1.1 to 0.11 s of data. At speed 1 for one hour no epoch was missed, carried rows stayed under 0.5 s of wall
 except while the CPU was saturated, and the filter sat 0.1 mm (median) from the replay. Open: the events, the
-field producer's list, a live a priori.
+field producer's list (with an NMEA position stream, section 7), a live a priori.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -268,3 +268,27 @@ warm-restart event has been seen:
    snapshot; the cold-restart event shows which satellites step.
 
 The forecast's four design points for a producer that restarts without a snapshot stay on the forecast page.
+
+## 7. 2026-12-17: a position stream for the field (an item of the field producer's list)
+
+The managing session's order of 2026-12-17, read from the stalls at speed 10 (`EVENTS10_RESULTS.md` of the gate
+folder). The live user's only position output, second by second, is a log file, `logs/closed_loop_carry.csv`: one
+row a second with the source (`update`, `carry` or `outage`), the update the position is carried from
+(`anchor_tow`), its age (`span_s`), the position in ECEF and its 3D accuracies. A person in the field, a controller or
+a comparison receiver needs a position stream. The list of section 6 takes it after its two items of the restart (1
+and 2) and before its items 3 to 5:
+
+**A position stream: NMEA GGA and GST once a second, on a TCP port or to a file.**
+
+- GGA quality 4 for an update, or for a carried second whose update holds integers; 5 without held integers. No
+  sentence when there is no position (an outage, or a second the carry refuses).
+- The age of the differential data in GGA is `span_s`: the seconds since the update the position is carried from,
+  which is the network's silence as the user sees it.
+- GST from the stated accuracies. The update rows of the trace give them by axis (`sig_e_m`, `sig_n_m`, `sig_u_m` of
+  `closed_loop_trace.csv`); the carried rows print 3D values only (`sig_anchor_3d_m`, `sig_carry_3d_m`, `sig_3d_m`),
+  so GST needs the carried covariance by axis.
+- In the code (int a4b3a41): `realtime.output_type` documents the values `console`, `file` and `nmea`
+  (`include/config/GnssConfigTypes.hpp`); the loader reads it and the real-time configuration line prints it, and
+  no code writes NMEA. The `nmea_gga` key of the NTRIP input is the sentence sent to a caster, not an output.
+
+No code for it before it is ordered.
