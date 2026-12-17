@@ -904,7 +904,16 @@ int Application::runClosedLoopLive() {
     // processing.active_systems), and the epoch goes to the user, which runs the window, the handover and the filter.
     const std::vector<std::string>& active_list = config_.getActiveSystems();
     const std::set<std::string> active(active_list.begin(), active_list.end());
+    // An epoch closes on the receiver's last block of its time (realtime/ObsEpochAssembly.hpp), with a time-out when
+    // a block is lost: on the shared clock's data time when paced, on the wall on a live stream; the blocks of an
+    // unpaced file are not timed and have none.
     ObsEpochAssembly assembly;
+    assembly.timeout_s = (pace.armed() || rt.input_type != "file") ? kObsEpochCloseTimeoutS : 0.0;
+    const auto close_wall0 = std::chrono::steady_clock::now();
+    const auto close_clock = [&]() -> double {
+        if (pace.armed()) return pace.dataAt(paceWallNow());
+        return std::chrono::duration<double>(std::chrono::steady_clock::now() - close_wall0).count();
+    };
     std::size_t n_inactive = 0;
     bool window_open = true;
     const auto to_user = [&](ObsEpoch ep) {
@@ -921,9 +930,17 @@ int Application::runClosedLoopLive() {
     };
     const auto on_block = [&](const std::vector<uint8_t>& f) {
         if (!window_open) return;
+        const int kind = sbfBlockNumber(f);
+        if (kind == kSbfEndOfMeas) {   // the receiver's mark that the blocks of its epoch are all sent
+            double t = 0.0;
+            if (sbfBlockSeconds(f, t))
+                if (auto done = obsEpochEndBlock(assembly, t)) to_user(std::move(*done));
+            return;
+        }
         std::vector<RinexObservation> obs = user->engine->decodeSbfFrame(f);
         if (obs.empty()) return;
-        if (auto done = obsEpochAdd(assembly, std::move(obs))) to_user(std::move(*done));
+        for (ObsEpoch& done : obsEpochAdd(assembly, std::move(obs), kind, close_clock()))
+            if (window_open) to_user(std::move(done));
     };
     const auto poll_tail = [&]() -> std::size_t {
         std::vector<NetworkProductRecord> recs = tail.poll();
@@ -952,6 +969,12 @@ int Application::runClosedLoopLive() {
             const int timeout_ms = (rt.input_type == "file") ? 0 : 50;
             produced += pumpFrames(*primary, framer, on_block, scratch, timeout_ms);
         }
+        // An epoch whose last block was lost closes at the time-out: one late epoch, not a stuck one.
+        if (window_open)
+            if (auto due = obsEpochDue(assembly, close_clock())) {
+                to_user(std::move(*due));
+                ++produced;
+            }
         // The product file's tail, about 5 times a second: its records and heartbeats in file order.
         const auto now = std::chrono::steady_clock::now();
         if (now - last_tail_poll >= std::chrono::milliseconds(200)) {
@@ -976,6 +999,7 @@ int Application::runClosedLoopLive() {
               std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - wall_start)
                   .count(),
               framer.framesExtracted(), framer.bytesDiscarded());
+    log->info("Live user: {}.", obsEpochClosingLine(assembly));
     const int rc = closedLoopUserEnd(*user);
     user->engine->logOutputAgeSummary();
     if (pace.armed()) log->info("{}", pacedRunEndLine(paced, pace.speed));
