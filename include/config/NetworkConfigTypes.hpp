@@ -2498,6 +2498,16 @@ namespace GnssProcessor {
         /// @c product_flush_per_epoch (warned without it).  A live tail of a build before this key flags @c Z and
         /// turns unhealthy, as with @ref emit_zwd.  False: no record, no token, the product file byte-identical.
         bool emit_epoch_end{false};
+        /// The satellites' wander term on the wire (@c network.emit_wander_term, default false): each C record carries
+        /// @c wnd=<m>, the rms over the trailing 30 minutes of the 30 s step of the satellite's level (the clock less
+        /// the ionosphere-free combination of its pair's phase biases), read across a broadcast record change, without
+        /// the steps the wire declares (datum changes, marks, changes of the integer flags or counters), the
+        /// constellation's median taken out; 10 steps or more, else no token (products/WanderTerm.hpp).  The S line
+        /// carries @c wnd=1 and the legend declares the token.  Computed after the emission from what the wire
+        /// carries: the solve, its integers and every other record are unchanged.  Not carried across a warm resume
+        /// (the term starts again, silently, for 5 minutes).  Read by the 1 s user's carry
+        /// (@c network.closed_loop.carry.wander_term).  False: no token, the product file byte-identical.
+        bool emit_wander_term{false};
 
         // --- Per-station compute parallelism (PASS A geometry + PASS B assembly) ---
         // The per-station geometry/measurement-model work is embarrassingly

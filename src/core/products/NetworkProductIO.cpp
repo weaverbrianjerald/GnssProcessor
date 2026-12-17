@@ -315,6 +315,8 @@ struct LineAssembler {
                         s.rho = parseDoubleField(f[k].substr(4));
                     } else if (f[k].rfind("lvl=", 0) == 0) {     // declared level step
                         s.level_step_m = parseDoubleField(f[k].substr(4));
+                    } else if (f[k].rfind("wnd=", 0) == 0) {     // the satellite's wander term
+                        s.wander_m = parseDoubleField(f[k].substr(4));
                     }
                     // Unknown key=value tokens are ignored (forward-compatible).
                 }
@@ -501,6 +503,8 @@ struct LineAssembler {
                             c.tropo = f[k].substr(6);               // the wet delays' posture, verbatim (card RGW)
                         } else if (f[k].rfind("zend=", 0) == 0) {
                             c.epoch_end = (f[k].substr(5) == "1");  // the Z record (card RGW version 2)
+                        } else if (f[k].rfind("wnd=", 0) == 0) {
+                            c.wander_term = (f[k].substr(4) == "1");   // the C records' wnd= token
                         } else if (f[k].rfind("wumode=", 0) == 0) {
                             // Wind-up mode the producer ran, stored verbatim so a mode a
                             // later build adds survives a round trip.  Dispatched here,
@@ -793,6 +797,9 @@ void NetworkProductWriter::writeSLine_(const SbasisContract& contract) {
     // only when armed.
     if (contract.epoch_end)
         out_ << ",zend=1";
+    // The C records carry the satellites' wander term (network.emit_wander_term); written only when armed.
+    if (contract.wander_term)
+        out_ << ",wnd=1";
     out_ << '\n';
 }
 
@@ -864,7 +871,10 @@ void NetworkProductWriter::writeHeader_(const SbasisContract* contract) {
     out_ << "# fields in [] are optional (present only when the producing toggle is armed);\n"
             "# 'key=value' tokens are self-describing; unknown keys are ignorable.\n"
             "# E,week,tow,iod_ssr,provider_id,solution_id,datum_changed[,datum_consts]\n"
-            "# C,sat,clock_c0_m[,clock_c1_m_s[,clock_disc]][,iode=<n>[,oiod=<n>][,oepoch=<week>:<tow>]][,sigcc=<m>[,rho=<r>]][,lvl=<m>]\n"
+            "# C,sat,clock_c0_m[,clock_c1_m_s[,clock_disc]][,iode=<n>[,oiod=<n>][,oepoch=<week>:<tow>]][,sigcc=<m>[,rho=<r>]][,lvl=<m>]"
+         // The wander term (network.emit_wander_term), declared only on a stream whose contract arms it (as dmscope=).
+         << ((contract && contract->wander_term) ? "[,wnd=<m>]" : "")
+         << "\n"
             "# B,sat,signal,code_bias_m[,code_disc][,isc=obs][,lvl=<m>]\n"
             "# P,sat,signal,bias_m,signal_integer,wide_lane_integer[,phase_disc][,sigma=<m>][,sigc=<m>][,gen=<n>]\n"
             "# G,week,tow                    (RT0-4 wall-clock time-of-generation)\n"
@@ -891,6 +901,7 @@ void NetworkProductWriter::writeHeader_(const SbasisContract* contract) {
          << ((contract && contract->epoch_end) ? "[,zend=1]" : "")
          << ((contract && !contract->galileo_source.empty()) ? "[,galsrc=<source>]" : "")
          << ((contract && !contract->brdc_feed.empty()) ? "[,brdcfeed=<rule>,brdcswitch=<s>]" : "")
+         << ((contract && contract->wander_term) ? "[,wnd=1]" : "")
          << "   (B6 S-basis contract)\n"
             "# N,constellation,band_digit[,ph=<sig>[+<sig>...]][,co=<sig>[+<sig>...]]"
             "[,comp=<sig>[+<sig>...]][,dph=<sig>][,dco=<sig>]"
@@ -1012,6 +1023,10 @@ void NetworkProductWriter::write(const NetworkSolutionEpoch& sol, bool datum_cha
             // wire is byte-identical.
             if (s.level_step_m != 0.0 && std::isfinite(s.level_step_m))
                 out_ << ",lvl=" << fmt::format("{}", s.level_step_m);
+            // The satellite's wander term (network.emit_wander_term): written only when positive and finite, so a
+            // wire without the key is byte-identical.
+            if (s.wander_m > 0.0 && std::isfinite(s.wander_m))
+                out_ << ",wnd=" << fmt::format("{}", s.wander_m);
             out_ << '\n';
         }
         for (const auto& [signal, bias_m] : s.code_bias_m) {

@@ -1651,6 +1651,17 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
     NetworkProductEmitter& emitter = *setup.emitter;
     emitter.setDatumMarkClockScope(nc.datum_change_mark_scope == "clock");   // card DHH, dmscope=
     emitter.setCodeDiscSkipSetChange(config_.networkCodeDiscSkipSetChange());  // cbsetskip=
+    if (nc.emit_wander_term) {
+        emitter.armWanderTerm();
+        log->warn("Network: WANDER TERM on the wire (network.emit_wander_term): each C record carries wnd=, the rms of "
+                  "the satellite's 30 s level step (clock less the ionosphere-free combination of the phase biases of "
+                  "GPS L1C/L2W, Galileo L1C or L1X with L5Q or L5X) over the trailing {:g} minutes, the "
+                  "constellation's median taken out, from {} steps; computed after the emission, the solve unchanged.",
+                  kWanderWindowS / 60.0, kWanderMinSteps);
+        if (nc.product_output_path.empty())
+            log->warn("Network: network.emit_wander_term is set but network.product_output_path is empty: the token "
+                      "reaches only the in-process store.");
+    }
     if (!nc.disc_step_class_pairs.empty()) {
         emitter.setStepClassTest(nc.disc_step_class_pairs, nc.disc_step_class_tol_cyc);
         std::string fams;
@@ -1880,6 +1891,8 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
             pending_contract.zwd = nc.emit_zwd;
             // The product ends each emitted epoch with a Z record (zend=1; card RGW version 2).
             pending_contract.epoch_end = nc.emit_epoch_end;
+            // The C records carry the satellites' wander term (wnd=1, the wnd= token).
+            pending_contract.wander_term = nc.emit_wander_term;
             if (nc.emit_zwd)
                 pending_contract.tropo = std::string(troposphereAprioriSourceLabel(config_.getTroposphereAprioriSource()))
                                          + "/" + troposphereMappingFunctionLabel(config_.getTroposphereMappingFunction())

@@ -91,6 +91,16 @@ namespace GnssProcessor {
     double carryRowVariance(const UserCarryConfig& cfg, char system_letter, double elevation_deg, double span_s,
                             double tow_anchor, double tow);
 
+    /**
+     * @brief The variance the wire's wander term adds to a carry row (m^2): wnd^2 * span / 30 s, the satellite's level
+     *        as a random walk from the anchor (@c network.closed_loop.carry.wander_term; products/WanderTerm.hpp).
+     * @param cfg       The carry settings.
+     * @param wander_m  The satellite's token (SsrClockCorrection::wander_m); 0 without one.
+     * @param span_s    Seconds from the anchor to t.
+     * @return The variance; 0 with the key off or without a token.
+     */
+    double carryWanderVariance(const UserCarryConfig& cfg, double wander_m, double span_s);
+
     /// Why the whole-solve test refused a second.
     enum class CarryRefusal { None = 0, Sigma0 = 1, Rows = 2 };
 
@@ -294,6 +304,11 @@ namespace GnssProcessor {
         /// old anchor's carry of the same second.  Split by the new anchor's update: float, or held (fixed).
         std::vector<double> step_float_m, step_held_m;
         long long step_unmeasured{ 0 };    ///< Changes of anchor whose old carry of that second did not solve.
+        /// The wire's wander term (network.closed_loop.carry.wander_term), over every carry solve (the carry, the span
+        /// trace and the step at a change of anchor): rows that took a token, rows whose record carried none, and the
+        /// largest token taken (m).
+        long long wander_rows{ 0 }, wander_rows_none{ 0 };
+        double    wander_max_m{ 0.0 };
     };
 
 }  // namespace GnssProcessor

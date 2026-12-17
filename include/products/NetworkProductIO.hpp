@@ -109,6 +109,7 @@
  *     [,liono=1][,zwd=1]                    #   the regional records: K and L (NIW),
  *     [,tropo=<apriori>/<mapping>/<grad>]   #   K and W and their posture (RGW)
  *     [,zend=1]                             #   the Z record (RGW version 2)
+ *     [,wnd=1]                              #   the C records' wnd= token (the wander term)
  *   K,<station>,<x>,<y>,<z>                 # a station, first emitted epoch only
  *   L,<station>,<sat>,<elev>,<iono>,<int>   # a link's slant ionosphere (NIW)
  *   W,<station>,<zwd_m>,<std_m>             # a station's wet delay (RGW)
@@ -463,6 +464,12 @@ struct SbasisContract {
     /// S-line field, and the legend declares @c Z, only when armed.  A declaration, not a replay-emitter parameter:
     /// @c makeReplayEmitter and @c checkContract ignore it.
     bool              epoch_end{false};
+    /// The product's C records carry the satellites' wander term, the @c wnd= token
+    /// (@c network.emit_wander_term; products/WanderTerm.hpp).  Serialized as a trailing @c wnd=1 S-line field, and
+    /// the legend declares the C token, only when armed.  A declaration, not a replay-emitter parameter: a record's
+    /// token reaches the store whether or not the S line declares it; the user reads the declaration only to state
+    /// at its start that its carry's term (@c network.closed_loop.carry.wander_term) has no token to read.
+    bool              wander_term{false};
     bool              present{false};         ///< True when parsed from (or written to) a v2 header.
 };
 

@@ -55,6 +55,7 @@
 
 #include "products/PhaseStepClassTest.hpp"     // the step-class declaration (network.disc_step_class_pairs)
 #include "products/PhaseVisibleStepTest.hpp"   // the phase-visible step test (network.disc_phase_visible)
+#include "products/WanderTerm.hpp"             // the wander term (network.emit_wander_term)
 #include "rtcm/RtcmTypes.hpp"   // GnssTime, SSR record structs
 
 #include <array>
@@ -149,6 +150,13 @@ struct NetworkSatSolution {
     /// step.  Not serialized.  0 when the record did not change or its step is not known;
     /// always 0 on the precise a priori, where nothing moves.
     double                                  record_step_m{0.0};
+    /// The satellite's wander term (m): the rms over the trailing 30 minutes of the 30 s step of its level, the clock
+    /// less the ionosphere-free combination of its pair's phase biases, the constellation's median taken out
+    /// (products/WanderTerm.hpp).  Stamped by the producer with @c network.emit_wander_term after the emission
+    /// (NetworkProductEmitter::stampWanderTerm) and serialized as the C-record @c wnd= token, written only when
+    /// positive, so a wire without the key is byte-identical; read back by NetworkProductReader and carried into the
+    /// store's clock record (SsrClockCorrection::wander_m).  0: no token (the key off, or fewer than 10 steps).
+    double                                  wander_m{0.0};
     /// Broadcast ephemeris version (IODE, in the IGS-SSR matching convention) that the
     /// estimable clock @c clock_c0_m is a delta against, threaded from the producer
     /// emission path in @c brdc_rts mode (RTF-2).  -1 means sp3 mode or
@@ -669,6 +677,34 @@ public:
      */
     void applyContinuityGuardFlags(NetworkSolutionEpoch& sol) const;
 
+    /// @brief Arm the wander term (@c network.emit_wander_term): @ref stampWanderTerm then gives the satellites their
+    ///        tokens.  The term's state is not carried across a warm resume (a restored emitter starts it again).
+    void armWanderTerm() { wander_armed_ = true; }
+    /// @brief Whether the wander term is armed.
+    /// @return True after @ref armWanderTerm.
+    bool wanderTermArmed() const { return wander_armed_; }
+    /// @brief The wander term's tallies over the run (products/WanderTerm.hpp).
+    /// @return The counters.
+    const WanderCounters& wanderCounters() const { return wander_.counters(); }
+    /**
+     * @brief Give each satellite of @p sol its wander token and put it on the store's clock record
+     *        (@c network.emit_wander_term; products/WanderTerm.hpp).
+     *
+     * Runs after @ref emitToStore, whose counters of this emission it reads, and after
+     * @ref applyContinuityGuardFlags, whose flags the file carries, and before the file write, so the store and the
+     * file carry the same token.  A satellite enters with a clock and both phase biases of its pair
+     * (@ref wanderPair); what the wire declares at this emission (a datum change of its constellation, a mark of the
+     * satellite) keeps its step out.  Nothing happens when the term is not armed.
+     *
+     * @param sol           The epoch as emitted; each satellite's @c wander_m is written (0 without a token).
+     * @param store         The store @ref emitToStore filled; each clock record with a token takes it.
+     * @param global_bump   The wire declares a datum change of every constellation at this emission.
+     * @param datum_consts  The constellations whose datum change it declares.
+     * @param retro_sats    The satellites it marks (the R record).
+     */
+    void stampWanderTerm(NetworkSolutionEpoch& sol, SsrCorrectionStore& store, bool global_bump,
+                         const std::set<char>& datum_consts, const std::set<std::string>& retro_sats);
+
     /**
      * @brief Both edges of the phase-visible step test (standing invariant 7), counted over
      *        the emitter's life.  All zero when the test is off.
@@ -1147,6 +1183,11 @@ private:
     // All of this state is populated only when the test is armed, so with it off the
     // emitter carries no extra state and its serialized section is unchanged.
     int disc_pv_min_sats_{0};          ///< Minimum voters for the median; 0 = the legacy phase test.
+
+    // --- The wander term (network.emit_wander_term) -----------------------------------------
+    // Fed only when armed; not serialized, so a warm resume starts it again.
+    bool       wander_armed_{false};   ///< See armWanderTerm().
+    WanderTerm wander_;                ///< The satellites' steps and tokens.
 
     // --- The broadcast record change (NetworkSatSolution::record_step_m) -------------------
     // The record a satellite's last emitted clock was stamped with, and the re-base tally.  The

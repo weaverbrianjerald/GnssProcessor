@@ -175,6 +175,51 @@ void NetworkProductEmitter::applyContinuityGuardFlags(NetworkSolutionEpoch& sol)
             if (cg_lowered_last_.count(s.sat + "|" + signal) != 0) npb.signal_integer = false;
 }
 
+void NetworkProductEmitter::stampWanderTerm(NetworkSolutionEpoch& sol, SsrCorrectionStore& store, bool global_bump,
+                                            const std::set<char>& datum_consts,
+                                            const std::set<std::string>& retro_sats) {
+    if (!wander_armed_) return;
+    std::vector<WanderSample> samples;
+    samples.reserve(sol.sats.size());
+    for (const NetworkSatSolution& s : sol.sats) {
+        if (s.sat.empty() || !s.has_clock) continue;
+        std::set<std::string> held;
+        for (const auto& kv : s.phase_bias) held.insert(kv.first);
+        const char cons = letterOfSat(s.sat);
+        const WanderPairSignals pair = wanderPair(cons, held);
+        if (pair.s1.empty()) continue;
+        const System sys = systemOfSat(s.sat);
+        const auto id1 = SignalId::fromObsCode(sys, pair.s1);
+        const auto id2 = SignalId::fromObsCode(sys, pair.s2);
+        if (!id1 || !id2) continue;
+        const double f1 = id1->frequencyHz(0);
+        const double f2 = id2->frequencyHz(0);
+        if (!(f1 > 0.0 && f2 > 0.0) || f1 == f2) continue;
+        const double a1 = f1 * f1 / (f1 * f1 - f2 * f2);
+        const double a2 = -f2 * f2 / (f1 * f1 - f2 * f2);
+        const NetworkPhaseBias& pb1 = s.phase_bias.at(pair.s1);
+        const NetworkPhaseBias& pb2 = s.phase_bias.at(pair.s2);
+        WanderSample w;
+        w.sat           = s.sat;
+        w.level_m       = s.clock_c0_m - (a1 * pb1.bias_m + a2 * pb2.bias_m);
+        w.record_step_m = s.record_step_m;
+        w.record        = s.clock_iode;
+        w.marks         = fmt::format("{}:{}:{}:{}|{}:{}:{}:{}|{}", pair.s1, pb1.signal_integer ? 1 : 0,
+                                      pb1.wide_lane_integer, discontinuityCounter(s.sat, pair.s1), pair.s2,
+                                      pb2.signal_integer ? 1 : 0, pb2.wide_lane_integer,
+                                      discontinuityCounter(s.sat, pair.s2), clockDiscontinuityCounter(s.sat));
+        w.declared      = global_bump || datum_consts.count(cons) != 0 || retro_sats.count(s.sat) != 0;
+        samples.push_back(std::move(w));
+    }
+    const std::map<std::string, double> tokens = wander_.update(sol.epoch_time.week * 604800.0 + sol.epoch_time.tow,
+                                                                samples);
+    for (NetworkSatSolution& s : sol.sats) {
+        const auto it = tokens.find(s.sat);
+        s.wander_m = it == tokens.end() ? 0.0 : it->second;
+        if (it != tokens.end()) store.setClockWander(s.sat, it->second);
+    }
+}
+
 void NetworkProductEmitter::setContinuityGuard(double thr_cyc, int hold, int min_run) {
     if (us_families_.empty())
         throw std::invalid_argument("the continuity guard needs the unsettled steps (setUnsettledSteps first)");
@@ -915,6 +960,9 @@ void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
             // store is otherwise byte-identical.
             rec.combined_code_sigma_m = s.sigcc_m;
             rec.code_phase_corr       = s.rho;
+            // The wander token as the wire carries it (a replay); the producer stamps it after this emission
+            // (stampWanderTerm).  0 without the token, so the store is otherwise byte-identical.
+            rec.wander_m              = s.wander_m;
 
             // Clock discontinuity bookkeeping (A2): step the counter on a datum
             // change scoped to this satellite's constellation (a clock-pivot

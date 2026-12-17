@@ -106,6 +106,11 @@ namespace GnssProcessor {
         /// position beside the update's
         /// (closed_loop_carry_spans.csv).  Measure-only.
         bool trace_spans{ false };
+        /// @c network.closed_loop.carry.wander_term (default false): a carry row of a satellite whose clock record
+        /// carries the wire's wander term (the C record's @c wnd=, @c network.emit_wander_term) takes the variance
+        /// wnd^2 * span / 30 s on top of the model above, a random walk of the satellite's level from the anchor.
+        /// A record without the token adds nothing.  Only the carry reads it; the filter never does.
+        bool wander_term{ false };
 
         /// @brief True under the cadence "network_epochs".
         bool atNetworkEpochs() const { return cadence == "network_epochs"; }

@@ -5,6 +5,7 @@
  */
 
 #include "realtime/PhaseCarry.hpp"
+#include "products/WanderTerm.hpp"   // kWanderStepS, the step the wire's wander term describes
 
 #include <fmt/format.h>
 
@@ -112,6 +113,11 @@ namespace GnssProcessor {
             }
         }
         return var;
+    }
+
+    double carryWanderVariance(const UserCarryConfig& cfg, double wander_m, double span_s) {
+        if (!cfg.wander_term || !(wander_m > 0.0) || !std::isfinite(wander_m)) return 0.0;
+        return wander_m * wander_m * std::abs(span_s) / kWanderStepS;
     }
 
     CarryRefusal carryRefuses(const UserCarryConfig& cfg, const CarrySolution& sol) {

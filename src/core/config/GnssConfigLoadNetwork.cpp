@@ -292,6 +292,7 @@ namespace GnssProcessor {
             u->sigma0_max             = c.value("sigma0_max", u->sigma0_max);
             u->max_iterations      = c.value("max_iterations", u->max_iterations);
             u->trace_spans         = c.value("trace_spans", u->trace_spans);
+            u->wander_term         = c.value("wander_term", u->wander_term);
             const auto refuse = [](const std::string& why) {
                 throw std::runtime_error("network.closed_loop: " + why);
             };
@@ -2602,6 +2603,8 @@ namespace GnssProcessor {
         if (network_config_->emit_epoch_end && !network_config_->product_flush_per_epoch)
             log->warn("Network: network.emit_epoch_end is set without network.product_flush_per_epoch: the Z record "
                       "reaches the disk at the stream buffer's pace, and a live tail waits for it");
+        // The satellites' wander term on the wire (the C record's wnd= token).  Off: byte-identical.
+        network_config_->emit_wander_term = jval<bool>(json, "network.emit_wander_term", "emit_wander_term", false);
         if (network_config_->emit_zwd) {
             if (network_config_->product_output_path.empty())
                 log->warn("Network: network.emit_zwd is set but network.product_output_path is empty: no product "

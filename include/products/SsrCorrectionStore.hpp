@@ -376,6 +376,22 @@ public:
     std::optional<int> getClockDiscontinuity(const std::string& sat) const;
 
     /**
+     * @brief The wander term of the satellite's clock record (SsrClockCorrection::wander_m, the C-record
+     *        @c wnd= token of @c network.emit_wander_term).
+     * @param sat Satellite ID (e.g. "G01").
+     * @return The token (m); 0 when the satellite has no clock record or its record carries none.
+     */
+    double getClockWander(const std::string& sat) const;
+
+    /**
+     * @brief Put the wander term on the satellite's clock record (the producer, after its emission:
+     *        NetworkProductEmitter::stampWanderTerm).  No clock record: nothing happens.
+     * @param sat      Satellite ID.
+     * @param wander_m The token (m).
+     */
+    void setClockWander(const std::string& sat, double wander_m);
+
+    /**
      * @brief Look up the per-satellite URA (User Range Accuracy) 1σ in meters (B1).
      *
      * Returns the pushed @c SsrUra::ura_m when a URA record is present and fresh

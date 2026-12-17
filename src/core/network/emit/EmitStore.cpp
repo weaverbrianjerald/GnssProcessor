@@ -28,6 +28,7 @@
 #include "filter/StateKeySchema.hpp"
 #include "math/Coordinates.hpp"
 #include "products/NetworkProductIO.hpp"
+#include "products/WanderTerm.hpp"        // the wander term's run-end report
 #include "realtime/ArObserve.hpp"         // absorbWireChain, arEpochErrors (observe-mode integer search)
 #include "realtime/ConsumerTrace.hpp"     // closed_loop_trace.csv row schema
 
@@ -481,6 +482,11 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
     // The continuity guard (network.ring_fix.continuity_guard_cyc) lowered flags in the store's records; the file
     // below is written from `sol` (written), so the same flags are lowered there.  Off, nothing changes.
     if (emitter.continuityGuardArmed()) emitter.applyContinuityGuardFlags(sol);
+    // The wander term (network.emit_wander_term): each satellite's token from the levels as emitted, after the counters
+    // of this emission and the guard's flags, put on the store's clock record and, through `sol` (written), on the
+    // file.  The datum changes and marks are those the E and R records below declare.  Off, nothing happens.
+    if (emitter.wanderTermArmed())
+        emitter.stampWanderTerm(sol, network_store, global_bump, *ser_consts_use, *retro_use);
     // The declaration reaches the in-process consumer here, immediately after this
     // epoch's records and before the closed-loop consumer reads them below, which is
     // the position the file replay gives it.
@@ -1337,6 +1343,34 @@ static int networkContinuityGuardRunEnd(const NetworkRunEndView& v) {
     return 0;
 }
 
+/**
+ * @brief Run-end report: the wander term (network.emit_wander_term), its kept steps, the steps it left out by reason,
+ *        the tokens it gave and each constellation's spread of the satellites' last tokens.
+ *
+ * Gate: the emitter's term armed.  "0 kept" on an armed run means no satellite had its pair on the wire.
+ *
+ * @param v The run at its end (network/runend/RunEnd.hpp).
+ * @return 0 (this report does not set the exit code).
+ */
+static int networkWanderTermRunEnd(const NetworkRunEndView& v) {
+    if (!v.setup.emitter || !v.setup.emitter->wanderTermArmed()) return 0;
+    const WanderCounters& c = v.setup.emitter->wanderCounters();
+    v.log->info("Network (wander term, wnd=): {} emissions, {} satellite samples; steps kept {} ({} read across a "
+                "record change); left out: first sighting {}, gap {}, declared {}, flags or counters {}, record "
+                "change without a step {}, constellation under {} {}; tokens given {} (largest {:.4f} m).",
+                c.epochs, c.samples, c.kept, c.rebased, c.first, c.gap, c.declared, c.marks, c.record_unknown,
+                kWanderMinMedianSats, c.few_sats, c.tokens, c.max_token_m);
+    std::map<char, std::vector<double>> by_cons;
+    for (const auto& [sat, w] : c.last_token_m)
+        if (!sat.empty()) by_cons[sat[0]].push_back(w);
+    for (auto& [cons, ws] : by_cons) {
+        std::sort(ws.begin(), ws.end());
+        v.log->info("Network (wander term, wnd=): {} last tokens of {} satellites: smallest {:.4f}, median {:.4f}, "
+                    "largest {:.4f} m.", cons, ws.size(), ws.front(), wanderMedian(ws), ws.back());
+    }
+    return 0;
+}
+
 // Run-end report of this subsystem: its sections in print order (
 // declared in network/emit/EmitStore.hpp).
 int networkEmitStoreRunEnd(const NetworkRunEndView& v) {
@@ -1348,7 +1382,8 @@ int networkEmitStoreRunEnd(const NetworkRunEndView& v) {
         networkStepClassRunEnd,
         networkCodeSetChangeSkipRunEnd,
         networkUnsettledStepsRunEnd,
-        networkContinuityGuardRunEnd
+        networkContinuityGuardRunEnd,
+        networkWanderTermRunEnd
     });
 }
 

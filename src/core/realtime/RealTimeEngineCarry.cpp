@@ -16,6 +16,7 @@
 #include "config/NetworkConfigTypes.hpp"
 #include "config/UserCarryConfig.hpp"
 #include "math/TimeUtils.hpp"
+#include "products/SsrCorrectionStore.hpp"   // the wire's wander term on the clock record
 
 #include <fmt/format.h>
 
@@ -352,6 +353,12 @@ CarrySolution RealTimeEngine::carryFrom_(CarryAnchor& a, const std::vector<Rinex
         at_anchor[sat] = mv;
     }
 
+    // The wire's wander term of each satellite (network.closed_loop.carry.wander_term), from the store as it stands
+    // now, as the model above reads it.  Off: never read.
+    std::map<std::string, double> wander;
+    if (cfg.wander_term)
+        for (const auto& kv : at_anchor) wander[kv.first] = ssrStore().getClockWander(kv.first);
+
     CarrySolution sol;
     Eigen::Vector3d x0 = a.has_last ? a.last_x : a.x;
     for (int it = 0; it < cfg.max_iterations; ++it) {
@@ -375,6 +382,16 @@ CarrySolution RealTimeEngine::carryFrom_(CarryAnchor& a, const std::vector<Rinex
             r.los = mt.los;
             r.elevation_deg = mt.elevation_deg;
             r.var_m2 = carryRowVariance(cfg, r.system_letter, mt.elevation_deg, std::abs(dt), a.time.tow, ot.time.tow);
+            if (cfg.wander_term) {
+                const auto w = wander.find(sat);
+                const double wnd = w == wander.end() ? 0.0 : w->second;
+                r.var_m2 += carryWanderVariance(cfg, wnd, dt);
+                if (it == 0) {
+                    if (wnd > 0.0) ++carry_counters_.wander_rows;
+                    else ++carry_counters_.wander_rows_none;
+                    carry_counters_.wander_max_m = std::max(carry_counters_.wander_max_m, wnd);
+                }
+            }
             rows.push_back(std::move(r));
         }
         sol = solveCarry(rows, cfg.residual_k);
@@ -646,6 +663,10 @@ void RealTimeEngine::logCarrySummary(const char* tag) const {
         log->info("[{}] user late updates: {} (the network epoch run after later seconds); satellites left out of a "
                   "late anchor for a break after its time: {}",
                   tag, c.late_updates, c.anchor_broken_after);
+    if (carry_cfg_->wander_term)
+        log->info("[{}] user carry wander term (wnd^2 * span / 30 s, every carry solve): {} rows took a token, {} rows "
+                  "had none; largest token {:.4f} m",
+                  tag, c.wander_rows, c.wander_rows_none, c.wander_max_m);
 }
 
 }  // namespace GnssProcessor
