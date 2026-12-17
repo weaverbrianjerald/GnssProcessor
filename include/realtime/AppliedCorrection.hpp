@@ -15,13 +15,64 @@
  *   - a clock and a bias that move oppositely move it by twice the amount.
  *
  * The first two tests were built on the sum, c0 plus bias, which reads those two cases the wrong
- * way round.  They keep that form unless @c network.closed_loop.keep_tests_applied_correction is
- * set (@ref keepTestCorrectionM); the third reads @ref appliedCorrectionM always.
+ * way round.  @c network.closed_loop.keep_test_form chooses what they read (@ref KeepTestForm,
+ * @ref keepTestCorrectionM); the default keeps the sum, as built.  The third reads
+ * @ref appliedCorrectionM always.
  */
 
 #include "measurement/ObservationEquation.hpp"   // kSatClockPartial, kSatBiasSign
 
+#include <optional>
+#include <string_view>
+
 namespace GnssProcessor {
+
+/**
+ * @brief What the keep test of a datum change and the keep test of a single-satellite mark read
+ *        (@c network.closed_loop.keep_test_form).
+ *
+ * The datum test reads one number per phase signal under every form: the sum of clock and bias
+ * as built, the applied correction otherwise.  The mark test reads one number per phase signal
+ * under the first two forms; under @ref KeepTestForm::AppliedIonoFree it reads two numbers of a
+ * satellite with two phase signals, the ionosphere-free step of the applied correction and its
+ * wide-lane step (@ref decideMarkKeepIonoFree, MarkKeep.hpp).
+ */
+enum class KeepTestForm {
+    ClockPlusBias,     ///< "clock_plus_bias" (default): clock c0 plus phase bias, per signal, as built.
+    Applied,           ///< "applied": the phase bias less the clock, what the row applies, per signal.
+    AppliedIonoFree    ///< "applied_iono_free": the mark test on the applied correction's ionosphere-free
+                       ///< step and its wide-lane step; the datum test as "applied".
+};
+
+/// The values @c network.closed_loop.keep_test_form takes, for the loader's refusal text.
+inline constexpr std::string_view kKeepTestFormChoices =
+    "\"clock_plus_bias\", \"applied\" or \"applied_iono_free\"";
+
+/**
+ * @brief The form named by a value of @c network.closed_loop.keep_test_form.
+ * @param name "clock_plus_bias", "applied" or "applied_iono_free".
+ * @return The form; empty for any other text.
+ */
+inline std::optional<KeepTestForm> parseKeepTestForm(std::string_view name) {
+    if (name == "clock_plus_bias")   return KeepTestForm::ClockPlusBias;
+    if (name == "applied")           return KeepTestForm::Applied;
+    if (name == "applied_iono_free") return KeepTestForm::AppliedIonoFree;
+    return std::nullopt;
+}
+
+/**
+ * @brief The name of a form, as @c network.closed_loop.keep_test_form spells it.
+ * @param form The form.
+ * @return "clock_plus_bias", "applied" or "applied_iono_free".
+ */
+constexpr const char* keepTestFormName(KeepTestForm form) {
+    switch (form) {
+        case KeepTestForm::ClockPlusBias:   return "clock_plus_bias";
+        case KeepTestForm::Applied:         return "applied";
+        case KeepTestForm::AppliedIonoFree: return "applied_iono_free";
+    }
+    return "clock_plus_bias";
+}
 
 /**
  * @brief The satellite correction a phase row applies: the clock and the bias, each with the sign
@@ -35,14 +86,15 @@ constexpr double appliedCorrectionM(double clock_c0_m, double bias_m) {
 }
 
 /**
- * @brief What the two keep tests (a datum change, a single-satellite mark) follow.
+ * @brief What the two keep tests (a datum change, a single-satellite mark) follow per phase signal.
  * @param clock_c0_m The stream's clock correction c0 (m).
  * @param bias_m     The stream's phase bias of the signal (m).
- * @param applied    @c network.closed_loop.keep_tests_applied_correction.
- * @return @ref appliedCorrectionM when @p applied; otherwise the sum of clock and bias, as built.
+ * @param form       @c network.closed_loop.keep_test_form.
+ * @return The sum of clock and bias under @ref KeepTestForm::ClockPlusBias, as built;
+ *         @ref appliedCorrectionM under the two other forms.
  */
-constexpr double keepTestCorrectionM(double clock_c0_m, double bias_m, bool applied) {
-    return applied ? appliedCorrectionM(clock_c0_m, bias_m) : clock_c0_m + bias_m;
+constexpr double keepTestCorrectionM(double clock_c0_m, double bias_m, KeepTestForm form) {
+    return form == KeepTestForm::ClockPlusBias ? clock_c0_m + bias_m : appliedCorrectionM(clock_c0_m, bias_m);
 }
 
 } // namespace GnssProcessor

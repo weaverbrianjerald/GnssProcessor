@@ -1004,7 +1004,7 @@ add("getNetworkConfig.closed_loop.pb_step_translate", cfg.getNetworkConfig().clo
 add("getNetworkConfig.closed_loop.pb_step_translate_eps_m", cfg.getNetworkConfig().closed_loop.pb_step_translate_eps_m);
 add("getNetworkConfig.closed_loop.datum_change_keep_holds", cfg.getNetworkConfig().closed_loop.datum_change_keep_holds);
 add("getNetworkConfig.closed_loop.mark_keep_unstepped", cfg.getNetworkConfig().closed_loop.mark_keep_unstepped);
-add("getNetworkConfig.closed_loop.keep_tests_applied_correction", cfg.getNetworkConfig().closed_loop.keep_tests_applied_correction);
+add("getNetworkConfig.closed_loop.keep_test_form", cfg.getNetworkConfig().closed_loop.keep_test_form);
 add("getNetworkConfig.closed_loop.unsettled_float", cfg.getNetworkConfig().closed_loop.unsettled_float);
 add("getNetworkConfig.closed_loop.level_step_inflate", cfg.getNetworkConfig().closed_loop.level_step_inflate);
 add("getNetworkConfig.closed_loop.level_step_inflate_k", cfg.getNetworkConfig().closed_loop.level_step_inflate_k);
