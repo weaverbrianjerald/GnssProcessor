@@ -29,7 +29,7 @@
  *  - the minimal network with the co-estimated spherical-harmonic ionosphere, the only arming
  *    of the two SH files (the reference posture pins the satellite code bias at the broadcast
  *    group delay, which the loader refuses together with the SH field).
- * The union of the three sets is every stream openAll can open (65 network files plus 5
+ * The union of the three sets is every stream openAll can open (66 network files plus 5
  * closed-loop files).  The run manifest is not opened by openAll and is not part of the set.
  *
  * Two files are opened whatever the arming: network_trace.csv and network_solution.csv.  The
@@ -696,7 +696,7 @@ TEST(NetworkRunTracesOpenSet, EveryGateOnTheReferencePostureOpensItsSetWithTheRe
 
     std::set<std::string> expected = commonArmedFiles();
     for (const auto& f : referencePostureExtraFiles()) expected.insert(f);
-    EXPECT_EQ(expected.size(), 64u);
+    EXPECT_EQ(expected.size(), 65u);
     EXPECT_EQ(got, expected) << setDifference(expected, got);
     expectRecordedContent(dir, got, recordedContent(/*we=*/true));
 }
@@ -768,7 +768,7 @@ TEST(NetworkRunTracesOpenSet, TheThreeArmedSetsCoverTheWholeRecord) {
     std::set<std::string> recorded;
     for (const auto& kv : recordedContent(true)) recorded.insert(kv.first);
     EXPECT_EQ(all, recorded) << setDifference(recorded, all);
-    EXPECT_EQ(all.size(), 70u);   // 65 network files and 5 closed-loop files
+    EXPECT_EQ(all.size(), 71u);   // 66 network files and 5 closed-loop files
 }
 
 // ---------------------------------------------------------------------------------------------
