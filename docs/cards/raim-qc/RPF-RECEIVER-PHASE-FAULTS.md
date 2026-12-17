@@ -11,9 +11,12 @@
   steady offsets, about 1 cm on G25 and G29; holding G25 costs WTZZ about 3 cm of height in one hour of day 145.
   (3) Other steady offsets are rare: 7 of 709 GPS links over 1 cm. The GPS-only network without BOR1 was then run: no
   integer differs, and by its lines it does not settle sooner on the whole. The two-system networks without BOR1 hold no
-  different integer either, and the users' 272 starts on them show neither harm nor gain. No code; nothing armed.
-- **dates:** 2026-12-08
-- **knobs / posture:** none changed.
+  different integer either, and the users' 272 starts on them show neither harm nor gain. No code. BOR100POL leaves
+  the networks of the 12 field reference files since 2026-12-17, by the author's words "Yes, all four" (last heading).
+- **dates:** 2026-12-08; 2026-12-17 (BOR100POL out of the reference files)
+- **knobs / posture:** since 2026-12-17 `network.stations` of the 12 field reference files of the integer-fixing
+  posture without BOR100POL (57 stations on 2024 day 129, 54 on 2026 days 143 to 147); the frozen and BeiDou
+  lineages keep it.
 - **code:** none.
 - **run dirs:** read: `C:/GnssProcessorSupport/runs_b8` (networks BA8N, GPS only, and GE8, two systems) and
   `D:/GnssProcessorSupport/runs_hft` (the networks without BOR1: `_rap_nob_*` GPS only, `_rap_geb_*` two systems); run:
@@ -23,11 +26,11 @@
   `D:/GnssProcessorSupport/gates/treehigh_2026-12-08/` (`NO_BOR1.md`, `NO_BOR1_GE.md`).
 - **source:** the managing session's orders of 2026-12-08 (decisions S101, S105, S106 and S108).
 
-**Outcome.** Open; no code, nothing armed. BOR1's GPS phase is a quarter of a cycle off on about a third of its passes in 2026.
+**Outcome.** Open; no code. BOR1's GPS phase is a quarter of a cycle off on about a third of its passes in 2026.
 The fault is BOR1's own, and nothing in its file marks a pass. Three JAVAD TRE_3 DELTA receivers with old firmware share offsets
 of about 1 cm on G25 and G29, which costs WTZZ height. Other steady offsets are rare. Without BOR1 no network holds a different
-integer, and the two-system users show neither harm nor gain. Whether BOR1 stays in the reference files, and any correction or
-noise floor by receiver, are the author's.
+integer, and the two-system users show neither harm nor gain. BOR1 leaves the networks of the reference files since 2026-12-17
+(the author's words); any correction or noise floor by receiver is the author's.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -255,3 +258,41 @@ Whether BOR1 leaves the reference files is the author's. The runs without it, al
 | the two-system users' starts | `D:/GnssProcessorSupport/runs_nobor1` |
 
 Not run: the GPS-only users' starts.
+
+## 2026-12-17, about 14:00: BOR100POL out of the reference files
+
+**Armed.** BOR100POL leaves `network.stations` of the 12 field reference files of the integer-fixing posture,
+through the manifest and the generator (branch `arm/four-2026-12-17`):
+- golden_field_refound pins its base's 2024 list (day 129) without it, 57 of 58 stations; golden_field_gps_refound
+  takes that list;
+- the 2026 day files golden_field_n143..n147_refound pin their lists without it, 54 of 55; the GPS-only day files take
+  them.
+
+It is the last entry of every list, so no other station moves. The frozen lineages `golden_{field,sim}_rf0hv18`, the
+BeiDou lineage and the retired files keep it. One rule for every station list: it leaves the 2024 list too, where it
+was clean (section 1: no quarter pass in 202 passes of days 128 to 132 of 2024); that day is not run without it.
+
+By the author's words, "Yes, all four" (2026-12-17, 12:51, relayed by the managing session), in answer to
+`D:/GnssProcessorSupport/gates/FOR_THE_AUTHOR_1217.md`, decision 2. The same answer armed, on the same branch, `network.closed_loop.keep_test_form` = `applied_iono_free` (card
+[KTF](../user-ar/KTF-KEEP-TEST-FORM.md)), and `processing.ssr_max_age_s` 20 and
+`estimation.cycle_slip.windup_restart_refloat` for the built-in user (card [U1S2](../user-ar/U1S2-OUTAGE-IS-A-LONG-SKIP.md)).
+
+**Named nowhere else, but elected.** No file names BOR100POL as the clock datum (MBAR00UGA), the built-in user
+(WTZZ00DEU) or the chain's datum receiver (`network.phase_datum_eq34_receiver` is unset). The code elects that receiver
+(`electDatumReceiver`: the configured one, else the sticky vote, else the remembered one, else the highest coverage),
+and on 2026 days 143 to 147 it elected BOR100POL for GPS in every network of record (the `r1` column of
+`network_chain_edges.csv` in `runs_b8/_rap_GE8_n14x_6` and `_rap_BA8N_n14x_6`); on days 153 to 155 it elected MBAR00UGA,
+and on 2024 day 129 CAS100ATA (`runs_ge/_rap_BIF_f129_6`, `runs_gps/_rap_gps0_f129_6`). Without BOR100POL the networks
+elect FFMJ00DEU on days 143 to 146 and GOP600CZE on day 147 (`runs_hft/_rap_geb_*`, `_rap_nob_*`). Those runs carry the
+change of root: no network integer different on any day (sections 4 and 6), the two-system networks' GPS satellites
+sooner settled (9,810 to 9,252.5 unsettled satellite-minutes, Galileo level).
+
+**Left to do.** The GPS-only users on networks without it were never run. The rows of record move at the rerun of
+2026-12-17 (`gates/ge_port_2026-12-06/RERUN_PLAN_1216.md`), whose core is without BOR100POL and whose second set keeps it
+at the day's keys, so that its effect and the keys' stay apart.
+
+The proof that nothing else moved: every file of `config/golden` compared before and after
+(`D:/GnssProcessorSupport/gates/arm_four_2026-12-17/diff20.txt`): the 14 files differ by the three keys and, in
+the 12 field files, by BOR100POL alone (every other station equal); the frozen lineages, the BeiDou lineage and the
+retired files are byte-equal. Verifies: `scripts/docs_record.py verify`, `scripts/make_golden_config.py --verify`,
+`scripts/config_posture_check.py --verify-loader` and `tests/support/gen_config_dump.py --check`.
