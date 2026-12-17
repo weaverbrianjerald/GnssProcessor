@@ -88,6 +88,8 @@ int Application::runConsumerReplay() {
                    cl.replay_products_path);
         return 1;
     }
+    if (const std::string note = closedLoopUserInertIonoNote(cl, "a file replay"); !note.empty())
+        log->warn("Consumer replay: {}", note);
 
     // --- Phase 1: resolve products (SP3/CLK/ATX/BIA/nav) ---------------------
     // The consumer's a-priori orbit (and, when consume_network_clock is off, its

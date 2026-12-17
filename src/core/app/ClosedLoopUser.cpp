@@ -105,6 +105,14 @@ std::string closedLoopUserStationProblem(const ClosedLoopConfig& cl) {
     return {};
 }
 
+std::string closedLoopUserInertIonoNote(const ClosedLoopConfig& cl, const std::string& reader) {
+    if (!cl.consume_network_iono) return {};
+    return fmt::format("closed_loop.consume_network_iono is on, but the SH-VTEC slant iono is an IN-PROCESS supply with "
+                       "no product-wire record — {} cannot receive it.  The setting is INERT here (the consumer floats "
+                       "its own iono); this arm is therefore not comparable to an in-process iono-supplied harness run.",
+                       reader);
+}
+
 GnssConfig closedLoopUserConfig(const GnssConfig& file) {
     GnssConfig user = file.deriveClosedLoopConsumerConfig();
     // The engine reads the header of this file (antenna type, eccentricity, approximate position); the epochs come

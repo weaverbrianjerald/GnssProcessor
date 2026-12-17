@@ -828,6 +828,8 @@ int Application::runClosedLoopLive() {
     if (rt.corrections.enabled || rt.ephemeris.enabled)
         log->warn("Live user: the corrections and ephemeris streams of the realtime section are not read (the "
                   "user's corrections are the network's records, its broadcast ephemeris the receiver's).");
+    if (const std::string note = closedLoopUserInertIonoNote(cl, "the live user"); !note.empty())
+        log->warn("Live user: {}", note);
     if (!resolveData())
         log->warn("Live user: resolveData() failed; relying on explicit product / navigation paths in the config.");
     // A live rehearsal (network.pace.*): the SBF file's blocks are passed on when the shared clock reaches their time.

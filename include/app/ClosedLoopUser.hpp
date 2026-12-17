@@ -197,6 +197,16 @@ struct ClosedLoopUser {
 std::string closedLoopUserStationProblem(const ClosedLoopConfig& cl);
 
 /**
+ * @brief The note that @c network.closed_loop.consume_network_iono is inert for a user that reads the network's records
+ *        from a product (the SH-VTEC slant ionosphere is an in-process supply with no record on the wire): the user
+ *        floats its own ionosphere.  Empty when the key is off.
+ * @param cl      The closed-loop settings.
+ * @param reader  What reads the product, in the sentence ("a file replay", "the live user").
+ * @return The note, without the log prefix, or an empty string.
+ */
+std::string closedLoopUserInertIonoNote(const ClosedLoopConfig& cl, const std::string& reader);
+
+/**
  * @brief The user's configuration: @c GnssConfig::deriveClosedLoopConsumerConfig of the network-mode file, with the
  *        station's RINEX file as its observation file (the engine reads only its header).  The one configuration of
  *        both users.

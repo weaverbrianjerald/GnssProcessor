@@ -182,6 +182,18 @@ TEST(ClosedLoopLiveUser, LossOfLockFlagsOfSkippedEpochsReachTheNextEpochThatRuns
     EXPECT_EQ(later[0].lli_flags.at("L5Q"), 3);
 }
 
+// The note that consume_network_iono is inert reads, for the replay, as the replay's warning has always read.
+TEST(ClosedLoopLiveUser, TheInertIonosphereNoteIsTheReplaysWarningWordForWord) {
+    ClosedLoopConfig cl;
+    EXPECT_TRUE(closedLoopUserInertIonoNote(cl, "a file replay").empty());
+    cl.consume_network_iono = true;
+    EXPECT_EQ(closedLoopUserInertIonoNote(cl, "a file replay"),
+              "closed_loop.consume_network_iono is on, but the SH-VTEC slant iono is an IN-PROCESS supply with no "
+              "product-wire record — a file replay cannot receive it.  The setting is INERT here (the consumer floats "
+              "its own iono); this arm is therefore not comparable to an in-process iono-supplied harness run.");
+    EXPECT_NE(closedLoopUserInertIonoNote(cl, "the live user").find("the live user cannot receive it"), std::string::npos);
+}
+
 // A skipped epoch's loss-of-lock flags have one owner for each cadence: the shared user under "every_epoch", the
 // engine's 1 s buffer under "network_epochs" (its own cases: ObsEpochBuffer, tests/test_user_carry.cpp), never both.
 TEST(ClosedLoopLiveUser, ASkippedEpochsFlagsHaveOneOwnerForEachCadence) {
