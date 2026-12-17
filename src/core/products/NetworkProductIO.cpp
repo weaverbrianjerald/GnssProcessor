@@ -1563,11 +1563,15 @@ std::vector<NetworkProductRecord> NetworkProductTail::poll() {
     }
 
     // Hand every complete line to the shared assembler; the partial trailing
-    // line stays buffered until its newline arrives on a later poll.
+    // line stays buffered until its newline arrives on a later poll.  The lines
+    // are read from a moving start and the consumed bytes erased once, after the
+    // loop: erasing each line from the front copies the rest of the buffer, which
+    // for one poll of a whole finished file grows with the square of its size.
+    std::size_t start = 0;
     std::size_t nl_pos;
-    while ((nl_pos = im.partial.find('\n')) != std::string::npos) {
-        const std::string line = im.partial.substr(0, nl_pos);
-        im.partial.erase(0, nl_pos + 1);
+    while ((nl_pos = im.partial.find('\n', start)) != std::string::npos) {
+        const std::string line = im.partial.substr(start, nl_pos - start);
+        start = nl_pos + 1;
         if (auto rec = im.assembler.consume(line)) out.push_back(std::move(*rec));
         // First S contract: adopt the producer's replay-emitter construction, but
         // only while no epoch has been replayed yet, because the emitter carries
@@ -1586,6 +1590,7 @@ std::vector<NetworkProductRecord> NetworkProductTail::poll() {
             }
         }
     }
+    im.partial.erase(0, start);
     return out;
 }
 
