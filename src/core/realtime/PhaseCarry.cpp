@@ -90,6 +90,96 @@ namespace GnssProcessor {
         return cfg.gf_max_m[k];
     }
 
+    double carryRowVariance(const UserCarryConfig& cfg, char system_letter, double elevation_deg, double span_s,
+                            double tow_anchor, double tow) {
+        constexpr double kDeg = 3.14159265358979323846 / 180.0;
+        const bool gal = system_letter == 'E';
+        std::size_t k = 0;
+        for (std::size_t i = 0; i < cfg.gf_elev_deg.size(); ++i)
+            if (elevation_deg >= cfg.gf_elev_deg[i]) k = i;
+        const std::vector<double>& wv = gal ? cfg.white_gal_m : cfg.white_gps_m;
+        const double w = k < wv.size() ? wv[k] : (wv.empty() ? 0.0 : wv.back());
+        const double s = std::sin(std::max(elevation_deg, 5.0) * kDeg);
+        double var = 2.0 * w * w + (cfg.growth_v0_m2 + cfg.growth_m2_per_s * span_s) / (s * s);
+        const double T = cfg.clock_interp_interval_s;
+        if (T > 0.0) {
+            const double c = gal ? cfg.clock_interp_mid_gal_m : cfg.clock_interp_mid_gps_m;
+            for (const double t : { tow_anchor, tow }) {
+                double u = std::fmod(t, T);
+                if (u < 0.0) u += T;
+                const double b = 4.0 * u * (T - u) / (T * T);   // 0 at a knot, 1 in the middle
+                var += c * c * b * b;
+            }
+        }
+        return var;
+    }
+
+    CarryRefusal carryRefuses(const UserCarryConfig& cfg, const CarrySolution& sol) {
+        if (cfg.sigma0_max > 0.0 && sol.sigma0 > cfg.sigma0_max) return CarryRefusal::Sigma0;
+        if (3 * static_cast<int>(sol.dropped.size()) > sol.n_rows) return CarryRefusal::Rows;
+        return CarryRefusal::None;
+    }
+
+    bool isNetworkEpochTow(double tow, double interval_s, double tol) {
+        const double r = std::fmod(tow, interval_s);
+        return r < tol || interval_s - r < tol;
+    }
+
+    bool carryStartsAlive(double break_t_s, double anchor_t_s, double tol) {
+        return break_t_s <= anchor_t_s + tol;
+    }
+
+    bool carryStartsAlive(const CarryContinuity& c, const std::string& satellite, double anchor_t_s, double tol) {
+        const auto it = c.last_break_s.find(satellite);
+        return it == c.last_break_s.end() || carryStartsAlive(it->second, anchor_t_s, tol);
+    }
+
+    CarryContinuityStep carryContinuityStep(CarryContinuity& c, const UserCarryConfig& cfg, double t_s,
+                                            const std::vector<CarrySecond>& seen) {
+        if (c.prev_t_s >= 0.0) {
+            const double dt = t_s - c.prev_t_s;
+            if (dt > 0.0 && (c.min_dt_s <= 0.0 || dt < c.min_dt_s)) c.min_dt_s = dt;
+        }
+        c.prev_t_s = t_s;
+        const double gap_limit = 1.5 * (c.min_dt_s > 0.0 ? c.min_dt_s : 1.0);
+        const double bridge_s = std::max(gap_limit, cfg.gap_bridge_max_s);
+
+        CarryContinuityStep out;
+        std::set<std::string> seen_now;
+        for (const CarrySecond& s : seen) {
+            seen_now.insert(s.satellite);
+            CarryBreak w = CarryBreak::None;
+            bool bridged = false;
+            const auto prev = c.prev_gf.find(s.satellite);
+            const double since = prev != c.prev_gf.end() ? t_s - prev->second.first : 0.0;
+            if (s.lli) {
+                w = CarryBreak::LossOfLock;
+            } else if (prev == c.prev_gf.end() || since > bridge_s) {
+                w = CarryBreak::Gap;
+            } else {
+                bridged = since > gap_limit;
+                const auto el = c.elevation_deg.find(s.satellite);
+                const double bound = carryGfBound(cfg, el != c.elevation_deg.end() ? el->second : 90.0)
+                                   * (bridged ? cfg.gf_bridge_factor : 1.0);
+                if (std::abs(s.gf_m - prev->second.second) > bound) w = CarryBreak::GeometryFree;
+            }
+            c.prev_gf[s.satellite] = { t_s, s.gf_m };
+            if (w == CarryBreak::None) {
+                out.continuing.insert(s.satellite);
+                if (bridged) ++c.gap_bridged;
+            } else {
+                out.breaks[s.satellite] = w;
+                c.last_break_s[s.satellite] = t_s;
+            }
+        }
+        // Unseen this second: continuing while its last sighting is within the bridge.  With the bridge off it leaves
+        // at the first second it is missing, as before the bridge.
+        if (cfg.gap_bridge_max_s > gap_limit)
+            for (const auto& [sat, last] : c.prev_gf)
+                if (!seen_now.count(sat) && t_s - last.first <= cfg.gap_bridge_max_s) out.continuing.insert(sat);
+        return out;
+    }
+
     std::pair<std::string, std::string> carryPairCodes(const RinexObservation& obs) {
         const auto has = [&obs](const char* code) {
             const auto it = obs.measurements.find(code);

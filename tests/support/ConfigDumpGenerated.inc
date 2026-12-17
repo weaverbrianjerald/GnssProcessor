@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 653 public const getters without arguments; 1580 dump statements.
+// 653 public const getters without arguments; 1587 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1083,9 +1083,16 @@ if (cfg.getNetworkConfig().closed_loop.carry != nullptr) {
     add("getNetworkConfig.closed_loop.carry.pdop_mark", (*cfg.getNetworkConfig().closed_loop.carry).pdop_mark);
     add("getNetworkConfig.closed_loop.carry.gf_elev_deg", (*cfg.getNetworkConfig().closed_loop.carry).gf_elev_deg);
     add("getNetworkConfig.closed_loop.carry.gf_max_m", (*cfg.getNetworkConfig().closed_loop.carry).gf_max_m);
-    add("getNetworkConfig.closed_loop.carry.clock_rms_30s_gps_m", (*cfg.getNetworkConfig().closed_loop.carry).clock_rms_30s_gps_m);
-    add("getNetworkConfig.closed_loop.carry.clock_rms_30s_gal_m", (*cfg.getNetworkConfig().closed_loop.carry).clock_rms_30s_gal_m);
-    add("getNetworkConfig.closed_loop.carry.zwd_walk_m2_per_s", (*cfg.getNetworkConfig().closed_loop.carry).zwd_walk_m2_per_s);
+    add("getNetworkConfig.closed_loop.carry.gap_bridge_max_s", (*cfg.getNetworkConfig().closed_loop.carry).gap_bridge_max_s);
+    add("getNetworkConfig.closed_loop.carry.gf_bridge_factor", (*cfg.getNetworkConfig().closed_loop.carry).gf_bridge_factor);
+    add("getNetworkConfig.closed_loop.carry.white_gps_m", (*cfg.getNetworkConfig().closed_loop.carry).white_gps_m);
+    add("getNetworkConfig.closed_loop.carry.white_gal_m", (*cfg.getNetworkConfig().closed_loop.carry).white_gal_m);
+    add("getNetworkConfig.closed_loop.carry.growth_v0_m2", (*cfg.getNetworkConfig().closed_loop.carry).growth_v0_m2);
+    add("getNetworkConfig.closed_loop.carry.growth_m2_per_s", (*cfg.getNetworkConfig().closed_loop.carry).growth_m2_per_s);
+    add("getNetworkConfig.closed_loop.carry.clock_interp_mid_gps_m", (*cfg.getNetworkConfig().closed_loop.carry).clock_interp_mid_gps_m);
+    add("getNetworkConfig.closed_loop.carry.clock_interp_mid_gal_m", (*cfg.getNetworkConfig().closed_loop.carry).clock_interp_mid_gal_m);
+    add("getNetworkConfig.closed_loop.carry.clock_interp_interval_s", (*cfg.getNetworkConfig().closed_loop.carry).clock_interp_interval_s);
+    add("getNetworkConfig.closed_loop.carry.sigma0_max", (*cfg.getNetworkConfig().closed_loop.carry).sigma0_max);
     add("getNetworkConfig.closed_loop.carry.max_iterations", (*cfg.getNetworkConfig().closed_loop.carry).max_iterations);
     add("getNetworkConfig.closed_loop.carry.trace_spans", (*cfg.getNetworkConfig().closed_loop.carry).trace_spans);
 }

@@ -336,6 +336,44 @@ public:
      */
     CadenceStep skipNetworkEpoch(const std::vector<RinexObservation>& obs);
 
+    /**
+     * @brief Under "network_epochs", for a handover that waits (network.closed_loop.epoch_wait_s above 0): one
+     *        observation second at its arrival, its network epoch's update left for later.
+     *
+     * The second enters the buffer, its continuity is read and the carry gives its position from the last anchor,
+     * as for any second between network epochs, also when the second is itself a network epoch whose records have
+     * not arrived.  The update of that network epoch follows through @ref updateNetworkEpoch or
+     * @ref skipNetworkEpochAt when the handover decides it.  Under "every_epoch" nothing is done.
+     *
+     * @param obs The second's observations (one time).
+     * @return Carried under "network_epochs", else UpdateRefused (the filter did not run).
+     */
+    CadenceStep carryObservationEpoch(const std::vector<RinexObservation>& obs);
+
+    /**
+     * @brief Under "network_epochs": the update of network epoch @p t_n, decided after its second arrived (the
+     *        handover's records of t_n complete, or the outage's run without them).
+     *
+     * The epoch of t_n is taken out of the buffer by its own time, with the loss-of-lock flags of the seconds
+     * before it OR-ed in and none of the seconds after it; the filter runs on it, and a successful update becomes
+     * the anchor, built from that taken epoch.  The anchor starts alive only the satellites without a break
+     * (loss of lock, a missing second, the geometry-free step) after t_n: a satellite that broke between t_n and
+     * the newest second was already out of the old anchor, and differencing it across its break would carry the
+     * slip.  The update's row of closed_loop_carry.csv has the time of t_n and the mark "late:<seconds>" (the newest
+     * second less t_n).  Under "every_epoch" nothing is done.
+     *
+     * @param t_n The network epoch.
+     * @return Update or UpdateRefused (also when the buffer no longer holds t_n).
+     */
+    CadenceStep updateNetworkEpoch(const GnssTime& t_n);
+
+    /**
+     * @brief Under "network_epochs": network epoch @p t_n is skipped after its second arrived (withheld or missed):
+     *        its flags and those of the seconds before it wait for the next update.  The carry goes on.
+     * @param t_n The network epoch.
+     */
+    void skipNetworkEpochAt(const GnssTime& t_n);
+
     /// @return True under the cadence "network_epochs" (network.closed_loop.cadence).
     bool cadenceAtNetworkEpochs() const;
 
@@ -1936,7 +1974,6 @@ private:
     struct CarryModelValue {
         double          m_m{ 0.0 };            ///< The filter's model without wind-up, receiver clock and ambiguity (IF, m).
         double          wu_angle_rad{ 0.0 };   ///< The raw wind-up angle (0 when wind-up is off).
-        double          var_if_m2{ 0.0 };      ///< The ionosphere-free phase variance at this end (m^2).
         double          elevation_deg{ 0.0 };
         Eigen::Vector3d los{ Eigen::Vector3d::Zero() };
         double          mf_w{ 0.0 };
@@ -1948,9 +1985,19 @@ private:
                      CarryModelValue& out) const;
     CarrySolution carryFrom_(CarryAnchor& a, const std::vector<RinexObservation>& obs, Eigen::Vector3d& x,
                              int& model_failed, std::vector<std::string>* exited);
-    void carryAnchor_(const std::vector<RinexObservation>& obs);
+    /// The anchor of an update at the time of @p epoch (the taken epoch); alive only the satellites without a break
+    /// after that time.
+    void carryAnchor_(const std::vector<RinexObservation>& epoch);
     void carrySpans_(const std::vector<RinexObservation>& obs);
-    void carryWrite_(const std::vector<RinexObservation>& obs, CadenceStep step, const CarryOutputRow& exits);
+    /// A network epoch the filter ran after later seconds (a handover that waits): the counters, the anchor from that
+    /// epoch and its update row.
+    void carryLateUpdate_(const std::vector<RinexObservation>& epoch);
+    /// One row of closed_loop_carry.csv at the time of @p obs; @p late_s >= 0 marks an update applied that late.
+    void carryWrite_(const std::vector<RinexObservation>& obs, CadenceStep step, const CarryOutputRow& exits,
+                     double late_s = -1.0);
+    /// The buffer's bound: the outage bound or the handover's wait, whichever is longer, plus one interval, so a
+    /// network epoch waiting for its records is never folded before it is decided.
+    double cadenceBufferKeep_() const;
     void buildRegionalWire_();          ///< Fills the wire sources' tables and events from the product records, once (cards NIW, RGW).
     void logRegionalWireRunEnd_(const char* tag) const;   ///< The regional wire's and the regional tables' run-end lines (card RGW).
     void seedInitialState();            ///< initializeState + the Earth-centred a-priori fallback.
@@ -2122,15 +2169,15 @@ private:
     std::deque<CarryAnchor> carry_anchors_;
     /// The run-end counters of the cadence and the carry.
     CarryCounters carry_counters_;
-    /// Per satellite: (continuous seconds, geometry-free phase in m) of its previous second.
-    std::map<std::string, std::pair<double, double>> carry_prev_gf_;
-    /// Per satellite: the elevation of its last model evaluation (degrees), for the geometry-free bound.
-    std::map<std::string, double> carry_elev_;
-    /// The smallest positive spacing of submitted epochs (s) and the previous epoch's time (continuous s).
-    double carry_min_dt_s_{ 0.0 };
-    double carry_prev_t_s_{ -1.0 };
+    /// The continuity test's memory across seconds: each satellite's last sighting and geometry-free phase, its last
+    /// break (an anchor at t_n starts alive only the satellites without a break after t_n), its last elevation,
+    /// the spacing of the seconds.
+    CarryContinuity carry_cont_;
     /// The cadence is past outage_after_s since its last anchor (an edge counter on both sides).
     bool carry_in_outage_{ false };
+    /// The whole-solve test refused a second since the last anchor: every second until the next update is refused
+    /// (an edge counter on both sides).
+    bool carry_refused_{ false };
     /// The every_epoch guard: the previous epoch's time and whether its one warning has gone out.
     double cadence_guard_prev_s_{ -1.0 };
     bool cadence_guard_warned_{ false };

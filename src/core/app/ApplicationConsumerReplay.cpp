@@ -68,6 +68,7 @@
 #include <cmath>
 #include <cstddef>
 #include <deque>
+#include <set>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -553,6 +554,9 @@ int Application::runConsumerReplay() {
         if (regional_growing) consumer.regionalWireAddStatus(st);
     };
     std::deque<const SyncedEpoch*> pending;   // observation epochs waiting for their network epoch
+    // Under the cadence "network_epochs" with a wait: the epochs of `pending` the carry already gave at their arrival
+    // (the live path does not hold a second back for an undecided network epoch before it).
+    std::set<const SyncedEpoch*> carried_on_arrival;
 
     // One observation epoch through the filter, after the handover of its network epoch.  `newest_s` is the newest
     // observation epoch read (the receiver's clock); it equals the epoch's own time without a wait.
@@ -577,8 +581,14 @@ int Application::runConsumerReplay() {
         if (observe_on) consumer.setWireChainContext(wire_chain);
         // Under "every_epoch" (the default) this is processEpoch.  Under "network_epochs" a second between two
         // network epochs is carried (closed_loop_carry.csv) and leaves this trace and the hour bands alone, so
-        // they hold the network epochs only (card U1S).
-        if (consumer.submitObservationEpoch(obs_it->second) == RealTimeEngine::CadenceStep::Carried) return;
+        // they hold the network epochs only (card U1S).  A network epoch the carry gave at its arrival (its records
+        // came later) is updated late: taken out of the buffer by its own time, its anchor with the satellites
+        // unbroken since it.
+        if (carried_on_arrival.erase(&se) > 0) {
+            (void)consumer.updateNetworkEpoch(se.time);
+        } else if (consumer.submitObservationEpoch(obs_it->second) == RealTimeEngine::CadenceStep::Carried) {
+            return;
+        }
         ++n_processed;
 
         const Eigen::Vector3d pos = consumer.getPosition();
@@ -682,8 +692,24 @@ int Application::runConsumerReplay() {
         const auto it = e.by_station.find(cl.station.name);
         if (it == e.by_station.end() || it->second.empty()) return;
         LogManager::setCurrentEpochTime(e.time);
+        if (carried_on_arrival.erase(&e) > 0) {   // given at its arrival: only its network epoch is left to skip
+            if (why != NetworkEpochState::Between) consumer.skipNetworkEpochAt(e.time);
+            return;
+        }
         if (why == NetworkEpochState::Between) (void)consumer.submitObservationEpoch(it->second);
         else (void)consumer.skipNetworkEpoch(it->second);
+    };
+
+    // Under the cadence "network_epochs": an epoch still waiting after the drain of its own arrival is carried now,
+    // as the live path gives every second at once; its network epoch's update or skip follows when decided.
+    const auto carry_on_arrival = [&](const SyncedEpoch& e) {
+        if (!consumer.cadenceAtNetworkEpochs()) return;
+        if (pending.empty() || pending.back() != &e) return;   // decided at its arrival
+        const auto it = e.by_station.find(cl.station.name);
+        if (it == e.by_station.end() || it->second.empty()) return;
+        LogManager::setCurrentEpochTime(e.time);
+        (void)consumer.carryObservationEpoch(it->second);
+        carried_on_arrival.insert(&e);
     };
 
     // The waiting observation epochs whose network epoch is decided, in order: complete ones through the filter, the
@@ -748,6 +774,7 @@ int Application::runConsumerReplay() {
         }
         pending.push_back(&se);
         drain(now_s);
+        carry_on_arrival(se);
     }
     // The end of the observations: every record is visible; the epochs still waiting are decided on what the file
     // holds (an epoch whose network record exists is complete, as at latency 0).

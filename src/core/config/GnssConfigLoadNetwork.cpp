@@ -279,9 +279,16 @@ namespace GnssProcessor {
             u->pdop_mark           = c.value("pdop_mark", u->pdop_mark);
             u->gf_elev_deg         = c.value("gf_elev_deg", u->gf_elev_deg);
             u->gf_max_m            = c.value("gf_max_m", u->gf_max_m);
-            u->clock_rms_30s_gps_m = c.value("clock_rms_30s_gps_m", u->clock_rms_30s_gps_m);
-            u->clock_rms_30s_gal_m = c.value("clock_rms_30s_gal_m", u->clock_rms_30s_gal_m);
-            u->zwd_walk_m2_per_s   = c.value("zwd_walk_m2_per_s", u->zwd_walk_m2_per_s);
+            u->gap_bridge_max_s    = c.value("gap_bridge_max_s", u->gap_bridge_max_s);
+            u->gf_bridge_factor    = c.value("gf_bridge_factor", u->gf_bridge_factor);
+            u->white_gps_m            = c.value("white_gps_m", u->white_gps_m);
+            u->white_gal_m            = c.value("white_gal_m", u->white_gal_m);
+            u->growth_v0_m2           = c.value("growth_v0_m2", u->growth_v0_m2);
+            u->growth_m2_per_s        = c.value("growth_m2_per_s", u->growth_m2_per_s);
+            u->clock_interp_mid_gps_m = c.value("clock_interp_mid_gps_m", u->clock_interp_mid_gps_m);
+            u->clock_interp_mid_gal_m = c.value("clock_interp_mid_gal_m", u->clock_interp_mid_gal_m);
+            u->clock_interp_interval_s = c.value("clock_interp_interval_s", u->clock_interp_interval_s);
+            u->sigma0_max             = c.value("sigma0_max", u->sigma0_max);
             u->max_iterations      = c.value("max_iterations", u->max_iterations);
             u->trace_spans         = c.value("trace_spans", u->trace_spans);
             const auto refuse = [](const std::string& why) {
@@ -303,9 +310,24 @@ namespace GnssProcessor {
                     refuse("carry.gf_elev_deg must be strictly increasing");
                 if (!positive(u->gf_max_m[i])) refuse("carry.gf_max_m must be positive");
             }
-            if (!(u->clock_rms_30s_gps_m >= 0.0) || !(u->clock_rms_30s_gal_m >= 0.0) || !(u->zwd_walk_m2_per_s >= 0.0))
-                refuse("carry.clock_rms_30s_*_m and carry.zwd_walk_m2_per_s must be 0 or positive");
+            const auto non_negative = [](double v) { return v >= 0.0 && std::isfinite(v); };
+            if (u->white_gps_m.size() != u->gf_elev_deg.size() || u->white_gal_m.size() != u->gf_elev_deg.size())
+                refuse("carry.white_gps_m and carry.white_gal_m must have one value per carry.gf_elev_deg bin");
+            for (std::size_t i = 0; i < u->gf_elev_deg.size(); ++i)
+                if (!non_negative(u->white_gps_m[i]) || !non_negative(u->white_gal_m[i]))
+                    refuse("carry.white_*_m must be 0 or positive");
+            if (!non_negative(u->growth_v0_m2) || !non_negative(u->growth_m2_per_s)
+                || !non_negative(u->clock_interp_mid_gps_m) || !non_negative(u->clock_interp_mid_gal_m)
+                || !non_negative(u->clock_interp_interval_s) || !non_negative(u->sigma0_max))
+                refuse("carry.growth_*, carry.clock_interp_* and carry.sigma0_max must be 0 or positive");
+            if (2.0 * u->white_gps_m.front() * u->white_gps_m.front() + u->growth_v0_m2 <= 0.0
+                || 2.0 * u->white_gal_m.front() * u->white_gal_m.front() + u->growth_v0_m2 <= 0.0)
+                refuse("carry: a row's variance must be positive at a span of 0 (carry.white_*_m or growth_v0_m2)");
             if (u->max_iterations < 1) refuse("carry.max_iterations must be 1 or more");
+            if (!(u->gap_bridge_max_s >= 0.0) || !std::isfinite(u->gap_bridge_max_s))
+                refuse("carry.gap_bridge_max_s must be 0 or positive");
+            if (!(u->gf_bridge_factor >= 1.0) || !std::isfinite(u->gf_bridge_factor))
+                refuse("carry.gf_bridge_factor must be 1 or more");
             clc.carry = std::move(u);
         }
 

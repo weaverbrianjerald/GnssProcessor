@@ -72,12 +72,122 @@ namespace GnssProcessor {
     CarrySolution solveCarry(const std::vector<CarryRow>& rows, double residual_k);
 
     /**
+     * @brief The variance of one row of the carry (m^2): the measured model of UserCarryConfig.
+     *
+     *     var = 2 w(sys, el)^2 + (growth_v0 + growth_per_s * span) / sin(el)^2 + bridge(t_a) + bridge(t)
+     *
+     * with w by elevation bin (cfg.white_*_m on cfg.gf_elev_deg), sin(el) floored at 5 degrees, and bridge(t) =
+     * c(sys)^2 * (4 u (T - u) / T^2)^2 the a priori clock's interpolation error u = tow mod T seconds into its knot
+     * interval T (cfg.clock_interp_*; none when T is 0): 0 at a knot, c^2 in the middle.
+     *
+     * @param cfg            The carry settings.
+     * @param system_letter  'G' or 'E' (any other letter reads the GPS values).
+     * @param elevation_deg  The satellite's elevation at t.
+     * @param span_s         Seconds from the anchor to t.
+     * @param tow_anchor     The anchor's time of week.
+     * @param tow            The second's time of week.
+     * @return The variance.
+     */
+    double carryRowVariance(const UserCarryConfig& cfg, char system_letter, double elevation_deg, double span_s,
+                            double tow_anchor, double tow);
+
+    /// Why the whole-solve test refused a second.
+    enum class CarryRefusal { None = 0, Sigma0 = 1, Rows = 2 };
+
+    /**
+     * @brief The whole-solve test of one second: its sigma0 over cfg.sigma0_max (when positive), or the residual test
+     *        having removed more than a third of the rows offered.  A refused second gives no position, and the carry
+     *        stays refused until the next update re-anchors.
+     * @param cfg  The carry settings.
+     * @param sol  The second's solve (solved).
+     * @return Why it is refused, None when it stands.
+     */
+    CarryRefusal carryRefuses(const UserCarryConfig& cfg, const CarrySolution& sol);
+
+    /**
      * @brief The bound on the 1 s change of the geometry-free phase at an elevation.
      * @param cfg            The carry settings (gf_elev_deg ascending lower edges, gf_max_m bounds).
      * @param elevation_deg  The satellite's elevation; below the first edge the first bound applies.
      * @return The bound (m).
      */
     double carryGfBound(const UserCarryConfig& cfg, double elevation_deg);
+
+    /**
+     * @brief The cadence's rule for the filter: under "network_epochs" the filter runs only at a network epoch, a time
+     *        of week that is a multiple of the network's interval within @p tol.  Every other second is carried or, in
+     *        an outage, gives no position; it never reaches the filter.
+     * @param tow         Time of week (s).
+     * @param interval_s  The network's interval (network.closed_loop.network_interval_s).
+     * @param tol         Seconds within which @p tow is a multiple of the interval.
+     * @return True at a network epoch.
+     */
+    bool isNetworkEpochTow(double tow, double interval_s, double tol);
+
+    /// Why a satellite left the carry at one second (the exit counters' causes).
+    enum class CarryBreak { None = 0, LossOfLock = 1, Gap = 2, GeometryFree = 3 };
+
+    /// One satellite at one second, as the continuity test reads it.
+    struct CarrySecond {
+        std::string satellite;
+        double      gf_m{ 0.0 };                                ///< lambda1 L1 - lambda2 L2 of its pair (m).
+        bool        lli{ false };                               ///< A loss-of-lock bit of the slip mask on either carrier.
+    };
+
+    /// The continuity test's memory across seconds: run state of the engine (it lives across every anchor).
+    struct CarryContinuity {
+        std::map<std::string, std::pair<double, double>> prev_gf;   ///< Per satellite: (continuous s, GF in m) when last seen.
+        std::map<std::string, double> last_break_s;                  ///< Per satellite: the time of its last break.
+        std::map<std::string, double> elevation_deg;                 ///< Per satellite: its last model elevation (degrees).
+        double    min_dt_s{ 0.0 };                                   ///< The smallest positive spacing of the seconds.
+        double    prev_t_s{ -1.0 };                                  ///< The previous second's time (continuous s).
+        long long gap_bridged{ 0 };                                  ///< Returns over a short gap kept continuous.
+    };
+
+    /// The continuity of one second.
+    struct CarryContinuityStep {
+        /// Satellites that stay in the anchors: seen without a break, or unseen and still within the bridge.
+        std::set<std::string> continuing;
+        /// Satellites seen this second with a break, and why.
+        std::map<std::string, CarryBreak> breaks;
+    };
+
+    /**
+     * @brief The continuity test of one second (the carry differences a satellite only while it holds).
+     *
+     * A seen satellite breaks on a loss-of-lock bit; on a first sighting or a return after more than
+     * cfg.gap_bridge_max_s since it was last seen (a gap); or on a change of its geometry-free phase since it was last
+     * seen over the bound at its elevation (@ref carryGfBound), times cfg.gf_bridge_factor when it returns after more
+     * than 1.5 spacings (the bridge, counted in @c gap_bridged when it holds).  A satellite unseen this second continues
+     * while its last sighting is within cfg.gap_bridge_max_s; with the bridge off (a bound at or under 1.5 spacings)
+     * it leaves at the first second it is missing, as before.  The time of every break is kept for
+     * @ref carryStartsAlive.
+     *
+     * @param c     The memory (updated).
+     * @param cfg   The carry settings.
+     * @param t_s   The second's time (continuous s).
+     * @param seen  The satellites seen this second with the carry's pair.
+     * @return The continuing satellites and the breaks.
+     */
+    CarryContinuityStep carryContinuityStep(CarryContinuity& c, const UserCarryConfig& cfg, double t_s,
+                                            const std::vector<CarrySecond>& seen);
+
+    /**
+     * @brief Whether a satellite starts alive in an anchor at @p anchor_t_s, given its last break.
+     *
+     * An update applied late (its network epoch's records arrived after later seconds) builds its anchor at t_n.  A
+     * satellite whose last break (loss of lock, a missing second, the geometry-free step) is after t_n was already
+     * out of the old anchor, and differencing it from t_n would carry the slip: it starts out.  A break at or
+     * before t_n is behind the anchor (the filter took the flag at t_n): it starts alive.
+     *
+     * @param break_t_s   The satellite's last break (continuous s).
+     * @param anchor_t_s  The anchor's time (continuous s).
+     * @param tol         Seconds within which the two times are one.
+     * @return True when the satellite starts alive.
+     */
+    bool carryStartsAlive(double break_t_s, double anchor_t_s, double tol);
+
+    /// @copybrief carryStartsAlive(double, double, double)  A satellite without a break so far starts alive.
+    bool carryStartsAlive(const CarryContinuity& c, const std::string& satellite, double anchor_t_s, double tol);
 
     /// The two phase signals the carry combines for one satellite, with their ionosphere-free coefficients.
     struct CarryPair {
@@ -172,6 +282,13 @@ namespace GnssProcessor {
         long long model_failed{ 0 };       ///< Satellite-seconds whose model failed (not an exit).
         long long dominant_anchor{ 0 }, dominant_carry{ 0 };
         long long span_rows{ 0 };
+        long long late_updates{ 0 };       ///< Updates applied after later seconds (a handover that waits).
+        long long gap_bridged{ 0 };        ///< Satellite returns over a short gap kept continuous (the bridge).
+        long long refused_seconds{ 0 };    ///< Seconds the whole-solve test refused (latched to the next update).
+        long long refused_by_sigma0{ 0 };  ///< Edges into a refusal by sigma0 ...
+        long long refused_by_rows{ 0 };    ///< ... and by the rows the residual test removed.
+        long long refused_exits{ 0 };      ///< Edges out of one (the update that re-anchors).
+        long long anchor_broken_after{ 0 };///< Satellites of a late anchor left out: a break after its time.
     };
 
 }  // namespace GnssProcessor
