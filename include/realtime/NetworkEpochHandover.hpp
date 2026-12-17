@@ -36,8 +36,10 @@
  *    @c RunWithoutPair, the user runs t_n with what the store holds, as before version 2 (the store's age rule; the
  *    plane, without rows, releases its satellites, which return after its return count of network epochs).
  * Both edges are counted: a skip and the complete epoch that resumes after it; the start of an outage and the complete
- * epoch that ends it.  The next handover passes the records in order, a late one included (counted, never read: the
- * user reads only its own epoch).
+ * epoch that ends it.  The next handover passes the records in file order, a late one included (counted; in file
+ * order it comes before the record of the epoch being run, which replaces it in the store).  A record or heartbeat
+ * older than one already handed over (an out-of-order source: a producer writes in order) is dropped and counted:
+ * the store keeps the last record pushed, so it would replace the newer one and the user would read an older epoch.
  *
  * With a wait of 0 (@c network.closed_loop.epoch_wait_s, the default) every epoch is Complete at once and the handover
  * passes the records at or before t_n: the replay loop as it was before this module (byte-identical).
@@ -80,10 +82,15 @@ struct NetworkHandoverCounters {
     long long outages{ 0 };           ///< Outages begun (the decoupling edge).
     long long outage_ends{ 0 };       ///< Complete epochs that ended an outage (the re-coupling edge).
     double longest_outage_s{ 0.0 };   ///< Longest step from the last complete epoch before an outage to its end.
-    long long late{ 0 };              ///< Records handed over after their epoch was missed (never read).
+    long long late{ 0 };              ///< Records handed over after their epoch was missed (in file order, before the
+                                      ///< record of the epoch being run).
+    long long out_of_order{ 0 };      ///< Records older than one already handed over: dropped, never read.
+    long long statuses_out_of_order{ 0 };   ///< Heartbeats older than one already handed over: dropped.
     long long records{ 0 };           ///< Records handed over.
     long long statuses{ 0 };          ///< Heartbeats handed over.
-    std::vector<double> waits_s;      ///< Receiver seconds from t_n to its handover, one per complete epoch.
+    long long decided_at_end{ 0 };    ///< Complete epochs decided at the end of the observations (no wait figure).
+    std::vector<double> waits_s;      ///< Receiver seconds from t_n to its decision, one per complete epoch decided
+                                      ///< while observations still came.
 };
 
 /**
@@ -129,14 +136,16 @@ public:
      *        once per decided epoch, in time order, before its handover; never with @c Waiting.
      * @param t_n_s         The user's epoch.
      * @param state         Its state (not Waiting).
-     * @param newest_obs_s  The newest observation epoch (for the wait's figure).
+     * @param newest_obs_s  The newest observation epoch (for the wait's figure; infinite at the end of the
+     *                      observations, which gives no figure and is counted apart).
      * @return Run (Complete), Skip, or RunWithoutPair (an outage).
      */
     NetworkEpochAction decide(double t_n_s, NetworkEpochState state, double newest_obs_s);
 
     /**
      * @brief Hand over every record and heartbeat at or before @p t_n_s plus the tolerance, in file order: records
-     *        first, then heartbeats, as the replay loop did.
+     *        first, then heartbeats, as the replay loop did; one older than one already handed over is dropped and
+     *        counted (out of order).
      * @param t_n_s      The user's epoch about to run.
      * @param on_record  Called for each record (the store and its emitter, the regional pair's tables, ...).
      * @param on_status  Called for each heartbeat.
@@ -181,6 +190,8 @@ private:
     std::deque<NetworkProducerStatus> owned_statuses_;     ///< A live path's heartbeats.
     std::size_t cursor_{ 0 };                              ///< Next record to hand over.
     std::size_t status_cursor_{ 0 };                       ///< Next heartbeat to hand over.
+    double newest_record_s_{ -std::numeric_limits<double>::infinity() };   ///< Newest record epoch handed over.
+    double newest_status_s_{ -std::numeric_limits<double>::infinity() };   ///< Newest heartbeat epoch handed over.
     double first_s_{ 0.0 };                                ///< The first record's epoch (the grid's origin).
     double last_s_{ 0.0 };                                 ///< The last record's epoch.
     double interval_s_{ 0.0 };                             ///< The grid's spacing; 0 until two records are known.

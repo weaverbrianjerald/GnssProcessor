@@ -54,7 +54,7 @@ void NetworkEpochQueue::noteEpoch(double epoch_s) {
     if (records_.empty()) {
         first_s_ = epoch_s;
     } else {
-        const double gap = epoch_s - last_s_;
+        const double gap = std::abs(epoch_s - last_s_);   // an out-of-order file must not hide the spacing
         if (gap > tol_s_ && (interval_s_ <= 0.0 || gap < interval_s_)) interval_s_ = gap;
     }
     last_s_ = epoch_s;
@@ -122,7 +122,8 @@ NetworkEpochAction NetworkEpochQueue::decide(double t_n_s, NetworkEpochState sta
     NetworkHandoverCounters& c = counters_;
     if (state == NetworkEpochState::Complete) {
         ++c.complete;
-        c.waits_s.push_back(std::max(0.0, newest_obs_s - t_n_s));
+        if (std::isfinite(newest_obs_s)) c.waits_s.push_back(std::max(0.0, newest_obs_s - t_n_s));
+        else ++c.decided_at_end;   // the end of the observations: decided on what the file holds, no wait
         if (outage_) {
             ++c.outage_ends;
             if (have_complete_) c.longest_outage_s = std::max(c.longest_outage_s, t_n_s - last_complete_s_);
@@ -159,14 +160,27 @@ std::size_t NetworkEpochQueue::handOver(double t_n_s,
     std::size_t n = 0;
     while (cursor_ < records_.size() && recordSeconds(*records_[cursor_]) <= t_n_s + tol_s_) {
         const NetworkProductRecord& rec = *records_[cursor_];
-        if (!missed_.empty() && missed_.count(keyOf(recordSeconds(rec)))) ++counters_.late;
-        on_record(rec);
+        const double e = recordSeconds(rec);
         ++cursor_;
+        if (e < newest_record_s_ - tol_s_) {   // older than one handed over: it would replace the newer in the store
+            ++counters_.out_of_order;
+            continue;
+        }
+        if (!missed_.empty() && missed_.count(keyOf(e))) ++counters_.late;
+        on_record(rec);
+        newest_record_s_ = std::max(newest_record_s_, e);
         ++n;
     }
     while (status_cursor_ < statuses_.size() && statusSeconds(*statuses_[status_cursor_]) <= t_n_s + tol_s_) {
-        on_status(*statuses_[status_cursor_]);
+        const NetworkProducerStatus& st = *statuses_[status_cursor_];
+        const double e = statusSeconds(st);
         ++status_cursor_;
+        if (e < newest_status_s_ - tol_s_) {
+            ++counters_.statuses_out_of_order;
+            continue;
+        }
+        on_status(st);
+        newest_status_s_ = std::max(newest_status_s_, e);
         ++counters_.statuses;
     }
     counters_.records += static_cast<long long>(n);
@@ -187,11 +201,13 @@ std::string NetworkEpochQueue::runEndLine() const {
         "card RGW version 2): {} user epochs run complete; skipped within the outage bound: {} withheld, {} missed, {} "
         "between network epochs (spacing {:g} s), {} resumes after a skip (longest step {:.0f} s); {} outages, run "
         "without the pair: {} withheld, {} missed, {} between, {} ended by a complete epoch (longest {:.0f} s); {} "
-        "records handed over after their epoch was missed (late, never read); wait at handover median {:.1f} s, "
-        "largest {:.1f} s (receiver clock); {} records, {} heartbeats.",
+        "records handed over after their epoch was missed (late); {} records and {} heartbeats older than one handed "
+        "over (out of order: dropped, never read); wait at the decision median {:.1f} s, largest {:.1f} s (receiver "
+        "clock), {} decided at the end of the observations; {} records, {} heartbeats.",
         wait_s_, latency_s_, outage_after_s_, c.complete, c.skipped_withheld, c.skipped_missed, c.skipped_between,
         interval_s_, c.resumes, c.longest_skip_s, c.outages, c.outage_withheld, c.outage_missed, c.outage_between,
-        c.outage_ends, c.longest_outage_s, c.late, median, largest, c.records, c.statuses);
+        c.outage_ends, c.longest_outage_s, c.late, c.out_of_order, c.statuses_out_of_order, median, largest,
+        c.decided_at_end, c.records, c.statuses);
 }
 
 }  // namespace GnssProcessor
