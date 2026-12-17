@@ -16,11 +16,12 @@
   `D:/GnssProcessorSupport/gates/one_second_2026-12-16` (`USER_AT_ONE_SECOND_SPEC.md` section 6, `USER_CARRY_SPEC.md`).
 
 **Outcome.** Built on branch `user/carry-1s-2026-12-16` (from the int tip 7188a95, merged with int bfa9aef), default
-`every_epoch` byte-identical. Run 1 passed: 20 of 20 starts equal to the byte at the network's epochs, on three
-engines. Runs 2 and 3 found the carry wrong past 30 s of span (its two ends read different SSR records), fixed in
-e1ecd27. After the fix the carry's error is 4.7 mm rms at a span of 30 s and 7.7 mm at 120 s on COVL, 5 to 8 mm on the
-simulator's moving user; the outage constant is fixed at 120 s (section 4). Open: the carry's stated sigma,
-conservative by 4 to 5; the full unit suite. Arming is the author's.
+`every_epoch` byte-identical. Run 1 passed: 20 of 20 starts equal to the byte at the network's epochs, on four
+engines. A fault past 30 s of span (the carry's two ends read different SSR records) was fixed in e1ecd27; the outage
+constant is 120 s (section 4). Section 5, engine u1s6: the late update; a bridge over gaps up to 6 s; the row variance
+measured on COVL (stated sigma 4 to 8 mm, r 0.78 to 0.96 by span on two days); a whole-solve test that refuses all
+203 seconds of the fault; the filter equal to the byte at a latency of 30 and 60 s. All for the post-processed a
+priori. Open: the full unit suite; a variance set for a live a priori. Arming is the author's.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -259,3 +260,260 @@ holds in the field; (i-b) on the later list is the way to take part of it back.
 - `network_interval_s` (30 s) is configured; the handover's `onGrid` measures the network's spacing. The two agree on
   every run here; a network at another interval needs both set alike.
 - One geometry-free table for both systems (Galileo's bounds; GPS's own would be about half, section 3).
+
+---
+
+## 5. Results of 2026-12-17 (the mends before the merge; the variance calibrated; the whole-solve test)
+
+Ordered by the managing session on 2026-12-16 after section 4: before the merge, (a) the late update, (b) one lost
+second, (c) the variance calibration, (d) the whole-solve test, (e) run 1 once more on the final engine, (f) the
+latency runs at 30 and 60 s. Engines (gate folder `exe/ENGINE.txt`): u1s5 (ad5c58ca75a25efc, commit e3b5393), its
+fault variant u1s5f (8594e9df04b96564: e3b5393 with the carry's two SSR window scopes at a floor of 0,
+`u1s_variant.py`), u1s6 (f810b9ffdcca7fd8, commit b8fc072: u1s5 with the sigma0 bound 3.5). Every number of sections 4 and 5
+is for the a priori of these runs: the post-processed COD0OPSRAP `05M_ORB.SP3` and `30S_CLK.CLK` (the clock
+interpolated linearly), with the network's SSR corrections. A live a priori (broadcast, or a real-time stream) needs
+its own variance set, above all of the clock term (5.4).
+
+### 5.1 Annotations to section 4
+
+- Section 4.3, "broadcast clock alone": a correction. Past 30 s of age the end at the current second fell back to the
+  30 s precise CLK without the network's correction, not to the broadcast clock; the a priori of these runs is the
+  post-processed product.
+- Sections 4.2 to 4.7: the a priori of every table is the post-processed one named above.
+- Section 4.6, the outage constant of 120 s: accepted for COVL by the managing session; it rests on one static receiver
+  with 17 satellites in the solve (median; 5th percentile 14).
+- Form (i-c) of the later list (the carry's displacement fed to the filter as the position's process) comes off the
+  list, on the managing session's reasoning: the displacement between two updates is the phase of t_n and t_(n+1)
+  differenced; the filter already has both phases, joined by the ambiguity it holds constant, so it already knows that
+  displacement to the same millimetres, and feeding it back would count the same phase twice. A static receiver gains
+  from a fact the phase does not hold (it did not move); a moving one gains only from something independent: an IMU,
+  or the averaged code of (i-b).
+
+### 5.2 Mend (a): the late update
+
+On the live path the network epoch t_n completes 5 to 45 s after its own time, while the newest second is already
+later. The anchor of section 1 marked every satellite of t_n alive, which holds only while t_n is also the newest
+second: a loss of lock between t_n and the update's arrival was carried through.
+
+- `realtime/PhaseCarry`: `CarryContinuity` keeps, per satellite, the geometry-free phase and time of its last second,
+  and the time of its last break (`last_break_s`: a loss-of-lock flag, a gap past the bridge, a geometry-free step).
+  An anchor at t_n starts alive only the satellites with no break after t_n (`carryStartsAlive`); the others are
+  counted (`anchor_broken_after`) and wait for the next update.
+- `RealTimeEngine::updateNetworkEpoch(t_n)` takes t_n out of the buffer by its own time (`ObsEpochBuffer::take` of
+  that time), runs the filter on it and builds the anchor from the taken epoch, not from the newest observations; the
+  later seconds stay in the buffer with their flags for the next network epoch.
+  `carryObservationEpoch` carries a second at its arrival. `submitObservationEpoch` builds the spans and the anchor
+  from the taken epoch too. The buffer keeps the longer of the outage constant and `epoch_wait_s`, plus one interval.
+- The replay (`ApplicationConsumerReplay.cpp`): with the cadence on and a wait above 0, a network epoch whose products
+  have not come is carried at its arrival and updated when they come (a late update, marked `late:<s>` on its row,
+  counted on the run-end line "user late updates"). At latency 0 an epoch decided at its arrival takes the earlier
+  path.
+- The live engine: the cadence refuses `processing.enable_obs_ssr_sync` (the keep-latest hold), so the live path never
+  holds a network epoch (`held_obs_`), and the hold's drain and flush cannot reach the filter under the cadence. Read
+  in the code: the filter runs from `submitObservationEpoch` only at a network epoch, from `updateNetworkEpoch` only
+  for the replay's complete epochs (grid epochs); the network's built-in user (`network/emit/EmitStore.cpp`) calls
+  `processEpoch` at the network's own 30 s epochs. An epoch off the network's grid never reaches the filter, before the
+  first network epoch as after it. The late path of a live tail calls `updateNetworkEpoch` and
+  `carryObservationEpoch`; it is not built (card RGW, `LIVE_TAIL_SPEC.md`).
+- Unit cases: `CarryLateUpdate.ALossOfLockAfterTheNetworkEpochLeavesTheSatelliteOut` (a flag 10 s after t_n, the
+  update handed over at t_n + 20 s: that satellite is out of the anchor);
+  `CarryLateUpdate.ASlipAtOrBeforeTheNetworkEpochIsBehindTheLateAnchor` (the same slip 1 s before t_n: it is in);
+  `ObsEpochBuffer.ALateTakeLeavesTheLaterSecondsAndTheirFlagsForTheNextNetworkEpoch`;
+  `UserCadence.FiveMinutesOfOutageAtOneSecondReachTheFilterTenTimes` (300 seconds at 1 s from an off-grid start: 10
+  takes, the first at the first network epoch, a flag of a skipped second carried to the next take).
+
+### 5.3 Mend (b): one lost second, and a bridge over a short gap
+
+Before the mend a satellite whose pair was missing for one second left the carry until the next update. Counted on
+COVL first (`u1s_gaps.py`, `out/u1s_gaps.txt`; the 1 s files of days 316 and 318):
+
+- Whole seconds missing: none on day 318 (86,400 epochs); one hole of 1,334 s on day 316 (85,066 epochs). No single
+  lost whole second on either day.
+- Gaps of one satellite (its pair absent between two seconds), by missing seconds k:
+
+| kind | flag at the return | k = 1 | 2 | 3 | 4 | 5 | 6 to 30 | over 30 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| one satellite | clear | 1,192 | 130 | 23 | 9 | 5 | 1 | 0 |
+| one satellite | loss of lock | 1 | 0 | 3 | 1 | 4 | 3 | 133 |
+| every satellite | loss of lock | 0 | 0 | 0 | 0 | 0 | 0 | 16 |
+| some satellites | loss of lock | 0 | 0 | 0 | 0 | 0 | 0 | 10 |
+
+Most single gaps are Galileo (534 of 650 on day 316, 419 of 542 on 318) and most lie on satellites below the 10 degree
+mask of the solve; 14 of the candidates have an elevation in the solve, all within the bound below (largest 0.45 of
+it).
+
+The geometry-free step over a gap of dt seconds on continuous data (1.5 times the 99.99th percentile, mm), against the
+1 s bound of section 3, the largest ratio over the elevation bins and the two systems: 1.02 at 2 s, 1.18 at 3 s, 1.11
+at 4 s, 1.17 at 5 s, 1.30 at 6 s (Galileo above 45 degrees: 9.10 mm against 7). Built (keys with their ledger rows):
+
+- `carry.gap_bridge_max_s` (default 6): a satellite missing for up to 6 s stays in the carry when its next loss-of-lock
+  flag is clear and its geometry-free step passes the 1 s bound times `carry.gf_bridge_factor` (default 1.3, the
+  largest ratio above). The residual test stands behind it. Counted on the exits line as "kept over a short gap"
+  (`gap_bridged`). 0 turns the bridge off (a gap of more than 1.5 intervals is then a break, as before).
+- Unit cases: `CarryContinuity.AShortGapIsBridgedWhenItsFlagIsClearAndItsStepPasses` (kept over 6 s, out at 7 s; a
+  flag or a step over the bound takes it out); `CarryContinuity.OneLostWholeSecondKeepsEverySatelliteUnderTheBridge`.
+- Run 2 on u1s5 (5.5): 1,037 satellites kept over a short gap in the 14 starts; the exits for a missing second fall
+  from 34 (u1s3) to 0.
+
+### 5.4 The variance calibration (c)
+
+The row of the carry is the ionosphere-free phase differenced between the anchor and the second t. Its variance from
+what is measured on COVL (`u1s_varfit.py`; keys `carry.white_*_m`, `carry.growth_*`, `carry.clock_interp_*`):
+
+    var = 2 w(sys, el)^2 + (v0 + g span) / sin(el)^2 + c(sys)^2 (b(u_a)^2 + b(u_t)^2),   b(u) = 4 u (T - u) / T^2
+
+- w, the white noise of the ionosphere-free phase at one end: sqrt(a1^2 + a2^2) times the carrier noise, half the robust
+  sigma of the 1 s change of the geometry-free phase (`out/u1s_white.txt`, mm):
+
+| system | 0 to 15 deg | 15 to 30 | 30 to 45 | 45 to 60 | 60 and up |
+|---|---:|---:|---:|---:|---:|
+| GPS L1C/L2W | 2.06 | 1.30 | 0.71 | 0.52 | 0.43 |
+| Galileo L1C/L5Q | 4.48 | 3.17 | 1.78 | 1.20 | 0.97 |
+
+- The clock term: the a priori satellite clock's interpolation error between the 30 s knots of the CLK
+  (`u1s_clkinterp.py`): rms in the middle of 30 s 7.39 mm GPS, 1.91 mm Galileo; T 30 s, u the seconds into the knot
+  interval at each end. Its profile was chosen on the data (`out/u1s_varfit_shape.txt`): of b^1 (a Brownian bridge),
+  b^1.5 and b^2, b^2 fits the spans near the knots best (r in the 1 to 5 s bin 0.84 with b, 0.99 with b^2). This term
+  is the bump of the carry's error in the middle of each interval between two network epochs; it belongs to the
+  post-processed a priori. A live a priori needs its own set.
+- The growth v0 + g span (multipath, the wet delay and the network's correction held, at the zenith): fitted so that
+  r = rms(|d| / sigma) is 0.9 in each span bin, on each day, and judged on the other (`out/u1s_varfit.txt`): day 316
+  gives v0 5.0e-7 m^2, g 7.8e-8 m^2/s; day 318 v0 5.0e-7, g 1.0e-7. The default is day 316's, the smaller:
+
+| span (s) | 1-5 | 6-10 | 11-15 | 16-20 | 21-25 | 26-29 | 30 | 60 | 90 | 120 | all |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| day 318 with day 316's fit: r | 0.96 | 0.90 | 0.90 | 0.90 | 0.89 | 0.93 | 0.97 | 0.94 | 0.95 | 0.95 | 0.93 |
+| day 316 with day 318's fit: r | 0.94 | 0.85 | 0.83 | 0.82 | 0.79 | 0.81 | 0.84 | 0.77 | 0.75 | 0.75 | 0.82 |
+| day 316 with its own fit: r | 0.95 | 0.86 | 0.85 | 0.84 | 0.82 | 0.86 | 0.91 | 0.85 | 0.83 | 0.83 | 0.86 |
+
+  (Offline prediction from the SP3 geometry over the carried seconds of run 1 on u1s4, every third, and run 2 on u1s3;
+  34,370 seconds a day.) Over three sigmas: 0.00 to 0.28 % by bin.
+- The old keys `carry.clock_rms_30s_gps_m`, `carry.clock_rms_30s_gal_m` and `carry.zwd_walk_m2_per_s` are gone (they
+  were never on an integration branch, so no tombstone).
+
+Judged on the engine (run 2 on u1s5, 7 starts a day, `out/u1s_spans_u1s5_{316,318}.txt`,
+`out/u1s_carry_sp_u1s5_{316,318}.txt`): the carried displacement of the static receiver against zero,
+
+| span | day 316: rms (mm) | stated (mm) | r | over 3 sigma | day 318: rms (mm) | stated (mm) | r | over 3 sigma |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 to 5 s | 4.03 | 4.42 | 0.91 | 0.04 % | 4.09 | 4.46 | 0.91 | 0.07 % |
+| 6 to 10 s | 5.52 | 6.17 | 0.89 | 0.03 % | 5.63 | 6.29 | 0.89 | 0.08 % |
+| 11 to 15 s | 6.09 | 7.00 | 0.86 | 0.05 % | 6.32 | 7.20 | 0.88 | 0.12 % |
+| 16 to 20 s | 6.12 | 7.16 | 0.84 | 0.03 % | 6.40 | 7.37 | 0.87 | 0.05 % |
+| 21 to 25 s | 5.69 | 6.65 | 0.85 | 0.02 % | 6.07 | 6.79 | 0.89 | 0.02 % |
+| 26 to 29 s | 4.76 | 5.46 | 0.86 | 0.02 % | 5.14 | 5.55 | 0.92 | 0.03 % |
+| 30 s | 4.16 | 4.84 | 0.85 | 0.00 % | 4.62 | 4.87 | 0.94 | 0.04 % |
+| 60 s | 5.04 | 6.18 | 0.81 | 0.00 % | 5.88 | 6.22 | 0.93 | 0.08 % |
+| 90 s | 5.81 | 7.26 | 0.79 | 0.00 % | 6.99 | 7.31 | 0.95 | 0.08 % |
+| 120 s | 6.44 | 8.20 | 0.78 | 0.00 % | 8.01 | 8.24 | 0.96 | 0.20 % |
+
+(rows 12,600 a bin from 1 to 25 s, 10,080 at 26 to 29 s, about 2,500 at 30 to 120 s.) The stated sigma of the carry is
+now 4.4 to 8.2 mm where it was 22 to 35 mm (section 4.5: r 0.19 to 0.21). Day 318, judged from day 316's fit, is within
+0.87 to 0.96 in every bin. Day 316, fitted on itself, is within 0.84 to 0.91 from 1 to 30 s and 0.78 to 0.81 at 60 to
+120 s: the engine's carry there is 0.4 to 0.7 mm better than the offline prediction (the residual test takes out more
+rows with the tighter variance, below), so its stated sigma is conservative by up to 22 % at the longest spans.
+
+The whole position at the carried seconds (the carried displacement plus the anchor's error against COVL's
+coordinates, against sig_3d of the anchor and the carry; `out/u1s_over3_u1s5.txt`):
+
+| day | carried seconds | rms (mm) | r | over 3 sigma | the update seconds (the filter alone) over 3 sigma |
+|---|---:|---:|---:|---:|---:|
+| 316 | 73,080 | 66.7 | 0.89 | 11 seconds (0.015 %) | 0 of 2,520 |
+| 318 | 73,080 | 99.8 | 0.98 | 2 seconds (0.003 %) | 0 of 2,520 |
+
+0.0 % at one decimal, not zero seconds as with the over-stated variance of section 4.2. The 13 seconds lie at 3.00 to
+3.14 sigma; at each the float anchor is already at 2.42 to 2.88 of its own sigma (11 of them in the first hour of the
+03h start, the filter converging), and the carry adds 9 to 17 mm at 1.3 to 3.3 of its own sigma. The stated
+accuracy of the 1 s output is led by the anchor at every carried second (`dominant`: anchor 146,160, carry 0).
+
+With the tighter variance the residual test (k 4) takes out 1,008 satellites in the 14 starts where u1s3 took out 79
+(one satellite in 0.7 % of the carried seconds, two in 6 seconds); the satellites in the solve stay at 17 (median).
+
+### 5.5 The whole-solve test (d)
+
+Built: a second whose sigma0 exceeds `carry.sigma0_max`, or whose residual test removed more than a third of its rows,
+gives no position (source `refused`, marks `refuse_entry:sigma0` or `refuse_entry:rows`); the carry stays refused
+until the next update re-anchors (mark `refuse_exit`); counted on the run-end line "user carry whole-solve test".
+Unit case `PhaseCarry.TheWholeSolveTestRefusesBySigma0OrByTheRowsRemoved`.
+
+The bound from the healthy seconds (run 2 on u1s5, `u1s_sigma0.py`, `out/u1s_sigma0_u1s5.txt`): sigma0 of the 146,160
+carried seconds, median 0.771, 99th percentile 1.376, 99.99th 1.776, largest 2.266 (rms 0.821; by span bin the medians
+0.72 to 0.86 and the largest 1.78 to 2.27); the residual test removed one row in 996 seconds and two in 6, never more
+than 12 % of a second's rows. Rule written before the data: 1.5 times the largest, rounded up to 0.5, so
+`carry.sigma0_max` = 3.5 (u1s6). No healthy second of run 2 was refused (u1s5, bound 3.0: 0 of 146,160).
+
+The proof on the fault itself (`u1s_ev.py fault`, `out/u1s_fault_u1s5f.txt`): engine u1s5f, the carry without its
+one-record SSR window (the fault of section 4.3) and with the test, at the seven R1 starts of section 4.4 (one network
+epoch removed 01:30 after each start, `epoch_wait_s` 90 s). The faulty seconds are those of u1s2 with |R - U| over
+10 cm: 29 at each start (spans 31 to 59 s), 203 in all.
+
+- On u1s2, all 203 lay over three stated sigmas: the error against COVL's coordinates over 3 sig_3d at 203 (100 %),
+  |R - U| over 3 sig_3d and over 3 sig_carry_3d at 203 (100 %).
+- On u1s5f, at each of the seven starts: 29 of the 29 faulty seconds refused, no second over 10 cm with a position,
+  29 seconds refused in all, one refusal by the rows removed and none by sigma0, ended by the next update. At the
+  refusal's entry (span 31 s) the residual test removed 7 to 11 of 14 to 17 rows; the rows left gave sigma0 1.6 to 2.9,
+  under either bound, so the rows test, not the sigma0 bound, refuses this fault; the outcome is the same at 3.0 and
+  3.5.
+
+### 5.6 The slip pairs under the geometry-free bound
+
+The comment of `carry.gf_max_m` (and its ledger row) said every bound is below the smallest slip pair's step of
+54 mm; that is the (1,1) pair only:
+
+| pair (L1, L2 or E5a cycles) | GPS: geometry-free (mm) | GPS: ionosphere-free (m) | Galileo: geometry-free (mm) | Galileo: ionosphere-free (m) |
+|---|---:|---:|---:|---:|
+| (1,1) | -53.9 | 0.107 | -64.5 | 0.109 |
+| (4,3) | 28.5 | 0.805 | -3.3 | 0.757 |
+| (5,4) | -25.4 | 0.912 | -67.8 | 0.866 |
+| (9,7) | 3.2 | 1.718 | -71.2 | 1.623 |
+
+GPS (4,3) and (5,4) pass the 36 mm bound below 15 degrees, (9,7) every bound; Galileo (4,3) too. They move the
+ionosphere-free phase by 0.76 to 1.72 m: the carry's residual test catches them, not the bound. Comment and ledger row
+rewritten; unit cases `PhaseCarry.SomeSlipPairsPassTheGeometryFreeBound` and
+`PhaseCarry.TheResidualTestTakesOutANineSevenSlipAtSevenSatellites` (a (9,7) slip on each of 7 satellites in turn:
+taken out every time, the displacement within 2 cm).
+
+### 5.7 Run 1 on the final engine (e)
+
+Engine u1s6, the 20 starts of section 4.1 (`out/u1s_run1_u1s6.txt`): 20 of 20 equal to the byte at the network's
+epochs (`closed_loop_trace.csv` and `closed_loop_sat_trace.csv` against the 30 s runs). The carried seconds of its 14
+COVL starts (`out/u1s_carry_ne_u1s6.txt`): 146,160, r 0.85 to 0.91 by span bin from 1 to 29 s, 0.02 to 0.08 % over
+three sigmas, as run 2 on u1s5 (5.4); no second refused by the whole-solve test at any of the 18 starts with the
+cadence.
+
+### 5.8 The latency runs at 30 and 60 s (f)
+
+Engine u1s6, the seven starts of COVL day 316 (3 h each, products `EV_U_316.txt` of section 4.4), `epoch_wait_s`
+90 s; arms U (`replay_latency_s` 0), L30 and L60 (the products of every network epoch handed over 30 and 60 s after
+its time); runs `D:/GnssProcessorSupport/runs_u1s_ev6`, output `out/u1s_latency_u1s6.txt` (`u1s_ev.py latency`).
+u1s5 gave the same carry to the byte at all 21 runs.
+
+- The filter: `closed_loop_trace.csv` and `closed_loop_sat_trace.csv` of L30 and L60 equal U's to the byte at 7 of 7
+  starts each. Every one of the 360 network epochs of a start is a late update (marked `late`, median 29 and 59 s
+  after the newest second).
+- The rows: each network epoch is carried at its arrival and its update row follows when its products come (a start of
+  10,800 seconds writes 10,770 carried rows, 360 update rows and 30 rows without a position at L30; 10,740, 360 and 60
+  at L60). The first 30 or 60 seconds have no position (no anchor yet).
+- The carry goes on from the older anchor:
+
+| arm | span | carried seconds | 3D rms (mm) | 3D p95 (mm) | stated sigma, median (mm) | r |
+|---|---|---:|---:|---:|---:|---:|
+| L30 | 30 to 59 s | 75,390 | 6.27 | 11.34 | 7.64 | 0.83 |
+| L60 | 60 to 89 s | 75,180 | 7.06 | 12.71 | 8.72 | 0.80 |
+
+- Satellites left out of a late anchor for a break after its time (mend a): 17 to 243 a start at L30, 81 to 407 at L60.
+- The whole position at the carried seconds: rms 66.8 and 66.9 mm, 0.00 % over three sigmas (no second). The late
+  output against U at the same second: rms 35.1 and 47.9 mm over the whole runs, 4.9 and 5.6 mm after the first hour
+  (largest 70 and 69 mm); the largest, 0.65 and 0.91 m, lie in the first 1.3 minutes, while the filter converges and
+  moves decimetres at each update. The late output lags the filter's own move by 30 or 60 s.
+- No second refused by the whole-solve test in the 21 runs.
+- The handover's run-end line gives "largest inf s" for the wait at L30 and L60: the network epochs of a run's last 30
+  or 60 s are handed over at the replay's end. Reporting only (every epoch is updated); the handover belongs to card
+  RGW.
+
+### 5.9 Unit tests
+
+Named unit tests on commit b8fc072 (Release, `gnss_tests_named.exe` of `test_user_carry.cpp`,
+`test_network_epoch_handover.cpp`, `test_network_zwd_prior.cpp`, `test_config_member_dump.cpp`): 78 of 78. On u1s5's
+sources one failed, the loader case that set two elevation bins without their white terms (the loader refuses that, as
+it should); the case now sets them. The full unit suite is not run (to do).
