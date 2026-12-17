@@ -17,12 +17,13 @@
 
 **Outcome.** Built on branch `user/carry-1s-2026-12-16` (from the int tip 7188a95; merged with int bfa9aef, then
 da8eebc), default `every_epoch` byte-identical. Run 1 passed: 20 of 20 starts equal to the byte at the network's
-epochs, on five engines. Section 5 (u1s6): the late update; a bridge over gaps up to 6 s; the row variance measured
+epochs, on six engines. Section 5 (u1s6): the late update; a bridge over gaps up to 6 s; the row variance measured
 on COVL (stated sigma 4 to 8 mm, r 0.78 to 0.96 by span); a whole-solve test that refuses all 203 seconds of a
-fault; the filter equal at a latency of 30 and 60 s. Section 6 (u1s7): the waiting user's queue with the carry's
-outage bound, the mark `no_network`, the output's step at a change of anchor (held median 2.0 to 2.7 mm on COVL,
-the largest at the first fix). All for the post-processed a priori. Open: a variance set for a live a priori; a
-run past the outage bound; the live path. Arming is the author's.
+fault; the filter equal at a latency of 30 and 60 s. Section 6 (u1s8): the waiting user's queue with the carry's
+outage bound, the mark `no_network` (seen in an outage of 270 s), the output's step at a change of anchor (held
+median 2.0 to 2.7 mm on COVL), the carry's SSR window unbounded. Found: an outage run without the pair costs the
+user its fix (card RGW's rule). All for the post-processed a priori. Open: a variance set for a live a priori; the
+live path. Arming is the author's.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -619,3 +620,66 @@ Named tests (Release; the files of the carry, the queue, the regional wire, the 
   (`--gtest_filter=LogManagerInit.ReinitializeDoesNotThrow:ChainHighestKey.TheElectionGrowsFromTheHighestLinks`),
   which the round-robin split of three shards does. The test hands `spdlog::default_logger()` to the election; the
   mechanism is not read further here. A follow-up for the test's owner, outside this card.
+
+### 6.7 The R4 and R8 events on the merged engine (ordered 2026-12-17 after 6.1 to 6.6)
+
+The managing session ordered the R4 event of section 4.4 once more at one COVL start, to see the outage of the queue:
+day 316 03h, `epoch_wait_s` 90, latency 0, network epochs removed from 16200 s of the day (the last complete one
+before at 16170). R4 cannot reach the bound (6.2: its fourth missed epoch is 120 s after the last complete one, not
+past it), so the R8 event (eight epochs removed, `u1s_ev.py`, the same product with eight blocks taken out at each
+start) runs beside it: with the wait of 90 s it is the shortest gap whose outage leaves seconds carried from an anchor
+made without the pair. This also annotates 6.3, whose last sentence (no run reaches the bound) is past. Readers:
+`u1s_outage.py`, `out/u1s_outage_u1s7.txt`, `out/u1s_outage_u1s8.txt`.
+
+- R4 (16200 to 16290 removed), engines u1s7 and u1s8 alike: the queue skips the four missed epochs within the bound
+  ("4 missed, 1 resume"), no outage of the queue. The carry from the anchor at 16170 gives positions to a span of
+  120 s, then 29 outage rows (spans 121 to 149 s, one entry, one exit); the complete epoch at 16320 updates on time.
+  The filter keeps its fix through the event. No `no_network`.
+- R8 (16200 to 16410 removed): the queue skips 16200 to 16290 within the bound, then enters an outage: 16320, 16350,
+  16380 and 16410 run without the pair ("1 outages, run without the pair: 0 withheld, 4 missed, 1 ended by a complete
+  epoch (longest 270 s)"). Each is decided after the wait, so each is a late update: the rows of 16320 to 16410 carry
+  `late:90|no_network`, `late:89|no_network`, `late:59|no_network` and `late:29|no_network`. The complete epoch at 16440
+  updates on time and its anchor has no mark.
+  - On u1s7 the 29 seconds 16411 to 16439, carried from the anchor at 16320, were refused by the whole-solve test (the
+    rows removed: one refusal, 29 seconds): a fault of the carry, 6.8.
+  - On u1s8 the same 29 seconds are carried from 16320 (spans 91 to 119 s) and marked `no_network`; no refusal. The
+    run-end line: "user anchors without the network's rows (updates run in an outage): 4; seconds carried from them
+    (marked no_network): 29".
+  - Their error against COVL's coordinates is 37 to 45 mm (R4 at the same seconds 32 to 42 mm); their stated sigma is
+    212 m, the anchor's.
+- The filter in R8's outage (`closed_loop_trace.csv`): the four updates without the pair have no corrected solution
+  (`no_corrected_solution`: every record is older than the store's age rule), so the filter only predicts. The
+  position stays where it was; its stated sigma is 212, 232, 251 and 268 m (the moving user's process noise over the
+  gap). The fix is lost: the complete epoch at 16440 is 290 mm off with a stated 1.89 m; 22 updates after the outage
+  are float, and the fix returns at 17100 s (11 min after 16440). In R4 the four skipped epochs cost the fix nothing.
+  This is a finding on the queue's rule for a fixing user (card RGW: past the bound, run without the pair), not on the
+  carry: reported to the managing session, not changed here.
+
+### 6.8 The carry's SSR window unbounded (commit 15e6808, engine u1s8)
+
+The fault R8 found on u1s7: the carry widened the store's age window to the outage bound plus one interval (150 s,
+`carrySsrWindow`, the mend of section 4.3). Both ends of a carried second are modelled with the store as it stands
+now, so they read the same newest record, and the difference cancels its error at any age. In an outage the newest
+record (16170) is 150 s old at the anchor's time (16320) and 241 s at the second carried (16411): the anchor end kept
+it and the current end lost it, the ends differed by the network's correction, more than a third of the rows failed
+the residual test, and the whole-solve test refused. The test did its work (no position, never a wrong one); the
+carry did not.
+
+The mend: the window inside the carry's scope is unbounded (`carrySsrWindow()` returns infinity; the scope is the
+carry's alone and the filter never runs inside it). The span stays bounded by `outage_after_s`. Engine u1s8
+(`exe/ENGINE.txt`: ebd0e6063cd88486, commit 15e6808); named tests 98 of 98.
+
+- R8 on u1s8: 6.7.
+- Run 1 on u1s8: 20 of 20 starts equal to the byte at the network's epochs (the filter is outside the scope).
+- The carry files of run 1, u1s8 against u1s7 (`u1s_carrydiff.py`, `out/u1s_carrydiff_u1s7_u1s8.txt`): the 4 simulator
+  starts equal; at the 14 COVL starts 3,553 of 151,200 rows differ (118 to 362 a start, no change of source, the
+  largest position change 3 to 18 mm a start). So in ordinary operation too some satellite's newest record passes
+  150 s at the current end within a span. At those seconds the solve keeps more satellites (17.40 against 16.71 on
+  average), the residual test takes out 23 satellites against 113, and the carried displacement of the static
+  receiver (against zero) is 5.54 mm rms against 5.77 mm (smaller at 1,537 seconds, larger at 1,261).
+- The step at a change of anchor on u1s8 (`out/u1s_step_runs_u1s8.txt`): as on u1s7 (COVL held median 2.0 to 2.7 mm a
+  start, largest 48 to 252 mm).
+- The Debug suite of 6.6 ran on 1e3c59e; 15e6808 changes one function of `RealTimeEngineCarry.cpp`, covered by the
+  named tests. The four checks pass on 15e6808 plus this card: `docs_record.py verify` (which runs
+  `make_golden_config.py --verify`), `tests/support/gen_config_dump.py --check` and
+  `config_posture_check.py --verify-loader` (0 coverage gaps).
