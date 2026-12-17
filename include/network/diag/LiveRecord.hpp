@@ -169,6 +169,10 @@ struct LiveEpochValues {
     double s0_phase{kLiveNoValue};               ///< The same over every phase row.
     std::vector<LiveStationValues>   stations;   ///< One per header station, in the header's order.
     std::vector<LiveSatelliteValues> satellites; ///< In satellite-id order.
+    /// The wet-delay alarm (network.zwd_climatology_alarm_m), only when armed: the stations' median
+    /// departure from the GPT3 climatology (m), the largest departure (m, signed) and the minutes so far
+    /// with the median beyond the bound.  Written as "zwd":[median,largest,minutes]; absent when unarmed.
+    std::optional<std::array<double, 3>> zwd_clim;
 };
 
 /// One event of the epoch, as NetworkRunTraces::emitEvent received it.

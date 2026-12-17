@@ -37,10 +37,11 @@ namespace GnssProcessor {
      * reduced with the grid's seasonally-varying lapse rate @c dT.
      *
      * The implementation returns pressure, temperature and the VMF3
-     * hydrostatic and wet "a" coefficients.  The same file also carries
-     * water-vapour content, the water-vapour decrease factor (lambda),
-     * weighted-mean temperature and tropospheric gradients; these can be
-     * added without changing the grid load.
+     * hydrostatic and wet "a" coefficients (@c query()), and the climatological
+     * zenith wet delay from the grid's water-vapour pressure, water-vapour
+     * decrease factor (lambda) and weighted-mean temperature by Askne and
+     * Nordius (@c queryWet()).  The same file also carries tropospheric
+     * gradients; these can be added without changing the grid load.
      */
     class Gpt3 {
     public:
@@ -58,6 +59,20 @@ namespace GnssProcessor {
             double temperature_K;  /**< Temperature at station, Kelvin. */
             double a_h;            /**< VMF hydrostatic mapping "a" coefficient (dimensionless, about 1.2e-3). */
             double a_w;            /**< VMF wet mapping "a" coefficient (dimensionless, about 0.55e-3). */
+        };
+
+        /**
+         * @brief Output of a successful @c queryWet(): the climatological water vapour at a station.
+         *
+         * Each value is the bilinear interpolation of the four corners' values, as in the
+         * published GPT3 code (gpt3_5_fast.m): the water-vapour pressure is reduced to the
+         * station's height at each corner, lambda and the mean temperature are not reduced.
+         */
+        struct WetResult {
+            double e_hPa;   /**< Water-vapour pressure at the station, hPa. */
+            double Tm_K;    /**< Weighted-mean temperature of the water vapour, Kelvin. */
+            double lambda;  /**< Water-vapour decrease factor (dimensionless, about 2 to 4). */
+            double zwd_m;   /**< Zenith wet delay from the three by @c askneNordiusZwd(), metres. */
         };
 
         /**
@@ -151,6 +166,45 @@ namespace GnssProcessor {
                    Result& out) const;
 
         /**
+         * @brief Look up the climatological water vapour and zenith wet delay at a station.
+         *
+         * The same four corners and harmonics as @c query().  At each corner the
+         * water-vapour pressure at the grid height, e0 = Q p0 / (0.622 + 0.378 Q), is
+         * reduced to the station's height as e = e0 (p / p0)^(lambda + 1), with p the
+         * pressure reduced as in @c query() (Askne and Nordius 1987, eq. 14, as in the
+         * published gpt3_5_fast.m).  e, the mean temperature Tm and lambda are then
+         * interpolated bilinearly, and the zenith wet delay follows from
+         * @c askneNordiusZwd().
+         *
+         * @param lat_deg          Geodetic latitude in degrees.
+         * @param lon_deg          Geodetic longitude in degrees (any range).
+         * @param h_ellipsoidal_m  Station ellipsoidal height (meters).
+         * @param doy              Fractional day-of-year (1.0 = 1 Jan 00:00 UTC).
+         * @param[out] out         Populated on success.
+         * @return @c true on success, @c false if the model is unloaded, the inputs are
+         *         not finite, or the result is not finite and positive.
+         */
+        bool queryWet(double lat_deg, double lon_deg, double h_ellipsoidal_m, double doy,
+                      WetResult& out) const;
+
+        /**
+         * @brief The zenith wet delay of Askne and Nordius (1987), as in the published asknewet.m.
+         *
+         *   zwd = 1e-6 (k2' + k3 / Tm) Rd / ((lambda + 1) g) e,
+         *
+         * with k2' = k2 - k1 Mw / Md (k1 = 77.604 K/hPa, k2 = 64.79 K/hPa, Mw = 18.0152,
+         * Md = 28.9644), k3 = 377600 K^2/hPa, Rd = 8.3143 / 28.965e-3 J/(kg K) and
+         * g = 9.80665 m/s^2.
+         *
+         * @param e_hPa   Water-vapour pressure, hPa.
+         * @param Tm_K    Weighted-mean temperature of the water vapour, Kelvin.
+         * @param lambda  Water-vapour decrease factor.
+         * @return The zenith wet delay in metres (about 0.10 m for e = 10 hPa, Tm = 270 K,
+         *         lambda = 3).
+         */
+        static double askneNordiusZwd(double e_hPa, double Tm_K, double lambda);
+
+        /**
          * @brief Read the first 64 values of one grid data row; the one row reader of @c load().
          *
          * Two paths, one result.  When the row holds at least 64 tokens (split at the whitespace
@@ -182,14 +236,29 @@ namespace GnssProcessor {
         static constexpr double LAT_STEP = 5.0;     /**< Latitude spacing (deg). */
         static constexpr double LON_STEP = 5.0;     /**< Longitude spacing (deg). */
 
+        /** @brief The four grid corners around a station and its bilinear fractions. */
+        struct Bracket {
+            int    i_lat{0};       /**< Row of the northern corners. */
+            int    i_lon{0};       /**< Column of the western corners. */
+            int    i_lon_next{0};  /**< Column of the eastern corners (wraps at 360°). */
+            double f_lat{0.0};     /**< Fraction from the northern to the southern row. */
+            double f_lon{0.0};     /**< Fraction from the western to the eastern column. */
+        };
+
+        /**
+         * @brief The corners of @c query() and @c queryWet(): latitudes clamped to the
+         *        edge rows, longitudes wrapped into [0°, 360°).
+         */
+        static Bracket bracketOf(double lat_deg, double lon_deg);
+
         /**
          * @brief Per-cell parameters used by the query.
          *
-         * Only the columns needed for pressure, temperature and the VMF3
-         * "a" coefficients are retained (specific humidity enters the
-         * pressure reduction through the virtual temperature); the remaining
-         * GPT3 columns (lambda, Tm, gradients) are parsed and discarded, so
-         * the file is read in its published format.
+         * Only the columns needed for pressure, temperature, the VMF3
+         * "a" coefficients and the water vapour are retained (specific humidity
+         * enters the pressure reduction through the virtual temperature and the
+         * water-vapour pressure); the gradient columns are parsed and discarded,
+         * so the file is read in its published format.
          */
         struct Cell {
             double p[5];   /**< Pressure harmonic (a0, A1, B1, A2, B2) in Pa. */
@@ -200,6 +269,8 @@ namespace GnssProcessor {
             double Hs;     /**< Orthometric grid height (m). */
             double a_h[5]; /**< VMF hydrostatic "a" harmonic (dimensionless, file value x 1e-3). */
             double a_w[5]; /**< VMF wet "a" harmonic (dimensionless, file value x 1e-3). */
+            double la[5];  /**< Water-vapour decrease factor (lambda) harmonic (dimensionless). */
+            double Tm[5];  /**< Weighted-mean temperature harmonic in K. */
         };
 
         /**

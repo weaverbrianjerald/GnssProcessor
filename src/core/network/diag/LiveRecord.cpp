@@ -16,6 +16,8 @@
 #include "network/driver/SetupResult.hpp"
 #include "network/solve/Estimator.hpp"
 #include "network/state/StationParams.hpp"
+#include "network/state/RunContext.hpp"         // NetworkRunContext (knobs, counters)
+#include "network/carry/ZwdCarry.hpp"          // ZwdCarryCounters (the wet-delay alarm's reading)
 #include "products/NetworkProductEmitter.hpp"
 #include "rinex/MultiRinexSync.hpp"
 #include "config/GnssConfig.hpp"
@@ -254,6 +256,13 @@ std::string formatLiveLine(const LiveEpochLine& L, bool hold_fields) {
         o += ',';
         appendNumber(o, L.values->s0_phase, 4);
         o += ']';
+        if (L.values->zwd_clim) {
+            o += ","zwd":[";
+            appendNumber(o, (*L.values->zwd_clim)[0], 4); o += ',';
+            appendNumber(o, (*L.values->zwd_clim)[1], 4); o += ',';
+            appendNumber(o, (*L.values->zwd_clim)[2], 1);
+            o += ']';
+        }
     }
     if (L.user) {
         o += ",\"user\":[";
@@ -471,6 +480,8 @@ void networkLiveRecord(NetworkRun& run, const NetworkEpoch& ep) {
     const std::vector<int>& est_index_of = ep.assembly.est_index_of;
     const NetworkSolutionEpoch& sol = ep.prep.sol;
     const bool emitted = ep.emitted;
+    const ZwdCarryCounters& zwd = run.ctx.counters;   // the wet-delay alarm's reading (networkZwdClimatologyAlarm)
+    const bool zwd_alarm_on = run.ctx.knobs.zwd_clim_alarm_m > 0.0;
     // ---- End of the bindings ----
     if (!traces.live_record.on()) return;   // arming gate: network.trace_live_record
 
@@ -485,6 +496,9 @@ void networkLiveRecord(NetworkRun& run, const NetworkEpoch& ep) {
     }
     values.s0_code  = robustScale(pool_code);
     values.s0_phase = robustScale(pool_phase);
+    if (zwd_alarm_on)
+        values.zwd_clim = std::array<double, 3>{zwd.zwd_alarm_median_now_m, zwd.zwd_alarm_max_now_m,
+                                                zwd.zwd_alarm_beyond_s / 60.0};
 
     // The satellites: the residuals' and, on an emitted epoch, the emitted clock and the
     // emitter's discontinuity counters (the counters the solution trace prints).

@@ -183,6 +183,9 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     // lineage of the level vehicle keeps its behaviour.
     k.zwd_event_on    = k.zwd_blk_on && k.amb_float_kf;
     k.zwd_event_inflate_m = k.zwd_event_on ? nc.zwd_event_inflate_m : 0.0;
+    k.zwd_birth_sigma_m = nc.zwd_birth_prior_sigma_m;
+    k.zwd_birth_mean_m  = nc.zwd_birth_prior_mean_m;
+    k.zwd_clim_alarm_m  = nc.zwd_climatology_alarm_m;
     k.iono_blk_on     = k.iono_blk && k.pl_blk_on;
     k.rxclk_blk_on    = k.rxclk_blk && k.pl_blk_on;
     k.rxcb_blk_on     = k.rxcb_blk && k.pl_blk_on && k.rx_cb_on;

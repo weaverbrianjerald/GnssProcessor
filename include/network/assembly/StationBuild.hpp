@@ -160,7 +160,7 @@ struct StationBuildStep {
     ContributionKindSet kinds;   ///< The row and prior kinds this step can create; 0 for a record-only step.
     StationBuildFn      build;   ///< Gates itself at its first line.
 };
-inline constexpr std::size_t kStationBuildStepCount = 14;  ///< Number of rows of @c kStationBuildSteps (the size of its array type).
+inline constexpr std::size_t kStationBuildStepCount = 15;  ///< Number of rows of @c kStationBuildSteps (the size of its array type).
 /// The type of a station build's step table.
 using StationBuildSteps = std::array<StationBuildStep, kStationBuildStepCount>;
 /// The station build, in walk order (src/core/network/assembly/StationBuild.cpp).

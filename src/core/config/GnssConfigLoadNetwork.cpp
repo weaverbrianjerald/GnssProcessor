@@ -5941,6 +5941,28 @@ namespace GnssProcessor {
         // station-common direction the ambiguity rows already assert).  Validated below.
         network_carry_zwd_in_block_ =
             jval<bool>(json, "network.carry_zwd_in_block", "carry_zwd_in_block", false);
+        // The wet delay's birth prior and the climatology alarm (network/carry/ZwdBirthPrior).  A value
+        // outside its range is an error, never a silent default.
+        network_config_->zwd_birth_prior_sigma_m =
+            jval<double>(json, "network.zwd_birth_prior_sigma_m", "zwd_birth_prior_sigma_m", 0.0);
+        network_config_->zwd_birth_prior_mean_m =
+            jval<double>(json, "network.zwd_birth_prior_mean_m", "zwd_birth_prior_mean_m", 0.10);
+        network_config_->zwd_climatology_alarm_m =
+            jval<double>(json, "network.zwd_climatology_alarm_m", "zwd_climatology_alarm_m", 0.0);
+        if (!(network_config_->zwd_birth_prior_sigma_m >= 0.0)
+            || !std::isfinite(network_config_->zwd_birth_prior_sigma_m)) {
+            throw std::runtime_error("network.zwd_birth_prior_sigma_m must be 0 (off) or a finite value above 0 (m).");
+        }
+        if (!(network_config_->zwd_birth_prior_mean_m >= 0.0 && network_config_->zwd_birth_prior_mean_m <= 1.0)) {
+            throw std::runtime_error("network.zwd_birth_prior_mean_m must lie in [0, 1] m.");
+        }
+        if (!(network_config_->zwd_climatology_alarm_m >= 0.0)
+            || !std::isfinite(network_config_->zwd_climatology_alarm_m)) {
+            throw std::runtime_error("network.zwd_climatology_alarm_m must be 0 (off) or a finite value above 0 (m).");
+        }
+        if (network_config_->zwd_climatology_alarm_m > 0.0 && !network_carry_zwd_)
+            log->warn("Network: network.zwd_climatology_alarm_m is set without network.carry_zwd: the alarm reads "
+                      "the carried wet delay, so it reads nothing on this run.");
         // The wet delay's event response: keep the carried value with an inflated sigma instead of erasing it
         // (a re-seed from one epoch carries that epoch's error on; standing invariant 1).  0 (default): erase.
         network_config_->zwd_event_inflate_m =

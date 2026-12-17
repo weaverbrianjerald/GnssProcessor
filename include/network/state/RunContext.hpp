@@ -420,6 +420,13 @@ namespace GnssProcessor {
         /// network.zwd_event_inflate_m: when positive, the event response keeps the carried wet delay with this
         /// sigma (m) added in quadrature instead of erasing it (network/carry/ZwdCarry.hpp, zwdEventRespond).
         double zwd_event_inflate_m{};
+        /// network.zwd_birth_prior_sigma_m: the climatology's error for the whole network at once (m); above 0,
+        /// a wet delay that folds no carried value takes the birth row (network/carry/ZwdBirthPrior.hpp).  0: off.
+        double zwd_birth_sigma_m{};
+        /// network.zwd_birth_prior_mean_m: the birth row's mean at a station without a GPT3 value (m).
+        double zwd_birth_mean_m{0.10};
+        /// network.zwd_climatology_alarm_m: the wet-delay alarm's bound (m); 0: the alarm is off.
+        double zwd_clim_alarm_m{};
         /// The carried slant-iono columns join the F3 block: @ref iono_blk and @ref pl_blk_on.
         /// Read by networkPassB_ and networkLocalCarryHarvest.
         bool iono_blk_on{};

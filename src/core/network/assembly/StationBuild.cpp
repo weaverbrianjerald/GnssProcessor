@@ -27,6 +27,7 @@
 #include "network/assembly/IonoConstraintRows.hpp"
 #include "network/carry/LevelingCarry.hpp"
 #include "network/carry/PhaseColourCarry.hpp"
+#include "network/carry/ZwdBirthPrior.hpp"   // networkZwdBirthRows, networkZwdBirthTally
 #include "network/solve/PhaseDatum.hpp"
 #include "network/solve/AnchorLevelHold.hpp"
 #include "network/qc/Raim.hpp"
@@ -99,6 +100,7 @@ void networkAssemblyTally(NetworkRun& run, const NetworkEpoch& ep,
         }
     networkLocalBlockTally(ctx, asm_res);
     networkPhaseColourTally(ctx, asm_res);
+    networkZwdBirthTally(ctx, asm_res);
     networkCouplingTermTally(ctx, est, asm_res, registered_clock_sats, shared_phase_keys,
                              registered_code_keys, se, log);
     networkCouplingExactTally(ctx, asm_res);
@@ -167,6 +169,9 @@ const StationBuildSteps kStationBuildSteps = {{
     {"phase_colour_rows", "filter/NetworkPhaseColourCarry",
      kindBit(CK::PhaseColourBirth) | kindBit(CK::PhaseColourBackstop),
      &networkPhaseColourRows},
+    {"zwd_birth_rows", "filter/NetworkZwdCarry",
+     kindBit(CK::ZwdBirth),
+     &networkZwdBirthRows},
     {"zwd_capture", "filter/NetworkZwdCarry",
      0,
      &networkZwdRowCapture},

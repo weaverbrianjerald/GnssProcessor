@@ -56,7 +56,7 @@ TEST(NetworkRowClassifyTest, OneMapCoversEveryKind) {
                             CK::GloIonoAnchor,
                             CK::SimZeroIono, CK::TropoGradientPrior,
                             CK::GimIono, CK::SdEwl, CK::PhaseColourBirth,
-                            CK::PhaseColourBackstop};
+                            CK::PhaseColourBackstop, CK::ZwdBirth};
     for (const CK k : allKinds()) {
         const ContributionSpec& s = contributionSpec(k);
         const NetRowClass light = rowClassOfKind(k, 1.0);

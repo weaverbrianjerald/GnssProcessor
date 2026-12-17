@@ -396,6 +396,7 @@ add_library(gnss_core STATIC
     src/core/network/assembly/LocalBirth.cpp
     src/core/network/assembly/SharedAdmission.cpp
     src/core/network/carry/ZwdCarry.cpp
+    src/core/network/carry/ZwdBirthPrior.cpp
     src/core/network/carry/ZwdEdge.cpp
     src/core/network/diag/ShHealth.cpp
     src/core/network/diag/Leveling.cpp
@@ -856,6 +857,7 @@ add_executable(gnss_tests
     tests/network/test_clock_emit_rebase.cpp
     tests/network/test_clock_anchor.cpp
     tests/network/test_clock_anchor_q_class.cpp
+    tests/network/test_network_zwd_birth_prior.cpp
     tests/network/test_clock_anchor_slip_clk.cpp
     tests/network/test_clock_anchor_clock_share.cpp
     tests/network/test_clock_anchor_coupled_resolve.cpp
