@@ -2105,6 +2105,7 @@ namespace GnssProcessor {
                                          "\"revalidate\" (got \"" + rf.resume_response + "\").");
             rf.window_monitor = jval<bool>(json, "network.ring_fix.window_monitor", "network_ring_fix_window_monitor",
                                            false);
+            rf.lock_alarm = jval<bool>(json, "network.ring_fix.lock_alarm", "network_ring_fix_lock_alarm", false);
             rf.sign_release = jval<bool>(json, "network.ring_fix.sign_release", "network_ring_fix_sign_release", false);
             rf.postfit_monitor = jval<bool>(json, "network.ring_fix.postfit_monitor", "network_ring_fix_postfit_monitor",
                                             false);
@@ -12347,6 +12348,7 @@ namespace GnssProcessor {
             note(rx.entry_revalidate, "entry_revalidate");
             note(rx.resume_response != "off", "resume_response");
             note(rx.window_monitor, "window_monitor");
+            note(rx.lock_alarm, "lock_alarm");
             note(rx.sign_release, "sign_release");
             note(rx.postfit_monitor, "postfit_monitor");
             note(rx.settle_test, "settle_test");

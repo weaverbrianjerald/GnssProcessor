@@ -26,6 +26,7 @@
 #include "network/ar/RingFixDecide.hpp"   // the decision's stages
 #include "network/ar/RingFixHold.hpp"     // the hold epoch's stages
 #include "network/ar/RingFixWindow.hpp"   // the windowed residual monitor
+#include "network/ar/RingFixLock.hpp"     // the lock alarm
 #include "network/ar/RingFixTreeEdge.hpp" // the tree-edge test (card TET)
 #include "app/Application.hpp"
 #include "network/driver/Epoch.hpp"
@@ -447,6 +448,9 @@ static_assert(std::is_same_v<decltype(static_cast<SigRingFixDecideLiveHolds>(&ne
 using SigRingFixWindowMonitor = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixDecideReadings&,
                                          const RingFixDecideAudit&);   // measure only: network.ring_fix.window_monitor
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixWindowMonitor>(&networkRingFixWindowMonitor)), SigRingFixWindowMonitor>);
+using SigRingFixLockAlarm = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixDecideReadings&,
+                                     const RingFixDecideAudit&);   // measure only: network.ring_fix.lock_alarm
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixLockAlarm>(&networkRingFixLockAlarm)), SigRingFixLockAlarm>);
 using SigRingFixTreeEdgeTest = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixDecideReadings&,
                                         const RingFixDecideAudit&);   // card TET: network.ring_fix.tree_edge_test
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixTreeEdgeTest>(&networkRingFixTreeEdgeTest)), SigRingFixTreeEdgeTest>);

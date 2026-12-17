@@ -10,6 +10,7 @@
 #include "network/ar/RingFixDecide.hpp"         // the decision's stages
 #include "network/ar/RingFixHold.hpp"           // the hold epoch's stages
 #include "network/ar/RingFixWindow.hpp"         // the windowed residual monitor (measure only)
+#include "network/ar/RingFixLock.hpp"           // the lock alarm (measure only)
 #include "network/ar/RingFixTreeEdge.hpp"       // the tree-edge test (card TET)
 #include "network/qc/CrossSectionTest.hpp"         // the post-fit monitor's cross-section constants
 
@@ -446,6 +447,18 @@ void ringFixArmWindow(NetworkRingFix& rf, const NetworkConfig& nc, const Network
               kRingFixWindowO2aEpochs, kRingFixWindowO2aM, list);
 }
 
+/// The lock alarm (network.ring_fix.lock_alarm), measure only: its rule named at run start when on.
+void ringFixArmLock(NetworkRingFix& rf, const NetworkConfig& nc, const std::shared_ptr<spdlog::logger>& log) {
+    rf.lock_alarm = nc.ring_fix.lock_alarm;
+    if (!rf.lock_alarm) return;
+    log->warn("Network (ring fix): LOCK ALARM (measure only, nothing released, no product changed): every epoch, a "
+              "satellite with at least {} float links is locked when the circular mean of their signed fractions is "
+              "{:g} cycle or more from an integer, {:.0f} % lie within {:g} cycle of it and {:.0f} % exceed {:g} times "
+              "their sigma; RINGFIX lock_on / lock_off events, the live record's lock field, a run-end line.",
+              kRingFixLockMinLinks, kRingFixLockMinFracCyc, 100.0 * kRingFixLockShare, kRingFixLockNearCyc,
+              100.0 * kRingFixLockShare, kRingFixLockSigmas);
+}
+
 /// The sign release (network.ring_fix.sign_release): the window monitor's sign part, named at run start when on.
 void ringFixArmSign(NetworkRingFix& rf, const NetworkConfig& nc, const NetworkSetupResult& setup,
                     const std::shared_ptr<spdlog::logger>& log) {
@@ -553,6 +566,7 @@ void networkRingFixArm(NetworkRun& run) {
     ringFixArmSlipMask(*rf, nc, stations, log);
     ringFixArmResume(*rf, nc, log);
     ringFixArmWindow(*rf, nc, run.setup, log);
+    ringFixArmLock(*rf, nc, log);
     ringFixArmTreeEdge(*rf, nc, ctx.knobs.eq34_row_slip, log);
     ringFixArmSign(*rf, nc, run.setup, log);
     ctx.carry.ring_fix = std::move(rf);
@@ -694,6 +708,7 @@ void networkRingFixDecide(NetworkRun& run, const NetworkEpoch& ep) {
     const RingFixDecideAudit audit = networkRingFixDecideAudit(run, readings);
     networkRingFixDecideLiveHolds(run, ep, readings, audit);
     networkRingFixWindowMonitor(run, ep, readings, audit);   // measure only; no-op without the key
+    networkRingFixLockAlarm(run, ep, readings, audit);       // measure only; no-op without the key
     networkRingFixTreeEdgeTest(run, ep, readings, audit);    // card TET; no-op with the test off
     const std::vector<RingFixEvent> decisions = networkRingFixDecideLinks(run, ep, readings);
     const RingFixDecideCascades cascades = networkRingFixDecideCascades(run, ep, chain, audit);
@@ -876,6 +891,16 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   "closed by form: {}; opened {} = closed {} + open at the end {}: {}.",
                   Wm.link_epochs, Wm.with_residual, Wm.formed[0], Wm.formed[1], Wm.unscaled[0], Wm.unscaled[1], forms,
                   opened, closed, open_end, opened == closed + open_end ? "closed" : "NOT CLOSED");
+    }
+    if (rf.lock_alarm) {
+        const RingFixLockAlarm& La = rf.lock;
+        if (La.epochs_locked > 0)
+            log->warn("Network (ring fix, lock alarm, measure only): {}", ringFixLockRunEndText(La));
+        else
+            log->info("Network (ring fix, lock alarm, measure only): {}", ringFixLockRunEndText(La));
+        if (La.sat_epochs_read == 0)
+            log->warn("Network (ring fix, lock alarm): armed and read NOTHING (no satellite had {} float links at any "
+                      "epoch; standing invariant 4).", kRingFixLockMinLinks);
     }
     if (rf.settle_test) {
         const RingFixSettle& St = rf.settle;

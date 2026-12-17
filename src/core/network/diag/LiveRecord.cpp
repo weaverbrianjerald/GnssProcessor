@@ -18,6 +18,7 @@
 #include "network/state/StationParams.hpp"
 #include "network/state/RunContext.hpp"         // NetworkRunContext (knobs, counters)
 #include "network/carry/ZwdCarry.hpp"          // ZwdCarryCounters (the wet-delay alarm's reading)
+#include "network/ar/RingFix.hpp"               // NetworkRingFix (the lock alarm's reading)
 #include "products/NetworkProductEmitter.hpp"
 #include "rinex/MultiRinexSync.hpp"
 #include "config/GnssConfig.hpp"
@@ -257,11 +258,28 @@ std::string formatLiveLine(const LiveEpochLine& L, bool hold_fields) {
         appendNumber(o, L.values->s0_phase, 4);
         o += ']';
         if (L.values->zwd_clim) {
-            o += ","zwd":[";
+            o += ",\"zwd\":[";
             appendNumber(o, (*L.values->zwd_clim)[0], 4); o += ',';
             appendNumber(o, (*L.values->zwd_clim)[1], 4); o += ',';
             appendNumber(o, (*L.values->zwd_clim)[2], 1);
             o += ']';
+        }
+        if (L.values->lock) {
+            const LiveEpochValues::Lock& lk = *L.values->lock;
+            if (!lk.read) {
+                o += ",\"lock\":null";
+            } else {
+                o += ",\"lock\":[";
+                o += std::to_string(lk.sats.size());
+                o += ",{";
+                for (std::size_t k = 0; k < lk.sats.size(); ++k) {
+                    if (k > 0) o += ',';
+                    o += liveJsonString(lk.sats[k].first);
+                    o += ':';
+                    appendNumber(o, lk.sats[k].second, 3);
+                }
+                o += "}]";
+            }
         }
     }
     if (L.user) {
@@ -482,6 +500,9 @@ void networkLiveRecord(NetworkRun& run, const NetworkEpoch& ep) {
     const bool emitted = ep.emitted;
     const ZwdCarryCounters& zwd = run.ctx.counters;   // the wet-delay alarm's reading (networkZwdClimatologyAlarm)
     const bool zwd_alarm_on = run.ctx.knobs.zwd_clim_alarm_m > 0.0;
+    const NetworkRingFix* lock_rf =   // the lock alarm's reading (networkRingFixLockAlarm), null when unarmed
+        run.ctx.carry.ring_fix && run.ctx.carry.ring_fix->lock_alarm ? run.ctx.carry.ring_fix.get() : nullptr;
+    const double now_s = ep.clock.pl_now_s;
     // ---- End of the bindings ----
     if (!traces.live_record.on()) return;   // arming gate: network.trace_live_record
 
@@ -499,6 +520,12 @@ void networkLiveRecord(NetworkRun& run, const NetworkEpoch& ep) {
     if (zwd_alarm_on)
         values.zwd_clim = std::array<double, 3>{zwd.zwd_alarm_median_now_m, zwd.zwd_alarm_max_now_m,
                                                 zwd.zwd_alarm_beyond_s / 60.0};
+    if (lock_rf) {
+        LiveEpochValues::Lock lk;
+        lk.read = lock_rf->lock.now_s == now_s;   // the alarm runs in the ring fix's decision seam, not every epoch
+        if (lk.read) lk.sats = lock_rf->lock.now;
+        values.lock = lk;
+    }
 
     // The satellites: the residuals' and, on an emitted epoch, the emitted clock and the
     // emitter's discontinuity counters (the counters the solution trace prints).
