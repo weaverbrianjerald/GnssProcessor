@@ -154,3 +154,17 @@ priori X, mapping Y, gradients Z (equal; the network's gradients from <the line 
 
 To do (status open; the Oregon stage, case (c-b), `gates/oregon_ge_2026-12-16`): the seed's innovation at the user,
 (seed less the settled value) over the seed's sigma, read for users with and without gradients.
+
+## 2026-12-16: round 33 assembled (the mend 8d803b1, int 3015610 merged by fbda35a)
+
+The mend is commit 8d803b1. Int at 3015610 (the keep-test form, card KTF; the code-bias gap's antenna corrections,
+card CBG) is merged into the branch by fbda35a: the ledger JSON, `NetworkConfigTypes.hpp`, `GnssConfigLoadNetwork.cpp`,
+`CARDS.md` and the config dump merged without conflict; the ledger view was re-rendered from the merged JSON and the
+config dump regenerated (equal to the merged file). The four verifies of `docs_record.py verify` and
+`nom_epoch_lint.py` pass on fbda35a.
+
+Plain Debug build of fbda35a: no error; 3 warnings, all C4828 (a character in a source comment), the three of rounds
+31 and 32. The 2 new cases of the mend and the 80 of the plane, seed, product and tail suites pass; the full suite in
+six shards, 6,458 cases in 917 suites: 6,352 passed, 106 skipped, 0 failed (223 s wall). Records:
+`D:/GnssProcessorSupport/gates/regional_wire_1216/` (`build_dbg_*.out`, `new_cases.out`, `suite.out`). The plan of
+build round 33: `D:/GnssProcessorSupport/gates/merge_1216r33/PLAN.md`.
