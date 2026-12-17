@@ -106,6 +106,8 @@ NetworkParamRegistry NetworkParamRegistry::build(const NetworkKnobs& k, const Gn
         s.source = "filter.process_noise.sat_clock_q";
         if (k.cta_on)
             s.source += "; anchored at network.clock_anchor_q, floor network.clock_anchor_var_floor_m2";
+        if (!k.cta_q_classes.empty())
+            s.source += "; anchored rate by satellite where network.clock_anchor_q_classes names one";
         if (k.clk_model_on)
             s.source += "; network.clock_model: the two-state oscillator carries the clock, "
                         "not this fold";

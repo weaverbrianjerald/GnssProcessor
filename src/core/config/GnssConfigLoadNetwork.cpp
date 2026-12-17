@@ -10417,6 +10417,66 @@ namespace GnssProcessor {
         network_clock_anchor_q_ =
             jval<double>(json, "network.clock_anchor_q",
                          "network_clock_anchor_q", 1e-4);
+        // The anchor's rate classes (network/solve/ClockAnchorQClass): a list of {"system", "block", "q"} or
+        // {"sats", "q"}; empty (default) is one rate for every satellite.  A malformed entry is an error, never a
+        // silent default: a class that does not load would leave a noisy clock under the narrow rate.
+        network_config_->clock_anchor_q_classes.clear();
+        if (jhas(json, "network.clock_anchor_q_classes", "")) {
+            const nlohmann::json& arr = jsection(json, "network.clock_anchor_q_classes", "");
+            if (!arr.is_array()) {
+                log->error("Network: network.clock_anchor_q_classes must be an array of objects such as {}.",
+                           R"([{"system": "G", "block": "BLOCK IIR-M", "q": 6e-5}, {"sats": ["G27"], "q": 2e-5}])");
+                return false;
+            }
+            std::set<std::pair<char, std::string>> seen_blocks;
+            std::set<std::string> seen_sats;
+            for (const auto& v : arr) {
+                const bool obj = v.is_object();
+                const std::string sys   = obj && v.contains("system") && v["system"].is_string()
+                                              ? v["system"].get<std::string>() : std::string{};
+                const std::string block = obj && v.contains("block") && v["block"].is_string()
+                                              ? v["block"].get<std::string>() : std::string{};
+                const double q = obj && v.contains("q") && v["q"].is_number() ? v["q"].get<double>() : 0.0;
+                std::vector<std::string> sats;
+                bool sats_ok = obj && v.contains("sats") && v["sats"].is_array() && !v["sats"].empty();
+                if (sats_ok)
+                    for (const auto& s : v["sats"]) {
+                        const std::string id = s.is_string() ? s.get<std::string>() : std::string{};
+                        if (id.size() != 3 || !std::isalpha(static_cast<unsigned char>(id[0]))
+                            || !std::isdigit(static_cast<unsigned char>(id[1]))
+                            || !std::isdigit(static_cast<unsigned char>(id[2]))) {
+                            sats_ok = false;
+                            break;
+                        }
+                        sats.push_back(id);
+                    }
+                const bool is_block = sys.size() == 1 && !block.empty() && !(obj && v.contains("sats"));
+                const bool is_list  = sats_ok && sys.empty() && block.empty();
+                if (!(is_block || is_list) || !(q > 0.0) || !std::isfinite(q)) {
+                    log->error("Network: network.clock_anchor_q_classes: each entry needs either \"system\" (one "
+                               "letter) and \"block\" (the ATX block type), or \"sats\" (a list such as "
+                               "[\"G27\"]), never both, and \"q\" (> 0, m^2/s): {}", v.dump());
+                    return false;
+                }
+                if (is_block && !seen_blocks.insert({sys[0], block}).second) {
+                    log->error("Network: network.clock_anchor_q_classes: the class {} '{}' is listed twice.",
+                               sys, block);
+                    return false;
+                }
+                for (const std::string& s : sats)
+                    if (!seen_sats.insert(s).second) {
+                        log->error("Network: network.clock_anchor_q_classes: the satellite {} is named twice.", s);
+                        return false;
+                    }
+                network_config_->clock_anchor_q_classes.push_back(
+                    NetworkClockQClass{is_block ? sys[0] : 'G', block, sats, q});
+            }
+            if (!network_config_->clock_anchor_q_classes.empty() && !network_clock_temporal_anchor_) {
+                log->error("Network: network.clock_anchor_q_classes needs network.clock_temporal_anchor: the "
+                           "classes are rates of the anchored fold, and without the anchor nothing folds at them.");
+                return false;
+            }
+        }
         network_clock_anchor_var_floor_m2_ =
             jval<double>(json, "network.clock_anchor_var_floor_m2",
                          "network_clock_anchor_var_floor_m2", 0.0);

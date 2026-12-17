@@ -2411,6 +2411,24 @@ namespace GnssProcessor {
     };
 
     /**
+     * @brief One rate class of the satellite clock anchor: the satellites of one block, or the satellites named,
+     *        take their own anchored random-walk rate (@c network.clock_anchor_q_classes).
+     *
+     * A class names either a block (@ref system and @ref block: every satellite of that constellation whose
+     * antenna file's block type at the run's start matches, compared without spaces and in upper case) or a list
+     * of satellites (@ref sats, e.g. "G27"), never both.  A satellite named in a list takes the first list naming
+     * it; else the first block class whose block it has; else @c network.clock_anchor_q.  The rate replaces
+     * @c network.clock_anchor_q wherever the anchor reads it for that satellite: the anchored fold, the pinned
+     * pivot's walk in the pivot frame and the clock-level monitor's contrast.
+     */
+    struct NetworkClockQClass {
+        char                     system{ 'G' };   ///< Constellation letter of a block class ('G'); unused for a list.
+        std::string              block{};         ///< ATX block type of a block class ("BLOCK IIR-M"); empty for a list.
+        std::vector<std::string> sats{};          ///< The satellites of a list class ("G27"); empty for a block class.
+        double                   q_m2ps{ 0.0 };   ///< The class's anchored random-walk rate (m^2/s), > 0.
+    };
+
+    /**
      * @brief The in-run estimate of each satellite's band-5 phase-bias drift (@c network.sat_phase_bias_drift.*;
      *        network/carry/PhaseBiasDrift.hpp).
      *
@@ -2794,6 +2812,14 @@ namespace GnssProcessor {
         /// @c network.sat_phase_bias_drift.*: the in-run band-5 phase-bias drift estimate (NetworkPbDriftConfig).
         /// Takes precedence over a class for a drifting satellite.  Fingerprinted when enabled.
         NetworkPbDriftConfig sat_phase_bias_drift{};
+        /// @c network.clock_anchor_q_classes: the satellite clock anchor's rate classes, a list of objects
+        /// {"system": "G", "block": "BLOCK IIR-M", "q": 6e-5} or {"sats": ["G27", "E19"], "q": 2e-5}
+        /// (NetworkClockQClass).  An anchored satellite of a class folds at the class's rate instead of
+        /// network.clock_anchor_q; the pinned pivot's walk in the pivot frame (network.clock_pivot_frame_q) and the
+        /// clock-level monitor's contrast take the same rate.  Needs network.clock_temporal_anchor (refused
+        /// without it).  The blocks are resolved once at setup (network/solve/ClockAnchorQClass).  Fingerprinted
+        /// when non-empty.  Empty (default): one rate for every satellite, byte-identical.
+        std::vector<NetworkClockQClass> clock_anchor_q_classes{};
         /// A network station contributes, as code-only rows, every allow-listed band-1
         /// code it reports for a satellite besides the code its canonical latch selected
         /// (docs/record/refound/SCC_second_code_channel_2026-09-21.md, R1).

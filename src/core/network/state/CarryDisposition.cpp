@@ -11,6 +11,7 @@
 #include "network/solve/ClockAnchor.hpp"
 #include "network/carry/PivotFrameQ.hpp"
 #include "network/carry/PhaseBiasQClass.hpp"   // networkPhaseBiasQ
+#include "network/solve/ClockAnchorQClass.hpp"  // networkClockAnchorQ (the pivot's own anchored rate)
 #include "math/TimeUtils.hpp"
 
 #include <algorithm>
@@ -195,9 +196,13 @@ void networkCarryPivotFrame(NetworkRunContext& ctx) {
     // per-satellite rate, the anchor's q with the anchor armed (the measured walk of
     // the corrections) and the legacy rate without it.  The legacy rate is not used for an
     // armed anchor: under the anchor it is the LOOSE decoupling bound, not a walk.  A
-    // carried pivot (no current posture carries one) uses its own decided rate.
-    const double r_model = ctx.knobs.cta_on ? ctx.knobs.cta_q
-                                            : ctx.params.q(SharedParamKind::Clock);
+    // carried pivot (no current posture carries one) uses its own decided rate.  Under the anchor's rate classes
+    // (network.clock_anchor_q_classes) the pinned pivot's rate is its own class's.
+    const auto r_model = [&](const std::string& pivot) {
+        return ctx.knobs.cta_on
+                   ? networkClockAnchorQ(ctx.knobs.cta_q_classes, ctx.entities.sats, pivot, ctx.knobs.cta_q)
+                   : ctx.params.q(SharedParamKind::Clock);
+    };
     std::map<char, double> rate_of;
     net::forEach(ctx.entities.constellations, &net::ConstellationState::pfq_pivot,
                  [&](System sys, const std::string& sat) {
@@ -211,7 +216,7 @@ void networkCarryPivotFrame(NetworkRunContext& ctx) {
             if (pv->fold.anchored) ++C.pivot_anchored;
             else                   ++C.pivot_loose;
         } else {
-            r = r_model;
+            r = r_model(sat);
             ++C.pivot_model;
         }
         rate_of[cc] = r;

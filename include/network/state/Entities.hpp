@@ -331,8 +331,10 @@ struct SatelliteState {
     std::optional<int> clm_prev_pidx;
     /// The satellite's block label at the run's start ("BLOCKIIF", from its antenna entry "G08_BLOCKIIF_G048" as
     /// SatAttitude::blockAttitudeLaw reads it), written once at setup by
-    /// networkPhaseBiasQClassArm (network/carry/PhaseBiasQClass.cpp) and only when
-    /// network.sat_phase_bias_q_classes is non-empty; read by networkPhaseBiasQ.  Absent: no class applies.
+    /// networkPhaseBiasQClassArm (network/carry/PhaseBiasQClass.cpp) when network.sat_phase_bias_q_classes is
+    /// non-empty and by networkClockAnchorQClassArm (network/solve/ClockAnchorQClass.cpp) when
+    /// network.clock_anchor_q_classes names a block, both through networkResolveSatelliteBlocks; read by
+    /// networkPhaseBiasQ and networkClockAnchorQ.  Absent: no block class applies.
     /// ColdStart: re-derived from the antenna file at every setup, a warm resume included.
     std::optional<std::string> block;
     /// The in-run band-5 phase-bias drift state (network.sat_phase_bias_drift; network/carry/PhaseBiasDrift.hpp):
