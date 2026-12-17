@@ -76,7 +76,9 @@ One source for every position, the registry's (`OREGON_LOADING.md`, `OTL_FILE_CH
 
 Why: today's reference files would give the 26 stations and 4 users the EOT20 grid, which inland carries the daily
 constituents 1.25 to 1.30 times the registry's (8 to 18 mm peak to peak in height beside a registry station), so a
-mixture of the two sources steps between neighbours. Which source is right inland is likely the registry, not shown.
+mixture of the two sources steps between neighbours. Which source is right inland is shown (2026-12-16): the registry.
+Twelve single-receiver runs at five inland sites follow it with a fitted factor of 0.98 +- 0.08 on its loading against
+0.69 +- 0.06 on the grid's (card OTLG, section 8, "The witness, read").
 The reference files are unchanged. The grid's error inland in the western US is recorded in card
 [OTLG](../cards/network-vehicle/OTLG-OCEAN-LOADING-GRID-FALLBACK.md).
 
@@ -252,8 +254,12 @@ passed. In the user logs every verdict is Galileo (13 satellites) and every one 
 
 Median minutes per start before the first lasting hold in (c-b) (`og_gate.py`, `out/cb_gate.log`): the first ten
 epochs (`min_epochs`) 5.0, `success_rate` 2.5, a fix not yet lasting 0.5, `ratio_low` 0, `no_nl_candidate` 0,
-`pair_frac` 0 (12 starts wait longer there than in (b), +19.5 min summed). The gate of the first ten epochs concerns the
-reference rows too and is an item of its own.
+`pair_frac` 0 (12 starts wait longer there than in (b), +19.5 min summed). The 5.0 minutes of the first ten epochs are
+the rule's name for the epochs in which no search runs, not a wait it adds: at the first epoch the rule lets through,
+every one of the 98 starts is refused by the success rate, the ratio or a missing wide lane (72, 23 and 3), and a count
+of 1 leaves the middle first lasting hold of (c-b) at 8.50 minutes (13 starts sooner, 18.0 min in all, none later, 0
+integers different). The count binds at none of 984 starts read and stays at 10
+(`D:/GnssProcessorSupport/gates/ge_port_2026-12-06/FIRST_EPOCHS_SPEC.md`, sections 2 and 6).
 
 ## 11. What is not shown
 
