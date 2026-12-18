@@ -92,6 +92,23 @@ struct ArWlcStageTestAccess {
     static bool isHeld(const AmbiguityResolver& r, const std::string& key) {
         return r.held_pairs_.count(key) > 0;
     }
+    /// The wide-lane memory's pruning at @p now_s [continuous GPS seconds].
+    static void prune(AmbiguityResolver& r, double now_s) { r.pruneWlBranchRuns_(now_s); }
+    /// Put one persistence run of the wide-lane decision in the memory.
+    static void addBranchRun(AmbiguityResolver& r, const std::string& key, const WlBranchRun& run) {
+        r.wl_branch_runs_[key] = run;
+    }
+    static std::size_t branchRunCount(const AmbiguityResolver& r) { return r.wl_branch_runs_.size(); }
+    /// The settle test of one pair at @p now_s [continuous GPS seconds], with a float of @p w and @p sigma [cycles].
+    static std::optional<WlSettleTest> settled(AmbiguityResolver& r, const std::string& key, const Pair& p_hi,
+                                               const Pair& p_lo, double w, double sigma, double now_s) {
+        return r.wideLaneSettled_(key, p_hi, p_lo, AmbiguityResolver::FloatWidelane{ w, sigma }, now_s);
+    }
+    /// How many floats the settle history of @p key holds.
+    static std::size_t settleFloats(const AmbiguityResolver& r, const std::string& key) {
+        const auto it = r.wl_settle_runs_.find(key);
+        return it == r.wl_settle_runs_.end() ? 0 : it->second.floats.size();
+    }
 };
 
 } // namespace GnssProcessor

@@ -280,8 +280,8 @@ TEST(ArWlBranchPersistenceTest, ARunReachingThePersistenceTimeBecomesRipe) {
     step = stepWlBranchPersistence(run, true, 4, 220.0, 120.0);
     EXPECT_TRUE(step.ripe);
     EXPECT_DOUBLE_EQ(step.persisted_s, 120.0);
-    EXPECT_DOUBLE_EQ(step.run.began_tow, 100.0);
-    EXPECT_DOUBLE_EQ(step.run.last_tow, 220.0);
+    EXPECT_DOUBLE_EQ(step.run.began_s, 100.0);
+    EXPECT_DOUBLE_EQ(step.run.last_s, 220.0);
 }
 
 TEST(ArWlBranchPersistenceTest, AChangeOfIntegerRestartsTheRun) {
@@ -289,7 +289,7 @@ TEST(ArWlBranchPersistenceTest, AChangeOfIntegerRestartsTheRun) {
     const auto step = stepWlBranchPersistence(run, true, 5, 210.0, 120.0);
     ASSERT_TRUE(step.keep);
     EXPECT_EQ(step.run.integer, 5);
-    EXPECT_DOUBLE_EQ(step.run.began_tow, 210.0);
+    EXPECT_DOUBLE_EQ(step.run.began_s, 210.0);
     EXPECT_FALSE(step.ripe);
     EXPECT_DOUBLE_EQ(step.persisted_s, 0.0);
 }
@@ -310,17 +310,17 @@ TEST(ArWlBranchPersistenceTest, AGapLongerThanThePersistenceTimeRestartsTheRun) 
     const WlBranchRun run{ 4, 100.0, 150.0 };
     // 120 s after the last decisive epoch is still continuous, 121 s is not.
     const auto kept = stepWlBranchPersistence(run, true, 4, 270.0, 120.0);
-    EXPECT_DOUBLE_EQ(kept.run.began_tow, 100.0);
+    EXPECT_DOUBLE_EQ(kept.run.began_s, 100.0);
     EXPECT_TRUE(kept.ripe);
     const auto lost = stepWlBranchPersistence(run, true, 4, 271.0, 120.0);
-    EXPECT_DOUBLE_EQ(lost.run.began_tow, 271.0);
+    EXPECT_DOUBLE_EQ(lost.run.began_s, 271.0);
     EXPECT_FALSE(lost.ripe);
 }
 
 TEST(ArWlBranchPersistenceTest, TheGapLimitIsAtLeastOneSecond) {
     const WlBranchRun run{ 4, 100.0, 100.0 };
-    EXPECT_DOUBLE_EQ(stepWlBranchPersistence(run, true, 4, 101.0, 0.5).run.began_tow, 100.0);
-    EXPECT_DOUBLE_EQ(stepWlBranchPersistence(run, true, 4, 101.5, 0.5).run.began_tow, 101.5);
+    EXPECT_DOUBLE_EQ(stepWlBranchPersistence(run, true, 4, 101.0, 0.5).run.began_s, 100.0);
+    EXPECT_DOUBLE_EQ(stepWlBranchPersistence(run, true, 4, 101.5, 0.5).run.began_s, 101.5);
 }
 
 TEST(ArWlBranchPersistenceTest, APersistenceOfZeroIsRipeAtOnce) {
@@ -332,10 +332,10 @@ TEST(ArWlBranchPersistenceTest, APersistenceOfZeroIsRipeAtOnce) {
 }
 
 TEST(ArWlBranchPersistenceTest, ATimeThatRunsBackwardRestartsTheRun) {
-    // A week rollover: the time of week falls below the last decisive time.
+    // A clock that runs back below the last decisive time (the week's roll no longer does: continuous seconds).
     const WlBranchRun run{ 4, 604000.0, 604790.0 };
     const auto step = stepWlBranchPersistence(run, true, 4, 10.0, 120.0);
-    EXPECT_DOUBLE_EQ(step.run.began_tow, 10.0);
+    EXPECT_DOUBLE_EQ(step.run.began_s, 10.0);
     EXPECT_FALSE(step.ripe);
 }
 

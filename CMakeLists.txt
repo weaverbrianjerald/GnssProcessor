@@ -1055,6 +1055,7 @@ add_executable(gnss_tests
     tests/test_post_fit_event_log.cpp
     tests/test_postfit_screen_trace.cpp
     tests/test_ar_wl_branch_reasons.cpp
+    tests/test_ar_wl_week_roll.cpp
     tests/test_ar_wl_arc_success_rate.cpp
     tests/test_ar_extra_signals.cpp
     tests/test_ar_hold_release.cpp
