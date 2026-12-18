@@ -444,6 +444,10 @@ namespace GnssProcessor {
         /// network.station_position_frame "rate_nnt" with the prior on: the harvest removes the mean
         /// change of the carried positions (the no-net-translation condition on the rate).
         bool pos_frame_nnt{};
+        /// network.station_position_sigma_by_station with the prior on: the stations born at their own
+        /// sigmas, each out of the frame condition's set (stationPositionOwnSigma reads it).  Empty: every
+        /// station at @ref pos_sigma_h_m and @ref pos_sigma_u_m.
+        std::vector<NetworkStationPositionSigma> pos_sigma_by_station{};
         /// The carried slant-iono columns join the F3 block: @ref iono_blk and @ref pl_blk_on.
         /// Read by networkPassB_ and networkLocalCarryHarvest.
         bool iono_blk_on{};

@@ -2473,6 +2473,22 @@ namespace GnssProcessor {
     };
 
     /**
+     * @brief One station born at its own sigmas under the station position prior
+     *        (@c network.station_position_sigma_by_station; network/carry/StationPositionPrior.hpp).
+     *
+     * The station's east, north and up offsets are born at 0 under these sigmas instead of the network's
+     * (@c network.station_position_sigma_h_m and @c network.station_position_sigma_u_m): a station whose
+     * coordinate is known to be wrong is opened so that the data can move it.  The station is out of the frame
+     * condition's set: its change does not enter the mean that the condition removes, so its learning moves the
+     * other stations not at all (the mean is still removed from it, so it stays in the network's frame).
+     */
+    struct NetworkStationPositionSigma {
+        std::string station{};          ///< The station's name, as in @c network.stations.
+        double      sigma_h_m{ 0.0 };   ///< Its birth sigma of the east and north offsets (m), each axis, > 0.
+        double      sigma_u_m{ 0.0 };   ///< Its birth sigma of the up offset (m): > 0, or 0 when the network holds up.
+    };
+
+    /**
      * @brief The in-run estimate of each satellite's band-5 phase-bias drift (@c network.sat_phase_bias_drift.*;
      *        network/carry/PhaseBiasDrift.hpp).
      *
@@ -2931,6 +2947,14 @@ namespace GnssProcessor {
         /// the frame stays the roster's mean and a station leaving or joining steps nothing.  "none": the
         /// common translation is left to the data and the priors (a test of what the condition prevents).
         std::string station_position_frame{"rate_nnt"};
+        /// @c network.station_position_sigma_by_station: stations born at their own sigmas, a list of objects
+        /// {"station": "S48000SIM", "sigma_h_m": 0.05, "sigma_u_m": 0.10} (NetworkStationPositionSigma).  A
+        /// listed station is out of the frame condition's set.  Each station at most once and named in
+        /// @c network.stations; sigma_h_m above 0; sigma_u_m above 0, or 0 exactly when
+        /// @c network.station_position_sigma_u_m is 0 (up is held or carried for every station alike).  Read
+        /// only with @c network.station_position_prior; fingerprinted when non-empty.  Empty (default): every
+        /// station at the network's sigmas, byte-identical.
+        std::vector<NetworkStationPositionSigma> station_position_sigma_by_station{};
         /// A network station contributes, as code-only rows, every allow-listed band-1
         /// code it reports for a satellite besides the code its canonical latch selected
         /// (docs/record/refound/SCC_second_code_channel_2026-09-21.md, R1).

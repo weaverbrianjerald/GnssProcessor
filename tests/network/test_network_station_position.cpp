@@ -24,6 +24,10 @@
  *  8. The loader: both birth sigmas required, sigma_u 0 accepted, negative rates and an unknown
  *     frame refused, the station-block interlock.
  *
+ * Also: the stations at their own sigmas (network.station_position_sigma_by_station, the
+ * per-station override of round 42): the loader's grammar, the birth rows at the station's own
+ * sigmas, the station out of the frame set, the registry's note.
+ *
  * Not here: case 7 (the snapshot record; the entry is a cold start in this step), cases 9 and
  * 10 (the station verdict's responses and the innovation test, later steps), and the two-epoch
  * batch equality of case 5, which needs a solved run of two epochs.
@@ -377,8 +381,8 @@ struct FrameBench {
     GnssConfig                      cfg;
     std::unique_ptr<NetworkTestRun> run;
 
-    FrameBench(const std::string& tag, const std::string& frame) {
-        EXPECT_TRUE(loadInto(tag, networkConfig(onPosture("0.10", frame)), cfg));
+    FrameBench(const std::string& tag, const std::string& frame, const std::string& extra = "") {
+        EXPECT_TRUE(loadInto(tag, networkConfig(onPosture("0.10", frame) + extra), cfg));
         run = std::make_unique<NetworkTestRun>(cfg);
         for (int i = 0; i < 3; ++i) {
             run->setup().stations.emplace_back();
@@ -956,4 +960,143 @@ TEST(StationPositionInventory, TheNoteFollowsTheDisposition) {
     ASSERT_FALSE(carried.empty());
     EXPECT_NE(carried.find("carried in the station block"), std::string::npos) << carried;
     EXPECT_NE(carried.find("network.station_position_prior"), std::string::npos) << carried;
+}
+
+// ===========================================================================================
+// The stations at their own sigmas (network.station_position_sigma_by_station)
+// ===========================================================================================
+
+namespace {
+
+/// The list entry of one station at its own sigmas.
+std::string ownSigmaEntry(const std::string& station, const std::string& sigma_h, const std::string& sigma_u) {
+    return "{ \"station\": \"" + station + "\", \"sigma_h_m\": " + sigma_h + ", \"sigma_u_m\": " + sigma_u + " }";
+}
+
+/// The key with @p entries (already formatted, comma separated).
+std::string ownSigmaKey(const std::string& entries) {
+    return "    \"station_position_sigma_by_station\": [ " + entries + " ],\n";
+}
+
+constexpr double kOwnH = 0.20;   // the own sigmas of the cases
+constexpr double kOwnU = 0.30;
+
+}  // namespace
+
+TEST(StationPositionOwnSigma, TheListIsReadAndTheKnobsFollow) {
+    GnssConfig cfg;
+    ASSERT_TRUE(loadInto("own_on", networkConfig(onPosture() + ownSigmaKey(ownSigmaEntry("BBBB", "0.20", "0.30"))),
+                         cfg));
+    const NetworkConfig& nc = cfg.getNetworkConfig();
+    ASSERT_EQ(nc.station_position_sigma_by_station.size(), 1u);
+    EXPECT_EQ(nc.station_position_sigma_by_station[0].station, "BBBB");
+    EXPECT_EQ(nc.station_position_sigma_by_station[0].sigma_h_m, kOwnH);
+    EXPECT_EQ(nc.station_position_sigma_by_station[0].sigma_u_m, kOwnU);
+    const NetworkKnobs k = NetworkKnobs::snapshot(cfg, nc);
+    ASSERT_EQ(k.pos_sigma_by_station.size(), 1u);
+    ASSERT_NE(stationPositionOwnSigma(k, "BBBB"), nullptr);
+    EXPECT_EQ(stationPositionOwnSigma(k, "AAAA"), nullptr);
+    EXPECT_EQ(stationPositionBirthSigma(k, "BBBB", 0), kOwnH);
+    EXPECT_EQ(stationPositionBirthSigma(k, "BBBB", 1), kOwnH);
+    EXPECT_EQ(stationPositionBirthSigma(k, "BBBB", 2), kOwnU);
+    EXPECT_EQ(stationPositionBirthSigma(k, "AAAA", 0), kSigH);
+    EXPECT_EQ(stationPositionBirthSigma(k, "AAAA", 2), kSigU);
+}
+
+TEST(StationPositionOwnSigma, EmptyByDefaultAndIgnoredWithThePriorOff) {
+    GnssConfig on;
+    ASSERT_TRUE(loadInto("own_default", networkConfig(onPosture()), on));
+    EXPECT_TRUE(on.getNetworkConfig().station_position_sigma_by_station.empty());
+    EXPECT_TRUE(NetworkKnobs::snapshot(on, on.getNetworkConfig()).pos_sigma_by_station.empty());
+    GnssConfig off;
+    ASSERT_TRUE(loadInto("own_off", networkConfig(std::string(kBlockPosture)
+                                                  + ownSigmaKey(ownSigmaEntry("BBBB", "0.20", "0.30"))), off));
+    EXPECT_TRUE(off.getNetworkConfig().station_position_sigma_by_station.empty());
+    EXPECT_TRUE(NetworkKnobs::snapshot(off, off.getNetworkConfig()).pos_sigma_by_station.empty());
+}
+
+TEST(StationPositionOwnSigma, MalformedEntriesAreRefused) {
+    const std::string on = onPosture();
+    auto refused = [&](const std::string& tag, const std::string& key) {
+        GnssConfig cfg;
+        return !loadInto(tag, networkConfig(on + key), cfg);
+    };
+    EXPECT_TRUE(refused("own_obj", "    \"station_position_sigma_by_station\": { \"station\": \"BBBB\" },\n"));
+    EXPECT_TRUE(refused("own_noh", ownSigmaKey("{ \"station\": \"BBBB\", \"sigma_u_m\": 0.3 }")));
+    EXPECT_TRUE(refused("own_extra", ownSigmaKey("{ \"station\": \"BBBB\", \"sigma_h_m\": 0.2, \"sigma_u_m\": 0.3, "
+                                                 "\"q\": 1 }")));
+    EXPECT_TRUE(refused("own_h0", ownSigmaKey(ownSigmaEntry("BBBB", "0.0", "0.30"))));
+    EXPECT_TRUE(refused("own_uneg", ownSigmaKey(ownSigmaEntry("BBBB", "0.20", "-0.1"))));
+    EXPECT_TRUE(refused("own_u0", ownSigmaKey(ownSigmaEntry("BBBB", "0.20", "0.0"))));   // the network carries up
+    EXPECT_TRUE(refused("own_unknown", ownSigmaKey(ownSigmaEntry("ZZZZ", "0.20", "0.30"))));
+    EXPECT_TRUE(refused("own_twice", ownSigmaKey(ownSigmaEntry("BBBB", "0.20", "0.30") + ", "
+                                                 + ownSigmaEntry("BBBB", "0.10", "0.30"))));
+    // With up held for the network, a listed station holds it too.
+    GnssConfig held;
+    EXPECT_FALSE(loadInto("own_upheld_bad",
+                          networkConfig(onPosture("0.0") + ownSigmaKey(ownSigmaEntry("BBBB", "0.20", "0.30"))), held));
+    GnssConfig held_ok;
+    EXPECT_TRUE(loadInto("own_upheld_ok",
+                         networkConfig(onPosture("0.0") + ownSigmaKey(ownSigmaEntry("BBBB", "0.20", "0.0"))), held_ok));
+}
+
+TEST(StationPositionOwnSigma, BirthRowsAtTheStationsOwnSigmas) {
+    PriorRun run("own_birth", onPosture() + ownSigmaKey(ownSigmaEntry("AAAA", "0.20", "0.30")));
+    StationAssembly R = run.slotFor(3);
+    run.rows(R);
+    ASSERT_EQ(R.A_r.rows(), 3);
+    const double want_w[3] = {1.0 / (kOwnH * kOwnH), 1.0 / (kOwnH * kOwnH), 1.0 / (kOwnU * kOwnU)};
+    for (Eigen::Index k = 0; k < 3; ++k) {
+        EXPECT_NEAR(R.w(k), want_w[k], 1e-9) << k;
+        EXPECT_EQ(R.y(k), 0.0) << k;
+    }
+    EXPECT_EQ(R.pos_birth_rows, 3);
+    EXPECT_EQ(R.pos_own_birth_rows, 3);
+}
+
+TEST(StationPositionOwnSigma, AnUnlistedStationKeepsTheNetworksSigmas) {
+    PriorRun run("own_other", onPosture() + ownSigmaKey(ownSigmaEntry("BBBB", "0.20", "0.30")));
+    StationAssembly R = run.slotFor(3);
+    run.rows(R);   // station AAAA
+    ASSERT_EQ(R.A_r.rows(), 3);
+    EXPECT_NEAR(R.w(0), 1.0 / (kSigH * kSigH), 1e-9);
+    EXPECT_NEAR(R.w(2), 1.0 / (kSigU * kSigU), 1e-9);
+    EXPECT_EQ(R.pos_birth_rows, 3);
+    EXPECT_EQ(R.pos_own_birth_rows, 0);
+}
+
+TEST(StationPositionOwnSigma, AListedStationIsOutOfTheFrameSet) {
+    const std::string own = ownSigmaKey(ownSigmaEntry("CCCC", "0.20", "0.30"));
+    const Eigen::Vector3d a0(0.010, -0.004, 0.020), b0(-0.006, 0.012, -0.015), c0(0.002, 0.003, -0.004);
+    const Eigen::Vector3d a1(0.013, -0.001, 0.026), b1(-0.002, 0.015, -0.011);
+    FrameBench small("own_frame_small", "rate_nnt", own);
+    FrameBench large("own_frame_large", "rate_nnt", own);
+    for (FrameBench* b : {&small, &large}) b->harvest(kTow0, {a0, b0, c0});
+    const Eigen::Vector3d c1_small = c0 + Eigen::Vector3d(0.001, 0.001, 0.001);
+    const Eigen::Vector3d c1_large = c0 + Eigen::Vector3d(0.050, -0.030, 0.080);
+    small.harvest(kTow0 + kEpochS, {a1, b1, c1_small});
+    large.harvest(kTow0 + kEpochS, {a1, b1, c1_large});
+    // CCCC was carried before, yet its learning moves AAAA and BBBB not at all.
+    for (int i = 0; i < 2; ++i)
+        for (Eigen::Index a = 0; a < 3; ++a)
+            EXPECT_DOUBLE_EQ(small.offset(i)(a), large.offset(i)(a)) << i << " " << a;
+    // The frame set is AAAA and BBBB: no mean change left there.
+    const Eigen::Vector3d dA = enuToEcef(0) * (large.offset(0) - a0);
+    const Eigen::Vector3d dB = enuToEcef(1) * (large.offset(1) - b0);
+    EXPECT_LT((dA + dB).cwiseAbs().maxCoeff(), 1e-12);
+    // The frame set's mean is still removed from CCCC.
+    const Eigen::Vector3d m = 0.5 * (enuToEcef(0) * (a1 - a0) + enuToEcef(1) * (b1 - b0));
+    EXPECT_LT((large.offset(2) - (c1_large - stationPositionEnuOf(m, kEcef[2]))).cwiseAbs().maxCoeff(), 1e-12);
+}
+
+TEST(StationPositionOwnSigma, TheRegistryNamesTheListedStations) {
+    GnssConfig cfg;
+    ASSERT_TRUE(loadInto("own_reg", networkConfig(onPosture() + ownSigmaKey(ownSigmaEntry("BBBB", "0.20", "0.30"))),
+                         cfg));
+    const NetworkKnobs k = NetworkKnobs::snapshot(cfg, cfg.getNetworkConfig());
+    const NetworkParamRegistry r = NetworkParamRegistry::build(k, cfg);
+    const ParamSpec& p = r.spec(NetworkParamKind::RxPosition);
+    EXPECT_NEAR(p.birth_var_m2, kSigH * kSigH, 1e-15);   // the network's, as stated for every station
+    EXPECT_NE(p.source.find("own birth sigmas at 1 station(s)"), std::string::npos) << p.source;
+    EXPECT_NE(p.source.find("network.station_position_sigma_by_station"), std::string::npos) << p.source;
 }
