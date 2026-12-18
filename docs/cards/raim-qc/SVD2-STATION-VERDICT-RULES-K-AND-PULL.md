@@ -245,3 +245,69 @@ M3's naming came 20 minutes after round 44's, 2 hours 20 minutes before round 44
 - **Suite** on d2d122a (the engine's sources at 5205884 and the card's text), Debug, `scripts/unit_shards.py`, 3 shards
   (`gates/station_verdict_r44/suite_r44`): 6,820 cases in 1,013 suites, 6,713 passed, 107 skipped, 0 failed (626 s
   wall); `gnss_simulator_selftest` 99 of 99.
+
+## 2026-12-18 13:33: the eight-day table, results (engine m1218r44b)
+
+The 24 networks of section 7 and 476 user runs, every exit 0 (`runs_e8`); the page for the author:
+`gates/station_verdict_r44/E8_TABLE_FOR_THE_AUTHOR.md`; grades `out_e8_nets.txt`, `out_e8_users.txt`,
+`out_e8_holds.txt`, `out_e8_tally.txt` (`e8_grade.py`). Thin sectors: the receivers with two or fewer network stations
+within 3,000 km (BADG, CHTI, KOKB, SCRZ, UTQI).
+
+- **Named.** Rule F and the pull: nobody, in any column, on any day (the pull's windows at its bar inside the floor of
+  moved: 0 to 57 a run). Rule K at two windows: MAJU on day 147 at 04:20, back at its held coordinate at 05:51. Rule K
+  at one window: SOLO and GUAM (146), MAJU (147, not settled by 06:00), COCO (153), WARK (154), each back at its held
+  coordinate after 54 to 80 minutes with an up offset of 1.6 to 3.4 cm; and **LCK4 (155) at 02:00, adopted at 03:06:30
+  8.97 cm lower in height (E +0.3, N -0.4 cm, stated sigma 1.0 cm), a wrong adoption**: the network with LCK4 in (two
+  windows) carries it 0.5 cm low under the prior, and after the adoption pulls it back up by 2.0 cm by 06:00. No
+  receiver lies within 3,000 km of LCK4.
+- **The 17 receivers** (272 starts a column). Against the record, POHN apart (256 starts): median 0.0 mm in each
+  column, 2 starts worse by more than 2 mm (largest +2.6 mm, SCRZ), none by more than 5 mm, every day's median first
+  lasting hold unchanged. Rule K and the pull against the control: at two windows 248 of 272 starts identical to the
+  byte, none moved by more than 1 mm; at one window 5 by more than 1 mm, 3 by more than 5 mm (KOKB -5.5 mm, POHN
+  +16.9 and -11.7 mm). POHN apart: its GPS-only start of day 146 settles at 3.33 cm in the record and 7.83 cm, never
+  holding, with the prior alone (at 3 mm / 6 mm: +0.8 mm, while its GPS plus Galileo start loses 1.98 cm), a flip.
+- **Contradicted holds**, eight days: record 136, control 128, rule K at two windows 130, at one window 134.
+- **Forecast against result**: K at one window 6 station-days (5 to 7, shown); at two windows 1 (1 to 3; COCO on day
+  153 not named); the pull nobody (as forecast); products equal to the control's wherever nobody is named (12 of 12);
+  missed: "every proof ends at the held coordinate or unsettled" (LCK4 adopted).
+- **The managing session's rulings (13:15)**: rule K's arming candidate is two windows; an adoption needs a horizontal
+  move beyond its floor; an up-only offset is never adopted (round 44c, section below when built). Open: a real move at
+  a station whose station-user's height is biased (LCK4's twice: 6.7 cm on day 146 with eight stations planted out, as
+  the managing session reads it, and 9.0 cm here) is adopted with that error in its up.
+
+## 2026-12-18 14:06: the author's decision on the eight-day table
+
+The author read the eight-day result (the page `gates/station_verdict_r44/E8_TABLE_FOR_THE_AUTHOR.md`) and decided,
+as relayed by the managing session: **"Once, with earthquakes".** The station work is armed in the reference files
+once, after the earthquake response (round 46, ge-port-rows) is proven, with one rerun of the record for all of it.
+The content of that arming is the page's recommendation: the position prior at 1 mm horizontal and 2 mm up, the
+verdict, its return, rule K at two windows and the pull, with round 44c (an adoption needs a horizontal move). The
+author's answer is about the time. Until that one question, the ledger rows of these keys stay UNVALIDATED.
+
+Correction to the section of 13:33: the 6.7 cm at LCK4 on day 146 is ge-port-rows's measurement, not the managing
+session's: proof 3 of the re-birth round (day 146 with eight stations planted wrong and taken out, engine m1218spr;
+`gates/station_position_2026-12-17/spr/SPR_PROOFS.md`): LCK400IND adopted with its held coordinate 6.68 cm low
+against the truth (planted +4.38 cm up); round 42 saw its height 3.6 to 5.6 cm low once opened (`ROUND42_DAY146.md`).
+
+## 2026-12-18 14:55: round 44c, an adoption needs a horizontal move (engine m1218r44c)
+
+The managing session's ruling of 13:15 after the eight-day table: an offset with the horizontal inside its floor
+(2 cm) is never adopted, whatever its up; the station returns at its held coordinate and the return is counted
+antenna-like. Code 91e85ac (`stationUserMoveOf`, `StationUserMove{adopt, up_only}`: the one definition of the floors,
+`stationPastMovedFloors`, read with the horizontal part required; the pull's reading unchanged; the antenna-like count
+kept whenever the return is on, event `sta_antenna_like` with `at=held`, report line ANTENNA-LIKE; `kAntennaLikeUpM`
+deleted; the ledger row of `network.station_verdict_return`), merged with int 9af42de (round 45) as 7988333. Engine
+`gnss_processor_m1218r44c.exe` (7988333, sha256[:16] 6a5456bee9765da6). Forecasts: `R44_PLAN.md` section 6, written
+before the runs.
+
+| check | forecast | result |
+| --- | --- | --- |
+| unit cases | an up-only 9 cm (and LCK4's offset) returned, not adopted; 20 cm horizontal with 5 cm up adopted | 333 of 333 filtered Debug cases pass |
+| `C_k1_n155_6` (day 155, rule K at one window) | products equal to `E8_k1_n155`'s up to 03:06:30; LCK4 returns at its held coordinate at 03:06:30 with `sta_antenna_like`; named again before 06:00: even odds | as forecast: the products equal through the epoch of 03:06:30 and differ from 03:07:00; LCK4 returned at its held coordinate at 03:06:30 (offset E +0.32, N -0.40, U -8.97 cm, sigma U 1.0 cm), `sta_antenna_like` at=held; not named again by 06:00 (no rule K naming after the return) |
+| `C_e7_s48_sim_6`, `C_m1_s48_sim_6` (round 43's e7 and M1) | adopted as round 43; products equal to round 43's (likely) | adopted at 04:04:30 (E +20.10, U -4.15 cm) and 04:05:30 (E +20.15, U -3.99 cm); products equal to round 43's to the byte; 0 wrong held link-epochs |
+| equality (round22-prep, every key off, against m1218r45) | 0 differ | 44 runs, 0 differ; 4,533,793 log lines equal (`gates/merge_1218r44c_eq/EQUALITY_r44c_vs_r45.md`) |
+| suite on 5d95ceb (Debug, 3 shards) | 0 failed | 6,843 cases in 1,017 suites: 6,736 passed, 107 skipped, 0 failed (512 s); `gnss_simulator_selftest` 99 of 99 |
+
+Open (text only): the RETURNED report line of an up-only return still ends "under the floors"; the ANTENNA-LIKE line
+that follows it gives the reading. A later build corrects the RETURNED line. Open (as ruled): a real move at a station
+whose station-user's height is biased (LCK4) is adopted with that error in its up once its horizontal qualifies.

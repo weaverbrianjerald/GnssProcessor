@@ -693,14 +693,14 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                     "closed from tow {:.1f}; {} station-window(s) read, {} with rows not read (a station's first {} windows of rows in "
                     "a row); {} named at or over {:g} (a share refused for fraction over the window's median share): {} "
                     "out edge(s), {} of a station already out; {} station(s) out to the end, named again by rule K "
-                    "after a return at the held coordinate; {} adoption(s) antenna-like (no horizontal "
-                    "move, vertical over {:g} m).  Largest signals read: {}.  The window open at the run's end is not "
+                    "after a return at the held coordinate; {} return(s) antenna-like (an up-only offset, "
+                    "not adopted).  Largest signals read: {}.  The window open at the run's end is not "
                     "read.  0 windows read is inert wiring (no ring fix rows).",
                     c.sv_windows, StationVerdictRule::kFractionWindowS,
                     win.t0_s < 0.0 ? -1.0 : std::fmod(win.t0_s, 604800.0), c.sv_k_read, c.sv_k_not_read,
                     StationVerdictRule::kFractionFirstWindows, c.sv_k_out + c.sv_k_named_not_in,
                     StationVerdictRule::kFractionBar, c.sv_k_out, c.sv_k_named_not_in, c.sv_named_again,
-                    c.sv_antenna_like, StationVerdictRule::kAntennaLikeUpM, top.empty() ? std::string("none") : top);
+                    c.sv_antenna_like, top.empty() ? std::string("none") : top);
         if (ctx.knobs.station_verdict_fraction_windows != 1)
             v.log->info("Network (station verdict, rule K): a station is named at or over the bar in {} read windows "
                         "in a row (network.station_verdict_fraction_windows).",
@@ -725,8 +725,8 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                     "its position's re-birth; {} named (the carried position offset over its birth sigma at or over {:g}, "
                     "the offset beyond {:g} m horizontal or {:g} m up, in {} windows in a row): {} out edge(s), {} of a "
                     "station already out; {} of the out edges after a "
-                    "return, final for the run (a moving station: sta_unstable, reason moving); {} adoption(s) "
-                    "antenna-like.  Largest pulls read: {}.  The window open at the run's end is not read.  0 "
+                    "return, final for the run (a moving station: sta_unstable, reason moving); {} return(s) "
+                    "antenna-like (an up-only offset, not adopted).  Largest pulls read: {}.  The window open at the run's end is not read.  0 "
                     "station-windows read is inert wiring (no carried position).",
                     c.sv_windows, StationVerdictRule::kFractionWindowS, c.sv_p_read, c.sv_p_under_floor,
                     c.sv_p_rejoin, StationVerdictRule::kPullRejoinS, c.sv_p_out + c.sv_p_named_not_in,

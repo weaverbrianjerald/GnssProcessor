@@ -31,7 +31,7 @@
 #include "network/driver/RunTypes.hpp"
 #include "network/driver/SetupResult.hpp"
 #include "network/carry/StationPositionPrior.hpp"
-#include "network/qc/StationReturn.hpp"   // StationUserRule, stationPastMovedFloors, stationUserMoved
+#include "network/qc/StationReturn.hpp"   // StationUserRule, stationPastMovedFloors, stationUserMoveOf
 #include "network/qc/StationVerdict.hpp"
 #include "network/runend/RunEnd.hpp"
 #include "network/state/Entities.hpp"
@@ -229,9 +229,13 @@ TEST(StationVerdictPullWindow, ItCountsOnlyBeyondTheReturnsFloorsOfMoved) {
     EXPECT_FALSE(stationPastMovedFloors(U::kFloorHM, U::kFloorUM).any());
     EXPECT_TRUE(stationPastMovedFloors(U::kFloorHM + 1e-6, 0.0).horizontal);
     EXPECT_TRUE(stationPastMovedFloors(0.0, U::kFloorUM + 1e-6).vertical);
-    // The return's own test reads the same floors.
-    EXPECT_FALSE(stationUserMoved(Eigen::Vector3d(U::kFloorHM, 0.0, 0.0), Eigen::Vector3d(0.001, 0.001, 0.002)));
-    EXPECT_TRUE(stationUserMoved(Eigen::Vector3d(U::kFloorHM + 1e-4, 0.0, 0.0), Eigen::Vector3d(0.001, 0.001, 0.002)));
+    // The return's own test reads the same floors (the horizontal part required to adopt; the pull reads either).
+    const Eigen::Vector3d tight(0.001, 0.001, 0.002);
+    EXPECT_FALSE(stationUserMoveOf(Eigen::Vector3d(U::kFloorHM, 0.0, 0.0), tight).adopt);
+    EXPECT_TRUE(stationUserMoveOf(Eigen::Vector3d(U::kFloorHM + 1e-4, 0.0, 0.0), tight).adopt);
+    EXPECT_FALSE(stationUserMoveOf(Eigen::Vector3d(0.0, 0.0, -(U::kFloorUM + 1e-4)), tight).adopt);
+    EXPECT_TRUE(stationUserMoveOf(Eigen::Vector3d(0.0, 0.0, -(U::kFloorUM + 1e-4)), tight).up_only);
+    EXPECT_EQ(stationVerdictPullClose(0, 100.0, {0.0, 0.0, -(U::kFloorUM + 1e-4)}).over, 1);
 }
 
 TEST(StationVerdictPullEpochs, AStationAtSixSigmasGoesOutAtTheCloseOfItsSecondWindow) {
