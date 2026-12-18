@@ -205,6 +205,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.single_band_park = config_.getNetworkConfig().station_single_band_park;
     k.entry_cold = config_.getNetworkConfig().station_entry_cold;
     k.station_verdict = config_.getNetworkConfig().station_verdict;
+    k.station_verdict_return = config_.getNetworkConfig().station_verdict_return;
     k.rx_cb_q = config_.networkRxCbCarryQ();
     k.rx_ebd_q = config_.networkRxExtraBandDelayQ();
     k.carry_vce = config_.networkCarryVce();

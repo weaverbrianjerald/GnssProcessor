@@ -16,6 +16,7 @@
 #include "config/NetworkConfigTypes.hpp"
 #include "network/assembly/RowClassify.hpp"   // sharedColumnFamily, rowClassOfKind, rowTagAt
 #include "network/diag/RunTraces.hpp"
+#include "network/qc/StationVerdict.hpp"   // stationVerdictNetVarianceEpoch (the network variance ratio)
 
 #include <Eigen/Dense>
 #include <fmt/format.h>
@@ -27,6 +28,7 @@
 #include <iterator>
 #include <map>
 #include <numeric>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -255,6 +257,9 @@ void networkPostfitSigma0(NetworkRun& run, const NetworkEpoch& ep) {
     };
 
     std::vector<double> pool_all, pool_code, pool_phase;
+    // The station verdict's network variance ratio (measure only) reads each station's rows here.
+    const bool net_var = ctx.knobs.station_verdict;
+    const double now_s = static_cast<double>(se.time.week) * 604800.0 + se.time.tow;
     // The rows trace's lines of this epoch are formatted into one buffer and written once,
     // after the station loop: the same bytes, without a temporary string per field.  The
     // rows trace has no other writer, so its line order is unchanged.
@@ -273,6 +278,9 @@ void networkPostfitSigma0(NetworkRun& run, const NetworkEpoch& ep) {
 
         // Keyed: this station's own {code, phase} pools (STA row written below).
         std::vector<double> sta_code, sta_phase;
+        // The network variance ratio: this station's sums of w v^2 (r squared) and row counts.
+        double nv_code_z2 = 0.0, nv_phase_z2 = 0.0;
+        long long nv_code_n = 0, nv_phase_n = 0;
         // Rows: this station's satellite -> elevation (deg) off the modelled set,
         // built only while the rows trace is open (no cost otherwise).
         std::map<std::string, double> sta_el;
@@ -305,6 +313,8 @@ void networkPostfitSigma0(NetworkRun& run, const NetworkEpoch& ep) {
             pool_all.push_back(r);
             if (phase_row)      pool_phase.push_back(r);
             else if (code_row)  pool_code.push_back(r);
+            if (net_var && phase_row) { nv_phase_z2 += r * r; ++nv_phase_n; }
+            else if (net_var && code_row) { nv_code_z2 += r * r; ++nv_code_n; }
             if (keyed && (phase_row || code_row)) {
                 auto& sta_pool = phase_row ? sta_phase : sta_code;
                 sta_pool.push_back(r);
@@ -340,6 +350,18 @@ void networkPostfitSigma0(NetworkRun& run, const NetworkEpoch& ep) {
         }
         if (keyed && (!sta_code.empty() || !sta_phase.empty()))
             writeKeyedRow("STA", stations[i].name, sta_code, sta_phase);
+        if (net_var) {
+            const std::optional<StationNetVarWindow> nw = stationVerdictNetVarianceEpoch(
+                ctx.counters, static_cast<int>(i), static_cast<int>(stations_n), now_s, nv_code_z2, nv_code_n,
+                nv_phase_z2, nv_phase_n);
+            if (nw && nw->read && nw->ratio_phase >= StationVerdictRule::kNetVarPhaseBar)
+                traces.emitEvent(se.time, "TOPOLOGY", "sta_var_net", "", stations[i].name, nw->ratio_phase,
+                                 StationVerdictRule::kNetVarPhaseBar, "measure_only",
+                                 fmt::format("window={};phase={:.4f};code={:.4f};base_phase={:.4f};base_code={:.4f};"
+                                             "ratio_code={:.3f};n_phase={};n_code={}",
+                                             nw->window, nw->phase, nw->code, nw->base_phase, nw->base_code,
+                                             nw->ratio_code, nw->phase_n, nw->code_n));
+        }
     }
     if (rows_text.size() > 0)
         traces.pf_rows_trace.write(rows_text.data(), static_cast<std::streamsize>(rows_text.size()));

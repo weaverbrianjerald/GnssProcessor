@@ -1545,6 +1545,8 @@ const std::vector<EntityWriterRow> kEntityWriters = {
     {"networkGrossLosScreen", "network/qc/GrossLos.cpp", "los sats stations"},
     {"networkStationEntryCold", "network/solve/StationEntry.cpp", "all"},
     {"networkStationVerdict", "network/qc/StationVerdict.cpp", "stations"},
+    {"networkStationReturn", "network/qc/StationReturn.cpp", "stations"},
+    {"networkStationVerdictColdReturn", "network/qc/StationReturn.cpp", "all"},
     {"networkStationEntryTrack", "network/solve/StationEntry.cpp", "all"},
     {"networkMdbFlush", "network/qc/Mdb.cpp", "los"},
     {"holdoffAllows", "network/qc/PrefitCensus.cpp", "los"},

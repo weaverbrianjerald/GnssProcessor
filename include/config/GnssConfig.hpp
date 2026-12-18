@@ -171,6 +171,20 @@ namespace GnssProcessor {
         GnssConfig deriveClosedLoopConsumerConfig() const;
 
         /**
+         * @brief The configuration of a station-user (network.station_verdict_return): the built-in
+         *        user's (@ref deriveClosedLoopConsumerConfig) for a station of the network's roster, with
+         *        the station's own RINEX path and a still position (process noise 0).
+         *
+         * A station the verdict took out is proven as a user of the network's own products before it
+         * returns; a still user estimates one position, which the proof compares with the station's held
+         * coordinate (network/qc/StationUser.hpp).
+         *
+         * @param rinex_path The station's RINEX observation file (its header seeds the antenna).
+         * @return A PPP-RTK consumer @c GnssConfig with position process noise 0.
+         */
+        GnssConfig deriveStationUserConfig(const std::filesystem::path& rinex_path) const;
+
+        /**
          * @brief Shared network-consumer coupling logic (RTA-7(a)).
          *
          * The single definition of the couplings a config needs to consume

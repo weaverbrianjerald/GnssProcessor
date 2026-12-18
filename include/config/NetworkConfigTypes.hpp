@@ -2013,12 +2013,20 @@ namespace GnssProcessor {
         /// @ref phase_sigma_m metres on every phase observable of @ref station, drawn afresh at every
         /// epoch from @ref tow for @ref duration_s or, when 0, to the run end; @ref sat narrows it as
         /// for @c code_step and @ref signal to one code or phase observable: a receiver noisier than
-        /// its weights say).
+        /// its weights say)
+        /// | @c antenna_move (the observations of @ref station shifted by the range change of a moved antenna: every
+        /// code observable by dr metres and every phase observable by dr cycles of its wavelength, dr the change of
+        /// the geometric range to each satellite when the antenna moves by a displacement d(t) in the station's local
+        /// East, North, Up; the held coordinate stays.  @ref mode "step" (the default: (@ref east_m, @ref north_m,
+        /// @ref up_m) from @ref tow on), "ramp" (linear from 0 at @ref tow to that vector at @ref tow + @ref ramp_s,
+        /// held after) or "table" (the rows of @ref table); @ref duration_s 0 holds the last displacement to the run
+        /// end, a positive one puts the antenna back at @ref tow + @ref duration_s.  The honest form of a station that
+        /// moves, where @c station_step moves the model instead).
         std::string kind;
         /// GPS seconds-of-week at which the event starts.  The run's week is implied
         /// (a leg never spans a rollover); matched with a +/-0.25 s half-epoch guard.
         double      tow{ -1.0 };
-        std::string station;        ///< Station name (slip, outage, arc_erase, rx_clock_step, fixed_cycle_plant, ring_fix_plant, station_step, code_step, doppler_scale, noise).
+        std::string station;        ///< Station name (slip, outage, arc_erase, rx_clock_step, fixed_cycle_plant, ring_fix_plant, station_step, code_step, doppler_scale, noise, antenna_move).
         /// Satellite id, e.g. "G05" (every kind but a station-wide one); @c outage also
         /// takes "all", every satellite of the station (a whole-station outage).  @c code_step and
         /// @c noise take "all" or a constellation's letter ("G") as well; @c noise reads an empty
@@ -2042,7 +2050,7 @@ namespace GnssProcessor {
         bool        flag_lli{ false };
         /// outage: window length (the return is a natural re-admission); sat_health,
         /// station_step, code_step and noise: how long the flag, the step or the noise holds, 0 for
-        /// the rest of the run.
+        /// the rest of the run; antenna_move: when the antenna is put back (d = 0), 0 for never.
         double      duration_s{ 0.0 };
         /// @c anchor_handover: "cold" | "continuous".
         ///
@@ -2059,6 +2067,8 @@ namespace GnssProcessor {
         /// @c ring_fix_plant: "" (default, at a held link) | "to_tree" (at the moment a held link
         /// enters the chain's tree, band 1 only; see @ref kind) | "chord" (at a held link, both bands
         /// with their carried entries).
+        ///
+        /// @c antenna_move: "step" (default) | "ramp" | "table", the shape of the displacement in time (see @ref kind).
         std::string mode;
         /// Metres of non-dispersive range step.  @c sat_clock_step adds it to the
         /// a-priori satellite clock of @ref sat (at every station); @c rx_clock_step
@@ -2070,12 +2080,21 @@ namespace GnssProcessor {
         /// @c doppler_scale only: what the band's Doppler is multiplied by (the other band's frequency over
         /// this one's: Galileo E6 in the E5a columns, 1.08696).
         double      factor{ 1.0 };
-        /// @c station_step only: the step of the held coordinate in metres, along the local
+        /// @c station_step: the step of the held coordinate in metres, along the local
         /// East, North and Up at the station (the observations are unchanged, so a step of
         /// +d in the held coordinate is the antenna moving by -d).  At least one is non-zero.
+        /// @c antenna_move with @ref mode "step" or "ramp": the antenna's displacement (the held
+        /// coordinate unchanged, so it is the antenna moving by +d).
         double      east_m{ 0.0 };
-        double      north_m{ 0.0 };   ///< @c station_step: North component (m).
-        double      up_m{ 0.0 };      ///< @c station_step: Up component (m).
+        double      north_m{ 0.0 };   ///< @c station_step, @c antenna_move: North component (m).
+        double      up_m{ 0.0 };      ///< @c station_step, @c antenna_move: Up component (m).
+        /// @c antenna_move with @ref mode "ramp" only: the ramp's length (s), positive: the displacement grows
+        /// linearly from 0 at @ref tow to (@ref east_m, @ref north_m, @ref up_m) at @c tow + @c ramp_s and holds after.
+        double      ramp_s{ 0.0 };
+        /// @c antenna_move with @ref mode "table" only: rows [seconds after @ref tow, east (m), north (m), up (m)], the
+        /// seconds not negative and not decreasing.  No displacement before the first row, linear between rows (two
+        /// rows at one second make a jump), the last row held after.
+        std::vector<std::array<double, 4>> table;
         /// @c noise only: the sigma (m) of the white noise added to each code observable, drawn
         /// afresh at every epoch, the same at every elevation.  0 leaves the code alone.
         double      code_sigma_m{ 0.0 };
@@ -4310,6 +4329,22 @@ namespace GnssProcessor {
          *        verdicts the rules give.  Inert without @ref station_verdict.  Default empty.
          */
         std::vector<std::string> station_verdict_plant;
+        /**
+         * @brief The return of a station the verdict took out (@c network.station_verdict_return), after
+         *        proof, at a position the network has learned itself (the author's ruling of 2026-12-17).
+         *
+         * From the epoch a station's observations are withheld, a still user of the network's own
+         * products (the built-in user's engine, position process noise 0) processes them.  When it has
+         * settled (a lasting hold, a stated sigma of at most 0.3, 0.3, 1.0 cm east, north, up, its last
+         * six 5-minute window means within 0.5, 0.5, 2.0 cm, held pairs at every epoch of the last 30
+         * minutes) the station returns cold: at its held coordinate when the settled position is within
+         * 2 cm horizontally and 4 cm vertically of it (or within 3 stated sigmas), else at the settled
+         * position, which replaces the held coordinate (an adoption).  A station not settled 3 hours
+         * after its out edge, or out for the third time, stays out to the end.  Requires
+         * @c network.station_verdict and @c network.closed_loop.consume_network_products (the loader
+         * fails without them).  Default off: build 1 of the verdict to the byte.
+         */
+        bool station_verdict_return{ false };
         /// The check of a station's band identity at the network's input (@c network.band_identity.*; the fields
         /// and their defaults are in config/BandIdentityConfig.hpp, held apart so that a change to them does not
         /// recompile every reader of this header).  Null outside the network mode: the check is off.

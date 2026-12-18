@@ -55,6 +55,7 @@
 #include "network/carry/CarryVce.hpp"
 #include "network/assembly/ParamInventory.hpp" // rxIfbFamilyReseeded
 #include "network/qc/PriorResidual.hpp"    // prior-residual census (SPEC_prior_residual_census)
+#include "network/qc/StationReturn.hpp"    // StationUserRule::kRootBarS (a returned station's first hour)
 #include "network/solve/NormalEquations.hpp"
 #include "network/solve/Sbasis.hpp"          // NetworkSbasis::Plan
 #include <set>
@@ -254,6 +255,12 @@ struct ChainElection {
                 if (v != nullptr && v->state != net::StationVerdictState::In) {
                     verdict_barred[i] = 1;
                     any_barred = true;
+                } else if (ctx_.knobs.station_verdict_return && v != nullptr && v->returned_s >= 0.0
+                           && now_s - v->returned_s < StationUserRule::kRootBarS) {
+                    // A station back from the verdict has no carried receiver phase bias: not a datum receiver
+                    // for its first hour back (its hosts are elected as first sightings by its cold entry).
+                    if (root_barred.empty()) root_barred.assign(stations.size(), 0);
+                    root_barred[i] = 1;
                 }
             }
         }
@@ -263,8 +270,15 @@ struct ChainElection {
     /// @param i The roster index.
     /// @return True for a suspect or out station under network.station_verdict.
     bool barred(std::size_t i) const { return any_barred && i < verdict_barred.size() && verdict_barred[i] != 0; }
+    /// @brief Whether the station verdict bars roster station @p i from the datum-receiver election this epoch.
+    /// @param i The roster index.
+    /// @return True when @ref barred, or for a station in its first hour back from the verdict's return.
+    bool barredAsRoot(std::size_t i) const {
+        return barred(i) || (i < root_barred.size() && root_barred[i] != 0);
+    }
     std::vector<char> verdict_barred;   ///< By roster index: the station verdict bars the station (suspect or out).
     bool              any_barred{false};   ///< At least one station is barred this epoch.
+    std::vector<char> root_barred;         ///< By roster index: back from the verdict's return for under an hour (empty when none).
 
     NetworkRunContext&                            ctx;
     const std::shared_ptr<spdlog::logger>&        log;
@@ -888,9 +902,9 @@ std::size_t electDatumReceiver(const ChainElection& el, System sys, const ChainB
     // The station verdict's bar: the election runs over the component's stations the verdict does not bar,
     // unless it bars them all.
     std::vector<size_t> unbarred;
-    if (el.any_barred)
+    if (el.any_barred || !el.root_barred.empty())
         for (size_t i : all_rx)
-            if (!el.barred(i)) unbarred.push_back(i);
+            if (!el.barredAsRoot(i)) unbarred.push_back(i);
     const bool use_unbarred = !unbarred.empty() && unbarred.size() < all_rx.size();
     if (use_unbarred) ++el.ctx.counters.sv_root_barred;
     const std::vector<size_t>& rx_list = use_unbarred ? unbarred : all_rx;

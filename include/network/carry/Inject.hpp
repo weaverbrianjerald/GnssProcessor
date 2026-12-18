@@ -16,8 +16,8 @@
  *
  * ### Where each kind acts
  *
- * Fourteen kinds exist; @c sat_health, @c station_step, @c code_step, @c doppler_scale, @c noise
- * and the outage scopes are described in the section "Scenario kinds" below.  Of the first
+ * Fifteen kinds exist; @c sat_health, @c station_step, @c code_step, @c doppler_scale, @c noise,
+ * @c antenna_move and the outage scopes are described in the section "Scenario kinds" below.  Of the first
  * eight, four are corruptions of the producer's input (@c slip,
  * @c outage, @c sat_clock_step, @c rx_clock_step) and are applied to a per-epoch
  * mutable copy of the @c SyncedEpoch at the top of the epoch body: before
@@ -117,10 +117,23 @@
  *     say, which the producer's weights do not know of.  The sigma is the same at every elevation.
  *     The draw is a function of the event, the station, the satellite, the observable and the
  *     epoch (@ref networkInjectNoiseDraw), so a rerun draws the same values.
+ *   * @c antenna_move moves one station's antenna by a displacement d(t) in its local East, North
+ *     and Up (a step, a ramp or a table of rows; @ref networkInjectAntennaDisplacement) while the
+ *     held coordinate stays: each code observable of the station takes the range change dr metres
+ *     and each phase observable dr cycles of its wavelength, dr = |p - (r + d)| - |p - r| exactly
+ *     (@ref networkInjectRangeChange), p the satellite at the transmission time in the Earth-fixed
+ *     frame of the reception, from the station's own model geometry (the producer's orbit source),
+ *     r the station's coordinate as found at arm time.  It acts on the same site as the other
+ *     observation kinds, so the producer, its slip detectors and a station-user of the station
+ *     verdict read one moved antenna.  Where @c station_step moves the model and leaves the data
+ *     still (a reader of the data alone sees nothing), @c antenna_move moves the data: for a step
+ *     the network sees the same mismatch as a @c station_step of -d, and the readers of the data
+ *     see the antenna move.  The Doppler is left alone; a satellite without a position at the
+ *     epoch is left unshifted and counted.  Two events at one station add.
  *
- * Each of the six is an event at both edges: an @c INJECT row at onset and a
+ * Each of the seven is an event at both edges: an @c INJECT row at onset and a
  * @c released row at the closing edge (the outage's return, the flag's clear,
- * the coordinate's return), and the run-end clause counts both.
+ * the coordinate's return, the antenna put back), and the run-end clause counts both.
  *
  * ### Byte-identity
  *
@@ -142,6 +155,7 @@
 
 #include <array>
 #include <cstddef>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -327,6 +341,23 @@ namespace GnssProcessor {
         /// it applied (m), and the coordinate and position linearization points it found
         /// (x, y, z each), which the closing edge restores to the bit.
         std::vector<int> station_index;
+        /// Per event (@c antenna_move): the station's coordinate as found at arm time (ECEF, m), the point the
+        /// antenna moves from, and the rotation from its local East, North, Up to ECEF (row-major).  Both are
+        /// filled at arm time for a roster station, which sets @c move_ready; an event that is not ready never
+        /// fires, and the run end fails it.
+        std::vector<std::array<double, 3>> move_ref;
+        std::vector<std::array<double, 9>> move_enu_to_ecef;   ///< Per event: local East, North, Up to ECEF, row-major.
+        std::vector<bool> move_ready;                          ///< Per event: the reference and rotation are set.
+        /// The satellite position source of @c antenna_move: the ECEF position (m) of @p sat as the station of
+        /// event @p event receives it at (@p week, @p tow): taken at the transmission time and turned into the
+        /// Earth-fixed frame of the reception; nullopt when the orbit source has none.  Set at arm time from each
+        /// event's roster station's model geometry; a unit test sets its own.
+        std::function<std::optional<std::array<double, 3>>(std::size_t event, const std::string& sat, int week,
+                                                           double tow)> sat_position;
+        long long n_move_obs{ 0 };          ///< Observables moved by @c antenna_move, summed over epochs.
+        long long n_move_no_position{ 0 };  ///< Records of a moved station left unshifted: no satellite position.
+        long long n_move_returns{ 0 };      ///< Antennas put back at a positive duration's end.
+        double    move_max_range_m{ 0.0 };  ///< The largest range change |dr| applied (m).
         std::vector<std::array<double, 3>> station_shift;   ///< Per event: the ECEF shift applied (x, y, z; m).
         std::vector<std::array<double, 6>> station_orig;    ///< Per event: the coordinate then the position linearization point found (x, y, z each), restored at the closing edge.
         /// The readers of the broadcast health series on this run ("exclude", "pivot",
@@ -452,6 +483,35 @@ namespace GnssProcessor {
      */
     double networkInjectNoiseDraw(std::size_t event, const std::string& station, const std::string& sat,
                                   const std::string& code, double tow);
+
+    /**
+     * @brief The @c antenna_move kind's displacement at an epoch, in the station's local East, North, Up.
+     *
+     * Zero before the event's @c tow and, with a positive @c duration_s, from @c tow + @c duration_s on (the
+     * antenna put back).  Mode "step": (@c east_m, @c north_m, @c up_m).  Mode "ramp": that vector times
+     * min(1, (t - tow) / @c ramp_s).  Mode "table": zero before the first row's second, linear between rows (two
+     * rows at one second make a jump, the later row applying from that second), the last row after.  A row's
+     * second counts as reached within the half-epoch guard of the other kinds.
+     *
+     * @param e   The event (kind @c antenna_move).
+     * @param tow The epoch's GPS seconds of week.
+     * @return The displacement (east, north, up) in metres.
+     */
+    std::array<double, 3> networkInjectAntennaDisplacement(const NetworkInjectEvent& e, double tow);
+
+    /**
+     * @brief The change of the geometric range when an antenna moves: |p - (r + d)| - |p - r|.
+     *
+     * Exact, not the projection -e.d (the two differ by about |d|^2 / (2 rho), 1e-9 m for 20 cm at a GNSS
+     * satellite's distance).
+     *
+     * @param sat    The satellite position (ECEF, m).
+     * @param rx     The antenna's position before the move (ECEF, m).
+     * @param d_ecef The displacement (ECEF, m).
+     * @return The range change in metres: negative when the antenna moves toward the satellite.
+     */
+    double networkInjectRangeChange(const std::array<double, 3>& sat, const std::array<double, 3>& rx,
+                                    const std::array<double, 3>& d_ecef);
 
     /**
      * @brief Run-end summary and the never-fired hard error.

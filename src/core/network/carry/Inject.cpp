@@ -6,8 +6,11 @@
 
 #include "network/state/RunContext.hpp"
 #include "network/driver/SetupResult.hpp"
+#include "common/Constants.hpp"
 #include "common/GnssIdentity.hpp"
 #include "math/Coordinates.hpp"
+#include "math/TimeUtils.hpp"
+#include "model/PppModel.hpp"
 #include "common/PppUtils.hpp"
 #include "logging/LogManager.hpp"
 #include "config/GnssConfig.hpp"
@@ -159,14 +162,7 @@ namespace GnssProcessor {
          * evaluates the rows at, and the linearization points of the pinned position slots.
          */
         void moveHeldCoordinate(NetStation& sta, const Eigen::Vector3d& d) {
-            sta.ecef += d;
-            sta.pstate.position = sta.ecef;
-            for (std::size_t a = 0; a < 3; ++a) {
-                const int k = sta.params.position[a];
-                if (k >= 0 && static_cast<std::size_t>(k) < sta.params.slots.size())
-                    sta.params.slots[static_cast<std::size_t>(k)].x_lin +=
-                            d(static_cast<Eigen::Index>(a));
-            }
+            moveStationHeldCoordinate(sta, d);   // network/driver/RunTypes.hpp: the one owner of the move
         }
 
         /// @brief The three copies of the held coordinate, as found (ECEF, then x_lin).
@@ -393,6 +389,38 @@ namespace GnssProcessor {
         return std::sqrt(-2.0 * std::log(u1)) * std::cos(kTwoPi * u2);
     }
 
+    std::array<double, 3> networkInjectAntennaDisplacement(const NetworkInjectEvent& e, double tow) {
+        const std::array<double, 3> zero{ 0.0, 0.0, 0.0 };
+        if (!started(e, tow) || ended(e, tow)) return zero;
+        const double s = std::max(0.0, tow - e.tow);
+        const std::array<double, 3> vec{ e.east_m, e.north_m, e.up_m };
+        if (e.mode == "ramp") {
+            const double f = e.ramp_s > 0.0 ? std::min(1.0, s / e.ramp_s) : 1.0;
+            return { f * vec[0], f * vec[1], f * vec[2] };
+        }
+        if (e.mode != "table") return vec;   // "step"
+        // The last row whose second is reached; the seconds do not decrease, so the walk stops
+        // at the first row not reached, and two rows at one second both count as reached.
+        const auto& rows = e.table;
+        std::size_t n_reached = 0;
+        while (n_reached < rows.size() && rows[n_reached][0] <= s + kTowGuard) ++n_reached;
+        if (n_reached == 0) return zero;
+        const auto& a = rows[n_reached - 1];
+        if (n_reached == rows.size()) return { a[1], a[2], a[3] };
+        // The next row's second is past s, hence past a's: the span is positive.
+        const auto& b = rows[n_reached];
+        const double f = std::clamp((s - a[0]) / (b[0] - a[0]), 0.0, 1.0);
+        return { a[1] + f * (b[1] - a[1]), a[2] + f * (b[2] - a[2]), a[3] + f * (b[3] - a[3]) };
+    }
+
+    double networkInjectRangeChange(const std::array<double, 3>& sat, const std::array<double, 3>& rx,
+                                    const std::array<double, 3>& d_ecef) {
+        const Eigen::Vector3d p(sat[0], sat[1], sat[2]);
+        const Eigen::Vector3d r(rx[0], rx[1], rx[2]);
+        const Eigen::Vector3d d(d_ecef[0], d_ecef[1], d_ecef[2]);
+        return (p - (r + d)).norm() - (p - r).norm();
+    }
+
     void networkInjectArm(NetworkRunContext& ctx, const GnssConfig& config_,
                           LogManager& log_manager,
                           const std::shared_ptr<spdlog::logger>& log,
@@ -411,6 +439,9 @@ namespace GnssProcessor {
         st.station_index.assign(st.events.size(), -1);
         st.station_shift.assign(st.events.size(), { 0.0, 0.0, 0.0 });
         st.station_orig.assign(st.events.size(), { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 });
+        st.move_ref.assign(st.events.size(), { 0.0, 0.0, 0.0 });
+        st.move_enu_to_ecef.assign(st.events.size(), { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 });
+        st.move_ready.assign(st.events.size(), false);
         for (std::size_t i = 0; i < st.events.size(); ++i)
             if (st.events[i].kind == "outage")
                 st.signal_scope[i] = signalList(st.events[i].signal);
@@ -462,6 +493,64 @@ namespace GnssProcessor {
             }
         }
 
+        // antenna_move: the antenna moves from the station's coordinate as found now, in its local
+        // frame, and the satellites are taken from the station's own model geometry (the orbit source
+        // its rows are built on).  A station off the roster leaves the event unable to fire.
+        std::vector<int> move_station(st.events.size(), -1);
+        bool any_move = false;
+        for (std::size_t i = 0; i < st.events.size(); ++i) {
+            const NetworkInjectEvent& e = st.events[i];
+            if (e.kind != "antenna_move") continue;
+            any_move = true;
+            if (setup)
+                for (std::size_t j = 0; j < setup->stations.size(); ++j)
+                    if (setup->stations[j].name == e.station && setup->stations[j].model) {
+                        move_station[i] = static_cast<int>(j);
+                        break;
+                    }
+            if (move_station[i] < 0) {
+                log->error("Network (fault inject): antenna_move names '{}', which is not a roster "
+                           "station of this run with a model; it cannot fire, and the run end will "
+                           "fail it.", e.station);
+                continue;
+            }
+            const Eigen::Vector3d r = setup->stations[static_cast<std::size_t>(move_station[i])].ecef;
+            const Coordinates::Llh llh = Coordinates::ecefToLlh(r);
+            const Eigen::Matrix3d m = Coordinates::enuToEcefMatrix(llh.lat_rad, llh.lon_rad);
+            st.move_ref[i] = { r.x(), r.y(), r.z() };
+            for (int a = 0; a < 3; ++a)
+                for (int b = 0; b < 3; ++b) st.move_enu_to_ecef[i][static_cast<std::size_t>(3 * a + b)] = m(a, b);
+            st.move_ready[i] = true;
+        }
+        if (any_move && setup) {
+            const std::vector<std::array<double, 3>> refs = st.move_ref;
+            st.sat_position = [setup, move_station, refs](std::size_t ev, const std::string& sat, int week,
+                                                          double tow) -> std::optional<std::array<double, 3>> {
+                if (ev >= move_station.size() || move_station[ev] < 0) return std::nullopt;
+                const NetStation& sta = setup->stations[static_cast<std::size_t>(move_station[ev])];
+                if (!sta.model) return std::nullopt;
+                const Model::Geometry& geo = sta.model->getGeometry();
+                const Eigen::Vector3d r(refs[ev][0], refs[ev][1], refs[ev][2]);
+                // The light time, twice: the position at transmission, then the flight time from it.
+                double tau = 0.075;
+                Eigen::Vector3d p = Eigen::Vector3d::Zero();
+                for (int it = 0; it < 2; ++it) {
+                    GnssTime t;
+                    t.week = week;
+                    t.tow = tow - tau;
+                    if (t.tow < 0.0) { t.tow += 604800.0; --t.week; }
+                    p = geo.getSatellitePV(sat, t).first;
+                    if (!p.allFinite() || !(p.norm() > 1.0e6)) return std::nullopt;
+                    tau = (p - r).norm() / Constants::SPEED_OF_LIGHT;
+                }
+                // The Earth turns during the flight: the transmission-time position in the frame of
+                // the reception.
+                const double a = Constants::EARTH_ANGULAR_VELOCITY * tau;
+                const double c = std::cos(a), s = std::sin(a);
+                return std::array<double, 3>{ c * p.x() + s * p.y(), -s * p.x() + c * p.y(), p.z() };
+            };
+        }
+
         std::string list;
         for (std::size_t i = 0; i < st.events.size(); ++i) {
             const auto& e = st.events[i];
@@ -496,6 +585,18 @@ namespace GnssProcessor {
                                     e.code_sigma_m, e.phase_sigma_m, e.duration_s);
             if (e.kind == "doppler_scale")
                 list += fmt::format(" signal={} factor={:.5f} dur={:.0f}s", e.signal, e.factor, e.duration_s);
+            if (e.kind == "antenna_move") {
+                list += " mode=" + e.mode;
+                if (e.mode == "table") {
+                    const auto& last = e.table.back();
+                    list += fmt::format(" rows={} last=({:.0f}s,{:.4f},{:.4f},{:.4f})m", e.table.size(), last[0],
+                                        last[1], last[2], last[3]);
+                } else {
+                    list += fmt::format(" enu=({:.4f},{:.4f},{:.4f})m", e.east_m, e.north_m, e.up_m);
+                }
+                if (e.mode == "ramp") list += fmt::format(" ramp={:.0f}s", e.ramp_s);
+                list += fmt::format(" dur={:.0f}s", e.duration_s);
+            }
             // Oracle ambiguity pin (simulation only): the scope defines the event, so
             // it is printed in the arming line; otherwise a leg whose scope differed
             // from the one the operator wrote would be graded as the intended arm.
@@ -542,6 +643,7 @@ namespace GnssProcessor {
              || (e.kind == "sat_clock_step"  && started(e, tow))
              || (e.kind == "code_step"       && held(e, tow))
              || (e.kind == "noise"           && held(e, tow))
+             || (e.kind == "antenna_move"    && held(e, tow))
              || (e.kind == "doppler_scale"   && inWindow(e, tow))
              || (e.kind == "rx_clock_step"   && started(e, tow))
              || (e.kind == "outage"          && inWindow(e, tow))
@@ -703,6 +805,38 @@ namespace GnssProcessor {
                                     "phase_sigma_m={:.5f};dur_s={:.0f}",
                                     touched, n_sats, e.sat, e.signal.empty() ? std::string("all") : e.signal,
                                     e.code_sigma_m, e.phase_sigma_m, e.duration_s));
+            } else if (e.kind == "antenna_move") {
+                // The antenna moved by d (local East, North, Up), the held coordinate still: every code observable
+                // takes the range change dr to its satellite and every phase observable dr cycles of its wavelength
+                // (addRangeStep), dr exact from the satellite at transmission.  Nothing moves before the displacement
+                // is non-zero (a table's first row may come later than the tow).
+                const std::array<double, 3> d = networkInjectAntennaDisplacement(e, tow);
+                const bool moved = d[0] != 0.0 || d[1] != 0.0 || d[2] != 0.0;
+                auto sit = scratch.by_station.find(e.station);
+                if (moved && st.move_ready[idx] && st.sat_position && sit != scratch.by_station.end()) {
+                    const auto& m = st.move_enu_to_ecef[idx];
+                    const std::array<double, 3> d_ecef{ m[0] * d[0] + m[1] * d[1] + m[2] * d[2],
+                                                        m[3] * d[0] + m[4] * d[1] + m[5] * d[2],
+                                                        m[6] * d[0] + m[7] * d[1] + m[8] * d[2] };
+                    for (auto& o : sit->second) {
+                        const std::optional<std::array<double, 3>> p =
+                                st.sat_position(idx, o.satellite, se_raw.time.week, tow);
+                        if (!p) {
+                            ++st.n_move_no_position;
+                            continue;
+                        }
+                        const double dr = networkInjectRangeChange(*p, st.move_ref[idx], d_ecef);
+                        touched += addRangeStep(o, dr, st.utils.get());
+                        st.move_max_range_m = std::max(st.move_max_range_m, std::abs(dr));
+                    }
+                }
+                st.n_move_obs += touched;
+                if (touched) ++st.n_window[idx];
+                if (touched && onset)
+                    row(e, "injected", std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]),
+                        fmt::format("antenna_move_onset;mode={};e={:.4f};n={:.4f};u={:.4f};rows={};ramp_s={:.0f};"
+                                    "table_rows={};dur_s={:.0f}",
+                                    e.mode, d[0], d[1], d[2], touched, e.ramp_s, e.table.size(), e.duration_s));
             } else if (e.kind == "doppler_scale") {
                 // A band whose columns hold another band's measurements, as the band identity check sees it: the
                 // band's Doppler times the ratio of the two frequencies, for one constellation at one station while
@@ -833,6 +967,10 @@ namespace GnssProcessor {
             } else if (e.kind == "doppler_scale") {
                 row(e, "released", e.duration_s,
                     fmt::format("doppler_scale_end;epochs_scaled={}", st.n_window[i]));
+            } else if (e.kind == "antenna_move") {
+                ++st.n_move_returns;
+                row(e, "released", e.duration_s,
+                    fmt::format("antenna_return;epochs_moved={}", st.n_window[i]));
             } else if (e.kind == "station_step") {
                 const int k = st.station_index[i];
                 if (k >= 0 && st.setup
@@ -931,6 +1069,7 @@ namespace GnssProcessor {
         for (const auto& e : st.events)
             any_scenario = any_scenario || e.kind == "sat_health" || e.kind == "station_step"
                            || e.kind == "code_step" || e.kind == "doppler_scale" || e.kind == "noise"
+                           || e.kind == "antenna_move"
                            || (e.kind == "outage"
                                && (e.sat == "all" || !e.signal.empty() || actsOnReturn(e)));
         if (any_scenario) {
@@ -951,6 +1090,13 @@ namespace GnssProcessor {
         if (any_noise)
             log->info("Network (fault inject): noise: {} observable(s) moved by a draw over the run.",
                       st.n_noise_obs);
+        bool any_move = false;
+        for (const auto& e : st.events) any_move = any_move || e.kind == "antenna_move";
+        if (any_move)
+            log->info("Network (fault inject): antenna moves: {} observable(s) moved over the run, the largest "
+                      "range change {:.4f} m; {} record(s) of a moved station without a satellite position left "
+                      "unshifted; {} antenna(s) put back.",
+                      st.n_move_obs, st.move_max_range_m, st.n_move_no_position, st.n_move_returns);
 
         if (!never.empty()) {
             // Same rule as the simulator's scripted schedule: a leg whose event did

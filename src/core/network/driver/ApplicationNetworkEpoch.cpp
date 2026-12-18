@@ -83,6 +83,7 @@
 #include "network/ar/FixedCycles.hpp" // the fixed-cycle fold and its ledger of fixed cycles: a detached held solve only the emission reads
 #include "network/carry/Inject.hpp"
 #include "network/qc/StationVerdict.hpp"   // networkStationVerdict, networkStationVerdictWithhold
+#include "network/qc/StationReturn.hpp"    // networkStationReturn, networkStationVerdictColdReturn
 #include "network/carry/PhaseBiasDrift.hpp"   // networkPhaseBiasDriftEpoch
 #include "network/assembly/CanonicalPairAdmission.hpp" // canonical-pair admission seam
 #include "network/assembly/SecondBandAdmission.hpp"    // second-band admission seam
@@ -202,8 +203,11 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // The station verdict's withhold (network/qc/StationVerdict.cpp): a station the verdict took out leaves the
     // epoch here, at the injector's station-outage point, so everything downstream sees it as stopped.  Off, or with
     // no station out, it returns its input itself (no copy, byte-identical).
+    // With the return armed, what it takes out is kept for the station-users (network/qc/StationReturn.cpp).
     SyncedEpoch se_verdict_scratch;
-    const SyncedEpoch& se_admit = networkStationVerdictWithhold(run, se_injected, se_verdict_scratch);
+    StationVerdictWithheld verdict_withheld;
+    const SyncedEpoch& se_admit = networkStationVerdictWithhold(run, se_injected, se_verdict_scratch,
+                                                                verdict_withheld);
     // Canonical-pair admission seam (network/assembly/CanonicalPairAdmission.cpp).
     // It sits immediately after the injector, on the same contract,
     // because this is the only site upstream of everything the withhold must be
@@ -359,6 +363,7 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // and the station that anchors each (sat,signal).  After the admission screen, whose
     // withholds prune the states an election could otherwise pin.
     networkStationEntryCold(run, ep);   // a refused station's chain memory and carries; inert when off
+    networkStationVerdictColdReturn(run, ep);   // a station the verdict returned: its cold entry; inert when off
     networkPhaseAnchorEpoch(run, ep, ep.pass_a, ep.events);
 
     networkReceiverPhaseBiasAllocation(run, ep);   // eq34 receiver phase-bias allocation; inert when eq34 is off
@@ -632,6 +637,8 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // The measure-only instruments of this spine point (network/driver/EpochObservers.hpp).
     networkObserveEpoch(run, ep, NetworkObserverSlot::FrameDiag, ep.events);
     networkSubEnd(run, SB_FRAMEDIAG);
+    // The station-users of the stations out, on this epoch's products; a settled one returns from the next epoch.
+    networkStationReturn(run, ep, verdict_withheld);
     networkStationVerdict(run, ep);   // RAIM's naming and the congruence sweep of this epoch; acts from the next
     networkSubBegin(run, SB_STASH_STATUS); // carry re-stash + VCE fold + epoch-status QC
     networkStashStatus(run, ep, ep.events);
