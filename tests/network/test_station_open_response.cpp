@@ -778,11 +778,11 @@ TEST(StationOpenShield, RuleFsOutIsWithheldAndTheStationStaysSuspect) {
     net::StationVerdictRecord base;
     base.state = net::StationVerdictState::Suspect;
     base.calibrated = true;
-    base.first_swept_tow = kTow0 - 3600.0;
-    base.suspect_since_tow = kTow0 - 600.0;
-    base.last_named_tow = kTow0 - 30.0;
+    base.first_swept_s = nowOf(kTow0) - 3600.0;
+    base.suspect_since_s = nowOf(kTow0) - 600.0;
+    base.last_named_s = nowOf(kTow0) - 30.0;
     StationVerdictInput in;
-    in.tow = kTow0;
+    in.now_s = nowOf(kTow0);
     in.prominence = 55.0;
     in.swept = true;
     in.calibrated = true;
@@ -799,7 +799,7 @@ TEST(StationOpenShield, RuleFsOutIsWithheldAndTheStationStaysSuspect) {
     EXPECT_TRUE(e.out_withheld);
     EXPECT_TRUE(e.named);
     EXPECT_TRUE(r.state == net::StationVerdictState::Suspect);
-    EXPECT_EQ(r.last_named_tow, kTow0);
+    EXPECT_EQ(r.last_named_s, nowOf(kTow0));
     EXPECT_EQ(r.out_edges, 0);
     // A plant goes through the shield.
     r = base;
@@ -817,14 +817,14 @@ TEST(StationOpenShield, AShieldedSuspectStationStaysSuspectItsShieldCountedOnce)
     net::StationTable& sta = b.fx->ctx().entities.stations;
     net::StationVerdictRecord& v0 = net::put(sta, StationId{0}, &net::StationState::verdict);
     v0.state = net::StationVerdictState::Suspect;
-    v0.suspect_since_tow = kTow0 - 600.0;
-    v0.last_named_tow = kTow0 - 30.0;
+    v0.suspect_since_s = nowOf(kTow0) - 600.0;
+    v0.last_named_s = nowOf(kTow0) - 30.0;
     const StationVerdictCounters& c = b.fx->ctx().counters;
     networkStationVerdict(b.fx->run(), b.fx->ep());
     const net::StationVerdictRecord* r0 = net::get(sta, StationId{0}, &net::StationState::verdict);
     ASSERT_NE(r0, nullptr);
     EXPECT_TRUE(r0->state == net::StationVerdictState::Suspect);   // not cleared by the shield
-    EXPECT_EQ(r0->suspect_since_tow, kTow0 - 600.0);
+    EXPECT_EQ(r0->suspect_since_s, nowOf(kTow0) - 600.0);
     EXPECT_TRUE(r0->open_shielded);
     EXPECT_EQ(c.sv_open_shield_starts, 1);
     EXPECT_EQ(c.sv_open_shielded, 1);   // station AAAA only

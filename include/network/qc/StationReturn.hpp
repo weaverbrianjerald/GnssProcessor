@@ -92,6 +92,7 @@ class LogManager;
 class RealTimeEngine;
 struct RinexObservation;
 struct ConsumerSatRow;   // realtime/ConsumerSatTrace.hpp
+namespace net { struct StationVerdictRecord; }   // network/state/Entities.hpp
 
 /// The proof's numbers (STATION_FAULT_SPEC.md section 16.7, L2, L3, L5, L6).
 struct StationUserRule {
@@ -224,6 +225,33 @@ struct StationUserMove {
  */
 StationUserMove stationUserMoveOf(const Eigen::Vector3d& offset_enu, const Eigen::Vector3d& sigma_enu);
 
+/**
+ * @brief How the RETURNED report line names a settled offset returned at the held coordinate: under the floors of
+ *        moved; an up-only offset (antenna-like, @ref StationUserMove::up_only); or beyond a floor but within its
+ *        stated sigmas.
+ * @param offset_enu The settled offset, east, north, up (m).
+ * @param sigma_enu  Its stated sigma (m).
+ * @return The words, without a leading or a closing mark.
+ */
+std::string stationReturnedOffsetText(const Eigen::Vector3d& offset_enu, const Eigen::Vector3d& sigma_enu);
+
+/**
+ * @brief Whether a station out under proof has reached the settle limit: @ref StationUserRule::kSettleLimitS after
+ *        its out edge, both in continuous GPS seconds, so that the limit holds across the week's roll.
+ * @param rec   The station's verdict record (its out edge).
+ * @param now_s The epoch (continuous GPS seconds).
+ * @return True at and after the limit.
+ */
+bool stationUserSettleLimitReached(const net::StationVerdictRecord& rec, double now_s);
+
+/**
+ * @brief Whether a planted verdict's return time has come ("STATION@out@back"), half a second early counting.
+ * @param rec   The station's verdict record (planted, its return time in continuous GPS seconds).
+ * @param now_s The epoch (continuous GPS seconds).
+ * @return True when the station was planted out with a return time and the epoch is at it or after it.
+ */
+bool stationPlantedBackDue(const net::StationVerdictRecord& rec, double now_s);
+
 /// One station's still user while it is out.
 struct StationUser {
     StationUser();
@@ -233,7 +261,7 @@ struct StationUser {
     std::unique_ptr<GnssConfig>     config;   ///< The engine's configuration (address-pinned: the engine holds a reference).
     std::unique_ptr<RealTimeEngine> engine;   ///< The user engine; null when its initialization failed.
     Eigen::Vector3d held_arp{Eigen::Vector3d::Zero()};   ///< The held coordinate at the antenna reference point (ECEF, m).
-    double          start_tow = -1.0;         ///< Its first epoch.
+    double          start_s = -1.0;           ///< Its first epoch (continuous GPS seconds).
     StationUserProof proof;                   ///< The settle test.
 };
 

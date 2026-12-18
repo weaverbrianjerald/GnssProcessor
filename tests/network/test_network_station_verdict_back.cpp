@@ -4,8 +4,9 @@
  *        out-and-back (network/qc/StationVerdict.hpp, network/qc/StationReturn.hpp).
  *
  * Covered:
- *   - the key: "STATION@tow" and "STATION@out@back" load; a return time not after the out time, an empty one, or
- *     one without network.station_verdict_return is refused;
+ *   - the key: "STATION@tow" and "STATION@out@back" load, a return time under the out time as the next week's; a
+ *     return time equal to the out time, one of 604,800 s or more, an empty one, or one without
+ *     network.station_verdict_return is refused;
  *   - the out edge keeps the return time, the return clears it;
  *   - the return seam: before the return time the station stays out; at it the station is back at its held
  *     coordinate without a station-user, its cold entry pending, the re-birth sigma the station's own birth sigma
@@ -86,9 +87,9 @@ NetworkEpoch& epochAt(NetworkTestRun& fx, double tow) {
 net::StationVerdictRecord& plantOut(NetworkTestRun& fx, double back) {
     net::StationVerdictRecord& r = net::put(fx.ctx().entities.stations, StationId{1}, &net::StationState::verdict);
     StationVerdictInput in;
-    in.tow = kOut;
+    in.now_s = kWeek * 604800.0 + kOut;
     in.planted = true;
-    in.planted_back_tow = back;
+    in.planted_back_s = stationVerdictPlantedBackS(in.now_s, back);
     const StationVerdictEdges e = stationVerdictStep(r, in);
     EXPECT_TRUE(e.out);
     return r;
@@ -96,13 +97,17 @@ net::StationVerdictRecord& plantOut(NetworkTestRun& fx, double back) {
 
 }  // namespace
 
-TEST(StationVerdictBack, TheKeyTakesAReturnTimeAfterTheOutTimeWithTheReturnOn) {
+TEST(StationVerdictBack, TheKeyTakesAReturnTimeAnotherTimeOfWeekWithTheReturnOn) {
     GnssConfig one, both;
     ASSERT_TRUE(loadRefWith(verdictWith({"S48000SIM@266580"}), one, "one"));
     ASSERT_TRUE(loadRefWith(verdictWith({"S48000SIM@266580@266610", "S05000SIM@266400"}), both, "both"));
     EXPECT_EQ(both.getNetworkConfig().station_verdict_plant.size(), 2u);
-    GnssConfig early, empty, no_return, junk;
+    // A return time under the out time is the next week's (the roll between them).
+    GnssConfig next_week;
+    ASSERT_TRUE(loadRefWith(verdictWith({"S48000SIM@604200@600"}), next_week, "nextweek"));
+    GnssConfig early, empty, no_return, junk, past_week;
     EXPECT_FALSE(loadRefWith(verdictWith({"S48000SIM@266580@266580"}), early, "early"));
+    EXPECT_FALSE(loadRefWith(verdictWith({"S48000SIM@266580@604800"}), past_week, "pastweek"));
     EXPECT_FALSE(loadRefWith(verdictWith({"S48000SIM@266580@"}), empty, "empty"));
     EXPECT_FALSE(loadRefWith(verdictWith({"S48000SIM@266580@266610"}, false), no_return, "noret"));
     EXPECT_FALSE(loadRefWith(verdictWith({"S48000SIM@266580@26661x"}), junk, "junk"));
@@ -111,16 +116,16 @@ TEST(StationVerdictBack, TheKeyTakesAReturnTimeAfterTheOutTimeWithTheReturnOn) {
 TEST(StationVerdictBack, TheOutEdgeKeepsTheReturnTimeAndTheReturnClearsIt) {
     net::StationVerdictRecord r;
     StationVerdictInput in;
-    in.tow = kOut;
+    in.now_s = kWeek * 604800.0 + kOut;
     in.planted = true;
-    in.planted_back_tow = kBack;
+    in.planted_back_s = stationVerdictPlantedBackS(in.now_s, kBack);
     EXPECT_TRUE(stationVerdictStep(r, in).out);
     EXPECT_EQ(r.state, net::StationVerdictState::Out);
     EXPECT_TRUE(r.planted);
-    EXPECT_EQ(r.planted_back_tow, kBack);
+    EXPECT_EQ(r.planted_back_s, kWeek * 604800.0 + kBack);
     stationVerdictReturned(r, kWeek * 604800.0 + kBack);
     EXPECT_FALSE(r.planted);
-    EXPECT_EQ(r.planted_back_tow, -1.0);
+    EXPECT_EQ(r.planted_back_s, -1.0);
     EXPECT_TRUE(r.return_pending);
 }
 

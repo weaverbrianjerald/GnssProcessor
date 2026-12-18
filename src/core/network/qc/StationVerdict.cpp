@@ -7,6 +7,7 @@
 
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "math/TimeUtils.hpp"   // TimeUtils::continuousGpsSeconds (the verdict's clock)
 #include "network/carry/StationPositionPrior.hpp"   // stationPositionPullOf (the pull)
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"   // NetworkEpoch
@@ -61,6 +62,17 @@ double plantedBackTow(const std::vector<std::string>& plants, const std::string&
     return -1.0;
 }
 
+}  // namespace
+
+double stationVerdictPlantedBackS(double out_s, double back_tow) {
+    if (back_tow < 0.0 || out_s < 0.0) return -1.0;
+    const double out_tow = stationVerdictTowOf(out_s);
+    const double ahead = back_tow >= out_tow ? back_tow - out_tow : back_tow + 604800.0 - out_tow;
+    return out_s + ahead;
+}
+
+namespace {
+
 /// The median of @p v (the mean of the two middle values for an even count); 0 for none.
 double medianOf(std::vector<double> v) {
     if (v.empty()) return 0.0;
@@ -111,7 +123,7 @@ void windowRuleOut(StationVerdictCounters& c, NetworkRunTraces& traces, const Gn
                    net::StationVerdictRecord& rec, const std::string& name, bool by_pull, const std::string& how,
                    double value, double bar) {
     rec.state = net::StationVerdictState::Out;
-    rec.out_tow = time.tow;
+    rec.out_s = TimeUtils::continuousGpsSeconds(time);
     rec.out_t = 0.0;
     rec.planted = false;
     rec.p_over = 0;
@@ -303,21 +315,21 @@ StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& r, const Stati
     StationVerdictEdges e;
     if (r.state == S::Out) return e;   // the return edge is the station-user's (network/qc/StationReturn.cpp)
     if (in.swept) {
-        if (r.first_swept_tow < 0.0) r.first_swept_tow = in.tow;
+        if (r.first_swept_s < 0.0) r.first_swept_s = in.now_s;
         if (in.calibrated) r.calibrated = true;
     }
     if (in.planted) {
         r.state = S::Out;
-        r.out_tow = in.tow;
+        r.out_s = in.now_s;
         r.out_t = 0.0;
         r.planted = true;
-        r.planted_back_tow = in.planted_back_tow;
+        r.planted_back_s = in.planted_back_s;
         ++r.out_edges;
         e.out = true;
         return e;
     }
     // The guard: nothing is read before the screen is calibrated for the station, nor in its first sweeps.
-    const bool readable = r.calibrated && r.first_swept_tow >= 0.0 && in.tow >= r.first_swept_tow + R::kStationGuardS;
+    const bool readable = r.calibrated && r.first_swept_s >= 0.0 && in.now_s >= r.first_swept_s + R::kStationGuardS;
     const bool named = in.prominence && *in.prominence > R::kSuspectProminence;
     const bool over_t = in.swept && in.calibrated && in.t > R::kOutT;
     if (!readable) {
@@ -325,7 +337,7 @@ StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& r, const Stati
         return e;
     }
     // The clearing first: a naming at this epoch opens a new episode rather than extending a stale one.
-    if (r.state == S::Suspect && in.tow - r.last_named_tow >= R::kClearQuietS) {
+    if (r.state == S::Suspect && in.now_s - r.last_named_s >= R::kClearQuietS) {
         r.state = S::In;
         r.chronic_reported = false;
         e.cleared = true;
@@ -334,12 +346,12 @@ StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& r, const Stati
         e.named = true;
         if (r.state != S::Suspect) {
             r.state = S::Suspect;
-            r.suspect_since_tow = in.tow;
+            r.suspect_since_s = in.now_s;
             e.suspect = true;
         }
-        r.last_named_tow = in.tow;
+        r.last_named_s = in.now_s;
         r.last_prominence = *in.prominence;
-        if (!r.chronic_reported && in.tow - r.suspect_since_tow > R::kChronicS) {
+        if (!r.chronic_reported && in.now_s - r.suspect_since_s > R::kChronicS) {
             r.chronic_reported = true;
             e.chronic = true;
         }
@@ -350,7 +362,7 @@ StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& r, const Stati
     }
     if (r.state == S::Suspect && over_t) {
         r.state = S::Out;
-        r.out_tow = in.tow;
+        r.out_s = in.now_s;
         r.out_t = in.t;
         ++r.out_edges;
         e.out = true;
@@ -362,12 +374,12 @@ void stationVerdictReturned(net::StationVerdictRecord& r, double now_s) {
     r.state = net::StationVerdictState::In;
     r.return_pending = true;
     r.returned_s = now_s;
-    r.first_swept_tow = -1.0;   // the guard starts again from the station's first sweep back
-    r.suspect_since_tow = -1.0;
-    r.last_named_tow = -1.0;
+    r.first_swept_s = -1.0;   // the guard starts again from the station's first sweep back
+    r.suspect_since_s = -1.0;
+    r.last_named_s = -1.0;
     r.chronic_reported = false;
     r.planted = false;
-    r.planted_back_tow = -1.0;
+    r.planted_back_s = -1.0;
 }
 
 std::vector<StationFractionReading> stationVerdictFractionWindow(const std::vector<long long>& rows,
@@ -492,6 +504,7 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
     // ---- End of the bindings ----
     StationVerdictCounters& c = ctx.counters;
     const double tow = se.time.tow;
+    const double now_s = TimeUtils::continuousGpsSeconds(se.time);   // the verdict's clock
     const bool topo = nc.trace_topology;
     if (c.sv_first_tow < 0.0) c.sv_first_tow = tow;
     const std::map<int, double> prom_of(prominence.begin(), prominence.end());
@@ -520,7 +533,7 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
         const bool shield = i < shielded.size() && shielded[i];
         if (shield) ++c.sv_open_shielded;
         StationVerdictInput in;
-        in.tow = tow;
+        in.now_s = now_s;
         if (const auto p = prom_of.find(si); p != prom_of.end()) in.prominence = p->second;
         if (const auto h = hit_of.find(si); h != hit_of.end()) {
             in.swept = true;
@@ -529,7 +542,8 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
         }
         in.planted = plantedAt(nc.station_verdict_plant, name, tow);
         in.out_withheld = shield;
-        if (in.planted) in.planted_back_tow = plantedBackTow(nc.station_verdict_plant, name, tow);
+        if (in.planted)
+            in.planted_back_s = stationVerdictPlantedBackS(now_s, plantedBackTow(nc.station_verdict_plant, name, tow));
         net::StationVerdictRecord& rec = net::put(sta_rows, StationId{si}, &net::StationState::verdict);
         const StationVerdictEdges e = stationVerdictStep(rec, in);
         if (e.guarded) ++c.sv_guarded;
@@ -547,8 +561,9 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
             ++c.sv_cleared;
             if (topo)
                 traces.emitEvent(se.time, "TOPOLOGY", "sta_cleared", "", name, std::nullopt, std::nullopt, "recouple",
-                                 fmt::format("suspect_since={:.1f};last_named={:.1f}", rec.suspect_since_tow,
-                                             rec.last_named_tow));
+                                 fmt::format("suspect_since={:.1f};last_named={:.1f}",
+                                             stationVerdictTowOf(rec.suspect_since_s),
+                                             stationVerdictTowOf(rec.last_named_s)));
         }
         if (e.suspect) {
             ++c.sv_suspect_episodes;
@@ -560,10 +575,10 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
         if (e.chronic) {
             ++c.sv_chronic;
             if (topo)
-                traces.emitEvent(se.time, "TOPOLOGY", "sta_chronic", "", name, tow - rec.suspect_since_tow,
+                traces.emitEvent(se.time, "TOPOLOGY", "sta_chronic", "", name, now_s - rec.suspect_since_s,
                                  StationVerdictRule::kChronicS, "report",
-                                 fmt::format("suspect_since={:.1f};prominence={:.1f}", rec.suspect_since_tow,
-                                             rec.last_prominence));
+                                 fmt::format("suspect_since={:.1f};prominence={:.1f}",
+                                             stationVerdictTowOf(rec.suspect_since_s), rec.last_prominence));
         }
         if (e.out) {
             if (rec.planted) ++c.sv_out_planted;
@@ -572,7 +587,7 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
                 ? std::string("planted")
                 : fmt::format("rule: t={:.2f} (over {:g}), prominence {:.1f} (over {:g}), suspect since {:.1f}", rec.out_t,
                               StationVerdictRule::kOutT, rec.last_prominence, StationVerdictRule::kSuspectProminence,
-                              rec.suspect_since_tow);
+                              stationVerdictTowOf(rec.suspect_since_s));
             writeOutEdge(c, traces, se.time, topo, ctx.knobs.station_verdict_return, rec, name, how,
                          rec.planted ? std::optional<double>() : std::optional<double>(rec.out_t),
                          rec.planted ? std::optional<double>() : std::optional<double>(StationVerdictRule::kOutT));

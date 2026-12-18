@@ -84,6 +84,7 @@
  */
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <map>
 #include <optional>
@@ -240,15 +241,30 @@ struct StationVerdictCounters {
     std::vector<std::string> sv_adoption_rows;   ///< One CSV row per adoption (station_adopted.csv at the run end).
 };
 
+/// The time of week of a verdict clock, for the report lines and events (which print times of week).
+/// @param s Continuous GPS seconds; negative (none) is returned as it is.
+/// @return Its time of week (s).
+inline double stationVerdictTowOf(double s) { return s < 0.0 ? s : std::fmod(s, 604800.0); }
+
+/**
+ * @brief The continuous time of a planted verdict's return: its time of week taken in the out edge's week, or in the
+ *        next week when it is under the out edge's time of week ("STATION@604000@1000" returns 1,600 s later, across
+ *        the roll).
+ * @param out_s    The out edge (continuous GPS seconds).
+ * @param back_tow The planted return's time of week; negative: none.
+ * @return The return's continuous GPS seconds; -1 for none.
+ */
+double stationVerdictPlantedBackS(double out_s, double back_tow);
+
 /// One station's evidence at one epoch.
 struct StationVerdictInput {
-    double                tow = 0.0;          ///< The epoch's time of week (s).
+    double                now_s = 0.0;        ///< The epoch (continuous GPS seconds, TimeUtils::continuousGpsSeconds).
     std::optional<double> prominence;         ///< RAIM attribution's station prominence this epoch (absent: not attributed).
     bool                  swept = false;      ///< The congruence screen swept the station this epoch.
     bool                  calibrated = false; ///< ...against a calibrated sigma0 (not raw formal).
     double                t = 0.0;            ///< ...its t.
     bool                  planted = false;    ///< A planted verdict takes the station out at this epoch.
-    double                planted_back_tow = -1.0;   ///< That verdict's return time (time of week; -1 none).
+    double                planted_back_s = -1.0;   ///< That verdict's return time (continuous GPS seconds; -1 none).
     /// The earthquake response shields the station (network/qc/StationOpen.hpp): rule F's out edge is withheld and
     /// the station stays suspect.  A plant goes through.
     bool                  out_withheld = false;

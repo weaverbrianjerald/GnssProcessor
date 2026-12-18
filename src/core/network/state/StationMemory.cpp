@@ -102,8 +102,13 @@ std::vector<std::string> networkStationMemoryFingerprintTokens(const GnssConfig&
     const auto& gnc = config.getNetworkConfig();
     t.push_back(fmt::format("gross_los={},{},{}", gnc.gross_los_screen, gnc.gross_los_cold_bound_m,
                             gnc.gross_los_station_tier));
-    // The station verdict: its states mean what its rule makes them (only when on: the token list is unchanged off).
-    if (gnc.station_verdict) t.push_back("station_verdict=1");
+    // The station verdict: its states mean what its rule makes them, and its clocks (the SV line's times) are in
+    // continuous GPS seconds, so a memory written with times of week is not read.  Only when on: the token list is
+    // unchanged off.
+    if (gnc.station_verdict) {
+        t.push_back("station_verdict=1");
+        t.push_back("station_verdict_clock=gps_s");
+    }
     // The return: a station's held coordinate may be one the run adopted (SA lines), which a run without the return
     // would not put back; and the verdict lines carry the return's fields.  Only when on.
     if (gnc.station_verdict_return) t.push_back("station_verdict_return=1");
@@ -257,9 +262,9 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
                      const std::size_t i = static_cast<std::size_t>(si.index);
                      if (i >= stations.size()) return;
                      os << fmt::format("SV,{},{},{},{},{},{},{},{},{},{},{}", stations[i].name,
-                                       static_cast<int>(r.state), r.first_swept_tow, r.calibrated ? 1 : 0,
-                                       r.suspect_since_tow, r.last_named_tow, r.last_prominence,
-                                       r.chronic_reported ? 1 : 0, r.out_tow, r.out_t, r.planted ? 1 : 0);
+                                       static_cast<int>(r.state), r.first_swept_s, r.calibrated ? 1 : 0,
+                                       r.suspect_since_s, r.last_named_s, r.last_prominence,
+                                       r.chronic_reported ? 1 : 0, r.out_s, r.out_t, r.planted ? 1 : 0);
                      // The return's fields (network.station_verdict_return), only with it on: the line is build 1's off.
                      if (config.getNetworkConfig().station_verdict_return)
                          os << fmt::format(",{},{},{},{},{}", r.out_edges, r.adoptions, static_cast<int>(r.final_out),
@@ -439,10 +444,10 @@ void networkStationMemoryRestore(NetworkRun& run) {
             bool ok = (f.size() == 12 || f.size() == 17 || f.size() == 18) && !f[1].empty() && parseInt(f[2], state)
                          && state >= 0
                          && state <= 2
-                         && parseExact(f[3], r.first_swept_tow) && parseInt(f[4], calibrated)
-                         && parseExact(f[5], r.suspect_since_tow) && parseExact(f[6], r.last_named_tow)
+                         && parseExact(f[3], r.first_swept_s) && parseInt(f[4], calibrated)
+                         && parseExact(f[5], r.suspect_since_s) && parseExact(f[6], r.last_named_s)
                          && parseExact(f[7], r.last_prominence) && parseInt(f[8], chronic)
-                         && parseExact(f[9], r.out_tow) && parseExact(f[10], r.out_t) && parseInt(f[11], planted);
+                         && parseExact(f[9], r.out_s) && parseExact(f[10], r.out_t) && parseInt(f[11], planted);
             if (ok && f.size() >= 17) {
                 ok = parseInt(f[12], out_edges) && parseInt(f[13], adoptions) && parseInt(f[14], final_out)
                      && final_out >= 0 && final_out <= (f.size() == 18 ? 3 : 2) && parseInt(f[15], pending)

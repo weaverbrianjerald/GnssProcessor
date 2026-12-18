@@ -163,14 +163,14 @@ TEST(StationReturnFloors, AnUpOnlyOffsetIsReturnedNeverAdoptedAHorizontalMoveIsA
 
 TEST(StationReturnEdge, TheReturnPutsTheStationInColdWithItsGuardStartedAgain) {
     net::StationVerdictRecord r;
-    r.first_swept_tow = 0.0;
+    r.first_swept_s = 0.0;
     r.calibrated = true;
     StationVerdictInput named;
-    named.tow = 1000.0;
+    named.now_s = 1000.0;
     named.prominence = 70.0;
     stationVerdictStep(r, named);
     StationVerdictInput swept;
-    swept.tow = 1030.0;
+    swept.now_s = 1030.0;
     swept.swept = true;
     swept.calibrated = true;
     swept.t = 15.0;
@@ -180,18 +180,18 @@ TEST(StationReturnEdge, TheReturnPutsTheStationInColdWithItsGuardStartedAgain) {
     EXPECT_EQ(r.state, net::StationVerdictState::In);
     EXPECT_TRUE(r.return_pending);
     EXPECT_DOUBLE_EQ(r.returned_s, 604800.0 + 5000.0);
-    EXPECT_LT(r.first_swept_tow, 0.0);
-    EXPECT_LT(r.suspect_since_tow, 0.0);
+    EXPECT_LT(r.first_swept_s, 0.0);
+    EXPECT_LT(r.suspect_since_s, 0.0);
     // Its first sweeps back are guarded: a naming at once is not read.
     StationVerdictInput back = swept;
-    back.tow = 5030.0;
+    back.now_s = 5030.0;
     back.prominence = 70.0;
     const StationVerdictEdges e = stationVerdictStep(r, back);
     EXPECT_TRUE(e.guarded);
     EXPECT_FALSE(e.suspect);
     // A planted out edge is counted too.
     StationVerdictInput plant;
-    plant.tow = 6000.0;
+    plant.now_s = 6000.0;
     plant.planted = true;
     EXPECT_TRUE(stationVerdictStep(r, plant).out);
     EXPECT_EQ(r.out_edges, 2);

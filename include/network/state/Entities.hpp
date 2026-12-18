@@ -798,24 +798,26 @@ enum class StationVerdictFinal : std::uint8_t {
 /// One station's verdict (network.station_verdict).  Written by networkStationVerdict after the FrameDiag
 /// observers; read at the next epoch by networkStationVerdictWithhold (Out) and the chain's election (not In).
 /// Carried across a warm resume in the station memory section (SV lines), but for the window fields of rule K and the
-/// pull (run state: a resumed run starts its windows again).
+/// pull (run state: a resumed run starts its windows again).  Every clock is in continuous GPS seconds (the week times
+/// 604,800 plus the time of week), so that the verdict's tests hold across the week's roll.
 struct StationVerdictRecord {
     StationVerdictState state{StationVerdictState::In};   ///< The current state.
-    double first_swept_tow{-1.0};    ///< The station's first congruence sweep (its first minutes are not read).
+    double first_swept_s{-1.0};      ///< The station's first congruence sweep (its first minutes are not read).
     bool   calibrated{false};        ///< A sweep of the station has been read against a calibrated sigma0.
-    double suspect_since_tow{-1.0};  ///< The current suspect episode's first naming.
-    double last_named_tow{-1.0};     ///< The last epoch RAIM named the station over the bar.
+    double suspect_since_s{-1.0};    ///< The current suspect episode's first naming.
+    double last_named_s{-1.0};       ///< The last epoch RAIM named the station over the bar.
     double last_prominence{0.0};     ///< That naming's prominence.
     bool   chronic_reported{false};  ///< The current suspect episode passed an hour and was reported.
     /// The earthquake response's opening shielded the station at the last epoch (network/qc/StationOpen.hpp,
     /// stationOpenShields): the verdict read it, and its out edges but a plant's were withheld.
     bool   open_shielded{false};
-    double out_tow{-1.0};            ///< The epoch the station went out.
+    double out_s{-1.0};              ///< The epoch the station went out.
     double out_t{0.0};               ///< The congruence t that confirmed it (0 when planted).
     bool   planted{false};           ///< It went out on a planted verdict.
-    /// That planted verdict's return time (time of week; -1 none): "STATION@out@back" brings the station back at
-    /// its held coordinate at that epoch, cold, without a station-user.  Not in the snapshot.
-    double planted_back_tow{-1.0};
+    /// That planted verdict's return time (-1 none): "STATION@out@back" brings the station back at its held
+    /// coordinate at that epoch, cold, without a station-user.  A back time of week under the out time of week is in
+    /// the next week.  Not in the snapshot.
+    double planted_back_s{-1.0};
     // The return (network.station_verdict_return); untouched with it off.
     int    out_edges{0};             ///< Out edges in the run (by the rule or planted).
     int    adoptions{0};             ///< Times its held coordinate was replaced by a settled position.

@@ -4366,7 +4366,8 @@ namespace GnssProcessor {
          *        of week (its observations withheld from the next epoch), counted apart from
          *        the verdicts the rules give; it returns as any out station does (a settled
          *        station-user, with @ref station_verdict_return).  An entry
-         *        "STATION@out@back" also brings it back at the epoch of the second time, at
+         *        "STATION@out@back" also brings it back at the epoch of the second time (the
+         *        next week's when it is under the first: the week's roll between them), at
          *        its held coordinate, cold, without a station-user (an out-and-back); it
          *        requires @ref station_verdict_return (the loader fails without it).  Inert
          *        without @ref station_verdict.  Default empty.

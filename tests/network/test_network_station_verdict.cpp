@@ -77,7 +77,7 @@ using R = StationVerdictRule;
 /// A naming of RAIM's attribution at @p tow with @p prominence, no sweep.
 StationVerdictInput naming(double tow, double prominence) {
     StationVerdictInput in;
-    in.tow = tow;
+    in.now_s = tow;
     in.prominence = prominence;
     return in;
 }
@@ -85,7 +85,7 @@ StationVerdictInput naming(double tow, double prominence) {
 /// A congruence sweep at @p tow with @p t (calibrated unless @p raw).
 StationVerdictInput sweep(double tow, double t, bool raw = false) {
     StationVerdictInput in;
-    in.tow = tow;
+    in.now_s = tow;
     in.swept = true;
     in.calibrated = !raw;
     in.t = t;
@@ -95,7 +95,7 @@ StationVerdictInput sweep(double tow, double t, bool raw = false) {
 /// A record past the guard: swept from @p first, calibrated.
 net::StationVerdictRecord ready(double first = 0.0) {
     net::StationVerdictRecord r;
-    r.first_swept_tow = first;
+    r.first_swept_s = first;
     r.calibrated = true;
     return r;
 }
@@ -171,7 +171,7 @@ TEST(StationVerdictStep, ANamingMakesASuspectAndASweepOverTheBarConfirmsItOut) {
     const StationVerdictEdges e = stationVerdictStep(r, sweep(5400.0, 23.5));
     EXPECT_TRUE(e.out);
     EXPECT_EQ(r.state, S::Out);
-    EXPECT_EQ(r.out_tow, 5400.0);
+    EXPECT_EQ(r.out_s, 5400.0);
     EXPECT_EQ(r.out_t, 23.5);
     EXPECT_FALSE(r.planted);
 }
@@ -230,19 +230,19 @@ TEST(StationVerdictStep, AnOutStationNeverReturnsTheReturnEdgeIsNotBuilt) {
         EXPECT_FALSE(e.cleared || e.suspect || e.out);
     }
     EXPECT_EQ(r.state, S::Out);
-    EXPECT_EQ(r.out_tow, 10000.0);
+    EXPECT_EQ(r.out_s, 10000.0);
 }
 
 TEST(StationVerdictStep, APlantedVerdictTakesTheStationOutAtOnce) {
     net::StationVerdictRecord r;   // not even calibrated
     StationVerdictInput in;
-    in.tow = 179970.0;
+    in.now_s = 179970.0;
     in.planted = true;
     const StationVerdictEdges e = stationVerdictStep(r, in);
     EXPECT_TRUE(e.out);
     EXPECT_EQ(r.state, S::Out);
     EXPECT_TRUE(r.planted);
-    EXPECT_EQ(r.out_tow, 179970.0);
+    EXPECT_EQ(r.out_s, 179970.0);
 }
 
 TEST(StationVerdictWithhold, NothingOutReturnsTheEpochItselfAnOutStationLeavesIt) {

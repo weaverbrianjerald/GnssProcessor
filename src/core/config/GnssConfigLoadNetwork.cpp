@@ -9050,7 +9050,7 @@ namespace GnssProcessor {
                         try {
                             std::size_t used = 0;
                             out = std::stod(e.substr(b, end - b), &used);
-                            return used == end - b && std::isfinite(out) && out >= 0.0;
+                            return used == end - b && std::isfinite(out) && out >= 0.0 && out < 604800.0;
                         } catch (const std::exception&) {
                             return false;
                         }
@@ -9059,12 +9059,14 @@ namespace GnssProcessor {
                     double back = -1.0;
                     bool ok = at != std::string::npos && at > 0
                               && towOf(at + 1, at2 == std::string::npos ? e.size() : at2, tow);
-                    if (ok && at2 != std::string::npos) ok = towOf(at2 + 1, e.size(), back) && back > tow;
+                    // A return time under the out time is in the next week (the week's roll between them).
+                    if (ok && at2 != std::string::npos) ok = towOf(at2 + 1, e.size(), back) && back != tow;
                     if (!ok)
                         throw std::runtime_error(fmt::format("network.station_verdict_plant entry '{}' is not "
                                                              "\"STATION@tow\" or \"STATION@out@back\" (a station "
-                                                             "name, '@', a time of week in seconds, and for a return "
-                                                             "'@' and a later time of week).", v.dump()));
+                                                             "name, '@', a time of week in seconds under 604800, and "
+                                                             "for a return '@' and another time of week, the next "
+                                                             "week's when under the first).", v.dump()));
                     if (back >= 0.0) ++n_back;
                     vnc.station_verdict_plant.push_back(e);
                 }

@@ -210,7 +210,7 @@ TEST(StationVerdictFractionEpochs, AStationStandingOutGoesOutAtTheCloseOfItsSeve
     const StationVerdictCounters& c = k.fx->ctx().counters;
     EXPECT_EQ(k.rec(3).state, S::Out);
     EXPECT_EQ(k.rec(3).out_edges, 1);
-    EXPECT_EQ(k.rec(3).out_tow, kTow0 + 30.0 * 7 * kEpochsPerWindow);
+    EXPECT_EQ(k.rec(3).out_s, kWeek * 604800.0 + kTow0 + 30.0 * 7 * kEpochsPerWindow);
     EXPECT_EQ(k.rec(3).final_out, F::None);   // under proof
     EXPECT_EQ(c.sv_k_out, 1);
     EXPECT_EQ(c.sv_windows, 7);
@@ -237,7 +237,7 @@ TEST(StationVerdictFractionWindowsEpochs, WithTwoWindowsAStationStandingOutGoesO
     EXPECT_EQ(k.rec(3).k_over, 1);
     k.step(all, ddddStandsOut);
     EXPECT_EQ(k.rec(3).state, S::Out);
-    EXPECT_EQ(k.rec(3).out_tow, kTow0 + 30.0 * 8 * kEpochsPerWindow);
+    EXPECT_EQ(k.rec(3).out_s, kWeek * 604800.0 + kTow0 + 30.0 * 8 * kEpochsPerWindow);
     EXPECT_EQ(k.rec(3).k_over, 0);
     const StationVerdictCounters& c = k.fx->ctx().counters;
     EXPECT_EQ(c.sv_k_out, 1);
@@ -284,14 +284,14 @@ TEST(StationVerdictFractionEpochs, NamedAgainAfterAReturnAtTheHeldCoordinateItSt
     r.returned_held = true;
     // Back with the same share: its first hour (six windows of rows) is not read, then it is named again at the
     // close of its seventh.
-    const double back_tow = kTow0 + 30.0 * k.epoch;
+    const double back_s = kWeek * 604800.0 + kTow0 + 30.0 * k.epoch;
     for (int e = 0; e < 6 * kEpochsPerWindow; ++e) {
         k.step(all, ddddStandsOut);
         ASSERT_EQ(k.rec(3).state, S::In) << "epoch " << e << " after the return";
     }
     for (int e = 0; e < 2 * kEpochsPerWindow && k.rec(3).state == S::In; ++e) k.step(all, ddddStandsOut);
     EXPECT_EQ(k.rec(3).state, S::Out);
-    EXPECT_GE(k.rec(3).out_tow - back_tow, 3600.0);
+    EXPECT_GE(k.rec(3).out_s - back_s, 3600.0);
     EXPECT_EQ(k.rec(3).out_edges, 2);
     EXPECT_EQ(k.rec(3).final_out, F::NamedAgain);
     EXPECT_EQ(k.fx->ctx().counters.sv_named_again, 1);
