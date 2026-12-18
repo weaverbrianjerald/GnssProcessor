@@ -21,6 +21,7 @@
 #include "network/carry/SlantIonoCarry.hpp"
 #include "network/carry/StationPositionPrior.hpp"
 #include "network/carry/ZwdCarry.hpp"
+#include "network/carry/CouplingAbsent.hpp"     // networkCouplingAbsentUpdate
 
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
@@ -91,6 +92,7 @@ void networkHarvestLocalCarries(NetworkRun& run, const NetworkEpoch& ep, EpochEv
         networkHarvestRxPbBlock(run, ep, border, blocks);
         networkHarvestRxPosition(run, ep, border, blocks);
         networkHarvestZwd(run, ep, border, blocks);
+        networkCouplingAbsentUpdate(run, ep, border);   // an absent station's rows on this stash
         networkHarvestBorderEnd(run, ep, border);
         networkHarvestRxPhaseBias(run, ep);
     }

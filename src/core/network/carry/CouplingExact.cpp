@@ -454,6 +454,24 @@ int networkCouplingExactRunEnd(const NetworkRunEndView& v) {
                       "pair took the term (no whitened local block, or no two exact rows in "
                       "one): the knob is INERT for this run.");
     }
+    // The absent update of an absent station's rows, and the returning station's rows by route.
+    if (ctx.knobs.coupling_absent)
+        log->info("Network (absent update, network.coupling_absent_update): {} absent station-epoch(s) with "
+                  "carried rows; rows {} exact, {} fallback ({} on an unbuilt epoch, {} refused by the exact "
+                  "route), {} left (harvested before the stash), {} left (no stash), {} handed back at the "
+                  "horizon; {} epoch(s) stood aside (clock clones or shared history armed).",
+                  c.abs_station_epochs, c.abs_rows_exact, c.abs_rows_fb_unfactored + c.abs_rows_fb_refused,
+                  c.abs_rows_fb_unfactored, c.abs_rows_fb_refused, c.abs_rows_left_stale,
+                  c.abs_rows_left_nostash, c.abs_rows_expired, c.abs_unsupported_epochs);
+    if (ctx.knobs.coupling_absent && c.abs_station_epochs > 0 && c.abs_rows_exact == 0)
+        log->warn("Network: network.coupling_absent_update is ARMED and stations were absent with carried "
+                  "rows, but no row took the exact route: the update is INERT for this run.");
+    if (ctx.knobs.trace_station_return)
+        log->info("Network (station returns, network.trace_station_return): {} return(s); rows at the return "
+                  "{}: {} exact, {} scalar, {} written by the absent update's fallback; {} absent update(s) "
+                  "over those absences.",
+                  c.ret_events, c.ret_rows, c.ret_rows_exact, c.ret_rows_scalar, c.ret_rows_fallback,
+                  c.ret_absent_updates);
     networkClockCloneRunEnd(ctx, log);   // the clock clone's run-end line and INERT warning; no-op off
     networkSharedHistoryRunEnd(ctx, log);   // the shared history's run-end line and INERT warning; no-op off
     if (c.cxu_fold_reexpressed_in_s > 0 || c.cxu_fold_retired_in_s > 0)

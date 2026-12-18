@@ -3177,6 +3177,32 @@ namespace GnssProcessor {
         /// coupling; refuses carry_invariant.  Default false is
         /// byte-identical.
         bool phase_colour_state{ false };
+        /**
+         * @brief The absent update of a station's carried rows (@c network.coupling_absent_update).
+         *
+         * A station out of the solve misses every harvest, so its carried rows reach its return on an
+         * older stash and take the scalar time update.  With this key, at each epoch a station is
+         * absent, its carried wet delay and receiver code bias rows that were harvested at the stash in
+         * force take the exact route as for a present station with no observation, and are written back
+         * as harvested at this epoch (value, conditional variance, coupling row); the random walk is
+         * added each epoch.  A row the exact route cannot take on that stash (factor not formed, update
+         * not finite) takes the fallback: its marginal variance on the stash plus q times the gap, its
+         * coupling cleared.  A row off the stash is left as it is.  The family horizon is unchanged.
+         * Requires @c network.carry_coupling_exact_update (the loader fails without it).  Default off:
+         * byte-identical.
+         */
+        bool coupling_absent_update{ false };
+        /**
+         * @brief The returning station's carried rows by route, measure-only
+         *        (@c network.trace_station_return).
+         *
+         * At each return of a station to the solve, one event TOPOLOGY sta_return_rows with
+         * epochs_absent, the rows at the return, how many took the exact route, the scalar route
+         * and the absent update's fallback, and the absent updates written; one run-end line in the
+         * exact update's report.  Reads the path with @ref coupling_absent_update off too.  Default
+         * off: byte-identical.
+         */
+        bool trace_station_return{ false };
         /// Estimate a north and an east troposphere gradient per station
         /// (network.estimate_tropo_gradients): two local columns of every station's block,
         /// born at 0 and estimated afresh every epoch (uncarried), with the partials

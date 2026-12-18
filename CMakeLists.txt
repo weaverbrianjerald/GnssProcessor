@@ -463,6 +463,7 @@ add_library(gnss_core STATIC
     src/core/network/carry/PhaseBiasQClass.cpp
     src/core/network/carry/PhaseBiasDrift.cpp
     src/core/network/carry/CouplingExact.cpp
+    src/core/network/carry/CouplingAbsent.cpp
     src/core/network/carry/ClockClone.cpp
     src/core/network/carry/SharedHistory.cpp
     src/core/network/diag/PhaseVisibleDiag.cpp
@@ -507,6 +508,10 @@ if(MSVC)
     # tests/network/test_coupling_exact_update.cpp: card WSX's generalized eigen-solve of the border
     # covariance against the batch tipped it over the Debug section limit (C1128).
     set_source_files_properties(tests/network/test_coupling_exact_update.cpp
+        PROPERTIES COMPILE_FLAGS "/bigobj")
+    # tests/network/test_network_coupling_absent.cpp: the estimator, the exact update and the harvest border in one
+    # unit (the oracle of the absent update solves the normal equations both ways).
+    set_source_files_properties(tests/network/test_network_coupling_absent.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
     # tests/network/test_handover_stransform_dense.cpp (card SCL B2): the run-context headers plus the
     # explicit eigen-solve and inverse references cross the Debug section limit (C1128).
@@ -1334,6 +1339,7 @@ add_executable(gnss_tests
     tests/test_clock_level_carry.cpp
     tests/test_clock_index_sorted_runs.cpp
     tests/network/test_coupling_exact_update.cpp
+    tests/network/test_network_coupling_absent.cpp
     tests/network/test_coupling_row_flat_sums.cpp
     tests/network/test_carry_key.cpp
     tests/network/test_carry_key_hash.cpp

@@ -109,6 +109,7 @@
 #include "network/carry/RxCodeBiasCarry.hpp"
 #include "network/carry/SlantIonoCarry.hpp"
 #include "network/carry/ZwdCarry.hpp"
+#include "network/carry/CouplingAbsent.hpp"
 #include "network/qc/StationVerdict.hpp"
 #include "network/qc/StationReturn.hpp"
 
@@ -389,6 +390,8 @@ using SigHvHarvestRxCbCarry = void (*)(NetworkRun&, const NetworkEpoch&);   // H
 static_assert(std::is_same_v<decltype(static_cast<SigHvHarvestRxCbCarry>(&networkHarvestRxCbCarry)), SigHvHarvestRxCbCarry>);
 using SigHvHarvestZwd = void (*)(NetworkRun&, const NetworkEpoch&, HarvestBorder&, const std::vector<StationHarvestBlock>&);   // HV1 direct
 static_assert(std::is_same_v<decltype(static_cast<SigHvHarvestZwd>(&networkHarvestZwd)), SigHvHarvestZwd>);
+using SigHvCouplingAbsentUpdate = void (*)(NetworkRun&, const NetworkEpoch&, const HarvestBorder&);   // HV1 direct
+static_assert(std::is_same_v<decltype(static_cast<SigHvCouplingAbsentUpdate>(&networkCouplingAbsentUpdate)), SigHvCouplingAbsentUpdate>);
 using SigHvZwdSeamWindowStep = void (*)(NetworkRun&, const NetworkEpoch&);   // HV1 direct
 static_assert(std::is_same_v<decltype(static_cast<SigHvZwdSeamWindowStep>(&networkZwdSeamWindowStep)), SigHvZwdSeamWindowStep>);
 using SigHvHarvestBorderEnd = void (*)(NetworkRun&, const NetworkEpoch&, HarvestBorder&);   // HV1 direct

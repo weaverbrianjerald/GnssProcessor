@@ -83,6 +83,7 @@
 #include "network/state/StateSnapshotCounters.hpp"           // StateSnapshotCounters
 #include "network/solve/HandoverStransformCounters.hpp"      // HandoverStransformCounters
 #include "network/state/BorderCounters.hpp"                  // BorderCounters
+#include "network/carry/CouplingAbsentCounters.hpp"         // CouplingAbsentCounters
 #include "network/ar/SdEwlAr.hpp"                            // SdEwlArCounters
 #include "network/solve/ChainDatum.hpp"                      // ChainDatumCounters
 #include "network/solve/ChainFrameCounters.hpp"              // ChainFrameCounters
@@ -322,6 +323,13 @@ namespace GnssProcessor {
         /// network.carry_coupling_exact_cross: the exact update's bracket between
         /// two rows of a station, added in the whitened local block.
         bool carry_cpl_exact_cross{};
+        /// network.coupling_absent_update: an absent station's carried rows on the stash in
+        /// force take the exact route with no observation at each absent epoch
+        /// (network/carry/CouplingAbsent.hpp).
+        bool coupling_absent{};
+        /// network.trace_station_return: the returning station's rows by route (an event per
+        /// return, a run-end line); measure-only.
+        bool trace_station_return{};
         /// network.clock_pivot_frame_q: the carried clocks' process noise in the
         /// pivot frame (network/carry/PivotFrameQ.hpp).
         bool pfq_on{};
@@ -2511,6 +2519,7 @@ namespace GnssProcessor {
     ///   RxClockCarryCounters               network/carry/RxClockCarry.hpp
     ///   ZwdCarryCounters                   network/carry/ZwdCarry.hpp
     ///   StationPositionCounters            network/carry/StationPositionPrior.hpp
+    ///   CouplingAbsentCounters             network/carry/CouplingAbsentCounters.hpp
     ///   PhaseColourCarryCounters           network/carry/PhaseColourCarry.hpp
     ///   EmitStoreCounters                  network/emit/EmitStore.hpp
     ///   PassASlipScanCounters              network/slip/PassASlipScanCounters.hpp
@@ -2604,6 +2613,7 @@ namespace GnssProcessor {
           RxClockCarryCounters,
           ZwdCarryCounters,
           StationPositionCounters,
+          CouplingAbsentCounters,
           PhaseColourCarryCounters,
           EmitStoreCounters,
           PassASlipScanCounters,

@@ -606,6 +606,33 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
     return true;
 }
 
+void couplingRowBuilderArm(CouplingRowBuilder& cb, const NetworkRunContext& ctx) {
+    // Re-admission re-coupling edge (network.readmit_coupling_marg_ep): the
+    // open marginalization windows (written serially at the stash, read-only
+    // here).
+    if (ctx.knobs.readmit_marg_ep > 0 && net::present(ctx.entities.sats, &net::SatelliteState::readmit_marg) > 0) {
+        cb.sats = &ctx.entities.sats;   // readmit_marg
+        cb.loop_ep      = static_cast<long long>(ctx.counters.n_loop_epochs);
+    }
+    // The exact time update's epoch inputs (built serially before PASS B
+    // by networkCouplingExactPrepare; read-only here).
+    if (ctx.knobs.carry_cpl_exact) {
+        // The rows read the copy with each cloned clock on its clone
+        // when it was built this epoch (rows_on is false off and on any epoch it
+        // was not); the exact time update's own epoch otherwise.
+        cb.cxu       = ctx.carry.ccl.rows_on ? &ctx.carry.ccl.rows_epoch
+                                             : &ctx.carry.cxu_epoch;
+        cb.cxu_cross = ctx.knobs.carry_cpl_exact_cross;
+        if (ctx.knobs.carry_cpl_shx) cb.shx = &ctx.carry.shx;
+    }
+    // The phase-bias process-noise classes (network.sat_phase_bias_q_classes): the coupling rows read each
+    // phase-bias term's rate by its satellite's block (written at setup, read-only here).  Unarmed: q_pb.
+    if (!ctx.knobs.pb_q_classes.empty() || ctx.knobs.pb_drift.enable) {   // the classes, or the band-5 drift
+        cb.pb_q_classes = &ctx.knobs.pb_q_classes;
+        cb.pb_q_sats    = &ctx.entities.sats;
+    }
+}
+
 bool CouplingRowBuilder::buildLocalBlock(const std::vector<LocalBlockCol>& cols) {
     // Local block (F3, network.phase_leveling_local_block, SPEC_amb_iono_split_overcount).
     //
