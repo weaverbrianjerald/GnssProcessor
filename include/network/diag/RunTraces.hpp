@@ -1095,6 +1095,9 @@ namespace GnssProcessor {
         /// byte-identity), and the columns mean nothing without the tier (σ̂₀_first is
         /// that tier's own first-assess statistic).
         bool es_we_columns_ = false;
+        /// Whether the station verdict's two columns (sv_suspect, sv_out) are part of this run's epoch-status schema:
+        /// true when network.station_verdict is set, so an unarmed run's file is unchanged.
+        bool es_sv_columns_ = false;
 
         /**
          * @brief Open every armed trace stream and write its header row (the

@@ -780,6 +780,29 @@ using SdEwlFixes = std::map<char, std::map<std::string, SdEwlFix>>;
 /// the station keeps the string its old key carried after the station index (O4), in
 /// @ref StationState::signals.  The receiver-side eq34 parent edges, keyed by station
 /// NAME before N4a, are walked through @ref byStationName (O3).
+/// The station verdict's states (network.station_verdict, network/qc/StationVerdict.hpp).
+enum class StationVerdictState : std::uint8_t {
+    In = 0,        ///< In the network, every role open.
+    Suspect = 1,   ///< Named by RAIM's attribution: barred as datum receiver and satellite host; its data kept.
+    Out = 2,       ///< Confirmed (or planted): its observations withheld to the end of the run.
+};
+
+/// One station's verdict (network.station_verdict).  Written by networkStationVerdict after the FrameDiag
+/// observers; read at the next epoch by networkStationVerdictWithhold (Out) and the chain's election (not In).
+/// Carried across a warm resume in the station memory section (SV lines).
+struct StationVerdictRecord {
+    StationVerdictState state{StationVerdictState::In};   ///< The current state.
+    double first_swept_tow{-1.0};    ///< The station's first congruence sweep (its first minutes are not read).
+    bool   calibrated{false};        ///< A sweep of the station has been read against a calibrated sigma0.
+    double suspect_since_tow{-1.0};  ///< The current suspect episode's first naming.
+    double last_named_tow{-1.0};     ///< The last epoch RAIM named the station over the bar.
+    double last_prominence{0.0};     ///< That naming's prominence.
+    bool   chronic_reported{false};  ///< The current suspect episode passed an hour and was reported.
+    double out_tow{-1.0};            ///< The epoch the station went out.
+    double out_t{0.0};               ///< The congruence t that confirmed it (0 when planted).
+    bool   planted{false};           ///< It went out on a planted verdict.
+};
+
 /// A station's entry bookkeeping (network.station_local_null_pin, network.station_entry_cold):
 /// whether it has been in the solve, the current absence of a station that had data and was not
 /// admitted, and the current park episode.  Written by networkStationEntryTrack after the
@@ -819,6 +842,9 @@ struct StationState {
     /// The station's entry bookkeeping (the struct documents it).  Present only when
     /// network.station_local_null_pin or network.station_entry_cold is armed.  ColdStart.
     std::optional<StationEntryRecord> entry;
+    /// The station verdict (network.station_verdict): in, suspect or out, and the evidence of its last edge.
+    /// ColdStart in the generic snapshot; carried in the station memory section (SV lines).
+    std::optional<StationVerdictRecord> verdict;
     /// --- Slow channel of the declared per-station variance factor (QUEUE item 4 R2):
     /// an EWMA over emitted epochs.  The seam runs only after acceptance, so the factor
     /// freezes across withholds by construction.  Keyed by station index (the roster is

@@ -209,7 +209,7 @@ void networkPostFitRaim(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitH
     // attribution trace.  The median polish then runs read-only (no refloat unless
     // attrib_act, no trace unless attrib_on) and feeds only the fr_attrib counter.
     // With trace_flag_rates off the output is byte-identical (B8/T4, P1-4).
-    const bool need_attrib = attrib_on || attrib_act || trace_flag_rates;
+    const bool need_attrib = attrib_on || attrib_act || trace_flag_rates || ctx.knobs.station_verdict;
     struct Cell { int sta; std::string sat, sig; double r; };
     std::vector<Cell> cells;
     // The prior channel (network.raim_prior_channel, network/qc/RaimPriorChannel.hpp): with it
@@ -695,6 +695,9 @@ void networkPostFitRaim(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitH
 
         const auto sat_prom = robustProminence(mp.col_eff);
         const auto sta_prom = robustProminence(mp.row_eff);
+        // The station verdict reads every station's prominence later in the epoch (network/qc/StationVerdict.hpp).
+        if (ctx.knobs.station_verdict)
+            for (const auto& [sta, pr] : sta_prom) handoff.station_prominence.emplace_back(sta, pr);
 
         // Signal marginal on the polished leftover (net of overall + station + sat).
         std::map<std::string, std::vector<double>> sig_left;

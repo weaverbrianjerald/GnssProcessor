@@ -4192,6 +4192,38 @@ namespace GnssProcessor {
          * counters.  Default off: byte-identical.
          */
         bool station_entry_cold{ false };
+        /**
+         * @brief The station verdict (@c network.station_verdict): a whole station whose data
+         *        are faulty is barred from the chain's datum roles and, when the fault is
+         *        confirmed, taken out of the network to the end of the run.
+         *
+         * Two instruments name a station, each read at its own cadence
+         * (network/qc/StationVerdict.hpp): RAIM's attribution names it with a prominence over
+         * 40 at an epoch (the station becomes SUSPECT: from the next epoch it is neither the
+         * datum receiver of a component nor the host of a satellite in the chain's election;
+         * its observations stay in), and the congruence screen confirms it with t over 4 at a
+         * swept epoch while it is suspect (the station goes OUT: from the next epoch its
+         * observations are withheld at the network's input, as a station outage).  A suspect
+         * station that RAIM does not name again for 30 minutes is cleared.  Nothing is read
+         * before the congruence screen is calibrated for the station nor in the station's
+         * first 10 minutes in the solve.  A slower measure-only rule of the integer level
+         * (a station's share of GPS link-epochs the ring fix refuses for fraction, from the
+         * run's start, at least 8 times the network's median share at a whole hour from the
+         * third) is counted and written as an event; it acts on nothing.  Every edge is an
+         * event with the station's identity (@c network.trace_topology) and a run-end
+         * counter.  THE RETURN EDGE IS NOT BUILT: a station out stays out to the end of the
+         * run (the run-end report says so).  Requires @c network.raim,
+         * @c network.raim_attribution and @c network.congruence_screen (the loader fails
+         * without them).  Default off: byte-identical.
+         */
+        bool station_verdict{ false };
+        /**
+         * @brief Planted verdicts, a test hook (@c network.station_verdict_plant): entries
+         *        "STATION@tow" take the named station out at the epoch of that time of week
+         *        (its observations withheld from the next epoch), counted apart from the
+         *        verdicts the rules give.  Inert without @ref station_verdict.  Default empty.
+         */
+        std::vector<std::string> station_verdict_plant;
         /// The check of a station's band identity at the network's input (@c network.band_identity.*; the fields
         /// and their defaults are in config/BandIdentityConfig.hpp, held apart so that a change to them does not
         /// recompile every reader of this header).  Null outside the network mode: the check is off.

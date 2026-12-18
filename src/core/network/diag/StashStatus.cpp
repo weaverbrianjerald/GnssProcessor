@@ -594,6 +594,19 @@ void networkStashStatus(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& ev
                 es.we_clk_move_max_sat = solve_ev.ep_we_clk_move_sat;
             }
         }
+        // The station verdict's states after this epoch's verdict (network/qc/StationVerdict.hpp).
+        if (ctx.knobs.station_verdict) {
+            int n_suspect = 0, n_out = 0;
+            for (std::size_t i = 0; i < stations.size(); ++i) {
+                const net::StationVerdictRecord* v =
+                    net::get(ctx.entities.stations, StationId{static_cast<int>(i)}, &net::StationState::verdict);
+                if (v == nullptr) continue;
+                if (v->state == net::StationVerdictState::Suspect) ++n_suspect;
+                if (v->state == net::StationVerdictState::Out) ++n_out;
+            }
+            es.sv_suspect = n_suspect;
+            es.sv_out = n_out;
+        }
         // This epoch's carry churn, differenced from the run-cumulative driver
         // counters in NetworkInstallCarry (P1-1, SPEC_day129_frame_guards).  The §3.2
         // trigger hypothesis (a D5 avalanche) can only be tested per epoch.
