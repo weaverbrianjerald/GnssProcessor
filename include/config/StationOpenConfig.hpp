@@ -35,8 +35,9 @@ namespace GnssProcessor {
         /// station counts toward route A's group.  Above 0.
         double prominence_bar{ 10.0 };
         /// @c network.station_open_screen_bar (default 10): the congruence screen's statistic at or over which a
-        /// station is named by route B or counts toward route C's group, with the screen's estimate of its offset
-        /// past the moved floors as well (over 2 cm horizontal or 4 cm up).  Above 0.
+        /// station is named by route B or is read by route C, whose group counts it only with the screen's
+        /// estimate of its horizontal offset past 2 cm as well (the others at the bar are opened with a group
+        /// that stands, their arcs not restarted).  Above 0.
         double screen_bar{ 10.0 };
         /// @c network.station_open_route_b_epochs (default 3): the epochs, route A's first, at which the screen is
         /// run on demand for route B.  At least 1.

@@ -48,7 +48,8 @@ bool stationOpenGuarded(const net::StationPositionCarry* pc, double now_s) {
 std::vector<StationOpenCandidate> stationOpenCandidates(const NetworkRunContext& ctx,
                                                         const std::vector<NetStation>& stations,
                                                         const std::map<int, double>& stat, double bar, double now_s,
-                                                        int& frame_stations) {
+                                                        int& frame_stations,
+                                                        const std::set<int>* counts = nullptr) {
     std::vector<StationOpenCandidate> out;
     frame_stations = 0;
     bool any = false;
@@ -76,6 +77,7 @@ std::vector<StationOpenCandidate> stationOpenCandidates(const NetworkRunContext&
         c.guarded = stationOpenGuarded(pc, now_s);
         c.open = stationPositionIsOpen(ctx.knobs, pc, stations[us].name, now_s);
         c.in_frame = in_frame[us] != 0;
+        c.counts = counts == nullptr || counts->count(s) > 0;
         out.push_back(c);
     }
     return out;
@@ -113,7 +115,8 @@ void stationOpenWrite(NetworkRun& run, const NetworkEpoch& ep, int s, char route
     pc->opening = o;
     if (route == 'A') ++c.opened_a;
     else if (route == 'B') ++c.opened_b;
-    else ++c.opened_c;
+    else if (restart) ++c.opened_c;
+    else ++c.opened_c_kept;
     const auto [n_free, n_arcs] = stationOpenRestartedArcs(ep, s);
     run.traces.emitEvent(ep.se.time, "STATION_OPEN", "pos_open", "", stations[static_cast<std::size_t>(s)].name, stat,
                          route == 'A' ? ctx.knobs.open_prom_bar : ctx.knobs.open_screen_bar,
@@ -145,18 +148,18 @@ void stationOpenRefusals(NetworkRun& run, const NetworkEpoch& ep, const StationO
 
 }  // namespace
 
-bool stationOpenPastFloors(const Eigen::Vector3d& delta_enu) {
-    return stationPastMovedFloors(std::hypot(delta_enu.x(), delta_enu.y()), std::abs(delta_enu.z())).any();
+bool stationOpenPastFloor(const Eigen::Vector3d& delta_enu) {
+    return stationPastMovedFloors(std::hypot(delta_enu.x(), delta_enu.y()), std::abs(delta_enu.z())).horizontal;
 }
 
-std::map<int, double> stationOpenScreenStats(const std::vector<CongruenceHit>& cg_hits, double bar,
-                                             const std::set<int>& skip, int& under_floors) {
+std::map<int, double> stationOpenScreenStats(const std::vector<CongruenceHit>& cg_hits, const std::set<int>& skip,
+                                             std::set<int>& past_floor) {
     std::map<int, double> out;
-    under_floors = 0;
+    past_floor.clear();
     for (const CongruenceHit& h : cg_hits) {
         if (h.station < 0 || !h.reported || h.null_geom || !std::isfinite(h.t) || skip.count(h.station)) continue;
-        if (stationOpenPastFloors(h.solve.delta)) out[h.station] = h.t;
-        else if (h.t >= bar) ++under_floors;   // loud, but its offset is no move: not counted
+        out[h.station] = h.t;
+        if (stationOpenPastFloor(h.solve.delta)) past_floor.insert(h.station);
     }
     return out;
 }
@@ -185,11 +188,13 @@ StationOpenDecision stationOpenDecide(std::vector<StationOpenCandidate> cands, d
     for (const StationOpenCandidate& c : cands) {
         if (c.open) continue;
         if (c.guarded) ++d.cold;   // seen, not counted: a cold station's prominence says nothing about a move
-        else ++d.held_at_bar;
+        else if (c.counts) ++d.held_at_bar;
+        else ++d.rest;             // at the bar, its size no move: opened with a group, not counted in it
     }
     d.group = group_min <= 0 ? d.held_at_bar >= 1 : d.held_at_bar >= group_min;
     if (!d.group) return d;
     std::sort(cands.begin(), cands.end(), [](const StationOpenCandidate& a, const StationOpenCandidate& b) {
+        if (a.counts != b.counts) return a.counts;   // the group's members first
         return a.stat != b.stat ? a.stat > b.stat : a.station < b.station;
     });
     int budget = stationOpenFrameBudget(frame_stations, frame_floor);
@@ -335,19 +340,16 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
     // Route B (the screen on demand) or route C (a regular sweep).
     if (!cg_hits.empty()) {
         const bool b = sos.screenOnDemand(loop_ep);
-        int under = 0;
-        const std::map<int, double> stat = stationOpenScreenStats(cg_hits, ctx.knobs.open_screen_bar,
-                                                                  b ? sos.a_group : std::set<int>{}, under);
-        if (b) {
-            ++c.b_sweeps;   // route A's group is A's: not read
-            c.b_under_floors += under;
-        } else {
-            ++c.c_sweeps;
-            c.c_under_floors += under;
-        }
+        // Route B: the statistic alone, route A's group not read (A has established the event).  Route C: a group
+        // counts its stations past the horizontal floor; the others at the bar are opened with it, not restarted.
+        std::set<int> past;
+        const std::map<int, double> stat =
+            stationOpenScreenStats(cg_hits, b ? sos.a_group : std::set<int>{}, past);
+        if (b) ++c.b_sweeps;
+        else ++c.c_sweeps;
         int frame_n = 0;
-        const std::vector<StationOpenCandidate> cands =
-            stationOpenCandidates(ctx, stations, stat, ctx.knobs.open_screen_bar, now_s, frame_n);
+        const std::vector<StationOpenCandidate> cands = stationOpenCandidates(
+            ctx, stations, stat, ctx.knobs.open_screen_bar, now_s, frame_n, b ? nullptr : &past);
         const StationOpenDecision d = stationOpenDecide(cands, ctx.knobs.open_screen_bar,
                                                         b ? 0 : ctx.knobs.open_group_min, frame_n,
                                                         ctx.knobs.open_frame_floor);
@@ -355,6 +357,7 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
             c.b_named += d.held_at_bar;
         } else {
             c.c_cold += d.cold;
+            c.c_under_floors += d.rest;
             if (d.held_at_bar == 1) ++c.c_sweeps_1;
             if (d.held_at_bar == 2) ++c.c_sweeps_2;
             if (d.group) {
@@ -366,7 +369,7 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
         for (const int s : d.open) {
             const auto it = stat.find(s);
             stationOpenWrite(run, ep, s, route, now_s + kOpenAfterS, d.held_at_bar,
-                             it != stat.end() ? it->second : 0.0, route == 'C');
+                             it != stat.end() ? it->second : 0.0, route == 'C' && past.count(s) > 0);
         }
         stationOpenRefusals(run, ep, d, route, stat);
     }
@@ -462,23 +465,25 @@ int networkStationOpenRunEnd(const NetworkRunEndView& v) {
                 "station-epoch(s) at the bar in their first {:g} s seen and not counted; "
                 "{} re-solve(s) landed, {} failed, {} group(s) left for the re-solve budget; {} row(s) edited, {} "
                 "block(s) whitened again, {} failed.  Route B: {} on-demand sweep(s), {} station(s) beyond A's group "
-                "at the bar past the moved floors, {} under them.  Route C read {} sweep(s): {} with one station at "
-                "the bar, {} with two, {} group(s) (largest {}), {} station(s) at the bar under the moved floors and "
-                "{} in their first {:g} s seen and not counted; {} station(s) restarted ({} arc(s) latched, cause "
+                "at the bar.  Route C read {} sweep(s): {} with one station at the bar past the horizontal floor, {} "
+                "with two, {} group(s) (largest {}), {} station(s) at the bar under the horizontal floor and {} in "
+                "their first {:g} s seen and not counted; {} station(s) restarted ({} arc(s) latched, cause "
                 "station_open).",
                 ctx.knobs.open_group_min, ctx.knobs.open_prom_bar, ctx.knobs.open_screen_bar, c.a_epochs,
                 c.a_epochs_1, c.a_epochs_2, c.a_groups, c.a_group_max, c.a_cold, kGuardS, c.a_resolves, c.a_failed,
                 c.a_budget_left,
-                c.a_rows_edited, c.a_rewhiten, c.a_rewhiten_fail, c.b_sweeps, c.b_named, c.b_under_floors, c.c_sweeps,
+                c.a_rows_edited, c.a_rewhiten, c.a_rewhiten_fail, c.b_sweeps, c.b_named, c.c_sweeps,
                 c.c_sweeps_1, c.c_sweeps_2, c.c_groups, c.c_group_max, c.c_under_floors, c.c_cold, kGuardS,
                 c.restarts, c.restart_arcs);
-    v.log->info("Network (earthquake response): opened by route A {}, B {}, C {}; refused: first {:g} s {}, frame "
+    v.log->info("Network (earthquake response): opened by route A {}, B {}, C {} (restarted) and {} (under the "
+                "horizontal floor, integers kept); refused: first {:g} s {}, frame "
                 "floor {}, already open {}; {} rejoined, {} closed by the {:g}-hour limit (not settled), {} closed by "
                 "a plant; open at the "
                 "end: {}{}; largest learned offset {}.  "
                 "Route A's prominence against the post-fit pass's: {} epoch(s) compared, {} differ (largest {:.3g}).  "
                 "0 opened with epochs read is a network without a group at the bar; 0 epochs read is inert wiring.",
-                c.opened_a, c.opened_b, c.opened_c, kGuardS, c.refused_guard, c.refused_floor, c.refused_open,
+                c.opened_a, c.opened_b, c.opened_c, c.opened_c_kept, kGuardS, c.refused_guard, c.refused_floor,
+                c.refused_open,
                 c.rejoined, c.closed_limit, kOpenLimitS / 3600.0, c.closed_plant, open_now.empty() ? "none" : "",
                 open_now,
                 best >= 0.0 ? fmt::format("{:.4f} m horizontal at {}", best, best_sta) : std::string("none"),

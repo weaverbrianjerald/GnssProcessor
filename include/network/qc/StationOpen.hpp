@@ -14,16 +14,19 @@
  * | route | when | what is done | held integers |
  * |---|---|---|---|
  * | A | a group at RAIM's station prominence (@ref networkRaimStationProminence) of @c prominence_bar or more on the epoch's solve | opened, the epoch solved again in the in-epoch step | kept |
- * | B | route A opened a group: the congruence screen, run in full at route A's epoch and the next @c route_b_epochs - 1, names a station beyond A's group at @c screen_bar or more, its offset past the moved floors | opened from the next epoch | kept |
- * | C | outside route B's epochs, one sweep of the screen names a group at @c screen_bar or more, each offset past the moved floors | opened from the next epoch; at that epoch every arc of the station enters PASS A's free-epoch latch under its own cause (@c RelevelEpochState::kCauseStationOpen), the response a detected slip gets | restarted |
+ * | B | route A opened a group: the congruence screen, run in full at route A's epoch and the next @c route_b_epochs - 1, names a station beyond A's group at @c screen_bar or more | opened from the next epoch | kept |
+ * | C | outside route B's epochs, one sweep of the screen names a group at @c screen_bar or more, each member's horizontal offset past 2 cm | opened from the next epoch; at that epoch every arc of the station enters PASS A's free-epoch latch under its own cause (@c RelevelEpochState::kCauseStationOpen), the response a detected slip gets; a station of the same sweep at the bar under the horizontal floor is opened with them, its arcs not restarted | restarted (the members), kept (the rest) |
  *
  * A group counts the stations at the bar whose positions are held and that are past their first 600 s: an open
  * station is not counted again, and a station in its first 600 s is not counted (its prominence on entry says
- * nothing about a move; it is seen and counted apart).  On the screen (routes B and C) a station counts only when the
- * screen's own estimate of its offset is also past the moved floors (@ref stationOpenPastFloors: 2 cm horizontal or
- * 4 cm up, the floors of the station verdict's pull): a bar in stated sigmas alone names stations that are loud by
- * habit, three of them in one sweep on observed days with no move.  A station at the bar under the floors is counted
- * apart.  Guards, each a refusal with its cause and an event when a
+ * nothing about a move; it is seen and counted apart).  Route C's group counts a station only when the screen's own
+ * estimate of its horizontal offset is also past 2 cm (@ref stationOpenPastFloor, the station return's adoption form
+ * of the moved floors): a bar in stated sigmas alone names stations that are loud by habit, three of them in one
+ * sweep on observed days with no move, and the up is the screen's weak component.  A station at the bar under that
+ * floor is counted apart and, when a group stands, opened with it without the restart.  A regional move that is up
+ * only, under 2 cm across, never makes a late group: a sudden one is route A's at its epoch, a slow one the pull's.
+ * Route B reads the statistic alone: route A has established the event, and B answers which other stations moved.
+ * Guards, each a refusal with its cause and an event when a
  * group of other stations forms: a station in its
  * first 600 s (from its first carried position or its last re-birth), a station already open, and the frame floor
  * (at least @c frame_floor of the stations that hold the coordinate frame stay in it; beyond it the most prominent are
@@ -84,12 +87,16 @@ struct StationOpenCandidate {
     bool   guarded{false};   ///< In its first 600 s.
     bool   open{false};      ///< Its opening stands.
     bool   in_frame{false};  ///< In the frame set (opening it takes one station out of the frame).
+    /// Counts toward the group (route C: its horizontal offset past the floor; routes A and B: always).  One that
+    /// does not is opened with a group that stands, after the ones that count.
+    bool   counts{true};
 };
 
 /// What a route decides on one epoch or sweep.
 struct StationOpenDecision {
     int  held_at_bar{0};    ///< Stations at the bar with their positions held, past their guard (the group's size).
     int  cold{0};           ///< Stations at the bar in their first 600 s, not open: seen, not counted.
+    int  rest{0};           ///< Stations at the bar, held and past their guard, that do not count (route C: under the horizontal floor).
     bool group{false};      ///< The group stands (route B: one station suffices).
     std::vector<int> open;  ///< The stations to open, most prominent first.
     std::vector<std::pair<int, StationOpenRefusal>> refused;   ///< The stations at the bar not opened, and why.
@@ -105,10 +112,12 @@ int stationOpenFrameBudget(int frame_stations, double frame_floor);
 /**
  * @brief The group rule of one route on one epoch or sweep (a pure function, no state).
  *
- * The stations at @p bar or more are read.  Those whose positions are held (not @c open) and that are not @c guarded
- * make the group (the guarded ones are counted apart in @c cold); it stands with
+ * The stations at @p bar or more are read.  Those whose positions are held (not @c open), that are not @c guarded and
+ * that count (@c counts) make the group (the guarded ones are counted apart in @c cold, the held ones that do not
+ * count in @c rest); it stands with
  * @p group_min or more of them, or with one when @p group_min is 0 (route B, whose group is route A's).  When it stands,
- * the stations at the bar are taken most prominent first (ties by station index): an open one is refused (already
+ * the stations at the bar are taken, those that count first, then most prominent first (ties by station index): an
+ * open one is refused (already
  * open), a guarded one is refused (guard), one in the frame set is refused (frame floor) once the budget
  * (@ref stationOpenFrameBudget) is spent, and every other is opened (a station outside the frame set takes nothing from
  * the budget).  Without a group nothing is opened or refused.
@@ -150,17 +159,17 @@ struct StationOpenCounters {
     long long a_budget_left{0};     ///< Route A groups not acted on: the in-epoch step's re-solve budget was spent.
     long long b_sweeps{0};          ///< Epochs the screen was run in full on demand for route B.
     long long b_named{0};           ///< Stations beyond route A's group the on-demand screen named at the bar.
-    long long b_under_floors{0};    ///< Stations beyond route A's group the on-demand screen saw at the bar with their offsets under the moved floors (not opened).
     long long c_sweeps{0};          ///< Sweeps route C read (outside route B's epochs).
     long long c_sweeps_1{0};        ///< Of those, sweeps with one held station at the bar (no group).
     long long c_sweeps_2{0};        ///< ... with two (no group).
     long long c_cold{0};            ///< Stations route C's sweeps saw at the bar in their first 600 s (not counted).
-    long long c_under_floors{0};    ///< Stations route C's sweeps saw at the bar with their offsets under the moved floors (not counted).
+    long long c_under_floors{0};    ///< Stations route C's sweeps saw at the bar, held and past their guard, under the horizontal floor (not counted; opened without the restart when a group stood).
     long long c_groups{0};          ///< Route C groups.
     int       c_group_max{0};       ///< The largest route C group.
     long long opened_a{0};          ///< Stations opened by route A.
     long long opened_b{0};          ///< ... by route B.
-    long long opened_c{0};          ///< ... by route C.
+    long long opened_c{0};          ///< ... by route C, members of its group (restarted).
+    long long opened_c_kept{0};     ///< ... by route C, at the bar under the horizontal floor (integers kept, no restart).
     long long refused_guard{0};     ///< Refusals: in the first 600 s.
     long long refused_floor{0};     ///< Refusals: the frame floor.
     long long refused_open{0};      ///< Refusals: already open.
@@ -231,24 +240,24 @@ void networkStationOpenRouteALanded(NetworkRun& run, const NetworkEpoch& ep, con
 bool stationOpenShields(const NetworkKnobs& k, const net::StationPositionCarry* pc, double now_s);
 
 /**
- * @brief Whether the screen's estimate of a station's offset is past the moved floors (@ref stationPastMovedFloors,
- *        either part): the size test a station at the screen's bar passes to count in routes B and C.
+ * @brief Whether the screen's estimate of a station's horizontal offset is past the moved floor (the horizontal part
+ *        of @ref stationPastMovedFloors, the station return's adoption form): the size test a station at the
+ *        screen's bar passes to count toward route C's group.
  * @param delta_enu The screen's estimate of the error in the held coordinate (m; east, north, up).
- * @return True when the horizontal part is over 2 cm or the up part, its magnitude, over 4 cm.
+ * @return True when the horizontal part is over 2 cm (the up is not read).
  */
-bool stationOpenPastFloors(const Eigen::Vector3d& delta_enu);
+bool stationOpenPastFloor(const Eigen::Vector3d& delta_enu);
 
 /**
- * @brief The screen's statistics a reading of routes B and C counts: the stations swept with a reported statistic
- *        (not null geometry) whose offsets are past the moved floors (@ref stationOpenPastFloors).
- * @param cg_hits      The screen's sweep of the epoch.
- * @param bar          The screen's bar (@c screen_bar).
- * @param skip         Stations not read (route B: route A's group).
- * @param under_floors Written: stations not in @p skip at @p bar or over whose offsets are under the floors.
- * @return Station roster index -> the screen's t, for the stations past the floors.
+ * @brief The screen's statistics of one reading of routes B and C: the stations swept with a reported statistic (not
+ *        null geometry), and which of them are past the horizontal floor (@ref stationOpenPastFloor).
+ * @param cg_hits    The screen's sweep of the epoch.
+ * @param skip       Stations not read (route B: route A's group).
+ * @param past_floor Written: the stations read whose horizontal offsets are past the floor.
+ * @return Station roster index -> the screen's t.
  */
-std::map<int, double> stationOpenScreenStats(const std::vector<CongruenceHit>& cg_hits, double bar,
-                                             const std::set<int>& skip, int& under_floors);
+std::map<int, double> stationOpenScreenStats(const std::vector<CongruenceHit>& cg_hits, const std::set<int>& skip,
+                                             std::set<int>& past_floor);
 
 /**
  * @brief An operator's plant took out a station the response shields: its opening is closed at @p now_s about the

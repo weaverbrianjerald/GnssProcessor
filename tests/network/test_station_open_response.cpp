@@ -13,8 +13,9 @@
  *  - A5: the edit works on copies: the station's rows as built are untouched.
  *  - A3, C2, C3: one station at any statistic, two, or three with one under the bar make no group: nothing opened.
  *  - C1 (the rule): three at the bar in one reading make a group, all three opened.
- *  - The screen's size test (routes B and C): a station at the bar counts only with its offset past the moved floors
- *    (over 2 cm horizontal or 4 cm up); one under them is counted apart; route A's group is not read by route B.
+ *  - Route C's size test: a station at the bar counts toward the group only with its horizontal offset past 2 cm
+ *    (the up not read); one under the floor is counted apart and opened with a group that stands, after its
+ *    members; route B reads the statistic alone and not route A's group.
  *  - A10: a station in its first 600 s does not count toward the group (seen, counted apart) and is not opened;
  *    with a group of three mature stations beside it, it is refused (guard).
  *  - A11: the frame floor: at least the floor's share of the frame's stations stays; the most prominent are opened.
@@ -129,11 +130,20 @@ bool loadOpen(const Edit& edit, GnssConfig& cfg, const std::string& tag) {
 /// The response on.
 void responseOn(nlohmann::json& j) { j["network"]["station_open_response"] = true; }
 
+/// The response on and station AAAA in network.stations (a copy of its first entry): a listed opening names a
+/// station of that list.
+void responseOnWithAAAA(nlohmann::json& j) {
+    responseOn(j);
+    nlohmann::json st = j["network"]["stations"][0];
+    st["name"] = "AAAA";
+    j["network"]["stations"].push_back(st);
+}
+
 /// The response on and station AAAA opened by configuration from second @p tow of the week, at the response's
 /// sigmas (today's path: the planted opening).
 Edit plantedAt(double tow) {
     return [tow](nlohmann::json& j) {
-        responseOn(j);
+        responseOnWithAAAA(j);
         j["network"]["station_position_sigma_by_station"] = nlohmann::json::array(
             {{{"station", "AAAA"}, {"sigma_h_m", kOpenH}, {"sigma_u_m", kOpenU}, {"from_tow", tow}}});
     };
@@ -328,7 +338,7 @@ StationOpenCandidate cand(int s, double stat, bool in_frame = true, bool guarded
 // ===========================================================================================
 
 TEST(StationOpenRouteA, TheEditedRowsEqualAPlantedOpeningToTheBit) {
-    OpenBench base("a1_base", responseOn);
+    OpenBench base("a1_base", responseOnWithAAAA);   // the same configuration but for the listed opening
     OpenBench planted("a1_planted", plantedAt(kTow0));
     base.carries();
     planted.carries();
@@ -861,7 +871,7 @@ TEST(StationOpenShield, ThePlantOutranksTheShieldAndClosesTheOpening) {
 }
 
 // ===========================================================================================
-// The screen's size test (routes B and C)
+// Route C's size test, and route B on the statistic alone
 // ===========================================================================================
 
 namespace {
@@ -879,40 +889,80 @@ CongruenceHit hitOf(int s, double t, const Eigen::Vector3d& delta, bool reported
 
 }  // namespace
 
-TEST(StationOpenScreen, AStationCountsOnlyPastTheMovedFloors) {
-    EXPECT_FALSE(stationOpenPastFloors(Eigen::Vector3d(0.020, 0.0, 0.0)));    // at the floor: not over it
-    EXPECT_TRUE(stationOpenPastFloors(Eigen::Vector3d(0.015, 0.014, 0.0)));   // 2.05 cm across
-    EXPECT_TRUE(stationOpenPastFloors(Eigen::Vector3d(0.0, 0.0, -0.041)));    // 4.1 cm down
-    EXPECT_FALSE(stationOpenPastFloors(Eigen::Vector3d(0.0199, 0.0, 0.0395)));
-    // Day 145 01:45 of the eight observed days (no move): three stations at 10 or more, each under both floors.
+TEST(StationOpenScreen, RouteCCountsPastTheHorizontalFloorAndOpensTheRestKept) {
+    EXPECT_FALSE(stationOpenPastFloor(Eigen::Vector3d(0.020, 0.0, 0.0)));    // at the floor: not over it
+    EXPECT_TRUE(stationOpenPastFloor(Eigen::Vector3d(0.015, 0.014, 0.0)));   // 2.05 cm across
+    EXPECT_FALSE(stationOpenPastFloor(Eigen::Vector3d(0.0, 0.0, -0.30)));    // up only: never
+    EXPECT_FALSE(stationOpenPastFloor(Eigen::Vector3d(0.0199, 0.0, 0.0395)));
+    // Day 145 01:45 of the eight observed days (no move): three stations at 10 or more, each under the floor.
     const std::vector<CongruenceHit> day145 = {hitOf(0, 12.89, {0.0110, 0.0068, 0.0100}),
                                                hitOf(1, 11.62, {0.0090, 0.0060, 0.0154}),
                                                hitOf(2, 10.35, {0.0100, 0.0059, 0.0035})};
-    int under = -1;
-    EXPECT_TRUE(stationOpenScreenStats(day145, 10.0, {}, under).empty());
-    EXPECT_EQ(under, 3);
-    // A move: past the floors counted; the bar is the decision's, so a station under it is kept for it to refuse.
-    const std::vector<CongruenceHit> hits = {
-        hitOf(0, 12.0, {0.021, 0.0, 0.0}),       // past (horizontal)
-        hitOf(1, 12.0, {0.019, 0.0, 0.039}),     // at the bar, under both floors: counted apart
-        hitOf(2, 15.0, {0.0, 0.0, -0.041}),      // past (up)
-        hitOf(3, 8.0, {0.001, 0.0, 0.0}),        // under the bar and the floors: neither
-        hitOf(4, 20.0, {0.30, 0.10, 0.05}),      // route A's group: not read
+    std::set<int> past;
+    const std::map<int, double> s145 = stationOpenScreenStats(day145, {}, past);
+    EXPECT_EQ(s145.size(), 3u);
+    EXPECT_TRUE(past.empty());
+    std::vector<StationOpenCandidate> c145;
+    for (const auto& [s, v] : s145) {
+        StationOpenCandidate k = cand(s, v);
+        k.counts = past.count(s) > 0;
+        c145.push_back(k);
+    }
+    const StationOpenDecision d145 = stationOpenDecide(c145, 10.0, 3, 10, 0.5);
+    EXPECT_FALSE(d145.group);
+    EXPECT_EQ(d145.held_at_bar, 0);
+    EXPECT_EQ(d145.rest, 3);
+    EXPECT_TRUE(d145.open.empty());
+    // A move.
+    std::vector<CongruenceHit> hits = {
+        hitOf(0, 12.0, {0.021, 0.0, 0.0}),       // past the floor
+        hitOf(1, 12.0, {0.016, 0.0, 0.025}),     // at the bar under the floor (proof 8's S43 at 25 percent)
+        hitOf(2, 15.0, {0.0, 0.025, -0.041}),    // past the floor
+        hitOf(3, 8.0, {0.001, 0.0, 0.0}),        // under the bar and the floor
+        hitOf(4, 20.0, {0.30, 0.10, 0.05}),      // route A's group: not read by route B
         hitOf(5, 30.0, {0.30, 0.10, 0.05}, true, /*null_geom=*/true),
         hitOf(6, 30.0, {0.30, 0.10, 0.05}, /*reported=*/false),
-        hitOf(7, 9.0, {0.05, 0.0, 0.0})};        // past the floors, under the bar
-    const std::map<int, double> stat = stationOpenScreenStats(hits, 10.0, {4}, under);
-    EXPECT_EQ(under, 1);
-    ASSERT_EQ(stat.size(), 3u);
-    EXPECT_EQ(stat.count(0), 1u);
-    EXPECT_EQ(stat.count(2), 1u);
-    EXPECT_EQ(stat.count(7), 1u);
-    std::vector<StationOpenCandidate> cands;
-    for (const auto& [s, v] : stat) cands.push_back(cand(s, v));
-    const StationOpenDecision d = stationOpenDecide(cands, 10.0, 3, 10, 0.5);
-    EXPECT_FALSE(d.group);   // two past the floors at the bar: no group
+        hitOf(7, 9.0, {0.05, 0.0, 0.0}),         // past the floor, under the bar
+        hitOf(8, 11.0, {0.0, 0.0, 0.08})};       // loud, up only: under the floor
+    const auto decideC = [&](const std::vector<CongruenceHit>& h) {
+        std::set<int> pf;
+        const std::map<int, double> st = stationOpenScreenStats(h, {}, pf);
+        std::vector<StationOpenCandidate> cs;
+        for (const auto& [s, v] : st) {
+            StationOpenCandidate k = cand(s, v);
+            k.counts = pf.count(s) > 0;
+            cs.push_back(k);
+        }
+        return stationOpenDecide(cs, 10.0, 3, 20, 0.5);
+    };
+    StationOpenDecision d = decideC(hits);
+    EXPECT_TRUE(d.group);    // three past the floor at the bar: 0, 2 and 4
+    EXPECT_EQ(d.held_at_bar, 3);
+    EXPECT_EQ(d.rest, 2);    // 1 and 8
+    EXPECT_EQ(d.open, (std::vector<int>{4, 2, 0, 1, 8}));   // the members first, then the rest, each by statistic
+    hits[4] = hitOf(4, 20.0, {0.0, 0.0, 0.05});   // up only: now under the floor
+    d = decideC(hits);
+    EXPECT_FALSE(d.group);
     EXPECT_EQ(d.held_at_bar, 2);
+    EXPECT_EQ(d.rest, 3);    // 1, 4 and 8
+    EXPECT_TRUE(d.open.empty());
+    hits.push_back(hitOf(9, 13.0, {0.0, -0.03, 0.0}));   // a third past the floor: the group stands
+    d = decideC(hits);
+    EXPECT_TRUE(d.group);
+    EXPECT_EQ(d.held_at_bar, 3);
+    EXPECT_EQ(d.rest, 3);
+    EXPECT_EQ(d.open, (std::vector<int>{2, 9, 0, 4, 1, 8}));
+    // Route B: the statistic alone, route A's group not read, one station suffices.
+    std::set<int> pb;
+    const std::map<int, double> sb = stationOpenScreenStats(hits, {4}, pb);
+    EXPECT_EQ(sb.count(4), 0u);
+    std::vector<StationOpenCandidate> cb;
+    for (const auto& [s, v] : sb) cb.push_back(cand(s, v));   // every one counts
+    const StationOpenDecision db = stationOpenDecide(cb, 10.0, 0, 20, 0.5);
+    EXPECT_TRUE(db.group);
+    EXPECT_EQ(db.open, (std::vector<int>{2, 9, 0, 1, 8}));
 }
+
 
 TEST(StationOpenShield, OffOrPlantedShieldsNothing) {
     OpenBench off("shield_off", [](nlohmann::json&) {});
@@ -977,6 +1027,8 @@ TEST(StationOpenLoader, RefusedWithoutItsParts) {
     EXPECT_FALSE(loadOpen([](nlohmann::json& j) {
         responseOn(j);
         j["network"]["raim_within_epoch"] = false;
+        j["network"]["raim_withhold_sigma0"] = 0.0;   // each of these two arms the in-epoch tier again
+        j["network"]["raim_we_code_iono"] = false;
     }, b, "l2_within"));
     EXPECT_FALSE(loadOpen([](nlohmann::json& j) {
         responseOn(j);
