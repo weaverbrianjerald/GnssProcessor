@@ -244,3 +244,9 @@ Engine `gates/exe/x64-Release/gnss_processor_m1218r43.exe` (sha256[:16] 1614c11d
 | warm resume after an adoption | 11.5: C1 to C4 pass, 154,314 held link-epochs 0 off; both refusals name their cause | build 2: the same |
 
 d, the proof the variance test exists for, is the one change in behaviour: kept out from 02:06:00 to the end, it holds no wrong integer, against build 2's 363, and the users are as with the station out (Q1).
+
+## 2026-12-18: continued in card SVD2
+
+Round 44 and after (the window rules: rule K and the pull; a moving station's end; rule K's counting windows; the
+pull's floor of moved; the eight-day table) continue in card
+[SVD2](SVD2-STATION-VERDICT-RULES-K-AND-PULL.md), as this file approaches the 60 KB bar.

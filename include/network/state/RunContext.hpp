@@ -476,6 +476,9 @@ namespace GnssProcessor {
         bool entry_cold{};        ///< A station's entry after an absence is a re-coupling with a cold entry (network.station_entry_cold).
         bool station_verdict{};   ///< A station named faulty is barred from the chain's datum roles and, confirmed, taken out (network.station_verdict).
         bool station_verdict_return{};   ///< A station out returns after its proof as a still user, at a learned position when it moved (network.station_verdict_return).
+        bool station_verdict_fraction{};   ///< Rule K: a station whose fraction-refusal share stands out from the network's goes out (network.station_verdict_fraction).
+        int  station_verdict_fraction_windows{1};   ///< Rule K: read windows in a row at or over the bar that name a station (network.station_verdict_fraction_windows).
+        bool station_verdict_pull{};   ///< The pull: a station whose carried position offset stands far outside its prior goes out (network.station_verdict_pull).
         double rx_cb_q{};   ///< rx-CB carry RW process noise (m²/s).
         double rx_ebd_q{};  ///< Its receiver IFB (extra-band delay) columns' own (m²/s; network.rx_extra_band_delay_q); 0: rx_cb_q.
         double zwd_q{};   ///< network.zwd_carry_q: ZWD carry random-walk process noise (m^2/s)
@@ -1832,6 +1835,10 @@ namespace GnssProcessor {
         /// The post-fit code test (network.raim_postfit_code, network/qc/PostFitCode.hpp): its pooled tail and its
         /// counters.  Empty with the key off.  Not snapshotted: a resumed leg starts with a single epoch's estimate.
         PostFitCodeState postfit_code;
+        /// The windows of rule K and the pull (network.station_verdict_fraction, network.station_verdict_pull;
+        /// network/qc/StationVerdict.hpp): their origin and the open one.  Unused with both keys off.  Not
+        /// snapshotted: a resumed leg starts its windows at its first epoch.
+        StationVerdictWindows verdict_windows;
         // zwd_carry: moved to net::StationState::zwd (network/state/Entities.hpp).
         /// Seam-scoped ZWD re-seed window (network.zwd_seam_reseed): emitted epochs
         /// remaining in the post-resume inject window.  Armed by networkTryWarmResume when

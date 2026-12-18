@@ -584,6 +584,12 @@ if(MSVC)
     # tests/network/test_network_station_position_return.cpp includes the same headers and the injector's.
     set_source_files_properties(tests/network/test_network_station_position_return.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
+    # tests/network/test_network_station_verdict_back.cpp includes the run fixture and the same run headers.
+    set_source_files_properties(tests/network/test_network_station_verdict_back.cpp
+        PROPERTIES COMPILE_FLAGS "/bigobj")
+    # tests/network/test_network_station_position_pull.cpp includes the run fixture and the same run headers.
+    set_source_files_properties(tests/network/test_network_station_position_pull.cpp
+        PROPERTIES COMPILE_FLAGS "/bigobj")
 endif()
 target_link_libraries(gnss_core PUBLIC Eigen3::Eigen spdlog::spdlog netCDF::netcdf CURL::libcurl ZLIB::ZLIB)
 if(WIN32)
@@ -881,6 +887,8 @@ add_executable(gnss_tests
     tests/network/test_network_zwd_birth_prior.cpp
     tests/network/test_network_station_position.cpp
     tests/network/test_network_station_position_return.cpp
+    tests/network/test_network_station_verdict_back.cpp
+    tests/network/test_network_station_position_pull.cpp
     tests/network/test_clock_anchor_slip_clk.cpp
     tests/network/test_clock_anchor_clock_share.cpp
     tests/network/test_clock_anchor_coupled_resolve.cpp
@@ -1250,6 +1258,8 @@ add_executable(gnss_tests
     tests/network/test_network_station_verdict.cpp
     tests/network/test_network_station_return.cpp
     tests/network/test_network_station_return_variance.cpp
+    tests/network/test_network_station_verdict_fraction.cpp
+    tests/network/test_network_station_verdict_pull.cpp
     tests/network/test_station_memory.cpp
     tests/network/test_snapshot_fingerprint_pins.cpp
     tests/network/test_phase_family.cpp

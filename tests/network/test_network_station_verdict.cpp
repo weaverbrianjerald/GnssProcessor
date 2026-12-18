@@ -14,8 +14,6 @@
  *     the clearing does not take it out; a chronic episode is reported once; an out station never
  *     returns by the rule (the return is the station-user's, test_network_station_return.cpp); a planted
  *     verdict takes a station out at once;
- *   - rule S: the share against the median, the factor, a median of zero, stations without links;
- *     its tally counts GPS rows only;
  *   - the withhold: nothing out returns the epoch itself; an out station's records leave the epoch,
  *     the others stay, and the counters say how many;
  *   - the run-end report: its counter line is written (every placeholder has its value), names the
@@ -247,30 +245,6 @@ TEST(StationVerdictStep, APlantedVerdictTakesTheStationOutAtOnce) {
     EXPECT_EQ(r.out_tow, 179970.0);
 }
 
-TEST(StationVerdictRuleS, TheShareAgainstTheMedianTimesTheFactor) {
-    // Shares 0.01, 0.01, 0.02, 0.09, 0.08: median 0.02; 8 times it is 0.16: nobody.
-    EXPECT_TRUE(stationVerdictRuleS({100, 100, 100, 100, 100}, {1, 1, 2, 9, 8}, 8.0).empty());
-    // A station at 0.20 against a median of 0.02 is named; a station without links is not in the median.
-    const std::vector<std::size_t> n = stationVerdictRuleS({100, 100, 0, 100, 100, 100}, {2, 2, 0, 20, 1, 3}, 8.0);
-    ASSERT_EQ(n.size(), 1u);
-    EXPECT_EQ(n[0], 3u);
-    // A median of zero names nobody, however many refusals one station has.
-    EXPECT_TRUE(stationVerdictRuleS({100, 100, 100}, {0, 0, 50}, 8.0).empty());
-}
-
-TEST(StationVerdictRuleS, TheTallyCountsGpsRowsOnly) {
-    StationVerdictCounters c;
-    stationVerdictTallyLink(c, 2, "G05", true, 0.0);
-    stationVerdictTallyLink(c, 2, "G07", false, 0.0);
-    stationVerdictTallyLink(c, 2, "E11", true, 0.0);
-    stationVerdictTallyLink(c, 0, "C19", true, 0.0);
-    stationVerdictTallyLink(c, -1, "G05", true, 0.0);
-    ASSERT_EQ(c.sv_rs_links.size(), 3u);
-    EXPECT_EQ(c.sv_rs_links[2], 2);
-    EXPECT_EQ(c.sv_rs_fraction[2], 1);
-    EXPECT_EQ(c.sv_rs_links[0], 0);
-}
-
 TEST(StationVerdictWithhold, NothingOutReturnsTheEpochItselfAnOutStationLeavesIt) {
     GnssConfig cfg;
     ASSERT_TRUE(loadRefWith([](nlohmann::json& j) { j["network"]["station_verdict"] = true; }, cfg, "withhold"));
@@ -322,7 +296,6 @@ TEST(StationVerdictRunEnd, TheCounterLineIsWrittenAndSaysTheReturnIsNotBuilt) {
     EXPECT_NE(out.find("first 600 s of sweeps"), std::string::npos) << out;
     EXPECT_NE(out.find("0 suspect, 1 out: BBBB"), std::string::npos) << out;
     EXPECT_NE(out.find("OUT BBBB at tow 266760.0"), std::string::npos) << out;
-    EXPECT_NE(out.find("rule S: measure only"), std::string::npos) << out;
 
     GnssConfig off;
     ASSERT_TRUE(loadRefWith([](nlohmann::json&) {}, off, "runend_off"));

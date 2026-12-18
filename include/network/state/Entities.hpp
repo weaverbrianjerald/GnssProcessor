@@ -791,12 +791,14 @@ enum class StationVerdictState : std::uint8_t {
 enum class StationVerdictFinal : std::uint8_t {
     None = 0,        ///< Not final: a station out returns after its proof.
     Unsettled = 1,   ///< Its station-user had not settled 3 hours after the out edge.
-    Unstable = 2,    ///< Out for the third time in the run.
+    Unstable = 2,    ///< Out for the third time in the run, or named by the pull after a return (a moving station, network.station_verdict_pull).
+    NamedAgain = 3,  ///< Named by rule K after a return at its held coordinate (network.station_verdict_fraction).
 };
 
 /// One station's verdict (network.station_verdict).  Written by networkStationVerdict after the FrameDiag
 /// observers; read at the next epoch by networkStationVerdictWithhold (Out) and the chain's election (not In).
-/// Carried across a warm resume in the station memory section (SV lines).
+/// Carried across a warm resume in the station memory section (SV lines), but for the window fields of rule K and the
+/// pull (run state: a resumed run starts its windows again).
 struct StationVerdictRecord {
     StationVerdictState state{StationVerdictState::In};   ///< The current state.
     double first_swept_tow{-1.0};    ///< The station's first congruence sweep (its first minutes are not read).
@@ -808,6 +810,9 @@ struct StationVerdictRecord {
     double out_tow{-1.0};            ///< The epoch the station went out.
     double out_t{0.0};               ///< The congruence t that confirmed it (0 when planted).
     bool   planted{false};           ///< It went out on a planted verdict.
+    /// That planted verdict's return time (time of week; -1 none): "STATION@out@back" brings the station back at
+    /// its held coordinate at that epoch, cold, without a station-user.  Not in the snapshot.
+    double planted_back_tow{-1.0};
     // The return (network.station_verdict_return); untouched with it off.
     int    out_edges{0};             ///< Out edges in the run (by the rule or planted).
     int    adoptions{0};             ///< Times its held coordinate was replaced by a settled position.
@@ -823,6 +828,23 @@ struct StationVerdictRecord {
     /// The station-user's stated sigma at the settle of the last return, adopted or at the held coordinate (east,
     /// north, up; m): the birth sigma of the position prior's re-birth at the cold entry.  Not in the snapshot.
     std::array<double, 3> return_sigma_enu{0.0, 0.0, 0.0};
+    /// The last return was at the held coordinate, with no adoption: rule K naming the station again keeps it out to
+    /// the end (the pull naming a returned station keeps it out whatever the return).  Written at every return; in the
+    /// SV line with network.station_verdict_fraction or network.station_verdict_pull.
+    bool returned_held{false};
+    // Rule K (network.station_verdict_fraction); untouched with it off.  Not in the snapshot.
+    long long k_rows{0};             ///< Its ring-fix rows in the open window.
+    long long k_fraction{0};         ///< Of them, refused for fraction.
+    int    k_present{0};             ///< Windows with rows, in a row, before the open one.
+    int    k_over{0};                ///< Read windows in a row at or over the bar (network.station_verdict_fraction_windows).
+    double k_max_signal{0.0};        ///< The largest signal read (0 before one is read).
+    double k_max_tow{-1.0};          ///< The epoch that closed that window (-1: none read).
+    // The pull (network.station_verdict_pull); untouched with it off.  Not in the snapshot.
+    double p_window_max{-1.0};       ///< Its largest pull in the open window (-1: none read).
+    std::array<double, 3> p_window_enu{0.0, 0.0, 0.0};   ///< The carried offset at that pull (east, north, up; m).
+    int    p_over{0};                ///< Closed windows in a row whose largest pull was at or over the bar.
+    double p_max_signal{0.0};        ///< The largest pull read in a closed window (0 before one is read).
+    double p_max_tow{-1.0};          ///< The epoch that closed that window (-1: none read).
 };
 
 /// A station's entry bookkeeping (network.station_local_null_pin, network.station_entry_cold):

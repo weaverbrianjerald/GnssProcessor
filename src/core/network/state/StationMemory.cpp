@@ -107,6 +107,11 @@ std::vector<std::string> networkStationMemoryFingerprintTokens(const GnssConfig&
     // The return: a station's held coordinate may be one the run adopted (SA lines), which a run without the return
     // would not put back; and the verdict lines carry the return's fields.  Only when on.
     if (gnc.station_verdict_return) t.push_back("station_verdict_return=1");
+    // Rule K: a station named again after a return at its held coordinate stays out, so the verdict lines carry the
+    // last return's kind.  Only when on.
+    if (gnc.station_verdict_fraction) t.push_back("station_verdict_fraction=1");
+    // The pull: the same field, the same rule of a station named again.  Only when on.
+    if (gnc.station_verdict_pull) t.push_back("station_verdict_pull=1");
     return t;
 }
 
@@ -137,7 +142,8 @@ std::string stationMemoryTokenDifference(const std::string& saved, const std::ve
             return fmt::format("this run has '{}' and the writer did not", tokens[i]);
     }
     // One on/off token the writer had and this run does not, at any place.
-    for (const char* extra : {"station_verdict=1", "station_verdict_return=1"}) {
+    for (const char* extra : {"station_verdict=1", "station_verdict_return=1", "station_verdict_fraction=1",
+                              "station_verdict_pull=1"}) {
         if (std::find(tokens.begin(), tokens.end(), extra) != tokens.end()) continue;
         for (std::size_t i = 0; i <= tokens.size(); ++i) {
             std::vector<std::string> t = tokens;
@@ -258,6 +264,10 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
                      if (config.getNetworkConfig().station_verdict_return)
                          os << fmt::format(",{},{},{},{},{}", r.out_edges, r.adoptions, static_cast<int>(r.final_out),
                                            r.return_pending ? 1 : 0, r.returned_s);
+                     // The field of rule K and the pull (network.station_verdict_fraction, network.station_verdict_pull),
+                     // only with one of them on.
+                     if (config.getNetworkConfig().station_verdict_fraction || config.getNetworkConfig().station_verdict_pull)
+                         os << fmt::format(",{}", r.returned_held ? 1 : 0);
                      os << '\n';
                      ++n_records;
                  });
@@ -423,17 +433,24 @@ void networkStationMemoryRestore(NetworkRun& run) {
         if (!f.empty() && f[0] == "SV") {
             net::StationVerdictRecord r;
             long long state = -1, calibrated = 0, chronic = 0, planted = 0;
-            long long out_edges = 0, adoptions = 0, final_out = 0, pending = 0;
-            // 12 fields: build 1's line; 17: with the return's five (network.station_verdict_return).
-            bool ok = (f.size() == 12 || f.size() == 17) && !f[1].empty() && parseInt(f[2], state) && state >= 0
+            long long out_edges = 0, adoptions = 0, final_out = 0, pending = 0, returned_held = 0;
+            // 12 fields: build 1's line; 17: with the return's five (network.station_verdict_return); 18: with the
+            // one of rule K and the pull (network.station_verdict_fraction, network.station_verdict_pull).
+            bool ok = (f.size() == 12 || f.size() == 17 || f.size() == 18) && !f[1].empty() && parseInt(f[2], state)
+                         && state >= 0
                          && state <= 2
                          && parseExact(f[3], r.first_swept_tow) && parseInt(f[4], calibrated)
                          && parseExact(f[5], r.suspect_since_tow) && parseExact(f[6], r.last_named_tow)
                          && parseExact(f[7], r.last_prominence) && parseInt(f[8], chronic)
                          && parseExact(f[9], r.out_tow) && parseExact(f[10], r.out_t) && parseInt(f[11], planted);
-            if (ok && f.size() == 17) {
+            if (ok && f.size() >= 17) {
                 ok = parseInt(f[12], out_edges) && parseInt(f[13], adoptions) && parseInt(f[14], final_out)
-                     && final_out >= 0 && final_out <= 2 && parseInt(f[15], pending) && parseExact(f[16], r.returned_s);
+                     && final_out >= 0 && final_out <= (f.size() == 18 ? 3 : 2) && parseInt(f[15], pending)
+                     && parseExact(f[16], r.returned_s);
+                if (ok && f.size() == 18) {
+                    ok = parseInt(f[17], returned_held);
+                    r.returned_held = returned_held != 0;
+                }
                 r.out_edges = static_cast<int>(out_edges);
                 r.adoptions = static_cast<int>(adoptions);
                 r.final_out = static_cast<net::StationVerdictFinal>(final_out);

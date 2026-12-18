@@ -138,13 +138,21 @@ bool stationUserProofStep(StationUserProof& p, const StationUserEpoch& e) {
     return p.settled;
 }
 
+StationMovedFloors stationPastMovedFloors(double horizontal_m, double vertical_m) {
+    StationMovedFloors f;
+    f.horizontal = horizontal_m > StationUserRule::kFloorHM;
+    f.vertical = vertical_m > StationUserRule::kFloorUM;
+    return f;
+}
+
 bool stationUserMoved(const Eigen::Vector3d& offset_enu, const Eigen::Vector3d& sigma_enu) {
     using R = StationUserRule;
     const double h = std::hypot(offset_enu.x(), offset_enu.y());
     const double sh = std::max(sigma_enu.x(), sigma_enu.y());
     const double u = std::abs(offset_enu.z());
-    const bool horizontal = h > R::kFloorHM && h > R::kMovedSigmas * sh;
-    const bool vertical = u > R::kFloorUM && u > R::kMovedSigmas * sigma_enu.z();
+    const StationMovedFloors floors = stationPastMovedFloors(h, u);
+    const bool horizontal = floors.horizontal && h > R::kMovedSigmas * sh;
+    const bool vertical = floors.vertical && u > R::kMovedSigmas * sigma_enu.z();
     return horizontal || vertical;
 }
 
@@ -241,6 +249,26 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         }
         net::StationVerdictRecord& rec = net::put(sta_rows, StationId{si}, &net::StationState::verdict);
         NetStation& sta = stations[i];
+        // A planted return time ("STATION@out@back", an operator's out-and-back): back at the held coordinate at that
+        // epoch, without a station-user, cold; the position prior is born again at the station's own birth sigma.
+        if (rec.planted && rec.planted_back_tow >= 0.0 && tow >= rec.planted_back_tow - 0.5) {
+            ++c.sv_planted_backs;
+            for (std::size_t a = 0; a < 3; ++a)
+                rec.return_sigma_enu[a] = stationPositionBirthSigma(ctx.knobs, sta.name, static_cast<int>(a), now_s);
+            c.sv_report.push_back(fmt::format("BACK {} at tow {:.1f} at its held coordinate: its planted return time, "
+                                              "{:.1f} s after the out edge, cold, without a station-user",
+                                              sta.name, tow, tow - rec.out_tow));
+            if (topo)
+                traces.emitEvent(se.time, "TOPOLOGY", "sta_back", "", sta.name, tow - rec.out_tow, std::nullopt,
+                                 "recouple",
+                                 fmt::format("out_since={:.1f};planted_back={:.1f};sigma={:.4f};{:.4f};{:.4f}",
+                                             rec.out_tow, rec.planted_back_tow, rec.return_sigma_enu[0],
+                                             rec.return_sigma_enu[1], rec.return_sigma_enu[2]));
+            stationVerdictReturned(rec, now_s);
+            rec.returned_held = true;   // a return at the held coordinate: named again by rule K, it stays out
+            user_set.users.erase(si);
+            continue;
+        }
         // The settle limit, counted from the out edge.
         if (tow - rec.out_tow >= R::kSettleLimitS) {
             rec.final_out = net::StationVerdictFinal::Unsettled;
@@ -327,6 +355,7 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
             rec.adopted_s = now_s;
             rec.adopted_shift_ecef = {sta.ecef.x() - old_ecef.x(), sta.ecef.y() - old_ecef.y(), sta.ecef.z() - old_ecef.z()};
             rec.adopted_sigma_enu = {sig.x(), sig.y(), sig.z()};
+            rec.returned_held = false;
             rec.return_sigma_enu = rec.adopted_sigma_enu;   // the position prior's re-birth at the cold entry
             ++c.sv_adopted;
             c.sv_adoption_rows.push_back(fmt::format(
@@ -351,8 +380,24 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
                                              old_ecef.x(), old_ecef.y(), old_ecef.z(), sta.ecef.x(), sta.ecef.y(),
                                              sta.ecef.z(), off.x(), off.y(), off.z(), sig.x(), sig.y(), sig.z(),
                                              rec.adoptions, minutes, u.proof.var_code, u.proof.var_phase));
+            // The count of rule K and the pull for whoever keeps the station list: no horizontal move, a vertical
+            // one (an antenna's height or its calibration).  Measure only.
+            if ((ctx.knobs.station_verdict_fraction || ctx.knobs.station_verdict_pull)
+                && std::hypot(off.x(), off.y()) <= R::kFloorHM
+                && std::abs(off.z()) > StationVerdictRule::kAntennaLikeUpM) {
+                ++c.sv_antenna_like;
+                c.sv_report.push_back(fmt::format("ANTENNA-LIKE {} at tow {:.1f}: adopted with no horizontal move "
+                                                  "(E {:.4f} N {:.4f} m) and U {:.4f} m", sta.name, tow, off.x(),
+                                                  off.y(), off.z()));
+                if (topo)
+                    traces.emitEvent(se.time, "TOPOLOGY", "sta_antenna_like", "", sta.name, off.z(),
+                                     StationVerdictRule::kAntennaLikeUpM, "measure_only",
+                                     fmt::format("enu={:.4f},{:.4f},{:.4f};count={}", off.x(), off.y(), off.z(),
+                                                 rec.adoptions));
+            }
         } else {
             ++c.sv_returned_held;
+            rec.returned_held = true;
             rec.return_sigma_enu = {sig.x(), sig.y(), sig.z()};   // the position prior's re-birth at the cold entry
             c.sv_report.push_back(fmt::format("RETURNED {} at tow {:.1f} at its held coordinate: settled {:.1f} min after "
                                               "its station-user's start at offset E {:.4f} N {:.4f} U {:.4f} m, under the "
@@ -366,7 +411,6 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
                                              u.proof.var_code, u.proof.var_phase));
         }
         stationVerdictReturned(rec, now_s);
-        stationVerdictRuleSQuiet(c, si, now_s + StationVerdictRule::kRuleSAfterReturnS);
         user_set.users.erase(si);
     }
 }
@@ -415,6 +459,10 @@ int networkStationReturnRunEnd(const NetworkRunEndView& v) {
                 "last epoch.",
                 StationUserRule::kVarCodeMax, StationUserRule::kVarPhaseMax, c.sv_var_code_rows, c.sv_var_phase_rows,
                 c.sv_var_blocked_epochs, c.sv_unsettled_variance);
+    if (c.sv_planted_backs > 0)
+        v.log->info("Network (station verdict, the return): {} station(s) brought back at a planted return time "
+                    "(\"STATION@out@back\"): at the held coordinate, cold, without a station-user.",
+                    c.sv_planted_backs);
     const std::filesystem::path& file = v.setup.station_users.csv_path;
     std::ofstream os(file);
     if (!os) {

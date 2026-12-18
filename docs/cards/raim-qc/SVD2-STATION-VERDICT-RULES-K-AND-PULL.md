@@ -1,0 +1,247 @@
+# SVD2: the station verdict's window rules, rule K and the pull, and the eight-day table (continuation of card SVD)
+
+**STATUS**
+
+- **id:** SVD2
+- **topic:** raim-qc
+- **status:** open
+- **summary:** Continuation of card [SVD](SVD-STATION-VERDICT.md) at the 60 KB bar, from round 44. Two window rules
+  name a station for the verdict's out edge: rule K (`network.station_verdict_fraction`, a station's share of ring-fix
+  rows refused for fraction against the network's median) and the pull (`network.station_verdict_pull`, the position
+  prior's carried offset over its birth sigma). Round 44 proved them on eleven networks and the users of two field
+  days; round 44b adds the end of a moving station, rule K's counting windows as a key and the pull's floor of
+  "moved". The eight-day table, the proof the arming question will be read on, is registered here.
+- **dates in the text:** 2026-12-18 (rounds 44 and 44b, the eight-day table registered)
+- **knobs / posture:** new, default off: `network.station_verdict_fraction` (rule K), `network.station_verdict_pull`
+  (the pull), `network.station_verdict_fraction_windows` (rule K's counting windows, default 1). Rule S (measure only,
+  card SVD section 11.4) is deleted. No reference file armed (arming is the author's).
+- **code:** branch `qc/station-verdict-k-2026-12-18` from `int/2026-12-01` at f82b3b2, worktree
+  `D:/GnssProcessorSupport/worktrees/verdict`: a9fe465 (rule K, the pull's stand-in, rule S deleted), 48e04ec (int
+  merged), acab121 (ge-port-rows's `net/station-position-2026-12-17` merged: the plant's return time, the pull's
+  getter), 708f8bf (a pull naming after a return is final), f2423a7 (rule K's windows key), 569c3ea (the pull's
+  floor), 5205884 (a test fix). Engines `gnss_processor_m1218r44.exe` (acab121, sha256[:16] 742d0037afbd1a52) and
+  `gnss_processor_m1218r44b.exe` (5205884, sha256[:16] 4665df4285f86c9e).
+- **run dirs:** `D:/GnssProcessorSupport/runs_r44/` (rounds 44 and 44b), `D:/GnssProcessorSupport/runs_e8/` (the
+  eight-day table, not yet run).
+- **source:** the managing session's orders of 2026-12-18 (round 44's design and proofs; the ruling on M3 of round 44;
+  the counting windows after the users of 2026 day 146; the pull's floor after the eight-day desk; the control of the
+  eight-day table). Gate folder `D:/GnssProcessorSupport/gates/station_verdict_r44/` (`R44_PLAN.md` holds every
+  forecast with its time, written before the runs; graders `r44_grade.py`, `k_desk.py`, `e8_desk.py`; makers
+  `r44_make.py`, `r44b_make.py`, `e8_make.py`).
+
+**Outcome.** Open. Rule K names a station whose integers the ring fix refuses for fraction more than the network's:
+on the simulator it took out stations planted 5 and 50 cm off 1.2 to 3 hours after the run's start, the
+station-user adopted their offsets within 0.3 cm, and the wrong holds that followed without it did not occur. On the field it names healthy
+stations (7 of 429 station-days at one window, 3 at two). The pull named M3's drifting station, but after an adoption
+the still station-user lags a moving antenna; round 44b makes that naming final. The eight-day table is registered.
+
+> Results are appended TO THIS FILE, below the text, under dated headings.
+
+---
+
+## 1. The window rules (round 44)
+
+Both rules read in windows of 600 s counted from the verdict's first epoch; at the epoch that closes a window, a
+station a rule names takes the verdict's own out edge (its observations withheld from the next epoch, its station-user
+started, its return adopted or at its held coordinate, as card SVD sections 8 to 11). Rule K is read first at the same
+close.
+
+- **Rule K** (`network.station_verdict_fraction`, needs the verdict and its return): the station's share of its
+  ring-fix rows refused for fraction (every system), less the median share over the stations with rows in the window,
+  at 0.3 or more names it. A window is read only when the station had rows in each of the 6 windows before (its first
+  hour, after an entry and after a return, is not read). The bar is the desk's (ge-port-rows,
+  `gates/station_position_2026-12-17/DESK_B_TRIGGER.md`): no false name in 710 right simulator stations after their
+  first hour; 7 of 429 field station-days named.
+- **The pull** (`network.station_verdict_pull`, needs the verdict, its return and `network.station_position_prior`):
+  each epoch, the station's carried position offset over its birth sigma, sqrt((e^2 + n^2) / sigma_h^2 + u^2 /
+  sigma_u^2), as the prior gives it (`stationPositionPullOf`, read only when readable); the window's largest value at
+  5 or more for 2 windows in a row names it. A station's first hour after its position's re-birth at a return is not
+  read.
+- **A station named again.** Round 44: named by either rule after a return at its held coordinate (the proof found no
+  move), the station stays out to the end (`sta_named_again`). Round 44b changes the pull's case (section 6).
+
+## 2. Round 44's proofs on the networks (engine m1218r44)
+
+With every key off, m1218r44 equals m1218spr on the 44 runs of record (round22-prep: 0 runs differ, 4,533,791 log lines
+equal; `gates/merge_1218r44_eq/EQUALITY_r44_vs_spr.md`). Eleven networks, every exit 0, each a copy of a run of record
+with only the keys named and the products path changed, lean (`gates/lean_gate_net.json`, the post-fit rows kept on the
+field days). Forecasts: `R44_PLAN.md` section 4; grades `out_r44_nets.txt`. "Wrong" is a held link-epoch whose integer
+differs from the simulator's truth.
+
+| run | forecast | result |
+| --- | --- | --- |
+| t2p48a (S48 5 cm east from the first epoch) | named 01:41; adopted 30 to 90 min later near 5 cm; 0 wrong at S48 after the out | named 01:41:00 (share 0.41); adopted 03:53:00 (131.5 min) at E -4.78 cm; wrong 0 (19 with K off) |
+| t2p48b (S48 50 cm) | named 01:41; the 3,196 wrong elsewhere with K off fall to 0 | named 01:41:00 (0.53); adopted 03:53:00 at E -49.80 cm; wrong 131 at S48, 128 before the out and 3 at the out epoch (5,895 in all with K off); elsewhere 0 (3,196) |
+| t2p05a (S05 5 cm) | named 01:51 | named 01:51:00 (0.31); adopted 03:52:30 (121 min) at E -4.70 cm; wrong 0 (68) |
+| t2p05b (S05 50 cm) | named 03:31; the wrong before it as with K off, 0 after the return | named 03:31:00 (0.32); adopted 05:31:30 (120 min) at E -50.22 cm; before the out 1,386 at S05 and 3,771 elsewhere, as with K off; 6 at S05 and 13 elsewhere while out (1,342 and 1,572 with K off); 0 after the return |
+| c2 (code clock step, no plant) | named 02:21; unsettled at 05:21; 0 wrong | named 02:21:00; `sta_unsettled` 05:21:00; wrong 16, 14 before the out and 2 at the out epoch (2,493 with K off) |
+| simulator control | nobody named; products equal | nobody; products equal to the byte |
+| days 143, 144 | nobody named; products equal | nobody; products equal to the byte |
+| day 146 (the verdict on, `SPC_v`) | SOLO 01:10, GUAM 01:40, SGOC 05:10; SOLO and GUAM back at their held coordinates 30 to 90 min later, not named again; SGOC not settled by 06:00 | SOLO 01:10:00, back held 02:10:30 (60 min); GUAM 01:40:00, back held 03:00:00 (79.5 min); neither named again; SGOC 05:30:00, not settled by 06:00 |
+| day 147 | MAJU 04:10; back at its held coordinate 35 to 70 min later | MAJU 04:10:00; not settled by 06:00 (the steady bar failing at the end; phase ratio median 0.11, largest 0.27) |
+| M3 (S48 jumps 20 cm east at 02:03, then drifts 2 cm an hour to 10:23; the prior, the verdict, the return, K and the pull on) | 0 wrong at S48 | missed: out by rule F 02:06:00, adopted 04:01:30 (+22.36 cm east); out by the pull 05:21:00 (8.67 re-birth sigmas; offset E 1.89, U -1.83 cm); adopted again 07:41:30 (+6.58 cm east, 140 min); out by rule K 08:51:00 (share 0.37), the third out edge, `sta_unstable`; wrong 196 at S48 (209 with K and the pull off): 194 from 07:41:30 to 08:51:00 (E18, E25, E36 from 08:15), 2 at an out epoch |
+
+Readings:
+
+1. Every wrong held link-epoch counted while a station is out falls on its out epoch: the withhold acts from the
+   next epoch (shown on every simulator run).
+2. The adoptions recovered the planted offsets within 0.3 cm (shown).
+3. M3: the second adoption lagged the moving antenna by 2.3 cm east and 2.2 cm up; after the second re-birth the
+   carried east offset stayed within 0.04 cm of 0, so the pull did not rise again, and the network held wrong integers
+   at the gap that grew. A still station-user cannot prove a moving antenna. The managing session's ruling is
+   section 6.
+4. The field: rule K names neither LCK4 nor URUM (forecast). The contradicted holds within 3,000 km of LCK4, LCK4
+   apart: 32 with K (forecast 29 to 34) against 33 with LCK4 in and 20 with LCK4 out (card HLA4, section 7).
+
+## 3. The users of days 146 and 147 (68 runs, m1218r44)
+
+The 17 receivers' user rows of record (GS from 03:00, GL from 01:00), replayed on the K network of each day whose
+products differ from the record's; every exit 0 (`out_r44_users.txt`).
+
+| day | first lasting hold, median (GS / GL) | settled 3D, change per start, median (GS / GL) | largest worse |
+| --- | --- | --- | --- |
+| 147 | 13.0 / 13.5 min, as the record | +0.00 / +0.00 mm | +0.65 mm GS (POHN), +0.35 mm GL (CIBG) |
+| 146 | 12.0 / 14.5 min, as the record | -0.05 / +0.05 mm | +28.2 mm GS and +18.0 mm GL (POHN) |
+
+On day 146 SPC_v's products equal the record's (sha256[:16] 7452b93577d9f7b9), so the two pairings are one.
+
+**POHN is a flip, not an effect.** POHN's GS start on day 146 settles at 3.33 cm in the record with 76 of its 240
+epochs over three sigmas (ge-port-rows, `gates/station_position_2026-12-17/ROUND42_DAY146.md`), and at a value between
+3.3 and 7.8 cm in every network setting that changes nothing near it: `SPC_v` 3.33 (first lasting hold 78.5 min),
+`SPC_vp1` (the prior at 1 mm and 2 mm, nobody out) 7.83 (never holds), `SPC_vp3` 3.40, `SPC_ve8` 3.76, `SPC_ve8p1`
+3.79, `SPC_ve8p1o` 3.36, round 44's K 6.14 (43.5 min); its GL start holds in none of them (6.3 to 8.3 cm). One
+decision moves this one receiver by centimetres. The managing session's reading of 10:19, "rule K costs POHN 2.8 cm",
+was a reading of that flip (its own word, 10:55). POHN is listed apart, with this range, and is not part of a judgment.
+
+## 4. Which bar sets the proof's length
+
+The proofs of round 44 took 120 to 132 minutes on the simulator against a forecast of 30 to 90. The station-user's
+windows (`sta_user_window`, the bars failing in each) give the last minute each bar failed, from the station-user's
+start (`e9_proof_bars.py`, `out_proof_bars.txt`):
+
+| proof | length | hold bar, last failing | stated-sigma bar, last failing |
+| --- | --- | --- | --- |
+| t2p48a, t2p48b | 132 min | 25 | 130 |
+| t2p05a | 121 min | 35 | 120 |
+| t2p05b | 120 min | 40 | 115 |
+| M3, first | 115 min | 30 | 110 |
+| M3, second | 140 min | 25 | 125 (the steady bar to 135) |
+| SOLO, day 146 | 60 min | 20 | 55 |
+| GUAM, day 146 | 80 min | 25 | 75 |
+| MAJU, day 147 (not settled by 06:00) | over 105 min | 20 | 90 (the steady bar to 105, the run's end) |
+
+**The stated-sigma bar sets it**, as card SVD section 11.2 found for build 2: the station-user's up sigma reaches
+`StationUserRule::kSigmaUM` (1.0 cm) 55 to 130 minutes after its start; the lasting hold is met 20 to 40 minutes in.
+The forecast of 30 to 90 minutes was not read from section 11.2.
+
+## 5. Round 44b's code (2026-12-18)
+
+1. **A moving station** (708f8bf, the managing session's ruling on M3): what tells a station that keeps moving from one
+   that jumped twice is which rule names it after a return. Named by the pull after any return (adopted or at its held
+   coordinate): the out edge is final for the run, with no second proof (`sta_unstable`, detail
+   `reason=moving;rule=pull;...`, counter `sv_p_moving`, also counted in `sv_unstable`). Rule F named again keeps the
+   built path (out, proof, a second adoption, out for good the third time). Rule K after an adoption is proved again;
+   rule K after a return at the held coordinate stays `sta_named_again`.
+2. **Rule K's counting windows** (f2423a7, the order after section 3): `network.station_verdict_fraction_windows`
+   (default 1, rule K as built; 1 to 6; other than 1 only with rule K): the signal at or over the bar in that many
+   read windows in a row. A window under the bar, not read or passed whole, and an out edge start the count again.
+   With 1 the reports are unchanged; the window state is not in the snapshot, so the count is not fingerprinted.
+3. **The pull's floor of "moved"** (569c3ea, the ruling after the eight-day desk, section 7): a window counts only
+   when its largest pull is at or over 5 birth sigmas AND the carried offset at that pull is beyond the return's floors
+   of moved (`StationUserRule::kFloorHM` 2 cm horizontal or `kFloorUM` 4 cm up). One definition:
+   `stationPastMovedFloors` (`network/qc/StationReturn`), read by the return's own `stationUserMoved` (unchanged in
+   what it decides) and by the pull. A window at the bar within the floors is counted apart (`sv_p_under_floor`). A bar
+   in sigmas alone names a healthy field station under a 1 mm prior: on 2026 day 146 with nothing wrong the pull in
+   sigmas alone named SGOC00LKA (offset 1.10 cm, 11 sigmas) and SOLO00SLB (0.54 cm).
+4. A unit case that read a station's verdict record before its first epoch (5205884, test only).
+
+Every addition is behind the verdict's keys. Unit cases: 332 of 332 of the filtered Debug cases (`r44b_cases.out`);
+the repository checks pass (`nom_n4_verify`, `nom_epoch_lint`, `config_posture_check`, `make_golden_config --verify`,
+`gen_config_dump --check`, `docs_record verify`).
+
+**Forecasts, written before the runs** (`R44_PLAN.md` sections 4d and 5a):
+
+| run | forecast |
+| --- | --- |
+| M3 again (`K_m3b`) | products equal to round 44's up to 05:21:00; at 05:21:00 the offset (E 1.89 cm) is within the floor and S48 is not named; the offset passes 2 cm in the next window or the one after: named by the pull at 05:41:00 (05:51:00 possible), after its adoption, so final (`sta_unstable`, reason moving); wrong at S48 at most 2 on each out epoch, 0 otherwise; 0 elsewhere |
+| two jumps (`K_e7x2b`: round 43's e7x2b with the prior, K and the pull) | out by rule F at about 02:06, adopted near +20 cm east; the second jump at 04:30 falls in the hour the pull does not read, rule F names S48 again at about 04:36 and it is adopted a second time near 06:30: two adoptions, no `sta_unstable` |
+| days 146 and 147 again (`K_v_n146b`, `K_GE9_n147b`) | products equal to round 44's to the byte (the pull is off there, rule K's count at 1); the users of section 3 stand |
+
+## 6. The end of a station out for good, in a service (open, not for this round)
+
+"Out to the end of the run" is the right end in a six-hour test and the wrong one in a service that never ends. A
+station out for good (unstable, named again, moving, or unsettled) needs a way back that is not a restart of the
+network: either a retry after a fixed time (a day, say: a new station-user proof, with the out-edge count kept, so
+that a station that fails again stays out a longer time), or the operator's plant-and-return (`network.station_verdict_plant`
+"STATION@out@back", built by ge-port-rows in 943734e: the station back at its held coordinate, cold, without a
+station-user), with the operator's new coordinate when the station has been surveyed again. Which of the two, and
+whether a moving station gets a third way (a station-user that estimates a velocity), is a design question for a later
+round.
+
+The response to a regional earthquake (several stations moving at one epoch) is not part of these rules. Its design is
+ge-port-rows's `gates/station_position_2026-12-17/EARTHQUAKE_RESPONSE_SPEC.md`, with the managing session's ruling of
+2026-12-18: inside the detecting epoch, the stations RAIM names against an absolute bar are opened and the epoch is
+solved again; the congruence screen's additions are opened one epoch later; anything later falls back to dropping and
+opening arcs, or to the verdict's out edge. It will sit in the verdict's table in a later round.
+
+## 7. The eight-day table, registered 2026-12-18 (the arming question's proof)
+
+Ordered by the managing session, to run after the round is merged, lean, on m1218r44b, with the forecast first. The
+eight 2026 days on disk (143 to 147, 153 to 155), each day's network of record (`runs_rr17/_rap_GE9_n<day>_6`, GPS and
+Galileo, BOR1 out) with the position prior at 1 mm horizontal and 2 mm up (q 0, the rate frame, no per-station list:
+ge-port-rows's `vp1` of day 146; the 2026 day files hold the mean of the IGS daily solutions of days 143 to 147, from
+which a day departs by 0.75 / 0.63 / 2.26 mm at the median station), the verdict and the return, in three columns a
+day (`e8_make.py`, 24 networks into `runs_e8`):
+
+- `E8_c`: the control (the prior, the verdict, the return; rule K and the pull off);
+- `E8_k2`: rule K at two windows and the pull;
+- `E8_k1`: rule K at one window and the pull.
+
+The 34 user rows of record of each day run on the control, then on K at two windows, then on K at one, each only when
+its products differ from the record's and from every network of the day given users before it. Graded: who is named,
+by which rule (K's and the pull's namings apart), when, out how long, returned or adopted, named again; the 17
+receivers by their own rows against the users of record and against the control, POHN and the receivers in thin
+sectors apart; the contradicted holds (the held-link audit's rule) against the record's. Day 146 adds one sensitivity
+row from disk: `SPC_vp3` (the prior at 3 mm and 6 mm).
+
+**The desk** (`e8_desk.py`: rule K as built on the networks of record and on `SPC_vp1`; the pull on `SPC_vp1` only, the
+one prior-on network on disk). No coordinate of these days is off by more than 4.8 / 1.8 / 6.5 mm, so every naming
+below is false for the coordinate.
+
+| day | rule K, one window | rule K, two windows | the pull with its floor |
+| --- | --- | --- | --- |
+| 143, 144, 145 | nobody (largest 0.25 to 0.27) | nobody | not on disk |
+| 146 | SOLO 01:10, GUAM 01:40, SGOC 05:10; with the prior SOLO, GUAM | SGOC 05:20; with the prior nobody | nobody (largest offset SGOC 1.10 cm horizontal, LCK4 0.47 cm up) |
+| 147 | MAJU 04:10 | MAJU 04:20 | not on disk |
+| 153 | COCO 03:40 | COCO 03:50 | not on disk |
+| 154 | WARK 03:00 | nobody | not on disk |
+| 155 | LCK4 02:00 | nobody | not on disk |
+
+**Forecast** (`R44_PLAN.md` sections 5, 5a and 5b; likely unless marked): rule K names 5 to 7 station-days at one
+window and 1 to 3 at two (MAJU on day 147, COCO on day 153); the pull names nobody (a guess on the seven days without
+a prior-on network); every proof ends at the held coordinate or unsettled; where nobody is named the products equal
+the control's to the byte; the control is within 1 mm of the record at every receiver but POHN; WARK out on day 154 at
+one window may cost CHTI up to 1 cm (a guess); about 510 user runs.
+
+## 2026-12-18 12:00: results of round 44b (engine m1218r44b)
+
+The four runs of section 5's forecast table (`r44b_make.py`, `runs_r44`), every exit 0; grades `out_r44b_nets.txt`
+(`r44_grade.py nets_b`).
+
+| run | forecast | result |
+| --- | --- | --- |
+| M3 again (`K_m3b`) | products equal to round 44's up to 05:21:00; not named at 05:21:00; named by the pull at 05:41:00 (05:51:00 possible), final, reason moving; wrong at S48 at most 2 on each out epoch, 0 otherwise; 0 elsewhere | as forecast: the products equal round 44's through the epoch of 05:21:00 and differ from 05:21:30; out by rule F 02:06:00, adopted 04:01:30 (+22.36 cm east, as round 44); out by the pull at 05:41:00 (10.13 re-birth sigmas, its second window beyond the floor), `sta_unstable` with `reason=moving;rule=pull;returned_held=0;out_edge=2;adoptions=1`; wrong 0 at S48 and 0 elsewhere (round 44: 196; with K and the pull off: 209). The pull's run-end line: 2 windows at the bar within the floors (05:11 and 05:21, offsets 1.70 and 1.89 cm), 1 named |
+| two jumps (`K_e7x2b`) | rule F out at about 02:06, adopted near +20 cm east; named again by rule F at about 04:36, adopted a second time near 06:30; no `sta_unstable` | as forecast: out 02:06:00, adopted 04:04:30 (E +20.08, U -4.14 cm); out again by rule F 04:36:00, adopted 06:30:30 (E +19.88, U -4.38 cm, count 2); no `sta_unstable`; the pull named nothing (0 windows at the bar within the floors); wrong 0 at S48 and elsewhere (round 43's run without the prior: 0) |
+| days 146 and 147 again (`K_v_n146b`, `K_GE9_n147b`) | products equal to round 44's to the byte | equal (sha256[:16] 03c9256086899876 and d15d06d8961910a6): the users of section 3 stand, not rerun |
+
+M3's naming came 20 minutes after round 44's, 2 hours 20 minutes before round 44's second adoption, and at a gap of
+2 cm against the 6 cm at which round 44's wrong holds began.
+
+## 2026-12-18 12:05: round 44b's equality and suite
+
+- **Equality** (round22-prep, `gates/merge_1218r44b_eq/EQUALITY_r44b_vs_spr.md`): m1218r44b with every key off against
+  m1218spr on the 44 runs of record (`runs_spreq`): 0 runs differ (forecast 0); of 235 files that are not logs, 3
+  differ in timing columns only; 4,533,791 log lines compared, all equal; every run exit 0.
+- **Suite** on d2d122a (the engine's sources at 5205884 and the card's text), Debug, `scripts/unit_shards.py`, 3 shards
+  (`gates/station_verdict_r44/suite_r44`): 6,820 cases in 1,013 suites, 6,713 passed, 107 skipped, 0 failed (626 s
+  wall); `gnss_simulator_selftest` 99 of 99.
