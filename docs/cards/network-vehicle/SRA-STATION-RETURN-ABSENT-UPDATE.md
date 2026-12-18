@@ -13,7 +13,8 @@
   keys, both default off: `network.coupling_absent_update` (the fix) and `network.trace_station_return` (its
   measure-only counter, readable with the fix off).
 - **dates:** 2026-12-18 (pre-registration: spec, forecast, unit cases, gate; the build on
-  `net/station-return-absent-2026-12-18` from `int/2026-12-01` at `05a0c23`, after round 43).
+  `net/station-return-absent-2026-12-18` from `int/2026-12-01` at `05a0c23`, after round 43; the equality, the
+  simulator fixtures, the 40 field networks and their 680 users on m1218sra, with the addendum to section 4).
 - **code:** `network/carry/CouplingAbsent.{hpp,cpp}` (the absent update, its fallback, the horizon test, the return's
   tally) and `CouplingAbsentCounters.hpp`; the station field `coupling_absent` (`network/state/Entities.hpp`); the
   return's event in `network/solve/SolveStations.cpp`; the run-end lines in the exact update's report
@@ -22,16 +23,18 @@
 - **run dirs (read only):** `D:/GnssProcessorSupport/runs_rr17` (engine m1217r36, `0e49614`): the field networks
   `_rap_{BA9,BA9w,GE9,GE9w}_n{146,147,153,154,155}_6` hold the 36 returns. Tools and tables:
   `D:/GnssProcessorSupport/gates/station_return_2026-12-18/` (`srr_count.py`, `srr_held.py`, `srr_bridge.py`,
-  `srr_forecast.py`, `out/`).
+  `srr_forecast.py`, `out/`). The gate's runs (engine m1218sra): `D:/GnssProcessorSupport/runs_sra`, the equality's
+  `D:/GnssProcessorSupport/runs_sraeq`; its tools and tables in the same folder's `sra/`, `eq/` and `gate/`.
 - **source:** the managing session's order of 2026-12-18 ("(a) `network.coupling_absent_update` and (c) the counter:
   BUILD, default off, on a branch from the int tip AFTER round 43 is merged"); the station-return desk page of the same
   day; standing invariant 7 (a returning station is a re-coupling edge).
 
-**Outcome.** Pre-registered, not built. The fix keeps an absent station's carried rows on the stash in force, so its
-return takes the exact route that the present stations take at every epoch. Forecast for the 36 returns: the ZWD sigma
-ratio falls from a median x2.7 (largest x23) to a median x1.06 (largest x1.43, bound x2.26). The clock and inter-system
-bias are not forecast, and nor is the held share: the returning station's ambiguities are still born again, because
-the companion item (keeping arcs across a short gap) is the author's question and is not built.
+**Outcome.** Built and gated, not armed. With the fix a returning station's wet delay comes back at the forecast
+width: the 36 field returns at a median x1.10 (x2.66 without), 0.998 to 1.042 of the forecast once it counts the
+wet-delay slip latch (addendum, 2026-12-18), and the simulator's at x1.09 (x3.11 without). Held integers are
+frame-free equal in every network and user; the simulator's truth audit finds 0 wrong. Clock, inter-system bias and
+held share are not helped: the ambiguity rows are carried across on the scalar route. One cost, in the BOR1 lineage
+only: GE9w day 146 loses about 3,000 held link-epochs near WIND00NAM (cause open).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -227,3 +230,163 @@ the tally and the event text. U8 tests the determinism of the row's update; the 
 opening and closing (U6's second half, U7's off arm) run only inside a network run and are read on the simulator gate
 through the event. A loader case: both keys default off, the update refused without the exact update, the trace alone
 accepted.
+
+## 2026-12-18: the gate
+
+**Engine and suite.** m1218sra, the Release of a632173 on `net/station-return-absent-2026-12-18`.
+- sha256 effc9a31889d7cd8cde4e39856c3607f5c42ddde84902129a47d8345fa3b2e5f, built 08:13 to 08:24. The runs use the
+  named copy `gnss_processor_m1218sra_eq.exe`.
+- Debug suite of the branch: 6,782 cases in 998 suites, 6,675 passed, 107 skipped, 0 failed (two shards, 972 s).
+  `gnss_simulator_selftest` 99 of 99.
+- Records are in `D:/GnssProcessorSupport/gates/station_return_2026-12-18/`: `sra/` (build and suite), `eq/`
+  (equality), `gate/` (scripts, tables in `gate/out/`, `SIM_RESULTS.md`). Runs are in `D:/GnssProcessorSupport/runs_sra`.
+
+**Equality (section 6).** Stage a of the round equalities, 44 runs, both keys off, against m1218r43 (`runs_r43eq`):
+- Every file that is not a log is equal in all 44 runs (3 differ in timing columns only).
+- 43 runs are equal in every log line.
+- The network run adds the entity census line of the new station field `coupling_absent`, accepted in advance.
+- Record: `eq/EQUALITY_sra_vs_r43.md`.
+
+**Lean arms.** Every gate arm takes the lean gate cut (`D:/GnssProcessorSupport/gates/LEAN_GATE_ARMS.md`), the same in
+both arms, and has the trace key on.
+- A user arm keeps `closed_loop_sat_trace.csv`, which the integer comparison reads; it changes only the search's log
+  level.
+- The cut is inert. The simulator control's products and the products of the 20 fix-off field networks equal round
+  17's full-trace runs (`runs_rr17`, m1217r36, shown equal to m1218r43 on the 44 runs) byte for byte. Two control
+  users on the fix-off networks of day 146 equal round 17's users in their three traces.
+- A lean network is 104 to 113 MB, against 773 to 828 MB with every trace.
+
+**Simulator (section 7.1).** Five runs: the control and the two fixtures with the fix off and on, 6 h from 00:31:00
+(`runs_sra/_rap_SRAL{c,i0,i1,r0,r1}_sim_6`, 317 to 468 s each).
+- (i) is S59000SIM: the most held links at 02:00 in the control (15, tied with S60000SIM; the tie is broken on held
+  link-epochs from 01:30 to 02:30, 1,686 against 1,669).
+- (ii) is the root S30000SIM. The datum graph shows the root of both systems on S01000SIM at the absent epoch and back
+  on S30000SIM at the return.
+
+| fixture | fix | ZWD sigma before | ZWD ratio at the return | forecast central / bound | rows exact / scalar | clock ratio | ISB ratio |
+|---|---|---|---|---|---|---|---|
+| (i) S59000SIM | off | 3.89 mm | 3.11 | 1.094 / 1.139 | 0 / 18 | 7.31 | 7.68 |
+| (i) S59000SIM | on | 3.89 mm | 1.091 | 1.094 / 1.139 | 1 / 17 | 7.31 | 7.68 |
+| (ii) S30000SIM | off | 3.76 mm | 2.62 | 1.101 / 1.145 | 0 / 20 | 7.64 | 7.57 |
+| (ii) S30000SIM | on | 3.76 mm | 1.098 | 1.101 / 1.145 | 1 / 19 | 7.63 | 7.57 |
+
+- **ZWD bar met** (at most 1.5 at (i)). The fix-on value is within 0.3 % of the central forecast.
+- **The counter.** Only the wet-delay row is exact: 1 of 18 rows at (i), 1 of 20 at the root.
+  - The other rows are the returning station's ambiguity rows: 17 `SIGNAL reentry`, 34 `T0_gap arc_resume` and 16
+    `RINGFIX reexpress` at (i).
+  - **Correction to item 3 of the build section:** after a one-epoch absence these rows are not released at the
+    return. They are carried across and folded on the scalar route, in both arms.
+  - The simulator has no receiver code-bias rows.
+- **Clock and ISB:** x7.3 to x7.7 in both arms. They follow the carried ambiguity rows, which the fix does not reach.
+  This is the first of the two readings in section 4.
+- **Integers and the user.** The truth audit finds 0 wrong held link-epochs in all five runs (406,572 to 406,770 held).
+  The two arms of each fixture hold the same rows. SZZ000SIM moves by at most 0.05 mm in any hour between the arms.
+
+**Field (section 7.2).** 40 networks, `runs_sra/_rap_SRAL{0,1}{BA9,BA9w,GE9,GE9w}_n{146,147,153,154,155}_6`; every
+one exited 0 (124 to 592 s). The fix changes the products in all 20 pairs.
+- **ZWD at the return, 36 returns.** Fix on: median ratio x1.097 (largest x2.89), against x2.66 (largest x23.2) with
+  the fix off.
+  - The 24 returns without a ZWD slip latch at the absent or return epoch are all within section 4's bound. Observed
+    over central forecast: median 1.001, range 0.998 to 1.021.
+  - The counter, fix on: 68 rows exact, 352 scalar, 0 by the fallback (420 rows; 132 absent updates). Fix off: 0
+    exact.
+- **Addendum to section 4: the ZWD slip latch.**
+  - **The latch.** When a station's phases are cut, the ZWD slip latch (`ZWD slip_latch`, `kept;sigma_added_m=0.020`)
+    adds 20 mm in quadrature to the wet delay. It acts in both arms and existed before the fix. Section 4's forecast
+    left it out.
+  - **The amended forecast** adds the variance of each latch the arm logs at the returning station, from the epoch
+    after its last present one up to the return: sqrt(1 + (q (g + 1) dt + sum s_latch^2) / sd^2), times the control's
+    median (central) or largest (bound) ratio.
+  - **Eight returns** were above section 4's bound, all by more than 10 %:
+    - WIND00NAM day 146 00:20 in all four lineages (GE9 x2.799, GE9w x2.800, BA9 x1.219, BA9w x1.219).
+    - URUM00CHN day 155 at 03:16 (GE9 x2.891, GE9w x2.892) and at 05:53 (GE9 x2.421, GE9w x2.422).
+    - The latch fires at all twelve of these returns (WIND day 146 and URUM's two in every lineage). URUM's GPS-only
+      returns stay under section 4's bound with it.
+  - **With the amended forecast, fix on:** observed over amended central forecast median 1.001, range 0.998 to 1.042,
+    and no return above the amended bound. Without the fix, 28 of the 36 returns are above the amended bound.
+  - **Ruling.** The managing session's ruling of 2026-12-18: the latch's omission is an omission of the forecast, not
+    a failure of the fix, and the card is not stopped.
+  - Table: `gate/out/sra_field_fc_latch.csv` (`gate/sra_fc_latch.py`).
+- **Held integers: frame-free equal in all 20 networks**, at the returning stations and at every other station
+  (`gate/sra_heldcls.py`).
+  - Rows held in both arms are compared by their change n(on) - n(off), fitted per epoch, signal pair and
+    constellation by a satellite term plus a station term.
+  - No residual remains in any network: no double difference changed.
+  - Where the arms differ, a satellite's level moved. On GE9w day 146, G21 moved by (+1, +1) at 26 stations from 03:36.
+  - The other differences are hold timing.
+- **Held share after the return:** equal or better at 29 of 32 returns with a window. Worse by more than 0.02 at three:
+  - HKSL00HKG day 154, 30 to 60 min: -0.04 (BA9 and BA9w).
+  - WIND00NAM GE9w day 146, 60 to 120 min: -0.12.
+- **Clock and ISB:** the returning station's clock ratio at the return is a median x7.50 with the fix against x7.88
+  without; the Galileo ISB is x7.71 in both; the GPS code bias is x1.00 in both.
+- **Built-in user WTZZ00DEU, hours 2 to 6:** within 0.19 mm in 18 of the 20 networks.
+  - GE9w day 146: -1.0 mm in hour 3 (a smaller error with the fix) and +0.5 mm in hour 4.
+  - BA9w day 146: +0.20 mm in hour 2.
+
+**The one cost: GE9w day 146, in the lineage with BOR100POL** (`gate/sra_loss146.py`). The `w` lineages carry
+BOR100POL, which the reference files no longer carry (BOR1 out of the networks since 2026-12-17). The cost stands as
+found there. It does not appear in the reference lineage (GE9, below), and it does not stop the card (the managing
+session, 2026-12-18).
+- **The count.** The fix-on network holds 2,997 fewer link-epochs at the stations that did not return than the fix-off
+  network (390,177 against 393,292 in all).
+- **Tree swaps, not losses.** Of the 5,946 held only with the fix off, 2,830 are tree edges in the fix-on network: its
+  chain re-attached those satellites to another station (`eq34_reattach`, for example E31 from MBAR00UGA to SGOC00LKA at
+  00:36), and a tree edge carries its integer in the datum and is not logged as a hold. The fix-off network has 2,841
+  such rows the other way.
+- **The loss.** The fix-on network refuses 3,116 link-epochs that the fix-off network held (fraction 2,279, persist
+  541, barred 105, window 74, wide-lane fraction 13, decided and not yet held 104), against 108 the other way.
+  - The satellites are those WIND00NAM tracks then: G20, G11, G15, G24, G21, G06, G13, G29, G12.
+  - The stations are its neighbours: DJIG00DJI 1,050, VOIM00MDG 441, SEYG00SYC 300, STHL00GBR 233, SYOG00ATA 172,
+    URUM00CHN 163, MBAR00UGA 158, KRGG00ATF 154, YKRO00CIV 147. Mostly 01:30 to 03:00.
+  - WIND00NAM refuses 239 more by fraction from 01:20 to 02:20 (its share 0.12 lower).
+- **Mechanism.** The fix-on float of these links sits a median 0.23 cycle (90 %: 0.30) from the integer the fix-off
+  network held, with a sigma of 0.049 cycle, so the fraction test refuses it.
+  - WIND00NAM's wet delay differs between the arms by 2.6 to 4.0 mm from 01:00 to 02:30 at the same sigma (4.6 against
+    4.8 mm at 01:00), and the two agree again at 03:00. The arms sit on two float solutions around WIND00NAM for two
+    hours.
+  - Where both arms hold a link, the integers are equal frame-free.
+  - **Open:** why the fix-on float drifts there. It is not traced beyond the two float solutions around WIND00NAM.
+- **Not the honest refusal of a bad hold.** The refused holds are not ones the post-fit phase contradicted in the
+  fix-off network: their absolute ionosphere-free post-fit residual there is 1.7 / 5.6 / 13.5 mm (median, 90 %, 99 %),
+  against 1.6 / 5.2 / 11.8 mm for every held row at those stations. Without truth on the field, neither float can be
+  called nearer.
+- **GE9 day 146 (without BOR100POL) does not show it.**
+  - WIND00NAM's wet delay differs between the arms by 1.5 mm at 00:30 and is equal from 01:00.
+  - WIND00NAM's rows from 01:20 to 02:20 are identical in the two arms.
+  - 45 rows are lost and 15 gained at other stations (decided 33, persist 12; no fraction refusal).
+  - The network holds 163 more link-epochs with the fix.
+
+**Users** (`gate/sra_users.py`, `gate/sra_users_summary.py`, table `gate/out/sra_users.csv`).
+- **The arms.** Round 17's user arms of each network run on the fix-on products: 17 receivers, each with the 5 h start
+  from 01:00 and the 3 h start from 03:00, so 34 a network and 680 in all. Every one exited 0.
+  - The fix-off side is round 17's user of the same row, whose products equal the fix-off network's byte for byte.
+  - Two control users on the fix-off networks of day 146 equal round 17's in their three traces.
+- **Integers.** 2,792,282 between-satellite comparisons; 1,944 differ.
+  - All 1,944 are in 11 users of GE9w day 146, and all are G21 against another satellite by (+1, +1): the network's
+    level shift of G21.
+  - Frame-free, 0 differ.
+- **Hour by hour from the user's start** (hour 1 is ignition), for the 16 receivers (640 users). The median change is
+  0.000 mm in every hour. Users over 0.19 mm:
+
+  | hour | over 0.19 mm | worse | better |
+  |---|---|---|---|
+  | 2 | 21 of 640 | 11 | 10 |
+  | 3 | 20 of 640 | 12 | 8 |
+  | 4 | 4 of 320 | 2 | 2 |
+  | 5 | 3 of 320 | 3 | 0 |
+
+- **WTZZ00DEU (40 users):** one user over 0.19 mm in hour 2 (0.95 mm better) and one in hour 3 (0.40 mm worse).
+- **By lineage**, users over 0.19 mm in any hour from 2 on:
+
+  | lineage | users over 0.19 mm | largest |
+  |---|---|---|
+  | GE9, the reference lineage | 4 of 170 | 0.85 mm |
+  | BA9 | 4 of 170 | 2.50 mm |
+  | BA9w | 4 of 170 | 1.90 mm |
+  | GE9w | 22 of 170 | 13.25 mm |
+
+- **GE9w day 146** holds 16 of those users and the two largest changes:
+  - HARB: +13.25 mm in hour 2; first lasting hold 14.5 to 17.0 min.
+  - ASCG: +7.9 mm in hour 3; first lasting hold 41.5 to 76.0 min; settled 1.37 to 1.75 cm.
+- **First lasting hold:** changed in 7 of the 680 users (6 later, 1 earlier; -8.0 to +34.5 min).
+- **Held minutes:** -33.0 of 128,835 in all.
