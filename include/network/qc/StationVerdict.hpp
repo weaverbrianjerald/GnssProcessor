@@ -109,7 +109,6 @@ struct StationVerdictRule {
     static constexpr double kFractionWindowS = 600.0;   ///< Rule K: window length (s), from the verdict's first epoch.
     static constexpr int    kFractionFirstWindows = 6;  ///< Rule K: windows with rows a station must have had, in a row, before one is read (its first hour).
     static constexpr double kFractionBar = 0.3;         ///< Rule K: the share less the window's median at or over which the station is named (no false name in 710 right simulator stations after the first hour).
-    static constexpr double kAntennaLikeUpM = 0.01;     ///< The count of rule K and the pull: an adoption with no horizontal move and a vertical one over this (m) is antenna-like.
     static constexpr double kPullBar = 5.0;             ///< The pull: a window's largest pull at or over which the window counts, with the offset at that pull beyond the return's floors of "moved" (0 false names in 355 right simulator stations).
     static constexpr int    kPullWindows = 2;           ///< The pull: windows in a row at or over the bar that name the station.
     static constexpr double kPullRejoinS = 3600.0;      ///< The pull: a station's time after its position's re-birth (at a return) that is not read (s).
@@ -209,7 +208,7 @@ struct StationVerdictCounters {
     long long sv_p_moving = 0;             ///< Of the pull's out edges, those after a return: final for the run (a moving station; counted in sv_unstable too).
     // Both rules.
     long long sv_named_again = 0;          ///< Stations out to the end: named again by rule K after a return at the held coordinate.
-    long long sv_antenna_like = 0;         ///< Adoptions with no horizontal move and a vertical one over kAntennaLikeUpM.
+    long long sv_antenna_like = 0;         ///< Returns at the held coordinate whose settled offset was up-only beyond the vertical floor (never adopted).
     // The return (network.station_verdict_return; network/qc/StationReturn.hpp).
     long long sv_users_started = 0;        ///< Station-users made (one per out edge under proof).
     long long sv_user_init_failed = 0;     ///< Of them, whose engine failed to initialize.

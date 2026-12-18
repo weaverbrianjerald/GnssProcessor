@@ -145,7 +145,7 @@ StationMovedFloors stationPastMovedFloors(double horizontal_m, double vertical_m
     return f;
 }
 
-bool stationUserMoved(const Eigen::Vector3d& offset_enu, const Eigen::Vector3d& sigma_enu) {
+StationUserMove stationUserMoveOf(const Eigen::Vector3d& offset_enu, const Eigen::Vector3d& sigma_enu) {
     using R = StationUserRule;
     const double h = std::hypot(offset_enu.x(), offset_enu.y());
     const double sh = std::max(sigma_enu.x(), sigma_enu.y());
@@ -153,7 +153,10 @@ bool stationUserMoved(const Eigen::Vector3d& offset_enu, const Eigen::Vector3d& 
     const StationMovedFloors floors = stationPastMovedFloors(h, u);
     const bool horizontal = floors.horizontal && h > R::kMovedSigmas * sh;
     const bool vertical = floors.vertical && u > R::kMovedSigmas * sigma_enu.z();
-    return horizontal || vertical;
+    StationUserMove m;
+    m.adopt = horizontal;
+    m.up_only = !horizontal && vertical;
+    return m;
 }
 
 namespace {
@@ -345,7 +348,8 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         ++c.sv_settled;
         const Eigen::Vector3d off = u.proof.at.offset_enu, sig = u.proof.at.sigma_enu;
         const double minutes = (tow - u.start_tow) / 60.0;
-        if (stationUserMoved(off, sig)) {
+        const StationUserMove move = stationUserMoveOf(off, sig);
+        if (move.adopt) {
             const Eigen::Vector3d old_ecef = sta.ecef;
             // The learned position becomes the held one: the move is taken against the held coordinate as it stands
             // now (an injected step during the proof moves it), so the station is held where its user settled.
@@ -380,21 +384,6 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
                                              old_ecef.x(), old_ecef.y(), old_ecef.z(), sta.ecef.x(), sta.ecef.y(),
                                              sta.ecef.z(), off.x(), off.y(), off.z(), sig.x(), sig.y(), sig.z(),
                                              rec.adoptions, minutes, u.proof.var_code, u.proof.var_phase));
-            // The count of rule K and the pull for whoever keeps the station list: no horizontal move, a vertical
-            // one (an antenna's height or its calibration).  Measure only.
-            if ((ctx.knobs.station_verdict_fraction || ctx.knobs.station_verdict_pull)
-                && std::hypot(off.x(), off.y()) <= R::kFloorHM
-                && std::abs(off.z()) > StationVerdictRule::kAntennaLikeUpM) {
-                ++c.sv_antenna_like;
-                c.sv_report.push_back(fmt::format("ANTENNA-LIKE {} at tow {:.1f}: adopted with no horizontal move "
-                                                  "(E {:.4f} N {:.4f} m) and U {:.4f} m", sta.name, tow, off.x(),
-                                                  off.y(), off.z()));
-                if (topo)
-                    traces.emitEvent(se.time, "TOPOLOGY", "sta_antenna_like", "", sta.name, off.z(),
-                                     StationVerdictRule::kAntennaLikeUpM, "measure_only",
-                                     fmt::format("enu={:.4f},{:.4f},{:.4f};count={}", off.x(), off.y(), off.z(),
-                                                 rec.adoptions));
-            }
         } else {
             ++c.sv_returned_held;
             rec.returned_held = true;
@@ -409,6 +398,21 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
                                              "out_since={:.1f};var_code={:.4f};var_phase={:.4f}", off.x(), off.y(),
                                              off.z(), sig.x(), sig.y(), sig.z(), minutes, rec.out_tow,
                                              u.proof.var_code, u.proof.var_phase));
+            // An up-only offset beyond the vertical floor is not adopted (the station-user's up is its weak
+            // component); it is reported for whoever keeps the station list (an antenna's height or its
+            // calibration, or the station-user's own bias there).
+            if (move.up_only) {
+                ++c.sv_antenna_like;
+                c.sv_report.push_back(fmt::format("ANTENNA-LIKE {} at tow {:.1f}: returned at its held coordinate, "
+                                                  "the up-only offset not adopted (E {:.4f} N {:.4f} U {:.4f} m, "
+                                                  "sigma U {:.4f} m)", sta.name, tow, off.x(), off.y(), off.z(),
+                                                  sig.z()));
+                if (topo)
+                    traces.emitEvent(se.time, "TOPOLOGY", "sta_antenna_like", "", sta.name, off.z(), R::kFloorUM,
+                                     "measure_only",
+                                     fmt::format("at=held;enu={:.4f},{:.4f},{:.4f};sigma={:.4f},{:.4f},{:.4f}",
+                                                 off.x(), off.y(), off.z(), sig.x(), sig.y(), sig.z()));
+            }
         }
         stationVerdictReturned(rec, now_s);
         user_set.users.erase(si);
@@ -445,13 +449,14 @@ int networkStationReturnRunEnd(const NetworkRunEndView& v) {
     if (!ctx.knobs.station_verdict_return) return 0;
     const StationVerdictCounters& c = ctx.counters;
     v.log->info("Network (station verdict, the return): ARMED.  {} station-user(s) started ({} failed to initialize), "
-                "{} epoch(s) with a solution; {} settled: {} adopted at the settled position, {} returned at the held "
-                "coordinate; {} unsettled {:g} s after the out edge and {} out a third time, each out to the end; {} "
+                "{} epoch(s) with a solution; {} settled: {} adopted at the settled position (a horizontal move), {} "
+                "returned at the held coordinate ({} of them antenna-like: an up-only offset beyond {:g} m, not "
+                "adopted); {} unsettled {:g} s after the out edge and {} out a third time, each out to the end; {} "
                 "cold return(s) dropped {} carried state(s) and {} chain memory cell(s).  The fraction-refusal half "
                 "of the integer test is not built for the station-user (held pairs at every epoch of the last {} "
                 "stand for it).",
                 c.sv_users_started, c.sv_user_init_failed, c.sv_user_epochs, c.sv_settled, c.sv_adopted,
-                c.sv_returned_held, c.sv_unsettled, StationUserRule::kSettleLimitS, c.sv_unstable, c.sv_cold_returns,
+                c.sv_returned_held, c.sv_antenna_like, StationUserRule::kFloorUM, c.sv_unsettled, StationUserRule::kSettleLimitS, c.sv_unstable, c.sv_cold_returns,
                 c.sv_cold_carries, c.sv_cold_chain_cells, StationUserRule::kIntegerEpochs);
     v.log->info("Network (station verdict, the return): the variance test (bounds code {:g}, phase {:g}, the mean of "
                 "(residual / stated sigma)^2 over the settle test's windows): {} code and {} phase between-satellite "

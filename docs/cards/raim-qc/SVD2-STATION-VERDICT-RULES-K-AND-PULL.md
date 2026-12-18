@@ -246,7 +246,7 @@ M3's naming came 20 minutes after round 44's, 2 hours 20 minutes before round 44
   (`gates/station_verdict_r44/suite_r44`): 6,820 cases in 1,013 suites, 6,713 passed, 107 skipped, 0 failed (626 s
   wall); `gnss_simulator_selftest` 99 of 99.
 
-## 2026-12-18 13:45: the eight-day table, results (engine m1218r44b)
+## 2026-12-18 13:33: the eight-day table, results (engine m1218r44b)
 
 The 24 networks of section 7 and 476 user runs, every exit 0 (`runs_e8`); the page for the author:
 `gates/station_verdict_r44/E8_TABLE_FOR_THE_AUTHOR.md`; grades `out_e8_nets.txt`, `out_e8_users.txt`,

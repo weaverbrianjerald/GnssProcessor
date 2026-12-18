@@ -30,10 +30,16 @@
  *     between-satellite rows over the windows (an undifferenced user) is not tested (counted).
  *
  * **Moved or not.**  The offset is the settled position minus the held coordinate, both referred to
- * the antenna reference point.  The station has moved when the horizontal offset exceeds
- * @ref StationUserRule::kFloorHM or the vertical @ref StationUserRule::kFloorUM, and exceeds
- * @ref StationUserRule::kMovedSigmas stated sigmas.  The floors are about twice the largest offset a
- * healthy station's still user settled at on the field and the simulator.
+ * the antenna reference point.  The station has moved, and its settled position is adopted whole (its
+ * up with it), when the horizontal offset exceeds @ref StationUserRule::kFloorHM and
+ * @ref StationUserRule::kMovedSigmas stated sigmas.  An offset beyond the vertical floor
+ * (@ref StationUserRule::kFloorUM and the same sigmas) with the horizontal inside its floor is never
+ * adopted: the station returns at its held coordinate and the return is counted as antenna-like.  The
+ * station-user's up is its weak component: at some field stations it settles centimetres off with a
+ * stated sigma of 1 cm (9 cm at one Indian station on a day its coordinate was right to a few
+ * millimetres), while a move worth adopting (an earthquake's) has a horizontal part.  A real move at
+ * such a station is adopted with that station's error in its up.  The floors are about twice the
+ * largest offset a healthy station's still user settled at on the field and the simulator.
  *
  * **The edges** (events of @c network.trace_topology with the station's identity, run-end counters):
  * - @c sta_adopted: moved; the held coordinate is replaced by the settled position
@@ -194,20 +200,29 @@ struct StationMovedFloors {
 /**
  * @brief The floors of "moved" (@ref StationUserRule::kFloorHM, @ref StationUserRule::kFloorUM): the one
  *        definition of an offset large enough to be a move, read by the return's test
- *        (@ref stationUserMoved) and by the station verdict's pull (network.station_verdict_pull).
+ *        (@ref stationUserMoveOf: the horizontal part required) and by the station verdict's pull
+ *        (network.station_verdict_pull: either part).
  * @param horizontal_m The horizontal offset (m, not negative).
  * @param vertical_m   The vertical offset, its magnitude (m).
  * @return Which floors the offset is beyond (strictly).
  */
 StationMovedFloors stationPastMovedFloors(double horizontal_m, double vertical_m);
 
+/// What the return reads from a station-user's settled offset (@ref stationUserMoveOf).
+struct StationUserMove {
+    bool adopt = false;     ///< A horizontal move: beyond @ref StationUserRule::kFloorHM and kMovedSigmas sigmas; adopted whole.
+    bool up_only = false;   ///< Not adopted: the horizontal inside its floor, the up beyond kFloorUM and kMovedSigmas sigmas (antenna-like).
+};
+
 /**
- * @brief Whether a settled offset is a move (the floors and the stated sigma).
+ * @brief The return's reading of a settled offset: adopted only with a horizontal move (the floors of
+ *        @ref stationPastMovedFloors, horizontal part required, and the stated sigma); an up-only offset
+ *        is reported, never adopted.
  * @param offset_enu The settled offset, east, north, up (m).
  * @param sigma_enu  Its stated sigma (m).
- * @return True for a move.
+ * @return The reading.
  */
-bool stationUserMoved(const Eigen::Vector3d& offset_enu, const Eigen::Vector3d& sigma_enu);
+StationUserMove stationUserMoveOf(const Eigen::Vector3d& offset_enu, const Eigen::Vector3d& sigma_enu);
 
 /// One station's still user while it is out.
 struct StationUser {
