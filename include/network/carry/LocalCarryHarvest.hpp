@@ -25,6 +25,7 @@
  *                                       networkHarvestRxCbCarry
  *   eq34 receiver phase bias, in block  networkHarvestRxPbBlock                  network/carry/RxPhaseBiasCarry
  *   zenith wet delay (zwd_carry)        networkHarvestZwd, networkZwdSeamWindowStep  filter/NetworkZwdCarry
+ *   an absent station's ZWD and rx-CB   networkCouplingAbsentUpdate              network/carry/CouplingAbsent
  *   eq34 receiver phase bias (rpb)      networkHarvestRxPhaseBias                filter/NetworkChainDatum
  *   the first post-resume harvest       networkResumeCouplingCensusRow,          app/NetworkWarmResume
  *                                       networkResumeFirstEpochRetire

@@ -388,6 +388,22 @@ struct CouplingRowBuilder {
     void appendCouplingRows();
 };
 
+struct NetworkRunContext;   // network/state/RunContext.hpp
+
+/**
+ * @brief Arm a coupling-row builder with this epoch's inputs of the rows: the re-admission
+ *        windows (network.readmit_coupling_marg_ep), the exact update's epoch, its within-station
+ *        bracket and shared history (network.carry_coupling_exact_update and its companions), and
+ *        the phase-bias process-noise classes.
+ *
+ * The one owner of these assignments: PASS B's station carry (networkStationCarriedPriors) and the
+ * absent update of an absent station's rows (networkCouplingAbsentUpdate) build their rows on the
+ * same inputs.  Each input stays null (the builder's default, byte-identical) when its knob is off.
+ * @param[in,out] cb  The builder, freshly constructed.
+ * @param ctx The run context (knobs, entity tables and the epoch's exact-update inputs; read-only).
+ */
+void couplingRowBuilderArm(CouplingRowBuilder& cb, const NetworkRunContext& ctx);
+
 /// @brief Serial post-produce coupling observability, called once per epoch after the
 /// PASS-B produce loop, unconditionally (the @c carry_cpl_cond guards are internal).
 /// (1) Fold each station's @c cpl_terms_* and gauge/diversion counts into the run

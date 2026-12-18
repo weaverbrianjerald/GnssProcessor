@@ -508,8 +508,14 @@ void networkHarvestZwd(NetworkRun& run, const NetworkEpoch& ep, HarvestBorder& b
                 zwdEdgeCreate(zwdEdgeOf(sta_rows, sta), pl_now_s);
             } else {
                 const double zgap = pl_now_s - zprev->last_seen_s;
+                // An absence the absent update kept on the stash (network.coupling_absent_update)
+                // is still a return: the edge reads the gap from the last epoch the station was
+                // present, as without the key.  The fold's variance reads the entry's own gap.
+                const auto* absent = net::get(sta_rows, StationId{sta}, &net::StationState::coupling_absent);
+                const double edge_gap = (absent != nullptr && absent->epochs > 0)
+                                            ? pl_now_s - absent->present_s : zgap;
                 if (const std::optional<ZwdRecouple> rc =
-                        zwdEdgeFold(zwdEdgeOf(sta_rows, sta), R.pl_zwd_injected, zgap, dt_s,
+                        zwdEdgeFold(zwdEdgeOf(sta_rows, sta), R.pl_zwd_injected, edge_gap, dt_s,
                                     pl_now_s)) {
                     const double fold_var =
                         zprev->var + ctx.knobs.zwdQEff(zwd_seam_live) * std::max(0.0, zgap);

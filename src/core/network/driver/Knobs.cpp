@@ -102,6 +102,8 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.carry_cpl_tu = config_.networkCarryCouplingTimeUpdate();
     k.carry_cpl_exact = config_.networkCarryCouplingExactUpdate();   // loader guarantees tu + fullcov
     k.carry_cpl_exact_cross = config_.networkCarryCouplingExactCross();   // loader guarantees exact
+    k.coupling_absent = config_.getNetworkConfig().coupling_absent_update;   // loader guarantees exact
+    k.trace_station_return = config_.getNetworkConfig().trace_station_return;
     k.pfq_on = config_.networkClockPivotFrameQ();   // loader guarantees fullcov + the pin datum
     k.carry_cpl_clone = config_.networkCarryCouplingClockClone();   // loader guarantees exact + fullcov
     k.carry_cpl_shx   = config_.networkCarryCouplingSharedHistory();       // loader guarantees carry_cpl_clone
@@ -385,6 +387,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.gl_bound         = k.gl_on && config_.getNetworkConfig().gross_los_bound;
     k.gl_emit_exclude  = k.gl_on && config_.getNetworkConfig().gross_los_emit_exclude;
     k.gl_emit_edges    = k.gl_emit_exclude && config_.getNetworkConfig().gross_los_emit_edges;
+    k.gl_tested_edges  = k.gl_on && config_.getNetworkConfig().gross_los_tested_edges;
     k.gl_station_tier  = k.gl_on && config_.getNetworkConfig().gross_los_station_tier;
     // The cold response, gated on the screen and refused under the hold (the hold would
     // keep the faulted level the cold response erases).  Not fingerprinted, like the
