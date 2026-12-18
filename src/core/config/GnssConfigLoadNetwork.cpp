@@ -9060,6 +9060,19 @@ namespace GnssProcessor {
                           "10 minutes, read after its first hour of rows, goes out; named again after a return at its "
                           "held coordinate, it stays out to the end.");
             }
+            vnc.station_verdict_fraction_windows = jval<int>(json, "network.station_verdict_fraction_windows",
+                                                             "station_verdict_fraction_windows", 1);
+            if (vnc.station_verdict_fraction_windows < 1 || vnc.station_verdict_fraction_windows > 6)
+                throw std::runtime_error("network.station_verdict_fraction_windows must be 1 to 6 (rule K's counting "
+                                         "windows of 10 minutes).");
+            if (vnc.station_verdict_fraction_windows != 1) {
+                if (!vnc.station_verdict_fraction)
+                    throw std::runtime_error("network.station_verdict_fraction_windows other than 1 requires "
+                                             "network.station_verdict_fraction: it is rule K's count.");
+                log->info("Network: network.station_verdict_fraction_windows {}: rule K names a station at or over its "
+                          "bar in {} read windows of 10 minutes in a row.", vnc.station_verdict_fraction_windows,
+                          vnc.station_verdict_fraction_windows);
+            }
             vnc.station_verdict_pull = jval<bool>(json, "network.station_verdict_pull", "station_verdict_pull", false);
             if (vnc.station_verdict_pull) {
                 if (!vnc.station_verdict || !vnc.station_verdict_return || !vnc.station_position_prior)

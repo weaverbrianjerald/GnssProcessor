@@ -90,8 +90,8 @@ struct KRun {
     std::unique_ptr<NetworkTestRun> fx;
     int epoch = 0;
 
-    explicit KRun(const std::string& tag) {
-        if (!loadRefWith(armK, cfg, tag)) throw std::runtime_error("rule K's posture did not load");
+    explicit KRun(const std::string& tag, const std::function<void(nlohmann::json&)>& arm = armK) {
+        if (!loadRefWith(arm, cfg, tag)) throw std::runtime_error("rule K's posture did not load");
         fx = std::make_unique<NetworkTestRun>(cfg);
         for (const char* name : {"AAAA", "BBBB", "CCCC", "DDDD", "EEEE"}) {
             fx->setup().stations.emplace_back();
@@ -139,6 +139,28 @@ TEST(StationVerdictFractionKey, OffByDefaultOnWithTheReturnRefusedWithoutIt) {
     }, no_return, "no_return"));
     GnssConfig alone;
     EXPECT_FALSE(loadRefWith([](nlohmann::json& j) { j["network"]["station_verdict_fraction"] = true; }, alone, "alone"));
+}
+
+TEST(StationVerdictFractionWindowsKey, OneByDefaultTwoWithRuleKRefusedWithoutItOrOutOfRange) {
+    GnssConfig off;
+    ASSERT_TRUE(loadRefWith([](nlohmann::json&) {}, off, "w_off"));
+    EXPECT_EQ(off.getNetworkConfig().station_verdict_fraction_windows, 1);
+    GnssConfig two;
+    ASSERT_TRUE(loadRefWith([](nlohmann::json& j) {
+        armK(j);
+        j["network"]["station_verdict_fraction_windows"] = 2;
+    }, two, "w_two"));
+    EXPECT_EQ(two.getNetworkConfig().station_verdict_fraction_windows, 2);
+    GnssConfig no_k;
+    EXPECT_FALSE(loadRefWith([](nlohmann::json& j) { j["network"]["station_verdict_fraction_windows"] = 2; }, no_k,
+                             "w_no_k"));
+    for (const int bad : {0, 7}) {
+        GnssConfig c;
+        EXPECT_FALSE(loadRefWith([bad](nlohmann::json& j) {
+            armK(j);
+            j["network"]["station_verdict_fraction_windows"] = bad;
+        }, c, "w_bad" + std::to_string(bad))) << bad;
+    }
 }
 
 TEST(StationVerdictFractionWindow, TheShareLessTheMedianReadAfterSixWindowsNamedAtTheBar) {
@@ -199,6 +221,43 @@ TEST(StationVerdictFractionEpochs, AStationStandingOutGoesOutAtTheCloseOfItsSeve
     ASSERT_FALSE(c.sv_report.empty());
     EXPECT_NE(c.sv_report.back().find("OUT DDDD"), std::string::npos) << c.sv_report.back();
     EXPECT_NE(c.sv_report.back().find("rule K: share 0.6000"), std::string::npos) << c.sv_report.back();
+}
+
+TEST(StationVerdictFractionWindowsEpochs, WithTwoWindowsAStationStandingOutGoesOutOneWindowLater) {
+    KRun k("w2", [](nlohmann::json& j) {
+        armK(j);
+        j["network"]["station_verdict_fraction_windows"] = 2;
+    });
+    const std::vector<int> all = {0, 1, 2, 3, 4};
+    // Its first read window (window 6) is over the bar: counted, not named; window 7 is the second.
+    for (int e = 0; e < 8 * kEpochsPerWindow; ++e) {
+        k.step(all, ddddStandsOut);
+        ASSERT_EQ(k.rec(3).state, S::In) << "epoch " << e;
+    }
+    EXPECT_EQ(k.rec(3).k_over, 1);
+    k.step(all, ddddStandsOut);
+    EXPECT_EQ(k.rec(3).state, S::Out);
+    EXPECT_EQ(k.rec(3).out_tow, kTow0 + 30.0 * 8 * kEpochsPerWindow);
+    EXPECT_EQ(k.rec(3).k_over, 0);
+    const StationVerdictCounters& c = k.fx->ctx().counters;
+    EXPECT_EQ(c.sv_k_out, 1);
+    EXPECT_NE(c.sv_report.back().find("its window 2 in a row at or over"), std::string::npos) << c.sv_report.back();
+}
+
+TEST(StationVerdictFractionWindowsEpochs, WithTwoWindowsOneOverAndOneUnderNamesNobody) {
+    KRun k("w2_under", [](nlohmann::json& j) {
+        armK(j);
+        j["network"]["station_verdict_fraction_windows"] = 2;
+    });
+    const std::vector<int> all = {0, 1, 2, 3, 4};
+    // Over in its first read window (6), under in 7, over in 8: never two in a row.
+    for (int win = 0; win < 9; ++win)
+        for (int e = 0; e < kEpochsPerWindow; ++e)
+            k.step(all, [win](int s) { return s == 3 ? (win == 7 ? 1 : 6) : 1; });
+    k.step(all, ddddStandsOut);   // closes window 8: the first over again
+    EXPECT_EQ(k.rec(3).state, S::In);
+    EXPECT_EQ(k.rec(3).k_over, 1);
+    EXPECT_EQ(k.fx->ctx().counters.sv_k_out, 0);
 }
 
 TEST(StationVerdictFractionEpochs, AWindowTheNetworkPassesWholeStartsEveryHourAgain) {

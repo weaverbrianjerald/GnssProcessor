@@ -39,7 +39,8 @@
  * the station out at the epoch that closes the window (the same out edge as the congruence screen's).  A
  * window is read only after the station has had rows in each of the
  * @ref StationVerdictRule::kFractionFirstWindows windows before it: its first hour in the run, after an entry
- * and after a return is not read.  The numbers, read at the desk on existing runs: on the simulator one
+ * and after a return is not read.  With @c network.station_verdict_fraction_windows above 1, the signal must be
+ * at or over the bar in that many read windows in a row (1, the default: one window names).  The numbers, read at the desk on existing runs: on the simulator one
  * station 5 cm off is named 10 to 20 minutes after its first hour and 50 cm in 1 to 3 hours, with no false
  * name in 710 right stations after the first hour; on the 2026 field networks 7 of 429 station-days are
  * named.

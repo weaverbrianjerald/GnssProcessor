@@ -4367,6 +4367,18 @@ namespace GnssProcessor {
          */
         bool station_verdict_fraction{ false };
         /**
+         * @brief Rule K's counting windows (@c network.station_verdict_fraction_windows): a station is named
+         *        when its signal (its share of ring-fix rows refused for fraction, less the window's median
+         *        share) is at or over the bar in this many read windows of 10 minutes in a row.
+         *
+         * 1 (the default) is rule K as built: one window names.  Counted on the eight 2026 field days with two
+         * systems: one window names 7 of 429 station-days, two windows 3; on the simulator's cases two windows
+         * name 10 minutes later.  A window under the bar, a window not read, a window the network passed whole
+         * and an out edge start the count again.  The window state is not in the snapshot, so the count is not
+         * fingerprinted.  1 to 6; a value other than 1 requires @c network.station_verdict_fraction.
+         */
+        int station_verdict_fraction_windows{ 1 };
+        /**
          * @brief The verdict's rule of the position prior, the pull (@c network.station_verdict_pull): a station
          *        whose carried position offset stands far outside its prior goes out.
          *

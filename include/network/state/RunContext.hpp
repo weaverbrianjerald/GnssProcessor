@@ -477,6 +477,7 @@ namespace GnssProcessor {
         bool station_verdict{};   ///< A station named faulty is barred from the chain's datum roles and, confirmed, taken out (network.station_verdict).
         bool station_verdict_return{};   ///< A station out returns after its proof as a still user, at a learned position when it moved (network.station_verdict_return).
         bool station_verdict_fraction{};   ///< Rule K: a station whose fraction-refusal share stands out from the network's goes out (network.station_verdict_fraction).
+        int  station_verdict_fraction_windows{1};   ///< Rule K: read windows in a row at or over the bar that name a station (network.station_verdict_fraction_windows).
         bool station_verdict_pull{};   ///< The pull: a station whose carried position offset stands far outside its prior goes out (network.station_verdict_pull).
         double rx_cb_q{};   ///< rx-CB carry RW process noise (m²/s).
         double rx_ebd_q{};  ///< Its receiver IFB (extra-band delay) columns' own (m²/s; network.rx_extra_band_delay_q); 0: rx_cb_q.

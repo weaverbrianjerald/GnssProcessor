@@ -144,9 +144,11 @@ void windowRuleOut(StationVerdictCounters& c, NetworkRunTraces& traces, const Gn
 /// later window closes the open one (every station read by each rule that is on; a station named and still in, or
 /// suspect, taken out by the verdict's out edge, rule K first), then this epoch's tally of the ring fix's rows and
 /// its pulls go into the open window.
+/// @param k_windows Rule K's read windows in a row at or over the bar that name a station
+///                  (network.station_verdict_fraction_windows; 1: one window names).
 /// @param pull_now This epoch's pull by station index (negative: not read); empty with the pull off.
 /// @param enu_now  The carried offsets at those pulls (east, north, up; m).
-void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, bool k_on, bool p_on,
+void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, bool k_on, int k_windows, bool p_on,
                       const std::vector<double>& pull_now, const std::vector<std::array<double, 3>>& enu_now,
                       net::StationTable& sta_rows, const std::vector<NetStation>& stations, NetworkRunTraces& traces,
                       const GnssTime& time, bool topo) {
@@ -180,6 +182,7 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
             // Rule K's reading.
             const StationFractionReading& r = rd[i];
             bool k_named = false;
+            int k_over_named = 0;   // the count at a naming, for its report
             if (k_on) {
                 rec.k_rows = 0;
                 rec.k_fraction = 0;
@@ -191,8 +194,12 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
                         rec.k_max_signal = r.signal;
                         rec.k_max_tow = time.tow;
                     }
-                    k_named = r.named;
                 }
+                // Read windows in a row at or over the bar; any other window starts the count again.
+                rec.k_over = r.read && r.named ? rec.k_over + 1 : 0;
+                k_named = rec.k_over >= k_windows;
+                k_over_named = rec.k_over;
+                if (passed) rec.k_over = 0;
             }
             // The pull's reading.
             StationPullReading pr;
@@ -211,6 +218,7 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
                 rec.p_window_max = -1.0;
             }
             if (k_named) {
+                rec.k_over = 0;
                 if (rec.state == S::Out || rec.final_out != F::None) {
                     ++c.sv_k_named_not_in;   // out by rule F at this epoch: its edge is written already
                 } else {
@@ -218,8 +226,11 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
                     windowRuleOut(c, traces, time, topo, rec, name, /*by_pull=*/false,
                                   fmt::format("rule K: share {:.4f} refused for fraction less the median {:.4f} = "
                                               "{:.4f} (at or over {:g}) in the window from tow {:.1f}, its window {} "
-                                              "of rows in a row", r.share, r.share - r.signal, r.signal,
-                                              R::kFractionBar, start_tow, before[i] + 1),
+                                              "of rows in a row{}", r.share, r.share - r.signal, r.signal,
+                                              R::kFractionBar, start_tow, before[i] + 1,
+                                              k_windows > 1 ? fmt::format(", its window {} in a row at or over",
+                                                                          k_over_named)
+                                                            : std::string()),
                                   r.signal, R::kFractionBar);
                 }
             }
@@ -532,7 +543,8 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
         }
     }
     if (ctx.knobs.station_verdict_fraction || p_on)
-        windowRulesEpoch(c, ctx.carry.verdict_windows, ctx.knobs.station_verdict_fraction, p_on, pull_now, enu_now,
+        windowRulesEpoch(c, ctx.carry.verdict_windows, ctx.knobs.station_verdict_fraction,
+                         ctx.knobs.station_verdict_fraction_windows, p_on, pull_now, enu_now,
                          sta_rows, stations, traces, se.time, topo);
 }
 
@@ -625,6 +637,10 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                     StationVerdictRule::kFractionFirstWindows, c.sv_k_out + c.sv_k_named_not_in,
                     StationVerdictRule::kFractionBar, c.sv_k_out, c.sv_k_named_not_in, c.sv_named_again,
                     c.sv_antenna_like, StationVerdictRule::kAntennaLikeUpM, top.empty() ? std::string("none") : top);
+        if (ctx.knobs.station_verdict_fraction_windows != 1)
+            v.log->info("Network (station verdict, rule K): a station is named at or over the bar in {} read windows "
+                        "in a row (network.station_verdict_fraction_windows).",
+                        ctx.knobs.station_verdict_fraction_windows);
     }
     if (ctx.knobs.station_verdict_pull) {
         // The pull: its readings, its edges, and the stations with the largest pulls read.

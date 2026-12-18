@@ -836,6 +836,7 @@ struct StationVerdictRecord {
     long long k_rows{0};             ///< Its ring-fix rows in the open window.
     long long k_fraction{0};         ///< Of them, refused for fraction.
     int    k_present{0};             ///< Windows with rows, in a row, before the open one.
+    int    k_over{0};                ///< Read windows in a row at or over the bar (network.station_verdict_fraction_windows).
     double k_max_signal{0.0};        ///< The largest signal read (0 before one is read).
     double k_max_tow{-1.0};          ///< The epoch that closed that window (-1: none read).
     // The pull (network.station_verdict_pull); untouched with it off.  Not in the snapshot.
