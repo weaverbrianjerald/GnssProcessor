@@ -274,3 +274,17 @@ within 3,000 km (BADG, CHTI, KOKB, SCRZ, UTQI).
   move beyond its floor; an up-only offset is never adopted (round 44c, section below when built). Open: a real move at
   a station whose station-user's height is biased (LCK4's twice: 6.7 cm on day 146 with eight stations planted out, as
   the managing session reads it, and 9.0 cm here) is adopted with that error in its up.
+
+## 2026-12-18 14:06: the author's decision on the eight-day table
+
+The author read the eight-day result (the page `gates/station_verdict_r44/E8_TABLE_FOR_THE_AUTHOR.md`) and decided,
+as relayed by the managing session: **"Once, with earthquakes".** The station work is armed in the reference files
+once, after the earthquake response (round 46, ge-port-rows) is proven, with one rerun of the record for all of it.
+The content of that arming is the page's recommendation: the position prior at 1 mm horizontal and 2 mm up, the
+verdict, its return, rule K at two windows and the pull, with round 44c (an adoption needs a horizontal move). The
+author's answer is about the time. Until that one question, the ledger rows of these keys stay UNVALIDATED.
+
+Correction to the section of 13:33: the 6.7 cm at LCK4 on day 146 is ge-port-rows's measurement, not the managing
+session's: proof 3 of the re-birth round (day 146 with eight stations planted wrong and taken out, engine m1218spr;
+`gates/station_position_2026-12-17/spr/SPR_PROOFS.md`): LCK400IND adopted with its held coordinate 6.68 cm low
+against the truth (planted +4.38 cm up); round 42 saw its height 3.6 to 5.6 cm low once opened (`ROUND42_DAY146.md`).
