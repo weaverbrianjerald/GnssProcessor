@@ -16,17 +16,25 @@
  *   - rule S: the share against the median, the factor, a median of zero, stations without links;
  *     its tally counts GPS rows only;
  *   - the withhold: nothing out returns the epoch itself; an out station's records leave the epoch,
- *     the others stay, and the counters say how many.
+ *     the others stay, and the counters say how many;
+ *   - the run-end report: its counter line is written (every placeholder has its value), names the
+ *     stations out and says the return edge is not built; off, it prints nothing.
  */
 
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
+#include <spdlog/sinks/ostream_sink.h>
+#include <spdlog/spdlog.h>
 
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
+#include "network/driver/Run.hpp"
+#include "network/driver/RunGroups.hpp"
 #include "network/driver/RunTypes.hpp"
+#include "network/driver/SetupResult.hpp"
 #include "network/qc/StationVerdict.hpp"
+#include "network/runend/RunEnd.hpp"
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
 #include "rinex/MultiRinexSync.hpp"
@@ -37,6 +45,8 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -282,4 +292,43 @@ TEST(StationVerdictWithhold, NothingOutReturnsTheEpochItselfAnOutStationLeavesIt
     EXPECT_EQ(se.by_station.at("BBBB").size(), 7u);   // the input is untouched
     EXPECT_EQ(fx.ctx().counters.sv_withheld_station_epochs, 1);
     EXPECT_EQ(fx.ctx().counters.sv_withheld_records, 7);
+}
+
+TEST(StationVerdictRunEnd, TheCounterLineIsWrittenAndSaysTheReturnIsNotBuilt) {
+    GnssConfig cfg;
+    ASSERT_TRUE(loadRefWith([](nlohmann::json& j) { j["network"]["station_verdict"] = true; }, cfg, "runend"));
+    std::ostringstream text;
+    auto log = std::make_shared<spdlog::logger>("svd_runend", std::make_shared<spdlog::sinks::ostream_sink_mt>(text));
+    log->set_level(spdlog::level::info);
+    NetworkTestRun fx(cfg, log);
+    for (const char* name : {"AAAA", "BBBB"}) {
+        fx.setup().stations.emplace_back();
+        fx.setup().stations.back().name = name;
+    }
+    net::put(fx.ctx().entities.stations, StationId{1}, &net::StationState::verdict).state = S::Out;
+    fx.ctx().counters.sv_out = 1;
+    fx.ctx().counters.sv_report.push_back("OUT BBBB at tow 266760.0 (rule)");
+    NetworkRun& run = fx.run();
+    const NetworkRunEndInputs inputs{run.engines, run.emit, run.timing, run.closed_loop};
+    const NetworkRunEndView view{fx.ctx(), fx.config(), log, fx.traces(), fx.setup(), inputs, /*loop_ms=*/0.0};
+    EXPECT_EQ(networkStationVerdictRunEnd(view), 0);
+    log->flush();
+    const std::string out = text.str();
+    EXPECT_NE(out.find("THE RETURN EDGE IS NOT BUILT"), std::string::npos) << out;
+    EXPECT_NE(out.find("first 600 s of sweeps"), std::string::npos) << out;
+    EXPECT_NE(out.find("0 suspect, 1 out: BBBB"), std::string::npos) << out;
+    EXPECT_NE(out.find("OUT BBBB at tow 266760.0"), std::string::npos) << out;
+    EXPECT_NE(out.find("rule S: measure only"), std::string::npos) << out;
+
+    GnssConfig off;
+    ASSERT_TRUE(loadRefWith([](nlohmann::json&) {}, off, "runend_off"));
+    std::ostringstream quiet;
+    auto qlog = std::make_shared<spdlog::logger>("svd_runend_off", std::make_shared<spdlog::sinks::ostream_sink_mt>(quiet));
+    NetworkTestRun fo(off, qlog);
+    NetworkRun& ro = fo.run();
+    const NetworkRunEndInputs io{ro.engines, ro.emit, ro.timing, ro.closed_loop};
+    const NetworkRunEndView vo{fo.ctx(), fo.config(), qlog, fo.traces(), fo.setup(), io, /*loop_ms=*/0.0};
+    EXPECT_EQ(networkStationVerdictRunEnd(vo), 0);
+    qlog->flush();
+    EXPECT_TRUE(quiet.str().empty()) << quiet.str();
 }

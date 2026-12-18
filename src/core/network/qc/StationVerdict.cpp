@@ -285,7 +285,8 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                 "suspect, {} out{}{}.  THE RETURN EDGE IS NOT BUILT: a station out stays out to the end of the run.  0 "
                 "named with namings read is a network the rule found no station fault in; 0 namings read is inert "
                 "wiring or a quiet network.",
-                c.sv_namings, StationVerdictRule::kSuspectProminence, c.sv_guarded, c.sv_suspect_episodes, c.sv_cleared,
+                c.sv_namings, StationVerdictRule::kSuspectProminence, c.sv_guarded, StationVerdictRule::kStationGuardS,
+                c.sv_suspect_episodes, c.sv_cleared,
                 c.sv_chronic, c.sv_out, StationVerdictRule::kOutT, c.sv_out_planted, c.sv_withheld_station_epochs,
                 c.sv_withheld_records, c.sv_root_barred, c.sv_host_barred, n_suspect, n_out,
                 out_now.empty() ? "" : ": ", out_now);
