@@ -7,6 +7,8 @@
 
 #include "network/carry/StationPositionPrior.hpp"
 
+#include "config/NetworkConfigTypes.hpp"            // NetworkStationPositionSigma
+
 #include "network/assembly/Contributions.hpp"     // RowTag, makeRowTag
 #include "network/assembly/StationBuild.hpp"      // StationBuild, StationCarryFrame, networkGrowBlockRows
 #include "network/carry/Coupling.hpp"             // LocalBlockCol
@@ -44,9 +46,6 @@ constexpr const char* kPositionAxisName[3] = {"east", "north", "up"};
 /// The random walk of axis @p a (m^2/s): the horizontal rate for east and north.
 double positionAxisQ(const NetworkKnobs& k, int a) { return a < 2 ? k.pos_q_h : k.pos_q_u; }
 
-/// The birth sigma of axis @p a (m): the horizontal sigma for east and north.
-double positionAxisSigma(const NetworkKnobs& k, int a) { return a < 2 ? k.pos_sigma_h_m : k.pos_sigma_u_m; }
-
 /// The ENU-to-ECEF rotation at a station (columns: east, north, up in ECEF).
 Eigen::Matrix3d positionEnuToEcefAt(const Eigen::Vector3d& ecef_sta) {
     const Coordinates::Llh llh = Coordinates::ecefToLlh(ecef_sta);
@@ -76,6 +75,18 @@ Eigen::Vector3d stationPositionFrameMean(const std::vector<Eigen::Vector3d>& d_e
 
 Eigen::Vector3d stationPositionEnuOf(const Eigen::Vector3d& d_ecef, const Eigen::Vector3d& ecef_sta) {
     return positionEnuToEcefAt(ecef_sta).transpose() * d_ecef;
+}
+
+const NetworkStationPositionSigma* stationPositionOwnSigma(const NetworkKnobs& k, const std::string& station) {
+    for (const NetworkStationPositionSigma& e : k.pos_sigma_by_station)
+        if (e.station == station) return &e;
+    return nullptr;
+}
+
+double stationPositionBirthSigma(const NetworkKnobs& k, const std::string& station, int axis) {
+    const NetworkStationPositionSigma* own = stationPositionOwnSigma(k, station);
+    if (own != nullptr) return axis < 2 ? own->sigma_h_m : own->sigma_u_m;
+    return axis < 2 ? k.pos_sigma_h_m : k.pos_sigma_u_m;
 }
 
 // ---- PASS B station steps ----
@@ -155,10 +166,11 @@ StationStep networkStationPositionRows(StationBuild& build) {
                 continue;
             }
         }
-        // Birth: 0 (the roster coordinate) at the axis's birth sigma.
-        const double sig = positionAxisSigma(ctx.knobs, a);
+        // Birth: 0 (the roster coordinate) at the axis's birth sigma, the station's own when listed.
+        const double sig = stationPositionBirthSigma(ctx.knobs, st.name, a);
         brows.emplace_back(col, 1.0 / (sig * sig), 0.0);
         ++R.pos_birth_rows;
+        if (stationPositionOwnSigma(ctx.knobs, st.name) != nullptr) ++R.pos_own_birth_rows;
     }
     const Eigen::Index nb = static_cast<Eigen::Index>(brows.size());
     if (nb > 0) {
@@ -184,6 +196,7 @@ void networkStationPositionTally(NetworkRunContext& ctx, const std::vector<Stati
     StationPositionCounters& C = ctx.counters;
     for (const StationAssembly& Rc : asm_res) {
         C.n_pos_birth_rows    += Rc.pos_birth_rows;
+        C.n_pos_own_birth_rows += Rc.pos_own_birth_rows;
         C.n_pos_backstop_rows += Rc.pos_backstop_rows;
         C.n_pos_block_cols    += Rc.pl_blk_pos_cols;
         C.n_pos_not_folded    += Rc.pl_blk_pos_not_folded;
@@ -269,7 +282,8 @@ void networkHarvestRxPosition(NetworkRun& run, const NetworkEpoch& ep, HarvestBo
             ++C.n_pos_stash;
         }
         if (!any) continue;
-        h.in_frame = all_prev;
+        // A station at its own sigmas is opened to move: it is not in the frame set.
+        h.in_frame = all_prev && stationPositionOwnSigma(ctx.knobs, stations[i].name) == nullptr;
         if (h.in_frame) h.d_ecef = positionEnuToEcefAt(stations[i].ecef) * d_enu;
         got.push_back(std::move(h));
     }
@@ -349,6 +363,28 @@ int networkStationPositionRunEnd(const NetworkRunEndView& v) {
               ctx.knobs.pos_frame_nnt ? "rate_nnt" : "none", C.n_pos_frame_epochs,
               1e3 * positionMedian(C.pos_frame_removed_m), 1e3 * C.pos_frame_max_m,
               C.n_pos_frame_over_01mm, C.n_pos_trace_rows);
+    // The stations at their own sigmas: each one's sigmas and its offset at the end.
+    for (const NetworkStationPositionSigma& e : ctx.knobs.pos_sigma_by_station) {
+        std::string at_end = "not carried";
+        for (std::size_t si = 0; si < stations.size(); ++si) {
+            if (stations[si].name != e.station) continue;
+            const net::StationPositionCarry* pc =
+                net::get(ctx.entities.stations, StationId{static_cast<int>(si)}, &net::StationState::pos);
+            if (pc == nullptr) break;
+            at_end.clear();
+            for (std::size_t a = 0; a < 3; ++a)
+                at_end += fmt::format("{}{} {}", a == 0 ? "" : ", ", kPositionAxisName[a],
+                                      pc->enu[a] ? fmt::format("{:+.2f} cm", 1e2 * pc->enu[a]->value_abs)
+                                                 : std::string("-"));
+            break;
+        }
+        log->info("Network: station position prior, own sigmas at {}: east and north {:.4f} m, up {:.4f} m, "
+                  "out of the frame condition; offset at the end {}.",
+                  e.station, e.sigma_h_m, e.sigma_u_m, at_end);
+    }
+    if (!ctx.knobs.pos_sigma_by_station.empty())
+        log->info("Network: station position prior: {} birth row(s) at the own sigmas of {} station(s).",
+                  C.n_pos_own_birth_rows, ctx.knobs.pos_sigma_by_station.size());
     // The learned offsets at the end, per axis: the stations over 1, 2 and 5 cm and the largest.
     for (std::size_t a = 0; a < 3; ++a) {
         long long n1 = 0, n2 = 0, n5 = 0, n = 0;

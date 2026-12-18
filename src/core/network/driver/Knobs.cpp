@@ -193,6 +193,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.pos_q_h       = k.pos_prior_on ? nc.station_position_q_h_m2_s : 0.0;
     k.pos_q_u       = k.pos_prior_on ? nc.station_position_q_u_m2_s : 0.0;
     k.pos_frame_nnt = k.pos_prior_on && nc.station_position_frame == "rate_nnt";
+    if (k.pos_prior_on) k.pos_sigma_by_station = nc.station_position_sigma_by_station;
     k.iono_blk_on     = k.iono_blk && k.pl_blk_on;
     k.rxclk_blk_on    = k.rxclk_blk && k.pl_blk_on;
     k.rxcb_blk_on     = k.rxcb_blk && k.pl_blk_on && k.rx_cb_on;

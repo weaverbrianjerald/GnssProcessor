@@ -26,12 +26,16 @@
  *   4. Build step `rx_position_rows` (@ref networkStationPositionRows) records the station's
  *      position columns for the harvest and writes one row on each axis that folded nothing: the
  *      birth row (0 at the birth sigma) where no carry exists, else the backstop row (the carried
- *      offset at its variance, without its cross terms).
+ *      offset at its variance, without its cross terms).  A station listed in
+ *      network.station_position_sigma_by_station is born at its own sigmas
+ *      (@ref stationPositionBirthSigma).
  *   5. The harvest (@ref networkHarvestRxPosition) stashes each axis's posterior with its border
  *      regression and its row of the station's harvest block, then applies the frame condition:
  *      the mean change, in ECEF, of the stations carried before this harvest is removed from
  *      every station harvested now (network.station_position_frame "rate_nnt").  The roster's
- *      mean stays the frame, and a station leaving or joining steps nothing.
+ *      mean stays the frame, and a station leaving or joining steps nothing.  A station at its
+ *      own sigmas is not in the frame set: its learning moves the others not at all, and the
+ *      mean is still removed from it.
  *   6. The trace (@ref networkStationPositionTrace, network_station_position.csv, every 10
  *      epochs) and the run-end report (@ref networkStationPositionRunEnd).
  *
@@ -55,6 +59,8 @@ namespace GnssProcessor {
 struct NetworkRun;               // network/driver/Run.hpp
 struct NetworkEpoch;             // network/driver/Epoch.hpp
 struct NetworkRunContext;        // network/state/RunContext.hpp
+struct NetworkKnobs;             // network/state/RunContext.hpp
+struct NetworkStationPositionSigma;   // config/NetworkConfigTypes.hpp
 struct NetworkRunEndView;        // network/runend/RunEnd.hpp
 struct StationAssembly;          // network/driver/RunTypes.hpp
 struct StationBuild;             // network/assembly/StationBuild.hpp
@@ -66,6 +72,7 @@ enum class StationStep : std::uint8_t;   // network/assembly/StationBuild.hpp
 /// The run's counters of the station position prior (a base of NetworkServiceCounters).
 struct StationPositionCounters {
     long long n_pos_birth_rows{0};       ///< Birth rows (0 at the birth sigma), axes with no carry.
+    long long n_pos_own_birth_rows{0};   ///< Of those, rows at a station's own sigma (network.station_position_sigma_by_station).
     long long n_pos_backstop_rows{0};    ///< Backstop rows (the carried offset), axes whose carry did not fold.
     long long n_pos_block_cols{0};       ///< Position columns folded as rows of the whitened block.
     long long n_pos_fallback_rows{0};    ///< Position columns folded by the scalar coupling row (block not positive definite).
@@ -98,6 +105,25 @@ Eigen::Vector3d stationPositionFrameMean(const std::vector<Eigen::Vector3d>& d_e
 Eigen::Vector3d stationPositionEnuOf(const Eigen::Vector3d& d_ecef, const Eigen::Vector3d& ecef_sta);
 
 /**
+ * @brief A station's own birth sigmas (network.station_position_sigma_by_station), when it is
+ *        listed: a station opened so that the data can move its coordinate.
+ * @param k       The run's knobs (empty list with the prior off).
+ * @param station The station's name.
+ * @return The station's entry; nullptr when it is not listed.
+ */
+const NetworkStationPositionSigma* stationPositionOwnSigma(const NetworkKnobs& k, const std::string& station);
+
+/**
+ * @brief The birth sigma of one axis at one station (m): the station's own when it is listed,
+ *        else the network's (network.station_position_sigma_h_m, network.station_position_sigma_u_m).
+ * @param k       The run's knobs.
+ * @param station The station's name.
+ * @param axis    0 east, 1 north, 2 up.
+ * @return The sigma (m).
+ */
+double stationPositionBirthSigma(const NetworkKnobs& k, const std::string& station, int axis);
+
+/**
  * @brief Carry step `rx_position_block`: the station's carried position offsets as columns of
  *        its block.
  * A row of kStationCarrySteps (network/assembly/StationBuild.hpp), before `local_block`.  For each
@@ -115,7 +141,8 @@ void networkStationPositionBlockCols(StationCarryFrame& carry);
  * A row of kStationBuildSteps, after `zwd_birth_rows`; its kind: RxPositionPrior.  Records
  * R.pl_pos and R.pl_pos_present (the harvest's layout).  On each axis whose carry did not fold:
  * the backstop row (the carried offset at var + q gap) where a carry exists, else the birth row
- * (0 at the axis's birth sigma).  Records: pos_birth_rows, pos_backstop_rows.  Returns at once
+ * (0 at the axis's birth sigma, the station's own when it is listed).  Records: pos_birth_rows,
+ * pos_own_birth_rows, pos_backstop_rows.  Returns at once
  * unless the prior is on.
  * @param build One station's build.
  * @return StationStep::Next.

@@ -8,11 +8,11 @@
 - **summary:** Pre-registered 2026-12-17 on the author's order of that day (after the station verdict: "the tight stochastic constraint on the station positions"). Step 1 carries each station's east, north and up offset from its published coordinate in the station's block, born at 0 under a stated sigma, with a random walk and a no-net-translation rate condition over the stations. Default off. Before it, test 7 on the pin: the 2024 reference file's nine coordinates over 2 cm replaced by the IGS mean (the author's "Yes, replace them").
 - **dates in the text:** 2026-12-17
 - **knobs / posture:** new, default off: `network.station_position_prior`, `network.station_position_sigma_h_m`, `network.station_position_sigma_u_m`, `network.station_position_q_h_m2_s`, `network.station_position_q_u_m2_s`, `network.station_position_frame`. No reference file armed (arming is the author's). The coordinate change of test 7 is in the 2024 reference file (`golden_field_refound`, `golden_field_gps_refound`), commit adc2972.
-- **code:** branch `net/station-position-2026-12-17` (step 1 at 2521e88, int c7bd836 merged as cd7177d, first compile d1743bd), worktree `D:/GnssProcessorSupport/worktrees/station_position`. The coordinates: branch `cfg/coords-2024-igs-2026-12-17` at adc2972, merged into int as 4bb9ef5.
-- **run dirs:** `D:/GnssProcessorSupport/runs_t7/` (test 7), `D:/GnssProcessorSupport/runs_spp/` (round 41's simulator tests).
+- **code:** branch `net/station-position-2026-12-17` (step 1 at 2521e88, int c7bd836 merged as cd7177d, first compile d1743bd; round 42, the sigma per station, d69360c, int 4fba2bc merged as a298def), worktree `D:/GnssProcessorSupport/worktrees/station_position`. The coordinates: branch `cfg/coords-2024-igs-2026-12-17` at adc2972, merged into int as 4bb9ef5.
+- **run dirs:** `D:/GnssProcessorSupport/runs_t7/` (test 7), `D:/GnssProcessorSupport/runs_spp/` (round 41's simulator tests and round 42's opened cases).
 - **source:** the design `D:/GnssProcessorSupport/gates/station_position_2026-12-17/POSITION_PRIOR_SPEC.md` (sections 1 to 11); test 7's record `.../t7/RECORD.md`; round 41's build record `.../r41/ENGINE_m1217r41.json` and tests `.../ROUND41_TESTS.md`; the pinned baseline of the same planted errors, round22-prep's `D:/GnssProcessorSupport/gates/station_faults_2026-12-17/sfp/SFP_RESULTS.md`.
 
-**Outcome.** Open. On the pin, nine coordinates of the 2024 file wrong by 23 to 64 mm cost the network 4 to 12 points of held share and 13 to 22 contradicted holds a day; replaced, the author took them. Step 1 is built and byte-identical when off. On the simulator, with every coordinate right, a 1 mm prior costs nothing and a 1 cm prior 1.3 points of held share. With 2 and 4 cm rms planted at all 60 stations, which broke the pinned network, an honest prior gives 0 wrong integers and every user holding; users that start while the offsets are learned pay in time. A carried position is no response to a 20 cm step (it learns 3.5 to 5.5 cm); with the verdict on, the faults equal the station taken out, but at the root the suspect edge moves the carried height 4 cm the wrong way. At 1 mm the prior does not learn one station 5 cm off. On observed data the prior runs with the verdict on. Step 2: a station whose coordinate the data contradict is opened, not taken out.
+**Outcome.** Open. On the pin, nine coordinates of the 2024 file wrong by 23 to 64 mm cost the network 4 to 12 points of held share and 13 to 22 contradicted holds a day; replaced, the author took them. Step 1 is built and byte-identical when off. On the simulator, with every coordinate right, a 1 mm prior costs nothing and a 1 cm prior 1.3 points of held share. With 2 and 4 cm rms planted at all 60 stations, which broke the pinned network, an honest prior gives 0 wrong integers and every user holding; users that start while the offsets are learned pay in time. A carried position is no response to a 20 cm step (it learns 3.5 to 5.5 cm); with the verdict on, the faults equal the station taken out, but at the root the suspect edge moves the carried height 4 cm the wrong way. At 1 mm the prior does not learn one station 5 cm off. On observed data the prior runs with the verdict on. Step 2: a station whose coordinate the data contradict is opened, not taken out. Opened by hand from the first epoch (round 42, `network.station_position_sigma_by_station`), one wrong station learns 5 or 50 cm to 0.1 cm with 0 wrong holds and the other stations untouched; a leaf loses about an hour of holds while it learns. A right station opened costs that hour at a leaf and minutes for a few users at a host. On the 2026 networks the fraction trigger names stations whose holds the phase contradicts, not wrong coordinates.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -133,3 +133,66 @@ The managing session's reading of sections 6 and 7, recorded as it was given:
 - Test 2 is the design result: at the sigma that costs nothing (1 and 2 mm) the prior is the pin for one station 5 cm off. At the leaf it learned a quarter of it (12 birth sigmas, a signal), at the host nothing. Test 3 shows that an open prior learns 2 cm to within 4 to 5 mm. Step 2 is therefore a station opened on evidence: a station whose coordinate the data contradict has its prior opened, learns, and closes again by the rejoin rule of the design (section 11.2). For a station whose data are good and whose coordinate is wrong, "open" replaces "out".
 
 Ordered next, each forecast before it runs: (A) the response by hand, test 2's four cases with the one station opened from the first epoch (5 and 10 cm for the 5 cm cases, 50 and 50 cm for the 50 cm cases) and the other 59 at 1 and 2 mm, through a per-station sigma under the same switch; (B) the trigger at the desk on runs that exist (the prior's own pull, the station's share of the ring fix's refusals for fraction, the station's held share): a rule of the verdict's table, the response "open" the prior's; (C) 2026 day 146 with the verdict on beside the prior. A learned coordinate adopted later by the verdict's build 2 re-births that station's offset at 0 about the new coordinate, with a birth sigma no smaller than the station-user's stated one: the same mechanism as the per-station sigma of (A).
+
+## 9. Results, 2026-12-18 01:54: one station opened by hand (round 42, item A) and the trigger at the desk (item B)
+
+**The key.** `network.station_position_sigma_by_station` (round 42, d69360c, merged with int 4fba2bc as a298def; engine
+m1218r42, sha256[:16] 6e1b8c9b0583e9d9): a list of `{station, sigma_h_m, sigma_u_m}`, default empty, under the prior's
+switch. A listed station is born at its own sigmas and is out of the frame condition's set (its change does not enter
+the mean; the mean is still removed from it), as the managing session asked on 2026-12-18 00:16. Whole Debug suite 6,740
+cases, 0 failed, 7 of them the new `StationPositionOwnSigma`; simulator self-test 99 of 99. With the list empty the
+engine gives round 41's output (t2r48a again: products and 39 traces equal to the byte, the rest timing columns and
+paths).
+
+**Item A, on the simulator** (forecast and full tables: `D:/GnssProcessorSupport/gates/station_position_2026-12-17/ROUND42_OPEN.md`;
+runs `runs_spp/_rap_SFP_{t2o48a,t2o48b,t2o05a,t2o05b,t1o48,t1o05}_sim_6` with 22 users each). Test 2's four cases again
+with the wrong station opened from the first epoch (5 cm / 10 cm for 5 cm, 50 cm / 50 cm for 50 cm), the other 59 at 1
+and 2 mm, and two right stations opened at 5 cm / 10 cm (the cost of a false alarm):
+
+| | S48 5 cm | S48 50 cm | S05 5 cm | S05 50 cm | S48 right | S05 right |
+|---|---|---|---|---|---|---|
+| learned east less planted at 01:31 / 02:31 / 06:31 (cm) | -4.48 / +0.07 / -0.11 | -4.34 / -0.23 / -0.09 | -0.05 / +0.16 / -0.07 | +0.18 / +0.03 / -0.09 | -2.03 / -0.26 / -0.13 | +0.28 / +0.17 / -0.06 |
+| up at 06:31 (cm) | -1.53 | -1.56 | +0.15 | +0.09 | -1.48 | +0.17 |
+| the station's held share, hours 2 to 6 (t1a 0.885 at S48, 0.909 at S05) | 0.774 | 0.728 | 0.903 | 0.856 | 0.795 | 0.904 |
+| test 2's prior alone | 0.449 | 0.450 | 0.455 | 0.482 | | |
+| WRONG held link-epochs (test 2's prior alone) | 0 (0) | 0 (6,005) | 0 (160) | 0 (8,622) | 0 | 0 |
+| network links different, users WRONG | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| users later than t1a by more than 1 min | none | none | 4 GL, 1.5 to 3.0 | 3 GL, 3.0 to 8.0 | none | 3 GL, 1.5 to 3.0 |
+| the other 59 against t1a, largest (mm) | 0.14 | 0.14 | 0.16 | 0.20 | 0.16 | 0.24 |
+
+Opening pays at both stations: every wrong hold of the prior alone is gone, the three GS users at S05 that held 20 to 27
+minutes late hold as in t1a, the 53.5 minutes over 3 sigma of the 50 cm leaf are gone, and the other 59 stay within 0.24
+mm of t1a (the prior alone pulled them up to 3.9 mm). The price is at the leaf: opened, S48 holds nothing until about
+02:00 (in t1a it holds 83 % of its rows in hour 2), and its up settles 1.5 cm high in all three leaf cases, against a
+stated 0.69 cm. The GS user at S48 has +1.67 cm of mean up error in the pinned control, so the up is likely one cause in
+the simulated data around S48 (not read). At the host the cost is its first hour of holds and a few GL users 1.5 to 8
+minutes later. The opened wrong leaf's fraction signal stays over 0.3 for two or three windows after its first hour and
+then falls under it, the host's never reaches it, and neither right station's does: in these cases a station opened for
+its coordinate would pass the proposed closing test within 30 minutes. Not run: opening at the time a trigger names the
+station, and the closing.
+
+**Item B, at the desk** (`.../DESK_B_TRIGGER.md`). On the simulator, the station's rate of ring-fix refusals for
+fraction less the stations' median, at 0.3 in one window of 10 minutes read after the station's first hour, names one
+station 5 cm off by 01:41 to 01:51 with 0 false alarms in 710 right stations, but misses a drift that the prior follows.
+The prior's pull (offset over birth sigma) at 5 for two windows has 0 false alarms in 355 and names every case by 03:11
+to 04:51, the drift at 2.7 cm. The held share against the stations' median names the same weak stations in every run.
+None of the three sorts a network whose every station is off. On the 2026 networks of record (days 143 to 147 and 153
+to 155, every coordinate the IGS mean of the same days), the fraction rule names 7 of 429 station-days with GPS and
+Galileo and 28 of 429 with GPS only (without BOR100POL), no station on every day, and 6 of the 7 named station-days have
+a hold the post-fit phase contradicts (0.15 of the others): on observed data it names stations whose data or model are
+at fault, not their coordinates (likely). BOR100POL is the station named most in every network that has it (4 and 6 of 8
+days). The managing session decided the rule (2026-12-18): the fraction signal at 0.3 in one window after a station's
+first hour, or the pull at 5 for two windows, in the verdict's table; the response a sequence (opened, then closed when
+the signal falls once the position has settled, else out); built only after item A and the false-alarm rate on observed
+data.
+
+### Addendum 2026-12-18 02:11: the leaf's up is the leaf's own, not the error
+
+The managing session read section 9 (2026-12-18): the same carried up of about +1.5 cm at S48 appears when the station
+is right and opened (t1o48, +1.48 cm at 06:31) as when it is 5 or 50 cm off in east (+1.53 and +1.56 cm). The up is
+therefore the leaf's own weak height under an opening of 5 cm / 10 cm, not the planted error, which has no up component.
+The GS user at S48 carries +1.67 cm of mean up error in the pinned control, so the cause is likely in the simulated data
+around S48 (not read). The fraction signal's coincidence with contradicted holds on observed data (section 9, item B)
+goes to the held-link audit (HLA) as a finding of its own. Next on the simulator, before the response is built: the station opened at
+the time the rule speaks, at one setting that does not know the error's size, and a jump answered by opening in place of
+taking the station out.

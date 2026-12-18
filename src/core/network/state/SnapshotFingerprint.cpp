@@ -323,6 +323,16 @@ const FingerprintToken kFingerprintTokens[] = {
          return Tokens{fmt::format("pospr:{}:{}:{}:{}:{}", val(s.k.pos_sigma_h_m), val(s.k.pos_sigma_u_m),
                                    val(s.k.pos_q_h), val(s.k.pos_q_u), val(s.k.pos_frame_nnt))};
      }},
+    // The stations at their own sigmas: their offsets were born and held apart, so a snapshot
+    // written without them (or with others) does not resume.  Appended only when non-empty (the
+    // prior armed).
+    {"network.station_position_sigma_by_station", [](Scope s) { return !s.k.pos_sigma_by_station.empty(); },
+     [](Scope s) {
+         Tokens t;
+         for (const NetworkStationPositionSigma& e : s.k.pos_sigma_by_station)
+             t.push_back(fmt::format("posown:{}:{}:{}", e.station, val(e.sigma_h_m), val(e.sigma_u_m)));
+         return t;
+     }},
     {"network.clock_model", always, [](Scope s) { return Tokens{val(s.k.clk_model_on)}; }},
     {"network.clock_model_q1", always, [](Scope s) { return Tokens{val(s.k.clk_model_q1)}; }},
     {"network.clock_model_q2", always, [](Scope s) { return Tokens{val(s.k.clk_model_q2)}; }},

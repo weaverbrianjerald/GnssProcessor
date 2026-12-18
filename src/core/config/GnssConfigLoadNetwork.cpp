@@ -6002,6 +6002,53 @@ namespace GnssProcessor {
             if (nc.station_position_frame != "rate_nnt" && nc.station_position_frame != "none")
                 throw std::runtime_error("network.station_position_frame must be \"rate_nnt\" or \"none\" (got \""
                                          + nc.station_position_frame + "\").");
+            // The stations born at their own sigmas.  A malformed entry is an error, never a silent default: a
+            // station meant to be opened that stays at the network's sigma is the pin again.
+            nc.station_position_sigma_by_station.clear();
+            if (jhas(json, "network.station_position_sigma_by_station", "")) {
+                if (!nc.station_position_prior) {
+                    log->warn("Network: network.station_position_sigma_by_station is set without "
+                              "network.station_position_prior: it is read only with the prior, so it is ignored.");
+                } else {
+                    const nlohmann::json& arr = jsection(json, "network.station_position_sigma_by_station", "");
+                    if (!arr.is_array())
+                        throw std::runtime_error("network.station_position_sigma_by_station must be an array of "
+                                                 "objects such as {\"station\": \"S48000SIM\", \"sigma_h_m\": 0.05, "
+                                                 "\"sigma_u_m\": 0.10}.");
+                    std::set<std::string> roster;
+                    for (const StationConfig& sc : nc.stations) roster.insert(sc.name);
+                    std::set<std::string> seen;
+                    for (const auto& v : arr) {
+                        bool ok = v.is_object() && v.size() == 3 && v.contains("station") && v["station"].is_string()
+                                  && v.contains("sigma_h_m") && v["sigma_h_m"].is_number()
+                                  && v.contains("sigma_u_m") && v["sigma_u_m"].is_number();
+                        NetworkStationPositionSigma e;
+                        if (ok) {
+                            e.station   = v["station"].get<std::string>();
+                            e.sigma_h_m = v["sigma_h_m"].get<double>();
+                            e.sigma_u_m = v["sigma_u_m"].get<double>();
+                            ok = !e.station.empty() && e.sigma_h_m > 0.0 && std::isfinite(e.sigma_h_m)
+                                 && e.sigma_u_m >= 0.0 && std::isfinite(e.sigma_u_m);
+                        }
+                        if (!ok)
+                            throw std::runtime_error("network.station_position_sigma_by_station: each entry needs "
+                                                     "exactly \"station\" (a name), \"sigma_h_m\" (finite, above 0) "
+                                                     "and \"sigma_u_m\" (finite, 0 or above): " + v.dump());
+                        if ((e.sigma_u_m > 0.0) != (nc.station_position_sigma_u_m > 0.0))
+                            throw std::runtime_error("network.station_position_sigma_by_station: " + e.station
+                                                     + "'s sigma_u_m must be above 0 when network.station_position_"
+                                                       "sigma_u_m is, and 0 when it is 0 (up is carried or held for "
+                                                       "every station alike).");
+                        if (roster.count(e.station) == 0)
+                            throw std::runtime_error("network.station_position_sigma_by_station: " + e.station
+                                                     + " is not in network.stations.");
+                        if (!seen.insert(e.station).second)
+                            throw std::runtime_error("network.station_position_sigma_by_station: " + e.station
+                                                     + " is listed twice.");
+                        nc.station_position_sigma_by_station.push_back(std::move(e));
+                    }
+                }
+            }
         }
         // The wet delay's event response: keep the carried value with an inflated sigma instead of erasing it
         // (a re-seed from one epoch carries that epoch's error on; standing invariant 1).  0 (default): erase.

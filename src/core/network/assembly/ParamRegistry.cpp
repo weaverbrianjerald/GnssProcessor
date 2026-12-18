@@ -308,6 +308,9 @@ NetworkParamRegistry NetworkParamRegistry::build(const NetworkKnobs& k, const Gn
               "network.station_position_frame"
             : "held at the roster coordinate (networkSplitStation; network.station_marker_to_arp "
               "reduces it to the antenna reference point)";
+        if (k.pos_prior_on && !k.pos_sigma_by_station.empty())
+            s.source += "; own birth sigmas at " + std::to_string(k.pos_sigma_by_station.size())
+                        + " station(s), out of the frame condition (network.station_position_sigma_by_station)";
         set(NetworkParamKind::RxPosition, std::move(s));
     }
     {
