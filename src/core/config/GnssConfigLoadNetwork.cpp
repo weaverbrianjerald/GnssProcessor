@@ -15347,12 +15347,13 @@ namespace GnssProcessor {
                     && ev.kind != "oracle_pin" && ev.kind != "fixed_cycle_plant"
                     && ev.kind != "ring_fix_plant"
                     && ev.kind != "sat_health" && ev.kind != "station_step"
-                    && ev.kind != "code_step" && ev.kind != "doppler_scale") {
+                    && ev.kind != "code_step" && ev.kind != "doppler_scale"
+                    && ev.kind != "noise") {
                     log->error("Config: {}.kind '{}' is not one of slip | outage | "
                                "anchor_handover | arc_erase | sat_clock_step | "
                                "rx_clock_step | oracle_pin | fixed_cycle_plant | "
                                "ring_fix_plant | sat_health | station_step | code_step | "
-                               "doppler_scale.",
+                               "doppler_scale | noise.",
                                where, ev.kind);
                     return false;
                 }
@@ -15381,11 +15382,18 @@ namespace GnssProcessor {
                 ev.east_m       = el.value("east_m", 0.0);
                 ev.north_m      = el.value("north_m", 0.0);
                 ev.up_m         = el.value("up_m", 0.0);
+                ev.code_sigma_m  = el.value("code_sigma_m", 0.0);
+                ev.phase_sigma_m = el.value("phase_sigma_m", 0.0);
 
                 auto need = [&](bool ok, const char* what) {
                     if (!ok) log->error("Config: {} (kind '{}') requires {}.",
                                         where, ev.kind, what);
                     return ok;
+                };
+                // The satellite scope of code_step and noise: one satellite ("G05"), "all", or a
+                // constellation's letter ("G").
+                const auto satScope = [](const std::string& s) {
+                    return s.size() >= 2 || (s.size() == 1 && systemFromName(s) != System::Unknown);
                 };
                 if (ev.kind == "slip") {
                     if (!need(!ev.station.empty(), "a station")) return false;
@@ -15478,12 +15486,41 @@ namespace GnssProcessor {
                     if (!need(!ev.sat.empty(), "a sat")) return false;
                     if (!need(ev.step_m != 0.0, "a non-zero step_m")) return false;
                 } else if (ev.kind == "code_step") {
-                    // A gross code error on one line of sight: the code observables of one
-                    // satellite at one station, inside a window; the phase is untouched.
+                    // A code error at one station, the phase untouched: on one line of sight (a
+                    // gross code error), or on every satellite or one constellation's, on every code
+                    // signal or one (a receiver code bias step; a clock step seen by the code alone).
                     if (!need(!ev.station.empty(), "a station")) return false;
-                    if (!need(!ev.sat.empty() && ev.sat != "all", "one sat")) return false;
+                    if (!need(satScope(ev.sat),
+                              "a sat: one satellite (\"G05\"), \"all\" or a constellation's letter (\"G\")"))
+                        return false;
+                    if (!need(ev.signal.empty() || ev.signal == "all"
+                                  || (ev.signal.size() == 3 && ev.signal[0] == 'C'),
+                              "a CODE signal (\"C1C\"), 'all', or none")) return false;
                     if (!need(ev.step_m != 0.0, "a non-zero step_m")) return false;
-                    if (!need(ev.duration_s > 0.0, "a positive duration_s")) return false;
+                    if (!need(ev.duration_s >= 0.0 && std::isfinite(ev.duration_s),
+                              "a duration_s >= 0 (0 = to the run end)")) return false;
+                } else if (ev.kind == "noise") {
+                    // A receiver noisier than its weights: white noise on the code and the phase of
+                    // one station, every satellite (or one, or one constellation's), every signal or one.
+                    if (!need(!ev.station.empty(), "a station")) return false;
+                    if (ev.sat.empty()) ev.sat = "all";
+                    if (!need(satScope(ev.sat),
+                              "a sat: one satellite (\"G05\"), \"all\" (the default) or a constellation's "
+                              "letter (\"G\")")) return false;
+                    if (!need(ev.signal.empty() || ev.signal == "all"
+                                  || (ev.signal.size() == 3 && (ev.signal[0] == 'C' || ev.signal[0] == 'L')),
+                              "a CODE or PHASE signal (\"C1C\", \"L1C\"), 'all', or none")) return false;
+                    if (!need(std::isfinite(ev.code_sigma_m) && std::isfinite(ev.phase_sigma_m)
+                                  && ev.code_sigma_m >= 0.0 && ev.phase_sigma_m >= 0.0
+                                  && (ev.code_sigma_m > 0.0 || ev.phase_sigma_m > 0.0),
+                              "a code_sigma_m and a phase_sigma_m >= 0 (metres), one of them positive"))
+                        return false;
+                    if (!need(ev.signal.size() != 3
+                                  || (ev.signal[0] == 'C' ? ev.code_sigma_m > 0.0 : ev.phase_sigma_m > 0.0),
+                              "a positive sigma of its signal's type (code_sigma_m for a C code, "
+                              "phase_sigma_m for an L code)")) return false;
+                    if (!need(ev.duration_s >= 0.0 && std::isfinite(ev.duration_s),
+                              "a duration_s >= 0 (0 = to the run end)")) return false;
                 } else if (ev.kind == "doppler_scale") {
                     // A band that holds another band's measurements, in its Doppler alone.
                     if (!need(!ev.station.empty(), "a station")) return false;
