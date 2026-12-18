@@ -8308,6 +8308,13 @@ namespace GnssProcessor {
                           "network.gross_los_emit_exclude is OFF, so the screen marks nothing "
                           "and the key is INERT.  Read this as a miswired arm, not as a null "
                           "result.");
+            gnc.gross_los_tested_edges =
+                jval<bool>(json, "network.gross_los_tested_edges",
+                           "gross_los_tested_edges", false);
+            if (gnc.gross_los_tested_edges && !gnc.gross_los_screen)
+                log->warn("Network (gross-LOS): network.gross_los_tested_edges is set while "
+                          "network.gross_los_screen is OFF, so the key is INERT.  Read this as a "
+                          "miswired arm, not as a null result.");
             if (!gnc.gross_los_screen
                 && (gnc.gross_los_min_rows_rule != NetworkGrossLosMinRowsRule::Fixed
                     || gnc.gross_los_bound || gnc.gross_los_emit_exclude
