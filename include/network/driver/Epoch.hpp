@@ -80,6 +80,7 @@
 #include "network/solve/Sbasis.hpp"        // the code-datum records
 #include "network/qc/BlockBaarda.hpp"   // BlockBaardaHit
 #include "network/qc/Congruence.hpp"    // CongruenceHit
+#include "network/qc/GrossLosTypes.hpp"   // GrossLosLeftOut
 #include "network/assembly/RowClassify.hpp"   // kNetDataClasses
 #include "common/PppObservation.hpp"
 #include <Eigen/Core>
@@ -277,6 +278,10 @@ struct EpochEvents {
         /// (station, satellite) whose code rows the post-fit code test left out this epoch
         /// (network.raim_postfit_code); the gross line-of-sight screen's emit edge marks their onset here.
         std::vector<std::pair<int, std::string>> we_code_los;
+        /// Lines of sight whose code rows the within-epoch tier left out of the epoch the gross line-of-sight
+        /// screen declares them in (network.gross_los_tested_edges), each with the verdict of the solve that
+        /// held the rows; the screen declares them on it.  Their pairs are in @ref we_code_los too.
+        std::vector<GrossLosLeftOut> we_gross_los;
     };
     /// The carry install's churn, differenced from the driver's run totals.
     struct Install {

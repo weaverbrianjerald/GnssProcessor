@@ -58,6 +58,27 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
                                     std::vector<int>& est_index_of, EpochDdBuild& dd_build,
                                     NetworkPostFitHandoff& handoff, WithinEpochOutcome& we, EpochEvents& events);
 
+/// The weight factor of a code row the within-epoch re-add leaves out: sigma x 1000.
+inline constexpr double kWeCodeLeaveOutWeightScale = 1.0e-6;
+
+/**
+ * @brief The code leave-out of the within-epoch re-add: every code observation row of the satellites
+ *        @p sats in the station block @p R takes its weight times @ref kWeCodeLeaveOutWeightScale in @p w.
+ *
+ * The rows of both bands leave together (the leave-out is per line of sight); the phase rows, the prior
+ * and coupling rows and every other satellite's rows keep their weight.  The culprits of the post-fit
+ * code test (network.raim_postfit_code) and the lines of sight the gross line-of-sight screen declares
+ * in this epoch (network.gross_los_tested_edges) leave through it.  @c R.w is never written, so every
+ * statistic that reads it (the screen's among them) sees the nominal weight.
+ *
+ * @param R    The station's assembly (rows, weights and tags).
+ * @param sats The satellites whose code rows leave.
+ * @param w    [in/out] The re-add's weight copy: empty on entry means none yet; it is set to @c R.w at the
+ *             first row edited.  A copy made earlier (another response's edits) is edited in place.
+ * @return The number of rows edited.
+ */
+int networkWeCodeLeaveOut(const StationAssembly& R, const std::set<std::string>& sats, Eigen::VectorXd& w);
+
 /// The culprit the adaptation loop drops next: its granularity and identity.
 struct WeChoice {
     /// Granularity of the culprit: @c Arc a single (station, satellite) arc, @c Sat a whole

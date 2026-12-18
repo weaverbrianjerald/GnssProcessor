@@ -3614,6 +3614,19 @@ namespace GnssProcessor {
         /// Read only under @ref gross_los_emit_exclude; changes the product's discontinuity marks
         /// and counters, never the solve.
         bool   gross_los_emit_edges{ false };
+        /// The tested edges of a declaration (gates/gross_row_2026-12-18/GROSS_ROW_EDGES.md).  Off (the
+        /// original behaviour): the declaring epoch is solved, emitted and harvested with the gross code rows
+        /// at full weight (the response runs after the harvest), a release counts an epoch on which the line of
+        /// sight's code cannot be tested (one band, or a residual of 0), and a line of sight released and
+        /// declared again keeps the same short hold.  On, three parts: (a) the within-epoch tier leaves every
+        /// code row of a line of sight the screen would declare out of the epoch and re-solves it before the
+        /// emission and the harvest (requires network.raim_within_epoch and a warm carry; inert otherwise);
+        /// (b) a release counts only epochs with code on two bands or more and a residual over 1 mm, and an
+        /// untested epoch neither counts nor resets the streak; (c) a line of sight declared again within
+        /// 1800 s of its last release needs @ref gross_los_clear_epochs x 2^n tested epochs to release (n its
+        /// re-declarations in the window, at most 16 epochs).  Solve-affecting; requires @ref gross_los_screen.
+        /// Not fingerprinted, like the screen's other keys.
+        bool   gross_los_tested_edges{ false };
         /// Station-level tier of the whole-station guard (RF-3b B4, F4).  Off (the
         /// original behaviour): when the guard fires (@ref gross_los_max_station_frac) it
         /// only holds this epoch's declarations, and the next epoch declares the same

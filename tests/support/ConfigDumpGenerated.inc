@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 656 public const getters without arguments; 1665 dump statements.
+// 656 public const getters without arguments; 1666 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1490,6 +1490,7 @@ add("getNetworkConfig.gross_los_min_rows_rule", cfg.getNetworkConfig().gross_los
 add("getNetworkConfig.gross_los_bound", cfg.getNetworkConfig().gross_los_bound);
 add("getNetworkConfig.gross_los_emit_exclude", cfg.getNetworkConfig().gross_los_emit_exclude);
 add("getNetworkConfig.gross_los_emit_edges", cfg.getNetworkConfig().gross_los_emit_edges);
+add("getNetworkConfig.gross_los_tested_edges", cfg.getNetworkConfig().gross_los_tested_edges);
 add("getNetworkConfig.gross_los_station_tier", cfg.getNetworkConfig().gross_los_station_tier);
 add("getNetworkConfig.gross_los_cold_bound_m", cfg.getNetworkConfig().gross_los_cold_bound_m);
 add("getNetworkConfig.sim_zero_iono_sigma_m", cfg.getNetworkConfig().sim_zero_iono_sigma_m);

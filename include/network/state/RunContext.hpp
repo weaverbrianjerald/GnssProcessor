@@ -799,6 +799,9 @@ namespace GnssProcessor {
         /// contributor set for that epoch.  ANDed with @ref gl_on.
         bool   gl_emit_exclude{};
         bool   gl_emit_edges{};     ///< network.gross_los_emit_edges under gl_emit_exclude: mark the edges only.
+        /// network.gross_los_tested_edges: the declaring epoch re-solved without the gross rows (stage 13), a
+        /// release counted on tested epochs only, and the growing hold-off.  ANDed with @ref gl_on.
+        bool   gl_tested_edges{};
         /// network.gross_los_station_tier (RF-3b B4): the whole-station guard becomes a
         /// station-level declaration with its own two edges.  ANDed with @ref gl_on.
         bool   gl_station_tier{};
