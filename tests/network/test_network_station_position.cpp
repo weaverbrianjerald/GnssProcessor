@@ -26,7 +26,10 @@
  *
  * Also: the stations at their own sigmas (network.station_position_sigma_by_station, the
  * per-station override of round 42): the loader's grammar, the birth rows at the station's own
- * sigmas, the station out of the frame set, the registry's note.
+ * sigmas, the station out of the frame set, the registry's note.  And the entry's start time
+ * ("from_tow"): read and refused, the birth sigma before and after it, the carried variance grown
+ * once by the own sigma squared in the block column and the backstop row, and the station in
+ * the frame set until it and out of it from then on.
  *
  * Not here: case 7 (the snapshot record; the entry is a cold start in this step), cases 9 and
  * 10 (the station verdict's responses and the innovation test, later steps), and the two-epoch
@@ -996,11 +999,15 @@ TEST(StationPositionOwnSigma, TheListIsReadAndTheKnobsFollow) {
     ASSERT_EQ(k.pos_sigma_by_station.size(), 1u);
     ASSERT_NE(stationPositionOwnSigma(k, "BBBB"), nullptr);
     EXPECT_EQ(stationPositionOwnSigma(k, "AAAA"), nullptr);
-    EXPECT_EQ(stationPositionBirthSigma(k, "BBBB", 0), kOwnH);
-    EXPECT_EQ(stationPositionBirthSigma(k, "BBBB", 1), kOwnH);
-    EXPECT_EQ(stationPositionBirthSigma(k, "BBBB", 2), kOwnU);
-    EXPECT_EQ(stationPositionBirthSigma(k, "AAAA", 0), kSigH);
-    EXPECT_EQ(stationPositionBirthSigma(k, "AAAA", 2), kSigU);
+    const double now = nowOf(kTow0);
+    EXPECT_EQ(stationPositionBirthSigma(k, "BBBB", 0, now), kOwnH);
+    EXPECT_EQ(stationPositionBirthSigma(k, "BBBB", 1, now), kOwnH);
+    EXPECT_EQ(stationPositionBirthSigma(k, "BBBB", 2, now), kOwnU);
+    EXPECT_EQ(stationPositionBirthSigma(k, "AAAA", 0, now), kSigH);
+    EXPECT_EQ(stationPositionBirthSigma(k, "AAAA", 2, now), kSigU);
+    // Without a start time the station is open from the first epoch and never takes an opening step.
+    EXPECT_NE(stationPositionOpened(k, "BBBB", now), nullptr);
+    EXPECT_EQ(stationPositionOpeningVar(k, "BBBB", 0, now - 30.0, now), 0.0);
 }
 
 TEST(StationPositionOwnSigma, EmptyByDefaultAndIgnoredWithThePriorOff) {
@@ -1099,4 +1106,186 @@ TEST(StationPositionOwnSigma, TheRegistryNamesTheListedStations) {
     EXPECT_NEAR(p.birth_var_m2, kSigH * kSigH, 1e-15);   // the network's, as stated for every station
     EXPECT_NE(p.source.find("own birth sigmas at 1 station(s)"), std::string::npos) << p.source;
     EXPECT_NE(p.source.find("network.station_position_sigma_by_station"), std::string::npos) << p.source;
+}
+
+// ===========================================================================================
+// The start time of a station opened during the run (the entry's "from_tow")
+// ===========================================================================================
+
+namespace {
+
+/// The list entry of one station opened at second @p from of the week.
+std::string openFromEntry(const std::string& station, const std::string& sigma_h, const std::string& sigma_u,
+                          const std::string& from) {
+    return "{ \"station\": \"" + station + "\", \"sigma_h_m\": " + sigma_h + ", \"sigma_u_m\": " + sigma_u
+           + ", \"from_tow\": " + from + " }";
+}
+
+/// The knobs of a configuration with @p entries in the list.
+NetworkKnobs openFromKnobs(const std::string& tag, const std::string& entries) {
+    GnssConfig cfg;
+    EXPECT_TRUE(loadInto(tag, networkConfig(onPosture() + ownSigmaKey(entries)), cfg));
+    return NetworkKnobs::snapshot(cfg, cfg.getNetworkConfig());
+}
+
+}  // namespace
+
+TEST(StationPositionOpenFrom, TheStartTimeIsReadAndOptional) {
+    GnssConfig cfg;
+    ASSERT_TRUE(loadInto("open_from_read",
+                         networkConfig(onPosture() + ownSigmaKey(openFromEntry("BBBB", "0.20", "0.30", "352860")
+                                                                 + ", " + ownSigmaEntry("CCCC", "0.20", "0.30"))),
+                         cfg));
+    const NetworkConfig& nc = cfg.getNetworkConfig();
+    ASSERT_EQ(nc.station_position_sigma_by_station.size(), 2u);
+    EXPECT_EQ(nc.station_position_sigma_by_station[0].from_tow_s, 352860.0);
+    EXPECT_LT(nc.station_position_sigma_by_station[1].from_tow_s, 0.0);   // absent: from the first epoch
+    const NetworkKnobs k = NetworkKnobs::snapshot(cfg, nc);
+    ASSERT_EQ(k.pos_sigma_by_station.size(), 2u);
+    EXPECT_EQ(k.pos_sigma_by_station[0].from_tow_s, 352860.0);
+}
+
+TEST(StationPositionOpenFrom, MalformedStartTimesAreRefused) {
+    const std::string on = onPosture();
+    auto refused = [&](const std::string& tag, const std::string& entry) {
+        GnssConfig cfg;
+        return !loadInto(tag, networkConfig(on + ownSigmaKey(entry)), cfg);
+    };
+    EXPECT_TRUE(refused("open_from_neg", openFromEntry("BBBB", "0.20", "0.30", "-1")));
+    EXPECT_TRUE(refused("open_from_week", openFromEntry("BBBB", "0.20", "0.30", "604800")));
+    EXPECT_TRUE(refused("open_from_text", openFromEntry("BBBB", "0.20", "0.30", "\"02:00\"")));
+    EXPECT_TRUE(refused("open_from_extra", "{ \"station\": \"BBBB\", \"sigma_h_m\": 0.2, \"sigma_u_m\": 0.3, "
+                                           "\"from_tow\": 352860, \"q\": 1 }"));
+    GnssConfig ok;
+    EXPECT_TRUE(loadInto("open_from_zero", networkConfig(on + ownSigmaKey(openFromEntry("BBBB", "0.20", "0.30", "0"))),
+                         ok));
+}
+
+TEST(StationPositionOpenFrom, TheNetworksSigmasUntilTheStartAndTheOwnFromIt) {
+    const double t_open = kTow0 + 2.0 * kEpochS;
+    const NetworkKnobs k = openFromKnobs("open_from_sigma",
+                                         openFromEntry("BBBB", "0.20", "0.30", std::to_string(t_open)));
+    for (double tow : {kTow0, kTow0 + kEpochS}) {
+        EXPECT_EQ(stationPositionOpened(k, "BBBB", nowOf(tow)), nullptr) << tow;
+        EXPECT_EQ(stationPositionBirthSigma(k, "BBBB", 0, nowOf(tow)), kSigH) << tow;
+        EXPECT_EQ(stationPositionBirthSigma(k, "BBBB", 2, nowOf(tow)), kSigU) << tow;
+    }
+    for (double tow : {t_open, t_open + kEpochS, t_open - 0.1}) {   // within the quarter-second tolerance too
+        EXPECT_NE(stationPositionOpened(k, "BBBB", nowOf(tow)), nullptr) << tow;
+        EXPECT_EQ(stationPositionBirthSigma(k, "BBBB", 0, nowOf(tow)), kOwnH) << tow;
+        EXPECT_EQ(stationPositionBirthSigma(k, "BBBB", 2, nowOf(tow)), kOwnU) << tow;
+    }
+    EXPECT_EQ(stationPositionBirthSigma(k, "AAAA", 0, nowOf(t_open)), kSigH);   // an unlisted station
+    EXPECT_NEAR(stationPositionOpenTimeS(k.pos_sigma_by_station[0], nowOf(kTow0)), nowOf(t_open), 1e-9);
+}
+
+TEST(StationPositionOpenFrom, TheOpeningStepIsTakenOnceWhenTheStartFallsInTheGap) {
+    const double t_open = kTow0 + 2.0 * kEpochS;
+    const NetworkKnobs k = openFromKnobs("open_from_once",
+                                         openFromEntry("BBBB", "0.20", "0.30", std::to_string(t_open)));
+    const double before = nowOf(kTow0 + kEpochS), at = nowOf(t_open), after = nowOf(t_open + kEpochS);
+    EXPECT_EQ(stationPositionOpeningVar(k, "BBBB", 0, nowOf(kTow0), before), 0.0);        // not reached
+    EXPECT_NEAR(stationPositionOpeningVar(k, "BBBB", 0, before, at), kOwnH * kOwnH, 1e-15);   // crossed now
+    EXPECT_NEAR(stationPositionOpeningVar(k, "BBBB", 1, before, at), kOwnH * kOwnH, 1e-15);
+    EXPECT_NEAR(stationPositionOpeningVar(k, "BBBB", 2, before, at), kOwnU * kOwnU, 1e-15);
+    EXPECT_EQ(stationPositionOpeningVar(k, "BBBB", 0, at, after), 0.0);                   // taken already
+    EXPECT_NEAR(stationPositionOpeningVar(k, "BBBB", 0, nowOf(kTow0), after), kOwnH * kOwnH, 1e-15);   // after a gap
+    EXPECT_EQ(stationPositionOpeningVar(k, "AAAA", 0, before, at), 0.0);                  // an unlisted station
+}
+
+TEST(StationPositionOpenFrom, TheBlockColumnTakesTheOpeningStep) {
+    const double t_open = kTow0 + kEpochS;
+    PriorRun run("open_from_block", onPosture() + ownSigmaKey(openFromEntry("AAAA", "0.20", "0.30",
+                                                                            std::to_string(t_open))));
+    // At kTow0, before the start: var plus q times the gap.
+    run.carry(0, 0, 0.011, 2e-6, run.now_s - kEpochS);
+    run.carry(0, 2, 0.025, 5e-6, run.now_s - kEpochS);
+    StationAssembly R0 = run.slotFor(3);
+    std::vector<LocalBlockCol> bc = run.blockCols(R0, /*inject=*/true);
+    ASSERT_EQ(bc.size(), 2u);
+    EXPECT_NEAR(bc[0].var_eff, 2e-6 + kQH * kEpochS, 1e-18);
+    EXPECT_NEAR(bc[1].var_eff, 5e-6 + kQU * kEpochS, 1e-18);
+    // At the start, the carry last harvested before it: plus the own sigma squared.
+    const double last = run.now_s;
+    run.epoch(t_open);
+    run.carry(0, 0, 0.011, 2e-6, last);
+    run.carry(0, 2, 0.025, 5e-6, last);
+    StationAssembly R1 = run.slotFor(3);
+    bc = run.blockCols(R1, /*inject=*/true);
+    ASSERT_EQ(bc.size(), 2u);
+    EXPECT_NEAR(bc[0].var_eff, 2e-6 + kQH * kEpochS + kOwnH * kOwnH, 1e-15);
+    EXPECT_NEAR(bc[1].var_eff, 5e-6 + kQU * kEpochS + kOwnU * kOwnU, 1e-15);
+    EXPECT_EQ(bc[0].lc->value_abs, 0.011);   // the learned offset is kept
+    // An epoch later, the carry stamped at the start: the step is not taken again.
+    const double last2 = run.now_s;
+    run.epoch(t_open + kEpochS);
+    run.carry(0, 0, 0.011, 2e-6, last2);
+    run.carry(0, 2, 0.025, 5e-6, last2);
+    StationAssembly R2 = run.slotFor(3);
+    bc = run.blockCols(R2, /*inject=*/true);
+    ASSERT_EQ(bc.size(), 2u);
+    EXPECT_NEAR(bc[0].var_eff, 2e-6 + kQH * kEpochS, 1e-18);
+    EXPECT_NEAR(bc[1].var_eff, 5e-6 + kQU * kEpochS, 1e-18);
+}
+
+TEST(StationPositionOpenFrom, TheBackstopRowTakesTheOpeningStepAndBirthsFollowTheStart) {
+    const double t_open = kTow0 + kEpochS;
+    PriorRun run("open_from_backstop", onPosture() + ownSigmaKey(openFromEntry("AAAA", "0.20", "0.30",
+                                                                               std::to_string(t_open))));
+    // Before the start: births at the network's sigmas, none at the own.
+    StationAssembly R0 = run.slotFor(3);
+    run.rows(R0);
+    ASSERT_EQ(R0.A_r.rows(), 3);
+    EXPECT_NEAR(R0.w(0), 1.0 / (kSigH * kSigH), 1e-9);
+    EXPECT_NEAR(R0.w(2), 1.0 / (kSigU * kSigU), 1e-9);
+    EXPECT_EQ(R0.pos_own_birth_rows, 0);
+    // At the start: east carried (backstop, grown by the own sigma squared), north and up born at the own sigmas.
+    const double last = run.now_s;
+    run.epoch(t_open);
+    run.carry(0, 0, 0.012, 1e-6, last);
+    StationAssembly R1 = run.slotFor(3);
+    run.rows(R1);
+    ASSERT_EQ(R1.A_r.rows(), 3);
+    EXPECT_NEAR(R1.w(0), 1.0 / (1e-6 + kQH * kEpochS + kOwnH * kOwnH), 1e-9);
+    EXPECT_EQ(R1.y(0), 0.012);
+    EXPECT_NEAR(R1.w(1), 1.0 / (kOwnH * kOwnH), 1e-9);
+    EXPECT_NEAR(R1.w(2), 1.0 / (kOwnU * kOwnU), 1e-9);
+    EXPECT_EQ(R1.pos_backstop_rows, 1);
+    EXPECT_EQ(R1.pos_birth_rows, 2);
+    EXPECT_EQ(R1.pos_own_birth_rows, 2);
+}
+
+TEST(StationPositionOpenFrom, TheStationIsInTheFrameSetUntilItsStartAndOutFromIt) {
+    const double t_open = kTow0 + 2.0 * kEpochS;
+    const std::string own = ownSigmaKey(openFromEntry("CCCC", "0.20", "0.30", std::to_string(t_open)));
+    const Eigen::Vector3d a0(0.010, -0.004, 0.020), b0(-0.006, 0.012, -0.015), c0(0.002, 0.003, -0.004);
+    const Eigen::Vector3d a1(0.013, -0.001, 0.026), b1(-0.002, 0.015, -0.011);
+    const Eigen::Vector3d a2(0.015, 0.001, 0.027), b2(-0.001, 0.016, -0.010);
+    const Eigen::Vector3d c1 = c0 + Eigen::Vector3d(0.001, 0.001, 0.001);
+    const Eigen::Vector3d c_small = c1 + Eigen::Vector3d(0.001, -0.001, 0.002);
+    const Eigen::Vector3d c_large = c1 + Eigen::Vector3d(0.050, -0.030, 0.080);
+    // Before the start, CCCC is in the frame set: a different change of CCCC moves AAAA.
+    FrameBench in_s("open_from_in_s", "rate_nnt", own), in_l("open_from_in_l", "rate_nnt", own);
+    for (FrameBench* b : {&in_s, &in_l}) b->harvest(kTow0, {a0, b0, c0});
+    in_s.harvest(kTow0 + kEpochS, {a1, b1, c_small});
+    in_l.harvest(kTow0 + kEpochS, {a1, b1, c_large});
+    EXPECT_GT((in_s.offset(0) - in_l.offset(0)).cwiseAbs().maxCoeff(), 1e-3);
+    EXPECT_EQ(in_l.counters().n_pos_open_axes, 0);
+    // From the start, CCCC is out: a different change of CCCC moves AAAA and BBBB not at all.
+    FrameBench out_s("open_from_out_s", "rate_nnt", own), out_l("open_from_out_l", "rate_nnt", own);
+    for (FrameBench* b : {&out_s, &out_l}) {
+        b->harvest(kTow0, {a0, b0, c0});
+        b->harvest(kTow0 + kEpochS, {a1, b1, c1});
+    }
+    out_s.harvest(t_open, {a2, b2, c_small});
+    out_l.harvest(t_open, {a2, b2, c_large});
+    for (int i = 0; i < 2; ++i)
+        for (Eigen::Index a = 0; a < 3; ++a)
+            EXPECT_DOUBLE_EQ(out_s.offset(i)(a), out_l.offset(i)(a)) << i << " " << a;
+    // The opening is counted once, with the station's line for the run end.
+    EXPECT_EQ(out_l.counters().n_pos_open_axes, 3);
+    ASSERT_EQ(out_l.counters().pos_open_events.size(), 1u);
+    EXPECT_NE(out_l.counters().pos_open_events[0].find("CCCC"), std::string::npos);
+    out_l.harvest(t_open + kEpochS, {a2, b2, c_large});
+    EXPECT_EQ(out_l.counters().n_pos_open_axes, 3);
 }

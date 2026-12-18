@@ -28,14 +28,18 @@
  *      birth row (0 at the birth sigma) where no carry exists, else the backstop row (the carried
  *      offset at its variance, without its cross terms).  A station listed in
  *      network.station_position_sigma_by_station is born at its own sigmas
- *      (@ref stationPositionBirthSigma).
+ *      (@ref stationPositionBirthSigma).  A listed station with a start time ("from_tow") is
+ *      opened at the first epoch at or after it: each carried axis's variance grows once by the
+ *      own sigma squared (@ref stationPositionOpeningVar), in the block column and in the
+ *      backstop row alike.
  *   5. The harvest (@ref networkHarvestRxPosition) stashes each axis's posterior with its border
  *      regression and its row of the station's harvest block, then applies the frame condition:
  *      the mean change, in ECEF, of the stations carried before this harvest is removed from
  *      every station harvested now (network.station_position_frame "rate_nnt").  The roster's
  *      mean stays the frame, and a station leaving or joining steps nothing.  A station at its
- *      own sigmas is not in the frame set: its learning moves the others not at all, and the
- *      mean is still removed from it.
+ *      own sigmas is not in the frame set once it is opened (@ref stationPositionOpened): its
+ *      learning moves the others not at all, and the mean is still removed from it.  Each axis
+ *      opening is counted and the station's opening is recorded for the run end.
  *   6. The trace (@ref networkStationPositionTrace, network_station_position.csv, every 10
  *      epochs) and the run-end report (@ref networkStationPositionRunEnd).
  *
@@ -84,6 +88,8 @@ struct StationPositionCounters {
     double    pos_frame_max_m{0.0};      ///< The largest removed mean (m, ECEF norm).
     std::vector<double> pos_frame_removed_m;   ///< Every removed mean (m, ECEF norm), for the median.
     long long n_pos_trace_rows{0};       ///< Rows written to network_station_position.csv.
+    long long n_pos_open_axes{0};        ///< Carried axes whose variance grew by the own sigma at a start time (harvests).
+    std::vector<std::string> pos_open_events;   ///< One line per station opened at a start time: the station, the epoch, the axes.
 };
 
 /**
@@ -114,14 +120,54 @@ Eigen::Vector3d stationPositionEnuOf(const Eigen::Vector3d& d_ecef, const Eigen:
 const NetworkStationPositionSigma* stationPositionOwnSigma(const NetworkKnobs& k, const std::string& station);
 
 /**
- * @brief The birth sigma of one axis at one station (m): the station's own when it is listed,
- *        else the network's (network.station_position_sigma_h_m, network.station_position_sigma_u_m).
+ * @brief The time at which a listed station is opened (continuous GPS seconds): its start time
+ *        ("from_tow") in the GPS week of @p now_s.
+ *
+ * Like network.inject's events, the start time is a second of the week and a run is taken not
+ * to span a week rollover.
+ * @param e     The station's entry.
+ * @param now_s The epoch's time (continuous GPS seconds).
+ * @return The opening time (continuous GPS seconds); minus infinity without a start time (the
+ *         station is open from the run's first epoch).
+ */
+double stationPositionOpenTimeS(const NetworkStationPositionSigma& e, double now_s);
+
+/**
+ * @brief A listed station's entry when it is open at @p now_s: listed without a start time, or
+ *        listed with one that @p now_s has reached (within a quarter second).
+ * @param k       The run's knobs.
+ * @param station The station's name.
+ * @param now_s   The epoch's time (continuous GPS seconds).
+ * @return The station's entry; nullptr when it is not listed or not open yet.
+ */
+const NetworkStationPositionSigma* stationPositionOpened(const NetworkKnobs& k, const std::string& station,
+                                                         double now_s);
+
+/**
+ * @brief The birth sigma of one axis at one station (m): the station's own when it is open
+ *        (@ref stationPositionOpened), else the network's (network.station_position_sigma_h_m,
+ *        network.station_position_sigma_u_m).
  * @param k       The run's knobs.
  * @param station The station's name.
  * @param axis    0 east, 1 north, 2 up.
+ * @param now_s   The epoch's time (continuous GPS seconds).
  * @return The sigma (m).
  */
-double stationPositionBirthSigma(const NetworkKnobs& k, const std::string& station, int axis);
+double stationPositionBirthSigma(const NetworkKnobs& k, const std::string& station, int axis, double now_s);
+
+/**
+ * @brief The variance an opening adds to one carried axis (m^2): the own sigma squared when the
+ *        station has a start time that falls after the carry's last harvest and is reached at
+ *        @p now_s, else 0.  The step happens once: the next harvest stamps the carry after it.
+ * @param k           The run's knobs.
+ * @param station     The station's name.
+ * @param axis        0 east, 1 north, 2 up.
+ * @param last_seen_s The carry's last harvest (continuous GPS seconds).
+ * @param now_s       The epoch's time (continuous GPS seconds).
+ * @return The added variance (m^2).
+ */
+double stationPositionOpeningVar(const NetworkKnobs& k, const std::string& station, int axis,
+                                 double last_seen_s, double now_s);
 
 /**
  * @brief Carry step `rx_position_block`: the station's carried position offsets as columns of

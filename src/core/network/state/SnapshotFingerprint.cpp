@@ -330,7 +330,8 @@ const FingerprintToken kFingerprintTokens[] = {
      [](Scope s) {
          Tokens t;
          for (const NetworkStationPositionSigma& e : s.k.pos_sigma_by_station)
-             t.push_back(fmt::format("posown:{}:{}:{}", e.station, val(e.sigma_h_m), val(e.sigma_u_m)));
+             t.push_back(fmt::format("posown:{}:{}:{}", e.station, val(e.sigma_h_m), val(e.sigma_u_m))
+                         + (e.from_tow_s >= 0.0 ? ":from" + val(e.from_tow_s) : std::string()));
          return t;
      }},
     {"network.clock_model", always, [](Scope s) { return Tokens{val(s.k.clk_model_on)}; }},
