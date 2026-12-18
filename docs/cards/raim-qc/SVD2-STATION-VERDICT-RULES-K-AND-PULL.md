@@ -245,3 +245,32 @@ M3's naming came 20 minutes after round 44's, 2 hours 20 minutes before round 44
 - **Suite** on d2d122a (the engine's sources at 5205884 and the card's text), Debug, `scripts/unit_shards.py`, 3 shards
   (`gates/station_verdict_r44/suite_r44`): 6,820 cases in 1,013 suites, 6,713 passed, 107 skipped, 0 failed (626 s
   wall); `gnss_simulator_selftest` 99 of 99.
+
+## 2026-12-18 13:45: the eight-day table, results (engine m1218r44b)
+
+The 24 networks of section 7 and 476 user runs, every exit 0 (`runs_e8`); the page for the author:
+`gates/station_verdict_r44/E8_TABLE_FOR_THE_AUTHOR.md`; grades `out_e8_nets.txt`, `out_e8_users.txt`,
+`out_e8_holds.txt`, `out_e8_tally.txt` (`e8_grade.py`). Thin sectors: the receivers with two or fewer network stations
+within 3,000 km (BADG, CHTI, KOKB, SCRZ, UTQI).
+
+- **Named.** Rule F and the pull: nobody, in any column, on any day (the pull's windows at its bar inside the floor of
+  moved: 0 to 57 a run). Rule K at two windows: MAJU on day 147 at 04:20, back at its held coordinate at 05:51. Rule K
+  at one window: SOLO and GUAM (146), MAJU (147, not settled by 06:00), COCO (153), WARK (154), each back at its held
+  coordinate after 54 to 80 minutes with an up offset of 1.6 to 3.4 cm; and **LCK4 (155) at 02:00, adopted at 03:06:30
+  8.97 cm lower in height (E +0.3, N -0.4 cm, stated sigma 1.0 cm), a wrong adoption**: the network with LCK4 in (two
+  windows) carries it 0.5 cm low under the prior, and after the adoption pulls it back up by 2.0 cm by 06:00. No
+  receiver lies within 3,000 km of LCK4.
+- **The 17 receivers** (272 starts a column). Against the record, POHN apart (256 starts): median 0.0 mm in each
+  column, 2 starts worse by more than 2 mm (largest +2.6 mm, SCRZ), none by more than 5 mm, every day's median first
+  lasting hold unchanged. Rule K and the pull against the control: at two windows 248 of 272 starts identical to the
+  byte, none moved by more than 1 mm; at one window 5 by more than 1 mm, 3 by more than 5 mm (KOKB -5.5 mm, POHN
+  +16.9 and -11.7 mm). POHN apart: its GPS-only start of day 146 settles at 3.33 cm in the record and 7.83 cm, never
+  holding, with the prior alone (at 3 mm / 6 mm: +0.8 mm, while its GPS plus Galileo start loses 1.98 cm), a flip.
+- **Contradicted holds**, eight days: record 136, control 128, rule K at two windows 130, at one window 134.
+- **Forecast against result**: K at one window 6 station-days (5 to 7, shown); at two windows 1 (1 to 3; COCO on day
+  153 not named); the pull nobody (as forecast); products equal to the control's wherever nobody is named (12 of 12);
+  missed: "every proof ends at the held coordinate or unsettled" (LCK4 adopted).
+- **The managing session's rulings (13:15)**: rule K's arming candidate is two windows; an adoption needs a horizontal
+  move beyond its floor; an up-only offset is never adopted (round 44c, section below when built). Open: a real move at
+  a station whose station-user's height is biased (LCK4's twice: 6.7 cm on day 146 with eight stations planted out, as
+  the managing session reads it, and 9.0 cm here) is adopted with that error in its up.
