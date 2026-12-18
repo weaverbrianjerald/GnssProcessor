@@ -794,8 +794,24 @@ struct StationEntryRecord {
     std::vector<std::string> park_keys; ///< The receiver phase-bias keys parked during the episode (their carries are dropped when it closes).
 };
 
+/// A station's carried position offsets (network.station_position_prior): east, north and up
+/// about its roster coordinate, one carry entry per axis.  An axis without an entry is not carried
+/// yet (no harvest) or not estimated (up held when its sigma is 0).  The value of an entry is the
+/// offset itself (m): the block's position columns are linearized at the roster coordinate, so
+/// their linearization point is 0.
+struct StationPositionCarry {
+    std::array<std::optional<LocalCarry>, 3> enu{};  ///< East, north, up.
+};
+
 struct StationState {
     Lifecycle seen;  ///< Decision D4; Absent: no owner computes a station presence edge on every run yet.
+    /// The station's carried position offsets (network.station_position_prior; the struct
+    /// documents it).  Written by the leveling harvest (networkHarvestRxPosition), read by the
+    /// next epoch's block (networkStationPositionBlockCols), the birth step and the trace.
+    /// ColdStart: a warm resume rebirths every station at its roster coordinate (the frame is
+    /// unchanged, each learned offset is learned again); the snapshot fingerprint refuses a
+    /// snapshot written without the prior.
+    std::optional<StationPositionCarry> pos;
     /// Per-station ZWD carry (B9): persistent across epochs, keyed by station index (one
     /// ZWD per station).  Solve-inert unless network.carry_zwd (every-epoch inject) or a
     /// live zwd_seam_ep_left window (post-resume inject).  Also kept fresh (capture

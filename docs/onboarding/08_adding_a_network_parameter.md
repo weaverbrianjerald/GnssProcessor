@@ -11,9 +11,9 @@ once the parameter is carried from one epoch to the next, or adds rows of its ow
 version has neither); **ZWD-SPECIFIC** (history the wet delay accumulated; skip unless the
 same mechanism is needed).
 
-In both golden configurations the ZWD is not carried: it is one column of the station's
-local block, estimated afresh every epoch (`network.carry_zwd` is off, ledger verdict
-KEEP_OFF). The gradient follows that posture (two uncarried columns): the REQUIRED steps
+In both golden configurations the ZWD is carried in the station's block (`network.carry_zwd`
+and `network.carry_zwd_in_block` on, `network.zwd_carry_q` 5e-8, ledger verdict ARMED since
+2026-11-09). The gradient is not carried (two columns estimated afresh every epoch): the REQUIRED steps
 added it, and one step of rows of its own bounds it, a zero-mean prior row per column and
 epoch (section 3).
 

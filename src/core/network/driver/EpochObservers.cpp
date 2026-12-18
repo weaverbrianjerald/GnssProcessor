@@ -37,6 +37,7 @@
 #include "network/diag/StationBlock.hpp"
 #include "network/diag/WindupArcs.hpp"
 #include "network/carry/ZwdBirthPrior.hpp"   // networkZwdClimatologyAlarm
+#include "network/carry/StationPositionPrior.hpp"   // networkStationPositionTrace
 
 namespace GnssProcessor {
 
@@ -105,6 +106,8 @@ const std::array<NetworkEpochObserverRow, kNetworkEpochObserverCount> kNetworkEp
      "network/diag/WindupArcs.cpp", Slot::StashTail, &networkWindupArcsTrace},
     {"networkZwdClimatologyAlarm", "the wet delay against its climatology (median, largest, time beyond)",
      "network/carry/ZwdBirthPrior.cpp", Slot::StashTail, &networkZwdClimatologyAlarm},
+    {"networkStationPositionTrace", "the carried station position offsets, every 10 epochs",
+     "network/carry/StationPositionPrior.cpp", Slot::StashTail, &networkStationPositionTrace},
     {"networkLiveRecord", "the live monitor's record, one line per epoch (last: every note is in)",
      "network/diag/LiveRecord.cpp", Slot::StashTail, &networkLiveRecord},
 }};

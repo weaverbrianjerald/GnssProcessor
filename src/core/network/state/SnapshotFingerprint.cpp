@@ -315,6 +315,14 @@ const FingerprintToken kFingerprintTokens[] = {
      [](Scope s) {
          return Tokens{fmt::format("zwdbirth:{}:{}", val(s.k.zwd_birth_sigma_m), val(s.k.zwd_birth_mean_m))};
      }},
+    // The station position prior changes what the solve estimates (three columns per station in
+    // place of the held coordinate): a snapshot written without it, or with other sigmas, rates or
+    // frame form, does not resume.  Appended only when armed.
+    {"network.station_position_prior", [](Scope s) { return s.k.pos_prior_on; },
+     [](Scope s) {
+         return Tokens{fmt::format("pospr:{}:{}:{}:{}:{}", val(s.k.pos_sigma_h_m), val(s.k.pos_sigma_u_m),
+                                   val(s.k.pos_q_h), val(s.k.pos_q_u), val(s.k.pos_frame_nnt))};
+     }},
     {"network.clock_model", always, [](Scope s) { return Tokens{val(s.k.clk_model_on)}; }},
     {"network.clock_model_q1", always, [](Scope s) { return Tokens{val(s.k.clk_model_q1)}; }},
     {"network.clock_model_q2", always, [](Scope s) { return Tokens{val(s.k.clk_model_q2)}; }},

@@ -19,6 +19,7 @@
 #include "network/carry/RxCodeBiasCarry.hpp"
 #include "network/carry/RxPhaseBiasCarry.hpp"
 #include "network/carry/SlantIonoCarry.hpp"
+#include "network/carry/StationPositionPrior.hpp"
 #include "network/carry/ZwdCarry.hpp"
 
 #include "config/GnssConfig.hpp"
@@ -88,6 +89,7 @@ void networkHarvestLocalCarries(NetworkRun& run, const NetworkEpoch& ep, EpochEv
         networkHarvestRxClock(run, ep, border, blocks);
         networkHarvestRxCbBlock(run, ep, border, blocks);
         networkHarvestRxPbBlock(run, ep, border, blocks);
+        networkHarvestRxPosition(run, ep, border, blocks);
         networkHarvestZwd(run, ep, border, blocks);
         networkHarvestBorderEnd(run, ep, border);
         networkHarvestRxPhaseBias(run, ep);
@@ -389,7 +391,8 @@ StationHarvestBlock networkHarvestStationBlock(NetworkRun& run, const NetworkEpo
         && !(rxclk_blk_on && !R.pl_rxclk.empty())
         && !(rxcb_blk_on && !R.pl_cb.empty())
         && !(rpb_blk_on && !R.pl_rpb.empty())
-        && !(ctx.knobs.pc_on && !R.pl_pc.empty())) return sb;
+        && !(ctx.knobs.pc_on && !R.pl_pc.empty())
+        && !(ctx.knobs.pos_prior_on && R.pl_pos_present)) return sb;
     const std::size_t est_idx = static_cast<std::size_t>(est_index_of[i]);
     std::vector<Eigen::Index> cols;
     cols.reserve(R.pl_amb.size() + 1 + R.pl_iono.size() + R.pl_rxclk.size());
@@ -439,6 +442,12 @@ StationHarvestBlock networkHarvestStationBlock(NetworkRun& run, const NetworkEpo
     const bool pc_in_cols = ctx.knobs.pc_on && !R.pl_pc.empty();
     if (pc_in_cols)
         for (const PlPc& pp : R.pl_pc) cols.push_back(pp.col);
+    // The station's present position columns (east, north, up; network.station_position_prior),
+    // carried or born this epoch, after the phase colours and before the ZWD.
+    const Eigen::Index pos_row0 = static_cast<Eigen::Index>(cols.size());
+    if (ctx.knobs.pos_prior_on && R.pl_pos_present)
+        for (const Eigen::Index pcol : R.pl_pos)
+            if (pcol >= 0) cols.push_back(pcol);
     const bool zwd_in_cols = zwd_blk_on && R.pl_zwd_present
                              && R.pl_zwd.col >= 0;
     if (zwd_in_cols) cols.push_back(R.pl_zwd.col);
@@ -468,7 +477,7 @@ StationHarvestBlock networkHarvestStationBlock(NetworkRun& run, const NetworkEpo
     }
     // ---- The station's layout, recorded once ----
     sb.ok   = true;
-    sb.span = harvestBlockSpans(iono_row0, rxclk_row0, rxcb_row0, rxpb_row0, pc_row0,
+    sb.span = harvestBlockSpans(iono_row0, rxclk_row0, rxcb_row0, rxpb_row0, pc_row0, pos_row0,
                                 static_cast<Eigen::Index>(cols.size()), zwd_in_cols);
     sb.cols = std::move(cols);
     sb.xr   = std::move(xr);
@@ -495,14 +504,16 @@ void networkHarvestBorderEnd(NetworkRun& run, const NetworkEpoch& ep, HarvestBor
 
 std::array<BlockSpan, kBlockSegmentCount> harvestBlockSpans(
     Eigen::Index iono_row0, Eigen::Index rxclk_row0, Eigen::Index rxcb_row0,
-    Eigen::Index rxpb_row0, Eigen::Index pc_row0, Eigen::Index n_cols, bool zwd_in_cols) {
+    Eigen::Index rxpb_row0, Eigen::Index pc_row0, Eigen::Index pos_row0, Eigen::Index n_cols,
+    bool zwd_in_cols) {
     const Eigen::Index z = n_cols - (zwd_in_cols ? 1 : 0);
     return {{BlockSpan{0, iono_row0},
              BlockSpan{iono_row0, rxclk_row0 - iono_row0},
              BlockSpan{rxclk_row0, rxcb_row0 - rxclk_row0},
              BlockSpan{rxcb_row0, rxpb_row0 - rxcb_row0},
              BlockSpan{rxpb_row0, pc_row0 - rxpb_row0},
-             BlockSpan{pc_row0, z - pc_row0},
+             BlockSpan{pc_row0, pos_row0 - pc_row0},
+             BlockSpan{pos_row0, z - pos_row0},
              BlockSpan{z, zwd_in_cols ? Eigen::Index{1} : Eigen::Index{0}}}};
 }
 

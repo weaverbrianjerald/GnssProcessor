@@ -286,16 +286,28 @@ NetworkParamRegistry NetworkParamRegistry::build(const NetworkKnobs& k, const Gn
         // each station at its roster coordinate; the A6 linearity guard throws if one
         // reaches A_r).  Declared here so the parameter inventory's Pinned instances have
         // a kind; nothing about the solve is read from this entry.
+        //
+        // With network.station_position_prior the coordinate slots become local columns of the
+        // station's block, east, north and up offsets about the roster coordinate, carried in
+        // the block (network/carry/StationPositionPrior).  The q and birth stated are the
+        // horizontal axes'; up has its own (the source names both).  A position outlives a data
+        // gap, so the carry has no horizon: the gap adds q times its length.
         ParamSpec s;
-        s.estimated = s.carried = false;
-        s.q = 0.0;
-        s.q_rule = ParamQRule::None;
+        s.estimated = s.carried = k.pos_prior_on;
+        s.q = k.pos_prior_on ? k.pos_q_h : 0.0;
+        s.q_units = "m^2/s";
+        s.q_rule = k.pos_prior_on ? ParamQRule::RandomWalk : ParamQRule::None;
         s.var_floor_m2 = 0.0;
-        s.birth_var_m2 = kNaN;
-        s.gap_horizon_s = kNaN;
-        s.route = ParamRoute::NotCarried;
-        s.source = "held at the roster coordinate (networkSplitStation; network.station_marker_to_arp "
-                   "reduces it to the antenna reference point)";
+        s.birth_var_m2 = k.pos_prior_on ? k.pos_sigma_h_m * k.pos_sigma_h_m : kNaN;
+        s.gap_horizon_s = k.pos_prior_on ? std::numeric_limits<double>::infinity() : kNaN;
+        s.route = k.pos_prior_on ? ParamRoute::LocalBlock : ParamRoute::NotCarried;
+        s.source = k.pos_prior_on
+            ? "network.station_position_prior: east, north, up offsets in the station block; birth "
+              "network.station_position_sigma_h_m, network.station_position_sigma_u_m (0: up held); q "
+              "network.station_position_q_h_m2_s, network.station_position_q_u_m2_s; no gap horizon; frame "
+              "network.station_position_frame"
+            : "held at the roster coordinate (networkSplitStation; network.station_marker_to_arp "
+              "reduces it to the antenna reference point)";
         set(NetworkParamKind::RxPosition, std::move(s));
     }
     {

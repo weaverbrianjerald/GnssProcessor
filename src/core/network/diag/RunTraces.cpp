@@ -104,6 +104,7 @@ NetworkRunTraces::NetworkRunTraces(std::filesystem::path log_dir)
       prior_residual_trace_path(log_dir_ / "network_prior_residual.csv"),
       block_baarda_trace_path(log_dir_ / "network_block_baarda.csv"),
       congruence_trace_path(log_dir_ / "network_congruence.csv"),
+      station_position_trace_path(log_dir_ / "network_station_position.csv"),
       mdb_trace_path(log_dir_ / "network_mdb.csv"),
       vcf_trace_path(log_dir_ / "network_vcf.csv"),
       datum_graph_trace_path(log_dir_ / "network_datum_graph.csv"),
@@ -971,6 +972,16 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         else
             log->warn("Network (station congruence): failed to open trace {}",
                       congruence_trace_path.string());
+    }
+    if (nc.station_position_prior) {
+        // The carried position offsets, every 10 epochs (networkStationPositionTrace).  Flushed
+        // only at teardown, like the congruence screen's file above.
+        station_position_trace.open(station_position_trace_path);
+        if (station_position_trace)
+            station_position_trace << kStationPositionHeader;
+        else
+            log->warn("Network (station position prior): failed to open trace {}",
+                      station_position_trace_path.string());
     }
     if (nc.mdb) {
         // docs/record/SPEC_redundancy_census.md MDB-INC-1: the per-(constellation x
@@ -2745,6 +2756,7 @@ void NetworkRunTraces::closeAll() {
     // and because this file is the only place the per-station MDB table's inputs exist:
     // an unflushed tail would lose the deliverable the census was armed for.
     if (congruence_trace.is_open()) congruence_trace.close();
+    if (station_position_trace.is_open()) station_position_trace.close();
     if (estimability_trace.is_open()) estimability_trace.close();   // estimability dump
     // Added after INC-4; the relocation did not leave it to the destructor, so the rule
     // above does not cover it.  It is closed here so its tail is flushed at teardown

@@ -133,9 +133,15 @@ std::string premiseFailure(const RxIfbRule& r) {
     return why;
 }
 
-/// The note that explains a class's counts, where a rule or a fixed treatment does.
-std::string classNote(const ParamClass& c, const RxIfbRule& rule) {
-    if (c.kind == NetworkParamKind::RxPosition) return "pinned: held at the roster coordinate";
+/// The note that explains a class's counts, where a rule or a fixed treatment does.  A position
+/// class with estimated instances is the station position prior's (network.station_position_prior):
+/// the slots hold east, north and up offsets about the roster coordinate.
+std::string classNote(const ParamClass& c, const ParamClassCount& cnt, const RxIfbRule& rule) {
+    if (c.kind == NetworkParamKind::RxPosition)
+        return cnt.count(ParamDisposition::EstimatedLocal) > 0
+                   ? "carried in the station block: east, north, up offsets about the roster coordinate "
+                     "(network.station_position_prior)"
+                   : "pinned: held at the roster coordinate";
     if (RxIfbRule::governs(c)) {
         if (rule.drop)
             return fmt::format("rule rx_ifb: {} ({}); dropped: {}",
@@ -162,7 +168,7 @@ std::string absorbedNote(const ParamClassCount& cnt) {
 
 /// A class's whole note: the rule or fixed treatment, then the absorbed reasons.
 std::string fullNote(const ParamClass& c, const ParamClassCount& cnt, const RxIfbRule& rule) {
-    std::string note = classNote(c, rule);
+    std::string note = classNote(c, cnt, rule);
     const std::string abs = absorbedNote(cnt);
     if (!abs.empty()) note += (note.empty() ? "" : "; ") + abs;
     return note;

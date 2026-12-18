@@ -105,9 +105,9 @@ struct HarvestBorder {
 /// block build (the carry steps of network/assembly/StationBuild.hpp) must
 /// open a block on the same station-epochs; it pairs entries by block identity and row
 /// index, not by this order.
-enum class BlockSegment : int { Amb, Iono, RxClock, RxCodeBias, RxPhaseBias, PhaseColour, Zwd };
+enum class BlockSegment : int { Amb, Iono, RxClock, RxCodeBias, RxPhaseBias, PhaseColour, RxPosition, Zwd };
 /// Number of @ref BlockSegment values (array sizing of the per-segment spans).
-inline constexpr std::size_t kBlockSegmentCount = 7;
+inline constexpr std::size_t kBlockSegmentCount = 8;
 
 /// One segment's rows of the block: its first row and its column count (0: absent).
 /// @c row0 is the segment's first block row; @c n is its column (row) count.
@@ -121,13 +121,15 @@ struct BlockSpan { Eigen::Index row0{0}; /**< First block row of the segment. */
  * @param rxcb_row0   First row of the receiver code-bias segment.
  * @param rxpb_row0   First row of the receiver phase-bias segment.
  * @param pc_row0     First row of the phase-colour segment.
+ * @param pos_row0    First row of the station position segment (network.station_position_prior).
  * @param n_cols      The block's column count, the ZWD column included.
  * @param zwd_in_cols The ZWD column is the block's last.
  * @return Each segment's {first row, column count}, in BlockSegment order.
  */
 std::array<BlockSpan, kBlockSegmentCount> harvestBlockSpans(
     Eigen::Index iono_row0, Eigen::Index rxclk_row0, Eigen::Index rxcb_row0,
-    Eigen::Index rxpb_row0, Eigen::Index pc_row0, Eigen::Index n_cols, bool zwd_in_cols);
+    Eigen::Index rxpb_row0, Eigen::Index pc_row0, Eigen::Index pos_row0, Eigen::Index n_cols,
+    bool zwd_in_cols);
 
 /**
  * @brief The run's observed spacing between two carry stamps, in seconds, or 0 when it is not a

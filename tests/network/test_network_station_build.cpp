@@ -92,14 +92,15 @@ TEST(NetworkStationBuildTable, TopLevelStepsInWalkOrder) {
         "data_rows", "rx_ifb_recouple", "congruence_geometry", "phase_datum_pins",
         "anchor_level_hold", "glonass_anchors", "sim_zero_iono", "tropo_gradient_prior",
         "iono_constraint", "sd_ewl", "raim_columns", "carried_priors", "phase_colour_rows",
-        "zwd_birth_rows", "zwd_capture"};
+        "zwd_birth_rows", "rx_position_rows", "zwd_capture"};
     EXPECT_EQ(buildNames(), want);
 }
 
 TEST(NetworkStationBuildTable, CarryStepsInWalkOrder) {
     const std::vector<std::string> want = {
         "ambiguity", "slant_iono_block", "rx_clock_block", "rx_cb_block", "rx_pb_block",
-        "phase_colour_block", "local_block", "oracle_pin", "ring_hold", "zwd", "rx_cb",
+        "phase_colour_block", "rx_position_block", "local_block", "oracle_pin", "ring_hold", "zwd",
+        "rx_cb",
         "coupling_region", "prior_finalize"};
     EXPECT_EQ(carryNames(), want);
 }
@@ -137,7 +138,7 @@ TEST(NetworkStationBuildOrder, RowsFollowTheTableOrder) {
     const std::vector<CK> rows = {CK::DataCode, CK::AmbiguityPin, CK::AnchorLevelHold,
                                   CK::GloIfbAnchor, CK::SimZeroIono, CK::TropoGradientPrior,
                                   CK::ShIonoTie, CK::SdEwl, CK::CouplingScalar,
-                                  CK::PhaseColourBirth, CK::ZwdBirth};
+                                  CK::PhaseColourBirth, CK::ZwdBirth, CK::RxPositionPrior};
     for (std::size_t j = 1; j < rows.size(); ++j)
         EXPECT_LT(firstBuildStep(rows[j - 1]), firstBuildStep(rows[j])) << j;
 }
@@ -159,7 +160,8 @@ TEST(NetworkStationBuildOrder, BlockColumnsAreCollectedBeforeTheBlock) {
     EXPECT_LT(carryIndex("rx_clock_block"), carryIndex("rx_cb_block"));
     EXPECT_LT(carryIndex("rx_cb_block"), carryIndex("rx_pb_block"));
     EXPECT_LT(carryIndex("rx_pb_block"), carryIndex("phase_colour_block"));
-    EXPECT_LT(carryIndex("phase_colour_block"), carryIndex("local_block"));
+    EXPECT_LT(carryIndex("phase_colour_block"), carryIndex("rx_position_block"));
+    EXPECT_LT(carryIndex("rx_position_block"), carryIndex("local_block"));
     EXPECT_LT(carryIndex("local_block"), carryIndex("coupling_region"));
 }
 

@@ -67,11 +67,14 @@ namespace GnssProcessor {
         BlockRxCbCarry,           ///< Whitened local carry block row whose primary column is a receiver code bias (RXCB-IN-BLOCK).
         BlockRxPbCarry,           ///< Whitened local carry block row whose primary column is an eq34 receiver phase bias (network.phase_datum_eq34_rpb_in_block).
         BlockPhaseColourCarry,    ///< Whitened local carry block row whose primary column is a phase colour.
+        BlockRxPositionCarry,     ///< Whitened local carry block row whose primary column is a station position offset (network.station_position_prior).
         // --- Station phase-colour prior rows --------------------------------
         PhaseColourBirth,         ///< The stationary prior row of a phase-colour column with no live carry.
         PhaseColourBackstop,      ///< The stationary prior row of a carried phase-colour column whose carry did not fold.
         // --- Station wet-delay prior row ------------------------------------------------
         ZwdBirth,                 ///< The wet delay's birth row: climatology at sigma x root(stations), where no carried value folded (network.zwd_birth_prior_sigma_m).
+        // --- Station position prior row ----------------------------------------------
+        RxPositionPrior,          ///< A station position offset's birth row (0 at the birth sigma) or backstop row (the carried offset, where its carry did not fold) (network.station_position_prior).
         // --- Station priors (the diagonal channels) ------------------------------------
         PriorAmbiguityCarry,      ///< Diagonal carried prior on an ambiguity (leveling carry, diagonal route).
         PriorZwdCarry,            ///< Diagonal carried prior on the wet delay (B9).

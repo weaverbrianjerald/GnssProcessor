@@ -876,6 +876,8 @@ void rxcbFromSnapshot(const NetworkStateSnapshot& snap, NetworkRunContext& ctx) 
 
 const std::vector<FieldDecl> kStationFields = {
     // name, was, persistence, record, fingerprint, to_snapshot, from_snapshot, rows
+    {"pos", "", Persist::ColdStart, "", "",   // no former member: new with network.station_position_prior
+     nullptr, nullptr, &stationRows<&S::pos>},
     {"zwd", "zwd_carry", Persist::Record, "Z", "",
      &zwdToSnapshot, &zwdFromSnapshot, &stationRows<&S::zwd>},
     {"zwd_edge", "", Persist::ColdStart, "", "",   // no former member: new with the wet delay's re-coupling identity rows (card ZTL)
@@ -1519,6 +1521,7 @@ const std::vector<EntityWriterRow> kEntityWriters = {
     {"networkRxGfDatumTally", "network/carry/RxCodeBiasCarry.cpp", "stations"},
     {"networkHarvestRxPbBlock", "network/carry/RxPhaseBiasCarry.cpp", "stations"},
     {"networkHarvestSlantIonoBlock", "network/carry/SlantIonoCarry.cpp", "los"},
+    {"networkHarvestRxPosition", "network/carry/StationPositionPrior.cpp", "stations"},
     {"networkHarvestZwd", "network/carry/ZwdCarry.cpp", "stations"},
     {"networkZwdEventResponse", "network/carry/ZwdCarry.cpp", "stations"},
     {"networkDdFrac", "network/diag/DdFrac.cpp", "constellations"},

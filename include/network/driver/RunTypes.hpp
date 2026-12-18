@@ -1637,6 +1637,21 @@ struct StationAssembly {
     long long pc_fallback_folds{0}; ///< Carried columns folded by the per-column fallback.
     long long zwd_birth_rows{0};    ///< The wet delay's birth row folded this station-epoch (0 or 1; network.zwd_birth_prior_sigma_m).
     long long zwd_birth_fallback_rows{0};  ///< Of those, rows on the fallback mean (no GPT3 value at the station).
+    // --- The station position prior (network.station_position_prior; network/carry/StationPositionPrior.hpp) ---
+    /// The block's east, north and up columns this epoch (A_r columns; -1: the axis is held or unobserved).
+    /// Written by networkStationPositionBlockCols, read by the birth step and the harvest.
+    std::array<Eigen::Index, 3> pl_pos{{-1, -1, -1}};
+    bool pl_pos_present{false};   ///< At least one position column is in this epoch's block (the harvest's record).
+    /// Per axis: the carried offset folded this epoch (through the whitened block, or the scalar row
+    /// when the block was not positive definite).  An axis with a carry that did not fold takes the
+    /// backstop row; an axis without a carry takes the birth row.
+    std::array<bool, 3> pl_pos_folded{{false, false, false}};
+    std::vector<Eigen::Index> pos_refused;   ///< Position columns the block's scalar screen refused (no fold).
+    long long pl_blk_pos_cols{0};        ///< Position columns that became rows of the whitened block.
+    long long pl_blk_pos_not_folded{0};  ///< Position columns pushed to a block that was not positive definite.
+    long long pos_birth_rows{0};         ///< Birth rows (offset 0 at the birth sigma) on axes with no carry.
+    long long pos_backstop_rows{0};      ///< Backstop rows (the carried offset, its variance) on axes whose carry did not fold.
+    long long pos_fallback_rows{0};      ///< Position columns folded by the scalar coupling row after a block that was not positive definite.
     int pl_cb_datum_rows{0};   ///< Zero-mean DCB prior rows folded this station-epoch (RXCB-DATUM; summed serially).
     /// The receiver geometry-free datum's records, one per DCB column (network.rx_gf_datum
     /// birth_prior or hard; empty under prior_refold).  Summed serially by networkRxGfDatumTally.

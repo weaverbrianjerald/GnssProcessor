@@ -119,6 +119,7 @@ NetRowClass rowClassOfKind(ContributionKind k, double w) {
         case CK::PhaseColourBirth:
         case CK::PhaseColourBackstop:
         case CK::ZwdBirth:
+        case CK::RxPositionPrior:
             return (w >= kNetPivotPinWeight) ? NetRowClass::PivotPin : NetRowClass::LocalPinRow;
         default:
             // Unset, a diagonal prior kind or a shared kind: no station row should carry
