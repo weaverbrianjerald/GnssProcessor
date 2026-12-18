@@ -4370,7 +4370,10 @@ namespace GnssProcessor {
          *        next week's when it is under the first: the week's roll between them), at
          *        its held coordinate, cold, without a station-user (an out-and-back); it
          *        requires @ref station_verdict_return (the loader fails without it).  Inert
-         *        without @ref station_verdict.  Default empty.
+         *        without @ref station_verdict.  A test instrument: its times are times of week, so
+         *        in a run longer than a week an entry names the same time in every week, and a
+         *        warm resume keeps a planted station out but not its return time (the station
+         *        memory does not carry it).  Default empty.
          */
         std::vector<std::string> station_verdict_plant;
         /**
