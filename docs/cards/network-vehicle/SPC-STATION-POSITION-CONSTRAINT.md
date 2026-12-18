@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_t7/` (test 7), `D:/GnssProcessorSupport/runs_spp/` (round 41's simulator tests and the opened cases of rounds 42 and 42b), `D:/GnssProcessorSupport/runs_spc146/` (2026 day 146), `D:/GnssProcessorSupport/runs_rq/` (the regional earthquake).
 - **source:** the design `D:/GnssProcessorSupport/gates/station_position_2026-12-17/POSITION_PRIOR_SPEC.md` (sections 1 to 11); test 7's record `.../t7/RECORD.md`; round 41's build record `.../r41/ENGINE_m1217r41.json` and tests `.../ROUND41_TESTS.md`; the pinned baseline of the same planted errors, round22-prep's `D:/GnssProcessorSupport/gates/station_faults_2026-12-17/sfp/SFP_RESULTS.md`; rounds 42 and 42b in the same gate folder: `ROUND42_OPEN.md`, `DESK_B_TRIGGER.md`, `ROUND42_DAY146.md`, `ROUND42B_ORACLE.md`, `ROUND42B_DESK.md`, `ADOPTION_EDGE_NOTES.md`, `RQ_EARTHQUAKE.md`.
 
-**Outcome.** Open, and not field-runnable: the re-coupling edge (the position re-born at every return of a station to the solve) is not built (section 12). Step 1 is built and byte-identical when off. With every coordinate right a 1 mm prior costs nothing, on the simulator and on 2026 day 146. Wrong coordinates on the pin cost 4 to 12 points of held share (the 2024 file, replaced). A station opened from the first epoch learns its error with 0 wrong holds on the simulator, but on day 146 one station locked a wrong position at its first holds. Opened after holds were made with a 50 cm error, a station learns nothing. A jump answered by opening within minutes is learned in two minutes with 0 wrong holds, at a leaf and at the root, the frame undisturbed. A station opened by mistake costs nothing measurable.
+**Outcome.** Open, and not field-runnable: the re-coupling edge (the position re-born at every return of a station to the solve) is not built (section 12). Step 1 is built and byte-identical when off. With every coordinate right a 1 mm prior costs nothing, on the simulator and on 2026 day 146. Wrong coordinates on the pin cost 4 to 12 points of held share (the 2024 file, replaced). A station opened from the first epoch learns its error with 0 wrong holds on the simulator, but on day 146 one station locked a wrong position at its first holds. Opened after holds were made with a 50 cm error, a station learns nothing. A jump answered by opening on the epoch of its step is learned in two minutes with 0 wrong holds, at a leaf and at the root, the frame undisturbed. A regional earthquake (20 stations moved at once) is not: opened three minutes after the move, none of the 20 learns its move, and the region's users settle at 6 to 8 cm against 2 in every posture run. A station opened by mistake costs nothing measurable.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -312,3 +312,48 @@ taken out at the times of the pull.
 regional earthquake on the simulator, the 20 stations nearest one point moved at 02:00 (50 cm to 2 cm, away from the
 point, with subsidence), answered by the pin, the verdict, and the prior at 1 mm and 2 mm with the 20 (or all 60)
 opened at 02:03 or 02:20.
+
+### Addendum 2026-12-18 06:10 to section 11: the jumps were opened on the epoch of their step
+
+The jumps e7 and e8 are planted as six shakes within 5 cm from 02:00:00 to 02:02:30 and a step of -23 cm east and +7
+cm up in the held coordinate at 02:03:00, which makes the 20 cm (`network_events.csv`, station_step rows). The station
+was opened at 02:03:00, the epoch of that step, so the prior never carried the step for one epoch. Section 11's
+results stand as read, but they show an opening on the step's own epoch, not "within minutes of the move" (its
+conclusion 1). The verdict acts from the epoch after the one it names. Section 13 shows an opening three minutes after
+the move.
+
+## 13. Results, 2026-12-18 06:05: a regional earthquake on the simulator (RQ0 to RQ4)
+
+Forecast and full tables: `D:/GnssProcessorSupport/gates/station_position_2026-12-17/RQ_EARTHQUAKE.md`; runs
+`D:/GnssProcessorSupport/runs_rq/_rap_RQ_RQ{0..4}_sim_6` with 22 users each (engine m1218r42b). At 02:00:00 the 20
+network stations nearest one point (35 N, 20 W) move at once, 50 cm at the nearest (S48) to 2 cm at the twentieth,
+away from the point, with an up of -0.3 times the horizontal (`network.inject` station_step, one epoch). RQ0 the pin;
+RQ1 the pin with the verdict (build 1); RQ2 the prior at 1 mm and 2 mm with the 20 opened at 20 cm and 20 cm from
+02:03:00; RQ3 the same from 02:20:00; RQ4 all 60 opened from 02:03:00. The users inside are those at four moved sites
+and SZZ (11 users), outside those at six still sites (12).
+
+| | RQ0 pin | RQ1 verdict | RQ2 20 open 02:03 | RQ3 20 open 02:20 | RQ4 60 open 02:03 |
+|---|---|---|---|---|---|
+| WRONG held link-epochs (ctl and t1a 0) | 21,420 | 13,879 | 8,135 | 11,696 | 7,879 |
+| network held share, 03:00 to 06:31 (t1a 0.910) | 0.803 | 0.802 | 0.871 | 0.845 | 0.871 |
+| the moved 20 within 1 cm horizontal at any time read | | | 0 | 0 | 0 |
+| the largest moved station's error at 06:30, horizontal (cm) | | | 31.0 | 43.4 | 31.2 |
+| users WRONG (free of frames) | 0 | 0 | 0 | 0 | 0 |
+| inside: settled 3D median (ctl 2.15 cm) | 7.78 | 7.12 | 6.40 | 5.79 | 6.64 |
+| inside: users that never hold | 6 | 3 | 0 | 3 | 0 |
+| inside: the 5 GS users' first lasting hold, median (ctl 21.5 min) | never | never | 144.5 | never | 145.0 |
+| outside: settled 3D median (ctl 1.64 cm) | 1.64 | 1.61 | 1.66 | 1.65 | 1.74 |
+
+1. The earthquake breaks the region's users in every posture run, and the users outside are untouched. No user holds a
+   wrong integer.
+2. The verdict of build 1 names one station (S48, SUSPECT 02:00:00, OUT 02:01:00) and leaves the 19 others in.
+3. Opened three minutes after the move, the 20 (or all 60) do not learn their moves and state 0.9 to 1.4 mm while
+   wrong by up to 31 cm. Between the move and the opening the tight prior carried it for six epochs: at the moved
+   stations 64 block outliers at 02:01:00 and 34 ring-fix releases at 02:02:00 (t1a: 17 and 13 over 15 minutes), so the
+   holds were gone before the opening (shown) and the error shared out to other states (likely, not read).
+4. Rule F's two signals name the region within one minute. RAIM's station attribution names 13 of the 20 at 02:00:00
+   itself. At 02:01:00 the congruence screen estimates a coordinate offset at 17 of the 20 (and one still station), every
+   one within 45 degrees of the true error, correlation 0.99, 58 % of its size. Attribution to one station is the wrong
+   question in an earthquake. The screen already gives each station's error and direction.
+5. Not known: whether an opening on the move's own epoch, or the next one, learns 20 moves at once, and whether e7
+   opened one epoch after its step still learns.
