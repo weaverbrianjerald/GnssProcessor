@@ -185,3 +185,14 @@ days). The managing session decided the rule (2026-12-18): the fraction signal a
 first hour, or the pull at 5 for two windows, in the verdict's table; the response a sequence (opened, then closed when
 the signal falls once the position has settled, else out); built only after item A and the false-alarm rate on observed
 data.
+
+### Addendum 2026-12-18 02:11: the leaf's up is the leaf's own, not the error
+
+The managing session read section 9 (2026-12-18): the same carried up of about +1.5 cm at S48 appears when the station
+is right and opened (t1o48, +1.48 cm at 06:31) as when it is 5 or 50 cm off in east (+1.53 and +1.56 cm). The up is
+therefore the leaf's own weak height under an opening of 5 cm / 10 cm, not the planted error, which has no up component.
+The GS user at S48 carries +1.67 cm of mean up error in the pinned control, so the cause is likely in the simulated data
+around S48 (not read). The fraction signal's coincidence with contradicted holds on observed data (section 9, item B)
+goes to the held-link audit (HLA) as a finding of its own. Next on the simulator, before the response is built: the station opened at
+the time the rule speaks, at one setting that does not know the error's size, and a jump answered by opening in place of
+taking the station out.
