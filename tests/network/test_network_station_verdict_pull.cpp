@@ -330,7 +330,10 @@ TEST(StationVerdictPullEpochs, RuleKNamingAfterAnAdoptionIsProvedAgain) {
     // six windows of rows, adopted two windows later; rule K names it again after the return.
     const auto off = [](int) { return 0.002; };
     const auto frac = [](int s) { return s == 3 ? 6 : 1; };
-    for (int e = 0; e < 20 * kEpochsPerWindow && p.rec(3).state != S::Out; ++e) p.step(off, frac);
+    // A station's verdict record is made at its first epoch: step before reading it.
+    do {
+        p.step(off, frac);
+    } while (p.rec(3).state != S::Out && p.epoch < 20 * kEpochsPerWindow);
     ASSERT_EQ(p.rec(3).state, S::Out);
     for (int e = 0; e < 2 * kEpochsPerWindow; ++e) p.step(off, frac);
     p.returnAt(3, /*held=*/false);
