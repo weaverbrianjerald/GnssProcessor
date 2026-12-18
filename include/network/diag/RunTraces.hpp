@@ -380,6 +380,13 @@ namespace GnssProcessor {
         "d_e,d_n,d_u,T_raw,t,sigma0,raw_formal,sigma0_warm,sigma0_neff,"
         "mdb_e,mdb_n,mdb_u,mdb_s_e,mdb_s_n,mdb_s_u,"
         "eig_min,eig_max,null_e,null_n,null_u,block_flag,reported\n";
+    /// network_station_position.csv header (network.station_position_prior,
+    /// network/carry/StationPositionPrior.hpp): one row per station with a carried position, every
+    /// 10 epochs.  `e_m/n_m/u_m` are the carried offsets of the station from its roster coordinate
+    /// (m, east, north, up; empty for an axis not carried, such as up held at sigma 0), and
+    /// `sig_e_m/sig_n_m/sig_u_m` their conditional sigmas (m).
+    inline constexpr const char* kStationPositionHeader =
+        "week,tow,station,e_m,n_m,u_m,sig_e_m,sig_n_m,sig_u_m\n";
     /// network_datum_graph.csv header (docs/record/SPEC_datum_graph_census.md INC-2).
     /// One row per (epoch × constellation) the census touched: tier 1 saw the
     /// constellation, or a tier-2 cell or a contingency identity named it.  The
@@ -797,6 +804,8 @@ namespace GnssProcessor {
         const std::filesystem::path block_baarda_trace_path;    ///< path of network_block_baarda.csv
         std::ofstream congruence_trace;                         ///< docs/record/SPEC_redundancy_census.md CG-INC-1..3 per-station coordinate-offset rows (the MDB table's source).
         const std::filesystem::path congruence_trace_path;      ///< path of network_congruence.csv
+        std::ofstream station_position_trace;                   ///< network.station_position_prior: the carried position offsets (networkStationPositionTrace).
+        const std::filesystem::path station_position_trace_path;   ///< path of network_station_position.csv
         /// Baarda reliability (MDB) census (network.mdb; docs/record/SPEC_redundancy_census.md
         /// MDB-INC-1), the headline product: one row per (constellation x row
         /// class) per epoch that binned a row, with the formal MDB distribution (median

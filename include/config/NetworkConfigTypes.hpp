@@ -2904,6 +2904,33 @@ namespace GnssProcessor {
         /// largest absolute value, the minutes with the median beyond the bound and the first such epoch, in
         /// the live record and at run end.  Needs network.carry_zwd (the values it reads).  0 (default): off.
         double zwd_climatology_alarm_m{0.0};
+        /// @c network.station_position_prior: carry each station's east, north and up offsets about its
+        /// roster coordinate as three columns of the station's whitened block (network/carry/StationPositionPrior).
+        /// The columns are born at zero under @ref station_position_sigma_h_m and @ref station_position_sigma_u_m,
+        /// walk at @ref station_position_q_h_m2_s and @ref station_position_q_u_m2_s, and the network's common
+        /// translation is held by @ref station_position_frame.  The geometry stays evaluated at the roster
+        /// coordinate; only the offsets are estimated.  Needs the station block (network.ambiguity_vehicle
+        /// float_kf, or network.phase_leveling_local_block with network.carry_conditional_coupling): the loader
+        /// refuses it otherwise.  Fingerprinted when on.  False (default): every coordinate is held, byte-identical.
+        bool station_position_prior{false};
+        /// @c network.station_position_sigma_h_m: the birth sigma of the east and north offsets (m), each axis.
+        /// No default: the loader refuses the prior without a value above 0.  The coordinate's own error, not
+        /// the part every station shares (the frame condition holds that).
+        double station_position_sigma_h_m{0.0};
+        /// @c network.station_position_sigma_u_m: the birth sigma of the up offset (m).  No default: the loader
+        /// refuses the prior without the key.  0 keeps up held at the coordinate (two columns, east and north).
+        double station_position_sigma_u_m{0.0};
+        /// @c network.station_position_q_h_m2_s: the random walk of the east and north offsets (m^2/s), each
+        /// axis.  0 (default): a static unknown, learned and kept.
+        double station_position_q_h_m2_s{0.0};
+        /// @c network.station_position_q_u_m2_s: the random walk of the up offset (m^2/s).  0 (default): static.
+        double station_position_q_u_m2_s{0.0};
+        /// @c network.station_position_frame: how the network's common translation is held.  "rate_nnt"
+        /// (default): after each harvest the mean change of the carried positions over the stations carried
+        /// before it is removed from every harvested station (a no-net-translation condition on the rate), so
+        /// the frame stays the roster's mean and a station leaving or joining steps nothing.  "none": the
+        /// common translation is left to the data and the priors (a test of what the condition prevents).
+        std::string station_position_frame{"rate_nnt"};
         /// A network station contributes, as code-only rows, every allow-listed band-1
         /// code it reports for a satellite besides the code its canonical latch selected
         /// (docs/record/refound/SCC_second_code_channel_2026-09-21.md, R1).

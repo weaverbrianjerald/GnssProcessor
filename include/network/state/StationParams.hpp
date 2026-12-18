@@ -7,7 +7,8 @@
  *
  * ### What the set is
  *
- * A station's model is a list of columns: the receiver position (held, never estimated), the
+ * A station's model is a list of columns: the receiver position (held, or with
+ * network.station_position_prior east, north and up offsets about it), the
  * receiver clock, the zenith wet delay, and the families the network allocates per
  * station (inter-system biases, slant ionosphere and phase colour per satellite, ambiguities
  * per satellite and signal, receiver phase and code biases), together with the shared border
@@ -160,7 +161,7 @@ struct SeedLatches {
 struct StationParams {
     std::vector<LocalSlot> slots;   ///< Every parameter, in column order.
 
-    std::array<int, 3> position{-1, -1, -1};   ///< Slots of the receiver position components (x, y, z).
+    std::array<int, 3> position{-1, -1, -1};   ///< Slots of the receiver position components (x, y, z; with network.station_position_prior the split's columns are east, north and up offsets).
     int clock{-1};                              ///< Slot of the receiver clock.
     int zwd{-1};                                ///< Slot of the zenith wet delay.
     /// Slots of the troposphere gradients, north and east; -1 unless the network estimates
@@ -361,7 +362,8 @@ std::string stateLabel(const LocalSlot& slot, std::size_t index);
 /**
  * @brief The set of a station before its first epoch: the fixed layout.
  *
- * Slots 0 to 2 are the receiver position (held at @p position, never estimated), slot 3 the
+ * Slots 0 to 2 are the receiver position (held at @p position, or with
+ * network.station_position_prior estimated as east, north and up offsets about it), slot 3 the
  * receiver clock, slot 4 the zenith wet delay; under network.estimate_tropo_gradients slots 5
  * and 6 the north and east troposphere gradients; then one inter-system bias for each active
  * constellation other than the time reference, in the order of the configuration's list.

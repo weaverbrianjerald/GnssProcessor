@@ -288,12 +288,23 @@ void networkSplitStation(const GnssConfig& config_, NetStation& st, const Networ
     }
 
     const int pos = st.params.position[0];  // 0
+    // The station position prior (network.station_position_prior): the coordinate slots become
+    // local columns, east and north always, up only with a birth sigma above 0.  Their entries
+    // are rotated to east, north and up below, so each column is an offset about the held
+    // coordinate along one local axis.  Off: every coordinate slot is pinned, as before.
+    const NetworkConfig& pos_nc = config_.getNetworkConfig();
+    const bool pos_est = pos_nc.station_position_prior && pos >= 0 && st.ecef.norm() > 1.0;
+    const bool pos_up_est = pos_est && pos_nc.station_position_sigma_u_m > 0.0;
+    const auto positionHeld = [&](int c) {
+        if (!pos_est) return true;
+        return c == pos + 2 && !pos_up_est;
+    };
     std::vector<int> local_cols;
     local_cols.reserve(static_cast<size_t>(nstate));
     std::vector<Eigen::Index> local_of(static_cast<std::size_t>(nstate), -1);   // slot -> A_r column
     for (int c = 0; c < static_cast<int>(nstate); ++c) {
         ParamDisposition& disp = col_disp[static_cast<std::size_t>(c)];
-        if (c == pos || c == pos + 1 || c == pos + 2) {          // coords fixed
+        if ((c == pos || c == pos + 1 || c == pos + 2) && positionHeld(c)) {   // coords fixed
             disp = ParamDisposition::Pinned;
             continue;
         }
@@ -352,8 +363,11 @@ void networkSplitStation(const GnssConfig& config_, NetStation& st, const Networ
     // never fires and the output is byte-identical; the throw is caught by the
     // produce-phase try/catch (per-station, thread-safe), which dispositions the
     // failed station.
+    // With the position prior on, an east, north or up column is allowed here: it is
+    // linear by construction, an offset about the held coordinate, with the geometry
+    // evaluated at that coordinate (the offset is never fed back into the geometry).
     for (int lc : local_cols) {
-        if (lc == pos || lc == pos + 1 || lc == pos + 2) {
+        if ((lc == pos || lc == pos + 1 || lc == pos + 2) && positionHeld(lc)) {
             throw std::runtime_error(fmt::format(
                 "Network splitStation: position column {} of station '{}' survived "
                 "into the linear local block A_r. The network holds all station "
@@ -374,6 +388,19 @@ void networkSplitStation(const GnssConfig& config_, NetStation& st, const Networ
             const Eigen::Index bc = border_of[s];
             if (bc >= 0 && border_owner[static_cast<std::size_t>(bc)] == p.slot) A_s(r, bc) = p.value;
             if (local_of[s] >= 0) A_r(r, local_of[s]) = p.value;
+        }
+    }
+    // The position columns hold east, north and up, not x, y and z: each row's entry is its
+    // ECEF partial times the station's ENU-to-ECEF rotation (the congruence screen's
+    // row_pos_enu), dy/d(d_ENU) = dy/d(d_ECEF) R_enu2ecef.  The held up axis, if any, keeps
+    // its share in the rotation and has no column.
+    if (pos_est && pos + 2 < static_cast<int>(nstate)) {
+        const Coordinates::Llh llh = Coordinates::ecefToLlh(st.ecef);
+        const Eigen::Matrix3d R_enu2ecef = Coordinates::enuToEcefMatrix(llh.lat_rad, llh.lon_rad);
+        const Eigen::MatrixXd g_enu = slotColumns(rows, pos, 3) * R_enu2ecef;
+        for (int a = 0; a < 3; ++a) {
+            const Eigen::Index col = local_of[static_cast<std::size_t>(pos + a)];
+            if (col >= 0) A_r.col(col) = g_enu.col(a);
         }
     }
     // A station-epoch with a receiver IFB column in the block counts once.

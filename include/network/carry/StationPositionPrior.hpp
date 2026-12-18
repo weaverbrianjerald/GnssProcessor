@@ -1,0 +1,172 @@
+#pragma once
+/**
+ * @file StationPositionPrior.hpp
+ * @brief The stochastic constraint on the station positions (network.station_position_prior):
+ *        each station's east, north and up offsets about its roster coordinate, carried in the
+ *        station's whitened block, and the no-net-translation condition that holds the frame.
+ *
+ * Without the prior every coordinate is held: a coordinate error of a few centimetres has
+ * nowhere to go but the station's floats, its clock and its atmosphere, and a hold decided while
+ * the floats carry it is a wrong hold (the 2024 reference file holds 9 stations 2 to 6 cm off
+ * the IGS daily solutions; three of the five stations whose holds the post-fit phase contradicts
+ * are among them).  With the prior each station's coordinate slots become local columns, rotated
+ * to east, north and up, born at 0 (the roster coordinate) under the birth sigmas and carried in
+ * the station's block like every other station-local carry, so the offset is learned once and
+ * kept, and the floats stop absorbing it.  The geometry stays evaluated at the roster coordinate:
+ * the offset is linear by construction and never moves the point the rows are linearized at.
+ *
+ * The pieces, in the epoch's order:
+ *   1. The split (network/assembly/StationSplit.cpp) makes the three slots EstimatedLocal (up
+ *      only with a birth sigma above 0) and rotates their entries to east, north and up.
+ *   2. Carry step `rx_position_block` (@ref networkStationPositionBlockCols) pushes each axis
+ *      with a carried offset into the block, at its carried value and variance plus q times the
+ *      gap.  A position outlives a data gap: there is no horizon.
+ *   3. The block (network/carry/Coupling.cpp) folds them; on a block that is not positive
+ *      definite each takes the scalar coupling row.  The fold is recorded per axis.
+ *   4. Build step `rx_position_rows` (@ref networkStationPositionRows) records the station's
+ *      position columns for the harvest and writes one row on each axis that folded nothing: the
+ *      birth row (0 at the birth sigma) where no carry exists, else the backstop row (the carried
+ *      offset at its variance, without its cross terms).
+ *   5. The harvest (@ref networkHarvestRxPosition) stashes each axis's posterior with its border
+ *      regression and its row of the station's harvest block, then applies the frame condition:
+ *      the mean change, in ECEF, of the stations carried before this harvest is removed from
+ *      every station harvested now (network.station_position_frame "rate_nnt").  The roster's
+ *      mean stays the frame, and a station leaving or joining steps nothing.
+ *   6. The trace (@ref networkStationPositionTrace, network_station_position.csv, every 10
+ *      epochs) and the run-end report (@ref networkStationPositionRunEnd).
+ *
+ * Not in this step: the snapshot record (the carry is ColdStart: a warm resume rebirths every
+ * station at its roster coordinate), the station verdict's responses, and the innovation test.
+ *
+ * Off (the default): the split pins the slots, every step, the harvest, the observer and the
+ * report return at once, and the run is byte-identical.
+ */
+
+#include <Eigen/Dense>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace GnssProcessor {
+
+struct NetworkRun;               // network/driver/Run.hpp
+struct NetworkEpoch;             // network/driver/Epoch.hpp
+struct NetworkRunContext;        // network/state/RunContext.hpp
+struct NetworkRunEndView;        // network/runend/RunEnd.hpp
+struct StationAssembly;          // network/driver/RunTypes.hpp
+struct StationBuild;             // network/assembly/StationBuild.hpp
+struct StationCarryFrame;        // network/assembly/StationBuild.hpp
+struct HarvestBorder;            // network/carry/LocalCarryHarvest.hpp
+struct StationHarvestBlock;      // network/carry/LocalCarryHarvest.hpp
+enum class StationStep : std::uint8_t;   // network/assembly/StationBuild.hpp
+
+/// The run's counters of the station position prior (a base of NetworkServiceCounters).
+struct StationPositionCounters {
+    long long n_pos_birth_rows{0};       ///< Birth rows (0 at the birth sigma), axes with no carry.
+    long long n_pos_backstop_rows{0};    ///< Backstop rows (the carried offset), axes whose carry did not fold.
+    long long n_pos_block_cols{0};       ///< Position columns folded as rows of the whitened block.
+    long long n_pos_fallback_rows{0};    ///< Position columns folded by the scalar coupling row (block not positive definite).
+    long long n_pos_not_folded{0};       ///< Position columns pushed to a block that was not positive definite.
+    long long n_pos_stash{0};            ///< Axis entries harvested.
+    long long n_pos_stash_fail{0};       ///< Axis harvests refused (non-finite value or variance): the axis is born again.
+    long long n_pos_frame_epochs{0};     ///< Harvests at which the frame condition removed a mean (two or more stations in the frame set).
+    long long n_pos_frame_over_01mm{0};  ///< Of those, harvests whose removed mean exceeded 0.1 mm.
+    double    pos_frame_max_m{0.0};      ///< The largest removed mean (m, ECEF norm).
+    std::vector<double> pos_frame_removed_m;   ///< Every removed mean (m, ECEF norm), for the median.
+    long long n_pos_trace_rows{0};       ///< Rows written to network_station_position.csv.
+};
+
+/**
+ * @brief The mean change of a set of carried positions, in ECEF: the translation the frame
+ *        condition removes.
+ * @param d_ecef Each frame station's change of its carried position since the last harvest
+ *               (ECEF, m).
+ * @return The mean of @p d_ecef; zero for fewer than two stations (one station alone defines no
+ *         common mode to remove: its change is its own).
+ */
+Eigen::Vector3d stationPositionFrameMean(const std::vector<Eigen::Vector3d>& d_ecef);
+
+/**
+ * @brief The east, north and up of an ECEF vector at a station, as the split rotates the rows.
+ * @param d_ecef   The vector (ECEF, m).
+ * @param ecef_sta The station's coordinate (ECEF, m).
+ * @return R^T d_ecef, with R the ENU-to-ECEF rotation at the station's latitude and longitude.
+ */
+Eigen::Vector3d stationPositionEnuOf(const Eigen::Vector3d& d_ecef, const Eigen::Vector3d& ecef_sta);
+
+/**
+ * @brief Carry step `rx_position_block`: the station's carried position offsets as columns of
+ *        its block.
+ * A row of kStationCarrySteps (network/assembly/StationBuild.hpp), before `local_block`.  For each
+ * axis with a local column and a carried entry, pushes a LocalBlockCol (is_rx_pos, linearization
+ * point 0, the entry itself as the carry, variance var + q gap with the axis's q) into
+ * carry.pos_bc.  An axis without a carry is not pushed: its birth row follows in
+ * @ref networkStationPositionRows.  Returns at once unless the prior is on and the carry injects.
+ * @param carry The station's carry frame (written: pos_bc).
+ */
+void networkStationPositionBlockCols(StationCarryFrame& carry);
+
+/**
+ * @brief Build step `rx_position_rows`: the record of the station's position columns and the
+ *        rows on axes that folded nothing.
+ * A row of kStationBuildSteps, after `zwd_birth_rows`; its kind: RxPositionPrior.  Records
+ * R.pl_pos and R.pl_pos_present (the harvest's layout).  On each axis whose carry did not fold:
+ * the backstop row (the carried offset at var + q gap) where a carry exists, else the birth row
+ * (0 at the axis's birth sigma).  Records: pos_birth_rows, pos_backstop_rows.  Returns at once
+ * unless the prior is on.
+ * @param build One station's build.
+ * @return StationStep::Next.
+ */
+StationStep networkStationPositionRows(StationBuild& build);
+
+/**
+ * @brief PASS B serial tally: the position prior's rows and folds of every station into the
+ *        run's counters.
+ * @param ctx     The run context (written: counters).
+ * @param asm_res The epoch's station assemblies.
+ */
+void networkStationPositionTally(NetworkRunContext& ctx, const std::vector<StationAssembly>& asm_res);
+
+/**
+ * @brief Harvest the station position offsets and apply the frame condition.
+ * Called by networkHarvestLocalCarries after the receiver phase bias and before the ZWD.  For
+ * every harvested station with position columns: each axis's posterior (the carried value plus
+ * the back-substituted offset; the linearization point is 0), its pure conditional variance and
+ * its border regression, and its row of the station's harvest block.  Then, with
+ * network.station_position_frame "rate_nnt", the mean ECEF change over the stations that had an
+ * entry on every estimated axis before this harvest is rotated to each harvested station's east,
+ * north and up and subtracted from its estimated axes.  Writes net::StationState::pos and the
+ * counters.  Returns at once unless the prior is on.
+ * @param run    The run.
+ * @param ep     This epoch after the solve.
+ * @param border This harvest's border.
+ * @param blocks Every station's harvest layout.
+ */
+void networkHarvestRxPosition(NetworkRun& run, const NetworkEpoch& ep, HarvestBorder& border,
+                              const std::vector<StationHarvestBlock>& blocks);
+
+/**
+ * @brief Observer: network_station_position.csv, one row per station with a carried position,
+ *        every 10 epochs.
+ * A row of kNetworkEpochObservers in the StashTail slot, before the live record.  Columns: week,
+ * tow, station, the carried east, north and up offsets (m, empty for a held axis) and their
+ * sigmas.  Writes only its own trace stream and counter.  Returns at once unless the prior is on.
+ * @param run The run (written: its trace stream and counter).
+ * @param ep  The epoch.
+ */
+void networkStationPositionTrace(NetworkRun& run, const NetworkEpoch& ep);
+
+/**
+ * @brief Run-end report: the rows folded, the learned offsets and the frame condition.
+ * The stations with a learned offset over 1, 2 and 5 cm on each axis and the largest per axis with
+ * its station, the removed mean (median, largest, harvests over 0.1 mm).  Warns INERT when the
+ * prior is on and no carried offset folded (invariant 4 of CLAUDE.md).
+ * @param v The run-end view.
+ * @return 0.
+ */
+int networkStationPositionRunEnd(const NetworkRunEndView& v);
+
+} // namespace GnssProcessor

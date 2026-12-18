@@ -99,6 +99,7 @@
 #include "network/state/WarmResumeCounters.hpp"              // WarmResumeCounters
 #include "network/carry/RxClockCarry.hpp"                    // RxClockCarryCounters
 #include "network/carry/ZwdCarry.hpp"                        // ZwdCarryCounters
+#include "network/carry/StationPositionPrior.hpp"            // StationPositionCounters
 #include "network/carry/PhaseColourCarry.hpp"                // PhaseColourCarryCounters
 #include "network/emit/EmitStore.hpp"                        // EmitStoreCounters
 #include "network/slip/PassASlipScanCounters.hpp"            // PassASlipScanCounters
@@ -428,6 +429,21 @@ namespace GnssProcessor {
         double zwd_birth_mean_m{0.10};
         /// network.zwd_climatology_alarm_m: the wet-delay alarm's bound (m); 0: the alarm is off.
         double zwd_clim_alarm_m{};
+        /// network.station_position_prior with the station block live (@ref pl_blk_on, which the loader
+        /// guarantees): each station's east, north and up offsets are carried in its block
+        /// (network/carry/StationPositionPrior.hpp).  Off: every coordinate is held.
+        bool pos_prior_on{};
+        /// network.station_position_sigma_h_m: the birth sigma of the east and north offsets (m).
+        double pos_sigma_h_m{};
+        /// network.station_position_sigma_u_m: the birth sigma of the up offset (m); 0: up held.
+        double pos_sigma_u_m{};
+        /// network.station_position_q_h_m2_s: the east and north random walk (m^2/s).
+        double pos_q_h{};
+        /// network.station_position_q_u_m2_s: the up random walk (m^2/s).
+        double pos_q_u{};
+        /// network.station_position_frame "rate_nnt" with the prior on: the harvest removes the mean
+        /// change of the carried positions (the no-net-translation condition on the rate).
+        bool pos_frame_nnt{};
         /// The carried slant-iono columns join the F3 block: @ref iono_blk and @ref pl_blk_on.
         /// Read by networkPassB_ and networkLocalCarryHarvest.
         bool iono_blk_on{};
@@ -2489,6 +2505,7 @@ namespace GnssProcessor {
     ///   WarmResumeCounters                 network/state/WarmResumeCounters.hpp
     ///   RxClockCarryCounters               network/carry/RxClockCarry.hpp
     ///   ZwdCarryCounters                   network/carry/ZwdCarry.hpp
+    ///   StationPositionCounters            network/carry/StationPositionPrior.hpp
     ///   PhaseColourCarryCounters           network/carry/PhaseColourCarry.hpp
     ///   EmitStoreCounters                  network/emit/EmitStore.hpp
     ///   PassASlipScanCounters              network/slip/PassASlipScanCounters.hpp
@@ -2581,6 +2598,7 @@ namespace GnssProcessor {
           WarmResumeCounters,
           RxClockCarryCounters,
           ZwdCarryCounters,
+          StationPositionCounters,
           PhaseColourCarryCounters,
           EmitStoreCounters,
           PassASlipScanCounters,
