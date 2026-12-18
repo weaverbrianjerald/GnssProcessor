@@ -100,10 +100,15 @@ struct StationUserRule {
     static constexpr double kSettleLimitS = 10800.0; ///< Not settled this long after the out edge: out to the end (s).
     static constexpr double kRootBarS = 3600.0;      ///< A returned station is not elected datum receiver for this long (s).
     static constexpr int    kUnstableOutEdges = 3;   ///< Out this many times in a run: out to the end.
-    /// (e) The code rows' mean of (post-fit residual / stated sigma)^2 over the windows at most this.
-    static constexpr double kVarCodeMax = std::numeric_limits<double>::infinity();
-    /// (e) The phase rows' mean of (post-fit residual / stated sigma)^2 over the windows at most this.
-    static constexpr double kVarPhaseMax = std::numeric_limits<double>::infinity();
+    /// (e) The code rows' mean of (post-fit residual / stated sigma)^2 over the windows at most this.  Set from
+    /// the data (2026-12-18, a measurement engine with the bar open): the largest value of seven healthy proofs
+    /// (three on the simulator, four on 2026 day 146) is 1.10, the smallest of the tenfold-noise fault (d) 9.25;
+    /// the bound is their geometric middle, rounded.
+    static constexpr double kVarCodeMax = 3.0;
+    /// (e) The phase rows' mean of (post-fit residual / stated sigma)^2 over the windows at most this.  From the
+    /// same runs: the largest healthy value 0.297 (GAMB00PYF on day 146), the smallest of d 0.489; their
+    /// geometric middle.  The margin is a factor of 1.28 each way, from four field stations of one day.
+    static constexpr double kVarPhaseMax = 0.38;
 };
 
 /// The settle test's bars, as bits of @ref StationUserProof::fail.
