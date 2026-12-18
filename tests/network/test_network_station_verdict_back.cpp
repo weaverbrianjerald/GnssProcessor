@@ -82,7 +82,7 @@ NetworkEpoch& epochAt(NetworkTestRun& fx, double tow) {
     return e;
 }
 
-/// BBBB (station 1) out on a planted verdict at kOut, with @p back as its return time.
+/// Station 1 out on a planted verdict at kOut, with @p back as its return time.
 net::StationVerdictRecord& plantOut(NetworkTestRun& fx, double back) {
     net::StationVerdictRecord& r = net::put(fx.ctx().entities.stations, StationId{1}, &net::StationState::verdict);
     StationVerdictInput in;
@@ -127,16 +127,17 @@ TEST(StationVerdictBack, TheOutEdgeKeepsTheReturnTimeAndTheReturnClearsIt) {
 TEST(StationVerdictBack, AtItsReturnTimeTheStationIsBackColdAtItsOwnBirthSigma) {
     GnssConfig cfg;
     ASSERT_TRUE(loadRefWith([](nlohmann::json& j) {
-        verdictWith({"BBBB@266580@266610"})(j);
+        verdictWith({"S48000SIM@266580@266610"})(j);
         j["network"]["station_position_prior"] = true;
         j["network"]["station_position_sigma_h_m"] = 0.001;
         j["network"]["station_position_sigma_u_m"] = 0.002;
         j["network"]["station_position_frame"] = "rate_nnt";
         j["network"]["station_position_sigma_by_station"] =
-            nlohmann::json::array({{{"station", "BBBB"}, {"sigma_h_m", 0.20}, {"sigma_u_m", 0.20}, {"from_tow", kOut}}});
+            nlohmann::json::array({{{"station", "S48000SIM"}, {"sigma_h_m", 0.20}, {"sigma_u_m", 0.20},
+                                    {"from_tow", kOut}}});   // the list checks the roster: a station of the file
     }, cfg, "back"));
     NetworkTestRun fx(cfg);
-    for (const char* name : {"AAAA", "BBBB"}) {
+    for (const char* name : {"S05000SIM", "S48000SIM"}) {
         fx.setup().stations.emplace_back();
         fx.setup().stations.back().name = name;
     }
