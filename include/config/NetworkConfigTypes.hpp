@@ -4321,10 +4321,15 @@ namespace GnssProcessor {
          */
         bool station_verdict{ false };
         /**
-         * @brief Planted verdicts, a test hook (@c network.station_verdict_plant): entries
-         *        "STATION@tow" take the named station out at the epoch of that time of week
-         *        (its observations withheld from the next epoch), counted apart from the
-         *        verdicts the rules give.  Inert without @ref station_verdict.  Default empty.
+         * @brief Planted verdicts, the operator's command (@c network.station_verdict_plant):
+         *        an entry "STATION@tow" takes the named station out at the epoch of that time
+         *        of week (its observations withheld from the next epoch), counted apart from
+         *        the verdicts the rules give; it returns as any out station does (a settled
+         *        station-user, with @ref station_verdict_return).  An entry
+         *        "STATION@out@back" also brings it back at the epoch of the second time, at
+         *        its held coordinate, cold, without a station-user (an out-and-back); it
+         *        requires @ref station_verdict_return (the loader fails without it).  Inert
+         *        without @ref station_verdict.  Default empty.
          */
         std::vector<std::string> station_verdict_plant;
         /**
@@ -4370,8 +4375,11 @@ namespace GnssProcessor {
          * axis.  Its largest value in each window of 10 minutes (rule K's windows, from the network's first
          * epoch) at 5 or more for two windows in a row takes the station out at the epoch that closes the
          * second, by the verdict's own out edge: its observations are withheld, its station-user proves it, and
-         * it returns adopted or at its held coordinate.  A station's first hour after a return is not read (its
-         * position is learning again).  Named again after a return at its held coordinate (no adoption), by
+         * it returns adopted or at its held coordinate.  The pull is read only when the prior says it is readable
+         * (every estimated axis harvested at the last harvest, the station not in an opening of
+         * network.station_position_sigma_by_station), and not in a station's first hour after its position's
+         * re-birth at a return (its position is learning again; the re-birth divides by the station-user's
+         * stated sigma).  Named again after a return at its held coordinate (no adoption), by
          * this rule or rule K, a station stays out to the end; out a third time it stays out (the return's
          * rule).  On the simulator: 0 false names in 355 right stations with the prior on.  Requires
          * @c network.station_verdict, @c network.station_verdict_return and @c network.station_position_prior

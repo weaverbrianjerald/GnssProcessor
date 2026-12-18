@@ -6,11 +6,9 @@
  * Covered:
  *   - the key: off by default; on with the verdict, its return and the position prior; refused without the prior
  *     and without the return;
- *   - the number: the offset over the birth sigma on the carried axes (up left out when held), none without a
- *     horizontal carry;
  *   - one window: read with a pull, counted at the bar, named at the second window in a row, started again under it;
  *   - the epochs: a station at 6 birth sigmas goes out at the epoch that closes its second window, by the verdict's
- *     out edge; one window over and one under names nobody; its first hour after a return is not read; named after a
+ *     out edge; one window over and one under names nobody; its first hour after its re-birth is not read; named after a
  *     return at its held coordinate it stays out to the end (named_again); named at the same close by rule K and
  *     the pull, it has one out edge, rule K's;
  *   - the station memory: with the pull alone the verdict line carries the last return's kind and the fingerprint
@@ -31,6 +29,7 @@
 #include "network/driver/RunGroups.hpp"
 #include "network/driver/RunTypes.hpp"
 #include "network/driver/SetupResult.hpp"
+#include "network/carry/StationPositionPrior.hpp"
 #include "network/qc/StationVerdict.hpp"
 #include "network/runend/RunEnd.hpp"
 #include "network/state/Entities.hpp"
@@ -121,20 +120,19 @@ struct PRun {
         }
     }
 
-    /// One epoch with station s's carried east offset east_of(s) (north and up at 0); with @p fraction_of, each
-    /// station also has 10 ring-fix rows, of them fraction_of(s) refused for fraction.
+    /// One epoch with station s's carried east offset east_of(s) (north and up at 0, every axis harvested at this
+    /// epoch); with @p fraction_of, each station also has 10 ring-fix rows, of them fraction_of(s) refused for
+    /// fraction.
     void step(const std::function<double(int)>& east_of, const std::function<int(int)>& fraction_of = nullptr) {
         for (int s = 0; s < 5; ++s) {
-            const double e = east_of(s);
-            if (e < -9.0) continue;
-            net::StationPositionCarry pc;
+            net::StationPositionCarry& pc = net::put(fx->ctx().entities.stations, StationId{s}, &net::StationState::pos);
             for (std::size_t a = 0; a < 3; ++a) {
                 LocalCarry lc{};
-                lc.value_abs = a == 0 ? e : 0.0;
+                lc.value_abs = a == 0 ? east_of(s) : 0.0;
                 lc.var = 1e-6;
+                lc.last_seen_s = nowS();
                 pc.enu[a] = lc;
             }
-            net::put(fx->ctx().entities.stations, StationId{s}, &net::StationState::pos) = pc;
         }
         StationVerdictCounters& c = fx->ctx().counters;
         if (fraction_of)
@@ -144,8 +142,20 @@ struct PRun {
         se.time.week = static_cast<int>(kWeek);
         se.time.tow = kTow0 + 30.0 * epoch;
         NetworkEpoch ep(se);
+        ep.clock.pl_now_s = nowS();
         networkStationVerdict(fx->run(), ep);
         ++epoch;
+    }
+
+    /// The verdict's return of station @p s at this epoch, its cold entry done and its position re-born.
+    void returnAt(int s, bool held) {
+        net::StationVerdictRecord& r = net::put(fx->ctx().entities.stations, StationId{s}, &net::StationState::verdict);
+        stationVerdictReturned(r, nowS());
+        r.return_pending = false;
+        r.returned_held = held;
+        if (!held) r.adoptions = 1;
+        stationPositionRebirth(net::put(fx->ctx().entities.stations, StationId{s}, &net::StationState::pos),
+                               {kSigmaH, kSigmaH, kSigmaU}, nowS());
     }
 
     const net::StationVerdictRecord& rec(int s) {
@@ -176,14 +186,6 @@ TEST(StationVerdictPullKey, OffByDefaultOnWithThePriorRefusedWithoutIt) {
         armP(j);
         j["network"]["station_verdict_return"] = false;
     }, no_return, "no_return"));
-}
-
-TEST(StationVerdictPullNumber, TheOffsetOverTheBirthSigmaOnTheCarriedAxes) {
-    EXPECT_DOUBLE_EQ(*stationVerdictPull({0.03, 0.04, 0.10}, {0.01, 0.01, 0.02}), std::sqrt(9.0 + 16.0 + 25.0));
-    EXPECT_DOUBLE_EQ(*stationVerdictPull({0.05, 0.0, std::nullopt}, {0.01, 0.01, 0.02}), 5.0);   // up not carried
-    EXPECT_DOUBLE_EQ(*stationVerdictPull({0.05, 0.0, 0.3}, {0.01, 0.01, 0.0}), 5.0);             // up held
-    EXPECT_FALSE(stationVerdictPull({std::nullopt, 0.01, 0.01}, {0.01, 0.01, 0.02}).has_value());
-    EXPECT_FALSE(stationVerdictPull({0.01, 0.01, 0.01}, {0.0, 0.0, 0.02}).has_value());
 }
 
 TEST(StationVerdictPullWindow, CountedAtTheBarNamedAtTheSecondStartedAgainUnderIt) {
@@ -244,13 +246,10 @@ TEST(StationVerdictPullEpochs, ItsFirstHourAfterAReturnIsNotRead) {
     ASSERT_EQ(p.rec(3).state, S::Out);
     // Out for two windows (no carry read), then the return with an adoption at the epoch that starts window 4.
     for (int e = 0; e < 2 * kEpochsPerWindow - 1; ++e) p.step(ddddOff);
-    net::StationVerdictRecord& r = net::put(p.fx->ctx().entities.stations, StationId{3}, &net::StationState::verdict);
     const int back = p.epoch;
-    stationVerdictReturned(r, p.nowS());
-    r.return_pending = false;
-    r.returned_held = false;
-    r.adoptions = 1;
-    // Its first hour (120 epochs) is not read; then two windows at 6 name it at the close of the second.
+    p.returnAt(3, /*held=*/false);
+    // Its first hour after the re-birth (120 epochs) is not read; then two windows at 6 name it at the close of the
+    // second.
     for (int e = 0; e < 120 + 2 * kEpochsPerWindow; ++e) {
         p.step(ddddOff);
         ASSERT_EQ(p.rec(3).state, S::In) << "epoch " << e << " after the return";
@@ -268,11 +267,12 @@ TEST(StationVerdictPullEpochs, NamedAfterAReturnAtTheHeldCoordinateItStaysOut) {
     for (int e = 0; e <= 2 * kEpochsPerWindow; ++e) p.step(ddddOff);
     ASSERT_EQ(p.rec(3).state, S::Out);
     for (int e = 0; e < 2 * kEpochsPerWindow - 1; ++e) p.step(ddddOff);
-    net::StationVerdictRecord& r = net::put(p.fx->ctx().entities.stations, StationId{3}, &net::StationState::verdict);
-    stationVerdictReturned(r, p.nowS());
-    r.return_pending = false;
-    r.returned_held = true;
-    for (int e = 0; e < 120 + 2 * kEpochsPerWindow + 1; ++e) p.step(ddddOff);
+    p.returnAt(3, /*held=*/true);
+    for (int e = 0; e < 120 + 2 * kEpochsPerWindow; ++e) {
+        p.step(ddddOff);
+        ASSERT_EQ(p.rec(3).state, S::In) << "epoch " << e << " after the return";
+    }
+    p.step(ddddOff);
     EXPECT_EQ(p.rec(3).state, S::Out);
     EXPECT_EQ(p.rec(3).final_out, F::NamedAgain);
     EXPECT_EQ(p.fx->ctx().counters.sv_named_again, 1);

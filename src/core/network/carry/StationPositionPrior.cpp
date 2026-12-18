@@ -139,6 +139,55 @@ bool stationPositionReturning(double last_seen_s, double last_harvest_s) {
     return std::isfinite(last_harvest_s) && last_seen_s < last_harvest_s - 1e-6;
 }
 
+StationPositionPull stationPositionPull(const NetworkKnobs& k, const net::StationPositionCarry* pc,
+                                        const std::string& station, double now_s, double last_harvest_s) {
+    StationPositionPull p;
+    if (!k.pos_prior_on) return p;
+    const NetworkStationPositionSigma* open = stationPositionOpened(k, station, now_s);
+    p.opened = open != nullptr;
+    p.reborn = pc != nullptr && pc->reborn_s >= 0.0;
+    if (p.reborn) {
+        p.since_birth_s = now_s - pc->reborn_s;
+    } else if (p.opened) {
+        const double t0 = stationPositionOpenTimeS(*open, now_s);
+        if (std::isfinite(t0)) p.since_birth_s = now_s - t0;
+    }
+    bool all = true;
+    bool fresh = true;
+    double sum = 0.0;
+    for (int a = 0; a < 3; ++a) {
+        if (a == 2 && !(k.pos_sigma_u_m > 0.0)) continue;   // up held: not estimated (the split's test)
+        const std::size_t ua = static_cast<std::size_t>(a);
+        const double sb = stationPositionStationBirthSigma(k, pc, station, a, now_s);
+        p.birth_sigma_enu[ua] = sb;
+        if (pc == nullptr || !pc->enu[ua]) {
+            all = false;
+            continue;
+        }
+        const LocalCarry& e = *pc->enu[ua];
+        p.offset_enu[ua] = e.value_abs;
+        p.sigma_enu[ua]  = std::sqrt(std::max(0.0, e.var));
+        if (stationPositionReturning(e.last_seen_s, last_harvest_s)) fresh = false;
+        if (sb > 0.0 && std::isfinite(sb)) {
+            sum += (e.value_abs / sb) * (e.value_abs / sb);
+            ++p.axes;
+        }
+    }
+    p.carried      = all && p.axes > 0;
+    p.fresh        = p.carried && fresh;
+    p.pull         = std::sqrt(sum);
+    p.in_frame_set = p.fresh && !p.opened && !p.reborn;
+    p.readable     = p.fresh && !p.opened;
+    return p;
+}
+
+StationPositionPull stationPositionPullOf(const NetworkRunContext& ctx, int station, const std::string& name,
+                                          double now_s) {
+    if (!ctx.knobs.pos_prior_on) return StationPositionPull{};
+    const net::StationPositionCarry* pc = net::get(ctx.entities.stations, StationId{station}, &net::StationState::pos);
+    return stationPositionPull(ctx.knobs, pc, name, now_s, stationPositionLastHarvestS(ctx));
+}
+
 void stationPositionRebirth(net::StationPositionCarry& pc, const std::array<double, 3>& sigma_enu, double now_s) {
     for (std::size_t a = 0; a < 3; ++a) {
         pc.enu[a].reset();

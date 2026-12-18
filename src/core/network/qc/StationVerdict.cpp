@@ -7,7 +7,7 @@
 
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
-#include "network/carry/StationPositionPrior.hpp"   // stationPositionBirthSigma (the pull)
+#include "network/carry/StationPositionPrior.hpp"   // stationPositionPullOf (the pull)
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"   // NetworkEpoch
 #include "network/driver/Run.hpp"     // NetworkRun
@@ -46,6 +46,18 @@ bool plantedAt(const std::vector<std::string>& plants, const std::string& name, 
         if (std::abs(std::strtod(p.c_str() + at + 1, nullptr) - tow) < 0.5) return true;
     }
     return false;
+}
+
+/// The return time of the planted verdict for @p name at @p tow ("STATION@out@back"); -1 for none.
+double plantedBackTow(const std::vector<std::string>& plants, const std::string& name, double tow) {
+    for (const std::string& p : plants) {
+        const std::size_t at = p.find('@');
+        if (at == std::string::npos || p.compare(0, at, name) != 0 || at != name.size()) continue;
+        char* end = nullptr;
+        if (std::abs(std::strtod(p.c_str() + at + 1, &end) - tow) >= 0.5) continue;
+        return end != nullptr && *end == '@' ? std::strtod(end + 1, nullptr) : -1.0;
+    }
+    return -1.0;
 }
 
 /// The median of @p v (the mean of the two middle values for an even count); 0 for none.
@@ -245,6 +257,7 @@ StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& r, const Stati
         r.out_tow = in.tow;
         r.out_t = 0.0;
         r.planted = true;
+        r.planted_back_tow = in.planted_back_tow;
         ++r.out_edges;
         e.out = true;
         return e;
@@ -296,6 +309,7 @@ void stationVerdictReturned(net::StationVerdictRecord& r, double now_s) {
     r.last_named_tow = -1.0;
     r.chronic_reported = false;
     r.planted = false;
+    r.planted_back_tow = -1.0;
 }
 
 std::vector<StationFractionReading> stationVerdictFractionWindow(const std::vector<long long>& rows,
@@ -319,15 +333,6 @@ std::vector<StationFractionReading> stationVerdictFractionWindow(const std::vect
         r.named = r.read && r.signal >= R::kFractionBar;
     }
     return out;
-}
-
-std::optional<double> stationVerdictPull(const std::array<std::optional<double>, 3>& offset_enu,
-                                         const std::array<double, 3>& sigma_enu) {
-    if (!offset_enu[0] || !offset_enu[1] || !(sigma_enu[0] > 0.0) || !(sigma_enu[1] > 0.0)) return std::nullopt;
-    double z2 = 0.0;
-    for (std::size_t a = 0; a < 3; ++a)
-        if (offset_enu[a] && sigma_enu[a] > 0.0) z2 += (*offset_enu[a] / sigma_enu[a]) * (*offset_enu[a] / sigma_enu[a]);
-    return std::sqrt(z2);
 }
 
 StationPullReading stationVerdictPullClose(int over_before, double window_max) {
@@ -420,6 +425,7 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
     const std::vector<std::pair<int, double>>& prominence = ep.solve.handoff.station_prominence;
     const std::vector<CongruenceHit>& cg_hits = ep.events.census.cg_hits;
     const NetworkConfig& nc = run.config.getNetworkConfig();
+    const double pl_now_s = ep.clock.pl_now_s;   // continuous GPS seconds: the position prior's clock (the pull)
     // ---- End of the bindings ----
     StationVerdictCounters& c = ctx.counters;
     const double tow = se.time.tow;
@@ -441,6 +447,7 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
             in.t = h->second->t;
         }
         in.planted = plantedAt(nc.station_verdict_plant, name, tow);
+        if (in.planted) in.planted_back_tow = plantedBackTow(nc.station_verdict_plant, name, tow);
         net::StationVerdictRecord& rec = net::put(sta_rows, StationId{si}, &net::StationState::verdict);
         const StationVerdictEdges e = stationVerdictStep(rec, in);
         if (e.guarded) ++c.sv_guarded;
@@ -480,37 +487,28 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
                          rec.planted ? std::optional<double>() : std::optional<double>(StationVerdictRule::kOutT));
         }
     }
-    // The pull: each station's carried position over its birth sigma, read while it is in (or suspect) and past its
-    // first hour after a return.
+    // The pull: each station's carried position over its birth sigma, as the position prior gives it, read while the
+    // station is in (or suspect), the prior says it is readable, and past its first hour after a re-birth.
     const bool p_on = ctx.knobs.station_verdict_pull && ctx.knobs.pos_prior_on;
     std::vector<double> pull_now;
     std::vector<std::array<double, 3>> enu_now;
     if (p_on) {
         pull_now.assign(stations.size(), -1.0);
         enu_now.assign(stations.size(), {0.0, 0.0, 0.0});
-        const double now_s = se.time.week * 604800.0 + tow;
         for (std::size_t i = 0; i < stations.size(); ++i) {
-            const StationId id{static_cast<int>(i)};
-            const net::StationVerdictRecord* rec = net::get(sta_rows, id, &net::StationState::verdict);
+            const int si = static_cast<int>(i);
+            const net::StationVerdictRecord* rec = net::get(sta_rows, StationId{si}, &net::StationState::verdict);
             if (rec == nullptr || rec->state == net::StationVerdictState::Out
                 || rec->final_out != net::StationVerdictFinal::None || rec->return_pending)
                 continue;
-            if (rec->returned_s >= 0.0 && now_s - rec->returned_s < StationVerdictRule::kPullRejoinS) {
+            const StationPositionPull pp = stationPositionPullOf(ctx, si, stations[i].name, pl_now_s);
+            if (!pp.readable) continue;
+            if (pp.reborn && pp.since_birth_s >= 0.0 && pp.since_birth_s < StationVerdictRule::kPullRejoinS) {
                 ++c.sv_p_rejoin;
                 continue;
             }
-            const net::StationPositionCarry* pc = net::get(sta_rows, id, &net::StationState::pos);
-            if (pc == nullptr) continue;
-            std::array<std::optional<double>, 3> off;
-            std::array<double, 3> sig{};
-            for (std::size_t a = 0; a < 3; ++a) {
-                if (pc->enu[a]) off[a] = pc->enu[a]->value_abs;
-                sig[a] = stationPositionBirthSigma(ctx.knobs, stations[i].name, static_cast<int>(a));
-            }
-            const std::optional<double> z = stationVerdictPull(off, sig);
-            if (!z) continue;
-            pull_now[i] = *z;
-            enu_now[i] = {off[0].value_or(0.0), off[1].value_or(0.0), off[2].value_or(0.0)};
+            pull_now[i] = pp.pull;
+            enu_now[i] = pp.offset_enu;
         }
     }
     if (ctx.knobs.station_verdict_fraction || p_on)
@@ -623,7 +621,7 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
             top += fmt::format("{}{} {:.2f}", k ? ", " : "", v.setup.stations[by_pull[k].second].name, by_pull[k].first);
         v.log->info("Network (station verdict, the pull): ARMED (network.station_verdict_pull).  {} window(s) of {:g} s "
                     "closed; {} station-window(s) read, {} station-epoch(s) not read in a station's first {:g} s after "
-                    "a return; {} named (the carried position offset over its birth sigma at or over {:g} in {} "
+                    "its position's re-birth; {} named (the carried position offset over its birth sigma at or over {:g} in {} "
                     "windows in a row): {} out edge(s), {} of a station already out; {} station(s) out to the end, "
                     "named again (by rule K or the pull) after a return at the held coordinate; {} adoption(s) "
                     "antenna-like.  Largest pulls read: {}.  The window open at the run's end is not read.  0 "

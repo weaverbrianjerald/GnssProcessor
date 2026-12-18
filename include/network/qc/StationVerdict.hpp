@@ -46,10 +46,12 @@
  *
  * **The pull**, the rule of the position prior, is behind its own key (@c network.station_verdict_pull, which
  * needs the return and @c network.station_position_prior): at each epoch a station's carried position offset
- * over its birth sigma (@ref stationVerdictPull); its largest value in a window (rule K's windows) at
+ * over its birth sigma, as the position prior gives it (stationPositionPullOf, network/carry/StationPositionPrior.hpp;
+ * read only when it says the pull is readable); its largest value in a window (rule K's windows) at
  * @ref StationVerdictRule::kPullBar or more for @ref StationVerdictRule::kPullWindows windows in a row takes
  * the station out at the epoch that closes the last of them, by the same out edge.  A station's first
- * @ref StationVerdictRule::kPullRejoinS after a return is not read: its position is learning again.  It names
+ * @ref StationVerdictRule::kPullRejoinS after its position's re-birth at a return is not read: its position is
+ * learning again.  It names
  * what the prior follows and the ring fix accepts (a drift): on the simulator, 0 false names in 355 right
  * stations.
  *
@@ -100,7 +102,7 @@ struct StationVerdictRule {
     static constexpr double kAntennaLikeUpM = 0.01;     ///< The count of rule K and the pull: an adoption with no horizontal move and a vertical one over this (m) is antenna-like.
     static constexpr double kPullBar = 5.0;             ///< The pull: a window's largest pull at or over which the window counts (0 false names in 355 right simulator stations).
     static constexpr int    kPullWindows = 2;           ///< The pull: windows in a row at or over the bar that name the station.
-    static constexpr double kPullRejoinS = 3600.0;      ///< The pull: a station's time after a return that is not read (s).
+    static constexpr double kPullRejoinS = 3600.0;      ///< The pull: a station's time after its position's re-birth (at a return) that is not read (s).
     static constexpr double kNetVarWindowS = 1800.0;     ///< The network variance ratio (measure only): window length (s), from the verdict's first epoch.
     static constexpr int    kNetVarBaseWindows = 4;      ///< The network variance ratio: a station's first windows with rows that set its reference (their median).
     static constexpr double kNetVarPhaseBar = 7.5;       ///< The network variance ratio: phase ratio over the reference at or over which the event is written (d 11.3, c2 24.7; field day 146's largest 4.93).
@@ -172,6 +174,7 @@ struct StationVerdictCounters {
     long long sv_chronic = 0;              ///< Suspect episodes reported for lasting over an hour.
     long long sv_out = 0;                  ///< suspect -> out edges by the rule.
     long long sv_out_planted = 0;          ///< Stations taken out by a planted verdict.
+    long long sv_planted_backs = 0;        ///< Stations brought back at a planted return time ("STATION@out@back").
     long long sv_withheld_station_epochs = 0;  ///< Station-epochs whose observations the withhold removed.
     long long sv_withheld_records = 0;     ///< Observation records it removed.
     long long sv_root_barred = 0;          ///< Component elections whose datum receiver was chosen with a barred station passed over.
@@ -188,7 +191,7 @@ struct StationVerdictCounters {
     long long sv_k_named_not_in = 0;       ///< Namings of a station already out (by rule F at the same epoch; an out station has no rows).
     // The pull (network.station_verdict_pull).
     long long sv_p_read = 0;               ///< Station-windows read.
-    long long sv_p_rejoin = 0;             ///< Station-epochs not read: a station's first kPullRejoinS after a return.
+    long long sv_p_rejoin = 0;             ///< Station-epochs not read: a station's first kPullRejoinS after its position's re-birth.
     long long sv_p_out = 0;                ///< Out edges by the pull.
     long long sv_p_named_not_in = 0;       ///< Namings of a station already out (by rule F at the same epoch, or by rule K at the same close).
     // Both rules.
@@ -226,6 +229,7 @@ struct StationVerdictInput {
     bool                  calibrated = false; ///< ...against a calibrated sigma0 (not raw formal).
     double                t = 0.0;            ///< ...its t.
     bool                  planted = false;    ///< A planted verdict takes the station out at this epoch.
+    double                planted_back_tow = -1.0;   ///< That verdict's return time (time of week; -1 none).
 };
 
 /// The edges one step crossed.
@@ -270,17 +274,6 @@ void stationVerdictReturned(net::StationVerdictRecord& rec, double now_s);
 std::vector<StationFractionReading> stationVerdictFractionWindow(const std::vector<long long>& rows,
                                                                  const std::vector<long long>& fraction,
                                                                  const std::vector<int>& present_before);
-
-/**
- * @brief The pull of a station's carried position on its prior: the root of the sum, over its carried axes, of the
- *        offset over the axis's birth sigma squared, sqrt((e^2 + n^2) / sigma_h^2 + u^2 / sigma_u^2) with up held.
- * @param offset_enu The carried offsets (east, north, up; m); an axis without one is not carried.
- * @param sigma_enu  The axes' birth sigmas (east, north, up; m).
- * @return The pull; none unless east and north are carried with a sigma above 0 (an up axis without a sigma above 0
- *         is left out).
- */
-std::optional<double> stationVerdictPull(const std::array<std::optional<double>, 3>& offset_enu,
-                                         const std::array<double, 3>& sigma_enu);
 
 /**
  * @brief The pull over one closed window for one station.
@@ -331,7 +324,7 @@ std::optional<StationNetVarWindow> stationVerdictNetVarianceEpoch(StationVerdict
  *        epoch (the withhold at the input, the bar in the chain's election).  Gated on
  *        @c ctx.knobs.station_verdict.
  * @param run The run: the station entity table (written: each station's verdict), the counters, the traces.
- * @param ep  The epoch, read: se, solve.handoff, events.census.
+ * @param ep  The epoch, read: se, solve.handoff, events.census, clock.pl_now_s (the pull).
  */
 void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep);
 

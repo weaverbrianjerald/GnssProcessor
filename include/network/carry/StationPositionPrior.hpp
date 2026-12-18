@@ -227,6 +227,71 @@ double stationPositionLastHarvestS(const NetworkRunContext& ctx);
 bool stationPositionReturning(double last_seen_s, double last_harvest_s);
 
 /**
+ * @brief The pull of one station's carried position: its offset, in the frame, over its birth
+ *        sigma.  The number a naming rule of the station verdict reads at each window.
+ *
+ * pull = sqrt of the sum, over the estimated axes, of (offset / birth sigma)^2.  The offset is the
+ * carried value as the last harvest left it, after the frame condition (the frame set's mean
+ * change removed).  The birth sigma is @ref stationPositionStationBirthSigma: the network's, a
+ * station's own once it is open, the station-user's stated sigma after a re-birth at the
+ * verdict's return.  With equal east and north sigmas it is the trigger study's
+ * sqrt((e^2 + n^2) / sigma_h^2 + u^2 / sigma_u^2).  The estimated axes are east and north, and up
+ * when network.station_position_sigma_u_m is above 0 (the split's test).
+ *
+ * A station whose coordinate stays where it was born keeps a pull of about 1 or less; one that
+ * keeps moving climbs against its birth sigma, while its stated sigma keeps falling (q 0).  The
+ * value is read only when @ref readable: every estimated axis carried and stamped at the
+ * network's last harvest of a position (the station was in the solve then), and the station not
+ * in its rejoin period.  The rejoin period is the time an open station
+ * (network.station_position_sigma_by_station) is let move: its birth sigma is the opened one and
+ * its pull says nothing.  The settling rule that ends it (specification section 11.2) is not
+ * built, so an open station stays in it to the end of the run.  A station re-born at the
+ * verdict's return is not in a rejoin period: its pull is read about the coordinate it came back
+ * at, from its first harvest after the re-birth; @ref since_birth_s lets a rule wait longer.
+ */
+struct StationPositionPull {
+    bool   carried{false};       ///< Every estimated axis has a carried entry.
+    bool   fresh{false};         ///< ...and each was stamped at the network's last harvest of a position.
+    bool   opened{false};        ///< Open at its own sigma: in its rejoin period (the pull is not read).
+    bool   reborn{false};        ///< Re-born at the station verdict's return (once or more in the run).
+    bool   in_frame_set{false};  ///< Fresh, not open and never re-born: its change enters the frame mean.
+    bool   readable{false};      ///< Fresh and not open: the pull is the verdict's to read.
+    int    axes{0};              ///< The axes in the pull (2, or 3 with the up estimated).
+    double pull{0.0};            ///< The pull (dimensionless).
+    /// Seconds since the last re-birth, else since the opening at a start time; -1 when neither
+    /// (the station was born at the run's first epoch).
+    double since_birth_s{-1.0};
+    std::array<double, 3> offset_enu{0.0, 0.0, 0.0};       ///< The carried offsets (m), in the frame.
+    std::array<double, 3> sigma_enu{0.0, 0.0, 0.0};        ///< Their carried sigmas (m).
+    std::array<double, 3> birth_sigma_enu{0.0, 0.0, 0.0};  ///< The birth sigmas the pull divides by (m).
+};
+
+/**
+ * @brief The pull of one station from its carried positions (the form without the run).
+ * @param k              The run's knobs (nothing is readable with the prior off).
+ * @param pc             The station's carried positions (nullptr: none).
+ * @param station        The station's name.
+ * @param now_s          The epoch's time (continuous GPS seconds).
+ * @param last_harvest_s The network's last harvest of a position (@ref stationPositionLastHarvestS).
+ * @return The pull and the flags that say whether it is read.
+ */
+StationPositionPull stationPositionPull(const NetworkKnobs& k, const net::StationPositionCarry* pc,
+                                        const std::string& station, double now_s, double last_harvest_s);
+
+/**
+ * @brief The pull of one station of the run: @ref stationPositionPull on the station's carried
+ *        positions and the network's last harvest.  Reads only; the station verdict calls it once a
+ *        window for each station (the last harvest is a pass over the station table).
+ * @param ctx     The run context (the knobs, the station table).
+ * @param station The station's index.
+ * @param name    The station's name.
+ * @param now_s   The epoch's time (continuous GPS seconds, the epoch's clock pl_now_s).
+ * @return The pull.
+ */
+StationPositionPull stationPositionPullOf(const NetworkRunContext& ctx, int station, const std::string& name,
+                                          double now_s);
+
+/**
  * @brief The re-birth of one station's position entries: the three entries dropped, the birth
  *        sigma set to @p sigma_enu (an axis at 0 or not finite keeps the network's), the time and
  *        the count recorded.  The station is out of the frame set from then on.
