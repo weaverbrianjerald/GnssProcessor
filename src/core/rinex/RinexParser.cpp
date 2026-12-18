@@ -262,6 +262,10 @@ namespace GnssProcessor {
      *     - Builds the `observations_` vector of `RinexObservation` and sets
      *       `time_of_first_obs_`; stops early at the parse window set by
      *       `setMaxObservationSpanSeconds()`.
+     *     - In RINEX 3 and 4, skips each event record (epoch flag 2 to 6) by its own
+     *       count of lines.  A record without a time (flag in column 32, count in
+     *       columns 33 to 35) is recognized by its blank time and skipped by the
+     *       count read from those columns.
      *     - Stores GLONASS measurements as recorded: the call to
      *       `rescaleGlonassMeasurement(...)` is commented out.
      *     - Assigns measurement variances from `config_.getDefaultMeasurementNoise()`
@@ -718,15 +722,31 @@ namespace GnssProcessor {
                     // Parse observation data
                     if (is_rinex_3x) {
                         if (line.length() < 26 || line[0] != '>') continue;
+                        // An event record (flag 2 to 5) may leave the time blank, as the header-information
+                        // record that closes some daily files does (">", blanks, "4210": flag 4, 210 lines).
+                        // Read word by word, its flag and count would be taken for the year and the rest left
+                        // unread, so it is skipped here by the count in its fixed columns (flag in column 32,
+                        // count in 33 to 35; RINEX 3 and 4), and the records after it are read.
+                        if (line.find_first_not_of(' ', 1) >= 31) {
+                            int event_flag = 0;
+                            int event_lines = 0;
+                            parseFixedInt(line, 31, 1, event_flag);
+                            parseFixedInt(line, 32, 3, event_lines);
+                            log_manager_.getLogger("rinex_parser")->debug(
+                                "Skipping event record without a time (flag {}, {} lines): {}",
+                                event_flag, event_lines, line);
+                            for (int i = 0; i < event_lines && std::getline(file, line); ++i) {}
+                            continue;
+                        }
                         std::istringstream iss(line);
-                        char marker;
-                        int year, month, day, hour, min, flag;
-                        double sec;
-                        int num_sats;
+                        char marker = '\0';
+                        int year = 0, month = 0, day = 0, hour = 0, min = 0, flag = 0;
+                        double sec = 0.0;
+                        int num_sats = 0;   // stays 0 when the line ends before the count
                         iss >> marker >> year >> month >> day >> hour >> min >> sec >> flag >> num_sats;
                         if (!iss || marker != '>' || flag > 1) {
                             log_manager_.getLogger("rinex_parser")->debug("Skipping invalid epoch line: {}", line);
-                            for (int i = 0; i < num_sats; ++i) std::getline(file, line);
+                            for (int i = 0; i < num_sats && std::getline(file, line); ++i) {}
                             continue;
                         }
                         GnssTime epoch_time = TimeUtils::GnssTimeFromDate(year, month, day, hour, min, sec, header_.time_system);
