@@ -807,6 +807,9 @@ struct StationVerdictRecord {
     double last_named_tow{-1.0};     ///< The last epoch RAIM named the station over the bar.
     double last_prominence{0.0};     ///< That naming's prominence.
     bool   chronic_reported{false};  ///< The current suspect episode passed an hour and was reported.
+    /// The earthquake response's opening shielded the station at the last epoch (network/qc/StationOpen.hpp,
+    /// stationOpenShields): the verdict did not act on it.
+    bool   open_shielded{false};
     double out_tow{-1.0};            ///< The epoch the station went out.
     double out_t{0.0};               ///< The congruence t that confirmed it (0 when planted).
     bool   planted{false};           ///< It went out on a planted verdict.
@@ -872,6 +875,39 @@ struct StationEntryRecord {
 /// dropped and the station's birth sigma becomes the station-user's stated sigma at its settle
 /// (@c reborn_sigma), so the offset is born again at 0 about the coordinate the station comes back
 /// at.  A re-born station is out of the frame set from then to the end of the run.
+///
+/// The opening (the earthquake response, network.station_open_response; network/qc/StationOpen.hpp): the in-run form
+/// of a planted opening (network.station_position_sigma_by_station with "from_tow").  From @c open_s the station is at
+/// its opened sigmas, out of the frame set, and the pull does not read it; the variance step is taken once, by the
+/// first carry after @c open_s.  The opening ends when the station rejoins the frame (@c joined_s), after which the
+/// station is at the network's sigmas and in the frame set again, or 2 hours after @c open_s at the most, closed
+/// then whatever its state in the same way (@c closed_by_limit).
+struct StationPositionOpening {
+    double open_s{-1.0};      ///< When the opening takes effect (continuous GPS seconds).
+    double sigma_h_m{0.0};    ///< The opened sigma of the east and north offsets (m).
+    double sigma_u_m{0.0};    ///< The opened sigma of the up offset (m); 0 when up is held.
+    double joined_s{-1.0};    ///< When the station rejoined the frame; -1: the opening stands.
+    /// The offsets (east, north, up; m) at the rejoin: the point about which the pull is read after it.
+    std::array<double, 3> joined_enu{0.0, 0.0, 0.0};
+    /// Route C: every arc of the station is to enter PASS A's free-epoch latch at its first epoch from @c open_s
+    /// (network/slip/PassASlipDrains.hpp, passAStationOpenRestartStage); cleared when done.
+    bool   restart{false};
+    /// The opening was closed by its 2-hour limit, not by the stability test (@c joined_s is the close).
+    bool   closed_by_limit{false};
+    char   route{'A'};        ///< The route that opened it: 'A', 'B' or 'C'.
+    int    group{0};          ///< The group's size (routes A and C); 0 for route B.
+    double stat{0.0};         ///< RAIM's prominence (route A) or the screen's statistic (routes B and C).
+    int    count{0};          ///< Openings of the station in the run.
+    /// The rejoin test: the end of the window being filled (continuous GPS seconds; -1: none yet).
+    double window_end_s{-1.0};
+    /// The rejoin test: the offsets (east, north, up; m) at the ends of the windows since the opening's window, the
+    /// most recent last (at most 6 are kept).
+    std::vector<std::array<double, 3>> marks{};
+
+    /// @return True while the opening stands at @p now_s (taken effect, not rejoined).
+    bool standsAt(double now_s) const { return open_s >= 0.0 && now_s >= open_s && joined_s < 0.0; }
+};
+
 struct StationPositionCarry {
     std::array<std::optional<LocalCarry>, 3> enu{};  ///< East, north, up.
     /// The birth sigma from the last re-birth (east, north, up; m); 0 on an axis: the network's (or
@@ -879,6 +915,11 @@ struct StationPositionCarry {
     std::array<double, 3> reborn_sigma{0.0, 0.0, 0.0};
     double reborn_s{-1.0};   ///< The last re-birth (continuous GPS seconds); -1: never re-born.
     int    reborns{0};       ///< Re-births in the run.
+    /// The first harvest of the station's position (continuous GPS seconds): the earthquake response's guard counts
+    /// from it (and from the last re-birth).  -1 until the first harvest.
+    double first_s{-1.0};
+    /// The station's last opening by the earthquake response (the struct documents it); absent: never opened.
+    std::optional<StationPositionOpening> opening{};
 };
 
 /// A station's current absence from the solve, as the absent update of its carried rows sees it

@@ -41,6 +41,7 @@
  * @c carry_invariant.
  */
 
+#include <array>
 #include <cstddef>
 #include <map>
 #include <set>
@@ -70,6 +71,10 @@ struct WithinEpochCulprits {
     /// Station to the satellites whose code rows the re-solve leaves out (their phase stays): the post-fit code test's
     /// culprits (network.raim_postfit_code).
     std::map<int, std::set<std::string>> code_los;
+    /// Station to its opened sigmas (east and north, up; m): the earthquake response's route A
+    /// (network.station_open_response, network/qc/StationOpen.hpp) re-solves with these stations' positions opened
+    /// (their position rows' variances as an opening from this epoch makes them).
+    std::map<int, std::array<double, 2>> pos_open;
 
     /**
      * @brief The number of (station, satellite) arcs in @ref arcs.
@@ -115,6 +120,7 @@ struct WithinEpochCulprits {
         stations.clear();
         hold_release.clear();
         code_los.clear();
+        pos_open.clear();
     }
 };
 

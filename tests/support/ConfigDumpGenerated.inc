@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 656 public const getters without arguments; 1666 dump statements.
+// 656 public const getters without arguments; 1675 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1560,6 +1560,17 @@ add("getNetworkConfig.station_verdict_return", cfg.getNetworkConfig().station_ve
 add("getNetworkConfig.station_verdict_fraction", cfg.getNetworkConfig().station_verdict_fraction);
 add("getNetworkConfig.station_verdict_fraction_windows", cfg.getNetworkConfig().station_verdict_fraction_windows);
 add("getNetworkConfig.station_verdict_pull", cfg.getNetworkConfig().station_verdict_pull);
+add("getNetworkConfig.station_open.set", cfg.getNetworkConfig().station_open != nullptr);
+if (cfg.getNetworkConfig().station_open != nullptr) {
+    add("getNetworkConfig.station_open.response", (*cfg.getNetworkConfig().station_open).response);
+    add("getNetworkConfig.station_open.group_min", (*cfg.getNetworkConfig().station_open).group_min);
+    add("getNetworkConfig.station_open.prominence_bar", (*cfg.getNetworkConfig().station_open).prominence_bar);
+    add("getNetworkConfig.station_open.screen_bar", (*cfg.getNetworkConfig().station_open).screen_bar);
+    add("getNetworkConfig.station_open.route_b_epochs", (*cfg.getNetworkConfig().station_open).route_b_epochs);
+    add("getNetworkConfig.station_open.sigma_h_m", (*cfg.getNetworkConfig().station_open).sigma_h_m);
+    add("getNetworkConfig.station_open.sigma_u_m", (*cfg.getNetworkConfig().station_open).sigma_u_m);
+    add("getNetworkConfig.station_open.frame_floor", (*cfg.getNetworkConfig().station_open).frame_floor);
+}
 add("getNetworkConfig.band_identity.set", cfg.getNetworkConfig().band_identity != nullptr);
 if (cfg.getNetworkConfig().band_identity != nullptr) {
     add("getNetworkConfig.band_identity.trace", (*cfg.getNetworkConfig().band_identity).trace);

@@ -24,6 +24,7 @@ namespace GnssProcessor {
     struct UserCarryConfig;      // config/UserCarryConfig.hpp (network.closed_loop.cadence, carry.*)
     struct NetworkBandIdentityConfig;   // config/BandIdentityConfig.hpp (network.band_identity.*)
     struct NetworkPaceConfig;   // config/PaceConfig.hpp (network.pace.*)
+    struct NetworkStationOpenConfig;   // config/StationOpenConfig.hpp (network.station_open_*)
 
     /**
      * @brief Closed-loop integer-recovery harness configuration (held-out consumer).
@@ -4440,6 +4441,10 @@ namespace GnssProcessor {
          * (the loader fails without them).  Default off: the verdict, its return and rule K to the byte.
          */
         bool station_verdict_pull{ false };
+        /// The earthquake response (@c network.station_open_*; the fields and their defaults are in
+        /// config/StationOpenConfig.hpp, held apart so that a change to them does not recompile every reader of this
+        /// header).  Null outside the network mode; off by default: nothing is opened, byte-identical.
+        std::shared_ptr<const NetworkStationOpenConfig> station_open;
         /// The check of a station's band identity at the network's input (@c network.band_identity.*; the fields
         /// and their defaults are in config/BandIdentityConfig.hpp, held apart so that a change to them does not
         /// recompile every reader of this header).  Null outside the network mode: the check is off.

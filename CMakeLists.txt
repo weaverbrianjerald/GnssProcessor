@@ -367,6 +367,7 @@ add_library(gnss_core STATIC
     src/core/network/qc/Congruence.cpp
     src/core/network/qc/StationVerdict.cpp
     src/core/network/qc/StationReturn.cpp
+    src/core/network/qc/StationOpen.cpp
     src/core/network/qc/CongruenceSetup.cpp
     src/core/network/qc/PriorResidual.cpp
     src/core/network/emit/SolPrep.cpp
@@ -588,6 +589,9 @@ if(MSVC)
         PROPERTIES COMPILE_FLAGS "/bigobj")
     # tests/network/test_network_station_position_return.cpp includes the same headers and the injector's.
     set_source_files_properties(tests/network/test_network_station_position_return.cpp
+        PROPERTIES COMPILE_FLAGS "/bigobj")
+    # tests/network/test_station_open_response.cpp includes the same headers.
+    set_source_files_properties(tests/network/test_station_open_response.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
     # tests/network/test_network_station_verdict_back.cpp includes the run fixture and the same run headers.
     set_source_files_properties(tests/network/test_network_station_verdict_back.cpp
@@ -1266,6 +1270,7 @@ add_executable(gnss_tests
     tests/network/test_network_station_return_variance.cpp
     tests/network/test_network_station_verdict_fraction.cpp
     tests/network/test_network_station_verdict_pull.cpp
+    tests/network/test_station_open_response.cpp
     tests/network/test_station_memory.cpp
     tests/network/test_snapshot_fingerprint_pins.cpp
     tests/network/test_phase_family.cpp

@@ -3,7 +3,8 @@
  * @file PassASlipDrains.hpp
  * @brief The serial response drains of the PASS A slip scan as named stages: the MW refloat
  *        with the datum re-reference queues, the IF-phase driver, the arc-scoped GF jump,
- *        the wind-up restart, the gap re-entry pair and the injected free_epoch response.
+ *        the wind-up restart, the gap re-entry pair, the injected free_epoch response and the earthquake
+ *        response's restart of a station (route C).
  *
  * Each stage wraps one drain seam of SlipQc.hpp or GfArcJump.hpp with the explanation of
  * why it sits at its place in the epoch. The bridge pends, the re-level state pointer and
@@ -197,5 +198,46 @@ void passASlipMaskApplyStage(const PassAView& v, RelevelEpochState* relevel_ptr,
 
 void passAInjectedFreeStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                             std::map<net::ArcTuple, RelevelPend>& relevel_pend);
+
+/**
+ * @brief Latches every phase arc of one station as a detected slip on each of them is latched, under the cause
+ *        @c RelevelEpochState::kCauseStationOpen (the earthquake response's route C).
+ *
+ * Each ambiguity column of the station's parameter set goes into the invariant carry's slip funnel under
+ * @p carry_invariant.  With the carry warm it is also marked pending-reseed and, when the latch is on, latched
+ * with its cause, and the bridge pends of the station are voided (a fresh mark makes their pre-slip capture
+ * stale).  Cold, nothing carried is stale and only the funnel is fed, as for the slip detectors.
+ *
+ * @param i                  The station's roster index.
+ * @param params             The station's parameter set (written: pending-reseed marks).
+ * @param carry_invariant    The invariant carry vehicle is armed.
+ * @param carry_warm         The phase-leveling carry is warm.
+ * @param carry_slipped_ambs The raw-detector slip funnel (written under @p carry_invariant).
+ * @param relevel            The free-epoch latch, or nullptr when @c network.cycle_slip.relevel_free_epoch is
+ *                           off.
+ * @param relevel_pend       The epoch's bridge pends, or nullptr (written: the station's pends voided).
+ * @return The arcs answered: the station's ambiguity columns.
+ */
+int passAStationOpenLatch(int i, StationParams& params, bool carry_invariant, bool carry_warm,
+                          std::set<std::pair<int, std::string>>& carry_slipped_ambs, RelevelEpochState* relevel,
+                          std::map<net::ArcTuple, RelevelPend>* relevel_pend);
+
+/**
+ * @brief The earthquake response's route C at PASS A (network/qc/StationOpen.hpp): a station opened for a late
+ *        group is restarted at its first epoch from its opening, every arc latched by
+ *        @ref passAStationOpenLatch, with one STATION_OPEN @c pos_restart event and the restart flag cleared.
+ *
+ * Sited with the other PASS-A drains, after the detectors' own, so that this epoch's PASS-B inject, the float
+ * vehicle's drop, the ring fix and the chain read the latch as they read a detected slip.  A station absent at
+ * that epoch keeps its flag until its next record.  On the legacy pivot datum the pivot station's ambiguities
+ * are gauge-pinned and are not latched (the event says so).  A no-op with the response off.
+ *
+ * @param v            The PASS A view of the epoch (the stations' position records, the stations, presence,
+ *                     the slip funnel, the slip-QC counters and the traces are used through it).
+ * @param relevel_ptr  The epoch's free-epoch latch, or nullptr when the latch is off.
+ * @param relevel_pend The epoch's bridge pends, updated in place.
+ */
+void passAStationOpenRestartStage(const PassAView& v, RelevelEpochState* relevel_ptr,
+                                  std::map<net::ArcTuple, RelevelPend>& relevel_pend);
 
 } // namespace GnssProcessor

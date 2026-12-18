@@ -475,7 +475,7 @@ void networkResponseLatchTally(NetworkRunContext& ctx, const EpochEvents& events
 const char* latchCauseName(int i) {
     static const char* const kNames[kLatchCauses] = {
         "mw", "lli", "if_td", "t4_attrib", "t3_consensus", "windup", "gap_reentry", "gf_jump",
-        "none"};
+        "station_open", "none"};
     return (i >= 0 && i < kLatchCauses) ? kNames[i] : "?";
 }
 
@@ -570,6 +570,7 @@ int networkResponsesRunEnd(const NetworkRunEndView& v) {
     }
     std::string latch, jl;
     for (int c = 0; c < kLatchCauses; ++c) {
+        if (c == kLatchCauseStationOpen && !ctx.knobs.station_open && C.prm_latch_keys[c] == 0) continue;
         jl += fmt::format("{}{{\"cause\":\"{}\",\"keys\":{},\"carried\":{}}}", c ? "," : "",
                           latchCauseName(c), C.prm_latch_keys[c], C.prm_latch_carried[c]);
         if (C.prm_latch_keys[c] == 0) continue;

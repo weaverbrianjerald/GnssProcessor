@@ -135,6 +135,7 @@
 #include "network/qc/ClockQc.hpp"                            // ClockQcCounters
 #include "network/diag/ShDevVtec.hpp"                        // ShDevVtecCounters
 #include "network/qc/PostFitSlip.hpp"         // PostFitSlipState (NetworkCarryState::postfit_slip)
+#include "network/qc/StationOpen.hpp"         // StationOpenState (NetworkCarryState::station_open)
 #include "network/qc/PostFitCode.hpp"         // PostFitCodeState (NetworkCarryState::postfit_code)
 #include "config/NetworkConfigTypes.hpp"
 
@@ -487,6 +488,16 @@ namespace GnssProcessor {
         bool station_verdict_fraction{};   ///< Rule K: a station whose fraction-refusal share stands out from the network's goes out (network.station_verdict_fraction).
         int  station_verdict_fraction_windows{1};   ///< Rule K: read windows in a row at or over the bar that name a station (network.station_verdict_fraction_windows).
         bool station_verdict_pull{};   ///< The pull: a station whose carried position offset stands far outside its prior goes out (network.station_verdict_pull).
+        /// The earthquake response (network.station_open_response, config/StationOpenConfig.hpp) with the position
+        /// prior on: a group of stations that moved together is opened (network/qc/StationOpen.hpp).
+        bool station_open{};
+        int    open_group_min{3};       ///< network.station_open_group_min: the stations a group needs.
+        double open_prom_bar{10.0};     ///< network.station_open_prominence_bar: route A's bar on RAIM's prominence.
+        double open_screen_bar{10.0};   ///< network.station_open_screen_bar: routes B and C's bar on the screen's statistic.
+        int    open_b_epochs{3};        ///< network.station_open_route_b_epochs: route B's on-demand epochs, route A's first.
+        double open_sigma_h_m{0.20};    ///< network.station_open_sigma_h_m: the opened east and north sigma (m).
+        double open_sigma_u_m{0.20};    ///< network.station_open_sigma_u_m: the opened up sigma (m).
+        double open_frame_floor{0.5};   ///< network.station_open_frame_floor: the share of the frame's stations kept in it.
         double rx_cb_q{};   ///< rx-CB carry RW process noise (m²/s).
         double rx_ebd_q{};  ///< Its receiver IFB (extra-band delay) columns' own (m²/s; network.rx_extra_band_delay_q); 0: rx_cb_q.
         double zwd_q{};   ///< network.zwd_carry_q: ZWD carry random-walk process noise (m^2/s)
@@ -1850,6 +1861,10 @@ namespace GnssProcessor {
         /// network/qc/StationVerdict.hpp): their origin and the open one.  Unused with both keys off.  Not
         /// snapshotted: a resumed leg starts its windows at its first epoch.
         StationVerdictWindows verdict_windows;
+        /// The earthquake response (network.station_open_response, network/qc/StationOpen.hpp): route B's window,
+        /// route A's group and reading, the run counters.  Unused with the key off.  Not snapshotted: a resumed leg
+        /// starts with no window open (the openings themselves are in the stations' position records).
+        StationOpenState station_open;
         // zwd_carry: moved to net::StationState::zwd (network/state/Entities.hpp).
         /// Seam-scoped ZWD re-seed window (network.zwd_seam_reseed): emitted epochs
         /// remaining in the post-resume inject window.  Armed by networkTryWarmResume when

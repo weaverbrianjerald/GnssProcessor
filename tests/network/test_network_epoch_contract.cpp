@@ -112,6 +112,7 @@
 #include "network/carry/CouplingAbsent.hpp"
 #include "network/qc/StationVerdict.hpp"
 #include "network/qc/StationReturn.hpp"
+#include "network/qc/StationOpen.hpp"
 
 #include <gtest/gtest.h>
 
@@ -273,6 +274,8 @@ using SigStationReturn = void (*)(NetworkRun&, const NetworkEpoch&, const Statio
 static_assert(std::is_same_v<decltype(static_cast<SigStationReturn>(&networkStationReturn)), SigStationReturn>);
 using SigStationVerdictColdReturn = void (*)(NetworkRun&, const NetworkEpoch&);   // direct: writes the entity tables (a returned station's cold entry), counters
 static_assert(std::is_same_v<decltype(static_cast<SigStationVerdictColdReturn>(&networkStationVerdictColdReturn)), SigStationVerdictColdReturn>);
+using SigStationOpenAfterSolve = void (*)(NetworkRun&, const NetworkEpoch&);   // direct: writes the stations' position records (openings, rejoins), the response's state, counters, events
+static_assert(std::is_same_v<decltype(static_cast<SigStationOpenAfterSolve>(&networkStationOpenAfterSolve)), SigStationOpenAfterSolve>);
 using SigMdbFlush = void (*)(NetworkRun&, const NetworkEpoch&);   // W4 direct
 static_assert(std::is_same_v<decltype(static_cast<SigMdbFlush>(&networkMdbFlush)), SigMdbFlush>);
 using SigVcfFlush = void (*)(NetworkRun&, const NetworkEpoch&);   // observer: writes ctx.carry.vcf, counters, its trace

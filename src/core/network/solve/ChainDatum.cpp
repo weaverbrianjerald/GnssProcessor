@@ -1909,10 +1909,10 @@ void applyRehostRow(ChainElection& el, const ChainBand& band, std::size_t ri, co
 
 /// Count an edge the slip row acted on under each of the free-epoch latch's cause bits for its key.
 /// @return The bits (0: the latch names the arc on the family's other band only).
-std::uint8_t tallySlipCause(ChainElection& el, const std::pair<int, std::string>& key) {
+std::uint16_t tallySlipCause(ChainElection& el, const std::pair<int, std::string>& key) {
     const auto& free_cause = el.events.slip.relevel.free_cause;
     const auto cz = free_cause.find(key);
-    const std::uint8_t cause = cz == free_cause.end() ? std::uint8_t{0} : cz->second;
+    const std::uint16_t cause = cz == free_cause.end() ? std::uint16_t{0} : cz->second;
     auto& by_cause = el.ctx.counters.eq34_sl_by_cause;
     for (std::size_t c = 0; c < by_cause.size(); ++c)
         if ((cause >> c) & 1u) ++by_cause[c];
@@ -2643,7 +2643,7 @@ void noteDeseats(ChainElection& el, const ChainFamily& fam, const ChainGraph& cg
         const std::size_t ri = cg.staIdx(sta_slot);
         const std::string sat = cg.satName(sat_slot);
         const std::pair<int, std::string> key{static_cast<int>(ri), chainEdgeKeys(el, band, ri, sat).arc};
-        const std::uint8_t cause = tallySlipCause(el, key);
+        const std::uint16_t cause = tallySlipCause(el, key);
         const bool latched = chainArcLatched(el, ri, key.second);
         const bool cut = !latched && chainArcCut(el, fam, ri, sat);   // a cut of the tree-edge test, not a slip
         ++cnt.eq34_sl_deseated;

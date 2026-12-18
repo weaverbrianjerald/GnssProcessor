@@ -237,7 +237,7 @@ struct ArCycleBasisCounters {
 struct ArArcReading {
     ArcLifeEdge  edge{ArcLifeEdge::None};  ///< @ref GnssProcessor::ArcLifeStep::edge "ArcLifeStep::edge": a new life (FirstSeen, Freed, StampChange) or not (None, Echo).
     unsigned     change{0};                ///< @ref GnssProcessor::ArcLifeStep::change "ArcLifeStep::change": the @ref ArcLifeField bits that changed since the last search.
-    std::uint8_t free_cause{0};            ///< @c RelevelEpochState::free_cause bits of the arc's ambiguity key this epoch (0 unless freed).
+    std::uint16_t free_cause{0};           ///< @c RelevelEpochState::free_cause bits of the arc's ambiguity key this epoch (0 unless freed).
 };
 
 /// One single-signal DD the search determined, as a cycle.

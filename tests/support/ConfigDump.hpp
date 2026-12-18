@@ -31,6 +31,7 @@
 #include "config/BandIdentityConfig.hpp"
 #include "config/UserCarryConfig.hpp"
 #include "config/PaceConfig.hpp"
+#include "config/StationOpenConfig.hpp"
 
 #include <algorithm>
 #include <array>

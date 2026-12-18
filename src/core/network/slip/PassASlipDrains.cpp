@@ -19,9 +19,13 @@
 #include "math/TimeUtils.hpp"                  // TimeUtils::continuousGpsSeconds (the slip mask)
 #include "network/ar/RingFix.hpp"              // NetworkRingFix: the slip mask's arc and counters
 #include "network/diag/RunTraces.hpp"          // the mask's event row
+#include "network/qc/StationOpen.hpp"          // StationOpenCounters (route C's restart)
+#include "network/state/StationParams.hpp"     // markPendingReseed
 #include <cmath>
 #include <fmt/format.h>
 
+#include <algorithm>
+#include <iterator>
 #include <map>
 #include <set>
 #include <string>
@@ -398,6 +402,70 @@ void passAInjectedFreeStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                                      carry_slipped_ambs, ctx.inject, se, traces, log,
                                      relevel_ptr,
                                      relevel_ptr ? &relevel_pend : nullptr);
+}
+
+int passAStationOpenLatch(int i, StationParams& params, bool carry_invariant, bool carry_warm,
+                          std::set<std::pair<int, std::string>>& carry_slipped_ambs, RelevelEpochState* relevel,
+                          std::map<net::ArcTuple, RelevelPend>* relevel_pend) {
+    std::vector<std::string> keys;
+    for (const auto& [arc, slot] : params.amb) {
+        (void)slot;
+        keys.push_back(net::ambKey(arc));
+    }
+    for (const std::string& amb_key : keys) {
+        if (carry_invariant) carry_slipped_ambs.insert({i, amb_key});
+        if (!carry_warm) continue;
+        markPendingReseed(params, amb_key);
+        if (relevel != nullptr) {
+            relevel->free_ambs.insert({i, amb_key});
+            relevel->free_cause[{i, amb_key}] |= RelevelEpochState::kCauseStationOpen;
+        }
+    }
+    if (carry_warm && relevel_pend != nullptr && !keys.empty())
+        for (auto it = relevel_pend->begin(); it != relevel_pend->end();)
+            it = std::get<0>(it->first) == i ? relevel_pend->erase(it) : std::next(it);
+    return static_cast<int>(keys.size());
+}
+
+void passAStationOpenRestartStage(const PassAView& v, RelevelEpochState* relevel_ptr,
+                                  std::map<net::ArcTuple, RelevelPend>& relevel_pend) {
+    NetworkRunContext& ctx = v.ctx;
+    if (!ctx.knobs.station_open) return;
+    const SyncedEpoch& se = v.se;
+    NetworkRunTraces& traces = v.traces;
+    auto& stations = v.stations;   // written: pending-reseed marks
+    const std::vector<bool>& present = v.present;
+    std::set<std::pair<int, std::string>>& carry_slipped_ambs = v.carry_slipped_ambs;   // written
+    net::StationTable& sta_rows = ctx.entities.stations;   // written: stations
+    SlipQcCounters& qc_cnt = v.qc.counters;   // written
+    const int n_sta_total = v.n_sta_total;
+    const int i_lo = v.i_lo;
+    const double now_s = v.pl_now_s;
+    const bool carry_warm = v.carry_warm;
+    const bool carry_invariant = v.carry_invariant;
+    // ---- End of the bindings ----
+    StationOpenCounters& c = ctx.carry.station_open.counters;
+    const int n = std::min(n_sta_total, static_cast<int>(stations.size()));
+    for (int i = 0; i < n; ++i) {
+        net::StationPositionCarry* pc = net::get(sta_rows, StationId{i}, &net::StationState::pos);
+        if (pc == nullptr || !pc->opening || !pc->opening->restart || now_s < pc->opening->open_s) continue;
+        const std::size_t ui = static_cast<std::size_t>(i);
+        if (ui >= present.size() || !present[ui]) continue;   // waits for its next record
+        pc->opening->restart = false;
+        const bool pinned = i < i_lo;   // the legacy pivot station: its ambiguities are gauge-pinned
+        const int arcs = pinned ? 0
+                                : passAStationOpenLatch(i, stations[ui].params, carry_invariant, carry_warm,
+                                                        carry_slipped_ambs, relevel_ptr,
+                                                        relevel_ptr != nullptr ? &relevel_pend : nullptr);
+        const bool latched = carry_warm && relevel_ptr != nullptr;
+        if (latched) qc_cnt.relevel_free_marked += arcs;
+        ++c.restarts;
+        c.restart_arcs += arcs;
+        traces.emitEvent(se.time, "STATION_OPEN", "pos_restart", "", stations[ui].name, static_cast<double>(arcs),
+                         std::nullopt, "free_epoch",
+                         fmt::format("route=C;cause=station_open;arcs={};latch={};funnel={};pivot={}", arcs,
+                                     latched ? "free_ambs" : "none", carry_invariant ? 1 : 0, pinned ? 1 : 0));
+    }
 }
 
 SlipMaskSnapshot passASlipMaskSnapStage(const PassAView& v) {

@@ -3829,7 +3829,7 @@ struct ChainRun {
 ChainRun runLiveChainElection(NetworkRunContext& ctx, const GnssConfig& cfg, const ChainWorld& w,
                               const ChainEpoch& e, const std::shared_ptr<spdlog::logger>& log,
                               const std::set<std::pair<int, std::string>>& freed = {}, double now_s = 0.0,
-                              const std::map<std::pair<int, std::string>, std::uint8_t>& cause = {}) {
+                              const std::map<std::pair<int, std::string>, std::uint16_t>& cause = {}) {
     ChainRun r;
     r.stations.resize(w.names.size());
     for (std::size_t i = 0; i < w.names.size(); ++i) r.stations[i].name = w.names[i];
@@ -7626,7 +7626,7 @@ TEST(NetworkArcGraphOracle, SlipRowDeseatsASlippedEdgeAndTheRehostRowReleasesThe
     putStaleCarry(*bed.ctx, 1, "G02", "L1C", 3.1 * lam);   // the slipped arc
     putRpbCarry(*bed.ctx, 2);
     putPbPrior(*bed.ctx, "G02");
-    const std::map<std::pair<int, std::string>, std::uint8_t> cause{{latchKey(1, "G02"), std::uint8_t{132}}};
+    const std::map<std::pair<int, std::string>, std::uint16_t> cause{{latchKey(1, "G02"), std::uint16_t{132}}};
     const ChainRun r = runLiveChainElection(*bed.ctx, *bed.cfg, bed.world, arcsChainEpoch(3, kSlipArcs),
                                             bed.log, {latchKey(1, "G02")}, 0.0, cause);
     ASSERT_TRUE(r.events.phase_datum.chain);
@@ -7739,7 +7739,7 @@ TEST(NetworkArcGraphOracle, SlipRowReleasesASlippedEdgeNoOtherRouteCanReplaceAtI
     putPrevTarget(*bed.ctx, 1, "G02", "L1C", 7.0 * lam);
     putStaleCarry(*bed.ctx, 1, "G02", "L1C", 5.3 * lam);
     putPbPrior(*bed.ctx, "G02");
-    const std::map<std::pair<int, std::string>, std::uint8_t> cause{{latchKey(1, "G02"), std::uint8_t{64}}};
+    const std::map<std::pair<int, std::string>, std::uint16_t> cause{{latchKey(1, "G02"), std::uint16_t{64}}};
     const ChainRun r = runLiveChainElection(*bed.ctx, *bed.cfg, bed.world, arcsChainEpoch(2, arcs), bed.log,
                                             {latchKey(1, "G02")}, 0.0, cause);
     ASSERT_TRUE(r.events.phase_datum.chain);
@@ -7975,7 +7975,7 @@ TEST(NetworkArcGraphOracle, SlipRowOnAPairFamilyMovesBothBandsForASlipOnOne) {
     ASSERT_TRUE(bed.cfg && bed.ctx);
     ASSERT_TRUE(bed.ctx->knobs.eq34_pair_family);
     bed.elect(twoBandChainEpoch(3, kSlipArcs));
-    const std::map<std::pair<int, std::string>, std::uint8_t> cause{{latchKey(1, "G02"), std::uint8_t{1}}};
+    const std::map<std::pair<int, std::string>, std::uint16_t> cause{{latchKey(1, "G02"), std::uint16_t{1}}};
     const ChainRun r = runLiveChainElection(*bed.ctx, *bed.cfg, bed.world, twoBandChainEpoch(3, kSlipArcs),
                                             bed.log, {latchKey(1, "G02")}, 0.0, cause);
     ASSERT_TRUE(r.events.phase_datum.chain);
@@ -8196,7 +8196,7 @@ TEST(NetworkArcGraphOracle, SlipRowDeseatsAndReleasesExactlyTheLatchedEdgesAndEr
             perturbChainLedger(rng, e, ctx, ep);
             perturbReturning(rng, w, e, ctx);
             std::set<std::pair<int, std::string>> freed;
-            std::map<std::pair<int, std::string>, std::uint8_t> cause;
+            std::map<std::pair<int, std::string>, std::uint16_t> cause;
             // A dense latch at the first election, where most vertices are births; a sparse one after it.
             const double p_latch = ep == 0 ? 0.5 : 0.08;
             for (std::size_t i = 0; i < e.present.size(); ++i)

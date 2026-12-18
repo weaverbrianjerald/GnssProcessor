@@ -50,6 +50,7 @@
 #include "config/NetworkConfigTypes.hpp"
 #include "config/BandIdentityConfig.hpp"
 #include "config/PaceConfig.hpp"
+#include "config/StationOpenConfig.hpp"
 #include "config/UserZwdPriorConfig.hpp"
 #include "config/UserCarryConfig.hpp"
 #include "common/GnssIdentity.hpp"   // systemName, timeReferenceSystem (second-band admission)
@@ -633,6 +634,34 @@ namespace GnssProcessor {
         need((p->stall_at_gps_s > 0.0) == (p->stall_s > 0.0),
              "stall_at_gps_s and stall_s go together (a stall needs both)");
         need(!streaming, "the streaming epoch source (network.streaming.enable) paces itself; not with the pace");
+        return p;
+    }
+
+    // The earthquake response (network.station_open_*); the refusals are listed in config/StationOpenConfig.hpp, the
+    // interlocks are checked by the network section, after the keys they read.
+    std::shared_ptr<const NetworkStationOpenConfig> loadNetworkStationOpenConfig(const nlohmann::json& json) {
+        auto p = std::make_shared<NetworkStationOpenConfig>();
+        p->response = jval<bool>(json, "network.station_open_response", "station_open_response", false);
+        p->group_min = jval<int>(json, "network.station_open_group_min", "station_open_group_min", 3);
+        p->prominence_bar =
+            jval<double>(json, "network.station_open_prominence_bar", "station_open_prominence_bar", 10.0);
+        p->screen_bar = jval<double>(json, "network.station_open_screen_bar", "station_open_screen_bar", 10.0);
+        p->route_b_epochs =
+            jval<int>(json, "network.station_open_route_b_epochs", "station_open_route_b_epochs", 3);
+        p->sigma_h_m = jval<double>(json, "network.station_open_sigma_h_m", "station_open_sigma_h_m", 0.20);
+        p->sigma_u_m = jval<double>(json, "network.station_open_sigma_u_m", "station_open_sigma_u_m", 0.20);
+        p->frame_floor = jval<double>(json, "network.station_open_frame_floor", "station_open_frame_floor", 0.5);
+        const auto need = [](bool ok, const std::string& what) {
+            if (!ok) throw std::runtime_error("network.station_open_" + what);
+        };
+        need(p->group_min >= 2, "group_min must be 2 or more (a station alone is the station verdict's)");
+        need(std::isfinite(p->prominence_bar) && p->prominence_bar > 0.0, "prominence_bar must be above 0");
+        need(std::isfinite(p->screen_bar) && p->screen_bar > 0.0, "screen_bar must be above 0");
+        need(p->route_b_epochs >= 1, "route_b_epochs must be 1 or more (route A's epoch is the first)");
+        need(std::isfinite(p->sigma_h_m) && p->sigma_h_m > 0.0, "sigma_h_m must be above 0 (m)");
+        need(std::isfinite(p->sigma_u_m) && p->sigma_u_m >= 0.0, "sigma_u_m must be 0 or above (m)");
+        need(std::isfinite(p->frame_floor) && p->frame_floor > 0.0 && p->frame_floor < 1.0,
+             "frame_floor must be in (0, 1)");
         return p;
     }
 
@@ -9112,6 +9141,31 @@ namespace GnssProcessor {
                           "horizontal or 4 cm up), in two windows of 10 minutes in a row goes out; not read "
                           "in a station's first hour after its position's re-birth; named after a return (adopted or "
                           "at its held coordinate), it is a moving station: out to the end, with no second proof.");
+            }
+            // The earthquake response (network/qc/StationOpen.hpp): it opens positions the prior carries, re-solves in
+            // the in-epoch step and reads the congruence screen, so it is refused without any of the three.
+            vnc.station_open = loadNetworkStationOpenConfig(json);
+            if (vnc.station_open->armed()) {
+                const NetworkStationOpenConfig& so = *vnc.station_open;
+                if (!vnc.station_position_prior || !network_raim_within_epoch_ || !vnc.congruence_screen)
+                    throw std::runtime_error("network.station_open_response requires network.station_position_prior, "
+                                             "network.raim_within_epoch and network.congruence_screen: it opens the "
+                                             "positions the prior carries, solves route A's epoch again in the in-epoch "
+                                             "step and reads the screen for routes B and C.");
+                if ((so.sigma_u_m > 0.0) != (vnc.station_position_sigma_u_m > 0.0))
+                    throw std::runtime_error("network.station_open_sigma_u_m must be above 0 when "
+                                             "network.station_position_sigma_u_m is, and 0 when it is 0 (up is carried "
+                                             "or held for every station alike).");
+                log->info("Network: network.station_open_response ON (the earthquake response): {} or more stations at "
+                          "RAIM's prominence of {:g} in one epoch are opened to {:g} m (up {:g} m) and the epoch solved "
+                          "again (route A); the screen run at that epoch and the next {} names more at {:g} (route B, "
+                          "from the next epoch); {} or more named by one regular sweep at {:g} are opened from the "
+                          "next epoch, every arc of the station then into the free-epoch latch (route C); a station "
+                          "in its first 600 s neither counts nor opens; at least {:g} of the frame's stations stay "
+                          "in it; an opened station rejoins on the 30-minute stability test, or is closed after 2 "
+                          "hours; the station verdict leaves it alone while open and for the hour after.",
+                          so.group_min, so.prominence_bar, so.sigma_h_m, so.sigma_u_m, so.route_b_epochs - 1,
+                          so.screen_bar, so.group_min, so.screen_bar, so.frame_floor);
             }
         }
 

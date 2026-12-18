@@ -93,7 +93,7 @@ ChainFrameMemory memoryOf(const std::string& r1, const std::vector<std::string>&
 }
 
 const std::set<std::pair<int, std::string>> kNoFree;
-const std::map<std::pair<int, std::string>, std::uint8_t> kNoCause;
+const std::map<std::pair<int, std::string>, std::uint16_t> kNoCause;
 
 TEST(NetworkChainFrame, EventTableHasOneRowPerClassInOrder) {
     const std::set<std::string> entries{"", "kept", "returning", "rehost", "root", "slip", "merge_split"};
@@ -472,8 +472,8 @@ TEST(NetworkChainFrame, BirthReturningSlipAndMerge) {
     mem.vertex_comp[kGroup]["S:G05"] = 0;
     mem.last_seen_s[kGroup]["S:G03"] = 50.0;          // seen once, not at the last epoch
     const std::set<std::pair<int, std::string>> free{{0, StateKeys::makeAmbiguityKey("G01", "L1C")}};
-    const std::map<std::pair<int, std::string>, std::uint8_t> cause{
-        {{0, StateKeys::makeAmbiguityKey("G01", "L1C")}, std::uint8_t{4}}};
+    const std::map<std::pair<int, std::string>, std::uint16_t> cause{
+        {{0, StateKeys::makeAmbiguityKey("G01", "L1C")}, std::uint16_t{4}}};
     ChainFrameCounters cnt;
     const ChainEpochClass cls = chainClassifyEpoch(obs, mem, free, cause, cnt);
     ASSERT_EQ(cls.edges.size(), 4u);

@@ -14,6 +14,7 @@
 #include "network/driver/RunTypes.hpp"
 #include "network/driver/SetupResult.hpp"
 #include "network/qc/Congruence.hpp"  // CongruenceHit
+#include "network/qc/StationOpen.hpp"  // stationOpenShields (the earthquake response's shield)
 #include "network/qc/StationReturn.hpp"  // StationUserRule (the return's limit on out edges)
 #include "network/runend/RunEnd.hpp"
 #include "network/solve/SolveGlue.hpp"  // NetworkPostFitHandoff
@@ -148,10 +149,13 @@ void windowRuleOut(StationVerdictCounters& c, NetworkRunTraces& traces, const Gn
 ///                  (network.station_verdict_fraction_windows; 1: one window names).
 /// @param pull_now This epoch's pull by station index (negative: not read); empty with the pull off.
 /// @param enu_now  The carried offsets at those pulls (east, north, up; m).
+/// @param shielded The stations the earthquake response shields this epoch (empty: none): their windows are not read
+///                 and their counts in a row start again.
 void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, bool k_on, int k_windows, bool p_on,
                       const std::vector<double>& pull_now, const std::vector<std::array<double, 3>>& enu_now,
-                      net::StationTable& sta_rows, const std::vector<NetStation>& stations, NetworkRunTraces& traces,
-                      const GnssTime& time, bool topo) {
+                      const std::vector<bool>& shielded, net::StationTable& sta_rows,
+                      const std::vector<NetStation>& stations, NetworkRunTraces& traces, const GnssTime& time,
+                      bool topo) {
     using R = StationVerdictRule;
     using S = net::StationVerdictState;
     using F = net::StationVerdictFinal;
@@ -218,7 +222,7 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
                 rec.p_over = passed ? 0 : pr.over;
                 rec.p_window_max = -1.0;
             }
-            if (k_named) {
+            if (k_named && !(i < shielded.size() && shielded[i])) {
                 rec.k_over = 0;
                 if (rec.state == S::Out || rec.final_out != F::None) {
                     ++c.sv_k_named_not_in;   // out by rule F at this epoch: its edge is written already
@@ -234,6 +238,13 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
                                                             : std::string()),
                                   r.signal, R::kFractionBar);
                 }
+            }
+            if (i < shielded.size() && shielded[i]) {
+                // The response owns the station: no window of it is read, and its counts start again.
+                if (k_on || p_on) ++c.sv_open_shielded_windows;
+                rec.k_over = 0;
+                rec.p_over = 0;
+                continue;
             }
             if (pr.named) {
                 if (rec.state == S::Out || rec.final_out != F::None) {
@@ -474,9 +485,47 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
     std::map<int, const CongruenceHit*> hit_of;
     for (const CongruenceHit& h : cg_hits)
         if (h.station >= 0 && !h.null_geom) hit_of[h.station] = &h;
+    // The earthquake response's shield: a station whose opening by the response stands, or ended less than an hour
+    // ago, is left alone by every rule (network/qc/StationOpen.hpp).  At its first shielded epoch a suspect episode
+    // ends (the response takes the station over); an out station is not shielded (its data are withheld).
+    std::vector<bool> shielded;
+    if (ctx.knobs.station_open) {
+        shielded.assign(stations.size(), false);
+        for (std::size_t i = 0; i < stations.size(); ++i) {
+            const int si = static_cast<int>(i);
+            const net::StationPositionCarry* pc = net::get(sta_rows, StationId{si}, &net::StationState::pos);
+            net::StationVerdictRecord* rec = net::get(sta_rows, StationId{si}, &net::StationState::verdict);
+            const bool out = rec != nullptr && rec->state == net::StationVerdictState::Out;
+            shielded[i] = !out && stationOpenShields(ctx.knobs, pc, pl_now_s);
+            if (rec == nullptr) {
+                if (shielded[i]) ++c.sv_open_shield_starts;
+                continue;
+            }
+            if (shielded[i] && !rec->open_shielded) {
+                ++c.sv_open_shield_starts;
+                if (rec->state == net::StationVerdictState::Suspect) {
+                    ++c.sv_open_cleared;
+                    rec->state = net::StationVerdictState::In;
+                    if (topo)
+                        traces.emitEvent(se.time, "TOPOLOGY", "sta_cleared", "", stations[i].name, std::nullopt,
+                                         std::nullopt, "recouple",
+                                         fmt::format("suspect_since={:.1f};last_named={:.1f};cause=station_open",
+                                                     rec->suspect_since_tow, rec->last_named_tow));
+                }
+                rec->suspect_since_tow = -1.0;
+                rec->last_named_tow = -1.0;
+                rec->chronic_reported = false;
+            }
+            rec->open_shielded = shielded[i];
+        }
+    }
     for (std::size_t i = 0; i < stations.size(); ++i) {
         const int si = static_cast<int>(i);
         const std::string& name = stations[i].name;
+        if (i < shielded.size() && shielded[i]) {
+            ++c.sv_open_shielded;
+            continue;
+        }
         StationVerdictInput in;
         in.tow = tow;
         if (const auto p = prom_of.find(si); p != prom_of.end()) in.prominence = p->second;
@@ -540,6 +589,7 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
             if (rec == nullptr || rec->state == net::StationVerdictState::Out
                 || rec->final_out != net::StationVerdictFinal::None || rec->return_pending)
                 continue;
+            if (i < shielded.size() && shielded[i]) continue;   // counted with rule F's
             const StationPositionPull pp = stationPositionPullOf(ctx, si, stations[i].name, pl_now_s);
             if (!pp.readable) continue;
             if (pp.reborn && pp.since_birth_s >= 0.0 && pp.since_birth_s < StationVerdictRule::kPullRejoinS) {
@@ -552,7 +602,7 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
     }
     if (ctx.knobs.station_verdict_fraction || p_on)
         windowRulesEpoch(c, ctx.carry.verdict_windows, ctx.knobs.station_verdict_fraction,
-                         ctx.knobs.station_verdict_fraction_windows, p_on, pull_now, enu_now,
+                         ctx.knobs.station_verdict_fraction_windows, p_on, pull_now, enu_now, shielded,
                          sta_rows, stations, traces, se.time, topo);
 }
 
@@ -618,6 +668,12 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                 ctx.knobs.station_verdict_return
                     ? "The return is armed (network.station_verdict_return): its line follows."
                     : "THE RETURN EDGE IS NOT BUILT: a station out stays out to the end of the run.");
+    if (ctx.knobs.station_open)
+        v.log->info("Network (station verdict, the earthquake response's shield): {} station-epoch(s) not read by any "
+                    "rule while the response's opening of the station stood or in the hour after it ended, in {} "
+                    "shield(s); {} suspect episode(s) ended at a shield's first epoch; {} station-window(s) of rule "
+                    "K or the pull not read.",
+                    c.sv_open_shielded, c.sv_open_shield_starts, c.sv_open_cleared, c.sv_open_shielded_windows);
     if (ctx.knobs.station_verdict_fraction) {
         // Rule K: its windows, its readings, its edges, and the stations with the largest signals read.
         std::vector<std::pair<double, std::size_t>> by_signal;

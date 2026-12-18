@@ -362,12 +362,16 @@ long long carryGapPrune(T& t, M R::*sub, std::optional<V> SR::*f, double now_s,
  * those the ones that held a carried entry at the response (the float vehicle's drop pass;
  * the leveling vehicle's inject reads the same set).
  */
-inline constexpr int kLatchCauses = 9;   ///< eight cause bits and "none"
+inline constexpr int kLatchCauses = 10;  ///< nine cause bits and "none"
+/// The latch table's row of the earthquake response's route C (bit 8, @c RelevelEpochState::kCauseStationOpen):
+/// written to the run manifest only when the response is on or the row has counts.
+inline constexpr int kLatchCauseStationOpen = 8;
 
 /// @brief Short name of latch cause row @p i (bit order of @c RelevelEpochState, then "none").
 /// @param i Cause row, 0 to @c kLatchCauses - 1 (the last row is "none").
 /// @return The cause's table name (@c "mw", @c "lli", @c "if_td", @c "t4_attrib", @c "t3_consensus",
-///         @c "windup", @c "gap_reentry", @c "gf_jump", @c "none"); @c "?" for an index out of range.
+///         @c "windup", @c "gap_reentry", @c "gf_jump", @c "station_open", @c "none"); @c "?" for an index out of
+///         range.
 ///         Points to a string literal; never null.
 const char* latchCauseName(int i);
 

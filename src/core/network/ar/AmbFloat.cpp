@@ -136,7 +136,7 @@ AmbDropOutcome ambFloatDropFloored(LocalCarry& lc, double birth_floor_m2,
 bool ambDropLatchDeclared(unsigned cause_bits) {
     constexpr unsigned kDeclared = RelevelEpochState::kCauseMw | RelevelEpochState::kCauseLli
                                  | RelevelEpochState::kCauseIfTd | RelevelEpochState::kCauseGfJump
-                                 | RelevelEpochState::kCauseGap;
+                                 | RelevelEpochState::kCauseGap | RelevelEpochState::kCauseStationOpen;
     return (cause_bits & kDeclared) != 0u;
 }
 

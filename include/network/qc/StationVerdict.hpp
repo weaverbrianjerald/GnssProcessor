@@ -210,6 +210,11 @@ struct StationVerdictCounters {
     // Both rules.
     long long sv_named_again = 0;          ///< Stations out to the end: named again by rule K after a return at the held coordinate.
     long long sv_antenna_like = 0;         ///< Adoptions with no horizontal move and a vertical one over kAntennaLikeUpM.
+    // The earthquake response's shield (network.station_open_response; network/qc/StationOpen.hpp).
+    long long sv_open_shielded = 0;        ///< Station-epochs rule F did not read: the response's opening of the station stands or ended less than an hour ago.
+    long long sv_open_shield_starts = 0;   ///< Shields begun (a station's first shielded epoch).
+    long long sv_open_cleared = 0;         ///< Of them, a suspect episode ended there (the response takes the station over).
+    long long sv_open_shielded_windows = 0;   ///< Station-windows of rule K or the pull not read for the shield.
     // The return (network.station_verdict_return; network/qc/StationReturn.hpp).
     long long sv_users_started = 0;        ///< Station-users made (one per out edge under proof).
     long long sv_user_init_failed = 0;     ///< Of them, whose engine failed to initialize.

@@ -307,9 +307,12 @@ struct CouplingRowBuilder {
     /// @param gap       Clamped inter-epoch gap (s); the Δt of the κ time update.
     /// @param sat       The column's satellite for the row's tag (default: none).
     /// @param signal    The column's signal for the row's tag (default: none).
+    /// @param[out] parts When non-null and the row is built, receives the row's variance parts
+    ///        (its variance is rowVarSigma2(var_eff, parts)); untouched otherwise.
     void buildCplRow(Eigen::Index col, double x_lin_val,
                      const LocalCarry& lc, double var_eff, double gap,
-                     const SatId& sat = SatId{}, const SignalId& signal = SignalId{});
+                     const SatId& sat = SatId{}, const SignalId& signal = SignalId{},
+                     RowVarParts* parts = nullptr);
     /// @brief Scalar-path ingredients of one coupling row: the loop body of
     /// @ref buildCplRow's scalar path, factored out so that the local-block path shares the
     /// same predicate chain.  Fills @p row's @c local_col / @c shared / @c y and returns
@@ -331,12 +334,14 @@ struct CouplingRowBuilder {
     /// @param xr_keep  when non-null and the row took the exact route, receives that route's
     ///        @ref CouplingExactRow (its pair term); left untouched (@c ok false)
     ///        on any other route.
+    /// @param[out] parts When non-null, receives the parts of σ² besides @p var_eff on success
+    ///        (σ² = rowVarSigma2(var_eff, parts), on either route).
     /// @return True when the row was built.  False when σ² ≤ 0 or the RHS is non-finite
     ///         (the row is not emitted).
     bool scalarRowIngredients(Eigen::Index col, double x_lin_val,
                               const LocalCarry& lc, double var_eff, double gap,
                               PendCplRow& row, double& sigma2,
-                              CouplingExactRow* xr_keep = nullptr);
+                              CouplingExactRow* xr_keep = nullptr, RowVarParts* parts = nullptr);
     /// @brief The exact route of one row.  Terms on a stashed dense key go
     /// through @ref couplingExactRow (S updated, D re-attributed through P); a datum-pinned
     /// term (@c p_prev = 0) is kept as harvested; a present term with no dense row takes
@@ -354,11 +359,12 @@ struct CouplingRowBuilder {
     /// @param[out] row  The pending row to fill: @c local_col, @c shared and @c y (not @c w).
     /// @param[out] sigma2 The row's variance σ² (m²) on success.
     /// @param[out] xr_keep When non-null, receives the row's exact-route result (its pair term) for the block's cross terms.
+    /// @param[out] parts When non-null, receives the parts of σ² besides @p var_eff on success.
     /// @return True when the row was built.  False when σ² ≤ 0 or the RHS is non-finite
     ///         (the row is not emitted).
     bool exactRowIngredients(Eigen::Index col, double x_lin_val, const LocalCarry& lc,
                              double var_eff, double gap, PendCplRow& row, double& sigma2,
-                             CouplingExactRow* xr_keep = nullptr);
+                             CouplingExactRow* xr_keep = nullptr, RowVarParts* parts = nullptr);
     /// @brief Build this station's injectable carried columns as one jointly whitened local
     /// block instead of independent rows (network.phase_leveling_local_block).
     ///

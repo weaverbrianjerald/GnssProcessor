@@ -209,7 +209,8 @@ void networkPostFitRaim(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitH
     // attribution trace.  The median polish then runs read-only (no refloat unless
     // attrib_act, no trace unless attrib_on) and feeds only the fr_attrib counter.
     // With trace_flag_rates off the output is byte-identical (B8/T4, P1-4).
-    const bool need_attrib = attrib_on || attrib_act || trace_flag_rates || ctx.knobs.station_verdict;
+    const bool need_attrib = attrib_on || attrib_act || trace_flag_rates || ctx.knobs.station_verdict
+                             || ctx.knobs.station_open;
     struct Cell { int sta; std::string sat, sig; double r; };
     std::vector<Cell> cells;
     // The prior channel (network.raim_prior_channel, network/qc/RaimPriorChannel.hpp): with it
@@ -408,13 +409,10 @@ void networkPostFitRaim(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitH
                     raim_redun_out
                         << ',' << ((has_r && ri <= kBaardaRedundancyFloor) ? 1 : 0) << '\n';
                 }
-                if (raim_redun && row < row_r.size()) {   // standardize v/(σ·√r_i) (B2)
-                    constexpr double kRedFloor = kBaardaRedundancyFloor;
-                    const double ri = row_r(row);
-                    if (ri <= kRedFloor) continue;   // uncheckable row: exclude from σ̂0 pool + r_max
-                    r /= std::sqrt(ri);
-                }
-                if (vcf_unit != 1.0) r /= vcf_unit;   // calibrated units (network.vcf_apply)
+                // Standardize v/(σ·√r_i) (B2) in calibrated units (network.vcf_apply); an uncheckable row
+                // (r_i at the floor) is excluded from the σ̂0 pool and r_max.
+                const bool has_ri = row < row_r.size();
+                if (!raimStandardizeRow(r, raim_redun, has_ri, has_ri ? row_r(row) : 0.0, vcf_unit)) continue;
                 r_pool.push_back(r);
                 if (r > r_max) r_max = r;
             }
@@ -696,7 +694,8 @@ void networkPostFitRaim(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitH
         const auto sat_prom = robustProminence(mp.col_eff);
         const auto sta_prom = robustProminence(mp.row_eff);
         // The station verdict reads every station's prominence later in the epoch (network/qc/StationVerdict.hpp).
-        if (ctx.knobs.station_verdict)
+        // The earthquake response compares it with its own reading of the epoch's first solve.
+        if (ctx.knobs.station_verdict || ctx.knobs.station_open)
             for (const auto& [sta, pr] : sta_prom) handoff.station_prominence.emplace_back(sta, pr);
 
         // Signal marginal on the polished leftover (net of overall + station + sat).
@@ -1872,5 +1871,66 @@ StationStep networkRaimColumnCensus(StationBuild& build) {
 }
 
 // ---- End of the PASS B station steps ----
+
+std::map<int, double> networkRaimStationProminence(NetworkRun& run, const NetworkEpoch& ep,
+                                                   const std::vector<int>& est_index_of, const Eigen::VectorXd& x_s,
+                                                   const NetworkEstimator::Datum& shared_datum) {
+    // ---- From the run and the epoch ----
+    const NetworkRunContext& ctx = run.ctx;
+    NetworkEstimator& est = run.engines.est;
+    const std::vector<NetStation>& stations = run.setup.stations;
+    const std::vector<StationAssembly>& asm_res = ep.assembly.asm_res;
+    // ---- End of the bindings ----
+    const bool raim_redun = ctx.knobs.raim_redun;
+    const bool phase_datum_prioritized = ctx.knobs.phase_datum_prioritized;
+    const bool data_rows_only = ctx.knobs.raim_pool_data_rows_only;
+    const double vcf_unit =
+        ctx.knobs.vcf_apply_phase ? networkVcfApplyScale(ctx.carry.vcf, VcfKind::Phase) : 1.0;
+    // (station, satellite) -> the largest standardized residual over the satellite's signals: the post-fit
+    // pass's cells (one per signal) reduced as its table reduces them.
+    std::map<std::pair<int, std::string>, double> cell_max;
+    for (std::size_t i = 0; i < stations.size() && i < est_index_of.size() && i < asm_res.size(); ++i) {
+        if (est_index_of[i] < 0 || (!phase_datum_prioritized && stations[i].is_pivot)) continue;
+        const StationAssembly& R = asm_res[i];
+        const std::vector<PlAmb>& pool = R.qc_amb.empty() ? R.pl_amb : R.qc_amb;
+        if (pool.empty() || R.A_s.cols() != x_s.size()) continue;
+        Eigen::VectorXd x_r;
+        try {
+            x_r = est.reconstructStation(static_cast<std::size_t>(est_index_of[i]), x_s);
+        } catch (...) { continue; }
+        if (x_r.size() != R.A_r.cols()) continue;
+        const Eigen::VectorXd resid = R.y - R.A_s * x_s - R.A_r * x_r;
+        Eigen::VectorXd row_r;
+        if (raim_redun) {
+            try {
+                row_r = est.rowRedundancy(static_cast<std::size_t>(est_index_of[i]), R.A_s, R.A_r, R.w, shared_datum);
+            } catch (...) { row_r.resize(0); }
+        }
+        for (const PlAmb& pa : pool) {
+            if (pa.col < 0 || pa.col >= R.A_r.cols()) continue;
+            const RowTag pa_subject = data_rows_only ? raimPoolColumnSubject(pa.sat, pa.signal) : RowTag{};
+            double r_max = 0.0;
+            for (Eigen::Index row = 0; row < R.A_r.rows(); ++row) {
+                const bool clears = std::abs(R.A_r(row, pa.col)) > 0.5;
+                if (!clears && !data_rows_only) continue;
+                if (!raimPoolAdmitsRow(rowTagAt(R, row), clears, pa_subject, data_rows_only)) continue;
+                const double w = (row < R.w.size()) ? R.w(row) : 1.0;
+                double r = std::abs(resid(row)) * std::sqrt(std::max(0.0, w));
+                const bool has_ri = row < row_r.size();
+                if (!raimStandardizeRow(r, raim_redun, has_ri, has_ri ? row_r(row) : 0.0, vcf_unit)) continue;
+                if (r > r_max) r_max = r;
+            }
+            const auto key = std::make_pair(static_cast<int>(i), pa.sat);
+            auto it = cell_max.find(key);
+            if (it == cell_max.end() || r_max > it->second) cell_max[key] = r_max;
+        }
+    }
+    if (cell_max.empty()) return {};
+    std::vector<std::tuple<int, std::string, double>> tbl;
+    tbl.reserve(cell_max.size());
+    for (const auto& [k, v] : cell_max) tbl.emplace_back(k.first, k.second, v);
+    const MedianPolish mp = medianPolish2Way(tbl);
+    return robustProminence(mp.row_eff);
+}
 
 } // namespace GnssProcessor

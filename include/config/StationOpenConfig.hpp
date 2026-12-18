@@ -1,0 +1,68 @@
+#pragma once
+/**
+ * @file StationOpenConfig.hpp
+ * @brief The earthquake response: the keys that open a group of stations' positions (@c network.station_open_*).
+ *
+ * A group of stations that move together (an earthquake) is opened: each station's position is released from the
+ * 1 mm prior to the response's own sigma, so the move is absorbed by the stations that made it and not by the states
+ * they share with the rest of the network.  Three routes (network/qc/StationOpen.hpp): A, a group at RAIM's station
+ * prominence in the epoch that sees it, opened and the epoch solved again; B, the congruence screen run on demand at
+ * route A's epoch and the next two, a station beyond A's set opened from the next epoch; C, a group named by the
+ * screen's regular sweep, opened and its arcs restarted through the free-epoch latch.  Held in its own header, behind a pointer in
+ * @c NetworkConfig, so that a change to these keys recompiles the loader, the response and its tests, not every
+ * reader of the network section.
+ */
+#include <nlohmann/json_fwd.hpp>
+
+#include <memory>
+
+namespace GnssProcessor {
+
+    /**
+     * @brief Settings of the earthquake response (@c network.station_open_*).
+     *
+     * Off by default: nothing is read or written, and every output is unchanged to the byte.
+     */
+    struct NetworkStationOpenConfig {
+        /// @c network.station_open_response (default false): the response, routes A, B and C.  Needs
+        /// @c network.station_position_prior, @c network.raim_within_epoch and @c network.congruence_screen.
+        bool response{ false };
+        /// @c network.station_open_group_min (default 3): the stations a group needs, at RAIM's bar in one epoch
+        /// (route A) or at the screen's bar in one sweep (route C), each past its first 600 s.  A station alone
+        /// is never opened by the response (the station verdict takes it).  At least 2.
+        int group_min{ 3 };
+        /// @c network.station_open_prominence_bar (default 10): RAIM's station prominence at or over which a
+        /// station counts toward route A's group.  Above 0.
+        double prominence_bar{ 10.0 };
+        /// @c network.station_open_screen_bar (default 10): the congruence screen's statistic at or over which a
+        /// station is named by route B or counts toward route C's group.  Above 0.
+        double screen_bar{ 10.0 };
+        /// @c network.station_open_route_b_epochs (default 3): the epochs, route A's first, at which the screen is
+        /// run on demand for route B.  At least 1.
+        int route_b_epochs{ 3 };
+        /// @c network.station_open_sigma_h_m (default 0.20): the opened sigma of the east and north offsets (m).
+        double sigma_h_m{ 0.20 };
+        /// @c network.station_open_sigma_u_m (default 0.20): the opened sigma of the up offset (m); 0 exactly when
+        /// @c network.station_position_sigma_u_m is 0 (up held for every station).
+        double sigma_u_m{ 0.20 };
+        /// @c network.station_open_frame_floor (default 0.5): the share of the stations holding the coordinate
+        /// frame that stays in it.  Beyond it the most prominent are opened and the rest refused.  In (0, 1).
+        double frame_floor{ 0.5 };
+
+        /// @return True when the response is armed.
+        bool armed() const { return response; }
+    };
+
+    /**
+     * @brief Parse the earthquake response's keys (@c network.station_open_*).
+     *
+     * Refused (thrown): a group under 2, a bar not above 0, route B's epochs under 1, an opened sigma not above 0
+     * (up: below 0), a frame floor outside (0, 1).  The interlocks with the position prior, the in-epoch re-solve and
+     * the congruence screen are checked by the caller, which has them loaded.
+     *
+     * @param json The whole configuration.
+     * @return The settings (off without the keys); never null.
+     */
+    std::shared_ptr<const NetworkStationOpenConfig> loadNetworkStationOpenConfig(const nlohmann::json& json);
+
+} // namespace GnssProcessor
