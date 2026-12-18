@@ -20,6 +20,7 @@
  *    group of one) opens a held station beside it.
  *  - The rejoin: six earlier window ends within max(sigma, 1 mm) of the estimate now on every estimated axis.
  *  - The limit: an opening the stability test has not ended in 2 hours is closed, counted apart.
+ *  - The week roll: the guard, the limit and the shield count continuous seconds across second 604,800.
  *  - The shield: the verdict leaves a station alone while the response's opening stands and for the hour after it
  *    ends; an opening by configuration shields nothing.
  *  - Route C's restart: every arc of the station enters the free-epoch latch under the cause station_open, is
@@ -192,11 +193,14 @@ struct OpenBench {
     }
 
     /// A new epoch at @p tow (its clock set) over a fresh estimator with the G01 clock.
-    NetworkEpoch& epoch(double tow) {
+    NetworkEpoch& epoch(double tow) { return epochAt(kWeek, tow); }
+
+    /// A new epoch at second @p tow of GPS week @p week.
+    NetworkEpoch& epochAt(int week, double tow) {
         NetworkEstimator& est = fx->renewEstimator();
         est.registerClock("G01");
         est.beginEpoch();
-        NetworkEpoch& e = fx->newEpoch(GnssTime{kWeek, tow});
+        NetworkEpoch& e = fx->newEpoch(GnssTime{week, tow});
         now_s = TimeUtils::continuousGpsSeconds(e.se.time);
         e.clock = EpochClock{kEpochS, now_s, true};
         return e;
@@ -655,6 +659,53 @@ TEST(StationOpenLimit, AnOpeningNotSettledInTwoHoursIsClosedAndCountedApart) {
     EXPECT_EQ(b.fx->ctx().carry.station_open.counters.rejoined, 0);
     // Closed: the station is in the frame set again.
     EXPECT_FALSE(stationPositionIsOpen(b.fx->ctx().knobs, b.pos(0), "AAAA", b.now_s));
+}
+
+TEST(StationOpenLimit, TheGuardTheLimitAndTheShieldCountAcrossTheWeekRoll) {
+    OpenBench b("week_roll", responseOn);
+    // Saturday 22:00:00: station AAAA opened by route C.
+    b.epochAt(kWeek, 597600.0);
+    b.carries();
+    net::StationPositionOpening rec;
+    rec.open_s = b.now_s;
+    rec.sigma_h_m = kOpenH;
+    rec.sigma_u_m = kOpenU;
+    rec.route = 'C';
+    b.pos(0)->opening = rec;
+    // Every station's first position at Saturday 23:55:00, 5 minutes before the roll.
+    for (int i = 0; i < 3; ++i)
+        net::put(b.fx->ctx().entities.stations, StationId{i}, &net::StationState::pos).first_s =
+            TimeUtils::continuousGpsSeconds(GnssTime{kWeek, 604500.0});
+    // Saturday 23:59:30, 7,170 s after the opening: it stands.
+    b.epochAt(kWeek, 604800.0 - kEpochS);
+    networkStationOpenAfterSolve(b.fx->run(), b.fx->ep());
+    EXPECT_LT(b.pos(0)->opening->joined_s, 0.0);
+    // Sunday 00:00:00, 7,200 s: closed at its limit.  The three stations are 300 s from their first position: in their
+    // guard, seen and not counted.
+    b.epochAt(kWeek + 1, 0.0);
+    networkStationOpenAfterSolve(b.fx->run(), b.fx->ep());
+    EXPECT_EQ(b.pos(0)->opening->joined_s, b.now_s);
+    EXPECT_TRUE(b.pos(0)->opening->closed_by_limit);
+    const std::map<int, double> prom{{0, 20.0}, {1, 15.0}, {2, 12.0}};
+    const StationOpenDecision cold = networkStationOpenRouteA(b.fx->run(), b.fx->ep(), prom);
+    EXPECT_EQ(cold.cold, 3);
+    EXPECT_EQ(cold.held_at_bar, 0);
+    EXPECT_FALSE(cold.group);
+    // Sunday 00:05:00, 600 s: past the guard, the three make a group.
+    b.epochAt(kWeek + 1, 300.0);
+    const StationOpenDecision warm = networkStationOpenRouteA(b.fx->run(), b.fx->ep(), prom);
+    EXPECT_EQ(warm.cold, 0);
+    EXPECT_EQ(warm.held_at_bar, 3);
+    EXPECT_TRUE(warm.group);
+    // The shield: the opening closed at Sunday 00:00:00 shields its station to 01:00:00.
+    const NetworkKnobs& k = b.fx->ctx().knobs;
+    EXPECT_TRUE(stationOpenShields(k, b.pos(0), TimeUtils::continuousGpsSeconds(GnssTime{kWeek + 1, 3570.0})));
+    EXPECT_FALSE(stationOpenShields(k, b.pos(0), TimeUtils::continuousGpsSeconds(GnssTime{kWeek + 1, 3600.0})));
+    // One that ended Saturday 23:40:00 shields to Sunday 00:40:00.
+    b.pos(1)->opening = rec;
+    b.pos(1)->opening->joined_s = TimeUtils::continuousGpsSeconds(GnssTime{kWeek, 603600.0});
+    EXPECT_TRUE(stationOpenShields(k, b.pos(1), TimeUtils::continuousGpsSeconds(GnssTime{kWeek + 1, 2370.0})));
+    EXPECT_FALSE(stationOpenShields(k, b.pos(1), TimeUtils::continuousGpsSeconds(GnssTime{kWeek + 1, 2400.0})));
 }
 
 TEST(StationOpenShield, TheVerdictLeavesAnOpenedStationAloneForItsOpeningAndAnHour) {
