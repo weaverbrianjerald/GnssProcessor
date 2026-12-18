@@ -345,6 +345,8 @@ Fixture build, truth grading, reporting — `docs/record/topics/sim-bed.md`.
 
 | script | purpose | refs |
 | --- | --- | --- |
+| `live_posture.py` | The live posture (`config/live/live_producer.json`) applied to a network file or to its live user, or shown: the producer's arm cold (the write half) or resumed (`--resume`), the user's arm, the pending keys with `--with-pending`; `show` prints the key, the base's value, the live value and the reason. Added 2026-12-17. | 2 |
+| `live_supervisor.py` | The live producer's supervisor: a restart that needs no person. Starts the producer; when it exits or its product falls silent (on the data clock in a paced rehearsal), starts it again from the newest whole snapshot, the one before, a step back at least 300 s older, then cold. A warm start begins at its snapshot's next epoch and catches up unpaced; each start's product is kept for the epochs written a second time. Added 2026-12-17. | 0 |
 | `rt_seam_compare.py` | Masked byte-identity comparator for the RealTimeEngine seam gate. python scripts/rt_seam_compare.py pre inc2 Compares runs/rtseam_goldens/<golden>/ a… | 5 |
 | `rt_seam_gate.ps1` | RealTimeEngine seam-decomposition byte-identity gate. | 5 |
 | `rt_seam_verify.py` | **Retired 2026-10-17** (prints its note and exits 2). The verbatim-relocation verifier of the RealTimeEngine seam cut; eight bodies have been extended since, so it could only fail. Re-exports the lexer of `cpp_lex.py` for the verifiers pinned to earlier commits. | 16 |
