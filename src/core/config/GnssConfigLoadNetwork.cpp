@@ -693,6 +693,12 @@ namespace GnssProcessor {
         if (!validateNetworkCarryPosture_(json, log)) return false;
         logNetworkRxExtraBandDelay_(log);
         loadNetworkClosedLoop_(nw, log);
+        // The station verdict's return proves a station as a user of the network's own products, on the built-in
+        // user's form (network/qc/StationUser.hpp): read here, after the closed loop's parse.
+        if (network_config_->station_verdict_return && !network_config_->closed_loop.consume_network_products)
+            throw std::runtime_error("network.station_verdict_return requires "
+                                     "network.closed_loop.consume_network_products: the station out is proven as a "
+                                     "user of the network's own products, on the built-in user's form.");
         validateNetworkUserLayoutFlags_();
         // The event harness loads last, so its cross-knob warnings read final values
         // (a check beside a knob's own parse would read the code defaults of knobs
@@ -8921,6 +8927,18 @@ namespace GnssProcessor {
                 log->warn("Network: network.station_verdict_plant holds {} entr(y/ies) but network.station_verdict "
                           "is off: inert.", vnc.station_verdict_plant.size());
             }
+            // Its precondition on the closed loop is checked after the closed loop's own parse (loadNetwork).
+            vnc.station_verdict_return =
+                jval<bool>(json, "network.station_verdict_return", "station_verdict_return", false);
+            if (vnc.station_verdict_return) {
+                if (!vnc.station_verdict)
+                    throw std::runtime_error("network.station_verdict_return requires network.station_verdict: only a "
+                                             "station the verdict took out returns.");
+                log->info("Network: network.station_verdict_return ON: a station out is processed as a still user of "
+                          "the network's products; settled, it returns cold, at its held coordinate within 2 cm "
+                          "horizontally and 4 cm vertically, else at the position it settled at (adopted); not settled "
+                          "3 hours after its out edge, or out a third time, it stays out to the end.");
+            }
         }
 
         // Constraint-aware global σ̂₀ (docs/record/SPEC_prior_residual_census.md §14.4).  The
@@ -15281,6 +15299,13 @@ namespace GnssProcessor {
             c.ar_active_systems_ = cl.ar_active_systems;
         if (!cl.consumer_undifferenced)
             c.ar_wl_only_ = cl.ar_wl_only;   // BSSD consumer takes the harness's WL-only choice
+        return c;
+    }
+
+    GnssConfig GnssConfig::deriveStationUserConfig(const std::filesystem::path& rinex_path) const {
+        GnssConfig c = deriveClosedLoopConsumerConfig();
+        c.observation_path_ = rinex_path;    // the station's header seeds its antenna and approximate position
+        c.process_noise_.position = 0.0;     // a still user: one position for the whole proof
         return c;
     }
 

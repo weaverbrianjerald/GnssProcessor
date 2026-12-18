@@ -29,7 +29,15 @@
  *  - the gross line-of-sight screen's states: one line @c GL per line of sight (its streaks, its declaration
  *    and the cold-bound flag) and one line @c GT per station (the station tier): without them a line of
  *    sight or station declared before the seam folds at full weight in the resumed run until the evidence
- *    is re-earned.
+ *    is re-earned;
+ *  - the station verdict (@c network.station_verdict): one line @c SV per station with a record (its state
+ *    and the evidence of its last edge, and with @c network.station_verdict_return the return's five fields:
+ *    out edges, adoptions, the final out, the pending cold entry, the return time): without them a station
+ *    out before the seam would return unchecked in the resumed run;
+ *  - the held coordinates the return adopted (@c network.station_verdict_return): one line
+ *    @c SA,<station>,<x>,<y>,<z> per station with an adoption, the coordinate the run holds at the snapshot:
+ *    without them the resumed run would hold the station at the configured coordinate it left.  The return's
+ *    fingerprint token refuses this section to a run without the return.
  * The header's fingerprint covers the keys that give the angles and the arcs their meaning
  * (@ref networkStationMemoryFingerprintTokens); the snapshot's own configuration fingerprint
  * does not carry them, so neither the capture nor the restore changes whether a warm resume is

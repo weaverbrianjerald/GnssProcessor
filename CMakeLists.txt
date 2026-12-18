@@ -366,6 +366,7 @@ add_library(gnss_core STATIC
     src/core/network/qc/BlockBaarda.cpp
     src/core/network/qc/Congruence.cpp
     src/core/network/qc/StationVerdict.cpp
+    src/core/network/qc/StationReturn.cpp
     src/core/network/qc/CongruenceSetup.cpp
     src/core/network/qc/PriorResidual.cpp
     src/core/network/emit/SolPrep.cpp
@@ -1236,6 +1237,7 @@ add_executable(gnss_tests
     tests/network/test_resume_station_memory_gate.cpp
     tests/network/test_station_entry.cpp
     tests/network/test_network_station_verdict.cpp
+    tests/network/test_network_station_return.cpp
     tests/network/test_station_memory.cpp
     tests/network/test_snapshot_fingerprint_pins.cpp
     tests/network/test_phase_family.cpp

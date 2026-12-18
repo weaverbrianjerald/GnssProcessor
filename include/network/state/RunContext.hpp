@@ -455,6 +455,7 @@ namespace GnssProcessor {
         bool single_band_park{};      ///< Park a local column with no row instead of dropping the station (network.station_single_band_park).
         bool entry_cold{};        ///< A station's entry after an absence is a re-coupling with a cold entry (network.station_entry_cold).
         bool station_verdict{};   ///< A station named faulty is barred from the chain's datum roles and, confirmed, taken out (network.station_verdict).
+        bool station_verdict_return{};   ///< A station out returns after its proof as a still user, at a learned position when it moved (network.station_verdict_return).
         double rx_cb_q{};   ///< rx-CB carry RW process noise (m²/s).
         double rx_ebd_q{};  ///< Its receiver IFB (extra-band delay) columns' own (m²/s; network.rx_extra_band_delay_q); 0: rx_cb_q.
         double zwd_q{};   ///< network.zwd_carry_q: ZWD carry random-walk process noise (m^2/s)

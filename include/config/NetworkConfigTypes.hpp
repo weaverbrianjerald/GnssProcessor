@@ -4246,6 +4246,22 @@ namespace GnssProcessor {
          *        verdicts the rules give.  Inert without @ref station_verdict.  Default empty.
          */
         std::vector<std::string> station_verdict_plant;
+        /**
+         * @brief The return of a station the verdict took out (@c network.station_verdict_return), after
+         *        proof, at a position the network has learned itself (the author's ruling of 2026-12-17).
+         *
+         * From the epoch a station's observations are withheld, a still user of the network's own
+         * products (the built-in user's engine, position process noise 0) processes them.  When it has
+         * settled (a lasting hold, a stated sigma of at most 0.3, 0.3, 1.0 cm east, north, up, its last
+         * six 5-minute window means within 0.5, 0.5, 2.0 cm, held pairs at every epoch of the last 30
+         * minutes) the station returns cold: at its held coordinate when the settled position is within
+         * 2 cm horizontally and 4 cm vertically of it (or within 3 stated sigmas), else at the settled
+         * position, which replaces the held coordinate (an adoption).  A station not settled 3 hours
+         * after its out edge, or out for the third time, stays out to the end.  Requires
+         * @c network.station_verdict and @c network.closed_loop.consume_network_products (the loader
+         * fails without them).  Default off: build 1 of the verdict to the byte.
+         */
+        bool station_verdict_return{ false };
         /// The check of a station's band identity at the network's input (@c network.band_identity.*; the fields
         /// and their defaults are in config/BandIdentityConfig.hpp, held apart so that a change to them does not
         /// recompile every reader of this header).  Null outside the network mode: the check is off.

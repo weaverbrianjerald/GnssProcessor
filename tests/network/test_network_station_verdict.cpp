@@ -12,7 +12,8 @@
  *     named and confirmed at one epoch goes out at it; a sweep over the bar with no naming does not
  *     make a station suspect; suspect -> in after the clearing time, and a sweep over the bar after
  *     the clearing does not take it out; a chronic episode is reported once; an out station never
- *     returns (the return edge is not built); a planted verdict takes a station out at once;
+ *     returns by the rule (the return is the station-user's, test_network_station_return.cpp); a planted
+ *     verdict takes a station out at once;
  *   - rule S: the share against the median, the factor, a median of zero, stations without links;
  *     its tally counts GPS rows only;
  *   - the withhold: nothing out returns the epoch itself; an out station's records leave the epoch,
@@ -34,6 +35,7 @@
 #include "network/driver/RunTypes.hpp"
 #include "network/driver/SetupResult.hpp"
 #include "network/qc/StationVerdict.hpp"
+#include "network/qc/StationReturn.hpp"   // StationVerdictWithheld
 #include "network/runend/RunEnd.hpp"
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
@@ -281,17 +283,19 @@ TEST(StationVerdictWithhold, NothingOutReturnsTheEpochItselfAnOutStationLeavesIt
     se.by_station["AAAA"].resize(9);
     se.by_station["BBBB"].resize(7);
     SyncedEpoch scratch;
-    EXPECT_EQ(&networkStationVerdictWithhold(fx.run(), se, scratch), &se);
+    StationVerdictWithheld withheld;
+    EXPECT_EQ(&networkStationVerdictWithhold(fx.run(), se, scratch, withheld), &se);
     net::put(fx.ctx().entities.stations, StationId{1}, &net::StationState::verdict).state = S::Suspect;
-    EXPECT_EQ(&networkStationVerdictWithhold(fx.run(), se, scratch), &se);   // a suspect keeps its data
+    EXPECT_EQ(&networkStationVerdictWithhold(fx.run(), se, scratch, withheld), &se);   // a suspect keeps its data
     net::put(fx.ctx().entities.stations, StationId{1}, &net::StationState::verdict).state = S::Out;
-    const SyncedEpoch& out = networkStationVerdictWithhold(fx.run(), se, scratch);
+    const SyncedEpoch& out = networkStationVerdictWithhold(fx.run(), se, scratch, withheld);
     EXPECT_EQ(&out, &scratch);
     EXPECT_EQ(out.by_station.at("AAAA").size(), 9u);
     EXPECT_TRUE(out.by_station.at("BBBB").empty());
     EXPECT_EQ(se.by_station.at("BBBB").size(), 7u);   // the input is untouched
     EXPECT_EQ(fx.ctx().counters.sv_withheld_station_epochs, 1);
     EXPECT_EQ(fx.ctx().counters.sv_withheld_records, 7);
+    EXPECT_TRUE(withheld.empty());   // kept only for the return's station-users
 }
 
 TEST(StationVerdictRunEnd, TheCounterLineIsWrittenAndSaysTheReturnIsNotBuilt) {

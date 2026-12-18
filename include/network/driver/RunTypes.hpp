@@ -359,6 +359,27 @@ struct NetStation {
 };
 
 /**
+ * @brief Move a station's held coordinate by @p d (ECEF, metres): the one owner of that move.
+ *
+ * The three copies the epoch reads move together: the station's coordinate (the geometry of the
+ * diagnostics and screens), the model state @c computeModels evaluates the rows at, and the
+ * linearization points of the pinned position slots.  The event injector's coordinate step and the
+ * station verdict's adoption of a learned position (network/qc/StationReturn.hpp) move it here.
+ *
+ * @param sta The station (written: @c ecef, @c pstate.position, its position slots' @c x_lin).
+ * @param d   The move (ECEF, m).
+ */
+inline void moveStationHeldCoordinate(NetStation& sta, const Eigen::Vector3d& d) {
+    sta.ecef += d;
+    sta.pstate.position = sta.ecef;
+    for (std::size_t a = 0; a < 3; ++a) {
+        const int k = sta.params.position[a];
+        if (k >= 0 && static_cast<std::size_t>(k) < sta.params.slots.size())
+            sta.params.slots[static_cast<std::size_t>(k)].x_lin += d(static_cast<Eigen::Index>(a));
+    }
+}
+
+/**
  * @brief The references a station's births and rows are computed from.
  * @param config Processing configuration.
  * @param st     The station (its model and row inputs; must be built).

@@ -159,14 +159,7 @@ namespace GnssProcessor {
          * evaluates the rows at, and the linearization points of the pinned position slots.
          */
         void moveHeldCoordinate(NetStation& sta, const Eigen::Vector3d& d) {
-            sta.ecef += d;
-            sta.pstate.position = sta.ecef;
-            for (std::size_t a = 0; a < 3; ++a) {
-                const int k = sta.params.position[a];
-                if (k >= 0 && static_cast<std::size_t>(k) < sta.params.slots.size())
-                    sta.params.slots[static_cast<std::size_t>(k)].x_lin +=
-                            d(static_cast<Eigen::Index>(a));
-            }
+            moveStationHeldCoordinate(sta, d);   // network/driver/RunTypes.hpp: the one owner of the move
         }
 
         /// @brief The three copies of the held coordinate, as found (ECEF, then x_lin).

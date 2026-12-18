@@ -784,7 +784,14 @@ using SdEwlFixes = std::map<char, std::map<std::string, SdEwlFix>>;
 enum class StationVerdictState : std::uint8_t {
     In = 0,        ///< In the network, every role open.
     Suspect = 1,   ///< Named by RAIM's attribution: barred as datum receiver and satellite host; its data kept.
-    Out = 2,       ///< Confirmed (or planted): its observations withheld to the end of the run.
+    Out = 2,       ///< Confirmed (or planted): its observations withheld until its return (or to the end of the run).
+};
+
+/// Why a station out stays out to the end of the run (network.station_verdict_return).
+enum class StationVerdictFinal : std::uint8_t {
+    None = 0,        ///< Not final: a station out returns after its proof.
+    Unsettled = 1,   ///< Its station-user had not settled 3 hours after the out edge.
+    Unstable = 2,    ///< Out for the third time in the run.
 };
 
 /// One station's verdict (network.station_verdict).  Written by networkStationVerdict after the FrameDiag
@@ -801,6 +808,12 @@ struct StationVerdictRecord {
     double out_tow{-1.0};            ///< The epoch the station went out.
     double out_t{0.0};               ///< The congruence t that confirmed it (0 when planted).
     bool   planted{false};           ///< It went out on a planted verdict.
+    // The return (network.station_verdict_return); untouched with it off.
+    int    out_edges{0};             ///< Out edges in the run (by the rule or planted).
+    int    adoptions{0};             ///< Times its held coordinate was replaced by a settled position.
+    StationVerdictFinal final_out{StationVerdictFinal::None};   ///< Out to the end of the run, and why.
+    bool   return_pending{false};    ///< Returned at the last epoch: the cold drop runs at this one.
+    double returned_s{-1.0};         ///< The last return (continuous GPS seconds): no datum receiver for an hour.
 };
 
 /// A station's entry bookkeeping (network.station_local_null_pin, network.station_entry_cold):

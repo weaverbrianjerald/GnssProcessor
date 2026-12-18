@@ -25,7 +25,10 @@
  * first epochs.  The numbers were read on 44 field networks (0 names) and 25 simulator networks of
  * station faults (a move of 5 cm and more named in 1 to 6 minutes).
  *
- * **The return edge is not built.**  A station out stays out to the end of the run; the run-end
+ * **The return** is behind its own key (@c network.station_verdict_return, network/qc/StationReturn.hpp):
+ * a station out is proven as a still user of the network's products and returns cold, at its held
+ * coordinate or at the position it settled at; a third out edge keeps it out to the end
+ * (@c sta_unstable).  Without that key a station out stays out to the end of the run, and the run-end
  * report says so.  Its cost, measured on the field and the simulator: a station lost for the rest of
  * the run, under half a centimetre at every user.
  *
@@ -42,6 +45,7 @@
  */
 
 #include <cstddef>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -52,6 +56,7 @@ struct NetworkRun;
 struct NetworkEpoch;
 struct NetworkRunEndView;
 struct SyncedEpoch;
+struct RinexObservation;
 namespace net { struct StationVerdictRecord; }
 
 /// The verdict's numbers.
@@ -88,6 +93,19 @@ struct StationVerdictCounters {
     std::vector<long long> sv_rs_fraction; ///< Rule S: of them, refused for fraction.
     std::vector<char>      sv_rs_named;    ///< Rule S: the stations it has named (each is named once).
     std::vector<std::string> sv_report;    ///< One line per station out or named by rule S, for the run-end report.
+    // The return (network.station_verdict_return; network/qc/StationReturn.hpp).
+    long long sv_users_started = 0;        ///< Station-users made (one per out edge under proof).
+    long long sv_user_init_failed = 0;     ///< Of them, whose engine failed to initialize.
+    long long sv_user_epochs = 0;          ///< Station-user epochs with a solution.
+    long long sv_settled = 0;              ///< Proofs that settled.
+    long long sv_adopted = 0;              ///< Of them, a move: the held coordinate replaced by the settled position.
+    long long sv_returned_held = 0;        ///< Of them, no move: returned at the held coordinate.
+    long long sv_unsettled = 0;            ///< Stations out to the end: not settled within the settle limit.
+    long long sv_unstable = 0;             ///< Stations out to the end: out for the third time.
+    long long sv_cold_returns = 0;         ///< Cold entries of returned stations.
+    long long sv_cold_carries = 0;         ///< Carried states they dropped.
+    long long sv_cold_chain_cells = 0;     ///< Chain memory cells they forgot.
+    std::vector<std::string> sv_adoption_rows;   ///< One CSV row per adoption (station_adopted.csv at the run end).
 };
 
 /// One station's evidence at one epoch.
@@ -119,6 +137,15 @@ struct StationVerdictEdges {
  * @return The edges crossed.
  */
 StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& rec, const StationVerdictInput& in);
+
+/**
+ * @brief The return edge (network.station_verdict_return): the station is in again from the next epoch,
+ *        its cold entry pending, its guard started again (the verdict reads it only after its first
+ *        sweeps back), its suspect episode closed, and its return time kept (no datum receiver for an hour).
+ * @param rec   The station's record (written).
+ * @param now_s The epoch of the return (continuous GPS seconds).
+ */
+void stationVerdictReturned(net::StationVerdictRecord& rec, double now_s);
 
 /**
  * @brief Rule S at one whole hour (measure only): the stations whose fraction-refusal share is at least
@@ -160,9 +187,12 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep);
  * @param run     The run: the station entity table (read), the counters (written).
  * @param se_in   The epoch's synchronized observations.
  * @param scratch The copy the withhold writes when a station is out.
+ * @param withheld The records removed, by station name (written only under network.station_verdict_return,
+ *                 for the station-users).
  * @return @p se_in, or @p scratch with every out station's records removed.
  */
-const SyncedEpoch& networkStationVerdictWithhold(NetworkRun& run, const SyncedEpoch& se_in, SyncedEpoch& scratch);
+const SyncedEpoch& networkStationVerdictWithhold(NetworkRun& run, const SyncedEpoch& se_in, SyncedEpoch& scratch,
+                                                 std::map<std::string, std::vector<RinexObservation>>& withheld);
 
 /// @brief Run-end readout of the verdict (standing invariant 4): denominators, edges, the withhold, the
 ///        datum roles, rule S, one line per station out; and that the return edge is not built.

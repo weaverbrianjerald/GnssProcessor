@@ -13,6 +13,7 @@
 #include "network/driver/RunTypes.hpp"
 #include "network/driver/SetupResult.hpp"
 #include "network/qc/Congruence.hpp"  // CongruenceHit
+#include "network/qc/StationReturn.hpp"  // StationUserRule (the return's limit on out edges)
 #include "network/runend/RunEnd.hpp"
 #include "network/solve/SolveGlue.hpp"  // NetworkPostFitHandoff
 #include "network/state/Entities.hpp"
@@ -58,7 +59,7 @@ StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& r, const Stati
     using S = net::StationVerdictState;
     using R = StationVerdictRule;
     StationVerdictEdges e;
-    if (r.state == S::Out) return e;   // the return edge is not built
+    if (r.state == S::Out) return e;   // the return edge is the station-user's (network/qc/StationReturn.cpp)
     if (in.swept) {
         if (r.first_swept_tow < 0.0) r.first_swept_tow = in.tow;
         if (in.calibrated) r.calibrated = true;
@@ -68,6 +69,7 @@ StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& r, const Stati
         r.out_tow = in.tow;
         r.out_t = 0.0;
         r.planted = true;
+        ++r.out_edges;
         e.out = true;
         return e;
     }
@@ -103,9 +105,21 @@ StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& r, const Stati
         r.state = S::Out;
         r.out_tow = in.tow;
         r.out_t = in.t;
+        ++r.out_edges;
         e.out = true;
     }
     return e;
+}
+
+void stationVerdictReturned(net::StationVerdictRecord& r, double now_s) {
+    r.state = net::StationVerdictState::In;
+    r.return_pending = true;
+    r.returned_s = now_s;
+    r.first_swept_tow = -1.0;   // the guard starts again from the station's first sweep back
+    r.suspect_since_tow = -1.0;
+    r.last_named_tow = -1.0;
+    r.chronic_reported = false;
+    r.planted = false;
 }
 
 std::vector<std::size_t> stationVerdictRuleS(const std::vector<long long>& links,
@@ -203,13 +217,29 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
                 : fmt::format("rule: t={:.2f} (over {:g}), prominence {:.1f} (over {:g}), suspect since {:.1f}", rec.out_t,
                               StationVerdictRule::kOutT, rec.last_prominence, StationVerdictRule::kSuspectProminence,
                               rec.suspect_since_tow);
+            const bool returns = ctx.knobs.station_verdict_return;
             c.sv_report.push_back(fmt::format("OUT {} at tow {:.1f} ({}); its observations withheld from the next "
-                                              "epoch to the end of the run", name, tow, how));
+                                              "epoch {}", name, tow, how,
+                                              returns ? fmt::format("until its return (out edge {})", rec.out_edges)
+                                                      : std::string("to the end of the run")));
             if (topo)
                 traces.emitEvent(se.time, "TOPOLOGY", "sta_out", "", name,
                                  rec.planted ? std::optional<double>() : std::optional<double>(rec.out_t),
                                  rec.planted ? std::optional<double>() : std::optional<double>(StationVerdictRule::kOutT),
-                                 "decouple", fmt::format("{};return=not_built", how));
+                                 "decouple",
+                                 returns ? fmt::format("{};return=after_proof;out_edge={}", how, rec.out_edges)
+                                         : fmt::format("{};return=not_built", how));
+            // A station out for the third time is not a still point: out to the end, with no station-user.
+            if (returns && rec.out_edges >= StationUserRule::kUnstableOutEdges) {
+                rec.final_out = net::StationVerdictFinal::Unstable;
+                ++c.sv_unstable;
+                c.sv_report.push_back(fmt::format("UNSTABLE {} at tow {:.1f}: out for the {}rd time; out to the end of "
+                                                  "the run", name, tow, rec.out_edges));
+                if (topo)
+                    traces.emitEvent(se.time, "TOPOLOGY", "sta_unstable", "", name, static_cast<double>(rec.out_edges),
+                                     static_cast<double>(StationUserRule::kUnstableOutEdges), "stay_out",
+                                     fmt::format("adoptions={}", rec.adoptions));
+            }
         }
     }
     // Rule S (measure only) at each whole hour from the third.
@@ -234,7 +264,8 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
     }
 }
 
-const SyncedEpoch& networkStationVerdictWithhold(NetworkRun& run, const SyncedEpoch& se_in, SyncedEpoch& scratch) {
+const SyncedEpoch& networkStationVerdictWithhold(NetworkRun& run, const SyncedEpoch& se_in, SyncedEpoch& scratch,
+                                                 std::map<std::string, std::vector<RinexObservation>>& withheld) {
     NetworkRunContext& ctx = run.ctx;
     if (!ctx.knobs.station_verdict) return se_in;
     // ---- From the run ----
@@ -255,6 +286,8 @@ const SyncedEpoch& networkStationVerdictWithhold(NetworkRun& run, const SyncedEp
         if (it == scratch.by_station.end() || it->second.empty()) continue;
         ++c.sv_withheld_station_epochs;
         c.sv_withheld_records += static_cast<long long>(it->second.size());
+        // The station-users read what the withhold takes out (network/qc/StationReturn.cpp).
+        if (ctx.knobs.station_verdict_return) withheld[*name] = std::move(it->second);
         it->second.clear();
     }
     return scratch;
@@ -282,14 +315,17 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                 "chronic; {} station(s) out by the rule (t over {:g} while suspect), {} planted; the withhold removed {} "
                 "station-epoch(s), {} observation record(s); the chain passed over a barred datum receiver in {} "
                 "election(s) and dropped {} satellite host incumbenc(y/ies) at a barred station.  At the end: {} "
-                "suspect, {} out{}{}.  THE RETURN EDGE IS NOT BUILT: a station out stays out to the end of the run.  0 "
+                "suspect, {} out{}{}.  {}  0 "
                 "named with namings read is a network the rule found no station fault in; 0 namings read is inert "
                 "wiring or a quiet network.",
                 c.sv_namings, StationVerdictRule::kSuspectProminence, c.sv_guarded, StationVerdictRule::kStationGuardS,
                 c.sv_suspect_episodes, c.sv_cleared,
                 c.sv_chronic, c.sv_out, StationVerdictRule::kOutT, c.sv_out_planted, c.sv_withheld_station_epochs,
                 c.sv_withheld_records, c.sv_root_barred, c.sv_host_barred, n_suspect, n_out,
-                out_now.empty() ? "" : ": ", out_now);
+                out_now.empty() ? "" : ": ", out_now,
+                ctx.knobs.station_verdict_return
+                    ? "The return is armed (network.station_verdict_return): its line follows."
+                    : "THE RETURN EDGE IS NOT BUILT: a station out stays out to the end of the run.");
     v.log->info("Network (station verdict, rule S: measure only): a station whose share of GPS ring-fix link-epochs "
                 "refused for fraction, from the run's start, is at least {:g} times the network's median share at a "
                 "whole hour from the {}rd: {} station(s) named over {} whole hour(s); it acts on nothing.",
