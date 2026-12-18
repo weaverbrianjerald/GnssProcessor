@@ -28,19 +28,40 @@
  *      birth row (0 at the birth sigma) where no carry exists, else the backstop row (the carried
  *      offset at its variance, without its cross terms).  A station listed in
  *      network.station_position_sigma_by_station is born at its own sigmas
- *      (@ref stationPositionBirthSigma).
+ *      (@ref stationPositionBirthSigma).  A listed station with a start time ("from_tow") is
+ *      opened at the first epoch at or after it: each carried axis's variance grows once by the
+ *      own sigma squared (@ref stationPositionOpeningVar), in the block column and in the
+ *      backstop row alike.
+ *      **A return from a gap** (an axis whose carry missed the network's last harvest of a
+ *      position, @ref stationPositionReturning) is not pushed into the block at step 2: it enters
+ *      here as the backstop row, the offset it had at
+ *      min(carried variance + q gap, birth sigma squared).  No coupling row reaches it, so the
+ *      marginalization of the coupling carry cannot widen the position at the return, and its
+ *      sigma after the return is at most its birth sigma.  The cross terms with the station's other
+ *      carried states are dropped at that epoch only.
  *   5. The harvest (@ref networkHarvestRxPosition) stashes each axis's posterior with its border
  *      regression and its row of the station's harvest block, then applies the frame condition:
  *      the mean change, in ECEF, of the stations carried before this harvest is removed from
  *      every station harvested now (network.station_position_frame "rate_nnt").  The roster's
  *      mean stays the frame, and a station leaving or joining steps nothing.  A station at its
- *      own sigmas is not in the frame set: its learning moves the others not at all, and the
- *      mean is still removed from it.
+ *      own sigmas is not in the frame set once it is opened (@ref stationPositionOpened): its
+ *      learning moves the others not at all, and the mean is still removed from it.  Each axis
+ *      opening is counted and the station's opening is recorded for the run end.
  *   6. The trace (@ref networkStationPositionTrace, network_station_position.csv, every 10
  *      epochs) and the run-end report (@ref networkStationPositionRunEnd).
  *
+ * **The re-birth** (@ref networkStationPositionRebirth), the prior's re-coupling edge at the
+ * station verdict's return (network.station_verdict_return): at the cold entry of a station the
+ * verdict returned (adopted at its settled position or returned at its held coordinate), its three
+ * entries are dropped and its birth sigma becomes the station-user's stated sigma at the settle
+ * (@ref stationPositionStationBirthSigma), so the offset is born again at 0 about the coordinate the
+ * station comes back at.  It is out of the frame set from then to the end of the run (the rejoin
+ * rule of the specification, section 11.2, is not built).  The hook is the cold entry, never the
+ * move of the held coordinate (moveStationHeldCoordinate), which the event injector's station_step
+ * also calls: an injected jump re-births nothing.
+ *
  * Not in this step: the snapshot record (the carry is ColdStart: a warm resume rebirths every
- * station at its roster coordinate), the station verdict's responses, and the innovation test.
+ * station at its roster coordinate), the rejoin rule, and the innovation test.
  *
  * Off (the default): the split pins the slots, every step, the harvest, the observer and the
  * report return at once, and the run is byte-identical.
@@ -62,6 +83,7 @@ struct NetworkRunContext;        // network/state/RunContext.hpp
 struct NetworkKnobs;             // network/state/RunContext.hpp
 struct NetworkStationPositionSigma;   // config/NetworkConfigTypes.hpp
 struct NetworkRunEndView;        // network/runend/RunEnd.hpp
+namespace net { struct StationPositionCarry; }   // network/state/Entities.hpp
 struct StationAssembly;          // network/driver/RunTypes.hpp
 struct StationBuild;             // network/assembly/StationBuild.hpp
 struct StationCarryFrame;        // network/assembly/StationBuild.hpp
@@ -84,6 +106,15 @@ struct StationPositionCounters {
     double    pos_frame_max_m{0.0};      ///< The largest removed mean (m, ECEF norm).
     std::vector<double> pos_frame_removed_m;   ///< Every removed mean (m, ECEF norm), for the median.
     long long n_pos_trace_rows{0};       ///< Rows written to network_station_position.csv.
+    long long n_pos_open_axes{0};        ///< Carried axes whose variance grew by the own sigma at a start time (harvests).
+    std::vector<std::string> pos_open_events;   ///< One line per station opened at a start time: the station, the epoch, the axes.
+    long long n_pos_return_rows{0};      ///< Return rows: carried axes back from a gap, entered as the backstop row.
+    long long n_pos_return_capped{0};    ///< Of those, rows whose variance was capped at the birth sigma squared.
+    long long n_pos_gap_returns{0};      ///< Harvests of a station back from a gap (the return's re-coupling edge, harvested).
+    double    pos_gap_return_ratio_max{0.0};   ///< The largest carried sigma after such a harvest over the birth sigma (any axis).
+    std::string pos_gap_return_ratio_sta;      ///< Its station and axis.
+    long long n_pos_rebirths{0};         ///< Re-births at the station verdict's return (stations).
+    std::vector<std::string> pos_rebirth_events;   ///< One line per re-birth: the station, the epoch, the sigmas.
 };
 
 /**
@@ -114,14 +145,112 @@ Eigen::Vector3d stationPositionEnuOf(const Eigen::Vector3d& d_ecef, const Eigen:
 const NetworkStationPositionSigma* stationPositionOwnSigma(const NetworkKnobs& k, const std::string& station);
 
 /**
- * @brief The birth sigma of one axis at one station (m): the station's own when it is listed,
- *        else the network's (network.station_position_sigma_h_m, network.station_position_sigma_u_m).
+ * @brief The time at which a listed station is opened (continuous GPS seconds): its start time
+ *        ("from_tow") in the GPS week of @p now_s.
+ *
+ * Like network.inject's events, the start time is a second of the week and a run is taken not
+ * to span a week rollover.
+ * @param e     The station's entry.
+ * @param now_s The epoch's time (continuous GPS seconds).
+ * @return The opening time (continuous GPS seconds); minus infinity without a start time (the
+ *         station is open from the run's first epoch).
+ */
+double stationPositionOpenTimeS(const NetworkStationPositionSigma& e, double now_s);
+
+/**
+ * @brief A listed station's entry when it is open at @p now_s: listed without a start time, or
+ *        listed with one that @p now_s has reached (within a quarter second).
+ * @param k       The run's knobs.
+ * @param station The station's name.
+ * @param now_s   The epoch's time (continuous GPS seconds).
+ * @return The station's entry; nullptr when it is not listed or not open yet.
+ */
+const NetworkStationPositionSigma* stationPositionOpened(const NetworkKnobs& k, const std::string& station,
+                                                         double now_s);
+
+/**
+ * @brief The birth sigma of one axis at one station (m): the station's own when it is open
+ *        (@ref stationPositionOpened), else the network's (network.station_position_sigma_h_m,
+ *        network.station_position_sigma_u_m).
  * @param k       The run's knobs.
  * @param station The station's name.
  * @param axis    0 east, 1 north, 2 up.
+ * @param now_s   The epoch's time (continuous GPS seconds).
  * @return The sigma (m).
  */
-double stationPositionBirthSigma(const NetworkKnobs& k, const std::string& station, int axis);
+double stationPositionBirthSigma(const NetworkKnobs& k, const std::string& station, int axis, double now_s);
+
+/**
+ * @brief The variance an opening adds to one carried axis (m^2): the own sigma squared when the
+ *        station has a start time that falls after the carry's last harvest and is reached at
+ *        @p now_s, else 0.  The step happens once: the next harvest stamps the carry after it.
+ * @param k           The run's knobs.
+ * @param station     The station's name.
+ * @param axis        0 east, 1 north, 2 up.
+ * @param last_seen_s The carry's last harvest (continuous GPS seconds).
+ * @param now_s       The epoch's time (continuous GPS seconds).
+ * @return The added variance (m^2).
+ */
+double stationPositionOpeningVar(const NetworkKnobs& k, const std::string& station, int axis,
+                                 double last_seen_s, double now_s);
+
+/**
+ * @brief The birth sigma of one axis at one station, with its re-birth (m): the station-user's
+ *        stated sigma of the last re-birth when the station has one on that axis, else
+ *        @ref stationPositionBirthSigma.
+ * @param k       The run's knobs.
+ * @param pc      The station's carried positions (nullptr: none).
+ * @param station The station's name.
+ * @param axis    0 east, 1 north, 2 up.
+ * @param now_s   The epoch's time (continuous GPS seconds).
+ * @return The sigma (m).
+ */
+double stationPositionStationBirthSigma(const NetworkKnobs& k, const net::StationPositionCarry* pc,
+                                        const std::string& station, int axis, double now_s);
+
+/**
+ * @brief The network's last harvest of a position (continuous GPS seconds): the latest stamp of
+ *        any station's carried axis; minus infinity before the first.
+ * @param ctx The run context (reads the station table).
+ * @return The time.
+ */
+double stationPositionLastHarvestS(const NetworkRunContext& ctx);
+
+/**
+ * @brief Whether a carried axis returns from a gap: its carry missed the network's last harvest
+ *        of a position (the station was out of the solve at one epoch or more), the same test the
+ *        frame set uses.
+ * @param last_seen_s    The axis's last harvest (continuous GPS seconds).
+ * @param last_harvest_s The network's last harvest (@ref stationPositionLastHarvestS).
+ * @return True for a return.
+ */
+bool stationPositionReturning(double last_seen_s, double last_harvest_s);
+
+/**
+ * @brief The re-birth of one station's position entries: the three entries dropped, the birth
+ *        sigma set to @p sigma_enu (an axis at 0 or not finite keeps the network's), the time and
+ *        the count recorded.  The station is out of the frame set from then on.
+ * @param pc        The station's carried positions (written).
+ * @param sigma_enu The birth sigmas (east, north, up; m).
+ * @param now_s     The epoch's time (continuous GPS seconds).
+ */
+void stationPositionRebirth(net::StationPositionCarry& pc, const std::array<double, 3>& sigma_enu, double now_s);
+
+/**
+ * @brief The re-coupling edge of the station verdict's return: the station's position is born
+ *        again at 0 about the coordinate it comes back at, at the station-user's stated sigma.
+ * Called by the cold entry of a returned station (networkStationVerdictColdReturn,
+ * network/qc/StationReturn.cpp), never by the move of the held coordinate.  Applies
+ * @ref stationPositionRebirth, counts it, records the line for the run end and writes the event
+ * @c sta_pos_reborn of network.trace_topology (the station, the sigmas).  Returns at once unless
+ * the prior is on.
+ * @param run       The run (written: the station's position entry, the counters, the trace).
+ * @param ep        The epoch (its time).
+ * @param station   The station's index.
+ * @param sigma_enu The station-user's stated sigma at its settle (east, north, up; m).
+ */
+void networkStationPositionRebirth(NetworkRun& run, const NetworkEpoch& ep, int station,
+                                   const std::array<double, 3>& sigma_enu);
 
 /**
  * @brief Carry step `rx_position_block`: the station's carried position offsets as columns of
@@ -130,7 +259,8 @@ double stationPositionBirthSigma(const NetworkKnobs& k, const std::string& stati
  * axis with a local column and a carried entry, pushes a LocalBlockCol (is_rx_pos, linearization
  * point 0, the entry itself as the carry, variance var + q gap with the axis's q) into
  * carry.pos_bc.  An axis without a carry is not pushed: its birth row follows in
- * @ref networkStationPositionRows.  Returns at once unless the prior is on and the carry injects.
+ * @ref networkStationPositionRows.  Nor is an axis returning from a gap
+ * (@ref stationPositionReturning): its backstop row follows there.  Returns at once unless the prior is on and the carry injects.
  * @param carry The station's carry frame (written: pos_bc).
  */
 void networkStationPositionBlockCols(StationCarryFrame& carry);
@@ -141,8 +271,9 @@ void networkStationPositionBlockCols(StationCarryFrame& carry);
  * A row of kStationBuildSteps, after `zwd_birth_rows`; its kind: RxPositionPrior.  Records
  * R.pl_pos and R.pl_pos_present (the harvest's layout).  On each axis whose carry did not fold:
  * the backstop row (the carried offset at var + q gap) where a carry exists, else the birth row
- * (0 at the axis's birth sigma, the station's own when it is listed).  Records: pos_birth_rows,
- * pos_own_birth_rows, pos_backstop_rows.  Returns at once
+ * (0 at the axis's birth sigma, @ref stationPositionStationBirthSigma).  On an axis returning from
+ * a gap the backstop row's variance is at most the birth sigma squared.  Records: pos_birth_rows,
+ * pos_own_birth_rows, pos_backstop_rows, pos_return_rows, pos_return_capped.  Returns at once
  * unless the prior is on.
  * @param build One station's build.
  * @return StationStep::Next.
@@ -164,9 +295,12 @@ void networkStationPositionTally(NetworkRunContext& ctx, const std::vector<Stati
  * the back-substituted offset; the linearization point is 0), its pure conditional variance and
  * its border regression, and its row of the station's harvest block.  Then, with
  * network.station_position_frame "rate_nnt", the mean ECEF change over the stations that had an
- * entry on every estimated axis before this harvest is rotated to each harvested station's east,
- * north and up and subtracted from its estimated axes.  Writes net::StationState::pos and the
- * counters.  Returns at once unless the prior is on.
+ * entry on every estimated axis at the last harvest (and are neither opened at their own sigmas
+ * nor re-born) is rotated to each harvested station's east, north and up and subtracted from its
+ * estimated axes.  A station harvested back from a gap is counted, with the largest ratio of its
+ * carried sigma to its birth sigma, and writes the event `pos_gap_return` of
+ * network.trace_topology (the gap, the sigmas before and after, per axis).  Writes
+ * net::StationState::pos and the counters.  Returns at once unless the prior is on.
  * @param run    The run.
  * @param ep     This epoch after the solve.
  * @param border This harvest's border.

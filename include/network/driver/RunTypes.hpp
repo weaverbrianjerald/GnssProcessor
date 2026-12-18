@@ -1673,6 +1673,8 @@ struct StationAssembly {
     long long pos_birth_rows{0};         ///< Birth rows (offset 0 at the birth sigma) on axes with no carry.
     long long pos_own_birth_rows{0};     ///< Of those, rows at the station's own sigma (network.station_position_sigma_by_station).
     long long pos_backstop_rows{0};      ///< Backstop rows (the carried offset, its variance) on axes whose carry did not fold.
+    long long pos_return_rows{0};        ///< Of those, rows of axes back from a gap (not pushed into the block).
+    long long pos_return_capped{0};      ///< Of those, rows whose variance was capped at the birth sigma squared.
     long long pos_fallback_rows{0};      ///< Position columns folded by the scalar coupling row after a block that was not positive definite.
     int pl_cb_datum_rows{0};   ///< Zero-mean DCB prior rows folded this station-epoch (RXCB-DATUM; summed serially).
     /// The receiver geometry-free datum's records, one per DCB column (network.rx_gf_datum

@@ -2500,11 +2500,21 @@ namespace GnssProcessor {
      * coordinate is known to be wrong is opened so that the data can move it.  The station is out of the frame
      * condition's set: its change does not enter the mean that the condition removes, so its learning moves the
      * other stations not at all (the mean is still removed from it, so it stays in the network's frame).
+     *
+     * With a start time (@c from_tow_s at or above 0) the station is opened during the run: until then it is
+     * carried as every other station (the network's sigmas, in the frame set); at the first epoch at or after
+     * the start time each carried axis's variance grows once by the station's own sigma squared (a step of
+     * unknown size, the cross terms kept) and the station leaves the frame set.  An axis born after the start
+     * time is born at the own sigma.
      */
     struct NetworkStationPositionSigma {
         std::string station{};          ///< The station's name, as in @c network.stations.
         double      sigma_h_m{ 0.0 };   ///< Its birth sigma of the east and north offsets (m), each axis, > 0.
         double      sigma_u_m{ 0.0 };   ///< Its birth sigma of the up offset (m): > 0, or 0 when the network holds up.
+        /// The second of the GPS week from which the station is opened (the entry's optional "from_tow",
+        /// 0 to 604800, on the scale of network.inject's "tow").  Below 0 (the field absent): opened from the
+        /// run's first epoch.
+        double      from_tow_s{ -1.0 };
     };
 
     /**
@@ -2967,8 +2977,10 @@ namespace GnssProcessor {
         /// common translation is left to the data and the priors (a test of what the condition prevents).
         std::string station_position_frame{"rate_nnt"};
         /// @c network.station_position_sigma_by_station: stations born at their own sigmas, a list of objects
-        /// {"station": "S48000SIM", "sigma_h_m": 0.05, "sigma_u_m": 0.10} (NetworkStationPositionSigma).  A
-        /// listed station is out of the frame condition's set.  Each station at most once and named in
+        /// {"station": "S48000SIM", "sigma_h_m": 0.05, "sigma_u_m": 0.10} (NetworkStationPositionSigma), each
+        /// with an optional "from_tow" (the second of the GPS week from which the station is opened; absent:
+        /// from the first epoch).  An opened station is out of the frame condition's set.  Each station at most
+        /// once and named in
         /// @c network.stations; sigma_h_m above 0; sigma_u_m above 0, or 0 exactly when
         /// @c network.station_position_sigma_u_m is 0 (up is held or carried for every station alike).  Read
         /// only with @c network.station_position_prior; fingerprinted when non-empty.  Empty (default): every

@@ -8,6 +8,7 @@
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "math/Coordinates.hpp"
+#include "network/carry/StationPositionPrior.hpp"   // networkStationPositionRebirth
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"        // NetworkEpoch
 #include "network/driver/Run.hpp"          // NetworkRun
@@ -29,6 +30,7 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -326,6 +328,7 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
             rec.adopted_shift_ecef = {sta.ecef.x() - old_ecef.x(), sta.ecef.y() - old_ecef.y(), sta.ecef.z() - old_ecef.z()};
             rec.adopted_sigma_enu = {sig.x(), sig.y(), sig.z()};
             rec.returned_held = false;
+            rec.return_sigma_enu = rec.adopted_sigma_enu;   // the position prior's re-birth at the cold entry
             ++c.sv_adopted;
             c.sv_adoption_rows.push_back(fmt::format(
                 "{},{},{:.1f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{}",
@@ -367,6 +370,7 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         } else {
             ++c.sv_returned_held;
             rec.returned_held = true;
+            rec.return_sigma_enu = {sig.x(), sig.y(), sig.z()};   // the position prior's re-birth at the cold entry
             c.sv_report.push_back(fmt::format("RETURNED {} at tow {:.1f} at its held coordinate: settled {:.1f} min after "
                                               "its station-user's start at offset E {:.4f} N {:.4f} U {:.4f} m, under the "
                                               "floors; returns cold", sta.name, tow, minutes, off.x(), off.y(), off.z()));
@@ -389,18 +393,22 @@ void networkStationVerdictColdReturn(NetworkRun& run, const NetworkEpoch& ep) {
     // ---- From the run and the epoch ----
     net::NetworkEntities& entities = ctx.entities;   // written: all
     const std::vector<NetStation>& stations = run.setup.stations;
-    (void)ep;
     // ---- End of the bindings ----
     StationVerdictCounters& c = ctx.counters;
     for (std::size_t i = 0; i < stations.size(); ++i) {
         const int si = static_cast<int>(i);
         const net::StationVerdictRecord* seen = net::get(entities.stations, StationId{si}, &net::StationState::verdict);
         if (seen == nullptr || !seen->return_pending) continue;
+        const std::array<double, 3> settle_sigma = seen->return_sigma_enu;
         const StationColdDrop d = networkStationColdDrop(entities, si, stations[i].name);
         ++c.sv_cold_returns;
         c.sv_cold_carries += d.carries;
         c.sv_cold_chain_cells += d.chain_cells;
         net::put(entities.stations, StationId{si}, &net::StationState::verdict).return_pending = false;
+        // The position prior's re-coupling edge: the position born again at 0 about the coordinate the station
+        // comes back at, at its station-user's stated sigma (inert with the prior off).  Here, never in the move of
+        // the held coordinate, which an injected jump also makes.
+        networkStationPositionRebirth(run, ep, si, settle_sigma);
     }
 }
 
