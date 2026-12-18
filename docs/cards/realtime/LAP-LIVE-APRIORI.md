@@ -12,19 +12,20 @@
   and which mechanisms carry the cost: the broadcast clock's own values, the a priori path (innocent), the region's
   common wet delay at the start, the locked phase level of a rising satellite, the slip test's reference-satellite
   resets on a real clock jump, and the predicted orbit (desk). Every key it names is default off and set in no
-  reference file. Rows LE (the early tie with the birth row) failed on both days (2026-12-17 15:44); rows LG (the
-  predicted orbit) are appended below as they land.
-- **source:** the managing session's orders of 2026-12-17 (03:40 to 14:5x); gate folder
+  reference file. Rows LE (the early tie with the birth row) failed on both days (2026-12-17 15:44). Rows LN (no tie,
+  the birth row) hold the wet delay on both days and are the candidate at the pause, rows LP put the GFZ predicted
+  orbit on them (2026-12-17 16:3x).
+- **source:** the managing session's orders of 2026-12-17 (03:40 to 15:4x); gate folder
   `D:/GnssProcessorSupport/gates/live_apriori_2026-12-17`, pages `LIVE_APRIORI_SPEC.md` (sections 1 to 11) and
-  `LIVE_APRIORI_SPEC_2.md` (sections 12.1 to 12.26), `PAGE_zwd_birth_prior_2026-12-17.md`; runs in
+  `LIVE_APRIORI_SPEC_2.md` (sections 12.1 to 12.32), `PAGE_zwd_birth_prior_2026-12-17.md`; runs in
   `D:/GnssProcessorSupport/runs_lap` and `runs_oge`.
 
-**Outcome.** Open. On the precise path the broadcast clock's values cost GPS about 7 points of held share and Galileo
-under 1 (the GPS IIR clocks); the broadcast path itself changes nothing once its a priori starts with the same
-satellites. On broadcast clocks a rising satellite can lock at a common fraction of 0.2 to 0.5 cycle with no tie, a
-late tie or an early one, and an early tie lets the region's common wet delay walk (day 316, 0.3 m, despite a 5 cm
-birth row). The slip test resets reference satellites at real clock jumps a broadcast polynomial cannot carry. The
-predicted orbit is good at the desk.
+**Outcome.** Open. On broadcast clocks without a tie, the birth row holds the region's common wet delay on both days
+(rows LN, the candidate at the pause): day 316 equals the run without it from hour 3 with a sooner GPS start, day 318
+is 1.75 GPS points under it. Two faults stay open: a tie on broadcast clocks fixes a wrong common wet delay in a young
+network, and a rising satellite's phase level locks 0.2 to 0.5 cycle off for hours with any tie or none. The slip test
+resets reference satellites at real clock jumps. The GFZ predicted orbit costs 1 to 1.2 points, mixed with the
+broadcast orbit where GFZ has none.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -175,3 +176,63 @@ m1217r38 (sha256[:16] 87564a655352a89a, round 38 at 4f2a8c1). Both runs exit 0, 
 - Reading: on broadcast clocks no tie timing keeps every rising satellite at its level; an early tie also lets the
   common wet delay walk on day 316 despite a 5 cm birth row. The list of section 4 (design A, the start hold-off)
   stands; nothing is built before the pause.
+
+## 2026-12-17 16:29: rows LN and LP, the candidate for the pause, and the two open faults
+
+Ordered by the managing session (15:4x): R1a's posture (broadcast clock a priori, the record mend, no clock tie) with
+the birth row (`network.zwd_birth_prior_sigma_m` 0.05), the wet-delay alarm (0.15 m) and the lock alarm, as the
+candidate to stand on at the pause (rows LN8, LN6), then the GFZ predicted orbit on the same posture (rows LP8, LP6).
+Engine m1217r38 for the networks, brdctgd1217 (R1a's users' own) for the users. Every run exit 0, every epoch
+emitted. Page: `LIVE_APRIORI_SPEC_2.md` sections 12.28 to 12.32 (forecasts written before the runs).
+
+| row | GPS hours 3 to 24 | Galileo hours 3 to 24 | wet delay at minute 18 | GPS share hour 1 |
+|---|---|---|---|---|
+| OGE day 316 | 88.12 % | 87.94 % | 0.042 m | 88.3 % |
+| R1a day 316 | 84.43 % | 87.39 % | 0.270 m | 72.1 % |
+| LN6 | 84.88 % | 87.34 % | 0.043 m | 82.6 % |
+| LP6 | 83.66 % | 87.16 % | 0.037 m | 82.1 % |
+| OGE day 318 | 87.89 % | 88.74 % | 0.047 m | 80.3 % |
+| R1a day 318 | 81.15 % | 81.89 % | 0.162 m | 72.8 % |
+| LN8 | 79.40 % | 82.08 % | 0.051 m | 69.3 % |
+| LP8 | 80.49 % | 80.95 % | 0.045 m | 61.0 % |
+
+(og_health form.)
+
+- Day 316: without the tie the birth row removes the walk (0.043 m at minute 18), and the GPS start comes sooner (the
+  10-minute share at 80 % from minute 60, R1a 100, OGE 60). Hours 3 to 24 equal R1a. The 49 users with the pair equal
+  R1a's (first lasting hold median 8.50 min against 8.50, settled 3D 0.94 cm against 0.94, 0 integers different): they
+  start at 03:00 and later, past the network's first hours.
+- Day 318: the birth row holds the wet delay from minute 1, but GPS is 1.75 points under R1a (hours 3 to 6: 7.57),
+  carried by two rising satellites that now lock (G25 +0.21 from 02:58, G29 +0.43 from 03:50). G13's lock is gone, G12
+  locks instead. By the order its users do not run.
+- The predicted orbit: a satellite GFZ gives no orbit for stays in the network on the broadcast orbit (the geometry's
+  fallback for a satellite with no SP3 entry, filled every epoch on the broadcast a priori path), so LP is a mixed
+  network. LP8 is within 1.1 points of LN8 in each system, no step at the four handovers, contradicted GPS holds
+  doubled (66 against 33, G06 and G25 first). LP6 is 1.22 (GPS) and 0.18 (Galileo) points under LN6, the GPS loss
+  spread over the day, Galileo hour 1 lower (E26 locked at the edge from minute 42 to 126). Its 49 users: first
+  lasting hold median 10.0 min against LN6's 8.5 (paired median 0.00, 14 starts later, 4 sooner), settled 3D 1.00 cm
+  against 0.94, no wrong-looking hold, 0 minutes over three stated sigmas, no held epoch over 10 cm: the three user
+  bars of the gate's section 9 met.
+
+**The two open faults** (both verdicts on a whole satellite or station, the kind of work the next stage builds):
+
+1. **A tie on broadcast clocks fixes a wrong common wet delay in a young network.** Without the birth row, every row
+   of day 316 except those tied to CODE's clocks walks the region's common wet delay 0.15 to 0.40 m in the first 10
+   to 15 minutes, with a broadcast tie or none, and on CODE's clocks without a tie (S2). The rows without a tie, and
+   the broadcast tie row with every satellite present from the start (E), turn back by minute 20 to 60. The broadcast
+   tie rows with four Galileo satellites entering at 8 to 10.5 minutes do not: E2 climbs to 0.69 m, R1c to 0.45 m at
+   minute 18, LE6 to 0.34 m despite a 5 cm birth row, and the first integers lock it (integer differences correlate
+   0.78 to 0.90 with the wet delay difference at the first holds). The entering satellites' clocks are ordinary at
+   entry (the broadcast clock within 0.29 m of the constellation median, the network's clock within 0.15 m, drift 1
+   to 3 cm in 10 minutes). How the tie holds the delay there is not known: (a) sooner holds lock it, or (b) the tie
+   on GPS clocks whose broadcast values drift 0.1 to 0.2 m in 10 minutes pulls it (the GPS clock spread grows to 0.60
+   m in LE6). Evidence: sections 12.22, 12.23, 12.24, 12.27, 12.29. Proposed: the start hold-off (12.26), waiting.
+   Without a tie (rows LN) the birth row is enough on both days, and on day 318 it is enough with the early tie too
+   (LE8).
+2. **A rising satellite's phase level locks 0.2 to 0.5 cycle off for hours.** Seen on broadcast clocks with no tie, a
+   late tie and an early one: day 318 G13 (+0.38, 01:26 to 06:16), E30 (+0.35 to +0.48, from about 03:00 to 07:00 or
+   later), G12 (-0.44 to +0.49, 00:50 to 02:50), G25 and G29 (LN8, LP8); day 316 E31 (-0.36, LE6), G12 (+0.20, R1a).
+   CODE's clocks with the narrow tie: one edge lock in two days (G12 +0.20, 23 minutes). Which riser locks moves with
+   small changes (the birth row alone swaps G13 for G12, G25 and G29). The engine's lock alarm counts them as the
+   desk rule does. Proposed cure: design A, a lock test and release (`PAGE_satellite_phase_level_2026-12-17.md`),
+   waiting. Not built before the pause.
