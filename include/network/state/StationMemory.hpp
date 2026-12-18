@@ -86,6 +86,25 @@ std::vector<std::string> networkStationMemoryFingerprintTokens(const GnssConfig&
 std::uint64_t networkStationMemoryFingerprint(const GnssConfig& config);
 
 /**
+ * @brief The fingerprint of a token list, as the header writes it (16 lower-case hexadecimal digits of the FNV-1a
+ *        hash of the tokens, each followed by the unit separator).
+ * @param tokens The tokens, in their order.
+ * @return The fingerprint text.
+ */
+std::string stationMemoryFingerprintText(const std::vector<std::string>& tokens);
+
+/**
+ * @brief The token a saved fingerprint differs from this run's by, when it differs by one: this run's token list
+ *        with one token taken out, with one on/off token (@c station_verdict=1, @c station_verdict_return=1) put in at
+ *        any place, or with the wind-up frame's eclipse mark turned, is hashed as the writer hashes it.
+ * @param saved  The section header's fingerprint text.
+ * @param tokens This run's tokens (@ref networkStationMemoryFingerprintTokens).
+ * @return A clause naming the token ("this run has 'X' and the writer did not", "the writer had 'X' and this run
+ *         does not", "the writer had 'X' where this run has 'Y'"); empty when no one-token difference matches.
+ */
+std::string stationMemoryTokenDifference(const std::string& saved, const std::vector<std::string>& tokens);
+
+/**
  * @brief Write the station memory section of the snapshot
  *        (network.state_snapshot_station_memory_capture).
  *

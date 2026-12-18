@@ -16,7 +16,7 @@ python scripts/warm_start.py run --base <configuration> --start HH:MM --end HH:M
 - `--leg-extra '<json>'`: the keys under test, merged into the leg's configuration (the same keys go into a second leg without them for the comparison).
 
 What it does, in order:
-1. The seed. When `evseed_<name>` holds no snapshot at the epoch before `--start`, it writes one: the configuration from its own start to `--start` plus `--margin-min` minutes (default 10), with every capture key armed and one snapshot copy at the epoch before `--start`. The seed is written once and reused by every later leg of the same name.
+1. The seed. When `evseed_<name>` does not exist, it writes one: the configuration from its own start to `--start` plus `--margin-min` minutes (default 10), with every capture key armed and one snapshot copy at the epoch before `--start`. The seed is written once and reused by every later leg of the same name. The seed must hold a snapshot copy at the epoch before `--start`: when it does not (a seed written for another start, or an epoch gap in a new one), the tool stops before the leg and lists the copies the seed holds. A leg is never made from another copy.
 2. The leg. It resumes from that copy with every restore key armed and runs to `--end`.
 3. The checks (below). `python scripts/warm_start.py check --seed <seed dir> --leg <leg dir>` runs them alone.
 

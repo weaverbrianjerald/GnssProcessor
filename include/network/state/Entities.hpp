@@ -814,6 +814,12 @@ struct StationVerdictRecord {
     StationVerdictFinal final_out{StationVerdictFinal::None};   ///< Out to the end of the run, and why.
     bool   return_pending{false};    ///< Returned at the last epoch: the cold drop runs at this one.
     double returned_s{-1.0};         ///< The last return (continuous GPS seconds): no datum receiver for an hour.
+    /// The last adoption (continuous GPS seconds; -1 none), written at the epoch of the move: a state about the
+    /// station's coordinate carried from before it (the position prior's offset) predates the move.  Not in the
+    /// snapshot: after a warm resume it reads -1 (the resume restores the adopted coordinate as the held one).
+    double adopted_s{-1.0};
+    std::array<double, 3> adopted_shift_ecef{0.0, 0.0, 0.0};   ///< That adoption's move of the held coordinate (ECEF, m).
+    std::array<double, 3> adopted_sigma_enu{0.0, 0.0, 0.0};    ///< The station-user's stated sigma at its settle (east, north, up; m).
 };
 
 /// A station's entry bookkeeping (network.station_local_null_pin, network.station_entry_cold):

@@ -11,7 +11,7 @@
  * header, position process noise 0).  It is fed the station's observations as the network received
  * them (after the event injector, before the withhold), after the epoch's products are in the store.
  *
- * **Settled** (@ref StationUserRule), all four at one epoch:
+ * **Settled** (@ref StationUserRule), all five at one epoch:
  * (a) a lasting hold: held pairs at each of the last @ref StationUserRule::kHoldEpochs epochs;
  * (b) a stated sigma of at most @ref StationUserRule::kSigmaHM east and north and
  *     @ref StationUserRule::kSigmaUM up;
@@ -20,7 +20,14 @@
  *     @ref StationUserRule::kSpreadHM east and north and @ref StationUserRule::kSpreadUM up;
  * (d) the integer test: held pairs at every one of the last @ref StationUserRule::kIntegerEpochs
  *     epochs.  The fraction-refusal half of the design's test has no counterpart in the user's search
- *     and is not built (the run-end line says so).
+ *     and is not built (the run-end line says so);
+ * (e) the variance test: over the same windows as (c), the station-user's between-satellite post-fit
+ *     residuals against their stated sigma (the root of the row's measurement variance), code and
+ *     phase apart: the mean of (residual / sigma)^2 at most @ref StationUserRule::kVarCodeMax and
+ *     @ref StationUserRule::kVarPhaseMax.  A station whose data are noisier than its model does not
+ *     settle.  The rows are the engine's per-satellite readout (@c RealTimeEngine::consumerSatRows,
+ *     armed on the station-user's engine only; it changes nothing in its solve).  A kind with no
+ *     between-satellite rows over the windows (an undifferenced user) is not tested (counted).
  *
  * **Moved or not.**  The offset is the settled position minus the held coordinate, both referred to
  * the antenna reference point.  The station has moved when the horizontal offset exceeds
@@ -33,7 +40,17 @@
  *   (@ref moveStationHeldCoordinate), and the station returns;
  * - @c sta_returned: not moved; the station returns at its held coordinate;
  * - @c sta_unsettled: not settled @ref StationUserRule::kSettleLimitS after the out edge; the station
- *   stays out to the end of the run.
+ *   stays out to the end of the run.  The event names the bars that failed at the last epoch with a
+ *   solution and the variance ratios there (@ref stationUserBarsText).
+ * Measure only: @c sta_user_window at each closed window, with the window's own ratios, the ratios
+ * over the last complete windows and the bars that failed.
+ *
+ * **The adoption, for the station position prior.**  At an adoption the station's verdict record
+ * (@c net::StationVerdictRecord, the station table) is written at the epoch of the move: @c adoptions
+ * counts it, @c adopted_s is its time, @c adopted_shift_ecef the move of the held coordinate and
+ * @c adopted_sigma_enu the station-user's stated sigma at the settle.  A reader that keeps state about
+ * the station's coordinate (the position prior's carried offset) compares @c adoptions with the count
+ * it last saw; the move itself goes through @ref moveStationHeldCoordinate.
  * A return is cold: at the next epoch the station's observations enter and its carries and chain
  * memory are dropped (@ref networkStationVerdictColdReturn), so its states are born loose; the
  * verdict's guard starts again, and the station is not elected datum receiver for
@@ -47,8 +64,10 @@
 
 #include <Eigen/Dense>
 
+#include <cstdint>
 #include <deque>
 #include <filesystem>
+#include <limits>
 #include <map>
 #include <memory>
 #include <string>
@@ -63,6 +82,7 @@ class GnssConfig;
 class LogManager;
 class RealTimeEngine;
 struct RinexObservation;
+struct ConsumerSatRow;   // realtime/ConsumerSatTrace.hpp
 
 /// The proof's numbers (STATION_FAULT_SPEC.md section 16.7, L2, L3, L5, L6).
 struct StationUserRule {
@@ -80,13 +100,45 @@ struct StationUserRule {
     static constexpr double kSettleLimitS = 10800.0; ///< Not settled this long after the out edge: out to the end (s).
     static constexpr double kRootBarS = 3600.0;      ///< A returned station is not elected datum receiver for this long (s).
     static constexpr int    kUnstableOutEdges = 3;   ///< Out this many times in a run: out to the end.
+    /// (e) The code rows' mean of (post-fit residual / stated sigma)^2 over the windows at most this.
+    static constexpr double kVarCodeMax = std::numeric_limits<double>::infinity();
+    /// (e) The phase rows' mean of (post-fit residual / stated sigma)^2 over the windows at most this.
+    static constexpr double kVarPhaseMax = std::numeric_limits<double>::infinity();
 };
+
+/// The settle test's bars, as bits of @ref StationUserProof::fail.
+enum StationUserBar : std::uint32_t {
+    kStationUserBarHold = 1u,       ///< (a) a lasting hold.
+    kStationUserBarSigma = 2u,      ///< (b) the stated sigma.
+    kStationUserBarSteady = 4u,     ///< (c) the spread of the window means (or fewer complete windows).
+    kStationUserBarIntegers = 8u,   ///< (d) held pairs at every epoch of the integer test.
+    kStationUserBarVariance = 16u,  ///< (e) the variance ratios (or fewer complete windows).
+};
+
+/**
+ * @brief The bars of a mask, by name.
+ * @param fail The bars (@ref StationUserBar bits).
+ * @return "hold,sigma,steady,integers,variance" in that order for the bits set; "none" for 0.
+ */
+std::string stationUserBarsText(std::uint32_t fail);
 
 /// One epoch of a station-user's solution, as the proof reads it.
 struct StationUserEpoch {
     Eigen::Vector3d offset_enu{Eigen::Vector3d::Zero()};   ///< Its position minus the held coordinate, east, north, up (m).
     Eigen::Vector3d sigma_enu{Eigen::Vector3d::Zero()};    ///< Its stated sigma, east, north, up (m).
     bool            held = false;                          ///< Its search held at least one pair at this epoch.
+    double          code_z2 = 0.0;    ///< Its between-satellite code rows: the sum of (post-fit residual / stated sigma)^2.
+    long long       code_n = 0;       ///< Those rows.
+    double          phase_z2 = 0.0;   ///< Its between-satellite phase rows: the sum of (post-fit residual / stated sigma)^2.
+    long long       phase_n = 0;      ///< Those rows.
+};
+
+/// One window's sums of the variance test.
+struct StationUserVarWindow {
+    double    code_z2 = 0.0;    ///< Sum of the code rows' (residual / sigma)^2.
+    long long code_n = 0;       ///< Code rows.
+    double    phase_z2 = 0.0;   ///< Sum of the phase rows' (residual / sigma)^2.
+    long long phase_n = 0;      ///< Phase rows.
 };
 
 /// The proof's running state: pure arithmetic on the station-user's epochs.
@@ -96,15 +148,30 @@ struct StationUserProof {
     int       window_n = 0;   ///< Epochs in the open window.
     Eigen::Vector3d window_sum{Eigen::Vector3d::Zero()};   ///< Their offsets' sum.
     std::deque<Eigen::Vector3d> window_means;              ///< The last complete windows' mean offsets (at most kWindows).
-    bool      settled = false;                             ///< All four bars held at the last epoch.
+    StationUserVarWindow window_var;                       ///< The open window's sums of the variance test.
+    std::deque<StationUserVarWindow> window_vars;          ///< The last complete windows' sums (at most kWindows).
+    double    var_code = std::numeric_limits<double>::quiet_NaN();    ///< Code ratio over the last complete windows (NaN: fewer than kWindows, or no code row).
+    double    var_phase = std::numeric_limits<double>::quiet_NaN();   ///< Phase ratio over them (NaN likewise).
+    bool      window_closed = false;                       ///< The last step closed a window (its sums are window_vars.back()).
+    std::uint32_t fail = 0;                                ///< The bars that failed at the last epoch (@ref StationUserBar).
+    long long var_untested = 0;                            ///< Epochs whose variance bar had a kind with no row over the windows (that kind not tested).
+    bool      settled = false;                             ///< All five bars held at the last epoch.
     StationUserEpoch at;                                   ///< The epoch it settled at.
 };
+
+/**
+ * @brief One epoch's sums of the variance test from the station-user's per-satellite readout: every
+ *        between-satellite code and phase row with a stated sigma above zero.
+ * @param rows The engine's rows of the epoch (@c RealTimeEngine::consumerSatRows).
+ * @param e    The epoch (written: code_z2, code_n, phase_z2, phase_n).
+ */
+void stationUserVarianceOfRows(const std::vector<ConsumerSatRow>& rows, StationUserEpoch& e);
 
 /**
  * @brief Step the proof by one epoch with a solution.
  * @param p The proof (written).
  * @param e The epoch.
- * @return True when all four bars hold at this epoch (the proof is then settled).
+ * @return True when all five bars hold at this epoch (the proof is then settled).
  */
 bool stationUserProofStep(StationUserProof& p, const StationUserEpoch& e);
 

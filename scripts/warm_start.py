@@ -11,10 +11,13 @@ checks that the start is sound.  The resume mechanics are those of ``scripts/eve
 Commands:
 
 ``run --base <config> --start HH:MM[:SS] --end HH:MM[:SS] --name <n> --exe <exe> [--gate]``
-    1. The seed ``evseed_<n>`` under the runs root: reused when it exists and holds a snapshot
-       copy at or before ``start - 30 s``; otherwise written from ``--base`` (every capture key,
-       one snapshot copy at the epoch before ``start``, the run continued ``--margin-min``
-       minutes past ``start`` so the first resumed epochs can be compared with it) and run.
+    1. The seed ``evseed_<n>`` under the runs root: reused when it exists; otherwise written from
+       ``--base`` (every capture key, one snapshot copy at the epoch before ``start``, the run
+       continued ``--margin-min`` minutes past ``start`` so the first resumed epochs can be compared
+       with it) and run.  The seed must hold a snapshot copy at the epoch before ``start``
+       (``start - 30 s``): when it does not (a reused seed written for another start, or an epoch
+       gap in a new one) the tool stops before the leg and names the copies the seed holds.  A leg
+       is never made from another copy.
     2. The leg ``evleg_<n>``: resumed from that copy, every restore key, to ``end``.
     3. ``check`` on the pair.
     Times are times of day (GPS time, as the observation and product files) on the day of the
@@ -85,6 +88,11 @@ def _engine(exe, cfg_path, rundir):
     return rc
 
 
+def _hhmmss(tow):
+    s = tow % 86400.0
+    return f"{int(s // 3600):02d}:{int(s % 3600 // 60):02d}:{int(s % 60):02d}"
+
+
 def _snapshot_copies(seed_dir):
     """(n_emitted, week, tow, path) of every history copy in the seed, by emitted epoch."""
     out = []
@@ -113,8 +121,7 @@ def cmd_run(a):
 
     seed_dir = os.path.join(root, f"evseed_{a.name}")
     copies = _snapshot_copies(seed_dir) if os.path.isdir(seed_dir) else []
-    pick = [c for c in copies if c[2] <= want_tow + 1e-3]
-    if not pick or abs(pick[-1][2] - want_tow) > 1e-3:
+    if not copies:
         # Write the seed: one history copy at the epoch before the start (emitted epoch 1 + n).
         n = int(round((start_s - EPOCH_S - base_first_s) / EPOCH_S))
         hours = (start_s - base_first_s) / 3600.0 + a.margin_min / 60.0
@@ -129,14 +136,14 @@ def cmd_run(a):
         if rc != 0:
             raise SystemExit(f"FATAL: the seed run exited {rc}; see {seed_dir}/stdout.txt")
         copies = _snapshot_copies(seed_dir)
-        pick = [c for c in copies if c[2] <= want_tow + 1e-3]
-    if not pick:
-        raise SystemExit(f"FATAL: no snapshot copy at or before TOW {want_tow:.0f} in {seed_dir}")
-    n_emit, _w, tow, path = pick[-1]
-    if abs(tow - want_tow) > 1e-3:
-        print(f"WARNING: the nearest snapshot copy is at TOW {tow:.0f}, not {want_tow:.0f} (an epoch gap in the "
-              "seed): the leg starts at the epoch after it")
-    epochs = int(round((end_s - (start_s if abs(tow - want_tow) <= 1e-3 else tow + EPOCH_S)) / EPOCH_S))
+    exact = [c for c in copies if abs(c[2] - want_tow) <= 1e-3]
+    if not exact:
+        held = ", ".join(f"{c[2]:.0f} ({_hhmmss(c[2])})" for c in copies) or "none"
+        raise SystemExit(f"FATAL: {seed_dir} holds no snapshot copy at TOW {want_tow:.0f} ({_hhmmss(want_tow)}), "
+                         f"the epoch before --start; it holds copies at TOW {held}.  No leg is made from another "
+                         "copy: give a --start whose previous epoch the seed holds, or another --name for a new seed")
+    n_emit, _w, tow, path = exact[-1]
+    epochs = int(round((end_s - start_s) / EPOCH_S))
     args = [sys.executable, os.path.join(_HERE, "event_leg.py"), "null", "--seed-run", seed_dir, "--snapshot-ep",
             str(n_emit), "--epochs", str(epochs), "--name", a.name, "--exe", a.exe, "--runs-root", root]
     # The wide-lane detector's arc statistics do not cross the seam; their cold reference fires en masse at the

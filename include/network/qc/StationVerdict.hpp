@@ -68,6 +68,7 @@ struct StationVerdictRule {
     static constexpr double kChronicS = 3600.0;         ///< A suspect episode this long is reported once (s).
     static constexpr double kRuleSFactor = 8.0;         ///< Rule S: a station's fraction-refusal share against the network's median share.
     static constexpr int    kRuleSFirstHour = 3;        ///< Rule S: the first whole hour from the run's start it is read at.
+    static constexpr double kRuleSAfterReturnS = 3600.0; ///< Rule S: a returned station's link-epochs are not tallied for this long after its return (s).
 };
 
 /**
@@ -92,6 +93,8 @@ struct StationVerdictCounters {
     std::vector<long long> sv_rs_links;    ///< Rule S: GPS ring-fix link-epochs by station index, from the run's start.
     std::vector<long long> sv_rs_fraction; ///< Rule S: of them, refused for fraction.
     std::vector<char>      sv_rs_named;    ///< Rule S: the stations it has named (each is named once).
+    std::vector<double>    sv_rs_quiet_until_s;   ///< Rule S: by station index, not tallied before this (continuous GPS seconds; set at a return).
+    long long sv_rs_quiet_links = 0;       ///< Rule S: link-epochs not tallied, in a station's first hour after its return.
     std::vector<std::string> sv_report;    ///< One line per station out or named by rule S, for the run-end report.
     // The return (network.station_verdict_return; network/qc/StationReturn.hpp).
     long long sv_users_started = 0;        ///< Station-users made (one per out edge under proof).
@@ -105,6 +108,10 @@ struct StationVerdictCounters {
     long long sv_cold_returns = 0;         ///< Cold entries of returned stations.
     long long sv_cold_carries = 0;         ///< Carried states they dropped.
     long long sv_cold_chain_cells = 0;     ///< Chain memory cells they forgot.
+    long long sv_var_code_rows = 0;        ///< The variance test: between-satellite code rows read.
+    long long sv_var_phase_rows = 0;       ///< The variance test: between-satellite phase rows read.
+    long long sv_var_blocked_epochs = 0;   ///< Station-user epochs that held every bar of the settle test but the variance test.
+    long long sv_unsettled_variance = 0;   ///< Of the unsettled, those failing the variance test at their last epoch.
     std::vector<std::string> sv_adoption_rows;   ///< One CSV row per adoption (station_adopted.csv at the run end).
 };
 
@@ -148,6 +155,15 @@ StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& rec, const Sta
 void stationVerdictReturned(net::StationVerdictRecord& rec, double now_s);
 
 /**
+ * @brief Rule S's quiet time of a returned station (measure only): its link-epochs are not tallied before
+ *        @p until_s, so its first hour back (cold states, first fixes) does not enter its share.
+ * @param c       The counters (written: the quiet times).
+ * @param station The station (roster index).
+ * @param until_s Continuous GPS seconds (the return plus @ref StationVerdictRule::kRuleSAfterReturnS).
+ */
+void stationVerdictRuleSQuiet(StationVerdictCounters& c, int station, double until_s);
+
+/**
  * @brief Rule S at one whole hour (measure only): the stations whose fraction-refusal share is at least
  *        @p factor times the network's median share.  A station with no link-epoch has no share and is
  *        not in the median; a median of 0 names nobody.
@@ -165,8 +181,10 @@ std::vector<std::size_t> stationVerdictRuleS(const std::vector<long long>& links
  * @param station  The link's station (roster index).
  * @param sat      The link's satellite ("G05"); other constellations are not counted.
  * @param fraction The row is refused for fraction.
+ * @param now_s    The epoch (continuous GPS seconds): a station in its quiet time is not tallied (counted).
  */
-void stationVerdictTallyLink(StationVerdictCounters& c, int station, const std::string& sat, bool fraction);
+void stationVerdictTallyLink(StationVerdictCounters& c, int station, const std::string& sat, bool fraction,
+                             double now_s);
 
 /**
  * @brief The verdict at one epoch: reads RAIM's station attribution (@c ep.solve.handoff) and this epoch's

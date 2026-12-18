@@ -22,8 +22,10 @@
 #include "products/NetworkStateSnapshot.hpp"   // NetworkStateSnapshotIO::fnv1a64
 #include <fmt/format.h>
 #include <spdlog/spdlog.h>
+#include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <cstddef>
 #include <map>
 #include <sstream>
 #include <string>
@@ -115,6 +117,47 @@ std::uint64_t networkStationMemoryFingerprint(const GnssConfig& config) {
         text += '\x1f';
     }
     return NetworkStateSnapshotIO::fnv1a64(text);
+}
+
+std::string stationMemoryFingerprintText(const std::vector<std::string>& tokens) {
+    std::string text;
+    for (const std::string& token : tokens) {
+        text += token;
+        text += '\x1f';
+    }
+    return fingerprintText(NetworkStateSnapshotIO::fnv1a64(text));
+}
+
+std::string stationMemoryTokenDifference(const std::string& saved, const std::vector<std::string>& tokens) {
+    // One token of this run's that the writer did not have.
+    for (std::size_t i = 0; i < tokens.size(); ++i) {
+        std::vector<std::string> t = tokens;
+        t.erase(t.begin() + static_cast<std::ptrdiff_t>(i));
+        if (stationMemoryFingerprintText(t) == saved)
+            return fmt::format("this run has '{}' and the writer did not", tokens[i]);
+    }
+    // One on/off token the writer had and this run does not, at any place.
+    for (const char* extra : {"station_verdict=1", "station_verdict_return=1"}) {
+        if (std::find(tokens.begin(), tokens.end(), extra) != tokens.end()) continue;
+        for (std::size_t i = 0; i <= tokens.size(); ++i) {
+            std::vector<std::string> t = tokens;
+            t.insert(t.begin() + static_cast<std::ptrdiff_t>(i), extra);
+            if (stationMemoryFingerprintText(t) == saved)
+                return fmt::format("the writer had '{}' and this run does not", extra);
+        }
+    }
+    // The wind-up frame's eclipse mark, turned.
+    const std::string kEclipse = ",eclipse";
+    for (std::size_t i = 0; i < tokens.size(); ++i) {
+        if (tokens[i].rfind("windup_frame=", 0) != 0) continue;
+        std::vector<std::string> t = tokens;
+        const bool has = t[i].size() >= kEclipse.size()
+                         && t[i].compare(t[i].size() - kEclipse.size(), kEclipse.size(), kEclipse) == 0;
+        t[i] = has ? t[i].substr(0, t[i].size() - kEclipse.size()) : t[i] + kEclipse;
+        if (stationMemoryFingerprintText(t) == saved)
+            return fmt::format("the writer had '{}' where this run has '{}'", t[i], tokens[i]);
+    }
+    return {};
 }
 
 std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_records) {
@@ -241,10 +284,19 @@ std::string networkStationMemorySectionRefusal(const std::string& section, const
     if (h.size() != 3 || h[0] != "STMEM" || h[1] != kStationMemoryVersion)
         return fmt::format("its header '{}' is not this build's ('STMEM,{},<fingerprint>')", header,
                            kStationMemoryVersion);
-    if (h[2] != live)
-        return fmt::format("its fingerprint {} does not match this run's {}: the keys that give the saved wind-up "
-                           "angles their meaning (the wind-up posture, its continuity horizon, frame, noon-turn "
-                           "attitude or gap bridge) differ", h[2], live);
+    if (h[2] != live) {
+        const std::vector<std::string> tokens = networkStationMemoryFingerprintTokens(config);
+        const std::string one = stationMemoryTokenDifference(h[2], tokens);
+        if (!one.empty())
+            return fmt::format("its fingerprint {} does not match this run's {}: {}", h[2], live, one);
+        std::string list;
+        for (const std::string& t : tokens) list += (list.empty() ? "" : "; ") + t;
+        return fmt::format("its fingerprint {} does not match this run's {}: the keys that give the saved state its "
+                           "meaning differ by more than one token (the wind-up posture, its continuity horizon, frame, "
+                           "noon-turn attitude or gap bridge; the GF arc-jump trigger; the raw slip history; the gross "
+                           "line-of-sight screen; the station verdict and its return); this run's tokens: {}",
+                           h[2], live, list);
+    }
     return {};
 }
 

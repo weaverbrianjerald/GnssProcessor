@@ -20,6 +20,7 @@
 #include "network/state/RunContext.hpp"
 
 #include "realtime/ArObserve.hpp"          // absorbWireChain, WireChainContext
+#include "realtime/ConsumerSatTrace.hpp"   // ConsumerSatRow (the variance test's rows)
 #include "realtime/ConsumerTrace.hpp"      // enuSigmaFromEcefCovariance
 #include "realtime/RealTimeEngine.hpp"
 #include "rinex/MultiRinexSync.hpp"
@@ -40,16 +41,55 @@ namespace GnssProcessor {
 StationUser::StationUser() = default;
 StationUser::~StationUser() = default;
 
+std::string stationUserBarsText(std::uint32_t fail) {
+    static const std::pair<std::uint32_t, const char*> kNames[] = {
+        {kStationUserBarHold, "hold"},         {kStationUserBarSigma, "sigma"},
+        {kStationUserBarSteady, "steady"},     {kStationUserBarIntegers, "integers"},
+        {kStationUserBarVariance, "variance"},
+    };
+    std::string s;
+    for (const auto& [bit, name] : kNames) {
+        if ((fail & bit) == 0) continue;
+        if (!s.empty()) s += ',';
+        s += name;
+    }
+    return s.empty() ? std::string("none") : s;
+}
+
+void stationUserVarianceOfRows(const std::vector<ConsumerSatRow>& rows, StationUserEpoch& e) {
+    for (const ConsumerSatRow& r : rows) {
+        if (r.have_sd_code && r.sd_sigma_code_m > 0.0 && std::isfinite(r.sd_res_code_m)) {
+            const double z = r.sd_res_code_m / r.sd_sigma_code_m;
+            e.code_z2 += z * z;
+            ++e.code_n;
+        }
+        if (r.have_sd_phase && r.sd_sigma_phase_m > 0.0 && std::isfinite(r.sd_res_phase_m)) {
+            const double z = r.sd_res_phase_m / r.sd_sigma_phase_m;
+            e.phase_z2 += z * z;
+            ++e.phase_n;
+        }
+    }
+}
+
 bool stationUserProofStep(StationUserProof& p, const StationUserEpoch& e) {
     using R = StationUserRule;
-    // (c) the windows: an epoch that opens a new window closes the last one.
+    // (c) and (e) the windows: an epoch that opens a new window closes the last one.
+    p.window_closed = false;
     if (p.window_n == R::kWindowEpochs) {
         p.window_means.push_back(p.window_sum / static_cast<double>(p.window_n));
         if (p.window_means.size() > static_cast<std::size_t>(R::kWindows)) p.window_means.pop_front();
+        p.window_vars.push_back(p.window_var);
+        if (p.window_vars.size() > static_cast<std::size_t>(R::kWindows)) p.window_vars.pop_front();
+        p.window_closed = true;
         p.window_n = 0;
         p.window_sum.setZero();
+        p.window_var = StationUserVarWindow{};
     }
     p.window_sum += e.offset_enu;
+    p.window_var.code_z2 += e.code_z2;
+    p.window_var.code_n += e.code_n;
+    p.window_var.phase_z2 += e.phase_z2;
+    p.window_var.phase_n += e.phase_n;
     ++p.window_n;
     ++p.epochs;
     // (a) and (d): the run of epochs with held pairs.
@@ -69,7 +109,27 @@ bool stationUserProofStep(StationUserProof& p, const StationUserEpoch& e) {
         const Eigen::Vector3d spread = hi - lo;
         steady = spread.x() <= R::kSpreadHM && spread.y() <= R::kSpreadHM && spread.z() <= R::kSpreadUM;
     }
-    if (lasting_hold && sigma && steady && integers) {
+    // (e) the variance ratios over the same complete windows; a kind with no row there is not tested.
+    bool variance = p.window_vars.size() == static_cast<std::size_t>(R::kWindows);
+    p.var_code = p.var_phase = std::numeric_limits<double>::quiet_NaN();
+    if (variance) {
+        StationUserVarWindow sum;
+        for (const StationUserVarWindow& w : p.window_vars) {
+            sum.code_z2 += w.code_z2;
+            sum.code_n += w.code_n;
+            sum.phase_z2 += w.phase_z2;
+            sum.phase_n += w.phase_n;
+        }
+        if (sum.code_n > 0) p.var_code = sum.code_z2 / static_cast<double>(sum.code_n);
+        if (sum.phase_n > 0) p.var_phase = sum.phase_z2 / static_cast<double>(sum.phase_n);
+        if (sum.code_n == 0 || sum.phase_n == 0) ++p.var_untested;
+        variance = (sum.code_n == 0 || p.var_code <= R::kVarCodeMax)
+                   && (sum.phase_n == 0 || p.var_phase <= R::kVarPhaseMax);
+    }
+    p.fail = (lasting_hold ? 0u : kStationUserBarHold) | (sigma ? 0u : kStationUserBarSigma)
+             | (steady ? 0u : kStationUserBarSteady) | (integers ? 0u : kStationUserBarIntegers)
+             | (variance ? 0u : kStationUserBarVariance);
+    if (p.fail == 0u) {
         p.settled = true;
         p.at = e;
     }
@@ -135,6 +195,8 @@ std::unique_ptr<StationUser> makeStationUser(NetworkRun& run, const NetStation& 
         u->engine->setWireChainContext(chain);
     }
     u->engine->setSsrStore(&setup.network_store, nc.closed_loop.consume_network_clock, /*bias=*/true);
+    // The variance test's rows: the engine's per-satellite readout (no file; nothing in the solve changes).
+    u->engine->setConsumerSatTrace(true);
     return u;
 }
 
@@ -182,14 +244,22 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
             rec.final_out = net::StationVerdictFinal::Unsettled;
             ++c.sv_unsettled;
             const auto u = user_set.users.find(si);
-            const long long n = u != user_set.users.end() && u->second ? u->second->proof.epochs : 0;
+            const StationUserProof* proof = u != user_set.users.end() && u->second ? &u->second->proof : nullptr;
+            const long long n = proof != nullptr ? proof->epochs : 0;
+            const std::string reason = n > 0 ? stationUserBarsText(proof->fail) : std::string("no_solution");
+            const double vc = proof != nullptr ? proof->var_code : std::numeric_limits<double>::quiet_NaN();
+            const double vp = proof != nullptr ? proof->var_phase : std::numeric_limits<double>::quiet_NaN();
+            if (proof != nullptr && (proof->fail & kStationUserBarVariance) != 0u && n > 0) ++c.sv_unsettled_variance;
             user_set.users.erase(si);
             c.sv_report.push_back(fmt::format("UNSETTLED {} at tow {:.1f}: its station-user had not settled {:g} s after "
-                                              "the out edge ({} epoch(s) with a solution); out to the end of the run",
-                                              sta.name, tow, R::kSettleLimitS, n));
+                                              "the out edge ({} epoch(s) with a solution; failing at the last: {}; "
+                                              "variance code {:.3f} phase {:.3f}); out to the end of the run",
+                                              sta.name, tow, R::kSettleLimitS, n, reason, vc, vp));
             if (topo)
                 traces.emitEvent(se.time, "TOPOLOGY", "sta_unsettled", "", sta.name, tow - rec.out_tow,
-                                 R::kSettleLimitS, "stay_out", fmt::format("out_since={:.1f};epochs={}", rec.out_tow, n));
+                                 R::kSettleLimitS, "stay_out",
+                                 fmt::format("out_since={:.1f};epochs={};reason={};var_code={:.4f};var_phase={:.4f}",
+                                             rec.out_tow, n, reason, vc, vp));
             continue;
         }
         const auto w = withheld.find(sta.name);
@@ -222,7 +292,25 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         e.offset_enu = Coordinates::ecefToEnu(pos - u.held_arp, llh);
         e.sigma_enu = enuSigmaFromEcefCovariance(u.engine->getPositionCovariance(), llh);
         e.held = u.engine->lastArRan() && u.engine->lastArResult().n_held_pairs > 0;
-        if (!stationUserProofStep(u.proof, e)) continue;
+        stationUserVarianceOfRows(u.engine->consumerSatRows(), e);
+        c.sv_var_code_rows += e.code_n;
+        c.sv_var_phase_rows += e.phase_n;
+        const bool settled = stationUserProofStep(u.proof, e);
+        if (u.proof.fail == kStationUserBarVariance) ++c.sv_var_blocked_epochs;   // every other bar held
+        if (topo && u.proof.window_closed) {
+            const StationUserVarWindow& w = u.proof.window_vars.back();
+            const double wc = w.code_n > 0 ? w.code_z2 / static_cast<double>(w.code_n)
+                                           : std::numeric_limits<double>::quiet_NaN();
+            const double wp = w.phase_n > 0 ? w.phase_z2 / static_cast<double>(w.phase_n)
+                                            : std::numeric_limits<double>::quiet_NaN();
+            traces.emitEvent(se.time, "TOPOLOGY", "sta_user_window", "", sta.name, wp, R::kVarPhaseMax,
+                             "measure_only",
+                             fmt::format("win_code={:.4f};win_phase={:.4f};n_code={};n_phase={};var_code={:.4f};"
+                                         "var_phase={:.4f};fail={};epochs={}",
+                                         wc, wp, w.code_n, w.phase_n, u.proof.var_code, u.proof.var_phase,
+                                         stationUserBarsText(u.proof.fail), u.proof.epochs));
+        }
+        if (!settled) continue;
         // Settled: the station returns, at the settled position when it moved.
         ++c.sv_settled;
         const Eigen::Vector3d off = u.proof.at.offset_enu, sig = u.proof.at.sigma_enu;
@@ -233,6 +321,10 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
             // now (an injected step during the proof moves it), so the station is held where its user settled.
             moveStationHeldCoordinate(sta, pos - heldArp(run.config, *run.setup.sync, sta));
             ++rec.adoptions;
+            // The edge a reader of the station's coordinate (the position prior) sees at this epoch and after.
+            rec.adopted_s = now_s;
+            rec.adopted_shift_ecef = {sta.ecef.x() - old_ecef.x(), sta.ecef.y() - old_ecef.y(), sta.ecef.z() - old_ecef.z()};
+            rec.adopted_sigma_enu = {sig.x(), sig.y(), sig.z()};
             ++c.sv_adopted;
             c.sv_adoption_rows.push_back(fmt::format(
                 "{},{},{:.1f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{}",
@@ -251,10 +343,11 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
                 traces.emitEvent(se.time, "TOPOLOGY", "sta_adopted", "", sta.name, std::hypot(off.x(), off.y()),
                                  R::kFloorHM, "recouple",
                                  fmt::format("old={:.4f},{:.4f},{:.4f};new={:.4f},{:.4f},{:.4f};enu={:.4f},{:.4f},{:.4f};"
-                                             "sigma={:.4f},{:.4f},{:.4f};count={};minutes={:.1f}",
+                                             "sigma={:.4f},{:.4f},{:.4f};count={};minutes={:.1f};var_code={:.4f};"
+                                             "var_phase={:.4f}",
                                              old_ecef.x(), old_ecef.y(), old_ecef.z(), sta.ecef.x(), sta.ecef.y(),
                                              sta.ecef.z(), off.x(), off.y(), off.z(), sig.x(), sig.y(), sig.z(),
-                                             rec.adoptions, minutes));
+                                             rec.adoptions, minutes, u.proof.var_code, u.proof.var_phase));
         } else {
             ++c.sv_returned_held;
             c.sv_report.push_back(fmt::format("RETURNED {} at tow {:.1f} at its held coordinate: settled {:.1f} min after "
@@ -264,10 +357,12 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
                 traces.emitEvent(se.time, "TOPOLOGY", "sta_returned", "", sta.name, std::hypot(off.x(), off.y()),
                                  R::kFloorHM, "recouple",
                                  fmt::format("at=held;enu={:.4f},{:.4f},{:.4f};sigma={:.4f},{:.4f},{:.4f};minutes={:.1f};"
-                                             "out_since={:.1f}", off.x(), off.y(), off.z(), sig.x(), sig.y(), sig.z(),
-                                             minutes, rec.out_tow));
+                                             "out_since={:.1f};var_code={:.4f};var_phase={:.4f}", off.x(), off.y(),
+                                             off.z(), sig.x(), sig.y(), sig.z(), minutes, rec.out_tow,
+                                             u.proof.var_code, u.proof.var_phase));
         }
         stationVerdictReturned(rec, now_s);
+        stationVerdictRuleSQuiet(c, si, now_s + StationVerdictRule::kRuleSAfterReturnS);
         user_set.users.erase(si);
     }
 }
@@ -306,6 +401,12 @@ int networkStationReturnRunEnd(const NetworkRunEndView& v) {
                 c.sv_users_started, c.sv_user_init_failed, c.sv_user_epochs, c.sv_settled, c.sv_adopted,
                 c.sv_returned_held, c.sv_unsettled, StationUserRule::kSettleLimitS, c.sv_unstable, c.sv_cold_returns,
                 c.sv_cold_carries, c.sv_cold_chain_cells, StationUserRule::kIntegerEpochs);
+    v.log->info("Network (station verdict, the return): the variance test (bounds code {:g}, phase {:g}, the mean of "
+                "(residual / stated sigma)^2 over the settle test's windows): {} code and {} phase between-satellite "
+                "row(s) read; {} station-user epoch(s) held every bar but it; {} of the unsettled failed it at their "
+                "last epoch.",
+                StationUserRule::kVarCodeMax, StationUserRule::kVarPhaseMax, c.sv_var_code_rows, c.sv_var_phase_rows,
+                c.sv_var_blocked_epochs, c.sv_unsettled_variance);
     const std::filesystem::path& file = v.setup.station_users.csv_path;
     std::ofstream os(file);
     if (!os) {

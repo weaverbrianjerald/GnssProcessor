@@ -140,9 +140,21 @@ std::vector<std::size_t> stationVerdictRuleS(const std::vector<long long>& links
     return named;
 }
 
-void stationVerdictTallyLink(StationVerdictCounters& c, int station, const std::string& sat, bool fraction) {
+void stationVerdictRuleSQuiet(StationVerdictCounters& c, int station, double until_s) {
+    if (station < 0) return;
+    const std::size_t i = static_cast<std::size_t>(station);
+    if (c.sv_rs_quiet_until_s.size() <= i) c.sv_rs_quiet_until_s.resize(i + 1, -1.0);
+    c.sv_rs_quiet_until_s[i] = until_s;
+}
+
+void stationVerdictTallyLink(StationVerdictCounters& c, int station, const std::string& sat, bool fraction,
+                             double now_s) {
     if (station < 0 || sat.empty() || sat[0] != 'G') return;
     const std::size_t i = static_cast<std::size_t>(station);
+    if (i < c.sv_rs_quiet_until_s.size() && now_s < c.sv_rs_quiet_until_s[i]) {
+        ++c.sv_rs_quiet_links;
+        return;
+    }
     if (c.sv_rs_links.size() <= i) {
         c.sv_rs_links.resize(i + 1, 0);
         c.sv_rs_fraction.resize(i + 1, 0);
@@ -328,9 +340,15 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                     : "THE RETURN EDGE IS NOT BUILT: a station out stays out to the end of the run.");
     v.log->info("Network (station verdict, rule S: measure only): a station whose share of GPS ring-fix link-epochs "
                 "refused for fraction, from the run's start, is at least {:g} times the network's median share at a "
-                "whole hour from the {}rd: {} station(s) named over {} whole hour(s); it acts on nothing.",
+                "whole hour from the {}rd: {} station(s) named over {} whole hour(s); it acts on nothing.{}",
                 StationVerdictRule::kRuleSFactor, StationVerdictRule::kRuleSFirstHour, c.sv_rule_s_names,
-                c.sv_rule_s_hours);
+                c.sv_rule_s_hours,
+                // The quiet time exists only with the return; without it the line is unchanged.
+                ctx.knobs.station_verdict_return
+                    ? fmt::format("  A returned station's link-epochs are not tallied for {:g} s after its return: {} "
+                                  "link-epoch(s) not tallied.", StationVerdictRule::kRuleSAfterReturnS,
+                                  c.sv_rs_quiet_links)
+                    : std::string());
     for (const std::string& line : c.sv_report) v.log->info("Network (station verdict): {}", line);
     return 0;
 }

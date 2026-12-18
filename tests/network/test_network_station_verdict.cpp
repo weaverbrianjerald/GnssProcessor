@@ -260,11 +260,11 @@ TEST(StationVerdictRuleS, TheShareAgainstTheMedianTimesTheFactor) {
 
 TEST(StationVerdictRuleS, TheTallyCountsGpsRowsOnly) {
     StationVerdictCounters c;
-    stationVerdictTallyLink(c, 2, "G05", true);
-    stationVerdictTallyLink(c, 2, "G07", false);
-    stationVerdictTallyLink(c, 2, "E11", true);
-    stationVerdictTallyLink(c, 0, "C19", true);
-    stationVerdictTallyLink(c, -1, "G05", true);
+    stationVerdictTallyLink(c, 2, "G05", true, 0.0);
+    stationVerdictTallyLink(c, 2, "G07", false, 0.0);
+    stationVerdictTallyLink(c, 2, "E11", true, 0.0);
+    stationVerdictTallyLink(c, 0, "C19", true, 0.0);
+    stationVerdictTallyLink(c, -1, "G05", true, 0.0);
     ASSERT_EQ(c.sv_rs_links.size(), 3u);
     EXPECT_EQ(c.sv_rs_links[2], 2);
     EXPECT_EQ(c.sv_rs_fraction[2], 1);
