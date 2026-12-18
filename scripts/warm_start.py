@@ -41,6 +41,7 @@ import argparse
 import csv
 import datetime as dt
 import json
+import math
 import os
 import subprocess
 import sys
@@ -110,7 +111,10 @@ def cmd_run(a):
     first_obs = EL.fixture_first_obs_s(cfg)
     day0 = _day_start_s(first_obs)
     base_off_h = float((cfg.get("network") or {}).get("start_offset_hours", 0.0) or 0.0)
-    base_first_s = first_obs + base_off_h * 3600.0 - (EL.HALF_EPOCH_BACKOFF_S if base_off_h else 0.0)
+    # The configuration's first epoch: the first observation epoch at or after its start time (an offset written
+    # with the half-epoch back-off, or rounded like 0.504167, starts between two epochs: the engine's first is the
+    # later one, where the seed's first copy is written).
+    base_first_s = first_obs + math.ceil(base_off_h * 3600.0 / EPOCH_S - 1e-6) * EPOCH_S
     start_s = day0 + _tod_s(a.start)
     end_s = day0 + _tod_s(a.end)
     if end_s <= start_s:
