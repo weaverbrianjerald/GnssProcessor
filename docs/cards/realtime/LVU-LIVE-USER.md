@@ -10,9 +10,12 @@
   the key, the shared module `app/ClosedLoopUser` and proofs 1 and 2 are in card RGW, entry of 2026-12-17) carried on:
   the plain rehearsal at speed 10 against its forecast; the epoch closed on the receiver's last block (67e0f3c); the
   RTCM input with the station's header from keys (b22e977, d0ba252, 0d4e32c; int 957b193); speed 1 for one hour on
-  the RTCM stream (section 6); the events at speed 10 (section 8); the broadcast records on the wire (section 9).
-  Open: the field producer's list as round 37 (sections 6 to 8, with the position stream of section 7), the
-  satellites that rise after a warm seam (section 8), the live start latch of the group delays, a live a priori.
+  the RTCM stream (section 6); the events at speed 10 (section 8). Paused 2026-12-17 at the author's word (section 9):
+  round 37 built and proven (the live posture file, the supervisor, the run mark checked while the user runs; engine
+  m1217r38, int d00aeea), the start latch of the group delays proven on days 316 and 318. Waiting, in order: the
+  position stream (section 7), a recorder of the stations' data, the satellites that rise after a warm seam, the GS18
+  replay; also the seam mark's rule for one satellite and an exact restore (section 9), a live a priori.
+  Also proven: the broadcast records on the wire (section 10, arms R and W on m1217r38).
 - **source:** the managing session's orders of 2026-12-17: the rehearsal (`LIVE_REHEARSAL_SPEC.md`), the epoch-close
   mend, the RTCM desk (`RTCM_LIVE_DESK.md`) and this card; gate folder `D:/GnssProcessorSupport/gates/live_rehearsal`.
 
@@ -24,10 +27,13 @@ product and the filter equal to their unpaced runs. Closing an epoch on the rece
 from 1.1 to 0.11 s of data. At speed 1 for one hour no epoch was missed, carried rows stayed under 0.5 s of wall
 except while the CPU was saturated, and the filter sat 0.1 mm (median) from the replay. At speed 10, stalls of
 3 and 10 minutes, a warm restart and a user joining five hours late changed no integer; a cold restart released
-every hold for 30 minutes and more (section 8). Open: the field producer's list (round 37, with an NMEA position
-stream, section 7), a live a priori. With the network's broadcast records on the wire (section 9) the 904 records
-equal the navigation file's, and the live user on COVL's SBF file holds the RINEX replay's integers at every
-compared satellite-epoch (20,109).
+every hold for 30 minutes and more (section 8). Round 37 lets the producer restart without a person: one live
+posture file, a supervisor that resumes from the newest whole snapshot (then the one before, a step back, then cold)
+and catches up, and a run mark the user checks while it runs. A step back then costs the user three Galileo holds for
+two minutes, against every hold and 57 cm before; the resumed epochs are not yet equal to the uninterrupted ones.
+With the network's broadcast records on the wire (section 10) the 904 records equal the navigation file's, and the
+live user on COVL's SBF file holds the RINEX replay's integers at every compared satellite-epoch (20,109).
+Paused 2026-12-17 (section 9); the position stream waits first.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -330,7 +336,140 @@ largest step (15.6 mm at 03:24 to 03:26). Candidates: what the snapshot does not
 fault of the risers of the GPS + Galileo port, a level given at birth by one or two low links (the managing
 session's reading).
 
-## 9. 2026-12-17: the broadcast records on the wire, arms R and W (engine m1217r38)
+## 9. 2026-12-17: the pause
+
+The author's words of 14:50, relayed by the managing session: the real-time work is to reach "a natural pausing
+place"; then the project turns to faulty and moving stations and to the computing load. This section is the state at
+the pause: what is proven, the live posture file, the supervisor, and the list that waits, in its order. Records in
+the gate folder `D:/GnssProcessorSupport/gates/live_rehearsal`.
+
+**Proven at speed 10** (day 316, the producer x2t4 with 45 stations, the user COVL; each run graded against its own
+replay or the uninterrupted run):
+
+| what | result | record |
+|---|---|---|
+| stalls of 3 and 10 min, a cold and a warm restart, a user five hours late | section 8: no integer changed but by the cold restart, which released every hold for 30 min and more | `EVENTS10_RESULTS.md` sections 1 to 5 |
+| the 10 min stall with the user's outage at 660 s | a position in 661 of the 681 silent seconds, 0 seconds over 3 stated sigmas, largest error 4.15 cm, integers 0 of 404 different; 660 s is the user's value in the live posture | `EVENTS10_RESULTS.md` section 6 |
+| the RTCM user at speed 10 | equal to the RTCM user at speed 1 to the byte (120 of 120 rows); its difference from the replay is the ephemeris history before the start: the replay of the file cut as the paced reader passes it equals the live user 120 of 120 | `REHEARSAL_speed10_rtcm.md` |
+| the run mark (`network.emit_generation_id` on the producer, `network.closed_loop.contract_check_running` on the user) | warm restart: run 2 of the same generation, counted, 9 holds kept, the user's trace 80 of 80 rows equal to the run without the mark; cold restart: a new generation, the user resets its network-corrected ambiguities at 03:10:30 | `r37code/PROOF_r37.md` |
+| the run count at a start | the proof found it read after the setup removes the stale product file (run 0 at every start); read before the removal since d643100, the rule one function (`NetworkProductReader::nextRunCount`) | `r37code/PROOF_r37.md` section 3 |
+| the start latch of the group delays (`network.sat_gf_latch` start) | see below | `latch/PROOF_latch_m1217r36.md` |
+| the supervisor | see below | `supervisor/SUPERVISOR_TRIAL2.md`, `SUPERVISOR_TRIAL3.md` |
+
+**The start latch** (engine m1217r36; x2t4 for 24 h on each latch, days 316 and 318; 14 user pairs on day 316). On
+day 316, 22 Galileo satellites step by 0.07 to 0.35 m (c times the start latch less the window latch), no GPS
+satellite; on day 318, 24 Galileo satellites, no GPS satellite. On every stepped satellite the products move as a
+datum shift of its GF code bias by the step d: code bias by +d (E1) and +(f1/f5)^2 d (E5a), phase bias by the negatives,
+slant ionosphere by -d. The largest constant is 0.626 m on both days (E5a code and phase bias of E33, day 316, and of
+E36, day 318). Keys moved by 1 mm or more (code bias, phase bias, slant ionosphere, clock, wet delay): 80, 82, 790,
+26, 3 on day 316 and 92, 102, 974, 22, 15 on day 318, nearly all on stepped satellites. The proof's bar of section 6
+("one constant per satellite and in nothing else") is not met to the letter: the slant ionosphere moves with the
+code bias (the GF datum), every Galileo clock differs by one common offset in spans (0, -0.095, 0, -0.089, 0 m on day
+316), some satellites that rise during the day start equal and reach their constant in 4 to 42 min, and 15 and 144
+records carry a different fixed flag, nearly all in those minutes. Two satellites latched without a healthy record
+(E18, E14) do not move (not read further). The users: 0 integers different in 14 pairs (49,347 satellite-epochs); 8
+pairs within 0.17 mm at every epoch; the other 6 move only after an edge of the common Galileo clock offset, up to
+19.7 mm for 1 to 3 min, then at most 2.2 mm for 25 to 38 min (one user up to 13.2 mm for 2 h), fixed on the same
+integers.
+
+**The live posture file**, `config/live/live_producer.json` with `scripts/live_posture.py` (`apply`, `show`,
+`selftest`; b2f8f2d): an overlay of the keys a live run sets on a network file and on its user, one reason per key.
+Halves: `write` (13 keys: the epoch end and flush, the snapshot at every epoch by one file and a rename, the capture
+keys), `write_if` (3, on when the base arms what they carry), `resume` (10: require true, the restore keys, the seam
+mark), `resume_from_base` (6), `user` (`network.closed_loop.live`, `outage_after_s` 660). `pending`:
+`network.emit_generation_id` true and `network.sat_gf_latch` start (write), `network.closed_loop.contract_check_running`
+true (user); applied only with `--with-pending`. Their proofs are above; whether they leave `pending` is the managing
+session's word.
+
+**The supervisor**, `scripts/live_supervisor.py` (455a597): it starts the producer and, when it exits or its product
+falls silent, starts it again from the newest whole snapshot, the one before, a step back at least 300 s older, then
+cold; one line per decision. It never opens the producer's snapshot name (a hard link after each rename).
+
+Two trials on the real producer at speed 10 (x2t4 day 316 with four faults: the pace stalled 5 min at 03:05, a kill at
+03:15 with the newest snapshot spoiled, a kill at 03:25 with the two newest spoiled, a kill at 03:33 with every copy
+spoiled; the user COVL with a wait of 60 s and an outage after 120 s, against the uninterrupted replay). Every decision
+of both supervisors was the designed one: the spoiled copies refused, the step back taken, the cold start last.
+
+| fault | trial 2 (m1217r35): a warm start begins at the clock | trial 3 (m1217r38): a warm start begins at its snapshot's next epoch and catches up unpaced |
+|---|---|---|
+| the stall | 80 s without a position; then up to 58.9 cm while fixing (no hold before) | 24 s; up to 27.5 cm while fixing (no hold before); caught up 4.5 s of wall after the launch |
+| kill, newest spoiled | held 9, then 6, 9 again in 3.5 min | held 9, then 6, 9 again in 2 min |
+| kill, two spoiled: the step back | every hold lost; 24 to 57 cm for 7 min | held 9, then 6, 9 again in 2 min; 1.7 to 3.7 cm (the replay 1.7 to 3.4 cm); 23 epochs caught up in 8.1 s |
+| kill, every copy spoiled | cold: float, 43 to 224 cm | cold: float, 31 to 235 cm |
+| integers different from the replay | | 0 of 312 satellite-epochs |
+
+**The cost of a warm start that begins at the clock grows with the snapshot's age** (trial 2; at the first update after
+each start, the satellites whose phase biases the user reset from the producer's counters):
+
+| restart | snapshot age at the first epoch | phase-bias resets (satellites) | the user's holds |
+|---|---|---|---|
+| the warm restart of section 8 (kill at 03:10) | 60 s | none | 9 kept |
+| fault 2, warm from the one before | 120 s | 8 (4) | 9, then 6, 9 again in 3.5 min |
+| fault 1, the stall, warm from the newest | 180 s | 18 (9) | none held before |
+| fault 3, the step back | 570 s | 25 (13) | all lost |
+| fault 4, cold | | 27 (14) | none held |
+
+Trial 3's catch-up takes the age out of the user's cost: the producer passes every epoch of the gap again, so a seam
+is a stall, and its counters step where the uninterrupted product's do (but for point 2 below).
+
+Records: `supervisor/SUPERVISOR_TRIAL2.md`, `supervisor/SUPERVISOR_TRIAL3.md`. Trial 3 met its forecast (faults 1 to
+3 cost the user nothing but a late record) in the positions and the integers, and missed it in three points:
+
+1. **The epochs written a second time are not equal** to their first writing (17 epochs). Biases and clocks between
+   satellites agree to 0.01 to 0.2 mm at the median, but for the satellites that rose near the seam (34 and 66 mm);
+   the slant ionosphere starts 62 mm apart at the median (largest 0.46 m) and converges to 11 mm in 15 epochs. A first
+   resume from a run that never stopped differs from the uninterrupted product the same way. The restore is not exact;
+   the candidates are the items of section 6, item 4. A start without a resume that writes a snapshot at every epoch
+   equals the uninterrupted product (370 of 370 epochs).
+2. **The seam mark escalates one satellite.** The releases of the Galileo holds come from the producer's own seam mark
+   (`network.resume_pb_seam_mark`): at both seams one newly risen satellite (E16) jumps 0.2 to 0.5 m, as it does at the
+   same epochs in the uninterrupted product (where only its own counter steps); its two keys are 20 % of Galileo's 10,
+   over the mark's 10 %, so every Galileo counter steps and the user releases its Galileo holds. No counter goes down,
+   unlike trial 2's step back.
+3. **Skipped updates.** 15 updates came after the user's 60 s wait. At speed 10 each launch costs about 35 s of data
+   and each refused start about 45 s; at speed 1 the kills would cost none. A stall would: the supervisor's silence
+   (90 s of data) is longer than the wait at any speed. Under the live posture's 660 s carry the person in the field
+   sees a position throughout faults 1 to 3.
+
+Also found: the user's running check of the S line misses a run whose first epoch lies behind what the user has read
+(the queue drops such a record as out of order before the check; run 4 of trial 3 uncounted; no effect on the
+solution). The supervisor joined the repository after trial 2's acceptance; trial 3 used that file.
+
+**What waits**, in the managing session's order of 14:50; nothing of it before the pause ends:
+
+1. **The position stream** (section 7): NMEA GGA and GST once a second, to a TCP port or a file.
+2. **A recorder of the stations' data**: a small process in front of the producer that keeps the last 30 minutes of
+   every stream and survives the producer's death, so that a warm start in the field can begin at its snapshot's next
+   epoch, as in the rehearsal. Without it a field warm start begins at the stream's time, and the cost grows with the
+   snapshot's age (the age table above).
+3. **The satellites that rise after a warm seam** (section 8, the next reading): the managing session reads them as
+   likely the network's fault of its first minutes (a level given at birth by few links), for which the wet-delay
+   birth prior is in m1217r38.
+4. **The GS18 replay**: a recorded session of a Leica GS18 on a known mark, replayed against the network's products
+   of its day (the desk step before a field test).
+
+**Found at the pause, not built**, in the managing session's order of 2026-12-17:
+
+1. **The seam mark** counts only keys whose own counter does not step, and needs more than one satellite: one riser
+   must not mark a constellation (point 2 above).
+2. **The running check of the S line** also reads the S line of a record the queue drops as out of order.
+3. **The restore is not exact in the slant ionosphere**: 62 mm at the median at a seam, 11 mm after 15 epochs
+   (point 1 above). Candidates: what the snapshot does not carry (section 6, item 4).
+4. **A stall's silence bound against the user's wait**: the supervisor's 90 s of data is longer than the user's 60 s,
+   so a stall always costs the user an update. Which of the two numbers moves is a design question for the
+   return.
+
+Also open from section 5: the reference-satellite handovers (14 in the live user against 4 in the replay), a live a
+priori, the transport (TCP and NTRIP inputs not run in a rehearsal), the GPS loss-of-lock counts, the start
+transient; and `rehearse2.py replay` writing the cut file for an RTCM user (agreed, not done before the pause).
+
+**The engine at the pause.** m1217r38 (87564a655352a89a, Release of 4f2a8c1 on `round/r38-2026-12-17`: round 37's
+branch `net/live-producer-r37-2026-12-17` with the run-count fix d643100 and int b719e24, the wet-delay birth prior
+and the broadcast records on the wire). Equal to m1217r36 on the 44 runs of stage a, every new key off
+(`gates/merge_1217r38_eq/EQUALITY_r38_vs_r36.md`). int holds both rounds and the supervisor since d00aeea
+(`config/live/live_producer.json`, `scripts/live_posture.py`, `scripts/live_supervisor.py`).
+
+## 10. 2026-12-17: the broadcast records on the wire, arms R and W (engine m1217r38)
 
 Arms R and W of `gates/one_second_2026-12-16/LIVE_BRDC_CLOCK_USER.md` section 4, on engine m1217r38 (sha256[:16]
 87564a655352a89a, round 38 at 4f2a8c1). The network: a copy of `runs_lap/_rap_LAm_n316_24` (day 316, precise orbit,
