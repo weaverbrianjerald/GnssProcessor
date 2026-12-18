@@ -1988,23 +1988,36 @@ namespace GnssProcessor {
         /// release)
         /// | @c code_step (@ref step_m metres added to every code observable of @ref sat at
         /// @ref station from @ref tow for @ref duration_s, phase untouched: a gross code error on
-        /// one line of sight, the gross line-of-sight screen's input; card GLM)
+        /// one line of sight, the gross line-of-sight screen's input; card GLM.  @ref sat may also be
+        /// "all" (every satellite of the station) or a constellation's letter ("G"), @ref signal one
+        /// code observable ("C1C", the others untouched), and @ref duration_s 0 holds the step to the
+        /// run end: a receiver code bias step on one signal, or, on every code signal, a receiver
+        /// clock step seen by the code alone)
         /// | @c doppler_scale (the Doppler of the band @ref signal ("D5") of the constellation @ref sat
         /// (its letter, "E") at @ref station multiplied by @ref factor from @ref tow for @ref duration_s:
-        /// a band that holds another band's measurements, the band identity check's input).
+        /// a band that holds another band's measurements, the band identity check's input)
+        /// | @c noise (white Gaussian noise of @ref code_sigma_m metres on every code observable and
+        /// @ref phase_sigma_m metres on every phase observable of @ref station, drawn afresh at every
+        /// epoch from @ref tow for @ref duration_s or, when 0, to the run end; @ref sat narrows it as
+        /// for @c code_step and @ref signal to one code or phase observable: a receiver noisier than
+        /// its weights say).
         std::string kind;
         /// GPS seconds-of-week at which the event starts.  The run's week is implied
         /// (a leg never spans a rollover); matched with a +/-0.25 s half-epoch guard.
         double      tow{ -1.0 };
-        std::string station;        ///< Station name (slip, outage, arc_erase, rx_clock_step, fixed_cycle_plant, ring_fix_plant, station_step).
+        std::string station;        ///< Station name (slip, outage, arc_erase, rx_clock_step, fixed_cycle_plant, ring_fix_plant, station_step, code_step, doppler_scale, noise).
         /// Satellite id, e.g. "G05" (every kind but a station-wide one); @c outage also
-        /// takes "all", every satellite of the station (a whole-station outage).
+        /// takes "all", every satellite of the station (a whole-station outage).  @c code_step and
+        /// @c noise take "all" or a constellation's letter ("G") as well; @c noise reads an empty
+        /// one as "all".
         std::string sat;
         /// RINEX-3 phase code, e.g. "L1C" (slip, fixed_cycle_plant); "all" or a code
         /// (anchor_handover); for @c outage an optional ";"-separated list of phase codes, the
         /// signals that lose lock (each with its code, Doppler and strength observables of the
         /// same band and tracking attribute) while the satellite's other signals track; empty
-        /// or "all" drops the whole record.
+        /// or "all" drops the whole record.  @c code_step: one code observable ("C1C"), or empty or
+        /// "all" for every one; @c noise: one code or phase observable ("C1C", "L1C"), or empty or
+        /// "all" for every one.
         std::string signal;
         /// slip: cycles added to the phase observable; fixed_cycle_plant: the integer shift of
         /// the arc (a non-zero integer); ring_fix_plant: the integer shift of both bands' held
@@ -2014,8 +2027,9 @@ namespace GnssProcessor {
         /// slip: also raise LLI bit 0x1 on the onset epoch; outage: raise it on every
         /// dropped phase observable at the first epoch back.
         bool        flag_lli{ false };
-        /// outage: window length (the return is a natural re-admission); sat_health and
-        /// station_step: how long the flag or the step holds, 0 for the rest of the run.
+        /// outage: window length (the return is a natural re-admission); sat_health,
+        /// station_step, code_step and noise: how long the flag, the step or the noise holds, 0 for
+        /// the rest of the run.
         double      duration_s{ 0.0 };
         /// @c anchor_handover: "cold" | "continuous".
         ///
@@ -2037,7 +2051,8 @@ namespace GnssProcessor {
         /// a-priori satellite clock of @ref sat (at every station); @c rx_clock_step
         /// adds it to the receiver clock of @ref station (for every satellite), the
         /// exact dual.  In both cases the step persists from @ref tow on.  @c code_step adds it
-        /// to the code observables only of @ref sat at @ref station, inside its window.
+        /// to the code observables only of @ref sat (one satellite, every one, or one
+        /// constellation's) at @ref station, every code or the one code @ref signal, while it holds.
         double      step_m{ 0.0 };
         /// @c doppler_scale only: what the band's Doppler is multiplied by (the other band's frequency over
         /// this one's: Galileo E6 in the E5a columns, 1.08696).
@@ -2048,6 +2063,13 @@ namespace GnssProcessor {
         double      east_m{ 0.0 };
         double      north_m{ 0.0 };   ///< @c station_step: North component (m).
         double      up_m{ 0.0 };      ///< @c station_step: Up component (m).
+        /// @c noise only: the sigma (m) of the white noise added to each code observable, drawn
+        /// afresh at every epoch, the same at every elevation.  0 leaves the code alone.
+        double      code_sigma_m{ 0.0 };
+        /// @c noise only: the sigma (m) of the white noise added to each phase observable (as
+        /// cycles of its wavelength), the same at every elevation.  0 leaves the phase alone; one
+        /// of the two is positive.
+        double      phase_sigma_m{ 0.0 };
         /// @c oracle_pin only: which arcs are held at the fixture's true integers
         /// (include/network/slip/OraclePin.hpp, docs/record/SPEC_oracle_pin.md).  One of
         ///   - @c all                        : every carried non-anchor arc;
