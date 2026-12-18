@@ -11,7 +11,9 @@
   elevations, the same satellites at the same hours every day. LCK4 has a repeating station-wide phase pattern by
   elevation of about 1.5 mm, and URUM's G05 follows it with the opposite sign. The higher-order ionosphere was tried
   and refuted. Registered 2026-12-18, before the runs: LCK4 taken out of four networks, and the same eight days from
-  12:00 to 18:00.
+  12:00 to 18:00. Results (section 7): the contradictions are the stations' own (four of the five keep theirs at
+  night); LCK4's share at its neighbours is small and broad (a few percent at every station that sees G05), not a
+  local mirror.
 - **dates in the text:** 2026-12-18 (the five stations; the three steps; the forecasts of two run sets)
 - **knobs / posture:** none. The networks of `runs_rr17` (the GE9 lineage, two systems, BOR100POL out of the station
   list; engine m1217r36) as run; the new runs on m1218r42 (equal to m1217r36 on 44 runs).
@@ -24,7 +26,12 @@
 daytime during the window, their holds sit at high elevations, and they repeat on the same satellites each day.
 LCK4's phase has a station-wide elevation pattern of about 1.5 mm, repeated on eight days, of the size of an antenna
 calibration's own variation (its type and radome are in the ATX). URUM's G05 mirrors it. The higher-order ionosphere
-is not modelled and is not the cause. Two run sets are registered, with forecasts.
+is not modelled and is not the cause. Two run sets are registered, with forecasts. Their results (section 7): from
+12:00 to 18:00 URUM, SGOC, MAJU and COCO keep most of their contradicted holds at night (55 to 48) while the
+daylight stations do not rise, so the cause is the stations, not the time of day; LCK4 falls to 2. With LCK4 out of
+the network URUM's G05 is no longer contradicted and the count within 3,000 km falls from 41 to 20, as forecast, but
+LCK4's G05 misfit reaches every station that sees G05 at a few percent (slope +0.02 to +0.05, HKSL included): the
+mirror read at the desk was URUM's own signature, and LCK4 only tips URUM's G05 over the audit's bar.
 
 ## 1. The five stations (2026-12-18 03:10, desk)
 
@@ -146,3 +153,42 @@ the stations in daylight then rise; if the stations are the cause, the five keep
   and the clock left; the zenith part moved in a week (a sliding window); it needs a learning period with the
   station's holds released. A per-station sigma row in the stochastic table by identity is the simpler first step
   but does not end the contradicted holds by itself.
+
+## 7. 2026-12-18 07:05: results of the two run sets
+
+Runs `D:/GnssProcessorSupport/runs_hla_pm/` (12 networks, engine m1218r42, every exit 0, every epoch emitted), the
+audit of card HLA (`pm_audit.py`, the rule of `qs_rr17_contradicted.py`); scripts and outputs in
+`D:/GnssProcessorSupport/gates/station_verdict_r43/hla5/` (`pm_compare.py`, `lck4x_grade.py`, `urum_trip.py`, their
+`out_*.txt`), the page for the managing session `HLA5_THREE_STEPS.md`. Each against the forecast of section 5.
+
+**The afternoon, 12:00 to 18:00 (eight networks: GE9 with the start moved).** Contradicted holds, morning against
+afternoon (from the third hour in parentheses): all 136 (119) and 126 (99); URUM, SGOC, MAJU and COCO 55 (52) and 48
+(40) (URUM 25 to 20, SGOC 12 to 13, MAJU 9 to 9, COCO 9 to 6), at night there in the afternoon; LCK4 12 (12) and 2 (1);
+the nine daylight stations named in the forecast 6 and 19, of which YKRO00CIV 14, the other eight 0 to 2 each. The
+time-of-day forecast (the five at 0 to 2 each, the daylight stations at 2 to 5 each) is missed; the station forecast
+(the five stay the stations with the most) is met for four of them. LCK4 is the exception: in the audit's statistic its
+morning misfit is G05's pass at 35 to 50 degrees (section 4), a satellite-station cell that the afternoon sky likely
+does not repeat (not read). The two large risers are one-day episodes at equatorial stations: YKRO00CIV 9 of 14 on
+day 143 (14:47 to 17:50 local), SOLO00SLB 14 of 15 on day 145 (after local midnight), with 30-minute means of several
+mm. Not read further.
+
+**LCK4 taken out (days 143, 144, 146 and 147, 00:00 to 06:00, LCK400IND removed from the station list).** URUM's G05
+contradicted on 0 of 4 days (4 with LCK4; forecast 0 or 1, met). Within 3,000 km of LCK4, LCK4 apart, 33 to 20
+(forecast 18 to 25, met); with LCK4's own 8, 41 to 20. Beyond 5,000 km, the control, 33 to 35 (forecast 33 within 5,
+met). The signature is missed twice. The forecast's sign was wrong: undoing a mirror of slope s gives a change of slope
+-s, so the desk's -0.14 to -0.37 predicts +0.14 to +0.37. Decisively, the change of G05's statistic regressed epoch by
+epoch on LCK4's old G05 statistic has a slope of +0.02 to +0.05 at URUM and +0.01 to +0.04 at KIT3, SGOC, COCO, CUSV
+and HKSL (correlation +0.13 to +0.66), where the forecast put the others near 0; the other satellites change by under
+0.006 mm. LCK4's G05 misfit reaches every station that sees G05 at a few percent. The local mirror of section 4 is
+URUM's own G05 signature regressed on LCK4's over the same pass, not the share LCK4 passes on.
+
+Why URUM's G05 stops counting (`urum_trip.py`, 05:00 to 06:00): without LCK4 it still passes 5 null scales on all four
+days (largest 5.6 to 6.1; with LCK4 6.1 to 6.6), for 15 to 19 epochs in a row, under the audit's 20 (with LCK4 20 to
+22). Removing LCK4 takes 0.04 to 0.11 mm (5 to 14 %) off URUM's worst 30-minute mean, and the band's null scale falls
+by 0.001 to 0.003 mm. That tips a hold that sat on the bar; most of URUM's excursion is its own (section 4's sky cells).
+
+**Reading.** The contradicted holds of the morning are mostly the stations' own: four of the five keep them at night,
+and the daylight stations do not take their place. LCK4's are a satellite-station cell of the morning sky, and its
+share at its neighbours is small and broad. These are the stations the verdict's fraction signal (rule K, ordered
+2026-12-18) names on the field, so with it armed they would go out to their station-users, where a site or antenna
+cause can be read.
