@@ -236,3 +236,12 @@ The four runs of section 5's forecast table (`r44b_make.py`, `runs_r44`), every 
 
 M3's naming came 20 minutes after round 44's, 2 hours 20 minutes before round 44's second adoption, and at a gap of
 2 cm against the 6 cm at which round 44's wrong holds began.
+
+## 2026-12-18 12:05: round 44b's equality and suite
+
+- **Equality** (round22-prep, `gates/merge_1218r44b_eq/EQUALITY_r44b_vs_spr.md`): m1218r44b with every key off against
+  m1218spr on the 44 runs of record (`runs_spreq`): 0 runs differ (forecast 0); of 235 files that are not logs, 3
+  differ in timing columns only; 4,533,791 log lines compared, all equal; every run exit 0.
+- **Suite** on d2d122a (the engine's sources at 5205884 and the card's text), Debug, `scripts/unit_shards.py`, 3 shards
+  (`gates/station_verdict_r44/suite_r44`): 6,820 cases in 1,013 suites, 6,713 passed, 107 skipped, 0 failed (626 s
+  wall); `gnss_simulator_selftest` 99 of 99.
