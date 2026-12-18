@@ -244,7 +244,27 @@ struct ChainElection {
           pin_round(config.networkPhaseDatumEq34PinRound() && !ctx_.knobs.carry_invariant) {
         for (size_t i = 0; i < stations.size(); ++i)
             chain_index_of[stations[i].name] = static_cast<int>(i);
+        // The station verdict's bar (network/qc/StationVerdict.hpp): a suspect or out station is neither a
+        // component's datum receiver nor a satellite's host while another station can be.
+        if (ctx_.knobs.station_verdict) {
+            verdict_barred.assign(stations.size(), 0);
+            for (size_t i = 0; i < stations.size(); ++i) {
+                const net::StationVerdictRecord* v =
+                    net::get(entities_.stations, StationId{static_cast<int>(i)}, &net::StationState::verdict);
+                if (v != nullptr && v->state != net::StationVerdictState::In) {
+                    verdict_barred[i] = 1;
+                    any_barred = true;
+                }
+            }
+        }
     }
+
+    /// @brief Whether the station verdict bars roster station @p i from the datum roles this epoch.
+    /// @param i The roster index.
+    /// @return True for a suspect or out station under network.station_verdict.
+    bool barred(std::size_t i) const { return any_barred && i < verdict_barred.size() && verdict_barred[i] != 0; }
+    std::vector<char> verdict_barred;   ///< By roster index: the station verdict bars the station (suspect or out).
+    bool              any_barred{false};   ///< At least one station is barred this epoch.
 
     NetworkRunContext&                            ctx;
     const std::shared_ptr<spdlog::logger>&        log;
@@ -733,7 +753,12 @@ ChainGraph buildChainGraph(ChainElection& el, const ChainGroups& groups, const C
                 row.slipped       = (chainArcSlipped(el, i, s, k.arc_signal) || chainArcCut(el, fam, i, s)) ? bit : 0;
                 row.durability    = (el.longevity || el.held_by_life) ? chainArcLife(el, i, s, k.arc_signal) : 0.0;
                 row.elevation_deg = el.highest_first ? chainArcElevation(el, i, s) : 0.0;
-                row.eligible_host = el.hyg.eligibleHost(i, k.arc);
+                // A new edge at a station the verdict bars is refused in the first pass, as a hygiene-ineligible
+                // host is; hygiene's own eligibility is read only while its refusal is in force.
+                row.eligible_host = !el.any_barred ? el.hyg.eligibleHost(i, k.arc)
+                                  : el.barred(i) ? false
+                                  : (el.hyg.active && el.hyg.min_arc_ep > 0) ? el.hyg.eligibleHost(i, k.arc)
+                                                                            : true;
                 rows.push_back(row);
             }
     }
@@ -825,6 +850,14 @@ ChainSeeds seedIncumbents(ChainElection& el, const ChainFamily& fam, const Chain
             const std::string& sta = *srow.anchor_incumbent;
             if (sid.sat == SatId{} || sid.signal == SignalId{}) continue;   // a row that names no arc
             if (sid.sat.sys != fam.sys || net::signalKey(sid.signal) != band.signal) continue;
+            // The station verdict's bar: a satellite hosted by a barred station is not seeded there.
+            if (el.any_barred) {
+                const auto bi = el.chain_index_of.find(sta);
+                if (bi != el.chain_index_of.end() && el.barred(static_cast<std::size_t>(bi->second))) {
+                    ++el.ctx.counters.sv_host_barred;
+                    continue;
+                }
+            }
             // The re-attachment (network.ring_fix.reattach): a move's chosen arc replaces the satellite's incumbent.
             if (untiedMoveArc(el, cg, fam, band.signal, net::satKey(sid.sat)) >= 0) continue;
             seedEdge(sta, net::satKey(sid.sat), true);
@@ -850,8 +883,17 @@ ChainSeeds seedIncumbents(ChainElection& el, const ChainFamily& fam, const Chain
 /// largest component's r1, so without this vote small fragments would re-elect by coverage every
 /// epoch, each change a full fragment re-level.  Vote ties break by station name.
 std::size_t electDatumReceiver(const ChainElection& el, System sys, const ChainBand* bands,
-                               std::size_t n_bands, const std::vector<size_t>& rx_list,
+                               std::size_t n_bands, const std::vector<size_t>& all_rx,
                                const std::vector<std::string>& comp_sats) {
+    // The station verdict's bar: the election runs over the component's stations the verdict does not bar,
+    // unless it bars them all.
+    std::vector<size_t> unbarred;
+    if (el.any_barred)
+        for (size_t i : all_rx)
+            if (!el.barred(i)) unbarred.push_back(i);
+    const bool use_unbarred = !unbarred.empty() && unbarred.size() < all_rx.size();
+    if (use_unbarred) ++el.ctx.counters.sv_root_barred;
+    const std::vector<size_t>& rx_list = use_unbarred ? unbarred : all_rx;
     std::size_t r1 = kNoReceiver;
     if (!el.pref_rx.empty())
         for (size_t i : rx_list)
@@ -991,7 +1033,7 @@ struct ChainFamilyPlan {
 arcgraph::ForestRules chainForestRules(const ChainElection& el, std::uint8_t band_mask) {
     arcgraph::ForestRules rules;
     rules.band_mask               = band_mask;
-    rules.refuse_ineligible_first = el.hyg.active && el.hyg.min_arc_ep > 0;
+    rules.refuse_ineligible_first = (el.hyg.active && el.hyg.min_arc_ep > 0) || el.any_barred;
     rules.refuse_slipped_first    = el.slip_aware || el.slip_row;
     rules.by_durability           = el.longevity;
     rules.held_by_life            = el.held_by_life;
@@ -2454,8 +2496,11 @@ void electBandComponent(ChainElection& el, const ChainFamily& fam, const ChainGr
     }
     std::vector<TreeStep> order;
     for (const arcgraph::TreeEdge& edge : plan.forest.edges) {
-        // A new edge on a non-eligible host is an unavoidable cold pin (the second pass admitted it).
-        if (edge.ineligible_host) ++el.ctx.counters.hyg.cold_fallback_pins;
+        // A new edge on a non-eligible host is an unavoidable cold pin (the second pass admitted it); one the
+        // station verdict's bar made ineligible is not hygiene's.
+        if (edge.ineligible_host
+            && !el.barred(static_cast<std::size_t>(cg.graph.rows[static_cast<std::size_t>(edge.arc)].station.index)))
+            ++el.ctx.counters.hyg.cold_fallback_pins;
         if (el.slip_row) walk.tree_arcs.insert(edge.arc);
         order.push_back(recordTreeEdge(el, fam, cg, band, plan, comp_index, edge, walk));
     }
@@ -2492,7 +2537,9 @@ void extendPairTrees(ChainElection& el, const ChainFamily& fam, const ChainGraph
     const std::size_t edge0 = el.chain_obs.edges.size();
     std::vector<TreeStep> order;
     for (const arcgraph::TreeEdge& edge : forest.edges) {
-        if (edge.ineligible_host) ++el.ctx.counters.hyg.cold_fallback_pins;
+        if (edge.ineligible_host
+            && !el.barred(static_cast<std::size_t>(cg.graph.rows[static_cast<std::size_t>(edge.arc)].station.index)))
+            ++el.ctx.counters.hyg.cold_fallback_pins;
         const auto arc = static_cast<size_t>(edge.arc);
         const int sv = arcgraph::stationVertex(cg.graph, cg.graph.row_station[arc]);
         const int kv = arcgraph::satVertex(cg.graph, cg.graph.row_sat[arc]);

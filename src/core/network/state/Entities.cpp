@@ -886,6 +886,8 @@ const std::vector<FieldDecl> kStationFields = {
      nullptr, nullptr, &stationRows<&S::gross_los>},
     {"entry", "", Persist::ColdStart, "", "",   // no former member: new with the station-entry responses (card SEN)
      nullptr, nullptr, &stationRows<&S::entry>},
+    {"verdict", "", Persist::ColdStart, "", "",   // no former member: new with the station verdict; carried in the station memory section (SV)
+     nullptr, nullptr, &stationRows<&S::verdict>},
     {"cg_event_last", "cg_event_last", Persist::ColdStart, "", "",   // step N4e2, re-placed
      nullptr, nullptr, &stationRows<&S::cg_event_last>},
     // Step N4f1: re-placed from the arc rows (their old keys keep a string below the station).
@@ -1542,6 +1544,7 @@ const std::vector<EntityWriterRow> kEntityWriters = {
     {"networkGrossLosAct", "network/qc/GrossLos.cpp", "arcs los"},
     {"networkGrossLosScreen", "network/qc/GrossLos.cpp", "los sats stations"},
     {"networkStationEntryCold", "network/solve/StationEntry.cpp", "all"},
+    {"networkStationVerdict", "network/qc/StationVerdict.cpp", "stations"},
     {"networkStationEntryTrack", "network/solve/StationEntry.cpp", "all"},
     {"networkMdbFlush", "network/qc/Mdb.cpp", "los"},
     {"holdoffAllows", "network/qc/PrefitCensus.cpp", "los"},

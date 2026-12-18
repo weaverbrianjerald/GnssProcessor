@@ -99,6 +99,8 @@ std::vector<std::string> networkStationMemoryFingerprintTokens(const GnssConfig&
     const auto& gnc = config.getNetworkConfig();
     t.push_back(fmt::format("gross_los={},{},{}", gnc.gross_los_screen, gnc.gross_los_cold_bound_m,
                             gnc.gross_los_station_tier));
+    // The station verdict: its states mean what its rule makes them (only when on: the token list is unchanged off).
+    if (gnc.station_verdict) t.push_back("station_verdict=1");
     return t;
 }
 
@@ -194,6 +196,19 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
                      os << '\n';
                      ++n_records;
                  });
+    // The station verdict (SV): every station's state and the evidence of its last edge.  Without them a station the
+    // verdict took out before the seam would return in the resumed run with no check, and a suspect one would hold
+    // its datum roles again.  Written only for the records the verdict made (none with it off).
+    net::forEach(entities.stations, &net::StationState::verdict,
+                 [&](const StationId& si, const net::StationVerdictRecord& r) {
+                     const std::size_t i = static_cast<std::size_t>(si.index);
+                     if (i >= stations.size()) return;
+                     os << fmt::format("SV,{},{},{},{},{},{},{},{},{},{},{}\n", stations[i].name,
+                                       static_cast<int>(r.state), r.first_swept_tow, r.calibrated ? 1 : 0,
+                                       r.suspect_since_tow, r.last_named_tow, r.last_prominence,
+                                       r.chronic_reported ? 1 : 0, r.out_tow, r.out_t, r.planted ? 1 : 0);
+                     ++n_records;
+                 });
     os << "SMEND\n";
     return os.str();
 }
@@ -267,6 +282,8 @@ void networkStationMemoryRestore(NetworkRun& run) {
     // The gross line-of-sight screen, by station.
     std::map<std::string, std::map<std::string, GrossLosState>> gl_by_station;
     std::map<std::string, net::GrossLosStationState> gt_by_station;
+    // The station verdict, by station.
+    std::map<std::string, net::StationVerdictRecord> sv_by_station;
     long long epoch_idx = -1;
     long long n_malformed = 0;
     std::string first_malformed;
@@ -328,6 +345,25 @@ void networkStationMemoryRestore(NetworkRun& run) {
             g.first_over_age_ep = static_cast<int>(age);
             g.cold = cold != 0;
             gl_by_station[f[1]][f[2]] = g;
+            continue;
+        }
+        if (!f.empty() && f[0] == "SV") {
+            net::StationVerdictRecord r;
+            long long state = -1, calibrated = 0, chronic = 0, planted = 0;
+            const bool ok = f.size() == 12 && !f[1].empty() && parseInt(f[2], state) && state >= 0 && state <= 2
+                         && parseExact(f[3], r.first_swept_tow) && parseInt(f[4], calibrated)
+                         && parseExact(f[5], r.suspect_since_tow) && parseExact(f[6], r.last_named_tow)
+                         && parseExact(f[7], r.last_prominence) && parseInt(f[8], chronic)
+                         && parseExact(f[9], r.out_tow) && parseExact(f[10], r.out_t) && parseInt(f[11], planted);
+            if (!ok) {
+                if (n_malformed++ == 0) first_malformed = line;
+                continue;
+            }
+            r.state = static_cast<net::StationVerdictState>(state);
+            r.calibrated = calibrated != 0;
+            r.chronic_reported = chronic != 0;
+            r.planted = planted != 0;
+            sv_by_station[f[1]] = r;
             continue;
         }
         if (!f.empty() && f[0] == "GT") {
@@ -521,6 +557,26 @@ void networkStationMemoryRestore(NetworkRun& run) {
         }
     }
     counters.station_memory_gross_los_restored += n_gl;
+    // The station verdict, put back by station name.
+    long long n_sv = 0;
+    if (!sv_by_station.empty()) {
+        std::map<std::string, int> index_of;
+        for (std::size_t i = 0; i < stations.size(); ++i) index_of[stations[i].name] = static_cast<int>(i);
+        for (const auto& [name, r] : sv_by_station) {
+            const auto it = index_of.find(name);
+            if (it == index_of.end()) {
+                ++n_unknown;
+                if (first_unknown.empty()) first_unknown = name;
+                continue;
+            }
+            net::put(entities.stations, StationId{it->second}, &net::StationState::verdict) = r;
+            ++n_sv;
+        }
+    }
+    counters.station_memory_verdicts_restored += n_sv;
+    if (n_sv > 0)
+        log->info("Network (station memory restore): {} station verdict state(s) restored (network.station_verdict): "
+                  "a station out before the seam stays out, a suspect one stays barred from the datum roles.", n_sv);
     counters.station_memory_gf_arcs_restored += n_gf;
     n_unknown += n_gf_unknown;
     counters.station_memory_records_restored += n_restored;

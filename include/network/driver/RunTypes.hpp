@@ -2258,6 +2258,9 @@ struct EpochStatusRow {
     std::optional<int>    n_we_refloat_sats;    ///< Whole-satellite refloats the within-epoch tier settled this epoch.
     std::optional<double> we_clk_move_max_m;    ///< Largest |final - primary| satellite clock move of the within-epoch re-solves (m).
     std::string           we_clk_move_max_sat;   ///< Satellite of that largest move; empty = blank
+    // The station verdict's states (network.station_verdict): present in the schema only when the verdict is armed.
+    std::optional<int>    sv_suspect;            ///< Stations suspect after this epoch's verdict.
+    std::optional<int>    sv_out;                ///< Stations out after this epoch's verdict.
 };
 
 /// Disposition of a relocated epoch-loop phase, consumed at the runNetwork call site

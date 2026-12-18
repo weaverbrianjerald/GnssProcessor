@@ -1,0 +1,67 @@
+# SVD: the station verdict: a whole station named faulty is barred from the datum roles and, confirmed, taken out
+
+**STATUS**
+
+- **id:** SVD
+- **topic:** raim-qc
+- **status:** open
+- **summary:** Pre-registered 2026-12-17 on the managing session's order of that day (build 1 approved after the design of the station-fault study). A station whose data go wrong as a whole (an antenna moved, a clock or code stepped, noise grown) reaches the products through every satellite it serves. Build 1 joins two armed instruments: RAIM's attribution makes a station suspect (barred as datum receiver and satellite host, data kept), the congruence screen confirms it out (its observations withheld from the next epoch). The return edge is not built (build 2).
+- **dates in the text:** 2026-12-17
+- **knobs / posture:** new, default off: `network.station_verdict`; the test hook `network.station_verdict_plant`. No reference file armed (arming is the author's).
+- **code:** branch `qc/station-verdict-2026-12-17` from `int/2026-12-01` at `2691aa2`, worktree `D:/GnssProcessorSupport/worktrees/verdict`.
+- **run dirs:** proofs `D:/GnssProcessorSupport/runs_sv17/`; the fault study `D:/GnssProcessorSupport/runs_sf17/`, `runs_sfq/`, `runs_fn17/`.
+- **source:** the study and the design `D:/GnssProcessorSupport/gates/station_faults_2026-12-17/STATION_FAULT_SPEC.md` (sections 13 to 16 and their addenda); build records `D:/GnssProcessorSupport/gates/station_verdict_build1/`.
+
+**Outcome.** Open. The rule was read offline before any code: on 52 field networks (the networks of record and the rerun of 2026-12-17, days 143 to 147 and 153 to 155) it names no station; on the simulator it takes out a station moved by 20 cm or more within 1 to 6 minutes, and names none of the 5 cm moves. A 5 cm move at a host or the root holds wrong integers at the station and is named by nothing; that gap belongs to the station position prior (it is that instrument's size of error), not to a looser rule F. It does not name a code step common to one signal (harmless), and it does not name a millisecond code clock jump or a tenfold noise burst, which hold wrong integers at the station: those need instruments of their own (STATION_FAULT_SPEC.md section 16.3). Build 1's proofs passed (section 3): the earthquake at a leaf and at the root is taken out 6 minutes after it starts with no wrong integer in the network or at the users and every user within 0.03 cm of the outage from 3.5 minutes; with no fault the products equal the reference to the byte on the simulator and on field day 146; a planted verdict equals the injector's outage. The return edge stays to build.
+
+> Results are appended TO THIS FILE, below the text, under dated headings.
+
+---
+
+## 1. The rule of build 1
+
+| from | to | when | effect from the next epoch |
+|---|---|---|---|
+| in | suspect | RAIM's attribution names the station with a robust prominence over 40 | not elected as a component's datum receiver, not seeded or grown as a satellite's host; data kept |
+| suspect | in | no naming over the bar for 30 minutes | eligible again |
+| suspect | out | a calibrated congruence sweep gives the station t over 4 | observations withheld at the network's input to the end of the run |
+
+Nothing is read before the congruence screen is calibrated for the station nor in its first 10 minutes of sweeps (a cold network names stations at its first epochs). A suspect episode over an hour is reported once. Rule S (a station's share of GPS link-epochs the ring fix refuses for fraction at 8 times the network's median, read hourly from the third hour) is measure only.
+
+## 2. What build 1 does not do
+
+The return of an out station (build 2), an explicit release of its holds (its rows stop, as in an outage), a record on the product wire (the reader refuses an unknown record tag), and a carried state across a warm restart without `network.state_snapshot_station_memory_capture` (the state rides in the station memory section only).
+
+## 3. Results, 2026-12-17 20:14: build 1's proofs
+
+Engine `gnss_processor_m1217sv1.exe` (commit 3412cce, sha256[:16] a1957cc15806c4fd); the reference files of record with only the verdict's keys and the run paths changed; 49 runs in `D:/GnssProcessorSupport/runs_sv17/`, every one exit 0 (`gates/station_verdict_build1/sv_make.py`, graded by `sv_grade.py`, `sv_grade_faults.txt`). Commit 8b5338f mends the run-end counter line (18 placeholders, 17 values: the log dropped it); its engine `gnss_processor_m1217sv1b.exe` (bbe6b5bc27b1405a) equals the first on all 41 product and trace files of the e7 network. Comparisons leave out the timing columns and the verdict's two epoch-status columns; a user replays the network's products, so equal products give equal users.
+
+| proof | the verdict | network: held link-epochs WRONG against truth | users |
+|---|---|---|---|
+| e7 at the leaf S48 (shaken 3 minutes from 02:00, then 20 cm east and 5 cm down) | suspect 02:03:00 (prominence 70.2), out 02:06:00 (t 15.18); 530 station-epochs withheld | 0 (no response: 6,216) | 22 rows and the built-in user: 0 WRONG free of frames; settled within 0.03 cm of the outage from 02:03:30 (Q1) |
+| e8 at the root S13 | suspect 02:03:00 (57.6), root handed to S59 at 02:03:30 and pinned at its carried bias as in the outage (2 pinned, 0 as built), out 02:06:00 (t 30.55) | 0 (no response: 57,454) | 0 WRONG; settled within 0.01 cm of the outage (Q3) |
+| simulator, no fault, verdict on | nothing named | products and 37 of 37 network traces equal to the reference run | equal |
+| field day 146, verdict on | no station suspect or out in 720 epochs | 37 of 37 equal to the reference run | equal |
+| planted GAMB00PYF at 01:59:30 | out (planted), withheld from 02:00:00 | products and 36 of 37 traces equal to the injector's outage from 02:00:00; the events differ only by the verdict's and the injector's own lines and a measure-only rule S flag | equal to the outage rows |
+
+Offline, the same state machine at the build's numbers names no station on 52 field networks (the 16 of record, GE9 and BA9 on days 143 to 147 and 153 to 155, and 36 more) and on the simulator takes out only the moved stations (e3 at 1 minute, e7 and e8 at 6). Unit suite on 3412cce: 6,679 cases, 6,572 passed, 107 skipped, 0 failed; `gnss_simulator_selftest` 99 of 99.
+
+Two notes. Rule S keeps counting a station already out (GAMB's flag at hour 4 comes from its first two hours); it acts on nothing, and build 2 reads it over the stations in. The chain's election, when no recorded root is left, hands the root to the station of highest coverage even when it has no carry; with a station that has just returned this re-floats every user's held keys for up to half an hour (STATION_FAULT_SPEC.md section 16.6, a proposal of its own); the verdict's root bar goes through that same rule.
+
+## 4. 2026-12-17 20:21: the author's ruling for build 2, and a correction
+
+The author ruled (relayed by the managing session, about 19:45) that the network adopts a position it has learned itself, under the non-variable framework: in build 2 a station out for a move returns at its learned coordinate, which replaces the held one as a counted event that survives a restart. What "learned" must mean before it is adopted (a still station-user settled to 0.3 cm horizontal and 1.0 cm vertical stated sigma and stable over 30 minutes; a move only beyond a floor of 2 cm horizontal or 4 cm vertical, because a healthy field station's learned position stands 0.5 to 1.2 cm from its held coordinate at 3 to 9 stated sigmas; after-slip and restarts) is STATION_FAULT_SPEC.md section 16.7, measured on 4 field and 3 simulator stations.
+
+Correction of section 3 above: "takes out only the moved stations (e3 at 1 minute, e7 and e8 at 6)" means the moves of 20 cm and more; the moves of 5 cm (e2 at S48 and S05, e4, f2 at the root) and the drifts (e5, e6) are not named. The Outcome above is revised to say so.
+
+## 5. 2026-12-17 20:29: whose gap a 5 cm move is
+
+The managing session's ruling on the gap of section 4: a move of 5 cm (e2 at S05: 157 wrong held link-epochs at the station; f2 at the root: 237 link-epochs different free of frames) is the size of error the station position prior (the tight stochastic constraint on the station positions, the next item of the program) is to catch; rule F is not loosened for it. Lowering rule F's prominence bar names ordinary field edge stations (at 12: 93 names on the 52 field networks; STATION_FAULT_SPEC.md section 16.3).
+
+## 6. 2026-12-17 21:09: the round-40 candidate
+
+The branch merged with `int/2026-12-01` at 2564cd4 (round 39, the injector's whole-station shapes) at a61d482; the merge's one conflict was the generated ledger view, re-rendered, and the config dump was regenerated (its count line). Engine `gnss_processor_m1217sv1c.exe` (sha256[:16] cfff4ec89ccea395, a61d482).
+
+- Debug, the whole unit suite on a61d482: 6,705 cases in 971 suites, 6,598 passed, 107 skipped, 0 failed (two shards, 759 s); `gnss_simulator_selftest` 99 of 99.
+- Key off, against m1217r39 on the 44 runs of the merge check (run by the session round22-prep, `gates/merge_1217r40c_eq/EQUALITY_r40c_vs_r39.md`): every run exit 0; products, traces and every user equal; one log line differs, the run-end census of declared entity fields, which counts the new `station.verdict` field (empty with the key off).
+- Key on, the four faults of round 39 at S48 (b1 and b2: code steps of 0.5 and 2 m on C1C; c2: a 1 ms step on every code; d: ten times the noise), `runs_sv17/_rap_SVE_*`: rule F reads no naming in any (RAIM's prominence stays under 40), so nothing is suspect or out, and all 37 network files of each equal the same fault on m1217r39. Rule S names nothing in 5 whole hours; read from the ring fix's trace, S48's share of GPS link-epochs refused for fraction is the largest of the network in c2 at 4.2, 5.0 and 6.1 times the median at hours 3 to 5 (the bar is 8), and 1.4 to 3.1 times in b1, b2 and d. b1 and b2 are harmless; c2 and d hold wrong integers at S48 and need instruments of their own (STATION_FAULT_SPEC.md section 16.3).

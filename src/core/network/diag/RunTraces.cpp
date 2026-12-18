@@ -453,6 +453,7 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
     // raim_we_code_iono is set, so this flag reflects the resolved arming, not the
     // configured value.
     es_we_columns_ = config_.networkRaimWithinEpoch();
+    es_sv_columns_ = nc.station_verdict;
     if (nc.trace_epoch_status) {
         epoch_status_trace.open(epoch_status_trace_path);
         if (epoch_status_trace)
@@ -554,8 +555,10 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
                                // epochs the tier did not assess.
                                << (es_we_columns_
                                        ? ",sigma0_first,n_we_refloat_sats,"
-                                         "we_clk_move_max_m,we_clk_move_max_sat\n"
-                                       : "\n");
+                                         "we_clk_move_max_m,we_clk_move_max_sat"
+                                       : "")
+                               // The station verdict's states after the epoch, present iff the verdict is armed.
+                               << (es_sv_columns_ ? ",sv_suspect,sv_out\n" : "\n");
         else
             log->warn("Network: failed to open epoch-status trace {}",
                       epoch_status_trace_path.string());
@@ -1464,6 +1467,12 @@ void NetworkRunTraces::emitEpochStatus(const GnssTime& t, const char* dispositio
             if (r.we_clk_move_max_m) o << fmt::format("{:.4f}", *r.we_clk_move_max_m);
             o << ',';
             o << r.we_clk_move_max_sat;
+        }
+        if (es_sv_columns_) {
+            o << ',';
+            if (r.sv_suspect) o << *r.sv_suspect;
+            o << ',';
+            if (r.sv_out) o << *r.sv_out;
         }
         o << '\n';
 }

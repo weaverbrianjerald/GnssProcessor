@@ -102,6 +102,7 @@ struct NetworkPostFitHandoff {
     std::set<std::string> clock_refloat_sats;      ///< Satellites the stash refloats: the T2 and RAIM culprits, then the clock NIS and monitor culprits.
     std::set<std::string> retro_flag_sats;         ///< The retro-bump feed (networkRetroUraBookkeeping, inside networkClockQc).
     int                   n_arc_refloat_epoch{0};  ///< Isolated-arc refloats this epoch (the epoch-status row).
+    std::vector<std::pair<int, double>> station_prominence;  ///< RAIM attribution's station effects this epoch as (roster index, robust prominence); filled only under network.station_verdict (read by networkStationVerdict).
 };
 
 /**
