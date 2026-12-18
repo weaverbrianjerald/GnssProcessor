@@ -206,9 +206,10 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
             const double p_max = rec.p_window_max;
             const std::array<double, 3> p_enu = rec.p_window_enu;
             if (p_on) {
-                pr = stationVerdictPullClose(rec.p_over, p_max);
+                pr = stationVerdictPullClose(rec.p_over, p_max, p_enu);
                 if (pr.read) {
                     ++c.sv_p_read;
+                    if (pr.under_floor) ++c.sv_p_under_floor;
                     if (rec.p_max_tow < 0.0 || p_max > rec.p_max_signal) {
                         rec.p_max_signal = p_max;
                         rec.p_max_tow = time.tow;
@@ -242,8 +243,10 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
                     windowRuleOut(c, traces, time, topo, rec, name, /*by_pull=*/true,
                                   fmt::format("the pull: carried position offset over its birth sigma {:.2f} (at or "
                                               "over {:g}) in the window from tow {:.1f}, its window {} in a row at "
-                                              "or over; offset E {:.4f} N {:.4f} U {:.4f} m", p_max, R::kPullBar,
-                                              start_tow, pr.over, p_enu[0], p_enu[1], p_enu[2]),
+                                              "or over beyond the floors of moved ({:g} m horizontal or {:g} m up); "
+                                              "offset E {:.4f} N {:.4f} U {:.4f} m", p_max, R::kPullBar,
+                                              start_tow, pr.over, StationUserRule::kFloorHM,
+                                              StationUserRule::kFloorUM, p_enu[0], p_enu[1], p_enu[2]),
                                   p_max, R::kPullBar);
                 }
             }
@@ -366,10 +369,15 @@ std::vector<StationFractionReading> stationVerdictFractionWindow(const std::vect
     return out;
 }
 
-StationPullReading stationVerdictPullClose(int over_before, double window_max) {
+StationPullReading stationVerdictPullClose(int over_before, double window_max, const std::array<double, 3>& offset_enu) {
     StationPullReading r;
     r.read = window_max >= 0.0;
-    r.over = r.read && window_max >= StationVerdictRule::kPullBar ? over_before + 1 : 0;
+    const bool at_bar = r.read && window_max >= StationVerdictRule::kPullBar;
+    // The return's floors of "moved": a bar in sigmas alone names a healthy station under a tight prior.
+    const bool moved =
+        stationPastMovedFloors(std::hypot(offset_enu[0], offset_enu[1]), std::abs(offset_enu[2])).any();
+    r.under_floor = at_bar && !moved;
+    r.over = at_bar && moved ? over_before + 1 : 0;
     r.named = r.over >= StationVerdictRule::kPullWindows;
     return r;
 }
@@ -656,14 +664,17 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
         for (std::size_t k = 0; k < by_pull.size() && k < 6; ++k)
             top += fmt::format("{}{} {:.2f}", k ? ", " : "", v.setup.stations[by_pull[k].second].name, by_pull[k].first);
         v.log->info("Network (station verdict, the pull): ARMED (network.station_verdict_pull).  {} window(s) of {:g} s "
-                    "closed; {} station-window(s) read, {} station-epoch(s) not read in a station's first {:g} s after "
-                    "its position's re-birth; {} named (the carried position offset over its birth sigma at or over {:g} in {} "
-                    "windows in a row): {} out edge(s), {} of a station already out; {} of the out edges after a "
+                    "closed; {} station-window(s) read, {} of them at or over the bar with the offset within the "
+                    "floors of moved (not counted), {} station-epoch(s) not read in a station's first {:g} s after "
+                    "its position's re-birth; {} named (the carried position offset over its birth sigma at or over {:g}, "
+                    "the offset beyond {:g} m horizontal or {:g} m up, in {} windows in a row): {} out edge(s), {} of a "
+                    "station already out; {} of the out edges after a "
                     "return, final for the run (a moving station: sta_unstable, reason moving); {} adoption(s) "
                     "antenna-like.  Largest pulls read: {}.  The window open at the run's end is not read.  0 "
                     "station-windows read is inert wiring (no carried position).",
-                    c.sv_windows, StationVerdictRule::kFractionWindowS, c.sv_p_read, c.sv_p_rejoin,
-                    StationVerdictRule::kPullRejoinS, c.sv_p_out + c.sv_p_named_not_in, StationVerdictRule::kPullBar,
+                    c.sv_windows, StationVerdictRule::kFractionWindowS, c.sv_p_read, c.sv_p_under_floor,
+                    c.sv_p_rejoin, StationVerdictRule::kPullRejoinS, c.sv_p_out + c.sv_p_named_not_in,
+                    StationVerdictRule::kPullBar, StationUserRule::kFloorHM, StationUserRule::kFloorUM,
                     StationVerdictRule::kPullWindows, c.sv_p_out, c.sv_p_named_not_in, c.sv_p_moving,
                     c.sv_antenna_like, top.empty() ? std::string("none") : top);
     }

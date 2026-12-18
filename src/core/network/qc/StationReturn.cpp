@@ -138,13 +138,21 @@ bool stationUserProofStep(StationUserProof& p, const StationUserEpoch& e) {
     return p.settled;
 }
 
+StationMovedFloors stationPastMovedFloors(double horizontal_m, double vertical_m) {
+    StationMovedFloors f;
+    f.horizontal = horizontal_m > StationUserRule::kFloorHM;
+    f.vertical = vertical_m > StationUserRule::kFloorUM;
+    return f;
+}
+
 bool stationUserMoved(const Eigen::Vector3d& offset_enu, const Eigen::Vector3d& sigma_enu) {
     using R = StationUserRule;
     const double h = std::hypot(offset_enu.x(), offset_enu.y());
     const double sh = std::max(sigma_enu.x(), sigma_enu.y());
     const double u = std::abs(offset_enu.z());
-    const bool horizontal = h > R::kFloorHM && h > R::kMovedSigmas * sh;
-    const bool vertical = u > R::kFloorUM && u > R::kMovedSigmas * sigma_enu.z();
+    const StationMovedFloors floors = stationPastMovedFloors(h, u);
+    const bool horizontal = floors.horizontal && h > R::kMovedSigmas * sh;
+    const bool vertical = floors.vertical && u > R::kMovedSigmas * sigma_enu.z();
     return horizontal || vertical;
 }
 

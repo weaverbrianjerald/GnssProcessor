@@ -31,6 +31,7 @@
 #include "network/driver/RunTypes.hpp"
 #include "network/driver/SetupResult.hpp"
 #include "network/carry/StationPositionPrior.hpp"
+#include "network/qc/StationReturn.hpp"   // StationUserRule, stationPastMovedFloors, stationUserMoved
 #include "network/qc/StationVerdict.hpp"
 #include "network/runend/RunEnd.hpp"
 #include "network/state/Entities.hpp"
@@ -190,20 +191,47 @@ TEST(StationVerdictPullKey, OffByDefaultOnWithThePriorRefusedWithoutIt) {
 }
 
 TEST(StationVerdictPullWindow, CountedAtTheBarNamedAtTheSecondStartedAgainUnderIt) {
-    StationPullReading r = stationVerdictPullClose(0, 5.0);
+    const std::array<double, 3> moved = {0.05, 0.0, 0.0};
+    StationPullReading r = stationVerdictPullClose(0, 5.0, moved);
     EXPECT_TRUE(r.read);
     EXPECT_EQ(r.over, 1);
     EXPECT_FALSE(r.named);
-    r = stationVerdictPullClose(1, 5.0);
+    r = stationVerdictPullClose(1, 5.0, moved);
     EXPECT_EQ(r.over, 2);
     EXPECT_TRUE(r.named);
-    r = stationVerdictPullClose(1, 4.99);
+    r = stationVerdictPullClose(1, 4.99, moved);
     EXPECT_TRUE(r.read);
     EXPECT_EQ(r.over, 0);
     EXPECT_FALSE(r.named);
-    r = stationVerdictPullClose(1, -1.0);
+    r = stationVerdictPullClose(1, -1.0, moved);
     EXPECT_FALSE(r.read);
     EXPECT_EQ(r.over, 0);
+}
+
+TEST(StationVerdictPullWindow, ItCountsOnlyBeyondTheReturnsFloorsOfMoved) {
+    using U = StationUserRule;
+    // 11 mm east at a 1 mm prior: 11 sigmas, within the floors: read, not counted (SGOC00LKA on 2026 day 146).
+    StationPullReading r = stationVerdictPullClose(1, 11.0, {0.011, 0.0, 0.0});
+    EXPECT_TRUE(r.read);
+    EXPECT_TRUE(r.under_floor);
+    EXPECT_EQ(r.over, 0);
+    EXPECT_FALSE(r.named);
+    // 2.1 cm: counted; the second window names.
+    r = stationVerdictPullClose(1, 21.0, {0.015, 0.015, 0.0});
+    EXPECT_FALSE(r.under_floor);
+    EXPECT_EQ(r.over, 2);
+    EXPECT_TRUE(r.named);
+    // The floors are the return's, read from the one place: exactly at a floor is within it, just over is beyond.
+    EXPECT_EQ(stationVerdictPullClose(0, 100.0, {U::kFloorHM, 0.0, 0.0}).over, 0);
+    EXPECT_EQ(stationVerdictPullClose(0, 100.0, {U::kFloorHM + 1e-6, 0.0, 0.0}).over, 1);
+    EXPECT_EQ(stationVerdictPullClose(0, 100.0, {0.0, 0.0, -U::kFloorUM}).over, 0);
+    EXPECT_EQ(stationVerdictPullClose(0, 100.0, {0.0, 0.0, -(U::kFloorUM + 1e-6)}).over, 1);
+    EXPECT_FALSE(stationPastMovedFloors(U::kFloorHM, U::kFloorUM).any());
+    EXPECT_TRUE(stationPastMovedFloors(U::kFloorHM + 1e-6, 0.0).horizontal);
+    EXPECT_TRUE(stationPastMovedFloors(0.0, U::kFloorUM + 1e-6).vertical);
+    // The return's own test reads the same floors.
+    EXPECT_FALSE(stationUserMoved(Eigen::Vector3d(U::kFloorHM, 0.0, 0.0), Eigen::Vector3d(0.001, 0.001, 0.002)));
+    EXPECT_TRUE(stationUserMoved(Eigen::Vector3d(U::kFloorHM + 1e-4, 0.0, 0.0), Eigen::Vector3d(0.001, 0.001, 0.002)));
 }
 
 TEST(StationVerdictPullEpochs, AStationAtSixSigmasGoesOutAtTheCloseOfItsSecondWindow) {
@@ -228,6 +256,32 @@ TEST(StationVerdictPullEpochs, AStationAtSixSigmasGoesOutAtTheCloseOfItsSecondWi
     EXPECT_NE(c.sv_report.back().find("OUT DDDD"), std::string::npos) << c.sv_report.back();
     EXPECT_NE(c.sv_report.back().find("the pull: carried position offset over its birth sigma 6.00"), std::string::npos)
         << c.sv_report.back();
+}
+
+TEST(StationVerdictPullEpochs, AtAOneMillimetrePriorElevenMillimetresNamesNobodyTwoCentimetresDo) {
+    PRun p("floor", [](nlohmann::json& j) {
+        armP(j);
+        j["network"]["station_position_sigma_h_m"] = 0.001;
+        j["network"]["station_position_sigma_u_m"] = 0.002;
+    });
+    // DDDD at 11 mm east (11 birth sigmas) for six windows: every window read is within the floors.
+    for (int e = 0; e < 6 * kEpochsPerWindow + 1; ++e)
+        p.step([](int s) { return s == 3 ? 0.011 : 0.0005; });
+    const StationVerdictCounters& c = p.fx->ctx().counters;
+    EXPECT_EQ(p.rec(3).state, S::In);
+    EXPECT_EQ(c.sv_p_out, 0);
+    EXPECT_EQ(c.sv_p_under_floor, 6);
+    EXPECT_NEAR(p.rec(3).p_max_signal, 11.0, 1e-9);
+    // At 2.1 cm it is named at the close of its second window beyond the floor.
+    for (int e = 0; e < 2 * kEpochsPerWindow - 1; ++e) {
+        p.step([](int s) { return s == 3 ? 0.021 : 0.0005; });
+        ASSERT_EQ(p.rec(3).state, S::In) << "epoch " << e;
+    }
+    p.step([](int s) { return s == 3 ? 0.021 : 0.0005; });   // closes window 7, its second beyond the floor
+    EXPECT_EQ(p.rec(3).state, S::Out);
+    EXPECT_EQ(c.sv_p_out, 1);
+    EXPECT_NE(c.sv_report.back().find("beyond the floors of moved (0.02 m horizontal or 0.04 m up)"),
+              std::string::npos) << c.sv_report.back();
 }
 
 TEST(StationVerdictPullEpochs, OneWindowOverAndOneUnderNamesNobody) {

@@ -183,6 +183,24 @@ void stationUserVarianceOfRows(const std::vector<ConsumerSatRow>& rows, StationU
  */
 bool stationUserProofStep(StationUserProof& p, const StationUserEpoch& e);
 
+/// Which of the return's floors of "moved" an offset is beyond.
+struct StationMovedFloors {
+    bool horizontal = false;   ///< The horizontal offset exceeds @ref StationUserRule::kFloorHM.
+    bool vertical = false;     ///< The vertical offset exceeds @ref StationUserRule::kFloorUM.
+    /// @return Beyond either floor.
+    bool any() const { return horizontal || vertical; }
+};
+
+/**
+ * @brief The floors of "moved" (@ref StationUserRule::kFloorHM, @ref StationUserRule::kFloorUM): the one
+ *        definition of an offset large enough to be a move, read by the return's test
+ *        (@ref stationUserMoved) and by the station verdict's pull (network.station_verdict_pull).
+ * @param horizontal_m The horizontal offset (m, not negative).
+ * @param vertical_m   The vertical offset, its magnitude (m).
+ * @return Which floors the offset is beyond (strictly).
+ */
+StationMovedFloors stationPastMovedFloors(double horizontal_m, double vertical_m);
+
 /**
  * @brief Whether a settled offset is a move (the floors and the stated sigma).
  * @param offset_enu The settled offset, east, north, up (m).

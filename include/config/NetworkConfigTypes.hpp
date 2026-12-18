@@ -4385,7 +4385,9 @@ namespace GnssProcessor {
          * At each epoch a station's pull is its carried position offset (network.station_position_prior) over
          * its birth sigma, sqrt((e^2 + n^2) / sigma_h^2 + u^2 / sigma_u^2), the up term only on a carried up
          * axis.  Its largest value in each window of 10 minutes (rule K's windows, from the network's first
-         * epoch) at 5 or more for two windows in a row takes the station out at the epoch that closes the
+         * epoch) at 5 or more, with the carried offset at that pull beyond the return's floors of "moved"
+         * (2 cm horizontal or 4 cm up, StationUserRule; a bar in sigmas alone names a healthy field station
+         * under a 1 mm prior), for two windows in a row takes the station out at the epoch that closes the
          * second, by the verdict's own out edge: its observations are withheld, its station-user proves it, and
          * it returns adopted or at its held coordinate.  The pull is read only when the prior says it is readable
          * (every estimated axis harvested at the last harvest, the station not in an opening of

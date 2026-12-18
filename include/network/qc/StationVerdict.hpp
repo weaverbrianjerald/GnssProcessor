@@ -49,8 +49,12 @@
  * needs the return and @c network.station_position_prior): at each epoch a station's carried position offset
  * over its birth sigma, as the position prior gives it (stationPositionPullOf, network/carry/StationPositionPrior.hpp;
  * read only when it says the pull is readable); its largest value in a window (rule K's windows) at
- * @ref StationVerdictRule::kPullBar or more for @ref StationVerdictRule::kPullWindows windows in a row takes
- * the station out at the epoch that closes the last of them, by the same out edge.  A station's first
+ * @ref StationVerdictRule::kPullBar or more, with the carried offset at that pull beyond the return's floors of
+ * "moved" (@ref stationPastMovedFloors: @ref StationUserRule::kFloorHM horizontal or
+ * @ref StationUserRule::kFloorUM up), for @ref StationVerdictRule::kPullWindows windows in a row takes
+ * the station out at the epoch that closes the last of them, by the same out edge.  A bar in sigmas alone names a
+ * healthy station: at a 1 mm prior a field station's offset of 5 to 12 mm is 5 to 12 sigmas (2026 day 146, nothing
+ * wrong: SGOC00LKA at 11, SOLO00SLB at 5.4).  A station's first
  * @ref StationVerdictRule::kPullRejoinS after its position's re-birth at a return is not read: its position is
  * learning again.  It names
  * what the prior follows and the ring fix accepts (a drift): on the simulator, 0 false names in 355 right
@@ -106,7 +110,7 @@ struct StationVerdictRule {
     static constexpr int    kFractionFirstWindows = 6;  ///< Rule K: windows with rows a station must have had, in a row, before one is read (its first hour).
     static constexpr double kFractionBar = 0.3;         ///< Rule K: the share less the window's median at or over which the station is named (no false name in 710 right simulator stations after the first hour).
     static constexpr double kAntennaLikeUpM = 0.01;     ///< The count of rule K and the pull: an adoption with no horizontal move and a vertical one over this (m) is antenna-like.
-    static constexpr double kPullBar = 5.0;             ///< The pull: a window's largest pull at or over which the window counts (0 false names in 355 right simulator stations).
+    static constexpr double kPullBar = 5.0;             ///< The pull: a window's largest pull at or over which the window counts, with the offset at that pull beyond the return's floors of "moved" (0 false names in 355 right simulator stations).
     static constexpr int    kPullWindows = 2;           ///< The pull: windows in a row at or over the bar that name the station.
     static constexpr double kPullRejoinS = 3600.0;      ///< The pull: a station's time after its position's re-birth (at a return) that is not read (s).
     static constexpr double kNetVarWindowS = 1800.0;     ///< The network variance ratio (measure only): window length (s), from the verdict's first epoch.
@@ -133,7 +137,8 @@ struct StationFractionReading {
 /// One station's reading of the pull in a closed window.
 struct StationPullReading {
     bool read = false;    ///< The station had a pull read in the window.
-    int  over = 0;        ///< Closed windows in a row, this one the last, whose largest pull was at or over the bar.
+    bool under_floor = false;   ///< Its largest pull was at or over the bar, its offset there within the floors of "moved" (not counted).
+    int  over = 0;        ///< Closed windows in a row, this one the last, whose largest pull was at or over the bar with the offset beyond the floors.
     bool named = false;   ///< @c over reached @ref StationVerdictRule::kPullWindows.
 };
 
@@ -197,6 +202,7 @@ struct StationVerdictCounters {
     long long sv_k_named_not_in = 0;       ///< Namings of a station already out (by rule F at the same epoch; an out station has no rows).
     // The pull (network.station_verdict_pull).
     long long sv_p_read = 0;               ///< Station-windows read.
+    long long sv_p_under_floor = 0;        ///< Of them, at or over the bar with the offset within the return's floors of "moved" (not counted).
     long long sv_p_rejoin = 0;             ///< Station-epochs not read: a station's first kPullRejoinS after its position's re-birth.
     long long sv_p_out = 0;                ///< Out edges by the pull.
     long long sv_p_named_not_in = 0;       ///< Namings of a station already out (by rule F at the same epoch, or by rule K at the same close).
@@ -284,13 +290,15 @@ std::vector<StationFractionReading> stationVerdictFractionWindow(const std::vect
 
 /**
  * @brief The pull over one closed window for one station.
- * @param over_before Closed windows in a row at or over the bar before this one.
+ * @param over_before Closed windows in a row counted before this one.
  * @param window_max  The station's largest pull in the window (negative: none read).
+ * @param offset_enu  The carried offset at that pull (east, north, up; m).
  * @return The reading: read when @p window_max is 0 or more; @c over counts this window when it is at or over
- *         @ref StationVerdictRule::kPullBar and is 0 otherwise; named when @c over reaches
+ *         @ref StationVerdictRule::kPullBar and @p offset_enu is beyond the return's floors of "moved"
+ *         (@ref stationPastMovedFloors), and is 0 otherwise; named when @c over reaches
  *         @ref StationVerdictRule::kPullWindows.
  */
-StationPullReading stationVerdictPullClose(int over_before, double window_max);
+StationPullReading stationVerdictPullClose(int over_before, double window_max, const std::array<double, 3>& offset_enu);
 
 /**
  * @brief Rule K's tally of one ring-fix row of this epoch (any system): a row, refused for fraction or not.
