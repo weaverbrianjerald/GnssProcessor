@@ -25,6 +25,7 @@
 
 #include <cmath>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -172,4 +173,62 @@ TEST(StationMemoryTokenDifference, OneTokenIsNamedMoreThanOneIsNot) {
     w.push_back("station_verdict_return=1");
     EXPECT_EQ(stationMemoryTokenDifference(stationMemoryFingerprintText(w), live), "");
     EXPECT_EQ(stationMemoryTokenDifference(stationMemoryFingerprintText(live), live), "");
+}
+
+// The network variance ratio (measure only): the first four windows with rows set the station's reference,
+// each later window is read against its median, and a row of a later window closes the open one.
+TEST(StationVerdictNetVariance, FourReferenceWindowsThenARatioOverTheBar) {
+    using R = StationVerdictRule;
+    StationVerdictCounters c;
+    const double t0 = 2313.0 * 604800.0 + 261060.0;
+    std::vector<std::optional<StationNetVarWindow>> got;
+    for (int k = 0; k < 6; ++k) {
+        const double phase = k == 4 ? 10.0 : 1.0;   // window 4: ten times the reference
+        got.push_back(stationVerdictNetVarianceEpoch(c, 1, 3, t0 + k * R::kNetVarWindowS, 2 * 3.0, 2, 2 * phase, 2));
+    }
+    EXPECT_FALSE(got[0].has_value());
+    for (int k = 1; k <= 4; ++k) {
+        ASSERT_TRUE(got[k].has_value()) << k;
+        EXPECT_EQ(got[k]->window, k - 1);
+        EXPECT_FALSE(got[k]->read) << "a reference window is not read";
+    }
+    ASSERT_TRUE(got[5].has_value());
+    EXPECT_EQ(got[5]->window, 4);
+    EXPECT_TRUE(got[5]->read);
+    EXPECT_DOUBLE_EQ(got[5]->phase, 10.0);
+    EXPECT_DOUBLE_EQ(got[5]->base_phase, 1.0);
+    EXPECT_DOUBLE_EQ(got[5]->ratio_phase, 10.0);
+    EXPECT_DOUBLE_EQ(got[5]->ratio_code, 1.0);
+    EXPECT_EQ(c.sv_nv_windows, 1);
+    EXPECT_EQ(c.sv_nv_over, 1);
+    EXPECT_DOUBLE_EQ(c.sv_nv[1].max_phase, 10.0);
+    EXPECT_EQ(c.sv_nv[1].max_phase_window, 4);
+    EXPECT_EQ(c.sv_nv[1].over, 1);
+}
+
+TEST(StationVerdictNetVariance, EpochsWithoutRowsLeaveTheWindowOpenAndTheReferenceIsAMedian) {
+    using R = StationVerdictRule;
+    StationVerdictCounters c;
+    EXPECT_FALSE(stationVerdictNetVarianceEpoch(c, -1, 3, 0.0, 1.0, 1, 1.0, 1).has_value());
+    EXPECT_FALSE(stationVerdictNetVarianceEpoch(c, 3, 3, 0.0, 1.0, 1, 1.0, 1).has_value());
+    EXPECT_FALSE(stationVerdictNetVarianceEpoch(c, 0, 3, 0.0, 0.0, 0, 0.0, 0).has_value());
+    EXPECT_LT(c.sv_nv_t0, 0.0) << "no rows read set no origin";
+    const double t0 = 1000.0;
+    // Reference windows 0 to 3 with phase means 1, 2, 3, 4 (median 2.5); window 4 has no rows (the station out).
+    for (int k = 0; k < 4; ++k)
+        stationVerdictNetVarianceEpoch(c, 0, 3, t0 + k * R::kNetVarWindowS, 1.0, 1, k + 1.0, 1);
+    EXPECT_FALSE(stationVerdictNetVarianceEpoch(c, 0, 3, t0 + 4 * R::kNetVarWindowS, 0.0, 0, 0.0, 0).has_value());
+    // The return in window 5 closes window 3 (the fourth reference window); window 6 closes window 5, read.
+    const auto w3 = stationVerdictNetVarianceEpoch(c, 0, 3, t0 + 5 * R::kNetVarWindowS, 1.0, 1, 5.0, 1);
+    ASSERT_TRUE(w3.has_value());
+    EXPECT_EQ(w3->window, 3);
+    EXPECT_FALSE(w3->read);
+    const auto w5 = stationVerdictNetVarianceEpoch(c, 0, 3, t0 + 6 * R::kNetVarWindowS + 30.0, 1.0, 1, 1.0, 1);
+    ASSERT_TRUE(w5.has_value());
+    EXPECT_EQ(w5->window, 5);
+    EXPECT_TRUE(w5->read);
+    EXPECT_DOUBLE_EQ(w5->base_phase, 2.5);
+    EXPECT_DOUBLE_EQ(w5->ratio_phase, 2.0);
+    EXPECT_EQ(c.sv_nv_over, 0) << "under the bar: counted as read, not over";
+    EXPECT_EQ(c.sv_nv_windows, 1);
 }

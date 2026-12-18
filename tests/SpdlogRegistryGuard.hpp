@@ -5,7 +5,8 @@
  * @brief Test-only RAII helpers for exercising an empty spdlog registry without
  *        leaving the rest of the test binary with a dropped registry.
  *
- * Shared by tests/test_rtcm_logger_lifetime.cpp and tests/test_safe_logger.cpp.
+ * Shared by tests/test_rtcm_logger_lifetime.cpp, tests/test_safe_logger.cpp and (the
+ * snapshot alone) tests/test_log_manager_init.cpp.
  * It is a shared header rather than two copies because the restore sequence below
  * is order-dependent, and a copy that drifts would break without failing a test.
  */
@@ -22,12 +23,13 @@ namespace GnssProcessor {
 namespace TestSupport {
 
 /**
- * @brief Empties the spdlog registry the same way LogManager does (re-initialize
- *        and shutdown both call `spdlog::drop_all()`), and restores it on scope exit.
+ * @brief Saves the spdlog registry (every registered logger and the default logger)
+ *        on construction and restores it on scope exit.
  *
- * `spdlog::drop_all()` is process-global: without the restore, one test using it
- * would leave every later test in the binary logging into a dropped registry,
- * which is the defect these suites guard against.
+ * A test that empties the registry, or drops the logger spdlog holds as its default,
+ * leaves the default logger null for every later test in the binary unless it
+ * restores it; a later case that logs through `spdlog::default_logger()` then faults.
+ * The snapshot drops nothing itself: @ref DroppedRegistry adds the drop.
  *
  * @warning The destructor's ordering is required.  It re-registers the snapshot
  *          first, skipping the saved default inside the loop, and calls
@@ -44,17 +46,16 @@ namespace TestSupport {
  *       process.  That is acceptable because a fault is the failure these suites
  *       detect: the later failures follow from it and are not separate defects.
  */
-class DroppedRegistry {
+class RegistrySnapshot {
 public:
-    DroppedRegistry() {
+    RegistrySnapshot() {
         spdlog::apply_all([this](std::shared_ptr<spdlog::logger> l) {
             saved_.push_back(std::move(l));
         });
         saved_default_ = spdlog::default_logger();
-        spdlog::drop_all();
     }
 
-    ~DroppedRegistry() {
+    ~RegistrySnapshot() {
         for (auto& l : saved_) {
             if (!l || l == saved_default_) continue;      // see @warning above
             try { spdlog::register_logger(l); } catch (const spdlog::spdlog_ex&) {}
@@ -62,12 +63,26 @@ public:
         if (saved_default_) spdlog::set_default_logger(saved_default_);
     }
 
-    DroppedRegistry(const DroppedRegistry&)            = delete;
-    DroppedRegistry& operator=(const DroppedRegistry&) = delete;
+    RegistrySnapshot(const RegistrySnapshot&)            = delete;
+    RegistrySnapshot& operator=(const RegistrySnapshot&) = delete;
 
 private:
     std::vector<std::shared_ptr<spdlog::logger>> saved_;
     std::shared_ptr<spdlog::logger>              saved_default_;
+};
+
+/**
+ * @brief Empties the spdlog registry the same way LogManager does (re-initialize
+ *        and shutdown both call `spdlog::drop_all()`), and restores it on scope exit.
+ *
+ * `spdlog::drop_all()` is process-global: without the restore, one test using it
+ * would leave every later test in the binary logging into a dropped registry,
+ * which is the defect these suites guard against.  The base saves the registry
+ * before the drop and restores it after the test (see @ref RegistrySnapshot).
+ */
+class DroppedRegistry : public RegistrySnapshot {
+public:
+    DroppedRegistry() { spdlog::drop_all(); }
 };
 
 /**

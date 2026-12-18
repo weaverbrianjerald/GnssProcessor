@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -161,6 +162,66 @@ void stationVerdictTallyLink(StationVerdictCounters& c, int station, const std::
     }
     ++c.sv_rs_links[i];
     if (fraction) ++c.sv_rs_fraction[i];
+}
+
+namespace {
+
+/// Closes a station's open window: its means, then into the reference or read against it.
+StationNetVarWindow closeNetVarWindow(StationVerdictCounters& c, StationNetVar& s) {
+    using R = StationVerdictRule;
+    StationNetVarWindow w;
+    w.window = s.window;
+    w.code_n = s.code_n;
+    w.phase_n = s.phase_n;
+    w.code = s.code_n > 0 ? s.code_z2 / static_cast<double>(s.code_n) : 0.0;
+    w.phase = s.phase_n > 0 ? s.phase_z2 / static_cast<double>(s.phase_n) : 0.0;
+    const bool code_ref = static_cast<int>(s.base_code.size()) < R::kNetVarBaseWindows;
+    const bool phase_ref = static_cast<int>(s.base_phase.size()) < R::kNetVarBaseWindows;
+    if (code_ref && s.code_n > 0) s.base_code.push_back(w.code);
+    if (phase_ref && s.phase_n > 0) s.base_phase.push_back(w.phase);
+    if (code_ref || phase_ref) return w;   // a reference window: not read
+    w.base_code = medianOf(s.base_code);
+    w.base_phase = medianOf(s.base_phase);
+    if (w.base_code > 0.0 && s.code_n > 0) w.ratio_code = w.code / w.base_code;
+    if (w.base_phase > 0.0 && s.phase_n > 0) w.ratio_phase = w.phase / w.base_phase;
+    w.read = true;
+    ++s.windows_read;
+    ++c.sv_nv_windows;
+    s.max_code = std::max(s.max_code, w.ratio_code);
+    if (w.ratio_phase > s.max_phase) {
+        s.max_phase = w.ratio_phase;
+        s.max_phase_window = w.window;
+    }
+    if (w.ratio_phase >= R::kNetVarPhaseBar) {
+        ++s.over;
+        ++c.sv_nv_over;
+    }
+    return w;
+}
+
+}  // namespace
+
+std::optional<StationNetVarWindow> stationVerdictNetVarianceEpoch(StationVerdictCounters& c, int station,
+                                                                  int n_stations, double now_s, double code_z2,
+                                                                  long long code_n, double phase_z2,
+                                                                  long long phase_n) {
+    if (station < 0 || station >= n_stations || (code_n <= 0 && phase_n <= 0)) return std::nullopt;
+    if (c.sv_nv_t0 < 0.0) c.sv_nv_t0 = now_s;
+    if (static_cast<int>(c.sv_nv.size()) < n_stations) c.sv_nv.resize(static_cast<std::size_t>(n_stations));
+    StationNetVar& s = c.sv_nv[static_cast<std::size_t>(station)];
+    const int w = static_cast<int>(std::floor((now_s - c.sv_nv_t0) / StationVerdictRule::kNetVarWindowS));
+    std::optional<StationNetVarWindow> closed;
+    if (w != s.window) {
+        if (s.window >= 0 && (s.code_n > 0 || s.phase_n > 0)) closed = closeNetVarWindow(c, s);
+        s.window = w;
+        s.code_z2 = s.phase_z2 = 0.0;
+        s.code_n = s.phase_n = 0;
+    }
+    s.code_z2 += code_z2;
+    s.code_n += code_n;
+    s.phase_z2 += phase_z2;
+    s.phase_n += phase_n;
+    return closed;
 }
 
 void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
@@ -349,6 +410,30 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                                   "link-epoch(s) not tallied.", StationVerdictRule::kRuleSAfterReturnS,
                                   c.sv_rs_quiet_links)
                     : std::string());
+    {
+        // The network variance ratio (measure only): the stations with the largest ratios.
+        std::vector<std::pair<double, std::size_t>> by_phase, by_code;
+        for (std::size_t i = 0; i < c.sv_nv.size() && i < v.setup.stations.size(); ++i) {
+            if (c.sv_nv[i].windows_read == 0) continue;
+            by_phase.emplace_back(c.sv_nv[i].max_phase, i);
+            by_code.emplace_back(c.sv_nv[i].max_code, i);
+        }
+        auto top = [&](std::vector<std::pair<double, std::size_t>>& list) {
+            std::sort(list.begin(), list.end(),
+                      [](const auto& a, const auto& b) { return a.first > b.first || (a.first == b.first && a.second < b.second); });
+            std::string s;
+            for (std::size_t k = 0; k < list.size() && k < 6; ++k)
+                s += fmt::format("{}{} {:.2f}", k ? ", " : "", v.setup.stations[list[k].second].name, list[k].first);
+            return s.empty() ? std::string("none") : s;
+        };
+        v.log->info("Network (station verdict, the network variance ratio: measure only): each station's mean w v^2 "
+                    "in the network's post-fit rows by window of {:g} s, against the median of its own first {} "
+                    "windows; {} station-window(s) read, {} with a phase ratio at or over {:g} (events sta_var_net); "
+                    "largest phase ratios: {}; largest code ratios: {}.  It reads only with network.trace_postfit; "
+                    "it acts on nothing.",
+                    StationVerdictRule::kNetVarWindowS, StationVerdictRule::kNetVarBaseWindows, c.sv_nv_windows,
+                    c.sv_nv_over, StationVerdictRule::kNetVarPhaseBar, top(by_phase), top(by_code));
+    }
     for (const std::string& line : c.sv_report) v.log->info("Network (station verdict): {}", line);
     return 0;
 }
