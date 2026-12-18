@@ -121,7 +121,8 @@
   "2026-12-17 (the author's words 'Yes, all four' (12:51), relayed by the managing session, in answer to D:/GnssProcessorSupport/gates/FOR_THE_AUTHOR_1217.md, decision 1; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/KEEP_TEST_IF_RESULTS.md): network.closed_loop.keep_test_form applied_iono_free in golden_field_refound and golden_sim_refound, beside network.closed_loop.mark_keep_unstepped, and through them in the GPS-only files and the 2026 day files of both lineages (14 files). The frozen and BeiDou lineages, which arm neither keep test, are unchanged.",
   "2026-12-17 (the author's words 'Yes, all four' (12:51), relayed by the managing session, in answer to D:/GnssProcessorSupport/gates/FOR_THE_AUTHOR_1217.md, decision 2; D:/GnssProcessorSupport/gates/ge_port_2026-12-06/NO_BOR1_GE.md, NO_BOR1_ROWS.md and BOR1_QUARTER_CYCLE.md): station BOR100POL leaves the networks of the integer-fixing posture. golden_field_refound pins network.stations to its base's 2024 list without it (57 of 58), one rule for every station list; the 2026 day files golden_field_n143..n147_refound pin their lists without it (54 of 55); through them the GPS-only field file and the GPS-only day files. BOR100POL is the last entry of every list and is named nowhere else (not the clock datum, the chain root or the built-in user). The frozen and BeiDou lineages keep it.",
   "2026-12-17 (the author's words 'Yes, all four' (12:51), relayed by the managing session, in answer to D:/GnssProcessorSupport/gates/FOR_THE_AUTHOR_1217.md, decision 3; D:/GnssProcessorSupport/gates/one_second_2026-12-16/QS_KEY_RESULTS.md): processing.ssr_max_age_s 20 in golden_field_refound and golden_sim_refound, beside network.closed_loop.mark_keep_unstepped, and through them in the GPS-only files and the 2026 day files of both lineages (14 files). In a reference file it reaches only the built-in user, whose newest record at an update is always its epoch's own. The frozen and BeiDou lineages and the live configurations are unchanged.",
-  "2026-12-17 (the author's words 'Yes, all four' (12:51), relayed by the managing session, in answer to D:/GnssProcessorSupport/gates/FOR_THE_AUTHOR_1217.md, section 2; D:/GnssProcessorSupport/gates/one_second_2026-12-16/WU_REFLOAT_ARMING.md): estimation.cycle_slip.windup_restart_refloat true in golden_field_refound and golden_sim_refound, beside estimation.cycle_slip.lli_taken_signals_only, and through them in the GPS-only files and the 2026 day files of both lineages (14 files). It acts in the built-in user only (the real-time engine). The frozen and BeiDou lineages are unchanged."
+  "2026-12-17 (the author's words 'Yes, all four' (12:51), relayed by the managing session, in answer to D:/GnssProcessorSupport/gates/FOR_THE_AUTHOR_1217.md, section 2; D:/GnssProcessorSupport/gates/one_second_2026-12-16/WU_REFLOAT_ARMING.md): estimation.cycle_slip.windup_restart_refloat true in golden_field_refound and golden_sim_refound, beside estimation.cycle_slip.lli_taken_signals_only, and through them in the GPS-only files and the 2026 day files of both lineages (14 files). It acts in the built-in user only (the real-time engine). The frozen and BeiDou lineages are unchanged.",
+  "2026-12-17 (the author's words 'Yes, replace them' (22:00), relayed by the managing session, in answer to 'Replace the nine stale coordinates in the 2024 reference file?', after test 7: D:/GnssProcessorSupport/gates/station_position_2026-12-17/t7/RECORD.md and POSITION_PRIOR_SPEC.md section 11.6): in the network.stations pin of golden_field_refound, position_ecef of the nine stations over 20 mm (3D) from the IGS solutions of their days, GCGO00USA, SOLO00SLB, MAC100AUS, NIUM00NIU, COCO00AUS, PARK00AUS, LCK400IND, REYK00ISL and URUM00CHN, becomes the mean of the IGS daily combined solutions of 2024 days 128 to 132 (marker, gates/station_position_2026-12-17/t7/roster_igs9.json, made by t7_prep.py), the values test 7 ran. Test 7 (2024 days 129, 130 and 132, 6 h, the file as it was against the file with these values, hours 2 to 6): the network's held share +6.3, +12.3 and +4.3 points (79.98 to 86.27, 72.30 to 84.62 and 76.05 to 80.35 percent), holds the post-fit phase contradicts 27 to 15, 32 to 10 and 23 to 10, none of the named holds at GCGO00USA, PARK00AUS, SOLO00SLB, SGOC00LKA and KOKV00USA contradicted. Names, paths, order and the other 48 stations are unchanged. Through the field file the GPS-only field file takes the nine. The 2026 day files pin their own 2026 lists and do not change. The frozen lineages golden_field_rf0hv18 and golden_sim_rf0hv18 and the BeiDou lineage golden_field_bds_refound keep their coordinates by standing rule."
  ],
  "goldens": [
   {
@@ -871,9 +872,9 @@
       "name": "GCGO00USA",
       "rinex_path": "C:/GnssProcessor/data/2024-129/obs/gcgo00usa/GCGO00USA_R_20241290000_01D_30S_MO.rnx",
       "position_ecef": [
-       -2281621.7499,
-       -1453585.0819,
-       5756964.8917
+       -2281621.7743,
+       -1453585.1269,
+       5756964.8676
       ]
      },
      {
@@ -898,9 +899,9 @@
       "name": "SOLO00SLB",
       "rinex_path": "C:/GnssProcessor/data/2024-129/obs/solo00slb/SOLO00SLB_R_20241290000_01D_30S_MO.rnx",
       "position_ecef": [
-       -5911340.1223,
-       2156887.9188,
-       -1038663.4273
+       -5911340.0891,
+       2156887.9356,
+       -1038663.4668
       ]
      },
      {
@@ -961,9 +962,9 @@
       "name": "MAC100AUS",
       "rinex_path": "C:/GnssProcessor/data/2024-129/obs/mac100aus/MAC100AUS_R_20241290000_01D_30S_MO.rnx",
       "position_ecef": [
-       -3464039.0224,
-       1334173.3276,
-       -5169223.7734
+       -3464038.9819,
+       1334173.2969,
+       -5169223.8127
       ]
      },
      {
@@ -1033,9 +1034,9 @@
       "name": "NIUM00NIU",
       "rinex_path": "C:/GnssProcessor/data/2024-129/obs/nium00niu/NIUM00NIU_R_20241290000_01D_30S_MO.rnx",
       "position_ecef": [
-       -5937161.0125,
-       -1054674.9348,
-       -2071385.8593
+       -5937161.0231,
+       -1054674.9139,
+       -2071385.8631
       ]
      },
      {
@@ -1087,9 +1088,9 @@
       "name": "COCO00AUS",
       "rinex_path": "C:/GnssProcessor/data/2024-129/obs/coco00aus/COCO00AUS_R_20241290000_01D_30S_MO.rnx",
       "position_ecef": [
-       -741951.2552,
-       6190961.7394,
-       -1337767.1756
+       -741951.2681,
+       6190961.7377,
+       -1337767.1568
       ]
      },
      {
@@ -1105,18 +1106,18 @@
       "name": "PARK00AUS",
       "rinex_path": "C:/GnssProcessor/data/2024-129/obs/park00aus/PARK00AUS_R_20241290000_01D_30S_MO.rnx",
       "position_ecef": [
-       -4554255.4412,
-       2816652.4444,
-       -3454059.4849
+       -4554255.3849,
+       2816652.4468,
+       -3454059.5118
       ]
      },
      {
       "name": "LCK400IND",
       "rinex_path": "C:/GnssProcessor/data/2024-129/obs/lck400ind/LCK400IND_R_20241290000_01D_30S_MO.rnx",
       "position_ecef": [
-       894678.0969,
-       5620594.9058,
-       2869567.72
+       894678.0986,
+       5620594.8716,
+       2869567.6892
       ]
      },
      {
@@ -1204,9 +1205,9 @@
       "name": "REYK00ISL",
       "rinex_path": "C:/GnssProcessor/data/2024-129/obs/reyk00isl/REYK00ISL_R_20241290000_01D_30S_MO.rnx",
       "position_ecef": [
-       2587383.9066,
-       -1043033.5603,
-       5716564.1753
+       2587383.9047,
+       -1043033.5995,
+       5716564.1952
       ]
      },
      {
@@ -1258,9 +1259,9 @@
       "name": "URUM00CHN",
       "rinex_path": "C:/GnssProcessor/data/2024-129/obs/urum00chn/URUM00CHN_R_20241290000_01D_30S_MO.rnx",
       "position_ecef": [
-       193030.0309,
-       4606851.296,
-       4393311.5338
+       193030.0278,
+       4606851.2736,
+       4393311.5234
       ]
      },
      {
