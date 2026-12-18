@@ -4379,9 +4379,10 @@ namespace GnssProcessor {
          * (every estimated axis harvested at the last harvest, the station not in an opening of
          * network.station_position_sigma_by_station), and not in a station's first hour after its position's
          * re-birth at a return (its position is learning again; the re-birth divides by the station-user's
-         * stated sigma).  Named again after a return at its held coordinate (no adoption), by
-         * this rule or rule K, a station stays out to the end; out a third time it stays out (the return's
-         * rule).  On the simulator: 0 false names in 355 right stations with the prior on.  Requires
+         * stated sigma).  Named by this rule after a return (adopted or at its held coordinate), a station is
+         * moving steadily, which a still station-user cannot prove (its adoption lags a moving antenna): that
+         * out edge is final for the run, with no second proof (sta_unstable, reason moving); out a third time
+         * it stays out (the return's rule).  On the simulator: 0 false names in 355 right stations with the prior on.  Requires
          * @c network.station_verdict, @c network.station_verdict_return and @c network.station_position_prior
          * (the loader fails without them).  Default off: the verdict, its return and rule K to the byte.
          */

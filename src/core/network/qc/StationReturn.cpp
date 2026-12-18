@@ -257,7 +257,7 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
                                              rec.out_tow, rec.planted_back_tow, rec.return_sigma_enu[0],
                                              rec.return_sigma_enu[1], rec.return_sigma_enu[2]));
             stationVerdictReturned(rec, now_s);
-            rec.returned_held = true;   // a return at the held coordinate: named again by rule K or the pull, it stays out
+            rec.returned_held = true;   // a return at the held coordinate: named again by rule K, it stays out
             user_set.users.erase(si);
             continue;
         }

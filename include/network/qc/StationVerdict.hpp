@@ -55,8 +55,13 @@
  * what the prior follows and the ring fix accepts (a drift): on the simulator, 0 false names in 355 right
  * stations.
  *
- * A station rule K or the pull names after a return at its held coordinate (no adoption) stays out to the end
- * (@c sta_named_again): the proof found no move and the fault is back.
+ * Which rule names a returned station decides its end.  Named by rule K after a return at its held coordinate (no
+ * adoption), it stays out to the end (@c sta_named_again): the proof found no move and the fault is back.  Named by
+ * the pull after any return (adopted or at its held coordinate), it is moving steadily (the constraint dragged in one
+ * direction against a coordinate just learned), which a still station-user cannot prove: its adoption lags a moving
+ * antenna by construction.  That out edge is final for the run, with no second proof (@c sta_unstable, reason
+ * moving).  Named again by rule F (a second jump), it keeps the built path: out, a proof, a second adoption, and out
+ * for good at its third out edge.
  *
  * **The network variance ratio** is measure only too: each station's post-fit rows in the network (the
  * rows networkPostfitSigma0 forms, so it reads only with @c network.trace_postfit), as the mean of
@@ -67,7 +72,7 @@
  * congruence screen see a fault of position.  It acts on nothing.
  *
  * Every edge is an event with the station's identity under @c network.trace_topology
- * (@c sta_suspect, @c sta_cleared, @c sta_chronic, @c sta_out, @c sta_named_again) and a run-end
+ * (@c sta_suspect, @c sta_cleared, @c sta_chronic, @c sta_out, @c sta_named_again, @c sta_unstable) and a run-end
  * counter (@ref GnssProcessor::StationVerdictCounters "StationVerdictCounters").  The state is the
  * station entity's @c verdict field, carried across a warm resume in the station memory section
  * (@c SV lines).  Default off: byte-identical.
@@ -194,8 +199,9 @@ struct StationVerdictCounters {
     long long sv_p_rejoin = 0;             ///< Station-epochs not read: a station's first kPullRejoinS after its position's re-birth.
     long long sv_p_out = 0;                ///< Out edges by the pull.
     long long sv_p_named_not_in = 0;       ///< Namings of a station already out (by rule F at the same epoch, or by rule K at the same close).
+    long long sv_p_moving = 0;             ///< Of the pull's out edges, those after a return: final for the run (a moving station; counted in sv_unstable too).
     // Both rules.
-    long long sv_named_again = 0;          ///< Stations out to the end: named again after a return at the held coordinate.
+    long long sv_named_again = 0;          ///< Stations out to the end: named again by rule K after a return at the held coordinate.
     long long sv_antenna_like = 0;         ///< Adoptions with no horizontal move and a vertical one over kAntennaLikeUpM.
     // The return (network.station_verdict_return; network/qc/StationReturn.hpp).
     long long sv_users_started = 0;        ///< Station-users made (one per out edge under proof).
@@ -205,7 +211,7 @@ struct StationVerdictCounters {
     long long sv_adopted = 0;              ///< Of them, a move: the held coordinate replaced by the settled position.
     long long sv_returned_held = 0;        ///< Of them, no move: returned at the held coordinate.
     long long sv_unsettled = 0;            ///< Stations out to the end: not settled within the settle limit.
-    long long sv_unstable = 0;             ///< Stations out to the end: out for the third time.
+    long long sv_unstable = 0;             ///< Stations out to the end: out for the third time, or named by the pull after a return (moving).
     long long sv_cold_returns = 0;         ///< Cold entries of returned stations.
     long long sv_cold_carries = 0;         ///< Carried states they dropped.
     long long sv_cold_chain_cells = 0;     ///< Chain memory cells they forgot.

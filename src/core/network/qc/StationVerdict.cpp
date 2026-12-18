@@ -95,10 +95,11 @@ void writeOutEdge(StationVerdictCounters& c, NetworkRunTraces& traces, const Gns
     }
 }
 
-/// The out edge of a window rule (rule K or the pull): the station out by the verdict's out edge; named after a return
-/// at its held coordinate, out to the end of the run.
+/// The out edge of a window rule (rule K or the pull): the station out by the verdict's out edge.  Named by the pull
+/// after a return (adopted or at its held coordinate), a moving station: out to the end of the run, with no second
+/// proof.  Named by rule K after a return at its held coordinate: out to the end of the run.
 void windowRuleOut(StationVerdictCounters& c, NetworkRunTraces& traces, const GnssTime& time, bool topo,
-                   net::StationVerdictRecord& rec, const std::string& name, const char* rule, const std::string& how,
+                   net::StationVerdictRecord& rec, const std::string& name, bool by_pull, const std::string& how,
                    double value, double bar) {
     rec.state = net::StationVerdictState::Out;
     rec.out_tow = time.tow;
@@ -107,8 +108,27 @@ void windowRuleOut(StationVerdictCounters& c, NetworkRunTraces& traces, const Gn
     rec.p_over = 0;
     ++rec.out_edges;
     writeOutEdge(c, traces, time, topo, true, rec, name, how, value, bar);
-    // Named after a return at its held coordinate: the proof found no move, yet the fault is back.
-    if (rec.final_out == net::StationVerdictFinal::None && rec.returned_held) {
+    if (rec.final_out != net::StationVerdictFinal::None) return;   // out for the third time
+    // Named by the pull after a return: the constraint dragged in one direction against a coordinate just learned, a
+    // station moving steadily.  A still station-user cannot prove a moving antenna (its adoption lags by construction),
+    // so this out edge is final for the run.
+    if (by_pull && rec.returned_s >= 0.0) {
+        rec.final_out = net::StationVerdictFinal::Unstable;
+        ++c.sv_unstable;
+        ++c.sv_p_moving;
+        c.sv_report.push_back(fmt::format("UNSTABLE {} at tow {:.1f}: named by the pull after its return ({}): a "
+                                          "moving station; out to the end of the run, with no second proof", name,
+                                          time.tow, rec.returned_held ? "at its held coordinate" : "adopted"));
+        if (topo)
+            traces.emitEvent(time, "TOPOLOGY", "sta_unstable", "", name, value, bar, "stay_out",
+                             fmt::format("reason=moving;rule=pull;returned={:.1f};returned_held={};out_edge={};"
+                                         "adoptions={}", rec.returned_s, rec.returned_held ? 1 : 0, rec.out_edges,
+                                         rec.adoptions));
+        return;
+    }
+    // Named by rule K after a return at its held coordinate: the proof found no move, yet the fault is back.
+    if (rec.returned_held) {
+        const char* rule = by_pull ? "the pull" : "rule K";
         rec.final_out = net::StationVerdictFinal::NamedAgain;
         ++c.sv_named_again;
         c.sv_report.push_back(fmt::format("NAMED AGAIN {} at tow {:.1f} by {}: named after its return at its held "
@@ -195,7 +215,7 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
                     ++c.sv_k_named_not_in;   // out by rule F at this epoch: its edge is written already
                 } else {
                     ++c.sv_k_out;
-                    windowRuleOut(c, traces, time, topo, rec, name, "rule K",
+                    windowRuleOut(c, traces, time, topo, rec, name, /*by_pull=*/false,
                                   fmt::format("rule K: share {:.4f} refused for fraction less the median {:.4f} = "
                                               "{:.4f} (at or over {:g}) in the window from tow {:.1f}, its window {} "
                                               "of rows in a row", r.share, r.share - r.signal, r.signal,
@@ -208,7 +228,7 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
                     ++c.sv_p_named_not_in;   // out by rule F at this epoch or by rule K at this close
                 } else {
                     ++c.sv_p_out;
-                    windowRuleOut(c, traces, time, topo, rec, name, "the pull",
+                    windowRuleOut(c, traces, time, topo, rec, name, /*by_pull=*/true,
                                   fmt::format("the pull: carried position offset over its birth sigma {:.2f} (at or "
                                               "over {:g}) in the window from tow {:.1f}, its window {} in a row at "
                                               "or over; offset E {:.4f} N {:.4f} U {:.4f} m", p_max, R::kPullBar,
@@ -596,8 +616,8 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
         v.log->info("Network (station verdict, rule K): ARMED (network.station_verdict_fraction).  {} window(s) of {:g} s "
                     "closed from tow {:.1f}; {} station-window(s) read, {} with rows not read (a station's first {} windows of rows in "
                     "a row); {} named at or over {:g} (a share refused for fraction over the window's median share): {} "
-                    "out edge(s), {} of a station already out; {} station(s) out to the end, named again (by rule K "
-                    "or the pull) after a return at the held coordinate; {} adoption(s) antenna-like (no horizontal "
+                    "out edge(s), {} of a station already out; {} station(s) out to the end, named again by rule K "
+                    "after a return at the held coordinate; {} adoption(s) antenna-like (no horizontal "
                     "move, vertical over {:g} m).  Largest signals read: {}.  The window open at the run's end is not "
                     "read.  0 windows read is inert wiring (no ring fix rows).",
                     c.sv_windows, StationVerdictRule::kFractionWindowS,
@@ -622,13 +642,13 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
         v.log->info("Network (station verdict, the pull): ARMED (network.station_verdict_pull).  {} window(s) of {:g} s "
                     "closed; {} station-window(s) read, {} station-epoch(s) not read in a station's first {:g} s after "
                     "its position's re-birth; {} named (the carried position offset over its birth sigma at or over {:g} in {} "
-                    "windows in a row): {} out edge(s), {} of a station already out; {} station(s) out to the end, "
-                    "named again (by rule K or the pull) after a return at the held coordinate; {} adoption(s) "
+                    "windows in a row): {} out edge(s), {} of a station already out; {} of the out edges after a "
+                    "return, final for the run (a moving station: sta_unstable, reason moving); {} adoption(s) "
                     "antenna-like.  Largest pulls read: {}.  The window open at the run's end is not read.  0 "
                     "station-windows read is inert wiring (no carried position).",
                     c.sv_windows, StationVerdictRule::kFractionWindowS, c.sv_p_read, c.sv_p_rejoin,
                     StationVerdictRule::kPullRejoinS, c.sv_p_out + c.sv_p_named_not_in, StationVerdictRule::kPullBar,
-                    StationVerdictRule::kPullWindows, c.sv_p_out, c.sv_p_named_not_in, c.sv_named_again,
+                    StationVerdictRule::kPullWindows, c.sv_p_out, c.sv_p_named_not_in, c.sv_p_moving,
                     c.sv_antenna_like, top.empty() ? std::string("none") : top);
     }
     {

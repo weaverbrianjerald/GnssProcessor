@@ -9069,8 +9069,8 @@ namespace GnssProcessor {
                                              "edge and the return's proof.");
                 log->info("Network: network.station_verdict_pull ON (the pull): a station whose carried position offset "
                           "over its birth sigma is 5 or more in two windows of 10 minutes in a row goes out; not read "
-                          "in a station's first hour after its position's re-birth; named again after a return at its "
-                          "held coordinate, it stays out to the end.");
+                          "in a station's first hour after its position's re-birth; named after a return (adopted or "
+                          "at its held coordinate), it is a moving station: out to the end, with no second proof.");
             }
         }
 

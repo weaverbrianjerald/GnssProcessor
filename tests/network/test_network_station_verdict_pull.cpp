@@ -8,7 +8,8 @@
  *     and without the return;
  *   - one window: read with a pull, counted at the bar, named at the second window in a row, started again under it;
  *   - the epochs: a station at 6 birth sigmas goes out at the epoch that closes its second window, by the verdict's
- *     out edge; one window over and one under names nobody; its first hour after its re-birth is not read; named after a
+ *     out edge; one window over and one under names nobody; its first hour after its re-birth is not read; named after
+ *     any return, a moving station out to the end (rule K named after an adoption is proved again); named after a
  *     return at its held coordinate it stays out to the end (named_again); named at the same close by rule K and
  *     the pull, it has one out edge, rule K's;
  *   - the station memory: with the pull alone the verdict line carries the last return's kind and the fingerprint
@@ -240,7 +241,7 @@ TEST(StationVerdictPullEpochs, OneWindowOverAndOneUnderNamesNobody) {
     EXPECT_EQ(p.rec(3).p_over, 0);   // window 5 at 4 sigmas closed under the bar
 }
 
-TEST(StationVerdictPullEpochs, ItsFirstHourAfterAReturnIsNotRead) {
+TEST(StationVerdictPullEpochs, ItsFirstHourAfterAReturnIsNotReadThenItsNamingIsFinal) {
     PRun p("rejoin", armP);
     for (int e = 0; e <= 2 * kEpochsPerWindow; ++e) p.step(ddddOff);
     ASSERT_EQ(p.rec(3).state, S::Out);
@@ -258,11 +259,38 @@ TEST(StationVerdictPullEpochs, ItsFirstHourAfterAReturnIsNotRead) {
     EXPECT_EQ(p.rec(3).state, S::Out);
     EXPECT_EQ(p.rec(3).out_tow - (kTow0 + 30.0 * back), 30.0 * (120 + 2 * kEpochsPerWindow));
     EXPECT_EQ(p.rec(3).out_edges, 2);
-    EXPECT_EQ(p.rec(3).final_out, F::None);   // after an adoption: proved again
-    EXPECT_EQ(p.fx->ctx().counters.sv_p_rejoin, 120);
+    // Named by the pull after an adoption: a moving station, out to the end with no second proof.
+    EXPECT_EQ(p.rec(3).final_out, F::Unstable);
+    const StationVerdictCounters& c = p.fx->ctx().counters;
+    EXPECT_EQ(c.sv_p_rejoin, 120);
+    EXPECT_EQ(c.sv_p_moving, 1);
+    EXPECT_EQ(c.sv_unstable, 1);
+    EXPECT_EQ(c.sv_named_again, 0);
+    EXPECT_NE(c.sv_report.back().find("UNSTABLE DDDD"), std::string::npos) << c.sv_report.back();
+    EXPECT_NE(c.sv_report.back().find("(adopted): a moving station"), std::string::npos) << c.sv_report.back();
 }
 
-TEST(StationVerdictPullEpochs, NamedAfterAReturnAtTheHeldCoordinateItStaysOut) {
+TEST(StationVerdictPullEpochs, RuleKNamingAfterAnAdoptionIsProvedAgain) {
+    PRun p("k_after", armKP);
+    // DDDD stands out in rule K (6 of 10 rows refused for fraction) and never in the pull (2 mm): out after its first
+    // six windows of rows, adopted two windows later; rule K names it again after the return.
+    const auto off = [](int) { return 0.002; };
+    const auto frac = [](int s) { return s == 3 ? 6 : 1; };
+    for (int e = 0; e < 20 * kEpochsPerWindow && p.rec(3).state != S::Out; ++e) p.step(off, frac);
+    ASSERT_EQ(p.rec(3).state, S::Out);
+    for (int e = 0; e < 2 * kEpochsPerWindow; ++e) p.step(off, frac);
+    p.returnAt(3, /*held=*/false);
+    while (p.rec(3).state != S::Out && p.epoch < 40 * kEpochsPerWindow) p.step(off, frac);
+    const StationVerdictCounters& c = p.fx->ctx().counters;
+    EXPECT_EQ(p.rec(3).state, S::Out);
+    EXPECT_EQ(p.rec(3).out_edges, 2);
+    EXPECT_EQ(p.rec(3).final_out, F::None);   // rule K after an adoption: proved again, as rule F
+    EXPECT_EQ(c.sv_k_out, 2);
+    EXPECT_EQ(c.sv_p_moving, 0);
+    EXPECT_EQ(c.sv_unstable, 0);
+}
+
+TEST(StationVerdictPullEpochs, NamedAfterAReturnAtTheHeldCoordinateItIsMovingAndStaysOut) {
     PRun p("again", armP);
     for (int e = 0; e <= 2 * kEpochsPerWindow; ++e) p.step(ddddOff);
     ASSERT_EQ(p.rec(3).state, S::Out);
@@ -274,11 +302,13 @@ TEST(StationVerdictPullEpochs, NamedAfterAReturnAtTheHeldCoordinateItStaysOut) {
     }
     p.step(ddddOff);
     EXPECT_EQ(p.rec(3).state, S::Out);
-    EXPECT_EQ(p.rec(3).final_out, F::NamedAgain);
-    EXPECT_EQ(p.fx->ctx().counters.sv_named_again, 1);
-    EXPECT_NE(p.fx->ctx().counters.sv_report.back().find("NAMED AGAIN DDDD"), std::string::npos)
+    EXPECT_EQ(p.rec(3).final_out, F::Unstable);
+    EXPECT_EQ(p.fx->ctx().counters.sv_named_again, 0);
+    EXPECT_EQ(p.fx->ctx().counters.sv_p_moving, 1);
+    EXPECT_NE(p.fx->ctx().counters.sv_report.back().find("UNSTABLE DDDD"), std::string::npos)
         << p.fx->ctx().counters.sv_report.back();
-    EXPECT_NE(p.fx->ctx().counters.sv_report.back().find("by the pull"), std::string::npos)
+    EXPECT_NE(p.fx->ctx().counters.sv_report.back().find("(at its held coordinate): a moving station"),
+              std::string::npos)
         << p.fx->ctx().counters.sv_report.back();
 }
 
