@@ -13,7 +13,8 @@
   and refuted. Registered 2026-12-18, before the runs: LCK4 taken out of four networks, and the same eight days from
   12:00 to 18:00. Results (section 7): the contradictions are the stations' own (four of the five keep theirs at
   night); LCK4's share at its neighbours is small and broad (a few percent at every station that sees G05), not a
-  local mirror.
+  local mirror. The open instrument for a misfit the network accepts (section 8): the post-fit contradiction itself,
+  the held-link audit, offline today.
 - **dates in the text:** 2026-12-18 (the five stations; the three steps; the forecasts of two run sets)
 - **knobs / posture:** none. The networks of `runs_rr17` (the GE9 lineage, two systems, BOR100POL out of the station
   list; engine m1217r36) as run; the new runs on m1218r42 (equal to m1217r36 on 44 runs).
@@ -192,3 +193,15 @@ and the daylight stations do not take their place. LCK4's are a satellite-statio
 share at its neighbours is small and broad. These are the stations the verdict's fraction signal (rule K, ordered
 2026-12-18) names on the field, so with it armed they would go out to their station-users, where a site or antenna
 cause can be read.
+
+## 8. 2026-12-18 08:36: the open instrument for an accepted misfit (no build)
+
+A station whose misfit is its own and that the network accepts (URUM's G05 pass, section 4; LCK4's 1.5 mm pattern by
+elevation, section 2) raises no signal the station verdict reads. Its holds stand, so the ring fix refuses few of its
+rows for fraction and rule K does not name it: the desk of round 44 (`gates/station_verdict_r44/R44_PLAN.md`, section
+4a) names neither LCK4 nor URUM on days 143, 144, 146 and 147. RAIM and the congruence screen do not name it either: a
+misfit of a few millimetres in one satellite's phase moves no coordinate. What names it is the post-fit contradiction
+itself: a held link whose 30-minute trailing mean of post-fit phase on the narrow-lane signature is past 5 null
+scales of its elevation band for 20 epochs in a row, the rule of card HLA's audit (`gates/held_link_audit`, `hl_core` over `network_ring_fix.csv` and `network_pf_rows.csv`). That
+audit runs after a run, on the keyed post-fit trace (`network.trace_postfit_rows`), so today it names such a station
+only offline. It is recorded here as the open instrument for an accepted misfit; no build is ordered.
