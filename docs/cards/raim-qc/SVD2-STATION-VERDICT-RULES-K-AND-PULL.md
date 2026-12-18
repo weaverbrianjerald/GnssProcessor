@@ -288,3 +288,26 @@ Correction to the section of 13:33: the 6.7 cm at LCK4 on day 146 is ge-port-row
 session's: proof 3 of the re-birth round (day 146 with eight stations planted wrong and taken out, engine m1218spr;
 `gates/station_position_2026-12-17/spr/SPR_PROOFS.md`): LCK400IND adopted with its held coordinate 6.68 cm low
 against the truth (planted +4.38 cm up); round 42 saw its height 3.6 to 5.6 cm low once opened (`ROUND42_DAY146.md`).
+
+## 2026-12-18 14:55: round 44c, an adoption needs a horizontal move (engine m1218r44c)
+
+The managing session's ruling of 13:15 after the eight-day table: an offset with the horizontal inside its floor
+(2 cm) is never adopted, whatever its up; the station returns at its held coordinate and the return is counted
+antenna-like. Code 91e85ac (`stationUserMoveOf`, `StationUserMove{adopt, up_only}`: the one definition of the floors,
+`stationPastMovedFloors`, read with the horizontal part required; the pull's reading unchanged; the antenna-like count
+kept whenever the return is on, event `sta_antenna_like` with `at=held`, report line ANTENNA-LIKE; `kAntennaLikeUpM`
+deleted; the ledger row of `network.station_verdict_return`), merged with int 9af42de (round 45) as 7988333. Engine
+`gnss_processor_m1218r44c.exe` (7988333, sha256[:16] 6a5456bee9765da6). Forecasts: `R44_PLAN.md` section 6, written
+before the runs.
+
+| check | forecast | result |
+| --- | --- | --- |
+| unit cases | an up-only 9 cm (and LCK4's offset) returned, not adopted; 20 cm horizontal with 5 cm up adopted | 333 of 333 filtered Debug cases pass |
+| `C_k1_n155_6` (day 155, rule K at one window) | products equal to `E8_k1_n155`'s up to 03:06:30; LCK4 returns at its held coordinate at 03:06:30 with `sta_antenna_like`; named again before 06:00: even odds | as forecast: the products equal through the epoch of 03:06:30 and differ from 03:07:00; LCK4 returned at its held coordinate at 03:06:30 (offset E +0.32, N -0.40, U -8.97 cm, sigma U 1.0 cm), `sta_antenna_like` at=held; not named again by 06:00 (no rule K naming after the return) |
+| `C_e7_s48_sim_6`, `C_m1_s48_sim_6` (round 43's e7 and M1) | adopted as round 43; products equal to round 43's (likely) | adopted at 04:04:30 (E +20.10, U -4.15 cm) and 04:05:30 (E +20.15, U -3.99 cm); products equal to round 43's to the byte; 0 wrong held link-epochs |
+| equality (round22-prep, every key off, against m1218r45) | 0 differ | 44 runs, 0 differ; 4,533,793 log lines equal (`gates/merge_1218r44c_eq/EQUALITY_r44c_vs_r45.md`) |
+| suite on 5d95ceb (Debug, 3 shards) | 0 failed | 6,843 cases in 1,017 suites: 6,736 passed, 107 skipped, 0 failed (512 s); `gnss_simulator_selftest` 99 of 99 |
+
+Open (text only): the RETURNED report line of an up-only return still ends "under the floors"; the ANTENNA-LIKE line
+that follows it gives the reading. A later build corrects the RETURNED line. Open (as ruled): a real move at a station
+whose station-user's height is biased (LCK4) is adopted with that error in its up once its horizontal qualifies.
