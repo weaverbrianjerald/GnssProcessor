@@ -16,8 +16,8 @@
  *
  * ### Where each kind acts
  *
- * Twelve kinds exist; @c sat_health, @c station_step, @c code_step, @c doppler_scale and the
- * outage scopes are described in the section "Scenario kinds" below.  Of the first
+ * Fourteen kinds exist; @c sat_health, @c station_step, @c code_step, @c doppler_scale, @c noise
+ * and the outage scopes are described in the section "Scenario kinds" below.  Of the first
  * eight, four are corruptions of the producer's input (@c slip,
  * @c outage, @c sat_clock_step, @c rx_clock_step) and are applied to a per-epoch
  * mutable copy of the @c SyncedEpoch at the top of the epoch body: before
@@ -101,14 +101,24 @@
  *   * @c code_step (card GLM) adds @c step_m metres to every code observable of one
  *     satellite at one station inside its window, phase untouched: a gross code error on one
  *     line of sight, the input of the gross line-of-sight screen.  It acts on the same site.
+ *     With @c sat "all" or a constellation's letter ("G"), @c signal one code ("C1C") and
+ *     @c duration_s 0 (to the run end) it is a receiver code bias step on one signal at every
+ *     satellite, or, on every code signal, a receiver clock step seen by the code alone.
  *   * @c doppler_scale multiplies the Doppler of one band (@c signal "D5") of one constellation
  *     (@c sat "E") at one station by @c factor inside its window: a band whose columns hold another
  *     band's measurements, as the band identity check sees it (Galileo E6 in the E5a columns:
  *     1.08696).  The code and the phase are untouched, so the arm shows the check's response and
  *     its two edges, not the damage.  The Doppler is read only with the check armed: without it the
  *     event never fires.
+ *   * @c noise adds white Gaussian noise to the code (@c code_sigma_m metres) and the phase
+ *     (@c phase_sigma_m metres, as cycles of the wavelength) of one station's observables, every
+ *     satellite or one (@c sat as for @c code_step) and every signal or one, drawn afresh at every
+ *     epoch while it holds (@c duration_s, 0 to the run end): a receiver noisier than its weights
+ *     say, which the producer's weights do not know of.  The sigma is the same at every elevation.
+ *     The draw is a function of the event, the station, the satellite, the observable and the
+ *     epoch (@ref networkInjectNoiseDraw), so a rerun draws the same values.
  *
- * Each of the five is an event at both edges: an @c INJECT row at onset and a
+ * Each of the six is an event at both edges: an @c INJECT row at onset and a
  * @c released row at the closing edge (the outage's return, the flag's clear,
  * the coordinate's return), and the run-end clause counts both.
  *
@@ -330,7 +340,8 @@ namespace GnssProcessor {
         long long n_outage_signal_obs{ 0 };    ///< Observables dropped by signal-scoped outages.
         long long n_outage_station_recs{ 0 };  ///< Records dropped by whole-station outages.
         long long n_outage_return_obs{ 0 };    ///< Returned phase observables shifted or flagged.
-        /// Wavelength source for the clock-step kinds (phase observables are in
+        long long n_noise_obs{ 0 };            ///< Observables moved by a @c noise draw, summed over epochs.
+        /// Wavelength source for the clock-step and noise kinds (phase observables are in
         /// cycles).  Built once at arm time; null on every unarmed run.
         std::shared_ptr<PppUtils> utils;
 
@@ -423,6 +434,24 @@ namespace GnssProcessor {
                                                  NetworkRunTraces& traces,
                                                  const SyncedEpoch& se_raw,
                                                  SyncedEpoch& scratch);
+
+    /**
+     * @brief The @c noise kind's draw: a standard normal that is a function of its key alone.
+     *
+     * FNV-1a over the station, satellite and observable codes, mixed with the event's index and
+     * the epoch (rounded to the millisecond), then Box-Muller on two 53-bit uniforms.  The same
+     * key gives the same value on every run and every build; a change of any part of the key
+     * gives an independent draw.
+     *
+     * @param event   The event's index in the schedule (two events at one station draw apart).
+     * @param station The station name.
+     * @param sat     The satellite id ("G05").
+     * @param code    The RINEX-3 observable code ("C1C", "L1C").
+     * @param tow     The epoch's GPS seconds of week.
+     * @return A draw from N(0, 1).
+     */
+    double networkInjectNoiseDraw(std::size_t event, const std::string& station, const std::string& sat,
+                                  const std::string& code, double tow);
 
     /**
      * @brief Run-end summary and the never-fired hard error.
