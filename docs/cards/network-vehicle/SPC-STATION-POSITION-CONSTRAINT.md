@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_t7/` (test 7), `D:/GnssProcessorSupport/runs_spp/` (round 41's simulator tests).
 - **source:** the design `D:/GnssProcessorSupport/gates/station_position_2026-12-17/POSITION_PRIOR_SPEC.md` (sections 1 to 11); test 7's record `.../t7/RECORD.md`; round 41's build record `.../r41/ENGINE_m1217r41.json` and tests `.../ROUND41_TESTS.md`; the pinned baseline of the same planted errors, round22-prep's `D:/GnssProcessorSupport/gates/station_faults_2026-12-17/sfp/SFP_RESULTS.md`.
 
-**Outcome.** Open. On the pin, nine coordinates of the 2024 file wrong by 23 to 64 mm cost the network 4 to 12 points of held share and 13 to 22 contradicted holds a day; replaced, the author took them. Step 1 is built and byte-identical when off. On the simulator, with every coordinate right, a 1 mm prior costs nothing and a 1 cm prior 1.3 points of held share. With 2 and 4 cm rms planted at all 60 stations, which broke the pinned network, an honest prior gives 0 wrong integers and every user holding; users that start while the offsets are learned pay in time.
+**Outcome.** Open. On the pin, nine coordinates of the 2024 file wrong by 23 to 64 mm cost the network 4 to 12 points of held share and 13 to 22 contradicted holds a day; replaced, the author took them. Step 1 is built and byte-identical when off. On the simulator, with every coordinate right, a 1 mm prior costs nothing and a 1 cm prior 1.3 points of held share. With 2 and 4 cm rms planted at all 60 stations, which broke the pinned network, an honest prior gives 0 wrong integers and every user holding; users that start while the offsets are learned pay in time. A carried position is no response to a 20 cm step (it learns 3.5 to 5.5 cm); with the verdict on, the faults equal the station taken out, but at the root the suspect edge moves the carried height 4 cm the wrong way. At 1 mm the prior does not learn one station 5 cm off.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -90,3 +90,36 @@ Only 1 and 2 mm meets the bar. With the coordinates right the offsets wander 0.7
 | learned less planted at hour 6, rms east, north, up (mm) | | | 2.5, 2.5, 6.1 | | 4.2, 4.7, 6.7 |
 
 Both rows meet the bar. What the cost is made of: users that start after the offsets have settled (GS, from 03:00) lose nothing in any case. Users that start while the offsets move pay in time: in the half hours from 01:01 to 03:01 the built-in user's phase-bias resets rise with the stated sigma and the planted error (1,466 in the control, 4,396 with 2 and 4 cm), and from 03:01 they equal the control's in every case (shown). Likely: the satellite phase biases move as the network learns the offsets, and a user takes each move for a discontinuity. About a fifth of the planted horizontal error is not learned by hour 6, and the stated sigma does not cover it (2.5 to 4.5 times it, against 1.3 to 1.4 with the coordinates right). Where it goes is not known.
+
+## 6. Results, 2026-12-17 23:29: the jump (round 41)
+
+Ordered by the managing session before any run on observed data with the switch on (standing invariant 1: a stiff carried quantity needs a tested response to a jump). Three faults of the station-fault study at sigma_h 3 mm and sigma_u 6 mm (the setting ordered for the next run on 2026 day 146), q 0, the rate condition, each a copy of the pinned run of record with only the prior's keys, the verdict's switch and the paths changed: e7 at the leaf S48 and e8 at the root S13 (shaken 3 minutes from 02:00, then 20 cm east and 5 cm down), each with `network.station_verdict` off and on; e6 at S48 (a drift of 1 cm an hour east). 115 runs, every exit 0, in `runs_spp`; read by `spp/spj_grade.py` against the pin without a response (SF), the pin with the verdict (SV) and the station out from 02:03:30 (Q1, Q3).
+
+| | SF e7 | Q1 | SV e7 | prior e7 | prior and verdict e7 | SF e8 | Q3 | SV e8 | prior e8 | prior and verdict e8 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| truth audit, held link-epochs WRONG | 6,216 at 28 stations | 0 | 0 | 1,560 at S48 only | 0 | 57,454 | 0 | 0 | 58,268 | 0 |
+| network held share, from 02:00 | 0.901 | 0.910 | 0.910 | 0.902 | 0.910 | 0.902 | 0.910 | 0.909 | 0.903 | 0.909 |
+| users WRONG free of frames | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| users' settled 3D, median of 23 (cm) | 1.95 | 1.90 | 1.89 | 2.07 | 1.89 | 1.99 | 1.92 | 1.92 | 1.92 | 1.94 |
+| learned offset at the station at 06:30, east and up (cm, the move +20 and -5) | | | | +3.47, -2.53 | +1.32, -0.28 | | | | +5.51, -6.85 | +1.27, +4.02 |
+
+- **With the verdict on:** suspect at 02:03:00 and out at 02:06:00 as with the pin. e7 is equal to Q1 (users per user median 0.0 mm). e8 has 0 WRONG and the users 0.3 mm worse than Q3 in median (range -0.6 to +1.2 mm), a narrow miss of the neutral spread. The users later than Q by over a minute (GL s56 +3.5, the built-in user +2.0) are those that test 1 at 3 and 6 mm made later with no fault: the prior's own cost.
+- **A finding at the root:** with the verdict on, S13's carried up offset moves from -0.14 to +3.98 cm across the suspect state (02:03:00) and the root's handover (02:03:30), against the antenna's 5 cm drop, its stated sigma unchanged; with the verdict off the same window moves it +0.34 cm. Frozen once out. It did not pass through the rate condition (the other stations differ by 0.04 mm). The response of step 3 would decide this edge.
+- **With the verdict off:** at the leaf the prior holds wrong integers at S48 alone (1,560 link-epochs) where the pin holds them at 28 stations (6,216); at the root it is as the pin. The carried position follows 20 cm by 3.5 cm (leaf) and 5.5 cm (root) in 4.5 hours, while S48's stated sigma falls to 1.1 mm: a carried position is no response to a step.
+- **The drift (e6):** the offset follows about half of it all run (3.28 of 5.99 cm at the end), as for q 0. The station holds more than with the pin (0.716 against 0.523); the network and the users as the pin.
+
+## 7. Results, 2026-12-17 23:49: one station off from the first epoch (round 41, test 2)
+
+S48 (a leaf) or S05 (a host), 5 or 50 cm east from the first epoch, the pin against the prior at 1 and 2 mm (the setting test 1 passed), q 0, the rate condition, the verdict off. 184 runs, every exit 0, read by round22-prep's reader.
+
+| | S48 5 cm, pin | prior | S48 50 cm, pin | prior | S05 5 cm, pin | prior | S05 50 cm, pin | prior |
+|---|---|---|---|---|---|---|---|---|
+| learned east at 06:31 (cm, of -5 or -50) | | -1.22 | | -2.71 | | +0.04 | | -0.85 |
+| the station's held share (control 0.884, 0.909) | 0.342 | 0.449 | 0.430 | 0.450 | 0.435 | 0.455 | 0.476 | 0.482 |
+| network held share (control 0.907) | 0.898 | 0.900 | 0.892 | 0.892 | 0.883 | 0.884 | 0.900 | 0.898 |
+| network links with integers different free of frames | 0 | 0 | 5 (+14) | 4 (+15) | 1 | 2 | 7 (+21) | 8 (+21) |
+| users WRONG free of frames | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| first lasting hold, median of 23 (min) | 25.5 | 25.5 | 25.5 | 25.5 | 28.5 | 28.5 | 27.0 | 28.0 |
+| settled 3D, median of 23 (cm) | 1.92 | 1.90 | 2.48 | 2.45 | 2.13 | 2.12 | 1.96 | 2.15 |
+
+At 1 mm the prior is the pin for one station 5 or 50 cm off: per user within 0.1 mm in median, the station holding up to 11 points more. It does not learn a single station's error of 5 cm or more in 6 hours. The error's own cost, in both: 5 cm at the host makes the three users near it hold 26 to 27 minutes later; 50 cm at the leaf brings 54 minutes over 3 sigma at the users. The users' integers stay right in every case. Whether the verdict names an error of 50 cm present from the first epoch was not run.
