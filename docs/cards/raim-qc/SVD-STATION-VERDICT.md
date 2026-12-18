@@ -12,7 +12,7 @@
 - **run dirs:** proofs `D:/GnssProcessorSupport/runs_sv17/`; the fault study `D:/GnssProcessorSupport/runs_sf17/`, `runs_sfq/`, `runs_fn17/`.
 - **source:** the study and the design `D:/GnssProcessorSupport/gates/station_faults_2026-12-17/STATION_FAULT_SPEC.md` (sections 13 to 16 and their addenda); build records `D:/GnssProcessorSupport/gates/station_verdict_build1/`.
 
-**Outcome.** Open. The rule was read offline before any code: on 52 field networks (the networks of record and the rerun of 2026-12-17, days 143 to 147 and 153 to 155) it names no station; on the simulator it takes out a station moved by 5 cm or more within 1 to 6 minutes. It does not name a code step common to one signal (harmless), and it does not name a millisecond code clock jump or a tenfold noise burst, which hold wrong integers at the station: those need instruments of their own (STATION_FAULT_SPEC.md section 16.3). Build 1's proofs are appended below.
+**Outcome.** Open. The rule was read offline before any code: on 52 field networks (the networks of record and the rerun of 2026-12-17, days 143 to 147 and 153 to 155) it names no station; on the simulator it takes out a station moved by 5 cm or more within 1 to 6 minutes. It does not name a code step common to one signal (harmless), and it does not name a millisecond code clock jump or a tenfold noise burst, which hold wrong integers at the station: those need instruments of their own (STATION_FAULT_SPEC.md section 16.3). Build 1's proofs passed (section 3): the earthquake at a leaf and at the root is taken out 6 minutes after it starts with no wrong integer in the network or at the users and every user within 0.03 cm of the outage from 3.5 minutes; with no fault the products equal the reference to the byte on the simulator and on field day 146; a planted verdict equals the injector's outage. The return edge stays to build.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -31,3 +31,19 @@ Nothing is read before the congruence screen is calibrated for the station nor i
 ## 2. What build 1 does not do
 
 The return of an out station (build 2), an explicit release of its holds (its rows stop, as in an outage), a record on the product wire (the reader refuses an unknown record tag), and a carried state across a warm restart without `network.state_snapshot_station_memory_capture` (the state rides in the station memory section only).
+
+## 3. Results, 2026-12-17 20:14: build 1's proofs
+
+Engine `gnss_processor_m1217sv1.exe` (commit 3412cce, sha256[:16] a1957cc15806c4fd); the reference files of record with only the verdict's keys and the run paths changed; 49 runs in `D:/GnssProcessorSupport/runs_sv17/`, every one exit 0 (`gates/station_verdict_build1/sv_make.py`, graded by `sv_grade.py`, `sv_grade_faults.txt`). Commit 8b5338f mends the run-end counter line (18 placeholders, 17 values: the log dropped it); its engine `gnss_processor_m1217sv1b.exe` (bbe6b5bc27b1405a) equals the first on all 41 product and trace files of the e7 network. Comparisons leave out the timing columns and the verdict's two epoch-status columns; a user replays the network's products, so equal products give equal users.
+
+| proof | the verdict | network: held link-epochs WRONG against truth | users |
+|---|---|---|---|
+| e7 at the leaf S48 (shaken 3 minutes from 02:00, then 20 cm east and 5 cm down) | suspect 02:03:00 (prominence 70.2), out 02:06:00 (t 15.18); 530 station-epochs withheld | 0 (no response: 6,216) | 22 rows and the built-in user: 0 WRONG free of frames; settled within 0.03 cm of the outage from 02:03:30 (Q1) |
+| e8 at the root S13 | suspect 02:03:00 (57.6), root handed to S59 at 02:03:30 and pinned at its carried bias as in the outage (2 pinned, 0 as built), out 02:06:00 (t 30.55) | 0 (no response: 57,454) | 0 WRONG; settled within 0.01 cm of the outage (Q3) |
+| simulator, no fault, verdict on | nothing named | products and 37 of 37 network traces equal to the reference run | equal |
+| field day 146, verdict on | no station suspect or out in 720 epochs | 37 of 37 equal to the reference run | equal |
+| planted GAMB00PYF at 01:59:30 | out (planted), withheld from 02:00:00 | products and 36 of 37 traces equal to the injector's outage from 02:00:00; the events differ only by the verdict's and the injector's own lines and a measure-only rule S flag | equal to the outage rows |
+
+Offline, the same state machine at the build's numbers names no station on 52 field networks (the 16 of record, GE9 and BA9 on days 143 to 147 and 153 to 155, and 36 more) and on the simulator takes out only the moved stations (e3 at 1 minute, e7 and e8 at 6). Unit suite on 3412cce: 6,679 cases, 6,572 passed, 107 skipped, 0 failed; `gnss_simulator_selftest` 99 of 99.
+
+Two notes. Rule S keeps counting a station already out (GAMB's flag at hour 4 comes from its first two hours); it acts on nothing, and build 2 reads it over the stations in. The chain's election, when no recorded root is left, hands the root to the station of highest coverage even when it has no carry; with a station that has just returned this re-floats every user's held keys for up to half an hour (STATION_FAULT_SPEC.md section 16.6, a proposal of its own); the verdict's root bar goes through that same rule.
