@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 
 // The run-end reports at the end of this file:
@@ -267,20 +268,81 @@ namespace GnssProcessor {
         }
 
         /**
-         * @brief Add @p step_m metres to every code observable (@c C*) of one observation.
+         * @brief Add @p step_m metres to the code observables (@c C*) of one observation: every
+         *        one, or only @p code when it names one ("C1C"; empty or "all" is every one).
          *
          * The phase, Doppler and strength observables are left alone, so the fault is a
          * code-only error on that line of sight (the @c code_step kind).
          *
          * @return Code observables moved.
          */
-        long long addCodeStep(RinexObservation& o, double step_m) {
+        long long addCodeStep(RinexObservation& o, double step_m, const std::string& code) {
+            const bool one = !code.empty() && code != "all";
             long long n = 0;
             for (auto& kv : o.measurements)
-                if (obsTypeOf(kv.first) == ObsType::Code) {
+                if (obsTypeOf(kv.first) == ObsType::Code && (!one || kv.first == code)) {
                     kv.second += step_m;
                     ++n;
                 }
+            return n;
+        }
+
+        /**
+         * @brief True when @p o is in the satellite scope of a @c code_step or @c noise event: its
+         *        satellite ("G05"), every satellite ("all"), or its constellation's letter ("G").
+         */
+        bool inSatScope(const RinexObservation& o, const std::string& scope) {
+            if (scope.empty() || scope == "all") return true;
+            if (scope.size() == 1) return o.system == systemFromName(scope);
+            return o.satellite == scope;
+        }
+
+        /// @brief splitmix64's finalizer: a full-avalanche 64-bit mixer (the noise kind's key).
+        std::uint64_t noiseMix(std::uint64_t x) {
+            x += 0x9E3779B97F4A7C15ULL;
+            x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
+            x = (x ^ (x >> 27)) * 0x94D049BB133111EBULL;
+            return x ^ (x >> 31);
+        }
+
+        /**
+         * @brief Add white noise to the code and phase observables of one observation (the
+         *        @c noise kind).
+         *
+         * Each observable takes its own standard normal from @ref networkInjectNoiseDraw, keyed
+         * by the event, the station, the satellite, the observable and the epoch, so a rerun
+         * draws the same values while two observables, two epochs or two events draw
+         * independently.  The code takes @c code_sigma_m metres times the draw; the phase, in
+         * cycles here, takes @c phase_sigma_m metres over its wavelength times the draw.  The
+         * Doppler and strength observables are left alone, and a phase code whose wavelength
+         * does not resolve is not moved.
+         *
+         * @return Observables moved.
+         */
+        long long addNoise(RinexObservation& o, const NetworkInjectEvent& e, std::size_t idx,
+                           double tow, const PppUtils* utils) {
+            const bool one = !e.signal.empty() && e.signal != "all";
+            // Snapshot the codes first, as addRangeStep does.
+            std::vector<std::string> codes;
+            codes.reserve(o.measurements.size());
+            for (const auto& kv : o.measurements) codes.push_back(kv.first);
+            long long n = 0;
+            for (const std::string& code : codes) {
+                if (one && code != e.signal) continue;
+                const ObsType type = obsTypeOf(code);
+                if (type == ObsType::Code && e.code_sigma_m > 0.0) {
+                    o.measurements[code] +=
+                            e.code_sigma_m * networkInjectNoiseDraw(idx, e.station, o.satellite, code, tow);
+                    ++n;
+                } else if (type == ObsType::Phase && e.phase_sigma_m > 0.0) {
+                    const double lam = utils ? utils->getWavelength(o.system, code, o.satellite) : 0.0;
+                    if (lam > 0.0) {
+                        o.measurements[code] += e.phase_sigma_m / lam
+                                                * networkInjectNoiseDraw(idx, e.station, o.satellite, code, tow);
+                        ++n;
+                    }
+                }
+            }
             return n;
         }
 
@@ -305,6 +367,31 @@ namespace GnssProcessor {
         }
 
     } // namespace
+
+    double networkInjectNoiseDraw(std::size_t event, const std::string& station, const std::string& sat,
+                                  const std::string& code, double tow) {
+        // FNV-1a over the key's text, a separator after each field so that ("ab", "c") and
+        // ("a", "bc") differ; then the event and the epoch (rounded to the millisecond, so that
+        // floating-point noise in the tow cannot change the draw), each through the mixer.
+        std::uint64_t h = 0xCBF29CE484222325ULL;
+        for (const std::string* s : { &station, &sat, &code }) {
+            for (const unsigned char c : *s) { h ^= c; h *= 0x100000001B3ULL; }
+            h ^= 0xFFULL;
+            h *= 0x100000001B3ULL;
+        }
+        h = noiseMix(h ^ noiseMix(static_cast<std::uint64_t>(event)));
+        h = noiseMix(h ^ noiseMix(static_cast<std::uint64_t>(std::llround(tow * 1000.0))));
+        // Box-Muller on two uniforms built from 53 bits each: u1 in (0, 1], u2 in [0, 1).  Written
+        // out rather than drawn through <random>, whose normal distribution is not specified to
+        // the bit across standard libraries.
+        const std::uint64_t a = noiseMix(h);
+        const std::uint64_t b = noiseMix(a);
+        constexpr double kUnit  = 1.0 / 9007199254740992.0;   // 2^-53
+        constexpr double kTwoPi = 6.283185307179586476925286766559;
+        const double u1 = (static_cast<double>(a >> 11) + 1.0) * kUnit;
+        const double u2 = static_cast<double>(b >> 11) * kUnit;
+        return std::sqrt(-2.0 * std::log(u1)) * std::cos(kTwoPi * u2);
+    }
 
     void networkInjectArm(NetworkRunContext& ctx, const GnssConfig& config_,
                           LogManager& log_manager,
@@ -404,6 +491,9 @@ namespace GnssProcessor {
                 list += fmt::format(" step={:.3f}m", e.step_m);
             if (e.kind == "code_step")
                 list += fmt::format(" code_step={:.3f}m dur={:.0f}s", e.step_m, e.duration_s);
+            if (e.kind == "noise")
+                list += fmt::format(" code_sigma={:.4f}m phase_sigma={:.5f}m dur={:.0f}s",
+                                    e.code_sigma_m, e.phase_sigma_m, e.duration_s);
             if (e.kind == "doppler_scale")
                 list += fmt::format(" signal={} factor={:.5f} dur={:.0f}s", e.signal, e.factor, e.duration_s);
             // Oracle ambiguity pin (simulation only): the scope defines the event, so
@@ -450,7 +540,8 @@ namespace GnssProcessor {
             const bool due =
                 (e.kind == "slip"            && started(e, tow))
              || (e.kind == "sat_clock_step"  && started(e, tow))
-             || (e.kind == "code_step"       && inWindow(e, tow))
+             || (e.kind == "code_step"       && held(e, tow))
+             || (e.kind == "noise"           && held(e, tow))
              || (e.kind == "doppler_scale"   && inWindow(e, tow))
              || (e.kind == "rx_clock_step"   && started(e, tow))
              || (e.kind == "outage"          && inWindow(e, tow))
@@ -566,19 +657,52 @@ namespace GnssProcessor {
                         fmt::format("slip_onset;signal={};lli={};rows={}", e.signal,
                                     e.flag_lli ? 1 : 0, touched));
             } else if (e.kind == "code_step") {
-                // A gross code error on one line of sight: step_m metres on every code
-                // observable of the satellite at the station while the window is open; the
-                // phase is untouched, so the slip detectors see a code-only fault.
+                // A code error at the station while the step holds, the phase untouched, so the
+                // slip detectors see a code-only fault: step_m metres on the code observables of
+                // one satellite (a gross code error on one line of sight), or of every satellite or
+                // one constellation's, every code signal or one (a receiver code bias step; a clock
+                // step seen by the code alone).
+                const bool wide = e.sat == "all" || e.sat.size() == 1
+                                  || (!e.signal.empty() && e.signal != "all");
+                long long n_sats = 0;
                 auto sit = scratch.by_station.find(e.station);
                 if (sit != scratch.by_station.end())
                     for (auto& o : sit->second) {
-                        if (o.satellite != e.sat) continue;
-                        touched += addCodeStep(o, e.step_m);
+                        if (!inSatScope(o, e.sat)) continue;
+                        const long long n = addCodeStep(o, e.step_m, e.signal);
+                        if (n) ++n_sats;
+                        touched += n;
                     }
                 if (touched) ++st.n_window[idx];
+                if (touched && onset) {
+                    // The row of one line of sight keeps its text; a wider scope appends it.
+                    std::string detail = fmt::format("code_step_onset;rows={};dur_s={:.0f}", touched,
+                                                     e.duration_s);
+                    if (wide)
+                        detail += fmt::format(";sats={};scope={};signal={}", n_sats, e.sat,
+                                              e.signal.empty() ? std::string("all") : e.signal);
+                    row(e, "injected", e.step_m, detail);
+                }
+            } else if (e.kind == "noise") {
+                // A receiver noisier than its weights say: white noise on the code and the phase of
+                // the station's observables in scope, drawn afresh at every epoch while it holds.
+                long long n_sats = 0;
+                auto sit = scratch.by_station.find(e.station);
+                if (sit != scratch.by_station.end())
+                    for (auto& o : sit->second) {
+                        if (!inSatScope(o, e.sat)) continue;
+                        const long long n = addNoise(o, e, idx, tow, st.utils.get());
+                        if (n) ++n_sats;
+                        touched += n;
+                    }
+                st.n_noise_obs += touched;
+                if (touched) ++st.n_window[idx];
                 if (touched && onset)
-                    row(e, "injected", e.step_m,
-                        fmt::format("code_step_onset;rows={};dur_s={:.0f}", touched, e.duration_s));
+                    row(e, "injected", e.code_sigma_m,
+                        fmt::format("noise_onset;rows={};sats={};scope={};signal={};code_sigma_m={:.4f};"
+                                    "phase_sigma_m={:.5f};dur_s={:.0f}",
+                                    touched, n_sats, e.sat, e.signal.empty() ? std::string("all") : e.signal,
+                                    e.code_sigma_m, e.phase_sigma_m, e.duration_s));
             } else if (e.kind == "doppler_scale") {
                 // A band whose columns hold another band's measurements, as the band identity check sees it: the
                 // band's Doppler times the ratio of the two frequencies, for one constellation at one station while
@@ -703,6 +827,9 @@ namespace GnssProcessor {
             } else if (e.kind == "code_step") {
                 row(e, "released", e.duration_s,
                     fmt::format("code_step_end;epochs_stepped={}", st.n_window[i]));
+            } else if (e.kind == "noise") {
+                row(e, "released", e.duration_s,
+                    fmt::format("noise_end;epochs_noised={}", st.n_window[i]));
             } else if (e.kind == "doppler_scale") {
                 row(e, "released", e.duration_s,
                     fmt::format("doppler_scale_end;epochs_scaled={}", st.n_window[i]));
@@ -803,7 +930,7 @@ namespace GnssProcessor {
         bool any_scenario = false;
         for (const auto& e : st.events)
             any_scenario = any_scenario || e.kind == "sat_health" || e.kind == "station_step"
-                           || e.kind == "code_step" || e.kind == "doppler_scale"
+                           || e.kind == "code_step" || e.kind == "doppler_scale" || e.kind == "noise"
                            || (e.kind == "outage"
                                && (e.sat == "all" || !e.signal.empty() || actsOnReturn(e)));
         if (any_scenario) {
@@ -819,6 +946,11 @@ namespace GnssProcessor {
                       st.n_outage_return_obs, st.health_readers, st.n_health_spans,
                       st.n_health_obs_removed, st.n_station_steps, st.n_station_returns);
         }
+        bool any_noise = false;
+        for (const auto& e : st.events) any_noise = any_noise || e.kind == "noise";
+        if (any_noise)
+            log->info("Network (fault inject): noise: {} observable(s) moved by a draw over the run.",
+                      st.n_noise_obs);
 
         if (!never.empty()) {
             // Same rule as the simulator's scripted schedule: a leg whose event did

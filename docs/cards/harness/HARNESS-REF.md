@@ -429,3 +429,18 @@ Each is an event at both edges: an `INJECT` row with action `injected` at onset 
 `scripts/event_leg.py` now defaults to `config/golden/golden_sim_refound.json` (sim seeds add `--extra '{"network":{"start_offset_hours":0.504167}}'`, or keep a base that sets it), writes under `--runs-root` or `RAPID_RUNS_ROOT`, takes a list of events or `@file` for `--event`, and arms `resume_rxcb_lin_restore` only where `rx_code_bias_datum` is off.
 
 **The standing matrix.** `scripts/scenario_matrix.py seed|make|run|grade|report` runs the frozen rows of `scripts/smx/matrix.json` (one event per row on a converged seed, event minus a matched null, bars frozen before the run) on each clock-level posture, for any Release exe, and writes one table per exe to `D:/GnssProcessorSupport/gates/smx/<label>/report.md`; `report --control <label2>` compares two labels made with the same exe and must read IDENTICAL. The recipe and the bars are in the card, sections 5 and 6.
+
+---
+
+## 2026-12-17: whole-station shapes (a code step at every satellite, the noise kind)
+
+Two shapes for the station-fault desk study (`D:/GnssProcessorSupport/gates/station_faults_2026-12-17/STATION_FAULT_SPEC.md`, section 3.3), default off and byte-identical when `network.inject` is absent. A schedule that loaded before loads to the same events and acts the same: `code_step` with one satellite and a positive duration is unchanged, and its onset row keeps its text.
+
+| kind | fields | acts on |
+|---|---|---|
+| `code_step` (wider scope) | `sat` "all" or a constellation's letter ("G") besides one satellite; optional `signal`, one code observable ("C1C"); `duration_s` 0 holds the step to the run end (a negative one is refused) | `step_m` metres on the code observables in scope at the station, the phase, Doppler and strength untouched: a receiver code bias step on one signal at every satellite, or, on every code signal, a receiver clock step seen by the code alone |
+| `noise` | `station`; `sat` as above (empty is "all"); optional `signal`, one code or phase observable; `code_sigma_m`, `phase_sigma_m` (metres, at least one positive); `duration_s` (0: to the run end) | white Gaussian noise drawn afresh at every epoch on each code and phase observable in scope (the phase as cycles of its wavelength), the same sigma at every elevation; the producer's weights do not know of it |
+
+The noise draw (`networkInjectNoiseDraw`, `include/network/carry/Inject.hpp`) is a function of the event's index, the station, the satellite, the observable and the epoch to the millisecond: FNV-1a and splitmix64 on the key, Box-Muller on two 53-bit uniforms, written out so that it does not depend on the standard library's normal distribution. A rerun draws the same values; two observables, two epochs or two events draw independently. The run end adds one line when a noise event is scheduled (`noise: N observable(s) moved by a draw over the run`); a noise event with a positive duration has a `released` row like the other windowed kinds.
+
+Unit cases: `tests/network/test_network_inject_station_faults.cpp` (suites `NetworkInjectStationFaultsConfig`, `NetworkInjectStationFaultsRejects`, `NetworkInjectStationFaults`); the line-of-sight case of `GrossLosEmitEdgesInject` now reads a duration of 0 as the run end and refuses a negative one. Ledger rows: `network.inject.events[].code_sigma_m` and `phase_sigma_m`.
