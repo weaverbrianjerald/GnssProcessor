@@ -8978,29 +8978,38 @@ namespace GnssProcessor {
             NetworkConfig& vnc = (*network_config_);
             vnc.station_verdict = jval<bool>(json, "network.station_verdict", "station_verdict", false);
             vnc.station_verdict_plant.clear();
+            int n_back = 0;   // planted verdicts with a return time ("STATION@out@back")
             if (jhas(json, "network.station_verdict_plant", "station_verdict_plant")) {
                 const nlohmann::json& rows = jsection(json, "network.station_verdict_plant", "station_verdict_plant");
                 if (!rows.is_array())
                     throw std::runtime_error("network.station_verdict_plant must be an array of \"STATION@tow\" "
-                                             "entries.");
+                                             "or \"STATION@out@back\" entries.");
                 for (const auto& v : rows) {
                     const std::string e = v.is_string() ? v.get<std::string>() : std::string();
                     const std::size_t at = e.find('@');
-                    double tow = 0.0;
-                    bool ok = at != std::string::npos && at > 0 && at + 1 < e.size();
-                    if (ok) {
+                    const std::size_t at2 = at == std::string::npos ? std::string::npos : e.find('@', at + 1);
+                    // A time of week in seconds, the whole of [b, end).
+                    const auto towOf = [&e](std::size_t b, std::size_t end, double& out) {
+                        if (b >= end) return false;
                         try {
                             std::size_t used = 0;
-                            tow = std::stod(e.substr(at + 1), &used);
-                            ok = used == e.size() - at - 1 && std::isfinite(tow) && tow >= 0.0;
+                            out = std::stod(e.substr(b, end - b), &used);
+                            return used == end - b && std::isfinite(out) && out >= 0.0;
                         } catch (const std::exception&) {
-                            ok = false;
+                            return false;
                         }
-                    }
+                    };
+                    double tow = 0.0;
+                    double back = -1.0;
+                    bool ok = at != std::string::npos && at > 0
+                              && towOf(at + 1, at2 == std::string::npos ? e.size() : at2, tow);
+                    if (ok && at2 != std::string::npos) ok = towOf(at2 + 1, e.size(), back) && back > tow;
                     if (!ok)
                         throw std::runtime_error(fmt::format("network.station_verdict_plant entry '{}' is not "
-                                                             "\"STATION@tow\" (a station name, '@', a time of week "
-                                                             "in seconds).", v.dump()));
+                                                             "\"STATION@tow\" or \"STATION@out@back\" (a station "
+                                                             "name, '@', a time of week in seconds, and for a return "
+                                                             "'@' and a later time of week).", v.dump()));
+                    if (back >= 0.0) ++n_back;
                     vnc.station_verdict_plant.push_back(e);
                 }
             }
@@ -9032,6 +9041,13 @@ namespace GnssProcessor {
                           "horizontally and 4 cm vertically, else at the position it settled at (adopted); not settled "
                           "3 hours after its out edge, or out a third time, it stays out to the end.");
             }
+            if (n_back > 0 && !vnc.station_verdict_return)
+                throw std::runtime_error("network.station_verdict_plant: an entry \"STATION@out@back\" brings the "
+                                         "station back, which requires network.station_verdict_return.");
+            if (n_back > 0)
+                log->info("Network: {} planted verdict(s) carry a return time (\"STATION@out@back\"): the station is "
+                          "out from the epoch after the first time and back at its held coordinate at the second, "
+                          "cold, without a station-user.", n_back);
         }
 
         // Constraint-aware global σ̂₀ (docs/record/SPEC_prior_residual_census.md §14.4).  The

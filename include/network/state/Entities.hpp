@@ -808,6 +808,9 @@ struct StationVerdictRecord {
     double out_tow{-1.0};            ///< The epoch the station went out.
     double out_t{0.0};               ///< The congruence t that confirmed it (0 when planted).
     bool   planted{false};           ///< It went out on a planted verdict.
+    /// That planted verdict's return time (time of week; -1 none): "STATION@out@back" brings the station back at
+    /// its held coordinate at that epoch, cold, without a station-user.  Not in the snapshot.
+    double planted_back_tow{-1.0};
     // The return (network.station_verdict_return); untouched with it off.
     int    out_edges{0};             ///< Out edges in the run (by the rule or planted).
     int    adoptions{0};             ///< Times its held coordinate was replaced by a settled position.

@@ -46,6 +46,18 @@ bool plantedAt(const std::vector<std::string>& plants, const std::string& name, 
     return false;
 }
 
+/// The return time of the planted verdict for @p name at @p tow ("STATION@out@back"); -1 for none.
+double plantedBackTow(const std::vector<std::string>& plants, const std::string& name, double tow) {
+    for (const std::string& p : plants) {
+        const std::size_t at = p.find('@');
+        if (at == std::string::npos || p.compare(0, at, name) != 0 || at != name.size()) continue;
+        char* end = nullptr;
+        if (std::abs(std::strtod(p.c_str() + at + 1, &end) - tow) >= 0.5) continue;
+        return end != nullptr && *end == '@' ? std::strtod(end + 1, nullptr) : -1.0;
+    }
+    return -1.0;
+}
+
 /// The median of @p v (the mean of the two middle values for an even count); 0 for none.
 double medianOf(std::vector<double> v) {
     if (v.empty()) return 0.0;
@@ -70,6 +82,7 @@ StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& r, const Stati
         r.out_tow = in.tow;
         r.out_t = 0.0;
         r.planted = true;
+        r.planted_back_tow = in.planted_back_tow;
         ++r.out_edges;
         e.out = true;
         return e;
@@ -121,6 +134,7 @@ void stationVerdictReturned(net::StationVerdictRecord& r, double now_s) {
     r.last_named_tow = -1.0;
     r.chronic_reported = false;
     r.planted = false;
+    r.planted_back_tow = -1.0;
 }
 
 std::vector<std::size_t> stationVerdictRuleS(const std::vector<long long>& links,
@@ -256,6 +270,7 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
             in.t = h->second->t;
         }
         in.planted = plantedAt(nc.station_verdict_plant, name, tow);
+        if (in.planted) in.planted_back_tow = plantedBackTow(nc.station_verdict_plant, name, tow);
         net::StationVerdictRecord& rec = net::put(sta_rows, StationId{si}, &net::StationState::verdict);
         const StationVerdictEdges e = stationVerdictStep(rec, in);
         if (e.guarded) ++c.sv_guarded;

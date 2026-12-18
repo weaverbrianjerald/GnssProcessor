@@ -124,6 +124,7 @@ struct StationVerdictCounters {
     long long sv_chronic = 0;              ///< Suspect episodes reported for lasting over an hour.
     long long sv_out = 0;                  ///< suspect -> out edges by the rule.
     long long sv_out_planted = 0;          ///< Stations taken out by a planted verdict.
+    long long sv_planted_backs = 0;        ///< Stations brought back at a planted return time ("STATION@out@back").
     long long sv_withheld_station_epochs = 0;  ///< Station-epochs whose observations the withhold removed.
     long long sv_withheld_records = 0;     ///< Observation records it removed.
     long long sv_root_barred = 0;          ///< Component elections whose datum receiver was chosen with a barred station passed over.
@@ -169,6 +170,7 @@ struct StationVerdictInput {
     bool                  calibrated = false; ///< ...against a calibrated sigma0 (not raw formal).
     double                t = 0.0;            ///< ...its t.
     bool                  planted = false;    ///< A planted verdict takes the station out at this epoch.
+    double                planted_back_tow = -1.0;   ///< That verdict's return time (time of week; -1 none).
 };
 
 /// The edges one step crossed.

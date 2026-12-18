@@ -4322,10 +4322,15 @@ namespace GnssProcessor {
          */
         bool station_verdict{ false };
         /**
-         * @brief Planted verdicts, a test hook (@c network.station_verdict_plant): entries
-         *        "STATION@tow" take the named station out at the epoch of that time of week
-         *        (its observations withheld from the next epoch), counted apart from the
-         *        verdicts the rules give.  Inert without @ref station_verdict.  Default empty.
+         * @brief Planted verdicts, the operator's command (@c network.station_verdict_plant):
+         *        an entry "STATION@tow" takes the named station out at the epoch of that time
+         *        of week (its observations withheld from the next epoch), counted apart from
+         *        the verdicts the rules give; it returns as any out station does (a settled
+         *        station-user, with @ref station_verdict_return).  An entry
+         *        "STATION@out@back" also brings it back at the epoch of the second time, at
+         *        its held coordinate, cold, without a station-user (an out-and-back); it
+         *        requires @ref station_verdict_return (the loader fails without it).  Inert
+         *        without @ref station_verdict.  Default empty.
          */
         std::vector<std::string> station_verdict_plant;
         /**
