@@ -881,6 +881,19 @@ struct StationPositionCarry {
     int    reborns{0};       ///< Re-births in the run.
 };
 
+/// A station's current absence from the solve, as the absent update of its carried rows sees it
+/// (network.coupling_absent_update; network/carry/CouplingAbsent.hpp).  Opened at the first epoch
+/// the station is out of the solve with carried rows, written at each absent epoch, read by the
+/// return's event (network.trace_station_return) and by the wet delay's re-coupling edge, and
+/// closed (reset) at the first harvest after the return.
+struct StationAbsentCarry {
+    int       epochs{0};          ///< Consecutive absent epochs with the update run (the card's coupling_absent_epochs).
+    double    present_s{0.0};     ///< The last epoch the station was harvested (continuous GPS s): the horizon's origin.
+    long long updates{0};         ///< Rows written by the update over the absence (exact and fallback).
+    int       fallback_rows{0};   ///< Rows written by the fallback at least once in the absence (their coupling cleared).
+    bool      expired{false};     ///< The family horizon passed: the rows were handed back with their present time.
+};
+
 struct StationState {
     Lifecycle seen;  ///< Decision D4; Absent: no owner computes a station presence edge on every run yet.
     /// The station's carried position offsets (network.station_position_prior; the struct
@@ -916,6 +929,10 @@ struct StationState {
     /// The station verdict (network.station_verdict): in, suspect or out, and the evidence of its last edge.
     /// ColdStart in the generic snapshot; carried in the station memory section (SV lines).
     std::optional<StationVerdictRecord> verdict;
+    /// The station's current absence as the absent update of its carried rows sees it (the struct
+    /// documents it).  Present only with network.coupling_absent_update, while the station is out of
+    /// the solve with carried rows, and at its return epoch.  ColdStart.
+    std::optional<StationAbsentCarry> coupling_absent;
     /// --- Slow channel of the declared per-station variance factor (QUEUE item 4 R2):
     /// an EWMA over emitted epochs.  The seam runs only after acceptance, so the factor
     /// freezes across withholds by construction.  Keyed by station index (the roster is

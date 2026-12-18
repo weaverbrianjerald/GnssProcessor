@@ -111,6 +111,35 @@
  * @ref GnssProcessor::NetworkGrossLosTallies "NetworkGrossLosTallies") and reported by @ref GnssProcessor::networkGrossLosColdBoundRunEnd "networkGrossLosColdBoundRunEnd".
  * Off (bound 0, the default), nothing on this path runs and the run is byte-identical.
  *
+ * ## The tested edges (@c network.gross_los_tested_edges)
+ *
+ * Without the key both edges of a declaration can act on evidence that does not hold: the declaring
+ * epoch is solved, emitted and harvested with the gross rows at full weight (the response runs after
+ * the harvest), and a release counts an epoch on which the line of sight's code cannot be tested.  On
+ * 2026 day 146 (gates/gross_row_2026-12-18/GROSS_ROW_EDGES.md) PARK00AUS to E33 was declared four times
+ * and released four times in ten minutes: two releases rested on an epoch with one code row whose
+ * residual was 0.000, and E33's emitted clock stepped -100 mm at the declaring epoch of a 57.5 m row.
+ * The key has three parts:
+ *
+ *  - **The declaring epoch.**  The within-epoch tier (stage 13, @ref GnssProcessor::networkWithinEpochAdapt "networkWithinEpochAdapt")
+ *    asks @ref GnssProcessor::networkGrossLosDeclaringNow "networkGrossLosDeclaringNow" which lines of sight this screen would
+ *    declare on the current solve, leaves every code row of each of them out of the epoch (the
+ *    post-fit code test's leave-out: σ x 1000 in the replay, phase kept) and re-solves once.  The
+ *    emission, the carry posterior and the harvest then read a solve without the rows.  The screen
+ *    declares those lines of sight at this epoch on the verdict of the solve that held the rows
+ *    (@ref GnssProcessor::GrossLosLeftOut "GrossLosLeftOut"), so the decision is taken once, and the emission's onset of each is
+ *    quiet (no product step, so no mark owed).
+ *  - **The release counts tested epochs only.**  A clear epoch adds to the clear streak only when the
+ *    line of sight has code on two bands or more and a residual over 1 mm (@ref GnssProcessor::GrossLosVerdict::testable "GrossLosVerdict::testable");
+ *    a clear reading that is not a test, and an epoch without the line of sight, neither count nor
+ *    reset the streak.  A reading over the release bar resets it as before, on one band too (a residual
+ *    the ionosphere did not take is evidence).  The absent-satellite expiry is unchanged.
+ *  - **A hold-off that grows.**  A line of sight declared again within @ref GnssProcessor::kGrossLosRedeclareWindow_s "kGrossLosRedeclareWindow_s"
+ *    of its last release needs @c gross_los_clear_epochs x 2^n tested epochs to release (n its
+ *    re-declarations inside the window, at most @ref GnssProcessor::kGrossLosHoldoffMaxEpochs "kGrossLosHoldoffMaxEpochs" epochs).
+ *
+ * Off (the default) nothing of the three runs, no event detail changes, and the run is byte-identical.
+ *
  * The epoch always emits: this is adapt-and-emit, and an epoch withhold would be
  * graded as an adaptation failure.  The per-LOS screen never drops a station or a
  * satellite.  Two optional sub-rules prune individual satellites from an
@@ -136,6 +165,7 @@
  * sight that RAIM already refloated this epoch has no further effect.
  */
 
+#include "network/qc/GrossLosTypes.hpp"  // GrossLosSample, GrossLosVerdict, GrossLosLeftOut
 #include "network/solve/Estimator.hpp"   // NetworkEstimator (reconstructStation / labels)
 #include "network/driver/RunTypes.hpp"    // NetStation / StationAssembly
 #include "rinex/MultiRinexSync.hpp"      // SyncedEpoch
@@ -254,6 +284,17 @@ struct NetworkGrossLosTallies {
     double    cold_v_over_max_m = 0.0;   ///< Largest post-fit code |v| (m) over the bound.
     double    cold_v_under_max_m = 0.0;  ///< Largest post-fit code |v| (m) under the bound inside the horizon, on a line of sight not declared: the run's clean-population maximum, i.e. the bound's margin.
     std::map<std::string, long long> cold_declared_by_los;  ///< Cold declarations per "STATION:SAT".
+    // --- The tested edges (all zero unless network.gross_los_tested_edges) -----------------
+    long long te_left_out = 0;          ///< Lines of sight whose code rows the within-epoch tier left out of their declaring epoch (landed re-solves).
+    long long te_resolves = 0;          ///< Within-epoch re-solves that landed (one per epoch with a left-out line of sight).
+    long long te_resolve_failed = 0;    ///< Re-solves that failed and were undone (the rows stayed in that epoch).
+    long long te_budget_left = 0;       ///< Epochs on which the tier's re-solve budget was spent before this class.
+    long long te_left_declared = 0;     ///< Left-out lines of sight the screen then declared (the decision taken once).
+    long long te_left_not_declared = 0; ///< Left-out lines of sight a guard of the screen then held (left out for one epoch, not declared).
+    long long te_declared_in_solve = 0; ///< Declarations with the rows still in the declaring epoch's solve (no left-out: the class did not run, failed, or the decision differed).
+    long long te_untested_epochs = 0;   ///< Epochs of a standing declaration with a clear reading that is not a test, or without the line of sight (neither counted nor reset).
+    long long te_redeclared = 0;        ///< Declarations within the re-declaration window of the line of sight's last release.
+    long long te_holdoff_max_ep = 0;    ///< Largest clear requirement the hold-off set, in epochs.
 };
 
 /**
@@ -279,37 +320,6 @@ struct NetworkGrossLosTallies {
 double networkGrossLosUndoDeweight(double r_folded, double scale);
 
 /**
- * @brief One code row of a line of sight, as the pure decision rule sees it.
- */
-struct GrossLosSample {
-    std::string signal;      ///< The row's observation code, from its contribution tag; empty when the tag names no signal.
-    double      r{0.0};      ///< @f$|v|\sqrt{w}@f$: the residual in units of the row's own σ.
-    double      v_m{0.0};    ///< The signed residual, metres (event detail only).
-};
-
-/**
- * @brief The per-epoch verdict on one line of sight.  @see networkGrossLosAssess
- */
-struct GrossLosVerdict {
-    bool        over{false};     ///< The epoch's evidence clears the declaration bar.
-    bool        under_clear{false}; ///< Every code row sits under the clear bar (the release evidence).
-    int         n_rows{0};       ///< Code rows examined.
-    int         n_over{0};       ///< Code rows above @c k.
-    double      r_max{0.0};      ///< Largest standardized residual on the LOS.
-    double      v_abs_max{0.0};  ///< Largest |v| (metres) on the LOS.
-    std::string signals;         ///< ';'-joined distinct non-empty signal labels of the rows over @c k (event detail).
-    /// The bar this verdict was taken at: @c min_rows under the fixed rule,
-    /// @c min(min_rows, n_rows) under the available one.  Written to the
-    /// event detail so a declaration states the bar it cleared rather than the
-    /// configured constant.
-    int         min_rows_eff{0};
-    /// The evidence clears the available bar and the LOS has fewer code rows than the
-    /// configured @c min_rows: the population the fixed rule cannot reach.
-    /// Computed under either rule, so an arm with the fixed rule still reports it.
-    bool        short_over{false};
-};
-
-/**
  * @brief Pure function: adjudicate one line of sight's code rows for this epoch.
  *
  * The rule is a free function so it can be unit-tested without a network.
@@ -323,6 +333,9 @@ struct GrossLosVerdict {
  *    to release: a line of sight sitting there keeps its current disposition,
  *    which is what gives the hysteresis effect.  An empty row set gives
  *    @c under_clear = false for the same reason: absence is not evidence of health.
+ *
+ * It also fills @ref GnssProcessor::GrossLosVerdict::n_bands "n_bands" and @ref GnssProcessor::GrossLosVerdict::testable "testable", which only
+ * @c network.gross_los_tested_edges reads.
  *
  * @param rows        This LOS's code rows this epoch (may be empty).
  * @param k           Declaration bar, in units of the row's own σ.
@@ -366,7 +379,49 @@ struct GrossLosState {
     /// memory of a warm resume: a resumed run marks a standing declaration once, at its first
     /// epoch, which is the edge its own stream sees.
     bool   emit_out{false};
+    /// Re-declarations inside @ref GnssProcessor::kGrossLosRedeclareWindow_s "kGrossLosRedeclareWindow_s" of the last release: the hold-off's
+    /// exponent (@c network.gross_los_tested_edges only; @ref GnssProcessor::networkGrossLosNoteDeclare "networkGrossLosNoteDeclare").
+    int    redeclare_n{0};
+    /// Continuous seconds of the line of sight's last release; negative = none
+    /// (@c network.gross_los_tested_edges only; @ref GnssProcessor::networkGrossLosNoteRelease "networkGrossLosNoteRelease").
+    double last_release_s{-1.0};
+    /// Untested epochs of the standing declaration (@c network.gross_los_tested_edges only; release event
+    /// detail).  These three are not carried by the station memory of a warm resume: a resumed run starts
+    /// the hold-off afresh.
+    int    untested_ep{0};
 };
+
+/// A line of sight declared again within this many seconds of its last release takes a longer hold-off
+/// (@c network.gross_los_tested_edges).
+inline constexpr double kGrossLosRedeclareWindow_s = 1800.0;
+/// The hold-off's largest clear requirement, in tested epochs.
+inline constexpr int kGrossLosHoldoffMaxEpochs = 16;
+
+/**
+ * @brief Pure function: the clear requirement of a declaration under the growing hold-off.
+ * @param clear_epochs @c gross_los_clear_epochs (at least 1).
+ * @param redeclare_n  The line of sight's re-declarations inside the window (0 = a first declaration).
+ * @return @p clear_epochs x 2^redeclare_n, at most @ref kGrossLosHoldoffMaxEpochs and never under
+ *         @p clear_epochs.
+ */
+int networkGrossLosHoldoffClearEpochs(int clear_epochs, int redeclare_n);
+
+/**
+ * @brief Pure function: record a declaration for the hold-off.  A declaration within
+ *        @ref kGrossLosRedeclareWindow_s of the last release raises @c redeclare_n by one; a later one, or a
+ *        first one, sets it to 0.  @c untested_ep restarts.
+ * @param s     [in/out] the line of sight's carried state.
+ * @param now_s This epoch's continuous seconds (week x 604800 + TOW).
+ * @return true when the declaration fell inside the window.
+ */
+bool networkGrossLosNoteDeclare(GrossLosState& s, double now_s);
+
+/**
+ * @brief Pure function: record a release for the hold-off (@c last_release_s = @p now_s).
+ * @param s     [in/out] the line of sight's carried state.
+ * @param now_s This epoch's continuous seconds.
+ */
+void networkGrossLosNoteRelease(GrossLosState& s, double now_s);
 
 /**
  * @brief Pure function: advance one line of sight's emission-exclusion edge by one screened
@@ -460,13 +515,18 @@ enum class GrossLosEdge {
  *                      whole-station stand-down (@c network.gross_los_max_station_frac),
  *                      a stood-down satellite or a standing station-level
  *                      declaration (@c network.gross_los_station_tier).
+ * @param count_tested_only @c network.gross_los_tested_edges: while declared, a clear reading whose verdict is
+ *                      not @ref GnssProcessor::GrossLosVerdict::testable "testable" neither counts toward the release nor resets
+ *                      the clear streak (it returns @c None and adds one to @c untested_ep); a reading not
+ *                      under the release bar resets the streak whatever its bands.  False (the default)
+ *                      keeps the original rule.
  * @return the edge, if any; @c GrossLosEdge::Suppressed when a guard held a
  *         complete declaration (a population with its own run-end counter, so a
  *         guard is never silent).
  */
 GrossLosEdge networkGrossLosStep(GrossLosState& s, const GrossLosVerdict& v,
                                  int declare_epochs, int clear_epochs, double tow,
-                                 bool allow_declare = true);
+                                 bool allow_declare = true, bool count_tested_only = false);
 
 /// The edge a @ref GnssProcessor::networkGrossLosColdStep "networkGrossLosColdStep" transition produced.
 enum class GrossLosColdEdge {
@@ -578,6 +638,29 @@ void networkGrossLosAct(NetworkRunContext& ctx,
 
 struct NetworkRun;              // network/driver/Run.hpp
 struct NetworkEpoch;            // network/driver/Epoch.hpp
+
+/**
+ * @brief The lines of sight this screen would declare at this epoch on the solve @p x_s
+ *        (@c network.gross_los_tested_edges: the declaring epoch's leave-out).
+ *
+ * Called by the within-epoch tier (stage 13) on its current solve, before the emission, the carry
+ * install and the harvest.  It reads the same rows as the screen (the same walk and statistic), takes
+ * the same verdicts and applies the same declaration rules and guards on copies of the carried states:
+ * the cold-start bound inside the maturity horizon with the cold station guard, and the σ bar with its
+ * streak, the maturity horizon, the whole-station stand-down, the satellite stand-down and the station
+ * tier.  It writes nothing.  A line of sight already declared is not returned: its rows are already
+ * folded at the deweight.
+ *
+ * @param run          The run (read: ctx, config, stations, estimator).
+ * @param ep           The epoch (read: the assembly's rows and the epoch time).
+ * @param est_index_of Station to reduced-system index of the current solve (< 0 = absent).
+ * @param x_s          The current shared solution.
+ * @return One entry per line of sight that would be declared, with the verdict it would be declared on.
+ *         Empty when the screen or the key is off.
+ */
+std::vector<GrossLosLeftOut> networkGrossLosDeclaringNow(const NetworkRun& run, const NetworkEpoch& ep,
+                                                         const std::vector<int>& est_index_of,
+                                                         const Eigen::VectorXd& x_s);
 
 /**
  * @brief Run the gross-LOS screen for this epoch (the seam).

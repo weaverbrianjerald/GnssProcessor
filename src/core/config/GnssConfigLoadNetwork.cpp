@@ -5775,6 +5775,26 @@ namespace GnssProcessor {
                       "block (the cross-station half stays out); inert without the local "
                       "block, counted at the run end.");
         }
+        // The absent update of a station's carried rows: the exact route of a present
+        // station with no observation, so the update needs the exact rule.
+        network_config_->coupling_absent_update =
+            jval<bool>(json, "network.coupling_absent_update", "coupling_absent_update", false);
+        if (network_config_->coupling_absent_update) {
+            if (!network_carry_coupling_exact_update_)
+                throw std::runtime_error(
+                    "network.coupling_absent_update requires network.carry_coupling_exact_update = true "
+                    "(an absent station's rows take that rule's exact route on the stash in force).");
+            log->info("Network producer: network.coupling_absent_update = true: at each epoch a station "
+                      "is out of the solve, its carried wet delay and receiver code bias rows harvested at "
+                      "the stash in force take the exact route with no observation and are written back as "
+                      "harvested; a row the route cannot take gets its marginal variance plus q times the "
+                      "gap; the family horizon is unchanged.");
+        }
+        network_config_->trace_station_return =
+            jval<bool>(json, "network.trace_station_return", "trace_station_return", false);
+        if (network_config_->trace_station_return)
+            log->info("Network producer: network.trace_station_return = true: each return of a station "
+                      "writes TOPOLOGY sta_return_rows (its carried rows by route) and the run end counts them.");
         // The clock clone: the previous epoch's satellite clocks as one-epoch
         // border columns, so the exact rule's rows keep their clock coefficients and the
         // walk enters the border prior once.  It is a mode of the exact rule over the dense
@@ -8323,6 +8343,13 @@ namespace GnssProcessor {
                           "network.gross_los_emit_exclude is OFF, so the screen marks nothing "
                           "and the key is INERT.  Read this as a miswired arm, not as a null "
                           "result.");
+            gnc.gross_los_tested_edges =
+                jval<bool>(json, "network.gross_los_tested_edges",
+                           "gross_los_tested_edges", false);
+            if (gnc.gross_los_tested_edges && !gnc.gross_los_screen)
+                log->warn("Network (gross-LOS): network.gross_los_tested_edges is set while "
+                          "network.gross_los_screen is OFF, so the key is INERT.  Read this as a "
+                          "miswired arm, not as a null result.");
             if (!gnc.gross_los_screen
                 && (gnc.gross_los_min_rows_rule != NetworkGrossLosMinRowsRule::Fixed
                     || gnc.gross_los_bound || gnc.gross_los_emit_exclude
