@@ -71,6 +71,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <limits>
 #include <cstdio>
 #include <filesystem>
 #include <fmt/format.h>
@@ -5972,6 +5973,89 @@ namespace GnssProcessor {
         if (network_config_->zwd_climatology_alarm_m > 0.0 && !network_carry_zwd_)
             log->warn("Network: network.zwd_climatology_alarm_m is set without network.carry_zwd: the alarm reads "
                       "the carried wet delay, so it reads nothing on this run.");
+        // The stochastic constraint on the station positions (network/carry/StationPositionPrior).  The two birth
+        // sigmas have no default: with the prior on, a missing or non-positive value is an error, never a guess.
+        // The station-block interlock is checked with the other block interlocks below.
+        {
+            NetworkConfig& nc = *network_config_;
+            constexpr double kUnset = std::numeric_limits<double>::quiet_NaN();
+            nc.station_position_prior =
+                jval<bool>(json, "network.station_position_prior", "station_position_prior", false);
+            const double sig_h =
+                jval<double>(json, "network.station_position_sigma_h_m", "station_position_sigma_h_m", kUnset);
+            const double sig_u =
+                jval<double>(json, "network.station_position_sigma_u_m", "station_position_sigma_u_m", kUnset);
+            nc.station_position_q_h_m2_s =
+                jval<double>(json, "network.station_position_q_h_m2_s", "station_position_q_h_m2_s", 0.0);
+            nc.station_position_q_u_m2_s =
+                jval<double>(json, "network.station_position_q_u_m2_s", "station_position_q_u_m2_s", 0.0);
+            nc.station_position_frame =
+                jval<std::string>(json, "network.station_position_frame", "station_position_frame", "rate_nnt");
+            nc.station_position_sigma_h_m = std::isnan(sig_h) ? 0.0 : sig_h;
+            nc.station_position_sigma_u_m = std::isnan(sig_u) ? 0.0 : sig_u;
+            if (nc.station_position_prior) {
+                if (!(sig_h > 0.0) || !std::isfinite(sig_h))
+                    throw std::runtime_error("network.station_position_prior needs network.station_position_sigma_h_m, "
+                                             "a finite value above 0 (m): the birth sigma has no default.");
+                if (!(sig_u >= 0.0) || !std::isfinite(sig_u))
+                    throw std::runtime_error("network.station_position_prior needs network.station_position_sigma_u_m, "
+                                             "0 (up held at the coordinate) or a finite value above 0 (m).");
+            }
+            if (!(nc.station_position_q_h_m2_s >= 0.0) || !std::isfinite(nc.station_position_q_h_m2_s)
+                || !(nc.station_position_q_u_m2_s >= 0.0) || !std::isfinite(nc.station_position_q_u_m2_s))
+                throw std::runtime_error("network.station_position_q_h_m2_s and network.station_position_q_u_m2_s "
+                                         "must be finite and 0 or above (m^2/s).");
+            if (nc.station_position_frame != "rate_nnt" && nc.station_position_frame != "none")
+                throw std::runtime_error("network.station_position_frame must be \"rate_nnt\" or \"none\" (got \""
+                                         + nc.station_position_frame + "\").");
+            // The stations born at their own sigmas.  A malformed entry is an error, never a silent default: a
+            // station meant to be opened that stays at the network's sigma is the pin again.
+            nc.station_position_sigma_by_station.clear();
+            if (jhas(json, "network.station_position_sigma_by_station", "")) {
+                if (!nc.station_position_prior) {
+                    log->warn("Network: network.station_position_sigma_by_station is set without "
+                              "network.station_position_prior: it is read only with the prior, so it is ignored.");
+                } else {
+                    const nlohmann::json& arr = jsection(json, "network.station_position_sigma_by_station", "");
+                    if (!arr.is_array())
+                        throw std::runtime_error("network.station_position_sigma_by_station must be an array of "
+                                                 "objects such as {\"station\": \"S48000SIM\", \"sigma_h_m\": 0.05, "
+                                                 "\"sigma_u_m\": 0.10}.");
+                    std::set<std::string> roster;
+                    for (const StationConfig& sc : nc.stations) roster.insert(sc.name);
+                    std::set<std::string> seen;
+                    for (const auto& v : arr) {
+                        bool ok = v.is_object() && v.size() == 3 && v.contains("station") && v["station"].is_string()
+                                  && v.contains("sigma_h_m") && v["sigma_h_m"].is_number()
+                                  && v.contains("sigma_u_m") && v["sigma_u_m"].is_number();
+                        NetworkStationPositionSigma e;
+                        if (ok) {
+                            e.station   = v["station"].get<std::string>();
+                            e.sigma_h_m = v["sigma_h_m"].get<double>();
+                            e.sigma_u_m = v["sigma_u_m"].get<double>();
+                            ok = !e.station.empty() && e.sigma_h_m > 0.0 && std::isfinite(e.sigma_h_m)
+                                 && e.sigma_u_m >= 0.0 && std::isfinite(e.sigma_u_m);
+                        }
+                        if (!ok)
+                            throw std::runtime_error("network.station_position_sigma_by_station: each entry needs "
+                                                     "exactly \"station\" (a name), \"sigma_h_m\" (finite, above 0) "
+                                                     "and \"sigma_u_m\" (finite, 0 or above): " + v.dump());
+                        if ((e.sigma_u_m > 0.0) != (nc.station_position_sigma_u_m > 0.0))
+                            throw std::runtime_error("network.station_position_sigma_by_station: " + e.station
+                                                     + "'s sigma_u_m must be above 0 when network.station_position_"
+                                                       "sigma_u_m is, and 0 when it is 0 (up is carried or held for "
+                                                       "every station alike).");
+                        if (roster.count(e.station) == 0)
+                            throw std::runtime_error("network.station_position_sigma_by_station: " + e.station
+                                                     + " is not in network.stations.");
+                        if (!seen.insert(e.station).second)
+                            throw std::runtime_error("network.station_position_sigma_by_station: " + e.station
+                                                     + " is listed twice.");
+                        nc.station_position_sigma_by_station.push_back(std::move(e));
+                    }
+                }
+            }
+        }
         // The wet delay's event response: keep the carried value with an inflated sigma instead of erasing it
         // (a re-seed from one epoch carries that epoch's error on; standing invariant 1).  0 (default): erase.
         network_config_->zwd_event_inflate_m =
@@ -13905,6 +13989,21 @@ namespace GnssProcessor {
         // same test the receiver code-bias in-block interlock applies.
         const bool block_from_vehicle =
             network_config_->ambiguity_vehicle == NetworkAmbiguityVehicle::FloatKf;
+        // The station position prior has one route, the station's whitened block: a position is common
+        // to every row of the station, so a diagonal row beside the block would assert it twice.  Without a
+        // buildable block the prior could never act, so the arm is refused (armed-and-inert is not allowed).
+        if (network_config_->station_position_prior
+            && !((block_from_vehicle || network_phase_leveling_local_block_) && network_phase_leveling_
+                 && !network_carry_invariant_ && network_carry_conditional_coupling_)) {
+            log->error("Network: network.station_position_prior is REFUSED: it needs the station block "
+                       "(network.ambiguity_vehicle \"float_kf\" or network.phase_leveling_local_block, with "
+                       "network.phase_leveling and network.carry_conditional_coupling, without "
+                       "network.carry_invariant); on this posture phase_leveling={}, local_block={}, "
+                       "float_kf={}, carry_invariant={}, carry_conditional_coupling={}.",
+                       network_phase_leveling_, network_phase_leveling_local_block_, block_from_vehicle,
+                       network_carry_invariant_, network_carry_conditional_coupling_);
+            return false;
+        }
         // On the float vehicle every carried ambiguity of a station folds inside one whitened
         // block, so a diagonal wet-delay row beside it asserts the station-common direction
         // the block already asserts: the falsified double count of the diagonal carry.

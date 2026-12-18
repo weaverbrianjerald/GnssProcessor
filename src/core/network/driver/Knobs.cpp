@@ -186,6 +186,14 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.zwd_birth_sigma_m = nc.zwd_birth_prior_sigma_m;
     k.zwd_birth_mean_m  = nc.zwd_birth_prior_mean_m;
     k.zwd_clim_alarm_m  = nc.zwd_climatology_alarm_m;
+    // The station position prior rides the station block only (the loader refuses it without one).
+    k.pos_prior_on  = nc.station_position_prior && k.pl_blk_on;
+    k.pos_sigma_h_m = k.pos_prior_on ? nc.station_position_sigma_h_m : 0.0;
+    k.pos_sigma_u_m = k.pos_prior_on ? nc.station_position_sigma_u_m : 0.0;
+    k.pos_q_h       = k.pos_prior_on ? nc.station_position_q_h_m2_s : 0.0;
+    k.pos_q_u       = k.pos_prior_on ? nc.station_position_q_u_m2_s : 0.0;
+    k.pos_frame_nnt = k.pos_prior_on && nc.station_position_frame == "rate_nnt";
+    if (k.pos_prior_on) k.pos_sigma_by_station = nc.station_position_sigma_by_station;
     k.iono_blk_on     = k.iono_blk && k.pl_blk_on;
     k.rxclk_blk_on    = k.rxclk_blk && k.pl_blk_on;
     k.rxcb_blk_on     = k.rxcb_blk && k.pl_blk_on && k.rx_cb_on;

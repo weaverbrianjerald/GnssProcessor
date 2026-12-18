@@ -140,9 +140,15 @@ struct LocalBlockCol {
     /// The entry is one of the station's carried eq34 receiver phase-bias columns
     /// (@c network.phase_datum_eq34_rpb_in_block).  Telemetry only, like @c is_rx_cb: it
     /// splits @c pl_blk_rxpb_cols / @c pl_blk_rxpb_missing_cross out of the ambiguity
-    /// population and names the row's kind.  Last member and default false, so every existing
-    /// brace-init keeps its meaning.
+    /// population and names the row's kind.  Default false, so every existing brace-init keeps
+    /// its meaning.
     bool              is_rx_pb{false};
+    /// The entry is one of the station's carried position offsets, east, north or up
+    /// (@c network.station_position_prior).  Telemetry only, like @c is_pc: a refused column
+    /// is recorded in @c R.pos_refused so the station gets the backstop row, and the flag names
+    /// the row's kind.  Last member and default false, so every existing brace-init keeps its
+    /// meaning.
+    bool              is_rx_pos{false};
 };
 
 /**
@@ -151,8 +157,8 @@ struct LocalBlockCol {
  *        already reads).
  * @param c The block column.
  * @return @c BlockZwdCarry, @c BlockIonoCarry, @c BlockRxClockCarry (an ISB included),
- *         @c BlockRxCbCarry, @c BlockRxPbCarry, @c BlockPhaseColourCarry, or @c BlockAmbiguityCarry for a
- *         column with no flag.
+ *         @c BlockRxCbCarry, @c BlockRxPbCarry, @c BlockPhaseColourCarry, @c BlockRxPositionCarry, or
+ *         @c BlockAmbiguityCarry for a column with no flag.
  */
 ContributionKind localBlockColKind(const LocalBlockCol& c);
 

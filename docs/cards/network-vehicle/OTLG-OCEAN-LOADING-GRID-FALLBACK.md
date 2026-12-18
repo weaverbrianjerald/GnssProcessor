@@ -5,8 +5,8 @@
 - **id:** OTLG
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Seven of the 55 network stations and four of the 17 user receivers have no ocean loading record in the registry and run without loading, up to 61 mm of height. The EOT20 grid (`data_download.nc_path`) serves them; its runs of 2026-12-07 pass on integers and height. It keeps the daily shift that `otl_remove_diurnal_translation` takes out of the registry's loading, 10 to 18 mm on a day like 2026 day 153, so it is armed only together with the new key `model_corrections.otl_grid_remove_diurnal_translation`. The grid is wrong by up to 0.5 m in eastern North America; `model_corrections.otl_grid_max_departure_mm` refuses it there. Both keys built 2026-12-07; armed with the grid in the field reference files. Run together the same day (section 7): every line passes but two, both CIBG00IDN on day 145. Inland in the western United States the grid's diurnal band is 25 to 30 % larger than the registry's, in phase, 8 to 18 mm of height in Oregon, and the check cannot see it. Single-receiver runs there follow the registry (factor 0.98 +- 0.08), and the grid leaves about half the loading (section 8, 2026-12-16).
-- **dates in the text:** 2026-12-07, 2026-12-16
+- **summary:** Seven of the 55 network stations and four of the 17 user receivers have no ocean loading record in the registry and run without loading, up to 61 mm of height. The EOT20 grid (`data_download.nc_path`) serves them; its runs of 2026-12-07 pass on integers and height. It keeps the daily shift that `otl_remove_diurnal_translation` takes out of the registry's loading, 10 to 18 mm on a day like 2026 day 153, so it is armed only together with the new key `model_corrections.otl_grid_remove_diurnal_translation`. The grid is wrong by up to 0.5 m in eastern North America; `model_corrections.otl_grid_max_departure_mm` refuses it there. Both keys built 2026-12-07; armed with the grid in the field reference files. Run together the same day (section 7): every line passes but two, both CIBG00IDN on day 145. Inland in the western United States the grid's diurnal band is 25 to 30 % larger than the registry's, in phase, 8 to 18 mm of height in Oregon, and the check cannot see it. Single-receiver runs there follow the registry (factor 0.98 +- 0.08), and the grid leaves about half the loading (section 8, 2026-12-16). Three of the seven network stations have a registry record 4 to 162 m away under a sibling name, which the name match misses, and none of the seven gets horizontal loading, up to 21 mm of amplitude at WARK00NZL (section 9, 2026-12-17).
+- **dates in the text:** 2026-12-07, 2026-12-16, 2026-12-17
 - **knobs / posture:** `data_download.nc_path`, `model_corrections.otl_grid_remove_diurnal_translation` and `model_corrections.otl_grid_max_departure_mm` 2 (ledger rows ARMED): the field reference files of both lineages.
 - **code:** `removeOtlDiurnalTranslation` with `OtlTranslationRows::UpOnly` (`src/core/corrections/OceanTideModel.cpp`), the source chain (`Geometry::loadData`, `src/core/model/ModelGeometry.cpp`), the check (`otlGridDeparture`, same file as the removal), its refusal and the line that counts the sources (`src/core/corrections/OceanTideSource.cpp`); tests `tests/test_otl_grid_translation.cpp`, `tests/test_otl_grid_check.cpp`. Branch `corr/otl-grid-shift-2026-12-07`.
 - **source:** the managing session's order of 2026-12-07; the study `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/OCEAN_LOADING.md`; card [OTL](../../record/refound/OTL_ocean_tide_loading_source_2026-10-16.md).
@@ -227,3 +227,28 @@ forecast before the runs. Result: `WITNESS_FORECAST.md` and `out/witness_ppp.txt
   the registry's here.
 - So where a registry record lies within about 100 km, a record borrowed from the three nearest is the better fallback
   in this region: 0.3 to 0.5 mm rms of height when each record is left out in turn (73 records, Oregon).
+
+## 9. Three grid stations have a record under a sibling name; no grid station gets horizontal loading (2026-12-17)
+
+Found in passing while measuring the coordinate errors that a station position prior must state
+(`D:/GnssProcessorSupport/gates/station_position_2026-12-17/COORDINATE_ERRORS.md`, section 3; script
+`qs_grid_horizontal.py`, output `out/grid_stations_horizontal.txt`). Read from the registry files and the source; nothing
+run, no code changed.
+
+- **Three records missed by the name.** The registry (`igs20_SIF.json`, `ncn20_SIF.json`) holds a record with ocean
+  loading at the place of three of the seven network stations of section 1, under a sibling name: NYAL00NOR 162 m from
+  NYA200NOR, WTZA00DEU 66 m from WTZS00DEU, GOPE00CZE 4 m from GOP600CZE. `Geometry::loadData` finds a record by the
+  marker's four-character name (`find(station_name, &station_ecef)`; the position only confirms a name match), so these
+  three take the grid. Ocean loading changes over tens of kilometres: a record 4 to 162 m away is the station's own.
+- **No grid station gets horizontal loading.** The grid holds height only (`OceanTideSource::Grid`), so all seven run
+  without horizontal ocean loading. The sum of the 11 constituent amplitudes of the nearest record bounds what is left
+  out, east / north: WARK00NZL 18.1 / 21.2 mm (AUCK00NZL, 24 km), GAMB00PYF 7.6 / 14.7 (TAH100PYF, 1,642 km: a rough
+  bound only), the other five 7.0 to 7.9 / 8.7 to 12.6 (the three sibling records, POTS00DEU at 124 km for LEIJ00DEU,
+  PTBB00DEU at 276 km for FFMJ00DEU). At the stations with a record of their own the larger of the two sums has a
+  median of 13.7 mm. The engine's horizontal loading at a registry station is within 0.4 to 1.5 mm of IERS HARDISP (card
+  OTL section 2).
+- **Why it matters now.** A tight prior on station positions (the station verdict's next step) must either follow this
+  daily motion or state a horizontal sigma loose enough for it at these seven stations. Two remedies, neither built nor
+  measured: a record within a short distance when the name does not match (the three siblings at once; AUCK00NZL at
+  24 km for WARK00NZL is a judgement), and a horizontal source for the rest (the borrowed records of section 8 do not
+  suit GAMB00PYF, 1,642 km from the nearest). The four user receivers without a record (section 1) were not searched.

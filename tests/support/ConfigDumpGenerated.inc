@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 656 public const getters without arguments; 1649 dump statements.
+// 656 public const getters without arguments; 1659 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -12,6 +12,7 @@
 //   getNetworkConfig.inject.events (std::vector<NetworkInjectEvent>: size, then each element)
 //   getNetworkConfig.sat_phase_bias_q_classes (std::vector<NetworkPbQClass>: size, then each element)
 //   getNetworkConfig.clock_anchor_q_classes (std::vector<NetworkClockQClass>: size, then each element)
+//   getNetworkConfig.station_position_sigma_by_station (std::vector<NetworkStationPositionSigma>: size, then each element)
 //
 // Credentials (printed as <set> or <empty>, never as their text):
 //   getRealTimeConfig.ntrip_password
@@ -1385,6 +1386,22 @@ add("getNetworkConfig.sat_phase_bias_drift.level", cfg.getNetworkConfig().sat_ph
 add("getNetworkConfig.zwd_birth_prior_sigma_m", cfg.getNetworkConfig().zwd_birth_prior_sigma_m);
 add("getNetworkConfig.zwd_birth_prior_mean_m", cfg.getNetworkConfig().zwd_birth_prior_mean_m);
 add("getNetworkConfig.zwd_climatology_alarm_m", cfg.getNetworkConfig().zwd_climatology_alarm_m);
+add("getNetworkConfig.station_position_prior", cfg.getNetworkConfig().station_position_prior);
+add("getNetworkConfig.station_position_sigma_h_m", cfg.getNetworkConfig().station_position_sigma_h_m);
+add("getNetworkConfig.station_position_sigma_u_m", cfg.getNetworkConfig().station_position_sigma_u_m);
+add("getNetworkConfig.station_position_q_h_m2_s", cfg.getNetworkConfig().station_position_q_h_m2_s);
+add("getNetworkConfig.station_position_q_u_m2_s", cfg.getNetworkConfig().station_position_q_u_m2_s);
+add("getNetworkConfig.station_position_frame", cfg.getNetworkConfig().station_position_frame);
+{
+    const auto& v1_ = cfg.getNetworkConfig().station_position_sigma_by_station;
+    add("getNetworkConfig.station_position_sigma_by_station.size", v1_.size());
+    for (std::size_t i1_ = 0; i1_ < v1_.size(); ++i1_) {
+        const std::string p1_ = std::string("getNetworkConfig.station_position_sigma_by_station") + "[" + std::to_string(i1_) + "]";
+        add(p1_ + ".station", v1_[i1_].station);
+        add(p1_ + ".sigma_h_m", v1_[i1_].sigma_h_m);
+        add(p1_ + ".sigma_u_m", v1_[i1_].sigma_u_m);
+    }
+}
 add("getNetworkConfig.second_code_channel", cfg.getNetworkConfig().second_code_channel);
 add("getNetworkConfig.second_code_signals", cfg.getNetworkConfig().second_code_signals);
 add("getNetworkConfig.second_code_sigma_scale", cfg.getNetworkConfig().second_code_sigma_scale);

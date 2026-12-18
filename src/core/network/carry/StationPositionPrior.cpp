@@ -1,0 +1,418 @@
+/**
+ * @file StationPositionPrior.cpp
+ * @brief The stochastic constraint on the station positions: the block columns, the birth and
+ *        backstop rows, the harvest with the frame condition, the trace and the run-end report
+ *        (see network/carry/StationPositionPrior.hpp).
+ */
+
+#include "network/carry/StationPositionPrior.hpp"
+
+#include "config/NetworkConfigTypes.hpp"            // NetworkStationPositionSigma
+
+#include "network/assembly/Contributions.hpp"     // RowTag, makeRowTag
+#include "network/assembly/StationBuild.hpp"      // StationBuild, StationCarryFrame, networkGrowBlockRows
+#include "network/carry/Coupling.hpp"             // LocalBlockCol
+#include "network/carry/LocalCarryHarvest.hpp"    // HarvestBorder, StationHarvestBlock, networkHarvestColumn
+#include "network/diag/RunTraces.hpp"             // the trace stream
+#include "network/driver/Epoch.hpp"
+#include "network/driver/Run.hpp"
+#include "network/driver/RunTypes.hpp"            // StationAssembly, NetStation, LocalCarry
+#include "network/runend/RunEnd.hpp"
+#include "network/state/Entities.hpp"
+#include "network/state/RunContext.hpp"
+#include "math/Coordinates.hpp"
+
+#include <fmt/format.h>
+#include <spdlog/spdlog.h>
+
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <limits>
+#include <map>
+#include <optional>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+namespace GnssProcessor {
+
+namespace {
+
+/// The axis names, in slot order (the split rotates the slots to east, north and up).
+constexpr const char* kPositionAxisName[3] = {"east", "north", "up"};
+
+/// The random walk of axis @p a (m^2/s): the horizontal rate for east and north.
+double positionAxisQ(const NetworkKnobs& k, int a) { return a < 2 ? k.pos_q_h : k.pos_q_u; }
+
+/// The ENU-to-ECEF rotation at a station (columns: east, north, up in ECEF).
+Eigen::Matrix3d positionEnuToEcefAt(const Eigen::Vector3d& ecef_sta) {
+    const Coordinates::Llh llh = Coordinates::ecefToLlh(ecef_sta);
+    return Coordinates::enuToEcefMatrix(llh.lat_rad, llh.lon_rad);
+}
+
+/// The median of a copy of @p v (0 for an empty set; the mean of the two middle values for an
+/// even count).
+double positionMedian(std::vector<double> v) {
+    if (v.empty()) return 0.0;
+    const std::size_t h = v.size() / 2;
+    std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(h), v.end());
+    const double hi = v[h];
+    if (v.size() % 2 == 1) return hi;
+    const double lo = *std::max_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(h));
+    return 0.5 * (lo + hi);
+}
+
+}  // namespace
+
+Eigen::Vector3d stationPositionFrameMean(const std::vector<Eigen::Vector3d>& d_ecef) {
+    if (d_ecef.size() < 2) return Eigen::Vector3d::Zero();
+    Eigen::Vector3d s = Eigen::Vector3d::Zero();
+    for (const Eigen::Vector3d& d : d_ecef) s += d;
+    return s / static_cast<double>(d_ecef.size());
+}
+
+Eigen::Vector3d stationPositionEnuOf(const Eigen::Vector3d& d_ecef, const Eigen::Vector3d& ecef_sta) {
+    return positionEnuToEcefAt(ecef_sta).transpose() * d_ecef;
+}
+
+const NetworkStationPositionSigma* stationPositionOwnSigma(const NetworkKnobs& k, const std::string& station) {
+    for (const NetworkStationPositionSigma& e : k.pos_sigma_by_station)
+        if (e.station == station) return &e;
+    return nullptr;
+}
+
+double stationPositionBirthSigma(const NetworkKnobs& k, const std::string& station, int axis) {
+    const NetworkStationPositionSigma* own = stationPositionOwnSigma(k, station);
+    if (own != nullptr) return axis < 2 ? own->sigma_h_m : own->sigma_u_m;
+    return axis < 2 ? k.pos_sigma_h_m : k.pos_sigma_u_m;
+}
+
+// ---- PASS B station steps ----
+
+void networkStationPositionBlockCols(StationCarryFrame& carry) {
+    // ---- From the station build ----
+    StationBuild& build = carry.build;
+    const NetworkRunContext& ctx = build.ctx;
+    const double pl_now_s = build.clock.pl_now_s;
+    const int i = build.i;
+    const NetStation& st = build.st;
+    const std::map<int, int>& h2local = build.R.h2local;
+    const bool legacy_local_inject = carry.legacy_local_inject;
+    const bool do_amb_carry = carry.do_amb_carry;
+    std::vector<LocalBlockCol>& pos_bc = carry.pos_bc;   // written
+    // ---- End of the bindings ----
+    if (!ctx.knobs.pos_prior_on) return;
+    // The block is built only where the station's carry injects; elsewhere every axis with a
+    // carry takes the backstop row in networkStationPositionRows.
+    if (!(legacy_local_inject && do_amb_carry)) return;
+    const net::StationPositionCarry* pc =
+        net::get(ctx.entities.stations, StationId{i}, &net::StationState::pos);
+    if (pc == nullptr) return;   // no carry yet: birth rows
+    for (int a = 0; a < 3; ++a) {
+        const int slot = st.params.position[static_cast<std::size_t>(a)];
+        if (slot < 0) continue;
+        const auto hit = h2local.find(slot);
+        if (hit == h2local.end()) continue;   // held (up at sigma 0) or no weighted row
+        const std::optional<LocalCarry>& ent = pc->enu[static_cast<std::size_t>(a)];
+        if (!ent) continue;                   // not carried yet: birth row
+        // A position outlives a data gap: no horizon, the gap adds q times its length.
+        const double gap = std::max(0.0, pl_now_s - ent->last_seen_s);
+        const double var_eff = ent->var + positionAxisQ(ctx.knobs, a) * gap;
+        if (!(var_eff > 0.0) || !std::isfinite(var_eff) || !std::isfinite(ent->value_abs))
+            continue;                         // not pushed: the backstop row covers it
+        // The column is the offset itself, linearized at 0 (the roster coordinate).
+        LocalBlockCol col{static_cast<Eigen::Index>(hit->second), /*x_lin=*/0.0, &*ent, var_eff,
+                          gap, /*vce_fac=*/1.0};
+        col.is_rx_pos = true;
+        pos_bc.push_back(col);
+    }
+}
+
+StationStep networkStationPositionRows(StationBuild& build) {
+    // ---- From the station build ----
+    const NetworkRunContext& ctx = build.ctx;
+    const double pl_now_s = build.clock.pl_now_s;
+    const int i = build.i;
+    const NetStation& st = build.st;
+    StationAssembly& R = build.R;   // written: the record, the rows, the counters
+    const std::map<int, int>& h2local = R.h2local;
+    // ---- End of the bindings ----
+    if (!ctx.knobs.pos_prior_on) return StationStep::Next;
+    const net::StationPositionCarry* pc =
+        net::get(ctx.entities.stations, StationId{i}, &net::StationState::pos);
+    std::vector<std::tuple<Eigen::Index, double, double>> brows;   // (col, w, y)
+    for (int a = 0; a < 3; ++a) {
+        const auto au = static_cast<std::size_t>(a);
+        const int slot = st.params.position[au];
+        if (slot < 0) continue;
+        const auto hit = h2local.find(slot);
+        if (hit == h2local.end()) continue;   // held or no weighted row: no column
+        const Eigen::Index col = static_cast<Eigen::Index>(hit->second);
+        R.pl_pos[au] = col;                   // the harvest's record
+        R.pl_pos_present = true;
+        if (R.pl_pos_folded[au]) continue;    // the carry folded: nothing more
+        const LocalCarry* ent = (pc != nullptr && pc->enu[au]) ? &*pc->enu[au] : nullptr;
+        if (ent != nullptr) {
+            // Backstop: the carry exists but did not fold (refused by the block's screen, no
+            // block built, or no fallback row).  The carried offset at its variance, without
+            // its cross terms: the learned offset is kept, never reset to the roster.
+            const double gap = std::max(0.0, pl_now_s - ent->last_seen_s);
+            const double var_eff = ent->var + positionAxisQ(ctx.knobs, a) * gap;
+            if (var_eff > 0.0 && std::isfinite(var_eff) && std::isfinite(ent->value_abs)) {
+                brows.emplace_back(col, 1.0 / var_eff, ent->value_abs);
+                ++R.pos_backstop_rows;
+                continue;
+            }
+        }
+        // Birth: 0 (the roster coordinate) at the axis's birth sigma, the station's own when listed.
+        const double sig = stationPositionBirthSigma(ctx.knobs, st.name, a);
+        brows.emplace_back(col, 1.0 / (sig * sig), 0.0);
+        ++R.pos_birth_rows;
+        if (stationPositionOwnSigma(ctx.knobs, st.name) != nullptr) ++R.pos_own_birth_rows;
+    }
+    const Eigen::Index nb = static_cast<Eigen::Index>(brows.size());
+    if (nb > 0) {
+        const Eigen::Index m0 = R.A_s.rows();
+        networkGrowBlockRows(R.A_s, R.A_r, R.w, R.y, nb);
+        for (Eigen::Index k = 0; k < nb; ++k) {
+            const auto& [bcol, bw, by] = brows[static_cast<std::size_t>(k)];
+            R.A_r(m0 + k, bcol) = 1.0;
+            R.w(m0 + k) = bw;
+            R.y(m0 + k) = by;   // the linearization point is 0
+            R.row_tags.push_back(RowTag{ContributionKind::RxPositionPrior, {}, {}});
+        }
+    }
+    return StationStep::Next;
+}
+
+// ---- End of the PASS B station steps ----
+
+// ---- PASS B serial tally ----
+
+void networkStationPositionTally(NetworkRunContext& ctx, const std::vector<StationAssembly>& asm_res) {
+    if (!ctx.knobs.pos_prior_on) return;
+    StationPositionCounters& C = ctx.counters;
+    for (const StationAssembly& Rc : asm_res) {
+        C.n_pos_birth_rows    += Rc.pos_birth_rows;
+        C.n_pos_own_birth_rows += Rc.pos_own_birth_rows;
+        C.n_pos_backstop_rows += Rc.pos_backstop_rows;
+        C.n_pos_block_cols    += Rc.pl_blk_pos_cols;
+        C.n_pos_not_folded    += Rc.pl_blk_pos_not_folded;
+        C.n_pos_fallback_rows += Rc.pos_fallback_rows;
+    }
+}
+
+// ---- Harvest ----
+
+void networkHarvestRxPosition(NetworkRun& run, const NetworkEpoch& ep, HarvestBorder& border,
+                              const std::vector<StationHarvestBlock>& blocks) {
+    // ---- From the run, the epoch and the harvest ----
+    NetworkRunContext& ctx = run.ctx;
+    const std::vector<NetStation>& stations = run.setup.stations;
+    const std::vector<int>& est_index_of = ep.assembly.est_index_of;
+    const std::vector<StationAssembly>& asm_res = ep.assembly.asm_res;
+    const double pl_now_s = ep.clock.pl_now_s;
+    StationPositionCounters& C = ctx.counters;           // written
+    net::StationTable& sta_rows = ctx.entities.stations;  // written: pos
+    // ---- End of the bindings ----
+    if (!ctx.knobs.pos_prior_on) return;
+
+    // The previous harvest of any position: a station whose entries were all stamped then is in
+    // the frame set (it was carried at the last harvest and is harvested now).  A station
+    // returning from a gap is not, so its accumulated change steps nothing.
+    double prev_harvest_s = -std::numeric_limits<double>::infinity();
+    for (const auto& kv : sta_rows)
+        if (kv.second.pos)
+            for (const std::optional<LocalCarry>& e : kv.second.pos->enu)
+                if (e) prev_harvest_s = std::max(prev_harvest_s, e->last_seen_s);
+
+    struct Harvested {
+        std::size_t i{0};
+        net::StationPositionCarry pos;            ///< The station's entries after this harvest.
+        bool in_frame{false};
+        Eigen::Vector3d d_ecef{Eigen::Vector3d::Zero()};
+    };
+    std::vector<Harvested> got;
+    for (std::size_t i = 0; i < stations.size(); ++i) {
+        const StationHarvestBlock& sb = blocks[i];
+        if (!sb.ok || est_index_of[i] < 0) continue;
+        const StationAssembly& R = asm_res[i];
+        if (!R.pl_pos_present) continue;
+        const std::size_t est_idx = static_cast<std::size_t>(est_index_of[i]);
+        const std::shared_ptr<PlHarvestBlock> pblk = sb.segmentBlock(BlockSegment::RxPosition);
+        Eigen::Index brow = sb.rowOf(BlockSegment::RxPosition);   // the segment's rows, axis order
+        const net::StationPositionCarry* prev = net::get(sta_rows, StationId{static_cast<int>(i)},
+                                                    &net::StationState::pos);
+        Harvested h;
+        h.i = i;
+        if (prev != nullptr) h.pos = *prev;   // an axis without a column this epoch keeps its entry
+        bool all_prev = prev != nullptr;
+        bool any = false;
+        Eigen::Vector3d d_enu = Eigen::Vector3d::Zero();
+        for (std::size_t a = 0; a < 3; ++a) {
+            const Eigen::Index col = R.pl_pos[a];
+            if (col < 0) continue;
+            const Eigen::Index row = brow++;
+            if (col >= sb.xr.size()) { ++C.n_pos_stash_fail; h.pos.enu[a].reset(); continue; }
+            const double value = sb.xr(col);   // the offset: the linearization point is 0
+            Eigen::VectorXd cross;
+            auto hc = networkHarvestColumn(run, ep, border, est_idx, col, pblk ? &sb.cols : nullptr,
+                                           pblk ? &cross : nullptr);
+            const double var = hc.first;
+            if (!std::isfinite(value) || !(var > 0.0) || !std::isfinite(var)) {
+                ++C.n_pos_stash_fail;
+                h.pos.enu[a].reset();   // born again next epoch, counted
+                all_prev = false;
+                continue;
+            }
+            LocalCarry ent{value, var, pl_now_s, std::move(hc.second)};
+            if (pblk && cross.size() == pblk->C.rows() && row < pblk->C.rows()) {
+                pblk->C.row(row) = cross.transpose();
+                ent.blk     = pblk;
+                ent.blk_idx = static_cast<int>(row);
+            }
+            const bool had = prev != nullptr && prev->enu[a]
+                             && std::abs(prev->enu[a]->last_seen_s - prev_harvest_s) <= 1e-6;
+            if (had) d_enu(static_cast<Eigen::Index>(a)) = value - prev->enu[a]->value_abs;
+            else all_prev = false;
+            h.pos.enu[a] = std::move(ent);
+            any = true;
+            ++C.n_pos_stash;
+        }
+        if (!any) continue;
+        // A station at its own sigmas is opened to move: it is not in the frame set.
+        h.in_frame = all_prev && stationPositionOwnSigma(ctx.knobs, stations[i].name) == nullptr;
+        if (h.in_frame) h.d_ecef = positionEnuToEcefAt(stations[i].ecef) * d_enu;
+        got.push_back(std::move(h));
+    }
+
+    // The frame condition (rate form): the mean change of the frame set, removed from every
+    // station harvested now.  Only the estimated axes move; with up held, only the horizontal
+    // projection of the mean is removed.
+    if (ctx.knobs.pos_frame_nnt) {
+        std::vector<Eigen::Vector3d> d;
+        for (const Harvested& h : got)
+            if (h.in_frame) d.push_back(h.d_ecef);
+        if (d.size() >= 2) {
+            const Eigen::Vector3d m = stationPositionFrameMean(d);
+            const double norm = m.norm();
+            ++C.n_pos_frame_epochs;
+            if (norm > 1e-4) ++C.n_pos_frame_over_01mm;
+            C.pos_frame_max_m = std::max(C.pos_frame_max_m, norm);
+            C.pos_frame_removed_m.push_back(norm);
+            for (Harvested& h : got) {
+                const Eigen::Vector3d m_enu = stationPositionEnuOf(m, stations[h.i].ecef);
+                for (std::size_t a = 0; a < 3; ++a)
+                    if (asm_res[h.i].pl_pos[a] >= 0 && h.pos.enu[a]
+                        && std::abs(h.pos.enu[a]->last_seen_s - pl_now_s) <= 1e-6)
+                        h.pos.enu[a]->value_abs -= m_enu(static_cast<Eigen::Index>(a));
+            }
+        }
+    }
+    for (Harvested& h : got)
+        net::put(sta_rows, StationId{static_cast<int>(h.i)}, &net::StationState::pos) = std::move(h.pos);
+}
+
+// ---- Observer ----
+
+void networkStationPositionTrace(NetworkRun& run, const NetworkEpoch& ep) {
+    // ---- From the run and the epoch ----
+    const NetworkRunContext& ctx = run.ctx;
+    StationPositionCounters& C = run.ctx.counters;   // written: its own row count
+    std::ofstream& out = run.traces.station_position_trace;   // written
+    const std::vector<NetStation>& stations = run.setup.stations;
+    const net::StationTable& sta_rows = ctx.entities.stations;
+    const double now_s = ep.clock.pl_now_s;
+    const long long n_epoch = static_cast<long long>(ctx.counters.n_loop_epochs);
+    // ---- End of the bindings ----
+    if (!ctx.knobs.pos_prior_on) return;   // arming gate: network.station_position_prior
+    if (!out.is_open() || n_epoch % 10 != 0) return;
+    const double week = std::floor(now_s / 604800.0);
+    const double tow  = now_s - 604800.0 * week;
+    for (std::size_t i = 0; i < stations.size(); ++i) {
+        const net::StationPositionCarry* pc =
+            net::get(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::pos);
+        if (pc == nullptr) continue;
+        std::string v, s;
+        for (const std::optional<LocalCarry>& e : pc->enu) {
+            v += e ? fmt::format(",{:.5f}", e->value_abs) : std::string(",");
+            s += e ? fmt::format(",{:.5f}", std::sqrt(std::max(0.0, e->var))) : std::string(",");
+        }
+        out << fmt::format("{:.0f},{:.1f},{}{}{}\n", week, tow, stations[i].name, v, s);
+        ++C.n_pos_trace_rows;
+    }
+}
+
+// ---- Run-end report ----
+
+int networkStationPositionRunEnd(const NetworkRunEndView& v) {
+    const NetworkRunContext& ctx = v.ctx;
+    const std::shared_ptr<spdlog::logger>& log = v.log;
+    if (!ctx.knobs.pos_prior_on) return 0;
+    const StationPositionCounters& C = ctx.counters;
+    const std::vector<NetStation>& stations = v.setup.stations;
+    log->info("Network: station position prior: {} birth row(s), {} carried column(s) folded in the "
+              "block, {} by the scalar fallback, {} not folded (block not positive definite), {} "
+              "backstop row(s); {} axis entries harvested, {} refused; frame condition ({}): {} "
+              "harvest(s), removed mean median {:.3f} mm, largest {:.3f} mm, {} over 0.1 mm; {} trace "
+              "row(s).",
+              C.n_pos_birth_rows, C.n_pos_block_cols, C.n_pos_fallback_rows, C.n_pos_not_folded,
+              C.n_pos_backstop_rows, C.n_pos_stash, C.n_pos_stash_fail,
+              ctx.knobs.pos_frame_nnt ? "rate_nnt" : "none", C.n_pos_frame_epochs,
+              1e3 * positionMedian(C.pos_frame_removed_m), 1e3 * C.pos_frame_max_m,
+              C.n_pos_frame_over_01mm, C.n_pos_trace_rows);
+    // The stations at their own sigmas: each one's sigmas and its offset at the end.
+    for (const NetworkStationPositionSigma& e : ctx.knobs.pos_sigma_by_station) {
+        std::string at_end = "not carried";
+        for (std::size_t si = 0; si < stations.size(); ++si) {
+            if (stations[si].name != e.station) continue;
+            const net::StationPositionCarry* pc =
+                net::get(ctx.entities.stations, StationId{static_cast<int>(si)}, &net::StationState::pos);
+            if (pc == nullptr) break;
+            at_end.clear();
+            for (std::size_t a = 0; a < 3; ++a)
+                at_end += fmt::format("{}{} {}", a == 0 ? "" : ", ", kPositionAxisName[a],
+                                      pc->enu[a] ? fmt::format("{:+.2f} cm", 1e2 * pc->enu[a]->value_abs)
+                                                 : std::string("-"));
+            break;
+        }
+        log->info("Network: station position prior, own sigmas at {}: east and north {:.4f} m, up {:.4f} m, "
+                  "out of the frame condition; offset at the end {}.",
+                  e.station, e.sigma_h_m, e.sigma_u_m, at_end);
+    }
+    if (!ctx.knobs.pos_sigma_by_station.empty())
+        log->info("Network: station position prior: {} birth row(s) at the own sigmas of {} station(s).",
+                  C.n_pos_own_birth_rows, ctx.knobs.pos_sigma_by_station.size());
+    // The learned offsets at the end, per axis: the stations over 1, 2 and 5 cm and the largest.
+    for (std::size_t a = 0; a < 3; ++a) {
+        long long n1 = 0, n2 = 0, n5 = 0, n = 0;
+        double big = 0.0;
+        std::string big_sta;
+        for (const auto& kv : ctx.entities.stations) {
+            if (!kv.second.pos || !kv.second.pos->enu[a]) continue;
+            const double x = kv.second.pos->enu[a]->value_abs;
+            ++n;
+            if (std::abs(x) > 0.01) ++n1;
+            if (std::abs(x) > 0.02) ++n2;
+            if (std::abs(x) > 0.05) ++n5;
+            if (std::abs(x) > std::abs(big)) {
+                big = x;
+                const auto si = static_cast<std::size_t>(kv.first.index);
+                big_sta = si < stations.size() ? stations[si].name : std::to_string(kv.first.index);
+            }
+        }
+        if (n == 0) continue;
+        log->info("Network: station position prior, {}: {} station(s) carried, {} over 1 cm, {} over "
+                  "2 cm, {} over 5 cm; largest {:+.2f} cm at {}.",
+                  kPositionAxisName[a], n, n1, n2, n5, 1e2 * big, big_sta.empty() ? "-" : big_sta);
+    }
+    if (C.n_pos_stash > 0 && C.n_pos_block_cols + C.n_pos_fallback_rows + C.n_pos_backstop_rows == 0)
+        log->warn("Network: station position prior INERT: offsets were harvested but no carried "
+                  "offset ever folded; the positions acted only through their birth rows.  Read "
+                  "the run as the prior OFF, not as its test.");
+    return 0;
+}
+
+} // namespace GnssProcessor

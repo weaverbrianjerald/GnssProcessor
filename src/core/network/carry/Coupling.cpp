@@ -217,6 +217,7 @@ ContributionKind localBlockColKind(const LocalBlockCol& c) {
     if (c.is_rx_cb)  return ContributionKind::BlockRxCbCarry;
     if (c.is_rx_pb)  return ContributionKind::BlockRxPbCarry;
     if (c.is_pc)     return ContributionKind::BlockPhaseColourCarry;
+    if (c.is_rx_pos) return ContributionKind::BlockRxPositionCarry;
     return ContributionKind::BlockAmbiguityCarry;
 }
 
@@ -627,6 +628,7 @@ bool CouplingRowBuilder::buildLocalBlock(const std::vector<LocalBlockCol>& cols)
             ++R.pl_blk_col_refused;
             if (c.is_pc) R.pc_refused.push_back(c.col);   // the injector backstops it
             if (c.is_rx_cb) R.rxcb_refused.push_back(c.col);   // not a fold
+            if (c.is_rx_pos) R.pos_refused.push_back(c.col);   // the backstop row covers it
             continue;
         }
         // The ZWD column (B9-in-block) is counted only after it survives the scalar
@@ -645,6 +647,7 @@ bool CouplingRowBuilder::buildLocalBlock(const std::vector<LocalBlockCol>& cols)
         }
         if (c.is_rx_cb) ++R.pl_blk_rxcb_cols;   // RXCB-IN-BLOCK, same rule
         if (c.is_rx_pb) ++R.pl_blk_rxpb_cols;   // the receiver phase bias in the block, same rule
+        if (c.is_rx_pos) ++R.pl_blk_pos_cols;   // the station position offsets, same rule
         ing.push_back(std::move(g));
     }
     const Eigen::Index n = static_cast<Eigen::Index>(ing.size());
@@ -1270,6 +1273,7 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
     std::vector<char>& rxcb_ifb = carry.rxcb_ifb;
     std::vector<LocalBlockCol>& rpb_bc = carry.rpb_bc;
     std::vector<LocalBlockCol>& pc_bc = carry.pc_bc;
+    std::vector<LocalBlockCol>& pos_bc = carry.pos_bc;
     // The alias lines of networkPassB_ this function reads, verbatim.
     const double pl_max_gap_s  = ctx.knobs.pl_max_gap_s;
     // Record, per folded ambiguity column, the variance the fold actually used and the
@@ -1321,7 +1325,7 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
     // jointly among themselves, which is the correct prior, and the
     // pl_pend-driven code below is a no-op on an empty pl_pend.
     if (!pl_pend.empty() || !iono_bc.empty() || !rxclk_bc.empty()
-        || !rxcb_bc.empty() || !rpb_bc.empty() || !pc_bc.empty()) {
+        || !rxcb_bc.empty() || !rpb_bc.empty() || !pc_bc.empty() || !pos_bc.empty()) {
         bool blk_done = false;
         if (pl_blk_on) {
             // Local block (F3, network.phase_leveling_local_block,
@@ -1437,8 +1441,10 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
             // The eq34 receiver phase-bias columns after them (empty without
             // network.phase_datum_eq34_rpb_in_block).
             for (const LocalBlockCol& pb : rpb_bc) bc.push_back(pb);
-            // The phase-colour columns last.
+            // The phase-colour columns.
             for (const LocalBlockCol& pc : pc_bc) bc.push_back(pc);
+            // The station position offsets last (empty without network.station_position_prior).
+            for (const LocalBlockCol& pp : pos_bc) bc.push_back(pp);
             blk_done = bc.empty() ? true : cb.buildLocalBlock(bc);
             if (!blk_done) {
                 ++R.pl_blk_fallback;
@@ -1519,6 +1525,31 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
                             R.pc_folded.push_back(pc.col);
                             ++R.pc_fallback_folds;
                         }
+                    }
+                }
+            }
+            // The station position offsets: folded through the block unless the scalar screen
+            // refused the column; on a block that is not positive definite each takes the scalar
+            // coupling row.  The fold is recorded per axis, and an axis that folded on neither
+            // route takes the backstop row in networkStationPositionRows.
+            for (const LocalBlockCol& pp : pos_bc) {
+                std::size_t axis = 3;
+                for (std::size_t a = 0; a < 3; ++a) {
+                    const auto ph = h2local.find(st.params.position[a]);
+                    if (ph != h2local.end() && static_cast<Eigen::Index>(ph->second) == pp.col) axis = a;
+                }
+                if (axis == 3) continue;
+                if (blk_done) {
+                    if (std::find(R.pos_refused.begin(), R.pos_refused.end(), pp.col)
+                        == R.pos_refused.end())
+                        R.pl_pos_folded[axis] = true;
+                } else {
+                    ++R.pl_blk_pos_not_folded;
+                    const std::size_t n0 = cb.crows.size();
+                    cb.buildCplRow(pp.col, pp.x_lin, *pp.lc, pp.var_eff, pp.gap, SatId{}, SignalId{});
+                    if (cb.crows.size() > n0) {
+                        R.pl_pos_folded[axis] = true;
+                        ++R.pos_fallback_rows;
                     }
                 }
             }

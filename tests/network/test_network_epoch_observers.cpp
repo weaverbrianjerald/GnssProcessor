@@ -37,6 +37,7 @@
 #include "network/diag/StationBlock.hpp"
 #include "network/diag/WindupArcs.hpp"
 #include "network/carry/ZwdBirthPrior.hpp"
+#include "network/carry/StationPositionPrior.hpp"
 
 #include <gtest/gtest.h>
 
@@ -86,6 +87,7 @@ const Pinned kPinned[] = {
     {"networkEntitiesReachSample",          Slot::StashTail,     &net::networkEntitiesReachSample},
     {"networkWindupArcsTrace",              Slot::StashTail,     &networkWindupArcsTrace},
     {"networkZwdClimatologyAlarm",          Slot::StashTail,     &networkZwdClimatologyAlarm},
+    {"networkStationPositionTrace",         Slot::StashTail,     &networkStationPositionTrace},
     {"networkLiveRecord",                   Slot::StashTail,     &networkLiveRecord},
 };
 

@@ -56,7 +56,7 @@ TEST(NetworkRowClassifyTest, OneMapCoversEveryKind) {
                             CK::GloIonoAnchor,
                             CK::SimZeroIono, CK::TropoGradientPrior,
                             CK::GimIono, CK::SdEwl, CK::PhaseColourBirth,
-                            CK::PhaseColourBackstop, CK::ZwdBirth};
+                            CK::PhaseColourBackstop, CK::ZwdBirth, CK::RxPositionPrior};
     for (const CK k : allKinds()) {
         const ContributionSpec& s = contributionSpec(k);
         const NetRowClass light = rowClassOfKind(k, 1.0);
@@ -167,7 +167,7 @@ TEST(NetworkRowClassifyTest, RaimPoolAdmitsThePhaseRowsAndTheRowsOnAmbiguitiesOn
                                 CK::BlockAmbiguityCarry, CK::BlockZwdCarry,
                                 CK::BlockIonoCarry,     CK::BlockRxClockCarry,
                                 CK::BlockRxCbCarry,     CK::BlockRxPbCarry,
-                                CK::BlockPhaseColourCarry, CK::SdEwl};
+                                CK::BlockPhaseColourCarry, CK::BlockRxPositionCarry, CK::SdEwl};
     for (const CK k : allKinds())
         EXPECT_EQ(raimPoolAdmitsKind(k), admitted.count(k) > 0) << contributionKindName(k);
     EXPECT_FALSE(raimPoolAdmitsKind(CK::Unset));
