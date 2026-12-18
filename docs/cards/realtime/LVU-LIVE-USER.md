@@ -10,9 +10,9 @@
   the key, the shared module `app/ClosedLoopUser` and proofs 1 and 2 are in card RGW, entry of 2026-12-17) carried on:
   the plain rehearsal at speed 10 against its forecast; the epoch closed on the receiver's last block (67e0f3c); the
   RTCM input with the station's header from keys (b22e977, d0ba252, 0d4e32c; int 957b193); speed 1 for one hour on
-  the RTCM stream (section 6); the events at speed 10 (section 8). Open: the field producer's list as round 37
-  (sections 6 to 8, with the position stream of section 7), the satellites that rise after a warm seam (section 8),
-  the live start latch of the group delays, a live a priori.
+  the RTCM stream (section 6); the events at speed 10 (section 8); the broadcast records on the wire (section 9).
+  Open: the field producer's list as round 37 (sections 6 to 8, with the position stream of section 7), the
+  satellites that rise after a warm seam (section 8), the live start latch of the group delays, a live a priori.
 - **source:** the managing session's orders of 2026-12-17: the rehearsal (`LIVE_REHEARSAL_SPEC.md`), the epoch-close
   mend, the RTCM desk (`RTCM_LIVE_DESK.md`) and this card; gate folder `D:/GnssProcessorSupport/gates/live_rehearsal`.
 
@@ -25,7 +25,9 @@ from 1.1 to 0.11 s of data. At speed 1 for one hour no epoch was missed, carried
 except while the CPU was saturated, and the filter sat 0.1 mm (median) from the replay. At speed 10, stalls of
 3 and 10 minutes, a warm restart and a user joining five hours late changed no integer; a cold restart released
 every hold for 30 minutes and more (section 8). Open: the field producer's list (round 37, with an NMEA position
-stream, section 7), a live a priori.
+stream, section 7), a live a priori. With the network's broadcast records on the wire (section 9) the 904 records
+equal the navigation file's, and the live user on COVL's SBF file holds the RINEX replay's integers at every
+compared satellite-epoch (20,109).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -327,3 +329,32 @@ slowly (phase biases between satellites 0.5 to 2.6 mm median over the half hour)
 largest step (15.6 mm at 03:24 to 03:26). Candidates: what the snapshot does not carry (section 6, item 4), or the
 fault of the risers of the GPS + Galileo port, a level given at birth by one or two low links (the managing
 session's reading).
+
+## 9. 2026-12-17: the broadcast records on the wire, arms R and W (engine m1217r38)
+
+Arms R and W of `gates/one_second_2026-12-16/LIVE_BRDC_CLOCK_USER.md` section 4, on engine m1217r38 (sha256[:16]
+87564a655352a89a, round 38 at 4f2a8c1). The network: a copy of `runs_lap/_rap_LAm_n316_24` (day 316, precise orbit,
+broadcast clock a priori, 24 h) with only the product path and `network.emit_brdc_records` changed,
+`runs_brw/_rap_brw_LAm_rec_n316_24`, exit 0 in 946 s. The users: the seven COVL starts of day 316 (03:00 to 21:00,
+3 h each), copies of `runs_qs10/_rap_qs_sp_316_<hh>` on that product. R is the replay of the RINEX file with the
+navigation file's records. W is the live user (`network.closed_loop.live`, unpaced) reading COVL's SBF file, with its
+records from the wire. Every run exit 0. Grade: `qs_brw_grade2.py`, output `out/qs_brw_grade2.txt` (same folder).
+
+| measure | result |
+|---|---|
+| the product, key on against key off (A lines, A legend and `brdcrec=1` taken out) | 400,259 lines, 0 differ |
+| the A records against the navigation file, matched by satellite, toe, IODE and data source | 904 of 904 equal in all 21 orbit and clock values (733 Galileo, 171 GPS) |
+| the replay's own check at its run end | 244 to 904 records by start, 0 differ, 0 missing at every start |
+| the records W took | 244 to 903 from the wire by start; 1,349 to 4,085 of the receiver's own ignored |
+| W against R: integers without the reference satellite | 0 of 20,109 satellite-epochs different |
+| W against R: satellites in the solution | equal at all 2,519 common update epochs |
+| W against R: holds | equal at the end of every start. At starts 12, 18 and 21 R holds one satellite up to about 5 minutes before W does: `num_fixed` differs at 27 epochs, `n_held` at 29 |
+| W against R: positions at the updates | at the epochs both fixed, median 0.32 to 0.81 mm by start, largest 4.48 mm; 27 epochs over 1 cm, all float epochs of a start's first 4 minutes (stated 3D sigma 0.54 to 1.94 m), largest 42.3 mm |
+
+The bar of the page (W byte-equal to R) was the wrong form: W differs from R in its observations (the SBF file
+against the RINEX file) and in how it joins (live), not only in where its records come from. Its trace rows come in
+the SBF file's satellite order, so no file is byte-equal. The table uses the measures of section 8 instead.
+
+Reading: the wire carries the navigation file's records exactly, and a live user on them holds the replay's integers.
+Not attributed: the hold timing at three of seven starts, either to the SBF input or to the records' arrival. Arm S
+(the receiver's own records, after the pause) separates the two.
