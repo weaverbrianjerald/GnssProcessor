@@ -22,7 +22,8 @@
  *  - The limit: an opening the stability test has not ended in 2 hours is closed, counted apart.
  *  - The week roll: the guard, the limit and the shield count continuous seconds across second 604,800.
  *  - The shield: the verdict leaves a station alone while the response's opening stands and for the hour after it
- *    ends; an opening by configuration shields nothing.
+ *    ends; an opening by configuration shields nothing.  Run through the verdict: a shielded suspect station is set
+ *    back to in once, at its shield's first epoch, and is read again an hour after its opening ends.
  *  - Route C's restart: every arc of the station enters the free-epoch latch under the cause station_open, is
  *    marked for its re-seed and goes into the slip funnel; the station's bridge pends are voided, another's kept.
  *  - L1 to L3: the loader's defaults, its parts and its refused values.
@@ -48,6 +49,7 @@
 #include "network/driver/RunTypes.hpp"
 #include "network/driver/SetupResult.hpp"
 #include "network/qc/StationOpen.hpp"
+#include "network/qc/StationVerdict.hpp"
 #include "network/slip/PassASlipDrains.hpp"
 #include "network/solve/Estimator.hpp"
 #include "network/state/Entities.hpp"
@@ -728,6 +730,49 @@ TEST(StationOpenShield, TheVerdictLeavesAnOpenedStationAloneForItsOpeningAndAnHo
     b.pos(1)->opening = rec;
     b.pos(1)->opening->open_s = b.now_s + 600.0;
     EXPECT_FALSE(stationOpenShields(k, b.pos(1), b.now_s));
+}
+
+TEST(StationOpenShield, TheVerdictSkipsAShieldedStationAndEndsItsSuspectEpisodeOnce) {
+    OpenBench b("shield_verdict", [](nlohmann::json& j) {
+        responseOn(j);
+        j["network"]["station_verdict"] = true;
+    });
+    b.carries();
+    net::StationPositionOpening rec;
+    rec.open_s = b.now_s;
+    rec.sigma_h_m = kOpenH;
+    rec.sigma_u_m = kOpenU;
+    b.pos(0)->opening = rec;
+    net::StationTable& sta = b.fx->ctx().entities.stations;
+    net::StationVerdictRecord& v0 = net::put(sta, StationId{0}, &net::StationState::verdict);
+    v0.state = net::StationVerdictState::Suspect;
+    v0.suspect_since_tow = kTow0 - 600.0;
+    v0.last_named_tow = kTow0 - 30.0;
+    const StationVerdictCounters& c = b.fx->ctx().counters;
+    networkStationVerdict(b.fx->run(), b.fx->ep());
+    const net::StationVerdictRecord* r0 = net::get(sta, StationId{0}, &net::StationState::verdict);
+    ASSERT_NE(r0, nullptr);
+    EXPECT_TRUE(r0->state == net::StationVerdictState::In);
+    EXPECT_EQ(r0->suspect_since_tow, -1.0);
+    EXPECT_EQ(r0->last_named_tow, -1.0);
+    EXPECT_TRUE(r0->open_shielded);
+    EXPECT_EQ(c.sv_open_shield_starts, 1);
+    EXPECT_EQ(c.sv_open_cleared, 1);
+    EXPECT_EQ(c.sv_open_shielded, 1);   // station AAAA only
+    // The next epoch: still shielded, no second start.
+    b.epoch(kTow0 + kEpochS);
+    networkStationVerdict(b.fx->run(), b.fx->ep());
+    EXPECT_EQ(c.sv_open_shield_starts, 1);
+    EXPECT_EQ(c.sv_open_shielded, 2);
+    // The opening ends at this epoch; an hour later the verdict reads the station again.
+    b.pos(0)->opening->joined_s = b.now_s;
+    b.epoch(kTow0 + kEpochS + 3570.0);
+    networkStationVerdict(b.fx->run(), b.fx->ep());
+    EXPECT_EQ(c.sv_open_shielded, 3);
+    b.epoch(kTow0 + kEpochS + 3600.0);
+    networkStationVerdict(b.fx->run(), b.fx->ep());
+    EXPECT_EQ(c.sv_open_shielded, 3);
+    EXPECT_FALSE(net::get(sta, StationId{0}, &net::StationState::verdict)->open_shielded);
 }
 
 TEST(StationOpenShield, OffOrPlantedShieldsNothing) {

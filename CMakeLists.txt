@@ -599,6 +599,13 @@ if(MSVC)
     # tests/network/test_network_station_position_pull.cpp includes the run fixture and the same run headers.
     set_source_files_properties(tests/network/test_network_station_position_pull.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
+    # tests/network/test_ncq_leveling_response.cpp (65,044 sections before) and
+    # tests/network/test_coupling_long_horizon.cpp (64,746) sat at the Debug section limit through the run fixture
+    # and the run-context headers; the earthquake response's state and the latch's 16-bit cause tag (about 300 to
+    # 500 sections a unit) tipped the first over (C1128) and bring the second within a few hundred of it.
+    set_source_files_properties(tests/network/test_ncq_leveling_response.cpp
+        tests/network/test_coupling_long_horizon.cpp
+        PROPERTIES COMPILE_FLAGS "/bigobj")
 endif()
 target_link_libraries(gnss_core PUBLIC Eigen3::Eigen spdlog::spdlog netCDF::netcdf CURL::libcurl ZLIB::ZLIB)
 if(WIN32)
