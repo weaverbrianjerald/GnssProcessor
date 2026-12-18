@@ -102,6 +102,8 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.carry_cpl_tu = config_.networkCarryCouplingTimeUpdate();
     k.carry_cpl_exact = config_.networkCarryCouplingExactUpdate();   // loader guarantees tu + fullcov
     k.carry_cpl_exact_cross = config_.networkCarryCouplingExactCross();   // loader guarantees exact
+    k.coupling_absent = config_.getNetworkConfig().coupling_absent_update;   // loader guarantees exact
+    k.trace_station_return = config_.getNetworkConfig().trace_station_return;
     k.pfq_on = config_.networkClockPivotFrameQ();   // loader guarantees fullcov + the pin datum
     k.carry_cpl_clone = config_.networkCarryCouplingClockClone();   // loader guarantees exact + fullcov
     k.carry_cpl_shx   = config_.networkCarryCouplingSharedHistory();       // loader guarantees carry_cpl_clone

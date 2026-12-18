@@ -19,6 +19,7 @@
 #include "network/assembly/ParamInventory.hpp"
 #include "network/assembly/MultiGnss.hpp"
 #include "network/solve/StationEntry.hpp"
+#include "network/carry/CouplingAbsent.hpp"   // stationReturnRows (network.trace_station_return)
 
 namespace GnssProcessor {
 
@@ -345,6 +346,7 @@ void networkSolveStationsTrack(NetworkRun& run, const NetworkEpoch& ep,
     NetworkRunTraces& traces = run.traces;
     const std::vector<StationAssembly>& asm_res = assembly.asm_res;
     const std::vector<int>& est_index_of = assembly.est_index_of;
+    const net::StationTable& sta_rows = ctx.entities.stations;   // the absence records (read)
     // ---- End of the bindings ----
     const auto& nc = config_.getNetworkConfig();
     auto& stations = setup.stations;
@@ -382,6 +384,24 @@ void networkSolveStationsTrack(NetworkRun& run, const NetworkEpoch& ep,
                                                  tr.absent_streak,
                                                  asm_res[i].prior_cols.size(),
                                                  sta_prior_pre_pd ? 1 : 0));
+                // The returning station's carried rows by route (network.trace_station_return):
+                // PASS B's route counts of this epoch and the absent update's record of the absence.
+                if (ctx.knobs.trace_station_return) {
+                    const CouplingExactCounters& X = asm_res[i].cxu;
+                    const StationReturnRows rr = stationReturnRows(
+                        X.rows_exact, X.rows_stale, X.rows_unfactored,
+                        net::get(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::coupling_absent),
+                        tr.absent_streak);
+                    ++cnt.ret_events;
+                    cnt.ret_rows += rr.rows;
+                    cnt.ret_rows_exact += rr.exact;
+                    cnt.ret_rows_scalar += rr.scalar;
+                    cnt.ret_rows_fallback += rr.fallback;
+                    cnt.ret_absent_updates += rr.absent_updates;
+                    traces.emitEvent(se.time, "TOPOLOGY", "sta_return_rows", "", nm,
+                                     static_cast<double>(rr.rows), std::nullopt, "return",
+                                     stationReturnRowsDetail(rr));
+                }
             }
             tr.ever_in_solve  = true;
             tr.absent_streak  = 0;

@@ -888,6 +888,8 @@ const std::vector<FieldDecl> kStationFields = {
      nullptr, nullptr, &stationRows<&S::entry>},
     {"verdict", "", Persist::ColdStart, "", "",   // no former member: new with the station verdict; carried in the station memory section (SV)
      nullptr, nullptr, &stationRows<&S::verdict>},
+    {"coupling_absent", "", Persist::ColdStart, "", "",   // no former member: new with the absent update of the carried rows (card SRA)
+     nullptr, nullptr, &stationRows<&S::coupling_absent>},
     {"cg_event_last", "cg_event_last", Persist::ColdStart, "", "",   // step N4e2, re-placed
      nullptr, nullptr, &stationRows<&S::cg_event_last>},
     // Step N4f1: re-placed from the arc rows (their old keys keep a string below the station).
@@ -1546,6 +1548,7 @@ const std::vector<EntityWriterRow> kEntityWriters = {
     {"networkGrossLosScreen", "network/qc/GrossLos.cpp", "los sats stations"},
     {"networkStationEntryCold", "network/solve/StationEntry.cpp", "all"},
     {"networkStationVerdict", "network/qc/StationVerdict.cpp", "stations"},
+    {"networkCouplingAbsentUpdate", "network/carry/CouplingAbsent.cpp", "stations"},
     {"networkStationReturn", "network/qc/StationReturn.cpp", "stations"},
     {"networkStationVerdictColdReturn", "network/qc/StationReturn.cpp", "all"},
     {"networkStationEntryTrack", "network/solve/StationEntry.cpp", "all"},
