@@ -52,7 +52,10 @@
  * the station's coordinate (the position prior's carried offset) compares @c adoptions with the count
  * it last saw; the move itself goes through @ref moveStationHeldCoordinate.
  * A return is cold: at the next epoch the station's observations enter and its carries and chain
- * memory are dropped (@ref networkStationVerdictColdReturn), so its states are born loose; the
+ * memory are dropped (@ref networkStationVerdictColdReturn), so its states are born loose, and with
+ * the position prior on its position is born again at 0 about the coordinate it comes back at, at
+ * the station-user's stated sigma (@c return_sigma_enu of the record, written at both edges;
+ * network/carry/StationPositionPrior.hpp, networkStationPositionRebirth); the
  * verdict's guard starts again, and the station is not elected datum receiver for
  * @ref StationUserRule::kRootBarS.  A station out for the third time stays out to the end
  * (@c sta_unstable, network/qc/StationVerdict.cpp).  The adopted coordinates are written at the run
@@ -238,9 +241,11 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
  * @brief The cold entry of a returned station, at the epoch after its return: its carries and the
  *        chain's memory of it dropped (networkStationColdDrop), so its states are born loose and its
  *        edges are elected as first sightings.  Runs where the cold entry of a refused station runs,
- *        before the chain's election.  Gated on @c ctx.knobs.station_verdict_return.
+ *        before the chain's election.  With the position prior on, the station's position is born
+ *        again here (networkStationPositionRebirth) at the record's @c return_sigma_enu.  Gated on
+ *        @c ctx.knobs.station_verdict_return.
  * @param run The run: the entity tables (written: all).
- * @param ep  The epoch (unused but by the seam's form).
+ * @param ep  The epoch (its time, for the position prior's re-birth).
  */
 void networkStationVerdictColdReturn(NetworkRun& run, const NetworkEpoch& ep);
 

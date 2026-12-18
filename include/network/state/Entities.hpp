@@ -820,6 +820,9 @@ struct StationVerdictRecord {
     double adopted_s{-1.0};
     std::array<double, 3> adopted_shift_ecef{0.0, 0.0, 0.0};   ///< That adoption's move of the held coordinate (ECEF, m).
     std::array<double, 3> adopted_sigma_enu{0.0, 0.0, 0.0};    ///< The station-user's stated sigma at its settle (east, north, up; m).
+    /// The station-user's stated sigma at the settle of the last return, adopted or at the held coordinate (east,
+    /// north, up; m): the birth sigma of the position prior's re-birth at the cold entry.  Not in the snapshot.
+    std::array<double, 3> return_sigma_enu{0.0, 0.0, 0.0};
 };
 
 /// A station's entry bookkeeping (network.station_local_null_pin, network.station_entry_cold):
@@ -841,8 +844,19 @@ struct StationEntryRecord {
 /// yet (no harvest) or not estimated (up held when its sigma is 0).  The value of an entry is the
 /// offset itself (m): the block's position columns are linearized at the roster coordinate, so
 /// their linearization point is 0.
+///
+/// The re-birth (the station verdict's return, network.station_verdict_return): at the cold entry
+/// of a station the verdict returned, adopted or at its held coordinate, the three entries are
+/// dropped and the station's birth sigma becomes the station-user's stated sigma at its settle
+/// (@c reborn_sigma), so the offset is born again at 0 about the coordinate the station comes back
+/// at.  A re-born station is out of the frame set from then to the end of the run.
 struct StationPositionCarry {
     std::array<std::optional<LocalCarry>, 3> enu{};  ///< East, north, up.
+    /// The birth sigma from the last re-birth (east, north, up; m); 0 on an axis: the network's (or
+    /// the station's own) birth sigma.
+    std::array<double, 3> reborn_sigma{0.0, 0.0, 0.0};
+    double reborn_s{-1.0};   ///< The last re-birth (continuous GPS seconds); -1: never re-born.
+    int    reborns{0};       ///< Re-births in the run.
 };
 
 struct StationState {

@@ -1524,6 +1524,7 @@ const std::vector<EntityWriterRow> kEntityWriters = {
     {"networkHarvestRxPbBlock", "network/carry/RxPhaseBiasCarry.cpp", "stations"},
     {"networkHarvestSlantIonoBlock", "network/carry/SlantIonoCarry.cpp", "los"},
     {"networkHarvestRxPosition", "network/carry/StationPositionPrior.cpp", "stations"},
+    {"networkStationPositionRebirth", "network/carry/StationPositionPrior.cpp", "stations"},
     {"networkHarvestZwd", "network/carry/ZwdCarry.cpp", "stations"},
     {"networkZwdEventResponse", "network/carry/ZwdCarry.cpp", "stations"},
     {"networkDdFrac", "network/diag/DdFrac.cpp", "constellations"},
