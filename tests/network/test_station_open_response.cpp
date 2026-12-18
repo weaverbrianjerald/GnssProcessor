@@ -13,6 +13,8 @@
  *  - A5: the edit works on copies: the station's rows as built are untouched.
  *  - A3, C2, C3: one station at any statistic, two, or three with one under the bar make no group: nothing opened.
  *  - C1 (the rule): three at the bar in one reading make a group, all three opened.
+ *  - The screen's size test (routes B and C): a station at the bar counts only with its offset past the moved floors
+ *    (over 2 cm horizontal or 4 cm up); one under them is counted apart; route A's group is not read by route B.
  *  - A10: a station in its first 600 s does not count toward the group (seen, counted apart) and is not opened;
  *    with a group of three mature stations beside it, it is refused (guard).
  *  - A11: the frame floor: at least the floor's share of the frame's stations stays; the most prominent are opened.
@@ -21,9 +23,10 @@
  *  - The rejoin: six earlier window ends within max(sigma, 1 mm) of the estimate now on every estimated axis.
  *  - The limit: an opening the stability test has not ended in 2 hours is closed, counted apart.
  *  - The week roll: the guard, the limit and the shield count continuous seconds across second 604,800.
- *  - The shield: the verdict leaves a station alone while the response's opening stands and for the hour after it
- *    ends; an opening by configuration shields nothing.  Run through the verdict: a shielded suspect station is set
- *    back to in once, at its shield's first epoch, and is read again an hour after its opening ends.
+ *  - The shield: while the response's opening stands and for the hour after it ends no rule of the verdict takes the
+ *    station out; an opening by configuration shields nothing.  Rule F's out edge is withheld and the station stays
+ *    suspect (its bar goes on); run through the verdict, a shielded suspect station stays suspect, its shield counted
+ *    once.  A plant outranks the shield: the station goes out and its opening is closed (cause plant), counted.
  *  - Route C's restart: every arc of the station enters the free-epoch latch under the cause station_open, is
  *    marked for its re-seed and goes into the slip funnel; the station's bridge pends are voided, another's kept.
  *  - L1 to L3: the loader's defaults, its parts and its refused values.
@@ -48,6 +51,7 @@
 #include "network/driver/Epoch.hpp"
 #include "network/driver/RunTypes.hpp"
 #include "network/driver/SetupResult.hpp"
+#include "network/qc/Congruence.hpp"
 #include "network/qc/StationOpen.hpp"
 #include "network/qc/StationVerdict.hpp"
 #include "network/slip/PassASlipDrains.hpp"
@@ -229,7 +233,7 @@ struct OpenBench {
     /// Station AAAA's assembly at the current epoch, built by the prior's steps.
     StationAssembly build() {
         StationAssembly R;
-        const NetStation& st = fx->setup().stations[0];
+        NetStation& st = fx->setup().stations[0];
         for (int a = 0; a < 3; ++a) R.h2local[st.params.position[static_cast<std::size_t>(a)]] = a;
         R.A_s = Eigen::MatrixXd::Zero(0, fx->est().numShared());
         R.A_r = Eigen::MatrixXd::Zero(0, 3);
@@ -581,6 +585,8 @@ TEST(StationOpenRejoin, SixEarlierWindowEndsWithinTheTolerance) {
 // Route C's restart
 // ===========================================================================================
 
+namespace {
+
 /// A station's parameter set with the phase arcs @p arcs ("G05_L1C" form) after its coordinates.
 StationParams arcsSet(const std::vector<std::pair<std::string, std::string>>& arcs) {
     StationParams set = positionSet(kEcef[0]);
@@ -591,6 +597,8 @@ StationParams arcsSet(const std::vector<std::pair<std::string, std::string>>& ar
     }
     return set;
 }
+
+}  // namespace
 
 TEST(StationOpenRestart, EveryArcEntersTheLatchUnderItsOwnCause) {
     StationParams set = arcsSet({{"G05", "L1C"}, {"G05", "L2W"}, {"G12", "L1C"}});
@@ -732,17 +740,70 @@ TEST(StationOpenShield, TheVerdictLeavesAnOpenedStationAloneForItsOpeningAndAnHo
     EXPECT_FALSE(stationOpenShields(k, b.pos(1), b.now_s));
 }
 
-TEST(StationOpenShield, TheVerdictSkipsAShieldedStationAndEndsItsSuspectEpisodeOnce) {
-    OpenBench b("shield_verdict", [](nlohmann::json& j) {
+namespace {
+
+/// The verdict's bench: the response and the verdict on, with @p plants.
+Edit verdictOn(const std::vector<std::string>& plants) {
+    return [plants](nlohmann::json& j) {
         responseOn(j);
         j["network"]["station_verdict"] = true;
-    });
-    b.carries();
+        if (!plants.empty()) j["network"]["station_verdict_plant"] = plants;
+    };
+}
+
+/// AAAA's opening by the response from @p open_s.
+void openAAAA(OpenBench& b, double open_s) {
     net::StationPositionOpening rec;
-    rec.open_s = b.now_s;
+    rec.open_s = open_s;
     rec.sigma_h_m = kOpenH;
     rec.sigma_u_m = kOpenU;
+    rec.route = 'C';
     b.pos(0)->opening = rec;
+}
+
+}  // namespace
+
+TEST(StationOpenShield, RuleFsOutIsWithheldAndTheStationStaysSuspect) {
+    // A suspect station read past its guard, named again and over t at this epoch: rule F takes it out.
+    net::StationVerdictRecord base;
+    base.state = net::StationVerdictState::Suspect;
+    base.calibrated = true;
+    base.first_swept_tow = kTow0 - 3600.0;
+    base.suspect_since_tow = kTow0 - 600.0;
+    base.last_named_tow = kTow0 - 30.0;
+    StationVerdictInput in;
+    in.tow = kTow0;
+    in.prominence = 55.0;
+    in.swept = true;
+    in.calibrated = true;
+    in.t = 6.5;
+    net::StationVerdictRecord r = base;
+    StationVerdictEdges e = stationVerdictStep(r, in);
+    EXPECT_TRUE(e.out);
+    EXPECT_TRUE(r.state == net::StationVerdictState::Out);
+    // Shielded: the out is withheld, the station stays suspect (its bar on the datum roles goes on), the naming read.
+    r = base;
+    in.out_withheld = true;
+    e = stationVerdictStep(r, in);
+    EXPECT_FALSE(e.out);
+    EXPECT_TRUE(e.out_withheld);
+    EXPECT_TRUE(e.named);
+    EXPECT_TRUE(r.state == net::StationVerdictState::Suspect);
+    EXPECT_EQ(r.last_named_tow, kTow0);
+    EXPECT_EQ(r.out_edges, 0);
+    // A plant goes through the shield.
+    r = base;
+    in.planted = true;
+    e = stationVerdictStep(r, in);
+    EXPECT_TRUE(e.out);
+    EXPECT_TRUE(r.planted);
+    EXPECT_TRUE(r.state == net::StationVerdictState::Out);
+}
+
+TEST(StationOpenShield, AShieldedSuspectStationStaysSuspectItsShieldCountedOnce) {
+    OpenBench b("shield_verdict", verdictOn({}));
+    b.carries();
+    openAAAA(b, b.now_s);
     net::StationTable& sta = b.fx->ctx().entities.stations;
     net::StationVerdictRecord& v0 = net::put(sta, StationId{0}, &net::StationState::verdict);
     v0.state = net::StationVerdictState::Suspect;
@@ -752,19 +813,17 @@ TEST(StationOpenShield, TheVerdictSkipsAShieldedStationAndEndsItsSuspectEpisodeO
     networkStationVerdict(b.fx->run(), b.fx->ep());
     const net::StationVerdictRecord* r0 = net::get(sta, StationId{0}, &net::StationState::verdict);
     ASSERT_NE(r0, nullptr);
-    EXPECT_TRUE(r0->state == net::StationVerdictState::In);
-    EXPECT_EQ(r0->suspect_since_tow, -1.0);
-    EXPECT_EQ(r0->last_named_tow, -1.0);
+    EXPECT_TRUE(r0->state == net::StationVerdictState::Suspect);   // not cleared by the shield
+    EXPECT_EQ(r0->suspect_since_tow, kTow0 - 600.0);
     EXPECT_TRUE(r0->open_shielded);
     EXPECT_EQ(c.sv_open_shield_starts, 1);
-    EXPECT_EQ(c.sv_open_cleared, 1);
     EXPECT_EQ(c.sv_open_shielded, 1);   // station AAAA only
     // The next epoch: still shielded, no second start.
     b.epoch(kTow0 + kEpochS);
     networkStationVerdict(b.fx->run(), b.fx->ep());
     EXPECT_EQ(c.sv_open_shield_starts, 1);
     EXPECT_EQ(c.sv_open_shielded, 2);
-    // The opening ends at this epoch; an hour later the verdict reads the station again.
+    // The opening ends at this epoch; an hour later the shield is gone.
     b.pos(0)->opening->joined_s = b.now_s;
     b.epoch(kTow0 + kEpochS + 3570.0);
     networkStationVerdict(b.fx->run(), b.fx->ep());
@@ -773,6 +832,86 @@ TEST(StationOpenShield, TheVerdictSkipsAShieldedStationAndEndsItsSuspectEpisodeO
     networkStationVerdict(b.fx->run(), b.fx->ep());
     EXPECT_EQ(c.sv_open_shielded, 3);
     EXPECT_FALSE(net::get(sta, StationId{0}, &net::StationState::verdict)->open_shielded);
+    EXPECT_EQ(c.sv_open_withheld_f + c.sv_open_withheld_k + c.sv_open_withheld_p, 0);   // nothing named
+}
+
+TEST(StationOpenShield, ThePlantOutranksTheShieldAndClosesTheOpening) {
+    OpenBench b("shield_plant", verdictOn({"AAAA@" + std::to_string(kTow0 + kEpochS)}));
+    b.carries();
+    openAAAA(b, b.now_s);
+    const StationVerdictCounters& c = b.fx->ctx().counters;
+    networkStationVerdict(b.fx->run(), b.fx->ep());
+    EXPECT_EQ(c.sv_open_plant_closed, 0);
+    // The plant's epoch: out, the opening closed about the offsets carried, counted and shielding nothing after.
+    b.epoch(kTow0 + kEpochS);
+    networkStationVerdict(b.fx->run(), b.fx->ep());
+    net::StationTable& sta = b.fx->ctx().entities.stations;
+    EXPECT_TRUE(net::get(sta, StationId{0}, &net::StationState::verdict)->state == net::StationVerdictState::Out);
+    EXPECT_EQ(c.sv_open_plant_closed, 1);
+    const net::StationPositionOpening& o = *b.pos(0)->opening;
+    EXPECT_TRUE(o.closed_by_plant);
+    EXPECT_EQ(o.joined_s, b.now_s);
+    EXPECT_EQ(o.joined_enu[0], 0.011);
+    EXPECT_EQ(b.fx->ctx().carry.station_open.counters.closed_plant, 1);
+    EXPECT_FALSE(stationOpenShields(b.fx->ctx().knobs, b.pos(0), b.now_s));
+    EXPECT_FALSE(stationOpenShields(b.fx->ctx().knobs, b.pos(0), b.now_s + 600.0));
+    // A second plant's close finds nothing standing.
+    EXPECT_FALSE(stationOpenCloseByPlant(b.fx->run(), b.fx->ep().se.time, 0, b.now_s));
+    EXPECT_EQ(b.fx->ctx().carry.station_open.counters.closed_plant, 1);
+}
+
+// ===========================================================================================
+// The screen's size test (routes B and C)
+// ===========================================================================================
+
+namespace {
+
+/// One station's sweep: its t and the screen's offset estimate (east, north, up; m).
+CongruenceHit hitOf(int s, double t, const Eigen::Vector3d& delta, bool reported = true, bool null_geom = false) {
+    CongruenceHit h;
+    h.station = s;
+    h.t = t;
+    h.solve.delta = delta;
+    h.reported = reported;
+    h.null_geom = null_geom;
+    return h;
+}
+
+}  // namespace
+
+TEST(StationOpenScreen, AStationCountsOnlyPastTheMovedFloors) {
+    EXPECT_FALSE(stationOpenPastFloors(Eigen::Vector3d(0.020, 0.0, 0.0)));    // at the floor: not over it
+    EXPECT_TRUE(stationOpenPastFloors(Eigen::Vector3d(0.015, 0.014, 0.0)));   // 2.05 cm across
+    EXPECT_TRUE(stationOpenPastFloors(Eigen::Vector3d(0.0, 0.0, -0.041)));    // 4.1 cm down
+    EXPECT_FALSE(stationOpenPastFloors(Eigen::Vector3d(0.0199, 0.0, 0.0395)));
+    // Day 145 01:45 of the eight observed days (no move): three stations at 10 or more, each under both floors.
+    const std::vector<CongruenceHit> day145 = {hitOf(0, 12.89, {0.0110, 0.0068, 0.0100}),
+                                               hitOf(1, 11.62, {0.0090, 0.0060, 0.0154}),
+                                               hitOf(2, 10.35, {0.0100, 0.0059, 0.0035})};
+    int under = -1;
+    EXPECT_TRUE(stationOpenScreenStats(day145, 10.0, {}, under).empty());
+    EXPECT_EQ(under, 3);
+    // A move: past the floors counted; the bar is the decision's, so a station under it is kept for it to refuse.
+    const std::vector<CongruenceHit> hits = {
+        hitOf(0, 12.0, {0.021, 0.0, 0.0}),       // past (horizontal)
+        hitOf(1, 12.0, {0.019, 0.0, 0.039}),     // at the bar, under both floors: counted apart
+        hitOf(2, 15.0, {0.0, 0.0, -0.041}),      // past (up)
+        hitOf(3, 8.0, {0.001, 0.0, 0.0}),        // under the bar and the floors: neither
+        hitOf(4, 20.0, {0.30, 0.10, 0.05}),      // route A's group: not read
+        hitOf(5, 30.0, {0.30, 0.10, 0.05}, true, /*null_geom=*/true),
+        hitOf(6, 30.0, {0.30, 0.10, 0.05}, /*reported=*/false),
+        hitOf(7, 9.0, {0.05, 0.0, 0.0})};        // past the floors, under the bar
+    const std::map<int, double> stat = stationOpenScreenStats(hits, 10.0, {4}, under);
+    EXPECT_EQ(under, 1);
+    ASSERT_EQ(stat.size(), 3u);
+    EXPECT_EQ(stat.count(0), 1u);
+    EXPECT_EQ(stat.count(2), 1u);
+    EXPECT_EQ(stat.count(7), 1u);
+    std::vector<StationOpenCandidate> cands;
+    for (const auto& [s, v] : stat) cands.push_back(cand(s, v));
+    const StationOpenDecision d = stationOpenDecide(cands, 10.0, 3, 10, 0.5);
+    EXPECT_FALSE(d.group);   // two past the floors at the bar: no group
+    EXPECT_EQ(d.held_at_bar, 2);
 }
 
 TEST(StationOpenShield, OffOrPlantedShieldsNothing) {

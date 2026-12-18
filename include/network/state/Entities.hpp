@@ -808,7 +808,7 @@ struct StationVerdictRecord {
     double last_prominence{0.0};     ///< That naming's prominence.
     bool   chronic_reported{false};  ///< The current suspect episode passed an hour and was reported.
     /// The earthquake response's opening shielded the station at the last epoch (network/qc/StationOpen.hpp,
-    /// stationOpenShields): the verdict did not act on it.
+    /// stationOpenShields): the verdict read it, and its out edges but a plant's were withheld.
     bool   open_shielded{false};
     double out_tow{-1.0};            ///< The epoch the station went out.
     double out_t{0.0};               ///< The congruence t that confirmed it (0 when planted).
@@ -881,7 +881,8 @@ struct StationEntryRecord {
 /// its opened sigmas, out of the frame set, and the pull does not read it; the variance step is taken once, by the
 /// first carry after @c open_s.  The opening ends when the station rejoins the frame (@c joined_s), after which the
 /// station is at the network's sigmas and in the frame set again, or 2 hours after @c open_s at the most, closed
-/// then whatever its state in the same way (@c closed_by_limit).
+/// then whatever its state in the same way (@c closed_by_limit), or when an operator's plant takes the station out
+/// (@c closed_by_plant).
 struct StationPositionOpening {
     double open_s{-1.0};      ///< When the opening takes effect (continuous GPS seconds).
     double sigma_h_m{0.0};    ///< The opened sigma of the east and north offsets (m).
@@ -894,6 +895,9 @@ struct StationPositionOpening {
     bool   restart{false};
     /// The opening was closed by its 2-hour limit, not by the stability test (@c joined_s is the close).
     bool   closed_by_limit{false};
+    /// The opening was closed by an operator's plant taking the station out (@c joined_s is the close, when it stood);
+    /// it shields nothing after.
+    bool   closed_by_plant{false};
     char   route{'A'};        ///< The route that opened it: 'A', 'B' or 'C'.
     int    group{0};          ///< The group's size (routes A and C); 0 for route B.
     double stat{0.0};         ///< RAIM's prominence (route A) or the screen's statistic (routes B and C).

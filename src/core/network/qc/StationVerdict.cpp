@@ -96,6 +96,14 @@ void writeOutEdge(StationVerdictCounters& c, NetworkRunTraces& traces, const Gns
     }
 }
 
+/// An out edge the earthquake response's shield withheld (network/qc/StationOpen.hpp): its event.
+void outWithheld(NetworkRunTraces& traces, const GnssTime& time, bool topo, const std::string& name, const char* rule,
+                 double value, double bar) {
+    if (topo)
+        traces.emitEvent(time, "TOPOLOGY", "sta_out_withheld", "", name, value, bar, "keep",
+                         fmt::format("rule={};cause=station_open", rule));
+}
+
 /// The out edge of a window rule (rule K or the pull): the station out by the verdict's out edge.  Named by the pull
 /// after a return (adopted or at its held coordinate), a moving station: out to the end of the run, with no second
 /// proof.  Named by rule K after a return at its held coordinate: out to the end of the run.
@@ -149,8 +157,8 @@ void windowRuleOut(StationVerdictCounters& c, NetworkRunTraces& traces, const Gn
 ///                  (network.station_verdict_fraction_windows; 1: one window names).
 /// @param pull_now This epoch's pull by station index (negative: not read); empty with the pull off.
 /// @param enu_now  The carried offsets at those pulls (east, north, up; m).
-/// @param shielded The stations the earthquake response shields this epoch (empty: none): their windows are not read
-///                 and their counts in a row start again.
+/// @param shielded The stations the earthquake response shields this epoch (empty: none): read as any other, a naming
+///                 does not take them out (withheld and counted).
 void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, bool k_on, int k_windows, bool p_on,
                       const std::vector<double>& pull_now, const std::vector<std::array<double, 3>>& enu_now,
                       const std::vector<bool>& shielded, net::StationTable& sta_rows,
@@ -185,22 +193,6 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
             const std::string& name = stations[i].name;
             // Rule K's reading.
             const StationFractionReading& r = rd[i];
-            if (i < shielded.size() && shielded[i]) {
-                // The response owns the station: no window of it is read, its window closes, its counts in a row
-                // start again.
-                ++c.sv_open_shielded_windows;
-                if (k_on) {
-                    rec.k_rows = 0;
-                    rec.k_fraction = 0;
-                    rec.k_present = r.present && !passed ? rec.k_present + 1 : 0;
-                    rec.k_over = 0;
-                }
-                if (p_on) {
-                    rec.p_over = 0;
-                    rec.p_window_max = -1.0;
-                }
-                continue;
-            }
             bool k_named = false;
             int k_over_named = 0;   // the count at a naming, for its report
             if (k_on) {
@@ -238,10 +230,14 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
                 rec.p_over = passed ? 0 : pr.over;
                 rec.p_window_max = -1.0;
             }
+            const bool shield = i < shielded.size() && shielded[i];
             if (k_named) {
                 rec.k_over = 0;
                 if (rec.state == S::Out || rec.final_out != F::None) {
                     ++c.sv_k_named_not_in;   // out by rule F at this epoch: its edge is written already
+                } else if (shield) {
+                    ++c.sv_open_withheld_k;
+                    outWithheld(traces, time, topo, name, "K", r.signal, R::kFractionBar);
                 } else {
                     ++c.sv_k_out;
                     windowRuleOut(c, traces, time, topo, rec, name, /*by_pull=*/false,
@@ -258,6 +254,10 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
             if (pr.named) {
                 if (rec.state == S::Out || rec.final_out != F::None) {
                     ++c.sv_p_named_not_in;   // out by rule F at this epoch or by rule K at this close
+                } else if (shield) {
+                    ++c.sv_open_withheld_p;
+                    rec.p_over = 0;   // its windows in a row start again, as at an out edge
+                    outWithheld(traces, time, topo, name, "pull", p_max, R::kPullBar);
                 } else {
                     ++c.sv_p_out;
                     windowRuleOut(c, traces, time, topo, rec, name, /*by_pull=*/true,
@@ -343,6 +343,10 @@ StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& r, const Stati
             r.chronic_reported = true;
             e.chronic = true;
         }
+    }
+    if (r.state == S::Suspect && over_t && in.out_withheld) {
+        e.out_withheld = true;   // the earthquake response's shield: the station stays suspect
+        return e;
     }
     if (r.state == S::Suspect && over_t) {
         r.state = S::Out;
@@ -495,8 +499,9 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
     for (const CongruenceHit& h : cg_hits)
         if (h.station >= 0 && !h.null_geom) hit_of[h.station] = &h;
     // The earthquake response's shield: a station whose opening by the response stands, or ended less than an hour
-    // ago, is left alone by every rule (network/qc/StationOpen.hpp).  At its first shielded epoch a suspect episode
-    // ends (the response takes the station over); an out station is not shielded (its data are withheld).
+    // ago, is read as any other, rule F's suspect state and its bar included, but no rule takes it out: each out edge
+    // is withheld and counted (network/qc/StationOpen.hpp).  An operator's plant goes through and closes the
+    // opening.  An out station is not shielded (its data are withheld).
     std::vector<bool> shielded;
     if (ctx.knobs.station_open) {
         shielded.assign(stations.size(), false);
@@ -505,34 +510,15 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
             const net::StationPositionCarry* pc = net::get(sta_rows, StationId{si}, &net::StationState::pos);
             net::StationVerdictRecord* rec = &net::put(sta_rows, StationId{si}, &net::StationState::verdict);
             shielded[i] = rec->state != net::StationVerdictState::Out && stationOpenShields(ctx.knobs, pc, pl_now_s);
-            if (shielded[i] && !rec->open_shielded) {
-                ++c.sv_open_shield_starts;
-                if (rec->state == net::StationVerdictState::Suspect) {
-                    ++c.sv_open_cleared;
-                    rec->state = net::StationVerdictState::In;
-                    if (topo)
-                        traces.emitEvent(se.time, "TOPOLOGY", "sta_cleared", "", stations[i].name, std::nullopt,
-                                         std::nullopt, "recouple",
-                                         fmt::format("suspect_since={:.1f};last_named={:.1f};cause=station_open",
-                                                     rec->suspect_since_tow, rec->last_named_tow));
-                }
-                rec->suspect_since_tow = -1.0;
-                rec->last_named_tow = -1.0;
-                rec->chronic_reported = false;
-            }
+            if (shielded[i] && !rec->open_shielded) ++c.sv_open_shield_starts;
             rec->open_shielded = shielded[i];
         }
     }
     for (std::size_t i = 0; i < stations.size(); ++i) {
         const int si = static_cast<int>(i);
         const std::string& name = stations[i].name;
-        // A shielded station is not read, unless an operator's plant names it at this epoch (the plant goes through).
-        const bool planted_now = plantedAt(nc.station_verdict_plant, name, tow);
-        if (i < shielded.size() && shielded[i] && !planted_now) {
-            ++c.sv_open_shielded;
-            continue;
-        }
-        if (i < shielded.size() && shielded[i]) ++c.sv_open_plant_through;
+        const bool shield = i < shielded.size() && shielded[i];
+        if (shield) ++c.sv_open_shielded;
         StationVerdictInput in;
         in.tow = tow;
         if (const auto p = prom_of.find(si); p != prom_of.end()) in.prominence = p->second;
@@ -541,11 +527,21 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
             in.calibrated = !h->second->raw_formal;
             in.t = h->second->t;
         }
-        in.planted = planted_now;
+        in.planted = plantedAt(nc.station_verdict_plant, name, tow);
+        in.out_withheld = shield;
         if (in.planted) in.planted_back_tow = plantedBackTow(nc.station_verdict_plant, name, tow);
         net::StationVerdictRecord& rec = net::put(sta_rows, StationId{si}, &net::StationState::verdict);
         const StationVerdictEdges e = stationVerdictStep(rec, in);
         if (e.guarded) ++c.sv_guarded;
+        if (e.out_withheld) {
+            ++c.sv_open_withheld_f;
+            outWithheld(traces, se.time, topo, name, "F", in.t, StationVerdictRule::kOutT);
+        }
+        if (e.out && rec.planted && shield) {
+            // The operator's out outranks the shield: the station is out, its opening closed.
+            ++c.sv_open_plant_closed;
+            stationOpenCloseByPlant(run, se.time, si, pl_now_s);
+        }
         if (e.named) ++c.sv_namings;
         if (e.cleared) {
             ++c.sv_cleared;
@@ -596,7 +592,6 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
             if (rec == nullptr || rec->state == net::StationVerdictState::Out
                 || rec->final_out != net::StationVerdictFinal::None || rec->return_pending)
                 continue;
-            if (i < shielded.size() && shielded[i]) continue;   // counted with rule F's
             const StationPositionPull pp = stationPositionPullOf(ctx, si, stations[i].name, pl_now_s);
             if (!pp.readable) continue;
             if (pp.reborn && pp.since_birth_s >= 0.0 && pp.since_birth_s < StationVerdictRule::kPullRejoinS) {
@@ -676,12 +671,12 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                     ? "The return is armed (network.station_verdict_return): its line follows."
                     : "THE RETURN EDGE IS NOT BUILT: a station out stays out to the end of the run.");
     if (ctx.knobs.station_open)
-        v.log->info("Network (station verdict, the earthquake response's shield): {} station-epoch(s) not read by any "
-                    "rule while the response's opening of the station stood or in the hour after it ended, in {} "
-                    "shield(s); {} suspect episode(s) ended at a shield's first epoch; {} station-window(s) of rule "
-                    "K or the pull not read; {} planted out edge(s) acted on through a shield.",
-                    c.sv_open_shielded, c.sv_open_shield_starts, c.sv_open_cleared, c.sv_open_shielded_windows,
-                    c.sv_open_plant_through);
+        v.log->info("Network (station verdict, the earthquake response's shield): {} station-epoch(s) shielded while "
+                    "the response's opening of the station stood or in the hour after it ended, in {} shield(s), "
+                    "read as any other; out edges withheld: rule F {}, rule K {}, the pull {}; {} planted out "
+                    "edge(s) through a shield (the opening closed).",
+                    c.sv_open_shielded, c.sv_open_shield_starts, c.sv_open_withheld_f, c.sv_open_withheld_k,
+                    c.sv_open_withheld_p, c.sv_open_plant_closed);
     if (ctx.knobs.station_verdict_fraction) {
         // Rule K: its windows, its readings, its edges, and the stations with the largest signals read.
         std::vector<std::pair<double, std::size_t>> by_signal;

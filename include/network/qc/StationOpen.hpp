@@ -14,12 +14,16 @@
  * | route | when | what is done | held integers |
  * |---|---|---|---|
  * | A | a group at RAIM's station prominence (@ref networkRaimStationProminence) of @c prominence_bar or more on the epoch's solve | opened, the epoch solved again in the in-epoch step | kept |
- * | B | route A opened a group: the congruence screen, run in full at route A's epoch and the next @c route_b_epochs - 1, names a station beyond A's group at @c screen_bar or more | opened from the next epoch | kept |
- * | C | outside route B's epochs, one sweep of the screen names a group at @c screen_bar or more | opened from the next epoch; at that epoch every arc of the station enters PASS A's free-epoch latch under its own cause (@c RelevelEpochState::kCauseStationOpen), the response a detected slip gets | restarted |
+ * | B | route A opened a group: the congruence screen, run in full at route A's epoch and the next @c route_b_epochs - 1, names a station beyond A's group at @c screen_bar or more, its offset past the moved floors | opened from the next epoch | kept |
+ * | C | outside route B's epochs, one sweep of the screen names a group at @c screen_bar or more, each offset past the moved floors | opened from the next epoch; at that epoch every arc of the station enters PASS A's free-epoch latch under its own cause (@c RelevelEpochState::kCauseStationOpen), the response a detected slip gets | restarted |
  *
  * A group counts the stations at the bar whose positions are held and that are past their first 600 s: an open
  * station is not counted again, and a station in its first 600 s is not counted (its prominence on entry says
- * nothing about a move; it is seen and counted apart).  Guards, each a refusal with its cause and an event when a
+ * nothing about a move; it is seen and counted apart).  On the screen (routes B and C) a station counts only when the
+ * screen's own estimate of its offset is also past the moved floors (@ref stationOpenPastFloors: 2 cm horizontal or
+ * 4 cm up, the floors of the station verdict's pull): a bar in stated sigmas alone names stations that are loud by
+ * habit, three of them in one sweep on observed days with no move.  A station at the bar under the floors is counted
+ * apart.  Guards, each a refusal with its cause and an event when a
  * group of other stations forms: a station in its
  * first 600 s (from its first carried position or its last re-birth), a station already open, and the frame floor
  * (at least @c frame_floor of the stations that hold the coordinate frame stay in it; beyond it the most prominent are
@@ -35,8 +39,11 @@
  * station is in the frame set at the network's sigmas, its pull read about the offset it rejoined at.  An opening
  * stands until the rejoin or for 2 hours at the most: then it is closed whatever its state, in the same way, with a
  * STATION_OPEN @c pos_open_closed event (cause @c limit), and counted apart (a station the response did not settle).
- * While an opening stands and in the hour after it ends, the station verdict does not act on the station
- * (@ref stationOpenShields), and routes B and C do not open it again.
+ * While an opening stands and in the hour after it ends (@ref stationOpenShields), the station verdict reads the
+ * station as any other, rule F's suspect state and its bar on the chain's datum roles included, but none of its
+ * rules takes it out: each such out edge is withheld and counted.  An operator's plant outranks the shield: it
+ * takes the station out and closes the opening (@ref stationOpenCloseByPlant; STATION_OPEN @c pos_open_closed, cause
+ * @c plant).  Routes B and C do not open a station again while its opening stands.
  *
  * Off (the default) nothing is read or written and every output is unchanged to the byte.
  */
@@ -57,6 +64,8 @@ struct NetworkEpoch;        // network/driver/Epoch.hpp
 struct NetworkRunEndView;   // network/runend/RunEnd.hpp
 struct NetworkKnobs;        // network/state/RunContext.hpp
 namespace net { struct StationPositionCarry; }   // network/state/Entities.hpp
+struct CongruenceHit;       // network/qc/Congruence.hpp
+struct GnssTime;            // common/GnssTypes.hpp
 
 /// Why a station at the bar was not opened.
 enum class StationOpenRefusal : std::uint8_t {
@@ -141,10 +150,12 @@ struct StationOpenCounters {
     long long a_budget_left{0};     ///< Route A groups not acted on: the in-epoch step's re-solve budget was spent.
     long long b_sweeps{0};          ///< Epochs the screen was run in full on demand for route B.
     long long b_named{0};           ///< Stations beyond route A's group the on-demand screen named at the bar.
+    long long b_under_floors{0};    ///< Stations beyond route A's group the on-demand screen saw at the bar with their offsets under the moved floors (not opened).
     long long c_sweeps{0};          ///< Sweeps route C read (outside route B's epochs).
     long long c_sweeps_1{0};        ///< Of those, sweeps with one held station at the bar (no group).
     long long c_sweeps_2{0};        ///< ... with two (no group).
     long long c_cold{0};            ///< Stations route C's sweeps saw at the bar in their first 600 s (not counted).
+    long long c_under_floors{0};    ///< Stations route C's sweeps saw at the bar with their offsets under the moved floors (not counted).
     long long c_groups{0};          ///< Route C groups.
     int       c_group_max{0};       ///< The largest route C group.
     long long opened_a{0};          ///< Stations opened by route A.
@@ -157,6 +168,7 @@ struct StationOpenCounters {
     long long restart_arcs{0};      ///< Their arcs latched (cause station_open).
     long long rejoined{0};          ///< Openings ended by the stability test.
     long long closed_limit{0};      ///< Openings closed by the 2-hour limit (stations the response did not settle).
+    long long closed_plant{0};      ///< Openings closed by an operator's plant taking the station out.
     long long prom_checks{0};       ///< Epochs whose route A reading was compared with the post-fit pass's (no re-solve).
     long long prom_mismatch{0};     ///< Of those, epochs where a station's two prominences differ.
     double    prom_max_diff{0.0};   ///< The largest difference seen (0 expected).
@@ -205,16 +217,52 @@ void networkStationOpenRouteALanded(NetworkRun& run, const NetworkEpoch& ep, con
                                     const std::map<int, double>& prominence);
 
 /**
- * @brief Whether the station verdict leaves a station alone: the response is on and the station's opening by the
- *        response stands (from the epoch it is written), or ended (rejoined or closed) less than an hour ago.
+ * @brief Whether the station verdict withholds its out edges from a station: the response is on and the station's
+ *        opening by the response stands (from the epoch it is written), or ended (rejoined or closed by its limit)
+ *        less than an hour ago.
  *
- * An opening by configuration (network.station_position_sigma_by_station) is not the response's and shields nothing.
+ * An opening by configuration (network.station_position_sigma_by_station) is not the response's and shields nothing,
+ * nor does an opening a plant closed (@ref stationOpenCloseByPlant).
  * @param k     The run's knobs (the response's switch).
  * @param pc    The station's position record, or nullptr.
  * @param now_s The epoch (continuous GPS seconds).
- * @return True when the verdict does not act on the station at @p now_s.
+ * @return True when the verdict takes the station out on none of its rules at @p now_s.
  */
 bool stationOpenShields(const NetworkKnobs& k, const net::StationPositionCarry* pc, double now_s);
+
+/**
+ * @brief Whether the screen's estimate of a station's offset is past the moved floors (@ref stationPastMovedFloors,
+ *        either part): the size test a station at the screen's bar passes to count in routes B and C.
+ * @param delta_enu The screen's estimate of the error in the held coordinate (m; east, north, up).
+ * @return True when the horizontal part is over 2 cm or the up part, its magnitude, over 4 cm.
+ */
+bool stationOpenPastFloors(const Eigen::Vector3d& delta_enu);
+
+/**
+ * @brief The screen's statistics a reading of routes B and C counts: the stations swept with a reported statistic
+ *        (not null geometry) whose offsets are past the moved floors (@ref stationOpenPastFloors).
+ * @param cg_hits      The screen's sweep of the epoch.
+ * @param bar          The screen's bar (@c screen_bar).
+ * @param skip         Stations not read (route B: route A's group).
+ * @param under_floors Written: stations not in @p skip at @p bar or over whose offsets are under the floors.
+ * @return Station roster index -> the screen's t, for the stations past the floors.
+ */
+std::map<int, double> stationOpenScreenStats(const std::vector<CongruenceHit>& cg_hits, double bar,
+                                             const std::set<int>& skip, int& under_floors);
+
+/**
+ * @brief An operator's plant took out a station the response shields: its opening is closed at @p now_s about the
+ *        offsets carried now (as at a rejoin) and marked @c closed_by_plant, so it shields nothing after.
+ *
+ * An opening that stood is counted (@c closed_plant), with a STATION_OPEN @c pos_open_closed event (cause
+ * @c plant); one that had ended is only marked.
+ * @param run     The run (the station table, the traces, the response's counters: written).
+ * @param time    The epoch's time (the event's).
+ * @param station The station's roster index.
+ * @param now_s   The epoch (continuous GPS seconds).
+ * @return True when a standing opening was closed.
+ */
+bool stationOpenCloseByPlant(NetworkRun& run, const GnssTime& time, int station, double now_s);
 
 /**
  * @brief After the solve: route B on the on-demand screen, route C on a regular sweep, the rejoin's stability test,

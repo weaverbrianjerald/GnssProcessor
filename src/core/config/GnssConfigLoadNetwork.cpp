@@ -9160,10 +9160,12 @@ namespace GnssProcessor {
                           "RAIM's prominence of {:g} in one epoch are opened to {:g} m (up {:g} m) and the epoch solved "
                           "again (route A); the screen run at that epoch and the next {} names more at {:g} (route B, "
                           "from the next epoch); {} or more named by one regular sweep at {:g} are opened from the "
-                          "next epoch, every arc of the station then into the free-epoch latch (route C); a station "
-                          "in its first 600 s neither counts nor opens; at least {:g} of the frame's stations stay "
-                          "in it; an opened station rejoins on the 30-minute stability test, or is closed after 2 "
-                          "hours; the station verdict leaves it alone while open and for the hour after.",
+                          "next epoch, every arc of the station then into the free-epoch latch (route C); on the "
+                          "screen a station counts only with its offset past the moved floors (2 cm across or 4 cm "
+                          "up); a station in its first 600 s neither counts nor opens; at least {:g} of the frame's "
+                          "stations stay in it; an opened station rejoins on the 30-minute stability test, or is "
+                          "closed after 2 hours; while open and for the hour after, the station verdict reads it "
+                          "but takes it out on no rule (a plant does, and closes the opening).",
                           so.group_min, so.prominence_bar, so.sigma_h_m, so.sigma_u_m, so.route_b_epochs - 1,
                           so.screen_bar, so.group_min, so.screen_bar, so.frame_floor);
             }
