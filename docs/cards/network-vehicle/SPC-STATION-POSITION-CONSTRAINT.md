@@ -5,14 +5,14 @@
 - **id:** SPC
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-12-17 on the author's order of that day (after the station verdict: "the tight stochastic constraint on the station positions"). Step 1 carries each station's east, north and up offset from its published coordinate in the station's block, born at 0 under a stated sigma, with a random walk and a no-net-translation rate condition over the stations. Default off. Before it, test 7 on the pin: the 2024 reference file's nine coordinates over 2 cm replaced by the IGS mean (the author's "Yes, replace them"). Step 2 (rounds 42 and 42b): a station opened through a sigma of its own, from the first epoch or from a start time. Next: the re-coupling edge (the position re-born at every return to the solve, field-blocking) with the adoption edge.
+- **summary:** Pre-registered 2026-12-17 on the author's order of that day (after the station verdict: "the tight stochastic constraint on the station positions"). Step 1 carries each station's east, north and up offset from its published coordinate in the station's block, born at 0 under a stated sigma, with a random walk and a no-net-translation rate condition over the stations. Default off. Before it, test 7 on the pin: the 2024 reference file's nine coordinates over 2 cm replaced by the IGS mean (the author's "Yes, replace them"). Step 2 (rounds 42 and 42b): a station opened through a sigma of its own, from the first epoch or from a start time. Step 3 (2026-12-18, section 14): the re-coupling edges, the position's return from a gap and its re-birth at the verdict's return, built and in their proofs. The verdict's plant takes a return time (section 15).
 - **dates in the text:** 2026-12-17, 2026-12-18
-- **knobs / posture:** new, default off: `network.station_position_prior`, `network.station_position_sigma_h_m`, `network.station_position_sigma_u_m`, `network.station_position_q_h_m2_s`, `network.station_position_q_u_m2_s`, `network.station_position_frame`, `network.station_position_sigma_by_station` (round 42; its optional `from_tow` since round 42b). Not field-runnable until the re-coupling edge is built (section 12). No reference file armed (arming is the author's). The coordinate change of test 7 is in the 2024 reference file (`golden_field_refound`, `golden_field_gps_refound`), commit adc2972.
-- **code:** branch `net/station-position-2026-12-17` (step 1 at 2521e88, int c7bd836 merged as cd7177d, first compile d1743bd; round 42, the sigma per station, d69360c, int 4fba2bc merged as a298def; round 42b, the opening at a start time, e65b66b), worktree `D:/GnssProcessorSupport/worktrees/station_position`. The coordinates: branch `cfg/coords-2024-igs-2026-12-17` at adc2972, merged into int as 4bb9ef5.
-- **run dirs:** `D:/GnssProcessorSupport/runs_t7/` (test 7), `D:/GnssProcessorSupport/runs_spp/` (round 41's simulator tests and the opened cases of rounds 42 and 42b), `D:/GnssProcessorSupport/runs_spc146/` (2026 day 146), `D:/GnssProcessorSupport/runs_rq/` (the regional earthquake).
-- **source:** the design `D:/GnssProcessorSupport/gates/station_position_2026-12-17/POSITION_PRIOR_SPEC.md` (sections 1 to 11); test 7's record `.../t7/RECORD.md`; round 41's build record `.../r41/ENGINE_m1217r41.json` and tests `.../ROUND41_TESTS.md`; the pinned baseline of the same planted errors, round22-prep's `D:/GnssProcessorSupport/gates/station_faults_2026-12-17/sfp/SFP_RESULTS.md`; rounds 42 and 42b in the same gate folder: `ROUND42_OPEN.md`, `DESK_B_TRIGGER.md`, `ROUND42_DAY146.md`, `ROUND42B_ORACLE.md`, `ROUND42B_DESK.md`, `ADOPTION_EDGE_NOTES.md`, `RQ_EARTHQUAKE.md`.
+- **knobs / posture:** new, default off: `network.station_position_prior`, `network.station_position_sigma_h_m`, `network.station_position_sigma_u_m`, `network.station_position_q_h_m2_s`, `network.station_position_q_u_m2_s`, `network.station_position_frame`, `network.station_position_sigma_by_station` (round 42; its optional `from_tow` since round 42b). Not field-runnable until the proofs of the re-coupling edge (built at ca7ebd6, section 14) read. No reference file armed (arming is the author's). The coordinate change of test 7 is in the 2024 reference file (`golden_field_refound`, `golden_field_gps_refound`), commit adc2972.
+- **code:** branch `net/station-position-2026-12-17` (step 1 at 2521e88, int c7bd836 merged as cd7177d, first compile d1743bd; round 42, the sigma per station, d69360c, int 4fba2bc merged as a298def; round 42b, the opening at a start time, e65b66b; round 43 merged as 468b029; the re-coupling edges ca7ebd6, engine m1218spr), worktree `D:/GnssProcessorSupport/worktrees/station_position`. The coordinates: branch `cfg/coords-2024-igs-2026-12-17` at adc2972, merged into int as 4bb9ef5.
+- **run dirs:** `D:/GnssProcessorSupport/runs_t7/` (test 7), `D:/GnssProcessorSupport/runs_spp/` (round 41's simulator tests and the opened cases of rounds 42 and 42b), `D:/GnssProcessorSupport/runs_spc146/` (2026 day 146), `D:/GnssProcessorSupport/runs_rq/` (the regional earthquake and its responses RQ5 to RQ7), `D:/GnssProcessorSupport/runs_spr/` (the proofs of the re-coupling edge).
+- **source:** the design `D:/GnssProcessorSupport/gates/station_position_2026-12-17/POSITION_PRIOR_SPEC.md` (sections 1 to 11); test 7's record `.../t7/RECORD.md`; round 41's build record `.../r41/ENGINE_m1217r41.json` and tests `.../ROUND41_TESTS.md`; the pinned baseline of the same planted errors, round22-prep's `D:/GnssProcessorSupport/gates/station_faults_2026-12-17/sfp/SFP_RESULTS.md`; rounds 42 and 42b in the same gate folder: `ROUND42_OPEN.md`, `DESK_B_TRIGGER.md`, `ROUND42_DAY146.md`, `ROUND42B_ORACLE.md`, `ROUND42B_DESK.md`, `ADOPTION_EDGE_NOTES.md`, `RQ_EARTHQUAKE.md`, `spr/SPR_PROOFS.md`, `RQ5_RESPONSES.md`.
 
-**Outcome.** Open, and not field-runnable: the re-coupling edge (the position re-born at every return of a station to the solve) is not built (section 12). Step 1 is built and byte-identical when off. With every coordinate right a 1 mm prior costs nothing, on the simulator and on 2026 day 146. Wrong coordinates on the pin cost 4 to 12 points of held share (the 2024 file, replaced). A station opened from the first epoch learns its error with 0 wrong holds on the simulator, but on day 146 one station locked a wrong position at its first holds. Opened after holds were made with a 50 cm error, a station learns nothing. A jump answered by opening on the epoch of its step is learned in two minutes with 0 wrong holds, at a leaf and at the root, the frame undisturbed. A regional earthquake (20 stations moved at once) is not: opened three minutes after the move, none of the 20 learns its move, and the region's users settle at 6 to 8 cm against 2 in every posture run. A station opened by mistake costs nothing measurable.
+**Outcome.** Open, and not field-runnable: the re-coupling edge (the position re-born at every return of a station to the solve) is built (section 14) and its proofs are running. Step 1 is built and byte-identical when off. With every coordinate right a 1 mm prior costs nothing, on the simulator and on 2026 day 146. Wrong coordinates on the pin cost 4 to 12 points of held share (the 2024 file, replaced). A station opened from the first epoch learns its error with 0 wrong holds on the simulator, but on day 146 one station locked a wrong position at its first holds. Opened after holds were made with a 50 cm error, a station learns nothing. A jump answered by opening on the epoch of its step is learned in two minutes with 0 wrong holds, at a leaf and at the root, the frame undisturbed. A regional earthquake (20 stations moved at once) is not: opened three minutes after the move, none of the 20 learns its move, and the region's users settle at 6 to 8 cm against 2 in every posture run. A station opened by mistake costs nothing measurable.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -357,3 +357,79 @@ and SZZ (11 users), outside those at six still sites (12).
    question in an earthquake. The screen already gives each station's error and direction.
 5. Not known: whether an opening on the move's own epoch, or the next one, learns 20 moves at once, and whether e7
    opened one epoch after its step still learns.
+
+## 14. 2026-12-18: the re-coupling edges built (the return from a gap, the re-birth at the verdict's return)
+
+Commit ca7ebd6 on `net/station-position-2026-12-17` (on int 05a0c23, merged as 468b029). Engine
+`gnss_processor_m1218spr.exe`, sha256[:16] 6ae0fa8016f68568, built 07:06 through one ticket of the run gate (Debug
+06:29 to 06:46, cases to 06:57, Release to 07:06). Every key stays off: with `network.station_position_prior` off every
+new path returns at once.
+
+| edge | what is built |
+|---|---|
+| the return from a gap | a carried axis whose carry missed the network's last harvest of a position (`stationPositionReturning`, the test the frame set uses) is not put into the station's block, where the coupling rows' marginalization reaches it. It enters as the backstop row at the offset it had, at the variance min(carried plus the random walk of the gap, birth sigma squared). The harvest counts the return per station and the largest ratio of carried to birth sigma (event `pos_gap_return` under `network.trace_topology`) |
+| the re-birth | the verdict's record keeps `return_sigma_enu`, the station-user's stated sigma at its settle, written at the adoption (`sta_adopted`) and at the return at the held coordinate (`sta_returned`). At the cold entry of the returned station (`networkStationVerdictColdReturn`), `networkStationPositionRebirth` drops the three entries and sets the birth sigma to that sigma: the offset is born again at 0 about the coordinate the station comes back at (event `sta_pos_reborn`) |
+| the frame set | a station born again stays out of the frame set to the end of the run. A return from a gap is out of the mean at its return harvest only |
+| not built | the rejoin rule (specification section 11.2) |
+| the record | run-end lines for the returns from a gap and for the re-births |
+
+The hook is at the cold entry of a returned station and in the position's own row step, never in
+`moveStationHeldCoordinate`: the injector's `station_step` moves the held coordinate and re-births nothing.
+
+Unit cases (`tests/network/test_network_station_position_return.cpp`, suites StationPositionReturn and
+StationPositionRebirth, nine): the return test is the frame set's; an axis back from a gap is not put into the block;
+the return row keeps the offset at most at the birth sigma; one epoch absent across a re-realization (WIND00NAM's event
+of 2026 day 146: a coupling term of 1e4, the east variance widened 100 times) returns at most at the birth sigma with
+the value kept; the birth sigma follows the record; an injected `station_step` re-births nothing; the cold entry of a
+returned station re-births it out of the frame set (an adopted and a held return, a third station untouched); a re-born
+station's change moves the others not at all; nothing with the prior off. Debug: the nine and the changed suites, 122
+cases in 34 suites, all passed; every suite of `tests/network`, 3,050 cases, 3,005 passed, 45 skipped, 0 failed. The
+whole suite ran beside the Release (its count in `.../spr/ENGINE_m1218spr.json`).
+
+Checks before the commit: `nom_epoch_lint` PASS (V12: 127 writers, 127 rows), `nom_n4_verify --whole` PASS,
+`gen_config_dump.py --check` current.
+
+**Field-blocking (section 12).** The edge is built. `network.station_position_prior` stays not field-runnable until
+its proofs read (`.../spr/SPR_PROOFS.md`, forecast written 06:33 before any run; runs `D:/GnssProcessorSupport/runs_spr`,
+started 07:07): M3 with the prior (the jump at the leaf, then a drift of 2 cm an hour); test 2's four cases taken out
+when the fraction rule names the station; day 146 with the eight planted taken out at the pull times; day 146 vp1 and
+vp3 again (WIND00NAM's return).
+
+**Open for the managing session.** (1) A return from a gap keeps its place in the frame set (as built: out of the mean
+at its return harvest, back at the next). (2) The length that counts as a return: any missed harvest (as built). (3) The
+rejoin rule: a re-born station stays out of the frame set to the end of the run. (4) The re-birth sigma is the
+station-user's stated sigma, which may be under the birth sigma of the other stations (1 mm).
+
+## 15. 2026-12-18: the earthquake's responses ordered (RQ5 to RQ7), and the plant's return time written
+
+**The order (the managing session, after section 13).** Four responses to the regional earthquake, forecast first, on
+the engine of section 14 (`.../RQ5_RESPONSES.md`, runs `D:/GnssProcessorSupport/runs_rq/_rap_RQ_<case>_sim_6`, started
+07:07). Each is a copy of RQ2 (the prior at 1 mm and 2 mm) with only its keys changed. The station lists are RQ2's own
+signals: RAIM's station attribution at 02:00:00 names 13 of the 20; the congruence screen at 02:01:00 names 18 of the 20
+and one still station, S41 (on the pin 17 and S41); S24 and S38 are named by neither.
+
+| case | the response |
+|---|---|
+| RQ2s | RQ2 again, paths only: the control on the same engine |
+| RQ5 | the 20 opened at 0.20 m at 02:00:00, the move's own epoch |
+| RQ5b | RAIM's 13 opened at 02:00:00, the screen's 6 more (S41 among them) at 02:01:00, S24 and S38 never |
+| RQ6a | RQ2's opening at 02:03:00 and an outage of every satellite at the 20 for that one epoch, the phase flagged on return: the holds and floats are lost, the wet delay and the receiver biases kept |
+| RQ6b | the 20 out at 02:03:00 and back one epoch later through the verdict's cold return (every carried state dropped), the position born again at 0.20 m: waits for the next build |
+| RQ7 | the verdict and its return on, the screen's 19 planted out at 02:01:00: what is built |
+
+No key gave RQ6 as ordered: the cold entry of `network.station_entry_cold` acts only on a station that had data and was
+refused, not on a data gap, and the verdict lets a station back only after its station-user settles. The managing
+session chose both routes (06:47): RQ6a at once, and the facility below for RQ6b, in the next build.
+
+**The plant's return time** (commit 943734e, not yet built). `network.station_verdict_plant` takes "STATION@tow" as
+before, or "STATION@out@back": out from the epoch after the first time, and at the second back at the held coordinate
+without a station-user, cold (the verdict's cold return drops every carried state the next epoch), the position prior
+born again at the station's own birth sigma (its `network.station_position_sigma_by_station` entry when open, else the
+network's). Event `sta_back`, counter `sv_planted_backs`, a run-end line when any. The loader refuses a return time not
+after the out time, and one without `network.station_verdict_return`. It is the operator's command to take a station
+out and bring it back at a stated time (the ledger row says so), not a test hook. Unit cases:
+`tests/network/test_network_station_verdict_back.cpp` (suite StationVerdictBack, four: the key's two forms and its
+refusals; the out edge keeps the time and the return clears it; at the time the station is back cold at its own birth
+sigma, counted once, its carried states dropped and its position re-born the next epoch; a plant without a time is not
+brought back). Checks: `nom_epoch_lint` PASS, `nom_n4_verify --whole` PASS, `gen_config_dump.py --check` current,
+`make_golden_config.py --verify` PASS, the ledger view re-rendered.
