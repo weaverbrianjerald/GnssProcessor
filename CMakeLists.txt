@@ -576,6 +576,10 @@ if(MSVC)
     # was tipped over by the same merges (C1128).
     set_source_files_properties(tests/network/test_rx_gf_datum.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
+    # tests/network/test_network_station_position.cpp includes the run fixture, the station build, the run-context
+    # and the run-end headers, and crosses the Debug section limit (C1128).
+    set_source_files_properties(tests/network/test_network_station_position.cpp
+        PROPERTIES COMPILE_FLAGS "/bigobj")
 endif()
 target_link_libraries(gnss_core PUBLIC Eigen3::Eigen spdlog::spdlog netCDF::netcdf CURL::libcurl ZLIB::ZLIB)
 if(WIN32)

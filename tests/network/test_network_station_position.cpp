@@ -425,7 +425,7 @@ struct FrameBench {
     /// Station @p i's carried offsets (NaN where an axis has no entry).
     Eigen::Vector3d offset(int i) {
         Eigen::Vector3d v = Eigen::Vector3d::Constant(std::numeric_limits<double>::quiet_NaN());
-        const StationPositionCarry* pc =
+        const net::StationPositionCarry* pc =
             net::get(run->ctx().entities.stations, StationId{i}, &net::StationState::pos);
         if (pc == nullptr) return v;
         for (std::size_t a = 0; a < 3; ++a)
@@ -435,7 +435,7 @@ struct FrameBench {
 
     /// Station @p i's carried variance on @p axis (NaN without an entry).
     double variance(int i, std::size_t axis) {
-        const StationPositionCarry* pc =
+        const net::StationPositionCarry* pc =
             net::get(run->ctx().entities.stations, StationId{i}, &net::StationState::pos);
         if (pc == nullptr || !pc->enu[axis]) return std::numeric_limits<double>::quiet_NaN();
         return pc->enu[axis]->var;

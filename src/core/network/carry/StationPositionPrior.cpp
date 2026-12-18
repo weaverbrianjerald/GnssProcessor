@@ -39,23 +39,23 @@ namespace GnssProcessor {
 namespace {
 
 /// The axis names, in slot order (the split rotates the slots to east, north and up).
-constexpr const char* kAxisName[3] = {"east", "north", "up"};
+constexpr const char* kPositionAxisName[3] = {"east", "north", "up"};
 
 /// The random walk of axis @p a (m^2/s): the horizontal rate for east and north.
-double axisQ(const NetworkKnobs& k, int a) { return a < 2 ? k.pos_q_h : k.pos_q_u; }
+double positionAxisQ(const NetworkKnobs& k, int a) { return a < 2 ? k.pos_q_h : k.pos_q_u; }
 
 /// The birth sigma of axis @p a (m): the horizontal sigma for east and north.
-double axisSigma(const NetworkKnobs& k, int a) { return a < 2 ? k.pos_sigma_h_m : k.pos_sigma_u_m; }
+double positionAxisSigma(const NetworkKnobs& k, int a) { return a < 2 ? k.pos_sigma_h_m : k.pos_sigma_u_m; }
 
 /// The ENU-to-ECEF rotation at a station (columns: east, north, up in ECEF).
-Eigen::Matrix3d enuToEcefAt(const Eigen::Vector3d& ecef_sta) {
+Eigen::Matrix3d positionEnuToEcefAt(const Eigen::Vector3d& ecef_sta) {
     const Coordinates::Llh llh = Coordinates::ecefToLlh(ecef_sta);
     return Coordinates::enuToEcefMatrix(llh.lat_rad, llh.lon_rad);
 }
 
 /// The median of a copy of @p v (0 for an empty set; the mean of the two middle values for an
 /// even count).
-double medianOf(std::vector<double> v) {
+double positionMedian(std::vector<double> v) {
     if (v.empty()) return 0.0;
     const std::size_t h = v.size() / 2;
     std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(h), v.end());
@@ -75,7 +75,7 @@ Eigen::Vector3d stationPositionFrameMean(const std::vector<Eigen::Vector3d>& d_e
 }
 
 Eigen::Vector3d stationPositionEnuOf(const Eigen::Vector3d& d_ecef, const Eigen::Vector3d& ecef_sta) {
-    return enuToEcefAt(ecef_sta).transpose() * d_ecef;
+    return positionEnuToEcefAt(ecef_sta).transpose() * d_ecef;
 }
 
 // ---- PASS B station steps ----
@@ -96,7 +96,7 @@ void networkStationPositionBlockCols(StationCarryFrame& carry) {
     // The block is built only where the station's carry injects; elsewhere every axis with a
     // carry takes the backstop row in networkStationPositionRows.
     if (!(legacy_local_inject && do_amb_carry)) return;
-    const StationPositionCarry* pc =
+    const net::StationPositionCarry* pc =
         net::get(ctx.entities.stations, StationId{i}, &net::StationState::pos);
     if (pc == nullptr) return;   // no carry yet: birth rows
     for (int a = 0; a < 3; ++a) {
@@ -108,7 +108,7 @@ void networkStationPositionBlockCols(StationCarryFrame& carry) {
         if (!ent) continue;                   // not carried yet: birth row
         // A position outlives a data gap: no horizon, the gap adds q times its length.
         const double gap = std::max(0.0, pl_now_s - ent->last_seen_s);
-        const double var_eff = ent->var + axisQ(ctx.knobs, a) * gap;
+        const double var_eff = ent->var + positionAxisQ(ctx.knobs, a) * gap;
         if (!(var_eff > 0.0) || !std::isfinite(var_eff) || !std::isfinite(ent->value_abs))
             continue;                         // not pushed: the backstop row covers it
         // The column is the offset itself, linearized at 0 (the roster coordinate).
@@ -129,7 +129,7 @@ StationStep networkStationPositionRows(StationBuild& build) {
     const std::map<int, int>& h2local = R.h2local;
     // ---- End of the bindings ----
     if (!ctx.knobs.pos_prior_on) return StationStep::Next;
-    const StationPositionCarry* pc =
+    const net::StationPositionCarry* pc =
         net::get(ctx.entities.stations, StationId{i}, &net::StationState::pos);
     std::vector<std::tuple<Eigen::Index, double, double>> brows;   // (col, w, y)
     for (int a = 0; a < 3; ++a) {
@@ -148,7 +148,7 @@ StationStep networkStationPositionRows(StationBuild& build) {
             // block built, or no fallback row).  The carried offset at its variance, without
             // its cross terms: the learned offset is kept, never reset to the roster.
             const double gap = std::max(0.0, pl_now_s - ent->last_seen_s);
-            const double var_eff = ent->var + axisQ(ctx.knobs, a) * gap;
+            const double var_eff = ent->var + positionAxisQ(ctx.knobs, a) * gap;
             if (var_eff > 0.0 && std::isfinite(var_eff) && std::isfinite(ent->value_abs)) {
                 brows.emplace_back(col, 1.0 / var_eff, ent->value_abs);
                 ++R.pos_backstop_rows;
@@ -156,7 +156,7 @@ StationStep networkStationPositionRows(StationBuild& build) {
             }
         }
         // Birth: 0 (the roster coordinate) at the axis's birth sigma.
-        const double sig = axisSigma(ctx.knobs, a);
+        const double sig = positionAxisSigma(ctx.knobs, a);
         brows.emplace_back(col, 1.0 / (sig * sig), 0.0);
         ++R.pos_birth_rows;
     }
@@ -217,7 +217,7 @@ void networkHarvestRxPosition(NetworkRun& run, const NetworkEpoch& ep, HarvestBo
 
     struct Harvested {
         std::size_t i{0};
-        StationPositionCarry pos;            ///< The station's entries after this harvest.
+        net::StationPositionCarry pos;            ///< The station's entries after this harvest.
         bool in_frame{false};
         Eigen::Vector3d d_ecef{Eigen::Vector3d::Zero()};
     };
@@ -230,7 +230,7 @@ void networkHarvestRxPosition(NetworkRun& run, const NetworkEpoch& ep, HarvestBo
         const std::size_t est_idx = static_cast<std::size_t>(est_index_of[i]);
         const std::shared_ptr<PlHarvestBlock> pblk = sb.segmentBlock(BlockSegment::RxPosition);
         Eigen::Index brow = sb.rowOf(BlockSegment::RxPosition);   // the segment's rows, axis order
-        const StationPositionCarry* prev = net::get(sta_rows, StationId{static_cast<int>(i)},
+        const net::StationPositionCarry* prev = net::get(sta_rows, StationId{static_cast<int>(i)},
                                                     &net::StationState::pos);
         Harvested h;
         h.i = i;
@@ -270,7 +270,7 @@ void networkHarvestRxPosition(NetworkRun& run, const NetworkEpoch& ep, HarvestBo
         }
         if (!any) continue;
         h.in_frame = all_prev;
-        if (h.in_frame) h.d_ecef = enuToEcefAt(stations[i].ecef) * d_enu;
+        if (h.in_frame) h.d_ecef = positionEnuToEcefAt(stations[i].ecef) * d_enu;
         got.push_back(std::move(h));
     }
 
@@ -318,7 +318,7 @@ void networkStationPositionTrace(NetworkRun& run, const NetworkEpoch& ep) {
     const double week = std::floor(now_s / 604800.0);
     const double tow  = now_s - 604800.0 * week;
     for (std::size_t i = 0; i < stations.size(); ++i) {
-        const StationPositionCarry* pc =
+        const net::StationPositionCarry* pc =
             net::get(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::pos);
         if (pc == nullptr) continue;
         std::string v, s;
@@ -347,7 +347,7 @@ int networkStationPositionRunEnd(const NetworkRunEndView& v) {
               C.n_pos_birth_rows, C.n_pos_block_cols, C.n_pos_fallback_rows, C.n_pos_not_folded,
               C.n_pos_backstop_rows, C.n_pos_stash, C.n_pos_stash_fail,
               ctx.knobs.pos_frame_nnt ? "rate_nnt" : "none", C.n_pos_frame_epochs,
-              1e3 * medianOf(C.pos_frame_removed_m), 1e3 * C.pos_frame_max_m,
+              1e3 * positionMedian(C.pos_frame_removed_m), 1e3 * C.pos_frame_max_m,
               C.n_pos_frame_over_01mm, C.n_pos_trace_rows);
     // The learned offsets at the end, per axis: the stations over 1, 2 and 5 cm and the largest.
     for (std::size_t a = 0; a < 3; ++a) {
@@ -370,7 +370,7 @@ int networkStationPositionRunEnd(const NetworkRunEndView& v) {
         if (n == 0) continue;
         log->info("Network: station position prior, {}: {} station(s) carried, {} over 1 cm, {} over "
                   "2 cm, {} over 5 cm; largest {:+.2f} cm at {}.",
-                  kAxisName[a], n, n1, n2, n5, 1e2 * big, big_sta.empty() ? "-" : big_sta);
+                  kPositionAxisName[a], n, n1, n2, n5, 1e2 * big, big_sta.empty() ? "-" : big_sta);
     }
     if (C.n_pos_stash > 0 && C.n_pos_block_cols + C.n_pos_fallback_rows + C.n_pos_backstop_rows == 0)
         log->warn("Network: station position prior INERT: offsets were harvested but no carried "
