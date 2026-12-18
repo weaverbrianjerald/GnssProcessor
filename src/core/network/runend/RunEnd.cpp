@@ -163,7 +163,7 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/qc/BlockBaarda.cpp", networkBlockBaardaRunEnd},
     {"the station congruence screen",
      "network/qc/Congruence.cpp", networkCongruenceRunEnd},
-    {"the station verdict: namings read and guarded, suspect, cleared and out edges, the withhold, the datum roles, rule S",
+    {"the station verdict: namings read and guarded, suspect, cleared and out edges, the withhold, the datum roles, rule K",
      "network/qc/StationVerdict.cpp", networkStationVerdictRunEnd},
     {"the station verdict's return: station-users, settled, adopted, returned, unsettled, unstable, cold entries",
      "network/qc/StationReturn.cpp", networkStationReturnRunEnd},

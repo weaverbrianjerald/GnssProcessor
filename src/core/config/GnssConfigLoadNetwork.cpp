@@ -9023,6 +9023,30 @@ namespace GnssProcessor {
                           "horizontally and 4 cm vertically, else at the position it settled at (adopted); not settled "
                           "3 hours after its out edge, or out a third time, it stays out to the end.");
             }
+            vnc.station_verdict_fraction =
+                jval<bool>(json, "network.station_verdict_fraction", "station_verdict_fraction", false);
+            if (vnc.station_verdict_fraction) {
+                if (!vnc.station_verdict || !vnc.station_verdict_return)
+                    throw std::runtime_error("network.station_verdict_fraction requires network.station_verdict and "
+                                             "network.station_verdict_return: its response is the verdict's out edge "
+                                             "and the return's proof.");
+                log->info("Network: network.station_verdict_fraction ON (rule K): a station whose share of ring-fix "
+                          "rows refused for fraction is 0.3 or more over the network's median share in one window of "
+                          "10 minutes, read after its first hour of rows, goes out; named again after a return at its "
+                          "held coordinate, it stays out to the end.");
+            }
+            vnc.station_verdict_pull = jval<bool>(json, "network.station_verdict_pull", "station_verdict_pull", false);
+            if (vnc.station_verdict_pull) {
+                if (!vnc.station_verdict || !vnc.station_verdict_return || !vnc.station_position_prior)
+                    throw std::runtime_error("network.station_verdict_pull requires network.station_verdict, "
+                                             "network.station_verdict_return and network.station_position_prior: it "
+                                             "reads the prior's carried offset, and its response is the verdict's out "
+                                             "edge and the return's proof.");
+                log->info("Network: network.station_verdict_pull ON (the pull): a station whose carried position offset "
+                          "over its birth sigma is 5 or more in two windows of 10 minutes in a row goes out; not read "
+                          "in a station's first hour after a return; named again after a return at its held "
+                          "coordinate, it stays out to the end.");
+            }
         }
 
         // Constraint-aware global σ̂₀ (docs/record/SPEC_prior_residual_census.md §14.4).  The

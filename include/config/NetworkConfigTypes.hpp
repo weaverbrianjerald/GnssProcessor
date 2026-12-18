@@ -4298,13 +4298,12 @@ namespace GnssProcessor {
          * observations are withheld at the network's input, as a station outage).  A suspect
          * station that RAIM does not name again for 30 minutes is cleared.  Nothing is read
          * before the congruence screen is calibrated for the station nor in the station's
-         * first 10 minutes in the solve.  A slower measure-only rule of the integer level
-         * (a station's share of GPS link-epochs the ring fix refuses for fraction, from the
-         * run's start, at least 8 times the network's median share at a whole hour from the
-         * third) is counted and written as an event; it acts on nothing.  Every edge is an
-         * event with the station's identity (@c network.trace_topology) and a run-end
-         * counter.  THE RETURN EDGE IS NOT BUILT: a station out stays out to the end of the
-         * run (the run-end report says so).  Requires @c network.raim,
+         * first 10 minutes in the solve.  Every edge is an event with the station's identity
+         * (@c network.trace_topology) and a run-end counter.  Without
+         * @c network.station_verdict_return a station out stays out to the end of the run (the
+         * run-end report says so); the rule of the integer level is
+         * @c network.station_verdict_fraction and the rule of the position prior
+         * @c network.station_verdict_pull.  Requires @c network.raim,
          * @c network.raim_attribution and @c network.congruence_screen (the loader fails
          * without them).  Default off: byte-identical.
          */
@@ -4332,6 +4331,41 @@ namespace GnssProcessor {
          * fails without them).  Default off: build 1 of the verdict to the byte.
          */
         bool station_verdict_return{ false };
+        /**
+         * @brief The verdict's rule of the integer level, rule K (@c network.station_verdict_fraction): a
+         *        station whose share of ring-fix rows refused for fraction stands out from the network's goes
+         *        out (the managing session's design of 2026-12-18, ge-port-rows's trigger).
+         *
+         * In windows of 10 minutes from the network's first epoch, a station's share of the ring fix's rows
+         * (every system) refused for fraction, less the median share over the stations with rows in the
+         * window, at 0.3 or more in one window takes the station out at the epoch that closes the window, by
+         * the verdict's own out edge: its observations are withheld, its station-user proves it, and it
+         * returns adopted or at its held coordinate.  A window is read only after the station has had rows in
+         * each of the 6 windows before it (its first hour in the run, after an entry and after a return is
+         * not read).  Named again after a return at its held coordinate (no adoption), a station stays out
+         * to the end.  An adoption with no horizontal move and a vertical one over 1 cm is counted as
+         * antenna-like (measure only).  Requires @c network.station_verdict and
+         * @c network.station_verdict_return (the loader fails without them).  Default off: the verdict and
+         * its return to the byte.
+         */
+        bool station_verdict_fraction{ false };
+        /**
+         * @brief The verdict's rule of the position prior, the pull (@c network.station_verdict_pull): a station
+         *        whose carried position offset stands far outside its prior goes out.
+         *
+         * At each epoch a station's pull is its carried position offset (network.station_position_prior) over
+         * its birth sigma, sqrt((e^2 + n^2) / sigma_h^2 + u^2 / sigma_u^2), the up term only on a carried up
+         * axis.  Its largest value in each window of 10 minutes (rule K's windows, from the network's first
+         * epoch) at 5 or more for two windows in a row takes the station out at the epoch that closes the
+         * second, by the verdict's own out edge: its observations are withheld, its station-user proves it, and
+         * it returns adopted or at its held coordinate.  A station's first hour after a return is not read (its
+         * position is learning again).  Named again after a return at its held coordinate (no adoption), by
+         * this rule or rule K, a station stays out to the end; out a third time it stays out (the return's
+         * rule).  On the simulator: 0 false names in 355 right stations with the prior on.  Requires
+         * @c network.station_verdict, @c network.station_verdict_return and @c network.station_position_prior
+         * (the loader fails without them).  Default off: the verdict, its return and rule K to the byte.
+         */
+        bool station_verdict_pull{ false };
         /// The check of a station's band identity at the network's input (@c network.band_identity.*; the fields
         /// and their defaults are in config/BandIdentityConfig.hpp, held apart so that a change to them does not
         /// recompile every reader of this header).  Null outside the network mode: the check is off.

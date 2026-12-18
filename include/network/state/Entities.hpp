@@ -792,11 +792,13 @@ enum class StationVerdictFinal : std::uint8_t {
     None = 0,        ///< Not final: a station out returns after its proof.
     Unsettled = 1,   ///< Its station-user had not settled 3 hours after the out edge.
     Unstable = 2,    ///< Out for the third time in the run.
+    NamedAgain = 3,  ///< Named by rule K or the pull after a return at its held coordinate (network.station_verdict_fraction, network.station_verdict_pull).
 };
 
 /// One station's verdict (network.station_verdict).  Written by networkStationVerdict after the FrameDiag
 /// observers; read at the next epoch by networkStationVerdictWithhold (Out) and the chain's election (not In).
-/// Carried across a warm resume in the station memory section (SV lines).
+/// Carried across a warm resume in the station memory section (SV lines), but for the window fields of rule K and the
+/// pull (run state: a resumed run starts its windows again).
 struct StationVerdictRecord {
     StationVerdictState state{StationVerdictState::In};   ///< The current state.
     double first_swept_tow{-1.0};    ///< The station's first congruence sweep (its first minutes are not read).
@@ -820,6 +822,22 @@ struct StationVerdictRecord {
     double adopted_s{-1.0};
     std::array<double, 3> adopted_shift_ecef{0.0, 0.0, 0.0};   ///< That adoption's move of the held coordinate (ECEF, m).
     std::array<double, 3> adopted_sigma_enu{0.0, 0.0, 0.0};    ///< The station-user's stated sigma at its settle (east, north, up; m).
+    /// The last return was at the held coordinate, with no adoption: rule K or the pull naming the station again keeps
+    /// it out to the end.  Written at every return; in the SV line with network.station_verdict_fraction or
+    /// network.station_verdict_pull.
+    bool returned_held{false};
+    // Rule K (network.station_verdict_fraction); untouched with it off.  Not in the snapshot.
+    long long k_rows{0};             ///< Its ring-fix rows in the open window.
+    long long k_fraction{0};         ///< Of them, refused for fraction.
+    int    k_present{0};             ///< Windows with rows, in a row, before the open one.
+    double k_max_signal{0.0};        ///< The largest signal read (0 before one is read).
+    double k_max_tow{-1.0};          ///< The epoch that closed that window (-1: none read).
+    // The pull (network.station_verdict_pull); untouched with it off.  Not in the snapshot.
+    double p_window_max{-1.0};       ///< Its largest pull in the open window (-1: none read).
+    std::array<double, 3> p_window_enu{0.0, 0.0, 0.0};   ///< The carried offset at that pull (east, north, up; m).
+    int    p_over{0};                ///< Closed windows in a row whose largest pull was at or over the bar.
+    double p_max_signal{0.0};        ///< The largest pull read in a closed window (0 before one is read).
+    double p_max_tow{-1.0};          ///< The epoch that closed that window (-1: none read).
 };
 
 /// A station's entry bookkeeping (network.station_local_null_pin, network.station_entry_cold):

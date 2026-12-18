@@ -1,8 +1,7 @@
 /**
  * @file test_network_station_return_variance.cpp
- * @brief The settle test's variance bar (network/qc/StationReturn.hpp, bar (e)), rule S's quiet hour after a
- *        return (network/qc/StationVerdict.hpp) and the station memory section's naming of the token a refused
- *        fingerprint differs by (network/state/StationMemory.hpp).
+ * @brief The settle test's variance bar (network/qc/StationReturn.hpp, bar (e)) and the station memory section's
+ *        naming of the token a refused fingerprint differs by (network/state/StationMemory.hpp).
  *
  * Covered:
  *   - the rows: only between-satellite rows with a stated sigma above zero enter, code and phase apart, as
@@ -11,7 +10,6 @@
  *     the same series with its phase rows over the bound never settles, fails the variance bar alone and states
  *     its ratio; the same with its code rows over the bound; a kind with no row is not tested (counted);
  *   - the window flag and the bars' names;
- *   - rule S: a station's link-epochs in its quiet time are counted and not tallied, then tallied again;
  *   - the token: a saved fingerprint that differs by one token is named (one taken out, one on/off token put in,
  *     the eclipse mark turned); a fingerprint that differs by more names none.
  */
@@ -136,21 +134,6 @@ TEST(StationReturnVariance, TheWindowFlagAndTheBarsNames) {
     EXPECT_EQ(p.fail & kStationUserBarSteady, static_cast<std::uint32_t>(kStationUserBarSteady));
     EXPECT_EQ(stationUserBarsText(0u), "none");
     EXPECT_EQ(stationUserBarsText(kStationUserBarHold | kStationUserBarVariance), "hold,variance");
-}
-
-TEST(StationVerdictRuleSQuiet, AReturnedStationIsNotTalliedInItsFirstHour) {
-    StationVerdictCounters c;
-    stationVerdictRuleSQuiet(c, 2, 1000.0 + StationVerdictRule::kRuleSAfterReturnS);
-    stationVerdictTallyLink(c, 2, "G05", true, 1500.0);    // quiet
-    stationVerdictTallyLink(c, 1, "G05", true, 1500.0);    // another station: tallied
-    EXPECT_EQ(c.sv_rs_quiet_links, 1);
-    ASSERT_GE(c.sv_rs_links.size(), 2u);
-    EXPECT_EQ(c.sv_rs_links[1], 1);
-    stationVerdictTallyLink(c, 2, "G05", true, 1000.0 + StationVerdictRule::kRuleSAfterReturnS);   // quiet ended
-    ASSERT_GE(c.sv_rs_links.size(), 3u);
-    EXPECT_EQ(c.sv_rs_links[2], 1);
-    EXPECT_EQ(c.sv_rs_fraction[2], 1);
-    EXPECT_EQ(c.sv_rs_quiet_links, 1);
 }
 
 TEST(StationMemoryTokenDifference, OneTokenIsNamedMoreThanOneIsNot) {

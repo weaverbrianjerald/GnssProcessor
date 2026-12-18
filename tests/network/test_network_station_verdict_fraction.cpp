@@ -1,0 +1,326 @@
+/**
+ * @file test_network_station_verdict_fraction.cpp
+ * @brief Rule K of the station verdict (network.station_verdict_fraction, network/qc/StationVerdict.hpp).
+ *
+ * Covered:
+ *   - the key: off by default; on with the verdict and its return; refused without the return, and alone;
+ *   - one window: the share against the median over the stations with rows (odd and even counts), a station
+ *     without rows out of the median, the read rule (six windows of rows before), the bar reached exactly;
+ *   - the tally: every row counts, a negative station does not;
+ *   - the epochs: a station whose share stands out is not read in its first hour and goes out at the epoch
+ *     that closes its seventh window, by the verdict's out edge; a window the network passes whole starts
+ *     every station's hour again; named again after a return at its held coordinate, it stays out to the end
+ *     (named_again), and after a return with an adoption it goes out for its proof again;
+ *   - the station memory: with the key on the verdict line carries the last return's kind and the fingerprint
+ *     a token, so a run without the key refuses the section;
+ *   - the run-end report: rule K's line with the key on; neither rule K's line nor rule S's with it off.
+ */
+
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+#include <spdlog/sinks/ostream_sink.h>
+#include <spdlog/spdlog.h>
+
+#include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
+#include "logging/LogManager.hpp"
+#include "network/driver/Epoch.hpp"
+#include "network/driver/Run.hpp"
+#include "network/driver/RunGroups.hpp"
+#include "network/driver/RunTypes.hpp"
+#include "network/driver/SetupResult.hpp"
+#include "network/qc/StationReturn.hpp"
+#include "network/qc/StationVerdict.hpp"
+#include "network/runend/RunEnd.hpp"
+#include "network/state/Entities.hpp"
+#include "network/state/RunContext.hpp"
+#include "network/state/StationMemory.hpp"
+#include "rinex/MultiRinexSync.hpp"
+
+#include "../support/NetworkTestRun.hpp"
+#include "../support/TestTempDir.hpp"
+
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+using namespace GnssProcessor;
+
+namespace {
+
+using S = net::StationVerdictState;
+using F = net::StationVerdictFinal;
+using R = StationVerdictRule;
+
+/// Load the simulator's reference file with @p edit applied; a refusal returns false.
+bool loadRefWith(const std::function<void(nlohmann::json&)>& edit, GnssConfig& cfg, const std::string& tag) {
+    const fs::path src = fs::path(GNSS_PROJECT_ROOT) / "config" / "golden" / "golden_sim_refound.json";
+    std::ifstream in(src);
+    nlohmann::json j = nlohmann::json::parse(in, nullptr, true, /*ignore_comments=*/true);
+    edit(j);
+    const fs::path p = gnss_test::tempDir() / ("gnss_svk_" + tag + ".json");
+    { std::ofstream out(p); out << j.dump(2); }
+    LogManager log;
+    bool ok = false;
+    try { ok = cfg.loadFromJson(p, log); } catch (const std::exception&) { ok = false; }
+    std::error_code ec;
+    fs::remove(p, ec);
+    return ok;
+}
+
+/// The three keys of rule K's posture.
+void armK(nlohmann::json& j) {
+    j["network"]["station_verdict"] = true;
+    j["network"]["station_verdict_return"] = true;
+    j["network"]["station_verdict_fraction"] = true;
+}
+
+constexpr double kWeek = 2444.0;
+constexpr double kTow0 = 261060.0;
+constexpr int kEpochsPerWindow = 20;   // 30 s epochs in a window of 600 s
+
+/// A run of five stations with rule K armed, stepped one 30 s epoch at a time.
+struct KRun {
+    GnssConfig cfg;
+    std::unique_ptr<NetworkTestRun> fx;
+    int epoch = 0;
+
+    explicit KRun(const std::string& tag) {
+        if (!loadRefWith(armK, cfg, tag)) throw std::runtime_error("rule K's posture did not load");
+        fx = std::make_unique<NetworkTestRun>(cfg);
+        for (const char* name : {"AAAA", "BBBB", "CCCC", "DDDD", "EEEE"}) {
+            fx->setup().stations.emplace_back();
+            fx->setup().stations.back().name = name;
+        }
+    }
+
+    /// One epoch: each station in @p in has 10 rows, of them @p fraction_of(station) refused for fraction.
+    void step(const std::vector<int>& in, const std::function<int(int)>& fraction_of) {
+        StationVerdictCounters& c = fx->ctx().counters;
+        for (const int s : in)
+            for (int k = 0; k < 10; ++k) stationVerdictTallyLink(c, s, k < fraction_of(s));
+        SyncedEpoch se;
+        se.time.week = static_cast<int>(kWeek);
+        se.time.tow = kTow0 + 30.0 * epoch;
+        NetworkEpoch ep(se);
+        networkStationVerdict(fx->run(), ep);
+        ++epoch;
+    }
+
+    /// Skip @p n epochs with no call (the network passed them).
+    void skip(int n) { epoch += n; }
+
+    const net::StationVerdictRecord& rec(int s) {
+        return *net::get(fx->ctx().entities.stations, StationId{s}, &net::StationState::verdict);
+    }
+};
+
+/// Every station in, DDDD (index 3) at 6 rows of 10 refused for fraction, the others at 1.
+int ddddStandsOut(int s) { return s == 3 ? 6 : 1; }
+
+}  // namespace
+
+TEST(StationVerdictFractionKey, OffByDefaultOnWithTheReturnRefusedWithoutIt) {
+    GnssConfig off;
+    ASSERT_TRUE(loadRefWith([](nlohmann::json&) {}, off, "off"));
+    EXPECT_FALSE(off.getNetworkConfig().station_verdict_fraction);
+    GnssConfig on;
+    ASSERT_TRUE(loadRefWith(armK, on, "on"));
+    EXPECT_TRUE(on.getNetworkConfig().station_verdict_fraction);
+    GnssConfig no_return;
+    EXPECT_FALSE(loadRefWith([](nlohmann::json& j) {
+        j["network"]["station_verdict"] = true;
+        j["network"]["station_verdict_fraction"] = true;
+    }, no_return, "no_return"));
+    GnssConfig alone;
+    EXPECT_FALSE(loadRefWith([](nlohmann::json& j) { j["network"]["station_verdict_fraction"] = true; }, alone, "alone"));
+}
+
+TEST(StationVerdictFractionWindow, TheShareLessTheMedianReadAfterSixWindowsNamedAtTheBar) {
+    // Shares 0.1, 0.1, 0.4, 0.2, (none): the median of four is 0.15; station 2 at 0.25 is under the bar.
+    std::vector<StationFractionReading> r =
+        stationVerdictFractionWindow({10, 10, 10, 10, 0}, {1, 1, 4, 2, 0}, {6, 6, 6, 6, 6});
+    ASSERT_EQ(r.size(), 5u);
+    EXPECT_FALSE(r[4].present);
+    EXPECT_FALSE(r[4].read);
+    EXPECT_DOUBLE_EQ(r[2].share, 0.4);
+    EXPECT_DOUBLE_EQ(r[2].signal, 0.4 - 0.15);
+    EXPECT_FALSE(r[2].named);
+    // Odd count: shares 0.1, 0.1, 0.4: median 0.1, station 2 exactly at the bar is named.
+    r = stationVerdictFractionWindow({10, 10, 10}, {1, 1, 4}, {6, 6, 6});
+    EXPECT_DOUBLE_EQ(r[2].signal, 0.4 - 0.1);
+    EXPECT_TRUE(r[2].read);
+    EXPECT_TRUE(r[2].named);
+    // The same in its sixth window of rows (five before) is not read.
+    r = stationVerdictFractionWindow({10, 10, 10}, {1, 1, 4}, {6, 6, 5});
+    EXPECT_TRUE(r[2].present);
+    EXPECT_FALSE(r[2].read);
+    EXPECT_FALSE(r[2].named);
+}
+
+TEST(StationVerdictFractionTally, EveryRowCountsANegativeStationDoesNot) {
+    StationVerdictCounters c;
+    stationVerdictTallyLink(c, 2, true);
+    stationVerdictTallyLink(c, 2, false);
+    stationVerdictTallyLink(c, 0, true);
+    stationVerdictTallyLink(c, -1, true);
+    ASSERT_EQ(c.sv_k_epoch_rows.size(), 3u);
+    EXPECT_EQ(c.sv_k_epoch_rows[2], 2);
+    EXPECT_EQ(c.sv_k_epoch_fraction[2], 1);
+    EXPECT_EQ(c.sv_k_epoch_rows[0], 1);
+    EXPECT_EQ(c.sv_k_epoch_rows[1], 0);
+}
+
+TEST(StationVerdictFractionEpochs, AStationStandingOutGoesOutAtTheCloseOfItsSeventhWindow) {
+    KRun k("epochs");
+    const std::vector<int> all = {0, 1, 2, 3, 4};
+    // Windows 0 to 6 and the first epoch of window 7, which closes window 6: the station's seventh.
+    for (int e = 0; e < 7 * kEpochsPerWindow; ++e) {
+        k.step(all, ddddStandsOut);
+        ASSERT_EQ(k.rec(3).state, S::In) << "epoch " << e;
+    }
+    k.step(all, ddddStandsOut);
+    const StationVerdictCounters& c = k.fx->ctx().counters;
+    EXPECT_EQ(k.rec(3).state, S::Out);
+    EXPECT_EQ(k.rec(3).out_edges, 1);
+    EXPECT_EQ(k.rec(3).out_tow, kTow0 + 30.0 * 7 * kEpochsPerWindow);
+    EXPECT_EQ(k.rec(3).final_out, F::None);   // under proof
+    EXPECT_EQ(c.sv_k_out, 1);
+    EXPECT_EQ(c.sv_windows, 7);
+    EXPECT_EQ(c.sv_k_not_read, 5 * 6);
+    EXPECT_EQ(c.sv_k_read, 5);
+    EXPECT_DOUBLE_EQ(k.rec(3).k_max_signal, 0.5);
+    for (const int s : {0, 1, 2, 4}) EXPECT_EQ(k.rec(s).state, S::In) << s;
+    ASSERT_FALSE(c.sv_report.empty());
+    EXPECT_NE(c.sv_report.back().find("OUT DDDD"), std::string::npos) << c.sv_report.back();
+    EXPECT_NE(c.sv_report.back().find("rule K: share 0.6000"), std::string::npos) << c.sv_report.back();
+}
+
+TEST(StationVerdictFractionEpochs, AWindowTheNetworkPassesWholeStartsEveryHourAgain) {
+    KRun k("passed");
+    const std::vector<int> all = {0, 1, 2, 3, 4};
+    for (int e = 0; e < 5 * kEpochsPerWindow; ++e) k.step(all, ddddStandsOut);   // windows 0 to 4
+    k.skip(2 * kEpochsPerWindow);                                                  // windows 5 and 6: no epoch
+    for (int e = 0; e < 6 * kEpochsPerWindow + 1; ++e) k.step(all, ddddStandsOut); // windows 7 to 12, then 13's first
+    EXPECT_EQ(k.rec(3).state, S::In) << "its seventh window of rows in a row has not closed";
+    for (int e = 0; e < kEpochsPerWindow; ++e) k.step(all, ddddStandsOut);         // window 13 closes at 14's first
+    EXPECT_EQ(k.rec(3).state, S::Out);
+}
+
+TEST(StationVerdictFractionEpochs, NamedAgainAfterAReturnAtTheHeldCoordinateItStaysOut) {
+    KRun k("repeat");
+    const std::vector<int> all = {0, 1, 2, 3, 4};
+    for (int e = 0; e <= 7 * kEpochsPerWindow; ++e) k.step(all, ddddStandsOut);
+    ASSERT_EQ(k.rec(3).state, S::Out);
+    // Out: no rows for three windows, then the return at its held coordinate.
+    const std::vector<int> four = {0, 1, 2, 4};
+    for (int e = 0; e < 3 * kEpochsPerWindow; ++e) k.step(four, ddddStandsOut);
+    net::StationVerdictRecord& r = net::put(k.fx->ctx().entities.stations, StationId{3}, &net::StationState::verdict);
+    stationVerdictReturned(r, kWeek * 604800.0 + kTow0 + 30.0 * k.epoch);
+    r.returned_held = true;
+    // Back with the same share: its first hour (six windows of rows) is not read, then it is named again at the
+    // close of its seventh.
+    const double back_tow = kTow0 + 30.0 * k.epoch;
+    for (int e = 0; e < 6 * kEpochsPerWindow; ++e) {
+        k.step(all, ddddStandsOut);
+        ASSERT_EQ(k.rec(3).state, S::In) << "epoch " << e << " after the return";
+    }
+    for (int e = 0; e < 2 * kEpochsPerWindow && k.rec(3).state == S::In; ++e) k.step(all, ddddStandsOut);
+    EXPECT_EQ(k.rec(3).state, S::Out);
+    EXPECT_GE(k.rec(3).out_tow - back_tow, 3600.0);
+    EXPECT_EQ(k.rec(3).out_edges, 2);
+    EXPECT_EQ(k.rec(3).final_out, F::NamedAgain);
+    EXPECT_EQ(k.fx->ctx().counters.sv_named_again, 1);
+    EXPECT_EQ(k.fx->ctx().counters.sv_k_out, 2);
+}
+
+TEST(StationVerdictFractionEpochs, NamedAgainAfterAnAdoptionItGoesOutForItsProof) {
+    KRun k("adopted");
+    const std::vector<int> all = {0, 1, 2, 3, 4};
+    for (int e = 0; e <= 7 * kEpochsPerWindow; ++e) k.step(all, ddddStandsOut);
+    ASSERT_EQ(k.rec(3).state, S::Out);
+    net::StationVerdictRecord& r = net::put(k.fx->ctx().entities.stations, StationId{3}, &net::StationState::verdict);
+    stationVerdictReturned(r, kWeek * 604800.0 + kTow0 + 30.0 * k.epoch);
+    r.returned_held = false;   // the return was an adoption
+    r.adoptions = 1;
+    for (int e = 0; e < 8 * kEpochsPerWindow && k.rec(3).state == S::In; ++e) k.step(all, ddddStandsOut);
+    EXPECT_EQ(k.rec(3).state, S::Out);
+    EXPECT_EQ(k.rec(3).final_out, F::None);
+    EXPECT_EQ(k.fx->ctx().counters.sv_named_again, 0);
+}
+
+TEST(StationVerdictFractionSnapshot, TheLastReturnsKindRoundTripsAndARunWithoutTheKeyRefusesIt) {
+    GnssConfig cfg;
+    ASSERT_TRUE(loadRefWith(armK, cfg, "snap"));
+    NetworkTestRun writer(cfg);
+    for (const char* name : {"AAAA", "BBBB"}) {
+        writer.setup().stations.emplace_back();
+        writer.setup().stations.back().name = name;
+    }
+    net::StationVerdictRecord r;
+    r.out_edges = 2;
+    r.state = S::Out;
+    r.final_out = F::NamedAgain;
+    r.returned_held = true;
+    r.returned_s = 604800.0 * kWeek + 270000.0;
+    net::put(writer.ctx().entities.stations, StationId{1}, &net::StationState::verdict) = r;
+    long long n = 0;
+    const std::string text = networkStationMemoryWrite(writer.run(), n);
+
+    NetworkTestRun leg(cfg);
+    for (const char* name : {"AAAA", "BBBB"}) {
+        leg.setup().stations.emplace_back();
+        leg.setup().stations.back().name = name;
+    }
+    leg.ctx().carry.resume.station_memory = text;
+    networkStationMemoryRestore(leg.run());
+    EXPECT_EQ(leg.ctx().counters.station_memory_refused_malformed, 0);
+    const net::StationVerdictRecord* back = net::get(leg.ctx().entities.stations, StationId{1}, &net::StationState::verdict);
+    ASSERT_NE(back, nullptr);
+    EXPECT_TRUE(back->returned_held);
+    EXPECT_EQ(back->final_out, F::NamedAgain);
+    EXPECT_EQ(back->state, S::Out);
+
+    GnssConfig no_k;
+    ASSERT_TRUE(loadRefWith([](nlohmann::json& j) {
+        j["network"]["station_verdict"] = true;
+        j["network"]["station_verdict_return"] = true;
+    }, no_k, "snap_no_k"));
+    EXPECT_NE(networkStationMemorySectionRefusal(text, no_k).find("station_verdict_fraction=1"), std::string::npos)
+        << networkStationMemorySectionRefusal(text, no_k);
+    EXPECT_TRUE(networkStationMemorySectionRefusal(text, cfg).empty());
+}
+
+TEST(StationVerdictFractionRunEnd, ItsLineWithTheKeyAndNoRuleSLineWithout) {
+    const auto report = [](const std::function<void(nlohmann::json&)>& edit, const std::string& tag) {
+        GnssConfig cfg;
+        EXPECT_TRUE(loadRefWith(edit, cfg, tag));
+        std::ostringstream text;
+        auto log = std::make_shared<spdlog::logger>("svk_" + tag, std::make_shared<spdlog::sinks::ostream_sink_mt>(text));
+        log->set_level(spdlog::level::info);
+        NetworkTestRun fx(cfg, log);
+        fx.setup().stations.emplace_back();
+        fx.setup().stations.back().name = "AAAA";
+        NetworkRun& run = fx.run();
+        const NetworkRunEndInputs inputs{run.engines, run.emit, run.timing, run.closed_loop};
+        const NetworkRunEndView view{fx.ctx(), fx.config(), log, fx.traces(), fx.setup(), inputs, /*loop_ms=*/0.0};
+        EXPECT_EQ(networkStationVerdictRunEnd(view), 0);
+        log->flush();
+        return text.str();
+    };
+    const std::string on = report(armK, "runend_on");
+    EXPECT_NE(on.find("Network (station verdict, rule K): ARMED"), std::string::npos) << on;
+    EXPECT_NE(on.find("0 window(s) of 600 s closed"), std::string::npos) << on;
+    EXPECT_EQ(on.find("rule S"), std::string::npos) << on;
+    const std::string off = report([](nlohmann::json& j) {
+        j["network"]["station_verdict"] = true;
+        j["network"]["station_verdict_return"] = true;
+    }, "runend_off");
+    EXPECT_EQ(off.find("rule K"), std::string::npos) << off;
+    EXPECT_EQ(off.find("rule S"), std::string::npos) << off;
+}

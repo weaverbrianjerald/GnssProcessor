@@ -32,10 +32,29 @@
  * report says so.  Its cost, measured on the field and the simulator: a station lost for the rest of
  * the run, under half a centimetre at every user.
  *
- * A slower rule of the integer level, **rule S**, is measure only: a station whose share of GPS
- * link-epochs the ring fix refuses for fraction (from the run's start) is at least
- * @ref StationVerdictRule::kRuleSFactor times the network's median share at a whole hour from
- * @ref StationVerdictRule::kRuleSFirstHour is counted and written as an event.  It acts on nothing.
+ * **Rule K**, the rule of the integer level, is behind its own key (@c network.station_verdict_fraction,
+ * which needs the return): in windows of @ref StationVerdictRule::kFractionWindowS from the verdict's first
+ * epoch, a station's share of the ring fix's rows refused for fraction (every system), less the median
+ * share over the stations with rows in the window, at @ref StationVerdictRule::kFractionBar or more takes
+ * the station out at the epoch that closes the window (the same out edge as the congruence screen's).  A
+ * window is read only after the station has had rows in each of the
+ * @ref StationVerdictRule::kFractionFirstWindows windows before it: its first hour in the run, after an entry
+ * and after a return is not read.  The numbers, read at the desk on existing runs: on the simulator one
+ * station 5 cm off is named 10 to 20 minutes after its first hour and 50 cm in 1 to 3 hours, with no false
+ * name in 710 right stations after the first hour; on the 2026 field networks 7 of 429 station-days are
+ * named.
+ *
+ * **The pull**, the rule of the position prior, is behind its own key (@c network.station_verdict_pull, which
+ * needs the return and @c network.station_position_prior): at each epoch a station's carried position offset
+ * over its birth sigma (@ref stationVerdictPull); its largest value in a window (rule K's windows) at
+ * @ref StationVerdictRule::kPullBar or more for @ref StationVerdictRule::kPullWindows windows in a row takes
+ * the station out at the epoch that closes the last of them, by the same out edge.  A station's first
+ * @ref StationVerdictRule::kPullRejoinS after a return is not read: its position is learning again.  It names
+ * what the prior follows and the ring fix accepts (a drift): on the simulator, 0 false names in 355 right
+ * stations.
+ *
+ * A station rule K or the pull names after a return at its held coordinate (no adoption) stays out to the end
+ * (@c sta_named_again): the proof found no move and the fault is back.
  *
  * **The network variance ratio** is measure only too: each station's post-fit rows in the network (the
  * rows networkPostfitSigma0 forms, so it reads only with @c network.trace_postfit), as the mean of
@@ -46,12 +65,13 @@
  * congruence screen see a fault of position.  It acts on nothing.
  *
  * Every edge is an event with the station's identity under @c network.trace_topology
- * (@c sta_suspect, @c sta_cleared, @c sta_chronic, @c sta_out, @c sta_integer_flag) and a run-end
+ * (@c sta_suspect, @c sta_cleared, @c sta_chronic, @c sta_out, @c sta_named_again) and a run-end
  * counter (@ref GnssProcessor::StationVerdictCounters "StationVerdictCounters").  The state is the
  * station entity's @c verdict field, carried across a warm resume in the station memory section
  * (@c SV lines).  Default off: byte-identical.
  */
 
+#include <array>
 #include <cstddef>
 #include <map>
 #include <optional>
@@ -74,12 +94,39 @@ struct StationVerdictRule {
     static constexpr double kClearQuietS = 1800.0;      ///< A suspect station RAIM has not named for this long is cleared (s).
     static constexpr double kStationGuardS = 600.0;     ///< A station's sweeps are not read before this long after its first one (s).
     static constexpr double kChronicS = 3600.0;         ///< A suspect episode this long is reported once (s).
-    static constexpr double kRuleSFactor = 8.0;         ///< Rule S: a station's fraction-refusal share against the network's median share.
-    static constexpr int    kRuleSFirstHour = 3;        ///< Rule S: the first whole hour from the run's start it is read at.
-    static constexpr double kRuleSAfterReturnS = 3600.0; ///< Rule S: a returned station's link-epochs are not tallied for this long after its return (s).
+    static constexpr double kFractionWindowS = 600.0;   ///< Rule K: window length (s), from the verdict's first epoch.
+    static constexpr int    kFractionFirstWindows = 6;  ///< Rule K: windows with rows a station must have had, in a row, before one is read (its first hour).
+    static constexpr double kFractionBar = 0.3;         ///< Rule K: the share less the window's median at or over which the station is named (no false name in 710 right simulator stations after the first hour).
+    static constexpr double kAntennaLikeUpM = 0.01;     ///< The count of rule K and the pull: an adoption with no horizontal move and a vertical one over this (m) is antenna-like.
+    static constexpr double kPullBar = 5.0;             ///< The pull: a window's largest pull at or over which the window counts (0 false names in 355 right simulator stations).
+    static constexpr int    kPullWindows = 2;           ///< The pull: windows in a row at or over the bar that name the station.
+    static constexpr double kPullRejoinS = 3600.0;      ///< The pull: a station's time after a return that is not read (s).
     static constexpr double kNetVarWindowS = 1800.0;     ///< The network variance ratio (measure only): window length (s), from the verdict's first epoch.
     static constexpr int    kNetVarBaseWindows = 4;      ///< The network variance ratio: a station's first windows with rows that set its reference (their median).
     static constexpr double kNetVarPhaseBar = 7.5;       ///< The network variance ratio: phase ratio over the reference at or over which the event is written (d 11.3, c2 24.7; field day 146's largest 4.93).
+};
+
+/// The windows of rule K and the pull (network.station_verdict_fraction, network.station_verdict_pull), for the whole
+/// network: their origin and the open one.
+struct StationVerdictWindows {
+    double t0_s = -1.0;   ///< The origin: the verdict's first epoch (continuous GPS seconds; -1: none yet).
+    long long open = -1;  ///< The open window's index (-1: none yet).
+};
+
+/// One station's reading of rule K in a closed window.
+struct StationFractionReading {
+    bool   present = false;   ///< It had ring-fix rows in the window.
+    double share = 0.0;       ///< Its share of them refused for fraction (present only).
+    double signal = 0.0;      ///< That share less the window's median share (present only).
+    bool   read = false;      ///< Present, and present in each of the kFractionFirstWindows windows before.
+    bool   named = false;     ///< Read, and the signal at or over @ref StationVerdictRule::kFractionBar.
+};
+
+/// One station's reading of the pull in a closed window.
+struct StationPullReading {
+    bool read = false;    ///< The station had a pull read in the window.
+    int  over = 0;        ///< Closed windows in a row, this one the last, whose largest pull was at or over the bar.
+    bool named = false;   ///< @c over reached @ref StationVerdictRule::kPullWindows.
 };
 
 /// One station's network variance ratio (measure only): the open window and the station's reference.
@@ -114,7 +161,8 @@ struct StationNetVarWindow {
 
 /**
  * @brief The run-end counters of the station verdict (a base of @c NetworkServiceCounters).  Nothing in the
- *        solve reads them; the rule S tallies are read only by rule S, which is measure only.
+ *        solve reads them.  The exception is rule K's tally of the epoch: the ring fix's trace writes it, and the
+ *        verdict moves it into each station's record and empties it at the same epoch.
  */
 struct StationVerdictCounters {
     long long sv_namings = 0;              ///< Station-epochs RAIM named over the suspect bar and the verdict read.
@@ -128,15 +176,24 @@ struct StationVerdictCounters {
     long long sv_withheld_records = 0;     ///< Observation records it removed.
     long long sv_root_barred = 0;          ///< Component elections whose datum receiver was chosen with a barred station passed over.
     long long sv_host_barred = 0;          ///< Satellite host incumbencies at a barred station not carried into the election.
-    long long sv_rule_s_names = 0;         ///< Stations rule S named (measure only).
-    double    sv_first_tow = -1.0;         ///< The first epoch the verdict read (rule S's hours count from it).
-    int       sv_rule_s_hours = 0;         ///< Whole hours rule S has read.
-    std::vector<long long> sv_rs_links;    ///< Rule S: GPS ring-fix link-epochs by station index, from the run's start.
-    std::vector<long long> sv_rs_fraction; ///< Rule S: of them, refused for fraction.
-    std::vector<char>      sv_rs_named;    ///< Rule S: the stations it has named (each is named once).
-    std::vector<double>    sv_rs_quiet_until_s;   ///< Rule S: by station index, not tallied before this (continuous GPS seconds; set at a return).
-    long long sv_rs_quiet_links = 0;       ///< Rule S: link-epochs not tallied, in a station's first hour after its return.
-    std::vector<std::string> sv_report;    ///< One line per station out or named by rule S, for the run-end report.
+    double    sv_first_tow = -1.0;         ///< The first epoch the verdict read.
+    std::vector<std::string> sv_report;    ///< One line per station out, adopted, returned or out to the end, for the run-end report.
+    // Rule K (network.station_verdict_fraction).
+    std::vector<long long> sv_k_epoch_rows;       ///< This epoch's ring-fix rows by station index (written by the ring fix's trace, emptied by the verdict).
+    std::vector<long long> sv_k_epoch_fraction;   ///< Of them, refused for fraction.
+    long long sv_windows = 0;              ///< Windows of rule K and the pull closed.
+    long long sv_k_read = 0;               ///< Station-windows read.
+    long long sv_k_not_read = 0;           ///< Station-windows with rows not read (a station's first windows of rows).
+    long long sv_k_out = 0;                ///< Out edges by rule K.
+    long long sv_k_named_not_in = 0;       ///< Namings of a station already out (by rule F at the same epoch; an out station has no rows).
+    // The pull (network.station_verdict_pull).
+    long long sv_p_read = 0;               ///< Station-windows read.
+    long long sv_p_rejoin = 0;             ///< Station-epochs not read: a station's first kPullRejoinS after a return.
+    long long sv_p_out = 0;                ///< Out edges by the pull.
+    long long sv_p_named_not_in = 0;       ///< Namings of a station already out (by rule F at the same epoch, or by rule K at the same close).
+    // Both rules.
+    long long sv_named_again = 0;          ///< Stations out to the end: named again after a return at the held coordinate.
+    long long sv_antenna_like = 0;         ///< Adoptions with no horizontal move and a vertical one over kAntennaLikeUpM.
     // The return (network.station_verdict_return; network/qc/StationReturn.hpp).
     long long sv_users_started = 0;        ///< Station-users made (one per out edge under proof).
     long long sv_user_init_failed = 0;     ///< Of them, whose engine failed to initialize.
@@ -201,36 +258,47 @@ StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& rec, const Sta
 void stationVerdictReturned(net::StationVerdictRecord& rec, double now_s);
 
 /**
- * @brief Rule S's quiet time of a returned station (measure only): its link-epochs are not tallied before
- *        @p until_s, so its first hour back (cold states, first fixes) does not enter its share.
- * @param c       The counters (written: the quiet times).
- * @param station The station (roster index).
- * @param until_s Continuous GPS seconds (the return plus @ref StationVerdictRule::kRuleSAfterReturnS).
+ * @brief Rule K over one closed window: each station's share of ring-fix rows refused for fraction, less the
+ *        median share over the stations with rows (the mean of the two middle ones for an even count), read
+ *        when the station had rows in each of the @ref StationVerdictRule::kFractionFirstWindows windows
+ *        before, named at or over @ref StationVerdictRule::kFractionBar.
+ * @param rows           Ring-fix rows in the window, by station index.
+ * @param fraction       Of them, refused for fraction (same size).
+ * @param present_before Windows with rows, in a row, before this one, by station index (same size).
+ * @return One reading per station index.
  */
-void stationVerdictRuleSQuiet(StationVerdictCounters& c, int station, double until_s);
+std::vector<StationFractionReading> stationVerdictFractionWindow(const std::vector<long long>& rows,
+                                                                 const std::vector<long long>& fraction,
+                                                                 const std::vector<int>& present_before);
 
 /**
- * @brief Rule S at one whole hour (measure only): the stations whose fraction-refusal share is at least
- *        @p factor times the network's median share.  A station with no link-epoch has no share and is
- *        not in the median; a median of 0 names nobody.
- * @param links    GPS ring-fix link-epochs by station index, from the run's start.
- * @param fraction Of them, refused for fraction.
- * @param factor   The factor (@ref StationVerdictRule::kRuleSFactor).
- * @return The station indices named, ascending.
+ * @brief The pull of a station's carried position on its prior: the root of the sum, over its carried axes, of the
+ *        offset over the axis's birth sigma squared, sqrt((e^2 + n^2) / sigma_h^2 + u^2 / sigma_u^2) with up held.
+ * @param offset_enu The carried offsets (east, north, up; m); an axis without one is not carried.
+ * @param sigma_enu  The axes' birth sigmas (east, north, up; m).
+ * @return The pull; none unless east and north are carried with a sigma above 0 (an up axis without a sigma above 0
+ *         is left out).
  */
-std::vector<std::size_t> stationVerdictRuleS(const std::vector<long long>& links,
-                                             const std::vector<long long>& fraction, double factor);
+std::optional<double> stationVerdictPull(const std::array<std::optional<double>, 3>& offset_enu,
+                                         const std::array<double, 3>& sigma_enu);
 
 /**
- * @brief Rule S's tally of one ring-fix link row (measure only): a GPS link-epoch, refused for fraction or not.
- * @param c        The counters (written: the tallies).
- * @param station  The link's station (roster index).
- * @param sat      The link's satellite ("G05"); other constellations are not counted.
+ * @brief The pull over one closed window for one station.
+ * @param over_before Closed windows in a row at or over the bar before this one.
+ * @param window_max  The station's largest pull in the window (negative: none read).
+ * @return The reading: read when @p window_max is 0 or more; @c over counts this window when it is at or over
+ *         @ref StationVerdictRule::kPullBar and is 0 otherwise; named when @c over reaches
+ *         @ref StationVerdictRule::kPullWindows.
+ */
+StationPullReading stationVerdictPullClose(int over_before, double window_max);
+
+/**
+ * @brief Rule K's tally of one ring-fix row of this epoch (any system): a row, refused for fraction or not.
+ * @param c        The counters (written: the epoch's tally).
+ * @param station  The row's station (roster index; a negative one is not counted).
  * @param fraction The row is refused for fraction.
- * @param now_s    The epoch (continuous GPS seconds): a station in its quiet time is not tallied (counted).
  */
-void stationVerdictTallyLink(StationVerdictCounters& c, int station, const std::string& sat, bool fraction,
-                             double now_s);
+void stationVerdictTallyLink(StationVerdictCounters& c, int station, bool fraction);
 
 /**
  * @brief The network variance ratio's step for one station at one epoch (measure only): adds the station's
@@ -256,7 +324,9 @@ std::optional<StationNetVarWindow> stationVerdictNetVarianceEpoch(StationVerdict
 /**
  * @brief The verdict at one epoch: reads RAIM's station attribution (@c ep.solve.handoff) and this epoch's
  *        congruence sweep (@c ep.events.census.cg_hits), steps every station's record, and writes each
- *        edge as an event and a counter; at a whole hour, rule S (measure only).  Runs after the FrameDiag
+ *        edge as an event and a counter; at the epoch that closes one of its windows, rule K (with
+ *        @c network.station_verdict_fraction) and the pull (with @c network.station_verdict_pull, which reads each
+ *        station's carried position at every epoch).  Runs after the FrameDiag
  *        observers, which hold the congruence sweep, and before the epoch-status row; it acts from the next
  *        epoch (the withhold at the input, the bar in the chain's election).  Gated on
  *        @c ctx.knobs.station_verdict.
@@ -280,8 +350,8 @@ const SyncedEpoch& networkStationVerdictWithhold(NetworkRun& run, const SyncedEp
                                                  std::map<std::string, std::vector<RinexObservation>>& withheld);
 
 /// @brief Run-end readout of the verdict (standing invariant 4): denominators, edges, the withhold, the
-///        datum roles, rule S, the network variance ratio, one line per station out; and that the return edge
-///        is not built.
+///        datum roles, rule K, the pull, the network variance ratio, one line per station out; and whether the
+///        return is armed.
 /// @param v The run-end view.
 /// @return 0.
 int networkStationVerdictRunEnd(const NetworkRunEndView& v);

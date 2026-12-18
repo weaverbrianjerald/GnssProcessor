@@ -325,6 +325,7 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
             rec.adopted_s = now_s;
             rec.adopted_shift_ecef = {sta.ecef.x() - old_ecef.x(), sta.ecef.y() - old_ecef.y(), sta.ecef.z() - old_ecef.z()};
             rec.adopted_sigma_enu = {sig.x(), sig.y(), sig.z()};
+            rec.returned_held = false;
             ++c.sv_adopted;
             c.sv_adoption_rows.push_back(fmt::format(
                 "{},{},{:.1f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{}",
@@ -348,8 +349,24 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
                                              old_ecef.x(), old_ecef.y(), old_ecef.z(), sta.ecef.x(), sta.ecef.y(),
                                              sta.ecef.z(), off.x(), off.y(), off.z(), sig.x(), sig.y(), sig.z(),
                                              rec.adoptions, minutes, u.proof.var_code, u.proof.var_phase));
+            // The count of rule K and the pull for whoever keeps the station list: no horizontal move, a vertical
+            // one (an antenna's height or its calibration).  Measure only.
+            if ((ctx.knobs.station_verdict_fraction || ctx.knobs.station_verdict_pull)
+                && std::hypot(off.x(), off.y()) <= R::kFloorHM
+                && std::abs(off.z()) > StationVerdictRule::kAntennaLikeUpM) {
+                ++c.sv_antenna_like;
+                c.sv_report.push_back(fmt::format("ANTENNA-LIKE {} at tow {:.1f}: adopted with no horizontal move "
+                                                  "(E {:.4f} N {:.4f} m) and U {:.4f} m", sta.name, tow, off.x(),
+                                                  off.y(), off.z()));
+                if (topo)
+                    traces.emitEvent(se.time, "TOPOLOGY", "sta_antenna_like", "", sta.name, off.z(),
+                                     StationVerdictRule::kAntennaLikeUpM, "measure_only",
+                                     fmt::format("enu={:.4f},{:.4f},{:.4f};count={}", off.x(), off.y(), off.z(),
+                                                 rec.adoptions));
+            }
         } else {
             ++c.sv_returned_held;
+            rec.returned_held = true;
             c.sv_report.push_back(fmt::format("RETURNED {} at tow {:.1f} at its held coordinate: settled {:.1f} min after "
                                               "its station-user's start at offset E {:.4f} N {:.4f} U {:.4f} m, under the "
                                               "floors; returns cold", sta.name, tow, minutes, off.x(), off.y(), off.z()));
@@ -362,7 +379,6 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
                                              u.proof.var_code, u.proof.var_phase));
         }
         stationVerdictReturned(rec, now_s);
-        stationVerdictRuleSQuiet(c, si, now_s + StationVerdictRule::kRuleSAfterReturnS);
         user_set.users.erase(si);
     }
 }
