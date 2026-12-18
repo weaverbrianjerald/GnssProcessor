@@ -5,14 +5,14 @@
 - **id:** SPC
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-12-17 on the author's order of that day (after the station verdict: "the tight stochastic constraint on the station positions"). Step 1 carries each station's east, north and up offset from its published coordinate in the station's block, born at 0 under a stated sigma, with a random walk and a no-net-translation rate condition over the stations. Default off. Before it, test 7 on the pin: the 2024 reference file's nine coordinates over 2 cm replaced by the IGS mean (the author's "Yes, replace them").
-- **dates in the text:** 2026-12-17
-- **knobs / posture:** new, default off: `network.station_position_prior`, `network.station_position_sigma_h_m`, `network.station_position_sigma_u_m`, `network.station_position_q_h_m2_s`, `network.station_position_q_u_m2_s`, `network.station_position_frame`. No reference file armed (arming is the author's). The coordinate change of test 7 is in the 2024 reference file (`golden_field_refound`, `golden_field_gps_refound`), commit adc2972.
-- **code:** branch `net/station-position-2026-12-17` (step 1 at 2521e88, int c7bd836 merged as cd7177d, first compile d1743bd; round 42, the sigma per station, d69360c, int 4fba2bc merged as a298def), worktree `D:/GnssProcessorSupport/worktrees/station_position`. The coordinates: branch `cfg/coords-2024-igs-2026-12-17` at adc2972, merged into int as 4bb9ef5.
-- **run dirs:** `D:/GnssProcessorSupport/runs_t7/` (test 7), `D:/GnssProcessorSupport/runs_spp/` (round 41's simulator tests and round 42's opened cases).
-- **source:** the design `D:/GnssProcessorSupport/gates/station_position_2026-12-17/POSITION_PRIOR_SPEC.md` (sections 1 to 11); test 7's record `.../t7/RECORD.md`; round 41's build record `.../r41/ENGINE_m1217r41.json` and tests `.../ROUND41_TESTS.md`; the pinned baseline of the same planted errors, round22-prep's `D:/GnssProcessorSupport/gates/station_faults_2026-12-17/sfp/SFP_RESULTS.md`.
+- **summary:** Pre-registered 2026-12-17 on the author's order of that day (after the station verdict: "the tight stochastic constraint on the station positions"). Step 1 carries each station's east, north and up offset from its published coordinate in the station's block, born at 0 under a stated sigma, with a random walk and a no-net-translation rate condition over the stations. Default off. Before it, test 7 on the pin: the 2024 reference file's nine coordinates over 2 cm replaced by the IGS mean (the author's "Yes, replace them"). Step 2 (rounds 42 and 42b): a station opened through a sigma of its own, from the first epoch or from a start time. Next: the re-coupling edge (the position re-born at every return to the solve, field-blocking) with the adoption edge.
+- **dates in the text:** 2026-12-17, 2026-12-18
+- **knobs / posture:** new, default off: `network.station_position_prior`, `network.station_position_sigma_h_m`, `network.station_position_sigma_u_m`, `network.station_position_q_h_m2_s`, `network.station_position_q_u_m2_s`, `network.station_position_frame`, `network.station_position_sigma_by_station` (round 42; its optional `from_tow` since round 42b). Not field-runnable until the re-coupling edge is built (section 12). No reference file armed (arming is the author's). The coordinate change of test 7 is in the 2024 reference file (`golden_field_refound`, `golden_field_gps_refound`), commit adc2972.
+- **code:** branch `net/station-position-2026-12-17` (step 1 at 2521e88, int c7bd836 merged as cd7177d, first compile d1743bd; round 42, the sigma per station, d69360c, int 4fba2bc merged as a298def; round 42b, the opening at a start time, e65b66b), worktree `D:/GnssProcessorSupport/worktrees/station_position`. The coordinates: branch `cfg/coords-2024-igs-2026-12-17` at adc2972, merged into int as 4bb9ef5.
+- **run dirs:** `D:/GnssProcessorSupport/runs_t7/` (test 7), `D:/GnssProcessorSupport/runs_spp/` (round 41's simulator tests and the opened cases of rounds 42 and 42b), `D:/GnssProcessorSupport/runs_spc146/` (2026 day 146), `D:/GnssProcessorSupport/runs_rq/` (the regional earthquake).
+- **source:** the design `D:/GnssProcessorSupport/gates/station_position_2026-12-17/POSITION_PRIOR_SPEC.md` (sections 1 to 11); test 7's record `.../t7/RECORD.md`; round 41's build record `.../r41/ENGINE_m1217r41.json` and tests `.../ROUND41_TESTS.md`; the pinned baseline of the same planted errors, round22-prep's `D:/GnssProcessorSupport/gates/station_faults_2026-12-17/sfp/SFP_RESULTS.md`; rounds 42 and 42b in the same gate folder: `ROUND42_OPEN.md`, `DESK_B_TRIGGER.md`, `ROUND42_DAY146.md`, `ROUND42B_ORACLE.md`, `ROUND42B_DESK.md`, `ADOPTION_EDGE_NOTES.md`, `RQ_EARTHQUAKE.md`.
 
-**Outcome.** Open. On the pin, nine coordinates of the 2024 file wrong by 23 to 64 mm cost the network 4 to 12 points of held share and 13 to 22 contradicted holds a day; replaced, the author took them. Step 1 is built and byte-identical when off. On the simulator, with every coordinate right, a 1 mm prior costs nothing and a 1 cm prior 1.3 points of held share. With 2 and 4 cm rms planted at all 60 stations, which broke the pinned network, an honest prior gives 0 wrong integers and every user holding; users that start while the offsets are learned pay in time. A carried position is no response to a 20 cm step (it learns 3.5 to 5.5 cm); with the verdict on, the faults equal the station taken out, but at the root the suspect edge moves the carried height 4 cm the wrong way. At 1 mm the prior does not learn one station 5 cm off. On observed data the prior runs with the verdict on. Step 2: a station whose coordinate the data contradict is opened, not taken out. Opened by hand from the first epoch (round 42, `network.station_position_sigma_by_station`), one wrong station learns 5 or 50 cm to 0.1 cm with 0 wrong holds and the other stations untouched; a leaf loses about an hour of holds while it learns. A right station opened costs that hour at a leaf and minutes for a few users at a host. On the 2026 networks the fraction trigger names stations whose holds the phase contradicts, not wrong coordinates.
+**Outcome.** Open, and not field-runnable: the re-coupling edge (the position re-born at every return of a station to the solve) is not built (section 12). Step 1 is built and byte-identical when off. With every coordinate right a 1 mm prior costs nothing, on the simulator and on 2026 day 146. Wrong coordinates on the pin cost 4 to 12 points of held share (the 2024 file, replaced). A station opened from the first epoch learns its error with 0 wrong holds on the simulator, but on day 146 one station locked a wrong position at its first holds. Opened after holds were made with a 50 cm error, a station learns nothing. A jump answered by opening within minutes is learned in two minutes with 0 wrong holds, at a leaf and at the root, the frame undisturbed. A station opened by mistake costs nothing measurable.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -196,3 +196,119 @@ around S48 (not read). The fraction signal's coincidence with contradicted holds
 goes to the held-link audit (HLA) as a finding of its own. Next on the simulator, before the response is built: the station opened at
 the time the rule speaks, at one setting that does not know the error's size, and a jump answered by opening in place of
 taking the station out.
+
+## 10. Results, 2026-12-18 04:25: 2026 day 146 on observed data, the verdict on beside the prior (round 42, item C)
+
+Forecast and full tables: `D:/GnssProcessorSupport/gates/station_position_2026-12-17/ROUND42_DAY146.md`; runs
+`D:/GnssProcessorSupport/runs_spc146/_rap_SPC_<case>_n146_6`, each a copy of the day 146 network of record
+(`runs_rr17/_rap_GE9_n146_6`, GPS and Galileo, 54 stations) with `network.station_verdict` on, engine m1218r42, with the
+34 user rows of record and the built-in user. Cases: v (the pin, the control), vp1 (1 mm and 2 mm), vp3 (3 mm and 6
+mm), ve8 (the pin with eight coordinate errors of 2024 planted, 2 to 6 cm), ve8p1 (the prior with the eight planted),
+ve8p1o (the eight planted and opened from the first epoch at 5 cm and 10 cm).
+
+Against the bar written before the runs ("opening pays on observed data"), ve8p1o is within 1 point of v on held share
+(0.99 point lower) and within 5 of its contradicted holds (22 against 21), and the users' median settled change is +0.40
+and -0.05 mm. Three users are 4.5 to 11 minutes later, and the eight are within 1 cm at 02:59 at 6 of 8 (PARK00AUS 20
+cm, LCK400IND 1.04 cm): the bar is missed by one station and three users. Against ve8, opening wins on every measure:
+5.1 points of held share, 22 fewer contradicted holds, 10 links with different integers against 89, 3 later users
+against 7.
+
+1. The prior alone (1 mm and 2 mm, or 3 mm and 6 mm) costs the network and the users nothing on day 146.
+2. With coordinates wrong by 2 to 6 cm the prior alone is a little better than the pin and learns the errors too slowly
+   to repair them in a day.
+3. Opening from the first epoch learns six of eight horizontal errors within 1 cm by 02:00, and locks a wrong position
+   at a station that holds nothing yet (PARK00AUS). Its up learns poorly (five of eight still 1.6 to 15 cm off at 06:00).
+4. A return of a station to the solve widens its carried position to its marginal (WIND00NAM, section 12).
+5. The fraction rule names opened stations too (5 of 8 in ve8p1o): a rule that opens on it must not read an opened
+   station as a new naming.
+
+## 11. Results, 2026-12-18 05:13: a station opened when the rule speaks, and a jump answered by opening (round 42b)
+
+**The key.** `network.station_position_sigma_by_station` entries take an optional `from_tow` (a second of the GPS
+week). Until then the station is carried as every other. At the first epoch at or after it each carried axis's variance
+grows once by the station's own sigma squared (the learned offset and its cross terms kept), and the station leaves the
+frame set. Commit e65b66b, engine m1218r42b (sha256[:16] edee6020528ab60c); unit suite 6,747 cases, 0 failed, 7 of them
+the new `StationPositionOpenFrom`; simulator self-test 99 of 99.
+
+**The runs** (forecast and full tables: `.../ROUND42B_ORACLE.md`; runs `runs_spp/_rap_SFP_{t2t48a,t2t48b,t2t05a,t2t05b,
+t1t48,t1t05}_sim_6` and `runs_spp/_rap_SPJO_{e7_s48,e8_s13}_sim_6`, 23 users each). The station opened at 20 cm and 20 cm
+at the time the rule of section 9 names it (01:41 at S48, 01:51 and 03:31 at S05), the other 59 at 1 mm and 2 mm; the
+same for two right stations (the cost of a false alarm); and the jumps e7 (S48, a leaf) and e8 (S13, the root) of
+section 6, the station opened at 02:03 with the prior at 3 mm and 6 mm and the verdict off.
+
+| | S48 5 cm | S48 50 cm | S05 5 cm | S05 50 cm | S48 right | S05 right |
+|---|---|---|---|---|---|---|
+| WRONG held link-epochs (the prior alone) | 0 (0) | 5,746 (6,005) | 1,757 (160) | 8,472 (8,622) | 0 | 0 |
+| learned east less planted at +30 min / 06:31 (cm) | -2.32 / -0.29 | -50.59 / -38.96 | -5.50 / -8.24 | -45.04 / -41.29 | | |
+| the station's held share, hours 2 to 6 (the prior alone) | 0.826 (0.447) | 0.343 (0.447) | 0.635 (0.458) | 0.477 (0.485) | 0.883 (t1a 0.885) | 0.911 (t1a 0.911) |
+| network links different (the prior alone) | 0 (0) | 3 (4) | 8 (2) | 6 (8) | 0 | 0 |
+| users WRONG, users later than t1a by more than 3 min | 0, 0 | 0, 1 | 0, 6 | 0, 3 | 0, 0 | 0, 0 |
+
+| the jump of 20 cm east and 5 cm down, opened at 02:03 | e7 (S48, leaf) | e8 (S13, root) |
+|---|---|---|
+| learned offset at 02:05 / 06:30 (cm, east, north, up) | +20.38 +0.19 -3.19 / +20.14 -0.20 -3.54 | +20.27 +0.14 -4.58 / +20.11 -0.02 -4.86 |
+| WRONG held link-epochs (the prior alone) | 0 (1,560) | 0 (58,268) |
+| the station's held share by quarter hour from 02:03 (the prior alone) | 0.81 to 1.00 (0.19 to 0.53) | 0.60 to 1.00 (0.01 to 0.56) |
+| users WRONG, settled 3D against the pin with the station out from 02:03:30, median of the 23 differences | 0, +0.02 mm | 0, -0.02 mm |
+
+With the root open the frame condition removes no more than without the opening: per harvest a median of 0.008 mm and
+a largest of 0.039 mm, 0 of 713 harvests over 0.1 mm (the prior alone: 0.009 and 0.039 mm). The mean offset of the
+other 59 stays between -0.08 and +0.61 mm in every axis.
+
+1. Opening answers a jump. A station that moves keeps right integers. Opened within minutes of the move, it learns the
+   move to 0.4 cm horizontal within two minutes at a leaf and at the root, keeps its holds and makes no wrong hold, and
+   the users see nothing.
+2. Opening does not answer an error carried from the first epoch once holds have been made with it. At 50 cm the wrong
+   holds stay and the opening adds up to 12 cm of up error. At 5 cm the leaf learns in about an hour, and the host does
+   worse opened than not (8 links different against 2, six users later, three of them as late as with the prior alone).
+   Why the host's learned east walks away from the truth is not known (likely the wet delay, which had taken about 2 cm).
+3. A right station opened costs nothing measurable at 1 mm and 2 mm: 0 points of held share in the hour after, 0 wrong,
+   the others within 0.14 mm, the up wandering at most 1.36 cm and coming back.
+
+## 12. 2026-12-18: the two desk questions, and the re-coupling edge is field-blocking
+
+**PARK00AUS** (ve8p1o, `.../ROUND42B_DESK.md` section 1). The position walked 17 cm while its stated sigma was 46 to
+50 mm. One line of sight's code (E33, swinging -2.7 to +57.5 m at a stated 1 m) was solved at full weight on the epochs
+the gross row screen declared it and between its releases, the free position took a share, and the first holds (01:45,
+22.7 cm off) froze it: the 1.3 mm stated later is the precision of the phase given those integers. The same rows move
+the position under 1 mm at 3 mm (vp3), so a re-birth at 3 mm (1 cm up) is safe against this event. The rows were the
+same in v (no prior): the screen's behaviour is a defect of the reference network, reported to the screen's owner.
+**Open:** whether the station-user's stated sigma stays honest at a station with such a line of sight (it meets the
+same rows). Proof 3 of the adoption build (day 146, the eight planted out) has PARK00AUS in it.
+
+**WIND00NAM** (vp1 and vp3, `.../ROUND42B_DESK.md` section 2). One epoch absent (00:19:30) across a re-realization of
+the phase root widened every kept state of the station, in v too: the wet delay 7.6 to 171 mm, the Galileo
+inter-system bias 173.7 to 605.8 mm, 36 ambiguities re-born; the position 0.97 to 8.44 mm (vp1) and 2.45 to 52.1 mm
+(vp3), after which it walked up to 6.5 cm (vp3). No present station widened at the same handover. The line is likely
+the coupling carry's marginalization of a term whose shared column was realized again while the row was stashed
+(`network/carry/Coupling.cpp`, `dep_var += coeff * coeff * p_prev`); not counted per station. The widening of the
+other kept states is a defect of the reference network, reported to the coupling carry's owner.
+
+**Rulings of the managing session (2026-12-18).**
+
+- 04:25: the prior tight (1 to 3 mm) at every station. A station named by the verdict's rules goes out, the station-user
+  learns its position, and it is adopted or returned. At an adoption or a return the prior is re-born at 0 about the
+  coordinate it comes back at, with the station-user's stated sigma (3 mm, 1 cm up), cold, out of the frame set until
+  the rejoin rule.
+- About 05:00, after e7 and e8 by opening: the 04:25 ruling stands for a standing error and a data fault. For a jump
+  caught at the suspect edge, opening is the better response.
+- After section 11: **the re-birth serves every return of a station to the solve**, a data gap like WIND00NAM's
+  included, not only a return from the verdict. The position comes back at the coordinate it had (held plus learned),
+  at a sigma no wider than its birth sigma, as a fresh row that no marginalization touches. The position is a property
+  of the station and does not depend on which column is the phase root. Unit case: WIND00NAM's event (one epoch absent
+  across a root handover), after which the carried position sigma is at most the birth sigma.
+
+**Field-blocking (standing invariant 3).** This re-coupling edge (standing invariant 7) is not built. Until it is,
+`network.station_position_prior` is not field-runnable: on observed data a station absent for one epoch across a
+re-realization returns with its position at its marginal variance and walks (WIND00NAM above, and the same in v for the
+states that are not the prior's). It is built with the adoption edge, after the verdict's round 43 merges: the hook at
+the adoption (`network/qc/StationReturn.cpp`) and at every return edge, not in `moveStationHeldCoordinate`
+(`network/driver/RunTypes.hpp`), whose other caller, the injector's `station_step` (`network/carry/Inject.cpp`), must
+re-birth nothing (a unit case). Its proofs, each forecast first: the jump at the leaf with the prior and the return
+(no wrong hold); test 2's four cases taken out at the rule's time with the prior on; day 146 with the eight planted
+taken out at the times of the pull.
+
+**Next, ordered before the build** (forecast and runs: `.../RQ_EARTHQUAKE.md`, `D:/GnssProcessorSupport/runs_rq`): a
+regional earthquake on the simulator, the 20 stations nearest one point moved at 02:00 (50 cm to 2 cm, away from the
+point, with subsidence), answered by the pin, the verdict, and the prior at 1 mm and 2 mm with the 20 (or all 60)
+opened at 02:03 or 02:20.
