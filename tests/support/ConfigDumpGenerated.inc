@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 656 public const getters without arguments; 1647 dump statements.
+// 656 public const getters without arguments; 1649 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -988,6 +988,8 @@ add("getNetworkConfig.inject.enable", cfg.getNetworkConfig().inject.enable);
         add(p2_ + ".east_m", v2_[i2_].east_m);
         add(p2_ + ".north_m", v2_[i2_].north_m);
         add(p2_ + ".up_m", v2_[i2_].up_m);
+        add(p2_ + ".ramp_s", v2_[i2_].ramp_s);
+        add(p2_ + ".table", v2_[i2_].table);
         add(p2_ + ".code_sigma_m", v2_[i2_].code_sigma_m);
         add(p2_ + ".phase_sigma_m", v2_[i2_].phase_sigma_m);
         add(p2_ + ".scope", v2_[i2_].scope);

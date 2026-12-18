@@ -15424,12 +15424,12 @@ namespace GnssProcessor {
                     && ev.kind != "ring_fix_plant"
                     && ev.kind != "sat_health" && ev.kind != "station_step"
                     && ev.kind != "code_step" && ev.kind != "doppler_scale"
-                    && ev.kind != "noise") {
+                    && ev.kind != "noise" && ev.kind != "antenna_move") {
                     log->error("Config: {}.kind '{}' is not one of slip | outage | "
                                "anchor_handover | arc_erase | sat_clock_step | "
                                "rx_clock_step | oracle_pin | fixed_cycle_plant | "
                                "ring_fix_plant | sat_health | station_step | code_step | "
-                               "doppler_scale | noise.",
+                               "doppler_scale | noise | antenna_move.",
                                where, ev.kind);
                     return false;
                 }
@@ -15460,6 +15460,28 @@ namespace GnssProcessor {
                 ev.up_m         = el.value("up_m", 0.0);
                 ev.code_sigma_m  = el.value("code_sigma_m", 0.0);
                 ev.phase_sigma_m = el.value("phase_sigma_m", 0.0);
+                ev.ramp_s        = el.value("ramp_s", 0.0);
+                // antenna_move's table: rows of four numbers [seconds after tow, east, north, up].
+                // A row of another shape is refused here, whatever the kind, so that a table that
+                // loaded is one the injector can read.
+                if (el.contains("table")) {
+                    const auto& tab = el["table"];
+                    if (!tab.is_array()) {
+                        log->error("Config: {}.table must be an array of rows [seconds after tow, east_m, "
+                                   "north_m, up_m].", where);
+                        return false;
+                    }
+                    for (const auto& r : tab) {
+                        if (!r.is_array() || r.size() != 4 || !r[0].is_number() || !r[1].is_number()
+                            || !r[2].is_number() || !r[3].is_number()) {
+                            log->error("Config: {}.table has a row that is not four numbers [seconds after "
+                                       "tow, east_m, north_m, up_m].", where);
+                            return false;
+                        }
+                        ev.table.push_back({ r[0].get<double>(), r[1].get<double>(), r[2].get<double>(),
+                                             r[3].get<double>() });
+                    }
+                }
 
                 auto need = [&](bool ok, const char* what) {
                     if (!ok) log->error("Config: {} (kind '{}') requires {}.",
@@ -15471,6 +15493,10 @@ namespace GnssProcessor {
                 const auto satScope = [](const std::string& s) {
                     return s.size() >= 2 || (s.size() == 1 && systemFromName(s) != System::Unknown);
                 };
+                // A ramp length or a table read by no other kind is refused rather than ignored.
+                if (ev.kind != "antenna_move"
+                    && !need(ev.table.empty() && ev.ramp_s == 0.0,
+                             "no 'table' and no 'ramp_s' (both belong to antenna_move)")) return false;
                 if (ev.kind == "slip") {
                     if (!need(!ev.station.empty(), "a station")) return false;
                     if (!need(!ev.sat.empty(), "a sat")) return false;
@@ -15530,6 +15556,47 @@ namespace GnssProcessor {
                         return false;
                     if (!need(ev.duration_s >= 0.0 && std::isfinite(ev.duration_s),
                               "a duration_s >= 0 (0 = to the run end)")) return false;
+                } else if (ev.kind == "antenna_move") {
+                    // The observations of one station shifted by the range change of a moved
+                    // antenna (local East, North, Up), as a step, a ramp or a table of rows.
+                    if (!need(!ev.station.empty(), "a station")) return false;
+                    if (!need(ev.sat.empty() && ev.signal.empty(),
+                              "no 'sat' and no 'signal' (the antenna is the station's, every satellite "
+                              "and signal moves)")) return false;
+                    if (ev.mode.empty()) ev.mode = "step";
+                    if (!need(ev.mode == "step" || ev.mode == "ramp" || ev.mode == "table",
+                              "mode 'step' (the default), 'ramp' or 'table'")) return false;
+                    const bool vec_finite = std::isfinite(ev.east_m) && std::isfinite(ev.north_m)
+                                            && std::isfinite(ev.up_m);
+                    const bool vec_zero = ev.east_m == 0.0 && ev.north_m == 0.0 && ev.up_m == 0.0;
+                    if (ev.mode == "table") {
+                        if (!need(!ev.table.empty(), "a non-empty 'table' (mode 'table')")) return false;
+                        if (!need(vec_finite && vec_zero && ev.ramp_s == 0.0,
+                                  "no east_m / north_m / up_m and no ramp_s (a table carries its own "
+                                  "displacement)")) return false;
+                        double prev = 0.0;
+                        for (const auto& r : ev.table) {
+                            if (!need(std::isfinite(r[0]) && std::isfinite(r[1]) && std::isfinite(r[2])
+                                          && std::isfinite(r[3]),
+                                      "table rows of finite numbers")) return false;
+                            if (!need(r[0] >= prev,
+                                      "table seconds after tow that are not negative and not decreasing"))
+                                return false;
+                            prev = r[0];
+                        }
+                    } else {
+                        if (!need(ev.table.empty(), "no 'table' (mode 'step' or 'ramp')")) return false;
+                        if (!need(vec_finite && !vec_zero,
+                                  "a finite, non-zero east_m / north_m / up_m (metres)")) return false;
+                        if (ev.mode == "ramp") {
+                            if (!need(std::isfinite(ev.ramp_s) && ev.ramp_s > 0.0,
+                                      "a positive ramp_s (mode 'ramp')")) return false;
+                        } else if (!need(ev.ramp_s == 0.0, "no ramp_s (mode 'step')")) {
+                            return false;
+                        }
+                    }
+                    if (!need(ev.duration_s >= 0.0 && std::isfinite(ev.duration_s),
+                              "a duration_s >= 0 (0 = the antenna stays moved to the run end)")) return false;
                 } else if (ev.kind == "anchor_handover") {
                     if (!need(!ev.sat.empty(), "a sat")) return false;
                     if (ev.signal.empty()) ev.signal = "all";
