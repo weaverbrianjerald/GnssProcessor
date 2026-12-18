@@ -222,3 +222,17 @@ window and 1 to 3 at two (MAJU on day 147, COCO on day 153); the pull names nobo
 a prior-on network); every proof ends at the held coordinate or unsettled; where nobody is named the products equal
 the control's to the byte; the control is within 1 mm of the record at every receiver but POHN; WARK out on day 154 at
 one window may cost CHTI up to 1 cm (a guess); about 510 user runs.
+
+## 2026-12-18 12:00: results of round 44b (engine m1218r44b)
+
+The four runs of section 5's forecast table (`r44b_make.py`, `runs_r44`), every exit 0; grades `out_r44b_nets.txt`
+(`r44_grade.py nets_b`).
+
+| run | forecast | result |
+| --- | --- | --- |
+| M3 again (`K_m3b`) | products equal to round 44's up to 05:21:00; not named at 05:21:00; named by the pull at 05:41:00 (05:51:00 possible), final, reason moving; wrong at S48 at most 2 on each out epoch, 0 otherwise; 0 elsewhere | as forecast: the products equal round 44's through the epoch of 05:21:00 and differ from 05:21:30; out by rule F 02:06:00, adopted 04:01:30 (+22.36 cm east, as round 44); out by the pull at 05:41:00 (10.13 re-birth sigmas, its second window beyond the floor), `sta_unstable` with `reason=moving;rule=pull;returned_held=0;out_edge=2;adoptions=1`; wrong 0 at S48 and 0 elsewhere (round 44: 196; with K and the pull off: 209). The pull's run-end line: 2 windows at the bar within the floors (05:11 and 05:21, offsets 1.70 and 1.89 cm), 1 named |
+| two jumps (`K_e7x2b`) | rule F out at about 02:06, adopted near +20 cm east; named again by rule F at about 04:36, adopted a second time near 06:30; no `sta_unstable` | as forecast: out 02:06:00, adopted 04:04:30 (E +20.08, U -4.14 cm); out again by rule F 04:36:00, adopted 06:30:30 (E +19.88, U -4.38 cm, count 2); no `sta_unstable`; the pull named nothing (0 windows at the bar within the floors); wrong 0 at S48 and elsewhere (round 43's run without the prior: 0) |
+| days 146 and 147 again (`K_v_n146b`, `K_GE9_n147b`) | products equal to round 44's to the byte | equal (sha256[:16] 03c9256086899876 and d15d06d8961910a6): the users of section 3 stand, not rerun |
+
+M3's naming came 20 minutes after round 44's, 2 hours 20 minutes before round 44's second adoption, and at a gap of
+2 cm against the 6 cm at which round 44's wrong holds began.
