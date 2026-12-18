@@ -714,3 +714,58 @@ TEST(StationMemoryRestore, RefusalsAreCountedAndTheResumeGoesOn) {
     EXPECT_EQ(idle.fx->ctx().counters.station_memory_restored + idle.fx->ctx().counters.station_memory_refused, 0);
     EXPECT_FALSE(contains(idle.text.str(), "station memory"));
 }
+
+TEST(StationMemoryRestore, TheStationVerdictStatesRoundTripExactly) {
+    const Loaded cfg = loadConfig("res_sv", kBothKeys, kAccumulate);
+    ASSERT_TRUE(cfg.ok) << cfg.text;
+    StationRun writer("w_sv", cfg.config, { "AAAA", "BBBB" }, true);
+    net::NetworkEntities& we = writer.fx->ctx().entities;
+    net::StationVerdictRecord v;
+    v.state = net::StationVerdictState::Out;
+    v.first_swept_tow = 261060.0;
+    v.calibrated = true;
+    v.suspect_since_tow = 266580.0;
+    v.last_named_tow = 266580.0;
+    v.last_prominence = 70.21;
+    v.chronic_reported = false;
+    v.out_tow = 266760.0;
+    v.out_t = 23.456789;
+    v.planted = false;
+    net::put(we.stations, StationId{1}, &net::StationState::verdict) = v;
+    net::StationVerdictRecord s;
+    s.state = net::StationVerdictState::Suspect;
+    s.first_swept_tow = 261060.0;
+    s.calibrated = true;
+    s.suspect_since_tow = 270000.5;
+    s.last_named_tow = 273600.0;
+    s.last_prominence = 41.0;
+    s.chronic_reported = true;
+    net::put(we.stations, StationId{0}, &net::StationState::verdict) = s;
+    long long n = 0;
+    const std::string text = networkStationMemoryWrite(writer.fx->run(), n);
+
+    StationRun leg("r_sv", cfg.config, { "BBBB", "AAAA" }, true);   // another roster order: matched by name
+    leg.fx->ctx().carry.resume.station_memory = text;
+    networkStationMemoryRestore(leg.fx->run());
+    EXPECT_EQ(leg.fx->ctx().counters.station_memory_verdicts_restored, 2);
+    EXPECT_EQ(leg.fx->ctx().counters.station_memory_refused_malformed, 0);
+    const net::NetworkEntities& le = leg.fx->ctx().entities;
+    const net::StationVerdictRecord* rv = net::get(le.stations, StationId{0}, &net::StationState::verdict);   // BBBB
+    ASSERT_NE(rv, nullptr);
+    EXPECT_EQ(rv->state, v.state);
+    EXPECT_EQ(rv->first_swept_tow, v.first_swept_tow);
+    EXPECT_EQ(rv->calibrated, v.calibrated);
+    EXPECT_EQ(rv->suspect_since_tow, v.suspect_since_tow);
+    EXPECT_EQ(rv->last_named_tow, v.last_named_tow);
+    EXPECT_EQ(rv->last_prominence, v.last_prominence);
+    EXPECT_EQ(rv->chronic_reported, v.chronic_reported);
+    EXPECT_EQ(rv->out_tow, v.out_tow);
+    EXPECT_EQ(rv->out_t, v.out_t);
+    EXPECT_EQ(rv->planted, v.planted);
+    const net::StationVerdictRecord* rs = net::get(le.stations, StationId{1}, &net::StationState::verdict);   // AAAA
+    ASSERT_NE(rs, nullptr);
+    EXPECT_EQ(rs->state, s.state);
+    EXPECT_EQ(rs->suspect_since_tow, s.suspect_since_tow);
+    EXPECT_EQ(rs->last_named_tow, s.last_named_tow);
+    EXPECT_EQ(rs->chronic_reported, s.chronic_reported);
+}

@@ -82,6 +82,7 @@
 #include "network/ar/ProducerAr.hpp" // log-only producer AR and NEQ export
 #include "network/ar/FixedCycles.hpp" // the fixed-cycle fold and its ledger of fixed cycles: a detached held solve only the emission reads
 #include "network/carry/Inject.hpp"
+#include "network/qc/StationVerdict.hpp"   // networkStationVerdict, networkStationVerdictWithhold
 #include "network/carry/PhaseBiasDrift.hpp"   // networkPhaseBiasDriftEpoch
 #include "network/assembly/CanonicalPairAdmission.hpp" // canonical-pair admission seam
 #include "network/assembly/SecondBandAdmission.hpp"    // second-band admission seam
@@ -196,8 +197,13 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // start-offset gate so a fast-forwarded epoch cannot consume an event.
     // Unarmed, it returns se_raw itself (no copy, no branch, byte-identical).
     SyncedEpoch se_inject_scratch;
-    const SyncedEpoch& se_admit = networkInjectEpoch(ctx, log, traces, se_raw,
-                                                     se_inject_scratch);
+    const SyncedEpoch& se_injected = networkInjectEpoch(ctx, log, traces, se_raw,
+                                                        se_inject_scratch);
+    // The station verdict's withhold (network/qc/StationVerdict.cpp): a station the verdict took out leaves the
+    // epoch here, at the injector's station-outage point, so everything downstream sees it as stopped.  Off, or with
+    // no station out, it returns its input itself (no copy, byte-identical).
+    SyncedEpoch se_verdict_scratch;
+    const SyncedEpoch& se_admit = networkStationVerdictWithhold(run, se_injected, se_verdict_scratch);
     // Canonical-pair admission seam (network/assembly/CanonicalPairAdmission.cpp).
     // It sits immediately after the injector, on the same contract,
     // because this is the only site upstream of everything the withhold must be
@@ -626,6 +632,7 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // The measure-only instruments of this spine point (network/driver/EpochObservers.hpp).
     networkObserveEpoch(run, ep, NetworkObserverSlot::FrameDiag, ep.events);
     networkSubEnd(run, SB_FRAMEDIAG);
+    networkStationVerdict(run, ep);   // RAIM's naming and the congruence sweep of this epoch; acts from the next
     networkSubBegin(run, SB_STASH_STATUS); // carry re-stash + VCE fold + epoch-status QC
     networkStashStatus(run, ep, ep.events);
     // Smoothed hold: the clones re-harvested on the stash just written, and the clones of

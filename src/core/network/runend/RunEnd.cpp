@@ -52,6 +52,7 @@
 #include "network/solve/ClockLevel.hpp"
 #include "network/qc/ClockQc.hpp"
 #include "network/qc/Congruence.hpp"
+#include "network/qc/StationVerdict.hpp"
 #include "network/assembly/Contributions.hpp"
 #include "network/carry/Coupling.hpp"
 #include "network/carry/CouplingExact.hpp"
@@ -160,6 +161,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/qc/BlockBaarda.cpp", networkBlockBaardaRunEnd},
     {"the station congruence screen",
      "network/qc/Congruence.cpp", networkCongruenceRunEnd},
+    {"the station verdict: namings read and guarded, suspect, cleared and out edges, the withhold, the datum roles, rule S",
+     "network/qc/StationVerdict.cpp", networkStationVerdictRunEnd},
     {"the prefit tier: census, fuse, seed births, topology, recorder, attribution",
      "network/qc/PrefitCensus.cpp", networkPrefitCensusRunEnd},
     {"the product-referenced admission of measurements",

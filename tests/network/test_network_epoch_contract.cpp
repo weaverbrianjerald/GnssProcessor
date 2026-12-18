@@ -108,6 +108,7 @@
 #include "network/carry/RxCodeBiasCarry.hpp"
 #include "network/carry/SlantIonoCarry.hpp"
 #include "network/carry/ZwdCarry.hpp"
+#include "network/qc/StationVerdict.hpp"
 
 #include <gtest/gtest.h>
 
@@ -263,6 +264,8 @@ using SigBlockBaardaEmit = void (*)(NetworkRun&, const NetworkEpoch&);   // W4 d
 static_assert(std::is_same_v<decltype(static_cast<SigBlockBaardaEmit>(&networkBlockBaardaEmit)), SigBlockBaardaEmit>);
 using SigCongruenceEmit = void (*)(NetworkRun&, const NetworkEpoch&);   // W4 direct
 static_assert(std::is_same_v<decltype(static_cast<SigCongruenceEmit>(&networkCongruenceEmit)), SigCongruenceEmit>);
+using SigStationVerdict = void (*)(NetworkRun&, const NetworkEpoch&);   // direct: writes the stations' verdict, counters, events
+static_assert(std::is_same_v<decltype(static_cast<SigStationVerdict>(&networkStationVerdict)), SigStationVerdict>);
 using SigMdbFlush = void (*)(NetworkRun&, const NetworkEpoch&);   // W4 direct
 static_assert(std::is_same_v<decltype(static_cast<SigMdbFlush>(&networkMdbFlush)), SigMdbFlush>);
 using SigVcfFlush = void (*)(NetworkRun&, const NetworkEpoch&);   // observer: writes ctx.carry.vcf, counters, its trace

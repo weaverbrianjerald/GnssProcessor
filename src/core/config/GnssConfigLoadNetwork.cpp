@@ -8872,6 +8872,57 @@ namespace GnssProcessor {
             }
         }
 
+        // The station verdict (network/qc/StationVerdict.hpp).  Parsed after the congruence screen and RAIM, whose
+        // arming it requires: with either instrument off a verdict could never be reached, and a run that names no
+        // station would be indistinguishable from a network without a faulty station.
+        {
+            NetworkConfig& vnc = (*network_config_);
+            vnc.station_verdict = jval<bool>(json, "network.station_verdict", "station_verdict", false);
+            vnc.station_verdict_plant.clear();
+            if (jhas(json, "network.station_verdict_plant", "station_verdict_plant")) {
+                const nlohmann::json& rows = jsection(json, "network.station_verdict_plant", "station_verdict_plant");
+                if (!rows.is_array())
+                    throw std::runtime_error("network.station_verdict_plant must be an array of \"STATION@tow\" "
+                                             "entries.");
+                for (const auto& v : rows) {
+                    const std::string e = v.is_string() ? v.get<std::string>() : std::string();
+                    const std::size_t at = e.find('@');
+                    double tow = 0.0;
+                    bool ok = at != std::string::npos && at > 0 && at + 1 < e.size();
+                    if (ok) {
+                        try {
+                            std::size_t used = 0;
+                            tow = std::stod(e.substr(at + 1), &used);
+                            ok = used == e.size() - at - 1 && std::isfinite(tow) && tow >= 0.0;
+                        } catch (const std::exception&) {
+                            ok = false;
+                        }
+                    }
+                    if (!ok)
+                        throw std::runtime_error(fmt::format("network.station_verdict_plant entry '{}' is not "
+                                                             "\"STATION@tow\" (a station name, '@', a time of week "
+                                                             "in seconds).", v.dump()));
+                    vnc.station_verdict_plant.push_back(e);
+                }
+            }
+            if (vnc.station_verdict) {
+                if (!(network_raim_ && network_raim_attribution_ && vnc.congruence_screen))
+                    throw std::runtime_error(
+                        "network.station_verdict requires network.raim, network.raim_attribution and "
+                        "network.congruence_screen: the verdict reads RAIM's station attribution and the "
+                        "congruence screen's statistic, and with either instrument off it could name no station.");
+                log->info("Network: network.station_verdict ON: a station RAIM's attribution names with a "
+                          "prominence over 40 is SUSPECT (barred as datum receiver and satellite host from the "
+                          "next epoch, its data kept), and OUT when the congruence screen gives it t over 4 while "
+                          "suspect (its data withheld from the next epoch to the end of the run: the return edge "
+                          "is not built); cleared after 30 minutes without a naming.  {} planted verdict(s).",
+                          vnc.station_verdict_plant.size());
+            } else if (!vnc.station_verdict_plant.empty()) {
+                log->warn("Network: network.station_verdict_plant holds {} entr(y/ies) but network.station_verdict "
+                          "is off: inert.", vnc.station_verdict_plant.size());
+            }
+        }
+
         // Constraint-aware global σ̂₀ (docs/record/SPEC_prior_residual_census.md §14.4).  The
         // knob itself is parsed in loadNetworkCarries_, next to the census it rides;
         // this is the data-side precondition, and it lives here because network_raim_

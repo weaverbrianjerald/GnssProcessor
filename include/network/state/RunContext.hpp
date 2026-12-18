@@ -77,6 +77,7 @@
 #include "network/diag/RunTraces.hpp" // FlagRate (B8 counters)
 #include "network/solve/SolveStations.hpp"                   // SolveStationsCounters
 #include "network/solve/StationEntry.hpp"   // StationEntryCounters
+#include "network/qc/StationVerdict.hpp"    // StationVerdictCounters
 #include "network/solve/ClockAnchor.hpp"                     // ClockAnchorCounters
 #include "network/solve/ClockDatum.hpp"                      // ClockDatumCounters
 #include "network/state/StateSnapshotCounters.hpp"           // StateSnapshotCounters
@@ -453,6 +454,7 @@ namespace GnssProcessor {
         bool sta_prior_pre_pd{};  ///< Fold the station's datum rows before the addStation PD test (network.station_prior_before_pd).
         bool single_band_park{};      ///< Park a local column with no row instead of dropping the station (network.station_single_band_park).
         bool entry_cold{};        ///< A station's entry after an absence is a re-coupling with a cold entry (network.station_entry_cold).
+        bool station_verdict{};   ///< A station named faulty is barred from the chain's datum roles and, confirmed, taken out (network.station_verdict).
         double rx_cb_q{};   ///< rx-CB carry RW process noise (m²/s).
         double rx_ebd_q{};  ///< Its receiver IFB (extra-band delay) columns' own (m²/s; network.rx_extra_band_delay_q); 0: rx_cb_q.
         double zwd_q{};   ///< network.zwd_carry_q: ZWD carry random-walk process noise (m^2/s)
@@ -2459,6 +2461,7 @@ namespace GnssProcessor {
     /// a new struct is one more base below.  Bases and the header declaring each:
     ///   SolveStationsCounters              network/solve/SolveStations.hpp
     ///   StationEntryCounters               network/solve/StationEntry.hpp
+    ///   StationVerdictCounters             network/qc/StationVerdict.hpp
     ///   RunTracesCounters                  network/diag/RunTraces.hpp
     ///   ClockAnchorCounters                network/solve/ClockAnchor.hpp
     ///   ClockDatumCounters                 network/solve/ClockDatum.hpp
@@ -2549,6 +2552,7 @@ namespace GnssProcessor {
     struct NetworkServiceCounters
         : SolveStationsCounters,
           StationEntryCounters,
+          StationVerdictCounters,
           RunTracesCounters,
           ClockAnchorCounters,
           ClockDatumCounters,

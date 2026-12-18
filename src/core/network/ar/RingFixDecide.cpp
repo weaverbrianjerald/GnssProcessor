@@ -14,6 +14,7 @@
 #include "network/assembly/Contributions.hpp" // ContributionKind (the phase rows of a residual)
 #include "network/assembly/RowClassify.hpp"   // rowTagAt, rowClassOfKind, rowObservationCode (the guard's code rows)
 #include "network/qc/CrossSectionTest.hpp"       // crossSectionStandardize, crossSectionTailPooled (the cascade settle test)
+#include "network/qc/StationVerdict.hpp"         // stationVerdictTallyLink (rule S of the station verdict)
 #include "network/diag/LiveRecord.hpp"        // LiveHolds (the live record's held links)
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"
@@ -1279,6 +1280,8 @@ void networkRingFixDecideTrace(NetworkRun& run, const NetworkEpoch& ep, const Ri
     const std::vector<RingFixCascadeTraceRow>& cascade_trace = cascades.cascade_trace;
     const bool wire_on = run.ctx.knobs.emit_link_iono;
     NetworkLinkIonoWire& link_iono = run.setup.link_iono;   // written: the links held or decided (card NIW)
+    StationVerdictCounters& verdict_tally = run.ctx.counters;   // written: rule S's tallies (network.station_verdict)
+    const bool verdict_on = run.ctx.knobs.station_verdict;
     // ---- End of the bindings ----
     std::map<RingFixLinkId, const RingFixEvent*> event_of;
     for (const RingFixEvent& ev : decisions) event_of[ev.id] = &ev;
@@ -1294,6 +1297,19 @@ void networkRingFixDecideTrace(NetworkRun& run, const NetworkEpoch& ep, const Ri
                 link_iono.ring_integer.emplace(o.id.station, o.id.sat);
         for (const RingFixCascadeTraceRow& tr : cascade_trace)
             if (ringFixStateInteger(tr.state)) link_iono.ring_integer.emplace(tr.id.station, tr.id.sat);
+    }
+    // The station verdict's slow rule of the integer level (measure only): every GPS row this trace writes, by
+    // station, and those refused for fraction; tallied whether or not the trace is open.
+    if (verdict_on) {
+        for (const RingFixDecideObs& o : links) {
+            const RingFixEvent* ev = eventOf(o.id);
+            const bool fraction = !held_before.at(o.id) && ev != nullptr && ev->kind != RingFixEvent::Kind::Hold
+                                  && ev->refuse == RingFixRefuse::Fraction;
+            stationVerdictTallyLink(verdict_tally, o.id.station, o.id.sat, fraction);
+        }
+        for (const RingFixCascadeTraceRow& tr : cascade_trace)
+            stationVerdictTallyLink(verdict_tally, tr.id.station, tr.id.sat,
+                                    tr.state == "refused" && tr.cause == "fraction");
     }
     if (!traces.ring_fix_trace.is_open()) return;
     // The trace's row buffer: kept across rows and epochs so a row allocates nothing once it has grown, and
