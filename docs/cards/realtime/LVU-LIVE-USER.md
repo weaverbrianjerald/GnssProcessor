@@ -395,6 +395,20 @@ of both supervisors was the designed one: the spoiled copies refused, the step b
 | kill, every copy spoiled | cold: float, 43 to 224 cm | cold: float, 31 to 235 cm |
 | integers different from the replay | | 0 of 312 satellite-epochs |
 
+**The cost of a warm start that begins at the clock grows with the snapshot's age** (trial 2; at the first update after
+each start, the satellites whose phase biases the user reset from the producer's counters):
+
+| restart | snapshot age at the first epoch | phase-bias resets (satellites) | the user's holds |
+|---|---|---|---|
+| the warm restart of section 8 (kill at 03:10) | 60 s | none | 9 kept |
+| fault 2, warm from the one before | 120 s | 8 (4) | 9, then 6, 9 again in 3.5 min |
+| fault 1, the stall, warm from the newest | 180 s | 18 (9) | none held before |
+| fault 3, the step back | 570 s | 25 (13) | all lost |
+| fault 4, cold | | 27 (14) | none held |
+
+Trial 3's catch-up takes the age out of the user's cost: the producer passes every epoch of the gap again, so a seam
+is a stall, and its counters step where the uninterrupted product's do (but for point 2 below).
+
 Records: `supervisor/SUPERVISOR_TRIAL2.md`, `supervisor/SUPERVISOR_TRIAL3.md`. Trial 3 met its forecast (faults 1 to
 3 cost the user nothing but a late record) in the positions and the integers, and missed it in three points:
 
@@ -424,16 +438,23 @@ solution). The supervisor joined the repository after trial 2's acceptance; tria
 2. **A recorder of the stations' data**: a small process in front of the producer that keeps the last 30 minutes of
    every stream and survives the producer's death, so that a warm start in the field can begin at its snapshot's next
    epoch, as in the rehearsal. Without it a field warm start begins at the stream's time, and the cost grows with the
-   snapshot's age (trial 2's table above).
+   snapshot's age (the age table above).
 3. **The satellites that rise after a warm seam** (section 8, the next reading): the managing session reads them as
    likely the network's fault of its first minutes (a level given at birth by few links), for which the wet-delay
    birth prior is in m1217r38.
 4. **The GS18 replay**: a recorded session of a Leica GS18 on a known mark, replayed against the network's products
    of its day (the desk step before a field test).
 
-Found at the pause, not built: a seam mark that counts only keys whose own counter does not step (or that needs more
-than one satellite); the running check of the S line on a record the queue drops; an exact restore (item 1 above),
-read first through what the snapshot does not carry.
+**Found at the pause, not built**, in the managing session's order of 2026-12-17:
+
+1. **The seam mark** counts only keys whose own counter does not step, and needs more than one satellite: one riser
+   must not mark a constellation (point 2 above).
+2. **The running check of the S line** also reads the S line of a record the queue drops as out of order.
+3. **The restore is not exact in the slant ionosphere**: 62 mm at the median at a seam, 11 mm after 15 epochs
+   (point 1 above). Candidates: what the snapshot does not carry (section 6, item 4).
+4. **A stall's silence bound against the user's wait**: the supervisor's 90 s of data is longer than the user's 60 s,
+   so a stall always costs the user an update. Which of the two numbers moves is a design question for the
+   return.
 
 Also open from section 5: the reference-satellite handovers (14 in the live user against 4 in the replay), a live a
 priori, the transport (TCP and NTRIP inputs not run in a rehearsal), the GPS loss-of-lock counts, the start
