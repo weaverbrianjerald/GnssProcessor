@@ -209,10 +209,12 @@ std::string networkConfig(const std::string& extra) {
 }
 
 const char* kExactPosture =
-    "    \"phase_leveling\": true,\n"
     "    \"carry_conditional_coupling\": true,\n"
-    "    \"shared_carry_full_cov\": true,\n"
     "    \"carry_coupling_time_update\": true,\n"
+    "    \"scoped_handover_response\": true,\n"
+    "    \"handover_stransform\": true,\n"
+    "    \"handover_stransform_dense\": true,\n"
+    "    \"shared_carry_full_cov\": true,\n"
     "    \"carry_coupling_exact_update\": true,\n";
 
 bool loadInto(const std::string& tag, const std::string& body, GnssConfig& cfg) {
