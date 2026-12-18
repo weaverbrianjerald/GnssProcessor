@@ -27,6 +27,7 @@
 #include <gtest/gtest.h>
 
 #include "logging/LogManager.hpp"
+#include "SpdlogRegistryGuard.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -64,7 +65,15 @@ fs::path scratchDir(const std::string& tag) {
 /// another live LogManager in this binary may already own.  Only that one name is
 /// dropped, not spdlog::drop_all(), which wipes loggers that other live objects still
 /// hold and faults RtcmParserDecodeTest with 0xC0000005.
+///
+/// The guard also saves the registry and spdlog's default logger first and restores
+/// them last (its member, constructed before its body runs and destroyed after it).
+/// initialize() makes its "gnss_processor" logger spdlog's default; dropping that name
+/// here, or the whole registry in a second initialize(), left the default null for
+/// every later case in the binary, and a later case that logged through it faulted
+/// (StationReturnSnapshot, 2026-12-18).
 struct DefaultLoggerRegistryGuard {
+    TestSupport::RegistrySnapshot snapshot;   // constructed first, restored last
     DefaultLoggerRegistryGuard()  { spdlog::drop("gnss_processor"); }
     ~DefaultLoggerRegistryGuard() { spdlog::drop("gnss_processor"); }
 };
@@ -154,6 +163,30 @@ TEST(LogManagerInit, ReinitializeDoesNotThrow) {
     auto logger = lm.getLogger();
     ASSERT_NE(logger, nullptr);
     EXPECT_NO_THROW(logger->info("usable after re-initialize"));
+
+    std::error_code ec;
+    fs::remove_all(dir_a, ec);
+    fs::remove_all(dir_b, ec);
+}
+
+// The guard leaves spdlog's default logger as it found it, through the re-initialize
+// (which drops the whole registry) and its own drop of "gnss_processor": no later case
+// in the binary meets a null default logger.
+TEST(LogManagerInit, GuardRestoresTheDefaultLogger) {
+    const fs::path dir_a = scratchDir("guard_a");
+    const fs::path dir_b = scratchDir("guard_b");
+
+    TestSupport::RegistrySnapshot outer;   // this case's own probe leaves no trace either
+    const auto probe = std::make_shared<spdlog::logger>("logmgr_guard_probe");
+    spdlog::set_default_logger(probe);
+    {
+        DefaultLoggerRegistryGuard guard;
+        LogManager lm;
+        EXPECT_NO_THROW(lm.initialize(dir_a, LogLevel::Off));
+        EXPECT_NO_THROW(lm.initialize(dir_b, LogLevel::Off));
+    }
+    EXPECT_EQ(spdlog::default_logger(), probe);
+    EXPECT_EQ(spdlog::get("logmgr_guard_probe"), probe);
 
     std::error_code ec;
     fs::remove_all(dir_a, ec);

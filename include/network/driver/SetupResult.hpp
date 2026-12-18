@@ -34,6 +34,7 @@
 #include "network/emit/LinkIono.hpp"                // NetworkLinkIonoWire (card NIW)
 #include "network/emit/BrdcWire.hpp"                // NetworkBrdcRecordWire (the A records)
 #include "realtime/RealTimeEngine.hpp"
+#include "network/qc/StationReturn.hpp"           // StationUserSet (network.station_verdict_return)
 
 #include <Eigen/Dense>
 
@@ -189,6 +190,9 @@ namespace GnssProcessor {
         /// consumer and outlives it.
         GnssConfig consumer_config;
         std::unique_ptr<RealTimeEngine> consumer;  ///< The held-out closed-loop consumer engine; null when the closed loop is off or its initialization failed.
+        /// The station verdict's station-users (network.station_verdict_return): one still user per station out
+        /// under proof, reading @ref network_store (declared after it, so destroyed first).  Empty with the key off.
+        StationUserSet station_users;
         /// Closed-loop truth, reduced into the frame the consumer estimates.
         /// `network.closed_loop.station.position_ecef` is a published coordinate
         /// (IGS SSC / SIF / surveyed RINEX header) and therefore

@@ -1301,15 +1301,16 @@ void networkRingFixDecideTrace(NetworkRun& run, const NetworkEpoch& ep, const Ri
     // The station verdict's slow rule of the integer level (measure only): every GPS row this trace writes, by
     // station, and those refused for fraction; tallied whether or not the trace is open.
     if (verdict_on) {
+        const double now_s = t.week * 604800.0 + t.tow;   // a returned station's first hour is not tallied
         for (const RingFixDecideObs& o : links) {
             const RingFixEvent* ev = eventOf(o.id);
             const bool fraction = !held_before.at(o.id) && ev != nullptr && ev->kind != RingFixEvent::Kind::Hold
                                   && ev->refuse == RingFixRefuse::Fraction;
-            stationVerdictTallyLink(verdict_tally, o.id.station, o.id.sat, fraction);
+            stationVerdictTallyLink(verdict_tally, o.id.station, o.id.sat, fraction, now_s);
         }
         for (const RingFixCascadeTraceRow& tr : cascade_trace)
             stationVerdictTallyLink(verdict_tally, tr.id.station, tr.id.sat,
-                                    tr.state == "refused" && tr.cause == "fraction");
+                                    tr.state == "refused" && tr.cause == "fraction", now_s);
     }
     if (!traces.ring_fix_trace.is_open()) return;
     // The trace's row buffer: kept across rows and epochs so a row allocates nothing once it has grown, and

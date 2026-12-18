@@ -54,13 +54,18 @@
 #include <optional>
 #include <utility>
 #include "TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "logging/SafeLogger.hpp"   // Logging::safeDefaultLogger (never null)
 
 namespace GnssProcessor {
 
 class NetworkTestRun {
 public:
     /// @param config    The run's configuration (copied; the context's knobs are resolved from it).
-    /// @param log       The run's logger; null selects spdlog's default logger.
+    /// @param log       The run's logger; null selects spdlog's default logger through
+    ///                  @c Logging::safeDefaultLogger, never a null one: an earlier test that drops
+    ///                  the default's name (or empties the registry) leaves
+    ///                  @c spdlog::default_logger() null for every later test in the process, and a
+    ///                  seam's log call would then fault (0xC0000005) in an order-dependent way.
     /// @param trace_dir The traces' (and the run's) log directory; empty selects the system
     ///                  temporary directory.  No stream opens until the test calls
     ///                  traces().openAll; traces().closeAll flushes them for reading.
@@ -68,7 +73,7 @@ public:
                             std::shared_ptr<spdlog::logger> log = nullptr,
                             std::filesystem::path trace_dir = {})
         : config_(config),
-          log_(log ? std::move(log) : spdlog::default_logger()),
+          log_(log ? std::move(log) : Logging::safeDefaultLogger()),
           log_dir_(trace_dir.empty() ? gnss_test::tempDir() : std::move(trace_dir)),
           ctx_(config_, config_.getNetworkConfig()),
           traces_(log_dir_),

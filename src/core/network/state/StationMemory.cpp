@@ -13,6 +13,7 @@
 #include "corrections/GnssCorrections.hpp"
 #include "model/PppModel.hpp"
 #include "network/driver/Run.hpp"
+#include "network/driver/RunTypes.hpp"   // moveStationHeldCoordinate
 #include "network/qc/GrossLos.hpp"
 #include "network/slip/GfArcJump.hpp"
 #include "network/state/Entities.hpp"
@@ -21,8 +22,10 @@
 #include "products/NetworkStateSnapshot.hpp"   // NetworkStateSnapshotIO::fnv1a64
 #include <fmt/format.h>
 #include <spdlog/spdlog.h>
+#include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <cstddef>
 #include <map>
 #include <sstream>
 #include <string>
@@ -101,6 +104,9 @@ std::vector<std::string> networkStationMemoryFingerprintTokens(const GnssConfig&
                             gnc.gross_los_station_tier));
     // The station verdict: its states mean what its rule makes them (only when on: the token list is unchanged off).
     if (gnc.station_verdict) t.push_back("station_verdict=1");
+    // The return: a station's held coordinate may be one the run adopted (SA lines), which a run without the return
+    // would not put back; and the verdict lines carry the return's fields.  Only when on.
+    if (gnc.station_verdict_return) t.push_back("station_verdict_return=1");
     return t;
 }
 
@@ -111,6 +117,47 @@ std::uint64_t networkStationMemoryFingerprint(const GnssConfig& config) {
         text += '\x1f';
     }
     return NetworkStateSnapshotIO::fnv1a64(text);
+}
+
+std::string stationMemoryFingerprintText(const std::vector<std::string>& tokens) {
+    std::string text;
+    for (const std::string& token : tokens) {
+        text += token;
+        text += '\x1f';
+    }
+    return fingerprintText(NetworkStateSnapshotIO::fnv1a64(text));
+}
+
+std::string stationMemoryTokenDifference(const std::string& saved, const std::vector<std::string>& tokens) {
+    // One token of this run's that the writer did not have.
+    for (std::size_t i = 0; i < tokens.size(); ++i) {
+        std::vector<std::string> t = tokens;
+        t.erase(t.begin() + static_cast<std::ptrdiff_t>(i));
+        if (stationMemoryFingerprintText(t) == saved)
+            return fmt::format("this run has '{}' and the writer did not", tokens[i]);
+    }
+    // One on/off token the writer had and this run does not, at any place.
+    for (const char* extra : {"station_verdict=1", "station_verdict_return=1"}) {
+        if (std::find(tokens.begin(), tokens.end(), extra) != tokens.end()) continue;
+        for (std::size_t i = 0; i <= tokens.size(); ++i) {
+            std::vector<std::string> t = tokens;
+            t.insert(t.begin() + static_cast<std::ptrdiff_t>(i), extra);
+            if (stationMemoryFingerprintText(t) == saved)
+                return fmt::format("the writer had '{}' and this run does not", extra);
+        }
+    }
+    // The wind-up frame's eclipse mark, turned.
+    const std::string kEclipse = ",eclipse";
+    for (std::size_t i = 0; i < tokens.size(); ++i) {
+        if (tokens[i].rfind("windup_frame=", 0) != 0) continue;
+        std::vector<std::string> t = tokens;
+        const bool has = t[i].size() >= kEclipse.size()
+                         && t[i].compare(t[i].size() - kEclipse.size(), kEclipse.size(), kEclipse) == 0;
+        t[i] = has ? t[i].substr(0, t[i].size() - kEclipse.size()) : t[i] + kEclipse;
+        if (stationMemoryFingerprintText(t) == saved)
+            return fmt::format("the writer had '{}' where this run has '{}'", t[i], tokens[i]);
+    }
+    return {};
 }
 
 std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_records) {
@@ -203,12 +250,28 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
                  [&](const StationId& si, const net::StationVerdictRecord& r) {
                      const std::size_t i = static_cast<std::size_t>(si.index);
                      if (i >= stations.size()) return;
-                     os << fmt::format("SV,{},{},{},{},{},{},{},{},{},{},{}\n", stations[i].name,
+                     os << fmt::format("SV,{},{},{},{},{},{},{},{},{},{},{}", stations[i].name,
                                        static_cast<int>(r.state), r.first_swept_tow, r.calibrated ? 1 : 0,
                                        r.suspect_since_tow, r.last_named_tow, r.last_prominence,
                                        r.chronic_reported ? 1 : 0, r.out_tow, r.out_t, r.planted ? 1 : 0);
+                     // The return's fields (network.station_verdict_return), only with it on: the line is build 1's off.
+                     if (config.getNetworkConfig().station_verdict_return)
+                         os << fmt::format(",{},{},{},{},{}", r.out_edges, r.adoptions, static_cast<int>(r.final_out),
+                                           r.return_pending ? 1 : 0, r.returned_s);
+                     os << '\n';
                      ++n_records;
                  });
+    // The held coordinates the return adopted (SA): the station's coordinate as the run holds it at the snapshot.
+    // Without them the resumed run would hold an adopted station at its configured coordinate, the one it left.
+    if (config.getNetworkConfig().station_verdict_return)
+        net::forEach(entities.stations, &net::StationState::verdict,
+                     [&](const StationId& si, const net::StationVerdictRecord& r) {
+                         const std::size_t i = static_cast<std::size_t>(si.index);
+                         if (i >= stations.size() || r.adoptions <= 0) return;
+                         const Eigen::Vector3d& x = stations[i].ecef;
+                         os << fmt::format("SA,{},{},{},{}\n", stations[i].name, x.x(), x.y(), x.z());
+                         ++n_records;
+                     });
     os << "SMEND\n";
     return os.str();
 }
@@ -221,10 +284,19 @@ std::string networkStationMemorySectionRefusal(const std::string& section, const
     if (h.size() != 3 || h[0] != "STMEM" || h[1] != kStationMemoryVersion)
         return fmt::format("its header '{}' is not this build's ('STMEM,{},<fingerprint>')", header,
                            kStationMemoryVersion);
-    if (h[2] != live)
-        return fmt::format("its fingerprint {} does not match this run's {}: the keys that give the saved wind-up "
-                           "angles their meaning (the wind-up posture, its continuity horizon, frame, noon-turn "
-                           "attitude or gap bridge) differ", h[2], live);
+    if (h[2] != live) {
+        const std::vector<std::string> tokens = networkStationMemoryFingerprintTokens(config);
+        const std::string one = stationMemoryTokenDifference(h[2], tokens);
+        if (!one.empty())
+            return fmt::format("its fingerprint {} does not match this run's {}: {}", h[2], live, one);
+        std::string list;
+        for (const std::string& t : tokens) list += (list.empty() ? "" : "; ") + t;
+        return fmt::format("its fingerprint {} does not match this run's {}: the keys that give the saved state its "
+                           "meaning differ by more than one token (the wind-up posture, its continuity horizon, frame, "
+                           "noon-turn attitude or gap bridge; the GF arc-jump trigger; the raw slip history; the gross "
+                           "line-of-sight screen; the station verdict and its return); this run's tokens: {}",
+                           h[2], live, list);
+    }
     return {};
 }
 
@@ -249,7 +321,7 @@ void networkStationMemoryColdStartEvent(NetworkRun& run, const NetworkEpoch& ep)
 
 void networkStationMemoryRestore(NetworkRun& run) {
     const GnssConfig& config = run.config;
-    std::vector<NetStation>& stations = run.setup.stations;        // written: the stations' wind-up accumulators
+    std::vector<NetStation>& stations = run.setup.stations;        // written: the wind-up accumulators, adopted coordinates
     SlipQcChannel& qc = run.engines.slip_qc;                        // written: the epoch counter and the GF arcs
     net::NetworkEntities& entities = run.ctx.entities;              // written: the gross line-of-sight screen's states
     std::string& staged = run.ctx.carry.resume.station_memory;     // written: consumed here
@@ -282,8 +354,9 @@ void networkStationMemoryRestore(NetworkRun& run) {
     // The gross line-of-sight screen, by station.
     std::map<std::string, std::map<std::string, GrossLosState>> gl_by_station;
     std::map<std::string, net::GrossLosStationState> gt_by_station;
-    // The station verdict, by station.
+    // The station verdict, by station, and the held coordinates its return adopted.
     std::map<std::string, net::StationVerdictRecord> sv_by_station;
+    std::map<std::string, Eigen::Vector3d> sa_by_station;
     long long epoch_idx = -1;
     long long n_malformed = 0;
     std::string first_malformed;
@@ -350,11 +423,22 @@ void networkStationMemoryRestore(NetworkRun& run) {
         if (!f.empty() && f[0] == "SV") {
             net::StationVerdictRecord r;
             long long state = -1, calibrated = 0, chronic = 0, planted = 0;
-            const bool ok = f.size() == 12 && !f[1].empty() && parseInt(f[2], state) && state >= 0 && state <= 2
+            long long out_edges = 0, adoptions = 0, final_out = 0, pending = 0;
+            // 12 fields: build 1's line; 17: with the return's five (network.station_verdict_return).
+            bool ok = (f.size() == 12 || f.size() == 17) && !f[1].empty() && parseInt(f[2], state) && state >= 0
+                         && state <= 2
                          && parseExact(f[3], r.first_swept_tow) && parseInt(f[4], calibrated)
                          && parseExact(f[5], r.suspect_since_tow) && parseExact(f[6], r.last_named_tow)
                          && parseExact(f[7], r.last_prominence) && parseInt(f[8], chronic)
                          && parseExact(f[9], r.out_tow) && parseExact(f[10], r.out_t) && parseInt(f[11], planted);
+            if (ok && f.size() == 17) {
+                ok = parseInt(f[12], out_edges) && parseInt(f[13], adoptions) && parseInt(f[14], final_out)
+                     && final_out >= 0 && final_out <= 2 && parseInt(f[15], pending) && parseExact(f[16], r.returned_s);
+                r.out_edges = static_cast<int>(out_edges);
+                r.adoptions = static_cast<int>(adoptions);
+                r.final_out = static_cast<net::StationVerdictFinal>(final_out);
+                r.return_pending = pending != 0;
+            }
             if (!ok) {
                 if (n_malformed++ == 0) first_malformed = line;
                 continue;
@@ -364,6 +448,17 @@ void networkStationMemoryRestore(NetworkRun& run) {
             r.chronic_reported = chronic != 0;
             r.planted = planted != 0;
             sv_by_station[f[1]] = r;
+            continue;
+        }
+        if (!f.empty() && f[0] == "SA") {
+            Eigen::Vector3d x;
+            const bool ok = f.size() == 5 && !f[1].empty() && parseExact(f[2], x.x()) && parseExact(f[3], x.y())
+                         && parseExact(f[4], x.z());
+            if (!ok) {
+                if (n_malformed++ == 0) first_malformed = line;
+                continue;
+            }
+            sa_by_station[f[1]] = x;
             continue;
         }
         if (!f.empty() && f[0] == "GT") {
@@ -574,6 +669,26 @@ void networkStationMemoryRestore(NetworkRun& run) {
         }
     }
     counters.station_memory_verdicts_restored += n_sv;
+    // The adopted held coordinates: each station moved from its configured coordinate to the one the writer held, by
+    // the one owner of the move (its model's position and its position slots with it).
+    long long n_sa = 0;
+    for (const auto& [name, x] : sa_by_station) {
+        NetStation* st = nullptr;
+        for (NetStation& s : stations)
+            if (s.name == name) st = &s;
+        if (st == nullptr) {
+            ++n_unknown;
+            if (first_unknown.empty()) first_unknown = name;
+            continue;
+        }
+        const Eigen::Vector3d d = x - st->ecef;
+        moveStationHeldCoordinate(*st, d);
+        ++n_sa;
+        log->info("Network (station memory restore): {} held at its ADOPTED coordinate ({:.4f}, {:.4f}, {:.4f}), "
+                  "{:.4f} m from its configured one (network.station_verdict_return).", name, x.x(), x.y(), x.z(),
+                  d.norm());
+    }
+    counters.station_memory_adoptions_restored += n_sa;
     if (n_sv > 0)
         log->info("Network (station memory restore): {} station verdict state(s) restored (network.station_verdict): "
                   "a station out before the seam stays out, a suspect one stays barred from the datum roles.", n_sv);

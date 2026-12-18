@@ -29,7 +29,15 @@
  *  - the gross line-of-sight screen's states: one line @c GL per line of sight (its streaks, its declaration
  *    and the cold-bound flag) and one line @c GT per station (the station tier): without them a line of
  *    sight or station declared before the seam folds at full weight in the resumed run until the evidence
- *    is re-earned.
+ *    is re-earned;
+ *  - the station verdict (@c network.station_verdict): one line @c SV per station with a record (its state
+ *    and the evidence of its last edge, and with @c network.station_verdict_return the return's five fields:
+ *    out edges, adoptions, the final out, the pending cold entry, the return time): without them a station
+ *    out before the seam would return unchecked in the resumed run;
+ *  - the held coordinates the return adopted (@c network.station_verdict_return): one line
+ *    @c SA,<station>,<x>,<y>,<z> per station with an adoption, the coordinate the run holds at the snapshot:
+ *    without them the resumed run would hold the station at the configured coordinate it left.  The return's
+ *    fingerprint token refuses this section to a run without the return.
  * The header's fingerprint covers the keys that give the angles and the arcs their meaning
  * (@ref networkStationMemoryFingerprintTokens); the snapshot's own configuration fingerprint
  * does not carry them, so neither the capture nor the restore changes whether a warm resume is
@@ -76,6 +84,25 @@ std::vector<std::string> networkStationMemoryFingerprintTokens(const GnssConfig&
  * @return The fingerprint the section's header carries, and its restore compares.
  */
 std::uint64_t networkStationMemoryFingerprint(const GnssConfig& config);
+
+/**
+ * @brief The fingerprint of a token list, as the header writes it (16 lower-case hexadecimal digits of the FNV-1a
+ *        hash of the tokens, each followed by the unit separator).
+ * @param tokens The tokens, in their order.
+ * @return The fingerprint text.
+ */
+std::string stationMemoryFingerprintText(const std::vector<std::string>& tokens);
+
+/**
+ * @brief The token a saved fingerprint differs from this run's by, when it differs by one: this run's token list
+ *        with one token taken out, with one on/off token (@c station_verdict=1, @c station_verdict_return=1) put in at
+ *        any place, or with the wind-up frame's eclipse mark turned, is hashed as the writer hashes it.
+ * @param saved  The section header's fingerprint text.
+ * @param tokens This run's tokens (@ref networkStationMemoryFingerprintTokens).
+ * @return A clause naming the token ("this run has 'X' and the writer did not", "the writer had 'X' and this run
+ *         does not", "the writer had 'X' where this run has 'Y'"); empty when no one-token difference matches.
+ */
+std::string stationMemoryTokenDifference(const std::string& saved, const std::vector<std::string>& tokens);
 
 /**
  * @brief Write the station memory section of the snapshot

@@ -78,6 +78,7 @@ struct StateSnapshotCounters {
     long long station_memory_raw_lines_restored = 0;   ///< raw slip history lines (scales, previous rows, per-signal records) put back
     long long station_memory_gross_los_restored = 0;   ///< gross line-of-sight states (per line of sight and per station) put back
     long long station_memory_verdicts_restored = 0;    ///< station verdict states (network.station_verdict) put back
+    long long station_memory_adoptions_restored = 0;   ///< adopted held coordinates (network.station_verdict_return) put back
     long long station_memory_refused_station    = 0;   ///< records refused: a station this run does not hold
     long long station_memory_refused_malformed  = 0;   ///< lines refused: malformed
     long long station_memory_cold_starts        = 0;   ///< warm resumes refused whole for the station memory (absent or refused section under accumulated wind-up): the run started cold
