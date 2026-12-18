@@ -134,13 +134,31 @@ TEST(StationReturnProof, ABreakInTheHoldStartsTheCountAgain) {
 
 TEST(StationReturnFloors, TheFloorsAndTheStatedSigma) {
     const Eigen::Vector3d s(0.002, 0.002, 0.008);
-    EXPECT_FALSE(stationUserMoved(Eigen::Vector3d(0.019, 0.0, 0.0), s));
-    EXPECT_TRUE(stationUserMoved(Eigen::Vector3d(0.021, 0.0, 0.0), s));
-    EXPECT_TRUE(stationUserMoved(Eigen::Vector3d(0.015, 0.015, 0.0), s));
-    EXPECT_FALSE(stationUserMoved(Eigen::Vector3d(0.0, 0.0, 0.039), s));
-    EXPECT_TRUE(stationUserMoved(Eigen::Vector3d(0.0, 0.0, -0.041), s));
-    EXPECT_FALSE(stationUserMoved(Eigen::Vector3d(0.021, 0.0, 0.0), Eigen::Vector3d(0.01, 0.01, 0.01)));
-    EXPECT_TRUE(stationUserMoved(Eigen::Vector3d(0.20, 0.0, -0.05), s));   // e7's earthquake
+    EXPECT_FALSE(stationUserMoveOf(Eigen::Vector3d(0.019, 0.0, 0.0), s).adopt);
+    EXPECT_TRUE(stationUserMoveOf(Eigen::Vector3d(0.021, 0.0, 0.0), s).adopt);
+    EXPECT_TRUE(stationUserMoveOf(Eigen::Vector3d(0.015, 0.015, 0.0), s).adopt);
+    EXPECT_FALSE(stationUserMoveOf(Eigen::Vector3d(0.021, 0.0, 0.0), Eigen::Vector3d(0.01, 0.01, 0.01)).adopt);
+    // Inside the vertical floor, or within its stated sigmas: neither adopted nor antenna-like.
+    EXPECT_FALSE(stationUserMoveOf(Eigen::Vector3d(0.0, 0.0, 0.039), s).up_only);
+    EXPECT_FALSE(stationUserMoveOf(Eigen::Vector3d(0.0, 0.0, 0.045), Eigen::Vector3d(0.002, 0.002, 0.02)).up_only);
+}
+
+TEST(StationReturnFloors, AnUpOnlyOffsetIsReturnedNeverAdoptedAHorizontalMoveIsAdoptedWhole) {
+    // The station-user's height at an Indian field station on a day its coordinate was right to millimetres:
+    // 9 cm low at a stated 1 cm.  Up only: returned at the held coordinate, counted antenna-like.
+    const StationUserMove lck4 = stationUserMoveOf(Eigen::Vector3d(0.0032, -0.0040, -0.0897),
+                                                   Eigen::Vector3d(0.0021, 0.0020, 0.0100));
+    EXPECT_FALSE(lck4.adopt);
+    EXPECT_TRUE(lck4.up_only);
+    const StationUserMove up9 = stationUserMoveOf(Eigen::Vector3d(0.0, 0.0, 0.09), Eigen::Vector3d(0.002, 0.002, 0.008));
+    EXPECT_FALSE(up9.adopt);
+    EXPECT_TRUE(up9.up_only);
+    // An earthquake's move: 20 cm horizontal with 5 cm up, adopted (whole: the settled position replaces the
+    // held coordinate, its up with it), and not antenna-like.
+    const StationUserMove quake = stationUserMoveOf(Eigen::Vector3d(0.20, 0.0, 0.05), Eigen::Vector3d(0.002, 0.002, 0.008));
+    EXPECT_TRUE(quake.adopt);
+    EXPECT_FALSE(quake.up_only);
+    EXPECT_TRUE(stationUserMoveOf(Eigen::Vector3d(0.20, 0.0, -0.05), Eigen::Vector3d(0.002, 0.002, 0.008)).adopt);
 }
 
 TEST(StationReturnEdge, TheReturnPutsTheStationInColdWithItsGuardStartedAgain) {
