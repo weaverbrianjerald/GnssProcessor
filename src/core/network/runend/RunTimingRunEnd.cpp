@@ -17,6 +17,7 @@
 #include "config/NetworkConfigTypes.hpp"
 #include "network/solve/Estimator.hpp"
 #include "network/carry/InvariantCarryDriver.hpp"
+#include "network/ar/RingFix.hpp"          // NetworkRingFix (the ring-fix readings' counter)
 #include "network/runend/RunEnd.hpp"
 #include "network/driver/RunGroups.hpp"
 #include "network/driver/RunTypes.hpp"
@@ -88,6 +89,14 @@ int networkRunTimingRunEnd(const NetworkRunEndView& v) {
                       "of the walk, {} read by it; {} station(s) of the handover ledger",
                       v.ctx.counters.n_harvest_ahead_cols, v.ctx.counters.n_harvest_ahead_read,
                       v.ctx.counters.n_harvest_ahead_ledger);
+        if (pnc.parallel_ring_fix_readings) {
+            if (v.ctx.carry.ring_fix)
+                log->info("Network (PES) ring-fix readings: {} station-epoch(s) of chord readings computed ahead in "
+                          "parallel (0: the per-station parallel path was not active)",
+                          v.ctx.carry.ring_fix->counters.readings_ahead_stations);
+            else
+                log->info("Network (PES) ring-fix readings: the ring fix is off, so the key is inert");
+        }
         // The sparse station normals, when armed: how many stations the nonzero-entry formation
         // formed and how many it declined to the dense products.  A build with fused multiply-add
         // declines every station by design (NetworkNormalEquations::sparseFormationOnThisBuild).

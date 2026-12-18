@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 656 public const getters without arguments; 1666 dump statements.
+// 656 public const getters without arguments; 1667 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1338,6 +1338,7 @@ add("getNetworkConfig.parallel_coupling_prepare", cfg.getNetworkConfig().paralle
 add("getNetworkConfig.parallel_iono_traces", cfg.getNetworkConfig().parallel_iono_traces);
 add("getNetworkConfig.sbasis_values_first", cfg.getNetworkConfig().sbasis_values_first);
 add("getNetworkConfig.parallel_carry_harvest", cfg.getNetworkConfig().parallel_carry_harvest);
+add("getNetworkConfig.parallel_ring_fix_readings", cfg.getNetworkConfig().parallel_ring_fix_readings);
 add("getNetworkConfig.parallel_carry", cfg.getNetworkConfig().parallel_carry);
 add("getNetworkConfig.trace_stations", cfg.getNetworkConfig().trace_stations);
 add("getNetworkConfig.trace_ionosphere", cfg.getNetworkConfig().trace_ionosphere);

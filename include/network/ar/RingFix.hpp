@@ -955,6 +955,7 @@ struct RingFixCounters {
     long long resume_ended[kRingFixResumeClassCount]{};          ///< ...given up: a slip, a chain event or a new resumption.
     long long resume_fresh{0};                                   ///< Responses (release or suspension) at which the link's carry was missing.
     BoundedTally<RingFixNamedLink> resume_links;                 ///< The first ten links that responded.
+    long long readings_ahead_stations{0};  ///< network.parallel_ring_fix_readings: station-epochs whose chord readings were computed ahead in parallel.
 };
 
 /// A move of the re-attachment waiting for the next election (network.ring_fix.reattach).
