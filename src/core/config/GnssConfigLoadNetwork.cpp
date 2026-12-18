@@ -6020,26 +6020,35 @@ namespace GnssProcessor {
                     if (!arr.is_array())
                         throw std::runtime_error("network.station_position_sigma_by_station must be an array of "
                                                  "objects such as {\"station\": \"S48000SIM\", \"sigma_h_m\": 0.05, "
-                                                 "\"sigma_u_m\": 0.10}.");
+                                                 "\"sigma_u_m\": 0.10}, each with an optional \"from_tow\".");
                     std::set<std::string> roster;
                     for (const StationConfig& sc : nc.stations) roster.insert(sc.name);
                     std::set<std::string> seen;
                     for (const auto& v : arr) {
-                        bool ok = v.is_object() && v.size() == 3 && v.contains("station") && v["station"].is_string()
+                        // The start time is optional: three fields, or four with "from_tow".
+                        const bool has_from = v.is_object() && v.contains("from_tow");
+                        bool ok = v.is_object() && v.size() == (has_from ? 4u : 3u)
+                                  && v.contains("station") && v["station"].is_string()
                                   && v.contains("sigma_h_m") && v["sigma_h_m"].is_number()
-                                  && v.contains("sigma_u_m") && v["sigma_u_m"].is_number();
+                                  && v.contains("sigma_u_m") && v["sigma_u_m"].is_number()
+                                  && (!has_from || v["from_tow"].is_number());
                         NetworkStationPositionSigma e;
                         if (ok) {
                             e.station   = v["station"].get<std::string>();
                             e.sigma_h_m = v["sigma_h_m"].get<double>();
                             e.sigma_u_m = v["sigma_u_m"].get<double>();
+                            if (has_from) e.from_tow_s = v["from_tow"].get<double>();
                             ok = !e.station.empty() && e.sigma_h_m > 0.0 && std::isfinite(e.sigma_h_m)
-                                 && e.sigma_u_m >= 0.0 && std::isfinite(e.sigma_u_m);
+                                 && e.sigma_u_m >= 0.0 && std::isfinite(e.sigma_u_m)
+                                 && (!has_from || (std::isfinite(e.from_tow_s) && e.from_tow_s >= 0.0
+                                                   && e.from_tow_s < 604800.0));
                         }
                         if (!ok)
                             throw std::runtime_error("network.station_position_sigma_by_station: each entry needs "
                                                      "exactly \"station\" (a name), \"sigma_h_m\" (finite, above 0) "
-                                                     "and \"sigma_u_m\" (finite, 0 or above): " + v.dump());
+                                                     "and \"sigma_u_m\" (finite, 0 or above), and may add "
+                                                     "\"from_tow\" (a second of the GPS week, 0 to 604800): "
+                                                     + v.dump());
                         if ((e.sigma_u_m > 0.0) != (nc.station_position_sigma_u_m > 0.0))
                             throw std::runtime_error("network.station_position_sigma_by_station: " + e.station
                                                      + "'s sigma_u_m must be above 0 when network.station_position_"

@@ -7,6 +7,7 @@
 
 #include "network/carry/StationPositionPrior.hpp"
 
+#include "config/GnssConfig.hpp"                    // getNetworkConfig (trace_topology)
 #include "config/NetworkConfigTypes.hpp"            // NetworkStationPositionSigma
 
 #include "network/assembly/Contributions.hpp"     // RowTag, makeRowTag
@@ -26,6 +27,7 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <limits>
@@ -42,6 +44,10 @@ namespace {
 
 /// The axis names, in slot order (the split rotates the slots to east, north and up).
 constexpr const char* kPositionAxisName[3] = {"east", "north", "up"};
+
+/// The tolerance on a start time (s): an epoch within a quarter second of it has reached it (as
+/// network.inject's events).
+constexpr double kOpenGuardS = 0.25;
 
 /// The random walk of axis @p a (m^2/s): the horizontal rate for east and north.
 double positionAxisQ(const NetworkKnobs& k, int a) { return a < 2 ? k.pos_q_h : k.pos_q_u; }
@@ -83,10 +89,94 @@ const NetworkStationPositionSigma* stationPositionOwnSigma(const NetworkKnobs& k
     return nullptr;
 }
 
-double stationPositionBirthSigma(const NetworkKnobs& k, const std::string& station, int axis) {
+double stationPositionOpenTimeS(const NetworkStationPositionSigma& e, double now_s) {
+    if (e.from_tow_s < 0.0) return -std::numeric_limits<double>::infinity();
+    return std::floor(now_s / 604800.0) * 604800.0 + e.from_tow_s;
+}
+
+const NetworkStationPositionSigma* stationPositionOpened(const NetworkKnobs& k, const std::string& station,
+                                                         double now_s) {
     const NetworkStationPositionSigma* own = stationPositionOwnSigma(k, station);
+    if (own == nullptr) return nullptr;
+    return now_s >= stationPositionOpenTimeS(*own, now_s) - kOpenGuardS ? own : nullptr;
+}
+
+double stationPositionBirthSigma(const NetworkKnobs& k, const std::string& station, int axis, double now_s) {
+    const NetworkStationPositionSigma* own = stationPositionOpened(k, station, now_s);
     if (own != nullptr) return axis < 2 ? own->sigma_h_m : own->sigma_u_m;
     return axis < 2 ? k.pos_sigma_h_m : k.pos_sigma_u_m;
+}
+
+double stationPositionOpeningVar(const NetworkKnobs& k, const std::string& station, int axis,
+                                 double last_seen_s, double now_s) {
+    const NetworkStationPositionSigma* own = stationPositionOwnSigma(k, station);
+    if (own == nullptr || own->from_tow_s < 0.0) return 0.0;   // open from the first epoch: born open
+    const double t_open = stationPositionOpenTimeS(*own, now_s) - kOpenGuardS;
+    if (!(last_seen_s < t_open && now_s >= t_open)) return 0.0;
+    const double s = axis < 2 ? own->sigma_h_m : own->sigma_u_m;
+    return s * s;
+}
+
+double stationPositionStationBirthSigma(const NetworkKnobs& k, const net::StationPositionCarry* pc,
+                                        const std::string& station, int axis, double now_s) {
+    if (pc != nullptr && axis >= 0 && axis < 3) {
+        const double s = pc->reborn_sigma[static_cast<std::size_t>(axis)];
+        if (s > 0.0 && std::isfinite(s)) return s;
+    }
+    return stationPositionBirthSigma(k, station, axis, now_s);
+}
+
+double stationPositionLastHarvestS(const NetworkRunContext& ctx) {
+    double last = -std::numeric_limits<double>::infinity();
+    for (const auto& kv : ctx.entities.stations)
+        if (kv.second.pos)
+            for (const std::optional<LocalCarry>& e : kv.second.pos->enu)
+                if (e) last = std::max(last, e->last_seen_s);
+    return last;
+}
+
+bool stationPositionReturning(double last_seen_s, double last_harvest_s) {
+    return std::isfinite(last_harvest_s) && last_seen_s < last_harvest_s - 1e-6;
+}
+
+void stationPositionRebirth(net::StationPositionCarry& pc, const std::array<double, 3>& sigma_enu, double now_s) {
+    for (std::size_t a = 0; a < 3; ++a) {
+        pc.enu[a].reset();
+        pc.reborn_sigma[a] = (sigma_enu[a] > 0.0 && std::isfinite(sigma_enu[a])) ? sigma_enu[a] : 0.0;
+    }
+    pc.reborn_s = now_s;
+    ++pc.reborns;
+}
+
+void networkStationPositionRebirth(NetworkRun& run, const NetworkEpoch& ep, int station,
+                                   const std::array<double, 3>& sigma_enu) {
+    // ---- From the run and the epoch ----
+    NetworkRunContext& ctx = run.ctx;
+    net::StationTable& sta_rows = ctx.entities.stations;   // written: pos
+    StationPositionCounters& C = ctx.counters;             // written
+    NetworkRunTraces& traces = run.traces;                 // written: the event
+    const std::vector<NetStation>& stations = run.setup.stations;
+    const bool topo = run.config.getNetworkConfig().trace_topology;
+    const GnssTime& t = ep.se.time;
+    const double now_s = ep.clock.pl_now_s;
+    // ---- End of the bindings ----
+    if (!ctx.knobs.pos_prior_on) return;
+    if (station < 0 || static_cast<std::size_t>(station) >= stations.size()) return;
+    net::StationPositionCarry& pc = net::put(sta_rows, StationId{station}, &net::StationState::pos);
+    stationPositionRebirth(pc, sigma_enu, now_s);
+    ++C.n_pos_rebirths;
+    const std::string& name = stations[static_cast<std::size_t>(station)].name;
+    double sig[3];
+    for (int a = 0; a < 3; ++a) sig[a] = stationPositionStationBirthSigma(ctx.knobs, &pc, name, a, now_s);
+    C.pos_rebirth_events.push_back(fmt::format("{} at second {:.1f} of the week ({:02d}:{:02d}:{:02d}), sigma east "
+                                               "{:.4f} north {:.4f} up {:.4f} m, re-birth {}",
+                                               name, t.tow, static_cast<int>(t.tow / 3600.0) % 24,
+                                               static_cast<int>(t.tow / 60.0) % 60, static_cast<int>(t.tow) % 60,
+                                               sig[0], sig[1], sig[2], pc.reborns));
+    if (topo)
+        traces.emitEvent(t, "TOPOLOGY", "sta_pos_reborn", "", name, sig[0], std::nullopt, "recouple",
+                         fmt::format("sigma={:.4f},{:.4f},{:.4f};count={};frame=out", sig[0], sig[1], sig[2],
+                                     pc.reborns));
 }
 
 // ---- PASS B station steps ----
@@ -110,6 +200,7 @@ void networkStationPositionBlockCols(StationCarryFrame& carry) {
     const net::StationPositionCarry* pc =
         net::get(ctx.entities.stations, StationId{i}, &net::StationState::pos);
     if (pc == nullptr) return;   // no carry yet: birth rows
+    const double last_harvest_s = stationPositionLastHarvestS(ctx);
     for (int a = 0; a < 3; ++a) {
         const int slot = st.params.position[static_cast<std::size_t>(a)];
         if (slot < 0) continue;
@@ -117,9 +208,14 @@ void networkStationPositionBlockCols(StationCarryFrame& carry) {
         if (hit == h2local.end()) continue;   // held (up at sigma 0) or no weighted row
         const std::optional<LocalCarry>& ent = pc->enu[static_cast<std::size_t>(a)];
         if (!ent) continue;                   // not carried yet: birth row
-        // A position outlives a data gap: no horizon, the gap adds q times its length.
+        // Back from a gap: not into the block, where the coupling rows' marginalization could widen
+        // it; the return row of networkStationPositionRows carries it at most at the birth sigma.
+        if (stationPositionReturning(ent->last_seen_s, last_harvest_s)) continue;
+        // A position outlives a data gap: no horizon, the gap adds q times its length.  An opening
+        // reached since the last harvest adds the own sigma squared once.
         const double gap = std::max(0.0, pl_now_s - ent->last_seen_s);
-        const double var_eff = ent->var + positionAxisQ(ctx.knobs, a) * gap;
+        const double var_eff = ent->var + positionAxisQ(ctx.knobs, a) * gap
+                               + stationPositionOpeningVar(ctx.knobs, st.name, a, ent->last_seen_s, pl_now_s);
         if (!(var_eff > 0.0) || !std::isfinite(var_eff) || !std::isfinite(ent->value_abs))
             continue;                         // not pushed: the backstop row covers it
         // The column is the offset itself, linearized at 0 (the roster coordinate).
@@ -142,6 +238,8 @@ StationStep networkStationPositionRows(StationBuild& build) {
     if (!ctx.knobs.pos_prior_on) return StationStep::Next;
     const net::StationPositionCarry* pc =
         net::get(ctx.entities.stations, StationId{i}, &net::StationState::pos);
+    const double last_harvest_s = pc != nullptr ? stationPositionLastHarvestS(ctx)
+                                                : -std::numeric_limits<double>::infinity();
     std::vector<std::tuple<Eigen::Index, double, double>> brows;   // (col, w, y)
     for (int a = 0; a < 3; ++a) {
         const auto au = static_cast<std::size_t>(a);
@@ -159,18 +257,30 @@ StationStep networkStationPositionRows(StationBuild& build) {
             // block built, or no fallback row).  The carried offset at its variance, without
             // its cross terms: the learned offset is kept, never reset to the roster.
             const double gap = std::max(0.0, pl_now_s - ent->last_seen_s);
-            const double var_eff = ent->var + positionAxisQ(ctx.knobs, a) * gap;
+            double var_eff = ent->var + positionAxisQ(ctx.knobs, a) * gap
+                             + stationPositionOpeningVar(ctx.knobs, st.name, a, ent->last_seen_s, pl_now_s);
             if (var_eff > 0.0 && std::isfinite(var_eff) && std::isfinite(ent->value_abs)) {
+                // Back from a gap: a fresh row at the offset the station had, its sigma at most the
+                // birth sigma (the position is the station's own; no coupling row reaches it).
+                if (stationPositionReturning(ent->last_seen_s, last_harvest_s)) {
+                    const double sb = stationPositionStationBirthSigma(ctx.knobs, pc, st.name, a, pl_now_s);
+                    ++R.pos_return_rows;
+                    if (var_eff > sb * sb) {
+                        var_eff = sb * sb;
+                        ++R.pos_return_capped;
+                    }
+                }
                 brows.emplace_back(col, 1.0 / var_eff, ent->value_abs);
                 ++R.pos_backstop_rows;
                 continue;
             }
         }
-        // Birth: 0 (the roster coordinate) at the axis's birth sigma, the station's own when listed.
-        const double sig = stationPositionBirthSigma(ctx.knobs, st.name, a);
+        // Birth: 0 (the held coordinate) at the axis's birth sigma: the station's own when open, the
+        // station-user's stated sigma after a re-birth.
+        const double sig = stationPositionStationBirthSigma(ctx.knobs, pc, st.name, a, pl_now_s);
         brows.emplace_back(col, 1.0 / (sig * sig), 0.0);
         ++R.pos_birth_rows;
-        if (stationPositionOwnSigma(ctx.knobs, st.name) != nullptr) ++R.pos_own_birth_rows;
+        if (stationPositionOpened(ctx.knobs, st.name, pl_now_s) != nullptr) ++R.pos_own_birth_rows;
     }
     const Eigen::Index nb = static_cast<Eigen::Index>(brows.size());
     if (nb > 0) {
@@ -198,6 +308,8 @@ void networkStationPositionTally(NetworkRunContext& ctx, const std::vector<Stati
         C.n_pos_birth_rows    += Rc.pos_birth_rows;
         C.n_pos_own_birth_rows += Rc.pos_own_birth_rows;
         C.n_pos_backstop_rows += Rc.pos_backstop_rows;
+        C.n_pos_return_rows   += Rc.pos_return_rows;
+        C.n_pos_return_capped += Rc.pos_return_capped;
         C.n_pos_block_cols    += Rc.pl_blk_pos_cols;
         C.n_pos_not_folded    += Rc.pl_blk_pos_not_folded;
         C.n_pos_fallback_rows += Rc.pos_fallback_rows;
@@ -216,17 +328,16 @@ void networkHarvestRxPosition(NetworkRun& run, const NetworkEpoch& ep, HarvestBo
     const double pl_now_s = ep.clock.pl_now_s;
     StationPositionCounters& C = ctx.counters;           // written
     net::StationTable& sta_rows = ctx.entities.stations;  // written: pos
+    NetworkRunTraces& traces = run.traces;                // written: the gap return's event
+    const bool topo = run.config.getNetworkConfig().trace_topology;
+    const GnssTime& t = ep.se.time;
     // ---- End of the bindings ----
     if (!ctx.knobs.pos_prior_on) return;
 
     // The previous harvest of any position: a station whose entries were all stamped then is in
     // the frame set (it was carried at the last harvest and is harvested now).  A station
     // returning from a gap is not, so its accumulated change steps nothing.
-    double prev_harvest_s = -std::numeric_limits<double>::infinity();
-    for (const auto& kv : sta_rows)
-        if (kv.second.pos)
-            for (const std::optional<LocalCarry>& e : kv.second.pos->enu)
-                if (e) prev_harvest_s = std::max(prev_harvest_s, e->last_seen_s);
+    const double prev_harvest_s = stationPositionLastHarvestS(ctx);
 
     struct Harvested {
         std::size_t i{0};
@@ -250,6 +361,11 @@ void networkHarvestRxPosition(NetworkRun& run, const NetworkEpoch& ep, HarvestBo
         if (prev != nullptr) h.pos = *prev;   // an axis without a column this epoch keeps its entry
         bool all_prev = prev != nullptr;
         bool any = false;
+        // A return from a gap (the re-coupling edge): the sigmas before and after, the birth sigma.
+        bool back = false;
+        double back_gap = 0.0;
+        std::array<double, 3> sig_before{-1.0, -1.0, -1.0}, sig_after{-1.0, -1.0, -1.0}, sig_birth{-1.0, -1.0, -1.0};
+        int n_opened = 0;   // axes whose carry crossed the station's start time since the last harvest
         Eigen::Vector3d d_enu = Eigen::Vector3d::Zero();
         for (std::size_t a = 0; a < 3; ++a) {
             const Eigen::Index col = R.pl_pos[a];
@@ -273,17 +389,59 @@ void networkHarvestRxPosition(NetworkRun& run, const NetworkEpoch& ep, HarvestBo
                 ent.blk     = pblk;
                 ent.blk_idx = static_cast<int>(row);
             }
+            if (prev != nullptr && prev->enu[a]
+                && stationPositionOpeningVar(ctx.knobs, stations[i].name, static_cast<int>(a),
+                                             prev->enu[a]->last_seen_s, pl_now_s) > 0.0)
+                ++n_opened;
             const bool had = prev != nullptr && prev->enu[a]
                              && std::abs(prev->enu[a]->last_seen_s - prev_harvest_s) <= 1e-6;
             if (had) d_enu(static_cast<Eigen::Index>(a)) = value - prev->enu[a]->value_abs;
             else all_prev = false;
+            if (prev != nullptr && prev->enu[a] && stationPositionReturning(prev->enu[a]->last_seen_s, prev_harvest_s)) {
+                back = true;
+                back_gap = std::max(back_gap, pl_now_s - prev->enu[a]->last_seen_s);
+                sig_before[a] = std::sqrt(std::max(0.0, prev->enu[a]->var));
+                sig_after[a] = std::sqrt(var);
+                sig_birth[a] = stationPositionStationBirthSigma(ctx.knobs, prev, stations[i].name, static_cast<int>(a),
+                                                                pl_now_s);
+                const double ratio = sig_birth[a] > 0.0 ? sig_after[a] / sig_birth[a] : 0.0;
+                if (ratio > C.pos_gap_return_ratio_max) {
+                    C.pos_gap_return_ratio_max = ratio;
+                    C.pos_gap_return_ratio_sta = stations[i].name + " " + kPositionAxisName[a];
+                }
+            }
             h.pos.enu[a] = std::move(ent);
             any = true;
             ++C.n_pos_stash;
         }
         if (!any) continue;
-        // A station at its own sigmas is opened to move: it is not in the frame set.
-        h.in_frame = all_prev && stationPositionOwnSigma(ctx.knobs, stations[i].name) == nullptr;
+        if (back) {
+            ++C.n_pos_gap_returns;
+            if (topo) {
+                auto three = [](const std::array<double, 3>& s) {
+                    std::string o;
+                    for (std::size_t k = 0; k < 3; ++k)
+                        o += (k == 0 ? "" : ",") + (s[k] >= 0.0 ? fmt::format("{:.5f}", s[k]) : std::string("-"));
+                    return o;
+                };
+                traces.emitEvent(t, "TOPOLOGY", "pos_gap_return", "", stations[i].name, back_gap, std::nullopt,
+                                 "recouple",
+                                 fmt::format("gap_s={:.1f};sig_before={};sig_after={};sig_birth={}", back_gap,
+                                             three(sig_before), three(sig_after), three(sig_birth)));
+            }
+        }
+        if (n_opened > 0) {
+            C.n_pos_open_axes += n_opened;
+            const double tow = pl_now_s - 604800.0 * std::floor(pl_now_s / 604800.0);
+            C.pos_open_events.push_back(fmt::format("{} at second {:.1f} of the week ({:02d}:{:02d}:{:02d}), {} axis(es)",
+                                                    stations[i].name, tow, static_cast<int>(tow / 3600.0) % 24,
+                                                    static_cast<int>(tow / 60.0) % 60, static_cast<int>(tow) % 60,
+                                                    n_opened));
+        }
+        // A station at its own sigmas, once open, moves on its own: it is not in the frame set.  Nor
+        // is a station re-born at the verdict's return (to the end of the run).
+        h.in_frame = all_prev && stationPositionOpened(ctx.knobs, stations[i].name, pl_now_s) == nullptr
+                     && h.pos.reborn_s < 0.0;
         if (h.in_frame) h.d_ecef = positionEnuToEcefAt(stations[i].ecef) * d_enu;
         got.push_back(std::move(h));
     }
@@ -378,13 +536,37 @@ int networkStationPositionRunEnd(const NetworkRunEndView& v) {
                                                  : std::string("-"));
             break;
         }
-        log->info("Network: station position prior, own sigmas at {}: east and north {:.4f} m, up {:.4f} m, "
+        const std::string from = e.from_tow_s >= 0.0
+                                     ? fmt::format(" from second {:.1f} of the GPS week", e.from_tow_s)
+                                     : std::string();
+        log->info("Network: station position prior, own sigmas at {}{}: east and north {:.4f} m, up {:.4f} m, "
                   "out of the frame condition; offset at the end {}.",
-                  e.station, e.sigma_h_m, e.sigma_u_m, at_end);
+                  e.station, from, e.sigma_h_m, e.sigma_u_m, at_end);
+    }
+    bool any_from = false;
+    for (const NetworkStationPositionSigma& e : ctx.knobs.pos_sigma_by_station) any_from = any_from || e.from_tow_s >= 0.0;
+    if (any_from) {
+        std::string list;
+        for (const std::string& s : C.pos_open_events) list += (list.empty() ? "" : "; ") + s;
+        log->info("Network: station position prior: {} axis opening(s) at a start time: {}.", C.n_pos_open_axes,
+                  list.empty() ? std::string("none (no carried axis reached its start time)") : list);
     }
     if (!ctx.knobs.pos_sigma_by_station.empty())
         log->info("Network: station position prior: {} birth row(s) at the own sigmas of {} station(s).",
                   C.n_pos_own_birth_rows, ctx.knobs.pos_sigma_by_station.size());
+    // The re-coupling edges: the returns from a gap and the re-births at the verdict's return.
+    log->info("Network: station position prior, returns from a gap: {} station harvest(s) back from a gap; {} "
+              "axis row(s) entered as the return row (not in the block), {} capped at the birth sigma; the largest "
+              "carried sigma after a return is {:.2f} times the birth sigma{}.",
+              C.n_pos_gap_returns, C.n_pos_return_rows, C.n_pos_return_capped, C.pos_gap_return_ratio_max,
+              C.pos_gap_return_ratio_sta.empty() ? std::string() : " (" + C.pos_gap_return_ratio_sta + ")");
+    if (ctx.knobs.station_verdict_return) {
+        std::string list;
+        for (const std::string& s : C.pos_rebirth_events) list += (list.empty() ? "" : "; ") + s;
+        log->info("Network: station position prior, re-births at the station verdict's return: {}{}{}; each re-born "
+                  "station is out of the frame set to the end of the run.",
+                  C.n_pos_rebirths, list.empty() ? "" : ": ", list);
+    }
     // The learned offsets at the end, per axis: the stations over 1, 2 and 5 cm and the largest.
     for (std::size_t a = 0; a < 3; ++a) {
         long long n1 = 0, n2 = 0, n5 = 0, n = 0;
