@@ -15,6 +15,7 @@
   m1217r38, int d00aeea), the start latch of the group delays proven on days 316 and 318. Waiting, in order: the
   position stream (section 7), a recorder of the stations' data, the satellites that rise after a warm seam, the GS18
   replay; also the seam mark's rule for one satellite and an exact restore (section 9), a live a priori.
+  Also proven: the broadcast records on the wire (section 10, arms R and W on m1217r38).
 - **source:** the managing session's orders of 2026-12-17: the rehearsal (`LIVE_REHEARSAL_SPEC.md`), the epoch-close
   mend, the RTCM desk (`RTCM_LIVE_DESK.md`) and this card; gate folder `D:/GnssProcessorSupport/gates/live_rehearsal`.
 
@@ -30,6 +31,8 @@ every hold for 30 minutes and more (section 8). Round 37 lets the producer resta
 posture file, a supervisor that resumes from the newest whole snapshot (then the one before, a step back, then cold)
 and catches up, and a run mark the user checks while it runs. A step back then costs the user three Galileo holds for
 two minutes, against every hold and 57 cm before; the resumed epochs are not yet equal to the uninterrupted ones.
+With the network's broadcast records on the wire (section 10) the 904 records equal the navigation file's, and the
+live user on COVL's SBF file holds the RINEX replay's integers at every compared satellite-epoch (20,109).
 Paused 2026-12-17 (section 9); the position stream waits first.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
@@ -465,3 +468,32 @@ branch `net/live-producer-r37-2026-12-17` with the run-count fix d643100 and int
 and the broadcast records on the wire). Equal to m1217r36 on the 44 runs of stage a, every new key off
 (`gates/merge_1217r38_eq/EQUALITY_r38_vs_r36.md`). int holds both rounds and the supervisor since d00aeea
 (`config/live/live_producer.json`, `scripts/live_posture.py`, `scripts/live_supervisor.py`).
+
+## 10. 2026-12-17: the broadcast records on the wire, arms R and W (engine m1217r38)
+
+Arms R and W of `gates/one_second_2026-12-16/LIVE_BRDC_CLOCK_USER.md` section 4, on engine m1217r38 (sha256[:16]
+87564a655352a89a, round 38 at 4f2a8c1). The network: a copy of `runs_lap/_rap_LAm_n316_24` (day 316, precise orbit,
+broadcast clock a priori, 24 h) with only the product path and `network.emit_brdc_records` changed,
+`runs_brw/_rap_brw_LAm_rec_n316_24`, exit 0 in 946 s. The users: the seven COVL starts of day 316 (03:00 to 21:00,
+3 h each), copies of `runs_qs10/_rap_qs_sp_316_<hh>` on that product. R is the replay of the RINEX file with the
+navigation file's records. W is the live user (`network.closed_loop.live`, unpaced) reading COVL's SBF file, with its
+records from the wire. Every run exit 0. Grade: `qs_brw_grade2.py`, output `out/qs_brw_grade2.txt` (same folder).
+
+| measure | result |
+|---|---|
+| the product, key on against key off (A lines, A legend and `brdcrec=1` taken out) | 400,259 lines, 0 differ |
+| the A records against the navigation file, matched by satellite, toe, IODE and data source | 904 of 904 equal in all 21 orbit and clock values (733 Galileo, 171 GPS) |
+| the replay's own check at its run end | 244 to 904 records by start, 0 differ, 0 missing at every start |
+| the records W took | 244 to 903 from the wire by start; 1,349 to 4,085 of the receiver's own ignored |
+| W against R: integers without the reference satellite | 0 of 20,109 satellite-epochs different |
+| W against R: satellites in the solution | equal at all 2,519 common update epochs |
+| W against R: holds | equal at the end of every start. At starts 12, 18 and 21 R holds one satellite up to about 5 minutes before W does: `num_fixed` differs at 27 epochs, `n_held` at 29 |
+| W against R: positions at the updates | at the epochs both fixed, median 0.32 to 0.81 mm by start, largest 4.48 mm; 27 epochs over 1 cm, all float epochs of a start's first 4 minutes (stated 3D sigma 0.54 to 1.94 m), largest 42.3 mm |
+
+The bar of the page (W byte-equal to R) was the wrong form: W differs from R in its observations (the SBF file
+against the RINEX file) and in how it joins (live), not only in where its records come from. Its trace rows come in
+the SBF file's satellite order, so no file is byte-equal. The table uses the measures of section 8 instead.
+
+Reading: the wire carries the navigation file's records exactly, and a live user on them holds the replay's integers.
+Not attributed: the hold timing at three of seven starts, either to the SBF input or to the records' arrival. Arm S
+(the receiver's own records, after the pause) separates the two.
