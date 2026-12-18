@@ -14,7 +14,8 @@
   measure-only counter, readable with the fix off).
 - **dates:** 2026-12-18 (pre-registration: spec, forecast, unit cases, gate; the build on
   `net/station-return-absent-2026-12-18` from `int/2026-12-01` at `05a0c23`, after round 43; the equality, the
-  simulator fixtures, the 40 field networks and their 680 users on m1218sra, with the addendum to section 4).
+  simulator fixtures, the 40 field networks and their 680 users on m1218sra, with the addendum to section 4; in the
+  afternoon the correction to the gate section and the spec addendum on the returning station's ambiguity rows).
 - **code:** `network/carry/CouplingAbsent.{hpp,cpp}` (the absent update, its fallback, the horizon test, the return's
   tally) and `CouplingAbsentCounters.hpp`; the station field `coupling_absent` (`network/state/Entities.hpp`); the
   return's event in `network/solve/SolveStations.cpp`; the run-end lines in the exact update's report
@@ -33,7 +34,9 @@
 width: the 36 field returns at a median x1.10 (x2.66 without), 0.998 to 1.042 of the forecast once it counts the
 wet-delay slip latch (addendum, 2026-12-18), and the simulator's at x1.09 (x3.11 without). Held integers are
 frame-free equal in every network and user; the simulator's truth audit finds 0 wrong. Clock, inter-system bias and
-held share are not helped: the ambiguity rows are carried across on the scalar route. One cost, in the BOR1 lineage
+held share are not helped: the chain's returning row erases the returning station's ambiguity and receiver
+phase-bias carries at the return (corrected in the afternoon addendum, which also specifies what would bring them
+back on the exact route: the author's returning bridge and this update extended). One cost, in the BOR1 lineage
 only: GE9w day 146 loses about 3,000 held link-epochs near WIND00NAM (cause open).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
@@ -390,3 +393,131 @@ session, 2026-12-18).
   - ASCG: +7.9 mm in hour 3; first lasting hold 41.5 to 76.0 min; settled 1.37 to 1.75 cm.
 - **First lasting hold:** changed in 7 of the 680 users (6 later, 1 earlier; -8.0 to +34.5 min).
 - **Held minutes:** -33.0 of 128,835 in all.
+
+## 2026-12-18 (afternoon): correction to the gate section, and spec addendum on the returning station's ambiguity rows
+
+Written on the managing session's order of 2026-12-18, after round 45 was merged. Desk only: the gate's own runs
+(`runs_sra`, engine m1218sra), no build. Tool: `gate/sra_ambrows.py` (table `gate/out/sra_ambrows.csv`).
+
+### A. Correction: at a return the ambiguity rows are erased, not carried on the scalar route
+
+The gate section's "Correction to item 3 of the build section" is wrong, and item 3 was right. After a one-epoch
+absence, the chain's returning row erases the returning station's ambiguity carries and drops its receiver phase-bias
+carries at the return. The 17 and 19 rows that took the scalar route at the simulator's returns are the phase-colour
+rows, one per line of sight. The measurements:
+
+- **No ambiguity carry crosses a return.**
+  - At every return of the gate, no arc of the returning station has a carry at the gap census (`T0_gap arc_resume`,
+    `pl=0`). This holds although the gap is far inside `network.phase_leveling_max_gap_s` (900 s).
+  - Simulator: 72 arcs at the two returns of the fix-on fixtures (34 at S59000SIM, 38 at the root).
+  - Field: 686 arcs at the 36 returns.
+- **The chain's returning row erases them.**
+  - The chain's election (`networkPhaseAnchorEpoch`) runs before the gap census and before PASS B in the epoch
+    (`ApplicationNetworkEpoch.cpp`). Its release rows (`releaseCutCarries`, `ChainDatum.cpp`) erase the leveling carries
+    of the returning station.
+  - The run-end tally of the returning row:
+
+    | simulator run | returning edges released | leveling carries erased | receiver phase-bias carries dropped |
+    |---|---|---|---|
+    | control | 16 | 20 | 0 |
+    | outage at S59000SIM | 20 | 52 | 4 |
+    | outage at the root | 20 | 48 | 4 |
+
+  - The outage adds 4 returning edges, 32 erased carries (S59000SIM: 34 arcs less G30's two, freed by their shifted
+    resumption) or 28 (the root), and 4 receiver phase-bias carries.
+  - In the field the re-host row takes part as well: WIND00NAM's return on day 146 comes with eight re-hosts.
+- **The scalar rows are one per line of sight.**
+  - At the simulator's returns, the 17 and 19 scalar rows equal the satellites in view (`SIGNAL reentry`).
+  - In the field the same holds at 32 of the 36 returns. The four HKSL returns after 13 epochs have no `SIGNAL reentry`
+    event to count against.
+  - The family carried per line of sight in these files is the phase colour (`LosState::pc`,
+    `network.phase_colour_state`). The absent update does not wire it, so it reaches the return on a stale stash.
+- **What follows for the clock and the inter-system bias.**
+  - Their x7.3 to x8.5 at a return follows the births. The returning station's phase level (its leveling carries and
+    its receiver phase-bias carries) is gone at the return, and the clock and the inter-system bias are left to the
+    code for that epoch.
+  - This is section 4's first reading. The scalar route is not the cause.
+  - The Outcome is revised accordingly.
+
+### B. What it would take to bring the ambiguity rows back on the exact route
+
+Two parts, both needed. Neither is built.
+
+1. **Keep the carries across the return (the returning bridge).**
+   - **Status.** This is the author's question, on his desk (`FOR_THE_AUTHOR_RETURN_BRIDGE.md`, proposed key
+     `network.ring_fix.returning_bridge_max_ep`, default 0).
+   - **The rule.**
+     - At a return within the bridge, the returning row keeps each arc whose gap resumption is clean and measured.
+     - It keeps the station's receiver phase-bias carries with them.
+     - It shifts each kept value by the step it measures at that edge, the step the ring fix re-expresses its held
+       integers with.
+     - It erases, as now, an arc whose resumption is shifted or unmeasured, and every arc of a (satellite, band) that
+       was re-realized by an unknown step while the station was away.
+   - **The steps are already known at the gate's returns.** The chain's tally of what the as-built rule would have
+     done: in each outage fixture a known zero step on 16 released edges and a whole-cycle step on 4, an unknown step
+     on none.
+   - **Precedent.** The re-host has its own keep rule (`network.ring_fix.rehost_keep_carry`: a re-host onto a held
+     link keeps the moved side's arc carries and phase biases at a step of 0).
+   - **Without this part, the second part has nothing to act on:** the carries are gone before PASS B.
+2. **Write the kept rows on the stash in force during the absence (this card's update, extended).**
+   - **Why it is needed.** The harvest skips an absent station. A kept arc would reach the return harvested before the
+     stash in force and take the scalar route. That route widened the wet delay by a median x2.66 at the 36 returns.
+   - **New row kinds in `networkCouplingAbsentUpdate`:**
+
+     | carry | entity | process noise | horizon |
+     |---|---|---|---|
+     | leveling | `ArcState::amb` | 0 | `network.phase_leveling_max_gap_s` |
+     | receiver phase bias in the block | `StationSignalState::rpb` | its own | its own |
+     | phase colour | `LosState::pc` | its decay over the gap, as PASS B propagates it | `network.phase_colour_max_gap_s` |
+
+   - **Unchanged:** the route itself (`couplingAbsentRow`), the oracle (U1: the update equals the present-station
+     exact route with every observation row at zero weight), the fallback and the horizon rule.
+   - **The frame.** The values are written in the frame of the absent epoch, and part 1 applies the step at the return,
+     before PASS B. The return epoch's PASS B then finds every kept row on the stash in force: the exact route.
+   - **Unit cases:** U1 for an arc row with q 0, a receiver phase-bias row in the block, and a phase-colour row with
+     its decay.
+3. **The phase-colour rows alone** survive the return today. Wiring them into the absent update needs no author
+   decision. It touches only their width at the return; the clock and the inter-system bias are not forecast to move
+   with it.
+
+### C. Does the ring fix's release at a return make it moot?
+
+No.
+
+- **The release acts on holds, not on carries.**
+  - `network.ring_fix.resume_response` = release releases a held link whose own resumption is shifted or not
+    measured, before PASS B. A clean, measured resumption keeps the hold.
+  - The chain's returning row erases the carries whatever the ring fix decides.
+- **At the gate's returns the ring fix keeps most holds:**
+
+  | returns | arcs | clean | shifted | unmeasured | holds released | re-expressed | re-attached |
+  |---|---|---|---|---|---|---|---|
+  | 2 in the simulator | 72 | 70 | 2 | 0 | 1 | 29 | 4 |
+  | 36 in the field | 686 | 544 | 140 | 2 | 44 | 161 | 27 |
+
+  - A held link that is kept keeps its integer, while the float carry behind it and the station's receiver phase bias
+    are born again. That is the state that leaves the clock to the code.
+- **The resumption verdict is the gate part 1 would use.**
+  - The arcs whose holds the ring fix keeps are the arcs whose carries the bridge would keep.
+  - The release is moot for an arc only where its resumption is shifted or unmeasured: 142 of the 686 field arcs, 130
+    of them at URUM (2 epochs) and HKSL (13 epochs), where every arc jumped. There the bridge would erase as now, and
+    nothing remains for the exact route.
+
+### D. Forecast and test, for pre-registration if the author accepts the bridge
+
+- **The arms.** Bridge plus extended absent update, on the two simulator outage fixtures and the field returns of one
+  and two epochs.
+- **Forecast at the return:**
+  - Clock and inter-system bias near the control (median x1.00), against x7.3 to x8.5 now.
+  - The kept arcs' variances within 10 % of their present-station width.
+  - The wet delay unchanged (already exact).
+  - The held share after the return not worse.
+  - The simulator's truth audit 0 wrong.
+- **Which carry ties the clock** (the receiver phase bias, the leveling carries, or only the pair) is not known from
+  these runs. A bridge arm that keeps the leveling carries but drops the receiver phase-bias carries measures it, and
+  says whether the second row kind is needed.
+- **Field-blocking risk (standing invariant 1).**
+  - A kept zero-q carry across a slip that the gap test cannot see warps the solution: one cycle on both bands of an
+    arc, 5.4 cm in GF on GPS L1/L2 and 6.4 cm on Galileo E1/E5a; or a whole-cycle step common to every arc.
+  - The simulator's truth audit reads the first. In the field the only witnesses are the ring fix's sign release on the
+    held links and the post-fit phase.
