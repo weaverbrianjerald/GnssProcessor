@@ -609,3 +609,9 @@ GUAM's narrow-lane level free to sit one cycle off between links decided at diff
 carry a cycle by itself, and from disk it cannot be separated from the float ambiguities. This is the same
 float-third-band family as the evening entries (cards GL5 and GL5C). The cascade arm is on the right side of it at
 GUAM in E2.
+
+## 2026-12-18: continued in card HLA4
+
+The audit of the held links by station (the five stations with most of the contradicted holds on the networks of
+`runs_rr17`, one station's misfit at its neighbour, the higher-order ionosphere tried and refuted) continues in card
+[HLA4](HLA4-FIVE-STATIONS-NEIGHBOUR-MISFIT.md), as this file approaches the 60 KB bar.

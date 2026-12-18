@@ -40,6 +40,7 @@
 #include "network/driver/RunTypes.hpp"
 #include "filter/StateKeySchema.hpp"
 #include "logging/LogManager.hpp"
+#include "logging/SafeLogger.hpp"
 #include "network/diag/RunTraces.hpp"
 #include "math/TimeUtils.hpp"
 
@@ -213,7 +214,7 @@ AnchorHygiene runHygiene(NetworkRunContext& ctx, const GnssConfig& cfg, Census& 
     LogManager lm;
     NetworkRunTraces traces(gnss_test::tempDir());   // no stream opened ⇒ no I/O
     AnchorHygiene hyg;
-    networkAnchorHygiene(ctx, cfg, spdlog::default_logger(), traces, epochAt(tow),
+    networkAnchorHygiene(ctx, cfg, Logging::safeDefaultLogger(), traces, epochAt(tow),
                          c.stations, c.present, slipped, c.cnd, hyg);
     return hyg;
 }
@@ -272,7 +273,7 @@ TEST(Eq34ReattachHygiene, MatureHostPreferredOverColdHostRegardlessOfRank) {
 
     std::set<std::string> shared;
     EpochEvents ev;
-    networkElectChainDatum(ctx, *cfg, spdlog::default_logger(), c.stations,
+    networkElectChainDatum(ctx, *cfg, Logging::safeDefaultLogger(), c.stations,
                            c.present, c.cnd, hyg, kNoSlips, shared, ev);
     EXPECT_EQ(pinnedHost(c, "G29_L1C"), "MATR")
         << "the election took the FRESH host despite a converged one being available "
@@ -315,7 +316,7 @@ TEST(Eq34ReattachHygiene, ColdOnlyCandidatesBlockTheReattachAndPruneTheKey) {
 
     std::set<std::string> shared;
     EpochEvents ev;
-    networkElectChainDatum(ctx, *cfg, spdlog::default_logger(), c.stations,
+    networkElectChainDatum(ctx, *cfg, Logging::safeDefaultLogger(), c.stations,
                            c.present, c.cnd, hyg, kNoSlips, shared, ev);
     EXPECT_TRUE(pinnedHost(c, "G29_L1C").empty()) << "a held-out key must not be pinned";
     EXPECT_EQ(shared.count(StateKeys::makeSatPhaseBiasKey("G29", kSig)), 0u);
@@ -374,7 +375,7 @@ TEST(Eq34ReattachHygiene, HoldOutPersistsUntilAHostConvergesThenReleases) {
 
     std::set<std::string> shared;
     EpochEvents ev;
-    networkElectChainDatum(ctx, *cfg, spdlog::default_logger(), cr.stations,
+    networkElectChainDatum(ctx, *cfg, Logging::safeDefaultLogger(), cr.stations,
                            cr.present, cr.cnd, hyg, kNoSlips, shared, ev);
     EXPECT_FALSE(pinnedHost(cr, "G29_L1C").empty()) << "the key must come back";
 }
@@ -481,7 +482,7 @@ TEST(Eq34ReattachHygiene, BridgeHoldsTheSolvedLevelAndExpiresAtItsStalenessBound
 
     std::set<std::string> shared;
     EpochEvents ev;
-    networkElectChainDatum(ctx, *cfg, spdlog::default_logger(), c.stations,
+    networkElectChainDatum(ctx, *cfg, Logging::safeDefaultLogger(), c.stations,
                            c.present, c.cnd, hyg, kNoSlips, shared, ev);
     // No host is elected for a bridged key: its datum is the shared row, and it enters
     // the walk as a spanning-forest root.  (Receivers reached through it still pin their
@@ -635,7 +636,7 @@ TEST(Eq34ReattachHygiene, DisarmedIsStructurallyInert) {
 
     std::set<std::string> shared;
     EpochEvents ev;
-    networkElectChainDatum(ctx, *cfg, spdlog::default_logger(), c.stations,
+    networkElectChainDatum(ctx, *cfg, Logging::safeDefaultLogger(), c.stations,
                            c.present, c.cnd, hyg, kNoSlips, shared, ev);
     EXPECT_FALSE(pinnedHost(c, "G29_L1C").empty());
     for (const auto& st : c.stations)
@@ -753,13 +754,13 @@ TEST(Eq34ReattachHygiene, SlipAwareElectionDeseatsASlippedIncumbentTreeEdge) {
         std::set<std::string> shared;
         EpochEvents ev;
         AnchorHygiene hyg = runHygiene(ctx, *cfg, c, 1000.0);
-        networkElectChainDatum(ctx, *cfg, spdlog::default_logger(), c.stations,
+        networkElectChainDatum(ctx, *cfg, Logging::safeDefaultLogger(), c.stations,
                                c.present, c.cnd, hyg, kNoSlips, shared, ev);
         tree1 = treeEdges(c);
         // Second epoch, same census, one incumbent tree edge now slipped.
         shared.clear();
         hyg = runHygiene(ctx, *cfg, c, 1030.0, slip);
-        networkElectChainDatum(ctx, *cfg, spdlog::default_logger(), c.stations,
+        networkElectChainDatum(ctx, *cfg, Logging::safeDefaultLogger(), c.stations,
                                c.present, c.cnd, hyg, slip, shared, ev = EpochEvents{});
         tree2 = treeEdges(c);
         deseeded   = ctx.counters.eq34_slip_deseeded;
@@ -827,7 +828,7 @@ TEST(Eq34ReattachHygiene, SlipAwareElectionReadmitsAnUnavoidableSlippedTreeEdge)
     std::set<std::string> shared;
     EpochEvents ev;
     AnchorHygiene hyg = runHygiene(ctx, *cfg, c, 1000.0, slip);
-    networkElectChainDatum(ctx, *cfg, spdlog::default_logger(), c.stations,
+    networkElectChainDatum(ctx, *cfg, Logging::safeDefaultLogger(), c.stations,
                            c.present, c.cnd, hyg, slip, shared, ev);
 
     EXPECT_EQ(treeEdges(c).count({ 0, "G09_L1C" }), 1u)

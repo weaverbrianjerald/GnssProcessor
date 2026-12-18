@@ -110,6 +110,7 @@
 #include "network/carry/SlantIonoCarry.hpp"
 #include "network/carry/ZwdCarry.hpp"
 #include "network/qc/StationVerdict.hpp"
+#include "network/qc/StationReturn.hpp"
 
 #include <gtest/gtest.h>
 
@@ -267,6 +268,10 @@ using SigCongruenceEmit = void (*)(NetworkRun&, const NetworkEpoch&);   // W4 di
 static_assert(std::is_same_v<decltype(static_cast<SigCongruenceEmit>(&networkCongruenceEmit)), SigCongruenceEmit>);
 using SigStationVerdict = void (*)(NetworkRun&, const NetworkEpoch&);   // direct: writes the stations' verdict, counters, events
 static_assert(std::is_same_v<decltype(static_cast<SigStationVerdict>(&networkStationVerdict)), SigStationVerdict>);
+using SigStationReturn = void (*)(NetworkRun&, const NetworkEpoch&, const StationVerdictWithheld&);   // direct: kept withheld; writes the stations' verdict, held coordinates, station-users, counters, events
+static_assert(std::is_same_v<decltype(static_cast<SigStationReturn>(&networkStationReturn)), SigStationReturn>);
+using SigStationVerdictColdReturn = void (*)(NetworkRun&, const NetworkEpoch&);   // direct: writes the entity tables (a returned station's cold entry), counters
+static_assert(std::is_same_v<decltype(static_cast<SigStationVerdictColdReturn>(&networkStationVerdictColdReturn)), SigStationVerdictColdReturn>);
 using SigMdbFlush = void (*)(NetworkRun&, const NetworkEpoch&);   // W4 direct
 static_assert(std::is_same_v<decltype(static_cast<SigMdbFlush>(&networkMdbFlush)), SigMdbFlush>);
 using SigVcfFlush = void (*)(NetworkRun&, const NetworkEpoch&);   // observer: writes ctx.carry.vcf, counters, its trace

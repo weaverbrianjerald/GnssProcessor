@@ -199,6 +199,7 @@
 #include "network/qc/CongruenceSetup.hpp"
 #include "network/slip/OraclePinSetup.hpp"
 #include "network/ar/RingFix.hpp"           // networkRingFixArm
+#include "network/qc/StationReturn.hpp"     // networkStationUsersArm
 #include "config/NetworkConfigTypes.hpp"
 
 namespace GnssProcessor {
@@ -328,6 +329,7 @@ int Application::runNetwork() {
 
     networkSectionTimersArm(run);
     networkRunArm(run, log_manager_);
+    networkStationUsersArm(run, log_manager_);   // the station verdict's station-users; inert unless the return is armed
 
     networkCbAdmissionCensus(run);
 
