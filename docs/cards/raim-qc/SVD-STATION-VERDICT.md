@@ -57,3 +57,11 @@ Correction of section 3 above: "takes out only the moved stations (e3 at 1 minut
 ## 5. 2026-12-17 20:29: whose gap a 5 cm move is
 
 The managing session's ruling on the gap of section 4: a move of 5 cm (e2 at S05: 157 wrong held link-epochs at the station; f2 at the root: 237 link-epochs different free of frames) is the size of error the station position prior (the tight stochastic constraint on the station positions, the next item of the program) is to catch; rule F is not loosened for it. Lowering rule F's prominence bar names ordinary field edge stations (at 12: 93 names on the 52 field networks; STATION_FAULT_SPEC.md section 16.3).
+
+## 6. 2026-12-17 21:09: the round-40 candidate
+
+The branch merged with `int/2026-12-01` at 2564cd4 (round 39, the injector's whole-station shapes) at a61d482; the merge's one conflict was the generated ledger view, re-rendered, and the config dump was regenerated (its count line). Engine `gnss_processor_m1217sv1c.exe` (sha256[:16] cfff4ec89ccea395, a61d482).
+
+- Debug, the whole unit suite on a61d482: 6,705 cases in 971 suites, 6,598 passed, 107 skipped, 0 failed (two shards, 759 s); `gnss_simulator_selftest` 99 of 99.
+- Key off, against m1217r39 on the 44 runs of the merge check (run by the session round22-prep, `gates/merge_1217r40c_eq/EQUALITY_r40c_vs_r39.md`): every run exit 0; products, traces and every user equal; one log line differs, the run-end census of declared entity fields, which counts the new `station.verdict` field (empty with the key off).
+- Key on, the four faults of round 39 at S48 (b1 and b2: code steps of 0.5 and 2 m on C1C; c2: a 1 ms step on every code; d: ten times the noise), `runs_sv17/_rap_SVE_*`: rule F reads no naming in any (RAIM's prominence stays under 40), so nothing is suspect or out, and all 37 network files of each equal the same fault on m1217r39. Rule S names nothing in 5 whole hours; read from the ring fix's trace, S48's share of GPS link-epochs refused for fraction is the largest of the network in c2 at 4.2, 5.0 and 6.1 times the median at hours 3 to 5 (the bar is 8), and 1.4 to 3.1 times in b1, b2 and d. b1 and b2 are harmless; c2 and d hold wrong integers at S48 and need instruments of their own (STATION_FAULT_SPEC.md section 16.3).
