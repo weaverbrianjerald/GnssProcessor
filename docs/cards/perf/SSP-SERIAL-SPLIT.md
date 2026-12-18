@@ -6,13 +6,11 @@
 - **topic:** perf
 - **status:** open
 - **summary:** Pre-registered 2026-12-18 on the author's decision for the computing load, relayed by the managing session: the serial split first ("Split serial seems helpful regardless so perhaps we start there then try cheaper channels after"), the cheaper extra channels after it. The per-station kernels that still run in one thread outside the parallel sections of card PES are split the PES way, one stage at a time, each behind its own key, default off, output identical to the byte. Measure first: one sampled profile per bracket on an empty machine before any code.
-- **dates:** 2026-12-18 (pre-registered; the candidates and the forecast at the desk; nothing measured, built or run for this card yet)
+- **dates:** 2026-12-18 (pre-registered; the candidates and the forecast at the desk); 2026-12-18 (the profile of section 4 measured: S2 then S4 recommended, the other six not; no stage coded)
 - **knobs / posture:** none yet. Each stage adds one key `network.parallel_<stage>` (default false, a ledger row in the stage's commit); with the key on, products and every trace equal the key off to the byte, on the same build.
 - **code:** branch `perf/serial-split-2026-12-18` from `int/2026-12-01` at `f82b3b2`, worktree `D:/GnssProcessorSupport/worktrees/serial_split` (no build tree yet).
 - **run dirs:** scripts, tables and outputs in `D:/GnssProcessorSupport/gates/serial_split_2026-12-18/`; the desk sources in `D:/GnssProcessorSupport/gates/compute_load_2026-12-17/tsweep/` (`SERIAL_MAP.md`, `TSWEEP_LAW.md`, `TSWEEP_READ.md`).
-- **source:** the author's words of 2026-12-18 as relayed; `SERIAL_MAP.md` (the serial part of the epoch by sub-block, from the sweep's section timers, engine m1217sv1c); the sampled profile of card [OPS](OPS-OPTIMIZATION-STAGE.md) (engine m1206r21, `gates/optimization/r21_e_top.txt`); card [PES](../../record/refound/PES_parallel_epoch_stages_2026-10-29.md), the model.
-
-**Outcome.** Pre-registered; no result yet. In the production posture (GPS + Galileo, two bands, 55 stations, 4 threads, measure-only keys off) the epoch is 410 ms, 215 of them outside the timed parallel sections. Eight per-station kernels there are candidates, 50 to 95 ms held by the desk estimate; the rest is serial by nature (elections, ordered decisions, pooled statistics, the eigen decompositions of the shared normals, the emit). Forecast at 60 stations: 447 to about 400 ms at 4 threads, about 360 to 295 ms at 20, estimates until the profile.
+- **source:** the author's words of 2026-12-18 as relayed; `SERIAL_MAP.md` (the serial part of the epoch by sub-block, from the sweep's section timers, engine m1217sv1c); the sampled profile of card [OPS](OPS-OPTIMIZATION-STAGE.md) (engine m1206r21, `gates/optimization/r21_e_top.txt`); card [PES](../../record/refound**Outcome.** Profile measured 2026-12-18 (engine m1218gle, equal to the engine of record; production posture, 55 stations). At 4 threads the main thread holds 224 of 413 ms per epoch serially (sampled; the unsampled epoch is 386 ms), at 20 threads 253 of 314. Two candidates can be split at scale: S2, the ring-fix readings (34 ms done per station of 40.5 held), then S4, the raw observables (13 of 18.7). The other six hold work that is serial by nature or under 3 ms each. The card as measured: 386 to about 355 to 362 ms at 4 threads (6 to 8 %), 314 to about 271 to 279 ms at 20 (11 to 14 %), below the desk forecast of 10 and 18 %. No stage is coded; the first awaits the managing session's ruling., about 360 to 295 ms at 20, estimates until the profile.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -73,3 +71,34 @@ At 60 stations today, production posture: 447 ms at 4 threads [E: GEp's 410.2 ms
 ## 7. Later (not before the first stage)
 
 The followers of an extra channel: a half page on which follower parameters are station-local (eliminable exactly inside each station's block, as the border reduction does for the station-local states) and which are network-wide (a bias per satellite signal), so that the design can be put as "exact where possible, followed only where measured harmless".
+
+## 2026-12-18: the profile, measured (the run of section 4)
+
+**Runs.** Engine m1218gle: branch `qc/gross-los-tested-edges-2026-12-18` at `534ce21` (int `f82b3b2` and the gross-row key, off), sha256[:16] `49d5abbf4644f67d`, equal to the engine of record m1218spr (`6ae0fa8016f68568`) on round22-prep's 44 runs (0 differ, 4,533,791 log lines compared). Its program database is saved apart (`sym_m1218gle`). The arm is `runs_tsweep/_ts_GEp_t4` with only the product path changed, and `network.parallel_max_threads` 20 in the 20-thread run: `D:/GnssProcessorSupport/runs_ssp/_prof_GEp_{t4_s1,t4_s2,t4_twin,t20_s1}`. One ticket of six slots, 10:53:30 to 11:03:36, nothing else on the machine; every run exit 0. Walls: sampled 164.3 and 161.8 s, the twin 150.8 s (the sweep's 151.0 s), 20 threads sampled 124.7 s. Reader `gates/serial_split_2026-12-18/ssp_read.py`; outputs `prof_read.txt` (whole loop), `prof_read_0203.txt` (02:00 to 03:00), `prof_read_drill.txt` (callers and callees of each stage) and their `.json`.
+
+**The sampling cost is 7 %, not 0.2 to 0.6 %.** The sampled epochs average 412.5 and 414.0 ms against the twin's 386.3 ms (x 1.068 and 1.072): the sampler stops every thread at each sample, workers included. The times below are in the sampled run's own milliseconds; the twin's are 0.935 of them at 4 threads. No 20-thread twin was run.
+
+**Reading.** A main-thread sample is serial (running, no OpenMP frame in its stack), parallel (an OpenMP frame in its stack: the main thread's share of a region or its wait at the join) or waiting. 4 threads, whole loop (360 epochs, 5,238 samples): serial 224.4 ms and parallel 188.9 ms of a 413.3 ms epoch. 20 threads (1,808 samples): serial 252.5 ms and parallel 61.7 ms of 314.1 ms. The bracket sums agree with the engine's own timers (slip-scans 46.6 against 44.6 ms, pre-asm 31.2 against 31.4, raim 7.7 against 8.0); sol-prep reads 57.0 against its timer's 26.5 because the D0 line books the covariance consumers (28.8 ms) apart. The window 02:00 to 03:00 (120 epochs) gives the same order within the errors (S2 41.7, S5 29.2, S4 18.8 ms).
+
+The table of section 3 with measured values (serial ms per epoch in the sampled runs, plus or minus one standard error; the split part and its gain are read from the callers and callees of each stage):
+
+| stage | held, 4 thr | held, 20 thr | of it done per station (4 thr) | serial by nature, stays (4 thr) | gain 4 thr: bound / expected [E] | gain 20 thr: bound / expected [E] |
+|---|---:|---:|---|---|---:|---:|
+| S2 ring-fix readings | 40.5 +- 1.7 | 41.2 +- 2.5 | 34.2: `chainChordFloats` 31.6 (of it `blockConditionalCovariances` 30.5: one small product per station, Eigen pinned to one thread inside the loop), the station's chord rows 1.0, its column map 0.3, the residual product 1.3 | 6.3: the decisions in station order, the link maps | 25.7 / 19 to 23 | 33.5 / 26 to 31 |
+| S4 slip-scan tails | 18.7 +- 1.2 | 19.5 +- 1.8 | 12.7: the raw observables, computed 6.2 and qualified 6.5 (rows per station; the wavelength helper and the counters are shared) | 6.0: the drains (the GF arc jump 1.8, IF-TD, the band jumps 0.8) | 9.5 / 6 to 8 | 13.2 / 9 to 12 |
+| S5 pre-assembly | 28.3 +- 1.4 | 31.6 +- 2.2 | under 3 | the chain datum election 13.4 (its family election 8.8), the coupling factor 2.2, the hold releases 1.8 | under 2 | under 3 |
+| S7 roster | 12.5 +- 1.0 | 12.9 +- 1.5 | about 1 (the roster cells) | the arc ledger's observe and advance; the admitted-side audit `networkSignalRosterAudit` 6.9 | under 1 | about 1 |
+| S6 RAIM | 7.7 +- 0.8 | 10.8 +- 1.3 | about 3 (the residual products 2.3, the row admission) | the prior channel 2.2, the pooled sigma0 | about 2 | about 3 |
+| S8 gross line of sight | 4.4 +- 0.6 | 7.1 +- 1.1 | 2.6 (the station code rows) | the declarations | about 2 | about 4 |
+| S1 station solutions | 1.1 +- 0.3 | 3.0 +- 0.7 | 1.1 | | under 1 | about 3 |
+| S3 harvest station block | 0.3 +- 0.2 | 0.0 | 0.3 | | 0 | 0 |
+
+Bound = the part done per station x (1 - 1/threads). Expected [E] = 75 to 90 % of the bound (the fork and join of one more region per epoch, stations of uneven size).
+
+**Order by measured time held:** S2, S5, S4, S7, S6, S8, S1, S3. **By what a split can take:** S2 (34 ms), S4 (13 ms), then the other six under 3 ms each.
+
+**Recommendation.** Two stages are worth a round each: S2 first (19 to 23 ms at 4 threads, 26 to 31 ms at 20), then S4 (6 to 8 ms and 9 to 12 ms). The other six are not: the time of S5 is the chain datum election (serial by nature), that of S7 the ledger's walk and its audit, and S6, S8, S1 and S3 gain about 2 ms or less each at 4 threads; none is nearly free. Before S2 is coded, the estimator's two calls (`reconstructStation`, and `blockConditionalCovariances` through `datumFrame_` with its scratch matrix) are read for writes, so that the station loop may call them from several threads; the record of the chord floats (`ringFixChordFloatsRecord`) and every decision stay in station order after the loop.
+
+**The card as one number, measured.** At 55 stations and 4 threads: 386 ms (the twin) to about 355 to 362 ms, 6 to 8 %. At 20 threads: 314 ms (sampled) to about 271 to 279 ms, 11 to 14 %. The pre-registered forecast (about 10 % and 18 %) is not reached by the split alone: the desk took S5 and S7 for work done per station, and it is not.
+
+**Measured in passing (serial, outside the eight candidates; not proposed here):** the solve glue's dense work on the shared normals, 36.8 ms at 4 threads (the dense prior fold 10.3, the S-basis completion 9.6, solves with the shared factor 9.8), one dense problem each, with Eigen pinned to one thread inside the loop; pass B's consume in station order, 12.6 ms (the commit 6.2, the station prior's rank update 5.4); the epoch's end freeing the observation vectors and the station assemblies, about 6 ms; the harvest's copies of the carried blocks (`LocalCarry`, the vectors of coupled shared terms), about 3 ms; the built-in user, 6.9 ms.
