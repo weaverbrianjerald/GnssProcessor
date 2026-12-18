@@ -97,6 +97,7 @@ public:
     struct WireRow {
         std::string sat;          ///< Satellite identifier.
         int         iode{-1};     ///< The stamped IODE; -1 when no record was selectable.
+        int         record{-1};   ///< The stamped record's index in @ref record (-1 with @ref iode -1).
         double      c_est_m{0.0}; ///< The estimate before the stamp [m].
         double      offset_m{0.0};///< O_s,k [m] added to the wire.
         double      brdc_m{0.0};  ///< c * brdc_k(t) [m].

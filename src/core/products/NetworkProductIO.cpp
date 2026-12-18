@@ -5,6 +5,7 @@
 
 #include "products/NetworkProductIO.hpp"
 #include "products/SsrCorrectionStore.hpp"
+#include "common/GnssIdentity.hpp"           // systemOfSat (the A records)
 #include "config/GnssConfig.hpp"             // windUpModeOf
 #include "math/TimeUtils.hpp"                // IGS long-name spans on the GPS time scale
 
@@ -156,6 +157,10 @@ struct LineAssembler {
     /// fully withheld epoch therefore never attaches to a later epoch.
     NetworkProducerStatus pending_h;
     bool                  pending_h_valid{false};
+    /// The broadcast records (A lines) not yet attached to an epoch.  The producer writes them before the epoch
+    /// block whose C records stamp them, so they attach to the next E record (NetworkProductRecord::brdc_records),
+    /// as the S line does.
+    std::vector<BroadcastEphemeris> pending_brdc;
     /// The declared signal roster block under assembly (E2).
     /// A declaration replaces the previous one wholesale, so the producer writes
     /// every row together and the first @c N record after any non-@c N line
@@ -274,6 +279,9 @@ struct LineAssembler {
                     cur.declaration_refresh = declaration;
                     decl_fresh              = false;
                 }
+                // The broadcast records written before this epoch (network.emit_brdc_records).
+                if (!pending_brdc.empty()) cur.brdc_records = std::move(pending_brdc);
+                pending_brdc.clear();
                 have_cur = true;
             } else if (tag == "N") {   // declared signal roster
                 if (!decl_block_open) {
@@ -399,6 +407,10 @@ struct LineAssembler {
                 row.zwd_m   = parseDoubleField(f[2]);
                 row.std_m   = parseDoubleField(f[3]);
                 cur.zwd.push_back(std::move(row));
+            } else if (tag == "A") {   // a broadcast record the next epoch's C records stamp
+                BroadcastEphemeris eph;
+                if (!brdcRecordFromWire(f, eph)) { ok = false; return completed; }
+                pending_brdc.push_back(std::move(eph));
             } else if (tag == "T" || tag == "Y") {
                 // Reserved for the producer's tile form of the ionosphere (card NIW, option B: a tile header and a
                 // tile's per-satellite plane).  A reader of this build skips them without flagging the stream, so
@@ -450,6 +462,7 @@ struct LineAssembler {
                 if (f.size() >= 11) {
                     SbasisContract c;
                     c.present = true;
+                    c.s_line  = std::string(line);   // the line as read, for a token-by-token comparison
                     c.decl.reference_receiver_id = f[1];
                     c.decl.bias_sign             = parseDoubleField(f[2]);
                     c.decl.windup_yaw_model_id   = f[3];
@@ -467,6 +480,10 @@ struct LineAssembler {
                     for (std::size_t k = 11; k < f.size(); ++k) {
                         if (f[k].rfind("gid=", 0) == 0) {
                             c.generation_id = static_cast<uint32_t>(parseULongField(f[k].substr(4)));
+                        } else if (f[k].rfind("run=", 0) == 0) {
+                            c.run_count = static_cast<uint32_t>(parseULongField(f[k].substr(4)));
+                        } else if (f[k].rfind("runt=", 0) == 0) {
+                            c.run_start = f[k].substr(5);   // "<week>/<tow>", verbatim
                         } else if (f[k].rfind("stale=", 0) == 0) {
                             c.staleness_horizon_s = parseDoubleField(f[k].substr(6));
                         } else if (f[k].rfind("cbjump=", 0) == 0) {
@@ -505,6 +522,8 @@ struct LineAssembler {
                             c.epoch_end = (f[k].substr(5) == "1");  // the Z record (card RGW version 2)
                         } else if (f[k].rfind("wnd=", 0) == 0) {
                             c.wander_term = (f[k].substr(4) == "1");   // the C records' wnd= token
+                        } else if (f[k].rfind("brdcrec=", 0) == 0) {
+                            c.brdc_records = (f[k].substr(8) == "1");  // the A records
                         } else if (f[k].rfind("wumode=", 0) == 0) {
                             // Wind-up mode the producer ran, stored verbatim so a mode a
                             // later build adds survives a round trip.  Dispatched here,
@@ -594,7 +613,72 @@ struct LineAssembler {
     }
 };
 
+/// A GnssTime as <week>:<tow>, the tow with the shortest decimal that parses back to it.
+std::string wireTime(const GnssTime& t) {
+    return fmt::format("{}:{}", t.week, t.tow);
+}
+
+/// Parse <week>:<tow>; false without the colon or on a number that does not parse (std::stoi / std::stod throw).
+bool parseWireTime(const std::string& s, GnssTime& t) {
+    const auto colon = s.find(':');
+    if (colon == std::string::npos) return false;
+    t.week = parseIntField(s.substr(0, colon));
+    t.tow  = parseDoubleField(s.substr(colon + 1));
+    return true;
+}
+
+/// The A line's field count: the tag, 8 identity and time fields, 15 orbital elements, 3 clock terms, 2 group
+/// delays and the fit interval.
+constexpr std::size_t kBrdcRecordFields = 1 + 8 + 15 + 3 + 2 + 1;
+
 } // namespace
+
+// ===========================================================================
+// The stamped broadcast records (A lines, network.emit_brdc_records)
+// ===========================================================================
+
+std::string nbpNavigationName(const std::string& apriori_product_id) {
+    if (!isNbpAprioriId(apriori_product_id)) return {};
+    const std::string rest = apriori_product_id.substr(std::strlen(kNbpAprioriPrefix));
+    const auto first = rest.find('|');
+    if (first == std::string::npos) return {};
+    const auto second = rest.find('|', first + 1);
+    return rest.substr(first + 1, second == std::string::npos ? std::string::npos : second - first - 1);
+}
+
+std::string brdcRecordToWire(const BroadcastEphemeris& eph) {
+    const KeplerianEphemeris& k = eph.kepler;
+    std::string line = fmt::format("A,{},{},{},{},{},{},{},{}", eph.satellite, eph.iode, eph.iodc, eph.health,
+                                   eph.data_source, wireTime(k.toe), wireTime(k.toc),
+                                   eph.has_transmission_time ? wireTime(eph.transmission_time) : std::string("-"));
+    for (const double v : { k.sqrt_a, k.e, k.i0, k.idot, k.omega0, k.omega_dot, k.omega, k.m0, k.delta_n, k.crs, k.crc,
+                            k.cus, k.cuc, k.cis, k.cic, k.af0, k.af1, k.af2, k.tgd0, k.tgd1, eph.fit_interval })
+        line += fmt::format(",{}", v);
+    return line;
+}
+
+bool brdcRecordFromWire(const std::vector<std::string>& f, BroadcastEphemeris& out) {
+    if (f.size() != kBrdcRecordFields || f[0] != "A" || f[1].empty()) return false;
+    const System sys = systemOfSat(f[1]);
+    if (sys != System::GPS && sys != System::Galileo && sys != System::BeiDou && sys != System::QZSS) return false;
+    out = BroadcastEphemeris{};
+    out.satellite   = f[1];
+    out.system      = sys;
+    out.iode        = parseIntField(f[2]);
+    out.iodc        = parseIntField(f[3]);
+    out.health      = parseIntField(f[4]);
+    out.data_source = parseIntField(f[5]);
+    KeplerianEphemeris& k = out.kepler;
+    if (!parseWireTime(f[6], k.toe) || !parseWireTime(f[7], k.toc)) return false;
+    out.has_transmission_time = (f[8] != "-");
+    if (out.has_transmission_time && !parseWireTime(f[8], out.transmission_time)) return false;
+    double* const fields[] = { &k.sqrt_a, &k.e, &k.i0, &k.idot, &k.omega0, &k.omega_dot, &k.omega, &k.m0,
+                               &k.delta_n, &k.crs, &k.crc, &k.cus, &k.cuc, &k.cis, &k.cic, &k.af0, &k.af1, &k.af2,
+                               &k.tgd0, &k.tgd1, &out.fit_interval };
+    std::size_t i = 9;
+    for (double* v : fields) *v = parseDoubleField(f[i++]);
+    return true;
+}
 
 // ===========================================================================
 // NetworkProductWriter
@@ -655,6 +739,8 @@ void NetworkProductWriter::writeSLine_(const SbasisContract& contract) {
         out_ << ',' << cst << ':' << sat;
     if (contract.generation_id != 0)          // only when armed, for byte-identity (RTA-3)
         out_ << ",gid=" << contract.generation_id;
+    if (contract.run_count != 0)              // the producer run and its first epoch, with the id only
+        out_ << ",run=" << contract.run_count << ",runt=" << contract.run_start;
     if (contract.staleness_horizon_s > 0.0)   // only when armed, for byte-identity (RTA-11)
         out_ << ",stale=" << fmt::format("{}", contract.staleness_horizon_s);
     if (contract.code_bias_jump_test)         // only when armed (byte-identity)
@@ -800,6 +886,10 @@ void NetworkProductWriter::writeSLine_(const SbasisContract& contract) {
     // The C records carry the satellites' wander term (network.emit_wander_term); written only when armed.
     if (contract.wander_term)
         out_ << ",wnd=1";
+    // The product carries the stamped broadcast records, the A records (network.emit_brdc_records); written only
+    // when armed.
+    if (contract.brdc_records)
+        out_ << ",brdcrec=1";
     out_ << '\n';
 }
 
@@ -825,6 +915,13 @@ void NetworkProductWriter::writeZwd(const std::vector<NetworkProductZwd>& rows) 
 void NetworkProductWriter::writeEpochEnd(int week, double tow) {
     if (!out_) return;
     out_ << "Z," << week << ',' << fmt::format("{}", tow) << '\n';   // the E line's own format for the epoch
+}
+
+std::size_t NetworkProductWriter::writeBrdcRecord(const BroadcastEphemeris& eph) {
+    if (!out_) return 0;
+    const std::string line = brdcRecordToWire(eph);
+    out_ << line << '\n';
+    return line.size() + 1;
 }
 
 void NetworkProductWriter::writeContract(const SbasisContract& contract) {
@@ -902,6 +999,7 @@ void NetworkProductWriter::writeHeader_(const SbasisContract* contract) {
          << ((contract && !contract->galileo_source.empty()) ? "[,galsrc=<source>]" : "")
          << ((contract && !contract->brdc_feed.empty()) ? "[,brdcfeed=<rule>,brdcswitch=<s>]" : "")
          << ((contract && contract->wander_term) ? "[,wnd=1]" : "")
+         << ((contract && contract->brdc_records) ? "[,brdcrec=1]" : "")
          << "   (B6 S-basis contract)\n"
             "# N,constellation,band_digit[,ph=<sig>[+<sig>...]][,co=<sig>[+<sig>...]]"
             "[,comp=<sig>[+<sig>...]][,dph=<sig>][,dco=<sig>]"
@@ -924,6 +1022,12 @@ void NetworkProductWriter::writeHeader_(const SbasisContract* contract) {
     // The epoch-end record (network.emit_epoch_end, card RGW version 2), declared only when armed.
     if (contract && contract->epoch_end)
         out_ << "# Z,week,tow   (the end of an emitted epoch: a live reader completes the epoch here)\n";
+    // The stamped broadcast records (network.emit_brdc_records), declared only when armed.
+    if (contract && contract->brdc_records)
+        out_ << "# A,sat,iode,iodc,health,data_source,toe,toc,ttom,sqrt_a,e,i0,idot,omega0,omega_dot,omega,m0,"
+                "delta_n,crs,crc,cus,cuc,cis,cic,af0,af1,af2,tgd0,tgd1,fit   (a broadcast record the next epoch's C "
+                "records stamp; times <week>:<tow> on the record's own scale, ttom - when absent; written before the "
+                "first epoch that stamps it and again after each periodic re-broadcast)\n";
 }
 
 std::size_t NetworkProductWriter::writeSignalDeclaration(
@@ -1384,6 +1488,36 @@ bool NetworkProductReader::checkContract(const SbasisContract& file,
         note(fmt::format("generation_id: file {} vs expected {}",
                          file.generation_id, expected.generation_id));
     return ok;
+}
+
+uint32_t NetworkProductReader::headRunCount(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return 0;
+    constexpr std::size_t kHeadBytes = 1u << 20;   // the header's S line is within the first lines
+    std::size_t read = 0;
+    std::string line;
+    std::vector<std::string> f;
+    while (read < kHeadBytes && std::getline(in, line)) {
+        read += line.size() + 1;
+        if (line.rfind("S,", 0) != 0) continue;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        splitCsv(line, f);
+        for (std::size_t k = 11; k < f.size(); ++k)
+            if (f[k].rfind("run=", 0) == 0) {
+                try {
+                    return static_cast<uint32_t>(parseULongField(f[k].substr(4)));
+                } catch (const std::exception&) {
+                    return 0;
+                }
+            }
+        return 0;
+    }
+    return 0;
+}
+
+uint32_t NetworkProductReader::nextRunCount(uint32_t snapshot_run, uint32_t replaced_file_run) {
+    if (snapshot_run == 0) return 1;
+    return std::max(snapshot_run, replaced_file_run) + 1;
 }
 
 NetworkProductEmitter NetworkProductReader::makeReplayEmitter(const SbasisContract& contract) {

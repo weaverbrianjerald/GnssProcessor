@@ -474,6 +474,19 @@ namespace GnssProcessor {
          */
         double        replay_latency_s{ 0.0 };
         /**
+         * @brief The running check of the product's S line (@c network.closed_loop.contract_check_running, default
+         *        false).
+         *
+         * Every S line the user reads after the first (each producer start writes one; @c contract_rebroadcast_s
+         * repeats it) is compared, token by token, with the one it started on (products/ContractRunningCheck.hpp), at
+         * the handover of the record it precedes.  A contract token that differs bars fixing: every hold is released,
+         * no epoch searches, the trace's @c ar_gate reads @c contract_refused and the 1 s rows carry the mark
+         * @c contract, until an S line that matches arrives (fixing resumes from the float).  A new generation id is
+         * counted (the engine resets on it); a new producer run alone is counted, with one information line.  A
+         * run-end line gives the counts.  False (default): the S line is checked once, at the start, as before.
+         */
+        bool          contract_check_running{ false };
+        /**
          * @brief The held-out station's user runs live (@c network.closed_loop.live, default false).
          *
          * The user of this network-mode file reads its observations from the receiver stream of the @c realtime
@@ -2259,6 +2272,15 @@ namespace GnssProcessor {
         /// window_close events, counters at both edges.  Nothing is released and no product changes.  False
         /// (default): off, byte-identical.
         bool window_monitor{ false };
+        /// @c network.ring_fix.lock_alarm: the lock alarm, measure only (network/ar/RingFixLock.hpp).  Every epoch,
+        /// on the float (not held) links of the pair families: a satellite with at least 8 of them is LOCKED when the
+        /// circular mean of their signed fractions n_if - n1 is 0.2 cycle or more from an integer, 80 % of them lie
+        /// within 0.1 cycle of that mean and 80 % exceed 3 times their stated sigma: every float of the satellite
+        /// off by one common fraction that its sigma calls impossible (a satellite level locked by the first holds of
+        /// the others).  RINGFIX lock_on / lock_off events at both edges, the count and the satellites in the live
+        /// record ("lock"), a run-end line.  Nothing is released and no product changes.  False (default): off,
+        /// byte-identical.
+        bool lock_alarm{ false };
         /// @c network.ring_fix.sign_release: the sign release of held links (card HLA).  The window monitor forms, on
         /// every held link, the narrow-lane projection of its two post-fit phase residuals, its trailing 30-minute
         /// mean within the hold and z against the robust scale of the other held links' means of its elevation band
@@ -2526,6 +2548,18 @@ namespace GnssProcessor {
         /// (the term starts again, silently, for 5 minutes).  Read by the 1 s user's carry
         /// (@c network.closed_loop.carry.wander_term).  False: no token, the product file byte-identical.
         bool emit_wander_term{false};
+        /// The stamped broadcast records on the wire (@c network.emit_brdc_records, default false; under
+        /// @c network.apriori_source @c sp3_brdc_clock only): each broadcast record a C record is stamped with
+        /// (@c iode=) is written as an @c A record before the first epoch block that stamps it, every record of the
+        /// epoch again after each periodic contract re-broadcast (@c network.contract_rebroadcast_s), and every
+        /// record of the first emitted epoch of a producer's run, so a user that joins late or after a restart of the
+        /// producer finds the records in force without reading the file from its start.  The S line carries
+        /// @c brdcrec=1 and the legend declares @c A.  The live user of a "sp3+brdc:" wire runs only on a wire that
+        /// declares it: its store then holds the network's records (the receiver's own are not inserted).  The
+        /// solve, the clocks and every other record are unchanged.  Inert under every other a priori (warned at
+        /// setup).  A reader of a build before this key flags @c A and turns unhealthy, as with @ref emit_zwd.
+        /// False: no record, no token, the product file byte-identical.
+        bool emit_brdc_records{false};
 
         // --- Per-station compute parallelism (PASS A geometry + PASS B assembly) ---
         // The per-station geometry/measurement-model work is embarrassingly
@@ -2830,6 +2864,24 @@ namespace GnssProcessor {
         /// without it).  The blocks are resolved once at setup (network/solve/ClockAnchorQClass).  Fingerprinted
         /// when non-empty.  Empty (default): one rate for every satellite, byte-identical.
         std::vector<NetworkClockQClass> clock_anchor_q_classes{};
+        /// @c network.zwd_birth_prior_sigma_m: the error of the wet-delay climatology for the whole network at
+        /// once (m), e.g. 0.05.  When above 0, a station whose wet delay folds no carried value at an epoch (its
+        /// first epochs, an erased carry, a gap past network.phase_leveling_max_gap_s) gets one row on its wet
+        /// delay: mean = the GPT3 climatology at the station and the run's start (network/carry/ZwdBirthPrior),
+        /// sigma = this value times the root of the number of stations, so the network's common wet delay is
+        /// held to this value and each station alone is free.  The root of N makes the region's COMMON error this
+        /// value and leaves a single station nearly free, so a station born again while the others are carried
+        /// is hardly held by its row: on purpose, its neighbours hold it.  Fingerprinted when above 0.  0
+        /// (default): off, byte-identical.
+        double zwd_birth_prior_sigma_m{0.0};
+        /// @c network.zwd_birth_prior_mean_m: the birth row's mean (m) at a station without a GPT3 value (no
+        /// grid loaded).  Read only with network.zwd_birth_prior_sigma_m above 0.  Default 0.10.
+        double zwd_birth_prior_mean_m{0.10};
+        /// @c network.zwd_climatology_alarm_m: the bound (m) of the wet-delay alarm, a measure-only instrument.
+        /// Every epoch it reads the stations' carried wet delay less the GPT3 climatology: its median and its
+        /// largest absolute value, the minutes with the median beyond the bound and the first such epoch, in
+        /// the live record and at run end.  Needs network.carry_zwd (the values it reads).  0 (default): off.
+        double zwd_climatology_alarm_m{0.0};
         /// A network station contributes, as code-only rows, every allow-listed band-1
         /// code it reports for a satellite besides the code its canonical latch selected
         /// (docs/record/refound/SCC_second_code_channel_2026-09-21.md, R1).

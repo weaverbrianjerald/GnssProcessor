@@ -29,7 +29,7 @@
  *  - the minimal network with the co-estimated spherical-harmonic ionosphere, the only arming
  *    of the two SH files (the reference posture pins the satellite code bias at the broadcast
  *    group delay, which the loader refuses together with the SH field).
- * The union of the three sets is every stream openAll can open (65 network files plus 5
+ * The union of the three sets is every stream openAll can open (66 network files plus 5
  * closed-loop files).  The run manifest is not opened by openAll and is not part of the set.
  *
  * Two files are opened whatever the arming: network_trace.csv and network_solution.csv.  The
@@ -264,6 +264,7 @@ std::map<std::string, std::string> recordedContent(bool we) {
         "week,tow,station,sat,age_ep,n_los,prior_var_m2,post_var_m2,"
         "prior_var_dm_m2,post_var_dm_m2\n";
     t["network_phase_colour.csv"] = "week,tow,station,sat,elev_deg,x_m,sd_m,carried\n";
+    t["network_sat_pb_var.csv"] = "week,tow,sat,signal,bias_m,var_m2,pinned\n";
     t["network_phase_anchor.csv"] = "week,tow,cons,signal,sat,anchor_sta\n";
     t["network_sd_ewl.csv"] =
         "week,tow,station,cons,sat,pivot_sat,status,"
@@ -446,6 +447,7 @@ std::set<std::string> commonArmedFiles() {
              "network_sh_spectrum.csv", "network_sh_spectrum_mode.csv", "network_pf_keyed.csv",
              "network_pf_rows.csv", "network_pb_hold_clone.csv", "network_station_block.csv",
              "network_amb_state.csv", "network_amb_if.csv", "network_phase_colour.csv",
+             "network_sat_pb_var.csv",
              "network_phase_anchor.csv", "network_sd_ewl.csv", "network_sd_ewl_ar.csv",
              "network_service_health.csv", "network_prior_residual.csv",
              "network_block_baarda.csv", "network_congruence.csv", "network_mdb.csv",
@@ -694,7 +696,7 @@ TEST(NetworkRunTracesOpenSet, EveryGateOnTheReferencePostureOpensItsSetWithTheRe
 
     std::set<std::string> expected = commonArmedFiles();
     for (const auto& f : referencePostureExtraFiles()) expected.insert(f);
-    EXPECT_EQ(expected.size(), 64u);
+    EXPECT_EQ(expected.size(), 65u);
     EXPECT_EQ(got, expected) << setDifference(expected, got);
     expectRecordedContent(dir, got, recordedContent(/*we=*/true));
 }
@@ -766,7 +768,7 @@ TEST(NetworkRunTracesOpenSet, TheThreeArmedSetsCoverTheWholeRecord) {
     std::set<std::string> recorded;
     for (const auto& kv : recordedContent(true)) recorded.insert(kv.first);
     EXPECT_EQ(all, recorded) << setDifference(recorded, all);
-    EXPECT_EQ(all.size(), 70u);   // 65 network files and 5 closed-loop files
+    EXPECT_EQ(all.size(), 71u);   // 66 network files and 5 closed-loop files
 }
 
 // ---------------------------------------------------------------------------------------------

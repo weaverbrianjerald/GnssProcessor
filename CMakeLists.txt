@@ -256,6 +256,7 @@ add_library(gnss_core STATIC
     src/core/products/PhaseVisibleStepTest.cpp
     src/core/products/PhaseStepClassTest.cpp
     src/core/products/WanderTerm.cpp
+    src/core/products/ContractRunningCheck.cpp
     src/core/network/emit/EmitRebase.cpp
     src/core/network/emit/ClockEmitRebase.cpp
     src/core/products/NetworkProductIO.cpp
@@ -395,6 +396,7 @@ add_library(gnss_core STATIC
     src/core/network/assembly/LocalBirth.cpp
     src/core/network/assembly/SharedAdmission.cpp
     src/core/network/carry/ZwdCarry.cpp
+    src/core/network/carry/ZwdBirthPrior.cpp
     src/core/network/carry/ZwdEdge.cpp
     src/core/network/diag/ShHealth.cpp
     src/core/network/diag/Leveling.cpp
@@ -405,6 +407,7 @@ add_library(gnss_core STATIC
     src/core/network/ar/RingFixSeams.cpp
     src/core/network/ar/RingFixHold.cpp
     src/core/network/ar/RingFixWindow.cpp
+    src/core/network/ar/RingFixLock.cpp
     src/core/network/ar/RingFixTreeEdge.cpp
     src/core/network/ar/RingFixDecide.cpp
     src/core/network/ar/RingFixPostfit.cpp
@@ -560,6 +563,16 @@ if(MSVC)
     # (tests/support/NetworkTestRun.hpp) and the run-context headers; round 36's merges (the emitter's wander
     # history, products/WanderTerm.hpp, and the clock tie's classes) tipped it over (C1128).
     set_source_files_properties(tests/network/test_network_layout_flags.cpp
+        PROPERTIES COMPILE_FLAGS "/bigobj")
+    # tests/network/test_station_params.cpp sat at the Debug section limit through the run fixture
+    # (tests/support/NetworkTestRun.hpp), the station build and the run-context headers; round 38's merges (the
+    # wet delay's birth row in network/driver/RunTypes.hpp and network/state/RunContext.hpp, the stamped broadcast
+    # records in products/NetworkProductIO.hpp) tipped it over (C1128).
+    set_source_files_properties(tests/network/test_station_params.cpp
+        PROPERTIES COMPILE_FLAGS "/bigobj")
+    # tests/network/test_rx_gf_datum.cpp includes the run, the epoch, the run-context and the run-end headers and
+    # was tipped over by the same merges (C1128).
+    set_source_files_properties(tests/network/test_rx_gf_datum.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
 endif()
 target_link_libraries(gnss_core PUBLIC Eigen3::Eigen spdlog::spdlog netCDF::netcdf CURL::libcurl ZLIB::ZLIB)
@@ -855,6 +868,7 @@ add_executable(gnss_tests
     tests/network/test_clock_emit_rebase.cpp
     tests/network/test_clock_anchor.cpp
     tests/network/test_clock_anchor_q_class.cpp
+    tests/network/test_network_zwd_birth_prior.cpp
     tests/network/test_clock_anchor_slip_clk.cpp
     tests/network/test_clock_anchor_clock_share.cpp
     tests/network/test_clock_anchor_coupled_resolve.cpp
@@ -1024,6 +1038,8 @@ add_executable(gnss_tests
     tests/test_network_zwd_prior.cpp
     tests/test_user_carry.cpp
     tests/test_wander_term.cpp
+    tests/test_contract_running_check.cpp
+    tests/test_brdc_records_wire.cpp
     tests/test_network_zwd_file_block_read.cpp
     tests/test_network_iono_wire.cpp
     tests/test_network_regional_wire.cpp
@@ -1229,6 +1245,7 @@ add_executable(gnss_tests
     tests/network/test_ring_fix_sign_class.cpp
     tests/network/test_ring_fix_frac_bound.cpp
     tests/network/test_ring_fix_window.cpp
+    tests/network/test_network_ring_fix_lock.cpp
     tests/network/test_ring_fix_tree_edge.cpp
     tests/network/test_ring_fix_time_keys.cpp
     tests/network/test_held_first_by_life.cpp

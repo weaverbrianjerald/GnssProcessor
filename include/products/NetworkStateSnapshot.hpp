@@ -214,6 +214,10 @@ struct NetworkStateSnapshot {
     double      snap_tow{0.0};          ///< GPS time-of-week of the snapshotted epoch (s).
     std::string wall_utc;               ///< Wall-clock UTC write time (informational, ISO-8601).
     uint32_t    generation_id{0};       ///< Solution-generation id (RTA-3); 0 = never minted.
+    /// The producer run that wrote the snapshot (the S line's @c run= count; network.emit_generation_id).  Serialized
+    /// as a @c RUN record only when non-zero, so a snapshot without the id is byte-identical; a snapshot without the
+    /// record reads 0.
+    uint32_t    run_count{0};
     uint64_t    config_fingerprint{0};  ///< 64-bit FNV-1a hash of the datum-relevant config fields.
 
     // --- Run counters (health/reporting continuity + the warmup gates) ----

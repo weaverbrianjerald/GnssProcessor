@@ -575,6 +575,21 @@ public:
     bool detachedHoldActive() const { return config_.getArDetachedHold() && ambiguity_resolver_ != nullptr; }
 
     /**
+     * @brief Bar or allow integer fixing for a refused product contract (the live user's running check,
+     *        @c network.closed_loop.contract_check_running).  Barred, the next epoch that reaches the integer step
+     *        releases every hold once (the held satellites' ambiguities re-floated, their held pairs forgotten, the
+     *        detached hold's memory emptied) and no epoch searches until the bar is lifted; the float runs on and
+     *        fixing resumes from it.  Never called unless that key is armed.
+     * @param barred True to bar, false to lift.
+     */
+    void setFixingBarred(bool barred);
+    /// True while a refused product contract bars fixing (@ref setFixingBarred).
+    bool fixingBarred() const { return fixing_barred_; }
+    /// Epochs that reached the integer step under the bar, and satellites whose holds the bar released (run totals).
+    /// @return The pair (epochs, satellites).
+    std::pair<long long, long long> fixingBarCounts() const { return { n_fixing_barred_epochs_, n_fixing_bar_released_ }; }
+
+    /**
      * @brief Whether AR ran at the most recent epoch that reached the estimation tail.
      *
      * @return True when the resolver was present and a float update committed at that
@@ -1732,7 +1747,8 @@ private:
     void dropUnrecorded(RtEpochContext& ctx);     ///< Leave out sats without their stream records (processing.ssr_drop_unrecorded, ssr_drop_unrecorded_phase_bias).
     /**
      * @brief Leave out every satellite whose stamped broadcast record the ephemeris store does not hold, on a
-     *        broadcast-referenced network wire (@c SsrCorrectionStore::broadcastReferencedWire, S line "brdc:<nav>").
+     *        network wire whose clock refers to it (@c SsrCorrectionStore::stampedClockWire, S line "brdc:<nav>" or
+     *        "sp3+brdc:<SP3>|<nav>|ttom").
      *
      * Inert unless the clock store declares the wire.  The decisions, edges and counters are
      * @c StampedRecordGate's (realtime/StampedRecordGate.hpp); this seam asks the stores, erases the satellites left
@@ -2087,6 +2103,9 @@ private:
      * records only its float position and is counted as gated.
      */
     void observeIntegerSearch_(RtEpochContext& ctx);
+    /// The fixing bar of a refused product contract at the integer step: false when not barred; barred, it releases
+    /// every hold at the first epoch under the bar and returns true (the caller skips the search).
+    bool fixingBarredEpoch_(RtEpochContext& ctx);
     void writeEpochTraces(RtEpochContext& ctx);         ///< Posterior extract, epoch log line, trace-logger sweep.
 
     // --- RT filter-state snapshot (RealTimeEngineStateSnap.cpp) -----------
@@ -2254,6 +2273,10 @@ private:
     /// Most recent epoch's AR result + whether AR ran (closed-loop metrics).
     AmbiguityResolution last_ar_result_{};
     bool last_ar_ran_{ false };
+    bool fixing_barred_{ false };                  ///< A refused product contract bars fixing (setFixingBarred).
+    bool fixing_bar_released_{ false };            ///< The holds were released under the current bar.
+    long long n_fixing_barred_epochs_{ 0 };        ///< Epochs that reached the integer step under the bar.
+    long long n_fixing_bar_released_{ 0 };         ///< Satellites whose holds the bar released.
     HeldMemory held_memory_;                       ///< The detached hold's integers (the only record of a fix).
     Eigen::VectorXd held_fix_x_;                   ///< The epoch's output: the float conditioned on the memory.
     Eigen::MatrixXd held_fix_P_;                   ///< Its covariance.
@@ -2531,7 +2554,7 @@ private:
     /// The rule for satellites without their stream records: which satellites are left out, across
     /// epochs; decided only when processing.ssr_drop_unrecorded or ssr_drop_unrecorded_phase_bias is armed.
     UnrecordedSatGate unrecorded_gate_;
-    /// The rule for satellites whose stamped broadcast record is not held (broadcast-referenced wire only): which
+    /// The rule for satellites whose stamped broadcast record is not held (stamped-clock wire only): which
     /// satellites are left out across epochs, with their edges and counters (dropUnheldStamped).
     StampedRecordGate stamped_gate_;
     /// The last epoch the rule decided had no corrected solution (below the solvable floor); written

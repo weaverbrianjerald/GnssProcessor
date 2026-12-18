@@ -207,6 +207,22 @@ namespace GnssProcessor {
         int broadcastWireStampedIode(const std::string& satellite, const GnssTime& time) const;
 
         /**
+         * @brief The broadcast record a stamped-clock wire's clock refers to, for the rule that leaves out a
+         *        satellite whose record is not held.
+         *
+         * As @ref broadcastWireStampedIode, on every wire whose store declares
+         * @c SsrCorrectionStore::stampedClockWire: a "brdc:" wire and a "sp3+brdc:" wire (precise orbit,
+         * broadcast clock), whose orbit is not pinned to the record.  Same freshness window as the clock
+         * application, so the record tested is the record whose clock correction would be applied.
+         *
+         * @param satellite Satellite identifier ("G01").
+         * @param time      Query epoch.
+         * @return The stamped record's IODE (SSR convention); -1 when the store declares neither wire, when no
+         *         clock record is fresh, or when the record carries no stamp.
+         */
+        int stampedClockIode(const std::string& satellite, const GnssTime& time) const;
+
+        /**
          * @brief Interpolate clock values from clock samples.
          * @param satellite Satellite identifier string.
          * @param time Epoch for interpolation.

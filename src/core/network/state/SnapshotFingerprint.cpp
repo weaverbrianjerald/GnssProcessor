@@ -309,6 +309,12 @@ const FingerprintToken kFingerprintTokens[] = {
     {"network.shared_carry_var_floor_cb_m2", always, [](Scope s) { return Tokens{val(s.k.cb_var_floor)}; }},
     {"network.carry_zwd", always, [](Scope s) { return Tokens{val(s.k.zwd_on)}; }},
     {"network.zwd_carry_q", always, [](Scope s) { return Tokens{val(s.k.zwd_q)}; }},
+    // The wet delay's birth row is a prior of the solve: a snapshot written without it (or with another
+    // sigma or fallback mean) does not resume.  Appended only when armed.
+    {"network.zwd_birth_prior_sigma_m", [](Scope s) { return s.k.zwd_birth_sigma_m > 0.0; },
+     [](Scope s) {
+         return Tokens{fmt::format("zwdbirth:{}:{}", val(s.k.zwd_birth_sigma_m), val(s.k.zwd_birth_mean_m))};
+     }},
     {"network.clock_model", always, [](Scope s) { return Tokens{val(s.k.clk_model_on)}; }},
     {"network.clock_model_q1", always, [](Scope s) { return Tokens{val(s.k.clk_model_q1)}; }},
     {"network.clock_model_q2", always, [](Scope s) { return Tokens{val(s.k.clk_model_q2)}; }},

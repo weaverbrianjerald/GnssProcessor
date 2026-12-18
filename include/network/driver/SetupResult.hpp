@@ -32,6 +32,7 @@
 #include "products/NetworkProductEmitter.hpp"
 #include "products/NetworkProductIO.hpp"            // NetworkProductWriter, SbasisContract
 #include "network/emit/LinkIono.hpp"                // NetworkLinkIonoWire (card NIW)
+#include "network/emit/BrdcWire.hpp"                // NetworkBrdcRecordWire (the A records)
 #include "realtime/RealTimeEngine.hpp"
 
 #include <Eigen/Dense>
@@ -159,11 +160,19 @@ namespace GnssProcessor {
         std::filesystem::path prod_path;  ///< Product file path (network.product_output_path; a relative path lies under the log directory); empty when no product file is written.
         SbasisContract pending_contract;  ///< The S-basis contract fields known at setup; the realized pivots merge in at the first emit.
         bool           contract_pending = false;  ///< Gates the one-shot deferred construction of the product writer at the first emit.
+        /// The run count on the first S line of the product file this run replaces (network.emit_generation_id
+        /// only; 0 without a file or a count): read at setup, before the stale file is removed, and taken by the
+        /// first emit's run count (SolPrep), so that two starts from one snapshot still put a new count on the wire.
+        uint32_t       prior_product_run_count = 0;
         /// The network's slant ionosphere and station wet delays on their way to the product file
         /// (network.emit_link_iono, card NIW; network.emit_zwd, card RGW): the epoch's facts, noted by the ring-fix
         /// and ionosphere stages and written by networkEmitLinkIono, and the run counters.  Untouched with both keys
         /// off.
         NetworkLinkIonoWire link_iono;
+        /// The stamped broadcast records on their way to the product file (network.emit_brdc_records): the
+        /// epoch's stamps, noted by networkBrdcWire, and the records already written, by networkBrdcRecordsWrite.
+        /// Untouched with the key off.
+        NetworkBrdcRecordWire brdc_records;
         /// H heartbeats for withheld epochs that precede the deferred writer's open.
         /// Without them, a leg that opens inside a withhold era
         /// writes nothing for the whole era, which leaves "withheld" and "producer

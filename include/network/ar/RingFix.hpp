@@ -51,6 +51,7 @@
 #include "network/diag/BoundedTally.hpp"   // BoundedTally (the names behind the run-end counts)
 #include "network/driver/TimeWindows.hpp"  // the time windows of the rule (kNetworkTimeWindows)
 #include "network/qc/CrossSectionTest.hpp"   // CrossSectionPool (the post-fit monitor's tail estimates)
+#include "network/ar/RingFixLock.hpp"      // RingFixLockAlarm (the lock alarm's state)
 
 #include <spdlog/spdlog.h>
 
@@ -1607,6 +1608,8 @@ struct NetworkRingFix {
     bool        nn_guard_release{false};    ///< The guard releases a flagged chord at its first flag, never moves it (network.ring_fix.nn_guard_release).
     RingFixNnMonitor nn_mon;                ///< Its state (measure-only).
     bool window_monitor{false};             ///< network.ring_fix.window_monitor: the windowed residual monitor (measure only).
+    bool lock_alarm{false};                 ///< network.ring_fix.lock_alarm: the lock alarm (measure only).
+    RingFixLockAlarm lock;                  ///< Its state and counters (empty with it off).
     bool postfit_monitor{false};            ///< network.ring_fix.postfit_monitor: the held-link post-fit monitor (card PSF).
     RingFixPostfitMonitor postfit;          ///< Its state and counters (empty with it off).
     bool settle_test{false};                ///< network.ring_fix.settle_test: a decision waits while its float moves.

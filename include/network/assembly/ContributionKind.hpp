@@ -70,6 +70,8 @@ namespace GnssProcessor {
         // --- Station phase-colour prior rows --------------------------------
         PhaseColourBirth,         ///< The stationary prior row of a phase-colour column with no live carry.
         PhaseColourBackstop,      ///< The stationary prior row of a carried phase-colour column whose carry did not fold.
+        // --- Station wet-delay prior row ------------------------------------------------
+        ZwdBirth,                 ///< The wet delay's birth row: climatology at sigma x root(stations), where no carried value folded (network.zwd_birth_prior_sigma_m).
         // --- Station priors (the diagonal channels) ------------------------------------
         PriorAmbiguityCarry,      ///< Diagonal carried prior on an ambiguity (leveling carry, diagonal route).
         PriorZwdCarry,            ///< Diagonal carried prior on the wet delay (B9).

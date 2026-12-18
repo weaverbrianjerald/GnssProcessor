@@ -37,6 +37,7 @@
 #include "math/TimeUtils.hpp"
 #include "products/BrdcClockApriori.hpp"
 #include "products/BrdcRecordFeed.hpp"
+#include "products/ContractRunningCheck.hpp"
 #include "products/NetworkProductEmitter.hpp"
 #include "products/NetworkProductIO.hpp"
 #include "products/SsrCorrectionStore.hpp"
@@ -153,6 +154,16 @@ struct ClosedLoopUser {
     std::unique_ptr<BrdcClockApriori> nbp_feed;   ///< The native broadcast-clock wire's feed (the replay only).
     std::unique_ptr<BrdcRecordFeed> brdc_feed;    ///< The broadcast orbit and clock wire's feed (brdc_rts, the replay only).
     bool brdc_wire{ false };                      ///< The file's S line declares the broadcast orbit and clock ("brdc:").
+    /// The file carries its stamped broadcast records (the A records, S line brdcrec=1).  The live user inserts them
+    /// into the broadcast store at each handover; the replay, whose store the navigation file feeds, compares them
+    /// with that file's records.
+    bool brdc_records{ false };
+    long long brdc_records_inserted{ 0 };         ///< A records inserted into the store (the live user).
+    long long brdc_records_equal{ 0 };            ///< A records equal to the navigation file's record (the replay).
+    long long brdc_records_differ{ 0 };           ///< A records unlike the file's record of their IODE and toc.
+    long long brdc_records_missing{ 0 };          ///< A records with no record of their IODE and toc in the file.
+    /// The navigation file's records by (satellite, IODE), for that comparison; built at the first A record.
+    std::map<std::pair<std::string, int>, std::vector<int>> nbp_feed_index;
     std::unique_ptr<RealTimeEngine> engine;    ///< The user's engine.
     bool observe_on{ false };                  ///< The observe-mode integer search is armed.
     WireChainContext wire_chain;               ///< The wire's integer-frame declarations for that search.
@@ -190,6 +201,9 @@ struct ClosedLoopUser {
     double newest_obs_s{ -std::numeric_limits<double>::infinity() };   ///< The newest observation epoch seen.
     ClosedLoopLliCarry lli_carry;                  ///< Loss-of-lock flags of skipped epochs.
     std::size_t n_lli_kept{ 0 }, n_lli_given{ 0 }; ///< Flags kept from skipped epochs; observables that took them.
+    bool contract_check_on{ false };               ///< The running check of the S line (contract_check_running).
+    ContractRunningCheck contract_check;           ///< Its state and counters.
+    double last_record_s{ -1.0 };                  ///< Data time of the last record handed over (with the check).
 };
 
 /**

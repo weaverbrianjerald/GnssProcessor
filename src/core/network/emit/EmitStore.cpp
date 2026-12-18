@@ -594,6 +594,9 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
             // A periodic re-broadcast takes the stations' K records with it (network.emit_epoch_end, card RGW v2):
             // the link stage writes them in this epoch's block.
             if (due && nc.emit_epoch_end) setup.link_iono.sites_again = true;
+            // It takes the epoch's stamped broadcast records with it too (network.emit_brdc_records), so a user that
+            // joins mid-file finds the records in force.
+            if (due && nc.emit_brdc_records) setup.brdc_records.again = true;
         }
     }
     if (product_writer) {
@@ -658,6 +661,10 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
         // bump the emitToStore call above consumed; otherwise replay diverges from
         // live.
         const bool any_bump = global_bump || !ser_consts_use->empty();
+        // The broadcast records this epoch's C records stamp (network.emit_brdc_records): each record before the
+        // first epoch that stamps it, all of them after a periodic re-broadcast; after the H line, so a reader
+        // attaches them to this epoch.
+        if (nc.emit_brdc_records) networkBrdcRecordsWrite(setup, *product_writer);
         product_writer->write(sol, any_bump, global_bump ? std::set<char>{} : *ser_consts_use,
                               *retro_use,
                               // Post-emit counter source (RTA-4): emitToStore ran

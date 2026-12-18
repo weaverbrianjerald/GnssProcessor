@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 656 public const getters without arguments; 1636 dump statements.
+// 656 public const getters without arguments; 1642 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1068,6 +1068,7 @@ add("getNetworkConfig.closed_loop.state_snapshot", cfg.getNetworkConfig().closed
 add("getNetworkConfig.closed_loop.replay_products_path", cfg.getNetworkConfig().closed_loop.replay_products_path);
 add("getNetworkConfig.closed_loop.epoch_wait_s", cfg.getNetworkConfig().closed_loop.epoch_wait_s);
 add("getNetworkConfig.closed_loop.replay_latency_s", cfg.getNetworkConfig().closed_loop.replay_latency_s);
+add("getNetworkConfig.closed_loop.contract_check_running", cfg.getNetworkConfig().closed_loop.contract_check_running);
 add("getNetworkConfig.closed_loop.live", cfg.getNetworkConfig().closed_loop.live);
 add("getNetworkConfig.closed_loop.brdc_receiver_lag_s", cfg.getNetworkConfig().closed_loop.brdc_receiver_lag_s);
 add("getNetworkConfig.closed_loop.iono_file", cfg.getNetworkConfig().closed_loop.iono_file);
@@ -1198,6 +1199,7 @@ add("getNetworkConfig.ring_fix.nn_guard_max_if_m", cfg.getNetworkConfig().ring_f
 add("getNetworkConfig.ring_fix.entry_revalidate", cfg.getNetworkConfig().ring_fix.entry_revalidate);
 add("getNetworkConfig.ring_fix.resume_response", cfg.getNetworkConfig().ring_fix.resume_response);
 add("getNetworkConfig.ring_fix.window_monitor", cfg.getNetworkConfig().ring_fix.window_monitor);
+add("getNetworkConfig.ring_fix.lock_alarm", cfg.getNetworkConfig().ring_fix.lock_alarm);
 add("getNetworkConfig.ring_fix.sign_release", cfg.getNetworkConfig().ring_fix.sign_release);
 add("getNetworkConfig.ring_fix.postfit_monitor", cfg.getNetworkConfig().ring_fix.postfit_monitor);
 add("getNetworkConfig.ring_fix.settle_test", cfg.getNetworkConfig().ring_fix.settle_test);
@@ -1310,6 +1312,7 @@ add("getNetworkConfig.emit_link_iono", cfg.getNetworkConfig().emit_link_iono);
 add("getNetworkConfig.emit_zwd", cfg.getNetworkConfig().emit_zwd);
 add("getNetworkConfig.emit_epoch_end", cfg.getNetworkConfig().emit_epoch_end);
 add("getNetworkConfig.emit_wander_term", cfg.getNetworkConfig().emit_wander_term);
+add("getNetworkConfig.emit_brdc_records", cfg.getNetworkConfig().emit_brdc_records);
 add("getNetworkConfig.parallel_stations", cfg.getNetworkConfig().parallel_stations);
 add("getNetworkConfig.parallel_min_stations", cfg.getNetworkConfig().parallel_min_stations);
 add("getNetworkConfig.parallel_max_threads", cfg.getNetworkConfig().parallel_max_threads);
@@ -1375,6 +1378,9 @@ add("getNetworkConfig.sat_phase_bias_drift.level", cfg.getNetworkConfig().sat_ph
         add(p1_ + ".q_m2ps", v1_[i1_].q_m2ps);
     }
 }
+add("getNetworkConfig.zwd_birth_prior_sigma_m", cfg.getNetworkConfig().zwd_birth_prior_sigma_m);
+add("getNetworkConfig.zwd_birth_prior_mean_m", cfg.getNetworkConfig().zwd_birth_prior_mean_m);
+add("getNetworkConfig.zwd_climatology_alarm_m", cfg.getNetworkConfig().zwd_climatology_alarm_m);
 add("getNetworkConfig.second_code_channel", cfg.getNetworkConfig().second_code_channel);
 add("getNetworkConfig.second_code_signals", cfg.getNetworkConfig().second_code_signals);
 add("getNetworkConfig.second_code_sigma_scale", cfg.getNetworkConfig().second_code_sigma_scale);

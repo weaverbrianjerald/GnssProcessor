@@ -39,6 +39,7 @@
 #include "realtime/PaceClock.hpp"     // the shared clock of a live rehearsal (network.pace.*)
 #include "realtime/PacedFrames.hpp"   // the SBF file's blocks passed on at the clock
 #include "app/ClosedLoopUser.hpp"     // the live user of a network-mode file (network.closed_loop.live)
+#include "products/LiveEphemerisStore.hpp"   // the wire's stamped broadcast records (A records)
 #include "common/PppUtils.hpp"        // system names (the admission by processing.active_systems)
 #include "realtime/ObsEpochAssembly.hpp"   // the SBF blocks (RTCM messages) of one epoch joined
 #include "realtime/RtcmLiveInput.hpp"      // the live user's lock times and station messages of an RTCM stream
@@ -547,6 +548,10 @@ int Application::runRealTime() {
     bool           have_contract_expectation = false;
     bool           warned_contract_absent    = false;
     std::string    last_contract_fp;
+    // The wire carries the network's stamped broadcast records (S line brdcrec=1 on a "sp3+brdc:" wire): they are
+    // this path's broadcast records, the receiver's own GPS, Galileo and BeiDou records are not inserted.
+    bool           wire_brdc_records         = false;
+    long long      wire_brdc_inserted        = 0;
     auto contractFp = [](const SbasisContract& c) {
         // The identity fields (frame/cepoch/atx/oref) are part of the key, so a
         // producer restart with a different frame or ATX counts as a contract
@@ -584,6 +589,24 @@ int Application::runRealTime() {
                                                             : ", Galileo " + file_contract.galileo_source);
             g_stop_requested.store(true, std::memory_order_relaxed);
             return;
+        }
+        // A native broadcast clock wire ("sp3+brdc:"): every clock record refers to the stamped broadcast record
+        // (iode=), so a satellite whose stamped record the store does not hold is left out of the epoch
+        // (RealTimeEngine::dropUnheldStamped); with the records on the wire (brdcrec=1) the store holds the
+        // network's records only.
+        if (isNbpAprioriId(file_contract.apriori_product_id)) {
+            network_store->setStampedClockWire(true);
+            if (file_contract.brdc_records && !wire_brdc_records) {
+                wire_brdc_records = true;
+                LiveEphemerisStore::getInstance().setReceiverRecords(false);
+                log->info("Network products: native broadcast clock wire '{}' with its stamped records (brdcrec=1): "
+                          "the broadcast records are the wire's, the receiver's own GPS, Galileo and BeiDou records "
+                          "are not inserted.", file_contract.apriori_product_id);
+            } else if (!file_contract.brdc_records) {
+                log->warn("Network products: native broadcast clock wire '{}' without its stamped records: the "
+                          "broadcast records are the receiver's, and a satellite whose stamped record the store does "
+                          "not hold is left out.", file_contract.apriori_product_id);
+            }
         }
         if (!have_contract_expectation) {
             contract_expectation = file_contract;              // adopt the first receipt...
@@ -741,9 +764,16 @@ int Application::runRealTime() {
                                "(store size {}).",
                                new_products.size(), network_store->size());
                     engine.notifyProductsAdvanced();   // product-arrival wake (RTA-6(d))
-                    for (const auto& rec : new_products)
+                    for (const auto& rec : new_products) {
                         if (rec.contract_refresh.present)
                             checkConsumerContract(rec.contract_refresh);
+                        // The network's stamped broadcast records of this epoch (A records), in file order.
+                        if (wire_brdc_records)
+                            for (const auto& eph : rec.brdc_records) {
+                                LiveEphemerisStore::getInstance().insertTransmitted(eph);
+                                ++wire_brdc_inserted;
+                            }
+                    }
                     // A v1 / S-less wire never reaches checkConsumerContract, so
                     // its conventions, the wind-up model revision in particular,
                     // are never checked.  One warning is logged: a pre-fix
@@ -813,6 +843,10 @@ int Application::runRealTime() {
               pframes, pdiscarded,
               corr_framer.framesExtracted(), corr_framer.bytesDiscarded(),
               eph_framer.framesExtracted(),  eph_framer.bytesDiscarded());
+    if (wire_brdc_records)
+        log->info("Network products: {} broadcast record(s) from the wire inserted into the store; {} receiver "
+                  "record(s) ignored.", wire_brdc_inserted,
+                  LiveEphemerisStore::getInstance().receiverRecordsIgnored());
 
     return 0;
 }

@@ -1,0 +1,111 @@
+{
+  "_comment": [
+    "THE LIVE POSTURE (round 37, item 1, 2026-12-17). An overlay of the keys a live run sets on top of a network file",
+    "(the producer) and on top of its replay user (the user), with one reason per key in _why. A template, not a",
+    "lineage: scripts/make_golden_config.py does not read it and nothing in it changes a reference file.",
+    "Applied with: python scripts/live_posture.py apply --net <network arm> --out <arm.json> [--resume]",
+    "              python scripts/live_posture.py apply --user <user arm> --out <arm.json>",
+    "              python scripts/live_posture.py show --net <network arm> [--user <user arm>]",
+    "Halves. write: every start of the producer. write_if: set true when the base arms what the key carries (a key",
+    "of the base, true or a positive number). resume: a start from a snapshot only (a cold first start takes write",
+    "alone: under state_snapshot_require a missing snapshot is a refusal). resume_from_base: always set on a resume,",
+    "to the value its rule gives on the base. user: the live user. pending: keys that join their half after their",
+    "proof (apply --with-pending). Set per run, not here: the paths (product, snapshot, the user's input and the",
+    "producer's product it tails), the window (start_offset_hours, max_duration_s) and the pace or the stream.",
+    "Rehearsed as is: runs_reh/reh_restart_warm (write, write_if, resume, resume_from_base) and runs_reh/",
+    "reh_stall10_o660 (user), engine m1217r35, Oregon day 316, 45 stations, 4 threads (gates/live_rehearsal/",
+    "EVENTS10_RESULTS.md sections 4 and 6)."
+  ],
+  "write": {
+    "network.emit_epoch_end": true,
+    "network.product_flush_per_epoch": true,
+    "network.state_snapshot_interval_s": 30.0,
+    "network.state_snapshot_keep_history": false,
+    "network.state_snapshot_require": false,
+    "network.state_snapshot_frame_capture": true,
+    "network.state_snapshot_coupling_capture": true,
+    "network.state_snapshot_datum_capture": true,
+    "network.state_snapshot_emit_capture": true,
+    "network.state_snapshot_station_capture": true,
+    "network.state_snapshot_rxcb_lin_capture": true,
+    "network.state_snapshot_signal_capture": true,
+    "network.state_snapshot_hold_capture": true
+  },
+  "write_if": {
+    "network.state_snapshot_chain_capture": {"any": ["network.phase_datum_eq34"]},
+    "network.state_snapshot_station_memory_capture": {"any": ["estimation.accumulate_phase_windup"]},
+    "network.state_snapshot_park_capture": {"any": ["network.readmit_seed_horizon_s"]}
+  },
+  "resume": {
+    "network.state_snapshot_require": true,
+    "network.resume_frame_restore": true,
+    "network.resume_d5_warmup_ep": 1,
+    "network.resume_datum_restore": true,
+    "network.resume_pb_seam_mark": true,
+    "network.resume_emit_restore": true,
+    "network.resume_station_restore": true,
+    "network.resume_signal_canon_restore": true,
+    "network.resume_hold_restore": true,
+    "network.resume_slip_warmup_ep": 5
+  },
+  "resume_from_base": {
+    "network.resume_coupling_restore": {"all": ["network.carry_conditional_coupling", "network.carry_coupling_gauge_project"]},
+    "network.resume_rxcb_lin_restore": {"not": "network.rx_code_bias_datum"},
+    "network.zwd_seam_reseed": {"any": ["network.phase_leveling_local_block", "network.carry_zwd"]},
+    "network.resume_chain_restore": {"any": ["network.phase_datum_eq34"]},
+    "network.resume_station_memory_restore": {"any": ["estimation.accumulate_phase_windup"]},
+    "network.resume_park_restore": {"any": ["network.readmit_seed_horizon_s"]}
+  },
+  "user": {
+    "network.closed_loop.live": true,
+    "network.closed_loop.outage_after_s": 660.0
+  },
+  "pending": {
+    "write": {
+      "network.emit_generation_id": true,
+      "network.sat_gf_latch": "start"
+    },
+    "user": {
+      "network.closed_loop.contract_check_running": true
+    }
+  },
+  "_why": {
+    "network.emit_epoch_end": "The user closes an epoch on its Z record, without waiting for the first line of the next epoch (30 s at speed 1).",
+    "network.product_flush_per_epoch": "An epoch reaches the file when it is written, not when the stream's buffer fills: the user tails the file.",
+    "network.state_snapshot_interval_s": "A snapshot at every epoch, so a restart loses at most one epoch of state: 3.5 MB and 111 ms of wall per epoch (median over 359 unpaced epochs, 45 stations), written after the emit, so it never delays the epoch the user reads.",
+    "network.state_snapshot_keep_history": "One file, replaced by a rename; the supervisor (gates/live_rehearsal/supervisor/live_supervisor.py) keeps the two newest and one at least 5 minutes older as hard links.",
+    "network.state_snapshot_require": "Written false so the write half alone is a cold start; the resume half sets it true.",
+    "network.state_snapshot_frame_capture": "The frame (the station block's reference and its datum) a warm resume restores; the capture keys are those of scripts/event_leg.py write-seed.",
+    "network.state_snapshot_coupling_capture": "The carried coupling, restored when the base arms the exact coupling with the gauge projection.",
+    "network.state_snapshot_datum_capture": "The clock and code bias datum, so a resumed producer keeps the users' level.",
+    "network.state_snapshot_emit_capture": "The emit state (the generation id among it), so a resumed producer continues the wire the users hold.",
+    "network.state_snapshot_station_capture": "Each station's carried state, so no station re-converges after a restart.",
+    "network.state_snapshot_rxcb_lin_capture": "The receiver code bias linearization point, restored when the base has no receiver code bias datum.",
+    "network.state_snapshot_signal_capture": "The signal roster's canonical choice, so a resumed producer keeps each band's signal.",
+    "network.state_snapshot_hold_capture": "The network's held integers, so a restart keeps every fix (EVENTS10_RESULTS.md section 4: 9 holds kept by the user).",
+    "network.state_snapshot_chain_capture": "The eq34 chain's state: captured when the base runs the chain as its phase datum.",
+    "network.state_snapshot_station_memory_capture": "The stations' accumulated wind-up memory: captured when the base accumulates the wind-up.",
+    "network.state_snapshot_park_capture": "The parked re-admission seeds: captured when the base keeps a re-admission horizon.",
+    "network.resume_frame_restore": "The restore keys of scripts/event_leg.py null, the leg whose warm resume equals the run without a restart.",
+    "network.resume_d5_warmup_ep": "One epoch of datum warm-up after the resume, as in the null leg.",
+    "network.resume_datum_restore": "Restore the captured clock and code bias datum.",
+    "network.resume_pb_seam_mark": "Mark the resume seam on the phase biases, so a user sees the restart as a seam and not as a step.",
+    "network.resume_emit_restore": "Restore the emit state, the generation id among it: a warm restart is not a new generation for the users.",
+    "network.resume_station_restore": "Restore each station's carried state.",
+    "network.resume_signal_canon_restore": "Restore the signal roster's canonical choice.",
+    "network.resume_hold_restore": "Restore the held integers.",
+    "network.resume_slip_warmup_ep": "Five epochs of slip warm-up after the resume (scripts/warm_start.py, int 55979b2).",
+    "network.state_snapshot_require": "On a resume: a snapshot the run refuses ends it before its first epoch with exit 1, never a silent cold start; the supervisor then takes the snapshot before, then cold.",
+    "network.resume_coupling_restore": "Restore the coupling when the base carries it (the exact coupling with the gauge projection).",
+    "network.resume_rxcb_lin_restore": "Restore the receiver code bias linearization point when the base has no receiver code bias datum.",
+    "network.zwd_seam_reseed": "Re-seed the wet delay at the seam when the base carries it in the local block or as its own carry.",
+    "network.resume_chain_restore": "Restore the eq34 chain when the base runs it.",
+    "network.resume_station_memory_restore": "Restore the wind-up memory when the base accumulates the wind-up.",
+    "network.resume_park_restore": "Restore the parked re-admission seeds when the base keeps a re-admission horizon.",
+    "network.closed_loop.live": "The live path of round 34c: the user reads its receiver as a stream and tails the producer's product file.",
+    "network.closed_loop.outage_after_s": "A user carries the last network epoch for 660 s before it calls the product lost (EVENTS10_RESULTS.md section 6: a 10 minute stall, 0 of 661 s over 3 stated sigmas, largest error 4.15 cm, 0 of 404 integers different).",
+    "network.emit_generation_id": "Pending the round 37 proof: the generation id and the run count (run=, runt=) on the S line, so the user tells a new run from a new generation.",
+    "network.sat_gf_latch": "Pending the latch proof of round 36: the geometry-free pin's group delay latched from the navigation records at the start, so a new navigation record does not move it.",
+    "network.closed_loop.contract_check_running": "Pending the round 37 proof: the user compares every S line with the one it started on and bars fixing while the contract differs."
+  }
+}

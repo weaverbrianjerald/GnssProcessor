@@ -17,6 +17,7 @@
 
 #include <cstdint>
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <set>
 #include <string>
@@ -273,6 +274,25 @@ struct ZwdCarryCounters {
     /// Re-created entries removed again before their first fold, by the cause of the edge that
     /// lost its re-coupling.
     ZwdEdgeTally n_zwd_superseded_by{};
+
+    // --- The wet delay's birth row and the climatology alarm (network/carry/ZwdBirthPrior.hpp) ---
+    // Measure-only: nothing here is read by the solve.  An armed birth prior with 0 rows is
+    // inert wiring (standing invariant 4).
+    long long n_zwd_birth_rows          = 0;  ///< birth rows folded (station-epochs with no carried wet delay)
+    long long n_zwd_birth_fallback_rows = 0;  ///< of those, rows on network.zwd_birth_prior_mean_m (no GPT3 value)
+    int       n_zwd_clim_stations       = 0;  ///< stations given a GPT3 climatology at setup
+    long long n_zwd_alarm_epochs        = 0;  ///< epochs the alarm read (at least one station with a carried value)
+    long long n_zwd_alarm_beyond        = 0;  ///< of those, epochs whose median departure was beyond the bound
+    double    zwd_alarm_beyond_s        = 0.0;  ///< time with the median beyond the bound (s; each such epoch adds the time since the previous read)
+    double    zwd_alarm_first_beyond_s  = std::numeric_limits<double>::quiet_NaN();  ///< first epoch beyond (continuous GPS seconds)
+    double    zwd_alarm_max_median_m    = 0.0;  ///< the median departure largest in size over the run (m, signed)
+    double    zwd_alarm_max_median_s    = std::numeric_limits<double>::quiet_NaN();  ///< ...its epoch
+    double    zwd_alarm_max_abs_m       = 0.0;  ///< one station's departure largest in size over the run (m, signed)
+    std::string zwd_alarm_max_station;          ///< ...its station
+    double    zwd_alarm_max_abs_s       = std::numeric_limits<double>::quiet_NaN();  ///< ...its epoch
+    double    zwd_alarm_last_s          = std::numeric_limits<double>::quiet_NaN();  ///< the previous epoch read (for the time beyond)
+    double    zwd_alarm_median_now_m    = std::numeric_limits<double>::quiet_NaN();  ///< this epoch's median departure (the live record)
+    double    zwd_alarm_max_now_m       = std::numeric_limits<double>::quiet_NaN();  ///< this epoch's largest departure (the live record)
 };
 
 } // namespace GnssProcessor

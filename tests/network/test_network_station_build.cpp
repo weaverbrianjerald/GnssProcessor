@@ -92,7 +92,7 @@ TEST(NetworkStationBuildTable, TopLevelStepsInWalkOrder) {
         "data_rows", "rx_ifb_recouple", "congruence_geometry", "phase_datum_pins",
         "anchor_level_hold", "glonass_anchors", "sim_zero_iono", "tropo_gradient_prior",
         "iono_constraint", "sd_ewl", "raim_columns", "carried_priors", "phase_colour_rows",
-        "zwd_capture"};
+        "zwd_birth_rows", "zwd_capture"};
     EXPECT_EQ(buildNames(), want);
 }
 
@@ -137,7 +137,7 @@ TEST(NetworkStationBuildOrder, RowsFollowTheTableOrder) {
     const std::vector<CK> rows = {CK::DataCode, CK::AmbiguityPin, CK::AnchorLevelHold,
                                   CK::GloIfbAnchor, CK::SimZeroIono, CK::TropoGradientPrior,
                                   CK::ShIonoTie, CK::SdEwl, CK::CouplingScalar,
-                                  CK::PhaseColourBirth};
+                                  CK::PhaseColourBirth, CK::ZwdBirth};
     for (std::size_t j = 1; j < rows.size(); ++j)
         EXPECT_LT(firstBuildStep(rows[j - 1]), firstBuildStep(rows[j])) << j;
 }

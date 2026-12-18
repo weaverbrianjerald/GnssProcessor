@@ -119,6 +119,7 @@ void captureHeader(const SnapshotScope& scope) {
     snap.snap_tow           = t.tow;
     snap.wall_utc           = NetworkStateSnapshotIO::utcNowIso();
     snap.generation_id      = generation_id;
+    snap.run_count          = ctx.counters.run_count;
     snap.config_fingerprint = live_fingerprint;
     snap.n_emitted          = n_emitted;
     snap.n_skipped          = n_skipped;

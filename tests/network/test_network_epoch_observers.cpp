@@ -36,6 +36,7 @@
 #include "network/assembly/SecondPhaseScope.hpp"
 #include "network/diag/StationBlock.hpp"
 #include "network/diag/WindupArcs.hpp"
+#include "network/carry/ZwdBirthPrior.hpp"
 
 #include <gtest/gtest.h>
 
@@ -84,6 +85,7 @@ const Pinned kPinned[] = {
     {"networkChainFrameObserve",            Slot::StashTail,     &networkChainFrameObserve},
     {"networkEntitiesReachSample",          Slot::StashTail,     &net::networkEntitiesReachSample},
     {"networkWindupArcsTrace",              Slot::StashTail,     &networkWindupArcsTrace},
+    {"networkZwdClimatologyAlarm",          Slot::StashTail,     &networkZwdClimatologyAlarm},
     {"networkLiveRecord",                   Slot::StashTail,     &networkLiveRecord},
 };
 

@@ -2105,6 +2105,7 @@ namespace GnssProcessor {
                                          "\"revalidate\" (got \"" + rf.resume_response + "\").");
             rf.window_monitor = jval<bool>(json, "network.ring_fix.window_monitor", "network_ring_fix_window_monitor",
                                            false);
+            rf.lock_alarm = jval<bool>(json, "network.ring_fix.lock_alarm", "network_ring_fix_lock_alarm", false);
             rf.sign_release = jval<bool>(json, "network.ring_fix.sign_release", "network_ring_fix_sign_release", false);
             rf.postfit_monitor = jval<bool>(json, "network.ring_fix.postfit_monitor", "network_ring_fix_postfit_monitor",
                                             false);
@@ -2607,6 +2608,8 @@ namespace GnssProcessor {
                       "reaches the disk at the stream buffer's pace, and a live tail waits for it");
         // The satellites' wander term on the wire (the C record's wnd= token).  Off: byte-identical.
         network_config_->emit_wander_term = jval<bool>(json, "network.emit_wander_term", "emit_wander_term", false);
+        // The stamped broadcast records on the wire (the A records).  Off: byte-identical.
+        network_config_->emit_brdc_records = jval<bool>(json, "network.emit_brdc_records", "emit_brdc_records", false);
         if (network_config_->emit_zwd) {
             if (network_config_->product_output_path.empty())
                 log->warn("Network: network.emit_zwd is set but network.product_output_path is empty: no product "
@@ -5941,6 +5944,28 @@ namespace GnssProcessor {
         // station-common direction the ambiguity rows already assert).  Validated below.
         network_carry_zwd_in_block_ =
             jval<bool>(json, "network.carry_zwd_in_block", "carry_zwd_in_block", false);
+        // The wet delay's birth prior and the climatology alarm (network/carry/ZwdBirthPrior).  A value
+        // outside its range is an error, never a silent default.
+        network_config_->zwd_birth_prior_sigma_m =
+            jval<double>(json, "network.zwd_birth_prior_sigma_m", "zwd_birth_prior_sigma_m", 0.0);
+        network_config_->zwd_birth_prior_mean_m =
+            jval<double>(json, "network.zwd_birth_prior_mean_m", "zwd_birth_prior_mean_m", 0.10);
+        network_config_->zwd_climatology_alarm_m =
+            jval<double>(json, "network.zwd_climatology_alarm_m", "zwd_climatology_alarm_m", 0.0);
+        if (!(network_config_->zwd_birth_prior_sigma_m >= 0.0)
+            || !std::isfinite(network_config_->zwd_birth_prior_sigma_m)) {
+            throw std::runtime_error("network.zwd_birth_prior_sigma_m must be 0 (off) or a finite value above 0 (m).");
+        }
+        if (!(network_config_->zwd_birth_prior_mean_m >= 0.0 && network_config_->zwd_birth_prior_mean_m <= 1.0)) {
+            throw std::runtime_error("network.zwd_birth_prior_mean_m must lie in [0, 1] m.");
+        }
+        if (!(network_config_->zwd_climatology_alarm_m >= 0.0)
+            || !std::isfinite(network_config_->zwd_climatology_alarm_m)) {
+            throw std::runtime_error("network.zwd_climatology_alarm_m must be 0 (off) or a finite value above 0 (m).");
+        }
+        if (network_config_->zwd_climatology_alarm_m > 0.0 && !network_carry_zwd_)
+            log->warn("Network: network.zwd_climatology_alarm_m is set without network.carry_zwd: the alarm reads "
+                      "the carried wet delay, so it reads nothing on this run.");
         // The wet delay's event response: keep the carried value with an inflated sigma instead of erasing it
         // (a re-seed from one epoch carries that epoch's error on; standing invariant 1).  0 (default): erase.
         network_config_->zwd_event_inflate_m =
@@ -12325,6 +12350,7 @@ namespace GnssProcessor {
             note(rx.entry_revalidate, "entry_revalidate");
             note(rx.resume_response != "off", "resume_response");
             note(rx.window_monitor, "window_monitor");
+            note(rx.lock_alarm, "lock_alarm");
             note(rx.sign_release, "sign_release");
             note(rx.postfit_monitor, "postfit_monitor");
             note(rx.settle_test, "settle_test");
@@ -14606,6 +14632,8 @@ namespace GnssProcessor {
             // replay's test delay.  Consumer side only, default 0, byte-identical.
             clc.epoch_wait_s             = cl.value("epoch_wait_s", 0.0);
             clc.replay_latency_s         = cl.value("replay_latency_s", 0.0);
+            // The running check of the product's S line (products/ContractRunningCheck.hpp).  Default off.
+            clc.contract_check_running   = cl.value("contract_check_running", false);
             // The receiver's lag behind the transmission of its broadcast records, a test key of the replay of a
             // broadcast-referenced wire fed by transmission time (read and checked against the product in the replay).
             clc.brdc_receiver_lag_s      = cl.value("brdc_receiver_lag_s", 0.0);

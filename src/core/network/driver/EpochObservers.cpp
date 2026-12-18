@@ -36,6 +36,7 @@
 #include "network/assembly/SecondPhaseScope.hpp"
 #include "network/diag/StationBlock.hpp"
 #include "network/diag/WindupArcs.hpp"
+#include "network/carry/ZwdBirthPrior.hpp"   // networkZwdClimatologyAlarm
 
 namespace GnssProcessor {
 
@@ -102,6 +103,8 @@ const std::array<NetworkEpochObserverRow, kNetworkEpochObserverCount> kNetworkEp
      "network/state/Entities.cpp", Slot::StashTail, &net::networkEntitiesReachSample},
     {"networkWindupArcsTrace", "the stations' wind-up accumulators per arc",
      "network/diag/WindupArcs.cpp", Slot::StashTail, &networkWindupArcsTrace},
+    {"networkZwdClimatologyAlarm", "the wet delay against its climatology (median, largest, time beyond)",
+     "network/carry/ZwdBirthPrior.cpp", Slot::StashTail, &networkZwdClimatologyAlarm},
     {"networkLiveRecord", "the live monitor's record, one line per epoch (last: every note is in)",
      "network/diag/LiveRecord.cpp", Slot::StashTail, &networkLiveRecord},
 }};
