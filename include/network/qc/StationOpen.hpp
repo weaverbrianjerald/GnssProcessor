@@ -42,11 +42,23 @@
  * station is in the frame set at the network's sigmas, its pull read about the offset it rejoined at.  An opening
  * stands until the rejoin or for 2 hours at the most: then it is closed whatever its state, in the same way, with a
  * STATION_OPEN @c pos_open_closed event (cause @c limit), and counted apart (a station the response did not settle).
- * While an opening stands and in the hour after it ends (@ref stationOpenShields), the station verdict reads the
+ * For one hour from an opening's start, whatever its state (@ref stationOpenShields), the station verdict reads the
  * station as any other, rule F's suspect state and its bar on the chain's datum roles included, but none of its
- * rules takes it out: each such out edge is withheld and counted.  An operator's plant outranks the shield: it
- * takes the station out and closes the opening (@ref stationOpenCloseByPlant; STATION_OPEN @c pos_open_closed, cause
- * @c plant).  Routes B and C do not open a station again while its opening stands.
+ * rules takes it out: each such out edge is withheld and counted.  After that hour the verdict acts on it as on any
+ * other station: an out edge closes an opening that stands (@ref stationOpenCloseByVerdict; STATION_OPEN
+ * @c pos_open_closed, cause @c verdict, counted apart), and the station goes to its proof.  An operator's plant
+ * outranks the shield: it takes the station out and closes the opening (cause @c plant).  Routes B and C do not open
+ * a station again while its opening stands.
+ *
+ * Arcs born since the event.  At an opening by route B, or by route C other than a restart, the station's arcs whose
+ * carried entries were born or re-levelled at or after the event's epoch (net::StationPositionOpening::event_s) are
+ * born again at the opening's first epoch, through the same latch and cause as route C's restart, and every hold at
+ * the station decided since the event is released at the decision (the ring fix's cause @c opening; its float
+ * re-opened by the ring fix's own release path).  Arcs older than the event keep their integers.  The event's epoch:
+ * route A's for route B, just after the last sweep that read the station under the bar for route C, at most
+ * @ref kStationOpenEventBackS back (@ref stationOpenEventS).  Route C's form (@c network.station_open_route_c_form):
+ * @c restart, every arc of its group's members past the floor latched; @c since_event, those members too take the
+ * rule for arcs born since the event.
  *
  * Off (the default) nothing is read or written and every output is unchanged to the byte.
  */
@@ -178,6 +190,11 @@ struct StationOpenCounters {
     long long rejoined{0};          ///< Openings ended by the stability test.
     long long closed_limit{0};      ///< Openings closed by the 2-hour limit (stations the response did not settle).
     long long closed_plant{0};      ///< Openings closed by an operator's plant taking the station out.
+    long long closed_verdict{0};    ///< Openings closed by the station verdict taking the station out (after the shield's hour).
+    long long opened_c_since{0};    ///< Stations opened by route C, members of its group, in the form since_event.
+    long long since_openings{0};    ///< Openings that took the rule for arcs born since the event (routes B and C).
+    long long since_arcs{0};        ///< Their arcs born since the event, latched at the opening's first epoch (cause station_open).
+    long long since_holds{0};       ///< Holds at their stations decided since the event, released at the decision.
     long long prom_checks{0};       ///< Epochs whose route A reading was compared with the post-fit pass's (no re-solve).
     long long prom_mismatch{0};     ///< Of those, epochs where a station's two prominences differ.
     double    prom_max_diff{0.0};   ///< The largest difference seen (0 expected).
@@ -191,6 +208,9 @@ struct StationOpenState {
     /// Route A's reading of this epoch (station -> prominence), for the comparison with the post-fit pass.
     std::map<int, double> a_prom;
     long long a_prom_ep{-1};     ///< The loop epoch of @ref a_prom.
+    /// Route A's epoch of the open window (continuous GPS seconds): the event's epoch of route B's openings; -1 before
+    /// the first.
+    double    a_event_s{-1.0};
     Eigen::VectorXd a_prom_x;    ///< The shared solution route A read (kept within the in-epoch step only).
     bool      a_prom_final{false};   ///< The epoch's final solve is the one route A read.
     StationOpenCounters counters;
@@ -225,13 +245,27 @@ StationOpenDecision networkStationOpenRouteA(NetworkRun& run, const NetworkEpoch
 void networkStationOpenRouteALanded(NetworkRun& run, const NetworkEpoch& ep, const StationOpenDecision& d,
                                     const std::map<int, double>& prominence);
 
+/// The farthest back route C dates an event (s): the regular sweep's spacing.
+inline constexpr double kStationOpenEventBackS = 300.0;
+
+/**
+ * @brief The event's epoch of an opening (continuous GPS seconds): the station's arcs born since it are born again
+ *        and its holds decided since it released.
+ * @param route          The route ('A', 'B' or 'C').
+ * @param now_s          The decision's epoch.
+ * @param a_event_s      Route A's epoch of the open window (route B's event).
+ * @param screen_under_s The last sweep that read the station under the bar (-1: none).
+ * @return Route B: @p a_event_s.  Route C: just after @p screen_under_s, and at most @ref kStationOpenEventBackS
+ *         before @p now_s.  Route A: -1 (nothing to do).
+ */
+double stationOpenEventS(char route, double now_s, double a_event_s, double screen_under_s);
+
 /**
  * @brief Whether the station verdict withholds its out edges from a station: the response is on and the station's
- *        opening by the response stands (from the epoch it is written), or ended (rejoined or closed by its limit)
- *        less than an hour ago.
+ *        opening by the response started (from the epoch it is written) less than an hour ago, whatever its state.
  *
  * An opening by configuration (network.station_position_sigma_by_station) is not the response's and shields nothing,
- * nor does an opening a plant closed (@ref stationOpenCloseByPlant).
+ * nor does an opening a plant closed (@ref stationOpenCloseByVerdict).
  * @param k     The run's knobs (the response's switch).
  * @param pc    The station's position record, or nullptr.
  * @param now_s The epoch (continuous GPS seconds).
@@ -260,18 +294,20 @@ std::map<int, double> stationOpenScreenStats(const std::vector<CongruenceHit>& c
                                              std::set<int>& past_floor);
 
 /**
- * @brief An operator's plant took out a station the response shields: its opening is closed at @p now_s about the
- *        offsets carried now (as at a rejoin) and marked @c closed_by_plant, so it shields nothing after.
+ * @brief The station verdict took a station out (an operator's plant, or a rule after the shield's hour): its opening
+ *        by the response, when it stands, is closed at @p now_s about the offsets carried now (as at a rejoin).
  *
- * An opening that stood is counted (@c closed_plant), with a STATION_OPEN @c pos_open_closed event (cause
- * @c plant); one that had ended is only marked.
+ * A plant marks the opening @c closed_by_plant, so it shields nothing after, whether it stood or had ended.  A
+ * standing opening closed is counted (@c closed_plant or @c closed_verdict, marked @c closed_by_verdict), with a
+ * STATION_OPEN @c pos_open_closed event (cause @c plant or @c verdict); its pending latch is dropped.
  * @param run     The run (the station table, the traces, the response's counters: written).
  * @param time    The epoch's time (the event's).
  * @param station The station's roster index.
  * @param now_s   The epoch (continuous GPS seconds).
+ * @param planted The out edge is an operator's plant.
  * @return True when a standing opening was closed.
  */
-bool stationOpenCloseByPlant(NetworkRun& run, const GnssTime& time, int station, double now_s);
+bool stationOpenCloseByVerdict(NetworkRun& run, const GnssTime& time, int station, double now_s, bool planted);
 
 /**
  * @brief After the solve: route B on the on-demand screen, route C on a regular sweep, the rejoin's stability test,

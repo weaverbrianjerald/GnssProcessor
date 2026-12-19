@@ -893,7 +893,9 @@ struct StationEntryRecord {
 /// first carry after @c open_s.  The opening ends when the station rejoins the frame (@c joined_s), after which the
 /// station is at the network's sigmas and in the frame set again, or 2 hours after @c open_s at the most, closed
 /// then whatever its state in the same way (@c closed_by_limit), or when an operator's plant takes the station out
-/// (@c closed_by_plant).
+/// (@c closed_by_plant) or the station verdict does after the shield's hour (@c closed_by_verdict).  At an opening by
+/// route B or C, the station's arcs born since the event (@c event_s) are born again at its first epoch
+/// (@c since_event) and its holds decided since the event are released at the decision.
 struct StationPositionOpening {
     double open_s{-1.0};      ///< When the opening takes effect (continuous GPS seconds).
     double sigma_h_m{0.0};    ///< The opened sigma of the east and north offsets (m).
@@ -909,6 +911,17 @@ struct StationPositionOpening {
     /// The opening was closed by an operator's plant taking the station out (@c joined_s is the close, when it stood);
     /// it shields nothing after.
     bool   closed_by_plant{false};
+    /// The opening was closed by the station verdict taking the station out after the shield's hour (@c joined_s is
+    /// the close).
+    bool   closed_by_verdict{false};
+    /// The event's epoch the opening dates the move from (continuous GPS seconds; routes B and C): route A's epoch
+    /// for route B, just after the last sweep that read the station under the bar for route C (at most 300 s
+    /// back).  -1: none (route A, whose opening acts inside the event's epoch).
+    double event_s{-1.0};
+    /// Routes B and C: the station's arcs born since @c event_s are to enter PASS A's free-epoch latch at the
+    /// opening's first epoch (network/slip/PassASlipDrains.hpp, passAStationOpenRestartStage); cleared when done.
+    /// Not set with @c restart, which latches every arc.
+    bool   since_event{false};
     char   route{'A'};        ///< The route that opened it: 'A', 'B' or 'C'.
     int    group{0};          ///< The group's size (routes A and C); 0 for route B.
     double stat{0.0};         ///< RAIM's prominence (route A) or the screen's statistic (routes B and C).
@@ -935,6 +948,9 @@ struct StationPositionCarry {
     double first_s{-1.0};
     /// The station's last opening by the earthquake response (the struct documents it); absent: never opened.
     std::optional<StationPositionOpening> opening{};
+    /// The last sweep of the congruence screen the earthquake response read that had the station under its bar
+    /// (continuous GPS seconds; -1: none): route C dates an event from just after it.
+    double screen_under_s{-1.0};
 };
 
 /// A station's current absence from the solve, as the absent update of its carried rows sees it

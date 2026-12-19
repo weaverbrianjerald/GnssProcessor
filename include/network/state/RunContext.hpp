@@ -504,6 +504,9 @@ namespace GnssProcessor {
         double open_sigma_h_m{0.20};    ///< network.station_open_sigma_h_m: the opened east and north sigma (m).
         double open_sigma_u_m{0.20};    ///< network.station_open_sigma_u_m: the opened up sigma (m).
         double open_frame_floor{0.5};   ///< network.station_open_frame_floor: the share of the frame's stations kept in it.
+        /// network.station_open_route_c_form "since_event": route C's members past the floor re-birth only the arcs
+        /// born since the event (false: "restart", every arc).
+        bool   open_c_since_event{false};
         double rx_cb_q{};   ///< rx-CB carry RW process noise (m²/s).
         double rx_ebd_q{};  ///< Its receiver IFB (extra-band delay) columns' own (m²/s; network.rx_extra_band_delay_q); 0: rx_cb_q.
         double zwd_q{};   ///< network.zwd_carry_q: ZWD carry random-walk process noise (m^2/s)

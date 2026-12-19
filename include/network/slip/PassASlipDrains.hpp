@@ -200,13 +200,36 @@ void passAInjectedFreeStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                             std::map<net::ArcTuple, RelevelPend>& relevel_pend);
 
 /**
- * @brief Latches every phase arc of one station as a detected slip on each of them is latched, under the cause
- *        @c RelevelEpochState::kCauseStationOpen (the earthquake response's route C).
+ * @brief Whether an arc's carried entry was born, or re-levelled (by the free-epoch latch or the float's drop), at or
+ *        after @p event_s: an arc born since the event, in the earthquake response's rule.
+ * @param lc      The arc's carried entry.
+ * @param event_s The event's epoch (continuous GPS seconds).
+ * @return True when @c max(birth_s, relevel_s) is at or after @p event_s (a restored entry, birth_s -1 and relevel_s
+ *         0, never is).
+ */
+bool passAArcBornSince(const LocalCarry& lc, double event_s);
+
+/**
+ * @brief The phase arcs of one station born since an event (@ref passAArcBornSince): the earthquake response's arcs to
+ *        be born again at an opening's first epoch.
+ * @param i        The station's roster index.
+ * @param params   The station's parameter set (its ambiguity columns, in their order).
+ * @param arc_rows The leveling carry (each arc's carried entry).
+ * @param event_s  The event's epoch (continuous GPS seconds).
+ * @return The arcs' keys ("G05_L1C"), in the order of the parameter set; an arc without a carried entry is not listed.
+ */
+std::vector<std::string> passAStationOpenArcsSince(int i, const StationParams& params, const net::ArcTable& arc_rows,
+                                                   double event_s);
+
+/**
+ * @brief Latches the phase arcs of one station (every one, or the listed ones) as a detected slip on each of them is
+ *        latched, under the cause @c RelevelEpochState::kCauseStationOpen (the earthquake response).
  *
- * Each ambiguity column of the station's parameter set goes into the invariant carry's slip funnel under
- * @p carry_invariant.  With the carry warm it is also marked pending-reseed and, when the latch is on, latched
- * with its cause, and the bridge pends of the station are voided (a fresh mark makes their pre-slip capture
- * stale).  Cold, nothing carried is stale and only the funnel is fed, as for the slip detectors.
+ * Each ambiguity column of the station's parameter set (or of @p only) goes into the invariant carry's slip funnel
+ * under @p carry_invariant.  With the carry warm it is also marked pending-reseed and, when the latch is on, latched
+ * with its cause, and the bridge pends are voided: every pend of the station, or with @p only the pends of the
+ * satellites of the arcs latched (a fresh mark makes their pre-slip capture stale).  Cold, nothing carried is stale
+ * and only the funnel is fed, as for the slip detectors.
  *
  * @param i                  The station's roster index.
  * @param params             The station's parameter set (written: pending-reseed marks).
@@ -215,17 +238,20 @@ void passAInjectedFreeStage(const PassAView& v, RelevelEpochState* relevel_ptr,
  * @param carry_slipped_ambs The raw-detector slip funnel (written under @p carry_invariant).
  * @param relevel            The free-epoch latch, or nullptr when @c network.cycle_slip.relevel_free_epoch is
  *                           off.
- * @param relevel_pend       The epoch's bridge pends, or nullptr (written: the station's pends voided).
- * @return The arcs answered: the station's ambiguity columns.
+ * @param relevel_pend       The epoch's bridge pends, or nullptr (written: the pends voided).
+ * @param only               The arcs to latch ("G05_L1C"), or nullptr for every ambiguity column.
+ * @return The arcs answered: the station's ambiguity columns, or the listed ones.
  */
 int passAStationOpenLatch(int i, StationParams& params, bool carry_invariant, bool carry_warm,
                           std::set<std::pair<int, std::string>>& carry_slipped_ambs, RelevelEpochState* relevel,
-                          std::map<net::ArcTuple, RelevelPend>* relevel_pend);
+                          std::map<net::ArcTuple, RelevelPend>* relevel_pend,
+                          const std::vector<std::string>* only = nullptr);
 
 /**
- * @brief The earthquake response's route C at PASS A (network/qc/StationOpen.hpp): a station opened for a late
- *        group is restarted at its first epoch from its opening, every arc latched by
- *        @ref passAStationOpenLatch, with one STATION_OPEN @c pos_restart event and the restart flag cleared.
+ * @brief The earthquake response at PASS A (network/qc/StationOpen.hpp): at the first epoch from its opening, a
+ *        station route C restarts has every arc latched by @ref passAStationOpenLatch, and a station opened by route
+ *        B or C under the rule for arcs born since the event has those arcs latched
+ *        (@ref passAStationOpenArcsSince), each with one STATION_OPEN @c pos_restart event and its flag cleared.
  *
  * Sited with the other PASS-A drains, after the detectors' own, so that this epoch's PASS-B inject, the float
  * vehicle's drop, the ring fix and the chain read the latch as they read a detected slip.  A station absent at

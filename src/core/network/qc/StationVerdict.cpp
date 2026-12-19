@@ -15,7 +15,7 @@
 #include "network/driver/RunTypes.hpp"
 #include "network/driver/SetupResult.hpp"
 #include "network/qc/Congruence.hpp"  // CongruenceHit
-#include "network/qc/StationOpen.hpp"  // stationOpenShields (the earthquake response's shield)
+#include "network/qc/StationOpen.hpp"  // stationOpenShields, stationOpenCloseByVerdict (the earthquake response)
 #include "network/qc/StationReturn.hpp"  // StationUserRule (the return's limit on out edges)
 #include "network/runend/RunEnd.hpp"
 #include "network/solve/SolveGlue.hpp"  // NetworkPostFitHandoff
@@ -682,10 +682,10 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
     std::map<int, const CongruenceHit*> hit_of;
     for (const CongruenceHit& h : cg_hits)
         if (h.station >= 0 && !h.null_geom) hit_of[h.station] = &h;
-    // The earthquake response's shield: a station whose opening by the response stands, or ended less than an hour
-    // ago, is read as any other, rule F's suspect state and its bar included, but no rule takes it out: each out edge
-    // is withheld and counted (network/qc/StationOpen.hpp).  An operator's plant goes through and closes the
-    // opening.  An out station is not shielded (its data are withheld).
+    // The earthquake response's shield: a station whose opening by the response started less than an hour ago,
+    // whatever its state, is read as any other, rule F's suspect state and its bar included, but no rule takes it
+    // out: each out edge is withheld and counted (network/qc/StationOpen.hpp).  An operator's plant goes through and
+    // closes the opening.  An out station is not shielded (its data are withheld).
     std::vector<bool> shielded;
     if (ctx.knobs.station_open) {
         shielded.assign(stations.size(), false);
@@ -722,11 +722,9 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
             ++c.sv_open_withheld_f;
             outWithheld(traces, se.time, topo, name, "F", in.t, StationVerdictRule::kOutT);
         }
-        if (e.out && rec.planted && shield) {
-            // The operator's out outranks the shield: the station is out, its opening closed.
-            ++c.sv_open_plant_closed;
-            stationOpenCloseByPlant(run, se.time, si, pl_now_s);
-        }
+        // The operator's out outranks the shield: the station is out, its opening closed with the epoch's other out
+        // edges (the end of this seam).
+        if (e.out && rec.planted && shield) ++c.sv_open_plant_closed;
         if (e.named) ++c.sv_namings;
         if (e.cleared) {
             ++c.sv_cleared;
@@ -793,6 +791,16 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
                          ctx.knobs.station_verdict_fraction_windows, p_on, pull_now, enu_now, shielded,
                          sta_rows, stations, traces, se.time, topo);
     if (ctx.knobs.station_verdict_variance) varianceRuleEpoch(c, shielded, sta_rows, stations, traces, se.time, topo);
+    // The earthquake response: an out edge of this epoch, by any rule or a plant, closes the station's opening that
+    // stands (network/qc/StationOpen.hpp).  The shield withholds every out edge but a plant's for an hour from the
+    // opening's start, so a rule's out edge reaches an opening only after that hour.
+    if (ctx.knobs.station_open)
+        for (std::size_t i = 0; i < stations.size(); ++i) {
+            const int si = static_cast<int>(i);
+            const net::StationVerdictRecord* rec = net::get(sta_rows, StationId{si}, &net::StationState::verdict);
+            if (rec != nullptr && rec->state == net::StationVerdictState::Out && std::abs(rec->out_s - now_s) < 1e-6)
+                stationOpenCloseByVerdict(run, se.time, si, pl_now_s, rec->planted);
+        }
 }
 
 const SyncedEpoch& networkStationVerdictWithhold(NetworkRun& run, const SyncedEpoch& se_in, SyncedEpoch& scratch,
