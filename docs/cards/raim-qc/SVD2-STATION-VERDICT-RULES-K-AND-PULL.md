@@ -338,3 +338,24 @@ margin (2.26).
 Proofs after the build (the managing session's list): the simulator's case d with rule V on (forecast: named at the
 close of its second noisy window, out, kept out by the return's variance test, 0 wrong held link-epochs at S48 from
 the out edge) and c2 with rules V and K on (forecast: rule K names the station; rule V adds nothing).
+
+## 2026-12-18: a network-wide gap is a start for the verdict (round 47, part of the verdict, no key)
+
+The managing session's ruling of 2026-12-18, after the 24-hour field day (`runs_r44/_rap_E24_k2_n153_24`): the
+network stopped five times (the clock datum station's file gaps, 17 to 62 minutes), and 14 of the day's 15 out edges
+fell at a gap's end or within 94 minutes of one, none of them a moved station. When the network's epochs resume after
+a gap longer than rule F's start guard (600 s, the time since the last epoch the verdict read), the verdict starts
+again as at the run's first epoch:
+
+- each station not out starts again: rule F's guard runs anew from its next sweep, a suspect station is cleared
+  (`sta_cleared`, cause verdict_restart), and the counts of rule K, the pull and rule V start again;
+- rule K's and the pull's windows start at the gap's end and count their first windows of rows anew;
+- the network variance ratio drops every open window (rows from before the gap are not read with rows after it) and
+  keeps every station's reference;
+- a station out stays out and its station-user goes on; its settle limit does not count the gap (`gap_s`);
+- one event (`verdict_restart`, with the gap's length), counters, and a run-end line in a run with such a gap.
+
+The gap is measured from the verdict's own last epoch, so an epoch whose solve was skipped counts as part of the gap.
+A warm resume is not such a gap: the verdict's first epoch after it has no previous one. Unit cases:
+`tests/network/test_network_station_verdict_restart.cpp`. Proof after round 47's build: the 24-hour day again
+(forecast in the managing session's request: 0 to 2 out edges).

@@ -87,6 +87,18 @@
  * (gates/station_verdict_r44/RULE_V_DESK.md): the smallest fault factor named over two windows is 6.4 on the
  * simulator's tenfold-noise case, and the 2026 field days stay 2.1 to 3.0 times below the bars.
  *
+ * **A network-wide gap is a start for the verdict.**  When the network's own epochs resume after a gap longer than
+ * @ref StationVerdictRule::kStationGuardS (the time since the last epoch the verdict read, @ref stationVerdictGapS:
+ * an epoch whose solve was skipped counts as part of the gap), the verdict starts again as at
+ * the run's first epoch (@ref stationVerdictRestart): rule F's guard runs anew for every station and a suspect
+ * station is cleared (@c sta_cleared, cause verdict_restart); rule K's and the pull's windows are emptied and count
+ * their windows of rows anew from that epoch; the network variance ratio drops every open window, so rule V's count
+ * starts again (the references are kept).  A station out stays out and its station-user goes on; its settle limit
+ * does not count the gap.  One event (@c verdict_restart) and counters.  A network that stops and resumes re-couples
+ * every station at once: without this start the verdict read that re-coupling as station faults (2026 day 153 over
+ * 24 hours, five gaps: 14 of 15 out edges at a gap's end or within 94 minutes of one, none of them a moved station).
+ * A warm resume is not such a gap: its first epoch has no previous one.
+ *
  * Every edge is an event with the station's identity under @c network.trace_topology
  * (@c sta_suspect, @c sta_cleared, @c sta_chronic, @c sta_out, @c sta_named_again, @c sta_unstable) and a run-end
  * counter (@ref GnssProcessor::StationVerdictCounters "StationVerdictCounters").  The state is the
@@ -243,6 +255,13 @@ struct StationVerdictCounters {
     long long sv_v_named_not_in = 0;       ///< Namings of a station already out (by rule F, rule K or the pull at the same epoch).
     long long sv_v_dropped = 0;            ///< Open windows of a station out dropped (rows from before its out edge, never read).
     long long sv_v_ref_restarts = 0;       ///< References started again at an adoption.
+    // The verdict's start at a network-wide gap (stationVerdictRestartDue).
+    double    sv_last_s = -1.0;            ///< The last epoch the verdict read (continuous GPS seconds; -1: none, as after a warm resume).
+    long long sv_restarts = 0;             ///< Epochs at which the network's epochs resumed after a gap longer than the guard.
+    double    sv_restart_max_gap_s = 0.0;  ///< The longest of those gaps (s).
+    long long sv_restart_cleared = 0;      ///< Suspect stations cleared at them.
+    long long sv_restart_out_kept = 0;     ///< Stations out at them (kept out; their settle limits do not count the gap).
+    long long sv_restart_nv_dropped = 0;   ///< Open windows of the network variance ratio dropped at them.
     // Both rules.
     long long sv_named_again = 0;          ///< Stations out to the end: named again by rule K after a return at the held coordinate.
     long long sv_antenna_like = 0;         ///< Returns at the held coordinate whose settled offset was up-only beyond the vertical floor (never adopted).
@@ -277,6 +296,14 @@ struct StationVerdictCounters {
     long long sv_nv_over = 0;              ///< Of them, with a phase ratio at or over the bar (events written).
     std::vector<std::string> sv_adoption_rows;   ///< One CSV row per adoption (station_adopted.csv at the run end).
 };
+
+/**
+ * @brief Whether the network's epochs resume after a gap that starts the verdict again: longer than
+ *        @ref StationVerdictRule::kStationGuardS, rule F's start guard.
+ * @param gap_s The time since the last epoch the verdict read (s; 0 at the run's first epoch: @ref stationVerdictGapS).
+ * @return True for a gap longer than the guard.
+ */
+inline bool stationVerdictRestartDue(double gap_s) { return gap_s > StationVerdictRule::kStationGuardS; }
 
 /// The time of week of a verdict clock, for the report lines and events (which print times of week).
 /// @param s Continuous GPS seconds; negative (none) is returned as it is.
@@ -327,6 +354,34 @@ struct StationVerdictEdges {
  * @return The edges crossed.
  */
 StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& rec, const StationVerdictInput& in);
+
+/**
+ * @brief The time since the last epoch the verdict read (s): the gap @ref stationVerdictRestartDue tests.  0 at the
+ *        verdict's first epoch, a warm resume's included.  Read before networkStationVerdict writes this epoch, by
+ *        networkPostfitSigma0 and networkStationReturn, which run before it at the same epochs.
+ * @param c     The counters (their last epoch).
+ * @param now_s This epoch (continuous GPS seconds).
+ */
+inline double stationVerdictGapS(const StationVerdictCounters& c, double now_s) {
+    return c.sv_last_s < 0.0 ? 0.0 : now_s - c.sv_last_s;
+}
+
+/**
+ * @brief One station's start at a network-wide gap: a station not out starts as at the run's first epoch (its
+ *        guard, its suspect episode, rule K's, the pull's and rule V's counts and open windows); a station out is
+ *        left as it is.
+ * @param rec The station's record (written).
+ * @return True when the station was suspect (cleared by the start).
+ */
+bool stationVerdictRestart(net::StationVerdictRecord& rec);
+
+/**
+ * @brief The network variance ratio's start at a network-wide gap: every station's open window dropped (rows from
+ *        before the gap are not read with rows after it), its references kept.  networkPostfitSigma0 calls it at the
+ *        epoch of the gap's end, before that epoch's rows.
+ * @param c The counters (written: the stations' open windows, the count of those dropped).
+ */
+void stationVerdictNetVarianceRestart(StationVerdictCounters& c);
 
 /**
  * @brief The return edge (network.station_verdict_return): the station is in again from the next epoch,
@@ -425,6 +480,8 @@ std::optional<StationNetVarWindow> stationVerdictNetVarianceEpoch(StationVerdict
  *        observers, which hold the congruence sweep, and before the epoch-status row; it acts from the next
  *        epoch (the withhold at the input, the bar in the chain's election).  Gated on
  *        @c ctx.knobs.station_verdict.
+ * At an epoch after a network-wide gap (@ref stationVerdictRestartDue on @ref stationVerdictGapS) every station not
+ * out starts again first (@ref stationVerdictRestart), with the windows of rule K and the pull.
  * @param run The run: the station entity table (written: each station's verdict), the counters, the traces.
  * @param ep  The epoch, read: se, solve.handoff, events.census, clock.pl_now_s (the pull).
  */

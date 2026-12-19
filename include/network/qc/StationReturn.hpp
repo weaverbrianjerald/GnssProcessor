@@ -237,7 +237,8 @@ std::string stationReturnedOffsetText(const Eigen::Vector3d& offset_enu, const E
 
 /**
  * @brief Whether a station out under proof has reached the settle limit: @ref StationUserRule::kSettleLimitS after
- *        its out edge, both in continuous GPS seconds, so that the limit holds across the week's roll.
+ *        its out edge, both in continuous GPS seconds, so that the limit holds across the week's roll, less the
+ *        network-wide gaps since the out edge (@c gap_s: each a start for the verdict, not the station-user's time).
  * @param rec   The station's verdict record (its out edge).
  * @param now_s The epoch (continuous GPS seconds).
  * @return True at and after the limit.

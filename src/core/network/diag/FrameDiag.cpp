@@ -260,6 +260,10 @@ void networkPostfitSigma0(NetworkRun& run, const NetworkEpoch& ep) {
     // The station verdict's network variance ratio (measure only) reads each station's rows here.
     const bool net_var = ctx.knobs.station_verdict;
     const double now_s = static_cast<double>(se.time.week) * 604800.0 + se.time.tow;
+    // A network-wide gap starts the verdict again: rows from before it are not read with rows after it.  The verdict
+    // writes this epoch after this observer, so the gap is the time since its last epoch.
+    if (net_var && stationVerdictRestartDue(stationVerdictGapS(ctx.counters, now_s)))
+        stationVerdictNetVarianceRestart(ctx.counters);
     // The rows trace's lines of this epoch are formatted into one buffer and written once,
     // after the station loop: the same bytes, without a temporary string per field.  The
     // rows trace has no other writer, so its line order is unchanged.

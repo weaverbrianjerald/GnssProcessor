@@ -126,6 +126,7 @@ void windowRuleOut(StationVerdictCounters& c, NetworkRunTraces& traces, const Gn
     rec.state = net::StationVerdictState::Out;
     rec.out_s = TimeUtils::continuousGpsSeconds(time);
     rec.out_t = 0.0;
+    rec.gap_s = 0.0;
     rec.planted = false;
     rec.p_over = 0;
     ++rec.out_edges;
@@ -421,6 +422,7 @@ StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& r, const Stati
         r.state = S::Out;
         r.out_s = in.now_s;
         r.out_t = 0.0;
+        r.gap_s = 0.0;
         r.planted = true;
         r.planted_back_s = in.planted_back_s;
         ++r.out_edges;
@@ -463,10 +465,40 @@ StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& r, const Stati
         r.state = S::Out;
         r.out_s = in.now_s;
         r.out_t = in.t;
+        r.gap_s = 0.0;
         ++r.out_edges;
         e.out = true;
     }
     return e;
+}
+
+bool stationVerdictRestart(net::StationVerdictRecord& r) {
+    if (r.state == net::StationVerdictState::Out) return false;   // out stays out; its station-user goes on
+    const bool was_suspect = r.state == net::StationVerdictState::Suspect;
+    r.state = net::StationVerdictState::In;
+    r.first_swept_s = -1.0;   // rule F's guard runs anew from the station's first sweep after the gap
+    r.suspect_since_s = -1.0;
+    r.last_named_s = -1.0;
+    r.chronic_reported = false;
+    r.k_rows = 0;
+    r.k_fraction = 0;
+    r.k_present = 0;
+    r.k_over = 0;
+    r.p_window_max = -1.0;
+    r.p_over = 0;
+    r.v_over = 0;
+    r.v_last_window = -1;
+    return was_suspect;
+}
+
+void stationVerdictNetVarianceRestart(StationVerdictCounters& c) {
+    for (StationNetVar& s : c.sv_nv) {
+        if (s.window >= 0 && (s.code_n > 0 || s.phase_n > 0)) ++c.sv_restart_nv_dropped;
+        s.window = -1;
+        s.code_z2 = s.phase_z2 = 0.0;
+        s.code_n = s.phase_n = 0;
+        s.closed_now = false;
+    }
 }
 
 void stationVerdictReturned(net::StationVerdictRecord& r, double now_s) {
@@ -610,6 +642,42 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
     const double now_s = TimeUtils::continuousGpsSeconds(se.time);   // the verdict's clock
     const bool topo = nc.trace_topology;
     if (c.sv_first_tow < 0.0) c.sv_first_tow = tow;
+    const double gap = stationVerdictGapS(c, now_s);   // since the last epoch the verdict read
+    c.sv_last_s = now_s;
+    // A network-wide gap is a start for the verdict: every station re-couples at once when the network's epochs
+    // resume, which is not a station fault.  Each station not out starts as at the run's first epoch, with the windows
+    // of rule K and the pull; a station out stays out (its settle limit does not count the gap: networkStationReturn).
+    if (stationVerdictRestartDue(gap)) {
+        long long cleared = 0, out_kept = 0;
+        for (std::size_t i = 0; i < stations.size(); ++i) {
+            if (net::get(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::verdict) == nullptr) continue;
+            net::StationVerdictRecord& rec = net::put(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::verdict);
+            if (rec.state == net::StationVerdictState::Out) {
+                ++out_kept;
+                continue;
+            }
+            const double since_s = rec.suspect_since_s, last_s = rec.last_named_s;
+            if (!stationVerdictRestart(rec)) continue;
+            ++cleared;
+            if (topo)
+                traces.emitEvent(se.time, "TOPOLOGY", "sta_cleared", "", stations[i].name, std::nullopt, std::nullopt,
+                                 "recouple",
+                                 fmt::format("suspect_since={:.1f};last_named={:.1f};cause=verdict_restart",
+                                             stationVerdictTowOf(since_s), stationVerdictTowOf(last_s)));
+        }
+        ctx.carry.verdict_windows = StationVerdictWindows{};   // rule K's and the pull's windows start at this epoch
+        ++c.sv_restarts;
+        c.sv_restart_max_gap_s = std::max(c.sv_restart_max_gap_s, gap);
+        c.sv_restart_cleared += cleared;
+        c.sv_restart_out_kept += out_kept;
+        c.sv_report.push_back(fmt::format("RESTART at tow {:.1f}: the network's epochs resumed after {:.0f} s; every "
+                                          "station's evidence starts again ({} suspect cleared, {} out kept out)",
+                                          tow, gap, cleared, out_kept));
+        if (topo)
+            traces.emitEvent(se.time, "TOPOLOGY", "verdict_restart", "", "", gap, StationVerdictRule::kStationGuardS,
+                             "restart", fmt::format("gap_s={:.0f};suspect_cleared={};out_kept={}", gap, cleared,
+                                                    out_kept));
+    }
     const std::map<int, double> prom_of(prominence.begin(), prominence.end());
     std::map<int, const CongruenceHit*> hit_of;
     for (const CongruenceHit& h : cg_hits)
@@ -905,6 +973,14 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                     c.sv_v_named_not_in, c.sv_v_dropped, c.sv_v_ref_restarts, StationVerdictRule::kVarPhaseBar,
                     StationVerdictRule::kVarCodeBar, top.empty() ? std::string("none") : top);
     }
+    // Only with a start: a run without such a gap keeps its log.
+    if (c.sv_restarts > 0)
+        v.log->info("Network (station verdict, the start at a network-wide gap): {} start(s), the network's epochs "
+                    "resuming after more than {:g} s (the longest gap {:.0f} s); {} suspect station(s) cleared, {} "
+                    "station(s) out kept out (their settle limits do not count the gap), {} open window(s) of the "
+                    "network variance ratio dropped.",
+                    c.sv_restarts, StationVerdictRule::kStationGuardS, c.sv_restart_max_gap_s, c.sv_restart_cleared,
+                c.sv_restart_out_kept, c.sv_restart_nv_dropped);
     for (const std::string& line : c.sv_report) v.log->info("Network (station verdict): {}", line);
     return 0;
 }

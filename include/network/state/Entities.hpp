@@ -818,6 +818,9 @@ struct StationVerdictRecord {
     /// coordinate at that epoch, cold, without a station-user.  A back time of week under the out time of week is in
     /// the next week.  Not in the snapshot.
     double planted_back_s{-1.0};
+    /// The network-wide gaps since the out edge (s): each a start for the verdict (stationVerdictRestartDue), not
+    /// counted by the settle limit.  Not in the snapshot.
+    double gap_s{0.0};
     // The return (network.station_verdict_return); untouched with it off.
     int    out_edges{0};             ///< Out edges in the run (by the rule or planted).
     int    adoptions{0};             ///< Times its held coordinate was replaced by a settled position.

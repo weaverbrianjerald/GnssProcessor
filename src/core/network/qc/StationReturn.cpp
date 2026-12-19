@@ -225,7 +225,7 @@ std::string stationReturnedOffsetText(const Eigen::Vector3d& offset_enu, const E
 }
 
 bool stationUserSettleLimitReached(const net::StationVerdictRecord& rec, double now_s) {
-    return rec.out_s >= 0.0 && now_s - rec.out_s >= StationUserRule::kSettleLimitS;
+    return rec.out_s >= 0.0 && now_s - rec.out_s - rec.gap_s >= StationUserRule::kSettleLimitS;
 }
 
 bool stationPlantedBackDue(const net::StationVerdictRecord& rec, double now_s) {
@@ -257,6 +257,9 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
     using R = StationUserRule;
     const double tow = se.time.tow;
     const double now_s = TimeUtils::continuousGpsSeconds(se.time);   // the verdict's clock
+    // A network-wide gap (the verdict writes this epoch after this step): a start for the verdict.
+    const double gap = stationVerdictGapS(c, now_s);
+    const bool restart = stationVerdictRestartDue(gap);
     const bool topo = nc.trace_topology;
     for (std::size_t i = 0; i < stations.size(); ++i) {
         const int si = static_cast<int>(i);
@@ -269,6 +272,8 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         }
         net::StationVerdictRecord& rec = net::put(sta_rows, StationId{si}, &net::StationState::verdict);
         NetStation& sta = stations[i];
+        // A network-wide gap is not the station-user's time: its settle limit does not count it.
+        if (restart) rec.gap_s += gap;
         // A planted return time ("STATION@out@back", an operator's out-and-back): back at the held coordinate at that
         // epoch, without a station-user, cold; the position prior is born again at the station's own birth sigma.
         if (stationPlantedBackDue(rec, now_s)) {
