@@ -807,6 +807,7 @@ add_executable(gnss_tests
     tests/test_antenna_coverage_index_identity.cpp
     tests/test_gpt3_parse_row_identity.cpp
     tests/test_rinex3_blank_prn.cpp
+    tests/test_rinex3_event_record_skip.cpp
     tests/test_rinex3_phase_shift.cpp
     tests/test_rinex_header_seed_window.cpp
     tests/network/test_network_normal_equations.cpp
