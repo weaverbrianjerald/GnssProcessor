@@ -132,7 +132,7 @@ void Application::stepEpochClock_(PppEpochWork& w) {
         dt = effective_interval;
         log_manager_.getLogger("main_log")->info("{}First epoch, assuming dt = {}s", epoch_prefix, dt);
     } else {
-        dt = current_time.tow - prev_tow_;
+        dt = pppEpochStepS(current_time, prev_epoch_time_);   // with the week: 30 s across a roll
         const double gap_tol = config_.getDataGapTolerance() > 0.0
                              ? config_.getDataGapTolerance()
                              : effective_interval * 1.5;
@@ -143,7 +143,6 @@ void Application::stepEpochClock_(PppEpochWork& w) {
                 epoch_prefix, dt, effective_interval);
         }
     }
-    prev_tow_ = current_time.tow;
     prev_epoch_time_ = current_time;
     last_processed_time_ = current_time;
 }

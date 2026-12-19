@@ -7,17 +7,32 @@
  * inside a week.  Before the rules took the week, the time-of-week difference at the roll was about -604,770 s: the
  * decimation skipped every later epoch and the run ended without a message.
  *
- * Suite @c PppWeekRoll is owned solely by this file.
+ * Suites @c PppWeekRoll (the rules) and @c PppWeekRollFilter (the filter's predict on the step) are owned solely by
+ * this file.
  */
 
 #include <gtest/gtest.h>
 
 #include "app/PppEpochClock.hpp"
+#include "config/NetworkConfigTypes.hpp"
+#include "filter/KalmanFilter.hpp"
+#include "filter/StateManager.hpp"
 #include "math/TimeUtils.hpp"
+#include "model/PppModel.hpp"
+#include "products/ProductParser.hpp"
+#include "rinex/RinexParser.hpp"
+#include "support/TestTempDir.hpp"
 
+#include <Eigen/Dense>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <string>
 #include <vector>
 
 using namespace GnssProcessor;
+namespace fs = std::filesystem;
 
 namespace {
 
@@ -43,6 +58,55 @@ std::vector<GnssTime> keptAtRate(const std::vector<GnssTime>& epochs, double rat
     }
     return kept;
 }
+
+/// A single-receiver uncombined GPS configuration with the user's phase-colour state on: one state whose transition
+/// (exp(-dt / tau)) and process noise both depend on the step.
+std::string rollConfig() {
+    return R"({
+        "processing": {"mode": "PPP", "uncombined_enabled": true, "active_systems": ["GPS"]},
+        "estimation": {"estimate_velocity": false, "estimate_ifb": false, "phase_colour_state": true}
+    })";
+}
+
+/// A filter on that configuration, as tests/test_user_phase_colour.cpp builds one.
+class PppWeekRollFilter : public ::testing::Test {
+protected:
+    LogManager log;
+    GnssConfig config;
+    std::unique_ptr<ProductParser> products;
+    std::unique_ptr<RinexParser> rinex;
+    std::unique_ptr<StateManager> states;
+    std::unique_ptr<PppModel> ppp;
+    std::unique_ptr<KalmanFilter> kf;
+
+    void load() {
+        const fs::path p = gnss_test::tempDir() / "week_roll.json";
+        { std::ofstream f(p); f << rollConfig(); }
+        ASSERT_TRUE(config.loadFromJson(p, log));
+        std::error_code ec;
+        fs::remove(p, ec);
+        products = std::make_unique<ProductParser>(config, log);
+        rinex = std::make_unique<RinexParser>(config, log, *products);
+        states = std::make_unique<StateManager>(5, log, config);
+        ppp = std::make_unique<PppModel>(config, *products, log, *rinex);
+        kf = std::make_unique<KalmanFilter>(*states, config, log, *ppp);
+    }
+    double tau() const { return config.getNetworkConfig().phase_colour_tau_s; }
+    /// A phase-colour state for @p sat at 30 degrees, estimate @p x0 and variance @p var0.
+    int born(const std::string& sat, double x0, double var0) {
+        const int i = static_cast<int>(states->addPhaseColourState(sat, var0));
+        states->setPhaseColourElevation(sat, 30.0);
+        Eigen::VectorXd x = states->getStateVector();
+        x(i) = x0;
+        states->setStateVector(x);
+        return i;
+    }
+    double x(int i) const { return states->getStateVector()(i); }
+    double var(int i) const { return states->getCovariance()(i, i); }
+};
+
+/// The step Application::stepEpochClock_ takes from second 604,770 of week kWeek to second 0 of the next week.
+double rollStep() { return pppEpochStepS({kWeek + 1, 0.0}, {kWeek, 604770.0}); }
 
 } // namespace
 
@@ -84,4 +148,29 @@ TEST(PppWeekRoll, TheFirstEpochAfterTheRollIsNotSkippedForAWeek) {
     EXPECT_FALSE(pppDecimationSkips({kWeek + 1, 30.0}, {kWeek, 604770.0}, 60.0));
     EXPECT_TRUE(pppDecimationSkips({kWeek + 1, 0.0}, {kWeek, 604770.0}, 60.0));
     EXPECT_FALSE(pppDecimationSkips({kWeek + 1, 0.0}, {kWeek, 604740.0}, 60.0));
+}
+
+TEST_F(PppWeekRollFilter, ThePredictAcrossTheRollRunsWithThirtySeconds) {
+    load();
+    ASSERT_TRUE(config.userPhaseColourState());
+    const double s2 = std::pow(states->phaseColourStationaryStd(30.0), 2);
+    const int i = born("G01", 0.010, 0.0);
+    ASSERT_EQ(rollStep(), 30.0);
+    kf->predict(rollStep());
+    const double rho = std::exp(-30.0 / tau());
+    EXPECT_NEAR(x(i), 0.010 * rho, 1e-15);                 // the 30 s transition
+    EXPECT_NEAR(var(i), s2 * (1.0 - rho * rho), 1e-15);    // and its process noise
+}
+
+TEST_F(PppWeekRollFilter, TheTimeOfWeekDifferenceWouldHaveSkippedThePredict) {
+    // The step the pipeline took before (-604,770 s) is non-positive: the predict propagates nothing, so the first
+    // epoch after the roll had no transition and no process noise.
+    load();
+    const int i = born("G01", 0.010, 1e-6);
+    const Eigen::VectorXd x0 = states->getStateVector();
+    const Eigen::MatrixXd P0 = states->getCovariance();
+    kf->predict(0.0 - 604770.0);
+    EXPECT_TRUE(states->getStateVector() == x0);
+    EXPECT_TRUE(states->getCovariance() == P0);
+    EXPECT_EQ(x(i), 0.010);
 }
