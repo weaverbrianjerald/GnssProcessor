@@ -7,8 +7,8 @@
  * inside a week.  Before the rules took the week, the time-of-week difference at the roll was about -604,770 s: the
  * decimation skipped every later epoch and the run ended without a message.
  *
- * Suites @c PppWeekRoll (the rules) and @c PppWeekRollFilter (the filter's predict on the step) are owned solely by
- * this file.
+ * Suites @c PppWeekRoll (the rules) and @c PppWeekRollFilter (the filter's predict and the smoother's transition on
+ * the step) are owned solely by this file.
  */
 
 #include <gtest/gtest.h>
@@ -173,4 +173,17 @@ TEST_F(PppWeekRollFilter, TheTimeOfWeekDifferenceWouldHaveSkippedThePredict) {
     EXPECT_TRUE(states->getStateVector() == x0);
     EXPECT_TRUE(states->getCovariance() == P0);
     EXPECT_EQ(x(i), 0.010);
+}
+
+TEST_F(PppWeekRollFilter, TheSmoothersTransitionAcrossTheRollIsTheThirtySecondOne) {
+    // Application::capturePriorSnapshot stores getTransitionMatrix(dt) with the step of stepEpochClock_.
+    load();
+    const int i = born("G01", 0.010, 1e-6);
+    const Eigen::MatrixXd F = states->getTransitionMatrix(rollStep());
+    EXPECT_TRUE(F == states->getTransitionMatrix(30.0));
+    EXPECT_NEAR(F(i, i), std::exp(-30.0 / tau()), 1e-15);
+    // Over the time-of-week difference the factor is exp(+604,770 / tau): the backward pass would have grown the
+    // state across the roll instead of decaying it.
+    const Eigen::MatrixXd F_tow = states->getTransitionMatrix(0.0 - 604770.0);
+    EXPECT_GT(F_tow(i, i), 1.0);
 }

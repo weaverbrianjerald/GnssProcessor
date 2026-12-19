@@ -37,7 +37,9 @@ void Application::capturePriorSnapshot(const GnssTime& current_time, double dt) 
     // size at the end of the previous epoch (predict does not grow the
     // state).  At the first epoch there is no "previous posterior" to
     // propagate, so the smoother terminates at k=0 and the stored F is
-    // not used.
+    // not used.  dt is stepEpochClock_'s step, taken with the week, so the
+    // transition across a week's roll is the 30 s one; getTransitionMatrix
+    // does not check the sign of dt.
     snap.F = state_manager_->getTransitionMatrix(dt);
     // Default x_post/P_post mirror the prior so that has_posterior=false
     // (skipped update) falls through to the forward solution.
