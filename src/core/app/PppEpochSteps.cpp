@@ -14,6 +14,7 @@
  */
 
 #include "app/Application.hpp"
+#include "app/PppEpochClock.hpp"
 #include "app/PppPipelineWork.hpp"
 #include "common/GnssIdentity.hpp"
 #include "filter/StateKeySchema.hpp"
@@ -61,11 +62,10 @@ bool Application::skipDecimatedEpoch_(const PppEpochWork& w) const {
     // With a processing rate coarser than the RINEX interval (e.g. 300 s
     // output from a 30 s file), input epochs that fall between processed
     // epochs are skipped without a log line.  The first epoch anchors the
-    // schedule.
+    // schedule.  The spacing is taken with the week (pppEpochStepS), so the
+    // cadence holds across a week's roll.
     if (config_.getGnssRate() > 0.0 && !first_epoch_) {
-        // 1 ms tolerance absorbs GPS-time rounding.
-        const double since_last = current_time.tow - last_processed_tow_;
-        if (since_last + 1e-3 < config_.getGnssRate()) {
+        if (pppDecimationSkips(current_time, last_processed_time_, config_.getGnssRate())) {
             return true;
         }
     }
@@ -145,7 +145,7 @@ void Application::stepEpochClock_(PppEpochWork& w) {
     }
     prev_tow_ = current_time.tow;
     prev_epoch_time_ = current_time;
-    last_processed_tow_ = current_time.tow;
+    last_processed_time_ = current_time;
 }
 
 // ---------------------------------------------------------------------------

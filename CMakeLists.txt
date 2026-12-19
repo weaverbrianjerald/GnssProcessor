@@ -1189,6 +1189,7 @@ add_executable(gnss_tests
     tests/test_kalman_pivot_detectors.cpp
     tests/test_kalman_qc_counters.cpp
     tests/test_ppp_epoch_work.cpp
+    tests/test_ppp_week_roll.cpp
     tests/network/test_network_inject.cpp
     tests/network/test_network_inject_scenarios.cpp
     tests/network/test_network_inject_station_faults.cpp

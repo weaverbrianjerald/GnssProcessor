@@ -366,7 +366,7 @@ private:
     /**
      * @brief Stage 4b: stamp the epoch on the state manager and the log, compute the
      *        time step and the data-gap flags, and advance the previous-epoch markers
-     *        (@c prev_tow_, @c prev_epoch_time_, @c last_processed_tow_).
+     *        (@c prev_tow_, @c prev_epoch_time_, @c last_processed_time_).
      * @param w The epoch's working value; writes dt, gap_detected and long_gap.
      */
     void stepEpochClock_(PppEpochWork& w);
@@ -1602,7 +1602,7 @@ private:
 
     bool first_epoch_{true};                  /**< True until the Kalman predict of the first processed epoch (its last reader) clears it; gates the initial-dt assumption, decimation skip, processing.max_duration_s anchor, IMU-aided predict, and WLS clock seeding. */
     double prev_tow_{0.0};                    /**< Previous epoch TOW for dt computation. */
-    double last_processed_tow_{std::numeric_limits<double>::lowest()}; /**< TOW of the most recently processed epoch; the getGnssRate() decimation measures the spacing from here.  Set together with prev_tow_ after the decimation skip, so a skipped input epoch updates neither. */
+    GnssTime last_processed_time_{0, 0.0};    /**< The most recently processed epoch; the getGnssRate() decimation measures the spacing from here, with the week (pppDecimationSkips, app/PppEpochClock.hpp).  Set together with prev_tow_ after the decimation skip, so a skipped input epoch updates neither. */
     double max_duration_anchor_s_{0.0};       /**< Continuous GPS seconds of the first processed epoch; the processing.max_duration_s cutoff measures elapsed data time from here. Only meaningful once first_epoch_ has cleared. */
     GnssTime prev_epoch_time_{0, 0.0};        /**< Previous epoch full GnssTime for IMU integration. */
 

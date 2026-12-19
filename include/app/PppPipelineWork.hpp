@@ -17,7 +17,7 @@
  * the Application's own members.
  *
  * What persists across epochs is not here: it is an Application member (first_epoch_,
- * prev_tow_, prev_epoch_time_, last_processed_tow_, max_duration_anchor_s_, ppp_state_,
+ * prev_tow_, prev_epoch_time_, last_processed_time_, max_duration_anchor_s_, ppp_state_,
  * smoother_buffer_ and the components).
  *
  * Included by Application.cpp, the PppEpoch*.cpp and PppRunEnd.cpp stage files, and
