@@ -848,6 +848,22 @@ namespace GnssProcessor {
         // fold's own knobs (loadNetworkProducerAr_).
         validateNetworkFixedCycles_(log);
 
+        // The union schedule (network.epoch_schedule) builds epochs without the clock datum station.  The
+        // legacy single-pivot datum models that station first and skips an epoch it lacks ("sync_skip"); the
+        // prioritized datum and the eq34 chain (which implies it, NetworkKnobs) treat it as an ordinary station.
+        // Here, at the end of the section, both values are final.
+        if (network_config_->epoch_schedule == NetworkEpochSchedule::Union) {
+            if (!network_phase_datum_prioritized_ && !network_phase_datum_eq34_)
+                throw std::runtime_error("network.epoch_schedule union requires network.phase_datum_eq34 or "
+                                         "network.phase_datum_prioritized: the legacy single-pivot datum skips "
+                                         "every epoch without the clock datum station, which are the epochs the "
+                                         "union adds");
+            if (network_config_->streaming.enable)
+                log->warn("Network: network.epoch_schedule union is inert under network.streaming: the live "
+                          "aligner schedules by its own rule (network.streaming.require_datum_station, "
+                          "network.streaming.min_stations).");
+        }
+
         // Feed interlock for network.carry_coupling_reinit_sources.  It sits
         // here, at the end of the section, rather than beside the knob's own parse:
         // `phase_datum_eq34` and `phase_anchor_carry_reref` are parsed in later helpers
@@ -1785,6 +1801,23 @@ namespace GnssProcessor {
             jval<std::string>(json, "network.clock_datum_satellite", "clock_datum_satellite", std::string{});
         network_config_->epoch_sync_tolerance_s =
             jval<double>(json, "network.epoch_sync_tolerance_s", "epoch_sync_tolerance_s", 0.01);
+        // The file source's schedule (network/driver/EpochSchedule.hpp).  Its refusal without the chain or the
+        // prioritized datum is at the end of loadNetworkSection_, where both are final.
+        {
+            const std::string s = jval<std::string>(json, "network.epoch_schedule", "epoch_schedule",
+                                                    std::string{"datum_station"});
+            if (s == "datum_station")
+                network_config_->epoch_schedule = NetworkEpochSchedule::DatumStation;
+            else if (s == "union")
+                network_config_->epoch_schedule = NetworkEpochSchedule::Union;
+            else
+                throw std::runtime_error("network.epoch_schedule '" + s + "' is not one of datum_station|union");
+        }
+        network_config_->epoch_schedule_min_stations =
+            jval<int>(json, "network.epoch_schedule_min_stations", "epoch_schedule_min_stations", 2);
+        if (network_config_->epoch_schedule_min_stations < 1)
+            throw std::runtime_error("network.epoch_schedule_min_stations must be at least 1 (a grid epoch needs a "
+                                     "station that holds it)");
 
         return true;
     }

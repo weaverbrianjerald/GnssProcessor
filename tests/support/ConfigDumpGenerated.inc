@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 656 public const getters without arguments; 1676 dump statements.
+// 656 public const getters without arguments; 1678 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1000,6 +1000,8 @@ add("getNetworkConfig.inject.enable", cfg.getNetworkConfig().inject.enable);
 add("getNetworkConfig.clock_datum_station", cfg.getNetworkConfig().clock_datum_station);
 add("getNetworkConfig.clock_datum_satellite", cfg.getNetworkConfig().clock_datum_satellite);
 add("getNetworkConfig.epoch_sync_tolerance_s", cfg.getNetworkConfig().epoch_sync_tolerance_s);
+add("getNetworkConfig.epoch_schedule", cfg.getNetworkConfig().epoch_schedule);
+add("getNetworkConfig.epoch_schedule_min_stations", cfg.getNetworkConfig().epoch_schedule_min_stations);
 add("getNetworkConfig.closed_loop.enable", cfg.getNetworkConfig().closed_loop.enable);
 add("getNetworkConfig.closed_loop.station.name", cfg.getNetworkConfig().closed_loop.station.name);
 add("getNetworkConfig.closed_loop.station.rinex_path", cfg.getNetworkConfig().closed_loop.station.rinex_path);

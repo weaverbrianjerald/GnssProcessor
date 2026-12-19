@@ -2543,12 +2543,31 @@ namespace GnssProcessor {
         double level{ 1.0e-6 };
     };
 
+    /**
+     * @brief Which epochs the network's file source schedules (@c network.epoch_schedule;
+     *        network/driver/EpochSchedule.hpp, rinex/MultiRinexSync.hpp @c SyncSchedule).
+     */
+    enum class NetworkEpochSchedule {
+        DatumStation, ///< (default) the clock datum station's epochs: an epoch its file lacks is not scheduled, whatever the other stations hold; the schedule before the key, byte-identical.
+        Union         ///< The datum station's epochs, built as before, and the grid epochs it lacks that at least epoch_schedule_min_stations producer stations hold.
+    };
+
     struct NetworkConfig {
         std::vector<StationConfig> stations;  ///< Peer stations (>=2); each needs a known ECEF (held fixed).
         NetworkInjectConfig inject;           ///< Event-harness fault injector (network.inject.*; absent => off, byte-identical; docs/record/SPEC_event_harness.md).
         std::string clock_datum_station;      ///< Pivot receiver whose clock defines network time ("" => first station).
         std::string clock_datum_satellite;    ///< Optional reference satellite pinned for the clock gauge ("" => auto: highest-elevation tracked, per constellation).
         double epoch_sync_tolerance_s{ 0.01 };///< Max time-tag difference when matching epochs across stations.
+        /// @c network.epoch_schedule (@ref NetworkEpochSchedule): the file source's schedule.  Default
+        /// @c DatumStation, the schedule before the key.  @c Union needs the eq34 chain or the prioritized
+        /// phase datum (the loader refuses it otherwise: the legacy single-pivot datum skips an epoch without
+        /// the datum station); under @c network.streaming it is inert (the live aligner's own rule is
+        /// @c network.streaming.require_datum_station).
+        NetworkEpochSchedule epoch_schedule{ NetworkEpochSchedule::DatumStation };
+        /// @c network.epoch_schedule_min_stations: the union schedule's floor, the producer stations a grid epoch
+        /// without the clock datum station needs to be scheduled (default 2, the streaming front end's floor);
+        /// at least 1.  Read only under @c Union.
+        int epoch_schedule_min_stations{ 2 };
         ClosedLoopConfig closed_loop;         ///< Optional closed-loop integer-recovery harness (held-out consumer).
         NetworkArConfig  ambiguity_resolution;///< Producer-side integer fixing (default off: float product).
         NetworkRingFixConfig ring_fix;        ///< Integer fixing ring by ring on the eq34 chain (network.ring_fix.*; default off).

@@ -146,6 +146,7 @@
 #include <tuple>
 #include <vector>
 #include "network/driver/SetupResult.hpp"
+#include "network/driver/EpochSchedule.hpp"   // networkEpochScheduleLine
 
 // The run-end reports at the end of this file:
 #include "config/GnssConfig.hpp"
@@ -201,6 +202,9 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
     // MultiRinexSync is driven by a BaselineConfig roster; adapt the network
     // stations into it with the clock-datum station as the "reference" so the
     // synced schedule walks its epochs (by_station includes the reference).
+    // Under network.epoch_schedule union the schedule also takes the grid epochs
+    // the reference lacks and the producer stations hold (set below, before the
+    // sync; network/driver/EpochSchedule.hpp).
     auto& roster = setup.roster;
     roster.epoch_sync_tolerance_s = nc.epoch_sync_tolerance_s;
     bool pivot_found = false;
@@ -253,6 +257,16 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
     setup.sync = std::make_unique<MultiRinexSync>(config_, roster, log_manager_,
                                                   *product_parser_);
     MultiRinexSync& sync = *setup.sync;
+
+    // The schedule (network.epoch_schedule): under the union the producer stations make
+    // the epochs; the held-out consumer is matched at each epoch and makes none.
+    if (nc.epoch_schedule == NetworkEpochSchedule::Union) {
+        SyncSchedule schedule;
+        schedule.union_of_stations = true;
+        schedule.min_stations      = nc.epoch_schedule_min_stations;
+        if (closed_loop_on) schedule.not_keys.insert(cl.station.name);
+        sync.setSchedule(std::move(schedule));
+    }
 
     // The network's phase-family intake (network.phase_families; card NRF section 109.1): at every producer station a
     // family member's phase, Doppler and signal-strength codes are read under the family identity's, so the estimator
@@ -337,6 +351,9 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
         log->error("Network: failed to synchronise epochs across stations");
         return 1;
     }
+    if (sync.scheduleReport().union_of_stations)
+        log->info("{}", networkEpochScheduleLine(sync.scheduleReport(), nc.clock_datum_station,
+                                                 nc.epoch_schedule_min_stations));
     // The network's single admission point for constellations.  The parser keeps every
     // system and the model admits an observation by its signal priority list, while each
     // station's inter-system bias is allocated by processing.active_systems, so an

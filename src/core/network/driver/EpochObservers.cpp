@@ -11,6 +11,7 @@
 
 #include "network/driver/EpochObservers.hpp"
 #include "network/state/StationMemory.hpp"
+#include "network/driver/EpochSchedule.hpp"   // networkEpochScheduleEdges
 #include "network/ar/RingFix.hpp"   // networkRingFixNearNullMonitor
 
 #include "network/state/Entities.hpp"
@@ -49,6 +50,8 @@ const std::array<NetworkEpochObserverRow, kNetworkEpochObserverCount> kNetworkEp
      "network/assembly/ParamInventory.cpp", Slot::Admitted, &networkParamInventoryNoteSatellites},
     {"networkStationMemoryColdStartEvent", "a resume refused for the station memory: the cold start's seam event",
      "network/state/StationMemory.cpp", Slot::Admitted, &networkStationMemoryColdStartEvent},
+    {"networkEpochScheduleEdges", "the union schedule's epochs without the clock datum station: both edges",
+     "network/driver/EpochSchedule.cpp", Slot::Admitted, &networkEpochScheduleEdges},
     // ---- BeforeColumns: after PASS A and the receiver phase-bias allocation ----
     {"networkLevelAuthorityCensus", "level-authority census (LV-6)",
      "network/carry/LevelAuthority.cpp", Slot::BeforeColumns, &networkLevelAuthorityCensus},

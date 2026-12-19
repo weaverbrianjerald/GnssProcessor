@@ -171,6 +171,7 @@ add_library(gnss_core STATIC
     src/core/network/driver/ApplicationNetworkEpoch.cpp
     src/core/network/driver/Run.cpp
     src/core/network/driver/EpochAdmission.cpp
+    src/core/network/driver/EpochSchedule.cpp
     src/core/network/driver/ApplicationNetworkSetup.cpp
     src/core/app/ApplicationConsumerReplay.cpp
     src/core/app/ClosedLoopUser.cpp
@@ -1011,6 +1012,7 @@ add_executable(gnss_tests
     tests/test_tcp_client_silence.cpp
     tests/test_ntrip_credentials.cpp
     tests/network/test_network_streaming.cpp
+    tests/network/test_network_epoch_schedule.cpp
     tests/test_rtcm_logger_lifetime.cpp
     tests/test_safe_logger.cpp
     tests/test_trace_logger_state.cpp

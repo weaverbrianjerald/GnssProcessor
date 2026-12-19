@@ -11,6 +11,7 @@
 
 #include "network/ar/RingFix.hpp"   // networkRingFixNearNullMonitor
 #include "network/state/StationMemory.hpp"
+#include "network/driver/EpochSchedule.hpp"   // networkEpochScheduleEdges
 #include "network/driver/EpochObservers.hpp"
 
 #include "network/state/Entities.hpp"
@@ -61,6 +62,7 @@ struct Pinned {
 const Pinned kPinned[] = {
     {"networkParamInventoryNoteSatellites", Slot::Admitted,      &networkParamInventoryNoteSatellites},
     {"networkStationMemoryColdStartEvent",  Slot::Admitted,      &networkStationMemoryColdStartEvent},
+    {"networkEpochScheduleEdges",           Slot::Admitted,      &networkEpochScheduleEdges},
     {"networkLevelAuthorityCensus",         Slot::BeforeColumns, &networkLevelAuthorityCensus},
     {"networkPhaseVisibleMonitor",          Slot::AfterClockQc,  &networkPhaseVisibleMonitor},
     {"networkLedgerEmitFold",               Slot::RosterTail,    &networkLedgerEmitFold},
