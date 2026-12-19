@@ -19,7 +19,9 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace GnssProcessor {
@@ -33,11 +35,47 @@ namespace GnssProcessor {
      * into @c by_station under their station name.  Stations whose
      * observations fall outside the tolerance at this epoch are absent
      * from the map; the caller decides whether to process a partial epoch
-     * or skip it.
+     * or skip it.  Under the union schedule (@ref SyncSchedule) an epoch the
+     * reference station does not hold has no entry for it, and its time is
+     * the tag of the first key station (in name order) that holds it.
      */
     struct SyncedEpoch {
         GnssTime time{};                                                 ///< Reference epoch time (GPS scale).
         std::map<std::string, std::vector<RinexObservation>> by_station; ///< Station name -> satellite observations.
+    };
+
+    /**
+     * @brief Which epochs @c MultiRinexSync::synchronize() schedules (the network's
+     *        @c network.epoch_schedule; the baseline and the consumer replay keep the default).
+     *
+     * The default is the reference schedule: every epoch of the reference station, and no
+     * other.  The union schedule keeps every epoch of the reference station, built exactly
+     * as the reference schedule builds it, and adds the grid epochs the reference station
+     * does not hold but at least @c min_stations key stations do.  The grid is the key
+     * stations' modal epoch spacing (each station's most common spacing, then the most
+     * common among the stations, the smaller on a tie); a key station's epoch is on the grid
+     * when it lies within the sync tolerance of a multiple of the step.
+     */
+    struct SyncSchedule {
+        bool                  union_of_stations{ false }; ///< false (default): the reference schedule; true: the union.
+        std::set<std::string> not_keys;                   ///< Stations matched at every epoch that make no epoch (the network's held-out consumer).
+        int                   min_stations{ 2 };          ///< The union's floor: the key stations an epoch without the reference needs.
+    };
+
+    /// @brief What @c MultiRinexSync::synchronize() built under the union schedule (all zero under the
+    ///        reference schedule).
+    struct SyncScheduleReport {
+        bool        union_of_stations{ false }; ///< The union schedule was built.
+        std::size_t key_stations{ 0 };          ///< Loaded stations that make epochs, the reference included.
+        double      step_s{ 0.0 };              ///< The grid step (s).
+        std::size_t epochs{ 0 };                ///< Epochs scheduled.
+        std::size_t reference_epochs{ 0 };      ///< Of them, the reference station's epochs (built as the reference schedule builds them).
+        std::size_t without_reference{ 0 };     ///< Of them, grid epochs the reference station does not hold.
+        std::size_t spans_without_reference{ 0 };  ///< Runs of consecutive scheduled epochs without the reference station.
+        std::size_t longest_span_epochs{ 0 };   ///< The longest such run, in epochs.
+        GnssTime    longest_span_start{};       ///< The first epoch of the longest run.
+        std::size_t under_floor{ 0 };           ///< Grid epochs without the reference station held by fewer than the floor's key stations: not scheduled.
+        std::size_t off_grid{ 0 };              ///< Epochs of key stations other than the reference beyond the tolerance of the grid: they make no epoch.
     };
 
     /**
@@ -94,6 +132,17 @@ namespace GnssProcessor {
                                std::map<System, std::map<std::string, std::string>> renames);
 
         /**
+         * @brief Choose the schedule @c synchronize() builds (@ref SyncSchedule).  Call before
+         *        @c synchronize(); the default is the reference schedule.
+         * @param schedule The schedule.
+         */
+        void setSchedule(SyncSchedule schedule) { schedule_ = std::move(schedule); }
+
+        /// @brief What the last @c synchronize() built under the union schedule.
+        /// @return The report; all zero before a synchronize, and under the reference schedule.
+        const SyncScheduleReport& scheduleReport() const { return schedule_report_; }
+
+        /**
          * @brief Parse each station's RINEX observation file.
          *
          * A station that fails to parse is logged and left @c loaded=false; it
@@ -118,8 +167,15 @@ namespace GnssProcessor {
          * Stations that failed to load are skipped with a warning; the
          * schedule is built from the stations that did load.
          *
+         * Under the union schedule (@ref setSchedule) the reference station's
+         * epochs are kept and built as above, and the grid epochs it does not
+         * hold are added (@ref SyncSchedule); each station other than the
+         * reference is matched at every epoch as above.
+         *
          * @return True on success; false when the reference station is not loaded
-         *         or has no observations.
+         *         or has no observations, and under the union schedule when the
+         *         key stations give no epoch spacing or a step not above twice the
+         *         tolerance (the grid would not separate the epochs).
          */
         bool synchronize();
 
@@ -222,6 +278,20 @@ namespace GnssProcessor {
                                       const GnssTime& t,
                                       double tol_s);
 
+        /// Match every station but @p skip at time @p t (forward cursors, within @p tol_s) and move
+        /// each matched epoch's observations into @p se; counts each station's hit or miss.
+        static void matchStations(std::map<std::string, PerEpochObs>& per_station,
+                                  std::map<std::string, size_t>& cursors,
+                                  const std::string& skip, const GnssTime& t, double tol_s,
+                                  SyncedEpoch& se,
+                                  std::map<std::string, size_t>& hits,
+                                  std::map<std::string, size_t>& misses);
+
+        /// The union schedule (@ref SyncSchedule), on the grouped epochs; fills @c synced_ and
+        /// @c schedule_report_.  Returns false, logged, when the grid cannot be built.
+        bool synchronizeUnion(std::map<std::string, PerEpochObs>& per_station,
+                              const std::string& ref_name, double tol);
+
         const GnssConfig& base_config_;
         const BaselineConfig& baseline_config_;
         LogManager& log_manager_;
@@ -230,6 +300,8 @@ namespace GnssProcessor {
         std::map<std::string, StationData> stations_;
         std::vector<SyncedEpoch> synced_;
         double parse_window_s_{ 0.0 };  ///< Per-file parse-window span (s); <=0 means unbounded.
+        SyncSchedule       schedule_;         ///< The schedule synchronize() builds (default: the reference schedule).
+        SyncScheduleReport schedule_report_;  ///< What the last synchronize() built under the union.
     };
 
 } // namespace GnssProcessor

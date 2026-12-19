@@ -124,6 +124,7 @@
 #include "network/solve/PhaseDatum.hpp"                      // PhaseDatumCounters
 #include "network/solve/AnchorLevelHold.hpp"                 // AnchorLevelHoldCounters
 #include "network/driver/EpochAdmission.hpp"                 // EpochAdmissionCounters
+#include "network/driver/EpochSchedule.hpp"                  // EpochScheduleCounters
 #include "network/solve/SbasisCompletion.hpp"                // SbasisCompletionCounters
 #include "network/diag/FrameDiag.hpp"                        // FrameDiagCounters
 #include "network/qc/RedundancyCensus.hpp"                   // RedundancyCensusCounters
@@ -2564,6 +2565,7 @@ namespace GnssProcessor {
     ///   PhaseDatumCounters                 network/solve/PhaseDatum.hpp
     ///   AnchorLevelHoldCounters            network/solve/AnchorLevelHold.hpp
     ///   EpochAdmissionCounters             network/driver/EpochAdmission.hpp
+    ///   EpochScheduleCounters              network/driver/EpochSchedule.hpp
     ///   SbasisCompletionCounters           network/solve/SbasisCompletion.hpp
     ///   FrameDiagCounters                  network/diag/FrameDiag.hpp
     ///   WithinEpochCulpritsCounters        network/qc/WithinEpochCulprits.hpp
@@ -2659,6 +2661,7 @@ namespace GnssProcessor {
           PhaseDatumCounters,
           AnchorLevelHoldCounters,
           EpochAdmissionCounters,
+          EpochScheduleCounters,
           SbasisCompletionCounters,
           FrameDiagCounters,
           WithinEpochCulpritsCounters,

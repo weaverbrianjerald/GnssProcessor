@@ -29,6 +29,7 @@
 #include "network/runend/RunTimingRunEnd.hpp"
 #include "network/driver/SetupResult.hpp"
 #include "network/runend/SolveStationsRunEnd.hpp"
+#include "network/driver/EpochSchedule.hpp"   // networkEpochScheduleRunEnd
 #include "network/assembly/SignalRoster.hpp"
 #include "network/ar/AmbFloat.hpp"
 #include "network/diag/AmbStateTrace.hpp"
@@ -131,6 +132,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/emit/LinkIono.cpp", networkLinkIonoRunEnd},
     {"stations in the solve and the addStation PD rejections",
      "network/runend/SolveStationsRunEnd.cpp", networkSolveStationsRunEnd},
+    {"the epoch schedule: the union's epochs, those without the clock datum station, their spans and returns",
+     "network/driver/EpochSchedule.cpp", networkEpochScheduleRunEnd},
     {"the observability rank gate and the datum-direction ratio",
      "network/solve/RankGate.cpp", networkRankGateRunEnd},
     {"S-basis completion (SBC)",
