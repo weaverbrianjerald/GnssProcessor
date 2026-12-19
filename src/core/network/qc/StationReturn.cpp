@@ -376,6 +376,8 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
             ++rec.adoptions;
             // The edge a reader of the station's coordinate (the position prior) sees at this epoch and after.
             rec.adopted_s = now_s;
+            // Rule V: the station's noise is read against windows after the move.
+            if (ctx.knobs.station_verdict_variance) stationVerdictVarianceRestartReference(c, rec, si);
             rec.adopted_shift_ecef = {sta.ecef.x() - old_ecef.x(), sta.ecef.y() - old_ecef.y(), sta.ecef.z() - old_ecef.z()};
             rec.adopted_sigma_enu = {sig.x(), sig.y(), sig.z()};
             rec.returned_held = false;

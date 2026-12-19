@@ -4445,6 +4445,25 @@ namespace GnssProcessor {
          * (the loader fails without them).  Default off: the verdict, its return and rule K to the byte.
          */
         bool station_verdict_pull{ false };
+        /**
+         * @brief The verdict's rule of the station's own noise, rule V (@c network.station_verdict_variance): a
+         *        station whose post-fit rows in the network grew noisier than its own start goes out (the managing
+         *        session's ruling of 2026-12-18 after the 24-hour field day).
+         *
+         * It reads the network variance ratio the verdict measures: each station's post-fit rows (the rows
+         * networkPostfitSigma0 forms), as the mean of w v^2 over a window of 30 minutes, code and phase apart,
+         * against the median of the station's own first four windows.  A window with the phase ratio at 4 or more
+         * and the code ratio at 5 or more, the second of two such windows in a row, takes the station out at the
+         * epoch that closes it, by the verdict's own out edge (the return's proof follows).  Named again after a
+         * return at its held coordinate, the station stays out to the end.  The station's reference starts again
+         * after an adoption (its first four windows after it).  Named at the desk: the smallest fault factor the
+         * bars name over two windows is 6.4 on the simulator's tenfold-noise case, and the 2026 field days stay a
+         * factor 2.1 to 3.0 below them (a 24-hour day included).  Requires @c network.station_verdict,
+         * @c network.station_verdict_return and a post-fit trace (@c network.trace_postfit_sigma0,
+         * @c network.trace_postfit_keyed or @c network.trace_postfit_rows: the rows are formed only with one of
+         * them); the loader fails without them.  Default off: the verdict to the byte.
+         */
+        bool station_verdict_variance{ false };
         /// The earthquake response (@c network.station_open_*; the fields and their defaults are in
         /// config/StationOpenConfig.hpp, held apart so that a change to them does not recompile every reader of this
         /// header).  Null outside the network mode; off by default: nothing is opened, byte-identical.

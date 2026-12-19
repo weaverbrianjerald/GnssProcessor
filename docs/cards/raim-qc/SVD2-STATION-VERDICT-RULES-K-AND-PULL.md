@@ -311,3 +311,30 @@ before the runs.
 Open (text only): the RETURNED report line of an up-only return still ends "under the floors"; the ANTENNA-LIKE line
 that follows it gives the reading. A later build corrects the RETURNED line. Open (as ruled): a real move at a station
 whose station-user's height is biased (LCK4) is adopted with that error in its up once its horizontal qualifies.
+
+## 2026-12-18: rule V, the rule of the station's own noise (round 47, built default off)
+
+The managing session's ruling of 2026-12-18 (16:2x), after the desk page `gates/station_verdict_r44/RULE_V_DESK.md`
+(sections 1 to 7.1) and the 24-hour field day (`runs_r44/_rap_E24_k2_n153_24`). Key `network.station_verdict_variance`,
+default off, ledger row UNVALIDATED.
+
+The rule reads the network variance ratio the verdict already measures (each station's mean w v^2 in the network's
+post-fit rows over windows of 30 minutes, code and phase apart, against the median of the station's own first four
+windows). A read window with the phase ratio at 4 or more and the code ratio at 5 or more counts; the second of two
+such windows in a row takes the station out at the epoch that closes it, by the verdict's out edge, with the return's
+proof after it. A station out has its open window dropped, so rows from before its out edge are never read; an
+adoption starts the station's reference again. Named again by rule V after a return at its held coordinate, the
+station stays out to the end (`sta_named_again`), as with rule K. Counters and events follow rule K's; the shield of
+the earthquake response withholds its out edge as it does rule K's. The rule needs the return and a post-fit trace
+(the rows are formed only with one); the loader refuses it without them.
+
+The numbers behind the bars, from the desk: on the simulator's tenfold-noise case the smallest fault factor named at
+(4, 5) over two windows is 6.4 against the engine's reference; the 2026 field days stay a factor 2.10 to 2.18 below
+the bars over 2,569 pairs of windows (six hours each), and 2.96 over the 24-hour day 153 (no window and no pair at
+both bars, five network-wide gaps included). Phase alone at 7.5 would have named CUSV00THA on day 153 (19.6). The
+first-four reference held the day (phase medians by quarter 1.14 to 1.19); a trailing reference gave the smaller
+margin (2.26).
+
+Proofs after the build (the managing session's list): the simulator's case d with rule V on (forecast: named at the
+close of its second noisy window, out, kept out by the return's variance test, 0 wrong held link-epochs at S48 from
+the out edge) and c2 with rules V and K on (forecast: rule K names the station; rule V adds nothing).

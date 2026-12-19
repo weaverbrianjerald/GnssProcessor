@@ -212,6 +212,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.station_verdict_fraction = config_.getNetworkConfig().station_verdict_fraction;
     k.station_verdict_fraction_windows = config_.getNetworkConfig().station_verdict_fraction_windows;
     k.station_verdict_pull = config_.getNetworkConfig().station_verdict_pull;
+    k.station_verdict_variance = config_.getNetworkConfig().station_verdict_variance;
     {
         // The earthquake response opens positions the prior carries (the loader refuses it without the prior).
         const auto& so = config_.getNetworkConfig().station_open;

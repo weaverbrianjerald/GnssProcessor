@@ -729,6 +729,14 @@ namespace GnssProcessor {
             throw std::runtime_error("network.station_verdict_return requires "
                                      "network.closed_loop.consume_network_products: the station out is proven as a "
                                      "user of the network's own products, on the built-in user's form.");
+        // Rule V reads the post-fit rows networkPostfitSigma0 forms, which it forms only with a post-fit trace: read
+        // here, after every trace key's parse.
+        if (network_config_->station_verdict_variance
+            && !(network_config_->trace_postfit_sigma0 || network_config_->trace_postfit_keyed
+                 || network_config_->trace_postfit_rows))
+            throw std::runtime_error("network.station_verdict_variance requires network.trace_postfit_sigma0, "
+                                     "network.trace_postfit_keyed or network.trace_postfit_rows: rule V reads the "
+                                     "post-fit rows, which are formed only with one of them.");
         validateNetworkUserLayoutFlags_();
         // The event harness loads last, so its cross-knob warnings read final values
         // (a check beside a knob's own parse would read the code defaults of knobs
@@ -9143,6 +9151,19 @@ namespace GnssProcessor {
                           "horizontal or 4 cm up), in two windows of 10 minutes in a row goes out; not read "
                           "in a station's first hour after its position's re-birth; named after a return (adopted or "
                           "at its held coordinate), it is a moving station: out to the end, with no second proof.");
+            }
+            vnc.station_verdict_variance =
+                jval<bool>(json, "network.station_verdict_variance", "station_verdict_variance", false);
+            if (vnc.station_verdict_variance) {
+                if (!vnc.station_verdict || !vnc.station_verdict_return)
+                    throw std::runtime_error("network.station_verdict_variance requires network.station_verdict and "
+                                             "network.station_verdict_return: its response is the verdict's out edge "
+                                             "and the return's proof.");
+                log->info("Network: network.station_verdict_variance ON (rule V): a station whose post-fit phase and "
+                          "code rows in the network (the mean of w v^2 over 30 minutes) are at or over 4 and 5 times "
+                          "the median of its own first four windows, in two windows in a row, goes out; named again "
+                          "after a return at its held coordinate, it stays out to the end; its reference starts again "
+                          "after an adoption.");
             }
             // The earthquake response (network/qc/StationOpen.hpp): it opens positions the prior carries, re-solves in
             // the in-epoch step and reads the congruence screen, so it is refused without any of the three.

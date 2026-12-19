@@ -117,6 +117,8 @@ std::vector<std::string> networkStationMemoryFingerprintTokens(const GnssConfig&
     if (gnc.station_verdict_fraction) t.push_back("station_verdict_fraction=1");
     // The pull: the same field, the same rule of a station named again.  Only when on.
     if (gnc.station_verdict_pull) t.push_back("station_verdict_pull=1");
+    // Rule V: the same field, the same rule of a station named again.  Only when on.
+    if (gnc.station_verdict_variance) t.push_back("station_verdict_variance=1");
     return t;
 }
 
@@ -148,7 +150,7 @@ std::string stationMemoryTokenDifference(const std::string& saved, const std::ve
     }
     // One on/off token the writer had and this run does not, at any place.
     for (const char* extra : {"station_verdict=1", "station_verdict_return=1", "station_verdict_fraction=1",
-                              "station_verdict_pull=1"}) {
+                              "station_verdict_pull=1", "station_verdict_variance=1"}) {
         if (std::find(tokens.begin(), tokens.end(), extra) != tokens.end()) continue;
         for (std::size_t i = 0; i <= tokens.size(); ++i) {
             std::vector<std::string> t = tokens;
@@ -269,9 +271,10 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
                      if (config.getNetworkConfig().station_verdict_return)
                          os << fmt::format(",{},{},{},{},{}", r.out_edges, r.adoptions, static_cast<int>(r.final_out),
                                            r.return_pending ? 1 : 0, r.returned_s);
-                     // The field of rule K and the pull (network.station_verdict_fraction, network.station_verdict_pull),
-                     // only with one of them on.
-                     if (config.getNetworkConfig().station_verdict_fraction || config.getNetworkConfig().station_verdict_pull)
+                     // The field of rule K, the pull and rule V (network.station_verdict_fraction,
+                     // network.station_verdict_pull, network.station_verdict_variance), only with one of them on.
+                     if (config.getNetworkConfig().station_verdict_fraction || config.getNetworkConfig().station_verdict_pull
+                         || config.getNetworkConfig().station_verdict_variance)
                          os << fmt::format(",{}", r.returned_held ? 1 : 0);
                      os << '\n';
                      ++n_records;
@@ -440,7 +443,8 @@ void networkStationMemoryRestore(NetworkRun& run) {
             long long state = -1, calibrated = 0, chronic = 0, planted = 0;
             long long out_edges = 0, adoptions = 0, final_out = 0, pending = 0, returned_held = 0;
             // 12 fields: build 1's line; 17: with the return's five (network.station_verdict_return); 18: with the
-            // one of rule K and the pull (network.station_verdict_fraction, network.station_verdict_pull).
+            // one of rule K, the pull and rule V (network.station_verdict_fraction, network.station_verdict_pull,
+            // network.station_verdict_variance).
             bool ok = (f.size() == 12 || f.size() == 17 || f.size() == 18) && !f[1].empty() && parseInt(f[2], state)
                          && state >= 0
                          && state <= 2

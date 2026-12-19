@@ -488,6 +488,7 @@ namespace GnssProcessor {
         bool station_verdict_fraction{};   ///< Rule K: a station whose fraction-refusal share stands out from the network's goes out (network.station_verdict_fraction).
         int  station_verdict_fraction_windows{1};   ///< Rule K: read windows in a row at or over the bar that name a station (network.station_verdict_fraction_windows).
         bool station_verdict_pull{};   ///< The pull: a station whose carried position offset stands far outside its prior goes out (network.station_verdict_pull).
+        bool station_verdict_variance{};   ///< Rule V: a station whose post-fit rows grew noisier than its own start goes out (network.station_verdict_variance).
         /// The earthquake response (network.station_open_response, config/StationOpenConfig.hpp) with the position
         /// prior on: a group of stations that moved together is opened (network/qc/StationOpen.hpp).
         bool station_open{};

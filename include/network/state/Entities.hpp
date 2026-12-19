@@ -797,8 +797,8 @@ enum class StationVerdictFinal : std::uint8_t {
 
 /// One station's verdict (network.station_verdict).  Written by networkStationVerdict after the FrameDiag
 /// observers; read at the next epoch by networkStationVerdictWithhold (Out) and the chain's election (not In).
-/// Carried across a warm resume in the station memory section (SV lines), but for the window fields of rule K and the
-/// pull (run state: a resumed run starts its windows again).  Every clock is in continuous GPS seconds (the week times
+/// Carried across a warm resume in the station memory section (SV lines), but for the window fields of rule K, the
+/// pull and rule V (run state: a resumed run starts its windows again).  Every clock is in continuous GPS seconds (the week times
 /// 604,800 plus the time of week), so that the verdict's tests hold across the week's roll.
 struct StationVerdictRecord {
     StationVerdictState state{StationVerdictState::In};   ///< The current state.
@@ -833,9 +833,10 @@ struct StationVerdictRecord {
     /// The station-user's stated sigma at the settle of the last return, adopted or at the held coordinate (east,
     /// north, up; m): the birth sigma of the position prior's re-birth at the cold entry.  Not in the snapshot.
     std::array<double, 3> return_sigma_enu{0.0, 0.0, 0.0};
-    /// The last return was at the held coordinate, with no adoption: rule K naming the station again keeps it out to
-    /// the end (the pull naming a returned station keeps it out whatever the return).  Written at every return; in the
-    /// SV line with network.station_verdict_fraction or network.station_verdict_pull.
+    /// The last return was at the held coordinate, with no adoption: rule K or rule V naming the station again keeps it
+    /// out to the end (the pull naming a returned station keeps it out whatever the return).  Written at every return;
+    /// in the SV line with network.station_verdict_fraction, network.station_verdict_pull or
+    /// network.station_verdict_variance.
     bool returned_held{false};
     // Rule K (network.station_verdict_fraction); untouched with it off.  Not in the snapshot.
     long long k_rows{0};             ///< Its ring-fix rows in the open window.
@@ -850,6 +851,11 @@ struct StationVerdictRecord {
     int    p_over{0};                ///< Closed windows in a row whose largest pull was at or over the bar.
     double p_max_signal{0.0};        ///< The largest pull read in a closed window (0 before one is read).
     double p_max_tow{-1.0};          ///< The epoch that closed that window (-1: none read).
+    // Rule V (network.station_verdict_variance); untouched with it off.  Not in the snapshot.
+    int    v_over{0};                ///< Read windows of the network variance ratio in a row at both of rule V's bars.
+    int    v_last_window{-1};        ///< The last such window's index (-1: none): the next counts on only if it follows.
+    double v_max_signal{0.0};        ///< The largest reading of a read window, min(phase ratio / 4, code ratio / 5).
+    double v_max_tow{-1.0};          ///< The epoch that closed that window (-1: none read).
 };
 
 /// A station's entry bookkeeping (network.station_local_null_pin, network.station_entry_cold):
